@@ -22,7 +22,7 @@ namespace Ms2Godot.Tests;
 /// shown at its end, and one parked when the next move unloads the movie is forgotten (UISystemText::vfunc_3);</item>
 /// <item>the window stays in window pixels on every frame (the canvas stretch never comes on);</item>
 /// <item>the Godot object and node counts after the tenth move are at most 1% above the ones after the sixth (the same
-/// field, two round trips later), counted after a full GC, with the loading screen's input guide off (see _Ready).</item>
+/// field, two round trips later), counted after a full GC that runs after every move, with the loading screen's input guide off (see _Ready).</item>
 /// <item>the quest navigation's frames (its nearest-npc search with the IsDead test, the portal IsShown sync and the
 /// navigator) allocate nothing after the last move.</item>
 /// </list>
@@ -114,7 +114,11 @@ public partial class HudMoveDriver : Node
         if (++wait < 30) return;
         wait = 0;
         Check();
-        if (stage == 5) (objectsBefore, nodesBefore) = Census();
+        // a full collect after every move, not only at the two counts: with one collect at move 6, wrappers left from the first moves
+        // were freed or not by then depending on the GC's timing, which swung the move-6 count by 1.6k between runs of the same code;
+        // collected each move, the count after moves 6 and 10 is the same to a few objects
+        var census = Census();
+        if (stage == 5) (objectsBefore, nodesBefore) = census;
         if (stage == Route.Length - 1)
         {
             var (now, nodes) = Census();
