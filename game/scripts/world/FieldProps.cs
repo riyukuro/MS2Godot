@@ -24,6 +24,7 @@ public sealed class FieldProps
     public readonly Dictionary<FieldEntity, uint> LightOff = new();
     static readonly StringName LightOffParam = "ms2_light_off";
     static readonly StringName ReceiveParam = "ms2_receive";
+    static readonly NodePath ModelPath = "Model";
     public int Built, Animated, Frozen;
     float freezeAt;
     readonly Dictionary<FieldEntity, Node3D> nodes = new();
@@ -90,7 +91,7 @@ public sealed class FieldProps
                 if (delay > 0) player.Seek(rng.NextDouble() * Math.Min(delay, player.CurrentAnimationLength), true);
                 // a static entity is updated once when it is added (FieldBuilder.IsStatic): its nodes hold that pose
                 if (frozen) { player.Seek(player.CurrentAnimationPosition, true); player.Pause(); Frozen++; }
-                else { Animated++; players[e] = player; Gate?.Add(player, node.GetNode<Node3D>("Model"), Gate.ReachOf(m.md, m.anim)); }
+                else { Animated++; players[e] = player; Gate?.Add(player, node.GetNode<Node3D>(ModelPath), Gate.ReachOf(m.md, m.anim)); }
             }
         }
         return root;

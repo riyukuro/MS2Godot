@@ -17,6 +17,7 @@ namespace Ms2Godot.World;
 public sealed class FieldNpcs
 {
     public const string NpcArchive = "Resource/Model/Npc";
+    static readonly NodePath ModelPath = "Model";
 
     /// <summary>
     /// The client raises a server npc's packet z by 4 before placing it: CSceneStateGame::OnFieldAddNpc (@0x141718cf0,
@@ -137,7 +138,7 @@ public sealed class FieldNpcs
             playing = a;
             break;
         }
-        Gate?.Add(player, body.GetNode<Node3D>("Model"), ReachOf(m.md, playing));
+        Gate?.Add(player, body.GetNode<Node3D>(ModelPath), ReachOf(m.md, playing));
         return root;
     }
 
