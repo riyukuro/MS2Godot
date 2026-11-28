@@ -25,6 +25,9 @@ public sealed class KeyInputLayers
 
     readonly HashSet<int> move = new(), skill = new(), attack = new();
     int nMove, nSkill, nAttack;
+    // The game changes the layers on its main thread only (a dialog's show or hide); the lock is uncontended there. Tests
+    // that run side by side can show dialogs at once outside a test's own layers (a fixture's one-time setup).
+    readonly object gate = new();
 
     /// <summary>m_nMode of the CKeyTable (SetMode, @0x14142bad0; 1 by default).</summary>
     public int ActionKeyMode { get; private set; } = 1;
@@ -55,23 +58,33 @@ public sealed class KeyInputLayers
     /// <summary>FUN_141901070 (@0x141901070): the move channel.</summary>
     public void Move(bool release, int layer)
     {
-        if (!Layer(release, layer, move)) return;
-        int nBlock = Count(release, ref nMove, 1);
+        int nBlock;
+        lock (gate)
+        {
+            if (!Layer(release, layer, move)) return;
+            nBlock = Count(release, ref nMove, 1);
+        }
         LocalPcFlag(nBlock == 0);
     }
 
     /// <summary>FUN_141900f70 (@0x141900f70): the skill channel (its effect, FUN_141adbdc0, is not ported).</summary>
     public void Skill(bool release, int layer)
     {
-        if (!Layer(release, layer, skill)) return;
-        Count(release, ref nSkill, 1);
+        lock (gate)
+        {
+            if (!Layer(release, layer, skill)) return;
+            Count(release, ref nSkill, 1);
+        }
     }
 
     /// <summary>FUN_141900ff0 (@0x141900ff0): the attack channel, CKeyTable::SetMode(nBlock).</summary>
     public void Attack(bool release, int layer)
     {
-        if (!Layer(release, layer, attack)) return;
-        ActionKeyMode = Count(release, ref nAttack, 1);
+        lock (gate)
+        {
+            if (!Layer(release, layer, attack)) return;
+            ActionKeyMode = Count(release, ref nAttack, 1);
+        }
     }
 
     /// <summary>FUN_141901310 (@0x141901310): the channels of a mask, 1 move, 2 skill, 4 attack.</summary>
@@ -92,8 +105,11 @@ public sealed class KeyInputLayers
     /// as the client's does.</summary>
     public void Clear()
     {
-        move.Clear(); skill.Clear(); attack.Clear();
-        nAttack = 0; nMove = 0; nSkill = 0;
+        lock (gate)
+        {
+            move.Clear(); skill.Clear(); attack.Clear();
+            nAttack = 0; nMove = 0; nSkill = 0;
+        }
     }
 
     /// <summary>The HUD leaves the tree (a logout or the way back to the lobby): every layer still held is given back through
@@ -102,16 +118,38 @@ public sealed class KeyInputLayers
     /// that took it.</summary>
     public void ReleaseAll()
     {
-        foreach (var l in move.ToArray()) Move(true, l);
-        foreach (var l in skill.ToArray()) Skill(true, l);
-        foreach (var l in attack.ToArray()) Attack(true, l);
+        int[] m, s, a;
+        lock (gate) { m = move.ToArray(); s = skill.ToArray(); a = attack.ToArray(); }
+        foreach (var l in m) Move(true, l);
+        foreach (var l in s) Skill(true, l);
+        foreach (var l in a) Attack(true, l);
     }
 }
 
 /// <summary>The client's one s_keyInput (<see cref="KeyInputLayers"/>) and its free functions (FUN_141901310 ... FUN_141901470).</summary>
 public static class KeyInput
 {
-    public static KeyInputLayers Shared = new();
+    static KeyInputLayers shared = new();
+    static readonly AsyncLocal<KeyInputLayers> scoped = new();
+
+    /// <summary>The layers the free functions use: the process-wide one, or the one of the current test scope
+    /// (<see cref="BeginScope"/>). The game never opens a scope (it reads and writes the layers on its main thread only), so it
+    /// always gets the process-wide one; setting it while a scope is open replaces the scope's.</summary>
+    public static KeyInputLayers Shared
+    {
+        get => scoped.Value ?? shared;
+        set { if (scoped.Value != null) scoped.Value = value; else shared = value; }
+    }
+
+    /// <summary>Gives the current execution flow (and what it starts) its own fresh layers until <see cref="EndScope"/>. For
+    /// tests that run side by side: each sees only the layers its own dialogs hold, and no two threads touch one set.</summary>
+    public static KeyInputLayers BeginScope() => scoped.Value = new KeyInputLayers();
+
+    /// <summary>Back to the process-wide layers.</summary>
+    public static void EndScope() => scoped.Value = null;
+
+    /// <summary>True while a scope is open (<see cref="BeginScope"/>).</summary>
+    public static bool InScope => scoped.Value != null;
 
     /// <summary>CKeyTable m_nMode: 1 the action keys read, 0 a layer holds them.</summary>
     public static int ActionKeyMode => Shared.ActionKeyMode;

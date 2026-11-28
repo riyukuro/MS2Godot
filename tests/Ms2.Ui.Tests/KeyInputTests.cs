@@ -11,7 +11,7 @@ namespace Ms2.Ui.Tests;
 /// (UIModalDialog::vfunc_47 = FUN_141901470) hold while they are up, and what reads them (InputBlock.OwnKeysBlocked,
 /// InputBlock.ActionKeys). Every controller of a UIModalDialog subclass holds them while shown.
 /// </summary>
-[NonParallelizable]   // sets process-wide hooks the product reads
+[NonParallelizable]   // sets process-wide hooks the product reads (InputBlock.OwnStateFlags)
 public class KeyInputTests
 {
     KeyInputLayers saved;
