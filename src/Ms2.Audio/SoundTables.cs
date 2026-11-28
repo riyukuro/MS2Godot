@@ -339,10 +339,12 @@ public sealed class GroundEffectTable
         return g;
     }
 
-    /// <summary>The sound event paths (group/event) of an effect file's soundEvent parts.</summary>
+    static readonly List<string> NoSounds = new();
+
+    /// <summary>The sound event paths (group/event) of an effect file's soundEvent parts (cached per file; do not change it).</summary>
     public List<string> SoundsOf(string file)
     {
-        if (string.IsNullOrEmpty(file)) return new();
+        if (string.IsNullOrEmpty(file)) return NoSounds;
         if (effectSounds.TryGetValue(file, out var l)) return l;
         l = new();
         var text = readText("effect/" + file.ToLowerInvariant().Replace('\\', '/'));
@@ -353,33 +355,64 @@ public sealed class GroundEffectTable
         return effectSounds[file] = l;
     }
 
-    /// <summary>The sound event paths a step of the given action plays on the given ground (falls back to "default" for an unknown ground).</summary>
-    public List<string> Pick(string ground, string action, Random rng = null) => PickFiles(ground, action, rng).SelectMany(SoundsOf).ToList();
+    /// <summary>The sound event paths a step of the given action plays on the given ground (none for a ground with no file).</summary>
+    public List<string> Pick(string ground, string action, Random rng = null)
+    {
+        var result = new List<string>();
+        foreach (var f in PickFiles(ground, action, rng)) result.AddRange(SoundsOf(f));
+        return result;
+    }
+
+    /// <summary>The ground's actions (type to its &lt;effects&gt; blocks' files), for the sweeps; null for a ground with no file.</summary>
+    public IEnumerable<(string Action, IReadOnlyList<IReadOnlyList<string>> Blocks)> Actions(string ground)
+    {
+        var g = Ground(ground);
+        if (g == null) yield break;
+        foreach (var (type, blocks) in g)
+        {
+            var l = new List<IReadOnlyList<string>>(blocks.Count);
+            foreach (var b in blocks) l.Add(b.Files);
+            yield return (type, l);
+        }
+    }
 
     /// <summary>
     /// CGroundEffectDataManager::GetEffectFiles: one effect file per &lt;effects&gt; block of the action, picked by percent (the
-    /// visual one and the sound one, e.g. default_e_land.xml and default_s_land.xml), "default" for an unknown ground.
+    /// visual one and the sound one, e.g. default_e_land.xml and default_s_land.xml); none for a ground with no file.
     /// </summary>
     public List<string> PickFiles(string ground, string action, Random rng = null)
     {
-        rng ??= Random.Shared;
-        var g = Ground(string.IsNullOrEmpty(ground) ? "default" : ground) ?? Ground("default");
         var result = new List<string>();
-        if (g == null || !g.TryGetValue(action, out var blocks)) return result;
+        PickFiles(ground, action, rng, result);
+        return result;
+    }
+
+    /// <summary>
+    /// <see cref="PickFiles(string, string, Random)"/> into a list the caller keeps (cleared first), so a step allocates nothing
+    /// once the ground is read. GetEffectFiles (@0x1413771f0, groundeffectdata.cpp:249-270) adds one file per &lt;effects&gt;
+    /// block from its pool: a block of one file has it at 100 (groundeffectdata.cpp:226-229), more files their percents.
+    /// </summary>
+    public void PickFiles(string ground, string action, Random rng, List<string> into)
+    {
+        into.Clear();
+        rng ??= Random.Shared;
+        // a ground with no file plays nothing: Load returns null (groundeffectdata.cpp:176-180) and GetEffectFiles returns
+        var g = string.IsNullOrEmpty(ground) ? null : Ground(ground);
+        if (g == null || !g.TryGetValue(action, out var blocks)) return;
         foreach (var b in blocks)
         {
             if (b.Files.Count == 0) continue;
             int pick = 0;
             if (b.Files.Count > 1)
             {
-                int total = b.Percents.Sum();
+                int total = 0;
+                foreach (var p in b.Percents) total += p;
                 if (total <= 0) continue;
                 int r = rng.Next(total);
                 for (; pick < b.Percents.Count - 1 && r >= b.Percents[pick]; pick++) r -= b.Percents[pick];
             }
-            if (!string.IsNullOrEmpty(b.Files[pick])) result.Add(b.Files[pick]);
+            if (!string.IsNullOrEmpty(b.Files[pick])) into.Add(b.Files[pick]);
         }
-        return result;
     }
 }
 
