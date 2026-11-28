@@ -147,6 +147,71 @@ public static class CharacterAlphaSort
         public int[] Bones;               // RECOMPUTE_BOUNDS: the skeleton bone of each skin bone, in skin bone order
         public Vector3[] BoneCenters;
         public float[] BoneRadii;
+        public Poses Poses;               // skinned: the skeleton's poses read this frame, shared by its meshes
+        public Aabb Box;                  // the mesh's box (GetAabb), read once: the mesh is set before Register and stays
+        public float Offset = float.NaN;  // the SortingOffset last written
+    }
+
+    /// <summary>One skeleton's bone poses and transform as read in this <see cref="Update"/>: each read once per frame, however
+    /// many of its meshes need it (nothing moves a bone between the reads of one Update).</summary>
+    sealed class Poses
+    {
+        public readonly Skeleton3D Skel;
+        public readonly Transform3D[] Pose;
+        public readonly int[] Read;       // the frame each pose was read in
+        public Transform3D Global;
+        public int GlobalRead;
+        public Poses(Skeleton3D skel)
+        {
+            Skel = skel;
+            Pose = new Transform3D[skel.GetBoneCount()];
+            Read = new int[Pose.Length];
+        }
+        public Transform3D BonePose(int bone)
+        {
+            if (Read[bone] != frame) { Pose[bone] = Skel.GetBoneGlobalPose(bone); Read[bone] = frame; PoseReads++; }
+            return Pose[bone];
+        }
+        public Transform3D SkelGlobal()
+        {
+            if (GlobalRead != frame) { Global = Skel.GlobalTransform; GlobalRead = frame; SkeletonReads++; }
+            return Global;
+        }
+    }
+
+    // the Update count (never 0, so a fresh Poses has read nothing yet), and the camera of the last viewport looked up in it
+    static int frame;
+    static Viewport cameraViewport;
+    static Camera3D camera;
+    static Transform3D cameraXf;
+
+    /// <summary>What <see cref="Update"/> has read and written so far (checks): bone poses, skeleton transforms, viewport cameras
+    /// looked up, and offsets written.</summary>
+    public static int PoseReads, SkeletonReads, CameraReads, OffsetWrites;
+
+    /// <summary>Registered mesh <paramref name="i"/> (in the list's order) and its skeleton with the bones its bound reads (checks).</summary>
+    internal static (MeshInstance3D node, Skeleton3D skel, int[] bones) At(int i) => (items[i].Node, items[i].Skel, items[i].Bones);
+
+    /// <summary>The offset of registered mesh <paramref name="i"/> with every input read anew: the camera of its viewport, each
+    /// bone's pose, the skeleton's and the mesh's transforms and the mesh's box (checks: what <see cref="Update"/> must write).
+    /// NaN without a camera.</summary>
+    internal static float FreshOffset(int i)
+    {
+        var it = items[i];
+        var cameraNow = it.Node.GetViewport()?.GetCamera3D();
+        if (cameraNow == null) return float.NaN;
+        var xf = cameraNow.GlobalTransform;
+        var cam = xf.Origin;
+        var fwd = -xf.Basis.Z.Normalized();
+        Vector3 c; float r;
+        if (it.Bones != null) (c, r) = SkinnedBound(it.Skel, it.ToSkel, it.Bones, it.BoneCenters, it.BoneRadii);
+        else
+        {
+            var x = it.Skel != null ? it.Skel.GlobalTransform * it.ToSkel : it.Node.GlobalTransform;
+            (c, r) = (x * it.Center, x.Basis.Scale.X * it.Radius);
+        }
+        var godotCenter = (it.Node.GlobalTransform * it.Node.GetAabb()).GetCenter();
+        return cam.DistanceTo(godotCenter) - ((c - cam).Dot(fwd) - r);
     }
 
     static readonly List<Item> items = new();
@@ -159,10 +224,13 @@ public static class CharacterAlphaSort
     public static void Register(MeshInstance3D mi, ModelMesh m, Skeleton3D skel, System.Func<int, int> skelBone)
     {
         if (m.Blend == BlendForm.Opaque || m.Bound == null) return;
-        var it = new Item { Node = mi, Center = new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]), Radius = m.Bound[3] };
+        var it = new Item { Node = mi, Center = new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]), Radius = m.Bound[3], Box = mi.GetAabb() };
         if (m.Skinned && skel != null)
         {
             it.Skel = skel;
+            for (int i = items.Count - 1; i >= 0 && it.Poses == null; i--)
+                if (items[i].Skel == skel && items[i].Poses.Pose.Length == skel.GetBoneCount()) it.Poses = items[i].Poses;
+            it.Poses ??= new Poses(skel);
             it.ToSkel = ModelBuilder.ToGodot(m.BoundToRoot);
             if (m.BoneBounds is { Count: > 0 } bb)
             {
@@ -190,9 +258,25 @@ public static class CharacterAlphaSort
     /// <summary>The world bound (Godot space) of a registered mesh now.</summary>
     static (Vector3 c, float r) WorldBound(Item it)
     {
-        if (it.Bones != null) return SkinnedBound(it.Skel, it.ToSkel, it.Bones, it.BoneCenters, it.BoneRadii);
-        var x = it.Skel != null ? it.Skel.GlobalTransform * it.ToSkel : it.Node.GlobalTransform;
+        if (it.Bones != null) return SkinnedBound(it.Poses, it.ToSkel, it.Bones, it.BoneCenters, it.BoneRadii);
+        var x = it.Skel != null ? it.Poses.SkelGlobal() * it.ToSkel : it.Node.GlobalTransform;
         return (x * it.Center, x.Basis.Scale.X * it.Radius);
+    }
+
+    /// <summary><see cref="SkinnedBound(Skeleton3D, Transform3D, int[], Vector3[], float[])"/> with the poses read once per frame.</summary>
+    static (Vector3 c, float r) SkinnedBound(Poses poses, Transform3D toSkel, int[] bones, Vector3[] centres, float[] radii)
+    {
+        Vector3 c = default; float r = 0;
+        for (int i = 0; i < bones.Length; i++)
+        {
+            var pose = poses.BonePose(bones[i]);
+            var bc = pose * centres[i];
+            float br = pose.Basis.Scale.X * radii[i];
+            if (i == 0) { c = bc; r = br; }
+            else (c, r) = AlphaSort.Merge(c, r, bc, br);
+        }
+        var w = poses.SkelGlobal() * toSkel;
+        return (w * c, w.Basis.Scale.X * r);
     }
 
     /// <summary>
@@ -216,9 +300,12 @@ public static class CharacterAlphaSort
         return (w * c, w.Basis.Scale.X * r);
     }
 
-    /// <summary>Sets each live mesh's SortingOffset so Godot's depth is the client's key; drops freed meshes.</summary>
+    /// <summary>Sets each live mesh's SortingOffset so Godot's depth is the client's key; drops freed meshes. Each viewport's
+    /// camera and each skeleton's poses are read once per call, and an offset is written only when it changed.</summary>
     public static void Update()
     {
+        if (++frame == 0) frame = 1;
+        cameraViewport = null; camera = null;
         for (int i = items.Count - 1; i >= 0; i--)
         {
             var it = items[i];
@@ -229,14 +316,22 @@ public static class CharacterAlphaSort
                 continue;
             }
             if (!it.Node.IsInsideTree()) continue;
-            var camera = it.Node.GetViewport()?.GetCamera3D();
+            var vp = it.Node.GetViewport();
+            if (vp != cameraViewport)
+            {
+                cameraViewport = vp;
+                camera = vp?.GetCamera3D();
+                if (camera != null) cameraXf = camera.GlobalTransform;
+                CameraReads++;
+            }
             if (camera == null) continue;
-            var xf = camera.GlobalTransform;
-            var cam = xf.Origin;
-            var fwd = -xf.Basis.Z.Normalized();
+            var cam = cameraXf.Origin;
+            var fwd = -cameraXf.Basis.Z.Normalized();
             var (c, r) = WorldBound(it);
-            var godotCenter = (it.Node.GlobalTransform * it.Node.GetAabb()).GetCenter();
-            it.Node.SortingOffset = cam.DistanceTo(godotCenter) - ((c - cam).Dot(fwd) - r);
+            var godotCenter = (it.Node.GlobalTransform * it.Box).GetCenter();
+            float offset = cam.DistanceTo(godotCenter) - ((c - cam).Dot(fwd) - r);
+            if (offset != it.Offset) { it.Node.SortingOffset = offset; it.Offset = offset; OffsetWrites++; }
         }
+        cameraViewport = null; camera = null;
     }
 }

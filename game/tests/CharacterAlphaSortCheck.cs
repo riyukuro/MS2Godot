@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Ms2.Formats.Pack;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/char_alpha_sort.tscn) of <see cref="CharacterAlphaSort.Update"/>: two worn player looks share a
+/// view, play idle_a, and the camera moves on some frames and holds on others.
+/// <list type="bullet">
+/// <item>after every update, each registered mesh's SortingOffset is exactly the offset its inputs give read anew
+/// (<see cref="CharacterAlphaSort.FreshOffset"/>: the viewport's camera, each bone's pose, the skeleton's and the mesh's
+/// transforms and box);</item>
+/// <item>one update reads the one viewport's camera once, each skeleton's transform at most once and each bone's pose at most
+/// once, however many of the skeleton's meshes read it;</item>
+/// <item>with the camera held and the poses paused, an update writes no offset.</item>
+/// </list>
+/// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1.
+/// </summary>
+public partial class CharacterAlphaSortCheck : Node3D
+{
+    public override async void _Ready()
+    {
+        var fails = new List<string>();
+        try { await Run(fails); }
+        catch (Exception e) { fails.Add(e.ToString()); }
+        GD.Print($"char alpha sort: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails.Take(40)))}");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    async System.Threading.Tasks.Task Run(List<string> fails)
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        int before = CharacterAlphaSort.Count;
+        var players = new List<AnimationPlayer>();
+        for (int k = 0; k < 2; k++)
+        {
+            var (visual, _, md, bodyDir) = Look.PlayerLook.Build(builder, packs);
+            visual.Position = new Vector3(k * 60f, 0, 0);
+            AddChild(visual);
+            var player = visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
+            player.GetAnimationLibrary("").AddAnimation("idle", ModelBuilder.BuildAnimation(builder.LoadKf($"{bodyDir}/idle_a.kf"), md));
+            player.Play("idle");
+            player.Seek(0.2 * k, true);
+            players.Add(player);
+        }
+        var camera = new Camera3D { Position = new Vector3(30f, 120f, 260f), Far = 5000f };
+        AddChild(camera);
+        camera.LookAt(new Vector3(30f, 90f, 0), Vector3.Up);
+        camera.MakeCurrent();
+        await Frames(3);
+
+        int n = CharacterAlphaSort.Count - before;
+        var skels = new HashSet<Skeleton3D>();
+        var bonesOf = new Dictionary<Skeleton3D, HashSet<int>>();
+        int boneReadsPerItem = 0;
+        for (int i = 0; i < CharacterAlphaSort.Count; i++)
+        {
+            var (node, skel, bones) = CharacterAlphaSort.At(i);
+            if (!IsAncestorOf(node) || skel == null) continue;
+            skels.Add(skel);
+            if (!bonesOf.TryGetValue(skel, out var set)) bonesOf[skel] = set = new HashSet<int>();
+            if (bones != null) { set.UnionWith(bones); boneReadsPerItem += bones.Length; }
+        }
+        int distinctBones = bonesOf.Values.Sum(s => s.Count);
+        GD.Print($"char alpha sort: {n} meshes on {skels.Count} skeletons, {boneReadsPerItem} bone reads by mesh, {distinctBones} distinct bones");
+        if (n < 2 || skels.Count != 2) { fails.Add($"{n} meshes registered on {skels.Count} skeletons: the looks give nothing to check"); return; }
+        if (distinctBones >= boneReadsPerItem) fails.Add("no bone is read by two meshes of one skeleton: the shared read is not checked");
+
+        // moving: the camera turns on even frames, holds on odd ones; the poses run
+        int worstFrame = -1; float worst = 0; int checkedOffsets = 0;
+        for (int f = 0; f < 40; f++)
+        {
+            if (f % 2 == 0) camera.Position += new Vector3(1.5f, 0.25f, -1f);
+            int cr = CharacterAlphaSort.CameraReads, sr = CharacterAlphaSort.SkeletonReads, pr = CharacterAlphaSort.PoseReads;
+            await Frames(1);
+            int dc = CharacterAlphaSort.CameraReads - cr, ds = CharacterAlphaSort.SkeletonReads - sr, dp = CharacterAlphaSort.PoseReads - pr;
+            if (dc != 1) fails.Add($"frame {f}: {dc} camera reads for one viewport");
+            if (ds > skels.Count) fails.Add($"frame {f}: {ds} skeleton transform reads for {skels.Count} skeletons");
+            if (dp > distinctBones) fails.Add($"frame {f}: {dp} bone pose reads for {distinctBones} distinct bones");
+            for (int i = 0; i < CharacterAlphaSort.Count; i++)
+            {
+                var (node, _, _) = CharacterAlphaSort.At(i);
+                if (!IsAncestorOf(node)) continue;
+                float want = CharacterAlphaSort.FreshOffset(i), got = node.SortingOffset;
+                checkedOffsets++;
+                if (got != want)
+                {
+                    float d = Math.Abs(got - want);
+                    if (d > worst) { worst = d; worstFrame = f; }
+                    if (fails.Count < 20) fails.Add($"frame {f}: {node.Name} offset {got}, its inputs give {want}");
+                }
+            }
+        }
+        GD.Print($"char alpha sort: moving 40 frames, {checkedOffsets} offsets checked, worst difference {worst} (frame {worstFrame})");
+
+        // held: the camera still and the poses paused; the first frame may still write the last move's offsets
+        foreach (var p in players) p.Pause();
+        await Frames(2);
+        int ow = CharacterAlphaSort.OffsetWrites;
+        await Frames(5);
+        int held = CharacterAlphaSort.OffsetWrites - ow;
+        GD.Print($"char alpha sort: held 5 frames, {held} offsets written");
+        if (held != 0) fails.Add($"{held} offsets written over 5 frames with nothing moving");
+    }
+
+    /// <summary>Runs <paramref name="count"/> frames, each followed by one <see cref="CharacterAlphaSort.Update"/>: a headless
+    /// run draws nothing, so FramePreDraw (the game's caller) never fires and the check calls it in its place.</summary>
+    async System.Threading.Tasks.Task Frames(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            CharacterAlphaSort.Update();
+        }
+    }
+}
