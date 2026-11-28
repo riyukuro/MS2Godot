@@ -79,17 +79,27 @@ public class GetTimerTests
         // start-up), not to the dialog: the world map's IconTile.onMouseClickTile sends OnCashTaxi when
         // getTimer() - m_lastClickTime < 300 with m_lastClickTime = 0 at first, so a first click soon after the map's
         // movie is built must not read under 300
-        var (rtA, a) = Empty();
-        Thread.Sleep(350);
-        var (rtB, b) = Empty();
-        // read A, then B, then A again: with one start, B's reading lies between A's two (whole ms each). Counted from its
-        // own start, B would read ~350 ms under A. Two reads in a row cannot be held to 1 ms: a slow machine spends
-        // more than that between them.
-        int ta = GetTimer(rtA), tb = GetTimer(rtB), ta2 = GetTimer(rtA);
-        Assert.That(tb, Is.GreaterThanOrEqualTo(300), "the late movie's first read is past the world map's 300 ms window");
-        Assert.That(tb, Is.InRange(ta, ta2), "both movies count from the same start");
-        uint lastClickTime = 0;
-        Assert.That(unchecked((uint)tb - lastClickTime) < 300, Is.False, "a first tile click is a click, not OnCashTaxi");
+        var keepClock = Player.RealClock;
+        long keepStart = Player.GroupRootStart;
+        try
+        {
+            double now = 1000.25;
+            Player.RealClock = () => now;
+            Player.GroupRootStart = -1;             // UI start-up has not happened yet
+            var (rtA, a) = Empty();                 // the group root start: 1000
+            now += 350;                             // the world map's movie is built 350 ms later
+            var (rtB, b) = Empty();
+            int ta = GetTimer(rtA), tb = GetTimer(rtB);
+            Assert.That(tb, Is.EqualTo(350), "the late movie's first read counts from the group root start, past the world map's 300 ms window");
+            Assert.That(ta, Is.EqualTo(tb), "both movies count from the same start");
+            uint lastClickTime = 0;
+            Assert.That(unchecked((uint)tb - lastClickTime) < 300, Is.False, "a first tile click is a click, not OnCashTaxi");
+        }
+        finally
+        {
+            Player.RealClock = keepClock;
+            Player.GroupRootStart = keepStart;
+        }
     }
 
     [Test]

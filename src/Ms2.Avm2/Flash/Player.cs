@@ -1664,11 +1664,23 @@ namespace Ms2.Avm2.Flash
 
         static long GroupRootStartMs()
         {
-            System.Threading.Interlocked.CompareExchange(ref groupRootStartMs, (long)wallClock.Elapsed.TotalMilliseconds, -1);
+            System.Threading.Interlocked.CompareExchange(ref groupRootStartMs, (long)RealClock(), -1);
             return System.Threading.Interlocked.Read(ref groupRootStartMs);
         }
 
-        Func<double> clock = () => wallClock.Elapsed.TotalMilliseconds;
+        /// <summary>The real clock in ms (Timer::GetTicks()/1000) that a new Player starts on and the group root start is
+        /// taken on. A test sets its own, with <see cref="GroupRootStart"/>, to build a late dialog without waiting.</summary>
+        internal static Func<double> RealClock = static () => wallClock.Elapsed.TotalMilliseconds;
+
+        /// <summary>The group root start in ms on <see cref="RealClock"/>, -1 before the first Player; a test saves and
+        /// restores it around its own clock.</summary>
+        internal static long GroupRootStart
+        {
+            get => System.Threading.Interlocked.Read(ref groupRootStartMs);
+            set => System.Threading.Interlocked.Exchange(ref groupRootStartMs, value);
+        }
+
+        Func<double> clock = RealClock;
         long startTickMs = GroupRootStartMs();
         bool started;   // Start has run: the document class and its tweens may have read getTimer
 
