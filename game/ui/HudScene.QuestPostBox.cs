@@ -68,6 +68,25 @@ public partial class HudScene
         GD.Print($"quest postbox: open");
     }
 
+    /// <summary>For the scripted run: whether the game menu's quest button and its effect show (setQuest's two values), null
+    /// without the menu movie.</summary>
+    public (bool Button, bool Effect)? QuestMenuButtonScripted()
+    {
+        var h = gameMenu?.Host;
+        if (h?.Entity == null || h.Child("m_quest") is not { } quest) return null;
+        var effect = h.Invoke(quest, "getChildByName", "effect");
+        return (Ms2.Avm2.Rt.ToBoolean(h.Get(quest, "visible")), effect != null && Ms2.Avm2.Rt.ToBoolean(h.Get(effect, "visible")));
+    }
+
+    /// <summary>For the scripted run: the quest button's press (OnQuest, the menu's ToggleDialog of 0x4f56) with every other
+    /// dialog shut; whether the postbox is open.</summary>
+    public bool OpenQuestPostBoxScripted()
+    {
+        CloseAllDialogs();
+        GameMenuToggle(QuestPostBoxDialogController.UiId);
+        return questPostBoxMovie != null;
+    }
+
     /// <summary>For the scripted run: the rows the open postbox listed, and the pick its onSelectPost sends.</summary>
     public IReadOnlyList<int> QuestPostBoxRows() => QuestPostBoxOpen ? questPostBox.Listed : null;
     public bool QuestPostBoxSelect(int q) => QuestPostBoxOpen && questPostBox.OnCallback("onSelectPost", new object[] { (uint)q });

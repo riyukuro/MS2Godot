@@ -486,6 +486,38 @@ public partial class LiveSession
                 await frames(90);
                 continue;
             }
+            if (step.StartsWith("postbox:"))      // postbox:<quest id>[:<pages>]: the game menu's quest button (shown?), the quest postbox it opens (the quest listed?), the quest's row picked (onSelectPost), then Next through the talk without an npc as talk: does
+            {
+                var a = step.Split(':');
+                int q = int.Parse(a[1]), pages = a.Length > 2 ? int.Parse(a[2]) : 16;
+                var button = hud.QuestMenuButtonScripted();
+                GD.Print($"live: combat {step}: game menu quest button {(button is { } b ? $"shown {b.Button}, effect {b.Effect}" : "no menu")}");
+                Check($"{step}: the game menu's quest button shows", button is { Button: true });
+                Check($"{step}: the quest postbox opens", hud.OpenQuestPostBoxScripted());
+                System.Collections.Generic.IReadOnlyList<int> rows = null;
+                await until(() => (rows = hud.QuestPostBoxRows()) != null, 60 * 10);
+                await frames(60);
+                rows = hud.QuestPostBoxRows();
+                GD.Print($"live: combat {step}: postbox rows {(rows == null ? "none" : string.Join(" ", rows))}");
+                Shot($"postbox{q}_list.png");
+                Check($"{step}: the postbox lists the quest", rows != null && rows.Contains(q));
+                var ptc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
+                if (rows == null || !rows.Contains(q) || ptc?.Talk == null) continue;
+                hud.QuestPostBoxSelect(q);
+                await until(() => ptc.Talk.Open, 60 * 5);
+                Check($"{step}: the talk without an npc opened", ptc.Talk.Open);
+                Shot($"postbox{q}_talk.png");
+                for (int k = 0; k < pages && ptc.Talk.Open; k++)
+                {
+                    GD.Print($"live: combat {step} page {k + 1}: script {ptc.Talk.ScriptId} page {ptc.Talk.Page + 1}, quest page {ptc.Talk.OnQuestPage}");
+                    ptc.Talk.ActionKey();
+                    await frames(90);
+                }
+                if (ptc.Talk.Open) { GD.Print($"live: combat {step}: still open after {pages} pages, ended"); ptc.Talk.End(); }
+                await frames(120);
+                GD.Print($"live: combat {step}: postbox open after the talk {hud.QuestPostBoxRows() != null}");
+                continue;
+            }
             if (step.StartsWith("achievetab:"))      // achievetab:<category id>: the open trophy window's category row clicked; what its page shows
             {
                 GD.Print($"live: combat achieve tab {step[11..]}: {hud.AchieveTabScripted(int.Parse(step[11..])) ?? "no window or row"}");
