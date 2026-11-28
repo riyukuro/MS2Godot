@@ -186,9 +186,7 @@ public class EmitterFloatCtlrSweepTests
             return s;
         }
         Run();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Run();
-        long bytesUsed = GC.GetAllocatedBytesForCurrentThread() - before;
+        long bytesUsed = Alloc.Least(() => Run());   // the least of up to 5 windows (Alloc.Least)
         TestContext.Out.WriteLine($"{env}: {anims.Count} emitters and {forces.Count} forces read 60 times: {bytesUsed} B");
         Assert.That(bytesUsed, Is.Zero);
     }

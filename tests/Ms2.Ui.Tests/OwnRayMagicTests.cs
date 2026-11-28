@@ -288,16 +288,18 @@ public class OwnRayMagicTests
             into.Clear();
             m.RaySegments(into);
         }
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 10; i < 1010; i++)
+        // ticks 10 ... 1009 in 5 parts of 200, the least part asserted (Alloc.LeastOfParts)
+        long bytes = Alloc.LeastOfParts(5, k =>
         {
-            m.Tick(T + i, 0, owner, objects, null, null, null, rand, null, false, null, null, null, null);
-            into.Clear();
-            m.RaySegments(into);
-        }
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            for (int i = 10 + k * 200; i < 10 + (k + 1) * 200; i++)
+            {
+                m.Tick(T + i, 0, owner, objects, null, null, null, rand, null, false, null, null, null, null);
+                into.Clear();
+                m.RaySegments(into);
+            }
+        });
         Assert.That(into, Has.Count.EqualTo(3));
-        Assert.That(bytes, Is.EqualTo(0), "1000 ticks with three segments");
+        Assert.That(bytes, Is.EqualTo(0), "200 ticks with three segments");
     }
 
     /// <summary>
@@ -345,11 +347,9 @@ public class OwnRayMagicTests
             m.RaySegments(into);
         }
         for (int i = 0; i < 10; i++) Step(i);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 10; i < 1010; i++) Step(i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        long bytes = Alloc.LeastOfParts(5, k => { for (int i = 10 + k * 200; i < 10 + (k + 1) * 200; i++) Step(i); });
         Assert.That(into, Has.Count.EqualTo(3));
         Assert.That(into[0].From.X, Is.EqualTo(1009f + 10f), "the start is the moved fire node");
-        Assert.That(bytes, Is.EqualTo(0), "1000 ticks of a moving caster");
+        Assert.That(bytes, Is.EqualTo(0), "200 ticks of a moving caster");
     }
 }

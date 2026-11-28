@@ -111,7 +111,7 @@ public class RayEffectSweepTests
                         var a = new Vector3(10, 20, 30);
                         var b = a + new Vector3(len * 0.6f, -len * 0.8f, 40);
                         long least = long.MaxValue;
-                        for (int k = 0; k < 3 && least != 0; k++) least = Math.Min(least, BeamBytes(strip, a, b));
+                        for (int k = 0; k < 5 && least != 0; k++) least = Math.Min(least, BeamBytes(strip, a, b));
                         bytes += least;
                         walks++;
                         bool ok = strip.Count == BeamStrip.Samples(q) && strip.Curve[0] == a;
@@ -140,9 +140,9 @@ public class RayEffectSweepTests
                 {
                     var a = new Vector3(10, 20, 30);
                     var b = a + new Vector3(len * 0.6f, -len * 0.8f, 40);
-                    // the least of three rebuilds (the JIT can charge its own bytes to one; a real allocation shows on all)
+                    // the least of five rebuilds (the JIT can charge its own bytes to one; a real allocation shows on all)
                     long least = long.MaxValue;
-                    for (int k = 0; k < 3 && least != 0; k++)
+                    for (int k = 0; k < 5 && least != 0; k++)
                         least = Math.Min(least, Bytes(path, a, b, (uint)(1_000_000 + walks * 100_000 + k * 1000), rand));
                     bytes += least;
                     walks++;

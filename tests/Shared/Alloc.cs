@@ -35,4 +35,19 @@ static class Alloc
         for (int i = 0; i < 5 && least > 0; i++) least = Math.Min(least, window());
         return least;
     }
+
+    /// <summary>The least bytes of <paramref name="windows"/> windows that all run, the window's index given: for a run of
+    /// calls cut into consecutive parts (the state the last part leaves is what the test reads next), where a run again from
+    /// the start would not be the same calls. A per-call allocation shows in every part, a one-time compile in one.</summary>
+    public static long LeastOfParts(int windows, Action<int> part)
+    {
+        long least = long.MaxValue;
+        for (int k = 0; k < windows; k++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            part(k);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        return least;
+    }
 }

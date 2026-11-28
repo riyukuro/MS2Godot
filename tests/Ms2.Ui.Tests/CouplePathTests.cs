@@ -118,19 +118,15 @@ public class CouplePathTests
                 var p = CouplePath.Load(file, own, peer);
                 Assert.That(p, Is.Not.Null, e);
                 float sum = 0;
-                long bytes = 0, first = 0;
-                for (int pass = 0; pass < 2; pass++)
+                // the least of up to 5 passes (Alloc.Least): a one-time compile lands in one, a per-frame allocation in every one
+                long bytes = Alloc.Least(() =>
                 {
-                    long before = GC.GetAllocatedBytesForCurrentThread();
                     for (int f = 1; f <= frames; f++)
                     {
                         p.Update(f / 60.0);
                         sum += p.OwnerPose(new Vector3(100, 200, 300), new Vector3(0, 0, f)).Pos.X;
                     }
-                    if (pass == 0) first = GC.GetAllocatedBytesForCurrentThread() - before;
-                    else bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                }
-                if (first > 0) TestContext.WriteLine($"first pass {e} ({own}): {first} B, second {bytes} B");
+                });
                 Assert.That(float.IsFinite(sum), e);
                 total += bytes;
                 if (bytes > worst) { worst = bytes; worstNif = $"{e} ({own})"; }

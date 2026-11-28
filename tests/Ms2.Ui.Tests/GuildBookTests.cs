@@ -1275,11 +1275,11 @@ public class GuildBookTests {
             for (int i = 0; i < N; i++) { t = Now + 1 + i % 50; r.B.Update(); }
             return GC.GetAllocatedBytesForCurrentThread() - a;
         }
-        long inGuild = Measure();
+        long inGuild = Alloc.Least(Measure);   // the least of up to 5 windows (Alloc.Least)
         TestContext.Out.WriteLine($"in a guild: {inGuild} B over {N} calls, {r.Calls.Count} redraws");
         r.Calls.Clear();
         r.B.LeaveGame();
-        long outside = Measure();
+        long outside = Alloc.Least(Measure);
         TestContext.Out.WriteLine($"outside a guild: {outside} B over {N} calls");
         Assert.That((inGuild, outside, r.Calls.Count), Is.EqualTo((0L, 0L, 0)));
     }

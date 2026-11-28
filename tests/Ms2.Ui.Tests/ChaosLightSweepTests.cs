@@ -59,7 +59,7 @@ public class ChaosLightSweepTests
                 if (p.Blink) blinks++;
 
                 long least = long.MaxValue;
-                for (int pass = 0; pass < 3 && least != 0; pass++)
+                for (int pass = 0; pass < 5 && least != 0; pass++)
                 {
                     long before = GC.GetAllocatedBytesForCurrentThread();
                     why = Run(run, part, p, ref frames);

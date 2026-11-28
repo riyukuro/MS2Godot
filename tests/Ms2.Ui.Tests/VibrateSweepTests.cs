@@ -66,7 +66,7 @@ public class VibrateSweepTests
                 // the run: start 1, a frame each 1/60 s from 0.5 to past the end
                 float bound = amp * MathF.Max(1f, damping) + 1e-3f;
                 long least = long.MaxValue;
-                for (int pass = 0; pass < 3 && least != 0; pass++)
+                for (int pass = 0; pass < 5 && least != 0; pass++)
                 {
                     var run = CameraVibrate.For(p, 1 - p.StartDelay);
                     long before = GC.GetAllocatedBytesForCurrentThread();

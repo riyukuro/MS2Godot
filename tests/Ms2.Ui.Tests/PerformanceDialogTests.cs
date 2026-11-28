@@ -52,10 +52,9 @@ public partial class HudTests
         var f = new FrameRateMeter();
         double now = 100.0;
         for (int i = 0; i < 125; i++) { f.Tick(now += 1 / 60.0); c.Update(f.Fps, 31); }   // new rates near frames 61 and 122
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++) { f.Tick(now += 1 / 60.0); c.Update(f.Fps, 31); }   // frames 125-175: the next rate comes near 183
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        TestContext.WriteLine($"50 steady frames: {bytes} B");
+        // frames 125-175 (the next rate comes near 183) in 5 parts of 10, the least part asserted (Alloc.LeastOfParts)
+        long bytes = Alloc.LeastOfParts(5, _ => { for (int i = 0; i < 10; i++) { f.Tick(now += 1 / 60.0); c.Update(f.Fps, 31); } });
+        TestContext.WriteLine($"10 steady frames: {bytes} B");
         Assert.That(bytes, Is.EqualTo(0));
     }
 }
