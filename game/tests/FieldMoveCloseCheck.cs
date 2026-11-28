@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Godot;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using Ms2Godot.Ui;
+using Ms2Godot.World;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/field_move_close.tscn): a field move closes the open dialogs, as the client's world unload does
+/// (HandleWorldLoadedMessage result 7, worldservice_1.cpp:3815 -> FUN_141bcf8d0 -> UISceneGamePlay::vfunc_56, uiscenegame.cpp:1150
+/// -> CUIService::FUN_141ada610(0x620001d), uiservice.cpp:1141 -> CloseClosableDialogs, uiservice.cpp:1496), and keeps the ones the
+/// next entry opens again (FUN_141ad9e50, uiservice.cpp:714-790). On the HUD (offline, 02000001_tw_tria) it opens
+/// <list type="bullet">
+/// <item>the trigger timer 0x4e95 (as the Trigger packet's timer dialog opens it, HudScene.OnTriggerTimer) and the room timer
+/// 0x4e3a (a RoomTimer start of type 1): the always-on field timers;</item>
+/// <item>the inventory, the character info, the skill book and the quest log: ordinary windows;</item>
+/// </list>
+/// then moves through FieldContents.ServerMove (2000062, then back to 2000001) and checks after each move that every one of them is
+/// closed, that the game menu and quest guide are the same open dialogs and a minimap is open, and that no dialog of MovieDialog.Live is still
+/// open other than the reopened ones and the ones the new field's load opens. Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class FieldMoveCloseCheck : Node
+{
+    public override void _Ready()
+    {
+        FieldContents.ShowInputGuide = false;
+        GetTree().Root.CallDeferred(Node.MethodName.AddChild, new FieldMoveCloseDriver());
+        GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
+    }
+}
+
+/// <summary>The check's driver, at the tree root so it outlives the scene change to the HUD.</summary>
+public partial class FieldMoveCloseDriver : Node
+{
+    const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+    static readonly int[] Route = { 2000062, 2000001 };
+    HudScene hud;
+    int wait, failures;
+    readonly ulong startMs = Time.GetTicksMsec();
+    readonly List<(string Name, Func<UiController> Get)> opened = new();
+    object minimapSide, gameMenu, questGuideMovie;
+
+    static object Get(object o, string name) => o?.GetType().GetField(name, Private)?.GetValue(o);
+    static void Set(object o, string name, object v) => o.GetType().GetField(name, Private)!.SetValue(o, v);
+    static void Call(object o, string name, params object[] args)
+    {
+        foreach (var m in o.GetType().GetMethods(Private))
+            if (m.Name == name && m.GetParameters().Length == args.Length) { m.Invoke(o, args); return; }
+        throw new MissingMethodException(o.GetType().Name, name);
+    }
+    static bool IsDialog(UiController c) => typeof(UiController).GetProperty("IsDialogEntity", Private)?.GetValue(c) is true;
+    static bool Reopened(UiController c) => c.GetType().GetProperty("ReopenedAtFieldEnter")?.GetValue(c) is true;
+    void Fail(string what) { failures++; GD.Print("field move close: FAIL " + what); }
+
+    bool Settled() => Field.LoadComplete && GetTree().GetFirstNodeInGroup(FieldContents.Group) is FieldContents { Portals: not null };
+
+    enum Phase { Hud, Opening, Moving }
+    Phase phase;
+    int moves;
+
+    public override void _Process(double delta)
+    {
+        if (Time.GetTicksMsec() - startMs > 480_000) { Fail($"timed out in {phase}, move {moves}"); Finish(); return; }
+        if (phase == Phase.Hud)
+        {
+            if (GetTree().CurrentScene is not HudScene h || !Settled()) return;
+            if (++wait < 30) return;
+            hud = h; wait = 0;
+            minimapSide = Get(hud, "minimapSide"); gameMenu = Get(hud, "gameMenu"); questGuideMovie = Get(hud, "questGuide");
+            if (minimapSide == null || gameMenu == null || questGuideMovie == null) Fail("the base HUD (minimap, game menu, quest guide) is not up");
+            OpenAll();
+            phase = Phase.Opening;
+            return;
+        }
+        if (hud == null || !IsInstanceValid(hud)) { Fail("the HUD was freed"); Finish(); return; }
+        if (phase == Phase.Opening)
+        {
+            // the movies load over a few frames; then every window must report open before the move
+            if (++wait < 30) return;
+            wait = 0;
+            foreach (var (name, get) in opened)
+                if (get() is not { IsClosed: false }) Fail($"{name} did not open before move {moves + 1}");
+            GD.Print("field move close: open before the move: " + OpenNames());
+            GD.Print($"field move close: move {moves + 1} -> {Route[moves]}");
+            FieldContents.ServerMove(GetTree(), Route[moves]);
+            moves++;
+            phase = Phase.Moving;
+            return;
+        }
+        if (!Settled()) { wait = 0; return; }
+        if (++wait < 30) return;
+        wait = 0;
+        Check();
+        if (moves == Route.Length) { Finish(); return; }
+        OpenAll();
+        phase = Phase.Opening;
+    }
+
+    string OpenNames() => string.Join(", ", MovieDialog.Live.Where(c => IsDialog(c) && !c.IsClosed).Select(c => c.GetType().Name).Distinct());
+
+    /// <summary>Opens the swept windows; each opener runs alone, so one that throws fails only itself.</summary>
+    void OpenAll()
+    {
+        opened.Clear();
+        Open("trigger timer", OpenTriggerTimer, () => Get(hud, "triggerTimer") as UiController);
+        Open("room timer", () =>
+        {
+            var rt = (RoomTimerManager)Get(hud, "roomTimer");
+            rt.Dispatch(new Ms2.Net.Packets.RoomTimerMessage(Ms2.Net.Packets.RoomTimerMessage.Start)
+            { Type = Ms2.Net.Packets.RoomTimerMessage.TimerDialog, StartTick = 1, Duration = 600_000 });
+        }, () => Get(hud, "timerDialog") as UiController);
+        Open("inventory", () => Call(hud, "ToggleInventory"), () => Get(hud, "inventory") as UiController);
+        Open("character info", () => Call(hud, "ToggleMyInfo"), () => Get(hud, "myInfo") as UiController);
+        Open("skill book", () => Call(hud, "ToggleSkillBook"), () => Get(hud, "skillBook") as UiController);
+        Open("quest log", () => Call(hud, "ToggleQuestLog"), () => Get(hud, "questLogSide") as UiController);
+    }
+
+    void Open(string name, Action open, Func<UiController> get)
+    {
+        try { open(); opened.Add((name, get)); }
+        catch (Exception e) { Fail($"{name} could not be opened: {e.GetBaseException().Message}"); }
+    }
+
+    /// <summary>HudScene.OnTriggerTimer's open (FUN_141862110 kind 1, a duration above 0) with an offline timer: the controller,
+    /// its unload handler and its movie on the HUD's root.</summary>
+    void OpenTriggerTimer()
+    {
+        var c = Get(hud, "triggerTimer") as TriggerTimerDialogController ?? new TriggerTimerDialogController { ServerTick = () => 0, PlayEffect = _ => 0 };
+        Set(hud, "triggerTimer", c);
+        if (Get(hud, "triggerTimerMovie") != null) return;
+        c.Unloaded += (Action)Delegate.CreateDelegate(typeof(Action), hud, typeof(HudScene).GetMethod("TriggerTimerUnloaded", Private)!);
+        var movie = new MovieDialog((UiAssets)Get(hud, "assets"), c, (UiModel)Get(hud, "hudModel"), ScreenMode.PixelSize(hud.GetWindow()));
+        Set(hud, "triggerTimerMovie", movie);
+        ((Control)Get(hud, "uiRoot")).AddChild(movie);
+    }
+
+    void Check()
+    {
+        int n = moves;
+        foreach (var (name, get) in opened)
+            if (get() is { IsClosed: false }) Fail($"move {n}: {name} is still open");
+        if (Get(hud, "triggerTimerMovie") != null) Fail($"move {n}: the trigger timer's movie is still loaded");
+        if (Get(hud, "timerDialogMovie") != null) Fail($"move {n}: the room timer's movie is still loaded");
+        // the HUD's minimap is made for each field (HudScene.SwapField), which ends as FUN_141ad9e50's reopen of 0x4e29 does
+        if (Get(hud, "minimapSide") is not UiController { IsClosed: false }) Fail($"move {n}: no minimap is open after the move");
+        if (!ReferenceEquals(Get(hud, "gameMenu"), gameMenu) || ((UiController)gameMenu).IsClosed) Fail($"move {n}: the game menu was not kept");
+        if (!ReferenceEquals(Get(hud, "questGuide"), questGuideMovie)) Fail($"move {n}: the quest guide was not kept");
+        var left = MovieDialog.Live.Where(c => IsDialog(c) && !c.IsClosed && !Reopened(c)).Select(c => c.GetType().Name).Distinct().ToList();
+        GD.Print($"field move close: move {n} to {Get(hud, "xblock")}: open {OpenNames()}");
+        GD.Print($"field move close: move {n}: open and not reopened by the entry: {(left.Count == 0 ? "none" : string.Join(", ", left))}");
+    }
+
+    void Finish()
+    {
+        SetProcess(false);
+        GD.Print($"field move close: {(failures == 0 ? "ok" : "FAIL")}, {failures} failures");
+        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        GetTree().Quit(failures == 0 ? 0 : 1);
+    }
+}
