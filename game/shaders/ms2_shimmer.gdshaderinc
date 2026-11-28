@@ -25,7 +25,9 @@
 stencil_mode read, write, compare_not_equal, 64;
 
 // x: the field's fastshimmer mode (FieldData.FastShimmer: 0 every shimmer object with the occluders, 1 those near the
-// local player, 2 every one), y, z: FastShimmerRadius and FastShimmerHeight (table constants) times the near scale
+// local player, 2 every one), y, z: FastShimmerRadius and FastShimmerHeight (table constants).
+// STILL-OPEN: the client scales both by the near value (FUN_14150cce0: the m_nearValue constant while an actor of the
+// world service's near list is within m_nearDistance, else 1; worldservice_1.cpp:9800-9813); here the scale stays 1
 global uniform vec4 ms2_shimmer;
 global uniform vec3 ms2_shimmer_player;   // the local player's position (mode 1)
 uniform sampler2D ms2_shimmer_screen : hint_screen_texture, filter_linear, repeat_disable;

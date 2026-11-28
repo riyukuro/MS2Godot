@@ -876,6 +876,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     float shimmerRadius = 600f, shimmerHeight = 450f;
     int shimmerMode = 1;
     Vector3 shimmerPlayerShown;
+    bool shimmerOn;   // the shimmer layer is on the field camera (ApplyShimmer)
     /// <summary>The ms2_shimmer global this field set: its fastshimmer mode, FastShimmerRadius, FastShimmerHeight.</summary>
     public Vector4 ShimmerShown { get; private set; }
 
@@ -884,6 +885,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public void ApplyShimmer(Ms2.Formats.Options.GameOption.Graphic g)
     {
         if (camera == null) return;
+        shimmerOn = g.DisplayShimmer;
         camera.CullMask = g.DisplayShimmer ? camera.CullMask | ShimmerLayer : camera.CullMask & ~ShimmerLayer;
     }
     /// <summary>CCameraMode's distance before any mode sets it (cameramode.cpp:284, :297), the fog bias of a view without one.</summary>
@@ -1304,9 +1306,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // GFxMovieBackground::vfunc_8 (gfxmoviebackground.cpp:486-513): resize and setCameraDistance run without a local player too
         backdrop?.Update(camera, player);
         if (player == null) return;
-        if (shimmerMode == 1)
+        if (shimmerMode == 1 && shimmerOn)
         {
-            // mode 1 draws only the shimmer objects near the local player (ms2_shimmer_far)
+            // mode 1 draws only the shimmer objects near the local player (ms2_shimmer_far); with the option off
+            // (ApplyShimmer) nothing reads it, and the first frame after it is on sends the position again
             var sp = player.GlobalPosition;
             if (sp != shimmerPlayerShown) RenderingServer.GlobalShaderParameterSet(ShimmerPlayerParam, shimmerPlayerShown = sp);
         }
