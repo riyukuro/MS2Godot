@@ -438,6 +438,19 @@ public sealed class QuestRules
     }
 
     /// <summary>
+    /// CQuestManager::FUN_1416d0920 (questmanager_2.cpp @0x1416d0920): the postbox quests (FUN_14074e0d0, quest id order)
+    /// that pass vfunc_1(quest, 0), the quest postbox dialog's list and the game menu's quest button. A quest whose start
+    /// check reads something unknown is left out.
+    /// </summary>
+    public List<int> PostboxQuests()
+    {
+        var available = new List<int>();
+        foreach (uint id in table.PostboxQuestIds)
+            if (CanStart((int)id, 0) == true) available.Add((int)id);
+        return available;
+    }
+
+    /// <summary>
     /// QuestDataTable::FUN_14074e6c0 (@0x14074e6c0): the group's quests (quest id order) picked by Unk_Random; its seed the
     /// selector, else from the date by the group's first quest's repeat (daily: Y*10000+M*100+D, weekly: the year and week
     /// of the next Friday) times the group id plus the seed, else 0. Null when the selector is unknown.

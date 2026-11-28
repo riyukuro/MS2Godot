@@ -98,6 +98,8 @@ public sealed partial class NpcTalk : Node
     MovieDialog window;
     TalkCinematicController side;
     FieldNpcs.Placed talking;
+    /// <summary>m_nSpecialNpc: the npc id a talk without an npc shows (<see cref="BeginTalkWithoutNpc"/>), 0 otherwise.</summary>
+    int specialNpc;
     NpcScriptTable.Script script;      // the server's script and page (m_nParam, m_nPage)
     int page;
     bool wasScripted;
@@ -145,7 +147,7 @@ public sealed partial class NpcTalk : Node
         Ui.MessageBoxLayer.Ensure(this);    // the accept's unrequire-group box (CUIService::CreateAllDialogs has the one layer)
         if (live == null) return;
         live.NpcTalkReceived += OnLiveTalk;
-        live.IsTalking = () => liveTalking != null;
+        live.IsTalking = () => liveTalking != null || specialNpc != 0;
         live.TalkEnded += OnTalkEndedByUi;
         live.Quests.NpcOffer += OnQuestOffer;
         live.Quests.Started += OnLiveQuestStarted;          // the popup's UIQuestEventListener slots 1 and 3
@@ -544,6 +546,8 @@ public sealed partial class NpcTalk : Node
     void OpenWindow(FieldNpcs.Placed npc, int buttonSet, IEnumerable<int> quests)
     {
         talking = npc;
+        // a talk without an npc shows m_nSpecialNpc's data (GetTalkNpcId, uitalkcinematic.cpp:1786-1790)
+        var row = npc?.Row ?? FieldContents.Npcs(packs).Find(specialNpc) ?? new NpcRow { Id = specialNpc };
         ui ??= new UiAssets(packs);
         tables ??= GameTables.Shared(packs, GameOptions.StringLanguage);
         if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the talk window runs interpreted");
@@ -551,12 +555,12 @@ public sealed partial class NpcTalk : Node
         side = new TalkCinematicController
         {
             Talking = true,
-            TalkNpcId = npc.Row.Id,
+            TalkNpcId = row.Id,
             Content = ContentOf(script.Contents[page]),
             ButtonSet = buttonSet,
             Flags = flags,
             QuestOf = q => ClientQuests(packs).Quest(q) is { } d ? new(ClientQuests(packs).QuestName(q), d.Level, NpcQuestMarks.Suffix(d)) : null,
-            QuestStateString = q => StateString(q, npc.Row.Id),
+            QuestStateString = q => StateString(q, row.Id),
             IsQuestActive = q => QuestState(q) == 1,
             IsQuestRewarded = q => QuestState(q) == 2,
             QuestRewardOf = RewardOf,
@@ -565,7 +569,7 @@ public sealed partial class NpcTalk : Node
             HasSummonPortal = q => ClientQuests(packs).Quest(q)?.SummonPortalField is > 0,
             HasUnrequireGroup = q => ClientQuests(packs).Quest(q)?.Require.UnrequireGroup.Length > 0,
             NpcName = id => Scripts(packs).NpcDisplayName(id),
-            NpcIllust = id => id == npc.Row.Id ? npc.Row.Illust ?? "" : "",
+            NpcIllust = id => id == row.Id ? row.Illust ?? "" : "",
             FileExists = ImageExists,
             ClientWidth = (int)size.X,
             ClientHeight = (int)size.Y,
@@ -574,10 +578,20 @@ public sealed partial class NpcTalk : Node
         side.QuestIds.AddRange(quests);
         if (live != null)
         {
-            // the client's sends; Quest 2 / 4 carry the talk npc's object id (UITalkManager::GetNpcId is the npc's object id)
-            int obj = npc.ObjectId;
-            side.SendNext += pick => live.SendTalk(new NpcTalkNextRequest(pick));
-            side.SendEnd += () => { liveTalking = null; live.SendTalk(new NpcTalkEndRequest()); };
+            // the client's sends; Quest 2 / 4 carry the talk npc's object id (UITalkManager::GetNpcId is the npc's object id, 0
+            // in a talk without an npc). Without an npc (FUN_141b213c0) the talk is the client's own: SendNpcTalkMode2 turns the
+            // page (FUN_141b215b0(0), :1668-1670) and SendNpcTalkMode0 sends nothing (:1445)
+            int obj = npc?.ObjectId ?? 0;
+            if (npc == null)
+            {
+                side.SendNext += _ => NextPageWithoutNpc();
+                side.SendEnd += () => { };
+            }
+            else
+            {
+                side.SendNext += pick => live.SendTalk(new NpcTalkNextRequest(pick));
+                side.SendEnd += () => { liveTalking = null; live.SendTalk(new NpcTalkEndRequest()); };
+            }
             side.SendQuestAccept += (q, _) => { GD.Print($"talk: quest {q} accept sent"); live.SendTalk(new QuestAcceptRequest(q, obj)); };
             side.SendQuestComplete += (q, _, choice) => { GD.Print($"talk: quest {q} complete sent"); live.SendTalk(new QuestCompleteRequest(q, obj, choice)); };
             side.SendQuestRedirect += (q, kind) => live.SendTalk(new NpcTalkQuestRedirectRequest(q, kind));
@@ -629,14 +643,14 @@ public sealed partial class NpcTalk : Node
         wasScripted = player.ScriptDriven;
         player.ScriptDriven = true;
         player.Input2 = Vector2.Zero;
-        Sound(npc.Row.SoundStart, npc.Position);          // CNpc::PlayStartSound (FUN_141b1ff80)
+        if (npc != null) Sound(npc.Row.SoundStart, npc.Position);   // CNpc::PlayStartSound (FUN_141b1ff80: only with the npc found)
         var model = new UiModel(tables);
         model.Player.Level = StubHudData.Instance.Player.Level;
         model.Player.JobGroup = StubHudData.Instance.Player.Job;     // the complete talk's reward items (FUN_140748050)
         window = new MovieDialog(ui, side, model, size);
         layer.AddChild(window);
         Talks++;
-        GD.Print($"talk npc {npc.Row.Id} {npc.Row.Name}: script {script.Id} ({script.Contents.Count} page(s)), illust {npc.Row.Illust}");
+        GD.Print($"talk npc {row.Id} {row.Name}{(npc == null ? " (without an npc)" : "")}: script {script.Id} ({script.Contents.Count} page(s)), illust {row.Illust}");
     }
 
     /// <summary>Maple2's NpcTalkHandler.HandleQuest for the sandbox: NpcTalk mode 7 opens the quest's script for this npc.</summary>
@@ -649,6 +663,57 @@ public sealed partial class NpcTalk : Node
         if (script == null || script.Contents.Count == 0) { side.OnServerEnd(); return; }
         page = 0;
         ServerPage();
+    }
+
+    /// <summary>
+    /// UITalkManager::BeginTalkWithoutNpc (@0x141b213f0, uitalkcinematic.cpp:1798) with a quest's talk, as the quest postbox's
+    /// FUN_140e7f920 (uiquestpostboxdialog.cpp) calls it: FindQuestTalk(quest, 100), the quest's start npc as m_nSpecialNpc,
+    /// flags 4 (and 0x10). While talking it shows s_error_talk_already_talking and does nothing; no script, nothing. The pages
+    /// are the client's own (FUN_141b215b0): no NpcTalk packet is sent, and the accept carries npc object 0.
+    /// </summary>
+    public bool BeginTalkWithoutNpc(int quest, int startNpc)
+    {
+        if (window != null || liveTalking != null || specialNpc != 0)
+        {
+            tables ??= GameTables.Shared(packs, GameOptions.StringLanguage);
+            string text = tables.Common("s_error_talk_already_talking") ?? "";
+            if (live != null) live.SystemNoticeSink?.Invoke(text);
+            else GD.Print($"talk: system notice {text}");
+            return false;
+        }
+        var s = QuestScripts(packs).Find(quest, 100);
+        if (s == null || s.Contents.Count == 0) return false;
+        specialNpc = startNpc;
+        script = s;
+        flags = 4 | 0x10;                                // SetTalkState(nFlags | 0x10, ...)
+        questId = quest;
+        talkQuests.Clear();
+        talkQuests.Add(quest);
+        page = 0;
+        OpenWindow(null, ButtonsWithoutNpc(), talkQuests);
+        return true;
+    }
+
+    /// <summary>FUN_141b215b0(0) (uitalkcinematic.cpp:1826): the next page with its button set (m_nSound = FUN_141b21d70), and
+    /// past the last one SendNpcTalkMode0, which without an npc sends nothing and resets the talk.</summary>
+    void NextPageWithoutNpc()
+    {
+        if (side == null || script == null) return;
+        page++;
+        if (page >= script.Contents.Count) { side.OnServerEnd(); return; }
+        side.OnServerPage(ContentOf(script.Contents[page]), ButtonsWithoutNpc());
+    }
+
+    /// <summary>GetTalkButtonSet (talkscript.cpp:866) for a talk without an npc: the page's own set, 9 with choices, 4 before
+    /// the last page, then 7 / 6 / 8 by the quest script's id (flag 4).</summary>
+    int ButtonsWithoutNpc()
+    {
+        var c = script.Contents[page];
+        if (c.ButtonSet != 0) return c.ButtonSet;
+        if (FieldContents.Npcs(packs).Find(specialNpc) == null) return 0;
+        if (c.Distractors.Count > 0) return 9;
+        if (page + 1 < script.Contents.Count) return 4;
+        return script.Id >= 300 ? 7 : script.Id >= 100 && script.Id < 200 ? 6 : 8;
     }
 
     // ---- live -------------------------------------------------------------------------------------------------------
@@ -898,7 +963,7 @@ public sealed partial class NpcTalk : Node
         interval.TalkEnded(NowMs);                     // ResetTalk: m_nLastTick = GetTickCountMs2() (uitalkcinematic.cpp:1536)
         window.Host.Unload();
         layer?.QueueFree();
-        layer = null; window = null; side = null; talking = null; script = null; liveTalking = null;
+        layer = null; window = null; side = null; talking = null; script = null; liveTalking = null; specialNpc = 0;
         MovieLayerHost.Layers.LeaveTalk();             // and back to the field's scene
         player.ScriptDriven = wasScripted;
         player.Input2 = Vector2.Zero;
@@ -952,7 +1017,7 @@ public sealed partial class NpcTalk : Node
     /// </summary>
     void EndTalkIfNpcGone()
     {
-        if (live == null || player == null) return;
+        if (live == null || player == null || specialNpc != 0) return;   // FUN_141b213c0: no npc to lose (:1614)
         var npc = talking ?? liveTalking;
         if (npc == null) return;
         var now = LiveNpc(npc.ObjectId);

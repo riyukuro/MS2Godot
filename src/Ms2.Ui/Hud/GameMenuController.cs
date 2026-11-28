@@ -107,8 +107,8 @@ public sealed class GameMenuController : UiController
     /// <summary>
     /// RefreshMenu @0x141939910: clearMenu, the entries (FUN_14193a140), then each notify mark (the character ability's
     /// count with 0), the character ability's mark (<see cref="UpdateCharacterAbilityNotify"/>). The marks whose state is
-    /// not here (skill upgrades, event popups, the quest button, the pet buttons, the riding state) keep the movie's
-    /// defaults, which is what the client sends without that state.
+    /// not here (skill upgrades, event popups, the pet buttons, the riding state) keep the movie's defaults, which is what
+    /// the client sends without that state; the quest button (<see cref="UpdateQuestMenu"/>, :1511) follows.
     /// </summary>
     public void RefreshMenu()
     {
@@ -122,6 +122,7 @@ public sealed class GameMenuController : UiController
         SetNotifyRedCircle(7, redCircleOption);
         UpdateAdventureBarCount();
         UpdateCharacterAbilityNotify();
+        UpdateQuestMenu();                               // uigamemenudialog.cpp:1511
         if (OwnPetInfo?.Invoke() is { } pet) InitPetInfo(true, pet.AttackType, pet.Auto);   // uigamemenudialog.cpp:1513-1518
         RideVisibility();                                // FUN_141939ec0 (uigamemenudialog.cpp:1519)
     }
@@ -313,9 +314,10 @@ public sealed class GameMenuController : UiController
 
     /// <summary>vfunc_o178_1 @0x141937650 (uigamemenudialog.cpp:990), a started quest (UIQuestEventListener slot 1): its
     /// FUN_14193b4a0 (:1779) marks the menu dirty when the quest is the sub job's job change start quest, so the next
-    /// RefreshMenu asks CanChangeJob again. STILL-OPEN: its UpdateQuestMenu (the quest button) is not ported.</summary>
+    /// RefreshMenu asks CanChangeJob again; before that, UpdateQuestMenu (the quest button).</summary>
     public void OnQuestStarted(int questId)
     {
+        UpdateQuestMenu();
         if (questId != 0 && questId == ChangeJobStartQuest()) MarkDirty();
     }
 
@@ -332,22 +334,53 @@ public sealed class GameMenuController : UiController
         return true;
     }
 
-    /// <summary>vfunc_oa0_9 @0x141937d70 (the level change): the character ability mark, the learning quest count.
-    /// STILL-OPEN: its UpdateQuestMenu (the quest button) is not ported.</summary>
+    /// <summary>vfunc_oa0_9 @0x141937d70 (the level change): the character ability mark, the learning quest count, the quest
+    /// button (UpdateQuestMenu).</summary>
     public void OnChangeMyLevel()
     {
         UpdateCharacterAbilityNotify();
         UpdateNotifyCount(0x4f18);
+        UpdateQuestMenu();
     }
 
     /// <summary>vfunc_o178_2 @0x1419376a0 (uigamemenudialog.cpp:996-1004), a rewarded quest (the quest event dispatcher's
     /// vfunc_2, OnQuest mode 4, for a quest whose type has no slot of its own): the learning quest count and, for the
     /// constant's quest (CharacterAbilityOpenQuestID), the character ability mark.
-    /// STILL-OPEN: its UpdateQuestMenu (the quest button) and FUN_141938100 are not ported.</summary>
+    /// Then the quest button (UpdateQuestMenu). STILL-OPEN: FUN_141938100 is not ported.</summary>
     public void OnQuestRewarded(int questId)
     {
         UpdateNotifyCount(0x4f18);
         if (questId == (int)Model.Tables.CharacterAbilityOpenQuestID) UpdateCharacterAbilityNotify();
+        UpdateQuestMenu();
+    }
+
+    /// <summary>vfunc_o178_5 @0x141937740, a removed quest (the quest event dispatcher's vfunc_5, OnQuest modes 6 and 7):
+    /// the quest button (UpdateQuestMenu).</summary>
+    public void OnQuestRemoved(int questId) => UpdateQuestMenu();
+
+    /// <summary>CQuestManager::FUN_1416d0920 (<see cref="Ms2.Quest.QuestRules.PostboxQuests"/>): the postbox quests the
+    /// character may take now.</summary>
+    public Func<IReadOnlyList<int>> PostboxQuests = Array.Empty<int>;
+    /// <summary>FUN_14074bc90: the quest's type (11 without data).</summary>
+    public Func<int, int> QuestType = _ => 11;
+
+    /// <summary>
+    /// UpdateQuestMenu @0x14193b360 (uigamemenudialog.cpp:1760): with feature 0xa8 (QuestPostbox) and the movie, setQuest
+    /// with whether any postbox quest may be taken (the m_quest button shown, which the movie hides at its start) and whether
+    /// one of them is an epic quest (type 0: the button's effect). RefreshMenu, the quest events (started, rewarded,
+    /// removed) and the level change run it.
+    /// STILL-OPEN: its other callers: vfunc_21 / vfunc_22, vfunc_33 (scene 0x6200004), FUN_14193b2f0 (a packet handler)
+    /// and OnNotifyGameEventChanged's "QuestTag".
+    /// </summary>
+    public void UpdateQuestMenu()
+    {
+        if (Host?.Entity == null) return;                // m_30 (tested first here: the feature reads the model)
+        if (!Feature(0xa8)) return;
+        var quests = PostboxQuests();
+        bool epic = false;
+        foreach (int q in quests)
+            if (QuestType(q) == 0) { epic = true; break; }
+        Host.Invoke("setQuest", quests.Count != 0, epic);
     }
 
     /// <summary>The character ability state the mark reads, set after the menu was built (the HUD makes the game menu

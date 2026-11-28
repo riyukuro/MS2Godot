@@ -320,6 +320,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchCharacterAbility?.Invoke();
         unwatchCharacterAbility = null;
         unwatchChangeJob?.Invoke();
+        unwatchQuestPostBox?.Invoke();
+        unwatchQuestPostBox = null;
         unwatchChangeJob = null;
         unwatchFishingBook?.Invoke();
         unwatchFishingBook = null;
@@ -3383,6 +3385,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchBuddies();
         WatchGuild();
         WatchChangeJob();
+        WatchQuestPostBox();
         WatchAttend();
         WatchQuestEvents();
         WatchQuestDispatch();
@@ -3408,6 +3411,7 @@ public partial class HudScene : Node, IUiStageHost
         {
             Table = gameMenuTable, NotifyCount = CommunityNotifyCount, EnabledBy = GameMenuEnabledBy, FilterPasses = GameMenuFilterPasses, ChangeJobStartQuest = ChangeJobStartQuest,
             AdventureBarCount = () => Ms2Godot.Net.LiveSession.Instance?.AdventurerBarCount ?? 0,
+            PostboxQuests = PostboxQuests, QuestType = PostboxQuestType,
         };
         c.SetNotifyRedCircle7Flag(agreementReminder);
         c.ToggleDialog += GameMenuToggle;
@@ -3455,6 +3459,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == 0x4e7a) ToggleDynamicAction();   // UIDynamicActionDialog
         else if (id == 0x4f80) ToggleChatEmoticon();    // UIChatEmoticonDialog
         else if (id == ChangeJobDialogController.UiId) ToggleChangeJob();
+        else if (id == QuestPostBoxDialogController.UiId) ToggleQuestPostBox();   // the quest button's OnQuest
         else if (id == AttendGiftDialogController.UiId) ToggleAttendGift();    // entry 38 "attend"
     }
 

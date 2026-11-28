@@ -78,6 +78,9 @@ public sealed class QuestData
     public bool DisableGiveup;
     /// <summary>basic useReEntryHiddenMap (m_34, questdata.cpp:1298): the "gotoReEntry" button is possible.</summary>
     public bool UseReEntryHiddenMap;
+    /// <summary>basic usePostbox (m_33, questdata.cpp:1297): the quest is offered by the quest postbox (game menu), taken
+    /// without an npc.</summary>
+    public bool UsePostbox;
     /// <summary>
     /// &lt;gotoNpc&gt; (m_300, questdata.cpp:1481-1486; read only with feature 0x42 EnableGoToNpc): enable (m_0), gotoField
     /// (m_4), gotoPortal (m_8).
@@ -172,6 +175,7 @@ public sealed partial class QuestTable
     readonly Dictionary<int, List<uint>> chapterQuests = new();         // m_chapter
     readonly Dictionary<int, List<uint>> groupQuests = new();           // m_390: group id -> its quests in id order
     readonly List<uint> autoStartQuests = new();                        // m_128: the auto start quests that are not field missions
+    readonly List<uint> postboxQuests = new();                          // m_360: the usePostbox quests, quest id order
     readonly Dictionary<uint, List<uint>> fieldMissionQuests = new();   // m_1f8: a field mission's first field -> its quests
     // m_148[2]: an item id -> the quests (id order; a code naming it twice adds it twice) with a condition of type 3 (kind 0) or 0xad (kind 1) naming it
     readonly Dictionary<uint, List<uint>>[] itemKeyQuests = { new(), new() };
@@ -335,6 +339,7 @@ public sealed partial class QuestTable
         QueryBool(basic, "forceRegistGuide", ref d.ForceRegist);
         QueryBool(basic, "useNavi", ref d.UseNavi);
         QueryBool(basic, "disableGiveup", ref d.DisableGiveup);
+        QueryBool(basic, "usePostbox", ref d.UsePostbox);
         QueryBool(basic, "useReEntryHiddenMap", ref d.UseReEntryHiddenMap);
         foreach (var p in FieldMissions.Tokens((string)basic.Attribute("property"), ","))
         {
@@ -627,10 +632,13 @@ public sealed partial class QuestTable
             }
         // FUN_14074f160 (questdata.cpp:2416, :2453-2458): m_128 takes each non field mission (type 4) auto start quest
         // that is not locked (m_30); m_1f8 takes each field mission with a field under its first field
+        // and m_360 (:2413-2414) each quest with usePostbox (m_33)
         autoStartQuests.Clear();
         fieldMissionQuests.Clear();
+        postboxQuests.Clear();
         foreach (var (id, d) in quests)
         {
+            if (d.UsePostbox) postboxQuests.Add(id);
             if (d.Type != 4 && d.AutoStart && !d.Locking) autoStartQuests.Add(id);
             if (d.Type == 4 && d.Fields.Length > 0)
             {
@@ -688,6 +696,9 @@ public sealed partial class QuestTable
             chapterQuests[chain] = ordered;
         }
     }
+
+    /// <summary>QuestDataTable::FUN_14074e0d0 (questdata.cpp @0x14074e0d0): m_360, the postbox quests in quest id order.</summary>
+    public IReadOnlyList<uint> PostboxQuestIds => postboxQuests;
 
     /// <summary>QuestDataTable::GetAutoStartAndMapQuestIds (questdata.cpp @0x14074d080): the auto start quests (m_128) then
     /// the field missions of the field (m_1f8), both in quest id order, added to <paramref name="into"/>.</summary>

@@ -1,0 +1,93 @@
+using Godot;
+using Ms2.Quest;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// The quest postbox (UIQuestPostBoxDialog 0x4f56, <see cref="QuestPostBoxDialogController"/>), which the game menu's quest
+/// button toggles once <see cref="GameMenuController.UpdateQuestMenu"/> shows it, and the postbox list both read
+/// (CQuestManager::FUN_1416d0920 on the live quest book).
+/// </summary>
+public partial class HudScene
+{
+    QuestPostBoxDialogController questPostBox;
+    MovieDialog questPostBoxMovie;
+
+    bool QuestPostBoxOpen => questPostBoxMovie != null && questPostBox?.Host?.Entity != null;
+
+    /// <summary>CQuestManager::FUN_1416d0920 (questmanager_2.cpp @0x1416d0920) on the live quest book: the postbox quests
+    /// vfunc_1 lets the character take; none offline or before the character's level is known.</summary>
+    IReadOnlyList<int> PostboxQuests()
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        if (live?.Me.User == null || live.FieldId is not int field) return System.Array.Empty<int>();
+        try
+        {
+            var table = World.NpcTalk.ClientQuests(assets.Packs);
+            var meta = fieldMeta ??= QuestMapGraph.SharedMeta(assets.Packs);
+            var state = new Ms2Godot.Net.LiveQuestState(live.Quests, table, live.GameSession, live.CharacterId, live.Me.User.Level, field,
+                                                        f => meta.ParentFields.TryGetValue(f, out int p) ? p : null)
+            { JobGroup = live.Me.User.JobCode };
+            return new QuestRules(table, state).PostboxQuests();
+        }
+        catch (System.Exception e) { GD.PushWarning($"quest postbox: list skipped ({e.Message})"); return System.Array.Empty<int>(); }
+    }
+
+    /// <summary>FUN_14074bc90: the quest's type, 11 without data.</summary>
+    int PostboxQuestType(int q)
+    {
+        try { return World.NpcTalk.ClientQuests(assets.Packs).Quest(q)?.Type ?? 11; }
+        catch (System.Exception) { return 11; }
+    }
+
+    void ToggleQuestPostBox()
+    {
+        if (QuestPostBoxOpen) { questPostBox.Close(); return; }
+        if (GuideRefusesOpen("QuestPostBoxDialog")) return;
+        if (questPostBoxMovie != null) { questPostBoxMovie.Host.Unload(); questPostBoxMovie.QueueFree(); questPostBoxMovie = null; }
+        var table = World.NpcTalk.ClientQuests(assets.Packs);
+        var c = questPostBox = new QuestPostBoxDialogController
+        {
+            PostboxQuests = PostboxQuests,
+            QuestType = PostboxQuestType,
+            QuestTitle = q => table.Words.ReplaceValueWords(table.QuestName(q)),   // GetQuestTitle(quest, false)
+            QuestLevel = q => table.Quest(q)?.Level ?? 0,
+            UsesPostbox = q => table.Quest(q)?.UsePostbox == true,
+        };
+        // FUN_140e7f920: FindQuestTalk(quest, 100), then BeginTalkWithoutNpc(script, the start npc m_2e8, 4, 0)
+        c.PostSelected += q =>
+        {
+            bool begun = World.NpcTalk.Current?.BeginTalkWithoutNpc(q, table.Quest(q)?.StartNpc ?? 0) == true;
+            GD.Print($"quest postbox: quest {q} picked, talk {(begun ? "begun" : "not begun")}");
+        };
+        c.Unloaded += () => { questPostBoxMovie?.Host.Unload(); questPostBoxMovie?.QueueFree(); questPostBoxMovie = null; };
+        var m = questPostBoxMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        uiRoot.AddChild(m);
+        GD.Print($"quest postbox: open");
+    }
+
+    /// <summary>For the scripted run: the rows the open postbox listed, and the pick its onSelectPost sends.</summary>
+    public IReadOnlyList<int> QuestPostBoxRows() => QuestPostBoxOpen ? questPostBox.Listed : null;
+    public bool QuestPostBoxSelect(int q) => QuestPostBoxOpen && questPostBox.OnCallback("onSelectPost", new object[] { (uint)q });
+
+    Action unwatchQuestPostBox;
+
+    /// <summary>The quest events the postbox and the game menu's quest button take: the postbox's slot 1 (vfunc_o178_1, a
+    /// started postbox quest closes it) and the menu's slot 5 (vfunc_o178_5, a quest removed: UpdateQuestMenu).
+    /// UIQuestEventDispatcher::vfunc_1 (@0x141aa88e0) sends a started quest of type 3, 4, 5, 7 or 10 to slots 8 to 12.</summary>
+    void WatchQuestPostBox()
+    {
+        if (unwatchQuestPostBox != null || Ms2Godot.Net.LiveSession.Instance is not { } live) return;
+        Action<int> onStarted = id =>
+        {
+            if (PostboxQuestType(id) is 3 or 4 or 5 or 7 or 10) return;
+            if (QuestPostBoxOpen) questPostBox.OnQuestStarted(id);
+        };
+        Action<int> onRemoved = id => gameMenu?.OnQuestRemoved(id);
+        live.Quests.Started += onStarted;
+        live.Quests.Removed += onRemoved;
+        unwatchQuestPostBox = () => { live.Quests.Started -= onStarted; live.Quests.Removed -= onRemoved; };
+    }
+}
