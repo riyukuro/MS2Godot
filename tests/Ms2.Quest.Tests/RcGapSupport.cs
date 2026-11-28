@@ -41,6 +41,21 @@ static class RcGap
         return null;
     }
 
+    /// <summary>
+    /// The data of a KMS case: MS2_DATA when it is KMS data, else MS2_KMS_DATA when set; otherwise the case is ignored (a gate
+    /// run with MS2_DATA = the GMS2 data has its own GMS2 case).
+    /// </summary>
+    public static string KmsCaseData()
+    {
+        var d = Data("MS2_DATA");
+        using (var packs = new Ms2.Formats.Pack.PackSet(d))
+            if (IsKr(packs)) return d;
+        var kms = Environment.GetEnvironmentVariable("MS2_KMS_DATA");
+        if (!string.IsNullOrEmpty(kms) && Directory.Exists(kms)) return kms;
+        Assert.Ignore("MS2_DATA is not KMS data and MS2_KMS_DATA is not set");
+        return null;
+    }
+
     public static object Member(object o, string name)
     {
         var t = o?.GetType() ?? throw new AssertionException("the reader returned no row");

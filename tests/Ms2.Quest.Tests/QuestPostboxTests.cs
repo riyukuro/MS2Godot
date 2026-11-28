@@ -44,8 +44,7 @@ public class QuestPostboxTests
 
     static void EpicPostboxQuests(string env, string locale, int least)
     {
-        var data = System.Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore($"{env} is not set");
+        var data = env == "MS2_DATA" ? RcGap.KmsCaseData() : RcGap.Data(env);
         var t = QuestTable.Load(new PackSet(data), new[] { "en" }, locale, _ => true);
         var epic = t.PostboxQuestIds.Where(q => t.Quest((int)q)?.Type == 0).Select(q => (int)q).ToArray();
         TestContext.WriteLine($"{env}: the usePostbox main quests {string.Join(" ", epic)}");

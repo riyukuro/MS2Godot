@@ -73,8 +73,7 @@ public class QuestAutoStartTests
 
     static void ChainQuestsAreAskedFor(string env, string locale, int[] ids)
     {
-        var data = System.Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore($"{env} is not set");
+        var data = env == "MS2_DATA" ? RcGap.KmsCaseData() : RcGap.Data(env);
         var t = QuestTable.Load(new PackSet(data), new[] { "en" }, locale, _ => true);
         foreach (int id in ids)
         {
