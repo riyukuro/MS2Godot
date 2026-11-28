@@ -58,7 +58,7 @@ public class QuestAutoStartTests
         Assert.That(new QuestRules(t, new Ctx { FieldId = 2000002 }).AutoStartQuests(2000002), Is.EqualTo(new[] { 1, 3 }));
     }
 
-    // The main quest's auto start quests that are not locked (the census chain): each starts with no talk once its
+    // The main quest's auto start quests that are not locked (the main chain): each starts with no talk once its
     // previous quests are rewarded. KMS 27, GMS2 the 11 its data has.
     static readonly int[] Kms =
     {
