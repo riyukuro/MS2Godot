@@ -2350,7 +2350,16 @@ public partial class LiveSession
                     GD.Print($"live: combat {step}: {id}: {got}: {hud.SkillBookSlotState(id) ?? "not in the tree"}");
                 }
                 GD.Print($"live: combat {step}: window {(open ? "open" : "refused")}, apply {(hud.SkillBookApplyScripted() ? "sent" : "refused")}");
-                await frames(120);
+                await frames(60);
+                // a job above rank 1 asks first (SkillBookTreeController.ApplySkill, its box's checkboxes preset to the shown
+                // job level): its OK sends the tree
+                if (Ms2Godot.Ui.MessageBoxLayer.Instance?.Shown == true)
+                {
+                    Ms2Godot.Ui.MessageBoxLayer.Instance.Click(0);
+                    GD.Print($"live: combat {step}: the apply's box answered OK");
+                }
+                await until(() => !hud.SkillBookWaiting, 60 * 5);
+                await frames(60);
                 int escs = 0;
                 for (; escs < 3 && hud.SkillBookShown; escs++) { hud.EscScripted(); await frames(60); }
                 GD.Print($"live: combat {step}: skill window {(hud.SkillBookShown ? "still open" : "closed")} after {escs} Esc press(es)");
