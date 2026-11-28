@@ -14,21 +14,24 @@ namespace Ms2.Quest.Tests;
 /// its one "fieldID" (0x14042feba) is &lt;summonPortal&gt;'s, as KMS's (questdata.cpp:1511, QuestData.SummonPortalField).
 /// So QuestData keeps CompleteNpc and no complete field: the attribute is server data.
 /// </summary>
+[DataFixture]
 public class RcG06QuestCompleteFieldTests
 {
     [Test]
+    [GameData]
     public void TheKmsQuestKeepsItsCompleteNpc()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var q = QuestTable.Load(packs, new[] { "en" }, "KR", _ => true).Quest(10002800);
         Assert.That(q, Is.Not.Null, "kms questdata.xml quest 10002800");
         Assert.That(q.CompleteNpc, Is.EqualTo(11001294));
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2QuestReadsItsCompleteNpcAndNotItsField()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var q = QuestTable.Load(packs, new[] { "en" }, "NA", _ => true).Quest(10002800);
         Assert.That(q, Is.Not.Null, "gms/quest/10002800.xml");
         Assert.That(q.CompleteNpc, Is.EqualTo(11001294));
@@ -42,11 +45,10 @@ public class RcG06QuestCompleteFieldTests
     /// quest's CompleteNpc is one of its &lt;complete npc&gt; values (a GMS2 file may hold one per environment), whether or not
     /// the row also has a fieldID. Prints how many rows carry a fieldID.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryQuestReadsItsCompleteNpc(string variable)
+    [Test, GameData]
+    public void EveryQuestReadsItsCompleteNpc()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var table = QuestTable.Load(packs, new[] { "en" }, RcGap.IsKr(packs) ? "KR" : "NA", _ => true);
         var files = packs.List("Xml").Where(e => e.Equals("questdata/questdata.xml", StringComparison.OrdinalIgnoreCase)
                                               || Regex.IsMatch(e, @"^quest/(.+/)?\d+\.xml$", RegexOptions.IgnoreCase)).ToList();
@@ -76,7 +78,7 @@ public class RcG06QuestCompleteFieldTests
             loaded++;
             if (!set.Contains((uint)q.CompleteNpc)) bad.Add($"{id}: CompleteNpc {q.CompleteNpc}, data {string.Join("/", set)}");
         }
-        TestContext.WriteLine($"{variable}: {files.Count} files, {npcs.Count} quests with a <complete>, {loaded} loaded, {withField} <complete> rows with a fieldID");
+        TestContext.WriteLine($"{DataSets.Var}: {files.Count} files, {npcs.Count} quests with a <complete>, {loaded} loaded, {withField} <complete> rows with a fieldID");
         Assert.That(loaded, Is.GreaterThan(0));
         Assert.That(bad, Is.Empty);
     }

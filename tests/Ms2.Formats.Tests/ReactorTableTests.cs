@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>CReactorDataTable (commonfiles/reactordata.cpp): LoadStates @0x14076b560, LoadReactors @0x14076b2e0.</summary>
+[DataFixture]
 public class ReactorTableTests
 {
     static XDocument X(string s) => XDocument.Parse(s);
@@ -75,10 +76,10 @@ public class ReactorTableTests
     }
 
     [Test]
+    [GameData]
     public void TheDataHasTheFlowerPotReactor()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var t = new ReactorTable(packs, e => (string)e.Attribute("locale") is null or "KR");
         var r = t.Get(10000000);

@@ -14,6 +14,7 @@ namespace Ms2.Audio.Tests;
 /// (CSoundEventMgr::GetEventGroup @soundeventmgr.cpp:1540-1560, FMOD getGroup) and plays nothing when the group or the
 /// event in it is missing. Ours resolves through SoundLibrary.ResolveEvent -> FevProject.FindEvent.
 /// </summary>
+[DataFixture]
 public class EffectSoundSweepTests
 {
     // read by the client and used by ours
@@ -49,8 +50,7 @@ public class EffectSoundSweepTests
 
     static string Data(string env)
     {
-        var d = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore(env + " is not set");
+        var d = DataSets.Dir();
         if (!File.Exists(Path.Combine(d, "Sound", "MS2Sound.fev"))) Assert.Ignore("no Sound/MS2Sound.fev under " + env);
         return d;
     }
@@ -71,11 +71,10 @@ public class EffectSoundSweepTests
     static IEnumerable<XElement> SoundEvents(XDocument x) =>
         x.Descendants("effect").Where(e => (string)e.Attribute("type") == "soundEvent");
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EverySoundEventAttributeIsHandledIgnoredByTheClientOrCountedOpen(string env)
+    [Test, GameData]
+    public void EverySoundEventAttributeIsHandledIgnoredByTheClientOrCountedOpen()
     {
-        using var packs = new PackSet(Data(env));
+        using var packs = new PackSet(Data(DataSets.Var));
         var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var unknown = new SortedDictionary<string, int>(StringComparer.Ordinal);
         int files = 0, parts = 0, unparsed = 0;
@@ -96,18 +95,17 @@ public class EffectSoundSweepTests
                 }
             }
         }
-        TestContext.Out.WriteLine($"{env}: {files} effect files ({unparsed} not XML), {parts} soundEvent parts");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {files} effect files ({unparsed} not XML), {parts} soundEvent parts");
         foreach (var (n, c) in counts)
             TestContext.Out.WriteLine($"  {(Handled.Contains(n) ? "handled" : NoChangeToASound.Contains(n) ? "no change to a sound" : Open.Contains(n) ? "OPEN" : "client ignores")} {n} {c}");
         Assert.That(parts, Is.GreaterThan(10000));
         Assert.That(unknown, Is.Empty, "attributes on soundEvent parts that neither list names");
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryPartsOwnerJobAndAttachFieldsAreTheXmls(string env)
+    [Test, GameData]
+    public void EveryPartsOwnerJobAndAttachFieldsAreTheXmls()
     {
-        using var packs = new PackSet(Data(env));
+        using var packs = new PackSet(Data(DataSets.Var));
         var table = new EffectTable(packs);
         int parts = 0, byJob = 0, jobPairs = 0, filtered = 0, following = 0, forced = 0, offSkip = 0, doNotStop = 0, cooling = 0, skipConcert = 0;
         var coolIds = new HashSet<int>();
@@ -155,7 +153,7 @@ public class EffectSoundSweepTests
                     wrong.Add($"{entry} part {i}");
             }
         }
-        TestContext.Out.WriteLine($"{env}: {parts} soundEvent parts, {filtered} with an owner filter, {byJob} byJob with {jobPairs} job events, {following} following their owner (attachToNode), {forced} with a forceHearDistance, {offSkip} offSkip, {doNotStop} doNotStop, {cooling} with a cooltimeID ({coolIds.Count} ids), {skipConcert} isSkipMusicConcert");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {parts} soundEvent parts, {filtered} with an owner filter, {byJob} byJob with {jobPairs} job events, {following} following their owner (attachToNode), {forced} with a forceHearDistance, {offSkip} offSkip, {doNotStop} doNotStop, {cooling} with a cooltimeID ({coolIds.Count} ids), {skipConcert} isSkipMusicConcert");
         Assert.That(parts, Is.GreaterThan(10000));
         Assert.That(wrong, Is.Empty);
     }
@@ -166,11 +164,10 @@ public class EffectSoundSweepTests
     /// graphic option of Table/effectOption.xml and distances around each view distance: the client's rule written out
     /// from the raw XML (IsOutOfView @0x1411b86e0, effectskipmgr.cpp:132-151) against ours.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryPartsViewTestIsCreateEffects(string env)
+    [Test, GameData]
+    public void EveryPartsViewTestIsCreateEffects()
     {
-        using var packs = new PackSet(Data(env));
+        using var packs = new PackSet(Data(DataSets.Var));
         var table = new EffectTable(packs);
         string optionXml = System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/effectoption.xml"));
         var options = XDocument.Parse(optionXml).Root.Elements().Where(e => e.Name.LocalName.StartsWith("option")).ToList();
@@ -215,16 +212,15 @@ public class EffectSoundSweepTests
                 }
             }
         }
-        TestContext.Out.WriteLine($"{env}: {options.Count} graphic options, {checks} view tests, {outOfView} out of view");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {options.Count} graphic options, {checks} view tests, {outOfView} out of view");
         Assert.That(checks, Is.GreaterThan(100000));
         Assert.That(wrong, Is.Empty);
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryPartsEventResolvesAsTheClientFindsIt(string env)
+    [Test, GameData]
+    public void EveryPartsEventResolvesAsTheClientFindsIt()
     {
-        var data = Data(env);
+        var data = Data(DataSets.Var);
         using var packs = new PackSet(data);
         var fev = FevProject.Load(Path.Combine(data, "Sound", "MS2Sound.fev"));
         var table = new EffectTable(packs);
@@ -253,7 +249,7 @@ public class EffectSoundSweepTests
                 }
             }
         }
-        TestContext.Out.WriteLine($"{env}: {events} events, {found} found, {missing} not in the part's group (silent in the client)");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {events} events, {found} found, {missing} not in the part's group (silent in the client)");
         foreach (var s in otherGroup.Take(20)) TestContext.Out.WriteLine("  " + s);
         Assert.That(events, Is.GreaterThan(10000));
         Assert.That(otherGroup, Is.Empty, "ours plays where the client finds nothing, or the reverse");

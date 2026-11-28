@@ -12,19 +12,23 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The HUD movies run by their own ActionScript and fed by the Ms2.Ui controllers (needs MS2_DATA).</summary>
+[DataFixture]
 public partial class HudTests
 {
-    static PackSet packs;
-    static KeyTable keys;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<KeyTable> keysBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     internal static UiModel Model()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -66,6 +70,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void TablesReadNextExpAndJobNames()
     {
         var m = Model();
@@ -76,6 +81,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ScreenMaskLoadsTheFieldMaskOverTheStage()
     {
         // UIScreenMask::OnLoadInit invokes load(bgMask); the movie adds the loaded movie on complete, stretched to the stage
@@ -94,6 +100,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ExpBarShowsPercentAndAnswersGetExp()
     {
         var m = Model();
@@ -116,6 +123,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void AdventureLevelExpBarPointAndLayout()
     {
         var m = Model();
@@ -135,6 +143,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MainPlayerInfoTakesTheServerKeyTable()
     {
         var m = Model();
@@ -160,6 +169,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void KeyTableSyncsBindingsAndLoadsMousePreset()
     {
         Model(); // loads the shared packs (or ignores the test without MS2_DATA); the test must not rely on another test having run first
@@ -207,6 +217,7 @@ public partial class HudTests
     /// of the init object reaches the movie whole (the controller used to cast it to uint, which cut it at 2^32). The movie does not keep the
     /// member under its name, so this checks the value object the controller builds and sends.</summary>
     [Test]
+    [GameData]
     public void AHealthAboveTwoToThe32KeepsItsValueInTheInitObject()
     {
         var m = Model();
@@ -218,6 +229,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MainPlayerInfoPageNavigationWrapsAndEmitsSetPage()
     {
         var m = Model();
@@ -272,6 +284,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void UpperHudInputModeButtonTogglesKeySettingSelect()
     {
         var m = Model();
@@ -302,6 +315,7 @@ public partial class HudTests
 
     // UIUpperHudDialog::SetGamePadMode / OnGamePadOnClick / OnGamePadOffClick (uiupperhuddialog.cpp:525-534, 630-638)
     [Test]
+    [GameData]
     public void UpperHudGamePadButtonsFollowTheModeAndAskForTheOther()
     {
         var m = Model();
@@ -330,6 +344,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void KeySettingSelectDialogSwitchesPresetsAndRespectsLock()
     {
         var m = Model();
@@ -374,6 +389,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void QuickSlotTooltipsFollowTheSlotKind()
     {
         // SkillSlot::vfunc_0 (skillslot.cpp:716): a skill slot's skill tooltip with the remove hint, a key-bound slot's action
@@ -407,6 +423,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void AchieveItemTooltipIsTheTooltipById()
     {
         // UIAchieveDialog::vfunc_49 (@0x1418a8690): ASTooltip(player, 0x20, 2).FUN_1409e1770(id, GetItemRank(id))
@@ -426,6 +443,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void QuickSlotsSwapByDragAndEmptyByRightClick()
     {
         // SkillSlot::vfunc_18 (skillslot.cpp:507) from another SkillSlot: FUN_14092f690 of the source's entry on the target
@@ -475,6 +493,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void AClickedOrRightClickedSlotStartsItsIconTweenUnlessInputIsBlocked()
     {
         // SkillSlot::FUN_14175f200 (skillslot.cpp:902): vfunc_13 (the click, :401) and vfunc_14 (the right click, after the fixed
@@ -526,6 +545,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ASkillSetSwapWritesThePageAndThePageNotifyReloadsTheSlots()
     {
         // SkillSlot::vfunc_18 (skillslot.cpp:516-545): the swap writes the page (SetQuickSlotEntry) only with a skill set
@@ -584,6 +604,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void AMountsSkillSetFillsTheQuickSlotsUntilTheRideOff()
     {
         // MyPC::vfunc_120 (mypc.cpp:3301-3305): AddSkillSet + CSkillSystem::ApplySkillSet; CKeyTable::ApplySkillSetToQuickSlots
@@ -659,6 +680,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void AnOpenSkillSetKeepsThePlayersLayoutInTheCharacterFolder()
     {
         // a set without slotLock: CSkillSystem::AddSkillSet / RemoveSkillSet save the current layout
@@ -725,6 +747,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ABagPotionDroppedOnAQuickSlotIsSentAndKept()
     {
         // SkillSlot::vfunc_18 (skillslot.cpp:561-604) from an InvenSlot: the bag item of the slot's uid, then FUN_14092f690
@@ -758,6 +781,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void RemovingASlotPutsTheBagJobItemOfThatSlotBack()
     {
         // SkillSlot::vfunc_17 (skillslot.cpp:463): SendKeyTableMode5, whose CKeyTable::FUN_14142f470 (keytable.cpp:1976)
@@ -823,6 +847,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void TheOwnStatusEventsReachThePartyFrame()
     {
         // NotifyStatusChanged (uistatuseventlistener.cpp:257) -> UpdateMemberHp / UpdateMemberJob / UpdateMemberLevel: the own member's
@@ -853,6 +878,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void TheMemberFrameShowsOfflineSleepAndTombStates()
     {
         // FillMemberObject (:975): state 0 offline (tombType 0), 2 the sleep state (m_184), else 1; tombType from the HP flags
@@ -877,6 +903,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void PartyWindowShowsTheFixtureParty()
     {
         // UIPartyDialog: RefreshAll's initMembers with each member's FillMemberObject, then the party packets' window calls
@@ -944,6 +971,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void FieldPcMenuListsTheCoupleActionAndSitsBesideThePc()
     {
         // FUN_141a8ab90 (uipartydialog.cpp:3776): mode 1, flags 0x3f3fe; FUN_141a83810 adds 0x1fc (AddCoupleActionMenu, flag
@@ -1009,6 +1037,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void PartySlotMenuListsTheClientItems()
     {
         // UIPopUpMenu for the party slots (FUN_141a83810 with 0x63fe): the own slot, an online member, an offline member,
@@ -1056,6 +1085,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void GuildMemberMenuListsTheClientItemsAndThePartyMenuGetsTheGuildInvite()
     {
         // PopUpMenuFromGuildMember (FUN_141a83810 with 0x63de): no trade, no guild invite for a member; the party slot's 0x63fe
@@ -1093,6 +1123,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void PartySearchChiefMenuListsTheClientItems()
     {
         // UIPartySearchDialog::FUN_140f8e790 (flags 0x40da, "partySearchSlot"): the own character opens PopUpMenu (kind 1), a
@@ -1144,6 +1175,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void PartySlotBuddyItemsFollowTheBuddyList()
     {
         // FUN_141a847c0 / FUN_141a84860 by FindByAccount: a friend gets 300 for 0x12d, a blocked entry 0x191 + 0x192 for 400 and
@@ -1209,6 +1241,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void PartySlotMenuItemsSendTheClientRequests()
     {
         // UIPopUpMenu's party handlers (RegisterMenuHandlers): leave / ready check send at once, kick and leader change ask
@@ -1293,6 +1326,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void PartySlotViewCharacterSendsTheCharacterInfoRequest()
     {
         // SendCharacterInfo (:3135): TryBeginRequest 0 closes the 0x4ec8 window and sends SendOp 0x1E with the id; 1 (the
@@ -1342,6 +1376,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void PartySlotWhisperStartsTheChatWindowsWhisper()
     {
         // FUN_141a84da0 -> UIMessengerBrowser FUN_141a252a0 (the valid window) -> UIMessenger FUN_141a14bb0 -> BeginWhisper:
@@ -1368,6 +1403,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ThePartyWindowClosesAtOnceSoTheNextOpenLoadsItAgain()
     {
         // OnPartyInfo (@0x14162d5b0) does CloseDialog(0x4e45) then OpenDialog(0x4e45). UIPartyDialog's ctor (@0x141a74b40) has no
@@ -1389,6 +1425,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void PartyWindowButtonsSendTheClientRequests()
     {
         // UIPartyDialog: enter dungeon sends at once, give up asks, create club asks for a name and checks it (CreateClub)
@@ -1440,6 +1477,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MainPlayerInfoInitAndStatusEvents()
     {
         var m = Model();
@@ -1470,6 +1508,7 @@ public partial class HudTests
     /// <summary>The search button's tooltip is GFxManager::Localize("$s_gamedictionary_tooltip_search") (uiupperhuddialog.cpp:277),
     /// the Flash table's text, not the common table's.</summary>
     [Test]
+    [GameData]
     public void UpperHudSearchTooltipIsTheFlashTablesText()
     {
         var m = Model();
@@ -1488,6 +1527,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void UpperHudMoneyAndClock()
     {
         var m = Model();
@@ -1501,6 +1541,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void UpperHudMeratFeatureAndTick()
     {
         var m = Model();
@@ -1521,6 +1562,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void UpperHudSearchButton()
     {
         static void Click(UiHost h, string name)
@@ -1552,6 +1594,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void UpperHpBarShowsTheTarget()
     {
         var m = Model();
@@ -1783,6 +1826,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapInitDataAndEntities()
     {
         var m = Model();
@@ -1799,6 +1843,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapEnableTaxiFrameSetsTheTaxiMarkEnabledOutsideAHouseField()
     {
         // EnableTaxiFrame (uiminimapentity.cpp:1987): changeEntityFrame(the taxi's clip, "enabled"); nothing in a house field
@@ -1817,6 +1862,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapPortalMarkClickOpensTheDungeonRoomBehindFeature0x1a()
     {
         // UIMinimapEntityProxy::vfunc_3 (uiminimapentity.cpp:680-715) through the entity's userFunction "click" (:495-503):
@@ -1852,6 +1898,7 @@ public partial class HudTests
     static bool ClipShown(UiHost h, AsObject clip) => clip is AsDisplayObject d ? d.visible : Ms2.Avm2.Rt.ToBoolean(h.Get(clip, "visible"));
 
     [Test]
+    [GameData]
     public void MinimapPortalMarkFollowsThePortalAtTheKind4Refresh()
     {
         // RefreshPortal @0x141a407c0 (uiminimapentity.cpp:3017) on the kind-4 refresh (m_47c): when the clip's visible is not
@@ -1928,6 +1975,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapAddPingMakesOnePingPerUidAndUpdatesIt()
     {
         // AddPing (uiminimapentity.cpp:2127-2143): a new uid is a ping entity; the same uid again is UpdatePing on it
@@ -1953,6 +2001,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapPingNeedsTheFieldToAllowIt()
     {
         // IsPingAllowed (uiminimapentity.cpp:2521) gates AddPing and SendMinimapPing; the field data's minimapPing is off
@@ -1969,6 +2018,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapPingSendNeedsTheLocalPlayer()
     {
         // SendMinimapPing (uiminimapentity.cpp:2545-2548): no local pc, nothing is sent
@@ -1982,6 +2032,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapClickAndRightClickOnTheDialogSendPings()
     {
         // OnLoadComplete (uiminimapentity.cpp:1127-1131): m_90, the dialog root (uidialog.cpp:930-935), gets "click" ->
@@ -2017,6 +2068,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapRebuildRemovesThePings()
     {
         // RemoveAllEntities: RemovePingEntities (@0x141a47190) removes each ping's clip, ClearEntityContainers drops m_pings
@@ -2032,6 +2084,7 @@ public partial class HudTests
         new() { ObjectId = (int)id, CharacterId = id, Name = name, TodayMemo = "hello", Image = "", Position = at, Dead = dead ?? (() => false) };
 
     [Test]
+    [GameData]
     public void MinimapOtherPlayerProxyIsAddedAndRemoved()
     {
         // AddProxy (uiminimapentity.cpp:3539-3580): another pc is createPlayer + a kind 1 entity (UpdateOtherPlayer's
@@ -2066,6 +2119,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapOtherPlayerStateFollowsTheRelation()
     {
         // UpdateOtherPlayer (uiminimapentity.cpp:3193-3227) in RefreshOtherPlayer (:3106), the m_47c round 1 of 4: a state
@@ -2099,6 +2153,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapOtherPlayersAllocateNothingPerFrame()
     {
         // vfunc_15 with moving pc proxies and the own one, after the first rounds: no state change, so no
@@ -2142,6 +2197,7 @@ public partial class HudTests
     static void NpcRound(MinimapController c, ref ulong now) { for (int i = 0; i < 4; i++) { c.Process(now); now += 60; } }
 
     [Test]
+    [GameData]
     public void MinimapNpcQuestMarkFollowsTheQuestStateAtTheNpcRefresh()
     {
         // UpdateNpc (uiminimapentity.cpp:3229-3270): a quest mark (GetQuestState's icon not 0xb) is icon "quest" with
@@ -2199,6 +2255,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapDeadNpcKeepsABossIconAtDieAndHidesAnyOther()
     {
         // UpdateNpc's dead branch (uiminimapentity.cpp:3255-3262): IsBossIcon keeps the entity at frame "die", any other is
@@ -2222,6 +2279,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapQuestTargetMonstersGoThroughTheOverlapPass()
     {
         // UpdateNpc (uiminimapentity.cpp:3263-3268): an npc that is not a dead boss and that an active quest targets
@@ -2263,6 +2321,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapNamedObjectsFollowTheirStateAndTheQuestTargets()
     {
         // AddNamedObject / UpdateNamed (uiminimapentity.cpp:1839-1852, 3347-3372): a reactable object an active quest targets
@@ -2313,6 +2372,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapNpcTooltips()
     {
         // vfunc_5 (uiminimapentity.cpp:716-761) through OnUserFunction "tooltip": a quest mark's lines; a boss (class 4 or 6)
@@ -2355,6 +2415,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapQuestFramesAreTheMoviesOwn()
     {
         // ResolveQuestIcon's frames (every one the whole-list quest test gives over both data sets): createEntity's "quest"
@@ -2377,6 +2438,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapNpcsAllocateNothingPerFrame()
     {
         // vfunc_15 with moving npc proxies, quest targets among them: no quest event and no state change, so no quest read,
@@ -2403,6 +2465,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void UpperHudTokenAndMeratTooltips()
     {
         var m = Model();
@@ -2430,6 +2493,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapOnChangeChannelAsksTheWorldAndKeepsTheSelectionWhenRefused()
     {
         // OnChangeChannel (uiminimapentity.cpp:1274): PopInt, WorldService::FUN_141bc80c0(channel); false: ApplySelectedChannel
@@ -2445,6 +2509,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MinimapFieldNameTooltip()
     {
         var m = Model();
@@ -2474,6 +2539,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void QuestGuideBuildsTrackedQuests()
     {
         var m = Model();
@@ -2515,6 +2581,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void QuestGuideFollowsTheQuestEvents()
     {
         // UIQuestGuideDialog as a UIQuestEventListener (uiquesteventlistener.cpp:613-669, vfunc_15 :424): a quest started after
@@ -2592,6 +2659,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void QuestGuideListsAQuestStartedBeforeItsMovieOnceAndKeepsAForcedRemoval()
     {
         // a start before the movie is up: queued, listed by the load's BuildAll, then added again on the next frame; the movie's
@@ -2640,6 +2708,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void QuestGuideTickAllocatesNothingWithEmptyQueues()
     {
         // vfunc_15 (uiquesteventlistener.cpp:424) runs every frame: with nothing queued it only checks the three queues
@@ -2852,6 +2921,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void QuestGuideSkipsMissionTypeQuests()
     {
         // CQuestManager::AddQuest (questmanager_2.cpp:843) keeps quest types 3, 4, 5, 7 and 10 (the missions, which includes the
@@ -2874,11 +2944,11 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void QuestGuideSkipsTheGms2LevelUpPackageQuests()
     {
         // the GMS2 quest files hold the level-up package as type 3 quests (70000001 and up, chapter 0, standardLevel 0)
-        var data = System.Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var data = DataSets.Dir();
         var t = Ms2.Quest.QuestTable.Load(new Ms2.Formats.Pack.PackSet(data), new[] { "en" }, "NA", _ => true);
         Assert.That(t.Quest(70000001)?.Type, Is.EqualTo(3));
         Assert.That(Ms2.Quest.QuestCommon.InMainQuestMap(t.Quest(70000001)), Is.False);
@@ -2891,6 +2961,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerTabsTargetsAndKeys()
     {
         var m = Model();
@@ -2927,6 +2998,7 @@ public partial class HudTests
     }
 
     [Test, NonParallelizable]   // raises the process-wide loading cover
+    [GameData]
     public void ChatKeysWaitWhileInputIsBlocked()
     {
         // UIMessenger::FUN_141a12f30 (uimessenger.cpp:1604): an unfocused input takes no key while
@@ -2952,6 +3024,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void AFocusedChatInputIsTheStagesTextFieldFocus()
     {
         // CUIService::IsTextFieldFocused (uiservice.cpp:1364) asks main.gfx's IME manager, so the chat's focused TextInput
@@ -2973,6 +3046,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void AClickAwayFromTheChatInputReleasesTheTextFieldFocus()
     {
         // a left press moves main.gfx's focus to the top-most entity (MovieImpl, sfr_gfx_01i.cpp:3673), NULL for the empty
@@ -3012,6 +3086,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerSendsTheTypedLineToTheSelectedTarget()
     {
         var (c, h, m, sent, _) = ChatWindow();
@@ -3038,6 +3113,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerItemLinksColourAndTooltip()
     {
         var (c, h, m, _, _) = ChatWindow();
@@ -3071,6 +3147,7 @@ public partial class HudTests
     /// nothing for an unknown trophy or without a local player.
     /// </summary>
     [Test]
+    [GameData]
     public void MessengerTrophyLinkGivesTheAchieveTooltip()
     {
         var (c, h, m, sent, _) = ChatWindow();
@@ -3115,6 +3192,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerItemLinkIntoTheInputIsSentAsHtml()
     {
         var (c, h, m, sent, _) = ChatWindow();
@@ -3146,6 +3224,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerListingLinkIsKindSixByItsNumberIntoTheLogInputOnly()
     {
         // FUN_140d2cf00 / FUN_140d2e090: a black market listing's item, not held, linked by the listing's number (kind 6,
@@ -3173,6 +3252,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ChatInputHistoryUpAndDown()
     {
         // FUN_141a11e30 -> FUN_141a0f1d0(bHistory 1) -> FUN_141a25f70: a sent line joins the browser's history (ten at most,
@@ -3218,6 +3298,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ChatTabKeyStepsToTheNextTarget()
     {
         // FUN_141a14760 (:1958), vfunc_13 (:810) key 0xf with the input focused: the list's next row, the first after the last
@@ -3246,6 +3327,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ChatTabKeySkipsTheSuperRowWithoutASuperChatItem()
     {
         // FUN_141a14760: a next row of type 0x10 with no super chat item (FUN_140a5e2e0) selects the world (0xb), or the first
@@ -3269,6 +3351,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ChatSpaceKeyActsOnTheSlashCommandTypedSoFar()
     {
         // vfunc_13 (:834) key 0x39 with a text field focused: FUN_141a14600 (:1922) on GetInputChatType (:1969). A target type
@@ -3312,6 +3395,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ChatWhisperActionKeyStartsAWhisperWhenTheInputIsNotFocused()
     {
         // vfunc_13 (:823): the whisper action (0x49405, the H key in defaultkey.xml) with the input not focused focuses it and
@@ -3332,6 +3416,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ClearingTheChatBrowserClearsTheInputHistoryAndTheTargets()
     {
         // FUN_141a23c20 (:3114): m_history and m_itHistory, the whisper target, the talk target, m_1b0 and m_reports go with the log
@@ -3351,6 +3436,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ChatInputHistoryKeepsTheLinksAndTheCommands()
     {
         var (c, h, m, sent, _) = ChatWindow();
@@ -3375,6 +3461,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerDropsHandTypedLinks()
     {
         var (c, h, m, sent, _) = ChatWindow();
@@ -3398,6 +3485,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerWhisperCommand()
     {
         var (c, h, m, sent, notices) = ChatWindow();
@@ -3425,6 +3513,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerTargetCommandsAndPartyGuildRouting()
     {
         var (c, h, m, sent, notices) = ChatWindow();
@@ -3467,6 +3556,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerUnknownAndFunctionCommandsGoOutAsTheyAre()
     {
         var (c, h, m, sent, _) = ChatWindow();
@@ -3490,6 +3580,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ChatCommandTable()
     {
         var m = Model();
@@ -3521,6 +3612,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerSuperChatRowWithTheLiveFeatures()
     {
         var m = Model();
@@ -3539,6 +3631,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerTabsFilterTheLogByTheirPanelSettings()
     {
         var m = Model();
@@ -3569,6 +3662,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MeratLinesAreHiddenInTheEntireTabAndShownInTheItemTab()
     {
         // The shipped default tabs: "entire" has Require all=0 merat=0 (the client hides kind 6 there, FUN_1414818b0),
@@ -3588,6 +3682,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerShowsTheSystemAndItemLinesOfItsTab()
     {
         var m = Model();
@@ -3621,6 +3716,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ASystemLineOfManyParagraphsKeepsItsColourOnEveryParagraph()
     {
         // the server's command help is one notice of "\n"-joined lines, html encoded, "word:" in <b>: every paragraph of
@@ -3675,6 +3771,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerTabMenuRemovesTheSelectedTabAndClosesTheEmptyWindow()
     {
         var (c, h, _, _, _) = ChatWindow();
@@ -3702,6 +3799,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerAdditiveTabTakesTheNextFreeNameAndAsksForTheTabNameDialog()
     {
         var (c, h, m, _, _) = ChatWindow();
@@ -3724,6 +3822,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerDetachedTabGetsItsOwnWindowAndAttachesBack()
     {
         var (c, h, m, _, _) = ChatWindow();
@@ -3759,6 +3858,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerTabPanelWritesWhatItReads()
     {
         var m = Model();
@@ -3781,6 +3881,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerEmoticonSendsAUsableEmoticonWithTheWindowAndTarget()
     {
         var (c, h, _, _, _) = ChatWindow();
@@ -3804,6 +3905,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerWhisperTargetStartsAWhisperToAnotherPlayer()
     {
         var (c, h, m, _, _) = ChatWindow();
@@ -3821,6 +3923,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerHyperLinkLeftRunsThePartyLinkOfTheBrowser()
     {
         var (c, h, _, _, _) = ChatWindow();
@@ -3833,6 +3936,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerShowsAnItemDropNoticeAsASystemLineWithTheItemLink()
     {
         var m = Model();
@@ -3847,6 +3951,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void MessengerShowsTheLinesLoggedBeforeItLoaded()
     {
         var m = Model();
@@ -3881,6 +3986,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void GroupMessengerBrowserInsertButtonOnly()
     {
         var m = Model();
@@ -3898,6 +4004,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void NoticeDialogShowRequestsTheNewsOnlyWithAUrlAndOpenUrlKeepsTheAddress()
     {
         var m = Model();
@@ -3921,6 +4028,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void SmartPushStripAddsAndRemovesButtonsAndReportsClicks()
     {
         var m = Model();
@@ -3954,6 +4062,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void NoticeTabClosedLeftMiddleAndToggles()
     {
         var m = Model();
@@ -3981,6 +4090,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ASystemNoticeShownBeforeTheMovieIsReplayedAsTheRedWarning()
     {
         // ShowMessage without the movie parks the type and text (m_70, m_78); OnLoadComplete replays them by
@@ -4006,6 +4116,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void TheSystemLinesSitBelowTheUpperHpBar()
     {
         // vfunc_43: the top is the upper HP bar root's y + ceil(height) + 10
@@ -4019,6 +4130,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void TheAiWarningExpiresAndTheEmergencyLinePlaysItsSound()
     {
         var m = Model();
@@ -4064,6 +4176,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void TheOwnPictureAtLoadIsDrawn()
     {
         // BuildPlayerData: createPlayer with the downloaded picture's path; the list's build draws it.
@@ -4079,6 +4192,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void APlayerCirclePictureChangeWaitsForTheNextStageInvalidate()
     {
         // vfunc_ugc_1 (@0x141a383b0): changePlayer; ProfileRenderer.profile keeps the path and draws it on Event.RENDER,
@@ -4115,6 +4229,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ACastShowsTheGaugeAndFinishesWhenItsTimerExpires()
     {
         // StartCastingText (FUN_1418e15d0): the timer starts, the text fields are bound and the movie's startCasting runs with
@@ -4153,6 +4268,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void ANewCastCancelsTheRunningOneAndTheMovieCompletesAZeroLengthCast()
     {
         long now = 0;
@@ -4189,6 +4305,7 @@ public partial class HudTests
     /// stage centre plus OffsetActionTooltipX/Y, with one at the projected point kept inside the stage less its size.
     /// </summary>
     [Test]
+    [GameData]
     public void ActionTooltipShowsTheCaptionHidesWhileBusyAndPlacesItself()
     {
         var m = Model();
@@ -4249,6 +4366,7 @@ public partial class HudTests
     /// sweep's glow bars without the text), and the first show makes it visible.
     /// </summary>
     [Test]
+    [GameData]
     public void ActionTooltipIsHiddenAtLoadUntilAnActionShowsIt()
     {
         var m = Model();
@@ -4276,6 +4394,7 @@ public partial class HudTests
     /// <summary>TalkAction::vfunc_6: the npc's actionName (string table 0xe, keyed in 8 digits) or common 0x62d, then common 0x649
     /// with the npc's name; "" without an npc. Table 0xf (mapNamePortalTooltip) finds a 7-digit map id by its padded key.</summary>
     [Test]
+    [GameData]
     public void TalkCaptionIsTheActionNameOrTheTalkTextWithTheNpcName()
     {
         var m = Model();
@@ -4293,6 +4412,7 @@ public partial class HudTests
     /// entered, common 0x632 for a target missing from the field table. LiftCubeAction::vfunc_6: GetActionCaption(0x63a, the
     /// lift item's name).</summary>
     [Test]
+    [GameData]
     public void PortalAndLiftCaptionsFollowTheirVfunc6()
     {
         var t = Model().Tables;
@@ -4314,6 +4434,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void TheGiveUpDungeonButtonShowsForTheLeaderWhileTheStageFlagIsSet()
     {
         // UpdateGiveUpDungeonButton (@0x141a79840, uipartydialog.cpp:1168): the character's stage with IsStageFlagSet, and the local player the leader
@@ -4339,6 +4460,7 @@ public partial class HudTests
     static Maple2.PacketLib.Tools.ByteReader MissionBody(params byte[] body) => new(body);
 
     [Test]
+    [GameData]
     public void TheGiveUpButtonFollowsTheDungeonMissionPacketThroughTheHandlerOrder()
     {
         // FUN_141a77a40 (uipartydialog.cpp:845): the party window's own 0x100 handler refreshes the button on modes 3 and 4. PacketHandlerManager::Dispatch
@@ -4374,6 +4496,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void TheGiveUpButtonIgnoresTheOtherDungeonMissionModes()
     {
         var m = Model();

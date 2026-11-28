@@ -5,13 +5,14 @@ using NUnit.Framework;
 
 namespace Ms2.Navigation.Tests;
 
+[DataFixture]
 public class NavigationTests
 {
     const string Tria = "02000001_tw_tria";
 
     static (PackSet packs, NifSpec spec) Data()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
+        var data = DataSets.Dir();
         var xml = Environment.GetEnvironmentVariable("MS2_NIFXML");
         if (string.IsNullOrEmpty(xml)) xml = SubmoduleNifXml();
         if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA is not set");
@@ -62,6 +63,7 @@ public class NavigationTests
     }
 
     [Test]
+    [GameData]
     public void TriaBuildsCachesAndFindsPath()
     {
         var (packs, spec) = Data();
@@ -103,6 +105,7 @@ public class NavigationTests
     }
 
     [Test]
+    [GameData]
     public void PrepareBuildsUnlessTheLoadsOwnFileIsThere()
     {
         var (packs, spec) = Data();

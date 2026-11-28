@@ -18,16 +18,15 @@ namespace Ms2.Ui.Tests;
 ///   quality the strip holds, and its strip from a walk: 2 * quality points from the start, the rows at most width apart,
 ///   0 B per rebuild.
 /// </summary>
+[DataFixture]
 public class RayEffectSweepTests
 {
     const string EffectArchive = "Resource/Model/Effect";
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryRayAttackPlaysALightningOrBeamAndEveryStripIsLaid(string env)
+    [Test, GameData]
+    public void EveryRayAttackPlaysALightningOrBeamAndEveryStripIsLaid()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var tables = GameTables.Shared(packs, "en");
         var effects = new EffectTable(packs);
@@ -160,9 +159,9 @@ public class RayEffectSweepTests
             }
         }
 
-        TestContext.Progress.WriteLine($"{env}: {attacks} attacks, {rays} lay ray segments ({gmsRows} GMS2 rows) in {skills.Count} skills, "
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {attacks} attacks, {rays} lay ray segments ({gmsRows} GMS2 rows) in {skills.Count} skills, "
             + $"rayType {string.Join(" ", rayTypes.Select(kv => $"{kv.Key}:{kv.Value}"))}, {files.Count} effect files");
-        TestContext.Progress.WriteLine($"{env}: {xmls} effect xmls, {lightnings} lightning parts, {beams} beam parts, {textures} textures, {walks} walks, {bytes} B");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {xmls} effect xmls, {lightnings} lightning parts, {beams} beam parts, {textures} textures, {walks} walks, {bytes} B");
         foreach (var x in missingFile) TestContext.Progress.WriteLine($"  missing effect: {x}");
         foreach (var x in noLightning) TestContext.Progress.WriteLine($"  no lightning: {x}");
         foreach (var x in noPath) TestContext.Progress.WriteLine($"  no path row: {x}");

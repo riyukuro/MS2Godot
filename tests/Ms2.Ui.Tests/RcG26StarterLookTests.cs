@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// per-item files otherwise. Before, it read the KMS files only: on GMS2 data no item had a genderLimit and the female look
 /// wore the male base face 10300001, hair 10200001 and the male starter outfit.
 /// </summary>
+[DataFixture]
 public class RcG26StarterLookTests
 {
     static XElement Model(PackSet packs, int id)
@@ -27,18 +28,20 @@ public class RcG26StarterLookTests
         (string)model?.Element("slots")?.Elements("slot").SelectMany(s => s.Elements("asset")).FirstOrDefault()?.Attribute("name");
 
     [Test]
+    [GameData]
     public void TheKmsItemModelIsUnchanged()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var model = Model(packs, 11200001);
         Assert.That(model, Is.Not.Null, "kms itemmodel/112.xml");
         Assert.That(Asset(model), Is.EqualTo("Data/Resource/Model/Item/1/12/11200001_C_Sapphire.nif"));
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2StarterLookFindsThePresetModel()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var model = Model(packs, 11200001);
         Assert.That(model, Is.Not.Null, "gms/itempreset/1/12/11200001.xml");
         Assert.That(Asset(model), Is.EqualTo("Data/Resource/Model/Item/1/12/11200001_C_Sapphire.nif"));
@@ -53,9 +56,10 @@ public class RcG26StarterLookTests
     /// their presets name no palette.
     /// </summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2StarterColoursAreTheirColourHeads()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var jobs = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "table/defaultitems.xml")).Root.Elements("key")
             .Select(k => int.TryParse((string)k.Attribute("jobCode"), out int j) ? j : 0).Where(j => j != 0).Distinct().ToList();
         var palettes = new ColorPalettes(packs);
@@ -85,10 +89,12 @@ public class RcG26StarterLookTests
     }
 
     [Test]
-    public void TheKmsLooksFitTheirGender() => LooksFitTheirGender(RcGap.Data("MS2_DATA"));
+    [GameData]
+    public void TheKmsLooksFitTheirGender() => LooksFitTheirGender(DataSets.Dir());
 
     [Test]
-    public void TheGms2LooksFitTheirGender() => LooksFitTheirGender(RcGap.Data("MS2_GMS2_DATA"));
+    [GameData("gms2")]
+    public void TheGms2LooksFitTheirGender() => LooksFitTheirGender(DataSets.Dir());
 
     /// <summary>
     /// Both genders' look for every job of table/defaultitems.xml: the face and hair are worn, and every face, hair and

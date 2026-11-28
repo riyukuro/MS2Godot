@@ -15,6 +15,7 @@ namespace Ms2.Ui.Tests;
 /// guild name prompt let a, s, d, f cast and i open the inventory.
 /// </summary>
 [NonParallelizable]   // sets process-wide hooks the product reads
+[DataFixture]
 public class TextFocusKeysTests
 {
     Func<bool> saved;
@@ -123,10 +124,10 @@ public class TextFocusKeysTests
     /// Password fields and IME-disabled fields are the client's exceptions (TextField::IsIMEEnabled).
     /// </summary>
     [Test]
+    [GameData]
     public void EveryMovieWithAnEditableFieldHoldsTheInputWhileItHasFocus()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var stage = new UiStage();
         Gate(stage);

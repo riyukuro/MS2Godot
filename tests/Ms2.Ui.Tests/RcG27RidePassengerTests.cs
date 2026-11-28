@@ -10,12 +10,14 @@ namespace Ms2.Ui.Tests;
 /// rideAniPC="Ride_Idle_A"&gt;); KMS keeps &lt;passengers&gt;&lt;passenger&gt;
 /// in the main file; RideData.Load reads the passenger file when the row has none. The file is linked into this project, as the Net tests link their game sources.
 /// </summary>
+[DataFixture]
 public class RcG27RidePassengerTests
 {
     [Test]
+    [GameData]
     public void TheKmsPassengerIsUnchanged()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var seat = RideData.Load(packs, 50600208).Passenger(0);
         Assert.That(seat, Is.Not.Null, "kms riding/50600208.xml <passengers>");
         Assert.That((seat.RideBone, seat.Translation, seat.Rotation),
@@ -23,9 +25,10 @@ public class RcG27RidePassengerTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2PassengerFileGivesTheSeat()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var seat = RideData.Load(packs, 50600208).Passenger(0);
         Assert.That(seat, Is.Not.Null, "gms/riding/passenger/50600208.xml");
         Assert.That(seat.RideBone, Is.EqualTo("Bip01 Spine02"));

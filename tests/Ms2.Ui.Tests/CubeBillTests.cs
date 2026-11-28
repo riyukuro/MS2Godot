@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The bill of a cube or blueprint (uiugccubebilldialog.cpp): the ask, the server's bill and the buy.</summary>
-[TestFixture]
+[DataFixture]
 public class CubeBillTests
 {
     static (CubeBill b, List<IOutPacket> sent, List<string> log) Make()
@@ -194,10 +194,9 @@ public class CubeBillTests
 
     /// <summary>A preview's buy button and title are the "$" keys set as they are (uiugccubebilldialog.cpp:94, :97): the text field's
     /// translator shows the Flash table's text, not the common table's.</summary>
-    [Test] public void PreviewButtonAndTitleAreTheFlashTablesTexts()
+    [Test] [GameData] public void PreviewButtonAndTitleAreTheFlashTablesTexts()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new Ms2.Formats.Pack.PackSet(d);
         var src = new Ms2.Avm2.Flash.MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
         var flash = Ms2.Formats.World.GameStrings.FlashTable(packs, "en", LobbyFeatures.LocaleOf(packs));

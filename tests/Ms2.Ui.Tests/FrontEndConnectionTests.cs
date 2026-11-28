@@ -5,6 +5,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The front end's connection errors (window messages 0x465 and 0x467) and a refused game start (OnLoginToGame).</summary>
+[DataFixture]
 public class FrontEndConnectionTests
 {
     /// <summary>The client's reason switch, code by code (windowservice.cpp:487-531).</summary>
@@ -73,11 +74,11 @@ public class FrontEndConnectionTests
     }
 
     [Test]
+    [GameData]
     public void EveryConnectionStringIsInTheData()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
-        foreach (var (label, dir) in new[] { ("MS2_DATA", d), ("MS2_GMS2_DATA", Environment.GetEnvironmentVariable("MS2_GMS2_DATA")) })
+        var d = DataSets.Dir();
+        foreach (var (label, dir) in new[] { (DataSets.Var, d) })
         {
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) { TestContext.WriteLine($"{label}: not set"); continue; }
             var common = new Ms2.Formats.World.GameStrings(new PackSet(dir), "en").Common();

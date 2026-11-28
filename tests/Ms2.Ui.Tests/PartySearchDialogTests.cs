@@ -12,16 +12,19 @@ namespace Ms2.Ui.Tests;
 /// <summary>The party search window and its register window on their movies (needs MS2_DATA): the sort rows, the result
 /// list and its pages, the register / join gating and the register window's checks (uipartysearchdialog.cpp,
 /// uipartysearchregisterdialog.cpp).</summary>
+[DataFixture]
 public class PartySearchDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
         return tables ??= new GameTables(packs, "en");
@@ -76,6 +79,7 @@ public class PartySearchDialogTests
     static int ListCount(UiHost h) => Rt.ToInt32(h.Get(h.Get(h.Child("m_itemList"), "dataProvider"), "length"));
 
     [Test]
+    [GameData]
     public void TheOpenSendsOneSearchAfterTheDelayAndTheResultsFillTheList()
     {
         var e = new Env();
@@ -109,6 +113,7 @@ public class PartySearchDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheSortAndSearchTextGoIntoTheConditionAndARefusedTextShowsTheNotice()
     {
         var e = new Env();
@@ -131,6 +136,7 @@ public class PartySearchDialogTests
     }
 
     [Test]
+    [GameData]
     public void APartyResultMessageRefreshesTheListAndOtherModesDoNot()
     {
         // UIPartySearchDialog::vfunc_79 (@0x140f8c6b0): a Party packet of mode 0 runs ForceClickRefresh.
@@ -156,6 +162,7 @@ public class PartySearchDialogTests
     }
 
     [Test]
+    [GameData]
     public void RegisterAndModifyAreGatedByThePartyAndTheOwnListing()
     {
         var e = new Env();
@@ -182,6 +189,7 @@ public class PartySearchDialogTests
     }
 
     [Test]
+    [GameData]
     public void JoinInviteAndWhisperFollowTheClientChecks()
     {
         var e = new Env();
@@ -221,6 +229,7 @@ public class PartySearchDialogTests
     }
 
     [Test]
+    [GameData]
     public void ChiefNameRightClickGoesToTheMenuWithTheListingsIds()
     {
         // onRightClickChiefName (uipartysearchdialog.cpp:641): the listing by its sn, the account and character ids and the
@@ -239,6 +248,7 @@ public class PartySearchDialogTests
     }
 
     [Test]
+    [GameData]
     public void IdleTickAllocatesNothing()
     {
         // vfunc_15 with no search queued, and with one queued but the delay not elapsed: the per-frame check allocates nothing
@@ -264,6 +274,7 @@ public class PartySearchDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheRegisterWindowChecksTheTitleAndSendsTheComboValue()
     {
         var e = new Env();
@@ -298,6 +309,7 @@ public class PartySearchDialogTests
     }
 
     [Test]
+    [GameData]
     public void AnOwnListingShowsDisabledAndTheRemoveAsksFirst()
     {
         var e = new Env();

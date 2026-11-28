@@ -4,14 +4,15 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
+[DataFixture]
 public class FieldDataTests
 {
     /// <summary>The table is parsed once per pack set; every lookup still returns a fresh, equal FieldData.</summary>
     [Test]
+    [GameData]
     public void RepeatedLookupsAreEqualAndIndependent()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         var a = FieldData.FindByXBlock(packs, "02000001_tw_tria");
         Assert.That(a, Is.Not.Null);
@@ -27,10 +28,10 @@ public class FieldDataTests
     }
     /// <summary>tutorialType (fielddata.cpp:702) is a plain int, 0 when absent; HasTutorialType is m_nTutorialType != 0 (:790).</summary>
     [Test]
+    [GameData]
     public void TutorialTypeFollowsTheProperty()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         var doc = FieldData.Document(packs);
         var tut = doc.Descendants("property").FirstOrDefault(p => (string)p.Attribute("tutorialType") is { } v && v != "0");
@@ -45,10 +46,10 @@ public class FieldDataTests
     }
     /// <summary>capacity (fielddata.cpp:667) is the property's int, 0 when absent (:558).</summary>
     [Test]
+    [GameData]
     public void CapacityFollowsTheProperty()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         int withCap = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
@@ -65,10 +66,10 @@ public class FieldDataTests
     }
     /// <summary>gemSystem (fielddata.cpp:706) follows the property's attribute and is true when absent (:557).</summary>
     [Test]
+    [GameData]
     public void GemSystemFollowsTheProperty()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         int checkedOff = 0, checkedOn = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
@@ -89,10 +90,10 @@ public class FieldDataTests
 
     /// <summary>minimapPing (fielddata.cpp:704) follows the property's attribute and is false when absent (:557).</summary>
     [Test]
+    [GameData]
     public void MinimapPingFollowsTheProperty()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         int on = 0, off = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
@@ -114,10 +115,10 @@ public class FieldDataTests
     /// <summary>useRidee (fielddatacli.cpp:229, CFieldDataCli m_nUseRidee) follows the default environment's ui attribute and
     /// is on when absent.</summary>
     [Test]
+    [GameData]
     public void UseRideeFollowsTheUiAttribute()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         int on = 0, off = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
@@ -136,10 +137,10 @@ public class FieldDataTests
 
     /// <summary>The death-state map properties (fielddata.cpp:665-699, :729) follow the property's attributes with the client's defaults.</summary>
     [Test]
+    [GameData]
     public void RevivalPropertiesFollowTheProperty()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         int withReturn = 0, withAuto = 0, noPenalty = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
@@ -167,10 +168,10 @@ public class FieldDataTests
     /// <summary>The index gives what a scan of the table gives: by id the last entry of an id that has a default xblock
     /// (CFieldData::LoadFieldData, fielddata.cpp:591 SetAt), by xblock the first entry of a name.</summary>
     [Test]
+    [GameData]
     public void IndexAgreesWithTheTable()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         var byId = new Dictionary<int, string>();
         var byXb = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -198,10 +199,10 @@ public class FieldDataTests
     /// <summary>A lookup of the table's last entry costs one entry, not a walk of the whole table (the old scan made an
     /// environment enumerator per entry on the way, ~110 KB per lookup of the last entry).</summary>
     [Test]
+    [GameData]
     public void LookupOfTheLastEntryAllocatesLittle()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         string last = null;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))

@@ -7,16 +7,17 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The item tooltip's enchant text and dye swatch (ItemTooltip.Extras.cs) on real tables (needs MS2_DATA).</summary>
 [NonParallelizable]   // the tooltip draw sets process-wide hooks
+[DataFixture]
 public class ItemTooltipExtrasTests
 {
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
         }
         return packs;
@@ -34,6 +35,7 @@ public class ItemTooltipExtrasTests
     const int IntroMagicianCoat = 12200436;
 
     [Test]
+    [GameData]
     public void EnchantableCoatShowsCanBeEnchanted()
     {
         var m = NewModel();
@@ -54,6 +56,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void ItemMovieIsTheDataMovieEvenWhenEmpty()
     {
         var m = NewModel();
@@ -68,6 +71,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void ItemStatusSetListsTheSetPiecesAndParts()
     {
         var m = NewModel();
@@ -85,6 +89,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void ItemStatusSetOfAnInstallItemListsItsUgcMapSet()
     {
         var m = NewModel();
@@ -121,6 +126,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void ItemStatusSetWithNoOwnerUsesTheLocalPlayersEquipment()
     {
         var m = NewModel();
@@ -143,6 +149,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void ItemSocketListsGemsEmptyAndLockedSlots()
     {
         var m = NewModel();
@@ -163,6 +170,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void BoxItemListsItsContentsForTheLocalPlayer()
     {
         var m = NewModel();
@@ -189,6 +197,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void ItemMergeMarksTheTopRangeAndTheMax()
     {
         var m = NewModel();
@@ -222,6 +231,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void ExpiringItemCannotBeEnchanted()
     {
         var m = NewModel();
@@ -235,6 +245,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void DyedCoatHasNoSwatchWithoutTheColoursStringKey()
     {
         var m = NewModel();
@@ -270,6 +281,7 @@ public class ItemTooltipExtrasTests
     const string NaPalette = "<ms2><colorPalette id=\"10\"><color colorSN=\"7\" ch0=\"0xffef7091\" ch1=\"0xff994252\" ch2=\"0xff994252\" palette=\"0xffe4768b\" stringKey=\"10000008\" /></colorPalette></ms2>";
 
     [Test]
+    [GameData]
     public void DyedCoatShowsItsColourWhereThePaletteNamesIt()
     {
         var m = NewModel();
@@ -326,6 +338,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void TransformLineFollowsCanBeEnchanted()
     {
         var m = NewModel();
@@ -343,6 +356,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void ExtractionLineCountsTheTriesLeft()
     {
         var m = NewModel();
@@ -412,6 +426,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void RemakeLineNeedsOptionsInTheSlotGroup()
     {
         var m = NewModel();
@@ -433,6 +448,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void DyeLineWithFlag4AddsTheUnwornLine()
     {
         var m = NewModel();
@@ -457,6 +473,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void RepackLineCountsWhatIsLeft()
     {
         var m = NewModel();
@@ -481,6 +498,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void FunctionPackageListsBeautyCouponsAndRemakeScrollItems()
     {
         var m = NewModel();
@@ -517,6 +535,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void MaidContractShowsTheMaidSpecialtyAndSalary()
     {
         var m = NewModel();
@@ -540,6 +559,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void GemstoneTooltipShowsItsLevel()
     {
         var m = NewModel();
@@ -551,6 +571,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void BreakableItemListsItsBreakIngredients()
     {
         var m = NewModel();
@@ -568,6 +589,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void DesignedItemThatCannotBeRegisteredShowsTheUgcMarketLimit()
     {
         var m = NewModel();
@@ -592,6 +614,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void SuperWorldChatItemPreviewsItsChatLine()
     {
         var m = NewModel();
@@ -607,6 +630,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void PetAtTheMaxLevelShowsItsEvolutionGauge()
     {
         var m = NewModel();
@@ -637,6 +661,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void GachaCoinTooltipShowsItsBoxSeason()
     {
         // KR: 22201001 is box 1001001's coin; other locales use their own randomBoxSeason<Locale> column (GMS2 NA box 1001001 has none)
@@ -668,6 +693,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void UnlimitedEnchantedItemShowsItsLevel()
     {
         var m = NewModel();
@@ -682,6 +708,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void QuestItemTooltipNamesItsQuests()
     {
         var m = NewModel();
@@ -731,6 +758,7 @@ public class ItemTooltipExtrasTests
     }
 
     [Test]
+    [GameData]
     public void ItemTooltipByIdFillsFromTheItemData()
     {
         var m = NewModel();

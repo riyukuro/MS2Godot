@@ -7,14 +7,15 @@ namespace Ms2.Ui.Tests;
 /// <summary>GMS2 item files write no param1 on &lt;property&gt;: a ride item names its mount in &lt;ride rideMonster&gt; and a
 /// pet in &lt;pet petID&gt;, so GetRideeId / the pet id (param1 of type 9 / 11, itemdata.cpp:1173) were 0 and a mount item did
 /// nothing when used. Needs MS2_GMS2_DATA.</summary>
+[DataFixture]
 public class Gms2RideePetItemTests
 {
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         return packs ??= new PackSet(d);
     }
 
@@ -23,6 +24,7 @@ public class Gms2RideePetItemTests
             .Select(e => int.TryParse(e[(e.LastIndexOf('/') + 1)..^4], out int i) ? i : 0).Where(i => i > 0);
 
     [Test]
+    [GameData("gms2")]
     public void ARideItemNamesItsMount()
     {
         var items = new ItemDataTable(Packs());
@@ -32,6 +34,7 @@ public class Gms2RideePetItemTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void EveryRideItemNamesARidingRow()
     {
         var p = Packs();
@@ -49,6 +52,7 @@ public class Gms2RideePetItemTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void EveryPetItemNamesItsPet()
     {
         var p = Packs();

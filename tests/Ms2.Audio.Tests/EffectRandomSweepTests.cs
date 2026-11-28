@@ -23,6 +23,7 @@ namespace Ms2.Audio.Tests;
 /// Ours is <see cref="EffectRandom.PlayList"/> over <see cref="EffectTable"/>'s parts with <see cref="EffectSoundParam.Made"/>.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class EffectRandomSweepTests
 {
     static readonly HashSet<string> NeedsLoopOrDuration = new(StringComparer.OrdinalIgnoreCase)
@@ -37,8 +38,7 @@ public class EffectRandomSweepTests
 
     static string Data(string env)
     {
-        var d = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore(env + " is not set");
+        var d = DataSets.Dir();
         if (!File.Exists(Path.Combine(d, "Sound", "MS2Sound.fev"))) Assert.Ignore("no Sound/MS2Sound.fev under " + env);
         return d;
     }
@@ -139,11 +139,10 @@ public class EffectRandomSweepTests
 
     const int Ticks = 4000;
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryRandomPartPicksExactlyOneChildWeightedAsTheXmlSays(string env)
+    [Test, GameData]
+    public void EveryRandomPartPicksExactlyOneChildWeightedAsTheXmlSays()
     {
-        var data = Data(env);
+        var data = Data(DataSets.Var);
         using var packs = new PackSet(data);
         var fev = FevProject.Load(Path.Combine(data, "Sound", "MS2Sound.fev"));
         var table = new EffectTable(packs);
@@ -246,7 +245,7 @@ public class EffectRandomSweepTests
             }
         }
         finally { EffectRandom.SoundEventFound = saved; }
-        TestContext.Out.WriteLine($"{env}: {xmls} xmls ({unreadable} unreadable), {randoms} random parts ({topRandoms} top level, {nested} nested, {offSkip} offSkip), " +
+        TestContext.Out.WriteLine($"{DataSets.Var}: {xmls} xmls ({unreadable} unreadable), {randoms} random parts ({topRandoms} top level, {nested} nested, {offSkip} offSkip), " +
             $"{children} children: {made} made, {n.Dropped} dropped ({n.DroppedType} type, {n.DroppedDuration} no loop/duration, {n.DroppedSound} sound not in FMOD, {n.DroppedRandom} empty random); " +
             $"{notMade} random parts with no made child, {allZero} with all weights 0, {weightMismatch} with a weight count not the child count; " +
             $"{picks} seeded picks, {indexPicks} index picks, {freqChecked} weight shares checked, {plays} plays, {bad.Count} disagree");

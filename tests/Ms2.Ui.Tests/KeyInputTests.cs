@@ -12,6 +12,7 @@ namespace Ms2.Ui.Tests;
 /// InputBlock.ActionKeys). Every controller of a UIModalDialog subclass holds them while shown.
 /// </summary>
 [NonParallelizable]   // sets process-wide hooks the product reads (InputBlock.OwnStateFlags)
+[DataFixture]
 public class KeyInputTests
 {
     KeyInputLayers saved;
@@ -203,10 +204,10 @@ public class KeyInputTests
     }
 
     [Test]
+    [GameData]
     public void TheRealDialogHoldsOnLoadAndGivesBackOnClose()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
         var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };

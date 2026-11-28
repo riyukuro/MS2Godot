@@ -11,18 +11,21 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The fishing book (UIFishingBookDialog, uifishingbookdialog.cpp): CFishData, CFishingTable's fish, the catch
 /// records and the dialog run by its movie (the movie tests need MS2_DATA).</summary>
+[DataFixture]
 public class FishingBookTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -118,6 +121,7 @@ public class FishingBookTests
     static int BagCount(UiHost h) => (int)Rt.ToNumber(h.Get(h.Get(h.Child("m_bag"), "dataProvider"), "length"));
 
     [Test]
+    [GameData]
     public void TheBookFillsTwentyTilesAndTheSortedFirstTab()
     {
         var (h, c) = Open();
@@ -134,6 +138,7 @@ public class FishingBookTests
     }
 
     [Test]
+    [GameData]
     public void NextAndPreviousPageStayInsideTheTabsPages()
     {
         var (h, c) = Open();
@@ -149,6 +154,7 @@ public class FishingBookTests
     }
 
     [Test]
+    [GameData]
     public void ClosingTheBookClearsTheNewMarks()
     {
         var d = new FishingBookData();
@@ -171,6 +177,7 @@ public class FishingBookTests
     static object M(UiHost h, AsObject o, string k) => h.Get(o, k);
 
     [Test]
+    [GameData]
     public void SetFishSendsAcquireAndMedalZeroForAnIdWithoutData()
     {
         var (c, h) = Opened();
@@ -180,6 +187,7 @@ public class FishingBookTests
     }
 
     [Test]
+    [GameData]
     public void SetFishSendsTheFishDataForAKnownId()
     {
         var d = new FishingBookData();
@@ -196,6 +204,7 @@ public class FishingBookTests
     }
 
     [Test]
+    [GameData]
     public void SetFisherSendsTheMasteryInItsGradeAndTheBestTitle()
     {
         var (c, h) = Opened();
@@ -209,6 +218,7 @@ public class FishingBookTests
     }
 
     [Test]
+    [GameData]
     public void BestFisherTitleIdTakesTheFirstOfTheListThePlayerHas()
     {
         var (c, h) = Opened();

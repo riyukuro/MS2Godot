@@ -9,21 +9,24 @@ namespace Ms2.Formats.Tests;
 /// weaponSequenceName="" and strTagEffects="e0=CH/Weapon/Hand/Eff_Hand_Attack01_Cast_01.xml" (lifted onto &lt;motion&gt; by
 /// ToSkillRows); SkillMotion reads the four (strTagEffects as TagEffects). KMS skilldata/000.xml skill id 1 has the same row.
 /// </summary>
+[DataFixture]
 public class RcG08SkillMotionFieldsTests
 {
     [Test]
+    [GameData]
     public void TheKmsMotionKeepsItsSequenceAndAttackPoint()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var m = new SkillTable(packs).Motion(1, 1, 0);
         Assert.That(m, Is.Not.Null, "kms/skilldata/000.xml skill 1 level 1");
         Assert.That((m.SequenceName, m.AttackPoints), Is.EqualTo(("Attack_01_A", new List<string> { "p0" })));
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2MotionReadsItsFourFields()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var m = new SkillTable(packs).Motion(1, 1, 0);
         Assert.That(m, Is.Not.Null, "gms/skill/00/00000001.xml skill 1 level 1");
         Assert.That(RcGap.Member<int>(m, "HoldWeapon"), Is.EqualTo(1));
@@ -34,11 +37,12 @@ public class RcG08SkillMotionFieldsTests
     }
 
     [Test]
+    [GameData]
     public void TheMotionKeepsItsHoldWeaponAndWeaponSequenceOnEitherData()
     {
         // KMS skilldata/100.xml and GMS2 skill/10/10000021.xml (Snail Throw): holdWeapon="0"; skilldata/106.xml and
         // skill/10/10600001.xml (Gatling Fire): weaponSequenceName="Attack_01_A"; neither has faceTarget, so it stays 1
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var t = new SkillTable(packs);
         var snail = t.Motion(10000021, 1, 0);
         Assert.That((snail.HoldWeapon, snail.FaceTarget, snail.WeaponSequenceName), Is.EqualTo((0, 1, "")));

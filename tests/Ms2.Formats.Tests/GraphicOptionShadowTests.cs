@@ -6,6 +6,7 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
+[DataFixture]
 public class GraphicOptionShadowTests
 {
     /// <summary>A shadow row's levels: the first option that is 1, the first that is 2; a missing attribute repeats the last
@@ -31,10 +32,10 @@ public class GraphicOptionShadowTests
     /// <summary>The shipped table: GetShadowOption(5) (mapObject 0,0,2,2,2) = 2; myPC (0,1,1,2,2) simple from 1, real from 3.
     /// The plaza fields have no optionHighLevel; 61000023 (MassiveHideAndSeek) has 3.</summary>
     [Test]
+    [GameData]
     public void ShippedTableAndFieldLevels()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var t = GraphicOptionTable.Parse(XDocument.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/graphicoption.xml")).TrimStart('﻿')));
         Assert.That(t.ShadowOption(GraphicOptionTable.MapObject), Is.EqualTo(2));

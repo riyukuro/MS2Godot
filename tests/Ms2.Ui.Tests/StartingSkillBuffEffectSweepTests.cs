@@ -16,6 +16,7 @@ namespace Ms2.Ui.Tests;
 /// effects (start, keep, stop, invoke, the overlap keep rows) must name an effect xml the data has, and the port's
 /// AdditionalBuffList must play every one of them through the effect service in an add, update, invoke, count and remove run.
 /// </summary>
+[DataFixture]
 public class StartingSkillBuffEffectSweepTests
 {
     static readonly int[] StartingJobs = { 1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
@@ -30,12 +31,10 @@ public class StartingSkillBuffEffectSweepTests
         public bool OwnerShown(int ownerId) => true;
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryLinkedBuffEffectResolvesAndIsPlayed(string env)
+    [Test, GameData]
+    public void EveryLinkedBuffEffectResolvesAndIsPlayed()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         var packs = TestData.Packs(dir);      // the run-long pack set of the data folder
         var jobs = JobTable.Load(packs);
         var effects = new EffectTable(packs);
@@ -109,18 +108,18 @@ public class StartingSkillBuffEffectSweepTests
                 if (!played.Contains(xml)) notPlayed.Add($"{id} level {level} {kind} {xml}");
         }
 
-        TestContext.Progress.WriteLine($"{env}: {quickSlots} quick slot skills, {links.Count} linked effect levels, {withEffects} with motion effects, "
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {quickSlots} quick slot skills, {links.Count} linked effect levels, {withEffects} with motion effects, "
             + $"{xmls.Count} effect xmls ({string.Join(", ", kinds.Select(k => $"{k.Key} {k.Value}"))})");
-        foreach (var m in offByFeature) TestContext.Progress.WriteLine($"{env}: linked effect with every level of a feature that is off: {m}");
-        foreach (var m in missingLevels) TestContext.Progress.WriteLine($"{env}: linked effect level not in the table: {m}");
-        foreach (var m in missingXmls) TestContext.Progress.WriteLine($"{env}: effect xml not in the data: {m}");
+        foreach (var m in offByFeature) TestContext.Progress.WriteLine($"{DataSets.Var}: linked effect with every level of a feature that is off: {m}");
+        foreach (var m in missingLevels) TestContext.Progress.WriteLine($"{DataSets.Var}: linked effect level not in the table: {m}");
+        foreach (var m in missingXmls) TestContext.Progress.WriteLine($"{DataSets.Var}: effect xml not in the data: {m}");
 
         // the Knight's Iron Defense (10100061): KMS links it with actionAdditional@additionalID, GMS2 with conditionSkill splash 0;
         // the KMS row has no Motion (no effects), the GMS2 file has start, keep and stop effects
         Assert.That(links.Contains((10100061u, (ushort)1)), "Iron Defense 10100061 links its effect 10100061");
         var defense = table.GetLevel(10100061, 1);
         Assert.That(defense, Is.Not.Null, "Iron Defense's effect level");
-        TestContext.Progress.WriteLine($"{env}: 10100061 level 1 effects: start '{defense.StartEffect}' keep '{defense.KeepEffect}' stop '{defense.StopEffect}'");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: 10100061 level 1 effects: start '{defense.StartEffect}' keep '{defense.KeepEffect}' stop '{defense.StopEffect}'");
         // the live proof's: Iron Shield's keep and the stun keep
         Assert.That(table.GetLevel(10100151, 1)?.KeepEffect, Is.EqualTo("CH/Skill/Knight/Eff_Knight_IronShield_Keep_01.xml"));
         Assert.That(table.GetLevel(10000031, 1)?.KeepEffect, Is.EqualTo("Additional/Stun/Eff_Additional_Stun_Keep.xml"));

@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The cut scene movie pane's swf movies (uicutscenemovie, needs MS2_DATA): UICutSceneMovie::PlaySwf calls the movie's
 /// playSwfMovie(path), the movie's Loader loads the second movie, and at its last frame the movie calls onSwfStop (Exit).</summary>
+[DataFixture]
 public class CutSceneMovieSwfTests
 {
     static readonly Regex SceneMovie = new(@"<action\s+name=""PlaySceneMovie""[^>]*?fileName=[""'](?<f>[^""']*\.swf)[""']", RegexOptions.IgnoreCase);
@@ -18,8 +19,7 @@ public class CutSceneMovieSwfTests
 
     internal static (PackSet packs, MovieSource src) Open()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         return (packs, TestData.Movies(packs));
     }
@@ -55,6 +55,7 @@ public class CutSceneMovieSwfTests
     }
 
     [Test]
+    [GameData]
     public void ABlackstarMovieLoadsAndReachesItsEnd()
     {
         var (packs, src) = Open();
@@ -74,6 +75,7 @@ public class CutSceneMovieSwfTests
     /// display list) and reaches its last frame, where the movie calls onSwfStop; the pane's Exit sends the request once. The
     /// ones the data set does not ship (NotShipped) load nothing: the client's loader gets an error and the pane waits.</summary>
     [Test]
+    [GameData]
     public void EveryTriggerSwfMovieLoadsAndReachesItsEnd()
     {
         var (packs, src) = Open();
@@ -103,6 +105,7 @@ public class CutSceneMovieSwfTests
     /// <summary>Whole list (order D): every shipped swf cut scene has the stream sound the client's sound renderer plays: a
     /// SoundStreamHead (ADPCM or MP3) with one SoundStreamBlock per frame, and the decode is PCM as long as the blocks say, not silent.</summary>
     [Test]
+    [GameData]
     public void EveryTriggerSwfMovieHasAStreamSoundThatDecodes()
     {
         var (packs, _) = Open();
@@ -140,6 +143,7 @@ public class CutSceneMovieSwfTests
     /// scene therefore carries no point sampled fill. The point sampled fills made the movies blocky at a window below the
     /// 1920x1080 stage (the 1280x720 images are drawn at 0.698 at 1280x720).</summary>
     [Test]
+    [GameData]
     public void EveryTriggerSwfMovieSamplesItsBitmapFillsLinearlyAsTheClientDoes()
     {
         Assert.That(Ms2.Swf.FillSampling.Linear(0x40, false) && Ms2.Swf.FillSampling.Linear(0x41, false)

@@ -11,12 +11,14 @@ namespace Ms2.Formats.Tests;
 /// and npc 21000153 (difficulty 33): 52, the weights KMS's table gives there too. KMS loads its own
 /// table/npcregionspawndata.xml and mapspawntag.xml.
 /// </summary>
+[DataFixture]
 public class RcG19RegionSpawnTests
 {
     [Test]
+    [GameData]
     public void TheKmsRegionSpawnTablesStillLoad()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var t = new RegionSpawnTable(packs);
         var r = t.Find(2000145, 1);
         Assert.That(r, Is.Not.Null, "kms table/mapspawntag.xml map 02000145 spawn 1");
@@ -25,9 +27,10 @@ public class RcG19RegionSpawnTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2NpcTagsGiveTheRegionCandidate()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var t = new RegionSpawnTable(packs);
         var r = t.Find(2000003, 1);
         Assert.That(r, Is.Not.Null, "gms table/mapspawntag.xml map 02000003 spawn 1");

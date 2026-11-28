@@ -12,6 +12,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>CUserMail's packet handling (MailBook) and UIMailListDialog's rules (MailListController); the last tests run the
 /// movie uimaillistdialog with its ActionScript (needs MS2_DATA).</summary>
 [NonParallelizable]
+[DataFixture]
 public class MailListTests
 {
     static MailInfo M(byte kind, long id, long sent, long expire = 100_000, long read = 0, long meso = 0) => new()
@@ -108,16 +109,18 @@ public class MailListTests
 
     // ---- the movie ----
 
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static (UiHost, MailListController, List<IOutPacket>) Load(MailBook book)
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -139,6 +142,7 @@ public class MailListTests
     static int Rows(UiHost h) => Rt.ToInt32(h.Get(h.Get(h.Child("m_list"), "dataProvider"), "length"));
 
     [Test]
+    [GameData]
     public void TheMovieListsTheTabPageAndAsksForTheMailsAtLoad()
     {
         var mails = Enumerable.Range(1, 16).Select(i => M(101, i, i)).Append(M(1, 100, 5)).Append(M(101, 200, 9, expire: 10)).ToArray();
@@ -171,6 +175,7 @@ public class MailListTests
     }
 
     [Test]
+    [GameData]
     public void RemoveAsksFirstAndDeletesOnOk()
     {
         var book = Book(M(1, 7, 5, meso: 10), M(200, 8, 5));

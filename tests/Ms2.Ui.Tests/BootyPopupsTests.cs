@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// (functioncubeobject.cpp:574-582) and CubeMapInformationService::FUN_1410c8a90 (cubemapinformationservice_3.cpp:3491-3520)
 /// showing its text for the nearest usable popup cube.
 /// </summary>
+[DataFixture]
 public class BootyPopupsTests
 {
     static ObjectData Obj(string attrs, string inner = "") =>
@@ -126,11 +127,10 @@ public class BootyPopupsTests
     /// the item's name and its effect's tooltip description, with the duration line in whole minutes when the effect's level
     /// has data. Prints the counts.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryPopupItemHasItsPopupAndText(string variable)
+    [Test, GameData]
+    public void EveryPopupItemHasItsPopupAndText()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var t = new GameTables(packs, "en");
         var bad = new List<string>();
         int items = 0, withDuration = 0, withTip = 0, usable = 0;
@@ -174,7 +174,7 @@ public class BootyPopupsTests
             }
             else if (desc != tip) bad.Add($"{d.Id}: a line without the level");
         }
-        TestContext.Progress.WriteLine($"{variable}: {popupObjects.Count} popup objects, {items} items, {withDuration} with the duration line, " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {popupObjects.Count} popup objects, {items} items, {withDuration} with the duration line, " +
             $"{withTip} with a tooltip, {usable} usable by the action key");
         Assert.That(bad, Is.Empty);
         Assert.That(items, Is.GreaterThan(0));
@@ -187,11 +187,10 @@ public class BootyPopupsTests
     /// The movie uibootypopup of MS2_DATA and MS2_GMS2_DATA with <see cref="BootyPopupController"/>: its root is the entity, the
     /// popup's text goes to setText (the title and description fields) and setShow, and the root has a size to centre by.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheMovieTakesTheTextAndShow(string variable)
+    [Test, GameData]
+    public void TheMovieTakesTheTextAndShow()
     {
-        var packs = TestData.Packs(RcGap.Data(variable));
+        var packs = TestData.Packs(RcGap.Data(DataSets.Var));
         var src = TestData.Movies(packs);
         var popup = new BootyPopup { ItemId = 70 };
         var c = new BootyPopupController(popup);
@@ -214,7 +213,7 @@ public class BootyPopupsTests
         var (w, hgt) = c.Size();
         Assert.That(w, Is.GreaterThan(0));
         Assert.That(hgt, Is.GreaterThan(0));
-        TestContext.Progress.WriteLine($"{variable}: popup {w}x{hgt}");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: popup {w}x{hgt}");
         c.Place(100, 50);
         Assert.That(Ms2.Avm2.Rt.ToNumber(h.Get(h.Entity, "x")), Is.EqualTo(100));
         popup.SetTextShown(false, null);

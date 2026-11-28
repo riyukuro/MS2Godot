@@ -7,6 +7,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>The blend form (ModelMesh.Blend, NiDX9RenderState::ApplyAlpha, NiDX9RenderState.cpp:450-464), the vertex colour use
 /// (ModelMesh.VertexColors, NiStandardMaterial.cpp:4377-4450) and the opacity they give (ModelMesh.Opacity), on character meshes.</summary>
+[DataFixture]
 public class AlphaOpacityTests
 {
     static ModelMesh Flags(int alpha, int vertexColor = -1, bool colors = false)
@@ -57,6 +58,7 @@ public class AlphaOpacityTests
     /// <summary>bluelapenta's "Editable Poly@#1": additive (0x100D), vertex colours as the emissive under LIGHTING_E, so its
     /// opacity is the vertex alpha, which falls to 0 at the fringe where the material alpha would keep it whole.</summary>
     [Test]
+    [GameData]
     public void BluelapentaFringeFadesByVertexAlpha()
     {
         var (packs, spec) = NifEnv.Open();
@@ -76,6 +78,7 @@ public class AlphaOpacityTests
     /// NiAlphaController makes them show.</summary>
     [TestCase("11020395_m_fhwinter01.nif")]
     [TestCase("11020395_f_fhwinter01.nif")]
+    [GameData]
     public void WinterHatSmokeIsAnimated(string file)
     {
         var (packs, spec) = NifEnv.Open();

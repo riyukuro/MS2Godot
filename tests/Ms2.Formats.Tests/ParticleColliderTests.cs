@@ -10,16 +10,15 @@ namespace Ms2.Formats.Tests;
 /// The particle colliders: an NiPSSimulatorCollidersStep's planar and spherical colliders (<see cref="ColliderDef"/>), run
 /// after the forces by <see cref="ParticleColliders"/>.
 /// </summary>
+[DataFixture]
 public class ParticleColliderTests
 {
     const string Archive = "Resource/Model/Effect";
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryColliderIsRead(string env)
+    [Test, GameData]
+    public void EveryColliderIsRead()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var count = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -45,8 +44,8 @@ public class ParticleColliderTests
                 }
             }
         }
-        foreach (var (k, c) in count) TestContext.Out.WriteLine($"{env}:   {k}: {c}");
-        foreach (var l in seen) TestContext.Out.WriteLine($"{env}: {l}");
+        foreach (var (k, c) in count) TestContext.Out.WriteLine($"{DataSets.Var}:   {k}: {c}");
+        foreach (var l in seen) TestContext.Out.WriteLine($"{DataSets.Var}: {l}");
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
     }
 
@@ -54,10 +53,10 @@ public class ParticleColliderTests
     /// world transform, so the load lists it as not read rather than quietly putting the collider at the system's origin.
     /// The lava cave effect's deflector is pointed at the system's simulator block, which is no scene node.</summary>
     [Test]
+    [GameData]
     public void AColliderObjectThatIsNoSceneNodeIsListed()
     {
-        var dir = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore("MS2_DATA not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var nif = NifFile.Load(new NifSpec(NifEnv.NifXml()), packs.Read(Archive, "bg/cave/eff_ca_lava_emit_01.nif"));
         var sc = EffectScene.Load(nif);

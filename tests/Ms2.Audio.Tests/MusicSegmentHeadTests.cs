@@ -10,6 +10,7 @@ namespace Ms2.Audio.Tests;
 /// ran out or ends the voices of a rest that failed, and a head the main thread rejects stops its rest's decode.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class MusicSegmentHeadTests
 {
     [TestCase(true, false, true, SlotEnd.WaitForRest, TestName = "the cue's voice on a head waits for the rest")]
@@ -46,8 +47,7 @@ public class MusicSegmentHeadTests
 
     static byte[] Mp3(int segment)
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         var dir = Path.Combine(data, "Sound");
         if (!File.Exists(Path.Combine(dir, "MS2Sound.fev"))) Assert.Ignore("no Sound/MS2Sound.fev under MS2_DATA");
         var lib = SoundLibrary.Shared(dir);
@@ -62,6 +62,7 @@ public class MusicSegmentHeadTests
     /// and two seconds of the 140, where the whole rest (about 25 MB of PCM, 0.3 s) was decoded before.
     /// </summary>
     [Test]
+    [GameData]
     public void ARejectedHeadStopsItsRest()
     {
         var run = MpegFrameRun.Open(Mp3(289));
@@ -85,6 +86,7 @@ public class MusicSegmentHeadTests
 
     /// <summary>A head that is taken (or still pending) lets the rest go to the end: the stepped rest is the one-step decode.</summary>
     [Test]
+    [GameData]
     public void ATakenHeadsRestIsTheOneStepDecode()
     {
         var mp3 = Mp3(289);

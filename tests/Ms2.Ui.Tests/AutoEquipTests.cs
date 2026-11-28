@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// points, over items made here (no data set); every refused case asks nothing. Then the internal command and a sweep of
 /// what it reads on the data set (MS2_DATA).
 /// </summary>
+[DataFixture]
 public class AutoEquipTests
 {
     /// <summary>An item: preset = its slot kind here (FirstGroupType is the identity), the gear score sets its item level
@@ -234,13 +235,13 @@ public class AutoEquipTests
 
     // ---- the data set ----
 
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
         }
         return packs;
@@ -251,11 +252,12 @@ public class AutoEquipTests
     /// (their defaults 5 / 99 when the data has none) and the notice string with its {0}. Prints them.
     /// </summary>
     [Test]
+    [GameData]
     public void SweepAutoEquipData()
     {
         var p = Packs();
         var t = new GameTables(p, "en");
-        string set = Environment.GetEnvironmentVariable("MS2_DATA");
+        string set = DataSets.Dir();
         string name = FeatureTable.Names[AutoEquip.FeatureId - 1];
         bool on = LobbyFeatures.IsEnabledByName(p, name);
         var c = FeatureElements.Constants(p);

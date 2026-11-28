@@ -10,6 +10,7 @@ namespace Ms2.Net.Tests;
 /// Plays a recording through ReplayStream, MapleChannel, ClientSession and FieldTracker without waiting and compares what comes out
 /// with an independent walk over the recording. MS2_REPLAY names one .msb file (local, never in the repo); skipped when unset.
 /// </summary>
+[DataFixture]
 public class ReplayTests {
     static MsbFile Recording() {
         string path = Environment.GetEnvironmentVariable("MS2_REPLAY");
@@ -103,10 +104,9 @@ public class ReplayTests {
         Assert.That(now, Is.EqualTo(rec / 50).Within(1e-9), "the last packet waits for its time and no longer");
     }
 
-    [Test] public async Task NpcPositionsMatchTheRecording() {
+    [Test] [GameData] public async Task NpcPositionsMatchTheRecording() {
         var file = Recording();
-        string data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set (the npc table decides the packet layout)");
+        string data = DataSets.Dir();
         using var packs = new Ms2.Formats.Pack.PackSet(data);
         var table = new Ms2.Formats.World.NpcTable(packs);
         NpcLayout Layout(int id) { var r = table.Find(id); return r == null ? default : new NpcLayout(r.IsBoss, r.HasDamagedHpBarTag); }

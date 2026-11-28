@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>The sphere-mapped environment map a mesh takes from the NiTextureEffect on its node (NifModel ReadEnvMap).</summary>
+[DataFixture]
 public class EnvMapTests
 {
     const string Archive = "Resource/Model/Map";
@@ -19,6 +20,7 @@ public class EnvMapTests
     /// beside it, under the scene root, has no environment map.
     /// </summary>
     [Test]
+    [GameData]
     public void StationGlassTakesTheSkyEnvironmentMap()
     {
         var (packs, spec) = Env();

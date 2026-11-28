@@ -27,12 +27,12 @@ namespace Ms2.Ui.Tests;
 /// The expected value of each entry is read from its raw XML here, not through the port's loaders.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class RevivalDefaultsSweepTests
 {
     static PackSet Open(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         return new PackSet(d);
     }
 
@@ -64,11 +64,10 @@ public class RevivalDefaultsSweepTests
 
     static long Scaled(long cost, float cap, int perMille) => Math.Max(0, (long)(cost * (double)(1f - Math.Min(cap, perMille / 1000.0f))));
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryRevivalFeeBuffScalesTheDialogsCostAsTheClient(string variable)
+    [Test, GameData]
+    public void EveryRevivalFeeBuffScalesTheDialogsCostAsTheClient()
     {
-        using var packs = Open(variable);
+        using var packs = Open(DataSets.Var);
         var table = GameTables.NewAdditionalTable(packs);
         var names = packs.List("Xml").ToList();
         bool gms2 = !names.Any(n => n.StartsWith("additional/", StringComparison.OrdinalIgnoreCase));
@@ -124,16 +123,15 @@ public class RevivalDefaultsSweepTests
             if (r.C.PaidMode != 1 || r.C.MeratCost != wantMerat)
                 problems.Add($"{id} level {lv}: mode {r.C.PaidMode} merat cost {r.C.MeratCost}, the client's 1 and {wantMerat}");
         }
-        TestContext.Progress.WriteLine($"{variable} ({folder}): {raw.Count} buff levels with a revival fee reduction, {merat} merat, {meso} meso, " +
+        TestContext.Progress.WriteLine($"{DataSets.Var} ({folder}): {raw.Count} buff levels with a revival fee reduction, {merat} merat, {meso} meso, " +
             $"{several} in more than one row, {problems.Count} differences");
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(60)));
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryReviveCouponFillsTheCouponBoxAsTheClient(string variable)
+    [Test, GameData]
+    public void EveryReviveCouponFillsTheCouponBoxAsTheClient()
     {
-        using var packs = Open(variable);
+        using var packs = Open(DataSets.Var);
         var items = new ItemDataTable(packs);
         // every item element whose XML names the tag in any case: KMS itemdata/<n>.xml rows, GMS2 item/<a>/<bb>/<id>.xml files
         var raw = new Dictionary<int, XElement>();
@@ -176,7 +174,7 @@ public class RevivalDefaultsSweepTests
         }
         var other = new[] { new EquipItem { Id = raw.Keys.First(), Amount = 1 } };
         if (InventoryCount.HasItemWithTag(other, items, 3, (_, _) => true)) problems.Add("tag 3 finds a revive coupon");
-        TestContext.Progress.WriteLine($"{variable}: {raw.Count} FreeReviveCoupon items ({string.Join(", ", raw.Keys.OrderBy(k => k))}), " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {raw.Count} FreeReviveCoupon items ({string.Join(", ", raw.Keys.OrderBy(k => k))}), " +
             $"{found} found for any player, {gated} only with the PC bang, VIP or wedding, {problems.Count} differences");
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(60)));
     }

@@ -13,18 +13,23 @@ namespace Ms2.Ui.Tests;
 /// Rows: 99910090 (battle, hidePCInfo 1, useRidingUI, showRideeNameTag, tag/bar offsets -50), 99910320 (battle,
 /// hidePCInfo 2, useRidingUI, nameTagHide), 50600171 (default, kfm2 for gender 0, useRidingNavi).
 /// </summary>
+[DataFixture]
 public class RidingUiTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
-    static KeyTable keys;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<KeyTable> keysBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            packs = TestData.Packs(RcGap.Data("MS2_DATA"));
+            packs = TestData.Packs(DataSets.Dir());
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
             keys = new KeyTable(packs, "en");
@@ -72,6 +77,7 @@ public class RidingUiTests
     // ---- the row ----
 
     [Test]
+    [GameData]
     public void TheRowGivesTheHudFields()
     {
         var a = Row(99910090);
@@ -86,6 +92,7 @@ public class RidingUiTests
 
     /// <summary>CRideeData::GetKfmName(gender) (unit_140781d80_ridingtable.cpp): kfm2 for gender 0, else kfm.</summary>
     [Test]
+    [GameData]
     public void TheKfmFollowsTheRidersGender()
     {
         var d = RideData.Load(Packs(), 50600171);
@@ -98,6 +105,7 @@ public class RidingUiTests
     /// <summary>LoadRidingEffectDummy (ridingtable.cpp:784-829): the common rows, with riding/effectdummy/%08d.xml parsed
     /// over them; 99910090 seats its rider on Eff_UI, which only the dummies name.</summary>
     [Test]
+    [GameData]
     public void TheRowCarriesTheCommonDummiesAndItsOwn()
     {
         var plain = RideData.Load(Packs(), 50600171).EffectDummies;
@@ -110,6 +118,7 @@ public class RidingUiTests
     }
 
     [Test]
+    [GameData]
     public void TheRulesFollowTheClient()
     {
         var hide1 = Row(99910090); var hide2 = Row(99910320); var plain = Row(50600171);
@@ -127,6 +136,7 @@ public class RidingUiTests
 
     /// <summary>CStringTable 0x31 is stringRideeName (table/string.xml), the name the riding slots show.</summary>
     [Test]
+    [GameData]
     public void TheRideeNameComesFromTable49()
     {
         Packs();
@@ -136,6 +146,7 @@ public class RidingUiTests
     // ---- the listeners ----
 
     [Test]
+    [GameData]
     public void TheExpBarHidesWhileTheMountHidesThePcInfo()
     {
         var m = Model();
@@ -150,6 +161,7 @@ public class RidingUiTests
     }
 
     [Test]
+    [GameData]
     public void TheGameMenuHidesWhileTheMountHidesThePcInfo()
     {
         var m = Model();
@@ -162,6 +174,7 @@ public class RidingUiTests
     }
 
     [Test]
+    [GameData]
     public void TheMainPlayerInfoHidesOnlyForHidePcInfoTwo()
     {
         var m = Model();
@@ -177,6 +190,7 @@ public class RidingUiTests
     }
 
     [Test]
+    [GameData]
     public void AUseRidingUiMountShowsTheRidingSlotsWithTheRideeName()
     {
         var m = Model();
@@ -205,6 +219,7 @@ public class RidingUiTests
     /// deletes it and loads nothing; a mount without useRidingUI has none.
     /// </summary>
     [Test]
+    [GameData]
     public void AUseRidingUiMountLoadsTheRideePortrait()
     {
         var m = Model();
@@ -252,11 +267,10 @@ public class RidingUiTests
     /// preview angle's clockwise 270 degrees turns the model's front), and its kfm for gender 1 is in the model packs
     /// (AvatarRidee's "urn:gamebryo-animation:" + GetKfmName(1)).
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryRidingUiRowHasAFaceCameraAndAModel(string env)
+    [Test, GameData]
+    public void EveryRidingUiRowHasAFaceCameraAndAModel()
     {
-        var ps = TestData.Packs(RcGap.Data(env));
+        var ps = TestData.Packs(RcGap.Data(DataSets.Var));
         string[] archives = { "Resource/Model/Npc", "Resource/Model/Map", "Resource/Model/Item", "Resource/Model/Effect" };
         var ids = ps.List("Xml").Where(e => e.StartsWith("riding/") && e.Count(ch => ch == '/') == 1 && e.EndsWith(".xml"))
             .Select(e => int.TryParse(e[7..^4], out var id) ? id : -1).Where(id => id > 0).OrderBy(id => id).ToList();
@@ -282,7 +296,7 @@ public class RidingUiTests
             else if (!archives.Any(a => ps.FindByFileName(a, kfm.ToLowerInvariant() + ".kfm") != null)) bad.Add($"{id}: kfm {kfm} not in the model packs");
             TestContext.WriteLine($"  {id}: kfm {kfm} lookAt {r.FaceLookAt} camera {r.FaceCamera}");
         }
-        TestContext.WriteLine($"{env}: {all} riding rows, {faced} with a faceCamera, {ui.Count} with useRidingUI");
+        TestContext.WriteLine($"{DataSets.Var}: {all} riding rows, {faced} with a faceCamera, {ui.Count} with useRidingUI");
         foreach (var b in bad) TestContext.WriteLine("  BAD " + b);
         Assert.That(ui, Is.Not.Empty);
         Assert.That(bad, Is.Empty);

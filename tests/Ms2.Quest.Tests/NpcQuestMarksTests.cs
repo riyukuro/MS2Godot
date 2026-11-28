@@ -4,6 +4,7 @@ using NUnit.Framework;
 namespace Ms2.Quest.Tests;
 
 /// <summary>The npc quest marks (GetNpcQuestState, its score FUN_1416d1100 and SortNpcQuestIds) over a small quest table.</summary>
+[DataFixture]
 public class NpcQuestMarksTests
 {
     sealed class Ctx : IQuestContext
@@ -140,12 +141,12 @@ public class NpcQuestMarksTests
     /// own record gives state 1 (not complete) and state 2 (complete), and the complete one is the npc's minimap mark
     /// (0x30 beats any start) with its line in the tooltip.
     /// </summary>
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void EveryNpcQuestHasAMinimapIconPerState(string env, string region)
     {
-        var data = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore(env + " is not set");
+        var data = DataSets.Dir();
         using var packs = new Ms2.Formats.Pack.PackSet(data);
         var t = QuestTable.Load(packs, new[] { "en" }, region, _ => true);
         var marks = new NpcQuestMarks(t);

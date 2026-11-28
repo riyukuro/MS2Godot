@@ -5,18 +5,19 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The vibrate registry (WorldService m_5e8, worldservice_1.cpp:6819-6866) on the data: every map's MS2Vibrate
 /// entities against what registers.</summary>
+[DataFixture]
 public class FieldVibratesDataTests
 {
     static Ms2.Formats.Pack.PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new Ms2.Formats.Pack.PackSet(d);
     }
 
     /// <summary>The Thief intro's vault door (52000128_qd: the safe door at y 1400, in front of the wall cubes at y 1500,
     /// which are not Enabled; the trigger skill 7001 breaks it) registers, and the entries come in key order.</summary>
     [Test]
+    [GameData]
     public void TheVaultDoorRegistersInKeyOrder()
     {
         var packs = Packs();
@@ -35,6 +36,7 @@ public class FieldVibratesDataTests
     /// <summary>Every map: the MS2Vibrate entities, the ones that register (Enabled and a size), and that each registered
     /// key is its entity id lowercased and found again.</summary>
     [Test]
+    [GameData]
     public void EveryMapsVibrateObjectsRegister()
     {
         var packs = Packs();

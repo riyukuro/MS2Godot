@@ -8,6 +8,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>StateTriggerEmotion (stateemotionidle.cpp:384-460): the list mode plays each name once, the timed mode replays
 /// the first until the duration has passed, and the flag lasts until the state is left.</summary>
+[DataFixture]
 public class TriggerEmotionTests
 {
     [Test]
@@ -70,7 +71,7 @@ public class TriggerEmotionTests
     /// <summary>The names neither body has, as "body/name (file)", and the number of names.</summary>
     static (List<string> Missing, int Names) Unresolved(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var names = PcEmotionNames(packs);
         var missing = new List<string>();
         foreach (var body in new[] { "male", "female" })
@@ -89,6 +90,7 @@ public class TriggerEmotionTests
     };
 
     [Test]
+    [GameData]
     public void EveryTriggerPcEmotionResolvesOnTheBodiesButTheTwoTheDataLacks()
     {
         var (missing, names) = Unresolved("MS2_DATA");
@@ -97,6 +99,7 @@ public class TriggerEmotionTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void EveryGms2TriggerPcEmotionResolvesOnTheBodiesButTheTwoTheDataLacks()
     {
         var (missing, names) = Unresolved("MS2_GMS2_DATA");

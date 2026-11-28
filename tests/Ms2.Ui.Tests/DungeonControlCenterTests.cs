@@ -14,16 +14,19 @@ namespace Ms2.Ui.Tests;
 /// <summary>The dungeon finder (UIDungeonControlCenter, uidungeoncategory.cpp) on its movie (needs MS2_DATA): the category table, the
 /// lists the rules pick, the packets its buttons send, the settings and the data the movie shows. Rooms are compared by id and count;
 /// no test asserts a language-specific string.</summary>
+[DataFixture]
 public class DungeonControlCenterTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= new PackSet(d);
         src ??= new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
         return tables ??= new GameTables(packs, "en");
@@ -86,6 +89,7 @@ public class DungeonControlCenterTests
     // ---- the category table ----
 
     [Test]
+    [GameData]
     public void TheCategoryTableListsTwoMainTabsInOrderOfTheirLowLevel()
     {
         var t = Tables().DungeonCategories;
@@ -99,6 +103,7 @@ public class DungeonControlCenterTests
     }
 
     [Test]
+    [GameData]
     public void EveryGroupTypeOfEverySubTabIsAKnownType()
     {
         var t = Tables().DungeonCategories;
@@ -109,6 +114,7 @@ public class DungeonControlCenterTests
     }
 
     [Test]
+    [GameData]
     public void ASubTabIsPickedByTheLevelAndTheLastOneTakesTheRest()
     {
         var t = Tables().DungeonCategories;
@@ -169,6 +175,7 @@ public class DungeonControlCenterTests
     }
 
     [Test]
+    [GameData]
     public void TheButtonsSendTheirPacketsAndTheLobbyOnlyForGroupsWithOne()
     {
         var e = Make(load: false);
@@ -187,6 +194,7 @@ public class DungeonControlCenterTests
     }
 
     [Test]
+    [GameData]
     public void TheTilesAndTheDialogButtonsCallTheirOpeners()
     {
         var log = new List<string>();
@@ -205,6 +213,7 @@ public class DungeonControlCenterTests
     }
 
     [Test]
+    [GameData]
     public void TheSettingButtonFillsEmptyBookmarksWithTheEnterableRooms()
     {
         IReadOnlyCollection<uint> given = null;
@@ -221,6 +230,7 @@ public class DungeonControlCenterTests
     // ---- the lists ----
 
     [Test]
+    [GameData]
     public void TheRecommendedRoomsFollowTheClientsRulesAtEveryLevel()
     {
         var rooms = Tables().DungeonRooms;
@@ -241,6 +251,7 @@ public class DungeonControlCenterTests
     }
 
     [Test]
+    [GameData]
     public void EveryRoomWithAGroupAttributeHasAGroupWhetherTheTableHoldsNumbersOrNames()
     {
         // KMS and restore rows say groupType="3"; the GMS2 rows say groupType="chaosRaid" (Parse_140218c20 names). Both give the number.
@@ -275,6 +286,7 @@ public class DungeonControlCenterTests
     }
 
     [Test]
+    [GameData]
     public void ARoomTheClearStateRefusesIsNotRecommendedOrEnterable()
     {
         var e = Make(load: false, level: 90);
@@ -289,6 +301,7 @@ public class DungeonControlCenterTests
     }
 
     [Test]
+    [GameData]
     public void ThePartyDecidesTheLevelAndEveryMembersClearStateMustAllow()
     {
         var book = new PartyBook();
@@ -303,6 +316,7 @@ public class DungeonControlCenterTests
     }
 
     [Test]
+    [GameData]
     public void AMembersCountersFromThePartyPacketsDecideWhetherThePartyMayEnter()
     {
         // the HUD feeds MemberClearState from the party book's members (CPartyMember::counters.Get, partymanager.cpp:566)
@@ -345,6 +359,7 @@ public class DungeonControlCenterTests
     // ---- settings ----
 
     [Test]
+    [GameData]
     public void TheBookmarksPersistAsTheDungeonAttributeAndOnlyKnownRoomsLoad()
     {
         var rooms = Tables().DungeonRooms;
@@ -369,6 +384,7 @@ public class DungeonControlCenterTests
     // ---- on the movie ----
 
     [Test]
+    [GameData]
     public void TheMovieLoadsWithoutErrorsAndShowsTheFindState()
     {
         var e = Make();
@@ -384,6 +400,7 @@ public class DungeonControlCenterTests
     }
 
     [Test]
+    [GameData]
     public void TheFindComponentFollowsTheSessionAndThePartyLeader()
     {
         bool blocked = true;
@@ -398,6 +415,7 @@ public class DungeonControlCenterTests
     }
 
     [Test]
+    [GameData]
     public void TheWeeklyRewardTextsComeFromTheRecordAndTheNextStep()
     {
         var e = Make();

@@ -7,17 +7,19 @@ using System.Text.Json.Nodes;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The login scene's movie (uiscenelogin) run by its own ActionScript with UISceneLogin's C++ side (needs MS2_DATA).</summary>
+[DataFixture]
 public class SceneLoginTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -43,6 +45,7 @@ public class SceneLoginTests
     }
 
     [Test]
+    [GameData]
     public void TheTitleShowsOnceTheBackgroundHasLoadedAndTheLoginDialogOpensAtFullProgress()
     {
         var (h, c, _, rt) = Load(true);
@@ -62,6 +65,7 @@ public class SceneLoginTests
     /// on GMS2 (na/commonimage.gfx symbol id 72, class "grade") its timeline has 0 children (no Korean GRAC age rating marks).
     /// </summary>
     [Test]
+    [GameData]
     public void TheGradeMarksAreBitmapsOfTheCommonImageAtlas()
     {
         var (h, _, _, _) = Load(true);
@@ -90,6 +94,7 @@ public class SceneLoginTests
     }
 
     [Test]
+    [GameData]
     public void WithoutTheBackgroundTheProgressStopsShort()
     {
         var (h, c, _, _) = Load(false);
@@ -104,6 +109,7 @@ public class SceneLoginTests
     /// not connected, the movie hides and its OnEndPopdown is the connect (:481-486).
     /// </summary>
     [Test]
+    [GameData]
     public void TheTicketStartOpensNoLoginDialogAndHidesTheMovieToConnect()
     {
         int opened = 0, ended = 0;
@@ -126,6 +132,7 @@ public class SceneLoginTests
     }
 
     [Test]
+    [GameData]
     public void TheTicketStartAlreadyConnectedLeavesTheMovieUp()
     {
         int opened = 0, ended = 0;
@@ -168,6 +175,7 @@ public class SceneLoginTests
     /// </summary>
     [TestCase(false)]
     [TestCase(true)]
+    [GameData]
     public void AUsedRegionListTakesTheScenesBranches(bool passport)
     {
         var order = new List<string>();

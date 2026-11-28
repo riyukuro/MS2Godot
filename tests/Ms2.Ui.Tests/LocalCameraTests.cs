@@ -15,6 +15,7 @@ namespace Ms2.Ui.Tests;
 /// setup of its id (CameraMgr::FUN_140aecbb0, camera.cpp:1143-1194), the auto check the first Operate 1 or 3 setup the
 /// player stands in (FUN_140aece50, :1197-1238), and the mode moves to the setup's view, holds it and moves back on an abort.
 /// </summary>
+[DataFixture]
 public class LocalCameraTests
 {
     sealed class Target : ILocalCameraTarget
@@ -310,7 +311,7 @@ public class LocalCameraTests
     /// </summary>
     static void EveryUse(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var flats = new FlatLibrary(packs);
         var xblocks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var withCameras = new List<string>();
@@ -436,6 +437,6 @@ public class LocalCameraTests
         Assert.That(operates.GetValueOrDefault(3), Is.GreaterThan(0));
     }
 
-    [Test] public void EveryKmsUse() => EveryUse("MS2_DATA");
-    [Test] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void EveryKmsUse() => EveryUse("MS2_DATA");
+    [Test] [GameData("gms2")] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
 }

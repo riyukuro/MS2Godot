@@ -12,11 +12,15 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>UIDynamicActionDialog (uidynamicactiondialog.cpp) on its movie uidynamicaction (needs MS2_DATA): the list
 /// build FUN_14192c6b0 / FUN_14192ca70 / FUN_14192d100, the filters and the favorite toggle.</summary>
+[DataFixture]
 public class DynamicActionDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     const int Emotion = DynamicActionDialogController.DynamicActionMainType;
 
@@ -35,8 +39,7 @@ public class DynamicActionDialogTests
 
     static void Data()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
         tables ??= new GameTables(packs, "en");
@@ -78,6 +81,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheDefaultOrderIsPermanentFirstAndOnSortReversesIt()
     {
         // FUN_14192ca70 (Unk_EmotionGreater = the 0x141764410 body): permanent by id, then the others by sort time;
@@ -96,6 +100,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnlyMainTypeFourteenWithSkillDataIsListed()
     {
         // FUN_14192c6b0: GetSkillData null or GetMainType() != 0xe is skipped
@@ -113,6 +118,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void PaddingFillsTwentyFourThenWholeRowsOfSix()
     {
         // PadEntriesToGrid (@0x14192d960): max(ceil(n / 6.0f) * 6, 0x18)
@@ -131,6 +137,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void FavoriteSortKeepsOnlyFavorites()
     {
         var r = Load(r =>
@@ -145,6 +152,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnSelectEmotionUsesTheSkillUnlessInCubeModeOrWithoutThePlayer()
     {
         // vfunc_28 onSelectEmotion (uidynamicactiondialog.cpp:311-318) -> UseAction (:449-457) -> MyPC::FUN_141525480(id, 0)
@@ -173,6 +181,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnShiftRClickPreviewsTheActionNotUsesIt()
     {
         // vfunc_28 onShiftRClick (uidynamicactiondialog.cpp:336-343) -> PreviewAction (:473-481): PopUInt, 0 ignored, no
@@ -196,6 +205,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void AShiftRightClickOnACellPreviewsItThroughTheMovie()
     {
         // the movie's OnRightClick sends onShiftRClick when the right click's shiftKey is set; the event carries the
@@ -231,6 +241,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnFavoriteSetsTheEntrySendsModeFourAndRefreshesOnlyWhenFavoriteOnly()
     {
         // vfunc_28 onFavorite (uidynamicactiondialog.cpp:356-374)
@@ -254,6 +265,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void SearchMatchesNameOrKeywordAndSlashMatchesNothing()
     {
         // FUN_14192ca70's search: "/" skips all; else the name (CStringW::Find) or a word of GetActionKeywords
@@ -282,6 +294,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void ASearchTextEqualWithoutCaseDoesNotRebuild()
     {
         // SetSearchText (@0x14192d790): CompareNoCase equal returns
@@ -298,6 +311,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void ALearnedEmotionRefreshesAndIsFocused()
     {
         // NotifyLearnEmotion -> FUN_14192c630 -> FUN_14192c6b0; a new one is focused (setFocusByEmotion)
@@ -317,6 +331,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OpenedResetsTheFilters()
     {
         // vfunc_65 (@0x14192ad70): m_1b8 emptied, m_1b0 = m_1b1 = false
@@ -330,6 +345,7 @@ public class DynamicActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void DynamicActionRowsHaveSlashPrefixedReservedPaths()
     {
         // CDynamicActionData::Load (@0x140347180): each "|" part of "reserved" as "/part"; Find gives null for no row

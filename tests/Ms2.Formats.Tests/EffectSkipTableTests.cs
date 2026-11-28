@@ -8,6 +8,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>EffectSkipMgr's view distances (LoadOption, IsOutOfView) and FUN_1411a5110's sound checks.</summary>
+[DataFixture]
 public class EffectSkipTableTests
 {
     const string Xml = """
@@ -80,10 +81,10 @@ public class EffectSkipTableTests
 
     /// <summary>The shipped table never skips an own sound: myPC's sound distance is 0 for every quality.</summary>
     [Test]
+    [GameData]
     public void TheShippedTableNeverSkipsAnOwnSound()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         string xml = System.Text.Encoding.UTF8.GetString(new PackSet(data).Read("Xml", "table/effectoption.xml"));
         for (int q = 0; q <= 3; q++)
         {
@@ -183,18 +184,16 @@ public class EffectSkipTableTests
 
     /// <summary>The shipped table's vibrate rows on each data set: myPC's is 0 for every quality (an own shake is never out of
     /// view) and the monster's is read.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheShippedTableNeverSkipsAnOwnVibrate(string env)
+    [Test, GameData]
+    public void TheShippedTableNeverSkipsAnOwnVibrate()
     {
-        var data = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore($"{env} not set");
+        var data = DataSets.Dir();
         string xml = System.Text.Encoding.UTF8.GetString(new PackSet(data).Read("Xml", "table/effectoption.xml"));
         for (int q = 0; q <= 3; q++)
         {
             var t = EffectSkipTable.Parse(xml, q);
             var row = Enumerable.Range(0, 8).Select(c => t.ViewDistance(EffectSkipTable.RowVibrate, c)).ToArray();
-            TestContext.Progress.WriteLine($"{env} quality {q}: vibrate {string.Join(",", row)}");
+            TestContext.Progress.WriteLine($"{DataSets.Var} quality {q}: vibrate {string.Join(",", row)}");
             Assert.That(row[1], Is.EqualTo(0f), $"quality {q}: myPC");
             Assert.That(row[5], Is.GreaterThan(0f), $"quality {q}: monster");
         }
@@ -229,12 +228,10 @@ public class EffectSkipTableTests
     /// (CNifEffectParam::vfunc_1's viewDistance, nifeffectparam.cpp:376; CEffectParam::vfunc_1's offSkip, effectservice.cpp:660;
     /// IsOutOfView, effectskipmgr.cpp:132-151) against <see cref="EffectSkipTable.PartOutOfView"/>.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryNifPartsViewTestIsCNifEffects(string env)
+    [Test, GameData]
+    public void EveryNifPartsViewTestIsCNifEffects()
     {
-        var data = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore(env + " is not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var table = new EffectTable(packs);
         string optionXml = System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/effectoption.xml"));
@@ -300,7 +297,7 @@ public class EffectSkipTableTests
             }
             first = false;
         }
-        TestContext.Out.WriteLine($"{env}: {entries.Count} effect xmls, {nifParts} nif parts ({children} in a random part, {ownDistance} with their own " +
+        TestContext.Out.WriteLine($"{DataSets.Var}: {entries.Count} effect xmls, {nifParts} nif parts ({children} in a random part, {ownDistance} with their own " +
             $"viewDistance, {offSkip} offSkip), {options.Count} graphic options, {checks} view tests, {outOfView} out of view");
         Assert.That(nifParts, Is.GreaterThan(1000));
         Assert.That(wrong, Is.Empty, string.Join("\n", wrong));

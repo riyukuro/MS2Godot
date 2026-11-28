@@ -15,8 +15,7 @@ static class RcGap
     /// <summary>MS2_DATA / MS2_GMS2_DATA, or the test is skipped (both data tests skip when the path is unset).</summary>
     public static string Data(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         return d;
     }
 
@@ -34,7 +33,7 @@ static class RcGap
     /// </summary>
     public static string KmsData()
     {
-        var d = Data("MS2_DATA");
+        var d = DataSets.Dir();
         using (var packs = new Ms2.Formats.Pack.PackSet(d))
             if (IsKr(packs)) return d;
         var kms = Environment.GetEnvironmentVariable("MS2_KMS_DATA");

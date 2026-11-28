@@ -13,6 +13,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The named sensors' loop of WorldService::FUN_141bc3560 (worldservice_1.cpp:9262-9316) and the field markers'
 /// SetState (CBreakableObject @0x140ade420).</summary>
+[DataFixture]
 public class BreakableTagPassTests
 {
     // the MS2BreakableNIF / MS2BreakableActor flats: Enabled True, reactionArrow True
@@ -260,10 +261,10 @@ public class BreakableTagPassTests
     // enter pass, reactionEnter, worldservice_1.cpp:10712, not a tag area)
     [TestCase("02000088_bf", true)]
     [TestCase("02000180_bf", false)]
+    [GameData]
     public void TheClientsFieldBreakablesTakeTagHitsWhenActors(string field, bool any)
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new Ms2.Formats.Pack.PackSet(d);
         var map = FieldMap.Load(packs, new FlatLibrary(packs), field);
         var b = new BreakableObjects();

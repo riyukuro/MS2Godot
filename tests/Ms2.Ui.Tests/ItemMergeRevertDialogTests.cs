@@ -12,16 +12,18 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The merge revert window (uiitemmergerevertdialog, UI 0x4f3d; needs MS2_DATA): CheckItem's refusals, the notices, the
 /// pick, onOk's send, the answer and the inventory's use mode 17.</summary>
+[DataFixture]
 public class ItemMergeRevertDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -82,6 +84,7 @@ public class ItemMergeRevertDialogTests
         }
     }
 
+    [GameData]
     [Test]
     public void LoadsEmpty()
     {
@@ -90,6 +93,7 @@ public class ItemMergeRevertDialogTests
         Assert.That(r.Host.Entity, Is.Not.Null);
     }
 
+    [GameData]
     [Test]
     public void CheckItemRefusals()
     {
@@ -111,6 +115,7 @@ public class ItemMergeRevertDialogTests
         Assert.That(r.C.CheckItem(item), Is.EqualTo(ItemMergeRevertDialogController.CheckNoScroll));
     }
 
+    [GameData]
     [Test]
     public void NoticesFollowTheCode()
     {
@@ -127,6 +132,7 @@ public class ItemMergeRevertDialogTests
         Assert.That(r.Notices, Is.EqualTo(new[] { "s_item_merge_option_error_invalid_revert_rank", "s_item_merge_option_error_invalid_revert_option", "s_item_merge_option_error_invalid_merge_scroll" }));
     }
 
+    [GameData]
     [Test]
     public void PickThenOkSendsModeSix()
     {
@@ -138,6 +144,7 @@ public class ItemMergeRevertDialogTests
         Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo(Hex(ItemMergeRequest.Revert(9, 7))));
     }
 
+    [GameData]
     [Test]
     public void OkWithUnknownOrRefusedItemSendsNothing()
     {
@@ -151,6 +158,7 @@ public class ItemMergeRevertDialogTests
         Assert.That(r.C.OnCallback("other", null), Is.False);
     }
 
+    [GameData]
     [Test]
     public void AnswerNoticesAndCloses()
     {
@@ -163,6 +171,7 @@ public class ItemMergeRevertDialogTests
         Assert.That(r.C.ScrollUid, Is.EqualTo(0));
     }
 
+    [GameData]
     [Test]
     public void ClosingForgetsTheScroll()
     {
@@ -173,6 +182,7 @@ public class ItemMergeRevertDialogTests
         Assert.That(r.C.Picked, Is.Null);
     }
 
+    [GameData]
     [Test]
     public void RemoveEmptiesTheSlot()
     {

@@ -14,17 +14,19 @@ namespace Ms2.Ui.Tests;
 /// refusals (nothing sent), the buy box of the auto pay, the use it sends on the key item and the result's slots. No
 /// language's strings are compared.
 /// </summary>
+[DataFixture]
 public class ItemLulluBoxDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
     static readonly int[] JobGroups = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -32,6 +34,7 @@ public class ItemLulluBoxDialogTests
     static bool IsLullu(ItemData d) => d?.FunctionName is ItemLulluBoxDialogController.BoxFunction or ItemLulluBoxDialogController.SimpleFunction;
 
     [Test]
+    [GameData]
     public void EveryLulluItemNamesItsKeyAndBoxTagsAndListsItsPreview()
     {
         Packs();
@@ -127,6 +130,7 @@ public class ItemLulluBoxDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheBoxIsRefusedWithoutKeysOrBoxesAndSendsNothing()
     {
         var r = new Rig(FirstLullu(ItemLulluBoxDialogController.BoxFunction));
@@ -144,6 +148,7 @@ public class ItemLulluBoxDialogTests
     }
 
     [Test]
+    [GameData]
     public void WithoutBoxesThePricedBoxAsksToBuyThemAndItsYesTurnsTheAutoPayOn()
     {
         var r = new Rig(FirstLullu(ItemLulluBoxDialogController.BoxFunction, true));
@@ -173,6 +178,7 @@ public class ItemLulluBoxDialogTests
     }
 
     [Test]
+    [GameData]
     public void AnOpenSendsTheKeysUseAndTheResultBindsItsSlots()
     {
         var r = new Rig(FirstLullu(ItemLulluBoxDialogController.BoxFunction));
@@ -211,6 +217,7 @@ public class ItemLulluBoxDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheCloseButtonClosesTheDialog()
     {
         int checkedFunctions = 0;
@@ -232,6 +239,7 @@ public class ItemLulluBoxDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheSimpleBoxNeedsOnlyItsKeys()
     {
         var r = new Rig(FirstLullu(ItemLulluBoxDialogController.SimpleFunction));

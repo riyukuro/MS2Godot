@@ -17,6 +17,7 @@ namespace Ms2.Ui.Tests;
 /// refreshes, the close closes the stored dialog, modes 2 and 3 place the dark stream score dialog (uidarkstreamscoredialog.cpp), and the
 /// trigger scripts' ShadowExpedition actions and conditions on both data sets. Needs MS2_DATA (and MS2_GMS2_DATA for the GMS2 sweep).
 /// </summary>
+[DataFixture]
 public class ShadowExpeditionTests
 {
     /// <summary>The body the client reads (FUN_140f9c3a0): u8 0, u8 mode, the wide title, i32 current, i32 most.</summary>
@@ -33,14 +34,16 @@ public class ShadowExpeditionTests
     static byte[] UpdateBody(int cur) => new byte[] { 1 }.Concat(BitConverter.GetBytes(cur)).ToArray();
     static readonly byte[] CloseBody = { 2 };
 
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs == null)
         {
             packs = TestData.Packs(d);
@@ -102,6 +105,7 @@ public class ShadowExpeditionTests
     }
 
     [Test]
+    [GameData]
     public void AnOpenWhileOpenRefreshesAndTheCloseClosesTheBar()
     {
         Tables();
@@ -125,6 +129,7 @@ public class ShadowExpeditionTests
     }
 
     [Test]
+    [GameData]
     public void ModesTwoAndThreePlaceTheScoreDialog()
     {
         Tables();
@@ -141,6 +146,7 @@ public class ShadowExpeditionTests
     }
 
     [Test]
+    [GameData]
     public void AnUnknownModeKeepsTheEarlierDialog()
     {
         Tables();
@@ -158,6 +164,7 @@ public class ShadowExpeditionTests
     }
 
     [Test]
+    [GameData]
     public void ADialogClosedBySomethingElseStaysTheStoredOne()
     {
         Tables();
@@ -184,6 +191,7 @@ public class ShadowExpeditionTests
     }
 
     [Test]
+    [GameData]
     public void TheBossBarSitsAtItsOffsetAndANegativeCountShowsNoPercent()
     {
         foreach (var title in new[] { "Siege", "" })
@@ -203,6 +211,7 @@ public class ShadowExpeditionTests
     }
 
     [Test]
+    [GameData]
     public void TheBossBarWithNoMostPointsSaysSoOnce()
     {
         var c = new ShadowExpeditionBossBarController();
@@ -218,6 +227,7 @@ public class ShadowExpeditionTests
     }
 
     [Test]
+    [GameData]
     public void TheScoreDialogsAlignAndOffsetLayItOut()
     {
         var c = new DarkStreamScoreDialogController();
@@ -246,7 +256,7 @@ public class ShadowExpeditionTests
     /// </summary>
     static void EveryUse(string variable)
     {
-        using var data = new PackSet(variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable));
+        using var data = new PackSet(variable == "MS2_DATA" ? RcGap.KmsData() : DataSets.Dir());
         var strings = new GameTables(data, "en").TriggerStrings;
         int opens = 0, closes = 0, points = 0, files = 0, keyed = 0;
         var shapes = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -321,6 +331,6 @@ public class ShadowExpeditionTests
         Assert.That(points, Is.GreaterThan(0));
     }
 
-    [Test] public void EveryKmsUse() => EveryUse("MS2_DATA");
-    [Test] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void EveryKmsUse() => EveryUse("MS2_DATA");
+    [Test] [GameData("gms2")] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
 }

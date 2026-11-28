@@ -9,6 +9,7 @@ namespace Ms2.Formats.Tests;
 /// NiVisController (EffectNode.Vis, BoolTrack) and NiPSResetOnLoopCtlr (ParticleSystemDef.ResetCtl). Both were left in
 /// Unsupported before: a vis-keyed node was drawn all the time and a reset-on-loop system kept its particles over the wrap.
 /// </summary>
+[DataFixture]
 public class VisResetTests
 {
     [Test]
@@ -32,6 +33,7 @@ public class VisResetTests
     }
 
     [Test]
+    [GameData]
     public void TheWebPiecesShowOneAfterAnother()
     {
         var (packs, spec) = NifEnv.Open();
@@ -54,6 +56,7 @@ public class VisResetTests
     }
 
     [Test]
+    [GameData]
     public void AManagerControlledOneGivesNoTrack()
     {
         // flags 108 (manager-controlled), no interpolator: it takes its value from a sequence only
@@ -66,6 +69,7 @@ public class VisResetTests
     }
 
     [Test]
+    [GameData]
     public void ThePotionSystemsResetOnTheLoop()
     {
         var (packs, spec) = NifEnv.Open();
@@ -88,12 +92,10 @@ public class VisResetTests
     /// reset controller is read onto its system and loops; neither lands in Unsupported. Also counted, as the draw now
     /// follows them: nodes culled under a culled parent, systems on a culled node, vis tracks under a master particle.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryVisAndResetIsRead(string env)
+    [Test, GameData]
+    public void EveryVisAndResetIsRead()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var keys = new[] { "NiVisController", "NiPSResetOnLoopCtlr", "NiPSMeshParticleSystem" }.Select(k => System.Text.Encoding.ASCII.GetBytes(k)).ToArray();
@@ -151,14 +153,14 @@ public class VisResetTests
                     if (!m.Master && !sc.Nodes[m.Node].Culled && Up(m.Node, x => x.Culled))
                     {
                         Add($"{where} meshes under a culled parent");
-                        TestContext.Out.WriteLine($"{env}: under a culled parent: {at} {m.Mesh.Name}");
+                        TestContext.Out.WriteLine($"{DataSets.Var}: under a culled parent: {at} {m.Mesh.Name}");
                     }
                 foreach (var s in sc.Systems)
                     if (s.Emitters.Count > 0 && Up(s.Node, x => x.Culled)) Add($"{where} systems culled");
                 foreach (var s in sc.Systems.Where(s => s.MeshParticles && s.MasterNodes.Length > 0 && s.MasterNodes[0].Length > 0))
                     if (sc.Nodes[s.MasterNodes[0][0]].Culled) Add($"{where} masters culled");
             }
-        foreach (var (k, c) in count) TestContext.Out.WriteLine($"{env}:   {k}: {c}");
+        foreach (var (k, c) in count) TestContext.Out.WriteLine($"{DataSets.Var}:   {k}: {c}");
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
         Assert.That(count.Keys.Any(k => k.EndsWith("vis read")), Is.True);
         Assert.That(count.Keys.Any(k => k.StartsWith("Effect reset read")), Is.True);

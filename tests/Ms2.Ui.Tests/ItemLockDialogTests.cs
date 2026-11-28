@@ -12,16 +12,18 @@ namespace Ms2.Ui.Tests;
 /// <summary>The item lock dialog (uiitemlockdialog) over the lock book (needs MS2_DATA): the movie's children, the packets the
 /// dialog sends on load / close / confirm / drop with the client's bytes, the refused cases sending nothing, and the
 /// CanBeItemLocked rule. Texts are not compared, so no language's strings.</summary>
+[DataFixture]
 public class ItemLockDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -89,6 +91,7 @@ public class ItemLockDialogTests
         }
     }
 
+    [GameData]
     [Test]
     public void InventoryButtonsAreRefreshedWhenTheDialogIsUnloadedNotWhenTheCloseStarts()
     {
@@ -102,6 +105,7 @@ public class ItemLockDialogTests
         Assert.That(closedAtEvent, Is.EqualTo(new[] { true }));
     }
 
+    [GameData]
     [Test]
     public void LoadingOpensTheBookAndSendsTheResetOnce()
     {
@@ -116,6 +120,7 @@ public class ItemLockDialogTests
         Assert.That(r.C.GetBagSlotBindings(ItemLockDialogController.Bag).Count(), Is.EqualTo(ItemLockBook.Slots));
     }
 
+    [GameData]
     [Test]
     public void TheLockButtonsFollowTheBag()
     {
@@ -129,6 +134,7 @@ public class ItemLockDialogTests
         Assert.That(r.C.GetBinding(ItemLockDialogController.SlotName(1)), Is.Null);
     }
 
+    [GameData]
     [Test]
     public void AResultRefreshesTheBagAndOnChangeTabWithoutArgsDoesNothing()
     {
@@ -142,6 +148,7 @@ public class ItemLockDialogTests
         Assert.That(r.Sent, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void TheConfirmBoxSendsModeThreeOnlyOnYes()
     {
@@ -159,6 +166,7 @@ public class ItemLockDialogTests
         Assert.That(Bytes(r.Sent.Single()), Is.EqualTo(new byte[] { 3, 0 }));
     }
 
+    [GameData]
     [Test]
     public void TheUnlockTabAsksItsOwnBoxAndSendsItsMode()
     {
@@ -177,6 +185,7 @@ public class ItemLockDialogTests
         Assert.That(Bytes(r.Sent.Single()), Is.EqualTo(new byte[] { 3, 1 }));
     }
 
+    [GameData]
     [Test]
     public void AnInventoryDropSelectsAndARefusedOneSendsNothing()
     {
@@ -196,6 +205,7 @@ public class ItemLockDialogTests
         Assert.That(r.Sent, Is.Empty, "a slot that is not the bag's");
     }
 
+    [GameData]
     [Test]
     public void ARightClickSelectsOnlyWhileTheDialogIsOpen()
     {
@@ -210,6 +220,7 @@ public class ItemLockDialogTests
         Assert.That(r.Sent.Select(Bytes).Where(b => b[0] == 1), Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void DraggingABagItemOntoAnInventorySlotReplacesOrRemoves()
     {
@@ -228,6 +239,7 @@ public class ItemLockDialogTests
         Assert.That(Bytes(r.Sent.Single())[0], Is.EqualTo(2), "an item that cannot lock removes");
     }
 
+    [GameData]
     [Test]
     public void ALockSlotsRightClickTakesItsItemOutAndItsShiftClickLinksIt()
     {
@@ -257,6 +269,7 @@ public class ItemLockDialogTests
         Assert.That(r.C.OnCallback("notifySlotUse", new object[] { "Other.0", 1 }), Is.False);
     }
 
+    [GameData]
     [Test]
     public void ALockSlotShowsNoItemOrTooltipWithoutTheLocalPlayer()
     {
@@ -271,6 +284,7 @@ public class ItemLockDialogTests
         Assert.That(r.C.GetSlotTooltip(slot), Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void ClosingSendsTheResetAndIgnoresLaterPackets()
     {
@@ -299,6 +313,7 @@ public class ItemLockDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheUnlockWaitIsTheClientConstantInHours()
     {
         Packs();

@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>OnNotice's routing (NoticeController), the trigger server strings and GetLocalizedText.</summary>
+[DataFixture]
 public class NoticeTests
 {
     sealed class Sinks
@@ -163,10 +164,10 @@ public class NoticeTests
     }
 
     [Test]
+    [GameData]
     public void TriggerStringsFromData()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var tables = new GameTables(new PackSet(d), "kr");
         var g = tables.TriggerStrings;
         Assert.That(g.Count, Is.GreaterThan(1000));
@@ -255,10 +256,10 @@ public class NoticeTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void AGms2ServerIdIsReadInTheGms2Table()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var tables = new GameTables(packs, "en");
         var t = new StringIdText(true, 1, 74, Array.Empty<string>(), "");     // s_err_invalid_item from a GMS2 server
@@ -269,17 +270,16 @@ public class NoticeTests
     }
 
     [Test]
+    [GameData]
     public void EveryStringCodeTheServersSendHasItsCommonText()
     {
         var bad = new List<string>();
         var labels = new List<string>();
         int sets = 0;
-        foreach (var (label, dir, gms2) in new[] { ("KMS", Environment.GetEnvironmentVariable("MS2_DATA"), false),
-                                                   ("GMS2", Environment.GetEnvironmentVariable("MS2_GMS2_DATA"), true) })
+        // the running data set: the KMS one sends its own ids, the GMS2 one the GMS2 ids
+        foreach (var (label, dir, gms2) in new[] { DataSets.Name == "gms2" ? ("GMS2", DataSets.Dir(), true) : ("KMS", DataSets.Dir(), false) })
         {
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
-            // the GMS2 leg sets MS2_DATA to the GMS2 data too: that set is read once, as GMS2
-            if (!gms2 && SameDir(dir, Environment.GetEnvironmentVariable("MS2_GMS2_DATA"))) continue;
             sets++;
             labels.Add(label);
             using var packs = new PackSet(dir);
@@ -301,10 +301,6 @@ public class NoticeTests
         foreach (var b in bad) TestContext.WriteLine("gap " + b);
         Assert.That(bad, Is.EquivalentTo(DataGaps.Where(g => labels.Contains(g[..g.IndexOf(':')]))));
     }
-
-    static bool SameDir(string a, string b) =>
-        !string.IsNullOrEmpty(b) && Directory.Exists(b)
-        && string.Equals(Path.GetFullPath(a).TrimEnd('/', '\\'), Path.GetFullPath(b).TrimEnd('/', '\\'), StringComparison.Ordinal);
 
     /// <summary>
     /// The keys a server sends that its region's client cannot show (logged in server-gaps.md): the KMS client registers no

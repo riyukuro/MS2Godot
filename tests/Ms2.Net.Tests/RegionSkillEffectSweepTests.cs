@@ -17,6 +17,7 @@ namespace Ms2.Net.Tests;
 /// shows it; each hit hides it first (:229-230); OnRegionSkill mode 2 shows it again (StopLoopEffects); the remove fades it
 /// with the motion effects. The effect calls must be exactly those.
 /// </summary>
+[DataFixture]
 public class RegionSkillEffectSweepTests
 {
     sealed class Fx : IRegionSkillEffects
@@ -33,12 +34,10 @@ public class RegionSkillEffectSweepTests
 
     static readonly Vec3[] Points = { new(0, 0, 0), new(150, 0, 0), new(0, 150, 0) };
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryRegionSkillPlaysItsEffectsInTheClientsOrder(string env)
+    [Test, GameData]
+    public void EveryRegionSkillPlaysItsEffectsInTheClientsOrder()
     {
-        string data = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore(env + " is not set");
+        string data = DataSets.Dir();
         var packs = PackSet.Shared(data);
         var skills = new SkillTable(packs);
         var effects = new EffectTable(packs);
@@ -103,7 +102,7 @@ public class RegionSkillEffectSweepTests
                 if (!fx.Log.SequenceEqual(expect)) bad.Add($"{id}/{row.Level}: [{string.Join(", ", fx.Log)}] want [{string.Join(", ", expect)}]");
             }
 
-        TestContext.Out.WriteLine($"{env}: {rows} region skill levels; motion effect {motion}, splashDurationCastEffect {late}, " +
+        TestContext.Out.WriteLine($"{DataSets.Var}: {rows} region skill levels; motion effect {motion}, splashDurationCastEffect {late}, " +
             $"splashInvokeEffect {invoke} ({missingInvoke} naming no effect xml), splashEndEffect {end}, loopEffect {loop} ({missingLoop} naming no effect xml); " +
             $"motion effects spawned at the start tick (splashCastEffectStartDelay) {delayed}");
         foreach (var m in missing.Take(20)) TestContext.Out.WriteLine("  no xml: " + m);
@@ -166,12 +165,10 @@ public class RegionSkillEffectSweepTests
     /// </summary>
     static readonly Vec3[] One = { new(0, 0, 0) };
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryRegionSkillsPointsWaitOutOfViewAndSpawnInView(string env)
+    [Test, GameData]
+    public void EveryRegionSkillsPointsWaitOutOfViewAndSpawnInView()
     {
-        string data = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore(env + " is not set");
+        string data = DataSets.Dir();
         var packs = PackSet.Shared(data);
         var skills = new SkillTable(packs);
         var effects = new EffectTable(packs);
@@ -228,7 +225,7 @@ public class RegionSkillEffectSweepTests
                     mine.UpdateEffects(500, own);
                     if (mine.Pending.Count != 0 || mine.Waiting.Count != 0) { ownWaits++; bad.Add($"{where}: the own region waits"); }
                 }
-            TestContext.Out.WriteLine($"{env} quality {quality}: {rows} region skill levels with a motion or loop effect; another PC's far away: " +
+            TestContext.Out.WriteLine($"{DataSets.Var} quality {quality}: {rows} region skill levels with a motion or loop effect; another PC's far away: " +
                 $"motion effect waits {waitMotion}, loop effect waits {waitLoop}, start delay held by view {delayHeld}; own waits {ownWaits}");
             Assert.That(rows, Is.GreaterThan(0));
         }

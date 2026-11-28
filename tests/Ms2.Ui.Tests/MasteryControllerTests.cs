@@ -12,6 +12,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>UIMasteryDialog's slot and type mapping (GetTypeForSlot), the craft box's required items and the craft gates
 /// (CMasteryManager::FUN_140b6d470's precheck, the count input and the hit that cancels the cast).</summary>
+[DataFixture]
 public class MasteryControllerTests
 {
     [TestCase(0, 3), TestCase(1, 5), TestCase(2, 4), TestCase(3, 6), TestCase(4, 8), TestCase(5, 7), TestCase(6, 9),
@@ -50,8 +51,7 @@ public class MasteryControllerTests
     /// <summary>A controller with the tables, the recipe rows and a host that carries the model (no movie).</summary>
     static MasteryController Make(out UiModel model, out List<MessageBoxData> boxes, out List<string> notices)
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var tables = new GameTables(new PackSet(d), "en");
         model = new UiModel(tables) { HasLocalPlayer = true };
         model.Player.Mesos = 100;
@@ -75,6 +75,7 @@ public class MasteryControllerTests
     [TestCase(NeedMeso, MasteryController.CraftBlock.Meso)]
     [TestCase(NeedItem, MasteryController.CraftBlock.Item)]
     [TestCase(Pass, MasteryController.CraftBlock.None)]
+    [GameData]
     public void PrecheckFollowsCMasteryManager(int id, MasteryController.CraftBlock expected)
     {
         var c = Make(out var model, out _, out _);
@@ -85,6 +86,7 @@ public class MasteryControllerTests
     /// <summary>The HUD's ItemCount (InventoryCount) makes the precheck refuse an ingredient bound to another character,
     /// as FUN_140a5f180's CanUseItem test does.</summary>
     [Test]
+    [GameData]
     public void AnUnusableIngredientBlocksTheCraft()
     {
         var c = Make(out var model, out var boxes, out var notices);
@@ -103,6 +105,7 @@ public class MasteryControllerTests
     }
 
     [Test]
+    [GameData]
     public void ThePrecheckBlocksTheCraftBoxAndShowsItsNotice()
     {
         var c = Make(out _, out var boxes, out var notices);
@@ -120,6 +123,7 @@ public class MasteryControllerTests
     }
 
     [Test]
+    [GameData]
     public void AnEmptyCountQueuesNoCast()
     {
         var c = Make(out _, out var boxes, out _);
@@ -134,6 +138,7 @@ public class MasteryControllerTests
 
     /// <summary>GetMaxCraftCount (@0x140eb6d40): 0 without the recipe and 0 when the mesos do not cover one craft.</summary>
     [Test]
+    [GameData]
     public void TheCraftableCountIsZeroWhenNothingCanBeCrafted()
     {
         var c = Make(out var model, out _, out _);
@@ -154,6 +159,7 @@ public class MasteryControllerTests
     }
 
     [Test]
+    [GameData]
     public void AHitCancelsTheCast()
     {
         var c = Make(out _, out var boxes, out _);
@@ -167,6 +173,7 @@ public class MasteryControllerTests
     }
 
     [Test]
+    [GameData]
     public void HealingAndNoHitLeaveTheCastRunning()
     {
         var c = Make(out _, out var boxes, out _);
@@ -181,10 +188,10 @@ public class MasteryControllerTests
 
     /// <summary>The movie's main tab gate (onCraftOk is main tab 1's): tab 0 never opens a box.</summary>
     [Test]
+    [GameData]
     public void TheCraftBoxIsMainTabOnesAlone()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
         var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
@@ -214,10 +221,10 @@ public class MasteryControllerTests
     /// a host it counts on the HUD's model, as the loaded dialog does; without a local player it is 0 (masterymanager.cpp:90).
     /// </summary>
     [Test]
+    [GameData]
     public void ClaimableCountWorksBeforeTheMovieLoads()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var tables = new GameTables(new PackSet(d), "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
         var data = new MasteryData();

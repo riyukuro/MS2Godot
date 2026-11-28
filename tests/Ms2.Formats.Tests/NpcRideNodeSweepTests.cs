@@ -14,17 +14,16 @@ namespace Ms2.Formats.Tests;
 /// (<see cref="ModelData.Bones"/>, the skeleton the Godot body is built from) and the owner's node is found; no pc body has
 /// one, so an npc bound to a player stays where it is, as in the client.
 /// </summary>
+[DataFixture]
 public class NpcRideNodeSweepTests
 {
     const string Npc = "Resource/Model/Npc", Character = "Resource/Model/Character";
     static readonly byte[] RideA = Encoding.ASCII.GetBytes("Ride_A");
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryNpcModelWithARideANodeHasItAsABone(string env)
+    [Test, GameData]
+    public void EveryNpcModelWithARideANodeHasItAsABone()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} is not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         // NpcLayer.ModelFor: the row's kfm by file name in the Npc pack, its nif beside it
@@ -58,7 +57,7 @@ public class NpcRideNodeSweepTests
         }
         var bodies = packs.List(Character).Where(e => e.EndsWith(".nif", StringComparison.OrdinalIgnoreCase))
             .Where(e => packs.Read(Character, e).AsSpan().IndexOf(RideA) >= 0).ToList();
-        TestContext.WriteLine($"{env}: {withModel} npc rows with a model, {rows.Count} with a Ride_A node " +
+        TestContext.WriteLine($"{DataSets.Var}: {withModel} npc rows with a model, {rows.Count} with a Ride_A node " +
             $"({models.Count(m => m.Value)} models); pc bodies with one: {bodies.Count}");
         foreach (var r in rows) TestContext.WriteLine("  " + r);
         foreach (var m in missing) TestContext.WriteLine("  NOT A BONE " + m);

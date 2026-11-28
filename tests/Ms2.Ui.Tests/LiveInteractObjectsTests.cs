@@ -10,6 +10,7 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
+[DataFixture]
 public class LiveInteractObjectsTests
 {
     internal class Host : IInteractHost
@@ -138,10 +139,10 @@ public class LiveInteractObjectsTests
         new(rows.ToDictionary(r => r.Id));
 
     [Test]
+    [GameData]
     public void TableLoadsBothInteractXmlFilesFromRealData()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = PackSet.Shared(d);
         var tbl = InteractObjectTable.Shared(packs);
         Assert.That(tbl.Count, Is.GreaterThan(4000));

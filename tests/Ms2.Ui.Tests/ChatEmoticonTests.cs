@@ -13,20 +13,24 @@ namespace Ms2.Ui.Tests;
 /// <summary>The chat emoticons (needs MS2_DATA): chatemoticontable.cpp, CChatEmoticonCli (DispatchPacket @0x140a3a700),
 /// UIChatEmoticonDialog (uichatemoticondialog.cpp) and the messenger's emoticon functions (uimessenger.cpp:1265-1500).
 /// Only ids, counts and structure are compared, never a language string.</summary>
+[DataFixture]
 public class ChatEmoticonTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
-    static KeyTable keys;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<KeyTable> keysBySet = new();
     readonly List<IOutPacket> sent = new();
     readonly List<string> errors = new();
 
     static void Data()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
         tables = new GameTables(packs, "en");
@@ -51,6 +55,7 @@ public class ChatEmoticonTests
     // ---- the table ----
 
     [Test]
+    [GameData]
     public void AnEmoticonUrlLoadsItsTablesImage()
     {
         // GFxImageLoader::Protocol::Parse (gfximageloader.cpp:78-122): "img://" removed, the host before ":" and for
@@ -69,15 +74,16 @@ public class ChatEmoticonTests
     /// <summary>The data sweep: every emoticon's chat IMG url finds its image file in the image archive, on each data set given
     /// (MS2_DATA, MS2_GMS2_DATA), with the path as the loader reads it.</summary>
     [Test]
+    [GameData]
     public void EveryEmoticonsChatImageIsInTheArchive()
     {
         Data();
         int sets = 0;
-        foreach (var (label, dir) in new[] { ("MS2_DATA", Environment.GetEnvironmentVariable("MS2_DATA")), ("MS2_GMS2_DATA", Environment.GetEnvironmentVariable("MS2_GMS2_DATA")) })
+        foreach (var (label, dir) in new[] { (DataSets.Var, DataSets.Dir()) })
         {
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) { TestContext.WriteLine($"{label}: not set"); continue; }
-            var p = label == "MS2_DATA" ? packs : new PackSet(dir);
-            var t = label == "MS2_DATA" ? tables.ChatEmoticonData : new GameTables(p, "en").ChatEmoticonData;
+            var p = packs;
+            var t = tables.ChatEmoticonData;
             var all = t.Emoticons.ToList();
             Assert.That(all, Is.Not.Empty, label);
             var missing = all.Where(e => t.ImagePathOfUrl($"img://emoticon:{e.Id}") is not { } path
@@ -97,6 +103,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void TheTableHasEmoticonsInKnownCategories()
     {
         var t = Table();
@@ -116,6 +123,7 @@ public class ChatEmoticonTests
     // ---- the state ----
 
     [Test]
+    [GameData]
     public void AnEmoticonIsUsableOnlyWithItsPackOwnedAndNotExpired()
     {
         var t = Table();
@@ -137,6 +145,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void TheListReplacesTheStateAndClearsThenRefreshesTheDialog()
     {
         var s = State();
@@ -151,6 +160,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void ExpiredRemovesPacksAndFavoritesThenShowsTheBox()
     {
         var t = Table();
@@ -166,6 +176,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void AddedAppendsPacksMarksThemNewAndTellsTheItem()
     {
         var s = State();
@@ -179,6 +190,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void AddedTellsEachNewPackOnceInAscendingOrder()
     {
         // FUN_140a39360 collects the ids in a std::set first: ascending, no duplicates.
@@ -190,6 +202,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void LinkTakesTheSceneHandlersOffSoAReloadAddsNoSecondBox()
     {
         // The state outlives the HUD scene (a field change reloads it): hook, unhook, hook again = one box per packet.
@@ -211,6 +224,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void FavoritesMoveToTheEndAndAreRemoved()
     {
         var s = State();
@@ -222,6 +236,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void ARemovedIdGoesEveryTimeItIsListed()
     {
         // m_ids is a std::list; remove (chatemoticoncli.cpp:178, :250, :263) drops every equal element
@@ -238,6 +253,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void TypedAndGroupSentReachTheNamedWindow()
     {
         var s = State();
@@ -251,6 +267,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void EachResultCodeShowsItsBox()
     {
         var s = State();
@@ -284,6 +301,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void TheDialogRequestsTheListAndBuildsTabsAndItems()
     {
         var t = Table();
@@ -309,6 +327,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void ANewPackMarksItsTabAndItemsUntilCleared()
     {
         var t = Table();
@@ -324,6 +343,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void APackAddedWhileTheDialogIsClosedIsNewOnTheNextOpenUntilItUnloads()
     {
         // the dialog is registered with the game scene (uiservice.cpp:2658), so FUN_140a39360's FindChatEmoticonDialog finds
@@ -357,6 +377,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void AnExpiredPackShowsDisabledAndTheShopTabKeepsTheTab()
     {
         var t = Table();
@@ -396,6 +417,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void SendingAnEmoticonNeedsItUsableAndNamesTheWindow()
     {
         var t = Table();
@@ -413,6 +435,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void AFavoriteChangeIsSentOnlyForAUsableEmoticon()
     {
         var e = Table().Emoticons.First();
@@ -426,6 +449,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void TheCallbacksReachTheMessengerFunctions()
     {
         var e = Table().Emoticons.First();
@@ -442,6 +466,7 @@ public class ChatEmoticonTests
     }
 
     [Test]
+    [GameData]
     public void TypingAnEmoticonSubmitsItsImageLine()
     {
         var e = Table().Emoticons.First();

@@ -3,6 +3,7 @@ using NUnit.Framework;
 
 namespace Ms2.Quest.Tests;
 
+[DataFixture]
 public class QuestTests
 {
     // a line 1 - 2 - 3 - 4, a branch 2 - 5, and an island 9
@@ -183,12 +184,12 @@ public class QuestTests
 
     static PackSet Packs()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         return new PackSet(data);
     }
 
     [Test]
+    [GameData]
     public void RealPortalGraphLinksTria()
     {
         var packs = Packs();

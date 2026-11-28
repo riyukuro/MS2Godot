@@ -7,6 +7,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>Particle bomb and drag forces: their objects, decay and symmetry are read, and the kernel helpers match
 /// NiPSForceHelpers::ApplyBombForce / ApplyDragForce (NiPSForceHelpers.inl:29-164).</summary>
+[DataFixture]
 public class ParticleForceTests
 {
     static EffectScene Load(string entry)
@@ -18,6 +19,7 @@ public class ParticleForceTests
     /// <summary>The flamethrower's fire and smoke are pushed out by a bomb on PBomb01 and slowed by a drag with its own object;
     /// both must be read with their node, or the step leaves them out and the smoke piles up at the nozzle.</summary>
     [Test]
+    [GameData]
     public void FlamethrowerBombAndDragHaveTheirObjects()
     {
         var sc = Load("ch/skill/heavygunner/eff_heavygunner_flamethrower_loop_01_a.nif");
@@ -41,6 +43,7 @@ public class ParticleForceTests
 
     /// <summary>The rabbit ball's bomb decays linearly over 50000.</summary>
     [Test]
+    [GameData]
     public void RabbitBallBombDecaysLinearly()
     {
         var sc = Load("npc/skill/rabbitshortbandage/eff_rabbitshortbandage_attack_02_b_ball.nif");
@@ -113,6 +116,7 @@ public class ParticleForceTests
     /// <summary>The field snow (eff_cam_snow_soft, 02000260's weather): its gravity, turned by Wind01, gives a flake at rest
     /// Strength * 1.6 of downward speed per second; without the 1.6 the snow fell 1.6 times too slowly.</summary>
     [Test]
+    [GameData]
     public void SnowGravityGivesStrengthTimes1_6()
     {
         var sc = Load("bg/common/eff_cam_snow_soft.nif");

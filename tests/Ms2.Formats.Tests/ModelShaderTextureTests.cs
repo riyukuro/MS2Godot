@@ -6,6 +6,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>FUN_141422f30 (@0x141422f30, itemugcmesh.cpp:455): a scene graph object whose materials include no
 /// MS2CharacterSkinMaterial and whose own NiTexturingProperty has a source texture in shader map 0.</summary>
+[DataFixture]
 public class ModelShaderTextureTests
 {
     const string Skin = "MS2CharacterSkinMaterial";
@@ -93,6 +94,7 @@ public class ModelShaderTextureTests
     }
 
     [Test]
+    [GameData]
     public void TheCacheParsesAnAssetOnceAndAnswersFromTheNifOnDemand()
     {
         var (packs, spec) = NifEnv.Open();

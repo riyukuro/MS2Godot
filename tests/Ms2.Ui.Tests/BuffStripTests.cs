@@ -9,6 +9,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The local player's buff list (AdditionalCliList) and the main player info's buff strip (ASEffectManager).</summary>
+[DataFixture]
 public class BuffStripTests
 {
     sealed class Strip : IBuffStrip
@@ -259,10 +260,10 @@ public class BuffStripTests
     }
 
     [Test]
+    [GameData]
     public void SnipeShowsAboveTheSkillSlots()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
         var tables = new GameTables(packs, "en");
@@ -320,10 +321,10 @@ public class BuffStripTests
     }
 
     [Test]
+    [GameData]
     public void InvincibleTimeShowsItsCustomBuffIcon()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
         var tables = new GameTables(packs, "en");
@@ -365,12 +366,10 @@ public class BuffStripTests
 
     /// <summary>PC::FUN_1416619d0 (pc.cpp:2018-2031): a revival end tick above 0 shows the revival penalty's custom buff (0x5f5e103) on
     /// the player info, 0 removes it. Its effect is in the KMS data (MS2_DATA) and in the GMS2 data (MS2_GMS2_DATA).</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheRevivalPenaltyShowsItsCustomBuffIcon(string dataVar)
+    [Test, GameData]
+    public void TheRevivalPenaltyShowsItsCustomBuffIcon()
     {
-        var d = Environment.GetEnvironmentVariable(dataVar);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{dataVar} is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
         var tables = new GameTables(packs, "en");

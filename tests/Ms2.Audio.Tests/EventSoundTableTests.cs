@@ -11,6 +11,7 @@ namespace Ms2.Audio.Tests;
 /// and CEffectService::PlayEventVoice (effectservice.cpp:1371) names the sound.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class EventSoundTableTests
 {
     const string Xml = """
@@ -67,12 +68,10 @@ public class EventSoundTableTests
     /// row's), and each voice the client can play (onlyCasterMyPC rows for the local player, kind 1) names a sound event the
     /// FEV project has, both its soundID and its restoreSoundID.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryRowIsStoredAndEveryVoiceNamesASoundEvent(string variable)
+    [Test, GameData]
+    public void EveryRowIsStoredAndEveryVoiceNamesASoundEvent()
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var text = System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/eventsound.xml"));
         var t = EventSoundTable.Parse(text);
@@ -113,7 +112,7 @@ public class EventSoundTableTests
                 else events++;
             }
         }
-        TestContext.Progress.WriteLine($"{variable}: {total} rows, {rows.Count} keys ({string.Join(", ", byType.OrderBy(k => k.Key).Select(k => $"type {k.Key} {k.Value}"))}), " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {total} rows, {rows.Count} keys ({string.Join(", ", byType.OrderBy(k => k.Key).Select(k => $"type {k.Key} {k.Value}"))}), " +
             $"{voices} voices, {(lib == null ? "no FEV" : $"{events} found in the FEV")}, {problems.Count} differences");
         Assert.That(rows, Is.Not.Empty);
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(60)));
@@ -135,12 +134,12 @@ public class EventSoundTableTests
     /// (MS2Sound_Voice*_&lt;lang&gt;.fsb): KMS ships the Korean banks (voice 0), GMS2 only the English ones (voice 2, the NA
     /// region's index GameOptions takes for the voice).
     /// </summary>
-    [TestCase("MS2_DATA", 0)]
-    [TestCase("MS2_GMS2_DATA", 2)]
+    [DataCase("MS2_DATA", 0)]
+    [DataCase("MS2_GMS2_DATA", 2)]
+    [GameData]
     public void EveryVoicePlaysAWaveOfTheDatasVoiceLanguage(string variable, int voiceLanguage)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         var soundDir = Path.Combine(d, "Sound");
         if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {variable}");
         using var packs = new PackSet(d);

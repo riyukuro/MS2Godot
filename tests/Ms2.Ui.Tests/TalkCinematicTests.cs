@@ -7,17 +7,19 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The npc talk window (uitalkcinematic) run by its own ActionScript with UITalkCinematic's C++ side (needs MS2_DATA).</summary>
+[DataFixture]
 public class TalkCinematicTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -61,6 +63,7 @@ public class TalkCinematicTests
     static object Script(UiHost h) => h.Invoke(h.Get(h.Entity, "m_container"), "getChildByName", "m_script");
 
     [Test]
+    [GameData]
     public void TheChoicePageShowsNameTextChoicesAndBothButtons()
     {
         var (h, c, p, rt) = Load(Choices(), 9);
@@ -98,6 +101,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void NextOnAChoicePicksTheFocusedChoice()
     {
         var (h, c, p, _) = Load(Choices(), 9);
@@ -109,6 +113,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void PagesAdvanceAndTheLastHasOnlyClose()
     {
         var (h, c, p, _) = Load(new() { Script = "Page one." }, 4);
@@ -126,6 +131,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void EscEndsTheTalkAndTheMovieClosesItself()
     {
         var (h, c, p, _) = Load(new() { Script = "Page one." }, 4);
@@ -148,6 +154,7 @@ public class TalkCinematicTests
     /// (onScreenEffectAddComplete).
     /// </summary>
     [Test]
+    [GameData]
     public void EveryScreenEffectOfTheScriptsPlaysOnThePage()
     {
         var pk = Packs();
@@ -174,6 +181,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void APageWithoutAScreenEffectPassesNone()
     {
         var (h, _, _, _) = Load(new() { Script = "Page one." }, 4);
@@ -186,6 +194,7 @@ public class TalkCinematicTests
     static TalkCinematicController.QuestReward NewPathReward() => new() { Exp = 450, Meso = 1000, ChoiceRewards = { (20000028, 1, 10) } };
 
     [Test]
+    [GameData]
     public void TheAcceptPageAcceptsTheQuestAndAsksForTheNextPage()
     {
         var (h, c, p, rt) = Load(new() { Script = "Will you help me?", QuestId = Quest }, 6);
@@ -202,6 +211,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void ARedirectPagesAcceptGoesOnWithTheQuestInsteadOfTheNextPage()
     {
         var (h, c, p, rt) = Load(new() { Script = "Will you help me?", QuestId = Quest, Redirect = 1 }, 6, x => x.AcceptRedirects = q => q == Quest);
@@ -217,6 +227,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void AProgressPageOfASummonPortalQuestSendsQuestMode0x12()
     {
         var (h, c, p, rt) = Load(new() { Script = "Not done yet?", QuestId = Quest }, 8, x =>
@@ -239,6 +250,7 @@ public class TalkCinematicTests
     /// NpcTalk mode 2 with 0, then TakeBoat with the talk npc (cinematiccomponent.cpp:1158-1161), once per page.
     /// </summary>
     [Test]
+    [GameData]
     public void TheTakeBoatPageSendsTheNextPageAndTakeBoatOnce()
     {
         var (h, c, p, rt) = Load(new() { Script = "All aboard?" }, 14);
@@ -267,6 +279,7 @@ public class TalkCinematicTests
     /// mode 2 with 0 (cinematiccomponent.cpp:1076-1090), once per page.
     /// </summary>
     [Test]
+    [GameData]
     public void TheResolvePenaltyPageSendsResolvePenaltyWithTheMeso()
     {
         var (h, c, _, rt) = Load(new() { Script = "Lift the penalty?" }, 13);
@@ -296,6 +309,7 @@ public class TalkCinematicTests
     /// ResolvePenalty, and both still request mode 2.</summary>
     [TestCase(2, 0x34)]
     [TestCase(0, 0x79)]
+    [GameData]
     public void TheResolvePenaltyPageRefuses(int count, int notice)
     {
         var (_, c, _, rt) = Load(new() { Script = "Lift the penalty?" }, 13);
@@ -361,6 +375,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void AnUnrequireGroupQuestAsksBeforeTheAccept()
     {
         foreach (int answer in new[] { 0, 1 })
@@ -387,6 +402,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void AnActiveQuestIsNotAcceptedAgain()
     {
         var (h, c, p, _) = Load(new() { Script = "Will you help me?", QuestId = Quest }, 6, x => x.IsQuestActive = q => q == Quest);
@@ -397,6 +413,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void TheQuestTalkReadsItsScriptsAndTheirText()
     {
         var qs = new Ms2.Formats.World.QuestScriptTable(Packs(), (e, c, k) => FeatureElements.Collect(Packs(), e, c, k));
@@ -411,6 +428,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void TheCompleteRewardKeepsTheItemsOfThePlayersJobAndAddsTheGuildCoins()
     {
         // 20000767 is recommended for job group 10, 20000768 for 20 (itemdata/200.xml); the player is a 20
@@ -428,6 +446,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void TheCompletePageShowsTheQuestRewardAndCompletes()
     {
         var (h, c, p, rt) = Load(new() { Script = "Well done.", QuestId = Quest }, 7, x =>
@@ -457,6 +476,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void TheSelectListsTheQuestsThenTheTalk()
     {
         var (h, c, p, rt) = Load(new() { Script = "Hello there." }, 5, x =>
@@ -480,6 +500,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void TheSelectListsTheJobChoiceBeforeTheTalk()
     {
         var (h, c, p, rt) = Load(new() { Script = "Hello there." }, 5, x => x.Flags = 1 | 2 | 8);
@@ -501,6 +522,7 @@ public class TalkCinematicTests
     /// the window. No NpcTalk 0 goes out and ResetTalk does not run (no end sound): the talk ui's close ends the talk.
     /// </summary>
     [Test]
+    [GameData]
     public void AHideForTheTalkUiSendsNoEndAndTheMovieStillCloses()
     {
         var (h, c, p, rt) = Load(new() { Script = "Hello there." }, 5, x => x.Flags = 1 | 2 | 8);
@@ -520,6 +542,7 @@ public class TalkCinematicTests
     }
 
     [Test]
+    [GameData]
     public void ATalkRewardShowsOnAnOpenTalkRewardPageOnce()
     {
         var (h, c, p, rt) = Load(new() { Script = "Here you go.", OpenTalkReward = true }, 4, x => x.OnRewardMeso(500));

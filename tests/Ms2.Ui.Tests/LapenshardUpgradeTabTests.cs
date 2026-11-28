@@ -11,17 +11,19 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>UILapenshardUpgradeTab's state machine: sends of modes 3, 4, 5 and the inbound kinds 4, 5, 6.</summary>
+[DataFixture]
 public class LapenshardUpgradeTabTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -75,6 +77,7 @@ public class LapenshardUpgradeTabTests
     }
 
     [Test]
+    [GameData]
     public void SelectingASourceSendsTheModeThreeHeadAndOpensTheSelectState()
     {
         var r = Load();
@@ -86,6 +89,7 @@ public class LapenshardUpgradeTabTests
     }
 
     [Test]
+    [GameData]
     public void NothingIsSelectedInBattleOrWithoutAPlayerOrAUidlessItemNotWorn()
     {
         var r = Load();
@@ -101,6 +105,7 @@ public class LapenshardUpgradeTabTests
     }
 
     [Test]
+    [GameData]
     public void AWornItemWithoutAUidIsFoundByItsSlot()
     {
         var s0 = Source(new GameTables(Packs(), "en"), 0);
@@ -110,6 +115,7 @@ public class LapenshardUpgradeTabTests
     }
 
     [Test]
+    [GameData]
     public void ChangingAnIngredientMovesTheTotalAndSendsModeFour()
     {
         var r = Load();
@@ -129,6 +135,7 @@ public class LapenshardUpgradeTabTests
     }
 
     [Test]
+    [GameData]
     public void TheUpgradeNeedsEnoughIngredientsAndMeso()
     {
         var r = Load();
@@ -183,6 +190,7 @@ public class LapenshardUpgradeTabTests
     }
 
     [Test]
+    [GameData]
     public void ASecondUpgradeRequestWhileOneIsPendingSendsNothing()
     {
         var r = Requested(out _);
@@ -194,6 +202,7 @@ public class LapenshardUpgradeTabTests
     }
 
     [Test]
+    [GameData]
     public void TheTagCountSkipsItemsThePlayerCannotUse()
     {
         Packs();
@@ -208,6 +217,7 @@ public class LapenshardUpgradeTabTests
     }
 
     [Test]
+    [GameData]
     public void ThePreviewRateIsKept()
     {
         var r = Load();
@@ -217,6 +227,7 @@ public class LapenshardUpgradeTabTests
     }
 
     [Test]
+    [GameData]
     public void TheResultOfTheSourceEndsTheRequestAndFallsThroughToEventNine()
     {
         // the ingredient panel answers events 6 and 7 with vfunc_4, which sends the tab event 0xd (ahead of the spy here)
@@ -231,6 +242,7 @@ public class LapenshardUpgradeTabTests
     }
 
     [Test]
+    [GameData]
     public void AResultOutsideTheRequestedStateIsIgnoredAndKindSixIsEventNine()
     {
         var r = Load();
@@ -244,6 +256,7 @@ public class LapenshardUpgradeTabTests
     }
 
     [Test]
+    [GameData]
     public void TheCallbacksResetOrFinishAndEventTwoClearsTheStartStates()
     {
         var r = Requested(out _);

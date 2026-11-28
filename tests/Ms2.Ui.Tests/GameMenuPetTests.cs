@@ -17,6 +17,7 @@ public partial class GameMenuTests
     static bool Shown(UiHost h, string child) => Rt.ToBoolean(h.Get(h.Child(child), "visible"));
 
     [Test]
+    [GameData]
     public void InitPetInfoShowsThePetButtonsByTheRowType()
     {
         var (h, c) = Load(PetFeatureModel(true));
@@ -31,6 +32,7 @@ public partial class GameMenuTests
     }
 
     [Test]
+    [GameData]
     public void ThePetAttackFeatureOffHidesTheAttackButton()
     {
         var (h, c) = Load(PetFeatureModel(false));
@@ -40,6 +42,7 @@ public partial class GameMenuTests
     }
 
     [Test]
+    [GameData]
     public void RefreshMenuShowsTheOwnPetsButtons()
     {
         var (h, c) = Load(PetFeatureModel(true));
@@ -52,6 +55,7 @@ public partial class GameMenuTests
     }
 
     [Test]
+    [GameData]
     public void ThePetAttackButtonTogglesThroughThePetManager()
     {
         var (h, c) = Load(PetFeatureModel(true));

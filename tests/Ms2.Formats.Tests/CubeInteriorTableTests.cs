@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>UGCCubeCategoryTable::LoadInteriors (@0x140886fc0, ugccubecategorytable.cpp:285-311).</summary>
+[DataFixture]
 public class CubeInteriorTableTests
 {
     static XDocument X(string s) => XDocument.Parse(s);
@@ -39,10 +40,10 @@ public class CubeInteriorTableTests
         Assert.That(new CubeInteriorTable(X("<root><list categoryIndex=\"12\"/></root>")).Count, Is.Zero);
 
     [Test]
+    [GameData]
     public void TheDataHasInteriorRows()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         Assert.That(HousingTable.EntryOf(packs, CubeInteriorTable.File), Is.Not.Null);
         Assert.That(new CubeInteriorTable(packs).Count, Is.GreaterThan(0));

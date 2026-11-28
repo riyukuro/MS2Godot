@@ -15,6 +15,7 @@ namespace Ms2.Ui.Tests;
 /// ridee) and unapplies it with vfunc_5 (fieldpropertycli.cpp:146-171), from AddFieldProperty, RemoveFieldProperty and
 /// ClearFieldProperties (worldservice_1.cpp:5340-5378).
 /// </summary>
+[DataFixture]
 public class VisibleMyPcTests
 {
     /// <summary>A local player's hide reason 1 as the property's apply and unapply set it.</summary>
@@ -74,7 +75,7 @@ public class VisibleMyPcTests
     /// </summary>
     static void EveryUse(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         int uses = 0, hides = 0, shows = 0, files = 0;
         var shapes = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var fields = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -119,6 +120,6 @@ public class VisibleMyPcTests
         Assert.That(shows, Is.GreaterThan(0));
     }
 
-    [Test] public void EveryKmsUse() => EveryUse("MS2_DATA");
-    [Test] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void EveryKmsUse() => EveryUse("MS2_DATA");
+    [Test] [GameData("gms2")] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
 }

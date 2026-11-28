@@ -10,6 +10,7 @@ namespace Ms2.Formats.Tests;
 /// The Wizard's Flame Tornado cast effect (skill 10300011, e0 of its strTagEffects) has the fire sound for everyone and two
 /// onlyCasterMyPC voices, one per gender, each byJob with the Wizard's (job code 30) own voice line.
 /// </summary>
+[DataFixture]
 public class EffectSoundOwnerTests
 {
     const string FireTornadoCast = "CH/Skill/Wizard/Eff_Wizard_FireTornado_Cast_01.xml";
@@ -85,12 +86,10 @@ public class EffectSoundOwnerTests
         Assert.That(EffectSkipTable.SoundEventOutOfView(null, plain, 5, At(9000), eye), Is.False, "no table");
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheFlameTornadoCastPlaysTheFireAndTheCastersJobVoiceOnly(string env)
+    [Test, GameData]
+    public void TheFlameTornadoCastPlaysTheFireAndTheCastersJobVoiceOnly()
     {
-        var d = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore(env + " is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var parts = new EffectTable(packs).Get(FireTornadoCast)?.Where(p => p.Type == "soundEvent").ToList();
         Assert.That(parts, Is.Not.Null);

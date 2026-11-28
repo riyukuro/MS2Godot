@@ -9,16 +9,17 @@ namespace Ms2.Ui.Tests;
 /// The minimap's tables read from the player's data: the streamed interact object rows and the shared field meta table
 /// give what the XDocument reads of the same files gave.
 /// </summary>
+[DataFixture]
 public class MinimapIconsTablesTests
 {
     static PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new PackSet(d);
     }
 
     [Test]
+    [GameData]
     public void InteractRowsMatchTheTree()
     {
         using var packs = Packs();
@@ -39,6 +40,7 @@ public class MinimapIconsTablesTests
     }
 
     [Test]
+    [GameData]
     public void SharedFieldMetaGivesTheSamePortalNpcsAndTaxis()
     {
         using var packs = Packs();

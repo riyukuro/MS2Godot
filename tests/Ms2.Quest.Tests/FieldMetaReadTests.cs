@@ -7,6 +7,7 @@ using NUnit.Framework;
 namespace Ms2.Quest.Tests;
 
 /// <summary>The streamed FieldMeta read gives the tables the document read (the code before it, kept here) gave.</summary>
+[DataFixture]
 public class FieldMetaReadTests
 {
     // the document read as it was
@@ -112,10 +113,10 @@ public class FieldMetaReadTests
     }
 
     [Test]
+    [GameData]
     public void RealTableMatchesTheDocumentRead()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var entry = FieldMeta.EntryOf(packs) ?? FieldMeta.Entry;
         var xml = System.Text.Encoding.UTF8.GetString(packs.Read(FieldMeta.Archive, entry)).TrimStart('\ufeff');

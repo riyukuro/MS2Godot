@@ -11,24 +11,24 @@ namespace Ms2.Audio.Tests;
 /// (ISO/IEC 11172-3 lists those rates for two-channel modes only; the reader refuses the frames). FMOD plays both.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class MpegFrameSweepTests
 {
     static IEnumerable<string> Banks(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
+        var d = DataSets.Dir();
         if (string.IsNullOrEmpty(d) || !Directory.Exists(Path.Combine(d, "Sound"))) Assert.Ignore($"{variable} has no Sound folder");
         return Directory.GetFiles(Path.Combine(d, "Sound"), "*.fsb").OrderBy(f => f, StringComparer.Ordinal);
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EverySampleIsWholeFramesAndEveryOneFrameSampleDecodes(string variable)
+    [Test, GameData]
+    public void EverySampleIsWholeFramesAndEveryOneFrameSampleDecodes()
     {
         var problems = new List<string>();
         var single = new List<string>();
         var monoHigh = new List<string>();
         int banks = 0, total = 0, sound = 0;
-        foreach (var path in Banks(variable))
+        foreach (var path in Banks(DataSets.Var))
         {
             var bank = new Fsb5(path);
             if (bank.Mode != Fsb5.ModeMpeg) { problems.Add($"{Path.GetFileName(path)}: mode {bank.Mode}"); continue; }
@@ -60,7 +60,7 @@ public class MpegFrameSweepTests
             }
         }
         var byBank = single.GroupBy(x => x[..x.IndexOf(':')]).Select(g => $"{g.Key} {g.Count()}");
-        TestContext.Progress.WriteLine($"{variable}: {banks} banks, {total} samples; {single.Count} of one frame ({string.Join(", ", byBank)}), {sound} of them not silent; "
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {banks} banks, {total} samples; {single.Count} of one frame ({string.Join(", ", byBank)}), {sound} of them not silent; "
             + $"{monoHigh.Count} layer II mono above 192 kbps ({string.Join(", ", monoHigh)}); {problems.Count} problems");
         foreach (var x in single) TestContext.Progress.WriteLine("  " + x);
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(60)));
@@ -84,7 +84,8 @@ public class MpegFrameSweepTests
     /// Every sample of every bank through the decoder, and the same PCM as NLayer's stream reader wherever that reader opens the
     /// payload (a few minutes a data set; run by hand).
     /// </summary>
-    [Explicit, TestCase("MS2_DATA"), TestCase("MS2_GMS2_DATA")]
+    [Explicit, DataCase("MS2_DATA"), DataCase("MS2_GMS2_DATA")]
+    [GameData]
     public void EverySampleDecodes(string variable)
     {
         var failures = new List<string>();

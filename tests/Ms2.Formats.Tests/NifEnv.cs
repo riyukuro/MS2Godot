@@ -9,8 +9,7 @@ static class NifEnv
 {
     public static (PackSet, NifSpec) Open()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         return (new PackSet(data), new NifSpec(NifXml()));
     }
 

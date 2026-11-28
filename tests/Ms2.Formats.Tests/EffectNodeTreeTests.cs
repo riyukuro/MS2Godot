@@ -6,6 +6,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>The effect scene keeps each NiNode-derived block as a node, so a mesh under an NiSortAdjustNode takes that node's
 /// transform and animation (NiSortAdjustNode : NiNode, NiSortAdjustNode.h:20).</summary>
+[DataFixture]
 public class EffectNodeTreeTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -13,6 +14,7 @@ public class EffectNodeTreeTests
     /// <summary>The portal entrance mark (Portal_entrance's effect model): its arrow meshes hang under the animated
     /// NiSortAdjustNode Dummy01.</summary>
     [Test]
+    [GameData]
     public void EntranceMarkArrowHangsUnderItsSortAdjustNode()
     {
         var (packs, spec) = NifEnv.Open();
@@ -26,6 +28,7 @@ public class EffectNodeTreeTests
 
     /// <summary>In every bg/common effect, a node block that is some node's child has a parent in the scene.</summary>
     [Test]
+    [GameData]
     public void NoChildNodeLosesItsParent()
     {
         var (packs, spec) = NifEnv.Open();

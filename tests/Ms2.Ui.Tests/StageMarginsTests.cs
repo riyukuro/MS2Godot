@@ -11,19 +11,23 @@ namespace Ms2.Ui.Tests;
 /// uiservice.cpp:3196-3197): the dockable windows (DockingDialog) keep their drag inside the stage less
 /// Common.getBottomMarginOfStage (needs MS2_DATA).
 /// </summary>
+[DataFixture]
 public class StageMarginsTests
 {
-    static PackSet packs;
-    static KeyTable keys;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<KeyTable> keysBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiModel Model(bool adventureLevel)
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -74,6 +78,7 @@ public class StageMarginsTests
 
     [TestCase(false, 18)]
     [TestCase(true, 19 + 19)]
+    [GameData]
     public void TheChatWindowStaysAboveTheExpBars(bool adventureLevel, int margin)
     {
         var (h, p) = ChatWindow(adventureLevel);
@@ -82,6 +87,7 @@ public class StageMarginsTests
     }
 
     [Test]
+    [GameData]
     public void TheMoviesAreToldTheGamePlaySceneMargin()
     {
         var (h, _) = ChatWindow(true);

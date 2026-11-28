@@ -8,6 +8,7 @@ namespace Ms2.Formats.Tests;
 /// The field camera's frustum (<see cref="CameraFrustum"/>): NiCamera::SetViewFrustum's near-plane clamp, and every camera
 /// flat of both data sets, with MS2GameplayCamera's 10 / 100000 (not the camera modes' depth of field, 250 / 18000).
 /// </summary>
+[DataFixture]
 public class CameraFrustumTests
 {
     [TestCase(10f, 100000f, 0.1f, 10000f, 10f)]     // MS2GameplayCamera: far / ratio is exactly the near plane
@@ -49,12 +50,10 @@ public class CameraFrustumTests
         Assert.That(CameraFrustum.Of(f), Is.EqualTo(new CameraFrustum(10, 100000)), "NiCamera's own ratio 10000");
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryCameraFlat(string env)
+    [Test, GameData]
+    public void EveryCameraFlat()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var flats = new FlatLibrary(packs);
         var cameras = new List<string>();
@@ -69,7 +68,7 @@ public class CameraFrustumTests
             flat.Props.TryGetValue("DOFFar", out var df);
             cameras.Add($"{flat.Name}: frustum {(f is { } v ? $"{v.Near} / {v.Far}" : "none")} fov {fov} dof {dn} / {df}");
         }
-        TestContext.Progress.WriteLine($"{env}: {cameras.Count} camera flats\n  " + string.Join("\n  ", cameras));
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {cameras.Count} camera flats\n  " + string.Join("\n  ", cameras));
         Assert.That(cameras, Is.Not.Empty);
         Assert.That(CameraFrustum.Of(flats.Get(CameraFrustum.GameplayCamera)), Is.EqualTo(new CameraFrustum(10, 100000)));
         Assert.That(CameraFrustum.Gameplay(flats), Is.EqualTo(CameraFrustum.GameplayDefault));

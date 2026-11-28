@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>StateTalk's TALK_UP choice, StateStun's face, StateSwimDash's dash effect name and the stun buff's checks
 /// (<see cref="OwnStateExit"/>, <see cref="OwnStun"/>, <see cref="SwimGems"/>).</summary>
+[DataFixture]
 public class OwnStateStillTests
 {
     const int Self = 9;
@@ -105,13 +106,12 @@ public class OwnStateStillTests
         Assert.That(exit2.TakeTalkEnds(), Is.False);
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheTalkSequencesClampOrLoopAsTheirKf(string data)
+    [Test, GameData]
+    public void TheTalkSequencesClampOrLoopAsTheirKf()
     {
         // table/pcactiondata.xml: TALK_UP ChatUp_A, TALK_IDLE Talk_A, LISTEN_IDLE Listen_A. NiSequenceData's Cycle Type:
         // ChatUp_A clamps (2), so its end moves StateTalk to 0x48; the two idles loop (0)
-        using var packs = new PackSet(RcGap.Data(data));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var nx = Environment.GetEnvironmentVariable("MS2_NIFXML");
         if (string.IsNullOrEmpty(nx))
             for (var d = new System.IO.DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
@@ -159,17 +159,16 @@ public class OwnStateStillTests
     }
 
     // the face items' emotion groups (emotion/item/103*.xml, imports included): the "Stun" StateStun plays
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryFaceGroupHasTheStunFace(string data)
+    [Test, GameData]
+    public void EveryFaceGroupHasTheStunFace()
     {
-        using var packs = new PackSet(RcGap.Data(data));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var table = new EmotionTable(packs, EmotionTable.Item);
         var ids = packs.List("Xml").Where(e => e.StartsWith("emotion/item/103", StringComparison.OrdinalIgnoreCase) && e.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
             .Select(e => uint.Parse(e[13..^4])).ToList();
         var groups = ids.Select(id => (id, g: table.Group(id))).Where(x => x.g != null).ToList();
         var without = groups.Where(x => x.g.Find(OwnStun.Face) == null).Select(x => x.id).ToList();
-        TestContext.Out.WriteLine($"{data}: {groups.Count} face groups, without Stun {without.Count} {string.Join(",", without.Take(10))}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {groups.Count} face groups, without Stun {without.Count} {string.Join(",", without.Take(10))}");
         Assert.That(groups.Count, Is.GreaterThan(150), "KMS 191, GMS2 189");
         Assert.That(without, Is.Empty);
         Assert.That(table.Group(10300001)?.Find(OwnStun.Face), Is.Not.Null, "the male base face");
@@ -228,27 +227,25 @@ public class OwnStateStillTests
     }
 
     // talkAni on the npc's environment (KMS) or its <basic> (GMS2), true when absent (npcdata.cpp:650, 1463)
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryNpcReadsItsTalkAni(string data)
+    [Test, GameData]
+    public void EveryNpcReadsItsTalkAni()
     {
-        using var packs = new PackSet(RcGap.Data(data));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var t = new NpcTable(packs);
         int off = t.Rows.Count(n => !n.TalkAni);
-        TestContext.Out.WriteLine($"{data}: {t.Count} npcs, talkAni off {off}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {t.Count} npcs, talkAni off {off}");
         Assert.That(t.Find(22000052)?.TalkAni, Is.True, "talkAni=\"1\"");
         Assert.That(off, Is.GreaterThan(300), "KMS 468 of 10,795, GMS2 338 of 10,193");
         Assert.That(off, Is.LessThan(t.Count));
     }
 
     // table/itemgemproperty_swim.xml: every <swim> row with its effects
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EverySwimGemReadsItsEffects(string data)
+    [Test, GameData]
+    public void EverySwimGemReadsItsEffects()
     {
-        using var packs = new PackSet(RcGap.Data(data));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var gems = SwimGems.Load(packs);
-        TestContext.Out.WriteLine($"{data}: {gems.Count} swim gems");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {gems.Count} swim gems");
         Assert.That(gems.Count, Is.GreaterThan(25), "KMS 33, GMS2 29");
         var g = gems.Find(70600001);
         Assert.That(g, Is.Not.Null, "70600001");

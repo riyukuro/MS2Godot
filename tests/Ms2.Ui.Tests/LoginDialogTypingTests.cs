@@ -6,16 +6,17 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The login dialog's movie (uilogindialog) with its fields typed into as the window's keys reach a movie (needs MS2_DATA).</summary>
+[DataFixture]
 public class LoginDialogTypingTests
 {
-    static MovieSource src;
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static MovieSource Source()
     {
         if (src == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             var packs = new PackSet(d);
             src = TestData.Movies(packs);
         }
@@ -44,6 +45,7 @@ public class LoginDialogTypingTests
     }
 
     [Test]
+    [GameData]
     public void SpecialCharactersTypeIntoBothFields()
     {
         var (c, p) = Open();
@@ -58,6 +60,7 @@ public class LoginDialogTypingTests
     }
 
     [Test]
+    [GameData]
     public void TheWindowImeFollowsTheLoginFieldsFocus()
     {
         var (c, p) = Open();

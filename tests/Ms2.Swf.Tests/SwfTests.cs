@@ -114,12 +114,12 @@ public class SyntheticTests
 }
 
 /// <summary>Runs on the player's own Gfx.m2d; skipped when MS2_DATA is not set.</summary>
+[DataFixture]
 public class GameDataTests
 {
     static PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new PackSet(d);
     }
 
@@ -129,6 +129,7 @@ public class GameDataTests
     [TestCase("uicharacterlistdialog")]
     [TestCase("uiupperhuddialog")]
     [TestCase("uiscenelogin")]
+    [GameData]
     public void FirstPlayableMoviesParseWithoutFailures(string name)
     {
         var m = Load(name);
@@ -140,6 +141,7 @@ public class GameDataTests
     }
 
     [Test]
+    [GameData]
     public void LoginDialogHasNamedInputsAndAtlas()
     {
         var m = Load("uilogindialog");
@@ -151,6 +153,7 @@ public class GameDataTests
     }
 
     [Test]
+    [GameData]
     public void ImportedSymbolsAreMergedIntoTheLibrary()
     {
         var p = Packs();
@@ -162,6 +165,7 @@ public class GameDataTests
     }
 
     [Test]
+    [GameData]
     public void AbcOfLoginDialogDecompilesToItsHandlers()
     {
         var m = Load("uilogindialog");
@@ -174,6 +178,7 @@ public class GameDataTests
     }
 
     [Test]
+    [GameData]
     public void GameFontBuildsATrueTypeFile()
     {
         var m = Load("gfxfontlib");
@@ -186,6 +191,7 @@ public class GameDataTests
     }
 
     [Test]
+    [GameData]
     public void EveryMovieInGfxPackParses()
     {
         var p = Packs();

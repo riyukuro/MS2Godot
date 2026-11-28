@@ -9,6 +9,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>XmlRows reads the rows XDocument would give: the same elements, in order, with the same attribute values.</summary>
+[DataFixture]
 public class XmlRowsTests
 {
     static List<string> Dom(IEnumerable<XElement> rows) =>
@@ -65,10 +66,10 @@ public class XmlRowsTests
     }
 
     [Test]
+    [GameData]
     public void StringTablesMatchTheDocument()
     {
-        var dataDir = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(dataDir)) Assert.Ignore("MS2_DATA not set");
+        var dataDir = DataSets.Dir();
         var packs = new PackSet(dataDir);
         int files = 0;
         foreach (var entry in packs.List("Xml").Where(n => (n.StartsWith("string/en/") || n.StartsWith("string/kr/")) && n.EndsWith(".xml")).OrderBy(n => n))

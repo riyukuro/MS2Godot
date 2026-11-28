@@ -8,6 +8,7 @@ namespace Ms2.Formats.Tests;
 /// Effect lights (CLightEffect "EffectPointLight", lighteffectparam.cpp:361-381): the effect xml's light values, the slot an
 /// effect light takes while it runs, and the receivers it reaches (every one, up to the draw's 8 lights).
 /// </summary>
+[DataFixture]
 public class FieldEffectLightTests
 {
     static FieldEntity Light(string id)
@@ -32,6 +33,7 @@ public class FieldEffectLightTests
     static readonly EffectLightParam Param = new() { Dimmer = 3, Range = 900, Constant = 1, Linear = 0.0001f, Quadratic = 0.0001f };
 
     [Test]
+    [GameData]
     public void ReadsTheKrEffectLight()
     {
         var (packs, _) = NifEnv.Open();

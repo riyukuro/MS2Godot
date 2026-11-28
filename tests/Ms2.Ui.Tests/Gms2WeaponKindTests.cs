@@ -7,13 +7,14 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>GMS2 item files write subtype="0" on every equip, so the held weapon's kind was 0 and the attack key gave the bare-hand
 /// action's skill 1 (not learned). Needs MS2_GMS2_DATA.</summary>
+[DataFixture]
 public class Gms2WeaponKindTests
 {
     [Test]
+    [GameData("gms2")]
     public void ThrowingStarGivesTheStarAttackNotTheBareHandSkill()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var items = new ItemDataTable(packs);
         var star = new Ms2.Net.Packets.EquipItem { Id = 13400218, Uid = 1, Amount = 1 };
@@ -27,10 +28,10 @@ public class Gms2WeaponKindTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheFilesWithSixteenReadByGroup()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         var items = new ItemDataTable(new PackSet(d));
         Assert.That(items.Get(15000041).EquipSubtype, Is.EqualTo(50));
         Assert.That(items.Get(11400413).EquipSubtype, Is.EqualTo(14));

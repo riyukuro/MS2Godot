@@ -7,6 +7,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>CGuildXmlData::LoadGuildRaid (@0x1404d67e0, guilddef_2.cpp:562-575) with GuildRaid (FUN_1404d53d0, :435-443).</summary>
+[DataFixture]
 public class GuildRaidTableTests
 {
     static GuildRaidTable Make(string rows, System.Func<XElement, bool> avail = null) =>
@@ -42,10 +43,10 @@ public class GuildRaidTableTests
     }
 
     [Test]
+    [GameData]
     public void TheDataHasTheTable()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var t = new GuildRaidTable(packs);
         Assert.That(t.Count, Is.GreaterThan(0));

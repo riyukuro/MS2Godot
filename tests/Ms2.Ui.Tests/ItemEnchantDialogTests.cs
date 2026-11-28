@@ -12,16 +12,18 @@ namespace Ms2.Ui.Tests;
 /// <summary>The item enchant dialog (uiitemenchantdialog, 0x4e92) over the enchant book (needs MS2_DATA): the movie's children,
 /// both bags, the setEnchantInfo object of each mode, the count / fee / stat texts, every refusal and confirm box, the callbacks'
 /// packets and the close. Texts are not compared, so no language's strings.</summary>
+[DataFixture]
 public class ItemEnchantDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -102,6 +104,7 @@ public class ItemEnchantDialogTests
         public object Get(object o, string k) => Host.Get(o, k);
     }
 
+    [GameData]
     [Test]
     public void LoadingBindsTheBagAndSendsMode0()
     {
@@ -114,6 +117,7 @@ public class ItemEnchantDialogTests
             if (r.Host.Child(n, r.Host.Child("m_enchantAni")) is { } c) Assert.That(Rt.ToBoolean(r.Host.Get(c, "visible")), Is.False, n);
     }
 
+    [GameData]
     [Test]
     public void TheEnchantableBagHoldsTheItemsThatPassTheLimit()
     {
@@ -124,6 +128,7 @@ public class ItemEnchantDialogTests
         Assert.That(list.Select(i => i.Uid), Is.EqualTo(new long[] { 5 }));
     }
 
+    [GameData]
     [Test]
     public void AWornItemIsInTheBagFoundByUidAndSelectingItSendsMode1()
     {
@@ -144,6 +149,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.Sent.OfType<ItemEnchantSelectRequest>().Count(), Is.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void TheEnchantableBagKeepsAnEnchantedItemAndSkipsLockedAndPlusItems()
     {
@@ -153,6 +159,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.C.EnchantableItems().Select(i => i.Uid), Is.EqualTo(new long[] { 5, 6 }));
     }
 
+    [GameData]
     [Test]
     public void TheInfoObjectOfTheOpheliaCarriesTheItemRateAndStats()
     {
@@ -169,6 +176,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.Get(o, "options"), Is.Not.Null);
     }
 
+    [GameData]
     [Test]
     public void TheFrameFollowsTheModeAndTheFailStack()
     {
@@ -184,6 +192,7 @@ public class ItemEnchantDialogTests
         Assert.That(p.Get(p.C.BuildInfo(), "failStack"), Is.Null.Or.EqualTo(Undefined.Value));
     }
 
+    [GameData]
     [Test]
     public void IngredientTextsAndTheFeeFollowHaveAndNeed()
     {
@@ -206,6 +215,7 @@ public class ItemEnchantDialogTests
 
     // FUN_1419c6cd0 (uiitemenchantdialog.cpp:1600): the fee is assigned in the loop, so the last short 0x60 row wins; a row whose item
     // cannot be made (InitWithCount fails, :1610) adds no list entry and no fee.
+    [GameData]
     [Test]
     public void TheFeeIsTheLastShortRowsAndAnUnmakableRowAddsNothing()
     {
@@ -224,6 +234,7 @@ public class ItemEnchantDialogTests
     // CIngredientInfo::GetItemId (@0x14026b500): a cost that names a tag (item id 0) shows the tag's item (GetTagItemId, from
     // table/itemdata.xml's <tag name itemID>) in its slot; the have count is by tag (FUN_1419c6cd0: GetItemCountByTag(m_b), inventory.cpp:835),
     // so several different items sharing the tag all count, and the item id is asked for nothing.
+    [GameData]
     [Test]
     public void ATagCostIsTheTagsItemInItsSlotAndCountedByTag()
     {
@@ -250,6 +261,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.Model.ItemSlots.ContainsKey(ItemEnchantDialogController.IngredientPrefix + "1"), Is.True);
     }
 
+    [GameData]
     [Test]
     public void AnOldChargeAsksTheRefundBoxFirst()
     {
@@ -263,6 +275,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.Sent.Single(), Is.EqualTo(new ItemEnchantRefundRequest(5)));
     }
 
+    [GameData]
     [Test]
     public void EnchantAsksTheProtectorBoxWithTheCheckboxAndThenTheWarning()
     {
@@ -287,6 +300,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.Sent[0], Is.EqualTo(new ItemEnchantRequest(5, 30)), "the first protector");
     }
 
+    [GameData]
     [Test]
     public void EnchantWithoutAProtectorAsksAPlainBoxAndWithoutARateSendsAtOnce()
     {
@@ -303,6 +317,7 @@ public class ItemEnchantDialogTests
         Assert.That(q.Boxes, Is.Empty); Assert.That(q.Sent[0], Is.EqualTo(new ItemEnchantRequest(5, 0)));
     }
 
+    [GameData]
     [Test]
     public void AChargeAsksThePaybackBoxAndPeachyAsksTheBindingBox()
     {
@@ -325,6 +340,7 @@ public class ItemEnchantDialogTests
         Assert.That(p.Sent[0], Is.EqualTo(new ItemEnchantExpRequest(5)));
     }
 
+    [GameData]
     [Test]
     public void AnEnchantedIngredientAsksBeforeMode2()
     {
@@ -337,6 +353,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.Sent.Single(), Is.EqualTo(new ItemEnchantIngredientRequest(8, 1)));
     }
 
+    [GameData]
     [Test]
     public void FailStackButtonsRetryAndCompleteSendTheirPackets()
     {
@@ -353,6 +370,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.C.OnCallback("onUnknown", new object[0]), Is.False);
     }
 
+    [GameData]
     [Test]
     public void ASuccessFillsTheResultAndClosingRestoresAndSendsNothingElse()
     {
@@ -370,6 +388,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.Closed, Is.EqualTo(1), "closing twice is one close");
     }
 
+    [GameData]
     [Test]
     public void TheInfoOptionsCarryTheValueTextAndAPlainNumberAfter()
     {
@@ -389,6 +408,7 @@ public class ItemEnchantDialogTests
         Assert.That(Rt.ToString(r.Get(r.Get(opts, "0"), "afterStat")), Is.EqualTo("0"));
     }
 
+    [GameData]
     [Test]
     public void ClosingWithABoxUpMakesItsYesSendNothing()
     {
@@ -406,6 +426,7 @@ public class ItemEnchantDialogTests
     /// grade of an EnchantScroll item's scroll; the rank GetProtectorRank (:1844) is that scroll's max rank. The super protector's
     /// are its function arguments 0 and 1. Item 31000003 is scroll 20291003 (grade 3, rank 1), 31000111 scroll 20294003 (grade 3,
     /// ranks 1-4), 31000205 the super protector ("5,9,14") in both regions.</summary>
+    [GameData]
     [Test]
     public void TheProtectorUseWarnTakesTheColouredNameAndTheTablesCount()
     {
@@ -436,6 +457,7 @@ public class ItemEnchantDialogTests
 
     /// <summary>OnEnchant (uiitemenchantdialog.cpp:678-699): with the super protector (m_220) in the inventory its box comes first;
     /// checked, s_itemenchant_super_protector_use_warn(name) and then mode 4 with the super protector's uid (v 2).</summary>
+    [GameData]
     [Test]
     public void TheSuperProtectorIsAskedFirstAndItsYesSendsIt()
     {
@@ -459,6 +481,7 @@ public class ItemEnchantDialogTests
 
     /// <summary>The super protector box unchecked (FUN_1419c5890's else) goes to the normal protector's box (FUN_1419c4360), whose
     /// unchecked yes is the dont-use warning and then mode 4 with none.</summary>
+    [GameData]
     [Test]
     public void AnUncheckedSuperProtectorFallsBackToTheProtectorBox()
     {
@@ -481,6 +504,7 @@ public class ItemEnchantDialogTests
     /// <summary>FUN_1419c4e00 (uiitemenchantdialog.cpp:1281): a protector whose rank (GetProtectorRank) is above the item's rank
     /// asks s_itemenchant_protector_rank_warn(the item's rank, the protector's rank, its name) first; its yes is the use warning
     /// with the count (FUN_1419c4a50), its no sends nothing. A protector rank not above the item's goes straight to the use warning.</summary>
+    [GameData]
     [Test]
     public void AProtectorRankAboveTheItemsRankWarnsFirst()
     {
@@ -515,6 +539,7 @@ public class ItemEnchantDialogTests
     /// <summary>OnEnchantInfoPacket (uiitemenchantdialog.cpp:982-991) keeps a protector uid only when the inventory
     /// (FindItemByUid, not the worn equips) holds it; without one OnEnchant's box is the plain one and mode 4 sends none, and the
     /// result's "protect" flag (:1056, the ids) is off.</summary>
+    [GameData]
     [Test]
     public void AProtectorTheInventoryDoesNotHoldIsDropped()
     {
@@ -529,6 +554,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.Sent.OfType<ItemEnchantRequest>().Single(), Is.EqualTo(new ItemEnchantRequest(5, 0)));
     }
 
+    [GameData]
     [Test]
     public void AWornProtectorIsNotTheInventorys()
     {
@@ -544,6 +570,7 @@ public class ItemEnchantDialogTests
 
     /// <summary>OnEnchant tests the protection rate with IsNearlyEqual (commonutil.cpp:668, |a - b| &lt; 1e-6): a rate under that
     /// is none and mode 4 goes at once.</summary>
+    [GameData]
     [Test]
     public void ARateNearlyZeroIsNoProtection()
     {
@@ -557,6 +584,7 @@ public class ItemEnchantDialogTests
     }
 
     /// <summary>The protector text (Common 0x95f) takes (int)m_23c, 100 - (int)m_23c and (int)m_230 (uiitemenchantdialog.cpp:681-686).</summary>
+    [GameData]
     [Test]
     public void TheProtectorTextTakesTheRatesAsInts()
     {
@@ -567,6 +595,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.Boxes.Single().Msg, Is.EqualTo(Ms2.Quest.ClientFormat.Format(r.Model.Tables.Common(0x95f), 3, 40, 60, 25)));
     }
 
+    [GameData]
     [Test]
     public void TheBindingBoxIsFormattedWithThePlayersName()
     {
@@ -580,6 +609,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.Boxes.Single().Msg, Does.Contain("Zed").And.Not.Contain("{0}"));
     }
 
+    [GameData]
     [Test]
     public void AnInfoPacketForAnotherModeClosesTheDialog()
     {
@@ -589,6 +619,7 @@ public class ItemEnchantDialogTests
         Assert.That(r.Closed, Is.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void SlotNamesParseTheUidAfterTheLastDot()
     {

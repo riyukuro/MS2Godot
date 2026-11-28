@@ -7,6 +7,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>IsHdrEnabled @0x14125e0b0, IsOuterGlowEnabled @0x14125e160 and the HDR light scale (ScaleLightIntensity
 /// @0x1414c0820 / HandleEntityEnterWorld @0x1414c08e0).</summary>
+[DataFixture]
 public class GraphicGatesTests
 {
     static GameOption.Graphic Graphic(bool hdr, bool glow) => new() { DisplayHdr = hdr, OuterGlow = glow };
@@ -59,10 +60,10 @@ public class GraphicGatesTests
 
     /// <summary>Every field of the table: HDR follows the option (no field turns m_bHdr off), outer glow is off.</summary>
     [Test]
+    [GameData]
     public void EveryFieldKeepsHdrAndHasNoOuterGlow()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         int n = 0, withHdr = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))

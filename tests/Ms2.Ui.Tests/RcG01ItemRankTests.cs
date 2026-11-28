@@ -9,9 +9,11 @@ namespace Ms2.Ui.Tests;
 /// gaps document concludes no GMS2 field decides rank. The reader is unchanged: GMS Rank 0 (data, not a parse miss) and
 /// ItemTooltip.ItemRank falls back to 1; KMS stays 3.
 /// </summary>
+[DataFixture]
 public class RcG01ItemRankTests
 {
     [Test]
+    [GameData("kms")]
     public void TheKmsItemKeepsItsRank()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -21,9 +23,10 @@ public class RcG01ItemRankTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2ItemHasNoRankAndTooltipsAsGradeOne()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var items = new ItemDataTable(packs);
         var d = items.Get(11200001);
         Assert.That(d, Is.Not.Null, "gms/item/1/12/11200001.xml");

@@ -12,16 +12,13 @@ namespace Ms2.Ui.Tests;
 /// is laid out at the lane's end, scrolls and wraps, the next queued line replaces it after 120 server seconds, the movie
 /// unloads when none is left, and a click opens the address and ends the line; and the PopupText user command reaches it.
 /// </summary>
+[DataFixture]
 public class CommunityPopupTests
 {
     static IEnumerable<(string Label, string Dir, string Lang)> DataRoots()
     {
-        var d1 = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (!string.IsNullOrEmpty(d1) && Directory.Exists(d1))
-            yield return ("MS2_DATA", d1, RegionOf(d1));
-        var d2 = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (!string.IsNullOrEmpty(d2) && Directory.Exists(d2) && !string.Equals(d1, d2, StringComparison.Ordinal))
-            yield return ("MS2_GMS2_DATA", d2, "en");
+        var d = DataSets.Dir();
+        yield return (DataSets.Var, d, RegionOf(d));
     }
 
     static string RegionOf(string dir)
@@ -38,6 +35,7 @@ public class CommunityPopupTests
     }
 
     [Test]
+    [GameData]
     public void LinesScrollQueueRotateAfterTheirTimeAndCloseOnEveryDataRoot()
     {
         var roots = DataRoots().ToList();

@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// The skill set table and the own skill system's set list (CSkillSet / CSkillSetTable, commonfiles/skillset.cpp; CSkillSystem
 /// AddSkillSet / RemoveSkillSet, skillslot.cpp:2582-2621), and every riding row's skillSetID of a data set.
 /// </summary>
+[DataFixture]
 public class SkillSetTests
 {
     static SkillSetTable Table(string rows, Func<XElement, bool> available = null) =>
@@ -107,11 +108,11 @@ public class SkillSetTests
     }
 
     [Test]
+    [GameData]
     public void ASetSkillIsLearntAtTheSetsLevel()
     {
         // JobSystemCli::vfunc_2 (jobsystemcli.cpp:91-95) / vfunc_1 (:63-67): the set's skill is learnt and has the set's level
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         var tables = new GameTables(TestData.Packs(data), "en");
         var set = tables.SkillSets.Rows.Values.Select(s => (Set: s, Skill: s.SkillIds.FirstOrDefault(id =>
             tables.Skills.GetSkillData((uint)id) is { } d && JobSystem.IsBookSkillKind(d)))).FirstOrDefault(x => x.Skill != 0);
@@ -130,11 +131,10 @@ public class SkillSetTests
     /// (MyPC::vfunc_120, CKeyTable::ApplySkillSetToQuickSlots). Some rows name a set the table does not have: AddSkillSet
     /// still lists the id, GetSkillSet gives no row, so there is no current set and ApplySkillSet changes nothing.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryRidingSkillSetIsInTheTable(string env)
+    [Test, GameData]
+    public void EveryRidingSkillSetIsInTheTable()
     {
-        var packs = TestData.Packs(RcGap.Data(env));
+        var packs = TestData.Packs(RcGap.Data(DataSets.Var));
         var tables = new GameTables(packs, "en");
         var sets = tables.SkillSets;
         var ids = packs.List("Xml").Where(e => e.StartsWith("riding/") && e.Count(c => c == '/') == 1 && e.EndsWith(".xml"))
@@ -163,7 +163,7 @@ public class SkillSetTests
                 if (item != 0 && tables.Items.Get(item) == null) missing.Add($"ride {id}: set {s.Id} item {item}");
         }
         var on = rows.Where(r => sets.Get(r.Set) != null).ToList();
-        TestContext.WriteLine($"{env}: {sets.Rows.Count} sets; {rows.Count} riding rows with a skill set " +
+        TestContext.WriteLine($"{DataSets.Var}: {sets.Rows.Count} sets; {rows.Count} riding rows with a skill set " +
             $"({rows.Select(r => r.Set).Distinct().Count()} sets), {on.Count} with a row; without one: {string.Join(" ", noRow)}");
         foreach (var (ride, set) in rows)
             TestContext.WriteLine($"  {ride}: {set}{(sets.Get(set) is { } s ? $" skills {string.Join(",", s.SkillIds)} items {string.Join(",", s.ItemIds)} slotLock {(s.SlotLock ? 1 : 0)}" : " (no row)")}");

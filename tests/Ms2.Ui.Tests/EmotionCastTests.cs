@@ -13,6 +13,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The own emotion cast (StateSkill::FUN_1417eaa50, stateskill.cpp:1878-1913), PCBase::FUN_14166ed70 and
 /// GetEmotionAnimation, StateEmotionIdle's bore timer, and the sweep of every emotion skill over the data.</summary>
+[DataFixture]
 public class EmotionCastTests
 {
     static SkillData Row(string xml) =>
@@ -151,7 +152,7 @@ public class EmotionCastTests
     /// </summary>
     static void EveryEmotionResolvesAndPlays(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var tables = new GameTables(packs, "en");
         var rows = tables.Skills.Skills.Rows.Where(s => s.MainType == EmotionCast.MainTypeEmotion).OrderBy(s => s.Id).ToList();
         var table = new EmotionTable(packs, EmotionTable.Item);
@@ -267,10 +268,12 @@ public class EmotionCastTests
     }
 
     [Test]
+    [GameData("kms")]
     public void EveryKmsEmotionItemTeachesAnEmotion() => EveryEmotionItemTeachesAnEmotion(RcGap.KmsData(), "KMS data", false);
 
     [Test]
-    public void EveryGms2EmotionItemTeachesAnEmotion() => EveryEmotionItemTeachesAnEmotion(RcGap.Data("MS2_GMS2_DATA"), "MS2_GMS2_DATA", true);
+    [GameData("gms2")]
+    public void EveryGms2EmotionItemTeachesAnEmotion() => EveryEmotionItemTeachesAnEmotion(DataSets.Dir(), "MS2_GMS2_DATA", true);
 
     static string NifXmlPath()
     {
@@ -282,9 +285,11 @@ public class EmotionCastTests
     }
 
     [Test]
+    [GameData("kms")]
     public void EveryKmsEmotionResolvesAndPlays() => EveryEmotionResolvesAndPlays("MS2_DATA");
 
     [Test]
+    [GameData("gms2")]
     public void EveryGms2EmotionResolvesAndPlays() => EveryEmotionResolvesAndPlays("MS2_GMS2_DATA");
 
     static Emotion Learned(int id) => new() { Entry = new EmoteEntry(id, 1, true, 0, 0, false) };
@@ -328,7 +333,7 @@ public class EmotionCastTests
     /// </summary>
     static void EveryEmotionCommandRunsItsEmotion(string variable, string language)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var tables = new GameTables(packs, language);
         var rows = tables.Skills.Skills.Rows.Where(s => s.MainType == EmotionCast.MainTypeEmotion).OrderBy(s => s.Id).ToList();
         Assert.That(rows, Is.Not.Empty);
@@ -360,11 +365,14 @@ public class EmotionCastTests
     }
 
     [Test]
+    [GameData("kms")]
     public void EveryKmsEmotionCommandRunsItsEmotion() => EveryEmotionCommandRunsItsEmotion("MS2_DATA", "kr");
 
     [Test]
+    [GameData("kms")]
     public void EveryKmsEmotionCommandRunsItsEmotionWithEnglishStrings() => EveryEmotionCommandRunsItsEmotion("MS2_DATA", "en");
 
     [Test]
+    [GameData("gms2")]
     public void EveryGms2EmotionCommandRunsItsEmotion() => EveryEmotionCommandRunsItsEmotion("MS2_GMS2_DATA", "en");
 }

@@ -15,6 +15,7 @@ namespace Ms2.Ui.Tests;
 /// The buddy badge: the character effect gem table (CItemGemPropertyTable, itemgempropertytable.cpp:236-264), the couple effect
 /// system (unit_140b0e5f0_coupleeffectsystem.cpp), the PC's hooks (pc.cpp:2261-2320) and the type 7 gem (itemgem.cpp:791-830).
 /// </summary>
+[DataFixture]
 public class CoupleEffectTests
 {
     sealed class World : ICoupleWorld
@@ -71,13 +72,12 @@ public class CoupleEffectTests
     });
 
     // table/itemgemproperty_chareffect.xml: every <charEffect> row with all five effects, each a file of the effect pack
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryCharEffectGemReadsItsEffects(string data)
+    [Test, GameData]
+    public void EveryCharEffectGemReadsItsEffects()
     {
-        var packs = TestData.Packs(RcGap.Data(data));
+        var packs = TestData.Packs(RcGap.Data(DataSets.Var));
         var gems = CharEffectGems.Load(packs);
-        TestContext.Out.WriteLine($"{data}: {gems.Count} character effect gems");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {gems.Count} character effect gems");
         Assert.That(gems.Count, Is.GreaterThanOrEqualTo(14), "KMS 15, GMS2 14");
         foreach (var id in Enumerable.Range(70800001, 12).Concat(new[] { 70810002, 70810003 }))
             Assert.That(gems.Find(id), Is.Not.Null, $"{id}");
@@ -94,9 +94,9 @@ public class CoupleEffectTests
             Assert.That(Has(g.Male), Is.EqualTo(Has(g.Female)), $"{g.Id}");
             if (Has(g.Male)) wearerFiles.Add(g.Id);
         }
-        // both data sets ship the wearer's effects of 70800001-70800004 and 70800006 only
+        // both DataSets.Var sets ship the wearer's effects of 70800001-70800004 and 70800006 only
         Assert.That(wearerFiles.OrderBy(i => i).ToArray(), Is.EqualTo(new[] { 70800001, 70800002, 70800003, 70800004, 70800006 }));
-        // the wedding wreath row carries feature="Wedding": on in the KMS data, off in the GMS2 data (told apart by the data's
+        // the wedding wreath row carries feature="Wedding": on in the KMS DataSets.Var, off in the GMS2 DataSets.Var (told apart by the DataSets.Var's
         // own Korean string folder, not by the variable that named it)
         bool kms = packs.Exists("Xml", "string/kr/stringcommon.xml");
         Assert.That(gems.Find(70800015) != null, Is.EqualTo(kms), "70800015 (feature Wedding)");

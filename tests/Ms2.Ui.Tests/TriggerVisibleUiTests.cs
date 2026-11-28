@@ -11,19 +11,23 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The trigger's SetVisibleUI (type 0x14, CTriggerService::FUN_141862d30, triggerservice.cpp:707-722): each named
 /// UI object (FindObjectByName, by GetTypeName, case blind) whose vfunc_9 is not the state gets vfunc_8(state).</summary>
+[DataFixture]
 public class TriggerVisibleUiTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
-    static KeyTable keys;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<KeyTable> keysBySet = new();
 
     static UiModel Model()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -68,6 +72,7 @@ public class TriggerVisibleUiTests
         Assert.That(((UiController)RuntimeHelpers.GetUninitializedObject(controller)).TypeName, Is.EqualTo(name), cite);
 
     [Test]
+    [GameData]
     public void EachFoundObjectTakesTheStateAndAMissingOneIsSkipped()
     {
         var m = Model();
@@ -124,7 +129,7 @@ public class TriggerVisibleUiTests
     /// <summary>Every SetVisibleUI action in the trigger xmls (Xml.m2d trigger/): its visible and its uiName list.</summary>
     static List<(string File, int State, string Names)> Uses(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var uses = new List<(string, int, string)>();
         foreach (var entry in packs.List("Xml").Where(e => e.StartsWith("trigger/", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e, StringComparer.Ordinal))
         {
@@ -163,6 +168,6 @@ public class TriggerVisibleUiTests
         Assert.That(uses.Count, Is.GreaterThan(0));
     }
 
-    [Test] public void EveryKmsUse() => EveryUse("MS2_DATA");
-    [Test] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void EveryKmsUse() => EveryUse("MS2_DATA");
+    [Test] [GameData("gms2")] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
 }

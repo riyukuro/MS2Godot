@@ -10,19 +10,23 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The chat window's log scrolls: the wheel over the log, the scroll bar (thumb drag, arrows, track), and a new line
 /// keeping the view where it is unless it was at the end (needs MS2_DATA).</summary>
+[DataFixture]
 public class ChatScrollTests
 {
-    static PackSet packs;
-    static KeyTable keys;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<KeyTable> keysBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiModel Model()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -84,6 +88,7 @@ public class ChatScrollTests
     }
 
     [Test]
+    [GameData]
     public void LongLogStartsAtItsEndWithTheThumbDown()
     {
         var (_, h, output, tf, bar) = Filled();
@@ -95,6 +100,7 @@ public class ChatScrollTests
     }
 
     [Test]
+    [GameData]
     public void LinesOfAppendedTextAreTheLinesALayoutFromScratchMakes()
     {
         // DocView::Format (sfr_render_03b.cpp:2282) keeps the lines of a paragraph that did not change; the field keeps its
@@ -122,6 +128,7 @@ public class ChatScrollTests
     }
 
     [Test]
+    [GameData]
     public void WheelOverTheLogScrollsItAndTheBarFollows()
     {
         // TextField::OnMouseWheelEvent (sfr_gfx_03e.cpp:915): the view moves up by the wheel's delta, within 1 .. maxScrollV
@@ -144,6 +151,7 @@ public class ChatScrollTests
     }
 
     [Test]
+    [GameData]
     public void WheelOverTheScrollBarScrollsIt()
     {
         // ScrollBar::handleMouseWheel (scaleform.clik.controls.ScrollBar): position - delta * pageScrollSize
@@ -159,6 +167,7 @@ public class ChatScrollTests
     }
 
     [Test]
+    [GameData]
     public void ThumbDragMovesTheView()
     {
         var (_, h, _, tf, bar) = Filled();
@@ -183,6 +192,7 @@ public class ChatScrollTests
     }
 
     [Test]
+    [GameData]
     public void ArrowsAndTrackScrollTheView()
     {
         var (_, h, _, tf, bar) = Filled();
@@ -205,6 +215,7 @@ public class ChatScrollTests
     }
 
     [Test]
+    [GameData]
     public void NewLineKeepsAScrolledUpViewAndFollowsAtTheEnd()
     {
         // FUN_141a139c0 (uimessenger.cpp:1739): a line appended while the view is at the end stays at the end
@@ -225,6 +236,7 @@ public class ChatScrollTests
     }
 
     [Test]
+    [GameData]
     public void TheBarsRangeFollowsALineAddedWhileScrolledUp()
     {
         // DocView::Format -> View_OnMaxScrollChanged (sfr_gfx_03f.cpp:1050): the field sends scroll, the bar reads the new range

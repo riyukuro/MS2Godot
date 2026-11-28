@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// jump pressed in the motion's input window leaves the attack for the walk or the jump from its "combo" / "selfcombo" key
 /// or its end, with the attack key let go. Before, the own attack always played to its end.
 /// </summary>
+[DataFixture]
 public class SkillSwingCancelTests
 {
     static readonly Vector2 Forward = new(0, 1);
@@ -136,12 +137,12 @@ public class SkillSwingCancelTests
     /// "combo" and its selfInputCombo key at 0.5, "selfcombo" at 0.7 in both data sets). A move or a jump before 0.3 is not
     /// kept; one in the window cuts the attack at the "combo" key, and so does another skill pressed in it. The Teleport (10300081, immediateActive 1) chains at any
     /// time, before the window too (FUN_1417eed70 / FUN_1417ef4a0).</summary>
-    [TestCase("MS2_GMS2_DATA")]
-    [TestCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
+    [GameData]
     public void TheMagicClawIsCutAfterItsInputKeyOnly(string env)
     {
-        var d = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore(env + " is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var t = GameTables.Shared(packs, "en").Skills.Skills;
         var s = t.GetSkillData(10300001);

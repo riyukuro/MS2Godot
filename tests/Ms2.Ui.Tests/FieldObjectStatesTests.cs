@@ -9,6 +9,7 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
+[DataFixture]
 public class FieldObjectStatesTests
 {
     [Test]
@@ -49,13 +50,13 @@ public class FieldObjectStatesTests
 
     static FieldMap Field(string xblock)
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new Ms2.Formats.Pack.PackSet(d);
         return FieldMap.Load(packs, new Ms2.Formats.World.FlatLibrary(packs), xblock);
     }
 
     [Test]
+    [GameData]
     public void TheFieldsBreakablesBecomeMarkersUnderTheirLowercasedIdsAtStateTwo()
     {
         // worldservice_1.cpp:6757-6768: every entity of model "MS2Breakable" (0xd3b04f05) through vfunc_1(entity, 2)
@@ -80,6 +81,7 @@ public class FieldObjectStatesTests
     }
 
     [Test]
+    [GameData]
     public void ABreakableAtStateFourIsHiddenAndShownAgainByARegen()
     {
         // SetState (breakableobject.cpp:270-343): state 4 -> FUN_140ae07d0(0) (the fade out); 5 -> FUN_140ae07d0(1); 1 leaves it
@@ -101,6 +103,7 @@ public class FieldObjectStatesTests
     }
 
     [Test]
+    [GameData]
     public void UpdatesAfterAFieldEnterWaitForTheFieldsMarkers()
     {
         // the client reads OnBreakable after its field load (worldservice_1.cpp:6757-6768) made the markers; a held update
@@ -119,6 +122,7 @@ public class FieldObjectStatesTests
     static LiftableUpdate List(params LiftableEntry[] e) => new(LiftableUpdate.ModeList, e);
 
     [Test]
+    [GameData]
     public void TheFieldsLiftsAreAttachedWithTheirKindRangeAndPosition()
     {
         // worldservice_1.cpp:6771-6786: every entity of model "MS2Liftable" (0x32767dd), kind = "ItemStackCount" (0x3773e9e0);
@@ -146,6 +150,7 @@ public class FieldObjectStatesTests
     }
 
     [Test]
+    [GameData]
     public void LiftUpdatesAfterAFieldEnterWaitForTheFieldsLifts()
     {
         // OnLiftable's list (scenestategame.cpp:11941-11991) runs on the lifts the field load made; read before them it would
@@ -677,6 +682,7 @@ public class FieldObjectStatesTests
     }
 
     [Test]
+    [GameData]
     public void TheFieldsTargetBoxesAreAttachedNewestFirstAmongEqualIds()
     {
         // worldservice_1.cpp:6788-6801: every "MS2LiftableTargetBox" entity goes into the CRBMultiMap m_540 by its id; ATL's

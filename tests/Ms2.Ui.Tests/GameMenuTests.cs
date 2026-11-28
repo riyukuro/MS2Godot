@@ -8,17 +8,19 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The game menu (uigamemenudialog) run by its own ActionScript with UIGameMenuDialog's C++ side (needs MS2_DATA).</summary>
+[DataFixture]
 public partial class GameMenuTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -59,6 +61,7 @@ public partial class GameMenuTests
     }
 
     [Test]
+    [GameData]
     public void TableHasTheKrGameSet()
     {
         var t = GameMenuTable.Load(Packs(), FeatureOn);
@@ -74,6 +77,7 @@ public partial class GameMenuTests
     }
 
     [Test]
+    [GameData]
     public void EntriesAreBuiltByTheMovie()
     {
         var (h, c) = Load();
@@ -106,6 +110,7 @@ public partial class GameMenuTests
     }
 
     [Test]
+    [GameData]
     public void ClickingAnEntryTogglesItsDialog()
     {
         var (h, c) = Load();
@@ -150,6 +155,7 @@ public partial class GameMenuTests
     }
 
     [Test]
+    [GameData]
     public void TheAgreementReminderRaisesTheOptionEntrysRedCircle()
     {
         var (h, c) = Load();
@@ -178,6 +184,7 @@ public partial class GameMenuTests
     }
 
     [Test]
+    [GameData]
     public void HasSeesTheMoviesOwnMethodsOnly()
     {
         var (h, c) = Load();
@@ -200,6 +207,7 @@ public partial class GameMenuTests
         System.Xml.Linq.XDocument.Parse("<ms2><ability id='10' categoryID='1' requireLevel='50'/></ms2>"), _ => true, k => k);
 
     [Test]
+    [GameData]
     public void AbilityStateSetAfterTheBuildRaisesTheMark()
     {
         var model = LevelSixty();
@@ -215,6 +223,7 @@ public partial class GameMenuTests
     }
 
     [Test]
+    [GameData]
     public void TheOpenQuestsRewardRaisesTheMark()
     {
         var model = LevelSixty();
@@ -231,6 +240,7 @@ public partial class GameMenuTests
     }
 
     [Test]
+    [GameData]
     public void TheRewardRecountsTheLearningQuestOnlyWithALocalPlayer()
     {
         var model = NewModel();
@@ -251,6 +261,7 @@ public partial class GameMenuTests
     /// load, the old order) the first RefreshMenu has no player, lists no entry 54, and nothing later refreshes it.
     /// </summary>
     [Test]
+    [GameData]
     public void TheMenuOpensWithTheLocalPlayerSoItsFirstBuildListsTheJobChange()
     {
         bool player = false;

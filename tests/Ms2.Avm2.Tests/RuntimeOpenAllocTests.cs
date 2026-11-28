@@ -12,6 +12,7 @@ namespace Ms2.Avm2.Tests;
 /// are loaded. These count what that costs on its own, after the per-process caches are warm: the bytes and time of a new
 /// runtime with the flash classes, and of a second open of a dialog movie (the first one fills the caches).
 /// </summary>
+[DataFixture]
 public class RuntimeOpenAllocTests
 {
     [Test]
@@ -28,10 +29,10 @@ public class RuntimeOpenAllocTests
     }
 
     [Test]
+    [GameData]
     public void SecondOpenOfADialog()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
         void Open() => src.Open("uiquestdialog", r => r.Budget = 20_000_000);

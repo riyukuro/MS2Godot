@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Net.Tests;
 
 /// <summary>GMS2 Shop: Outbound 0x28 modes 3 (repurchase), 4 (buy), 5 (sell) and Inbound 0x52, checked against the recordings.</summary>
+[DataFixture]
 public class Gms2ShopTests {
     static byte[] Bytes(ShopBuyRequest p, ProtocolProfile profile) { var w = new ByteWriter(); p.Write(w, profile); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
 
@@ -56,9 +57,9 @@ public class Gms2ShopTests {
     }
 
     [Test]
+    [GameData]
     public void EveryRecordedGms2AnswerReadsWhole() {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set: item bodies need the data hooks");
+        var data = DataSets.Dir();
         var all = Gms2Sniffs.Inbound("gms2", 0x52);
         Assert.That(all, Is.Not.Empty);
         var packs = new Ms2.Formats.Pack.PackSet(data);

@@ -7,6 +7,7 @@ namespace Ms2.Quest.Tests;
 
 /// <summary>GMS2 keeps a file per quest (quest/&lt;id&gt;.xml) in place of questdata.xml, with its own reward elements and an account value of 2.
 /// The data tests need MS2_GMS2_DATA.</summary>
+[DataFixture]
 public class Gms2QuestTests
 {
     static QuestData One(string basic, string body)
@@ -52,10 +53,10 @@ public class Gms2QuestTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2QuestFilesLoadAsQuests()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var data = DataSets.Dir();
         var t = QuestTable.Load(new PackSet(data), new[] { "en" }, "NA", _ => true);
         var q = t.Quest(10001172);
         Assert.That(q, Is.Not.Null, "quest/10001172.xml is a quest");
@@ -67,10 +68,10 @@ public class Gms2QuestTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void EveryGms2QuestHasATypeTheLoginListCanCreate()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         var t = QuestTable.Load(packs, new[] { "en" }, "NA", _ => true);
         // the login quest list (OnQuest mode 0x16) skips a record whose quest has no data or a type outside 0-10, and misreads the rest;

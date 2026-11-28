@@ -10,15 +10,16 @@ namespace Ms2.Ui.Tests;
 /// length of one test. Its answers must be the answers without that memo (the reference) on every movie of Resource/Gfx at
 /// every point of a 16 px grid over the stage (a 4 px grid, 28.4 million points, took 13 minutes and matched too).
 /// </summary>
+[DataFixture]
 public class HitTestShapesTests
 {
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
     }
 
@@ -50,6 +51,7 @@ public class HitTestShapesTests
     }
 
     [Test]
+    [GameData]
     public void EveryMovieHitsWhereItDidWithoutTheMemo()
     {
         Packs();
@@ -71,6 +73,7 @@ public class HitTestShapesTests
     }
 
     [Test, Explicit("timing")]
+    [GameData]
     public void Bench()
     {
         Packs();

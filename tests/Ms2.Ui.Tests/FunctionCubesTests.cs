@@ -16,6 +16,7 @@ namespace Ms2.Ui.Tests;
 /// <see cref="CubeCellMap"/>, with the FunctionCube packets as both servers' FunctionCubePacket writers build them (an
 /// InteractCube record is unicode id, i32 state, then the nurturing pet fields for a nest; then u8, 0 Add or 1 Update).
 /// </summary>
+[DataFixture]
 public class FunctionCubesTests
 {
     static ObjectData Obj(string attrs, string inner = "") =>
@@ -257,11 +258,10 @@ public class FunctionCubesTests
     /// its own use reply with its dialog in state 2 and with nothing after the servers' InUse update (state 4); a furniture
     /// cube with the furniture use; then the cell's removal takes the cube away. Prints the counts by kind.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryInstallItemsFunctionCubeIsPlacedSwitchedAndRemoved(string variable)
+    [Test, GameData]
+    public void EveryInstallItemsFunctionCubeIsPlacedSwitchedAndRemoved()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var items = new ItemDataTable(packs);
         var objects = new Dictionary<int, ObjectData>();
         ObjectData ObjectOf(int code) => objects.TryGetValue(code, out var o) ? o : objects[code] = ObjectData.Load(packs, (uint)code);
@@ -314,7 +314,7 @@ public class FunctionCubesTests
             }
             if (!map.RemoveCube(key) || map.Functions.Count != 0) bad.Add($"{id}: not removed");
         }
-        TestContext.Progress.WriteLine($"{variable}: {placed} install items with a function cube ({codes4} of object code 4), " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {placed} install items with a function cube ({codes4} of object code 4), " +
             $"{dialogs} dialog cubes, {furniture} furniture, kinds " + string.Join(" ", kinds.Select(k => $"{k.Key}:{k.Value}")));
         Assert.That(bad, Is.Empty);
         Assert.That(placed, Is.GreaterThan(300));

@@ -11,7 +11,7 @@ namespace Ms2.Ui.Tests;
 /// standing moves into its range. Before the port every live npc stayed shown and the talk reached the server, which drops it
 /// ("quest mask hides it").
 /// </summary>
-[TestFixture]
+[DataFixture]
 public class NpcQuestVisibilityTests
 {
     [Test]
@@ -39,8 +39,7 @@ public class NpcQuestVisibilityTests
 
     static (QuestTable Quests, QuestMaskTable Masks) Load(string env, string locale)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} is not set");
+        var dir = DataSets.Dir();
         if (loaded.TryGetValue(env, out var d)) return d;
         var packs = TestData.Packs(dir);
         var strings = new GameStrings(packs, "en");
@@ -52,8 +51,9 @@ public class NpcQuestVisibilityTests
     /// 10003101 is taken with its kill short of the goal, shown once every goal is met (the complete stage closes the range)
     /// and after the reward; an npc of the field without a table row is never masked.
     /// </summary>
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void TheZealotLeaderShowsOnlyOnceItsQuestGoalsAreMet(string env, string locale)
     {
         var (quests, masks) = Load(env, locale);
@@ -84,8 +84,9 @@ public class NpcQuestVisibilityTests
     /// Every npc mask row of the table: the npc counts as masked only in its own field (HasNpcMaskHere looks up the current
     /// field), and the answer is the table's own check.
     /// </summary>
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void EveryNpcRowIsMaskedInItsOwnFieldOnly(string env, string locale)
     {
         var (_, masks) = Load(env, locale);

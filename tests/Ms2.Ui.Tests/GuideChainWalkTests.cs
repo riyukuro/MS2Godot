@@ -13,6 +13,7 @@ namespace Ms2.Ui.Tests;
 /// chain reaches the tutorial item request and then the server trigger event 251 (the crystal's spawn signal), the two
 /// sends the server waits on in the recordings.
 /// </summary>
+[DataFixture]
 public class GuideChainWalkTests
 {
     sealed class Pane : IGuideEventPane
@@ -60,8 +61,7 @@ public class GuideChainWalkTests
 
     static PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new PackSet(d);
     }
 
@@ -107,6 +107,7 @@ public class GuideChainWalkTests
     [TestCase(70)]
     [TestCase(30)]
     [TestCase(50)]
+    [GameData]
     public void FreshRecordWalksToTheServerTriggerEvent(int job)
     {
         var w = new TutorialWorld(job);

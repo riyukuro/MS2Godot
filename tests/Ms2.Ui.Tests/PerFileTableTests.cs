@@ -10,6 +10,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>GMS2 keeps a file per map and per npc where the KMS tables hold one row each: the rows built from the files have the KMS row's shape.</summary>
+[DataFixture]
 public class PerFileTableTests
 {
     // map/02000001.xml of the GMS2 data, cut to what the shape needs
@@ -51,12 +52,12 @@ public class PerFileTableTests
 
     static PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new PackSet(d);
     }
 
     [Test]
+    [GameData]
     public void TheDataHasAFieldTableOfEitherLayout()
     {
         var packs = Packs();
@@ -123,6 +124,7 @@ public class PerFileTableTests
     }
 
     [Test]
+    [GameData]
     public void TheNpcTableHasRowsInEitherLayout()
     {
         var packs = Packs();
@@ -139,6 +141,7 @@ public class PerFileTableTests
     }
 
     [Test]
+    [GameData]
     public void ThePresetsGiveTheModelsOfTheKmsItemModelFile()
     {
         var packs = Packs();

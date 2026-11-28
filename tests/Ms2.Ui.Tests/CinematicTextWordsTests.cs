@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// reads "If $male:he,female:she$ is still alive": Rw_Gender (reservedwordtable.cpp:803) takes the local player's gender from the
 /// world service, so the pane's translation has to know it (<see cref="ReservedWords.LocalPlayerGender"/>), not only the name.
 /// </summary>
+[DataFixture]
 public class CinematicTextWordsTests
 {
     const string Text = "If $male:he,female:she$ is still alive, $MyPCName$ will return.";
@@ -33,17 +34,15 @@ public class CinematicTextWordsTests
 
     /// <summary>Every trigger string of every data set: each value word the client's value table has (name, gender, particles) is
     /// gone after the replacement with a local player; any other "$word" left is listed, so a word that nothing handles shows.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryTriggerStringsValueWordsAreFilled(string env)
+    [Test, GameData]
+    public void EveryTriggerStringsValueWordsAreFilled()
     {
-        var dir = System.Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore(env + " is not set");
+        var dir = DataSets.Dir();
         var packs = new PackSet(dir);
-        var tables = new GameTables(packs, env == "MS2_DATA" ? "kr" : "en");
+        var tables = new GameTables(packs, DataSets.Var == "MS2_DATA" ? "kr" : "en");
         var rw = tables.ReservedWords;
         string path = new[] { "kr", "en" }.Select(l => $"string/{l}/stringtrigger.xml").FirstOrDefault(p => packs.Exists("Xml", p));
-        Assert.That(path, Is.Not.Null, env);
+        Assert.That(path, Is.Not.Null, DataSets.Var);
         var doc = GameStrings.Parse(packs.Read("Xml", path));
         int withGender = 0, withName = 0, total = 0;
         var left = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -64,7 +63,7 @@ public class CinematicTextWordsTests
                 if (gender == 0) foreach (Match m in Regex.Matches(r, @"\$[A-Za-z0-9]+")) left[m.Value] = left.GetValueOrDefault(m.Value) + 1;
             }
         }
-        TestContext.Out.WriteLine($"{env}: {total} strings, {withGender} with $male/$female, {withName} with $MyPCName; other words left: " +
+        TestContext.Out.WriteLine($"{DataSets.Var}: {total} strings, {withGender} with $male/$female, {withName} with $MyPCName; other words left: " +
             string.Join(", ", left.Select(kv => $"{kv.Key} x{kv.Value}")));
         Assert.That(bad, Is.Empty);
     }

@@ -6,16 +6,17 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The item data table and ASSlot's item path (ItemInfoSlot::vfunc_8 -> ASSlot::FUN_1409c3860) on the KR data
 /// (needs MS2_DATA).</summary>
+[DataFixture]
 public class ItemSlotTests
 {
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
         }
         return packs;
@@ -33,6 +34,7 @@ public class ItemSlotTests
     }
 
     [Test]
+    [GameData]
     public void ItemDataReadsPropertyLimitAndFunction()
     {
         var t = new GameTables(Packs(), "en");
@@ -53,6 +55,7 @@ public class ItemSlotTests
     }
 
     [Test]
+    [GameData]
     public void GenderAndJobLimitsAreTheClients()
     {
         var d = new ItemData();
@@ -71,6 +74,7 @@ public class ItemSlotTests
     }
 
     [Test]
+    [GameData]
     public void BindNewItemSlotHasTheItemAndItsCount()
     {
         var model = NewModel();
@@ -98,6 +102,7 @@ public class ItemSlotTests
     }
 
     [Test]
+    [GameData]
     public void CountIsClampedAndOnlyForStackables()
     {
         var model = NewModel();
@@ -107,6 +112,7 @@ public class ItemSlotTests
     }
 
     [Test]
+    [GameData]
     public void GachaCoinShowsItsBoxSeason()
     {
         // KR: 22201001 is box 1001001's coin; the box shows its season (1) on the icon; its slot icon is a bare name.
@@ -135,6 +141,7 @@ public class ItemSlotTests
     }
 
     [Test]
+    [GameData]
     public void LapenshardPanelFlagsSetDropShadowEnchantAndGradeBg()
     {
         var model = NewModel();
@@ -147,6 +154,7 @@ public class ItemSlotTests
     }
 
     [Test]
+    [GameData]
     public void Flag0x800SetsTheItemsName()
     {
         // asitemslot.cpp:1304: 0x800 SetItemName(CItem::FUN_140527b10), the trade slots' 0x1c81f
@@ -157,6 +165,7 @@ public class ItemSlotTests
     }
 
     [Test]
+    [GameData]
     public void UnportedFlagsThrow()
     {
         var model = NewModel();

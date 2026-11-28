@@ -12,18 +12,21 @@ namespace Ms2.Ui.Tests;
 /// MS2_DATA; the CI's two data sets run it on both regions): the texts the two read, the board movie's tabs and logs, and
 /// the notice movie's banners of every base alliance, shown and drained in order.
 /// </summary>
+[DataFixture]
 public class FameDataTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiModel Model()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -40,6 +43,7 @@ public class FameDataTests
     /// <summary>Every alliance of fame.xml: its name and symbol, and at each grade's first and last point the grade, its name
     /// and the progress (GetGradeByPoint, GetFamePointProgress).</summary>
     [Test]
+    [GameData]
     public void EveryAllianceAndGradeHasItsNameAndProgress()
     {
         Model();
@@ -85,6 +89,7 @@ public class FameDataTests
 
     /// <summary>Every fameLog.xml entry reads its text from string table 67 (stringFameLog) with no raw word left.</summary>
     [Test]
+    [GameData]
     public void EveryFameLogEntryHasItsText()
     {
         var m = Model();
@@ -119,6 +124,7 @@ public class FameDataTests
     /// order, each tab shows its alliance with as many log lines as the alliance has entries.
     /// </summary>
     [Test]
+    [GameData]
     public void TheBoardShowsEveryAllianceWithItsLog()
     {
         var m = Model();
@@ -181,6 +187,7 @@ public class FameDataTests
     /// movie plays it out and onHideComplete shows the next, and after the last the movie unloads.
     /// </summary>
     [Test]
+    [GameData]
     public void EveryAllianceBannerPlaysAndTheQueueDrains()
     {
         var m = Model();

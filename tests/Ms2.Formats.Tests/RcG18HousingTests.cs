@@ -9,9 +9,11 @@ namespace Ms2.Formats.Tests;
 /// trophyLevel="1" interiorLevel="1"&gt; (gms/item/0/00/00000001.xml). KMS table/housing.xml row 50100000 has
 /// categoryIndex="14".
 /// </summary>
+[DataFixture]
 public class RcG18HousingTests
 {
     [Test]
+    [GameData("kms")]
     public void TheKmsHousingTableKeepsItsRow()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -21,9 +23,10 @@ public class RcG18HousingTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2ItemReadsItsOwnHousingRow()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var r = new HousingTable(packs).Get(1);
         Assert.That(r, Is.Not.Null, "gms/item/0/00/00000001.xml <housing>");
         Assert.That(r.Filter, Is.EqualTo(100));

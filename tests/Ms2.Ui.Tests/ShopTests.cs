@@ -11,17 +11,19 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The npc shop (uishopdialog) run by its own ActionScript with UIShopDialog's C++ side (needs MS2_DATA).</summary>
+[DataFixture]
 public class ShopTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -111,6 +113,7 @@ public class ShopTests
     /// id of the gacha box table (both data sets, the gate runs the suite on each) opens with no error, its title carries the coin's
     /// name and the movie shows the coin count with the payment icon tag (uishopdialog.cpp:843-869).</summary>
     [Test]
+    [GameData]
     public void EveryGachaCoinShopOpensWithItsTitleAndCoinCount()
     {
         Packs();
@@ -143,6 +146,7 @@ public class ShopTests
     /// <summary>A shop packet ends in UpdateGachaCoin (@0x141afbd10, uishopdialog.cpp:2120): the movie's coin count follows the
     /// bag. The closed-inventory placement of a coin shop leaves the dialog where it is (vfunc_66 :626-657).</summary>
     [Test]
+    [GameData]
     public void TheGachaShopCoinCountFollowsTheBagAfterAShopPacket()
     {
         Packs();
@@ -181,6 +185,7 @@ public class ShopTests
     /// shop: the coin the break paid out shows in the movie without a shop packet. Only the type 1 result does; the donation dialog's
     /// (type 2) does not, and a shop that stopped following is not touched.</summary>
     [Test]
+    [GameData]
     public void ADismantleResultRefreshesTheOpenGachaShopsCoinCount()
     {
         Packs();
@@ -218,6 +223,7 @@ public class ShopTests
 
     /// <summary>The refresh goes to whatever shop is open and UpdateGachaCoin returns for a shop that is not a gacha shop: nothing is sent.</summary>
     [Test]
+    [GameData]
     public void ADismantleResultLeavesAPlainShopAlone()
     {
         Packs();
@@ -231,6 +237,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void TheShopOpensWhereItsSettingsFilePlacedIt()
     {
         // UIShopDialog::vfunc_52 returns 1 (its drag bar is inside m_dialog), so vfunc_54 reads the saved transform and
@@ -248,6 +255,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void TheCategoryTableNestsTheEquipmentTabs()
     {
         var t = new ShopCategoryTable(Packs()).GetTabs(5);
@@ -269,6 +277,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void ProductsFillTheTabsAndTheFirstCategoryIsListed()
     {
         Packs();
@@ -298,6 +307,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void StarShopItemsListBeforeTheShopsOwnAndAreFoundBySerial()
     {
         Packs();
@@ -343,6 +353,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void BuyingAStarItemOpensTheBillAndQueuesOnePacketPerRow()
     {
         Packs();
@@ -419,6 +430,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void MeratBillPriceFollowsTheSaleEvent()
     {
         // GetSalePrice (:685): a type 2 merat product takes the best running event covering id 0: 400 less 10% = ceil(400 * 9000 / 10000)
@@ -440,6 +452,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void MeratConfirmRefusesWhatTheClientRefuses()
     {
         // payable (FUN_140ebc590): the bill is opened with enough merat, then the purse is emptied before the confirm
@@ -475,6 +488,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void MeratQueueEndsWhenTheSendFailsTheLinkDropsOrTheDialogCloses()
     {
         // a failed send (no game link) finishes the run
@@ -501,6 +515,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void MeratAnswerOfAnotherRowIsIgnoredAndAnOutOfRangeIndexFinishes()
     {
         var (c, _, _, bill, sent, _, boxes) = MeratBill();
@@ -528,6 +543,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void ProductsTheLocalPlayerCannotUseAreMarked()
     {
         Packs();
@@ -555,6 +571,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void ChangingTheCategoryListsItsProducts()
     {
         Packs();
@@ -567,6 +584,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void TheBuyBackTabNeedsNoProducts()
     {
         Packs();
@@ -577,6 +595,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void TheDialogIsCentredByTheShopPanelSize()
     {
         // initShop runs before UIDialog's OnLoadComplete aligns the dialog, so ShopDialogProxy.alignment centres it by the
@@ -605,6 +624,7 @@ public class ShopTests
     [TestCase(9, "export_common_icon_rbmerat", "export_common_icon_merat")]    // kind 9 is ui currency 10
     [TestCase(10, "export_common_icon_redmerat", "export_common_icon_merat")]  // kind 10 is ui currency 9
     [TestCase(4, "export_common_icon_merat", "export_common_icon_merat")]      // kind 4 is the plain merat
+    [GameData]
     public void MeratPriceTextHasTheFeatureIconAndNeverThrows(int kind, string withFeature, string without)
     {
         foreach (bool on in new[] { true, false })
@@ -627,6 +647,7 @@ public class ShopTests
 
     /// <summary>CanPayFee (@0x14134a1d0, unit_141347b10.cpp:597-614): the wallet of the fee's kind against the price as an unsigned amount.</summary>
     [Test]
+    [GameData]
     public void CanPayFeeComparesTheWalletOfTheKindWithTheUnsignedPrice()
     {
         Packs();
@@ -655,6 +676,7 @@ public class ShopTests
     [TestCase(12, 14, "export_common_icon_mentee_token")]
     [TestCase(13, 15, "export_common_icon_star_point")]
     [TestCase(14, 16, "export_common_icon_meso_market_token")]
+    [GameData]
     public void EveryShopCurrencyKindMapsToItsIconAndItsWalletPays(int kind, int currency, string icon)
     {
         Packs();
@@ -697,6 +719,7 @@ public class ShopTests
     /// named tab of it (a tab the client shows) has a name in the category name table, a sub tab list within the XML's own, and a
     /// category list that holds each sub tab's categories (LoadTabs: a parent's grows by its sub tabs').</summary>
     [Test]
+    [GameData]
     public void EveryShopCategoryLoadsTabsWithNamesAndTheirSubTabsCategories()
     {
         var packs = Packs();
@@ -739,6 +762,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void BuySingleItemBelowConfirmPriceSendsImmediatelyWithoutLocalMutation()
     {
         Packs();
@@ -774,6 +798,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void BuyAtOrAboveConfirmPriceAndNonMesoRequireConfirmation()
     {
         Packs();
@@ -811,6 +836,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void BuyStackableItemOpensQuantityBoxAndUpdatesPrice()
     {
         Packs();
@@ -854,6 +880,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void BuyRejectedCasesSendNothingAndMutateNothing()
     {
         Packs();
@@ -915,6 +942,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void SellRejectedAndAcceptedFlowsMatchClientRules()
     {
         Packs();
@@ -1030,6 +1058,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void ResetErrorTimerRolloverAndCloseSendExpectedPackets()
     {
         Packs();
@@ -1088,6 +1117,7 @@ public class ShopTests
     /// the talk end) on the first frame the player is no longer talking (MyPC::FUN_141527e60); a system shop (SortKind above 0) stays,
     /// and so does a shop that is not tied to a talk.</summary>
     [Test]
+    [GameData]
     public void TheShopClosesOnceThePlayerStopsTalking()
     {
         Packs();
@@ -1118,6 +1148,7 @@ public class ShopTests
 
     /// <summary>The close while the player still talks (the close button, Esc) sends the one talk end, as SendNpcTalkMode0 does.</summary>
     [Test]
+    [GameData]
     public void ClosingTheShopWhileTalkingSendsTheTalkEndOnce()
     {
         Packs();
@@ -1135,6 +1166,7 @@ public class ShopTests
     /// answer a frame later the shop must not have opened (and closed again by the per-frame talk check, with a stray talk end),
     /// and the header must still be there when the answer opens it.</summary>
     [Test]
+    [GameData]
     public void TheShopOpensFromTheAnswerEvenWhenItLandsAFrameAfterTheHeader()
     {
         Packs();
@@ -1185,6 +1217,7 @@ public class ShopTests
     /// yet (the first live run of the answer gate lost them: the read threw on the missing model and the shop opened empty). They are
     /// kept, and the dialog built afterwards lists them.</summary>
     [Test]
+    [GameData]
     public void TheItemsReadBeforeTheDialogExistsFillItWhenItOpens()
     {
         Packs();
@@ -1222,6 +1255,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void BuybackTabReceivesAddsRepurchasesAndRemovesProducts()
     {
         Packs();
@@ -1267,6 +1301,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void NewItemsTabRequestsListReceivesNewProductsAndPopulatesRows()
     {
         Packs();
@@ -1308,6 +1343,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void TheInventorysShopCloseLeavesThePurchaseBoxWhichCloseShopCloses()
     {
         // RequestCloseDialog(0x4e3b) runs vfunc_68 -> vfunc_67 only (uidialog.cpp:620, uishopdialog.cpp:661): the buyItem box stays;
@@ -1344,6 +1380,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void RemainingCallbacksAnswerLinkPreviewRecipeEquipUgcConfirmAndCloseShop()
     {
         Packs();
@@ -1463,6 +1500,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void ShopTooltipsIncludeCompareRowsAchieveRequirementAndGachaCoin()
     {
         Packs();
@@ -1484,6 +1522,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void CompareTooltipCarriesShopGuideTextOnItemSide()
     {
         Packs();
@@ -1499,6 +1538,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void BuyProductRequirementGatesRefuseAndAllowMatchingClient()
     {
         Packs();
@@ -1600,6 +1640,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void BindLiveStateWiresGuildFundTagCountSummonedPetPlayingScoreAndGates()
     {
         Packs();
@@ -1674,6 +1715,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void CanPayProductTruncatesTotalToUnsigned32LikeClient()
     {
         Packs();
@@ -1727,6 +1769,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void BindLiveNetworkWiresSendSystemShopOnCloseWithSortKind()
     {
         Packs();
@@ -1749,6 +1792,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void SystemShopPacketOpensShopAndSetsSortKindLikeClient()
     {
         Packs();
@@ -1773,6 +1817,7 @@ public class ShopTests
     }
 
     [Test]
+    [GameData]
     public void ToggleShopTabSendsOpenOrClosesLikeClient()
     {
         Packs();

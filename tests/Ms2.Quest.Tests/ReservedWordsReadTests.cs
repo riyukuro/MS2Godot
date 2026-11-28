@@ -10,6 +10,7 @@ namespace Ms2.Quest.Tests;
 /// The streamed reads of the reserved word tables and of LoadBold's item, npc and dictionary files give what the document
 /// reads (the code before them, kept here as the reference) gave: on synthetic files and on every table of the data.
 /// </summary>
+[DataFixture]
 public class ReservedWordsReadTests
 {
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic;
@@ -166,18 +167,19 @@ public class ReservedWordsReadTests
 
     // ---- the data ---------------------------------------------------------------------------------------------------
 
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return packs ??= new PackSet(d);
     }
 
     static string Text(byte[] b) => Encoding.UTF8.GetString(b).TrimStart('﻿');
 
     [Test]
+    [GameData]
     public void EveryDataTableMatches()
     {
         var p = Packs();
@@ -198,6 +200,7 @@ public class ReservedWordsReadTests
     }
 
     [Test]
+    [GameData("kms")]
     public void EveryItemAndNpcFileMatches()
     {
         // Tests ReservedWords.Rows against KMS multi-row itemdata/*.xml and npcdata/*.xml tables (GMS2 has per-file item/ and npc/ only).
@@ -218,6 +221,7 @@ public class ReservedWordsReadTests
     [TestCase("monsterwebfinder_npc.xml")]
     [TestCase("monsterwebfinder_mob.xml")]
     [TestCase("itemwebfinder.xml")]
+    [GameData]
     public void EveryDictionaryFileMatches(string file)
     {
         var p = Packs();

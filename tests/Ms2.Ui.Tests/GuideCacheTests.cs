@@ -8,6 +8,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The per-install guide cache gives the same tables as the XML.</summary>
 [NonParallelizable]
+[DataFixture]
 public class GuideCacheTests
 {
     static GuideTable Sample()
@@ -72,10 +73,10 @@ public class GuideCacheTests
     }
 
     [Test]
+    [GameData]
     public void CacheMatchesTheXml()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var sw = Stopwatch.StartNew();
         var body = GuideCache.WriteBody(GuideTable.Parse(packs));
@@ -108,10 +109,10 @@ public class GuideCacheTests
     /// <summary>The store's flow over the guide pieces: built at setup (once), read from the cache, another language
     /// another file, =check reads both and reports, =off parses (the GameTables cache test's shape).</summary>
     [Test]
+    [GameData]
     public void TheStoreBuildsReadsAndChecksTheGuidePieces()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var dir = Path.Combine(Path.GetTempPath(), "ms2-guide-store-" + Guid.NewGuid().ToString("N"));
         var store = new Ms2.Formats.Cache.CacheStore(dir);
         var outcomes = new List<Ms2.Formats.Cache.CacheStore.Outcome>();

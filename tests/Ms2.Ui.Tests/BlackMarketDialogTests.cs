@@ -12,6 +12,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>UIBlackMarketDialog and its item pages (BlackMarketDialogController): the buy, cancel and register gates and
 /// their sends, run on the movie uiblackmarketdialog (needs MS2_DATA). Texts are ids, so no language's strings.</summary>
 [NonParallelizable]
+[DataFixture]
 public class BlackMarketDialogTests
 {
     [Test]
@@ -54,8 +55,7 @@ public class BlackMarketDialogTests
         {
             if (packs == null)
             {
-                var d = Environment.GetEnvironmentVariable("MS2_DATA");
-                if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+                var d = DataSets.Dir();
                 packs = TestData.Packs(d);
                 src = TestData.Movies(packs);
                 tables = new GameTables(packs, "en");
@@ -104,6 +104,7 @@ public class BlackMarketDialogTests
         public IEnumerable<BlackMarketBuyRequest> Buys => Sent.OfType<BlackMarketBuyRequest>();
     }
 
+    [GameData]
     [Test]
     public void AShiftClickLinksTheCurrentPagesProductOrTheBagItem()
     {
@@ -151,6 +152,7 @@ public class BlackMarketDialogTests
         Assert.That(linked, Has.Count.EqualTo(2));
     }
 
+    [GameData]
     [Test]
     public void ARightClickWithThePreviewHudOffClearsTheRegisterSlot()
     {
@@ -175,6 +177,7 @@ public class BlackMarketDialogTests
         Assert.That(r.Sent, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void AShiftClickOnASearchRowGoesThroughTheMovie()
     {
@@ -211,6 +214,7 @@ public class BlackMarketDialogTests
         Assert.That(r.Sent.OfType<BlackMarketBuyRequest>(), Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void ABuyIsSentOnceAndTheDialogStaysLockedUntilTheAnswer()
     {
@@ -231,6 +235,7 @@ public class BlackMarketDialogTests
         Assert.That(r.Book.SearchProducts[0].Item.Count, Is.EqualTo(1u), "nothing local changes before the answer");
     }
 
+    [GameData]
     [Test]
     public void RejectedBuysSendNothing()
     {
@@ -257,6 +262,7 @@ public class BlackMarketDialogTests
         Assert.That(r.Boxes, Has.Count.EqualTo(2), "a blocked action shows no box");
     }
 
+    [GameData]
     [Test]
     public void ACountBoxBuysTheCountOfItsTag()
     {
@@ -270,6 +276,7 @@ public class BlackMarketDialogTests
         Assert.That(r.Buys.Select(b => (b.Id, b.Count)), Is.EqualTo(new[] { (1L, 3) }));
     }
 
+    [GameData]
     [Test]
     public void AnErrorAnswerUnlocksThroughItsType()
     {
@@ -295,6 +302,7 @@ public class BlackMarketDialogTests
         Assert.That(r.Book.OwnProducts, Has.Count.EqualTo(1), "an error removes nothing");
     }
 
+    [GameData]
     [Test]
     public void CancelSendsOnlyOnYes()
     {
@@ -313,6 +321,7 @@ public class BlackMarketDialogTests
         Assert.That(r.C.Locked, Is.False);
     }
 
+    [GameData]
     [Test]
     public void RegisterSendsAfterTheTermsYesOnly()
     {
@@ -338,6 +347,7 @@ public class BlackMarketDialogTests
         Assert.That(item.Count, Is.EqualTo(4u), "nothing local changes before the answer");
     }
 
+    [GameData]
     [Test]
     public void ASlotDropAsksForItsReferencePriceOnce()
     {

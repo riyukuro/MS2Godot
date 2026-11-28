@@ -16,6 +16,7 @@ namespace Ms2.Formats.Tests;
 /// place at full weight and in the ambient place times A (A = ms2_ambient). The light forms take the ambient accumulator La
 /// and the diffuse accumulator Ld of <see cref="EffectMesh.Light"/> instead: emissive + ambient x La + diffuse x Ld.
 /// </summary>
+[DataFixture]
 public class EffectLightCensusTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -96,18 +97,16 @@ public class EffectLightCensusTests
     /// <summary>Every effect block's change under a day map (Tria) and the darkest map (02000012_in, by the mean of its ambient
     /// and sun), facing the sun (N.L 1) and side on (N.L 0): the blocks that change by more than 5% by kind and form, darker
     /// or brighter, and the healing spot's MS2StandardMaterial mesh (form 2).</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void HowFarEachBlockMoves(string env)
+    [Test, GameData]
+    public void HowFarEachBlockMoves()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var flats = new FlatLibrary(packs);
         var spec = new NifSpec(NifEnv.NifXml());
         var maps = new[] { FieldLights(packs, flats, FindField(packs, "_tw_tria")), FieldLights(packs, flats, "02000012_in") };
         foreach (var l in maps)
-            TestContext.Out.WriteLine($"{env}: {l.Field} ambient {string.Join(",", l.Ambient.Select(x => x.ToString("0.###")))} sun {string.Join(",", l.Sun.Select(x => x.ToString("0.###")))} sun ambient {string.Join(",", l.SunAmbient.Select(x => x.ToString("0.###")))} dir {l.Dir.X:0.###},{l.Dir.Y:0.###},{l.Dir.Z:0.###}");
+            TestContext.Out.WriteLine($"{DataSets.Var}: {l.Field} ambient {string.Join(",", l.Ambient.Select(x => x.ToString("0.###")))} sun {string.Join(",", l.Sun.Select(x => x.ToString("0.###")))} sun ambient {string.Join(",", l.SunAmbient.Select(x => x.ToString("0.###")))} dir {l.Dir.X:0.###},{l.Dir.Y:0.###},{l.Dir.Z:0.###}");
         var count = new SortedDictionary<string, int>(StringComparer.Ordinal);
         void Add(string k) => count[k] = count.GetValueOrDefault(k) + 1;
         var samples = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -139,13 +138,13 @@ public class EffectLightCensusTests
                         foreach (var ndl in new[] { 1.0, 0.0 })
                         {
                             double ch = Change(em, normals, ndl, l, out double o, out double n);
-                            TestContext.Out.WriteLine($"{env}: healing spot {kind} {em.Mesh.Name} ({em.ActiveMaterial}) {l.Field} N.L {ndl}: {o:0.###} -> {n:0.###} ({ch:P1})");
+                            TestContext.Out.WriteLine($"{DataSets.Var}: healing spot {kind} {em.Mesh.Name} ({em.ActiveMaterial}) {l.Field} N.L {ndl}: {o:0.###} -> {n:0.###} ({ch:P1})");
                         }
             }
         }
-        TestContext.Out.WriteLine($"{env}: {blocks} blocks");
-        foreach (var (k, c) in count) TestContext.Out.WriteLine($"{env}:   {k}: {c}");
-        foreach (var (k, s) in samples) TestContext.Out.WriteLine($"{env}: e.g. {k}: {s}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {blocks} blocks");
+        foreach (var (k, c) in count) TestContext.Out.WriteLine($"{DataSets.Var}:   {k}: {c}");
+        foreach (var (k, s) in samples) TestContext.Out.WriteLine($"{DataSets.Var}: e.g. {k}: {s}");
         Assert.That(blocks, Is.GreaterThan(40000));
         // a form 0 block keeps its old shading under any light
         Assert.That(count.Keys.Where(k => k.StartsWith("mesh form 0") || k.StartsWith("system form 0")).Where(k => k.Contains("> 5%")), Is.Empty);
@@ -153,12 +152,10 @@ public class EffectLightCensusTests
 
     /// <summary>The parts whose &lt;attachInfo useLighting&gt; is false, on both data sets: where the attribute is written and
     /// with what values, the nif parts it turns off, and their blocks by the light form they had (now 0).</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void PartsWithTheLightsOff(string env)
+    [Test, GameData]
+    public void PartsWithTheLightsOff()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var count = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -191,9 +188,9 @@ public class EffectLightCensusTests
             foreach (var m in sc.Meshes) Add($"their mesh blocks, form {m.LightForm} -> 0");
             foreach (var s in sc.Systems) Add($"their system blocks, form {s.Material.LightForm} -> 0");
         }
-        TestContext.Out.WriteLine($"{env}: {xmls} effect xmls, {off.Count} nifs with the lights off");
-        foreach (var (k, c) in count) TestContext.Out.WriteLine($"{env}:   {k}: {c}");
-        foreach (var s in sample) TestContext.Out.WriteLine($"{env}: {s}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {xmls} effect xmls, {off.Count} nifs with the lights off");
+        foreach (var (k, c) in count) TestContext.Out.WriteLine($"{DataSets.Var}:   {k}: {c}");
+        foreach (var s in sample) TestContext.Out.WriteLine($"{DataSets.Var}: {s}");
         Assert.That(xmls, Is.GreaterThan(1000));
         Assert.That(count.Keys.Where(k => k.StartsWith("attribute on") && !k.StartsWith("attribute on <attachInfo>")), Is.Empty, "useLighting is read from <attachInfo> only");
     }

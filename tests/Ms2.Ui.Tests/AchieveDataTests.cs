@@ -13,18 +13,21 @@ namespace Ms2.Ui.Tests;
 /// sets run it on both regions): UIAchieveDialog's movie shows each category's trophies with their progress, and every
 /// reward of every grade gives the notice of its type.
 /// </summary>
+[DataFixture]
 public class AchieveDataTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiModel Model()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -79,6 +82,7 @@ public class AchieveDataTests
     }
 
     [Test]
+    [GameData]
     public void TheTrophyWindowShowsEveryCategoryWithItsTrophiesAndProgress()
     {
         var m = Model();
@@ -151,6 +155,7 @@ public class AchieveDataTests
     /// tooltip. Only the GMS2 data ties colours to trophies; a hand-made palette covers both data sets.
     /// </summary>
     [Test]
+    [GameData]
     public void AColoringTrophyRowListsItsColoursAndTheirTooltips()
     {
         var m = Model();
@@ -224,6 +229,7 @@ public class AchieveDataTests
     /// slot asks for it through its own getTooltipData (getTooltipAchieve, uiachievedialog.cpp:536) and gets the comment too.
     /// </summary>
     [Test]
+    [GameData]
     public void EveryTrophyGradeGivesItsAchieveTooltip()
     {
         var m = Model();
@@ -301,6 +307,7 @@ public class AchieveDataTests
     /// name such as "$map:61000001$ Participant" shows the map's name in the window, the toast and the chat link.
     /// </summary>
     [Test]
+    [GameData]
     public void EveryTrophyNameShowsItsObjectWords()
     {
         var m = Model();
@@ -327,6 +334,7 @@ public class AchieveDataTests
     }
 
     [Test]
+    [GameData]
     public void EveryTrophyClearAndEveryRewardGivesItsNotice()
     {
         var m = Model();
@@ -431,6 +439,7 @@ public class AchieveDataTests
     }
 
     [Test]
+    [GameData]
     public void TheToastAndTheProgressLineReachTheirMovies()
     {
         var m = Model();

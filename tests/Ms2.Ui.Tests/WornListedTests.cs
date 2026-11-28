@@ -7,15 +7,16 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The worn items a list shows (CEquipment::FUN_1411e3000 @0x1411e3000) and the colouring dialog's rows (needs MS2_DATA).</summary>
+[DataFixture]
 public class WornListedTests
 {
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
     static GameTables Tables()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
         }
         return new GameTables(packs, "en");
@@ -27,6 +28,7 @@ public class WornListedTests
     static readonly Func<Item, bool> Any = _ => true;
 
     [Test]
+    [GameData]
     public void TheTopLayerOfASlotIsListedAndTheLayerBelowOnlyWhenTheTopIsUnusable()
     {
         var t = Tables();
@@ -38,6 +40,7 @@ public class WornListedTests
     }
 
     [Test]
+    [GameData]
     public void BothHandsAreListedAndATwoHandedItemInTheLeftSlotIsNot()
     {
         var t = Tables();
@@ -49,6 +52,7 @@ public class WornListedTests
     }
 
     [Test]
+    [GameData]
     public void AMissMatchTaggedItemIsSkippedUnlessTheWearerIsAClone()
     {
         var t = Tables();
@@ -60,6 +64,7 @@ public class WornListedTests
     }
 
     [Test]
+    [GameData]
     public void NoHandItemsMeansNothingIsTagged()
     {
         var t = Tables();
@@ -68,6 +73,7 @@ public class WornListedTests
     }
 
     [Test]
+    [GameData]
     public void FitsFollowsTheGenderAndTheWeaponCategory()
     {
         var t = Tables();
@@ -82,6 +88,7 @@ public class WornListedTests
     }
 
     [Test]
+    [GameData]
     public void TheColouringRowsNeedTheModelTextureTestAndOnlyCustomizableItemsPass()
     {
         var t = Tables();
@@ -102,6 +109,7 @@ public class WornListedTests
     }
 
     [Test]
+    [GameData]
     public void TheAvatarColourItemIsACustomizeKind()
     {
         var t = Tables();

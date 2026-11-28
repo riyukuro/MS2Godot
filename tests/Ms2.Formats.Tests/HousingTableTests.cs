@@ -9,6 +9,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>CItemDataTable::LoadHousing (@0x14055b030), ItemHousing::LoadElement (@0x140548fe0) and CPriceTable::LoadHousing
 /// (@0x140738e60) / GetHousing (@0x140738d40).</summary>
+[DataFixture]
 public class HousingTableTests
 {
     static XDocument X(string s) => XDocument.Parse(s);
@@ -62,10 +63,10 @@ public class HousingTableTests
     }
 
     [Test]
+    [GameData]
     public void TheDataHasHousingRowsAndPrices()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         // the KMS data's housing table, or (GMS2) one file per item with its own <housing>
         Assert.That(HousingTable.EntryOf(packs, HousingTable.HousingFile) != null || PerItemFiles.Index(packs).Count > 0, Is.True);
@@ -84,10 +85,10 @@ public class HousingTableTests
     /// and price; an id without a file has none. Before, the table was empty on this data.
     /// </summary>
     [Test]
+    [GameData("gms2")]
     public void EveryGms2ItemFileGivesItsHousingRow()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_GMS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         Assert.That(HousingTable.EntryOf(packs, HousingTable.HousingFile), Is.Null, "the GMS2 data has no housing table");
         var t = new HousingTable(packs);

@@ -10,18 +10,20 @@ namespace Ms2.Quest.Tests;
 /// the bytes picks the files the decoded text did, and the reserved word tables shared from the quest table are the ones
 /// FieldMissions reads itself.
 /// </summary>
+[DataFixture]
 public class FieldMissionsReadTests
 {
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return packs ??= new PackSet(d);
     }
 
     [Test]
+    [GameData]
     public void TheByteMarkerPicksTheFilesTheTextDid()
     {
         var p = Packs();
@@ -41,6 +43,7 @@ public class FieldMissionsReadTests
     }
 
     [Test]
+    [GameData]
     public void SharedTablesAreTheOnesItReads()
     {
         var p = Packs();

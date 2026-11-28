@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>The NiAlphaController a mesh's NiMaterialProperty carries (NifModel ReadAlphaController).</summary>
+[DataFixture]
 public class AlphaAnimTests
 {
     const string Archive = "Resource/Model/Map";
@@ -17,6 +18,7 @@ public class AlphaAnimTests
     /// flash to 1 at 0.13 s and back to 0 by 0.33 s. Its body meshes have no controller.
     /// </summary>
     [Test]
+    [GameData]
     public void WorkstonePlaneFlashes()
     {
         var (packs, spec) = Env();
@@ -40,6 +42,7 @@ public class AlphaAnimTests
 
     /// <summary>The bank's glass sweep: alpha 0 between two 0.6 flashes, at 1.77 s and 3.5 s of a 4.33 s loop.</summary>
     [Test]
+    [GameData]
     public void BankSweepFlashesTwice()
     {
         var (packs, spec) = Env();
@@ -52,6 +55,7 @@ public class AlphaAnimTests
 
     /// <summary>The library's sphere has an alpha property but no alpha controller.</summary>
     [Test]
+    [GameData]
     public void LibrarySphereHasNoController()
     {
         var (packs, spec) = Env();

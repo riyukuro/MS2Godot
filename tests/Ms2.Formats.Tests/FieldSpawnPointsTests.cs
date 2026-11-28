@@ -9,6 +9,7 @@ namespace Ms2.Formats.Tests;
 /// FieldSpawnPoints against WorldService::FUN_141bcfff0 (worldservice_1.cpp:5872-5897), on made-up entities and on every spawn
 /// point of the field data.
 /// </summary>
+[DataFixture]
 public class FieldSpawnPointsTests
 {
     static readonly FlatModel PointFlat = new()
@@ -52,9 +53,9 @@ public class FieldSpawnPointsTests
         Assert.That(points.Count, Is.EqualTo(4));
     }
 
-    [Test] public void KmsSpawnPoints() => Sweep("MS2_DATA");
-    [Test] public void Gms2SpawnPoints() => Sweep("MS2_GMS2_DATA");
-    [Test] public void KmsDevSpawnPoints() => Sweep("MS2_KMS2_DEV_DATA");
+    [Test] [GameData("kms")] public void KmsSpawnPoints() => Sweep("MS2_DATA");
+    [Test] [GameData("gms2")] public void Gms2SpawnPoints() => Sweep("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void KmsDevSpawnPoints() => Sweep("MS2_KMS2_DEV_DATA");
 
     /// <summary>
     /// Every spawn point of every field (the EventSpawnPointNPC entities of each xblock): its id and sequence as the spawn state
@@ -63,8 +64,7 @@ public class FieldSpawnPointsTests
     /// </summary>
     static void Sweep(string variable)
     {
-        string data = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore($"{variable} not set");
+        string data = DataSets.DirOf(variable);
         using var packs = new PackSet(data);
         var flats = new FlatLibrary(packs);
         var npcs = new NpcTable(packs);

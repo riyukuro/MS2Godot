@@ -23,12 +23,12 @@ namespace Ms2.Ui.Tests;
 /// RevivalWiring, the wiring the game uses.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class RevivalDataSweepTests
 {
     static PackSet Packs(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         return new PackSet(d);
     }
 
@@ -75,11 +75,10 @@ public class RevivalDataSweepTests
         public void Clear() { Sent.Clear(); Notices.Clear(); Boxes.Clear(); }
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryFieldGivesTheClientsRevivalDialog(string variable)
+    [Test, GameData]
+    public void EveryFieldGivesTheClientsRevivalDialog()
     {
-        using var packs = Packs(variable);
+        using var packs = Packs(DataSets.Var);
         var doc = FieldData.Document(packs);
         var rows = new Dictionary<int, XElement>();
         foreach (var fd in doc.Root!.Elements("fieldData"))
@@ -152,7 +151,7 @@ public class RevivalDataSweepTests
                 Check($"the paid button ({used} meso revives used)", got, paid);
             }
         }
-        TestContext.Progress.WriteLine($"{variable}: {rows.Count} fields, {problems.Count} differences; return elsewhere {elsewhere}, " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {rows.Count} fields, {problems.Count} differences; return elsewhere {elsewhere}, " +
             $"deathPenalty 0 {noPenalty}, doNotRevivalHere {noHere}, infinityMeratRevival 0 {meratLimited}, home (mapType 3) {home}, auto revival {auto}");
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(40)));
     }
@@ -160,13 +159,12 @@ public class RevivalDataSweepTests
     /// <summary>A room's revival limits as the client loads them: XmlGetAttr of a bool (QueryBoolAttribute) and of an unsigned.</summary>
     sealed record ClientRoom(bool LimitMeso, bool LimitMerat, uint Revivals);
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryDungeonRoomGivesTheClientsRevivalLimits(string variable)
+    [Test, GameData]
+    public void EveryDungeonRoomGivesTheClientsRevivalLimits()
     {
-        using var packs = Packs(variable);
+        using var packs = Packs(DataSets.Var);
         var entry = DungeonRooms.EntryOf(e => packs.Exists(DungeonRooms.Archive, e));
-        if (entry == null) Assert.Ignore($"{variable}: no dungeonroom.xml");
+        if (entry == null) Assert.Ignore($"{DataSets.Var}: no dungeonroom.xml");
         bool Available(XElement e) => FeatureElements.IsAvailable(packs, e);
         var rooms = DungeonRooms.Load(packs, Available);
         var want = new Dictionary<int, ClientRoom>();
@@ -218,7 +216,7 @@ public class RevivalDataSweepTests
                 if (first != firstWant) problems.Add($"room {id} used {used}: the first button gives {first}, the client's {firstWant}");
             }
         }
-        TestContext.Progress.WriteLine($"{variable}: {want.Count} rooms, {problems.Count} differences; revival limit {limited}, " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {want.Count} rooms, {problems.Count} differences; revival limit {limited}, " +
             $"limitMesoRevival {noMeso}, limitMeratRevival {noMerat}");
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(40)));
     }

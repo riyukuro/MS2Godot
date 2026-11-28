@@ -9,6 +9,7 @@ namespace Ms2.Net.Tests;
 /// The motion's tag effects (SkillMotionData::m_mapTagEffects, skillleveldata.cpp:1180-1188) and StateSkill::TextKeyEvent's
 /// test before it plays one (stateskill.cpp:792-834).
 /// </summary>
+[DataFixture]
 public class SkillTagEffectsTests {
     [Test] public void TheTagListSplitsLikeTheClient() {
         // CString::Tokenize on "," then "=", empty tokens skipped; only a two-part token maps; a later key replaces an earlier one
@@ -59,10 +60,9 @@ public class SkillTagEffectsTests {
         Assert.That(sum, Is.GreaterThan(0));
     }
 
-    [Test] public void TheGms2AndKmsBasicAttackNamesItsCastEffect() {
+    [Test] [GameData] public void TheGms2AndKmsBasicAttackNamesItsCastEffect() {
         // skill 1 (the bare-hand attack) motion 0: strTagEffects "e0=CH/Weapon/Hand/Eff_Hand_Attack01_Cast_01.xml"
-        string data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set (skill data)");
+        string data = DataSets.Dir();
         var m = new SkillTable(PackSet.Shared(data)).Motion(1, 1, 0);
         Assert.That(m?.TagEffects, Is.EqualTo(new Dictionary<string, string> { ["e0"] = "CH/Weapon/Hand/Eff_Hand_Attack01_Cast_01.xml" }));
     }

@@ -13,6 +13,7 @@ namespace Ms2.Formats.Tests;
 /// direction zero and up direction +Z: the client draws them as fixed upright planes facing the file's X axis. The effect
 /// runtime drew every aligned system as a camera-facing quad stretched along the velocity, so the flames' clamped texture
 /// showed its square edges from every side.</summary>
+[DataFixture]
 public class AlignedQuadTests
 {
     const float Eps = 1e-5f;
@@ -21,6 +22,7 @@ public class AlignedQuadTests
         Assert.That(Vector3.Distance(a, b), Is.LessThan(1e-4f), $"{what}: {a} vs {b}");
 
     [Test]
+    [GameData]
     public void RecoveryFlamesAreFixedUprightPlanes()
     {
         var (packs, spec) = NifEnv.Open();
@@ -103,12 +105,10 @@ public class AlignedQuadTests
 
     /// <summary>Every aligned system of every effect and map nif, both data sets: the alignment methods are ones the kernels
     /// take (ALIGN_LOCAL_FIXED, ALIGN_LOCAL_POSITION, ALIGN_LOCAL_VELOCITY, ALIGN_CAMERA) and the counts per shape.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryAlignedSystemHasAKernel(string env)
+    [Test, GameData]
+    public void EveryAlignedSystemHasAKernel()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var marker = Encoding.ASCII.GetBytes("NiPSAlignedQuadGenerator");
@@ -139,7 +139,7 @@ public class AlignedQuadTests
                     shapes[key] = shapes.GetValueOrDefault(key) + 1;
                 }
             }
-        TestContext.Out.WriteLine($"{env}: {nifs} nifs with aligned quads, {systems} aligned systems; {speedScaled} speed scaled, "
+        TestContext.Out.WriteLine($"{DataSets.Var}: {nifs} nifs with aligned quads, {systems} aligned systems; {speedScaled} speed scaled, "
             + $"{centered} with a pivot, {refused} refused by the generator");
         foreach (var (k, c) in shapes.OrderByDescending(p => p.Value)) TestContext.Out.WriteLine($"  {c,5} {k}");
         foreach (var x in bad.Take(40)) TestContext.Out.WriteLine("  " + x);
@@ -148,6 +148,7 @@ public class AlignedQuadTests
     }
 
     [Test]
+    [GameData]
     public void FireSheetIsRead()
     {
         // bg/common/eff_bg_fire_a.nif PArray02: an aligned system with Has Animated Textures, its generator a 4 x 2 sheet
@@ -200,12 +201,10 @@ public class AlignedQuadTests
 
     /// <summary>Every particle system of every effect and map nif, both data sets: the texture animation fields and what
     /// the kernel does with them.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryAnimatedTextureSystem(string env)
+    [Test, GameData]
+    public void EveryAnimatedTextureSystem()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var marker = Encoding.ASCII.GetBytes("NiPSParticleSystem");
@@ -238,7 +237,7 @@ public class AlignedQuadTests
                                      + $"time {d.InitialTime}-{d.FinalTime}{(d.PingPong ? " pingpong" : "")}{(d.UVScrolling ? " scroll" : "")}");
                 }
             }
-        TestContext.Out.WriteLine($"{env}: {nifs} nifs with particles, {systems} systems; {animated} aligned with animated textures ({flipping} with frames, "
+        TestContext.Out.WriteLine($"{DataSets.Var}: {nifs} nifs with particles, {systems} systems; {animated} aligned with animated textures ({flipping} with frames, "
             + $"{pingPong} ping pong, {scrolling} uv scrolling, {varied} with a variation, {zeroSpan} with initial = final time, {badGrid} with a zero grid); "
             + $"{animatedFacing} facing systems with the flag (no texture kernel)");
         foreach (var x in examples) TestContext.Out.WriteLine("  " + x);

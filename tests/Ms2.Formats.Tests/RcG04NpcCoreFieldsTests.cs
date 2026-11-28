@@ -11,12 +11,14 @@ namespace Ms2.Formats.Tests;
 /// talkAni 1, hitImmune 99, npcAttackGroup 1, regenEffect BG/Common/Eff_Test_Regen.xml, corpse hitAble 0,
 /// lookAtMyPCWhenTalking 0, useTalkMotion 1) and kms/npcdata/220.xml (the same values on &lt;model&gt;).
 /// </summary>
+[DataFixture]
 public class RcG04NpcCoreFieldsTests
 {
     [Test]
+    [GameData]
     public void TheKmsNpcKeepsItsModelShadowAndSpeeds()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var r = new NpcTable(packs).Find(22000052);
         Assert.That(r, Is.Not.Null, "kms/npcdata/220.xml npc 22000052");
         Assert.That((r.ShadowScale, r.WalkSpeed, r.RunSpeed, r.RotationSpeed), Is.EqualTo((380f, 250f, 500f, 720f)));
@@ -24,9 +26,10 @@ public class RcG04NpcCoreFieldsTests
 
     // the turn cap: 0 makes NpcLayer.Turn leave the npc at its spawn yaw whatever the sync blocks say
     [Test]
+    [GameData("gms2")]
     public void TheGms2NpcReadsShadowAndSpeeds()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var t = new NpcTable(packs);
         var r = t.Find(22000052);
         Assert.That(r, Is.Not.Null, "gms/npc/22/00/22000052.xml npc 22000052");
@@ -38,11 +41,12 @@ public class RcG04NpcCoreFieldsTests
     }
 
     // the talk look: GMS2's <lookattarget> and the KMS row's environment attributes give the same values
-    [TestCase("MS2_GMS2_DATA")]
-    [TestCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
+    [GameData]
     public void TheNpcReadsItsTalkLook(string data)
     {
-        using var packs = new PackSet(RcGap.Data(data));
+        using var packs = new PackSet(DataSets.Dir());
         var t = new NpcTable(packs);
         var r = t.Find(22000052);
         Assert.That(r, Is.Not.Null, "npc 22000052");
@@ -53,13 +57,13 @@ public class RcG04NpcCoreFieldsTests
     }
 
     // the spawn effect: environment regenEffect, which StateSpawn plays when the spawn state shows the npc (statespawn.cpp:114-127)
-    [TestCase("MS2_GMS2_DATA")]
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_KMS2_DEV_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_KMS2_DEV_DATA")]
+    [GameData]
     public void TheNpcReadsItsRegenEffect(string data)
     {
-        if (string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable(data))) Assert.Ignore($"{data} not set");
-        using var packs = new PackSet(RcGap.Data(data));
+        using var packs = new PackSet(DataSets.DirOf(data));
         var t = new NpcTable(packs);
         Assert.That(t.Find(22000052)?.RegenEffect, Is.EqualTo("BG/Common/Eff_Test_Regen.xml"));
         var with = t.Rows.Where(n => !string.IsNullOrEmpty(n.RegenEffect)).ToList();
@@ -75,11 +79,12 @@ public class RcG04NpcCoreFieldsTests
 
     // CNpcData::LoadXml (@0x1406cae60, npcdata.cpp:1448-1563): the groups, hitImmune, rotationDisabled and talkAni off the
     // environment (GMS2: its <basic>), the distances off <distance> as floats, hitAble off <corpse>
-    [TestCase("MS2_GMS2_DATA")]
-    [TestCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
+    [GameData]
     public void TheNpcReadsItsSightCorpseGroupsAndTalk(string data)
     {
-        using var packs = new PackSet(RcGap.Data(data));
+        using var packs = new PackSet(DataSets.Dir());
         var t = new NpcTable(packs);
         var r = t.Find(22000052);
         Assert.That(r, Is.Not.Null, "npc 22000052");

@@ -4,15 +4,16 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
-[NonParallelizable]   // reads the process-wide PackSet counters and runs its own parallel loop
+[DataFixture]
+[NonParallelizable]   // reads the process-wide PackSet counters and runs its own parallel loop (about 4 GB on the GMS2 data)
 public class PackReadTests
 {
     /// <summary>PackSet.Read takes its own cheaper route to an entry's bytes; they must equal the package reader's.</summary>
     [Test]
+    [GameData]
     public void ReadMatchesThePackageReaderByteForByte()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         var rnd = new Random(7);
         int checkedEntries = 0;
@@ -53,10 +54,10 @@ public class PackReadTests
     /// <summary>The platform-AES route (and <see cref="PackSet.OpenRead"/>'s streamed inflate) against the package reader over
     /// 5000+ entries of every archive under the data folder.</summary>
     [Test]
+    [GameData]
     public void PlatformAesMatchesThePackageReaderOverEveryArchive()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         // the counters are static and other tests read through PackSet too: this test checks only what its own reads add
         // (the fixture is NonParallelizable, so no other fixture reads meanwhile)
@@ -113,10 +114,10 @@ public class PackReadTests
     /// <summary>An entry the platform-AES route turns down before its in-place decode (not an AES flag, no key) still holds
     /// the bytes as read, so the package's decrypt runs on them without a second read from the archive file.</summary>
     [Test]
+    [GameData]
     public void AMissBeforeTheDecodeReadsTheEntryOnce()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         var name = packs.List("Xml").OrderBy(n => n, StringComparer.Ordinal)
             .First(n => packs.EntryOf("Xml", n) is { } e && ((uint)e.BufferFlag & 0xff000000) != 0xff000000 && ((uint)e.BufferFlag & 9) == 9
@@ -137,10 +138,10 @@ public class PackReadTests
     /// the AES keystream is made a chunk at a time, so no array as large as the entry is made besides the read buffer and the
     /// result (the streamed read: the read buffer only).</summary>
     [Test]
+    [GameData]
     public void ALargeEntryReadAllocatesTheEncodedBytesAndTheOutputOnly()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         int checkedEntries = 0;
         var piece = new byte[4096];
@@ -176,10 +177,10 @@ public class PackReadTests
 
     /// <summary>Archives opened side by side by Prefetch (and by reads from several threads at once) hold the same entries and bytes as opened one by one.</summary>
     [Test]
+    [GameData]
     public void ArchivesOpenedSideBySideReadTheSameAsOneByOne()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var names = new[] { "Resource/Exported", "Resource/Model/Map", "Resource/Model/Effect", "Resource/Model/Npc", "Resource/Image", "Xml" }
             .Where(n => File.Exists(Path.Combine(data, n + ".m2d"))).ToArray();
         Assert.That(names, Is.Not.Empty);

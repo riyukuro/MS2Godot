@@ -6,16 +6,17 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The Meret, MeretUse and CurrencyToken receives (CSceneStateGame::OnMeret :7025, OnMeretUse :7053, OnCurrencyToken :7094; needs MS2_DATA).</summary>
+[DataFixture]
 public class CurrencyFeedTests
 {
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static UiModel NewModel()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
         }
         return new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
@@ -45,6 +46,7 @@ public class CurrencyFeedTests
     }
 
     [Test]
+    [GameData]
     public void MeretGainStoresWalletPlaysSoundAndShowsNotice()
     {
         var (feed, model, seen) = Make();
@@ -60,6 +62,7 @@ public class CurrencyFeedTests
     }
 
     [Test]
+    [GameData]
     public void MeretSpendPlaysUseSoundAndOptionalMessage()
     {
         var (feed, model, seen) = Make();
@@ -77,6 +80,7 @@ public class CurrencyFeedTests
     }
 
     [Test]
+    [GameData]
     public void MeretWithoutDeltaOnlyRefreshes()
     {
         var (feed, _, seen) = Make();
@@ -87,6 +91,7 @@ public class CurrencyFeedTests
     }
 
     [Test]
+    [GameData]
     public void MeretUseSetsRedBalance()
     {
         var (feed, model, seen) = Make();
@@ -101,6 +106,7 @@ public class CurrencyFeedTests
     }
 
     [TestCase(3, 4), TestCase(4, 5), TestCase(5, 6), TestCase(6, 7), TestCase(9, 0xc), TestCase(10, 0xd), TestCase(11, 0xe), TestCase(12, 0xf), TestCase(13, 0x10)]
+    [GameData]
     public void TokenTypeStoresItsCurrency(int type, int currency)
     {
         var (feed, model, seen) = Make();
@@ -111,6 +117,7 @@ public class CurrencyFeedTests
     }
 
     [Test]
+    [GameData]
     public void TokenReceivePostsNotifyChangedTokenMoneyWithTypeAndDelta()
     {
         var (feed, _, _) = Make();
@@ -121,6 +128,7 @@ public class CurrencyFeedTests
     }
 
     [Test]
+    [GameData]
     public void TokenGainAddsATakeLineOfKindSeven()
     {
         var (feed, _, seen) = Make();
@@ -147,6 +155,7 @@ public class CurrencyFeedTests
     }
 
     [Test]
+    [GameData]
     public void OverflowShowsCentreNoticeWithTheItemName()
     {
         var (feed, model, seen) = Make();
@@ -159,6 +168,7 @@ public class CurrencyFeedTests
     }
 
     [Test]
+    [GameData]
     public void NoOverflowShowsNoCentreNotice()
     {
         var (feed, _, seen) = Make();

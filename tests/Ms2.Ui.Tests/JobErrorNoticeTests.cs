@@ -6,6 +6,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The Job packet's mode 3 errors (CSceneStateGame::OnJob, scenestategame.cpp:7537-7565): every error byte against the
 /// client's switch, and every named error's text in the data.</summary>
+[DataFixture]
 public class JobErrorNoticeTests
 {
     /// <summary>The client's switch, line by line (scenestategame.cpp:7544-7562).</summary>
@@ -54,11 +55,10 @@ public class JobErrorNoticeTests
 
     /// <summary>Every error's text in each data set: the named ones but 5 and 11 (s_err_job_privilege, s_err_job_no_home: in no
     /// data set, so the client shows nothing), 18 with its value, the rest the unknown text.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryErrorHasItsTextInTheData(string variable)
+    [Test, GameData]
+    public void EveryErrorHasItsTextInTheData()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var t = new GameTables(packs, "en");
         var empty = new List<int>();
         for (int e = 1; e < 256; e++)

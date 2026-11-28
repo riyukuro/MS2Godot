@@ -7,6 +7,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The create page's category accordion (uicharactercreatedialog, CharacterCreatePage) run by its own
 /// ActionScript (needs MS2_DATA).</summary>
+[DataFixture]
 public class CharacterCreateMoverTests
 {
     /// <summary>A C++ side that answers nothing: the page is driven by the test.</summary>
@@ -24,10 +25,10 @@ public class CharacterCreateMoverTests
     /// matrix, so the rewind puts the dummy back at 0 and the category stays where it was moved to, not twice as far.
     /// </summary>
     [Test]
+    [GameData]
     public void MoverDummyReturnsToItsPlacementOnRewind()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var src = TestData.Movies(packs);
         var c = new Quiet();

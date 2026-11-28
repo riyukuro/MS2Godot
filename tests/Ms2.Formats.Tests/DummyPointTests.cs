@@ -14,6 +14,7 @@ namespace Ms2.Formats.Tests;
 /// as <see cref="DummyWorld.Find(IReadOnlyList{EffectDummy}, string, Xform, string, Func{string, Xform?})"/>'s translate for
 /// every row of the game's dummy tables, and no allocation while the model moves (a miss every frame).
 /// </summary>
+[DataFixture]
 public class DummyPointTests
 {
     static readonly List<EffectDummy> Rows = new()
@@ -48,12 +49,10 @@ public class DummyPointTests
     }
 
     /// <summary>Every row of the default and both player tables, on both data sets, on a moving turned root.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryGameDummyRowGivesFindsTranslate(string env)
+    [Test, GameData]
+    public void EveryGameDummyRowGivesFindsTranslate()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var t = EffectDummyTable.Load(packs);
         int rows = 0;
@@ -63,7 +62,7 @@ public class DummyPointTests
             for (int i = 0; i < 4; i++) SameAsFind(list, "Scene Root", Root(250 * i, 90 * i + 13), $"{name} walk {i}");
             rows += list.Count;
         }
-        TestContext.Out.WriteLine($"{env}: {rows} rows x 4 poses");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {rows} rows x 4 poses");
     }
 
     [Test]

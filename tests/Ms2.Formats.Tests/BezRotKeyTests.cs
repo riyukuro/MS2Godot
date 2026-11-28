@@ -9,6 +9,7 @@ namespace Ms2.Formats.Tests;
 /// Bezier quaternion keys (NiTransformData Rotation Type 2, NiBezRotKey). Before, the channel threw "rotation key type 2"
 /// and the whole effect failed to load (an npc die and skill effects).
 /// </summary>
+[DataFixture]
 public class BezRotKeyTests
 {
     static readonly string[] Files =
@@ -36,6 +37,7 @@ public class BezRotKeyTests
     static double Angle(Quat a, Quat b) => 2 * Math.Acos(Math.Min(1, Math.Abs(a.Normalized().Dot(b.Normalized()))));
 
     [Test]
+    [GameData]
     public void TheBezierKeyedEffectsLoad()
     {
         var (packs, spec) = NifEnv.Open();
@@ -87,12 +89,10 @@ public class BezRotKeyTests
 
     /// <summary>Every model and animation in both data sets whose transform data has Bezier rotation keys now loads: a .nif
     /// as an effect scene and through its controllers, a .kf as an animation.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryBezierKeyedModelLoads(string env)
+    [Test, GameData]
+    public void EveryBezierKeyedModelLoads()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var key = System.Text.Encoding.ASCII.GetBytes("NiTransformData");
@@ -115,7 +115,7 @@ public class BezRotKeyTests
                 }
                 catch (Exception e) { bad.Add($"{archive}:{entry}: {e.Message}"); }
             }
-        TestContext.Out.WriteLine($"{env}: models with Bezier rotation keys: {files}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: models with Bezier rotation keys: {files}");
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
         Assert.That(files, Is.GreaterThan(0));
     }

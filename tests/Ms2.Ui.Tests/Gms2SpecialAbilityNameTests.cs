@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// (<see cref="Gms2SpecialAbilities.LegacyNameKeys"/>). The item option tables had no rows either, so no ability was a rate
 /// (a 2.6% gem showed "26") and no item option special was found; they now take the stand-in rows with the _r / _v value
 /// texts.</summary>
+[DataFixture]
 public class Gms2SpecialAbilityNameTests
 {
     [Test]
@@ -37,10 +38,10 @@ public class Gms2SpecialAbilityNameTests
     /// <summary>On the GMS2 data: the character window's rate rows (the piercing, range and element damage ones) and every
     /// keyed ability have the text of their common string; before, every name was "".</summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2DataNamesItsAbilities()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         Assume.That(packs.Exists("Xml", "table/specialabilitystringtable.xml"), Is.False, "a pack with the table names them from it");
         var t = new GameTables(packs, "en");
@@ -76,10 +77,10 @@ public class Gms2SpecialAbilityNameTests
     /// with its _r or _v text, and every item option attribute that names a special has that kind's suffix
     /// (&lt;name&gt;_rate_base for a rate); before, no special was a rate and none was found by name.</summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2DataGivesEveryAbilityItsKindAndValueText()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         Assume.That(packs.Exists("Xml", "table/specialabilitystringtable.xml"), Is.False, "a pack with the table reads its rows");
         var t = new GameTables(packs, "en");

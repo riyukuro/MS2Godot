@@ -12,6 +12,7 @@ namespace Ms2.Ui.Tests;
 /// FUN_14145de80 (the tick), FUN_14145ec50 (the flight), FUN_141465b30 (the arrow fill and its send) and FUN_141463fb0
 /// (the end). Client space: z up, rotation z 0 faces -y.
 /// </summary>
+[DataFixture]
 public class OwnArrowMagicTests
 {
     static string Arrow(string arrow, string attack, string children = "") =>
@@ -784,11 +785,11 @@ public class OwnArrowMagicTests
     }
 
     [Test]
+    [GameData]
     public void TheDataNamesTheStarsBall()
     {
         // skill 900021 (the assassin's star attack) attack 0: arrow effect="CH/Weapon/Star/Eff_Star_Attack01_Ball_01.xml"
-        string data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set (skill data)");
+        string data = DataSets.Dir();
         var s = new GameTables(Ms2.Formats.Pack.PackSet.Shared(data), "en").Skills.GetSkillData(900021);
         Assert.That(s?.GetLevelData(1)?.Motions[0].Attacks[0].Arrow.Effect, Is.EqualTo("CH/Weapon/Star/Eff_Star_Attack01_Ball_01.xml"));
     }

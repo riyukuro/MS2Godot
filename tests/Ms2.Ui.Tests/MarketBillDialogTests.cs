@@ -10,16 +10,18 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The merat bill dialog (uimarketbilldialog, UI 0x4f17; needs MS2_DATA): the movie loads with the rows, the sums are
 /// the rows' prices, onClickBuy calls the buy callback once and closes, onClickGiftOk's refusals.</summary>
+[DataFixture]
 public class MarketBillDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -57,6 +59,7 @@ public class MarketBillDialogTests
         }
     }
 
+    [GameData]
     [Test]
     public void TheMovieLoadsWithTheRowsAndTheSumsAreTheirPrices()
     {
@@ -67,6 +70,7 @@ public class MarketBillDialogTests
         Assert.That(r.Host.Child("m_totalFee"), Is.Not.Null);
     }
 
+    [GameData]
     [Test]
     public void ClickBuyCallsTheBuyCallbackOnceAndCloses()
     {
@@ -77,6 +81,7 @@ public class MarketBillDialogTests
         Assert.That(r.C.IsClosed, Is.True);
     }
 
+    [GameData]
     [Test]
     public void ABlockedBuyShowsTheNoticeAndStaysOpen()
     {
@@ -86,6 +91,7 @@ public class MarketBillDialogTests
         Assert.That((r.Bought, r.Notices.Count, r.C.IsClosed), Is.EqualTo((0, 1, false)));
     }
 
+    [GameData]
     [Test]
     public void GiftNeedsAnotherPlayersName()
     {
@@ -99,6 +105,7 @@ public class MarketBillDialogTests
         Assert.That(r.C.IsClosed, Is.True);
     }
 
+    [GameData]
     [Test]
     public void ChangingAnOptionMovesTheSums()
     {

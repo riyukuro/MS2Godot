@@ -9,18 +9,21 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The overhead emoticon (uiemoticon) run by its own ActionScript and fed by EmoticonController (needs MS2_DATA).</summary>
+[DataFixture]
 public class EmoticonTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiModel Model()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -50,6 +53,7 @@ public class EmoticonTests
     static (float, float, float)? At(EmoticonController.Actor _) => (500f, 400f, 0f);
 
     [Test]
+    [GameData]
     public void AnEquipNpcShowsItsKindsMovieOverItsAnchor()
     {
         long now = 10_000;
@@ -81,6 +85,7 @@ public class EmoticonTests
     }
 
     [Test]
+    [GameData]
     public void TheIconNameWinsOverTheKindAndEmptyHidesNothingItSet()
     {
         var c = new EmoticonController();
@@ -100,6 +105,7 @@ public class EmoticonTests
     }
 
     [Test]
+    [GameData]
     public void TheQuestMarkReplacesTheNpcMovieAndEachStateResolves()
     {
         long now = 10_000;
@@ -154,6 +160,7 @@ public class EmoticonTests
     /// the add holds the kind at once.
     /// </summary>
     [Test]
+    [GameData]
     public void BeforeTheActorIsAddedNoAskMakesAnEntity()
     {
         long now = 10_000;
@@ -206,6 +213,7 @@ public class EmoticonTests
     /// scene drops the kind too but keeps a name not yet opened (Entity::vfunc_8).
     /// </summary>
     [Test]
+    [GameData]
     public void TheTalksNameTagIsTheStatusKindUntilAnotherPageIsShown()
     {
         bool inTalk = true;
@@ -245,6 +253,7 @@ public class EmoticonTests
     }
 
     [Test]
+    [GameData]
     public void AReleasedEntityIsPooledForTheNextActor()
     {
         var c = new EmoticonController();
@@ -282,6 +291,7 @@ public class EmoticonTests
     /// symbol (by alliance) of that kind, lower case, as "emoticon_movie_npc_{symbol}" over the npc.
     /// </summary>
     [Test]
+    [GameData]
     public void AnOfficerNpcShowsItsAlliancesSymbol()
     {
         Model();
@@ -338,6 +348,7 @@ public class EmoticonTests
 
     /// <summary>vfunc_6: a PC's emoticon moves by its FUN_141670500 (OffsetPcChatballoon), another actor's by nothing.</summary>
     [Test]
+    [GameData]
     public void APcsEmoticonMovesByItsChatBalloonOffset()
     {
         var c = new EmoticonController { NpcOffset = -30, PcOffset = -45 };

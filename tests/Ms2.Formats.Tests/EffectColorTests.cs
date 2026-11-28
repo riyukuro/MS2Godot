@@ -5,6 +5,7 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
+[DataFixture]
 public class EffectColorTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -13,6 +14,7 @@ public class EffectColorTests
 
     /// <summary>The quest navigator beam has no colour controller: its orange comes from the NiMaterialProperty emissive colour.</summary>
     [Test]
+    [GameData]
     public void QuestBeamColourIsTheEmissiveColour()
     {
         var (packs, spec) = Env();
@@ -26,6 +28,7 @@ public class EffectColorTests
 
     /// <summary>Effects that animate a material colour read it as a rgb curve on the meshes that share the material.</summary>
     [Test]
+    [GameData]
     public void MaterialColorControllersAreRead()
     {
         var (packs, spec) = Env();
@@ -52,6 +55,7 @@ public class EffectColorTests
 
     /// <summary>The arrow's material is all zero (black); what it shows comes from its glow map, which adds on top of the lit colour.</summary>
     [Test]
+    [GameData]
     public void QuestArrowHasAGlowMapAndNoColour()
     {
         var (packs, spec) = Env();

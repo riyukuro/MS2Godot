@@ -9,11 +9,12 @@ namespace Ms2.Ui.Tests;
 /// its PhysX meshes only when the model holds PhysXProp (PropService.cpp:455-458), so <see cref="BreakableObjects.NifPhysX"/>
 /// must answer that for each of them, and the field entities that use them must count among the dropped ones.
 /// </summary>
+[DataFixture]
 public class BreakableNifPhysXCensusTests
 {
     static void Census(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var flats = new FlatLibrary(packs);
         var models = new List<string>();
         var withPhysX = new List<string>();
@@ -33,6 +34,6 @@ public class BreakableNifPhysXCensusTests
         Assert.That(models, Is.Not.Empty);
     }
 
-    [Test] public void EveryKmsBreakableModelKeepsItsNifMeshesOnlyWithPhysXProp() => Census("MS2_DATA");
-    [Test] public void EveryGms2BreakableModelKeepsItsNifMeshesOnlyWithPhysXProp() => Census("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void EveryKmsBreakableModelKeepsItsNifMeshesOnlyWithPhysXProp() => Census("MS2_DATA");
+    [Test] [GameData("gms2")] public void EveryGms2BreakableModelKeepsItsNifMeshesOnlyWithPhysXProp() => Census("MS2_GMS2_DATA");
 }

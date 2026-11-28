@@ -15,16 +15,17 @@ namespace Ms2.Audio.Tests;
 /// "en"; soundservice.cpp:418-434), so the banks are MS2Sound_*_Kor_def.fsb on KMS and MS2Sound_*_en.fsb on GMS2.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class SystemSoundSweepTests
 {
     static readonly int[] JobGroups = { 1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
 
-    [TestCase("MS2_DATA", 0)]
-    [TestCase("MS2_GMS2_DATA", 2)]
+    [DataCase("MS2_DATA", 0)]
+    [DataCase("MS2_GMS2_DATA", 2)]
+    [GameData]
     public void EveryRowResolvesToAWaveInTheVoiceBanks(string variable, int voice)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         var soundDir = Path.Combine(d, "Sound");
         if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {variable}");
         using var packs = new PackSet(d);
@@ -86,12 +87,12 @@ public class SystemSoundSweepTests
     /// <summary>The UI keeps an event's clips (<see cref="SoundLibrary.ResolveEventClips"/>) and picks one per click: over every
     /// row's event, clip i is the clip <see cref="SoundLibrary.ResolveEvent"/> gives when its pick is wave i (name, volume,
     /// loop, category, event), and the count is the event's wave count.</summary>
-    [TestCase("MS2_DATA", 0)]
-    [TestCase("MS2_GMS2_DATA", 2)]
+    [DataCase("MS2_DATA", 0)]
+    [DataCase("MS2_GMS2_DATA", 2)]
+    [GameData]
     public void TheKeptClipsAreTheClipsResolveEventPicks(string variable, int voice)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         var soundDir = Path.Combine(d, "Sound");
         if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {variable}");
         using var packs = new PackSet(d);
@@ -128,12 +129,12 @@ public class SystemSoundSweepTests
         public override int Next(int maxValue) => i;
     }
 
-    [TestCase("MS2_DATA", 0)]
-    [TestCase("MS2_GMS2_DATA", 2)]
+    [DataCase("MS2_DATA", 0)]
+    [DataCase("MS2_GMS2_DATA", 2)]
+    [GameData]
     public void TheBagFullSoundIsTheJobsVoiceOfEachGender(string variable, int voice)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         var soundDir = Path.Combine(d, "Sound");
         if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {variable}");
         using var packs = new PackSet(d);

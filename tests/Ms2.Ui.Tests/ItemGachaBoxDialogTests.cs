@@ -14,17 +14,19 @@ namespace Ms2.Ui.Tests;
 /// movie: its bags, the open checks and their refusals (nothing sent), the use it sends, the coin shop and the result's slots.
 /// No language's strings are compared.
 /// </summary>
+[DataFixture]
 public class ItemGachaBoxDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
     static readonly int[] JobGroups = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -34,6 +36,7 @@ public class ItemGachaBoxDialogTests
         t.Items.Get(id) is { FunctionName: "OpenGachaBox" } d && t.GachaBoxes.HasBox(d.FunctionArgInt(0, 0)));
 
     [Test]
+    [GameData]
     public void EveryGachaItemsMachineListsItsDropsByRankAcrossItsThreeBags()
     {
         Packs();
@@ -131,6 +134,7 @@ public class ItemGachaBoxDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheMachinesBagsHoldTheGachasDropsInTheClientsSlotOrder()
     {
         var r = new Rig(FirstGachaItem());
@@ -156,6 +160,7 @@ public class ItemGachaBoxDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheOpenChecksRefuseWithoutTheItemsAndSendNothing()
     {
         var r = new Rig(FirstGachaItem(false));
@@ -178,6 +183,7 @@ public class ItemGachaBoxDialogTests
     }
 
     [Test]
+    [GameData]
     public void AnOpenSendsTheUseWithItsModeAndAFailedSendClosesTheDialog()
     {
         var r = new Rig(FirstGachaItem(false));
@@ -196,6 +202,7 @@ public class ItemGachaBoxDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheCapsuleMachineIsNeededOnlyWithItsFeature()
     {
         Packs();
@@ -215,6 +222,7 @@ public class ItemGachaBoxDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheCoinShopButtonAsksTheSystemShopForTheGachasCoin()
     {
         Packs();
@@ -228,6 +236,7 @@ public class ItemGachaBoxDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheResultBindsOneSlotOrTenAndIgnoresTheLulluMode()
     {
         var r = new Rig(FirstGachaItem());

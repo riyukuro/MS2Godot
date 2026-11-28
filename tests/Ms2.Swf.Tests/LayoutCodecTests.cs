@@ -11,13 +11,14 @@ namespace Ms2.Swf.Tests;
 /// library it equals the build a movie used as a library gets, and writing the read layout gives the same bytes.
 /// Skipped when MS2_DATA is not set.
 /// </summary>
+[DataFixture]
 public class LayoutCodecTests
 {
     [Test]
+    [GameData]
     public void EveryMovieRoundTrips()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var parsed = new Dictionary<string, SwfMovie>(StringComparer.OrdinalIgnoreCase);
         SwfMovie Movie(string k)

@@ -14,16 +14,19 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The dungeon result window (UIDungeonRewardDialog, uidungeonrewarddialog.cpp) on its movie (needs MS2_DATA): the packet's modes and
 /// what they open, the texts the result fills, the two timers, the bag and the close sends. No test asserts a language-specific string.</summary>
+[DataFixture]
 public class DungeonRewardDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= new PackSet(d);
         src ??= new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
         return tables ??= new GameTables(packs, "en");
@@ -124,6 +127,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void ModesZeroOneAndThreeOpenTheWindowAndModeTwoOnlyStores()
     {
         Tables();
@@ -148,6 +152,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void ThePacketFindsItsRoomBeforeTheMovieLoads()
     {
         var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
@@ -159,6 +164,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheResultFillsTheMesoAndExpTexts()
     {
         var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
@@ -169,6 +175,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheClearTimeIsMinutesAndSeconds()
     {
         var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
@@ -180,6 +187,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheTitleAndTheClearTimeNameFollowTheWin()
     {
         var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
@@ -208,6 +216,7 @@ public class DungeonRewardDialogTests
         Rt.ToString(e.Host.Get(e.Host.Child("m_rewardInfo", e.Host.Child("m_rewardAni")), "currentLabel"));
 
     [Test]
+    [GameData]
     public void ARoundOfStageOneShowsTheMinigameFrameAndAnotherStageTheStageFrame()
     {
         Info0(out var none);
@@ -324,6 +333,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheMinigameEndShowsTheMinigameFrameWithTheWin()
     {
         Info0(out var none);
@@ -337,6 +347,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TipLineOneNeedsTheRoomAndFallsThroughToLineTwoWithout()
     {
         var room = RoomOf(r => r.GroupType > 0 && r.RewardRoomId != 0, "a room with a reward room");
@@ -357,6 +368,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void EveryTextKeyTheDungeonDialogsReadResolvesOnTheData()
     {
         var t = Tables();
@@ -373,6 +385,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void EveryRoomGroupTheLobbyNamesHasAGroupName()
     {
         var t = Tables();
@@ -383,6 +396,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheScenesLeaveClosesAnOpenWindowOnce()
     {
         var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
@@ -399,6 +413,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void ThePartyLeaveButtonIsShownOnlyForAPartyResult()
     {
         var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
@@ -412,6 +427,7 @@ public class DungeonRewardDialogTests
     static void Info0(out ((byte, int)[] a, (int, int, int)[] b) none) => none = (new (byte, int)[0], new (int, int, int)[0]);
 
     [Test]
+    [GameData]
     public void TheGuildBlockShowsOnlyForAGuildRaid()
     {
         Info0(out var none);
@@ -430,6 +446,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheBonusJoinsTheTotalsAfterTheTwoTimers()
     {
         var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
@@ -454,6 +471,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void AResultWithoutABonusStartsNoTimer()
     {
         var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
@@ -467,6 +485,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheBagHoldsTheMainItemsAndTheBonusItemsJoinAfterTheTimers()
     {
         var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
@@ -483,6 +502,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheCloseSendsOnlyForARoomThatLeavesAfterTheReward()
     {
         Info0(out var none);
@@ -497,6 +517,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void ThePartyLeaveSendsThePartyLeaveThenTheClose()
     {
         Info0(out var none);
@@ -510,6 +531,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheTipHasALinePerSetFlagAndNothingForFlagZero()
     {
         Info0(out var none);
@@ -523,6 +545,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheCloseButtonOfARoomThatLeavesAfterTheRewardIsRelabeled()
     {
         Info0(out var none);
@@ -537,6 +560,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheWeeklyRewardCountTextIsEmptyWithoutARecordAndCountsWithOne()
     {
         var room = RoomOf(r => r.GroupType > 0 && r.RewardCount > 0 && r.UnionRewardId == 0, "a weekly reward room");

@@ -7,11 +7,13 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>The effect curves an EffectInstance evaluates each frame (node transforms, colour, alpha, uv, flip, emitter
 /// rate and on, force on, and the material colour terms of EffectMesh.Shade) allocate nothing once warmed up.</summary>
+[DataFixture]
 public class EffectCurveTests
 {
     const string Archive = "Resource/Model/Effect";
 
     [Test]
+    [GameData]
     public void FrameCurvesAllocateNothing()
     {
         var (packs, spec) = NifEnv.Open();

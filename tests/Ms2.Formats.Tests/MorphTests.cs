@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>The relative POSITION morph an NiMorphMeshModifier and its NiMorphWeightsController put on a mesh (NifModel ReadMorph).</summary>
+[DataFixture]
 public class MorphTests
 {
     const string Archive = "Resource/Model/Map";
@@ -26,6 +27,7 @@ public class MorphTests
     /// offsets are the MORPH_POSITION1-3 streams.
     /// </summary>
     [Test]
+    [GameData]
     public void FlowerMorphsOnTheGpu()
     {
         var (packs, spec) = Env();
@@ -49,6 +51,7 @@ public class MorphTests
     /// weights (1, 0) stay, no morph is kept and the mesh draws target 0.
     /// </summary>
     [Test]
+    [GameData]
     public void ManagerControlledMorphKeepsStoredWeights()
     {
         var (packs, spec) = Env();

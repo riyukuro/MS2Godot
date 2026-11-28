@@ -7,6 +7,7 @@ namespace Ms2.Audio.Tests;
 /// <summary>An effect's 2D event plays at its own volume wherever it is: CSoundEventEffect sets its position and starts it with
 /// no range check (CSoundEventEffect::vfunc_4 @0x141777370, soundeventmgr.cpp:597-610), and FMOD neither attenuates nor pans a
 /// 2D event, so the quietest voice choice sees its gain at any distance (<see cref="SoundClip.AudibilityAt"/>).</summary>
+[DataFixture]
 public class TwoDEventSoundTests
 {
     [Test]
@@ -24,12 +25,12 @@ public class TwoDEventSoundTests
     /// and the quest aura's start sound is one, heard at its gain 5000 units away. The library has the voice language the
     /// game uses for the data's region (GameOptions.Voice: Korean for KMS, English for GMS2, which ships only the English
     /// voice banks); with GMS2's voice parts resolved the census grows past the Korean-language count.</summary>
-    [TestCase("MS2_DATA", 0)]
-    [TestCase("MS2_GMS2_DATA", 2)]
+    [DataCase("MS2_DATA", 0)]
+    [DataCase("MS2_GMS2_DATA", 2)]
+    [GameData]
     public void EffectTwoDEventsHaveNoCurve(string env, int voice)
     {
-        var data = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore($"{env} is not set");
+        var data = DataSets.Dir();
         var packs = AudioData.Packs(data);
         var lib = new SoundLibrary(Path.Combine(data, "Sound"), voice);
         var effects = new EffectTable(packs);

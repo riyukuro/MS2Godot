@@ -19,11 +19,13 @@ namespace Ms2.Formats.Tests;
 /// The captain hookfish's smoke (Supersmoke01) draws the opaque aura_00913 under the detail smoke_004, whose alpha makes
 /// the round puffs; with the colour only, each puff was a dark translucent square.
 /// </summary>
+[DataFixture]
 public class ParticleDetailOpacityTests
 {
     const string Archive = "Resource/Model/Effect";
 
     [Test]
+    [GameData]
     public void HookfishSmokeTakesTheDetailAlphaAndItsUnnamedSystemsDoNot()
     {
         var (packs, spec) = NifEnv.Open();
@@ -38,6 +40,7 @@ public class ParticleDetailOpacityTests
     }
 
     [Test]
+    [GameData]
     public void AnActiveIndexPastTheNamesIsNoMaterial()
     {
         // GetActiveMaterial returns null for an index past the materials (NO_MATERIAL is 0xFFFFFFFF;
@@ -63,6 +66,7 @@ public class ParticleDetailOpacityTests
     }
 
     [Test]
+    [GameData]
     public void SoftParticlesSystemTakesTheDetailColourOnly()
     {
         var (packs, spec) = NifEnv.Open();
@@ -73,6 +77,7 @@ public class ParticleDetailOpacityTests
     }
 
     [Test]
+    [GameData]
     public void EffectMeshesTakeTheDetailAlphaOnlyUnderTheStandardNames()
     {
         var (packs, spec) = NifEnv.Open();
@@ -113,12 +118,10 @@ public class ParticleDetailOpacityTests
         return act >= 0 && act < names.Count ? names[(int)act] : null;
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EverySystemAndMeshTakesTheDetailAlphaByItsMaterial(string env)
+    [Test, GameData]
+    public void EverySystemAndMeshTakesTheDetailAlphaByItsMaterial()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var marker = System.Text.Encoding.ASCII.GetBytes("NiPS");
@@ -155,8 +158,8 @@ public class ParticleDetailOpacityTests
                 if (s.DetailOpacity) { opacity++; if (s.Material.Mesh.Maps.TryGetValue("detail", out var dm) && dm.File != null) opacityDetail++; }
             }
         }
-        TestContext.Out.WriteLine($"{env}: {systems} systems, {opacity} under an MS2StandardMaterial, {opacityDetail} of those with a detail map");
-        TestContext.Out.WriteLine($"{env}: {meshes} meshes, {meshOpacity} under an MS2StandardMaterial");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {systems} systems, {opacity} under an MS2StandardMaterial, {opacityDetail} of those with a detail map");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {meshes} meshes, {meshOpacity} under an MS2StandardMaterial");
         foreach (var (k, c) in byName) TestContext.Out.WriteLine($"  {k}: {c}");
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
         Assert.That(opacity, Is.GreaterThan(0));

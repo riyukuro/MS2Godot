@@ -8,6 +8,7 @@ namespace Ms2.Formats.Tests;
 /// Field effect entities are placed with their full Rotation (R = Rx * Ry * Rz, FieldEntity.Transform), not only the Z angle:
 /// 1513 EffectMesh entities across the fields carry an X or Y rotation (the 02000141_in steam vents stand at 90, 0, 0).
 /// </summary>
+[DataFixture]
 public class FieldEffectRotationTests
 {
     static double[] Axis(int axis, double deg)
@@ -69,10 +70,10 @@ public class FieldEffectRotationTests
     }
 
     [Test]
+    [GameData]
     public void RealFieldEffectEntitiesUseTheirXAndYRotation()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new Ms2.Formats.Pack.PackSet(data);
         var map = FieldMap.Load(packs, new FlatLibrary(packs), "02000141_in");
         var tilted = map.Entities.Where(e => e.HasMixin("EffectMesh") && (e.RotationDeg.X != 0 || e.RotationDeg.Y != 0)).ToList();

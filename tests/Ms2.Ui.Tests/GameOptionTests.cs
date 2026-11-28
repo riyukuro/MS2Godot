@@ -10,11 +10,15 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The options movie (uigameoptiondialog) run by its own ActionScript with UIGameOptionDialog's C++ side
 /// (GameOptionDialog) through GameOptionController (needs MS2_DATA).</summary>
+[DataFixture]
 public class GameOptionTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     /// <summary>The game around the dialog, recorded; the movie calls go to the controller.</summary>
     sealed class Host : IGameOptionDialogHost
@@ -84,7 +88,8 @@ public class GameOptionTests
         public GameOption.CharacterFlag LearningQuestFlag { get; } = GameOption.CharacterFlag.LearningQuest();
         public bool MouseCameraMode => false;
         public IKeyTable Keys => keyTable ??= new KeyTable(packs, "en");
-        static KeyTable keyTable;
+        static KeyTable keyTable { get => keyTableBySet.Value; set => keyTableBySet.Value = value; }
+        static readonly PerDataSet<KeyTable> keyTableBySet = new();
         public int Region => 0;
         public GameOptionLocale.Row LocaleData =>
             GameOptionLocale.Parse(XDocument.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/gameoptionlocale.xml")).TrimStart('\ufeff'))).GetLocaleData(0, false);
@@ -106,8 +111,7 @@ public class GameOptionTests
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -129,6 +133,7 @@ public class GameOptionTests
     }
 
     [Test]
+    [GameData]
     public void GraphicsPageShowsTheOptions()
     {
         var (h, host) = Load(6);
@@ -150,6 +155,7 @@ public class GameOptionTests
     /// centred in it: the autoSize CENTER field is placed by x, which is its text rectangle's left side (TextField::GetX /
     /// SetX, sfr_gfx_03e.cpp:760, sfr_gfx_03f.cpp:861), not the matrix origin.</summary>
     [Test]
+    [GameData]
     public void SoundSliderTooltipIsCentred()
     {
         var (h, host) = Load(7);
@@ -197,6 +203,7 @@ public class GameOptionTests
     }
 
     [Test]
+    [GameData]
     public void SoundPageAppliesAndCloses()
     {
         var (h, host) = Load(7);
@@ -218,6 +225,7 @@ public class GameOptionTests
     /// is greyed on the Game page; the Graphics page's fill enables it through m_apply (ApplyButton's registered
     /// controls); nothing greys it on a tab change (updateTab only for CN), so it stays enabled on Sound.</summary>
     [Test]
+    [GameData]
     public void ApplyStaysEnabledAfterTheGraphicsPage()
     {
         var (h, host) = Load(0);
@@ -245,6 +253,7 @@ public class GameOptionTests
     [TestCase(3)]
     [TestCase(4)]
     [TestCase(5)]
+    [GameData]
     public void GamePagesShowTheOptions(int tab)
     {
         var (h, host) = Load(tab);
@@ -289,6 +298,7 @@ public class GameOptionTests
     /// m_displayHideOtherPet box, which shows GameOption.Status.DisplayHideOtherPet and reads back into it; the KMS movie
     /// has no such box, so the page skips it there.</summary>
     [Test]
+    [GameData]
     public void TheStatusTabShowsTheHideOtherPetBoxWhereTheMovieHasIt()
     {
         var (_, host) = Load(3, setup: x =>
@@ -310,6 +320,7 @@ public class GameOptionTests
     /// <summary>The KR row of gameoptionlocale.xml has one code per list: each dropdown gets one row, one menu row, and is
     /// disabled; the language and voice read back as 0.</summary>
     [Test]
+    [GameData]
     public void LanguagePageFillsTheLocaleRows()
     {
         var (h, host) = Load(12);   // the language page is type 12 without the game pad pages
@@ -324,6 +335,7 @@ public class GameOptionTests
 
     /// <summary>Tab type 9 (page 10) lists keySetting.xml's category 10, feature-filtered, with the default keys (DefaultKey.xml).</summary>
     [Test]
+    [GameData]
     public void InputPageListsTheKeys()
     {
         var (h, host) = Load(9);
@@ -342,6 +354,7 @@ public class GameOptionTests
     }
 
     [Test]
+    [GameData]
     public void HdrAndShimmerImageTooltips()
     {
         var (h, _) = Load(0);
@@ -365,6 +378,7 @@ public class GameOptionTests
     /// the buttons). At two stage sizes: the window's 1280x720 and 1680x1050 client areas.</summary>
     [TestCase(1282, 722)]
     [TestCase(1682, 1052)]
+    [GameData]
     public void PaneRowsOutsideTheMaskTakeNoHits(int w, int hh)
     {
         var (h, _) = Load(6, w, hh);

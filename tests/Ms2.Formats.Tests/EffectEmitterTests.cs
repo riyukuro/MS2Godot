@@ -6,6 +6,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>Emitter directions follow NiPSEmitter::ComputeDirection: declination 0 is +Z, and the pre-RPI and RPI methods
 /// differ.</summary>
+[DataFixture]
 public class EffectEmitterTests
 {
     static void Near(Vec3 v, double x, double y, double z, string what)
@@ -32,6 +33,7 @@ public class EffectEmitterTests
     /// <summary>The GrandHall portal's star system (bg/common/eff_com_portal_b.nif, Blizzard01) is pre-RPI with declination
     /// pi, so its particles leave the box emitter along the box's -Z, the normal of the width x height plane.</summary>
     [Test]
+    [GameData]
     public void PortalStarsLeaveAlongBoxNormal()
     {
         var (packs, spec) = NifEnv.Open();
@@ -49,6 +51,7 @@ public class EffectEmitterTests
     /// face surface of a hidden thin column mesh (z 0 to 120) along its normals. Its particles start all along the column
     /// and leave sideways, not on the two vertex rings at z 0 and z 120 going the emitter direction.</summary>
     [Test]
+    [GameData]
     public void FocusSealEmitsFromColumnSurfaceAlongNormals()
     {
         var (packs, spec) = NifEnv.Open();

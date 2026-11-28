@@ -12,16 +12,13 @@ namespace Ms2.Ui.Tests;
 /// UIReconnectTopLayerNotify (0x4f78, uireconnecttoplayernotify.cpp) run on its ActionScript movie across game data roots,
 /// and DisconnectNotice (windowservice.cpp:482-555, reconnectionmanagercli.cpp:324) swept over every socket code and data root.
 /// </summary>
+[DataFixture]
 public class ReconnectNotifyTests
 {
     static IEnumerable<(string Label, string Dir, string Lang)> DataRoots()
     {
-        var d1 = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (!string.IsNullOrEmpty(d1) && Directory.Exists(d1))
-            yield return ("MS2_DATA", d1, RegionOf(d1));
-        var d2 = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (!string.IsNullOrEmpty(d2) && Directory.Exists(d2) && !string.Equals(d1, d2, StringComparison.Ordinal))
-            yield return ("MS2_GMS2_DATA", d2, "en");
+        var d = DataSets.Dir();
+        yield return (DataSets.Var, d, RegionOf(d));
     }
 
     static string RegionOf(string dir)
@@ -39,6 +36,7 @@ public class ReconnectNotifyTests
     };
 
     [Test]
+    [GameData]
     public void ReconnectTopLayerNotifyMovieLoadsUpdatesRetryCountAndCancelsOnEveryDataRoot()
     {
         var roots = DataRoots().ToList();
@@ -72,6 +70,7 @@ public class ReconnectNotifyTests
     }
 
     [Test]
+    [GameData]
     public void DisconnectNoticeMapsAllClientSocketCodesAndSweepsStringsAcrossDataRoots()
     {
         Assert.That(AllMappedSocketCodes.Length, Is.EqualTo(43));

@@ -10,19 +10,23 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>MessengerBrowserStamp (CSceneStateGame::OnMessengerBrowserStamp, scenestategame.cpp:6842): the chat types the
 /// browser hides leave every window's target list, and a window gets its kept target back once none is hidden (needs MS2_DATA).</summary>
+[DataFixture]
 public class MessengerStampTests
 {
-    static PackSet packs;
-    static KeyTable keys;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<KeyTable> keysBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiModel Model()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -53,6 +57,7 @@ public class MessengerStampTests
     static MessengerBrowserStamp Stamp(params int[] types) => new(types);
 
     [Test]
+    [GameData]
     public void EachListedTypeHiddenAloneTakesOneRowAndOthersNone()
     {
         var m = Model();
@@ -85,6 +90,7 @@ public class MessengerStampTests
     }
 
     [Test]
+    [GameData]
     public void EveryWindowKeepsItsTargetWhileTypesAreHiddenAndGetsItBack()
     {
         var m = Model();

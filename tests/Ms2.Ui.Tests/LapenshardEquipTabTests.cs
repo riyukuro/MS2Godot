@@ -9,17 +9,19 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The lapenshard window's equip page: six worn slots over the real movie (needs MS2_DATA).</summary>
+[DataFixture]
 public class LapenshardEquipTabTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -53,6 +55,7 @@ public class LapenshardEquipTabTests
     }
 
     [Test]
+    [GameData]
     public void EverySlotIsBoundToTheWornBagAndFlaggedByWhatIsWorn()
     {
         var (h, c, _, _) = Load();
@@ -76,6 +79,7 @@ public class LapenshardEquipTabTests
     }
 
     [Test]
+    [GameData]
     public void UnmountSendsModeTwoOnlyForAWornSlot()
     {
         var (_, c, sent, boxes) = Load();
@@ -86,6 +90,7 @@ public class LapenshardEquipTabTests
     }
 
     [Test]
+    [GameData]
     public void UnmountInBattleShowsTheBoxAndSendsNothing()
     {
         var (_, c, sent, boxes) = Load(battle: true);
@@ -95,6 +100,7 @@ public class LapenshardEquipTabTests
     }
 
     [Test]
+    [GameData]
     public void UnmountOnALimitedFieldShowsTheFieldBoxAndSendsNothing()
     {
         var (_, c, sent, boxes) = Load(fieldLimit: true);
@@ -104,6 +110,7 @@ public class LapenshardEquipTabTests
     }
 
     [Test]
+    [GameData]
     public void AnEquippedPacketRebuildsThePanel()
     {
         var (h, c, _, _) = Load();

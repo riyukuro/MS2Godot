@@ -12,11 +12,15 @@ namespace Ms2.Ui.Tests;
 /// The massive event pane (UIMassiveEvent, uimassiveevent.cpp) run by its movie: each MassiveEvent kind's panel members,
 /// the step countdown's digits and end, the stage, the sounds and the chat line of message type 6 (needs MS2_DATA).
 /// </summary>
+[DataFixture]
 public class MassiveEventTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     sealed class Rig
     {
@@ -31,8 +35,7 @@ public class MassiveEventTests
 
     static Rig Load()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs == null)
         {
             packs = TestData.Packs(d);
@@ -62,6 +65,7 @@ public class MassiveEventTests
     static object Number(Rig g) => g.H.Child("m_number", g.H.Child("time", g.H.Child("m_counter")));
 
     [Test]
+    [GameData]
     public void TheMovieLoadsWithItsCounter()
     {
         var g = Load();
@@ -72,6 +76,7 @@ public class MassiveEventTests
     }
 
     [Test]
+    [GameData]
     public void ATypedMessageSetsThePanelAndPlaysItsSounds()
     {
         var g = Load();
@@ -88,6 +93,7 @@ public class MassiveEventTests
     }
 
     [Test]
+    [GameData]
     public void TypeSixAlsoWritesTheSystemEventChatLine()
     {
         var g = Load();
@@ -98,6 +104,7 @@ public class MassiveEventTests
     }
 
     [Test]
+    [GameData]
     public void AStepMessageCountsDownItsDigitsAndEnds()
     {
         var g = Load();
@@ -125,6 +132,7 @@ public class MassiveEventTests
     }
 
     [Test]
+    [GameData]
     public void ThePvpCountdownUsesOnlyTheEffectSound()
     {
         var g = Load();
@@ -134,6 +142,7 @@ public class MassiveEventTests
     }
 
     [Test]
+    [GameData]
     public void TheStageFollowsItsSecondValueAndTheSceneExitClearsIt()
     {
         var g = Load();
@@ -145,6 +154,7 @@ public class MassiveEventTests
     }
 
     [Test]
+    [GameData]
     public void ARoundWithAGoalIsReportedUnappliedAndOtherKindsDoNothing()
     {
         var g = Load();

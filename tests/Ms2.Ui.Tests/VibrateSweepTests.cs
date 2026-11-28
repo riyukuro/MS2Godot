@@ -17,17 +17,16 @@ namespace Ms2.Ui.Tests;
 ///   every offset is at most the amplitude (times the damping when that is above 1), the run ends at the end and not before,
 ///   and a frame allocates nothing.
 /// </summary>
+[DataFixture]
 public class VibrateSweepTests
 {
     static float Attr(XElement e, string name, float absent) =>
         float.TryParse((string)e.Attribute(name), NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : absent;
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryVibratePartReadsMakesAndShakesWithinItsAmplitude(string env)
+    [Test, GameData]
+    public void EveryVibratePartReadsMakesAndShakesWithinItsAmplitude()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var effects = new EffectTable(packs);
         int xmls = 0, parts = 0, made = 0, frames = 0;
@@ -77,7 +76,7 @@ public class VibrateSweepTests
                 bytes += least;
             }
         }
-        TestContext.Progress.WriteLine($"{env}: {xmls} effect xmls, {parts} vibrate parts, {made} made, {frames} frames, {bytes} B");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {xmls} effect xmls, {parts} vibrate parts, {made} made, {frames} frames, {bytes} B");
         foreach (var s in badRead.Concat(badMade).Concat(badShake).Take(30)) TestContext.Progress.WriteLine("  " + s);
         Assert.That(parts, Is.GreaterThan(500), "the vibrate parts are found");
         Assert.That(badRead, Is.Empty, "each part reads as its xml");

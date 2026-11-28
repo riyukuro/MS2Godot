@@ -7,6 +7,7 @@ using NUnit.Framework;
 namespace Ms2.Audio.Tests;
 
 /// <summary>CooltimeManager::Load / Use (cooltimemanager.cpp:134-182) as CSoundEventEffectParam::FUN_1417760d0 asks it.</summary>
+[DataFixture]
 public class CooltimeTableTests
 {
     static CooltimeTable Table(string rows) => CooltimeTable.From(XElement.Parse("<ms2>" + rows + "</ms2>").Elements("v"));
@@ -42,12 +43,10 @@ public class CooltimeTableTests
 
     /// <summary>Every soundEvent part's cooltimeID against Table/CooltimeTable.xml as the client loads it (FUN_14028faa0's
     /// pick, then Load); an id with no row has no cooldown in the client either, so it is counted, not failed.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryPartsCooltimeIdAgainstTheTable(string env)
+    [Test, GameData]
+    public void EveryPartsCooltimeIdAgainstTheTable()
     {
-        var data = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore($"{env} is not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var root = PackXml.Parse(packs.Read("Xml", "table/cooltimetable.xml")).Root;
         var table = CooltimeTable.From(Ms2.Ui.FeatureElements.Collect(packs, root, "v", "cooltimeID"));
@@ -66,7 +65,7 @@ public class CooltimeTableTests
                 if (table.TickOf(p.CooltimeId) > 0) withRow++; else noRow.Add(p.CooltimeId);
             }
         }
-        TestContext.Out.WriteLine($"{env}: {table.Count} table ids; {parts} soundEvent parts with a cooltimeID ({ids.Count} ids), {withRow} with a row; ids with no row: {string.Join(",", noRow)}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {table.Count} table ids; {parts} soundEvent parts with a cooltimeID ({ids.Count} ids), {withRow} with a row; ids with no row: {string.Join(",", noRow)}");
         Assert.That(table.Count, Is.GreaterThan(0));
         Assert.That(parts, Is.GreaterThan(0));
     }

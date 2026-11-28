@@ -13,16 +13,18 @@ namespace Ms2.Ui.Tests;
 /// <summary>The beauty shop's saved-styles dialog (uibeautyshopstyledialog, FUN_140f05a80 @0x140f05a80; needs MS2_DATA): the packet
 /// modes, the slot math and the extend / delete asks with their sends. Texts are not compared.</summary>
 [NonParallelizable]
+[DataFixture]
 public class BeautyStyleDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -89,6 +91,7 @@ public class BeautyStyleDialogTests
         }
     }
 
+    [GameData]
     [Test]
     public void SlotMathFollowsTheConstants()
     {
@@ -106,6 +109,7 @@ public class BeautyStyleDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheConstantsComeFromTheTable()
     {
         Packs();
@@ -119,6 +123,7 @@ public class BeautyStyleDialogTests
         Assert.That(t.BeautyStyleExpandSlotPrice, Is.Not.EqualTo(790), "the table has a row for the price");
     }
 
+    [GameData]
     [Test]
     public void TheListModesBuildTheSavedList()
     {
@@ -138,6 +143,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.C.Saved, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void ExtendedSlotsShowTheCountOfTheAddedOnes()
     {
@@ -153,6 +159,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.C.OpenSlots, Is.EqualTo(r.C.MaxSlotCount));
     }
 
+    [GameData]
     [Test]
     public void ASaveCopiesTheWornItemIntoTheList()
     {
@@ -171,6 +178,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.Notices, Has.Count.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void ARemoveDropsTheItemAndRestoresTheSlot()
     {
@@ -183,6 +191,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.Notices, Has.Count.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void AnApplyShowsTheNoticeAndRestoresTheSlot()
     {
@@ -197,6 +206,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.NoticeTypes, Is.EqualTo(new[] { 3 }), "FUN_1412752d0(..., 3) at :1327");
     }
 
+    [GameData]
     [Test]
     public void TheOtherNoticesCarryTypeOne()
     {
@@ -210,6 +220,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.NoticeTypes, Is.EqualTo(new[] { 1, 1, 1 }));
     }
 
+    [GameData]
     [Test]
     public void TheSavedItemsKeepTheirSlot()
     {
@@ -225,6 +236,7 @@ public class BeautyStyleDialogTests
     }
 
     [Test]
+    [GameData]
     public void ApplyTablesTakesTheTableValues()
     {
         Packs();
@@ -237,6 +249,7 @@ public class BeautyStyleDialogTests
         Assert.That(c.MaxSlotCount, Is.EqualTo(9));
     }
 
+    [GameData]
     [Test]
     public void AClosedDialogIgnoresTheGatedModes()
     {
@@ -253,6 +266,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.C.Waiting, Is.True, "a closed dialog does not reset the pending flag");
     }
 
+    [GameData]
     [Test]
     public void TheResultModesShowTheirBoxesOrNotices()
     {
@@ -280,6 +294,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.C.Closing, Is.True, "the code box ends the dialog on ok");
     }
 
+    [GameData]
     [Test]
     public void EscWithoutAStyleChangeLeavesAtOnceAndRestoresTheWornSlot()
     {
@@ -292,6 +307,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.C.Closing, Is.True);
     }
 
+    [GameData]
     [Test]
     public void EscWithAStyleChangeAsksAndOkLeaves()
     {
@@ -318,6 +334,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.C.Closing, Is.True);
     }
 
+    [GameData]
     [Test]
     public void ShopModeTwoAndTheCloseButtonFollowTheSamePath()
     {
@@ -337,6 +354,7 @@ public class BeautyStyleDialogTests
         Assert.That(q.Boxes, Has.Count.EqualTo(1), "the close button asks as Esc does");
     }
 
+    [GameData]
     [Test]
     public void WithoutACustomizeEscIsTakenAndNothingHappens()
     {
@@ -347,6 +365,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.C.Closing, Is.False, "FUN_140f082d0 returns at once without m_198");
     }
 
+    [GameData]
     [Test]
     public void ExtendAsksFirstAndSendsMode0x13OnYes()
     {
@@ -363,6 +382,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.C.Waiting, Is.True);
     }
 
+    [GameData]
     [Test]
     public void ExtendAtTheMaximumShowsAPlainBoxAndSendsNothing()
     {
@@ -374,6 +394,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.Sent, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void DeleteAsksWithTheItemAndSendsUidAndIndexOnYes()
     {
@@ -389,6 +410,7 @@ public class BeautyStyleDialogTests
         Assert.That(r.C.Waiting, Is.True);
     }
 
+    [GameData]
     [Test]
     public void DeletingAnEmptySlotShowsAPlainBoxAndSendsNothing()
     {

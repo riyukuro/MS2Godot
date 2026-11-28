@@ -10,17 +10,19 @@ namespace Ms2.Ui.Tests;
 /// <summary>The bank dialog (uistoredialog) shown and filled from the store (needs MS2_DATA): initData's meso, the bag's slot
 /// bindings by capacity, the "m_expand" count text, the item events, the name search and the idle per-frame cost. Texts
 /// are not compared, so no language's strings.</summary>
+[DataFixture]
 public class StoreDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -65,6 +67,7 @@ public class StoreDialogTests
     static string Digits(string s) => new(s.Where(char.IsDigit).ToArray());
 
     [Test]
+    [GameData]
     public void TheMovieIsFilledFromTheStore()
     {
         Packs();
@@ -80,6 +83,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheBagHasOneSlotPerCapacityAndOnlyFilledSlotsBind()
     {
         Packs();
@@ -100,6 +104,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void ASwapPushesTheSlotItLeftAsWellAsTheOneItReached()
     {
         Packs();
@@ -118,6 +123,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void ItemEventsRefreshTheCountText()
     {
         Packs();
@@ -137,6 +143,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void BuyingSlotsExtendsThenPlaysTheExpandEffectAndKeepsTheDialogOpen()
     {
         var w = Rig();
@@ -154,6 +161,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheSearchScrollsToTheItemAndABoxAnswersNoMatch()
     {
         Packs();
@@ -173,6 +181,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void IdleProcessAllocatesNothing()
     {
         Packs();
@@ -214,6 +223,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void LoadingASlowStoreAsksForItAndSortOnCloseAndTheSortButtonAreSent()
     {
         var w = Rig(ready: false);
@@ -228,6 +238,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void ClosingAnNpcOpenedBankEndsTheTalkBeforeTheSort()
     {
         var w = Rig();
@@ -242,6 +253,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void ClosingABankOpenedWithoutATalkSendsNoTalkEnd()
     {
         var w = Rig();
@@ -256,6 +268,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void ARealStoreIsNotAskedForAgain()
     {
         var w = Rig();
@@ -264,6 +277,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheMesoButtonsAskInAnInputBoxAndItsAnswerIsChecked()
     {
         var w = Rig(meso: 500);
@@ -295,6 +309,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheMesoButtonsAreRefusedWithADeadPlayer()
     {
         var w = Rig(meso: 500);
@@ -309,6 +324,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheExpandButtonConfirmsThenSendsOnYes()
     {
         var w = Rig();
@@ -324,6 +340,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void ADropBetweenBankSlotsMovesAndOntoItselfDoesNot()
     {
         var w = Rig();
@@ -359,6 +376,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void ADropFromTheBagDepositsAndARefusedOneSendsNothing()
     {
         var w = Rig();
@@ -383,6 +401,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void ADropOfAStackThatAsksACountOpensTheSwapBoxAndItsYesDepositsIntoTheDroppedSlot()
     {
         var w = Rig();
@@ -418,6 +437,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void ARightClickWithdrawOfAStackAsksTheCountWithTheBankSlot()
     {
         var banked = Item(RealId(Rig().Model), 50, 2, 30);
@@ -429,6 +449,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void AWithdrawAnswerBoundToAnotherCharacterIsRefusedWithoutABox()
     {
         var bound = Item(20000001, 50, 2, 3); bound.BindingId = 99;
@@ -442,6 +463,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void ARightClickInTheBagDepositsTheStackIntoTheFirstFreeSlot()
     {
         var w = Rig();
@@ -477,6 +499,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void ARightClickInTheBankWithdrawsTheStackIntoTheFirstFreeBagSlot()
     {
         var banked = Item(20000001, 50, 2, 1);
@@ -495,6 +518,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void AStackableWithdrawGoesToSlotZeroWhenTheBagStacksHaveRoom()
     {
         var banked = Item(20000001, 50, 2, 1);
@@ -505,6 +529,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void AWithdrawWithNoBagRoomOrAForeignBindingOrNoInventorySendsNothing()
     {
         var banked = Item(20000001, 50, 2, 1);
@@ -528,6 +553,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheStoreCountBoxCarriesTheItemTheSlotAndADigitLimitedInput()
     {
         var w = Rig();
@@ -540,6 +566,7 @@ public class StoreDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheCountBoxAnswersCheckTheCountThenSendTheMove()
     {
         var banked = Item(20000001, 50, 2, 30);

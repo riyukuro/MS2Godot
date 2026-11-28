@@ -12,6 +12,7 @@ public partial class HudTests
     /// (uiupperhuddialog.cpp:316-322) showed it on every build.
     /// </summary>
     [Test]
+    [GameData]
     public void TheReleaseUpperHudKeepsTheVersionFieldHiddenWithoutTheWatermark()
     {
         var m = Model();
@@ -24,6 +25,7 @@ public partial class HudTests
 
     /// <summary>The watermark feature shows the field with s_upper_hud_version (uiupperhuddialog.cpp:306-315).</summary>
     [Test]
+    [GameData]
     public void TheWatermarkFeatureShowsTheVersionText()
     {
         var m = Model();
@@ -37,6 +39,7 @@ public partial class HudTests
 
     /// <summary>A non-release build shows its commit there, the field made multiline as the development client does.</summary>
     [Test]
+    [GameData]
     public void ANonReleaseBuildShowsItsCommitInTheVersionField()
     {
         var m = Model();

@@ -6,6 +6,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>The chaoslight part (<see cref="EffectChaosLightParam"/>, ChaosLightEffectParam::vfunc_1) and its clock
 /// (<see cref="ChaosLightRun"/>, ChaosLightEffect on TransitionEffect), worked by hand from the client's code.</summary>
+[DataFixture]
 public class ChaosLightTests
 {
     static EffectPart Part(string effect) =>
@@ -182,6 +183,7 @@ public class ChaosLightTests
     /// <summary>ChaosLightEffect::AddLayers skips a mesh whose glow map an NiTextureTransformController drives: the one such
     /// character mesh in the data (a fishing rod) reads as driven; the other glowing character meshes beside it do not.</summary>
     [Test]
+    [GameData]
     public void GlowMapDrivenMarksOnlyTheMeshWithAGlowController()
     {
         var (packs, spec) = NifEnv.Open();

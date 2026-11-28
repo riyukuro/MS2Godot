@@ -13,17 +13,19 @@ namespace Ms2.Ui.Tests;
 /// Field PvP: the PvP info feed (CPvPInfo, PC::vfunc_116), the name tag colour (PC::vfunc_53), the kill log dialog
 /// UIPvPKillLogDialog (0x4ea0, by its own movie) and the pk zone notice of UISceneGamePlay::vfunc_58.
 /// </summary>
+[DataFixture]
 public class PvpFieldTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -76,6 +78,7 @@ public class PvpFieldTests
     }
 
     [Test]
+    [GameData]
     public void HostileTagColourAndPvpTextsAreInTheData()
     {
         var c = FeatureElements.Constants(Packs());
@@ -137,6 +140,7 @@ public class PvpFieldTests
     static string Field(UiHost h, object member, string name) => Rt.ToString(h.Get(h.Get(member, name), "text"));
 
     [Test]
+    [GameData]
     public void OwnKillShowsTheRowLogsTheTargetAndPlaysBothSounds()
     {
         Packs();
@@ -151,6 +155,7 @@ public class PvpFieldTests
     }
 
     [Test]
+    [GameData]
     public void OwnDeathLogsTheAttackerAndOthersKillsAreSilent()
     {
         Packs();
@@ -166,6 +171,7 @@ public class PvpFieldTests
     }
 
     [Test]
+    [GameData]
     public void AKillBeforeTheMovieWaitsForLoadComplete()
     {
         Packs();
@@ -176,6 +182,7 @@ public class PvpFieldTests
     }
 
     [Test]
+    [GameData]
     public void NoLocalPlayerShowsNothing()
     {
         Packs();

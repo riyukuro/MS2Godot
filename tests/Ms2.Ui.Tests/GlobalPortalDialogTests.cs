@@ -11,11 +11,15 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The massive event entrance notice (UIGlobalPortalDialog, uiglobalportaldialog.cpp) run by its movie: the GlobalPortal
 /// packet's modes, the delayed open and its gates, the texts and buttons, and the enter send (needs MS2_DATA).</summary>
+[DataFixture]
 public class GlobalPortalDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     sealed class Rig
     {
@@ -36,8 +40,7 @@ public class GlobalPortalDialogTests
 
     static Rig New()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs == null)
         {
             packs = TestData.Packs(d);
@@ -77,6 +80,7 @@ public class GlobalPortalDialogTests
         new(id, param, "s_massive_event_message", "System_Quiz_Global_Portal", c1, c2, c3);
 
     [Test]
+    [GameData]
     public void ANoticeOpensTheDialogAfterItsDelayOnlyInTheGameScene()
     {
         var g = New();
@@ -104,6 +108,7 @@ public class GlobalPortalDialogTests
     }
 
     [Test]
+    [GameData]
     public void ALevelUnderTheMinimumDisarmsTheOpen()
     {
         var g = New();
@@ -120,6 +125,7 @@ public class GlobalPortalDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheLoadShowsTheTextAndOneButtonPerCaptionAndAnEnterSendsTheEventAndButton()
     {
         var g = New();
@@ -141,6 +147,7 @@ public class GlobalPortalDialogTests
     }
 
     [Test]
+    [GameData]
     public void NoCaptionClosesTheDialogAndMode1ClosesAnOpenOne()
     {
         var g = New();
@@ -160,6 +167,7 @@ public class GlobalPortalDialogTests
     }
 
     [Test]
+    [GameData]
     public void Modes3And4AreTheDeadAndLevelLimitNotices()
     {
         var g = New();

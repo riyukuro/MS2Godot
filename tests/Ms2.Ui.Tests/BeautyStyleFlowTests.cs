@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The host side of the saved-styles dialog: it stays shut without a Customize, closes with the scene (FUN_140f08f70 restore),
 /// and inbound 0x31 goes to whichever beauty dialog is open (needs no data).</summary>
+[DataFixture]
 public class BeautyStyleFlowTests
 {
     sealed class Cust : IBeautyCustomize
@@ -26,16 +27,17 @@ public class BeautyStyleFlowTests
         public void RestoreSlot(int s) => Calls.Add("restore" + s);
     }
 
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     // a controller on its real movie, as MovieDialog attaches it
     static BeautyStyleDialogController Loaded()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -59,6 +61,7 @@ public class BeautyStyleFlowTests
     };
 
     [Test]
+    [GameData]
     public void WithoutACustomizeTheDialogDoesNotOpen()
     {
         var shown = new List<BeautyStyleDialogController>();
@@ -69,6 +72,7 @@ public class BeautyStyleFlowTests
     }
 
     [Test]
+    [GameData]
     public void OpenShowsOnceAndTheSceneTeardownRestoresTheSlot()
     {
         var cu = new Cust();
@@ -85,6 +89,7 @@ public class BeautyStyleFlowTests
     }
 
     [Test]
+    [GameData]
     public void TheBodyGoesToTheStyleDialogWhileItIsOpenAndToTheShopOtherwise()
     {
         var logs = new List<string>();
@@ -113,6 +118,7 @@ public class BeautyStyleFlowTests
     }
 
     [Test]
+    [GameData]
     public void TheGms2ShopBodyHasNoSaleContextAndRoutesToTheShop()
     {
         var body = Gms2EmptyShop();

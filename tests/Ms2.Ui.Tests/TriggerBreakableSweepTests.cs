@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// the script's field, the field's markers must hold it, its NIF's PhysX meshes must stay out of the scene (only its box
 /// moves with it), and a moving one's cycle must stay on its path.
 /// </summary>
+[DataFixture]
 public class TriggerBreakableSweepTests
 {
     /// <summary>The KMS scripts' name of SetBreakable ("set the moving platform").</summary>
@@ -49,7 +50,7 @@ public class TriggerBreakableSweepTests
     /// of its end. Ids that name no entity of the field at all, and scripts whose field the data set lacks, are listed apart (nothing moves).</summary>
     static (List<string> Bad, int Actions, int Ids, int Moving, int Fields) Sweep(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var uses = Uses(packs, out int actions);
         var bad = new List<string>();
         var unnamed = new List<string>();
@@ -120,6 +121,7 @@ public class TriggerBreakableSweepTests
     }
 
     [Test]
+    [GameData("kms")]
     public void EveryKmsSetBreakableIdNamesAMarkerOfItsFieldAndItsCycleStaysOnItsPath()
     {
         var (bad, actions, ids, moving, _) = Sweep("MS2_DATA");
@@ -129,6 +131,7 @@ public class TriggerBreakableSweepTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void EveryGms2SetBreakableIdNamesAMarkerOfItsFieldAndItsCycleStaysOnItsPath()
     {
         var (bad, actions, ids, moving, _) = Sweep("MS2_GMS2_DATA");

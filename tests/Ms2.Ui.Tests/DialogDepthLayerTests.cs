@@ -15,16 +15,19 @@ namespace Ms2.Ui.Tests;
 /// UIDialog, uidialog.cpp:202). The client moves the loader to its layer's end, and UIDialog::vfunc_78
 /// (uidialog.cpp:809) moves the dialog to its entity list's tail, so Esc closes it first.
 /// </summary>
+[DataFixture]
 public class DialogDepthLayerTests
 {
-    static MovieSource src;
-    static GameTables tables;
-    static PackSet packs;
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static UiModel Model()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs == null)
         {
             packs = TestData.Packs(d);
@@ -137,6 +140,7 @@ public class DialogDepthLayerTests
     /// upper HUD and HP bar) are not put into a layer and send nothing on a click.
     /// </summary>
     [Test]
+    [GameData]
     public void EveryDialogWindowSendsOnTopMostLayerOnAMouseDown()
     {
         Model();
@@ -185,6 +189,7 @@ public class DialogDepthLayerTests
     /// makes it the entity list's tail (UIDialog::vfunc_78), so Esc closes the inventory first.
     /// </summary>
     [Test]
+    [GameData]
     public void AClickOnTheOlderWindowBringsItForwardAndEscClosesItFirst()
     {
         Model();
@@ -219,6 +224,7 @@ public class DialogDepthLayerTests
     /// <summary>A movie alone in its layer (numChildren &lt;= 1) is not moved: a party dialog (layer 0x11) and the inventory
     /// (0x19) on one stage keep their places and nothing is raised.</summary>
     [Test]
+    [GameData]
     public void AMovieAloneInItsLayerIsNotMoved()
     {
         Model();

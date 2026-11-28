@@ -5,6 +5,7 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
+[DataFixture]
 public class SmartPushTests
 {
     const string Xml = "<ms2>" +
@@ -308,11 +309,11 @@ public class SmartPushTests
     }
 
     [Test]
+    [GameData]
     public void TheClientsOwnTableMakesPushes()
     {
         // smartpushtable.cpp:105 reads Table/smartPush.xml (locale folder first, e.g. table/kr/ or table/na/)
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         Assert.That(TablePath.Resolve(packs, "smartpush.xml"), Is.Not.Null, "no smartpush.xml in this data");
         var tables = new GameTables(packs, "en");

@@ -10,6 +10,7 @@ namespace Ms2.Net.Tests;
 /// files what it gets by its own tab, so both have to agree for an item to show where the server put it. Needs MS2_DATA at a
 /// GMS2 Data folder (the per-item files); ignored on the KMS data, whose type rule is CItemData::FUN_14053e530.
 /// </summary>
+[DataFixture]
 public class Gms2InventoryTabDataTests {
     /// <summary>InventoryType of the upstream server (ModelExtensions.cs:50-77) in its wire numbers; -1 where it throws.</summary>
     static int Upstream(int type, int subtype, bool skin, bool piece) {
@@ -24,9 +25,9 @@ public class Gms2InventoryTabDataTests {
     }
 
     [Test]
+    [GameData]
     public void EveryGms2ItemSitsInTheTabTheServerSendsItIn() {
-        string data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        string data = DataSets.Dir();
         using var packs = new PackSet(data);
         if (!packs.Exists("Xml", "item/1/13/11320388.xml")) Assert.Ignore("MS2_DATA has no per-item GMS2 files");
         Assert.That(Ms2.Ui.LobbyFeatures.IsEnabled(packs, Ms2.Ui.Items.ItemData.Gms2PieceTabFeature), Is.True,

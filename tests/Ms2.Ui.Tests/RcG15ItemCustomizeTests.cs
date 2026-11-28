@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// ="0" with a &lt;transform&gt; preset — and the slot's one &lt;scale value="0.2,0.4,0.6,0.8,1"&gt;. KMS itemmodel/102.xml
 /// 10200001 keeps customize@scale="1".
 /// </summary>
+[DataFixture]
 public class RcG15ItemCustomizeTests
 {
     static XElement Model(PackSet packs, int preset) =>
@@ -21,6 +22,7 @@ public class RcG15ItemCustomizeTests
             .FirstOrDefault(e => (string)e.Attribute("id") == preset.ToString());
 
     [Test]
+    [GameData("kms")]
     public void TheKmsModelKeepsItsCustomizeScaleAttribute()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -32,9 +34,10 @@ public class RcG15ItemCustomizeTests
 
     [Test]
     [Ignore("G15: the reader is game/ui/create/ItemCustomize.cs (Godot), referenced by no test project; the GMS2 preset shape is asserted only")]
+    [GameData("gms2")]
     public void TheGms2PresetCarriesTheChildCustomizeFlags()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var model = Model(packs, 10200001);
         Assert.That(model, Is.Not.Null, "gms/itempreset/1/02/10200001.xml");
         var cust = model.Element("customize");

@@ -10,17 +10,19 @@ namespace Ms2.Ui.Tests;
 /// (vfunc_84) and the data it sends (vfunc_85). The level-up package cases read the data of MS2_DATA: the KR rows on KMS data, the
 /// rows of the data's own locale elsewhere.
 /// </summary>
+[DataFixture]
 public class EventWidgetTests
 {
-    static PackSet packs;
-    static QuestTable quests;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static QuestTable quests { get => questsBySet.Value; set => questsBySet.Value = value; }
+    static readonly PerDataSet<QuestTable> questsBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
         }
         return packs;
@@ -73,6 +75,7 @@ public class EventWidgetTests
     }
 
     [Test]
+    [GameData]
     public void LevelUpWidgetStaysClosedWithoutALocalPlayer()
     {
         var model = NewModel();
@@ -84,6 +87,7 @@ public class EventWidgetTests
     }
 
     [Test]
+    [GameData]
     public void LevelUpQuestIsTheFirstLevelNotReachedOrNotRewarded()
     {
         // KR: the level guide quests 70000001 (level 10), 70000002 (15), 70000003 (20) ...; 70000015 (level 5) is a
@@ -101,6 +105,7 @@ public class EventWidgetTests
     }
 
     [Test]
+    [GameData]
     public void LevelUpWidgetClosesWhenEveryPackageIsRewarded()
     {
         var model = NewModel();
@@ -112,6 +117,7 @@ public class EventWidgetTests
     }
 
     [Test]
+    [GameData]
     public void LevelUpDataIsTheJobsRewardAndTheLevelProgress()
     {
         var model = NewModel();
@@ -134,6 +140,7 @@ public class EventWidgetTests
     }
 
     [Test]
+    [GameData]
     public void LevelUpWidgetClickSendsTheClaimOfItsPackageQuest()
     {
         // GitHub issue #34: the mini navigator's claim did nothing. onClickReward (vfunc_86 @0x140c59b30) sends Quest 0x18 with
@@ -154,6 +161,7 @@ public class EventWidgetTests
     }
 
     [Test]
+    [GameData]
     public void EveryLevelPackageQuestCanBeClaimedFromTheWidget()
     {
         // the whole list: each level guide quest, as the widget's package quest in turn, is the id the click sends
@@ -171,6 +179,7 @@ public class EventWidgetTests
     }
 
     [Test]
+    [GameData]
     public void LevelUpWidgetOpenUiRaisesTheGuideOpen()
     {
         var w = LevelUp(NewModel(), 1, 10);
@@ -181,6 +190,7 @@ public class EventWidgetTests
     }
 
     [Test]
+    [GameData]
     public void LevelUpRewardIsTheRowForThePlayersJobGroup()
     {
         // 70000001's KR rows: one per job group; 13200167 (recommended for 1 and 10, rank 4, count 1) is a knight's and a

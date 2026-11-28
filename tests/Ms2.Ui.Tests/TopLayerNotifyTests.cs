@@ -7,13 +7,14 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>UITopLayerNotify (uitoplayernotify.cpp) with its movie: loaded by a message, shows it, unloads at onHideMessage.</summary>
+[DataFixture]
 public class TopLayerNotifyTests
 {
     [Test]
+    [GameData]
     public void AMessageLoadsTheMovieShowsAndHides()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var src = TestData.Movies(packs);
         var m = new UiModel(new GameTables(packs, "en"));

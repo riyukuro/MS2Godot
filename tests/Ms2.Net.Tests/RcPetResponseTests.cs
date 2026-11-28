@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Net.Tests;
 
 /// <summary>ResponsePet (KMS 0xCC, GMS2 0xCE): CPetManager::OnResponsePet (petmanager.cpp:722). The modes recorded on GMS2 are 0, 1, 2, 5, 6, 7, 9, 0xA, 0xC and 0xF.</summary>
+[DataFixture]
 public class RcPetResponseTests {
     static ByteReader R(Action<ByteWriter> f) { var w = new ByteWriter(); f(w); return new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()); }
     static ByteReader Hex(params string[] s) => new(RcPkt.Hex(s.Select(x => x.Replace(" ", "")).ToArray()));
@@ -153,12 +154,12 @@ public class RcPetResponseTests {
     [Test] public void EveryRecordedGms2PacketWithoutAnItemReadsToTheEnd() =>
         SweepModes(m => m != 0, new byte[] { 1, 2, 5, 6, 7, 9, 0xA, 0xC, 0xF });
 
-    [Test] public void EveryRecordedGms2SummonReadsToTheEndWithTheItemData() =>
+    [Test] [GameData] public void EveryRecordedGms2SummonReadsToTheEndWithTheItemData() =>
         Gms2Sniffs.WithGms2ItemData(() => SweepModes(m => m == 0, new byte[] { 0 }));
 
     // The upstream server's summon (PetPacket.Summon: owner, pet object, WritePetItem) ends with the item body: no i64 after it, as the
     // KMS client's reader stops there (pc.cpp:3357). The pet name is replaced.
-    [Test] public void Gms2SummonWithoutTheTrailerReadsTheItem() =>
+    [Test] [GameData] public void Gms2SummonWithoutTheTrailerReadsTheItem() =>
         Gms2Sniffs.WithGms2ItemData(() => {
             var r = Hex(
             "00 81 96 98 00 83 96 98 00 01 01 87 93 03 88 22 4A A9 D1 01 00 00 01 00 00 00 01 00 00 00 00 00 00 00 FF FF FF FF 65 ED 0A 6B 00 00 00 00 00 00",

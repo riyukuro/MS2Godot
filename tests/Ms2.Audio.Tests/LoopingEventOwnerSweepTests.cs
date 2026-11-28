@@ -21,6 +21,7 @@ namespace Ms2.Audio.Tests;
 /// the totals are pinned per region.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class LoopingEventOwnerSweepTests
 {
     /// <summary>An owner kind: whether this client plays it, and where its sound stops.</summary>
@@ -108,14 +109,12 @@ public class LoopingEventOwnerSweepTests
         if (i >= 0) yield return v[(i + 7)..];
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryLoopingEventHasAnOwnerThatStopsIt(string variable)
+    [Test, GameData]
+    public void EveryLoopingEventHasAnOwnerThatStopsIt()
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         var soundDir = Path.Combine(d, "Sound");
-        if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {variable}");
+        if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {DataSets.Var}");
         var packs = AudioData.Packs(d);
         var fev = new SoundLibrary(soundDir, AudioData.IsKr(packs) ? 0 : 2).Fev;
 
@@ -192,7 +191,7 @@ public class LoopingEventOwnerSweepTests
             else if (kinds.All(k => !Owners[k].Played)) unplayed.Add(ev.FullPath);
         }
         var log = TestContext.Progress;
-        log.WriteLine($"{variable}: {owners.Count} looping events, {loopFx.Count} effects play one ({releasedLoops.Count} with no "
+        log.WriteLine($"{DataSets.Var}: {owners.Count} looping events, {loopFx.Count} effects play one ({releasedLoops.Count} with no "
             + $"looping part of their own), {noOwner.Count} events nothing plays, {unplayed.Count} only by owners not played here");
         foreach (var (k, n) in byKind)
         {
@@ -204,8 +203,8 @@ public class LoopingEventOwnerSweepTests
             log.WriteLine($"  not played here: {e} ({string.Join(", ", owners.First(o => o.Key.FullPath == e).Value)})");
 
         Assert.That(unknown, Is.Empty, "an effect owner with no stop rule");
-        Assert.That(owners.Count, Is.EqualTo(Pins[variable].Events), "the looping events");
-        Assert.That(noOwner.Count, Is.EqualTo(Pins[variable].NoOwner), "the looping events nothing plays");
-        Assert.That(unplayed.Count, Is.EqualTo(Pins[variable].Unplayed), "the looping events only owners not played here play");
+        Assert.That(owners.Count, Is.EqualTo(Pins[DataSets.Var].Events), "the looping events");
+        Assert.That(noOwner.Count, Is.EqualTo(Pins[DataSets.Var].NoOwner), "the looping events nothing plays");
+        Assert.That(unplayed.Count, Is.EqualTo(Pins[DataSets.Var].Unplayed), "the looping events only owners not played here play");
     }
 }

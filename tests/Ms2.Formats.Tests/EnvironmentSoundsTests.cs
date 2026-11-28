@@ -5,6 +5,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>Which entities get an environment sound at the field load (<see cref="EnvironmentSounds.MadeAtLoad"/>).</summary>
+[DataFixture]
 public class EnvironmentSoundsTests
 {
     static FieldEntity Entity(string model, string[] mixins, string flatTimeShow = "False", string ownTimeShow = null)
@@ -30,8 +31,8 @@ public class EnvironmentSoundsTests
         Assert.That(EnvironmentSounds.MadeAtLoad(new FieldEntity { Raw = new XEntity { ModelName = "x" } }), Is.False);
     }
 
-    [Test] public void KmsNoSoundSetsTimeShow() => Census("MS2_DATA");
-    [Test] public void Gms2NoSoundSetsTimeShow() => Census("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void KmsNoSoundSetsTimeShow() => Census("MS2_DATA");
+    [Test] [GameData("gms2")] public void Gms2NoSoundSetsTimeShow() => Census("MS2_GMS2_DATA");
 
     /// <summary>
     /// Every field's MS2Sound entities: none sets timeShowEnabled, so the skip changes no field's sounds. The flat models
@@ -39,8 +40,7 @@ public class EnvironmentSoundsTests
     /// </summary>
     static void Census(string variable)
     {
-        string data = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore($"{variable} not set");
+        string data = DataSets.Dir();
         using var packs = new PackSet(data);
         var flats = new FlatLibrary(packs);
         var timeShowFlats = new List<string>();

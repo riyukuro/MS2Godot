@@ -14,15 +14,14 @@ namespace Ms2.Ui.Tests;
 /// was closed, and LiveInteractObjects.CheckQuestMask refused the action key (nothing sent, the complete npc stayed on its
 /// in-progress page).
 /// </summary>
-[TestFixture]
+[DataFixture]
 public class InteractQuestMaskGoalTests
 {
     static readonly Dictionary<string, (QuestTable Quests, Dictionary<int, InteractObjectRow> Objects)> loaded = new();
 
     static (QuestTable Quests, Dictionary<int, InteractObjectRow> Objects) Load(string env, string locale)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} is not set");
+        var dir = DataSets.Dir();
         if (loaded.TryGetValue(env, out var d)) return d;
         var packs = TestData.Packs(dir);
         var strings = new GameStrings(packs, "en");
@@ -34,8 +33,9 @@ public class InteractQuestMaskGoalTests
 
     static QuestRecord Taken(QuestData d, long count) => new() { Id = d.Id, State = 1, Progress = d.Conditions.Select(_ => count).ToArray() };
 
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void TheMainQuestObjectIsUsableWhileItsQuestIsTaken(string env, string locale)
     {
         var (quests, objects) = Load(env, locale);
@@ -56,8 +56,9 @@ public class InteractQuestMaskGoalTests
     /// Every interact row of the table with a range from one quest taken to the same quest taken: with only that quest taken
     /// and every count 0, the row is usable: the object is the step that moves the quest, so the quest is not complete yet.
     /// </summary>
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void EveryTakenToTakenObjectIsUsableWhileItsQuestIsShort(string env, string locale)
     {
         var (quests, objects) = Load(env, locale);

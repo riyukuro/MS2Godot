@@ -5,9 +5,11 @@ using NUnit.Framework;
 namespace Ms2.Net.Tests;
 
 /// <summary>The recorded GMS2 BindItem (0x105) packets read with the GMS2 item body layout.</summary>
+[DataFixture]
 public class Gms2BindItemTests {
     /// <summary>Every recorded packet reads to its end when the item is found; an unfound uid reads only the uid.</summary>
     [Test]
+    [GameData]
     public void EveryRecordedGms2BindItemReadsToTheEndOfTheBody() {
         var list = Gms2Sniffs.Inbound("gms2", ProtocolProfile.Gms2.Number(Inbound.BindItem));
         Assert.That(list, Is.Not.Empty);

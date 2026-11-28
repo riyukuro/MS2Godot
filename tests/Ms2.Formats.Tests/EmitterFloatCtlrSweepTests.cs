@@ -18,6 +18,7 @@ namespace Ms2.Formats.Tests;
 /// it as the client would, the value at each key, that none of these types is left unsupported, and that reading the
 /// values allocates nothing.
 /// </summary>
+[DataFixture]
 public class EmitterFloatCtlrSweepTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -67,12 +68,10 @@ public class EmitterFloatCtlrSweepTests
         return pose > -float.MaxValue ? new[] { (0.0, (double)pose) } : null;
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryEmitterFloatAndGravityStrengthControllerDrivesItsValue(string env)
+    [Test, GameData]
+    public void EveryEmitterFloatAndGravityStrengthControllerDrivesItsValue()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var marker = System.Text.Encoding.ASCII.GetBytes("NiPS");
@@ -166,7 +165,7 @@ public class EmitterFloatCtlrSweepTests
                 }
             }
         }
-        TestContext.Out.WriteLine($"{env}: {nifs} particle nifs, {ctlrs} float controllers ({string.Join(", ", byType.Select(kv => $"{kv.Key} {kv.Value}"))}), " +
+        TestContext.Out.WriteLine($"{DataSets.Var}: {nifs} particle nifs, {ctlrs} float controllers ({string.Join(", ", byType.Select(kv => $"{kv.Key} {kv.Value}"))}), " +
                                   $"{bound} bound, {inactive} inactive, {noValue} without a value, {noName} naming no emitter or force; " +
                                   $"interpolation {string.Join(" ", kinds.Select(kv => $"{kv.Key}:{kv.Value}"))}; {keyChecks} key values checked");
         foreach (var b in bad.Take(40)) TestContext.Out.WriteLine(b);
@@ -187,12 +186,13 @@ public class EmitterFloatCtlrSweepTests
         }
         Run();
         long bytesUsed = Alloc.Least(() => Run());   // the least of up to 5 windows (Alloc.Least)
-        TestContext.Out.WriteLine($"{env}: {anims.Count} emitters and {forces.Count} forces read 60 times: {bytesUsed} B");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {anims.Count} emitters and {forces.Count} forces read 60 times: {bytesUsed} B");
         Assert.That(bytesUsed, Is.Zero);
     }
 
     /// <summary>ch/common/eff_fire_breath_01.nif: its radius and speed controllers drive the emitter's particle size and speed.</summary>
     [Test]
+    [GameData]
     public void FireBreathsRadiusAndSpeedControllersDriveSizeAndSpeed()
     {
         var (packs, spec) = NifEnv.Open();

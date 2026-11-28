@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>UIItemMultiOpenBoxDialog (0x4f88) over the real movie (needs MS2_DATA): the first RequestItemBox falls due 500 ms
 /// after the load, the next 100 ms after each opened answer, a failed answer shows its box and closes, OnCancel closes with
 /// nothing sent. No language's strings are compared.</summary>
+[DataFixture]
 public class ItemMultiOpenBoxTests
 {
     sealed class Rig
@@ -22,8 +23,7 @@ public class ItemMultiOpenBoxTests
 
         public Rig(bool inBag = true)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             var packs = new PackSet(d);
             var src = TestData.Movies(packs);
             var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
@@ -42,6 +42,7 @@ public class ItemMultiOpenBoxTests
         }
     }
 
+    [GameData]
     [Test]
     public void TheSendsFallDueAndTheAnswersCountThemDown()
     {
@@ -60,10 +61,10 @@ public class ItemMultiOpenBoxTests
     }
 
     [Test]
+    [GameData]
     public void ABatchIsAtMostTheMultiOpenMaxCountNotTheLimit()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var tables = new GameTables(new PackSet(d), "en");
         Assert.That(tables.ItemBoxMultiOpenMaxCount, Is.LessThan(tables.ItemBoxMultiOpenLimitCount), "the batch is the smaller constant");
         // the host builds the controller from ItemBoxMultiOpenMaxCount; 300 boxes go out in batches of it
@@ -73,6 +74,7 @@ public class ItemMultiOpenBoxTests
         Assert.That(state.Tick(501), Is.EqualTo(new ItemBoxRequest(20300327, 1, tables.ItemBoxMultiOpenMaxCount, "k")));
     }
 
+    [GameData]
     [Test]
     public void AFailedAnswerShowsItsBoxAndCloses()
     {
@@ -85,6 +87,7 @@ public class ItemMultiOpenBoxTests
         Assert.That(r2.Notices[0], Is.Not.EqualTo(r.Notices[0]).Or.Empty, "result 3 and 4 are different boxes");
     }
 
+    [GameData]
     [Test]
     public void CancelClosesWithNothingSent()
     {
@@ -94,6 +97,7 @@ public class ItemMultiOpenBoxTests
         Assert.That((r.Sent, r.Closes), Is.EqualTo((new List<ItemBoxRequest>(), 1)));
     }
 
+    [GameData]
     [Test]
     public void ABoxNoLongerInTheBagIsNeverSent()
     {

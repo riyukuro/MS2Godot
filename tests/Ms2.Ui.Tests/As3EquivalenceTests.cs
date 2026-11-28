@@ -27,23 +27,29 @@ namespace Ms2.Ui.Tests;
 /// (written by the build before the change) compares with them. The traces hold client data and stay out of the tree.
 /// </summary>
 [NonParallelizable]
-[TestFixtureSource(nameof(Versions))]
+[DataFixture(Source = nameof(Versions))]
 public class As3EquivalenceTests
 {
     public static IEnumerable<int> Versions =>
         (Environment.GetEnvironmentVariable("MS2_EQ_VERSIONS") is { Length: > 0 } v ? v.Split(',').Select(int.Parse) : new[] { UiGenerator.Version });
     readonly int version;
     public As3EquivalenceTests(int version) { this.version = version; }
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
-    static List<string> keys;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static List<string> keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<List<string>> keysBySet = new();
     static readonly List<string> hashes = new();
-    static UiGenerator.Result build;
+    static UiGenerator.Result build { get => buildBySet.Value; set => buildBySet.Value = value; }
+    static readonly PerDataSet<UiGenerator.Result> buildBySet = new();
     static readonly string TraceOut = Environment.GetEnvironmentVariable("MS2_EQ_TRACE_OUT");
     static readonly string TraceBase = Environment.GetEnvironmentVariable("MS2_EQ_TRACE_BASE");
 
     [OneTimeSetUp]
+    [GameData]
     public void Build()
     {
         // the translated bodies are registered for every movie: no parallel fixture may open one until they are removed again
@@ -54,8 +60,7 @@ public class As3EquivalenceTests
 
     void Build1()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         var byKey = packs.List("Resource/Gfx").Where(e => e.EndsWith(".gfx", StringComparison.OrdinalIgnoreCase))
             .GroupBy(e => Path.GetFileNameWithoutExtension(e).ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First());
@@ -78,6 +83,7 @@ public class As3EquivalenceTests
     }
 
     [OneTimeTearDown]
+    [GameData]
     public void Drop()
     {
         foreach (var h in hashes) GeneratedCode.Remove(h);
@@ -197,7 +203,14 @@ public class As3EquivalenceTests
         return b;
     }
 
-    static FieldMeta meta; static WorldMapTable wmt; static Ms2.Formats.World.NpcTable npcs; static DungeonRooms rooms;
+    static FieldMeta meta { get => metaBySet.Value; set => metaBySet.Value = value; }
+    static readonly PerDataSet<FieldMeta> metaBySet = new();
+    static WorldMapTable wmt { get => wmtBySet.Value; set => wmtBySet.Value = value; }
+    static readonly PerDataSet<WorldMapTable> wmtBySet = new();
+    static Ms2.Formats.World.NpcTable npcs { get => npcsBySet.Value; set => npcsBySet.Value = value; }
+    static readonly PerDataSet<Ms2.Formats.World.NpcTable> npcsBySet = new();
+    static DungeonRooms rooms { get => roomsBySet.Value; set => roomsBySet.Value = value; }
+    static readonly PerDataSet<DungeonRooms> roomsBySet = new();
 
     sealed record Dlg(string Name, Func<UiController> Make, Action<UiController> Pre = null, Action<UiController> Post = null);
 
@@ -258,9 +271,11 @@ public class As3EquivalenceTests
     public static IEnumerable<string> DialogNames => Dialogs.Keys;
 
     [TestCaseSource(nameof(DialogNames))]
+    [GameData]
     public void DialogOpensTheSame(string name) => Same(name, sb => OpenDialog(Dialogs[name], sb, false));
 
     [TestCaseSource(nameof(DialogNames))]
+    [GameData]
     public void DialogSweepIsTheSame(string name) => Same(name + " sweep", sb => OpenDialog(Dialogs[name], sb, true));
 
     /// <summary>
@@ -269,6 +284,7 @@ public class As3EquivalenceTests
     /// allocate). The bound is per tick.
     /// </summary>
     [Test]
+    [GameData]
     public void HudTickAllocatesLittle()
     {
         var open = new List<Player>();
@@ -326,6 +342,7 @@ public class As3EquivalenceTests
 
     /// <summary>Every movie with code: its document class and 5 frames (no C++ side), then a mouse sweep.</summary>
     [Test]
+    [GameData]
     public void EveryMovieStartsTheSame()
     {
         var failed = new List<string>();

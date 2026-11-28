@@ -7,16 +7,17 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The item and model rows the character create page reads (table/defaultitems.xml lists the items each slot offers):
 /// found in the KMS files where the pack has them, else in the GMS2 per-item and preset files. Needs MS2_DATA.</summary>
+[DataFixture]
 public class ItemFilesTests
 {
     static PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new PackSet(d);
     }
 
     [Test]
+    [GameData]
     public void EveryVisibleDefaultItemHasItsDataAndItsModelSlot()
     {
         var packs = Packs();

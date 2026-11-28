@@ -10,16 +10,19 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The party damage meter on its movie (needs MS2_DATA): the ranking from the battle record manager's party group,
 /// the modes, the reset, close and notice calls and the member removal (uipartydialog.cpp:1191-1414).</summary>
+[DataFixture]
 public class PartyDpsDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static void Open(UiController c)
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
         tables ??= new GameTables(packs, "en");
@@ -66,6 +69,7 @@ public class PartyDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheOpenStartsTheGroupAndRanksTheMembersByTheMeter()
     {
         var e = new Env();
@@ -89,6 +93,7 @@ public class PartyDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheToggleCyclesTheSevenModesAndModeSixRanksAscending()
     {
         var e = new Env();
@@ -119,6 +124,7 @@ public class PartyDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void ResetCloseNoticeAndTheMemberRemoval()
     {
         var e = new Env(4);
@@ -144,6 +150,7 @@ public class PartyDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheHudCloseKeepsTheGroupAndAReopenShowsTheTallies()
     {
         var e = new Env();
@@ -159,6 +166,7 @@ public class PartyDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheRollOverShowsTheTitleBarAndTheTimer()
     {
         var e = new Env();
@@ -175,6 +183,7 @@ public class PartyDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void OutOfAPartyTheMeterCloses()
     {
         var e = new Env(2);

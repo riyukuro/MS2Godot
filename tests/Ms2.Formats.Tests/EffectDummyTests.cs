@@ -7,6 +7,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>Effect dummy tables and the npc row fields of the head hp bar, on made-up XML.</summary>
+[DataFixture]
 public class EffectDummyTests
 {
     const string Defaults = """
@@ -226,10 +227,10 @@ public class EffectDummyTests
 
     /// <summary>The player's data, when present: the UI dummy of the default and player tables.</summary>
     [Test]
+    [GameData]
     public void GameTablesHaveAUiDummy()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var t = EffectDummyTable.Load(new PackSet(data));
         var ui = EffectDummyTable.Find(t.Default, "Eff_UI");
         Assert.That(ui, Is.Not.Null);

@@ -13,16 +13,19 @@ namespace Ms2.Ui.Tests;
 /// <summary>The dungeon room window's room panel (UIDungeonRoomInfo, uidungeonroomdialog.cpp:535-1827) on its movie (needs MS2_DATA): the
 /// refreshed texts and positions, the limits, the party status, the enter buttons and what each click sends. Compared by ids, counts,
 /// colours and positions, never by language text. GMS2's room table has no groups, so a window that cannot open the room ignores there.</summary>
+[DataFixture]
 public class DungeonRoomPanelTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= new PackSet(d);
         src ??= new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
         return tables ??= new GameTables(packs, "en");
@@ -120,6 +123,7 @@ public class DungeonRoomPanelTests
     // ---- construction and refresh ----
 
     [Test]
+    [GameData]
     public void ThePanelIsBuiltOnTheMovieWithEveryChildItNames()
     {
         var e = Make(Any());
@@ -133,6 +137,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheTitleIsTheRoomsListText()
     {
         var e = Make(Any());
@@ -140,6 +145,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void SetRoomReachesThePanelAndRefreshesItsTitle()
     {
         var a = Any();
@@ -155,6 +161,7 @@ public class DungeonRoomPanelTests
     static string e0Title(DungeonRoomData r) => Tables().FieldEnteranceName((int) r.Id) ?? "";
 
     [Test]
+    [GameData]
     public void ClosingTheDialogDropsThePanel()
     {
         var e = Make(Any());
@@ -167,6 +174,7 @@ public class DungeonRoomPanelTests
     static string Colors(string html) => string.Concat(System.Text.RegularExpressions.Regex.Matches(html, "color=['\"]#([0-9a-fA-F]+)['\"]", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Select(m => m.Groups[1].Value.ToLowerInvariant() + ";"));
 
     [Test]
+    [GameData]
     public void ALevelLimitIsRedBelowAndWhiteFromTheLevel()
     {
         var room = Room(r => r.GroupType > 0 && r.LimitPlayerLevel > 1 && r.GearScore == 0 && r.MinUserCount == 0 && r.LimitClearDungeon.Count == 0, "a level limit and no other counted limit");
@@ -179,6 +187,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void ARoomWithNoCountedLimitHasNoRedLine()
     {
         var plain = Room(r => r.GroupType > 0 && r.LimitPlayerLevel == 0 && r.GearScore == 0 && r.MinUserCount == 0 && r.LimitClearDungeon.Count == 0, "no counted limit");
@@ -187,6 +196,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void AClearDungeonLimitIsWhiteOnceTheRecordHasProgress()
     {
         var room = Room(r => r.GroupType > 0 && r.LimitClearDungeon.Count == 1, "one clear dungeon limit");
@@ -199,6 +209,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheRequireConditionIsBelowTheLimitTextForAnAchievementOrVip()
     {
         var room = Room(r => r.GroupType > 0 && (r.LimitAchieveId != 0 || r.LimitVip), "an achievement or VIP limit");
@@ -209,6 +220,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void ARoomWithNoAchievementOrVipHidesTheRequireCondition()
     {
         var room = Room(r => r.GroupType > 0 && r.LimitAchieveId == 0 && !r.LimitVip, "no achievement or VIP limit");
@@ -357,6 +369,7 @@ public class DungeonRoomPanelTests
     // ---- party status ----
 
     [Test]
+    [GameData]
     public void TheSoloStatusShowsOnlyTheFirstMemberWithItsStateColour()
     {
         var e = Make(Any(), before: x => x.C.Hooks.ClearState = _ => 1);
@@ -367,6 +380,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void WithoutAClearStateTheMemberIconsStayHiddenAndTheBannerEmpty()
     {
         var e = Make(Any());
@@ -375,6 +389,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void ThePartyStatusShowsAMemberIconPerMemberAndABannerLinePerMember()
     {
         var book = PartyOf(1);
@@ -394,6 +409,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void ThePartyMembersTooltipIsTheBannerAndNothingWhenItIsEmpty()
     {
         var e = Make(Any(), before: x => x.C.Hooks.ClearState = _ => 11);
@@ -407,6 +423,7 @@ public class DungeonRoomPanelTests
     // ---- enter buttons ----
 
     [Test]
+    [GameData]
     public void ASoloEnterSendsTheEntryOfTheRoomWithThePortal()
     {
         var room = Room(r => r.GroupType > 0 && r.MinUserCount == 0 && !r.IsPartyOnly && !r.HasExtraRewardTicket, "a solo room");
@@ -416,6 +433,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void APartyEnterByAMemberSendsNothingAndByTheLeaderSendsTheEntry()
     {
         var room = Room(r => r.GroupType > 0 && r.MaxUserCount > 1 && !r.HasExtraRewardTicket, "a party room");
@@ -428,6 +446,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void APartyEnterInAMatchmadeRunOfTheRoomSendsTheDungeonId()
     {
         var room = Room(r => r.GroupType > 0 && r.MaxUserCount > 1, "a party room");
@@ -437,6 +456,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheVisibleEnterButtonsSitOnTheLeftCentreAndRightPlacesByCount()
     {
         var seen = new HashSet<int>();
@@ -456,6 +476,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void ThePartySearchSendsStartThenCancelWithTheGroupsClubBuffType()
     {
         var room = Room(r => r.GroupType > 0 && r.IsUseRandomMatch, "a random match room");
@@ -473,6 +494,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheSearchingIndicatorFollowsTheGroupsSearchBit()
     {
         var room = Room(r => r.GroupType > 0 && r.IsUseRandomMatch && Ms2.Quest.QuestCommon.ClubBuffTypeOf(r.GroupType) > 0, "a random match room of a searchable group");
@@ -486,6 +508,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheFavouriteMarkSendsItsNewState()
     {
         var room = Any();
@@ -499,6 +522,7 @@ public class DungeonRoomPanelTests
     // ---- rewards ----
 
     [Test]
+    [GameData]
     public void TheRewardTextCarriesTheRecordsCountOverItsMax()
     {
         var room = Room(r => r.GroupType > 0 && r.RewardCount > 0 && r.SubRewardCount == 0 && r.UnionRewardId == 0, "a weekly reward room");
@@ -514,6 +538,7 @@ public class DungeonRoomPanelTests
     /// <summary>GameEventDungeonExtraRewardCli::OnStart and vfunc_6 (gameeventcli.cpp:737-752) call the open window's RefreshReward: the
     /// reward text takes the extra reward event's count (GetWeeklyRewardCountText @0x140e14d70) when it starts and drops it when it ends.</summary>
     [Test]
+    [GameData]
     public void AnExtraRewardEventStartingAndEndingRefreshesTheRewardText()
     {
         var room = Room(r => r.GroupType > 0 && r.RewardCount > 0 && r.SubRewardCount == 0 && r.UnionRewardId == 0, "a weekly reward room");
@@ -536,6 +561,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void ARoomWithASubRewardShowsTheSecondRewardRow()
     {
         var room = Room(r => r.GroupType > 0 && r.SubRewardCount > 0 && r.UnionRewardId == 0, "a daily and weekly reward room");
@@ -547,6 +573,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheExtraRewardButtonIsShownOnlyWithAnExtraRewardTicket()
     {
         var with = Room(r => r.GroupType > 0 && r.HasExtraRewardTicket && r.UnionRewardId == 0, "an extra reward ticket");
@@ -557,6 +584,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheExtraRewardButtonAsksBeforeSendingTheUse()
     {
         var room = Room(r => r.GroupType > 0 && r.HasExtraRewardTicket && r.UnionRewardId == 0 && Rooms().ExtraRewardTicketCost(r, 0) > 0, "an extra reward ticket with a cost");
@@ -569,6 +597,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void ARoomWithoutAnExtraRewardTicketGivesThePlainBoxAndSendsNothing()
     {
         var room = Room(r => r.GroupType > 0 && !r.HasExtraRewardTicket && r.UnionRewardId == 0, "no extra reward ticket");
@@ -581,6 +610,7 @@ public class DungeonRoomPanelTests
     // ---- helper ----
 
     [Test]
+    [GameData]
     public void TheHelperWidgetsStayHiddenWithoutFeature0x93()
     {
         var e = Make(Any());
@@ -589,6 +619,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheHelpEventShowsForAnyNonZeroHelperBonus()
     {
         // RefreshFindHelper (uidungeonroomdialog.cpp:841): with the helper reward claimable, m_dungeonHelpEvent shows when
@@ -609,6 +640,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void FindHelperNeedsTheLeaderAndRoomInThePartyAndSendsItsRoom()
     {
         var room = Room(r => r.GroupType > 0 && r.MaxUserCount > 1, "a party room");
@@ -620,6 +652,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void ChangeExpertAsksFirstThenSendsTheRoom()
     {
         var room = Any();
@@ -636,6 +669,7 @@ public class DungeonRoomPanelTests
     // ---- sub tabs and layout ----
 
     [Test]
+    [GameData]
     public void TheSubPanelsFollowTheirTabsTopToBottom()
     {
         var e = Make(Any());
@@ -652,6 +686,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheMissionAndSeasonTabsAreVisibleOnlyForTheirRooms()
     {
         var e = Make(Any());
@@ -663,6 +698,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheMissionRankPanelHasALabelPerMissionAndTheSummaryBelowThem()
     {
         var room = Room(r => r.GroupType > 0 && r.HasMissions, "missions");
@@ -674,6 +710,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void EachMissionLabelShowsTheMissionsNameAndTopScoreFromTheTable()
     {
         // Refresh @0x1412a78a0: DungeonMissionDataTable.GetMission(id) names the label and gives its top score
@@ -695,6 +732,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheRankIconShowsTheGetRankNameFrameOfTheBestScore()
     {
         // Refresh @0x1412a78a0 (uidungeonroomdialog.cpp:350): m_missionRankIcon goes to GetRankName(GetRank(best)), and GetRankName
@@ -714,6 +752,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheMissionInfoIsTheTablesNameAndMaxScoreAndNullForAnUnknownId()
     {
         var t = Tables();
@@ -723,6 +762,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheSeasonRewardClipsAreSpreadByTheirCountAndTheRestHidden()
     {
         var room = Room(r => r.GroupType > 0 && r.SeasonRankRewardId != 0 && Rooms().GetRankReward(r.SeasonRankRewardId) is { MaxRank: > 0 }, "a season rank reward");
@@ -741,6 +781,7 @@ public class DungeonRoomPanelTests
     // ---- the enter limit message ----
 
     [Test]
+    [GameData]
     public void TheEnterLimitMessageIsTheNoticeOfItsReason()
     {
         var room = Room(r => r.GroupType > 0 && r.LimitPlayerLevel > 0, "a level limit");
@@ -754,6 +795,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void ARoomPacket53RefreshesOnlyForItsCommands()
     {
         var room = Room(r => r.GroupType > 0 && r.IsUseRandomMatch && Ms2.Quest.QuestCommon.ClubBuffTypeOf(r.GroupType) > 0, "a random match room of a searchable group");
@@ -776,6 +818,7 @@ public class DungeonRoomPanelTests
             .OrderBy(k => int.Parse(k.Key.Substring("DungeonRoomDialog_".Length))).Select(k => k.Value).ToList();
 
     [Test]
+    [GameData]
     public void TheRewardGridListsTheRoomsItemsInTheClientsOrder()
     {
         var room = Room(r => r.GroupType > 0 && r.MaxUserCount > 0 && r.RewardDropBoxIds.Count > 0 &&
@@ -793,6 +836,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheRewardGridFollowsTheRoomItIsRefreshedFor()
     {
         var rooms = Rooms().RoomList.Where(r => r.GroupType > 0 && r.MaxUserCount > 0 && r.RewardDropBoxIds.Count > 0).Take(40).ToList();
@@ -808,6 +852,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheDescriptionFieldHoldsTheFieldEntranceText()
     {
         var room = Room(r => r.GroupType > 0 && r.MaxUserCount > 0 && Tables().StringTableText(0x15, r.Id).Length > 0, "a description");

@@ -9,12 +9,14 @@ namespace Ms2.Ui.Tests;
 /// optionNumPick="2,2" at grade 3; ItemOptionTables reads table/itemoptionconstant.xml/itemoptionrandom.xml, absent on
 /// GMS2. KMS table/itemoptionconstant.xml code 11200006 keeps hp=39.
 /// </summary>
+[DataFixture]
 public class RcG25ItemOptionTests
 {
     [Test]
+    [GameData]
     public void TheKmsConstantOptionsAreUnchanged()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var g = new GameTables(packs, "en");
         var item = g.Items.Get(11200006);
         Assert.That(item, Is.Not.Null, "kms itemdata/112.xml");
@@ -25,9 +27,10 @@ public class RcG25ItemOptionTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2ConstantAndRandomOptionsLoad()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var g = new GameTables(packs, "en");
         var item = g.Items.Get(11200001);
         Assert.That(item, Is.Not.Null, "gms/item/1/12/11200001.xml");

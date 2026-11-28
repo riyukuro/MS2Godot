@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>CoupleEmotionAnimInfo::Load's node lookups and the state's two uses of the path nif (statecoupleemotion.cpp).</summary>
+[DataFixture]
 public class CouplePathTests
 {
     // Eff_center at the origin, A at (-65.8, 65.8, 0) turned 40 degrees, B at (65.8, -65.8, 0) turned 225 degrees
@@ -15,7 +16,7 @@ public class CouplePathTests
     {
         var nx = CoupleEmotionTableTests.NifXmlPath();
         if (nx == null) Assert.Ignore("MS2_NIFXML is not set and external/nifxml is not checked out");
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         return Ms2.Formats.Nif.NifFile.Load(new Ms2.Formats.Nif.NifSpec(nx), packs.Read("Resource/Model/Path", entry));
     }
 
@@ -23,6 +24,7 @@ public class CouplePathTests
         Assert.That(Vector3.Distance(a, b), Is.LessThan(0.01f), $"{what}: {a} vs {b}");
 
     [Test]
+    [GameData]
     public void LoadFindsTheNodesAndNeedsOwnerAndPeer()
     {
         var nif = Nif(BallToss);
@@ -36,6 +38,7 @@ public class CouplePathTests
     }
 
     [Test]
+    [GameData]
     public void TheNodesStandWhereTheNifPutsThem()
     {
         var p = CouplePath.Load(Nif(BallToss), "B", "A");
@@ -46,6 +49,7 @@ public class CouplePathTests
     }
 
     [Test]
+    [GameData]
     public void FindPlacementPutsTheParentAndPeerAroundTheOwnersSpot()
     {
         var p = CouplePath.Load(Nif(BallToss), "B", "A");
@@ -66,6 +70,7 @@ public class CouplePathTests
     }
 
     [Test]
+    [GameData]
     public void EachRefusedStepTurnsOneDegree()
     {
         var p = CouplePath.Load(Nif(BallToss), "B", "A");
@@ -83,6 +88,7 @@ public class CouplePathTests
     }
 
     [Test]
+    [GameData]
     public void OwnerPoseTurnsTheParentToTheEndAngles()
     {
         var p = CouplePath.Load(Nif(BallToss), "B", "A");
@@ -98,12 +104,13 @@ public class CouplePathTests
     /// matrix and the pose fill buffers the path keeps.
     /// </summary>
     [Test]
+    [GameData]
     public void ASyncFrameAllocatesNothing()
     {
         var nx = CoupleEmotionTableTests.NifXmlPath();
         if (nx == null) Assert.Ignore("MS2_NIFXML is not set and external/nifxml is not checked out");
         var spec = new Ms2.Formats.Nif.NifSpec(nx);
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var table = new GameTables(packs, "en").CoupleEmotions;
         var entries = table.Rows.SelectMany(d => d.All()).SelectMany(x => x.Item3.NifPaths)
             .Select(n => n.ToLowerInvariant()).Distinct().Where(e => packs.Exists("Resource/Model/Path", e)).OrderBy(e => e).ToList();

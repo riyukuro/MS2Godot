@@ -12,14 +12,15 @@ namespace Ms2.Ui.Tests;
 /// <summary>The dungeon room records (DungeonRecordManagerCli, dungeonrecordcli.cpp; DungeonRecord, dungeonrecord.cpp): the table the 0x1A packets
 /// build and the questions the dungeon room window asks over it. The room rules use the room table (needs MS2_DATA), compared by counts and
 /// flags, never by text.</summary>
+[DataFixture]
 public class DungeonRecordBookTests
 {
-    static GameTables tables;
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return tables ??= new GameTables(new PackSet(d), "en");
     }
 
@@ -171,6 +172,7 @@ public class DungeonRecordBookTests
     }
 
     [Test]
+    [GameData]
     public void TheRoomRulesFollowTheRoomTable()
     {
         var t = Tables();
@@ -203,6 +205,7 @@ public class DungeonRecordBookTests
     }
 
     [Test]
+    [GameData]
     public void AnExtraRewardEventKeepsTheRoomOpenUntilItsCountIsMade()
     {
         var t = Tables();
@@ -218,6 +221,7 @@ public class DungeonRecordBookTests
     }
 
     [Test]
+    [GameData]
     public void SubRewardRoomsStopAtTheirSubClears()
     {
         var t = Tables();
@@ -231,6 +235,7 @@ public class DungeonRecordBookTests
     }
 
     [Test]
+    [GameData]
     public void HelperRewardNeedsTheClearCountAndTheFlag()
     {
         var t = Tables();
@@ -267,6 +272,7 @@ public class DungeonRecordBookTests
     }
 
     [Test]
+    [GameData]
     public void ARecordWithoutARoomRowHasNoMaximum()
     {
         var t = Tables();
@@ -279,6 +285,7 @@ public class DungeonRecordBookTests
     }
 
     [Test]
+    [GameData]
     public void SeasonRoomsAreTheFlaggedRecordsThatHaveARoom()
     {
         var t = Tables();

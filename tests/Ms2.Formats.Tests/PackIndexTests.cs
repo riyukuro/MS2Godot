@@ -7,6 +7,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>An archive opened from its index cache file lists and reads what the package reader's open does.</summary>
 [NonParallelizable]   // sets process-wide hooks the product reads
+[DataFixture]
 public class PackIndexTests
 {
     [Test]
@@ -28,10 +29,10 @@ public class PackIndexTests
     }
 
     [Test]
+    [GameData]
     public void CachedIndexEqualsThePackageReaders()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var dir = Path.Combine(Path.GetTempPath(), "ms2-index-" + Guid.NewGuid().ToString("N"));
         var store = new CacheStore(dir);
         var outcomes = new List<CacheStore.Outcome>();

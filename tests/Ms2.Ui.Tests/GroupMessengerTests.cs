@@ -15,19 +15,23 @@ namespace Ms2.Ui.Tests;
 /// the keys of the current window only, the typed line's send and an item link into the current window.
 /// Texts are common ids ("c&lt;id&gt; {0}") or fixture names, so no language's strings.
 /// </summary>
+[DataFixture]
 public class GroupMessengerTests
 {
-    static PackSet packs;
-    static KeyTable keys;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<KeyTable> keysBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiModel Model()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -146,6 +150,7 @@ public class GroupMessengerTests
     }
 
     [Test]
+    [GameData]
     public void AChatWindowTakesKeysOnlyAsTheCurrentName()
     {
         var m = Model();
@@ -160,6 +165,7 @@ public class GroupMessengerTests
     }
 
     [Test]
+    [GameData]
     public void TheEmotionButtonTogglesTheDynamicActionDialog()
     {
         // UIMessenger::vfunc_28 (uimessenger.cpp:4052-4055): eventEmotion is CUIService::ToggleDialog(0x4e7a), then return 0
@@ -174,6 +180,7 @@ public class GroupMessengerTests
     }
 
     [Test]
+    [GameData]
     public void TheFrameProcessCopiesNoQueue()
     {
         // Process runs every frame: past each line's own colouring and window lookup it allocates nothing (no copy of the queue)
@@ -197,6 +204,7 @@ public class GroupMessengerTests
     }
 
     [Test]
+    [GameData]
     public void TheFixtureWindowsLoadShowTheirLinesAndSendTheTypedLine()
     {
         var m = Model();
@@ -326,6 +334,7 @@ public class GroupMessengerTests
     }
 
     [Test]
+    [GameData]
     public void TheInviteDialogListsTheOnlineRowsLimitsTheCountAndRefreshesWhileOpen()
     {
         var m = Model();

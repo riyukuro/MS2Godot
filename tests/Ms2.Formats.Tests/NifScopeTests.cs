@@ -8,6 +8,7 @@ namespace Ms2.Formats.Tests;
 /// compiled. These tests hold it to the name lookup the reader used before, applied on every evaluation: Version, User
 /// Version, BS Header*, #ARG*, then a field of the struct read so far (a\b walks sub-structs), a missing one 0.
 /// </summary>
+[DataFixture]
 public class NifScopeTests
 {
     static double Lookup(NifStruct d, Dictionary<string, double> args, NifSpec spec, string name)
@@ -86,6 +87,7 @@ public class NifScopeTests
 
     /// <summary>Every block of real model files, with each expression evaluated in that block's scope.</summary>
     [Test]
+    [GameData]
     public void BlocksOfModelFilesEvaluateAsTheNameLookup()
     {
         var (packs, spec) = NifEnv.Open();

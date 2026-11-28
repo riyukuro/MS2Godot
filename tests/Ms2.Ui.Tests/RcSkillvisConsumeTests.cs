@@ -8,21 +8,24 @@ namespace Ms2.Ui.Tests;
 /// SkillDataTable reads level@sp/@ep/@meso only, so the 40 EP is 0. KMS skilldata/101.xml level 1 carries ep="40" and is
 /// unchanged.
 /// </summary>
+[DataFixture]
 public class RcSkillvisConsumeTests
 {
     [Test]
+    [GameData]
     public void TheKmsLevelKeepsItsEp()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var lv = new GameTables(packs, "en").Skills.Skills.GetSkillLevelData(10100091, 1);
         Assert.That(lv, Is.Not.Null, "kms skilldata/101.xml skill 10100091 level 1");
         Assert.That(lv.Ep, Is.EqualTo(40), "level@ep=40");
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2LevelReadsItsConsumeBlock()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var lv = new GameTables(packs, "en").Skills.Skills.GetSkillLevelData(10100091, 1);
         Assert.That(lv, Is.Not.Null, "gms/skill/10/10100091.xml level 1");
         Assert.That(lv.Ep, Is.EqualTo(40), "consume/stat ep=\"40\"");
@@ -33,9 +36,10 @@ public class RcSkillvisConsumeTests
     /// <summary>GMS2 skill 10000001 level 1: beginCondition cooldownTime="0.4" reads as 400 ms. The mapping is the data shape (seconds to ms),
     /// not a recording (SkillTable.ToSkillRows says the cooldown mapping has no recording to check against).</summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2LevelReadsItsCooldownTime()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var lv = new GameTables(packs, "en").Skills.Skills.GetSkillLevelData(10000001, 1);
         Assert.That(lv, Is.Not.Null);
         Assert.That(lv.CooldownMs, Is.EqualTo(400u), "round(beginCondition@cooldownTime 0.4 * 1000)");

@@ -10,18 +10,21 @@ namespace Ms2.Ui.Tests;
 /// A worn chat balloon gem's skin on its PC's balloon (CGemChatBalloon vfunc_6/vfunc_7, the PCGemEquip apply and remove)
 /// on the uipopupimageballoon movie (needs MS2_DATA).
 /// </summary>
+[DataFixture]
 public class GemEquipTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiHost Load(UiController c)
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -42,6 +45,7 @@ public class GemEquipTests
     }
 
     [Test]
+    [GameData]
     public void AWornGemSkinsThePcBalloon()
     {
         long now = 1000;
@@ -85,6 +89,7 @@ public class GemEquipTests
     }
 
     [Test]
+    [GameData]
     public void WithoutAGemTheOpenDropsTheSkin()
     {
         long now = 1000;

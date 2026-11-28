@@ -11,13 +11,14 @@ namespace Ms2.Ui.Tests;
 /// <summary>The GMS2 uiinventorydialog (m_itemBag, an ItemBag asked for its slot names by bagId) run by its own ActionScript
 /// with the same C++ side as the KMS movie. Needs MS2_GMS2_DATA.</summary>
 [NonParallelizable]
+[DataFixture]
 public class Gms2InventoryTests
 {
     [Test]
+    [GameData("gms2")]
     public void TheItemBagIsGivenItsBagIdAndAsksForTheSlotNames()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
         var model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
@@ -43,10 +44,10 @@ public class Gms2InventoryTests
     /// tab, with its item; on any other field it has no button and a selected survival tab goes back to equip. The KMS2 list
     /// (no hook) never has it. No list has the pet equipment tab (wire 8).</summary>
     [Test]
+    [GameData("gms2")]
     public void TheSurvivalTabIsFirstAndSelectedOnlyOnASurvivalField()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
         var model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };

@@ -7,17 +7,19 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>UITokenPocketDialog (uitokenpocketdialog.cpp, UI id 0x4ece) run by its own movie (needs MS2_DATA).</summary>
+[DataFixture]
 public class TokenPocketTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -44,6 +46,7 @@ public class TokenPocketTests
     static string Text(UiHost h, object slot) => Rt.ToString(h.Get(h.FindNamed("textField", (AsDisplayObject)slot), "text"));
 
     [Test]
+    [GameData]
     public void FeaturelessPocketHasTheLuRowOnly()
     {
         var (h, c, _) = Load(Array.Empty<int>());
@@ -52,6 +55,7 @@ public class TokenPocketTests
     }
 
     [Test]
+    [GameData]
     public void FeaturesAddTheirRowsInTheClientsOrder()
     {
         var (_, c, _) = Load(new[] { Feature.PvPRankingDuelMode, Feature.ItemSocketSystem, Feature.HabiToken, Feature.ReverseRaid01,
@@ -60,6 +64,7 @@ public class TokenPocketTests
     }
 
     [Test]
+    [GameData]
     public void RowsStackSeventeenPixelsApartFromY50AndTheBackgroundsFollow()
     {
         var (h, c, _) = Load(new[] { Feature.HabiToken });
@@ -71,6 +76,7 @@ public class TokenPocketTests
     }
 
     [Test]
+    [GameData]
     public void TokenMoneyChangeRedrawsTheAmounts()
     {
         var (h, c, model) = Load(Array.Empty<int>());
@@ -80,6 +86,7 @@ public class TokenPocketTests
     }
 
     [Test]
+    [GameData]
     public void TheIconHtmlNamesTheCurrencyIcon()
     {
         var (h, c, _) = Load(Array.Empty<int>());
@@ -88,6 +95,7 @@ public class TokenPocketTests
     }
 
     [Test]
+    [GameData]
     public void TheCloseButtonCloses()
     {
         var (h, c, _) = Load(Array.Empty<int>());
@@ -98,6 +106,7 @@ public class TokenPocketTests
     }
 
     [Test]
+    [GameData]
     public void UncappedRowHasNoCapSuffix()
     {
         var (_, _, model) = Load(new[] { Feature.MesoMarketToken });

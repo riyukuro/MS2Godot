@@ -5,6 +5,7 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
+[DataFixture]
 public class GuildSkillTableTests
 {
     static GuildSkillTable Make(string rows) => new(XDocument.Parse("<ms2>" + rows + "</ms2>"));
@@ -43,10 +44,10 @@ public class GuildSkillTableTests
     }
 
     [Test]
+    [GameData]
     public void TheRealTableHasGuildAndPersonalSkillsWithLevelOne()
     {
-        var dir = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(dir) || !System.IO.Directory.Exists(dir)) Assert.Ignore("MS2_DATA not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var t = new GuildSkillTable(packs);
         Assert.That(t.Count, Is.GreaterThan(0));

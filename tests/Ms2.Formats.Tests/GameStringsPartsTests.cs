@@ -9,6 +9,7 @@ namespace Ms2.Formats.Tests;
 /// GameStrings.Table reads a table's parts &lt;name&gt;_&lt;n&gt;.xml after &lt;name&gt;.xml: the GMS2 data keeps most skill
 /// names in string/&lt;lang&gt;/skillname_&lt;job&gt;.xml, the KMS data keeps them all in skillname.xml.
 /// </summary>
+[DataFixture]
 public class GameStringsPartsTests
 {
     /// <summary>The ids of a file's rows; <paramref name="gated"/>: only the rows the client keeps (a locale that is not its own or a
@@ -22,9 +23,10 @@ public class GameStringsPartsTests
     }
 
     [Test]
+    [GameData]
     public void TheKmsSkillNamesHaveNoPartsAndReadAsTheOneFile()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         Assume.That(TablePath.Region(e => packs.Exists("Xml", e)), Is.EqualTo("kr"), "MS2_DATA is KMS data");
         var strings = new GameStrings(packs, "en");
         foreach (var lang in strings.Languages)
@@ -36,9 +38,10 @@ public class GameStringsPartsTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2SkillNamesReadTheirJobParts()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var strings = new GameStrings(packs, "en");
         var parts = strings.Parts("en", "skillname");
         Assert.That(parts, Is.Not.Empty);

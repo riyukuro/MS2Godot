@@ -7,17 +7,19 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The lapenshard window's tab shell (uilapenshardsystemdialog) run by its own ActionScript (needs MS2_DATA).</summary>
+[DataFixture]
 public class LapenshardSystemControllerTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -53,6 +55,7 @@ public class LapenshardSystemControllerTests
     }
 
     [Test]
+    [GameData]
     public void TheTabStripHoldsOneRowPerPageAndTheFirstPageIsShown()
     {
         var (h, c, equip, upgrade) = Load();
@@ -67,6 +70,7 @@ public class LapenshardSystemControllerTests
     }
 
     [Test]
+    [GameData]
     public void ChoosingTheSecondTabLeavesTheFirstPage()
     {
         var (h, c, equip, upgrade) = Load();
@@ -78,6 +82,7 @@ public class LapenshardSystemControllerTests
     }
 
     [Test]
+    [GameData]
     public void ACallbackGoesToThePageFirstAndATabPastTheListIsIgnored()
     {
         var (h, c, equip, _) = Load();
@@ -90,6 +95,7 @@ public class LapenshardSystemControllerTests
     }
 
     [Test]
+    [GameData]
     public void TheWindowIsGatedByFeature0xd3()
     {
         var (_, c, _, _) = Load();

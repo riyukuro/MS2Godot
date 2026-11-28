@@ -14,16 +14,18 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The item break dialogs (uiitembreakdialog, uiitembreakdonationdialog) over the manager (needs MS2_DATA): the movie's
 /// children, the sends on load / close / break, the rarity confirms, the result and preview rows, the slot paths.</summary>
+[DataFixture]
 public class ItemBreakDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -83,6 +85,7 @@ public class ItemBreakDialogTests
 
     /// <summary>FUN_1419a1430 (uiinventorydialog.cpp:2307) sets "bagId" on the slot list the m_itemBag wrapper holds as "instance". Set on the
     /// wrapper (the old code) nothing asked GameDataModel.getBagSlotBindings, the list made no tiles and every staged item drew in no slot.</summary>
+    [GameData]
     [TestCase(0)]
     [TestCase(1)]
     [TestCase(6)]
@@ -104,6 +107,7 @@ public class ItemBreakDialogTests
         Assert.That(r.C.GetBinding("ItemBreakDialog.1"), Is.Null, "an empty slot has no binding");
     }
 
+    [GameData]
     [Test]
     public void LoadSendsModeOneAndBindsTheBag()
     {
@@ -116,6 +120,7 @@ public class ItemBreakDialogTests
         Assert.That(r.Host.Child("m_break"), Is.Not.Null);
     }
 
+    [GameData]
     [Test]
     public void DonationLoadSendsModeTwoUnderItsOwnName()
     {
@@ -125,6 +130,7 @@ public class ItemBreakDialogTests
         Assert.That(Rt.ToString(r.Host.Get(r.Host.Child("instance", r.Host.Child("m_itemBag")), "bagId")), Is.EqualTo("ItemBreakDonationDialog"));
     }
 
+    [GameData]
     [Test]
     public void InventoryButtonsAreRefreshedWhenTheDialogIsUnloadedNotWhenTheCloseStarts()
     {
@@ -138,6 +144,7 @@ public class ItemBreakDialogTests
         Assert.That(closedAtEvent, Is.EqualTo(new[] { true }));
     }
 
+    [GameData]
     [Test]
     public void CloseSendsTheResetAndClosesTheManager()
     {
@@ -148,6 +155,7 @@ public class ItemBreakDialogTests
         Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo(Hex(ItemDismantleRequest.SetMode(0))));
     }
 
+    [GameData]
     [Test]
     public void ListedItemIsBoundAndRemoveSendsModeTwo()
     {
@@ -162,6 +170,7 @@ public class ItemBreakDialogTests
         Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo(Hex(ItemDismantleRequest.RemoveItem(5))));
     }
 
+    [GameData]
     [Test]
     public void ABreakSlotsRightClickTakesItsItemOutAndItsShiftClickLinksIt()
     {
@@ -193,6 +202,7 @@ public class ItemBreakDialogTests
         }
     }
 
+    [GameData]
     [Test]
     public void ABreakSlotShowsNoItemOrTooltipWithoutTheLocalPlayer()
     {
@@ -206,6 +216,7 @@ public class ItemBreakDialogTests
         Assert.That(r.C.GetSlotTooltip(r.C.SlotName(3)), Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void RightClickAddOnlyWhenIdle()
     {
@@ -220,6 +231,7 @@ public class ItemBreakDialogTests
         Assert.That(r.Sent, Is.Empty, "no add while a break runs");
     }
 
+    [GameData]
     [Test]
     public void BreakWithNothingListedShowsTheNoticeBoxAndSendsNothing()
     {
@@ -231,6 +243,7 @@ public class ItemBreakDialogTests
         Assert.That(r.C.InProgress, Is.False);
     }
 
+    [GameData]
     [Test]
     public void CommonRarityStartsAtOnceAndOnSendBreakSendsModeThree()
     {
@@ -245,6 +258,7 @@ public class ItemBreakDialogTests
         Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo(Hex(ItemDismantleRequest.Start())));
     }
 
+    [GameData]
     [Test]
     public void RarityFourAsksYesNoAndYesStarts()
     {
@@ -260,6 +274,7 @@ public class ItemBreakDialogTests
         Assert.That(r.C.InProgress, Is.True);
     }
 
+    [GameData]
     [TestCase(5)]
     [TestCase(6)]
     public void RarityFiveAndSixNeedTheCheckbox(int rarity)
@@ -276,6 +291,7 @@ public class ItemBreakDialogTests
         Assert.That(r.C.InProgress, Is.True);
     }
 
+    [GameData]
     [Test]
     public void ResultRowsBindTheRewardsSkipZeroAmountAndEndTheBreak()
     {
@@ -292,6 +308,7 @@ public class ItemBreakDialogTests
         Assert.That(r.Model.ItemSlots.Keys.Where(k => k.StartsWith("ItemBreakDialog_")), Is.Empty, "close releases the bindings");
     }
 
+    [GameData]
     [Test]
     public void PreviewSkipsEmptyRangesAndBindsPerItem()
     {
@@ -301,6 +318,7 @@ public class ItemBreakDialogTests
         Assert.That(r.Model.ItemSlots.Keys.Where(k => k.StartsWith("ItemBreakDialog_preview_")).Count(), Is.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void BundleRegisterSendsTheTypeAndRankOnlyWhenIdle()
     {
@@ -316,6 +334,7 @@ public class ItemBreakDialogTests
         Assert.That(r.Sent, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void DonationDoesNotTakeTheBundleCallbacks()
     {
@@ -347,6 +366,7 @@ public class ItemBreakDialogTests
 
     /// <summary>UIItemBreakBase::vfunc_43 (@0x1419a1bb0) and vfunc_66 (@0x1419a1a80): the dialog left of the open inventory (its x
     /// minus this width, its y); the inventory closed, the "openWindowPos" message and no move.</summary>
+    [GameData]
     [TestCase(false), TestCase(true)]
     public void TheDialogDocksLeftOfTheOpenInventoryAndAsksForItWhenItIsClosed(bool donation)
     {
@@ -377,6 +397,7 @@ public class ItemBreakDialogTests
 
     /// <summary>A staged item below the 3 rows the bag shows scrolls the bag to its row (vfunc_85(false, index) from OnBagSlotChanged);
     /// one in the shown rows leaves it; one above scrolls back; the bag shows the top rows again after a break (RefreshActiveDialog).</summary>
+    [GameData]
     [Test]
     public void TheBagScrollsToAStagedItemOutsideItsRowsAndBackAfterABreak()
     {
@@ -401,6 +422,7 @@ public class ItemBreakDialogTests
 
     /// <summary>UIItemBreakDonationDialog::vfunc_85 (@0x1419a5030) is empty: a staged item below the shown rows leaves the donation
     /// bag where it is, and m_break is not touched.</summary>
+    [GameData]
     [Test]
     public void TheDonationBagDoesNotScroll()
     {
@@ -412,6 +434,7 @@ public class ItemBreakDialogTests
         Assert.That(Scroll(r), Is.EqualTo(0));
     }
 
+    [GameData]
     [Test]
     public void DroppedOnInventoryReplacesOrRemoves()
     {
@@ -426,6 +449,7 @@ public class ItemBreakDialogTests
         Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo(Hex(ItemDismantleRequest.RemoveItem(5))));
     }
 
+    [GameData]
     [Test]
     public void IdleTickAllocatesNothing()
     {
@@ -438,6 +462,7 @@ public class ItemBreakDialogTests
 
     /// <summary>The rank dropdown's rows: the rank's name and GetStringByKey("s_itembreak_rank_or_below") (uiinventorydialog.cpp:2609),
     /// the common table's text; no row shows a "$s_" key.</summary>
+    [GameData]
     [Test]
     public void RankRowsTakeTheOrBelowTextFromTheCommonTable()
     {
@@ -455,6 +480,7 @@ public class ItemBreakDialogTests
 
     /// <summary>The result and preview rows' text: FUN_14028dfa0 of the common table's "s_itembreak_preview_static" /
     /// "s_itembreak_preview_random" (uiinventorydialog.cpp:2736, :2878-2880).</summary>
+    [GameData]
     [Test]
     public void ResultAndPreviewRowsFormatTheCommonTablesText()
     {
@@ -470,6 +496,7 @@ public class ItemBreakDialogTests
 
     /// <summary>The dialog's and the manager's sounds are the client's system sound keys (s_strExtractProgress "Extract_Progress",
     /// s_strExtractEnd "Extract_End", uiinventorydialog.cpp:475-476; "Extract_ItemChoice"), each a row of table/systemsound.xml.</summary>
+    [GameData]
     [Test]
     public void SoundsAreSystemSoundKeys()
     {

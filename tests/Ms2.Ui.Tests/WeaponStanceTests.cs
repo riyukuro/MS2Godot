@@ -12,18 +12,22 @@ namespace Ms2.Ui.Tests;
 /// Unit and state tests for weapon attachment nodes, per-gender dummy offsets and battle stance transitions
 /// (<see cref="WeaponStance"/>, <see cref="WeaponActionTable"/>, <see cref="ItemModelTable"/>).
 /// </summary>
+[DataFixture]
 public class WeaponStanceTests
 {
-    static PackSet packs;
-    static ItemDataTable items;
-    static ItemModelTable models;
-    static WeaponActionTable actions;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static ItemDataTable items { get => itemsBySet.Value; set => itemsBySet.Value = value; }
+    static readonly PerDataSet<ItemDataTable> itemsBySet = new();
+    static ItemModelTable models { get => modelsBySet.Value; set => modelsBySet.Value = value; }
+    static readonly PerDataSet<ItemModelTable> modelsBySet = new();
+    static WeaponActionTable actions { get => actionsBySet.Value; set => actionsBySet.Value = value; }
+    static readonly PerDataSet<WeaponActionTable> actionsBySet = new();
 
     static void LoadPacks()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         items = new ItemDataTable(packs);
         models = new ItemModelTable(packs);
@@ -58,6 +62,7 @@ public class WeaponStanceTests
         Assert.That(g[20], Is.EqualTo(new[] { 15000224 }));
     }
 
+    [GameData]
     [TestCase(10, 0, "Sword_", 200001,
         new[] { "Weapon_Side_L_Point", "Weapon_Back_B_Point" },
         new[] { "Weapon_Hand_R_Point", "Weapon_Hand_L_Point" },
@@ -209,6 +214,7 @@ public class WeaponStanceTests
     }
 
     [Test]
+    [GameData]
     public void StanceTransitionsMoveWeaponsBetweenSheathedAndHands()
     {
         LoadPacks();

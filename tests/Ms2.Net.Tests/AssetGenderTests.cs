@@ -6,6 +6,7 @@ using Ms2.Formats.Pack;
 
 namespace Ms2.Net.Tests;
 
+[DataFixture]
 public class AssetGenderTests
 {
     [TestCase(null, 0, true)]
@@ -24,10 +25,10 @@ public class AssetGenderTests
         => Assert.That(AssetGender.Matches(attr, gender), Is.EqualTo(worn));   // pc.cpp:1226
 
     [Test]
+    [GameData]
     public void TheGms2HairPresetIsPickedForBothGenders()
     {
-        string dir = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(dir)) Assert.Ignore("no MS2_DATA");
+        string dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         if (!packs.Exists("Xml", "itempreset/1/02/10200001.xml")) Assert.Ignore("MS2_DATA has no itempreset files");
         var doc = PerFileTable.ItemModels(packs, 102);

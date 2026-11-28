@@ -5,16 +5,17 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>CItemLapenshardTable's upgrade rows (itemlapensharddata.cpp:188 Load, GetIngredients @0x1405b41b0).</summary>
+[DataFixture]
 public class LapenshardUpgradeTableTests
 {
     static LapenshardTable Table()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new GameTables(new PackSet(d), "en").Lapenshards;
     }
 
     [Test]
+    [GameData]
     public void RowsLinkByGroupAndLevel()
     {
         var t = Table();

@@ -13,6 +13,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>The world map: WorldMapManager's tile order (synthetic tiles) and uiworldmapdialog run by its own ActionScript
 /// with UIWorldMapDialog's C++ side (needs MS2_DATA).</summary>
 [NonParallelizable]   // sets UiHost.Tooltips, which every UiHost movie reads
+[DataFixture]
 public class WorldMapTests
 {
     static WorldMapTable.Tile T(int type, int x, int y, int z, int size = 1) => new() { TileType = type, X = x, Y = y, Z = z, Size = size };
@@ -30,6 +31,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void FieldRowsComeFromTheSharedFieldTable()
     {
         // GetXmlPath("Table", "fielddata.xml") is the entry FieldData reads (or the data has none): the world map reads the
@@ -44,19 +46,24 @@ public class WorldMapTests
         Assert.That(table.Fields.Count, Is.GreaterThan(1000));
     }
 
-    static PackSet packs;
-    static MovieSource src;
-    static WorldMapTable table;
-    static FieldMeta meta;
-    static Ms2.Formats.World.NpcTable npcs;
-    static Ms2.Quest.DungeonRooms rooms;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static WorldMapTable table { get => tableBySet.Value; set => tableBySet.Value = value; }
+    static readonly PerDataSet<WorldMapTable> tableBySet = new();
+    static FieldMeta meta { get => metaBySet.Value; set => metaBySet.Value = value; }
+    static readonly PerDataSet<FieldMeta> metaBySet = new();
+    static Ms2.Formats.World.NpcTable npcs { get => npcsBySet.Value; set => npcsBySet.Value = value; }
+    static readonly PerDataSet<Ms2.Formats.World.NpcTable> npcsBySet = new();
+    static Ms2.Quest.DungeonRooms rooms { get => roomsBySet.Value; set => roomsBySet.Value = value; }
+    static readonly PerDataSet<Ms2.Quest.DungeonRooms> roomsBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             meta = FieldMeta.Load(packs);
@@ -73,6 +80,7 @@ public class WorldMapTests
     const uint Tria = 2000001;
 
     [Test]
+    [GameData]
     public void TriaHasATileAndHenesysIsFound()
     {
         Packs();
@@ -100,6 +108,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void OpensOnTriasIslandAndDrawsEveryTile()
     {
         var (h, c, rt) = Load();
@@ -111,6 +120,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void SearchAndClickSelectHenesys()
     {
         var (h, c, rt) = Load();
@@ -130,6 +140,7 @@ public class WorldMapTests
         table.Worlds.Values.SelectMany(l => l).FirstOrDefault(t => t.Dungeon != 0);
 
     [Test]
+    [GameData]
     public void OnDungeonOpensTheRoomDialogBehindFeature0x1a()
     {
         var (_, c, _) = Load();
@@ -147,6 +158,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void ClickingATileWithADungeonRoomOpensTheRoom()
     {
         var (_, c, rt) = Load();
@@ -163,6 +175,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void TheDungeonSearchIconOpensTheRoomWithoutAPlayer()
     {
         var (_, c, _) = Load();
@@ -179,6 +192,7 @@ public class WorldMapTests
         ((IEnumerable<object>)o[key]).Cast<Dictionary<string, object>>().Select(d => (string)d["text"]).ToList();
 
     [Test]
+    [GameData]
     public void TriasPanelListsItsDungeonAndMonsters()
     {
         var (_, c, _) = Load();
@@ -193,6 +207,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void HenesysSearchFindsItsNotablePerson()
     {
         var (_, c, _) = Load();
@@ -225,6 +240,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void ExplorationPanelShowsTheFirstRoundUnclaimed()
     {
         var (_, c, _) = Load();
@@ -253,6 +269,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void ExplorationPanelRedrawsOnTheExplorationRewardPacket()
     {
         // OnQuest mode 0x1a (questmanager_2.cpp:1108-1111): m_group, then the open dialog's UpdateFieldMission with
@@ -288,6 +305,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void TriasPanelNamesItsFishingSpot()
     {
         var (_, c, _) = Load();
@@ -319,6 +337,7 @@ public class WorldMapTests
     /// holds none of the map's tooltips once the dialog is closed (as the game's OnEndClose: Host.Unload + QueueFree).
     /// </summary>
     [Test]
+    [GameData]
     public void ClosingTheMapDestroysItsTooltips()
     {
         var (tc, th) = TipLayer();
@@ -367,6 +386,7 @@ public class WorldMapTests
     // FUN_141b5ee80 (uiworldmapdialog.cpp:2096-2101): a found station is "enabled", or with m_194 set (SetTaxiMode, :1502)
     // "default" on the current field and "active" elsewhere; the close (vfunc_67, :308) resets m_194.
     [Test]
+    [GameData]
     public void TaxiModeShowsTheFoundStationsAsDefaultHereAndActiveElsewhere()
     {
         Packs();
@@ -430,6 +450,7 @@ public class WorldMapTests
     static object[] TaxiArgs(uint field) => new object[] { "name", field };
 
     [Test]
+    [GameData]
     public void OnTaxiAsksTheFareAndYesStartsTheCall()
     {
         var r = Rig(out _);
@@ -445,6 +466,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void OnTaxiNoticesTheSameFieldTheNoRouteAndAPlayerThatCannotCall()
     {
         var r = Rig(out _);
@@ -464,6 +486,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void TakeTaxiRefusesInTheClientsOrderAndNeverStartsTheCall()
     {
         var r = Rig(out _);
@@ -501,6 +524,7 @@ public class WorldMapTests
     static string Hex(Ms2.Net.Wire.IOutPacket p) { var w = new Maple2.PacketLib.Tools.ByteWriter(); p.Write(w); return Convert.ToHexString(w.Buffer.AsSpan(0, w.Length)); }
 
     [Test]
+    [GameData]
     public void ARiderSendsTheRideOffFirstAndTheCallStartsWithTheAnswer()
     {
         var r = Rig(out _);
@@ -531,6 +555,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void ABattleOrObjectMountRefusesTheRideOffAndNothingGoesOut()
     {
         foreach (int type in new[] { RideOff.TypeBattle, RideOff.TypeObject })
@@ -555,6 +580,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void AnyYesAnswerIsHandledWhateverTheTagButANoIsNot()
     {
         var r = Rig(out _);
@@ -564,6 +590,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void TheTooltipShowsTheFareOfAFoundStationAndNoDescriptionThen()
     {
         var r = Rig(out _);
@@ -627,6 +654,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void OnCashTaxiRefusesInTheClientsOrder()
     {
         var r = CashTaxiRig(true);
@@ -678,6 +706,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void AVisitedFieldWithoutTicketsAsksTheMesoFareAndYesCallsWhenTheMesosCoverIt()
     {
         var r = CashTaxiRig(true);
@@ -704,6 +733,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void TicketsTheFreeEventAndVipAskWithOnCashTaxiAndYesCalls()
     {
         var r = CashTaxiRig(true);
@@ -734,6 +764,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void AFieldNotVisitedNeedsThreeAdvancedTicketsOrTheMeratBox()
     {
         var r = CashTaxiRig(false);
@@ -771,6 +802,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void APvpFieldOnAShadowContinentAsksBeforeTheCall()
     {
         var r = CashTaxiRig(true);     // first: its Load skips the test without data
@@ -807,6 +839,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void TheSearchInfosCashTaxiIconChecksTheAirTaxi()
     {
         var r = CashTaxiRig(true);

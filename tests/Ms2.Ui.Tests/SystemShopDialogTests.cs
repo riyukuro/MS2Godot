@@ -8,17 +8,19 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The auto-fishing / auto-play pane (uisystemshopdialog, UI 0x4f07; needs MS2_DATA): the movie loads in mode 4 and 5,
 /// the extend title follows the buff and the auto count, closing clears the bait (uisystemshopdialog.cpp:233, 399, 470).</summary>
+[DataFixture]
 public class SystemShopDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static (SystemShopController c, UiHost host, Player p) Open(int mode, Action<SystemShopController> setup = null)
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -35,6 +37,7 @@ public class SystemShopDialogTests
     }
 
     [Test]
+    [GameData]
     public void FishingModeLoadsAndFillsTheExtendTitleFromTheBuff()
     {
         var (c, _, _) = Open(4, x => { x.HasAutoFishingBuff = () => true; x.GetAutoFishingCount = () => 2; });
@@ -43,6 +46,7 @@ public class SystemShopDialogTests
     }
 
     [Test]
+    [GameData]
     public void InstrumentModeLoads()
     {
         var (c, _, _) = Open(5, x => x.CanPlayEnsemble = () => true);
@@ -50,6 +54,7 @@ public class SystemShopDialogTests
     }
 
     [Test]
+    [GameData]
     public void CloseClearsTheBait()
     {
         var (c, _, p) = Open(4, x => { x.GetBaitId = () => 0; });
@@ -62,6 +67,7 @@ public class SystemShopDialogTests
     /// <summary>The fishing pane's shop button is OnShop(0): ToggleShopTab(m_nMode) (uisystemshopdialog.cpp:257), which asks the server for
     /// system shop type 4; the instrument pane has no shop button (its action 0 is the extend box).</summary>
     [Test]
+    [GameData]
     public void TheFishingPanesShopButtonAsksForSystemShopTypeFour()
     {
         var sent = new List<Ms2.Net.Wire.IOutPacket>();

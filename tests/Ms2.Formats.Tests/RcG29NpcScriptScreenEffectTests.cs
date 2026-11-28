@@ -13,6 +13,7 @@ namespace Ms2.Formats.Tests;
 /// (CCinematicContent::vfunc_2 @0x14078de70, scriptcontent.cpp:268-270).
 /// KMS script/quest/questscript_final.xml has the same attributes (quest 10003330, value 2000).
 /// </summary>
+[DataFixture]
 public class RcG29NpcScriptScreenEffectTests
 {
     static XElement FirstContent(PackSet packs, string entry)
@@ -22,6 +23,7 @@ public class RcG29NpcScriptScreenEffectTests
     }
 
     [Test]
+    [GameData("kms")]
     public void TheKmsContentKeepsItsTextAndSpeaker()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -33,6 +35,7 @@ public class RcG29NpcScriptScreenEffectTests
     }
 
     [Test]
+    [GameData("kms")]
     public void TheKmsScreenEffectAttributesAreRead()
     {
         using var kms = new PackSet(RcGap.KmsData());
@@ -41,9 +44,10 @@ public class RcG29NpcScriptScreenEffectTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2ScreenEffectAttributesAreRead()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var gc = NpcScriptTable.Content.Parse(FirstContent(packs, "script/quest/questscript_eventkr.xml"));
         Assert.That((gc.ScreenEffectMovie, gc.ScreenEffectAction, gc.ScreenEffectValue), Is.EqualTo(("mask_black", "fadeout", 1000)));
     }
@@ -54,11 +58,10 @@ public class RcG29NpcScriptScreenEffectTests
     /// page with an action or value also names the movie, since CCinematicComponent::vfunc_5 (cinematiccomponent.cpp:323)
     /// passes the effect only when the movie is set. Prints the effects by data set.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryScriptContentReadsItsScreenEffect(string variable)
+    [Test, GameData]
+    public void EveryScriptContentReadsItsScreenEffect()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var files = packs.List("Xml").Where(e => e.StartsWith("script/", StringComparison.OrdinalIgnoreCase) && e.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).ToList();
         Assert.That(files, Is.Not.Empty);
         int contents = 0;
@@ -77,7 +80,7 @@ public class RcG29NpcScriptScreenEffectTests
                 string key = $"{movie} {action} {value}";
                 effects[key] = effects.GetValueOrDefault(key) + 1;
             }
-        TestContext.WriteLine($"{variable}: {files.Count} script files, {contents} contents, {effects.Values.Sum()} with a screen effect");
+        TestContext.WriteLine($"{DataSets.Var}: {files.Count} script files, {contents} contents, {effects.Values.Sum()} with a screen effect");
         foreach (var (k, n) in effects) TestContext.WriteLine($"  {k}: {n}");
         Assert.That(effects, Is.Not.Empty, "the data has screen effects");
         Assert.That(bad, Is.Empty);

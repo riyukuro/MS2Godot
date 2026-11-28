@@ -14,17 +14,19 @@ namespace Ms2.Ui.Tests;
 /// The strings are the data's own: each test compares against the common table, never against a language's text.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class PartyNoticesTests
 {
-    static PackSet packs;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
         if (tables == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             tables = new GameTables(packs, "en");
         }
@@ -68,6 +70,7 @@ public class PartyNoticesTests
     static string Key(string key) => Tables().Common(key) ?? "";
 
     [Test]
+    [GameData]
     public void EachResultCodeShowsItsLineOrBoxInTheKindTheClientUses()
     {
         // OnPartyResultMessage (:1372): (result, kind) with kind 0x14 chat line, 1 centre notice, 2 box
@@ -124,6 +127,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void TheKickVoteRefusalListsTheDungeonGroupNames()
     {
         var rec = Make(true);
@@ -135,6 +139,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void TheNoticeModesWriteAPartyChatLineAndPlayTheirSound()
     {
         var rec = Make(true);
@@ -145,6 +150,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void ThePartyChatNoticeIsDroppedForBlockedSenders()
     {
         var buddies = new BuddyBook { Common = _ => "" };
@@ -164,6 +170,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void TheDungeonMatchRegisterWritesItsLineOnlyInAPartyAndAlwaysPlaysItsSound()
     {
         foreach (bool inParty in new[] { true, false })
@@ -181,6 +188,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void TheDungeonRoomBoxesAnswerThroughTheBook()
     {
         var rec = Make(true);
@@ -203,6 +211,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void TheFindDungeonCooldownCountsWholeSecondsPlusOne()
     {
         var rec = Make(false);
@@ -216,6 +225,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void TheSurvivalSquadLineGoesToThePartyChannelOnlyInAParty()
     {
         foreach (bool inParty in new[] { true, false })
@@ -231,6 +241,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void TheInviteLineIsShownOncePerMinuteAndOnlyWithTheMessenger()
     {
         var rec = Make(false);
@@ -251,6 +262,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void TheBooksOwnLinesAreWrittenInThePartyNoticeKind()
     {
         var rec = Make(true);
@@ -262,6 +274,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void EveryStringTheNoticesUseExistsInTheData()
     {
         // The whole list: each common id and key of the result table, the notice modes and the book's lines.
@@ -314,6 +327,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void TheInviteLineLinksTheNameAndIsKindNineteen()
     {
         var log = new MessengerBrowser { Model = new UiModel(Tables()) };
@@ -325,6 +339,7 @@ public class PartyNoticesTests
     }
 
     [Test]
+    [GameData]
     public void ADungeonMatchErrorShowsItsBoxAndAnUnlistedOneShowsNothing()
     {
         // OnDungeonMatchError (uidungeonhelper.cpp:333): a plain box per error, errors 2 and 9 with the number and the name in the text.

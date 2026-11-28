@@ -6,13 +6,14 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The game tables loaded through their cache file are the parsed ones.</summary>
 [NonParallelizable]   // sets process-wide hooks the product reads
+[DataFixture]
 public class GameTablesCacheTests
 {
     [Test]
+    [GameData]
     public void CachedTablesEqualTheParsedOnes()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var parsedPacks = new PackSet(data);
         var cachedPacks = new PackSet(data);
         var dir = Path.Combine(Path.GetTempPath(), "ms2-gametables-" + Guid.NewGuid().ToString("N"));

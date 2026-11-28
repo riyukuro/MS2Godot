@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>CGuildXmlData::LoadGuildEvent (@0x1404d5fa0, guilddef_2.cpp:519-529) and GuildEvent (FUN_1404d4f10, :389-396).</summary>
+[DataFixture]
 public class GuildEventTableTests
 {
     static GuildEventTable Make(string rows, System.Func<XElement, bool> avail = null) =>
@@ -36,10 +37,10 @@ public class GuildEventTableTests
     }
 
     [Test]
+    [GameData]
     public void TheDataHasTheTable()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var t = new GuildEventTable(packs);
         Assert.That(t.Count, Is.GreaterThan(0));

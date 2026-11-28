@@ -15,16 +15,15 @@ namespace Ms2.Formats.Tests;
 /// (field_morph.gdshaderinc: NiTimeController::ComputeScaledTime, then NiFloatKey linear or Bezier), and EffectInstance
 /// draws its offset targets (at most 4, the custom arrays). A helper mesh (APP_CULLED) is not drawn, by the client either.
 /// </summary>
+[DataFixture]
 public class EffectMorphSweepTests
 {
     const string Archive = "Resource/Model/Effect";
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryMovingMorphOfEveryEffectNifIsPlayed(string env)
+    [Test, GameData]
+    public void EveryMovingMorphOfEveryEffectNifIsPlayed()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var marker = Encoding.ASCII.GetBytes("NiMorphMeshModifier");
@@ -83,7 +82,7 @@ public class EffectMorphSweepTests
                 samples += CheckWeights(em.Morph, at, bad);
             }
         }
-        TestContext.Out.WriteLine($"{env}: {nifs} effect nifs, {withMorph} with a morph modifier, {meshes} morph meshes: {drawn} drawn with their morph "
+        TestContext.Out.WriteLine($"{DataSets.Var}: {nifs} effect nifs, {withMorph} with a morph modifier, {meshes} morph meshes: {drawn} drawn with their morph "
             + $"({samples} weight samples checked), {culled} helper meshes (APP_CULLED), {fixedWeights} with fixed weights only, {stopped} whose controller does not run");
         foreach (var o in overTargets) TestContext.Out.WriteLine($"  more offset targets than the custom arrays (fixed weights baked): {o}");
         foreach (var o in noScene) TestContext.Out.WriteLine($"  no effect scene: {o}");

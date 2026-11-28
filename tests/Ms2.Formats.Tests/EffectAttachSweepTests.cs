@@ -21,14 +21,13 @@ namespace Ms2.Formats.Tests;
 /// Also the swooshes whose trail node is a node of a type 1-4 nif part of the same effect (the trail rides that part, so it
 /// starts where the part hangs), and the parts the client wraps in a SeparateNode or makes relative to the target.
 /// </summary>
+[DataFixture]
 public class EffectAttachSweepTests
 {
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryAttachedPartHangsOnItsNode(string env)
+    [Test, GameData]
+    public void EveryAttachedPartHangsOnItsNode()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         const string effectArchive = "Resource/Model/Effect";
@@ -166,26 +165,26 @@ public class EffectAttachSweepTests
 
         string Top(Dictionary<string, int> d, int n) => string.Join(", ", d.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal).Take(n).Select(kv => $"[{kv.Key}] {kv.Value}"));
         string On(int k) => string.Join(", ", on.Where(kv => kv.Key.Kind == k).OrderBy(kv => kv.Key.On).Select(kv => $"{kv.Key.On} {kv.Value}"));
-        TestContext.Out.WriteLine($"{env}: {xmls} xmls; nif parts by attach type 0/1/2/3/4: {string.Join("/", parts)}; PC body: {bones.Count} bones in both bodies, {oneBody} in one only");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {xmls} xmls; nif parts by attach type 0/1/2/3/4: {string.Join("/", parts)}; PC body: {bones.Count} bones in both bodies, {oneBody} in one only");
         for (int k = 0; k <= 4; k++)
-            TestContext.Out.WriteLine($"{env}: type {k}: {On(k)}" + (k > 0 ? $"; SeparateNode {separate[k]}, relative to the target {relative[k]}" : ""));
-        TestContext.Out.WriteLine($"{env}: PC dummies: {string.Join(", ", dummyNames.OrderBy(n => n, StringComparer.Ordinal))}");
-        TestContext.Out.WriteLine($"{env}: type 0 with applyNodeTransform on bones ({worldBone.Count} bones, {worldBone.Values.Sum()} parts): {Top(worldBone, 10)}");
-        TestContext.Out.WriteLine($"{env}: type 0 with applyNodeTransform on dummies ({worldDummy.Values.Sum()} parts): {Top(worldDummy, 10)}");
-        TestContext.Out.WriteLine($"{env}: type 0 with applyNodeTransform on the model root ({worldRoot.Count} names, {worldRoot.Values.Sum()} parts): {Top(worldRoot, 10)}");
-        TestContext.Out.WriteLine($"{env}: type 1 on dummies ({perDummy.Values.Sum()} parts): {Top(perDummy, 10)}");
-        TestContext.Out.WriteLine($"{env}: type 1 on bones ({perBone.Count} bones): {Top(perBone, 12)}");
-        TestContext.Out.WriteLine($"{env}: type 1 on the model root ({notBone.Count} names): {Top(notBone, 12)}");
-        TestContext.Out.WriteLine($"{env}: type 2: {meshParts.Count} parts, {meshNoItem} on no item's characterIdle; {meshPairs} item / part pairs: the name is a mesh of the item's model {asMesh}, a node {asNode} ({string.Join(", ", meshAsNode.Take(8))}), neither {meshNone}" + (meshMissing.Count > 0 ? $" ({string.Join(", ", meshMissing.Take(8))})" : ""));
-        TestContext.Out.WriteLine($"{env}: types 3 / 4: {weaponParts.Count} parts (types 3 / 4 count weapon assets); weapon assets with / without Point01 by hand and group: {string.Join(", ", point.OrderBy(kv => kv.Key.Hand, StringComparer.Ordinal).ThenBy(kv => kv.Key.Group).Select(kv => $"{kv.Key.Hand} {kv.Key.Group} {kv.Value.With}/{kv.Value.Without}"))}");
-        TestContext.Out.WriteLine($"{env}: swooshes {swooshes}: {swooshOnBody} on body bones, {swooshOnPart} on a type 1-4 part's node ({Top(swooshPartOn, 10)}), {swooshOnNeither} on neither");
+            TestContext.Out.WriteLine($"{DataSets.Var}: type {k}: {On(k)}" + (k > 0 ? $"; SeparateNode {separate[k]}, relative to the target {relative[k]}" : ""));
+        TestContext.Out.WriteLine($"{DataSets.Var}: PC dummies: {string.Join(", ", dummyNames.OrderBy(n => n, StringComparer.Ordinal))}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: type 0 with applyNodeTransform on bones ({worldBone.Count} bones, {worldBone.Values.Sum()} parts): {Top(worldBone, 10)}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: type 0 with applyNodeTransform on dummies ({worldDummy.Values.Sum()} parts): {Top(worldDummy, 10)}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: type 0 with applyNodeTransform on the model root ({worldRoot.Count} names, {worldRoot.Values.Sum()} parts): {Top(worldRoot, 10)}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: type 1 on dummies ({perDummy.Values.Sum()} parts): {Top(perDummy, 10)}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: type 1 on bones ({perBone.Count} bones): {Top(perBone, 12)}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: type 1 on the model root ({notBone.Count} names): {Top(notBone, 12)}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: type 2: {meshParts.Count} parts, {meshNoItem} on no item's characterIdle; {meshPairs} item / part pairs: the name is a mesh of the item's model {asMesh}, a node {asNode} ({string.Join(", ", meshAsNode.Take(8))}), neither {meshNone}" + (meshMissing.Count > 0 ? $" ({string.Join(", ", meshMissing.Take(8))})" : ""));
+        TestContext.Out.WriteLine($"{DataSets.Var}: types 3 / 4: {weaponParts.Count} parts (types 3 / 4 count weapon assets); weapon assets with / without Point01 by hand and group: {string.Join(", ", point.OrderBy(kv => kv.Key.Hand, StringComparer.Ordinal).ThenBy(kv => kv.Key.Group).Select(kv => $"{kv.Key.Hand} {kv.Key.Group} {kv.Value.With}/{kv.Value.Without}"))}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: swooshes {swooshes}: {swooshOnBody} on body bones, {swooshOnPart} on a type 1-4 part's node ({Top(swooshPartOn, 10)}), {swooshOnNeither} on neither");
 
         // npc dummies (DummyWorld: the parent's scale counts only with applyLocalScale), on the rows whose model is scaled
         var npcRows = new NpcTable(packs, table).Rows.Where(r => !string.IsNullOrEmpty(r.Kfm)).ToList();
         var scaled = npcRows.Where(r => Math.Abs(r.Scale - 1f) > 1e-3f).ToList();
         var modes = scaled.SelectMany(r => r.EffectDummies).GroupBy(d => (d.ApplyWorldTransform, d.ApplyLocalScale)).OrderBy(g => g.Key.ApplyWorldTransform).ThenBy(g => g.Key.ApplyLocalScale)
             .Select(g => $"{(g.Key.ApplyWorldTransform ? "world" : "plain")}{(g.Key.ApplyLocalScale ? " local scale" : "")} {g.Count()}");
-        TestContext.Out.WriteLine($"{env}: npc rows with a model {npcRows.Count}, scaled {scaled.Count}; their dummies: {string.Join(", ", modes)}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: npc rows with a model {npcRows.Count}, scaled {scaled.Count}; their dummies: {string.Join(", ", modes)}");
 
         // the data, held here: every type 2 part finds its node on every item whose idle effect it is; the weapons without a
         // Point01 node (a type 3 / 4 part makes none on them) are the shields (left hand, 141xxxxx) and GMS2's throwing knife

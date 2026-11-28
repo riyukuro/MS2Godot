@@ -5,8 +5,10 @@ using NUnit.Framework;
 namespace Ms2.Net.Tests;
 
 /// <summary>The recorded GMS2 NpcTalk (0x4C) reward items (mode 3, sub 5) carry item bodies in the GMS2 layout.</summary>
+[DataFixture]
 public class Gms2NpcTalkTests {
     [Test]
+    [GameData]
     public void EveryRecordedGms2RewardItemsPacketReadsToTheEnd() {
         var list = Gms2Sniffs.Inbound("gms2", ProtocolProfile.Gms2.Number(Inbound.NpcTalk));
         int n = 0;

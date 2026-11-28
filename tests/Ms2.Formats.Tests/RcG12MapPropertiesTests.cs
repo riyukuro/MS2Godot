@@ -11,12 +11,14 @@ namespace Ms2.Formats.Tests;
 /// globalDropBoxID="" and cashCall cashTaxiNotDestination="1". KMS table/fielddata.xml id 1 has none of them (no
 /// cashCall), so it keeps the ctor's zeros.
 /// </summary>
+[DataFixture]
 public class RcG12MapPropertiesTests
 {
     [Test]
+    [GameData]
     public void TheKmsFieldKeepsItsMapTypeAndCapacity()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var f = FieldData.FindById(packs, 1);
         Assert.That(f, Is.Not.Null);
         Assert.That((f.MapType, f.Capacity), Is.EqualTo((0, 0)));
@@ -26,9 +28,10 @@ public class RcG12MapPropertiesTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2LoginMapReadsTheC16Properties()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var f = FieldData.FindById(packs, 1);
         Assert.That(f, Is.Not.Null, "gms/map/00000001.xml");
         Assert.That(f.EnterMinLevel, Is.EqualTo(0));
@@ -51,11 +54,10 @@ public class RcG12MapPropertiesTests
     /// number (0 for empty or absent, the ctor's default), the list holds globalDropBoxID's tokens, and HasLimitContent is
     /// true for exactly the bits of limitContent.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryFieldReadsItsC16Properties(string variable)
+    [Test, GameData]
+    public void EveryFieldReadsItsC16Properties()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         int fields = 0, set = 0;
         var wrong = new List<string>();
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
@@ -95,7 +97,7 @@ public class RcG12MapPropertiesTests
             for (int bit = 0; bit < 32; bit++)
                 if (f.HasLimitContent(1u << bit) != ((f.LimitContent >> bit & 1) != 0)) wrong.Add($"{f.Id} HasLimitContent bit {bit}");
         }
-        TestContext.Out.WriteLine($"{variable}: {fields} fields, {set} C16 values set");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {fields} fields, {set} C16 values set");
         foreach (var w in wrong.Take(20)) TestContext.Out.WriteLine(w);
         Assert.That(fields, Is.GreaterThan(1000));
         Assert.That(set, Is.GreaterThan(1000));

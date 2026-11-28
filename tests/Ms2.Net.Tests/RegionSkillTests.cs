@@ -11,6 +11,7 @@ namespace Ms2.Net.Tests;
 
 /// <summary>OnRegionSkill 0x4C (scenestategame.cpp:7718-7749) and CRegionSkillObject (regionskillobject.cpp): the read, Init's
 /// spawn gates, PlayLateEffect, RemoveRegionSkillObject's Reset then fade, and the desert healing spot's skill data.</summary>
+[DataFixture]
 public class RegionSkillTests {
     static ByteReader R(Action<ByteWriter> f) { var w = new ByteWriter(); f(w); return new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()); }
 
@@ -258,11 +259,9 @@ public class RegionSkillTests {
     /// <summary>The Assassin's Fragmented Star (10800021): its star (attack p0, cubeMagicPathID 108000211) places a region of
     /// 10800022 where it ends, and that region's damage plays the ring of stars, splashInvokeEffect
     /// Eff_Assassin_CircleOfStar_Invoke_01.xml, one nif turned in steps round the point. On both data sets.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void FragmentedStarsRegionPlaysTheStarRingOnItsHit(string env) {
-        string data = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore(env + " is not set");
+    [Test, GameData]
+    public void FragmentedStarsRegionPlaysTheStarRingOnItsHit() {
+        string data = DataSets.Dir();
         var packs = PackSet.Shared(data);
         var attr = new SkillTable(packs).RegionMotion(10800022, 1);
         Assert.That(attr, Is.Not.Null);
@@ -270,7 +269,7 @@ public class RegionSkillTests {
         var parts = new EffectTable(packs).Get(attr.SplashInvokeEffect);
         Assert.That(parts, Is.Not.Null);
         var nifs = parts.Where(p => p.Type == "nif" && p.FilePath.EndsWith("Eff_Assassin_CircleOfStar_Invoke_01.nif", StringComparison.OrdinalIgnoreCase)).ToList();
-        TestContext.Out.WriteLine($"{env}: {parts.Count} parts, {nifs.Count} star nifs");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {parts.Count} parts, {nifs.Count} star nifs");
         Assert.That(nifs, Has.Count.GreaterThan(1), "the ring: the star nif repeated");
 
         var fx = new Fx();
@@ -318,12 +317,11 @@ public class RegionSkillTests {
     }
 
     static PackSet Data() {
-        string data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set (skill and effect data)");
+        string data = DataSets.Dir();
         return PackSet.Shared(data);
     }
 
-    [Test] public void HealingSpotSkillSpawnsTheRecoveryEffect() {
+    [Test] [GameData] public void HealingSpotSkillSpawnsTheRecoveryEffect() {
         var packs = Data();
         var skills = new SkillTable(packs);
         var attr = skills.RegionMotion(70000018, 1);   // 02000347's Skill_HealingSpot_A01

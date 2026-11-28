@@ -11,16 +11,17 @@ namespace Ms2.Ui.Tests;
 /// LoginConnectFailure.AfterRefusal (CNetworkService::OnLoginResult -> UISceneLogin::FUN_141acf470), after which the same
 /// dialog sends OnConnect again with the typed id and password.
 /// </summary>
+[DataFixture]
 public class LoginRetryTests
 {
-    static MovieSource src;
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static MovieSource Source()
     {
         if (src == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             var packs = new PackSet(d);
             src = TestData.Movies(packs);
         }
@@ -56,6 +57,7 @@ public class LoginRetryTests
     }
 
     [Test]
+    [GameData]
     public void ARefusedLoginCanBeTriedAgain()
     {
         var (c, p) = Open();
@@ -74,6 +76,7 @@ public class LoginRetryTests
     }
 
     [Test]
+    [GameData]
     public void WithoutTheFailureStateThePoppedDownDialogTakesNoSecondTry()
     {
         var (c, p) = Open();

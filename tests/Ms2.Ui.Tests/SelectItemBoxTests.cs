@@ -12,16 +12,18 @@ namespace Ms2.Ui.Tests;
 /// <summary>The select item box dialog (uiselectitemboxdialog, UI id 0x4eff) over the real movie (needs MS2_DATA): the list it
 /// fills from the item's drop box, the picks the OK handler turns into the indices OpenItemBoxContents gets, and the
 /// refused cases opening nothing. No language's strings are compared.</summary>
+[DataFixture]
 public class SelectItemBoxTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -111,6 +113,7 @@ public class SelectItemBoxTests
     }
 
     [Test]
+    [GameData]
     public void ARowClickedInTheMovieListIsThePickTheOkSends()
     {
         Packs();
@@ -132,6 +135,7 @@ public class SelectItemBoxTests
     }
 
     [Test]
+    [GameData]
     public void TheListIsFilledFromTheBoxAndPaddedToEighteenRows()
     {
         Packs();
@@ -149,6 +153,7 @@ public class SelectItemBoxTests
     }
 
     [Test]
+    [GameData]
     public void AHiddenRowKeepsItsPlaceInTheList()
     {
         Packs();
@@ -168,6 +173,7 @@ public class SelectItemBoxTests
         Assert.That(rows.Any(e => e.Tooltip == 2));
     }
 
+    [GameData]
     [Test]
     public void NoBoxOrNoSelectCountLeavesTheListEmpty()
     {
@@ -180,6 +186,7 @@ public class SelectItemBoxTests
     }
 
     [Test]
+    [GameData]
     public void OkOpensWithTheJoinedIndicesOnlyWhenAllArePicked()
     {
         Packs();
@@ -198,6 +205,7 @@ public class SelectItemBoxTests
     }
 
     [Test]
+    [GameData]
     public void AnXmlParameterGivesThePicksAndTheBox()
     {
         Packs();
@@ -211,6 +219,7 @@ public class SelectItemBoxTests
     }
 
     [Test]
+    [GameData]
     public void APickPastTheRewardsIsTheWrongNoticeAndOpensNothing()
     {
         Packs();

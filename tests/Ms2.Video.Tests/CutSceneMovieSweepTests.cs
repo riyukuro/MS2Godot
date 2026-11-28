@@ -8,6 +8,7 @@ namespace Ms2.Video.Tests;
 /// <summary>Every cut scene movie the trigger scripts start (PlaySceneMovie's fileName and movieID, the packet UICutSceneMovie
 /// takes; and the side NPC talk's movie) resolves to a file in the movie archives and decodes, in each data set under test.
 /// The player (VideoPlayerNode.Load) looks the file name up in the Common, Item and Emotion archives by its base name.</summary>
+[DataFixture]
 public class CutSceneMovieSweepTests
 {
     static readonly string[] Archives = { "Resource/Movie/Common", "Resource/Movie/Item", "Resource/Movie/Emotion" };
@@ -18,13 +19,12 @@ public class CutSceneMovieSweepTests
     /// client's swf loader errors and the pane stops (UICutSceneMovie::vfunc_30 "error").</summary>
     static readonly string[] NotShipped = { "Royal_IshuraRemember.swf", "Starlight_expedition.swf", "Kritias_EpicCutScene_second_01.swf" };
 
-    static IEnumerable<(string env, string data)> DataSets()
+    /// <summary>The running data set when it ships the movie archives.</summary>
+    static IEnumerable<(string env, string data)> MovieSets()
     {
-        foreach (var env in new[] { "MS2_DATA", "MS2_GMS2_DATA" })
-        {
-            var data = Environment.GetEnvironmentVariable(env);
-            if (!string.IsNullOrEmpty(data) && File.Exists(Path.Combine(data, "Resource/Movie/Common.m2d"))) yield return (env, data);
-        }
+        var env = DataSets.Var;
+        var data = Environment.GetEnvironmentVariable(env);
+        if (!string.IsNullOrEmpty(data) && File.Exists(Path.Combine(data, "Resource/Movie/Common.m2d"))) yield return (env, data);
     }
 
     static UsmVideo Open(PackSet packs, string path)
@@ -38,10 +38,11 @@ public class CutSceneMovieSweepTests
     }
 
     [Test]
+    [GameData]
     public void EveryTriggerCutSceneMovieResolvesAndDecodes()
     {
         var any = false;
-        foreach (var (env, data) in DataSets())
+        foreach (var (env, data) in MovieSets())
         {
             any = true;
             using var packs = new PackSet(data);

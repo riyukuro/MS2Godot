@@ -11,16 +11,19 @@ namespace Ms2.Ui.Tests;
 /// the field Esc (FUN_1418fcb70) then asks FUN_141274ff0 and CloseAllDialogs over the same registry. A dialog no hand
 /// list names, the Maple Guide among them, closes like any other (needs MS2_DATA).
 /// </summary>
+[DataFixture]
 public class DialogEscapeTests
 {
-    static MovieSource src;
-    static GameTables tables;
-    static PackSet packs;
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static UiModel Model()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs == null)
         {
             packs = TestData.Packs(d);
@@ -48,6 +51,7 @@ public class DialogEscapeTests
     }
 
     [Test]
+    [GameData]
     public void EscClosesTheTopShownClosableDialogAndPassesTheOthers()
     {
         var guide = new LearningQuestController();
@@ -77,6 +81,7 @@ public class DialogEscapeTests
 
     /// <summary>The fame point board takes Esc through the same walk, in its turn: a dialog opened over it closes first.</summary>
     [Test]
+    [GameData]
     public void EscClosesTheFameBoardInItsTurn()
     {
         Model();
@@ -140,6 +145,7 @@ public class DialogEscapeTests
     /// <summary>The item enchant and treasure map dialogs' vfunc_13 return 0: the walk passes them (the system menu toggles);
     /// the item merge dialog's takes Esc only in phase 4/5, so a shown merge in phase 0 passes it too.</summary>
     [Test]
+    [GameData]
     public void EnchantTreasureMapAndMergePassEsc()
     {
         Assert.That(new ItemEnchantDialogController().EscapeKey(), Is.False, "the enchant");
@@ -159,6 +165,7 @@ public class DialogEscapeTests
     /// (AddToLayer, uiswfentitymanager.cpp:749), so the guide opened over the inventory closes first wherever it sits in the
     /// list, and a dialog closed and opened again goes back to the tail.</summary>
     [Test]
+    [GameData]
     public void EscGoesByTheOpenOrderNotTheListOrder()
     {
         var guide = new LearningQuestController();
@@ -188,6 +195,7 @@ public class DialogEscapeTests
     /// layer's tail (BringToFront, uiswfentitymanager.cpp:769), so the fame point board clicked after the guide opened over it
     /// closes first.</summary>
     [Test]
+    [GameData]
     public void TheClickedDialogTakesEscFirst()
     {
         Model();
@@ -216,6 +224,7 @@ public class DialogEscapeTests
     /// <summary>The layers go 0 to 4: a dialog on a lower layer is asked first even when the other opened later. The revival
     /// dialog is on layer 3 (uirevivaldialog.cpp:157), a modal dialog on 0 (uimodaldialog.cpp:21), the others on 4.</summary>
     [Test]
+    [GameData]
     public void TheLowerLayerIsAskedFirst()
     {
         Assert.That(new RevivalDialogController().EntityLayer, Is.EqualTo(3));
@@ -237,6 +246,7 @@ public class DialogEscapeTests
     /// the guide, opened last, has none and keeps its place; the community query dialog, whose ctor sets it
     /// (uibuddyeventlistener.cpp:1604), takes the key. With no text focus the guide closes first as before.</summary>
     [Test]
+    [GameData]
     public void TextFocusAsksOnlyTheDialogsWithTheFlag()
     {
         var query = new CommunityQueryController(new BuddyBook { Common = id => $"#{id:x}" })
@@ -271,6 +281,7 @@ public class DialogEscapeTests
     }
 
     [Test]
+    [GameData]
     public void CloseAllClosesEveryClosableDialogButTheSystemMenu()
     {
         var guide = new LearningQuestController();

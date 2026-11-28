@@ -11,6 +11,7 @@ namespace Ms2.Audio.Tests;
 /// (every one of them sets FMOD_3D_CUSTOMROLLOFF). The old falloff (Godot's inverse distance from a unit size of the min
 /// distance or 300 / 60) is far from it: ambient 11100001 is half volume at 2250, where 60 / 2250 gave 0.03.
 /// </summary>
+[DataFixture]
 public class DistanceRolloffTests
 {
     /// <summary>Every 3D event has a curve: the complex ones their "(distance)" envelopes, the simple ones (and complex
@@ -20,8 +21,9 @@ public class DistanceRolloffTests
     /// property is 1 on all; the one pan level under 1 is 60000700's, 0, its envelope held at its first point (FMOD's pan3d 0).
     /// Silent: the curves whose volume ends at 0, and those whose direct occlusion ends at 1; none of the 24 never silent ones
     /// (volume ending at 1, 0.132, 0.024 or 0.004) has an occlusion envelope, so the occlusion adds none.</summary>
-    [TestCase("MS2_DATA", 5906, 45, 5900, 5881, 5905, 4481, 5881)]
-    [TestCase("MS2_GMS2_DATA", 5734, 10, 5728, 5709, 5733, 4384, 5709)]
+    [DataCase("MS2_DATA", 5906, 45, 5900, 5881, 5905, 4481, 5881)]
+    [DataCase("MS2_GMS2_DATA", 5734, 10, 5728, 5709, 5733, 4384, 5709)]
+    [GameData]
     public void Every3DEventHasItsCurve(string variable, int complex3d, int simple3d, int startFull, int endSilent, int withPan, int withOcclusion,
         int silentAny)
     {
@@ -84,11 +86,10 @@ public class DistanceRolloffTests
 
     /// <summary>The direct occlusion takes 1 - occ of the whole voice, not blended by the 3D Pan Level envelope: Copy 06102549 (the loader's census row: volume full to 34.4%, 0 at 68%; pan 0 to 16.3%, 0.466 at 41.1%
     /// and on; occlusion 0 to 1 at 99.6%). The old curve was the volume envelope only, and a simple 3D event had none.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void PanLevelAndOcclusionShapeTheGain(string variable)
+    [Test, GameData]
+    public void PanLevelAndOcclusionShapeTheGain()
     {
-        var fev = Fev(variable);
+        var fev = Fev(DataSets.Var);
         var ev = fev.AllEvents.FirstOrDefault(e => e.Name == "06102549 Copy" && !e.IsSimple && e.Is3D);
         if (ev == null) Assert.Ignore("no 06102549 Copy");
         var c = ev.Rolloff;
@@ -112,11 +113,10 @@ public class DistanceRolloffTests
 
     /// <summary>The rolloff bits of every event's mode word (+0x34): custom on every complex 3D event and on most others,
     /// inverse only on 2D events (not attenuated), linear and linear square on none, and never two of them.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void RolloffBitsOfEveryEvent(string variable)
+    [Test, GameData]
+    public void RolloffBitsOfEveryEvent()
     {
-        var fev = Fev(variable);
+        var fev = Fev(DataSets.Var);
         var counts = new SortedDictionary<string, int>();
         foreach (var ev in fev.AllEvents)
         {
@@ -126,7 +126,7 @@ public class DistanceRolloffTests
             string k = $"{(ev.IsSimple ? "simple" : "complex")} {(ev.Is3D ? "3d" : "2d")} {(bits == "" ? "none" : bits)}";
             counts[k] = counts.GetValueOrDefault(k) + 1;
         }
-        foreach (var (k, n) in counts) TestContext.Out.WriteLine($"{variable}: {n} {k}");
+        foreach (var (k, n) in counts) TestContext.Out.WriteLine($"{DataSets.Var}: {n} {k}");
         Assert.That(counts.Keys.Where(k => k.EndsWith("custom") || k.EndsWith("inverse") || k.EndsWith(" linear") || k.EndsWith("linearsquare") || k.EndsWith("none")), Is.EquivalentTo(counts.Keys));
         Assert.That(counts.Keys.Where(k => k.Contains(" 3d ") && !k.EndsWith("custom")), Is.Empty);
         Assert.That(counts.Keys.Where(k => k.EndsWith(" linear") || k.EndsWith("linearsquare")), Is.Empty);
@@ -134,11 +134,10 @@ public class DistanceRolloffTests
     }
 
     /// <summary>Tria's town ambience (the field's MS2Sound entity AMB_City_0) is a 2D event: no curve, not attenuated.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TownAmbienceIs2D(string variable)
+    [Test, GameData]
+    public void TownAmbienceIs2D()
     {
-        var ev = Fev(variable).AllEvents.First(e => e.Name == "11100015" && e.Group.EndsWith("/AMB"));
+        var ev = Fev(DataSets.Var).AllEvents.First(e => e.Name == "11100015" && e.Group.EndsWith("/AMB"));
         Assert.That((ev.Is3D, ev.IsSimple, ev.Rolloff), Is.EqualTo((false, true, (DistanceRolloff)null)));
         Assert.That(new SoundClip { Event = ev }.Is2D, Is.True);
     }
@@ -183,6 +182,7 @@ public class DistanceRolloffTests
     }
 
     [Test]
+    [GameData("kms")]
     public void AmbientIsHalfVolumeHalfWay()
     {
         var c = Event("MS2_DATA", "AMB", "11100001");
@@ -226,15 +226,14 @@ public class DistanceRolloffTests
     /// So the flat curve holds (gain 1 at every distance, never silent), the simple ones pan at level 1 (side near / front
     /// sqrt 2, far 0: <see cref="PanLevelTests"/>' FMOD law), and 60000700 not at all: its pan level envelope holds its first
     /// point, 0.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void FlatEventsHoldTheirLevelAsFmodRenders(string variable)
+    [Test, GameData]
+    public void FlatEventsHoldTheirLevelAsFmodRenders()
     {
-        var fev = Fev(variable);
+        var fev = Fev(DataSets.Var);
         foreach (var path in new[] { "Sound/Mob/06102549", "AMB/11100071", "Sound/Voice/ko/Npc/00000794", "Sound/Voice/ko/Monster/60000700" })
         {
             var ev = fev.AllEvents.FirstOrDefault(e => e.Is3D && e.FullPath.EndsWith("/" + path));
-            if (ev == null) { TestContext.Out.WriteLine($"{variable}: no {path}"); continue; }
+            if (ev == null) { TestContext.Out.WriteLine($"{DataSets.Var}: no {path}"); continue; }
             var c = ev.Rolloff;
             Assert.That((c?.Count, c?.Silent), Is.EqualTo(((int?)0, (float?)float.PositiveInfinity)), ev.FullPath);
             float pan = path.EndsWith("60000700") ? 0 : 1;
@@ -253,11 +252,10 @@ public class DistanceRolloffTests
     /// <summary>The probe's query of ambient 11100001 in front of the listener (FMOD_EVENT_INFO.audibility, the client's fmod
     /// DLL): every row is its own volume times vol(d) (1 - occ(d) L(d)), the occlusion blended by the pan level and no pan level
     /// gain. That is the measure the max playbacks steal compares, so it is not the mixed gain.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void AudibilityIsFmodsBlend(string variable)
+    [Test, GameData]
+    public void AudibilityIsFmodsBlend()
     {
-        var c = Event(variable, "AMB", "11100001");
+        var c = Event(DataSets.Var, "AMB", "11100001");
         const float own = 0.5309f;   // the audibility at 0
         var rows = new (float D, float Audibility)[]
         {
@@ -275,12 +273,11 @@ public class DistanceRolloffTests
         Assert.That(c.GainAt(2250), Is.LessThan(c.AudibilityAt(2250) * 0.8f));
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void HitSoundsKeepTheirShape(string variable)
+    [Test, GameData]
+    public void HitSoundsKeepTheirShape()
     {
         // full -> 0 at 68.9% of the max (2449 events on KMS), e.g. Attack/Hit/00001001
-        var a = Event(variable, "Hit", "00001001");
+        var a = Event(DataSets.Var, "Hit", "00001001");
         TestContext.Out.WriteLine($"00001001 {a}");
         float zero = a.Silent;
         Assert.That(a.GainAt(0), Is.EqualTo(1f));
@@ -289,7 +286,7 @@ public class DistanceRolloffTests
         Assert.That(a.GainAt(zero + 1), Is.EqualTo(0f));
         Assert.That(zero / a.DistanceOf(a.Count - 1), Is.EqualTo(0.689f).Within(0.001f));
         // full to 34.4%, then -> 0 at 68% (1550 events), e.g. Hit/00008001
-        var b = Event(variable, "Hit", "00008001");
+        var b = Event(DataSets.Var, "Hit", "00008001");
         TestContext.Out.WriteLine($"00008001 {b}");
         float max = b.DistanceOf(b.Count - 1);
         // its volume envelope: 1 at 34%, 0 at 68%, half at 51.2%; times 1 - occlusion (0 -> 1 at 99.6%, smoothstep)
@@ -324,11 +321,10 @@ public class DistanceRolloffTests
     /// (or silent where the curve is), and there is no high shelf. With the max distance at the curve's silent distance and
     /// the filter at Godot's -24 dB (the old setup) Godot faded every curve a second time: ambient 11100001 at 2250 put out 0.25.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void CurvePlayersPutOutTheirCurve(string variable)
+    [Test, GameData]
+    public void CurvePlayersPutOutTheirCurve()
     {
-        var fev = Fev(variable);
+        var fev = Fev(DataSets.Var);
         int events = 0, points = 0;
         var bad = new List<string>();
         foreach (var ev in fev.AllEvents)
@@ -362,12 +358,12 @@ public class DistanceRolloffTests
                 }
             }
         }
-        TestContext.Out.WriteLine($"{variable}: {events} curve events, {points} distances, {bad.Count} off");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {events} curve events, {points} distances, {bad.Count} off");
         foreach (var b in bad.Take(10)) TestContext.Out.WriteLine(b);
         Assert.That(events, Is.GreaterThan(5000));
         Assert.That(bad, Is.Empty);
         // the old setup: max distance = silent distance, Godot's filter
-        var amb = Event(variable, "AMB", "11100001");
+        var amb = Event(DataSets.Var, "AMB", "11100001");
         float old = Player3DOutput.Gain(RolloffGains.ToDb(amb.GainAt(2250)), amb.Silent, 2250);
         TestContext.Out.WriteLine($"ambient at 2250: curve {amb.GainAt(2250):F4}, old setup {old:F4}, shelf {Player3DOutput.ShelfDb(Player3DOutput.DefaultFilterDb, old):F2} dB");
         Assert.That(old, Is.EqualTo(amb.GainAt(2250) / 2).Within(0.01f));
@@ -450,19 +446,11 @@ public class DistanceRolloffTests
 
     static readonly Dictionary<string, FevProject> loaded = new();
 
-    /// <summary>
-    /// The data a case names: MS2_GMS2_DATA as set; MS2_DATA is the KMS case, so when it is the GMS2 data (the same folder as
-    /// MS2_GMS2_DATA) MS2_KMS_DATA stands in, and with that unset the case is ignored (the GMS2 case covers that data).
-    /// </summary>
+    /// <summary>The data a case names: the running data set's folder, which is the set the case's variable names.</summary>
     static string DataOf(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (variable != "MS2_DATA" || string.IsNullOrEmpty(d)) return d;
-        var gms2 = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(gms2) || Path.GetFullPath(gms2).TrimEnd('/') != Path.GetFullPath(d).TrimEnd('/')) return d;
-        var kms = Environment.GetEnvironmentVariable("MS2_KMS_DATA");
-        if (string.IsNullOrEmpty(kms)) Assert.Ignore("MS2_DATA is the GMS2 data and MS2_KMS_DATA is not set");
-        return kms;
+        Assert.That(variable, Is.EqualTo(DataSets.Var), "a case runs on the data set it names");
+        return DataSets.Dir();
     }
 
     static FevProject Fev(string variable)

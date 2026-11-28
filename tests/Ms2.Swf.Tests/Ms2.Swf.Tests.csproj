@@ -15,4 +15,8 @@
     <ProjectReference Include="../../src/Ms2.Swf/Ms2.Swf.csproj" />
     <ProjectReference Include="../../src/Ms2.Formats/Ms2.Formats.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/DataSets.cs" Link="DataSets.cs" />
+    <Using Include="Ms2Godot.Tests" />
+  </ItemGroup>
 </Project>

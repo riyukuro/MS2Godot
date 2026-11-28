@@ -10,18 +10,21 @@ namespace Ms2.Ui.Tests;
 /// <summary>The item name CItem::FUN_140527b10 makes (<see cref="ItemTooltip.Name"/>), over every item of the item data
 /// (needs MS2_DATA).</summary>
 [NonParallelizable]
+[DataFixture]
 public class ItemNameTests
 {
-    static PackSet packs;
-    static UiModel model;
-    static List<int> ids;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static UiModel model { get => modelBySet.Value; set => modelBySet.Value = value; }
+    static readonly PerDataSet<UiModel> modelBySet = new();
+    static List<int> ids { get => idsBySet.Value; set => idsBySet.Value = value; }
+    static readonly PerDataSet<List<int>> idsBySet = new();
 
     static UiModel Model()
     {
         if (model == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
         }
@@ -54,6 +57,7 @@ public class ItemNameTests
     /// to it); those ids are listed.
     /// </summary>
     [Test]
+    [GameData]
     public void EveryItemHasTheClientsName()
     {
         var t = Model().Tables;
@@ -77,6 +81,7 @@ public class ItemNameTests
     /// <summary>A pet item: the pet block's name (else the table name) in 0xcd6 for a type 1 pet, 0xcd5 for another one,
     /// as it is without a CPetDataTable row.</summary>
     [Test]
+    [GameData]
     public void PetNameByPetType()
     {
         var t = Model().Tables;
@@ -99,6 +104,7 @@ public class ItemNameTests
 
     /// <summary>A gem's name: the table name, followed by the pet name of a pet skin gem's pet (string table 0x3b).</summary>
     [Test]
+    [GameData]
     public void GemPetSkinAddsThePetName()
     {
         var t = Model().Tables;
@@ -117,6 +123,7 @@ public class ItemNameTests
 
     /// <summary>A score: a custom score's block title when its m_str20 is set, else the mode 7 name, else the table name.</summary>
     [Test]
+    [GameData]
     public void ScoreUsesTheMusicTitle()
     {
         var t = Model().Tables;
@@ -137,6 +144,7 @@ public class ItemNameTests
     /// <summary>A UGC look: blocked gives 0xf4; a local path (m_n30 and an item/ or blueprint/ url) the look's name; else the
     /// table name.</summary>
     [Test]
+    [GameData]
     public void UgcLookName()
     {
         var t = Model().Tables;

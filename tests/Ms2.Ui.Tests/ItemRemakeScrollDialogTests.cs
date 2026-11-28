@@ -16,16 +16,18 @@ namespace Ms2.Ui.Tests;
 /// <summary>The Change Attributes scroll window (uiitemremakescrolldialog as UIItemRemakeScrollDialog, UI 0x4f09; needs MS2_DATA):
 /// the load, the slot drop and its checks, the lock and high-roll asks, the two sends, the answers, the error notices and the
 /// close. Every refusal sends nothing and leaves the held item as it was.</summary>
+[DataFixture]
 public class ItemRemakeScrollDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -149,6 +151,7 @@ public class ItemRemakeScrollDialogTests
 
     static string Stats(Item i) => string.Join(",", i.Record.Options.Stat[2].OrderBy(k => k.Key).Select(k => $"{k.Key}={k.Value}"));
 
+    [GameData]
     [Test]
     public void LoadReadsTheScrollRow()
     {
@@ -162,6 +165,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That((none.C.State, none.C.Pet, none.C.LockOption), Is.EqualTo((1, 0, false)), "no scroll: no row read");
     }
 
+    [GameData]
     [Test]
     public void ConfirmWithoutAnItemAsksForOne()
     {
@@ -171,6 +175,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That((r.Notices.Single(), r.Sent.Count, r.C.State), Is.EqualTo((r.T("s_itemremake_scroll_notice_puton_item"), 0, 1)));
     }
 
+    [GameData]
     [Test]
     public void EveryRefusedDropSendsNothingAndKeepsTheSlotEmpty()
     {
@@ -211,6 +216,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That(Stats(bad) + "|" + Stats(bare), Is.EqualTo("1=10,3=12|"));
     }
 
+    [GameData]
     [Test]
     public void ADroppedItemShowsItsOptions()
     {
@@ -223,6 +229,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That((r.C.State, r.C.Target, r.C.TargetSlotItem, r.C.OptionCount), Is.EqualTo((1, (Item)null, (Item)null, 0)), "taken off: state 1");
     }
 
+    [GameData]
     [Test]
     public void RemakeSendsKindOneWithTheScrollAndTheItem()
     {
@@ -236,6 +243,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That((r.C.InputEnabled, r.C.State, r.Stored.Count, Stats(it)), Is.EqualTo((false, 2, 0, "4=10,16=12")), "nothing changes before the answer");
     }
 
+    [GameData]
     [Test]
     public void RemakeRefusalsSendNothing()
     {
@@ -255,6 +263,7 @@ public class ItemRemakeScrollDialogTests
     }
 
     [Test]
+    [GameData]
     public void HighRollAsksBeforeTheRemake()
     {
         // FUN_140f59420 (:386): rarity 5 or more with a high roll asks in box 0x11; its yes reads argument 2 (never set): 0
@@ -278,6 +287,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That(Stats(it), Is.EqualTo("0=1000000,4=12"));
     }
 
+    [GameData]
     [Test]
     public void LockAsksThenNeedsTwoRowsAndALockItem()
     {
@@ -333,6 +343,7 @@ public class ItemRemakeScrollDialogTests
 
     static string LockText(Rig r, int lockId, int level) => r.C.LockItemText(lockId, level);
 
+    [GameData]
     [Test]
     public void ANewRollIsShownAndChangesNothingHeld()
     {
@@ -349,6 +360,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That((r.C.State, Stats(r.C.Option), Stats(r.C.Target), r.Stored.Count, Stats(it)), Is.EqualTo((3, "1=20", "4=10,16=12", 0, "4=10,16=12")));
     }
 
+    [GameData]
     [Test]
     public void APickWithoutAChoiceOrWithoutTheItemSendsNothing()
     {
@@ -367,6 +379,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That(Stats(it), Is.EqualTo("4=10,16=12"));
     }
 
+    [GameData]
     [Test]
     public void PickingTheNewRollSendsKindThreeThenTheAnswerEnds()
     {
@@ -388,6 +401,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That((r.C.State, r.ClosedCount), Is.EqualTo((2, 0)), "the scroll still held: again");
     }
 
+    [GameData]
     [Test]
     public void PickingTheOldRollEndsWithoutASend()
     {
@@ -404,6 +418,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That(r.ClosedCount, Is.EqualTo(1), "the scroll used up: the end closes");
     }
 
+    [GameData]
     [Test]
     public void EveryErrorCodeHasItsNotice()
     {
@@ -439,6 +454,7 @@ public class ItemRemakeScrollDialogTests
             Is.EqualTo((r.T("s_itemremake_scroll_error_server_fail_remake"), true, 2, 0, "4=10,16=12")), "an error answer: input on, nothing else");
     }
 
+    [GameData]
     [Test]
     public void CloseAsksOnlyWhileANewRollIsShown()
     {
@@ -483,6 +499,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That((esc2.Boxes.Count, esc2.ClosedCount), Is.EqualTo((0, 1)));
     }
 
+    [GameData]
     [Test]
     public void ThePetLockIngredientMustBeAPetLockItem()
     {
@@ -503,6 +520,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That((r.C.Ingredient, r.C.IngredientUid), Is.EqualTo(((Item)null, 0L)));
     }
 
+    [GameData]
     [Test]
     public void ThePetBindBoxYesSendsTheRemakeOnlyWithThePlayerTheItemAndTheWindow()
     {
@@ -536,6 +554,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That(new MessageBoxController { data = box }.HandlePlainTag(0, ItemRemakeScrollDialogController.BindPetTag), Is.False, "no HUD: 0");
     }
 
+    [GameData]
     [Test]
     public void RowTextsFollowTheClient()
     {

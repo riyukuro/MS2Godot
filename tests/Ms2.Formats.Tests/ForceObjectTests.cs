@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
-[TestFixture]
+[DataFixture]
 public class ForceObjectTests
 {
     /// <summary>
@@ -14,6 +14,7 @@ public class ForceObjectTests
     /// (NiPSGravityForce::Update, NiPSDragForce::Update).
     /// </summary>
     [Test]
+    [GameData]
     public void SnowForcesTakeTheirObjectsRotation()
     {
         var (packs, spec) = NifEnv.Open();

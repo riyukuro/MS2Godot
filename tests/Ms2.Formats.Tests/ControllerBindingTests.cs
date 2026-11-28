@@ -15,6 +15,7 @@ namespace Ms2.Formats.Tests;
 /// - The shipped effects name every emitter and force once per system, so these cases come from an effect edited after
 ///   reading: a second emitter or force given the name, or a name that matches none.
 /// </summary>
+[DataFixture]
 public class ControllerBindingTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -50,6 +51,7 @@ public class ControllerBindingTests
     }
 
     [Test]
+    [GameData]
     public void AnEmitControllerWithNoEmitterOfItsNameEmitsNothing()
     {
         var n = Read("additional/burn/eff_additional_burn_invoke_01.nif");
@@ -67,6 +69,7 @@ public class ControllerBindingTests
     }
 
     [Test]
+    [GameData]
     public void AForceActiveControllerDrivesTheFirstForceOfItsName()
     {
         var n = Read("bg/common/eff_co_torchlight_big_01.nif");
@@ -89,6 +92,7 @@ public class ControllerBindingTests
     }
 
     [Test]
+    [GameData]
     public void AGravityStrengthControllerWhoseFirstForceOfTheNameIsNoGravityDrivesNothing()
     {
         var n = Read("bg/perform/eff_perform_halloweenbase_a01_play.nif");

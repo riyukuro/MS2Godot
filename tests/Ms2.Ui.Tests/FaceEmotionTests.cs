@@ -7,6 +7,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>A pc's face emotion (PCBase's m_str9e0 / m_timer9e8 / CTextureAnimation, pcbase.cpp, textureanimationdata.cpp)
 /// and the trigger's Ui sub 9 on the own pc (CTriggerService::FUN_1418641e0).</summary>
+[DataFixture]
 public class FaceEmotionTests
 {
     sealed class Face : IFaceTexture
@@ -21,7 +22,7 @@ public class FaceEmotionTests
 
     static void PlaysTheRestFaceAndTheTriggersFaces(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         Assert.That(FaceEmotion.DefaultFace(packs, 0), Is.EqualTo(10300001), "the male base face");
         Assert.That(FaceEmotion.DefaultFace(packs, 1), Is.EqualTo(10300003), "the female base face");
         Assert.That(FaceEmotion.FaceItem(10300099, true, packs, 1), Is.EqualTo(10300099), "a worn face with parts");
@@ -95,9 +96,11 @@ public class FaceEmotionTests
     }
 
     [Test]
+    [GameData("kms")]
     public void TheKmsFacePlaysTheRestFaceAndTheTriggersFaces() => PlaysTheRestFaceAndTheTriggersFaces("MS2_DATA");
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2FacePlaysTheRestFaceAndTheTriggersFaces() => PlaysTheRestFaceAndTheTriggersFaces("MS2_GMS2_DATA");
 
     /// <summary>The names the trigger xmls give the own pc's face (FaceEmotion with spawnPointID 0, which the server sends as
@@ -123,7 +126,7 @@ public class FaceEmotionTests
 
     static void EveryOwnFaceNameResolves(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var names = OwnFaceNames(packs);
         var table = new EmotionTable(packs, EmotionTable.Item);
         var missing = new List<string>();
@@ -136,9 +139,11 @@ public class FaceEmotionTests
     }
 
     [Test]
+    [GameData("kms")]
     public void EveryKmsOwnFaceNameResolvesOnBothBaseFaces() => EveryOwnFaceNameResolves("MS2_DATA");
 
     [Test]
+    [GameData("gms2")]
     public void EveryGms2OwnFaceNameResolvesOnBothBaseFaces() => EveryOwnFaceNameResolves("MS2_GMS2_DATA");
 
     /// <summary>The emo_ keys of the body's companion xml (&lt;bodyDir&gt;/&lt;bodyDir&gt;.xml), name without the prefix -> the
@@ -156,7 +161,7 @@ public class FaceEmotionTests
 
     static void EmoKeysPlayTheirFaces(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var table = new EmotionTable(packs, EmotionTable.Item);
         foreach (var (gender, bodyDir) in new[] { (0, "male"), (1, "female") })
         {
@@ -194,8 +199,10 @@ public class FaceEmotionTests
     }
 
     [Test]
+    [GameData("kms")]
     public void KmsEmoKeysPlayTheirFaces() => EmoKeysPlayTheirFaces("MS2_DATA");
 
     [Test]
+    [GameData("gms2")]
     public void Gms2EmoKeysPlayTheirFaces() => EmoKeysPlayTheirFaces("MS2_GMS2_DATA");
 }

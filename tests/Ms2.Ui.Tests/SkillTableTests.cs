@@ -10,21 +10,23 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The skill window's tables and read code: JobTable, SkillDataTable, JobSystem, CSkillPointSimulator, and the 0x44 / 0x10C
 /// packets. The table tests need MS2_DATA; the rest run on hand-made rows.</summary>
+[DataFixture]
 public class SkillTableTests
 {
-    static GameTables tables;
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
         if (tables != null) return tables;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         gms2 = JobTable.IsCodeShape(GameStrings.Parse(packs.Read("Xml", "table/job.xml")).Root);
         return tables = new GameTables(packs, "en");
     }
 
-    static bool gms2;
+    static bool gms2 { get => gms2BySet.Value; set => gms2BySet.Value = value; }
+    static readonly PerDataSet<bool> gms2BySet = new();
 
     const uint ArrowStream = 10500001, ArrowBarrage = 10500021, ArrowBarrageNeeds = 10500011;
 
@@ -33,6 +35,7 @@ public class SkillTableTests
     static ushort BarrageNeedsLevel => gms2 ? (ushort)3 : (ushort)1;
 
     [Test]
+    [GameData]
     public void TheArcherJobRowsAndSkillData()
     {
         var t = Tables().Skills;
@@ -62,6 +65,7 @@ public class SkillTableTests
     }
 
     [Test]
+    [GameData]
     public void ALevelOneArcherHasNoPointsAndOnlyTheFreeSkills()
     {
         var t = Tables().Skills;
@@ -108,6 +112,7 @@ public class SkillTableTests
     }
 
     [Test]
+    [GameData]
     public void TheSkillTooltipOfALevelOneArrowStream()
     {
         var tables = Tables();

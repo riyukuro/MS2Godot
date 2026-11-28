@@ -6,6 +6,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>CGameEventValueMasteryReduce (gameeventvalue.cpp:640-662) as the game event list sets it (GameEventManagerCli Add,
 /// Remove, Update and Clear with GameEventMasteryReduce's OnStart and vfunc_6).</summary>
+[DataFixture]
 public class MasteryReduceRuleTests
 {
     static GameEventMessage Events(byte kind, params MasteryReduceEvent[] e) =>
@@ -39,10 +40,10 @@ public class MasteryReduceRuleTests
 
     /// <summary>GetText: the common string s_mastery_reduce_event formatted with the rate over 10000.</summary>
     [Test]
+    [GameData]
     public void TheTextIsTheCommonStringWithTheRate()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var common = new GameStrings(new Ms2.Formats.Pack.PackSet(d)).Common();
         var r = new MasteryReduceRule();
         r.Apply(Events(1, new MasteryReduceEvent(1, 20000)));

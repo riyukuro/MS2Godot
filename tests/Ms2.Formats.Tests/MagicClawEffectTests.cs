@@ -9,16 +9,15 @@ namespace Ms2.Formats.Tests;
 /// Eff_Wizard_MagicClaw_Cast_01.xml) plays eff_wizard_magicclaw_cast_01_a.nif, whose Sphere01 scale keys are 1 at 0.333 s and
 /// NaN at 0.7 s, in the KMS and the GMS2 data alike. The node's scale curve is therefore 1 up to the first key and NaN after
 /// it: the game's effect runtime (EffectInstance.Place) has to hide what that node carries, not hand the NaN to the renderer.</summary>
+[DataFixture]
 public class MagicClawEffectTests
 {
     const string Nif = "ch/skill/wizard/eff_wizard_magicclaw_cast_01_a.nif";
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheCastSpheresScaleTurnsNaNAfterItsFirstKey(string env)
+    [Test, GameData]
+    public void TheCastSpheresScaleTurnsNaNAfterItsFirstKey()
     {
-        var d = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore(env + " is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var sc = EffectScene.Load(NifFile.Load(new NifSpec(NifEnv.NifXml()), packs.Read("Resource/Model/Effect", Nif)));
         var sphere = sc.Nodes.Single(n => n.Name == "Sphere01");
@@ -35,12 +34,10 @@ public class MagicClawEffectTests
     /// effect), and what hangs under it in both data sets: meshes (hidden by EffectInstance.Place) and particle systems whose
     /// system, emitter or emitter mesh node is such a node or under one. In both data sets the Magic Claw cast sphere is the
     /// one mesh and no particle system is: a NaN particle cannot come from the keys.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryNonFiniteNodeKey(string env)
+    [Test, GameData]
+    public void EveryNonFiniteNodeKey()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore(env + " is not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         int nifs = 0, animNodes = 0, badNodes = 0, badNifs = 0, badMeshes = 0, badSystems = 0, systems = 0;
@@ -77,7 +74,7 @@ public class MagicClawEffectTests
                 systems += sc.Systems.Count; badMeshes += meshes; badSystems += sys.Count;
                 list.Add($"{entry}: nodes [{string.Join(", ", Enumerable.Range(0, bad.Length).Where(i => bad[i]).Select(i => sc.Nodes[i].Name))}], {meshes} meshes, systems [{string.Join(", ", sys)}]");
             }
-        TestContext.Out.WriteLine($"{env}: {nifs} nifs, {animNodes} animated nodes, {badNodes} with a non-finite key in {badNifs} nifs; under them {badMeshes} meshes and {badSystems} of {systems} particle systems");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {nifs} nifs, {animNodes} animated nodes, {badNodes} with a non-finite key in {badNifs} nifs; under them {badMeshes} meshes and {badSystems} of {systems} particle systems");
         foreach (var l in list) TestContext.Out.WriteLine("  " + l);
         TestContext.Out.WriteLine($"load errors {loadErrors.Count}: {string.Join("; ", loadErrors.Take(5))}");
         Assert.That(list.Any(l => l.StartsWith(Nif + ":", StringComparison.Ordinal)), "the Magic Claw cast effect is listed");
@@ -89,12 +86,10 @@ public class MagicClawEffectTests
     /// transform controllers in the model archives other than Effect (covered above), sampled every 1/30 s: the channels
     /// whose keys give a non-finite value. A bone or node driven by one would hand a NaN to the skeleton or the node
     /// transform; the same seven files in both data sets, NaN for the whole clip.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryNonFiniteAnimationKey(string env)
+    [Test, GameData]
+    public void EveryNonFiniteAnimationKey()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore(env + " is not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         int files = 0, channels = 0, errors = 0;
@@ -155,7 +150,7 @@ public class MagicClawEffectTests
                 list.Add($"{archive}/{entry}: {string.Join(", ", bad)}" + (what.Count > 0 ? " [" + string.Join("; ", what) + "]" : ""));
             }
         }
-        TestContext.Out.WriteLine($"{env}: {files} animations, {channels} channels, {list.Count} files with a non-finite key, {errors} not read");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {files} animations, {channels} channels, {list.Count} files with a non-finite key, {errors} not read");
         foreach (var l in list) TestContext.Out.WriteLine("  " + l);
         Assert.That(files, Is.GreaterThan(1000));
         // The ones the game's KfNanCheck (res://tests/kf_nan.tscn) builds and plays: a new one belongs there too.

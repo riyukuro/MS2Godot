@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// IsKeyBoundToAction @0x14142cd50 (:1254), FindQuickSlotIndexByKey @0x14142dcb0 (:1488) and GetQuickSlotItemUidByKey
 /// @0x14142ded0 (:1546), over a hand-made key table.
 /// </summary>
+[DataFixture]
 public class KeySkillTests
 {
     const int Key1 = 0x02, Key2 = 0x03, KeyQ = 0x10, KeyE = 0x12, KeyR = 0x13, KeyZ = 0x2c, LShift = 0x2a, RShift = 0x36, KeyX = 0x2d;
@@ -147,10 +148,9 @@ public class KeySkillTests
         Assert.That(t.FindQuickSlotIndexByKey(KeyZ), Is.EqualTo(-1));
     }
 
-    [Test] public void TheDefaultKeysBindTheAttackAndTheQuickSlots()
+    [Test] [GameData] public void TheDefaultKeysBindTheAttackAndTheQuickSlots()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var t = new KeyTable(new PackSet(d), "en");
         int attack = Enumerable.Range(1, 0xcf).FirstOrDefault(k => t.IsKeyBoundToAction(k, 0x49401));
         Assert.That(attack, Is.Not.EqualTo(0), "DefaultKey.xml's attack row has a type");

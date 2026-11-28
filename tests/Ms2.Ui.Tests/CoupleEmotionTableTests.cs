@@ -8,6 +8,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>CCoupleEmotionTable::Load / GetAni / Validate (coupleemotiontable.cpp) and CoupleEmotionAnimInfo::Init
 /// (statecoupleemotion.cpp:217-245), and the sweep of every couple emotion over the data.</summary>
+[DataFixture]
 public class CoupleEmotionTableTests
 {
     static Dictionary<uint, CoupleEmotionTable.Data> Parse(string rows, out int invalid) =>
@@ -106,7 +107,7 @@ public class CoupleEmotionTableTests
     /// </summary>
     static void EveryCoupleEmotionPlays(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var tables = new GameTables(packs, "en");
         var table = tables.CoupleEmotions;
         var rows = table.Rows.OrderBy(r => r.Id).ToList();
@@ -183,17 +184,21 @@ public class CoupleEmotionTableTests
     static string Show(IEnumerable<string> s) => s.Any() ? string.Join(", ", s) : "none";
 
     [Test]
+    [GameData("kms")]
     public void EveryKmsCoupleEmotionPlays() => EveryCoupleEmotionPlays("MS2_DATA");
 
     [Test]
+    [GameData("gms2")]
     public void EveryGms2CoupleEmotionPlays() => EveryCoupleEmotionPlays("MS2_GMS2_DATA");
 
-    /// <summary>The couple skills both data sets have keep the same code: GMS2's &lt;kinds emotion&gt; is KMS's param1.</summary>
+    /// <summary>The couple skills both data sets have keep the same code: GMS2's &lt;kinds emotion&gt; is KMS's param1 (a test of the
+    /// KMS set against the GMS2 data).</summary>
     [Test]
+    [GameData("kms")]
     public void TheGms2CoupleCodeIsTheKmsParam1()
     {
-        using var kms = new PackSet(RcGap.Data("MS2_DATA"));
-        using var gms = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var kms = new PackSet(DataSets.Dir());
+        using var gms = new PackSet(DataSets.DirOf("MS2_GMS2_DATA"));
         var k = new GameTables(kms, "en").Skills.Skills.Rows.Where(s => s.MainType == 0xf).ToDictionary(s => s.Id, s => s.Param1);
         var g = new GameTables(gms, "en").Skills.Skills.Rows.Where(s => s.MainType == 0xf).ToDictionary(s => s.Id, s => s.Param1);
         var both = k.Keys.Intersect(g.Keys).OrderBy(i => i).ToList();

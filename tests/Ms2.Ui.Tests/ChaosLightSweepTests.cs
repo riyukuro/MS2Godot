@@ -16,17 +16,16 @@ namespace Ms2.Ui.Tests;
 ///   hold stays between the smallest and largest of the param's and keys' values (the colour may also be 0 while a blink
 ///   is off), a part that does not loop ends just after its duration and not before, and a frame allocates nothing.
 /// </summary>
+[DataFixture]
 public class ChaosLightSweepTests
 {
     static float F(XElement e, string name, float absent) =>
         float.TryParse((string)e.Attribute(name), NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : absent;
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryChaosLightPartReadsAndRunsWithinItsValues(string env)
+    [Test, GameData]
+    public void EveryChaosLightPartReadsAndRunsWithinItsValues()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var effects = new EffectTable(packs);
         int xmls = 0, parts = 0, keyed = 0, blinks = 0, frames = 0;
@@ -69,8 +68,8 @@ public class ChaosLightSweepTests
                 bytes += least;
             }
         }
-        TestContext.Progress.WriteLine($"{env}: {xmls} effect xmls, {parts} chaoslight parts, {keyed} with keys, {blinks} blinking, {frames} frames, {bytes} B");
-        TestContext.Progress.WriteLine($"{env}: layer ids " + string.Join(", ", layerIds.Select(kv => $"{kv.Key} x{kv.Value}")));
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {xmls} effect xmls, {parts} chaoslight parts, {keyed} with keys, {blinks} blinking, {frames} frames, {bytes} B");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: layer ids " + string.Join(", ", layerIds.Select(kv => $"{kv.Key} x{kv.Value}")));
         foreach (var s in badRead.Concat(badRun).Take(30)) TestContext.Progress.WriteLine("  " + s);
         Assert.That(parts, Is.GreaterThan(500), "the chaoslight parts are found");
         Assert.That(badRead, Is.Empty, "each part reads as its xml");

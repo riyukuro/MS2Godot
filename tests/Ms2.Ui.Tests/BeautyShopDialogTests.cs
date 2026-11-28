@@ -12,16 +12,18 @@ namespace Ms2.Ui.Tests;
 /// <summary>The beauty shop dialog (uibeautyshopdialog, UIBeautyShopDialog @0x1418c80b0 and friends; needs MS2_DATA): the state of
 /// mode 0, the gate of the other modes, the result boxes of mode 8, the fee per page, the buy and the close question. Texts are not
 /// compared, so no language's strings.</summary>
+[DataFixture]
 public class BeautyShopDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -93,6 +95,7 @@ public class BeautyShopDialogTests
 
     /// <summary>The shop's worn slot is FUN_140f01070 by default (kind 1 -> slot 1); unset, Leave restored slot 0.</summary>
     [Test]
+    [GameData]
     public void LeaveRestoresTheSlotOfTheShopKind()
     {
         Packs();
@@ -103,6 +106,7 @@ public class BeautyShopDialogTests
         Assert.That(cu.Calls, Is.EqualTo(new[] { "restore1" }));
     }
 
+    [GameData]
     [Test]
     public void ModeZeroStoresTheShopAndBuildsThePageOnLoad()
     {
@@ -118,6 +122,7 @@ public class BeautyShopDialogTests
         Assert.That(r.Host.Child("m_save"), Is.Not.Null);
     }
 
+    [GameData]
     [Test]
     public void ModeZeroBeforeTheMovieLoadsBuildsAtLoad()
     {
@@ -127,6 +132,7 @@ public class BeautyShopDialogTests
         Assert.That(r.C.Shop, Is.Not.Null);
     }
 
+    [GameData]
     [Test]
     public void AClosedDialogIgnoresTheGatedModes()
     {
@@ -146,6 +152,7 @@ public class BeautyShopDialogTests
         Assert.That(r.C.Waiting, Is.True, "m_2d8 is only reset after the gate");
     }
 
+    [GameData]
     [Test]
     public void StyleSavedModesCountAndNotify()
     {
@@ -159,6 +166,7 @@ public class BeautyShopDialogTests
         Assert.That(r.Notices, Has.Count.EqualTo(2));
     }
 
+    [GameData]
     [Test]
     public void ModeEightBoxesAndNotEnough()
     {
@@ -183,6 +191,7 @@ public class BeautyShopDialogTests
         Assert.That(r.Left, Is.EqualTo(2), "ok leaves the page");
     }
 
+    [GameData]
     [Test]
     public void ResultZeroHitsTheDefaultBox()
     {
@@ -195,6 +204,7 @@ public class BeautyShopDialogTests
         Assert.That(r.C.Waiting, Is.False);
     }
 
+    [GameData]
     [Test]
     public void FeeFollowsThePage()
     {
@@ -209,6 +219,7 @@ public class BeautyShopDialogTests
         Assert.That(r.C.GetFee(out uint p3), Is.SameAs(Pay)); Assert.That(p3, Is.EqualTo(5000u));
     }
 
+    [GameData]
     [Test]
     public void BuyWithoutMoneySendsNothing()
     {
@@ -222,6 +233,7 @@ public class BeautyShopDialogTests
         Assert.That(r.Cu.Calls, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void SpecialBuySendsModeSevenAfterRestoring()
     {
@@ -233,6 +245,7 @@ public class BeautyShopDialogTests
         Assert.That(r.C.Waiting, Is.True);
     }
 
+    [GameData]
     [Test]
     public void OtherPagesCommitTheSlotAndSendNothing()
     {
@@ -245,6 +258,7 @@ public class BeautyShopDialogTests
     }
 
     /// <summary>The fee is checked at the price after the sale (uibeautyshopdialog.cpp:1835): 5000 is over the wallet of 4000, half of it is not.</summary>
+    [GameData]
     [Test]
     public void TheWalletIsCheckedAgainstThePriceAfterTheSale()
     {
@@ -261,6 +275,7 @@ public class BeautyShopDialogTests
 
     /// <summary>After the send the shop root's input is off (FUN_1412761e0(m_30, 0), uibeautyshopdialog.cpp:1860) until the answer
     /// (:1885): a Save and OK before it send no second buy.</summary>
+    [GameData]
     [Test]
     public void AfterABuyTheShopTakesNoInputUntilTheAnswer()
     {
@@ -285,6 +300,7 @@ public class BeautyShopDialogTests
 
     /// <summary>The item event listeners (vfunc_21/24/25, uibeautyshopdialog.cpp:896-925) run FUN_1418ca240 (:1868): a successful buy
     /// (result 0) unlocks through them; vfunc_21 keeps the new item on the special page only (m_2c8).</summary>
+    [GameData]
     [Test]
     public void TheItemEventTurnsTheInputBackOnAfterABuy()
     {
@@ -308,6 +324,7 @@ public class BeautyShopDialogTests
 
     /// <summary>FUN_1418ca240 (:1868) without a Customize (m_1b8 == 0) clears the wait and returns: the input stays off, nothing is
     /// restored; vfunc_21 still keeps the item on the special page. Without the movie (m_30 == 0) nothing happens at all.</summary>
+    [GameData]
     [Test]
     public void TheItemEventWithoutACustomizeOrAMovieDoesLess()
     {
@@ -326,6 +343,7 @@ public class BeautyShopDialogTests
     }
 
     /// <summary>An item event before any buy leaves the input on; m_2b8 stays when there is no local player (a null answer).</summary>
+    [GameData]
     [Test]
     public void TheKeptWornItemStaysWithoutALocalPlayer()
     {
@@ -342,6 +360,7 @@ public class BeautyShopDialogTests
         Assert.That(r.C.OldItemId, Is.EqualTo(400), "no local player: unchanged");
     }
 
+    [GameData]
     [Test]
     public void TheItemIsKeptOnlyOnTheSpecialPage()
     {
@@ -352,6 +371,7 @@ public class BeautyShopDialogTests
     }
 
     /// <summary>Mode 0xb opens the style select only when both ids are the kept ones (:1541-1548).</summary>
+    [GameData]
     [Test]
     public void TheStyleAnswerOpensOnlyForTheKeptItems()
     {
@@ -377,6 +397,7 @@ public class BeautyShopDialogTests
 
     /// <summary>The style select rows (:2019-2054): the old row's itemname is rewritten only when the shop has a return coupon; the coupon
     /// line is the item icon with vspace -6 (FUN_1418fe870 writes the offset it is handed), added only with item data for the coupon.</summary>
+    [GameData]
     [Test]
     public void TheStyleSelectRowsCarryTheCouponLineOnlyWithACoupon()
     {
@@ -407,6 +428,7 @@ public class BeautyShopDialogTests
 
     /// <summary>OnClickRandomSelect (:828): slot -1 asks the 0x272 box (the first button leaves); another slot restores the worn slot and,
     /// on the special page, sends mode 0xc with it; the dialog is closed after. onChangeSelectedIndexItem (:839) previews the kept item.</summary>
+    [GameData]
     [Test]
     public void TheStyleSelectCallbacksSendTheSlotAndPreviewTheKeptItem()
     {
@@ -434,6 +456,7 @@ public class BeautyShopDialogTests
         Assert.That(r.Sent, Is.Empty, "mode 0xc only on the special page");
     }
 
+    [GameData]
     [Test]
     public void UnportedCommitSendsAndTheUnportedStyleAnswerDoNothing()
     {
@@ -451,6 +474,7 @@ public class BeautyShopDialogTests
         Assert.That(r.Cu.Calls, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void BuyWithoutACustomizeDoesNothing()
     {
@@ -461,6 +485,7 @@ public class BeautyShopDialogTests
         Assert.That(r.Sent, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void CloseAsksOnlyWhenChanged()
     {
@@ -479,6 +504,7 @@ public class BeautyShopDialogTests
         Assert.That(r.Left, Is.EqualTo(2));
     }
 
+    [GameData]
     [Test]
     public void TheSpecialPageLeavesWithoutAsking()
     {
@@ -490,6 +516,7 @@ public class BeautyShopDialogTests
         Assert.That(r.Left, Is.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void TheBillOfAnUnchangedPageIsFree()
     {
@@ -510,6 +537,7 @@ public class BeautyShopDialogTests
         Items = new[] { new BeautyShopItem(100, 0, 0, 0, 0, new BeautyPayment(1, 0, 9000, "")) },
     };
 
+    [GameData]
     [Test]
     public void SaveHandsTheBillToTheBillDialog()
     {
@@ -528,6 +556,7 @@ public class BeautyShopDialogTests
         Assert.That(r.Sent, Has.Count.EqualTo(1), "the dialog's answer reaches the buy");
     }
 
+    [GameData]
     [Test]
     public void SaveOffersTheCouponLineOnlyForAShopWithADisplayCoupon()
     {
@@ -542,6 +571,7 @@ public class BeautyShopDialogTests
         Assert.That(d.Checked, Is.False, "no sale coupon in the bag");
     }
 
+    [GameData]
     [Test]
     public void SaveOpensNothingWithoutTheDialogOrTheRows()
     {
@@ -560,6 +590,7 @@ public class BeautyShopDialogTests
     }
 
     /// <summary>OnClickSave: the sale coupon is offered only while the fee after the sale is not 0.</summary>
+    [GameData]
     [Test]
     public void ADiscountedFeeOfZeroClearsTheCoupon()
     {
@@ -584,6 +615,7 @@ public class BeautyShopDialogTests
     }
 
     /// <summary>The bill is modal (UIModalDialog vfunc_8 @0x141a55380, uimodaldialog.cpp:32): behind it the shop takes no callback.</summary>
+    [GameData]
     [Test]
     public void BehindAnOpenBillTheShopTakesNoCallback()
     {
@@ -603,6 +635,7 @@ public class BeautyShopDialogTests
         Assert.That(opened, Has.Count.EqualTo(1), "with the bill gone the shop takes it again");
     }
 
+    [GameData]
     [Test]
     public void TheBillClosesWhenTheShopCloses()
     {
@@ -614,6 +647,7 @@ public class BeautyShopDialogTests
         Assert.That(closed, Is.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void ASaleEventUpdatesTheOpenBill()
     {
@@ -626,6 +660,7 @@ public class BeautyShopDialogTests
         Assert.That(prices, Has.Count.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void ABillAnswerOfZeroBuysAndOtherAnswersDoNot()
     {
@@ -637,6 +672,7 @@ public class BeautyShopDialogTests
         Assert.That(r.Sent.Select(Bytes).Single(), Is.EqualTo(Bytes(new BeautyBuyRequest(7, true, 0x1122334455L))));
     }
 
+    [GameData]
     [Test]
     public void AGatedModeBeforeTheMovieLoadsDoesNothing()
     {
@@ -697,6 +733,7 @@ public class BeautyShopDialogTests
         Assert.That(f.Logs, Has.Count.EqualTo(2));
     }
 
+    [GameData]
     [Test]
     public void LeavingClosesTheDialogAndItOpensAgain()
     {
@@ -717,6 +754,7 @@ public class BeautyShopDialogTests
         Assert.That(f.Cu.Calls, Is.EqualTo(new[] { "restore0" }), "FUN_1418c9cd0 restores the worn slot first");
     }
 
+    [GameData]
     [Test]
     public void PacketsReachTheDialogOnlyWhileOpen()
     {
@@ -728,6 +766,7 @@ public class BeautyShopDialogTests
         Assert.That(f.Flow.Current.Page, Is.EqualTo(2));
     }
 
+    [GameData]
     [Test]
     public void TheOpenRequestGoesOutOnlyWhenTheDialogOpens()
     {
@@ -745,6 +784,7 @@ public class BeautyShopDialogTests
         Assert.That(sent, Is.EqualTo(new long[] { 78 }), "no second request while open");
     }
 
+    [GameData]
     [Test]
     public void ASceneTeardownRestoresTheSlotWithoutTheHostHook()
     {
@@ -776,6 +816,7 @@ public class BeautyShopDialogTests
     /// <summary>The ctor's SetFlag(0, 1) (uibeautyshopdialog.cpp:512) and vfunc_13 (:588): the shop is always on, so the field
     /// Esc's open-dialog test and close-all pass it; Esc asks RequestClose (the ask when changed, the sub-scene exit through
     /// Left) and is taken, also while the style select is open, which keeps the shop.</summary>
+    [GameData]
     [Test]
     public void EscAsksTheCloseAndTheFieldWalksPassTheShop()
     {

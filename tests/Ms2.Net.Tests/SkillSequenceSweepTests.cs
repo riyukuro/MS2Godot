@@ -35,6 +35,7 @@ namespace Ms2.Net.Tests;
 /// MS2_SKILLSEQ_OUT names a file the table is written to.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class SkillSequenceSweepTests
 {
     const float Dt = 1f / 60f;
@@ -42,15 +43,14 @@ public class SkillSequenceSweepTests
     const float StuckSeconds = 60f;
     internal static readonly string[] Bodies = { "male", "female" };
 
-    [Test] public void KmsSkillSequencesPlayInTheClientsOrder() => Sweep("MS2_DATA");
-    [Test] public void Gms2SkillSequencesPlayInTheClientsOrder() => Sweep("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void KmsSkillSequencesPlayInTheClientsOrder() => Sweep("MS2_DATA");
+    [Test] [GameData("gms2")] public void Gms2SkillSequencesPlayInTheClientsOrder() => Sweep("MS2_GMS2_DATA");
 
     // ---- the data -------------------------------------------------------------------------------------------------
 
     internal static string DataDir(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         return d;
     }
 

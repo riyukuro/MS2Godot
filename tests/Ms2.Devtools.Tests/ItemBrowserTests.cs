@@ -16,17 +16,20 @@ namespace Ms2Godot.Tests;
 /// takes. Needs MS2_DATA; the GMS2 layout's option data is covered by the catalog test.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class ItemBrowserTests
 {
-    static PackSet packs;
-    static GameTables tables;
-    static UiModel model;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static UiModel model { get => modelBySet.Value; set => modelBySet.Value = value; }
+    static readonly PerDataSet<UiModel> modelBySet = new();
 
     static UiModel Model()
     {
         if (model != null) return model;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = new PackSet(d);
         tables = new GameTables(packs, "en");
         model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
@@ -51,6 +54,7 @@ public class ItemBrowserTests
     }
 
     [Test]
+    [GameData]
     public void TheTooltipIsTheClientsFromTheSettings()
     {
         Model();
@@ -70,6 +74,7 @@ public class ItemBrowserTests
     }
 
     [Test]
+    [GameData]
     public void TheTooltipShowsTheGemsAndTheServerBlocks()
     {
         Model();
@@ -113,6 +118,7 @@ public class ItemBrowserTests
     }
 
     [Test]
+    [GameData]
     public void TheTooltipShowsTheFifteenEnchantOfALimitBreakItem()
     {
         Model();
@@ -137,6 +143,7 @@ public class ItemBrowserTests
     }
 
     [Test]
+    [GameData]
     public void TheStatusKeepsTheOptionsAndLimitBreakOfAnAdditionalEffectItem()
     {
         Model();
@@ -174,6 +181,7 @@ public class ItemBrowserTests
     }
 
     [Test]
+    [GameData]
     public void TheLimitsAreTheClientsTablesOverEveryGearItem()
     {
         Model();
@@ -186,10 +194,10 @@ public class ItemBrowserTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheLimitsAreTheClientsTablesOverEveryGms2GearItem()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         var gpack = new PackSet(d);
         var gtables = new GameTables(gpack, "en");
         var gmodel = new UiModel(gtables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(gpack, f) };

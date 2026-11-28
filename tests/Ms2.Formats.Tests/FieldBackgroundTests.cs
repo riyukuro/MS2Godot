@@ -7,6 +7,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 // Background.gfx's field path (class Background: onResizeScroll, setCameraDistance, updatePos) as FieldBackground ports it
+[DataFixture]
 public class FieldBackgroundTests
 {
     [Test]
@@ -65,10 +66,10 @@ public class FieldBackgroundTests
     }
 
     [Test]
+    [GameData]
     public void FieldDataReadsTheScrollFlags()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new Ms2.Formats.Pack.PackSet(data);
         var login = FieldData.FindById(packs, 1);                     // <ui vscroll="0" hscroll="0">
         Assert.That((login.VScroll, login.HScroll), Is.EqualTo((0, 0)));
@@ -102,7 +103,7 @@ public class FieldBackgroundTests
     /// </summary>
     static void EveryUse(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         int uses = 0, files = 0;
         var names = new SortedDictionary<string, int>(StringComparer.Ordinal);
         foreach (var entry in packs.List("Xml").Where(e => e.StartsWith("trigger/", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e, StringComparer.Ordinal))
@@ -144,6 +145,6 @@ public class FieldBackgroundTests
         Assert.That(pictures, Is.GreaterThan(0));
     }
 
-    [Test] public void EveryKmsUse() => EveryUse("MS2_DATA");
-    [Test] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void EveryKmsUse() => EveryUse("MS2_DATA");
+    [Test] [GameData("gms2")] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
 }

@@ -7,6 +7,7 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
+[DataFixture]
 public class ClientConstantsTests
 {
     /// <summary>
@@ -16,10 +17,10 @@ public class ClientConstantsTests
     /// data of another locale (GMS2: NA) the row without one is the only row left (178 and 8).
     /// </summary>
     [Test]
+    [GameData]
     public void TheLocaleRowWinsOverTheRowWithoutOne()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var k = FeatureElements.Constants(packs);
         foreach (var key in new[] { "UgcshopCharRotateStartDegreeY", "UgcshopCharRotateEndDegreeY" })

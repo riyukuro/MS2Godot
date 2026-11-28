@@ -12,6 +12,7 @@ namespace Ms2.Ui.Tests;
 /// The Pvp modes the field PvP zone ends with: 'e' (the own win / lose pose, StatePvPWinLose through MyPC::vfunc_59),
 /// 'f' (CPVPManager::Clear) and the field ranking 0x67-0x6a (Unk_PvpTimer, unit_141017950_pvprankinglist.cpp).
 /// </summary>
+[DataFixture]
 public class PvpEndModeTests
 {
     const int Self = 9;
@@ -226,12 +227,10 @@ public class PvpEndModeTests
 
     // ---- data -----------------------------------------------------------------------------------------------------
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheEndPosesAndTheStreakNoticesAreInTheData(string env)
+    [Test, GameData]
+    public void TheEndPosesAndTheStreakNoticesAreInTheData()
     {
-        var d = System.Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(d) || !System.IO.Directory.Exists(d)) Assert.Ignore($"{env} is not set");
+        var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var x = PackXml.Parse(packs.Read("Xml", "table/pcactiondata.xml"));
         string Names(string type)

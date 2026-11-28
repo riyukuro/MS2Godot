@@ -11,6 +11,7 @@ namespace Ms2.Formats.Tests;
 /// (unit_141567000.cpp:349-424). A particle system's material (ParticleSystemDef.Material.Mesh.NoFog) carries the result,
 /// as an effect mesh's ModelMesh.NoFog does.
 /// </summary>
+[DataFixture]
 public class EffectFogOffTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -29,6 +30,7 @@ public class EffectFogOffTests
     /// file) alike, as NiPSParticleSystem::LoadBinary sets flag 0x400 on every particle system (NiPSParticleSystem.cpp:1282);
     /// its meshes keep the fog.</summary>
     [Test]
+    [GameData]
     public void EveryParticleSystemIsFogOff()
     {
         var sc = Load("eff_com_recovery.nif");
@@ -41,6 +43,7 @@ public class EffectFogOffTests
 
     /// <summary>The darkness keep effect: its PArray01 carries NiAVObject flag 0x400 in the file too (FUN_14098dfc0).</summary>
     [Test]
+    [GameData]
     public void Flag0x400ParticleSystemIsFogOff() =>
         Assert.That(NoFog(Load("eff_additional_darkness_keep.nif"), "PArray01"), Is.True);
 
@@ -50,6 +53,7 @@ public class EffectFogOffTests
     /// UpdatePropertiesDownward); the system itself is fog-off by its flag 0x400, so the clones draw without the depth fog
     /// either way. No master particle is a child in the scene graph or holds an NiFogProperty (restore and GMS2 data).</summary>
     [Test]
+    [GameData]
     public void MeshParticleSystemWithFogOffMasterIsFogOff() =>
         Assert.That(NoFog(Load("eff_com_portal_c.nif"), "PCloud_aura_02"), Is.True);
 }

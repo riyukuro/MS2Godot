@@ -8,6 +8,7 @@ namespace Ms2.Net.Tests;
 
 // Inbound EnchantScroll (KMS 0xBF, GMS2 0xC1) and outbound EnchantScroll (KMS 0x71, GMS2 0x72): UIEnchantScrollDialog
 // (client ms2/uienchantscrolldialog.cpp) and EnchantScrollSlot (enchantscrollslot.cpp).
+[DataFixture]
 public class EnchantScrollPacketTests {
     static byte[] Bytes(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
     static byte[] Of(System.Action<ByteWriter> f) { var w = new ByteWriter(); f(w); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
@@ -171,7 +172,7 @@ public class EnchantScrollPacketTests {
 
     /// <summary>Every recorded GMS2 EnchantScroll packet (server to client) read to its end with every uid in the inventory
     /// (and no item at the target level), and every recorded client send equal to the writer's bytes.</summary>
-    [Test] public void EveryRecordedGms2PacketReadsToTheEndAndEverySendMatches() {
+    [Test] [GameData] public void EveryRecordedGms2PacketReadsToTheEndAndEverySendMatches() {
         var list = Gms2Sniffs.Inbound("gms2", ProtocolProfile.Gms2.Number(Inbound.EnchantScroll));
         Assert.That(list, Is.Not.Empty);
         var modes = new SortedDictionary<int, int>();

@@ -28,6 +28,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void APetItemsDoubleClickUsesIt()
     {
         Packs();
@@ -39,6 +40,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ABindOnUsePetAsksAndItsYesUsesItConfirmed()
     {
         Packs();
@@ -64,6 +66,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void WithThePetDialogAtTheHeadARightClickUsesThePetItem()
     {
         Packs();

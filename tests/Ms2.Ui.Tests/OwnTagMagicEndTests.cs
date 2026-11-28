@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// The end of an own magic whose record is not an arrow one (CMagic::FUN_14145de80's end check FUN_141463fb0 and lifetime,
 /// then FUN_14145f570): the cube splash (Skill 1/2) and the end effects, as an arrow magic's end has them.
 /// </summary>
+[DataFixture]
 public class OwnTagMagicEndTests
 {
     // 0: the default row LoadMagicPath sets (magicdata.cpp:370-375); 20: delay 0.1, spawn 0.2, hold 300 ms;
@@ -147,12 +148,12 @@ public class OwnTagMagicEndTests
     }
 
     [Test]
+    [GameData]
     public void EveryTagAttackWithACubePathSendsOneSplash()
     {
         // whole list over the data: every attack that is not an arrow record, of a skill without magicControl 2, with a
         // cubeMagicPathID and a magic path row, ends with exactly one splash for the local owner; none without a cubeMagicPathID
-        string data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore("MS2_DATA is not set");
+        string data = DataSets.Dir();
         var tables = new GameTables(Ms2.Formats.Pack.PackSet.Shared(data), "en");
         var paths = tables.MagicPaths;
         int withCube = 0, without = 0, skills = 0, noRow = 0, withFx = 0;

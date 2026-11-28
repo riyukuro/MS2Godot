@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// FUN_1417eed70 @0x1417eed70, FUN_1417ef4a0 @0x1417ef4a0 and TextKeyEvent's combo keys (stateskill.cpp:999-1027, 2996-3184),
 /// and StateSkill::vfunc_8's move (:642).
 /// </summary>
+[DataFixture]
 public class SkillFollowTests
 {
     static readonly Func<XElement, string, string, List<XElement>> NoParts = (_, _, _) => new List<XElement>();
@@ -219,12 +220,12 @@ public class SkillFollowTests
     }
 
     [Test]
+    [GameData]
     public void TheKms2BasicAttackIsHeldAgainstARepeatPressAndStopsTheWalk()
     {
         // the data the user's report ran on: the basic attack 1 is a key-down skill whose motion's selfInputCombo key comes
         // after its start, so a press in its first part is dropped; it does not move by input, so the walk input is held
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var s = new GameTables(packs, "en").Skills.GetSkillData(1);
         Assert.That(s, Is.Not.Null);
@@ -350,11 +351,11 @@ public class SkillFollowTests
     }
 
     [Test]
+    [GameData]
     public void TheBodyXmlComboWindowsAllLoad()
     {
         // the data's sequences with a combo key name twice (two windows): every key loads, so each window opens and closes
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         int twice = 0, withKeys = 0;
         foreach (var file in new[] { "female/female.xml", "male/male.xml" })

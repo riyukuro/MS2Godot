@@ -13,22 +13,21 @@ namespace Ms2.Ui.Tests;
 /// Counts are printed for the feature row; no language's strings.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class EnchantLimitTableTests
 {
     static PackSet Packs(string env)
     {
-        var d = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore(env + " is not set");
+        var d = DataSets.Dir();
         return TestData.Packs(d);
     }
 
     /// <summary>Every equip item: the dialog's list test and CanEnchant on a fresh +0 item give what the limit row of its slot says
     /// (the required level inside minLv..maxLv, maxGrade above the enchant level, exceptEnchant off).</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryEquipItemFollowsItsSlotsLimitRow(string env)
+    [Test, GameData]
+    public void EveryEquipItemFollowsItsSlotsLimitRow()
     {
-        var packs = Packs(env);
+        var packs = Packs(DataSets.Var);
         var tables = new GameTables(packs, "en");
         Assert.That(packs.Exists("Xml", "table/enchantlimittable.xml"), Is.True);
         var root = GameStrings.Parse(packs.Read("Xml", "table/enchantlimittable.xml")).Root!;
@@ -59,7 +58,7 @@ public class EnchantLimitTableTests
                 Assert.That(tables.ItemOptions.CanEnchant(item), Is.False, $"item {id} at the max grade {r.Grade}");
             }
         }
-        TestContext.Out.WriteLine($"{env}: limit rows {rows.Count} (slots {string.Join(",", rows.Keys.OrderBy(k => k))}; levels "
+        TestContext.Out.WriteLine($"{DataSets.Var}: limit rows {rows.Count} (slots {string.Join(",", rows.Keys.OrderBy(k => k))}; levels "
             + string.Join(", ", rows.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}:{kv.Value.Min}-{kv.Value.Max}/+{kv.Value.Grade}"))
             + $"), equip items {equips}: in the dialog's list {inLimit}, can enchant {canEnchant}, exceptEnchant {excepted}, "
             + $"no row {noRow}, level outside {outOfLevel}");
@@ -69,11 +68,10 @@ public class EnchantLimitTableTests
 
     /// <summary>Every transform row up to the first bad one: each input item's lowest inputEnchantLevel is the table's limit
     /// (GetLowestLimitLevel :254); an item with no row gives 0.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryTransformInputHasItsLowestLevel(string env)
+    [Test, GameData]
+    public void EveryTransformInputHasItsLowestLevel()
     {
-        var packs = Packs(env);
+        var packs = Packs(DataSets.Var);
         var t = new GameTables(packs, "en").EnchantTransform;
         var path = TablePath.Resolve(packs, "itemenchanttransform.xml") ?? "table/itemenchanttransform.xml";
         Assert.That(packs.Exists("Xml", path), Is.True);
@@ -97,7 +95,7 @@ public class EnchantLimitTableTests
         foreach (var (id, level) in lowest)
             Assert.That(t.LowestLimitLevel(id), Is.EqualTo((uint)level), $"item {id}");
         Assert.That(t.LowestLimitLevel(13000022), Is.EqualTo(0u), "an item with no row");
-        TestContext.Out.WriteLine($"{env}: transform rows {rows}, unavailable {unavailable}, read {read}, stopped early {stopped}, "
+        TestContext.Out.WriteLine($"{DataSets.Var}: transform rows {rows}, unavailable {unavailable}, read {read}, stopped early {stopped}, "
             + $"input items {lowest.Count}, by lowest level "
             + string.Join(", ", lowest.GroupBy(kv => kv.Value).OrderBy(g => g.Key).Select(g => $"+{g.Key}: {g.Count()}")));
     }

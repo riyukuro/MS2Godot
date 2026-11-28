@@ -6,12 +6,12 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The field's interact objects (WorldService m_678, worldservice_1.cpp:6871-6912) on the data: every map's
 /// MS2InteractObject entities, by row kind and model, against what registers and the assets each state draws.</summary>
+[DataFixture]
 public class InteractObjectsDataTests
 {
     static Ms2.Formats.Pack.PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new Ms2.Formats.Pack.PackSet(d);
     }
 
@@ -23,6 +23,7 @@ public class InteractObjectsDataTests
     /// MS2InteractMesh NifAsset / reactableAssetName, an MS2InteractActor InitialSequence / reactableSequenceName. The other
     /// kinds have none.</summary>
     [Test]
+    [GameData]
     public void EveryMapsInteractObjectsRegisterWithTheirModelsAssets()
     {
         var packs = Packs();

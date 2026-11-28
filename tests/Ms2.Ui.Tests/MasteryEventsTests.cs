@@ -9,6 +9,7 @@ namespace Ms2.Ui.Tests;
 /// The mastery rules that live outside the dialog (MasteryEvents) and the bag count the precheck uses (InventoryCount):
 /// OnMastery's modes, the mode drops of a SkillDamage record on the own player, and FUN_140a5f180.
 /// </summary>
+[DataFixture]
 public class MasteryEventsTests
 {
     static SkillDamage Damage(byte mode, int owner, int region, int target, params long[] hits) => new()
@@ -88,14 +89,14 @@ public class MasteryEventsTests
 
     static ItemDataTable Table()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new GameTables(new Ms2.Formats.Pack.PackSet(d), "en").Items;
     }
 
     const int Potion = 20000004, PetItem = 60000001, MaidItem = 50800001;   // consumable, pet and maid (itemdata/002, /600, /508)
 
     [Test]
+    [GameData]
     public void TheCountSkipsItemsTheCharacterMayNotUse()
     {
         var table = Table();
@@ -116,6 +117,7 @@ public class MasteryEventsTests
     }
 
     [Test]
+    [GameData]
     public void TheFirstUidOfAnIdSkipsWhatTheCharacterMayNotUseAndGivesNoneWithoutData()
     {
         var table = Table();
@@ -137,6 +139,7 @@ public class MasteryEventsTests
     }
 
     [Test]
+    [GameData]
     public void APetAndAMaidItemAreUsableAfterTheirExpiryWhereAnItemIsNot()
     {
         var table = Table();

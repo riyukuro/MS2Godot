@@ -11,17 +11,19 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The character window (uimyinfodialog) run by its own ActionScript with UIMyInfoDialog's C++ side (needs MS2_DATA).</summary>
 [NonParallelizable]   // sets process-wide hooks the product reads
+[DataFixture]
 public class MyInfoTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -52,6 +54,7 @@ public class MyInfoTests
         Enumerable.Range(0, (int)Rt.ToNumber(h.Get(dp, "length"))).Select(i => h.Invoke(dp, "requestItemAt", i)).ToList();
 
     [Test]
+    [GameData]
     public void TabsAreTheClientsTabList()
     {
         Packs();
@@ -83,6 +86,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void ProfileAndStatPointsComeFromTheRecord()
     {
         Packs();
@@ -123,6 +127,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void StatPointButtonsRefuseInBattleAndInAFieldThatLimitsThem()
     {
         // vfunc_93 (uimyinfodialog.cpp:883-902) before the plus button (vfunc_91) and the reset box (uipcinfodialog.cpp:706):
@@ -173,6 +178,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void HeldPlusButtonAddsOnTheRowAndSendsTheHeldPoints()
     {
         // OnAddStatPointRepeat (uimyinfodialog.cpp:819): m_250 grows and the row shows it (UpdateStatPointRow); the release
@@ -211,6 +217,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void PlusButtonOverTheStatsCapSendsNothing()
     {
         // CStatPointManager::RequestAdd (statpointmanager.cpp:128-131): past StatPointLimit[stat] the system notice
@@ -231,6 +238,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void TrophyCountIsTheAchieveTally()
     {
         Packs();
@@ -246,6 +254,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void OtherCharactersWindowShowsTheAnswersRecord()
     {
         // UIPCInfoDialog (0x4ec8): the same movie over the answer's record; its own bag names, the record's trophy count
@@ -280,6 +289,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void PutOffBuildsTheEquipBagAgain()
     {
         var t = new GameTables(Packs(), "en");
@@ -304,6 +314,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void SymbolButtonIsTheOwnSymbol()
     {
         Packs();
@@ -332,6 +343,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void CodiTabWithoutAPeriodShowsTheBoxAndOkGoesBack()
     {
         Packs();
@@ -350,6 +362,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void RequestsNotPortedAreOnlyRaised()
     {
         // the stat point buttons are the dialog's own (StatPointButtonsRefuseInBattleAndInAFieldThatLimitsThem), not raised
@@ -366,6 +379,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void EmptyEquipSlotsShowTheirSlotTypesSilhouette()
     {
         Packs();
@@ -383,6 +397,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void EquipSlotsAreBoundOnTheItemSlotPath()
     {
         Packs();
@@ -418,6 +433,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void GearScoreIsTheWornLayerZeroItemsLevel()
     {
         Packs();
@@ -439,6 +455,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void StatPointRowsHaveTheClientsTooltips()
     {
         Packs();
@@ -457,6 +474,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void AdvancedShowsTheStatLabels()
     {
         Packs();
@@ -491,6 +509,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void SlotTooltipsAreTheItemTooltip()
     {
         Packs();
@@ -535,6 +554,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void TradeLinesAreTheClientsForABoundOutfit()
     {
         // the Green Hood Uniform of outfits_hover_equipped_top.png: bound to Solo, transfer type 2, no shopSell, no
@@ -604,6 +624,7 @@ public class MyInfoTests
         ((IEnumerable<object>)data["extraDescription"]).Cast<Dictionary<string, object>>().Select(r => r["text"] + " #" + r["color"]).ToList();
 
     [Test]
+    [GameData]
     public void ItemStatusIsTheClientsOptionRows()
     {
         var m = NewModel();
@@ -682,6 +703,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void StatDescriptionIsTheConstantStat()
     {
         var m = NewModel();
@@ -734,6 +756,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void ItemCompareIsTheStatChange()
     {
         var m = NewModel();
@@ -802,6 +825,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void ExtraDescriptionIsTheClientsRows()
     {
         var m = NewModel();
@@ -868,6 +892,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void ExtraDescriptionOfAnInstallItemHasItsPlaceAndHousingCategory()
     {
         var m = NewModel();
@@ -911,6 +936,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void GuideDescriptionByIdHasAnInstallItemsRightsHousingLevelAndTrophy()
     {
         var m = NewModel();
@@ -1005,6 +1031,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void DyeLineIsTheClientsForACustomizableOutfit()
     {
         // the Green Hood Uniform's colour head <customize color="1" colorPalette="10" defaultColorIndex="13">: on its model
@@ -1037,6 +1064,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void LockLinesAreTheClients()
     {
         var flash = GameStrings.Parse(Packs().Read("Xml", "string/en/korflash.xml")).Root.Elements("key")
@@ -1075,6 +1103,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void UsePeriodLinesAreTheClients()
     {
         var now = new DateTime(2026, 11, 18, 12, 0, 0);
@@ -1108,6 +1137,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void CreateTimeLinesAreTheClients()
     {
         var m = NewModel();
@@ -1131,6 +1161,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void GemstoneUpgradeCommentIsTheClients()
     {
         var m = NewModel();
@@ -1154,6 +1185,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void MasteryRecipeCommentIsTheClients()
     {
         var m = NewModel();
@@ -1271,6 +1303,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void OwnedCountIsTheClients()
     {
         var m = NewModel();
@@ -1291,6 +1324,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void ModelSlotTypesAreTheClients()
     {
         var models = new ItemModelTable(Packs());
@@ -1304,6 +1338,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void PreviewLineIsTheClients()
     {
         var m = NewModel();
@@ -1327,6 +1362,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void UseHintsAreTheClients()
     {
         var m = NewModel();
@@ -1360,6 +1396,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void StatDescriptionIsTheMainDescription()
     {
         var m = NewModel();
@@ -1379,6 +1416,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void SellPriceLineIsTheClients()
     {
         var m = NewModel();
@@ -1412,6 +1450,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void PutOnAndOffChangeTheOwnEquipment()
     {
         var t = new GameTables(Packs(), "en");
@@ -1450,6 +1489,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void ItemDescriptionsAreTheStringTablesRows()
     {
         var t = new GameTables(Packs(), "en");
@@ -1467,6 +1507,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void ARecordedGms2OwnStatPacketGivesAFiniteDefenseScore()
     {
         Packs();
@@ -1494,6 +1535,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void ScoreTooltipsAreDrawnAsTheClients()
     {
         Packs();
@@ -1511,6 +1553,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void ARightClickOnAWornItemSendsTheUnequipOnly()
     {
         Packs();
@@ -1592,6 +1635,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void ABagItemDroppedOnAnEquipSlotIsPutOnThere()
     {
         Packs();
@@ -1617,6 +1661,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void AnEquippedItemDroppedOnAnotherHandIsSwapped()
     {
         Packs();
@@ -1690,6 +1735,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void ABagGemDroppedOnItsGemSlotIsEquipped()
     {
         Packs();
@@ -1746,6 +1792,7 @@ public class MyInfoTests
     /// UnequipGem (gemslot_2.cpp:485) sends BadgeEquip mode 1 with the worn gem's slot; a bag gem of the worn gem's kind
     /// that is also the slot's gem type is put on in its place.</summary>
     [Test]
+    [GameData]
     public void AGemSlotRightClickedOrDroppedOnTheBagTakesTheGemOff()
     {
         Packs();
@@ -1802,6 +1849,7 @@ public class MyInfoTests
     /// <summary>The gem slot takes the worn gem from the local actor's PCGemEquip (gemslot.cpp:134), which OnBadgeEquip
     /// (inbound 0x7f, scenestategame.cpp:11006) keeps: mode 0 puts a gem on by its type, mode 1 takes the type off.</summary>
     [Test]
+    [GameData]
     public void TheGemSlotReadsTheGemsTheBadgePacketsKeep()
     {
         Packs();
@@ -1846,6 +1894,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void TheGemErrorsAreTheirSystemNotices()
     {
         var m = NewModel();
@@ -1857,6 +1906,7 @@ public class MyInfoTests
     }
 
     [Test]
+    [GameData]
     public void AvatarRendersIntoTheMouseAreaAndTurnsOnARightDrag()
     {
         Packs();

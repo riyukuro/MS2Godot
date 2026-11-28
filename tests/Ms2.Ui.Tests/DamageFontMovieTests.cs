@@ -15,6 +15,7 @@ namespace Ms2.Ui.Tests;
 /// movie's dmg_mc_monstercri (from its commondamagefont import). Miss_&lt;id&gt; and Block_&lt;id&gt; are in no font movie: getnerateMovieClipFromString gives null,
 /// so the client's gem Miss and Block numbers are empty (createDamageMovie traces and adds nothing), as the port's.
 /// </summary>
+[DataFixture]
 public class DamageFontMovieTests
 {
     static HashSet<string> Classes(Ms2.Formats.Pack.PackSet packs, string movie) =>
@@ -22,10 +23,10 @@ public class DamageFontMovieTests
             .SymbolClasses.Values.ToHashSet(StringComparer.Ordinal);
 
     [Test]
+    [GameData]
     public void EveryFontMovieHoldsItsDigitsAndItsCriticalTextResolves()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var ids = packs.List("Resource/Gfx").Select(n => Path.GetFileNameWithoutExtension(n).ToLowerInvariant())
             .Where(k => k.StartsWith("uidamagefont_", StringComparison.Ordinal) && int.TryParse(k["uidamagefont_".Length..], out _))

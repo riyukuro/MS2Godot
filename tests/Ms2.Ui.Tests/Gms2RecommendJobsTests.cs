@@ -6,16 +6,17 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>GMS2 item files write recommendJobs="0" for "any job", so a reward row of the level-up package found no job it suits
 /// (quest 70000001, Knight). Needs MS2_GMS2_DATA.</summary>
+[DataFixture]
 public class Gms2RecommendJobsTests
 {
     static ItemDataTable Items()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         return new ItemDataTable(new PackSet(d));
     }
 
     [Test]
+    [GameData("gms2")]
     public void ARecommendJobsOfZeroIsAnyJob()
     {
         var item = Items().Get(20301178);   // the package's reward row of quest 70000001

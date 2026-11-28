@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// (equip_ItemBox is type 2) and item/1/12/11200001.xml &lt;drop dropDisplay="equip_ItemBox"&gt;; ItemDropTable reads only
 /// the KMS &lt;dropStyle&gt;/&lt;dropItemAsset&gt;. KMS Look(90000001, 20) is style 12 (meso).
 /// </summary>
+[DataFixture]
 public class RcG03DropLookTests
 {
     static string StyleName(DropLook look)
@@ -28,6 +29,7 @@ public class RcG03DropLookTests
     }
 
     [Test]
+    [GameData("kms")]
     public void TheKmsMesoStillTakesItsDropRow()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -39,9 +41,10 @@ public class RcG03DropLookTests
 
     [Test]
     [Ignore("G03: ItemDropTable reads dropStyle/dropItemAsset only; the GMS2 dropitem/drop/dropDisplay and itemsound rows are unread")]
+    [GameData("gms2")]
     public void TheGms2ItemTakesItsNamedDropStyle()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var item = new ItemDataTable(packs).Get(11200001);
         Assert.That(item, Is.Not.Null, "gms/item/1/12/11200001.xml");
         var look = typeof(ItemDropTable)

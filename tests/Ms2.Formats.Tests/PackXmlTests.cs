@@ -12,6 +12,7 @@ namespace Ms2.Formats.Tests;
 /// A pack's XML entry may start with a UTF-8 byte-order mark (KMS2 Character/female/female.xml does); the client's TinyXML
 /// skips it. A field load stopped on "Data at the root level is invalid. Line 1, position 1" where a reader left it in.
 /// </summary>
+[DataFixture]
 public class PackXmlTests
 {
     const string Body = "<ms2><key text=\"a\" time=\"0.5\"/></ms2>";
@@ -93,9 +94,10 @@ public class PackXmlTests
     /// load reads them: KMS2_DEV's male.xml and female.xml start with a UTF-8 mark, KMS2's do not; all must parse.
     /// </summary>
     [Test]
+    [GameData]
     public void EverySetsBodyXmlAndActionTableParse()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
+        var data = DataSets.Dir();
         var versions = string.IsNullOrEmpty(data) ? null : Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(data.TrimEnd('/', '\\'))));
         if (versions == null || !Directory.Exists(versions)) Assert.Ignore("MS2_DATA not set");
         int sets = 0;

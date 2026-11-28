@@ -10,13 +10,14 @@ namespace Ms2.Ui.Tests;
 /// interactobject.cpp:752-777) takes from the entity (NifAsset, reactableAssetName), and what state 1 swaps to. Every
 /// reactable model that differs from the entity's own resolves to a model, and LiveInteractObjects.ReactableModels names it for
 /// exactly the registered meshes whose reactable model differs (hidden at the load and watch towers too).</summary>
+[DataFixture]
 public class InteractMeshAssetDataTests
 {
     [Test]
+    [GameData]
     public void EveryInteractMeshsReactableAssetIsAModel()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var flats = new FlatLibrary(packs);
         var table = InteractObjectTable.Shared(packs);

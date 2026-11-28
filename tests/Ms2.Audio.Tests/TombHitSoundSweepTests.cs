@@ -13,14 +13,13 @@ namespace Ms2.Audio.Tests;
 /// names a sound event "ms2sound/sound/attack/hit/%08d" in the FEV project.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class TombHitSoundSweepTests
 {
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryTombFlatsHitSoundNamesASoundEvent(string variable)
+    [Test, GameData]
+    public void EveryTombFlatsHitSoundNamesASoundEvent()
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var table = HitSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/hitsound.xml")));
         var soundDir = Path.Combine(d, "Sound");
@@ -48,7 +47,7 @@ public class TombHitSoundSweepTests
             }
             lines.Add($"{name} SoundMaterial {material}: {ids.Count} hit sounds ({string.Join(", ", ids.OrderBy(i => i))}), {(lib == null ? "no FEV" : $"{found} in the FEV")}");
         }
-        TestContext.Progress.WriteLine($"{variable}: {string.Join("; ", lines)}; {problems.Count} differences");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {string.Join("; ", lines)}; {problems.Count} differences");
         Assert.That(problems, Is.Empty, string.Join("\n", problems));
     }
 }

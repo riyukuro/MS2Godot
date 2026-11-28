@@ -8,13 +8,13 @@ namespace Ms2.Audio.Tests;
 /// the record's +0x38 and +0x3c when its mode (+0x34) is 3D (FMOD_3D 0x10). 2D events hold FMOD Designer's defaults
 /// 1 / 10000 there and take none.
 /// </summary>
+[DataFixture]
 public class FevDistanceTests
 {
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void Every3DEventHasItsRange(string variable)
+    [Test, GameData]
+    public void Every3DEventHasItsRange()
     {
-        var fev = Fev(variable);
+        var fev = Fev(DataSets.Var);
         int total = 0, threeD = 0, ranged = 0, noRange = 0;
         var bad = new List<string>();
         var maxes = new SortedDictionary<float, int>();
@@ -33,7 +33,7 @@ public class FevDistanceTests
             ranged++;
             maxes[ev.MaxDistance] = maxes.GetValueOrDefault(ev.MaxDistance) + 1;
         }
-        TestContext.Out.WriteLine($"{variable}: {total} events, {threeD} 3D, {ranged} complex 3D with a range, {noRange} without, bad {bad.Count}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {total} events, {threeD} 3D, {ranged} complex 3D with a range, {noRange} without, bad {bad.Count}");
         TestContext.Out.WriteLine("max distances: " + string.Join(", ", maxes.Select(kv => $"{kv.Key}x{kv.Value}")));
         foreach (var b in bad.Take(20)) TestContext.Out.WriteLine(b);
         Assert.That(bad, Is.Empty);
@@ -42,6 +42,7 @@ public class FevDistanceTests
     }
 
     [Test]
+    [GameData("kms")]
     public void AnAmbientEventTakesPlus38AndPlus3C()
     {
         var fev = Fev("MS2_DATA");
@@ -52,8 +53,7 @@ public class FevDistanceTests
 
     static FevProject Fev(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         var f = Path.Combine(d, "Sound", "MS2Sound.fev");
         if (!File.Exists(f)) Assert.Ignore($"{variable} has no Sound/MS2Sound.fev");
         return FevProject.Load(f);

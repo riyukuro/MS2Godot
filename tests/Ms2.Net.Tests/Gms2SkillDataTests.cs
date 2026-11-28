@@ -6,10 +6,10 @@ namespace Ms2.Net.Tests;
 /// <summary>The recorded GMS2 client's data keeps one file per skill (skill/&lt;nn&gt;/&lt;id&gt;.xml, root &lt;ms2&gt; holding basic and level, the id in the file name), not skilldata/*.xml
 /// with &lt;skill id&gt; rows. Without the per-skill read the skill table is empty: no cast effect, no hit effect, no damage rows.
 /// Needs MS2_DATA at a GMS2 Data folder; skipped otherwise.</summary>
+[DataFixture]
 public class Gms2SkillDataTests {
     static PackSet Packs() {
-        string data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("no MS2_DATA");
+        string data = DataSets.Dir();
         var p = new PackSet(data);
         if (!p.Exists("Xml", "skill/10/10800001.xml")) { p.Dispose(); Assert.Ignore("MS2_DATA has no per-skill GMS2 files"); }
         return p;
@@ -31,6 +31,7 @@ public class Gms2SkillDataTests {
     }
 
     [Test]
+    [GameData]
     public void TheTutorialSkillsHaveRowsAndDamage() {
         using var packs = Packs();
         int unwrapped = Ms2.Ui.Skills.PerSkillFile.UnwrappedCount;
@@ -48,6 +49,7 @@ public class Gms2SkillDataTests {
     }
 
     [Test]
+    [GameData]
     public void TheAssassinsThrownAttacksAreArrowRecordsByTheirEffect() {
         // the GMS2 client's arrow record test (@0x140467120): attackMethodType 1 or a set arrowProperty effect; the per-skill
         // files write no attackMethodType, so 900021/900022 read type 0 and fly by their effect
@@ -144,6 +146,7 @@ public class Gms2SkillDataTests {
 
     /// <summary>The shapes of the real files (the numbers are printed): none of the four Property elements is left after the mapping, and every motionProperty sat inside a motion.</summary>
     [Test]
+    [GameData]
     public void TheRealFilesHaveNoPropertyElementLeft() {
         using var packs = Packs();
         int files = 0, motions = 0, bare = 0, withProp = 0, attrOnly = 0, selfClosing = 0, pairedProp = 0, strayMp = 0, left = 0;

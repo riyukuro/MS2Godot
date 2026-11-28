@@ -7,15 +7,16 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The individual drop boxes (individualItemDrop_Final.xml) as the select-item-box dialog lists them (needs MS2_DATA):
 /// structure and counts only, no language's strings.</summary>
+[DataFixture]
 public class IndividualDropTableTests
 {
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static PackSet Packs()
     {
         if (packs != null) return packs;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return packs = new PackSet(d);
     }
 
@@ -57,6 +58,7 @@ public class IndividualDropTableTests
     }
 
     [Test]
+    [GameData]
     public void AMissingBoxListsNothing()
     {
         var p = Packs();
@@ -68,6 +70,7 @@ public class IndividualDropTableTests
     }
 
     [Test]
+    [GameData]
     public void ALoadedBoxListsItsItemsWithKnownData()
     {
         var p = Packs();

@@ -8,6 +8,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>PartyVoteCli's start and end outside the book: the chat lines, the sound, the ready check's box and its answer.</summary>
 [NonParallelizable]
+[DataFixture]
 public class PartyVoteUiTests
 {
     static byte[] Bytes(IOutPacket p)
@@ -79,10 +80,10 @@ public class PartyVoteUiTests
 
     /// <summary>The vote page's title and timer are StringFormat texts with "{0:02d}" style fields; none may reach the page raw.</summary>
     [Test]
+    [GameData]
     public void TheKickVoteTitleAndTimerFillTheirSpecFields()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var tables = new Ms2.Ui.GameTables(new Ms2.Formats.Pack.PackSet(d), "en");
         var v = PartyVote.Create(PartyVote.KickUser);
         v.Name = "Target"; v.Reason = 2; v.Expires = 1000 + 65;

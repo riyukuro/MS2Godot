@@ -13,6 +13,7 @@ namespace Ms2.Ui.Tests;
 /// and UICommunityDialog's rows (CommunityController); the last tests run the movies uicommunitydialog and
 /// uicommunityquerydialog with their ActionScript (needs MS2_DATA).</summary>
 [NonParallelizable]
+[DataFixture]
 public class CommunityTests
 {
     static string Text(int id) => $"#{id:x}";
@@ -276,16 +277,18 @@ public class CommunityTests
         Assert.That(c.BuddyRow(B(4, "Dee", waiting: true, online: true), 1)["state"], Is.EqualTo("#60b"), "a waiting request reads as waiting");
     }
 
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static (UiHost, T) Load<T>(T c) where T : UiController
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -300,6 +303,7 @@ public class CommunityTests
     }
 
     [Test]
+    [GameData]
     public void TheListMovieLoadsAndTakesTheRows()
     {
         var book = Book(B(1, "Ann", online: true), B(2, "Bo"), B(3, "Cy", received: true), B(4, "Dee", blocked: true));
@@ -319,6 +323,7 @@ public class CommunityTests
     }
 
     [Test]
+    [GameData]
     public void TheOwnRowHidesItsVisitButtonAndIcons()
     {
         var self = new NearbyPlayer(7, "Me", "", 21, 100, "", "", (0, 0, 0));
@@ -336,6 +341,7 @@ public class CommunityTests
     }
 
     [Test]
+    [GameData]
     public void TheQueryMovieLoadsAndTakesItsKeys()
     {
         var q = new CommunityQueryController(Book()) { Common = Text, Checker = NoBans, ShowBox = _ => { }, NextBox = () => { } };

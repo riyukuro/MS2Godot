@@ -11,6 +11,7 @@ namespace Ms2.Formats.Tests;
 /// SceneGraphService: an IsStatic False entity's controllers run, whatever archive its model is in. The 02020120 crystal rings
 /// (Eff_hv_redlapenta_03_, a map-archive model) were batched as static meshes, and their ring plane has material alpha 0.
 /// </summary>
+[DataFixture]
 public class FieldEffectRouteTests
 {
     static FieldEntity Entity(params string[] mixins)
@@ -42,6 +43,7 @@ public class FieldEffectRouteTests
     }
 
     [Test]
+    [GameData]
     public void CrystalRingsOf02020120PlayAndTheirRingPlaneShowsOnlyByItsAlphaController()
     {
         var (packs, spec) = NifEnv.Open();
@@ -67,6 +69,7 @@ public class FieldEffectRouteTests
     }
 
     [Test]
+    [GameData]
     public void SkinnedMapEffectMeshStaysOnThePropPath()
     {
         var (packs, spec) = NifEnv.Open();

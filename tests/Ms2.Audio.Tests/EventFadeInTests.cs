@@ -8,12 +8,14 @@ namespace Ms2.Audio.Tests;
 /// sound (<see cref="EventFadeIn"/>). The FMOD numbers come from the probe's real-time renders of the meso pickup event
 /// (Item/09200002), with the client's 1024 x 10 DSP buffer and one event system update per 16.7 ms frame.
 /// </summary>
+[DataFixture]
 public class EventFadeInTests
 {
     /// <summary>Which events fade in, and by how much, on both regions; the meso pickup's own 5 / 5. Voice 379 / 304 (the
     /// regions' voice banks differ), AMB 86, Item 16, Mob 4, System 2, Object 1 on each.</summary>
-    [TestCase("MS2_DATA", 488, "5:421 10:64 500:2 1000:1")]
-    [TestCase("MS2_GMS2_DATA", 413, "5:346 10:64 500:2 1000:1")]
+    [DataCase("MS2_DATA", 488, "5:421 10:64 500:2 1000:1")]
+    [DataCase("MS2_GMS2_DATA", 413, "5:346 10:64 500:2 1000:1")]
+    [GameData]
     public void FadeInsAreTheEventsOwn(string variable, int count, string byLength)
     {
         var fev = PanLevelTests.Fev(variable);
@@ -83,16 +85,15 @@ public class EventFadeInTests
     /// (power ratio 1). The meso pickup's 5 ms falls on the decoder's silent lead-in (its first 5 ms decode to zeros; FMOD's
     /// render has its first sample 5.3 ms after the start), so its sound is unchanged.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void LongFadeInsStartFromSilence(string variable)
+    [Test, GameData]
+    public void LongFadeInsStartFromSilence()
     {
-        var lib = new SoundLibrary(Path.Combine(PanLevelTests.DataDir(variable), "Sound"));
+        var lib = new SoundLibrary(Path.Combine(PanLevelTests.DataDir(DataSets.Var), "Sound"));
         var meso = lib.ResolveEvent("MS2Sound/Sound/Item/09200002");
         var mesoPcm = MpegDecoder.Decode(meso);
         Assert.That(EventFadeIn.Bytes(mesoPcm, meso.Event.FadeIn, meso.Loops, out _, out _), Is.EqualTo(mesoPcm.ToBytes()));
         int checkedCount = 0;
-        foreach (var ev in PanLevelTests.Fev(variable).AllEvents.Where(e => e.FadeIn >= 500))
+        foreach (var ev in PanLevelTests.Fev(DataSets.Var).AllEvents.Where(e => e.FadeIn >= 500))
         {
             var clip = lib.ResolveEvent(ev.FullPath);
             var pcm = clip == null ? null : MpegDecoder.Decode(clip);

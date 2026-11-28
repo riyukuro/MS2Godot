@@ -19,6 +19,7 @@ namespace Ms2.Ui.Tests;
 /// check enters no setup (FUN_140aece50, camera.cpp:1199) and a local camera mode moves back (CLocalTargetCameraMode::vfunc_8,
 /// localtargetcameramode.cpp:161-164).
 /// </summary>
+[DataFixture]
 public class EnableLocalCameraTests
 {
     sealed class Seen
@@ -130,7 +131,7 @@ public class EnableLocalCameraTests
     /// </summary>
     static void EveryUse(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var flats = new FlatLibrary(packs);
         var xblocks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var x in packs.List(XBlock.Archive))
@@ -196,6 +197,6 @@ public class EnableLocalCameraTests
         Assert.That(held, Is.GreaterThan(0));
     }
 
-    [Test] public void EveryKmsUse() => EveryUse("MS2_DATA");
-    [Test] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void EveryKmsUse() => EveryUse("MS2_DATA");
+    [Test] [GameData("gms2")] public void EveryGms2Use() => EveryUse("MS2_GMS2_DATA");
 }

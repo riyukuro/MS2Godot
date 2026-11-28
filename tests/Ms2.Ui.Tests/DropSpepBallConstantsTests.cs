@@ -8,6 +8,7 @@ namespace Ms2.Ui.Tests;
 /// The data's DropSPEPBall constants (needs MS2_DATA): CDropItem::LoadSpepBallConstants (dropitem.cpp:1093-1102) reads six of them
 /// for the SP and EP orbs, and the drops take them through <see cref="DropConstants.ForItem"/>.
 /// </summary>
+[DataFixture]
 public class DropSpepBallConstantsTests
 {
     static readonly string[] Keys =
@@ -17,10 +18,10 @@ public class DropSpepBallConstantsTests
     };
 
     [Test]
+    [GameData]
     public void TheOrbsTakeTheDatasSpepBallRows()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var c = FeatureElements.Constants(packs);
         var k = DropConstants.From(c);

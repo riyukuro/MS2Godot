@@ -11,6 +11,7 @@ namespace Ms2.Formats.Tests;
 /// The models are the walrus NPC (21000825_m_walrusnormal, one strip) and the gargoyle NPC (21000988_m_gargoylenormal, a
 /// skinned strip in two submeshes), and the gargoyle iron mace attack effect whose mesh emitters take a strip.
 /// </summary>
+[DataFixture]
 public class TriStripMeshTests
 {
     const string Npc = "Resource/Model/Npc";
@@ -53,6 +54,7 @@ public class TriStripMeshTests
 
     [TestCase(Walrus, 1)]
     [TestCase(Gargoyle, 2)]
+    [GameData]
     public void AStripMeshLoadsAsItsStripsTrianglesWoundLikeAListMesh(string file, int submeshes)
     {
         var (packs, spec) = NifEnv.Open();
@@ -99,6 +101,7 @@ public class TriStripMeshTests
     /// NiTPrimitiveRandomAccessIterator.h:79-93): triangle t is (s[t], s[t+1], s[t+2]) on even t and (s[t+1], s[t], s[t+2]) on
     /// odd t, degenerate ones kept for its pick to step past.</summary>
     [Test]
+    [GameData]
     public void AMeshEmitterOnAStripTakesTheStripsTriangles()
     {
         var (packs, spec) = NifEnv.Open();
@@ -142,6 +145,7 @@ public class TriStripMeshTests
     /// <summary>The load warns where it reads on an assumption: Mason as shipped has none; a second vertex stream with other
     /// submesh regions, or two submeshes over the same vertices with different palettes, each gives its warning.</summary>
     [Test]
+    [GameData]
     public void TheLoadWarnsWhenAVertexStreamOrAPaletteBreaksTheRegionRead()
     {
         var (packs, spec) = NifEnv.Open();

@@ -13,6 +13,7 @@ namespace Ms2.Formats.Tests;
 /// interact and breakable actors, Resource/Model/Map kfm models) are mostly type 0, so they are lit as the field's meshes, not
 /// from the camera with the half-lambert, the rim, the colour boost and the dye.
 /// </summary>
+[DataFixture]
 public class StandardLightFormTests
 {
     const string Map = "Resource/Model/Map";
@@ -40,12 +41,10 @@ public class StandardLightFormTests
 
     /// <summary>Every field actor model (a Map pack kfm's nif, as FieldNpcs.Model loads it): its meshes by material type.
     /// The breakable brick of 02000110 is all type 0, and type 0 is most of the actor meshes on both data sets.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void FieldActorModelsAreMostlyTypeZero(string env)
+    [Test, GameData]
+    public void FieldActorModelsAreMostlyTypeZero()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} is not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var byType = new Dictionary<int, int>();
@@ -79,7 +78,7 @@ public class StandardLightFormTests
             }
         }
         int all = byType.Values.Sum();
-        TestContext.WriteLine($"{env}: {nifs.Count} actor models, {all} meshes; by type: " +
+        TestContext.WriteLine($"{DataSets.Var}: {nifs.Count} actor models, {all} meshes; by type: " +
             string.Join(", ", byType.OrderBy(k => k.Key).Select(k => $"{k.Key}={k.Value}")) + $"; {failed.Count} failed to load");
         TestContext.WriteLine($"  by light form: " + string.Join(", ", byForm.OrderBy(k => k.Key).Select(k => $"{k.Key}={k.Value}")) +
             $"; {boosted} swapped to MS2AlphaBoostMaterial; other names: " +

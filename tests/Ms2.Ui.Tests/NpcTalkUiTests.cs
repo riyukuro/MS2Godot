@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// The dialog an npc opens on a talk without a script (CNpc::GetTalkUiId / OpenTalkUi,
 /// unit_14108e1e0_npcactorandvibrate.cpp:1327-1366): the bank npc (kind 2) opens the bank.
 /// </summary>
+[DataFixture]
 public class NpcTalkUiTests
 {
     [Test]
@@ -67,11 +68,11 @@ public class NpcTalkUiTests
     }
 
     /// <summary>Every npc of the data: a shop kind opens the shop, whatever number its kind is.</summary>
-    [TestCase("MS2_DATA")]
+    [DataCase("MS2_DATA")]
+    [GameData]
     public void EveryShopKindNpcOfTheDataOpensTheShop(string variable)
     {
-        string data = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore(variable + " not set");
+        string data = DataSets.Dir();
         using var packs = new PackSet(data);
         var rows = new NpcTable(packs).Rows.Where(r => r.IsShopKind).ToList();
         TestContext.WriteLine($"{rows.Count} shop-kind npcs, {rows.Count(r => r.Kind != 1)} of them not kind 1");

@@ -5,8 +5,10 @@ using NUnit.Framework;
 namespace Ms2.Net.Tests;
 
 /// <summary>The recorded GMS2 ItemEnchant (0x99) packets: the info (mode 5) options carry an f32 each, modes 10, 11 and 15 an item body in the GMS2 layout.</summary>
+[DataFixture]
 public class Gms2ItemEnchantTests {
     [Test]
+    [GameData]
     public void EveryRecordedGms2EnchantPacketReadsToTheEnd() {
         var list = Gms2Sniffs.Inbound("gms2", ProtocolProfile.Gms2.Number(Inbound.ItemEnchant));
         Assert.That(list, Is.Not.Empty);

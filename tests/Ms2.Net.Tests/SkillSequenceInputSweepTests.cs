@@ -39,6 +39,7 @@ namespace Ms2.Net.Tests;
 /// MS2_SKILLSEQ_INPUT_OUT names a file the table is written to.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class SkillSequenceInputSweepTests
 {
     // whole-ms frames: the port reads each key a frame after the client (see MarkGaps), and a 16.667 ms frame on a whole-ms
@@ -48,10 +49,10 @@ public class SkillSequenceInputSweepTests
     const double KeysFromStart = Ms2.Net.Replay.SkillMotion.KeysFromStart;
     const int MaxFrames = 60 * 30;
 
-    [Test] public void KmsSkillInputPlaysInTheClientsOrder() => Sweep("MS2_DATA");
-    [Test] public void Gms2SkillInputPlaysInTheClientsOrder() => Sweep("MS2_GMS2_DATA");
-    [Test] public void KmsWeaponSequenceNames() => WeaponSequences("MS2_DATA");
-    [Test] public void Gms2WeaponSequenceNames() => WeaponSequences("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void KmsSkillInputPlaysInTheClientsOrder() => Sweep("MS2_DATA");
+    [Test] [GameData("gms2")] public void Gms2SkillInputPlaysInTheClientsOrder() => Sweep("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void KmsWeaponSequenceNames() => WeaponSequences("MS2_DATA");
+    [Test] [GameData("gms2")] public void Gms2WeaponSequenceNames() => WeaponSequences("MS2_GMS2_DATA");
 
     /// <summary>
     /// A motion's weaponSequenceName (SkillMotionData, skillleveldata.cpp:1179), which the port reads nowhere: while the PC's

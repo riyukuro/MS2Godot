@@ -7,6 +7,7 @@ namespace Ms2.Formats.Tests;
 /// <summary>
 /// A mesh under a node flagged APP_CULLED in the file is not drawn (NiAVObject::Cull, NiNode::OnVisible; ModelData.Load).
 /// </summary>
+[DataFixture]
 public class CulledSubtreeTests
 {
     /// <summary>Every model nif (Map, Item, Character, Npc, Path) with a mesh under a culled node, the same on both data
@@ -24,6 +25,7 @@ public class CulledSubtreeTests
     /// interpolator, so the client shows the screens. The body and the four screens stay.
     /// </summary>
     [Test]
+    [GameData]
     public void ComputerScreenCoverIsLeftOut()
     {
         var (packs, spec) = NifEnv.Open();
@@ -38,6 +40,7 @@ public class CulledSubtreeTests
     /// drives Object01's NiVisController with "hidden" keys only, and Idle_A has no visibility track at all.
     /// </summary>
     [Test]
+    [GameData]
     public void ComputerSequencesKeepTheCoverHidden()
     {
         var (packs, spec) = NifEnv.Open();
@@ -61,6 +64,7 @@ public class CulledSubtreeTests
 
     /// <summary>Each listed model loses exactly its mesh under the culled node, and nothing else.</summary>
     [Test]
+    [GameData]
     public void WholeListLosesOnlyTheCulledMeshes()
     {
         var (packs, spec) = NifEnv.Open();
@@ -77,6 +81,7 @@ public class CulledSubtreeTests
     /// <summary>An effect keeps the meshes under its culled nodes: their NiVisControllers show them over time, and the
     /// effect's nodes carry the culled flag (EffectNode.Culled).</summary>
     [Test]
+    [GameData]
     public void EffectKeepsCulledNodeMeshes()
     {
         var (packs, spec) = NifEnv.Open();

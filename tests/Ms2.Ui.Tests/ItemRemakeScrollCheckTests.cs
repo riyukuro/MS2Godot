@@ -8,16 +8,18 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The remake scroll row (CItemRemakeScrollTable::Load) and its item check FUN_140616170 (itemremakescrolldata.cpp:283),
 /// one case per code, in the client's order.</summary>
+[DataFixture]
 public class ItemRemakeScrollCheckTests
 {
-    static PackSet packs;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
         if (tables != null) return tables;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         return tables = new GameTables(packs, "en");
     }
@@ -42,6 +44,7 @@ public class ItemRemakeScrollCheckTests
         new(min, max, ranks ?? new uint[] { 4 }, slots ?? new uint[] { 0xd }, pet, items ?? Array.Empty<uint>(), 0, 1, value);
 
     [Test]
+    [GameData]
     public void TheRowReadsEveryAttribute()
     {
         var t = Tables();
@@ -71,11 +74,10 @@ public class ItemRemakeScrollCheckTests
     /// a level range, a rank in 1..6, something to match (the check's order: the item list, else pets, else the slot list) and
     /// an option value. Prints the counts.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryRowReadsAsTheTableHasIt(string variable)
+    [Test, GameData]
+    public void EveryRowReadsAsTheTableHasIt()
     {
-        using var p = new PackSet(RcGap.Data(variable));
+        using var p = new PackSet(RcGap.Data(DataSets.Var));
         var t = new GameTables(p, "en");
         var path = TablePath.Resolve(p, "itemremakescroll.xml");
         Assert.That(path, Is.Not.Null);
@@ -111,7 +113,7 @@ public class ItemRemakeScrollCheckTests
         }
         Assert.That(t.RemakeScroll(rows.Keys.Max() + 1), Is.Null, "an id past the table");
         Assert.That(bad, Is.Empty, string.Join("; ", bad.Take(20)));
-        TestContext.Out.WriteLine($"{variable}: {rows.Count} rows, {withItems} with items, {pet} pet, {locked} with the option lock");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {rows.Count} rows, {withItems} with items, {pet} pet, {locked} with the option lock");
     }
 
     [Test]
@@ -153,6 +155,7 @@ public class ItemRemakeScrollCheckTests
     }
 
     [Test]
+    [GameData]
     public void EachGroupTwoOptionMustBeInTheRandomAndOneExclusiveOnArmour()
     {
         var t = Tables();

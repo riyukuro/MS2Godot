@@ -274,13 +274,14 @@ public class TelescopeTests
 /// CameraIDs are listed with the ones that are not a trigger camera object of the same map: the data has some (KMS2: camera 601
 /// of a 02000115_bf telescope, 601 and 602 of the two on 99999932), and CTriggerService::RunNextCameraStep does nothing for an
 /// id the field does not hold (triggerservice.cpp:819-831).</summary>
+[DataFixture]
 public class TelescopeDataTests
 {
     [Test]
+    [GameData]
     public void EveryTelescopesCamerasAreItsMapsTriggerCameras()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new Ms2.Formats.Pack.PackSet(d);
         var flats = new FlatLibrary(packs);
         var table = InteractObjectTable.Shared(packs);
@@ -330,13 +331,14 @@ public class TelescopeDataTests
 /// <summary>Every mapxblock's fog and height fog elements on the data, as the field load and CFieldDataCli::LoadXBlock
 /// (fielddatacli.cpp:389-430) read them: each fog has a three-part colour, near and far; each height fog a colour, upper,
 /// lower and percentage, and its upper differs from its lower (the height blend divides by upper - lower).</summary>
+[DataFixture]
 public class FieldFogDataTests
 {
     [Test]
+    [GameData]
     public void EveryMapxblockFogIsComplete()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new Ms2.Formats.Pack.PackSet(d);
         int blocks = 0, fogs = 0, hfogs = 0;
         var bad = new List<string>();
@@ -370,12 +372,10 @@ public class FieldFogDataTests
     /// field camera: the block's when far is above near; near to the camera's far when near equals far; a far end past 1e9,
     /// next to no fog, when near is above far), which ms2_fog.gdshaderinc draws as the client's vertex fog
     /// (res://tests/fog_share.tscn).</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryMapxblockDepthFogSwitch(string env)
+    [Test, GameData]
+    public void EveryMapxblockDepthFogSwitch()
     {
-        var d = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{env} is not set");
+        var d = DataSets.Dir();
         using var packs = new Ms2.Formats.Pack.PackSet(d);
         var count = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var example = new Dictionary<string, string>();
@@ -400,7 +400,7 @@ public class FieldFogDataTests
             if (example.TryGetValue(k, out var e)) { if (k.Contains("near equal") || k.Contains("near above")) example[k] = e + " " + entry; }
             else example[k] = entry;
         }
-        TestContext.Out.WriteLine($"{env}:");
+        TestContext.Out.WriteLine($"{DataSets.Var}:");
         foreach (var (k, c) in count) TestContext.Out.WriteLine($"  {k}: {c} (e.g. {example[k]})");
         Assert.That(bad, Is.Empty);
         Assert.That(count.GetValueOrDefault("off (no fog element)"), Is.GreaterThan(100));

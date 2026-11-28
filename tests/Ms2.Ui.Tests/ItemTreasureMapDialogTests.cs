@@ -14,16 +14,18 @@ namespace Ms2.Ui.Tests;
 /// the cost answer, the refused appraise (nothing used), the use with "free" or nothing, the result and the way back. No
 /// language's strings are compared.
 /// </summary>
+[DataFixture]
 public class ItemTreasureMapDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -36,6 +38,7 @@ public class ItemTreasureMapDialogTests
     }
 
     [Test]
+    [GameData]
     public void EveryTreasureMapItemIsAMapOfTheDialog()
     {
         var ids = MapIds();
@@ -101,6 +104,7 @@ public class ItemTreasureMapDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheBagListsOnlyTheMapsOfCategorySeven()
     {
         var r = new Rig(FirstMap());
@@ -115,6 +119,7 @@ public class ItemTreasureMapDialogTests
     }
 
     [Test]
+    [GameData]
     public void APickAsksTheCostAndTheAnswerShowsTheMap()
     {
         var r = new Rig(FirstMap(), "FREE");
@@ -140,6 +145,7 @@ public class ItemTreasureMapDialogTests
     }
 
     [Test]
+    [GameData]
     public void ACostTheMesosDoNotCoverIsRefusedWithTheNoticeAndNothingUsed()
     {
         var r = new Rig(FirstMap());
@@ -169,6 +175,7 @@ public class ItemTreasureMapDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheResultShowsTheItemAndBackAsksTheHeldMapsCostAgain()
     {
         var r = new Rig(FirstMap());
@@ -200,6 +207,7 @@ public class ItemTreasureMapDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheEndOfTheAppraiseGoesBackAndTheCloseClearsTheFreeFlag()
     {
         var r = new Rig(FirstMap(), "free");

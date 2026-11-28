@@ -11,10 +11,13 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The skill window (uiskillbooktreedialog_jobchange01) run by its own ActionScript with UISkillBookTreeDialog's C++
 /// side, for a level 1 archer as in the capture (needs MS2_DATA).</summary>
+[DataFixture]
 public class SkillBookTreeTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static Func<Ms2.Net.Wire.IOutPacket, bool> Sink(List<Ms2.Net.Wire.IOutPacket> sent) => pk => { sent.Add(pk); return true; };
 
@@ -22,27 +25,19 @@ public class SkillBookTreeTests
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
         return packs;
     }
 
-    static PackSet gms2Packs;
-    static MovieSource gms2Src;
-
-    /// <summary>The GMS2 data set (MS2_GMS2_DATA) and its movies.</summary>
+    /// <summary>The GMS2 data set (MS2_GMS2_DATA, the running set of a GMS2-only test) and its movies.</summary>
     static (PackSet, MovieSource) Gms2()
     {
-        if (gms2Packs == null)
-        {
-            var p = TestData.Packs(RcGap.Data("MS2_GMS2_DATA"));
-            gms2Src = TestData.Movies(p);
-            gms2Packs = p;
-        }
-        return (gms2Packs, gms2Src);
+        Assert.That(DataSets.Name, Is.EqualTo("gms2"));
+        var p = Packs();
+        return (p, src);
     }
 
     static (UiHost, SkillBookTreeController, int Requests) Load() => Load(Packs(), src);
@@ -88,6 +83,7 @@ public class SkillBookTreeTests
     static SkillBookTreePacket NoTabs() => SkillBookTreePacket.Read(new ByteReader(SkillBookTreePacket.WriteTabs(1, 0, Array.Empty<SkillTreeTab>())));
 
     [Test]
+    [GameData]
     public void TheWindowWaitsForTheTabsThenShowsTheRankOneTree()
     {
         var (h, c, requests) = Load();
@@ -144,6 +140,7 @@ public class SkillBookTreeTests
     /// on GMS2, so every slot was open.
     /// </summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2TreeLocksTheGatedSkillsOfALevelOneArcher()
     {
         var (p, s) = Gms2();
@@ -171,6 +168,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ThePointTooltipCountsTheLevelAndSourcePoints()
     {
         var (h, c, _) = Load();
@@ -184,6 +182,7 @@ public class SkillBookTreeTests
         Assert.That((string)t["text"], Does.Contain("13"));
     }
     [Test]
+    [GameData]
     public void TheOpenWindowFollowsLevelPointsAndJobEvents()
     {
         var (h, c, _) = Load();
@@ -248,6 +247,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ApplySendsTheTabsThenTheMergedSkillsAndWaitsForTheAnswer()
     {
         var (h, c, _) = Load();
@@ -286,6 +286,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ApplyInBattleOrWithAFieldLimitShowsItsBoxAndSendsNothing()
     {
         var (h, c, _) = Load();
@@ -309,6 +310,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void TheJobSystemFeedsTheCooldownTablesLevelCooldownEvenWhenItArrivesLate()
     {
         var model = new UiModel(new GameTables(Packs(), "en"));
@@ -325,6 +327,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ResetAsksFirstThenSendsTheRankAndWaitsForTheAnswer()
     {
         var (h, c, _) = Load();
@@ -368,6 +371,7 @@ public class SkillBookTreeTests
         "<type name=\"s_b\" tooltip=\"\" subJobCode=\"999\"><skill id=\"10500041\" point=\"1\"/></type></job></ms2>"));
 
     [Test]
+    [GameData]
     public void AutoDistributeTableOfTheRealDataIsPerSubJob()
     {
         var t = AutoDistributeTable.Load(Packs());
@@ -380,6 +384,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void AutoDistributeTableIsParsedOncePerPackSet()
     {
         // the skill window loads it at every open (perfgate open.skill.repeat.main_bytes)
@@ -388,6 +393,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void AutoDistributeOpensTheDialogWithTheSubJobsPresetsAndWaitsForTheServer()
     {
         var (h, c, _) = Load();
@@ -415,6 +421,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ApplyDistributeSpendsThePresetAndSendsTheConfirmedJobOnTheTabInUse()
     {
         var (h, c, _) = Load();
@@ -439,6 +446,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void TheAutoDistributeWindowShowsThePresetsAsksAndApplies()
     {
         var model = new UiModel(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
@@ -478,6 +486,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ResetInBattleShowsItsBoxAndAsksNothing()
     {
         var (h, c, _) = Load();
@@ -517,6 +526,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ABagRightClickPutsAQuickSlotItemOnThePageWithItsUidByItsKind()
     {
         // InvenSlot::vfunc_14 case 7 (invenslot.cpp:960): FUN_141769320's skill; uid 0 for a consumable whose skill is not of
@@ -552,6 +562,7 @@ public class SkillBookTreeTests
         h.Player.Call(target, "dispatchEvent", new object[] { h.RT.GetClass("flash.events.MouseEvent").Construct("rightClick", true, false) });
 
     [Test]
+    [GameData]
     public void ARightClickedBookSkillGoesOnTheQuickSlotPage()
     {
         // SkillSlot's rightClick listener onRegisterShortcutkey (added in its configUI): a learnt, enabled, unchanged, non-passive slot
@@ -593,6 +604,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ABookSkillDroppedOnAQuickSlotIsSentAndKept()
     {
         // NotifyDragSlot::SlotDragEnd from a BookSlot to a SkillSlot: SkillSlot::vfunc_18 (skillslot.cpp:507) reads the book
@@ -623,6 +635,7 @@ public class SkillBookTreeTests
     /// vfunc_23 / 24, which call NotifyCooldownStart / NotifyCooldownEnd (invenslot.cpp:493, :541) and the slot's AS onCooldownStart /
     /// onCooldownEnd, then queue the gray and recharge refresh.</summary>
     [Test]
+    [GameData]
     public void TheCooldownEventsRunTheSlotsOnCooldownStartAndEnd()
     {
         var (bh, book, _) = Load();
@@ -662,6 +675,7 @@ public class SkillBookTreeTests
     /// (GetASTimerMs, sfr_gfx_01i.cpp:1169), so a slow client still clears the slot when the cooldown ends; counted in frames
     /// the text lagged ("1sec" long after the end, no "0.x" step).</summary>
     [Test]
+    [GameData]
     public void TheQuickSlotCooldownCountsDownOnRealTimeWhenFramesAreDropped()
     {
         var (bh, book, _) = Load();
@@ -703,6 +717,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ABookSkillDroppedWithNoKeyTablePageShowsOnItsSlotUntilTheServerPagesComeIn()
     {
         // A new character's key table (mode 0, useDefault 1) has no page. SkillSlot::vfunc_18 (skillslot.cpp:551) still sends
@@ -750,6 +765,7 @@ public class SkillBookTreeTests
     /// as3_callframe.h: Error #1023), and the listener that threw is output and ignored by the dispatch
     /// (EventDispatcher::DispatchSingleEvent, sfr_as3_09.cpp), so the press returns and the drag still starts.</summary>
     [Test]
+    [GameData]
     public void DraggingALearntSkillOutRecursesToTheFrameLimitAndStillStartsTheDrag()
     {
         var (h, c, _) = Load();
@@ -825,6 +841,7 @@ public class SkillBookTreeTests
     /// KeyTable mode 3.
     /// </summary>
     [Test]
+    [GameData]
     public void ABookSkillDraggedOntoAQuickSlotShowsItsIconAndIsSent()
     {
         var (bh, book, _) = Load();
@@ -902,6 +919,7 @@ public class SkillBookTreeTests
     [TestCase(0)]
     [TestCase(1)]
     [TestCase(2)]
+    [GameData]
     public void AFailedSendDoesNotLockTheWindow(int how)
     {
         var (h, c, _) = Load();
@@ -931,6 +949,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void UseTabWaitsForTheServerLikeTheOtherCallbacks()
     {
         var (_, c, _) = Load();
@@ -963,6 +982,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ClosingWithNothingChangedSendsTheJobCloseOnceAndAsksNothing()
     {
         var (c, sent, boxes) = OpenForClose();
@@ -973,6 +993,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ClosingWithAPendingPreviewAsksFirstAndNoLeavesWithoutApplying()
     {
         var (c, sent, boxes) = OpenForClose();
@@ -986,6 +1007,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ClosingWithAPendingPreviewAndYesAppliesThenCloses()
     {
         var (c, sent, boxes) = OpenForClose();
@@ -1001,6 +1023,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void UseTabAsksFirstAndNoSendsNothing()
     {
         var (c, sent, boxes) = OpenForClose();
@@ -1016,6 +1039,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void UseTabYesSavesTheTabsKeepsThePreviewSendsEveryRankAndShowsTheNotice()
     {
         var (c, sent, boxes) = OpenForClose();
@@ -1031,6 +1055,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void UseTabIsRefusedWhileWaitingForTheServerAndInBattle()
     {
         var (c, sent, boxes) = OpenForClose();
@@ -1049,6 +1074,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void RenameTabAsksWithTheNameAndSendsMode2OnlyForAnAcceptedName()
     {
         var (c, sent, boxes) = OpenForClose();
@@ -1076,6 +1102,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void RenameAndChangeTabAreRefusedWhileWaitingForTheServer()
     {
         var (c, sent, boxes) = OpenForClose();
@@ -1089,6 +1116,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void AddTabWithRoomAsksForANameAndTheFullTabListAsksToPay()
     {
         var (c, sent, boxes) = OpenForClose();
@@ -1109,6 +1137,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void PaidAddTabSendsMode4OnlyWithTheCouponOrTheMoneyAndWaits()
     {
         var (c, sent, boxes) = OpenForClose();
@@ -1135,6 +1164,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void PaidAddTabShowsThePriceAndTheNoMoneyBoxCallsThePlatform()
     {
         var (c, sent, boxes) = OpenForClose();
@@ -1151,6 +1181,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void OnlyTheLapenshardButtonOfTheTwoLeftOverCallbacksIsRaisedToTheHost()
     {
         // The client's dispatch has no onRemoveTab; onLapenshardBtn is ToggleDialog(0x4f6d).
@@ -1165,6 +1196,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ChangeSubJobWithoutAnArgumentIsRefused()
     {
         var (c, _, _) = OpenForClose();
@@ -1172,6 +1204,7 @@ public class SkillBookTreeTests
     }
 
     [Test]
+    [GameData]
     public void ChangeSubJobToARankTheSubJobLacksShowsTheNoticeAndKeepsTheRank()
     {
         var (c, sent, boxes) = OpenForClose();

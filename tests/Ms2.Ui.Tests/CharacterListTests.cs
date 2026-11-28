@@ -7,11 +7,15 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The character list movie (uicharacterlistdialog) run by its own ActionScript (needs MS2_DATA).</summary>
 [NonParallelizable]
+[DataFixture]
 public class CharacterListTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static (UiHost, CharacterListController) Load(params LobbyCharacterRow[] rows) => Load(null, rows);
 
@@ -19,8 +23,7 @@ public class CharacterListTests
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -41,6 +44,7 @@ public class CharacterListTests
         new(name, 1, 10, "Lv. 1", img, "2026/11/18", "Tria", sn);
 
     [Test]
+    [GameData]
     public void AnEmptyListReloadsTheSelectSceneOnce()
     {
         // vfunc_28 :2296: with no character the dialog's own OnSelectCharacter("") loads the select map while the scene's fade-in
@@ -65,6 +69,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void TheSavedCharacterIsSelectedOnLoad()
     {
         // RefreshLobby (uicharacterlistdialog.cpp:1353-1367): the row named m_198 (option CharName) or the row with id m_1a0
@@ -84,6 +89,7 @@ public class CharacterListTests
     [TestCase(8, 8, "107")]
     [TestCase(21, 8, "100")]
     [TestCase(21, 24, "120")]
+    [GameData]
     public void ASavedCharacterPastTheRowsGivesTheFirst(int n, int rowsShown, string expected)
     {
         // RefreshLobby sets maxRow (CharMaxCount's second value) and CharacterListList.buildCharacterList builds only
@@ -96,6 +102,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void LobbyButtonsFadeInWithThePopup()
     {
         // LobbyDialog.popup() returns false once the root sits on the "popup" label (frame 2): the buttons' tween only
@@ -106,6 +113,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void ANewPictureReachesItsRow()
     {
         // vfunc_ugc_1 (@0x1418ed310): updateProfile(index, GetProfileImagePath(key, 1)) on the dialog, which hands it to the
@@ -125,6 +133,7 @@ public class CharacterListTests
         Assert.That(ImgPath(0), Does.Not.EndWith(pic));
     }
     [Test]
+    [GameData]
     public void DoubleClickOnACharacterStartsTheGame()
     {
         // CharacterListDialog listens to m_charlist's itemDoubleClick (onDoubleClickCharacter -> clickStart -> OnGameStart, as
@@ -175,6 +184,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void TheSelectedRowsArrowsTakeAMouseClick()
     {
         // CharacterRenderer.disableMouseEvent sets hitArea = m_bg; the selected row's m_moveButton arrows sit left of m_bg and
@@ -227,6 +237,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void AFailedStartPopsTheListUpAgain()
     {
         // ShowPopup (uicharacterlistdialog.cpp:1571-1579), from a refused start (vfunc_79 case 0xe), an enter that was not
@@ -260,6 +271,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void ARowClickAfterStartDoesNothing()
     {
         // OnGameStart -> FUN_1418f13f0 (uicharacterlistdialog.cpp:1470-1499): HidePopups (popdown, mouseChildren off) and m_1d4 =
@@ -295,6 +307,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void ATooLongNameGetsTheRenameBoxInsteadOfTheStart()
     {
         // FUN_1418f13f0 (uicharacterlistdialog.cpp:1472-1490): with m_1e8 set and the checker's 2 (too long) the rename box
@@ -329,6 +342,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void WithoutTheListsFlagTheNameIsNotChecked()
     {
         var boxes = new List<Ms2.Ui.Hud.MessageBoxData>();
@@ -348,6 +362,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void TheRenameAnswerRenamesTheRowOrShowsItsText()
     {
         // vfunc_79 case 0xc type 7 (:605-633): code 1 sets the name and the movie's updateCharacterName(index, name); any other
@@ -371,6 +386,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void AStartDuringASelectionGoesOnAfterThePreview()
     {
         // FUN_1418f13f0 under m_180 (a selection being handled): no HidePopups, m_1d4 = 0x620000c. The preview of the new select map
@@ -420,6 +436,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void TheServerListButtonGoesToTheServerListWhenThePopdownEnds()
     {
         // The KMS client's platform has vfunc_1 4, so FUN_1418f11c0 (uicharacterlistdialog.cpp:1432-1440) pops the list down with
@@ -438,6 +455,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void WithoutThePlatformsServerListTheButtonQuitsToTheLoginScene()
     {
         // vfunc_1 0 (the Tencent platform): m_1d4 = 0x6200009, whose popdown end is QuitAndDisconnect (:1656-1658, :1665-1681)
@@ -461,6 +479,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void AServerListClickDuringASelectionGoesOnAfterThePreview()
     {
         // FUN_1418f11c0 under m_180 sets m_1d4 without HidePopups; the preview's FUN_1418f1d00 runs it again for 0x620001a
@@ -550,6 +569,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void EveryDeleteErrorShowsItsTextAndKeepsTheList()
     {
         // modes 2 (DeleteEntry), 5 (BeginDelete) and 6 (CancelDelete) with each code: one plain box (type 0, no tag) with the
@@ -577,6 +597,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void ARefusedDeleteOfAWaitingCharacterStopsItsCountdown()
     {
         // mode 2 with an error for a character in its wait (:952-958): its seconds are zeroed (FUN_1418e9ed0(0)), the error
@@ -593,6 +614,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void TheDeleteBoxNeedsTheCharactersName()
     {
         // OnMessage "deletePC,<typed>" (:745-762): MyPC's name, any case, sends CharacterManagement 2 once (m_1d8) until the answer;
@@ -613,6 +635,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void ADeleteGoesFromTheListAndTheMovie()
     {
         // mode 2 error 0 (:944-950): EraseCharacter, then CharacterRemoved: the movie's deleteCharacter(index), the input on; no box
@@ -632,6 +655,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void TheDeleteWaitCountsDownThenOffersTheFinalDelete()
     {
         // mode 5 error 0 (:970-986): FUN_1418e9fa0(time) and requestDelete(index, seconds), the renderer in the wait state on the
@@ -679,6 +703,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void TheWaitsCancelButtonEndsTheWait()
     {
         // the wait state's cancel button (onClickCancelDelete :2314): CancelDelete zeroes the seconds and sends
@@ -698,6 +723,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void ACharacterPastItsWaitLoadsReadyForTheFinalDelete()
     {
         // waitDelTime 0 (FUN_1418e9fa0 of a past time): the renderer's requestDelete(0) is the ready state; nothing pending
@@ -709,6 +735,7 @@ public class CharacterListTests
     }
 
     [Test]
+    [GameData]
     public void EveryDeleteStringIsInTheData()
     {
         // the keys the delete flow shows, in this data's common strings. The GMS2 data's stringcommon has no s_char_err_wedding

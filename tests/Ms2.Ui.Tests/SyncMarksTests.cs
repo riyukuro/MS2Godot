@@ -13,15 +13,16 @@ namespace Ms2.Ui.Tests;
 /// read: the object's own fields, its children in order, its text, drawing, bitmap or button state, and what it is drawn
 /// through (its matrix on screen and the blends above it).
 /// </summary>
+[DataFixture]
 public class SyncMarksTests
 {
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
     }
 
@@ -108,6 +109,7 @@ public class SyncMarksTests
     }
 
     [Test]
+    [GameData]
     public void EveryChangedObjectIsMarked()
     {
         Packs();

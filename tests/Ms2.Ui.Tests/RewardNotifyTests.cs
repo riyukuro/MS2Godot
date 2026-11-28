@@ -7,17 +7,19 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>UIRewardNotify (uirewardnotify.cpp, UI id 0x4e5d) run by its own movie (needs MS2_DATA).</summary>
+[DataFixture]
 public class RewardNotifyTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -45,6 +47,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void MeratNoticeReachesTheMovieAsAMeratToast()
     {
         var (h, c, p) = Load();
@@ -55,6 +58,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void RedMeratNoticeIsTheMeratRedToast()
     {
         var (h, c, p) = Load();
@@ -64,6 +68,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void BlockedOrHeldSubSceneKeepsTheToastQueuedUntilItClears()
     {
         var (h, c, p) = Load();
@@ -84,6 +89,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void AchieveRewardPlaysTheTrophySoundAndSkillLevelUpOpensTheDialog()
     {
         var (_, c, _) = Load();
@@ -98,6 +104,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void ToastStringsAndIconKeysResolveInTheData()
     {
         var t = new GameTables(Packs(), "en");
@@ -110,6 +117,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void ExpMoneyAndStampToastsReachTheMovieWithTheirTypes()
     {
         var (h, c, p) = Load();
@@ -124,6 +132,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void SkillLevelUpAndFishingToastsAreQueuedByType()
     {
         var (h, c, p) = Load();
@@ -135,6 +144,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void ChangedTokenMoneyIsIgnoredWithoutACountAndForUnknownKinds()
     {
         var (h, c, p) = Load();
@@ -147,6 +157,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void SkillBookOpenedBeforeTheMovieLoadsReachesItOnLoad()
     {
         // the HUD builds this movie on the first toast, so the book can be open first (OnLoadInit, uiskillbookautodistributedialog.cpp:538):
@@ -158,6 +169,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void IdleUpdateDoesNotLookAtTheHoldConditions()
     {
         var (_, c, _) = Load();      // loaded, so Held reaches the sub scene lookup
@@ -168,6 +180,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void SkillBookDialogCallDoesNotThrowBeforeAndAfterLoad()
     {
         var (_, c, _) = Load();
@@ -176,6 +189,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void MeratMessageIsTheRawNumberWithoutSeparators()
     {
         var (_, c, _) = Load();
@@ -185,6 +199,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void LearnEmotionToastsOnlyAnEmotionSkill()
     {
         var (_, c, _) = Load();
@@ -203,6 +218,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void ItemRewardNeedsTheItemData()
     {
         var (_, c, _) = Load();
@@ -215,6 +231,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void ExplorationRoundRewardToastsOnlyItemRounds()
     {
         // OnQuest mode 0x1a (questmanager_2.cpp:1112-1123): the round of m_group from CFieldMissionTable; type 1 shows the
@@ -238,6 +255,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void AnAddedStickerPackGivesTheIconNoticeWithItsItemName()
     {
         // CChatEmoticonCli::FUN_140a39360 (chatemoticoncli.cpp:221-239), ChatStamp mode 2: the item's data or nothing; the
@@ -263,6 +281,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void APickedUpSpecialIdHasNoToast()
     {
         var (_, c, _) = Load();
@@ -275,6 +294,7 @@ public class RewardNotifyTests
     }
 
     [Test]
+    [GameData]
     public void ACashCouponIsTheBoxOpenToastWithTheItemsIconAndName()
     {
         var (h, c, p) = Load();
@@ -303,6 +323,7 @@ public class RewardNotifyTests
     [TestCase(1280, 720)]
     [TestCase(1920, 1080)]
     [TestCase(1913, 1007)]
+    [GameData]
     public void TheMovieIsPlacedBottomCentreOnEveryStageSize(int w, int h)
     {
         var (host, c, p) = Load();

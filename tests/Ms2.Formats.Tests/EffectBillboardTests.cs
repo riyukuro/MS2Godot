@@ -8,11 +8,13 @@ namespace Ms2.Formats.Tests;
 /// spot's light shafts (bg/common/eff_com_recovery.nif, region skill 70000018) hang their mesh from the NiBillboardNode
 /// lighit06, flags 9: ROTATE_ABOUT_UP with the update-controllers bit. The effect runtime turned every billboard's X axis to
 /// the camera, so the shafts stood at the wrong angle.</summary>
+[DataFixture]
 public class EffectBillboardTests
 {
     const string Archive = "Resource/Model/Effect";
 
     [Test]
+    [GameData]
     public void RecoveryShaftsHangFromARotateAboutUpBillboard()
     {
         var (packs, spec) = NifEnv.Open();

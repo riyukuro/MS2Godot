@@ -13,6 +13,7 @@ namespace Ms2.Audio.Tests;
 /// so the sweep cannot drift from the code it describes).
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class MusicSegmentHeadSweepTests
 {
     const double HeadSeconds = 4.0;
@@ -21,8 +22,7 @@ public class MusicSegmentHeadSweepTests
     /// it (a cue's own segments or its theme's).</summary>
     static List<(MusicSegment Seg, SoundClip Clip, bool Reached)> Segments(string variable, out SoundLibrary lib)
     {
-        var data = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(data)) Assert.Ignore($"{variable} is not set");
+        var data = DataSets.Dir();
         var dir = Path.Combine(data, "Sound");
         if (!File.Exists(Path.Combine(dir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {variable}");
         lib = SoundLibrary.Shared(dir);
@@ -44,11 +44,10 @@ public class MusicSegmentHeadSweepTests
     /// are timed, and every bank they are in is a stream bank (the client's FMOD plays them as it reads them).
     /// KMS2_DEV 317 segments (316 a cue reaches), GMS2 313 (312), in MS2Sound_BGM to BGM4: flags 0x80, 10 streams each.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EverySegmentTakesTheHeadPathOrIsDecodedWhole(string variable)
+    [Test, GameData]
+    public void EverySegmentTakesTheHeadPathOrIsDecodedWhole()
     {
-        var list = Segments(variable, out var lib);
+        var list = Segments(DataSets.Var, out var lib);
         var reasons = new SortedDictionary<string, List<int>>(StringComparer.Ordinal);
         var problems = new List<string>();
         var unreached = new List<int>();
@@ -87,7 +86,7 @@ public class MusicSegmentHeadSweepTests
             if (run.Seconds > longest) { longest = run.Seconds; longestMp3 = clip.Mp3; longestId = seg.Id; }
         }
 
-        TestContext.Progress.WriteLine($"{variable}: {list.Count} music segments ({list.Count - unreached.Count} a cue reaches; "
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {list.Count} music segments ({list.Count - unreached.Count} a cue reaches; "
             + $"not reached: {(unreached.Count == 0 ? "none" : string.Join(" ", unreached))}); {head} on the head path "
             + $"({headSeconds / 60:0.0} min, {headPcm / 1048576.0:0.0} MB of PCM, longest {longest:0.0} s); {list.Count - head} not:");
         foreach (var (reason, ids) in reasons)
@@ -122,7 +121,8 @@ public class MusicSegmentHeadSweepTests
     /// the one-step decode: the same bytes, the length from the headers, the head ending on the MPEG frame that reaches
     /// <see cref="HeadSeconds"/>. About 2 minutes a data set; run by hand (0 problems on KMS2_DEV, restore and GMS2).
     /// </summary>
-    [Explicit, TestCase("MS2_DATA"), TestCase("MS2_GMS2_DATA")]
+    [Explicit, DataCase("MS2_DATA"), DataCase("MS2_GMS2_DATA")]
+    [GameData]
     public void EveryMusicSegmentDecodesHeadThenRestAsOneStep(string variable)
     {
         var problems = new List<string>();

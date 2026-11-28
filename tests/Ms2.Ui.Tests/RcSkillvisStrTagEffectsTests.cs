@@ -8,12 +8,14 @@ namespace Ms2.Ui.Tests;
 /// strTagEffects="e0=CH/Weapon/Hand/Eff_Hand_Attack01_Cast_01.xml" (lifted from motionProperty); SkillMotionData, which
 /// HudScene.Cast walks by text key, does not carry it. KMS skilldata/000.xml skill 1 has the same motion.
 /// </summary>
+[DataFixture]
 public class RcSkillvisStrTagEffectsTests
 {
     [Test]
+    [GameData]
     public void TheKmsMotionKeepsItsSequenceAndAttack()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var m = new GameTables(packs, "en").Skills.GetSkillData(1).GetLevelData(1).Motions[0];
         Assert.That(m.SequenceName, Is.EqualTo("Attack_01_A"));
         Assert.That(m.Attacks[0].Point, Is.EqualTo("p0"));
@@ -21,9 +23,10 @@ public class RcSkillvisStrTagEffectsTests
 
     [Test]
     [Ignore("skill visibility strTagEffects: SkillMotionData does not read strTagEffects/endEffect etc. yet; the cast's text-key walk has no tag map")]
+    [GameData("gms2")]
     public void TheGms2MotionExposesItsTagEffects()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var m = new GameTables(packs, "en").Skills.GetSkillData(1).GetLevelData(1).Motions[0];
         var tags = RcGap.Member<List<(string Key, string Path)>>(m, "StrTagEffects");
         Assert.That(tags, Is.EqualTo(new List<(string, string)> { ("e0", "CH/Weapon/Hand/Eff_Hand_Attack01_Cast_01.xml") }));

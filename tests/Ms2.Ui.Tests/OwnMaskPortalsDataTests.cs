@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// on the data: every map's such entity parses as ParseQuestMask does, and after the register its draw follows the mask in
 /// every stage of the quests it names, together with the table row of the same portal (CheckPortal @0x140764f30).
 /// </summary>
+[DataFixture]
 public class OwnMaskPortalsDataTests
 {
     static readonly Status[] Stages = { Status.Absent, Status.Active, Status.Completed, Status.Rewarded };
@@ -81,12 +82,10 @@ public class OwnMaskPortalsDataTests
         Mode = 0, Id = id, TargetMap = 2000, Visible = true, Enabled = true, Dimension = new System.Numerics.Vector3(200, 200, 250),
     };
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryOwnMaskPortalIsDrawnByItsMaskInEveryQuestStage(string env)
+    [Test, GameData]
+    public void EveryOwnMaskPortalIsDrawnByItsMaskInEveryQuestStage()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} is not set");
+        var dir = DataSets.Dir();
         var packs = TestData.Packs(dir);
         var flats = new FlatLibrary(packs);
         var masks = new QuestMaskTable(packs);
@@ -160,7 +159,7 @@ public class OwnMaskPortalsDataTests
             }
             draws.Detach();
         }
-        TestContext.Out.WriteLine($"{env}: {maps} maps ({failedMaps} failed to load), {own} portals with a MaskQuestID ({noQuest} naming no quest of their own, {usable} usable, {withTable} with a table row), " +
+        TestContext.Out.WriteLine($"{DataSets.Var}: {maps} maps ({failedMaps} failed to load), {own} portals with a MaskQuestID ({noQuest} naming no quest of their own, {usable} usable, {withTable} with a table row), " +
                                   $"{stages} stage checks, {closedAtStart} closed with no quest ({loadShownClosed} shown in the xblock), " +
                                   $"{loadHiddenOpens} hidden in the xblock that open, {fails.Count} fail");
         foreach (var r in rows) TestContext.Out.WriteLine("  " + r);

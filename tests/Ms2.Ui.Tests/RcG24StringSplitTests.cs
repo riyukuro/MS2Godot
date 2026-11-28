@@ -10,19 +10,22 @@ namespace Ms2.Ui.Tests;
 /// skillname.xml drops no names. GameTables reads the split names and additional descriptions, and the skill tooltip's
 /// description takes the GMS2 level's row (GameTables.Gms2SkillDescription).
 /// </summary>
+[DataFixture]
 public class RcG24StringSplitTests
 {
     [Test]
+    [GameData]
     public void TheKmsSkillNameIsUnchanged()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         Assert.That(new GameTables(packs, "en").SkillName(10000001), Is.Not.Empty, "kms string/en/skillname.xml");
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2SplitNamesAndDescriptionsLoad()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var g = new GameTables(packs, "en");
         Assert.That(g.SkillName(10000001), Is.EqualTo("Hammer Blow"), "gms string/en/skillname_1.xml");
         Assert.That(g.SkillDescriptionText(10000001), Is.Null, "the GMS2 data has no stringskilldescription.xml");

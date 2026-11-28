@@ -12,7 +12,7 @@ namespace Ms2.Ui.Tests;
 /// The quest mask's "complete" stage: a taken quest whose every condition is at its goal (CQuest::IsComplete) is complete for
 /// FUN_140764480 (questmasktable.cpp:1198), so a range starting on stage 2 opens and a range ending on stage 1 closes there.
 /// </summary>
-[TestFixture]
+[DataFixture]
 public class QuestMaskStatusTests
 {
     static QuestData Quest(int id, params long[] goals)
@@ -90,12 +90,14 @@ public class QuestMaskStatusTests
 
     static (QuestTable Quests, QuestMaskTable Masks) Load(string env, string locale)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} is not set");
-        if (loaded.TryGetValue(env, out var d)) return d;
-        var packs = TestData.Packs(dir);
-        var strings = new GameStrings(packs, "en");
-        return loaded[env] = (QuestTable.Load(packs, strings.Languages, locale, _ => true), new QuestMaskTable(packs));
+        var dir = DataSets.Dir();
+        lock (loaded)
+        {
+            if (loaded.TryGetValue(env, out var d)) return d;
+            var packs = TestData.Packs(dir);
+            var strings = new GameStrings(packs, "en");
+            return loaded[env] = (QuestTable.Load(packs, strings.Languages, locale, _ => true), new QuestMaskTable(packs));
+        }
     }
 
     /// <summary>
@@ -103,8 +105,9 @@ public class QuestMaskStatusTests
     /// goal met, rewarded), reads as the client's flags do in every mode; and the rows whose answer moves once a quest is
     /// complete are counted against the old reading (taken = never complete).
     /// </summary>
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void EveryMaskRowReadsTheCompleteStageAsTheClient(string env, string locale)
     {
         var (quests, masks) = Load(env, locale);

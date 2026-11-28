@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
-[TestFixture]
+[DataFixture]
 public class UvHoldTests
 {
     /// <summary>
@@ -16,6 +16,7 @@ public class UvHoldTests
     /// controller on the base map.
     /// </summary>
     [Test]
+    [GameData]
     public void BeakerHeldMeshesAreMeshParticleMasters()
     {
         var (packs, spec) = NifEnv.Open();
@@ -69,6 +70,7 @@ public class UvHoldTests
     /// (ModelBuilder.SetUvTransforms) while the map's own transform keeps the file value.
     /// </summary>
     [Test]
+    [GameData]
     public void FieldModelClampHoldsLastKey()
     {
         var (packs, spec) = NifEnv.Open();

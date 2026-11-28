@@ -10,11 +10,15 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The npc duel bar (UINpcDuelHPBarDialog, uinpcduelhpbardialog.cpp) run by its movie: the Trigger 0x15 show and
 /// hide, the countdown, both sides and the npc's hp cut into bars (needs MS2_DATA).</summary>
+[DataFixture]
 public class NpcDuelHpBarTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     sealed class Rig
     {
@@ -30,8 +34,7 @@ public class NpcDuelHpBarTests
 
     static Rig New()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs == null)
         {
             packs = TestData.Packs(d);
@@ -62,6 +65,7 @@ public class NpcDuelHpBarTests
     static object Member(Rig g, string child, string member) => g.H.Get(g.H.FindNamed(child), member);
 
     [Test]
+    [GameData]
     public void AShowStartsTheDuelOpensTheDialogAndUnloadsTheUpperBarAndAHideUndoesIt()
     {
         var g = New();
@@ -74,6 +78,7 @@ public class NpcDuelHpBarTests
     }
 
     [Test]
+    [GameData]
     public void TheLoadFillsBothSidesAndTheTimeCountsDownToZero()
     {
         var g = New();
@@ -92,6 +97,7 @@ public class NpcDuelHpBarTests
     }
 
     [Test]
+    [GameData]
     public void TheNpcHpIsCutIntoTheBarCountsEqualBars()
     {
         var g = New();
@@ -122,6 +128,7 @@ public class NpcDuelHpBarTests
     }
 
     [Test]
+    [GameData]
     public void AnUnknownNpcLeavesTheRightSideAndTheCloseForgetsTheDuel()
     {
         var g = New();

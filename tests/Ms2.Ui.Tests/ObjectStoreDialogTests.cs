@@ -19,6 +19,7 @@ namespace Ms2.Ui.Tests;
 /// (<see cref="StorageBook.ResetId"/>), the close request and <see cref="ObjectStoreDialogController"/> (UIObjectStoreDialog)
 /// over the movie uiobjectstoredialog, with the use reply the servers' FunctionCubePacket would send in the cube's second state.
 /// </summary>
+[DataFixture]
 public class ObjectStoreDialogTests
 {
     static byte[] Bytes(Action<ByteWriter> write)
@@ -120,7 +121,7 @@ public class ObjectStoreDialogTests
     /// store (OpenDialog 4) and the window loads over the reset store.</summary>
     static Rig Open(string variable, int which = 0)
     {
-        var packs = TestData.Packs(RcGap.Data(variable));
+        var packs = TestData.Packs(DataSets.Dir());
         var r = new Rig { Tables = new GameTables(packs, "en") };
         var banks = BankItems(packs, r.Tables);
         if (banks.Count == 0) Assert.Fail("no bank cube item");
@@ -145,11 +146,10 @@ public class ObjectStoreDialogTests
         return r;
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheBankCubeOpensItsStoreWithTheItemsNameAndSlots(string variable)
+    [Test, GameData]
+    public void TheBankCubeOpensItsStoreWithTheItemsNameAndSlots()
     {
-        var r = Open(variable);
+        var r = Open(DataSets.Var);
         int slots = r.Tables.BankSlotCount(r.Cube.ItemId);
         Assert.That(slots, Is.GreaterThan(0), "the bank cube item has a bank");
         Assert.That(r.Book.Capacity, Is.EqualTo(slots), "ResetId with the owner: the bank's slot count");
@@ -160,14 +160,13 @@ public class ObjectStoreDialogTests
         Assert.That(r.C.GetBagSlotBindings(ObjectStoreDialogController.Bag).Count(), Is.EqualTo(slots));
         Assert.That(r.C.GetBagSlotBindings(StoreDialogController.Bag), Is.Empty, "the bag is the object store's, not the bank window's");
         Assert.That(Rt.ToString(r.H.Get(r.H.Child("m_itemBag"), "bagId")), Is.EqualTo(ObjectStoreDialogController.Bag));
-        TestContext.Progress.WriteLine($"{variable}: item {r.Cube.ItemId} '{r.Tables.ItemName(r.Cube.ItemId)}' {slots} slots");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: item {r.Cube.ItemId} '{r.Tables.ItemName(r.Cube.ItemId)}' {slots} slots");
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void SortAsksTheCloseAndTheWindowsCloseSendsTheKey(string variable)
+    [Test, GameData]
+    public void SortAsksTheCloseAndTheWindowsCloseSendsTheKey()
     {
-        var r = Open(variable);
+        var r = Open(DataSets.Var);
         r.Sent.Clear();
         Assert.That(r.C.OnCallback("OnSort", Array.Empty<object>()), Is.True);
         Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { new StorageCloseRequest(0) }));
@@ -177,11 +176,10 @@ public class ObjectStoreDialogTests
         Assert.That((r.C.Key, r.C.ItemType), Is.EqualTo(("", 0)));
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void AStoredItemShowsInItsSlotAndWithdrawsLikeTheBanks(string variable)
+    [Test, GameData]
+    public void AStoredItemShowsInItsSlotAndWithdrawsLikeTheBanks()
     {
-        var r = Open(variable);
+        var r = Open(DataSets.Var);
         r.Book.Apply(new StorageMessage.Begin(0, 0));
         int id = new[] { 20000001, 20000002, 30000001 }.First(i => !string.IsNullOrEmpty(r.Tables.ItemName(i)));
         r.Book.Apply(new StorageMessage.Add(0, new EquipItem { Id = id, Uid = 5, InventorySlot = 2, Amount = 1 }));
@@ -197,11 +195,10 @@ public class ObjectStoreDialogTests
     /// Every install item of MS2_DATA and MS2_GMS2_DATA whose object is a bank cube: the item has a bank with slots, a whole
     /// number of rows of 6, and the store reset with an owner takes that size. Prints the items and slot counts.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryBankCubeItemHasItsBankSize(string variable)
+    [Test, GameData]
+    public void EveryBankCubeItemHasItsBankSize()
     {
-        var packs = TestData.Packs(RcGap.Data(variable));
+        var packs = TestData.Packs(RcGap.Data(DataSets.Var));
         var t = new GameTables(packs, "en");
         Assert.That(t.Banks.Count, Is.GreaterThan(0), "bankType.xml");
         var items = BankItems(packs, t);
@@ -216,7 +213,7 @@ public class ObjectStoreDialogTests
             b.ResetId(1, slots);
             if (b.SlotCount != slots) bad.Add($"{item.Id}: store {b.SlotCount}");
         }
-        TestContext.Progress.WriteLine($"{variable}: {t.Banks.Count} banks, {items.Count} bank cube items ({string.Join(", ", items.Select(x => x.Item.Id))}), slots " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {t.Banks.Count} banks, {items.Count} bank cube items ({string.Join(", ", items.Select(x => x.Item.Id))}), slots " +
             string.Join(" ", sizes.Select(s => $"{s.Key}:{s.Value}")));
         Assert.That(bad, Is.Empty);
         Assert.That(items, Is.Not.Empty);

@@ -9,16 +9,18 @@ namespace Ms2.Ui.Tests;
 /// <summary>What the GMS2 data keeps in its per-item files (item/&lt;a&gt;/&lt;bb&gt;/&lt;id&gt;.xml) where the KMS data has a
 /// property attribute or a table of its own.</summary>
 [NonParallelizable]
+[DataFixture]
 public class Gms2ItemFileTests
 {
-    static GameTables gms2;
-    static PackSet gms2Packs;
+    static GameTables gms2 { get => gms2BySet.Value; set => gms2BySet.Value = value; }
+    static readonly PerDataSet<GameTables> gms2BySet = new();
+    static PackSet gms2Packs { get => gms2PacksBySet.Value; set => gms2PacksBySet.Value = value; }
+    static readonly PerDataSet<PackSet> gms2PacksBySet = new();
 
     static GameTables Gms2()
     {
         if (gms2 != null) return gms2;
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         gms2Packs = TestData.Packs(d);
         return gms2 = new GameTables(gms2Packs, "en");
     }
@@ -41,6 +43,7 @@ public class Gms2ItemFileTests
     /// <summary>On the GMS2 data: every maid contract (the items whose file names a maid) has that maid, with its
     /// MaidInfo row; before, none had one (GetMaidId read param2 of a subtype 7 item, and GMS2's are subtype 5 without it).</summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2MaidContractsHaveTheirMaid()
     {
         var t = Gms2();
@@ -74,6 +77,7 @@ public class Gms2ItemFileTests
     /// those). Before, every GMS2 item was rank 0, which no constant row reaches.
     /// </summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2RankIsTheConstantCodesOneGrade()
     {
         var t = Gms2();
@@ -110,6 +114,7 @@ public class Gms2ItemFileTests
     /// rule keeps the preset's there).
     /// </summary>
     [Test]
+    [GameData("gms2")]
     public void EveryGms2ItemIsDyedByItsPresetElseItsOwnHead()
     {
         var t = Gms2();
@@ -155,6 +160,7 @@ public class Gms2ItemFileTests
     /// price alone.
     /// </summary>
     [Test]
+    [GameData("gms2")]
     public void EveryGms2SellListIsThePriceCustomElseThePrice()
     {
         var t = Gms2();
@@ -183,6 +189,7 @@ public class Gms2ItemFileTests
     /// finalAdditionalDamage idx0-idx9 of finalAdditionalDamageRate (0.01 .. 0.015) times 2 in thousandths.
     /// </summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2RangeIsTheSlotTablesBandTimesTheFactor()
     {
         var t = Gms2();
@@ -199,6 +206,7 @@ public class Gms2ItemFileTests
     /// make type gets none.
     /// </summary>
     [Test]
+    [GameData("gms2")]
     public void EveryGms2RandomOptionValueHasARange()
     {
         var t = Gms2();

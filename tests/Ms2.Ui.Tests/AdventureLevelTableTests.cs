@@ -6,16 +6,17 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>CAdventureLevelTable over the client's tables (needs MS2_DATA).</summary>
+[DataFixture]
 public class AdventureLevelTableTests
 {
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
         }
         return packs;
@@ -28,6 +29,7 @@ public class AdventureLevelTableTests
             e => FeatureElements.IsAvailable(Packs(), e), missions, new GameTables(Packs(), "en").Additional);
 
     [Test]
+    [GameData]
     public void RewardsAreItemsOrStatPoints()
     {
         var t = Load(true);
@@ -42,6 +44,7 @@ public class AdventureLevelTableTests
     }
 
     [Test]
+    [GameData]
     public void IsReachedNeedsTheCurrentAbilitysRequiredLevel()
     {
         // CAdventureLevelTableHelper::IsReached @0x1401955f0
@@ -52,6 +55,7 @@ public class AdventureLevelTableTests
     }
 
     [Test]
+    [GameData]
     public void AbilityStepsFollowTheInterval()
     {
         var t = Load(true);
@@ -71,6 +75,7 @@ public class AdventureLevelTableTests
     }
 
     [Test]
+    [GameData]
     public void MissionsLoadOnlyWithTheFeature()
     {
         Assert.That(Load(true).GetMission(2), Is.EqualTo(new AdventureLevelTable.Mission(2, 1, 20302616, 4, 1)));

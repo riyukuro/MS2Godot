@@ -3,6 +3,7 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
+[DataFixture]
 public class FieldEntityNumbersTests
 {
     static FieldEntity Entity(string pos, string rot, string scale, string flatPos = null)
@@ -46,10 +47,10 @@ public class FieldEntityNumbersTests
     }
 
     [Test]
+    [GameData]
     public void EveryEntityOfARealFieldMatchesAFreshParse()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new Ms2.Formats.Pack.PackSet(data);
         var map = FieldMap.Load(packs, new FlatLibrary(packs), "02000001_tw_tria");
         Assert.That(map.Entities.Count, Is.GreaterThan(1000));

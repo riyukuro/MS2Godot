@@ -10,9 +10,11 @@ namespace Ms2.Ui.Tests;
 /// .kf) and its table/pcactiondata.xml keeps the same 24 CHARACTER_SELECT_BORE rows; KMS anikeyinfo/male.xml keeps its
 /// keys. The GMS2 effect source is unverified, so the data gap notes says not to wire one.
 /// </summary>
+[DataFixture]
 public class RcG20SelectPoseTests
 {
     [Test]
+    [GameData("kms")]
     public void TheKmsAnikeyInfoKeepsItsBoreKeys()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -23,9 +25,10 @@ public class RcG20SelectPoseTests
 
     [Test]
     [Ignore("G20: the reader is game/ui/SelectPose.cs (Godot), referenced by no test project; GMS2 has no anikeyinfo/ and no proven effect source")]
+    [GameData("gms2")]
     public void TheGms2HasNoAnikeyInfoAndKeepsThePoseNames()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         Assert.That(packs.Exists("Xml", "anikeyinfo/male.xml"), Is.False, "GMS2 has no anikeyinfo/");
         var doc = GameStrings.Parse(packs.Read("Xml", "table/pcactiondata.xml"));
         var bore = doc.Descendants("v").Count(v => ((string)v.Attribute("type") ?? "").StartsWith("CHARACTER_SELECT_BORE"));

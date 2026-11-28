@@ -10,17 +10,19 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The gacha shop's avatar (UIShopDialog's m_spPreview, ItemPreview mode 1, uishopdialog.cpp:888; needs MS2_DATA).</summary>
+[DataFixture]
 public class ShopAvatarTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -47,6 +49,7 @@ public class ShopAvatarTests
         Ids.Select(i => Make(model, i)).Where(i => i?.Data != null && p.IsDressed(i.Data) && i.Data.IsGenderAllowed(1)).ToList();
 
     [Test]
+    [GameData]
     public void InitWithItemsKeepsThePreviewableItemsWithOwnUids()
     {
         Packs();
@@ -74,6 +77,7 @@ public class ShopAvatarTests
     }
 
     [Test]
+    [GameData]
     public void TryOnReplacesTheItemOfTheSameSlotAndRefusesAWornItem()
     {
         Packs();
@@ -95,6 +99,7 @@ public class ShopAvatarTests
     }
 
     [Test]
+    [GameData]
     public void DressPutsThePreviewItemsOverTheOwnItemsOfTheSlotsTheyCover()
     {
         Packs();
@@ -126,6 +131,7 @@ public class ShopAvatarTests
     }
 
     [Test]
+    [GameData]
     public void UnequipAllLeavesTheSlotsThePreviewCoveredBareUntilShowMyEquip()
     {
         // onClickUnequipAll -> ResetAvatarOutfit -> UIAvatarPC::ClearPreview (uiavatarbase.cpp:1214) -> Equipment::ClearPreview
@@ -161,6 +167,7 @@ public class ShopAvatarTests
     }
 
     [Test]
+    [GameData]
     public void ResetAndShowMyEquipResetTheCamera()
     {
         // The start angle is the client's read-back of the field facing (GitHub issue #14): see AvatarControl.PlayerStartZ
@@ -186,6 +193,7 @@ public class ShopAvatarTests
     }
 
     [Test]
+    [GameData]
     public void ASecondLoadOfTheDialogKeepsItsPreviewAndACloseDropsIt()
     {
         // uishopdialog.cpp:888 makes the preview only while m_spPreview is 0; the render target never outlives the dialog (vfunc_26)
@@ -216,6 +224,7 @@ public class ShopAvatarTests
     }
 
     [Test]
+    [GameData]
     public void AnItemNoPreviewItemCanBeMadeOfStillGetsItsIconAndLeavesTheAvatarAlone()
     {
         // TryOnItem (@0x140d3f400) returns true after the IsItemWorn check even when CreatePreviewItem gives null (itempreview.cpp:685-720)
@@ -237,6 +246,7 @@ public class ShopAvatarTests
     }
 
     [Test]
+    [GameData]
     public void AnItemWithNoModelSlotIsListedButNotDressed()
     {
         Packs();
@@ -292,6 +302,7 @@ public class ShopAvatarTests
     }
 
     [Test]
+    [GameData]
     public void TheGachaDialogMakesItsPreviewAndAvatarAndTheMouseCallsTurnIt()
     {
         Packs();
@@ -316,6 +327,7 @@ public class ShopAvatarTests
     }
 
     [Test]
+    [GameData]
     public void TheMainItemsAreTheAvatarsFirstOutfitAndTheButtonsChangeIt()
     {
         Packs();
@@ -362,6 +374,7 @@ public class ShopAvatarTests
     }
 
     [Test]
+    [GameData]
     public void AnIdleAvatarPreviewControllerAllocatesNothingPerTick()
     {
         Packs();

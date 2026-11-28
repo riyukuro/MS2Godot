@@ -3,12 +3,12 @@ using NUnit.Framework;
 
 namespace Ms2.Audio.Tests;
 
+[DataFixture]
 public class AudioTests
 {
     static string SoundDir()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         var dir = Path.Combine(data, "Sound");
         if (!File.Exists(Path.Combine(dir, "MS2Sound.fev"))) Assert.Ignore("no Sound/MS2Sound.fev under MS2_DATA");
         return dir;
@@ -42,6 +42,7 @@ public class AudioTests
     /// <summary>One library per (Data/Sound folder, voice language) for the process (CSoundService loads MS2Sound.fev once):
     /// a second field's open gets the same project and the banks the first one opened, without reading the file again.</summary>
     [Test]
+    [GameData]
     public void SharedLibraryIsLoadedOncePerFolder()
     {
         var dir = SoundDir();
@@ -60,6 +61,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void TriaBgmDecodesToPlayablePcm()
     {
         var lib = new SoundLibrary(SoundDir());
@@ -88,6 +90,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void EveryFieldBgmCueResolves()
     {
         var lib = new SoundLibrary(SoundDir());
@@ -103,6 +106,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void SomeCueHasAnIntro()
     {
         var lib = new SoundLibrary(SoundDir());
@@ -112,6 +116,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void EventsResolveToBankSounds()
     {
         var lib = new SoundLibrary(SoundDir());
@@ -125,6 +130,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void FsbNamesAndLoops()
     {
         var fsb = new Fsb5(Path.Combine(SoundDir(), "MS2Sound_BGM.fsb"));
@@ -136,10 +142,11 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void SystemSoundButtonClickIsAnEvent()
     {
         SoundDir(); // skips without game data
-        var packs = new Ms2.Formats.Pack.PackSet(Environment.GetEnvironmentVariable("MS2_DATA"));
+        var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
         var table = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
         var lib = new SoundLibrary(SoundDir());
         var click = table.Resolve("button_click");
@@ -152,12 +159,13 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void SystemShopOpenSoundKeyResolvesToAnEvent()
     {
         // ToggleShopTab plays s_strBuildOpenShop through PlaySystemSound (unit_141347b10.cpp:98, :491); the key is a row of
         // table/systemsound.xml, the table FieldAudio.PlayUi resolves against.
         SoundDir(); // skips without game data
-        var packs = new Ms2.Formats.Pack.PackSet(Environment.GetEnvironmentVariable("MS2_DATA"));
+        var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
         var table = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
         var path = table.Resolve("System_BuildOpenShop");
         Assert.That(path, Is.Not.Null, "System_BuildOpenShop has no row (or no sound id) in systemsound.xml");
@@ -166,12 +174,13 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void TaxiCallVoiceResolvesToAnEventForEveryGenderAndJob()
     {
         // StateTaxiCall::vfunc_4 (statetaxicalldata.cpp:232) plays s_strTaxiCall = "PC_Taxi_Call" through PlaySystemSound (GitHub
         // issue #62): a voice row by gender and job in table/systemsound.xml.
         SoundDir(); // skips without game data
-        var packs = new Ms2.Formats.Pack.PackSet(Environment.GetEnvironmentVariable("MS2_DATA"));
+        var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
         var table = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
         var row = table.Find("PC_Taxi_Call");
         Assert.That(row, Is.Not.Null, "PC_Taxi_Call has no row in systemsound.xml");
@@ -200,10 +209,11 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void FootstepsResolveToCharacterEvents()
     {
         SoundDir(); // skips without game data
-        var packs = new Ms2.Formats.Pack.PackSet(Environment.GetEnvironmentVariable("MS2_DATA"));
+        var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
         var lib = new SoundLibrary(SoundDir());
         var table = new GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch { return null; } });
         foreach (var ground in new[] { "default", "grass", "rock" })
@@ -218,6 +228,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void AmbientEventsCarryDistances()
     {
         var lib = new SoundLibrary(SoundDir());
@@ -229,6 +240,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void EffectAndNpcSoundEventsResolve()
     {
         // KMS ships Korea voice banks (voice 0); GMS2 ships EN voice banks (voice 2, NA region default).
@@ -275,6 +287,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void FevParsesMusicParametersAndSegmentTopologies()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -322,6 +335,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void MusicBridgeTransitionsFollowParam5Callback()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -355,6 +369,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void IntroLoopAndOneShotSegmentTransitions()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -381,6 +396,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void MusicParameterPrioritiesHistoryAndRollbackMatchClient()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -418,6 +434,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void BossCombatBgmSwitchesAndRestoresFieldBgm()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -449,6 +466,7 @@ public class AudioTests
     // ---- voice banks per language --------------------------------------------------------------------------------
 
     [Test]
+    [GameData]
     public void VoiceBankSelectionPerLanguageMatchesFevAndClient()
     {
         var dir = SoundDir();
@@ -537,6 +555,7 @@ public class AudioTests
     // ---- event groups beyond the event category ------------------------------------------------------------------
 
     [Test]
+    [GameData]
     public void EventGroupsDisambiguateDuplicateNamesInSameCategory()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -771,6 +790,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void ThemeCrossfadeUsesFevThemeCrossfadeMsOnlyOnCueChangeNotInThemeLinks()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -826,6 +846,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void OutgoingCueFollowsItsOwnLinksAndItsChainStartTogglesTheIntermissionParameter()
     {
         // FMOD probe with the client's fmod_event64 4.44.64 and its segment-start callback (parameter 5 toggles 0 <-> 10):
@@ -854,6 +875,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void CueChangeDuringDecodeAndPredecodeWindowCannotAdvanceNewCue()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -951,6 +973,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void LoginBgBgmTableLoadsRealXmlAndPlaysThroughMusicController()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -1000,6 +1023,7 @@ public class AudioTests
     // ---- SoundMusic effect type 3 (CSoundMusicEffect, soundmusiceffectparam.cpp:125-176) -------------------------
 
     [Test]
+    [GameData]
     public void SoundMusicEffectAppliesCueParamFadeRestoreAndZeroAllocTick()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -1058,6 +1082,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void SoundMusicEffectStartDelayPromptsCueAndParamImmediately()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -1085,6 +1110,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void SoundMusicEffectNonFadingApplyPreservesRunningFadeAndStopRestores()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -1117,10 +1143,11 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void EffectTableParsesRealSoundMusicEffectsAndDrivesMusicController()
     {
         var lib = SoundLibrary.Shared(SoundDir());
-        var packs = new Ms2.Formats.Pack.PackSet(Environment.GetEnvironmentVariable("MS2_DATA"));
+        var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
         var table = new Ms2.Formats.World.EffectTable(packs);
 
         var startParts = table.Get("cinematic/start_sound_music_effect.xml");
@@ -1171,6 +1198,7 @@ public class AudioTests
     // ---- Part 1 review fixes (ResetMusicState offset, ResolveSegment missing bank, session MusicController) -------
 
     [Test]
+    [GameData]
     public void Part1ReviewFixesPreserveParamOffsetHandleMissingBankAndShareSessionMusic()
     {
         var lib = SoundLibrary.Shared(SoundDir());
@@ -1212,6 +1240,7 @@ public class AudioTests
     }
 
     [Test]
+    [GameData]
     public void SoundMusicEffectCasterKindFollowsMyPcVsRemotePcAndSystem()
     {
         var lib = SoundLibrary.Shared(SoundDir());

@@ -6,13 +6,14 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 [NonParallelizable]
+[DataFixture]
 public class TooltipGaugeTests
 {
     [Test]
+    [GameData]
     public void TheGaugeBarIsUnderItsHeading()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new Ms2.Formats.Pack.PackSet(d);
         var m = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
         m.HasLocalPlayer = true;

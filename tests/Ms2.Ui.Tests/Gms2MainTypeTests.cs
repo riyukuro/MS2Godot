@@ -7,6 +7,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>GMS2 per-skill files carry kinds type/subType and no basic@mainType, so every skill read main type 0, a book skill kind,
 /// and the basic attack (900021) was refused as not learnt although it is never in the book. Needs MS2_GMS2_DATA for the data test.</summary>
+[DataFixture]
 public class Gms2MainTypeTests
 {
     static SkillData Load(string basic) => SkillData.Load(XElement.Parse("<skill id=\"900021\">" + basic + "<level value=\"1\"/></skill>"),
@@ -25,10 +26,10 @@ public class Gms2MainTypeTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheStarBasicAttackIsNotABookSkillOnGms2Data()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var t = GameTables.Shared(packs, "en").Skills.Skills;
         foreach (uint id in new uint[] { 900001, 900021 })

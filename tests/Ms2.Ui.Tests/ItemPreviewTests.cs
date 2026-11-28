@@ -9,16 +9,18 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The item preview window (uiitempreviewdialog, UI 0x4ec2; needs MS2_DATA): OpenPreview's refusals and notices, the
 /// shown item, the movie's message and initData, the close.</summary>
+[DataFixture]
 public class ItemPreviewTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -43,6 +45,7 @@ public class ItemPreviewTests
         }
     }
 
+    [GameData]
     [Test]
     public void ARefusedItemShowsItsNoticeAndOpensNothing()
     {
@@ -67,6 +70,7 @@ public class ItemPreviewTests
         Assert.That(r.C.Shown, Is.Null);
     }
 
+    [GameData]
     [Test]
     public void AnOpenedItemIsShownWithItsModeAndNoNotice()
     {
@@ -95,6 +99,7 @@ public class ItemPreviewTests
 
     static bool ActionListShown(UiHost host) => Rt.ToBoolean(host.Get(host.Child("m_actionList"), "visible"));
 
+    [GameData]
     [Test]
     public void TheMovieLoadsDrivesItsRenderTargetAndTheCloseClearsTheItem()
     {
@@ -116,6 +121,7 @@ public class ItemPreviewTests
         Assert.That(r.C.Source, Is.Null);
     }
 
+    [GameData]
     [Test]
     public void TheEquipSlotShowsTheItemWithItsUidAndTheItemTooltip()
     {
@@ -142,6 +148,7 @@ public class ItemPreviewTests
     }
 
     [Test]
+    [GameData]
     public void TheAvatarAndTheActionListFollowTheItemKind()
     {
         Packs();
@@ -170,6 +177,7 @@ public class ItemPreviewTests
     }
 
     [Test]
+    [GameData]
     public void ARideItemHidesTheActionList()
     {
         var r = new Rig();
@@ -182,6 +190,7 @@ public class ItemPreviewTests
     }
 
     [Test]
+    [GameData]
     public void AShopItemWithAPaletteAndNoDefaultColourSaysItsColourIsRandom()
     {
         var r = new Rig();
@@ -207,6 +216,7 @@ public class ItemPreviewTests
     }
 
     [Test]
+    [GameData]
     public void EveryItemHasItsAvatarActionListMessageAndEquipSlot()
     {
         Packs();

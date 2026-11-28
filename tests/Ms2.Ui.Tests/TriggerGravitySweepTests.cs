@@ -13,11 +13,12 @@ namespace Ms2.Ui.Tests;
 /// gameobjectcontrollerphysxhelpers.cpp:314-319), so each use's field must hold the scene entity and each value must give a
 /// real jump. Values of zero or more give the client no jump speed; they are listed (none is in a main quest field).
 /// </summary>
+[DataFixture]
 public class TriggerGravitySweepTests
 {
     static (List<string> Bad, List<string> NonNegative, int Uses, int Fields) Sweep(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var bad = new List<string>();
         var nonNegative = new List<string>();
         var names = new SortedSet<string>(StringComparer.Ordinal);
@@ -77,8 +78,10 @@ public class TriggerGravitySweepTests
     }
 
     [Test]
+    [GameData("kms")]
     public void EveryKmsSetGravityFieldHasAPhysXSceneAndEveryMainQuestValueGivesAJump() => Check("MS2_DATA");
 
     [Test]
+    [GameData("gms2")]
     public void EveryGms2SetGravityFieldHasAPhysXSceneAndEveryMainQuestValueGivesAJump() => Check("MS2_GMS2_DATA");
 }

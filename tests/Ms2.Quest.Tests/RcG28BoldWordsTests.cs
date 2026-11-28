@@ -10,6 +10,7 @@ namespace Ms2.Quest.Tests;
 /// LoadBold now takes the item files' ids where there is no itemdata/ (PerItemFiles) and reads basic@friendly (the GMS2
 /// exe's npc reader @0x1403fd8a0 reads friendly on &lt;basic&gt;, 0x1403fde2c). KMS itemdata/112.xml and npcdata/220.xml are unchanged.
 /// </summary>
+[DataFixture]
 public class RcG28BoldWordsTests
 {
     static ReservedWords Load(PackSet packs)
@@ -20,6 +21,7 @@ public class RcG28BoldWordsTests
     }
 
     [Test]
+    [GameData("kms")]
     public void TheKmsBoldTablesAreUnchanged()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -29,9 +31,10 @@ public class RcG28BoldWordsTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2ItemsAndNpcFriendlyLoad()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var w = Load(packs);
         Assert.That(RcGap.Field<HashSet<long>>(w, "itemIds"), Does.Contain(11200001L), "gms/item/1/12/11200001.xml");
         var friendly = RcGap.Field<Dictionary<long, int>>(w, "npcFriendly");
@@ -47,11 +50,10 @@ public class RcG28BoldWordsTests
     /// rows, or one per item/ file). Prints the counts and how many GMS2 item files have no environment the data's locale and
     /// features pick (those count as items here: STILL-OPEN in LoadBold).
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryNpcAndItemOfTheDataIsInTheBoldTables(string variable)
+    [Test, GameData]
+    public void EveryNpcAndItemOfTheDataIsInTheBoldTables()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var w = Load(packs);
         var itemIds = RcGap.Field<HashSet<long>>(w, "itemIds");
         var friendly = RcGap.Field<Dictionary<long, int>>(w, "npcFriendly");
@@ -99,7 +101,7 @@ public class RcG28BoldWordsTests
                 try { root = Ms2.Formats.World.GameStrings.Parse(packs.Read("Xml", entry)).Root; } catch (System.Xml.XmlException) { continue; }
                 if (Ms2.Ui.FeatureElements.SelectEnvironment(packs, root) == null) unpicked++;
             }
-        TestContext.WriteLine($"{variable}: {npcs} npcs ({friendlyNpcs} friendly, {unpickedNpcs} npc files with no picked environment), {items} items ({(itemFiles.Count > 0 ? "item/ files" : "itemdata/ rows")}, {unpicked} files with no picked environment); bold {itemIds.Count} items, {friendly.Count} npcs");
+        TestContext.WriteLine($"{DataSets.Var}: {npcs} npcs ({friendlyNpcs} friendly, {unpickedNpcs} npc files with no picked environment), {items} items ({(itemFiles.Count > 0 ? "item/ files" : "itemdata/ rows")}, {unpicked} files with no picked environment); bold {itemIds.Count} items, {friendly.Count} npcs");
         Assert.That(npcs, Is.GreaterThan(0));
         Assert.That(friendlyNpcs, Is.GreaterThan(0), "some npcs are friendly");
         Assert.That(items, Is.GreaterThan(0));

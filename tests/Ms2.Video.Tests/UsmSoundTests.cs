@@ -11,6 +11,7 @@ namespace Ms2.Video.Tests;
 /// decoder (the expected digests are of ffmpeg's 16-bit little endian output, cut to the header's sample count).
 /// These use the new decoder API, so they cannot compile on the code before it.
 /// </summary>
+[DataFixture]
 public class UsmSoundTests
 {
     static readonly string[] Archives = { "Resource/Movie/Common", "Resource/Movie/Item", "Resource/Movie/Emotion" };
@@ -24,20 +25,20 @@ public class UsmSoundTests
         ("JobIntro_Assassin.usm", 2338829, new[] { "512CEBB56B9637BBC096F1C7BD21787869B0CF34F06828CC91A366D769249774", "24BAF212501FBFF5AEA0FE06FB1BA1130714E03DF753EA1DF5C35F5B8E7B9E66" }),
     };
 
-    static IEnumerable<(string env, string data)> DataSets()
+    /// <summary>The running data set when it ships the movie archives.</summary>
+    static IEnumerable<(string env, string data)> MovieSets()
     {
-        foreach (var env in new[] { "MS2_DATA", "MS2_GMS2_DATA" })
-        {
-            var data = Environment.GetEnvironmentVariable(env);
-            if (!string.IsNullOrEmpty(data) && File.Exists(Path.Combine(data, "Resource/Movie/Common.m2d"))) yield return (env, data);
-        }
+        var env = DataSets.Var;
+        var data = Environment.GetEnvironmentVariable(env);
+        if (!string.IsNullOrEmpty(data) && File.Exists(Path.Combine(data, "Resource/Movie/Common.m2d"))) yield return (env, data);
     }
 
     [Test]
+    [GameData]
     public void TheShippedMoviesDecodeLikeFfmpeg()
     {
         var any = false;
-        foreach (var (env, data) in DataSets())
+        foreach (var (env, data) in MovieSets())
         {
             using var packs = new PackSet(data);
             foreach (var (file, frames, sha) in Movies)

@@ -5,6 +5,7 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
+[DataFixture]
 public class GameOptionTests
 {
     static XDocument Doc(string xml) => XDocument.Parse(xml);
@@ -187,10 +188,10 @@ public class GameOptionTests
         Assert.That(new GameOption.Connect { Channel = text }.ChannelNumber, Is.EqualTo(channel));
 
     [Test]
+    [GameData]
     public void ShippedDefaultLoads()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var doc = XDocument.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/default/defaultgameoption.xml")).TrimStart('﻿'));
         var o = new GameOption(0);

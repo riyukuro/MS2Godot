@@ -9,6 +9,7 @@ namespace Ms2.Ui.Tests;
 /// FUN_141914890, FUN_1419149d0), the movie factory's picks, InsertDamageInfo's list order and counters, and the
 /// UpdateNormals stacking pass.
 /// </summary>
+[DataFixture]
 public class DamageTextRulesTests
 {
     [Test]
@@ -235,10 +236,10 @@ public class DamageTextRulesTests
     }
 
     [Test]
+    [GameData]
     public void TableLayout()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var l = DamageTextLayout.From(FeatureElements.Constants(packs));
         // the constants table of KR Live and of the restore data: DamageGap 30, DamageRenderCount 3, DamageRenderTotalCount 25,

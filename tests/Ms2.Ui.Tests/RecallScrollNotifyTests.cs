@@ -11,11 +11,15 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The recall notices (UIRecallScrollNotifyDialog, unit_14129ba60_recallscrollnotifydialog.cpp) run by their movie: the
 /// RecallScroll packet's open and close, the countdown, the click's confirm box and its yes (needs MS2_DATA).</summary>
+[DataFixture]
 public class RecallScrollNotifyTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     sealed class Rig
     {
@@ -34,8 +38,7 @@ public class RecallScrollNotifyTests
 
     static Rig New()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs == null)
         {
             packs = TestData.Packs(d);
@@ -75,6 +78,7 @@ public class RecallScrollNotifyTests
     bool Shown(Rig g, string clip) => Equals(g.H.Get(g.H.Child(clip), "visible"), true);
 
     [Test]
+    [GameData]
     public void AnOpenKeepsTheSlotThenShowsTheTypesNoticeAndPlaysTheSound()
     {
         var g = New();
@@ -101,6 +105,7 @@ public class RecallScrollNotifyTests
     }
 
     [Test]
+    [GameData]
     public void TheLoadShowsTheSlotsStillAheadAndEachSecondCountsDownAndClosesThePastOnes()
     {
         var g = New();
@@ -159,6 +164,7 @@ public class RecallScrollNotifyTests
     }
 
     [Test]
+    [GameData]
     public void ANoticeClickAsksWithTheCallerAndMapAndTheYesSendsTheSlotNameAndField()
     {
         var g = New();

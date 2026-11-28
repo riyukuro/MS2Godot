@@ -5,6 +5,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>Where the item bodies come from: itemdata/NNN.xml where the pack has it (KMS), else the entries named item/.../&lt;id&gt;.xml (GMS2).</summary>
+[DataFixture]
 public class ItemPerFileTests
 {
     [Test]
@@ -21,10 +22,10 @@ public class ItemPerFileTests
     }
 
     [Test]
+    [GameData]
     public void KmsItemdataStillWinsAndBuildsNoIndex()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         if (!packs.Exists("Xml", "itemdata/150.xml")) Assert.Ignore("no itemdata/ files in this data");
         var t = new ItemDataTable(packs);
@@ -34,10 +35,10 @@ public class ItemPerFileTests
     }
 
     [Test]
+    [GameData]
     public void AKmsMissBuildsNoIndex()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         if (!packs.Exists("Xml", "itemdata/150.xml")) Assert.Ignore("no itemdata/ files in this data");
         var t = new ItemDataTable(packs);
@@ -47,10 +48,10 @@ public class ItemPerFileTests
     }
 
     [Test]
+    [GameData]
     public void Gms2ItemsLoadFromTheirOwnFiles()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         if (packs.Exists("Xml", "itemdata/114.xml") || !packs.Exists("Xml", "item/1/14/11400016.xml")) Assert.Ignore("not GMS2-layout data");
         var item = new ItemDataTable(packs).Get(11400016);

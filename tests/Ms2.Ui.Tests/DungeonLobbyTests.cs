@@ -11,16 +11,19 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The dungeon lobby notice (UIDungeonLobby, uidungeonlobby.cpp) on its movie (needs MS2_DATA): the title and sub title the packet's
 /// room and value give, and the web guide button for the raid groups. No test asserts a language-specific string.</summary>
+[DataFixture]
 public class DungeonLobbyTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= new PackSet(d);
         src ??= new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
         return tables ??= new GameTables(packs, "en");
@@ -71,6 +74,7 @@ public class DungeonLobbyTests
     }
 
     [Test]
+    [GameData]
     public void TheTitleAndTheSubTitleCarryTheRoomAndTheValue()
     {
         var room = RoomOfGroup(g => g > 0);
@@ -82,6 +86,7 @@ public class DungeonLobbyTests
     }
 
     [Test]
+    [GameData]
     public void ARoomNotInTheTableLeavesTheTexts()
     {
         Open(int.MaxValue, 3, out var h);
@@ -89,6 +94,7 @@ public class DungeonLobbyTests
     }
 
     [Test]
+    [GameData]
     public void TheWebGuideButtonMovesRightOfTheTitleForARaidAndStaysHiddenForEveryGroup()
     {
         var raid = RoomOfGroup(g => g == 2 || g == 3);

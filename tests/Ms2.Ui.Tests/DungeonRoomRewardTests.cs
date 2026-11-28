@@ -12,15 +12,17 @@ namespace Ms2.Ui.Tests;
 /// The dungeon room panel's reward preview (UIDungeonRoomInfo::RefreshRewardPreview @0x1412b2250): the preview table, the unique box
 /// items and the sort, over every room of the data set (needs MS2_DATA). Compared by item ids and counts, never by text.
 /// </summary>
+[DataFixture]
 public class DungeonRoomRewardTests
 {
-    static PackSet packs;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= new PackSet(d);
         return tables ??= new GameTables(packs, "en");
     }
@@ -55,6 +57,7 @@ public class DungeonRoomRewardTests
     }
 
     [Test]
+    [GameData]
     public void TheCompareListsAHigherTagThenRankThenTypeThenId()
     {
         var t = Tables();
@@ -78,6 +81,7 @@ public class DungeonRoomRewardTests
     }
 
     [Test]
+    [GameData]
     public void AGlobalOrUnknownBoxListsNothing()
     {
         var t = Tables();
@@ -90,6 +94,7 @@ public class DungeonRoomRewardTests
     }
 
     [Test]
+    [GameData]
     public void TheUniqueItemsOfABoxHaveNoRepeatedIdAndNoHiddenOne()
     {
         var t = Tables();
@@ -125,6 +130,7 @@ public class DungeonRoomRewardTests
     /// </summary>
     [TestCase(0, 60)]
     [TestCase(10, 30)]
+    [GameData]
     public void EveryRoomListsItsRewardItems(int job, int level)
     {
         var t = Tables();
@@ -174,6 +180,7 @@ public class DungeonRoomRewardTests
     /// first box item, and a preview row's first item for a player it is meant for (its first job and level), is listed.
     /// </summary>
     [Test]
+    [GameData]
     public void NoRoomWithABoxOrAPreviewRowHasAnEmptyGrid()
     {
         var t = Tables();
@@ -196,6 +203,7 @@ public class DungeonRoomRewardTests
 
     /// <summary>The room's description is the string table 0x15 text: a room with a uiDescription has one.</summary>
     [Test]
+    [GameData]
     public void TheDescriptionIsTheFieldEntranceUiDescription()
     {
         var t = Tables();

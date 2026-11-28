@@ -13,6 +13,7 @@ namespace Ms2.Ui.Tests;
 /// @0x141aa1fa0 (uiquestdialog.cpp:1792-1832): only a taken quest with data, a confirm box for a time-limited one not yet
 /// expired, the packet at once otherwise.
 /// </summary>
+[DataFixture]
 public class QuestDialogGiveUpTests
 {
     sealed class State : IQuestState
@@ -45,16 +46,18 @@ public class QuestDialogGiveUpTests
         return t;
     }
 
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiHost Open(QuestDialogController c)
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -68,6 +71,7 @@ public class QuestDialogGiveUpTests
     }
 
     [Test]
+    [GameData]
     public void GiveUpSendsOnlyForATakenQuestAndAsksFirstForATimedOne()
     {
         var c = new QuestDialogController();

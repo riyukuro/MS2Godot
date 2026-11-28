@@ -10,6 +10,7 @@ namespace Ms2.Formats.Tests;
 /// The auto loot options (Unk_GsAutoLoot: FUN_141260ed0, LoadGameOptionAutoLooting, SaveGameOptionAutoLooting, FUN_141261340) and
 /// one frame of MyPC::FUN_141530db0 (mypc.cpp:4712-4760) in <see cref="PickupPlanner.Frame"/>.
 /// </summary>
+[DataFixture]
 public class AutoLootTests
 {
     // table/default/defaultcharacteroption.xml, the same on KMS2 and GMS2
@@ -137,12 +138,11 @@ public class AutoLootTests
         Assert.That(p.Auto, Is.EqualTo(new[] { 0 }));
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheDataDefaultFileLoadsAsTheClientReadsIt(string variable)
+    [Test, GameData]
+    public void TheDataDefaultFileLoadsAsTheClientReadsIt()
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !File.Exists(Path.Combine(d, "Xml.m2d"))) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
+        if (string.IsNullOrEmpty(d) || !File.Exists(Path.Combine(d, "Xml.m2d"))) Assert.Ignore($"{DataSets.Var} is not set");
         using var packs = new PackSet(d);
         var xml = System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/default/defaultcharacteroption.xml")).TrimStart('﻿');
         var a = Loaded(xml);

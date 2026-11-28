@@ -9,6 +9,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>RoomTimerManager (roomtimermanager.cpp) over a recording window, and UITimerDialog (uitimerdialog.cpp) run by its
 /// movie (the movie tests need MS2_DATA).</summary>
+[DataFixture]
 public class RoomTimerTests
 {
     sealed class Window : IRoomTimerWindow
@@ -95,9 +96,12 @@ public class RoomTimerTests
         Assert.That(w.Calls, Is.EqualTo(new[] { "lap 2 20", "lap 5 50" }));
     }
 
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     sealed class Rig
     {
@@ -113,8 +117,7 @@ public class RoomTimerTests
 
     static Rig Load(uint start, uint duration, int offset = 0)
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs == null)
         {
             packs = TestData.Packs(d);
@@ -140,6 +143,7 @@ public class RoomTimerTests
     }
 
     [Test]
+    [GameData]
     public void TheDialogResetsThenSetsTheTimeEvery100Ms()
     {
         var g = Load(1_000_000, 75_000);
@@ -158,6 +162,7 @@ public class RoomTimerTests
     }
 
     [Test]
+    [GameData]
     public void TheEffectRunsAtTenSecondsAndStopsWhenTimeIsAddedBack()
     {
         var g = Load(1_000_000, 12_000);
@@ -173,6 +178,7 @@ public class RoomTimerTests
     }
 
     [Test]
+    [GameData]
     public void ThePositiveOffsetAddsItsSecondsToTheTick()
     {
         var g = Load(1_000_000, 75_000, 5);
@@ -181,6 +187,7 @@ public class RoomTimerTests
     }
 
     [Test]
+    [GameData]
     public void CloseNowClosesWithoutTheTween()
     {
         var g = Load(1_000_000, 75_000);

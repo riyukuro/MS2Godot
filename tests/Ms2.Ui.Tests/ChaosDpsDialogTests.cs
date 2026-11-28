@@ -11,16 +11,19 @@ namespace Ms2.Ui.Tests;
 /// <summary>The chaos damage meter on its movie (needs MS2_DATA): the party meter's body over the record manager's chaos group, its
 /// option flag cleared by the close button and the frame update's three close conditions (uichaosdpsdialog.cpp). No test asserts a
 /// language-specific string.</summary>
+[DataFixture]
 public class ChaosDpsDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static void Open(UiController c)
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
         tables ??= new GameTables(packs, "en");
@@ -63,6 +66,7 @@ public class ChaosDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheOpenStartsTheChaosGroupAndRanksByTheChaosGroupsMeter()
     {
         var e = new Env();
@@ -78,6 +82,7 @@ public class ChaosDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheModeCyclesSevenAndTheNoticeGoesToThePartyChat()
     {
         var e = new Env();
@@ -90,6 +95,7 @@ public class ChaosDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnCloseDialogClearsTheOptionStopsTheChaosGroupAndCloses()
     {
         var e = new Env();
@@ -101,6 +107,7 @@ public class ChaosDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void EscapeClosesWithoutClearingTheOptionOrStoppingTheGroup()
     {
         var e = new Env();
@@ -112,6 +119,7 @@ public class ChaosDpsDialogTests
     [TestCase(false, true, true)]
     [TestCase(true, false, true)]
     [TestCase(true, true, false)]
+    [GameData]
     public void TheFrameUpdateClosesWhenTheMeterIsOffTheFeatureIsOffOrOutOfAParty(bool on, bool feature, bool inParty)
     {
         var e = new Env { On = on, Feature = feature };
@@ -122,6 +130,7 @@ public class ChaosDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheFrameUpdateKeepsAnOpenMeterOpenAndRefreshesEveryHundredMilliseconds()
     {
         var e = new Env();

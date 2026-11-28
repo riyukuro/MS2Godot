@@ -12,16 +12,18 @@ namespace Ms2.Ui.Tests;
 /// <summary>The mail send dialog (uimailsenddialog; needs MS2_DATA): the movie's children, the refusals (each sends nothing and
 /// gives its notice), the send's bytes, the reply data, the keys, the candidates and the error that selects the receiver.
 /// Texts are not compared with a language's strings: a notice is compared with the table's own text for its id.</summary>
+[DataFixture]
 public class MailSendDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -64,6 +66,7 @@ public class MailSendDialogTests
         public string Common(int id) => Model.Tables.Common(id);
     }
 
+    [GameData]
     [Test]
     public void TheMovieHasItsFieldsAndTheDialogIsKnownAs0x4e4a()
     {
@@ -75,6 +78,7 @@ public class MailSendDialogTests
         Assert.That(r.Sent, Is.Empty, "opening sends nothing");
     }
 
+    [GameData]
     [Test]
     public void TheSendWritesTheTrimmedReceiverTheTitleAndTheContent()
     {
@@ -87,6 +91,7 @@ public class MailSendDialogTests
         Assert.That(r.Notices, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void AnEmptyTitleIsRefusedBeforeAnEmptyContent()
     {
@@ -98,6 +103,7 @@ public class MailSendDialogTests
         Assert.That(r.Notices.Single(), Is.Not.Empty);
     }
 
+    [GameData]
     [Test]
     public void AnEmptyContentIsRefused()
     {
@@ -109,6 +115,7 @@ public class MailSendDialogTests
         Assert.That(r.Notices.Single(), Is.Not.Empty);
     }
 
+    [GameData]
     [Test]
     public void ALongTitleOrContentIsRefusedWithTheSendMailNotice()
     {
@@ -127,6 +134,7 @@ public class MailSendDialogTests
         Assert.That(r.Notices.Single(), Is.Not.Empty);
     }
 
+    [GameData]
     [Test]
     public void TheLimitsAreInclusive()
     {
@@ -137,6 +145,7 @@ public class MailSendDialogTests
         Assert.That(r.Notices, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void TheBanCheckerRefusesWithItsMessageAndTheTitleIsTestedFirst()
     {
@@ -155,6 +164,7 @@ public class MailSendDialogTests
         Assert.That(r.Sent, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void TheLimitInputCallbackGivesItsNotice()
     {
@@ -165,6 +175,7 @@ public class MailSendDialogTests
         Assert.That(r.C.OnCallback("Unknown", Array.Empty<object>()), Is.False);
     }
 
+    [GameData]
     [Test]
     public void AReplyFillsTheThreeFieldsAndAnEmptyDraftLeavesThemEmpty()
     {
@@ -178,6 +189,7 @@ public class MailSendDialogTests
     }
 
     [Test]
+    [GameData]
     public void AReplyReadsTheClientsReplyStringsThroughTheRealFormatPath()
     {
         Packs();
@@ -197,6 +209,7 @@ public class MailSendDialogTests
     /// <summary>The reply's title and content fields take html: a player's quoted markup is shown as typed (no link drawn
     /// in the fields) and the title and content read back, as the send reads them, as the player wrote them.</summary>
     [Test]
+    [GameData]
     public void AReplyQuotesAPlayersMarkupAsTyped()
     {
         const string markup = "<a href='event:externalWeb,https://other.example/'>label</a>";
@@ -208,6 +221,7 @@ public class MailSendDialogTests
         Assert.That(Rt.ToString(r.Host.Invoke("getContent")), Does.Contain("2054:Ann|D7|" + markup + "|" + markup));
     }
 
+    [GameData]
     [Test]
     public void ClosingDropsTheReplyAndANullReplyIsIgnored()
     {
@@ -224,6 +238,7 @@ public class MailSendDialogTests
         Assert.That(r.C.HasReply, Is.False, "the reply is gone");
     }
 
+    [GameData]
     [Test]
     public void EnterAndTabAreForwardedAndNothingElse()
     {
@@ -235,6 +250,7 @@ public class MailSendDialogTests
         Assert.That(MailSendDialogController.TabKey, Is.EqualTo(0xf));
     }
 
+    [GameData]
     [Test]
     public void OnlyTheNoReceiverAndToSelfErrorsSelectTheReceiver()
     {
@@ -250,6 +266,7 @@ public class MailSendDialogTests
         Assert.That(r.Notices, Is.Empty, "the dialog adds no notice of its own");
     }
 
+    [GameData]
     [Test]
     public void TheCandidatesAreTheNamesThatContainTheTypedTextLowerCased()
     {

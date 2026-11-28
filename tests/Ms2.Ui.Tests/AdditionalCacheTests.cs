@@ -9,15 +9,16 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The per-install additional effect cache gives the same effects and descriptions as the XML.</summary>
 [NonParallelizable]   // sets process-wide hooks the product reads
+[DataFixture]
 public class AdditionalCacheTests
 {
     static readonly string[] Tags = { "name", "uiDescription", "mainDescription", "functionDescription", "tooltipDescription", "guideDescription" };
 
     [Test]
+    [GameData]
     public void CacheMatchesTheXml()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var dir = Path.Combine(Path.GetTempPath(), "ms2-additional-cache-" + Guid.NewGuid().ToString("N"));
         var path = Path.Combine(dir, AdditionalCache.FileName("test"));
         var keep = GameTables.AdditionalCacheOf;
@@ -116,10 +117,10 @@ public class AdditionalCacheTests
     }
 
     [Test]
+    [GameData]
     public void BadCacheFallsBackToTheXml()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var path = Path.Combine(Path.GetTempPath(), "ms2-additional-bad-" + Guid.NewGuid().ToString("N") + ".bin");
         var keep = GameTables.AdditionalCacheOf;
         try

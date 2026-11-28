@@ -8,6 +8,7 @@ namespace Ms2.Formats.Tests;
 /// FieldLightSet: the point and spot light entities read as the client's NiLights, and which receivers each one lights
 /// (ecr LightService's per-receiver relight: range + bound, priority, MaxPointLights / MaxSpotLights).
 /// </summary>
+[DataFixture]
 public class FieldLightTests
 {
     static FieldEntity Light(string model, string[] mixins, params (string, string)[] props)
@@ -177,8 +178,7 @@ public class FieldLightTests
 
     static FieldMap Map(string xblock)
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new Ms2.Formats.Pack.PackSet(data);
         return FieldMap.Load(packs, new FlatLibrary(packs), xblock);
     }
@@ -186,6 +186,7 @@ public class FieldLightTests
     /// <summary>02000012_in: a point light and two spots, with their xblock values over the MS2PointLight / MS2SpotLight flat
     /// defaults.</summary>
     [Test]
+    [GameData]
     public void KnownIndoorMap()
     {
         var set = FieldLightSet.Read(Map("02000012_in").Entities);
@@ -215,6 +216,7 @@ public class FieldLightTests
     /// <summary>02000498_bf: three spots. They do not turn automatic relighting on (counted as point lights), and a receiver
     /// that all three reach takes two (MaxSpotLights 2 of the mesh flats), leaving out the one with the lowest priority.</summary>
     [Test]
+    [GameData]
     public void ThreeSpotsTwoPerReceiver()
     {
         var map = Map("02000498_bf");

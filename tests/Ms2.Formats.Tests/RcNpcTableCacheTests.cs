@@ -14,17 +14,16 @@ namespace Ms2.Formats.Tests;
 /// NonParallelizable: the GC measures and the build seam are process-wide.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class RcNpcTableCacheTests
 {
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static WeakReference Ask(PackSet packs, string language) => new(NpcTable.For(packs, language));
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void OneNpcTablePerPackSet(string data)
+    [Test, GameData]
+    public void OneNpcTablePerPackSet()
     {
-        var d = Environment.GetEnvironmentVariable(data);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{data} is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         // the field enter's table before: a build of its own (the first build also warms the pack reads, so the second is timed)
         _ = new NpcTable(packs);
@@ -40,7 +39,7 @@ public class RcNpcTableCacheTests
         var b = NpcTable.For(packs, null);
         sw.Stop();
         long hitBytes = GC.GetAllocatedBytesForCurrentThread() - bytes0;
-        TestContext.Progress.WriteLine($"{data}: {a.Count} rows; a field enter's npc table: build {buildMs:F0} ms, {buildBytes / 1048576.0:F1} MB " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {a.Count} rows; a field enter's npc table: build {buildMs:F0} ms, {buildBytes / 1048576.0:F1} MB " +
             $"-> lookup {sw.Elapsed.TotalMilliseconds:F3} ms, {hitBytes} bytes");
         Assert.That(ReferenceEquals(a, b), Is.True, "the same pack set reads one table");
         Assert.That(a.Count, Is.EqualTo(built.Count).And.GreaterThan(0));
@@ -63,7 +62,7 @@ public class RcNpcTableCacheTests
         long live0 = GC.GetTotalMemory(true);
         var held = new NpcTable(packs);
         long resident = GC.GetTotalMemory(true) - live0;
-        TestContext.Progress.WriteLine($"{data}: one npc table keeps {resident / 1048576.0:F1} MB resident");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: one npc table keeps {resident / 1048576.0:F1} MB resident");
         GC.KeepAlive(held);
         // another set of the same folder is another table
         using var other = new PackSet(d);
@@ -71,12 +70,10 @@ public class RcNpcTableCacheTests
     }
 
     /// <summary>A build that throws is not kept: the next field enter builds again instead of throwing the same exception.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void AFailedBuildIsBuiltAgain(string data)
+    [Test, GameData]
+    public void AFailedBuildIsBuiltAgain()
     {
-        var d = Environment.GetEnvironmentVariable(data);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{data} is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var build = NpcTable.Build;
         try

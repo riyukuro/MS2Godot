@@ -13,12 +13,12 @@ namespace Ms2.Ui.Tests;
 /// :1861). Counts are printed for the feature row; no language's strings.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class EnchantScrollTableTests
 {
     static PackSet Packs(string env)
     {
-        var d = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore(env + " is not set");
+        var d = DataSets.Dir();
         return TestData.Packs(d);
     }
 
@@ -44,11 +44,10 @@ public class EnchantScrollTableTests
 
     /// <summary>Every row of the data set's table: each id whose last available row has a scroll type is in the table with that
     /// row's values; nothing else is.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryScrollRowOfTheDataIsRead(string env)
+    [Test, GameData]
+    public void EveryScrollRowOfTheDataIsRead()
     {
-        var packs = Packs(env);
+        var packs = Packs(DataSets.Var);
         var t = new GameTables(packs, "en").EnchantScrolls;
         var path = TablePath.Resolve(packs, "enchantscroll.xml");
         Assert.That(path, Is.Not.Null);
@@ -73,18 +72,17 @@ public class EnchantScrollTableTests
             Assert.That(s.MaxRank, Is.EqualTo((uint)(ranks.Count == 0 ? 0 : ranks.Max())), $"scroll {id} rank");
             byType[type] = byType.GetValueOrDefault(type) + 1;
         }
-        TestContext.Out.WriteLine($"{env}: rows {rows.Count}, unavailable {unavailable}, scrolls {t.Count}, by type "
+        TestContext.Out.WriteLine($"{DataSets.Var}: rows {rows.Count}, unavailable {unavailable}, scrolls {t.Count}, by type "
             + string.Join(", ", byType.Select(kv => $"{kv.Key}: {kv.Value}")));
         Assert.That(t.Count, Is.GreaterThan(0));
     }
 
     /// <summary>Every protector item of the data set: an EnchantSuperProtect item's rank and count are its function arguments 0
     /// and 1; an EnchantScroll item's are its scroll's max rank and grade (0 / 0 with no scroll).</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryProtectorItemHasItsRankAndCount(string env)
+    [Test, GameData]
+    public void EveryProtectorItemHasItsRankAndCount()
     {
-        var packs = Packs(env);
+        var packs = Packs(DataSets.Var);
         var tables = new GameTables(packs, "en");
         var scrolls = tables.EnchantScrolls;
         int super = 0, scrollItems = 0, noScroll = 0;
@@ -109,7 +107,7 @@ public class EnchantScrollTableTests
                 ranks[rank] = ranks.GetValueOrDefault(rank) + 1;
             }
         }
-        TestContext.Out.WriteLine($"{env}: super protectors {super}, scroll items {scrollItems} (no scroll {noScroll}), by protector rank "
+        TestContext.Out.WriteLine($"{DataSets.Var}: super protectors {super}, scroll items {scrollItems} (no scroll {noScroll}), by protector rank "
             + string.Join(", ", ranks.Select(kv => $"{kv.Key}: {kv.Value}")));
         Assert.That(super, Is.GreaterThan(0));
         Assert.That(scrollItems, Is.GreaterThan(0));

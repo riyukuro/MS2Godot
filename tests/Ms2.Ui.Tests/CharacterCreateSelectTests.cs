@@ -8,18 +8,21 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The job pick page (uicharactercreateselectdialog) run by its own ActionScript with UICharacterCreateSelectDialog's
 /// C++ side (needs MS2_DATA).</summary>
+[DataFixture]
 public class CharacterCreateSelectTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -43,6 +46,7 @@ public class CharacterCreateSelectTests
     static void Tick(UiHost h, int n) { for (int i = 0; i < n; i++) h.Player.Tick(); }
 
     [Test]
+    [GameData]
     public void TheDisplayRowIsTheHighestEnabledFeature()
     {
         var c = new CharacterCreateSelectController();
@@ -70,6 +74,7 @@ public class CharacterCreateSelectTests
     }
 
     [Test]
+    [GameData]
     public void EveryJobTabHasItsNameAndDescription()
     {
         var c = new CharacterCreateSelectController();
@@ -79,6 +84,7 @@ public class CharacterCreateSelectTests
     }
 
     [Test]
+    [GameData]
     public void TabChangeThenCreateSelectsTheJobAfterThePopdown()
     {
         var (h, c) = Load(30);
@@ -98,6 +104,7 @@ public class CharacterCreateSelectTests
     }
 
     [Test]
+    [GameData]
     public void PrevClosesWithoutAJob()
     {
         var (h, c) = Load(30);

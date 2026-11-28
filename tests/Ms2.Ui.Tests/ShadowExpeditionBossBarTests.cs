@@ -13,16 +13,19 @@ namespace Ms2.Ui.Tests;
 /// The shadow expedition boss bar (UIShadowExpeditionBossBar, uishadowexpeditionbossbar.cpp) and its listener FieldGameScoreBoardCli.
 /// The listener tests need no data; the movie tests need MS2_DATA. No test asserts a language-specific string.
 /// </summary>
+[DataFixture]
 public class ShadowExpeditionBossBarTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= new PackSet(d);
         src ??= new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
         return tables ??= new GameTables(packs, "en");
@@ -165,6 +168,7 @@ public class ShadowExpeditionBossBarTests
     // ---- the movie ----
 
     [Test]
+    [GameData]
     public void ATitleSelectsTheGaugeWithATitleAndTheGaugeIsOnTheRoot()
     {
         var c = Open(30, 200, "x", out var h);
@@ -174,6 +178,7 @@ public class ShadowExpeditionBossBarTests
     }
 
     [Test]
+    [GameData]
     public void NoTitleSelectsTheGaugeWithoutATitle()
     {
         var withTitle = Open(30, 200, "x", out _);
@@ -184,6 +189,7 @@ public class ShadowExpeditionBossBarTests
     }
 
     [Test]
+    [GameData]
     public void TheProgressTextCarriesThePercentOfTheClientsIntegerDivision()
     {
         var c = Open(30, 200, "x", out var h);
@@ -195,6 +201,7 @@ public class ShadowExpeditionBossBarTests
     }
 
     [Test]
+    [GameData]
     public void AMostOfZeroLeavesTheGauge()
     {
         var c = Open(0, 0, "x", out var h);
@@ -203,6 +210,7 @@ public class ShadowExpeditionBossBarTests
     }
 
     [Test]
+    [GameData]
     public void UnloadClearsTheGaugeAndTheTitleButNotThePoints()
     {
         var c = Open(30, 200, "x", out var h);

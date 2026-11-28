@@ -7,6 +7,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>The emotion library (CEmotionTable / CEmotionGroup / CEmotionData, emotiondata.cpp) and the texture
 /// animation's frames (CTextureAnimationData, textureanimationdata.cpp).</summary>
+[DataFixture]
 public class EmotionTableTests
 {
     static EmotionTextureAnimation Anim(string xml) => EmotionTextureAnimation.Read(XElement.Parse(xml));
@@ -48,7 +49,7 @@ public class EmotionTableTests
 
     static void ChecksItsLibrary(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var items = new EmotionTable(packs, EmotionTable.Item);
 
         // a face item's file imports a common group with its item code: emotion/item/10300001.xml, MaleCustom
@@ -98,7 +99,7 @@ public class EmotionTableTests
     /// CTextureAnimation takes from CEmotionGroup's item code): the base and control textures, as "item: entry".</summary>
     static void ChecksEveryFaceItemsFrames(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var items = new EmotionTable(packs, EmotionTable.Item);
         var seen = new HashSet<string>();
         var missing = new List<string>();
@@ -118,14 +119,18 @@ public class EmotionTableTests
     }
 
     [Test]
+    [GameData("kms")]
     public void EveryKmsFaceItemsFramesAreInTheArchive() => ChecksEveryFaceItemsFrames("MS2_DATA");
 
     [Test]
+    [GameData("gms2")]
     public void EveryGms2FaceItemsFramesAreInTheArchive() => ChecksEveryFaceItemsFrames("MS2_GMS2_DATA");
 
     [Test]
+    [GameData("kms")]
     public void TheKmsLibraryReadsTheFaceItemsCommonGroupsAndNpcs() => ChecksItsLibrary("MS2_DATA");
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2LibraryReadsTheFaceItemsCommonGroupsAndNpcs() => ChecksItsLibrary("MS2_GMS2_DATA");
 }

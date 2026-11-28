@@ -9,6 +9,7 @@ namespace Ms2.Ui.Tests;
 /// CEquipment's slots as ApplyEquipItem (FUN_1411ec190, equipment.cpp:2174) fills them: a worn item answers for every slot of
 /// its model's groups (GetItemAt, :806). Then every equipment model of the data set (MS2_DATA) that takes more than one slot.
 /// </summary>
+[DataFixture]
 public class EquipmentSlotsTests
 {
     static Item Worn(long uid)
@@ -48,10 +49,10 @@ public class EquipmentSlotsTests
     /// Prints the slot sets by subtype.
     /// </summary>
     [Test]
+    [GameData]
     public void EveryMultiSlotModelFillsEachOfItsSlots()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var t = new GameTables(packs, "en");
         var all = EmotionCastTests.ItemIds(packs).Distinct().Select(t.Items.Get).Where(x => x is { Type: 1 }).ToList();

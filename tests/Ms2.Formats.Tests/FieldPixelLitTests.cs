@@ -13,6 +13,7 @@ namespace Ms2.Formats.Tests;
 ///   NORMAL_NBT (NiStandardMaterialDescriptor.cpp:695-728).
 /// - So without the sun shadow, a field mesh lights per vertex unless it has a normal or parallax map and a tangent frame.
 /// </summary>
+[DataFixture]
 public class FieldPixelLitTests
 {
     const string Archive = "Resource/Model/Map";
@@ -36,12 +37,10 @@ public class FieldPixelLitTests
 
     /// <summary>Census over every map model: meshes, those with a normal or parallax map, those that also have tangents (lit
     /// per pixel), and the files that do not load.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryMapMeshByLightingForm(string env)
+    [Test, GameData]
+    public void EveryMapMeshByLightingForm()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         int nifs = 0, skipped = 0, meshes = 0, mapped = 0, pixel = 0, mappedNoTangents = 0, nifsWithPixel = 0;
@@ -63,7 +62,7 @@ public class FieldPixelLitTests
             }
             if (any) nifsWithPixel++;
         }
-        TestContext.WriteLine($"{env}: {nifs} map nifs ({skipped} skipped), {meshes} meshes: {mapped} with a normal or parallax map, "
+        TestContext.WriteLine($"{DataSets.Var}: {nifs} map nifs ({skipped} skipped), {meshes} meshes: {mapped} with a normal or parallax map, "
             + $"{pixel} of them with tangents (lit per pixel, in {nifsWithPixel} nifs), {mappedNoTangents} without (per vertex); "
             + $"{meshes - pixel} meshes lit per vertex without the sun shadow");
         Assert.That(nifs, Is.GreaterThan(1000));

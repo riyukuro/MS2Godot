@@ -13,17 +13,19 @@ namespace Ms2.Ui.Tests;
 /// <summary>The compact skill control window (uiskillcompactcontrol) run by its own ActionScript with
 /// UISkillCompactControlDialog's C++ side, the 0xD1 / 0x7B packets and CSkillCompactControlTable (the movie tests need
 /// MS2_DATA).</summary>
+[DataFixture]
 public class SkillCompactControlTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -140,6 +142,7 @@ public class SkillCompactControlTests
     // ---- the window ---------------------------------------------------------------------------------------------------
 
     [Test]
+    [GameData]
     public void NoSavedTabsGiveOneTabOfEveryJobSkillLearntFirst()
     {
         var w = Load();
@@ -169,6 +172,7 @@ public class SkillCompactControlTests
     }
 
     [Test]
+    [GameData]
     public void SavedTabsAreShownAndTheCheckboxEditsTheCurrentOne()
     {
         var w = Load();
@@ -204,6 +208,7 @@ public class SkillCompactControlTests
     }
 
     [Test]
+    [GameData]
     public void AddAndRenameRefuseAUsedNameAndStopAtThreeTabs()
     {
         var w = Load();
@@ -241,6 +246,7 @@ public class SkillCompactControlTests
     }
 
     [Test]
+    [GameData]
     public void TheHotKeyFieldBindsAFreeKeyToTheTabAction()
     {
         var w = Load();
@@ -272,6 +278,7 @@ public class SkillCompactControlTests
     }
 
     [Test]
+    [GameData]
     public void TheTooltipIsTheSkillAtItsBookLevel()
     {
         var w = Load();
@@ -283,6 +290,7 @@ public class SkillCompactControlTests
     }
 
     [Test]
+    [GameData]
     public void AKeyBoundToTheOpenActionOpensTheWindowAndNoDefaultKeyDoes()
     {
         // keytable.cpp:881: action 400031 toggles 0x4ef6; defaultkey.xml binds no key to it

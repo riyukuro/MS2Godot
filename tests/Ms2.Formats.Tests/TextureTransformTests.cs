@@ -7,6 +7,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>NiTextureTransform matrices (NiTextureTransform::UpdateMatrix), the per-map transforms, uv sets and clamp
 /// modes read from NiTexturingProperty, and the map an NiTextureTransformController moves.</summary>
+[DataFixture]
 public class TextureTransformTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -53,6 +54,7 @@ public class TextureTransformTests
     /// both axes (flags 12800); the band's base map is translated, scaled and clamps T only (flags 8704).
     /// Its texture-slot-4 controllers move the glow map.</summary>
     [Test]
+    [GameData]
     public void PortalMapsAndControllerSlots()
     {
         var sc = Load("bg/common/eff_com_portal_b.nif");
@@ -71,6 +73,7 @@ public class TextureTransformTests
     /// <summary>The per-frame uv path allocates nothing: copying the static transform, replaying the controllers and
     /// writing the rows into caller storage, as EffectInstance.AnimateUv does each frame (portal_b's glow scroll).</summary>
     [Test]
+    [GameData]
     public void UvPathAllocatesNothing()
     {
         var sc = Load("bg/common/eff_com_portal_b.nif");

@@ -8,6 +8,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The GMS2 data's boxes: the type 10 box kinds, the OpenItemBox parameter and the flat individual drop rows.</summary>
 [NonParallelizable]
+[DataFixture]
 public class Gms2BoxTests
 {
     static ItemData Load(string env)
@@ -46,10 +47,10 @@ public class Gms2BoxTests
     /// had no box on this data (it read only individualItemDrop_Final.xml) and the box items were type 10.
     /// </summary>
     [Test]
+    [GameData("gms2")]
     public void EveryGms2DropRowIsInItsBox()
     {
-        var dir = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var t = new GameTables(packs, "en");
         var expect = new Dictionary<int, int>();

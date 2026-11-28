@@ -9,9 +9,11 @@ namespace Ms2.Formats.Tests;
 /// (eff_com_recovery.nif) draws aura_mix_uo2 at scale (2, 0.5) about the centre, clamped, under the detail gradient_light_01
 /// at scale (4, 1.4), and adds a glow map; the reader kept only the base texture's file, so the quads drew the streak texture once, untiled,
 /// without the detail or the glow.</summary>
+[DataFixture]
 public class EffectParticleMapTests
 {
     [Test]
+    [GameData]
     public void RecoveryParticlesKeepTheirBaseTransformAndDetailMap()
     {
         var (packs, spec) = NifEnv.Open();

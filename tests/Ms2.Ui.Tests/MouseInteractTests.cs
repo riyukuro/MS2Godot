@@ -17,6 +17,7 @@ namespace Ms2.Ui.Tests;
 /// the try order and cursor kinds, the standing sphere every pick but the npc one tests, the portal and interact object finds,
 /// and the model keys of the taxi and ugc banner picks against the data's flat library.
 /// </summary>
+[DataFixture]
 public class MouseInteractTests
 {
     static readonly Vec3 Up = new(0, 0, 1);
@@ -122,12 +123,10 @@ public class MouseInteractTests
     /// that are or take the mixin with id 0xc7f9dd65 are exactly the ones <see cref="FieldEntity.HasMixin"/> finds by the name
     /// MS2UccProp, and the model with id 0x85359406 is MS2TaxiStation. Runs on MS2_DATA and, when set, MS2_GMS2_DATA.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheTaxiAndUgcBannerModelKeysAreTheNamesTheFieldUses(string env)
+    [Test, GameData]
+    public void TheTaxiAndUgcBannerModelKeysAreTheNamesTheFieldUses()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} is not set");
+        var dir = DataSets.Dir();
         var packs = new PackSet(dir);
         var lib = new FlatLibrary(packs);
         var byKey = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -148,7 +147,7 @@ public class MouseInteractTests
             var e = new FieldEntity { Raw = new XEntity { ModelName = name }, Flat = lib.Get(Path.GetFileNameWithoutExtension(entry)) };
             if (e.HasMixin(MouseInteract.UgcBannerMixin)) byName.Add(name);
         }
-        TestContext.Out.WriteLine($"{env}: {models} flat models; ugc banner models ({byKey.Count}): {string.Join(", ", byKey)}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {models} flat models; ugc banner models ({byKey.Count}): {string.Join(", ", byKey)}");
         Assert.That(models, Is.GreaterThan(100));
         Assert.That(taxiModel, Is.EqualTo("MS2TaxiStation"));
         Assert.That(byKey, Is.Not.Empty);
@@ -173,12 +172,10 @@ public class MouseInteractTests
     /// portal's target map name, the object's action from stringInteractObjectAction, and the npc's action and name (with the
     /// common fallback when actionName has none). Runs on MS2_DATA and, when set, MS2_GMS2_DATA.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheHintsReadTheMouseInteractStrings(string env)
+    [Test, GameData]
+    public void TheHintsReadTheMouseInteractStrings()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} is not set");
+        var dir = DataSets.Dir();
         var t = GameTables.Shared(new PackSet(dir), "en");
         const string open = "<FONT color='#FFD200' size='16' >";
         Assert.That(MouseInteract.FixedHint(t, MousePick.Taxi), Is.EqualTo($"Action - {open}Call Taxi</FONT>"));
@@ -200,6 +197,6 @@ public class MouseInteractTests
         Assert.That(MouseInteract.NpcHint(t, 11000004, false), Is.EqualTo($"Trade - {open}{name4}</FONT>"));
         Assert.That(t.Common(0x62d), Is.Not.Empty);
         Assert.That(MouseInteract.NpcHint(t, 11000001, false), Is.EqualTo($"{t.Common(0x62d)} - {open}{name1}</FONT>"));
-        TestContext.Out.WriteLine($"{env}: {MouseInteract.NpcHint(t, 11000001, false)} | {MouseInteract.FixedHint(t, MousePick.TalkCancel)}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {MouseInteract.NpcHint(t, 11000001, false)} | {MouseInteract.FixedHint(t, MousePick.TalkCancel)}");
     }
 }

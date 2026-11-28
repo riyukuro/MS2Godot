@@ -3,6 +3,7 @@ using NUnit.Framework;
 
 namespace Ms2.Quest.Tests;
 
+[DataFixture]
 public class QuestCommonTests
 {
     static QuestRecord Rec(int state, bool complete) => new(1, state, 0, 0, 0, complete, false);
@@ -93,10 +94,10 @@ public class QuestCommonTests
     }
 
     [Test]
+    [GameData]
     public void RealQuestsHaveNoButtons()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         var t = QuestTable.Load(packs, new[] { "en" }, "KR", _ => true);
         var rooms = DungeonRooms.Load(packs, t.Available);

@@ -9,19 +9,23 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The npc talk popup of a field quest (uipopupnpctalkdialog) run by its own ActionScript with UIPopupNpcTalkDialog's
 /// C++ side (needs MS2_DATA).</summary>
+[DataFixture]
 public class PopupNpcTalkTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static QuestTable quests;
-    static Ms2.Formats.World.QuestScriptTable scripts;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static QuestTable quests { get => questsBySet.Value; set => questsBySet.Value = value; }
+    static readonly PerDataSet<QuestTable> questsBySet = new();
+    static Ms2.Formats.World.QuestScriptTable scripts { get => scriptsBySet.Value; set => scriptsBySet.Value = value; }
+    static readonly PerDataSet<Ms2.Formats.World.QuestScriptTable> scriptsBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             quests = QuestTable.Load(packs, new[] { "en" }, "KR", _ => true);
@@ -74,6 +78,7 @@ public class PopupNpcTalkTests
         ClientFormat.Format(h.Model.Tables.Common(key), h.Model.Keys.GetKeyName(keyId));
 
     [Test]
+    [GameData]
     public void TheTalkOpensTheMovieAndShowsItsFirstLine()
     {
         var c = New(new Book());
@@ -93,6 +98,7 @@ public class PopupNpcTalkTests
     }
 
     [Test]
+    [GameData]
     public void TheLastLineOfATalkInProgressSaysOkAndQueuesTheBanner()
     {
         var c = New(new Book());
@@ -115,6 +121,7 @@ public class PopupNpcTalkTests
     }
 
     [Test]
+    [GameData]
     public void ACompleteQuestTalksItsCompleteScriptAndSendsQuestMode4()
     {
         var book = new Book();
@@ -135,6 +142,7 @@ public class PopupNpcTalkTests
     }
 
     [Test]
+    [GameData]
     public void EscQueuesTheBannerOfAQuestInProgressAndCloses()
     {
         var c = New(new Book());
@@ -151,6 +159,7 @@ public class PopupNpcTalkTests
     }
 
     [Test]
+    [GameData]
     public void TheFadeInOpensTheFirstActiveFieldQuestOnce()
     {
         var book = new Book();
@@ -174,6 +183,7 @@ public class PopupNpcTalkTests
     }
 
     [Test]
+    [GameData]
     public void TheListenersStartAFieldQuestOfThisFieldAndAReadyOne()
     {
         var book = new Book();
@@ -193,6 +203,7 @@ public class PopupNpcTalkTests
     }
 
     [Test]
+    [GameData]
     public void WithoutFameContentsNothingStarts()
     {
         var c = New(new Book());

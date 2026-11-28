@@ -9,6 +9,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>
 /// The cast motions' table (Ms2.Formats SkillTable) filled from SkillDataTable's read of the same files, so one read serves both.
 /// </summary>
+[DataFixture]
 public class SkillTableFeedTests
 {
     [Test]
@@ -89,12 +90,12 @@ public class SkillTableFeedTests
     }
 
     [Test]
+    [GameData]
     public void OnTheDataTheFedTableEqualsItsOwnRead()
     {
         // SkillTable.For takes the rows the field build's prefetch (GameTables.Skills) read; they are the rows its own read of
         // the files gives, skill by skill
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var tables = new GameTables(packs, "en");
         tables.PrefetchSkillDamage().Wait();

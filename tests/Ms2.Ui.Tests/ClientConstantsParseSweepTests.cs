@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// read those as the default.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class ClientConstantsParseSweepTests
 {
     const int IntSentinel = int.MinValue + 7;
@@ -58,12 +59,10 @@ public class ClientConstantsParseSweepTests
         Assert.That((c.Int("Missing", IntSentinel), c.Float("Missing", FloatSentinel)), Is.EqualTo((IntSentinel, FloatSentinel)), "an unset key keeps the default");
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryConstantReadsAsTheClientReadsIt(string variable)
+    [Test, GameData]
+    public void EveryConstantReadsAsTheClientReadsIt()
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var c = FeatureElements.Constants(packs);
         var problems = new List<string>();
@@ -87,7 +86,7 @@ public class ClientConstantsParseSweepTests
             if (oldFloat != wantFloat && FloatSuffix.IsMatch(raw)) floatChanged.Add($"{key}=\"{raw}\"");
             if (oldInt != wantInt && IntPrefix.IsMatch(raw)) intChanged++;
         }
-        TestContext.Progress.WriteLine($"{variable}: {keys} constants, {problems.Count} differences; {floatChanged.Count} written as \"<number>f\", " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {keys} constants, {problems.Count} differences; {floatChanged.Count} written as \"<number>f\", " +
             $"which the strict parse read as the default: {string.Join(", ", floatChanged)}; {intChanged} with a leading number that is not a plain int");
         Assert.That(keys, Is.GreaterThan(0));
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(60)));

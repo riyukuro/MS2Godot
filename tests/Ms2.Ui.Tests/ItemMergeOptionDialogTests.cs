@@ -12,16 +12,18 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The item merge window (uiitemmergeoptiondialog, UI 0x4e68; needs MS2_DATA): phases, picks, CheckMerge's refusals,
 /// the warn box, the sends, the close refusal in phases 4 and 5, the bag order and the option order.</summary>
+[DataFixture]
 public class ItemMergeOptionDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -94,6 +96,7 @@ public class ItemMergeOptionDialogTests
         }
     }
 
+    [GameData]
     [Test]
     public void LoadSendsInfoAndStartsEmpty()
     {
@@ -106,6 +109,7 @@ public class ItemMergeOptionDialogTests
     }
 
     [Test]
+    [GameData]
     public void UserDataAnswersTooltipsByGuidAndIdAndIsMergeable()
     {
         // vfunc_45 (:448): getTooltipByGUID = FUN_1409e0d40 of FindMergeItem, getTooltipByID = FUN_1409e1770(id, rank)
@@ -123,6 +127,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.GetUserValue("isMergeable", Array.Empty<object>()), Is.EqualTo(true));
     }
 
+    [GameData]
     [Test]
     public void InfoSubZeroIsPhaseOneAndSelectionIsIgnoredBefore()
     {
@@ -135,6 +140,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.Phase, Is.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void PicksSendSelectionAndPreview()
     {
@@ -150,6 +156,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { Hex(ItemMergeRequest.Selection(1)), Hex(ItemMergeRequest.Preview(1, 2)) }));
     }
 
+    [GameData]
     [Test]
     public void PickingAMergedItemMarksItSpecial()
     {
@@ -160,6 +167,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.Special, Is.True);
     }
 
+    [GameData]
     [Test]
     public void CheckMergeRefusalsInClientOrder()
     {
@@ -178,6 +186,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.CheckMerge(), Is.EqualTo(ItemMergeOptionDialogController.CheckOk));
     }
 
+    [GameData]
     [Test]
     public void IngredientWithATagCountsByTag()
     {
@@ -191,6 +200,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.CheckMerge(), Is.EqualTo(ItemMergeOptionDialogController.CheckOk));
     }
 
+    [GameData]
     [Test]
     public void RefusedMergeShowsItsNoticeAndSendsNothing()
     {
@@ -213,6 +223,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.Phase, Is.EqualTo(3));
     }
 
+    [GameData]
     [Test]
     public void MergeSendsAndEntersPhaseFiveWhichRefusesClose()
     {
@@ -226,6 +237,7 @@ public class ItemMergeOptionDialogTests
         Assert.That((r.C.Phase, r.C.CanClose), Is.EqualTo((5, false)));
     }
 
+    [GameData]
     [Test]
     public void MergedItemAsksFirstAndTheFirstButtonSends()
     {
@@ -245,6 +257,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.Phase, Is.EqualTo(5));
     }
 
+    [GameData]
     [Test]
     public void MaterialLookupIsInventoryOnly()
     {
@@ -258,6 +271,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.CheckMerge(), Is.EqualTo(ItemMergeOptionDialogController.CheckNoMaterial));
     }
 
+    [GameData]
     [Test]
     public void OptionChoiceWithAMissingItemKeepsThePhase()
     {
@@ -271,6 +285,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.Phase, Is.EqualTo(phase));
     }
 
+    [GameData]
     [Test]
     public void SelectingAMissingItemKeepsSpecial()
     {
@@ -283,6 +298,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.Special, Is.True);
     }
 
+    [GameData]
     [Test]
     public void OptionChoiceAnswerIsPhaseFourAndTheChoiceIsSent()
     {
@@ -297,6 +313,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { Hex(ItemMergeRequest.ChoiceOf(1)), Hex(ItemMergeRequest.ChoiceOf(0)) }));
     }
 
+    [GameData]
     [Test]
     public void ResultIsPhaseSixAndClearsTheTalk()
     {
@@ -309,6 +326,7 @@ public class ItemMergeOptionDialogTests
         Assert.That((r.C.Phase, r.C.TalkId, r.C.CanClose), Is.EqualTo((6, 0, true)));
     }
 
+    [GameData]
     [Test]
     public void ResultTalkAndDebugCommands()
     {
@@ -327,6 +345,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo(Hex(ItemMergeRequest.Material(1, 2))));
     }
 
+    [GameData]
     [Test]
     public void ResetDialogRebuildsTheBagAndIsPhaseOne()
     {
@@ -338,6 +357,7 @@ public class ItemMergeOptionDialogTests
         Assert.That((r.C.Phase, r.C.Proxy.Meso), Is.EqualTo((1, 0L)));
     }
 
+    [GameData]
     [Test]
     public void BagHoldsOnlyFusionableSortedEquippedMergedThenRarity()
     {
@@ -352,6 +372,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.GetBagSlotBindings(r.C.MergeBag).Count(), Is.EqualTo(4));
     }
 
+    [GameData]
     [Test]
     public void MaterialBagFollowsTheModeOneUids()
     {
@@ -361,6 +382,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.MaterialItems.Select(i => i.Uid), Is.EqualTo(new long[] { 2, 1 }));
     }
 
+    [GameData]
     [Test]
     public void MissingItemAnswersGiveBoxAndChatAndPhaseOne()
     {
@@ -371,6 +393,7 @@ public class ItemMergeOptionDialogTests
         Assert.That((r.Missing.Count, r.C.Phase), Is.EqualTo((2, 1)));
     }
 
+    [GameData]
     [Test]
     public void ErrorCodesMapToTheirNotices()
     {
@@ -395,6 +418,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(ItemMergeOptionDialogController.CompareOptions((998, 0), (999, 0), Name), Is.LessThan(0));
     }
 
+    [GameData]
     [Test]
     public void CloseClearsThePicksAndRaisesClosed()
     {

@@ -9,6 +9,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>The GMS2 data's additional effects: one additionaleffect/&lt;id&gt;.xml per effect with "Property"-named children, read as
 /// the KMS additional/ rows. The data tests need MS2_GMS2_DATA.</summary>
 [NonParallelizable]   // sets process-wide hooks the product reads
+[DataFixture]
 public class Gms2AdditionalEffectTests
 {
     static string Show(Dictionary<int, int> m) => m == null ? "" : string.Join(",", m.OrderBy(p => p.Key).Select(p => $"{p.Key}={p.Value}"));
@@ -40,10 +41,10 @@ public class Gms2AdditionalEffectTests
 
     /// <summary>The penalty icon (100000003) and some of the buffs the GMS2 recordings send most (Buff mode 0 ids and levels).</summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2DataHasTheRecordedBuffsAndThePenalty()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         Assert.That(packs.List("Xml").Any(n => n.StartsWith("additional/", StringComparison.OrdinalIgnoreCase)), Is.False, "GMS2 has no additional/");
         var t = GameTables.NewAdditionalTable(packs);
@@ -94,10 +95,10 @@ public class Gms2AdditionalEffectTests
     /// <summary>The KMS2_DEV data has both forms: per level in both, the GMS2 form's list is the KMS one (the rows picked cover
     /// each rule), and over all of them nearly every level gives the same list (the rest are retuned values).</summary>
     [Test]
+    [GameData]
     public void TheKmsDevBothFormsGiveTheSameAbilities()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var gms2 = packs.List("Xml").Where(AdditionalTable.IsGms2File).ToList();
         if (gms2.Count == 0 || !packs.List("Xml").Any(n => n.StartsWith("additional/", StringComparison.OrdinalIgnoreCase)))
@@ -131,10 +132,10 @@ public class Gms2AdditionalEffectTests
 
     /// <summary>The GMS2 recordings' common buffs with abilities: their lists by the stand-in ids.</summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2RecordedBuffsHaveTheirAbilities()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         Assert.That(packs.Exists("Xml", "table/specialabilitystringtable.xml"), Is.False, "GMS2 has no special ability table");
         var t = GameTables.NewAdditionalTable(packs);
@@ -149,10 +150,10 @@ public class Gms2AdditionalEffectTests
 
     /// <summary>The per-install cache of the GMS2 data holds the GMS2 effects.</summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2CacheHasTheEffects()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         var dir = Path.Combine(Path.GetTempPath(), "ms2-gms2-additional-" + Guid.NewGuid().ToString("N"));
         var path = Path.Combine(dir, AdditionalCache.FileName("test"));
         try

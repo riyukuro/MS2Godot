@@ -8,6 +8,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>UIDialog's settings file (uidialog.cpp vfunc_4 / 5 / 53 / 54 / 43 / 18) on the quest log movie.</summary>
+[DataFixture]
 public class DialogSettingsTests
 {
     sealed class MemoryFolder : ICharacterFolder
@@ -44,16 +45,18 @@ public class DialogSettingsTests
         Assert.That(DialogSettings.Parse("QuestDialog", "not xml"), Is.Null);
     }
 
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiHost Open(MemoryFolder folder, QuestDialogController c = null)
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -71,6 +74,7 @@ public class DialogSettingsTests
     static void Call(UiHost h, string name) => h.Player.External(h.Id, new object[] { name });
 
     [Test]
+    [GameData]
     public void ADraggedQuestLogIsSavedAndOpensWhereItWasLeft()
     {
         var folder = new MemoryFolder();
@@ -107,6 +111,7 @@ public class DialogSettingsTests
     }
 
     [Test]
+    [GameData]
     public void AResizeKeepsAPlacedDialogsRatioToTheStage()
     {
         var folder = new MemoryFolder();
@@ -126,6 +131,7 @@ public class DialogSettingsTests
     /// <summary>The device restore after a resize (UIDialog::vfunc_17, then the layout, UISwfEntityManager::vfunc_5 /
     /// vfunc_1): a dialog placed from its file keeps its ratio to the stage, and the layout keeps it there.</summary>
     [Test]
+    [GameData]
     public void ADeviceRestoreKeepsAPlacedDialogsRatioToTheStage()
     {
         var folder = new MemoryFolder();
@@ -144,6 +150,7 @@ public class DialogSettingsTests
     }
 
     [Test]
+    [GameData]
     public void CloseSavesTheTabsAndUnloadsAfterTheCloseTween()
     {
         var folder = new MemoryFolder();
@@ -167,6 +174,7 @@ public class DialogSettingsTests
             .GetValue(c) as Delegate)?.GetInvocationList().Length ?? 0;
 
     [Test]
+    [GameData]
     public void AKeptControllerDropsEachClosedDialogsStageHandler()
     {
         // the HUD keeps one quest log controller and gives it a new movie per open; the stage's unload handler for each

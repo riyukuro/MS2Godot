@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
-[TestFixture]
+[DataFixture]
 public class BodyAttachTests
 {
     /// <summary>
@@ -14,6 +14,7 @@ public class BodyAttachTests
     /// root, was rotated by the head bone and floated beside a bald head.
     /// </summary>
     [Test]
+    [GameData]
     public void ReplaceAssetKeepsBodyMeshLocal()
     {
         var (packs, spec) = NifEnv.Open();

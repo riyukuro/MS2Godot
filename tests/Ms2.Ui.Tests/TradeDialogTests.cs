@@ -12,17 +12,19 @@ namespace Ms2.Ui.Tests;
 /// <summary>The trade dialog (uitradedialogex) and the inventory's trade adds, run with their movies (needs MS2_DATA): the
 /// lock's meso check (ValidateMeso), InvenSlot::TryAddToTrade and the count box's answer (TradeIn). Texts are not
 /// compared, so no language's strings.</summary>
+[DataFixture]
 public class TradeDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -56,6 +58,7 @@ public class TradeDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheLockSendsItOnlyForMesosInRangeAndOwned()
     {
         Packs();
@@ -83,6 +86,7 @@ public class TradeDialogTests
     /// item's sound and, on my side only, sends the remove (TradeSlot::SendRemoveItem, mode 9 with the uid and the index);
     /// the trade slot is pushed again either way.</summary>
     [Test]
+    [GameData]
     public void ATradeSlotDroppedOnTheBagTakesMyItemOut()
     {
         Packs();
@@ -135,6 +139,7 @@ public class TradeDialogTests
     }
 
     [Test]
+    [GameData]
     public void TryAddToTradeSendsTheStackOrAsksTheCount()
     {
         Packs();
@@ -161,6 +166,7 @@ public class TradeDialogTests
     }
 
     [Test]
+    [GameData]
     public void TradeInChecksTheCountThenNeedsTheDialogAndAFreeSlot()
     {
         Packs();
@@ -197,6 +203,7 @@ public class TradeDialogTests
     }
 
     [Test]
+    [GameData]
     public void AnAddedItemGoesToTheSlotAndMineAlsoToTheTable()
     {
         Packs();

@@ -14,16 +14,18 @@ namespace Ms2.Ui.Tests;
 /// <summary>The Change Attributes window (uiitemenchantdialog as UIItemRemakeOptionDialog, UI 0x4eeb; needs MS2_DATA): the open
 /// send, the pick, the price, the lock and high-roll boxes, the sends, the answers and the close. Every refusal sends nothing and
 /// leaves the held item as it was.</summary>
+[DataFixture]
 public class ItemRemakeOptionDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -117,6 +119,7 @@ public class ItemRemakeOptionDialogTests
 
     static string Stats(Item i) => string.Join(",", i.Record.Options.Stat[2].OrderBy(k => k.Key).Select(k => $"{k.Key}={k.Value}"));
 
+    [GameData]
     [Test]
     public void Gms2LoadKeepsInputOnAndSendsNothing()
     {
@@ -127,6 +130,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(r.Host.Child("m_enchantAni"), Is.Not.Null);
     }
 
+    [GameData]
     [Test]
     public void LoadSendsOpenedAndLocksInput()
     {
@@ -139,6 +143,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That((r.C.State, r.C.InputLocked), Is.EqualTo((1, false)), "kind 6 result 0: input on, state 1");
     }
 
+    [GameData]
     [Test]
     public void BagHoldsOnlyRemakeableItems()
     {
@@ -153,6 +158,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(bound, Is.EquivalentTo(new[] { 1L, 4L }.Select(ItemRemakeOptionDialogController.BagName)));
     }
 
+    [GameData]
     [Test]
     public void AnItemAddedWhileOpenJoinsTheBagAtTheNextFill()
     {
@@ -168,6 +174,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(r.C.GetBagSlotBindings(ItemRemakeOptionDialogController.Bag), Is.EquivalentTo(new[] { name(1), name(2) }));
     }
 
+    [GameData]
     [Test]
     public void PickNeedsTheOpenAnswerAndARemakeableHeldItem()
     {
@@ -187,6 +194,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo(Hex(ChangeAttributesRequest.Select(41))));
     }
 
+    [GameData]
     [Test]
     public void AcceptedPicksTheItemAndCountsItsOptions()
     {
@@ -203,6 +211,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(r.Model.ItemSlots.ContainsKey(ItemRemakeOptionDialogController.SelectedSlot), Is.True);
     }
 
+    [GameData]
     [Test]
     public void ShortIngredientRefusesTheRemakeAndSendsNothing()
     {
@@ -224,6 +233,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That((r.C.State, r.C.InputLocked, r.C.SwallowsKeys), Is.EqualTo((3, true, true)));
     }
 
+    [GameData]
     [Test]
     public void IngredientCountAboveTheSlotMaxIsNotCapped()
     {
@@ -244,6 +254,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo(Hex(ChangeAttributesRequest.Remake(41))));
     }
 
+    [GameData]
     [Test]
     public void ShortMesoTagRowIsPaidWithMeso()
     {
@@ -262,6 +273,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo(Hex(ChangeAttributesRequest.Remake(41))));
     }
 
+    [GameData]
     [Test]
     public void LockAsksThenNeedsTwoRowsAndALockItem()
     {
@@ -305,6 +317,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(one.Record.Options.Stat[2][1], Is.EqualTo(10));
     }
 
+    [GameData]
     [Test]
     public void LockButtonAsksTheSameTests()
     {
@@ -325,6 +338,7 @@ public class ItemRemakeOptionDialogTests
     }
 
     [Test]
+    [GameData]
     public void HighRollAsksBeforeTheRemake()
     {
         // StartRemake (:944): rarity 5 or more with a high roll (FUN_1409e4950) asks in box 0x11
@@ -358,6 +372,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(Stats(four), Is.EqualTo("0=1000000,3=12"));
     }
 
+    [GameData]
     [Test]
     public void RemakeResultThenApplyNewSendsApplyAndStores()
     {
@@ -390,6 +405,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That((r.C.Cur, r.C.New), Is.EqualTo(((Item)null, (Item)null)));
     }
 
+    [GameData]
     [Test]
     public void ApplyKeepAndRefusal()
     {
@@ -411,6 +427,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That((r.C.Cur, r.C.New, Stats(it)), Is.EqualTo(((Item)null, (Item)null, "1=10,3=12")));
     }
 
+    [GameData]
     [Test]
     public void RemakeResultForAGoneItemShowsItsNotice()
     {
@@ -425,6 +442,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(r.Sounds, Does.Not.Contain("Enchant_Progress"));
     }
 
+    [GameData]
     [Test]
     public void LastResultKinds()
     {
@@ -446,6 +464,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(r.Sent.Count(p => Hex(p) != Hex(ChangeAttributesRequest.Opened())), Is.Zero);
     }
 
+    [GameData]
     [Test]
     public void ErrorShowsTheCodesNoticeAndEndsTheRemake()
     {
@@ -478,6 +497,7 @@ public class ItemRemakeOptionDialogTests
         Assert.That(r.Sent.Count, Is.EqualTo(1), "only the remake");
     }
 
+    [GameData]
     [Test]
     public void CloseClearsTheBoxesAndSlotsAndIgnoresLaterAnswers()
     {
@@ -503,6 +523,7 @@ public class ItemRemakeOptionDialogTests
     }
 
     [Test]
+    [GameData]
     public void Statics()
     {
         // itemremakescrolldata.cpp: FUN_140616b60, GetDiscountedIngredientCount, GetLockItemId, CanLockOptions

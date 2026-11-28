@@ -7,6 +7,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The GMS2 table/job.xml shape (&lt;job code&gt;, &lt;skill main sub uiPosition maxLevel quickSlotPriority subJobCode&gt;) read by
 /// JobTable, with the sub jobs from table/jobgroup.xml. The data test needs MS2_GMS2_DATA.</summary>
+[DataFixture]
 public class Gms2JobTableTests
 {
     static List<XElement> All(XElement p, string c, string k) => p.Elements(c).ToList();
@@ -61,10 +62,10 @@ public class Gms2JobTableTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2DataKnightHasATreeAndHotbarSkills()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         var g = new GameTables(new PackSet(d), "en");
         var j = g.Skills.Jobs.GetJobData(10);
         Assert.That(j, Is.Not.Null);

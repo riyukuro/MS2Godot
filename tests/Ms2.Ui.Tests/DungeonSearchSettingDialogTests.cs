@@ -9,16 +9,19 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The dungeon finder's room picker on its movie (needs MS2_DATA): the rows the groups list, their colours, the selection, the
 /// group dropdown and the OK button (uidungeonsearchsettingdialog.cpp). No test asserts a language-specific string.</summary>
+[DataFixture]
 public class DungeonSearchSettingDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static (UiHost Host, Player Player) Open(UiController c)
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
         tables ??= new GameTables(packs, "en");
@@ -32,8 +35,7 @@ public class DungeonSearchSettingDialogTests
 
     static void EnsureTables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         tables ??= new GameTables(packs, "en");
     }
@@ -81,6 +83,7 @@ public class DungeonSearchSettingDialogTests
     static bool Shown(UiHost h, int row) => Rt.ToBoolean(h.Get(Row(h, row), "visible"));
 
     [Test]
+    [GameData]
     public void TheOpenListsTheRoomsOfBothGroupsInTheTablesOrder()
     {
         var (c, h, p) = Dialog(new Env());
@@ -91,6 +94,7 @@ public class DungeonSearchSettingDialogTests
     }
 
     [Test]
+    [GameData]
     public void ARowIsWhiteWhereTheRoomCanBeEnteredAndRedWhereItCannot()
     {
         var env = new Env();
@@ -105,6 +109,7 @@ public class DungeonSearchSettingDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheSelectionTheOwnerGaveIsTickedAndATickChangesTheSet()
     {
         var ids = GroupIds(1, 2);
@@ -120,6 +125,7 @@ public class DungeonSearchSettingDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheDropdownSwitchesTheGroupAndTheListFollows()
     {
         var (c, h, p) = Dialog(new Env());
@@ -133,6 +139,7 @@ public class DungeonSearchSettingDialogTests
     }
 
     [Test]
+    [GameData]
     public void OkGivesTheTickedIdsToTheControlCenterAndCloses()
     {
         var ids = GroupIds(1, 2);
@@ -146,6 +153,7 @@ public class DungeonSearchSettingDialogTests
     }
 
     [Test]
+    [GameData]
     public void WithoutALocalPlayerTheRowsStayUnfilled()
     {
         var (c, h, p) = Dialog(new Env { Player = false });

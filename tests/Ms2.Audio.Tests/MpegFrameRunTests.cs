@@ -10,14 +10,14 @@ namespace Ms2.Audio.Tests;
 /// buffer allocated instead of two.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class MpegFrameRunTests
 {
     const double HeadSeconds = 4.0;
 
     static SoundLibrary Library()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         var dir = Path.Combine(data, "Sound");
         if (!File.Exists(Path.Combine(dir, "MS2Sound.fev"))) Assert.Ignore("no Sound/MS2Sound.fev under MS2_DATA");
         return SoundLibrary.Shared(dir);
@@ -38,6 +38,7 @@ public class MpegFrameRunTests
     [TestCase(289)]
     [TestCase(329)]
     [TestCase(352)]
+    [GameData]
     public void HeadThenRestIsTheOneStepDecode(int segment)
     {
         var mp3 = Mp3(Library(), segment);
@@ -65,6 +66,7 @@ public class MpegFrameRunTests
     /// </summary>
     [TestCase(102)]
     [TestCase(289)]
+    [GameData]
     public void HeadIsASmallPartOfTheDecodeAndThePcmIsAllocatedOnce(int segment)
     {
         var mp3 = Mp3(Library(), segment);

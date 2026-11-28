@@ -11,16 +11,18 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The item colour dialog (uiitemcoloringdialog, UIItemColoringDialog @0x1419ac680 and friends; needs MS2_DATA): the page gate,
 /// the result boxes of mode 8, the basket, the pay check and the 0x16 send, the flow and the talk open. Texts are not compared.</summary>
+[DataFixture]
 public class ItemColoringDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -81,6 +83,7 @@ public class ItemColoringDialogTests
         };
     }
 
+    [GameData]
     [Test] public void TheShopMustBeCategory5AndKind3() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open(category: 1));
@@ -94,6 +97,7 @@ public class ItemColoringDialogTests
         Assert.That(r.C.GetPricePerItem(), Is.EqualTo(700u));
     }
 
+    [GameData]
     [Test] public void Mode8NotEnoughShowsTheFeeMessageAndNoBox() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open());
@@ -102,6 +106,7 @@ public class ItemColoringDialogTests
         Assert.That(r.Cu.Calls, Does.Contain("restoreAll"));
     }
 
+    [GameData]
     [Test] public void Mode8OtherResultShowsABoxAndLeavesWithTheEditRestored() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open());
@@ -112,6 +117,7 @@ public class ItemColoringDialogTests
         Assert.That(r.Cu.Calls, Does.Contain("restoreAll"));
     }
 
+    [GameData]
     [Test] public void Mode8OkOnlyShowsTheBoxAndKeepsTheEdit() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open());
@@ -120,6 +126,7 @@ public class ItemColoringDialogTests
         Assert.That(r.Cu.Calls, Does.Not.Contain("restoreAll"));
     }
 
+    [GameData]
     [Test] public void OnlyTheEditItemOfTheAskedIdJoinsTheBasket() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open());
@@ -133,6 +140,7 @@ public class ItemColoringDialogTests
         Assert.That(r.C.Basket, Is.Empty);
     }
 
+    [GameData]
     [Test] public void AnEmptyBasketSendsNothing() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open());
@@ -140,6 +148,7 @@ public class ItemColoringDialogTests
         Assert.That(r.Sent, Is.Empty);
     }
 
+    [GameData]
     [Test] public void ABasketThatCannotBePaidSendsNothingAndShowsNotEnough() {
         var r = new Rig { Money = 100 };
         r.C.OnPacket(Rig.Open());
@@ -149,6 +158,7 @@ public class ItemColoringDialogTests
     }
 
     // FUN_141349ef0 (uiitemcoloringdialog.cpp:1166) is the money held, not the money left: a purse that covers the basket exactly pays.
+    [GameData]
     [Test] public void APurseThatCoversTheBasketExactlyPays() {
         var r = new Rig { Money = 700 };
         r.C.OnPacket(Rig.Open());
@@ -158,11 +168,13 @@ public class ItemColoringDialogTests
         Assert.That((r.Sent.Count, r.NotEnoughCalls), Is.EqualTo((1, 0)));
     }
 
+    [GameData]
     [Test] public void WithoutAShopTheBasketCannotBePaid() {
         var r = new Rig();
         Assert.That(r.C.CanPayBasket(out _), Is.False);
     }
 
+    [GameData]
     [Test] public void APurseOneShortOfTheBasketDoesNotPay() {
         var r = new Rig { Money = 699 };
         r.C.OnPacket(Rig.Open());
@@ -170,6 +182,7 @@ public class ItemColoringDialogTests
         Assert.That(r.C.CanPayBasket(out _), Is.False);
     }
 
+    [GameData]
     [Test] public void TheHeldAmountFollowsThePaymentsCurrency() {
         var r = new Rig { Money = 5 };
         r.Model.Player.Tokens[4] = 11;
@@ -180,6 +193,7 @@ public class ItemColoringDialogTests
         Assert.That(r.C.CurrencyHeld(new BeautyPayment(99, 0, 1, ""), 1), Is.EqualTo(0), "an unknown kind holds nothing");
     }
 
+    [GameData]
     [Test] public void APaidBasketSendsMode0x16WithItsItems() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open());
@@ -192,6 +206,7 @@ public class ItemColoringDialogTests
         Assert.That(r.C.Dyeing, Is.True);
     }
 
+    [GameData]
     [Test] public void TheSaveAnswerStaysUnsentWithoutAnAnsweredBill() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open());
@@ -200,14 +215,14 @@ public class ItemColoringDialogTests
         Assert.That(r.Sent, Is.Empty);
     }
 
-    [Test] public void TheFlowStaysShutWithoutACustomize() {
+    [Test] [GameData] public void TheFlowStaysShutWithoutACustomize() {
         Packs();
         var flow = new ItemColoringFlow { CreateController = () => new ItemColoringDialogController() };
         Assert.That(flow.Open(), Is.False);
         Assert.That(flow.IsOpen, Is.False);
     }
 
-    [Test] public void TheRouterGivesTheBodyToTheOpenColoringDialog() {
+    [Test] [GameData] public void TheRouterGivesTheBodyToTheOpenColoringDialog() {
         Packs();
         var cu = new Cust();
         ItemColoringDialogController made = null;
@@ -220,7 +235,7 @@ public class ItemColoringDialogTests
         Assert.That((made.Kind, made.Shop.ShopId), Is.EqualTo((3, 11)));
     }
 
-    [Test] public void TheTalkCommandOpensTheItemColourDialog() {
+    [Test] [GameData] public void TheTalkCommandOpensTheItemColourDialog() {
         Packs();
         var flow = new ItemColoringFlow { CreateCustomize = () => new Cust(), CreateController = () => new ItemColoringDialogController() };
         int ended = 0;
@@ -229,6 +244,7 @@ public class ItemColoringDialogTests
         Assert.That((flow.IsOpen, ended), Is.EqualTo((true, 1)));
     }
 
+    [GameData]
     [Test] public void OnChangeItemSkipsTheFirstStringThenReadsUidAndIndex() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open());
@@ -236,6 +252,7 @@ public class ItemColoringDialogTests
         Assert.That((r.C.SelectedIndex, r.Cu.Calls), Is.EqualTo((3, new List<string> { "restore900", "select777" })));
     }
 
+    [GameData]
     [Test] public void OnChangeItemNeedsThreeArguments() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open());
@@ -243,6 +260,7 @@ public class ItemColoringDialogTests
         Assert.That((r.C.SelectedIndex, r.Cu.Calls), Is.EqualTo((-1, new List<string>())));
     }
 
+    [GameData]
     [Test] public void ADoubleClickPaysOnceAndTheMovieWaitsForTheAnswer() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open());
@@ -256,6 +274,7 @@ public class ItemColoringDialogTests
         Assert.That(r.C.InputLocked, Is.False);
     }
 
+    [GameData]
     [Test] public void LeavingClosesTheFlow() {
         var r = new Rig();
         var flow = new ItemColoringFlow { CreateCustomize = () => r.Cu, CreateController = () => r.C };
@@ -264,6 +283,7 @@ public class ItemColoringDialogTests
         Assert.That((r.C.Closing, flow.IsOpen, r.Closed), Is.EqualTo((true, false, 1)));
     }
 
+    [GameData]
     [Test] public void TheItemEventAfterTheSendEndsThePendingAndUnlocksTheMovie() {
         var r = new Rig();
         r.C.OnPacket(Rig.Open());
@@ -276,6 +296,7 @@ public class ItemColoringDialogTests
 
     /// <summary>The ctor's SetFlag(0, 1) (uiitemcoloringdialog.cpp:257) and vfunc_13 (:336): always on, so the field Esc's
     /// open-dialog test and close-all pass it; Esc asks RequestClose and is taken.</summary>
+    [GameData]
     [Test] public void EscAsksTheCloseAndTheFieldWalksPassTheDialog()
     {
         var r = new Rig();

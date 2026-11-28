@@ -10,6 +10,7 @@ namespace Ms2.Formats.Tests;
 /// depth fog (<see cref="ModelMesh.NoFog"/>). In the map models only the last occurs (no "nofog" tag, no flag 0x400, no
 /// additive node above a mesh), so every map mesh is fog-off exactly when its own alpha property is additive.
 /// </summary>
+[DataFixture]
 public class NoFogTests
 {
     const string Archive = "Resource/Model/Map";
@@ -28,6 +29,7 @@ public class NoFogTests
 
     /// <summary>A lamp's additive glow plane draws unfogged; its lamp body keeps the fog.</summary>
     [Test]
+    [GameData]
     public void TheLampGlowIsFogOff()
     {
         var (packs, spec) = NifEnv.Open();
@@ -41,6 +43,7 @@ public class NoFogTests
 
     /// <summary>Every map model: NoFog on exactly the meshes whose own alpha property is additive.</summary>
     [Test]
+    [GameData]
     public void EveryMapMeshIsFogOffExactlyWhenAdditive()
     {
         var (packs, spec) = NifEnv.Open();

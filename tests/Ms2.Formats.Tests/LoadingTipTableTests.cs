@@ -6,15 +6,16 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>CLoadingDescriptionTable::LoadXml resolves the tips' object words as it loads them.</summary>
+[DataFixture]
 public class LoadingTipTableTests
 {
     static readonly Regex ObjectWord = new(@"\$(item|map|skill|npc|npcTitle|npcName|npcFunction|achieve|script|pp|pp2)(:[^$]*)?\$");
 
     [Test]
+    [GameData]
     public void TipsKeepNoObjectWords()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         foreach (var lang in new[] { "en", "kr" })
         {

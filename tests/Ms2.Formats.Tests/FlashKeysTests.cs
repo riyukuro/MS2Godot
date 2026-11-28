@@ -5,6 +5,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>korFlash.xml rows as NiGFxLocalizeManager::ParseStringXml picks them: by locale, later rows win, features ignored.</summary>
+[DataFixture]
 public class FlashKeysTests
 {
     const string Xml = "<ms2>"
@@ -83,10 +84,10 @@ public class FlashKeysTests
 
     /// <summary>The real data: no language's UI table shows the marker for a key the kr folder has real text for.</summary>
     [Test]
+    [GameData]
     public void NoLanguageOfTheDataShowsAMarkerWhereKrHasText()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new Ms2.Formats.Pack.PackSet(d);
         string locale = Ms2.Ui.LobbyFeatures.LocaleOf(packs);
         var kr = GameStrings.FlashTable(packs, "kr", locale);

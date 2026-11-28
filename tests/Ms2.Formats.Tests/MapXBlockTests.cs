@@ -4,6 +4,7 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
+[DataFixture]
 public class MapXBlockTests
 {
     const string Block = """
@@ -26,10 +27,10 @@ public class MapXBlockTests
 
     // 02020120_bf.xml starts with a byte order mark in both data sets; before, the field lost its fog, sky picture and minimap
     [Test]
+    [GameData]
     public void FieldWithAByteOrderMarkKeepsFogBackdropAndMinimap()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new Ms2.Formats.Pack.PackSet(data);
         var raw = packs.Read(MapXBlock.Archive, MapXBlock.Entry("02020120_bf"));
         Assert.That(raw[..3], Is.EqualTo(new byte[] { 0xEF, 0xBB, 0xBF }));

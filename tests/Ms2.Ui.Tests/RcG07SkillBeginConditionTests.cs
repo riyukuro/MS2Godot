@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// KMS skilldata/100.xml skill 10000001 level 1 has cooldown="400" and the same basic/condition/weapon list. SkillDataTable
 /// reads the GMS2 cooldown from beginCondition@cooldownTime and the condition from the first level's beginCondition.
 /// </summary>
+[DataFixture]
 public class RcG07SkillBeginConditionTests
 {
     static readonly SkillWeapon[] Weapons =
@@ -18,6 +19,7 @@ public class RcG07SkillBeginConditionTests
     };
 
     [Test]
+    [GameData("kms")]
     public void TheKmsSkillKeepsItsCooldownAndWeapons()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -28,9 +30,10 @@ public class RcG07SkillBeginConditionTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2LevelReadsItsBeginCondition()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var lv = new GameTables(packs, "en").Skills.Skills.GetSkillLevelData(10000001, 1);
         Assert.That(lv, Is.Not.Null, "gms/skill/10/10000001.xml level 1");
         Assert.That(lv.CooldownMs, Is.EqualTo(400u), "round(beginCondition@cooldownTime 0.4 * 1000)");

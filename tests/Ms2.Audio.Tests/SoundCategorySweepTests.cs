@@ -12,22 +12,21 @@ namespace Ms2.Audio.Tests;
 /// (windowservice.cpp:801-831, soundservice.cpp:370-391) set them.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class SoundCategorySweepTests
 {
     static FevProject Fev(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         var f = Path.Combine(d, "Sound", "MS2Sound.fev");
         if (!File.Exists(f)) Assert.Ignore($"{variable} has no Sound/MS2Sound.fev");
         return FevProject.Load(f);
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryEventHasAnOptionCategory(string variable)
+    [Test, GameData]
+    public void EveryEventHasAnOptionCategory()
     {
-        var fev = Fev(variable);
+        var fev = Fev(DataSets.Var);
         var perSlot = new int[SoundCategories.Count];
         var unresolved = new List<string>();
         int total = 0;
@@ -38,7 +37,7 @@ public class SoundCategorySweepTests
             perSlot[slot]++;
             Assert.That(below, Is.GreaterThan(0f).And.LessThanOrEqualTo(1f), ev.FullPath);
         }
-        TestContext.Progress.WriteLine($"{variable}: {total} events; " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {total} events; " +
             string.Join(", ", Enumerable.Range(0, SoundCategories.Count).Select(i => $"{i} {SoundCategories.Names[i]} {perSlot[i]}")) +
             $"; unresolved {unresolved.Count}");
         Assert.That(total, Is.EqualTo(fev.EventCount).And.GreaterThan(10000));
@@ -52,13 +51,12 @@ public class SoundCategorySweepTests
     /// <summary>The top-level categories of the project against the client's eleven names: getCategory by a bare name
     /// finds a top-level category; effectSpecialSkill sits under other categories and PCVoice is absent, so those two slots
     /// hold none (and no event plays in them).</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheClientsSlotsAgainstTheProjectsCategories(string variable)
+    [Test, GameData]
+    public void TheClientsSlotsAgainstTheProjectsCategories()
     {
-        var fev = Fev(variable);
+        var fev = Fev(DataSets.Var);
         var top = fev.RootCategory.Children.Select(c => c.Name).ToList();
-        TestContext.Progress.WriteLine($"{variable}: top-level categories {string.Join(", ", top)}");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: top-level categories {string.Join(", ", top)}");
         for (int i = 0; i < SoundCategories.Count; i++)
         {
             bool expected = i != SoundCategories.EffectSpecialSkill && i != SoundCategories.PcVoice;
@@ -70,11 +68,10 @@ public class SoundCategorySweepTests
 
     /// <summary>A sub-category's authored volume stays under the option volume: the hit sounds of effect/Hit_JustFail
     /// play at that category's volume times the effect slider.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void SubCategoryVolumeStays(string variable)
+    [Test, GameData]
+    public void SubCategoryVolumeStays()
     {
-        var fev = Fev(variable);
+        var fev = Fev(DataSets.Var);
         var sub = fev.FindCategory("effect/Hit_JustFail");
         Assert.That(sub, Is.Not.Null);
         Assert.That(SoundCategories.TryResolve(fev, "effect/Hit_JustFail", out int slot, out float below), Is.True);
@@ -86,14 +83,12 @@ public class SoundCategorySweepTests
     }
 
     /// <summary>A resolved sound carries its slot, so its player takes the slot's bus.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void ResolvedClipsCarryTheirCategory(string variable)
+    [Test, GameData]
+    public void ResolvedClipsCarryTheirCategory()
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         // the GMS2 data has the English voice banks only (voice 2), the KMS data the Korean ones (voice 0); pick by the banks the
-        // data holds, not by the variable's name (the GMS2 gate runs the MS2_DATA case on GMS2 data)
+        // data holds, not by the DataSets.Var's name (the GMS2 gate runs the MS2_DATA case on GMS2 data)
         string sound = Path.Combine(d, "Sound");
         var lib = new SoundLibrary(sound, File.Exists(Path.Combine(sound, "MS2Sound_Voice_Kor_def.fsb")) ? 0 : 2);
         int checkedCount = 0;
@@ -109,7 +104,7 @@ public class SoundCategorySweepTests
                 checkedCount++;
                 break;
             }
-        TestContext.Progress.WriteLine($"{variable}: {checkedCount} top-level categories checked through ResolveEvent");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {checkedCount} top-level categories checked through ResolveEvent");
         Assert.That(checkedCount, Is.EqualTo(7), "effect, environment, UISound, npcVoice, SystemVoice, mobVoice, EmotionVoice");
         var voice = lib.Fev.FindEvent(SoundLibrary.TriggerVoiceEvent, SoundLibrary.TriggerVoiceGroup);
         Assert.That(voice?.Category, Does.StartWith("EmotionVoice"), "the trigger voices play through Voice/ko/1");

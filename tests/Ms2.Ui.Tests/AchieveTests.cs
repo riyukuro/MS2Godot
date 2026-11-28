@@ -5,6 +5,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>CAchieveManager's trophy tally (AchieveBook) over the Achieve packet, and CAchieveData's load (needs MS2_DATA).</summary>
+[DataFixture]
 public class AchieveTests
 {
     static AchieveProgress P(byte state, int cur, long count, params (int Grade, long Value)[] values) =>
@@ -72,10 +73,10 @@ public class AchieveTests
     }
 
     [Test]
+    [GameData]
     public void DataLoadsTheAchieveFiles()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var table = AchieveData.LoadAll(new PackSet(d));
         TestContext.Progress.WriteLine($"achieve data: {table.Count} trophies in {sw.ElapsedMilliseconds} ms");

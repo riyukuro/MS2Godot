@@ -12,19 +12,23 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The lapenshard window's item bag panel and equip by drop or right-click (needs MS2_DATA). The item ids come from the
 /// data's itemLapenshardUpgrade rows, so no id or text is assumed.</summary>
+[DataFixture]
 public class LapenshardItemBagTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static List<(int Id, int Mask, int Group)> rows;
-    static readonly List<string> seen = new();
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static List<(int Id, int Mask, int Group)> rows { get => rowsBySet.Value; set => rowsBySet.Value = value; }
+    static readonly PerDataSet<List<(int Id, int Mask, int Group)>> rowsBySet = new();
+    static List<string> seen => seenBySet.Value ??= new();
+    static readonly PerDataSet<List<string>> seenBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -106,6 +110,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void TheBagListsTheUsableLapenshardsOfTheInventoryByName()
     {
         var r = Load(_ => Array.Empty<(int, int)>(), t =>
@@ -121,6 +126,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void TheSlotsCarryTheClientsLapenshardSlotFlags()
     {
         // LapenshardSlot::vfunc_8 (lapenshardslot.cpp:348): a bag item is 0x49|0x24 (+count/disable/seal/equip marks, no enchant or
@@ -145,6 +151,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void ADropOnASlotOfTheKindSendsTheEquip()
     {
         var r = Load(_ => Array.Empty<(int, int)>(), t => new[] { Make(t, Pick(t, 2).Id, 21) });
@@ -153,6 +160,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void ADropOnAnotherKindShowsTheNoticeAndSendsNothing()
     {
         var r = Load(_ => Array.Empty<(int, int)>(), t => new[] { Make(t, Pick(t, 2).Id, 21) });
@@ -162,6 +170,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void ADropOnABagSlotOrFromAnEquipSlotSendsNothing()
     {
         var r = Load(t => new[] { (1, Pick(t, 1).Id) }, t => new[] { Make(t, Pick(t, 1).Id, 21) });
@@ -171,6 +180,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void TheSameItemOrAnotherGroupWornRefusesWithTheNotice()
     {
         // slot 1 holds the very item: a worn lapenshard of the group, itemId == current
@@ -187,6 +197,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void TheDropTargetKindIsTheWornItemsKindNotTheSlots()
     {
         // slot 1 is a red slot but wears a blue (a packet can put any table id there): the drop kind is the worn item's mask
@@ -204,6 +215,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void ASameGroupItemOfAnotherLevelReplacesTheWornOne()
     {
         var pair = new Func<GameTables, ((int Id, int Mask, int Group) A, (int Id, int Mask, int Group) B)>(t =>
@@ -219,6 +231,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void ARightClickTakesTheEmptySlotOfTheKindElseTheFirst()
     {
         var r = Load(t => new[] { (1, Pick(t, 1).Id) }, t => new[] { Make(t, Pick(t, 1, Pick(t, 1).Group).Id, 41) });
@@ -231,6 +244,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void ALeftClickOrAnEquipSlotRightClickSendsNothing()
     {
         var r = Load(_ => Array.Empty<(int, int)>(), t => new[] { Make(t, Pick(t, 1).Id, 41) });
@@ -240,6 +254,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void InBattleTheEquipShowsTheBoxAndSendsNothing()
     {
         var r = Load(_ => Array.Empty<(int, int)>(), t => new[] { Make(t, Pick(t, 1).Id, 41) }, battle: true);
@@ -250,6 +265,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void DraggingABagSlotLightsItsKindAndTheReleaseClearsIt()
     {
         var r = Load(_ => Array.Empty<(int, int)>(), t => new[] { Make(t, Pick(t, 4).Id, 51) });
@@ -270,6 +286,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void AnExpiredLapenshardIsNotListedAndADropOrRightClickSendsNothing()
     {
         // HudFeed is the factory the HUD hands to the controller (the window's CanUseItem)
@@ -284,6 +301,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void AReplacedIdIsNeverCountedDownSoItsGroupStaysWorn()
     {
         // EquipLapenshard counts an id up and never counts a replaced id down (mypc.cpp:4195)
@@ -303,6 +321,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void AWornIdWithoutATableRowIsDropped()
     {
         var r = Load(t => new[] { (1, 1), (2, Pick(t, 1).Id) }, t => Array.Empty<Item>());
@@ -311,6 +330,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void AMultiBitMaskItemDropsOnAWornSlotOfTheSameMask()
     {
         var pair = new Func<GameTables, ((int Id, int Mask, int Group) A, (int Id, int Mask, int Group) B)>(t =>
@@ -327,6 +347,7 @@ public class LapenshardItemBagTests
     }
 
     [Test]
+    [GameData]
     public void AnItemAboveThePlayersLevelIsRefusedWithoutANotice()
     {
         var r = Load(_ => Array.Empty<(int, int)>(), t =>

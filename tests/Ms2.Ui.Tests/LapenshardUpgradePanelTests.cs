@@ -10,17 +10,19 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The upgrade tab's three panels on the real movie: the source bag, the ingredient bag and the upgrade slot panel.</summary>
+[DataFixture]
 public class LapenshardUpgradePanelTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -83,6 +85,7 @@ public class LapenshardUpgradePanelTests
     }
 
     [Test]
+    [GameData]
     public void TheSourceBagListsTheUpgradableLapenshardsThenTheWornOnes()
     {
         var r = Load(t => { var x = Rows(t); return new[] { Make(t, x.Source, 11, 1), Make(t, x.Fodder, 12, 3) }; }, t => new[] { (1, Rows(t).Source) });
@@ -96,6 +99,7 @@ public class LapenshardUpgradePanelTests
     }
 
     [Test]
+    [GameData]
     public void SelectingASourceFillsTheIngredientBagAndTheSlotPanel()
     {
         var r = Load(t => { var x = Rows(t); return new[] { Make(t, x.Source, 11, 1), Make(t, x.Fodder, 12, 3) }; });
@@ -120,6 +124,7 @@ public class LapenshardUpgradePanelTests
     }
 
     [Test]
+    [GameData]
     public void SelectingAnIngredientTakesUpToTheNeedAndSelectingItAgainGivesItBack()
     {
         var r = Load(t => { var x = Rows(t); return new[] { Make(t, x.Source, 11, 1), Make(t, x.Fodder, 12, (uint)x.Row.MinCount + 5) }; });
@@ -138,6 +143,7 @@ public class LapenshardUpgradePanelTests
     }
 
     [Test]
+    [GameData]
     public void SelectionCallbacksAreIgnoredOutsideTheirStates()
     {
         var r = Load(t => { var x = Rows(t); return new[] { Make(t, x.Source, 11, 1), Make(t, x.Fodder, 12, 9) }; });

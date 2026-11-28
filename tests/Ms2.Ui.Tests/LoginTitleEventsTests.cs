@@ -12,12 +12,12 @@ namespace Ms2.Ui.Tests;
 /// title sprite (the movie's first placed sprite, Background.getContent) dispatches showTitle and then endShowTitle, the
 /// latter on the title's last frame, where its frame script also stops it.
 /// </summary>
+[DataFixture]
 public class LoginTitleEventsTests
 {
     static Ms2.Formats.Pack.PackSet Data()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return TestData.Packs(d);
     }
 
@@ -30,6 +30,7 @@ public class LoginTitleEventsTests
     }
 
     [Test]
+    [GameData]
     public void EveryLoginBackgroundsTitleShowsThenEndsOnItsLastFrame()
     {
         var packs = Data();
@@ -54,6 +55,7 @@ public class LoginTitleEventsTests
 
     /// <summary>The Henesys title as the decompiled class has it: addFrameScript(0, frame1, 170, frame171, 319, frame320).</summary>
     [Test]
+    [GameData]
     public void TheHenesysTitleShowsOnFrame171AndEndsOn320()
     {
         var movies = TestData.Movies(Data());

@@ -9,7 +9,7 @@ namespace Ms2.Formats.Tests;
 /// The effect meshes that draw a glow mask into the glow target (EffectMesh.GlowMask): a glow map with no blend or a
 /// SRCALPHA / INVSRCALPHA blend, the client's glow-click rule for a mesh.
 /// </summary>
-[TestFixture]
+[DataFixture]
 public class EffectGlowMaskTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -34,6 +34,7 @@ public class EffectGlowMaskTests
     /// <summary>The healing spot's blended glow-mapped meshes, the column among them, draw masks (the client's capture has
     /// a mask draw for the column and the ring); its additive meshes do not.</summary>
     [Test]
+    [GameData]
     public void HealingSpotMasks()
     {
         var (packs, spec) = NifEnv.Open();
@@ -52,12 +53,10 @@ public class EffectGlowMaskTests
     /// LoadBinary sets flag 0x400, which the predicate turns away), so they draw no mask. The masked master meshes of mesh
     /// particle systems are counted too: each of their clones draws its own mask (EffectInstance.GlowTwin), the master being a
     /// plain mesh without flag 0x400. Nifs that do not load are counted.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryGlowMappedEffectMesh(string env)
+    [Test, GameData]
+    public void EveryGlowMappedEffectMesh()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var count = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -86,7 +85,7 @@ public class EffectGlowMaskTests
                 if (ps.Material.Ho == null && ps.Material.GlowMask) { systemsBlendPass++; example.TryAdd("system", $"{entry} {ps.Name}"); }
             }
         }
-        TestContext.Out.WriteLine($"{env}: {nifs} nifs, {skipped} skipped (do not load)");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {nifs} nifs, {skipped} skipped (do not load)");
         foreach (var (k, c) in count) TestContext.Out.WriteLine($"  {k}: {c} (e.g. {example[k]})");
         TestContext.Out.WriteLine($"  masked and alpha-tested (mask draws no alpha test): {alphaTested}{(alphaTested > 0 ? $" (e.g. {example["alpha-tested"]})" : "")}");
         TestContext.Out.WriteLine($"  masked mesh-particle masters (a mask per clone): {masterMasks} in {masterNifs} nifs{(masterMasks > 0 ? $" (e.g. {example["master"]})" : "")}");

@@ -5,16 +5,17 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The service region is the data's: KR on the KMS2 packs, NA (region 2, English strings) on the GMS2 packs.</summary>
+[DataFixture]
 public class RegionOfDataTests
 {
     static PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new PackSet(d);
     }
 
     [Test]
+    [GameData]
     public void TheRegionFollowsTheDataLocale()
     {
         var packs = Packs();

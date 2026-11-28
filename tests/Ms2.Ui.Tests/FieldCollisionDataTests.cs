@@ -9,15 +9,17 @@ namespace Ms2.Ui.Tests;
 /// look at the entity's NIF (CubeMapInformationService::FUN_1410cf160, cubemapinformationservice_3.cpp:4026-4052), so an
 /// entity without a NifAsset gets it too; the field builder used to skip such an entity before the box.
 /// </summary>
+[DataFixture]
 public class FieldCollisionDataTests
 {
     /// <summary>02000390: the PC spawn 11001 (z 1050) and portal 2 stand on trigger mesh 1001, which has a ProxyNifAsset
     /// only: its box (20000 x 15000 x 150 at z 900) is the floor that holds the player over the trigger box under it until
     /// the field's script hides the mesh.</summary>
     [Test]
+    [GameData]
     public void TheSpawnOf02000390StandsOnTheBoxOfATriggerMeshWithoutANif()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var map = FieldMap.Load(packs, new FlatLibrary(packs), "02000390_bf");
         var mesh = map.Entities.Single(e => Ms2.Net.Packets.TriggerObjects.KindOf(e.HasMixin) == Ms2.Net.Packets.TriggerObjectKind.Mesh
                                             && (int)e.Number("TriggerObjectID") == 1001);
@@ -33,7 +35,7 @@ public class FieldCollisionDataTests
 
     static (int Maps, int Boxes, int WithoutNif, string Models) Sweep(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var flats = new FlatLibrary(packs);
         int maps = 0, boxes = 0, withoutNif = 0;
         var models = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -62,6 +64,7 @@ public class FieldCollisionDataTests
     /// <summary>Every map: each entity the rule gives a box has a box of positive size, NIF or not; the ones without a NIF
     /// (the field builder's old skip) are counted by model.</summary>
     [Test]
+    [GameData("kms")]
     public void EveryKmsMapsGeneratePhysXBoxesNeedNoNif()
     {
         var (maps, boxes, withoutNif, models) = Sweep("MS2_DATA");
@@ -72,6 +75,7 @@ public class FieldCollisionDataTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void EveryGms2MapsGeneratePhysXBoxesNeedNoNif()
     {
         var (maps, boxes, withoutNif, models) = Sweep("MS2_GMS2_DATA");

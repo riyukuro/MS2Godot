@@ -17,16 +17,18 @@ namespace Ms2.Ui.Tests;
 /// refused case sending nothing, nothing changing before the server answers, and the option rows' order and values. Texts
 /// are not compared, so no language's strings.
 /// </summary>
+[DataFixture]
 public class EnchantScrollDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -133,6 +135,7 @@ public class EnchantScrollDialogTests
     /// <summary>FUN_140f3b920: mode 0 with the window closed asks OpenDialog and registers nothing; the load's
     /// UpdateScrollInfo registers the slot with the scroll and no item and sends nothing; a second mode 0 while open runs
     /// UpdateScrollInfo in place.</summary>
+    [GameData]
     [Test]
     public void ModeZeroOpensTheWindowAndTheLoadRegistersTheEmptySlot()
     {
@@ -158,6 +161,7 @@ public class EnchantScrollDialogTests
     /// <summary>EnchantScrollSlot::vfunc_18 with every refused case: no registered slot, an uid not in the inventory, a slot
     /// name that is not this one, a source that is not an inventory slot; the old-version charge asks the refund box first and
     /// sends nothing (FUN_141902660). The source slot is pushed each time.</summary>
+    [GameData]
     [Test]
     public void ADropSendsThePutOnlyForAnInventoryItemOnTheRegisteredSlot()
     {
@@ -213,6 +217,7 @@ public class EnchantScrollDialogTests
     /// <summary>vfunc_28: onEnchant sends mode 2 with the open scroll only for an uid the inventory holds; the movie's "0"
     /// (UpdateScrollInfo's itemGUID), an unknown uid, a text that is no number and no argument send nothing; the item is not
     /// changed by the send.</summary>
+    [GameData]
     [Test]
     public void OnEnchantSendsOnlyForAnInventoryItem()
     {
@@ -233,6 +238,7 @@ public class EnchantScrollDialogTests
     /// <summary>FUN_140f3bd10: the preview registers the slot with the item and fills the window (ready 1); a preview of an
     /// item the inventory does not hold keeps m_nItemUid but shows nothing. The movie's onEnchant then sends the guid it
     /// was given.</summary>
+    [GameData]
     [Test]
     public void APreviewPutsTheItemOnTheSlotAndTheMovieSendsItsGuid()
     {
@@ -261,6 +267,7 @@ public class EnchantScrollDialogTests
     }
 
     /// <summary>The preview objects of every type: the keys FUN_140f3bd10 sets for 1 / 2, 5 and 3.</summary>
+    [GameData]
     [Test]
     public void ThePreviewObjectOfEveryType()
     {
@@ -293,6 +300,7 @@ public class EnchantScrollDialogTests
     /// <summary>FUN_140f3d5b0: the rows in CAtlMap(17) order (bins ascending, each bin newest first; a repeated key keeps its
     /// place and takes the last value), rows without a value dropped, before = the group 0 stat scaled by the enchant ratio,
     /// after = scaled by the ratio plus the row's rate (ratio stats 0x1b / 0x1c / 0x14 only).</summary>
+    [GameData]
     [Test]
     public void TheLevelRowsKeepTheMapsOrderAndTheClientsValues()
     {
@@ -317,6 +325,7 @@ public class EnchantScrollDialogTests
 
     /// <summary>FUN_140f3db20: first-seen keys over the low then the high rows, shown only when both lists hold the key with a
     /// value; afterStat "{low}~{high}".</summary>
+    [GameData]
     [Test]
     public void TheRandomRowsNeedTheKeyInBothLists()
     {
@@ -345,6 +354,7 @@ public class EnchantScrollDialogTests
     /// <summary>FUN_140f3c6c0: code 0 with the item stores the read copy and raises the "enchant_ok" box (type 0x11, the item,
     /// Enter off, the OK label 0x475) whose OK closes the window; codes 1..8 show notices 0xb72..0xb79 (code 1 then closes);
     /// other codes do nothing; a code 0 for an item not in the inventory stores nothing.</summary>
+    [GameData]
     [Test]
     public void TheResultStoresTheItemAndEveryCodeShowsItsNotice()
     {
@@ -381,6 +391,7 @@ public class EnchantScrollDialogTests
     /// <summary>vfunc_67 (:136) through the window's own Close, as the HUD's teardown runs it: the book's IsOpen clears and the
     /// window's handlers leave the session's book, so the next mode 0 asks OpenDialog again (FUN_140f3b920, :199) instead of
     /// updating the gone window, and a later result raises its one box from the dialog object, not from the old window.</summary>
+    [GameData]
     [Test]
     public void TheWindowsCloseLetsTheNextScrollOpenItAgain()
     {
@@ -401,6 +412,7 @@ public class EnchantScrollDialogTests
     /// stores the item, refreshes its bag slot and shows the "enchant_ok" box, once; its OK only resets the book (the closed
     /// window has nothing to close) and sends nothing. An error code still shows its notice. With the window open the same
     /// result shows one box and one refresh, not one per handler.</summary>
+    [GameData]
     [Test]
     public void AResultAfterTheWindowClosedStillShowsItsBoxAndRefreshesTheSlot()
     {

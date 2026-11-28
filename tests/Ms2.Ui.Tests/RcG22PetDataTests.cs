@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// &lt;skill id="0" level="0"&gt;; PetDataTable keeps only code-&gt;type. KMS has no npcID (the code is the NPC id by
 /// convention) and no skill, and its TypeOf is unchanged.
 /// </summary>
+[DataFixture]
 public class RcG22PetDataTests
 {
     static object Call(object target, string method, object arg)
@@ -25,9 +26,10 @@ public class RcG22PetDataTests
     }
 
     [Test]
+    [GameData]
     public void TheKmsPetKeepsItsType()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var t = new PetDataTable(packs);
         Assert.That(t.TypeOf(60000001), Is.EqualTo(0), "kms table/petproperty.xml has no type attribute");
         Assert.That(t.Ids, Does.Contain(60000001u));
@@ -35,9 +37,10 @@ public class RcG22PetDataTests
 
     [Test]
     [Ignore("G22: PetDataTable keeps code->type only; npcID/slotNum/<skill> are unread")]
+    [GameData("gms2")]
     public void TheGms2PetReadsItsRow()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var t = new PetDataTable(packs);
         Assert.That(Call(t, "NpcIdOf", 60000001u), Is.EqualTo(60000001), "pets npcID=\"60000001\"");
         var skills = (IEnumerable)Call(t, "SkillsOf", 60000001u);

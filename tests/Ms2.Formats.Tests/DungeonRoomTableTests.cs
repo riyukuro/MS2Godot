@@ -8,6 +8,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>The client's dungeon room tables (commonfiles/dungeonroom.cpp, dungeonrewardcoupon.cpp; ctor @0x14031f5d0).</summary>
+[DataFixture]
 public class DungeonRoomTableTests
 {
     static DungeonRoomTable Make(Dictionary<string, string> files, params (string, string)[] constants) =>
@@ -315,10 +316,10 @@ public class DungeonRoomTableTests
     }
 
     [Test]
+    [GameData]
     public void TheDataHasTheTables()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var t = new DungeonRoomTable(packs, new ClientConstants(System.Array.Empty<KeyValuePair<string, string>>()));
         Assert.That(t.RoomCount, Is.GreaterThan(100));

@@ -5,6 +5,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The forced rename on character select: its box, its buttons and the login server's CharacterList 7 answer.</summary>
+[DataFixture]
 public class InvalidNameRenameTests
 {
     [Test]
@@ -43,12 +44,12 @@ public class InvalidNameRenameTests
     }
 
     [Test]
+    [GameData]
     public void TheStartsCheckOpensTheBoxOnlyForATooLongName()
     {
         // FUN_140225210(name, reason, 1) == 2: the too long result of the 12 letter form; a banned or short name enters
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
-        foreach (var (label, dir) in new[] { ("MS2_DATA", d), ("MS2_GMS2_DATA", Environment.GetEnvironmentVariable("MS2_GMS2_DATA")) })
+        var d = DataSets.Dir();
+        foreach (var (label, dir) in new[] { (DataSets.Var, d) })
         {
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) { TestContext.WriteLine($"{label}: not set"); continue; }
             var checker = Ms2.Formats.Text.BanTextChecker.FromPacks(new PackSet(dir), "en");

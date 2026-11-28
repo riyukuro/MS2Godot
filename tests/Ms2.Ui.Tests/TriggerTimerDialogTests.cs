@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// The field timer (WorldService FUN_141bc6f60 / FUN_141bc6fb0) and the trigger timer dialog (UITriggerTimerDialog,
 /// uitriggertimerdialog.cpp) run by its movie (the movie tests need MS2_DATA).
 /// </summary>
+[DataFixture]
 public class TriggerTimerDialogTests
 {
     [Test]
@@ -42,9 +43,12 @@ public class TriggerTimerDialogTests
         Assert.That((m, s), Is.EqualTo((0, 1)), "a start above the tick reads as not started: the whole duration");
     }
 
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     sealed class Rig
     {
@@ -58,8 +62,7 @@ public class TriggerTimerDialogTests
 
     static Rig Load(int start, int duration, int flag)
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs == null)
         {
             packs = TestData.Packs(d);
@@ -84,6 +87,7 @@ public class TriggerTimerDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheDialogShowsTheMinutesAndSecondsAndStartsTheLowTimeEffectOnce()
     {
         var g = Load(1_000_000, 90_500, 1);
@@ -102,6 +106,7 @@ public class TriggerTimerDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheDialogClosesAtTheEndOnlyWithTheAutoRemoveFlag()
     {
         var g = Load(1_000_000, 5_000, 1);
@@ -118,6 +123,7 @@ public class TriggerTimerDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheAlignAndOffsetLayTheEntityOutAgain()
     {
         var g = Load(1_000_000, 5_000, 0);

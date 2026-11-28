@@ -8,6 +8,7 @@ namespace Ms2.Audio.Tests;
 /// a free channel before a steal, and the event priority when all channels sound; then every event of MS2Sound.fev on
 /// MS2_DATA (KMS2_DEV or KMS2) and MS2_GMS2_DATA (GMS2) started one time more than its max playbacks in one frame.
 /// </summary>
+[DataFixture]
 public class EventPlaybacksTests
 {
     static readonly object A = new(), B = new();
@@ -94,18 +95,16 @@ public class EventPlaybacksTests
 
     static FevProject Fev(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         var f = Path.Combine(d, "Sound", "MS2Sound.fev");
         if (!File.Exists(f)) Assert.Ignore($"{variable} has no Sound/MS2Sound.fev");
         return FevProject.Load(f);
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryEventOneOverItsMaxPlaybacks(string variable)
+    [Test, GameData]
+    public void EveryEventOneOverItsMaxPlaybacks()
     {
-        var fev = Fev(variable);
+        var fev = Fev(DataSets.Var);
         var v = new EffectVoiceSlots(EffectVoiceSlots.ClientChannels);
         var perBehavior = new int[6];
         var bad = new List<string>();
@@ -130,7 +129,7 @@ public class EventPlaybacksTests
             if (extraFailed != (ev.MaxPlaybacksBehavior == EffectVoiceSlots.JustFail && ev.MaxPlaybacks < EffectVoiceSlots.ClientChannels))
                 bad.Add($"{ev.FullPath}: the extra one {(extraFailed ? "failed" : "played")}, behavior {ev.MaxPlaybacksBehavior}");
         }
-        TestContext.Progress.WriteLine($"{variable}: {total} events; behavior 1-5: {string.Join(" ", perBehavior.Skip(1))}; " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {total} events; behavior 1-5: {string.Join(" ", perBehavior.Skip(1))}; " +
                                        $"the extra one failed for {failedExtra}; bad {bad.Count}");
         Assert.That(total, Is.EqualTo(fev.EventCount).And.GreaterThan(10000));
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));

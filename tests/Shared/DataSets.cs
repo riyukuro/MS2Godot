@@ -1,0 +1,223 @@
+using System.Reflection;
+using NUnit.Framework;
+using NUnit.Framework.Interfaces;
+using NUnit.Framework.Internal;
+using NUnit.Framework.Internal.Builders;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// The game data sets one test run covers: the KMS data in MS2_DATA and the GMS2 data in MS2_GMS2_DATA. A fixture that reads
+/// game data is marked <see cref="DataFixtureAttribute"/> and its data tests <see cref="GameDataAttribute"/>; the fixture is then
+/// built once per data set (Name(kms), Name(gms2)) holding the data tests, and once more under its plain name holding the
+/// tests that read no data, so those run once. Each build is its own instance of the class, so instance fields are per data set.
+/// A data test reads its data set's folder with <see cref="Dir"/>; a set whose variable is unset is ignored as a whole.
+/// </summary>
+public static class DataSets
+{
+    /// <summary>The data sets in run order: name (the fixture suffix) and the environment variable that holds the folder.</summary>
+    public static readonly (string Name, string Var)[] All = { ("kms", "MS2_DATA"), ("gms2", "MS2_GMS2_DATA") };
+
+    internal const string Property = "DataSet";
+
+    /// <summary>The data set whose fixture is being built, so a test case source reads that set's data.</summary>
+    [ThreadStatic] internal static string Building;
+
+    /// <summary>The data set of the running test ("kms", "gms2"), or of the fixture being built; null in a test that reads no data.</summary>
+    public static string Name
+    {
+        get
+        {
+            for (ITest t = TestExecutionContext.CurrentContext.CurrentTest; t != null; t = t.Parent)
+                if (t.Properties.ContainsKey(Property)) return (string)t.Properties.Get(Property);
+            return Building;
+        }
+    }
+
+    /// <summary>0 outside a data test, else 1 + the set's place in <see cref="All"/>.</summary>
+    internal static int Index => Name is { } n ? 1 + Array.FindIndex(All, s => s.Name == n) : 0;
+
+    /// <summary>The variable that names the running test's data folder.</summary>
+    public static string Var => VarOf(Name ?? throw NotADataTest());
+
+    public static string VarOf(string name) => All.First(s => s.Name == name).Var;
+
+    /// <summary>
+    /// The running data test's data folder; the test is ignored when its variable is unset or names no folder. Throws in a
+    /// test that is not a data test (its fixture is not a <see cref="DataFixtureAttribute"/> or it lacks <see cref="GameDataAttribute"/>),
+    /// so no test reads one data set unseen; with MS2_DATA_READERS_OUT set the test's name is also appended to that file,
+    /// which a test's own catch clauses cannot hide.
+    /// </summary>
+    public static string Dir()
+    {
+        if (Name is not { } n) throw NotADataTest();
+        var v = VarOf(n);
+        var d = Environment.GetEnvironmentVariable(v);
+        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{v} is not set");
+        return d;
+    }
+
+    /// <summary>The folder in <paramref name="variable"/>, for the few data tests that compare the two data sets in one test; the test is
+    /// ignored when it is unset.</summary>
+    public static string DirOf(string variable)
+    {
+        if (Name == null) throw NotADataTest();
+        var d = Environment.GetEnvironmentVariable(variable);
+        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        return d;
+    }
+
+    static readonly object readersLock = new();
+
+    static Exception NotADataTest()
+    {
+        var name = TestExecutionContext.CurrentContext.CurrentTest?.FullName ?? "(no test)";
+        if (Environment.GetEnvironmentVariable("MS2_DATA_READERS_OUT") is { Length: > 0 } path)
+            lock (readersLock) File.AppendAllText(path, name + "\n");
+        return new InvalidOperationException($"{name} reads game data: its fixture needs [DataFixture] and the test [GameData]");
+    }
+}
+
+/// <summary>
+/// One value per data set, for a static field that holds what a test read from its data set (a pack set, the game tables):
+/// a field filled by the KMS fixture would otherwise hand KMS data to the GMS2 one. Tests that read no data share a slot of their own.
+/// </summary>
+public sealed class PerDataSet<T> : IPerDataSet
+{
+    readonly T[] slots = new T[DataSets.All.Length + 1];
+
+    void IPerDataSet.Drop(int index) => slots[index] = default;
+
+    public T Value
+    {
+        get => slots[DataSets.Index];
+        set => slots[DataSets.Index] = value;
+    }
+}
+
+/// <summary>A <see cref="PerDataSet{T}"/> slot the fixture's end drops (see <see cref="DataFixtureAttribute"/>).</summary>
+interface IPerDataSet
+{
+    void Drop(int index);
+}
+
+/// <summary>Marks a test (with [Test], [TestCase] or [TestCaseSource]) of a <see cref="DataFixtureAttribute"/> fixture as one that reads
+/// game data: it runs once per data set, or only on the sets named (a test of what one version's data holds). On a setup method it
+/// keeps the method out of the plain build (the tests that read no data).</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class GameDataAttribute(params string[] sets) : Attribute
+{
+    public IReadOnlyList<string> Sets { get; } = sets;
+
+    public bool RunsOn(string set) => Sets.Count == 0 || Sets.Contains(set);
+}
+
+/// <summary>A [TestCase] whose first argument is a data set's variable (MS2_DATA, MS2_GMS2_DATA) and whose other arguments are what
+/// that set's data is expected to hold: built only into the fixture of that data set. A variable that is no data set's (an extra
+/// data folder such as MS2_KMS2_DEV_DATA, read with <see cref="DataSets.DirOf"/>) is built into the first set's fixture only. The test
+/// also carries <see cref="GameDataAttribute"/>.</summary>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+public sealed class DataCaseAttribute(params object[] arguments) : TestCaseAttribute(arguments), ITestBuilder
+{
+    IEnumerable<TestMethod> ITestBuilder.BuildFrom(IMethodInfo method, Test suite)
+    {
+        var set = DataSets.Name;
+        if (set == null || Arguments.Length == 0 || Arguments[0] is not string v) return [];
+        bool own = DataSets.All.Any(s => s.Var == v) ? v == DataSets.VarOf(set) : set == DataSets.All[0].Name;
+        return own ? BuildFrom(method, suite) : [];
+    }
+}
+
+/// <summary>Builds the fixture once per data set for its <see cref="GameDataAttribute"/> tests, and once under its plain name for the rest
+/// (see <see cref="DataSets"/>). Takes the place of [TestFixture]; a fixture with constructor arguments names a static property or
+/// method of the class in <see cref="Source"/> (as [TestFixtureSource] would) and is built so for each of its values.
+/// When a data set's build ends, what the class's static <see cref="PerDataSet{T}"/> fields hold for that set is dropped: one run
+/// covers both sets, and the KMS fixture's packs and tables would otherwise stay for the rest of the run beside the GMS2 ones.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class DataFixtureAttribute : NUnitAttribute, IFixtureBuilder2, ITestAction
+{
+    public ActionTargets Targets => ActionTargets.Suite;
+
+    public void BeforeTest(ITest test) { }
+
+    public void AfterTest(ITest test)
+    {
+        if (test.TypeInfo?.Type is not { } type || !test.Properties.ContainsKey(DataSets.Property)) return;
+        int index = 1 + Array.FindIndex(DataSets.All, s => s.Name == (string)test.Properties.Get(DataSets.Property));
+        const BindingFlags statics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        for (var types = new Stack<Type>([type]); types.TryPop(out var t);)
+        {
+            foreach (var f in t.GetFields(statics))
+                if (f.GetValue(null) is IPerDataSet slot) slot.Drop(index);
+            foreach (var n in t.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
+                if (!n.ContainsGenericParameters) types.Push(n);
+        }
+    }
+
+    /// <summary>A static member of the class giving the constructor's argument (or an object[] of arguments) per build, or null.</summary>
+    public string Source { get; set; }
+
+    public IEnumerable<TestSuite> BuildFrom(ITypeInfo typeInfo) => BuildFrom(typeInfo, AnyMethod.Instance);
+
+    public IEnumerable<TestSuite> BuildFrom(ITypeInfo typeInfo, IPreFilter filter)
+    {
+        var builder = new NUnitTestFixtureBuilder();
+        foreach (var args in Arguments(typeInfo.Type))
+        {
+            var label = args == null ? "" : string.Join(",", args) + ",";
+            var plainParams = new TestFixtureParameters(args ?? []) { TestName = args == null ? null : $"{typeInfo.Name}({label.TrimEnd(',')})" };
+            var plain = args == null ? builder.BuildFrom(typeInfo, new Kind(filter, set: null)) : builder.BuildFrom(typeInfo, new Kind(filter, set: null), plainParams);
+            if (plain.HasChildren) yield return plain;
+            foreach (var (name, v) in DataSets.All)
+            {
+                var p = new TestFixtureParameters(args ?? []) { TestName = $"{typeInfo.Name}({label}{name})" };
+                p.Properties.Set(DataSets.Property, name);
+                TestSuite suite;
+                DataSets.Building = name;
+                try { suite = builder.BuildFrom(typeInfo, new Kind(filter, name), p); }
+                finally { DataSets.Building = null; }
+                if (!suite.HasChildren) continue;
+                var dir = Environment.GetEnvironmentVariable(v);
+                if (suite.RunState == RunState.Runnable && (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)))
+                {
+                    suite.RunState = RunState.Ignored;
+                    suite.Properties.Set(PropertyNames.SkipReason, $"{v} is not set");
+                }
+                yield return suite;
+            }
+        }
+    }
+
+    IEnumerable<object[]> Arguments(Type type)
+    {
+        if (Source == null) { yield return null; yield break; }
+        const BindingFlags any = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy;
+        var m = (MemberInfo)type.GetProperty(Source, any) ?? type.GetMethod(Source, any, Type.EmptyTypes)
+            ?? throw new InvalidOperationException($"{type.Name}: no static {Source} for [DataFixture(Source)]");
+        var values = (System.Collections.IEnumerable)(m is PropertyInfo pi ? pi.GetValue(null) : ((MethodInfo)m).Invoke(null, null));
+        foreach (var v in values) yield return v as object[] ?? [v];
+    }
+
+    sealed class AnyMethod : IPreFilter
+    {
+        public static readonly AnyMethod Instance = new();
+        public bool IsMatch(Type type) => true;
+        public bool IsMatch(Type type, MethodInfo method) => true;
+    }
+
+    /// <summary>The data tests that run on <c>set</c>, or with a null set the other tests; setup methods go to every build, except
+    /// that one marked <see cref="GameDataAttribute"/> goes to the data builds only.</summary>
+    sealed class Kind(IPreFilter inner, string set) : IPreFilter
+    {
+        public bool IsMatch(Type type) => inner.IsMatch(type);
+
+        public bool IsMatch(Type type, MethodInfo method)
+        {
+            if (!inner.IsMatch(type, method)) return false;
+            bool isTest = method.GetCustomAttributes(true).Any(a => a is ITestBuilder or ISimpleTestBuilder);
+            var reads = method.GetCustomAttribute<GameDataAttribute>(true);
+            if (set == null) return reads == null;
+            return isTest ? reads != null && reads.RunsOn(set) : true;
+        }
+    }
+}

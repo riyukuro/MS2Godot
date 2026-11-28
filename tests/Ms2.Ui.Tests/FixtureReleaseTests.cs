@@ -17,6 +17,7 @@ public class FixtureReleaseTests
         public static Holder Mine;
         public static readonly Holder Fixed = new();
         public static int Count = 3;
+        public static readonly PerDataSet<Holder> PerSet = new();
     }
 
     [Test]
@@ -29,5 +30,15 @@ public class FixtureReleaseTests
         Assert.That(shared.Disposed, Is.False, "a shared instance stays usable");
         Assert.That(Statics.Fixed, Is.Not.Null, "readonly fields are left alone");
         Assert.That(Statics.Count, Is.EqualTo(3), "value-type fields are left alone");
+    }
+
+    [Test]
+    public void ReleaseEmptiesAReadonlyPerDataSetField()
+    {
+        var slots = Statics.PerSet;
+        slots.Value = new Holder();
+        FixtureReleaseAttribute.Release(typeof(Statics));
+        Assert.That(Statics.PerSet, Is.SameAs(slots), "the readonly holder stays");
+        Assert.That(Statics.PerSet.Value, Is.Null, "what it held is dropped");
     }
 }

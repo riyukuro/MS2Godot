@@ -4,6 +4,7 @@ using NUnit.Framework;
 
 namespace Ms2.Quest.Tests;
 
+[DataFixture]
 public class BoldWordsTests
 {
     static ReservedWords Words()
@@ -42,10 +43,10 @@ public class BoldWordsTests
     }
 
     [Test]
+    [GameData]
     public void RealQuestDescriptionHasItsWordsReplaced()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var t = QuestTable.Load(packs, new[] { "en" }, "KR", _ => true);
         string desc = t.QuestDesc(40002710);

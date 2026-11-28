@@ -11,18 +11,21 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The quest markers (uiquestnavigation) run by their own ActionScript and fed by QuestNavigationController
 /// (needs MS2_DATA).</summary>
+[DataFixture]
 public class QuestNavigationTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiModel Model()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -66,6 +69,7 @@ public class QuestNavigationTests
     static double Num(UiHost h, object o, string member) => Rt.ToNumber(h.Get(o, member));
 
     [Test]
+    [GameData]
     public void EachMarkerIsMadeFromItsClassWithItsKeyAsId()
     {
         var c = World();
@@ -90,6 +94,7 @@ public class QuestNavigationTests
     }
 
     [Test]
+    [GameData]
     public void TheTargetIsShownOpaqueTheContextHalfAndTheRestRemoved()
     {
         var c = World();
@@ -131,6 +136,7 @@ public class QuestNavigationTests
     }
 
     [Test]
+    [GameData]
     public void APcMarkerSitsAboveThePlayerWithTheDistanceText()
     {
         var c = World();
@@ -159,6 +165,7 @@ public class QuestNavigationTests
     }
 
     [Test]
+    [GameData]
     public void AnNpcMarkerSitsAboveItsNametag()
     {
         var c = World();
@@ -177,6 +184,7 @@ public class QuestNavigationTests
     }
 
     [Test]
+    [GameData]
     public void InteractLiftableAndPortalFollowTheirObjects()
     {
         var c = World();
@@ -211,6 +219,7 @@ public class QuestNavigationTests
     }
 
     [Test]
+    [GameData]
     public void RemoveNpcTakesItsClipOffAndUnloadClearsAll()
     {
         var c = World();
@@ -231,6 +240,7 @@ public class QuestNavigationTests
     }
 
     [Test]
+    [GameData]
     public void MarkersMadeBeforeTheMovieGetTheirClipsOnLoad()
     {
         var c = World();
@@ -280,6 +290,7 @@ public class QuestNavigationTests
     }
 
     [Test]
+    [GameData]
     public void AFrameWithNothingNewAllocatesNothing()
     {
         var c = World();
@@ -301,6 +312,7 @@ public class QuestNavigationTests
     }
 
     [Test]
+    [GameData]
     public void APcClipWithoutTheDistanceFieldIsAskedOnce()
     {
         // PcHudNavigationEntity::vfunc_4 (uiquestnavigation.cpp:218) asks the clip for m_distance; the clip does not

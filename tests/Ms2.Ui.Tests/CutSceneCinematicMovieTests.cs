@@ -11,10 +11,13 @@ namespace Ms2.Ui.Tests;
 /// <summary>The cinematic pane's movie (uicutscenecinematic, needs MS2_DATA) with the controller's calls: every type 1 to 12 reaches
 /// the movie's own ActionScript (setCinematic, setSkip, setScript, hideScript, setCaption, setOpening, setIntro, Close) and the
 /// movie raises no runtime error.</summary>
+[DataFixture]
 public class CutSceneCinematicMovieTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Send(CutSceneCinematic c, Action<ByteWriter> f)
     {
@@ -24,12 +27,12 @@ public class CutSceneCinematicMovieTests
     }
 
     [Test]
+    [GameData]
     public void EveryTypeRunsOnTheMoviesActionScript()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -69,10 +72,10 @@ public class CutSceneCinematicMovieTests
     /// <summary>Layout hands the movie the client size and the viewport factor (setStageSize), and the movie fills the stage with it:
     /// the pane must be given the factor (a 1280 window has a 1835 wide stage), else the movie lays out in a stage one factor too small.</summary>
     [Test]
+    [GameData]
     public void StageSizeScaleFillsTheStage()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var pk = new PackSet(d);
         var ms = new MovieSource(k => pk.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? pk.Read("Resource/Gfx", e) : null);
         double EntityWidth(double scale)

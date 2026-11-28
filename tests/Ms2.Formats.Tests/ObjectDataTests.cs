@@ -11,6 +11,7 @@ namespace Ms2.Formats.Tests;
 /// <see cref="ObjectData"/>: GetObjectData (@0x140704ec0, objectdata.cpp:91-378), Object/%08d.xml's &lt;FunctionCube&gt; and
 /// &lt;ConfigurableCube&gt;.
 /// </summary>
+[DataFixture]
 public class ObjectDataTests
 {
     static ObjectData P(string xml) => ObjectData.Parse(XDocument.Parse(xml), 1);
@@ -131,11 +132,10 @@ public class ObjectDataTests
     /// its sub-kind, and the popup flag follows firstAdditionalPopup. Then the rows both data sets share: the bank cubes
     /// 60000001 and 60000002 (sub-kind 4, the object store) and the switch 10000001. Prints the kinds by data set.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryObjectFileReadsItsFunctionCube(string variable)
+    [Test, GameData]
+    public void EveryObjectFileReadsItsFunctionCube()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var files = packs.List("Xml").Where(e => e.StartsWith("object/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal)).ToList();
         Assert.That(files, Is.Not.Empty);
         var kinds = new SortedDictionary<int, int>();
@@ -161,7 +161,7 @@ public class ObjectDataTests
             if ((d.Cube.FirstEffect.Popup == 1) != popup) bad.Add($"{f}: popup {d.Cube.FirstEffect.Popup}");
             if (popup) popups++;
         }
-        TestContext.Progress.WriteLine($"{variable}: {files.Count} files, {enabled} function cubes, {popups} booty popups, kinds " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {files.Count} files, {enabled} function cubes, {popups} booty popups, kinds " +
             string.Join(" ", kinds.Select(k => $"{k.Key}:{k.Value}")));
         Assert.That(bad, Is.Empty);
         Assert.That(enabled, Is.GreaterThan(400));

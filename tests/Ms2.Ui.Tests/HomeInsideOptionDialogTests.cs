@@ -9,16 +9,19 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>UIHomeInsideOptionDialog (uihomeinsideoptiondialog.cpp) on its movie (needs MS2_DATA).</summary>
+[DataFixture]
 public class HomeInsideOptionDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static void Setup()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
         tables ??= new GameTables(packs, "en");
@@ -63,6 +66,7 @@ public class HomeInsideOptionDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheCombosListTheTablesAndSelectTheSetting()
     {
         var (c, e) = Open(2, 1, 3);
@@ -73,6 +77,7 @@ public class HomeInsideOptionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnApplyAsksAndYesSendsTheThreeSelections()
     {
         var (c, e) = Open(1, 2, 3);
@@ -88,6 +93,7 @@ public class HomeInsideOptionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnConfirmClosesWithoutAskingWhileApplyIsDisabled()
     {
         var (c, e) = Open();
@@ -99,6 +105,7 @@ public class HomeInsideOptionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnConfirmAsksWhileApplyIsEnabledAndYesSendsThenCloses()
     {
         var (c, e) = Open(0, 0, 1);

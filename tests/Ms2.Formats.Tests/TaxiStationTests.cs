@@ -9,9 +9,11 @@ namespace Ms2.Formats.Tests;
 /// The data the taxi station port (CSceneStateGame::FUN_141739450) reads: the field's MS2TaxiStation entity with its NifAsset and
 /// DisabledAsset, and the CommonResource effects EFFECT_TAXI_DEFAULT and EFFECT_TAXI_REVEAL.
 /// </summary>
+[DataFixture]
 public class TaxiStationTests
 {
     [Test]
+    [GameData]
     public void TriaPlacesOneStationWithItsDisabledModel()
     {
         var (packs, spec) = NifEnv.Open();
@@ -29,6 +31,7 @@ public class TaxiStationTests
     }
 
     [Test]
+    [GameData]
     public void TheTaxiEffectsAreTheCommonResourceOnes()
     {
         var (packs, _) = NifEnv.Open();

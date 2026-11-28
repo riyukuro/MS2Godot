@@ -9,6 +9,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The magic paths (LoadMagicPath, FUN_14145c300) and the own cast's magics' registrations (CMagic::FUN_14145de80).</summary>
+[DataFixture]
 public class OwnTagMagicsTests
 {
     static readonly MagicPathTable Paths = new(XDocument.Parse(
@@ -197,10 +198,10 @@ public class OwnTagMagicsTests
     }
 
     [Test]
+    [GameData]
     public void TheClientsMagicPathsRead()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var paths = new GameTables(new PackSet(d), "en").MagicPaths;
         Assert.That(paths.Get(0, 3), Is.EqualTo(new MagicPathMove(0, 0, 0, 0)), "id 0 is set to zeros after the load");
         var row = paths.Get(5015, 0);

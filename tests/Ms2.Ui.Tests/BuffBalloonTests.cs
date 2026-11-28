@@ -13,18 +13,21 @@ namespace Ms2.Ui.Tests;
 /// The buff icon balloon (uibuffballoon, UIBuffBalloon) run by its own ActionScript and fed by an AdditionalBuffList's
 /// AddBuffUI / RemoveBuffUI (additionalcli_2.cpp:1243-1251, :1275-1280) (needs MS2_DATA).
 /// </summary>
+[DataFixture]
 public class BuffBalloonTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -90,6 +93,7 @@ public class BuffBalloonTests
     }
 
     [Test]
+    [GameData]
     public void EveryBalloonLevelReachesTheBalloonWithItsKeyIconAndTime()
     {
         // the whole list: every additional effect level with iconBalloonOnOff, added then removed
@@ -120,6 +124,7 @@ public class BuffBalloonTests
     }
 
     [Test]
+    [GameData]
     public void ABalloonIsHeldOverItsActorUntilItsKeyIsHidden()
     {
         long now = 10_000;
@@ -180,6 +185,7 @@ public class BuffBalloonTests
     }
 
     [Test]
+    [GameData]
     public void AReleasedBalloonIsPooledAndHandedToTheNextActor()
     {
         var c = new BuffBalloonController();
@@ -203,6 +209,7 @@ public class BuffBalloonTests
     }
 
     [Test]
+    [GameData]
     public void NoBalloonOpensBeforeTheCameraIsReady()
     {
         // vfunc_2 returns before TimerEntity::vfunc_2 while the camera is not ready
@@ -223,6 +230,7 @@ public class BuffBalloonTests
     }
 
     [Test]
+    [GameData]
     public void ANewClipOpensAfterItsValidationSoItsIconIs40()
     {
         // BuffBalloon.configUI sets m_imgwidth / m_imgheight to 40 over PopupImageProfile's 50; the img:// load completes in the

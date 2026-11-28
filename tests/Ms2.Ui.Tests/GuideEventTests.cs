@@ -12,17 +12,21 @@ namespace Ms2.Ui.Tests;
 /// The guide event pane (UIGuideEvent, uiguideeventarrow.cpp) run by its movie: the guide strings it reads, the
 /// tutorial balloon, the summary panel and the text tips with their [[name:value]] tags (needs MS2_DATA).
 /// </summary>
+[DataFixture]
 public class GuideEventTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
-    static KeyTable keys;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<KeyTable> keysBySet = new();
 
     static UiModel Model()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs == null)
         {
             packs = TestData.Packs(d);
@@ -63,6 +67,7 @@ public class GuideEventTests
     static string TextOf(UiHost h, object child) => Rt.ToString(h.Get(h.Get(child, "textField"), "text"));
 
     [Test]
+    [GameData]
     public void TheStringsLoadWithTheirVoicesAndObjectWords()
     {
         Model();
@@ -101,6 +106,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void TheStringsCacheGivesTheLoadedTable()
     {
         Model();
@@ -132,6 +138,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void ASummaryShowsItsTextKeyButtonAndIconAndExpires()
     {
         // ShowSummary (@0x14195ab40): the panel's contents from the text's parts — 110 is
@@ -192,6 +199,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void ATutorialBalloonShowsItsStepsAndDirectionKeys()
     {
         // ShowTutorial (@0x14195a520): 1030's "[[keyDirection:1]]" is the four direction keys, then its text
@@ -225,6 +233,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void TextTipsShowQueueAdvanceAndClose()
     {
         // QueueOrShowTextTip (@0x14195b330) and AdvanceTextTip (@0x14195b600): a tip while one shows is queued; the
@@ -278,6 +287,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void InventoryAndSkillArrowsResolveTheirKinds()
     {
         // UIGuideEventArrowDialog::vfunc_2's kind resolvers (uiguideeventarrow.cpp:569-581): the skill slot's grid
@@ -413,6 +423,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void EscClosesTheTooltipsBeforeTheGuidesTextTip()
     {
         // FUN_1418fcb70's order (uichatballoon.cpp:524-532): with a tooltip open and a guide text tip showing, the
@@ -442,6 +453,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void ArrowsAreKeptWithUseCountsAndStayHiddenWithoutTheirPositions()
     {
         // AddArrow (@0x141959a60) / ReleaseArrow (@0x14195a0c0): a second add bumps the use count, a release drops it,
@@ -491,6 +503,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void AGameMenuArrowPointsAtTheMovedInventoryButton()
     {
         // Event 170 of guide_tutorial_100.xml: the arrow at the game menu's inventory button. The menu table moves the
@@ -603,6 +616,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void TheGameMenuWalkAddsTheLastPlainElementsHalfWidth()
     {
         // GetGameMenuPathPosition's end (uiguideeventarrow.cpp:929-942): the walk breaks at the moved entry and still
@@ -641,6 +655,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void TheWorldArrowIsBlockedOnlyByAWindowDialog()
     {
         // FUN_141274f80's first gate (unit_141274d10_uihelpers.cpp:183): CUIService::FUN_141adcbb0's walk over the
@@ -732,6 +747,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void TheGuidesDialogLookupReadsTheRegistryWithoutAllocating()
     {
         // the open-dialog lookup the guide's arrows use (GuideUIById / GuideUIByName, which ask every frame one shows):
@@ -808,6 +824,7 @@ public class GuideEventTests
     }
 
     [Test]
+    [GameData]
     public void TheOpenRevivalDialogLeavesTheWorldArrowAndTheCountdownBlocksIt()
     {
         // UIRevivalDialog's ctor sets flag 0, always on (uirevivaldialog.cpp:163), so FUN_141adcbb0's walk skips it;
@@ -841,6 +858,7 @@ public class GuideEventTests
         Assert.That(Ms2.Ui.Hud.DialogGates.AnyDialogShown(new UiController[] { revival, countdown }), Is.True, "the countdown blocks");
     }
     [Test]
+    [GameData]
     public void TheGameWiredRevivalDialogShowsTheOneButtonFrame()
     {
         // FUN_141abcb90 with the paid inputs not wired: mode 0, so UpdateButtons (@0x141abb420) goes to the movie's "btn1"

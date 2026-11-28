@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// npc's m_nDefenceMaterial. The data sweep reads every effect of MS2_DATA and MS2_GMS2_DATA.
 /// </summary>
 [NonParallelizable]   // GameTables hooks are process-wide
+[DataFixture]
 public class DotSoundMaterialTests
 {
     [Test]
@@ -33,15 +34,13 @@ public class DotSoundMaterialTests
     /// names a sound event; every material the table has rows for pairs with the PC's or some npc's defence material (a material
     /// whose rows have no sound id is silent, in the client too).
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryDotSoundMaterialHasItsHitSounds(string variable)
+    [Test, GameData]
+    public void EveryDotSoundMaterialHasItsHitSounds()
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var soundDir = Path.Combine(d, "Sound");
-        if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {variable}");
+        if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {DataSets.Var}");
         var lib = SoundLibrary.Shared(soundDir);
         var hitXml = System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/hitsound.xml"));
         var hits = HitSoundTable.Parse(hitXml);
@@ -97,7 +96,7 @@ public class DotSoundMaterialTests
             if (pairs == 0) problems.Add($"material {m} ({levels} levels): the table's rows for it match no PC or npc defence material");
             lines.Add($"{m}: {levels} levels, {pairs} defence pairs{(pc ? " (the PC's too)" : "")}, {events} events");
         }
-        TestContext.Progress.WriteLine($"{variable}: {materials.Count} dot sound materials over {defences.Count} defence materials; {string.Join("; ", lines)}; "
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {materials.Count} dot sound materials over {defences.Count} defence materials; {string.Join("; ", lines)}; "
             + $"silent (no row with a sound id, none in the client either): {string.Join(", ", silent)}; {problems.Count} problems");
         Assert.That(materials, Is.Not.Empty, "the levels' dot sound materials are read");
         Assert.That(lines, Is.Not.Empty, "some dot material has hit sounds");

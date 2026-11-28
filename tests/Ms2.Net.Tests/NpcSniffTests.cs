@@ -8,9 +8,10 @@ using NUnit.Framework;
 namespace Ms2.Net.Tests;
 
 /// <summary>Npc packets against recordings. Needs MS2_SNIFFS (recordings) and MS2_DATA (the player's Data folder, for the npc table the layouts depend on).</summary>
+[DataFixture]
 public class NpcSniffTests {
-    [Test] public void NpcPacketsDecode() {
-        string dir = Environment.GetEnvironmentVariable("MS2_SNIFFS"), data = Environment.GetEnvironmentVariable("MS2_DATA");
+    [Test] [GameData] public void NpcPacketsDecode() {
+        string dir = Environment.GetEnvironmentVariable("MS2_SNIFFS"), data = DataSets.Dir();
         if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(data)) Assert.Ignore("MS2_SNIFFS and MS2_DATA needed");
         using var packs = new PackSet(data);
         var table = new NpcTable(packs);

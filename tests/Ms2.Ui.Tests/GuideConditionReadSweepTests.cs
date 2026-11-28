@@ -14,8 +14,9 @@ namespace Ms2.Ui.Tests;
 /// does not override answers with GuideWorld's stub (false, 0 or null), so every entry that makes it is decided by the
 /// stub, not by the game. Such a read must be listed in <see cref="StillOpen"/> with its cause; a read listed there that
 /// the live world now gives fails the test, so the list only shrinks.
-/// Data sets: MS2_DATA (KMS2 or the restored set), MS2_GMS2_DATA and MS2_KMS2DEV_DATA; an unset one is skipped.
+/// Runs per data set (MS2_DATA, MS2_GMS2_DATA); the KMS run also sweeps MS2_KMS2DEV_DATA when it is set.
 /// </summary>
+[DataFixture]
 public class GuideConditionReadSweepTests
 {
     /// <summary>Reads whose GuideWorld body is the real value, not a stub: the tick count, the server clock
@@ -127,13 +128,12 @@ public class GuideConditionReadSweepTests
         public override int CameraMode { get { R("CameraMode"); return 0; } }
     }
 
-    static IEnumerable<(string Name, string Dir)> DataSets()
+    /// <summary>The running data set, and with the KMS one the KMS2_DEV data when MS2_KMS2DEV_DATA is set.</summary>
+    static IEnumerable<(string Name, string Dir)> GuideSets()
     {
-        foreach (var (name, env) in new[] { ("MS2_DATA", "MS2_DATA"), ("GMS2", "MS2_GMS2_DATA"), ("KMS2_DEV", "MS2_KMS2DEV_DATA") })
-        {
-            var d = Environment.GetEnvironmentVariable(env);
-            if (!string.IsNullOrEmpty(d) && Directory.Exists(d)) yield return (name, d);
-        }
+        yield return (DataSets.Name == "kms" ? "MS2_DATA" : "GMS2", DataSets.Dir());
+        var dev = Environment.GetEnvironmentVariable("MS2_KMS2DEV_DATA");
+        if (DataSets.Name == "kms" && !string.IsNullOrEmpty(dev) && Directory.Exists(dev)) yield return ("KMS2_DEV", dev);
     }
 
     static string LiveGuideSource()
@@ -159,9 +159,10 @@ public class GuideConditionReadSweepTests
     }
 
     [Test]
+    [GameData]
     public void EveryGuideConditionReadIsGivenByTheLiveWorldOrListed()
     {
-        var sets = DataSets().ToList();
+        var sets = GuideSets().ToList();
         if (sets.Count == 0) Assert.Ignore("no data set (MS2_DATA, MS2_GMS2_DATA, MS2_KMS2DEV_DATA)");
         var source = LiveGuideSource();
         if (source == null) Assert.Ignore("game/net/LiveSession.Guide.cs not found above the test directory");

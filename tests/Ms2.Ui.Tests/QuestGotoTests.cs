@@ -259,6 +259,7 @@ public class QuestGotoTests
 /// questdata.cpp:222-240), and re-entry is checked over every quest, shown only on the useReEntryHiddenMap ones.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class QuestGotoDataSweepTests
 {
     sealed class States : IQuestState
@@ -274,12 +275,12 @@ public class QuestGotoDataSweepTests
 
     static byte[] Bytes(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
 
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void EveryGotoAndDispatchResolves(string env, string locale)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} is not set");
+        var dir = DataSets.Dir();
         var packs = TestData.Packs(dir);
         var strings = new GameStrings(packs, "en");
         var quests = QuestTable.Load(packs, strings.Languages, locale, _ => true);

@@ -11,12 +11,17 @@ namespace Ms2.Ui.Tests;
 /// <summary>The message box movie (uimessagebox) run by its own ActionScript with UIMessageBox's C++ side and the message
 /// box queue (needs MS2_DATA).</summary>
 [NonParallelizable]
+[DataFixture]
 public class MessageBoxTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
-    static IEnumerable<object> errors;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static IEnumerable<object> errors { get => errorsBySet.Value; set => errorsBySet.Value = value; }
+    static readonly PerDataSet<IEnumerable<object>> errorsBySet = new();
 
     sealed class Listener : IMessageBoxListener
     {
@@ -39,6 +44,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void ThePopupTimerCompleteGoesToATimerListenerWithTheExtraText()
     {
         var (h, c) = Load();
@@ -54,8 +60,7 @@ public class MessageBoxTests
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -79,6 +84,7 @@ public class MessageBoxTests
     }
 
     [TearDown]
+    [GameData]
     public void Drop()
     {
         foreach (var e in errors ?? Array.Empty<object>()) TestContext.WriteLine("  error: " + e);
@@ -119,6 +125,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void ExitBoxOpensAndYesQuits()
     {
         var (h, c) = Load();
@@ -144,6 +151,7 @@ public class MessageBoxTests
     /// (no move, jump, cast or pickup key) and the attack channel (the action keys), each unless the box and every queued one
     /// have the setting that frees it (m_20c for the move channel, modaless for the attack channel).</summary>
     [Test]
+    [GameData]
     public void AShownBoxHoldsTheMoveAndAttackKeysAndGivesThemBack()
     {
         var (h, c) = Load();
@@ -160,6 +168,7 @@ public class MessageBoxTests
 
     /// <summary>A same-server field change closes nothing: the field load's UI call (UISceneEntity::vfunc_53) only forwards.</summary>
     [Test]
+    [GameData]
     public void ANewFieldKeepsTheShownBoxAndItsKeys()
     {
         var (h, c) = Load();
@@ -178,6 +187,7 @@ public class MessageBoxTests
     /// <summary>The scene changes (the state manager's switch, the game scene's OnLeave) close the shown box with the queue behind it.</summary>
     [TestCase(true)]
     [TestCase(false)]
+    [GameData]
     public void ASceneChangeClosesTheShownBoxAndTheQueue(bool stateChange)
     {
         var (h, c) = Load();
@@ -196,6 +206,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void ARefusedOrRepeatedFieldEnterKeepsTheShownBox()
     {
         var (h, c) = Load();
@@ -213,6 +224,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void ABoxThatIsNotBlockingAndModalessHoldsNoKey()
     {
         var (h, c) = Load();
@@ -226,6 +238,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void AModalessBoxStillHoldsTheMoveKeysAndANoBlockBoxStillHoldsTheActionKeys()
     {
         var (h, c) = Load();
@@ -244,6 +257,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void AReplacedBoxIsJudgedBeforeItJoinsTheQueueAndTheOldOneTakesTheKeysBackWhenItReturns()
     {
         var (h, c) = Load();
@@ -276,6 +290,7 @@ public class MessageBoxTests
     /// <summary>UICutSceneMovie::vfunc_13 (@0x14190f510) and OnMessage (@0x14190f980): Esc asks box 0x88c while the exit
     /// button shows and no box is up; only its first button runs Exit (the Trigger request); the button stays visible.</summary>
     [Test]
+    [GameData]
     public void EscAtACutSceneMovieAsksTheExitBoxAndOnlyYesSends()
     {
         var (h, c) = Load();
@@ -309,6 +324,7 @@ public class MessageBoxTests
     /// button. The pane's own m_exit shows once the movie plays; Esc (vfunc_13 @0x14190f510) and the button's onExit (vfunc_28
     /// @0x14190f840) ask box 0x88c; no sends nothing, yes sends the one Trigger request (Exit @0x141910220).</summary>
     [Test]
+    [GameData]
     public void EveryTriggerSwfMovieSkipsWithEscAndTheExitButton()
     {
         var cutPacks = CutSceneMovieSwfTests.Open();
@@ -348,6 +364,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void PricedSmartPushBoxHasARealNoButton()
     {
         // CSmartPush::vfunc_3 (smartpush.cpp:296-301): yes / no; only yes answers (FUN_140dcf800)
@@ -376,6 +393,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void WindowCloseConfirmsOutsideLoginAndQuitsOnYes()
     {
         // WindowService WM_CLOSE (windowservice.cpp:772-784): Login and Logo quit directly; Lobby/Create/Game confirm
@@ -422,6 +440,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void ListenerAnswerClosesAndTheQueuedBoxReturns()
     {
         var (h, c) = Load();
@@ -443,6 +462,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void SameTagIsNotOpenedTwice()
     {
         var (h, c) = Load();
@@ -453,6 +473,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void ResetBoxHasThreeButtonsAndKeysReachTheMovie()
     {
         var (h, c) = Load();
@@ -478,6 +499,7 @@ public class MessageBoxTests
     /// be answered with the button the handler takes as the OK, so the login again always follows.
     /// </summary>
     [Test]
+    [GameData]
     public void TheAlreadyLoginBoxAnswersItsOkToEveryKeyAndClick()
     {
         foreach (var how in new[] { "escape", "enter", "click" })
@@ -504,6 +526,7 @@ public class MessageBoxTests
     /// drawn while idle, so every way a name box goes away has to take the focus with it, or the keys stay held after it.
     /// </summary>
     [Test]
+    [GameData]
     public void EveryCloseOfANameBoxTakesItsFieldsFocus()
     {
         foreach (var how in new[] { "escape", "enter", "ok", "cancel", "clear", "replaced" })
@@ -540,6 +563,7 @@ public class MessageBoxTests
     /// "deletePC"), SetInput(2, "", 0, 0, 0), SetCheckbox0(BlockFormat(7), 0). OnMessage @0x1418eb540 splits the answer's
     /// tag into "deletePC" and the typed name.</summary>
     [Test]
+    [GameData]
     public void DeleteConfirmAnswersWithTheTypedName()
     {
         var (h, c) = Load();
@@ -564,6 +588,7 @@ public class MessageBoxTests
     /// "", 12, 0, 0) and a callback; the callback reads the name with GetInputText, an empty name gets UpdateErrorMessage
     /// and keeps the box (the callback returns false).</summary>
     [Test]
+    [GameData]
     public void NameBoxCallbackReadsTheInput()
     {
         var (h, c) = Load();
@@ -593,6 +618,7 @@ public class MessageBoxTests
     /// under the input and keeps the box, a name the checker refuses its message, a good one the request with the box's
     /// character id; any other button cancels.</summary>
     [Test]
+    [GameData]
     public void TheRenameBoxChecksTheNameThenSendsIt()
     {
         var (h, c) = Load();
@@ -642,6 +668,7 @@ public class MessageBoxTests
     /// cleared m_getFormatFunction and before main registers it (gfxmoviemain.cpp:106-114), so the translator's
     /// "$s_common_text_restrict" is not read and the set is null. The name box's maxChars of 12 still holds.</summary>
     [Test]
+    [GameData]
     public void NameBoxTakesAnyCharacter()
     {
         var (h, _) = Load(k => k == "$s_common_text_restrict" ? "0-9a-zA-Z" : k);
@@ -659,6 +686,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void PartyInviteRefusesOrShowsItsBoxAndAnswers()
     {
         var answers = new List<int>();
@@ -695,6 +723,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void GuildInviteShowsItsBoxAndAnswers()
     {
         var answers = new List<bool>();
@@ -738,6 +767,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void CoupleEmotionInviteShowsItsBoxAndAnswers()
     {
         // OnBuddyEmote mode 0 (networkservice.cpp:1124-1127) and HandleCoupleEmotionButton (uimessagebox.cpp:2273)
@@ -763,6 +793,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void RecallInviteShowsItsBoxAndAnswers()
     {
         // OnRecallUser (scenestategame.cpp:4733): mode 4 opens the confirm box of common 0x902 once; a second invite while one is
@@ -802,6 +833,7 @@ public class MessageBoxTests
     }
 
     [Test]
+    [GameData]
     public void TheStickerPackItemBoxYesUsesItsItem()
     {
         // ChatEmoticonAdd @0x140d1fba0: box 0x11 (itemNotify) with the item entry, tag use_function_item, yes / no 0x477 / 0x478;

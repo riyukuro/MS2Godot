@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// skill/&lt;nn&gt;/&lt;id&gt;.xml has &lt;level value&gt;&lt;upgrade level skillIDs skillLevels questIDs/&gt;, which
 /// <see cref="JobSkillData.LoadGms2Upgrade"/> reads into the KMS row's requireLevel, requireSkillIDs, requireSkillLevels and
 /// requireQuestID.</summary>
+[DataFixture]
 public class Gms2SkillRequirementTests
 {
     static JobTable Jobs(PackSet packs)
@@ -65,10 +66,11 @@ public class Gms2SkillRequirementTests
     /// quest of the picked levels are the same at every level that has them (one list per skill, as the KMS row).
     /// </summary>
     [Test]
+    [GameData("kms")]
     public void EveryGms2JobSkillHasTheKmsRequirement()
     {
-        using var gPacks = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
-        using var kPacks = new PackSet(RcGap.Data("MS2_DATA"));
+        using var gPacks = new PackSet(DataSets.DirOf("MS2_GMS2_DATA"));
+        using var kPacks = new PackSet(DataSets.Dir());
         var g = Jobs(gPacks);
         var k = Jobs(kPacks);
         int rows = 0, both = 0, same = 0, withReq = 0, gated = 0;
@@ -139,9 +141,10 @@ public class Gms2SkillRequirementTests
     /// <summary>A level-1 GMS2 archer: Arrow Barrage (upgrade level 16, Arrow Stream 3 and 10500011 1) and Eagle's Majesty
     /// (10500261: level 76 and quest 40002795) cannot take a point; with the old reader (no requirement) both could.</summary>
     [Test]
+    [GameData("gms2")]
     public void ALevelOneGms2ArcherCannotLevelAGatedSkill()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var tables = new GameTables(packs, "en");
         var t = tables.Skills;
         var js = new JobSystem(t);

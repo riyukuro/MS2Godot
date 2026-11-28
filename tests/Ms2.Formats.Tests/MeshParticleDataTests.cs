@@ -13,6 +13,7 @@ namespace Ms2.Formats.Tests;
 /// clone draw handles (MeshAlign: fixed normal and up, no rotation keys, rotations only with rotation axes). The masters
 /// hang under no node in the files, so the old loaders drew them where they stand in the file.
 /// </summary>
+[DataFixture]
 public class MeshParticleDataTests
 {
     static readonly string[] Archives = { "Resource/Model/Effect", "Resource/Model/Map", "Resource/Model/Npc", "Resource/Model/Item", "Resource/Model/Character" };
@@ -33,6 +34,7 @@ public class MeshParticleDataTests
     }
 
     [Test]
+    [GameData]
     public void MasterMeshesAreDrawnOnlyAsParticles()
     {
         var (packs, spec) = NifEnv.Open();

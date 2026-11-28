@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// RegisterItemUseFuncs table (unit_140d1ae30_itemfunctiondispatch.cpp:373). A name the table has goes to its own handler in
 /// UseItem; any other name is the plain use request (FUN_140a63880).
 /// </summary>
+[DataFixture]
 public class ItemFunctionSweepTests
 {
     /// <summary>RegisterItemUseFuncs' names, in its order.</summary>
@@ -49,10 +50,10 @@ public class ItemFunctionSweepTests
     }
 
     [Test]
+    [GameData]
     public void EveryItemFunctionOfTheDataIsCounted()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var items = new ItemDataTable(packs);
         var ids = ItemIds(packs);

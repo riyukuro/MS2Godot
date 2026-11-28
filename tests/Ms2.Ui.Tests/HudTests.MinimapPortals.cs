@@ -30,6 +30,7 @@ public partial class HudTests
     };
 
     [Test]
+    [GameData]
     public void MinimapMarksAreTheServerRegisteredPortals()
     {
         // WorldService::RegisterPortal ends with AddProxyObject (worldservice_1.cpp:9106-9110) and RemoveFieldObject with

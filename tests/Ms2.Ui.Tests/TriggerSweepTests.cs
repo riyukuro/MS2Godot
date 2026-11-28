@@ -12,6 +12,7 @@ namespace Ms2.Ui.Tests;
 /// list, so the headless sweep (res://tests/trigger_sweep.tscn) covers it. A new action or variant fails here until the list
 /// is regenerated. With MS2_SWEEP_OUT set it writes the uses per row there (uses-&lt;variable&gt;.tsv).
 /// </summary>
+[DataFixture]
 public class TriggerSweepTests
 {
     static readonly Dictionary<string, string> SplitAttr = TriggerSweepRoutes.Actions.Where(a => a.Split.Length > 0)
@@ -61,7 +62,7 @@ public class TriggerSweepTests
 
     static void EveryAction(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var unparsed = new List<string>();
         var rows = TriggerSweepRoutes.Actions.ToDictionary(a => (a.Raw, a.Split));
         var uses = new Dictionary<(string, string), int>();
@@ -91,17 +92,18 @@ public class TriggerSweepTests
         Assert.That(uses.Count, Is.GreaterThan(0));
     }
 
-    [Test] public void EveryKmsAction() => EveryAction("MS2_DATA");
-    [Test] public void EveryGms2Action() => EveryAction("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void EveryKmsAction() => EveryAction("MS2_DATA");
+    [Test] [GameData("gms2")] public void EveryGms2Action() => EveryAction("MS2_GMS2_DATA");
 
     /// <summary>A row neither data set uses is stale (the list is made from the uses of both).</summary>
     [Test]
+    [GameData("kms")]
     public void EveryRowIsUsedOnOneDataSet()
     {
         var used = new HashSet<(string, string)>();
         foreach (var variable in new[] { "MS2_DATA", "MS2_GMS2_DATA" })
         {
-            using var packs = new PackSet(variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable));
+            using var packs = new PackSet(variable == "MS2_DATA" ? RcGap.KmsData() : DataSets.DirOf(variable));
             var unparsed = new List<string>();
             foreach (var (_, doc) in Triggers(packs, unparsed))
                 foreach (var a in doc.Descendants("action")) used.Add(Key(a));

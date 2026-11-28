@@ -7,16 +7,17 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>CCharacterAbilityTable over the client's tables (needs MS2_DATA) and CCharacterAbilityManager's data.</summary>
+[DataFixture]
 public class CharacterAbilityTests
 {
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
         }
         return packs;
@@ -31,6 +32,7 @@ public class CharacterAbilityTests
     static XDocument Doc(string xml) => XDocument.Parse(xml);
 
     [Test]
+    [GameData]
     public void TableHasTheClientsCategoriesAndAbilities()
     {
         var t = Load();
@@ -94,6 +96,7 @@ public class CharacterAbilityTests
     }
 
     [Test]
+    [GameData]
     public void ALevelChangeBeforeTheMovieLoadsReadsTheHudsModel()
     {
         // UICharacterAbilityDialog::OnChangeMyLevel (@0x140f2b000, uicharacterabilitydialog.cpp:515-530) runs from the
@@ -129,6 +132,7 @@ public class CharacterAbilityTests
     }
 
     [Test]
+    [GameData]
     public void NewAbilityAtIsAnUnlearnedAbilityOfExactlyThatLevel()
     {
         var t = Load();

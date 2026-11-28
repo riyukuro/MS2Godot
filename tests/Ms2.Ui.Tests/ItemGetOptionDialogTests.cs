@@ -9,16 +9,18 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>UIItemGetOptionDialog (uiitemgetoptiondialog.cpp) over its movie (needs MS2_DATA): the load from the character's
 /// auto-loot options, the check boxes and the grade row, the features' hidden boxes, the OK's copy and save.</summary>
+[DataFixture]
 public class ItemGetOptionDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static void Packs()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
     }
@@ -41,6 +43,7 @@ public class ItemGetOptionDialogTests
     static bool Selected(UiHost h, string child) => Rt.ToBoolean(h.Get(h.Child(child), "selected"));
 
     [Test]
+    [GameData]
     public void TheBoxesAndTheGradeRowShowTheSavedOptions()
     {
         // OnLoadInit -> LoadOptions (mode 1: the character's), OnLoadComplete: SetSelected per box, the grade's row
@@ -54,6 +57,7 @@ public class ItemGetOptionDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheChecksAndTheRankEditACopyThatOkSavesIntoTheCharactersOptions()
     {
         var saved = new GameOption.AutoLoot();
@@ -73,6 +77,7 @@ public class ItemGetOptionDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheFeaturesHideThePetAndGemBoxesAndCnHidesMerat()
     {
         // vfunc_46: no 0x8d -> m_pet hidden and disabled; no 0x2e -> m_gemstone hidden; IsRegionCN -> m_merat hidden
@@ -83,6 +88,7 @@ public class ItemGetOptionDialogTests
     }
 
     [Test]
+    [GameData]
     public void PetModeLoadsTheDefaultsAndRaisesItsSend()
     {
         // mode 0: the pet info's flags (not in the port: the defaults), OK -> RequestPet 6 (raised)

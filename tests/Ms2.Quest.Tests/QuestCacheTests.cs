@@ -6,13 +6,14 @@ using NUnit.Framework;
 namespace Ms2.Quest.Tests;
 
 /// <summary>A quest table read back from its cache file is the parsed one: every field, and the functions wired over them.</summary>
+[DataFixture]
 public class QuestCacheTests
 {
     [Test]
+    [GameData]
     public void CachedTableEqualsTheParsedOne()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         var languages = new GameStrings(packs, "en").Languages;
         var off = new HashSet<string> { "LapentaFrontierQuest" };
@@ -40,10 +41,10 @@ public class QuestCacheTests
     }
     /// <summary>The field meta table, its map graph and the field missions read back from their files are the parsed ones.</summary>
     [Test]
+    [GameData]
     public void CachedFieldTablesEqualTheParsedOnes()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var parsedPacks = new PackSet(data);
         var languages = new GameStrings(parsedPacks, "en").Languages;
         var off = new HashSet<string> { "LapentaFrontierQuest" };

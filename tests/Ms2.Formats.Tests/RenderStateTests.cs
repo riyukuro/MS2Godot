@@ -7,6 +7,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>The render state a mesh inherits from the scene graph: NiZBufferProperty flags, the NiStencilProperty draw mode
 /// (the nearest property up the graph wins) and an NiSortAdjustNode's SORTING_OFF.</summary>
+[DataFixture]
 public class RenderStateTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -42,6 +43,7 @@ public class RenderStateTests
     /// <summary>The entrance arrow: the ground circle has its own z-buffer property 13 (test, no write); the chevrons under
     /// the SORTING_OFF node Dummy01 are unsorted.</summary>
     [Test]
+    [GameData]
     public void EntranceArrow()
     {
         var sc = Load("bg/common/eff_com_entrance_mark.nif");
@@ -57,6 +59,7 @@ public class RenderStateTests
     /// <summary>The member portal: the scene root's z-buffer property is 15, but every mesh sits under a node whose own 13
     /// (test, no write) replaces it; the meshes with the stencil property 19840 draw both faces (DRAW_BOTH), the rest keep the default.</summary>
     [Test]
+    [GameData]
     public void MemberPortal()
     {
         var sc = Load("bg/common/eff_com_portal_b.nif");
@@ -69,6 +72,7 @@ public class RenderStateTests
     /// <summary>The effect runtime draws the stencil property's draw mode (culling) only, not its stencil test: no effect NIF
     /// sets the stencil enable bit (bit 0 of the flags, NiStencilProperty.h ENABLE_MASK), so there is no test to draw.</summary>
     [Test]
+    [GameData]
     public void NoEffectEnablesStencil()
     {
         var (packs, spec) = NifEnv.Open();
@@ -99,6 +103,7 @@ public class RenderStateTests
     /// of them does; an NiStencilProperty with DRAW_BOTH on the node above the system turns the culling off. The system
     /// used to keep the default whatever its parents held.</summary>
     [Test]
+    [GameData]
     public void ParticleSystemsInheritTheDrawMode()
     {
         var (packs, spec) = NifEnv.Open();
@@ -122,12 +127,10 @@ public class RenderStateTests
     /// <summary>Every effect particle system's culled side is the draw mode of the nearest NiStencilProperty on it or above it
     /// (the default DRAW_CCW_OR_BOTH without one), as for meshes, on both data sets. The census: no system has one, so every system culls its
     /// back faces; the fixed-normal and per-particle-normal quads are the ones that can show their back.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EverySystemCullsAsItsInheritedDrawMode(string env)
+    [Test, GameData]
+    public void EverySystemCullsAsItsInheritedDrawMode()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         int files = 0, systems = 0, skipped = 0;
@@ -158,7 +161,7 @@ public class RenderStateTests
                 census[key] = census.GetValueOrDefault(key) + 1;
             }
         }
-        TestContext.Progress.WriteLine($"{env}: effect NIFs {files} ({skipped} unreadable), particle systems {systems}");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: effect NIFs {files} ({skipped} unreadable), particle systems {systems}");
         foreach (var (k, v) in census) TestContext.Progress.WriteLine($"  {v,6} {k}");
         Assert.That(files, Is.GreaterThan(1000));
         Assert.That(systems, Is.GreaterThan(10000));
@@ -177,6 +180,7 @@ public class RenderStateTests
     /// <summary>Field meshes carry the stencil draw mode too: the cubric fence (alpha-tested bars) and the town square's floor
     /// pattern draw both faces; the floor lamp keeps its post one-sided and only its light cones two-sided.</summary>
     [Test]
+    [GameData]
     public void FieldMeshesDrawBothFaces()
     {
         var (packs, spec) = NifEnv.Open();
@@ -194,6 +198,7 @@ public class RenderStateTests
     /// the reference as threshold / 255 (D3D11ShaderConstantMap.cpp:3690-3700) and clips at or below it for TEST_GREATER (:3660-3663),
     /// so a faint pixel stays. A zero threshold used to fall back to a 0.5 reference, which cut the glass to its glare's centre.</summary>
     [Test]
+    [GameData]
     public void GlassTestsGreaterThanZero()
     {
         var (packs, spec) = NifEnv.Open();
@@ -230,6 +235,7 @@ public class RenderStateTests
     /// alpha-tests them (NiStandardMaterialDescriptor.cpp:665-672), so their faint pixels are drawn and blended. The port used to
     /// cut them below 0.5. A field decal with the flag set still tests, the same in its glow pass.</summary>
     [Test]
+    [GameData]
     public void UntestedBlendedMeshesKeepTheirFaintPixels()
     {
         var (packs, spec) = NifEnv.Open();

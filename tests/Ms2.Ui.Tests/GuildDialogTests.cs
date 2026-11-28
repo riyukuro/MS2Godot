@@ -12,16 +12,19 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The guild dialog's movie pages (needs MS2_DATA): the accept page's request rows, a page of 7 at 0, 7 and 8
 /// requests (FUN_14196da70).</summary>
+[DataFixture]
 public class GuildDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GuildDialogController Load(GuildBook book, Func<string, string> translate = null)
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
         tables ??= new GameTables(packs, "en");
@@ -52,11 +55,10 @@ public class GuildDialogTests
     /// <summary>InitializeGuildDialog outside a guild on each data set: the KMS client calls setupCategory(false) (@0x14196b2b9), the
     /// GMS2 client does not (its movie's configUI calls setupCategory() itself); the open leaves no runtime error and the category bar
     /// holds its tabs. On the GMS2 movie the KMS call is the "setupCategory is not a function" error.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void OpeningOutsideAGuildRunsTheCategorySetupOfItsOwnClient(string variable)
+    [Test, GameData]
+    public void OpeningOutsideAGuildRunsTheCategorySetupOfItsOwnClient()
     {
-        var p = TestData.Packs(RcGap.Data(variable));
+        var p = TestData.Packs(RcGap.Data(DataSets.Var));
         var movies = TestData.Movies(p);
         var t = new GameTables(p, "en");
         var c = new GuildDialogController(new GuildBook { Common = id => $"c{id:x}", CommonByKey = k => k, PlayerName = () => "Ma" })
@@ -77,7 +79,7 @@ public class GuildDialogTests
         // The movie picks the call: the KMS movie's setupCategory takes the flag, the GMS2 movie's none. Nothing here names a
         // session, so a KMS server with GMS2 data (or the reverse) calls what the loaded movie has.
         Assert.That(c.MovieTakesCategoryFlag, Is.EqualTo(LobbyFeatures.LocaleOf(p) != "NA"));
-        if (variable == "MS2_GMS2_DATA") Assert.That(c.MovieTakesCategoryFlag, Is.False);
+        if (DataSets.Var == "MS2_GMS2_DATA") Assert.That(c.MovieTakesCategoryFlag, Is.False);
         for (int i = 0; i < 5; i++) pl.Tick();
         Assert.That(rt.Errors, Is.Empty);
         Assert.That(h.Child("m_category") is { } bar ? h.Get(h.Get(bar, "dataProvider"), "length") : null, Is.GreaterThan(0));
@@ -169,6 +171,7 @@ public class GuildDialogTests
 
     /// <summary>UpdateSkillInfo's inputs are whole seconds, so it pushes once a second and a rebuild waits for the next one.</summary>
     [Test]
+    [GameData]
     public void TheSkillInfoUpdateRunsOncePerServerSecond()
     {
         var b = InGuild();
@@ -197,6 +200,7 @@ public class GuildDialogTests
     /// <summary>CreateSkillPage / CreateMemberSkillPage (@0x14196a590, @0x14196a640): the pages are made on the category, the fund texts
     /// come from the guild fund and the player's mesos, and HideAllPages hides them. The rows go to the AS3 page, which this does not read.</summary>
     [Test]
+    [GameData]
     public void TheSkillCategoriesMakeTheSkillPagesWithTheirFunds()
     {
         var b = InGuild();
@@ -231,6 +235,7 @@ public class GuildDialogTests
     /// <summary>CreateEventPage / FUN_141970900 / PurgeExpiredRequests (@0x14196a6f0, @0x141970900, @0x1419760c0): the page is made on the category,
     /// each open custom event waits 30 seconds after its time, and once the tick passes the rows are rebuilt.</summary>
     [Test]
+    [GameData]
     public void TheEventCategoryMakesThePageAndRebuildsTheRowsWhenAnOpenEventExpires()
     {
         var b = InGuild();
@@ -259,6 +264,7 @@ public class GuildDialogTests
 
     /// <summary>FUN_141970900: a row whose custom event or field is missing ends the build (no buildGuildEvent, no later row).</summary>
     [Test]
+    [GameData]
     public void AnEventWithoutACustomEventOrAFieldEndsTheBuild()
     {
         var b = InGuild();
@@ -285,6 +291,7 @@ public class GuildDialogTests
     /// <summary>FUN_141970900: the row's name is string table 3 of the map code, its description table 0x26 of the event id, the open event is
     /// state 1 and tagged open (a swap of the two tables, or of the state, fails).</summary>
     [Test]
+    [GameData]
     public void TheRowsTakeTheirNameFromTable3AndTheirDescriptionFromTable38()
     {
         var b = InGuild();
@@ -306,6 +313,7 @@ public class GuildDialogTests
 
     /// <summary>FUN_141970900: both custom events exist and the field of event 1 is unknown: the field is asked once and no row is built.</summary>
     [Test]
+    [GameData]
     public void AnUnknownFieldEndsTheBuildAfterOneAskAndWithoutTheInvoke()
     {
         var b = InGuild();
@@ -325,6 +333,7 @@ public class GuildDialogTests
 
     /// <summary>PurgeExpiredRequests: the row expires when the tick passes it; at exactly the expire tick (strict less-than) nothing is rebuilt.</summary>
     [Test]
+    [GameData]
     public void ATickExactlyAtTheExpireTimeRebuildsNothing()
     {
         var b = InGuild();
@@ -346,6 +355,7 @@ public class GuildDialogTests
 
     /// <summary>The vs game modes 0x76 and 0x77 reach the open dialog's UpdateEventButtons (FUN_141968140): the button follows the registration.</summary>
     [Test]
+    [GameData]
     public void TheVsGameModesUpdateTheOpenDialogsButtons()
     {
         var b = InGuild();
@@ -364,6 +374,7 @@ public class GuildDialogTests
     /// <summary>UpdateEventButtons (@0x1419761f0) and the click handlers (@0x141976380, @0x1419763d0): both hidden without feature 0x78; else the
     /// register button, or the unregister button once registered; each click sends its mode.</summary>
     [Test]
+    [GameData]
     public void TheEventButtonsFollowTheFeatureAndTheRegistrationAndSendTheirModes()
     {
         var b = InGuild();
@@ -392,6 +403,7 @@ public class GuildDialogTests
     /// <summary>The data's guild events (guildevent.xml): each one has a map name (string table 3), a description (table 0x26) and a field
     /// capacity, so the page's rows build whole.</summary>
     [Test]
+    [GameData]
     public void TheDataGuildEventsHaveNamesDescriptionsAndFields()
     {
         Load(InGuild());
@@ -409,6 +421,7 @@ public class GuildDialogTests
     /// <summary>CreateManagePage (@0x14196a1b0): the page is made on the category and hidden by the other categories. The rows it gets
     /// (grades, members) go to the AS3 page, which this does not read.</summary>
     [Test]
+    [GameData]
     public void TheManagerCategoryMakesThePageAndTheOthersHideIt()
     {
         var b = InGuild();
@@ -443,6 +456,7 @@ public class GuildDialogTests
     /// <summary>CreateHousePage / FUN_141971490 / FUN_141971ac0: the page is made on the category, hidden by the others, and does nothing
     /// without feature 0x5b.</summary>
     [Test]
+    [GameData]
     public void TheHouseCategoryMakesThePageAndTheOthersHideItAndNoFeatureDoesNothing()
     {
         var (c, npc, fac) = HousePage(InGuild());
@@ -460,6 +474,7 @@ public class GuildDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheFacilityRowsPairTheNamesFromTable0x37()
     {
         var (c, _, fac) = HousePage(InGuild());
@@ -472,6 +487,7 @@ public class GuildDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheNpcRowsHoldTheNextLevelsConditionsAndTheMasterRuleAndMaxAtTheTop()
     {
         var b = InGuild();
@@ -495,6 +511,7 @@ public class GuildDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnlyTheMasterCanUpgradeAnNpc()
     {
         var b = InGuild();
@@ -506,6 +523,7 @@ public class GuildDialogTests
     }
 
     [Test]
+    [GameData]
     public void ALowGuildOrHouseLevelBlocksTheUpgrade()
     {
         var b = InGuild();
@@ -569,6 +587,7 @@ public class GuildDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheAttendBackgroundFollowsCanAttendAndTheDonateClickShowsThePopupOrTheMaxBox()
     {
         const long now = 1_795_262_400;
@@ -598,6 +617,7 @@ public class GuildDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheGradeEditSendsTheChangedGradesAndBoxesTheRefusedNames()
     {
         // OnChangeGrade (uiguilddialog.cpp:931): an unchanged grade is skipped, a refused name is a line of 0x423 in the
@@ -634,6 +654,7 @@ public class GuildDialogTests
     static GuildJoinRequestForGuild Request(long id) => new() { Id = id, GuildId = 7, CharId = 13, Name = $"bo{id}", Job = 200, Level = 20 };
 
     [Test]
+    [GameData]
     public void TheAcceptPagePagesSevenRequests()
     {
         var b = InGuild();
@@ -669,6 +690,7 @@ public class GuildDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheMemberCallsOpenTheirBoxesAndTheAnswersSend() {
         var b = InGuild();
         b.Info.Members.Add(new GuildMember { Mode = 3, Grade = 1, Name = "Bo", CharId = 13, Level = 20, Triple = (0, 0, 0) });
@@ -742,6 +764,7 @@ public class GuildDialogTests
     /// <summary>CreateStoragePage / UpdateStorageHistory: the Storage category makes the page, the others hide it, the history shows newest
     /// first and only the last 7 days, with the item in its grade colour.</summary>
     [Test]
+    [GameData]
     public void TheStorageHistoryListsTheLast7DaysNewestFirst()
     {
         var b = InGuild();
@@ -785,6 +808,7 @@ public class GuildDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheStorageHistoryDoesNothingWithoutThePage()
     {
         var b = InGuild();
@@ -795,6 +819,7 @@ public class GuildDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheStorageCallbacksSendTheGiftAndAskForTheHistory()
     {
         var sent = new List<IOutPacket>(); var b = InGuild(); b.Send = sent.Add;
@@ -826,6 +851,7 @@ public class GuildDialogTests
     /// <summary>CreateRaidPage / UpdateRaidScore / FUN_141973220: the Raid category makes the page, the score text has the member's and the
     /// guild's totals, the history a row per raid of the table (ids ascending) saying whether the member cleared it.</summary>
     [Test]
+    [GameData]
     public void TheRaidPageShowsTheScoreAndOneHistoryRowPerRaid()
     {
         var b = InGuild();
@@ -847,6 +873,7 @@ public class GuildDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheRaidResetPacketUpdatesTheOpenPageAndNothingWithoutIt()
     {
         var b = InGuild();
@@ -893,6 +920,7 @@ public class GuildDialogTests
     /// only while the championship is open; the season's name and period, the belonging guild, the grade of the score with the share to the next
     /// grade, the result and the member's participation fill the page.</summary>
     [Test]
+    [GameData]
     public void TheChampionShipPageShowsTheSeasonTheGradeTheShareAndTheResult()
     {
         var (c, b, rating, _, _) = ChampionPage();
@@ -915,6 +943,7 @@ public class GuildDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheChampionShipPagesAreNotMadeWhileTheChampionshipIsNotOpen()
     {
         var (c, b, rating, _, _) = ChampionPage(open: false);
@@ -935,6 +964,7 @@ public class GuildDialogTests
     /// <summary>FillPvpHistoryRow (@0x141977b70, :3301): the local guild's battle on the left, another guild's mirrored; the time is days, hours,
     /// minutes since; no round fought is a "no fight" row, a loss when the result flag is 1.</summary>
     [Test]
+    [GameData]
     public void TheBattleRowsPutTheLocalGuildOnTheLeftAndMirrorTheOthers()
     {
         var (c, b, _, battles, _) = ChampionPage();
@@ -956,6 +986,7 @@ public class GuildDialogTests
 
     /// <summary>FUN_141974640 / FillPvpSeasonHistoryRow (@0x141974640, @0x141978bb0): a row per finished season, newest first, and the summed result.</summary>
     [Test]
+    [GameData]
     public void TheSeasonRowsListTheFinishedSeasonsAndSumTheirResults()
     {
         var (c, b, _, _, seasons) = ChampionPage();
@@ -982,6 +1013,7 @@ public class GuildDialogTests
     /// (m_guildLevelText and the gauge, 296 wide at a full level) and FUN_14196e2c0 the Info page's m_guildCommonPurseText and the
     /// skill page's m_guildFund / m_guildEventFund. A level change also redraws the skill page (FUN_14196e590).</summary>
     [Test]
+    [GameData]
     public void TheExpAndFundPacketsRedrawTheOpenDialog()
     {
         var b = InGuild();
@@ -1026,6 +1058,7 @@ public class GuildDialogTests
     /// FUN_141029590's path, OnPacketGradeUpdated (0x1d) RefreshMembersOfGrade (SetGradeInfo and the grade's rows), OnPacketMemberExpelled
     /// (0x14) the guild skill page, OnPacketMemberContribution (0x24) of the player UpdateAttendBackground. Closed, none of them runs.</summary>
     [Test]
+    [GameData]
     public void TheUnreadModesRedrawTheOpenDialog()
     {
         var b = InGuild();

@@ -16,14 +16,13 @@ namespace Ms2.Ui.Tests;
 /// Image pack lacks gives an empty map that is not forced.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class MinimapForceMinimizeSweepTests
 {
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryFieldsMinimapIsForcedMinimizedAsInTheClient(string variable)
+    [Test, GameData]
+    public void EveryFieldsMinimapIsForcedMinimizedAsInTheClient()
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var rows = new SortedDictionary<int, XElement>();
         foreach (var fd in FieldData.Document(packs).Root!.Elements("fieldData"))
@@ -59,7 +58,7 @@ public class MinimapForceMinimizeSweepTests
             if (c.ForceMinimize != want)
                 problems.Add($"field {id} ({xblock}): forced {c.ForceMinimize}, the client {want} (minimap block {block != null}, image \"{name}\", minimapInvisible {inv})");
         }
-        TestContext.Progress.WriteLine($"{variable}: {rows.Count} fields, {forced} forced minimized, {shown} not; no mapxblock {noFile}, " +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {rows.Count} fields, {forced} forced minimized, {shown} not; no mapxblock {noFile}, " +
             $"no minimap block {noBlock}, empty image name {emptyName}, named image not in the pack {missingImage}, minimapInvisible {invisible} " +
             $"({onlyInvisible.Count} with an image: {string.Join(" ", onlyInvisible)}); {problems.Count} differences");
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(60)));

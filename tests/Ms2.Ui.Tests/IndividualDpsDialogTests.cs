@@ -10,16 +10,19 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The personal damage meter on its movie (needs MS2_DATA): the record added on load, the nine modes, the reset and close calls,
 /// the 100 ms refresh and the close when the option stops holding (uiindividualdpsdialog.cpp). No test asserts a language-specific string.</summary>
+[DataFixture]
 public class IndividualDpsDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static void Open(UiController c)
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
         tables ??= new GameTables(packs, "en");
@@ -53,6 +56,7 @@ public class IndividualDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheOpenStartsTheGroupAddsTheOwnRecordAndWritesTheTitleAndTheTime()
     {
         var e = new Env();
@@ -64,6 +68,7 @@ public class IndividualDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void WithoutALocalPlayerTheOpenDoesNothingMore()
     {
         var e = new Env { Self = 0 };
@@ -73,6 +78,7 @@ public class IndividualDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheMeterTextIsTheRecordManagersValueOfTheOwnRecordInTheMode()
     {
         var e = new Env();
@@ -90,6 +96,7 @@ public class IndividualDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheModeCyclesThroughNineAndBackToZeroAndRetitles()
     {
         var e = new Env();
@@ -105,6 +112,7 @@ public class IndividualDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnResetRestartsTheGroup()
     {
         var e = new Env();
@@ -115,6 +123,7 @@ public class IndividualDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnCloseDialogClearsTheOptionStopsTheGroupAndCloses()
     {
         var e = new Env();
@@ -125,6 +134,7 @@ public class IndividualDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheOptionsCloseKeepsTheGroupRunningAndTheOptionAsItIs()
     {
         var e = new Env();
@@ -134,6 +144,7 @@ public class IndividualDpsDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheFrameUpdateRefreshesEveryHundredMillisecondsAndClosesWhenTheMeterIsOff()
     {
         var e = new Env();

@@ -13,42 +13,32 @@ namespace Ms2.Ui.Tests;
 /// restored data (MS2_DATA) and the GMS2 data (MS2_GMS2_DATA): the event buttons, the 28 gift slots, the pay and use-point buttons, the
 /// requests it sends and the cases it refuses. The window is new (it had no controller), so these do not compile on the old code.
 /// </summary>
+[DataFixture]
 public class AttendGiftDialogTests
 {
     const long Now = 1_700_000_000;
     // Items every data set has: a consumable, an equipment piece and a pet item (itemdata/002, /110, /600).
     const int Potion = 20000004, Pet = 60000001;
 
-    static PackSet packs;
-    static MovieSource src;
-    static PackSet gms2Packs;
-    static MovieSource gms2Src;
+    static readonly PerDataSet<(PackSet, MovieSource)> dataBySet = new();
 
-    // The tables of each data set, built on first use and shared by this fixture's tests (they run one after another on one
-    // thread; nothing changes a GameTables after it is built): 160 opens of the window read the same rows.
+    // The tables of each data set, built on first use and shared by this fixture's tests (nothing changes a GameTables after it
+    // is built; the two data sets' fixtures may run at once, hence the lock): 160 opens of the window read the same rows.
     static readonly Dictionary<PackSet, GameTables> tables = new();
-    static GameTables Tables(PackSet packs) => tables.TryGetValue(packs, out var t) ? t : tables[packs] = new GameTables(packs, "en");
-
-    static (PackSet, MovieSource) Restored()
+    static GameTables Tables(PackSet packs)
     {
-        if (packs == null)
-        {
-            var d = RcGap.Data("MS2_DATA");
-            packs = TestData.Packs(d);
-            src = TestData.Movies(packs);
-        }
-        return (packs, src);
+        lock (tables) return tables.TryGetValue(packs, out var t) ? t : tables[packs] = new GameTables(packs, "en");
     }
 
-    static (PackSet, MovieSource) Gms2()
+    /// <summary>The running data set's packs and movies, read once per set.</summary>
+    static (PackSet, MovieSource) SetData()
     {
-        if (gms2Packs == null)
+        if (dataBySet.Value.Item1 == null)
         {
-            var p = TestData.Packs(RcGap.Data("MS2_GMS2_DATA"));
-            gms2Src = TestData.Movies(p);
-            gms2Packs = p;
+            var p = TestData.Packs(DataSets.Dir());
+            dataBySet.Value = (p, TestData.Movies(p));
         }
-        return (gms2Packs, gms2Src);
+        return dataBySet.Value;
     }
 
     static AttendGiftEvent Event(int id, byte payType = 0, int maxPay = 0, bool usePoints = true, byte kind = 0, long begin = 1_699_000_000,
@@ -120,13 +110,13 @@ public class AttendGiftDialogTests
         return r;
     }
 
+    /// <summary>The case of the data set whose fixture is being built (Restore: the restored KMS data, Gms2: the GMS2 data).</summary>
     static IEnumerable<TestCaseData> Sets()
     {
-        yield return new TestCaseData("restore").SetName("Restore");
-        yield return new TestCaseData("gms2").SetName("Gms2");
+        yield return DataSets.Name == "kms" ? new TestCaseData("restore").SetName("Restore") : new TestCaseData("gms2").SetName("Gms2");
     }
 
-    static (PackSet, MovieSource) Data(string set) => set == "restore" ? Restored() : Gms2();
+    static (PackSet, MovieSource) Data(string set) => SetData();
 
     static AttendGiftEvent Standard(int id = 1, byte payType = 1, int maxPay = 3, int gifts = 5, bool usePoints = true, string desc = "d", int coupon = 0) =>
         Event(id, payType, maxPay, usePoints, 0, desc: desc, coupon: coupon, cost: 1000,
@@ -135,6 +125,7 @@ public class AttendGiftDialogTests
     static GameEventVariable V(int type, int id, int value) => new(type, id, value.ToString(), Now + 1000);
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheWindowLoadsAndShowsTheEventsGiftsInTheirSlots(string set)
     {
         var data = Data(set);
@@ -156,6 +147,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheDaysBeforeTheNextAttendanceAreDarkenedAndCheckedAndTheNextOneIsBordered(string set)
     {
         var data = Data(set);
@@ -177,6 +169,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void MoreGiftsThanSlotsFillOnlyTheTwentyEightAndTheListReadsTheCountAsText(string set)
     {
         var r = Open(Data(set), new[] { Standard(1, gifts: 30) });
@@ -186,6 +179,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheEventButtonsShowTheActiveEventsAndAClickSelectsOne(string set)
     {
         var r = Open(Data(set), new[] { Standard(1), Standard(2, payType: 2), Standard(3, usePoints: false), Standard(4) });
@@ -203,6 +197,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void ThePayButtonFollowsThePayTypeAndTheUsePointButtonThePoints(string set)
     {
         var data = Data(set);
@@ -227,6 +222,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheUsePointButtonAsksForTheShownEventAndTheOpenFlagAsksForTheWindow(string set)
     {
         var data = Data(set);
@@ -238,6 +234,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void APayClickWithEveryDayAttendedOrEveryEarlyParticipationUsedGivesAPlainBoxAndSendsNothing(string set)
     {
         var data = Data(set);
@@ -254,6 +251,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void APayClickWithNoPayTypeOrNoEventDoesNothing(string set)
     {
         var data = Data(set);
@@ -269,6 +267,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheMesoPayAsksFirstAndOnlyYesSendsTheEarlyParticipationWithTheCouponWhenChecked(string set)
     {
         var r = Open(Data(set), new[] { Standard(170042, payType: 1, maxPay: 3, gifts: 6, coupon: Potion) });
@@ -290,6 +289,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheMeratPaySendsModeThreeBeforeTheBoxAndTheCouponIsOffWithoutTheItem(string set)
     {
         var r = Open(Data(set), new[] { Standard(1, payType: 2, maxPay: 3, gifts: 6, coupon: Potion) });
@@ -302,6 +302,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheDetailButtonOpensTheDescriptionOnlyForAnEventThatHasOne(string set)
     {
         var data = Data(set);
@@ -314,6 +315,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheRightClickPreviewNeedsTheActionKeyAHudAndAnItem(string set)
     {
         var r = Open(Data(set), new[] { Standard(1, gifts: 2) });
@@ -333,6 +335,7 @@ public class AttendGiftDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void AnEventThatEndsWhileOpenClosesTheWindowAndAStartedOneAddsItsButton(string set)
     {
         var r = Open(Data(set), new[] { Standard(1) });
@@ -349,6 +352,7 @@ public class AttendGiftDialogTests
     /// <summary>The whole list of what the window varies by: the pay type (0..3) x the kind (0..3) x uses points x the gift count (0..30),
     /// each with and without the character's own days: the window loads, shows at most 28 slots, and sends nothing by itself.</summary>
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void EveryPayTypeKindAndGiftCountLoadsWithoutSendingAnything(string set)
     {
         var data = Data(set);
@@ -372,6 +376,7 @@ public class AttendGiftDialogTests
 
     /// <summary>Every string the window and its error notices read exists in both data sets' common table (each a non-empty text).</summary>
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void EveryStringTheWindowReadsExists(string set)
     {
         var model = new UiModel(Tables(Data(set).Item1));

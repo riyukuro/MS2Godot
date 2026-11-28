@@ -7,6 +7,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>RoomStageDungeonCli (roomstagedungeoncli.cpp) and DungeonMissionCli (dungeonmissioncli.cpp): the packet modes and the stage's questions. No test needs data and none asserts a language-specific string.</summary>
+[DataFixture]
 public class RoomStageDungeonCliTests
 {
     static DungeonMissionTable Missions() => new(XElement.Parse(
@@ -131,11 +132,11 @@ public class RoomStageDungeonCliTests
     }
 
     [Test]
+    [GameData]
     public void EveryMissionOfEveryRoomHasAClientClass()
     {
         // The whole list: DungeonMissionCli.Create (@0x140b1dd30) gives null for a type the client has no class of, and the stage's packet list stops there.
-        var d = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !System.IO.Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new Ms2.Formats.Pack.PackSet(d);
         var missions = new DungeonMissionTable(packs);
         var rooms = new DungeonRoomTable(packs, new Ms2.Formats.World.ClientConstants(System.Array.Empty<KeyValuePair<string, string>>()));

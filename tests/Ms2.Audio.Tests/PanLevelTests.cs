@@ -11,13 +11,15 @@ namespace Ms2.Audio.Tests;
 /// 0x180010de0 and the stereo mix of a 3D voice), checked against the FMOD probe's renders of the same events: the meso
 /// pickup (Item/09200002) at 30 to 900 to the left and at 600 from nine directions.
 /// </summary>
+[DataFixture]
 public class PanLevelTests
 {
     /// <summary>Every EPRP point's shape: the Bezier (smoothstep) curve or a straight line, nothing else; and every 3D curve
     /// keeps its points' shapes. The KMS data comes in two builds of the event project: 742 curve points (the live client's
     /// and the restored data) and 737 (the dev data's project, 60 bytes shorter: five 12-byte points); GMS2 has 737.</summary>
-    [TestCase("MS2_DATA", new[] { 742, 737 }, 14)]
-    [TestCase("MS2_GMS2_DATA", new[] { 737 }, 14)]
+    [DataCase("MS2_DATA", new[] { 742, 737 }, 14)]
+    [DataCase("MS2_GMS2_DATA", new[] { 737 }, 14)]
+    [GameData]
     public void EveryPointIsACurveOrALine(string variable, int[] curve, int linear)
     {
         var fev = Fev(variable);
@@ -53,11 +55,10 @@ public class PanLevelTests
     /// 0.147; the smoothstep gives the render within 0.001 at every distance. The render's left / right is 1 / (1 - L) at
     /// each distance too (200 1.149, 300 1.483, 400 1.949, 600 2.095).
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void MesoPickupFallsOffLikeFmod(string variable)
+    [Test, GameData]
+    public void MesoPickupFallsOffLikeFmod()
     {
-        var c = Event(variable, "Item", "09200002");
+        var c = Event(DataSets.Var, "Item", "09200002");
         float g30 = c.GainAt(30);
         (float d, float gain, float ratio)[] render =
         {
@@ -74,11 +75,10 @@ public class PanLevelTests
     /// <summary>The meso pickup's pan level: 2D up to 73.7, 0.523 at 461.9 and on (its envelope), so its stereo spread is
     /// about 1.15 : 1 at 200 and 2.1 : 1 at the side past 462, where Godot's default strength put out 1.34 : 1 at every
     /// distance (the issue's "strange" pickup: 2 : 1 at 200 on the old listener).</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void MesoPickupPansLikeFmod(string variable)
+    [Test, GameData]
+    public void MesoPickupPansLikeFmod()
     {
-        var c = Event(variable, "Item", "09200002");
+        var c = Event(DataSets.Var, "Item", "09200002");
         TestContext.Out.WriteLine(c.ToString());
         Assert.That(c.PanLevelAt(30), Is.EqualTo(0f).Within(1e-4f));
         Assert.That(c.PanLevelAt(600), Is.EqualTo(0.523f).Within(0.002f));
@@ -133,13 +133,12 @@ public class PanLevelTests
     /// channels, no cross-feed), from the recorded side table. Its power per ear is FMOD's within 0.5 dB and its near / far
     /// within 3%, at the render's correlation and at each of the event's two waves' own (0.146, 0.352); the mono mapping put out 1.3 dB under FMOD at 1000 with a near / far of 1.81 for FMOD's 2.20.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void StereoAmbientPansLikeFmod(string variable)
+    [Test, GameData]
+    public void StereoAmbientPansLikeFmod()
     {
         // FMOD's coefficients are of the mix, not of the content: each of the event's waves (the event picks one at random)
         // is checked with its own channel correlation, and the render's 0.318
-        var lib = SoundLibrary.Shared(Path.Combine(DataDir(variable), "Sound"));
+        var lib = SoundLibrary.Shared(Path.Combine(DataDir(DataSets.Var), "Sound"));
         var ev = lib.Fev.AllEvents.First(e => e.FullPath == "MS2Sound/Sound/AMB/11100001");
         var c = ev.Rolloff;
         Assert.That(c, Is.Not.Null);
@@ -218,8 +217,9 @@ public class PanLevelTests
 
     /// <summary>The 3D curve events with a stereo wave (all its waves, or some: mixed), on both regions; the GMS2 data lacks
     /// the voice banks' waves, so its count is of the waves it has.</summary>
-    [TestCase("MS2_DATA", 5905, 536, 7)]
-    [TestCase("MS2_GMS2_DATA", 5733, 446, 7)]
+    [DataCase("MS2_DATA", 5905, 536, 7)]
+    [DataCase("MS2_GMS2_DATA", 5733, 446, 7)]
+    [GameData]
     public void StereoCurveEventsAreCounted(string variable, int curves, int stereo, int mixed)
     {
         var lib = SoundLibrary.Shared(Path.Combine(DataDir(variable), "Sound"));
@@ -249,8 +249,9 @@ public class PanLevelTests
     /// are past 2 : 1 (up to 5.55 : 1, Object_Key_A3; all at pan levels up to 0.49), so the gain takes each clip's own
     /// channel powers and the side the sound is on (<see cref="LopsidedStereoKeepsFmodsPowerOnEitherSide"/>).
     /// </summary>
-    [TestCase("MS2_DATA", 9)]
-    [TestCase("MS2_GMS2_DATA", 8)]
+    [DataCase("MS2_DATA", 9)]
+    [DataCase("MS2_GMS2_DATA", 8)]
+    [GameData]
     public void StereoWavesPastTwoToOne(string variable, int lopsided)
     {
         var lib = SoundLibrary.Shared(Path.Combine(DataDir(variable), "Sound"));
@@ -447,7 +448,6 @@ public class PanLevelTests
 
     static readonly Dictionary<string, FevProject> loaded = new();
 
-    /// <summary>The data a case names (DistanceRolloffTests.DataOf: MS2_KMS_DATA stands in when MS2_DATA is the GMS2 data).</summary>
     /// <summary>The bank's project of a region's data (<see cref="DataDir"/>), loaded once.</summary>
     internal static FevProject Fev(string variable)
     {
@@ -455,18 +455,12 @@ public class PanLevelTests
         lock (loaded) return loaded.TryGetValue(f, out var p) ? p : loaded[f] = FevProject.Load(f);
     }
 
-    /// <summary>The data folder of <paramref name="variable"/> holding Sound/MS2Sound.fev (MS2_DATA's KMS one when MS2_DATA
-    /// is the GMS2 data); the test is ignored without one.</summary>
+    /// <summary>The data folder of <paramref name="variable"/> (the running data set's) holding Sound/MS2Sound.fev; the test is
+    /// ignored without one.</summary>
     internal static string DataDir(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (variable == "MS2_DATA" && !string.IsNullOrEmpty(d) && Environment.GetEnvironmentVariable("MS2_GMS2_DATA") is { Length: > 0 } gms2
-            && Path.GetFullPath(gms2).TrimEnd('/') == Path.GetFullPath(d).TrimEnd('/'))
-        {
-            d = Environment.GetEnvironmentVariable("MS2_KMS_DATA");
-            if (string.IsNullOrEmpty(d)) Assert.Ignore("MS2_DATA is the GMS2 data and MS2_KMS_DATA is not set");
-        }
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        Assert.That(variable, Is.EqualTo(DataSets.Var), "a case runs on the data set it names");
+        var d = DataSets.Dir();
         var f = Path.Combine(d, "Sound", "MS2Sound.fev");
         if (!File.Exists(f)) Assert.Ignore($"{variable} has no Sound/MS2Sound.fev");
         return d;
@@ -579,11 +573,10 @@ public class PanLevelTests
     /// degrees in the listener's plane gives FMOD's share within 0.003 (Godot's recording 0.6917); without the scale it was
     /// 0.7237, over-panned by 0.034.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void ElevatedSoundSharesAsFmodsRender(string variable)
+    [Test, GameData]
+    public void ElevatedSoundSharesAsFmodsRender()
     {
-        var c = Event(variable, "Item", "09200002");
+        var c = Event(DataSets.Var, "Item", "09200002");
         var eye = new Vector3(10, 120, -40);
         Assert.That(Player3DOutput.PanBasis(Vector3.UnitX, out var r, out var u, out _), Is.True);
         var flat = new Vector3(MathF.Sqrt(0.5f), 0, -MathF.Sqrt(0.5f));   // 45 degrees right of the level facing (-Z)

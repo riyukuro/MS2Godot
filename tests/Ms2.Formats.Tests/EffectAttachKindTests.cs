@@ -6,6 +6,7 @@ namespace Ms2.Formats.Tests;
 /// <summary>
 /// The attach type CNifEffect::vfunc_3 switches on (nifeffectparam.cpp:717): ParseAttachType (:275) and attachToNode (:398).
 /// </summary>
+[DataFixture]
 public class EffectAttachKindTests
 {
     [Test]
@@ -21,6 +22,7 @@ public class EffectAttachKindTests
     }
 
     [Test]
+    [GameData]
     public void TheStaffAttackRemainIsAWorldPartAndTheBigBurnKeepANodePart()
     {
         var (packs, _) = NifEnv.Open();

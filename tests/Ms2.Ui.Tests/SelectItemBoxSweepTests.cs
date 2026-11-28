@@ -11,16 +11,17 @@ namespace Ms2.Ui.Tests;
 /// UISelectItemBoxDialog::OnLoadComplete reads them (uiselectitemboxdialog.cpp:146-153, the arguments or the xml values), and
 /// the box's rewards for each job group and gender.
 /// </summary>
+[DataFixture]
 public class SelectItemBoxSweepTests
 {
     /// <summary>The job groups (job 1 counts as 10 in ItemLimit::IsJobRecommended).</summary>
     static readonly int[] JobGroups = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
 
     [Test]
+    [GameData]
     public void EverySelectItemBoxItemHasItsPicksAndARewardList()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var tables = new GameTables(packs, "en");
         int args = 0, xml = 0, noBox = 0, someJobsEmpty = 0;

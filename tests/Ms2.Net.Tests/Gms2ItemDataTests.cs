@@ -9,16 +9,17 @@ namespace Ms2.Net.Tests;
 /// item itself): CItemData::CreateExtraData (itemdata.cpp:1430) picks the hair (first model group type 1, HR) or decal (type 3, FD) appearance by the first model slot, and a cap only by GetEquipSubtype() == 0xd. CP stands in for subtype 0xd: in the KMS data CP <-> 13 one to one (2847 = 2847), the GMS2 subtypes seen are 0 and 16, so the GMS2 item file's slot name tells the cap (the recordings prove HR and CP). The face slot FA (type 2) has no case in that switch, so it stays unmapped as in the client.
 /// Needs MS2_DATA at a GMS2 Data folder (and MS2_SNIFFS for the recorded inventory packet sweep); skipped otherwise.
 /// Whether other GMS2 data (locale NA item files picked by the client's locale constant) reads the same is not covered here.</summary>
+[DataFixture]
 public class Gms2ItemDataTests {
     static PackSet Packs() {
-        string data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("no MS2_DATA");
+        string data = DataSets.Dir();
         var p = new PackSet(data);
         if (!p.Exists("Xml", "item/1/13/11320388.xml")) { p.Dispose(); Assert.Ignore("MS2_DATA has no per-item GMS2 files"); }
         return p;
     }
 
     [Test]
+    [GameData]
     public void TheFirstModelSlotOfTheItemFilePicksTheAppearanceLayout() {
         using var packs = Packs();
         var slots = new Ms2Godot.Net.ItemModelSlots(packs);
@@ -29,6 +30,7 @@ public class Gms2ItemDataTests {
 
     /// <summary>The 61 inventory loads that read short with the KMS data now read; the music score items (type 12, the item's own isCustomNote) read their score block; with this data and the recordings no 0x21 packet over-reads.</summary>
     [Test]
+    [GameData]
     public void RecordedInventoryPacketsReadWithTheItemData() {
         using var packs = Packs();
         var (slotOf, extraOf, known) = (ItemReader.SlotOf, ItemReader.ExtraOf, ItemReader.Known);

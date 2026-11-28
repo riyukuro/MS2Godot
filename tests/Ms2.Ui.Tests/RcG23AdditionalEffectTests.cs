@@ -11,12 +11,14 @@ namespace Ms2.Ui.Tests;
 /// description file names it "Soul's Respite" (the data gap notes' example says "Toxic Powder", which the data does not hold).
 /// KMS additional/1000.xml id 100000001 isDebuff="1" durationTick 600000.
 /// </summary>
+[DataFixture]
 public class RcG23AdditionalEffectTests
 {
     [Test]
+    [GameData]
     public void TheKmsAdditionalKeepsItsLevel()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var g = new GameTables(packs, "en");
         var lv = g.Additional.GetLevel(100000001, 1);
         Assert.That(lv, Is.Not.Null, "kms additional/1000.xml 100000001 level 1");
@@ -25,9 +27,10 @@ public class RcG23AdditionalEffectTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2AdditionalEffectAndItsTextLoad()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var g = new GameTables(packs, "en");
         var lv = g.Additional.GetLevel(100000001, 1);
         Assert.That(lv, Is.Not.Null, "gms/additionaleffect/100000001.xml level 1");

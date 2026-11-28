@@ -7,6 +7,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>FieldEntity.CastsShadow: FUN_141567000's SetShadowCaster(root, IsCastingShadow) for Mesh and Actor entities and
 /// FUN_141bbd490's caster list for every entity with IsCastingShadow.</summary>
+[DataFixture]
 public class ShadowCasterTests
 {
     static FieldEntity Entity(string mixin, string own, string flat)
@@ -46,10 +47,10 @@ public class ShadowCasterTests
     /// The other 254 without IsCastingShadow are not Mesh or Actor and have no model: way points, spawn points, whiteboxes,
     /// sounds and lights.</summary>
     [Test]
+    [GameData]
     public void TriaNatureCastsNone()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new Ms2.Formats.Pack.PackSet(data);
         var map = FieldMap.Load(packs, new FlatLibrary(packs), "02000001_tw_tria");
         var off = map.Entities.Where(e => !e.CastsShadow).ToList();
@@ -72,6 +73,7 @@ public class ShadowCasterTests
     /// <summary>ModelMesh.NoShadow: the generator's opaque core sits under a "NoShadow" UserPropBuffer, its body does not.
     /// Kritias 02020035 places 74 of them with IsCastingShadow on.</summary>
     [Test]
+    [GameData]
     public void GeneratorCoreTagged()
     {
         var md = Map("kritias/field/ks_fi_cubric_generator_a01.nif");
@@ -81,6 +83,7 @@ public class ShadowCasterTests
 
     /// <summary>The lamp's two glow planes are tagged, its base is not.</summary>
     [Test]
+    [GameData]
     public void LampPlanesTagged()
     {
         var md = Map("common/field/co_fi_prop_light_a01.nif");

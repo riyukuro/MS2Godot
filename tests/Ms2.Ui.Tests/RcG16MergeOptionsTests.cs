@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// (option 37000001 part 13 pap idx0="3,4" .. idx9="18,19", so the first range is 3..19). KMS option 37000013 part 13 has
 /// min="2" idx0_max="4" .. idx9_max="19", the same 3..19.
 /// </summary>
+[DataFixture]
 public class RcG16MergeOptionsTests
 {
     static ItemData Equip(int subtype) => new() { Type = 1, Subtype = subtype };
@@ -26,6 +27,7 @@ public class RcG16MergeOptionsTests
     }
 
     [Test]
+    [GameData("kms")]
     public void TheKmsMergeOptionKeepsItsFirstRange()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -35,9 +37,10 @@ public class RcG16MergeOptionsTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2MergeOptionReadsItsSteps()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var g = new GameTables(packs, "en");
         var options = g.MergeOptions.Find(Equip(13), Material(37000001));
         Assert.That(PapRange(g, options), Is.EqualTo((3, 19)), "gms 37000001 pap idx0=\"3,4\" .. idx9=\"18,19\"");

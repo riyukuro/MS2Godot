@@ -9,20 +9,22 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>GMS2 has no npcscript table: one script/npc/&lt;id&gt;.xml per npc, scripts directly under the root, each with a locale and a feature
 /// (needs MS2_GMS2_DATA).</summary>
+[DataFixture]
 public class Gms2NpcScriptTests
 {
-    static NpcScriptTable table;
+    static NpcScriptTable table { get => tableBySet.Value; set => tableBySet.Value = value; }
+    static readonly PerDataSet<NpcScriptTable> tableBySet = new();
 
     static NpcScriptTable Table()
     {
         if (table != null) return table;
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         return table = new NpcScriptTable(packs, new GameStrings(packs, "en"), e => FeatureElements.IsAvailable(packs, e));
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheNpcFilesAreRead()
     {
         var t = Table();
@@ -37,6 +39,7 @@ public class Gms2NpcScriptTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void OneScriptPerIdIsKept()
     {
         var t = Table();

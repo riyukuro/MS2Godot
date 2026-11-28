@@ -13,6 +13,7 @@ namespace Ms2.Net.Tests;
 /// decoded (all bytes consumed), under-read (bytes left over) and over-read (an exception). The table goes to MS2_SWEEP_OUT when set.
 /// Skipped without MS2_SNIFFS. Recordings are local data and never part of the repo. MS2_SWEEP_SET picks the sniff set (gms2 or kms2).
 /// </summary>
+[DataFixture]
 public class ProfileSweepTests {
     sealed class Tally { public int Ok, Under, Over, Total; public Dictionary<string, int> Errors = new(); public string Sample; }
 
@@ -106,14 +107,16 @@ public class ProfileSweepTests {
     }
 
     [Test, Explicit("a corpus sweep, run on purpose")]
+    [GameData]
     public void SweepGms2RecordingsWithTheGms2Profile() => Emit("gms2", ProtocolProfile.Gms2, 0);
 
     [Test, Explicit("a corpus sweep, run on purpose")]
+    [GameData]
     public void SweepKms2RecordingsWithTheKms2Profile() => Emit("kms2", ProtocolProfile.Kms2525, 2520);
 
     static void Emit(string set, ProtocolProfile profile, uint minBuild) {
         // the item body layouts follow the item data (the game sets these hooks from the player's Data folder); without MS2_DATA the table is read with none
-        string data = Environment.GetEnvironmentVariable("MS2_DATA");
+        string data = DataSets.Dir();
         var (slotOf, extraOf, known) = (ItemReader.SlotOf, ItemReader.ExtraOf, ItemReader.Known);
         Ms2.Formats.Pack.PackSet packs = null;
         string table;

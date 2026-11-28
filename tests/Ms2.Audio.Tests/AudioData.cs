@@ -13,8 +13,7 @@ static class AudioData
 
     public static PackSet DataPacks()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         return Packs(data);
     }
 

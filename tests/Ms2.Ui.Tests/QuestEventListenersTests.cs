@@ -8,6 +8,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>UIQuestEventDispatcher's routing to the quest log's and the minimap's slots (uiquesteventlistener.cpp:223).</summary>
+[DataFixture]
 public class QuestEventListenersTests
 {
     sealed class NoQuests : IQuestState
@@ -41,16 +42,18 @@ public class QuestEventListenersTests
         _ => null,
     };
 
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static MinimapController OpenMinimap()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -66,7 +69,8 @@ public class QuestEventListenersTests
         return c;
     }
 
-    static MinimapController mm;
+    static MinimapController mm { get => mmBySet.Value; set => mmBySet.Value = value; }
+    static readonly PerDataSet<MinimapController> mmBySet = new();
     static ulong now = 1000;
 
     /// <summary>The minimap's refresh kinds 1 - 4 (one per 100 ms tick): the kind 4 pass clears m_210.</summary>
@@ -85,6 +89,7 @@ public class QuestEventListenersTests
     }
 
     [Test]
+    [GameData]
     public void EachEventReachesTheSlotsTheDispatcherSendsItTo()
     {
         mm = OpenMinimap();

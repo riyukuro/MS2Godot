@@ -17,17 +17,20 @@ namespace Ms2Godot.Tests;
 /// own test.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class CreativeMenuTests
 {
-    static PackSet packs;
-    static GameTables tables;
-    static ItemCatalog catalog;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static ItemCatalog catalog { get => catalogBySet.Value; set => catalogBySet.Value = value; }
+    static readonly PerDataSet<ItemCatalog> catalogBySet = new();
 
     static ItemCatalog Catalog()
     {
         if (catalog != null) return catalog;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = new PackSet(d);
         tables = new GameTables(packs, "en");
         catalog = ItemCatalog.Shared(packs, tables);
@@ -55,6 +58,7 @@ public class CreativeMenuTests
     }
 
     [Test]
+    [GameData]
     public void TheCatalogHasEveryBagItemAndLeavesOutOnlyTheBeautyKinds()
     {
         var c = Catalog();
@@ -83,6 +87,7 @@ public class CreativeMenuTests
     /// source for the same set: the model's slot group), each kind's count and samples, and an equip kept.
     /// </summary>
     [Test]
+    [GameData]
     public void TheBeautyKindsAreLeftOut()
     {
         var c = Catalog();
@@ -131,6 +136,7 @@ public class CreativeMenuTests
     /// two tabs and two equip subtypes.
     /// </summary>
     [Test]
+    [GameData]
     public void TheOrderIsTheBagsTabKindSubtypeAndId()
     {
         var c = Catalog();
@@ -155,6 +161,7 @@ public class CreativeMenuTests
     }
 
     [Test]
+    [GameData]
     public void TheNameTabRankStackAndIconAreTheTables()
     {
         var c = Catalog();
@@ -220,6 +227,7 @@ public class CreativeMenuTests
     }
 
     [Test]
+    [GameData]
     public void SearchFindsByNameAndByIdAndFiltersByTab()
     {
         var c = Catalog();
@@ -256,6 +264,7 @@ public class CreativeMenuTests
     }
 
     [Test]
+    [GameData]
     public void AKeystrokeOverTheCatalogAllocatesNothing()
     {
         var c = Catalog();
@@ -292,10 +301,10 @@ public class CreativeMenuTests
     /// marks it a beauty kind (the left-out rows are counted).
     /// </summary>
     [Test]
+    [GameData("gms2")]
     public void TheCatalogBuildsOnThePerItemData()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         var gpack = new PackSet(d);
         var gtables = new GameTables(gpack, "en");
         var entries = gpack.List("Xml").ToList();

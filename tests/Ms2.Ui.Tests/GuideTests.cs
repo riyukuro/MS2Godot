@@ -9,6 +9,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The guide (CGuideManager, client/ms2/guideentity_1b.cpp): the table load (needs MS2_DATA), an event's state
 /// machine on a small table, the occurrence index, the limits and the GuideRecord packets.</summary>
+[DataFixture]
 public class GuideTests
 {
     internal sealed class Pane : IGuideEventPane
@@ -298,8 +299,7 @@ public class GuideTests
 
     static PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new PackSet(d);
     }
 
@@ -307,6 +307,7 @@ public class GuideTests
         t.Files.Single(f => string.Equals(f.Path, GuideTable.PathOf(name), StringComparison.OrdinalIgnoreCase)).Events.Count;
 
     [Test]
+    [GameData]
     public void TablesLoadEveryImportedEvent()
     {
         var t = GuideTable.Load(Packs());
@@ -327,6 +328,7 @@ public class GuideTests
     }
 
     [Test]
+    [GameData]
     public void ManagerLoadsTheTablesWithoutErrors()
     {
         var t = GuideTable.Load(Packs());

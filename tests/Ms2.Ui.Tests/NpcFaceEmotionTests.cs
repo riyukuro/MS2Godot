@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// plays from the Npc library's group (CNpc::vfunc_70, unit_14108e1e0_npcactorandvibrate.cpp:663) of the row's emotionID, or of
 /// the npc id when it has none (CNpc::vfunc_69, :1427-1436; CNpcData::LoadXml, npcdata.cpp:1492).
 /// </summary>
+[DataFixture]
 public class NpcFaceEmotionTests
 {
     sealed class Face : IFaceTexture
@@ -27,7 +28,7 @@ public class NpcFaceEmotionTests
     /// <summary>The emotionID attribute of the environment: rows that carry one play another group than their own id's.</summary>
     static void EmotionIdIsReadFromTheEnvironment(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var npcs = new NpcTable(packs);
         int raw = 0, other = 0, mismatched = 0;
         var files = packs.List("Xml").Where(e => e.StartsWith("npcdata/", StringComparison.OrdinalIgnoreCase) && e.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).ToList();
@@ -55,8 +56,8 @@ public class NpcFaceEmotionTests
         Assert.That(mismatched, Is.Zero);
     }
 
-    [Test] public void KmsEmotionIdIsReadFromTheEnvironment() => EmotionIdIsReadFromTheEnvironment("MS2_DATA");
-    [Test] public void Gms2EmotionIdIsReadFromTheEnvironment() => EmotionIdIsReadFromTheEnvironment("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void KmsEmotionIdIsReadFromTheEnvironment() => EmotionIdIsReadFromTheEnvironment("MS2_DATA");
+    [Test] [GameData("gms2")] public void Gms2EmotionIdIsReadFromTheEnvironment() => EmotionIdIsReadFromTheEnvironment("MS2_GMS2_DATA");
 
     /// <summary>
     /// Every FaceEmotion of the trigger xmls with a spawnPointID (the Maple2 server sends sub 9 to each npc of that spawn
@@ -66,7 +67,7 @@ public class NpcFaceEmotionTests
     /// </summary>
     static void EveryNpcFaceUse(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var flats = new FlatLibrary(packs);
         var npcs = new NpcTable(packs);
         var table = new EmotionTable(packs, EmotionTable.Npc);
@@ -151,7 +152,7 @@ public class NpcFaceEmotionTests
     /// </summary>
     static void RepeatShowsAtOnce(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var npcs = new NpcTable(packs);
         var row = npcs.Find(11003364);
         Assume.That(row, Is.Not.Null, "npc 11003364 not in this data");
@@ -171,9 +172,9 @@ public class NpcFaceEmotionTests
         Assert.That(face.Shows, Is.Not.Empty, "the frames already waited for did not show at once");
     }
 
-    [Test] public void KmsRepeatShowsAtOnce() => RepeatShowsAtOnce("MS2_DATA");
-    [Test] public void Gms2RepeatShowsAtOnce() => RepeatShowsAtOnce("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void KmsRepeatShowsAtOnce() => RepeatShowsAtOnce("MS2_DATA");
+    [Test] [GameData("gms2")] public void Gms2RepeatShowsAtOnce() => RepeatShowsAtOnce("MS2_GMS2_DATA");
 
-    [Test] public void EveryKmsNpcFaceUse() => EveryNpcFaceUse("MS2_DATA");
-    [Test] public void EveryGms2NpcFaceUse() => EveryNpcFaceUse("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void EveryKmsNpcFaceUse() => EveryNpcFaceUse("MS2_DATA");
+    [Test] [GameData("gms2")] public void EveryGms2NpcFaceUse() => EveryNpcFaceUse("MS2_GMS2_DATA");
 }

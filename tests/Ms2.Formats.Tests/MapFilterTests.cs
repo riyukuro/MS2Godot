@@ -10,7 +10,7 @@ namespace Ms2.Formats.Tests;
 /// the map's sampler states (NiDX9FragmentShader::SetupTextures; ms_akD3DFilterMapping, NiDX9Renderer.cpp:2197-2217). The
 /// effect shaders take NEAREST, BILERP and TRILERP (MapDecl); every effect map on both data sets is one of those.
 /// </summary>
-[TestFixture]
+[DataFixture]
 public class MapFilterTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -23,6 +23,7 @@ public class MapFilterTests
     /// TRILERP: the client's draw reads them LINEAR with a LINEAR mip filter, so a minified column blends its lower mip
     /// levels rather than the top level's texels.</summary>
     [Test]
+    [GameData]
     public void HealingSpotColumnIsTrilerp()
     {
         var (packs, spec) = NifEnv.Open();
@@ -34,12 +35,10 @@ public class MapFilterTests
 
     /// <summary>Every map of every effect nif's meshes and particle materials, on both data sets, has a filter mode the
     /// effect shaders take (0 NEAREST, 1 BILERP, 2 TRILERP), counted per mode.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryEffectMapHasAShaderFilter(string env)
+    [Test, GameData]
+    public void EveryEffectMapHasAShaderFilter()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var count = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -62,7 +61,7 @@ public class MapFilterTests
                     example.TryAdd(k, $"{entry} {em.Mesh.Name} {slot}");
                 }
         }
-        TestContext.Out.WriteLine($"{env}: {nifs} nifs, {skipped} skipped (do not load)");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {nifs} nifs, {skipped} skipped (do not load)");
         foreach (var (k, c) in count) TestContext.Out.WriteLine($"  {k}: {c} (e.g. {example[k]})");
         Assert.That(nifs, Is.GreaterThan(1000));
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));

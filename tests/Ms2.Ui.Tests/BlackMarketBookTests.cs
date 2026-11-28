@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>The black market manager (CBlackMarketMan, blackmarketman.cpp): the sends, the own and search lists on the
 /// server's answers and the result notices by string id. Texts are the ids, so no language's strings. The item tests need
 /// MS2_DATA.</summary>
+[DataFixture]
 public class BlackMarketBookTests
 {
     sealed class FakeDialog : IBlackMarketDialog
@@ -51,13 +52,13 @@ public class BlackMarketBookTests
         }
     }
 
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
     static ItemDataTable Items()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
         }
         return new ItemDataTable(packs);
@@ -222,6 +223,7 @@ public class BlackMarketBookTests
     }
 
     [Test]
+    [GameData]
     public void ASearchResultKeepsOnlyItemsWithDataClampsAndReloadsOnPageOne()
     {
         var items = Items();
@@ -245,6 +247,7 @@ public class BlackMarketBookTests
     }
 
     [Test]
+    [GameData]
     public void BoughtAddsTheCountAndMarksSoldOutOrOwn()
     {
         var items = Items();

@@ -7,6 +7,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>CSeasonDataTable::ReadData (@0x1407927d0, seasondatatable.cpp:510-535) and ReadNames (@0x1407931f0) for one category.</summary>
+[DataFixture]
 public class SeasonDataTableTests
 {
     static SeasonDataTable Make(string rows, string names = "") =>
@@ -70,10 +71,10 @@ public class SeasonDataTableTests
     }
 
     [Test]
+    [GameData]
     public void TheDataHasTheGuildPvpSeasons()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var strings = new GameStrings(packs);
         var t = new SeasonDataTable(packs, "GuildPvP", strings);

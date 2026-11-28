@@ -11,6 +11,7 @@ namespace Ms2.Audio.Tests;
 /// distance band of <see cref="BossBgmTracker.Update"/>, the npc rows' bossSoundDistance / bossSoundEndDistance, and every
 /// field's boss cue and every boss npc on MS2_DATA and MS2_GMS2_DATA.
 /// </summary>
+[DataFixture]
 public class BossBgmTests
 {
     // field 2000004: <bgm id="59" param="5" boss="23" bossParam="5"/>
@@ -19,8 +20,7 @@ public class BossBgmTests
 
     static SoundLibrary Library(string env = "MS2_DATA")
     {
-        var data = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !Directory.Exists(data)) Assert.Ignore($"{env} is not set");
+        var data = DataSets.Dir();
         var dir = Path.Combine(data, "Sound");
         if (!File.Exists(Path.Combine(dir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {env}");
         return SoundLibrary.Shared(dir);
@@ -44,6 +44,7 @@ public class BossBgmTests
     }
 
     [Test]
+    [GameData]
     public void ABossWithinItsSoundDistanceStartsTheBossMusic()
     {
         var (mc, t) = Playing();
@@ -56,6 +57,7 @@ public class BossBgmTests
     }
 
     [Test]
+    [GameData]
     public void TheBossMusicStaysUntilTheEndDistance()
     {
         var (mc, t) = Playing();
@@ -71,6 +73,7 @@ public class BossBgmTests
     }
 
     [Test]
+    [GameData]
     public void AnUntrackedNpcNeverStartsIt()
     {
         var (mc, t) = Playing();
@@ -82,6 +85,7 @@ public class BossBgmTests
     }
 
     [Test]
+    [GameData]
     public void TheDeathOfTheBossInRangeHandsBackOnceNoOtherIsInRange()
     {
         var (mc, t) = Playing();
@@ -98,6 +102,7 @@ public class BossBgmTests
     }
 
     [Test]
+    [GameData]
     public void ASecondBossInRangeDoesNotHoldTheMusic()
     {
         // StartCombatBgm returns at m_910 before it marks the entry, so only the boss that started the music holds it
@@ -125,12 +130,11 @@ public class BossBgmTests
     /// Every field whose default environment has a boss cue: the cue plays (PlayMusic finds it and its first segment) on a field's
     /// music, so StartCombatBgm switches; every boss npc row's two distances, the start not above the end.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryFieldsBossCueAndEveryBoss(string env)
+    [Test, GameData]
+    public void EveryFieldsBossCueAndEveryBoss()
     {
-        var lib = Library(env);
-        var packs = AudioData.Packs(Environment.GetEnvironmentVariable(env));
+        var lib = Library(DataSets.Var);
+        var packs = AudioData.Packs(DataSets.Dir());
         var root = FieldData.Document(packs)?.Root;
         Assert.That(root, Is.Not.Null);
         var problems = new List<string>();
@@ -163,7 +167,7 @@ public class BossBgmTests
             if (r.BossSoundDistance == r.BossSoundEndDistance) same++;
             if (r.BossSoundDistance > r.BossSoundEndDistance) problems.Add($"npc {r.Id}: bossSoundDistance {r.BossSoundDistance} above bossSoundEndDistance {r.BossSoundEndDistance}");
         }
-        TestContext.Out.WriteLine($"{env}: {fields} fields, {withBoss} with a boss cue (cues {string.Join(",", cues)}); {bosses} boss npcs, "
+        TestContext.Out.WriteLine($"{DataSets.Var}: {fields} fields, {withBoss} with a boss cue (cues {string.Join(",", cues)}); {bosses} boss npcs, "
             + $"{setStart} with their own bossSoundDistance, {setEnd} with their own bossSoundEndDistance, {same} with the two equal; {problems.Count} problems");
         foreach (var p in problems.Take(40)) TestContext.Out.WriteLine("  " + p);
         Assert.That(withBoss, Is.GreaterThan(0));

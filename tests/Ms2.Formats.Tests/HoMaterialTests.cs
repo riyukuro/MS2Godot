@@ -14,6 +14,7 @@ namespace Ms2.Formats.Tests;
 ///   1, is given MS2AlphaBoostMaterial in place of the material it names (unit_141567000.cpp:171-182, :853-865;
 ///   <see cref="ModelData.AlphaBoost"/>): a standard material, so it takes the detail alpha and draws no _HO technique.
 /// </summary>
+[DataFixture]
 public class HoMaterialTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -47,6 +48,7 @@ public class HoMaterialTests
     }
 
     [Test]
+    [GameData]
     public void JumpupDrawsThroughItsTechniques()
     {
         var (packs, spec) = NifEnv.Open();
@@ -60,6 +62,7 @@ public class HoMaterialTests
     }
 
     [Test]
+    [GameData]
     public void BoostedBlocksDrawTheBoostMaterial()
     {
         var (packs, spec) = NifEnv.Open();
@@ -81,6 +84,7 @@ public class HoMaterialTests
     }
 
     [Test]
+    [GameData]
     public void TheBoostFollowsTheAlphaAndTheFirstControllersKeys()
     {
         var (packs, spec) = NifEnv.Open();
@@ -128,12 +132,10 @@ public class HoMaterialTests
 
     /// <summary>Every effect nif: a block draws the _HO technique it names unless it is boosted, a boosted block takes the
     /// detail alpha, and every _HO name in the data is one of the nine. Counts the blocks per technique and the boosted ones.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryBlockDrawsItsTechniqueOrTheBoost(string env)
+    [Test, GameData]
+    public void EveryBlockDrawsItsTechniqueOrTheBoost()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var count = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -179,7 +181,7 @@ public class HoMaterialTests
                 }
             }
         }
-        TestContext.Out.WriteLine($"{env}: {nifs} nifs");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {nifs} nifs");
         foreach (var (k, c) in count) TestContext.Out.WriteLine($"  {k}: {c}");
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
         Assert.That(count.Keys.Count(k => k.Contains("_HO", StringComparison.Ordinal) && !k.Contains("boosted", StringComparison.Ordinal)), Is.GreaterThanOrEqualTo(9));
@@ -190,6 +192,7 @@ public class HoMaterialTests
     /// file carry when they all carry the same one. With several, the one the client reads depends on the frame's draw order
     /// and is not known, and none is lent; no Mask block of the data lacks its detail map that way (the census checks it).</summary>
     [Test]
+    [GameData]
     public void AMissingMapTakesTheTextureTheEffectsOtherBlocksCarry()
     {
         var (packs, spec) = NifEnv.Open();

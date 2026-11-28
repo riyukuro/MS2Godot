@@ -4,6 +4,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>Another player's head bar under PvP (UIHpBar::Entity of a PC, uihpbar.cpp; PC::vfunc_80, pc.cpp:2757).</summary>
+[DataFixture]
 public class PcHpBarRulesTests
 {
     [Test]
@@ -73,12 +74,10 @@ public class PcHpBarRulesTests
             Is.EqualTo((false, true, true)));
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheHpBarMovieHasTheFramesTheRulesOpen(string env)
+    [Test, GameData]
+    public void TheHpBarMovieHasTheFramesTheRulesOpen()
     {
-        var d = System.Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(d) || !System.IO.Directory.Exists(d)) Assert.Ignore($"{env} is not set");
+        var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var movie = Ms2.Swf.SwfMovie.Parse(packs.Read("Resource/Gfx", "uihpbar.gfx"));
         var labels = new System.Collections.Generic.HashSet<string>();

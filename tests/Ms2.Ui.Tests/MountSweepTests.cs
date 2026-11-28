@@ -22,6 +22,7 @@ namespace Ms2.Ui.Tests;
 /// The sequences missing from the data (a mount kfm without Jump_*, a rideAniPC no body has) are only counted: the client
 /// plays nothing for them either.
 /// </summary>
+[DataFixture]
 public class MountSweepTests
 {
     const string Npc = "Resource/Model/Npc";
@@ -152,12 +153,13 @@ public class MountSweepTests
         return nx;
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    [TestCase("MS2_KMS2_DEV_DATA")]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_KMS2_DEV_DATA")]
+    [GameData]
     public void EveryMountHasItsModelAnimsAndSeats(string env)
     {
-        using var packs = new PackSet(RcGap.Data(env));
+        using var packs = new PackSet(DataSets.DirOf(env));
         var t = Sweep(packs);
         t.Print(env);
         foreach (var check in new[] { "kfm found", "nif loads", "object nif found", "object nif loads", "passenger bone", "object row (no kfm)" })

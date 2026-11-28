@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>Effect mesh materials: the static NiMaterialProperty alpha and the controllers that replace it.</summary>
+[DataFixture]
 public class EffectMaterialTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -20,6 +21,7 @@ public class EffectMaterialTests
 
     /// <summary>The portal entrance arrow: every mesh's material is translucent (0.2-0.75), so none of it may draw at full opacity.</summary>
     [Test]
+    [GameData]
     public void EntranceArrowMeshesAreTranslucent()
     {
         var sc = Load("bg/common/eff_com_entrance_mark.nif");
@@ -32,6 +34,7 @@ public class EffectMaterialTests
 
     /// <summary>Without a controller the opacity is the static alpha; an NiAlphaController's value replaces it (it animates m_fAlpha).</summary>
     [Test]
+    [GameData]
     public void AlphaControllerReplacesTheStaticAlpha()
     {
         var sc = Load("bg/common/eff_com_portal_b.nif");
@@ -56,6 +59,7 @@ public class EffectMaterialTests
     /// <summary>The portal arch (portal_b's Box01, additive): diffuse and emissive black, ambient blue. Its colour is the
     /// ambient term alone, never the white an additive mesh without diffuse or emissive used to draw.</summary>
     [Test]
+    [GameData]
     public void AmbientOnlyMeshKeepsItsAmbientColour()
     {
         var sc = Load("bg/common/eff_com_portal_b.nif");
@@ -101,6 +105,7 @@ public class EffectMaterialTests
     /// diffuse and ambient terms, so the material's grey diffuse and ambient (0.71) drop out of the shading and the vertex alpha,
     /// which fades to 0 at the ribbon ends, is the opacity (NiStandardMaterial::HandleInitialSpecAmbDiffEmissiveColor, NiStandardMaterial.cpp:4377-4450).</summary>
     [Test]
+    [GameData]
     public void MilkywayRibbonTakesItsVertexColours()
     {
         double[] lit = new double[3], dif = new double[3], amb = new double[3];
@@ -144,6 +149,7 @@ public class EffectMaterialTests
     /// <summary>NiVertexColorProperty LIGHTING_E (flags bit 3 clear) keeps the emissive term alone: no diffuse, no ambient,
     /// animated or static. Flags with bit 3 set, or no property (-1), keep all three.</summary>
     [Test]
+    [GameData]
     public void LightingEKeepsOnlyEmissive()
     {
         double[] lit = new double[3], dif = new double[3], amb = new double[3];
@@ -178,6 +184,7 @@ public class EffectMaterialTests
     /// emissive + key colour x 0.88. The effect shading used to take the diffuse at a full white light: key colour x 1.88,
     /// which drew the pillars about twice too bright and showed their quad edges.</summary>
     [Test]
+    [GameData]
     public void HealingSpotPillarsTakeTheFieldLights()
     {
         var sc = Load("bg/common/eff_com_recovery.nif");
@@ -225,12 +232,10 @@ public class EffectMaterialTests
     /// <summary>Every effect nif's blocks by light form, on both data sets: LIGHTING_E blocks take none, MS2 standard
     /// materials (and the boost) MS2Light, the rest the default Light fragment. Counts the mesh blocks without normals (the
     /// ambient light alone), the character-type names (half-Lambert, drawn as form 2) and the vertex-coloured blocks per form.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryBlockTakesItsLightForm(string env)
+    [Test, GameData]
+    public void EveryBlockTakesItsLightForm()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var count = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -255,7 +260,7 @@ public class EffectMaterialTests
                     Add($"{kind} {em.ActiveMaterial} (half-Lambert, open)");
             }
         }
-        TestContext.Out.WriteLine($"{env}: {nifs} nifs");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {nifs} nifs");
         foreach (var (k, c) in count) TestContext.Out.WriteLine($"  {k}: {c}");
         Assert.That(nifs, Is.GreaterThan(1000));
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
@@ -269,6 +274,7 @@ public class EffectMaterialTests
     /// emissive (about 0.31) is added to it: a late dark key colour still shades at least that. Before, the particles drew
     /// texture times key colour alone, and the smoke went near-black.</summary>
     [Test]
+    [GameData]
     public void ParticleSmokeTakesItsMaterialEmissive()
     {
         var sc = Load(Flamethrower);
@@ -289,6 +295,7 @@ public class EffectMaterialTests
     /// its ambient, diffuse and emissive (NiMaterialColorController targets 0, 1, 3), and the shaded emissive is the
     /// controller's value, the diffuse and ambient left to the key colour.</summary>
     [Test]
+    [GameData]
     public void ParticleMaterialColourControllers()
     {
         var sc = Load(Flamethrower);

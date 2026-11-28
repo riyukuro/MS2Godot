@@ -16,16 +16,19 @@ namespace Ms2.Ui.Tests;
 /// The mission rank part of the dungeon result window (UIDungeonRewardDialog::FUN_140e24060, CreateMissionLabels, FUN_140e24c50;
 /// uidungeonrewarddialog.cpp:317, :424, :492, :738) on its movie. Needs MS2_DATA; no test asserts a language-specific string.
 /// </summary>
+[DataFixture]
 public class DungeonRewardRankTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= new PackSet(d);
         src ??= new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
         return tables ??= new GameTables(packs, "en");
@@ -90,6 +93,7 @@ public class DungeonRewardRankTests
     static double Num(UiHost h, object o, string name) => Rt.ToNumber(h.Get(o, name));
 
     [Test]
+    [GameData]
     public void AStageWithAMaximumScoreShowsTheRankPartAtTheThreeClipsPlaces()
     {
         var (_, h) = Open(StageWith(5, 7));
@@ -100,6 +104,7 @@ public class DungeonRewardRankTests
     }
 
     [Test]
+    [GameData]
     public void WithoutAStageOrWithAZeroMaximumTheRankPartIsHidden()
     {
         foreach (var stage in new[] { null, StageWith(0, 0, missions: false) })
@@ -111,6 +116,7 @@ public class DungeonRewardRankTests
     }
 
     [Test]
+    [GameData]
     public void TheGaugeMaskIsTheScoreShareOf294AndTheTotalReadsCurOverMax()
     {
         var (_, h) = Open(StageWith(5, 7));                          // 12 of 50
@@ -124,6 +130,7 @@ public class DungeonRewardRankTests
     }
 
     [Test]
+    [GameData]
     public void AScoreOverTheMaximumFillsTheGaugeToItsFullWidth()
     {
         var (_, h) = Open(StageWith(60, 7));                          // 67 of 50: the ratio clamps to 1
@@ -132,6 +139,7 @@ public class DungeonRewardRankTests
     }
 
     [Test]
+    [GameData]
     public void OneLabelPerMissionAtTheClientsRowsEachWithItsScoreOverMax()
     {
         var (_, h) = Open(StageWith(5, 7));
@@ -162,6 +170,7 @@ public class DungeonRewardRankTests
     }
 
     [Test]
+    [GameData]
     public void TheNewRecordEffectShowsOnlyWhenTheBestScoreIsBelowTheRun()
     {
         foreach (var (best, run, shown) in new[] { (10, 20, true), (20, 20, false), (30, 20, false) })
@@ -175,6 +184,7 @@ public class DungeonRewardRankTests
     }
 
     [Test]
+    [GameData]
     public void TheRankEffectsFollowTheRanksThreeAndFour()
     {
         foreach (short s1 in new short[] { 0, 5, 12, 30 })
@@ -202,6 +212,7 @@ public class DungeonRewardRankTests
     }
 
     [Test]
+    [GameData]
     public void TheRankClipsGoToTheFrameOfTheRanksName()
     {
         foreach (var (s1, s2) in new (short, short)[] { (0, 0), (12, 0), (25, 0), (30, 20) })

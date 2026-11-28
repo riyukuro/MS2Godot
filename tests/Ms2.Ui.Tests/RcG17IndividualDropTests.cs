@@ -8,9 +8,11 @@ namespace Ms2.Ui.Tests;
 /// G17 — individual drop boxes (D16): GMS2 replaces individualitemdrop_final.xml with twelve flat files; box 310000070 in
 /// table/individualitemdrop.xml holds 30000063, 30000064, 39000001, ... KMS box 20001001 group 1 keeps item 30000448 ×5.
 /// </summary>
+[DataFixture]
 public class RcG17IndividualDropTests
 {
     [Test]
+    [GameData("kms")]
     public void TheKmsDropBoxKeepsItsItems()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -22,9 +24,10 @@ public class RcG17IndividualDropTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2DropBoxReadsItsFlatRows()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var t = new IndividualDropTable(packs);
         Assert.That(t.Has(310000070), Is.True, "gms table/individualitemdrop.xml");
         var list = new List<ItemDropEntry>();

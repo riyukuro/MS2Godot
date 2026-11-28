@@ -12,18 +12,22 @@ namespace Ms2.Ui.Tests;
 /// The npc monologue (CNpc::UpdateMonologue, UITalkManager::ShowNpcMonologue) over the npc scripts and the
 /// uipopupimageballoon movie (needs MS2_DATA).
 /// </summary>
+[DataFixture]
 public class NpcMonologueTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
-    static NpcScriptTable scripts;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static NpcScriptTable scripts { get => scriptsBySet.Value; set => scriptsBySet.Value = value; }
+    static readonly PerDataSet<NpcScriptTable> scriptsBySet = new();
 
     static void Data()
     {
         if (packs != null) return;
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
         tables = new GameTables(packs, "en");
@@ -48,6 +52,7 @@ public class NpcMonologueTests
     }
 
     [Test]
+    [GameData]
     public void MonologuesCarryTheirPopupStateAndWeight()
     {
         Data();
@@ -67,6 +72,7 @@ public class NpcMonologueTests
     }
 
     [Test]
+    [GameData]
     public void ThePickRollsUnderTheWeightsThenByWeight()
     {
         Data();
@@ -83,6 +89,7 @@ public class NpcMonologueTests
     }
 
     [Test]
+    [GameData]
     public void TheTimerShowsAMonologueThenStopsItAfterTheShowTime()
     {
         var balloons = new ChatBalloonController { ProgressiveLoading = false };
@@ -136,6 +143,7 @@ public class NpcMonologueTests
     }
 
     [Test]
+    [GameData]
     public void ASubSceneStopsTheTimer()
     {
         var balloons = new ChatBalloonController { ProgressiveLoading = false };

@@ -29,10 +29,11 @@ namespace Ms2.Net.Tests;
 /// MS2_SKILLSEQ_FXVOICE_OUT names a file the counts and the rows not ok are written to.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class SkillMotionEffectVoiceSweepTests
 {
-    [Test] public void KmsMotionEffectsAndVoices() => Sweep("MS2_DATA");
-    [Test] public void Gms2MotionEffectsAndVoices() => Sweep("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void KmsMotionEffectsAndVoices() => Sweep("MS2_DATA");
+    [Test] [GameData("gms2")] public void Gms2MotionEffectsAndVoices() => Sweep("MS2_GMS2_DATA");
 
     /// <summary>PC::GetJobGroupId of a job skill's job: the id's first three digits 101-111 are the jobs 10-110, 100 the
     /// beginner (1); 0 for a skill of no job.</summary>

@@ -9,9 +9,11 @@ namespace Ms2.Ui.Tests;
 /// sub-job inference. The proven mapping is JobLevel = level - 1, IsLearn = level &lt;= 2. KMS job 1 keeps jobLevel=1,
 /// isLearn=1 for 10000001.
 /// </summary>
+[DataFixture]
 public class RcG13JobLearnLevelTests
 {
     [Test]
+    [GameData("kms")]
     public void TheKmsJobKeepsItsLearntSkills()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -24,9 +26,10 @@ public class RcG13JobLearnLevelTests
 
     [Test]
     [Ignore("G13: JobTable.LoadGms2 does not map learn level to JobLevel/IsLearn yet")]
+    [GameData("gms2")]
     public void TheGms2JobMapsItsLearnLevels()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var j = new GameTables(packs, "en").Skills.Jobs.GetJobData(1);
         Assert.That(j, Is.Not.Null, "gms table/job.xml job code 001");
         var rank = j.FindSkill(10000001);

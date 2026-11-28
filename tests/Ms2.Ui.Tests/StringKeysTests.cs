@@ -10,12 +10,12 @@ namespace Ms2.Ui.Tests;
 /// <summary>The "$" string tokens the UI movies ask the Flash translator for (GFxManager::Localize, korflash.xml rows read as
 /// NiGFxLocalizeManager::ParseStringXml does, <see cref="GameStrings.FlashKeys"/>): every whole-key string of each movie's ABC
 /// and every text field whose initial text is a key, against each string folder of the data.</summary>
+[DataFixture]
 public class StringKeysTests
 {
     static PackSet Packs()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new PackSet(d);
     }
 
@@ -42,6 +42,7 @@ public class StringKeysTests
     }
 
     [Test, Explicit("probe")]
+    [GameData]
     public void ProbeEveryMoviesTokens()
     {
         var packs = Packs();
@@ -110,6 +111,7 @@ public class StringKeysTests
     /// (the client shows the same) and are not checked; neither are generated files.
     /// </summary>
     [Test]
+    [GameData]
     public void SourceKeysAreInTheTableTheirLookupReads()
     {
         var packs = Packs();
@@ -180,6 +182,7 @@ public class StringKeysTests
     /// <summary>The Flash table is korFlash.xml's rows, then usmSubtitleText.xml's and stringMovie.xml's by their "name" attribute
     /// (NiGFxLocalizeManager::LoadStringTables, nigfxlocalizemanager.cpp:105-134), a later row replacing an earlier one.</summary>
     [Test]
+    [GameData]
     public void TheFlashTableHoldsTheThreeFilesInTheClientsOrder()
     {
         var packs = Packs();

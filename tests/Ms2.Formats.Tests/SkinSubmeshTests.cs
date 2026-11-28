@@ -11,6 +11,7 @@ namespace Ms2.Formats.Tests;
 /// NiD3DShaderConstantMap (:1627-1636) loads the bone matrices from the BONE_PALETTE region of the submesh. The model is the
 /// Safehold NPC Mason (npc 11004316, kfm 11003537_M_Mason): its body mesh has two submeshes of 60 bones each.
 /// </summary>
+[DataFixture]
 public class SkinSubmeshTests
 {
     const string Archive = "Resource/Model/Npc", File = "11/11003537/11003537_m_mason.nif";
@@ -30,6 +31,7 @@ public class SkinSubmeshTests
     }
 
     [Test]
+    [GameData]
     public void EachSubmeshIndexesItsOwnVerticesAndSkinsWithItsOwnPalette()
     {
         var (packs, spec) = NifEnv.Open();

@@ -6,6 +6,7 @@ using static Ms2.Video.Tests.Synthetic;
 
 namespace Ms2.Video.Tests;
 
+[DataFixture]
 public class VideoTests
 {
     // ---- bit reader ----
@@ -220,8 +221,7 @@ public class VideoTests
 
     static PackSet Packs()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         if (!File.Exists(Path.Combine(data, "Resource/Movie/Common.m2d"))) Assert.Ignore("no Resource/Movie/Common.m2d under MS2_DATA");
         return new PackSet(data);
     }
@@ -245,6 +245,7 @@ public class VideoTests
     }
 
     [Test]
+    [GameData]
     public void JobPreviewDecodes()
     {
         using var packs = Packs();
@@ -272,6 +273,7 @@ public class VideoTests
     /// its first second.</summary>
     [TestCase(@"common\Common_Opening.usm")]
     [TestCase(@"common\JobIntro_Assassin.usm")]
+    [GameData]
     public void TutorialCutSceneMovieDecodes(string path)
     {
         using var packs = Packs();
@@ -288,6 +290,7 @@ public class VideoTests
     }
 
     [Test]
+    [GameData]
     public void WholeMovieHasTheHeaderFrameCount()
     {
         using var packs = Packs();

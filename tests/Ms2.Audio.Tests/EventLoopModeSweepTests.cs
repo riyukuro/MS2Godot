@@ -11,13 +11,13 @@ namespace Ms2.Audio.Tests;
 /// group; every voice and hit sound plays once, and the table/systemSound.xml rows whose event loops are listed.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class EventLoopModeSweepTests
 {
     static SoundLibrary Library(string variable, out PackSet packs)
     {
         packs = null;
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         var soundDir = Path.Combine(d, "Sound");
         if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {variable}");
         packs = AudioData.Packs(d);
@@ -30,11 +30,10 @@ public class EventLoopModeSweepTests
         return parts.Length >= 3 ? parts[2] : parts[^1];
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryEventByLoopMode(string variable)
+    [Test, GameData]
+    public void EveryEventByLoopMode()
     {
-        var fev = Library(variable, out _).Fev;
+        var fev = Library(DataSets.Var, out _).Fev;
         var byGroup = new SortedDictionary<string, int[]>(StringComparer.Ordinal);   // looping, one-shot, mixed
         int loops = 0, once = 0, mixed = 0;
         var loopingVoices = new List<string>();
@@ -50,7 +49,7 @@ public class EventLoopModeSweepTests
             if (ev.Loops && (top == "Voice" || top == "Attack")) loopingVoices.Add(ev.FullPath);
         }
         var m = fev.LoopModeCounts;
-        TestContext.Progress.WriteLine($"{variable}: sound instances by loop mode 0 {m[0]}, one-shot {m[1]}, 2 {m[2]}, other {m[3]}; "
+        TestContext.Progress.WriteLine($"{DataSets.Var}: sound instances by loop mode 0 {m[0]}, one-shot {m[1]}, 2 {m[2]}, other {m[3]}; "
             + $"events looping {loops}, one-shot {once}, both {mixed}");
         foreach (var (g, c) in byGroup) TestContext.Progress.WriteLine($"  {g}: looping {c[0]}, one-shot {c[1]}, both {c[2]}");
         Assert.That(m[3], Is.Zero, "a sound instance with a loop mode other than the three");
@@ -59,11 +58,10 @@ public class EventLoopModeSweepTests
     }
 
     /// <summary>The gacha machine's rolling sound loops until UIItemGachaBoxDialog stops it; its click and result sounds play once.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheGachaRollingSoundLoopsAndItsClickAndResultsPlayOnce(string variable)
+    [Test, GameData]
+    public void TheGachaRollingSoundLoopsAndItsClickAndResultsPlayOnce()
     {
-        var lib = Library(variable, out var packs);
+        var lib = Library(DataSets.Var, out var packs);
         var table = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
         bool Loops(string key) => lib.ResolveEvent(table.Resolve(key, 0, 1)) is { } clip ? clip.Loops : throw new AssertionException($"{key} plays nothing");
         Assert.That(Loops("System_Gotcha_Rolling_01"), Is.True);
@@ -72,11 +70,10 @@ public class EventLoopModeSweepTests
     }
 
     /// <summary>Every table/systemSound.xml row whose event loops (PlaySystemSound's sound plays until its handle is stopped).</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheSystemSoundRowsThatLoop(string variable)
+    [Test, GameData]
+    public void TheSystemSoundRowsThatLoop()
     {
-        var lib = Library(variable, out var packs);
+        var lib = Library(DataSets.Var, out var packs);
         var table = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
         var looping = new List<string>();
         int rows = 0, once = 0;
@@ -91,7 +88,7 @@ public class EventLoopModeSweepTests
             if (ev.Loops) looping.Add($"{key} ({path[(cut + 1)..]}{(ev.DefLoops[0] ? "" : ", its first sound plays once")})");
             else once++;
         }
-        TestContext.Progress.WriteLine($"{variable}: {rows} rows with an event, {once} play once, {looping.Count} loop: {string.Join(", ", looping)}");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {rows} rows with an event, {once} play once, {looping.Count} loop: {string.Join(", ", looping)}");
         Assert.That(looping, Has.Some.StartsWith("System_Gotcha_Rolling_01 "));
     }
 }

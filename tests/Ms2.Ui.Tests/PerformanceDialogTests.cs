@@ -25,6 +25,7 @@ public partial class HudTests
 
     /// <summary>The movie's m_text gets "{0:0.1f}({1})": the rate with one decimal and the time sync average.</summary>
     [Test]
+    [GameData]
     public void ThePerformanceDialogShowsTheRateAndTheTimeSyncRoundTrip()
     {
         var c = new PerformanceDialogController();
@@ -45,6 +46,7 @@ public partial class HudTests
 
     /// <summary>The frame update writes the line only when the rate or the round trip changed: a steady frame allocates nothing.</summary>
     [Test]
+    [GameData]
     public void ASteadyFrameOfThePerformanceDialogAllocatesNothing()
     {
         var c = new PerformanceDialogController();

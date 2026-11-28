@@ -3,11 +3,13 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The cases of <see cref="DataEnvCheck.Problem"/>, on a stand-in locale (no data needed).</summary>
+[DataFixture]
 public class DataEnvCheckTests
 {
     static string Dir => TestContext.CurrentContext.TestDirectory;
 
     [Test]
+    [GameData("gms2")]
     public void GmsDataAsMs2DataWithoutMs2Gms2DataIsReported()
     {
         var why = DataEnvCheck.Problem(Dir, null, _ => "NA");

@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// the job tutorial's quest givers have no function kind and no npc script, and talk through their quests. Runs on MS2_DATA
 /// and, when set, MS2_GMS2_DATA.
 /// </summary>
+[DataFixture]
 public class NpcTalkableTests
 {
     sealed class Ctx : IQuestContext
@@ -57,14 +58,16 @@ public class NpcTalkableTests
 
     static Data Load(string env, string locale)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} is not set");
-        if (loaded.TryGetValue(env, out var d)) return d;
-        var packs = new PackSet(dir);
-        var strings = new GameStrings(packs, "en");
-        return loaded[env] = new Data(env, QuestTable.Load(packs, strings.Languages, locale, _ => true), new NpcTable(packs),
-            new NpcScriptTable(packs, strings, e => FeatureElements.IsAvailable(packs, e)),
-            new QuestScriptTable(packs, (p, c, k) => FeatureElements.Collect(packs, p, c, k)));
+        var dir = DataSets.Dir();
+        lock (loaded)
+        {
+            if (loaded.TryGetValue(env, out var d)) return d;
+            var packs = new PackSet(dir);
+            var strings = new GameStrings(packs, "en");
+            return loaded[env] = new Data(env, QuestTable.Load(packs, strings.Languages, locale, _ => true), new NpcTable(packs),
+                new NpcScriptTable(packs, strings, e => FeatureElements.IsAvailable(packs, e)),
+                new QuestScriptTable(packs, (p, c, k) => FeatureElements.Collect(packs, p, c, k)));
+        }
     }
 
     static bool HasTalk(Data d, NpcQuestMarks marks, int npc, Ctx ctx) =>
@@ -73,8 +76,9 @@ public class NpcTalkableTests
 
     /// <summary>The wizard tutorial's first quest (20002286) starts at an npc with no kind and no npc script: a new level 1
     /// wizard (job group 30) talks to her through it.</summary>
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void TheWizardTutorialQuestGiverTalks(string env, string locale)
     {
         var d = Load(env, locale);
@@ -95,8 +99,9 @@ public class NpcTalkableTests
     /// its start npc talks while the quest runs when it has a talk 200 (HasTalkScriptForNpc). The counts of the quest-only
     /// npcs (no kind, no npc script) the old check refused are printed.
     /// </summary>
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void EveryQuestsNpcsTalkWhileItAsksThemTo(string env, string locale)
     {
         var d = Load(env, locale);
@@ -136,8 +141,9 @@ public class NpcTalkableTests
     /// before it handed in talks to the quest's start npc, and with it done to its complete npc. Prints one line per job with
     /// the npcs the old check (kind or npc script) refused.
     /// </summary>
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void EveryJobsTutorialChainTalks(string env, string locale)
     {
         var d = Load(env, locale);
@@ -181,8 +187,9 @@ public class NpcTalkableTests
     /// level of the quest's require), and at its complete npc once the quest is done. A start npc of a running quest with a
     /// talk 200 and no mark is not clickable (the talk key reaches it, the click does not, as in the client); counted.
     /// </summary>
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void EveryQuestOnlyNpcIsClickableWhileItShowsAMark(string env, string locale)
     {
         var d = Load(env, locale);

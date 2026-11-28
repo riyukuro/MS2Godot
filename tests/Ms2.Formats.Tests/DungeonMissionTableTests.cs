@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>DungeonMissionDataTable (commonfiles/dungeonmissiondatatable.cpp, ReadFromXml @0x140318d40) and DungeonMissionData (@0x140314960, GetScore @0x140314c20).</summary>
+[DataFixture]
 public class DungeonMissionTableTests
 {
     static DungeonMissionTable Make(string rows, Func<XElement, bool> available = null) => new(XElement.Parse("<ms2>" + rows + "</ms2>"), available);
@@ -67,10 +68,10 @@ public class DungeonMissionTableTests
     }
 
     [Test]
+    [GameData]
     public void TheRowsOfTheDataSetLoadWithAScoreAndAType()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var t = new DungeonMissionTable(new PackSet(d));
         Assert.That(t.Count, Is.GreaterThan(0));
         foreach (var m in t.All)
@@ -82,11 +83,11 @@ public class DungeonMissionTableTests
     }
 
     [Test]
+    [GameData]
     public void EveryMissionOfEveryRoomResolvesInTheTableWithAType()
     {
         // The whole list: DungeonRoomData.Missions() (the party missions, then the user missions) of every room names rows the table has.
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var missions = new DungeonMissionTable(packs);
         var rooms = new DungeonRoomTable(packs, new ClientConstants(Array.Empty<KeyValuePair<string, string>>()));

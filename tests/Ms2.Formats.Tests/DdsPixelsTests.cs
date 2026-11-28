@@ -10,6 +10,7 @@ namespace Ms2.Formats.Tests;
 /// DdsPixels.ToRgba gives the bytes of the game's DDS reader it was moved from (its channel-mask loop, kept here as
 /// <see cref="ReferenceRgba"/>) on every uncompressed DDS file of Resource/Gfx, and ImageBlob gives back what it stored.
 /// </summary>
+[DataFixture]
 public class DdsPixelsTests
 {
     static byte[] Reference(ReadOnlySpan<byte> src, bool hasAlpha)
@@ -135,10 +136,10 @@ public class DdsPixelsTests
     }
 
     [Test]
+    [GameData]
     public void EveryGfxAtlasMatchesTheByteLoop()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         int files = 0, other = 0, converted = 0, blocks = 0, stored = 0;
         foreach (var name in packs.List("Resource/Gfx").Where(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)))

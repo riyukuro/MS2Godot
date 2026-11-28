@@ -15,6 +15,7 @@ namespace Ms2.Ui.Tests;
 /// The death-state properties are in <see cref="RevivalDataSweepTests"/>.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class FieldDataIntPropertiesSweepTests
 {
     /// <summary>QueryIntAttribute: the leading signed digits after white space; no attribute or no number keeps <paramref name="fallback"/>.</summary>
@@ -83,12 +84,10 @@ public class FieldDataIntPropertiesSweepTests
         Assert.That(problems, Is.Empty, string.Join("\n", problems));
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryFieldsIntPropertiesReadAsTheClientReadsThem(string variable)
+    [Test, GameData]
+    public void EveryFieldsIntPropertiesReadAsTheClientReadsThem()
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var rows = new Dictionary<int, XElement>();
         foreach (var fd in FieldData.Document(packs).Root!.Elements("fieldData"))
@@ -118,7 +117,7 @@ public class FieldDataIntPropertiesSweepTests
                 byProp[p.Name] = byProp.GetValueOrDefault(p.Name) + 1;
             }
         }
-        TestContext.Progress.WriteLine($"{variable}: {rows.Count} fields x {Props.Length} properties ({present} attributes present), {problems.Count} differences" +
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {rows.Count} fields x {Props.Length} properties ({present} attributes present), {problems.Count} differences" +
             (byProp.Count > 0 ? ": " + string.Join(", ", byProp.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")) : ""));
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(60)));
     }

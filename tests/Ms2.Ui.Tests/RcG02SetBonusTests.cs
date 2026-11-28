@@ -9,12 +9,14 @@ namespace Ms2.Ui.Tests;
 /// pap_value_base="6" and pen_rate_base="0.02" (→20 per-mille). KMS table/setiteminfo.xml carries the same values in
 /// its own &lt;part count str="9" pap="6" pen="20"&gt; rows.
 /// </summary>
+[DataFixture]
 public class RcG02SetBonusTests
 {
     [Test]
+    [GameData]
     public void TheKmsSetKeepsItsParts()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var set = new GameTables(packs, "en").SetItems.Get(15123101);
         Assert.That(set, Is.Not.Null, "kms table/setiteminfo.xml set 15123101");
         Assert.That(set.Parts, Does.ContainKey(2));
@@ -26,9 +28,10 @@ public class RcG02SetBonusTests
     }
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2SetReadsItsOptionParts()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var set = new GameTables(packs, "en").SetItems.Get(15123101);
         Assert.That(set, Is.Not.Null, "gms table/setiteminfo.xml set 15123101");
         Assert.That(set.Parts, Does.ContainKey(2), "gms table/setitemoption.xml option 15123101 part count 2");

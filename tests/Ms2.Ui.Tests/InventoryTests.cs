@@ -10,17 +10,19 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The inventory (uiinventorydialog) run by its own ActionScript with UIInventoryDialog's C++ side (needs MS2_DATA).</summary>
 [NonParallelizable]   // sets process-wide hooks the product reads
+[DataFixture]
 public partial class InventoryTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -56,6 +58,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ShowTabSelectsTheTabsButtonAsAClickDoes()
     {
         Packs();
@@ -70,6 +73,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void SlotsAreBuiltOnTheItemSlotPath()
     {
         Packs();
@@ -104,6 +108,7 @@ public partial class InventoryTests
         Enumerable.Range(0, (int)Rt.ToNumber(h.Get(dp, "length"))).Select(i => h.Invoke(dp, "requestItemAt", i)).ToList();
 
     [Test]
+    [GameData]
     public void TabsAreTheClientsTabList()
     {
         Packs();
@@ -119,6 +124,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ShownTabHasItsSlotsLabelAndMesos()
     {
         Packs();
@@ -131,6 +137,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ClickingATabShowsThatTabAndSendsNothing()
     {
         Packs();
@@ -146,6 +153,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void OpenLockOrBreakDialogSwitchesTheOtherButtonOff()
     {
         // UpdateButtonState (@0x141999f60): lock open: m_1a4 3, break off; break open: 1, lock off; donation open: 2, lock off
@@ -172,6 +180,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AutoLootButtonIsEnabledOnTheFirstOpenFromTheLevel()
     {
         // UpdateButtonState (@0x141999f60) pushes bAutoPickup = level >= 1 whatever dialogs this HUD has made so far: the client
@@ -244,6 +253,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ItemDialogChangedPushesTheButtonsAndFlagsOnlyWhileOpen()
     {
         // the lock / break dialogs' load and unload (uiinventorydialog.cpp:2340-2362): UpdateButtonState then FUN_141999e00
@@ -262,6 +272,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AddFlagsMakesTheNewMarksExpandLabelAndTabRebuildPendingAgain()
     {
         Packs();
@@ -272,6 +283,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ItemMergeButtonRefusesThenOpensTheOptionDialog()
     {
         Packs();
@@ -293,6 +305,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void RevertDialogHeadAnswers17ForTheClickAndAcceptedHintsElseFallsThrough()
     {
         Packs();
@@ -311,6 +324,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void SortIsTheClientsAndTheOtherRequestsAreOnlyRaised()
     {
         Packs();
@@ -355,6 +369,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void TheSortButtonIsOnAgainOneSecondAfterAClick()
     {
         // onClickRange: m_range off, OnClickSort, and a new Timer(1000) (repeat count 0) whose only listener is
@@ -381,6 +396,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AnOwnedItemKeepsItsRecordsLockAndEnchant()
     {
         var model = NewModel();
@@ -392,6 +408,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void TheWornWeaponMaterialIsTheUsableRightHandItemsAttackMaterial()
     {
         var t = NewModel().Tables;
@@ -406,6 +423,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void TheWornItemComparedIsTheClients()
     {
         var model = NewModel(); var t = model.Tables;
@@ -425,6 +443,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void TheWornAbilitiesSumTheOptionsAndTheLimitBreak()
     {
         var model = NewModel(); var t = model.Tables;
@@ -449,6 +468,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void TheRightClickEquipSlotIsTheClients()
     {
         var model = NewModel(); var t = model.Tables;
@@ -471,6 +491,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void TheHoverTooltipIsTheClients()
     {
         Packs();
@@ -523,6 +544,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ADropOnAnotherSlotSendsTheMoveOnly()
     {
         Packs();
@@ -546,6 +568,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AShiftClickLinksTheSlotItem()
     {
         var model = NewModel();
@@ -571,6 +594,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AnEmotionItemAsksFirstAndItsOkSendsTheLearn()
     {
         // InvenSlot::vfunc_13 (invenslot.cpp:873-884): an emotion item (type 24; GMS2 data subtype 14) passes FUN_14140dea0, then box 1 with
@@ -629,6 +653,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AGms2SkillBookItemIsCheckedAndItsOkSendsJobMode7()
     {
         // GMS2 InvenSlot::vfunc_13 @0x140ab83e5-0x140ab8820: the job system's check @0x14057d8b0, a box per result; the
@@ -713,6 +738,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void EveryGms2SkillBookItemHasASkillAndItsBoxTexts()
     {
         // every subtype 8 item of the GMS2 data is a skill book (IsGms2SkillBook) with a skill the skill tables know, a level, and
@@ -754,6 +780,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AStickerPackItemAsksWithItsPeriodAndItsYesSendsTheUse()
     {
         // ChatEmoticonAdd @0x140d1fba0 (unit_140d1ae30_itemfunctiondispatch.cpp:1027-1064); the yes is UIMessageBox::FUN_1419fc810
@@ -816,7 +843,7 @@ public partial class InventoryTests
     /// emoticon table with stickers in it.</summary>
     static void EveryStickerItemHasItsPeriod(string variable)
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var t = new GameTables(packs, "en");
         int end = 0, duration = 0, neither = 0;
         var bad = new List<int>();
@@ -840,12 +867,15 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData("kms")]
     public void EveryKmsStickerItemHasItsPeriod() => EveryStickerItemHasItsPeriod("MS2_DATA");
 
     [Test]
+    [GameData("gms2")]
     public void EveryGms2StickerItemHasItsPeriod() => EveryStickerItemHasItsPeriod("MS2_GMS2_DATA");
 
     [Test]
+    [GameData]
     public void ARightClickSendsTheEquipOnly()
     {
         Packs();
@@ -952,6 +982,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AnEquipmentItemsDoubleClickPutsItOnOnlyWhileTheShopIsOpen()
     {
         Packs();
@@ -991,6 +1022,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AShopItemDoubleClickAsksTheSystemShopAndOpensNothingLocally()
     {
         // InvenSlot::vfunc_13 (invenslot.cpp:859-866): an item without a function whose GetShopId > 0 passes FUN_14140dea0 and the shop
@@ -1040,6 +1072,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AShopItemDoubleClickIsRefusedByThePcBangVipWeddingAndOwnerBindBoxesAndSendsNothing()
     {
         // FUN_14140dea0 (invenslot.cpp:2080-2132), before the system shop is asked (:859-866): the expired box, PC bang (box 0xe2), VIP
@@ -1138,6 +1171,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AUseIsRefusedByThePcBangVipWeddingAndOwnerBindBoxesAndSendsNothing()
     {
         // CanUseItem (unit_140d1ae30_itemfunctiondispatch.cpp:430-486): the PC bang, VIP and wedding boxes after the expiry, the owner bind
@@ -1184,6 +1218,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void TheShopItemsWithEachRequirementFlagAreCountedAndEveryOneIsRefusedWithoutTheState()
     {
         // The whole list (every item with a shop id and a flag): PC bang, VIP and wedding items, per data set. Without the PC state each is
@@ -1206,13 +1241,14 @@ public partial class InventoryTests
         // the counts of each data set (11-26 scan of the five millions): GMS2 71, KMS2_DEV and the restored client 96, raw KMS2 115. None of them
         // has a flagged shop item (PC bang, VIP, wedding all 0), so the sweep holds the checks to "no shop item is refused wrongly or let through";
         // the flagged cases are the tests above and PcItemUseTests, on a made item.
-        string dir = Environment.GetEnvironmentVariable("MS2_DATA") ?? "";
+        string dir = DataSets.Dir();
         bool raw = string.Equals(new DirectoryInfo(dir).Parent?.Name, "KMS2", StringComparison.OrdinalIgnoreCase);
         int expected = LobbyFeatures.LocaleOf(Packs()) == "NA" ? 71 : raw ? 115 : 96;
         Assert.That((shop, bang, vip, wedding), Is.EqualTo((expected, 0, 0, 0)), $"the shop items and flagged ones of {dir}");
     }
 
     [Test]
+    [GameData]
     public void ARideItemDoubleClickGoesToItsItemSkill()
     {
         Packs();
@@ -1253,6 +1289,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ADoubleClickSendsTheUseOnly()
     {
         Packs();
@@ -1345,6 +1382,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ThePreviewActionIsOnTheShiftKeys()
     {
         var keys = new KeyTable(Packs(), "en");
@@ -1360,6 +1398,7 @@ public partial class InventoryTests
     /// listener → handleRemovedFromStage → destroyTooltipByOwner), so the run's tooltip movie holds none of them.
     /// </summary>
     [Test]
+    [GameData]
     public void ClosingTheWindowDestroysTheItemTooltip()
     {
         Packs();
@@ -1413,6 +1452,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AWornItemDroppedOnTheBagSwapsOrTakesItOff()
     {
         Packs();
@@ -1479,6 +1519,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void CallAirTaxiOpensTheWorldMapAndRecallPartyDoesNothingNeitherSends()
     {
         // CallAirTaxi (@0x140d24e10): OpenDialog(0x4e42) when closed, 1; RecallParty (@0x140d1df70): 1 and nothing
@@ -1508,6 +1549,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void RecallGuildGoesToItsOwnHandlerNotTheUnportedRaise()
     {
         // RecallGuild (@0x140d226b0): its checks and StateRecall; UseItem returns its result. Unset: raised as unported.
@@ -1539,6 +1581,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AnOpenItemBoxAsksThenOpensOnlyOnTheServerAnswer()
     {
         Packs();
@@ -1591,6 +1634,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ASelectItemBoxOpensItsDialogOnce()
     {
         Packs();
@@ -1611,6 +1655,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ABlueprintWithAUgcUidAsksBeforeItIsOpened()
     {
         // BlueprintImport @0x140d1f6d0 (unit_140d1ae30_itemfunctiondispatch.cpp:982-1022): a ugc uid != 0 shows box 0x11 answered by FUN_140ee8000; uid 0 is not ported
@@ -1645,6 +1690,7 @@ public partial class InventoryTests
     // ---- the bag expand (vfunc_28 "onClickSlotExpand" :959, RequestExpandSlots :1874) and the answers (OnItemInventory :2973) ----
 
     [Test]
+    [GameData]
     public void TheExpandButtonAsksWithThePriceAndSendsOnlyWithTheMerets()
     {
         Packs();
@@ -1681,6 +1727,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void TheExpandPriceIsTheConstantsRow()
     {
         Packs();
@@ -1690,6 +1737,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void EveryAnswerHasTheClientsText()
     {
         Packs();
@@ -1742,6 +1790,7 @@ public partial class InventoryTests
         new() { Id = id, Uid = uid, InventorySlot = slot, Amount = amount, Rarity = 1, Transfer = { Rule = rule } };
 
     [Test]
+    [GameData]
     public void ADragThatEndsOverTheUiReturnsTheItem()
     {
         Packs();
@@ -1762,6 +1811,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AStackDroppedOnTheGroundAsksTheCountAndTheBoxSendsIt()
     {
         Packs();
@@ -1800,6 +1850,7 @@ public partial class InventoryTests
     /// item.
     /// </summary>
     [Test]
+    [GameData]
     public void TheGlobalEquipRequestAsksWithoutTheBagDialog()
     {
         Packs();
@@ -1858,6 +1909,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AnItemThatCannotGoOnTheGroundAsksToDestroyIt()
     {
         Packs();
@@ -1889,6 +1941,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void TheDragOutRefusalsComeFirstInTheClientsOrder()
     {
         Packs();
@@ -1942,6 +1995,7 @@ public partial class InventoryTests
     static bool SearchOn(UiHost h, InventoryController c, int slot) => Rt.ToBoolean(h.Get(c.GetBinding(InventoryController.SlotName(slot)), "updateIconSearchOn"));
 
     [Test]
+    [GameData]
     public void TheSearchButtonScrollsToTheFirstSlotWithTheNameAndMarksEachOne()
     {
         Packs();
@@ -1963,6 +2017,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ASearchWithNoSlotEmptiesTheInputAndSaysNoItemThenGivesTheFocusBack()
     {
         Packs();
@@ -1988,6 +2043,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void TypingListsTheTabsMatchingNamesOnceAsCandidates()
     {
         Packs();
@@ -2013,6 +2069,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void EnterWithTheInputFocusedSearchesAndTakesTheKey()
     {
         Packs();
@@ -2037,6 +2094,7 @@ public partial class InventoryTests
     // ---- the item sounds (PlayItemSound: the material sound of GetUiMaterialSound; the destroy's default sound) ----
 
     [Test]
+    [GameData]
     public void TheMaterialSoundIsTheTablesRowElseTheNoMaterialSound()
     {
         var items = NewModel().Tables.Items;
@@ -2053,6 +2111,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ABagMoveAndAUsePlayTheItemsSoundAndADestroyTheDefaultOne()
     {
         Packs();
@@ -2100,6 +2159,7 @@ public partial class InventoryTests
     [TestCase("ItemRemakeScroll", 30000914, InventoryController.RemakeScrollDialogId, InventoryController.RemakeScrollOpenKey)]
     [TestCase("ItemRePackingScroll", 20300464, InventoryController.RePackingScrollDialogId, InventoryController.RePackingScrollOpenKey)]
     [TestCase("ItemSocketScroll", 31000193, InventoryController.SocketScrollDialogId, InventoryController.SocketScrollOpenKey)]
+    [GameData]
     public void AScrollIsUsedUnlessItsWindowIsOpen(string function, int id, int dialog, string openKey)
     {
         // EnchantScroll @0x140d225d0 (box 0xb68), ItemRemakeScroll @0x140d221c0, ItemRePackingScroll @0x140d22090, ItemSocketScroll @0x140d21c30
@@ -2115,6 +2175,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AnInventoryExpandItemAsksNamingTheTabsAtTheirMaximumAndItsYesUsesIt()
     {
         // ExpandInven @0x140d23870, FUN_140a5ce30 (inventory.cpp:469), the box's yes FUN_1419fc810 (uimessagebox.cpp:1527)
@@ -2154,6 +2215,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AKeyBoxNeedsItsKeysThenAsks()
     {
         // OpenItemBoxWithKey @0x140d25430: arguments 0 (the key) and 1 (the count)
@@ -2174,6 +2236,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ALevelPotionChecksTheFieldTheLevelAndDeathBeforeTheUse()
     {
         // LevelPotion @0x140d24900: <v targetLevel="..."/>
@@ -2200,6 +2263,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ALimitedQuantityBoxWaitsItsCooldownUnlessTheGmLevelIsHigh()
     {
         // OpenItemBoxLimitedQuantity @0x140d25c50: <xmlData cooldownTime="3"/>, s_itemUseMap by item id, DAT_143ab2914 < 0x32
@@ -2224,6 +2288,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AnAbilityCoolTimeResetNeedsTheAbilitiesOpenThenAsks()
     {
         // ResetAbilityCoolTime @0x140d22b50: FUN_1401e0800(level) and CharacterAbilityOpenQuestID rewarded, else box 0xc63;
@@ -2257,6 +2322,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AGuildNameItemAsksTheMasterForTheNameAndItsYesUsesItWithTheName()
     {
         // ChangeGuildName @0x140d233d0; UIMessageBox::HandleChangeGuildNameButton @0x1419feeb0 ("changeGuildName,<input>")
@@ -2287,6 +2353,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ANameChangeItemAsksTheNameChecksItAndItsConfirmUsesItWithTheName()
     {
         // ChangeCharName @0x140d236a0; HandleChangeCharNameButton @0x1419feae0 ("changeCharName,<input>") sends CheckCharName;
@@ -2327,6 +2394,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AChatEmoticonItemTellsItsPeriodThenAsks()
     {
         // ChatEmoticonAdd @0x140d1fba0: <v id="5" durationSec="2592000"/>; an endDate instead; SetItemById(id, rarity, 0)
@@ -2374,6 +2442,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ARightClickPutsAQuickSlotItemOnTheBarAndAGemOnThroughMyInfo()
     {
         // InvenSlot::vfunc_14 (invenslot.cpp:904): mode 7 FUN_14092fac0, mode 12 EquipGem(item, -1, 0)
@@ -2433,6 +2502,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AGemSlotDroppedOnTheBagGoesToItsOwnerWithTheBagSlotsItem()
     {
         // InvenSlot::vfunc_18 (invenslot.cpp:1207): the gem slot branch gets this slot's item (FindItemByUid of m_nItemUid)
@@ -2453,6 +2523,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ATreasureMapDoesNothingAsAPartyRecall()
     {
         // TreasureMap is registered with RecallParty's handler @0x140d1df70: returns 1, nothing done
@@ -2462,6 +2533,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void AnItemBoxOfTheOtherGenderShowsBox0x2d()
     {
         // OpenItemBox @0x140d259d0: PlaySystemSound(s_warningGender), FUN_140d73bc0(0x2d): a message box, not a notice
@@ -2500,6 +2572,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ADungeonBoxAsksUnlessItsRoomsRewardsAreUsedUp()
     {
         // OpenDungeonItemBox @0x140d24e70 (unit_140d1ae30_itemfunctiondispatch.cpp:1596)
@@ -2526,6 +2599,7 @@ public partial class InventoryTests
     }
 
     [Test]
+    [GameData]
     public void ACoupleEffectBoxAsksTheReceiversNameThenConfirmsItBeforeTheUse()
     {
         // OpenCoupleEffectBox @0x140d203f0, UIInventoryDialog::FUN_14199ac30 and OnCoupleEffectSendConfirm @0x14199b100
@@ -2561,6 +2635,7 @@ public partial class InventoryTests
     /// <summary>The Lullu key lookups: Unk_Inventory::FUN_140a5f7b0 counts every bag item of the tag (inventory.cpp:835),
     /// FindItemByTag finds one (:630); an item of another tag or none adds nothing.</summary>
     [Test]
+    [GameData]
     public void TheTagCountAndFindTakeEveryBagItemOfTheTag()
     {
         Packs();
@@ -2603,6 +2678,7 @@ public partial class InventoryTests
     /// or open a dialog first.
     /// </summary>
     [Test]
+    [GameData]
     public void EveryBoxItemOfTheDataIsUsedByItsHandler()
     {
         Packs();

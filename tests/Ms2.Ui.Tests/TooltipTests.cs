@@ -9,17 +9,19 @@ namespace Ms2.Ui.Tests;
 /// <summary>The tooltip movie (CommonTooltip) run by its own ActionScript with GFxMovieTooltip's C++ side, fed by the game
 /// menu's TooltipManager through getUserData "getTooltip" (needs MS2_DATA).</summary>
 [NonParallelizable]
+[DataFixture]
 public class TooltipTests
 {
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -42,7 +44,8 @@ public class TooltipTests
     [TearDown]
     public void Drop() => UiHost.Tooltips = null;
 
-    static Dictionary<string, string> flash;
+    static Dictionary<string, string> flash { get => flashBySet.Value; set => flashBySet.Value = value; }
+    static readonly PerDataSet<Dictionary<string, string>> flashBySet = new();
 
     /// <summary>The tooltip movie draws <paramref name="data"/> (createTooltip as a dialog's TooltipManager sends it, with
     /// the movie's "$" strings from korflash): the texts it shows.</summary>
@@ -95,6 +98,7 @@ public class TooltipTests
     }
 
     [Test]
+    [GameData]
     public void GameMenuEntryTooltipIsDrawnByTheTooltipMovie()
     {
         Packs();

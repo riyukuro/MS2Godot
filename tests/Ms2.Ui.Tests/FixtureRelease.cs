@@ -8,7 +8,8 @@ using NUnit.Framework.Interfaces;
 
 namespace Ms2Godot.Tests;
 
-/// <summary>When the last test of a fixture instance has finished, drops what that fixture's static fields hold (pack sets,
+/// <summary>When the last test of a fixture has finished in every build of its class (a [TestFixtureSource] or
+/// <see cref="DataFixtureAttribute"/> class is built several times, and the builds run side by side and share the statics), drops what that fixture's static fields hold (pack sets,
 /// movie sources, tables, generated code), so the data of finished fixtures does not stay reachable until the process ends.
 /// Fixtures run side by side, so the release happens per fixture, when its own tests are all done, never when "the next
 /// fixture" starts. (NUnit runs an assembly-level suite action only for the assembly, so the end of a fixture is detected
@@ -18,7 +19,8 @@ namespace Ms2Godot.Tests;
 public sealed class FixtureReleaseAttribute : Attribute, ITestAction
 {
     public ActionTargets Targets => ActionTargets.Test | ActionTargets.Suite;
-    // keyed by the fixture instance: a TestFixtureSource makes several of one type
+    // keyed by the class and the suite holding its builds: the builds of one class share its statics, so none is released
+    // while another build of the class still runs
     static readonly System.Collections.Generic.Dictionary<string, int> left = new();
     static readonly System.Collections.Generic.Dictionary<string, Type> pending = new();
     static readonly object gate = new();
@@ -38,11 +40,11 @@ public sealed class FixtureReleaseAttribute : Attribute, ITestAction
         var t = test.TypeInfo?.Type;
         if (t == null) return;
         var fixture = Fixture(test);
-        var key = fixture.Id;
+        var key = (fixture.Parent?.Id ?? "") + "|" + t.FullName;
         bool last;
         lock (gate)
         {
-            if (!left.TryGetValue(key, out var n)) { n = Runnable(fixture); pending[key] = t; }
+            if (!left.TryGetValue(key, out var n)) { n = Builds(fixture, t).Sum(Runnable); pending[key] = t; }
             left[key] = --n;
             last = n == 0;
             if (last && !HasTearDown(t)) pending.Remove(key);
@@ -61,6 +63,11 @@ public sealed class FixtureReleaseAttribute : Attribute, ITestAction
         return test;
     }
 
+    /// <summary>The fixture and its sibling builds of the same class.</summary>
+    static System.Collections.Generic.IEnumerable<ITest> Builds(ITest fixture, Type t) =>
+        fixture.Parent == null || !fixture.IsSuite ? [fixture]
+            : fixture.Parent.Tests.Where(s => s.IsSuite && s.TypeInfo?.Type == t && s.TestType != null && s.TestType.EndsWith("Fixture", StringComparison.Ordinal));
+
     static int Runnable(ITest t)
     {
         if (!t.IsSuite) return t.RunState == RunState.Runnable ? 1 : 0;
@@ -78,8 +85,11 @@ public sealed class FixtureReleaseAttribute : Attribute, ITestAction
         const BindingFlags F = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
         foreach (var f in t.GetFields(F))
         {
-            if (f.IsInitOnly || f.IsLiteral || f.FieldType.IsValueType) continue;
+            if (f.IsLiteral || f.FieldType.IsValueType) continue;
             var v = f.GetValue(null);
+            // a readonly per-data-set field keeps its holder; what it holds for every set goes
+            if (v is IPerDataSet slots) { for (int i = 0; i <= DataSets.All.Length; i++) slots.Drop(i); continue; }
+            if (f.IsInitOnly) continue;
             if (v == null) continue;
             f.SetValue(null, null);
         }

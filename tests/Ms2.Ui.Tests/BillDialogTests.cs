@@ -8,6 +8,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>UIBillDialog (uibeautyshopdialog.cpp:2282, OnLoadComplete @0x1418cd2a0, vfunc_28 @0x1418cd7a0, FUN_1418cda70; needs
 /// MS2_DATA): the load modes, the answer of the movie and the total. Texts are not compared.</summary>
+[DataFixture]
 public class BillDialogTests
 {
     static PackSet packs;
@@ -25,8 +26,7 @@ public class BillDialogTests
         {
             if (packs == null)
             {
-                var d = Environment.GetEnvironmentVariable("MS2_DATA");
-                if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+                var d = DataSets.Dir();
                 packs = TestData.Packs(d);
                 src = TestData.Movies(packs);
             }
@@ -55,6 +55,7 @@ public class BillDialogTests
         public List<string> Errors = new();
     }
 
+    [GameData]
     [Test]
     public void LoadFillsTheListInTheNormalMode()
     {
@@ -63,6 +64,7 @@ public class BillDialogTests
         Assert.That(r.Errors, Is.Empty, "the movie took initData and buildList");
     }
 
+    [GameData]
     [Test]
     public void SubmitAnswersTheOwnerAndCloses()
     {
@@ -75,6 +77,7 @@ public class BillDialogTests
     }
 
     /// <summary>The client takes any argument count above 0, an absent check box is false (SetArgsIfAny, asdata.cpp:437).</summary>
+    [GameData]
     [Test]
     public void SubmitWithOneArgumentAnswersWithAnUncheckedBox()
     {
@@ -84,6 +87,7 @@ public class BillDialogTests
         Assert.That(r.C.Data, Is.Null, "closed");
     }
 
+    [GameData]
     [Test]
     public void SubmitWithNoArgumentAnswersNothing()
     {
@@ -93,6 +97,7 @@ public class BillDialogTests
         Assert.That(r.C.Data, Is.Not.Null, "not closed");
     }
 
+    [GameData]
     [Test]
     public void TheCheckBoxModeOpensCheckedFromTheBill()
     {
@@ -103,6 +108,7 @@ public class BillDialogTests
         Assert.That(Rt.ToBoolean(r.Host.Get(check, "enabled")), Is.True);
     }
 
+    [GameData]
     [Test]
     public void ASaleShowsThePriceBeforeAndNoSaleShowsNone()
     {
@@ -120,6 +126,7 @@ public class BillDialogTests
         Assert.That(none.Single().Item4, Is.True);
     }
 
+    [GameData]
     [Test]
     public void AClosedDialogIgnoresTheCallbacks()
     {
@@ -130,6 +137,7 @@ public class BillDialogTests
         Assert.That(r.Answers, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void TheTotalAsksTheSaleOfTheShopKind()
     {
@@ -140,6 +148,7 @@ public class BillDialogTests
         Assert.That(r.Texts.Single().Item3, Is.EqualTo(500u), "the price after the sale is shown");
     }
 
+    [GameData]
     [Test]
     public void WithoutAPriceTextNothingIsGuessed()
     {
@@ -150,6 +159,7 @@ public class BillDialogTests
         Assert.That(r.Texts, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void ThePoolFeeBuildsItsTextFromTheWallet()
     {

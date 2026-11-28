@@ -10,6 +10,7 @@ namespace Ms2.Formats.Tests;
 /// uuid of an llid, the first relpath of a uuid, nothing for an llid whose uuid has no relpath, the llid without regard
 /// to case, with or without "urn:llid:".
 /// </summary>
+[DataFixture]
 public class AssetIndexCacheTests
 {
     static byte[] Nt(params (string uuid, string pred, string value)[] lines) =>
@@ -60,10 +61,10 @@ public class AssetIndexCacheTests
 
     /// <summary>Every llid of the client's catalog, against the dictionaries the parse used to build.</summary>
     [Test]
+    [GameData]
     public void EveryLlidOfTheClientResolvesAsBefore()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = PackSet.Shared(data);
         var llidNt = packs.Read(AssetIndex.Archive, "llid.nt");
         var relNt = packs.Read(AssetIndex.Archive, "relpath.nt");
@@ -86,10 +87,10 @@ public class AssetIndexCacheTests
 
     /// <summary>The setup writes the file; a session reads it and parses nothing.</summary>
     [Test, NonParallelizable]   // sets the process-wide hooks
+    [GameData]
     public void TheSetupWritesTheFileASessionReads()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var dir = Path.Combine(Path.GetTempPath(), "ms2-assetweb-" + Guid.NewGuid().ToString("N"));
         var (of, hashOf, logged) = (CacheStore.Of, CacheStore.HashOf, CacheStore.Logged);
         try

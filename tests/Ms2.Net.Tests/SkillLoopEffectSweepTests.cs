@@ -33,10 +33,11 @@ namespace Ms2.Net.Tests;
 /// MS2_SKILLSEQ_LOOPFX_OUT names a file the counts and the rows not ok are written to.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class SkillLoopEffectSweepTests
 {
-    [Test] public void KmsLoopEffectSlots() => Sweep("MS2_DATA");
-    [Test] public void Gms2LoopEffectSlots() => Sweep("MS2_GMS2_DATA");
+    [Test] [GameData("kms")] public void KmsLoopEffectSlots() => Sweep("MS2_DATA");
+    [Test] [GameData("gms2")] public void Gms2LoopEffectSlots() => Sweep("MS2_GMS2_DATA");
 
     const float Dt = 1f / 60f;
     const float StuckSeconds = 60f;

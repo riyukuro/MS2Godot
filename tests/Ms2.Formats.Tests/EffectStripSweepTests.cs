@@ -15,16 +15,15 @@ namespace Ms2.Formats.Tests;
 /// walk meets (EffectScene.WalkedMesh, swoosheffectparam.cpp:353-366): an exact NiMesh, never a mesh-particle master, and a
 /// nif with an NiMesh outside the masters has one.
 /// </summary>
+[DataFixture]
 public class EffectStripSweepTests
 {
     static readonly string[] Types = { "swoosh", "ribbon", "lightning", "beam", "afterImage", "status" };
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryStripPartReadsAsTheClientReadsIt(string env)
+    [Test, GameData]
+    public void EveryStripPartReadsAsTheClientReadsIt()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         const string effectArchive = "Resource/Model/Effect";
         int xmls = 0, unreadable = 0;
@@ -213,12 +212,12 @@ public class EffectStripSweepTests
                 TestContext.Out.WriteLine($"  swoosh nif {nif}: walked mesh {w.Name} (block {w.Block}{(sc.Meshes.Any(m => m.Mesh.Block == w.Block) ? "" : ", culled")}: base {w.Textures.GetValueOrDefault("base")}, blend {w.Blend}, alpha {w.MaterialAlpha}), not {f?.Name} (base {f?.Textures.GetValueOrDefault("base")}, blend {f?.Blend}, alpha {f?.MaterialAlpha})");
             }
         }
-        TestContext.Out.WriteLine($"{env}: {swooshNifs.Count} swoosh nifs, {withSystems} with a particle system, {notFirst} whose walked mesh is not the scene's first, {zeroAlpha} at material alpha 0");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {swooshNifs.Count} swoosh nifs, {withSystems} with a particle system, {notFirst} whose walked mesh is not the scene's first, {zeroAlpha} at material alpha 0");
         string Of(string k) => $"{count.GetValueOrDefault(k)} parts / {xmlsOf.GetValueOrDefault(k)?.Count ?? 0} xmls";
-        TestContext.Out.WriteLine($"{env}: {xmls} xmls ({unreadable} unreadable); swoosh {Of("swoosh")}, ribbon {Of("ribbon")}, lightning {Of("lightning")}, beam {Of("beam")}, afterImage {Of("afterImage")}, status {Of("status")}; {nested} nested, {notMade} not made (no loop, duration 0)");
-        TestContext.Out.WriteLine($"{env}: swoosh: {swooshTex} texture, {swooshNif} nif, {swooshNeither} neither; quality cut to 4 on {qualityCut}, sampling cut to 60 on {samplingCut}; alpha swoosh/standard/add {alpha[0]}/{alpha[1]}/{alpha[2]}; step 3 makes {step3}, step 2 makes none of {step2None}; most curve samples {maxCurve}");
-        TestContext.Out.WriteLine($"{env}: lightning: {lightTex} textures named, {lightTexMissing} not in the Effect archive; beam: {beamNoTex} with no texture, curves none/point/direction {beamCurves[0]}/{beamCurves[1]}/{beamCurves[2]}");
-        TestContext.Out.WriteLine($"{env}: missing: {nifMissing} nifs, {texMissing + lightTexMissing} textures ({missing.Count} names); {prefixOnly} number values only a prefix read takes");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {xmls} xmls ({unreadable} unreadable); swoosh {Of("swoosh")}, ribbon {Of("ribbon")}, lightning {Of("lightning")}, beam {Of("beam")}, afterImage {Of("afterImage")}, status {Of("status")}; {nested} nested, {notMade} not made (no loop, duration 0)");
+        TestContext.Out.WriteLine($"{DataSets.Var}: swoosh: {swooshTex} texture, {swooshNif} nif, {swooshNeither} neither; quality cut to 4 on {qualityCut}, sampling cut to 60 on {samplingCut}; alpha swoosh/standard/add {alpha[0]}/{alpha[1]}/{alpha[2]}; step 3 makes {step3}, step 2 makes none of {step2None}; most curve samples {maxCurve}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: lightning: {lightTex} textures named, {lightTexMissing} not in the Effect archive; beam: {beamNoTex} with no texture, curves none/point/direction {beamCurves[0]}/{beamCurves[1]}/{beamCurves[2]}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: missing: {nifMissing} nifs, {texMissing + lightTexMissing} textures ({missing.Count} names); {prefixOnly} number values only a prefix read takes");
         foreach (var m in missing.Take(20)) TestContext.Out.WriteLine("  missing " + m);
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(30)));
         Assert.That(count.GetValueOrDefault("swoosh"), Is.GreaterThan(1000));
@@ -312,12 +311,10 @@ public class EffectStripSweepTests
     /// <summary>The hit path plays a damage's effectHit at a transform (no actor: no swoosh, swoosheffectparam.cpp:293-295)
     /// and its effectRemain on the target, both with no handle (magicdata.cpp:2770-2829), so a loop swoosh there would live
     /// until the target goes, in the client as here. No effectRemain names an effect with a loop swoosh.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void NoLoopSwooshPlaysOnTheHitPath(string env)
+    [Test, GameData]
+    public void NoLoopSwooshPlaysOnTheHitPath()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var loops = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in packs.List("Xml"))
@@ -342,7 +339,7 @@ public class EffectStripSweepTests
                 if (Named(d, "effectRemain") is { } r && loops.Contains(r)) remain.Add($"{entry}: {r}");
             }
         }
-        TestContext.Out.WriteLine($"{env}: {loops.Count} effect xmls with a loop swoosh, {damages} damage elements, {hit} effectHit naming one, {remain.Count} effectRemain");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {loops.Count} effect xmls with a loop swoosh, {damages} damage elements, {hit} effectHit naming one, {remain.Count} effectRemain");
         Assert.That(loops, Is.Not.Empty);
         Assert.That(damages, Is.GreaterThan(1000));
         Assert.That(remain, Is.Empty);

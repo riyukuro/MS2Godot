@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// (FUN_1413606c0, FUN_1413610f0), the job system's level change (UpdateLearnable), the learnt skill toasts
 /// (FUN_141ac0210) and the skill point notice check; then a sweep of the tables they read on the data set (MS2_DATA).
 /// </summary>
+[DataFixture]
 public class LevelExpTests
 {
     // ---- FUN_1413606c0 with stand-in strings: "<id>:{0}" / "<key>:{0}" so the id and arguments show ----
@@ -84,21 +85,23 @@ public class LevelExpTests
 
     // ---- the data set ----
 
-    static PackSet packs;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
         return packs;
     }
 
-    static MovieSource src;
-    static GameTables tables;
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
     static GameTables Tables() => tables ??= new GameTables(Packs(), "en");
 
     /// <summary>A new archer's book (job 50, rank 1) where nothing is learnt yet, as a packet that says so would read.</summary>
@@ -112,6 +115,7 @@ public class LevelExpTests
     }
 
     [Test]
+    [GameData]
     public void LevelChangeLearnsTheRankSkillsOnce()
     {
         var jobs = UnlearntArcher(out var byRank);
@@ -134,6 +138,7 @@ public class LevelExpTests
     }
 
     [Test]
+    [GameData]
     public void LearntSkillToastsOnePerChangedMainSkillAndOneSound()
     {
         var jobs = UnlearntArcher(out _);
@@ -165,11 +170,12 @@ public class LevelExpTests
     /// EFFECT_ADVENTURE_LEVEL_UP, EFFECT_GET_EXP and EFFECT_GET_EXP_END. Prints the counts.
     /// </summary>
     [Test]
+    [GameData]
     public void SweepExpAndAdventureTables()
     {
         var p = Packs();
         var t = Tables();
-        string set = Environment.GetEnvironmentVariable("MS2_DATA");
+        string set = DataSets.Dir();
         // nextexp: the port's NextExp is the table's value for each level the client keeps
         var rows = XDocument.Load(new MemoryStream(p.Read("Xml", "table/nextexp.xml"))).Descendants("exp").ToList();
         var client = new Dictionary<int, long>();

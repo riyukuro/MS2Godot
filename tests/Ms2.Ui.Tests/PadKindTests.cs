@@ -6,12 +6,12 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The game pad kind (CMS2InputService::DetectGamePad @0x140d8be40) and its key table users: the pad default files
 /// (FUN_141429e60, keytable.cpp:500-565) and the HUD key text (FUN_141431820, keytable.cpp:2478). Ids and structure only.</summary>
+[DataFixture]
 public class PadKindTests
 {
     static KeyTable Keys()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         return new KeyTable(new PackSet(d), "en");
     }
 
@@ -24,6 +24,7 @@ public class PadKindTests
         Assert.That(PadKinds.Detect(enabled, feature, xinput, di), Is.EqualTo(expect));
 
     [Test]
+    [GameData]
     public void KeyTextIsEmptyWhileThePadIsNotInUse()
     {
         var k = Keys();
@@ -32,6 +33,7 @@ public class PadKindTests
     }
 
     [Test]
+    [GameData]
     public void DualPadReadsTheShoulderKeysAsL1L2R1R2AndNothingElse()
     {
         var k = Keys();
@@ -40,6 +42,7 @@ public class PadKindTests
     }
 
     [Test]
+    [GameData]
     public void OtherPadsReadTheKeysOwnName()
     {
         var k = Keys();
@@ -49,6 +52,7 @@ public class PadKindTests
 
     [TestCase(1)]
     [TestCase(2)]
+    [GameData]
     public void PadDefaultsTouchOnlyPadKeysAndAreSentToTheServer(int kind)
     {
         var k = Keys();
@@ -66,6 +70,7 @@ public class PadKindTests
     static bool AnyPadKeyBound(KeyTable k) => k.SnapshotBindings().Any(b => KeyTable.IsGamepadKey(b.Key) && b.Type != 0);
 
     [Test]
+    [GameData]
     public void TheServersDefaultFlagLoadsThePadFileOnlyWithTheFeatureOn()
     {
         var off = Keys();
@@ -80,6 +85,7 @@ public class PadKindTests
     }
 
     [Test]
+    [GameData]
     public void EnablingThePadLoadsItsFileOnlyWhileNoKeyCarriesThePadMarker()
     {
         var k = Keys();
@@ -94,14 +100,15 @@ public class PadKindTests
 
     [TestCase("s_gamepad_notice_search_gamepad")]
     [TestCase("s_gameoption_input_reset_message")]
+    [GameData]
     public void TheBoxTextsAreInTheCommonStringTable(string key)
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         Assert.That(new Ms2.Formats.World.GameStrings(new PackSet(d), "en").Common()(key), Is.Not.Null.And.Not.Empty);
     }
 
     [Test]
+    [GameData]
     public void TheFirstDefaultTableSendsTheKeysOnceWhenTheHandlerIsSubscribedBeforeIt()
     {
         var k = Keys();

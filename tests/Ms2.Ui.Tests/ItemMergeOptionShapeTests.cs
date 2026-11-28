@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// "_value_base" / "_rate_base" names, and the materials keyed by their own id (subtype 21 by part, 22 in
 /// itemMergeOptionMaterial.xml).</summary>
 [NonParallelizable]
+[DataFixture]
 public class ItemMergeOptionShapeTests
 {
     static readonly Dictionary<string, int> Stats = new() { ["pap"] = 4, ["pen"] = 9 };
@@ -62,10 +63,10 @@ public class ItemMergeOptionShapeTests
     /// ranges of the file's idxN. Before, nothing loaded (the slots sit in &lt;mergeStep&gt; and the steps are idxN, not idxN_max).
     /// </summary>
     [Test]
+    [GameData("gms2")]
     public void EveryGms2MergeMaterialFindsItsSlots()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_GMS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var t = new GameTables(packs, "en");
         int slots = 0, options = 0, rates = 0;

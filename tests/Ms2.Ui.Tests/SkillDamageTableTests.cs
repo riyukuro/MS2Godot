@@ -8,6 +8,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>
 /// The attacks' &lt;damage&gt; blocks (SkillDamage::Load @0x1407e01c0, skillattackdata.cpp:251) and the walk to them.
 /// </summary>
+[DataFixture]
 public class SkillDamageTableTests
 {
     static SkillDamageTable Table(params string[] docs) =>
@@ -274,12 +275,12 @@ public class SkillDamageTableTests
     }
 
     [Test]
+    [GameData]
     public void OnTheDataEveryAttackOfSkillDataTableHasItsDamage()
     {
         // the same files and the same walk: every level, motion and attack SkillDataTable keeps has a damage block here,
         // and no more; the first read is timed (it parses every SkillData file)
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var tables = new GameTables(new PackSet(d), "en");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         tables.Skills.GetSkillData(1);

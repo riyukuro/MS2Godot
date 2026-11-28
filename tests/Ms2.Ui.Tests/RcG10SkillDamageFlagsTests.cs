@@ -9,12 +9,14 @@ namespace Ms2.Ui.Tests;
 /// both flags false; skill 70000212 has isConstDamageValue="1", 70003124 IgnoreOptimalHideDamageHitEffect="true" and
 /// 10700302 damageEventDisable="1". KMS skilldata/000.xml skill 1 damage keeps rate 0.2.
 /// </summary>
+[DataFixture]
 public class RcG10SkillDamageFlagsTests
 {
     [Test]
+    [GameData]
     public void TheKmsSkillOneDamageIsUnchanged()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var d = new GameTables(packs, "en").SkillDamage.Get(1, 1, 0, 0);
         Assert.That(d, Is.Not.Null, "kms skilldata/000.xml skill 1 level 1 motion 0 attack 0");
         Assert.That(d.Rate, Is.EqualTo(0.2f));
@@ -23,9 +25,10 @@ public class RcG10SkillDamageFlagsTests
 
     [Test]
     [Ignore("G10: SkillAttackDamage reads none of isConstDamageValue/IgnoreOptimalHideDamageHitEffect/RemainEffect/damageEventDisable/constDamageByTargetSP yet")]
+    [GameData("gms2")]
     public void TheGms2DamageFlagsAreRead()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var g = new GameTables(packs, "en");
         var one = g.SkillDamage.Get(1, 1, 0, 0);
         Assert.That(one, Is.Not.Null, "gms/skill/00/00000001.xml skill 1");

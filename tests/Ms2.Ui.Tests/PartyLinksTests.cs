@@ -12,16 +12,17 @@ namespace Ms2.Ui.Tests;
 /// compares against the common table, never against a language's text.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class PartyLinksTests
 {
-    static GameTables tables;
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
         if (tables == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             tables = new GameTables(new PackSet(d), "en");
         }
         return tables;
@@ -70,6 +71,7 @@ public class PartyLinksTests
     static string Key(string key) => Tables().Common(key) ?? "";
 
     [Test]
+    [GameData]
     public void TheInviteLinkSendsTheInviteByNameAndOnlyWithOneName()
     {
         var rec = Make();
@@ -83,6 +85,7 @@ public class PartyLinksTests
     }
 
     [Test]
+    [GameData]
     public void TheDungeonRoomLinkOpensTheRoomWithOneArgument()
     {
         var rec = Make();
@@ -96,6 +99,7 @@ public class PartyLinksTests
 
     [TestCase(true)]
     [TestCase(false)]
+    [GameData]
     public void TheJoinLinksAskInABoxAndTheFirstButtonSendsTheirOwnMode(bool helper)
     {
         var rec = Make();
@@ -114,6 +118,7 @@ public class PartyLinksTests
 
     [TestCase(true)]
     [TestCase(false)]
+    [GameData]
     public void ABoxAnsweredYesWithAZeroPartyOrRoomSendsNothing(bool helper)
     {
         string name = helper ? "joinPartyDungeonHelper" : "joinPartyDungeonMember";
@@ -129,6 +134,7 @@ public class PartyLinksTests
 
     [TestCase(true)]
     [TestCase(false)]
+    [GameData]
     public void TheJoinLinksRefuseTheOwnLinkAnAlreadyPartyAndALimitedRoomInTheClientsOrder(bool helper)
     {
         string name = helper ? "joinPartyDungeonHelper" : "joinPartyDungeonMember";
@@ -156,6 +162,7 @@ public class PartyLinksTests
     }
 
     [Test]
+    [GameData]
     public void TheJoinLinksDoNothingWithoutALocalPlayerAndAWrongPartCount()
     {
         var none = Make(null);
@@ -189,6 +196,7 @@ public class PartyLinksTests
     }
 
     [Test]
+    [GameData]
     public void TheHelperLinkWithoutTheRewardGivesTheExpertNoticeAndNoBox()
     {
         var rec = Make();
@@ -208,6 +216,7 @@ public class PartyLinksTests
     }
 
     [Test]
+    [GameData]
     public void TheHelperLinkOfARoomWithoutARowOrAHelperRewardStopsWithTheRightNotice()
     {
         var noRow = Make();
@@ -222,6 +231,7 @@ public class PartyLinksTests
     }
 
     [Test]
+    [GameData]
     public void TheMemberLinkHasNoRewardCheck()
     {
         var member = Make();
@@ -233,6 +243,7 @@ public class PartyLinksTests
     }
 
     [Test]
+    [GameData]
     public void EveryStringTheLinksUseExistsInTheData()
     {
         foreach (var key in new[] { "s_party_is_my_dungeon_help", "s_party_has_party", "s_party_join_dungeon_helper_msg", "s_party_join_dungeon_member_msg", "s_party_join_only_dungeon_expert" })

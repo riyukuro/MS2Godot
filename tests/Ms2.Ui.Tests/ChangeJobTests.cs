@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The job change window (UIChangeJobDialog 0x4f6b), its table (CChangeJobTable, Table/changeJob.xml) and the game
 /// menu's "jobchange" entry (m_isEnabled = UIChangeJobDialog::CanChangeJob).</summary>
+[DataFixture]
 public class ChangeJobTests
 {
     static Func<int, bool> Features(PackSet packs) => id => LobbyFeatures.IsEnabled(packs, FeatureTable.Names[id - 1]);
@@ -17,11 +18,10 @@ public class ChangeJobTests
     /// <summary>Every row of each data set: the sub job is its job group's first and the change its second (so CanChange can
     /// pass and the advance is a change target), the texts and the movie are there, and every skill has its skill row and
     /// a tooltip at level 1.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryRowOfTheDataIsAChangeTheWindowCanShow(string variable)
+    [Test, GameData]
+    public void EveryRowOfTheDataIsAChangeTheWindowCanShow()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var tables = new GameTables(packs, "en");
         var t = ChangeJobTable.Load(packs, Features(packs), tables);
         var jobs = tables.Skills.Jobs;
@@ -55,9 +55,10 @@ public class ChangeJobTests
     }
 
     [Test]
+    [GameData]
     public void FeatureOffLoadsNoRow()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         Assert.That(ChangeJobTable.Load(packs, _ => false, new GameTables(packs, "en")).Rows, Is.Empty);
     }
 
@@ -89,9 +90,10 @@ public class ChangeJobTests
 
     /// <summary>CanChangeJob @0x140bd88e0: a player, CanChange, and the start quest neither accepted nor completed.</summary>
     [Test]
+    [GameData]
     public void CanChangeJobIsTheClientsRule()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var tables = new GameTables(packs, "en");
         var t = ChangeJobTable.Load(packs, Features(packs), tables);
         var jobs = tables.Skills.Jobs;
@@ -111,9 +113,10 @@ public class ChangeJobTests
     /// <summary>OnLoadComplete fills the window with the sub job's row; onChangeJob closes it and asks for the start quest's
     /// talk.</summary>
     [Test]
+    [GameData]
     public void TheWindowShowsTheRowAndItsChangeButtonClosesIt()
     {
-        var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        var packs = new PackSet(DataSets.Dir());
         var src = TestData.Movies(packs);
         var tables = new GameTables(packs, "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
@@ -156,9 +159,10 @@ public class ChangeJobTests
     /// <summary>UIChangeJobEffect: OnLoadComplete's setData puts the job's symbol and s_changejob_effect_text with the job's
     /// name, and the movie's last frame (298) calls onHide, which hides it.</summary>
     [Test]
+    [GameData]
     public void TheEffectShowsTheJobsTextAndHidesAtItsLastFrame()
     {
-        var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        var packs = new PackSet(DataSets.Dir());
         var src = TestData.Movies(packs);
         var tables = new GameTables(packs, "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
@@ -187,9 +191,10 @@ public class ChangeJobTests
     /// for every row, the block of the sub job and of the changed job gives that sub job back through the job system
     /// (GetSubJob of the rank), which the window, the menu entry and the effect read.</summary>
     [Test]
+    [GameData("gms2")]
     public void TheGms2SkillBlockGivesEveryRowsSubJob()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var tables = new GameTables(packs, "en");
         var t = ChangeJobTable.Load(packs, Features(packs), tables);
         Assert.That(t.Rows, Has.Count.EqualTo(11));
@@ -211,9 +216,10 @@ public class ChangeJobTests
     /// <summary>The game menu's skill book count (FUN_141938ae0(0x4f2d), refreshed on every Job packet):
     /// JobSystemCli::ChangedMainSkills, the changed skills with a skill row that are not sub skills.</summary>
     [Test]
+    [GameData]
     public void TheSkillBookCountIsTheChangedMainSkills()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(DataSets.Dir());
         var t = new GameTables(packs, "en").Skills;
         var rows = t.Jobs.GetJobData(30).Skills.ToList();
         var main = rows.Where(r => r.SubSkillIds.Count == 0).Take(3).Select(r => r.SkillId).ToList();

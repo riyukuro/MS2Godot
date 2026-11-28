@@ -12,11 +12,15 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>UICoupleActionDialog (uicoupleactiondialog.cpp) on its movie uicoupleaction (needs MS2_DATA): the list build
 /// FUN_140becef0 / FUN_140bed2d0 / FUN_140bed8a0, the filters, the favorite toggle and the use on the selected character.</summary>
+[DataFixture]
 public class CoupleActionDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     const int Couple = CoupleActionDialogController.CoupleActionMainType;
 
@@ -39,8 +43,7 @@ public class CoupleActionDialogTests
 
     static void Data()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= new PackSet(d);
         src ??= new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
         tables ??= new GameTables(packs, "en");
@@ -81,6 +84,7 @@ public class CoupleActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnlyMainTypeFifteenIsListedWithoutKeyOrLock()
     {
         // FUN_140becef0: GetSkillData null or GetMainType() != 0xf is skipped; FUN_140bed2d0 pushes id, isNew, iconPath,
@@ -111,6 +115,7 @@ public class CoupleActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheDefaultOrderIsPermanentFirstAndOnSortReversesIt()
     {
         var r = Load(r =>
@@ -126,6 +131,7 @@ public class CoupleActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnSelectEmotionUsesItOnTheSelectedCharacterThenCloses()
     {
         // vfunc_28 onSelectEmotion (:302-307) -> FUN_140bed1f0 (:405-420): the selected character must be in the field;
@@ -147,6 +153,7 @@ public class CoupleActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnSelectEmotionUsesTheSkillWhenThePartnerIsThere()
     {
         var r = Load(r =>
@@ -174,6 +181,7 @@ public class CoupleActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OnFavoriteSendsModeFour()
     {
         // vfunc_28 onFavorite (:321-338)
@@ -190,6 +198,7 @@ public class CoupleActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void SearchMatchesNameOrKeyword()
     {
         var r = Load(r =>
@@ -209,6 +218,7 @@ public class CoupleActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void OpenedClearsTheSelectionAndFilters()
     {
         // vfunc_65 (@0x140bec0c0): m_178 = 0, m_180 cleared, m_1a8 emptied, m_1a0 = m_1a1 = false
@@ -225,6 +235,7 @@ public class CoupleActionDialogTests
     }
 
     [Test]
+    [GameData]
     public void ALearnedCoupleEmotionRefreshesAndIsFocused()
     {
         var r = Load(r =>

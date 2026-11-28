@@ -6,16 +6,17 @@ using NUnit.Framework;
 namespace Ms2.Avm2.Tests;
 
 /// <summary>UI movies' own ActionScript driven the way the client's C++ drives them (needs MS2_DATA).</summary>
+[DataFixture]
 public class MovieTests
 {
-    static MovieSource src;
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static (Runtime Rt, Player P) Open(string key)
     {
         if (src == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             var packs = new PackSet(d);
             src = new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
         }
@@ -30,10 +31,10 @@ public class MovieTests
     /// namespace itself: fl.motion's MotionBase keeps spanStart in it, and the timeline code reaches it through an RTQName whose
     /// namespace comes from that constant. It used to read back as null (public), so the write found no property.</summary>
     [Test]
+    [GameData]
     public void NamespaceConstantQualifiesRuntimeNames()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         var source = new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
         var (rt, p) = source.Open("bg_login_2020_spring", r => r.Budget = 20_000_000);
@@ -47,8 +48,7 @@ public class MovieTests
 
     static MovieSource Fresh()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         return new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
     }
@@ -85,6 +85,7 @@ public class MovieTests
     [TestCase("uiworldmapdialog")]
     [TestCase("uishopdialog")]
     [TestCase("uimyinfodialog")]
+    [GameData]
     public void SharedSourceOpensMatchAFreshSource(string key)
     {
         var shared = Fresh();
@@ -99,6 +100,7 @@ public class MovieTests
     }
 
     [Test]
+    [GameData]
     public void LoginTypingTabAndConnect()
     {
         var (rt, p) = Open("uilogindialog");
@@ -131,6 +133,7 @@ public class MovieTests
     /// sfr_gfx_07.cpp:847); the id field's maxChars 32 cuts a longer paste (DocView::EditCommand Cmd_ReplaceTextByPlainText).
     /// </summary>
     [Test]
+    [GameData]
     public void LoginFieldsTakeAPaste()
     {
         var (rt, p) = Open("uilogindialog");
@@ -173,6 +176,7 @@ public class MovieTests
     /// is left.
     /// </summary>
     [Test]
+    [GameData]
     public void LoginIdFieldTakesDelete()
     {
         var (rt, p) = Open("uilogindialog");
@@ -207,6 +211,7 @@ public class MovieTests
     }
 
     [Test]
+    [GameData]
     public void LoginIdFieldTakesCaretKeys()
     {
         var (rt, p) = Open("uilogindialog");
@@ -244,6 +249,7 @@ public class MovieTests
     }
 
     [Test]
+    [GameData]
     public void MinimapEntityHidesItsHitArea()
     {
         var (rt, p) = Open("uiminimapdialog");
@@ -265,6 +271,7 @@ public class MovieTests
     /// text sat off that gap. The minimap's art puts the field nearer the box's left than its right, so a box at its
     /// minimum width does not centre the text; only the gap is checked.</summary>
     [Test]
+    [GameData]
     public void MinimapSliderTextKeepsItsGap()
     {
         var (rt, p) = Open("uiminimapdialog");
@@ -314,6 +321,7 @@ public class MovieTests
     /// Get) finds no member and answers undefined, as Scaleform does; the popup that open() makes is reachable as the last child
     /// of m_dummy. Not a runtime gap.</summary>
     [Test]
+    [GameData]
     public void PrivateSlotIsNotReadableFromOutside()
     {
         var (rt, p) = Open("uipopupimageballoon");
@@ -333,10 +341,10 @@ public class MovieTests
     /// <summary>Loader.load of a movie that itself imports others: the imports' code loads before the loaded movie's own
     /// (MovieRun's LoadUrl path), so a class that only an import defines resolves afterwards.</summary>
     [Test]
+    [GameData]
     public void LoadedMovieImportsLoadWithIt()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         // GMS2 Resource/Gfx has localized duplicates of commonimage.gfx (na/, na/de/, na/pt/); resolve by filename as Open() does.
         var keys = packs.List("Resource/Gfx")
@@ -373,6 +381,7 @@ public class MovieTests
     }
 
     [Test]
+    [GameData]
     public void ExpBarSetExp()
     {
         var (rt, p) = Open("uiexpbar");
