@@ -194,15 +194,18 @@ public sealed class SkillMotion
     /// <summary>
     /// The controller's vfunc_5 by the motion's movetype: <see cref="Displacement"/> is what its vfunc_3 hands vfunc_68.
     /// <paramref name="input"/> is the move input's direction (MS2 axes, unit or zero) the move controller follows.
+    /// Returns vfunc_5's result, the first term of StateSkill's m_bMoved (FUN_1417edc20, stateskill.cpp:2859): false from the
+    /// base and the blink controller (motioncontroller.cpp:164, 349-352), true from the arc (:269), and from the linear and
+    /// move controllers true once they have a speed and a direction, a refused ledge step included (:324-325, 404-405).
     /// </summary>
-    public void Step(ISkillMotionOwner owner, float dt, Vector3 input)
+    public bool Step(ISkillMotionOwner owner, float dt, Vector3 input)
     {
         switch (Move.MotionMoveType)
         {
-            case 0: LinearStep(owner, dt, false, input); break;
-            case 1: ArcStep(dt); break;
-            case 3: LinearStep(owner, dt, true, input); break;
-            default: MotionBase(dt); break;     // CBlinkMotionController::vfunc_5: the base only, m_kMove stays zero
+            case 0: return LinearStep(owner, dt, false, input);
+            case 1: ArcStep(dt); return true;
+            case 3: return LinearStep(owner, dt, true, input);
+            default: MotionBase(dt); return false;     // CBlinkMotionController::vfunc_5: the base only, m_kMove stays zero
         }
     }
 
@@ -260,19 +263,22 @@ public sealed class SkillMotion
     /// CLinearMotionController::vfunc_5 (@0x141488e80) and, with <paramref name="useInput"/>, CMoveMotionController::vfunc_5
     /// (@0x141489250, along the move input instead): no move while the PC is in the air (vfunc_99: 100 ms, the move
     /// controller 0) or jumping, or without a speed or direction; a step that would end over a ledge
-    /// (FUN_1416725c0(dir, speed * 100, 750, 0)) clears the record's move time instead.
+    /// (FUN_1416725c0(dir, speed * 100, 750, 0)) clears the record's move time instead. True once past the speed and
+    /// direction checks, whether the ledge probe let the step through or not (:324-325, 404-405).
+    /// STILL-OPEN: the blocked test's IsLift term (GameObjectController::IsLift, :303-304, 385-386) is not asked.
     /// </summary>
-    void LinearStep(ISkillMotionOwner owner, float dt, bool useInput, Vector3 input)
+    bool LinearStep(ISkillMotionOwner owner, float dt, bool useInput, Vector3 input)
     {
         MotionBase(dt);
         move = Vector3.Zero;
-        if (owner.InAirFor(useInput ? 0 : 100) || owner.Jumping) return;
-        if (NearlyEqual(speed, 0f)) return;
+        if (owner.InAirFor(useInput ? 0 : 100) || owner.Jumping) return false;
+        if (NearlyEqual(speed, 0f)) return false;
         if (useInput) dir = input;
-        if (dir == Vector3.Zero) return;
+        if (dir == Vector3.Zero) return false;
         float dist = speed * 100f;
         if (!owner.LedgeAhead(dir, dist, 750f, 0f)) move = dir * dist;
         else Elapsed = Duration = 0f;
+        return true;
     }
 
     /// <summary>

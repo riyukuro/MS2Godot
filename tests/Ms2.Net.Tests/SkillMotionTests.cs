@@ -99,6 +99,50 @@ public class SkillMotionTests
     }
 
     [Test]
+    public void StepReturnsTheControllersMovedFlag()
+    {
+        // StateSkill's m_bMoved = the controller's vfunc_5 | vfunc_68's bMoved (stateskill.cpp:2859-2865): vfunc_5 is true from
+        // the arc always (motioncontroller.cpp:269), from the linear and move controllers once past the in-air, speed and
+        // direction tests whether the ledge probe let the step through or not (:324-325, 404-405), false from the base and blink
+        var o = Keys(("move0", 0f), ("move1", 0.5f));
+        var lin = Start(o, Move(0));
+        Assert.That(lin.Step(o, 0.1f, default), Is.False, "linear: no speed before the move key");
+        lin.TextKey(o, "move0");
+        o.Air = true;
+        Assert.That(lin.Step(o, 0.1f, default), Is.False, "linear: in the air");
+        o.Air = false; o.Jumping = true;
+        Assert.That(lin.Step(o, 0.1f, default), Is.False, "linear: jumping");
+        o.Jumping = false;
+        Assert.That(lin.Step(o, 0.1f, default), Is.True, "linear: a step");
+        o.Ledge = true;
+        Assert.That(lin.Step(o, 0.1f, default), Is.True, "linear: the ledge refuses the step, the controller still moved");
+        Assert.That(lin.Displacement, Is.EqualTo(Vector3.Zero));
+        Assert.That(lin.Step(o, 0.1f, default), Is.False, "linear: the ledge cleared the move time, no speed");
+
+        var arc = Start(new Owner(), Move(1, distance: 0f));
+        for (int i = 0; i < 8; i++)
+        {
+            Assert.That(arc.Step(o, 0.1f, default), Is.True, $"arc step {i}");
+            if (i >= 4) Assert.That(arc.Displacement, Is.EqualTo(Vector3.Zero), "past 0.4 s the arc gives no move");
+        }
+
+        o.Ledge = false;
+        var mv = Start(o, Move(3));
+        mv.TextKey(o, "move0");
+        Assert.That(mv.Step(o, 0.1f, default), Is.False, "move: no input");
+        Assert.That(mv.Step(o, 0.1f, new Vector3(0, 1, 0)), Is.True, "move: along the input");
+        o.Ledge = true;
+        Assert.That(mv.Step(o, 0.1f, new Vector3(0, 1, 0)), Is.True, "move: the ledge refuses the step");
+
+        foreach (int type in new[] { 2, 7 })
+        {
+            var b = Start(o, Move(type));
+            b.TextKey(o, "move0");
+            Assert.That(b.Step(o, 0.1f, default), Is.False, $"movetype {type}: the base vfunc_5");
+        }
+    }
+
+    [Test]
     public void TheBlinkAndUnknownTypesMoveNothing()
     {
         foreach (int type in new[] { 2, 7 })
