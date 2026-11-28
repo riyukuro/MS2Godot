@@ -4157,6 +4157,7 @@ public partial class LiveSession : Node
                 }
                 if (!string.IsNullOrEmpty(chatShots))
                     flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(chatShots, $"chat_{n}.png"));
+                GD.Print($"live: chat state {n}: {chatHud.ChatState()}");
                 n++;
             }
         }

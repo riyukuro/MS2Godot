@@ -261,6 +261,21 @@ public partial class HudScene
         h.Set(tfld, "scrollV", Math.Max(1, Rt.ToInt32(h.Get(tfld, "maxScrollV")) - up));
     }
 
+    /// <summary>The live driver's line after each chat step: the first chat window's script scroll numbers (scrollV, maxScrollV,
+    /// bottomScrollV, numLines) beside the label's (its lines, the line it draws from, the lines shown and the last one).</summary>
+    public string ChatState()
+    {
+        if (messengers.Count == 0) return "no chat window";
+        var h = messengers[0].Side.Host;
+        if (h.Child("m_textOutput") is not AsDisplayObject o) return "no m_textOutput";
+        var tfld = h.Get(o, "textField");
+        var log = LargestText(this);
+        var shown = log?.ShownLines();
+        return $"scrollV={Rt.ToString(h.Get(tfld, "scrollV"))} maxScrollV={Rt.ToString(h.Get(tfld, "maxScrollV"))} bottomScrollV={Rt.ToString(h.Get(tfld, "bottomScrollV"))} "
+             + $"numLines={Rt.ToString(h.Get(tfld, "numLines"))} label lines={log?.Layout().Count} firstLine={log?.FirstLine} shown={shown?.Count} "
+             + $"last=[{(shown is { Count: > 0 } ? shown[^1].Text.TrimEnd('\n') : "")}]";
+    }
+
     void ChatGmShot(int frames)
     {
         if (messengers.Count == 0) return;
@@ -317,6 +332,25 @@ public partial class HudScene
                 GD.Print($"CHATGM node whole={tn.SameAsWholeParse()} {sb2}");
             }
             GD.Print($"CHATGM scrollV={Rt.ToString(h.Get(tfld, "scrollV"))} max={Rt.ToString(h.Get(tfld, "maxScrollV"))} runs=[{string.Join(" | ", cols)}]");
+            if (LargestText(this) is { } ln)
+            {
+                var shown = ln.ShownLines();
+                GD.Print($"CHATGM lines script numLines={Rt.ToString(h.Get(tfld, "numLines"))} bottomScrollV={Rt.ToString(h.Get(tfld, "bottomScrollV"))} label lines={ln.Layout().Count} firstLine={ln.FirstLine} shown={shown.Count} last=[{(shown.Count > 0 ? shown[^1].Text.TrimEnd('\n') : "")}]");
+                // the drawn lines against the client's: each at the field's line advance (FinalizeLine, IRound(lineHeight +
+                // leading) twips) and the last one's descent inside the text rect the clip keeps (the field less 2 px)
+                if (shown.Count > 0)
+                {
+                    int lastLine = Rt.ToInt32(h.Get(tfld, "numLines")) - 1;
+                    var lm = h.Invoke(tfld, "getLineMetrics", lastLine);
+                    double advance = Math.Floor((Rt.ToNumber(h.Get(lm, "height")) + Rt.ToNumber(h.Get(lm, "leading"))) * 20 + 0.5) / 20;
+                    double worst = 0;
+                    for (int i = 0; i + 1 < shown.Count; i++) worst = Math.Max(worst, Math.Abs((shown[i + 1].Top - shown[i].Top) * ln.Label.Scale.Y - advance));
+                    double bottom = ln.Label.Position.Y + shown[^1].Baseline * ln.Label.Scale.Y + Rt.ToNumber(h.Get(lm, "descent"));
+                    double rect = ln.Bounds.End.Y - 2;
+                    bool ok = worst < 0.01 && bottom <= rect && shown[^1].End >= ln.Layout()[^1].End;
+                    GD.Print($"CHATGM fit {(ok ? "OK" : "FAIL")}: advance={advance} worst pitch error={worst:F3} last line bottom={bottom:F2} text rect bottom={rect:F2}");
+                }
+            }
         }
     }
 
