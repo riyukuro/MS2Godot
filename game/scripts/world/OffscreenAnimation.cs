@@ -1,0 +1,370 @@
+using Godot;
+using Ms2.Formats.Model;
+
+namespace Ms2Godot.World;
+
+/// <summary>
+/// Stops the field's own animation players while nothing they move can be seen, and advances each by the time it missed when
+/// it can be seen again, so every drawn frame shows the pose continuous playback gives. Covers the bodies FieldNpcs places
+/// (stand-in npcs, mobs, actors, trigger/interact/breakable actors) and FieldProps' animated props. Their sequences have only
+/// transform tracks: no text keys, method tracks or finished signals are read from them, so nothing but the pose depends on
+/// their playback. Live npcs (NpcLayer), reactors and remote players are not registered: their text keys and finished
+/// signals drive sound and gameplay.
+///
+/// "Can be seen" is conservative:
+/// - a sphere around the model that holds every vertex at every pose of its sequence (<see cref="Reach"/>), not the rest pose;
+/// - against the field camera's frustum, read after the camera has moved this frame (the last process priority), and the glow
+///   pass, which renders with a copy of the same camera; no reflection or other viewport looks at the field;
+/// - and, for a model that casts the sun's shadow while the sun casts, the sphere swept along the light down to the lowest point
+///   the view can show within the shadow distance, so a shadow that falls on screen keeps its caster moving.
+///
+/// The time owed is the process delta of every frame the player was stopped while it would otherwise have run (its parent can
+/// process: a hidden FieldProps root and a paused tree are already accounted for by their own code). Advance applies the
+/// player's speed scale itself, as its own processing does.
+/// </summary>
+public sealed partial class OffscreenAnimation : Node
+{
+    sealed class Entry
+    {
+        public AnimationPlayer Player;
+        public Node3D Space;   // the model node the reach is measured in
+        public Node Parent;    // the player's parent: whether the player would have processed this frame
+        public float Reach;    // in Space's units, around its origin
+        public bool Casts;
+        public bool Paused;
+        public double Owed;
+    }
+
+    readonly List<Entry> entries = new();
+    readonly Dictionary<AnimationPlayer, Entry> byPlayer = new();
+
+    /// <summary>The field's sun; its shadow keeps casters on screen moving while it casts.</summary>
+    public DirectionalLight3D Sun;
+
+    /// <summary>False keeps every player running (the --animate-offscreen switch, for A/B proofs).</summary>
+    public bool Enabled = true;
+
+    /// <summary>Players registered and how many are stopped now (for logs and checks).</summary>
+    public int Count;
+    public int PausedCount;
+
+    /// <summary>Whether <paramref name="player"/> is registered, stopped now, and its reach with the margins (for checks).</summary>
+    public bool Has(AnimationPlayer player) => player != null && byPlayer.ContainsKey(player);
+    public bool IsPaused(AnimationPlayer player) => player != null && byPlayer.TryGetValue(player, out var e) && e.Paused;
+    public float RadiusOf(AnimationPlayer player) => player != null && byPlayer.TryGetValue(player, out var e) ? e.Reach : 0;
+
+    /// <summary>Extra room around every reach and every frustum plane, in world units.</summary>
+    public const float Margin = 50f;
+
+    public OffscreenAnimation()
+    {
+        Name = "OffscreenAnimation";
+        ProcessPriority = int.MaxValue;   // after the field camera has moved (Field._Process) and after the players have run
+    }
+
+    /// <summary>Registers a player whose model node is <paramref name="space"/>, with that model's reach (<see cref="Reach"/>).</summary>
+    public void Add(AnimationPlayer player, Node3D space, float reach)
+    {
+        if (player == null || space == null || byPlayer.ContainsKey(player) || !PoseOnly(player)) return;
+        var e = new Entry { Player = player, Space = space, Parent = player.GetParent(), Reach = reach * 1.1f + Margin, Casts = Casts(space) };
+        entries.Add(e);
+        byPlayer[player] = e;
+        Count = entries.Count;
+    }
+
+    /// <summary>Makes a registered player's reach at least <paramref name="reach"/> for <paramref name="anim"/>, a sequence it
+    /// now plays. A sequence with more than pose tracks takes the player out for good (it runs every frame again).</summary>
+    public void Widen(AnimationPlayer player, float reach, Godot.Animation anim)
+    {
+        if (player == null || !byPlayer.TryGetValue(player, out var e)) return;
+        if (anim != null && !PoseOnly(anim))
+        {
+            Settle(player);
+            player.ProcessMode = ProcessModeEnum.Inherit;
+            entries.Remove(e);
+            byPlayer.Remove(player);
+            Count = entries.Count;
+            return;
+        }
+        e.Reach = Math.Max(e.Reach, reach * 1.1f + Margin);
+    }
+
+    static readonly StringName[] Signals =
+    [
+        AnimationMixer.SignalName.AnimationFinished, AnimationMixer.SignalName.AnimationStarted,
+        AnimationMixer.SignalName.MixerApplied, AnimationMixer.SignalName.MixerUpdated,
+        AnimationPlayer.SignalName.AnimationChanged, AnimationPlayer.SignalName.CurrentAnimationChanged,
+    ];
+
+    /// <summary>True when only the drawn pose depends on the player's clock: every track of every sequence it holds moves a
+    /// node or a blend shape (no method, audio, value, bezier or sub-animation track: text keys and sounds), and nothing
+    /// listens to its play signals. Only such a player may stop; anything else keeps running. Called once per player at the
+    /// field load.</summary>
+    public static bool PoseOnly(AnimationPlayer player)
+    {
+        foreach (var sig in Signals)
+            if (player.GetSignalConnectionList(sig).Count > 0) return false;
+        foreach (var lib in player.GetAnimationLibraryList())
+        {
+            var l = player.GetAnimationLibrary(lib);
+            foreach (var name in l.GetAnimationList())
+                if (!PoseOnly(l.GetAnimation(name))) return false;
+        }
+        return true;
+    }
+
+    /// <summary>True when every track of <paramref name="anim"/> moves a node or a blend shape.</summary>
+    public static bool PoseOnly(Godot.Animation anim)
+    {
+        int n = anim.GetTrackCount();
+        for (int i = 0; i < n; i++)
+            if (anim.TrackGetType(i) is not (Godot.Animation.TrackType.Position3D or Godot.Animation.TrackType.Rotation3D
+                or Godot.Animation.TrackType.Scale3D or Godot.Animation.TrackType.BlendShape)) return false;
+        return true;
+    }
+
+    // per model, by sequence (the model itself for its rest pose): reference keys only, so no new generic code is built
+    readonly Dictionary<ModelData, Dictionary<object, float>> reaches = new();
+
+    /// <summary><see cref="Reach"/>, once per model and sequence in the field.</summary>
+    public float ReachOf(ModelData md, KfAnimation kf)
+    {
+        if (!reaches.TryGetValue(md, out var bySeq)) reaches[md] = bySeq = new Dictionary<object, float>();
+        object key = (object)kf ?? md;
+        if (!bySeq.TryGetValue(key, out float r)) bySeq[key] = r = Reach(md, kf);
+        return r;
+    }
+
+    /// <summary>Before anything plays, seeks or reads a registered player: pays the time it owes, so the change starts from the
+    /// pose continuous playback would have reached. It stays stopped if it is still unseen.</summary>
+    public void Settle(AnimationPlayer player)
+    {
+        if (player != null && byPlayer.TryGetValue(player, out var e) && e.Owed > 0)
+        {
+            double owed = e.Owed;
+            e.Owed = 0;
+            e.Player.Advance(owed);
+        }
+    }
+
+    static bool Casts(Node n)
+    {
+        if (n is GeometryInstance3D g && g.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off) return true;
+        int c = n.GetChildCount();
+        for (int i = 0; i < c; i++) if (Casts(n.GetChild(i))) return true;
+        return false;
+    }
+
+    /// <summary>A plane as n.p + D &gt;= 0 inside, |n| = 1 (fields only: no accessors to build).</summary>
+    struct Half
+    {
+        public Vector3 N;
+        public float D;
+    }
+
+    // the view's planes and the shadow test's
+    readonly Half[] view = new Half[5];
+    readonly Half[] shade = new Half[5];
+
+    public override void _Process(double delta)
+    {
+        if (entries.Count == 0) return;
+        var cam = GetViewport()?.GetCamera3D();
+        bool haveView = Enabled && cam != null && Planes(cam);
+        bool shadows = haveView && Sun != null && IsInstanceValid(Sun) && Sun.ShadowEnabled && Sun.IsVisibleInTree();
+        Vector3 dir = shadows ? -Sun.GlobalBasis.Z.Normalized() : default;   // where the light travels
+        int paused = 0;
+        for (int i = entries.Count - 1; i >= 0; i--)
+        {
+            var e = entries[i];
+            if (!IsInstanceValid(e.Player) || !IsInstanceValid(e.Space))
+            {
+                byPlayer.Remove(e.Player);
+                entries.RemoveAt(i);
+                Count = entries.Count;
+                continue;
+            }
+            // this frame's time, which a stopped player did not take
+            if (e.Paused && e.Parent.CanProcess()) e.Owed += delta;
+            bool seen = !haveView || Seen(e, shadows, dir);
+            if (seen && e.Paused)
+            {
+                e.Paused = false;
+                e.Player.ProcessMode = ProcessModeEnum.Inherit;
+                double owed = e.Owed;
+                e.Owed = 0;
+                if (owed > 0) e.Player.Advance(owed);
+            }
+            else if (!seen && !e.Paused)
+            {
+                e.Paused = true;   // it has run this frame already; it is stopped from the next
+                e.Player.ProcessMode = ProcessModeEnum.Disabled;
+            }
+            if (e.Paused) paused++;
+        }
+        PausedCount = paused;
+    }
+
+    float shadowFloor;   // the lowest world height the view shows within the shadow distance
+    // the view's corners at the near plane, the far plane and the shadow distance (left top, right top, right bottom, left bottom)
+    readonly Vector3[] nearAt = new Vector3[4], farAt = new Vector3[4], shadowAt = new Vector3[4];
+
+    /// <summary>The camera's side and far planes from its corner rays (perspective or orthogonal), and the shadow test's
+    /// (the side planes and the shadow distance). False when the view is degenerate.</summary>
+    bool Planes(Camera3D cam)
+    {
+        var size = GetViewport().GetVisibleRect().Size;
+        if (size.X < 1 || size.Y < 1) return false;
+        float near = cam.Near, far = cam.Far;
+        float shadowFar = Sun != null && IsInstanceValid(Sun) ? Math.Min(far, Sun.DirectionalShadowMaxDistance) : far;
+        for (int i = 0; i < 4; i++)
+        {
+            var px = i == 0 ? Vector2.Zero : i == 1 ? new Vector2(size.X, 0) : i == 2 ? size : new Vector2(0, size.Y);
+            nearAt[i] = cam.ProjectPosition(px, near);
+            farAt[i] = cam.ProjectPosition(px, far);
+            shadowAt[i] = cam.ProjectPosition(px, shadowFar);
+        }
+        var inside = Vector3.Zero;
+        for (int i = 0; i < 4; i++) inside += nearAt[i] + farAt[i];
+        inside /= 8;
+        // the side planes through each near edge and the far corner beyond its end, then the far plane
+        for (int i = 0; i < 5; i++)
+        {
+            Vector3 a = i < 4 ? nearAt[i] : farAt[0], b = i < 4 ? nearAt[(i + 1) & 3] : farAt[1], c = i < 4 ? farAt[(i + 1) & 3] : farAt[2];
+            var n = (b - a).Cross(c - a);
+            float len = n.Length();
+            if (!(len > 1e-9f)) return false;
+            n /= len;
+            if (n.Dot(inside - a) < 0) n = -n;
+            view[i] = new Half { N = n, D = -n.Dot(a) };
+        }
+        for (int i = 0; i < 4; i++) { view[i].D += Margin; shade[i] = view[i]; }
+        view[4].D += Margin;
+        // the shadow distance: Godot draws the sun's shadow within that view depth
+        var fwd = -cam.GlobalBasis.Z.Normalized();
+        var eye = cam.GlobalPosition;
+        shade[4] = new Half { N = -fwd, D = fwd.Dot(eye) + shadowFar + Margin };
+        // the lowest visible receiver: the near corners and the corners at the shadow distance
+        float floor = float.MaxValue;
+        for (int i = 0; i < 4; i++) floor = Math.Min(floor, Math.Min(nearAt[i].Y, shadowAt[i].Y));
+        shadowFloor = floor - Margin;
+        return true;
+    }
+
+    bool Seen(Entry e, bool shadows, Vector3 dir)
+    {
+        if (!e.Space.IsVisibleInTree()) return false;
+        var t = e.Space.GlobalTransform;
+        var c = t.Origin;
+        var b = t.Basis;
+        float scale = Math.Max(b.Column0.Length(), Math.Max(b.Column1.Length(), b.Column2.Length()));
+        float r = e.Reach * scale;
+        bool inView = true;
+        for (int i = 0; i < 5; i++)
+            if (view[i].N.Dot(c) + view[i].D < -r) { inView = false; break; }
+        if (inView) return true;
+        if (!shadows || !e.Casts) return false;
+        // the sphere swept along the light until it is below the lowest receiver the view shows
+        float down = -dir.Y;
+        float len = down > 1e-3f ? Math.Max(0, (c.Y + r - shadowFloor) / down) : 1e7f;
+        for (int i = 0; i < 5; i++)
+        {
+            float d0 = shade[i].N.Dot(c) + shade[i].D;
+            float d1 = d0 + len * shade[i].N.Dot(dir);
+            if (Math.Max(d0, d1) < -r) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// The radius around the model's scene root that holds every vertex of <paramref name="md"/> at every pose
+    /// <paramref name="kf"/> gives (null: the rest pose). A bound, not the exact hull: a bone's distance from the root is at most
+    /// its parent's plus the parent's scale times its own translation, whatever the rotations; a vertex's at most its bone's plus
+    /// the bone's scale times the vertex's distance in that bone's space. The keys are sampled at 60 per second, and the caller
+    /// adds a tenth for what lies between samples.
+    /// </summary>
+    public static float Reach(ModelData md, KfAnimation kf)
+    {
+        int nb = md.Bones.Count;
+        var reach = new double[nb];   // the bone origin's furthest distance from the scene root
+        var scale = new double[nb];   // the bone's largest accumulated scale
+        int nfr = kf == null ? 1 : Math.Max(2, (int)Math.Round(kf.Duration * 60) + 1);
+        for (int i = 0; i < nb; i++)   // parents come before children in the bone list
+        {
+            var bone = md.Bones[i];
+            var rt = bone.Rest.T;
+            double t = Math.Sqrt(rt.X * rt.X + rt.Y * rt.Y + rt.Z * rt.Z), s = bone.Rest.S;
+            KfChannel ch = null;
+            kf?.Channels.TryGetValue(bone.Name, out ch);
+            Widen(ch, kf, nfr, ref t, ref s);
+            int p = bone.Parent;
+            double pr = p >= 0 && p < i ? reach[p] : 0, ps = p >= 0 && p < i ? scale[p] : 1;
+            reach[i] = pr + ps * t;
+            scale[i] = ps * s;
+        }
+        double best = 0;
+        foreach (var m in md.Meshes)
+        {
+            double v = MeshExtent(m);
+            if (m.Skinned && m.SkinBinds != null)
+            {
+                for (int bi = 0; bi < nb; bi++)   // the binds of the model's bones, by lookup as ModelBuilder reads them
+                {
+                    if (!m.SkinBinds.TryGetValue(bi, out var bind)) continue;
+                    var tt = bind.T;
+                    double bt = Math.Sqrt(tt.X * tt.X + tt.Y * tt.Y + tt.Z * tt.Z), bs = bind.S > 0 ? bind.S : 1;
+                    // the vertex in the bone's bind space, whichever way the bind maps
+                    double local = Math.Max((v + bt) / bs, v * bs + bt);
+                    best = Math.Max(best, reach[bi] + scale[bi] * local);
+                }
+            }
+            else
+            {
+                var lt = m.Local.T;
+                double t = Math.Sqrt(lt.X * lt.X + lt.Y * lt.Y + lt.Z * lt.Z), s = m.Local.S;
+                KfChannel ch = null;
+                if (m.Name != null) kf?.Channels.TryGetValue(m.Name, out ch);
+                Widen(ch, kf, nfr, ref t, ref s);
+                double own = t + s * v;
+                int pb = m.ParentBone;
+                best = Math.Max(best, pb >= 0 && pb < nb ? reach[pb] + scale[pb] * own : own);
+            }
+        }
+        return (float)best;
+    }
+
+    static void Widen(KfChannel ch, KfAnimation kf, int nfr, ref double t, ref double s)
+    {
+        if (ch == null || kf == null) return;
+        for (int f = 0; f < nfr; f++)
+        {
+            double time = nfr < 2 ? 0 : kf.Duration * f / (nfr - 1);
+            if (ch.T != null) { var v = ch.T(time); t = Math.Max(t, Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z)); }
+            if (ch.S != null) s = Math.Max(s, Math.Abs(ch.S(time)));
+        }
+    }
+
+    /// <summary>The furthest point of the mesh from its own origin: its positions, a billboard's turn and a morph's targets.</summary>
+    static double MeshExtent(ModelMesh m)
+    {
+        double v = 0;
+        var p = m.Positions;
+        if (p != null)
+            for (int i = 0; i + 2 < p.Length; i += 3)
+                v = Math.Max(v, Math.Sqrt((double)p[i] * p[i] + (double)p[i + 1] * p[i + 1] + (double)p[i + 2] * p[i + 2]));
+        if (m.Bound is { Length: >= 4 } b)
+            v = Math.Max(v, Math.Sqrt((double)b[0] * b[0] + (double)b[1] * b[1] + (double)b[2] * b[2]) + Math.Abs(b[3]));
+        // the furthest corner of the morph targets' box and of the billboard's turned box
+        for (int k = 0; k < 2; k++)
+        {
+            Aabb a;
+            if (k == 0) { if (m.Morph == null || p == null) continue; a = ModelBuilder.MorphAabb(p, m.Morph); }
+            else { if (m.Billboard < 0) continue; a = ModelBuilder.BillboardAabb(m); }
+            var lo = a.Position; var hi = a.End;
+            double x = Math.Max(Math.Abs(lo.X), Math.Abs(hi.X)), y = Math.Max(Math.Abs(lo.Y), Math.Abs(hi.Y)), z = Math.Max(Math.Abs(lo.Z), Math.Abs(hi.Z));
+            v = Math.Max(v, Math.Sqrt(x * x + y * y + z * z));
+        }
+        return v;
+    }
+
+}

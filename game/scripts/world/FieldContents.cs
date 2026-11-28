@@ -74,6 +74,9 @@ public partial class FieldContents : Node3D
         Props = new FieldProps(builder);
     }
 
+    /// <summary>Stops the field's props', actors' and stand-in npcs' animation while they cannot be seen.</summary>
+    public readonly OffscreenAnimation Animations = new();
+
     public FieldContents() { }      // Godot needs a parameterless constructor for the type
 
     /// <summary>The scene-tree group every field's contents node joins, so the HUD finds it without walking the tree.</summary>
@@ -93,6 +96,7 @@ public partial class FieldContents : Node3D
             if (args[i] == "--sandbox-shots" && i + 1 < args.Length) shotDir = args[i + 1];
             if (args[i] == "--sandbox-portal" && i + 1 < args.Length) int.TryParse(args[i + 1], out shotPortal);
             if (args[i] == "--no-npcs") npcs = false;
+            if (args[i] == "--animate-offscreen") Animations.Enabled = false;   // A/B proofs of OffscreenAnimation
             if (args[i] == "--sandbox-quest-sends") liveQuestSends = true;
             if (args[i] == "--sandbox-npc" && i + 1 < args.Length)
             {
@@ -107,10 +111,12 @@ public partial class FieldContents : Node3D
         }
         try { fieldId = FieldData.FindByXBlock(packs, fieldName)?.Id ?? 0; } catch { }
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        AddChild(Animations);
+        Props.Gate = Animations;
         AddChild(Props.Build());
         long tProps = sw.ElapsedMilliseconds;
 
-        var fnpcs = new FieldNpcs(packs, assets, builder);
+        var fnpcs = new FieldNpcs(packs, assets, builder) { Gate = Animations };
         var people = new Node3D { Name = "Characters" };
         AddChild(people);
         fnpcs.PlaceActors(people, map);
@@ -162,7 +168,8 @@ public partial class FieldContents : Node3D
         }
         GD.Print($"field contents {fieldName} ({fieldId}): {Props.Built} animated props ({Props.Animated} playing, {Props.Frozen} static held at their add pose) in {tProps} ms; " +
                  $"{fnpcs.Actors} actors, {fnpcs.Npcs} npcs ({fnpcs.Masked} quest-masked), {fnpcs.Mobs} mobs, {fnpcs.Missing} without a model in {tNpcs - tProps} ms; " +
-                 $"{portals.All.Count} portals ({portals.Masked} quest-masked, {portals.Hidden} hidden){presence}");
+                 $"{portals.All.Count} portals ({portals.Masked} quest-masked, {portals.Hidden} hidden){presence}; " +
+                 $"{Animations.Count} players stopped while unseen{(Animations.Enabled ? "" : " (off: --animate-offscreen)")}");
         var closed = portals.All.Where(x => !x.Enabled).Select(x => x.Id).OrderBy(x => x).ToList();
         if (closed.Count > 0) GD.Print($"closed portals: {string.Join(" ", closed)}");
 

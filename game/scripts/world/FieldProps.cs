@@ -30,6 +30,9 @@ public sealed class FieldProps
     readonly Dictionary<FieldEntity, bool> shown = new();
     /// <summary>The players of the running (not frozen) nodes, and when each hidden one was hidden (<see cref="Clock"/>).</summary>
     readonly Dictionary<FieldEntity, AnimationPlayer> players = new();
+
+    /// <summary>Stops the running players while their props cannot be seen (null: they always run).</summary>
+    public OffscreenAnimation Gate;
     readonly Dictionary<FieldEntity, double> hiddenAt = new();
     readonly Dictionary<FieldEntity, List<PropMesh>> meshesOf = new();
 
@@ -87,7 +90,7 @@ public sealed class FieldProps
                 if (delay > 0) player.Seek(rng.NextDouble() * Math.Min(delay, player.CurrentAnimationLength), true);
                 // a static entity is updated once when it is added (FieldBuilder.IsStatic): its nodes hold that pose
                 if (frozen) { player.Seek(player.CurrentAnimationPosition, true); player.Pause(); Frozen++; }
-                else { Animated++; players[e] = player; }
+                else { Animated++; players[e] = player; Gate?.Add(player, node.GetNode<Node3D>("Model"), Gate.ReachOf(m.md, m.anim)); }
             }
         }
         return root;

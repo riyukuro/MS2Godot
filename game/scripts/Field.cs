@@ -272,6 +272,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Restore();
         AddChild(contents);
         abandon = null;
+        contents.Animations.Sun = sunLight;
         contents.Start(map, fieldName, player, SpawnsLocalPlayer && !Net.LiveSession.Active);
         Fade.WarmProps();   // and the animated props' (built just now), not in the first test's frame
         Triggers.Bind(contents.TriggerActors);   // the actor trigger objects' drawn actors

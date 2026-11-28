@@ -37,6 +37,13 @@ public sealed class FieldNpcs
     readonly Dictionary<string, string> kfmByName = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, (ModelData md, KfmFile kfm, string folder, string archive)> models = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<(string, string, bool), Godot.Animation> anims = new();
+    readonly Dictionary<Godot.Animation, KfAnimation> kfOf = new();
+
+    /// <summary>Stops the placed bodies' players while they cannot be seen (null: they always run).</summary>
+    public OffscreenAnimation Gate;
+
+    /// <summary>The model's reach under the animation's sequence (<see cref="OffscreenAnimation.Reach"/>).</summary>
+    float ReachOf(ModelData md, Godot.Animation a) => Gate?.ReachOf(md, a != null && kfOf.TryGetValue(a, out var kf) ? kf : null) ?? 0;
     public int Actors, Npcs, Missing, Masked;
 
     /// <summary>A server stand-in npc: its row, node and where its head is.</summary>
@@ -93,6 +100,7 @@ public sealed class FieldNpcs
             {
                 var kf = KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(m.archive, entry)));
                 a = ModelBuilder.BuildAnimation(kf, m.md);
+                kfOf[a] = kf;
                 a.LoopMode = !byCycle ? Godot.Animation.LoopModeEnum.Linear
                     : kf.Cycle switch { 1 => Godot.Animation.LoopModeEnum.Pingpong, 2 => Godot.Animation.LoopModeEnum.None, _ => Godot.Animation.LoopModeEnum.Linear };
             }
@@ -116,16 +124,20 @@ public sealed class FieldNpcs
         parent.AddChild(root);
         // the npc keeps animating while off screen (observed, not cited): no per-npc off-screen pause was found in the client.
         // The update gate found is COptimizer::IsUpdateEnabled (optimizer.cpp:639), a global switch (both m_nUpdateOn flags)
-        // read by the ground-effect and magic code, not a visibility test.
+        // read by the ground-effect and magic code, not a visibility test. The Gate stops the player while nothing it moves can
+        // be seen and advances it by the missed time when it can, so every drawn frame shows the pose continuous playback gives.
         var player = body.GetNode<AnimationPlayer>("Model/AnimationPlayer");
+        Godot.Animation playing = null;
         foreach (var s in sequences)
         {
             var a = Anim(m, s);
             if (a == null) continue;
             player.GetAnimationLibrary("").AddAnimation("idle", a);
             player.Play("idle");
+            playing = a;
             break;
         }
+        Gate?.Add(player, body.GetNode<Node3D>("Model"), ReachOf(m.md, playing));
         return root;
     }
 
@@ -169,6 +181,9 @@ public sealed class FieldNpcs
             if (sequence != null && sequence == Sequence && !force) return true;
             var a = player == null || string.IsNullOrEmpty(sequence) ? null : owner.Anim(model, sequence, byCycle: true);
             if (a == null) return false;
+            // a stopped (unseen) player first takes the time it missed, then changes sequence from there
+            owner.Gate?.Settle(player);
+            owner.Gate?.Widen(player, owner.ReachOf(model.md, a), a);
             var name = new StringName(sequence.ValidateNodeName());
             var lib = player.GetAnimationLibrary("");
             if (!lib.HasAnimation(name)) lib.AddAnimation(name, a);
