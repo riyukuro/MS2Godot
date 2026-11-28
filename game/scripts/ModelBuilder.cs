@@ -173,15 +173,35 @@ public sealed class ModelBuilder
     /// through the file's node pose. The two agree on the player's body (within 4e-5), but many NPC, effect and map
     /// models store another pose (an effect creature rests or hides there), and meshes of one model may bind one bone
     /// differently, so each skinned mesh has its own skin; bones outside the mesh's skin keep World^-1.
+    /// The skin holds a bind only for the bones the mesh's vertices are weighted to (<see cref="ModelMesh.SkinJoints"/>, in
+    /// that order; <see cref="BuildMesh"/> writes the joints renumbered to match), so the skeleton computes no bind matrix
+    /// for a bone that moves none of its vertices. The vertices move exactly as with a bind for every bone.
     /// </summary>
     public static Skin SkinOf(ModelData md, ModelMesh m)
     {
         var skin = new Skin();
-        for (int i = 0; i < md.Bones.Count; i++)
-            skin.AddBind(i, m.SkinBinds != null && m.SkinBinds.TryGetValue(i, out var bind) ? ToGodot(bind)
-                          : md.Bones[i].World.S == 0 ? Transform3D.Identity : ToGodot(md.Bones[i].World).AffineInverse());
+        int n = SkinBindCount(md, m);
+        for (int k = 0; k < n; k++)
+        {
+            int i = SkinBindBone(md, m, k);
+            skin.AddBind(i, BindOf(md, m, i));
+        }
         return skin;
     }
+
+    /// <summary>The number of binds <see cref="SkinOf"/> gives a skinned mesh: its weighted bones, or every bone without a joint map.</summary>
+    public static int SkinBindCount(ModelData md, ModelMesh m) => JointMap(m)?.Used.Length ?? md.Bones.Count;
+
+    /// <summary>The model bone of a skinned mesh's bind <paramref name="k"/> (see <see cref="SkinBindCount"/>).</summary>
+    public static int SkinBindBone(ModelData md, ModelMesh m, int k) => JointMap(m)?.Used[k] ?? k;
+
+    /// <summary>A skinned mesh's joint map (<see cref="ModelMesh.SkinJoints"/>): its skin's bones and the vertex joints into them.</summary>
+    public static SkinJointMap JointMap(ModelMesh m) => m.SkinJoints;
+
+    /// <summary>Bone <paramref name="i"/>'s bind pose in a skinned mesh's skin: the mesh's skin bone transform, else the bone's World^-1.</summary>
+    public static Transform3D BindOf(ModelData md, ModelMesh m, int i) =>
+        m.SkinBinds != null && m.SkinBinds.TryGetValue(i, out var bind) ? ToGodot(bind)
+            : md.Bones[i].World.S == 0 ? Transform3D.Identity : ToGodot(md.Bones[i].World).AffineInverse();
 
     /// <summary>Root (Y-up) -> Model (file Z-up, scene root transform) -> Skeleton + meshes; AnimationPlayer under Model.</summary>
     public Node3D Build(ModelData md, string name)
@@ -301,7 +321,7 @@ public sealed class ModelBuilder
         }
         if (m.Skinned && skin)
         {
-            arrays[(int)Mesh.ArrayType.Bones] = m.Joints;
+            arrays[(int)Mesh.ArrayType.Bones] = JointMap(m)?.Compact ?? m.Joints;   // the indices of SkinOf's binds
             arrays[(int)Mesh.ArrayType.Weights] = m.Weights;
         }
         ulong format = 0;

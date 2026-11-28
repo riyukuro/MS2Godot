@@ -493,6 +493,7 @@ public sealed class EquipApplier
                 int b = skin.GetBindBone(j);
                 mats[j] = toSkel * (b >= 0 && b < s.GetBoneCount() ? s.GetBoneGlobalPose(b) : Transform3D.Identity) * skin.GetBindPose(j);
             }
+            var joints = ModelBuilder.JointMap(m)?.Compact ?? m.Joints;   // the skin's bind indices (ModelBuilder.BuildMesh)
             for (int v = 0; v < nv; v++)
             {
                 var pos = new Vector3(m.Positions[v * 3], m.Positions[v * 3 + 1], m.Positions[v * 3 + 2]);
@@ -500,7 +501,7 @@ public sealed class EquipApplier
                 for (int k = 0; k < 4; k++)
                 {
                     float w = m.Weights[v * 4 + k];
-                    int j = m.Joints[v * 4 + k];
+                    int j = joints[v * 4 + k];
                     if (w != 0 && j >= 0 && j < mats.Length) acc += mats[j] * pos * w;
                 }
                 o[v] = acc;
@@ -866,13 +867,14 @@ public sealed class EquipApplier
                 // same names and keeps the skin's bone transforms, so each mesh binds through its own skin bone transforms
                 // (as ModelBuilder.SkinOf), not through the item file's node pose; by the file's name: an item holding a
                 // second copy of the skeleton (11400479_f_strikerredtop has three Bip01 trees) binds every copy to the
-                // body's bone of that name
-                var own = ModelBuilder.SkinOf(md, m);
+                // body's bone of that name; binds only for the bones the mesh is weighted to (ModelBuilder.SkinOf)
                 var skin = new Skin();
-                for (int i = 0; i < md.Bones.Count; i++)
+                int binds = ModelBuilder.SkinBindCount(md, m);
+                for (int k = 0; k < binds; k++)
                 {
+                    int i = ModelBuilder.SkinBindBone(md, m, k);
                     int bi = skel.FindBone(md.Bones[i].FileName ?? md.Bones[i].Name);
-                    skin.AddBind(bi >= 0 ? bi : 0, own.GetBindPose(i));
+                    skin.AddBind(bi >= 0 ? bi : 0, ModelBuilder.BindOf(md, m, i));
                 }
                 skel.AddChild(mi);
                 mi.Skin = skin; mi.Skeleton = "..";

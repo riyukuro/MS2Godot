@@ -1,0 +1,42 @@
+namespace Ms2.Formats.Model;
+
+/// <summary>
+/// The bones a skinned mesh's vertices move with, and its joint slots renumbered into that list.
+/// <list type="bullet">
+/// <item><see cref="Used"/>: every bone a vertex has a nonzero weight on, ascending.</item>
+/// <item><see cref="Compact"/>: per joint slot (4 per vertex, as <see cref="ModelMesh.Joints"/>), the slot's bone as an index into
+/// <see cref="Used"/>. A slot whose weight is zero points at a used bone (its own when it has one, else the first). Its weight
+/// still adds nothing.</item>
+/// </list>
+/// A skin built over <see cref="Used"/> only (one bind per used bone, in this order) moves every vertex exactly as a skin
+/// with a bind for every bone of the model. The matrices a vertex sums are the same ones, under other indices, and its
+/// weights are unchanged. Bones no vertex is weighted to then get no per-frame bind matrix.
+/// A mesh with no nonzero weight keeps one bind (its first slot's bone), so it is still skinned. Without joints or weights
+/// there is no map (null): such a mesh keeps a bind for every bone.
+/// </summary>
+public sealed class SkinJointMap
+{
+    public readonly int[] Used;
+    public readonly int[] Compact;
+
+    SkinJointMap(int[] used, int[] compact) { Used = used; Compact = compact; }
+
+    public static SkinJointMap Of(int[] joints, float[] weights)
+    {
+        if (joints == null || weights == null) return null;
+        int max = -1;
+        for (int i = 0; i < joints.Length; i++) if (joints[i] > max) max = joints[i];
+        var at = new int[max + 1];
+        System.Array.Fill(at, -1);
+        int n = Math.Min(joints.Length, weights.Length);
+        for (int i = 0; i < n; i++) if (weights[i] != 0 && joints[i] >= 0) at[joints[i]] = 0;
+        int count = 0;
+        for (int b = 0; b < at.Length; b++) if (at[b] == 0) count++;
+        if (count == 0 && joints.Length > 0 && joints[0] >= 0) { at[joints[0]] = 0; count = 1; }
+        var used = new int[count];
+        for (int b = 0, k = 0; b < at.Length; b++) if (at[b] == 0) { used[k] = b; at[b] = k++; }
+        var compact = new int[joints.Length];
+        for (int i = 0; i < joints.Length; i++) compact[i] = joints[i] >= 0 && at[joints[i]] >= 0 ? at[joints[i]] : 0;
+        return new SkinJointMap(used, compact);
+    }
+}

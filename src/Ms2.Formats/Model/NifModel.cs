@@ -45,6 +45,10 @@ public sealed class ModelMesh
     public int[] Indices;                 // triangle list, file winding
     public bool Skinned;
     public Dictionary<int, Xform> SkinBinds;  // skinned only: bone index -> scene root -> bone at this skin's bind
+    /// <summary>Skinned meshes: the bones its vertices are weighted to and its joints renumbered into them (<see cref="SkinJointMap"/>),
+    /// made on first use from <see cref="Joints"/> and <see cref="Weights"/> (set once at load); null without them.</summary>
+    public SkinJointMap SkinJoints => skinJoints ??= SkinJointMap.Of(Joints, Weights);
+    SkinJointMap skinJoints;
     public int ParentBone = -1;           // rigid meshes: the NiNode they hang from (-1 = scene root)
     public float[] Bound;                 // the NiMesh "Bounding Sphere" (its model bound): centre xyz, radius; null if absent
     public Xform Local = Xform.Identity;  // rigid meshes: transform relative to ParentBone
