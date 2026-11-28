@@ -18,6 +18,8 @@ namespace Ms2Godot.Tests;
 /// <item>The catch-up: two of those npcs with a twin each that is not registered, all started on the same frame: one out of
 /// the camera's view, one in view but hidden. Both stop; when the camera turns to the first and the second is shown, both
 /// run again from the pose their twin has on that frame (play position and every bone's pose).</item>
+/// <item>A sequence change while stopped: an out-of-view npc and its unregistered twin both start a new sequence on the same
+/// frame; when the camera turns to it, it shows its twin's pose (a started sequence's first frame takes no time).</item>
 /// <item>The sun: a caster out of view whose shadow can fall into it keeps running; the same model with its shadow off, and
 /// a caster whose shadow falls away from the view, stop.</item>
 /// <item>Only pose players stop: a player holding a method track and a player with a listener on its finished signal are not
@@ -34,7 +36,7 @@ public partial class OffscreenAnimationCheck : Node3D
 
     OffscreenAnimation gate;
     Camera3D cam;
-    AnimationPlayer outA, hiddenE, control, shadowC, shadowOffC, awayD;
+    AnimationPlayer outA, hiddenE, control, shadowC, shadowOffC, awayD, changed, changedTwin;
     Node3D hiddenRoot;
     int frame;
 
@@ -122,7 +124,19 @@ public partial class OffscreenAnimationCheck : Node3D
         shadowC = Twin(src, Base + new Vector3(-1300, 900, 0), true, out _);
         shadowOffC = Twin(src, Base + new Vector3(-1300, 900, 0), false, out _);
         awayD = Twin(src, Base + new Vector3(2500, 0, 2500), true, out _);
-        foreach (var p in new[] { outA, hiddenE, shadowC, shadowOffC, awayD }) Register(p);
+        changedTwin = Twin(src, Base + new Vector3(-3000, 0, -3000), null, out _);
+        changed = Twin(src, Base + new Vector3(3000, 500, 0), false, out _);
+        foreach (var p in new[] { outA, hiddenE, shadowC, shadowOffC, awayD, changed }) Register(p);
+        // the new sequence: a copy of the idle (it starts from its first frame), in a library of each player's own
+        var again = (Godot.Animation)changed.GetAnimation("idle").Duplicate();
+        foreach (var p in new[] { changed, changedTwin })
+        {
+            var lib = new AnimationLibrary();
+            lib.AddAnimation("again", again);
+            p.AddAnimationLibrary("seq", lib);
+        }
+        // the change comes before the players run, as a live trigger packet does (the session processes before the field)
+        AddChild(new BeforePlayers { Run = ChangeSequence });
 
         // only pose players stop
         var method = new Godot.Animation { Length = 1 };
@@ -139,7 +153,7 @@ public partial class OffscreenAnimationCheck : Node3D
         listened.AnimationFinished += _ => { };
         Register(listened);
         if (gate.Has(listened)) fails.Add("a player with a finished listener is registered");
-        if (gate.Count != 5) fails.Add($"{gate.Count} players registered, not 5");
+        if (gate.Count != 6) fails.Add($"{gate.Count} players registered, not 6");
         AddChild(gate);
         if (players > 0) GD.Print($"offscreen animation check: twins of {src.Name}, reach {reach:0.0}");
     }
@@ -214,6 +228,8 @@ public partial class OffscreenAnimationCheck : Node3D
             Expect(hiddenE, false, "shown");
             Same(outA, "the player back in view");
             Same(hiddenE, "the player shown again");
+            Expect(changed, false, "in view after the turn, its sequence changed");
+            Same(changed, changedTwin, "the player whose sequence changed while stopped");
             // a sequence with a method track takes a player out of the gate
             var method = new Godot.Animation { Length = 1 };
             method.AddTrack(Godot.Animation.TrackType.Method);
@@ -224,6 +240,26 @@ public partial class OffscreenAnimationCheck : Node3D
         }
     }
 
+    /// <summary>On the 20th frame, as TriggerActor.PlayAnimation does: settle, play, tell the gate; the twin plays the same.</summary>
+    void ChangeSequence(int n)
+    {
+        if (n != 20) return;
+        Expect(changed, true, "out of view before its sequence changes");
+        gate.Settle(changed);
+        changed.Play("seq/again");
+        gate.Played(changed);
+        changedTwin.Play("seq/again");
+    }
+
+    /// <summary>Runs <see cref="Run"/> with its frame count each frame before the players (process priority -1).</summary>
+    sealed partial class BeforePlayers : Node
+    {
+        public Action<int> Run;
+        int n;
+        public BeforePlayers() { ProcessPriority = -1; }
+        public override void _Process(double delta) => Run?.Invoke(++n);
+    }
+
     void Expect(AnimationPlayer p, bool paused, string what)
     {
         if (gate.IsPaused(p) != paused || (p.ProcessMode == ProcessModeEnum.Disabled) != paused)
@@ -231,8 +267,11 @@ public partial class OffscreenAnimationCheck : Node3D
     }
 
     /// <summary>The player's play position and bone poses are the never-stopped twin's.</summary>
-    void Same(AnimationPlayer p, string what)
+    void Same(AnimationPlayer p, string what) => Same(p, control, what);
+
+    void Same(AnimationPlayer p, AnimationPlayer control, string what)
     {
+        if (p.CurrentAnimation != control.CurrentAnimation) fails.Add($"{what}: plays {p.CurrentAnimation}, its twin {control.CurrentAnimation}");
         double dp = Math.Abs(p.CurrentAnimationPosition - control.CurrentAnimationPosition);
         if (dp > 1e-4) fails.Add($"{what}: play position {p.CurrentAnimationPosition:0.00000}, its twin {control.CurrentAnimationPosition:0.00000}");
         var a = p.GetParent().GetNodeOrNull<Skeleton3D>("Skeleton3D") ?? p.GetParent().FindChildren("*", nameof(Skeleton3D), true, false).OfType<Skeleton3D>().FirstOrDefault();

@@ -190,6 +190,7 @@ public sealed class FieldNpcs
             if (!lib.HasAnimation(name)) lib.AddAnimation(name, a);
             player.Play(name);
             if (force) player.Seek(0, true);
+            else owner.Gate?.Played(player);
             Sequence = sequence;
             return true;
         }

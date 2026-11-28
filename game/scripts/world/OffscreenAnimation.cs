@@ -32,6 +32,7 @@ public sealed partial class OffscreenAnimation : Node
         public float Reach;    // in Space's units, around its origin
         public bool Casts;
         public bool Paused;
+        public bool Started;   // a sequence started while stopped: its first frame takes no time (see Played)
         public double Owed;
     }
 
@@ -147,6 +148,15 @@ public sealed partial class OffscreenAnimation : Node
         }
     }
 
+    /// <summary>After a stopped player starts a sequence without seeking (Play alone): the player's first frame of a newly
+    /// started sequence takes no time, so the next frame it would have run is not owed. A Seek with update spends that first
+    /// frame at once, so it needs no call. The change is taken to come before the players run in the frame, as the live
+    /// session's packets do (it processes before the field scene).</summary>
+    public void Played(AnimationPlayer player)
+    {
+        if (player != null && byPlayer.TryGetValue(player, out var e) && e.Paused) e.Started = true;
+    }
+
     static bool Casts(Node n)
     {
         if (n is GeometryInstance3D g && g.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off) return true;
@@ -185,7 +195,11 @@ public sealed partial class OffscreenAnimation : Node
                 continue;
             }
             // this frame's time, which a stopped player did not take
-            if (e.Paused && e.Parent.CanProcess()) e.Owed += delta;
+            if (e.Paused && e.Parent.CanProcess())
+            {
+                if (e.Started) e.Started = false;   // the frame a started sequence would have spent at its start
+                else e.Owed += delta;
+            }
             bool seen = !haveView || Seen(e, shadows, dir);
             if (seen && e.Paused)
             {
@@ -193,7 +207,8 @@ public sealed partial class OffscreenAnimation : Node
                 e.Player.ProcessMode = ProcessModeEnum.Inherit;
                 double owed = e.Owed;
                 e.Owed = 0;
-                if (owed > 0) e.Player.Advance(owed);
+                e.Started = false;
+                e.Player.Advance(owed);   // even 0: a sequence started while stopped takes its start frame here, as it would have
             }
             else if (!seen && !e.Paused)
             {

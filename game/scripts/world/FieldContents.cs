@@ -72,6 +72,7 @@ public partial class FieldContents : Node3D
         Name = "FieldContents";
         AddToGroup(Group);
         Props = new FieldProps(builder);
+        AddChild(Animations);   // a child from the start: a load stopped before Start frees it with the contents
     }
 
     /// <summary>Stops the field's props', actors' and stand-in npcs' animation while they cannot be seen.</summary>
@@ -111,7 +112,6 @@ public partial class FieldContents : Node3D
         }
         try { fieldId = FieldData.FindByXBlock(packs, fieldName)?.Id ?? 0; } catch { }
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        AddChild(Animations);
         Props.Gate = Animations;
         AddChild(Props.Build());
         long tProps = sw.ElapsedMilliseconds;
@@ -169,7 +169,7 @@ public partial class FieldContents : Node3D
         GD.Print($"field contents {fieldName} ({fieldId}): {Props.Built} animated props ({Props.Animated} playing, {Props.Frozen} static held at their add pose) in {tProps} ms; " +
                  $"{fnpcs.Actors} actors, {fnpcs.Npcs} npcs ({fnpcs.Masked} quest-masked), {fnpcs.Mobs} mobs, {fnpcs.Missing} without a model in {tNpcs - tProps} ms; " +
                  $"{portals.All.Count} portals ({portals.Masked} quest-masked, {portals.Hidden} hidden){presence}; " +
-                 $"{Animations.Count} players stopped while unseen{(Animations.Enabled ? "" : " (off: --animate-offscreen)")}");
+                 $"{Animations.Count} players that stop while unseen{(Animations.Enabled ? "" : " (off: --animate-offscreen)")}");
         var closed = portals.All.Where(x => !x.Enabled).Select(x => x.Id).OrderBy(x => x).ToList();
         if (closed.Count > 0) GD.Print($"closed portals: {string.Join(" ", closed)}");
 
