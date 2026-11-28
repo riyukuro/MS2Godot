@@ -22,7 +22,7 @@ namespace Ms2Godot.Tests;
 /// </list>
 /// then moves through FieldContents.ServerMove (2000062, then back to 2000001) and checks after each move that every one of them is
 /// closed, that the game menu and quest guide are the same open dialogs and a minimap is open, and that no dialog of MovieDialog.Live is still
-/// open other than the reopened ones and the ones the new field's load opens. Quits with 0 when all hold, else 1.
+/// open other than the reopened ones (the offline Tria load opens none). Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class FieldMoveCloseCheck : Node
 {
@@ -153,6 +153,8 @@ public partial class FieldMoveCloseDriver : Node
         var left = MovieDialog.Live.Where(c => IsDialog(c) && !c.IsClosed && !Reopened(c)).Select(c => c.GetType().Name).Distinct().ToList();
         GD.Print($"field move close: move {n} to {Get(hud, "xblock")}: open {OpenNames()}");
         GD.Print($"field move close: move {n}: open and not reopened by the entry: {(left.Count == 0 ? "none" : string.Join(", ", left))}");
+        // the whole registry, not only the swept windows: a dialog the unload passed by stays open over the move
+        if (left.Count > 0) Fail($"move {n}: open over the move and not reopened by the entry: {string.Join(", ", left)}");
     }
 
     void Finish()
