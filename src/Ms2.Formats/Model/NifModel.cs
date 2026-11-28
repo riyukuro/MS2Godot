@@ -86,6 +86,9 @@ public sealed class ModelMesh
     /// <summary>The client gives the mesh's subtree a fog-off NiFogProperty (NifModel.FogOff), so it draws without the depth
     /// fog; the height fog is its own switch and stays.</summary>
     public bool NoFog;
+    /// <summary>The mesh or a node above it carries a "shimmer" UserPropBuffer tag (NifModel.TaggedShimmer): the client never
+    /// draws it in the scene; it only writes the screen offset the heat shimmer pass bends the scene by.</summary>
+    public bool Shimmer;
     public bool SpecularOn;              // an NiSpecularProperty with its enable flag set
     public float[] Colors;                // rgba 0..1 per vertex, or null
     public float[] Uvs1;                  // second uv set (TEXCOORD1), or null
@@ -1107,6 +1110,16 @@ public sealed class ModelData
     public static bool TaggedNoShadow(NifFile nif, int block) =>
         UserProp(nif, block) is { } v && v.Contains("NoShadow", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The block's UserPropBuffer string (NiStringExtraData "UserPropBuffer", DAT_143ae51b8) contains "shimmer", case ignored.
+    /// PrepareLoadedNif runs FUN_1415681c0 (unit_141567000.cpp:426-445) on every loaded NIF: its walk stops at such a node
+    /// and SetShimmerFlag (:448-467) marks every render object under it (MS2 flag bit 1, or the "_SFN" extra data), which
+    /// IsShimmer (:640-647) reads. The main render list skips a marked object (MS2RenderListProcessor::PreRenderProcessList,
+    /// ms2renderlistprocessor.cpp:198 and :693), so it draws only in the shimmer click (MS2ShimmerSortProcessor).
+    /// </summary>
+    public static bool TaggedShimmer(NifFile nif, int block) =>
+        UserProp(nif, block) is { } v && v.Contains("shimmer", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The block's UserPropBuffer string, or null. NiObjectNET::GetExtraData returns the first entry of the name.</summary>
     static string UserProp(NifFile nif, int block)
     {
@@ -1165,16 +1178,17 @@ public sealed class ModelData
     /// (<see cref="TaggedNoShadow"/>) or fog-off (<see cref="FogOff"/>). Both client walks act on the matching node's whole
     /// subtree: the shadow walk does not enter it, and FUN_141569620 attaches the fog-off property at its root.
     /// </summary>
-    internal static (bool NoShadow, bool NoFog) SubtreeTags(NifFile nif, IReadOnlyDictionary<int, int> parent, int root, int block)
+    internal static (bool NoShadow, bool NoFog, bool Shimmer) SubtreeTags(NifFile nif, IReadOnlyDictionary<int, int> parent, int root, int block)
     {
-        bool noShadow = false, noFog = false;
+        bool noShadow = false, noFog = false, shimmer = false;
         for (int at = block; ; )
         {
             if (!noShadow && TaggedNoShadow(nif, at)) noShadow = true;
             if (!noFog && FogOff(nif, at)) noFog = true;
-            if (noShadow && noFog || at == root || !parent.TryGetValue(at, out at)) break;
+            if (!shimmer && TaggedShimmer(nif, at)) shimmer = true;
+            if (noShadow && noFog && shimmer || at == root || !parent.TryGetValue(at, out at)) break;
         }
-        return (noShadow, noFog);
+        return (noShadow, noFog, shimmer);
     }
 
     static bool IsIdentity(Xform x)
@@ -1345,7 +1359,7 @@ public sealed class ModelData
                 Maps = MapsOf(nif, i),
                 Bound = BoundOf(B[i]),
             };
-            (mesh.NoShadow, mesh.NoFog) = SubtreeTags(nif, parent, root, i);
+            (mesh.NoShadow, mesh.NoFog, mesh.Shimmer) = SubtreeTags(nif, parent, root, i);
             mesh.Normals = Unit(nrm.v, nv);
             mesh.Tangents = Unit((skinned ? Pick("TANGENT_BP", "TANGENT") : Pick("TANGENT", "TANGENT_BP")).v, nv);
             mesh.Binormals = Unit((skinned ? Pick("BINORMAL_BP", "BINORMAL") : Pick("BINORMAL", "BINORMAL_BP")).v, nv);

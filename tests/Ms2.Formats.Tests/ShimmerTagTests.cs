@@ -1,0 +1,119 @@
+using System.Text;
+using Ms2.Formats.Model;
+using Ms2.Formats.Nif;
+using Ms2.Formats.World;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>
+/// The client's shimmer subtrees (<see cref="ModelData.TaggedShimmer"/>, FUN_1415681c0 @0x1415681c0): every mesh under a node
+/// whose UserPropBuffer contains "shimmer" is a shimmer mesh (<see cref="ModelMesh.Shimmer"/>), which the scene never draws
+/// as colour (ms2renderlistprocessor.cpp:198, :693); no other mesh is.
+/// </summary>
+public class ShimmerTagTests
+{
+    static readonly string[] Archives = { "Resource/Model/Map", "Resource/Model/Effect", "Resource/Model/Item", "Resource/Model/Npc", "Resource/Model/Character" };
+
+    // the raw NIF names the word somewhere (its strings are plain ASCII), so only those need a full load
+    static bool MentionsShimmer(byte[] raw)
+    {
+        ReadOnlySpan<byte> w = "shimmer"u8;
+        for (int i = 0; i + w.Length <= raw.Length; i++)
+        {
+            int k = 0;
+            while (k < w.Length && (raw[i + k] | 0x20) == w[k]) k++;
+            if (k == w.Length) return true;
+        }
+        return false;
+    }
+
+    // the block and every node above it: the client's walk tags the first tagged node's whole subtree
+    static bool UnderTag(NifFile nif, Dictionary<int, int> parent, int block)
+    {
+        for (int at = block; ; )
+        {
+            if (ModelData.TaggedShimmer(nif, at)) return true;
+            if (!parent.TryGetValue(at, out at)) return false;
+        }
+    }
+
+    static Dictionary<int, int> Parents(NifFile nif)
+    {
+        var parent = new Dictionary<int, int>();
+        for (int i = 0; i < nif.Blocks.Count; i++)
+            if (nif.Blocks[i].Has("Children"))
+                foreach (var c in nif.Blocks[i].Ints("Children"))
+                    if (c >= 0) parent[(int)c] = i;
+        return parent;
+    }
+
+    /// <summary>Every mesh under a "shimmer" tag is marked, and no other: the Lavaworks heat haze boxes (eff_ca_shimmer_01) and the
+    /// effect NIFs with a shimmer part.</summary>
+    [Test]
+    public void EveryTaggedMeshIsShimmerAndNoOther()
+    {
+        var (packs, spec) = NifEnv.Open();
+        int nifs = 0, tagged = 0, meshes = 0;
+        var bad = new List<string>();
+        var list = new StringBuilder();
+        foreach (var archive in Archives)
+            foreach (var entry in packs.List(archive).Where(e => e.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e, StringComparer.Ordinal))
+            {
+                var raw = packs.Read(archive, entry);
+                if (!MentionsShimmer(raw)) continue;
+                NifFile nif; ModelData md;
+                try { nif = NifFile.Load(spec, raw); md = ModelData.Load(nif); }
+                catch (Exception) { continue; }
+                nifs++;
+                var parent = Parents(nif);
+                int here = 0;
+                foreach (var m in md.Meshes)
+                {
+                    bool want = UnderTag(nif, parent, m.Block);
+                    if (m.Shimmer) { meshes++; here++; }
+                    if (m.Shimmer != want && bad.Count < 20) bad.Add($"{archive}/{entry} {m.Name}: Shimmer {m.Shimmer}, tagged {want}");
+                }
+                if (here > 0) { tagged++; list.AppendLine($"  {archive}/{entry}: {here} of {md.Meshes.Count} meshes"); }
+            }
+        TestContext.Progress.WriteLine($"nifs naming shimmer {nifs}, with shimmer meshes {tagged}, shimmer meshes {meshes}\n{list}");
+        Assert.That(tagged, Is.GreaterThan(0));
+        Assert.That(bad, Is.Empty);
+    }
+
+    /// <summary>A shimmer block that names an _HO technique still draws through the shimmer material (EffectMesh.Ho is null):
+    /// the shimmer pass swaps every shimmer object's material (unit_14150c5e0.cpp:121-125, :165-169). The hoverboard's
+    /// meshes and the portal's particle system name one.</summary>
+    [Test]
+    public void ShimmerBlocksTakeNoHoTechnique()
+    {
+        var (packs, spec) = NifEnv.Open();
+        var board = EffectScene.Load(NifFile.Load(spec, packs.Read("Resource/Model/Effect", "ch/fly/40400040_f_hooverboard_idle_a.nif")));
+        var hazy = board.Meshes.Where(m => m.Mesh?.Shimmer == true).ToList();
+        Assert.That(hazy, Is.Not.Empty);
+        Assert.That(hazy.Select(m => HoTechnique.Of(m.Mesh.Material)), Has.Some.Not.Null);   // the block names a technique
+        Assert.That(hazy.Select(m => m.Ho), Has.All.Null);
+        var portal = EffectScene.Load(NifFile.Load(spec, packs.Read("Resource/Model/Effect", "bg/common/eff_uw_potral_b01.nif")));
+        var sys = portal.Systems.Where(s => s.Material?.Mesh?.Shimmer == true).ToList();
+        Assert.That(sys, Is.Not.Empty);
+        Assert.That(sys.Select(s => s.Material.Ho), Has.All.Null);
+    }
+
+    /// <summary>&lt;optimize fastshimmer&gt; (fielddatacli.cpp:289): the Lavaworks field (02000086) draws every shimmer mesh with the
+    /// scene as occluders (mode 0) in both data sets; a field without the element keeps the default 1 (near the player only).</summary>
+    [Test]
+    public void FastShimmerModeIsReadPerField()
+    {
+        var (packs, _) = NifEnv.Open();
+        Assert.That(FieldData.FindById(packs, 2000086)?.FastShimmer, Is.EqualTo(0));
+        Assert.That(FieldData.FindById(packs, 2000001)?.FastShimmer, Is.EqualTo(1));
+        var modes = new SortedDictionary<int, int>();
+        foreach (var fd in FieldData.Document(packs).Root!.Elements("fieldData"))
+        {
+            if (FieldData.FromEntry(fd) is not { } f) continue;   // no environment xblock
+            modes[f.FastShimmer] = modes.GetValueOrDefault(f.FastShimmer) + 1;
+        }
+        TestContext.Progress.WriteLine("fields per fastshimmer mode: " + string.Join(", ", modes.Select(kv => $"{kv.Key}: {kv.Value}")));
+        Assert.That(modes.Keys, Is.SubsetOf(new[] { 0, 1, 2 }));
+    }
+}

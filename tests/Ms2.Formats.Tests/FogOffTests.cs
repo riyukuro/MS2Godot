@@ -85,7 +85,8 @@ public class FogOffTests
         nif.Blocks.Add(new NifStruct { Type = "NiAlphaProperty", ["Flags"] = 1L | 6 << 1 });
         nif.Roots.Add(0);
         var parent = new Dictionary<int, int> { [1] = 0, [3] = 0, [2] = 1 };
-        return ModelData.SubtreeTags(nif, parent, 0, 2);
+        var (noShadow, noFog, _) = ModelData.SubtreeTags(nif, parent, 0, 2);
+        return (noShadow, noFog);
     }
 
     [Test]

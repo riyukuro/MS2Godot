@@ -59,6 +59,40 @@ public partial class AlphaRenderCheck : Node
 
     static ModelMesh Emit(ModelMesh m, float r, float g, float b) { m.Emissive = new[] { r, g, b }; return m; }
 
+    /// <summary>The quad cut to its file -x half (x from -h to 0): an edge down the middle of the view.</summary>
+    static ModelMesh LeftHalf(ModelMesh m) { m.Positions[3] = m.Positions[6] = 0; return m; }
+
+    /// <summary>The quad cut to its file +x half (x from 0 to h).</summary>
+    static ModelMesh RightHalf(ModelMesh m) { m.Positions[0] = m.Positions[9] = 0; return m; }
+
+    /// <summary>The mesh with a second copy of its triangles <paramref name="dz"/> nearer: two layers over the same pixels, as
+    /// the front and back faces of a two-sided haze box.</summary>
+    static ModelMesh Layered(ModelMesh m, float dz)
+    {
+        int nv = m.Positions.Length / 3;
+        var pos = new float[nv * 6];
+        m.Positions.CopyTo(pos, 0);
+        m.Positions.CopyTo(pos, nv * 3);
+        for (int i = nv; i < nv * 2; i++) pos[i * 3 + 2] += dz;
+        var nrm = new float[nv * 6];
+        m.Normals.CopyTo(nrm, 0);
+        m.Normals.CopyTo(nrm, nv * 3);
+        var idx = new int[m.Indices.Length * 2];
+        m.Indices.CopyTo(idx, 0);
+        for (int i = 0; i < m.Indices.Length; i++) idx[m.Indices.Length + i] = m.Indices[i] + nv;
+        m.Positions = pos; m.Normals = nrm; m.Indices = idx;
+        return m;
+    }
+
+    /// <summary>A shimmer mesh (ModelMesh.Shimmer): blended 0xED at material alpha <paramref name="alpha"/>, diffuse and emissive
+    /// <paramref name="c"/> (the field's shimmer colour is the diffuse times the base map, the effect's the emissive tint).</summary>
+    static ModelMesh Haze(ModelMesh m, float c, float alpha)
+    {
+        m.Shimmer = true; m.AlphaFlags = 0xED; m.MaterialAlpha = alpha;
+        m.Diffuse = new[] { c, c, c }; m.Emissive = new[] { c, c, c };
+        return m;
+    }
+
     /// <summary>The quad with uvs 0..1 and mips.dds as its base map through <paramref name="filter"/> and
     /// <paramref name="clamp"/> (TexMap).</summary>
     static ModelMesh Mapped(ModelMesh m, int filter, int clamp)
@@ -129,7 +163,7 @@ public partial class AlphaRenderCheck : Node
     /// <summary>One mesh played by the effect runtime (EffectInstance), blended (<paramref name="alphaFlags"/>, 0xED) at the
     /// material alpha, in a new viewport drawing the layers <paramref name="mask"/>; the camera sits at file (0,0,10) looking
     /// down file -z.</summary>
-    void Effect(string name, Func<Color, string> check, ModelMesh m, float alpha, uint mask = 1u, int alphaFlags = 0xED, bool detailOpacity = false)
+    void Effect(string name, Func<Color, string> check, ModelMesh m, float alpha, uint mask = 1u, int alphaFlags = 0xED, bool detailOpacity = false, ModelMesh background = null)
     {
         m.AlphaFlags = alphaFlags; m.MaterialAlpha = alpha;
         var sc = new EffectScene { Duration = 10 };
@@ -140,7 +174,16 @@ public partial class AlphaRenderCheck : Node
         var fx = new EffectInstance(sc, mb, 10, 1) { Name = name };
         vp.AddChild(fx);
         fx.FileSpace = Transform3D.Identity;
-        vp.GetNode<Camera3D>("Cam").GlobalTransform = fx.GetChild<Node3D>(0).GlobalTransform * new Transform3D(Basis.Identity, new Vector3(0, 0, 10));
+        var at = fx.GetChild<Node3D>(0).GlobalTransform;
+        vp.GetNode<Camera3D>("Cam").GlobalTransform = at * new Transform3D(Basis.Identity, new Vector3(0, 0, 10));
+        if (background != null)
+        {
+            // an opaque field static in the effect node's frame, behind the effect mesh
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mb.BuildMesh(background, skin: false, instanceColor: true), InstanceCount = 1 };
+            mm.SetInstanceTransform(0, at);
+            mm.SetInstanceColor(0, new Color(0, 0, 0, 0));
+            vp.AddChild(new MultiMeshInstance3D { Multimesh = mm });
+        }
         cases.Add((name, vp, check));
     }
 
@@ -442,6 +485,35 @@ public partial class AlphaRenderCheck : Node
         Effect("fx_fog_off", Grey(1, "effect: a NoFog mesh draws without the depth fog"), NoFog(Emit(Quad("q", 0), 1, 1, 1)), 1f, fogged);
         Particle("fx_part_fog_on", Grey(0, "particle: full depth fog to black"), Emit(Quad("q", 0), 1, 1, 1), 1f, fogged);
         Particle("fx_part_fog_off", Grey(1, "particle: a NoFog system material draws without the depth fog"), NoFog(Emit(Quad("q", 0), 1, 1, 1)), 1f, fogged);
+        // The heat shimmer (ms2_shimmer.gdshaderinc, GitHub issue #16), in the field's fastshimmer mode 0 (Lavaworks): a white
+        // background on the left half of the view, the centre pixel just right of its edge (black). A black haze at opacity 1
+        // stores (0, 0) in the client's shimmer target, so the composite reads the scene 0.01 of the view up and left
+        // (uv + (2 s - 1) * 0.01): at 32 pixels that is 0.32 of a pixel, which the linear read takes as 0.32 of the white
+        // left neighbour. A white haze at opacity 0.5 offsets the other way (into black) and adds no colour of its own; the
+        // client never draws a shimmer mesh as colour. An opaque quad in front of the haze is an occluder (mode 0): it keeps
+        // its own 0.5. Two hazes over the same pixel (the front and back faces of a haze box, or two boxes) bend it once.
+        // With the shimmer option off the camera leaves out the shimmer layer: no change at all.
+        RenderingServer.GlobalShaderParameterSet("ms2_shimmer", new Vector4(0, 600, 450, 0));
+        const uint shimmerOn = main | Ms2Godot.Field.ShimmerLayer;
+        Field("field_shimmer_bent", shimmerOn, Grey(0.32f, "field: a black haze bends the scene up and left"),
+            LeftHalf(Quad("bg", 0, 4)), Haze(Quad("h", 0.5f, 4), 0, 1));
+        Field("field_shimmer_no_colour", shimmerOn, Grey(0, "field: a white haze adds no colour"),
+            LeftHalf(Quad("bg", 0, 4)), Haze(Quad("h", 0.5f, 4), 1, 0.5f));
+        Field("field_shimmer_occluded", shimmerOn, Grey(0.5f, "field: the scene in front of the haze is not bent"),
+            LeftHalf(Quad("bg", 0, 4)), Haze(Quad("h", 0.5f, 4), 0, 1), RightHalf(Emit(Quad("o", 1f, 4), 0.5f, 0.5f, 0.5f)));
+        Field("field_shimmer_overlap", shimmerOn, Grey(0.32f, "field: two hazes over the same pixels bend the scene once"),
+            LeftHalf(Quad("bg", 0, 4)), Haze(Quad("h", 0.5f, 4), 0, 1), Haze(Quad("h2", 0.6f, 4), 0, 1));
+        Effect("fx_shimmer_bent", Grey(0.32f, "effect: a black haze bends the scene up and left"),
+            Haze(Quad("h", 0.5f, 4), 0, 1), 1f, shimmerOn, background: LeftHalf(Quad("bg", 0, 4)));
+        Effect("fx_shimmer_no_colour", Grey(0, "effect: a white haze adds no colour"),
+            Haze(Quad("h", 0.5f, 4), 1, 0.5f), 0.5f, shimmerOn, background: LeftHalf(Quad("bg", 0, 4)));
+        Effect("fx_shimmer_overlap", Grey(0.32f, "effect: a haze's two layers over the same pixels bend the scene once"),
+            Haze(Layered(Quad("h", 0.5f, 4), 0.1f), 0, 1), 1f, shimmerOn, background: LeftHalf(Quad("bg", 0, 4)));
+        Effect("fx_shimmer_option_off", Grey(0, "effect: the shimmer option off draws nothing"),
+            Haze(Quad("h", 0.5f, 4), 1, 0.5f), 0.5f, main, background: LeftHalf(Quad("bg", 0, 4)));
+        Particle("fx_part_shimmer_no_colour", Grey(0, "particle: a white shimmer system adds no colour"),
+            Haze(Emit(Quad("q", 0), 1, 1, 1), 1, 1), 1f, shimmerOn);
+
         // fog, then saturate, then blend (PS 0x42a9d9d0's depth-fog mad before the A8R8G8B8 write): a blended type-0 quad
         // 0.5 from the camera (a share of 0.5 under the same fog), emissive 3 at alpha 0.5 over black stores sat(1.5) * 0.5
         // = 0.5; the fog after the saturate, or none, gives 0.75

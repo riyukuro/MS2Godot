@@ -31,6 +31,14 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
 
 [shader_globals]
 
+ms2_shimmer={
+"type": "vec4",
+"value": Vector4(1, 600, 450, 0)
+}
+ms2_shimmer_player={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 ms2_ambient={
 "type": "vec3",
 "value": Vector3(0.8, 0.8, 0.8)

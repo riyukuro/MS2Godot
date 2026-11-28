@@ -162,8 +162,10 @@ public sealed class EffectMesh
     public string ActiveMaterial => AlphaBoost ? "MS2AlphaBoostMaterial" : Mesh?.Material;
 
     /// <summary>The block draws through one of the two shipped effect files' techniques (HoTechnique), not a standard
-    /// material: it names one and is not swapped for MS2AlphaBoostMaterial.</summary>
-    public HoTechnique Ho => AlphaBoost ? null : HoTechnique.Of(Mesh?.Material);
+    /// material: it names one and is not swapped for MS2AlphaBoostMaterial. A shimmer block (ModelMesh.Shimmer) never does:
+    /// the scene list skips it (ms2renderlistprocessor.cpp:198, :693) and the shimmer pass swaps its material for
+    /// MS2ShimmerMaterial (MS2ShimmerSortProcessor, ApplyAndSetActiveMaterial, unit_14150c5e0.cpp:121-125, :165-169).</summary>
+    public HoTechnique Ho => AlphaBoost || Mesh?.Shimmer == true ? null : HoTechnique.Of(Mesh?.Material);
 
     /// <summary>Under an _HO technique (<see cref="Ho"/>), the texture the pass reads for a map it samples that the block
     /// lacks (slot to file, null when none): the client sets no texture for it (NiD3DXEffectParameter::SetParameter returns
@@ -1115,7 +1117,7 @@ public sealed class EffectScene
         // the fog-off subtrees as a mesh's (ModelMesh.NoFog): PrepareLoadedNif runs FUN_141567b60 on every loaded nif, effects
         // too (CNifLoadingService::CreateCachedNif, nifeffectparam.cpp:2338), and its walk tests a particle system as any object;
         // LoadBinary has set its flag 0x400 (NiPSParticleSystem.cpp:1282), so the walk always finds it fog-off
-        (_, mat.NoFog) = ModelData.SubtreeTags(n, parent, n.Roots[0], blk);
+        (_, mat.NoFog, mat.Shimmer) = ModelData.SubtreeTags(n, parent, n.Roots[0], blk);
         d.Material = new EffectMesh { Mesh = mat, Node = node, AlphaBoost = ModelData.AlphaBoost(n, blk) };
         // The quads' culled side comes down the scene graph as a mesh's does (ModelData.ReadDrawState): the client draws a
         // system through the same NiDX9RenderState::ApplyStencil as a mesh, and with no NiStencilProperty on it or above it

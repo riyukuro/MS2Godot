@@ -159,6 +159,8 @@ public class HoMaterialTests
                     if (em.Ho != null || !em.DetailOpacity) bad.Add($"{entry} {kind} {name}: boosted, Ho {em.Ho?.Name} DetailOpacity {em.DetailOpacity}");
                     continue;
                 }
+                // a shimmer block draws the shimmer pass, never its technique (EffectMesh.Ho)
+                if (em.Mesh.Shimmer) { Add($"{kind} shimmer"); if (em.Ho != null) bad.Add($"{entry} {kind} {name}: shimmer has Ho"); continue; }
                 if (mat == null || !mat.EndsWith("_HO", StringComparison.Ordinal)) { if (em.Ho != null) bad.Add($"{entry} {kind} {name}: {mat} has Ho"); continue; }
                 Add($"{kind} {mat}");
                 if (em.Ho?.Name != mat) bad.Add($"{entry} {kind} {name}: {mat} draws {em.Ho?.Name}");

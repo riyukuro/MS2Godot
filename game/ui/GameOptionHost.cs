@@ -219,8 +219,13 @@ public sealed class GameOptionHost : IGameOptionDialogHost
         Field.Active?.ApplyHdr(state);
     }
 
-    /// <summary>SetShimmer @0x14125e3b0: the switch (post-process click 6 is not ported).</summary>
-    public void SetShimmer(GameOption.Graphic state, bool on) => state.DisplayShimmer = on;
+    /// <summary>SetShimmer @0x14125e3b0 (gameoptionstruct.cpp:2093-2109): the switch, then the running field's shimmer pass
+    /// (Field.ApplyShimmer).</summary>
+    public void SetShimmer(GameOption.Graphic state, bool on)
+    {
+        state.DisplayShimmer = on;
+        Field.Active?.ApplyShimmer(state);
+    }
 
     public void SetEffectStep(int step) { }                   // CEffectService: not ported
     /// <summary>The HUD's frame rate dialog (UIPerformanceDialog 0x4e7d): opened when shown, else closed.</summary>

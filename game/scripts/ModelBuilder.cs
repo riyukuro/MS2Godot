@@ -184,6 +184,9 @@ public sealed class ModelBuilder
     }
 
     /// <summary>Root (Y-up) -> Model (file Z-up, scene root transform) -> Skeleton + meshes; AnimationPlayer under Model.</summary>
+    /// <summary>Shimmer meshes on the character path (<see cref="Build"/>) left undrawn, since start.</summary>
+    public static int ShimmerHidden;
+
     public Node3D Build(ModelData md, string name)
     {
         var root = new Node3D { Name = name };
@@ -220,6 +223,16 @@ public sealed class ModelBuilder
             {
                 mi.Transform = ToGodot(m.Local);
                 skel.AddChild(mi);
+            }
+            if (m.Shimmer)
+            {
+                // a shimmer mesh is never drawn as colour (ms2renderlistprocessor.cpp:198, :693); no layer draws it here.
+                // STILL-OPEN: the client's shimmer pass bends the scene behind it (field_lit SHIMMER does for field statics
+                // and EffectInstance for effects); the character path has no shimmer form, so these draw nothing
+                mi.Layers = 0;
+                mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                ShimmerHidden++;
+                continue;
             }
             AddGlowTwin(mi, m, skin);
             Attached(mi, m, skel, b => b, this);
@@ -663,6 +676,8 @@ public sealed class ModelBuilder
     static Shader FieldShader(ModelMesh m)
     {
         var cull = CullDefine(m);
+        // a shimmer mesh draws the heat shimmer's offset instead of its colour (field_lit SHIMMER, ms2_shimmer.gdshaderinc)
+        if (m.Shimmer) return FieldVariant("#define SHIMMER\n", cull);
         if (!m.AlphaBlendOn) return FieldVariant("", cull);
         return FieldVariant(((m.AlphaFlags >> 5) & 15) == 0 ? "#define BLEND\n#define ADD\n" : "#define BLEND\n", cull);
     }

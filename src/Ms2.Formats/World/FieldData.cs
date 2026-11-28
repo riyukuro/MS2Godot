@@ -49,6 +49,11 @@ public sealed class FieldData
     /// the xml; only the dev visual-effect dialog sets it (UIVisualEffectDialog::SetGlowEnabled @0x14135d4f0,
     /// uiupperhuddialog.cpp:1819-1826), so it stays false in every field. GraphicGates.IsOuterGlowEnabled reads it.</summary>
     public bool OuterGlow;
+    /// <summary>&lt;optimize fastshimmer&gt;: CFieldDataCli m_nFastShimmer (+0x1dc, default 1, fielddatacli.cpp:71, read at :289), the
+    /// shimmer pass mode FUN_14150ccc0 hands to MS2ShimmerSortProcessor (unit_14150c5e0.cpp:212): 0 = every shimmer mesh, with the
+    /// scene's textured meshes as occluders; 1 = only shimmer meshes near the player (FastShimmerHeight / FastShimmerRadius), no
+    /// occluders; 2 = every shimmer mesh, no occluders (PreRenderProcessList, unit_14150c5e0.cpp:86-185).</summary>
+    public int FastShimmer = 1;
     /// <summary>&lt;property checkClimb&gt;: wall climbing allowed (CFieldData default 1).</summary>
     public bool CheckClimb = true;
     /// <summary>&lt;property checkFly&gt; (CFieldData default 0), &lt;ui useEPSkill useRidee usePet&gt; (CFieldDataCli, default 1;
@@ -284,6 +289,7 @@ public sealed class FieldData
             Read(sh, "simpleshadow", ref o.SimpleShadow);
             o.ShadowOptionHighLevel = QueryInt(sh, "optionHighLevel", 0);      // FUN_140a56ad0: XmlQuery int, kept on a failure
         }
+        o.FastShimmer = QueryInt(env.Element("optimize"), "fastshimmer", 1);
         var hdr = env.Element("hdr");
         if (hdr != null)
         {

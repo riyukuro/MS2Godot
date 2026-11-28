@@ -157,7 +157,9 @@ public sealed class FieldProps
         {
             var m = md.Meshes[mi];
             var inst = new MeshInstance3D { Name = $"m{mi}", Mesh = Mesh(md, mi, col, frozen) };
-            if (!casts || m.NoShadow) inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            if (!casts || m.NoShadow || m.Shimmer) inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            // a shimmer mesh (its field_lit SHIMMER form) draws only on the shimmer layer, as the scene's offset, never as colour
+            if (m.Shimmer) inst.Layers = Field.ShimmerLayer;
             if (!receives) inst.SetInstanceShaderParameter(ReceiveParam, 0f);
             if (lightOff != 0) inst.SetInstanceShaderParameter(LightOffParam, (float)lightOff);
             var skin = m.Skinned ? ModelBuilder.SkinOf(md, m) : null;
@@ -181,7 +183,7 @@ public sealed class FieldProps
                 skel.AddChild(inst);
                 meshPaths.TryAdd(m.Name ?? "", $"{ModelBuilder.SkeletonName}/m{mi}");
             }
-            builder.AddGlowTwin(inst, m, m.Skinned ? skin : null, frozen ? freezeAt : -1f);
+            if (!m.Shimmer) builder.AddGlowTwin(inst, m, m.Skinned ? skin : null, frozen ? freezeAt : -1f);
             built.Add(new PropMesh(inst, m, skel));
         }
         var player = new AnimationPlayer { Name = "AnimationPlayer" };

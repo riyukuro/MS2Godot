@@ -308,8 +308,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             looseUpdate = k.Float("CameraUpdateLoose", looseUpdate);
             Player.EscapeHit = Ms2.Ui.Skills.EscapeHitMethods.From(k);   // StateHit::vfunc_8's constants (statehit.cpp:184-187)
             Player.CancelSwingKeyIsDown = k.Int("CancelSwing_KeyIsDown", 0);   // StateSkill::FUN_1417ed7f0 (stateskill.cpp:1523)
+            shimmerRadius = k.Float("FastShimmerRadius", shimmerRadius);
+            shimmerHeight = k.Float("FastShimmerHeight", shimmerHeight);
         }
         catch (Exception ex) { GD.PushWarning("constants: " + ex.Message); }
+        // the field's <optimize fastshimmer> and the near box of mode 1 (MS2ShimmerSortProcessor, unit_14150c5e0.cpp:86-185)
+        shimmerMode = fd?.FastShimmer ?? 1;
+        shimmerPlayerShown = new Vector3(float.NaN, 0, 0);
+        RenderingServer.GlobalShaderParameterSet(ShimmerParam, ShimmerShown = new Vector4(shimmerMode, shimmerRadius, shimmerHeight, 0));
         // Gamebryo's camera FOV is vertical, as Godot's (keep height). The planes are the field camera entity's
         // (MS2GameplayCamera.flat: 10 / 100000, CameraFrustum); the camera modes' 250 / 18000 are its depth of field
         var planes = cameraPlanes;
@@ -324,6 +330,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Active = this;
         Net.CameraShakes.Effects.Clear();   // the camera set up in this field (camera.cpp:803): the last field's shakes are gone
         SwitchPostProcess(hdrOn);
+        ApplyShimmer(GameOptions.Current.GraphicOption);
         AddChild(camera);
         listener = new AudioListener3D();
         AddChild(listener);
@@ -860,6 +867,25 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public const uint FogLayer = 1u << 20;
     /// <summary>The field camera's cull mask: every render layer but the glow layer, and the fog bit.</summary>
     public const uint MainCullMask = GlowPass.MainMask | FogLayer;
+    /// <summary>The render layer of the shimmer meshes (ModelData.TaggedShimmer). The client draws them only in its shimmer pass
+    /// (click 6, MS2ShimmerSortProcessor) and never in the main list (ms2renderlistprocessor.cpp:198, :693), so with the option
+    /// off they are not drawn at all: the field camera leaves this layer out (<see cref="ApplyShimmer"/>).</summary>
+    public const uint ShimmerLayer = 1u << 18;
+    static readonly StringName ShimmerParam = "ms2_shimmer", ShimmerPlayerParam = "ms2_shimmer_player";
+    // FastShimmerRadius / FastShimmerHeight (the constants table; these are its values in both data sets) and the field's mode
+    float shimmerRadius = 600f, shimmerHeight = 450f;
+    int shimmerMode = 1;
+    Vector3 shimmerPlayerShown;
+    /// <summary>The ms2_shimmer global this field set: its fastshimmer mode, FastShimmerRadius, FastShimmerHeight.</summary>
+    public Vector4 ShimmerShown { get; private set; }
+
+    /// <summary>SetShimmer @0x14125e3b0 (gameoptionstruct.cpp:2093-2109) on the running field: on, the shimmer click 6 runs (the
+    /// shimmer meshes bend the scene behind them); off, the click and the HeatShimmer step stop and the meshes are not drawn.</summary>
+    public void ApplyShimmer(Ms2.Formats.Options.GameOption.Graphic g)
+    {
+        if (camera == null) return;
+        camera.CullMask = g.DisplayShimmer ? camera.CullMask | ShimmerLayer : camera.CullMask & ~ShimmerLayer;
+    }
     /// <summary>CCameraMode's distance before any mode sets it (cameramode.cpp:284, :297), the fog bias of a view without one.</summary>
     const float DefaultFogBias = 1200f;
 
@@ -1278,6 +1304,12 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // GFxMovieBackground::vfunc_8 (gfxmoviebackground.cpp:486-513): resize and setCameraDistance run without a local player too
         backdrop?.Update(camera, player);
         if (player == null) return;
+        if (shimmerMode == 1)
+        {
+            // mode 1 draws only the shimmer objects near the local player (ms2_shimmer_far)
+            var sp = player.GlobalPosition;
+            if (sp != shimmerPlayerShown) RenderingServer.GlobalShaderParameterSet(ShimmerPlayerParam, shimmerPlayerShown = sp);
+        }
         if (shotSettle > 0 && --shotSettle == 0)
         {
             var (_, _, _, shot) = script.Dequeue();

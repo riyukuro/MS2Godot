@@ -485,9 +485,15 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
     {
         string cull = CullMode(d.Material.Mesh.Cull.UnderWorld(mirrored));
         if (d.Material.Ho is { } ho) return HoShader(ho, cull + ", depth_draw_never", true, BlendOn(d.AlphaFlags), d.Additive);
-        string key = cull + (d.Additive ? " add" : " mix");
+        bool shimmer = d.Material.Mesh.Shimmer;
+        string key = cull + (d.Additive ? " add" : " mix") + (shimmer ? " shimmer" : "");
         if (!partShaders.TryGetValue(key, out var sh))
-            partShaders[key] = sh = new Shader { Code = WithFog(PartCode).Replace("PARTCULL", cull).Replace("BLEND", d.Additive ? "blend_add" : "blend_mix") };
+            partShaders[key] = sh = new Shader
+            {
+                Code = shimmer
+                    ? WithShimmer(WithFog(PartCode)).Replace("PARTCULL", cull + ", depth_test_disabled, fog_disabled").Replace("BLEND", "blend_add")
+                    : WithFog(PartCode).Replace("PARTCULL", cull).Replace("BLEND", d.Additive ? "blend_add" : "blend_mix"),
+            };
         return sh;
     }
 
@@ -515,10 +521,41 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
     /// one (CUSTOM0-3) times its weight (morph_w), before the fog reads the vertex.</param>
     static Shader MeshShader(ModelMesh m, bool add, bool mirrored = false, int morphTargets = 0)
     {
+        if (m.Shimmer)
+        {
+            // the haze never writes or tests depth itself (ms2_shimmer.gdshaderinc tests the opaque depth in fastshimmer mode 0)
+            string sstate = CullMode(m.Cull.UnderWorld(mirrored)) + ", depth_draw_never, depth_test_disabled, fog_disabled";
+            string skey = sstate + " shimmer" + (morphTargets > 0 ? " morph" + morphTargets : "");
+            if (!meshShaders.TryGetValue(skey, out var ssh))
+                meshShaders[skey] = ssh = new Shader { Code = WithShimmer(WithMorph(WithFog(MeshCode), morphTargets)).Replace("MESHSTATE", sstate).Replace("BLEND", "blend_add") };
+            return ssh;
+        }
         string state = RenderModes(m, mirrored), key = state + (add ? " add" : " mix") + (morphTargets > 0 ? " morph" + morphTargets : "");
         if (!meshShaders.TryGetValue(key, out var sh))
             meshShaders[key] = sh = new Shader { Code = WithMorph(WithFog(MeshCode), morphTargets).Replace("MESHSTATE", state).Replace("BLEND", add ? "blend_add" : "blend_mix") };
         return sh;
+    }
+
+    // The colour tail the mesh and quad shaders end with, which a shimmer mesh (ModelMesh.Shimmer) replaces
+    const string SceneTail = @"    FOG = vec4(0.0);
+    ALBEDO = clamp(mix(ms2_fog_apply(col, CAMERA_VISIBLE_LAYERS) * k, ms2_fog_color * k, fog_share), 0.0, 1.0);
+    ALPHA = clamp(a, 0.0, 1.0);
+}";
+
+    /// <summary>A shimmer mesh's form of the mesh or quad shader (<paramref name="code"/>, its marks filled but MESHSTATE /
+    /// PARTCULL and BLEND): the client never draws these meshes as colour (ms2renderlistprocessor.cpp:198, :693); its
+    /// shimmer pass draws their colour (MS2ShimmerMaterial: the colour terms times the base map, the capture's height fog
+    /// colour 0) and opacity into the offset texture, which the final pass reads (ms2_shimmer.gdshaderinc). So the fragment
+    /// adds the offset scene in place of its colour, and is left out with the option off (Field.ApplyShimmer: the layer) or
+    /// when fastshimmer mode 1 leaves its object out (the object's origin, a particle system's node for its bound centre).</summary>
+    static string WithShimmer(string code)
+    {
+        if (!code.Contains(SceneTail)) throw new InvalidOperationException("the effect shader lost its colour tail");
+        return code.Replace("void vertex() {", "#include \"res://shaders/ms2_shimmer.gdshaderinc\"\nvoid vertex() { shimmer_far = ms2_shimmer_far(MODEL_MATRIX[3].xyz);")
+            .Replace(SceneTail, @"    vec4 sh = ms2_shimmer_out(col, a, SCREEN_UV, FRAGCOORD.z);
+    if (shimmer_far > 0.5 || sh.a < 0.5) discard;
+    ALBEDO = sh.rgb;
+}");
     }
 
     // an effect mesh's shader: its _HO technique's (EffectMesh.Ho), else the standard one
@@ -600,7 +637,8 @@ void fragment() {
     ShaderMaterial GlowTwin(MeshState ms, ShaderMaterial shared = null)
     {
         var m = ms.Def.Mesh;
-        if (!GlowPass.Wanted || !ms.Def.GlowMask || mb.Texture(m.Textures["glow"]) == null) return null;
+        // a shimmer mesh only bends the scene (MeshShader): the client draws it in no other pass
+        if (!GlowPass.Wanted || !ms.Def.GlowMask || m.Shimmer || mb.Texture(m.Textures["glow"]) == null) return null;
         var gm = shared;
         if (gm == null)
         {
@@ -748,6 +786,7 @@ void fragment() {
             ps.MM = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, InstanceCount = 0, VisibleInstanceCount = 0,
                 Mesh = new QuadMesh { Size = new Vector2(2, 2), Material = mat } };
             ps.Node = new MultiMeshInstance3D { Multimesh = ps.MM, Name = d.Name ?? "particles", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            if (d.Material.Mesh.Shimmer) ps.Node.Layers = Field.ShimmerLayer;   // a shimmer system (PartShader), left out with the option off
             ps.Refused = d.Aligned && !AlignedQuad.ScaleValid(d);     // the generator refuses it (AlignedQuad.ScaleValid)
             z.AddChild(ps.Node);
             systems.Add(ps);
@@ -769,6 +808,7 @@ void fragment() {
             // a clone of a master mesh nothing animates draws through the material its first clone made (SharedMat)
             ms.Mat = shared; ms.Add = add; ms.Ho = em.Ho;
             ms.Node = new MeshInstance3D { Mesh = builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: null)), MaterialOverride = shared, Name = m.Name ?? "mesh", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            if (m.Shimmer) ms.Node.Layers = Field.ShimmerLayer;
             return ms;
         }
         // a morph with more offset targets than custom arrays keeps the positions with its fixed weights baked
@@ -845,6 +885,9 @@ void fragment() {
         if (ms.Morph != null) SetMorphWeights(ms, 0, true);
         var morph = ms.Morph?.Anim;
         ms.Node = new MeshInstance3D { Mesh = builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph)), MaterialOverride = mat, Name = m.Name ?? "mesh", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        // a shimmer mesh (MeshShader's shimmer form) draws only on the shimmer layer, which the field camera leaves out with
+        // the option off (Field.ApplyShimmer)
+        if (m.Shimmer) ms.Node.Layers = Field.ShimmerLayer;
         return ms;
     }
 

@@ -35,6 +35,8 @@ public sealed class FieldBuilder
     readonly ModelBuilder builder;
 
     public int Instances, MultiMeshes, Boxes, Meshes, Whiteboxes, Missing, OwnShells, SplitObjects;
+    /// <summary>The field's shimmer meshes (ModelMesh.Shimmer), each one draw on <see cref="Field.ShimmerLayer"/>.</summary>
+    public int ShimmerDraws;
     /// <summary>GeneratePhysX entities whose NIF has PhysX meshes the client does not build (their box stands in).</summary>
     public int SkippedNifMeshes;
     /// <summary>The field's &lt;ui instancingGrid&gt; (FieldData.InstancingGrid): the instancing cell edge, 0 = one cell.</summary>
@@ -862,6 +864,29 @@ public sealed class FieldBuilder
             if (objects != null && objects.Count < 2) objects = null;
             foreach (var (mesh, local) in me.Meshes)
             {
+                // a shimmer mesh is never drawn as colour (ms2renderlistprocessor.cpp:198, :693): one draw of the heat shimmer's
+                // offset (field_lit SHIMMER) on its own layer, which the shimmer option turns off; no fade, shadow or glow
+                if (mesh.Shimmer)
+                {
+                    var sm = new MultiMesh
+                    {
+                        TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                        UseColors = true,
+                        Mesh = builder.BuildMesh(mesh, skin: false, instanceColor: true),
+                        InstanceCount = ents.Count,
+                    };
+                    if (frozen) { ModelBuilder.Freeze(sm.Mesh, freezeAt); FrozenGroups++; }
+                    for (int i = 0; i < ents.Count; i++)
+                    {
+                        sm.SetInstanceTransform(i, ModelBuilder.ToGodot(ents[i].Transform) * local);
+                        sm.SetInstanceColor(i, InstanceColor(ents[i]));
+                    }
+                    visuals.AddChild(new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi++}_shimmer", Multimesh = sm, Layers = Field.ShimmerLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                    ShimmerDraws++;
+                    MultiMeshes++;
+                    Instances += ents.Count;
+                    continue;
+                }
                 if (objects != null && mesh.AlphaBlendOn)
                 {
                     var shared = builder.BuildMesh(mesh, skin: false, instanceColor: true);

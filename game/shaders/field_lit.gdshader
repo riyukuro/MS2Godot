@@ -52,7 +52,12 @@ shader_type spatial;
 #else
 #define MS2_CULL cull_back
 #endif
-#ifdef SHELL
+#if defined(SHIMMER)
+// a shimmer mesh (ModelMesh.Shimmer): never drawn as colour; it adds the heat shimmer's offset of the scene behind it
+// (ms2_shimmer.gdshaderinc). The haze tests the opaque depth itself and writes none, as the client's shimmer target does.
+render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, fog_disabled, MS2_CULL;
+#include "res://shaders/ms2_shimmer.gdshaderinc"
+#elif defined(SHELL)
 render_mode unshaded, blend_mix, depth_draw_always, MS2_CULL;
 #else
 #ifdef FADE
@@ -233,6 +238,9 @@ void vertex() {
 	// per-vertex lighting (PERVERTEXFORLIGHTS) makes the sphere-map uv in the vertex shader too (NiStandardMaterial,
 	// ENVMAPTYPE on the vertex descriptor without a normal map)
 	env_uv = env_sphere_uv(world_pos, world_normal, INV_VIEW_MATRIX[3].xyz, env_u_world, env_v_world);
+#ifdef SHIMMER
+	shimmer_far = ms2_shimmer_far(MODEL_MATRIX[3].xyz);
+#endif
 #ifdef LIT
 	vert_lit = vec3(0.0);
 	vert_lit0 = vec3(0.0);
@@ -312,6 +320,15 @@ void fragment() {
 	}
 	vec3 amb, dif;
 	amb_dif(COLOR, vcolor, amb, dif);
+#ifdef SHIMMER
+	// MS2ShimmerMaterial writes the diffuse colour times the base map, unlit and without fog (the capture's haze pixel
+	// shader: rgb = v0 * Base, alpha = v0.a * Base.a)
+	vec4 sh = ms2_shimmer_out(dif * t.rgb, a, SCREEN_UV, FRAGCOORD.z);
+	if (shimmer_far > 0.5 || sh.a < 0.5) {
+		discard;
+	}
+	ALBEDO = sh.rgb;
+#else
 	// Field meshes are MS2StandardMaterial type 0, whose light node is "MS2Light", not Gamebryo's "Light"
 	// (MS2StandardMaterial::HandleMS2Light, ms2standardmaterial.cpp:852-875). MS2Light (ms2materialnodelibrary.cpp:316-328)
 	// puts the light's ambient into the diffuse accumulator, not the ambient one:
@@ -381,6 +398,7 @@ void fragment() {
 	FOG = fog_out;
 #ifdef SHELL
 	ALPHA = 0.0;
+#endif
 #endif
 }
 
