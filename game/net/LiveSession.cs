@@ -2210,7 +2210,6 @@ public partial class LiveSession : Node
         GD.Print($"live: ResponseFieldEnter sent, portal {answer.Portal}, map {fieldEntry.Current.MapId}{(ms > 0 ? $", {ms} ms after the move's RequestFieldEnter" : "")}");
         FieldEntered?.Invoke(fieldEntry.Current.MapId, ms);
         WatchQuestAutoStart();
-        MarkQuestAvailableDirty();   // NotifyCompleteMyPC: CQuestManager FUN_1416ca7a0 (questmanager_2.cpp:749), the same point as below
         // FUN_1413bd5c0 (NotifyCompleteMyPC): a member with the invite right asks for the guild's join requests, the
         // client by its own name (HasMemberPermission(GetMyName(), 2)). The notify comes when the local PC's load
         // completes (MyPC::vfunc_10, mypc.cpp:1004); this rides the field-loaded response, a moment sooner — the ask
@@ -2397,6 +2396,9 @@ public partial class LiveSession : Node
                     CubeCraft.NewPc(); CubeCraft.Set(u.CubeMode, u.CraftMode, u.CubeItem, Me.Dead);
                     selfAddAt = (u.Position, u.Rotation.Z);
                     bindPending = true; TryBindPlayer();   // OnAddUser builds the MyPC
+                    // NotifyCompleteMyPC: CQuestManager FUN_1416ca7a0 (questmanager_2.cpp:749) once the own PC is in (MyPC::vfunc_10,
+                    // mypc.cpp:1004); the field answer comes before it, when the level every start check reads is not known yet
+                    MarkQuestAvailableDirty();
                     // a new MyPC holds nothing; PC::vfunc_12 (pc.cpp:853-855) holds the AddUser i32 (scenestategame.cpp:11218)
                     HeldItem.Release();
                     HeldItem.AddUser(u.HeldObject, ItemExists?.Invoke(u.HeldObject) ?? true);

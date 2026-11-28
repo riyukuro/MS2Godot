@@ -12,8 +12,8 @@ namespace Ms2Godot.Net;
 /// start quests the character may take (<see cref="QuestRules.AutoStartQuests"/>). The flag is 0 from the ctor (:369).
 /// <para>
 /// STILL-OPEN: NotifyClearAchieve (:742) and NotifyGameEventChanged (:756) also set the flag; the session tracks neither
-/// achievements nor game events yet, so those two do not. NotifyCompleteMyPC rides the field-loaded response, as the guild
-/// request does (<see cref="FieldEntered"/>).
+/// achievements nor game events yet, so those two do not. NotifyCompleteMyPC is the own FieldAddUser (the MyPC built,
+/// its level known), not the field answer, which comes first.
 /// </para>
 /// </summary>
 public partial class LiveSession
