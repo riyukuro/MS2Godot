@@ -31,6 +31,11 @@ public static class CameraOptions
         return fieldFov * f;
     }
 
+    /// <summary>WorldService::FUN_141bcfc50 on the loaded field: <see cref="Fov(float, GameOption.Camera, bool)"/> of its camera
+    /// fov, and <see cref="NoFieldFov"/> unscaled with no field data (worldservice_1.cpp:5817, 5826).</summary>
+    public static float FieldFov(World.FieldData field, GameOption.Camera c, bool mouseMode) =>
+        field == null ? NoFieldFov : Fov(field.Camera.FovDeg, c, mouseMode);
+
     /// <summary>The camera speed step as the loose constants' scale: m_n04 / 100 (gameoption.cpp:513; camera.cpp:1838).</summary>
     public static float LooseScale(GameOption.Camera c) => c.CameraLooseStep / 100.0f;
 

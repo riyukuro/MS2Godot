@@ -36,6 +36,18 @@ public class CameraOptionsTests
     [Test]
     public void NoFieldFovIsForty() => Assert.That(CameraOptions.NoFieldFov, Is.EqualTo(40f));
 
+    /// <summary>FUN_141bcfc50 scales only a loaded field's fov: with no field data it returns 40 as it is (:5826).</summary>
+    [Test]
+    public void FieldFovScalesTheFieldsFovAndNotTheNoFieldOne()
+    {
+        var c = new GameOption.Camera { CameraFovStep = 70 };
+        var field = new Ms2.Formats.World.FieldData();
+        field.Camera.FovDeg = 50f;
+        Assert.That(CameraOptions.FieldFov(field, c, mouseMode: false), Is.EqualTo(35f).Within(1e-4f));
+        Assert.That(CameraOptions.FieldFov(null, c, mouseMode: false), Is.EqualTo(40f));
+        Assert.That(CameraOptions.FieldFov(null, new GameOption.Camera { CameraFovStep = 130 }, mouseMode: false), Is.EqualTo(40f));
+    }
+
     [TestCase(100, 1f)]
     [TestCase(20, 0.2f)]
     [TestCase(120, 1.2f)]

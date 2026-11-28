@@ -306,7 +306,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         zoom.Setting = cam;
         zoom.Reset();
         var camOption = GameOptions.Current.CameraOption;
-        modeFov = Ms2.Formats.Options.CameraOptions.Fov(cam.FovDeg, camOption, MouseMode);
+        modeFov = Ms2.Formats.Options.CameraOptions.FieldFov(fieldData, camOption, MouseMode);
         Fade.SetUserFlags(Ms2.Formats.Options.CameraOptions.TransparencyUserFlags(camOption));   // MyPC::vfunc_10 (mypc.cpp:1001)
         try
         {
@@ -859,7 +859,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             mouseMove.QueueFree();
             mouseMove = null;
         }
-        float fov = Ms2.Formats.Options.CameraOptions.Fov(cam.FovDeg, GameOptions.Current.CameraOption, MouseMode);
+        float fov = Ms2.Formats.Options.CameraOptions.FieldFov(fieldData, GameOptions.Current.CameraOption, MouseMode);
         if (CurrentModeFov != fov) SetCurrentModeFov(fov);
     }
 
@@ -899,7 +899,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         if (fieldData?.ApplyCameraOption ?? true)
         {
-            float fov = Ms2.Formats.Options.CameraOptions.Fov(cam.FovDeg, option, MouseMode);
+            float fov = Ms2.Formats.Options.CameraOptions.FieldFov(fieldData, option, MouseMode);
             float scale = Ms2.Formats.Options.CameraOptions.LooseScale(option);
             SetLoose(scale);
             if (TriggerCamera?.Local is { } local) local.ApplyOption(fov, looseFinal, looseNow, looseUpdate);
