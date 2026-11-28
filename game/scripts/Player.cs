@@ -1049,7 +1049,13 @@ public partial class Player : CharacterBody3D
         // StateLadder::vfunc_3: a climb cycle per up / down key; 75 units over 200 ms from the sequence's "begin" key
         if (lsub == Ladder.Idle)
         {
-            if (input.Y > 0) { lsub = Ladder.Up; stepRunning = false; stepBegan = false; }
+            if (input.Y > 0)
+            {
+                // vfunc_3 sets 0x2b (stateladder.cpp:236-237) and UpdateClimb puts 0x2a back in the same update when the top
+                // holds the pc (:404-405, :419), so vfunc_9 plays the idle (0xc), never a climb cycle
+                if (Climbs.Find(pos, 1, ladder) == null && TopHold(pos, 0, out _) == LadderTop.HoldIdle) return;
+                lsub = Ladder.Up; stepRunning = false; stepBegan = false;
+            }
             else if (input.Y < 0) { lsub = Ladder.Down; stepRunning = false; stepBegan = false; }
             else return;
             PlayAct(lsub == Ladder.Up ? (upFlip ? Act.LadderLUp : Act.LadderRUp) : (downFlip ? Act.LadderLDown : Act.LadderRDown), restart: true);
@@ -1083,23 +1089,24 @@ public partial class Player : CharacterBody3D
             var next = Climbs.Find(pos, 1, ladder);
             if (next == null)
             {
-                // the top: ray down from 75 ahead and 500 up
-                var top = TopPoint();
-                if (top is Vector3 tp)
+                // the top of the last segment: the climb only goes on into the landing; held anywhere else
+                switch (TopHold(pos, move, out var tp))
                 {
-                    tp.Y += 5f;
-                    var p2 = pos + new Vector3(0, move, 0);
-                    if ((p2 - tp).Length() <= MoveConfig.LadderTopReach && !Overlaps(tp))
-                    {
+                    case LadderTop.Land:
+                        var p2 = pos + new Vector3(0, move, 0);
                         lsub = Ladder.UpLand;
                         Lerp(p2, new Vector3(p2.X, tp.Y, p2.Z), tp, MoveConfig.LadderLandTime, true);
                         PlayAct(Act.LadderUpLand, restart: true);
                         GlobalPosition = p2;
                         return;
-                    }
+                    case LadderTop.HoldIdle:
+                        lsub = Ladder.Idle;
+                        return;
+                    default:
+                        return;
                 }
             }
-            else ladder = next;
+            ladder = next;
             GlobalPosition = pos + new Vector3(0, move, 0);
         }
         else if (lsub == Ladder.Down)
@@ -1139,10 +1146,33 @@ public partial class Player : CharacterBody3D
     readonly RayQuery topRay = RayQuery.CastRay(0x201);
     const uint CapsuleOverlapGroups = 0x389;
 
-    Vector3? TopPoint()
+    /// <summary>What the top of the last segment does with the up key held (StateLadder::UpdateClimb, stateladder.cpp:389-423).</summary>
+    enum LadderTop { HoldClimbing, HoldIdle, Land }
+
+    /// <summary>
+    /// StateLadder::UpdateClimb with the up key and no next segment (stateladder.cpp:389-423): FUN_1417d99e0 casts down from 75
+    /// ahead of the feet and 500 above them. No hit: UpdateClimb returns 0 (:398-399), the sub stays 0x2b and nothing moves
+    /// (the climb cycle plays in place). A hit, 5 above it, more than 150 from the feet after this step, or the
+    /// capsule overlapping there (:404-405, :419): sub 0x2a, and FUN_1417d9240 moves nothing for it (:557-558). Else the landing
+    /// (0x2d, :414-416). The step is never applied without the landing, so the pc cannot climb past the last segment.
+    /// </summary>
+    LadderTop TopHold(Vector3 pos, float move, out Vector3 landAt)
     {
-        var from = GlobalPosition + Forward * MoveConfig.LadderTopProbe + new Vector3(0, 500, 0);
-        using var hit = GetWorld3D().DirectSpaceState.IntersectRay(topRay.Set(from, from + new Vector3(0, -1000, 0), GetRid()));
+        landAt = default;
+        if (TopPoint(pos) is not Vector3 tp) return LadderTop.HoldClimbing;
+        tp.Y += 5f;
+        landAt = tp;
+        var p2 = pos + new Vector3(0, move, 0);
+        if ((p2 - tp).Length() > MoveConfig.LadderTopReach || Overlaps(tp)) return LadderTop.HoldIdle;
+        return LadderTop.Land;
+    }
+
+    /// <summary>FUN_1417d99e0 (stateladder.cpp:580-597): m_maxDist 0, which CPhysXHelper::CastRay reads as FLT_MAX
+    /// (physxhelper.cpp:200-201), so the ray has no length limit.</summary>
+    Vector3? TopPoint(Vector3 feet)
+    {
+        var from = feet + Forward * MoveConfig.LadderTopProbe + new Vector3(0, 500, 0);
+        using var hit = GetWorld3D().DirectSpaceState.IntersectRay(topRay.Set(from, from + new Vector3(0, -MoveConfig.UnlimitedRay, 0), GetRid()));
         return hit.Count == 0 ? null : (Vector3)hit[PhysicsKeys.Position];
     }
 

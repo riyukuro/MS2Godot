@@ -19,6 +19,14 @@ namespace Ms2Godot.Tests;
 /// - a rope over the floor, flag cleared in the middle of a climb: the pc falls;
 /// - a rope with nothing below, flag cleared while the up key is held: the pc stays on it and does not move; set again,
 ///   the down key moves it.
+/// The top of the last segment, up key held (StateLadder::UpdateClimb, stateladder.cpp:389-423): FUN_1417d99e0 casts down from
+/// 75 ahead of the feet and 500 above them, unlimited (physxhelper.cpp:200-201). The step is applied only while a segment is
+/// found (FUN_1417d8b20) or into the landing, so per class of top, on a 3 segment ladder:
+/// - no hit (nothing above or below the top): returns 0 (:398-399), the pc stays at the top in sub 0x2b;
+/// - the floor far below, a cube far above, the capsule overlapping at the hit: sub 0x2a (:404-405, :419), the pc stays at the
+///   top idle;
+/// - a cube whose top is at the ladder's top: the landing (0x2d, :414-416), the pc ends standing on it.
+/// "At the top": the up probe (feet + 90) has left the last segment, and the feet are at most one climb step past that point.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerLadderCheck : Node3D
@@ -31,6 +39,10 @@ public partial class PlayerLadderCheck : Node3D
     const float Dt = 1f / 60;
     // the floor spans x -2000..2000 with its top at 0; the first ladder stands 200 above it, the second past it
     static readonly Vector3 OverFloor = new(0, 200, 0), OverNothing = new(3000, 0, 0);
+    // the top cases: each ladder stands clear of the floor and of the others (the pc faces -z on a yaw 0 ladder)
+    const int TopSegments = 3;
+    static readonly Vector3 TopFarAbove = new(4000, 0, 0), TopLand = new(5000, 0, 0), TopOverlap = new(6000, 0, 0);
+    static float TopOf(Vector3 at) => at.Y + TopSegments * MoveConfig.LadderSpan;
 
     public override void _Ready()
     {
@@ -40,6 +52,13 @@ public partial class PlayerLadderCheck : Node3D
         var sb = new StaticBody3D { Position = new Vector3(0, -50, 0) };
         sb.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(4000, 100, 4000) } });
         AddChild(sb);
+        // a cube far above the open top: 150 above the ladder's top, ahead of it
+        Box(new Vector3(TopFarAbove.X, TopOf(TopFarAbove) + 300, TopFarAbove.Z - 75), new Vector3(150, 150, 150));
+        // a cube to step onto: its top at the ladder's top, ahead of it
+        Box(new Vector3(TopLand.X, TopOf(TopLand), TopLand.Z - 75), new Vector3(150, 150, 150));
+        // the same, with a post on it that the capsule at the landing point touches and the ray down misses
+        Box(new Vector3(TopOverlap.X, TopOf(TopOverlap), TopOverlap.Z - 75), new Vector3(150, 150, 150));
+        Box(new Vector3(TopOverlap.X, TopOf(TopOverlap) + 100, TopOverlap.Z - 100), new Vector3(150, 100, 40));
         var (visual, anim, md, bodyDir) = Ms2Godot.Look.PlayerLook.Build(builder, packs);
         pc = Player.Create(visual, anim, faceGrids);
         pc.Anims = ActionAnims.Load(packs, builder, md, anim, bodyDir);
@@ -47,12 +66,20 @@ public partial class PlayerLadderCheck : Node3D
         pc.SetProcess(false);
         pc.SetPhysicsProcess(false);
         pc.ScriptDriven = true;
-        pc.BoundsMin = new Vector3(-5000, -5000, -5000);
-        pc.BoundsMax = new Vector3(5000, 5000, 5000);
+        pc.BoundsMin = new Vector3(-8000, -5000, -5000);
+        pc.BoundsMax = new Vector3(8000, 5000, 5000);
         pc.GlobalPosition = new Vector3(0, 5, 0);
         step = typeof(Player).GetMethod("Step", BindingFlags.Instance | BindingFlags.NonPublic);
         take = typeof(Player).GetMethod("TryLadder", BindingFlags.Instance | BindingFlags.NonPublic);
         takeRope = typeof(Player).GetMethod("TryRope", BindingFlags.Instance | BindingFlags.NonPublic);
+    }
+
+    /// <summary>A static box on group 0 with its top face's centre at <paramref name="top"/>.</summary>
+    void Box(Vector3 top, Vector3 size)
+    {
+        var b = new StaticBody3D { Position = top - new Vector3(0, size.Y / 2, 0) };
+        b.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
+        AddChild(b);
     }
 
     void Steps(int n)
@@ -65,7 +92,7 @@ public partial class PlayerLadderCheck : Node3D
     public override void _Process(double delta)
     {
         if (++frames != 5) return;
-        try { Run(); Rope(); }
+        try { Run(); Rope(); Tops(); }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
         GD.Print($"player ladder: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
@@ -73,16 +100,21 @@ public partial class PlayerLadderCheck : Node3D
     }
 
     /// <summary>A ladder with its base at <paramref name="at"/>, takes hold of it from beside (side 1).</summary>
-    Climbables.Climb Take(Vector3 at)
+    Climbables.Climb Take(Vector3 at, int segments = 1)
     {
         var l = new Climbables.Climb { Name = "ladder", Position = at, YawDeg = 0, Extrude = 0, Usable = true };
         pc.Climbs = new Climbables();
         pc.Climbs.All.Add(l);
+        for (int i = 1; i < segments; i++)
+            pc.Climbs.All.Add(new Climbables.Climb { Name = "ladder", Position = at + new Vector3(0, i * MoveConfig.LadderSpan, 0), YawDeg = 0, Extrude = 0, Usable = true });
         pc.Input2 = Vector2.Zero;
         pc.GlobalPosition = at;
         if (!(bool)take.Invoke(pc, new object[] { 1 })) fails.Add($"no hold of the ladder at {at}");
         return l;
     }
+
+    /// <summary>The Climbable flag of every segment of the ladder taken last.</summary>
+    void SetUsable(bool on) { foreach (var c in pc.Climbs.All) c.Usable = on; }
 
     /// <summary>A rope with its base at <paramref name="at"/>, takes hold of it from beside (side 1).</summary>
     Climbables.Climb TakeRope(Vector3 at)
@@ -156,21 +188,74 @@ public partial class PlayerLadderCheck : Node3D
         Expect(pc.State == Player.MoveState.Fall, $"flag cleared while taking hold: {pc.State}, want Fall");
         Steps(60);
 
-        // nothing below: the climb stops while the flag is off
-        l = Take(OverNothing);
+        // nothing below: the climb stops while the flag is off (a ladder tall enough that the climb, set again, has room)
+        l = Take(OverNothing, TopSegments);
         Steps(15);
         pc.Input2 = new Vector2(0, 1);
         Steps(10);
-        l.Usable = false;
+        SetUsable(false);
         float y1 = pc.GlobalPosition.Y;
         Steps(30);
         float y2 = pc.GlobalPosition.Y;
         Expect(pc.State == Player.MoveState.Ladder, $"flag cleared with nothing below: {pc.State}, want Ladder");
         Expect(Mathf.Abs(y2 - y1) < 0.01f, $"flag cleared with nothing below: moved {y2 - y1:0.##}, want 0");
-        l.Usable = true;
+        SetUsable(true);
         Steps(30);
         float y3 = pc.GlobalPosition.Y;
         Expect(pc.State == Player.MoveState.Ladder && y3 > y2 + 1f, $"flag set again: {pc.State}, moved {y3 - y2:0.##}");
         GD.Print($"player ladder: nothing below, off {y2 - y1:0.##} moved, on again {y3 - y2:0.##} moved");
+    }
+
+    static readonly FieldInfo SubField = typeof(Player).GetField("lsub", BindingFlags.Instance | BindingFlags.NonPublic);
+    static readonly FieldInfo YawField = typeof(Player).GetField("yawDeg", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    /// <summary>Climbs a 3 segment ladder at <paramref name="at"/> with the up key held, and checks where and how it ends.</summary>
+    void Top(string what, Vector3 at, string wantSub, bool land)
+    {
+        Steps(30);
+        Take(at, TopSegments);
+        Steps(15);
+        float yaw = (float)YawField.GetValue(pc);
+        var fwd = new Vector3(Mathf.Sin(Mathf.DegToRad(yaw)), 0, Mathf.Cos(Mathf.DegToRad(yaw)));
+        Expect(fwd.Z < -0.99f && Mathf.Abs(pc.GlobalPosition.Z - at.Z) < 1f, $"top {what}: the pc at {pc.GlobalPosition} faces {fwd}, the cases put the top 75 ahead at -z");
+        pc.Input2 = new Vector2(0, 1);
+        // off the ladder the up key would walk the pc on: let go once it has left the ladder
+        for (int i = 0; i < 600 && pc.State == Player.MoveState.Ladder; i++) Steps(1);
+        if (pc.State != Player.MoveState.Ladder) { pc.Input2 = Vector2.Zero; Steps(120); }
+        // still held for the held cases
+        float y1 = pc.GlobalPosition.Y;
+        Steps(60);
+        var p = pc.GlobalPosition;
+        pc.Input2 = Vector2.Zero;
+        string sub = SubField.GetValue(pc).ToString();
+        float last = at.Y + (TopSegments - 1) * MoveConfig.LadderSpan;
+        float stopAt = last + MoveConfig.LadderSpan - MoveConfig.LadderProbeUp;   // the highest feet with a segment found
+        GD.Print($"player ladder: top {what}: {pc.State} sub {sub} at y {p.Y:0.##} (last base {last}, segment found up to {stopAt}), moved {p.Y - y1:0.##} in the last 60 frames");
+        if (land)
+        {
+            // the landing ends 5 above the hit (:401), then the pc stands on the cube
+            float top = TopOf(at);
+            Expect(pc.State == Player.MoveState.Idle && p.Y >= top - 0.5f && p.Y <= top + 5.5f && Mathf.Abs(p.Z - (at.Z - MoveConfig.LadderTopProbe)) < 1f,
+                $"top {what}: {pc.State} at {p}, want Idle on the cube at y {top}, z {at.Z - MoveConfig.LadderTopProbe}");
+            Steps(30);
+            return;
+        }
+        Expect(pc.State == Player.MoveState.Ladder, $"top {what}: {pc.State}, want Ladder");
+        Expect(sub == wantSub, $"top {what}: sub {sub}, want {wantSub}");
+        Expect(Mathf.Abs(p.Y - y1) < 0.01f, $"top {what}: still moving, {p.Y - y1:0.##} in 60 frames");
+        Expect(p.Y > stopAt && p.Y <= stopAt + MoveConfig.LadderStep, $"top {what}: held at y {p.Y:0.##}, want in ({stopAt}, {stopAt + MoveConfig.LadderStep}]");
+        // let go of the hold for the next case
+        pc.GlobalPosition = new Vector3(0, 5, 0);
+        pc.EnterIdleOrFall(true);
+        Steps(60);
+    }
+
+    void Tops()
+    {
+        Top("no hit", OverNothing, "Up", false);
+        Top("floor far below", OverFloor, "Idle", false);
+        Top("cube far above", TopFarAbove, "Idle", false);
+        Top("overlap at the landing", TopOverlap, "Idle", false);
+        Top("cube at the top", TopLand, "", true);
     }
 }
