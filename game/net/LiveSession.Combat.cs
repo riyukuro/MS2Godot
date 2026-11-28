@@ -2105,6 +2105,13 @@ public partial class LiveSession
                 await frames(120);
                 continue;
             }
+            if (step.StartsWith("chatw:"))      // chatw:<frames>:<line>: the same, then that many frames (a cast timed against a moving platform)
+            {
+                int at = step.IndexOf(':', 6);
+                GD.Print($"live: combat {step}: {(hud.SubmitChatLine(step[(at + 1)..]) ? "sent" : "no chat window")}");
+                await frames(int.Parse(step[6..at]));
+                continue;
+            }
             if (step.StartsWith("mesoburst:"))      // mesoburst:<mobs>:<npc id>: that many mobs spawned beside the player and killed together by one GM kill near (the server's death and drops), so their meso piles come in together; the pickup key is held and the step waits until no meso has come for 3 s (at most 30 s). Each pickup's sound prints as an audio voice line. The GM item command does not drop mesos (it gives them)
             {
                 var mp = step[10..].Split(':');
