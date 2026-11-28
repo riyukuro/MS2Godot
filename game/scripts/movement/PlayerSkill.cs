@@ -64,7 +64,7 @@ public partial class Player : ISkillMotionOwner
     public Vector3 CastAimDirection()
     {
         if (Ms2.Ui.FieldMoveCover.Up) return Vector3.Zero;
-        var keys = ScriptDriven ? Input2 : MoveInput.Read().Move;
+        var keys = ScriptDriven ? scriptKeys : MoveInput.Read().Move;
         // the client's UpdateMoveDirection runs first in the cast's frame (unit_141682f80.cpp:454-490): a diagonal let go
         // on this frame is held (m_moving) while its timer still runs at this frame's time, so the hold left after the
         // last step less the coming frame's delta (the last step's, as the frames are paced; the cast comes from an
@@ -79,6 +79,10 @@ public partial class Player : ISkillMotionOwner
     /// each frame, so the sequence's end (<see cref="SkillSequenceEnding"/>) is seen in the frame it comes.</summary>
     bool SkillHoldsMove() => SkillSequencePlaying();
 
+    /// <summary>The frame's motion controller vfunc_5 result (<see cref="SkillMotion.Step"/>), m_bMoved's first term
+    /// (stateskill.cpp:2859); false on a frame that took no controller step.</summary>
+    bool skillMotionMoved;
+
     /// <summary>The own cast's motion for this frame (StateSkill::FUN_1417edc20, stateskill.cpp:2844-2878), in Godot units:
     /// the sequence's move keys passed since the last read (TextKeyEvent :958-977), then the controller's step and, for a
     /// moveType 2 / 3 skill with move time left, <paramref name="rawInput"/> (the held move or click input, as the walk
@@ -87,6 +91,7 @@ public partial class Player : ISkillMotionOwner
     /// collision); here they are one sweep. The hit pause (feature 0xca) is not ported.</summary>
     Vector3 SkillMotionMove(Vector2 rawInput, float dt)
     {
+        skillMotionMoved = false;
         if (!SkillSequencePlaying()) return Vector3.Zero;
         // the frame's text keys come before the state's move step (PCBase::vfunc_53, pcbase.cpp:3730-3732: the actor
         // update throws them, then m_spStateMgr->Update runs StateSkill::vfunc_3's FUN_1417edc20), so an attack point
@@ -100,7 +105,7 @@ public partial class Player : ISkillMotionOwner
         if (skillMotion.NoMove) return Vector3.Zero;
         bool input = skillMotion.TakesInput;
         var dir = WorldDir(rawInput);
-        skillMotion.Step(this, dt, Ms2N(dir));
+        skillMotionMoved = skillMotion.Step(this, dt, Ms2N(dir));
         var d = FromMs2(skillMotion.Displacement);
         // PCBase::vfunc_95 (pcbase.cpp:2238-2243): the speed the last state set (m_unk_190.z; StateSkill sets none, so the
         // walk, run, ride or swim speed it came from) times vfunc_96 and m_f92c.

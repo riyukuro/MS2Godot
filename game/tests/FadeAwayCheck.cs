@@ -197,6 +197,10 @@ public partial class FadeAwayCheck : Node3D
         if (jumpRec.Made != same.JumpFrame) fails.Add($"the jump record is made on the jump's frame {same.JumpFrame}, not {jumpRec.Made}");
         if (skillRecs.Any(s => s.Rec.SubState != 0 || s.Rec.Flags != 0)) fails.Add("the skill record carries a sub or optional fields (no skill id: State::vfunc_26 writes data only when present)");
         Remote(same);
+        JumpLatch();
+        NoReleaseGap();
+        ScriptKeyInTheSkill();
+        SkillMovedRecords();
         HeldDiagonal();
         NoClimbInTheSkill();
         // an arc motion (bNoVelocity = the controller's m_nType 1, stateskill.cpp:2865, motioncontroller.cpp:168-171) and
@@ -215,6 +219,153 @@ public partial class FadeAwayCheck : Node3D
         GD.Print($"fade away fall cast: drift x {fall.DriftX:0.##} over 6 frames, still in the air {fall.Pc.State == Player.MoveState.Fall}");
         if (fall.Pc.State != Player.MoveState.Fall) fails.Add($"fall cast: state {fall.Pc.State} after the cast's frames, not still falling");
         if (Mathf.Abs(fall.DriftX) > 0.5f) fails.Add($"fall cast: drift {fall.DriftX:0.##}, not 0 (not jumping: the skill state clears x / y)");
+    }
+
+    static readonly MethodInfo Playing = typeof(Player).GetMethod("SkillSequencePlaying", BindingFlags.Instance | BindingFlags.NonPublic);
+    static bool SkillPlays(Player pc) => (bool)Playing.Invoke(pc, null);
+
+    // walk left, jump left with left still held
+    Run JumpLeftHeld(Vector3 at)
+    {
+        var r = Make(at);
+        var pc = r.Pc;
+        pc.FaceRotZ(270);
+        Frame(r, 20);
+        r.Sent.Clear();
+        pc.Input2 = Left; Frame(r, 12);
+        pc.JumpHeld = true; Frame(r);
+        r.JumpFrame = r.Frame;
+        pc.JumpHeld = false; Frame(r, 6);
+        return r;
+    }
+
+    // no cast: right pressed on frame n turns the drift on frame n + 1 (StateJump::vfunc_3 steers by the m_pos98 that
+    // StateJump::vfunc_8 stored the frame before, statejump.cpp:175-222; mypc.cpp:2941-2966 runs vfunc_3 first)
+    void JumpLatch()
+    {
+        var r = JumpLeftHeld(new Vector3(-1500, 5, 750));
+        var pc = r.Pc;
+        float x0 = pc.GlobalPosition.X;
+        pc.Input2 = Right; Frame(r);
+        float x1 = pc.GlobalPosition.X;
+        Frame(r);
+        float x2 = pc.GlobalPosition.X;
+        GD.Print($"fade away jump latch: x move {x1 - x0:0.##} on the press frame, {x2 - x1:0.##} on the next (state {pc.State})");
+        if (pc.State != Player.MoveState.Jump) fails.Add($"jump latch: state {pc.State}, not still in the jump");
+        if (!(x1 - x0 < -0.5f)) fails.Add($"jump latch: the press frame moved {x1 - x0:0.##} along x, not still left");
+        if (!(x2 - x1 > 0.5f)) fails.Add($"jump latch: the frame after the press moved {x2 - x1:0.##} along x, not right");
+        Frame(r, 90);
+    }
+
+    // left held to frame n - 1, then right + cast on frame n with no release between: the jump's records go straight from
+    // (jump, left key, left) to (skill, still, right); the drift stays left, the cast aims right
+    void NoReleaseGap()
+    {
+        var r = JumpLeftHeld(new Vector3(1500, 5, 750));
+        var pc = r.Pc;
+        pc.Input2 = Right; Cast(r);
+        float x0 = pc.GlobalPosition.X;
+        Frame(r, 6);
+        float drift = pc.GlobalPosition.X - x0;
+        Frame(r, 120);
+        pc.Input2 = Vector2.Zero;
+        Frame(r, 30);
+        var got = Seq(r).Where(x => x.State is 1 or 2 or 6 or 0x10).ToList();
+        var want = new List<(int, int, int)> { (2, 10, 270), (6, 10, 270), (0x10, 9, 90), (1, 9, 90) };
+        GD.Print($"fade away no release gap: aim {r.AimRotZ:0.#}, drift x {drift:0.##} over 6 frames, records {Show(got)}");
+        if (!got.SequenceEqual(want)) fails.Add($"no release gap: records {Show(got)}, not {Show(want)}");
+        if (Mathf.Abs(Mathf.AngleDifference(Mathf.DegToRad(r.AimRotZ), Mathf.DegToRad(90f))) > 0.01f) fails.Add($"no release gap: aim {r.AimRotZ}, not 90");
+        if (drift > -3f) fails.Add($"no release gap: drift {drift:0.##}, not the jump's left drift");
+    }
+
+    // a script holds right through a cast: the skill state's hold clears the frame's input, the next cast still aims by the
+    // script's key (PCBase::vfunc_100 reads the keys live, pcbase.cpp:2561-2604)
+    void ScriptKeyInTheSkill()
+    {
+        var r = Make(new Vector3(-1500, 5, -750));
+        var pc = r.Pc;
+        pc.FaceRotZ(270);
+        Frame(r, 20);
+        Cast(r);
+        pc.Input2 = Right;
+        Frame(r, 3);
+        var k = pc.CastAimDirection();
+        GD.Print($"fade away script key in the skill: playing {SkillPlays(pc)}, frame input {pc.Input2}, aim key {k}");
+        if (!SkillPlays(pc)) fails.Add("script key: the cast ended before the check");
+        if (pc.Input2 != Vector2.Zero) fails.Add($"script key: the skill state left the frame input {pc.Input2}");
+        if (!(k.X > 0.99f)) fails.Add($"script key: a chain cast aims by {k}, not the held right key");
+        pc.Input2 = Vector2.Zero;
+        Frame(r, 120);
+    }
+
+    // StateSkill's m_bMoved = the motion controller's vfunc_5 | vfunc_68's bMoved (stateskill.cpp:2859-2865), the skill
+    // state's record test (vfunc_22, :596-601; mypc.cpp:2308-2311): a rush stopped by a wall (CLinearMotionController::vfunc_5
+    // true with a speed and a direction, motioncontroller.cpp:293-326) and an arc past its 0.4 s curve (true always, :269)
+    // still make a record each frame though the body stays put
+    void SkillMovedRecords()
+    {
+        var table = Ms2.Formats.World.SkillTable.For(packs);
+        var m = table.Motion(10100091, 1, 0);
+        var st = table.StateMove(10100091);
+        if (m == null) { fails.Add("skill records: no Knight ShieldRush motion"); return; }
+        var rush = new CastMove(m.MoveType, m.KeyMove, m.MoveDistance, m.MoveAngle, st.MoveType, st.MovingInMovekey, st.MagicControl,
+            new System.Numerics.Vector3(1, 0, 0), m.IgnoreCollisionGroups);
+        // against the cube wall's face (MS2 x -75), facing it (+x, rotation 90)
+        var r = Make(new Vector3(-MoveConfig.CubeSize / 2 - MoveConfig.Radius - 2, 5, WallRow));
+        var pc = r.Pc;
+        pc.FaceRotZ(90);
+        Frame(r, 20);
+        r.Sent.Clear();
+        r.CastFrame = r.Frame + 1;
+        if (!pc.PlaySkillSequence("Knight_ShieldRush_A", 1f, rush, 90f)) { fails.Add("skill records: Knight_ShieldRush_A did not play"); return; }
+        float x0 = pc.GlobalPosition.X;
+        int frames = 0;
+        for (; frames < 240 && SkillPlays(pc); frames++) Frame(r);
+        float moved = pc.GlobalPosition.X - x0;
+        Frame(r, 30);
+        int rushRecs = r.Sent.Where(s => s.Rec.State == 0x10).Select(s => s.Made).Distinct().Count();
+        GD.Print($"fade away rush into a wall: moved x {moved:0.##} over {frames} skill frames, {rushRecs} skill records made");
+        if (moved > 5f) fails.Add($"rush into a wall: the body moved {moved:0.##} through the wall");
+        if (rushRecs < 6) fails.Add($"rush into a wall: {rushRecs} skill records, not one per frame of the rush (vfunc_5 true)");
+
+        // the same rush at the floor's edge: the ledge probe refuses the step (no ground ahead, FUN_1416725c0) and clears
+        // the move time, but CLinearMotionController::vfunc_5 still returns true for that frame (motioncontroller.cpp:
+        // 318-325), so the body stays and the frame still makes a skill record beside the cast's own
+        var e = Make(new Vector3(4000 - 5, 5, -2000));
+        var epc = e.Pc;
+        epc.FaceRotZ(90);
+        Frame(e, 20);
+        e.Sent.Clear();
+        e.CastFrame = e.Frame + 1;
+        if (!epc.PlaySkillSequence("Knight_ShieldRush_A", 1f, rush, 90f)) { fails.Add("skill records: Knight_ShieldRush_A did not play at the edge"); return; }
+        var e0 = epc.GlobalPosition;
+        int edgeFrames = 0;
+        for (; edgeFrames < 240 && SkillPlays(epc); edgeFrames++) Frame(e);
+        var edgeMoved = epc.GlobalPosition - e0;
+        Frame(e, 30);
+        int edgeRecs = e.Sent.Where(s => s.Rec.State == 0x10 && s.Made > e.CastFrame).Select(s => s.Made).Distinct().Count();
+        GD.Print($"fade away rush at a ledge: moved {edgeMoved.Length():0.##} over {edgeFrames} skill frames, {edgeRecs} skill records after the cast's own");
+        if (edgeMoved.Length() > 1f) fails.Add($"rush at a ledge: the body moved {edgeMoved.Length():0.##}, not held by the ledge probe");
+        if (edgeRecs < 1) fails.Add("rush at a ledge: no skill record for the refused step (vfunc_5 true with no move)");
+
+        // the arc of zero distance: up and back down in 0.4 s, then no move; records after 0.5 s
+        var a = Make(new Vector3(1500, 5, -750));
+        var apc = a.Pc;
+        apc.FaceRotZ(270);
+        Frame(a, 20);
+        a.Sent.Clear();
+        Cast(a, new CastMove(1, 0, 0, 0, 0, false, false, default));
+        Frame(a, 30);
+        var p0 = apc.GlobalPosition;
+        int from = a.Frame, late = 0;
+        for (; late < 240 && SkillPlays(apc); late++) Frame(a);
+        var still = apc.GlobalPosition - p0;
+        Frame(a, 30);
+        int arcRecs = a.Sent.Where(s => s.Rec.State == 0x10 && s.Made > from && s.Made <= from + late).Select(s => s.Made).Distinct().Count();
+        GD.Print($"fade away arc past its curve: moved {still.Length():0.##} over {late} skill frames, {arcRecs} skill records made");
+        if (late < 10) fails.Add($"arc: only {late} skill frames after the curve (the cast is too short to test)");
+        else if (arcRecs < late - 2) fails.Add($"arc: {arcRecs} skill records over {late} frames after the curve, not one per frame (vfunc_5 true)");
+        if (still.Length() > 0.5f) fails.Add($"arc: the body moved {still.Length():0.##} after the curve");
     }
 
     // run left in the air until the fall state takes over with the key held (the fall's sideways speed set), let go and cast

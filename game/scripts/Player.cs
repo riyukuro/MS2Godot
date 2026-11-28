@@ -111,7 +111,10 @@ public partial class Player : CharacterBody3D
     public float Gravity = MoveConfig.SceneGravity;
 
     // input: x = right, y = forward (camera relative); set from the keyboard, or by a script when ScriptDriven
-    public Vector2 Input2;
+    /// <remarks>The skill state's hold (Step) clears the frame's copy only: <see cref="CastAimDirection"/> reads a script's key
+    /// as the script last set it, as the keyboard path reads the live keys (PCBase::vfunc_100, pcbase.cpp:2561-2604).</remarks>
+    public Vector2 Input2 { get => input2; set => input2 = scriptKeys = value; }
+    Vector2 input2, scriptKeys;
     public Vector2 MouseInput;            // click to move (MouseMove), used while there is no other direction
     public bool WalkMode, JumpHeld, ScriptDriven;
     public Vector3 CameraEuler;           // the camera mode's Euler rotation in degrees (CameraMath.Euler of the placed eye and look), for the live sync record
@@ -169,6 +172,7 @@ public partial class Player : CharacterBody3D
     float jumpTime, jumpV0, jumpApex, jumpH;
     Vector3 jumpDir;
     bool jumpHadInput, jumpFirstSteer;
+    bool skillHeldLastFrame;   // the last step ran in the own cast's skill state (StateSkill, not the jump, was the current state)
     float jumpSavedSpeed = MoveConfig.RunSpeed;
     int jumpSub;                          // 0x21 Jump, 0x22 JumpSpecial, 0x23 Jump2, 0x24 JumpSpecial2
     static int jumpToggle;
@@ -363,7 +367,7 @@ public partial class Player : CharacterBody3D
         bool skill = SkillHoldsMove();
         var skillInput = skill && !DeathHoldsMove ? (Input2 != Vector2.Zero ? Input2 : MouseInput) : Vector2.Zero;
         ReadSwingInput(skill && !DeathHoldsMove, skillInput, JumpHeld);   // the swing cancel's input, before the skill holds it
-        if (skill) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }   // the skill state (PlayerSkill)
+        if (skill) { input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }   // the skill state (PlayerSkill)
         if (DeathHoldsMove) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }    // StateDead / StateRevival (PlayerDeath)
         // StateTaxiCall (0x25, statetaxicalldata.cpp:302-315): in phase 0x65 a move input leaves for the walk state, in the other phases the state holds the body
         // a click-move target (MouseMove) is kept: CMouseController::FUN_140ad23f0 sets it in any state and StateTaxiCall::vfunc_8 returns
@@ -381,6 +385,7 @@ public partial class Player : CharacterBody3D
         var dir = WorldDir(input);
         // GameObject m_pos98: each state stores its move buffer's GetMoveDirection (stateidle.cpp:235, statejump.cpp:222,
         // statefall.cpp:170), the camera-relative input (unit_141682f80.cpp:313-335: x +1 left, y +1 forward), not the world move
+        var lastMoveDir = moveDir;     // m_pos98 as the last frame's vfunc_8 left it, what this frame's vfunc_3 moves by
         moveDir = MoveInputDir(input);
         // the skill state's m_pos98: zero from its enter, the move input for a stateAttr moveType 2 / 3 skill (vfunc_8,
         // stateskill.cpp:642-647), so a remote sees the cast's input move in the sync record
@@ -431,11 +436,19 @@ public partial class Player : CharacterBody3D
                 break;
 
             case MoveState.Jump:
-                // StateJump::vfunc_3: the launch direction, replaced by any held direction; a standing jump steers at 1 m/s
-                if (hasInput)
+            {
+                // StateJump::vfunc_3 (statejump.cpp:175-207): the launch direction, replaced by any direction in m_pos98; a
+                // standing jump steers at 1 m/s. m_pos98 is the move buffer's direction StateJump::vfunc_8 stored last frame
+                // (:217-222): MyPC::vfunc_53 runs the state's vfunc_3 (PCBase::vfunc_53 -> CStateManager::Update,
+                // statemanager.cpp:224-231) before its vfunc_8 (mypc.cpp:2941-2966), so a key pressed mid-jump turns the drift
+                // one frame later. The own cast enters StateSkill in that vfunc_8, after this frame's steer; on our side it
+                // comes before the step, so the cast's first frame still steers, and the skill frames after it do not
+                // (StateSkill::vfunc_3 sets no velocity, stateskill.cpp:605-629)
+                var steer = skill && skillHeldLastFrame ? Vector3.Zero : WorldDir(new Vector2(-lastMoveDir.X, lastMoveDir.Y));
+                if (steer != Vector3.Zero)
                 {
                     if (!jumpHadInput && jumpFirstSteer) { jumpFirstSteer = false; baseSpeed = MoveConfig.AirSteerSpeed; }
-                    jumpDir = dir;
+                    jumpDir = steer;
                 }
                 kVel = jumpDir * baseSpeed * MoveConfig.FallMoveSpeed;
                 // StateJump::vfunc_8: nothing before IsJumpTimeElapsed (50 ms). A pressed up key takes a ladder or rope
@@ -456,6 +469,7 @@ public partial class Player : CharacterBody3D
                 if ((jumpHadInput || jumpTime >= jumpApex) && input.Y > 0 && TryLadder(3)) break;
                 if (!skill && TryClimb()) break;
                 break;
+            }
 
             case MoveState.Fall:
                 if (hasInput) kVel = dir * baseSpeed * MoveConfig.FallMoveSpeed;
@@ -527,7 +541,7 @@ public partial class Player : CharacterBody3D
                 break;
         }
         prevRawInput = rawInput;
-        skillMoved = false;
+        skillHeldLastFrame = skill;
 
         // the couple state places the body itself (SyncWithPartner) and stands still otherwise; the follow npc state stands where its npc is
         if (State is not (MoveState.Ladder or MoveState.Rope or MoveState.Climb or MoveState.Revival or MoveState.Hold or MoveState.TriggerEmotion or MoveState.CoupleEmotion
@@ -751,7 +765,10 @@ public partial class Player : CharacterBody3D
     /// <summary>The frame's controller move; <paramref name="skillMove"/> is the own cast's motion (<see cref="SkillMotionMove"/>),
     /// added to the sweep, and <paramref name="exclude"/> the groups the move leaves out (vfunc_68's nFlags: the skill
     /// motion's ignoreCollisionGroups, <see cref="SkillIgnoreGroups"/>).</summary>
-    bool skillMoved;   // the last Integrate ran in the own cast's skill state and moved the body (StateSkill m_bMoved)
+    /// <summary>StateSkill's m_bMoved (stateskill.h:166): written only by a skill frame that reaches FUN_1417edc20's move
+    /// (stateskill.cpp:2859-2873) and by the constructor (:321, false); the state is made once per PC (pc.cpp:682), so a
+    /// magicControl frame (:2854) and the frames between casts keep the last written value.</summary>
+    bool skillMoved;
 
     void Integrate(float dt, Vector3 skillMove, uint exclude = 0)
     {
@@ -769,11 +786,14 @@ public partial class Player : CharacterBody3D
         // the motion controller's vfunc_6 (m_nType, motioncontroller.cpp:168-171: 1 for CArcMotionController, 0 for the others)
         // is bNoVelocity, so an arc motion skips the controller step whole (no drift, gravity or jump clock); with
         // magicControl (m_n10 0x3c, :2854) the state calls no vfunc_68 at all.
-        // STILL-OPEN: magicControl's frames still take the force zone's push here; a moveType 2 / 3 skill's second
-        // vfunc_68 (:2873) runs the controller step a second time in the client
+        // So a magicControl frame returns here: no force push (FUN_141bc8420 is inside vfunc_68, pcbase.cpp:1773), no
+        // controller step, no ride carry (the ride's m_posAE8 baseline stays where the last vfunc_68 left it, :1797-1817, so
+        // the first frame after the cast catches the whole lift move up), and m_bMoved keeps its last value.
+        // STILL-OPEN: a moveType 2 / 3 skill's second vfunc_68 (:2866-2874) runs the controller step a second time in the client
         bool skillCast = SkillSequencePlaying();
+        if (skillCast && skillMotion.NoMove) { Velocity = Vector3.Zero; return; }
         if (skillCast && !jumping) { v.X = 0; v.Z = 0; }
-        bool skillNoVelocity = skillCast && (skillMotion.NoMove || skillMotion.NoVelocity);
+        bool skillNoVelocity = skillCast && skillMotion.NoVelocity;
         var push = ForcePush(dt, out bool lifted, out bool pushed);
         // :1778-1780: on the ground (IsOnGround: Down, not jumping, not on a lift), the fall timer at 0, no collider change
         // this world update (FUN_141bc9a80), an entity in the hit report and no move of its own: the step is skipped, so a
@@ -815,7 +835,8 @@ public partial class Player : CharacterBody3D
         delta += Carry(ref pushed);
         // :1822: the controller moves only when the frame's move is not ZERO; a still frame keeps the last move's flags
         var firstHit = delta == Vector3.Zero ? nxHit : MoveStep(delta, dt, exclude);
-        skillMoved = skillCast && GlobalPosition != before;   // StateSkill's m_bMoved: vfunc_68's bMoved (pcbase.cpp:1863-1870)
+        // StateSkill's m_bMoved = the motion controller's vfunc_5 | vfunc_68's bMoved (stateskill.cpp:2859-2865, pcbase.cpp:1863)
+        if (skillCast) skillMoved = skillMotionMoved || GlobalPosition != before;
         if (pushed && delta != Vector3.Zero) syncPushed = true;   // vfunc_68: a zone that acted, on a frame that moves, calls vfunc_110 (pcbase.cpp:1772-1775, 1820-1823)
 
         // m_unk_c68 is taken from the first move's flags, before the world box's slide (pcbase.cpp:1835-1840 vs 1844-1862)
