@@ -2209,6 +2209,8 @@ public partial class LiveSession : Node
         moveClock.Reset();
         GD.Print($"live: ResponseFieldEnter sent, portal {answer.Portal}, map {fieldEntry.Current.MapId}{(ms > 0 ? $", {ms} ms after the move's RequestFieldEnter" : "")}");
         FieldEntered?.Invoke(fieldEntry.Current.MapId, ms);
+        WatchQuestAutoStart();
+        MarkQuestAvailableDirty();   // NotifyCompleteMyPC: CQuestManager FUN_1416ca7a0 (questmanager_2.cpp:749), the same point as below
         // FUN_1413bd5c0 (NotifyCompleteMyPC): a member with the invite right asks for the guild's join requests, the
         // client by its own name (HasMemberPermission(GetMyName(), 2)). The notify comes when the local PC's load
         // completes (MyPC::vfunc_10, mypc.cpp:1004); this rides the field-loaded response, a moment sooner — the ask
@@ -2363,6 +2365,7 @@ public partial class LiveSession : Node
         CubeCraft.Owner ??= cubeCraftOwner ??= new CubeCraftOwner(this);
         CubeCraft.Update();          // MyPC::vfunc_53 (mypc.cpp:2969-2970): the craft's Update while in cube mode
         Portals?.Tick((uint)game.Session.ServerTick);
+        TickQuestAutoStart();   // CQuestManager::UpdateQuests (questmanager_2.cpp:694-696)
         TickCombatEffects();
         IdleTimer.CheckIdleTimeout();   // WorldService's update, among the sub-system updates (worldservice_1.cpp:9824)
         inGame ??= () => player != null && player.Live;   // IReconnectHost.InGame: the field was entered
@@ -2578,6 +2581,7 @@ public partial class LiveSession : Node
                 }
                 if (selfLevel) OwnLevelChanged?.Invoke(selfOld, l.Level);   // :9541-9561, before status 6 and NotifyChangeMyLevel
                 if (selfLevel) guide?.OnChangeMyLevel();   // NotifyChangeMyLevel (CGuideManager::OnChangeMyLevel)
+                if (selfLevel) MarkQuestAvailableDirty();   // NotifyChangeMyLevel: CQuestManager::MarkLevelAndAvailableDirty (questmanager_2.cpp:727)
                 if (selfLevel) AutoEquipOnLevelUp(l.Level);   // :9565 Unk_Inventory::FUN_140a66990(nLevel), before UpdateExp(3)
                 if (selfLevel || LiveCheck) GD.Print($"live: level up object {l.ObjectId} level {l.Level}{(selfLevel ? " SELF" : "")}");
             }
@@ -3022,6 +3026,7 @@ public partial class LiveSession : Node
                 var j = JobPacket.Read(p.Reader(), game.Profile);   // CSceneStateGame::OnJob (scenestategame.cpp:7449); no ExpectEnd: the client ignores trailing bytes
                 bool selfJob = j.ObjectId == selfObject;   // FindPCById: a PC not in the field yet drops the packet, as here
                 if (selfJob && j.Book != null) { SkillBook = j.Book; SkillBookChanged?.Invoke(j.Mode); }
+                if (selfJob && j.Mode == 2) MarkQuestAvailableDirty();   // NotifyChangeMyJob (scenestategame.cpp:7486): CQuestManager FUN_1416ca760
                 if (selfJob && j.Mode is 0 or 2 or 7) guide?.OnJobChanged(Me.User?.Job ?? 0);   // NotifyStatusChanged(4) with the sub job (scenestategame.cpp:7463/7485/7506)
                 if (selfJob && j.Mode == 3) ShowJobError(j.Error, j.ErrorValue);
                 // mode 2: the common resource's changeJobs effect on the PC, any PC the field has (scenestategame.cpp:7476-7481)

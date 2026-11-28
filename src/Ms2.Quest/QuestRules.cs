@@ -397,6 +397,47 @@ public sealed class QuestRules
     };
 
     /// <summary>
+    /// CQuestManagerCommon::FUN_140746e60 (questdata.cpp @0x140746e60): an auto start quest (m_2d) the character may be
+    /// given without a talk. Types 8 and 10 never; type 3 only with guide type 1 (FUN_140747400) and type 5 always
+    /// (FUN_140747440); any other type while the character has no record of it or its record is in state 0 (FUN_140747350).
+    /// </summary>
+    public bool AutoStartable(int questId)
+    {
+        var data = table.Quest(questId);
+        if (data == null || !data.AutoStart) return false;
+        switch (data.Type)
+        {
+            case 8:
+            case 10:
+                return false;
+            case 3:
+                return data.GuideType == 1 && NotTaken(questId);
+            case 5:
+                return true;
+            default:
+                return NotTaken(questId);
+        }
+    }
+
+    /// <summary>FUN_140747350: no record of the quest, or a record in state 0.</summary>
+    bool NotTaken(int questId) => ctx.Get(questId) is not { } q || q.State == 0;
+
+    /// <summary>
+    /// CQuestManager::FUN_1416d3250 (questmanager_2.cpp @0x1416d3250): the quests of GetAutoStartAndMapQuestIds for the field
+    /// that pass vfunc_1(quest, 0) and FUN_140746e60, in the table's order; the client sends them as Quest mode 8 when there
+    /// is one or more. A quest whose start check reads something unknown is left out.
+    /// </summary>
+    public List<int> AutoStartQuests(int fieldId)
+    {
+        var candidates = new List<uint>();
+        table.AutoStartAndMapQuestIds(fieldId, candidates);
+        var available = new List<int>();
+        foreach (uint id in candidates)
+            if (CanStart((int)id, 0) == true && AutoStartable((int)id)) available.Add((int)id);
+        return available;
+    }
+
+    /// <summary>
     /// QuestDataTable::FUN_14074e6c0 (@0x14074e6c0): the group's quests (quest id order) picked by Unk_Random; its seed the
     /// selector, else from the date by the group's first quest's repeat (daily: Y*10000+M*100+D, weekly: the year and week
     /// of the next Friday) times the group id plus the seed, else 0. Null when the selector is unknown.

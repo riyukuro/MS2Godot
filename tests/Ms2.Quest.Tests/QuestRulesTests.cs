@@ -5,7 +5,7 @@ namespace Ms2.Quest.Tests;
 
 public class QuestRulesTests
 {
-    sealed class Ctx : IQuestContext
+    internal sealed class Ctx : IQuestContext
     {
         public readonly Dictionary<int, QuestRecord> Records = new();
         public QuestRecord Get(int questId) => Records.TryGetValue(questId, out var r) ? r : null;

@@ -171,6 +171,8 @@ public sealed partial class QuestTable
     readonly SortedDictionary<uint, QuestData> quests = new();          // m_quests, a std::map: quest id order
     readonly Dictionary<int, List<uint>> chapterQuests = new();         // m_chapter
     readonly Dictionary<int, List<uint>> groupQuests = new();           // m_390: group id -> its quests in id order
+    readonly List<uint> autoStartQuests = new();                        // m_128: the auto start quests that are not field missions
+    readonly Dictionary<uint, List<uint>> fieldMissionQuests = new();   // m_1f8: a field mission's first field -> its quests
     // m_148[2]: an item id -> the quests (id order; a code naming it twice adds it twice) with a condition of type 3 (kind 0) or 0xad (kind 1) naming it
     readonly Dictionary<uint, List<uint>>[] itemKeyQuests = { new(), new() };
     readonly Dictionary<int, (int Count, int Kind)> groupPicks = new(); // m_3d8: QuestGroupTable.xml
@@ -623,6 +625,19 @@ public sealed partial class QuestTable
                 if (!groupQuests.TryGetValue(d.Require.GroupId, out var g)) groupQuests[d.Require.GroupId] = g = new List<uint>();
                 g.Add(id);
             }
+        // FUN_14074f160 (questdata.cpp:2416, :2453-2458): m_128 takes each non field mission (type 4) auto start quest
+        // that is not locked (m_30); m_1f8 takes each field mission with a field under its first field
+        autoStartQuests.Clear();
+        fieldMissionQuests.Clear();
+        foreach (var (id, d) in quests)
+        {
+            if (d.Type != 4 && d.AutoStart && !d.Locking) autoStartQuests.Add(id);
+            if (d.Type == 4 && d.Fields.Length > 0)
+            {
+                if (!fieldMissionQuests.TryGetValue(d.Fields[0], out var f)) fieldMissionQuests[d.Fields[0]] = f = new List<uint>();
+                f.Add(id);
+            }
+        }
         foreach (var keys in itemKeyQuests) keys.Clear();
         foreach (var (id, d) in quests)
             foreach (var c in d.Conditions)
@@ -672,6 +687,14 @@ public sealed partial class QuestTable
             if (ordered.Count != ids.Count) continue;
             chapterQuests[chain] = ordered;
         }
+    }
+
+    /// <summary>QuestDataTable::GetAutoStartAndMapQuestIds (questdata.cpp @0x14074d080): the auto start quests (m_128) then
+    /// the field missions of the field (m_1f8), both in quest id order, added to <paramref name="into"/>.</summary>
+    public void AutoStartAndMapQuestIds(int fieldId, List<uint> into)
+    {
+        into.AddRange(autoStartQuests);
+        if (fieldMissionQuests.TryGetValue((uint)fieldId, out var f)) into.AddRange(f);
     }
 
     /// <summary>QuestDataTable::GetQuestIdsByKey (m_148[kind]): the quests whose type 3 (kind 0) or type 0xad (kind 1)
