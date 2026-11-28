@@ -21,8 +21,10 @@ namespace Ms2Godot.Tests;
 /// FUN_140aec4c0 camera.cpp:1823-1856, MyPC::vfunc_10 mypc.cpp:1001-1002): a reload of the field (phase "set") and a new
 /// process on the written option file (phase "restart") keep all three.</item>
 /// </list>
-///   godot-mono --headless --path . res://tests/camera_option.tscn --options-file &lt;fresh file&gt; -- --field 52000100_qd --no-npcs
-///   godot-mono --headless --path . res://tests/camera_option.tscn --options-file &lt;same file&gt; -- --field 52000100_qd --no-npcs --camopt-phase restart
+///   godot-mono --headless --path . res://tests/camera_option.tscn -- --options-file &lt;fresh file&gt; --field 52000100_qd --no-npcs
+///   godot-mono --headless --path . res://tests/camera_option.tscn -- --options-file &lt;same file&gt; --field 52000100_qd --no-npcs --camopt-phase restart
+/// --options-file is a user argument (after "--"): the check saves the option file, so it quits with 2 without one rather
+/// than write the shared user file.
 /// Field 52000100 has camera fov 40. Quits with 0 when it holds, 1 when not, 2 when the field does not load in time.
 /// </summary>
 public partial class CameraOptionCheck : Node
@@ -38,8 +40,19 @@ public partial class CameraOptionCheck : Node
     {
         ProcessMode = ProcessModeEnum.Always;
         var args = OS.GetCmdlineUserArgs();
+        bool optionsFile = false;
         for (int i = 0; i + 1 < args.Length; i++)
+        {
             if (args[i] == "--camopt-phase") restart = args[i + 1] == "restart";
+            if (args[i] == "--options-file") optionsFile = true;
+        }
+        if (!optionsFile)
+        {
+            GD.Print("camera option: FAIL no --options-file after \"--\": the check would write the shared user option file");
+            SetProcess(false);
+            GetTree().Quit(2);
+            return;
+        }
         CallDeferred(MethodName.Move);   // stay on the root across the scene change
     }
 
