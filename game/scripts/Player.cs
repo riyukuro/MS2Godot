@@ -1052,8 +1052,9 @@ public partial class Player : CharacterBody3D
             if (input.Y > 0)
             {
                 // vfunc_3 sets 0x2b (stateladder.cpp:236-237) and UpdateClimb puts 0x2a back in the same update when the top
-                // holds the pc (:404-405, :419), so vfunc_9 plays the idle (0xc), never a climb cycle
-                if (Climbs.Find(pos, 1, ladder) == null && TopHold(pos, 0, out _) == LadderTop.HoldIdle) return;
+                // holds the pc (:404-405, :419), so vfunc_9 plays the idle (0xc), never a climb cycle. With the Climbable flag
+                // off UpdateClimb never reaches the top (:376-386): 0x2b stands and the climb cycle plays in place
+                if (!LadderOff && Climbs.Find(pos, 1, ladder) == null && TopHold(pos, 0, out _) == LadderTop.HoldIdle) return;
                 lsub = Ladder.Up; stepRunning = false; stepBegan = false;
             }
             else if (input.Y < 0) { lsub = Ladder.Down; stepRunning = false; stepBegan = false; }

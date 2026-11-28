@@ -257,5 +257,38 @@ public partial class PlayerLadderCheck : Node3D
         Top("cube far above", TopFarAbove, "Idle", false);
         Top("overlap at the landing", TopOverlap, "Idle", false);
         Top("cube at the top", TopLand, "", true);
+        FlagOffBelowTop();
+    }
+
+    /// <summary>
+    /// The Climbable flag off under a top that would hold the pc idle: UpdateClimb skips the up branch (stateladder.cpp:376-386),
+    /// so the 0x2b vfunc_3 sets from the up key (:236-237) stands and nothing moves. The cube far above is hit once the ray's start
+    /// (feet + 500) is over its top.
+    /// </summary>
+    void FlagOffBelowTop()
+    {
+        Steps(30);
+        Take(TopFarAbove, TopSegments);
+        Steps(15);
+        pc.Input2 = new Vector2(0, 1);
+        float over = TopOf(TopFarAbove) + 300 - 500 + 20;   // feet with the ray's start 20 over the cube's top
+        for (int i = 0; i < 600 && pc.GlobalPosition.Y < over; i++) Steps(1);
+        pc.Input2 = Vector2.Zero;
+        Steps(60);
+        SetUsable(false);
+        float y1 = pc.GlobalPosition.Y;
+        pc.Input2 = new Vector2(0, 1);
+        Steps(30);
+        string sub = SubField.GetValue(pc).ToString();
+        float y2 = pc.GlobalPosition.Y;
+        pc.Input2 = Vector2.Zero;
+        GD.Print($"player ladder: flag off below a held top: {pc.State} sub {sub} at y {y2:0.##} (from {y1:0.##}, ray start over the cube from {over})");
+        Expect(y1 >= over, $"flag off below a held top: the climb stopped at y {y1:0.##}, under {over}");
+        Expect(pc.State == Player.MoveState.Ladder && sub == "Up", $"flag off below a held top: {pc.State} sub {sub}, want Ladder sub Up");
+        Expect(Mathf.Abs(y2 - y1) < 0.01f, $"flag off below a held top: moved {y2 - y1:0.##}, want 0");
+        SetUsable(true);
+        pc.GlobalPosition = new Vector3(0, 5, 0);
+        pc.EnterIdleOrFall(true);
+        Steps(60);
     }
 }
