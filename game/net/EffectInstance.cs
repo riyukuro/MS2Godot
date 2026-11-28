@@ -797,6 +797,30 @@ void fragment() {
         Advance(0);
     }
 
+    /// <summary>Called in place of QueueFree when the effect's time is over, for an owner that keeps finished effects to play
+    /// them again (GroundEffects: a step effect per step). It takes the effect out of the tree; Restart starts it again.</summary>
+    public Action<EffectInstance> Release;
+
+    /// <summary>A finished effect, out of the tree, started again as the constructor leaves a new one, after <paramref name="delay"/>
+    /// seconds: time 0, no particle and no emitter carry, the meshes placed again by the first step. The caller sets its
+    /// Position, Rotation and FileSpace first, as for a new one; entering the tree checks the mirrored side again (_EnterTree).
+    /// Its random stream goes on from the last run (a new one would allocate). The materials' parameters are set by the step
+    /// at time 0, as their last values are kept beside them (MeshState.Last*), and the particle buffers keep their size. A
+    /// mesh-particle system's clones stay in their slots for the next particles there and the first step hides the ones
+    /// last shown, as after its reset controller (Advance, DrawClones).</summary>
+    public void Restart(float delay)
+    {
+        t = 0; Finished = false; Delay = delay; ParticlesEmitted = 0; haveZg = false;
+        worldX = new Vector3(1, 0, 0); worldZ = new Vector3(0, 0, 1);
+        if (!shown) { z.Visible = true; shown = true; }
+        foreach (var ms in meshes) ms.Placed = false;
+        foreach (var ps in systems)
+        {
+            ps.Count = 0; Array.Clear(ps.Accum); ps.HasBox = false; ps.HaveSys = false; ps.LastScaled = double.NegativeInfinity;
+        }
+        Advance(0);
+    }
+
     /// <summary>A mesh's drawn state: its material with the shader parameters at time 0 and its MeshInstance3D (not yet in the
     /// tree, visible): for a mesh in the effect's graph, and for each clone of a master mesh (DrawClones). With
     /// <paramref name="shared"/> the mesh draws through that material and sets nothing on it (a master mesh no controller
@@ -1178,7 +1202,7 @@ void fragment() {
     void Advance(float dt)
     {
         t += dt;
-        if (t > life) { Finished = true; QueueFree(); return; }
+        if (t > life) { Finished = true; if (Release != null) Release(this); else QueueFree(); return; }
         long q0 = ProbeOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         var cam = needCam ? FrameCamera() : null;
         // the effect's world transform, fetched once for the camera and the aligned quads below

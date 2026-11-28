@@ -9,6 +9,7 @@ using Ms2.Formats.World;
 using Ms2.Net.Replay;
 using Ms2Godot.World;
 using Ms2Godot.Movement;
+using Ms2Godot.Net;
 
 namespace Ms2Godot.Tests;
 
@@ -22,7 +23,9 @@ namespace Ms2Godot.Tests;
 ///   (CGroundEffectDataManager::GetEffectFiles, groundeffectdata.cpp:249-270), and the nif parts start effect instances;
 /// - the kept swim effects: StateIdle on water starts PC::GetSwimEffectName(0x30) (stateidle.cpp:177-183), StateSwim
 ///   0x31 (stateswim.cpp:93), each leave stops its own (stateidle.cpp:202, stateswim.cpp:137);
-/// - a step allocates nothing once its ground is read.
+/// - a step allocates nothing once its ground is read;
+/// - a finished step effect is taken back and played again in place of a new one, and draws as a new one does
+///   (GroundEffects' finished effects, EffectInstance.Restart), for a grass run and a swim wave (mesh particles).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class MoveEffectsCheck : Node3D
@@ -36,6 +39,8 @@ public partial class MoveEffectsCheck : Node3D
     FootstepSounds steps;
     GroundEffectTable table;
     GroundEffects fx;
+    PackSet packs; ModelBuilder builder;
+    List<string> runFiles = new(), swimFiles = new();
     MethodInfo step;
     int frames, nextTube;
     const float Dt = 1f / 60;
@@ -43,8 +48,8 @@ public partial class MoveEffectsCheck : Node3D
 
     public override void _Ready()
     {
-        var packs = PackSet.Shared(Settings.DataDir);
-        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        packs = PackSet.Shared(Settings.DataDir);
+        builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         builder.TextureArchives = builder.TextureArchives.Prepend(ModelBuilder.ModelArchive).ToArray();
         Floor(Grass, "grass", false);
         Floor(Stone, "", false);
@@ -152,6 +157,7 @@ public partial class MoveEffectsCheck : Node3D
         pc.Input2 = new Vector2(0, 1);
         Steps(2f);
         Phase("run on grass", "grass", new[] { "run0", "run1" }, true);
+        runFiles = played.Select(p => p.File).Distinct().ToList();
         int fxBefore = fx.Played;
 
         Clear();
@@ -185,6 +191,7 @@ public partial class MoveEffectsCheck : Node3D
         Expect(tubes.Count >= 2 && tubes[0] == $"stop {idle}" && tubes[1] == "start 31", $"swim effects: {string.Join(", ", tubes)}");
         Expect(pc.SwimTubes.RunEffect != 0 && pc.SwimTubes.IdleEffect == 0, "the run effect is not kept while swimming");
         Phase("swim", "water", new[] { "run0", "run1", "run2", "run3", "run4", "run5" }, true);
+        swimFiles = played.Where(p => p.Action != "run0").Select(p => p.File).Distinct().ToList();
         Expect(fx.Played > swimBefore, "no swim wave effect instance");
 
         tubes.Clear();
@@ -205,5 +212,66 @@ public partial class MoveEffectsCheck : Node3D
         }
         GD.Print($"move effects: 800 steps on water allocate {least} B; {fx.Played} effect instances in all");
         Expect(least == 0, $"800 steps allocate {least} B");
+
+        Reuse("grass run", runFiles);
+        Reuse("swim wave", swimFiles);
+    }
+
+    static void Tick(GroundEffects g, List<EffectInstance> into)
+    {
+        into.Clear();
+        for (int i = 0; i < g.GetChildCount(); i++) into.Add((EffectInstance)g.GetChild(i));
+        foreach (var e in into) e._Process(Dt);           // a finished one leaves g here (Release)
+    }
+
+    static int VisibleMeshes(Node n)
+    {
+        int c = n is MeshInstance3D m && m.IsVisibleInTree() ? 1 : 0;
+        for (int i = 0; i < n.GetChildCount(); i++) c += VisibleMeshes(n.GetChild(i));
+        return c;
+    }
+
+    /// <summary>The file's effects played to their end, then played again at another place: the same instances come back
+    /// (none built), and on every frame to their end they emit and show what a new GroundEffects' new instances do. The
+    /// first of the files that makes an effect (a sound-only file makes none).</summary>
+    void Reuse(string what, List<string> files)
+    {
+        var g = new GroundEffects(packs, builder); AddChild(g);
+        var h = new GroundEffects(packs, builder); AddChild(h);
+        var tmp = new List<EffectInstance>();
+        string file = null;
+        foreach (var f in files) { g.Play(f, Grass, 0); if (g.GetChildCount() > 0) { file = f; break; } }
+        if (file == null) { fails.Add($"{what}: none of {string.Join(", ", files)} makes an effect"); return; }
+        int n = g.GetChildCount();
+        int built0 = g.Built, played0 = g.Played;
+        var first = new List<EffectInstance>();
+        for (int i = 0; i < n; i++) first.Add((EffectInstance)g.GetChild(i));
+        for (int f = 0; f < 1200 && g.GetChildCount() > 0; f++) Tick(g, tmp);
+        Expect(n > 0 && g.GetChildCount() == 0 && g.Released == n, $"{what}: {n} effects, {g.GetChildCount()} left, {g.Released} taken back");
+        var at = new Vector3(100, 20, -300);
+        g.Play(file, at, 0.1f);
+        h.Play(file, at, 0.1f);
+        bool same = g.GetChildCount() == n && h.GetChildCount() == n;
+        for (int i = 0; same && i < n; i++) same = first.Contains((EffectInstance)g.GetChild(i));
+        Expect(same && g.Built == built0 && g.Played == played0 + n, $"{what}: played again {g.GetChildCount()} of {n}, built {g.Built}, same instances {same}");
+        string diff = null;
+        int frames = 0, emitted = 0, shown = 0;
+        for (int f = 0; f < 1200 && diff == null && (g.GetChildCount() > 0 || h.GetChildCount() > 0); f++, frames++)
+        {
+            Tick(g, tmp); Tick(h, tmp);
+            if (g.GetChildCount() != h.GetChildCount()) { diff = $"frame {f}: {g.GetChildCount()} vs {h.GetChildCount()} alive"; break; }
+            for (int i = 0; i < g.GetChildCount() && diff == null; i++)
+            {
+                var a = (EffectInstance)g.GetChild(i); var b = (EffectInstance)h.GetChild(i);
+                int va = VisibleMeshes(a), vb = VisibleMeshes(b);
+                if (a.ParticlesEmitted != b.ParticlesEmitted || va != vb || !a.GlobalTransform.IsEqualApprox(b.GlobalTransform) || a.Finished != b.Finished)
+                    diff = $"frame {f} effect {i}: emitted {a.ParticlesEmitted}/{b.ParticlesEmitted}, meshes shown {va}/{vb}, at {a.GlobalPosition}/{b.GlobalPosition}";
+                emitted = Math.Max(emitted, a.ParticlesEmitted); shown = Math.Max(shown, va);
+            }
+        }
+        GD.Print($"move effects: {what} ({file}): {n} effects taken back and played again, {frames} frames to their end as new ones: up to {emitted} particles, {shown} meshes shown{(diff != null ? ", " + diff : "")}");
+        Expect(diff == null, $"{what}: played again differs from new: {diff}");
+        Expect(emitted > 0 || shown > 0, $"{what}: nothing drawn");
+        g.QueueFree(); h.QueueFree();
     }
 }

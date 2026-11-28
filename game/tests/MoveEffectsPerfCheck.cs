@@ -33,7 +33,7 @@ public partial class MoveEffectsPerfCheck : Node3D
     bool off;
     int frame, swimStarts, swimStops, nextTube, peakFx;
     long bytes0, gen0, stepBytes;
-    int steps0, played0;
+    int steps0, played0, built0;
     readonly Stopwatch sw = new();
     const int Warm = 120, Window = 600;
     const float Dt = 1f / 60;
@@ -102,7 +102,7 @@ public partial class MoveEffectsPerfCheck : Node3D
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             bytes0 = GC.GetAllocatedBytesForCurrentThread();
             gen0 = GC.CollectionCount(0);
-            steps0 = Steps(); played0 = fx.Played;
+            steps0 = Steps(); played0 = fx.Played; built0 = fx.Built;
         }
         if (frame > Warm) frameMs.Add(sw.Elapsed.TotalMilliseconds);
         sw.Restart();
@@ -123,7 +123,7 @@ public partial class MoveEffectsPerfCheck : Node3D
         int swimming = pcs.Count(p => p.OnWater);
         GD.Print($"move effects perf: {(off ? "off" : "on")}, {pcs.Count} pcs ({swimming} on water), {Window} frames: " +
                  $"{bytes / Window} B/frame main thread ({stepBytes / Window} in the steps and effect plays, {(bytes - stepBytes) / Window} in the rest of the frame), gen0 {GC.CollectionCount(0) - gen0}, frame median {frameMs[frameMs.Count / 2]:0.000} ms " +
-                 $"worst {frameMs[^1]:0.000} ms, {Steps() - steps0} steps, {fx.Played - played0} effect instances (peak {peakFx} alive), " +
+                 $"worst {frameMs[^1]:0.000} ms, {Steps() - steps0} steps, {fx.Played - played0} effect plays, {fx.Built - built0} built, {fx.Released} taken back (peak {peakFx} alive), " +
                  $"swim effects {swimStarts} started {swimStops} stopped");
         SetPhysicsProcess(false);
         GetTree().Quit(0);

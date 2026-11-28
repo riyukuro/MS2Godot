@@ -49,11 +49,41 @@ public partial class GroundEffects : Node3D
             if (sc == null) continue;
             float s = part.Scale <= 0 ? 1 : part.Scale;
             var q = new Quaternion(Vector3.Back, Mathf.DegToRad(part.Rotation[2])) * new Quaternion(Vector3.Up, Mathf.DegToRad(part.Rotation[1])) * new Quaternion(Vector3.Right, Mathf.DegToRad(part.Rotation[0]));
-            var fx = new EffectInstance(sc, builder, part.Duration, seed++, part.UseLighting) { Position = at, Rotation = new Vector3(0, yawRadians, 0), Delay = part.StartDelay };
+            // a finished effect of the same scene, duration and lighting is played again (Restart) in place of a new one
+            var key = (sc, part.Duration, part.UseLighting);
+            if (!pool.TryGetValue(key, out var bin)) pool[key] = bin = new Bin(this);
+            bool reuse = bin.Free.Count > 0;
+            var fx = reuse ? bin.Free.Pop() : new EffectInstance(sc, builder, part.Duration, seed++, part.UseLighting);
+            fx.Position = at; fx.Rotation = new Vector3(0, yawRadians, 0);
             fx.FileSpace = new Transform3D(new Basis(q).Scaled(new Vector3(s, s, s)), new Vector3(part.Translate[0], part.Translate[1], part.Translate[2]));
+            if (reuse) fx.Restart(part.StartDelay);
+            else { fx.Delay = part.StartDelay; fx.Release = bin.Release; Built++; }
             AddChild(fx);
             Played++;
         }
+    }
+
+    /// <summary>The effects built so far (the rest of <see cref="Played"/> were finished ones played again).</summary>
+    public int Built;
+    /// <summary>The finished effects taken back to be played again.</summary>
+    public int Released;
+
+    /// <summary>The finished effects of one scene, duration and lighting, out of the tree, and the callback that takes one back
+    /// (EffectInstance.Release), made once per bin.</summary>
+    sealed class Bin
+    {
+        public readonly Stack<EffectInstance> Free = new();
+        public readonly Action<EffectInstance> Release;
+        public Bin(GroundEffects owner) => Release = fx => { owner.RemoveChild(fx); Free.Push(fx); owner.Released++; };
+    }
+    readonly Dictionary<(EffectScene, float, bool), Bin> pool = new();
+
+    /// <summary>The kept effects are out of the tree, so nothing frees them with this node.</summary>
+    public override void _Notification(int what)
+    {
+        if (what != NotificationPredelete) return;
+        foreach (var bin in pool.Values)
+            while (bin.Free.Count > 0) bin.Free.Pop().Free();
     }
 
     // the scenes by the part's path as written, so a step makes no entry string; one scene per entry
