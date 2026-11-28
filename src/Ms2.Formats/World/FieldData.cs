@@ -62,6 +62,10 @@ public sealed class FieldData
     /// <summary>&lt;ui autoFindTaxiStation&gt; (CFieldData m_nAutoFindTaxiStation +0xb8, default 1, fielddata.cpp:549; read at
     /// fielddatacli.cpp:237): CAutoFindTaxiStation::StartAutoFind runs only where it is not 0.</summary>
     public bool AutoFindTaxiStation = true;
+    /// <summary>&lt;ui applyCameraOption&gt; (CFieldDataCli m_nApplyCameraOption, default 1, fielddatacli.cpp:71; read at
+    /// fielddatacli.cpp:234): where it is 0 the camera option page's save leaves the camera's fov and loose as they are
+    /// (CGameOptionCamera::vfunc_10, gameoption.cpp:507-509).</summary>
+    public bool ApplyCameraOption = true;
     /// <summary>&lt;property skillUseDisable&gt;: a comma list of skill main types, each a bit of m_nSkillUseDisableMask (fielddata.cpp:707).</summary>
     public uint SkillUseDisableMask;
     /// <summary>&lt;property capacity&gt; (CFieldData m_nCapacity, default 0; fielddata.cpp:667, GetCapacity @0x1403757c0, :870).</summary>
@@ -244,6 +248,7 @@ public sealed class FieldData
         o.UseRidee = QueryInt(ui, "useRidee", 1) != 0;
         o.UsePet = QueryInt(ui, "usePet", 1) != 0;
         o.AutoFindTaxiStation = QueryInt(ui, "autoFindTaxiStation", 1) != 0;
+        o.ApplyCameraOption = QueryInt(ui, "applyCameraOption", 1) != 0;
         o.MapType = QueryInt(prop, "mapType", 0);
         o.Capacity = QueryInt(prop, "capacity", 0);
         o.PkMode = QueryInt(prop, "pkMode", 0); o.ContinentCode = QueryInt(prop, "continentCode", 0);

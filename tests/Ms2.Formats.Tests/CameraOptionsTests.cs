@@ -1,0 +1,51 @@
+using Ms2.Formats.Options;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>
+/// The camera option block's effect on the field camera (<see cref="CameraOptions"/>): the fov of the fov step
+/// (WorldService::FUN_141bcfc50 @0x141bcfc50, worldservice_1.cpp:5815-5827; GetCameraFovStep @0x14125b6e0), the loose
+/// scale of the camera speed step (gameoption.cpp:513, camera.cpp:1838) and the transparency user flags
+/// (gameoption.cpp:534, mypc.cpp:1001-1002).
+/// </summary>
+public class CameraOptionsTests
+{
+    [TestCase(100, 40f)]
+    [TestCase(70, 28f)]
+    [TestCase(130, 52f)]
+    [TestCase(85, 34f)]
+    [TestCase(20, 28f)]    // held to 0.7
+    [TestCase(200, 52f)]   // held to 1.3
+    public void FovIsTheFieldFovTimesTheHeldStep(int step, float want)
+    {
+        var c = new GameOption.Camera { CameraFovStep = step };
+        Assert.That(CameraOptions.Fov(40f, c, mouseMode: false), Is.EqualTo(want).Within(1e-4f));
+    }
+
+    [Test]
+    public void MouseModeTakesItsOwnStep()
+    {
+        var c = new GameOption.Camera { CameraFovStep = 70, CameraFovStepMouseMode = 120 };
+        Assert.That(CameraOptions.FovStep(c, mouseMode: false), Is.EqualTo(70));
+        Assert.That(CameraOptions.FovStep(c, mouseMode: true), Is.EqualTo(120));
+        Assert.That(CameraOptions.Fov(50f, c, mouseMode: true), Is.EqualTo(60f).Within(1e-4f));
+        Assert.That(CameraOptions.Fov(50f, new GameOption.Camera(), mouseMode: true), Is.EqualTo(65f).Within(1e-4f), "default mouse step 0x82");
+    }
+
+    [Test]
+    public void NoFieldFovIsForty() => Assert.That(CameraOptions.NoFieldFov, Is.EqualTo(40f));
+
+    [TestCase(100, 1f)]
+    [TestCase(20, 0.2f)]
+    [TestCase(120, 1.2f)]
+    public void LooseScaleIsTheSpeedStepOverAHundred(int step, float want) =>
+        Assert.That(CameraOptions.LooseScale(new GameOption.Camera { CameraLooseStep = step }), Is.EqualTo(want).Within(1e-6f));
+
+    [Test]
+    public void TransparencyUserFlagsFollowTheSwitch()
+    {
+        Assert.That(CameraOptions.TransparencyUserFlags(new GameOption.Camera { BgTransparency = true }), Is.EqualTo(1));
+        Assert.That(CameraOptions.TransparencyUserFlags(new GameOption.Camera { BgTransparency = false }), Is.EqualTo(0));
+    }
+}

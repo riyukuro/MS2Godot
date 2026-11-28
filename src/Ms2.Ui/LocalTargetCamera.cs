@@ -207,7 +207,7 @@ public sealed class LocalTargetCamera
     Vector3 startPosition;           // m_1a0
     Vector3 pcRotation;              // m_1ac
     readonly float prevYaw, prevPitch, prevDistance;   // m_1b8, m_1bc, m_1c0
-    readonly LocalCameraSetting prevSetting;           // m_1c4
+    LocalCameraSetting prevSetting;                    // m_1c4
     readonly int prevType;           // m_1ec
     int zoomStep;                    // m_1f0
 
@@ -271,6 +271,29 @@ public sealed class LocalTargetCamera
 
     /// <summary>m_setting.m_0 (FUN_140ad4b30): the mode's fov, as vfunc_11 sets it.</summary>
     public float Fov => setting.Fov;
+
+    /// <summary>CTargetCameraMode::vfunc_11 (@0x14183ba70, targetcameramode.cpp:402-408) on this mode: m_setting.m_0, as
+    /// CMouseController::SetEnabled puts the new fov step's fov on the current mode (FUN_140ad4ff0). STILL-OPEN: the m_ac
+    /// branch (CameraMgr::FUN_140af01d0) is not ported.</summary>
+    public void SetFov(float fov) => setting.Fov = fov;
+
+    /// <summary>The camera option page's save on this mode (CGameOptionCamera::vfunc_10, gameoption.cpp:512-528): the current
+    /// mode's vfunc_11 (FUN_140ad4ff0; CTargetCameraMode::vfunc_11 @0x14183ba70, targetcameramode.cpp:402-408, sets
+    /// m_setting.m_0), its loose (CameraMgr::FUN_140aeb880 -> CTargetCameraMode::vfunc_29 @0x14183cca0,
+    /// targetcameramode.cpp:676-681: m_9c, m_a0, m_a4) and FUN_140d4fa10 (@0x140d4fa10, localtargetcameramode.cpp:401-407:
+    /// the setup's fov m_108.m_setting.m_0, the previous mode's m_1c4.m_0 and the start fov m_190).
+    /// STILL-OPEN: vfunc_11's m_ac branch (CameraMgr::FUN_140af01d0, the changeCameraAngle toggle m_240) is not ported,
+    /// so the fov is always the given one.</summary>
+    public void ApplyOption(float fov, float looseFinal, float looseNow, float looseUpdate)
+    {
+        setting.Fov = fov;
+        this.looseFinal = looseFinal;
+        this.looseNow = looseNow;
+        this.looseUpdate = looseUpdate;
+        setup.Setting.Fov = fov;
+        prevSetting.Fov = fov;
+        startFov = fov;
+    }
     /// <summary>m_c0: the shown camera (vfunc_39 puts the owner's camera there).</summary>
     public CameraPose Shown => shown;
     /// <summary>m_d8: the placed camera.</summary>

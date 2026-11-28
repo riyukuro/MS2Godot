@@ -27,6 +27,8 @@ namespace Ms2Godot.Tests;
 /// <item>the fade passes are warmed at the load, as Field does: the draws' (Warm) and, once the props are built, the
 /// animated props' (WarmProps); the props' tests then build no more copies, and no warm copy carries "fade" in its name
 /// (the name the live copies' counts look for);</item>
+/// <item>the camera option's background transparency off (SetUserFlags 0) sends a fading-out target back to fade-in and
+/// stops the test; on again, the test fades;</item>
 /// <item>a prop target with a mesh out of the tree when it is taken builds its outer sphere once, not on every test, and
 /// again once the mesh is back.</item>
 /// </list>
@@ -180,6 +182,7 @@ public partial class FieldFadeCheck : Node
         var b = BuildField("02000110_bf");
         if (b.Fade.Warmed == 0) fails.Add("warm: 02000110_bf: no hidden copies of the fade passes");
         Cost(b, "02000110_bf");
+        UserFlags(b);
         int n = 0;
         foreach (var (e, draws) in b.Fb.FadeDraws)
         {
@@ -350,6 +353,38 @@ public partial class FieldFadeCheck : Node
         if (tried == 0) fails.Add($"{kind}: no {kind} animated fade target drawn on {xblock}");
         feet = null;
         Drop(b);
+    }
+
+    /// <summary>The camera option's background transparency (BGTransparencyMgr::SetUserFlags @0x140a0d0c0,
+    /// bgtransparencymgr.cpp:242-249): off sends a fading-out target back to fade-in at once and the 300 ms test fades
+    /// nothing (vfunc_1 returns at flags 0, :380); on again, the test fades as before.</summary>
+    void UserFlags(Built b)
+    {
+        var all = b.Fb.FadeDraws.Keys.Select(e => b.Fade.TargetBound(e)).Where(x => x is { Radius: >= 0 }).Select(x => x.Value.Centre).ToList();
+        var e0 = b.Fb.FadeDraws.FirstOrDefault(kv => kv.Value.Any(d => ModelData.IsStandardMaterial(d.Mesh.ActiveMaterial))).Key;
+        if (all.Count == 0 || e0 == null) { fails.Add("user flags: no fade target on 02000110_bf"); return; }
+        b.Fade.FadeOutNow(e0);
+        int before = b.Fade.Faded;
+        b.Fade.SetUserFlags(0);
+        if (before == 0 || b.Fade.Faded != 0 || b.Fade.Flags != 0) fails.Add($"user flags: off left {b.Fade.Faded} of {before} fading out (flags {b.Fade.Flags})");
+        b.Fade.StepFrame(Past);
+        b.Fade.StepFrame(Past);
+        // the camera high over the field's middle, the feet below it: the test finds targets between them
+        var mid = all.Aggregate(Vector3.Zero, (s, c) => s + c) / all.Count;
+        feet = mid;
+        cam.LookAtFromPosition(mid + new Vector3(0, 900, 900), mid, Vector3.Up);
+        b.Fade.TestNow();
+        int off = b.Fade.Faded;
+        b.Fade.SetUserFlags(1);
+        b.Fade.TestNow();
+        int on = b.Fade.Faded;
+        GD.Print($"field fade check: user flags: off {off} fading, on {on} fading");
+        if (off != 0 || on == 0) fails.Add($"user flags: the test faded {off} with the flags off and {on} with them on");
+        feet = null;
+        b.Fade.SetUserFlags(0);   // all back in and over, so the settle cases start from nothing held
+        b.Fade.StepFrame(Past);
+        b.Fade.StepFrame(Past);
+        b.Fade.SetUserFlags(1);
     }
 
     /// <summary>The 300 ms test's cost on the field (printed, MS2_FADE_COST=1): the camera over the field's middle, the feet below it.</summary>

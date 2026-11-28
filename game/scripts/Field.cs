@@ -94,6 +94,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         foreach (var m in devBreakables.Sorted) GD.Print($"  breakable {m.Name} at {m.Position} state {m.State} drawn {Breakables.Shown(m.Entity)}");
     }
     FieldCamera cam = new();
+    /// <summary>The follow mode's fov (CCameraMode m_setting.m_0): the field's camera fov scaled by the camera option's fov
+    /// step (WorldService::FUN_141bcfc50, <see cref="Ms2.Formats.Options.CameraOptions.Fov"/>), set at the field load
+    /// (CameraMgr::FUN_140aeb070 camera.cpp:911-912, CTargetCameraMode::vfunc_33 targetcameramode.cpp:487) and by the option
+    /// page's save (<see cref="ApplyCameraOption"/>).</summary>
+    float modeFov = Ms2.Formats.Options.CameraOptions.NoFieldFov;
     float camYaw;                         // Ctrl + left/right arrows turn the camera round the player
     readonly TargetCameraZoom zoom = new();   // CTargetCameraMode's distance, angle and passes
     public const float MinCameraDistance = TargetCameraZoom.Nearest; // CCameraMode default nearest zoom (m_58)
@@ -300,12 +305,15 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (player != null && fd != null) player.CheckClimb = fd.CheckClimb;
         zoom.Setting = cam;
         zoom.Reset();
+        var camOption = GameOptions.Current.CameraOption;
+        modeFov = Ms2.Formats.Options.CameraOptions.Fov(cam.FovDeg, camOption, MouseMode);
+        Fade.SetUserFlags(Ms2.Formats.Options.CameraOptions.TransparencyUserFlags(camOption));   // MyPC::vfunc_10 (mypc.cpp:1001)
         try
         {
             var k = Ms2.Ui.FeatureElements.Constants(packs);
-            looseFinal = k.Float("CameraFinalLoose", looseFinal);
-            looseNow = k.Float("CameraCurrentLoose", looseNow);
-            looseUpdate = k.Float("CameraUpdateLoose", looseUpdate);
+            looseFinalConst = k.Float("CameraFinalLoose", looseFinalConst);
+            looseNowConst = k.Float("CameraCurrentLoose", looseNowConst);
+            looseUpdateConst = k.Float("CameraUpdateLoose", looseUpdateConst);
             Player.EscapeHit = Ms2.Ui.Skills.EscapeHitMethods.From(k);   // StateHit::vfunc_8's constants (statehit.cpp:184-187)
             Player.CancelSwingKeyIsDown = k.Int("CancelSwing_KeyIsDown", 0);   // StateSkill::FUN_1417ed7f0 (stateskill.cpp:1523)
             shimmerRadius = k.Float("FastShimmerRadius", shimmerRadius);
@@ -316,10 +324,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         shimmerMode = fd?.FastShimmer ?? 1;
         shimmerPlayerShown = new Vector3(float.NaN, 0, 0);
         RenderingServer.GlobalShaderParameterSet(ShimmerParam, ShimmerShown = ShimmerGlobal(shimmerMode, shimmerRadius, shimmerHeight, true));
+        SetLoose(Ms2.Formats.Options.CameraOptions.LooseScale(camOption));   // CameraMgr::FUN_140aec4c0 (camera.cpp:1838-1842)
         // Gamebryo's camera FOV is vertical, as Godot's (keep height). The planes are the field camera entity's
         // (MS2GameplayCamera.flat: 10 / 100000, CameraFrustum); the camera modes' 250 / 18000 are its depth of field
         var planes = cameraPlanes;
-        camera = new Camera3D { Fov = cam.FovDeg, Near = planes.Near, Far = planes.Far, Current = true, CullMask = MainCullMask };
+        camera = new Camera3D { Fov = modeFov, Near = planes.Near, Far = planes.Far, Current = true, CullMask = MainCullMask };
         RasterOrigin();
         rasterSource = GetViewport();
         rasterSource.SizeChanged += RasterOrigin;
@@ -829,7 +838,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     Movement.MouseMove mouseMove;
 
-    /// <summary>CMouseController::SetEnabled (gameoptionstruct.cpp:1321-1328): toggles click-to-move on the active field.</summary>
+    /// <summary>CMouseController::HasMode (@0x140ad21b0): click-to-move is on, so the camera option's mouse-mode fov step
+    /// applies (GetCameraFovStep @0x14125b6e0).</summary>
+    public bool MouseMode => mouseMove != null && IsInstanceValid(mouseMove);
+
+    /// <summary>CMouseController::SetEnabled (@0x140ad20f0, unit_140ad1860_mousecontroller.cpp:409-421; called from
+    /// gameoptionstruct.cpp:1321-1328): toggles click-to-move on the active field, then puts the fov of the new mode's
+    /// fov step on the camera when it differs (FUN_141bcfc50, FUN_140ad4b40, FUN_140ad4ff0).</summary>
     public void SetMouseControl(bool enabled)
     {
         if (player == null || camera == null) return;
@@ -844,6 +859,64 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             mouseMove.QueueFree();
             mouseMove = null;
         }
+        float fov = Ms2.Formats.Options.CameraOptions.Fov(cam.FovDeg, GameOptions.Current.CameraOption, MouseMode);
+        if (CurrentModeFov != fov) SetCurrentModeFov(fov);
+    }
+
+    /// <summary>CameraMgr::FUN_140ad4b40: the current mode's fov (m_setting.m_0), the local mode's while it runs.</summary>
+    float CurrentModeFov => TriggerCamera?.Local is { } local ? local.Fov : modeFov;
+
+    /// <summary>FUN_140ad4ff0 (@0x140ad4ff0, unit_140ad1860_mousecontroller.cpp:1104-1112): the current mode's vfunc_11.
+    /// The follow mode keeps it as its fov and the camera takes it while that mode places the camera (CCameraMode
+    /// m_pOwner->FUN_140947940, cameramode.cpp:157-164). STILL-OPEN: a lock or fly-by mode as the current one (its
+    /// CCameraMode::vfunc_11) is not ported; the follow mode keeps the fov for when it shows again.</summary>
+    void SetCurrentModeFov(float fov)
+    {
+        if (TriggerCamera?.Local is { } local) local.SetFov(fov);
+        else SetFollowFov(fov);
+    }
+
+    // CTargetCameraMode::vfunc_11 (@0x14183ba70, targetcameramode.cpp:402-408) on the follow mode: m_setting.m_0, and the
+    // camera's fov while this mode places it. STILL-OPEN: the m_ac branch (CameraMgr::FUN_140af01d0, the changeCameraAngle
+    // toggle m_240, camera.cpp:1241-1248, 1440-1445) is not ported, so the fov is always the given one.
+    void SetFollowFov(float fov)
+    {
+        modeFov = fov;
+        if (camera == null || triggerCameraShown) return;
+        camera.Fov = fov;
+        RasterOrigin();
+    }
+
+    /// <summary>
+    /// CGameOptionCamera::vfunc_10 (@0x141248f10, gameoption.cpp:501-535), the camera option page's save: where the field's
+    /// &lt;ui applyCameraOption&gt; is not 0 (fielddatacli.cpp:234; 1 with no field) the fov of the option's fov step goes
+    /// to the current mode (FUN_140ad4ff0), the loose constants times the camera speed step to the current mode and the
+    /// follow mode (CameraMgr::FUN_140aeb880 and vfunc_29), and a running local mode takes the fov as its setup's
+    /// (FUN_140d4fa10); the follow mode takes the fov (vfunc_11). Background transparency follows the option either way
+    /// (BGTransparencyMgr::SetUserFlags, gameoption.cpp:534).
+    /// </summary>
+    public void ApplyCameraOption(Ms2.Formats.Options.GameOption.Camera option)
+    {
+        if (fieldData?.ApplyCameraOption ?? true)
+        {
+            float fov = Ms2.Formats.Options.CameraOptions.Fov(cam.FovDeg, option, MouseMode);
+            float scale = Ms2.Formats.Options.CameraOptions.LooseScale(option);
+            SetLoose(scale);
+            if (TriggerCamera?.Local is { } local) local.ApplyOption(fov, looseFinal, looseNow, looseUpdate);
+            SetFollowFov(fov);
+        }
+        Fade?.SetUserFlags(Ms2.Formats.Options.CameraOptions.TransparencyUserFlags(option));
+    }
+
+    /// <summary>The follow camera's loose for the camera option's speed scale (m_n04 / 100): CameraFinalLoose,
+    /// CameraCurrentLoose and CameraUpdateLoose times it as m_9c, m_a0 and m_a4 (CTargetCameraMode::vfunc_29,
+    /// targetcameramode.cpp:676-681), as the field load (CameraMgr::FUN_140aec4c0, camera.cpp:1838-1842) and the option
+    /// page's save (gameoption.cpp:513-517) set them.</summary>
+    void SetLoose(float scale)
+    {
+        looseFinal = looseFinalConst * scale;
+        looseNow = looseNowConst * scale;
+        looseUpdate = looseUpdateConst * scale;
     }
 
     /// <summary>
@@ -1025,8 +1098,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     // t = dt * distance * loose of the eye's gap, plus a blend that grows over 3 s ((e^5x - 1) / (e^5 - 1)) once within
     // 10 units, and takes the placed camera when t > 1 or the gap is nil. The rotation goes the same t of the way by
     // its view and up axes (CCameraMode::FUN_140afdec0). loose (m_a0) starts at CameraCurrentLoose and moves toward
-    // CameraFinalLoose (m_9c) at CameraUpdateLoose (m_a4) a second; the client reads them in the CTargetCameraMode
-    // constructor unscaled, the camera-speed option at its default (100 %) leaves them so.
+    // CameraFinalLoose (m_9c) at CameraUpdateLoose (m_a4) a second, each times the camera option's speed step / 100
+    // (SetLoose); the CTargetCameraMode constructor's unscaled read (targetcameramode.cpp:166-168) is replaced at the
+    // field load by CameraMgr::FUN_140aec4c0's scaled one.
+    float looseFinalConst = 0.08f, looseNowConst = 0.002f, looseUpdateConst = 0.03f;
     float looseFinal = 0.08f, looseNow = 0.002f, looseUpdate = 0.03f;
     Transform3D? shownCam;
     bool camBlending;
@@ -1073,7 +1148,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// (cameramode.cpp:305-307), the placed eye and the camera's euler, in MS2 axes.</summary>
     World.CameraSetting World.ITargetCamera.Setting => new()
     {
-        Fov = cam.FovDeg, DofNear = 250, DofFar = 18000,
+        Fov = modeFov, DofNear = 250, DofFar = 18000,
         Position = zoom.PlacedEye is { } e ? new Vector3(e.X, -e.Z, e.Y) : default,
         Rotation = player?.CameraEuler ?? default,
     };
@@ -1102,7 +1177,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             {
                 Type = World.TriggerCamera.Target,
                 Yaw = CameraYaw, Pitch = zoom.PlacedPitch, Distance = zoom.Distance,
-                Setting = new Ms2.Ui.LocalCameraSetting(cam.FovDeg, 250, 18000, shown.Position, shown.Rotation),
+                Setting = new Ms2.Ui.LocalCameraSetting(modeFov, 250, 18000, shown.Position, shown.Rotation),
                 Center = zoom.Look is { } l ? new System.Numerics.Vector3(l.X, -l.Z, l.Y) : shown.Position,
                 Shown = shown,
                 Placed = new Ms2.Ui.CameraPose(zoom.PlacedEye is { } e ? new System.Numerics.Vector3(e.X, -e.Z, e.Y) : shown.Position,
@@ -1172,11 +1247,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>The half width and half height of the near plane the blocked check casts from: CTargetCameraMode::vfunc_38
     /// (targetcameramode.cpp:732-736) takes the frustum's near plane and aspect with tan of the whole FOV, not its half,
     /// so its points lie outside the drawn near plane. The FOV is the mode's setting (FUN_140ad4b30, m_setting.m_0,
-    /// cameramode.h:193; targetcameramode.cpp:733), which is the field's camera FOV, not the live camera's: a cut scene's
-    /// FOV or an easing one does not move these points.</summary>
+    /// cameramode.h:193; targetcameramode.cpp:733), which is the field's camera FOV scaled by the camera option's fov step,
+    /// not the live camera's: a cut scene's FOV or an easing one does not move these points.</summary>
     public Vector2 BlockedCheckHalfExtents()
     {
-        float near = camera.Near, tan = Mathf.Tan(Mathf.DegToRad(cam.FovDeg));
+        float near = camera.Near, tan = Mathf.Tan(Mathf.DegToRad(modeFov));
         float asp = GetViewport().GetVisibleRect().Size.Aspect();
         return new Vector2(near * tan * asp, near * tan);
     }
@@ -1305,8 +1380,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             }
             else
             {
-                // the field's fov is set once at load, so it is put back only when the trigger camera stops placing it
-                if (triggerCameraShown) { camera.Fov = cam.FovDeg; triggerCameraShown = false; }
+                // the follow mode's fov is set at load and by the option page, so it is put back only when the trigger camera
+                // stops placing it
+                if (triggerCameraShown) { camera.Fov = modeFov; RasterOrigin(); triggerCameraShown = false; }
                 UpdateCamera(delta);
             }
             // the listener at the camera target, turned as the camera (soundservice.cpp:975-999); without a target the client

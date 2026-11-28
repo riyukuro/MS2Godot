@@ -52,10 +52,9 @@ namespace Ms2Godot.World;
 /// FindIntersectionsMeshPosition); the stream access flags are not read here, so every mesh is picked as if readable.
 /// A skinned mesh's node is placed at its file pose under the skeleton (ModelMesh.BoundToRoot), as for its alpha key.
 ///
-/// STILL-OPEN: the camera option's user flags. BGTransparencyMgr::SetUserFlags is fed from the game option
-/// (gameoption.cpp:534, mypc.cpp:1002), and m_nFlags 0 turns the test off and sends every faded entity back to fade-in;
-/// there is no such option here yet, so this runs as if the flag were always set. vfunc_1's GameObject gate (FUN_14123c660
-/// 0 or class 0x6200004, bgtransparencymgr.cpp:390) is left out too: it never stops the player.
+/// The camera option's background transparency switch is the user flags (<see cref="SetUserFlags"/>): off, the test stops
+/// and every faded entity goes back to fade-in. STILL-OPEN: vfunc_1's GameObject gate (FUN_14123c660 0 or class
+/// 0x6200004, bgtransparencymgr.cpp:390) is left out: it never stops the player.
 /// </summary>
 public partial class FieldFade : Node
 {
@@ -513,8 +512,28 @@ public partial class FieldFade : Node
         if (fadeOut.Count + fadeIn.Count > 0 && camera() is { } cam && cam.IsInsideTree()) Sort(-cam.GlobalBasis.Z);
     }
 
+    /// <summary>m_nWorldFlags: the constructor's 0 (bgtransparencymgr.cpp:202); nothing else in the client writes it.</summary>
+    const int WorldFlags = 0;
+    /// <summary>m_nUserFlags and m_nFlags: the constructor's 1 (bgtransparencymgr.cpp:200-201).</summary>
+    int userFlags = 1, flags = 1;
+
+    /// <summary>m_nFlags: 0 while the camera option's background transparency is off.</summary>
+    public int Flags => flags;
+
+    /// <summary>BGTransparencyMgr::SetUserFlags (@0x140a0d0c0, bgtransparencymgr.cpp:242-249): the camera option's
+    /// bgTransparency (gameoption.cpp:534 on the option page's save, mypc.cpp:1001-1002 when the local player is made); the
+    /// flags are the user's or the world's, and none sends every fading-out entity back to fade-in.</summary>
+    public void SetUserFlags(int n)
+    {
+        userFlags = n;
+        flags = userFlags | WorldFlags;
+        if (flags == 0) MoveAllToFadeIn(clock);
+    }
+
+    /// <summary>vfunc_1 (@0x140a0db00, bgtransparencymgr.cpp:378-...): nothing while the flags are 0 (:380).</summary>
     void Test(double now)
     {
+        if (flags == 0) return;
         var cam = camera();
         if (cam == null || !cam.IsInsideTree() || feet() is not { } pos) return;
         var eye = cam.GlobalPosition;

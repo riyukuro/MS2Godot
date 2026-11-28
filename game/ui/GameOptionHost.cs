@@ -268,8 +268,9 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public GameOption.CharacterFlag MouseControlFlag => GameOptions.MouseControl;
     public GameOption.CharacterFlag LearningQuestFlag => GameOptions.LearningQuest;
 
-    /// <summary>CMouseController::HasMode: the mouse camera mode is not ported, so the keyboard camera's fov step.</summary>
-    public bool MouseCameraMode => false;
+    /// <summary>CMouseController::HasMode (@0x140ad21b0): click-to-move on the active field (<see cref="Field.MouseMode"/>);
+    /// it picks the fov step the camera page shows and stores (GetCameraFovStep @0x14125b6e0).</summary>
+    public bool MouseCameraMode => Field.Active?.MouseMode ?? false;
 
     public void PageMessageBox(int stringId, string tag, OptionPage listener) =>
         MessageBoxQueue.ShowMessageBox(Common(stringId), 1, new Listener(listener.OnMessage, false), tag);
@@ -300,7 +301,9 @@ public sealed class GameOptionHost : IGameOptionDialogHost
         MessageBoxQueue.Show(box);
     }
 
-    public void ApplyCamera(GameOption.Camera camera) => GD.Print("options: camera option stored (CameraMgr and BGTransparencyMgr are not ported)");
+    /// <summary>CGameOptionCamera::vfunc_10's camera part (gameoption.cpp:505-534): the active field's camera and background
+    /// transparency take the saved block (<see cref="Field.ApplyCameraOption"/>); without a field the next field load reads it.</summary>
+    public void ApplyCamera(GameOption.Camera camera) => Field.Active?.ApplyCameraOption(camera);
     /// <summary>The HUD's UIDamageEffect::SetAlpha, null without a HUD.</summary>
     public Action<int> DamageEffectAlpha;
 

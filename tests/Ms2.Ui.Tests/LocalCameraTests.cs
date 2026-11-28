@@ -143,6 +143,27 @@ public class LocalCameraTests
         Assert.That(cam.PendingMode, Is.Zero);
     }
 
+    /// <summary>The camera option page's save while this mode runs (CGameOptionCamera::vfunc_10, gameoption.cpp:512-528):
+    /// vfunc_11 sets m_setting.m_0, vfunc_29 the loose, FUN_140d4fa10 (localtargetcameramode.cpp:401-407) the setup's fov,
+    /// the previous mode's (m_1c4.m_0) and the start fov, so the steady view keeps the new fov and the move back hands it on.</summary>
+    [Test]
+    public void TheOptionSaveSetsTheFovEverywhereAndTheLoose()
+    {
+        var t = new Target();
+        var cam = new LocalTargetCamera(Prev(t.Position!.Value));
+        cam.Start(Setup(), t);
+        Run(cam, t, 3f);
+        Assert.That(cam.Steady, Is.True);
+        cam.ApplyOption(52f, 0.1f, 0.2f, 0.3f);
+        Assert.That((cam.Fov, cam.Setup.Setting.Fov, cam.PreviousSetting.Fov), Is.EqualTo((52f, 52f, 52f)));
+        var p = cam.AsPrev();
+        Assert.That((p.LooseFinal, p.LooseNow, p.LooseUpdate), Is.EqualTo((0.1f, 0.2f, 0.3f)));
+        Run(cam, t, 0.5f);
+        Assert.That(cam.Fov, Is.EqualTo(52f), "the steady view keeps the saved fov");
+        cam.SetFov(30f);
+        Assert.That(cam.Fov, Is.EqualTo(30f), "vfunc_11 alone (the mouse mode switch)");
+    }
+
     /// <summary>Start (:352-372): the shorter way round goes through 360.</summary>
     [Test]
     public void ThePlayerTurnsTheShortWayRound()
