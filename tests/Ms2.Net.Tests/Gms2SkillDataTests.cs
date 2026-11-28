@@ -82,6 +82,27 @@ public class Gms2SkillDataTests {
     }
 
     [Test]
+    public void TheLevelsMagicControlMovesIntoBasic() {
+        // skilldata keeps magicControl in basic (stateskill.cpp:496-497 tests the skill's block); the per-skill files write it per level
+        string r = Ms2.Formats.World.SkillTable.ToSkillRows("<ms2><basic><kinds/></basic><level value=\"1\"><magicControl enable=\"1\" moveSpeed=\"450\" /></level><level value=\"2\"><magicControl enable=\"3\" /></level></ms2>");
+        var basic = System.Xml.Linq.XElement.Parse(r).Element("basic");
+        Assert.That((string)basic.Element("magicControl")?.Attribute("enable"), Is.EqualTo("1"), "the first level's element");
+        Assert.That((string)basic.Element("magicControl").Attribute("moveSpeed"), Is.EqualTo("450"));
+        string own = "<ms2><basic><magicControl enable=\"2\"/></basic><level value=\"1\"><magicControl enable=\"1\"/></level></ms2>";
+        Assert.That(System.Xml.Linq.XElement.Parse(Ms2.Formats.World.SkillTable.ToSkillRows(own)).Element("basic").Elements("magicControl").Select(e => (string)e.Attribute("enable")),
+            Is.EqualTo(new[] { "2" }), "a basic with its own element keeps it alone");
+    }
+
+    [Test]
+    public void TheGms2MagicControlSkillIsMagicControlInBothTables() {
+        // 10600211 is the GMS2 data's one magicControl skill (enable 1 in each level, none in basic): without the move both tables
+        // read enable 0 and the cast takes the lift's carry and the controller step
+        using var packs = Packs();
+        Assert.That(new Ms2.Formats.World.SkillTable(packs).StateMove(10600211).MagicControl, Is.True, "the replay and own-move table");
+        Assert.That(Ms2.Ui.GameTables.Shared(packs, "en").Skills.GetSkillData(10600211)?.MagicControlEnable, Is.EqualTo(1), "the skill data table");
+    }
+
+    [Test]
     public void PairedPropertyTagsAndMotionsWithAttributesMapToo() {
         var d = System.Xml.Linq.XDocument.Parse("<level><motion a=\"1\" sequenceName=\"own\"><motionProperty sequenceName=\"x\" b=\"2\"><k/></motionProperty><attack><rangeProperty distance=\"5\"><r/></rangeProperty><damageProperty rate=\"2\"></damageProperty></attack></motion></level>");
         Ms2.Formats.World.SkillTable.ToSkillRows(d);

@@ -102,10 +102,14 @@ public sealed class SkillTable
     /// &lt;motionProperty&gt; and names an attack's children rangeProperty, arrowProperty and damageProperty (skilldata: attributes on &lt;motion&gt;,
     /// &lt;range&gt;, &lt;arrow&gt;, &lt;damage&gt;); the attribute names are the same. Not mapped, and so read as 0 / none: the cooldown
     /// (level/beginCondition@cooldownTime, skilldata level@cooldown) and the weapon condition (level/beginCondition/weapon, skilldata basic/condition/weapon),
-    /// which have no recording to check the mapping against. Text that does not parse comes back unchanged.</summary>
+    /// which have no recording to check the mapping against. The per-skill files also write &lt;magicControl&gt; in every &lt;level&gt;
+    /// and never in &lt;basic&gt; (skilldata: basic/magicControl, one per skill, the skill's m_block150 that StateSkill::vfunc_4 tests,
+    /// stateskill.cpp:496-497); the first level's one is copied into a basic that has none. In the GMS2 data that is one skill,
+    /// 10600211, the same in all its levels. STILL-OPEN: the GMS2 client's own read of the per-level element is not traced.
+    /// Text that does not parse comes back unchanged.</summary>
     public static string ToSkillRows(string xml)
     {
-        if (xml.IndexOf("Property", StringComparison.Ordinal) < 0) return xml;
+        if (xml.IndexOf("Property", StringComparison.Ordinal) < 0 && xml.IndexOf("<magicControl", StringComparison.Ordinal) < 0) return xml;
         XDocument d;
         try { d = XDocument.Parse(xml); } catch { return xml; }
         ToSkillRows(d);
@@ -133,6 +137,9 @@ public sealed class SkillTable
                     break;
             }
         }
+        foreach (var basic in d.Descendants("basic").ToList())
+            if (basic.Element("magicControl") == null && basic.Parent?.Element("level")?.Element("magicControl") is { } control)
+                basic.Add(new XElement(control));
     }
 
     /// <summary>The skill id (digits) of a per-skill file name, skill/&lt;nn&gt;/&lt;id&gt;.xml; null for any other entry.</summary>
