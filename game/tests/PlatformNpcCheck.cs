@@ -21,7 +21,14 @@ namespace Ms2Godot.Tests;
 ///   (group 5, not in 0x399);
 /// - an upward ride is set at once even into a live npc's capsule;
 /// - a remote PC (the same vfunc_68) stops and passes the same way;
-/// - a blob shadow over the platform lies on its box (ground ray groups 0x389, PCBase::vfunc_93), also under a live npc.
+/// - a blob shadow over the platform lies on its box (ground ray groups 0x389, PCBase::vfunc_93), also under a live npc;
+/// - through a real cast (Player.Step, the skill state): the cast's ignoreCollisionGroups 20 reach the carried move
+///   (FUN_1417edc20 hands them to vfunc_68, stateskill.cpp:2862-2874), so it passes the live npc, and with 0 it stops;
+///   an upward ride under a cast of no move of its own makes a skill record each frame (m_bMoved: vfunc_68's bMoved
+///   compares with the position before the ride's set, kOldPos, pcbase.cpp:1765, 1813, 1863);
+/// - a magicControl cast (m_n10 0x3c) makes no vfunc_68 (stateskill.cpp:2854): the body holds its world place while the
+///   platform runs, makes no skill record past the cast's own, and the first frame after the cast catches the platform's
+///   whole move up (the stale m_posAE8 baseline, pcbase.cpp:1797-1817).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlatformNpcCheck : Node3D
@@ -29,7 +36,11 @@ public partial class PlatformNpcCheck : Node3D
     readonly Movement.NxController.FaceGrids faceGrids = new();
     readonly List<string> fails = new();
     NpcLayer npcs;
-    Player runner;
+    Player runner, caster;
+    System.Reflection.MethodInfo step, playing;
+    int casterFrame;
+    System.Action<float, Vector3, uint> casterIntegrate;
+    readonly List<(StateSync Rec, int Made)> casterSent = new();
     System.Action<float, Vector3, uint> integrate;
     int npcRow, frames, nextId = 10;
     float npcRadius;
@@ -186,6 +197,8 @@ public partial class PlatformNpcCheck : Node3D
         runner.ScriptDriven = true;
         runner.BoundsMin = new Vector3(-4000, -4000, -1000);
         runner.BoundsMax = new Vector3(4000, 4000, 2000);
+        step = typeof(Player).GetMethod("Step", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        playing = typeof(Player).GetMethod("SkillSequencePlaying", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         integrate = (System.Action<float, Vector3, uint>)System.Delegate.CreateDelegate(typeof(System.Action<float, Vector3, uint>),
             runner, typeof(Player).GetMethod("Integrate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
     }
@@ -277,12 +290,157 @@ public partial class PlatformNpcCheck : Node3D
         Check(Mathf.Abs(onBox - top - 13) < 0.5f, $"a shadow over the platform lies at y {onBox:0.0}, top {top:0.0}");
         Check(Mathf.Abs(overNpc - top - 13) < 0.5f, $"a shadow over a live npc on the platform lies at y {overNpc:0.0}, top {top:0.0}");
         r.Box.Free();
+        Place(rAhead, new Vector3(0, 0, -7500));
 
+        // h: a real cast on the ride: its ignore groups reach the carried move
+        runner.GlobalPosition = new Vector3(0, 0.5f, -3000);
+        MakeCaster();
+        r = MakeRide("ph", "1, 0, 0", "300");
+        start = G(r.Marker.Position);
+        var castAhead = AddNpc(start + dir * 120);
+        var castPassed = RideCast(r, new CastMove(0, 0, 0, 0, 0, false, false, default, 0x14), 0.2f, 900, out m, out _, out _, out bool castOn);
+        Check(castPassed.DistanceTo(m) < 0.5f && castOn, $"cast with ignore 20, live npc ahead: the PC travels {castPassed}, the platform {m} (cast on {castOn})");
+        r.Box.Free();
+        r = MakeRide("ph2", "1, 0, 0", "300");
+        var castStopped = RideCast(r, new CastMove(0, 0, 0, 0, 0, false, false, default), 0.2f, 900, out m, out _, out _, out castOn).Dot(dir);
+        Check(castStopped < 120 - reach + 1 && castStopped > 120 - reach - 5 && castOn,
+            $"cast with ignore 0, live npc ahead: the PC travels {castStopped:0.0} (stop at {120 - reach:0.0}), the platform {m.Length():0.0} (cast on {castOn})");
+        r.Box.Free();
+        Place(castAhead, new Vector3(0, 0, -8000));
+
+        // i: an upward ride under a cast with no move of its own: m_bMoved from the ride's set makes a record each frame
+        r = MakeRide("pi", "0, 0, 1", "200");
+        var rise = RideCast(r, new CastMove(0, 0, 0, 0, 0, false, false, default), 0.2f, 900, out m, out int riseRecs, out _, out castOn);
+        Check(m.Y > 190 && Mathf.Abs(rise.Y - m.Y) < 0.5f && castOn, $"upward under a cast: the PC rises {rise.Y:0.0}, the platform {m.Y:0.0} (cast on {castOn})");
+        Check(riseRecs >= 100, $"upward under a cast: {riseRecs} skill records while the platform rose, not one per frame (m_bMoved)");
+        r.Box.Free();
+
+        // j: magicControl on the moving ride: no carry while it plays, the whole move caught up after
+        r = MakeRide("pj", "1, 0, 0", "300");
+        var held = RideCast(r, new CastMove(0, 0, 0, 0, 0, false, true, default), 1f, 1200, out m, out int magicRecs, out var magic, out _);
+        Check(magic.Frames > 5 && magic.Ended, $"magic control: {magic.Frames} cast frames, ended {magic.Ended}");
+        Check(magic.Drift < 0.01f, $"magic control: the PC moved {magic.Drift:0.00} in the world while the cast played on the moving platform");
+        Check(magicRecs == 1, $"magic control: {magicRecs} skill records, not the cast's own only");
+        Check(magic.Ride > 5f && magic.CatchUp < 0.5f, $"magic control: the platform ran {magic.Ride:0.0} under the cast; the frame after it the PC is {magic.CatchUp:0.00} from its place on the platform");
+        Check(held.DistanceTo(m) < 0.5f, $"magic control: over the ride the PC travels {held}, the platform {m}");
+        r.Box.Free();
+
+        GD.Print($"platform npc check: cast ignore 20 {castPassed.Length():0.0}, cast ignore 0 stops at {castStopped:0.0}, upward cast {rise.Y:0.0} " +
+                 $"with {riseRecs} skill records; magic control: {magic.Frames} frames, world move {magic.Drift:0.00} while the platform ran " +
+                 $"{magic.Ride:0.0}, {magicRecs} skill records, off its place by {magic.CatchUp:0.00} the frame after");
         GD.Print($"platform npc check: free {free.Length():0.0}, npc beside {besideMove.Length():0.0}, live npc ahead stops at " +
                  $"{along:0.0} (contact {120 - reach:0.0}), ignore 20 {passed.Length():0.0}, dead npc {pastDead.Length():0.0}, " +
                  $"upward {up.Y:0.0}; remote free {remoteFree.Length():0.0}, stops at {remoteBlocked:0.0}, ignore 20 " +
                  $"{remotePassed.Length():0.0}; shadows at {onBox:0.0} / {overNpc:0.0} (top {top:0.0})");
         Finish();
+    }
+
+    // a PC with the body's motions, so a cast plays its sequence; its sync records go to casterSent
+    void MakeCaster()
+    {
+        var b = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), PackSet.Shared(Settings.DataDir));
+        b.TextureArchives = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Prepend(b.TextureArchives, ModelBuilder.ModelArchive));
+        var packs = PackSet.Shared(Settings.DataDir);
+        var (visual, anim, md, bodyDir) = Ms2Godot.Look.PlayerLook.Build(b, packs);
+        caster = Player.Create(visual, anim, faceGrids);
+        caster.Anims = Movement.ActionAnims.Load(packs, b, md, anim, bodyDir);
+        AddChild(caster);
+        caster.SetProcess(false);
+        caster.SetPhysicsProcess(false);
+        caster.ScriptDriven = true;
+        caster.Live = true;
+        caster.CameraYaw = 0;
+        caster.BoundsMin = new Vector3(-4000, -4000, -1000);
+        caster.BoundsMax = new Vector3(4000, 4000, 2000);
+        caster.ServerTick = () => casterFrame;
+        casterIntegrate = (System.Action<float, Vector3, uint>)System.Delegate.CreateDelegate(typeof(System.Action<float, Vector3, uint>),
+            caster, typeof(Player).GetMethod("Integrate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
+        caster.StateSyncOut += list => { foreach (var (rec, tick) in list) casterSent.Add((rec, tick)); };
+    }
+
+    void CasterFrame()
+    {
+        casterFrame++;
+        step.Invoke(caster, new object[] { (double)Dt });
+        caster.Anim.Advance(Dt);
+    }
+
+    bool CastPlays() => (bool)playing.Invoke(caster, null);
+
+    struct CastRide
+    {
+        public int Frames;       // frames the cast played
+        public bool Ended;       // it ended before the ride's 3 s
+        public float Drift;      // the PC's world move while it played
+        public float Ride;       // the platform's move while it played
+        public float CatchUp;    // the first step after the cast: how far the PC is from where it stood on the platform before it
+    }
+
+    /// <summary>The caster lands on the ride's center, then rides it 3 s through <see cref="Player"/>'s own step; the HUD's
+    /// cast (before the frame's step) comes at <paramref name="castAtMs"/>. The PC's travel, the marker's in
+    /// <paramref name="markerMove"/>, the skill records made after the cast's frame while the platform moved in
+    /// <paramref name="moveRecs"/>, and whether the cast played to the ride's end in <paramref name="castOn"/>.</summary>
+    Vector3 RideCast(Ride r, CastMove move, float speed, int castAtMs, out Vector3 markerMove, out int moveRecs, out CastRide info, out bool castOn)
+    {
+        info = default;
+        caster.Platforms = r.Markers;
+        caster.GlobalPosition = G(r.Marker.Position) + new Vector3(0, 0.5f, 0);
+        caster.FaceRotZ(90);
+        // lands: a move down makes the new box the report's entity (a body standing still makes no move, :1778-1780)
+        casterIntegrate(Dt, Vector3.Down * 2, 0);
+        for (int i = 0; i < 20; i++) CasterFrame();
+        casterSent.Clear();
+        var p0 = caster.GlobalPosition;
+        var m0 = G(r.Marker.Position);
+        int castFrame = -1;
+        Vector3 offset = default, castPos = default, castMarker = default;
+        bool wasPlaying = false, catchUpNext = false;
+        for (long ms = 0; ms <= 3000; ms += 1000 / 60)
+        {
+            // where the PC stands on the platform as the last carry left it (before the markers move this frame)
+            var standing = caster.GlobalPosition - G(r.Marker.Position);
+            Tick(r, ms);
+            if (castFrame < 0 && ms >= castAtMs)
+            {
+                offset = standing;
+                castPos = caster.GlobalPosition;
+                castMarker = G(r.Marker.Position);
+                if (!caster.PlaySkillSequence("attack_01_a", speed, move, 90f)) { Check(false, "the caster has no attack_01_a"); break; }
+                castFrame = casterFrame + 1;
+                wasPlaying = true;
+            }
+            CasterFrame();
+            if (catchUpNext)
+            {
+                catchUpNext = false;
+                info.CatchUp = (caster.GlobalPosition - G(r.Marker.Position)).DistanceTo(offset);
+            }
+            if (wasPlaying && CastPlays())
+            {
+                info.Frames++;
+                info.Drift = Mathf.Max(info.Drift, caster.GlobalPosition.DistanceTo(castPos));
+                info.Ride = G(r.Marker.Position).DistanceTo(castMarker);
+            }
+            else if (wasPlaying)
+            {
+                wasPlaying = false;
+                info.Ended = true;
+                // the sequence ends in this frame's animation advance, after its step: the next step is the first
+                // outside the skill state, the first vfunc_68 after the cast
+                catchUpNext = true;
+            }
+        }
+        castOn = wasPlaying;
+        markerMove = G(r.Marker.Position) - m0;
+        moveRecs = 0;
+        int last = -1;
+        foreach (var (rec, made) in casterSent)
+            if (rec.State == 0x10 && made >= castFrame && made != last) { moveRecs++; last = made; }
+        var d = caster.GlobalPosition - p0;
+        // the cast's end lets the PC stand idle on the ride; the rest of the ride carries it as before
+        for (int i = 0; i < 1200 && CastPlays(); i++) CasterFrame();
+        Check(!CastPlays(), "the caster's cast ends before the next ride");
+        return new Vector3(d.X, markerMove.Y != 0 ? d.Y : 0, d.Z);
     }
 
     float ShadowOver(Vector3 at)
