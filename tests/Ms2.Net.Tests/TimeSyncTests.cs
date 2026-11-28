@@ -18,28 +18,32 @@ public class TimeSyncTests {
 
     [Test]
     public void ServerTickFollowsTheTickTheServerSent() {
-        var s = new ClientSession(new MapleChannel(new MemoryStream()));
+        long now = 1234;
+        var s = new ClientSession(new MapleChannel(new MemoryStream())) { Clock = () => now };
         Assert.That(s.HasServerTick, Is.False);
+        Assert.That(s.ServerTick, Is.EqualTo(1234), "before a sync: the elapsed time");
         Assert.That(s.ApplyTimeSync(Body(1, 5_000_000)), Is.True, "cmd 1 asks for a request back");
         Assert.That(s.HasServerTick);
-        Assert.That(s.ServerTick, Is.InRange(5_000_000, 5_000_000 + 200));
-        Thread.Sleep(60);
-        Assert.That(s.ServerTick - 5_000_000, Is.GreaterThanOrEqualTo(55));
+        Assert.That(s.ServerTick, Is.EqualTo(5_000_000));
+        now += 60;
+        Assert.That(s.ServerTick, Is.EqualTo(5_000_060));
     }
 
     [Test]
     public void ServerTimeFollowsTheTimeTheServerSent() {
-        var s = new ClientSession(new MapleChannel(new MemoryStream()));
-        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        Assert.That(s.ServerTime, Is.InRange(now, now + 2), "before a sync: the local time");
+        long now = 1_700_000_000;
+        var s = new ClientSession(new MapleChannel(new MemoryStream())) { UnixClock = () => now };
+        Assert.That(s.ServerTime, Is.EqualTo(now), "before a sync: the local time");
         var w = new ByteWriter();
         w.WriteByte(1); w.WriteInt(0); w.WriteLong(1_000_000_000); w.WriteInt(0); w.WriteByte(0);
         s.ApplyTimeSync(new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()));
-        Assert.That(s.ServerTime, Is.InRange(1_000_000_000L, 1_000_000_002L));
+        Assert.That(s.ServerTime, Is.EqualTo(1_000_000_000L));
+        now += 30;
+        Assert.That(s.ServerTime, Is.EqualTo(1_000_000_030L), "it runs on with the local clock");
         w = new ByteWriter();
         w.WriteByte(2);
         s.ApplyTimeSync(new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()));
-        Assert.That(s.ServerTime, Is.InRange(1_000_000_000L, 1_000_000_002L), "kind 2 sets no base");
+        Assert.That(s.ServerTime, Is.EqualTo(1_000_000_030L), "kind 2 sets no base");
     }
 
     [Test]

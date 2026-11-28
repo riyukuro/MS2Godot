@@ -75,6 +75,7 @@ public class MpegFrameRunTests
         long headBytes = (long)Math.Ceiling(HeadSeconds * 44100 / 1152 + 1) * 1152 * 2 * 2;
 
         double full = double.MaxValue, headMs = double.MaxValue, restMs = double.MaxValue;
+        int headSamples = 0, samples = 0;
         for (int i = 0; i < 3; i++)
         {
             var sw = Stopwatch.StartNew();
@@ -84,6 +85,7 @@ public class MpegFrameRunTests
             var r = MpegFrameRun.Open(mp3);
             r.Head((int)(HeadSeconds * r.Rate));
             headMs = Math.Min(headMs, sw.Elapsed.TotalMilliseconds);
+            headSamples = r.Written; samples = r.SampleCount;
             sw.Restart();
             r.Whole();
             restMs = Math.Min(restMs, sw.Elapsed.TotalMilliseconds);
@@ -93,6 +95,7 @@ public class MpegFrameRunTests
 
         Assert.That(before, Is.GreaterThanOrEqualTo(2 * pcmBytes), "before: the short[] and its byte[] copy");
         Assert.That(now, Is.LessThan(pcmBytes + headBytes + 256 * 1024), "now: one PCM buffer and the head's copy");
-        Assert.That(headMs, Is.LessThan(full / 5), "the head is a small part of the decode");
+        // the work, not the machine's time (the times above are printed only): the head decodes a fifth of the frames or fewer
+        Assert.That(headSamples, Is.GreaterThan(0).And.LessThan(samples / 5), "the head is a small part of the decode");
     }
 }

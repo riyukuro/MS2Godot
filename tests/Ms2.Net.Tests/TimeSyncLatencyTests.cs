@@ -45,12 +45,13 @@ public class TimeSyncLatencyTests {
 
     [Test]
     public void ACommandZeroAnswerGivesTheRequestsRoundTripAndCommandOneResetsIt() {
-        var s = new ClientSession(new MapleChannel(new MemoryStream()));
-        Thread.Sleep(5);                                 // a request sent at tick 0 counts as never sent, as in the client
+        long now = 0;
+        var s = new ClientSession(new MapleChannel(new MemoryStream())) { Clock = () => now };
+        now = 5;                                         // a request sent at tick 0 counts as never sent, as in the client
         var req = s.NextTimeSyncRequest();
-        Thread.Sleep(40);
+        now = 45;
         Assert.That(s.ApplyTimeSync(Sync(0, req.Sequence)), Is.False);
-        Assert.That(s.Latency.Average, Is.InRange(35, 2000));
+        Assert.That(s.Latency.Average, Is.EqualTo(40));
         Assert.That(s.NextTimeSyncRequest().Sequence, Is.EqualTo(req.Sequence + 1));
         Assert.That(s.ApplyTimeSync(Sync(1, 0)), Is.True);
         Assert.That(s.Latency.Average, Is.EqualTo(0));

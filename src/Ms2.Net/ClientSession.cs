@@ -29,7 +29,17 @@ public sealed class ClientSession {
     /// <summary>The reconnection manager (TSingleton CReconnectionManagerCli) this connection reports to; null where no reconnect is wanted (login connections, tests).</summary>
     public ReconnectionManager Manager { get; set; }
     /// <summary>CMainSystem::GetElapsedTime: milliseconds since this client started (the second tick of UserSync).</summary>
-    public int ElapsedMs => (int) clock.ElapsedMilliseconds;
+    public int ElapsedMs => (int) (Clock != null ? Clock() : clock.ElapsedMilliseconds);
+
+    /// <summary>The millisecond clock <see cref="ElapsedMs"/> reads; null (the default) is the time since this session was made.
+    /// Tests set their own so a round trip or a tick does not depend on how long the machine took.</summary>
+    public Func<long> Clock { get; init; }
+
+    /// <summary>time(): the local clock in seconds since 1970 the server time is kept against; null (the default) is the system
+    /// clock.</summary>
+    public Func<long> UnixClock { get; init; }
+
+    long UnixNow => UnixClock != null ? UnixClock() : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
     int serverTickBase, localTickBase, timeSyncSeq;
     /// <summary>True once the server has sent a time sync (SetServerTickBase has been called).</summary>
@@ -51,7 +61,7 @@ public sealed class ClientSession {
     /// seconds since 1970. SyncServerTime (mainsystem.cpp:398) sets the bases from the server time of a time sync of kind 0
     /// or 1 and the local time() then (networkservice.cpp:767, 777). Quest periods, schedules and resets read it.
     /// </summary>
-    public long ServerTime => DateTimeOffset.UtcNow.ToUnixTimeSeconds() + Interlocked.Read(ref serverTimeOffset);
+    public long ServerTime => UnixNow + Interlocked.Read(ref serverTimeOffset);
 
     /// <summary>
     /// m_tA0 (CMainSystem::FUN_141473530, mainsystem.cpp:360): the time a command 3 time sync sets. CMainSystem::FUN_141473560 counts down
@@ -98,7 +108,7 @@ public sealed class ClientSession {
                 int zone = r.ReadInt(); byte flag = r.ReadByte();
                 if (cmd == 0) Latency.Received((uint)r.ReadInt(), (uint)ElapsedMs);   // the request this answers: its round trip
                 else Latency.Reset();                     // SetServerTickBase(time, 0, 0, 0)
-                Interlocked.Exchange(ref serverTimeOffset, serverTime - DateTimeOffset.UtcNow.ToUnixTimeSeconds());   // SyncServerTime
+                Interlocked.Exchange(ref serverTimeOffset, serverTime - UnixNow);   // SyncServerTime
                 MsTime.SetTimeZone(zone, flag);           // CMsTime::SetTimeZone(zone, flag) (networkservice.cpp:756-779)
                 serverTickBase = time; localTickBase = ElapsedMs; hasServerTick = true;   // volatile write publishes the bases
                 return cmd == 1;

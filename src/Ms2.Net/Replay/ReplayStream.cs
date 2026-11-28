@@ -33,6 +33,12 @@ public sealed class ReplayStream : Stream {
 
     readonly byte[] helloFrame;
 
+    /// <summary>Seconds since the playback started; null (the default) is a stopwatch started with the stream. Tests set their
+    /// own with <see cref="Delay"/> so the pacing is checked without waiting.</summary>
+    public Func<double> Clock { get; init; }
+    /// <summary>Waits until a packet is due; null (the default) is Task.Delay.</summary>
+    public Func<TimeSpan, CancellationToken, Task> Delay { get; init; }
+
     /// <param name="speed">1 = recorded pace, 2 = twice as fast; infinity = no waiting at all.</param>
     /// <param name="startOffsetSeconds">Packets earlier than this are delivered without waiting (fast forward to the interesting part).</param>
     public ReplayStream(MsbFile file, double speed = 1, double startOffsetSeconds = 0, uint siv = 0x3A5C91E7, uint riv = 0x1B2D4F63) {
@@ -58,10 +64,10 @@ public sealed class ReplayStream : Stream {
             if (next >= timeline.Count) return 0;
             var p = timeline[next++];
             if (!double.IsPositiveInfinity(speed)) {
-                double wait = DueSeconds(p) / speed - clock.Elapsed.TotalSeconds;
-                if (wait > 0) await Task.Delay(TimeSpan.FromSeconds(wait), ct);
+                double wait = DueSeconds(p) / speed - (Clock != null ? Clock() : clock.Elapsed.TotalSeconds);
+                if (wait > 0) await (Delay ?? Task.Delay)(TimeSpan.FromSeconds(wait), ct);
             }
-                PlayedSeconds = (p.Ticks - t0) / 1e7;
+            PlayedSeconds = (p.Ticks - t0) / 1e7;
             if (!p.ServerToClient) { ClientPacket?.Invoke(p); continue; }
             var w = new ByteWriter();
             w.WriteShort((short) p.Opcode);

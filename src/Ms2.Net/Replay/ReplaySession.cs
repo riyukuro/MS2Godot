@@ -12,10 +12,13 @@ public sealed class ReplaySession {
     public Exception Error { get; private set; }
     public string Path { get; }
 
-    public ReplaySession(MsbFile file, double speed = 1, double startOffsetSeconds = 0, Func<int, NpcLayout> npcLayout = null) {
+    /// <param name="clock">Seconds since the playback started: <see cref="ReplayStream.Clock"/> (null: a stopwatch).</param>
+    /// <param name="delay">The wait for a packet's time: <see cref="ReplayStream.Delay"/> (null: Task.Delay).</param>
+    public ReplaySession(MsbFile file, double speed = 1, double startOffsetSeconds = 0, Func<int, NpcLayout> npcLayout = null,
+        Func<double> clock = null, Func<TimeSpan, CancellationToken, Task> delay = null) {
         if (npcLayout != null) Tracker.NpcLayoutOf = npcLayout;
         Path = file.Path;
-        Stream = new ReplayStream(file, speed, startOffsetSeconds);
+        Stream = new ReplayStream(file, speed, startOffsetSeconds) { Clock = clock, Delay = delay };
         Session = new ClientSession(new MapleChannel(Stream));
         Stream.ClientPacket += p => { Tracker.Time = Stream.PlayedSeconds; Tracker.Outbound(p); };
         Session.PacketReceived += p => { Tracker.Time = Stream.PlayedSeconds; Tracker.Inbound(p); };
