@@ -1269,7 +1269,9 @@ public partial class Player : CharacterBody3D
             case MoveState.Ladder:
                 switch (lsub)
                 {
-                    case Ladder.Idle: PlayAct(Act.LadderIdle); break;
+                    // StateLadder::vfunc_9 at 0x2a (stateladder.cpp:271-274): the idle, and both hands start over. A held key
+                    // never shows Idle here: the next cycle starts in the same update (:223-239)
+                    case Ladder.Idle: PlayAct(Act.LadderIdle); upFlip = downFlip = false; break;
                     case Ladder.TakeUp: PlayAct(Act.LadderUpTake); break;
                     case Ladder.TakeDown: PlayAct(Act.LadderDownTake); break;
                 }

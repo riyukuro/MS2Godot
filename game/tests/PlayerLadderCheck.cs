@@ -258,6 +258,35 @@ public partial class PlayerLadderCheck : Node3D
         Top("overlap at the landing", TopOverlap, "Idle", false);
         Top("cube at the top", TopLand, "", true);
         FlagOffBelowTop();
+        HandsStartOver();
+    }
+
+    static readonly FieldInfo UpFlipField = typeof(Player).GetField("upFlip", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    /// <summary>
+    /// The hands: each up cycle's EndOfSequence flips m_bUpFlip (stateladder.cpp:327-335); with the key held the next cycle
+    /// starts in the same update, so the hands alternate. Once the idle plays (vfunc_9 at 0x2a, :271-274) both flips reset, and
+    /// the next press starts with the right hand (0xe, :279-283) wherever the pc stopped.
+    /// </summary>
+    void HandsStartOver()
+    {
+        Steps(30);
+        Take(OverNothing, TopSegments);
+        Steps(15);
+        pc.Input2 = new Vector2(0, 1);
+        bool sawLeft = false;
+        for (int i = 0; i < 90; i++) { Steps(1); sawLeft |= (bool)UpFlipField.GetValue(pc); }
+        pc.Input2 = Vector2.Zero;
+        for (int i = 0; i < 120 && SubField.GetValue(pc).ToString() != "Idle"; i++) Steps(1);
+        Steps(5);
+        bool flipAfter = (bool)UpFlipField.GetValue(pc);
+        string sub = SubField.GetValue(pc).ToString();
+        GD.Print($"player ladder: hands: left hand seen while held {sawLeft}, after the idle {pc.State} sub {sub} up flip {flipAfter}");
+        Expect(sawLeft, "hands: the up key held never reached the left hand cycle");
+        Expect(pc.State == Player.MoveState.Ladder && sub == "Idle" && !flipAfter, $"hands: after the idle {pc.State} sub {sub} up flip {flipAfter}, want Ladder Idle with the flip reset");
+        pc.GlobalPosition = new Vector3(0, 5, 0);
+        pc.EnterIdleOrFall(true);
+        Steps(60);
     }
 
     /// <summary>
