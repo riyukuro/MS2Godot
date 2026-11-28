@@ -100,6 +100,7 @@ public sealed partial class RemoteLayer : Node3D
     readonly Dictionary<byte, (ModelData md, ActionAnims anims, AnimationLibrary lib)> bodies = new();
     float gravity;
     GroundEffectTable groundTable;
+    readonly List<string> groundFiles = new();
     World.GroundEffects groundFx;
     readonly Random groundRng = new();
     readonly long selfCharacter;
@@ -940,7 +941,8 @@ public sealed partial class RemoteLayer : Node3D
     {
         groundTable ??= new GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch { return null; } });
         if (groundFx == null) AddChild(groundFx = new World.GroundEffects(packs, builder) { CasterKind = 3 });   // another PC's
-        foreach (var f in groundTable.PickFiles(ground, action, groundRng))
+        groundTable.PickFiles(ground, action, groundRng, groundFiles);   // into a kept list: a step allocates nothing
+        foreach (var f in groundFiles)
         {
             groundFx.Play(f, at, yaw);
             if (FieldAudio.Instance is { } audio)

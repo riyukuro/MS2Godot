@@ -56,13 +56,20 @@ public partial class GroundEffects : Node3D
         }
     }
 
+    // the scenes by the part's path as written, so a step makes no entry string; one scene per entry
+    readonly Dictionary<string, EffectScene> byPath = new(StringComparer.Ordinal);
+
     EffectScene Scene(string nifPath)
     {
+        if (byPath.TryGetValue(nifPath, out var sc)) return sc;
         string entry = nifPath.Replace('\\', '/').ToLowerInvariant();
-        if (scenes.TryGetValue(entry, out var sc)) return sc;
-        sc = null;
-        try { if (packs.Exists(EffectArchive, entry)) sc = EffectScene.Load(NifFile.Load(builder.Spec, packs.Read(EffectArchive, entry))); }
-        catch (Exception ex) { GD.PushWarning($"ground effect {entry}: {ex.Message}"); }
-        return scenes[entry] = sc;
+        if (!scenes.TryGetValue(entry, out sc))
+        {
+            sc = null;
+            try { if (packs.Exists(EffectArchive, entry)) sc = EffectScene.Load(NifFile.Load(builder.Spec, packs.Read(EffectArchive, entry))); }
+            catch (Exception ex) { GD.PushWarning($"ground effect {entry}: {ex.Message}"); }
+            scenes[entry] = sc;
+        }
+        return byPath[nifPath] = sc;
     }
 }

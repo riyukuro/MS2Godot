@@ -335,7 +335,7 @@ public partial class Player : CharacterBody3D
         float dt = (float)Math.Min(delta, MaxStepDt);
         gameTime += dt;
         lastStepDt = dt;
-        FaceTextKeys();                // the body's emo_ keys (PCBase::TextKeyEvent)
+        BodyTextKeys();                // the body's step and emo_ keys (PCBase::TextKeyEvent)
         FaceEmotion?.Tick(FaceMs);     // PCBase::vfunc_53 ticks the face (FUN_14166f940) before the states
         if (!ScriptDriven)
         {
@@ -555,6 +555,7 @@ public partial class Player : CharacterBody3D
         TickBlendHold(dt);
         UpdateWeaponStance();
         UpdateAnimation();
+        SwimEffectsFrame();                              // StateSwim's and StateIdle's kept swim effects (PlayerSwimEffects)
 
         StateSync(dt);                                   // the state sync and, offline, the server's out-of-bounds return
         PoseRideBox();
@@ -1235,8 +1236,9 @@ public partial class Player : CharacterBody3D
                 // in battle stance on land, IDLE (Idle_A) otherwise
                 // StateIdle::vfunc_9 (stateidle.cpp:320-334): on land, cube mode 1 takes substate 9 (UGC_CRAFT_IDLE,
                 // FUN_1417ced70) and a held lift substate 8 (CRAFT_IDLE, FUN_1417ceca0), before the battle stance
-                PlayAct(OnWater ? Act.WaterIdle : Craft.CubeMode1 ? Act.UgcCraftIdle : Craft.HoldsLift ? Act.CraftIdle
+                bool idlePlayed = PlayAct(OnWater ? Act.WaterIdle : Craft.CubeMode1 ? Act.UgcCraftIdle : Craft.HoldsLift ? Act.CraftIdle
                     : InBattle ? Act.BattleIdle : Act.Idle);
+                swimActPlayed = idlePlayed && OnWater;
                 break;
             case MoveState.Walk:
             {
@@ -1247,7 +1249,7 @@ public partial class Player : CharacterBody3D
                 break;
             }
             case MoveState.Swim:
-                PlayAct(Act.WaterSwim);
+                swimActPlayed = PlayAct(Act.WaterSwim);
                 break;
             case MoveState.Jump:
             {
@@ -1294,12 +1296,16 @@ public partial class Player : CharacterBody3D
     /// <summary>StateLand::vfunc_9 (stateland.cpp:137-147): CRAFT_JUMP_LAND in cube mode with the carried model, else JUMP_LAND.</summary>
     Act LandAct => Craft.Carries ? Act.CraftJumpLand : Act.JumpLand;
 
-    void PlayAct(Act a, float speed = 1f, bool restart = false)
+    /// <summary>Plays the action's sequence; true when it started (CAnimationManager::PlayAnimation's result: false for the
+    /// sequence already playing, animationmanager.cpp:238-290).</summary>
+    bool PlayAct(Act a, float speed = 1f, bool restart = false)
     {
-        if (SkillSequencePlaying()) return;   // the own cast's motion plays to its end (PlayerSkill)
+        if (SkillSequencePlaying()) return false;   // the own cast's motion plays to its end (PlayerSkill)
         var name = Anims?.Name(a, WeaponPrefix);
-        if (name == null || (name == CurrentAnim && !restart)) return;   // HasAnimation(string) makes a StringName per call: ask only on a change
-        if (Anim.HasAnimation(name)) PlaySequence(name, speed, restart);
+        if (name == null || (name == CurrentAnim && !restart)) return false;   // HasAnimation(string) makes a StringName per call: ask only on a change
+        if (!Anim.HasAnimation(name)) return false;
+        PlaySequence(name, speed, restart);
+        return true;
     }
 
     // a BLEND transition's destination stays on its first frame until the blend ends: the time left, and the rate it then plays at

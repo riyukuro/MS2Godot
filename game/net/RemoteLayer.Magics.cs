@@ -200,6 +200,32 @@ public sealed partial class RemoteLayer
             r.Pc.JobGroup, false, Ms2.Audio.SoundMusicEffectState.CasterOtherPc, r.Visual.GlobalPosition, npcs.Viewer?.Invoke());   // GetObjectKind 3 (effectservice.cpp:1381)
         st.StopEffect = FxTrace ? h => { GD.Print($"fx: remote stop {h} at {Time.GetTicksMsec()}"); StopKeptEffect(h); } : StopKeptEffect;
         st.ReleaseEffect = FxTrace ? h => { GD.Print($"fx: remote release {h} at {Time.GetTicksMsec()}"); ReleaseStateEffect(h); } : ReleaseStateEffect;
+        // StateSwim's and StateIdle's kept swim effects, for any PC (FUN_1417b8370): PC::GetSwimEffectName of that PC (its
+        // swim gem, else its gender's tube) at it (SetActor), with no sight test (stateswim.cpp:330-334, stateidle.cpp:690-694)
+        st.SwimTubes.Start = a => SpawnSwimEffect(r, a);
+        st.SwimTubes.Stop = StopKeptEffect;
+        st.SwimTubes.Scope = () => KeptEffectScope;
+    }
+
+    /// <summary>The live run's count of the kept swim effects started on other PCs, and the last name (for the checks).</summary>
+    internal int RemoteSwimEffects;
+    internal string LastRemoteSwimEffect;
+
+    int SpawnSwimEffect(Remote r, int action)
+    {
+        string name = Ms2.Ui.SwimGems.EffectName(action, LiveSession.Instance?.SwimGemOf(r.ObjectId), r.Gender);
+        if (string.IsNullOrEmpty(name) || r.Visual == null) return 0;
+        RemoteSwimEffects++;
+        LastRemoteSwimEffect = name;
+        int h = SpawnKeptEffect(name, r.Visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
+        if (FxTrace) GD.Print($"fx: remote swim {name} -> {h} at {Time.GetTicksMsec()}");
+        return h;
+    }
+
+    /// <summary>A swim gem put on another PC of the field: its current state's vfunc_29 (OnBadgeEquip mode 0).</summary>
+    public void SwimGemEquipped(int objectId)
+    {
+        if (users.TryGetValue(objectId, out var r) && r.Pc != null) r.Pc.States.SwimGemEquipped();
     }
 
     /// <summary>A kept effect on an actor (FUN_1411a49c0, SetActor): its id, 0 when it did not spawn. <paramref name="noCull"/>

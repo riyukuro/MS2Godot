@@ -76,7 +76,7 @@ public partial class GroundMaterialCheck : Node3D
 
     string Land(Vector3 at)
     {
-        var steps = new FootstepSounds(null, new GroundEffectTable(_ => null), body, null);
+        var steps = new FootstepSounds(null, new GroundEffectTable(_ => null), body);
         AddChild(steps);
         int effects = 0;
         steps.EffectFile = _ => effects++;

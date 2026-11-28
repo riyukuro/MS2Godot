@@ -676,6 +676,7 @@ public sealed partial class RemotePc : IRemotePc
     /// releases its actor (FUN_1417082c0, ridee.cpp:407), so a sweep later in the same frame does not meet it.</summary>
     public void Free()
     {
+        States.SwimTubes.Free();                      // ~StateSwim, ~StateIdle: the kept swim effects stop
         Anim.AnimationFinished -= OnAnimationFinished;
         if (RideBox != null)
         {

@@ -49,13 +49,8 @@ public partial class AudioProbe : Node
         GD.Print($"audio probe: {audio.Ambient.Count} ambient players");
         var body = new CharacterBody3D { Name = "Probe" };
         AddChild(body);
-        var anim = new AnimationPlayer();
-        body.AddChild(anim);
-        var lib = new AnimationLibrary();
-        lib.AddAnimation("run", new Animation { Length = 0.6f, LoopMode = Animation.LoopModeEnum.Linear });
-        anim.AddAnimationLibrary("", lib);
         var table = new Ms2.Audio.GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch { return null; } });
-        foot = new FootstepSounds(audio.Library, table, body, anim) { OnFloor = () => true };
+        foot = new FootstepSounds(audio.Library, table, body);
         AddChild(foot);
         // stand on the first grass cube and on the first rock cube
         foreach (var kind in new[] { "grass", "rock" })
@@ -74,22 +69,15 @@ public partial class AudioProbe : Node
         }
         foot.Land();
         GD.Print($"audio probe: land on {foot.LastGround}");
-        // the cadence: run animation, velocity set, 1.3 s of frames
-        body.GlobalPosition = Vector3.Zero;
-        body.Velocity = new Vector3(350, 0, 0);
-        anim.Play("run");
-        cadenceFrom = foot.Steps;
     }
 
     FootstepSounds foot;
-    int cadenceFrom;
 
     public override void _Process(double delta)
     {
         if (audio == null) return;
         t += delta;
         if (t < wait) return;
-        GD.Print($"audio probe: cadence steps in the run animation over {t:F1} s: {foot.Steps - cadenceFrom} (last action {foot.LastAction})");
         GD.Print($"audio probe: after {t:F1} s music playing={audio.MusicPlaying} position={audio.MusicPosition:F2} s");
         GetTree().Quit(audio.MusicPlaying ? 0 : 1);
     }

@@ -238,6 +238,8 @@ public sealed class RemotePcStates
     public int Prev { get; private set; }
     /// <summary>The current state's m_n10.</summary>
     public int Sub => subs[Cur];
+    /// <summary>StateSwim m_nEffect and StateIdle m_nSoundIdle, the kept swim effects (SwimEffects).</summary>
+    public SwimEffects SwimTubes { get; } = new();
     /// <summary>GameObject m_pos98: the move buffer direction (x left, y forward).</summary>
     public Vector2 MoveInput { get; private set; }
     /// <summary>PCBase m_posBF4 / m_unk_c00: the sender's camera Euler rotation and camera mode, for vfunc_67.</summary>
@@ -900,6 +902,9 @@ public sealed class RemotePcStates
         : Cur == StateCoupleEmotion ? subs[StateCoupleEmotion] != r.Sub    // StateCoupleEmotion::vfunc_28 @0x140b81f70
         : Cur == StateEmotion && (!emotionData || emotionId != r.SkillId);
 
+    /// <summary>A swim gem put on this PC: the current state's vfunc_29 (SwimEffects.SwimGemEquipped).</summary>
+    public void SwimGemEquipped() => SwimTubes.SwimGemEquipped(Cur, subs[Cur]);
+
     /// <summary>
     /// CStateManager::ChangeState (@0x1417dafa0, statemanager.cpp:300-325): an unregistered id is ignored; the same state
     /// unforced only takes the sub (State::vfunc_25: if (n) vfunc_2(n)); else the old state's vfunc_5, the sub, then the new
@@ -1143,7 +1148,8 @@ public sealed class RemotePcStates
                 pc.AnimSpeed = 1f;
                 subs[s] = 1;
                 if (pc.OnWater) subs[s] = 7;
-                // STILL-OPEN: the water idle sound (StartIdleSound) and FUN_14166f8f0(0, 1)
+                SwimTubes.IdleEntered(pc.OnWater);            // stateidle.cpp:177-183
+                // STILL-OPEN: FUN_14166f8f0(0, 1)
                 break;
             case StateWalk:
                 // StateWalk::vfunc_4 (@0x1417ff800, statewalk.cpp:101-154)
@@ -1197,6 +1203,7 @@ public sealed class RemotePcStates
                 pc.AnimSpeed = pc.Gait(EffectiveSpeed, pc.RunSpeed, pc.WalkSpeed, out _);
                 subs[s] = 0x84;
                 Speed = pc.WaterRunner ? pc.RowRunSpeed : pc.SwimSpeed;
+                SwimTubes.SwimEntered();                      // stateswim.cpp:93
                 break;
             case StateEmotion:
                 pc.AnimSpeed = 1f;                            // State::vfunc_4 -> State::vfunc_10
@@ -1230,6 +1237,10 @@ public sealed class RemotePcStates
                 break;
             case StateSwim:
                 Speed = pc.RunSpeed;                          // StateSwim::vfunc_5 (stateswim.cpp:132-138)
+                SwimTubes.SwimLeft();
+                break;
+            case StateIdle:
+                SwimTubes.IdleLeft();                         // StateIdle::vfunc_5 (stateidle.cpp:202)
                 break;
             case StateDead:
                 DeadLeft?.Invoke();                           // StateDead::vfunc_5
@@ -1412,10 +1423,12 @@ public sealed class RemotePcStates
                 // StateSwim::vfunc_9 (@0x1417fac90, stateswim.cpp:228-263), no ridee: StateSwim::vfunc_10
                 // (@0x1417fafb0, stateswim.cpp:266-270) sets m_f938 and PlayAnimation passes FUN_1416713c0().
                 // STILL-OPEN: the costume's swim name (PC::GetSwimAnimName).
+                // A sequence started again restarts the run effect (stateswim.cpp:259-260) on that path only.
                 if (!pc.IsAction(ActWaterSwim))
                 {
                     pc.AnimSpeed = pc.Gait(EffectiveSpeed, pc.SwimSpeed, pc.WalkSpeed, out _);
                     pc.PlayAction(ActWaterSwim, pc.AnimSpeed, false);
+                    if (!pc.WaterRunner) SwimTubes.SwimPlayed(true);
                 }
                 break;
         }
@@ -1431,6 +1444,7 @@ public sealed class RemotePcStates
     void IdleFrame()
     {
         if (!pc.OnWater && pc.InAirFor(0)) { ChangeState(StateFall); return; }
+        if (SwimTubes.IdleSubLeft(subs[StateIdle])) return;          // stateidle.cpp:344-348
         switch (subs[StateIdle])
         {
             case 1:
@@ -1441,8 +1455,12 @@ public sealed class RemotePcStates
             }
             case 7:
                 // PlayBoreWaitAnimation (stateidle.cpp:573-597). STILL-OPEN: PC::GetSwimAnimName's costume name.
-                if (!pc.IsAction(ActWaterIdle)) pc.PlayAction(ActWaterIdle, pc.AnimSpeed, false);
+            {
+                bool played = !pc.IsAction(ActWaterIdle);
+                if (played) pc.PlayAction(ActWaterIdle, pc.AnimSpeed, false);
+                SwimTubes.WaterIdlePlayed(played);                       // stateidle.cpp:592-596
                 break;
+            }
             case 6:
                 if (!pc.IsAction(ActTalkIdle)) pc.PlayAction(ActTalkIdle, pc.AnimSpeed, false);   // FUN_1417ce9f0 (stateidle.cpp:555-561)
                 break;

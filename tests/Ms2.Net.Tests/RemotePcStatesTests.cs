@@ -1580,4 +1580,81 @@ public class RemotePcStatesTests {
         Assert.That(e.Played, Is.EqualTo(new[] { ("Emotion_Hello_Idle_A", true) }));
         Assert.That(e.Faces, Is.EqualTo(new[] { "hello" }));
     }
+    [Test] public void RemoteSwimKeepsTheClientsSwimEffects() {
+        // StateIdle m_nSoundIdle (PC::GetSwimEffectName 0x30) and StateSwim m_nEffect (0x31): StateIdle::vfunc_4 on water
+        // starts one (stateidle.cpp:177-183), PlayBoreWaitAnimation starting the water idle again stops it and starts one
+        // (:592-596), a sub other than 7 stops it (:344-348), vfunc_5 stops it (:202); StateSwim::vfunc_4 starts the run one
+        // (stateswim.cpp:93), the swim sequence started again restarts it (:259-260), vfunc_5 stops it (:137)
+        var b = new Body { WaterFromX = 50 };
+        var sm = new RemotePcStates(b);
+        var log = new List<string>();
+        int next = 0;
+        sm.SwimTubes.Start = a => { log.Add($"start {a:x} #{next + 1}"); return ++next; };
+        sm.SwimTubes.Stop = id => log.Add($"stop #{id}");
+        b.Position = new Vector3(100, 0, 300);
+        sm.Push(Rec(2, 0x18, b.Position, new Vector2(0, 1), 0f, cam: new Vector3(57, 90, 0)));
+        for (int i = 0; i < 120; i++) sm.Update(1 / 60f);
+        Assert.That((sm.Cur, sm.Sub), Is.EqualTo((RemotePcStates.StateIdle, 7)));
+        Assert.That(log, Is.EqualTo(new[] { "start 30 #1", "stop #1", "start 30 #2" }));
+        Assert.That(sm.SwimTubes.IdleEffect, Is.EqualTo(2));
+        log.Clear();
+        sm.ChangeState(RemotePcStates.StateSwim);
+        Run(sm, 0.2f);
+        Assert.That(log, Is.EqualTo(new[] { "stop #2", "start 31 #3", "stop #3", "start 31 #4" }));
+        Assert.That((sm.SwimTubes.RunEffect, sm.SwimTubes.IdleEffect), Is.EqualTo((4, 0)));
+        log.Clear();
+        sm.SwimGemEquipped();                                        // StateSwim::vfunc_29 (stateswim.cpp:291-300)
+        Assert.That(log, Is.EqualTo(new[] { "stop #4", "start 31 #5" }));
+        log.Clear();
+        sm.ChangeState(RemotePcStates.StateIdle);
+        Run(sm, 0.2f);
+        Assert.That(log, Is.EqualTo(new[] { "stop #5", "start 30 #6", "stop #6", "start 30 #7" }));
+        log.Clear();
+        sm.SwimGemEquipped();                                        // StateIdle::vfunc_29 in sub 7 (stateidle.cpp:736-746)
+        Run(sm, 1 / 60f);
+        Assert.That(log, Is.EqualTo(new[] { "stop #7", "start 30 #8" }));
+        log.Clear();
+        sm.ChangeState(RemotePcStates.StateWalk);
+        Assert.That(log, Is.EqualTo(new[] { "stop #8" }));
+        Assert.That((sm.SwimTubes.Started, sm.SwimTubes.Stopped), Is.EqualTo((8, 8)));
+    }
+
+    [Test] public void RemoteIdleOffTheWaterStopsTheWaterIdleEffect() {
+        // StateIdle::vfunc_9 (stateidle.cpp:344-348): a sub other than 7 with the effect running stops it and ends the frame
+        var b = new Body { WaterFromX = 50 };
+        var sm = new RemotePcStates(b);
+        var log = new List<string>();
+        int next = 0;
+        sm.SwimTubes.Start = a => { log.Add($"start {a:x}"); return ++next; };
+        sm.SwimTubes.Stop = id => log.Add($"stop #{id}");
+        b.Position = new Vector3(100, 0, 300);
+        sm.Push(Rec(2, 0x18, b.Position, new Vector2(0, 1), 0f, cam: new Vector3(57, 90, 0)));
+        for (int i = 0; i < 120; i++) sm.Update(1 / 60f);
+        Assert.That(sm.SwimTubes.IdleEffect, Is.Not.Zero);
+        log.Clear();
+        sm.ChangeState(RemotePcStates.StateIdle, 1);
+        Run(sm, 0.1f);
+        Assert.That(log, Is.EqualTo(new[] { "stop #2" }));
+        Assert.That(sm.SwimTubes.IdleEffect, Is.Zero);
+    }
+
+    [Test] public void RemoteFreedStopsItsSwimEffects() {
+        // ~StateSwim (stateswim.cpp:85) and ~StateIdle (stateidle.cpp:162); an id of an old field scope is dropped unstopped
+        var b = new Body { WaterFromX = -1000 };
+        var sm = new RemotePcStates(b);
+        var stopped = new List<int>();
+        object scope = new();
+        int next = 0;
+        sm.SwimTubes.Start = _ => ++next;
+        sm.SwimTubes.Stop = stopped.Add;
+        sm.SwimTubes.Scope = () => scope;
+        sm.ChangeState(RemotePcStates.StateSwim);
+        sm.SwimTubes.Free();
+        Assert.That(stopped, Is.EqualTo(new[] { 1 }));
+        sm.SwimTubes.StartRun();
+        scope = new();                                              // a new field numbers the effects again
+        sm.SwimTubes.Free();
+        Assert.That(stopped, Is.EqualTo(new[] { 1 }));
+        Assert.That(sm.SwimTubes.RunEffect, Is.Zero);
+    }
 }

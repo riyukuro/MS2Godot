@@ -1,3 +1,4 @@
+using System;
 using Ms2.Formats.World;
 using Ms2.Ui;
 
@@ -36,14 +37,26 @@ public partial class Player
     string faceKeyAnim;
     double faceKeyPos = FaceKeysFromStart;
 
+    /// <summary>PC's class id (efd::DynamicCast&lt;PC&gt;, class 0x6200003); TextKeyEvent skips only class 0x6200028.</summary>
+    const int ClassPc = 0x6200003;
+
     /// <summary>
-    /// The keys the body's target sequence passed since the last step, handed to PCBase::TextKeyEvent's emo_ branch
-    /// (pcbase.cpp:1032-1039, <see cref="FaceEmotion.TextKey"/>): a sequence such as Emotion_Angry_A or Bore_A changes the
-    /// face at its key. The keys are the kf's and the body's companion xml's (<see cref="ActionAnims.Kf"/>).
+    /// PCBase::TextKeyEvent's run/walk branch (@0x14166bf40, pcbase.cpp:997-1008) for the own pc: a body key starting "run" or
+    /// "walk", not in StateNone, is the step action CGroundEffectDataManager::PlayEffects plays (walk, run0..run5, rundash0..2:
+    /// Run_A's run0/run1, Walk_A's walk keys, SwimRun_A's run0..run5, SwimIdle_A's walk). The handler takes PlayEffects' tests.
     /// </summary>
-    void FaceTextKeys()
+    public event Action<string> StepKey;
+
+    /// <summary>
+    /// The keys the body's target sequence passed since the last step, handed to PCBase::TextKeyEvent (pcbase.cpp:997-1039):
+    /// a "run*"/"walk*" key plays the ground's step effects (<see cref="StepKey"/>), an emo_ key changes the face
+    /// (<see cref="FaceEmotion.TextKey"/>; a sequence such as Emotion_Angry_A or Bore_A). The keys are the kf's and the body's
+    /// companion xml's (<see cref="ActionAnims.Kf"/>).
+    /// STILL-OPEN: on a mount the steps are the mount's sequence keys (the ridee's TextKeyEvent); the own mount's are not read.
+    /// </summary>
+    void BodyTextKeys()
     {
-        if (FaceEmotion == null || Anims == null || Anim == null || string.IsNullOrEmpty(CurrentAnim) || !Anim.IsPlaying()) return;
+        if (Anims == null || Anim == null || string.IsNullOrEmpty(CurrentAnim) || !Anim.IsPlaying()) return;
         if (faceKeyAnim != CurrentAnim) { faceKeyAnim = CurrentAnim; faceKeyPos = FaceKeysFromStart; }
         double pos = Anim.CurrentAnimationPosition;
         double from = faceKeyPos;
@@ -52,7 +65,9 @@ public partial class Player
         foreach (var (t, key) in kf.TextKeys)
         {
             bool crossed = from == FaceKeysFromStart ? t <= pos : pos >= from ? from < t && t <= pos : t > from || t <= pos;   // a loop's wrap
-            if (crossed) FaceEmotion.TextKey(key, FaceMs);
+            if (!crossed) continue;
+            if (Ms2.Net.Replay.GroundEffectGate.StepKey(key, ClientStateId, ClassPc)) StepKey?.Invoke(key);
+            FaceEmotion?.TextKey(key, FaceMs);
         }
     }
 

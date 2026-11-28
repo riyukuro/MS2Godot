@@ -49,14 +49,42 @@ public partial class LiveSession
     }
 
     /// <summary>PC::GetSwimEffectName (pc.cpp:3575-3592) of the own pc: its swim gem's effect, else the gender's tube.</summary>
-    string SwimEffectName(int action) => SwimGems.EffectName(action, OwnSwimGem(), Me.User?.Gender ?? 0);
+    string SwimEffectName(int action) => SwimGems.EffectName(action, SwimGemOf(selfObject), Me.User?.Gender ?? 0);
+
+    /// <summary>The live run's count of the own kept swim effects started (StateSwim's run, StateIdle's water idle), and the
+    /// last name.</summary>
+    internal int OwnSwimEffects;
+    internal string LastOwnSwimEffect;
+
+    /// <summary>StateSwim::FUN_1417fb440 (stateswim.cpp:330-334) and StateIdle::StartIdleSound (stateidle.cpp:690-694) for the
+    /// own pc: PC::GetSwimEffectName(action) started at it (SetActor) and kept; its id, 0 when it did not spawn.</summary>
+    int StartOwnSwimEffect(int action)
+    {
+        if (player == null || !IsInstanceValid(player) || player.Visual == null) return 0;
+        string name = SwimEffectName(action);
+        if (string.IsNullOrEmpty(name)) return 0;
+        int id = SpawnKeptEffect(name, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+        OwnSwimEffects++;
+        LastOwnSwimEffect = name;
+        if (LiveCheck) GD.Print($"live: swim effect {name}{(id == 0 ? " did not spawn" : "")}");
+        return id;
+    }
+
+    object OwnSwimEffectScope() => remote?.KeptEffectScope;
+
+    /// <summary>A swim gem put on a PC of the field (OnBadgeEquip mode 0): its current state's vfunc_29.</summary>
+    internal void SwimGemEquipped(int objectId)
+    {
+        if (objectId == selfObject) { if (player != null && IsInstanceValid(player)) player.SwimGemEquipped(); }
+        else remote?.SwimGemEquipped(objectId);
+    }
 
     /// <summary>
-    /// PC::GetSwimGem (pc.cpp:3015-3025) of the own pc with its data (CGemSwim::GetData): feature 0x68 GemSwim on, the gem
-    /// equipment's usable gem of type 6 (FUN_141270740, CanUseItem) and its row of table/itemgemproperty_swim.xml; null
+    /// PC::GetSwimGem (pc.cpp:3015-3025) of a PC of the field with its data (CGemSwim::GetData): feature 0x68 GemSwim on, the
+    /// gem equipment's usable gem of type 6 (FUN_141270740, CanUseItem) and its row of table/itemgemproperty_swim.xml; null
     /// without one.
     /// </summary>
-    SwimGems.Gem OwnSwimGem()
+    internal SwimGems.Gem SwimGemOf(int objectId)
     {
         var packs = PackSet.Shared(Settings.DataDir);
         if (gemSwimFeature == null)
@@ -65,7 +93,7 @@ public partial class LiveSession
             catch (System.Exception e) { GD.Print($"live: feature table unavailable ({e.Message})"); gemSwimFeature = false; }
         }
         if (gemSwimFeature != true) return null;
-        int id = World.NpcEmoticons.Live?.WornGemId(selfObject, SwimGems.GemType) ?? 0;
+        int id = World.NpcEmoticons.Live?.WornGemId(objectId, SwimGems.GemType) ?? 0;
         if (id == 0) return null;
         swimGems ??= SwimGems.Load(packs);
         return swimGems.Find(id);

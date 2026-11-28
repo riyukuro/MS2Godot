@@ -357,6 +357,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             AddChild(ground);
             steps.EffectFile = f => ground.Play(f, player.GlobalPosition, player.Visual?.GlobalRotation.Y ?? 0);
             steps.Ground = () => player.GroundMaterial;
+            // PlayEffects' tests for MyPC (groundeffectdata.cpp:278-291): the job group's battle stance "run*" skip; MyPC passes
+            // the optimizer test; the first-person camera's hide flag (m_unk_b0) is not ported (no first-person camera)
+            steps.Allows = (action, g) => Ms2.Net.Replay.GroundEffectGate.Allows(true, Net.LiveSession.Instance?.Me.User?.JobCode ?? 0,
+                player.InBattle, action, g, false, true, true);
+            player.StepKey += steps.Step;   // the body's run*/walk* keys (PCBase::TextKeyEvent)
             player.Landed += steps.Land;
         }
         var nav = NavDebug.Start(this, packs, assets, spec, flats, fieldName, navOn);   // the navmesh; F9 / --nav: its overlay

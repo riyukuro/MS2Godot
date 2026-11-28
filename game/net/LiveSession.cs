@@ -400,6 +400,7 @@ public partial class LiveSession : Node
             if (LiveCheck) GD.Print($"live: server state 0x{st:x} runs its own exit: {ownStateExit.Cause}{(ownStateExit.Sequence != null ? " " + ownStateExit.Sequence : "")}, {(ownStateExit.Left < 0 ? "none comes" : $"{ownStateExit.Left:0.###} s")}{(ownStateExit.Played != null ? ", plays " + ownStateExit.Played : "")}{(ownStateExit.Hidden ? ", hidden" : "")}");
         int fallback = ownStateExit.TakeFallback();
         bool dash = ownStateExit.TakeDashEffect();
+        if (player != null && IsInstanceValid(player)) player.SwimEffectsServerState(st);   // the body's state's vfunc_5
         if (atOnce && Me.LeaveServerState(st) && LiveCheck) GD.Print($"live: server state 0x{st:x} left at once (no state data){(fallback != 0 ? $" to its fallback 0x{fallback:x}" : "")}");
         if (dash) StartSwimDashEffect();   // after the fallback's enter, inside StateSwimDash::vfunc_4
         PlayOwnStateFace();
@@ -492,6 +493,8 @@ public partial class LiveSession : Node
     }
 
     bool ServerStateHoldsBody() => ownStateExit.HoldsBody && Me.State == ownStateExit.State;
+    /// <summary>A state the server put the own pc into runs: it replaced the body's StateIdle or StateSwim.</summary>
+    bool ServerStateRuns() => ownStateExit.State != 0 && Me.State == ownStateExit.State;
 
     /// <summary>The body's own Idle, Land and Fall while a state runs here: its frame moves by gravity only (StateStun::vfunc_3,
     /// statestun.cpp:126), so standing, falling and landing stay in it; another body state replaces it.</summary>
@@ -2064,7 +2067,7 @@ public partial class LiveSession : Node
         summonCast?.Cancel();
         recallCast?.Cancel();
         DropCashCall();
-        if (player != null && IsInstanceValid(player)) { player.Live = false; player.DeadFlag = false; }
+        if (player != null && IsInstanceValid(player)) { player.SwimEffectsFree(); player.Live = false; player.DeadFlag = false; }
         player = null;
         selfObject = -1;
         Home.Clear();   // ~MyPC: m_sp1618 = 0 (mypc.cpp:897)
@@ -2299,6 +2302,10 @@ public partial class LiveSession : Node
         player.WalkRecordByAge = game?.Profile.IsGms2 ?? false;   // the recorded GMS2 client's walk cadence, see Player.WalkRecordByAge
         player.TaxiHold = TaxiHoldsMove;
         player.ServerStateHold = ServerStateHoldsBody;
+        player.ServerStateRuns = ServerStateRuns;
+        player.SwimTubes.Start = StartOwnSwimEffect;
+        player.SwimTubes.Stop = StopKeptEffect;
+        player.SwimTubes.Scope = OwnSwimEffectScope;
         ownStateExit.SequenceLength ??= OwnSequenceSeconds;
         ownStateExit.ActionLength ??= n => player != null && IsInstanceValid(player) ? player.ActionSeconds(n) : null;
         ownStateExit.ActionNameAt ??= (type, index) => player != null && IsInstanceValid(player) ? player.Anims?.NameAt((Movement.ActionAnims.Act)type, index) : null;

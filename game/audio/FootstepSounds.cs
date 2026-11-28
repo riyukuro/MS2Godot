@@ -4,11 +4,11 @@ using Ms2.Audio;
 namespace Ms2Godot;
 
 /// <summary>
-/// Footsteps after CGroundEffectDataManager::PlayEffects: the ground material of what the character touched (<see cref="Ground"/>)
-/// picks groundeffect/&lt;ground&gt;.xml, the step's action (walk, run0, run1, land) the sound events. The client fires a step when the
-/// animation's text key "run*" / "walk*" is reached (PCBase::TextKeyEvent); the player's KF files in this client data carry
-/// only start/end keys, so steps follow a fixed cadence of two per animation cycle (run0 then run1, the two feet) unless
-/// <see cref="TextKeys"/> supplies keys for an animation.
+/// The own pc's steps after CGroundEffectDataManager::PlayEffects (@0x141377420, groundeffectdata.cpp:275-305): the ground
+/// material of what the character touched (<see cref="Ground"/>) picks groundeffect/&lt;ground&gt;.xml, the step's action the
+/// effect files; their sound parts play here, their nif parts through <see cref="EffectFile"/>. The actions come from the body's
+/// text keys (PCBase::TextKeyEvent, pcbase.cpp:997-1008, the player's StepKey: walk, run0..run5, rundash0..2) and from
+/// StateLand ("land"), so the swim sequences' keys play the water rows (SwimIdle_A_Wave, SwimRun_A..E_Wave, Eff_Swim) too.
 /// </summary>
 public partial class FootstepSounds : Node
 {
@@ -16,23 +16,19 @@ public partial class FootstepSounds : Node
     /// <summary>The sound bank; null plays the steps' effect files only.</summary>
     public SoundLibrary Library { get => library; set => library = value; }
     readonly GroundEffectTable table;
-    readonly CharacterBody3D body;
-    readonly AnimationPlayer anim;
+    readonly Node3D body;
     readonly Dictionary<string, (AudioStreamWav Wav, StereoChannels Stereo)> decoded = new();   // with a stereo clip's channels (Player3DOutput.Channels)
     readonly AudioStreamPlayer3D[] voices = new AudioStreamPlayer3D[4];
+    readonly List<string> files = new();   // one step's picked files, kept: a step allocates nothing once its ground is read
     int nextVoice;
-    double lastPos = -1;
-    string lastAnim = "";
     int stepCount;
     readonly Random rng = new();
 
-    /// <summary>Optional text keys (time in seconds, key text) per animation name; when present they replace the cadence.</summary>
-    public readonly Dictionary<string, List<(double time, string key)>> TextKeys = new();
-    /// <summary>Whether the character stands on the ground (defaults to the body's floor contact).</summary>
-    public Func<bool> OnFloor;
     public string LastGround { get; private set; } = "default";
     public string LastAction { get; private set; } = "";
+    /// <summary>The steps asked for, and the effect files they played.</summary>
     public int Steps => stepCount;
+    public int FilesPlayed { get; private set; }
     /// <summary>Called with every effect file a step picks, for its visual parts (the sounds play here).</summary>
     public Action<string> EffectFile;
 
@@ -43,54 +39,31 @@ public partial class FootstepSounds : Node
     /// "" plays nothing (PlayEffects returns on an empty ground, groundeffectdata.cpp:275); null is "default".
     /// </summary>
     public Func<string> Ground;
+    /// <summary>PlayEffects' other tests for (action, ground) (Ms2.Net.Replay.GroundEffectGate.Allows): the job group 0x6e in
+    /// the battle stance skips "run*"; null allows every action on a non-empty ground.</summary>
+    public Func<string, string, bool> Allows;
 
-    public FootstepSounds(SoundLibrary library, GroundEffectTable table, CharacterBody3D body, AnimationPlayer anim)
+    public FootstepSounds(SoundLibrary library, GroundEffectTable table, Node3D body)
     {
-        this.library = library; this.table = table; this.body = body; this.anim = anim;
+        this.library = library; this.table = table; this.body = body;
         Name = "FootstepSounds";
         for (int i = 0; i < voices.Length; i++) { voices[i] = new AudioStreamPlayer3D { MaxDistance = 3000, UnitSize = 300 }; body.AddChild(voices[i]); }
     }
 
-    public override void _Process(double delta)
-    {
-        // CurrentAnimation makes a tracked StringName wrapper per read: dispose it
-        string name;
-        using (var current = anim.CurrentAnimation) name = current.ToString();
-        var speed = new Vector2(body.Velocity.X, body.Velocity.Z).Length();
-        bool moving = speed > 10 && !name.StartsWith("swim") && (name.Contains("run") || name.Contains("walk")) && (OnFloor?.Invoke() ?? body.IsOnFloor());
-        if (!moving) { lastPos = -1; lastAnim = name; return; }
-        double len = anim.CurrentAnimationLength;
-        double pos = anim.CurrentAnimationPosition;
-        if (name != lastAnim || lastPos < 0) { lastPos = pos; lastAnim = name; return; }
-        if (TextKeys.TryGetValue(name, out var keys))
-        {
-            foreach (var (t, k) in keys)
-                if (k.StartsWith("run") || k.StartsWith("walk"))
-                    if (Crossed(lastPos, pos, t, len)) Step(k);
-        }
-        else if (len > 0)
-        {
-            // two steps per cycle: at the start (foot 0) and half way (foot 1)
-            string a0 = name.Contains("walk") ? "walk" : "run0", a1 = name.Contains("walk") ? "walk" : "run1";
-            if (Crossed(lastPos, pos, 0, len)) Step(a0);
-            if (Crossed(lastPos, pos, len / 2, len)) Step(a1);
-        }
-        lastPos = pos;
-    }
-
-    static bool Crossed(double from, double to, double t, double len) => to >= from ? from < t && t <= to : (t > from || t <= to);
-
-    /// <summary>Play the sounds of one action ("walk", "run0", "run1", "land") on the ground under the character.</summary>
+    /// <summary>Play the effect files of one action ("walk", "run0", "rundash1", "land", ...) on the ground under the character.</summary>
     public void Step(string action)
     {
         LastGround = Ground == null ? "default" : Ground();
         LastAction = action;
         stepCount++;
         if (string.IsNullOrEmpty(LastGround)) return;
-        var files = table.PickFiles(LastGround, action, rng);
+        if (Allows != null && !Allows(action, LastGround)) return;
+        table.PickFiles(LastGround, action, rng, files);
+        FilesPlayed += files.Count;
         foreach (var f in files) EffectFile?.Invoke(f);
         if (library == null) return;
-        foreach (var ev in files.SelectMany(table.SoundsOf))
+        foreach (var f in files)
+        foreach (var ev in table.SoundsOf(f))
         {
             var clip = library.ResolveEvent(ev, rng);
             if (clip == null) continue;

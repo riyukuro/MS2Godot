@@ -516,6 +516,9 @@ public sealed partial class NpcEmoticons : CanvasLayer
             // damage font (GFxMovieDamage::LoadDamageFont), with no CanUse test
             if (it.GemType == 2 && (x.Balloon.IsMyPc || (Ms2Godot.Net.LiveSession.Instance?.InBattle(b.ObjectId) ?? false)))
                 DamageFontAsked?.Invoke(it.GemId);
+            // scenestategame.cpp:11026-11027: the PC's current state's vfunc_29 for the gem put on; only StateSwim's and
+            // StateIdle's act, on a swim gem (SwimEffects.SwimGemEquipped)
+            if (it.GemType == Ms2.Ui.SwimGems.GemType) Ms2Godot.Net.LiveSession.Instance?.SwimGemEquipped(b.ObjectId);
         }
         else if (b.Mode == 1) x.Gems.Remove(b.GemType);
     }
