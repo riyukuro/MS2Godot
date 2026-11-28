@@ -100,6 +100,9 @@ public sealed partial class NpcTalk : Node
     FieldNpcs.Placed talking;
     /// <summary>m_nSpecialNpc: the npc id a talk without an npc shows (<see cref="BeginTalkWithoutNpc"/>), 0 otherwise.</summary>
     int specialNpc;
+    /// <summary>The talk's 0x10 flag (SetTalkState(nFlags | 0x10)): a talk without an npc, whatever m_nSpecialNpc is;
+    /// FUN_141b213c0 tests both (uitalkcinematic.cpp:1790-1795).</summary>
+    bool withoutNpc;
     NpcScriptTable.Script script;      // the server's script and page (m_nParam, m_nPage)
     int page;
     bool wasScripted;
@@ -147,7 +150,7 @@ public sealed partial class NpcTalk : Node
         Ui.MessageBoxLayer.Ensure(this);    // the accept's unrequire-group box (CUIService::CreateAllDialogs has the one layer)
         if (live == null) return;
         live.NpcTalkReceived += OnLiveTalk;
-        live.IsTalking = () => liveTalking != null || specialNpc != 0;
+        live.IsTalking = () => liveTalking != null || withoutNpc;
         live.TalkEnded += OnTalkEndedByUi;
         live.Quests.NpcOffer += OnQuestOffer;
         live.Quests.Started += OnLiveQuestStarted;          // the popup's UIQuestEventListener slots 1 and 3
@@ -673,7 +676,7 @@ public sealed partial class NpcTalk : Node
     /// </summary>
     public bool BeginTalkWithoutNpc(int quest, int startNpc)
     {
-        if (window != null || liveTalking != null || specialNpc != 0)
+        if (window != null || liveTalking != null || withoutNpc)
         {
             tables ??= GameTables.Shared(packs, GameOptions.StringLanguage);
             string text = tables.Common("s_error_talk_already_talking") ?? "";
@@ -684,6 +687,7 @@ public sealed partial class NpcTalk : Node
         var s = QuestScripts(packs).Find(quest, 100);
         if (s == null || s.Contents.Count == 0) return false;
         specialNpc = startNpc;
+        withoutNpc = true;
         script = s;
         flags = 4 | 0x10;                                // SetTalkState(nFlags | 0x10, ...)
         questId = quest;
@@ -963,7 +967,7 @@ public sealed partial class NpcTalk : Node
         interval.TalkEnded(NowMs);                     // ResetTalk: m_nLastTick = GetTickCountMs2() (uitalkcinematic.cpp:1536)
         window.Host.Unload();
         layer?.QueueFree();
-        layer = null; window = null; side = null; talking = null; script = null; liveTalking = null; specialNpc = 0;
+        layer = null; window = null; side = null; talking = null; script = null; liveTalking = null; specialNpc = 0; withoutNpc = false;
         MovieLayerHost.Layers.LeaveTalk();             // and back to the field's scene
         player.ScriptDriven = wasScripted;
         player.Input2 = Vector2.Zero;
@@ -1017,7 +1021,7 @@ public sealed partial class NpcTalk : Node
     /// </summary>
     void EndTalkIfNpcGone()
     {
-        if (live == null || player == null || specialNpc != 0) return;   // FUN_141b213c0: no npc to lose (:1614)
+        if (live == null || player == null || withoutNpc) return;   // FUN_141b213c0: no npc to lose (:1614)
         var npc = talking ?? liveTalking;
         if (npc == null) return;
         var now = LiveNpc(npc.ObjectId);
