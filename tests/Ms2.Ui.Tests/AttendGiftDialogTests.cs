@@ -24,6 +24,11 @@ public class AttendGiftDialogTests
     static PackSet gms2Packs;
     static MovieSource gms2Src;
 
+    // The tables of each data set, built on first use and shared by this fixture's tests (they run one after another on one
+    // thread; nothing changes a GameTables after it is built): 160 opens of the window read the same rows.
+    static readonly Dictionary<PackSet, GameTables> tables = new();
+    static GameTables Tables(PackSet packs) => tables.TryGetValue(packs, out var t) ? t : tables[packs] = new GameTables(packs, "en");
+
     static (PackSet, MovieSource) Restored()
     {
         if (packs == null)
@@ -86,7 +91,7 @@ public class AttendGiftDialogTests
     {
         var (packs, src) = data;
         var r = new Rig();
-        r.Model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
+        r.Model = new UiModel(Tables(packs)) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         r.Model.Player.Level = 50;
         r.Attend = new AttendEvents();
         r.Values = new GameEventUserValues(() => now);
@@ -369,7 +374,7 @@ public class AttendGiftDialogTests
     [TestCaseSource(nameof(Sets))]
     public void EveryStringTheWindowReadsExists(string set)
     {
-        var model = new UiModel(new GameTables(Data(set).Item1, "en"));
+        var model = new UiModel(Tables(Data(set).Item1));
         var keys = new List<string>
         {
             "s_attendGift_title_name", "s_attendGift_event_period", "s_attend_gift_item_require", "s_common_month_day",

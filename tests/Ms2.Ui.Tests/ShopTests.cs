@@ -28,7 +28,8 @@ public class ShopTests
         return packs;
     }
 
-    static UiModel NewModel() => new(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
+    static UiModel NewModel() => NewModel(new GameTables(Packs(), "en"));
+    static UiModel NewModel(GameTables tables) => new(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
 
     /// <summary>A header in the shape of an npc equipment shop: category 5, three products, a restock for 1,000 mesos.</summary>
     static ShopInfo Header() => new()
@@ -113,12 +114,14 @@ public class ShopTests
     public void EveryGachaCoinShopOpensWithItsTitleAndCoinCount()
     {
         Packs();
-        var table = NewModel().Tables.GachaBoxes;
+        // one set of tables for every shop's window (nothing here changes them), a new model per shop
+        var tables = new GameTables(Packs(), "en");
+        var table = tables.GachaBoxes;
         var ids = table.ShopIds();
         Assert.That(ids, Is.Not.Empty, "the data has gacha coin shops");
         foreach (int shopId in ids)
         {
-            var model = NewModel();
+            var model = NewModel(tables);
             int coin = model.Tables.GachaBoxes.CoinItemIdByShopId(shopId);
             Assert.That(coin, Is.Not.Zero, $"shop {shopId} has a coin item");
             var (h, c) = LoadGacha(model, shopId, id => id == coin ? 70 : 0);
