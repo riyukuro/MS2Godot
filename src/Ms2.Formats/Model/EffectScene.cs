@@ -409,6 +409,78 @@ public sealed class EmitterDef
     public double MeshNullShare;
     public Func<double, double> Rate; public TimeCtl RateCtl;           // births per second (NiPSEmitParticlesCtlr)
     public Func<double, double> On; public TimeCtl OnCtl;               // emitter active
+    /// <summary>The emitter-active track's keys when it has any (null otherwise): the births are then counted over each
+    /// step's span of scaled time by walking these keys (<see cref="Births"/>), so an emitter that is on only between two
+    /// keys a step apart (a burst: on at 0, off at 1e-5, at a rate of 200000) still emits.</summary>
+    public BoolTrack OnKeys;
+
+    /// <summary>The particles born between scaled times <paramref name="last"/> and <paramref name="cur"/> of the emitter
+    /// controller (OnCtl, which RateCtl shares), as NiPSEmitParticlesCtlr::UpdateParticleSystem walks its emitter-active keys
+    /// (NiPSEmitParticlesCtlr.cpp:374-559, the keyed path, not manager controlled): for each on/off key pair in the span
+    /// it counts with EmitParticles (:1098-1143) at the birth rate at the pair's middle, or at <paramref name="cur"/> when
+    /// the pair goes past it. A step whose scaled time goes back (a looped controller) walks to the last key and on from
+    /// the first. The caller's first step spans 0 to 0, as the controller's first update only takes the time (:378-386).
+    /// STILL-OPEN: the births' starting ages (m_kParticleAges, fCurDelta minus i over the rate) are not given to the
+    /// particles; they start at age 0. Allocates nothing.</summary>
+    public int Births(double last, double cur)
+    {
+        var k = OnKeys;
+        if (k == null || Rate == null) return 0;
+        var times = k.Times; var vals = k.Values; int n = times.Length;
+        if (n == 0) return 0;
+        float fScaled = (float)cur, fLast = (float)last;
+        bool lastActive = k.At(fLast);                       // m_bLastActive, GenInterp at the last update's time
+        int total = 0;
+        // the client loops until the span is covered; the bound only guards a key array it never makes
+        for (int guard = 0; guard < 4 * n + 4; guard++)
+        {
+            bool looped = fLast > fScaled;
+            int s;
+            if (lastActive)
+            {
+                // the start key: the one after the last off key at or before the last time
+                for (s = n; s > 0; s--) if (times[s - 1] <= fLast && !vals[s - 1]) break;
+            }
+            else
+            {
+                for (s = 0; s < n; s++) if (times[s] > fLast && (looped || times[s] <= fScaled) && vals[s]) break;
+                if (s == n)
+                {
+                    if (!looped) return total;
+                    for (s = 0; s < n; s++) if (times[s] < fScaled && vals[s]) break;
+                    if (s == n) return total;
+                }
+            }
+            int e;
+            for (e = s; e < n; e++) if (!vals[e]) break;
+            if (e == n) e--;
+            float start = (float)times[s], stop = (float)times[e];
+            float curT, lastT, emitStop; double rateAt;
+            if (looped)
+            {
+                if (stop > fLast) { curT = (float)times[n - 1]; lastT = fLast; emitStop = stop; }
+                else { curT = fScaled; lastT = (float)times[0]; emitStop = stop < fScaled ? stop : fScaled; }
+                rateAt = start + (emitStop - start) * 0.5f;
+            }
+            else if (stop < fScaled) { curT = stop; lastT = fLast; emitStop = stop; rateAt = start + (stop - start) * 0.5f; }
+            else { curT = fScaled; lastT = fLast; emitStop = stop; rateAt = fScaled; }
+            total += EmitCount((float)Rate(rateAt), curT, lastT, start, emitStop);
+            if (stop < fScaled) { fLast = curT; lastActive = k.At(fLast); }
+            else return total;
+        }
+        return total;
+    }
+
+    /// <summary>NiPSEmitParticlesCtlr::EmitParticles (NiPSEmitParticlesCtlr.cpp:1098-1143): the births of an on span from
+    /// <paramref name="emitStart"/> to <paramref name="emitStop"/> between the last and current times, in float as the client counts.</summary>
+    public static int EmitCount(float birthRate, float curTime, float lastTime, float emitStart, float emitStop)
+    {
+        if (!(birthRate > 0f && emitStart < emitStop && curTime > emitStart && lastTime < emitStop)) return 0;
+        float curDelta = curTime <= emitStop ? curTime - emitStart : emitStop - emitStart;
+        float lastDelta = lastTime >= emitStart ? lastTime - emitStart : 0f;
+        uint now = (uint)(float)(birthRate * curDelta), before = (uint)(float)(birthRate * lastDelta);
+        return (int)(now - before);
+    }
     /// <summary>The emitter's float controllers by <see cref="EmitterField"/>, or null when it has none. Each NiPSEmitterFloatCtlr
     /// stores its interpolator's value at its scaled time into one emitter value through a plain setter (SetTargetFloatValue,
     /// e.g. NiPSEmitterSpeedCtlr.cpp:40 SetSpeed, NiPSEmitter.inl:33), so the emitter emits with the animated value.
@@ -1036,6 +1108,7 @@ public sealed class EffectScene
                     {
                         emitted.Rate = Curve(n, interp); emitted.RateCtl = ctl;
                         emitted.On = Curve(n, c.IntOr("Emitter Active Interpolator", -1)); emitted.OnCtl = ctl;
+                        if (BoolTrack.Of(n, c.IntOr("Emitter Active Interpolator", -1)) is { Times.Length: > 0 } onKeys) emitted.OnKeys = onKeys;
                     }
                 }
                 break;

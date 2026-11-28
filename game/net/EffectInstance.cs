@@ -1513,10 +1513,21 @@ void fragment() {
             for (int ei = 0; ei < d.Emitters.Count; ei++)
             {
                 var e = d.Emitters[ei];
-                double rate = e.Rate != null ? e.Rate(e.RateCtl.Local(t)) : 0;
-                bool on = e.On == null || e.On(e.OnCtl.Local(t)) > 0.5;
-                if (!on || rate <= 0) continue;
-                ps.Accum[ei] += rate * dt;
+                if (e.OnKeys != null)
+                {
+                    // keyed on/off: the births over this step's span of scaled time (EmitterDef.Births), so an on span
+                    // shorter than a step still emits; those past the system's maximum are dropped below
+                    int born = e.Births(e.OnCtl.Local(t - dt), e.OnCtl.Local(t));
+                    if (born <= 0) continue;
+                    ps.Accum[ei] += born;
+                }
+                else
+                {
+                    double rate = e.Rate != null ? e.Rate(e.RateCtl.Local(t)) : 0;
+                    bool on = e.On == null || e.On(e.OnCtl.Local(t)) > 0.5;
+                    if (!on || rate <= 0) continue;
+                    ps.Accum[ei] += rate * dt;
+                }
                 if (ps.Accum[ei] >= 1 && ps.Count < ps.Pos.Length)
                 {
                     // the emitter's values at this time, its float controllers' values in place of the stored ones (EmitterDef.At)
