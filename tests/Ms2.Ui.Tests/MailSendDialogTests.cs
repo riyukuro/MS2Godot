@@ -261,4 +261,28 @@ public class MailSendDialogTests
         int n = (int)Rt.ToUint32(r.Host.Get(dp, "length"));
         return Enumerable.Range(0, n).Select(i => Rt.ToString(r.Host.Get(r.Host.Invoke(dp, "requestItemAt", i), "label"))).ToArray();
     }
+
+    /// <summary>
+    /// GitHub issue #19, the same line advance in another scrolling field: a long letter in the mail body scrolled to its end, at
+    /// the 1600x900 and 1920x1080 label scales and line boxes of several ramp sizes (the label font's height is 1.5625 of its
+    /// ramp size): the label draws the shown lines at the field's advance and the last one ends inside the field.
+    /// </summary>
+    [TestCase(0.8888889, 17)]
+    [TestCase(0.8888889, 18)]
+    [TestCase(0.72727275, 21)]
+    [TestCase(0.72727275, 22)]
+    public void ALongLetterScrolledToItsEndEndsInsideTheBody(double labelScale, int ramp)
+    {
+        var r = new Rig();
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < 30; i++) sb.Append("Line ").Append(i).Append(" of a long letter, with_underscores_below.\r");
+        r.Fill("Someone", "Title", sb.ToString());
+        for (int i = 0; i < 3; i++) r.P.Tick();
+        var tf = r.Host.Get(r.Host.Child("m_content"), "textField");
+        r.Host.Set(tf, "scrollV", Rt.ToNumber(r.Host.Get(tf, "maxScrollV")));
+        r.P.Tick();
+        Assert.That(Rt.ToNumber(r.Host.Get(tf, "scrollV")), Is.GreaterThan(1), "the letter is taller than the body");
+        Assert.That(Rt.ToNumber(r.Host.Get(tf, "bottomScrollV")), Is.EqualTo(Rt.ToNumber(r.Host.Get(tf, "numLines"))), "the last line is shown");
+        ChatScrollTests.AssertDrawnLinesFit(r.Host, tf, labelScale, ramp * 1.5625);
+    }
 }

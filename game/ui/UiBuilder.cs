@@ -448,9 +448,15 @@ public partial class TextNode : Node2D
         int lines = exact ? all.Count : 0;
         bool plainFace = ls != null && ls.ShadowColor.A <= 0 && ls.OutlineSize <= 0;
         bool perLine = lines > 1 && plainFace;
-        // a hard drop shadow (ApplyFilters with no blur) on text with FONT-sized runs: the label could only draw the field's
-        // size, so the face is drawn by line, its shadow pass first (LineFace)
-        faceShadow = runStyles != null && ls != null && !plainFace && (HasSizedRuns || HasImages) && ls.OutlineSize <= 0 && ls.ShadowSize <= 0;
+        bool hardShadow = ls != null && !plainFace && ls.OutlineSize <= 0 && ls.ShadowSize <= 0;
+        // more than one line at a fractional line spacing: the label would truncate it (Label::get_layout_data), each line
+        // lower or higher by the fraction, so the last line leaves the text rect the client fits it in; LineFace draws the
+        // lines at the layout's exact advance (ExactPitch)
+        exactLines = (plainFace || hardShadow) && all.Count > 1
+            && (ls.LineSpacing != MathF.Truncate(ls.LineSpacing) || ls.ParagraphSpacing != MathF.Truncate(ls.ParagraphSpacing));
+        // a hard drop shadow (ApplyFilters with no blur) on text with FONT-sized runs (the label could only draw the field's
+        // size) or on lines at a fractional advance: the face is drawn by line, its shadow pass first (LineFace)
+        faceShadow = hardShadow && ((runStyles != null && (HasSizedRuns || HasImages)) || exactLines);
         colored = (runStyles != null || HasSelection) && (plainFace || faceShadow);
         perLineDx = false;
         foreach (var l in all) l.Dx = 0;
@@ -467,7 +473,7 @@ public partial class TextNode : Node2D
                     perLineDx = true;
                 }
         if (lineShift.Position.X != dx) Callable.From(() => lineShift.Position = new Vector2(dx, 0)).CallDeferred();
-        var self = new Color(1, 1, 1, perLine || colored ? 0 : 1);
+        var self = new Color(1, 1, 1, perLine || colored || exactLines ? 0 : 1);
         if (Label.SelfModulate != self) Callable.From(() => Label.SelfModulate = self).CallDeferred();
         face?.QueueRedraw();
         // the highlight's rects follow the relaid lines (a text change under a kept range, a resize)
@@ -514,10 +520,17 @@ public partial class TextNode : Node2D
         return x;
     }
 
-    bool perLineDx;
+    bool perLineDx, exactLines;
 
-    /// <summary>True while the label's own face is hidden and LineFace draws it (lines at their own x, or html colours and sizes).</summary>
-    public bool FaceByLine => perLineDx || colored;
+    /// <summary>True while the label's own face is hidden and LineFace draws it (lines at their own x, html colours and sizes,
+    /// or lines at a fractional advance).</summary>
+    public bool FaceByLine => perLineDx || colored || exactLines;
+
+    /// <summary>
+    /// The layout places lines at the exact line advance (TextLayout), as LineFace draws them past one line (a plain face or a
+    /// hard shadow): true unless the label draws an outline or a soft shadow of its own, which LineFace cannot.
+    /// </summary>
+    static bool ExactPitch(LabelSettings ls) => ls.OutlineSize <= 0 && ls.ShadowSize <= 0;
 
     /// <summary>
     /// True while a selection shows on a label that draws its own outline or soft shadow, so its face stays the label's:
@@ -789,7 +802,7 @@ public partial class TextNode : Node2D
     {
         var (_, advance) = LineMetrics();
         var ls = Label.LabelSettings;
-        ls.LineSpacing = advance / Label.Scale.Y - ls.Font.GetHeight(ls.FontSize);
+        ls.LineSpacing = Ms2.Ui.LabelLines.Spacing(advance, Label.Scale.Y, ls.Font.GetHeight(ls.FontSize));
     }
 
     /// <summary>Sets the label's line spacing to the Scaleform line advance and returns AS3 textHeight.</summary>

@@ -89,8 +89,8 @@ public partial class TextNode
 
     List<LayoutLine> layout;
     // what the kept paragraphs were laid out at; compared field by field (a ValueTuple.Equals over these types is JIT-compiled)
-    float keptSpacing; int keptFontSize; TextServer.AutowrapMode keptWrap; HorizontalAlignment keptAlign; Font keptFont;
-    (string Text, float Width, float Spacing, int FontSize, TextServer.AutowrapMode Wrap, HorizontalAlignment Align, Font Font, GlyphStyle[] Styles) layoutKey;
+    float keptSpacing; int keptFontSize; TextServer.AutowrapMode keptWrap; HorizontalAlignment keptAlign; Font keptFont; bool keptExact;
+    (string Text, float Width, float Spacing, int FontSize, TextServer.AutowrapMode Wrap, HorizontalAlignment Align, Font Font, GlyphStyle[] Styles, bool ExactPitch) layoutKey;
 
     /// <summary>
     /// A paragraph laid out: the text and formats it was laid out from and its lines, kept for the next layout
@@ -131,15 +131,16 @@ public partial class TextNode
     {
         var ls = Label.LabelSettings;
         string text = LabelText;
-        var key = (text, Label.Size.X, ls.LineSpacing, ls.FontSize, Label.AutowrapMode, Label.HorizontalAlignment, ls.Font, runStyles);
+        var key = (text, Label.Size.X, ls.LineSpacing, ls.FontSize, Label.AutowrapMode, Label.HorizontalAlignment, ls.Font, runStyles, ExactPitch: ExactPitch(ls));
         if (layout != null && key == layoutKey) return layout;
         layoutKey = key;
         // the paragraphs are kept for the next text and width: a paragraph of the same text and formats at the same font and
         // spacing is the same paragraph (a break moves, the shaping and metrics of what is between two breaks do not)
-        if (key.LineSpacing != keptSpacing || key.FontSize != keptFontSize || key.AutowrapMode != keptWrap || key.HorizontalAlignment != keptAlign || !ReferenceEquals(key.Font, keptFont))
+        if (key.LineSpacing != keptSpacing || key.FontSize != keptFontSize || key.AutowrapMode != keptWrap || key.HorizontalAlignment != keptAlign
+            || !ReferenceEquals(key.Font, keptFont) || key.ExactPitch != keptExact)
         {
             paragraphs.Clear();
-            (keptSpacing, keptFontSize, keptWrap, keptAlign, keptFont) = (key.LineSpacing, key.FontSize, key.AutowrapMode, key.HorizontalAlignment, key.Font);
+            (keptSpacing, keptFontSize, keptWrap, keptAlign, keptFont, keptExact) = (key.LineSpacing, key.FontSize, key.AutowrapMode, key.HorizontalAlignment, key.Font, key.ExactPitch);
         }
         return layout = BuildLayout(text);
     }
@@ -253,8 +254,12 @@ public partial class TextNode
             TextServer.AutowrapMode.WordSmart => TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.Adaptive,
             _ => 0,
         }) | Label.AutowrapTrimFlags;
-        // Label::get_layout_data / get_character_bounds: whole-pixel font height and line spacing
-        int fontH = (int)font.GetHeight(ramp), spacing = (int)ls.LineSpacing, paraSpacing = (int)ls.ParagraphSpacing;
+        // the line advance: ApplyLineAdvance's spacing makes the font height plus it the client's IRound(lineHeight + leading)
+        // (ParagraphFormatter::FinalizeLine, sfr_render_03b.cpp:1743), fractional in label pixels at a UI scale that is not a
+        // whole multiple; LineFace draws each line at it. A label drawing its own face (an outline or a soft shadow) places
+        // its lines as Label::get_layout_data does, whole-pixel font height and line spacing (truncated)
+        bool exact = ExactPitch(ls);
+        float fontH = font.GetHeight(ramp), spacing = ls.LineSpacing, paraSpacing = Ms2.Ui.LabelLines.Whole(ls.ParagraphSpacing, exact);
         float width = Label.Size.X;
         paragraphsNext.Clear();
         int pstart = 0;
@@ -346,10 +351,9 @@ public partial class TextNode
                 // the baseline as LineFace finds it (in floats, the font's own height)
                 float fasc = (float)asc, fdsc = (float)dsc, fh = (float)font.GetHeight(ramp);
                 if (fasc + fdsc < fh) fasc += (fh - (fasc + fdsc)) / 2;
-                if (asc + dsc < fontH) { double diff = fontH - (asc + dsc); asc += diff / 2; dsc += diff - diff / 2; }
                 var (ascMove, advMove) = LineMove(start, end, cps.Count);
                 line.Ascent = fasc + ascMove;
-                line.Pitch = asc + dsc + spacing + advMove;
+                line.Pitch = Ms2.Ui.LabelLines.Pitch(asc, dsc, fontH, spacing, exact) + advMove;
                 line.Width = PlaceGlyphs(line, ts, lrid, ramp, pstart);
                 line.BasePitch = line.Pitch;
                 line.RawWidth = (float)ts.ShapedTextGetSize(lrid).X * line.Width.Ratio;

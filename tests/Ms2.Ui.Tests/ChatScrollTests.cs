@@ -243,4 +243,61 @@ public class ChatScrollTests
         Assert.That(ScrollV(h, tf), Is.EqualTo(at), "the view stays");
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    /// <summary>
+    /// The lines a field shows at its scroll position, drawn by its label at <paramref name="labelScale"/> field units per label
+    /// pixel with a line box of <paramref name="box"/> label pixels (the label font's height at its ramp size): each line at the
+    /// client's line advance (ParagraphFormatter::FinalizeLine, sfr_render_03b.cpp:1743: IRound(lineHeight + leading) twips) and
+    /// the last shown line's box inside the text rect (the field less its 2 px gutters, TextClip), as the client keeps every line
+    /// it shows inside it (LineBuffer::IsLineVisible, sfr_render_04d.cpp:365).
+    /// </summary>
+    internal static void AssertDrawnLinesFit(UiHost h, object tf, double labelScale, double box)
+    {
+        var f = (AsTextField)tf;
+        int first = (int)N(h, tf, "scrollV") - 1, last = (int)N(h, tf, "bottomScrollV") - 1;
+        var lm = h.Invoke(tf, "getLineMetrics", last);
+        double height = N(h, lm, "height"), advance = Math.Floor((height + N(h, lm, "leading")) * 20 + 0.5) / 20;
+        float spacing = LabelLines.Spacing(advance, labelScale, (float)box);
+        // the chat log and the mail body draw a plain face (no outline, no soft shadow): LineFace draws their lines
+        double top = 0;
+        for (int i = first; i < last; i++)
+        {
+            double pitch = LabelLines.Pitch(box / 2, box / 2, (float)box, spacing, exact: true) * labelScale;
+            Assert.That(pitch, Is.EqualTo(advance).Within(1e-3), $"line {i} at scale {labelScale}: drawn pitch against the client's advance");
+            top += pitch;
+        }
+        Assert.That(top + height, Is.LessThanOrEqualTo(f.Box.H - 4 + 1e-6), $"the last shown line ({last}) ends inside the text rect");
+    }
+
+    /// <summary>
+    /// GitHub issue #19: the /field reply (two html lines, the last one's underscores below the baseline) after a long line that
+    /// wraps, at the bottom of the log, at the chat label's scale and line box at 1280x720, 1600x900 and 1920x1080: the field
+    /// scrolled to its end shows the reply's last line as its last line, and the label draws every shown line at the field's
+    /// advance, so the last one stays inside the log.
+    /// </summary>
+    [TestCase(1.0, 25.0)]
+    [TestCase(0.8888889, 28.125)]
+    [TestCase(0.72727275, 34.375)]
+    public void FieldReplyAfterAWrappedLineEndsInsideTheLogAtTheBottom(double labelScale, double box)
+    {
+        var (c, h) = ChatWindow();
+        var b = c.Browser;
+        var output = (AsObject)h.Child("m_textOutput");
+        var tf = h.Get(output, "textField");
+        void Add(string html)
+        {
+            b.AddSystemLine(html, TalkKind.SystemNotice);
+            b.Process(); c.Process(); h.Player.Tick(); h.Player.Tick();
+        }
+        for (int i = 0; i < 8; i++) Add("System line " + i);
+        Add("A long message that goes on and on so that it has to wrap in the chat window more than once, and then once more again.");
+        Add("<b>Map:</b> 2000062, <b>Channel:</b> 1 <b>RoomId:</b> 0, \n<b>XBlock:</b>(02000062_mt_lith)");
+        int lines = (int)N(h, tf, "numLines");
+        Assert.That(ScrollV(h, tf), Is.EqualTo(N(h, tf, "maxScrollV")), "the log follows the new lines to its end");
+        Assert.That(N(h, tf, "bottomScrollV"), Is.EqualTo(lines), "the last line is shown");
+        Assert.That(h.Invoke(tf, "getLineText", lines - 1)?.ToString(), Does.Contain("XBlock"));
+        Assert.That(ScrollV(h, tf), Is.GreaterThan(1), "the log is taller than the field");
+        AssertDrawnLinesFit(h, tf, labelScale, box);
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
 }
