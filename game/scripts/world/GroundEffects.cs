@@ -50,8 +50,7 @@ public partial class GroundEffects : Node3D
             float s = part.Scale <= 0 ? 1 : part.Scale;
             var q = new Quaternion(Vector3.Back, Mathf.DegToRad(part.Rotation[2])) * new Quaternion(Vector3.Up, Mathf.DegToRad(part.Rotation[1])) * new Quaternion(Vector3.Right, Mathf.DegToRad(part.Rotation[0]));
             // a finished effect of the same scene, duration and lighting is played again (Restart) in place of a new one
-            var key = (sc, part.Duration, part.UseLighting);
-            if (!pool.TryGetValue(key, out var bin)) pool[key] = bin = new Bin(this);
+            var bin = BinOf(sc, part.Duration, part.UseLighting);
             bool reuse = bin.Free.Count > 0;
             var fx = reuse ? bin.Free.Pop() : new EffectInstance(sc, builder, part.Duration, seed++, part.UseLighting);
             fx.Position = at; fx.Rotation = new Vector3(0, yawRadians, 0);
@@ -69,21 +68,42 @@ public partial class GroundEffects : Node3D
     public int Released;
 
     /// <summary>The finished effects of one scene, duration and lighting, out of the tree, and the callback that takes one back
-    /// (EffectInstance.Release), made once per bin.</summary>
+    /// (EffectInstance.Release), made once per bin. A scene's other durations and lightings chain on <see cref="Next"/>.</summary>
     sealed class Bin
     {
+        public readonly float Duration;
+        public readonly bool UseLighting;
+        public Bin Next;
         public readonly Stack<EffectInstance> Free = new();
         public readonly Action<EffectInstance> Release;
-        public Bin(GroundEffects owner) => Release = fx => { owner.RemoveChild(fx); Free.Push(fx); owner.Released++; };
+        public Bin(GroundEffects owner, float duration, bool useLighting)
+        {
+            Duration = duration;
+            UseLighting = useLighting;
+            Release = fx => { owner.RemoveChild(fx); Free.Push(fx); owner.Released++; };
+        }
     }
-    readonly Dictionary<(EffectScene, float, bool), Bin> pool = new();
+    // keyed by the scene alone (a reference key), so the lookup runs the shared precompiled code; a value tuple key with
+    // the duration and lighting made a generic instance compiled at its first step
+    readonly Dictionary<EffectScene, Bin> pool = new();
+
+    Bin BinOf(EffectScene sc, float duration, bool useLighting)
+    {
+        pool.TryGetValue(sc, out var first);
+        for (var b = first; b != null; b = b.Next)
+            if (b.Duration == duration && b.UseLighting == useLighting) return b;
+        var bin = new Bin(this, duration, useLighting) { Next = first };
+        pool[sc] = bin;
+        return bin;
+    }
 
     /// <summary>The kept effects are out of the tree, so nothing frees them with this node.</summary>
     public override void _Notification(int what)
     {
         if (what != NotificationPredelete) return;
-        foreach (var bin in pool.Values)
-            while (bin.Free.Count > 0) bin.Free.Pop().Free();
+        foreach (var first in pool.Values)
+            for (var bin = first; bin != null; bin = bin.Next)
+                while (bin.Free.Count > 0) bin.Free.Pop().Free();
     }
 
     // the scenes by the part's path as written, so a step makes no entry string; one scene per entry
