@@ -1,22 +1,32 @@
 using System.Collections.Generic;
+using System.IO;
 using Godot;
+using Ms2.Net.Packets;
+using Ms2Godot.World;
 
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Shimmer field check (res://tests/shimmer_field.tscn; args after `--`: --field XBLOCK --mode M [--min N]): the field's
+/// Shimmer field check (res://tests/shimmer_field.tscn; args after `--`: --field XBLOCK --mode M [--min N] [--trigger ID]): the field's
 /// heat shimmer (GitHub issue #16). After the load and its effects, every draw on Field.ShimmerLayer has the shimmer shader
 /// (ms2_shimmer.gdshaderinc) and no other draw has it, at least N such draws exist (the Lavaworks haze boxes), the field's
 /// fastshimmer mode M is in the ms2_shimmer global, and the shimmer option (SetShimmer @0x14125e3b0, Field.ApplyShimmer)
-/// takes the layer off the field camera and puts it back. Quits with 0 when all hold, 1 when not, 2 when the field does not
-/// load in time.
+/// takes the layer off the field camera and puts it back. With no local player mode 1 is pushed as mode 2 (the client tests no
+/// distance with pActor 0, unit_14150c5e0.cpp:106). With --trigger, the trigger mesh object ID (one whose model has a shimmer
+/// mesh) is hidden by a Trigger packet: its haze instance is hidden with its colour (the client's shimmer list walks the
+/// visible array only, unit_14150c5e0.cpp:97-128), and shown again by the next one. Quits with 0 when all hold, 1 when not,
+/// 2 when the field does not load in time.
 /// </summary>
 public partial class ShimmerFieldCheck : Node
 {
     const int LoadFrames = 60 * 300;
     const int SettleFrames = 120;   // the field's effect entities start after the load
-    int frames, settled, min = 1;
+    int frames, settled, min = 1, trigger = -1, step, wait;
     float mode = -1;
+    readonly List<string> fails = new();
+    readonly List<MultiMesh> shimmerMms = new();
+    int hiddenAtLoad, hiddenAfterHide;
+    string summary;
 
     public override void _Ready()
     {
@@ -26,6 +36,7 @@ public partial class ShimmerFieldCheck : Node
         {
             if (args[i] == "--mode") mode = float.Parse(args[i + 1]);
             if (args[i] == "--min") min = int.Parse(args[i + 1]);
+            if (args[i] == "--trigger") trigger = int.Parse(args[i + 1]);
         }
         CallDeferred(MethodName.Move);
     }
@@ -69,7 +80,7 @@ public partial class ShimmerFieldCheck : Node
             return;
         }
         if (++settled < SettleFrames) return;
-        var fails = new List<string>();
+        if (step > 0) { HideStep(f); return; }
         int shimmer = 0, other = 0;
         var stack = new Stack<Node>();
         stack.Push(f);
@@ -82,6 +93,7 @@ public partial class ShimmerFieldCheck : Node
             bool shader = false;
             foreach (var m in Materials(g)) shader |= IsShimmer(m);
             if (onLayer) shimmer++; else other++;
+            if (onLayer && g is MultiMeshInstance3D mmi && mmi.Multimesh != null) shimmerMms.Add(mmi.Multimesh);
             if (onLayer && (g.Layers != Field.ShimmerLayer || !shader) && fails.Count < 10) fails.Add($"{g.GetPath()}: on the shimmer layer (layers {g.Layers:x}) without only it or the shimmer shader");
             if (!onLayer && shader && fails.Count < 10) fails.Add($"{g.GetPath()}: the shimmer shader off the shimmer layer (layers {g.Layers:x})");
         }
@@ -97,8 +109,71 @@ public partial class ShimmerFieldCheck : Node
         uint on = cam.CullMask;
         if ((off & Field.ShimmerLayer) != 0 || (on & Field.ShimmerLayer) == 0 || (off | Field.ShimmerLayer) != on)
             fails.Add($"the option: camera mask off {off:x}, on {on:x}");
+        // mode 1 without a local player draws every haze (mode 2); with one, and modes 0 and 2, the mode as it is
+        if (Field.ShimmerGlobal(1, 10, 20, false).X != 2 || Field.ShimmerGlobal(1, 10, 20, true).X != 1
+            || Field.ShimmerGlobal(0, 10, 20, false).X != 0 || Field.ShimmerGlobal(2, 10, 20, true).X != 2
+            || Field.ShimmerGlobal(1, 10, 20, false).Y != 10 || Field.ShimmerGlobal(1, 10, 20, false).Z != 20)
+            fails.Add("ShimmerGlobal: mode 1 without a player is not mode 2, or another mode or the radius/height changed");
+        summary = $"shimmer field: {shimmer} shimmer draws, {other} other draws, mode {global.X}, mask off {off:x} on {on:x}";
+        if (trigger >= 0)
+        {
+            hiddenAtLoad = HiddenShimmer();
+            if (f.Triggers?.MeshShown(trigger) != true) fails.Add($"trigger mesh {trigger} is not a shown drawn mesh at load");
+            else { f.Triggers.Apply(new Maple2.PacketLib.Tools.ByteReader(Packet(trigger, false))); step = 1; wait = 0; return; }
+        }
+        Finish();
+    }
+
+    // the shimmer instances a TriggerFade.Switch left hidden (the headless renderer keeps no instance transforms)
+    int HiddenShimmer()
+    {
+        int n = 0;
+        foreach (var mm in shimmerMms)
+            for (int i = 0; i < mm.InstanceCount; i++)
+                if (TriggerFade.Hidden(mm, i)) n++;
+        return n;
+    }
+
+    /// <summary>TriggerObjects.Read: type 3, one mesh event (id, show, flag, fade 0, model name empty, skin scale).</summary>
+    static byte[] Packet(int id, bool show)
+    {
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write(TriggerObjects.Update);
+        w.Write(id);
+        w.Write(show);
+        w.Write((byte)0);
+        w.Write(0);
+        w.Write((short)0);
+        w.Write(1f);
+        return ms.ToArray();
+    }
+
+    // a zero-length fade ends on the fader's next tick; a few frames for it
+    void HideStep(Field f)
+    {
+        if (++wait < 5) return;
+        wait = 0;
+        if (step == 1)
+        {
+            hiddenAfterHide = HiddenShimmer();
+            if (f.Triggers.MeshShown(trigger) != false) fails.Add($"trigger mesh {trigger} still shown after the hide");
+            if (hiddenAfterHide <= hiddenAtLoad) fails.Add($"hide: {hiddenAfterHide} hidden shimmer instances, {hiddenAtLoad} at load: the haze stayed");
+            f.Triggers.Apply(new Maple2.PacketLib.Tools.ByteReader(Packet(trigger, true)));
+            step = 2;
+            return;
+        }
+        int back = HiddenShimmer();
+        if (f.Triggers.MeshShown(trigger) != true) fails.Add($"trigger mesh {trigger} not shown after the show");
+        if (back != hiddenAtLoad) fails.Add($"show: {back} hidden shimmer instances, {hiddenAtLoad} at load");
+        summary += $", trigger {trigger} hidden shimmer instances load {hiddenAtLoad} hide {hiddenAfterHide} show {back}";
+        Finish();
+    }
+
+    void Finish()
+    {
         foreach (var e in fails) GD.PrintErr("FAIL " + e);
-        GD.Print($"shimmer field: {shimmer} shimmer draws, {other} other draws, mode {global.X}, mask off {off:x} on {on:x}: {(fails.Count == 0 ? "ok" : "FAIL")}");
+        GD.Print($"{summary}: {(fails.Count == 0 ? "ok" : "FAIL")}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 }

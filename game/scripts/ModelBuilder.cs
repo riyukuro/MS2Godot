@@ -183,9 +183,6 @@ public sealed class ModelBuilder
         return skin;
     }
 
-    /// <summary>Shimmer meshes on the character path (<see cref="Build"/>) left undrawn, since start.</summary>
-    public static int ShimmerHidden;
-
     /// <summary>Root (Y-up) -> Model (file Z-up, scene root transform) -> Skeleton + meshes; AnimationPlayer under Model.</summary>
     public Node3D Build(ModelData md, string name)
     {
@@ -231,7 +228,6 @@ public sealed class ModelBuilder
                 // and EffectInstance for effects); the character path has no shimmer form, so these draw nothing
                 mi.Layers = 0;
                 mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-                ShimmerHidden++;
                 continue;
             }
             AddGlowTwin(mi, m, skin);

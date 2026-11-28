@@ -117,6 +117,9 @@ public sealed partial class AvatarView : Node
             {
                 Fov = Mathf.RadToDeg(fov), Near = Near, Far = Far, KeepAspect = Camera3D.KeepAspectEnum.Height, Current = true,
                 Compositor = Ms2Bloom.GammaOut(),   // character_lit writes gamma values
+                // the client marks a model view's roots unlightable (SetUnlightable, unit_141567000.cpp:679-687) and its shimmer
+                // pass skips those (unit_14150c5e0.cpp:104-105): no haze in a model view
+                CullMask = ~Field.ShimmerLayer & 0xFFFFF,
             };
             view.AddChild(camera);
             return true;

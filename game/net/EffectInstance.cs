@@ -547,7 +547,9 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
     /// shimmer pass draws their colour (MS2ShimmerMaterial: the colour terms times the base map, the capture's height fog
     /// colour 0) and opacity into the offset texture, which the final pass reads (ms2_shimmer.gdshaderinc). So the fragment
     /// adds the offset scene in place of its colour, and is left out with the option off (Field.ApplyShimmer: the layer) or
-    /// when fastshimmer mode 1 leaves its object out (the object's origin, a particle system's node for its bound centre).</summary>
+    /// when fastshimmer mode 1 leaves its object out (the object's origin).
+    /// STILL-OPEN: for a particle system the client tests its world bound centre (unit_14150c5e0.cpp:108-110); this tests the
+    /// system's node, so a system whose particles travel far from it is kept or dropped at another distance.</summary>
     static string WithShimmer(string code)
     {
         if (!code.Contains(SceneTail)) throw new InvalidOperationException("the effect shader lost its colour tail");

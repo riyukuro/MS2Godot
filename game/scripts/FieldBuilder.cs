@@ -865,7 +865,12 @@ public sealed class FieldBuilder
             foreach (var (mesh, local) in me.Meshes)
             {
                 // a shimmer mesh is never drawn as colour (ms2renderlistprocessor.cpp:198, :693): one draw of the heat shimmer's
-                // offset (field_lit SHIMMER) on its own layer, which the shimmer option turns off; no fade, shadow or glow
+                // offset (field_lit SHIMMER) on its own layer, which the shimmer option turns off; no fade, shadow or glow.
+                // It stays in its entity's scene graph, and MS2ShimmerSortProcessor walks the visible array only
+                // (unit_14150c5e0.cpp:97-128), so an entity the trigger, interact, breakable or lift state hides drops its haze,
+                // and a vibrating one shakes it: each instance joins its entity's draws (AddTriggerDraw), as the colour ones do.
+                // STILL-OPEN: a fade (trigger, lift, breakable) does not fade the haze; it goes or comes at the fade's end, and the
+                // camera fade (BGTransparencyMgr) leaves it drawn.
                 if (mesh.Shimmer)
                 {
                     var sm = new MultiMesh
@@ -880,6 +885,7 @@ public sealed class FieldBuilder
                     {
                         sm.SetInstanceTransform(i, ModelBuilder.ToGodot(ents[i].Transform) * local);
                         sm.SetInstanceColor(i, InstanceColor(ents[i]));
+                        AddTriggerDraw(ents[i], sm, i);
                     }
                     visuals.AddChild(new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi++}_shimmer", Multimesh = sm, Layers = Field.ShimmerLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
                     ShimmerDraws++;

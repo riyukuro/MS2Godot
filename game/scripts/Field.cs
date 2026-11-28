@@ -315,7 +315,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // the field's <optimize fastshimmer> and the near box of mode 1 (MS2ShimmerSortProcessor, unit_14150c5e0.cpp:86-185)
         shimmerMode = fd?.FastShimmer ?? 1;
         shimmerPlayerShown = new Vector3(float.NaN, 0, 0);
-        RenderingServer.GlobalShaderParameterSet(ShimmerParam, ShimmerShown = new Vector4(shimmerMode, shimmerRadius, shimmerHeight, 0));
+        RenderingServer.GlobalShaderParameterSet(ShimmerParam, ShimmerShown = ShimmerGlobal(shimmerMode, shimmerRadius, shimmerHeight, true));
         // Gamebryo's camera FOV is vertical, as Godot's (keep height). The planes are the field camera entity's
         // (MS2GameplayCamera.flat: 10 / 100000, CameraFrustum); the camera modes' 250 / 18000 are its depth of field
         var planes = cameraPlanes;
@@ -879,6 +879,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     bool shimmerOn;   // the shimmer layer is on the field camera (ApplyShimmer)
     /// <summary>The ms2_shimmer global this field set: its fastshimmer mode, FastShimmerRadius, FastShimmerHeight.</summary>
     public Vector4 ShimmerShown { get; private set; }
+    /// <summary>The ms2_shimmer global for fastshimmer <paramref name="mode"/>: mode 1 with no local player
+    /// (<paramref name="player"/> false) is mode 2, since MS2ShimmerSortProcessor applies the radius test only with an actor
+    /// (unit_14150c5e0.cpp:106).</summary>
+    public static Vector4 ShimmerGlobal(int mode, float radius, float height, bool player) =>
+        new(mode == 1 && !player ? 2 : mode, radius, height, 0);
 
     /// <summary>SetShimmer @0x14125e3b0 (gameoptionstruct.cpp:2093-2109) on the running field: on, the shimmer click 6 runs (the
     /// shimmer meshes bend the scene behind them); off, the click and the HeatShimmer step stop and the meshes are not drawn.</summary>
@@ -1305,14 +1310,20 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         }
         // GFxMovieBackground::vfunc_8 (gfxmoviebackground.cpp:486-513): resize and setCameraDistance run without a local player too
         backdrop?.Update(camera, player);
-        if (player == null) return;
         if (shimmerMode == 1 && shimmerOn)
         {
             // mode 1 draws only the shimmer objects near the local player (ms2_shimmer_far); with the option off
-            // (ApplyShimmer) nothing reads it, and the first frame after it is on sends the position again
-            var sp = player.GlobalPosition;
-            if (sp != shimmerPlayerShown) RenderingServer.GlobalShaderParameterSet(ShimmerPlayerParam, shimmerPlayerShown = sp);
+            // (ApplyShimmer) nothing reads it, and the first frame after it is on sends the position again. With no local
+            // player the client tests no distance (pActor 0, unit_14150c5e0.cpp:106) and draws every one, as mode 2
+            var g = ShimmerGlobal(shimmerMode, shimmerRadius, shimmerHeight, player != null);
+            if (g != ShimmerShown) RenderingServer.GlobalShaderParameterSet(ShimmerParam, ShimmerShown = g);
+            if (player != null)
+            {
+                var sp = player.GlobalPosition;
+                if (sp != shimmerPlayerShown) RenderingServer.GlobalShaderParameterSet(ShimmerPlayerParam, shimmerPlayerShown = sp);
+            }
         }
+        if (player == null) return;
         if (shotSettle > 0 && --shotSettle == 0)
         {
             var (_, _, _, shot) = script.Dequeue();
