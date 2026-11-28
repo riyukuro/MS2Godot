@@ -13,6 +13,8 @@ namespace Ms2.Ui.Hud;
 /// </summary>
 public sealed class ChaosDpsController : PartyDpsController
 {
+    /// <summary>FUN_141ad9e50 reopens it after a field move (0x4f23, in a party with the chaos meter on).</summary>
+    public override bool ReopenedAtFieldEnter => true;
     public new const int UiId = 0x4f23;
     /// <summary>m_nGroup: the chaos group of the record manager.</summary>
     public new const int Group = 2;

@@ -50,7 +50,7 @@ public sealed class DungeonRewardWindow
     }
 
     /// <summary>
-    /// <see cref="SceneChange.SceneLeft"/>: CloseClosableDialogs (@0x141adc050, uiservice.cpp:1496) closes the open window (the ctor sets no flag 2,
+    /// <see cref="SceneChange.SceneLeft"/> and the field unload (UISceneGamePlay::vfunc_56, uiscenegame.cpp:1150): CloseClosableDialogs (@0x141adc050, uiservice.cpp:1496) closes the open window (the ctor sets no flag 2,
     /// uidungeonrewarddialog.cpp:293) through vfunc_68, which sends nothing. The state a mode 2 packet stored stays (only vfunc_26 resets it).
     /// STILL-OPEN: FUN_141ada610 runs only when the scene's open flag (FUN_141ad9e50) was set; it is taken as set.
     /// </summary>

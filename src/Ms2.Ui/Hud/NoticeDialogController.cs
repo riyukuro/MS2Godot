@@ -18,6 +18,8 @@ public sealed class NoticeDialogController : UiController
 
     /// <summary>UINoticeDialog's ctor sets the flag 0 (uinoticedialog.cpp:86): vfunc_56, an always-on one.</summary>
     public override bool AlwaysOn => true;
+    /// <summary>FUN_141ad9e50 reopens it after a field move (0x4ee9, when the notice URL is set).</summary>
+    public override bool ReopenedAtFieldEnter => true;
     protected override string EntityMethod => "alignment";        // GameEntity's; the dialog is the movie's only GameEntity
     public override string TypeName => "NoticeDialog";            // GetTypeName (:96)
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uinoticedialog.cpp:85)

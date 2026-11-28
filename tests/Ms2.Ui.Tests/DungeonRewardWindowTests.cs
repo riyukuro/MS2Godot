@@ -119,13 +119,14 @@ public class DungeonRewardWindowTests
     }
 
     [Test]
-    public void WithoutAScenesLeaveTheWindowStaysUp()
+    public void AFieldUnloadRaisesNoSceneLeave()
     {
-        // a same-server field change reaches neither SceneChange.StateChanged nor GameSceneLeft (CSceneStateGame::OnRequestFieldEnter)
+        // the field unload drops the boxes only (SceneChange.FieldUnloaded); the HUD closes the window itself there
+        // (HudScene.CloseClosableDialogs), and the scene leave's other listeners (the party and guild clears) stay quiet
         var r = new Rig();
         r.W.OnPacket(Result(11));
         r.Log.Clear();
-        WithSceneLeft(r, () => { });
+        WithSceneLeft(r, SceneChange.FieldUnloaded);
         Assert.That(r.Log, Is.Empty);
         Assert.That(r.Open, Is.True);
     }

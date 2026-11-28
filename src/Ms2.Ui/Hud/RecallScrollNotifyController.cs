@@ -34,6 +34,8 @@ public sealed class RecallScrollNotifyController : UiController
     protected override string EntityMethod => "alignment";            // Dialog's
     public override string TypeName => "RecallScrollNotifyDialog";    // GetTypeName (@0x14129bc10)
     public override bool AlwaysOn => true;                              // a UIBuiltInDialog (its ctor sets flag 0)
+    /// <summary>FUN_141ad9e50 reopens it after a field move (0x4edd).</summary>
+    public override bool ReopenedAtFieldEnter => true;
 
     /// <summary>GetServerTime: the server's clock, seconds.</summary>
     public Func<long> ServerNow = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();

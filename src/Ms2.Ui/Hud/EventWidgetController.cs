@@ -16,6 +16,8 @@ public abstract class EventWidgetController : UiController
     /// <summary>UIEventWidgetDialog's ctor sets the flag 0 (uileveluppackagewidgetdialog.cpp:159): vfunc_56, an
     /// always-on one.</summary>
     public override bool AlwaysOn => true;
+    /// <summary>FUN_141ad9e50 reopens it after a field move (each widget UIEventWidgetDialog::FUN_140c59350 passes).</summary>
+    public override bool ReopenedAtFieldEnter => true;
     protected override string EntityMethod => "setData";
     public override string TypeName => "EventWidgetDialog";   // GetTypeName (@0x140c58e60)
 

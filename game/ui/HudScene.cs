@@ -1632,8 +1632,8 @@ public partial class HudScene : Node, IUiStageHost
 
     /// <summary>
     /// A field move under this HUD (FieldContents, where the client's LoadMap runs WorldService FUN_141bbc580,
-    /// worldservice_1.cpp:9962). The client keeps CUIService, the scene and every dialog for the process; only the world
-    /// goes. So the HUD and its dialogs stay, the field scene is freed and a new one is made at the same place, and the
+    /// worldservice_1.cpp:9962). The client keeps CUIService and the scene for the process; the old world's unload closes the
+    /// dialogs (<see cref="CloseClosableDialogs"/>) and the next entry opens the base ones again. So the HUD stays, the field scene is freed and a new one is made at the same place, and the
     /// per-field parts are reset in the client's order:
     /// <list type="number">
     /// <item>FUN_141bbc580 :9973 CUIService FUN_141adc3d0 = CloseDialog(eUI_4f38) (uiservice.cpp:1567), the pet system
@@ -1648,8 +1648,8 @@ public partial class HudScene : Node, IUiStageHost
     /// the toggle is not ported, so there is nothing to reset); m_b120 = 1 (a SetMode is deferred while it is set,
     /// uiservice.cpp:1375; no mode change is ported).</item>
     /// <item>UISceneGame::vfunc_56 (WorldUnLoadComplete, @0x141ac78f0, uiscenegame.cpp:300):
-    /// <see cref="WorldUnLoadComplete"/>. STILL-OPEN: its first steps, the UISceneEntity::vfunc_56 base call and, when the
-    /// sub scene is not 0x620001d, SetSubSceneId(0x620001d) with UITalkManager::SendNpcTalkMode0 (:303-306), have no
+    /// <see cref="WorldUnLoadComplete"/>, with the play scene's part. STILL-OPEN: the AS scene's WorldUnLoadComplete in the
+    /// UISceneEntity::vfunc_56 base call and, when the sub scene is not 0x620001d, SetSubSceneId(0x620001d) with UITalkManager::SendNpcTalkMode0 (:303-306), have no
     /// counterpart; the NPC talk is likely covered by FieldContents.BeginMove's talk?.End().</item>
     /// </list>
     /// Then the new field's load complete runs vfunc_55 (<see cref="WorldLoadComplete"/>). The HUD's own hold on the old
@@ -1693,18 +1693,41 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     /// <summary>
-    /// UISceneGame::vfunc_56 (WorldUnLoadComplete, @0x141ac78f0, uiscenegame.cpp:300): FUN_141add0b0 runs vfunc_3 on the
+    /// UISceneGame::vfunc_56 (WorldUnLoadComplete, @0x141ac78f0, uiscenegame.cpp:300), in its order: UISceneEntity::vfunc_56
+    /// (uisceneentity.cpp:220) hands it to the play scene, UISceneGamePlay::vfunc_56 (@0x141aca500, uiscenegame.cpp:1150), which clears
+    /// the massive event's stage and closes the dialogs (<see cref="CloseClosableDialogs"/>); then FUN_141add0b0 runs vfunc_3 on the
     /// screen mask (0x4e55, FUN_1422dc080: its movie unloads) and on the system text (0x4e41, @0x141b15e80: its movie
     /// unloads and the parked line is forgotten). The shown lines go with the movie.
+    /// STILL-OPEN: the play scene's FUN_141adad20 (the HUD movies' unload, reloaded by FUN_141ada6f0 at the next entry) is not
+    /// ported; the HUD strips stay loaded over the move.
     /// </summary>
     void WorldUnLoadComplete()
     {
+        massiveEvent?.ClearStage();         // UISceneGamePlay::vfunc_56 (@0x141aca500): FindMassiveEvent(0x4e4c)->ClearStage
+        CloseClosableDialogs();
         if (screenMask != null) { screenMask.Host.Unload(); screenMaskLayer.QueueFree(); }
         screenMask = null; screenMaskLayer = null;
-        massiveEvent?.ClearStage();         // UISceneGamePlay::vfunc_56 (@0x141aca500): FindMassiveEvent(0x4e4c)->ClearStage
         if (systemText != null) { systemText.Host.Unload(); systemText.GetParent()?.RemoveChild(systemText); systemText.QueueFree(); }
         systemText = null;
         SystemText?.ForgetParked();
+    }
+
+    /// <summary>
+    /// CUIService::FUN_141ada610(0x620001d) (uiservice.cpp:1141) from the field unload (UISceneGamePlay::vfunc_56, uiscenegame.cpp:1150):
+    /// once per entry into the play scene (m_mapOpen, set again by FUN_141ad9e50 when the next field's local player is made,
+    /// worldservice_1.cpp:3140), CloseClosableDialogs (@0x141adc050, uiservice.cpp:1496): the message boxes dropped
+    /// (<see cref="SceneChange.FieldUnloaded"/>), then every open dialog without flag 2 closed at once (vfunc_68), the timers, the
+    /// revival, the shops and the ordinary windows alike (<see cref="DialogGates.CloseClosable"/>); the ones the next entry opens
+    /// again stay (<see cref="Ms2.Ui.UiController.ReopenedAtFieldEnter"/>). The HUD's owners of the dungeon windows and the home menu
+    /// forget theirs first, as at the scene leave; the home menu is opened again in a home by <see cref="WorldLoadComplete"/>.
+    /// STILL-OPEN: CMeratMarketMan::CloseMarketAndClearAds (the same call's 0x620001d branch) is not ported.
+    /// </summary>
+    void CloseClosableDialogs()
+    {
+        SceneChange.FieldUnloaded();
+        OnSceneLeft();
+        CloseHomeMenuOnLeave();
+        DialogGates.CloseClosable(MovieDialog.Live);
     }
 
     /// <summary>

@@ -15,6 +15,8 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
 
     /// <summary>UIMainPlayerInfo is a UIBuiltInDialog (uimainplayerinfo.h:59): the ctor's flag 0 (vfunc_56).</summary>
     public override bool AlwaysOn => true;
+    /// <summary>FUN_141ad9e50 reopens it after a field move (0x4e5f, when not bTab2).</summary>
+    public override bool ReopenedAtFieldEnter => true;
 
     /// <summary>GetTypeName @0x1419eea30 (uimainplayerinfo.cpp:415): "MainPlayerInfo". The guide's lookups find the
     /// panel by it (GuideUIByName2, uiguideeventarrow.cpp:679).</summary>

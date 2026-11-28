@@ -822,9 +822,8 @@ public static class FieldEnter
         lifts.FieldLeft();
         targets.Clear();
         vibrates?.Clear();   // the field reset's m_420, m_468 and m_5e8 RemoveAll (worldservice_1.cpp:10066-10076)
-        // A box shown over a same-server field change stays: the UI side of the field load (GFxSceneService::FUN_1422ba150
-        // -> UISceneEntity::vfunc_53, worldservice_1.cpp:3392) closes nothing; see SceneChange. The drop-the-queue call
-        // FUN_14151f460(1) runs on the scene changes only (SceneChange.StateChanged, SceneChange.GameSceneLeft).
+        // The UI side of the field load (GFxSceneService::FUN_1422ba150 -> UISceneEntity::vfunc_53, worldservice_1.cpp:3392)
+        // closes nothing; the old field's unload drops the boxes (FUN_14151f460(1) in CloseClosableDialogs, SceneChange.FieldUnloaded).
         return FieldEnterResult.NewField;
     }
 }

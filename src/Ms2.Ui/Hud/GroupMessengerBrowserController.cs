@@ -25,6 +25,8 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
     /// <summary>UIGroupMessengerBrowser's ctor sets the flag 0 (uigroupmessenger.cpp:1439): vfunc_56, an always-on
     /// one — the group messenger browser of FUN_141adcbb0's own check, which never blocks it there.</summary>
     public override bool AlwaysOn => true;
+    /// <summary>FUN_141ad9e50 reopens it after a field move (0x4e93).</summary>
+    public override bool ReopenedAtFieldEnter => true;
     protected override string EntityMethod => "setData";
     public override string TypeName => "GroupMessengerBrowser";      // GetTypeName (:1449)
 

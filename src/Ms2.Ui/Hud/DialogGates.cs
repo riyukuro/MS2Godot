@@ -105,4 +105,23 @@ public static class DialogGates
             else d.Close();
         }
     }
+    /// <summary>
+    /// The dialogs' part of CUIService::CloseClosableDialogs (@0x141adc050, uiservice.cpp:1496-1510) at a field unload: each registered
+    /// dialog without flag 2 (<see cref="UiController.KeptAtSceneLeave"/>) that is open (vfunc_55 0) is closed at once (vfunc_68,
+    /// <see cref="UiController.CloseAtOnce"/>), the always-on and not-closable ones too. The dialogs FUN_141ad9e50 opens again at the
+    /// next field's entry (<see cref="UiController.ReopenedAtFieldEnter"/>) are kept instead of closed and reopened. The box queue's
+    /// drop (FUN_14151f460(1)) is the caller's. Walked from the end: a close can unload a movie now. Returns how many it closed.
+    /// </summary>
+    public static int CloseClosable(IReadOnlyList<UiController> dialogs)
+    {
+        int n = 0;
+        for (int i = dialogs.Count - 1; i >= 0; i--)
+        {
+            if (i >= dialogs.Count) continue;
+            var d = dialogs[i];
+            if (!d.IsDialogEntity || d.ReopenedAtFieldEnter) continue;
+            if (d.CloseAtSceneLeave()) n++;
+        }
+        return n;
+    }
 }

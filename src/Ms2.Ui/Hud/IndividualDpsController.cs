@@ -28,6 +28,8 @@ public sealed class IndividualDpsController : UiController
     public override string TypeName => "IndividualDPSDialog";
     protected override bool TweenEnabled => false;
     public override bool AlwaysOn => true;
+    /// <summary>FUN_141ad9e50 reopens it after a field move (0x4edf, with the individual meter on).</summary>
+    public override bool ReopenedAtFieldEnter => true;
 
     readonly BattleRecordManager records;
     ulong? lastTick;                                    // m_tick (Unk_IntervalTimer)

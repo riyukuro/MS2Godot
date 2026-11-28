@@ -73,15 +73,46 @@ public abstract class UiController
     public virtual bool KeptAtSceneLeave => false;
 
     /// <summary>
-    /// One dialog's turn in CUIService::CloseClosableDialogs (@0x141adc050, uiservice.cpp:1496): a dialog with flag 2 is skipped, an open one
-    /// (vfunc_55 is 0) is closed with vfunc_68 (the close at once, without its tween). UISceneGame::vfunc_49 (@0x141ac74f0, uiscenegame.cpp:218)
-    /// reaches it through FUN_141ada610(0x620001d) (uiservice.cpp:1141) when the field's scene leaves. Returns whether it closed.
+    /// The dialog is open again after a field move without the closing walk's help: CUIService::FUN_141ad9e50 (@0x141ad9e50,
+    /// uiservice.cpp:714-790) reopens it at the entry into the play scene (UISceneGamePlay::vfunc_11, uiscenegame.cpp:1084, from
+    /// WorldService::OnObjectCreated for the local player, worldservice_1.cpp:3126-3145), right after the old field's unload closed
+    /// it (<see cref="CloseAtSceneLeave"/>), or it is no CUIService dialog (a messenger browser's window). The HUD keeps these open
+    /// over the move instead of closing and opening them again. False for the rest, which the move closes.
+    /// STILL-OPEN: the list's conditions (bTab2 from CubeMapInformationService FUN_1410c3600(2) for the game menu and the player
+    /// info, the party for 0x4e45 / 0x4f23, the options for 0x4e7d / 0x4edf / 0x4f23, the notice URL for 0x4ee9) are not
+    /// checked here; a dialog the client would not reopen stays open.
+    /// </summary>
+    public virtual bool ReopenedAtFieldEnter => false;
+
+    /// <summary>
+    /// One dialog's turn in CUIService::CloseClosableDialogs (@0x141adc050, uiservice.cpp:1496-1510): a dialog with flag 2 is skipped,
+    /// an open one (vfunc_55 is 0) is closed with vfunc_68 (<see cref="CloseAtOnce"/>). It runs from CUIService::FUN_141ada610(0x620001d)
+    /// (uiservice.cpp:1141), which the game scene's leave (UISceneGame::vfunc_49 @0x141ac74f0, uiscenegame.cpp:218) and every field
+    /// unload (UISceneGamePlay::vfunc_56 @0x141aca500, uiscenegame.cpp:1150) call. Returns whether it closed.
     /// </summary>
     public bool CloseAtSceneLeave()
     {
         if (KeptAtSceneLeave || IsClosed) return false;
-        Close();
+        CloseAtOnce();
         return true;
+    }
+
+    bool closeAtOnce;
+
+    /// <summary>
+    /// UIDialog::vfunc_68 @0x141924df0 (uidialog.cpp:620-633), the close at once: when the dialog is open (m_68 0), or its close
+    /// tween still runs (m_c4 set and m_c0 not 2), stopTweens (with the tween on), then vfunc_67 with the tween turned off for the
+    /// call (m_c4 0, restored after): the movie unloads now. A closed dialog is left.
+    /// </summary>
+    public void CloseAtOnce()
+    {
+        if (!IsDialog) return;
+        bool tween = TweenEnabled;
+        if (closed && !(tween && closeState != 2)) return;
+        if (tween) Host.Invoke("stopTweens");
+        closeAtOnce = true;
+        try { Close(); }
+        finally { closeAtOnce = false; }
     }
 
     /// <summary>vfunc_64 (uidialog.cpp:550): minimized (m_6c). Only the group messenger windows minimize.</summary>
@@ -391,7 +422,7 @@ public abstract class UiController
             LayerPlace = 0;            // FUN_141924190 (:378): RemoveFromLayer(this, m_e0)
             Guide.GuideManager.Current?.QueueOccurrence(Guide.GuideOccurrence.Dialog, 0);   // FUN_141924190 (uidialog.cpp:380)
         }
-        if (!TweenEnabled)
+        if (!TweenEnabled || closeAtOnce)
         {
             SaveTransform();
             closed = true;

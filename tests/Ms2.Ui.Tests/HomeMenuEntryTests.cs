@@ -21,7 +21,7 @@ public class HomeMenuEntryTests
     }
 
     [Test]
-    public void ASceneLeaveClosesTheOpenMenuAndAFieldChangeAloneKeepsIt()
+    public void ASceneLeaveClosesTheOpenMenu()
     {
         var menu = new OpenMenu();
         var leave = HomeMenuEntry.SceneLeaveHandler(() => menu);
@@ -30,8 +30,6 @@ public class HomeMenuEntryTests
         {
             Assert.That(menu.IsClosed, Is.False);
             Assert.That(menu.KeptAtSceneLeave, Is.False, "0x4f7c sets only flag 0");
-            // a same-server field change raises no scene leave: the menu stays up
-            Assert.That(menu.IsClosed, Is.False);
             SceneChange.StateChanged();             // GFxSceneService::SetScene via the scene-state change
             Assert.That(menu.IsClosed, Is.True);
             SceneChange.GameSceneLeft();            // closed already: nothing, no throw

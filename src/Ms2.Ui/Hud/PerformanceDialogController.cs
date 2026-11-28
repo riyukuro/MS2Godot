@@ -63,6 +63,8 @@ public sealed class PerformanceDialogController : UiController
     public override string TypeName => "PerformanceDialog";         // GetTypeName (@0x141a7c5b0)
     protected override bool TweenEnabled => false;
     public override bool AlwaysOn => true;                          // ctor SetFlag(0, 1)
+    /// <summary>FUN_141ad9e50 reopens it after a field move (0x4e7d, with the graphic option's flag).</summary>
+    public override bool ReopenedAtFieldEnter => true;
 
     AsObject text;                                                  // m_text
     float shownFps = float.NaN;

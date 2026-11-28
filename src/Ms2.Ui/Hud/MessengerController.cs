@@ -30,6 +30,8 @@ public sealed class MessengerController : UiController
 
     /// <summary>UIMessenger's ctor sets the flag 0 (uimessenger.cpp:595): vfunc_56, an always-on one.</summary>
     public override bool AlwaysOn => true;
+    /// <summary>FUN_141ad9e50 reopens it after a field move (the messenger browser 0x4e61 whose windows these are).</summary>
+    public override bool ReopenedAtFieldEnter => true;
     protected override string EntityMethod => "updateAdditiveButton";
     public override string TypeName => "MessengerDialog";      // GetTypeName (:604)
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uimessenger.cpp:594)

@@ -19,6 +19,8 @@ namespace Ms2.Ui.Hud;
 /// </summary>
 public sealed class GroupMessengerController : UiController, IMessageBoxListener
 {
+    /// <summary>FUN_141ad9e50 reopens it after a field move (the windows are the group messenger browser's (0x4e93), not the registry's).</summary>
+    public override bool ReopenedAtFieldEnter => true;
     public override string Movie => "uigroupmessenger";
     protected override string EntityMethod => "setData";
     public override string TypeName => "GroupMessenger";      // GetTypeName (:301)

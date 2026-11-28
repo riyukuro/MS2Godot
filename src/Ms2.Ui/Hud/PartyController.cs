@@ -20,6 +20,8 @@ public sealed class PartyController : UiController
 
     /// <summary>UIPartyDialog's ctor sets the flag 0 (uipartydialog.cpp:401): vfunc_56, an always-on one.</summary>
     public override bool AlwaysOn => true;
+    /// <summary>FUN_141ad9e50 reopens it after a field move (0x4e45, in a party).</summary>
+    public override bool ReopenedAtFieldEnter => true;
     protected override string EntityMethod => "initMembers";
     public override string TypeName => "PartyDialog";      // GetTypeName @0x141a74d50 (:410)
     /// <summary>UIPartyDialog's ctor (@0x141a74b40, uipartydialog.cpp:397) has no SetTweenEnabled: m_c4 stays 0, so CloseDialog

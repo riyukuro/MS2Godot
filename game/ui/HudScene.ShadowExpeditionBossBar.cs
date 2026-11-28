@@ -12,7 +12,7 @@ namespace Ms2Godot.Ui;
 /// The listener finds the dialog (FindObject), gives it the points (and the bar its title) and opens it (FUN_141924680, uidialog.cpp:445)
 /// when it is not open.
 /// The game scene's leave closes both (<see cref="CloseBossBar"/>: UISceneGame::vfunc_49 -> CloseClosableDialogs, uiservice.cpp:1496: the ctors
-/// set flag 1, not flag 2); a same-server field change does not.
+/// set flag 1, not flag 2), and so does the field unload (<see cref="CloseClosableDialogs"/>).
 /// STILL-OPEN: where the client creates the instances FindObject returns is not traced, a dialog is made when the first packet asks for it.
 /// </summary>
 public partial class HudScene
