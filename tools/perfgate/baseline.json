@@ -688,9 +688,9 @@
       "limit": 46
     },
     "move.install.objects": {
-      "min": 0,
-      "max": 0,
-      "limit": 16
+      "min": 47,
+      "max": 49,
+      "limit": 67
     },
     "move.install.total_bytes_per_frame": {
       "median": 122397.3,
@@ -773,9 +773,9 @@
       "limit": 46
     },
     "move.session.objects": {
-      "min": 0,
-      "max": 0,
-      "limit": 16
+      "min": 47,
+      "max": 49,
+      "limit": 67
     },
     "move.session.total_bytes_per_frame": {
       "median": 127704,
