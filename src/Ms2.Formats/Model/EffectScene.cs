@@ -140,6 +140,17 @@ public sealed class EffectMesh
     /// <summary>The mesh is in a mesh-particle system's master particle (ParticleSystemDef.MasterMeshes): drawn only as the
     /// particles' clones.</summary>
     public bool Master;
+    /// <summary>A skinned mesh's frame below its node: the skin's Skeleton Transform (ModelMesh.SkinTransform) times the scene
+    /// root's own transform, else null. Hardware skinning draws a vertex at the mesh's world times the Skeleton Transform times
+    /// the inverse of the skeleton root's parent world times the bone's world times its bone transform
+    /// (NiSkinningMeshModifier.cpp:891-908; GetWorldToSkinTransform, NiSkinningMeshModifier.inl:58-64). The skeleton root is the
+    /// scene root, so that middle part is the scene root's transform times the bone's pose in it, and ModelData already moved the
+    /// held positions by that pose (the first skin bone's bind), so the mesh is drawn at its node's world times this frame. A
+    /// skin whose Skeleton Transform undoes its mesh node's offset (the lava field's piston grabbers: node at -37.6,-37.6,
+    /// Skeleton Transform +37.6,+37.6) is then centred on its effect's point; drawn at the node's world alone it took the
+    /// node's offset a second time.
+    /// STILL-OPEN: the vertices follow the first skin bone's bind for every bone and do not follow the bones' animation.</summary>
+    public Xform? SkinFrame;
 
     /// <summary>The material alpha at effect time t: an NiAlphaController's value replaces the NiMaterialProperty alpha (its
     /// m_fAlpha, the controller's target), else the static alpha read from the file (1 without a material: NiMaterialProperty's
@@ -856,7 +867,8 @@ public sealed class EffectScene
         foreach (var m in model.Meshes)
         {
             if (m.Block < 0 || !sc.NodeOfBlock.TryGetValue(m.Block, out int node)) continue;
-            var em = new EffectMesh { Mesh = m, Node = node, AlphaBoost = ModelData.AlphaBoost(n, m.Block) };
+            var em = new EffectMesh { Mesh = m, Node = node, AlphaBoost = ModelData.AlphaBoost(n, m.Block),
+                                      SkinFrame = m.Skinned ? m.SkinTransform.Compose(model.RootLocal) : null };
             sc.Meshes.Add(em); meshOf[m.Block] = em;
         }
         if (n.Roots.Count > 0)

@@ -37,6 +37,7 @@ public sealed partial class EffectInstance : Node3D
         public readonly float[] Rows = new float[6];             // their matrix rows, reused every frame (no per-frame allocation)
         public HoTechnique Ho;                                    // drawn through that _HO technique (EffectMesh.Ho: HoCode), else the standard shader
         public readonly double[] Lit = new double[3], Dif = new double[3], Amb = new double[3];   // EffectMesh.Shade's output (Lit the emissive), reused every frame
+        public bool HasSkinFrame; public Transform3D SkinFrame;   // a skinned mesh's frame below its node (EffectMesh.SkinFrame)
         public bool Static, Placed;                               // no node from it to the root animates or faces the camera: placed once
         public EffectMorph Morph; public int MorphTargets;        // the drawn morph and its offset targets (CUSTOM0-3), 0 for none
         public Vector4 LastW;                                     // the morph weights last set (morph_w)
@@ -803,6 +804,7 @@ void fragment() {
     MeshState BuildMeshState(EffectMesh em, ShaderMaterial shared)
     {
         var ms = new MeshState { Def = em };
+        if (em.SkinFrame is { } sf) { ms.HasSkinFrame = true; ms.SkinFrame = ModelBuilder.ToGodot(sf); }
         var m = em.Mesh;
         bool add = m.AlphaFlags >= 0 && (m.AlphaFlags & 1) != 0 && ((m.AlphaFlags >> 5) & 15) == 0;
         if (shared != null)
@@ -1064,10 +1066,12 @@ void fragment() {
     /// NaN scale key at 0.7 s on its sphere, so from its first key (0.333 s) the node's and its children's world transforms are
     /// NaN there and their vertices draw nothing. Here such a mesh is hidden and keeps its last transform, as the renderer
     /// takes no non-finite transform; it shows again when the transform is finite and <paramref name="hide"/> is not set (a
-    /// hidden mesh stays hidden: Hidden, CloneHidden).
+    /// hidden mesh stays hidden: Hidden, CloneHidden). A skinned mesh is drawn at its <paramref name="node"/>'s world times
+    /// its skin frame (EffectMesh.SkinFrame).
     /// </summary>
-    void Place(MeshState ms, in Transform3D w, bool hide)
+    void Place(MeshState ms, in Transform3D node, bool hide)
     {
+        var w = ms.HasSkinFrame ? node * ms.SkinFrame : node;
         bool finite = w.IsFinite();
         if (finite) ms.Node.Transform = w;
         ms.NotFinite = !finite;
