@@ -1614,6 +1614,7 @@ public class RemotePcStatesTests {
         Run(sm, 1 / 60f);
         Assert.That(log, Is.EqualTo(new[] { "stop #7", "start 30 #8" }));
         log.Clear();
+        b.WaterFromX = float.MaxValue; b.LandRefresh();              // out of the water: StateWalk on water would go on to StateSwim
         sm.ChangeState(RemotePcStates.StateWalk);
         Assert.That(log, Is.EqualTo(new[] { "stop #8" }));
         Assert.That((sm.SwimTubes.Started, sm.SwimTubes.Stopped), Is.EqualTo((8, 8)));
