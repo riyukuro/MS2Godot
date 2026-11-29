@@ -3265,7 +3265,12 @@ public partial class HudScene : Node, IUiStageHost
     Action unwatchLivePlayer;
 
     /// <summary>scenestategame.cpp:2445: an EP ball pickup's MyPC::vfunc_88()->SetEp.</summary>
-    void OnOwnEpBall(long ep, long max) => epGauge?.SetEp(ep, max);
+    void OnOwnEpBall(long ep, long max)
+    {
+        epGauge?.SetEp(ep, max);
+        if (Ms2Godot.Net.LiveSession.LiveCheck)
+            GD.Print($"live: ep gauge SetEp {ep}/{max} at {Time.GetTicksMsec()}: {(epGauge?.Controller is { } c ? $"calls {c.SetEpCalls}, active {c.Active}" : "no gauge")}");
+    }
 
     /// <summary>
     /// Live, the HUD player is the session's own character (<see cref="Ms2.Ui.PlayerStateLive"/>: the own FieldAddUser, Stat,

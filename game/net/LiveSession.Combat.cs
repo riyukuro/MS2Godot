@@ -3932,7 +3932,11 @@ public partial class LiveSession
                         var target = lastNpc;
                         if (target == null || npcs == added) break;
                         for (; press < presses && !made.Any(d => Wanted(d.ItemId)) && !live.Me.Dead && GodotObject.IsInstanceValid(target.Root) && !live.NpcDead(target.ObjectId); press++)
-                        { hud.FaceScripted(target.Position); await frames(20); hud.AttackScripted(); await frames(60); }
+                        {
+                            hud.FaceScripted(target.Position); await frames(20); hud.AttackScripted();
+                            // auto loot can take the orb on the hit: the pickup shots come at once (the EP gauge shows about 1.45 s)
+                            await until(() => picks.Any(x => x.Picked && made.Any(d => d.ObjectId == x.ObjectId && Wanted(d.ItemId))), 60);
+                        }
                         await until(() => made.Any(d => Wanted(d.ItemId)), 60 * 2);
                     }
                     live.DropAdded -= Made;
