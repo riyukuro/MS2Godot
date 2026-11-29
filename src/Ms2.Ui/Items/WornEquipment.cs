@@ -55,6 +55,11 @@ public sealed partial class WornEquipment
         }
     }
 
+    /// <summary>CEquipment::CollectShownItemsInLayer(list, layer): the worn items of one layer. STILL-OPEN: the per-slot
+    /// shown flag (m_bShown, equipment.cpp:866) is not kept; every worn item counts as shown.</summary>
+    public IReadOnlyCollection<Item> InLayer(int layer) =>
+        layer >= 0 && layer < layers.Length ? layers[layer].Values : Array.Empty<Item>();
+
     /// <summary>PC::GetEquipByUid (CEquipment::FindItemByUid): an item of any slot and layer has the uid.</summary>
     public bool Wears(long uid) => layers.Any(l => l.Values.Any(it => it.Uid == uid));
 
