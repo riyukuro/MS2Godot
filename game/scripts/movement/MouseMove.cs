@@ -169,10 +169,20 @@ public partial class MouseMove : Node
     void Release(InputEventMouseButton mb)
     {
         if (Ms2.Ui.FieldMoveCover.Up) return;       // no field to click under a move's loading screen
-        if (!player.CanAct) { Stop(); return; }     // a state flag on the own pc (a cutscene's key layer, a dialog's): no click move, PCBase::vfunc_63 is 0
+        // A state flag on the own pc (a cutscene's key layer, a dialog's) does not stop the click: FUN_140ad23f0
+        // (mousecontroller.cpp:486-534) asks for none, it sets the click point and m_vMove. The pc states skip the move while
+        // PCBase::vfunc_63 is 0 (StateWalk::vfunc_3, statewalk.cpp:169; StateWalk::vfunc_8, :218), so the point is walked to once
+        // the flag is gone (see _Process).
+        bool held = !player.CanAct;
         var from = camera.ProjectRayOrigin(mb.Position);
         var normal = camera.ProjectRayNormal(mb.Position);
-        if (interact && TryPicks(from, normal, out var picked))
+        // The picks (npc talk, portal, object) are dropped while held. FUN_140ad3550 (:805-829) asks no flag either and its
+        // pick runs from UpdateHover (:690-718) at once the action is current, but a talk or portal started under a cutscene's
+        // lock is not ours to add: the action key stays on in a cinematic (KeyInput.ActionKeyMode is the attack channel, which
+        // the cinematic and movie layers do not take), so the key can already start them and the click would be a second way.
+        // The click is then a ground click; the kept pick is cleared as FUN_140ad3550's start does.
+        if (held) ClearPick();
+        if (!held && interact && TryPicks(from, normal, out var picked))
         {
             LastKept = pick;
             GD.Print($"mouse: pick {pick} kept, walk to {World.FieldPortals.ToMs2(picked)}");
@@ -241,7 +251,14 @@ public partial class MouseMove : Node
         }
         if (!Moving) { player.MouseInput = Vector2.Zero; return; }
         if (player.DeathHoldsMove) { Stop(); return; }   // StateDead::vfunc_4: CPushControl::Reset (statedead.cpp:152)
-        if (!player.CanAct) { Stop(); return; }          // the move channel was taken (a cutscene, a dialog): the move ends, none resumes after it
+        if (!player.CanAct)
+        {
+            // A state flag on the own pc (a cutscene's key layer, a dialog's): the pc states skip the move vector while
+            // PCBase::vfunc_63 is 0 (statewalk.cpp:169, :218) and FUN_140ad3040 (mousecontroller.cpp:700-757) keeps m_vMove, so the
+            // click walk resumes when the flag is gone. The distance bookkeeping below does not run: the pc stands still.
+            player.MouseInput = Vector2.Zero;
+            return;
+        }
         if (MoveInput.Read().Move != Vector2.Zero) { Stop(); return; }
         var d = target - player.GlobalPosition;
         d.Y = 0;

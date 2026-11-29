@@ -119,6 +119,7 @@ public partial class LiveSession
         WireMe();
         cooltimes = null;
         regionSkills.Clear(); RegionSkillLog.Clear(); ClearFieldEffects(); FieldProperties.Clear(); HitEffects.Clear();
+        Cinematic.FieldUnloaded(); Movie.Stop();   // the pc's cutscene key layers (0x4e58, 0x4e7e) go with the character
         entry = null;
         chosen = null;
         Party.ClearPartyAndRecruitment();
