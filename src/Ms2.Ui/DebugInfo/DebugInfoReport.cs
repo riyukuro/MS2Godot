@@ -162,15 +162,29 @@ public static class DebugInfoText
         return false;
     }
 
-    // a Windows drive path, or a unix path of two or more names (a "ui/hud.tscn" in a message is not absolute: it follows no space or quote)
+    // A folder name of an absolute path: it may hold spaces ("John Smith", "Program Files (x86)") but neither starts nor ends
+    // with one, so "copy /a/b.txt to /c/d.txt" stays two paths. The file URI form also lets a drive's ":" through.
+    const string NameEdge = @"[^\s\\/""'<>|*?:]", NameInner = @"[^\\/\r\n""'<>|*?:]";
+    const string Dir = NameEdge + "(?:" + NameInner + "*" + NameEdge + ")?" + @"[\\/]";
+    const string UriDir = @"[^\s\\/""'<>|*?](?:[^\\/\r\n""'<>|*?]*[^\s\\/""'<>|*?])?[\\/]";
+    const string Leaf = @"[^\s\\/""'<>|*?:()\[\],;]+";
+
+    // a file URI, a UNC share (\\host\share or //host/share), a Windows drive path, or a unix path of two or more names; a
+    // resource or web address (res://, user://, http://) and a relative "ui/hud.tscn" (it follows a letter) are no paths
     static readonly System.Text.RegularExpressions.Regex Paths = new(
-        @"[A-Za-z]:[\\/][^\s""'<>|]*|(?<![\w./:])/(?:[\w.\-~ ]+/)+[\w.\-~]+",
+        @"\bfile:/+(?:" + UriDir + ")*(?:" + Leaf + ")?"
+        + @"|(?<![\w:/\\])(?:\\\\|//)[\w.$\-]+[\\/](?:" + Dir + ")*(?:" + Leaf + ")?"
+        + @"|(?<!\w)[A-Za-z]:[\\/](?:" + Dir + ")*(?:" + Leaf + ")?"
+        + @"|(?<![\w./:\\])/(?:" + Dir + ")+" + Leaf,
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
+    /// <summary>A path's last name; none for a folder (a trailing separator) or a user's own folder (/home/name, C:\Users\name).</summary>
     static string LastName(string path)
     {
-        int cut = path.LastIndexOfAny(new[] { '/', '\\' });
-        return cut >= 0 && cut < path.Length - 1 ? path[(cut + 1)..] : "";
+        var parts = path.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || path.EndsWith('/') || path.EndsWith('\\')) return "";
+        if (parts.Length >= 2 && (parts[^2].Equals("home", StringComparison.OrdinalIgnoreCase) || parts[^2].Equals("Users", StringComparison.OrdinalIgnoreCase))) return "";
+        return parts[^1];
     }
 
     /// <summary>A data folder's name for the report: its last two names ("MapleStory2/Data"), never the full path.</summary>

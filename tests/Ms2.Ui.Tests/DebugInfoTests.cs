@@ -200,6 +200,64 @@ public class DebugInfoTests
     }
 
     [Test]
+    public void AResourceOrWebAddressIsNoPath()
+    {
+        var kept = DebugInfoText.FilterLog(new[]
+        {
+            "scene res://ui/hud.tscn loaded",
+            "saved user://settings.cfg",
+            "fetch https://cdn.example.org/a/b.png done",
+        });
+        Assert.That(kept, Is.EqualTo(new[]
+        {
+            "scene res://ui/hud.tscn loaded",
+            "saved user://settings.cfg",
+            "fetch https://cdn.example.org/a/b.png done",
+        }));
+    }
+
+    [Test]
+    public void AWindowsPathWithSpacesIsCutWhole()
+    {
+        var kept = DebugInfoText.FilterLog(new[]
+        {
+            @"opened C:\Users\Jane Doe\AppData\Roaming\Godot\app_userdata\MS2\log.txt ok",
+            @"data at D:\Program Files (x86)\MapleStory2\Data\Xml.m2d",
+        });
+        Assert.That(kept, Is.EqualTo(new[] { "opened <path>/log.txt ok", "data at <path>/Xml.m2d" }));
+    }
+
+    [Test]
+    public void AShareOrFileUriIsCut()
+    {
+        var kept = DebugInfoText.FilterLog(new[]
+        {
+            @"read \\homenas\games\MS2\Data\Xml.m2d",
+            "read //homenas/games/MS2/Data/Xml.m2d",
+            "open file:///C:/Users/jane/Documents/shot.png",
+        });
+        Assert.That(kept, Is.EqualTo(new[] { "read <path>/Xml.m2d", "read <path>/Xml.m2d", "open <path>/shot.png" }));
+    }
+
+    [Test]
+    public void AUsersOwnFolderKeepsNoName()
+    {
+        var kept = DebugInfoText.FilterLog(new[] { "cwd /home/jane", @"cwd C:\Users\jane", "copy /a/b.txt to /c/d.txt", "frames 120 / 60" });
+        Assert.That(kept, Is.EqualTo(new[] { "cwd <path>/", "cwd <path>/", "copy <path>/b.txt to <path>/d.txt", "frames 120 / 60" }));
+    }
+
+    [Test]
+    public void TheOwnCharacterNamesDropTheLoginLine()
+    {
+        var r = Sample();
+        r.Log = new[] { "live: logged in, 2 character(s): Kestrelwing, Ab", "live: entered map 2000062", "live: Ab waved" };
+        string t = Text(r, "Kestrelwing", "Ab");
+        Assert.That(t, Does.Not.Contain("Kestrelwing"));
+        Assert.That(t, Does.Not.Contain("Ab waved"));
+        Assert.That(t, Does.Contain("live: entered map 2000062"));
+    }
+
+    [Test]
     public void ALongLineIsCut()
     {
         var r = Sample();

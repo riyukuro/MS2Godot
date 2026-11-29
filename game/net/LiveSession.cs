@@ -1328,12 +1328,26 @@ public partial class LiveSession : Node
     /// <summary>The login address as it was given: the launcher entry's host and port, or --ip/--port; null before a login was tried.</summary>
     public string LoginAddress => typedAddress;
 
-    /// <summary>The values a pasted log must not carry: the account name and password, the ones MS2_LIVE_ACCOUNT gave and the launcher ticket.</summary>
+    // every own character name this session has seen: a renamed or deleted character's old name is still in older log lines
+    readonly HashSet<string> ownNames = new(StringComparer.OrdinalIgnoreCase);
+
+    void KeepNames(IEnumerable<CharacterEntry> entries)
+    {
+        if (entries == null) return;
+        foreach (var c in entries) if (c?.User?.Name is { Length: > 0 } n) ownNames.Add(n);
+    }
+
+    /// <summary>
+    /// The values a pasted log must not carry: the account name and password, the ones MS2_LIVE_ACCOUNT gave, the launcher
+    /// ticket and the account's character names (the login and the character list print them).
+    /// </summary>
     public IEnumerable<string> LogSecrets()
     {
         var list = new List<string> { keptUser, keptPassword };
         if (System.Environment.GetEnvironmentVariable("MS2_LIVE_ACCOUNT") is { Length: > 0 } env) list.AddRange(env.Split(':', 2));
         list.Add(LaunchArgs().Ticket);
+        KeepNames(Session.Characters);
+        list.AddRange(ownNames);
         return list;
     }
 
@@ -1432,6 +1446,7 @@ public partial class LiveSession : Node
             }
             Session.AccountId = user;
             Session.Characters = o.Characters.ToList();
+            KeepNames(Session.Characters);
             if (o.CharacterLimit > 0) CharacterLimit = o.CharacterLimit;
             if (o.CharacterRows > 0) CharacterRows = o.CharacterRows;
             CheckNames = o.CheckNames;
@@ -1458,6 +1473,7 @@ public partial class LiveSession : Node
         {
             var e = await new LoginClient(login).CreateAsync(request);
             Session.Characters.Add(e);
+            KeepNames(new[] { e });
             GD.Print($"live: character created: {e.User.Name} id {e.User.CharacterId}");
             return e;
         }
@@ -1474,12 +1490,16 @@ public partial class LiveSession : Node
     public async Task<RenameAnswer> RenameAsync(long characterId, string name)
     {
         Busy = true;
+        // the old name and the asked one are both printed below, whatever the answer
+        KeepNames(Session.Characters);
+        if (!string.IsNullOrEmpty(name)) ownNames.Add(name);
         try
         {
             var a = await new LoginClient(login).RenameAsync(characterId, name);
             if (a.List is { } o)
             {
                 Session.Characters = o.Characters.ToList();
+                KeepNames(Session.Characters);
                 CheckNames = o.CheckNames;
                 GD.Print($"live: rename of {characterId} to '{name}': the list again, {o.Characters.Count} character(s): {string.Join(", ", o.Characters.Select(c => c.User.Name))}");
             }
