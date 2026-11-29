@@ -1115,12 +1115,11 @@ namespace Ms2.Avm2.Flash
             AsDisplayObject Hit(AsDisplayObject o)
             {
                 if (!o.IsVisible || o.HitTestDisabled || (o is AsSprite s0 && s0.IsHitAreaOf != null)) return null;
-                if (o.MaskObject != null && !o.MaskObject.GetBounds(null).Contains(x, y)) return null;
+                // the script mask by its shape (DisplayObjContainer::GetTopMostMouseEntity, sfr_gfx_06d.cpp:318: PointTestLocal
+                // with HitTest_TestShape), the hit area by its own shapes (:425)
+                if (o.MaskObject != null && !AreaHit(o.MaskObject, x, y)) return null;
                 if (o is AsSprite sp && sp.HitAreaObject != null)
-                {
-                    var ha = sp.HitAreaObject;
-                    return ha.GetBounds(null).Contains(x, y) ? o : null;
-                }
+                    return AreaHit(sp.HitAreaObject, x, y) ? o : null;
                 if (o is AsContainer c)
                 {
                     var kids = c.Children;
@@ -1139,9 +1138,42 @@ namespace Ms2.Avm2.Flash
                     }
                     finally { ReturnMaskArray(hit); }
                 }
-                return o.HitsContent(x, y) ? o : null;
+                return ContentHit(o, x, y) ? o : null;
             }
             return Hit(Stage);
+        }
+
+        /// <summary>
+        /// Whether the point is on the object's own content. A shape from the movie data hits on its fills, not its bounds
+        /// (GetTopMostMouseEntityDef, sfr_gfx_06.cpp:599, and ShapeObject 0x14251cac0 test the shape): an isometric hit area's
+        /// corners are not part of it. A script drawing keeps its bounds (only its rectangles and ellipses are recorded, not
+        /// the fills it draws with lines), and so does a shape with no solid or bitmap fill outline (its gradient fills are
+        /// not exported as outlines); text, bitmaps and buttons keep their own tests.
+        /// </summary>
+        static bool ContentHit(AsDisplayObject o, double x, double y)
+        {
+            if (o.Symbol is { } sym && o is not AsContainer && (sym["paths"] != null || sym["bitmaps"] != null)
+                && sym["kind"]?.GetValue<string>() == "shape")
+            {
+                var (lx, ly) = o.GlobalToLocal(x, y);
+                if (ShapeDefHit(sym, lx, ly, true)) return true;
+                return o is AsShape { GraphicsOrNull: { } g } && !g.Bounds.IsEmpty && g.Bounds.Contains(lx, ly);
+            }
+            return o.HitsContent(x, y);
+        }
+
+        /// <summary>A hit area or a mask at the point: its children or its own content, by <see cref="ContentHit"/>. Hidden
+        /// objects count (a hit area or mask is often hidden); hit-test-disabled ones do not.</summary>
+        static bool AreaHit(AsDisplayObject o, double x, double y)
+        {
+            if (o.HitTestDisabled) return false;
+            if (o is AsContainer c)
+            {
+                var kids = c.Children;
+                for (int i = kids.Count - 1; i >= 0; i--)
+                    if (kids[i].ClipDepth == null && AreaHit(kids[i], x, y)) return true;
+            }
+            return ContentHit(o, x, y);
         }
 
         // ---- GetTopMostEntity (the mouse entity under a point) ----------------------------------------------------------
@@ -1519,9 +1551,9 @@ namespace Ms2.Avm2.Flash
             if (!shapes) return true;
             if (sym["bitmaps"] is System.Text.Json.Nodes.JsonArray bms && bms.Count > 0) return true;
             if (sym["paths"] is not System.Text.Json.Nodes.JsonArray ps) return false;
-            foreach (var p in ps)
+            for (int k = 0; k < ps.Count; k++)     // indexed: a JsonArray's enumerator is a boxed allocation (mouse path)
             {
-                if (p?["pts"] is not System.Text.Json.Nodes.JsonArray a) continue;
+                if (ps[k]?["pts"] is not System.Text.Json.Nodes.JsonArray a) continue;
                 int n = a.Count / 2;
                 bool inside = false;
                 for (int i = 0, j = n - 1; i < n; j = i++)
