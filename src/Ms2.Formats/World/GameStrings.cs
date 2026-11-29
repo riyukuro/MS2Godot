@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
+using Ms2.Ui;
 
 namespace Ms2.Formats.World;
 
@@ -44,21 +45,46 @@ public sealed class GameStrings
     public Dictionary<string, string> Table(string name, string valueAttr, string idAttr = "id")
     {
         var d = new Dictionary<string, string>(StringComparer.Ordinal);
+        bool gated = IsClientTable(name);
         foreach (var lang in Languages)
         {
             string entry = $"string/{lang}/{name}.xml";
-            if (packs.Exists("Xml", entry)) AddRows(d, entry, valueAttr, idAttr);
-            foreach (var part in Parts(lang, name)) AddRows(d, part, valueAttr, idAttr);
+            if (packs.Exists("Xml", entry)) AddRows(d, entry, valueAttr, idAttr, gated);
+            foreach (var part in Parts(lang, name)) AddRows(d, part, valueAttr, idAttr, gated);
         }
         return d;
     }
 
-    void AddRows(Dictionary<string, string> d, string entry, string valueAttr, string idAttr)
+    HashSet<string> clientTables;
+
+    /// <summary>
+    /// A table the client's CStringTable loads (the rows of table/string.xml that are available themselves: CStringTable::Load
+    /// @0x141810f70, stringtable.cpp:615). Every one of them is read by LoadNames / LoadRaceNames / the customValue loader
+    /// (FUN_141813c80, stringtable.cpp:1034-1150), which skip each &lt;key&gt; row whose IsElementAvailable (commonutil.cpp:1047)
+    /// is false: a locale that is not the client's, or a feature that is off. The other string files (stringcommon, the quest
+    /// and script texts, the Flash tables) have their own readers and are not listed here. Data without table/string.xml
+    /// gates nothing.
+    /// </summary>
+    public bool IsClientTable(string name)
+    {
+        if (clientTables == null)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (TablePath.Resolve(packs, "string.xml") is { } path)
+                foreach (var k in Parse(packs.Read("Xml", path)).Root?.Elements("key") ?? Enumerable.Empty<System.Xml.Linq.XElement>())
+                    if (FeatureElements.IsAvailable(packs, k) && (string)k.Attribute("name") is { } n) set.Add(n);
+            clientTables = set;
+        }
+        return clientTables.Contains(name);
+    }
+
+    void AddRows(Dictionary<string, string> d, string entry, string valueAttr, string idAttr, bool gated)
     {
         foreach (var r in Text.XmlRows.Elements(packs.Read("Xml", entry), "key"))    // Descendants("key"), streamed
         {
             var id = r.GetAttribute(idAttr);
             if (id == null) continue;
+            if (gated && !FeatureElements.IsAvailable(packs, r.GetAttribute("locale") ?? "", r.GetAttribute("feature") ?? "")) continue;
             string value = r.GetAttribute(valueAttr);
             if (!d.TryGetValue(id, out string had) || (IsUntranslated(had) && !IsUntranslated(value))) d[id] = value;
         }
@@ -152,8 +178,21 @@ public sealed class GameStrings
     /// the Flash tables. STILL-OPEN: what the retail client shows for them when its language is not KR is not in the decompile.
     /// </summary>
     public static bool IsUntranslated(string text) =>
-        text != null && (text.StartsWith("KORFLASH_", StringComparison.Ordinal)
-                         || (text.StartsWith("STRING", StringComparison.Ordinal) && text.Contains("_VALUE:[F]", StringComparison.Ordinal)));
+        text != null && (text.StartsWith("KORFLASH_", StringComparison.Ordinal) || IsFeatureMarker(text));
+
+    /// <summary>
+    /// "&lt;TABLE&gt;_&lt;id&gt;_&lt;ATTRIBUTE&gt;:[F]&lt;Feature&gt;": the marker a language's table holds for a row it has no text for
+    /// (MAPNAME_02000554_NAME:[F]EpicApocalypse01, NPCNAME_..._NAME, STRINGCOMMON_..._VALUE, ACHIEVEDESCRIPTION_..._DESC).
+    /// The part before ":[F]" is upper case letters, digits and underscores only, and a feature name follows it.
+    /// </summary>
+    static bool IsFeatureMarker(string text)
+    {
+        int at = text.IndexOf(":[F]", StringComparison.Ordinal);
+        if (at < 3 || at + 4 >= text.Length) return false;
+        for (int i = 0; i < at; i++)
+            if (text[i] is not ((>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_')) return false;
+        return text.IndexOf('_') > 0;
+    }
 
     /// <summary>A row that is only the localisation marker takes the same key's text from <paramref name="fallback"/> (the kr folder's
     /// table: the data's own text, or the patch package's English), so a language without a translation shows words instead of the
