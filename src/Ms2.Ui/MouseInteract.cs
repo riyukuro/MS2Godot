@@ -93,7 +93,7 @@ public static class MouseInteract
     /// CMouseInteractPortal::FindTarget (mouseinteract.cpp:393-421): over the field objects in id order, a registered portal
     /// with an entity, whose enabled property (0x14969c28, <see cref="LivePortal.Glow"/>) is set and whose action kind
     /// (0x1b8b1161) is not 1. Its sphere stands on its position and is as tall as its PortalDimension Z (+0x44, read from
-    /// 0xfb190620 as the portal's size, portal.cpp:115, 167). The portal's entity props are kept only for spawned portals.
+    /// 0xfb190620 as the portal's size, portal.cpp:115, 167).
     /// <see cref="LivePortal.Kind"/> is the bound xblock entity's ActionType or the packet's kind (types 4 / 0xb); a touch
     /// portal is entered on contact (<see cref="PortalAction.Accept"/>), never picked.
     /// </summary>
