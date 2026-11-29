@@ -336,22 +336,73 @@ public partial class HudScene
             {
                 var shown = ln.ShownLines();
                 GD.Print($"CHATGM lines script numLines={Rt.ToString(h.Get(tfld, "numLines"))} bottomScrollV={Rt.ToString(h.Get(tfld, "bottomScrollV"))} label lines={ln.Layout().Count} firstLine={ln.FirstLine} shown={shown.Count} last=[{(shown.Count > 0 ? shown[^1].Text.TrimEnd('\n') : "")}]");
-                // the drawn lines against the client's: each at the field's line advance (FinalizeLine, IRound(lineHeight +
-                // leading) twips) and the last one's descent inside the text rect the clip keeps (the field less 2 px)
-                if (shown.Count > 0)
-                {
-                    int lastLine = Rt.ToInt32(h.Get(tfld, "numLines")) - 1;
-                    var lm = h.Invoke(tfld, "getLineMetrics", lastLine);
-                    double advance = Math.Floor((Rt.ToNumber(h.Get(lm, "height")) + Rt.ToNumber(h.Get(lm, "leading"))) * 20 + 0.5) / 20;
-                    double worst = 0;
-                    for (int i = 0; i + 1 < shown.Count; i++) worst = Math.Max(worst, Math.Abs((shown[i + 1].Top - shown[i].Top) * ln.Label.Scale.Y - advance));
-                    double bottom = ln.Label.Position.Y + shown[^1].Baseline * ln.Label.Scale.Y + Rt.ToNumber(h.Get(lm, "descent"));
-                    double rect = ln.Bounds.End.Y - 2;
-                    bool ok = worst < 0.01 && bottom <= rect && shown[^1].End >= ln.Layout()[^1].End;
-                    GD.Print($"CHATGM fit {(ok ? "OK" : "FAIL")}: advance={advance} worst pitch error={worst:F3} last line bottom={bottom:F2} text rect bottom={rect:F2}");
-                }
+                if (shown.Count > 0) GD.Print("CHATGM " + LinesFit(h, tfld, ln));
             }
         }
+    }
+
+    /// <summary>
+    /// "fit OK|FAIL" for a field's drawn lines against the client's: each at the field's line advance (FinalizeLine,
+    /// IRound(lineHeight + leading) twips) and the last one's descent inside the text rect the clip keeps (the field less 2 px).
+    /// The drawn lines are the layout's when LineFace draws the face (TextNode.FaceByLine); a label drawing its own face puts
+    /// them at its whole-pixel line spacing (Label::get_layout_data), lower or higher than a layout at the exact one.
+    /// </summary>
+    static string LinesFit(UiHost h, object tfld, TextNode ln)
+    {
+        var shown = ln.ShownLines();
+        if (shown.Count == 0) return "fit FAIL: no lines shown";
+        int lastLine = Rt.ToInt32(h.Get(tfld, "numLines")) - 1;
+        var lm = h.Invoke(tfld, "getLineMetrics", lastLine);
+        double advance = Math.Floor((Rt.ToNumber(h.Get(lm, "height")) + Rt.ToNumber(h.Get(lm, "leading"))) * 20 + 0.5) / 20;
+        var ls = ln.Label.LabelSettings;
+        bool exact = ls != null && LabelLines.Exact(ls.OutlineSize, ls.ShadowSize, ls.ShadowColor.A);
+        double face = ln.FaceByLine || !exact ? 0 : ls.LineSpacing - MathF.Truncate(ls.LineSpacing);
+        double worst = 0;
+        for (int i = 0; i + 1 < shown.Count; i++) worst = Math.Max(worst, Math.Abs((shown[i + 1].Top - shown[i].Top - face) * ln.Label.Scale.Y - advance));
+        double bottom = ln.Label.Position.Y + (shown[^1].Baseline - face * (shown.Count - 1)) * ln.Label.Scale.Y + Rt.ToNumber(h.Get(lm, "descent"));
+        double rect = ln.Bounds.End.Y - 2;
+        bool ok = worst < 0.01 && bottom <= rect && shown[^1].End >= ln.Layout()[^1].End;
+        return $"fit {(ok ? "OK" : "FAIL")}: advance={advance} worst pitch error={worst:F3} last line bottom={bottom:F2} text rect bottom={rect:F2} "
+             + $"face by line={ln.FaceByLine} shadow={ls?.ShadowSize}/{ls?.ShadowColor.A:F2} lines={shown.Count}/{ln.Layout().Count}";
+    }
+
+    /// <summary>
+    /// <c>--uigen-open queststory</c>: the quest log (frame 200) given a story of 40 paragraphs that wrap (frame 230, its
+    /// m_questInfo.setData as SelectQuest calls it), and at frame 260 "QUESTSTORY fit OK|FAIL" for the story field, a field placed
+    /// with no filter (a new label's settings: shadow size 1, a transparent shadow), as the chat scene's CHATGM line does for the
+    /// filtered chat log; at frame 290 "QUESTSTORY leading 7 fit OK|FAIL", the same field at an advance that is fractional in
+    /// label pixels.
+    /// </summary>
+    void QuestStoryShot(int frames)
+    {
+        if (frames == 200) { OpenQuestLog(); return; }
+        if (questLog == null) return;
+        var h = questLog.Host;
+        if (h.Child("m_questInfo") is not AsDisplayObject info) return;
+        if (frames == 230)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 1; i <= 40; i++) sb.Append("Story line ").Append(i).Append(" of 40 of a long quest, with_underscores_below.\r");
+            h.Invoke(info, "setData", h.Obj(("id", 100u), ("title", "A long quest"), ("level", ""), ("date", ""), ("story", sb.ToString()),
+                ("disableGiveup", 1), ("main", true)));
+            return;
+        }
+        if (frames is not (260 or 262 or 290)) return;
+        var story = h.Get(h.Get(info, "m_container"), "story");
+        if (story is not AsTextField) { GD.Print("QUESTSTORY fit FAIL: no story field"); return; }
+        if (frames == 262)
+        {
+            // the same field at leading 7: an advance (23) that is fractional in label pixels at 1600x900 and 1920x1080, as the
+            // story's own (24) is not
+            var fmt = h.Invoke(story, "getTextFormat");
+            h.Set(fmt, "leading", 7);
+            h.Invoke(story, "setTextFormat", fmt);
+            return;
+        }
+        if (LargestText(questLog) is not { } ln) { GD.Print("QUESTSTORY fit FAIL: no story label"); return; }
+        string what = frames == 260 ? "" : "leading 7 ";
+        GD.Print($"QUESTSTORY {what}scrollV={Rt.ToString(h.Get(story, "scrollV"))} maxScrollV={Rt.ToString(h.Get(story, "maxScrollV"))} numLines={Rt.ToString(h.Get(story, "numLines"))} height={Rt.ToString(h.Get(story, "height"))} label spacing={ln.Label.LabelSettings?.LineSpacing}");
+        GD.Print($"QUESTSTORY {what}" + LinesFit(h, story, ln));
     }
 
     /// <summary>The text node under <paramref name="n"/> with the longest text (the chat log).</summary>

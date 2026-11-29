@@ -4783,6 +4783,7 @@ public partial class HudScene : Node, IUiStageHost
         if (openShot != null && openShot.StartsWith("chattab") && frames is >= 150 and <= 280) ChatTabShot(frames, openShot.Contains(':') ? int.Parse(openShot.Split(':')[1]) : 1);
         if (openShot == "chatspace" && frames is >= 150 and <= 190) ChatSpaceShot(frames);
         if (openShot != null && openShot.StartsWith("chatgm") && frames is >= 150 and <= 280) ChatGmShot(frames);
+        if (openShot == "queststory" && frames is >= 200 and <= 290) QuestStoryShot(frames);
         if (openShot != null && openShot.StartsWith("chatlog") && frames is >= 150 and <= 280) ChatLogShot(frames);
         if (openShot == "guild" && frames == 200) ToggleGuild();
         if (openShot == "itemenchant" && frames == 200) OpenItemEnchantShot();
