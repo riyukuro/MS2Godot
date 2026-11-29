@@ -152,13 +152,13 @@ public partial class HudScene
         int skill = QuickSlotEdit.ItemSkillId(w, data);
         if (skill == 0) return;
         var req = OwnCastRequest(me, 0, 1, 0);
-        FillCastWorld(w, me);
+        FillCastWorld(w, me, false);   // the bag's use runs outside any state's input step: the ctor's flags
         var res = SkillCast.ItemRequest(w, castWorld, req, (uint)skill, item.Uid);
         if (res.Record is { } r) RouteOwn(r);
         else
         {
             if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: item skill {skill} refused, reason {res.Why}{(res.Notice != null ? " " + res.Notice : "")}");
-            ShowCastRefusal(res.Why);
+            if (SkillCast.ShowsRefusal(castWorld, res.Why)) ShowCastRefusal(res.Why);
         }
     }
 
@@ -238,7 +238,7 @@ public partial class HudScene
             if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {d.Id} level {lv.Level} changed to skill {skillId} level {level}");
         var req = OwnCastRequest(me, skillId, level, key);
         req.HasSequence = hasSequence;
-        FillCastWorld(w, me);
+        FillCastWorld(w, me, OwnSkillStateRuns());
         castSlotItemUid ??= i => playerInfo?.SlotItemUid(i) ?? 0;
         castKeyItemUid ??= k => hudModel?.Keys?.GetQuickSlotItemUidByKey(k, playerInfo != null ? castSlotItemUid : null) ?? 0;
         castItemAtLevel ??= uid => Net.LiveSession.Instance?.ItemAtOwnLevel(uid);
@@ -247,15 +247,18 @@ public partial class HudScene
         if (res.Record is not { } r)
         {
             if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {skillId} refused, reason {res.Why}{(res.Notice != null ? " " + res.Notice : "")}");
-            ShowCastRefusal(res.Why);
+            if (SkillCast.ShowsRefusal(castWorld, res.Why)) ShowCastRefusal(res.Why);
             return null;
         }
         return r;
     }
 
-    /// <summary>What CreateSkillRecord reads of the own pc now (<see cref="CastWorld"/>), and its aim.</summary>
-    void FillCastWorld(SlotWorld w, Player me)
+    /// <summary>What CreateSkillRecord reads of the own pc now (<see cref="CastWorld"/>), and its aim; <paramref name="skillState"/>
+    /// is a request from the own skill state's input step (<see cref="SkillCast.InputStep"/>: no notice, a cooling skill let
+    /// through to be queued).</summary>
+    void FillCastWorld(SlotWorld w, Player me, bool skillState)
     {
+        SkillCast.InputStep(castWorld, skillState);
         SkillCast.OwnDead(w, Net.LiveSession.Instance?.Me);     // FUN_14176a380's 0xc on PCBase::IsDead
         var sp = me.Velocity;
         castWorld.Jumping = me.State == Player.MoveState.Jump;
@@ -275,7 +278,7 @@ public partial class HudScene
     {
         if (ownCast == null || player == null || !SkillFollow.AutoChangeWanted(ownCast, kind, ownWindow)) return null;
         var w = OwnPollWorld();
-        FillCastWorld(w, player);
+        FillCastWorld(w, player, true);   // FUN_1417f0570 runs in the skill state's key step and end poll
         ownAutoCastId ??= Net.LiveSession.NewCastId;
         ownAutoTick ??= Net.LiveSession.CastTick;
         return ownAuto.Get(w, castWorld, ownCast, kind, ref ownWindow, ownAutoCastId, ownAutoTick);

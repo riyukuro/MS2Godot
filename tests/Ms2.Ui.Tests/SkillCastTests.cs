@@ -142,6 +142,51 @@ public class SkillCastTests
         Assert.That(SkillCast.Request(w, c, Req(100), _ => 100).Record, Is.Not.Null, "revived");
     }
 
+    // a key-held dodge that costs ep and cools down without useCoolDownShowUI
+    const string Dodge = "<skill id=\"610\"><basic mainType=\"1\"><kinds immediateActive=\"1\"/><stateAttr keyIsDown=\"1\"/></basic>"
+        + "<level value=\"1\" ep=\"40\" cooldown=\"350\"><motion sequenceName=\"Dodge\"/></level></skill>";
+
+    /// <summary>A cooling skill pressed outside the skill state is refused with 0x23 before any record or aim: the ctor's
+    /// m_nCastAllowed 0 reaches FUN_14176a530 (skillslot.cpp:3140-3146), which State::vfunc_8 (state.cpp:633-638) keeps.</summary>
+    [Test]
+    public void ACoolingSkillOutsideTheSkillStateIsRefusedWithoutARecord()
+    {
+        var w = World(Skills(Attack, Dodge));
+        w.CooldownRemain = (_, _) => 1f;
+        int aims = 0;
+        var c = new CastWorld { Aim = _ => aims++ };
+        Assert.That(SkillCast.Request(w, c, Req(610), _ => 100), Is.EqualTo(new SkillCast.Result(null, 0x23, null)));
+        Assert.That(SkillCast.Request(w, c, Req(100), _ => 100), Is.EqualTo(new SkillCast.Result(null, 0x23, null)));
+        Assert.That(aims, Is.Zero, "no aim, so no turn to the target");
+        Assert.That(CastNotice.Of(0x23).Shows, Is.False, "and nothing on screen");
+    }
+
+    /// <summary>In the skill state the presses run with SetShowError(0) / SetCastAllowed(1) (StateSkill::vfunc_8,
+    /// stateskill.cpp:638-639 and :690-691; the end poll FUN_1417ee120, :2905-2928): a cooling skill gives its record (MyPC::vfunc_102
+    /// queues it), a refusal shows no notice. Outside it the ctor's flags are back.</summary>
+    [Test]
+    public void TheSkillStatesInputHidesRefusalsAndLetsACoolingSkillThrough()
+    {
+        var w = World(Skills(Attack, Dodge));
+        var c = new CastWorld();
+        Assert.That((c.ShowError, c.CastAllowed), Is.EqualTo((true, false)), "CSkillSystem's ctor");
+
+        w.CooldownRemain = (_, _) => 1f;
+        SkillCast.InputStep(c, true);
+        Assert.That(SkillCast.Request(w, c, Req(610), _ => 100).Record?.Skill.Id, Is.EqualTo(610u), "cooling, let through to be queued");
+
+        w.CooldownRemain = (_, _) => 0f;
+        w.Ep = 10;
+        var res = SkillCast.Request(w, c, Req(610), _ => 100);
+        Assert.That((res.Record, res.Why), Is.EqualTo(((CastRecord)null, 7)), "ep short");
+        Assert.That(SkillCast.ShowsRefusal(c, res.Why), Is.False, "no not-enough-stamina notice in the skill state");
+
+        SkillCast.InputStep(c, false);
+        Assert.That(SkillCast.Request(w, c, Req(610), _ => 100).Why, Is.EqualTo(7));
+        Assert.That(SkillCast.ShowsRefusal(c, 7), Is.True, "outside it the notice shows");
+        Assert.That(SkillCast.ShowsRefusal(c, 0x23), Is.False, "a reason the notice switch does not list shows nothing");
+    }
+
     /// <summary>CSkillSystem::FUN_141764e30's quick slot item (skillslot.cpp:2093-2103): the key's item uid goes on the record;
     /// an item the bag lacks gives nothing, one above the own level the s_err_not_enough_level notice.</summary>
     [Test]

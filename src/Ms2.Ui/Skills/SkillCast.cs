@@ -112,6 +112,12 @@ public sealed class CastWorld
     /// PCBase::vfunc_100 (pcbase.cpp:2561), the aim of a new record. The caller ports what it can (position, move direction).
     /// </summary>
     public Action<CastRecord> Aim = _ => { };
+    /// <summary>CSkillSystem m_nShowError (the ctor sets 1, skillslot.cpp:1849-1867): a refused cast shows its notice
+    /// (FUN_141769440, skillslot.cpp:2168). Set by <see cref="SkillCast.InputStep"/>.</summary>
+    public bool ShowError = true;
+    /// <summary>CSkillSystem m_nCastAllowed (the ctor sets 0): FUN_14176a530 lets a cooling skill without useCoolDownShowUI
+    /// through instead of refusing it with 0x23 (skillslot.cpp:3140-3146). Set by <see cref="SkillCast.InputStep"/>.</summary>
+    public bool CastAllowed;
 }
 
 /// <summary>The client's cast request path: CKeyTable::GetSkillIdByKey, CSkillSystem::FUN_141764e30 / CreateSkillRecord /
@@ -576,7 +582,7 @@ public static class SkillCast
     /// - main type 5 with cube state 4: 0x12;
     /// - an item kind: 1 when the key's item is gone (STILL-OPEN: the recovery effect checks 8 / 9 / 10 need the additional
     ///   effect recovery block, not ported);
-    /// - then FUN_14176a380 (<see cref="CastGate.Why"/>, casting allowed).
+    /// - then FUN_14176a380 (<see cref="CastGate.Why"/> with <see cref="CastWorld.CastAllowed"/>).
     /// </summary>
     public static int Check(SlotWorld w, CastWorld c, SkillLevelData level, CastRequest req)
     {
@@ -599,8 +605,26 @@ public static class SkillCast
         }
         if (d.MainType == 5 && w.CubeState(4)) return 0x12;
         if (d.IsItemKind && req.Key != 0 && !c.KeyItemPresent(req.Key)) return 1;
-        return CastGate.Why(w, level, castAllowed: true);
+        return CastGate.Why(w, level, c.CastAllowed);
     }
+
+    /// <summary>
+    /// The skill system's flags for a request from the own pc's input. StateSkill::vfunc_8 @0x1417e6990 (stateskill.cpp:638-639,
+    /// :690-691) runs its key step (FUN_1417eeb10: the presses, the held keys and the auto change) with SetShowError(0) and
+    /// SetCastAllowed(1), and so does the end step's poll (FUN_1417ee120, :2905-2928): in the skill state a refused cast shows
+    /// no notice and a cooling skill gives a record, which MyPC::vfunc_102 queues (mypc.cpp:1152-1166). Any other state's
+    /// input step (State::vfunc_8, state.cpp:633-638) and the bag's item use keep the ctor's values: the notice shows and a
+    /// cooling skill is refused with 0x23.
+    /// </summary>
+    public static void InputStep(CastWorld c, bool skillState)
+    {
+        c.ShowError = !skillState;
+        c.CastAllowed = skillState;
+    }
+
+    /// <summary>FUN_141769440's call in CreateSkillRecord (skillslot.cpp:2166-2169): the refusal's notice shows only with
+    /// m_nShowError set, and only for a reason <see cref="CastNotice.Of"/> lists.</summary>
+    public static bool ShowsRefusal(CastWorld c, int why) => c.ShowError && CastNotice.Of(why).Shows;
 
     /// <summary>
     /// MyPC::vfunc_102 @0x141521fc0 (mypc.cpp:1152-1166), the first check of an own cast after FUN_141525580: the seconds left
