@@ -3322,6 +3322,10 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.World)) { }   // CSceneStateGame::OnWorld (scenestategame.cpp:3883) reads no field: it sets WorldService m_2bc = 1 (worldservice_1.cpp:459), which no port code reads
             else if (game.Is(p, Inbound.Wedding))
                 OnWeddingPacket(p);   // WeddingManager::OnPacket (weddingmanager.cpp:198)
+            else if (game.Is(p, Inbound.BirthdayCard))
+                OnBirthdayCard(p);   // CSceneStateGame::OnBirthdayCard (scenestategame.cpp:6683)
+            else if (game.Is(p, Inbound.WeddingBillboard))
+                OnWeddingBillboard(p);   // UIWeddingBillboardDialog's raw handler (uiweddingbillboarddialog.cpp, FUN_140fc3300)
             else if (game.Is(p, Inbound.Survival))
                 ReadNotApplied("Survival", Ms2.Net.Packets.SurvivalPacket.Read(p.Reader()).Mode);   // the survival season pass and medals; no client handler is named in the decompile and the survival UI is not ported
             else if (game.Is(p, Inbound.Mentoring))
