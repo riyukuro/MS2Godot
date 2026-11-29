@@ -1013,6 +1013,17 @@ public partial class LiveSession : Node
     /// only. Its sends (Buddy 0x30) go out while the game connection is up.</summary>
     public Ms2.Ui.BuddyBook Buddies => buddies ??= new Ms2.Ui.BuddyBook { Send = SendBuddy };
     Ms2.Ui.BuddyBook buddies;
+    /// <summary>CMentoringManager: the mentors, mentees, attendance and counts from the Mentoring packets (0xA6,
+    /// mentoringmanager.cpp:255); live only. Its sends (Mentor 0xA1) go out while the game connection is up.</summary>
+    public Ms2.Ui.MentoringBook Mentoring => mentoring ??= new Ms2.Ui.MentoringBook
+    {
+        Send = packet => { if (game != null) Send(packet); },
+        Common = key => Ms2.Ui.Hud.MessageBoxData.CommonByKey(key) ?? "",
+        ServerTime = () => ServerTime,
+        FindPlayer = id => id == selfObject || (remote?.HasUser(id) ?? false),
+        SelfObject = () => selfObject,
+    };
+    Ms2.Ui.MentoringBook mentoring;
     /// <summary>CGuildManager: the guild id, this character's join requests and the search results from the Guild packets
     /// (0x8A); live only. Its sends (Guild 0x4B) go out while the game connection is up; its name over a player's head goes
     /// to that PC (<see cref="HeadGuildName"/>).</summary>
@@ -3253,7 +3264,11 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.Survival))
                 ReadNotApplied("Survival", Ms2.Net.Packets.SurvivalPacket.Read(p.Reader()).Mode);   // the survival season pass and medals; no client handler is named in the decompile and the survival UI is not ported
             else if (game.Is(p, Inbound.Mentoring))
-                ReadNotApplied("Mentoring", Ms2.Net.Packets.MentoringPacket.Read(p.Reader()).Mode);   // CMentoringManager::OnPacket (mentoringmanager.cpp:255): the mentor and mentee lists, the dialogs and the notices; the mentoring manager is not ported
+            {
+                var m = Ms2.Net.Packets.MentoringPacket.Read(p.Reader());   // CMentoringManager::OnPacket (mentoringmanager.cpp:255)
+                Mentoring.OnPacket(m);
+                if (LiveCheck) GD.Print($"live: mentoring mode {m.Mode} (mentors {Mentoring.Mentors.Count}, mentees {Mentoring.Mentees.Count}, attend {Mentoring.AttendValue}, counts {Mentoring.CountA}/{Mentoring.CountB})");
+            }
             else if (game.Is(p, Inbound.LegionBattle))
                 ReadNotApplied("LegionBattle", Ms2.Net.Packets.LegionBattle.Read(p.Reader()).Mode);   // CSceneStateGame::OnLegionBattle (scenestategame.cpp:8480): fills the field table's guaranteed NPC spawn times; that table is not ported
             else if (game.Is(p, Inbound.InGameRank))
