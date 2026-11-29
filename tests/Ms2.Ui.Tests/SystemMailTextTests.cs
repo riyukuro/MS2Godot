@@ -1,0 +1,110 @@
+using System.Xml.Linq;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The system mail templates (MailTexts.Load, LoadSystemMailContent) over the data: a system mail whose content is a
+/// template id shows the template's sender, subject and content, not the "SYSTEMMAILCONTENT&lt;LOCALE&gt;_&lt;id&gt;_..." markers
+/// the en and de folders hold in place of text. Needs MS2_DATA (KMS) / MS2_GMS2_DATA.
+/// </summary>
+public class SystemMailTextTests
+{
+    /// <summary>The template the server names in the mail sent when a character first connects (kind 101, content the id).</summary>
+    const int CreationMail = 160331001;
+
+    /// <summary>Ids the servers send in their own code (creation, returning user, nurturing, dungeon season, the GMS2 server's creation mail).</summary>
+    static readonly int[] ServerSent = { 160331001, 170531002, 180524005, 18101804, 19101804, 53000000, 50000000 };
+
+    /// <summary>The table files whose rows name a system mail template by its systemMailID attribute.</summary>
+    static readonly string[] TablesNamingMail = { "table/dungeonrankreward.xml", "table/dungeonseason.xml", "table/playgiftevent.xml" };
+
+    static string DataOf(string variable) => variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable);
+
+    static MailTexts Load(PackSet packs, string language) =>
+        MailTexts.Load(packs, new GameStrings(packs, language).Languages, LobbyFeatures.LocaleOf(packs), s => s);
+
+    static bool Text(string s) => !string.IsNullOrEmpty(s) && !GameStrings.IsUntranslated(s);
+
+    [Test]
+    public void TheCreationMailTakesTheKrFolderTextOnKmsData()
+    {
+        var packs = TestData.Packs(RcGap.KmsData());
+        var kr = GameStrings.Parse(packs.Read("Xml", "string/kr/systemmailcontentkr.xml")).Root!.Elements("mail").Last(e => (string)e.Attribute("id") == CreationMail.ToString());
+        foreach (var lang in new[] { "en", "de", "kr" })
+        {
+            var m = Load(packs, lang).GetMail(CreationMail);
+            Assert.That(m, Is.Not.Null, lang);
+            Assert.That((m.Sender, m.Subject, m.Content),
+                Is.EqualTo(((string)kr.Attribute("sender"), (string)kr.Attribute("subject"), (string)kr.Attribute("content"))), lang);
+            Assert.That(Text(m.Sender) && Text(m.Subject) && Text(m.Content), Is.True, $"{lang}: {m.Sender} / {m.Subject}");
+        }
+    }
+
+    /// <summary>The mailbox path: a kind 101 mail whose content is the id gets the template in the fields the list row
+    /// (sender, title) and the reading pane (sender, title, content) show.</summary>
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void AListedSystemMailShowsTheTemplateText(string variable)
+    {
+        var packs = TestData.Packs(DataOf(variable));
+        var texts = Load(packs, "en");
+        int id = ServerSent.FirstOrDefault(i => texts.GetMail(i) is { } t && Text(t.Subject));
+        Assert.That(id, Is.Not.Zero, "a server-sent template with text");
+        var book = new MailBook(texts);
+        var mail = new MailInfo { Kind = 101, Id = 1, Sender = "", Content = id.ToString(), ExpireTime = 100_000 };
+        book.Apply(new MailMessage.Listed(new[] { mail }), false, 0);
+        var m = book.Find(1);
+        var tpl = texts.GetMail(id);
+        Assert.That((m.Sender, m.Title), Is.EqualTo((tpl.Sender, tpl.Subject)), $"template {id}");
+        Assert.That(Text(m.Sender) && Text(m.Title) && Text(m.Content), Is.True, $"template {id}: {m.Sender} / {m.Title}");
+    }
+
+    /// <summary>
+    /// Whole list: every template of the file the client reads, and every id the tables and the servers name, has no
+    /// marker left in any field for the en language. An id with no row, or a row whose fields are empty in every folder,
+    /// is the data's (printed, not failed).
+    /// </summary>
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void NoTemplateKeepsAMarker(string variable)
+    {
+        var packs = TestData.Packs(DataOf(variable));
+        var texts = Load(packs, "en");
+        var named = new SortedSet<int>(ServerSent);
+        foreach (var file in TablesNamingMail)
+        {
+            if (!packs.Exists("Xml", file)) continue;
+            foreach (var a in GameStrings.Parse(packs.Read("Xml", file)).Descendants().Attributes("systemMailID"))
+                foreach (var tok in ((string)a).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    if (ReservedWords.Atoi(tok) is var n and > 0) named.Add(n);
+        }
+        var ids = new SortedSet<int>();
+        string locale = LobbyFeatures.LocaleOf(packs).ToLowerInvariant();
+        foreach (var lang in new GameStrings(packs, "en").Languages)
+            foreach (var file in new[] { $"string/{lang}/systemmailcontent{locale}.xml", $"string/{lang}/systemmailcontent.xml" })
+                if (packs.Exists("Xml", file))
+                    foreach (var e in GameStrings.Parse(packs.Read("Xml", file)).Root!.Elements("mail"))
+                        ids.Add(ReservedWords.Atoi((string)e.Attribute("id") ?? "0"));
+        ids.UnionWith(named);
+        int ok = 0, empty = 0, missing = 0;
+        var markers = new List<string>();
+        foreach (int id in ids)
+        {
+            var m = texts.GetMail(id);
+            if (m == null) { missing++; continue; }
+            foreach (var f in new[] { m.Sender, m.Subject, m.Content })
+                if (GameStrings.IsUntranslated(f)) markers.Add($"{id}: {f}");
+            if (Text(m.Subject) && Text(m.Content)) ok++;
+            else if (!markers.Any(s => s.StartsWith($"{id}:"))) empty++;
+        }
+        TestContext.Out.WriteLine($"{variable} locale {LobbyFeatures.LocaleOf(packs)}: {ids.Count} ids ({named.Count} named by tables/servers): "
+                                  + $"{ok} with text, {empty} empty in the data, {missing} with no row, {markers.Count} marker fields");
+        TestContext.Out.WriteLine("named with no row: " + string.Join(",", named.Where(i => texts.GetMail(i) == null)));
+        Assert.That(markers, Is.Empty);
+        Assert.That(ok, Is.GreaterThan(100), "the templates load");
+    }
+}

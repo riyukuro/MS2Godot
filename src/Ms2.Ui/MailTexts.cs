@@ -36,42 +36,59 @@ public sealed class MailTexts
     /// String (FUN_14071ae20), else "systemMailContent.xml"; neither, or no root "ms2", leaves no template. Each "mail" gives
     /// id, sender, subject and content, each through ReplaceObjectWords; a repeated id keeps the last one (SetAt). The pack
     /// stores the names in lower case. STILL-OPEN: the client reads the file with TinyXML, here with XDocument.
+    /// The client reads that file from its one string folder. Here each language of the chain (GameStrings.Languages) gives
+    /// its file the same way and a later language fills what an earlier one lacks: an id it does not have, and a field that
+    /// is an untranslated marker (GameStrings.IsUntranslated) where the later language has real text, the rule
+    /// GameStrings.Table follows for the other string tables. The en and de folders' systemMailContentKR.xml hold only
+    /// "SYSTEMMAILCONTENTKR_&lt;id&gt;_SENDER"-style markers; the kr folder holds the text. An empty field is kept.
     /// </summary>
     public static MailTexts Load(PackSet packs, string[] languages, string locale, Func<string, string> objectWords)
     {
-        var map = new Dictionary<int, SystemMail>();
-        var root = Root(packs, languages, $"systemmailcontent{(locale ?? "").ToLowerInvariant()}.xml", out bool found);
-        if (!found) root = Root(packs, languages, "systemmailcontent.xml", out _);
-        if (root != null)
+        var raw = new Dictionary<int, SystemMail>();
+        string localeFile = $"systemmailcontent{(locale ?? "").ToLowerInvariant()}.xml";
+        foreach (var lang in languages ?? Array.Empty<string>())
+        {
+            var root = Root(packs, lang, localeFile, out bool found);
+            if (!found) root = Root(packs, lang, "systemmailcontent.xml", out _);
+            if (root == null) continue;
+            var rows = new Dictionary<int, SystemMail>();
             foreach (var e in root.Elements("mail"))
             {
                 int id = Ms2.Formats.World.ReservedWords.Atoi((string)e.Attribute("id") ?? "0");
-                map[id] = new SystemMail(id, objectWords((string)e.Attribute("sender") ?? ""),
-                    objectWords((string)e.Attribute("subject") ?? ""), objectWords((string)e.Attribute("content") ?? ""));
+                rows[id] = new SystemMail(id, (string)e.Attribute("sender") ?? "", (string)e.Attribute("subject") ?? "",
+                    (string)e.Attribute("content") ?? "");
             }
+            foreach (var (id, row) in rows)
+                raw[id] = raw.TryGetValue(id, out var had)
+                    ? new SystemMail(id, Fill(had.Sender, row.Sender), Fill(had.Subject, row.Subject), Fill(had.Content, row.Content))
+                    : row;
+        }
+        var map = new Dictionary<int, SystemMail>(raw.Count);
+        foreach (var (id, m) in raw)
+            map[id] = new SystemMail(id, objectWords(m.Sender), objectWords(m.Subject), objectWords(m.Content));
         return new MailTexts(map);
     }
+
+    static string Fill(string had, string later) =>
+        Ms2.Formats.World.GameStrings.IsUntranslated(had) && !Ms2.Formats.World.GameStrings.IsUntranslated(later) && later.Length > 0
+            ? later : had;
 
     /// <summary>An empty set (no template), for tests and a missing file.</summary>
     public static MailTexts Empty() => new(new Dictionary<int, SystemMail>());
 
-    /// <summary>The file's root: found is false when no language has the file or it does not parse (LoadXmlFile fails).</summary>
-    static XElement Root(PackSet packs, string[] langs, string file, out bool found)
+    /// <summary>One language's file root: found is false when the file is missing or does not parse (LoadXmlFile fails).</summary>
+    static XElement Root(PackSet packs, string lang, string file, out bool found)
     {
         found = false;
-        foreach (var lang in langs)
+        string entry = $"string/{lang}/{file}";
+        if (!packs.Exists("Xml", entry)) return null;
+        try
         {
-            string entry = $"string/{lang}/{file}";
-            if (!packs.Exists("Xml", entry)) continue;
-            try
-            {
-                var root = Ms2.Formats.World.GameStrings.Parse(packs.Read("Xml", entry)).Root;
-                found = true;
-                return root != null && root.Name == "ms2" ? root : null;
-            }
-            catch (System.Xml.XmlException) { return null; }
+            var root = Ms2.Formats.World.GameStrings.Parse(packs.Read("Xml", entry)).Root;
+            found = true;
+            return root != null && root.Name == "ms2" ? root : null;
         }
-        return null;
+        catch (System.Xml.XmlException) { return null; }
     }
 
     /// <summary>CSystemMailContent::GetMail: null for an id with no template (0 included).</summary>

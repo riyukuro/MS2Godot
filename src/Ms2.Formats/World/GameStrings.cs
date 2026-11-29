@@ -176,10 +176,13 @@ public sealed class GameStrings
     /// a ":[F]"), and "STRINGCOMMON_&lt;KEY&gt;_VALUE:[F]&lt;Feature&gt;" in stringcommon.xml (the en table's limit break label is
     /// one; the kr table's is real). The client never reads these as text: the game runs in the kr folder, where every row
     /// is real. <see cref="Table"/> takes the next language's text for a marker, as <see cref="FillUntranslated"/> does for
-    /// the Flash tables. STILL-OPEN: what the retail client shows for them when its language is not KR is not in the decompile.
+    /// the Flash tables. The system mail tables have a third form, "SYSTEMMAILCONTENT&lt;LOCALE&gt;_&lt;id&gt;_SENDER", "_SUBJECT"
+    /// and "_CONTENT": every row of the en and de folders' systemMailContentKR.xml (400) and systemMailContentCN.xml (71) in
+    /// the KMS2 and GMS2 data is one, while the kr folder's rows are real. STILL-OPEN: what the retail client shows for them
+    /// when its language is not KR is not in the decompile.
     /// </summary>
     public static bool IsUntranslated(string text) =>
-        text != null && (text.StartsWith("KORFLASH_", StringComparison.Ordinal) || IsFeatureMarker(text));
+        text != null && (text.StartsWith("KORFLASH_", StringComparison.Ordinal) || IsFeatureMarker(text) || IsSystemMailMarker(text));
 
     /// <summary>
     /// "&lt;TABLE&gt;_&lt;id&gt;_&lt;ATTRIBUTE&gt;:[F]&lt;Feature&gt;": the marker a language's table holds for a row it has no text for
@@ -193,6 +196,21 @@ public sealed class GameStrings
         for (int i = 0; i < at; i++)
             if (text[i] is not ((>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_')) return false;
         return text.IndexOf('_') > 0;
+    }
+
+    /// <summary>"SYSTEMMAILCONTENT" + upper-case letters + "_" + digits + "_SENDER", "_SUBJECT" or "_CONTENT".</summary>
+    static bool IsSystemMailMarker(string text)
+    {
+        const string Head = "SYSTEMMAILCONTENT";
+        if (!text.StartsWith(Head, StringComparison.Ordinal)) return false;
+        int i = Head.Length;
+        while (i < text.Length && text[i] is >= 'A' and <= 'Z') i++;
+        if (i >= text.Length || text[i++] != '_') return false;
+        int digits = i;
+        while (i < text.Length && text[i] is >= '0' and <= '9') i++;
+        if (i == digits) return false;
+        var tail = text.AsSpan(i);
+        return tail.SequenceEqual("_SENDER") || tail.SequenceEqual("_SUBJECT") || tail.SequenceEqual("_CONTENT");
     }
 
     /// <summary>A row that is only the localisation marker takes the same key's text from <paramref name="fallback"/> (the kr folder's
