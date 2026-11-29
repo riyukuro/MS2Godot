@@ -897,90 +897,86 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         System.Threading.Interlocked.Increment(ref decodesRunning);
         System.Threading.Tasks.Task.Run(() =>
         {
-            try { DecodeSegmentOnPool(clip, selfLoop, onReady, onFail); }
-            finally { System.Threading.Interlocked.Decrement(ref decodesRunning); }
-        });
-    }
-
-    void DecodeSegmentOnPool(SoundClip clip, bool selfLoop, Func<SegmentAudio, bool> onReady, Action onFail)
-    {
-        {
-            var run = SafeDecode.Try(clip, () => MpegFrameRun.Open(clip.Mp3), out var failure);
-            if (failure == null && (run == null || run.Seconds <= SegmentHeadSeconds))
+            try
             {
-                // the whole PCM at once: not a bank payload (NLayer's stream reader), or no longer than the head
-                byte[] data;
-                int rate, channels;
-                if (run != null) { data = SafeDecode.Try(clip, run.Whole, out failure); rate = run.Rate; channels = run.Channels; }
-                else
+                var run = SafeDecode.Try(clip, () => MpegFrameRun.Open(clip.Mp3), out var failure);
+                if (failure == null && (run == null || run.Seconds <= SegmentHeadSeconds))
                 {
-                    var pcm = SafeDecode.Decode(clip, out failure);
-                    data = pcm?.ToBytes();
-                    rate = pcm?.Rate ?? 0;
-                    channels = pcm?.Channels ?? 0;
+                    // the whole PCM at once: not a bank payload (NLayer's stream reader), or no longer than the head
+                    byte[] data;
+                    int rate, channels;
+                    if (run != null) { data = SafeDecode.Try(clip, run.Whole, out failure); rate = run.Rate; channels = run.Channels; }
+                    else
+                    {
+                        var pcm = SafeDecode.Decode(clip, out failure);
+                        data = pcm?.ToBytes();
+                        rate = pcm?.Rate ?? 0;
+                        channels = pcm?.Channels ?? 0;
+                    }
+                    lock (poolGate)
+                    {
+                        if (poolClosed) return;
+                        if (failure != null) GD.PushWarning(failure);
+                        if (data == null || data.Length == 0)   // undecodable segment stays silent
+                        {
+                            if (onFail != null) decodedSegments.Enqueue(onFail);
+                            return;
+                        }
+                        double seconds = (double)data.Length / (2 * channels * rate);
+                        var whole = new SegmentAudio
+                        {
+                            Clip = clip, Wav = Stream(rate, channels, data, selfLoop), Seconds = seconds, Rate = rate, Channels = channels,
+                            HeadSeconds = seconds, Complete = true,
+                        };
+                        decodedSegments.Enqueue(() => onReady(whole));
+                    }
+                    return;
                 }
+                var head = failure == null ? SafeDecode.Try(clip, () => run.Head((int)Math.Ceiling(SegmentHeadSeconds * run.Rate)), out failure) : null;
+                SegmentAudio entry;
                 lock (poolGate)
                 {
                     if (poolClosed) return;
                     if (failure != null) GD.PushWarning(failure);
-                    if (data == null || data.Length == 0)   // undecodable segment stays silent
+                    if (head == null)
                     {
                         if (onFail != null) decodedSegments.Enqueue(onFail);
                         return;
                     }
-                    double seconds = (double)data.Length / (2 * channels * rate);
-                    var whole = new SegmentAudio
+                    entry = new SegmentAudio
                     {
-                        Clip = clip, Wav = Stream(rate, channels, data, selfLoop), Seconds = seconds, Rate = rate, Channels = channels,
-                        HeadSeconds = seconds, Complete = true,
+                        Clip = clip, Wav = Stream(run.Rate, run.Channels, head, loop: false), Seconds = run.Seconds, Rate = run.Rate,
+                        Channels = run.Channels, HeadSeconds = (double)head.Length / (2 * run.Channels * run.Rate),
                     };
-                    decodedSegments.Enqueue(() => onReady(whole));
+                    decodedSegments.Enqueue(() => entry.Rest.Resolve(onReady(entry)));
                 }
-                return;
+                // a second of PCM a step (~2-3 ms of decode), so a rejected head stops the rest soon after the main thread sees it
+                var all = SafeDecode.Try(clip, () => run.Rest(run.Rate, () => entry.Rest.KeepDecoding), out failure);
+                lock (poolGate)
+                {
+                    if (poolClosed) return;
+                    if (failure != null) GD.PushWarning(failure);
+                    if (all == null && failure == null)
+                    {
+                        double done = (double)run.Written / (run.Channels * run.Rate);
+                        double skippedMb = (run.SampleCount - run.Written) * 2 / 1048576.0;
+                        decodedSegments.Enqueue(() => GD.Print($"audio: bgm {clip.Name}: its head was dropped, the rest not decoded ({done:F1} of {run.Seconds:F1} s decoded, {skippedMb:F1} MB of PCM not)"));
+                        return;
+                    }
+                    bool decoded = all != null;
+                    if (decoded)
+                    {
+                        // the data first, then the loop end, then the mode: a mix between the sets never loops past the data
+                        entry.Wav.Data = all;
+                        entry.Wav.LoopEnd = all.Length / (2 * run.Channels);
+                        if (selfLoop) entry.Wav.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
+                    }
+                    double seconds = decoded ? (double)all.Length / (2 * run.Channels * run.Rate) : entry.HeadSeconds;
+                    decodedSegments.Enqueue(() => CompleteSegment(entry, decoded, seconds));
+                }
             }
-            var head = failure == null ? SafeDecode.Try(clip, () => run.Head((int)Math.Ceiling(SegmentHeadSeconds * run.Rate)), out failure) : null;
-            SegmentAudio entry;
-            lock (poolGate)
-            {
-                if (poolClosed) return;
-                if (failure != null) GD.PushWarning(failure);
-                if (head == null)
-                {
-                    if (onFail != null) decodedSegments.Enqueue(onFail);
-                    return;
-                }
-                entry = new SegmentAudio
-                {
-                    Clip = clip, Wav = Stream(run.Rate, run.Channels, head, loop: false), Seconds = run.Seconds, Rate = run.Rate,
-                    Channels = run.Channels, HeadSeconds = (double)head.Length / (2 * run.Channels * run.Rate),
-                };
-                decodedSegments.Enqueue(() => entry.Rest.Resolve(onReady(entry)));
-            }
-            // a second of PCM a step (~2-3 ms of decode), so a rejected head stops the rest soon after the main thread sees it
-            var all = SafeDecode.Try(clip, () => run.Rest(run.Rate, () => entry.Rest.KeepDecoding), out failure);
-            lock (poolGate)
-            {
-                if (poolClosed) return;
-                if (failure != null) GD.PushWarning(failure);
-                if (all == null && failure == null)
-                {
-                    double done = (double)run.Written / (run.Channels * run.Rate);
-                    double skippedMb = (run.SampleCount - run.Written) * 2 / 1048576.0;
-                    decodedSegments.Enqueue(() => GD.Print($"audio: bgm {clip.Name}: its head was dropped, the rest not decoded ({done:F1} of {run.Seconds:F1} s decoded, {skippedMb:F1} MB of PCM not)"));
-                    return;
-                }
-                bool decoded = all != null;
-                if (decoded)
-                {
-                    // the data first, then the loop end, then the mode: a mix between the sets never loops past the data
-                    entry.Wav.Data = all;
-                    entry.Wav.LoopEnd = all.Length / (2 * run.Channels);
-                    if (selfLoop) entry.Wav.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
-                }
-                double seconds = decoded ? (double)all.Length / (2 * run.Channels * run.Rate) : entry.HeadSeconds;
-                decodedSegments.Enqueue(() => CompleteSegment(entry, decoded, seconds));
-            }
-        }
+            finally { System.Threading.Interlocked.Decrement(ref decodesRunning); }
+        });
     }
 
     /// <summary>
