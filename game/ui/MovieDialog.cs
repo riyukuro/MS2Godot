@@ -69,6 +69,7 @@ public partial class MovieDialog : Node2D
         AddChild(view);
         Place(window);
         perf?.Step("view");
+        depthLayer = controller.LoadLayer;
         Host = new UiHost(p, controller, model) { Folder = folder ?? CharacterFolder.ForChosen(), Mark = perf == null ? null : perf.Step };
         SetClientStage(window);
         Loaded = Host.Load();
@@ -140,6 +141,8 @@ public partial class MovieDialog : Node2D
         if (stage != null) stage.Add(Host, view.StageMouse, DrawOrder, view.IsVisibleInTree, ToLayerFront);
         else if (!OwnMovie) OffStageTextFocus.Add(Host.Player, view.IsVisibleInTree);   // a layer outside the scene's stage (the message box)
         if (Host?.Controller is { } c) Live.Add(c);        // CUIService's registry: in while the tree holds it
+        view.Visible = MovieLayerHost.Layers.IsVisible(depthLayer);
+        MovieLayerHost.Layers.Changed += LayerChanged;
     }
 
     public override void _ExitTree()
@@ -149,9 +152,29 @@ public partial class MovieDialog : Node2D
         stage = null;
         OffStageTextFocus.Remove(Host.Player);
         if (Host?.Controller is { } c) Live.Remove(c);
+        MovieLayerHost.Layers.Changed -= LayerChanged;
     }
 
     UiStage stage;
+
+    int depthLayer;
+
+    /// <summary>
+    /// The CommonDepth layer the movie is drawn in (m_2c, <see cref="UiController.LoadLayer"/>): the movie is drawn, and hit,
+    /// only while that layer is visible (CommonDepth.setVisibleLayer hides the layer sprite with every movie in it). A dialog
+    /// the player had open stays open in a hidden layer and is drawn again when the layer comes back. Only the view is
+    /// hidden: the dialog's own Visible stays its controller's.
+    /// </summary>
+    public int DepthLayer
+    {
+        get => depthLayer;
+        set { depthLayer = value; if (IsInsideTree()) view.Visible = MovieLayerHost.Layers.IsVisible(value); }
+    }
+
+    void LayerChanged(int layer, bool on)
+    {
+        if (layer == depthLayer) view.Visible = on;
+    }
 
     /// <summary>
     /// The stage moved this dialog to the end of its CommonDepth layer (<see cref="UiStage.TopmostLayer"/>): it goes to the
