@@ -100,8 +100,9 @@ public partial class HudScene
         castKeyHeld = castKeyWorld.Weapon is { } h ? weaponActions.FindAction(h.Right, h.Left) : null;
         if (id == 0) id = keys.GetSkillIdByKey(dik, castKeyWorld.HasPc, CastAttackSkill, null, slots);
         if (id == 0) return 0;
-        // mypc.cpp:1682-1685: the compact pick comes first, and with one the key pick is not asked (the request's key is 0)
-        if (CompactPick(false, false) is var cp && cp != 0) { r = RequestOwn(CompactWorld(), cp, compactHeld, 0); return 2; }
+        // mypc.cpp:1682-1685: the compact pick comes first, and with one the key pick is not asked (the request's key is 0);
+        // inside the skill state the pick runs with m_nCastAllowed 1 (stateskill.cpp:638-639), so a cooling tab skill is picked
+        if (CompactPick(false, OwnSkillStateRuns()) is var cp && cp != 0) { r = RequestOwn(CompactWorld(), cp, compactHeld, 0); return 2; }
         r = RequestOwn(castKeyWorld, (uint)id, castKeyHeld, dik);
         return 2;
     }
