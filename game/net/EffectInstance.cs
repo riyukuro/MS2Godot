@@ -1025,7 +1025,8 @@ void fragment() {
     {
         var fs = ms.Def.Flips;
         if (fs.Count == 0) return;
-        var list = new List<FlipState>(fs.Count);
+        var arr = new FlipState[fs.Count];
+        int n = 0;
         foreach (var f in fs)
         {
             var (param, twin) = FlipParam(ms, f.Slot);
@@ -1039,9 +1040,10 @@ void fragment() {
                 flips[f] = fl;
             }
             if (fl.T.Length == 0) continue;
-            list.Add(new FlipState { Def = f, T = fl.T, V = fl.V, Param = param, Twin = twin, Last = param == FxParam.Tex ? ms.Base : null });
+            arr[n++] = new FlipState { Def = f, T = fl.T, V = fl.V, Param = param, Twin = twin, Last = param == FxParam.Tex ? ms.Base : null };
         }
-        ms.Flips = list.Count > 0 ? list.ToArray() : null;
+        if (n > 0 && n < arr.Length) Array.Resize(ref arr, n);
+        ms.Flips = n > 0 ? arr : null;
     }
 
     /// <summary>The shader parameter of the drawn map a flipbook on map key slot replaces, and whether the glow-mask twin
