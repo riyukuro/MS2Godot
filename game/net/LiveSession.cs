@@ -3729,6 +3729,19 @@ public partial class LiveSession : Node
             DirAccess.MakeDirRecursiveAbsolute(mailShots);
             void Shot(string name) { flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(mailShots, name)); GD.Print("live: shot " + name); }
             await Frames(240);
+            // a new character's opening cut scene movie covers the field: the HUD's Esc skips it, as in the party run
+            if (Instance is { } mailPl)
+            {
+                var movieClock = System.Diagnostics.Stopwatch.StartNew();
+                await Until(() => mailPl.Movie.IsPlaying || movieClock.Elapsed.TotalSeconds > 10, 60 * 20);
+                if (mailPl.Movie.IsPlaying)
+                {
+                    mailHud.Escape();
+                    GD.Print($"live: mail: opening movie {mailPl.Movie.CutSceneId} skipped");
+                    await Until(() => !mailPl.Movie.IsPlaying, 60 * 15);
+                    await Frames(180);
+                }
+            }
             mailHud.OpenMailScripted();
             await Until(() => mailHud.MailList != null, 600); await Frames(180);
             Shot("mail_open.png");
