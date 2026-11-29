@@ -3946,6 +3946,18 @@ public partial class LiveSession
                         GD.Print($"live: combat orbpick {item}: range {set?.Set.MaxLength}, target z {set?.Set.TargetZ}, pickup vel {set?.Set.PickUpVel}, gravity {set?.Set.PickUpGravity}, hover {set?.Set.RotateTime}s x{set?.Set.RotateVel}");
                         Check("the orb takes the SPEP ball constants", set?.SpepBall == true);
                         if (live.DropShown(drop.ObjectId) != null) { await frames(10); Shot($"orb_{item}_ground.png"); }
+                        // MS2_LIVE_ORB_DRAIN=<skill>x<count>[x<gap frames>]: the skill cast toward the orb that many times before
+                        // the pickup, so the EP ball lands on a drained EP (the own EP gauge's refill, scenestategame.cpp:2445)
+                        if (Env("MS2_LIVE_ORB_DRAIN", "").Split('x') is { Length: >= 2 } drain && live.DropShown(drop.ObjectId) is { } at)
+                        {
+                            int gap = drain.Length > 2 ? int.Parse(drain[2]) : 15;
+                            for (int i = 0, count = int.Parse(drain[1]); i < count && !picks.Any(x => x.ObjectId == drop.ObjectId && x.Picked); i++)
+                            {
+                                hud.FaceScripted(at.At);
+                                GD.Print($"live: combat orbpick drain {drain[0]}: {(hud.CastSkillScripted(uint.Parse(drain[0])) ? "cast" : "refused")}, EP {Ms2Godot.Ui.StubHudData.Instance.EpCurrent}");
+                                for (int f = 0; f < gap && !picks.Any(x => x.ObjectId == drop.ObjectId && x.Picked); f++) await frames(1);
+                            }
+                        }
                         live.PickupKeyHeld = true;
                         bool shot = false;
                         for (int n = 0; n < 60 * 8 && !picks.Any(x => x.ObjectId == drop.ObjectId && x.Picked); n++)
@@ -3953,6 +3965,8 @@ public partial class LiveSession
                             if (live.DropShown(drop.ObjectId) is { } s && hud.DriveTowardScripted(s.At, false) < 50) hud.DriveEnd();
                             await frames(1);
                         }
+                        // the frame the pickup was read on and a few after (the own EP gauge's SetEp runs for about 1.45 s)
+                        if (picks.Any(x => x.ObjectId == drop.ObjectId && x.Picked)) { Shot($"orb_{item}_picked.png"); await frames(3); Shot($"orb_{item}_picked2.png"); }
                         hud.DriveEnd();
                         for (int n = 0; n < 60 && live.DropShown(drop.ObjectId) is { } s; n++)
                         {
