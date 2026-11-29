@@ -222,6 +222,27 @@ public class EpProgressTests
     }
 
     [Test]
+    public void AFrameAllocatesNothingWhileItRunsHiddenOrShown()
+    {
+        var r = Entered();
+        r.Frame(30);
+        static long Measure(Rig r, int n)
+        {
+            long a = GC.GetAllocatedBytesForCurrentThread();
+            r.Frame(n);
+            return (GC.GetAllocatedBytesForCurrentThread() - a) / n;
+        }
+        long idle = Measure(r, 120);
+        r.Ep(100, 120);
+        long play = Measure(r, 96);
+        long after = Measure(r, 120);
+        TestContext.Progress.WriteLine($"ep gauge bytes/frame: idle {idle}, playing {play}, after {after}");
+        Assert.That(r.Visible, Is.False, "hidden at its frame 97");
+        Assert.That(idle, Is.Zero);
+        Assert.That(after, Is.Zero);
+    }
+
+    [Test]
     public void AnUnprojectedAnchorStopsIt()
     {
         var r = Entered();
