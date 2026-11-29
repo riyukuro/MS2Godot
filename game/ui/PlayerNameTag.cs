@@ -64,6 +64,7 @@ public sealed partial class PlayerNameTag : CanvasLayer
         NpcPresence.SetLabel(nameClip, name, null, color);
         Shown = name;
         foreach (var c in nameClip?.AllClips() ?? []) foreach (var t in c.TextFields) t.AlignCenter();
+        TextWidthCeil = NameTextWidth(nameClip);
         NpcPresence.SetLabel(node.FindClip("m_guild"), "", null, color);
         node.Scale = new Vector2(u, u);
         node.Visible = false;
@@ -94,8 +95,29 @@ public sealed partial class PlayerNameTag : CanvasLayer
     /// <summary>The PC's name changed (the own FieldAddUser, OnAddUser's SetName): setData's name line again.</summary>
     public void SetName(string name)
     {
-        if (node?.FindClip("m_name") is { } nameClip) { NpcPresence.SetLabel(nameClip, name, null, color); Shown = name; }
+        if (node?.FindClip("m_name") is { } nameClip)
+        {
+            NpcPresence.SetLabel(nameClip, name, null, color);
+            Shown = name;
+            TextWidthCeil = NameTextWidth(nameClip);
+        }
     }
+
+    /// <summary>UINameTag::Entity's m_68 (vfunc_5, uinametag.cpp): ceil(getTextWidth()), the name line's text width in stage
+    /// units, measured when the name is set.</summary>
+    public float TextWidthCeil { get; private set; }
+
+    static float NameTextWidth(MovieClipNode nameClip)
+    {
+        foreach (var c in nameClip?.AllClips() ?? []) foreach (var t in c.TextFields) return MathF.Ceiling(t.TextWidth);
+        return 0;
+    }
+
+    /// <summary>UINameTag::Entity FUN_141a5e690: the tag's clip is shown this frame.</summary>
+    public bool TagVisible => node != null && node.Visible;
+
+    /// <summary>The tag clip's place on the stage this frame (GetPosition, in stage units, whole twips).</summary>
+    public Vector2 StagePosition { get; private set; }
 
     /// <summary>
     /// The own PC's name tag symbol (the own FieldAddUser's insignia, then the Insignia packet: CSceneStateGame::OnNametag,
@@ -162,10 +184,15 @@ public sealed partial class PlayerNameTag : CanvasLayer
         // vfunc_9 = PCBase::vfunc_89 adds the mount's default rider nameTagOffsetY (Ridee::vfunc_89, pcbase.cpp:2339-2346)
         p.Y += (offset + player.NameTagOffset + (ride?.NameTagOffsetY ?? 0) + HeightAdjust(anchor)) * u;
         node.Position = UiScale.StagePoint(p, u);
+        StagePosition = node.Position / u;
     }
 
     /// <summary>The own mount's row while the player rides (PCBase::GetRidee()->GetData()), else null.</summary>
     public Movement.RideData Ride => player != null && IsInstanceValid(player) ? player.Mount?.Data : null;
+
+    /// <summary>PCBase::vfunc_89 of the own PC: OffsetPcNametag (m_f16c) + m_f170 + the mount's default rider nameTagOffsetY,
+    /// the offset a popup entity of the PC (vfunc_59) adds below its anchor.</summary>
+    public float EntityOffset => offset + (player != null && IsInstanceValid(player) ? player.NameTagOffset : 0) + (Ride?.NameTagOffsetY ?? 0);
 
     /// <summary>m_f174 of the own PC (the emotion states' offsetNameTag, 0 otherwise), for the HP bar (FUN_141670390).</summary>
     public float HpBarOffset => player?.HpBarOffset ?? 0;

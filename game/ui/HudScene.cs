@@ -64,6 +64,7 @@ public partial class HudScene : Node, IUiStageHost
     public Ms2.Ui.Hud.GuideEventController GuideEvent { get; private set; }
     DamageText damageText;
     PlayerHpBar playerBar;
+    PlayerEpGauge epGauge;               // the own PC's UIEpProgress
     TombGaugeBar tombBar;
     DamageEffect damageEffect;              // UIDamageEffect, the low-HP screen effect
     int[] questShot;                        // --questlog TAB,SUBTAB[,QUEST]: the shot opens the quest log on these tabs, selecting the quest
@@ -413,6 +414,7 @@ public partial class HudScene : Node, IUiStageHost
         damageEffect?.Align(window);
         playerNameTag?.Resize(window);
         playerBar?.Resize(window);
+        epGauge?.Resize(window);
         damageText?.Resize(window);
         foreach (var n in GetTree().GetNodesInGroup(IMovieLayer.Group))     // the other world UI movies (ResizeMovies covers every movie)
             if (n is IMovieLayer layer) layer.Resize(window);
@@ -471,6 +473,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchPvp();
 
         HudModel();
+        AddChild(epGauge = new PlayerEpGauge(assets, hudModel, nameTag, window));   // MyPC::vfunc_88's UIEpProgress, on the HUD's status events
         WatchOwnSkill();
         ScreenMask();
         NoticeTab(uiRoot, constants);
@@ -1682,6 +1685,7 @@ public partial class HudScene : Node, IUiStageHost
         player = null; field = null;
         playerNameTag?.FieldChanged();
         playerBar?.FieldChanged();
+        epGauge?.FieldChanged();
         tombBar?.FieldChanged();
         ResetQuestNavigation();
         MinimapDepthLayer(0);               // a held large map is let go with its field
