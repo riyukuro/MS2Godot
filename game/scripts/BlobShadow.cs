@@ -107,10 +107,15 @@ public partial class BlobShadow : MeshInstance3D
         else { lastPos = new(float.NaN, 0, 0); idleTime = 0; }   // cast again on the next frame
     }
 
+    // The parent the shadow follows. It changes only by leaving the tree and entering again (remove_child, reparent), and
+    // _Process runs only in the tree. Asked for every frame, it was about 0.7 us of engine call per shadow.
+    Node3D owner;
+
+    public override void _EnterTree() => owner = GetParent<Node3D>();
+
     public override void _Process(double delta)
     {
         if (off || disabled) return;
-        var owner = GetParent<Node3D>();
         var pos = owner.GlobalPosition;
         if (pos.DistanceSquaredTo(lastPos) < MovedSq && (idleTime += (float)delta) < RecastEvery) return;
         idleTime = 0;
