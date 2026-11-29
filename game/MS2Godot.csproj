@@ -13,6 +13,22 @@
   <ItemGroup Condition="'$(Configuration)' != 'ExportRelease' And '$(Configuration)' != 'Release'">
     <Compile Include="../src/Ms2.Devtools/*.cs" LinkBase="devtools-lib" />
   </ItemGroup>
+  <!-- The commit the game was built from, for the bug report text (scripts/DebugInfo.cs): the assembly's informational version
+       becomes "<version>+<sha>", with "-dirty" after the sha when tracked files had changes. Without git (a source archive)
+       nothing is set and the report says "unknown". -->
+  <Target Name="Ms2SourceRevision" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo;AddSourceRevisionToInformationalVersion" Condition="'$(SourceRevisionId)' == ''">
+    <Exec Command="git rev-parse --short=12 HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" WorkingDirectory="$(MSBuildProjectDirectory)">
+      <Output TaskParameter="ConsoleOutput" PropertyName="Ms2GitSha" />
+      <Output TaskParameter="ExitCode" PropertyName="Ms2GitShaExit" />
+    </Exec>
+    <Exec Command="git status --porcelain --untracked-files=no" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" WorkingDirectory="$(MSBuildProjectDirectory)">
+      <Output TaskParameter="ConsoleOutput" PropertyName="Ms2GitStatus" />
+    </Exec>
+    <PropertyGroup Condition="'$(Ms2GitShaExit)' == '0' And '$(Ms2GitSha)' != ''">
+      <SourceRevisionId>$(Ms2GitSha)</SourceRevisionId>
+      <SourceRevisionId Condition="'$(Ms2GitStatus)' != ''">$(Ms2GitSha)-dirty</SourceRevisionId>
+    </PropertyGroup>
+  </Target>
   <ItemGroup>
     <ProjectReference Include="../src/Ms2.Formats/Ms2.Formats.csproj" />
     <ProjectReference Include="../src/Ms2.Swf/Ms2.Swf.csproj" />

@@ -20,6 +20,7 @@ public partial class GammaGuard : Node
 
     public override void _EnterTree()
     {
+        DebugLogTail.Install();   // the debug-info text's log lines (a ring; no per-frame work)
 #if MS2_DEVTOOLS
         DevEndpoint.Bootstrap(this);   // starts only with env MS2_DEBUG=1
 #endif

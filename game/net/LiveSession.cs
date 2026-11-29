@@ -1323,6 +1323,19 @@ public partial class LiveSession : Node
     /// <summary>The last ServerList and the login dialog's id and password (DAT_143ab29d8 / DAT_143ab2a28), kept for the server list's next connect.</summary>
     ServerList keptList;
     string keptUser, keptPassword;
+    string typedAddress;
+
+    /// <summary>The login address as it was given: the launcher entry's host and port, or --ip/--port; null before a login was tried.</summary>
+    public string LoginAddress => typedAddress;
+
+    /// <summary>The values a pasted log must not carry: the account name and password, the ones MS2_LIVE_ACCOUNT gave and the launcher ticket.</summary>
+    public IEnumerable<string> LogSecrets()
+    {
+        var list = new List<string> { keptUser, keptPassword };
+        if (System.Environment.GetEnvironmentVariable("MS2_LIVE_ACCOUNT") is { Length: > 0 } env) list.AddRange(env.Split(':', 2));
+        list.Add(LaunchArgs().Ticket);
+        return list;
+    }
 
     async Task<bool> LoginAsync(string id, string password, bool again, bool configured = false)
     {
@@ -1338,6 +1351,7 @@ public partial class LiveSession : Node
             if (args.HasAddress) { host = args.Host; port = args.Port; }
             else { host = launchHost; port = launchPort; }
             if (string.IsNullOrEmpty(host) || port <= 0) { GD.PushWarning("live: no login server"); return false; }
+            typedAddress = host + ":" + port.ToString(System.Globalization.CultureInfo.InvariantCulture);
             string user = id, pass = password ?? "";
             string envAccount = System.Environment.GetEnvironmentVariable("MS2_LIVE_ACCOUNT");
             if (again)

@@ -1,0 +1,310 @@
+using Ms2.Ui.DebugInfo;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The bug-report text a tester copies: every field's line, the log filter (a credential line never reaches the text, a
+/// path is cut to its last name), the line cap, the log's ring and the data set / build version readers. No data set.
+/// </summary>
+public class DebugInfoTests
+{
+    static DebugInfoReport Sample() => new()
+    {
+        Commit = "a1b2c3d4e5f6", Dirty = false,
+        Engine = "4.7.2.stable.mono", Os = "Linux 7.3", Renderer = "NVIDIA RTX (forward_plus, vulkan)",
+        WindowWidth = 1920, WindowHeight = 1080,
+        DataSet = "KMS restore", PatchVersion = "2026.11.3",
+        Profile = "KMS", Host = "play.example.org:20001",
+        InField = true, MapId = 2000062, MapName = "Henesys", Channel = 3,
+        X = 1234.56f, Y = -78.04f, Z = 150f, FacingDeg = 270f,
+        CameraYawDeg = 12.34f, CameraPitchDeg = 55f, CameraDistance = 640.5f, Fps = 143.96f,
+        Log = new[] { "line one", "line two" },
+    };
+
+    static string Text(DebugInfoReport r, params string[] secrets) => DebugInfoText.Build(r, secrets);
+
+    static string Value(string text, string key)
+    {
+        foreach (var l in text.Split('\n'))
+            if (l.StartsWith(key + ": ", StringComparison.Ordinal)) return l[(key.Length + 2)..];
+        return null;
+    }
+
+    [Test]
+    public void EveryFieldHasItsKeyValueLine()
+    {
+        string t = Text(Sample());
+        Assert.That(Value(t, "build"), Is.EqualTo("a1b2c3d4e5f6"));
+        Assert.That(Value(t, "godot"), Is.EqualTo("4.7.2.stable.mono"));
+        Assert.That(Value(t, "os"), Is.EqualTo("Linux 7.3"));
+        Assert.That(Value(t, "renderer"), Is.EqualTo("NVIDIA RTX (forward_plus, vulkan)"));
+        Assert.That(Value(t, "window"), Is.EqualTo("1920x1080"));
+        Assert.That(Value(t, "data"), Is.EqualTo("KMS restore"));
+        Assert.That(Value(t, "patch"), Is.EqualTo("2026.11.3"));
+        Assert.That(Value(t, "protocol"), Is.EqualTo("KMS"));
+        Assert.That(Value(t, "host"), Is.EqualTo("play.example.org:20001"));
+        Assert.That(Value(t, "map"), Is.EqualTo("2000062 Henesys"));
+        Assert.That(Value(t, "channel"), Is.EqualTo("3"));
+        Assert.That(Value(t, "position"), Is.EqualTo("1234.6, -78.0, 150.0"));
+        Assert.That(Value(t, "facing"), Is.EqualTo("270.0"));
+        Assert.That(Value(t, "camera"), Is.EqualTo("yaw 12.3 pitch 55.0 distance 640.5"));
+        Assert.That(Value(t, "fps"), Is.EqualTo("144.0"));
+        Assert.That(t, Does.Contain("log:\nline one\nline two\n"));
+    }
+
+    [Test]
+    public void ADirtyBuildSaysSo()
+    {
+        var r = Sample(); r.Dirty = true;
+        Assert.That(Value(Text(r), "build"), Is.EqualTo("a1b2c3d4e5f6 (modified)"));
+    }
+
+    [Test]
+    public void AMissingCommitReadsUnknown()
+    {
+        var r = Sample(); r.Commit = null; r.Dirty = true;
+        Assert.That(Value(Text(r), "build"), Is.EqualTo("unknown"));
+    }
+
+    [Test]
+    public void NoPatchPackageReadsNone()
+    {
+        var r = Sample(); r.PatchVersion = null;
+        Assert.That(Value(Text(r), "patch"), Is.EqualTo("none"));
+    }
+
+    [Test]
+    public void OfflineHasNoProtocolAndNoHost()
+    {
+        var r = Sample(); r.Profile = null; r.Host = null;
+        string t = Text(r);
+        Assert.That(Value(t, "protocol"), Is.EqualTo("offline"));
+        Assert.That(Value(t, "host"), Is.EqualTo("none"));
+    }
+
+    [Test]
+    public void TheHostIsExactlyWhatWasTyped()
+    {
+        var r = Sample(); r.Host = "My-Own-Host:1234";
+        Assert.That(Value(Text(r), "host"), Is.EqualTo("My-Own-Host:1234"));
+    }
+
+    [Test]
+    public void OutsideAFieldTheFieldLinesSayNotInAField()
+    {
+        var r = Sample(); r.InField = false;
+        string t = Text(r);
+        Assert.That(Value(t, "map"), Is.EqualTo("not in a field"));
+        Assert.That(Value(t, "position"), Is.Null);
+        Assert.That(Value(t, "camera"), Is.Null);
+    }
+
+    [Test]
+    public void AMapWithoutANameShowsItsId()
+    {
+        var r = Sample(); r.MapName = "";
+        Assert.That(Value(Text(r), "map"), Is.EqualTo("2000062"));
+    }
+
+    [Test]
+    public void NumbersIgnoreTheCulture()
+    {
+        var old = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+            Assert.That(Value(Text(Sample()), "position"), Is.EqualTo("1234.6, -78.0, 150.0"));
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = old; }
+    }
+
+    [Test]
+    public void ABlankValueReadsUnknownAndNeverBreaksTheLine()
+    {
+        var r = Sample(); r.Renderer = "a\nb"; r.Os = "  ";
+        string t = Text(r);
+        Assert.That(Value(t, "renderer"), Is.EqualTo("a b"));
+        Assert.That(Value(t, "os"), Is.EqualTo("unknown"));
+    }
+
+    // ---- the log filter ------------------------------------------------------------------------------------------
+
+    [TestCase("login password=hunter2 sent")]
+    public void APasswordLineNeverAppears(string line) => AssertDropped(line);
+    [TestCase("Auth token: abc123")]
+    [TestCase("session key 12ab")]
+    [TestCase("SessionKey=77")]
+    [TestCase("Login ticket received")]
+    [TestCase("account id 5551234 entered")]
+    [TestCase("Authorization: Bearer xyz")]
+    [TestCase("api_key=zz")]
+    [TestCase("hash 0123456789abcdef0123456789abcdef0123 done")]
+    public void ACredentialLineNeverAppears(string line) => AssertDropped(line);
+
+    static void AssertDropped(string line)
+    {
+        var r = Sample();
+        r.Log = new[] { "before", line, "after" };
+        string t = Text(r);
+        Assert.That(t, Does.Not.Contain(line));
+        Assert.That(t, Does.Contain("before\nafter\n"));
+    }
+
+    [Test]
+    public void ALineWithAKnownSecretIsDroppedWhateverItsCase()
+    {
+        var r = Sample();
+        r.Log = new[] { "hello", "welcome Tester42 to the field", "bye" };
+        string t = Text(r, "tester42");
+        Assert.That(t, Does.Not.Contain("Tester42"));
+        Assert.That(t, Does.Contain("hello\nbye\n"));
+    }
+
+    [Test]
+    public void AShortSecretMatchesOnlyAsAWholeWord()
+    {
+        var r = Sample();
+        r.Log = new[] { "loaded table", "user ab entered", "ab" };
+        string t = Text(r, "ab");
+        Assert.That(t, Does.Contain("loaded table\n"));
+        Assert.That(t, Does.Not.Contain("user ab"));
+    }
+
+    [Test]
+    public void ABlankSecretDropsNothing()
+    {
+        var r = Sample();
+        string t = Text(r, "", null, "  ");
+        Assert.That(t, Does.Contain("line one\nline two\n"));
+    }
+
+    [Test]
+    public void AnAbsolutePathIsCutToItsLastName()
+    {
+        var r = Sample();
+        r.Log = new[]
+        {
+            "loading /home/someone/games/MapleStory2/Data/Xml/table/map.xml now",
+            @"opened C:\Users\someone\Documents\MS2\GameOption.xml ok",
+            "scene ui/hud.tscn ready",
+            "ratio 3/4 shown",
+        };
+        string t = Text(r);
+        Assert.That(t, Does.Contain("loading <path>/map.xml now"));
+        Assert.That(t, Does.Contain("opened <path>/GameOption.xml ok"));
+        Assert.That(t, Does.Contain("scene ui/hud.tscn ready"));
+        Assert.That(t, Does.Contain("ratio 3/4 shown"));
+        Assert.That(t, Does.Not.Contain("someone"));
+    }
+
+    [Test]
+    public void ALongLineIsCut()
+    {
+        var r = Sample();
+        r.Log = new[] { new string('x', 1000) };
+        var kept = DebugInfoText.FilterLog(r.Log);
+        Assert.That(kept[0].Length, Is.EqualTo(DebugInfoText.MaxLineLength + 3));
+        Assert.That(kept[0], Does.EndWith("..."));
+    }
+
+    // ---- the line cap --------------------------------------------------------------------------------------------
+
+    [Test]
+    public void OnlyTheNewestThirtyLinesAreKeptOldestFirst()
+    {
+        var lines = Enumerable.Range(1, 100).Select(i => "n" + i).ToList();
+        var kept = DebugInfoText.FilterLog(lines);
+        Assert.That(kept, Has.Count.EqualTo(30));
+        Assert.That(kept[0], Is.EqualTo("n71"));
+        Assert.That(kept[^1], Is.EqualTo("n100"));
+    }
+
+    [Test]
+    public void TheCapCountsOnlyLinesThatPassTheFilter()
+    {
+        var lines = new List<string>();
+        for (int i = 1; i <= 40; i++) { lines.Add("ok" + i); lines.Add("password " + i); }
+        var kept = DebugInfoText.FilterLog(lines);
+        Assert.That(kept, Has.Count.EqualTo(30));
+        Assert.That(kept, Has.None.Contain("password"));
+        Assert.That(kept[^1], Is.EqualTo("ok40"));
+        Assert.That(kept[0], Is.EqualTo("ok11"));
+    }
+
+    [Test]
+    public void AMessageOfSeveralLinesIsSeveralLogLines()
+    {
+        var kept = DebugInfoText.FilterLog(new[] { "one\ntwo\n", "three" });
+        Assert.That(kept, Is.EqualTo(new[] { "one", "two", "three" }));
+        var cut = DebugInfoText.FilterLog(new[] { "a\npassword b\nc" });
+        Assert.That(cut, Is.EqualTo(new[] { "a", "c" }), "a credential line inside a message goes alone");
+    }
+
+    [Test]
+    public void BlankLinesAreSkippedAndNoLogIsAnEmptyList()
+    {
+        Assert.That(DebugInfoText.FilterLog(new[] { "", "  ", "a" }), Is.EqualTo(new[] { "a" }));
+        Assert.That(DebugInfoText.FilterLog(null), Is.Empty);
+    }
+
+    // ---- the ring ------------------------------------------------------------------------------------------------
+
+    [Test]
+    public void TheRingKeepsTheNewestInOrder()
+    {
+        var tail = new LogTail(5);
+        for (int i = 1; i <= 3; i++) tail.Add("a" + i);
+        Assert.That(tail.Snapshot(), Is.EqualTo(new[] { "a1", "a2", "a3" }));
+        for (int i = 4; i <= 12; i++) tail.Add("a" + i);
+        Assert.That(tail.Snapshot(), Is.EqualTo(new[] { "a8", "a9", "a10", "a11", "a12" }));
+    }
+
+    [Test]
+    public void TheRingTakesLinesFromManyThreads()
+    {
+        var tail = new LogTail(50);
+        Parallel.For(0, 8, t => { for (int i = 0; i < 1000; i++) tail.Add($"t{t}-{i}"); });
+        Assert.That(tail.Snapshot(), Has.Count.EqualTo(50));
+    }
+
+    // ---- data set, patch marker, build version, folder, command ----------------------------------------------------
+
+    [TestCase("KR", false, "KMS")]
+    [TestCase("KR", true, "KMS restore")]
+    [TestCase("NA", false, "GMS2")]
+    [TestCase("NA", true, "GMS2")]
+    [TestCase("", false, "")]
+    [TestCase("JP", false, "JP")]
+    public void TheDataSetNameFollowsTheLocale(string locale, bool patched, string expected) =>
+        Assert.That(DebugInfoText.DataSetName(locale, patched), Is.EqualTo(expected));
+
+    [TestCase("1.0.0+abc123", "abc123", false)]
+    [TestCase("1.0.0+abc123-dirty", "abc123", true)]
+    [TestCase("1.0.0", "", false)]
+    [TestCase("", "", false)]
+    [TestCase(null, "", false)]
+    public void TheBuildVersionSplitsIntoShaAndDirty(string version, string sha, bool dirty) =>
+        Assert.That(DebugInfoText.SplitBuildVersion(version), Is.EqualTo((sha, dirty)));
+
+    [TestCase("/home/someone/games/MapleStory2/Data", "MapleStory2/Data")]
+    [TestCase(@"C:\Games\MS2\Data\", "MS2/Data")]
+    [TestCase("Data", "Data")]
+    [TestCase("", "")]
+    public void TheFolderNameIsTheLastTwoNames(string path, string expected) =>
+        Assert.That(DebugInfoText.FolderName(path), Is.EqualTo(expected));
+
+    [Test]
+    public void TheDebugInfoCommandRunsTheHostOnceWithAnyCase()
+    {
+        var u = new UserCommands();
+        int copied = 0, unported = 0;
+        var hooks = new UserCommands.Hooks { CopyDebugInfo = () => copied++, Unported = (_, _) => { unported++; return 1; } };
+        Assert.That(u.Execute("/debuginfo", hooks), Is.EqualTo(1));
+        Assert.That(u.Execute("/DebugInfo extra words", hooks), Is.EqualTo(1));
+        Assert.That(copied, Is.EqualTo(2));
+        Assert.That(unported, Is.EqualTo(0));
+        Assert.That(u.Execute("/debuginfo", new UserCommands.Hooks()), Is.EqualTo(1), "1 without the host");
+    }
+}

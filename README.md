@@ -144,6 +144,11 @@ Deeper subjects are on the [wiki](https://github.com/riyukuro/MS2Godot/wiki): [L
 [Testing](https://github.com/riyukuro/MS2Godot/wiki/Testing), [UI runtime](https://github.com/riyukuro/MS2Godot/wiki/UI-Runtime), [GfxLayout](https://github.com/riyukuro/MS2Godot/wiki/GfxLayout), [Field rendering](https://github.com/riyukuro/MS2Godot/wiki/Field-Rendering),
 [Character look](https://github.com/riyukuro/MS2Godot/wiki/Character-Look), [Movement](https://github.com/riyukuro/MS2Godot/wiki/Movement), [Video](https://github.com/riyukuro/MS2Godot/wiki/Video), [Offline sandbox](https://github.com/riyukuro/MS2Godot/wiki/Offline-Sandbox).
 
+## Reporting bugs
+
+In the game press F12 (or type `/debuginfo` in the chat): the build, your data set, the server address you typed in the launcher, the map and your position, and the last log lines are copied to the clipboard, with passwords and tokens left out.
+Paste the text into the issue next to your screenshot and a sentence on what went wrong.
+
 ## Licence
 
 AGPL-3.0, see [LICENSE](LICENSE). The m2d archive reader is the NuGet package `Maple2.File.Parser.Tadeucci`

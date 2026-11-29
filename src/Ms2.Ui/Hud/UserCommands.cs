@@ -58,6 +58,8 @@ public sealed class UserCommands
         /// <summary>UICommunityPopup (0x4f5c) FUN_140bea390(text, url), PopupText's (ShowPopupText @0x14136d300,
         /// usercommandcli.cpp:2099); null without the popup.</summary>
         public Action<string, string> ShowPopupText;
+        /// <summary>The tester command <see cref="DebugInfo"/> (not a client function): copies the bug-report text; null without the host.</summary>
+        public Action CopyDebugInfo;
     }
 
     static readonly Hooks NoHooks = new();
@@ -144,6 +146,9 @@ public sealed class UserCommands
     /// <summary>The registered name of ShowPopupText (Register(L"PopupText"), usercommandcli.cpp:862).</summary>
     public const string PopupText = "PopupText";
 
+    /// <summary>The tester command "/debuginfo" (not in the client's list): puts the bug-report text on the clipboard. 1 with or without the host.</summary>
+    public const string DebugInfo = "DebugInfo";
+
     /// <summary>
     /// ShowPopupText (@0x14136d300, usercommandcli.cpp:2099): the community popup shows argument 0 (FUN_1408d21c0, "" when
     /// missing) with argument 1 as its address; the arguments split at " " (ItemFunctionArgs, :678; empty parts dropped).
@@ -166,6 +171,7 @@ public sealed class UserCommands
                 : GmGated.Contains(n) ? (args, h) => h.GmLevel() < 50 ? 0 : h.Unported(n, args)
                 : (args, h) => h.Unported(n, args);
         }
+        commands[DebugInfo] = (_, h) => { h.CopyDebugInfo?.Invoke(); return 1; };
     }
 
     public IReadOnlyDictionary<string, Info> Aliases => aliases;

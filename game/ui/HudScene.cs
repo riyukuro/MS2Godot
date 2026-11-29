@@ -1288,6 +1288,7 @@ public partial class HudScene : Node, IUiStageHost
         live.TalkDialogOpen += OnTalkDialogOpen;
         ChatLog.CommandHooks.ChatLine = ChatLog.AddSystemLine;
         ChatLog.CommandHooks.GmLevel = ChatLog.GmLevel;
+        ChatLog.CommandHooks.CopyDebugInfo = CopyDebugInfo;   // the tester command /debuginfo (HudScene.DebugInfo.cs)
         ChatLog.CommandHooks.ShowPopupText = (text, url) => CommunityPopup?.Show(text, url);   // ShowPopupText (usercommandcli.cpp:2100)
         ChatLog.CommandHooks.Unported = (name, args) =>
         {
@@ -2074,6 +2075,7 @@ public partial class HudScene : Node, IUiStageHost
         TrackPickupKey(e);
         TrackLeftCtrl(e);
         MinimapKey(e);        // UIMinimapDialog::vfunc_13: the held minimapExtendView action (Tab)
+        if (DebugInfoKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
 #if MS2_DEVTOOLS
         // The debug item browser: Pause/Break toggles it, and while it is open the HUD's hotkeys stay out of its way (typing
         // in its search box is a Godot text control, so the movie keys are already gated by UiFocus.IsTyping; Escape
