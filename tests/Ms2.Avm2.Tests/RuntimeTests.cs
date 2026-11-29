@@ -912,6 +912,41 @@ public class RuntimeTests
     }
 
     [Test]
+    public void AChildButtonOutsideTheHitAreaTakesTheClick()
+    {
+        // DisplayObjContainer::GetTopMostMouseEntity (sfr_gfx_06d.cpp:421-424): in AS3 a sprite's hit area does not count when
+        // a child interactive object was hit, so a child button drawn outside the hit area still takes the mouse (the
+        // character list row: hitArea = m_bg, its re-order arrows left of m_bg). The sprite's own drawing and its plain
+        // children go to the hit area.
+        var (rt, p) = Empty();
+        AsSprite Box(double x, double w)
+        {
+            var b = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+            b.graphics.beginFill(0xffffff); b.graphics.drawRect(0, 0, w, 40);
+            b.x = x;
+            return b;
+        }
+        var row = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        var bg = Box(100, 200);
+        var picture = (AsShape)rt.GetClass("flash.display.Shape").Construct();
+        picture.graphics.beginFill(0xff0000); picture.graphics.drawRect(0, 0, 40, 40);
+        picture.x = 320;     // drawn past the hit area's right side
+        var label = (AsTextField)rt.GetClass("flash.text.TextField").Construct();
+        label.width = 60; label.height = 20; label.selectable = false; label.x = 150;
+        var arrow = Box(50, 40);
+        row.addChild(bg); row.addChild(picture); row.addChild(label); row.addChild(arrow);
+        row.hitArea = bg;
+        p.Stage.addChild(row);
+
+        Assert.That(p.MouseTarget(70, 20), Is.SameAs(arrow), "the arrow left of the hit area");
+        Assert.That(p.MouseTarget(120, 20), Is.SameAs(row), "the hit area");
+        Assert.That(p.MouseTarget(160, 10), Is.SameAs(row), "a label in the hit area gives the row");
+        Assert.That(p.MouseTarget(330, 20), Is.Null, "a plain drawing outside the hit area takes nothing");
+        arrow.x = 120;
+        Assert.That(p.MouseTarget(130, 20), Is.SameAs(arrow), "a button over the hit area is still the button");
+    }
+
+    [Test]
     public void DropTargetIsTheTopmostEntityUnderTheMouseOtherThanTheDraggedSprite()
     {
         // Sprite::dropTargetGet -> MovieImpl::GetTopMostEntity(mouse, 0, testAll true, ignore the dragged sprite)

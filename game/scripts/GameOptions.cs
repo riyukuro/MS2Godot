@@ -397,6 +397,16 @@ public static class GameOptions
         WriteGameAndAccountFiles();
     }
 
+    /// <summary>The character list's order as the dialog closes (UICharacterListDialog::vfunc_4, uicharacterlistdialog.cpp:821-838,
+    /// then FUN_141260cb0, gameoptionstruct.cpp:2980-2984): the connect block's CharList, then both files.</summary>
+    public static void RememberCharacterOrder(IEnumerable<ulong> ids)
+    {
+        var o = Current;
+        EnsureCharacter();
+        o.ConnectOption.SetCharList(doc, ids);
+        WriteGameAndAccountFiles();
+    }
+
     /// <summary>CGameOption::WriteGameAndAccountFiles (gameoption.cpp:1870-1876): the version on both documents, then both
     /// files, as they are.</summary>
     static void WriteGameAndAccountFiles()

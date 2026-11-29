@@ -164,7 +164,8 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     /// <summary>
     /// RefreshLobby (uicharacterlistdialog.cpp:1345-1395): m_charlist.maxRow, then buildCharacterList(rows, selected,
     /// limit), the selected row being the one named m_198, else the one with id m_1a0, else the first.
-    /// SortCharacters (:1230) returns at once without a saved order (GameOption m_charList empty), so the order is kept.
+    /// SortCharacters (:1349) has run on the characters before (<see cref="SortCharacters{T}"/>, over the scene's list, which
+    /// picks its selected row and preview before the dialog is built).
     /// </summary>
     public void RefreshLobby()
     {
@@ -182,6 +183,31 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
                 && Host.Invoke(Host.Entity, "getCharacterRenderer", i) is Avm2.Flash.AsDisplayObject renderer)
                 AddPending(Characters[i].CharSN, renderer);
         built = true;
+    }
+
+    /// <summary>
+    /// SortCharacters (uicharacterlistdialog.cpp:1226-1260), at the head of RefreshLobby (:1349): with a saved order (the
+    /// option file's connect CharList, which the dialog's close writes, :821-838) each character takes the place of its id in
+    /// it; characters it does not name follow in their list order (arrOrder.Add). Nothing changes without a saved order.
+    /// <paramref name="scratch"/> is a reusable buffer.
+    /// </summary>
+    public static void SortCharacters<T>(List<T> characters, Func<T, ulong> id, IReadOnlyList<ulong> saved, List<T> scratch) where T : class
+    {
+        if (saved == null || saved.Count == 0 || characters.Count == 0) return;
+        scratch.Clear();
+        for (int i = 0; i < saved.Count; i++) scratch.Add(null);
+        foreach (var c in characters)
+        {
+            if (c == null) continue;
+            int at = -1;
+            ulong cid = id(c);
+            for (int i = 0; i < saved.Count; i++) if (saved[i] == cid) { at = i; break; }   // FUN_1418f5a10: the first match
+            if (at >= 0 && scratch[at] == null) scratch[at] = c;
+            else scratch.Add(c);     // not named (or a repeated id: kept, after the named ones)
+        }
+        characters.Clear();
+        foreach (var c in scratch) if (c != null) characters.Add(c);
+        scratch.Clear();
     }
 
     /// <summary>RefreshLobby's selected row (uicharacterlistdialog.cpp:1353-1367): the row named <paramref name="savedName"/>

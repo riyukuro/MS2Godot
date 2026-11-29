@@ -764,6 +764,16 @@ public sealed class GameOption
             Xml.WriteString(d, "connect", "CharName", CharName);
         }
 
+        /// <summary>UICharacterListDialog::vfunc_4 (uicharacterlistdialog.cpp:821-838): the list emptied and the dialog's
+        /// characters added in their order; then FUN_141260ce0 (gameoptionstruct.cpp:2989-3001) writes them as "id,id,..."
+        /// (the caller then writes the files, FUN_141260cb0 :2980-2984).</summary>
+        public void SetCharList(XDocument d, IEnumerable<ulong> ids)
+        {
+            CharList.Clear();
+            CharList.AddRange(ids);
+            Xml.WriteString(d, "connect", "CharList", string.Join(",", CharList.Select(c => c.ToString(CultureInfo.InvariantCulture))));
+        }
+
         /// <summary>The saved channel as UIServerListDialog reads it: atoi(m_strChannel) (uiserverlistdialog.cpp:350, :383).</summary>
         public int ChannelNumber => World.ReservedWords.Atoi(Channel ?? "");
     }

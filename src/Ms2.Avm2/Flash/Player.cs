@@ -1118,8 +1118,7 @@ namespace Ms2.Avm2.Flash
                 // the script mask by its shape (DisplayObjContainer::GetTopMostMouseEntity, sfr_gfx_06d.cpp:318: PointTestLocal
                 // with HitTest_TestShape), the hit area by its own shapes (:425)
                 if (o.MaskObject != null && !AreaHit(o.MaskObject, x, y)) return null;
-                if (o is AsSprite sp && sp.HitAreaObject != null)
-                    return AreaHit(sp.HitAreaObject, x, y, visibleChildren: true) ? o : null;
+                var ha = (o as AsSprite)?.HitAreaObject;
                 if (o is AsContainer c)
                 {
                     var kids = c.Children;
@@ -1133,11 +1132,16 @@ namespace Ms2.Avm2.Flash
                             var k = kids[i];
                             if (k.ClipDepth != null || hit != null && !hit[i]) continue;
                             var h = Hit(k);
-                            if (h != null) return h;
+                            // AS3: the hit area does not count when a child interactive object was hit
+                            // (DisplayObjContainer::GetTopMostMouseEntity, sfr_gfx_06d.cpp:421-424): a sprite with a hit area
+                            // keeps a hit below a child interactive object (a list row's arrow buttons outside the row's
+                            // hit area); its own drawing goes to the hit area
+                            if (h != null && (ha == null || HitsChildInteractive(h, o))) return h;
                         }
                     }
                     finally { ReturnMaskArray(hit); }
                 }
+                if (ha != null) return AreaHit(ha, x, y, visibleChildren: true) ? o : null;
                 return ContentHit(o, x, y) ? o : null;
             }
             return Hit(Stage);
@@ -1179,6 +1183,16 @@ namespace Ms2.Avm2.Flash
                 }
             }
             return ContentHit(o, x, y);
+        }
+
+        /// <summary>Whether an interactive object other than <paramref name="holder"/> is on the path from the hit
+        /// <paramref name="h"/> up to it. A non-selectable text field does not count: it gives its parent sprite
+        /// (TextField::GetTopMostMouseEntity, sfr_gfx_03e.cpp:1312).</summary>
+        static bool HitsChildInteractive(AsDisplayObject h, AsDisplayObject holder)
+        {
+            for (var p = h; p != null && p != holder; p = p.Parent)
+                if (p is AsInteractiveObject && p is not AsTextField { selectable: false }) return true;
+            return false;
         }
 
         // ---- GetTopMostEntity (the mouse entity under a point) ----------------------------------------------------------

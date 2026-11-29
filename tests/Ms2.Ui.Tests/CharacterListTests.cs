@@ -175,6 +175,58 @@ public class CharacterListTests
     }
 
     [Test]
+    public void TheSelectedRowsArrowsTakeAMouseClick()
+    {
+        // CharacterRenderer.disableMouseEvent sets hitArea = m_bg; the selected row's m_moveButton arrows sit left of m_bg and
+        // updateAfterStateChange registers their MOUSE_UP (onClickUpArrow / onClickDownArrow -> ExternalInterface with the
+        // index). GFx lets a child interactive object hit outside the hit area take the mouse (sfr_gfx_06d.cpp:421-424).
+        var (h, c) = Load(Row("A", "11", "d.png"), Row("B", "12", "d.png"), Row("C", "13", "d.png"));
+        var p = h.Player;
+        c.Previewed("11");
+        c.FadeInComplete();
+        var swaps = new List<(int, int)>();
+        c.Swapped += (a, b) => swaps.Add((a, b));
+        AsDisplayObject Arrow(int row, string name)
+        {
+            var r = h.Invoke(h.Entity, "getCharacterRenderer", row);
+            return h.Get(h.Get(r, "m_moveButton"), name) as AsDisplayObject;
+        }
+        void Click(AsDisplayObject o)
+        {
+            var b = o.GetBounds(null);
+            p.MouseMove(b.X + b.W / 2, b.Y + b.H / 2); p.MouseButton(true); p.MouseButton(false); p.Tick();
+        }
+        var down = Arrow(0, "downArrow");
+        Assert.That(down, Is.Not.Null, "row 0's down arrow");
+        Assert.That(down.IsVisible, Is.True, "the selected row shows its arrows");
+        Click(down);
+        Assert.That(swaps, Is.EqualTo(new[] { (0, 1) }), "the down arrow swaps row 0 with row 1");
+        Assert.That(c.Characters.Select(r => r.CharSN), Is.EqualTo(new[] { "12", "11", "13" }));
+        // the selection follows the moved row (CharacterList.swapIndex): its arrows are now row 1's
+        Click(Arrow(1, "downArrow"));
+        Assert.That(c.Characters.Select(r => r.CharSN), Is.EqualTo(new[] { "12", "13", "11" }));
+        Click(Arrow(2, "upArrow"));
+        Assert.That(c.Characters.Select(r => r.CharSN), Is.EqualTo(new[] { "12", "11", "13" }));
+    }
+
+    [Test]
+    public void TheSavedOrderSortsTheCharacters()
+    {
+        // SortCharacters (uicharacterlistdialog.cpp:1226-1260): a character named in the saved CharList takes its place; the
+        // rest follow in list order; no saved order keeps the list
+        static string Sorted(string ids, params ulong[] saved)
+        {
+            var list = ids.Split(',').ToList();
+            CharacterListController.SortCharacters(list, ulong.Parse, saved, new List<string>());
+            return string.Join(",", list);
+        }
+        Assert.That(Sorted("1,2,3", 3, 1, 2), Is.EqualTo("3,1,2"));
+        Assert.That(Sorted("1,2,3,4", 3, 1), Is.EqualTo("3,1,2,4"), "unnamed characters follow");
+        Assert.That(Sorted("1,2", 9, 2, 8, 1), Is.EqualTo("2,1"), "ids no longer listed leave no gap");
+        Assert.That(Sorted("1,2,3"), Is.EqualTo("1,2,3"), "no saved order");
+    }
+
+    [Test]
     public void AFailedStartPopsTheListUpAgain()
     {
         // ShowPopup (uicharacterlistdialog.cpp:1571-1579), from a refused start (vfunc_79 case 0xe), an enter that was not

@@ -68,9 +68,28 @@ public partial class CharacterListScene : LobbyFieldScene
     {
         SeedSaved();
         var list = Flow.Session.List();
+        SortSaved(list);
         Flow.Session.SelectedIndex = list.Count == 0 ? 0 : CharacterListController.SavedRow(list.Count, i => list[i].User.Name,
             i => list[i].User.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture), lastName, lastSn);
     }
+    static readonly List<CharacterEntry> sortScratch = new();
+    static readonly List<ulong> orderScratch = new();
+
+    /// <summary>SortCharacters (uicharacterlistdialog.cpp:1226-1260, from RefreshLobby :1349) over the flow's list (the client's
+    /// m_1a8): the order the option file's connect CharList saved.</summary>
+    static void SortSaved(List<CharacterEntry> list) =>
+        CharacterListController.SortCharacters(list, e => (ulong)e.User.CharacterId, GameOptions.Current.ConnectOption.CharList, sortScratch);
+
+    /// <summary>UICharacterListDialog::vfunc_4 (uicharacterlistdialog.cpp:821-838): as the dialog closes, the characters' ids in
+    /// the list's order (the arrows' swaps included) go to the option file's connect CharList, and both files are written
+    /// (FUN_141260cb0). A map change keeps the dialog open (the carried controller), so it writes nothing.</summary>
+    static void SaveOrder()
+    {
+        orderScratch.Clear();
+        foreach (var e in Flow.Session.List()) if (e != null) orderScratch.Add((ulong)e.User.CharacterId);
+        GameOptions.RememberCharacterOrder(orderScratch);
+    }
+
     /// <summary>The character previewed in this scene, null for none.</summary>
     string previewSn;
     int? limitArg;
@@ -123,6 +142,7 @@ public partial class CharacterListScene : LobbyFieldScene
 
     public override void _ExitTree()
     {
+        if (controller != null && carried != controller) SaveOrder();
         if (layer != null) GetViewport().SizeChanged -= QueueRelayout;
         Net.ProfileImageService.Images.Ready -= ProfileImageReady;
         base._ExitTree();
@@ -236,7 +256,12 @@ public partial class CharacterListScene : LobbyFieldScene
         controller.Swapped += (a, b) =>
         {
             var list = Flow.Session.List();
-            if (a < list.Count && b < list.Count) (list[a], list[b]) = (list[b], list[a]);
+            if (a >= list.Count || b >= list.Count) return;
+            (list[a], list[b]) = (list[b], list[a]);
+            // CharacterList.swapIndex selects the selected renderer's new row: the selected character moves with it
+            int sel = Flow.Session.SelectedIndex;
+            if (sel == a) Flow.Session.SelectedIndex = b;
+            else if (sel == b) Flow.Session.SelectedIndex = a;
         };
         dialog = OpenList(assets, controller, GetViewport().GetVisibleRect().Size);
         // FUN_1412761e0(m_30, 0) (HidePopups, OnSelectCharacter) takes the mouse from the whole dialog; the runtime's hit test still
