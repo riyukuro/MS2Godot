@@ -43,19 +43,26 @@ public static class CashCall
 
     public enum Outcome { Refused, Call, RideOff }
 
-    /// <summary>The distance behind the player StateCashCall::SpawnEffect (@0x1410238d0) puts its effect.</summary>
-    public const float SpawnBehind = 150f;
+    /// <summary>The distance from the player StateCashCall::SpawnEffect (@0x1410238d0) puts its effect.</summary>
+    public const float SpawnDistance = 150f;
 
     /// <summary>
-    /// Where StateCashCall::SpawnEffect (statecashcalldata.cpp:401) puts the vehicle effect, in MS2 axes: the offset from the player
-    /// is <see cref="SpawnBehind"/> along the player's backward direction (the facing is (sin z, -cos z), so (-sin z, cos z)), and
-    /// the effect turns by (180 - z) - 90 degrees about Z. <paramref name="rotZ"/> is the player's Z rotation in degrees.
+    /// Where StateCashCall::SpawnEffect (statecashcalldata.cpp:401-420) puts the vehicle effect, in MS2 axes: the offset from the
+    /// player is <see cref="SpawnDistance"/> along -UNIT_Y turned by MakeZRotation(z) as a row vector (efd::operator*(Point3,
+    /// Matrix3) uses the transpose), which is (sin z, -cos z), the player's own facing: in front of the player. The effect's
+    /// NiTransform turns by (180 - z) - 90 degrees about Z. <paramref name="rotZ"/> is the player's Z rotation in degrees.
     /// </summary>
     public static (float dx, float dy, float effectRotZ) SpawnPlace(float rotZ)
     {
         float r = rotZ * MathF.PI / 180f;
-        return (-MathF.Sin(r) * SpawnBehind, MathF.Cos(r) * SpawnBehind, (180f - rotZ) - 90f);
+        return (MathF.Sin(r) * SpawnDistance, -MathF.Cos(r) * SpawnDistance, (180f - rotZ) - 90f);
     }
+
+    /// <summary>
+    /// The effect's turn of <see cref="SpawnPlace"/> as a godot yaw in degrees (the Player.FacingRotZ convention, where a yaw y is
+    /// the Gamebryo MakeZRotation(-y)): the negated Gamebryo angle, z - 90. At z = 0 the effect turns as a player facing -90 would.
+    /// </summary>
+    public static float SpawnYaw(float rotZ) => -SpawnPlace(rotZ).effectRotZ;
 
     /// <summary>The air_taxi_advanced tickets a field not yet visited takes: 3, 1 in the JP region (cashcallmanager.cpp:106-108,
     /// uiworldmapdialog.cpp:2458-2460).</summary>
@@ -138,7 +145,7 @@ public interface ICashCallHost
     void PlayIdle();
     /// <summary>PCBase::vfunc_23 (pcbase.cpp, GameObject::vfunc_23 @0x14123c5c0): 1 hides the pc (and its ridee), 0 shows it.</summary>
     void SetShown(bool shown);
-    /// <summary>SpawnEffect (@0x1410238d0): the effect <see cref="CashCall.SpawnBehind"/> behind the player, turned as <see cref="CashCall.SpawnPlace"/> turns it.</summary>
+    /// <summary>SpawnEffect (@0x1410238d0): the effect <see cref="CashCall.SpawnDistance"/> in front of the player, turned as <see cref="CashCall.SpawnPlace"/> turns it.</summary>
     void SpawnEffect(string path);
 }
 

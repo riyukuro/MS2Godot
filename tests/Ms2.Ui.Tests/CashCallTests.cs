@@ -216,15 +216,36 @@ public class CashCallTests
         Assert.That(CashCallState.AnimationName(2), Is.EqualTo("AirTaxi_A"));
     }
 
-    [TestCase(0f, 0f, 150f, 90f)]
-    [TestCase(90f, -150f, 0f, 0f)]
-    [TestCase(180f, 0f, -150f, -90f)]
-    [TestCase(-90f, 150f, 0f, 180f)]
-    public void TheVehicleEffectSpawnsBehindThePlayerAndTurnsWithItsFacing(float rotZ, float dx, float dy, float turn)
+    // StateCashCall::SpawnEffect: -UNIT_Y * MakeZRotation(z) = (sin z, -cos z), the facing; the turn (180 - z) - 90.
+    [TestCase(0f, 0f, -150f, 90f)]
+    [TestCase(90f, 150f, 0f, 0f)]
+    [TestCase(180f, 0f, 150f, -90f)]
+    [TestCase(-90f, -150f, 0f, 180f)]
+    public void TheVehicleEffectSpawnsInFrontOfThePlayerAndTurnsWithItsFacing(float rotZ, float dx, float dy, float turn)
     {
         var (x, y, z) = CashCall.SpawnPlace(rotZ);
         Assert.That(x, Is.EqualTo(dx).Within(0.001f));
         Assert.That(y, Is.EqualTo(dy).Within(0.001f));
         Assert.That(z, Is.EqualTo(turn).Within(0.001f).Or.EqualTo(turn + 360f).Within(0.001f).Or.EqualTo(turn - 360f).Within(0.001f));
+    }
+
+    /// <summary>The offset is along the facing Player.FacingRotZ reads (godot forward (sin z, 0, cos z) is MS2 (sin z, -cos z)).</summary>
+    [TestCase(0f)]
+    [TestCase(37f)]
+    [TestCase(-120f)]
+    public void TheVehicleEffectOffsetIsAlongThePlayersFacing(float rotZ)
+    {
+        var (x, y, _) = CashCall.SpawnPlace(rotZ);
+        float r = rotZ * System.MathF.PI / 180f;
+        Assert.That(x * System.MathF.Sin(r) + y * -System.MathF.Cos(r), Is.EqualTo(CashCall.SpawnDistance).Within(0.01f));
+    }
+
+    /// <summary>A Gamebryo Z turn a is the godot yaw -a (a yaw y is MakeZRotation(-y)), so the effect's yaw is z - 90.</summary>
+    [TestCase(0f, -90f)]
+    [TestCase(90f, 0f)]
+    [TestCase(180f, 90f)]
+    public void TheVehicleEffectYawIsTheNegatedClientTurn(float rotZ, float yaw)
+    {
+        Assert.That(CashCall.SpawnYaw(rotZ), Is.EqualTo(yaw).Within(0.001f));
     }
 }

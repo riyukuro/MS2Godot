@@ -194,8 +194,9 @@ public partial class LiveSession
         public void SpawnEffect(string path)
         {
             if (!Own) return;
-            var (dx, dy, rotZ) = Ms2.Ui.CashCall.SpawnPlace(s.player.FacingRotZ);
-            s.PlayOwnEffectAt(path, new Vector3(dx, 0, -dy), Mathf.DegToRad(rotZ));
+            float z = s.player.FacingRotZ;
+            var (dx, dy, _) = Ms2.Ui.CashCall.SpawnPlace(z);
+            s.PlayOwnEffectAt(path, new Vector3(dx, 0, -dy), Mathf.DegToRad(Ms2.Ui.CashCall.SpawnYaw(z)));
         }
     }
 }
