@@ -4,7 +4,29 @@ namespace Ms2.Audio;
 public sealed class SoundClip
 {
     public string Name;
-    public byte[] Mp3;
+    byte[] mp3;
+    Fsb5 payloadBank;
+    FsbSample payloadSample;
+    /// <summary>The clip's mp3 frame stream. An event clip's (<see cref="SoundLibrary.ResolveEvent"/>,
+    /// <see cref="SoundLibrary.FromWave"/>) is read from its bank at its first read, so a caller that already holds the clip's
+    /// decoded sound never reads the file.</summary>
+    public byte[] Mp3
+    {
+        get
+        {
+            // locals: a decode on a pool thread may read it while another reads it too (each read is a whole file read)
+            var data = mp3;
+            if (data != null) return data;
+            var bank = payloadBank;
+            var sample = payloadSample;
+            if (bank == null || sample == null) return null;
+            return mp3 = bank.ReadPayload(sample);
+        }
+        set { mp3 = value; payloadBank = null; payloadSample = null; }
+    }
+
+    /// <summary>The clip's <see cref="Mp3"/> is <paramref name="s"/>'s payload in <paramref name="bank"/>, read when first asked for.</summary>
+    internal void PayloadFrom(Fsb5 bank, FsbSample s) { mp3 = null; payloadBank = bank; payloadSample = s; }
     public int Frequency;
     public int Channels;
     public double Seconds;
@@ -72,6 +94,16 @@ public sealed class SoundLibrary
     Dictionary<string, string> files;
     readonly Dictionary<string, Fsb5> banks = new(StringComparer.OrdinalIgnoreCase);
     Dictionary<string, (Fsb5 Bank, FsbSample Sample)> voiceTags;
+    /// <summary><see cref="ResolveEvent"/>'s path to its event and the samples of its first definition's waves (null when the
+    /// path gives nothing to play), made at the path's first call.</summary>
+    readonly Dictionary<string, EventWaves> eventWaves = new(StringComparer.Ordinal);
+
+    sealed class EventWaves
+    {
+        public FevEvent Event;
+        /// <summary>The definition's waves in their order, each with its sample (null Sample: the wave has none).</summary>
+        public (Fsb5 Bank, FsbSample Sample)[] Waves;
+    }
 
     public SoundLibrary(string soundDir, int voiceLanguage = 0)
         : this(soundDir, LoadSharedFev(soundDir), voiceLanguage) { }
@@ -136,6 +168,18 @@ public sealed class SoundLibrary
         LoopStartSample = s.LoopStart, LoopEndSample = s.LoopEnd, Volume = vol,
     };
 
+    /// <summary>An event wave's clip: <see cref="Clip"/>'s, with the payload read at its first use (<see cref="SoundClip.Mp3"/>).</summary>
+    static SoundClip WaveClip(Fsb5 bank, FsbSample s)
+    {
+        var clip = new SoundClip
+        {
+            Name = s.Name, Frequency = s.Frequency, Channels = s.Channels, Seconds = s.Seconds,
+            LoopStartSample = s.LoopStart, LoopEndSample = s.LoopEnd, Volume = 1f,
+        };
+        clip.PayloadFrom(bank, s);
+        return clip;
+    }
+
     /// <summary>Resolves one FEV music segment to its bank sample clip, or null if the bank is missing or index is out of range.</summary>
     public SoundClip ResolveSegment(MusicSegment seg)
     {
@@ -191,22 +235,19 @@ public sealed class SoundLibrary
     /// <summary>
     /// An event to the sound it plays: the first sound definition's waves (the client picks among a definition's waves at
     /// random) at the event's volume. <paramref name="path"/> is the event name, or a full "MS2Sound/Sound/group/name" path.
+    /// The path's event and waves are found at its first call and kept; each call makes a new clip, whose payload is read
+    /// from the bank only when the clip's <see cref="SoundClip.Mp3"/> is first read.
     /// </summary>
     public SoundClip ResolveEvent(string path, Random rng = null)
     {
         if (string.IsNullOrEmpty(path)) return null;
-        path = path.Replace('\\', '/').Trim('/');
-        int cut = path.LastIndexOf('/');
-        string name = cut < 0 ? path : path[(cut + 1)..];
-        string group = cut < 0 ? null : path[..cut];
-        var ev = Fev.FindEvent(name, group);
-        if (ev == null || ev.Defs.Count == 0) return null;
+        if (!eventWaves.TryGetValue(path, out var found)) eventWaves[path] = found = FindEventWaves(path);
+        if (found == null) return null;
         rng ??= Random.Shared;
-        var def = Fev.Defs[ev.Defs[0]];
-        var waves = def.Entries.Where(e => e.Kind == 0).ToList();
-        if (waves.Count == 0) return null;
-        var clip = FromWave(waves[rng.Next(waves.Count)]);
-        if (clip == null) return null;
+        var (bank, sample) = found.Waves[rng.Next(found.Waves.Length)];
+        if (sample == null) return null;
+        var clip = WaveClip(bank, sample);
+        var ev = found.Event;
         clip.Volume = ev.Volume * ev.DefVolumes[0];
         clip.Loops = ev.DefLoops[0];
         TakeCategory(ev, clip);
@@ -217,12 +258,34 @@ public sealed class SoundLibrary
         return clip;
     }
 
+    /// <summary><paramref name="path"/>'s event and its first sound definition's waves with their samples
+    /// (<see cref="WaveSample"/>); null when the path names no event, or its definition has no wave.</summary>
+    EventWaves FindEventWaves(string path)
+    {
+        path = path.Replace('\\', '/').Trim('/');
+        int cut = path.LastIndexOf('/');
+        string name = cut < 0 ? path : path[(cut + 1)..];
+        string group = cut < 0 ? null : path[..cut];
+        var ev = Fev.FindEvent(name, group);
+        if (ev == null || ev.Defs.Count == 0) return null;
+        var def = Fev.Defs[ev.Defs[0]];
+        var waves = def.Entries.Where(e => e.Kind == 0).Select(WaveSample).ToArray();
+        return waves.Length == 0 ? null : new EventWaves { Event = ev, Waves = waves };
+    }
+
     /// <summary>
     /// A wave of a sound definition: resolved directly through its FEV bank index (DefEntry.Bank -> Fev.Banks) in the
     /// configured <see cref="VoiceLanguage"/>. Handles language-prefixed sample names (e.g. "en_...") and falls back to
     /// name lookup within that bank when a language FSB's sample order differs from the default bank (as MS2Sound_Voice8_en does).
     /// </summary>
     public SoundClip FromWave(DefEntry w)
+    {
+        var (bank, s) = WaveSample(w);
+        return s == null ? null : WaveClip(bank, s);
+    }
+
+    /// <summary><see cref="FromWave"/>'s bank and sample for <paramref name="w"/>; a null Sample when it has none.</summary>
+    (Fsb5 Bank, FsbSample Sample) WaveSample(DefEntry w)
     {
         string stem = Path.GetFileNameWithoutExtension(w.Wave);
         string prefix = FevProject.VoiceSamplePrefix(VoiceLanguage);
@@ -236,13 +299,13 @@ public sealed class SoundLibrary
                 {
                     var s = bank.Samples[w.BankIndex];
                     if (MatchesWaveName(s.Name, stem, prefix))
-                        return Clip(bank, s, 1f);
+                        return (bank, s);
                 }
                 var byName = (prefix.Length > 0 ? bank.Find(prefix + stem) : null) ?? bank.Find(stem);
-                if (byName != null) return Clip(bank, byName, 1f);
+                if (byName != null) return (bank, byName);
             }
         }
-        return null;
+        return (null, null);
     }
 
     public static bool MatchesWaveName(string sampleName, string stem, string prefix)
