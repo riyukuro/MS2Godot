@@ -1776,8 +1776,7 @@ public partial class HudScene : Node, IUiStageHost
         try
         {
             var fd = FieldData.FindByXBlock(assets.Packs, xblock);
-            if (fd != null && new GameStrings(assets.Packs, assets.Language).Table("mapname", "name") is { } names
-                && (names.TryGetValue(fd.Id.ToString(), out var n) || names.TryGetValue(fd.Id.ToString("D8"), out n)))
+            if (fd != null && GameTables.Shared(assets.Packs, assets.Language).MapName(fd.Id) is { } n)    // the shared table, built once per data set
                 return n;
         }
         catch (Exception e) { GD.PushWarning("map name: " + e.Message); }
