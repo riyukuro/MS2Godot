@@ -213,7 +213,13 @@ public sealed class UpperHpBarController : UiController
         return cur;
     }
 
-    static readonly object True = true;
+    // m_delayHide is set every frame while the HP holds (UpdateHp :191): the movie clears it itself on each disappear tick
+    // (UpperHPBarEntity.onDisappear: if m_delayHide, restart the timer and clear it), so a once-per-change set would let the
+    // bar hide one tick later. The set goes through a cached name and the state Guard: no label string, no closure.
+    static readonly Ms2.Avm2.Name DelayHideName = Ms2.Avm2.Name.Public("m_delayHide");
+
+    void SetDelayHide(object clip) =>
+        Host.RT.Guard("set", "m_delayHide", (Host.RT, clip), static s => s.RT.SetProperty(s.clip, DelayHideName, Ms2.Avm2.Rt.True));
 
     string AccumTag(int npcId) => AccumTagName != null ? AccumTagName(npcId) : Model.Tables.NpcNameWithTitle(npcId);
 
@@ -302,7 +308,7 @@ public sealed class UpperHpBarController : UiController
             long now = CurOf(a, e.Kind == 0);
             if (e.Hp == now)
             {
-                if (a.IsNpc && now > 0 && a.DelayHide) Host.Set(e.Clip, "m_delayHide", True);
+                if (a.IsNpc && now > 0 && a.DelayHide) SetDelayHide(e.Clip);
                 continue;
             }
             var (stage, cur, _, hp, shield) = Values(a, e.Kind == 0);
@@ -320,4 +326,6 @@ public sealed class UpperHpBarController : UiController
 
     /// <summary>The object id of the target the bar shows (m_current), or 0.</summary>
     public int Shown => current is { Visible: true } c ? c.Id : 0;
+    /// <summary>The shown entry's movie entity (UpperHPBarEntity), or null.</summary>
+    public object ShownClip => current is { Visible: true } c ? c.Clip : null;
 }

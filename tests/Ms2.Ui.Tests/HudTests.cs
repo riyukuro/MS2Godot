@@ -1708,6 +1708,30 @@ public partial class HudTests
     }
 
     [Test]
+    public void UpperHpBarProcessAllocatesNothingForAnInBattleBossWhileTheHpHolds()
+    {
+        // UpdateHp (uiupperhpbar.cpp:176-198): a class 4/6 npc in battle (vfunc_65) whose HP holds sets m_delayHide every
+        // frame. The movie clears it itself on each disappear tick (UpperHPBarEntity.onDisappear: m_delayHide = false and the
+        // timer restarts), so the set has to stay per frame; it must not allocate.
+        const int self = 1;
+        var c = new UpperHpBarController { LocalTargetId = self };
+        var h = Load(c, Model());
+        var boss = TrackedNpc(c, 20, 4);
+        boss.DelayHide = true;
+        c.Damaged(boss.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(boss.ObjectId));
+        c.Process();
+        var bar = c.ShownClip;
+        Assert.That(bar, Is.Not.Null);
+        Assert.That(h.Get(bar, "m_delayHide"), Is.EqualTo(true), "UpdateHp set m_delayHide on the boss entry");
+        h.Set(bar, "m_delayHide", false);           // what onDisappear does on its tick
+        long used = Alloc.Least(() => { for (int i = 0; i < 400; i++) c.Process(); });
+        Assert.That(used, Is.EqualTo(0), "bytes over 400 frames");
+        Assert.That(h.Get(bar, "m_delayHide"), Is.EqualTo(true), "set again after the movie cleared it");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
     public void UpperHpBarCensusOverEveryNpcRow()
     {
         // Whole list: every npc row of the data set, filled as the field fills it (Actor.FromRow) and hit by the own PC
