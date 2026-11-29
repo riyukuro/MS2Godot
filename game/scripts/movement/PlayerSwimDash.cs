@@ -1,0 +1,107 @@
+using System;
+using Godot;
+using Ms2Godot.Movement;
+using Act = Ms2Godot.Movement.ActionAnims.Act;
+
+namespace Ms2Godot;
+
+/// <summary>
+/// StateSwimDash (state 0x1c, stateswimdash.cpp:242, a StateMoveSkill with fallback StateSwim 0x1b): the own pc's swim sprint,
+/// which StateSkill::UseStateSkill (stateskill.cpp:2059) enters with the cast's StateSkillData when the attack key in
+/// water gives the swim dash skill (CKeyTable::GetSkillIdByKey, keytable.cpp:1460). <see cref="StartSwimDash"/> is that entry.
+/// STILL-OPEN: CSkillSystem::FUN_141765b80 (skillslot.cpp:2200-2216, the skill's own use check each frame of
+/// StateMoveSkill::FUN_1417df6a0) is not ported; the chair and bed keys (stateswimdash.cpp:143-150, TryUseChairOrBed) are not
+/// read here; the speed takes no movement speed stat (PCBase::vfunc_95's CalcMsiR, pcbase.cpp:2238-2275) nor the swim gear's
+/// rate (PC::vfunc_95, pc.cpp:2589-2595), as StateSwim here does not either.
+/// </summary>
+public partial class Player
+{
+    int swimDashSkill;        // StateMoveSkill m_spData->m_nSkill
+    long swimDashEp;          // m_spRec->m_nEp, the level's EP (FUN_1417df430)
+    float swimDashTick;       // m_tick, Check(1000)
+
+    /// <summary>CKeyTable::IsSkillKeyDown of a skill id (StateSwimDash::vfunc_36, stateswimdash.cpp:199-208), the HUD's key
+    /// table; null reads none.</summary>
+    public Func<int, bool> SkillKeyHeld;
+    /// <summary>CSkillSystem::FUN_141769440 with a reason (stateswimdash.cpp:116: 7, the EP notice 0x48 and its sound), the
+    /// HUD's notice; null shows none.</summary>
+    public Action<int> SkillRefused;
+    /// <summary>StateSwimDash::FUN_1417fbec0 (stateswimdash.cpp:221-233): the dash effect (PC::GetSwimEffectName(0x32)) started,
+    /// the last one stopped first.</summary>
+    public event Action SwimDashEffectStart;
+    /// <summary>StateSwimDash::StopEffect (stateswimdash.cpp:211-218), from its vfunc_5.</summary>
+    public event Action SwimDashEffectStop;
+
+    /// <summary>
+    /// CStateManager::ChangeState(0x1c, StateSkillData) from UseStateSkill: StateMoveSkill::vfunc_4 (statemanager.cpp:670-676:
+    /// the data, m_tick.Init), the dash effect (FUN_1417fbec0) and SendRequestCube (stateswimdash.cpp:92-99). The caller has
+    /// passed MyPC::FUN_141527650's 0x1c gate (in StateSwim, mypc.cpp:1946-1948).
+    /// </summary>
+    public void StartSwimDash(int skill, long ep)
+    {
+        Enter(MoveState.SwimDash);
+        swimDashSkill = skill;
+        swimDashEp = ep;
+        swimDashTick = 0;
+        SwimDashEffectStart?.Invoke();
+        HeldStateEntered?.Invoke(Ms2.Ui.HeldItemState.SwimDash);
+    }
+
+    /// <summary>
+    /// One frame of StateSwimDash: vfunc_8's tests first (stateswimdash.cpp:130-163), as the other move states here, then
+    /// vfunc_3's EP check and move (:111-127). True when the state was left.
+    /// </summary>
+    bool SwimDashUpdate(Vector3 dir, bool hasInput, bool grounded, float dt)
+    {
+        // StateMoveSkill::vfunc_8 (statemanager.cpp:696-713) in mode 0: the attack key (0x49401) or the skill's key held
+        // (StateSwimDash::vfunc_36), else the fallback StateSwim; StateSwimDash::vfunc_8 goes on with its own tests after it
+        if (!SwimDashHeld()) Enter(MoveState.Swim);
+        if (OnWater)
+        {
+            if (grounded && JumpHeld) { StartJump(dir, hasInput, 0x25, dir * baseSpeed); return true; }   // :151-153
+            if (!hasInput) { Enter(MoveState.Idle); return true; }                                        // :155-157
+        }
+        else { Enter(MoveState.Idle); return true; }                                                        // :160-162
+        if (State != MoveState.SwimDash) return true;
+        // StateMoveSkill::FUN_1417df6a0 (statemanager.cpp:782-803): each second the EP (stat 10) under the level's EP goes to
+        // the fallback, and vfunc_3 shows reason 7 (stateswimdash.cpp:114-118)
+        swimDashTick += dt;
+        if (swimDashTick >= 1f)
+        {
+            swimDashTick = 0;
+            if ((CurrentEp?.Invoke() ?? Ui.StubHudData.Instance.EpCurrent) < swimDashEp)
+            {
+                Enter(MoveState.Swim);
+                SkillRefused?.Invoke(7);
+                return true;
+            }
+        }
+        // vfunc_3: the move at the speed the owner has now (vfunc_95), then the dash speed set (Client::Constants
+        // SwimDashSpeed, m/s), so the first frame moves at the swim speed
+        kVel = dir * baseSpeed;
+        baseSpeed = MoveConfig.SwimDashSpeed * 100f;
+        return false;
+    }
+
+    /// <summary>StateSwimDash::vfunc_36 (stateswimdash.cpp:199-208): the attack key, else the skill's own key.</summary>
+    bool SwimDashHeld() =>
+        (AttackKeyDown?.Invoke() ?? (!Ms2.Ui.InputBlock.OwnKeysBlocked && Input.IsPhysicalKeyPressed(Key.X)))
+        || (SkillKeyHeld?.Invoke(swimDashSkill) ?? false);
+
+    /// <summary>StateSwimDash::vfunc_9 (stateswimdash.cpp:167-189): action 0x32 (WATER_DASH); a start of it starts the dash
+    /// effect again (FUN_1417fbec0).</summary>
+    void SwimDashAnimation()
+    {
+        if (PlayAct(Act.WaterDash)) SwimDashEffectStart?.Invoke();
+    }
+
+    /// <summary>StateSwimDash::vfunc_5 (stateswimdash.cpp:102-108) after StateMoveSkill::vfunc_5: the run speed back and the
+    /// effect stopped.</summary>
+    void SwimDashExit()
+    {
+        baseSpeed = MoveConfig.SwimSpeed;
+        swimDashSkill = 0;
+        swimDashEp = 0;
+        SwimDashEffectStop?.Invoke();
+    }
+}

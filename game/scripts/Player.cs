@@ -17,7 +17,7 @@ public partial class Player : CharacterBody3D
     public const string Group = "player";
     public Player() { AddToGroup(Group); }
 
-    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc }
+    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash }
 
     public Node3D Visual;                 // the character root (faces +Z)
     /// <summary>The body's gender (0 male, 1 female) and its model root node name, for the player's effect dummies.</summary>
@@ -352,7 +352,9 @@ public partial class Player : CharacterBody3D
             // enters battle stance for UserBattleDurationTick (5 s); the key is read as MyPC reads it, not while
             // Unk_PCMove::FUN_141683ef0 holds input back (Ms2.Ui.InputBlock: a focused text field, the loading screen)
             bool attackKey = !Live && !Ms2.Ui.InputBlock.OwnKeysBlocked && Input.IsPhysicalKeyPressed(Key.X);
-            if (attackKey && !prevAttackKey && GetViewport()?.GuiGetFocusOwner() == null)
+            // in StateSwim / StateSwimDash the key gives the swim dash skill (keytable.cpp:1460), a state skill that never
+            // enters StateSkill (stateskill.cpp:2071), so no stance
+            if (attackKey && !prevAttackKey && State is not (MoveState.Swim or MoveState.SwimDash) && GetViewport()?.GuiGetFocusOwner() == null)
                 SetBattleStance(true, DefaultBattleStanceSeconds);
             prevAttackKey = attackKey;
         }
@@ -504,6 +506,10 @@ public partial class Player : CharacterBody3D
                 DashUpdate(input, upPressed, dt);
                 break;
 
+            case MoveState.SwimDash:
+                SwimDashUpdate(dir, hasInput, grounded, dt);
+                break;
+
             case MoveState.Dead:
             case MoveState.Revival:
                 DeathUpdate();
@@ -606,6 +612,7 @@ public partial class Player : CharacterBody3D
         if (old == MoveState.Ladder) { ladder = null; ClearHitReport(); }   // StateLadder::vfunc_5 clears the hit report
         if (old == MoveState.Rope) rope = null;
         if (old == MoveState.Dash && s != MoveState.Dash) DashExit();
+        if (old == MoveState.SwimDash && s != MoveState.SwimDash) SwimDashExit();
         if (old == MoveState.Hold && s != MoveState.Hold) HoldExit();
         if (old is MoveState.Ladder or MoveState.Climb) StopJump();                // StateLadder / StateClimb::vfunc_5
         if (old == MoveState.Hit) LeaveHit();
@@ -1303,6 +1310,9 @@ public partial class Player : CharacterBody3D
                 break;
             case MoveState.Climb:
                 ClimbAnimation();
+                break;
+            case MoveState.SwimDash:
+                SwimDashAnimation();
                 break;
             case MoveState.Dash:
                 DashAnimation();

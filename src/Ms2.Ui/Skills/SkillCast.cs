@@ -652,15 +652,31 @@ public static class SkillCast
     public static bool WaterHolds(CastRecord r, bool onWater) =>
         onWater && !r.Skill.IsEmotion && r.Skill.ActionKind == 0 && r.Level.HasSequenceName;
 
+    /// <summary>StateSwimDash's id (stateswimdash.cpp:80, vfunc_1 :243), the swim dash skill's action kind (mainType 11).</summary>
+    public const int SwimDashState = 0x1c;
+    /// <summary>StateSwim's id (stateswim.cpp, vfunc_1).</summary>
+    public const int SwimState = 0x1b;
+
+    /// <summary>
+    /// MyPC::FUN_141527650 (mypc.cpp:1931-1972), UseStateSkill's gate (stateskill.cpp:2005-2008, *pResult set before it) on
+    /// the own pc's current state (MyPC::GetCurStateId): kind 0x1c (the swim dash) only from StateSwim (:1946-1948). False is
+    /// the refusal, which shows stringcommon 0x53 with "system_notice_error_warningNotThisPlace" (:1962-1969,
+    /// <see cref="CastNotice"/> 15) and sends nothing, while vfunc_102 still starts the cooldown (*pResult 1, mypc.cpp:1230).
+    /// STILL-OPEN: kind 0x1d (FUN_14165b500 and m_nCheckClimb, :1937-1944), 0x1e (m_nCheckFly or the height
+    /// DAT_143ab2914 under 0x32, :1950-1956) and 0x20 (FindHoldTarget, :1958-1960) pass here.
+    /// </summary>
+    public static bool StateSkillAllowed(int kind, int curState) => kind != SwimDashState || curState == SwimState;
+
     /// <summary>
     /// StateSkill::UseStateSkill @0x1417eb3a0 (stateskill.cpp:1999-2073)'s send, SendOp::StateSkill 0x21 mode 0: the record's
     /// cast id and its tick as recorded (no fresh tick, unlike the mode 0 cast), the action kind as the state, the client's
     /// elapsed time and the record's item uid. Null (no send) where the client's checks are not ported but end without one:
     /// kind 0x26 (MyPC's class takes the UseRideeItem / pet summon branch, :2009-2021) and kind 0x1e without an item uid (the
     /// glide item lookup fails, :2024-2026).
-    /// STILL-OPEN: MyPC::FUN_141527650(state) (no send when it fails), kind 0x1e's glide-off toggle (same skill and glide item
-    /// while gliding: FUN_1417df370, no send) and a glide item uid that names no glide item, and the StateGlideData /
-    /// StateSkillData entry (vfunc_59).
+    /// MyPC::FUN_141527650(state) comes first (<see cref="StateSkillAllowed"/>, no send when it fails); the swim dash's
+    /// StateSkillData entry (vfunc_59(0x1c)) is the caller's (Player.StartSwimDash).
+    /// STILL-OPEN: kind 0x1e's glide-off toggle (same skill and glide item while gliding: FUN_1417df370, no send) and a glide
+    /// item uid that names no glide item, and the StateGlideData / StateSkillData entry (vfunc_59) of the kinds other than 0x1c.
     /// </summary>
     public static StateSkillRequest UseState(CastRecord r, int elapsed) => r.Skill.ActionKind switch
     {

@@ -110,6 +110,20 @@ public class SkillCastTests
         Assert.That(SkillCast.WaterHolds(emotion, true), Is.False, "an emotion: FUN_1417eaa50");
     }
 
+    /// <summary>MyPC::FUN_141527650 (mypc.cpp:1946-1948): the swim dash (action 0x1c) goes only from StateSwim (0x1b); in the
+    /// dash itself, idle on water, on land or in a skill it is refused (notice 15: stringcommon 0x53 with the not-this-place
+    /// sound); a skill naming no state passes.</summary>
+    [Test]
+    public void TheSwimDashGoesOnlyFromTheSwimState()
+    {
+        Assert.That(SkillCast.StateSkillAllowed(0x1c, 0x1b), Is.True);
+        foreach (int state in new[] { 0x1c, 1, 2, 0x10, 6 })
+            Assert.That(SkillCast.StateSkillAllowed(0x1c, state), Is.False, $"state {state:x}");
+        Assert.That(SkillCast.StateSkillAllowed(0, 0x1b), Is.True, "no state skill");
+        var n = CastNotice.Of(15);
+        Assert.That((n.StringId, n.Sound), Is.EqualTo((0x53, CastNotice.NotThisPlaceSound)));
+    }
+
     /// <summary>A skill press while the own player is dead (DeadUser set the flag) gives no record, so nothing is sent: FUN_14176a380
     /// refuses with 0xc on PCBase::IsDead. A world taken while alive is brought up to date at the request.</summary>
     [Test]

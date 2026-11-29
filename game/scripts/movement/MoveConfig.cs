@@ -45,6 +45,7 @@ public static class MoveConfig
     public static float FallMoveSpeed = 1.0f;     // air speed scale in StateJump / StateFall
     public static float ClimbVelocityV = 3.0f;    // StateClimb up / down, m/s
     public static float ClimbVelocityH = 1.0f;    // StateClimb sideways, m/s
+    public static float SwimDashSpeed = 6.4f;     // StateSwimDash, m/s (Client::Constants +0x56a8; Define default, constantsblocks.cpp:982; constants.xml 5.4)
     public static int GamePadStickMoveValue = 50; // stick percent at or below which the pad walks
 
     /// <summary>Reads the movement values of table/constants.xml (key / value rows).</summary>
@@ -62,6 +63,7 @@ public static class MoveConfig
                     case "FallMoveSpeed": float.TryParse(val, System.Globalization.NumberStyles.Float, ci, out FallMoveSpeed); break;
                     case "ClimbVelocityV": float.TryParse(val, System.Globalization.NumberStyles.Float, ci, out ClimbVelocityV); break;
                     case "ClimbVelocityH": float.TryParse(val, System.Globalization.NumberStyles.Float, ci, out ClimbVelocityH); break;
+                    case "SwimDashSpeed": float.TryParse(val, System.Globalization.NumberStyles.Float, ci, out SwimDashSpeed); break;
                     case "GamePadStickMoveValue": int.TryParse(val, out GamePadStickMoveValue); break;
                 }
             }

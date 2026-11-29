@@ -31,14 +31,11 @@ public partial class LiveSession
 
     /// <summary>
     /// StateSwimDash::FUN_1417fbec0 (stateswimdash.cpp:221-233): StopEffect, then PC::GetSwimEffectName(0x32) started at the
-    /// own pc (SetActor) and kept as m_nEffect, until the next entry's StopEffect (the nested ChangeState's vfunc_5,
-    /// stateswimdash.cpp:102-108).
+    /// own pc (SetActor) and kept as m_nEffect, until the state's vfunc_5 stops it (stateswimdash.cpp:102-108).
     /// </summary>
     void StartSwimDashEffect()
     {
-        if (swimDashEffect != 0 && ReferenceEquals(swimDashEffectScope, remote?.KeptEffectScope)) { StopKeptEffect(swimDashEffect); SwimDashEffectsStopped++; }
-        swimDashEffect = 0;
-        swimDashEffectScope = null;
+        StopSwimDashEffect();
         if (player == null || !IsInstanceValid(player) || player.Visual == null) return;
         string name = SwimEffectName(SwimGems.DashAction);
         swimDashEffect = SpawnKeptEffect(name, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
@@ -46,6 +43,15 @@ public partial class LiveSession
         SwimDashEffects++;
         LastSwimDashEffect = name;
         if (LiveCheck) GD.Print($"live: swim dash effect {name}{(swimDashEffect == 0 ? " did not spawn" : "")}");
+    }
+
+    /// <summary>StateSwimDash::StopEffect (stateswimdash.cpp:211-218): the kept dash effect stopped, when it is of the field
+    /// it was started in (a field move has dropped it already).</summary>
+    void StopSwimDashEffect()
+    {
+        if (swimDashEffect != 0 && ReferenceEquals(swimDashEffectScope, remote?.KeptEffectScope)) { StopKeptEffect(swimDashEffect); SwimDashEffectsStopped++; }
+        swimDashEffect = 0;
+        swimDashEffectScope = null;
     }
 
     /// <summary>PC::GetSwimEffectName (pc.cpp:3575-3592) of the own pc: its swim gem's effect, else the gender's tube.</summary>

@@ -721,6 +721,9 @@ public partial class HudScene
         return true;
     }
 
+    Func<int, bool> ownSkillKeyHeld;   // the swim dash's key and notice hooks, made once
+    Action<int> castRefusal;
+
     /// <summary>
     /// MyPC::vfunc_102 @0x141521fc0 (mypc.cpp:1146) from the cooldown gate on, for a new request or the press queued behind the
     /// running skill (<see cref="TickOwnQueued"/>). True when it went (cast or queued), as vfunc_102's return.
@@ -755,8 +758,19 @@ public partial class HudScene
         // stateskill.cpp:1813: on water a level with a sequence neither sends nor starts (nStarted 0, bSend 0)
         bool onWater = me.OnWater;
         bool waterHeld = SkillCast.WaterHolds(r, onWater);
-        int kind = r.Skill.ActionKind;   // a skill naming a player state goes through StateSkill::UseStateSkill
-        bool sent = !waterHeld && (live?.SendCast(r, hudModel.IsFeatureEnabled(174)) ?? false);
+        // StateSkill::UseStateSkill (stateskill.cpp:1999-2071) for a skill naming a player state: MyPC::FUN_141527650's gate
+        // (:2007, its notice; *pResult is already 1, so the cooldown below still starts), then the state entered with the
+        // cast's StateSkillData (vfunc_59, :2059) before the 0x21 send; it returns nStarted 0, so no first attack fires
+        int kind = r.Skill.ActionKind;
+        bool stateRefused = kind != 0 && !SkillCast.StateSkillAllowed(kind, OwnCurStateId());
+        if (stateRefused) ShowCastRefusal(15);
+        else if (kind == SkillCast.SwimDashState)
+        {
+            me.SkillKeyHeld = ownSkillKeyHeld ??= OwnSkillKeyHeld;   // StateSwimDash::vfunc_36's IsSkillKeyDown
+            me.SkillRefused = castRefusal ??= ShowCastRefusal;      // its vfunc_3's FUN_141769440(7)
+            me.StartSwimDash((int)r.Skill.Id, r.Level.Ep);
+        }
+        bool sent = !waterHeld && !stateRefused && (live?.SendCast(r, hudModel.IsFeatureEnabled(174)) ?? false);
         SkillCast.Casted(castWorld, r);
         SampleAbilityRate();   // FUN_141766cc0 (skillslot.cpp:2350): DAT_143aea120, before the cooldown starts (mypc.cpp:2627)
         float delay = 0f;
@@ -781,7 +795,7 @@ public partial class HudScene
         else if (started && SkillAttackFire.FirstAttack(r) is int first and >= 0) FireOwnAttack(me, r, first);   // :1225 FireFirstAttack
         CompactUsed(r);   // :1228 FUN_141767990, whether or not it was sent
         // :1230: after the send, the cast's own cooldown (FUN_141525ff0) from the sequence's text keys
-        if (sent) live.Cooltimes.StartCast(r, seq, delay, now);
+        if (sent || (stateRefused && live != null)) live.Cooltimes.StartCast(r, seq, delay, now);
         // :1232: the charge use counts only off water (PCBase::FUN_141675ed0, pcbase.cpp:4328)
         if (!onWater) live?.Cooltimes.OnRechargeSkillUsed(r.Skill, now);
         castMotions ??= Ms2.Formats.World.SkillTable.For(assets.Packs);
@@ -793,7 +807,7 @@ public partial class HudScene
             else if ((object)ownCast == r && (object)me.SkillSequence == ownSequence && ownTagIds.Motion == 0)
                 ownTagIds.Motion = live.SpawnKeptEffect(fx, me.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         }
-        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {r.Skill.Id} level {r.Level.Level} motion {r.Motion}{(waterHeld ? " held on water" : sent ? " sent" : " (offline, not sent)")}");
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {r.Skill.Id} level {r.Level.Level} motion {r.Motion}{(waterHeld ? " held on water" : stateRefused ? " refused in state " + OwnCurStateId() : sent ? " sent" : " (offline, not sent)")}");
         return true;
     }
 

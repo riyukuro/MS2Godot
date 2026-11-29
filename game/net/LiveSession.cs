@@ -2327,6 +2327,8 @@ public partial class LiveSession : Node
         player.SwimTubes.Start = StartOwnSwimEffect;
         player.SwimTubes.Stop = StopKeptEffect;
         player.SwimTubes.Scope = OwnSwimEffectScope;
+        player.SwimDashEffectStart += StartSwimDashEffect;   // the body's own StateSwimDash (Player.StartSwimDash)
+        player.SwimDashEffectStop += StopSwimDashEffect;
         ownStateExit.SequenceLength ??= OwnSequenceSeconds;
         ownStateExit.ActionLength ??= n => player != null && IsInstanceValid(player) ? player.ActionSeconds(n) : null;
         ownStateExit.ActionNameAt ??= (type, index) => player != null && IsInstanceValid(player) ? player.Anims?.NameAt((Movement.ActionAnims.Act)type, index) : null;
