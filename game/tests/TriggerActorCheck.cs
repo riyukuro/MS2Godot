@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Godot;
+using Ms2.Formats.Model;
+using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
@@ -20,6 +22,10 @@ namespace Ms2Godot.Tests;
 ///   shown Closed at first, then shown Opened, then hidden with Opened. The recording has the load with each as 01 "Closed",
 ///   then type 3 events of 01 "Opened" and 00 "Opened".
 /// - 02020100, the actors 1401-1404, placed with IsVisible unset: drawn, hidden, until a packet shows them.
+/// - 61000001 (the trap master), the stairs 251-260 before the entrance gate (trigger massive00.xml: shown Opened or Closed).
+///   Their mesh's stored material alpha is 0 and each sequence's NiAlphaController evaluator sets it (Opened 1, Closed 0;
+///   NiMultiTargetPoseHandler::FillInfo binds it, NiAlphaController::Update writes NiMaterialProperty::SetAlpha), so the
+///   stairs are drawn only through the sequence.
 /// The client's reader takes the body as bool, string (TriggerObjectActor::vfunc_2 @0x140de74b0, triggeractioncli.cpp:718-719);
 /// its apply step sets the entity's IsVisible flag to the bool (:720) and plays the named sequence (:721-723), which a name
 /// the kfm lacks leaves as it was (Unk_AnimSvc::PlayAnimation, animationmanager.cpp:396-398).
@@ -32,6 +38,7 @@ public partial class TriggerActorCheck : Node
     static readonly int[] Doors241 = { 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512 };
     static readonly int[] Doors290 = { 3000, 3010, 3110, 3120 };
     static readonly int[] Hidden2020100 = { 1401, 1402, 1403, 1404 };
+    static readonly int[] Stairs61000001 = { 251, 252, 253, 254, 255, 256, 257, 258, 259, 260 };
 
     readonly List<string> fails = new();
 
@@ -42,6 +49,7 @@ public partial class TriggerActorCheck : Node
             Check(2000241, Doors241, hides: false);
             Check(2000290, Doors290, hides: true);
             Placed(2020100, Hidden2020100);
+            Stairs(61000001, Stairs61000001);
         }
         catch (Exception e) { fails.Add(e.ToString()); }
         GD.Print($"trigger actor check: {(fails.Count == 0 ? "OK" : "FAIL\n  " + string.Join("\n  ", fails))}");
@@ -187,5 +195,82 @@ public partial class TriggerActorCheck : Node
         if (!kept) fails.Add($"{tag} {doors[0]}: an unknown sequence name changed it");
         if (opened != doors.Length) fails.Add($"{tag}: after the events {doors.Length - opened} not shown opened");
         if (hides && hidden != doors.Length) fails.Add($"{tag}: after the hide events {doors.Length - hidden} still drawn");
+    }
+
+    /// <summary>The alpha the actor's current sequence gives its mesh: the seq_alpha value track of the playing animation,
+    /// resolved to the drawn mesh, at the player's position; null when the sequence drives no material alpha.</summary>
+    static float? SeqAlpha(AnimationPlayer player, List<string> why)
+    {
+        var anim = player.GetAnimation(player.CurrentAnimation);
+        var root = player.GetNode(player.RootNode);
+        for (int t = 0; t < anim.GetTrackCount(); t++)
+        {
+            var path = anim.TrackGetPath(t);
+            if (anim.TrackGetType(t) != Animation.TrackType.Value || path.GetConcatenatedSubNames() != ModelBuilder.SeqAlphaProperty) continue;
+            var node = root.GetNodeOrNull<GeometryInstance3D>(new NodePath(path.ToString().Split(':')[0]));
+            if (node == null) { why.Add($"track {path} names no drawn mesh"); return null; }
+            var mat = (node as MeshInstance3D)?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial;
+            if (mat?.Shader?.Code.Contains("instance uniform float seq_alpha") != true) { why.Add($"{node.Name}: its material has no seq_alpha"); return null; }
+            return (float)anim.ValueTrackInterpolate(t, player.CurrentAnimationPosition);
+        }
+        return null;
+    }
+
+    /// <summary>The trap master stairs: after the trigger's load and each sequence, the mesh alpha is the sequence's.</summary>
+    void Stairs(int fieldId, int[] stairs)
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        var fd = FieldData.FindById(packs, fieldId) ?? throw new InvalidOperationException($"no field {fieldId}");
+        var map = FieldMap.Load(packs, new FlatLibrary(packs), fd.XBlock);
+        var people = new Node3D { Name = $"Characters{fieldId}" };
+        AddChild(people);
+        var fnpcs = new FieldNpcs(packs, AssetIndex.For(packs), builder);
+        fnpcs.PlaceActors(people, map);
+        var triggers = new FieldTriggers(map.Entities, new Dictionary<FieldEntity, List<(MultiMesh, int)>>());
+        triggers.Bind(fnpcs.TriggerActors);
+        string tag = $"{fieldId:D8}";
+        foreach (int id in stairs)
+            if (triggers.Actor(id) == null) fails.Add($"{tag} {id}: not drawn");
+        if (fails.Count > 0) return;
+
+        int opened = 0, closed = 0;
+        const string Opened = "Eff_MassiveEvent_Stair_Opened", Closed = "Eff_MassiveEvent_Stair_Closed";
+        foreach (string seq in new[] { Opened, Closed, Opened })
+        {
+            int n = Apply(triggers, Load(stairs, true, seq));
+            if (n != stairs.Length) fails.Add($"{tag}: load {seq} applied {n} of {stairs.Length}");
+            foreach (int id in stairs)
+            {
+                var a = (FieldNpcs.TriggerActor)triggers.Actor(id);
+                var player = a.Root.GetNode<AnimationPlayer>("Body/Model/AnimationPlayer");
+                player.Advance(0.25);
+                var why = new List<string>();
+                float? alpha = SeqAlpha(player, why);
+                float want = seq == Opened ? 1f : 0f;
+                if (alpha is { } v && Math.Abs(v - want) < 1e-4f && a.Root.Visible && player.CurrentAnimation == seq)
+                {
+                    if (seq == Opened) opened++; else closed++;
+                }
+                else fails.Add($"{tag} {id} {seq}: mesh alpha {(alpha?.ToString("0.###") ?? "not set")}, want {want}; shown {a.Root.Visible}, sequence {a.Sequence}, playing \"{player.CurrentAnimation}\" {string.Join("; ", why)}");
+            }
+        }
+        GD.Print($"trigger actor check: {tag} {stairs.Length} stairs; drawn at alpha 1 after Opened {opened} of {2 * stairs.Length}, alpha 0 after Closed {closed} of {stairs.Length}");
+
+        // a model whose mesh names hold characters a node name cannot ("Editable Poly@#4"): the alpha track names each mesh's node
+        const string Tree = "common/interaction/interaction_lapentatree_a01/interaction_lapentatree_a01.nif";
+        var md = ModelData.Load(NifFile.Load(ModelBuilder.SharedSpec(Settings.NifXml), packs.Read("Resource/Model/Map", Tree)));
+        var body = builder.Build(md, "Tree");
+        AddChild(body);
+        var model = body.GetNode("Model");
+        int named = 0, odd = 0;
+        foreach (var m in md.Meshes)
+        {
+            if (m.Name.AsSpan().IndexOfAny(".:@/\"%") >= 0) odd++;
+            if (model.GetNodeOrNull<MeshInstance3D>(ModelBuilder.MeshNodePath(md, m)) != null) named++;
+            else fails.Add($"{Tree} {m.Name}: no node at {ModelBuilder.MeshNodePath(md, m)}");
+        }
+        GD.Print($"trigger actor check: {Tree} {named} of {md.Meshes.Count} mesh paths name their node ({odd} names with characters a node name cannot hold)");
+        if (odd == 0) fails.Add($"{Tree}: no mesh name with such a character");
     }
 }

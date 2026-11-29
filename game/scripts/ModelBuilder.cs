@@ -218,7 +218,7 @@ public sealed class ModelBuilder
         for (int mesh = 0; mesh < md.Meshes.Count; mesh++)
         {
             var m = md.Meshes[mesh];
-            var mi = new MeshInstance3D { Name = m.Name, Mesh = SharedMesh(m) };
+            var mi = new MeshInstance3D { Name = MeshNodeName(m), Mesh = SharedMesh(m) };
             mi.SetMeta(MeshIndexMeta, mesh);
             // a "NoShadow"-tagged subtree never gets the caster mark (ModelMesh.NoShadow)
             if (m.NoShadow) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -231,7 +231,7 @@ public sealed class ModelBuilder
             }
             else if (m.ParentBone >= 0)
             {
-                var att = new BoneAttachment3D { Name = m.Name + "_attach", BoneName = md.Bones[m.ParentBone].Name };
+                var att = new BoneAttachment3D { Name = mi.Name + "_attach", BoneName = md.Bones[m.ParentBone].Name };
                 skel.AddChild(att);
                 mi.Transform = ToGodot(m.Local);
                 att.AddChild(mi);
@@ -1196,7 +1196,30 @@ public sealed class ModelBuilder
             return null;
         });
 
-    /// <summary>Samples a KF sequence into a looping Godot animation on the model's skeleton bones.</summary>
+    /// <summary>The node name <see cref="Build"/> gives mesh <paramref name="m"/>'s MeshInstance3D: its nif name with each
+    /// character a node name cannot hold (. : @ / " %, the exporter's "Editable Poly@#3") made '_', as the engine's own
+    /// node naming does, so that <see cref="MeshNodePath"/> names the node.</summary>
+    public static string MeshNodeName(ModelMesh m)
+    {
+        string n = m.Name;
+        if (n.AsSpan().IndexOfAny(".:@/\"%") < 0) return n;
+        var c = n.ToCharArray();
+        for (int i = 0; i < c.Length; i++) if (".:@/\"%".IndexOf(c[i]) >= 0) c[i] = '_';
+        return new string(c);
+    }
+
+    /// <summary>The path from the model node to the MeshInstance3D <see cref="Build"/> makes for mesh <paramref name="m"/>.</summary>
+    public static string MeshNodePath(ModelData md, ModelMesh m)
+    {
+        string name = MeshNodeName(m);
+        return !m.Skinned && m.ParentBone >= 0 ? $"{SkeletonName}/{name}_attach/{name}" : $"{SkeletonName}/{name}";
+    }
+
+    /// <summary>The value track property of the material alpha a sequence drives (character_lit's seq_alpha).</summary>
+    public const string SeqAlphaProperty = "instance_shader_parameters/seq_alpha";
+
+    /// <summary>Samples a KF sequence into a looping Godot animation on the model's skeleton bones, and the material
+    /// alpha it drives (<see cref="KfAnimation.MaterialAlpha"/>) as a value track on each mesh of that name.</summary>
     public static Animation BuildAnimation(KfAnimation kf, ModelData md, double fps = 30.0)
     {
         var anim = new Animation { Length = (float)kf.Duration, LoopMode = Animation.LoopModeEnum.Linear };
@@ -1261,6 +1284,25 @@ public sealed class ModelBuilder
                 }
             }
         }
+        foreach (var (node, alpha) in kf.MaterialAlpha)
+            foreach (var m in md.Meshes)
+            {
+                if (m.Name != node) continue;
+                int tr = anim.AddTrack(Animation.TrackType.Value);
+                anim.TrackSetPath(tr, new NodePath($"{MeshNodePath(md, m)}:{SeqAlphaProperty}"));
+                anim.ValueTrackSetUpdateMode(tr, Animation.UpdateMode.Continuous);
+                // kept at 0 or above: below 0 is the shader's "no sequence alpha"
+                float a0 = Math.Max(0f, (float)alpha(0));
+                bool constant = true;
+                for (int f = 1; f < nfr && constant; f++) constant = Math.Max(0f, (float)alpha(kf.Duration * f / (nfr - 1))) == a0;
+                anim.TrackInsertKey(tr, 0, a0);
+                if (constant) continue;
+                for (int f = 1; f < nfr; f++)
+                {
+                    double t = kf.Duration * f / (nfr - 1);
+                    anim.TrackInsertKey(tr, t, Math.Max(0f, (float)alpha(t)));
+                }
+            }
         return anim;
     }
 }

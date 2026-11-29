@@ -114,13 +114,19 @@ public sealed partial class OffscreenAnimation : Node
         return true;
     }
 
-    /// <summary>True when every track of <paramref name="anim"/> moves a node or a blend shape.</summary>
+    /// <summary>True when every track of <paramref name="anim"/> moves a node or a blend shape, or sets a mesh's sequence
+    /// alpha (ModelBuilder.SeqAlphaProperty), which only the drawn mesh reads.</summary>
     public static bool PoseOnly(Godot.Animation anim)
     {
         int n = anim.GetTrackCount();
         for (int i = 0; i < n; i++)
-            if (anim.TrackGetType(i) is not (Godot.Animation.TrackType.Position3D or Godot.Animation.TrackType.Rotation3D
-                or Godot.Animation.TrackType.Scale3D or Godot.Animation.TrackType.BlendShape)) return false;
+        {
+            var type = anim.TrackGetType(i);
+            if (type is Godot.Animation.TrackType.Position3D or Godot.Animation.TrackType.Rotation3D
+                or Godot.Animation.TrackType.Scale3D or Godot.Animation.TrackType.BlendShape) continue;
+            if (type == Godot.Animation.TrackType.Value && anim.TrackGetPath(i).GetConcatenatedSubNames() == ModelBuilder.SeqAlphaProperty) continue;
+            return false;
+        }
         return true;
     }
 

@@ -83,6 +83,11 @@ instance uniform vec3 chaos_color = vec3(0.0);
 instance uniform float chaos_boost = 0.0;
 instance uniform float chaos_exponent = 1.0;
 instance uniform float chaos_dimmer = 1.0;
+// The material alpha a playing kf sequence's NiAlphaController evaluator gives (KfAnimation.MaterialAlpha, an animation
+// track of ModelBuilder.BuildAnimation), written over the stored alpha as NiAlphaController::Update does with
+// NiMaterialProperty::SetAlpha; it stays after the sequence ends, as the property keeps the last value. Below 0, the
+// default, no sequence has set it and the stored alpha draws.
+instance uniform float seq_alpha = -1.0;
 
 uniform sampler2D base_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ctrl_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -184,7 +189,8 @@ void fragment() {
 	// alpha (HandleBaseMap, :4503-4525). The alpha test runs on it (HandleAlphaTest after HandleMS2FinalPixelOutputs,
 	// ms2standardmaterial.cpp:786), as field_lit's.
 	// SetNodeAlpha (NodeFade) scales the material alpha of the meshes without an alpha controller (alphaanimation.cpp:478-545).
-	float a = t.a * (vc_opacity ? COLOR.a : (alpha_anim_count > 0 ? alpha_anim() : mat_alpha * node_alpha));
+	// A sequence's alpha (seq_alpha) goes through the same controller, so it takes the place of both.
+	float a = t.a * (vc_opacity ? COLOR.a : (seq_alpha >= 0.0 ? seq_alpha : alpha_anim_count > 0 ? alpha_anim() : mat_alpha * node_alpha));
 	if (alpha_test && (alpha_clip.x > 0.5 && a > alpha_ref || alpha_clip.y > 0.5 && a < alpha_ref || alpha_clip.z > 0.5 && a == alpha_ref)) {
 		discard;
 	}
