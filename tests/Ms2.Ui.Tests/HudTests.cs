@@ -1708,6 +1708,57 @@ public partial class HudTests
     }
 
     [Test]
+    public void UpperHpBarCensusOverEveryNpcRow()
+    {
+        // Whole list: every npc row of the data set, filled as the field fills it (Actor.FromRow) and hit by the own PC
+        // (PCBase::vfunc_112, pcbase.cpp:2867-2884; the bar takes any npc kind, the friendly flag is not read). One sample per
+        // (slot, friendly, tag 4) group is run through the movie: it comes up with the row's name, level and race text.
+        var m = Model();
+        var npcs = Ms2.Formats.World.NpcTable.For(packs, "en");
+        static string SlotOf(Ms2.Formats.World.NpcRow r) =>      // GetEntity (uiupperhpbar.cpp:322)
+            r.HasDamagedHpBarTag ? "accum" : r.Class switch { 4 or 6 => "boss", 3 or 7 => "elite", _ => "normal" };
+        var groups = npcs.Rows.GroupBy(r => (Slot: SlotOf(r), Friendly: r.Friendly != 0, Tag4: r.AlwaysDisplayUpperHpBar))
+            .OrderBy(g => g.Key.Slot).ThenBy(g => g.Key.Friendly).ThenBy(g => g.Key.Tag4).ToList();
+        int rows = npcs.Rows.Count();
+        TestContext.Progress.WriteLine($"upper hp bar census: {rows} npc rows; hide level {npcs.Rows.Count(r => r.HideHpBarLevel)}, " +
+            $"race {npcs.Rows.Count(r => r.Race > 0)}, race with a name {npcs.Rows.Count(r => !string.IsNullOrEmpty(m.Tables.RaceName(r.Race)))}, " +
+            $"corpseHitAble {npcs.Rows.Count(r => r.CorpseHitAble)}");
+        foreach (var g in groups)
+            TestContext.Progress.WriteLine($"  {g.Key.Slot,-6} friendly={(g.Key.Friendly ? 1 : 0)} tag4={(g.Key.Tag4 ? 1 : 0)}: {g.Count()} " +
+                $"(classes {string.Join(",", g.Select(r => r.Class).Distinct().OrderBy(c => c))}) e.g. {g.First().Id}");
+        Assert.That(rows, Is.GreaterThan(1000));
+        Assert.That(groups.Select(g => g.Key.Slot).Distinct(), Is.SupersetOf(new[] { "normal", "elite", "boss" }));
+        const int self = 1;
+        int id = 100;
+        foreach (var g in groups)
+        {
+            var row = g.First();
+            var c = new UpperHpBarController { LocalTargetId = self };
+            var h = Load(c, m);
+            var a = c.Track(++id);
+            a.FromRow(row);
+            a.Hp = 700; a.MaxHp = 1000; a.BaseMaxHp = 1000;
+            if (row.AlwaysDisplayUpperHpBar) c.Spawned(a.ObjectId);
+            else c.Damaged(a.ObjectId, self, self);
+            Assert.That(c.Shown, Is.EqualTo(a.ObjectId), $"npc {row.Id} ({g.Key})");
+            var texts = AllTexts(h.Entity as AsDisplayObject);
+            if (g.Key.Slot == "accum")
+            {
+                // the accumulated-damage clip shows the HP number and the tag (GetHpBarValues, :80-85) with FUN_1401aa6a0
+                var tag = m.Tables.NpcNameWithTitle(row.Id);
+                if (!string.IsNullOrEmpty(tag)) Assert.That(texts, Has.Some.Contains(tag), $"npc {row.Id} tag");
+                Assert.That(h.RT.Errors, Is.Empty, $"npc {row.Id}");
+                continue;
+            }
+            if (!string.IsNullOrEmpty(row.Name)) Assert.That(texts, Has.Some.Contains(row.Name), $"npc {row.Id} name");
+            if (row.HpBarLevel > 0) Assert.That(texts, Has.Some.Contains(row.HpBarLevel.ToString(System.Globalization.CultureInfo.InvariantCulture)), $"npc {row.Id} level");
+            var race = m.Tables.RaceName(row.Race);
+            if (!string.IsNullOrEmpty(race)) Assert.That(texts, Has.Some.Contains(race), $"npc {row.Id} race");
+            Assert.That(h.RT.Errors, Is.Empty, $"npc {row.Id}");
+        }
+    }
+
+    [Test]
     public void MinimapInitDataAndEntities()
     {
         var m = Model();

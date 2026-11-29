@@ -38,6 +38,17 @@ public sealed class UpperHpBarController : UiController
         /// <summary>CNpc IsClass4Or6 &amp;&amp; vfunc_65 (the m_delayHide case of UpdateHp). vfunc_65 reads PCBase m_unk_160
         /// (pcbase.cpp:1284), the battle emotion; the field sets it from the npc's stance events.</summary>
         public bool DelayHide;
+
+        /// <summary>The npc's row as the bar reads it (CNpcData through CNpc): class, property tags 4 and 5, IsBoss,
+        /// corpseHitAble, the name (CNpc::vfunc_77, unit_14108e1e0_npcactorandvibrate.cpp:821: GetName when no m_strW918 is
+        /// set), the level (vfunc_79, 0 with tag 3) and the race. STILL-OPEN: m_strW918's writer is not recovered, so an npc
+        /// given its own name shows the row's.</summary>
+        public void FromRow(Ms2.Formats.World.NpcRow row)
+        {
+            IsNpc = true; IsPc = false; NpcId = row.Id; NpcClass = row.Class;
+            Tag4 = row.AlwaysDisplayUpperHpBar; Tag5 = row.HasDamagedHpBarTag; IsBoss = row.IsBoss; CorpseHitAble = row.CorpseHitAble;
+            Name = row.Name ?? ""; Level = row.HpBarLevel; Race = row.Race;
+        }
     }
 
     /// <summary>The field's actors as the bar reads them, by object id: filled by the field (<see cref="Track"/>) from the
@@ -105,8 +116,9 @@ public sealed class UpperHpBarController : UiController
     public Func<bool> BlockingDialogOpen = () => false;
     /// <summary>CGameOption status m_hp: the HP number on the bar.</summary>
     public bool DisplayHpValue = true;
-    /// <summary>FUN_1401aa6a0(npcId): the text the accumulated-damage tag formats.</summary>
-    public Func<int, string> AccumTagName = id => id.ToString(CultureInfo.InvariantCulture);
+    /// <summary>FUN_1401aa6a0(npcId) (uiupperhpbar.cpp:80,85): the text the accumulated-damage tag formats, the npc's
+    /// "title name" (<see cref="GameTables.NpcNameWithTitle"/>) unless a test hands its own.</summary>
+    public Func<int, string> AccumTagName;
 
     /// <summary>UpperHpBarEntity (uiupperhpbar.cpp:85-200).</summary>
     sealed class Entity
@@ -176,13 +188,13 @@ public sealed class UpperHpBarController : UiController
                 long over = total - unit;
                 cur = unit == 0 ? 0 : over % unit;
                 hp = IdText64(over);
-                shield = Format("s_upper_hp_bar_accum_damage", AccumTagName(a.NpcId));
+                shield = Format("s_upper_hp_bar_accum_damage", AccumTag(a.NpcId));
             }
             else
             {
                 cur = unit - total;
                 hp = IdText64(cur);
-                shield = Format("s_upper_hp_bar_accum_damage_shield", AccumTagName(a.NpcId));
+                shield = Format("s_upper_hp_bar_accum_damage_shield", AccumTag(a.NpcId));
             }
             max = cur;
         }
@@ -202,6 +214,8 @@ public sealed class UpperHpBarController : UiController
     }
 
     static readonly object True = true;
+
+    string AccumTag(int npcId) => AccumTagName != null ? AccumTagName(npcId) : Model.Tables.NpcNameWithTitle(npcId);
 
     static string IdText64(long v) => v.ToString(CultureInfo.InvariantCulture);
     string Format(string key, string arg) => (Model.Tables.Common(key) ?? "").Replace("{0}", arg);

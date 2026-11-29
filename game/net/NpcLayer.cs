@@ -404,17 +404,13 @@ public sealed class NpcLayer
     /// <summary>The target HP bar (UIUpperHpBar, 0x4e3d) the npcs feed, null when the HUD has none.</summary>
     public Func<Ms2.Ui.Hud.UpperHpBarController> TargetBar;
 
-    /// <summary>The npc as the target bar reads it (PCBase / CNpc / CNpcData): made at add from the row, then kept in step
-    /// with the stat, death, ride and stance events (<see cref="SyncTargetBar"/>). The name is the row's (CNpc::vfunc_77,
-    /// unit_14108e1e0_npcactorandvibrate.cpp:821: GetName when no m_strW918 is set). STILL-OPEN: m_strW918's writer is not
-    /// recovered, so an npc given its own name shows the row's.</summary>
+    /// <summary>The npc as the target bar reads it (PCBase / CNpc / CNpcData): made at add from the row
+    /// (<see cref="Ms2.Ui.Hud.UpperHpBarController.Actor.FromRow"/>), then kept in step with the stat, death, ride and
+    /// stance events (<see cref="SyncTargetBar"/>).</summary>
     void TrackForTargetBar(int id, Inst i, NpcRow row)
     {
         if (TargetBar?.Invoke() is not { } bar) return;
-        var a = bar.Track(id);
-        a.IsNpc = true; a.IsPc = false; a.NpcId = i.NpcId; a.NpcClass = row.Class;
-        a.Tag4 = row.AlwaysDisplayUpperHpBar; a.Tag5 = row.HasDamagedHpBarTag; a.IsBoss = row.IsBoss; a.CorpseHitAble = row.CorpseHitAble;
-        a.Name = row.Name ?? ""; a.Level = row.HpBarLevel; a.Race = row.Race;
+        bar.Track(id).FromRow(row);
         SyncTargetBar(id, i);
     }
 
