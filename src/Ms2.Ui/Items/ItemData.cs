@@ -775,9 +775,10 @@ public sealed class ItemDataTable
     ItemData PerItem(int id)
     {
         perItemIndex ??= PerItemIndex(packs.List("Xml"));
+        // an id without a file is answered by the index and not kept: a lookup over an id range would otherwise keep one row per id
+        if (!perItemIndex.TryGetValue(id, out var entry)) return null;
         if (perItemRows.TryGetValue(id, out var d)) return d;
-        if (perItemIndex.TryGetValue(id, out var entry)
-            && GameStrings.Parse(packs.Read("Xml", entry))?.Root is { } root
+        if (GameStrings.Parse(packs.Read("Xml", entry))?.Root is { } root
             && FeatureElements.SelectEnvironment(packs, root) is { } env)
             d = ItemData.Load(id, env, globalTransferType ??= LobbyFeatures.IsEnabled(packs, "GlobalTransferType"));
         d?.FillGms2File();
