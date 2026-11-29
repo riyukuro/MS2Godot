@@ -325,6 +325,9 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// there is no voice node (the quit: the root's children leave last-first).</summary>
     void CarryMusic()
     {
+        // a newer audio already holds the music (the login screen's opens before the old scene leaves, GameFlow.Go):
+        // this field's voices free with it, else they would go on under the voice node beside the new cue
+        if (Instance != this) return;
         // the players left the tree before this node: Godot pauses a player that leaves (StreamPaused), so Playing is false
         bool held = false;
         foreach (var p in musicPlayers)
