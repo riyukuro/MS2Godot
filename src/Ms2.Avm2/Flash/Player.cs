@@ -1135,8 +1135,9 @@ namespace Ms2.Avm2.Flash
                             // AS3: the hit area does not count when a child interactive object was hit
                             // (DisplayObjContainer::GetTopMostMouseEntity, sfr_gfx_06d.cpp:421-424): a sprite with a hit area
                             // keeps a hit below a child interactive object (a list row's arrow buttons outside the row's
-                            // hit area); its own drawing goes to the hit area
-                            if (h != null && (ha == null || HitsChildInteractive(h, o))) return h;
+                            // hit area); its own drawing goes to the hit area. With mouseChildren off a child hit is the
+                            // sprite itself (sfr_gfx_06d.cpp:373-374), so the hit area alone decides (a CLIK Button's art)
+                            if (h != null && (ha == null || c.mouseChildren && HitsChildInteractive(h, o))) return h;
                         }
                     }
                     finally { ReturnMaskArray(hit); }

@@ -947,6 +947,35 @@ public class RuntimeTests
     }
 
     [Test]
+    public void WithMouseChildrenOffOnlyTheHitAreaTakesTheClick()
+    {
+        // DisplayObjContainer::GetTopMostMouseEntity (sfr_gfx_06d.cpp:373-374, :420-424): with mouseChildren off a child hit
+        // makes the sprite the result, and a button's hit area then decides alone. A CLIK Button (mouseChildren off in
+        // set_enabled) with hitArea = a hidden clip (the character list's burning event button) takes no click on its art
+        // outside that clip.
+        var (rt, p) = Empty();
+        AsSprite Box(double x, double w)
+        {
+            var b = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+            b.graphics.beginFill(0xffffff); b.graphics.drawRect(0, 0, w, 40);
+            b.x = x;
+            return b;
+        }
+        var button = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        var hit = Box(100, 50);
+        var art = Box(0, 300);
+        button.addChild(art); button.addChild(hit);
+        button.hitArea = hit;
+        button.buttonMode = true;
+        button.mouseChildren = false;
+        p.Stage.addChild(button);
+
+        Assert.That(p.MouseTarget(120, 20), Is.SameAs(button), "the hit area");
+        Assert.That(p.MouseTarget(20, 20), Is.Null, "the button's art outside its hit area");
+        Assert.That(p.MouseTarget(250, 20), Is.Null, "the button's art past its hit area");
+    }
+
+    [Test]
     public void DropTargetIsTheTopmostEntityUnderTheMouseOtherThanTheDraggedSprite()
     {
         // Sprite::dropTargetGet -> MovieImpl::GetTopMostEntity(mouse, 0, testAll true, ignore the dragged sprite)
