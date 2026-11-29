@@ -12,7 +12,8 @@ namespace Ms2Godot.Ui;
 /// movie (uiscenelogin: logo, rating marks, loading bar, the bottom left buttons) with UISceneLogin's C++ side
 /// (<see cref="SceneLoginController"/>), and the login dialog, run from its own movie (uilogindialog) with UILoginDialog's
 /// C++ side (<see cref="LoginDialogController"/>), which the scene opens once its load progress is full. Enter and Tab go to the movie as the client's
-/// vfunc_13 sends them; the Login button raises the contract callback for the flow.
+/// vfunc_13 sends them; the Login button fades the scene's movie and pops the dialog down (UISceneLogin::FUN_141acfad0), and
+/// the dialog's popdown end raises the contract callback for the flow.
 /// Args after `--`: --shots DIR saves login_default.png and, with --type ID, login_id_typed.png (the id typed into the
 /// focused id field) and login_password_typed.png (Tab, then a password), then quits; with --resize WxH the window is then resized and a third shot taken.
 /// </summary>
@@ -54,7 +55,8 @@ public partial class LoginScene : Control
         AddBackground(window, args.Contains("--flow-shots") || shotDir != null);
         if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the login movies run interpreted");
         Controller.Connect += () => GD.Print("login: OnConnect");
-        Controller.Connect += () => UiBridge.Raise(UILoginDialogContract.Movie, UILoginDialogContract.ToHost.OnConnect);
+        // UILoginDialog::OnConnect: the scene's movie and the dialog fade and pop down; the dialog's popdown end connects
+        Scene.BindLoginDialog(Controller, DialogConnect);
         model = new UiModel(GameTables.Shared(assets.Packs, assets.Language));
         AddScene();
         // the client sizes every movie to the back buffer: on a window resize the backdrop runs onResize
@@ -131,6 +133,13 @@ public partial class LoginScene : Control
         sceneMovie = new MovieDialog(assets, Scene, model, window);
         AddChild(sceneMovie);
         if (background != null) Scene.SceneShown();
+    }
+
+    /// <summary>UILoginDialog::OnEndPopdown(1) (uilogindialog.cpp:190-201): the popdown ended; the flow connects and logs in.</summary>
+    void DialogConnect()
+    {
+        GD.Print("login: the login dialog popped down; connect");
+        UiBridge.Raise(UILoginDialogContract.Movie, UILoginDialogContract.ToHost.OnConnect);
     }
 
     void PassportConnect()
