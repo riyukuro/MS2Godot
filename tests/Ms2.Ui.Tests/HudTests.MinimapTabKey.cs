@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -64,5 +65,28 @@ public partial class HudTests
         Assert.That(c.TabHeld, Is.False);
         c.TabKeyPoll(true, false, false, true);
         Assert.That(c.TabHeld, Is.True, "the key works again after the guide's hold");
+    }
+
+    [Test]
+    public void MinimapLargeMapIsBiggerThanTheSmallOneAfterTheLayout()
+    {
+        // vfunc_43 (uiminimapentity.cpp:1336) runs changeStageSize, which sizes the large map from the stage; without it the
+        // movie's large size is its small one and the held key changes nothing visible.
+        var (c, h) = NpcMinimap();
+        double WindowHeight() => Rt.ToNumber(h.Get(h.Entity, "m_windowHeight"));
+        c.Layout(h.Player.StageW, h.Player.StageH);
+        double small = WindowHeight();
+        c.TabKeyPoll(true, false, false, true);
+        Assert.That(c.TabHeld, Is.True);
+        double large = WindowHeight();
+        Assert.That(large, Is.GreaterThan(small + 50), "the large map is drawn bigger than the small one");
+        Assert.That(large, Is.EqualTo(h.Player.StageH * 0.8).Within(2), "at 0.8 of the stage height");
+        c.TabKeyPoll(false, true, false, true);
+        Assert.That(WindowHeight(), Is.EqualTo(small).Within(1), "and the small one again after the release");
+        c.TabKeyPoll(true, false, false, true);
+        c.Layout(h.Player.StageW, h.Player.StageH);
+        Assert.That(c.TabHeld, Is.False, "a layout lets the held map go (vfunc_43 m_1fa off)");
+        Assert.That(WindowHeight(), Is.EqualTo(small).Within(1));
+        Assert.That(h.RT.Errors, Is.Empty);
     }
 }

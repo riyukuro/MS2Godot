@@ -70,6 +70,21 @@ public sealed partial class MinimapController
         if (on) OnTabKeyDown(); else OnTabKeyUp();
     }
 
+    /// <summary>
+    /// UIMinimapDialog::vfunc_43 @0x141a36e90 (uiminimapentity.cpp:1336-1344), on load and each resize: m_1fa off, then ChangeStageSize
+    /// (@0x141a44e60, :2226) = the movie's changeStageSize, which sizes the large map from the stage (0.8 of its height) that
+    /// onTabKeyDown opens it at; without it the large map stays as small as the window. Then the placement as before.
+    /// STILL-OPEN: the client does not call UIDialog's vfunc_43 here but ApplyAlignment (:2243, the client side m_alignment,
+    /// FUN_141901c10) after it; the movie's "alignment" below stands for it. vfunc_18 (:1368, the resize) runs the same two calls
+    /// when the movie is loaded; the resize reaches <see cref="Layout"/> through UiController.Resize.
+    /// </summary>
+    public override void Layout(double stageW, double stageH)
+    {
+        tabHeld = false;
+        if (Host?.Entity != null) Host.Invoke("changeStageSize");
+        base.Layout(stageW, stageH);
+    }
+
     // STILL-OPEN: vfunc_26 (the unload, :1140-1152) and vfunc_43 (a stage size change, :1337) put m_1fa / m_1fb back to off; the
     // host builds a new controller for each field, so the unload's reset is that, and a resize with the key held is not handled.
 }
