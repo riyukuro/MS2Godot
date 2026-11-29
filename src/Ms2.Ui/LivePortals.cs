@@ -455,6 +455,10 @@ public sealed class PortalAction
         UsePortal(p, p.TargetMap, p.Id);
     }
 
+    /// <summary>MyPC::FUN_141528e50 (mypc.cpp:2772), the own pc's UserMoveByPortal warp: DAT_143ab288c = 0, so a portal at the
+    /// new point is entered even when it is the one used last.</summary>
+    public void MovedByPortal() => LastUsed = 0;
+
     /// <summary>PortalAction::vfunc_3 @0x140955990 (actionkeyobject.cpp:853): the action key's poll leaves the portal (another action, or
     /// none, becomes current): the dungeon room dialog (0x4ebd) closes when open.</summary>
     public void Leave() => host.CloseDungeonRoomDialog();

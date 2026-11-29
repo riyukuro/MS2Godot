@@ -194,6 +194,10 @@ public partial class Player
         {
             portal = null;
             UserMoveByPortal(to, portalRot); portalRot = 0f;
+            // MyPC::FUN_141528e50 (mypc.cpp:2772) clears the portal latch in the call that moves the body, so the next poll
+            // sees the new point with no latch; cleared at the packet, a poll before this frame would find the body still in
+            // the box it used and send that portal again
+            Net.LiveSession.Instance?.PortalAction.MovedByPortal();
         }
         syncClock += dt;
         if (current != null) current.Time += dt;                                    // FUN_1417b76b0

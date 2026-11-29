@@ -120,6 +120,28 @@ public class LivePortalTests
         }
     }
 
+    /// <summary>MyPC::FUN_141528e50 (mypc.cpp:2772): the own pc's UserMoveByPortal clears the last-used latch. Standing on in the
+    /// touch portal just used does nothing; after a server move onto it the same portal is entered again.</summary>
+    [Test]
+    public void AMoveByPortalClearsTheLastUsedLatch()
+    {
+        var (host, action, portals) = Field(Xblock(7, actionType: "1"));
+        portals.Apply(Add(7));
+        Assert.That(action.Poll(Origin), Is.True);
+        action.Accept();
+        Assert.That(host.Sent, Has.Count.EqualTo(1));
+        Assert.That(action.LastUsed, Is.EqualTo(7));
+        Assert.That(action.Poll(Origin), Is.True);
+        Assert.That(action.Current, Is.Null, "the latch keeps the portal just used");
+        action.Accept();
+        Assert.That(host.Sent, Has.Count.EqualTo(1));
+        action.MovedByPortal();
+        Assert.That(action.LastUsed, Is.EqualTo(0));
+        Assert.That(action.Poll(Origin), Is.True);
+        action.Accept();
+        Assert.That(host.Sent, Has.Count.EqualTo(2), "entered again after the move");
+    }
+
     [Test]
     public void ASpawnedPortalTakesThePacketKindOnlyForTypesFourAndEleven()
     {
