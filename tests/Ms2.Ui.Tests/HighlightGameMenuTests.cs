@@ -556,4 +556,23 @@ public partial class HighlightGameMenuTests
         Assert.That((g.C.Shows("gemstone"), g.C.Shows("inven"), g.C.Shows("enchantscroll")), Is.EqualTo((true, false, false)));
         Assert.That(perTick, Is.LessThanOrEqualTo(16), "bytes per tick with nothing changed");
     }
+
+    /// <summary>NotifyGameStart runs on every game start: the bits are kept across field scenes of one start, and a new start
+    /// gets new bits even for the same character (a logout and login).</summary>
+    [Test]
+    public void TheGemBitsAreNewOnEachGameStartAndKeptWithinOne()
+    {
+        var byStart = new GemBitsByGameStart();
+        var first = byStart.For(1, out bool fresh);
+        Assert.That(fresh, Is.True, "the first start");
+        first.Socket = true;
+        Assert.That(byStart.For(1, out fresh), Is.SameAs(first), "a field scene of the same start keeps the bits");
+        Assert.That(fresh, Is.False);
+        var second = byStart.For(2, out fresh);
+        Assert.That(fresh, Is.True, "a re-login of the same character is a new start");
+        Assert.That(second, Is.Not.SameAs(first));
+        Assert.That((second.Gem, second.Socket), Is.EqualTo((false, false)));
+        Assert.That(new GemBitsByGameStart().For(0, out fresh), Is.Not.Null);
+        Assert.That(fresh, Is.True, "no start counted yet (an offline entry) still makes the bits once");
+    }
 }

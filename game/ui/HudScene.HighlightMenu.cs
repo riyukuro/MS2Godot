@@ -17,8 +17,7 @@ public partial class HudScene
     MovieDialog highlightMenuMovie;
     Action unwatchHighlightMenu;
     readonly BottomCenterAlignManager bottomAlign = new();
-    static GemBits highlightGemBits;              // the dialog's gem and socket bits of this game session, kept across field scenes
-    static long highlightGemBitsFor = -1;         // the character they were made for
+    static readonly GemBitsByGameStart highlightGemBits = new();   // the dialog's gem and socket bits, kept across field scenes, new per game start
 
     void HighlightMenu(Control ui)
     {
@@ -27,13 +26,11 @@ public partial class HudScene
         {
             var live = Ms2Godot.Net.LiveSession.Instance;
             var t = hudModel.Tables;
-            long who = Ms2Godot.Flow.Session.Chosen?.User?.CharacterId ?? 0;
-            bool gameStart = highlightGemBits == null || highlightGemBitsFor != who;
-            if (gameStart) { highlightGemBits = new GemBits(); highlightGemBitsFor = who; }
+            var bits = highlightGemBits.For(Ms2Godot.Flow.Session.GameStarts, out bool gameStart);
             Func<long> now = () => live?.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var c = highlightMenu = new HighlightGameMenuController
             {
-                Bits = highlightGemBits,
+                Bits = bits,
                 RegionNA = Ms2.Ui.LobbyFeatures.LocaleOf(assets.Packs) == "NA",
                 UsingLevel = Ms2.Ui.FeatureElements.Constants(assets.Packs).Int(HighlightGameMenuController.UsingLevelConstant, 1),
                 Level = () => hudModel.HasLocalPlayer && live?.Me?.User is { } u ? u.Level : null,

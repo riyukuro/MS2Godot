@@ -505,3 +505,20 @@ public sealed class GemBits
 {
     public bool Gem, Socket;
 }
+
+/// <summary>The dialog's <see cref="GemBits"/> of the current game start. The dialog lives for the game session and runs
+/// NotifyGameStart (:415) once per game start; the port reopens it on each field scene, so the bits are kept by game start:
+/// a new start (a re-login of the same character too) gets new bits and runs <see cref="HighlightGameMenuController.GameStart"/>.</summary>
+public sealed class GemBitsByGameStart
+{
+    GemBits bits;
+    int start;
+
+    /// <summary>The bits of game start <paramref name="gameStart"/>; <paramref name="fresh"/> is true when they were just made.</summary>
+    public GemBits For(int gameStart, out bool fresh)
+    {
+        fresh = bits == null || start != gameStart;
+        if (fresh) { bits = new GemBits(); start = gameStart; }
+        return bits;
+    }
+}

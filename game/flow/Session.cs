@@ -37,7 +37,11 @@ public static class Session
     public static void Reset() { AccountId = null; Characters = null; Chosen = null; SelectedIndex = 0; ModelBuilder.DropUi(); }
 
     /// <summary>The character the game starts with; the UI's kept character models are of the one before (<see cref="ModelBuilder.Ui"/>).</summary>
-    public static void Choose(CharacterEntry c) { Chosen = c; ModelBuilder.DropUi(); }
+    public static void Choose(CharacterEntry c) { Chosen = c; GameStarts++; ModelBuilder.DropUi(); }
+
+    /// <summary>The game starts so far: one per character entered from character select, a re-login of the same character
+    /// included. State the client resets on NotifyGameStart is keyed by this, not by the character id.</summary>
+    public static int GameStarts;
 
     /// <summary>The look inputs of the chosen character; PlayerLook uses them over its command line defaults.</summary>
     public static void ApplyLook(ref int gender, ref int job)
