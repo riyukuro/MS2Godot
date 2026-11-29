@@ -282,9 +282,34 @@ public class PartyNoticesTests
         string[] laterGroups = { "worldBoss", "turka" };
         for (int g = 1; g < AchieveController.DungeonGroupKeys.Length; g++)
             if (!laterGroups.Contains(AchieveController.DungeonGroupKeys[g])) keys.Add("s_enum_dungeon_group_" + AchieveController.DungeonGroupKeys[g]);
+        // A key whose every stringcommon row is behind a feature that is off in the data (SurvivalContentsTeam, PartyVoteKick on
+        // KMS2) has no text in the client either: CommonString::LoadCommon skips rows IsElementAvailable drops
+        // (commonstringtable.cpp:5054-5055). Such a key must have rows, and only feature-off ones.
+        var featureOff = FeatureOffCommonKeys(keys);
         var missing = ids.Where(i => string.IsNullOrEmpty(Tables().Common(i))).Select(i => "0x" + i.ToString("x"))
-            .Concat(keys.Where(k => string.IsNullOrEmpty(Tables().Common(k))));
+            .Concat(keys.Where(k => string.IsNullOrEmpty(Tables().Common(k)) && !featureOff.Contains(k)));
         Assert.That(missing, Is.Empty, "common strings the party notices read");
+    }
+
+    /// <summary>The keys of <paramref name="keys"/> that have stringcommon rows in the languages the tables read, none of them available.</summary>
+    static HashSet<string> FeatureOffCommonKeys(List<string> keys)
+    {
+        var wanted = keys.ToHashSet();
+        var seen = new HashSet<string>();
+        var available = new HashSet<string>();
+        foreach (var lang in new[] { "en", "kr" })
+        {
+            var path = "string/" + lang + "/stringcommon.xml";
+            if (!packs.Exists("Xml", path)) continue;
+            foreach (var r in Ms2.Formats.Text.XmlRows.Elements(packs.Read("Xml", path), "key"))
+            {
+                if (r.GetAttribute("id") is not { } id || !wanted.Contains(id)) continue;
+                seen.Add(id);
+                if (FeatureElements.IsAvailable(packs, r.GetAttribute("locale") ?? "", r.GetAttribute("feature") ?? "")) available.Add(id);
+            }
+        }
+        seen.ExceptWith(available);
+        return seen;
     }
 
     [Test]
