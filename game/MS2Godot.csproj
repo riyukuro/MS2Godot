@@ -13,7 +13,7 @@
   <ItemGroup Condition="'$(Configuration)' != 'ExportRelease' And '$(Configuration)' != 'Release'">
     <Compile Include="../src/Ms2.Devtools/*.cs" LinkBase="devtools-lib" />
   </ItemGroup>
-  <!-- The commit the game was built from, for the bug report text (scripts/DebugInfo.cs): the assembly's informational version
+  <!-- The commit the game was built from, for the bug report text (ui/HudScene.DebugInfo.cs, scripts/DebugLogTail.cs): the assembly's informational version
        becomes "<version>+<sha>", with "-dirty" after the sha when tracked files had changes. Without git (a source archive)
        nothing is set and the report says "unknown". -->
   <Target Name="Ms2SourceRevision" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo;AddSourceRevisionToInformationalVersion" Condition="'$(SourceRevisionId)' == ''">

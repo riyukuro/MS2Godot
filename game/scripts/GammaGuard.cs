@@ -34,6 +34,7 @@ public partial class GammaGuard : Node
 
     public override void _ExitTree()
     {
+        DebugLogTail.Uninstall();
         if (connected) GetTree().NodeAdded -= OnNodeAdded;
         connected = false;
     }

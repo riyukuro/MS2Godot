@@ -21,6 +21,14 @@ public partial class DebugLogTail : Logger
         OS.AddLogger(instance);
     }
 
+    /// <summary>Takes the logger out of the engine again (the first autoload's exit); the lines are empty after.</summary>
+    public static void Uninstall()
+    {
+        if (instance == null) return;
+        OS.RemoveLogger(instance);
+        instance = null;
+    }
+
     /// <summary>The kept lines, oldest first; empty before <see cref="Install"/>.</summary>
     public static System.Collections.Generic.List<string> Lines() => instance?.tail.Snapshot() ?? new();
 
@@ -31,5 +39,6 @@ public partial class DebugLogTail : Logger
     {
         string kind = errorType == (int)ErrorType.Warning ? "WARNING" : "ERROR";
         tail.Add($"{kind}: {(string.IsNullOrEmpty(rationale) ? code : rationale)} ({function} {file}:{line})");
+        ((Godot.Collections.Array)scriptBacktraces)?.Dispose();   // a new wrapper per error: the tracker would hold it until the GC (generic Array<T> has no Dispose)
     }
 }
