@@ -475,6 +475,7 @@ public partial class CharacterListScene : LobbyFieldScene
     public override void _Input(InputEvent e)
     {
         if (controller == null) return;
+        TurnPreviewInput(e);   // GitHub issue #54
         // the answer may change the scene at once (OnCreatePC / OnGameStart): this one is then out of the tree
         var vp = GetViewport();
         if (e is InputEventKey { Pressed: true, Echo: false } k && k.Keycode == Key.Enter && controller.EnterKey())

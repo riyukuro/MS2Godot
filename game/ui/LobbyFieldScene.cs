@@ -1,6 +1,7 @@
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.World;
+using Ms2.Ui;
 
 namespace Ms2Godot.Ui;
 
@@ -15,6 +16,7 @@ public partial class LobbyFieldScene : Field
     protected Vector3 spawnPos;
     protected Vector3 spawnFace = Vector3.Back;
     protected Node3D preview;
+    readonly PreviewTurn turn = new();
 
     protected override bool SpawnsLocalPlayer => false;
 
@@ -52,6 +54,7 @@ public partial class LobbyFieldScene : Field
     protected void ShowPreview(Node3D visual, AnimationPlayer anim)
     {
         ClearPreview();
+        turn.Reset();
         if (visual == null) return;
         preview = new Node3D { Name = "Preview" };
         preview.AddChild(visual);
@@ -98,5 +101,17 @@ public partial class LobbyFieldScene : Field
     {
         preview?.QueueFree();
         preview = null;
+    }
+
+    /// <summary>
+    /// A right-button drag turns the preview about its vertical axis (<see cref="PreviewTurn"/>). Called from the
+    /// scene's _Input, which sees the press over the dialog's window too, and leaves the event unhandled. Nothing runs per
+    /// frame: only the mouse events of a drag do work.
+    /// </summary>
+    protected void TurnPreviewInput(InputEvent e)
+    {
+        if (e is InputEventMouseButton b) turn.Button((int)b.ButtonIndex, b.Pressed);
+        else if (e is InputEventMouseMotion m && turn.Dragging && preview != null)
+            preview.RotateY(-Mathf.DegToRad(turn.Move(m.Relative.X)));   // clockwise seen from above: Godot's yaw counts the other way
     }
 }
