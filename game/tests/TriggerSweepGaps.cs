@@ -62,7 +62,7 @@ public static class TriggerSweepGaps
         ["set_gravity"] = "FieldProperty 1 (gravity) is read and not applied (FieldProperties.Applies)",
         ["set_pc_rotation"] = "Trigger Ui sub 10 with its move flag (turn and walk) is not ported; the plain turn is",
         ["set_photo_studio"] = "FieldProperty 11 (photo studio) is read and not applied (FieldProperties.Applies)",
-        ["set_visible_ui"] = "Trigger type 0x14 sub 1 (MessengerBrowser, GroupMessengerBrowser, HighlightGameMenu) is read and dropped",
+        ["set_visible_ui"] = "Trigger type 0x14 sub 1 (MessengerBrowser, GroupMessengerBrowser) is read and dropped",
         ["shadow_expedition_open_boss_gauge"] = "the Maple2 server writes the title as a one-byte string; the client reads it wide (FieldGameScoreBoardCli open, @0x140f9c3a0 uishadowexpeditionbossbar.cpp:107, calls stream slot 8, ReadUnicodeString): a server writer bug",
         ["start_mini_game"] = "PlayerHost (RecvOp 0x105, opcodes.h:262; its handler scenestategame.cpp:5086) has no branch",
         ["weather"] = "FieldProperty 7 (weather) is read and not applied (FieldProperties.Applies; FieldPropertyWeatherCli::vfunc_4, fieldpropertycli.cpp:197)",

@@ -112,7 +112,7 @@ public class TriggerVisibleUiTests
         ["PartyDialog"] = (typeof(PartyController), "uipartydialog.cpp:412"),
         ["MessengerBrowser"] = (typeof(MessengerBrowser), "uimessenger.cpp:2721"),
         ["GroupMessengerBrowser"] = (typeof(GroupMessengerBrowserController), "uigroupmessenger.cpp:1451"),
-        ["HighlightGameMenu"] = (null, "UIHighlightGameMenu::GetTypeName @0x140c22690 uihighlightgamemenu.cpp:429"),
+        ["HighlightGameMenu"] = (typeof(HighlightGameMenuController), "UIHighlightGameMenu::GetTypeName @0x140c22690 uihighlightgamemenu.cpp:429"),
         ["UpperHudDialog"] = (typeof(UpperHudController), "uiupperhuddialog.cpp:245"),
         ["ExpBar"] = (typeof(ExpBarController), "uiexpbar.cpp:94"),
         ["QuestGuideDialog"] = (typeof(QuestGuideController), "uiquesteventlistener.cpp:350"),
