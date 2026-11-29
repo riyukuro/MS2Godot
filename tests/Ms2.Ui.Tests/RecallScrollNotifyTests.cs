@@ -132,6 +132,23 @@ public class RecallScrollNotifyTests
     }
 
     [Test]
+    public void WithoutAnAlignManagerAnActivationAlignsTheNoticeAgain()
+    {
+        var g = New();
+        g.C.OnPacket(Open(1, g.Now + 30));
+        Load(g);
+        Assert.That(g.C.AlignManager, Is.Null, "the highlight menu's feature off: no align manager");
+        g.C.Relayout();
+        double aligned = Rt.ToNumber(g.H.Get(g.H.Entity, "y"));
+        Assert.That(aligned, Is.GreaterThan(0), "bottom centre on the 1080 stage");
+        g.H.Set(g.H.Entity, "y", 0);
+        g.C.Update();
+        g.Ms += 1000; g.Now += 1; g.C.Update();
+        Assert.That(g.C.IsActive, Is.True);
+        Assert.That(Rt.ToNumber(g.H.Get(g.H.Entity, "y")), Is.EqualTo(aligned), "the activation lays the notice out at the bottom again");
+    }
+
+    [Test]
     public void TheTimeLeftIsMinutesAndSecondsRedAtTenSecondsOrLess()
     {
         Assert.That(RecallScrollNotifyController.Remaining(125), Is.EqualTo("<FONT color='#ffffff'>02:05</FONT>"));

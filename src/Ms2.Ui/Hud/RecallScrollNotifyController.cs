@@ -215,11 +215,13 @@ public sealed class RecallScrollNotifyController : UiController
     }
 
     /// <summary>SetActive (@0x14129cc60): kept, then the align manager re-stacks (FUN_140bc1730): an active dialog takes the
-    /// offset under an active highlight menu and is laid out again.</summary>
+    /// offset under an active highlight menu and is laid out again. Without the manager (the highlight menu's feature off, so
+    /// the HUD never makes one) the dialog is laid out again by itself, at offset 0.</summary>
     void SetActive(bool on)
     {
         active = on;
-        AlignManager?.Restack();
+        if (AlignManager != null) AlignManager.Restack();
+        else Relayout();
     }
 
     /// <summary>
