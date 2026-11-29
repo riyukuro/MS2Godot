@@ -48,6 +48,18 @@ public partial class Player
     }
 
     /// <summary>
+    /// OnSkillUseFailed mode 6 (scenestategame.cpp:3440-3447) for the own pc: a refused state that is the current one gets
+    /// State::vfunc_7(1); for the dash that is StateMoveSkill::vfunc_7 (statemanager.cpp:682-685), vfunc_59(1): StateIdle.
+    /// Another state id, or the dash already left, changes nothing. True when the dash was ended.
+    /// </summary>
+    public bool CancelSwimDash(int state)
+    {
+        if (state != 0x1c || State != MoveState.SwimDash) return false;
+        Enter(MoveState.Idle);
+        return true;
+    }
+
+    /// <summary>
     /// One frame of StateSwimDash: vfunc_8's tests first (stateswimdash.cpp:130-163), as the other move states here, then
     /// vfunc_3's EP check and move (:111-127). True when the state was left.
     /// </summary>

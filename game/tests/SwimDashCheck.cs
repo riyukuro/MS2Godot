@@ -21,6 +21,7 @@ namespace Ms2Godot.Tests;
 /// - no move input goes to StateIdle (:155-157); off the water StateIdle (:160-162);
 /// - the EP under the level's EP at the one second check goes to StateSwim with refusal 7 (FUN_1417df6a0,
 ///   statemanager.cpp:782-803; :114-118);
+/// - the server's mode 6 refusal of 0x1c goes to StateIdle (scenestategame.cpp:3440-3447, statemanager.cpp:682-685);
 /// - a frame of the dash allocates nothing.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -191,6 +192,18 @@ public partial class SwimDashCheck : Node3D
         Where("low EP");
         Expect(pc.ClientStateId == 0x1b && events.Contains("refused 7"), $"low EP: state {pc.ClientStateId:x}, events {string.Join(", ", events)}");
         ep = 100;
+
+        // the server's refusal of the dash (OnSkillUseFailed mode 6 with state 0x1c): StateIdle, the effect stopped; a
+        // refusal of another state, or one after the dash ended, changes nothing
+        Swim();
+        Dash();
+        Steps(0.2f);
+        Expect(!pc.CancelSwimDash(0x10) && pc.ClientStateId == 0x1c, $"a refusal of state 10: state {pc.ClientStateId:x}");
+        events.Clear();
+        Expect(pc.CancelSwimDash(0x1c), "the refusal of the dash ended nothing");
+        Where("refused by the server");
+        Expect(pc.ClientStateId == 1 && events.Contains("effect stop"), $"refused by the server: state {pc.ClientStateId:x}, events {string.Join(", ", events)}");
+        Expect(!pc.CancelSwimDash(0x1c), "a second refusal after the dash ended");
 
         // off the water: StateIdle
         Swim();

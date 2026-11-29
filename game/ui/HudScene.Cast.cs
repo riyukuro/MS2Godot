@@ -1479,7 +1479,8 @@ public partial class HudScene
     /// <summary>
     /// The live session's own skill packets: the cooldowns look up the HUD's skill rows, and the own state's cancel (State::vfunc_7(1)
     /// from OnSkillCancel / OnSkillUseFailed) ends the own cast's sequence when the player is in the skill state (0x10) of the uid.
-    /// STILL-OPEN: the player has no other state ids, so mode 6's cancel of a state other than 0x10 does nothing.
+    /// Mode 6's cancel of the swim dash (0x1c) ends the dash (<see cref="Player.CancelSwimDash"/>).
+    /// STILL-OPEN: the player has no other state ids, so mode 6's cancel of a state other than 0x10 or 0x1c does nothing.
     /// </summary>
     void WatchOwnSkill()
     {
@@ -1489,6 +1490,11 @@ public partial class HudScene
         _ = hudModel?.Tables.MagicPaths;   // read now, not in the frame of the first own attack (LoadMagicPath runs at the table load)
         Action<long, int> on = (uid, state) =>
         {
+            if (state == SkillCast.SwimDashState)
+            {
+                if (player?.CancelSwimDash(state) == true) GD.Print("cast: the swim dash refused by the server");
+                return;
+            }
             if (state != 0x10 || ownCast == null || player == null || (object)player.SkillSequence != ownSequence) return;
             if (uid != 0 && uid != ownCast.CastId) return;
             GD.Print($"cast: skill {ownCast.Skill.Id} cancelled by the server");
