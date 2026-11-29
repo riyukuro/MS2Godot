@@ -134,7 +134,8 @@ public sealed class Character
     public int ImageWidth, ImageHeight;
 }
 
-public sealed record VectorPath(Rgba Color, float[] Points);
+/// <summary>A closed fill outline; <paramref name="Layer"/> is the shape layer it is in (a new style table starts one).</summary>
+public sealed record VectorPath(Rgba Color, float[] Points, int Layer = 0);
 
 public sealed record BitmapFill(int BitmapId, Matrix Matrix, bool Smooth, bool Repeat);
 

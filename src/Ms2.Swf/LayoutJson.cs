@@ -212,6 +212,15 @@ public static class LayoutJson
         return set;
     }
 
+    /// <summary>A fill outline: its colour, its shape layer (left out for the first) and its points.</summary>
+    static JsonNode PathJson(VectorPath pp)
+    {
+        var o = new JsonObject { ["fill"] = pp.Color.Hex };
+        if (pp.Layer != 0) o["layer"] = pp.Layer;
+        o["pts"] = new JsonArray(pp.Points.Select(v => (JsonNode)Math.Round(v, 2)).ToArray());
+        return o;
+    }
+
     static JsonObject Symbol(SwfMovie m, Character c, Dictionary<string, List<string>> bases = null, HashSet<string> scripted = null)
     {
         var o = new JsonObject { ["kind"] = KindName(c.Kind), ["class"] = c.ClassName,
@@ -221,7 +230,7 @@ public static class LayoutJson
         {
             case CharKind.Shape:
                 o["fill"] = c.SolidFill?.Hex;
-                if (c.Paths != null) o["paths"] = new JsonArray(c.Paths.Select(pp => (JsonNode)new JsonObject { ["fill"] = pp.Color.Hex, ["pts"] = new JsonArray(pp.Points.Select(v => (JsonNode)Math.Round(v, 2)).ToArray()) }).ToArray());
+                if (c.Paths != null) o["paths"] = new JsonArray(c.Paths.Select(pp => (JsonNode)PathJson(pp)).ToArray());
                 if (c.BitmapFills != null)
                     o["bitmaps"] = new JsonArray(c.BitmapFills.Select(b =>
                     {

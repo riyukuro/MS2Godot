@@ -1587,10 +1587,12 @@ namespace Ms2.Avm2.Flash
         }
 
         /// <summary>
-        /// A shape definition's fills: inside one of its solid fill outlines (even-odd); a bitmap-filled shape by its bounds,
-        /// which is where the movie data stores its bitmap fill area.
+        /// A shape definition's fills, as Render::HitTestFill (@0x1425fd750, sfr_gfx_06e.cpp:49-122) tests them: the
+        /// crossings of every fill outline in a shape layer are counted together, even-odd, and the point is in the shape
+        /// when one layer's count is odd, so a hole or two overlapping outlines of one layer are not filled. A bitmap-filled
+        /// shape hits by its bounds, which is where the movie data stores its bitmap fill area.
         /// </summary>
-        static bool ShapeDefHit(System.Text.Json.Nodes.JsonObject sym, double x, double y, bool shapes)
+        internal static bool ShapeDefHit(System.Text.Json.Nodes.JsonObject sym, double x, double y, bool shapes)
         {
             if (sym == null) return false;
             var b = sym["bounds"] is System.Text.Json.Nodes.JsonObject bo ? SymbolScope.Rect(bo) : RectD.None;
@@ -1598,19 +1600,21 @@ namespace Ms2.Avm2.Flash
             if (!shapes) return true;
             if (sym["bitmaps"] is System.Text.Json.Nodes.JsonArray bms && bms.Count > 0) return true;
             if (sym["paths"] is not System.Text.Json.Nodes.JsonArray ps) return false;
+            bool inside = false;
+            int layer = 0;
             for (int k = 0; k < ps.Count; k++)     // indexed: a JsonArray's enumerator is a boxed allocation (mouse path)
             {
-                if (ps[k]?["pts"] is not System.Text.Json.Nodes.JsonArray a) continue;
+                if (ps[k] is not System.Text.Json.Nodes.JsonObject po || po["pts"] is not System.Text.Json.Nodes.JsonArray a) continue;
+                int l = po["layer"] is System.Text.Json.Nodes.JsonNode ln ? (int)ln : 0;
+                if (l != layer) { if (inside) return true; layer = l; }
                 int n = a.Count / 2;
-                bool inside = false;
                 for (int i = 0, j = n - 1; i < n; j = i++)
                 {
                     double xi = (double)a[2 * i], yi = (double)a[2 * i + 1], xj = (double)a[2 * j], yj = (double)a[2 * j + 1];
                     if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
                 }
-                if (inside) return true;
             }
-            return false;
+            return inside;
         }
 
         /// <summary>

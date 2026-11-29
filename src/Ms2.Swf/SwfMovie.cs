@@ -466,15 +466,17 @@ public sealed class SwfMovie
         ReadFillStyles(r, ver, c, table);
         ReadLineStyles(r, ver, c);
         int nf = (int)r.UB(4), nl = (int)r.UB(4);
-        // vector fills: every sub path is filled with its right (else left) fill style when that is a solid colour
-        var paths = new List<VectorPath>();
+        // vector fills, one closed outline per fill style and shape layer. A shape record's edge run between two style
+        // changes carries the fill on its left (fill0) and right (fill1); an outline is the runs that have the fill on one
+        // side, a run that has it on the left taken backwards, chained end to start (SwfShapeDecoder::ReadPathInfo
+        // @0x14265d210 reads the runs, sfr_gfx_08s2.cpp:221-330; a new style table, flag 0x10, starts a new layer). A run
+        // that already closes on itself with one fill side is its own outline, point for point. Only solid fills are kept.
+        var runs = new List<(float[] Pts, int X0, int Y0, int X1, int Y1, int F0, int F1, int Layer, List<Rgba> Table)>();
         var cur = new List<float>();
-        int x = 0, y = 0, f0 = 0, f1 = 0;
+        int x = 0, y = 0, f0 = 0, f1 = 0, sx = 0, sy = 0, layer = 0;
         void Flush()
         {
-            int fill = f1 != 0 ? f1 : f0;
-            if (cur.Count >= 6 && fill > 0 && fill < table.Count && table[fill] != null)
-                paths.Add(new VectorPath(table[fill], cur.ToArray()));
+            if (cur.Count >= 4 && (f0 != 0 || f1 != 0)) runs.Add((cur.ToArray(), sx, sy, x, y, f0, f1, layer, table));
             cur.Clear();
         }
         void Pt(int px, int py) { cur.Add(px / 20f); cur.Add(py / 20f); }
@@ -482,7 +484,7 @@ public sealed class SwfMovie
         {
             if (r.UB(1) == 1)
             {
-                if (cur.Count == 0) Pt(x, y);
+                if (cur.Count == 0) { Pt(x, y); sx = x; sy = y; }
                 if (r.UB(1) == 1)       // straight edge
                 {
                     int n = (int)r.UB(4) + 2;
@@ -516,15 +518,347 @@ public sealed class SwfMovie
             if ((fl & 16) != 0)
             {
                 r.Align();
-                table = new List<Rgba> { null }; f0 = f1 = 0;
+                table = new List<Rgba> { null }; f0 = f1 = 0; layer++;
                 ReadFillStyles(r, ver, c, table);
                 ReadLineStyles(r, ver, c);
                 nf = (int)r.UB(4); nl = (int)r.UB(4);
             }
         }
         Flush();
+        var paths = new List<VectorPath>();
+        for (int i = 0; i < runs.Count;)
+        {
+            int j = i;
+            while (j < runs.Count && runs[j].Layer == runs[i].Layer) j++;
+            ShapeLayerOutlines(runs, i, j, paths);
+            i = j;
+        }
         if (paths.Count > 0) c.Paths = paths;
         if (c.BitmapFills.Count == 0) c.BitmapFills = null;
+    }
+
+    /// <summary>The outlines of one shape layer's runs [<paramref name="from"/>, <paramref name="to"/>): each fill style's runs
+    /// chained into closed loops; a run that closes on itself with the fill on one side only is kept as it is.</summary>
+    static void ShapeLayerOutlines(List<(float[] Pts, int X0, int Y0, int X1, int Y1, int F0, int F1, int Layer, List<Rgba> Table)> runs,
+        int from, int to, List<VectorPath> paths)
+    {
+        var table = runs[from].Table;
+        int layer = runs[from].Layer;
+        int first = paths.Count;
+        bool Solid(int f) => f > 0 && f < table.Count && table[f] != null;
+        var fills = new List<int>();
+        var keptLeft = new List<bool>();   // a kept run whose fill is on its fill0 side runs with the fill on its left
+        for (int i = from; i < to; i++)
+        {
+            var q = runs[i];
+            if (q.X0 == q.X1 && q.Y0 == q.Y1 && (q.F0 == 0) != (q.F1 == 0))
+            {
+                int f = q.F1 != 0 ? q.F1 : q.F0;
+                if (Solid(f) && q.Pts.Length >= 6) { paths.Add(new VectorPath(table[f], q.Pts, layer)); keptLeft.Add(q.F1 == 0); }
+                continue;
+            }
+            if (q.F1 != q.F0)
+            {
+                if (Solid(q.F1) && !fills.Contains(q.F1)) fills.Add(q.F1);
+                if (Solid(q.F0) && !fills.Contains(q.F0)) fills.Add(q.F0);
+            }
+        }
+        foreach (int f in fills)
+        {
+            // the fill's directed runs: forwards where it is on the right, backwards where it is on the left
+            var segs = new List<(float[] Pts, long A, long B)>();
+            for (int i = from; i < to; i++)
+            {
+                var q = runs[i];
+                if (q.X0 == q.X1 && q.Y0 == q.Y1 && (q.F0 == 0) != (q.F1 == 0)) continue;
+                if (q.F0 == q.F1) continue;
+                long a = Key(q.X0, q.Y0), b = Key(q.X1, q.Y1);
+                if (q.F1 == f) segs.Add((q.Pts, a, b));
+                else if (q.F0 == f) segs.Add((Reversed(q.Pts), b, a));
+            }
+            var byStart = new Dictionary<long, List<int>>();
+            for (int i = 0; i < segs.Count; i++)
+            {
+                if (!byStart.TryGetValue(segs[i].A, out var l)) byStart[segs[i].A] = l = new List<int>();
+                l.Add(i);
+            }
+            var used = new bool[segs.Count];
+            for (int s0 = 0; s0 < segs.Count; s0++)
+            {
+                if (used[s0]) continue;
+                // walk from s0, splitting a loop off whenever the walk comes back to a point it passed
+                var chain = new List<int>();
+                var at = new Dictionary<long, int> { [segs[s0].A] = 0 };
+                int sIdx = s0;
+                while (true)
+                {
+                    used[sIdx] = true; chain.Add(sIdx);
+                    long end = segs[sIdx].B;
+                    if (at.TryGetValue(end, out int k))
+                    {
+                        Emit(segs, chain, k, table[f], layer, paths);
+                        for (int m = k; m < chain.Count; m++) at.Remove(segs[chain[m]].A);
+                        chain.RemoveRange(k, chain.Count - k);
+                        if (chain.Count == 0) break;
+                        at[end] = k;
+                    }
+                    else at[end] = chain.Count;
+                    int next = -1;
+                    if (byStart.TryGetValue(end, out var l)) foreach (int c in l) if (!used[c]) { next = c; break; }
+                    if (next < 0)
+                    {
+                        // an outline that does not close: its runs are filled as they stand, closed by a straight line
+                        Emit(segs, chain, 0, table[f], layer, paths);
+                        break;
+                    }
+                    sIdx = next;
+                }
+            }
+        }
+        BridgeHoles(paths, first, keptLeft);
+        if (fills.Count > 0) DrawOrder(paths, first);
+
+        static long Key(int x, int y) => ((long)x << 32) ^ (uint)y;
+        static float[] Reversed(float[] p)
+        {
+            var o = new float[p.Length];
+            for (int i = 0; i < p.Length; i += 2) { o[p.Length - 2 - i] = p[i]; o[p.Length - 1 - i] = p[i + 1]; }
+            return o;
+        }
+        static void Emit(List<(float[] Pts, long A, long B)> segs, List<int> chain, int k, Rgba col, int layer, List<VectorPath> paths)
+        {
+            var pts = new List<float>();
+            for (int m = k; m < chain.Count; m++)
+            {
+                var p = segs[chain[m]].Pts;
+                pts.AddRange(m == k ? p : p.AsSpan(2).ToArray());
+            }
+            if (pts.Count >= 6) paths.Add(new VectorPath(col, pts.ToArray(), layer));
+        }
+    }
+
+    /// <summary>Cuts each hole of a layer's outlines [<paramref name="first"/>, end) into the smallest outline of the same
+    /// colour around it, joined by a two-way bridge. A hole is an outline with its fill on the outside: outlines run with
+    /// the fill on their right (a run that closes on itself with the fill on its fill0 side, <paramref name="keptLeft"/>,
+    /// on its left), so the fill is outside when the outline turns the other way. Every outline is drawn as one filled
+    /// polygon and a mask clips to their union, so a hole left as its own outline would be drawn filled; the bridged
+    /// outline has the same even-odd inside as the outline and its hole together, so the hit test is unchanged.</summary>
+    static void BridgeHoles(List<VectorPath> paths, int first, List<bool> keptLeft)
+    {
+        int n = paths.Count - first;
+        if (n < 2) return;
+        var box = new (float X0, float Y0, float X1, float Y1)[n];
+        var area = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            var p = paths[first + i].Points;
+            float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+            for (int k = 0; k < p.Length; k += 2)
+            {
+                x0 = Math.Min(x0, p[k]); x1 = Math.Max(x1, p[k]); y0 = Math.Min(y0, p[k + 1]); y1 = Math.Max(y1, p[k + 1]);
+            }
+            box[i] = (x0, y0, x1, y1);
+            area[i] = Area(p);
+        }
+        // the fill is inside an outline whose area is positive with the fill on its right
+        bool FillInside(int i) => (area[i] > 0) != (i < keptLeft.Count && keptLeft[i]);
+        var parent = new int[n];
+        bool any = false;
+        for (int i = 0; i < n; i++)
+        {
+            parent[i] = -1;
+            if (area[i] == 0 || FillInside(i)) continue;
+            for (int j = 0; j < n; j++)
+            {
+                if (j == i || area[j] == 0 || !FillInside(j) || paths[first + j].Color != paths[first + i].Color) continue;
+                var (a, b) = (box[i], box[j]);
+                if (a.X0 < b.X0 || a.Y0 < b.Y0 || a.X1 > b.X1 || a.Y1 > b.Y1 || Math.Abs(area[j]) <= Math.Abs(area[i])) continue;
+                if (parent[i] >= 0 && Math.Abs(area[j]) >= Math.Abs(area[parent[i]])) continue;
+                if (Inside(paths[first + i].Points, paths[first + j].Points)) parent[i] = j;
+            }
+            any |= parent[i] >= 0;
+        }
+        if (!any) return;
+        var holes = new List<int>[n];
+        for (int i = 0; i < n; i++)
+            if (parent[i] >= 0) (holes[parent[i]] ??= new List<int>()).Add(i);
+        var outp = new List<VectorPath>(n);
+        for (int i = 0; i < n; i++)
+        {
+            if (parent[i] >= 0) continue;
+            var pp = paths[first + i];
+            if (holes[i] == null) { outp.Add(pp); continue; }
+            var poly = new List<(float X, float Y)>(pp.Points.Length / 2);
+            for (int k = 0; k < pp.Points.Length; k += 2) poly.Add((pp.Points[k], pp.Points[k + 1]));
+            Open(poly);
+            var rest = new List<List<(float X, float Y)>>();
+            var left = new List<VectorPath>();
+            var src = new Dictionary<List<(float X, float Y)>, VectorPath>();
+            foreach (int h in holes[i])
+            {
+                var hp = paths[first + h].Points;
+                var hl = new List<(float X, float Y)>(hp.Length / 2);
+                for (int k = 0; k < hp.Length; k += 2) hl.Add((hp[k], hp[k + 1]));
+                Open(hl);
+                if (area[h] * area[i] > 0) hl.Reverse();   // a hole runs the other way round, so the bridged outline stays simple
+                rest.Add(hl);
+                src[hl] = paths[first + h];
+            }
+            // right-most holes first, each bridged to the nearest outline point it can see through which the game's
+            // triangulation still cuts the outline; a hole no such bridge serves stays its own outline, as before
+            if (!EarClips(poly)) { foreach (var hl in rest) left.Add(src[hl]); rest.Clear(); }
+            rest.Sort((p, q) => q.Max(v => v.X).CompareTo(p.Max(v => v.X)));
+            while (rest.Count > 0)
+            {
+                var hl = rest[0];
+                rest.RemoveAt(0);
+                int m = 0;
+                for (int k = 1; k < hl.Count; k++) if (hl[k].X > hl[m].X) m = k;
+                var mp = hl[m];
+                List<(float X, float Y)> done = null;
+                int tried = 0;
+                foreach (int c in Enumerable.Range(0, poly.Count).OrderBy(k => D2(poly[k], mp)))
+                {
+                    if (D2(poly[c], mp) != 0 && !Sees(mp, poly[c], poly, hl, rest)) continue;
+                    var joined = new List<(float X, float Y)>(poly.Count + hl.Count + 2);
+                    joined.AddRange(poly.Take(c + 1));
+                    for (int k = 0; k <= hl.Count; k++) joined.Add(hl[(m + k) % hl.Count]);
+                    joined.Add(poly[c]);
+                    joined.AddRange(poly.Skip(c + 1));
+                    if (EarClips(joined)) { done = joined; break; }
+                    if (++tried == 8) break;
+                }
+                if (done != null) poly = done;
+                else left.Add(src[hl]);
+            }
+            var flat = new float[poly.Count * 2];
+            for (int k = 0; k < poly.Count; k++) { flat[2 * k] = poly[k].X; flat[2 * k + 1] = poly[k].Y; }
+            outp.Add(left.Count == holes[i].Count ? pp : new VectorPath(pp.Color, flat, pp.Layer));
+            outp.AddRange(left);
+        }
+        paths.RemoveRange(first, n);
+        paths.AddRange(outp);
+
+        // Godot's polygon triangulation (core/math/triangulate.cpp, Geometry2D.TriangulatePolygon, which DrawColoredPolygon
+        // and the mask outline use): ear clipping with a strict pass, then a relaxed one that allows flat ears and points
+        // on an ear's edge; false where it gives up, so the outline would not be drawn
+        static bool EarClips(List<(float X, float Y)> q)
+        {
+            int n = q.Count;
+            if (n < 3) return false;
+            float a2 = 0;
+            for (int p = n - 1, k = 0; k < n; p = k++) a2 += q[p].X * q[k].Y - q[k].X * q[p].Y;
+            var v = new int[n];
+            for (int k = 0; k < n; k++) v[k] = a2 > 0 ? k : n - 1 - k;
+            bool relaxed = false;
+            int nv = n, count = 2 * nv;
+            for (int w0 = nv - 1; nv > 2;)
+            {
+                if (0 >= count--)
+                {
+                    if (relaxed) return false;
+                    count = 2 * nv; relaxed = true;
+                }
+                int u = w0; if (nv <= u) u = 0;
+                w0 = u + 1; if (nv <= w0) w0 = 0;
+                int w = w0 + 1; if (nv <= w) w = 0;
+                if (!Snip(q, u, w0, w, nv, v, relaxed)) continue;
+                Array.Copy(v, w0 + 1, v, w0, nv - w0 - 1);
+                nv--; count = 2 * nv;
+            }
+            return true;
+        }
+        static bool Snip(List<(float X, float Y)> q, int u, int v, int w, int n, int[] idx, bool relaxed)
+        {
+            var (a, b, c) = (q[idx[u]], q[idx[v]], q[idx[w]]);
+            float threshold = relaxed ? -1e-5f : 1e-5f;
+            if (threshold > (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X)) return false;
+            float ax = c.X - b.X, ay = c.Y - b.Y, bx = a.X - c.X, by = a.Y - c.Y, cx = b.X - a.X, cy = b.Y - a.Y;
+            for (int p = 0; p < n; p++)
+            {
+                if (p == u || p == v || p == w) continue;
+                var pt = q[idx[p]];
+                float ab = ax * (pt.Y - b.Y) - ay * (pt.X - b.X), ca = cx * (pt.Y - a.Y) - cy * (pt.X - a.X), bc = bx * (pt.Y - c.Y) - by * (pt.X - c.X);
+                if (relaxed ? ab > 0 && bc > 0 && ca > 0 : ab >= 0 && bc >= 0 && ca >= 0) return false;
+            }
+            return true;
+        }
+        // a written-out closing point would sit next to the bridge as an edge of no length, which the triangulation rejects
+        static void Open(List<(float X, float Y)> q) { if (q.Count > 3 && q[0] == q[^1]) q.RemoveAt(q.Count - 1); }
+        static double D2((float X, float Y) a, (float X, float Y) b) => (double)(a.X - b.X) * (a.X - b.X) + (double)(a.Y - b.Y) * (a.Y - b.Y);
+        // a point of p that is not a point of q decides whether p lies inside q (same-colour outlines do not cross)
+        static bool Inside(float[] p, float[] q)
+        {
+            var qs = new HashSet<(float, float)>();
+            for (int k = 0; k < q.Length; k += 2) qs.Add((q[k], q[k + 1]));
+            for (int k = 0; k < p.Length; k += 2)
+                if (!qs.Contains((p[k], p[k + 1]))) return InPoly(p[k], p[k + 1], q);
+            return false;
+        }
+        static bool InPoly(double x, double y, IReadOnlyList<float> q)
+        {
+            bool c = false;
+            for (int i = 0, j = q.Count - 2; i < q.Count; j = i, i += 2)
+                if ((q[i + 1] > y) != (q[j + 1] > y) && x < (q[j] - q[i]) * (y - q[i + 1]) / (q[j + 1] - q[i + 1]) + q[i]) c = !c;
+            return c;
+        }
+        static bool InList(double x, double y, List<(float X, float Y)> q)
+        {
+            bool c = false;
+            for (int i = 0, j = q.Count - 1; i < q.Count; j = i++)
+                if ((q[i].Y > y) != (q[j].Y > y) && x < (q[j].X - q[i].X) * (y - q[i].Y) / (q[j].Y - q[i].Y) + q[i].X) c = !c;
+            return c;
+        }
+        static double Cross((float X, float Y) o, (float X, float Y) a, (float X, float Y) b) =>
+            (double)(a.X - o.X) * (b.Y - o.Y) - (double)(a.Y - o.Y) * (b.X - o.X);
+        static bool Crosses((float X, float Y) a, (float X, float Y) b, List<(float X, float Y)> q)
+        {
+            for (int i = 0, j = q.Count - 1; i < q.Count; j = i++)
+            {
+                double d1 = Cross(a, b, q[j]), d2 = Cross(a, b, q[i]), d3 = Cross(q[j], q[i], a), d4 = Cross(q[j], q[i], b);
+                if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+            }
+            return false;
+        }
+        // the bridge from hole point a to outline point b crosses no edge and runs through the filled part
+        static bool Sees((float X, float Y) a, (float X, float Y) b, List<(float X, float Y)> poly, List<(float X, float Y)> hole,
+            List<List<(float X, float Y)>> rest)
+        {
+            if (Crosses(a, b, poly) || Crosses(a, b, hole)) return false;
+            foreach (var r in rest) if (Crosses(a, b, r)) return false;
+            double mx = (a.X + (double)b.X) / 2, my = (a.Y + (double)b.Y) / 2;
+            if (!InList(mx, my, poly) || InList(mx, my, hole)) return false;
+            foreach (var r in rest) if (InList(mx, my, r)) return false;
+            return true;
+        }
+    }
+
+    static double Area(float[] p)
+    {
+        double a = 0;
+        for (int i = 0, j = p.Length - 2; i < p.Length; j = i, i += 2) a += (double)p[j] * p[i + 1] - (double)p[i] * p[j + 1];
+        return a / 2;
+    }
+
+    /// <summary>Puts a layer's outlines [<paramref name="first"/>, end) in drawing order, larger first: each outline is drawn
+    /// as a filled polygon, so a fill that lies in another fill's hole is drawn over it; of two equal ones the hole goes
+    /// first (a hole runs the other way round from its fill's largest outline). The hit test does not depend on the order.</summary>
+    static void DrawOrder(List<VectorPath> paths, int first)
+    {
+        var outer = new Dictionary<Rgba, double>();
+        var keyed = new List<(VectorPath P, double Abs, bool Hole, int Index)>();
+        for (int i = first; i < paths.Count; i++)
+        {
+            double a = Area(paths[i].Points);
+            if (!outer.TryGetValue(paths[i].Color, out var o) || Math.Abs(a) > Math.Abs(o)) outer[paths[i].Color] = a;
+        }
+        for (int i = first; i < paths.Count; i++)
+        {
+            double a = Area(paths[i].Points);
+            keyed.Add((paths[i], Math.Abs(a), a * outer[paths[i].Color] < 0, i));
+        }
+        keyed.Sort((p, q) => p.Abs != q.Abs ? q.Abs.CompareTo(p.Abs) : p.Hole != q.Hole ? (p.Hole ? -1 : 1) : p.Index.CompareTo(q.Index));
+        for (int i = 0; i < keyed.Count; i++) paths[first + i] = keyed[i].P;
     }
 
     void ReadFillStyles(SwfReader r, int ver, Character c, List<Rgba> table = null)
