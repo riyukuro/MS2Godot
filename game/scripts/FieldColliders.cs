@@ -73,8 +73,11 @@ public sealed partial class FieldBody : GodotObject
 /// <summary>
 /// The field's static collider bodies (<see cref="FieldBody"/>), held under the field's Colliders node: the bodies are made
 /// with the field build, enter the world's physics space with this node (at its global transform; a shape's transform is
-/// relative to it, as a CollisionShape3D's was to a body at the Colliders origin) and leave it with the node. Freeing the
-/// node frees every body and its object. The shapes are held here while the bodies use them.
+/// relative to it, as a CollisionShape3D's was to a body at the Colliders origin) and leave it with the node. As a
+/// StaticBody3D's default disable mode (Remove), the bodies are out of the space while the node is disabled (the field
+/// loads with its process mode Disabled) and enter it when the node is enabled again. The transform is taken on enter:
+/// the node is not moved after that. Freeing the node frees every body and its object. The shapes are held here while
+/// the bodies use them.
 /// </summary>
 public sealed partial class FieldBodies : Node3D
 {
@@ -92,7 +95,7 @@ public sealed partial class FieldBodies : Node3D
         var b = new FieldBody(layer, mask, group);
         Live++;
         bodies.Add(b);
-        if (IsInsideTree()) Place(b);
+        if (IsInsideTree() && Enabled()) Place(b);
         return b;
     }
 
@@ -109,18 +112,35 @@ public sealed partial class FieldBodies : Node3D
         PhysicsServer3D.BodySetSpace(b.Rid, GetWorld3D().Space);
     }
 
-    public override void _EnterTree()
-    {
-        foreach (var b in bodies) Place(b);
-    }
-
-    public override void _ExitTree()
+    void Unplace()
     {
         foreach (var b in bodies) PhysicsServer3D.BodySetSpace(b.Rid, default);
     }
 
+    /// <summary>Node::_is_enabled: the process owner (this node or the nearest ancestor not on Inherit) is not Disabled.</summary>
+    bool Enabled()
+    {
+        for (Node n = this; n != null; n = n.GetParent())
+        {
+            var mode = n.ProcessMode;
+            if (mode == ProcessModeEnum.Disabled) return false;
+            if (mode != ProcessModeEnum.Inherit) return true;
+        }
+        return true;
+    }
+
+    public override void _EnterTree()
+    {
+        if (!Enabled()) return;
+        foreach (var b in bodies) Place(b);
+    }
+
+    public override void _ExitTree() => Unplace();
+
     public override void _Notification(int what)
     {
+        if (what == NotificationDisabled) { Unplace(); return; }
+        if (what == NotificationEnabled) { if (IsInsideTree()) foreach (var b in bodies) Place(b); return; }
         if (what != NotificationPredelete) return;
         foreach (var b in bodies) { b.Release(); b.Free(); }
         bodies.Clear();
