@@ -7,6 +7,13 @@
     <RollForward>Major</RollForward>
   </PropertyGroup>
   <ItemGroup>
+    <!-- One run reads both data sets with fixtures side by side. The GC let dead pack and model buffers pile up: the process passed
+         6.3-6.6 GB while a forced full collection at 4 GB left ~230 MB live and dropped it to 1.8 GB. A 5 GB hard limit makes it
+         collect before that: peak 4.9 GB, the same 1017 tests pass. Raise it if the tests need more than ~4 GB live at once
+         (it then fails with an OutOfMemoryException, not a kill). -->
+    <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="5368709120" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="../Shared/ExclusiveFixtures.cs" Link="ExclusiveFixtures.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="NUnit" Version="3.14.0" />
