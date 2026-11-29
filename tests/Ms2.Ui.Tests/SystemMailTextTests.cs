@@ -50,7 +50,7 @@ public class SystemMailTextTests
     {
         var packs = TestData.Packs(RcGap.KmsData());
         var kr = GameStrings.Parse(packs.Read("Xml", "string/kr/systemmailcontentkr.xml")).Root!.Elements("mail").Last(e => (string)e.Attribute("id") == CreationMail.ToString());
-        foreach (var lang in new[] { "en", "de", "kr" })
+        foreach (var lang in new[] { "en", "de", "pt", "kr" })
         {
             var m = Load(packs, lang).GetMail(CreationMail);
             Assert.That(m, Is.Not.Null, lang);

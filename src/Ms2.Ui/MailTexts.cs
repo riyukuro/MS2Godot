@@ -40,7 +40,9 @@ public sealed class MailTexts
     /// its file the same way and a later language fills what an earlier one lacks: an id it does not have, and a field that
     /// is an untranslated marker (GameStrings.IsUntranslated) where the later language has real text, the rule
     /// GameStrings.Table follows for the other string tables. The en and de folders' systemMailContentKR.xml hold only
-    /// "SYSTEMMAILCONTENTKR_&lt;id&gt;_SENDER"-style markers; the kr folder holds the text. An empty field is kept.
+    /// "SYSTEMMAILCONTENTKR_&lt;id&gt;_SENDER"-style markers; the kr folder holds the text. An empty field is filled the same
+    /// way: the KMS2 data's pt folder holds systemMailContentKR.xml (359 rows) and systemMailContentCN.xml (31) with every
+    /// sender, subject and content empty, the creation mail among them. A field empty in every language stays empty.
     /// </summary>
     public static MailTexts Load(PackSet packs, string[] languages, string locale, Func<string, string> objectWords)
     {
@@ -70,7 +72,8 @@ public sealed class MailTexts
     }
 
     static string Fill(string had, string later) =>
-        Ms2.Formats.World.GameStrings.IsUntranslated(had) && !Ms2.Formats.World.GameStrings.IsUntranslated(later) && later.Length > 0
+        (had.Length == 0 || Ms2.Formats.World.GameStrings.IsUntranslated(had)) && later.Length > 0
+        && !Ms2.Formats.World.GameStrings.IsUntranslated(later)
             ? later : had;
 
     /// <summary>An empty set (no template), for tests and a missing file.</summary>
