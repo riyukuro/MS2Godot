@@ -320,15 +320,34 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     static Node musicVoices;
     static Node MusicVoices => musicVoices != null && IsInstanceValid(musicVoices) && musicVoices.IsInsideTree() ? musicVoices : null;
 
+    /// <summary>
+    /// The leave's half of the hand-over at once, while this audio is still in the tree, for the scene changes where the next
+    /// audio opens before this one leaves or where no field follows at once. The login screen's audio is one of them: the
+    /// client's music has one owner on the routes to and from the login screen too. CSceneStateLogin::OnEnter's
+    /// WorldService::LoadMap(1) (scenestatelogin.cpp:92, worldservice_1.cpp:3309-3313) and the select map's LoadMap both
+    /// reach FUN_141bc7b80 (worldservice_1.cpp:3368, :4852-4873), and that calls CSoundEventMgr::PlayMusic
+    /// (@0x14177c100, soundeventmgr.cpp:1151-1203) on the singleton. PlayMusic prompts a cue only when it is another one, so
+    /// the music crossfades into a different cue and goes on through the same one; it is never cut and started from 0.
+    /// GameFlow calls this on the scene's audio before the login audio opens (select or a field -> login), and on the login
+    /// audio before the select scene's field opens (login -> select). The voices then wait under <see cref="MusicVoices"/>
+    /// for the next audio's <see cref="AdoptMusic"/>, as at a field change.
+    /// </summary>
+    public void HandOverMusic()
+    {
+        if (IsInsideTree()) CarryMusic();
+    }
+
     /// <summary>The leave's half of the hand-over (<see cref="CarriedMusic"/>), from <see cref="_ExitTree"/>. The music stays
     /// here when nothing plays, when a segment is still decoding (its steps come back to this field's audio), or when
     /// there is no voice node (the quit: the root's children leave last-first).</summary>
     void CarryMusic()
     {
-        // a newer audio already holds the music (the login screen's opens before the old scene leaves, GameFlow.Go):
-        // this field's voices free with it, else they would go on under the voice node beside the new cue
+        // a newer audio already holds the music (the login screen's opens before the old scene leaves, GameFlow.Go, and
+        // HandOverMusic left the voices here: a decode was running): this field's voices free with it, else they would go
+        // on under the voice node beside the new cue
         if (Instance != this) return;
-        // the players left the tree before this node: Godot pauses a player that leaves (StreamPaused), so Playing is false
+        // the players left the tree before this node: Godot pauses a player that leaves (StreamPaused), so Playing is false.
+        // From HandOverMusic they are still in the tree and playing.
         bool held = false;
         foreach (var p in musicPlayers)
             if (p != null && IsInstanceValid(p) && (p.Playing || p.StreamPaused)) held = true;
@@ -350,7 +369,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             CueSegments = cueSegments, OutgoingSegments = outgoingSegments, OutgoingGeneration = outgoingGeneration,
             ActiveSegment = activeSegment, BgmName = bgmName, BgmCue = BgmCue, GateHold = gateHold,
         };
-        // the players left the tree with this node (paused, at their position); under the voice node they play on
+        // the players left the tree with this node (paused, at their position), or leave it here (HandOverMusic); under the
+        // voice node they play on from that position
         foreach (var p in musicPlayers)
         {
             if (p == null || !IsInstanceValid(p)) continue;
@@ -577,11 +597,19 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// </summary>
     public bool PlayBgm(int cue, int paramId = 0, float paramValue = 0f, uint priority = MusicController.DefaultPriority, bool force = false)
     {
-        if (library == null || MusicState == null || cue == 0) return false;
+        if (library == null || MusicState == null) return false;
+        if (cue == 0)
+        {
+            // FUN_141bc7b80 calls PlayMusic only when the map has a bgm (worldservice_1.cpp:4866): the cue playing goes on
+            if (MusicPlaying) GD.Print($"audio: bgm cue {BgmCue} goes on: the map has no bgm ({bgmName}, at {MusicPosition:F2} s)");
+            return false;
+        }
         if (!MusicState.PlayMusic(cue, 0f, priority, force))
         {
             if (library.Fev.GetMusicCue(cue) == null)
                 GD.PushWarning($"audio: music cue {cue} not found in MS2Sound.fev");
+            else if (MusicPlaying && BgmCue == cue)
+                GD.Print($"audio: bgm cue {cue} goes on: the same cue ({bgmName}, at {MusicPosition:F2} s)");
             // When a new FieldAudio node attaches after a scene reload on the same cue, resume playback on this node
             // without pushing a duplicate history entry.
             if (!MusicPlaying && MusicState.IsPlaying && MusicState.CurrentCueId == cue)
@@ -1045,6 +1073,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         // CSoundEventMgr OnMusicCallback (@0x14177caf0, soundeventmgr.cpp:1369): fires on segment start, toggling param 5 (0 <-> 10).
         MusicState.OnSegmentStarted();
         var player = musicPlayers[inSlot];
+        // an audio that handed its voices over (HandOverMusic) and has not left yet has no players: the music is the next audio's
+        if (player == null || !IsInstanceValid(player)) return;
         Unchain(inSlot);
         slotGeneration[inSlot]++;
         slotSegment[inSlot] = seg;

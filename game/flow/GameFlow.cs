@@ -162,7 +162,8 @@ public partial class GameFlow : Node
         Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, "");
     }
 
-    static int SceneIdFor(State state) => state switch
+    /// <summary>GFxSceneService::GetSceneId of the scene a state shows.</summary>
+    public static int SceneIdFor(State state) => state switch
     {
         State.Launcher => Ms2.Ui.Hud.QuitFlow.LauncherSceneId,
         State.Login => Ms2.Ui.Hud.QuitFlow.LoginSceneId,
@@ -250,12 +251,17 @@ public partial class GameFlow : Node
             ModelBuilder.DropUi();   // logout or character select: the kept look is of this character
             Ms2.Ui.Hud.SceneChange.GameSceneLeft();   // CSceneStateGame::OnLeave (scenestategame.cpp:1318): CloseClosableDialogs closes the boxes
         }
-        if (next != State.Login) StopLoginAudio();
+        // the login audio's music goes on into the next scene's audio (FieldAudio.HandOverMusic); only the launcher, which is
+        // not a client scene and loads no map, stops it
+        if (next != State.Login) StopLoginAudio(handOver: next != State.Launcher);
         Current = next;
         switch (next)
         {
             case State.Launcher: Change(LauncherScene); break;
             case State.Login:
+                // the music the scene's audio holds (the select map's, a field's) goes on into the login audio, which opens
+                // before the old scene leaves: PlayMusic then crossfades to the login cue or goes on with the same cue
+                if (FieldAudio.Instance is { } held && IsInstanceValid(held) && held != loginAudio) held.HandOverMusic();
                 StartLoginBgBgm();
                 Change(LoginScene);
                 break;
@@ -314,12 +320,16 @@ public partial class GameFlow : Node
         catch (Exception ex) { GD.PushWarning("flow login bgm: " + ex.Message); }
     }
 
-    void StopLoginAudio()
+    /// <summary>Frees the login screen's audio. With <paramref name="handOver"/> its music goes on into the next scene's
+    /// audio first (<see cref="FieldAudio.HandOverMusic"/>: login -> select, where the select map's LoadMap reaches the same
+    /// PlayMusic, worldservice_1.cpp:3368, :4852-4873); else it stops (the launcher, the exit).</summary>
+    void StopLoginAudio(bool handOver = false)
     {
         if (loginAudio == null) return;
         if (IsInstanceValid(loginAudio))
         {
-            loginAudio.StopMusic();
+            if (handOver) loginAudio.HandOverMusic();
+            else loginAudio.StopMusic();
             loginAudio.QueueFree();
         }
         loginAudio = null;
