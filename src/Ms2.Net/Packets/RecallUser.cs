@@ -14,14 +14,23 @@ public abstract record RecallUserPacket {
     public const byte InviteMode = 4, ProgressMode = 5, RecalledMode = 6, FailureMode = 7;
 
     /// <summary>Mode 4: <paramref name="InviteId"/> is the id the answer sends back (DAT_143ab2904).</summary>
-    public sealed record Invite(byte Type, string Name, int InviteId) : RecallUserPacket;
+    public sealed record Invite(byte Type, string Name, int InviteId) : RecallUserPacket {
+        /// <summary>The log text leaves the caller's name out: another player's name does not go into the game log.</summary>
+        public override string ToString() => $"Invite {{ Type = {Type}, InviteId = {InviteId} }}";
+    }
     /// <summary>Mode 5: result 0 or 2 is s_recall_user_notify_recall (0x8fb), 1 or 3 s_recall_user_notify_confirm_recall (0x8fc);
     /// another result shows nothing.</summary>
-    public sealed record Progress(string Name, byte Result) : RecallUserPacket;
+    public sealed record Progress(string Name, byte Result) : RecallUserPacket {
+        public override string ToString() => $"Progress {{ Result = {Result} }}";
+    }
     /// <summary>Mode 6: s_recall_user_notify_recalled (0x8fd) with the caller's name.</summary>
-    public sealed record Recalled(string Name) : RecallUserPacket;
+    public sealed record Recalled(string Name) : RecallUserPacket {
+        public override string ToString() => "Recalled";
+    }
     /// <summary>Mode 7: result 2 is 0x8ff, 4 is 0x901, 6 is 0x8fe, any other 0x900.</summary>
-    public sealed record Failure(string Name, byte Result) : RecallUserPacket;
+    public sealed record Failure(string Name, byte Result) : RecallUserPacket {
+        public override string ToString() => $"Failure {{ Result = {Result} }}";
+    }
     /// <summary>A mode the client does not handle; nothing of it is read.</summary>
     public sealed record Other(byte Mode) : RecallUserPacket;
 

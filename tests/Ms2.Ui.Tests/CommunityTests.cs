@@ -346,4 +346,12 @@ public class CommunityTests
         Assert.That(q.OnKey(false, true), Is.True);
         Assert.That(q.OnKey(false, false), Is.False);
     }
+
+    [TestCase(7L, 8)]
+    [TestCase(123456789012L, 7)]
+    public void TheHomeVisitLogLineHasTheIdAndNotTheName(long id, int kind)
+    {
+        string line = Ms2.Ui.Hud.CommunityController.HomeVisitLogLine(id, kind);
+        Assert.That(line, Does.Contain(id.ToString()).And.Contain("kind " + kind));
+    }
 }

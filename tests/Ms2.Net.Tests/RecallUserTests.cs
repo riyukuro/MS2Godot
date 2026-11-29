@@ -53,6 +53,20 @@ public class RecallUserTests
     }
 
     [Test]
+    public void TheLogTextHasTheModeAndIdButNotThePlayersName()
+    {
+        RecallUserPacket[] all =
+        {
+            new RecallUserPacket.Invite(9, "Zoltan", 0x1234), new RecallUserPacket.Progress("Zoltan", 1),
+            new RecallUserPacket.Recalled("Zoltan"), new RecallUserPacket.Failure("Zoltan", 4),
+        };
+        foreach (var p in all) Assert.That(p.ToString(), Does.Not.Contain("Zoltan"), p.GetType().Name);
+        Assert.That(all[0].ToString(), Does.Contain("4660"));
+        Assert.That(all[1].ToString(), Does.Contain("Result = 1"));
+        Assert.That(all[3].ToString(), Does.Contain("Result = 4"));
+    }
+
+    [Test]
     public void AnotherModeReadsNothing()
     {
         var r = new ByteReader(new byte[] { 3, 1, 2, 3 });

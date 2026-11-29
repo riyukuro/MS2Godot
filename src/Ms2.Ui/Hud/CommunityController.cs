@@ -83,6 +83,8 @@ public sealed class CommunityController : UiController, IMessageBoxListener
     /// <summary>onHomeVisit: FUN_1418fd330(id) and the box FUN_1418fde20(0, id, kind, name) with OnHomeVisitConfirm
     /// (kind 7 a friend, 8 a player nearby). STILL-OPEN.</summary>
     public event Action<long, int, string> HomeVisitRequested;
+    /// <summary>The game log's line for a home visit request: the id and the kind, never the player's name.</summary>
+    public static string HomeVisitLogLine(long id, int kind) => $"community: home visit {id} (kind {kind}, not in this HUD)";
     /// <summary>OnVIPGMClick: FindWebBrowser(0x4e6a)->Navigate(the constant at +0x8838, true). STILL-OPEN.</summary>
     public event Action VipPageRequested;
     /// <summary>OnEditBanMemo on tab 4: HomeBlockManager FUN_140a47c80(id, memo). STILL-OPEN.</summary>
