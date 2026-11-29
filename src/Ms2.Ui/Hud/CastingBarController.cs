@@ -47,7 +47,7 @@ public sealed class CastingBarController : UiController
     public override string Movie => "uicastingbar";
     protected override string EntityMethod => "startCasting";
     protected override bool IsDialog => false;              // a UIHeadUpDisplay
-    public override int LoadLayer => CommonDepth.Damage;    // m_2c = 8 in the UIHeadUpDisplay ctor (uiheadupdisplay.cpp:33)
+    public override int LoadLayer => CommonDepth.HeadUpDisplay; // m_2c = 0x1f in the UICastingBar ctor (uicameraeditdialog.cpp:908), over the UIHeadUpDisplay 8
     /// <summary>m_58 = 0 in the UICastingBar ctor (uicameraeditdialog.cpp:907): hidden at load (vfunc_8(m_58)).</summary>
     public override bool VisibleOnLoad => false;
     public override string TypeName => "CastingBar";        // GetTypeName (@0x1418e1100)

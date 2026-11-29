@@ -21,6 +21,7 @@ public sealed class CharacterCreateSelectController : UiController
 
     /// <summary>The constructor calls SetTweenEnabled(0): no startOpen on load; initData plays the movie's own popup.</summary>
     protected override bool IsDialog => false;
+    public override int LoadLayer => CommonDepth.Dialog;    // a UIDialog whose ctor keeps m_2c 25 (uidialog.cpp:202)
 
     /// <summary>m_jobs: the tabs in the display row's order.</summary>
     public readonly List<Job> Jobs = new();

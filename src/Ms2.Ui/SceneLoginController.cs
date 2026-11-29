@@ -18,6 +18,7 @@ public sealed class SceneLoginController : UiController
     public override string Movie => "uiscenelogin";
     protected override string EntityMethod => "showButtonsAndAlign";
     protected override bool IsDialog => false;
+    public override int LoadLayer => CommonDepth.Scene;     // a UISceneEntity (uiscenelogin.h:57): its ctor sets m_2c 0xc (uisceneentity.cpp:31)
 
     /// <summary>CFeatureManager::IsFeatureEnabled by id; feature 0xd8 (MushKingRoyaleModeSelect) shows the Prev button.</summary>
     public Func<int, bool> IsFeatureEnabled = _ => false;

@@ -19,6 +19,7 @@ public sealed class LoginDialogController : UiController
     /// (uilogindialog.cpp:166-174). The movie's own timeline plays its "popup" label.
     /// </summary>
     protected override bool IsDialog => false;
+    public override int LoadLayer => CommonDepth.Dialog;    // a UIDialog whose ctor keeps m_2c 25 (uidialog.cpp:202)
 
     /// <summary>The id initData gets: DAT_143af37a0 (an id given at start-up), else GameOption's saved id.</summary>
     public string SavedId = "";

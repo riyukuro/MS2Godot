@@ -19,6 +19,7 @@ public sealed class CharacterCreateController : UiController
 
     /// <summary>The constructor leaves the tween off (UIDialog m_c4 stays 0): no startOpen; the movie's popup opens it.</summary>
     protected override bool IsDialog => false;
+    public override int LoadLayer => CommonDepth.Dialog;    // a UIDialog whose ctor keeps m_2c 25 (uidialog.cpp:202)
 
     const int Categories = 7;
     // m_nState: 0 closed, 1 input, 3 request sent, 4 closing after the create

@@ -31,6 +31,7 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     /// movie's own popup.
     /// </summary>
     protected override bool IsDialog => false;
+    public override int LoadLayer => CommonDepth.Dialog;    // a UIDialog whose ctor keeps m_2c 25 (uidialog.cpp:202)
 
     /// <summary>m_1a8: the characters, in list order.</summary>
     public readonly List<LobbyCharacterRow> Characters = new();

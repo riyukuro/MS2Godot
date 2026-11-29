@@ -42,15 +42,17 @@ public class LoadLayerTests
         (typeof(SidePopupTalkController), CommonDepth.PopupDialog),         // uisidepopuptalk_1.cpp:63
         (typeof(SmartPushStripController), CommonDepth.LowerBuiltinDialog), // uismartpush.cpp:78
         (typeof(MessageBoxController), CommonDepth.Dialog),                 // uimessagebox.cpp:374
-        (typeof(CastingBarController), CommonDepth.Damage),                 // a UIHeadUpDisplay (uiheadupdisplay.cpp:33)
+        (typeof(CastingBarController), CommonDepth.HeadUpDisplay),          // the UICastingBar ctor sets 0x1f (uicameraeditdialog.cpp:908)
         (typeof(LoadingProgressController), CommonDepth.ClearScreen),       // uiloadingprogress.cpp:63
         (typeof(MouseCursorController), -1),                                // its own movie (gfxmanager.cpp:1151)
         (typeof(TooltipController), -1),                                    // its own movie (gfxmanager.cpp:1133)
         (typeof(InventoryController), CommonDepth.Dialog),                  // a UIDialog (uidialog.cpp:202)
         (typeof(CommunityPopupController), CommonDepth.Damage),             // a UIHeadUpDisplay (uiheadupdisplay.cpp:33)
-        (typeof(ChangeJobEffectController), CommonDepth.Dialog),            // a UIDialog with no window frame (uidialog.cpp:202)
-        (typeof(SceneLoginController), CommonDepth.Default),                // the UISwfEntity ctor's m_2c (uiswfentity.cpp:39)
-        (typeof(CharacterListController), CommonDepth.Default),
+        (typeof(ChangeJobEffectController), CommonDepth.Damage),            // a UIHeadUpDisplay (uichangejobeffect.h:14, uiheadupdisplay.cpp:33)
+        (typeof(SceneLoginController), CommonDepth.Scene),                  // a UISceneEntity: its ctor sets 0xc (uisceneentity.cpp:31)
+        (typeof(CharacterListController), CommonDepth.Dialog),              // UIDialogs (uidialog.cpp:202) the port runs without the dialog frame
+        (typeof(CharacterCreateSelectController), CommonDepth.Dialog),
+        (typeof(LoginDialogController), CommonDepth.Dialog),
     };
 
     [Test]
