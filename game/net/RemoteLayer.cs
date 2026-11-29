@@ -1109,6 +1109,7 @@ public sealed partial class RemoteLayer : Node3D
                     if (!users.TryGetValue(ud.ObjectId, out var du)) break;
                     if (ud.Flag) du.Death.Revival.Flag = true;
                     if (du.Pc.States.Die(du.HpCur)) du.Death.Revival.Died();
+                    SyncTargetBar(du);   // the target bar reads PCBase's death live; ours is a copy
                     break;
                 case UserRevivalEvent rv:
                     // OnRevival (scenestategame.cpp:7387-7409): FUN_141661ba0(flag), FUN_14166ce50(0); the 0x18 state is the own
@@ -1116,6 +1117,7 @@ public sealed partial class RemoteLayer : Node3D
                     if (!users.TryGetValue(rv.ObjectId, out var vu)) break;
                     vu.Death.Revival.Flag = rv.Flag != 0;
                     vu.Pc.States.SetDead(false);
+                    SyncTargetBar(vu);
                     StartInvincible(vu);
                     break;
                 case UserRevivalConfirmEvent rc:
