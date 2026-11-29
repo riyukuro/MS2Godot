@@ -145,10 +145,9 @@ public class EventWidgetTests
         Assert.That(w.Data(), Is.Not.Null);
         Assert.That(w.OnCallback("onClickReward", Array.Empty<object>()), Is.True);
         Assert.That(sent, Is.EqualTo(new[] { 70000001 }));
-        // the quest is rewarded: the widget moves on to the next one and claims that
+        // with the earlier quests rewarded, the data the widget builds (vfunc_85) moves m_198 on and the click claims that
         w = LevelUp(model, 17, 10, 70000001, 70000002);
         w.SendGuideReward += sent.Add;
-        w.OnQuestUpdated(70000002);
         w.Data();
         w.OnCallback("onClickReward", Array.Empty<object>());
         Assert.That(sent, Is.EqualTo(new[] { 70000001, 70000003 }));

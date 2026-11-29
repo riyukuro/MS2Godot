@@ -2424,7 +2424,7 @@ public partial class HudScene : Node, IUiStageHost
             eventWidgets.Add(m);
             ui.AddChild(m);
         }
-        if (eventWidgets.Count != 0) WatchGuideQuests();
+        WatchGuideQuests();     // the guide window is a quest listener of its own (vfunc_o178_8 @0x140f84f30), widget open or not
     }
 
     Action unwatchEventWidgets;
@@ -2432,6 +2432,7 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>
     /// A quest update of the level guide quest the open panels show: the level-up package widget and the level-up guide
     /// window both read it (vfunc_o178_8 @0x140c59740 and @0x140f84f30), so the claim's reply (the quest rewarded) moves both.
+    /// Each is its own quest listener in the client, so the guide window gets updates also when no widget opened.
     /// </summary>
     void WatchGuideQuests()
     {
@@ -2439,8 +2440,9 @@ public partial class HudScene : Node, IUiStageHost
         Action<int> onQuest = id =>
         {
             if (id == 0) return;
-            foreach (var m in eventWidgets.ToArray())
-                if (m.Host.Controller is Ms2.Ui.Hud.LevelUpPackageWidgetController w) w.OnQuestUpdated(id);
+            // by index from the end: an update with no quest left closes the widget, whose unload takes it out of the list
+            for (int i = eventWidgets.Count - 1; i >= 0; i--)
+                if (i < eventWidgets.Count && eventWidgets[i].Host.Controller is Ms2.Ui.Hud.LevelUpPackageWidgetController w) w.OnQuestUpdated(id);
             levelUpGuide?.OnQuestUpdated(id);
         };
         live.Quests.Changed += onQuest;
