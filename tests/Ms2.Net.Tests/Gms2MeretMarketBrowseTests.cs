@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Net.Tests;
 
 /// <summary>GMS2 MeretMarket browse answers (Inbound 0x6E): every recorded packet of each mode the client handles reads whole.
-/// STILL-OPEN: mode 0x65 (home page, 7 identical recordings of 955 bytes: the four products read at fixed offsets but the 4 bytes before them and the 8 after are not explained by the client's layout), and with no recording, not read: modes 0x0e, 0x12, 0x14, 0x17-0x1a, 0x1c, 0x1f, 0x22, 0x6e, 0x72 and error 0x00; mode 201 has no client handler.</summary>
+/// STILL-OPEN: mode 0x65 (home page, 7 identical recordings of 955 bytes: the four products read at fixed offsets but the 4 bytes before them and the 8 after are not explained by the client's layout). The modes with no recording (0x0e, 0x12-0x14, 0x17-0x1a, 0x1c, 0x1f, 0x20-0x22, 0x6e, 0x72 and error 0x00) are read from the client's layout in MeretMarketAllModesTests; mode 201 has no client handler.</summary>
 public class Gms2MeretMarketBrowseTests {
     [TestCase(0x66)] [TestCase(0x67)] [TestCase(0x0b)] [TestCase(0x0c)] [TestCase(0x0d)]
     [TestCase(0x15)] [TestCase(0x16)] [TestCase(0x1b)] [TestCase(0x6b)]

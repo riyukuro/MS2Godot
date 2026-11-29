@@ -77,10 +77,112 @@ public sealed record MeretMarketTabRequest(byte Tab, byte Sort) : IOutPacket {
 }
 
 /// <summary>The Meret Market requests that are only their mode byte (meratmarketman.cpp): 0x0B (SendMeretMarketMode11, :438), 0x0C (Mode12, :446),
-/// 0x16 (Mode22, :555), 0x66 (Mode102, :411), 0x67 (Mode103, the ad list, :420; the client also drops its cached ad list), 0x6B (Mode107, :430).</summary>
+/// 0x16 (Mode22, :555), 0x66 (Mode102, :411), 0x67 (Mode103, the ad list, :420; the client also drops its cached ad list), 0x6B (Mode107, :430),
+/// and 0xC9 (the user command's request, usercommandcli.cpp:952; the client has no handler for an answer of that mode).</summary>
 public sealed record MeretMarketModeRequest(byte Mode) : IOutPacket {
     public Outbound Op => Outbound.MeretMarket;
     public void Write(ByteWriter w) => w.WriteByte(Mode);
+}
+
+/// <summary>Outbound mode 0x0d (SendMeretMarketMode13, meratmarketman.cpp:455): register a design for sale, u8 0x0d then the <see cref="MeratAddProduct"/>.</summary>
+public sealed record MeretMarketAddProductRequest(MeratAddProduct Product) : IOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public void Write(ByteWriter w) { w.WriteByte(MeratAddProduct.Mode); Product.Write(w); }
+}
+
+/// <summary>Outbound modes 0x0e (SendMeretMarketMode14, meratmarketman.cpp:467) and 0x0f (Mode15, :481): u8 mode, the product key, i64 the
+/// listing uid (m_ugc.m_n20).</summary>
+public sealed record MeretMarketProductRequest(byte Mode, MeratKey Key, long Uid) : IOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); Key.Write(w); w.WriteLong(Uid); }
+}
+
+/// <summary>Outbound mode 0x12 (SendMeretMarketMode18, meratmarketman.cpp:495): list a sold-out design again; the UgcResaleProduct write has
+/// the <see cref="MeratAddProduct"/> fields, its product being the listing's uid.</summary>
+public sealed record MeretMarketResaleRequest(MeratAddProduct Product) : IOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public void Write(ByteWriter w) { w.WriteByte(0x12); Product.Write(w); }
+}
+
+/// <summary>Outbound modes that carry one i64 (meratmarketman.cpp): 0x13 a listing uid (SendMeretMarketMode19, :513), 0x14 a sale to settle
+/// (Mode20, :528), 0x17 / 0x18 / 0x19 a bookmark's designer id (Mode23 add :563, Mode24 remove :572, Mode25 update :581).</summary>
+public sealed record MeretMarketIdRequest(byte Mode, long Id) : IOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteLong(Id); }
+}
+
+/// <summary>Outbound search modes with the <see cref="MeratSearchCond"/>: 0x1b (SendMeretMarketMode27, meratmarketman.cpp:591), and from
+/// SendSearchCondition (:607) the blueprint search, 0x1c with no text or 0x69 with text followed by a bool true. The caller applies
+/// <see cref="MeratSearchCond.ForPage"/> first, as Mode27 does.</summary>
+public sealed record MeretMarketSearchRequest(MeratSearchCond Cond, byte Mode = 0x1b) : IOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public static MeretMarketSearchRequest Blueprint(MeratSearchCond cond) => new(cond, string.IsNullOrEmpty(cond.Text) ? (byte)0x1c : (byte)0x69);
+    public void Write(ByteWriter w) { w.WriteByte(Mode); Cond.Write(w); if (Mode == 0x69) w.WriteBool(true); }
+}
+
+/// <summary>Outbound mode 0x68 (SendMeretMarketMode104, meratmarketman.cpp:644): the search condition (after the same page fix-up as Mode27,
+/// <see cref="MeratSearchCond.ForPage"/>), then u8 the sort.</summary>
+public sealed record MeretMarketSortedSearchRequest(MeratSearchCond Cond, byte Sort) : IOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public void Write(ByteWriter w) { w.WriteByte(0x68); Cond.Write(w); w.WriteByte(Sort); }
+}
+
+/// <summary>Outbound mode 0x1d (SendMeretMarketMode29, meratmarketman.cpp:631): u8 the product kind flag (the decomp names it bLike; its
+/// callers pass whether the id is a premium one), i64 the id, bool whether the asking dialog is the blueprint market (UI type 0x4f7f).</summary>
+public sealed record MeretMarketFindRequest(bool Premium, long Id, bool FromBlueprintMarket) : IOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public void Write(ByteWriter w) { w.WriteByte(0x1d); w.WriteByte((byte)(Premium ? 1 : 0)); w.WriteLong(Id); w.WriteBool(FromBlueprintMarket); }
+}
+
+/// <summary>Outbound mode 0x20 (SendMeretMarketMode32, meratmarketman.cpp:661): i32 count, i32 premium ids. The client sends nothing for more than 20.</summary>
+public sealed record MeretMarketPremiumIdsRequest(int[] Ids) : IProfileOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public bool SentOn(ProtocolProfile profile) => Ids.Length <= 0x14;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(0x20); w.WriteInt(Ids.Length); foreach (var id in Ids) w.WriteInt(id); }
+}
+
+/// <summary>Outbound mode 0x21 (SendMeretMarketMode33, meratmarketman.cpp:675): i32 count, i64 ugc ids. The client sends nothing for more than 20.</summary>
+public sealed record MeretMarketUgcIdsRequest(long[] Ids) : IProfileOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public bool SentOn(ProtocolProfile profile) => Ids.Length <= 0x14;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(0x21); w.WriteInt(Ids.Length); foreach (var id in Ids) w.WriteLong(id); }
+}
+
+/// <summary>Outbound modes 0x6f (UIMeratMarketDialog::SendRandomSaleRequest for a type 6 product, uimeratmarketdialog.cpp:2801) and 0x70
+/// (uimeratmarketcommon.cpp:561, the same layout): i32 m_n2c, u8 m_n16c, u8 m_n170, i32 the remaining count (GetRemainCount), i64 the seconds
+/// left to m_time188 (never below 0), i64 the sale price. Every value comes from the server's product row: build it with <see cref="From"/>.</summary>
+public sealed record MeretMarketRandomSaleRequest(byte Mode, int ParentId, byte Arg1, byte Arg2, int RemainCount, long RemainSeconds, long SalePrice) : IOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    /// <param name="now">The server time (the client's serverNow), in the unit of the row's times.</param>
+    public static MeretMarketRandomSaleRequest From(byte mode, MeratPremiumProduct p, long now) =>
+        new(mode, p.ParentId, p.RandomArg1, p.RandomArg2, p.RemainCount, Math.Max(0, p.RandomSaleEnd - now), p.SalePrice);
+    public void Write(ByteWriter w) {
+        w.WriteByte(Mode); w.WriteInt(ParentId); w.WriteByte(Arg1); w.WriteByte(Arg2); w.WriteInt(RemainCount); w.WriteLong(RemainSeconds); w.WriteLong(SalePrice);
+    }
+}
+
+/// <summary>Outbound mode 0x72 (uimeratmarketdialog.cpp:3891): pick a random coupon, i32 the product id, u8 its type.</summary>
+public sealed record MeretMarketRandomCouponPickRequest(int ProductId, byte Type) : IOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public void Write(ByteWriter w) { w.WriteByte(0x72); w.WriteInt(ProductId); w.WriteByte(Type); }
+}
+
+/// <summary>Outbound modes 0x73 (SendRandomSaleRequest for a type 7 / 8 product, uimeratmarketdialog.cpp:2801) and 0x74
+/// (uimeratmarketcommon.cpp:584): i32 the product id, i32 m_n1b0, i32 the notice string id: 0x73 sends 0xd67 for type 7 and 0xd71 for type 8,
+/// 0x74 sends 0xd68 for type 7 and 0xd72 otherwise.</summary>
+public sealed record MeretMarketRandomCouponRequest(byte Mode, int ProductId, int Rate, int Notice) : IOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public static MeretMarketRandomCouponRequest From(byte mode, MeratPremiumProduct p) =>
+        new(mode, p.Id, p.RandomRate, mode == 0x73 ? (p.Type == 7 ? 0xd67 : 0xd71) : (p.Type == 7 ? 0xd68 : 0xd72));
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(ProductId); w.WriteInt(Rate); w.WriteInt(Notice); }
+}
+
+/// <summary>Outbound mode 0x76 (SendRandomSaleRequest for a product of another type, uimeratmarketdialog.cpp:2801): i32 the product id, i32 m_n2c.</summary>
+public sealed record MeretMarketSaleProductRequest(int ProductId, int ParentId) : IOutPacket {
+    public Outbound Op => Outbound.MeretMarket;
+    public void Write(ByteWriter w) { w.WriteByte(0x76); w.WriteInt(ProductId); w.WriteInt(ParentId); }
 }
 
 /// <summary>
@@ -100,7 +202,11 @@ public sealed class MeretMarketPacket {
 
     public static MeretMarketPacket Read(ByteReader r, ProtocolProfile profile) {
         byte mode = r.ReadByte();
-        if (mode != 0x1e && mode != 0x1f) return null;
+        return mode == 0x1e || mode == 0x1f ? ReadBody(mode, r, profile) : null;
+    }
+
+    /// <summary>The body after the mode byte of a 0x1e / 0x1f answer.</summary>
+    internal static MeretMarketPacket ReadBody(byte mode, ByteReader r, ProtocolProfile profile) {
         var p = new MeretMarketPacket { Mode = mode, Buy = MeretMarketBuy.Read(r, profile) };
         if (mode == 0x1e) { p.BuyCount = r.ReadInt(); p.SoldCount = r.ReadInt(); p.Ugc3c = r.ReadInt(); p.Ugc40 = r.ReadInt(); }
         else p.Error = r.ReadInt();
