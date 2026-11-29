@@ -730,9 +730,9 @@ public class ShopTests
         }
         Assert.That(categories, Is.GreaterThan(5));
         Assert.That(tabs, Is.GreaterThan(categories));
-        // a tab name the table lacks is lacking in the data's string file itself (the client shows an empty tab name for it too), never lost by the lookup
+        // a tab name the table lacks is lacking in the data's string file itself, or is a row of a locale or feature the client skips (FUN_141813c80), never lost by the lookup
         var raw = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "string/en/categoryname.xml")).Root.Elements("key")
-            .Where(k => !string.IsNullOrEmpty((string)k.Attribute("name"))).Select(k => (string)k.Attribute("id")).ToHashSet();
+            .Where(k => !string.IsNullOrEmpty((string)k.Attribute("name")) && FeatureElements.IsAvailable(packs, k)).Select(k => (string)k.Attribute("id")).ToHashSet();
         Assert.That(nameless.Where(n => raw.Contains(n.Substring(n.IndexOf(':') + 1))), Is.Empty, "tab names the string file has but the lookup lost");
     }
 

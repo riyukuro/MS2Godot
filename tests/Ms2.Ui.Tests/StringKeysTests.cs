@@ -184,10 +184,10 @@ public class StringKeysTests
                 files++;
                 GameStrings.FlashKeys(packs.Read("Xml", entry), locale, attr, expect);
             }
-            // a row left as the localisation marker takes the kr folder's text (FillUntranslated)
+            // a row left as the localisation marker takes the kr folder's text, from its whole map (FillUntranslated)
             // (a data set without the kr folder's table, the GMS2 data, has nothing to fill from)
             var kr = packs.List("Xml").FirstOrDefault(e => string.Equals(e, "string/kr/korflash.xml", StringComparison.OrdinalIgnoreCase));
-            if (l != "kr" && kr != null) GameStrings.FillUntranslated(expect, GameStrings.FlashKeys(packs.Read("Xml", kr), locale));
+            if (l != "kr" && kr != null) GameStrings.FillUntranslated(expect, GameStrings.FlashTable(packs, "kr", locale));
             Assert.That(table, Is.EqualTo(expect), l);
             Assert.That(table.Count, Is.GreaterThan(GameStrings.FlashKeys(packs.Read("Xml", $"string/{l}/korflash.xml"), locale).Count),
                 l + ": the other files add rows (" + files + " files)");

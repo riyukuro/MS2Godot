@@ -282,6 +282,8 @@ public class ItemTooltipExtrasTests
             // feature 0xb7 off: no member
             if (!m.IsFeatureEnabled(0xb7)) Assert.That(Tip(m, r).Data.ContainsKey("customizeColorData"), Is.False);
             m.FeatureEnabledByName = Enable0xb7(m);
+            // stringcolorpalette.xml's rows carry feature="NaColorSystem": the client's string table keeps them only where that feature is on (GMS2 data)
+            Assume.That(LobbyFeatures.IsEnabledByName(Packs(), FeatureTable.Names[0xb7 - 1]), "the data's NaColorSystem feature is off");
             var tip = Tip(m, r);
             var obj = (Dictionary<string, object>)tip.Data["customizeColorData"];
             Assert.That(obj["desc"], Is.EqualTo("Pink"));
