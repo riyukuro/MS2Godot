@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui;
@@ -15,6 +16,8 @@ public partial class HudScene
 {
     DungeonRewardDialogController dungeonReward;
     MovieDialog dungeonRewardMovie;
+    /// <summary>The character's render target (m_rewardAvatar's "avatar"): the shared paper doll view, only while the window is up.</summary>
+    AvatarView dungeonRewardView;
 
     /// <summary>The dialog object's state and what a packet and OnOpenDialog do with it (<see cref="DungeonRewardWindow"/>).</summary>
     DungeonRewardWindow dungeonRewardWindow;
@@ -61,19 +64,43 @@ public partial class HudScene
         var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
+            FreeDungeonRewardView();
             m.Host.Unload();
             m.QueueFree();
             if (dungeonRewardMovie == m) dungeonRewardMovie = null;
         };
+        // m_rewardAvatar's loadRenderTarget asks for "img://<movie>:avatar/<w>/<h>": the copy of the player in the shared view, made at
+        // the first ask (the camera of ApplyCharCamera with the 300 far zoom of vfunc_25 @0x140e21dc0 is the view's default)
+        string avatar = "img://" + m.Host.Id + ":avatar/";
+        foreach (var n in m.Kids())
+            if (n is As3View v) v.ImageLookup = url =>
+            {
+                if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.Avatar == null || c.IsClosed) return null;
+                if (dungeonRewardView == null && AvatarView.SizeOf(url) is { } size
+                    && (dungeonRewardView = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.Avatar)) != null)
+                {
+                    AddChild(dungeonRewardView);
+                    c.AvatarReady();      // vfunc_25
+                }
+                return dungeonRewardView?.Image;
+            };
         dungeonReward = c; dungeonRewardMovie = m;
         GD.Print($"dungeon reward: type {c.Type} win={c.Win} load={m.Loaded}");
         uiRoot.AddChild(m);
         return true;
     }
 
+    /// <summary>The render target's view out of the tree: no draw and no per-frame work once the window is gone.</summary>
+    void FreeDungeonRewardView()
+    {
+        dungeonRewardView?.QueueFree();
+        dungeonRewardView = null;
+    }
+
     void CloseDungeonReward()
     {
         if (DungeonRewardOpen) dungeonReward.Close();
+        FreeDungeonRewardView();
         if (dungeonRewardMovie != null)
         {
             dungeonRewardMovie.Host.Unload(); dungeonRewardMovie.QueueFree(); dungeonRewardMovie = null;
@@ -102,5 +129,6 @@ public partial class HudScene
     }
 
     /// <summary>Scripted runs: the state of the window, for the log.</summary>
-    public string DungeonRewardText() => !DungeonRewardOpen ? "closed" : $"open type={dungeonReward.Type} win={dungeonReward.Win} load={dungeonRewardMovie?.Loaded} tip={dungeonReward.Tip.Replace('\n', '|')}";
+    public string DungeonRewardText() => !DungeonRewardOpen ? $"closed view={dungeonRewardView != null}"
+        : $"open type={dungeonReward.Type} win={dungeonReward.Win} load={dungeonRewardMovie?.Loaded} avatar={dungeonReward.Avatar != null} view={dungeonRewardView != null} tip={dungeonReward.Tip.Replace('\n', '|')}";
 }

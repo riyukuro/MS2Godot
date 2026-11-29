@@ -18,8 +18,10 @@ namespace Ms2.Ui.Hud;
 /// effects start and 1000 ms later the totals include the bonus reward (vfunc_72 @0x140e21bd0, <see cref="Tick"/>).
 /// With a stage whose missions have a maximum score (the local character's RoomStageDungeonCli, <see cref="GetStage"/>) the rank part is shown:
 /// the gauge, the rank and the mission labels (FUN_140e24060 @0x140e24060, CreateMissionLabels @0x140e25dc0) and the three clips sit at the places of FUN_140e24c50(true).
-/// STILL-OPEN: the character's render target (CreateAvatar @0x140e25420, loadRenderTarget @0x140e25540, the win pose at vfunc_25 @0x140e21dc0);
-/// the massive event panel 20044 (FindMassiveEvent) and its restore at close (vfunc_67 @0x140e21b30); the win sound (PlaySystemSound with the
+/// The character: CreateAvatar (@0x140e25420) makes a copy of the local player (UIAvatarPC(local PC, false)) and LoadRenderTarget
+/// (@0x140e25540) has m_rewardAvatar load its "avatar" render target; the host draws it (<see cref="Avatar"/>, <see cref="AvatarReady"/>).
+/// STILL-OPEN: the pose of vfunc_25 (@0x140e21dc0: a win the weapon stance, UIAvatarPC::FUN_1418bc790(14, 85), uiavatarbase.cpp:1437;
+/// a loss one of DungeonRewardFailEmotions); the massive event panel 20044 (FindMassiveEvent) and its restore at close (vfunc_67 @0x140e21b30); the win sound (PlaySystemSound with the
 /// string at DAT_143ac5988); CQuestManager::MarkField180 at close; the minigame frames beyond their label and setRound call.
 /// </summary>
 public sealed class DungeonRewardDialogController : UiController
@@ -55,6 +57,12 @@ public sealed class DungeonRewardDialogController : UiController
     /// <summary>GetMyCharacter()->GetStage() (CMyCharacter::GetStage): the stage the dungeon packets keep, null without one.</summary>
     public Func<RoomStageDungeonCli> GetStage = () => null;
 
+    /// <summary>m_avatar (CreateAvatar, dropped by ResetState): the avatar's turn and zoom for the host's view; null while none is made.
+    /// The dialog has no vfunc_28 of its own, so the movie's OnAvatar mouse calls do not reach it (no turn, no zoom).</summary>
+    public AvatarControl Avatar { get; private set; }
+    /// <summary>UIAvatarPC::IsLoaded: the host's view of the avatar is up.</summary>
+    public bool AvatarLoaded { get; private set; }
+
     // ---- the state ResetState (@0x140e25610) clears ----
 
     /// <summary>m_type: 0 nothing, 1 the result, 2 a round, 3 the minigame start, 4 the minigame end.</summary>
@@ -86,6 +94,7 @@ public sealed class DungeonRewardDialogController : UiController
     {
         Type = 0; Win = true; Party = false; Room = null; Seconds = 0; BestScore = 0; RunScore = 0; Round = 0; Stage = 0;
         Main = new(); Bonus = new(); Tip = ""; last = null;
+        DropAvatar();
         rewardInfo = rankInfo = titleClip = closeButton = leaveButton = null; labels.Clear();
         timer1 = timer2 = -1;
     }
@@ -186,6 +195,7 @@ public sealed class DungeonRewardDialogController : UiController
         }
         titleClip = Host.Child("m_title");
         timer1 = timer2 = -1;
+        CreateAvatar();
         SetCharacterInfo();
         ShowRewards();
         switch (Type)
@@ -197,6 +207,47 @@ public sealed class DungeonRewardDialogController : UiController
         var stage = GetStage();
         if (stage != null && stage.MaxScore > 0) { ShowMissionRank(stage); PlaceClips(true); }
         else PlaceClips(false);
+        LoadRenderTarget();      // vfunc_17 (@0x140e220f0): the window shown loads the render target
+    }
+
+    /// <summary>CreateAvatar (@0x140e25420, :523): nothing without the local player; else the avatar, not loaded yet. The client's
+    /// UIAvatarPC(local PC, false) is the host's copy of the player in its look (ClonePC FUN_1410885b0(1), the gems FUN_141270610).</summary>
+    void CreateAvatar()
+    {
+        if (!HasLocalPlayer()) return;
+        Avatar = new AvatarControl(new AvatarRotateLimit(0, 360), 0, 0, AvatarControl.PlayerStartZ);
+        AvatarLoaded = false;
+    }
+
+    /// <summary>
+    /// The host's view of the avatar is up: vfunc_o178_1 (@0x140e227e0, the avatar's loaded event: LoadRenderTarget) and vfunc_25
+    /// (@0x140e21dc0, :363), which the image loader calls once per render image it makes (gfximageloader.cpp:212): the camera of
+    /// ApplyCharCamera with the 300 far zoom (the host view's own); the pose of types 1 and 4 is STILL-OPEN.
+    /// </summary>
+    public void AvatarReady()
+    {
+        if (Avatar == null || AvatarLoaded) return;
+        AvatarLoaded = true;
+    }
+
+    /// <summary>LoadRenderTarget (@0x140e25540): m_rewardAvatar.loadRenderTarget("") while it is there.</summary>
+    void LoadRenderTarget()
+    {
+        if (Host?.Entity != null && Host.Child("m_rewardAvatar") is { } avatar) Host.Invoke(avatar, "loadRenderTarget", "");
+    }
+
+    /// <summary>UnloadRenderTarget (@0x140e255b0): m_rewardAvatar.unloadRenderTarget() while it is there.</summary>
+    void UnloadRenderTarget()
+    {
+        if (Host?.Entity != null && Host.Child("m_rewardAvatar") is { } avatar) Host.Invoke(avatar, "unloadRenderTarget");
+    }
+
+    /// <summary>ResetState's m_avatar = 0 and UnloadRenderTarget (:541).</summary>
+    void DropAvatar()
+    {
+        if (Avatar != null) UnloadRenderTarget();
+        Avatar = null;
+        AvatarLoaded = false;
     }
 
     void Bind(object button, Action onClick)
@@ -495,6 +546,7 @@ public sealed class DungeonRewardDialogController : UiController
 
     public override void Close()
     {
+        DropAvatar();                                                     // vfunc_26's ResetState: the avatar dropped, the render target unloaded
         base.Close();
         labels.Clear();                                                   // vfunc_26 (@0x140e21050): m_labels.clear(), then ResetState
         ReleaseBag();

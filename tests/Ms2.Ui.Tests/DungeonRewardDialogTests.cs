@@ -82,7 +82,7 @@ public class DungeonRewardDialogTests
         return DungeonRewardPacket.Read(new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()));
     }
 
-    static Env Open(DungeonRewardPacket packet, bool load = true, Action<DungeonRewardDialogController> setup = null)
+    static Env Open(DungeonRewardPacket packet, bool load = true, Action<DungeonRewardDialogController> setup = null, Action<Player> player = null)
     {
         var t = Tables();
         var e = new Env();
@@ -94,6 +94,7 @@ public class DungeonRewardDialogTests
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
         p.StageW = 1920; p.StageH = 1080;
         e.Player = p;
+        player?.Invoke(p);
         e.Host = new UiHost(p, c, e.Model);
         setup?.Invoke(c);
         c.OnPacket(packet);
@@ -441,5 +442,67 @@ public class DungeonRewardDialogTests
             new DungeonRoomRecord(room.Id, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, -1, 0) { Key = room.Id }, 0, 0, 0,
             Array.Empty<ClosingPhotoEntry>(), 0, 0, Array.Empty<DungeonRankRewardEntry>(), null, 0, 0));
         Assert.That(book.WeeklyRewardCountText(room.Id, "{0}/{1}"), Does.Contain(" / "));
+    }
+
+    // ---- the character's render target (GitHub issue #53) ----
+
+    /// <summary>FUN_140e226b0's minigame end (mode 3): the win flag and an empty reward.</summary>
+    static DungeonRewardPacket MinigameEnd(bool win) => Mode(3, w => { w.WriteBool(win); Info(w, new (byte, int)[0], new (int, int, int)[0]); });
+
+    /// <summary>The DungeonAvatar's m_characterInfo.m_renderTarget, the clip the movie's loader goes into (Common.loadRenderTarget).</summary>
+    static object RenderTarget(Env e)
+    {
+        var info = e.Host.Child("m_characterInfo", e.Host.Child("m_rewardAvatar"));
+        Assert.That(info, Is.Not.Null, "m_rewardAvatar.m_characterInfo");
+        var target = e.Host.Child("m_renderTarget", info);
+        Assert.That(target, Is.Not.Null, "m_characterInfo.m_renderTarget");
+        return target;
+    }
+
+    static int AvatarUrls(Env e, List<string> urls) =>
+        urls.Count(u => System.Text.RegularExpressions.Regex.IsMatch(u, $@"^img://{e.Host.Id}:avatar/[1-9]\d*/[1-9]\d*$"));
+
+    /// <summary>OnLoadComplete's CreateAvatar (@0x140e25420) and the shown window's LoadRenderTarget (@0x140e25540, vfunc_17): m_rewardAvatar
+    /// asks for its "avatar" render target once and the loader sits in its render target clip, for the result and for the minigame end.</summary>
+    [Test]
+    public void TheOpenedWindowLoadsTheAvatarRenderTarget()
+    {
+        var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
+        Info0(out var none);
+        foreach (var packet in new[] { MinigameEnd(true), MinigameEnd(false), Result((int)room.Id, true, false, 1, 0, none.a, none.b, none.a, none.b) })
+        {
+            var urls = new List<string>();
+            var e = Open(packet, player: p => p.ImageSize = url => { urls.Add(url); return url.Contains(":avatar/") ? (10, 10) : null; });
+            TestContext.WriteLine($"mode {packet.Mode}: {string.Join(", ", urls)}");
+            Assert.That(AvatarUrls(e, urls), Is.EqualTo(1), "mode " + packet.Mode + ": one avatar render target");
+            Assert.That(Rt.ToNumber(e.Host.Get(RenderTarget(e), "numChildren")), Is.EqualTo(1), "mode " + packet.Mode + ": the loader in m_renderTarget");
+        }
+    }
+
+    /// <summary>The avatar is a copy of the local player facing as the field's copy does (FUN_1418b9e40: 270), made only with a local player.</summary>
+    [Test]
+    public void TheAvatarIsMadeOnlyWithALocalPlayer()
+    {
+        var e = Open(MinigameEnd(true));
+        Assert.That(e.C.Avatar, Is.Not.Null);
+        Assert.That(e.C.Avatar.Angle, Is.EqualTo((0f, 0f, AvatarControl.PlayerStartZ)));
+        var urls = new List<string>();
+        var none = Open(MinigameEnd(true), setup: c => c.HasLocalPlayer = () => false,
+            player: p => p.ImageSize = url => { urls.Add(url); return url.Contains(":avatar/") ? (10, 10) : null; });
+        Assert.That(none.C.Avatar, Is.Null);
+        Assert.That(AvatarUrls(none, urls), Is.EqualTo(1), "the movie still loads; the host has no avatar to draw");
+    }
+
+    /// <summary>vfunc_26's ResetState (@0x140e25610): the avatar dropped and m_rewardAvatar's unloadRenderTarget, so the host frees its view.</summary>
+    [Test]
+    public void TheCloseDropsTheAvatarAndUnloadsTheRenderTarget()
+    {
+        var e = Open(MinigameEnd(true), player: p => p.ImageSize = url => url.Contains(":avatar/") ? (10, 10) : null);
+        var target = RenderTarget(e);
+        Assert.That(Rt.ToNumber(e.Host.Get(target, "numChildren")), Is.EqualTo(1));
+        e.C.Close();
+        Assert.That(e.C.Avatar, Is.Null);
+        Assert.That(e.C.AvatarLoaded, Is.False);
+        Assert.That(Rt.ToNumber(e.Host.Get(target, "numChildren")), Is.EqualTo(0), "Common.unloadLoader took the loader out");
     }
 }
