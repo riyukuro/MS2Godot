@@ -1112,9 +1112,25 @@ namespace Ms2.Avm2.Flash
         /// <summary>The topmost display object under a stage point (hit areas, mouseEnabled and hit-test-disabled honoured).</summary>
         public AsDisplayObject TopMost(double x, double y, bool testAll)
         {
+            redirectArea = null;
+            // A hit area takes part where it sits, even hidden (DisplayObjContainer::GetTopMostMouseEntity,
+            // sfr_gfx_06d.cpp:302). Only when its holder acts as a button does a hit in it go to the holder (:381-388);
+            // otherwise it is a plain child (a pinned item tooltip's close button, its hit area, takes its own click).
+            // A button holder outside the area tests the area itself (the tail below), so the area is skipped where it
+            // sits; an area that holds its holder (a dropdown that is the hit area of its own long-text child) is
+            // tested and gives the holder.
             AsDisplayObject Hit(AsDisplayObject o)
             {
-                if (!o.IsVisible || o.HitTestDisabled || (o is AsSprite s0 && s0.IsHitAreaOf != null)) return null;
+                var holder = (o as AsSprite)?.IsHitAreaOf;
+                if (holder == null) return HitIn(o);
+                if (!ActsAsButton(holder)) return HitIn(o, area: true);
+                if (!IsAncestorOf(o, holder) || HitIn(o, area: true) == null) return null;
+                redirectArea = (AsSprite)o;
+                return holder;
+            }
+            AsDisplayObject HitIn(AsDisplayObject o, bool area = false)
+            {
+                if (!o.IsVisible && !area || o.HitTestDisabled) return null;
                 // the script mask by its shape (DisplayObjContainer::GetTopMostMouseEntity, sfr_gfx_06d.cpp:318: PointTestLocal
                 // with HitTest_TestShape), the hit area by its own shapes (:425)
                 if (o.MaskObject != null && !AreaHit(o.MaskObject, x, y)) return null;
@@ -1137,15 +1153,26 @@ namespace Ms2.Avm2.Flash
                             // keeps a hit below a child interactive object (a list row's arrow buttons outside the row's
                             // hit area); its own drawing goes to the hit area. With mouseChildren off a child hit is the
                             // sprite itself (sfr_gfx_06d.cpp:373-374), so the hit area alone decides (a CLIK Button's art)
-                            if (h != null && (ha == null || c.mouseChildren && HitsChildInteractive(h, o))) return h;
+                            // (:381-424 apply to a holder that acts as a button; any other holder keeps the first child hit,
+                            // :426-428)
+                            if (h != null && (ha == null || !ActsAsButton(o) || c.mouseChildren && HitsChildInteractive(h, o))) return h;
                         }
                     }
                     finally { ReturnMaskArray(hit); }
                 }
-                if (ha != null) return AreaHit(ha, x, y, visibleChildren: true) ? o : null;
+                if (ha != null && ActsAsButton(o)) return AreaHit(ha, x, y, visibleChildren: true) ? o : null;
                 return ContentHit(o, x, y) ? o : null;
             }
             return Hit(Stage);
+        }
+
+        /// <summary>The hit area that gave its holder the last <see cref="TopMost"/> hit, or null.</summary>
+        AsSprite redirectArea;
+
+        static bool IsAncestorOf(AsDisplayObject ancestor, AsDisplayObject o)
+        {
+            for (var p = o?.Parent; p != null; p = p.Parent) if (p == ancestor) return true;
+            return false;
         }
 
         /// <summary>
@@ -1602,12 +1629,16 @@ namespace Ms2.Avm2.Flash
         public AsInteractiveObject MouseTarget(double x, double y)
         {
             var hit = TopMost(x, y, true);
-            AsInteractiveObject t = null;
-            for (var o = hit; o != null; o = o.Parent)
+            // a hit area that gave its holder the hit: the flags from the area down to the holder do not apply, those
+            // above the area do (sfr_gfx_06d.cpp:383-386, then :365-371 in the area's parents)
+            var area = redirectArea != null && redirectArea.IsHitAreaOf == hit ? redirectArea : null;
+            var from = area != null ? area.Parent : hit;
+            AsInteractiveObject t = area != null && hit is AsInteractiveObject { mouseEnabled: true } hi ? hi : null;
+            for (var o = from; o != null; o = o.Parent)
                 if (o is AsInteractiveObject io && io is not AsStage) { if (t == null && io.mouseEnabled) t = io; }
             // an ancestor with mouseChildren=false takes the event, or when mouse-disabled its first mouse-enabled ancestor;
             // the outermost such ancestor decides
-            for (var o = hit; o != null; o = o.Parent)
+            for (var o = from; o != null; o = o.Parent)
                 if (o is AsContainer c && !c.mouseChildren && c is not AsStage) t = c.mouseEnabled ? c : MouseEnabledAbove(c);
             return t ?? (hit != null ? Stage : null);
         }

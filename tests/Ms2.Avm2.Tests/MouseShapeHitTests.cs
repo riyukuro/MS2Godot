@@ -75,6 +75,9 @@ public class MouseShapeHitTests
         var layer = Child(root, "layer");
         layer.scaleX = layer.scaleY = LayerScale;
         layer.x = LayerX; layer.y = LayerY;
+        // the holders act as buttons, so a hit in their hit areas is theirs (sfr_gfx_06d.cpp:381-388)
+        ((AsSprite)Child(root, "holder")).buttonMode = true;
+        ((AsSprite)Child(root, "holder2")).buttonMode = true;
         ((AsSprite)Child(root, "holder")).hitArea = (AsSprite)Child(root, "area");
         Child(root, "area").visible = false;
         Child(root, "masked").mask = Child(root, "maskShape");

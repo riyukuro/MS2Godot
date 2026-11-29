@@ -936,6 +936,7 @@ public class RuntimeTests
         var arrow = Box(50, 40);
         row.addChild(bg); row.addChild(picture); row.addChild(label); row.addChild(arrow);
         row.hitArea = bg;
+        row.buttonMode = true;   // the row is a list item renderer, a button
         p.Stage.addChild(row);
 
         Assert.That(p.MouseTarget(70, 20), Is.SameAs(arrow), "the arrow left of the hit area");
@@ -973,6 +974,70 @@ public class RuntimeTests
         Assert.That(p.MouseTarget(120, 20), Is.SameAs(button), "the hit area");
         Assert.That(p.MouseTarget(20, 20), Is.Null, "the button's art outside its hit area");
         Assert.That(p.MouseTarget(250, 20), Is.Null, "the button's art past its hit area");
+    }
+
+    [Test]
+    public void AHitAreaOfASpriteThatIsNoButtonIsAPlainChild()
+    {
+        // DisplayObjContainer::GetTopMostMouseEntity (sfr_gfx_06d.cpp:302, :381-388, :426-428): a hit area takes part where
+        // it sits, and only a holder that acts as a button (buttonMode or a button listener, sfr_as3_16.cpp:2940) takes a
+        // hit in it. A pinned item tooltip (no button) has hitArea = its close button, which takes its own click; the
+        // tooltip's body takes the click too, from its first child hit.
+        var (rt, p) = Empty();
+        AsSprite Box(double x, double w)
+        {
+            var b = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+            b.graphics.beginFill(0xffffff); b.graphics.drawRect(0, 0, w, 40);
+            b.x = x;
+            return b;
+        }
+        var tooltip = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        var body = (AsShape)rt.GetClass("flash.display.Shape").Construct();
+        body.graphics.beginFill(0x202020); body.graphics.drawRect(0, 0, 300, 200);
+        var close = Box(260, 30);
+        int clicks = 0;
+        close.addEventListener("click", new AsPlainFunction(rt, new NativeMethod("c", (s, a) => { clicks++; return Rt.Undef; })));
+        tooltip.addChild(body); tooltip.addChild(close);
+        tooltip.hitArea = close;
+        p.Stage.addChild(tooltip);
+
+        Assert.That(p.MouseTarget(270, 20), Is.SameAs(close), "the close button");
+        Assert.That(p.MouseTarget(100, 100), Is.SameAs(tooltip), "the tooltip's body");
+        close.visible = false;
+        Assert.That(p.MouseTarget(270, 20), Is.SameAs(close), "a hidden hit area still takes part");
+        close.visible = true;
+        tooltip.buttonMode = true;
+        Assert.That(p.MouseTarget(270, 20), Is.SameAs(tooltip), "a button tooltip takes the hit in its hit area");
+        Assert.That(p.MouseTarget(100, 100), Is.Null, "and nothing outside it");
+    }
+
+    [Test]
+    public void AHitAreaThatHoldsItsButtonHolderGivesTheHolderTheHit()
+    {
+        // DisplayObjContainer::GetTopMostMouseEntity (sfr_gfx_06d.cpp:381-388): a hit in a hit area whose holder acts as a
+        // button goes to the holder, even when the holder is the area's own child (a dropdown with long text sets
+        // m_dummyTooltipForLongText.hitArea = this). The area's mouseChildren off does not apply after that (:373-374 come
+        // before the holder takes the hit); a parent's still does (:365-371 in the parent's loop).
+        var (rt, p) = Empty();
+        var dropdown = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        dropdown.graphics.beginFill(0xffffff); dropdown.graphics.drawRect(0, 0, 200, 30);
+        dropdown.buttonMode = true;
+        dropdown.mouseChildren = false;
+        var label = (AsShape)rt.GetClass("flash.display.Shape").Construct();
+        label.graphics.beginFill(0); label.graphics.drawRect(10, 5, 150, 20);
+        var dummy = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        dummy.addEventListener("rollOver", new AsPlainFunction(rt, new NativeMethod("o", (s, a) => Rt.Undef)));
+        dropdown.addChild(label); dropdown.addChild(dummy);
+        dummy.hitArea = dropdown;
+        var panel = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        panel.addChild(dropdown);
+        p.Stage.addChild(panel);
+
+        Assert.That(p.MouseTarget(50, 15), Is.SameAs(dummy), "the label");
+        Assert.That(p.MouseTarget(190, 15), Is.SameAs(dummy), "the dropdown's own drawing");
+        Assert.That(p.MouseTarget(250, 15), Is.Null, "outside the dropdown");
+        panel.mouseChildren = false;
+        Assert.That(p.MouseTarget(50, 15), Is.SameAs(panel), "a parent with mouseChildren off takes it");
     }
 
     [Test]

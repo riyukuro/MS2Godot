@@ -3870,6 +3870,45 @@ public partial class HudScene : Node, IUiStageHost
         return 0;
     }
 
+    /// <summary>
+    /// A left click on a chat link in the first chat window, as the messenger movie's showTooltipTextLinkEvent runs it (the
+    /// runtime sends no TextEvent.LINK for html event: links yet): the movie's TooltipManager destroyTooltipByOwner, then
+    /// createTooltip with MS2DataModel.getUserData of <paramref name="request"/> and <paramref name="args"/>, on the chat
+    /// output's text field. "getTooltip"(uid) is an item link, "getAchieve"(id, grade, text, date) a trophy link; either
+    /// pinned tooltip, with its close button, opens in the tooltip movie. For the log.
+    /// </summary>
+    public string PinChatLinkScripted(string request, params string[] args)
+    {
+        if (messengers.Count == 0) return "no chat window";
+        var p = messengers[0].Movie.Player;
+        var rt = p.RT;
+        var output = messengers[0].Side.Host?.Child("m_textOutput");
+        if (Ms2.Avm2.Rt.IsNullish(output) || rt.GetProperty(output, Ms2.Avm2.Name.Public("textField")) is not Ms2.Avm2.Flash.AsDisplayObject field)
+            return "no chat output field";
+        // TooltipManager.init(stage) gives the instance Main.addedToStage started (ms_instance)
+        if (rt.GetClass("scaleform.ms2.manager.TooltipManager") is not { } tm) return "no TooltipManager class";
+        var manager = p.Call(tm, "init", p.Stage);
+        if (Ms2.Avm2.Rt.IsNullish(manager)) return "no tooltip manager";
+        var id = p.Call(rt.GetClass("scaleform.ms2.common.CommonDef"), "getID", field);
+        var data = p.Call(rt.GetClass("scaleform.ms2.Data.MS2DataModel"), "getUserData", new object[] { id, request }.Concat(args).ToArray());
+        var what = request + " " + string.Join(",", args);
+        if (Ms2.Avm2.Rt.IsNullish(data)) return what + " gave nothing";
+        int errors = rt.Errors.Count;
+        // both methods are not public names of the class: call them in the namespace their trait has
+        object CallOwn(string local, params object[] args)
+        {
+            var ns = (manager as Ms2.Avm2.AsObject)?.Traits?.All.FirstOrDefault(b => b.Local == local && b.Kind == Ms2.Avm2.BindingKind.Method)?.Ns ?? Ms2.Avm2.Ns.Public;
+            object r = null;
+            rt.Guard("invoke " + ns + "::" + local, () => r = rt.CallProperty(manager, new Ms2.Avm2.Name(local, new[] { ns }), args));
+            return r;
+        }
+        CallOwn("destroyTooltipByOwner", field);
+        CallOwn("createTooltip", data, field);
+        var shown = Ms2.Ui.UiHost.Tooltips is Ms2.Ui.TooltipController t ? t.Open.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "no tooltip movie";
+        var failed = rt.Errors.Count > errors ? "; " + string.Join("; ", rt.Errors.Skip(errors)) : "";
+        return $"{what} -> createTooltip on {field.name}, tooltip movie open {shown}{failed}";
+    }
+
     static Ms2.Ui.Hud.AvatarRotateLimit avatarLimit;   // UIAvatarPC::vfunc_1's constants, read once
 
     /// <summary>

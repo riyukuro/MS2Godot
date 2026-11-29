@@ -9,8 +9,8 @@ namespace Ms2Godot.Ui;
 /// The client's tooltip movie, GFxMovieTooltip (movie 5, CommonTooltip.gfx, gfxmanager.cpp:91), which GFxManager loads
 /// once for the run beside the main movie: every dialog's TooltipManager sends its "Tooltip" calls there
 /// (<see cref="UiHost.Tooltips"/>) and the movie draws the tooltips over all the UI. Here it is a node under the tree's
-/// root that outlives scene changes, as <see cref="MessageBoxLayer"/>. It takes no keys or clicks; the mouse position
-/// reaches it (GFxMovieTooltip::vfunc_14 WM_MOUSEMOVE).
+/// root that outlives scene changes, as <see cref="MessageBoxLayer"/>. It takes no keys; the mouse position and the left
+/// button reach it (GFxMovieTooltip::vfunc_14).
 /// </summary>
 public partial class TooltipLayer : CanvasLayer
 {
@@ -43,7 +43,7 @@ public partial class TooltipLayer : CanvasLayer
         controller = new TooltipController();
         movie = new MovieDialog(assets, controller, new UiModel(GameTables.Shared(assets.Packs, assets.Language)), root.Size) { OwnMovie = true };
         view = movie.GetChildren().OfType<As3View>().FirstOrDefault();
-        view?.SetProcessUnhandledInput(false);      // no keys or clicks
+        view?.SetProcessUnhandledInput(false);      // no keys; the mouse comes through _Input
         AddChild(movie);
         UiHost.Tooltips = controller;
     }
@@ -76,11 +76,51 @@ public partial class TooltipLayer : CanvasLayer
         MovieDialog.Restore(new[] { movie }, GetViewport().GetVisibleRect().Size);
     }
 
-    /// <summary>vfunc_14 WM_MOUSEMOVE: the mouse in stage units; the event goes on to the rest of the UI.</summary>
+    /// <summary>The viewport point at the middle of a shown tooltip's enabled close button (the one setTooltipClose enables
+    /// for a pinned tooltip), or null. For the live checks.</summary>
+    public Vector2? CloseButtonPoint()
+    {
+        if (view == null || !view.IsInsideTree()) return null;
+        var p = movie.Player;
+        Vector2? found = null;
+        // the movie's own names may sit in a namespace other than public: found by their local name. An item tooltip's
+        // button is m_close (TooltipKindsItem), a trophy tooltip's m_exit (TooltipKindsAchieve); setTooltipClose enables it.
+        Ms2.Avm2.Flash.AsDisplayObject CloseOf(Ms2.Avm2.Flash.AsDisplayObject o)
+        {
+            foreach (var local in new[] { "m_close", "m_exit" })
+                if (o.Traits.All.FirstOrDefault(b => b.Local == local) is { } slot
+                    && p.RT.GetProperty(o, new Ms2.Avm2.Name(local, new[] { slot.Ns })) is Ms2.Avm2.Flash.AsDisplayObject c
+                    && c.IsVisible && Ms2.Avm2.Rt.ToBoolean(p.RT.GetProperty(c, Ms2.Avm2.Name.Public("enabled"))))
+                    return c;
+            return null;
+        }
+        void Walk(Ms2.Avm2.Flash.AsDisplayObject o)
+        {
+            if (found != null || o == null || !o.IsVisible) return;
+            if (o.Traits?.All.Any(b => b.Local == "onCloseTooltip") == true && CloseOf(o) is { } close)
+            {
+                var r = close.getBounds(p.Stage);
+                found = view.GetGlobalTransformWithCanvas() * new Vector2((float)(r.x + r.width / 2), (float)(r.y + r.height / 2));
+                return;
+            }
+            if (o is Ms2.Avm2.Flash.AsContainer c)
+                for (int i = 0; i < c.numChildren; i++) Walk(c.getChildAt(i));
+        }
+        Walk(p.Stage);
+        return found;
+    }
+
+    /// <summary>
+    /// vfunc_14 WM_MOUSEMOVE, WM_LBUTTONDOWN and WM_LBUTTONUP (gfxmovietooltip.cpp:107-140): the mouse in stage units and
+    /// the left button, so a pinned tooltip's close button takes its click. The event goes on to the rest of the UI:
+    /// GFxManager::HandleWindowMessage stops at a movie only for movie 2 (gfxmanager.cpp:953, gfxmovie.cpp:357).
+    /// </summary>
     public override void _Input(InputEvent e)
     {
-        if (view == null || !view.IsInsideTree() || e is not InputEventMouseMotion mm) return;
-        var p = view.GetGlobalTransformWithCanvas().AffineInverse() * mm.Position;
+        if (view == null || !view.IsInsideTree() || e is not InputEventMouse me) return;
+        if (me is InputEventMouseButton mb && mb.ButtonIndex != MouseButton.Left) return;
+        var p = view.GetGlobalTransformWithCanvas().AffineInverse() * me.Position;
         movie.Player.MouseMove(p.X, p.Y);
+        if (me is InputEventMouseButton b) movie.Player.MouseButton(b.Pressed);
     }
 }

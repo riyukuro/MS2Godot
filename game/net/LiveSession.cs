@@ -4146,6 +4146,7 @@ public partial class LiveSession : Node
             if (!string.IsNullOrEmpty(chatShots)) DirAccess.MakeDirRecursiveAbsolute(chatShots);
             await Frames(240);
             int n = 0;
+            long linkedUid = 0;     // the item "@link" sent, for "@pintip"
             foreach (var line in chat.Split('|'))
             {
                 if (line.StartsWith('~') && int.TryParse(line.AsSpan(1), out int wait)) await Frames(60 * wait);   // "~N": wait N s, then shoot
@@ -4193,11 +4194,51 @@ public partial class LiveSession : Node
                         flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(chatShots, $"chat_{n}_inventory.png"));
                     if (Instance != null) { Instance.UserChat += Seen; Instance.UserChatItemLink += Links; }
                     long uid = chatHud.ShiftClickFirstItemAndSend();
+                    linkedUid = uid;
                     GD.Print($"live: chat link {n}: {(uid != 0 ? $"item {uid} linked and sent" : "nothing linked")}");
                     await Until(() => back, 60 * 5);
                     if (Instance != null) { Instance.UserChat -= Seen; Instance.UserChatItemLink -= Links; }
                     GD.Print($"live: chat link {n}: line {(back ? "came back" : "did not come back")}, item links {(linked ? "came" : "did not come")}");
                     await Frames(120);
+                }
+                else if (line == "@pintip" || line == "@pinachieve")
+                {
+                    // "@pintip": a left click on the chat link of the item "@link" sent; "@pinachieve": on a trophy link, the
+                    // first of the session's trophies with a tooltip (an item link comes back without its item from some
+                    // servers). The pinned tooltip, with its close button, opens in the tooltip movie; then a mouse click on
+                    // that close button, as input. Shots before (pintip_<n>_open.png) and after (pintip_<n>_closed.png);
+                    // logs the shown tooltips each time.
+                    var layer = Ui.TooltipLayer.Instance;
+                    string pinned;
+                    if (line == "@pintip")
+                        pinned = linkedUid != 0 ? chatHud.PinChatLinkScripted("getTooltip", linkedUid.ToString(System.Globalization.CultureInfo.InvariantCulture)) : "no item was linked";
+                    else
+                    {
+                        var trophy = Instance?.Achieves.GetList(0, 0, false, false).FirstOrDefault(a => Ui.HudScene.ChatLog.AchieveTooltip(a.Id, Math.Max(1, a.CurGrade)) != null);
+                        pinned = trophy == null ? "no trophy with a tooltip"
+                            : chatHud.PinChatLinkScripted("getAchieve", trophy.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                                Math.Max(1, trophy.CurGrade).ToString(System.Globalization.CultureInfo.InvariantCulture), "", "");
+                    }
+                    GD.Print($"live: pinned tooltip {n}: {pinned}");
+                    await Frames(60);
+                    int open = layer?.Controller.Open.Count ?? 0;
+                    var at = layer?.CloseButtonPoint();
+                    GD.Print($"live: pinned tooltip {n}: {open} tooltip(s) shown, close button {(at is { } a0 ? $"at {a0}" : "not shown")}");
+                    if (!string.IsNullOrEmpty(chatShots))
+                        flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(chatShots, $"pintip_{n}_open.png"));
+                    if (at is { } point)
+                    {
+                        Input.ParseInputEvent(new InputEventMouseMotion { Position = point, GlobalPosition = point });
+                        await Frames(10);
+                        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = point, GlobalPosition = point });
+                        await Frames(2);
+                        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = point, GlobalPosition = point });
+                        await Frames(60);
+                    }
+                    int left = layer?.Controller.Open.Count ?? 0;
+                    GD.Print($"live: pinned tooltip {n}: after the close click {left} tooltip(s) shown (was {open}): {(open > left ? "closed" : "not closed")}");
+                    if (!string.IsNullOrEmpty(chatShots))
+                        flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(chatShots, $"pintip_{n}_closed.png"));
                 }
                 else if ((line == "@skillapply" || line.StartsWith("@lapenunmount:")) && tree.CurrentScene is Ui.HudScene lh)
                 {
