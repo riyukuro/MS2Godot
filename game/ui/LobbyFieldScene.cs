@@ -86,7 +86,7 @@ public partial class LobbyFieldScene : Field
             if (hit.Count == 0) return;
             using var colV = hit[PhysicsKeys.Collider];   // an object Variant carries a finalizable disposer
             var col = colV.AsGodotObject();
-            int group = col is Node n && n.HasMeta(FieldBuilder.GroupMeta) ? (int)n.GetMeta(FieldBuilder.GroupMeta) : 0;
+            int group = ColliderTags.Group(col);
             if ((GroundGroups & (1u << group)) != 0)
             {
                 preview.GlobalPosition = (Vector3)hit[PhysicsKeys.Position] + Vector3.Up;

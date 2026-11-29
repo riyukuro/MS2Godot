@@ -8,13 +8,16 @@ namespace Ms2Godot;
 
 /// <summary>
 /// Builds a field from its entity set: one MultiMesh per (model, mesh) for the visible NIF entities, and static
-/// colliders: each NIF's own PhysX meshes (none for a GeneratePhysX entity), the generated box of a GeneratePhysX entity, and PhysXWhitebox boxes. Everything sits under a "World" node that rotates MS2 Z-up to Godot Y-up,
+/// colliders: each NIF's own PhysX meshes (none for a GeneratePhysX entity), the generated box of a GeneratePhysX entity, and PhysXWhitebox boxes,
+/// as physics server bodies (<see cref="FieldBodies"/>, a hit's shape tag in <see cref="ShapeTag"/>). Everything sits under a "World" node that rotates MS2 Z-up to Godot Y-up,
 /// in file units.
 /// </summary>
 public sealed class FieldBuilder
 {
     public const string MapArchive = "Resource/Model/Map";
     const float ChunkSize = 1500f;                     // collider bodies per 10 x 10 cubes
+    // The metas below are on the collider nodes that stay nodes (breakables, interact boxes, tests' own bodies); a field
+    // body's shapes carry the same values in their ShapeTag and its group in FieldBody.Group (read both through ColliderTags).
     /// <summary>Meta on a collision shape of a fall-return cube: the entity's index in the field (see the collision pass).</summary>
     public static readonly StringName FallReturnMeta = "ms2_fall_return";
     /// <summary>Meta on a collision shape of a breakable entity (its NIF's shapes and its box): the marker's name, the
@@ -110,7 +113,7 @@ public sealed class FieldBuilder
     /// </summary>
     public sealed class TriggerCollider
     {
-        public StaticBody3D Body;
+        public FieldBody Body;
         public TwoSidedSpace Overlap;
         public int OverlapKey = -1;
         public int Group;
@@ -121,7 +124,7 @@ public sealed class FieldBuilder
         {
             Movement.SceneChange.Report();                     // SetEntityCollisionGroup's refresh (physxhelper.cpp:418)
             Body.CollisionLayer = 1u << group;
-            Body.SetMeta(GroupMeta, group);
+            Body.Group = group;
             ColliderGroups.Set(Body.GetInstanceId(), group);   // a ray may have cached the old group (RayQuery.Nearest)
             if (OverlapKey >= 0) Overlap.SetLayer(OverlapKey, 1u << group);
         }
@@ -258,6 +261,8 @@ public sealed class FieldBuilder
     /// <summary>The field's collider root (in the field's z-up space), where world/FieldInteractDraws adds an interact object's
     /// box.</summary>
     public Node3D Colliders { get; private set; }
+    /// <summary>The field's static collider bodies, under <see cref="Colliders"/>.</summary>
+    public FieldBodies Bodies { get; private set; }
 
     void AddTriggerDraw(FieldEntity e, MultiMesh mm, int index)
     {
@@ -588,32 +593,34 @@ public sealed class FieldBuilder
         colliders.AddChild(twoSided);
         var npcGround = new NpcGroundSpace { Name = "NpcGround" };
         colliders.AddChild(npcGround);
+        // the field's static colliders: physics server bodies (FieldBodies), a node for all of them rather than a StaticBody3D
+        // per body and a CollisionShape3D per shape; a hit's shape tag (ColliderTags) holds what the shape node's metas did
+        var bodies = new FieldBodies { Name = "Bodies" };
+        colliders.AddChild(bodies);
+        Bodies = bodies;
 
         // key: the llid, plus the shell group and, for an own-group shell, the instancing batch (see ShellOf / BatchKey)
         var groups = new Dictionary<string, List<FieldEntity>>(StringComparer.OrdinalIgnoreCase);
-        var chunks = new Dictionary<(int, int), StaticBody3D>();
+        var chunks = new Dictionary<(int, int), FieldBody>();
 
-        // colliders of entities with a PropCollisionGroup (8 = water) go to their own bodies, tagged ms2_group and on the
+        // colliders of entities with a PropCollisionGroup (8 = water) go to their own bodies, of that group and on the
         // layer of their group (bit n = group n; group 0 stays on layer 1), so a query's mask is the client's groups mask
-        var groupChunks = new Dictionary<(int, int, int), StaticBody3D>();
-        StaticBody3D Chunk(Vec3 p, int group = 0)
+        var groupChunks = new Dictionary<(int, int, int), FieldBody>();
+        FieldBody Chunk(Vec3 p, int group = 0)
         {
             var key = ((int)Math.Floor(p.X / ChunkSize), (int)Math.Floor(p.Y / ChunkSize));
             if (group != 0)
             {
                 if (!groupChunks.TryGetValue((key.Item1, key.Item2, group), out var gb))
                 {
-                    gb = new StaticBody3D { Name = $"Chunk_{key.Item1}_{key.Item2}_g{group}", CollisionLayer = 1u << group, CollisionMask = 0 };
-                    gb.SetMeta(GroupMeta, group);
-                    colliders.AddChild(gb);
+                    gb = bodies.Create(1u << group, 0, group);
                     groupChunks[(key.Item1, key.Item2, group)] = gb;
                 }
                 return gb;
             }
             if (!chunks.TryGetValue(key, out var body))
             {
-                body = new StaticBody3D { Name = $"Chunk_{key.Item1}_{key.Item2}" };
-                colliders.AddChild(body);
+                body = bodies.Create(1, 1, 0);   // a StaticBody3D's default layer and mask
                 chunks[key] = body;
             }
             return body;
@@ -652,9 +659,7 @@ public sealed class FieldBuilder
                         // ecrPhysX::PropService keeps it as the entity's prop (:237-238) like any other, so a touched
                         // whitebox is the hit report's entity
                         var whitebox = BoxOf(new Vector3((float)d.X, (float)d.Y, (float)d.Z));
-                        var wcs = new CollisionShape3D { Shape = whitebox, Transform = xf };
-                        TagGround(wcs, e.Get("MapAttribute"));
-                        Chunk(e.Position, (int)e.Number("PropCollisionGroup")).AddChild(wcs);
+                        bodies.Add(Chunk(e.Position, (int)e.Number("PropCollisionGroup")), whitebox, xf, new ShapeTag(e.Get("MapAttribute") ?? ""));
                         npcGround.Add(whitebox, xf);
                         Whiteboxes++;
                     }
@@ -749,13 +754,7 @@ public sealed class FieldBuilder
                 bool fallReturn = e.HasMixin("MS2CubeProp") && e.Bool("IsFallReturn") && (group == 9 || group == 8);
                 var material = e.Get("MapAttribute");
                 string breakableId = IsBreakable(e) ? e.Raw?.Id?.ToLowerInvariant() : null;
-                CollisionShape3D Tag(CollisionShape3D cs)
-                {
-                    if (fallReturn) cs.SetMeta(FallReturnMeta, entityIndex);
-                    if (breakableId != null) cs.SetMeta(BreakableMeta, breakableId);
-                    TagGround(cs, material);
-                    return cs;
-                }
+                var tag = new ShapeTag(material ?? "", ShapeTag.NoKind, fallReturn ? entityIndex : -1, breakableId);
                 // PropService::HandleSceneGraphAddedMessage (PropService.cpp:460-465, exe 0x142062560) returns before
                 // AddPhysXPropToPropData for an entity whose GeneratePhysX (0x38141815) is set, whatever its model: such an
                 // entity gets no NIF PhysX prop, and its only collision is the generated box below
@@ -765,15 +764,13 @@ public sealed class FieldBuilder
                 // when the first shape comes, in the group it has at field load: the PropCollisionGroup for the NIF's
                 // meshes, 9 for the GeneratePhysX box (one or the other, never both: see below)
                 TriggerCollider tc = null;
-                StaticBody3D Body(int at)
+                FieldBody Body(int at)
                 {
                     if (!trigger && !vibrate && !swaps) return Chunk(e.Position, at);
                     if (tc == null)
                     {
                         tc = new TriggerCollider { Group = group, Overlap = twoSided };
-                        tc.Body = new StaticBody3D { Name = $"{(vibrate ? "Vibrate" : trigger ? "Trigger" : "Interact")}_{entityIndex}", CollisionLayer = disabled ? 0u : 1u << at, CollisionMask = 0 };
-                        tc.Body.SetMeta(GroupMeta, at);
-                        colliders.AddChild(tc.Body);
+                        tc.Body = bodies.Create(disabled ? 0u : 1u << at, 0, at);
                         if (vibrate) VibrateColliders[e] = tc;
                         else if (trigger) TriggerColliders[e] = tc;
                         else InteractColliders[e] = new InteractCollider { A = tc };
@@ -788,7 +785,7 @@ public sealed class FieldBuilder
                     // PropCollisionGroup (ecrPhysX PropService::SetCollisionGroup, PropService.cpp:1471-1499)
                     for (int i = 0; i < me.Collision.Count; i++)
                     {
-                        Body(group).AddChild(Tag(new CollisionShape3D { Shape = me.Collision[i], Transform = xf }));
+                        bodies.Add(Body(group), me.Collision[i], xf, tag);
                         if (tc == null) twoSided.Add(me.Overlap[i], xf, group);
                         else
                         {
@@ -812,10 +809,9 @@ public sealed class FieldBuilder
                     // liftableobject.cpp:301/305; entityvibrator.cpp:287/345/485/581; worldservice_1.cpp:8727, 10392),
                     // or at field load only for 0x7e5f4195 entities (worldservice_1.cpp:10478-10488), which the stand-in
                     // skips. The entity keeps its own group for the hit report's tests (FUN_141675ed0 reads the property,
-                    // pcbase.cpp:4335-4342): KindMeta
-                    var box = Tag(new CollisionShape3D { Shape = generated ?? GeneratePhysXBox(e, out generatedAt), Transform = generatedAt });
-                    box.SetMeta(KindMeta, group);
-                    Body(GeneratedBoxGroup).AddChild(box);
+                    // pcbase.cpp:4335-4342): the tag's Kind
+                    var box = generated ?? GeneratePhysXBox(e, out generatedAt);
+                    bodies.Add(Body(GeneratedBoxGroup), box, generatedAt, tag with { Kind = group });
                     Boxes++;
                 }
             }
@@ -834,7 +830,7 @@ public sealed class FieldBuilder
             yield return 0;
             var twin = ReactableTwin(e, llidB, playedAsEffect, out var me);
             if (twin == null) { if (me != null) ReactableNotDrawn++; continue; }
-            ReactableCollision(e, me, entityIndex, colliders, twoSided);
+            ReactableCollision(e, me, bodies, twoSided);
             ReactableTwins++;
             if (me.Elsewhere)
             {
@@ -1022,21 +1018,17 @@ public sealed class FieldBuilder
 
     /// <summary>Asset B's NIF PhysX shapes for an <see cref="InteractCollider"/>: a body of its own, out of the world until the
     /// swap, in the entity's PropCollisionGroup, at the entity's transform, tagged with its MapAttribute as the entity's own are.</summary>
-    void ReactableCollision(FieldEntity e, ModelEntry me, int index, Node3D colliders, TwoSidedSpace twoSided)
+    void ReactableCollision(FieldEntity e, ModelEntry me, FieldBodies bodies, TwoSidedSpace twoSided)
     {
         if (me.Collision.Count == 0 || e.Bool("DisableCollision") || e.Bool("GeneratePhysX") || IsTriggerMesh(e) || IsVibrate(e)) return;
         int group = (int)e.Number("PropCollisionGroup");
         var tc = new TriggerCollider { Group = group, Overlap = twoSided };
-        tc.Body = new StaticBody3D { Name = $"Reactable_{index}", CollisionLayer = 0, CollisionMask = 0 };
-        tc.Body.SetMeta(GroupMeta, group);
-        colliders.AddChild(tc.Body);
+        tc.Body = bodies.Create(0, 0, group);
         var xf = ModelBuilder.ToGodot(e.Transform);
-        var material = e.Get("MapAttribute");
+        var tag = new ShapeTag(e.Get("MapAttribute") ?? "");
         for (int i = 0; i < me.Collision.Count; i++)
         {
-            var cs = new CollisionShape3D { Shape = me.Collision[i], Transform = xf };
-            TagGround(cs, material);
-            tc.Body.AddChild(cs);
+            bodies.Add(tc.Body, me.Collision[i], xf, tag);
             if (tc.OverlapKey < 0) tc.OverlapKey = twoSided.AddOwn(0u);
             twoSided.AddOwn(tc.OverlapKey, me.Overlap[i], xf);
         }

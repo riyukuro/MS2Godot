@@ -19,11 +19,11 @@ public partial class TriggerGroupCheck : Node3D
         floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(200, 100, 200) } });
         floor.SetMeta(FieldBuilder.GroupMeta, 3);
         AddChild(floor);
+        var bodies = new FieldBodies();
+        AddChild(bodies);
         var tc = new FieldBuilder.TriggerCollider { Group = 3 };
-        tc.Body = new StaticBody3D { Position = new Vector3(0, 40, 0), CollisionLayer = 1u << 3 };
-        tc.Body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(200, 10, 200) } });
-        tc.Body.SetMeta(FieldBuilder.GroupMeta, 3);
-        AddChild(tc.Body);
+        tc.Body = bodies.Create(1u << 3, 0, 3);
+        bodies.Add(tc.Body, new BoxShape3D { Size = new Vector3(200, 10, 200) }, new Transform3D(Basis.Identity, new Vector3(0, 40, 0)), new ShapeTag(""));
         var self = new CharacterBody3D(); AddChild(self);
         this.self = self; this.floor = floor; this.tc = tc;
         CallDeferred(nameof(Run));

@@ -77,7 +77,7 @@ static class ColliderGroups
     public static int Of(ulong colliderId)
     {
         if (byId.TryGetValue(colliderId, out int g)) return g;
-        g = GodotObject.InstanceFromId(colliderId) is Node n && n.HasMeta(FieldBuilder.GroupMeta) ? (int)n.GetMeta(FieldBuilder.GroupMeta) : 0;
+        g = ColliderTags.Group(GodotObject.InstanceFromId(colliderId));
         byId[colliderId] = g;
         return g;
     }

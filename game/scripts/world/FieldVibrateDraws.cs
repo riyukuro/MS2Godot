@@ -79,7 +79,7 @@ public sealed class FieldVibrateDraws
 
     /// <summary>The collision group the entity's own body is in (null: it has none).</summary>
     public int? Group(FieldEntity e) =>
-        e != null && colliders != null && colliders.TryGetValue(e, out var c) && c.Body.HasMeta(FieldBuilder.GroupMeta) ? (int)c.Body.GetMeta(FieldBuilder.GroupMeta) : null;
+        e != null && colliders != null && colliders.TryGetValue(e, out var c) && c.Body != null ? c.Body.Group : null;
 
     void OnCollision(FieldVibrates.Entry entry, bool on)
     {

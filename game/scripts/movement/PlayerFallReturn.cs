@@ -390,14 +390,7 @@ public partial class Player
     {
         var from = GlobalPosition;
         return rayQ.Nearest(GetWorld3D().DirectSpaceState, from, from + Vector3.Down * MoveConfig.UnlimitedRay, GetRid(), GroundGroups) is { } hit
-            ? FallReturnEntity(GodotObject.InstanceFromId(hit.ColliderId), hit.Shape) : -1;
-    }
-
-    static int FallReturnEntity(GodotObject collider, int shape)
-    {
-        if (collider is not CollisionObject3D body || shape < 0) return -1;
-        var owner = body.ShapeOwnerGetOwner(body.ShapeFindOwner(shape)) as Node;
-        return owner != null && owner.HasMeta(FieldBuilder.FallReturnMeta) ? (int)owner.GetMeta(FieldBuilder.FallReturnMeta) : -1;
+            ? ColliderTags.Of(GodotObject.InstanceFromId(hit.ColliderId), hit.Shape).FallReturn : -1;
     }
 
     /// <summary>

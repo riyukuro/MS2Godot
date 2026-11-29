@@ -47,7 +47,7 @@ public sealed partial class RemotePc : IRemotePc
     NxController.Hit nxHit; bool moveShapeHit;
     float groundDistance = float.MaxValue;
     // GameObjectControllerHitReport
-    int hitGroup = -1; ulong hitOwner;
+    int hitGroup = -1; ulong hitOwner; int hitSub = -1;
     string hitBreakable;                   // that owner's breakable marker (FindMarkerByEntity), null: none
     readonly Ms2.Ui.PlatformCarry carry = new();
     /// <summary>The session's breakable markers, for the platform carry (a PC's and a ridee's: Ridee is a PCBase, ridee.h:39); null: none.</summary>
@@ -354,14 +354,13 @@ public sealed partial class RemotePc : IRemotePc
 
     void SetHitEntity(GodotObject collider, int shape)
     {
-        var owner = collider is CollisionObject3D co && shape >= 0 ? co.ShapeOwnerGetOwner(co.ShapeFindOwner(shape)) as Node : null;
-        ulong id = owner?.GetInstanceId() ?? 0;
-        if (id != 0 && id == hitOwner) return;
-        hitOwner = id;
-        hitGroup = owner != null && owner.HasMeta(FieldBuilder.KindMeta) ? (int)owner.GetMeta(FieldBuilder.KindMeta)
-                 : collider is Node n && n.HasMeta(FieldBuilder.GroupMeta) ? (int)n.GetMeta(FieldBuilder.GroupMeta) : 0;
-        hitBreakable = owner != null && owner.HasMeta(FieldBuilder.BreakableMeta) ? (string)owner.GetMeta(FieldBuilder.BreakableMeta) : null;
-        ground.Entity = FieldBuilder.GroundMaterial(owner);
+        bool owned = ColliderTags.Owner(collider, shape, out ulong id, out int sub);
+        if (owned && id == hitOwner && sub == hitSub) return;
+        hitOwner = id; hitSub = sub;
+        var tag = owned ? ColliderTags.Of(collider, shape) : new ShapeTag(null);
+        hitGroup = ColliderTags.EntityGroup(collider, tag);
+        hitBreakable = tag.Breakable;
+        ground.Entity = tag.Ground;
     }
 
     /// <summary>PCBase::vfunc_121's report copy (pcbase.cpp:3364-3366): the ridee's touched entity, when it has one, goes
@@ -370,6 +369,7 @@ public sealed partial class RemotePc : IRemotePc
     {
         if (ridee.hitOwner == 0) return;
         hitOwner = ridee.hitOwner;
+        hitSub = ridee.hitSub;
         hitGroup = ridee.hitGroup;
         hitBreakable = ridee.hitBreakable;
         ground.Entity = ridee.ground.Entity;
@@ -384,8 +384,7 @@ public sealed partial class RemotePc : IRemotePc
         if (Ray(Body.GlobalPosition + Vector3.Up * 30f, 50f) is var (_, colId, shape))
         {
             var col = GodotObject.InstanceFromId(colId);
-            var owner = col is CollisionObject3D co && shape >= 0 ? co.ShapeOwnerGetOwner(co.ShapeFindOwner(shape)) as Node : null;
-            if (owner != null && owner.HasMeta(FieldBuilder.GroundMeta)) SetHitEntity(col, shape);
+            if (ColliderTags.Of(col, shape).Ground != null) SetHitEntity(col, shape);
         }
         ground.Refresh(OnOrAboveGround);
     }

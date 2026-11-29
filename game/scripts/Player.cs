@@ -150,7 +150,8 @@ public partial class Player : CharacterBody3D
     Vector3 kVel;                         // GameObjectController m_kVelocity (horizontal)
     int hitGroup = -1;                    // GameObjectControllerHitReport m_entity: its collision group, -1 = none
     readonly GroundMaterialSnapshot ground = new();   // m_str958 and the hit report entity's MapAttribute
-    ulong hitOwner;                       // the instance id of the last touched shape owner (its entity's metas are read once)
+    ulong hitOwner;                       // the last touched shape's owner (ColliderTags.Owner; its entity's tag is read once)
+    int hitSub = -1;                      // with the shape index for a field body's shape
     string hitBreakable;                  // that owner's breakable marker (FindMarkerByEntity on the report's entity), null: none
     readonly Ms2.Ui.PlatformCarry carry = new();   // PCBase m_unk_ae0 / m_posAE8: the marker stood by last frame and its position then
     /// <summary>The field's breakable markers (the session's, or the offline dev ones), for the platform carry.</summary>
@@ -697,16 +698,15 @@ public partial class Player : CharacterBody3D
     /// one keeps what was read from it.</summary>
     void SetHitEntity(GodotObject collider, int shape)
     {
-        var owner = collider is CollisionObject3D co && shape >= 0 ? co.ShapeOwnerGetOwner(co.ShapeFindOwner(shape)) as Node : null;
-        ulong id = owner?.GetInstanceId() ?? 0;
-        if (id != 0 && id == hitOwner) return;
-        hitOwner = id;
+        bool owned = ColliderTags.Owner(collider, shape, out ulong id, out int sub);
+        if (owned && id == hitOwner && sub == hitSub) return;
+        hitOwner = id; hitSub = sub;
+        var tag = owned ? ColliderTags.Of(collider, shape) : new ShapeTag(null);
         // the entity's PropCollisionGroup: the shape's own when it differs from its body's (a GeneratePhysX cube box)
-        hitGroup = owner != null && owner.HasMeta(FieldBuilder.KindMeta) ? (int)owner.GetMeta(FieldBuilder.KindMeta)
-                 : collider is Node n && n.HasMeta(FieldBuilder.GroupMeta) ? (int)n.GetMeta(FieldBuilder.GroupMeta) : 0;
-        hitFallReturn = FallReturnEntity(collider, shape);
-        hitBreakable = owner != null && owner.HasMeta(FieldBuilder.BreakableMeta) ? (string)owner.GetMeta(FieldBuilder.BreakableMeta) : null;
-        ground.Entity = FieldBuilder.GroundMaterial(owner);
+        hitGroup = ColliderTags.EntityGroup(collider, tag);
+        hitFallReturn = tag.FallReturn;
+        hitBreakable = tag.Breakable;
+        ground.Entity = tag.Ground;
     }
 
     /// <summary>m_unk_9a8 as vfunc_93 sets it: on the ground (FUN_141671a30), or the down ray from the feet hit something.</summary>
@@ -721,8 +721,7 @@ public partial class Player : CharacterBody3D
     void LandRay()
     {
         if (RayHit(GlobalPosition + Vector3.Up * 30f, Vector3.Down, 50f, GroundGroups) is not var (col, shape)) return;
-        var owner = col is CollisionObject3D co && shape >= 0 ? co.ShapeOwnerGetOwner(co.ShapeFindOwner(shape)) as Node : null;
-        if (owner == null || !owner.HasMeta(FieldBuilder.GroundMeta)) return;   // kRay.m_hitEntity == 0: the report stays
+        if (ColliderTags.Of(col, shape).Ground == null) return;   // kRay.m_hitEntity == 0: the report stays
         SetHitEntity(col, shape);
     }
 
