@@ -20,6 +20,9 @@ namespace Ms2Godot;
 /// bloomscale come from the field's &lt;hdr&gt; entry (client defaults 0.27, 30, 2).
 /// A 3D view without the bloom (UI character views) still needs that conversion: <see cref="GammaOut"/> runs only it.
 /// <see cref="GammaGuard"/> catches a view without either, or a failed setup, and converts through the camera's environment instead.
+/// The colour buffer is read as GetColorLayer(view, false): the one-argument GetColorLayer is Godot's compatibility binding
+/// of the older method, which returns the multisampled buffer when the antialiasing option is on (<see cref="RendererSettings"/>),
+/// and that buffer is not a storage image, so the passes failed and the frame came out unconverted (washed out).
 /// </summary>
 public partial class Ms2Bloom : CompositorEffect
 {
@@ -110,6 +113,9 @@ void main() {
     public Ms2Bloom()
     {
         EffectCallbackType = EffectCallbackTypeEnum.PostTransparent;
+        // with multisampling on the passes read and write the resolved colour buffer (the tonemapper's input): this asks
+        // Godot to resolve it before the effect runs (CompositorEffect.access_resolved_color); no cost without multisampling
+        AccessResolvedColor = true;
         RenderingServer.CallOnRenderThread(Callable.From(Init));
     }
 
@@ -229,7 +235,7 @@ void main() {
         if (ConvertOnly)
         {
             for (uint view = 0; view < buffers.GetViewCount(); view++)
-                Run(3, size, Vector2.Zero, Image(0, buffers.GetColorLayer(view)));
+                Run(3, size, Vector2.Zero, Image(0, buffers.GetColorLayer(view, false)));
             return;
         }
         if (size.X < 4 || size.Y < 4) return;
@@ -245,7 +251,7 @@ void main() {
         var texel = 1f / q.X;   // the client steps both blur passes by 1 / width
         for (uint view = 0; view < buffers.GetViewCount(); view++)
         {
-            var color = buffers.GetColorLayer(view);
+            var color = buffers.GetColorLayer(view, false);
             var glowPass = Glow;   // read once: the main thread owns the field
             var glowTex = glowPass != null && IsInstanceValid(glowPass) ? glowPass.Texture() : default;
             Run(0, q, Vector2.Zero, Image(0, color), Image(1, bright), Sampled(2, glowTex.IsValid ? glowTex : black));
