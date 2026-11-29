@@ -2706,7 +2706,7 @@ public partial class LiveSession
                 }
                 continue;
             }
-            if (step.StartsWith("bag"))      // the bag steps: baggive:N (MS2_LIVE_BAG_ITEM), bagkeep (MS2_LIVE_BAG_KEEP, one item), bagopen, bagsort[:id], bagui, bagdrop:N, bagdestroy, bagexpand[:id], baguse:id[:box|yes|notice], bagselect:id[:row|open], bagyes, bagmove:id, bagmerge:id:N, baggemon:id, baggemoff:id[:drag], bagnamecheck:id:name[:used], baggacha:id[:multi], baglullu:id[:multi], bagtreasure:id[:free]
+            if (step.StartsWith("bag"))      // the bag steps: baggive:N (MS2_LIVE_BAG_ITEM), bagkeep (MS2_LIVE_BAG_KEEP, one item), bagopen, bagclose, bagsort[:id], bagui, bagdrop:N, bagdestroy, bagexpand[:id], baguse:id[:box|yes|notice], bagselect:id[:row|open], bagyes, bagmove:id, bagmerge:id:N, baggemon:id, baggemoff:id[:drag], bagnamecheck:id:name[:used], baggacha:id[:multi], baglullu:id[:multi], bagtreasure:id[:free]
             {
                 string arg = step.Contains(':') ? step[(step.IndexOf(':') + 1)..] : "";
                 string name = step.Contains(':') ? step[..step.IndexOf(':')] : step;
@@ -2732,6 +2732,10 @@ public partial class LiveSession
                     case "bagopen":      // the bag opened as the key does
                         Check("the bag is open", hud.OpenInventoryScripted());
                         await frames(60);
+                        break;
+                    case "bagclose":      // the bag shut, as its close button does
+                        hud.CloseInventoryScripted();
+                        await frames(30);
                         break;
                     case "baggive": case "bagkeep":
                     {
