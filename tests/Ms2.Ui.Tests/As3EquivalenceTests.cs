@@ -64,13 +64,16 @@ public class As3EquivalenceTests
         packs = TestData.Packs(d);
         var byKey = packs.List("Resource/Gfx").Where(e => e.EndsWith(".gfx", StringComparison.OrdinalIgnoreCase))
             .GroupBy(e => Path.GetFileNameWithoutExtension(e).ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First());
-        src = new MovieSource(k => byKey.TryGetValue(k.ToLowerInvariant(), out var e) ? packs.Read("Resource/Gfx", e) : null);
+        byte[] Read(string k) => byKey.TryGetValue(k.ToLowerInvariant(), out var e) ? packs.Read("Resource/Gfx", e) : null;
+        src = new MovieSource(Read);
         keys = byKey.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
         tables = new GameTables(packs, "en");
         var blocks = new List<Ms2.Swf.Abc.AbcFile>();
         var unread = new List<string>();
+        // a source per movie: only the code is kept, not every parsed movie with its shapes, fonts and layouts (all ~490 of
+        // them held 4 GB live for the fixture, which ran the single run of both data sets out of memory)
         foreach (var k in keys)
-            try { foreach (var (_, abc) in src.Abc(k)) blocks.Add(abc); } catch (Exception e) { unread.Add($"{k} ({e.GetType().Name})"); }
+            try { foreach (var (_, abc) in new MovieSource(Read).Abc(k)) blocks.Add(abc); } catch (Exception e) { unread.Add($"{k} ({e.GetType().Name})"); }
         if (unread.Count > 0) TestContext.Progress.WriteLine($"{unread.Count} movies not read: {string.Join(", ", unread)}");
         Assert.That(blocks, Is.Not.Empty, "the movies' code was read");
         hashes.Clear();
@@ -86,11 +89,14 @@ public class As3EquivalenceTests
     [GameData]
     public void Drop()
     {
-        foreach (var h in hashes) GeneratedCode.Remove(h);
-        NativeMethod.Observer = null; Interp.OnCall = null; Interp.UseOracle = false;
-        build = null; tables = null; src = null; packs = null;
-        GC.Collect();
-        Ms2Godot.Tests.ExclusiveFixturesAttribute.Unhold();
+        try
+        {
+            foreach (var h in hashes) GeneratedCode.Remove(h);
+            NativeMethod.Observer = null; Interp.OnCall = null; Interp.UseOracle = false;
+            build = null; tables = null; src = null; packs = null;
+            GC.Collect();
+        }
+        finally { Ms2Godot.Tests.ExclusiveFixturesAttribute.Unhold(); }
     }
 
     // ---- the trace ---------------------------------------------------------------------------------------------
@@ -352,6 +358,8 @@ public class As3EquivalenceTests
         int movies = 0;
         foreach (var key in keys)
         {
+            // each movie from its own source, dropped after it (its imports stay parsed once per pack set)
+            var src = TestData.SweepSource(packs, key);
             List<(string, Ms2.Swf.Abc.AbcFile)> abcs;
             try { abcs = src.Abc(key); } catch (Exception e) { unread.Add($"{key} ({e.GetType().Name})"); continue; }
             if (abcs.Count == 0) continue;
