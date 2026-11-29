@@ -127,6 +127,105 @@ public partial class TalkHudHideDriver : Node
         GD.Print($"talk hud hide: {route}: after the talk {back} of {before.Count} windows drawn");
     }
 
+    /// <summary>Every movie of the tree with whether its controller is closed: a key that opened a dialog adds a movie or opens one.</summary>
+    Dictionary<MovieDialog, bool> Windows()
+    {
+        var all = new List<MovieDialog>();
+        Collect(GetTree().Root, all);
+        return all.ToDictionary(d => d, d => d.Host?.Controller?.IsClosed ?? true);
+    }
+
+    static string WindowChanges(Dictionary<MovieDialog, bool> was, Dictionary<MovieDialog, bool> now)
+    {
+        var changes = new List<string>();
+        foreach (var (d, closed) in now)
+        {
+            if (!was.TryGetValue(d, out bool before)) changes.Add($"{NameOf(d)} appeared ({(closed ? "closed" : "open")})");
+            else if (before != closed) changes.Add($"{NameOf(d)} {(closed ? "closed" : "opened")}");
+        }
+        foreach (var d in was.Keys)
+            if (!now.ContainsKey(d)) changes.Add($"{NameOf(d)} went");
+        return string.Join(", ", changes);
+    }
+
+    static Key? GodotKeyOf(int dik) =>
+        typeof(HudScene).GetMethod("GodotKeyOfDik", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, new object[] { dik }) as Key?;
+
+    async Task Tap(Key key)
+    {
+        Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+        await Frames(1);
+        Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+        await Frames(2);
+    }
+
+    /// <summary>The field's keys of every dialog action of the key table (FieldShortcuts.DialogActions), as the physical keys.</summary>
+    List<(long action, int dik, Key key)> ShortcutKeys()
+    {
+        var keys = (Get(hud, "hudModel") as UiModel)?.Keys;
+        var list = new List<(long, int, Key)>();
+        if (keys == null) return list;
+        foreach (long a in FieldShortcuts.DialogActions)
+            foreach (int dik in keys.KeysOfAction(a))
+                if (GodotKeyOf(dik) is { } g && g != Key.Escape && g != Key.Enter && g != Key.Tab) list.Add((a, dik, g));
+        return list;
+    }
+
+    /// <summary>
+    /// The talk scene holds the keys (SetSubScene hides UISceneGamePlay, whose vfunc_13 carries the shortcut list, and the entity
+    /// manager skips a scene that is not shown): a real key event of every shortcut key of the table opens, closes and toggles
+    /// nothing while the talk is up, and the key walk of the dialogs (Esc ends the talk) goes on.
+    /// </summary>
+    async Task KeysDuringTalk(string route)
+    {
+        var table = (Get(hud, "hudModel") as UiModel).Keys;
+        int byDefault = ShortcutKeys().Count;
+        // the actions the default table gives no key get a spare one for the sweep (the table is put back after it)
+        table.BackupKeys();
+        int type = 0, rebound = 0;
+        var bound = new HashSet<long>(ShortcutKeys().Select(k => k.action));
+        foreach (var k in ShortcutKeys())
+            if (table.TryGetBinding(k.dik, out var bd)) { type = bd.Type; break; }
+        var spare = Enumerable.Range(1, 0xd2).Where(d => GodotKeyOf(d) is { } g && g != Key.Escape && g != Key.Enter && g != Key.Tab
+            && table.TryGetBinding(d, out var bd) && bd.Type == 0 && bd.Code == 0).GetEnumerator();
+        var unbound = new List<long>();
+        foreach (long action in FieldShortcuts.DialogActions)
+        {
+            if (bound.Contains(action)) continue;
+            if (spare.MoveNext() && table.SetBinding(spare.Current, type, action, 0, 0)) rebound++; else unbound.Add(action);
+        }
+        var keys = ShortcutKeys();
+        if (keys.Count < 10) Fail($"{route}: the key table has only {keys.Count} shortcut keys to sweep");
+        var first = Windows();
+        foreach (var (action, dik, key) in keys)
+        {
+            var was = Windows();
+            await Tap(key);
+            var change = WindowChanges(was, Windows());
+            if (change.Length > 0) Fail($"{route}: key {key} (action {action}) changed the windows during the talk: {change}");
+        }
+        await Frames(60);   // a window a key began to load comes up later
+        var late = WindowChanges(first, Windows());
+        if (late.Length > 0) Fail($"{route}: the shortcut keys changed the windows during the talk: {late}");
+        table.RestoreKeysFromBackup();
+        GD.Print($"talk hud hide: {route}: {keys.Count} shortcut keys swept during the talk: {byDefault} of the default table, {rebound} of actions it binds to no key" +
+            $" (the table has {FieldShortcuts.DialogActions.Count()} dialog actions, {unbound.Count} refused a binding: {string.Join(" ", unbound)})");
+    }
+
+    /// <summary>After the talk the keys work again: the inventory's key closes the open inventory and opens it again.</summary>
+    async Task KeysAfterTalk(string route)
+    {
+        var inv = ShortcutKeys().Where(k => FieldShortcuts.DialogOfAction(k.action, null) == FieldShortcuts.Inventory).Select(k => (Key?)k.key).FirstOrDefault();
+        if (inv is not { } key) { Fail($"{route}: no key opens the inventory"); return; }
+        bool Closed() => Get(hud, "inventoryMovie") is not MovieDialog m || !IsInstanceValid(m) || m.Host.Controller.IsClosed;
+        await Tap(key);
+        if (!await Until(Closed, 300)) Fail($"{route}: after the talk the inventory key ({key}) did not close the inventory");
+        await Tap(key);
+        if (!await Until(() => !Closed(), 600)) { Fail($"{route}: after the talk the inventory key ({key}) did not open the inventory again"); return; }
+        inventory = Get(hud, "inventoryMovie") as MovieDialog;   // the reopened window may be a new movie
+        await Frames(30);
+    }
+
     async Task<bool> Until(System.Func<bool> cond, int frames)
     {
         for (int i = 0; i < frames && !cond(); i++) await Frames(1);
@@ -170,13 +269,14 @@ public partial class TalkHudHideDriver : Node
         if (!talk.Start(npc)) { Fail("start: the talk did not open"); Finish("no talk"); return; }
         if (!await TalkReady()) Fail("start: the talk did not begin");
         DuringTalk("start, Esc", before);
+        await KeysDuringTalk("start, Esc");
         Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = true });
         Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = false });
         await Frames(2);
         // the talk window is the newest entity of input layer 4 (AddToLayer(this, 4), uitalkcinematic.cpp:195), so the key walk
         // (uiswfentitymanager.cpp:296) gives it the Esc before the inventory: the talk ends, the inventory stays open
         if (inventory.Host.Controller.IsClosed) Fail("start, Esc: the Esc closed the hidden inventory");
-        if (await WaitEnded("start, Esc")) AfterTalk("start, Esc", before);
+        if (await WaitEnded("start, Esc")) { AfterTalk("start, Esc", before); await KeysAfterTalk("start, Esc"); }
 
         // 2. Start, End (the close button, the script's end)
         if (!await WaitInterval()) Fail("the talk interval did not pass");

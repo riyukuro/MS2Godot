@@ -2177,14 +2177,21 @@ public partial class HudScene : Node, IUiStageHost
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return false;
         // a Godot text control has the focus: only the walk runs, over the dialogs with m_5c (uiswfentitymanager.cpp:296)
         if (UiFocus.IsTyping) return k.Keycode == Key.Escape && Ms2.Ui.Hud.DialogGates.EscapeKey(MovieDialog.Live, true);
+        // the NPC talk scene (0x6200031) holds the field's scene keys: the entity manager's key walk (FUN_1422d1c20,
+        // uiswfentitymanager.cpp:332) skips a scene that is not shown, and SetSubScene's vfunc_49 on UISceneGamePlay hid it
+        // (UISceneEntity::vfunc_49 clears m_70), so none of its rows runs: vfunc_13's whole shortcut list (uiscenegame.cpp:1195),
+        // the Ctrl+Q meter (:1313). The dialog entities are walked before the scenes on their own clip's visibility
+        // (UISwfEntity::vfunc_9), not their layer's, so their keys (Enter, Esc and the rest below) go on, as do the
+        // CUIService-level Ctrl+P and the message box's.
+        bool field = !MovieLayerHost.Layers.InTalk;
         if (SkillCompactKeys(k)) return true;
         PerformanceKeys(k);                                   // CUIService::FUN_141aec690: left Ctrl+P, the key goes on
-        if (PartyDpsKeys(k)) return true;
+        if (field && PartyDpsKeys(k)) return true;
         bool actions = Ms2.Ui.InputBlock.ActionKeys;   // FUN_141431fc0
         if (WorldMapOpen && k.Keycode == Key.Enter && worldMapSide.EnterKey()) return true;
         if (gameDictionary?.IsClosed == false && k.Keycode == Key.Enter && gameDictionary.EnterKey()) return true;
         if (inventory?.IsClosed == false && k.Keycode == Key.Enter && inventory.EnterKey()) return true;
-        if (actions && FieldShortcutKey(k)) return true;   // keytable.cpp:727 ExecuteActionKey, by the key table's binding
+        if (actions && field && FieldShortcutKey(k)) return true;   // keytable.cpp:727 ExecuteActionKey, by the key table's binding
         if (AchieveKeys(k)) return true;
         if (MailSendKeys(k)) return true;
         if (BlackMarketKeys(k)) return true;
