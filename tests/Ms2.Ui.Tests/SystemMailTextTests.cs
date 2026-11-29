@@ -27,7 +27,23 @@ public class SystemMailTextTests
     static MailTexts Load(PackSet packs, string language) =>
         MailTexts.Load(packs, new GameStrings(packs, language).Languages, LobbyFeatures.LocaleOf(packs), s => s);
 
-    static bool Text(string s) => !string.IsNullOrEmpty(s) && !GameStrings.IsUntranslated(s);
+    /// <summary>The data's untranslated marker, checked here on its own (not through the code under test).</summary>
+    static bool Marker(string s) =>
+        s != null && s.StartsWith("SYSTEMMAILCONTENT", StringComparison.Ordinal)
+                  && (s.EndsWith("_SENDER", StringComparison.Ordinal) || s.EndsWith("_SUBJECT", StringComparison.Ordinal)
+                      || s.EndsWith("_CONTENT", StringComparison.Ordinal));
+
+    static bool Text(string s) => !string.IsNullOrEmpty(s) && !Marker(s);
+
+    [Test]
+    public void IsUntranslatedKnowsTheSystemMailMarkers()
+    {
+        Assert.That(GameStrings.IsUntranslated("SYSTEMMAILCONTENTKR_160331001_SENDER"), Is.True);
+        Assert.That(GameStrings.IsUntranslated("SYSTEMMAILCONTENTCN_5_CONTENT"), Is.True);
+        Assert.That(GameStrings.IsUntranslated("SYSTEMMAILCONTENTKR__SUBJECT"), Is.False, "no id");
+        Assert.That(GameStrings.IsUntranslated("SYSTEMMAILCONTENTKR_12_TITLE"), Is.False, "another field");
+        Assert.That(GameStrings.IsUntranslated("Mail"), Is.False);
+    }
 
     [Test]
     public void TheCreationMailTakesTheKrFolderTextOnKmsData()
@@ -97,7 +113,7 @@ public class SystemMailTextTests
             var m = texts.GetMail(id);
             if (m == null) { missing++; continue; }
             foreach (var f in new[] { m.Sender, m.Subject, m.Content })
-                if (GameStrings.IsUntranslated(f)) markers.Add($"{id}: {f}");
+                if (Marker(f)) markers.Add($"{id}: {f}");
             if (Text(m.Subject) && Text(m.Content)) ok++;
             else if (!markers.Any(s => s.StartsWith($"{id}:"))) empty++;
         }
