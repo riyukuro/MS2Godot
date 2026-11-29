@@ -63,10 +63,13 @@ public sealed class HighlightGameMenuController : UiController
     public Func<int, int> UsedSkillPoints = _ => 0;
     /// <summary>g_143ab2ee0, the user mail (CUserMail).</summary>
     public Func<MailBook> MailBox = () => null;
-    /// <summary>Unk_Inventory::GetItemsInCategory(category): the bag tab's items in slot order.</summary>
-    public Func<int, IEnumerable<Item>> BagItems = _ => Array.Empty<Item>();
-    /// <summary>PC::GetEquipment, the worn items (null without them).</summary>
-    public Func<WornEquipment> Worn = () => null;
+    /// <summary>Unk_Inventory: GetItemsInCategory(category) (inventory.cpp:986) hands the checks the CItems the bag already holds,
+    /// in slot order; here the checks walk the tab's cells and read each record in place (<see cref="BagRecord"/>), so the 1 s
+    /// tick makes no item for an item it skips. Null without a bag.</summary>
+    public Func<InventoryView> Bag = () => null;
+    /// <summary>PC::GetEquipment: the own character's worn records (MyPC's equip list, the record's m_mapEquip0 / 1 by
+    /// <see cref="WornEquipment.Layers"/>' rule; the variant-2 outfits, layer 2, are never read here). Null without them.</summary>
+    public Func<IReadOnlyList<EquipItem>> WornGear = () => null;
     /// <summary>MyPC::FUN_14152e2f0 (mypc.cpp:3888): the worn item a bag item is compared with.</summary>
     public Func<Item, Item> WornForCompare = _ => null;
     /// <summary>Unk_Inventory::GetItemUseError (0 = usable).</summary>
@@ -288,9 +291,14 @@ public sealed class HighlightGameMenuController : UiController
     bool HasBetterEquipmentInBag()
     {
         long limit = ServerNow() - 600;                       // AddMinutes(limit, -10)
-        foreach (var item in BagItems(0))
+        if (Bag() is not { } bag) return false;
+        var cells = bag.Cells(0);
+        for (int i = 0; i < cells.Count; i++)
         {
-            if ((item.Record?.CreationTime ?? 0) < limit) continue;
+            if (BagRecord(bag, 0, i) is not { } e) continue;
+            if (e.CreationTime < limit) continue;
+            // only an item made in the last 10 minutes goes on to the checks that read a whole item
+            if (ToItem(e) is not { } item) continue;
             if (ItemUseError(item) != 0) continue;
             if (item.Data == null) continue;
             if (!item.Data.IsJobRecommended(JobGroup())) continue;
@@ -328,32 +336,41 @@ public sealed class HighlightGameMenuController : UiController
         foreach (int id in ScrollIds)
             if ((scrollUid = FirstBagItemUid(id)) != 0) break;
         if (scrollUid == 0) return false;
-        var scroll = FindItemByUid(scrollUid);
-        var data = scroll?.Data;
+        var bag = Bag();
+        var data = DataOf(bag?.FindByUid(scrollUid));
         if (data == null) return false;
         if (data.FunctionName != "EnchantScroll") return false;
         var ench = Model?.Tables.EnchantScrolls.Find(data.FunctionArgInt(0, 0));
         if (ench == null) return false;
-        foreach (var it in BagItems(0))
-            if (IsEnchantTarget(it, ench)) return KeepTarget(scrollUid, it);
-        if (Worn() is { } worn)
-            foreach (var it in worn.InLayer(0))
-                if (IsEnchantTarget(it, ench)) return KeepTarget(scrollUid, it);
+        var cells = bag.Cells(0);
+        for (int i = 0; i < cells.Count; i++)
+            if (BagRecord(bag, 0, i) is { } e && IsEnchantTarget(e, ench)) return KeepTarget(scrollUid, e);
+        if (WornGear() is { } worn)
+            for (int i = 0; i < worn.Count; i++)
+                if (WornLayer(worn, i) == 0 && IsEnchantTarget(worn[i], ench)) return KeepTarget(scrollUid, worn[i]);
         return false;
     }
 
-    bool IsEnchantTarget(Item it, EnchantScroll ench)
+    /// <summary>The target test over the item's record and data: each part reads only the item, so their order does not change
+    /// the answer; CanEnchant's are read from the record as <see cref="InventoryController.ToItem"/> copies them.</summary>
+    bool IsEnchantTarget(EquipItem e, EnchantScroll ench)
     {
-        var d = it?.Data;
+        var d = DataOf(e);
         if (d == null) return false;
         if ((ushort)d.LevelLimit < 0x32) return false;        // GetRequiredLevel
-        if (it.Rarity != 3) return false;
-        if (!ench.Slots.Contains((uint)d.EquipSubtype)) return false;
-        if (Model?.Tables.ItemOptions.CanEnchant(it) != true) return false;
-        return it.EnchantLevel < ench.Grade;
+        if (e.Rarity != 3) return false;                      // ToItem keeps the record's rarity
+        if (!Lists(ench.Slots, (uint)d.EquipSubtype)) return false;
+        if (Model?.Tables.ItemOptions.CanEnchant(d, e.ExpiryTime, e.LimitBreak.Level, e.Enchant.Level) != true) return false;
+        return e.Enchant.Level < ench.Grade;
     }
 
-    bool KeepTarget(long scrollUid, Item target)
+    static bool Lists(IReadOnlyList<uint> slots, uint slot)
+    {
+        for (int i = 0; i < slots.Count; i++) if (slots[i] == slot) return true;
+        return false;
+    }
+
+    bool KeepTarget(long scrollUid, EquipItem target)
     {
         scrollItem = scrollUid;
         targetItem = target.Uid;
@@ -369,23 +386,25 @@ public sealed class HighlightGameMenuController : UiController
     {
         if (!Bits.Gem && !Bits.Socket) return false;
         Bits.Gem = false;
-        if (Worn() is { } worn)
+        if (WornGear() is { } worn)
         {
+            // layer 0 then layer 1 in the client; the mask is an OR held at 0xf, so one pass over both gives the same mask
             uint mask = 0;
-            for (int layer = 0; layer <= 1 && mask < 0xf; layer++)
-                foreach (var it in worn.InLayer(layer))
-                {
-                    if (it.Record?.Socket is not { } socket || !socket.HasEmptyOpenSlot()) continue;
-                    mask |= it.Data?.HasSkinType == true ? 8u : 7u;
-                    if (mask >= 0xf) break;
-                }
-            if (mask != 0)
+            for (int i = 0; i < worn.Count && mask < 0xf; i++)
+            {
+                if (WornLayer(worn, i) is not (0 or 1)) continue;
+                if (worn[i].Socket is not { } socket || !socket.HasEmptyOpenSlot()) continue;
+                mask |= DataOf(worn[i]).HasSkinType ? 8u : 7u;
+            }
+            if (mask != 0 && Bag() is { } bag)
             {
                 var gems = Model?.Tables.GemstoneUpgrades;
-                foreach (var g in BagItems(6))
+                var cells = bag.Cells(6);
+                for (int i = 0; i < cells.Count; i++)
                 {
-                    if (g.Data is not { IsGemstone: true }) continue;
-                    if (gems?.Find(g.ItemId) is not { } row) continue;
+                    if (BagRecord(bag, 6, i) is not { } g) continue;
+                    if (DataOf(g) is not { IsGemstone: true }) continue;
+                    if (gems?.Find(g.Id) is not { } row) continue;
                     if ((row.Mask & mask) > 0)
                     {
                         Bits.Socket = true;
@@ -396,6 +415,36 @@ public sealed class HighlightGameMenuController : UiController
         }
         Bits.Socket = false;
         return false;
+    }
+
+    /// <summary>The bag tab's record at a cell, the items GetItemsInCategory hands over: null for an empty cell or an item
+    /// without data (InventoryController.ToItem makes no CItem for it).</summary>
+    EquipItem BagRecord(InventoryView bag, int tab, int cell)
+    {
+        var e = bag.ItemAt(tab, cell);
+        return DataOf(e) != null ? e : null;
+    }
+
+    /// <summary>The item data of a record (FUN_14053f870), null without the record or the data.</summary>
+    ItemData DataOf(EquipItem e) => e == null ? null : Model?.Tables.Items.Get(e.Id);
+
+    /// <summary>The whole item of a record, made only for a candidate (InventoryController.ToItem).</summary>
+    Item ToItem(EquipItem e) => Model is { } m ? InventoryController.ToItem(e, m.Tables.Items) : null;
+
+    /// <summary>
+    /// The worn record's layer as <see cref="WornEquipment.Layers"/> keeps it: -1 for an item without data or at slot 0 (left
+    /// out), and for a record a later one of the same slot and layer replaces (the layer map keeps the last); else 1 with a
+    /// skin type, else 0. STILL-OPEN: the layer map lists a replaced slot at its first record's place, this walk at the last's;
+    /// they differ only for two worn records on one slot, which the server does not send.
+    /// </summary>
+    int WornLayer(IReadOnlyList<EquipItem> worn, int i)
+    {
+        var e = worn[i];
+        if ((int)e.Slot == 0 || DataOf(e) is not { } d) return -1;
+        int layer = d.HasSkinType ? 1 : 0;
+        for (int j = i + 1; j < worn.Count; j++)
+            if (worn[j].Slot == e.Slot && (int)worn[j].Slot != 0 && DataOf(worn[j]) is { } dj && (dj.HasSkinType ? 1 : 0) == layer) return -1;
+        return layer;
     }
 
     /// <summary>

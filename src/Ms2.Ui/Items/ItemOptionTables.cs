@@ -485,16 +485,20 @@ public sealed class ItemOptionTables
     /// unlimited enchant level, whose slot has a limit with the item's level limit inside it and the enchant level below
     /// its max grade, and whose data does not set exceptEnchant.
     /// </summary>
-    public bool CanEnchant(Item item)
+    public bool CanEnchant(Item item) =>
+        item != null && CanEnchant(item.Data, item.ExpiryTime, item.UnlimitedEnchantLevel, item.EnchantLevel);
+
+    /// <summary><see cref="CanEnchant(Item)"/> over an item's data and the three values it reads from the item (the expiry
+    /// time, the plus level and the enchant level), for a caller that holds the raw record and makes no item.</summary>
+    public bool CanEnchant(ItemData d, long expiryTime, int plusLevel, int enchantLevel)
     {
-        var d = item?.Data;
         if (d == null || d.Type != 1) return false;
-        if (item.ExpiryTime > 0) return false;                              // FUN_140525c60: 0 < FUN_140528910
-        if (item.UnlimitedEnchantLevel > 0) return false;                   // GetPlusLevel
+        if (expiryTime > 0) return false;                                   // FUN_140525c60: 0 < FUN_140528910
+        if (plusLevel > 0) return false;                                    // GetPlusLevel
         if (!Limits().TryGetValue(d.EquipSubtype, out var l)) return false;
         int level = (ushort)d.LevelLimit;                                   // GetRequiredLevel
         if (level < l.MinLv || level > l.MaxLv) return false;
-        if (item.EnchantLevel >= l.MaxGrade) return false;
+        if (enchantLevel >= l.MaxGrade) return false;
         return !d.ExceptEnchant;
     }
 

@@ -44,9 +44,11 @@ public partial class HudScene
                     ? live.SkillPoints.Remaining(rank, u.Level, EnsureSlotJobs().GetUsedPoint(rank), t.SkillPointLimitLevel1, t.SkillPointLimitLevel2) : 0,
                 UsedSkillPoints = rank => live != null ? EnsureSlotJobs().GetUsedPoint(rank) : 0,
                 MailBox = () => live?.Mails,
-                BagItems = tab => live?.Inventory is { } v ? TabItems(v, tab, t.Items) : Array.Empty<Item>(),
-                Worn = () => live?.Me is { } me ? WornEquipment.Of(me.ToPcInfo(now()), t.Items) : null,
-                WornForCompare = item => live?.Me is { } me ? WornEquipment.Of(me.ToPcInfo(now()), t.Items)?.ForCompare(item, t.ItemModels, false) : null,
+                Bag = () => live?.Inventory,
+                WornGear = () => live?.Me?.Equips,
+                // asked only for a bag item made in the last 10 minutes; the worn lists alone, not the whole character record
+                WornForCompare = item => live?.Me is { } me
+                    ? WornEquipment.Of(new PcInfo { Equips = me.Equips, Outfit2 = me.Outfit2 }, t.Items)?.ForCompare(item, t.ItemModels, false) : null,
                 ItemUseError = item => itemUse?.Error(item) ?? 11,
                 JobGroup = () => hudModel.Player.JobGroup,
                 ServerNow = now,
@@ -75,14 +77,6 @@ public partial class HudScene
         }
         ui.AddChild(highlightMenuMovie);
         WatchHighlightMenu();
-    }
-
-    /// <summary>GetItemsInCategory(tab) (inventory.cpp:986): the bag tab's items in slot order.</summary>
-    static IEnumerable<Item> TabItems(InventoryView view, int tab, ItemDataTable items)
-    {
-        var cells = view.Cells(tab);
-        for (int i = 0; i < cells.Count; i++)
-            if (view.ItemAt(tab, i) is { } e && InventoryController.ToItem(e, items) is { } item) yield return item;
     }
 
     /// <summary>The dialog's item listener (registered in OnLoadComplete): the hub's new item (mode 7, vfunc_5), an item put into

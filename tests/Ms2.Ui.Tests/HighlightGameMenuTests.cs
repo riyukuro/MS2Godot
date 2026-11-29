@@ -11,7 +11,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>The highlight menu (UIHighlightGameMenu, uihighlightgamemenu.cpp) run by its movie: each alarm kind shows on the
 /// client's check and clears when the check stops holding, the click of each button, the tooltip, the 1 s tick and the bottom
 /// centre stacking with the recall notices (needs MS2_DATA).</summary>
-public class HighlightGameMenuTests
+public partial class HighlightGameMenuTests
 {
     static PackSet packs;
     static MovieSource src;
@@ -33,7 +33,10 @@ public class HighlightGameMenuTests
         public int SkillUsed;
         public int JobGroup;
         public readonly MailBook Mail = new(MailTexts.Empty()) { CharacterId = () => 7 };
-        public readonly List<Item>[] Bag = Enumerable.Range(0, 9).Select(_ => new List<Item>()).ToArray();
+        public readonly Dictionary<int, int> TabOf = new();
+        public readonly int[] NextSlot = new int[ItemBook.Tabs];
+        public ItemBook Book;
+        public InventoryView View;
         public readonly List<EquipItem> Worn = new();
         public long Now = 1_700_000_000;
         public ulong Ms = 10_000;
@@ -69,7 +72,16 @@ public class HighlightGameMenuTests
     {
         Data();
         var g = new Rig();
-        Item Find(long uid) => g.Bag.SelectMany(b => b).FirstOrDefault(i => i.Uid == uid);
+        g.Book = new ItemBook { TabOf = id => g.TabOf.TryGetValue(id, out var t) ? t : 7, BaseSlots = _ => 300 };
+        g.View = new InventoryView(g.Book);
+        Item Find(long uid) => g.View.FindByUid(uid) is { } e ? InventoryController.ToItem(e, tables.Items) : null;
+        long FirstUid(int id)
+        {
+            for (int t = 0; t < ItemBook.Tabs; t++)
+                for (int i = 0; i < g.View.Cells(t).Count; i++)
+                    if (g.View.ItemAt(t, i) is { } e && e.Id == id) return e.Uid;
+            return 0;
+        }
         g.C = new HighlightGameMenuController
         {
             Level = () => g.Level,
@@ -79,14 +91,14 @@ public class HighlightGameMenuTests
             SkillPointsLeft = rank => rank == 1 ? g.SkillLeft : 0,
             UsedSkillPoints = rank => rank == 1 ? g.SkillUsed : 0,
             MailBox = () => g.Mail,
-            BagItems = tab => g.Bag[tab],
-            Worn = () => WornEquipment.Of(new PcInfo { Equips = g.Worn }, tables.Items),
+            Bag = () => g.View,
+            WornGear = () => g.Worn,
             WornForCompare = item => WornEquipment.Of(new PcInfo { Equips = g.Worn }, tables.Items)?.ForCompare(item, tables.ItemModels, false),
             ItemUseError = _ => 0,
             JobGroup = () => g.JobGroup,
             ServerNow = () => g.Now,
             NowMs = () => g.Ms,
-            FirstBagItemUid = id => g.Bag.SelectMany(b => b).FirstOrDefault(i => i.ItemId == id)?.Uid ?? 0,
+            FirstBagItemUid = FirstUid,
             FindItemByUid = Find,
             FindMenu = menuTable.FindByName,
             MenuAction = g.Actions.Add,
@@ -148,14 +160,16 @@ public class HighlightGameMenuTests
         Assert.That(Buttons(g), Does.Not.Contain(kind), why + ": the movie has no " + kind + " button");
     }
 
-    static Item Bagged(Rig g, ItemData d, int tab, long uid, long created, int rarity = 1, ItemSocket socket = null)
+    /// <summary>An item put into a bag tab (ItemBook's add, at the tab's next slot): the bag's record.</summary>
+    static EquipItem Bagged(Rig g, ItemData d, int tab, long uid, long created, int rarity = 1, ItemSocket socket = null)
     {
-        var rec = new EquipItem { Id = d.Id, Uid = uid, Rarity = rarity, Amount = 1, CreationTime = created };
+        var rec = new EquipItem { Id = d.Id, Uid = uid, Rarity = rarity, Amount = 1, CreationTime = created, InventorySlot = (short)g.NextSlot[tab]++ };
         if (socket != null) rec.Socket = socket;
-        var it = InventoryController.ToItem(rec, tables.Items);
-        Assert.That(it, Is.Not.Null, $"item {d.Id}");
-        g.Bag[tab].Add(it);
-        return it;
+        Assert.That(InventoryController.ToItem(rec, tables.Items), Is.Not.Null, $"item {d.Id}");
+        g.TabOf[d.Id] = tab;
+        g.Book.Apply(new ItemMessage.Add(rec));
+        Assert.That(g.View.FindByUid(uid), Is.SameAs(rec), $"item {d.Id} in tab {tab}");
+        return rec;
     }
 
     [Test]
@@ -365,7 +379,7 @@ public class HighlightGameMenuTests
         Update(g);
         AssertShows(g, "enchantscroll", $"scroll {scroll.Id} and target {target.Id}");
         Assert.That((g.C.ScrollItem, g.C.TargetItem), Is.EqualTo((31L, 32L)));
-        it.EnchantLevel = ench.Grade;
+        it.Enchant.Level = ench.Grade;
         Update(g);
         AssertClear(g, "enchantscroll", "the target at the scroll's grade");
         Assert.That((g.C.ScrollItem, g.C.TargetItem), Is.EqualTo((0L, 0L)));
@@ -441,7 +455,7 @@ public class HighlightGameMenuTests
         typeof(HighlightGameMenuController).GetField("scrollItem", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
             .SetValue(g.C, 31L);
         Assert.That(g.C.Click("enchantscroll"), Is.True);
-        Assert.That(g.Used, Is.EqualTo(new[] { scroll }));
+        Assert.That(g.Used.Select(i => i.Uid), Is.EqualTo(new[] { 31L }), "the kept scroll's item");
         Assert.That(g.Tabs, Is.EqualTo(new[] { 0 }));
         Assert.That(g.Calls, Is.EqualTo(new[] { "open" }));
         Assert.That(g.C.Click("gemstone"), Is.True);
@@ -515,5 +529,31 @@ public class HighlightGameMenuTests
         g.StatLeft = 1;
         Update(g);
         Assert.That(Buttons(g), Is.Empty);
+    }
+
+    /// <summary>
+    /// The 1 s tick over a full bag and worn set that do not change (GitHub issue #47): the client's checks read the items the
+    /// bag already holds (GetItemsInCategory hands over its CItems), so the tick allocates nothing. The checks still answer:
+    /// the usable gem shows, the old items and the targets at their scroll's grade do not.
+    /// </summary>
+    [Test]
+    public void TheTickOverAnUnchangedBagAllocatesNothing()
+    {
+        var g = New(false);
+        var s = HighlightTickScenario.Build(tables, AllItems(), g.Now);
+        Assume.That(s, Is.Not.Null, "the data has an enchant scroll and a usable gem");
+        g.Book = s.Book; g.View = s.View;
+        g.Worn.AddRange(s.Worn);
+        g.C.RegionNA = true;
+        Load(g);
+        g.C.Bits.Socket = true;
+        for (int i = 0; i < 5; i++) g.C.UpdateMenu();                  // warm-up: JIT and the item data files
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        const int ticks = 100;
+        for (int i = 0; i < ticks; i++) g.C.UpdateMenu();
+        long perTick = (GC.GetAllocatedBytesForCurrentThread() - before) / ticks;
+        TestContext.Out.WriteLine($"highlight tick: {perTick} B/tick over {s.Bag0} tab 0, {s.Tab6} tab 6 and {s.Worn.Count} worn items");
+        Assert.That((g.C.Shows("gemstone"), g.C.Shows("inven"), g.C.Shows("enchantscroll")), Is.EqualTo((true, false, false)));
+        Assert.That(perTick, Is.LessThanOrEqualTo(16), "bytes per tick with nothing changed");
     }
 }
