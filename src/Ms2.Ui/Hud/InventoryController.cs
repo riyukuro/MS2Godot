@@ -1096,6 +1096,9 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         return OwnerBindHolds(item, pc);
     }
 
+    /// <summary>The global UseItem(item, 0) for callers outside the window (UIHighlightGameMenu's "enchantscroll" click).</summary>
+    public bool Use(Item item) => UseItem(item, false);
+
     /// <summary>
     /// UseItem(item, bConfirmed) (unit_140d1ae30_itemfunctiondispatch.cpp:491): <see cref="CanUseItem"/>; FUN_140a661e0 (always
     /// 1); unless confirmed, an item that binds on use and is not bound (<see cref="NeedsBindConfirm"/>) asks first: box 0x11
