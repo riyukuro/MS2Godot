@@ -120,7 +120,7 @@ public partial class LoginScene : Control
     /// OpenDialog(0x4ef3), simple in this scene (0x6200009).</summary>
     void OpenGameOption()
     {
-        if (options == null) AddChild(options = new FrontEndOptions(assets, 0x6200009));
+        if (options == null) AddChild(options = new FrontEndOptions(assets, global::Ms2Godot.Flow.GameFlow.SceneIdFor(global::Ms2Godot.Flow.GameFlow.State.Login)));
         options.Open();
     }
 

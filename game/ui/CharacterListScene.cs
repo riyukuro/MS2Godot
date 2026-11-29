@@ -285,7 +285,7 @@ public partial class CharacterListScene : LobbyFieldScene
     /// uicharacterlistdialog.cpp:2211): OpenDialog(0x4ef3), simple in this scene (0x620000d).</summary>
     void OpenGameOption()
     {
-        if (options == null) AddChild(options = new FrontEndOptions(assets, 0x620000d));
+        if (options == null) AddChild(options = new FrontEndOptions(assets, global::Ms2Godot.Flow.GameFlow.SceneIdFor(global::Ms2Godot.Flow.GameFlow.State.Lobby)));
         options.Open();
     }
 

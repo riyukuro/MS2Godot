@@ -23,7 +23,7 @@ public sealed partial class FrontEndOptions : Node
     UiModel model;
     MovieDialog movie;
 
-    /// <param name="sceneId">GFxSceneService::GetSceneId of the scene that opens it: 0x6200009 login, 0x620000d character select.</param>
+    /// <param name="sceneId">GFxSceneService::GetSceneId of the scene that opens it (GameFlow.SceneIdFor: 0x6200009 login, 0x620000d character select).</param>
     public FrontEndOptions(UiAssets assets, int sceneId)
     {
         Name = "GameOption";
