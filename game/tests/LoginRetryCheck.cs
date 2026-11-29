@@ -17,9 +17,10 @@ namespace Ms2Godot.Tests;
 /// itself; after any other refusal the login is tried again with Enter. Up to --tries N refusals (default 12). Passes when a
 /// try reaches character select; prints the refusals it got.</item>
 /// </list>
-/// With --shots DIR each login's Enter and each refusal save frames of the login scene (DIR/&lt;tag&gt;_&lt;frame&gt;.png) and print the
-/// scene movie's alpha and the dialog's label with the ms since then: the Login button's fade (UISceneLogin::FUN_141acfad0) and
-/// the refusal's fade back in (FUN_141acf470).
+/// With --fade-shots DIR (not --shots: the login scene reads that one and quits after its own frames) each login's Enter and
+/// each refusal save frames of the login scene (DIR/&lt;tag&gt;_&lt;frame&gt;.png) and print the scene movie's alpha and the
+/// dialog's label with the ms since then: the Login button's fade (UISceneLogin::FUN_141acfad0) and the refusal's fade back
+/// in (FUN_141acf470).
 /// Quits with 0 when the case holds, else 1.
 /// </summary>
 public partial class LoginRetryCheck : Node
@@ -45,7 +46,7 @@ public partial class LoginRetryDriver : Node
     ulong shotStartUs;
     static readonly int[] ShotFrames = { 0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 36, 48 };
 
-    /// <summary>Frames of the login scene from now on, named by <paramref name="tag"/> (with --shots).</summary>
+    /// <summary>Frames of the login scene from now on, named by <paramref name="tag"/> (with --fade-shots).</summary>
     void StartShots(string tag)
     {
         if (shotDir == null) return;
@@ -135,7 +136,7 @@ public partial class LoginRetryDriver : Node
             if (args[i] == "--case") mode = args[i + 1];
             if (args[i] == "--tries") int.TryParse(args[i + 1], out tries);
             if (args[i] == "--stay") int.TryParse(args[i + 1], out stay);
-            if (args[i] == "--shots") { shotDir = args[i + 1]; DirAccess.MakeDirRecursiveAbsolute(shotDir); }
+            if (args[i] == "--fade-shots") { shotDir = args[i + 1]; DirAccess.MakeDirRecursiveAbsolute(shotDir); }
         }
         var acct = (System.Environment.GetEnvironmentVariable("MS2_RETRY_ACCOUNT") ?? "").Split(':', 2);
         user = acct[0]; pass = acct.Length > 1 ? acct[1] : "";
