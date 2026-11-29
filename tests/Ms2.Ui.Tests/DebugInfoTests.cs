@@ -346,12 +346,83 @@ public class DebugInfoTests
     public void TheBuildVersionSplitsIntoShaAndDirty(string version, string sha, bool dirty) =>
         Assert.That(DebugInfoText.SplitBuildVersion(version), Is.EqualTo((sha, dirty)));
 
-    [TestCase("/opt/games/MapleStory2/Data", "MapleStory2/Data")]
-    [TestCase(@"C:\Games\MS2\Data\", "MS2/Data")]
-    [TestCase("Data", "Data")]
-    [TestCase("", "")]
-    public void TheFolderNameIsTheLastTwoNames(string path, string expected) =>
-        Assert.That(DebugInfoText.FolderName(path), Is.EqualTo(expected));
+    // M3: a public address typed as the host, or printed in the log, does not reach a public issue
+
+    [TestCase("203.0.113.7:9000", "<public address>:9000")]
+    [TestCase("203.0.113.7", "<public address>")]
+    [TestCase("8.8.8.8:20001", "<public address>:20001")]
+    [TestCase("172.32.0.1:9000", "<public address>:9000")]
+    [TestCase("[2001:db8::1]:9000", "[<public address>]:9000")]
+    [TestCase("2606:4700:4700::1111", "<public address>")]
+    [TestCase("::ffff:203.0.113.7", "<public address>")]
+    public void APublicHostAddressIsMasked(string host, string shown)
+    {
+        var r = Sample(); r.Host = host;
+        Assert.That(Value(Text(r), "host"), Is.EqualTo(shown));
+    }
+
+    [TestCase("10.1.2.3:9000")]
+    [TestCase("172.16.0.5:9000")]
+    [TestCase("172.31.255.1")]
+    [TestCase("192.168.1.20:9000")]
+    [TestCase("127.0.0.1:9000")]
+    [TestCase("169.254.10.10")]
+    [TestCase("[::1]:9000")]
+    [TestCase("fe80::1")]
+    [TestCase("fd12:3456:789a::1")]
+    [TestCase("localhost:9000")]
+    [TestCase("play.example.org:9000")]
+    [TestCase("home.example.net")]
+    public void APrivateLoopbackOrNamedHostStaysAsTyped(string host)
+    {
+        var r = Sample(); r.Host = host;
+        Assert.That(Value(Text(r), "host"), Is.EqualTo(host));
+    }
+
+    [Test]
+    public void PublicAddressesInLogLinesAreMasked()
+    {
+        var lines = DebugInfoText.FilterLog(new[]
+        {
+            "endpoint 203.0.113.7:9000 refused",
+            "connect to [2001:db8::1]:20001 failed",
+            "socket error for 2001:db8::1: timed out",
+            "web host 198.51.100.4.",
+            "from 192.168.0.12 to 127.0.0.1 and 10.0.0.2 and fe80::1 and ::1",
+            "at 12:30:45 build 1.2.3 field 2000062",
+            "play.example.org resolved",
+        });
+        Assert.That(lines, Is.EqualTo(new[]
+        {
+            "endpoint <public address>:9000 refused",
+            "connect to [<public address>]:20001 failed",
+            "socket error for <public address>: timed out",
+            "web host <public address>.",
+            "from 192.168.0.12 to 127.0.0.1 and 10.0.0.2 and fe80::1 and ::1",
+            "at 12:30:45 build 1.2.3 field 2000062",
+            "play.example.org resolved",
+        }));
+    }
+
+    // M2: a verbose log switch means chat and names may be in the log lines: none are copied
+
+    [Test]
+    public void AVerboseLogSwitchLeavesTheLogLinesOut()
+    {
+        var r = Sample(); r.VerboseLog = true;
+        r.Log = new[] { "chat: Somebody: hello", "live: recall user x" };
+        string t = Text(r);
+        Assert.That(t, Does.Not.Contain("Somebody").And.Not.Contain("recall"));
+        Assert.That(t, Does.Contain("log: left out").And.Contain("verbose"));
+        Assert.That(Value(t, "fps"), Is.EqualTo("144.0"), "the other lines stay");
+    }
+
+    [Test]
+    public void WithoutAVerboseSwitchTheLogLinesAreKept()
+    {
+        string t = Text(Sample());
+        Assert.That(t, Does.Contain("log:\nline one\nline two\n"));
+    }
 
     [Test]
     public void TheDebugInfoCommandRunsTheHostOnceWithAnyCase()

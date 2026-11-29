@@ -43,6 +43,11 @@ public sealed class DebugInfoReport
 
     /// <summary>The game log's last lines, oldest first, as the log file has them (<see cref="DebugInfoText"/> filters them).</summary>
     public IReadOnlyList<string> Log = Array.Empty<string>();
+    /// <summary>
+    /// A verbose log switch is on (the packet log or the scripted-run log): the game log then holds other players' chat, whispers
+    /// and names, so the report copies none of its lines and says why.
+    /// </summary>
+    public bool VerboseLog;
 }
 
 /// <summary>Builds the plain-text block of <see cref="DebugInfoReport"/> and filters the log lines that go with it.</summary>
@@ -91,7 +96,7 @@ public static class DebugInfoText
         Line(sb, "data", r.DataSet);
         Line(sb, "patch", string.IsNullOrEmpty(r.PatchVersion) ? "none" : r.PatchVersion);
         Line(sb, "protocol", string.IsNullOrEmpty(r.Profile) ? "offline" : r.Profile);
-        Line(sb, "host", string.IsNullOrEmpty(r.Host) ? "none" : r.Host);
+        Line(sb, "host", string.IsNullOrEmpty(r.Host) ? "none" : MaskAddresses(r.Host));
         if (r.InField)
         {
             Line(sb, "map", string.IsNullOrEmpty(r.MapName) ? Num(r.MapId) : $"{r.MapId} {r.MapName}");
@@ -105,6 +110,11 @@ public static class DebugInfoText
             Line(sb, "map", "not in a field");
         }
         Line(sb, "fps", F(r.Fps));
+        if (r.VerboseLog)
+        {
+            sb.Append("log: left out (a verbose log switch is on; those lines can hold other players' chat and names)\n");
+            return sb.ToString();
+        }
         sb.Append("log:\n");
         foreach (var l in FilterLog(r.Log, secrets)) sb.Append(l).Append('\n');
         return sb.ToString();
@@ -120,7 +130,7 @@ public static class DebugInfoText
     /// <summary>
     /// The newest <see cref="MaxLogLines"/> lines that are safe to paste, oldest first: a line that carries a credential
     /// (password, token, ticket, session key, an account name or one of <paramref name="secrets"/>, or a long hex key) is
-    /// dropped, an absolute path is cut to its last name, a line over <see cref="MaxLineLength"/> is cut.
+    /// dropped, an absolute path is cut to its last name, a public IP address becomes "<public address>", a line over <see cref="MaxLineLength"/> is cut.
     /// </summary>
     public static List<string> FilterLog(IEnumerable<string> lines, IEnumerable<string> secrets = null, int max = MaxLogLines)
     {
@@ -135,6 +145,7 @@ public static class DebugInfoText
             string line = all[i].TrimEnd('\r', '\n', ' ');
             if (string.IsNullOrWhiteSpace(line) || CarriesCredential(line, known)) continue;
             line = Paths.Replace(line, m => "<path>/" + LastName(m.Value));
+            line = MaskAddresses(line);
             line = line.Replace('\r', ' ').Replace('\n', ' ');
             if (line.Length > MaxLineLength) line = line[..MaxLineLength] + "...";
             kept.Add(line);
@@ -178,6 +189,43 @@ public static class DebugInfoText
         + @"|(?<![\w./:\\])/(?:" + Dir + ")+" + Leaf,
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
+    /// <summary>What replaces a public IP address in the report.</summary>
+    public const string PublicAddress = "<public address>";
+
+    // a dotted quad, or a run of hex groups and colons that may end in a dotted quad (IPv6, also inside [..]:port); each
+    // candidate is then parsed, so a time ("12:30:45") or a version number stays as it is
+    static readonly System.Text.RegularExpressions.Regex AddressCandidate = new(
+        @"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w]|\.\d)"
+        + @"|(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,}(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9A-Fa-f]{1,4})?(?!\w|\.\d)",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The text with every public IPv4 or IPv6 address replaced by <see cref="PublicAddress"/> (a port after it stays). Loopback,
+    /// private (10/8, 172.16/12, 192.168/16), link-local, unique-local and unspecified addresses, and host names, stay as they are.
+    /// </summary>
+    public static string MaskAddresses(string text)
+    {
+        if (string.IsNullOrEmpty(text) || text.IndexOfAny(new[] { '.', ':' }) < 0) return text;
+        return AddressCandidate.Replace(text, m =>
+        {
+            string v = m.Value;
+            string tail = "";
+            // "2001:db8::1: refused" - the colon after the address belongs to the sentence
+            while (v.Length > 0 && v[^1] == ':' && !v.EndsWith("::", StringComparison.Ordinal)) { v = v[..^1]; tail += ":"; }
+            return System.Net.IPAddress.TryParse(v, out var ip) && IsPublic(ip) ? PublicAddress + tail : m.Value;
+        });
+    }
+
+    static bool IsPublic(System.Net.IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        var b = ip.GetAddressBytes();
+        if (b.Length == 4)
+            return !(b[0] == 0 || b[0] == 10 || b[0] == 127 || (b[0] == 169 && b[1] == 254) || (b[0] == 172 && (b[1] & 0xF0) == 16) || (b[0] == 192 && b[1] == 168));
+        if (System.Net.IPAddress.IsLoopback(ip) || ip.Equals(System.Net.IPAddress.IPv6None) || ip.Equals(System.Net.IPAddress.IPv6Any)) return false;
+        return !((b[0] == 0xFE && (b[1] & 0xC0) == 0x80) || (b[0] & 0xFE) == 0xFC);   // fe80::/10 link-local, fc00::/7 unique-local
+    }
+
     /// <summary>A path's last name; none for a folder (a trailing separator) or a user's own folder (/home/name, C:\Users\name).</summary>
     static string LastName(string path)
     {
@@ -185,14 +233,6 @@ public static class DebugInfoText
         if (parts.Length == 0 || path.EndsWith('/') || path.EndsWith('\\')) return "";
         if (parts.Length >= 2 && (parts[^2].Equals("home", StringComparison.OrdinalIgnoreCase) || parts[^2].Equals("Users", StringComparison.OrdinalIgnoreCase))) return "";
         return parts[^1];
-    }
-
-    /// <summary>A data folder's name for the report: its last two names ("MapleStory2/Data"), never the full path.</summary>
-    public static string FolderName(string path)
-    {
-        if (string.IsNullOrEmpty(path)) return "";
-        var parts = path.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 2 ? parts[^2] + "/" + parts[^1] : parts.Length == 1 ? parts[0] : "";
     }
 }
 

@@ -65,6 +65,7 @@ public partial class HudScene
             Host = live?.LoginAddress,
             Fps = (float)Engine.GetFramesPerSecond(),
             Log = DebugLogTail.Lines(),
+            VerboseLog = Ms2Godot.Net.LiveSession.LogPackets || Ms2Godot.Net.LiveSession.LiveCheck,
         };
         if (player != null && IsInstanceValid(player) && GetTree().GetFirstNodeInGroup(Field.Group) is Field f)
         {
