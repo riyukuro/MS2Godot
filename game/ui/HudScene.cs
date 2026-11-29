@@ -1005,7 +1005,9 @@ public partial class HudScene : Node, IUiStageHost
         guideEventLayer = new CanvasLayer { Layer = GuideEventCanvasLayer, Offset = UiScale.MovieOrigin };
         MovieLayerHost.Bind(guideEventLayer, Ms2.Ui.CommonDepth.GuideEvent);
         AddChild(guideEventLayer);
-        guideEvent = new MovieDialog(assets, GuideEvent, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        // the HUD's model: the key table (the bindings a key token names, CKeyTable::GetActionKeyName, uiguideeventarrow.cpp:389-460)
+        // and the own player's name (ReplaceValueWords); a model of its own had the empty key table, so each keyAction key drew blank
+        guideEvent = new MovieDialog(assets, GuideEvent, hudModel, ScreenMode.PixelSize(GetWindow()));
         guideEventLayer.AddChild(guideEvent);
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
         {
