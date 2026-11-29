@@ -18,6 +18,10 @@ namespace Ms2Godot.Tests;
 /// dropped beside the mesh bounds at MS2_CENSUS_AZIMUTHS azimuths (default 6), lands, then runs at the mesh centre and jumps
 /// 5 times. A run leaks when one frame's move of the capsule centre crosses a triangle against its front (walking through a
 /// wall front); a run reaches the entity when the centre ends within 60 of the mesh bounds' box.
+/// The field's breakables are attached as Field attaches them (markers stepped every frame, their boxes kept by
+/// world/FieldBreakables): their NIF meshes are not in the scene, their one collider is the marker's box
+/// (MakeNxBoxController, breakableobject.cpp:656-705). Each box gets the same runs; a box run leaks when a capsule sphere
+/// goes more than CrateJumpCheck.MaxDepth into the box where it stands that frame.
 /// Env: MS2_CENSUS_FIELDS (comma separated xblocks, default Tria), MS2_CENSUS_STRIDE (every n-th entity, default 1),
 /// MS2_CENSUS_ALL=1 (every mesh entity, not only the leaning ones). Needs MS2_DATA and MS2_NIFXML (or local.cfg).
 /// Prints per field "entities / runs / reached / leaks". Quits with 0 when nothing leaks, else 1.
@@ -36,6 +40,10 @@ public partial class WallJumpCensusCheck : Node3D
     int fieldIndex, wait;
     Node3D world;
     FieldMap map;
+    Ms2.Ui.BreakableObjects markers;
+    World.FieldBreakables boxes;
+    double clockMs;
+    ulong frame;
     int stride = 1, azimuths = 6;
     bool all;
     double[] traceAt;       // MS2_CENSUS_TRACE=x,y: print the centre's path at the entity there
@@ -78,6 +86,11 @@ public partial class WallJumpCensusCheck : Node3D
                 foreach (var _ in fb.BuildSteps(map)) { }
                 world = fb.World;
                 AddChild(world);
+                markers = new Ms2.Ui.BreakableObjects { Pick = _ => 0 };
+                markers.AttachField(map.Entities);
+                boxes = new World.FieldBreakables(markers, fb.BreakableMeshDraws, fb.BreakableFadeDraws, fb.Colliders);
+                AddChild(boxes.Fader);
+                pc.Platforms = markers;
                 wait = 3;
                 return;
             }
@@ -85,6 +98,8 @@ public partial class WallJumpCensusCheck : Node3D
             Census(fields[fieldIndex]);
         }
         catch (Exception e) { fails.Add($"{fields[Math.Min(fieldIndex, fields.Length - 1)]}: {e.InnerException ?? e}"); }
+        if (boxes != null) { boxes.Detach(); RemoveChild(boxes.Fader); boxes.Fader.QueueFree(); boxes = null; }
+        pc.Platforms = markers = null;
         if (world != null) { RemoveChild(world); world.QueueFree(); world = null; }
         fieldIndex++;
     }
@@ -224,10 +239,64 @@ public partial class WallJumpCensusCheck : Node3D
             if (reachedE) reached++;
         }
         GD.Print($"wall jump census {xblock}: {ents} entities, {runs} runs, {reached} entities reached, {leaks} leaks");
+        BoxCensus(xblock);
+    }
+
+    /// <summary>The same runs at every breakable box up.</summary>
+    void BoxCensus(string xblock)
+    {
+        int count = 0, runs = 0, reached = 0, leaks = 0, idx = 0;
+        foreach (var m in markers.Sorted)
+        {
+            if (!m.HasBox || m.Size.X <= 0 || m.Size.Y <= 0 || m.Size.Z <= 0) continue;
+            if (idx++ % stride != 0) continue;
+            count++;
+            var h = CrateJumpCheck.HalfSize(m);
+            var c0 = m.BoxCenter;
+            bool trace = traceAt != null && Math.Abs(m.PosBase.X - traceAt[0]) < 1 && Math.Abs(m.PosBase.Y - traceAt[1]) < 1;
+            float reach = MathF.Sqrt(h.X * h.X + h.Y * h.Y) + 140;
+            bool leaked = false, reachedE = false;
+            for (int a = 0; a < azimuths && !leaked; a++)
+            {
+                double ang = (a * 360.0 / azimuths + 17) * Math.PI / 180;
+                var from = FieldBuilder.ToGodotPoint(new Vec3(c0.X + Math.Cos(ang) * reach, c0.Y + Math.Sin(ang) * reach, c0.Z + h.Z + 20));
+                pc.Input2 = Vector2.Zero;
+                pc.EnterIdleOrFall(true);
+                pc.GlobalPosition = from;
+                pc.ResetMotion();
+                for (int i = 0; i < 120 && !(pc.Grounded && i > 5); i++) Step();
+                if (!pc.Grounded) continue;
+                runs++;
+                var c = m.BoxCenter;
+                var toward = (FieldBuilder.ToGodotPoint(new Vec3(c.X, c.Y, c.Z)) - pc.GlobalPosition) with { Y = 0 };
+                if (toward.LengthSquared() < 1e-6f) continue;
+                toward = toward.Normalized();
+                pc.Input2 = new Vector2(toward.X, -toward.Z);
+                pc.JumpHeld = true;
+                for (int f = 0; f < 5 * 42 && !leaked; f++)
+                {
+                    var before = CrateJumpCheck.BoxLocal(m, pc.GlobalPosition + new Vector3(0, 52, 0));
+                    Step();
+                    float d = CrateJumpCheck.CapsuleDepth(m, pc.GlobalPosition);
+                    var cur = CrateJumpCheck.BoxLocal(m, pc.GlobalPosition + new Vector3(0, 52, 0));
+                    if (d > CrateJumpCheck.MaxDepth)
+                    {
+                        leaked = true; leaks++;
+                        fails.Add($"{xblock} box {m.Entity?.ModelName} {m.Name} at ({m.PosBase.X:F0}, {m.PosBase.Y:F0}, {m.PosBase.Z:F0}) azimuth {a}: the capsule went {d:F1} into the box (frame {f}, {before} -> {cur}, half size {h}, {pc.State})");
+                    }
+                    if (Math.Abs(cur.X) < h.X + 60 && Math.Abs(cur.Y) < h.Y + 60 && Math.Abs(cur.Z) < h.Z + 60) reachedE = true;
+                    if (trace && a == 0) GD.Print($"box trace {f} ({cur.X:F1},{cur.Y:F1},{cur.Z:F1}) {pc.State} grounded {pc.Grounded} depth {d:F2}");
+                }
+            }
+            if (reachedE) reached++;
+        }
+        GD.Print($"wall jump census {xblock}: {count} breakable boxes, {runs} runs, {reached} boxes reached, {leaks} leaks");
     }
 
     void Step()
     {
+        clockMs += Dt * 1000;
+        markers?.UpdateOnce(++frame, (long)clockMs, unchecked((int)(long)clockMs));   // the markers first (MarkerStep), the boxes follow
         step.Invoke(pc, new object[] { (double)Dt });
         pc.Anim.Advance(Dt);
     }
