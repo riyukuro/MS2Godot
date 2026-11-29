@@ -123,6 +123,16 @@ public sealed class ItemTransfer {
 public sealed class ItemSocket {
     public int MaxSlot;
     public readonly List<SocketGem> Gems = new();
+
+    /// <summary>CItemSocket::HasEmptyOpenSlot (itemsocket.cpp:505): an open slot (GetOpenSlotCount, the slot list's count) and
+    /// fewer filled ones (GetFilledSlotCount, :344: a slot with a gem whose id is not 0).</summary>
+    public bool HasEmptyOpenSlot() {
+        int open = Gems.Count;
+        if (open == 0) return false;
+        int filled = 0;
+        foreach (var g in Gems) if (g != null && g.GemId != 0) filled++;
+        return filled < open;
+    }
 }
 
 /// <summary>TSocketGemStoneInfo: the gem id, the bind (TSocketGemStoneBind::Read :37) and the lock (TSocketGemStoneLock :51).</summary>
