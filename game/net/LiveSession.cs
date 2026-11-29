@@ -3747,6 +3747,18 @@ public partial class LiveSession : Node
                     await Frames(180);
                 }
             }
+            // MS2_LIVE_MAIL_WARP=<map>: the GM warp line first (the opening maps do not open the mail list), then until the
+            // field's entry (at most 20 s); the mail list opens on the HUD of the new field
+            if (System.Environment.GetEnvironmentVariable("MS2_LIVE_MAIL_WARP") is { Length: > 0 } mailWarp)
+            {
+                int was = Instance?.FieldId ?? 0;
+                GD.Print($"live: mail: /warp {mailWarp} {(mailHud.SubmitChatLine("/warp " + mailWarp) ? "sent" : "no chat window")}");
+                await Until(() => Instance == null || (Instance.FieldId ?? was) != was, 60 * 20);
+                await Until(() => tree.CurrentScene is Ui.HudScene h && h != mailHud, 60 * 20);
+                await Frames(300);
+                GD.Print($"live: mail: field {Instance?.FieldId}");
+                if (tree.CurrentScene is Ui.HudScene warped) mailHud = warped;
+            }
             mailHud.OpenMailScripted();
             await Until(() => mailHud.MailList != null, 600); await Frames(180);
             Shot("mail_open.png");
