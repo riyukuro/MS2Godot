@@ -60,6 +60,43 @@ public class FieldMissionsTests
         Assert.That(Sample().Goals(300), Is.Empty);
     }
 
+    sealed class RecordState : IQuestState
+    {
+        public readonly Dictionary<int, QuestRecord> Map = new();
+        public IReadOnlyList<QuestRecord> Records => Map.Values.OrderBy(r => r.Id).ToList();
+        public QuestRecord Get(int questId) => Map.TryGetValue(questId, out var r) ? r : null;
+        public bool CanStart(int questId) => false;
+        public int PlayerLevel => 10;
+        public long CharacterId => 0;
+        public bool NpcFieldOpen(int npcId, int fieldId) => false;
+    }
+
+    /// <summary>
+    /// FUN_1416e6900 (questuidata.cpp:529) with the character's CQuest: the count is the condition's progress held to
+    /// 0..goal, the goal once the quest is rewarded; FUN_141aaddb0's satisfied flag follows the same record.
+    /// </summary>
+    [Test]
+    public void GoalCountsFollowTheQuestRecord()
+    {
+        var m = Sample();
+        var s = new RecordState();
+        static QuestRecord R(int id, int state, params long[] progress) => new(id, state, 0, 0, 0, false, false, progress);
+        s.Map[9001] = R(9001, 1, 2);
+        s.Map[9002] = R(9002, 1, 1, 9);
+        var goals = m.Goals(100, null, s);
+        Assert.That(goals.Select(g => g.Text), Is.EqualTo(new[] { "Catch a Fish in Town\u00a0(2/3)", "Walk to Guard Bob\u00a0(1/1)", "Swim" }));
+        Assert.That(goals.Select(g => g.Satisfied), Is.EqualTo(new[] { false, true, true }));
+
+        s.Map[9001] = R(9001, 1, 7);       // past the goal: held to it
+        Assert.That(m.Goals(100, null, s)[0], Is.EqualTo(("Catch a Fish in Town\u00a0(3/3)", true)));
+        s.Map[9001] = R(9001, 1, -4);      // below 0: held to 0
+        Assert.That(m.Goals(100, null, s)[0], Is.EqualTo(("Catch a Fish in Town\u00a0(0/3)", false)));
+        s.Map[9001] = R(9001, 2);          // rewarded, no progress list: the goal
+        Assert.That(m.Goals(100, null, s)[0], Is.EqualTo(("Catch a Fish in Town\u00a0(3/3)", true)));
+        s.Map.Remove(9001);                // no record: 0
+        Assert.That(m.Goals(100, null, s)[0], Is.EqualTo(("Catch a Fish in Town\u00a0(0/3)", false)));
+    }
+
     [Test]
     public void ParentFieldGoals()
     {

@@ -10,8 +10,8 @@ namespace Ms2.Quest;
 /// <summary>
 /// A field's exploration goals, the field mission panel of the quest guide (UIQuestGuideDialog::FUN_141aaddb0): the
 /// field mission quests (questType 4) of the field, or of its parent when it has one (CFieldMetaTable::GetParentField),
-/// and each condition's text. Without the quest packet state every goal is unmet and its count is 0 (FUN_1416e6900 with
-/// no CQuest).
+/// and each condition's text with the character's count. Without a record of the quest the goal is unmet and its count is
+/// 0 (FUN_1416e6900 with no CQuest).
 /// </summary>
 public sealed class FieldMissions
 {
@@ -215,7 +215,7 @@ public sealed class FieldMissions
             for (int j = 0; j < quests[id].Conditions.Length; j++)
             {
                 bool met = r != null && (r.IsRewarded || (r.Progress != null && j < r.Progress.Length && r.Progress[j] >= quests[id].Conditions[j].Goal));
-                goals.Add((ConditionText(id, j), met));
+                goals.Add((ConditionText(id, j, r), met));
             }
         }
         return goals;
@@ -223,11 +223,12 @@ public sealed class FieldMissions
 
     /// <summary>
     /// CQuestUIData::GetConditionText: the condition's manual text (object words already replaced) with
-    /// FUN_1416e6900's count suffix, "{text} (0/goal)" with the stringcommon format. A manual whose count is 0 has no
-    /// suffix. Every field mission has a manual for each condition, so the per-type texts (s_condTexts) are not needed:
-    /// a condition without one comes back empty.
+    /// FUN_1416e6900's count suffix (questuidata.cpp:529), "{text} ({current}/{goal})" with the stringcommon format: the
+    /// goal when the record is rewarded, else the condition's progress, held to 0..goal; 0 without a record. A manual
+    /// whose count is 0 has no suffix. Every field mission has a manual for each condition, so the per-type texts
+    /// (s_condTexts) are not needed: a condition without one comes back empty.
     /// </summary>
-    public string ConditionText(int questId, int index)
+    public string ConditionText(int questId, int index, QuestRecord record = null)
     {
         if (!quests.TryGetValue(questId, out var q) || index >= q.Conditions.Length) return "";
         descriptions.TryGetValue(questId, out var d);
@@ -235,8 +236,15 @@ public sealed class FieldMissions
         if (manual.Length == 0) return "";
         int count = d != null && index < d.Counts.Length ? d.Counts[index] : 0;
         if (count == 0 || CountFormat == null) return manual;
-        long goal = q.Conditions[index].Goal;
-        return CountFormat.Replace("{0}", manual).Replace("{1}", "0").Replace("{2}", goal.ToString(CultureInfo.InvariantCulture));
+        long goal = q.Conditions[index].Goal, current = 0;
+        if (record != null)
+        {
+            current = record.IsRewarded ? goal : record.Progress != null && index < record.Progress.Length ? record.Progress[index] : 0;
+            if (current < 0) current = 0;
+            if (current > goal) current = goal;
+        }
+        return CountFormat.Replace("{0}", manual).Replace("{1}", current.ToString(CultureInfo.InvariantCulture))
+                          .Replace("{2}", goal.ToString(CultureInfo.InvariantCulture));
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------------
