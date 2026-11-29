@@ -151,10 +151,10 @@ public class FieldPropertiesTests
     [Test]
     public void OnlyTheKindsWithAnApplyCountAsApplied()
     {
-        // fieldpropertycli.cpp: the gravity (1), the hide (3), the tag symbols (5), the sight range (6), the lights (8, 9) and the local cameras (10)
+        // fieldpropertycli.cpp: the gravity (1), the hide (3), the pc lock (4), the tag symbols (5), the sight range (6), the lights (8, 9) and the local cameras (10)
         // have an apply here; the weather (7, :197) is kept in Weather but nothing changes the field's weather with it
         var applied = Enumerable.Range(0, 13).Where(k => FieldProperties.Applies((byte)k)).ToArray();
-        Assert.That(applied, Is.EqualTo(new[] { 1, 3, 5, 6, 8, 9, 10 }));
+        Assert.That(applied, Is.EqualTo(new[] { 1, 3, 4, 5, 6, 8, 9, 10 }));
     }
 
     sealed class Scene : IFieldScene
