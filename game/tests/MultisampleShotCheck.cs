@@ -10,21 +10,26 @@ namespace Ms2Godot.Tests;
 /// antialiasing value (the device's multisample type only, ms2renderservice.cpp:601-603). It opens field.tscn, waits for
 /// the load, then shoots the root viewport with multisampling off, 2x, 4x and off again (the last one shows the scene held
 /// still), and with each one measures the viewport's GPU and CPU render time over <see cref="Timed"/> frames, vsync off.
+/// Then it walks the player back and forth (<see cref="Leg"/> frames each way) with multisampling off, 2x and 4x and
+/// measures the same times and the frame time over <see cref="Timed"/> frames of the walk.
 /// Args after `--`: the field's own (--field XBLOCK --no-npcs) and --dir SHOTDIR for msaa_off.png, msaa_2x.png,
 /// msaa_4x.png and msaa_off_again.png. Quits with 0 when each frame's mean colour is within <see cref="MaxMeanDiff"/> of
 /// the first one's, else 1; 2 when the field does not load in time.
 /// </summary>
 public partial class MultisampleShotCheck : Node
 {
-    const int LoadFrames = 60 * 300, Settle = 30, Timed = 300;
+    const int LoadFrames = 60 * 300, Settle = 30, Timed = 300, Leg = 75;
     /// <summary>Per channel, of 255. Multisampling only blends edge pixels: the mean moves well under 1.</summary>
     const double MaxMeanDiff = 2.0;
     static readonly (Viewport.Msaa msaa, string name)[] Steps =
     {
         (Viewport.Msaa.Disabled, "off"), (Viewport.Msaa.Msaa2X, "2x"), (Viewport.Msaa.Msaa4X, "4x"), (Viewport.Msaa.Disabled, "off_again"),
     };
-    int frames, loadedAt = -1, step, wait, timed;
-    double gpu, cpu;
+    static readonly (Viewport.Msaa msaa, string name)[] Walks = { (Viewport.Msaa.Disabled, "off"), (Viewport.Msaa.Msaa2X, "2x"), (Viewport.Msaa.Msaa4X, "4x") };
+    int frames, loadedAt = -1, step, wait, timed, walk = -1;
+    double gpu, cpu, frameMs, walked;
+    Vector3 lastPos;
+    Player player;
     string dir = "";
     readonly List<string> fails = new();
     double[] first;
@@ -80,6 +85,7 @@ public partial class MultisampleShotCheck : Node
             else if (frames > LoadFrames) { GD.Print("multisample shot: FAIL the field did not load"); GetTree().Quit(2); }
             return;
         }
+        if (walk >= 0) { Walk(root, delta); return; }
         if (--wait > 0) return;
         if (timed < Timed)
         {
@@ -100,13 +106,58 @@ public partial class MultisampleShotCheck : Node
         if (diff > MaxMeanDiff) fails.Add($"{name}: mean colour off by {diff:F2} of 255");
         if (++step == Steps.Length)
         {
-            GD.Print(fails.Count == 0 ? "multisample shot: ok" : "multisample shot: FAIL " + string.Join("; ", fails));
-            GetTree().Quit(fails.Count == 0 ? 0 : 1);
+            player = GetTree().CurrentScene.GetNodeOrNull<Player>("Player");
+            if (player == null) { Finish(); return; }
+            player.ScriptDriven = true;
+            walk = 0;
+            root.Msaa3D = Walks[0].msaa;
+            gpu = cpu = frameMs = walked = 0;
+            timed = 0;
+            wait = Settle;
             return;
         }
         root.Msaa3D = Steps[step].msaa;
         gpu = cpu = 0;
         timed = 0;
         wait = Settle;
+    }
+
+    /// <summary>The walk: forward and back along the camera's axis, <see cref="Leg"/> frames each way, so the player stays near the
+    /// start; the settle frames walk too, so the timed frames are all mid-walk.</summary>
+    void Walk(Window root, double delta)
+    {
+        player.Input2 = new Vector2(0, (frames / Leg) % 2 == 0 ? 1 : -1);
+        if (--wait > 0) { lastPos = player.GlobalPosition; return; }
+        if (timed < Timed)
+        {
+            gpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(root.GetViewportRid());
+            cpu += RenderingServer.ViewportGetMeasuredRenderTimeCpu(root.GetViewportRid());
+            frameMs += delta * 1000;
+            walked += (player.GlobalPosition - lastPos).Length();
+            lastPos = player.GlobalPosition;
+            timed++;
+            wait = 1;
+            return;
+        }
+        var (msaa, name) = Walks[walk];
+        GD.Print($"multisample walk {name} ({msaa}): render gpu {gpu / Timed:F3} ms, cpu {cpu / Timed:F3} ms, frame {frameMs / Timed:F3} ms over {Timed} frames, walked {walked:F1} units");
+        if (walked < 1) fails.Add($"walk {name}: the player did not move");
+        if (++walk == Walks.Length)
+        {
+            player.Input2 = Vector2.Zero;
+            Finish();
+            return;
+        }
+        root.Msaa3D = Walks[walk].msaa;
+        gpu = cpu = frameMs = walked = 0;
+        timed = 0;
+        wait = Settle;
+    }
+
+    void Finish()
+    {
+        if (player == null) GD.Print("multisample shot: no player, the walk is not measured");
+        GD.Print(fails.Count == 0 ? "multisample shot: ok" : "multisample shot: FAIL " + string.Join("; ", fails));
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 }
