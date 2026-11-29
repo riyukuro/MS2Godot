@@ -246,7 +246,12 @@ public sealed class MeretMarketBrowse {
     public List<MeratSeller> Sellers;
     public List<MeratBookMark> BookMarks;
     public int Page, Value, Total, Count, PerPage;
-    public long Time, Uid, Id, Amount, NoticeStart, NoticeEnd;
+    public long Time, Uid, Id, Amount;
+    /// <summary>Modes 0x0b and 0x1a: the first i64, CMeratMarketMan::m_n1b0, the seller's sales total; IsSellerLimitReached
+    /// (meratmarketman.cpp:1623) compares it with GetSellerLimit. Not a time.</summary>
+    public long SalesTotal;
+    /// <summary>Mode 0x1a: the second i64, m_n1a0, the sale end OnSaleNoticeTimes (meratmarketman.cpp:2454) writes into every held product's m_n88.</summary>
+    public long SaleEnd;
     public int Result;
     public MeratKey Key;
     public byte State, SaleKind;
@@ -281,7 +286,7 @@ public sealed class MeretMarketBrowse {
             }
             case 0x67: ReadEntries(r, gms, m, r.ReadByte()); break;                     // OnAdProducts (:2129)
             case 0x66: ReadEntries(r, gms, m, r.ReadInt()); break;                      // OnUgcProductsPacket (:2182)
-            case 0x0b: m.Time = r.ReadLong(); ReadEntries(r, gms, m, r.ReadInt()); break;   // OnMySaleProducts (:2211)
+            case 0x0b: m.SalesTotal = r.ReadLong(); ReadEntries(r, gms, m, r.ReadInt()); break;   // OnMySaleProducts (:2211): m_n1b0
             case 0x0c: {                                    // OnSellerList (:2250)
                 m.Count = r.ReadInt(); m.Sellers = new List<MeratSeller>();
                 for (int i = 0; i < m.Count; i++) m.Sellers.Add(MeratSeller.Read(r));
@@ -307,7 +312,7 @@ public sealed class MeretMarketBrowse {
                 break;
             }
             case 0x18: m.Id = r.ReadLong(); break;          // OnBookMarkRemoved (:2427)
-            case 0x1a: m.NoticeStart = r.ReadLong(); m.NoticeEnd = r.ReadLong(); break;   // OnSaleNoticeTimes (:2454): m_n1b0, m_n1a0
+            case 0x1a: m.SalesTotal = r.ReadLong(); m.SaleEnd = r.ReadLong(); break;   // OnSaleNoticeTimes (:2454): m_n1b0, m_n1a0
             case 0x6b: m.Settings = new[] { r.ReadInt(), r.ReadInt(), r.ReadInt(), r.ReadInt() }; break;   // OnSettleSettings (:2476)
             case 0x1b: case 0x20: case 0x21:                // OnSearchResultPage (:2498); FUN_140d5f5b0 (:2735) and FUN_140d5f5e0 (:2742) call it
                 m.Count = r.ReadInt(); m.Total = r.ReadInt(); m.Page = r.ReadInt();

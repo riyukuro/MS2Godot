@@ -174,8 +174,14 @@ public sealed record MeretMarketRandomCouponPickRequest(int ProductId, byte Type
 /// 0x74 sends 0xd68 for type 7 and 0xd72 otherwise.</summary>
 public sealed record MeretMarketRandomCouponRequest(byte Mode, int ProductId, int Rate, int Notice) : IOutPacket {
     public Outbound Op => Outbound.MeretMarket;
-    public static MeretMarketRandomCouponRequest From(byte mode, MeratPremiumProduct p) =>
-        new(mode, p.Id, p.RandomRate, mode == 0x73 ? (p.Type == 7 ? 0xd67 : 0xd71) : (p.Type == 7 ? 0xd68 : 0xd72));
+    /// <summary>0x73 is built only for a type 7 or 8 row (SendRandomSaleRequest sends 0x6f for type 6 and 0x76 for the rest), 0x74 only
+    /// for a type 7 or 8 row too (the bill dialog's random coupon row, uimeratmarketcommon.cpp:569); any other mode or type throws.
+    /// The client also refuses 0x74 when IsRandomSaleExpired (meratmarketbasketinfo.cpp:830); that check is the caller's.</summary>
+    public static MeretMarketRandomCouponRequest From(byte mode, MeratPremiumProduct p) {
+        if (mode != 0x73 && mode != 0x74) throw new ArgumentOutOfRangeException(nameof(mode), $"mode 0x{mode:x2} is not a random coupon request");
+        if (p.Type != 7 && p.Type != 8) throw new ArgumentException($"a type {p.Type} product sends no random coupon request", nameof(p));
+        return new(mode, p.Id, p.RandomRate, mode == 0x73 ? (p.Type == 7 ? 0xd67 : 0xd71) : (p.Type == 7 ? 0xd68 : 0xd72));
+    }
     public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(ProductId); w.WriteInt(Rate); w.WriteInt(Notice); }
 }
 

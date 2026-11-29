@@ -211,7 +211,7 @@ public class MeretMarketAllModesTests {
         var ss = Read(P(0x15, w => { w.WriteInt(0); w.WriteLong(0x7700); w.WriteLong(0x7702); w.WriteByte(3); w.WriteByte(2); w.WriteLong(0x6868); }), Kms);
         Assert.That((ss.Key.UgcId, ss.Uid, ss.State, ss.SaleKind, ss.Time), Is.EqualTo((0x7700L, 0x7702L, (byte) 3, (byte) 2, 0x6868L)));
         var nt = Read(P(0x1a, w => { w.WriteLong(0x1b0); w.WriteLong(0x1a0); }), Kms);
-        Assert.That((nt.NoticeStart, nt.NoticeEnd), Is.EqualTo((0x1b0L, 0x1a0L)));
+        Assert.That((nt.SalesTotal, nt.SaleEnd), Is.EqualTo((0x1b0L, 0x1a0L)));
         var e = Read(P(0x00, w => { w.WriteByte(0x1b); w.WriteInt(0x6a); w.WriteInt(4); w.WriteLong(0x7700); w.WriteLong(99); w.WriteByte(1); }), Gms).Error;
         Assert.That((e.Kind, e.Code, e.Key, e.Value, e.BlueprintDialog), Is.EqualTo(((byte) 0x1b, 0x6a, new MeratKey(4, 0x7700), 99L, (byte) 1)));
         var rp = Read(P(0x72, w => { w.WriteInt(140500131); w.WriteInt(250); w.WriteInt(15); w.WriteByte(3); w.WriteLong(0x7272); }), Kms).RandomPick;
@@ -348,5 +348,25 @@ public class MeretMarketAllModesTests {
         var req = MeretMarketRandomSaleRequest.From(0x6f, p, now: 0x100);
         Assert.That(req, Is.EqualTo(new MeretMarketRandomSaleRequest(0x6f, 0x2c, 6, 7, 40, 0x88, 300)), "remain = random sale end less now; price = the row's sale price");
         Assert.That(MeretMarketRandomSaleRequest.From(0x70, p, now: 0x200).RemainSeconds, Is.EqualTo(0), "never negative");
+    }
+    [Test]
+    public void SalesTotalIsTheFirstLongOfMySalesAndNoticeTimes() {
+        // CMeratMarketMan::m_n1b0 (meratmarketman.cpp:2215, :2458) is what IsSellerLimitReached (:1623) compares with the seller limit
+        var my = Read(P(0x0b, w => { w.WriteLong(0x0b0b); w.WriteInt(0); }), Kms);
+        Assert.That(my.SalesTotal, Is.EqualTo(0x0b0bL));
+    }
+
+    [TestCase((byte) 0x73, (byte) 7, 0xd67)] [TestCase((byte) 0x73, (byte) 8, 0xd71)]
+    [TestCase((byte) 0x74, (byte) 7, 0xd68)] [TestCase((byte) 0x74, (byte) 8, 0xd72)]
+    public void RandomCouponRequestTakesTheNoticeOfItsType(byte mode, byte type, int notice) {
+        var p = Read(P(0x0d, w => Product(w, false, true, 140500131, type)), Kms).Products[0].Premium;
+        Assert.That(MeretMarketRandomCouponRequest.From(mode, p), Is.EqualTo(new MeretMarketRandomCouponRequest(mode, 140500131, p.RandomRate, notice)));
+    }
+
+    [TestCase((byte) 0x73, (byte) 6)] [TestCase((byte) 0x73, (byte) 0)] [TestCase((byte) 0x74, (byte) 3)] [TestCase((byte) 0x72, (byte) 7)]
+    public void RandomCouponRequestIsNotBuiltForOtherTypesOrModes(byte mode, byte type) {
+        // SendRandomSaleRequest (uimeratmarketdialog.cpp:2801) sends 0x73 only for types 7 and 8; 0x6f / 0x76 for the rest
+        var p = Read(P(0x0d, w => Product(w, false, true, 140500131, type)), Kms).Products[0].Premium;
+        Assert.That(() => MeretMarketRandomCouponRequest.From(mode, p), Throws.InstanceOf<ArgumentException>());
     }
 }
