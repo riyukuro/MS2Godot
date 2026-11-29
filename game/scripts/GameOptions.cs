@@ -356,6 +356,16 @@ public static class GameOptions
         WriteGameAndAccountFiles();
     }
 
+    /// <summary>The locale name box's state at a login request (SetLoginByLocaleName @0x141260e00, from
+    /// UILoginDialog::SendLoginRequest uilogindialog.cpp:212-215): the connect block's LoginByLocaleName, then both files.</summary>
+    public static void RememberLoginByLocaleName(bool selected)
+    {
+        var o = Current;
+        EnsureCharacter();
+        o.ConnectOption.SetLoginByLocaleName(doc, selected);
+        WriteGameAndAccountFiles();
+    }
+
     /// <summary>The entered character (FUN_141260c00, at UIServerListDialog::EnterGame uiserverlistdialog.cpp:646): the connect
     /// block's CharSN, its CharName cleared, then both files.</summary>
     public static void RememberCharacter(ulong charSn)

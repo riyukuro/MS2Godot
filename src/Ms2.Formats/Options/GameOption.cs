@@ -730,6 +730,14 @@ public sealed class GameOption
             Xml.WriteString(d, "connect", "UserName", UserName);
         }
 
+        /// <summary>SetLoginByLocaleName (@0x141260e00, gameoptionstruct.cpp:3005-3012): the locale name box's state, into the
+        /// member and the document's attribute.</summary>
+        public void SetLoginByLocaleName(XDocument d, bool loginByLocaleName)
+        {
+            LoginByLocaleName = loginByLocaleName;
+            Xml.WriteBool(d, "connect", "LoginByLocaleName", LoginByLocaleName);
+        }
+
         /// <summary>FUN_141260a30 (gameoptionstruct.cpp:2934-2941): the server name, into the member and the document's
         /// attribute (the caller then writes the files).</summary>
         public void SetWorldName(XDocument d, string worldName)

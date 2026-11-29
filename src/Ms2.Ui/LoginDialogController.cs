@@ -109,6 +109,9 @@ public sealed class LoginDialogController : UiController
     /// <summary>FUN_1419e2450 (uilogindialog.cpp:449-457): m_inputPW's text.</summary>
     public string Password => InputText("m_inputPW");
 
+    /// <summary>The locale name box's state (SendLoginRequest, uilogindialog.cpp:208-216: m_chkLocaledName->IsSelected()).</summary>
+    public bool LocaleName => Host?.Entity != null && Host.Get(Host.Entity, "m_chkLocaledName") is { } box && Host.Get(box, "selected") is true;
+
     string InputText(string member) =>
         Host?.Entity != null && Host.Get(Host.Entity, member) is { } input && Host.Get(input, "text") is string s ? s : "";
 

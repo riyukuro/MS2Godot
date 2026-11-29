@@ -132,6 +132,19 @@ public class GameOptionTests
     }
 
     [Test]
+    public void TheLocaleNameBoxGoesIntoTheConnectBlock()
+    {
+        var doc = Doc("<ms2><connect/></ms2>");
+        var o = new GameOption(0);
+        o.Load(doc, _ => true);
+        o.ConnectOption.SetLoginByLocaleName(doc, true);
+        Assert.That((string)doc.Root.Element("connect").Attribute("LoginByLocaleName"), Is.EqualTo("true"));
+        var again = new GameOption(0);
+        again.Load(doc, _ => true);
+        Assert.That(again.ConnectOption.LoginByLocaleName, Is.True);
+    }
+
+    [Test]
     public void TheServerListsSavedServerAndChannelGoIntoTheConnectBlock()
     {
         var doc = Doc("<ms2><connect WorldName=\"Old\" Channel=\"3\" CharSN=\"9\"/><other a=\"1\"/></ms2>");
