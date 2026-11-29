@@ -30,7 +30,10 @@ public sealed class LoginDialogController : UiController
 
     /// <summary>OnConnect (uilogindialog.cpp:523-538): on the login scene, UISceneLogin::FUN_141acfad0 with this dialog's id.</summary>
     public event Action Connect;
-    /// <summary>OnEndPopdown(1) (uilogindialog.cpp:190-201): the connect to the login server.</summary>
+    /// <summary>
+    /// OnEndPopdown(1) (uilogindialog.cpp:190-201), the popdown's last frame: the connect to the login server (ConnectTo
+    /// g_strServerAddr), except on the login scene with the region list used (<see cref="SceneLoginController.BindLoginDialog"/>).
+    /// </summary>
     public event Action EndPopdown;
 
     /// <summary>OnLoadComplete (uilogindialog.cpp:263-279): initData(id, saveId = id given, localedName = true, region).</summary>
@@ -84,8 +87,15 @@ public sealed class LoginDialogController : UiController
         Host.Invoke(Host.Entity, "popup");
     }
 
-    /// <summary>FUN_1419e28a0 (uilogindialog.cpp:510-514): popdown.</summary>
-    public void Popdown() => Host.Invoke(Host.Entity, "popdown");
+    /// <summary>
+    /// FUN_1419e28a0 (uilogindialog.cpp:510-514): popdown, only with the dialog's movie loaded (m_30). The movie's
+    /// LobbyDialog.popdown plays the login_dialog symbol's "popdown" label (frame 10 to its frame 35, 25 frames at the
+    /// movie's 60 fps, about 417 ms), whose last frame sends OnEndPopdown (<see cref="EndPopdown"/>).
+    /// </summary>
+    public void Popdown()
+    {
+        if (Host?.Entity != null) Host.Invoke(Host.Entity, "popdown");
+    }
 
     /// <summary>FUN_1419e2370 (uilogindialog.cpp:438-446): m_inputID's text.</summary>
     public string Id => InputText("m_inputID");

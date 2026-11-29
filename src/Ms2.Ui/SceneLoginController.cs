@@ -187,7 +187,40 @@ public sealed class SceneLoginController : UiController
         Host.Invoke("failConnect", ButtonFlags());
     }
 
-    /// <summary>HideMovie (:0x141acfa70): hide; the movie fades out and answers OnEndPopdown.</summary>
+    /// <summary>FUN_140e808b0, the region list's popdown, from <see cref="HideForConnect"/> when <see cref="RegionListUsed"/>.</summary>
+    public event Action PopdownRegionList;
+
+    /// <summary>
+    /// FUN_141acfad0 (uiscenelogin.cpp:428-441), which UILoginDialog::OnConnect (uilogindialog.cpp:523-538) calls on this
+    /// scene when the Login button (or Enter) sends OnConnect: the scene's movie hides (<see cref="HideMovie"/>, the logo,
+    /// rating marks and buttons fade out), the login dialog pops down (FUN_1419e28a0), and the region list pops down when
+    /// it is used. Nothing connects here: the connect waits for the popdowns' ends.
+    /// </summary>
+    public void HideForConnect(LoginDialogController login)
+    {
+        HideMovie();
+        login?.Popdown();
+        if (RegionListUsed) PopdownRegionList?.Invoke();
+    }
+
+    /// <summary>
+    /// The login dialog 0x4e22 on this scene. Its OnConnect is <see cref="HideForConnect"/> (UILoginDialog::OnConnect,
+    /// uilogindialog.cpp:523-538), and its popdown's end, OnEndPopdown(1) (uilogindialog.cpp:190-201), connects to the login
+    /// server (<paramref name="connectTo"/>) unless the region list is used (its own popdown connects then). The scene
+    /// movie's hide ends first (300 ms against the dialog's 417 ms) and its OnEndPopdown connects to the configured server
+    /// too (<see cref="EndPopdown"/>, uiscenelogin.cpp:482-487), but ConnectTo closes the open connection before it connects
+    /// (networkservice.cpp:465-471), so the login runs on the dialog's connect; the host takes only that one.
+    /// </summary>
+    public void BindLoginDialog(LoginDialogController login, Action connectTo)
+    {
+        login.Connect += () => HideForConnect(login);
+        login.EndPopdown += () => { if (!RegionListUsed) connectTo?.Invoke(); };
+    }
+
+    /// <summary>
+    /// HideMovie (:0x141acfa70): hide; SceneLogin.hide tweens the movie's alpha to 0 over 300 ms (linear, no ease) and its
+    /// onHideTweenComplete answers OnEndPopdown.
+    /// </summary>
     public void HideMovie()
     {
         if (Host?.Entity != null) Host.Invoke("hide");
