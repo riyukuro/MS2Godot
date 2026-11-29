@@ -38,6 +38,9 @@ public sealed partial class EffectInstance : Node3D
         public HoTechnique Ho;                                    // drawn through that _HO technique (EffectMesh.Ho: HoCode), else the standard shader
         public readonly double[] Lit = new double[3], Dif = new double[3], Amb = new double[3];   // EffectMesh.Shade's output (Lit the emissive), reused every frame
         public bool HasSkinFrame; public Transform3D SkinFrame;   // a skinned mesh's frame below its node (EffectMesh.SkinFrame)
+        // a skinned mesh whose bones move (FollowBones): the skeleton it is drawn on, one bone per skin bind, and which of
+        // those bones' nodes animate or face the camera (set again every frame; the others once)
+        public Skeleton3D Skel; public bool[] SkinDyn;
         public bool Static, Placed;                               // no node from it to the root animates or faces the camera: placed once
         public EffectMorph Morph; public int MorphTargets;        // the drawn morph and its offset targets (CUSTOM0-3), 0 for none
         public Vector4 LastW;                                     // the morph weights last set (morph_w)
@@ -111,6 +114,8 @@ public sealed partial class EffectInstance : Node3D
     // draws the same vertices with its own material (MaterialOverride), and nothing here changes a built mesh, so a
     // footstep or cast effect replayed by each player shares it instead of building the arrays (and a surface material) again.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EffectMesh, ArrayMesh> builtMeshes = new();
+    // the same with their bone indices and weights, for the skinned meshes drawn on their bones (FollowBones)
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EffectMesh, ArrayMesh> builtSkinMeshes = new();
     readonly Dictionary<EffectMesh, (Texture2D[] T, Variant[] V)> flips = new();   // each flipbook mesh's frames and their Variants (BuildMeshState)
     // Textures and colours are taken raw (no source_color): the colour buffer holds gamma values (field_lit.gdshader).
     static readonly string MeshCode = @"shader_type spatial;
@@ -653,7 +658,9 @@ void fragment() {
             }
         }
         ms.Glow = gm;
-        ms.Node.AddChild(new MeshInstance3D { Mesh = ms.Node.Mesh, MaterialOverride = gm, Name = ms.Node.Name + "_glow", Layers = GlowPass.Bit, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        var twin = new MeshInstance3D { Mesh = ms.Node.Mesh, MaterialOverride = gm, Name = ms.Node.Name + "_glow", Layers = GlowPass.Bit, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        if (ms.Node.Skin != null) { twin.Skin = ms.Node.Skin; twin.Skeleton = "../.."; }   // drawn on the same bones (FollowBones)
+        ms.Node.AddChild(twin);
         return gm;
     }
 
@@ -711,10 +718,21 @@ void fragment() {
         {
             // a master particle's meshes are drawn only as the particles' clones (EffectMesh.Master, DrawClones)
             if (em.Master) continue;
-            var ms = BuildMeshState(em, null);
-            ms.Static = !Dyn(em.Node);
+            // a skin with a moving bone, or a bone posed away from the held place, is drawn on a skeleton of its bones
+            // (FollowBones); a skin whose bones all keep the file's pose and give the held place stays a mesh there
+            bool moving = em.SkinNodes != null && (Dyn(em.SkinRoot) || Array.Exists(em.SkinNodes, Dyn));
+            bool follow = moving || (em.SkinNodes != null && em.SkinPosed);
+            var ms = BuildMeshState(em, null, follow);
+            ms.Static = !Dyn(em.Node) && !moving;
             ms.Node.Visible = false;              // shown by the first Place
-            z.AddChild(ms.Node);
+            if (follow)
+            {
+                FollowBones(ms);
+                ms.SkinDyn = new bool[em.SkinNodes.Length];
+                for (int k = 0; k < ms.SkinDyn.Length; k++) ms.SkinDyn[k] = Dyn(em.SkinNodes[k]);
+                z.AddChild(ms.Skel);
+            }
+            else z.AddChild(ms.Node);
             GlowTwin(ms);
             meshes.Add(ms);
         }
@@ -825,7 +843,7 @@ void fragment() {
     /// tree, visible): for a mesh in the effect's graph, and for each clone of a master mesh (DrawClones). With
     /// <paramref name="shared"/> the mesh draws through that material and sets nothing on it (a master mesh no controller
     /// animates, MeshAnimated).</summary>
-    MeshState BuildMeshState(EffectMesh em, ShaderMaterial shared)
+    MeshState BuildMeshState(EffectMesh em, ShaderMaterial shared, bool skin = false)
     {
         var ms = new MeshState { Def = em };
         if (em.SkinFrame is { } sf) { ms.HasSkinFrame = true; ms.SkinFrame = ModelBuilder.ToGodot(sf); }
@@ -912,7 +930,9 @@ void fragment() {
         // Every mesh here is blended, and the field's blended meshes cast none either (FieldBuilder: Godot leaves them out).
         if (ms.Morph != null) SetMorphWeights(ms, 0, true);
         var morph = ms.Morph?.Anim;
-        ms.Node = new MeshInstance3D { Mesh = builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph)), MaterialOverride = mat, Name = m.Name ?? "mesh", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var built = skin ? builtSkinMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, true, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph))
+                         : builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph));
+        ms.Node = new MeshInstance3D { Mesh = built, MaterialOverride = mat, Name = m.Name ?? "mesh", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         // a shimmer mesh (MeshShader's shimmer form) draws only on the shimmer layer, which the field camera leaves out with
         // the option off (Field.ApplyShimmer)
         if (m.Shimmer) ms.Node.Layers = Field.ShimmerLayer;
@@ -1095,11 +1115,63 @@ void fragment() {
     /// </summary>
     void Place(MeshState ms, in Transform3D node, bool hide)
     {
+        if (ms.Skel != null) { PlaceBones(ms, node, hide); return; }
         var w = ms.HasSkinFrame ? node * ms.SkinFrame : node;
         bool finite = w.IsFinite();
         if (finite) ms.Node.Transform = w;
         ms.NotFinite = !finite;
         Show(ms, finite && !hide);
+    }
+
+    /// <summary>
+    /// A skinned mesh with a moving bone (EffectMesh.SkinNodes; the air taxi's body, rotor and tail rotor are skinned to its
+    /// three keyframed nodes) is drawn on a skeleton of its bones, as the client's bone matrices are its bones' world
+    /// transforms at each update (EffectMesh.SkinNodes): the skeleton sits at the mesh's world times its skin frame times
+    /// the skeleton root's world inverse, each of its bones at that bone's world in this effect, and the skin binds each
+    /// bone through its bind (EffectMesh.SkinBinds), so the engine blends each vertex over its bones. The mesh sits on the
+    /// skeleton at identity. Bone k is bind k (the mesh's joint indices count the skin's binds, ModelBuilder.BuildMesh).
+    /// </summary>
+    void FollowBones(MeshState ms)
+    {
+        var em = ms.Def;
+        var skel = new Skeleton3D { Name = ms.Node.Name + "_bones" };
+        var skin = new Skin();
+        for (int k = 0; k < em.SkinNodes.Length; k++)
+        {
+            skel.AddBone("b" + k);
+            skin.AddBind(k, ModelBuilder.ToGodot(em.SkinBinds[k]));
+        }
+        skel.AddChild(ms.Node);
+        ms.Node.Skin = skin;
+        ms.Node.Skeleton = "..";                  // the skeleton is the parent (a new MeshInstance3D's path is empty: no skinning)
+        ms.Skel = skel;
+    }
+
+    /// <summary>Place for a mesh drawn on its bones (FollowBones): the skeleton's frame and its bones' poses this frame (the
+    /// bones whose nodes keep the file's pose only at the first placement). A non-finite transform hides the mesh and keeps
+    /// the last one, as Place does.</summary>
+    void PlaceBones(MeshState ms, in Transform3D node, bool hide)
+    {
+        var em = ms.Def;
+        var frame = node * ms.SkinFrame * World(em.SkinRoot, t, camLocalFx).AffineInverse();
+        bool finite = frame.IsFinite();
+        for (int k = 0; k < em.SkinNodes.Length && finite; k++) finite = World(em.SkinNodes[k], t, camLocalFx).IsFinite();
+        if (finite)
+        {
+            ms.Skel.Transform = frame;
+            for (int k = 0; k < em.SkinNodes.Length; k++)
+                if (!ms.Placed || ms.SkinDyn[k]) BonePose(ms.Skel, k, World(em.SkinNodes[k], t, camLocalFx));
+        }
+        ms.NotFinite = !finite;
+        Show(ms, finite && !hide);
+    }
+
+    /// <summary>Bone k's pose; a bone keyed to scale 0 (no rotation to read back) takes its place and the zero scale only.</summary>
+    static void BonePose(Skeleton3D skel, int k, in Transform3D w)
+    {
+        if (Mathf.Abs(w.Basis.Determinant()) > 1e-18f) { skel.SetBonePose(k, w); return; }
+        skel.SetBonePosePosition(k, w.Origin);
+        skel.SetBonePoseScale(k, Vector3.Zero);
     }
 
     static void Show(MeshState ms, bool on) { if (on != ms.Shown) { ms.Shown = on; ms.Node.Visible = on; } }
