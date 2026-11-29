@@ -15,7 +15,7 @@ namespace Ms2Godot.Tests;
 /// of its own over black, and compares the centre pixel with the value the client's opacity gives:
 /// the NiAlphaController alpha, the vertex alpha (EMISSIVE + LIGHTING_E, AMB_DIFF + E_A_D), the test on the opacity, ONE / ONE
 /// unweighted, the z write of a blended mesh, DRAW_BOTH, the blink's node alpha (NodeFade), MS2AlphaBoostMaterial's saturated output, the glow pass's opacity, the closest-point alpha sort, an
-/// effect mesh's unsaturated colour (EffectInstance), and an effect map's filter mode (mip levels or the top level). Each view converts through Ms2Bloom.GammaOut(), as the game's views without
+/// effect mesh's unsaturated colour (EffectInstance), and an effect map's filter mode (mip levels or the top level) and an effect mesh's dark and decal maps. Each view converts through Ms2Bloom.GammaOut(), as the game's views without
 /// bloom do.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -105,6 +105,14 @@ public partial class AlphaRenderCheck : Node
 
     /// <summary>The particle system's texture mips.dds, its particle size 2 (a few pixels: several mip levels down).</summary>
     static void SmallMapped(ParticleSystemDef d) { d.Texture = "mips.dds"; d.Emitters[0].Size = 2; }
+
+    /// <summary>A 4 x 4 texture of one colour.</summary>
+    static ImageTexture Solid(Color c)
+    {
+        var img = Image.CreateEmpty(4, 4, false, Image.Format.Rgba8);
+        img.Fill(c);
+        return ImageTexture.CreateFromImage(img);
+    }
 
     /// <summary>A 256 x 256 texture with its mip levels: the top level white, every other level 0.5 grey, all opaque.</summary>
     static ImageTexture MipTexture()
@@ -440,6 +448,37 @@ public partial class AlphaRenderCheck : Node
         Effect("fx_glow_mask_additive", Grey(0f, "additive effect mesh adds no glow mask"), Glowing(Quad("q", 0)), 1f, glow, alphaFlags: 0x100D);
         Particle("fx_part_map_trilerp", Grey(0.5f, "particle trilerp map reads its mip levels"), Mapped(Quad("q", 0), 2, 3), 1f, setup: SmallMapped);
         Particle("fx_part_map_bilerp", Grey(1f, "particle bilerp map reads the top level"), Mapped(Quad("q", 0), 1, 0), 1f, setup: SmallMapped);
+
+        // An effect mesh's dark and decal maps build the texture colour in the client's order (NiStandardMaterial::
+        // HandlePreLightTextureApplication, NiStandardMaterial.cpp:5469-5560): the dark map's colour times the base map's
+        // (HandleDarkMap :4592-4600, HandleBaseMap :4501-4527), then the decal map's colour by its alpha (HandleDecalMap
+        // :4959-4967). Base (1, 0.5, 1), dark (0.5, 1, 0.5), decal (0, 0, 1) at alpha 0.5: (0.5, 0.5, 0.5) lerped half way to
+        // blue, (0.25, 0.25, 0.75). The ice sphere cast's ground ring (GitHub issue #38) draws its gold noise ring as a decal
+        // over a snowflake dark map; without them the base map's bright blue showed alone.
+        cache["solid_base.dds"] = Solid(new Color(1, 0.5f, 1, 1));
+        cache["solid_dark.dds"] = Solid(new Color(0.5f, 1, 0.5f, 1));
+        cache["solid_decal.dds"] = Solid(new Color(0, 0, 1, 0.5f));
+        {
+            var q = Quad("q", 0);
+            q.Uvs = new float[] { 0, 0, 1, 0, 1, 1, 0, 1 };
+            foreach (var (slot, file) in new[] { ("base", "solid_base.dds"), ("dark", "solid_dark.dds"), ("decal0", "solid_decal.dds") })
+            {
+                q.Textures[slot] = file;
+                q.Maps[slot] = new TexMap { File = file, Filter = 1, Clamp = 3 };
+            }
+            Effect("fx_dark_decal", Rgb(0.25f, 0.25f, 0.75f, "effect base x dark, then the decal by its alpha"), q, 1f);
+        }
+        // a particle system's quads go through the same material (the skill cast effects draw such systems: EffectDarkDecalCensusTests)
+        {
+            var q = Quad("q", 0);
+            q.Uvs = new float[] { 0, 0, 1, 0, 1, 1, 0, 1 };
+            foreach (var (slot, file) in new[] { ("base", "solid_base.dds"), ("dark", "solid_dark.dds"), ("decal0", "solid_decal.dds") })
+            {
+                q.Textures[slot] = file;
+                q.Maps[slot] = new TexMap { File = file, Filter = 1, Clamp = 3 };
+            }
+            Particle("fx_part_dark_decal", Rgb(0.25f, 0.25f, 0.75f, "particle base x dark, then the decal by its alpha"), q, 1f, setup: d => d.Texture = "solid_base.dds");
+        }
 
         // MS2AlphaBoostMaterial (rgb *= opacity where it is above 1, HandleMS2FinalPixelOutputs ms2standardmaterial.cpp:774-790)
         // into the client's A8R8G8B8 scene target (CreateRenderTargetSurface @0x1416a3cd0): the boosted output saturates

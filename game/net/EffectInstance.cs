@@ -12,7 +12,9 @@ static class FxParam
         HasDetail = "has_detail", DetailOpacity = "detail_opacity", DetailTex = "detail_tex", DetailR0 = "detail_r0", DetailR1 = "detail_r1", DetailUv2 = "detail_uv2", DetailClamp = "detail_clamp",
         Ambient = "mat_ambient", MatDiffuse = "mat_diffuse", LightForm = "light_form", LitNormals = "lit_normals", VcEmi = "vc_emi", VcDif = "vc_dif", VcAmb = "vc_amb", VcOpacity = "vc_opacity", MorphW = "morph_w",
         AlphaBoost = "alpha_boost", NormalTex = "normal_tex", NormalR0 = "normal_r0", NormalR1 = "normal_r1", GlossTex = "gloss_tex",
-        HoEmi = "ho_emi", HoSpec = "ho_spec", HoPower = "ho_power", AlphaTest = "alpha_test", AlphaRef = "alpha_ref";
+        HoEmi = "ho_emi", HoSpec = "ho_spec", HoPower = "ho_power", AlphaTest = "alpha_test", AlphaRef = "alpha_ref",
+        HasDark = "has_dark", DarkTex = "dark_tex", DarkR0 = "dark_r0", DarkR1 = "dark_r1", DarkUv2 = "dark_uv2", DarkClamp = "dark_clamp", DarkFilter = "dark_filter",
+        HasDecal = "has_decal", DecalTex = "decal_tex", DecalR0 = "decal_r0", DecalR1 = "decal_r1", DecalUv2 = "decal_uv2", DecalClamp = "decal_clamp", DecalFilter = "decal_filter";
 }
 
 /// <summary>
@@ -32,8 +34,8 @@ public sealed partial class EffectInstance : Node3D
         public Texture2D[] Flip; public Variant[] FlipV; public Texture2D Base; public bool Add;
         public bool NotFinite;                                   // hidden for a non-finite world transform (Place)
         public bool Shown;                                       // Node.Visible as last set (Show)
-        public string BaseKey; public TexMap BaseMap, GlowMap, DetailMap, NormalMap;   // the base map's ModelMesh.Maps key ("base" or "shader0") and the drawn maps
-        public TexTransform BaseT, GlowT, DetailT, NormalT;       // working transforms the uv controllers write each frame
+        public string BaseKey; public TexMap BaseMap, GlowMap, DetailMap, NormalMap, DarkMap, DecalMap;   // the base map's ModelMesh.Maps key ("base" or "shader0") and the drawn maps
+        public TexTransform BaseT, GlowT, DetailT, NormalT, DarkT, DecalT;   // working transforms the uv controllers write each frame
         public readonly float[] Rows = new float[6];             // their matrix rows, reused every frame (no per-frame allocation)
         public HoTechnique Ho;                                    // drawn through that _HO technique (EffectMesh.Ho: HoCode), else the standard shader
         public readonly double[] Lit = new double[3], Dif = new double[3], Amb = new double[3];   // EffectMesh.Shade's output (Lit the emissive), reused every frame
@@ -49,8 +51,9 @@ public sealed partial class EffectInstance : Node3D
         public Vector4 LastW;                                     // the morph weights last set (morph_w)
         // the last value set on each per-frame shader parameter: a parameter is set again only when its value changes
         public Vector4 LastTint = Vector4.One; public Vector3 LastAmb, LastDif; public float LastAlpha; public Texture2D LastTex;
-        // base r0 r1, glow r0 r1, detail r0 r1, normal r0 r1 (the shader defaults)
-        public readonly Vector3[] LastRows = { new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0) };
+        // base r0 r1, glow r0 r1, detail r0 r1, normal r0 r1, dark r0 r1, decal r0 r1 (the shader defaults)
+        public readonly Vector3[] LastRows = { new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0),
+            new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0) };
     }
 
     sealed class PSys
@@ -134,6 +137,20 @@ uniform vec3 detail_r0 = vec3(1.0, 0.0, 0.0);
 uniform vec3 detail_r1 = vec3(0.0, 1.0, 0.0);
 uniform bool detail_uv2 = false;
 uniform int detail_clamp = 0;
+uniform sampler2D dark_tex : repeat_enable, filter_linear_mipmap;
+uniform bool has_dark = false;
+uniform vec3 dark_r0 = vec3(1.0, 0.0, 0.0);
+uniform vec3 dark_r1 = vec3(0.0, 1.0, 0.0);
+uniform bool dark_uv2 = false;
+uniform int dark_clamp = 0;
+uniform int dark_filter = 1;
+uniform sampler2D decal_tex : repeat_enable, filter_linear_mipmap;
+uniform bool has_decal = false;
+uniform vec3 decal_r0 = vec3(1.0, 0.0, 0.0);
+uniform vec3 decal_r1 = vec3(0.0, 1.0, 0.0);
+uniform bool decal_uv2 = false;
+uniform int decal_clamp = 0;
+uniform int decal_filter = 1;
 uniform vec3 mat_ambient = vec3(0.0);
 global uniform vec3 ms2_ambient;       // the scene's ambient light colour * dimmer (Field.cs)
 uniform vec3 base_r0 = vec3(1.0, 0.0, 0.0);
@@ -162,6 +179,13 @@ void vertex() { MORPHVERT FOGVERT vec3 la, ld; light_vert(lit_normals ? normaliz
 MAPDECL
 void fragment() {
     vec4 t = has_tex ? map_tex(tex, map_uv(base_uv2 ? UV2 : UV, base_r0, base_r1), base_clamp, base_filter) : vec4(1.0);
+    // The texture colour is built as the client's pixel shader builds it (NiStandardMaterial::HandlePreLightTextureApplication,
+    // NiStandardMaterial.cpp:5469-5560, which MS2StandardMaterial::GeneratePixelShadeTree calls, ms2standardmaterial.cpp:333):
+    // the dark map's colour first (HandleDarkMap, :4592-4600, an rgb sample with nothing before it), which the base map's
+    // colour multiplies (HandleBaseMap, :4501-4527, APPLY_MULTIPLY; the opacity is the base map's alpha alone), then the
+    // detail map, then each decal map lerps the colour to its own by its alpha (HandleDecalMap, :4959-4967, APPLY_LERP;
+    // InsertTexture, :4730-4734)
+    if (has_dark) t.rgb *= map_tex(dark_tex, map_uv(dark_uv2 ? UV2 : UV, dark_r0, dark_r1), dark_clamp, dark_filter).rgb;
     // the detail map multiplies the base colour by twice its colour, and under an MS2StandardMaterial the opacity by its
     // alpha (detail_opacity: EffectMesh.DetailOpacity; MS2StandardMaterial::HandleDetailMap, ms2standardmaterial.cpp:681-694,
     // its opacity at :342-343); the default NiStandardMaterial takes the colour only (NiStandardMaterial.cpp:4765-4774)
@@ -169,6 +193,10 @@ void fragment() {
         vec4 d = map_tex(detail_tex, map_uv(detail_uv2 ? UV2 : UV, detail_r0, detail_r1), detail_clamp, detail_filter);
         t.rgb *= d.rgb * 2.0;
         if (detail_opacity) t.a *= d.a;
+    }
+    if (has_decal) {
+        vec4 dc = map_tex(decal_tex, map_uv(decal_uv2 ? UV2 : UV, decal_r0, decal_r1), decal_clamp, decal_filter);
+        t.rgb = mix(t.rgb, dc.rgb, dc.a);
     }
     // the texture colour times the diffuse coefficient: emissive (tint) + ambient * the ambient accumulator + diffuse * the
     // diffuse accumulator, the lights' per vertex (LightDecl; EffectMesh.Shade, LightForm)
@@ -223,6 +251,18 @@ uniform vec3 glow_r0 = vec3(1.0, 0.0, 0.0);
 uniform vec3 glow_r1 = vec3(0.0, 1.0, 0.0);
 uniform int glow_clamp = 0;
 uniform int glow_filter = 1;
+uniform sampler2D dark_tex : repeat_enable, filter_linear_mipmap;
+uniform bool has_dark = false;
+uniform vec3 dark_r0 = vec3(1.0, 0.0, 0.0);
+uniform vec3 dark_r1 = vec3(0.0, 1.0, 0.0);
+uniform int dark_clamp = 0;
+uniform int dark_filter = 1;
+uniform sampler2D decal_tex : repeat_enable, filter_linear_mipmap;
+uniform bool has_decal = false;
+uniform vec3 decal_r0 = vec3(1.0, 0.0, 0.0);
+uniform vec3 decal_r1 = vec3(0.0, 1.0, 0.0);
+uniform int decal_clamp = 0;
+uniform int decal_filter = 1;
 uniform vec3 mat_ambient = vec3(0.0);
 global uniform vec3 ms2_ambient;
 uniform float alpha = 1.0;
@@ -247,10 +287,16 @@ void fragment() {
     // takes the colour only)
     vec2 uv = UV / frames + cell;
     vec4 t = has_tex ? map_tex(tex, map_uv(uv, base_r0, base_r1), base_clamp, base_filter) : vec4(1.0);
+    // the dark map's colour times the base map's, then the detail, then the decal by its alpha, as the mesh shader's (MeshCode)
+    if (has_dark) t.rgb *= map_tex(dark_tex, map_uv(uv, dark_r0, dark_r1), dark_clamp, dark_filter).rgb;
     if (has_detail) {
         vec4 d = map_tex(detail_tex, map_uv(uv, detail_r0, detail_r1), detail_clamp, detail_filter);
         t.rgb *= d.rgb * 2.0;
         if (detail_opacity) t.a *= d.a;
+    }
+    if (has_decal) {
+        vec4 dc = map_tex(decal_tex, map_uv(uv, decal_r0, decal_r1), decal_clamp, decal_filter);
+        t.rgb = mix(t.rgb, dc.rgb, dc.a);
     }
     // the mesh shader's colour terms (MeshCode, EffectMesh.Shade): the particle's key colour is its vertex colour
     // (ParticleSystemDef.Material), so the material gives the terms the vertex colour mode leaves (AMB_DIFF: the emissive).
@@ -778,6 +824,15 @@ void fragment() {
                 var dtex = detailMap?.File != null ? mb.Texture(detailMap.File) : null;
                 if (dtex == null) detailMap = null;
                 else { mat.SetShaderParameter(FxParam.HasDetail, true); mat.SetShaderParameter(FxParam.DetailTex, dtex); if (d.DetailOpacity) mat.SetShaderParameter(FxParam.DetailOpacity, true); }
+                // the dark and decal maps on the quad's one texture coordinate, as the detail and glow maps
+                var darkMap = pm.Maps.GetValueOrDefault("dark");
+                var ktex = darkMap?.File != null ? mb.Texture(darkMap.File) : null;
+                if (ktex == null) darkMap = null;
+                else { mat.SetShaderParameter(FxParam.HasDark, true); mat.SetShaderParameter(FxParam.DarkTex, ktex); MapModes(mat, darkMap, FxParam.DarkClamp, FxParam.DarkFilter); }
+                var decalMap = pm.Maps.GetValueOrDefault("decal0");
+                var ctex = decalMap?.File != null ? mb.Texture(decalMap.File) : null;
+                if (ctex == null) decalMap = null;
+                else { mat.SetShaderParameter(FxParam.HasDecal, true); mat.SetShaderParameter(FxParam.DecalTex, ctex); MapModes(mat, decalMap, FxParam.DecalClamp, FxParam.DecalFilter); }
                 if (baseMap != null) MapModes(mat, baseMap, FxParam.BaseClamp, FxParam.BaseFilter);
                 if (detailMap != null) MapModes(mat, detailMap, FxParam.DetailClamp, FxParam.DetailFilter);
                 // The quads are drawn through the material the system block names (most name MS2StandardMaterial), or the
@@ -789,11 +844,13 @@ void fragment() {
                 // colour over a dark texture still shows the emissive.
                 // SoftParticlesManager::RegisterModel takes only objects whose material is already SoftParticlesMaterial
                 // (softparticlesmanager.cpp:133-162); three systems name it. STILL-OPEN: their soft-depth opacity is not drawn.
-                // STILL-OPEN: the dark and decal maps and texture transform controllers on a system's maps are not either.
-                ps.Shading = new MeshState { Def = d.Material, Mat = mat, BaseMap = baseMap, GlowMap = glowMap, DetailMap = detailMap };
+                // STILL-OPEN: the texture transform controllers on a system's maps are not either.
+                ps.Shading = new MeshState { Def = d.Material, Mat = mat, BaseMap = baseMap, GlowMap = glowMap, DetailMap = detailMap, DarkMap = darkMap, DecalMap = decalMap };
                 SetRows(ps.Shading, baseMap?.Transform, 0, true);
                 SetRows(ps.Shading, glowMap?.Transform, 1, true);
                 SetRows(ps.Shading, detailMap?.Transform, 2, true);
+                SetRows(ps.Shading, darkMap?.Transform, 4, true);
+                SetRows(ps.Shading, decalMap?.Transform, 5, true);
                 var vcu = d.Material.VertexColors;
                 if (vcu.Emissive) mat.SetShaderParameter(FxParam.VcEmi, true);
                 if (vcu.Diffuse) mat.SetShaderParameter(FxParam.VcDif, true);
@@ -875,6 +932,7 @@ void fragment() {
         ms.BaseMap = m.Maps.GetValueOrDefault(ms.BaseKey);
         ms.Mat = mat; ms.Add = add;
         ms.BaseT = new TexTransform(); ms.GlowT = new TexTransform(); ms.DetailT = new TexTransform(); ms.NormalT = new TexTransform();
+        ms.DarkT = new TexTransform(); ms.DecalT = new TexTransform();
         if (ms.Ho != null) HoSetup(ms, m);
         else
         {
@@ -892,12 +950,27 @@ void fragment() {
                 if (em.DetailOpacity) mat.SetShaderParameter(FxParam.DetailOpacity, true);
                 ms.DetailMap = m.Maps.GetValueOrDefault("detail");
             }
+            // the dark and the first decal map (MeshCode's texture colour, in the client's order)
+            if (m.Textures.TryGetValue("dark", out var dkn) && mb.Texture(dkn) is { } dkt)
+            {
+                mat.SetShaderParameter(FxParam.HasDark, true); mat.SetShaderParameter(FxParam.DarkTex, dkt);
+                ms.DarkMap = m.Maps.GetValueOrDefault("dark");
+            }
+            if (m.Textures.TryGetValue("decal0", out var dcn) && mb.Texture(dcn) is { } dct)
+            {
+                mat.SetShaderParameter(FxParam.HasDecal, true); mat.SetShaderParameter(FxParam.DecalTex, dct);
+                ms.DecalMap = m.Maps.GetValueOrDefault("decal0");
+            }
             MapSetup(mat, ms.BaseMap, m, FxParam.BaseUv2, FxParam.BaseClamp, FxParam.BaseFilter);
             MapSetup(mat, ms.GlowMap, m, FxParam.GlowUv2, FxParam.GlowClamp, FxParam.GlowFilter);
             MapSetup(mat, ms.DetailMap, m, FxParam.DetailUv2, FxParam.DetailClamp, FxParam.DetailFilter);
+            MapSetup(mat, ms.DarkMap, m, FxParam.DarkUv2, FxParam.DarkClamp, FxParam.DarkFilter);
+            MapSetup(mat, ms.DecalMap, m, FxParam.DecalUv2, FxParam.DecalClamp, FxParam.DecalFilter);
             SetRows(ms, ms.BaseMap?.Transform, 0, true);
             SetRows(ms, ms.GlowMap?.Transform, 1, true);
             SetRows(ms, ms.DetailMap?.Transform, 2, true);
+            SetRows(ms, ms.DarkMap?.Transform, 4, true);
+            SetRows(ms, ms.DecalMap?.Transform, 5, true);
             var vcu = em.VertexColors;
             if (vcu.Emissive) mat.SetShaderParameter(FxParam.VcEmi, true);
             if (vcu.Diffuse) mat.SetShaderParameter(FxParam.VcDif, true);
@@ -1426,9 +1499,9 @@ void fragment() {
     static readonly long[] seg = new long[6];
 
     // The uv controllers of one mesh at effect time t: each active controller replaces one component of its map's transform
-    // (UvOp); a map without a static transform gets the controller's default one (TexTransform.ControllerDefault). Only the
-    // base, glow and detail maps are drawn here (and the normal map of an _HO technique), so controllers on the dark and decal
-    // maps, and on a standard block's normal map, have nothing to move.
+    // (UvOp); a map without a static transform gets the controller's default one (TexTransform.ControllerDefault). The
+    // base, glow, detail, dark and decal maps are drawn here (and the normal map of an _HO technique), so controllers on a
+    // standard block's normal map have nothing to move.
     // The working transform is rebuilt from the static one each frame and the running controllers replayed over it. The
     // client instead keeps whatever UpdateValue last wrote into the map's transform, so the two differ only when one of two
     // controllers on a map stops (its range is over, or it is inactive) while the other runs: here the stopped component
@@ -1442,7 +1515,7 @@ void fragment() {
     static readonly TexTransform NoTransform = TexTransform.ControllerDefault();
     static void AnimateUv(MeshState ms, float t, bool started)
     {
-        bool baseOn = false, glowOn = false, detailOn = false, normalOn = false;
+        bool baseOn = false, glowOn = false, detailOn = false, normalOn = false, darkOn = false, decalOn = false;
         foreach (var op in ms.Def.Uv)
         {
             if (!op.Ctl.Active && !started) continue;
@@ -1451,6 +1524,8 @@ void fragment() {
             else if (op.Slot == "glow" && ms.GlowMap != null) { if (!glowOn) { ms.GlowT.CopyFrom(ms.GlowMap.Transform ?? NoTransform); glowOn = true; } w = ms.GlowT; }
             else if (op.Slot == "detail" && ms.DetailMap != null) { if (!detailOn) { ms.DetailT.CopyFrom(ms.DetailMap.Transform ?? NoTransform); detailOn = true; } w = ms.DetailT; }
             else if (op.Slot == "normal" && ms.NormalMap != null) { if (!normalOn) { ms.NormalT.CopyFrom(ms.NormalMap.Transform ?? NoTransform); normalOn = true; } w = ms.NormalT; }
+            else if (op.Slot == "dark" && ms.DarkMap != null) { if (!darkOn) { ms.DarkT.CopyFrom(ms.DarkMap.Transform ?? NoTransform); darkOn = true; } w = ms.DarkT; }
+            else if (op.Slot == "decal0" && ms.DecalMap != null) { if (!decalOn) { ms.DecalT.CopyFrom(ms.DecalMap.Transform ?? NoTransform); decalOn = true; } w = ms.DecalT; }
             else continue;
             w.Set(op.Operation, (float)op.Curve(op.Ctl.Local(t)));
         }
@@ -1458,6 +1533,8 @@ void fragment() {
         if (glowOn) SetRows(ms, ms.GlowT, 1, false);
         if (detailOn) SetRows(ms, ms.DetailT, 2, false);
         if (normalOn) SetRows(ms, ms.NormalT, 3, false);
+        if (darkOn) SetRows(ms, ms.DarkT, 4, false);
+        if (decalOn) SetRows(ms, ms.DecalT, 5, false);
     }
 
     // the morph's weights at effect time t as morph_w, set only when they differ from the last ones set (always when force)
@@ -1470,7 +1547,7 @@ void fragment() {
         if (force || v != ms.LastW) { ms.Mat.SetShaderParameter(FxParam.MorphW, ms.LastW = v); ms.Glow?.SetShaderParameter(FxParam.MorphW, v); }
     }
 
-    // a map's texture transform as the shader's two rows (identity without one), map 0 base, 1 glow, 2 detail or 3 normal; a row is set only
+    // a map's texture transform as the shader's two rows (identity without one), map 0 base, 1 glow, 2 detail, 3 normal, 4 dark or 5 decal; a row is set only
     // when it differs from the last one set (always when force)
     static void SetRows(MeshState ms, TexTransform tt, int map, bool force)
     {
@@ -1479,12 +1556,12 @@ void fragment() {
         int k = map * 2;
         if (force || a != ms.LastRows[k])
         {
-            var p = map == 0 ? FxParam.BaseR0 : map == 1 ? FxParam.GlowR0 : map == 2 ? FxParam.DetailR0 : FxParam.NormalR0;
+            var p = map == 0 ? FxParam.BaseR0 : map == 1 ? FxParam.GlowR0 : map == 2 ? FxParam.DetailR0 : map == 3 ? FxParam.NormalR0 : map == 4 ? FxParam.DarkR0 : FxParam.DecalR0;
             ms.Mat.SetShaderParameter(p, ms.LastRows[k] = a); ms.Glow?.SetShaderParameter(p, a);
         }
         if (force || b != ms.LastRows[k + 1])
         {
-            var p = map == 0 ? FxParam.BaseR1 : map == 1 ? FxParam.GlowR1 : map == 2 ? FxParam.DetailR1 : FxParam.NormalR1;
+            var p = map == 0 ? FxParam.BaseR1 : map == 1 ? FxParam.GlowR1 : map == 2 ? FxParam.DetailR1 : map == 3 ? FxParam.NormalR1 : map == 4 ? FxParam.DarkR1 : FxParam.DecalR1;
             ms.Mat.SetShaderParameter(p, ms.LastRows[k + 1] = b); ms.Glow?.SetShaderParameter(p, b);
         }
     }
