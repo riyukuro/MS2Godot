@@ -21,7 +21,12 @@ namespace Ms2Godot.Tests;
 /// The field's breakables are attached as Field attaches them (markers stepped every frame, their boxes kept by
 /// world/FieldBreakables): their NIF meshes are not in the scene, their one collider is the marker's box
 /// (MakeNxBoxController, breakableobject.cpp:656-705). Each box gets the same runs; a box run leaks when a capsule sphere
-/// goes more than CrateJumpCheck.MaxDepth into the box where it stands that frame.
+/// goes more than CrateJumpCheck.MaxDepth into the box where it stands that frame. A frame whose move starts with the
+/// capsule already in the box (the marker moved into the pc before its move) is counted apart and not judged: the client's
+/// sweep passes a box it starts inside (SweepCapsuleBox's d == 0, CharacterController.cpp:366-374; NxController.IgnoreBody),
+/// and the ride carries the pc only from the second frame on the same marker (PCBase::vfunc_68 kEntId == m_unk_ae0,
+/// pcbase.cpp:1806), so a fast marker's first frame under a landing pc, or one coming down on a pc touching it from below,
+/// puts the pc into its box in the client too.
 /// Env: MS2_CENSUS_FIELDS (comma separated xblocks, default Tria), MS2_CENSUS_STRIDE (every n-th entity, default 1),
 /// MS2_CENSUS_ALL=1 (every mesh entity, not only the leaning ones). Needs MS2_DATA and MS2_NIFXML (or local.cfg).
 /// Prints per field "entities / runs / reached / leaks". Quits with 0 when nothing leaks, else 1.
@@ -245,7 +250,7 @@ public partial class WallJumpCensusCheck : Node3D
     /// <summary>The same runs at every breakable box up.</summary>
     void BoxCensus(string xblock)
     {
-        int count = 0, runs = 0, reached = 0, leaks = 0, idx = 0;
+        int count = 0, runs = 0, reached = 0, leaks = 0, idx = 0, movedInto = 0;
         foreach (var m in markers.Sorted)
         {
             if (!m.HasBox || m.Size.X <= 0 || m.Size.Y <= 0 || m.Size.Z <= 0) continue;
@@ -276,10 +281,13 @@ public partial class WallJumpCensusCheck : Node3D
                 for (int f = 0; f < 5 * 42 && !leaked; f++)
                 {
                     var before = CrateJumpCheck.BoxLocal(m, pc.GlobalPosition + new Vector3(0, 52, 0));
-                    Step();
+                    StepMarkers();
+                    bool startsInside = CrateJumpCheck.CapsuleDepth(m, pc.GlobalPosition) > 0;
+                    StepPc();
                     float d = CrateJumpCheck.CapsuleDepth(m, pc.GlobalPosition);
                     var cur = CrateJumpCheck.BoxLocal(m, pc.GlobalPosition + new Vector3(0, 52, 0));
-                    if (d > CrateJumpCheck.MaxDepth)
+                    if (startsInside) { if (d > CrateJumpCheck.MaxDepth) movedInto++; }
+                    else if (d > CrateJumpCheck.MaxDepth)
                     {
                         leaked = true; leaks++;
                         fails.Add($"{xblock} box {m.Entity?.ModelName} {m.Name} at ({m.PosBase.X:F0}, {m.PosBase.Y:F0}, {m.PosBase.Z:F0}) azimuth {a}: the capsule went {d:F1} into the box (frame {f}, {before} -> {cur}, half size {h}, {pc.State})");
@@ -290,13 +298,23 @@ public partial class WallJumpCensusCheck : Node3D
             }
             if (reachedE) reached++;
         }
-        GD.Print($"wall jump census {xblock}: {count} breakable boxes, {runs} runs, {reached} boxes reached, {leaks} leaks");
+        GD.Print($"wall jump census {xblock}: {count} breakable boxes, {runs} runs, {reached} boxes reached, {leaks} leaks, {movedInto} frames a box moved into the pc");
     }
 
     void Step()
     {
+        StepMarkers();
+        StepPc();
+    }
+
+    void StepMarkers()
+    {
         clockMs += Dt * 1000;
         markers?.UpdateOnce(++frame, (long)clockMs, unchecked((int)(long)clockMs));   // the markers first (MarkerStep), the boxes follow
+    }
+
+    void StepPc()
+    {
         step.Invoke(pc, new object[] { (double)Dt });
         pc.Anim.Advance(Dt);
     }
