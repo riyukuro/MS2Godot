@@ -444,6 +444,8 @@ public sealed class SkillData
         s.MainType = basic.Attribute("mainType") == null && basic.Element("kinds") is { } k0 && k0.Attribute("type") != null
             ? GmsMainType(Xml.Int(k0, "type"), Xml.Int(k0, "subType"))
             : Xml.Int(basic, "mainType");
+        if (basic.Attribute("mainType") == null && basic.Element("kinds") is { } ks && ks.Attribute("type") != null)
+            s.Gms2StateKind = StateKind((string)ks.Attribute("state") ?? "");
         s.Param1 = Xml.Int(basic, "param1");
         s.ParamStr = (string)basic.Attribute("paramStr") ?? "";
         if (basic.Attribute("mainType") == null && basic.Element("kinds") is { } ek && Xml.Int(ek, "emotionType") is int emotionType && emotionType is 1 or 2)
@@ -600,7 +602,23 @@ public sealed class SkillData
     /// <summary>FUN_1407e9ea0 (:1082): main types 3, 5, 17, 18.</summary>
     public bool IsItemCountKind => MainType is 3 or 5 or 17 or 18;
     /// <summary>FUN_1407e9bd0 (:965): the action of main types 7, 10, 11, 12, 13 (0x1e glide, 0x26, 0x1c, 0x20, 0x1d climb), else 0.</summary>
-    public int ActionKind => MainType switch { 7 => 0x1e, 10 => 0x26, 11 => 0x1c, 12 => 0x20, 13 => 0x1d, _ => 0 };
+    public int ActionKind => Gms2StateKind ?? MainType switch { 7 => 0x1e, 10 => 0x26, 11 => 0x1c, 12 => 0x20, 13 => 0x1d, _ => 0 };
+
+    /// <summary>
+    /// A GMS2 per-skill row's action kind: its &lt;kinds state&gt; names the player state the skill enters, and the action kind
+    /// is that state's id (the KMS action kinds 0x1c, 0x1d, 0x1e, 0x20 and 0x26 are the ids of gosSwimDash, gosClimb, gosGlide,
+    /// gosHold and gosSummon, state.cpp:873-884 and the name table in globalheaderstatics.cpp:82-95), 0 when the row names none
+    /// or another state. Null on a KMS row, whose kind comes from the main type (FUN_1407e9bd0). The GMS2 rows have no main
+    /// type, so <see cref="GmsMainType"/> reads every (type 0, subType 6) row as 11 and every (3, 0) row as 10; keying the kind
+    /// on those guesses gave GM Strike, climb, grab and a plain attack the swim dash. INFERRED from the data (the GMS2 exe's
+    /// skill reader is not in the decompiled source): the state names match the KMS action kind of every id both sets have.
+    /// </summary>
+    public int? Gms2StateKind;
+
+    internal static int StateKind(string state) => state switch
+    {
+        "gosSwimDash" => 0x1c, "gosClimb" => 0x1d, "gosGlide" => 0x1e, "gosHold" => 0x20, "gosSummon" => 0x26, _ => 0,
+    };
     /// <summary>
     /// FUN_1407ea030 (skilloverlapcompare.cpp:1156): the autoTargeting block's key (Unk_SkillBlock160::GetKey,
     /// skillleveldata.cpp:571: useMove + maxHeight &lt;&lt; 1 + maxDistance &lt;&lt; 11 + maxDegree &lt;&lt; 22, each float cut to u64), plus
