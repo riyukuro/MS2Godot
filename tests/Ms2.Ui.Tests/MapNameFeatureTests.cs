@@ -122,6 +122,34 @@ public class MapNameFeatureTests
         Assert.That(checkedTables, Is.GreaterThan(20));
     }
 
+    /// <summary>
+    /// Whole list: stringCommon.xml is not a table of table/string.xml, but its reader skips the same rows
+    /// (CommonString::LoadCommon @0x140259340, commonstringtable.cpp:5054-5055: IsElementAvailable on each &lt;key&gt;). A key
+    /// whose every row is of another locale or a feature that is off has no common text, and a key with an available row
+    /// takes its text from one (the KMS data holds rows of other locales for the same key, the GMS2 data drum instrument
+    /// names of a feature that is off).
+    /// </summary>
+    [TestCase("MS2_GMS2_DATA")]
+    [TestCase("MS2_DATA")]
+    public void TheCommonStringsDropRowsTheClientSkips(string variable)
+    {
+        string data = variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable);
+        using var packs = new PackSet(data);
+        var strings = new GameStrings(packs, "en");
+        var common = strings.CommonTables().Common;
+        var rows = RawRows(packs, strings, "stringcommon", "value");
+        int off = 0;
+        foreach (var g in rows.GroupBy(r => r.Id))
+        {
+            bool on = g.Any(r => r.Available);
+            Assert.That(common.ContainsKey(g.Key), Is.EqualTo(on), g.Key);
+            if (on) Assert.That(g.Any(r => r.Available && r.Name == common[g.Key]), Is.True, $"{g.Key}: the text comes from an available row");
+            if (g.Any(r => !r.Available)) off++;
+        }
+        TestContext.Out.WriteLine($"{variable}: {rows.Count} rows, {off} keys with a row the client skips");
+        Assert.That(off, Is.GreaterThan(0), "the data has rows the gate skips");
+    }
+
     [Test]
     public void TheKmsMapNamesKeepRowsOfFeaturesThatAreOn()
     {

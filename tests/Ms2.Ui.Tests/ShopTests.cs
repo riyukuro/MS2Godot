@@ -688,7 +688,9 @@ public class ShopTests
         bool merat = currency is 3 or 10;
         Assert.That(asks, Is.EqualTo(merat ? 1 : 0), "the merat ask box");
         Assert.That(notices, Has.Count.EqualTo(merat ? 0 : 1), "the lack of every other kind is told");
-        if (!merat) Assert.That(notices[0], Is.Not.Empty);
+        // stringCommon rows the client skips (CommonString::LoadCommon, commonstringtable.cpp:5054-5055) give no text: the
+        // meso market token notice's rows are locale NA + feature MesoMarketNA, so a KR client shows an empty notice
+        if (!merat) Assert.That(notices[0], currency == 0x10 && model.Tables.Common(0x41) is not { Length: > 0 } ? Is.Empty : Is.Not.Empty);
     }
 
     /// <summary>The whole tab list (table/shopcategory.xml and meratmarketcategory.xml): every category id loads a tab tree, and every

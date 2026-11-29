@@ -45,7 +45,7 @@ public sealed class GameStrings
     public Dictionary<string, string> Table(string name, string valueAttr, string idAttr = "id")
     {
         var d = new Dictionary<string, string>(StringComparer.Ordinal);
-        bool gated = IsClientTable(name);
+        bool gated = IsClientTable(name) || string.Equals(name, "stringcommon", StringComparison.OrdinalIgnoreCase);
         foreach (var lang in Languages)
         {
             string entry = $"string/{lang}/{name}.xml";
@@ -63,7 +63,8 @@ public sealed class GameStrings
     /// (FUN_141813c80, stringtable.cpp:1034-1150), which skip each &lt;key&gt; row whose IsElementAvailable (commonutil.cpp:1047)
     /// is false: a locale that is not the client's, or a feature that is off. The other string files (stringcommon, the quest
     /// and script texts, the Flash tables) have their own readers and are not listed here. Data without table/string.xml
-    /// gates nothing.
+    /// gates nothing. stringcommon's own reader applies the same check (CommonString::LoadCommon @0x140259340,
+    /// commonstringtable.cpp:5054-5055), so <see cref="Table"/> gates it too.
     /// </summary>
     public bool IsClientTable(string name)
     {
