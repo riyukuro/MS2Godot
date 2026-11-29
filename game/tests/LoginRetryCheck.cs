@@ -27,6 +27,10 @@ public partial class LoginRetryCheck : Node
     public override void _Ready()
     {
         GetTree().Root.Size = new Vector2I(1280, 720);
+        // the --ip/--port server as the in-client launcher's pick (LiveSession.UseServer): the live mode with the typed id and
+        // password (MS2_LIVE_ACCOUNT would replace them, and the address alone starts the offline mode)
+        var a = Net.LiveSession.LaunchArgs();
+        if (a.Problem == null && a.HasAddress) Net.LiveSession.UseServer(a.Host, a.Port);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new LoginRetryDriver());
         GameFlow.Start(GetTree());
     }
@@ -94,7 +98,8 @@ public partial class LoginRetryDriver : Node
         StartShots($"login{++logins}");
         // the scene's movie fades and the dialog pops down; the popdown's end connects (UILoginDialog::OnEndPopdown); then the answer
         var live = Net.LiveSession.Instance;
-        if (!await Until(() => live != null && live.Busy || Flow.Current == GameFlow.State.Lobby, 300)) { Fail("no login went out after Enter"); return false; }
+        if (live == null) { Fail("no live session (no --ip/--port after `--`)"); return false; }
+        if (!await Until(() => live.Busy || Flow.Current == GameFlow.State.Lobby, 300)) { Fail("no login went out after Enter"); return false; }
         await Until(() => !live.Busy, 1800);
         if (Flow.Current == GameFlow.State.Login && live.LastLoginRefusal != null) StartShots($"refused{logins}");   // the refusal's fade back in
         return Flow.Current == GameFlow.State.Lobby || await Until(() => Flow.Current == GameFlow.State.Lobby, 60);
