@@ -2376,6 +2376,48 @@ public partial class LiveSession
                 live.BuffReceived -= Buff;
                 continue;
             }
+            // runspeed:<x y z>: a run toward the map point for up to 3 s, the own speed measured each frame over the frame delta the
+            // pc stepped with (as swimdash), in StateWalk (2) or StateSwim (0x1b) only. The median step is checked against the state's
+            // base speed times the own move-speed rate (PC::vfunc_95, pc.cpp:2589-2595: statewalk.cpp:207, stateswim.cpp:170), and
+            // the own current movement speed stat (0xe) is logged with it, so two runs around a speed buff show the ratio.
+            if (step.StartsWith("runspeed:"))
+            {
+                var c = step[9..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var to = new Vector3(float.Parse(c[0]), float.Parse(c[2]), -float.Parse(c[1]));
+                var pc = live.player;
+                if (pc == null || !GodotObject.IsInstanceValid(pc)) continue;
+                var speeds = new List<float>();
+                var seen = new SortedDictionary<int, int>();
+                int state = 0;
+                var prev = pc.GlobalPosition;
+                var start = FieldPortals.ToMs2(prev);
+                for (int i = 0; i < 180; i++)
+                {
+                    float dist = hud.DriveTowardScripted(to, false);
+                    if (dist < 60) break;
+                    float stepDt = (float)Math.Min(pc.GetProcessDeltaTime(), 0.25);
+                    await frames(1);
+                    int s = live.OwnCurStateIdNow;
+                    seen[s] = seen.TryGetValue(s, out int k) ? k + 1 : 1;
+                    var at = pc.GlobalPosition;
+                    float moved = new Vector2(at.X - prev.X, at.Z - prev.Z).Length();
+                    prev = at;
+                    if (i >= 6 && stepDt > 0 && (s == 2 || s == 0x1b) && (state == 0 || s == state)) { state = s; speeds.Add(moved / stepDt); }
+                }
+                hud.DriveEnd();
+                speeds.Sort();
+                float median = speeds.Count > 0 ? speeds[speeds.Count / 2] : 0;
+                float baseSpeed = state == 0x1b ? Movement.MoveConfig.SwimSpeed : Movement.MoveConfig.RunSpeed;
+                // on water vfunc_95 also takes 1 + the own GetAbilityRate(3) (pc.cpp:2589-2595, equipment.cpp:691)
+                float ability = state == 0x1b ? live.OwnAbilityRate(Ms2.Net.Replay.OwnMoveSpeed.SwimSpeedAbility) : 0f;
+                float rate = pc.MoveSpeed.PcRate, expected = baseSpeed * rate * (1f + ability);
+                long stat = live.Me.Stats2[Ms2.Net.Packets.PcStat.MovementSpeed];
+                var states = string.Join(" ", seen.Select(e => $"0x{e.Key:x}:{e.Value}"));
+                Check($"runspeed: state 0x{state:x}, {speeds.Count} frames, median {median:0.0} units/s, movement speed stat {stat}, rate {rate:0.000}, swim ability {ability:0.000}, expected {baseSpeed} x rate x (1 + ability) = {expected:0.0}, from {start} to {FieldPortals.ToMs2(pc.GlobalPosition)}, frames by state {states}",
+                    speeds.Count >= 20 && Math.Abs(median - expected) <= expected * 0.05f);
+                await frames(30);
+                continue;
+            }
             // swimdash:<x y z>:<skill id>: a run from where the pc stands toward the map point across water. At the swim (StateSwim
             // 0x1b) the attack key is pressed and held (the swim dash, keytable.cpp:1460, StateSwimDash 0x1c) with the position and
             // state logged each frame, then let go; the run turns back toward its start, the skill is cast in the water (a level
