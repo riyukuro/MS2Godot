@@ -150,9 +150,27 @@ public sealed class EffectMesh
     /// root's transform), so the mesh is drawn at its node's world times this frame. A
     /// skin whose Skeleton Transform undoes its mesh node's offset (the lava field's piston grabbers: node at -37.6,-37.6,
     /// Skeleton Transform +37.6,+37.6) is then centred on its effect's point; drawn at the node's world alone it took the
-    /// node's offset a second time.
-    /// STILL-OPEN: the vertices follow the first skin bone's bind for every bone and do not follow the bones' animation.</summary>
+    /// node's offset a second time. Each vertex follows its own bones (<see cref="SkinNodes"/>): at the file's pose every bone
+    /// gives that held place.</summary>
     public Xform? SkinFrame;
+
+    /// <summary>A skinned mesh's bones as this scene's nodes, in the order of its skin's binds (ModelMesh.SkinJoints.Used, the
+    /// bind indices ModelBuilder.BuildMesh writes per vertex), and each bone's bind: scene root -> bone at the skin's bone
+    /// transform (ModelMesh.SkinBinds), else the inverse of the bone's world in the file (ModelBuilder.BindOf). The client takes
+    /// each bone's world transform as it is at that update (the modifier keeps pointers to the bones' world transforms,
+    /// NiSkinningMeshModifier.cpp:781-785, and builds the bone matrices at each new update time, :862-912; kWorldToSkin *
+    /// kBoneWorld * kSkinToBone, NiCalculateBoneMatricesKernel.cpp:43-50), so a vertex is drawn at the mesh's world times
+    /// <see cref="SkinFrame"/> times the skeleton root's world inverse (<see cref="SkinRoot"/>) times its bone's world now
+    /// times this bind, blended by its weights: an animated bone carries its vertices (the air taxi's body and rotors are
+    /// skinned to keyframed nodes). Null for an unskinned mesh or a skin without joints.</summary>
+    public int[] SkinNodes; public Xform[] SkinBinds;
+    /// <summary>The skin's skeleton root (the scene root, ModelData.Load) as this scene's node, -1 without <see cref="SkinNodes"/>.</summary>
+    public int SkinRoot = -1;
+    /// <summary>A skin bone's pose in the file puts its vertices elsewhere than the held place (the held positions take the
+    /// skin's first bone's pose, ModelData): the client still draws each vertex on its own bone (NiSkinningMeshModifier.cpp:
+    /// 891-908), so such a skin is drawn on its bones though none of them moves (the pet traps' cages, the wedding car's
+    /// streamers, the broken opera's drumsticks).</summary>
+    public bool SkinPosed;
 
     /// <summary>The material alpha at effect time t: an NiAlphaController's value replaces the NiMaterialProperty alpha (its
     /// m_fAlpha, the controller's target), else the static alpha read from the file (1 without a material: NiMaterialProperty's
@@ -911,6 +929,39 @@ public sealed class EffectScene
             }
     }
 
+    /// <summary>A skinned mesh's <see cref="EffectMesh.SkinNodes"/>, <see cref="EffectMesh.SkinBinds"/> and
+    /// <see cref="EffectMesh.SkinRoot"/>; left null when a bone is not one of this scene's nodes.</summary>
+    static void SkinBones(EffectScene sc, ModelData model, EffectMesh em, int rootBlock)
+    {
+        var m = em.Mesh;
+        if (m.SkinJoints is not { } map || !sc.NodeOfBlock.TryGetValue(rootBlock, out int root)) return;
+        var nodes = new int[map.Used.Length];
+        var binds = new Xform[map.Used.Length];
+        for (int k = 0; k < nodes.Length; k++)
+        {
+            int b = map.Used[k];
+            if (b < 0 || b >= model.Bones.Count || !sc.NodeOfBlock.TryGetValue(model.Bones[b].Block, out nodes[k])) return;
+            var w = model.Bones[b].World;
+            binds[k] = m.SkinBinds != null && m.SkinBinds.TryGetValue(b, out var bind) ? bind : w.S == 0 ? Xform.Identity : w.Inverse();
+        }
+        em.SkinNodes = nodes; em.SkinBinds = binds; em.SkinRoot = root;
+        // a bone whose pose in the file puts its vertices away from the held place (the held positions take the first bone's
+        // pose for every vertex); a zero-scale bone keeps the held place (its bind stands in, as in ModelData)
+        var rootInv = FileWorld(sc, root).Inverse();
+        for (int k = 0; k < nodes.Length && !em.SkinPosed; k++)
+        {
+            var w = FileWorld(sc, nodes[k]);
+            if (w.S == 0) continue;
+            var x = rootInv.Compose(w).Compose(binds[k]);
+            var p = new Vec3(100, -50, 30);
+            var d = x.Apply(p) - p;
+            em.SkinPosed = Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z) > 0.05;
+        }
+    }
+
+    /// <summary>Node i's world in the file's pose (its parents' file locals), relative to the effect's point.</summary>
+    static Xform FileWorld(EffectScene sc, int i) => i < 0 ? Xform.Identity : FileWorld(sc, sc.Nodes[i].Parent).Compose(sc.Nodes[i].Local);
+
     public static EffectScene Load(NifFile n)
     {
         var B = n.Blocks;
@@ -943,6 +994,7 @@ public sealed class EffectScene
             if (m.Block < 0 || !sc.NodeOfBlock.TryGetValue(m.Block, out int node)) continue;
             var em = new EffectMesh { Mesh = m, Node = node, AlphaBoost = ModelData.AlphaBoost(n, m.Block),
                                       SkinFrame = m.Skinned ? m.SkinTransform : null };
+            if (m.Skinned) SkinBones(sc, model, em, n.Roots.Count > 0 ? n.Roots[0] : -1);
             sc.Meshes.Add(em); meshOf[m.Block] = em;
         }
         if (n.Roots.Count > 0)
