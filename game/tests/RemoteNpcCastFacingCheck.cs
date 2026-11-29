@@ -19,6 +19,8 @@ namespace Ms2Godot.Tests;
 /// - A sync block without the rotate flag that carries the cast's yaw just before the cast (the order a field sends them
 ///   in: NpcControl, then SkillUse) leaves no turn to the cast either.
 /// - The facing holds until the npc leaves the skill state.
+/// - A cast whose rotation is exactly zero (left unset by some servers) faces the npc at once to its latest sync block's yaw,
+///   not to yaw 0, and holds it through the cast.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteNpcCastFacingCheck : Node3D
@@ -115,7 +117,26 @@ public partial class RemoteNpcCastFacingCheck : Node3D
         Check(npcs.StateOf(obj) == 0x10, $"the second cast left the npc in {npcs.StateOf(obj)}, not 0x10");
         float d2 = Drawn(obj);
         Check(Off(d2, yaw2) < 0.5f, $"the npc facing {before:0.0} drew {d2:0.0} on the frame of a block and cast at {yaw2:0.0}");
-        Done($"npc {npcId} {seq}, turn cap {cap:0}/s, cast frames {frame1:0.000} s and {frame2:0.000} s, drawn {d1:0.0} for {yaw1:0.0}, {d2:0.0} for {yaw2:0.0}");
+        while (npcs.StateOf(obj) == 0x10 && npcs.Now - f0 < 20f) await Frame();
+
+        // a zero cast rotation: the facing is the latest block's, far from yaw 0
+        float before3 = Drawn(obj);
+        float yaw3 = Off(before3, 120f) > Off(before3, -120f) ? 120f : -120f;
+        f0 = npcs.Now;
+        Block(obj, yaw3, 8);
+        Cast(obj, 603, 0f);
+        await Frame();
+        Check(npcs.StateOf(obj) == 0x10, $"the zero cast left the npc in {npcs.StateOf(obj)}, not 0x10");
+        float d3 = Drawn(obj);
+        Check(Off(d3, yaw3) < 0.5f, $"the npc facing {before3:0.0} drew {d3:0.0} on the frame of a block at {yaw3:0.0} and a cast of rotation 0");
+        worst = 0;
+        while (npcs.StateOf(obj) == 0x10 && npcs.Now - f0 < 20f)
+        {
+            await Frame();
+            worst = Mathf.Max(worst, Off(Drawn(obj), yaw3));
+        }
+        Check(worst < 0.5f, $"the npc strayed {worst:0.0} from the block's yaw during a cast of rotation 0");
+        Done($"npc {npcId} {seq}, turn cap {cap:0}/s, cast frames {frame1:0.000} s and {frame2:0.000} s, drawn {d1:0.0} for {yaw1:0.0}, {d2:0.0} for {yaw2:0.0}, {d3:0.0} for a zero cast after {yaw3:0.0}");
     }
 
     void Done(string head)
