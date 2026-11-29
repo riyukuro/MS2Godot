@@ -69,7 +69,18 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     readonly SoundMusicEffectState soundMusicFade = new();
     /// <summary>Per music slot: the FEV volume of the segment it plays (one per <see cref="MusicCrossfade.SlotCount"/>).</summary>
     readonly float[] slotSegmentVolume = System.Linq.Enumerable.Repeat(1f, MusicCrossfade.SlotCount).ToArray();
-    AudioStreamPlayer ui;
+    /// <summary>The UI sounds' players: FMOD plays each system sound on its own channel, so a click and the dialog sound it
+    /// opens sound together (one shared player cut the first off). Made once in <see cref="Open"/>; a new sound takes a
+    /// player holding a looping sound first (it loops until the next UI sound, as before), then a free one, then the oldest.</summary>
+    readonly AudioStreamPlayer[] ui = new AudioStreamPlayer[UiPlayerCount];
+    readonly bool[] uiLooping = new bool[UiPlayerCount];
+    int uiNext;
+    /// <summary>The UI players (<see cref="ui"/>).</summary>
+    public const int UiPlayerCount = 6;
+    /// <summary>UI player <paramref name="i"/> (null before <see cref="Open"/>), for the checks.</summary>
+    internal AudioStreamPlayer UiPlayer(int i) => ui[i];
+    /// <summary>The waves decoded and kept so far (<see cref="CachedStream"/> and the 3D voices), for the checks.</summary>
+    internal int DecodedStreams => decoded.Count;
     MusicSegment activeSegment;
     double audioClock;
     /// <summary>The real seconds this node has processed (<see cref="GameClock.Real"/>): FMOD's channel runs on the mixer's
@@ -229,6 +240,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     public bool Open(string dataDir, PackSet packs = null)
     {
         Instance = this;
+        Ms2.Ui.UiSound.Player = PlayUiSound;
+        Ms2.Ui.UiSound.Requested = Ms2Godot.Net.LiveSession.LiveCheck ? LogUiSound : null;
         var dir = System.IO.Path.Combine(dataDir, "Sound");
         if (!System.IO.File.Exists(System.IO.Path.Combine(dir, "MS2Sound.fev")))
         {
@@ -243,6 +256,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         categoryMusicVolume = mix.MusicVolume;
         MusicVolume = categoryMusicVolume;
         library = SoundLibrary.Shared(dir, GameOptions.Voice);
+        uiClips.Clear();
         // One MusicController for the session (CSoundEventMgr singleton; resets only at shutdown, worldservice_1.cpp:10583, soundeventmgr.cpp:1036).
         MusicState = MusicController.Shared(library.Fev);
         // a random part's soundEvent children are made only when FMOD has their event (CSoundEventEffectParam::vfunc_2)
@@ -267,8 +281,11 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             int slot = i;
             slotFinished[i] = () => OnSlotFinished(slot);
         }
-        ui = new AudioStreamPlayer { Name = "Ui" };
-        AddChild(ui);
+        for (int i = 0; i < ui.Length; i++)
+        {
+            ui[i] = new AudioStreamPlayer { Name = "Ui" + i };
+            AddChild(ui[i]);
+        }
         return true;
     }
 
@@ -1045,7 +1062,23 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// the next UI sound takes the shared player. Of the table's looping rows only the gacha machine's rolling sound is
     /// played, by <see cref="PlayUiHandle"/>. STILL-OPEN: the client keeps a dropped handle's looping sound playing beside the next.
     /// </summary>
-    public bool PlayUi(string key, string arg = "") => UiSoundPath(key, arg) is { } path && PlayEvent(path);
+    public bool PlayUi(string key, string arg = "") => UiSoundPath(key, arg) is { } path && PlayUiEvent(path);
+
+    /// <summary>Each UI event's clips (<see cref="SoundLibrary.ResolveEventClips"/>), resolved at its first play and kept for
+    /// the open banks: a click picks one as <see cref="PlayEvent"/> does without looking the event up again. A null value
+    /// keeps an event that resolves to nothing.</summary>
+    readonly Dictionary<string, SoundClip[]> uiClips = new();
+
+    bool PlayUiEvent(string eventName)
+    {
+        if (library == null) return false;
+        if (!uiClips.TryGetValue(eventName, out var clips)) uiClips[eventName] = clips = library.ResolveEventClips(eventName);
+        var clip = clips == null ? null : clips[Random.Shared.Next(clips.Length)];
+        if (clip == null) return false;
+        PlayClip(clip);
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: event {eventName} -> {clip.Name} volume {clip.Volume:F2}{(clip.Loops ? " loops" : "")}");
+        return true;
+    }
 
     /// <summary>PlaySystemSound's event path for a key (null when nothing plays), its cool time used.</summary>
     string UiSoundPath(string key, string arg)
@@ -1062,6 +1095,16 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     }
 
     public bool PlayUiClick() => PlayUi("button_click");
+
+    /// <summary>PlaySystemSound's event path for <paramref name="key"/> (null when nothing plays), for the checks.</summary>
+    internal string SystemSoundPath(string key) => UiSoundPath(key, "");
+
+    /// <summary>The UI's PlaySystemSound (<see cref="Ms2.Ui.UiSound.Player"/>): the open audio's <see cref="PlayUi"/>.</summary>
+    static readonly Func<string, string, bool> PlayUiSound = (key, arg) => Instance?.PlayUi(key, arg) == true;
+
+    /// <summary>The live check's log of every UI sound request (<see cref="Ms2.Ui.UiSound.Requested"/>).</summary>
+    static readonly Action<string, string> LogUiSound = (key, arg) =>
+        GD.Print(arg.Length == 0 ? $"audio: ui sound request {key}" : $"audio: ui sound request {key} ({arg})");
 
     /// <summary>The field's sound: bgm cue and parameters, ambient sound entities and, when a player is given, footsteps. Never throws.</summary>
     public static FieldAudio Start(Node parent, string dataDir, PackSet packs, string fieldName, FieldMap map, CharacterBody3D player = null, AnimationPlayer anim = null)
@@ -1314,7 +1357,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         for (int i = 0; i < musicPlayers.Length; i++)
             if (musicPlayers[i] is { } m && IsInstanceValid(m))
                 sb.Append($"music{i} own {Mathf.DbToLinear(m.VolumeDb):F2} bus {SoundBuses.BusGain(m.Bus):F2} playing {m.Playing}; ");
-        if (ui != null && IsInstanceValid(ui)) sb.Append($"ui bus {ui.Bus} {SoundBuses.BusGain(ui.Bus):F2}; ");
+        foreach (var u in ui)
+            if (u != null && IsInstanceValid(u) && u.Playing) sb.Append($"ui bus {u.Bus} {SoundBuses.BusGain(u.Bus):F2}; ");
         int playing = 0;
         foreach (var v in voices3d)
             if (v != null && IsInstanceValid(v) && v.Playing) { playing++; sb.Append($"3d {v.Bus} own {Mathf.DbToLinear(v.VolumeDb):F2} bus {SoundBuses.BusGain(v.Bus):F2}; "); }
@@ -1322,15 +1366,49 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         return sb.ToString();
     }
 
+    /// <summary>A 2D sound on a UI player. Its stream is decoded once per wave and kept (the 3D voices' cache), so a repeated
+    /// click neither decodes nor makes a stream.</summary>
     void PlayClip(SoundClip clip)
     {
-        var pcm = SafeDecode.Decode(clip);
-        if (pcm == null) return;
-        ui.Stream = EventStream(pcm, clip);   // a looping event plays until the next UI sound takes the player
-        ui.VolumeDb = Mathf.LinearToDb(clip.Volume);
-        ui.Bus = SoundBuses.Of(clip.Category);
-        if (Ms2Godot.Net.LiveSession.LiveCheck) LogGain("ui", clip, clip.Volume, ui.Bus);
-        ui.Play();
+        var wav = CachedStream(clip);
+        if (wav == null) return;
+        int slot = UiSlot();
+        if (slot < 0) return;
+        var player = ui[slot];
+        uiLooping[slot] = clip.Loops;   // a looping event plays until the next UI sound takes its player
+        player.Stream = wav;
+        player.VolumeDb = Mathf.LinearToDb(clip.Volume);
+        player.Bus = SoundBuses.Of(clip.Category);
+        if (Ms2Godot.Net.LiveSession.LiveCheck) LogGain("ui", clip, clip.Volume, player.Bus);
+        player.Play();
+    }
+
+    /// <summary>The event stream of a clip's wave, decoded at its first play and kept (null when it cannot be decoded).</summary>
+    AudioStreamWav CachedStream(SoundClip clip)
+    {
+        var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
+        if (!decoded.TryGetValue(key, out var sound))
+        {
+            var pcm = SafeDecode.Decode(clip);
+            decoded[key] = sound = pcm == null ? default : (EventStream(pcm, clip), Player3DOutput.Channels(pcm));
+        }
+        return sound.Wav;
+    }
+
+    /// <summary>The UI player the next sound takes (<see cref="ui"/>); -1 before <see cref="Open"/>.</summary>
+    int UiSlot()
+    {
+        if (ui[0] == null) return -1;
+        for (int i = 0; i < ui.Length; i++)
+            if (uiLooping[i] && ui[i].Playing) return i;
+        for (int i = 0; i < ui.Length; i++)
+        {
+            int k = (uiNext + i) % ui.Length;
+            if (!ui[k].Playing) { uiNext = (k + 1) % ui.Length; return k; }
+        }
+        int oldest = uiNext;
+        uiNext = (oldest + 1) % ui.Length;
+        return oldest;
     }
 
     // The banks hold MPEG layer II, which Godot's mp3 decoder rejects: play the decoded PCM.

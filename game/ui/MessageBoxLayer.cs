@@ -61,7 +61,7 @@ public partial class MessageBoxLayer : CanvasLayer
         if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the message box runs interpreted");
         var strings = new GameStrings(assets.Packs, assets.Language);
         MessageBoxData.CommonByKey = strings.Common();
-        controller = new MessageBoxController();
+        controller = new MessageBoxController { PlaySound = Ms2.Ui.UiSound.PlayName };   // PlaySystemSound (the box's sound, dialog_close)
         controller.GameExit += () => GameExit?.Invoke();
         controller.MaintenanceExit += () => MaintenanceExit?.Invoke();
         controller.AlreadyReconnect += () => AlreadyReconnect?.Invoke();

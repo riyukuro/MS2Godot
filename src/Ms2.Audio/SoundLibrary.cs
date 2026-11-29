@@ -240,14 +240,40 @@ public sealed class SoundLibrary
     /// </summary>
     public SoundClip ResolveEvent(string path, Random rng = null)
     {
-        if (string.IsNullOrEmpty(path)) return null;
-        if (!eventWaves.TryGetValue(path, out var found)) eventWaves[path] = found = FindEventWaves(path);
+        var found = EventWavesOf(path);
         if (found == null) return null;
         rng ??= Random.Shared;
         var (bank, sample) = found.Waves[rng.Next(found.Waves.Length)];
+        return EventClip(found.Event, bank, sample);
+    }
+
+    /// <summary>
+    /// Every clip <see cref="ResolveEvent"/> can pick for <paramref name="path"/>, in the definition's wave order (a null
+    /// where that wave has no sample), so a caller that plays the event often keeps them and picks one per play
+    /// (<c>clips[rng.Next(clips.Length)]</c>) without a new clip each time. Null when the event has no waves.
+    /// </summary>
+    public SoundClip[] ResolveEventClips(string path)
+    {
+        var found = EventWavesOf(path);
+        if (found == null) return null;
+        var clips = new SoundClip[found.Waves.Length];
+        for (int i = 0; i < clips.Length; i++) clips[i] = EventClip(found.Event, found.Waves[i].Bank, found.Waves[i].Sample);
+        return clips;
+    }
+
+    /// <summary><paramref name="path"/>'s kept <see cref="EventWaves"/>, found at the path's first call.</summary>
+    EventWaves EventWavesOf(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        if (!eventWaves.TryGetValue(path, out var found)) eventWaves[path] = found = FindEventWaves(path);
+        return found;
+    }
+
+    /// <summary>An event wave's clip at the event's volume, loops, category, distances and rolloff; null when the wave has no sample.</summary>
+    SoundClip EventClip(FevEvent ev, Fsb5 bank, FsbSample sample)
+    {
         if (sample == null) return null;
         var clip = WaveClip(bank, sample);
-        var ev = found.Event;
         clip.Volume = ev.Volume * ev.DefVolumes[0];
         clip.Loops = ev.DefLoops[0];
         TakeCategory(ev, clip);

@@ -1157,8 +1157,7 @@ public partial class HudScene : Node, IUiStageHost
         CommunityPopupSlot(ui);
         if (SystemText != null) return;     // unloaded by a field move: loaded again at the new field's load complete
         SystemText = new Ms2.Ui.Hud.SystemTextController { UpperHpBar = TargetBar, TickMs = () => (uint)Time.GetTicksMsec() };
-        // STILL-OPEN: PlaySystemSound (the emergency line's "emergency_notice"): this HUD has no system sound player
-        SystemText.SystemSound += key => GD.Print($"system text: sound {key} is not played");
+        SystemText.SystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound (the emergency line's "emergency_notice")
         LoadSystemText();
         // OnBadgeEquip mode 4 (scenestategame.cpp:11075): the gem error's system notice, whatever window is open
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
@@ -1244,7 +1243,7 @@ public partial class HudScene : Node, IUiStageHost
             SystemText.ShowMessage(text, type, 0);
             if (log) ChatLog.AddSystemLine(text, Ms2.Ui.Hud.TalkKind.SystemNotice);
         };
-        ChatLog.SystemSound = key => GD.Print($"chat: system sound {key} is not played");
+        ChatLog.SystemSound = Ms2.Ui.UiSound.PlayName;      // PlaySystemSound (a whisper's, a megaphone's)
         ChatLog.LocalCharacterId = () => live.CharacterId;
         ChatLog.AchieveTooltip = (id, grade) =>       // a trophy link's tooltip (SetAchieveTooltip over the session's trophies)
         {
@@ -1305,7 +1304,7 @@ public partial class HudScene : Node, IUiStageHost
             TopLayerNotify = (t, value) => TopLayer?.ShowMessage(t, value),
             ServerStringKey = live.GameProfile.IsGms2 ? Ms2.Formats.Text.Gms2CommonStringIds.Key : Ms2.Formats.Text.CommonStringIds.Key,
             MessageBox = (t, tag) => MessageBoxQueue.ShowMessageBox(t, 0, null, tag),
-            SystemSound = key => GD.Print($"notice: system sound {key} is not played"),
+            SystemSound = Ms2.Ui.UiSound.PlayName,
             ForcedQuit = () => { live.SendRequestQuitAndDisconnect(); Ms2Godot.Flow.GameFlow.ReturnToLogin(); },
             MaintenanceExit = () => GD.Print("notice: the maintenance exit call is not ported"),   // FUN_140d86260()->vfunc_58(0x289, 0)
         };
