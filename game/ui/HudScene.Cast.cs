@@ -755,6 +755,7 @@ public partial class HudScene
         // stateskill.cpp:1813: on water a level with a sequence neither sends nor starts (nStarted 0, bSend 0)
         bool onWater = me.OnWater;
         bool waterHeld = SkillCast.WaterHolds(r, onWater);
+        int kind = r.Skill.ActionKind;   // a skill naming a player state goes through StateSkill::UseStateSkill
         bool sent = !waterHeld && (live?.SendCast(r, hudModel.IsFeatureEnabled(174)) ?? false);
         SkillCast.Casted(castWorld, r);
         SampleAbilityRate();   // FUN_141766cc0 (skillslot.cpp:2350): DAT_143aea120, before the cooldown starts (mypc.cpp:2627)
@@ -765,8 +766,9 @@ public partial class HudScene
         // m_strSeq), whether or not the skill state plays it
         if (motion != null && !string.IsNullOrEmpty(motion.SequenceName) && me.Anims?.Sequence(motion.SequenceName, false) is { } seqKey)
             me.Anims.Kf.TryGetValue(seqKey, out seq);
-        // :1209-1227 run only when FUN_1417ea570 started the cast (nStarted): not when held on water (:1813)
-        bool started = !waterHeld;
+        // :1209-1227 run only when FUN_1417ea570 started the cast (nStarted): never for a state skill (UseStateSkill returns 0,
+        // stateskill.cpp:2071) nor when held on water (:1813)
+        bool started = kind == 0 && !waterHeld;
         if (started && r.Level.HasSequenceName)
         {
             // :1213-1216: a level with a sequence enters the skill state (vfunc_59(0x10), which also ends a taxi call in 0x65); the cooldown counts the old state's time off
