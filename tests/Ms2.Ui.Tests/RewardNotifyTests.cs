@@ -215,6 +215,29 @@ public class RewardNotifyTests
     }
 
     [Test]
+    public void ExplorationRoundRewardToastsOnlyItemRounds()
+    {
+        // OnQuest mode 0x1a (questmanager_2.cpp:1112-1123): the round of m_group from CFieldMissionTable; type 1 shows the
+        // item toast FUN_141abf6e0(id, rank); stat / skill point rounds and a round without a row show nothing
+        var (_, c, _) = Load();
+        var asked = new List<int>();
+        c.ItemOf = id => { asked.Add(id); return new Ms2.Ui.Items.ItemData { Id = id }; };
+        var table = Ms2.Ui.WorldMap.FieldMissionTable.Parse(System.Xml.Linq.XDocument.Parse(@"<ms2>
+            <round mission=""10"" type=""item"" value=""20000001,3,1"" />
+            <round mission=""20"" type=""statpoint"" value=""1"" />
+            <round mission=""30"" type=""skillpoint"" value=""1"" /></ms2>"));
+        c.Block = true;
+        c.ShowFieldMissionReward(table.GetReward(20));
+        c.ShowFieldMissionReward(table.GetReward(30));
+        c.ShowFieldMissionReward(table.GetReward(40));
+        Assert.That(c.Pending, Is.Zero);
+        Assert.That(asked, Is.Empty);
+        c.ShowFieldMissionReward(table.GetReward(10));
+        Assert.That(c.Pending, Is.EqualTo(1));
+        Assert.That(asked, Is.EqualTo(new[] { 20000001 }));
+    }
+
+    [Test]
     public void AnAddedStickerPackGivesTheIconNoticeWithItsItemName()
     {
         // CChatEmoticonCli::FUN_140a39360 (chatemoticoncli.cpp:221-239), ChatStamp mode 2: the item's data or nothing; the

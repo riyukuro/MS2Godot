@@ -112,6 +112,14 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
         ShowItem(itemId, grade, Model.Tables.Items.TextColor(grade), Model.Tables.ItemName(itemId), d.IconPath, d.IsPieceItem);
     }
 
+    /// <summary>OnQuest mode 0x1a (questmanager_2.cpp:1112-1123): CFieldMissionTable::GetReward(m_group); an item round (m_nType
+    /// 1) is FUN_141abf6e0 with the reward item's id and rank (ItemEntity::vfunc_o18_1); stat and skill point rounds and a
+    /// missing round show nothing.</summary>
+    public void ShowFieldMissionReward(Ms2.Ui.WorldMap.FieldMissionTable.Reward reward)
+    {
+        if (reward is { Type: 1 }) ShowItemReward(reward.ItemId, reward.ItemRank);
+    }
+
     /// <summary>FUN_141ac1d10 (uirewardnotify.cpp:612), OnItemScript mode 4: nothing without the item's data; else type "boxOpen",
     /// nextType "cashCoupon", the item's GetIconPath and its name (CStringTable::FUN_141811980(1, id)).</summary>
     public void ShowCashCoupon(int itemId)
