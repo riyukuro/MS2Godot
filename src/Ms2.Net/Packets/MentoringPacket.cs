@@ -1,5 +1,6 @@
 // Inbound 0x10C Mentoring (KMS 0x10A): CMentoringManager::OnPacket (@0x140b719e0, mentoringmanager.cpp:255) and the payload readers of mentor.cpp.
 using Maple2.PacketLib.Tools;
+using Ms2.Net.Wire;
 
 namespace Ms2.Net.Packets;
 
@@ -91,5 +92,42 @@ public sealed record MentoringPacket(byte Mode)
         long count = (uint) r.ReadInt();
         if (count > r.Available / minRow) throw new InvalidDataException($"Mentoring count {count} with {r.Available} bytes left");
         return (int) count;
+    }
+}
+
+/// <summary>
+/// The Mentoring sends (SendOp::Mentor 0xA1): u8 mode, then 0 reward (UIMentoringRewardPage, no more bytes); 2 the mentor list request
+/// (u8 2, u32 count of a MENTOR_LIST, sent empty by UIInviteMentoringDialog); 4 register as a mentee and 8 as a mentor (mode only);
+/// 5 invite (i64 id, string name); 6 accept and 7 decline (i64 id); 9 load (the game menu, mode only).
+/// </summary>
+public sealed record MentoringRequest(byte Mode, long Id = 0, string Name = "") : IOutPacket
+{
+    public Outbound Op => Outbound.Mentor;
+
+    /// <summary>0: ask for the attend reward coins (uimentoringrewardpage.cpp:154).</summary>
+    public static MentoringRequest Reward() => new(0);
+    /// <summary>2: ask for the mentor list (uiinvitementoringdialog.cpp:150).</summary>
+    public static MentoringRequest MentorList() => new(2);
+    /// <summary>4: register as a mentee (uimentoringmenteeregisterpage.cpp:164).</summary>
+    public static MentoringRequest AssignMentee() => new(4);
+    /// <summary>5: invite a character as a mentee (uiinvitementoringdialog.cpp:424).</summary>
+    public static MentoringRequest Invite(long id, string name) => new(5, id, name);
+    /// <summary>6: accept a mentor's request (uiinvitementoringdialog.cpp:453).</summary>
+    public static MentoringRequest Accept(long id) => new(6, id);
+    /// <summary>7: decline a mentor's request (uiinvitementoringdialog.cpp:266).</summary>
+    public static MentoringRequest Decline(long id) => new(7, id);
+    /// <summary>8: register as a mentor (uimentoringmentorpage.cpp:371).</summary>
+    public static MentoringRequest AssignMentor() => new(8);
+    /// <summary>9: ask for the mentoring book (uigamemenudialog.cpp:2094).</summary>
+    public static MentoringRequest Load() => new(9);
+
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        switch (Mode) {
+            case 2: w.WriteInt(0); break;
+            case 5: w.WriteLong(Id); w.WriteUnicodeString(Name); break;
+            case 6: case 7: w.WriteLong(Id); break;
+        }
     }
 }

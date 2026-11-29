@@ -261,6 +261,7 @@ public enum Outbound : ushort {
     RecallUser = 0x5D,      // SendOp::RecallUser (commonfiles/opcodes.h:398): CNetworkService::SendRecallUserReply @0x141538b10 and SendRecallUserText @0x141538bb0 (networkservice.cpp:522)
     GlobalFactor = 0x82,
     ServerEnter = 0xB0,
+    Mentor = 0xA1,          // SendOp::Mentor (commonfiles/opcodes.h:464): the mentoring dialogs' and the game menu's sends (mentor.cpp)
     RequestSkillBookTree = 0xA2,
     BuddyEmote = 0xA3,      // SendOp::BuddyEmote (commonfiles/opcodes.h:466): the couple emotion invite, answers and cancel
     BuddyBadge = 0xA4,      // SendOp::BuddyBadge (commonfiles/opcodes.h:467): CoupleEffectSystem's couple badge effect sends

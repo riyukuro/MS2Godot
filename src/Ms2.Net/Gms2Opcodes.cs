@@ -266,6 +266,7 @@ static class Gms2Opcodes {
         [Outbound.RecallUser] = 0x5E,
         [Outbound.GlobalFactor] = 0x83,
         [Outbound.ServerEnter] = 0xB2,
+        [Outbound.Mentor] = 0xA2,             // upstream RecvOp Mentor
         [Outbound.RequestSkillBookTree] = 0xA3,
         [Outbound.BuddyEmote] = 0xA4,
         [Outbound.BuddyBadge] = 0xA5,
