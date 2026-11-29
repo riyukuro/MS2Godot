@@ -3264,6 +3264,9 @@ public partial class HudScene : Node, IUiStageHost
     public string OwnTagGuildScripted => playerNameTag?.ShownGuild;
     Action unwatchLivePlayer;
 
+    /// <summary>scenestategame.cpp:2445: an EP ball pickup's MyPC::vfunc_88()->SetEp.</summary>
+    void OnOwnEpBall(long ep, long max) => epGauge?.SetEp(ep, max);
+
     /// <summary>
     /// Live, the HUD player is the session's own character (<see cref="Ms2.Ui.PlayerStateLive"/>: the own FieldAddUser, Stat,
     /// ServerEnter / ExpUp and LevelUp, each field from the client's handler), the chosen character list entry before the own
@@ -3304,6 +3307,8 @@ public partial class HudScene : Node, IUiStageHost
         // and, the slot mode unchanged, not load it again (uimainplayerinfo.cpp:804-835)
         live.OwnRideChanged += OnOwnRide;
         unwatchLivePlayer += () => live.OwnRideChanged -= OnOwnRide;
+        live.OwnEpBallPicked += OnOwnEpBall;            // scenestategame.cpp:2445: MyPC::vfunc_88()->SetEp
+        unwatchLivePlayer += () => live.OwnEpBallPicked -= OnOwnEpBall;
     }
 
     /// <summary>

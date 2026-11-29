@@ -597,6 +597,9 @@ public partial class LiveSession : Node
     /// stats and skill book are in; the game scene's HUD dialogs that wait for a local player open from it
     /// (<see cref="Ms2.Ui.Hud.GameSceneHudOpen"/>).</summary>
     public event Action OwnPcCreated;
+    /// <summary>The own PC picked an EP ball (scenestategame.cpp:2438-2446): its EP plus the ball's, and its max, for the own
+    /// EP gauge's SetEp.</summary>
+    public event Action<long, long> OwnEpBallPicked;
     /// <summary>The skill point state of OnSkillPoint (0x44, scenestategame.cpp:4241).</summary>
     public readonly Ms2.Ui.Skills.SkillPoints SkillPoints = new();
     /// <summary>A SkillBookTree (0x10C) packet, for the skill window's vfunc_79.</summary>
@@ -2452,6 +2455,7 @@ public partial class LiveSession : Node
                     // scenestategame.cpp:2438-2446: the own EP gauge, not the stat
                     var (ep, epMax) = pick.EpGauge(Me.Stats2[PlayerStat.Stamina], Me.Stats0[PlayerStat.Stamina]);
                     StubHudData.Instance.EpCurrent = (int)ep; StubHudData.Instance.EpMax = (int)epMax;
+                    OwnEpBallPicked?.Invoke(ep, epMax);
                 }
                 drops.OnPickupPacket(pick);
                 if (pick.DropKnown && !pick.Picked) DropRefused?.Invoke(pick.ObjectId, pick.Mode);
