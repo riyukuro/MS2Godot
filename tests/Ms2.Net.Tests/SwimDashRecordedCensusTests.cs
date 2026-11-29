@@ -92,10 +92,10 @@ public class SwimDashRecordedCensusTests {
             }
         }
         dashSpeeds.Sort(); swimSpeeds.Sort(); ratios.Sort(); dashMs.Sort();
-        string Med(List<float> v) => v.Count == 0 ? "-" : $"{v[v.Count / 2]:0} (min {v[0]:0}, max {v[^1]:0}, n {v.Count})";
+        string Median(List<float> v) => v.Count == 0 ? "-" : $"{v[v.Count / 2]:0} (min {v[0]:0}, max {v[^1]:0}, n {v.Count})";
         TestContext.Out.WriteLine($"{set}: {files} recordings; StateSkill 0x21 mode 0 sends {stateSends}, of them skill {SwimDashSkill} state 0x1c {dashSends}; " +
             $"other states {string.Join(",", otherStates.Select(kv => $"0x{kv.Key:x}x{kv.Value}"))}; sync records state 0x1b {swimRecords}, state 0x1c {dashRecords} " +
-            $"(subs {string.Join(",", subs.Select(kv => $"0x{kv.Key:x}x{kv.Value}"))}); dash speed units/s median {Med(dashSpeeds)}; swim speed median {Med(swimSpeeds)}; dash / fastest swim of that recording {(ratios.Count == 0 ? "-" : $"{ratios[ratios.Count / 2]:0.00}")}; dash ms median {(dashMs.Count == 0 ? "-" : $"{dashMs[dashMs.Count / 2]} (min {dashMs[0]}, max {dashMs[^1]}, n {dashMs.Count})")}; " +
+            $"(subs {string.Join(",", subs.Select(kv => $"0x{kv.Key:x}x{kv.Value}"))}); dash speed units/s median {Median(dashSpeeds)}; swim speed median {Median(swimSpeeds)}; dash / fastest swim of that recording {(ratios.Count == 0 ? "-" : $"{ratios[ratios.Count / 2]:0.00}")}; dash ms median {(dashMs.Count == 0 ? "-" : $"{dashMs[dashMs.Count / 2]} (min {dashMs[0]}, max {dashMs[^1]}, n {dashMs.Count})")}; " +
             $"skill 0x20 mode 0 casts after a swim record {castsInWater} ({string.Join(",", castSkills.Select(kv => $"{kv.Key}x{kv.Value}"))}); " +
             $"dash records by field {string.Join(",", dashMaps.Select(kv => $"{kv.Key}x{kv.Value.N} first at {kv.Value.At.X} {kv.Value.At.Y} {kv.Value.At.Z}"))}");
         Assert.That(files, Is.GreaterThan(0));
