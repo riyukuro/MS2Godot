@@ -285,6 +285,7 @@ public class PartyNoticesTests
         // A key whose every stringcommon row is behind a feature that is off in the data (SurvivalContentsTeam, PartyVoteKick on
         // KMS2) has no text in the client either: CommonString::LoadCommon skips rows IsElementAvailable drops
         // (commonstringtable.cpp:5054-5055). Such a key must have rows, and only feature-off ones.
+        _ = Tables(); // first: it loads the packs, and ignores the test without data
         var featureOff = FeatureOffCommonKeys(keys);
         var missing = ids.Where(i => string.IsNullOrEmpty(Tables().Common(i))).Select(i => "0x" + i.ToString("x"))
             .Concat(keys.Where(k => string.IsNullOrEmpty(Tables().Common(k)) && !featureOff.Contains(k)));
