@@ -197,8 +197,7 @@ public partial class TriggerActorCheck : Node
         if (hides && hidden != doors.Length) fails.Add($"{tag}: after the hide events {doors.Length - hidden} still drawn");
     }
 
-    /// <summary>The alpha the actor's current sequence gives its mesh: the seq_alpha value track of the playing animation,
-    /// resolved to the drawn mesh, at the player's position; null when the sequence drives no material alpha.</summary>
+    /// <summary>The alpha the actor's current sequence gives its mesh: the seq_alpha the playing animation wrote to the drawn mesh; null when the sequence drives no material alpha.</summary>
     static float? SeqAlpha(AnimationPlayer player, List<string> why)
     {
         var anim = player.GetAnimation(player.CurrentAnimation);
@@ -211,7 +210,13 @@ public partial class TriggerActorCheck : Node
             if (node == null) { why.Add($"track {path} names no drawn mesh"); return null; }
             var mat = (node as MeshInstance3D)?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial;
             if (mat?.Shader?.Code.Contains("instance uniform float seq_alpha") != true) { why.Add($"{node.Name}: its material has no seq_alpha"); return null; }
-            return (float)anim.ValueTrackInterpolate(t, player.CurrentAnimationPosition);
+            // the value the player wrote to the mesh (and its glow twin, when it has one), not the track's
+            var applied = node.GetInstanceShaderParameter("seq_alpha");
+            if (applied.VariantType != Variant.Type.Float) { why.Add($"{node.Name}: the player wrote no seq_alpha ({applied.VariantType})"); return null; }
+            float value = applied.AsSingle();
+            if (node.GetParent()?.GetNodeOrNull<GeometryInstance3D>(node.Name + ModelBuilder.GlowSuffix) is { } twin
+                && Math.Abs(twin.GetInstanceShaderParameter("seq_alpha").AsSingle() - value) > 1e-4f) { why.Add($"{node.Name}: its glow twin has another seq_alpha"); return null; }
+            return value;
         }
         return null;
     }

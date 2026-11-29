@@ -524,10 +524,13 @@ public sealed class ModelBuilder
         bool uv2 = mi.Mesh is ArrayMesh am && (am.SurfaceGetFormat(0) & Mesh.ArrayFormat.FormatTexUV2) != 0;
         bool field = !(mi.Mesh?.SurfaceGetMaterial(0) is ShaderMaterial cm && IsCharacterShader(cm.Shader));
         if (!GlowPass.Wanted || GlowMaterial(m, uv2, frozenAt, field) is not { } gm) return;
-        var g = new MeshInstance3D { Name = mi.Name + "_glow", Mesh = mi.Mesh, Layers = GlowPass.Bit, MaterialOverride = gm, Transform = mi.Transform, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var g = new MeshInstance3D { Name = mi.Name + GlowSuffix, Mesh = mi.Mesh, Layers = GlowPass.Bit, MaterialOverride = gm, Transform = mi.Transform, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         mi.GetParent().AddChild(g);
         if (skin != null) { g.Skin = skin; g.Skeleton = ".."; }
     }
+
+    /// <summary>The name suffix of a mesh's glow pass twin, a sibling of the mesh.</summary>
+    internal const string GlowSuffix = "_glow";
 
     static string glowCode;
     static readonly Dictionary<string, Shader> glowShaders = new();
@@ -618,6 +621,12 @@ public sealed class ModelBuilder
         sm.SetShaderParameter(ShaderParam.UvCtlOut, kout);
     }
 
+    static bool GlowBlendKept(ModelMesh m) => !m.AlphaBlendOn || (((m.AlphaFlags >> 1) & 15) == 6 && ((m.AlphaFlags >> 5) & 15) == 7);   // NiAlphaProperty SRCALPHA 6, INVSRCALPHA 7
+
+    /// <summary>Whether <see cref="Build"/> gives mesh <paramref name="m"/> a glow twin (AddGlowTwin) in a field with the glow pass:
+    /// a glow map, a blend the glow click keeps, no shimmer. The animation tracks that name the twin rest on it.</summary>
+    internal static bool HasGlowTwin(ModelMesh m) => GlowPass.Wanted && !m.Shimmer && m.Textures.ContainsKey("glow") && GlowBlendKept(m);
+
     /// <summary>The glow pass material of a mesh with a glow map (shaders/field_glow), or null.
     /// Null as well for a mesh the client's glow click leaves out (FUN_1414cffc0, ms2materialswapprocessor.cpp:158-170): one
     /// that blends other than SRCALPHA / INVSRCALPHA (FUN_141567260, unit_141567000.cpp:158-168). Particle systems, the
@@ -632,7 +641,7 @@ public sealed class ModelBuilder
     {
         Texture2D glow = m.Textures.TryGetValue("glow", out var glowName) ? Texture(glowName) : null;
         if (glow == null && !chaos) return null;
-        if (m.AlphaBlendOn && (((m.AlphaFlags >> 1) & 15) != 6 || ((m.AlphaFlags >> 5) & 15) != 7)) return null;   // NiAlphaProperty SRCALPHA 6, INVSRCALPHA 7
+        if (!GlowBlendKept(m)) return null;
         var sm = new ShaderMaterial { Shader = GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite) };
         bool OnUv2(string key) => uv2 && m.Maps.TryGetValue(key, out var map) && map.UvSet == 1;
         var tex = m.Textures.TryGetValue("base", out var baseName) ? Texture(baseName) : null;
@@ -1288,19 +1297,25 @@ public sealed class ModelBuilder
             foreach (var m in md.Meshes)
             {
                 if (m.Name != node) continue;
-                int tr = anim.AddTrack(Animation.TrackType.Value);
-                anim.TrackSetPath(tr, new NodePath($"{MeshNodePath(md, m)}:{SeqAlphaProperty}"));
-                anim.ValueTrackSetUpdateMode(tr, Animation.UpdateMode.Continuous);
                 // kept at 0 or above: below 0 is the shader's "no sequence alpha"
                 float a0 = Math.Max(0f, (float)alpha(0));
                 bool constant = true;
                 for (int f = 1; f < nfr && constant; f++) constant = Math.Max(0f, (float)alpha(kf.Duration * f / (nfr - 1))) == a0;
-                anim.TrackInsertKey(tr, 0, a0);
-                if (constant) continue;
-                for (int f = 1; f < nfr; f++)
+                // the mesh and, when it has one, its glow pass twin: the glow pass reads the same NiMaterialProperty
+                // (MS2GlowMaterial), so a sequence that hides the mesh hides its glow
+                var path = MeshNodePath(md, m);
+                foreach (var target in HasGlowTwin(m) ? new[] { path, path + GlowSuffix } : new[] { path })
                 {
-                    double t = kf.Duration * f / (nfr - 1);
-                    anim.TrackInsertKey(tr, t, Math.Max(0f, (float)alpha(t)));
+                    int tr = anim.AddTrack(Animation.TrackType.Value);
+                    anim.TrackSetPath(tr, new NodePath($"{target}:{SeqAlphaProperty}"));
+                    anim.ValueTrackSetUpdateMode(tr, Animation.UpdateMode.Continuous);
+                    anim.TrackInsertKey(tr, 0, a0);
+                    if (constant) continue;
+                    for (int f = 1; f < nfr; f++)
+                    {
+                        double t = kf.Duration * f / (nfr - 1);
+                        anim.TrackInsertKey(tr, t, Math.Max(0f, (float)alpha(t)));
+                    }
                 }
             }
         return anim;

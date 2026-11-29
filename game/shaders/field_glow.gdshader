@@ -52,6 +52,9 @@ uniform vec3 alpha_clip = vec3(0.0, 1.0, 0.0);
 #include "res://shaders/field_billboard.gdshaderinc"
 #include "res://shaders/field_morph.gdshaderinc"
 uniform float mat_alpha = 1.0;   // the NiMaterialProperty alpha (1 without a material)
+// the alpha a kf sequence drives on the mesh's material (character_lit's seq_alpha, set on the glow twin by the same
+// animation track): the glow pass reads the same NiMaterialProperty, so it follows the mesh; -1 = no sequence alpha
+instance uniform float seq_alpha = -1.0;
 #define ALPHA_ANIM_TIME anim_time()
 #include "res://shaders/ms2_alpha_anim.gdshaderinc"
 // where the vertex alpha comes from: 0 none, 1 CUSTOM0 (field meshes), 2 COLOR (character meshes); vc_opacity: it is the opacity
@@ -78,7 +81,7 @@ void vertex() {
 
 void fragment() {
 	float a = (has_tex ? texture(base_tex, base_uv).a : 1.0)
-		* (vc_opacity && vc_source != 0 ? valpha : (alpha_anim_count > 0 ? alpha_anim() : mat_alpha));
+		* (vc_opacity && vc_source != 0 ? valpha : (seq_alpha >= 0.0 ? seq_alpha : alpha_anim_count > 0 ? alpha_anim() : mat_alpha));
 	if (alpha_test && (alpha_clip.x > 0.5 && a > alpha_ref || alpha_clip.y > 0.5 && a < alpha_ref || alpha_clip.z > 0.5 && a == alpha_ref)) {
 		discard;
 	}
