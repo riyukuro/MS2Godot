@@ -23,6 +23,9 @@ public partial class HudScene
         l.Minimap = () => minimapSide;
         Action<int> started = l.Started, progress = l.Progress, rewarded = l.Rewarded, removed = l.Removed, tracking = l.Tracking;
         Action<int, int> result = l.Result;
+        // OnQuest mode 0x1a: the open world map's exploration panel (questmanager_2.cpp:1109-1111)
+        Action exploration = () => { if (WorldMapOpen) worldMapSide.OnExplorationReward(live.Quests.Group, live.Quests.CompletedFieldMissions()); };
+        live.Quests.ExplorationRewarded += exploration;
         live.Quests.Started += started;
         live.Quests.ProgressUpdated += progress;
         live.Quests.Rewarded += rewarded;
@@ -37,6 +40,7 @@ public partial class HudScene
             live.Quests.Removed -= removed;
             live.Quests.TrackingChanged -= tracking;
             live.Quests.ResultReceived -= result;
+            live.Quests.ExplorationRewarded -= exploration;
         };
     }
 

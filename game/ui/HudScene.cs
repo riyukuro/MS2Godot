@@ -2619,6 +2619,12 @@ public partial class HudScene : Node, IUiStageHost
         var foundTaxis = new HashSet<uint>(data.FoundTaxis.Count);
         foreach (int field in data.FoundTaxis) foundTaxis.Add((uint)field);
         worldMapSide.FoundTaxis = foundTaxis;
+        // CQuestManager m_group and CountCompletedQuests80, read by UpdateFieldMission at the load
+        if (Ms2Godot.Net.LiveSession.Instance is { } live)
+        {
+            worldMapSide.MissionGroup = live.Quests.Group;
+            worldMapSide.CompletedMissions = live.Quests.CompletedFieldMissions();
+        }
         worldMap = new MovieDialog(assets, worldMapSide, model, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(worldMap);
     }

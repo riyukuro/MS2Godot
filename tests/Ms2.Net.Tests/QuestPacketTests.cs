@@ -49,6 +49,23 @@ public class QuestPacketTests {
             Is.EqualTo(new QuestMessage.SummonPortal(91000010, 50001, 60000)));
     }
 
+    [Test] public void ExplorationRewardSetsTheGroupAndCountsCompletedFieldMissions() {
+        // mode 0x1a (questmanager_2.cpp:1108): i32 m_group, then the world map's UpdateFieldMission; CountCompletedQuests80
+        // counts the field missions (questType 4) in state 2
+        var book = new QuestBook();
+        var table = new System.Collections.Generic.Dictionary<int, QuestBook.QuestInfoRow> { [1] = new(4, 0, 0), [2] = new(4, 0, 0), [3] = new(0, 0, 0) };
+        Assert.That(Read(w => { w.WriteByte(0x1a); w.WriteInt(20); }), Is.EqualTo(new QuestMessage.ExplorationReward(20)));
+        book.Apply(new QuestMessage.Load(new[] { (1, 2), (2, 1), (3, 2) }.Select(p => new QuestRecord { Id = p.Item1, State = p.Item2 }).ToList()));
+        Assert.That(book.CompletedFieldMissions(), Is.EqualTo(0), "no quest table");
+        book.QuestInfo = id => table.TryGetValue(id, out var r) ? r : null;
+        Assert.That(book.CompletedFieldMissions(), Is.EqualTo(1), "1 only: 2 is in progress, 3 is not a field mission");
+        book.Apply(Read(w => { w.WriteByte(4); w.WriteInt(2); w.WriteInt(1); w.WriteLong(5); }));
+        Assert.That(book.CompletedFieldMissions(), Is.EqualTo(2));
+        int rewarded = 0; book.ExplorationRewarded += () => rewarded++;
+        book.Apply(Read(w => { w.WriteByte(0x1a); w.WriteInt(20); }));
+        Assert.That(book.Group, Is.EqualTo(20)); Assert.That(rewarded, Is.EqualTo(1));
+    }
+
     [Test]
     public void DailyDropRemovesOnlyTypeNineDailyUngrouped() {
         var book = new QuestBook();

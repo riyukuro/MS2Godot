@@ -252,6 +252,41 @@ public class WorldMapTests
     }
 
     [Test]
+    public void ExplorationPanelRedrawsOnTheExplorationRewardPacket()
+    {
+        // OnQuest mode 0x1a (questmanager_2.cpp:1108-1111): m_group, then the open dialog's UpdateFieldMission with
+        // CountCompletedQuests80: the panel's share and count follow at once
+        var (h, c, rt) = Load();
+        var missions = new FieldMissions("KR", _ => true);
+        missions.AddQuests(System.Xml.Linq.XDocument.Parse(@"<ms2><environment>
+            <quest><basic questID=""9001"" questType=""4"" /><progressMap progressMap=""2000001"" /><condition type=""run"" value=""1"" /></quest>
+            <quest><basic questID=""9002"" questType=""4"" /><progressMap progressMap=""2000001"" /><condition type=""run"" value=""1"" /></quest>
+            </environment></ms2>"));
+        missions.BuildIndex();
+        c.Missions = missions;
+        c.MissionRewards = FieldMissionTable.Load(packs);
+        var panel = (AsContainer)h.Child("m_fieldMission");
+        List<string> Texts()
+        {
+            var l = new List<string>();
+            void Walk(AsDisplayObject d)
+            {
+                if (d is AsTextField t && !string.IsNullOrEmpty(t.Text)) l.Add(t.Text);
+                if (d is AsContainer k) foreach (var x in k.Children) Walk(x);
+            }
+            Walk(panel);
+            return l;
+        }
+        c.OnExplorationReward(0, 1);
+        Assert.That(Texts(), Has.Member("1/2").And.Member("50%"), string.Join(" | ", Texts()));
+        int first = c.MissionRewards.GetNextRound(0);
+        c.OnExplorationReward(first, 2);
+        Assert.That(Texts(), Has.Member("2/2").And.Member("100%"), string.Join(" | ", Texts()));
+        Assert.That(c.MissionGroup, Is.EqualTo(first));
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    [Test]
     public void TriasPanelNamesItsFishingSpot()
     {
         var (_, c, _) = Load();

@@ -51,7 +51,10 @@ public abstract record QuestMessage {
     /// the client looks the target object up among the field's portals and highlights it with the common resource's portal effect,
     /// which the quest manager's members keep until the summon time is past). The effect is not ported (no effect service for it).</summary>
     public sealed record SummonPortal(int NpcId, int TargetObject, int RequestTick) : QuestMessage;
-    /// <summary>Modes the quest book does not use (map-only or UI-only: 0x19, 0x1a, 0x1e, 0x22, 0x23, 0x26).</summary>
+    /// <summary>Mode 0x1a: i32 group, the exploration round last rewarded (questmanager_2.cpp:1108: m_group, then the world map's
+    /// UpdateFieldMission and the round's reward notice).</summary>
+    public sealed record ExplorationReward(int Group) : QuestMessage;
+    /// <summary>Modes the quest book does not use (map-only or UI-only: 0x19, 0x1e, 0x22, 0x23, 0x26).</summary>
     public sealed record Other(int Mode) : QuestMessage;
 
     static IReadOnlyList<int> IdList(ByteReader r) { int n = r.ReadInt(); var l = new List<int>(n); for (int i = 0; i < n; i++) l.Add(r.ReadInt()); return l; }
@@ -98,6 +101,7 @@ public abstract record QuestMessage {
                 return new Load(l) { Skipped = skipped, Overrun = overrun };
             }
             case 0x17: return new Pinned(IdList(r));
+            case 0x1a: return new ExplorationReward(r.ReadInt());
             case 0x1f: case 0x20: { bool drop = r.ReadByte() != 0; return new Counts(mode == 0x20, drop, IdList(r)); }
             default: return new Other(mode);
         }
@@ -151,6 +155,18 @@ public sealed class QuestBook {
     /// other quests keep theirs.
     /// </summary>
     public event Action<int> Dropped;
+    /// <summary>After OnQuest mode 0x1a set <see cref="Group"/> (questmanager_2.cpp:1108-1111): the open world map's
+    /// UpdateFieldMission (@0x141b5be10).</summary>
+    public event Action ExplorationRewarded;
+
+    /// <summary>CountCompletedQuests80 (@0x1416d0150, questmanager_2.cpp:1589): the quests of m_quests80, the field missions
+    /// (questType 4, AddQuest :848), in state 2. 0 without <see cref="QuestInfo"/>.</summary>
+    public int CompletedFieldMissions() {
+        if (QuestInfo == null) return 0;
+        int n = 0;
+        foreach (var q in quests.Values) if (q.State == 2 && QuestInfo(q.Id) is { Type: 4 }) n++;
+        return n;
+    }
 
     /// <summary>Per-quest table data the client reads from the quest XML: basic questType, basic repeatable, require groupID.</summary>
     public readonly record struct QuestInfoRow(int Type, int Repeatable, int GroupId);
@@ -197,6 +213,7 @@ public sealed class QuestBook {
                 if (dropped != null) foreach (int id in dropped) Dropped?.Invoke(id);
                 if (x.Drop) Reloaded?.Invoke();
                 break; }
+            case QuestMessage.ExplorationReward x: Group = x.Group; ExplorationRewarded?.Invoke(); break;
             case QuestMessage.Error x: ErrorReceived?.Invoke(x.Code); break;
             case QuestMessage.Talk x: NpcOffer?.Invoke(x.NpcId, x.Ids); break;
         }

@@ -158,6 +158,18 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         if (missionMode) Host.Invoke("setFieldMissionMode", 1);
     }
 
+    /// <summary>
+    /// OnQuest mode 0x1a (questmanager_2.cpp:1108-1111): m_group is the round the server rewarded, and the open dialog runs
+    /// UpdateFieldMission with it and the completed count. The quest packets that complete a field mission (mode 4) do not
+    /// redraw the panel; the next open or mode 0x1a does.
+    /// </summary>
+    public void OnExplorationReward(int group, int completed)
+    {
+        MissionGroup = group;
+        CompletedMissions = completed;
+        if (Host?.Entity != null) UpdateFieldMission();
+    }
+
     /// <summary>UpdateFieldMission's object for m_fieldMission.setData; null when there are no field missions.</summary>
     public Dictionary<string, object> FieldMissionData()
     {
