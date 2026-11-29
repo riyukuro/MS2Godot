@@ -2309,11 +2309,12 @@ public partial class LiveSession
                 live.BuffReceived -= Buff;
                 continue;
             }
-            // swimdash:<x y z>:<skill id>: a run toward the map point across water. In the water (StateSwim 0x1b) the skill is cast
-            // (a level with a sequence is held on water, StateSkill::FUN_1417ea570, stateskill.cpp:1812-1815), then the attack key
-            // pressed and held (the swim dash, keytable.cpp:1460, StateSwimDash 0x1c) with the position and state logged each
-            // frame, let go, and the run goes on to the shore, where the skill is cast again. Checks: the swim, the held cast, the
-            // dash's state, send and speed, the swim after it, and the cast on land.
+            // swimdash:<x y z>:<skill id>: a run from where the pc stands toward the map point across water. At the swim (StateSwim
+            // 0x1b) the attack key is pressed and held (the swim dash, keytable.cpp:1460, StateSwimDash 0x1c) with the position and
+            // state logged each frame, then let go; the run turns back toward its start, the skill is cast in the water (a level
+            // with a sequence is held on water, StateSkill::FUN_1417ea570, stateskill.cpp:1812-1815) and again on the shore. The
+            // speeds are over the frame deltas the pc stepped with (Player.Step, cut at a quarter second), so a slow frame or a
+            // shot does not count as time moved. Checks: the swim, the dash's state, send and speed, the held cast, the cast on land.
             if (step.StartsWith("swimdash:"))
             {
                 var sp = step[9..].Split(':');
@@ -2321,43 +2322,53 @@ public partial class LiveSession
                 var to = new Vector3(float.Parse(c[0]), float.Parse(c[2]), -float.Parse(c[1]));
                 uint sid = uint.Parse(sp[1]);
                 var pc = live.player;
+                var back = pc.GlobalPosition;
                 int State() => live.OwnCurStateIdNow;
                 string At() => $"{FieldPortals.ToMs2(pc.GlobalPosition)}, state 0x{State():x}, water {pc.OnWater}";
+                float Dt() => (float)Math.Min(pc.GetProcessDeltaTime(), 0.25);
+                static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
                 int n = 0;
                 for (; n < 60 * 15 && State() != 0x1b; n++) { hud.DriveTowardScripted(to, false); await frames(1); }
                 Check($"swimdash: the swim (0x1b) after {n} frames, at {At()}", State() == 0x1b);
-                for (int i = 0; i < 6; i++) { hud.DriveTowardScripted(to, false); await frames(1); }
                 int sent0 = live.CastsSent;
-                GD.Print($"live: combat swimdash: cast {sid} in the water: {(hud.CastSkillScripted(sid) ? "not refused" : "refused")}, at {At()}");
-                for (int i = 0; i < 4; i++) { hud.DriveTowardScripted(to, false); await frames(1); }
-                Shot("swimdash_cast_in_water.png");
-                Check($"swimdash: the cast in the water is not sent ({live.CastsSent - sent0} sends), state 0x{State():x}", live.CastsSent == sent0 && State() == 0x1b);
-                sent0 = live.CastsSent;
                 live.AttackKeyHeld = true;
                 GD.Print($"live: combat swimdash: the attack key: {(hud.AttackScripted() ? "a request" : "no request")}, at {At()}");
                 bool dashed = false;
-                Vector3 from = default; ulong t0 = 0, t1 = 0; Vector3 last = default; int inDash = 0;
-                for (int i = 0; i < 90; i++)
+                Vector3 from = default, last = default; float dashT = 0; int inDash = 0;
+                for (int i = 0; i < 30 && inDash < 4; i++)
                 {
                     hud.DriveTowardScripted(to, false); await frames(1);
                     int s = State();
-                    GD.Print($"live: combat swimdash f{i}: {At()} t {Time.GetTicksMsec()}");
+                    GD.Print($"live: combat swimdash f{i}: {At()} dt {Dt():0.000}");
                     if (s == 0x1c)
                     {
-                        if (!dashed) { dashed = true; from = pc.GlobalPosition; t0 = Time.GetTicksUsec(); }
-                        else { last = pc.GlobalPosition; t1 = Time.GetTicksUsec(); inDash++; }
-                        if (inDash == 8) Shot("swimdash_dash.png");
+                        if (!dashed) { dashed = true; from = pc.GlobalPosition; }
+                        else { last = pc.GlobalPosition; dashT += Dt(); inDash++; }
                     }
                     else if (dashed) break;
                 }
-                float speed = t1 > t0 ? new Vector2(last.X - from.X, last.Z - from.Z).Length() / ((t1 - t0) / 1e6f) : 0;
+                if (State() == 0x1c) Shot("swimdash_dash.png");
+                float speed = dashT > 0 ? Flat(last, from) / dashT : 0;
                 Check($"swimdash: the attack key in the water entered the swim dash (0x1c), {live.CastsSent - sent0} sends, {inDash} frames at {speed:0} units/s (the client's SwimDashSpeed default 6.4 m/s)",
                     dashed && live.CastsSent == sent0 + 1);
                 live.AttackKeyHeld = false;
                 for (int i = 0; i < 3; i++) { hud.DriveTowardScripted(to, false); await frames(1); }
                 GD.Print($"live: combat swimdash: the attack key let go: {At()}");
-                for (n = 0; n < 60 * 15 && (pc.OnWater || State() is 0x1b or 0x1c); n++) { hud.DriveTowardScripted(to, false); await frames(1); }
-                for (int i = 0; i < 20; i++) { hud.DriveTowardScripted(to, false); await frames(1); }
+                // back toward the start: the swim again, its speed, then the cast in the water
+                for (n = 0; n < 60 * 15 && State() != 0x1b; n++) { hud.DriveTowardScripted(back, false); await frames(1); }
+                for (int i = 0; i < 2; i++) { hud.DriveTowardScripted(back, false); await frames(1); }
+                var s0 = pc.GlobalPosition; float swimT = 0;
+                for (int i = 0; i < 3; i++) { hud.DriveTowardScripted(back, false); await frames(1); swimT += Dt(); }
+                float swim = swimT > 0 && State() == 0x1b ? Flat(pc.GlobalPosition, s0) / swimT : 0;
+                GD.Print($"live: combat swimdash: the swim back at {swim:0} units/s, the dash at {speed:0}, at {At()}");
+                sent0 = live.CastsSent;
+                GD.Print($"live: combat swimdash: cast {sid} in the water: {(hud.CastSkillScripted(sid) ? "not refused" : "refused")}, at {At()}");
+                hud.DriveTowardScripted(back, false); await frames(1);
+                int castState = State();
+                Shot("swimdash_cast_in_water.png");
+                Check($"swimdash: the cast in the water is not sent ({live.CastsSent - sent0} sends), state 0x{castState:x}", live.CastsSent == sent0 && castState == 0x1b);
+                for (n = 0; n < 60 * 15 && (pc.OnWater || State() is 0x1b or 0x1c); n++) { hud.DriveTowardScripted(back, false); await frames(1); }
+                for (int i = 0; i < 10; i++) { hud.DriveTowardScripted(back, false); await frames(1); }
                 hud.DriveEnd();
                 await frames(30);
                 Check($"swimdash: out of the water after {n} frames, at {At()}", !pc.OnWater && State() is not (0x1b or 0x1c));
