@@ -102,8 +102,9 @@ interface IPerDataSet
 }
 
 /// <summary>Marks a test (with [Test], [TestCase] or [TestCaseSource]) of a <see cref="DataFixtureAttribute"/> fixture as one that reads
-/// game data: it runs once per data set, or only on the sets named (a test of what one version's data holds). On a setup method it
-/// keeps the method out of the plain build (the tests that read no data).</summary>
+/// game data: it runs once per data set, or only on the sets named (a test of what one version's data holds). NUnit finds setup methods
+/// without the method filter, so a setup runs in every build that has tests: a fixture whose setup reads data has all its tests marked
+/// (in the plain build <see cref="DataSets.Dir"/> throws and names the fixture).</summary>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class GameDataAttribute(params string[] sets) : Attribute
 {
@@ -205,8 +206,7 @@ public sealed class DataFixtureAttribute : NUnitAttribute, IFixtureBuilder2, ITe
         public bool IsMatch(Type type, MethodInfo method) => true;
     }
 
-    /// <summary>The data tests that run on <c>set</c>, or with a null set the other tests; setup methods go to every build, except
-    /// that one marked <see cref="GameDataAttribute"/> goes to the data builds only.</summary>
+    /// <summary>The data tests that run on <c>set</c>, or with a null set the other tests.</summary>
     sealed class Kind(IPreFilter inner, string set) : IPreFilter
     {
         public bool IsMatch(Type type) => inner.IsMatch(type);

@@ -69,6 +69,7 @@ public class NpcTalkUiTests
 
     /// <summary>Every npc of the data: a shop kind opens the shop, whatever number its kind is.</summary>
     [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     [GameData]
     public void EveryShopKindNpcOfTheDataOpensTheShop(string variable)
     {

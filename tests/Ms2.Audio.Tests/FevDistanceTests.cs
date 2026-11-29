@@ -42,7 +42,7 @@ public class FevDistanceTests
     }
 
     [Test]
-    [GameData("kms")]
+    [GameData]
     public void AnAmbientEventTakesPlus38AndPlus3C()
     {
         var fev = Fev("MS2_DATA");

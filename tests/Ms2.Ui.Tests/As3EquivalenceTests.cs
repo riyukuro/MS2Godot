@@ -316,6 +316,7 @@ public class As3EquivalenceTests
     /// with LINQ and its error label and closure up front; 144 B since.
     /// </summary>
     [Test]
+    [GameData]
     public void HostInvokeAllocatesLittle()
     {
         var d = Dialogs["mainplayerinfo"];
