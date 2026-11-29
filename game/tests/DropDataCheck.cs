@@ -57,6 +57,7 @@ public partial class DropDataCheck : Node
         // the models: grade nifs, pet grade nifs, the asset rows
         var loaded = new Dictionary<string, Node3D>(StringComparer.OrdinalIgnoreCase);
         var billboards = new SortedDictionary<string, int>();
+        var iconStats = new SortedDictionary<string, int>();
         Node3D Load(string asset)
         {
             if (string.IsNullOrEmpty(asset)) return null;
@@ -67,7 +68,7 @@ public partial class DropDataCheck : Node
             {
                 string entry = packs.Exists(archive, file.ToLowerInvariant()) ? file.ToLowerInvariant() : packs.FindByFileName(archive, file);
                 if (entry == null) continue;
-                try { var md = builder.LoadModel(archive, entry); n = builder.Build(md, "DropItemNIF"); CheckBillboards(md, n, asset, fails, billboards); break; }
+                try { var md = builder.LoadModel(archive, entry); n = builder.Build(md, "DropItemNIF"); CheckBillboards(md, n, asset, fails, billboards); CheckIconMaterial(md, n, asset, fails, iconStats); break; }
                 catch (Exception e) { fails.Add($"model {asset}: {e.Message}"); }
             }
             return loaded[asset] = n;
@@ -194,6 +195,7 @@ public partial class DropDataCheck : Node
         GD.Print($"  {(gms2Layout ? "GMS2 layout (dropitem rows, item xmlData)" : "KMS layout (dropStyle, dropItemAsset)")}: styles {styleIds.Count} ({string.Join(" ", styleIds)})");
         GD.Print($"  grade nifs {gradeOk}/{grades.Count} load, {iconMesh} with Item_Icon; pet grade nifs {petOk}/{petGrades.Count}");
         GD.Print($"  billboard meshes in the drop models (each turns to the camera, with the swept bounds): {string.Join(" ", billboards.Select(b => $"{b.Key}:{b.Value}"))}");
+        GD.Print($"  item icon meshes (the base map swap keeps the mesh's own material): {string.Join(" ", iconStats.Select(b => $"{b.Key}:{b.Value}"))}");
         GD.Print($"  dropItemAsset rows {rowsOk}/{assetRows.Count} load; meso piles {string.Join(" ", mesoPiles)}");
         GD.Print($"  grade effects {gradeFx}/{gradeFxNamed} named; beEffects {beFx}/{beFxNamed}");
         GD.Print($"  item sounds {soundOk}/{soundIds.Count} ({string.Join(" ", soundIds)}); bag-full sound {(warnOk ? warn : "MISSING")}");
@@ -222,6 +224,33 @@ public partial class DropDataCheck : Node
                 fails.Add($"model {asset}: billboard mesh {m.Name} (mode {m.BillboardMode}) is drawn without its billboard turn");
             else if (mi.Mesh is not ArrayMesh am || !am.CustomAabb.IsEqualApprox(ModelBuilder.BillboardAabb(m)))
                 fails.Add($"model {asset}: billboard mesh {m.Name} keeps its rest bounds, not the swept sphere");
+        }
+    }
+
+    /// <summary>
+    /// CDropItem::SetIconTexture swaps the base map of the "Item_Icon:0" mesh's own texturing property and nothing else
+    /// (dropitem.cpp:386-416): after <see cref="DropLayer.ApplyIconTexture"/> the mesh draws with a copy of its own character
+    /// material (same shader form, so its blend, alpha test and billboard turn stay) whose base map is the icon.
+    /// </summary>
+    static void CheckIconMaterial(ModelData md, Node3D built, string asset, List<string> fails, SortedDictionary<string, int> counts)
+    {
+        for (int i = 0; i < md.Meshes.Count; i++)
+        {
+            var m = md.Meshes[i];
+            if (!m.Name.StartsWith("Item_Icon", StringComparison.OrdinalIgnoreCase)) continue;
+            var mi = FindMesh(built, i);
+            if (mi?.Mesh?.SurfaceGetMaterial(0) is not ShaderMaterial own || !ModelBuilder.IsCharacterShader(own.Shader)) { fails.Add($"model {asset}: the icon mesh has no character material"); continue; }
+            counts["icons"] = counts.GetValueOrDefault("icons") + 1;
+            counts["blend-" + m.Blend] = counts.GetValueOrDefault("blend-" + m.Blend) + 1;
+            if (m.Diffuse == null) counts["no-own-material-alpha"] = counts.GetValueOrDefault("no-own-material-alpha") + 1;
+            var probe = ImageTexture.CreateFromImage(Image.CreateEmpty(2, 2, false, Image.Format.Rgba8));
+            DropLayer.ApplyIconTexture(mi, probe);
+            if (mi.MaterialOverride is not ShaderMaterial shown || shown.Shader != own.Shader
+                || shown.GetShaderParameter(ShaderParam.BaseTex).As<Texture2D>() != probe || !shown.GetShaderParameter(ShaderParam.HasTex).AsBool()
+                || shown.GetShaderParameter(ShaderParam.BbMode).AsInt32() != m.BillboardMode)
+                fails.Add($"model {asset}: the icon does not draw with the mesh's own material and the icon as its base map");
+            else counts["own-material"] = counts.GetValueOrDefault("own-material") + 1;
+            mi.MaterialOverride = null;
         }
     }
 

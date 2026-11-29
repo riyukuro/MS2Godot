@@ -11,9 +11,10 @@ namespace Ms2Godot.Tests;
 /// keeps its look while the drop's box spins. CDropItem::FUN_1411925e0 turns the whole entity, and the "Item_Icon:0" mesh
 /// hangs under an NiBillboardNode (ALWAYS_FACE_CAMERA) in the drop model, so the client shows the icon facing the camera
 /// at every box angle. The check builds that mesh (an asymmetric procedural icon, billboard node 0 offset below the pivot
-/// like the real model), puts the icon material on it through <see cref="DropLayer.ApplyIconTexture"/>, turns its parent
-/// the way DropLayer turns the drop root (yaw, then yaw and a tilt) and requires the same picture at every angle, and the
-/// icon gone once the removal fade's transparency passes the alpha test.
+/// like the real model, blended Mix like the grade models' icon), puts the icon on it through <see cref="DropLayer.ApplyIconTexture"/>
+/// (the client swaps only the mesh's base map, so the mesh keeps its own character material), turns its parent the way
+/// DropLayer turns the drop root (yaw, then yaw and a tilt) and requires the same picture at every angle, the icon's own soft
+/// alpha (a translucent block of the texture draws translucent, not cut away), and the icon dimmed, not cut, by the removal fade.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class DropIconSpinCheck : Node
@@ -34,10 +35,12 @@ public partial class DropIconSpinCheck : Node
             Uvs = new float[] { 0, 1, 1, 1, 1, 0, 0, 0 },
             Indices = new[] { 0, 1, 2, 0, 2, 3 },
             ParentBone = 0, Billboard = 0, BillboardMode = 0, InBillboard = behind, Local = behind,
+            Diffuse = new float[] { 1, 1, 1 },   // its own NiMaterialProperty, so the fade scales its alpha (NodeFade.Inherit)
+            AlphaFlags = 0xED,   // NiAlphaProperty: blending on, SRCALPHA / INVSRCALPHA (the grade models' blend=Mix)
         };
     }
 
-    /// <summary>16 x 16: red left half, green right half, a blue block in the top right, a white block at the bottom left.</summary>
+    /// <summary>16 x 16: red left half, green right half, a blue block in the top right, a translucent white block (alpha 0.4) at the bottom left.</summary>
     static ImageTexture IconTexture()
     {
         var img = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
@@ -46,7 +49,7 @@ public partial class DropIconSpinCheck : Node
             {
                 var c = x < 8 ? new Color(1, 0, 0) : new Color(0, 1, 0);
                 if (x >= 11 && y < 5) c = new Color(0, 0, 1);
-                if (x < 5 && y >= 11) c = new Color(1, 1, 1);
+                if (x < 5 && y >= 11) c = new Color(1, 1, 1, 0.4f);
                 img.SetPixel(x, y, c);
             }
         return ImageTexture.CreateFromImage(img);
@@ -73,7 +76,17 @@ public partial class DropIconSpinCheck : Node
         MeshInstance3D icon = null;
         foreach (var n in visual.GetChildren()) icon ??= FindIcon(n);
         if (icon == null) { GD.PrintErr("FAIL no Item_Icon mesh in the built model"); GetTree().Quit(1); return; }
-        DropLayer.ApplyIconTexture(icon, md, IconTexture());
+        var iconTex = IconTexture();
+        DropLayer.ApplyIconTexture(icon, iconTex);
+        // the mesh's own character material with the icon as its base map (CDropItem::SetIconTexture swaps nothing else)
+        var shown = (icon.MaterialOverride ?? icon.Mesh.SurfaceGetMaterial(0)) as ShaderMaterial;
+        if (shown == null || !ModelBuilder.IsCharacterShader(shown.Shader)) fails.Add("the icon is not drawn with the mesh's character material");
+        else
+        {
+            if (shown.GetShaderParameter(ShaderParam.BaseTex).As<Texture2D>() != iconTex) fails.Add("the icon texture is not the material's base map");
+            if (shown.GetShaderParameter(ShaderParam.BbMode).AsInt32() != 0) fails.Add("the icon lost its billboard face mode");
+            if (shown.Shader != ((ShaderMaterial)icon.Mesh.SurfaceGetMaterial(0)).Shader) fails.Add("the icon's shader is not the mesh's own (blend form)");
+        }
 
         // the camera looks at the icon's world position from the front, fixed for every box angle
         var cam = new Camera3D { Name = "Cam", Current = true, Fov = 30, Compositor = Ms2Bloom.GammaOut() };
@@ -108,13 +121,25 @@ public partial class DropIconSpinCheck : Node
             GD.Print($"drop_icon_spin: box {poses[s]} differs from yaw 0 in {bad} pixels");
             if (bad > 4) fails.Add($"the icon changes with the box angle {poses[s]}: {bad} pixels differ from yaw 0");
         }
-        // the removal fade (DropLayer.Fade: Transparency = 1 - alpha on every mesh of the drop) reaches the icon too: at
-        // transparency 0.6 its alpha (0.4) is under the 0.5 alpha test, so the icon is cut away like the box fading out
+        // the texture's translucent white block (alpha 0.4) draws translucent over the black background: grey pixels, neither
+        // cut away (an alpha test at 0.5 drops it) nor opaque white
+        int soft = 0;
+        for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+            {
+                var c = shots[0].GetPixel(x, y);
+                if (Mathf.Abs(c.R - c.G) < 0.04f && Mathf.Abs(c.G - c.B) < 0.04f && c.R > 0.12f && c.R < 0.8f) soft++;
+            }
+        GD.Print($"drop_icon_spin: {soft} translucent pixels of the icon's alpha 0.4 block");
+        if (soft < 20) fails.Add($"the icon's translucent block draws {soft} translucent pixels (the mesh's blend is not used)");
+        // the removal fade (DropLayer.Fade -> SetFade) reaches the icon: at alpha 0.4 the blended icon is dimmed, not cut
         box.Rotation = Vector3.Zero;
-        icon.Transparency = 0.6f;
+        var meshes = new List<GeometryInstance3D>();
+        foreach (var n in box.FindChildren("*", "GeometryInstance3D", true, false)) meshes.Add((GeometryInstance3D)n);
+        DropLayer.SetFade(box, meshes, 0.4f);
         for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var faded = vp.GetTexture().GetImage();
-        icon.Transparency = 0f;
+        DropLayer.SetFade(box, meshes, 1f);
         float solidSum = 0, fadedSum = 0;
         for (int y = 0; y < Size; y++)
             for (int x = 0; x < Size; x++)
@@ -122,8 +147,8 @@ public partial class DropIconSpinCheck : Node
                 var a = shots[0].GetPixel(x, y); var b = faded.GetPixel(x, y);
                 solidSum += a.R + a.G + a.B; fadedSum += b.R + b.G + b.B;
             }
-        GD.Print($"drop_icon_spin: icon at transparency 0.6 draws {fadedSum:0} of its solid {solidSum:0}");
-        if (solidSum <= 0 || fadedSum > 0.1f * solidSum) fails.Add($"the removal fade leaves the icon drawn: {fadedSum:0} of {solidSum:0} at transparency 0.6");
+        GD.Print($"drop_icon_spin: icon at fade alpha 0.4 draws {fadedSum:0} of its solid {solidSum:0}");
+        if (solidSum <= 0 || fadedSum > 0.8f * solidSum || fadedSum < 0.1f * solidSum) fails.Add($"the removal fade does not dim the icon: {fadedSum:0} of {solidSum:0} at alpha 0.4");
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
         GD.Print(fails.Count == 0 ? "drop_icon_spin: ALL OK" : $"drop_icon_spin: {fails.Count} FAILED");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);

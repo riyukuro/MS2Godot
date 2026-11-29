@@ -137,7 +137,7 @@ public sealed partial class DropLayer : Node3D
         var visual = builder.Build(md, "DropItemNIF");
         float scale = look.Style.Scale;
         visual.Scale = new Vector3(scale, scale, scale);
-        if (!d.IsMeso) ApplyIcon(visual, md, iconPath(d.ItemId));
+        if (!d.IsMeso) ApplyIcon(visual, iconPath(d.ItemId));
         var root = new Node3D { Name = $"Drop{d.ObjectId}" };
         root.AddChild(visual);
         AddChild(root);
@@ -256,28 +256,39 @@ public sealed partial class DropLayer : Node3D
         return models[asset] = md;
     }
 
-    /// <summary>CDropItem::SetIconTexture (dropitem.cpp:386): the item's icon on the model's "Item_Icon:0" mesh. That mesh hangs under an
-    /// NiBillboardNode in every drop model, so it keeps its camera-facing turn (drop_icon.gdshader) while the whole entity spins.</summary>
-    void ApplyIcon(Node3D visual, ModelData md, string path)
+    /// <summary>CDropItem::SetIconTexture (dropitem.cpp:386): the item's icon on the model's "Item_Icon:0" mesh. The client swaps only the
+    /// base map of the mesh's own NiTexturingProperty, so the mesh keeps its material, blend, lighting and billboard turn
+    /// (<see cref="ApplyIconTexture"/>).</summary>
+    void ApplyIcon(Node3D visual, string path)
     {
         var mesh = Find(visual);
         if (mesh == null || string.IsNullOrEmpty(path)) return;
         var tex = Icon(path);
         if (tex == null) return;
-        ApplyIconTexture(mesh, md, tex);
+        ApplyIconTexture(mesh, tex);
     }
 
-    /// <summary>The icon material on the "Item_Icon:0" mesh: drop_icon.gdshader with the mesh's billboard face mode and transform.</summary>
-    internal static void ApplyIconTexture(MeshInstance3D mesh, ModelData md, Texture2D tex)
+    /// <summary>
+    /// SetIconTexture's base map swap (dropitem.cpp:386-416, NiTexturingProperty::Map::SetTexture on the mesh's base map): a copy of the
+    /// mesh's own character material with the icon as its base texture, so the mesh keeps the material values, blend (Mix in the
+    /// grade models), alpha test, fog and billboard face mode it was built with. The shadow-only twin of a blended mesh
+    /// (ModelBuilder.Attached) is cut by the same base map in the client's shadow write, so it gets the icon too.
+    /// </summary>
+    internal static void ApplyIconTexture(MeshInstance3D mesh, Texture2D tex)
     {
-        var sm = new ShaderMaterial { Shader = IconShader ??= GD.Load<Shader>("res://shaders/drop_icon.gdshader") };
-        sm.SetShaderParameter(ShaderParam.DropIcon, tex);
-        if (mesh.HasMeta(ModelBuilder.MeshIndexMeta) && (int)mesh.GetMeta(ModelBuilder.MeshIndexMeta) is var at && at >= 0 && at < md.Meshes.Count)
-            ModelBuilder.SetBillboard(sm, md.Meshes[at]);
-        mesh.MaterialOverride = sm;
+        if ((mesh.MaterialOverride ?? mesh.Mesh?.SurfaceGetMaterial(0)) is not ShaderMaterial own) return;
+        mesh.MaterialOverride = WithBaseMap(own, tex);
+        if (mesh.GetNodeOrNull(mesh.Name + "_shadow") is MeshInstance3D twin && twin.MaterialOverride is ShaderMaterial caster)
+            twin.MaterialOverride = WithBaseMap(caster, tex);
     }
 
-    static Shader IconShader;
+    static ShaderMaterial WithBaseMap(ShaderMaterial own, Texture2D tex)
+    {
+        var copy = (ShaderMaterial)own.Duplicate();
+        copy.SetShaderParameter(ShaderParam.HasTex, true);
+        copy.SetShaderParameter(ShaderParam.BaseTex, tex);
+        return copy;
+    }
 
     static MeshInstance3D Find(Node n)
     {
@@ -348,8 +359,18 @@ public sealed partial class DropLayer : Node3D
             d.Faded += dt;
             float alpha = DropPickup.RemoveAlpha(d.Faded);
             if (alpha <= 0 || !IsInstanceValid(d.Root)) { Free(d); fading.RemoveAt(i); continue; }
-            foreach (var m in d.Meshes) if (IsInstanceValid(m)) m.Transparency = 1 - alpha;
+            SetFade(d.Root, d.Meshes, alpha);
         }
+    }
+
+    /// <summary>
+    /// The drop's alpha on every mesh: SetNodeAlpha's factor on the character materials (<see cref="NodeFade"/>: the blended icon and
+    /// effect planes dim with it, an opaque box mesh draws blended while it fades), and the transparency of the other meshes.
+    /// </summary>
+    internal static void SetFade(Node root, List<GeometryInstance3D> meshes, float alpha)
+    {
+        NodeFade.Set(root, alpha, true);
+        foreach (var m in meshes) if (IsInstanceValid(m)) m.Transparency = 1 - alpha;
     }
 
     /// <summary>
