@@ -137,10 +137,33 @@ public sealed class SkillTable
                     break;
             }
         }
+        // The first level's element stands for every level: in the GMS2 data the one such skill has the same element in all
+        // its levels, which MagicControlLevelsAgree checks (a test runs it over the whole per-skill list). STILL-OPEN: levels
+        // that disagree would need the client's per-level read, which is not traced; the first level's value is kept then too.
         foreach (var basic in d.Descendants("basic").ToList())
             if (basic.Element("magicControl") == null && basic.Parent?.Element("level")?.Element("magicControl") is { } control)
                 basic.Add(new XElement(control));
     }
+
+    /// <summary>True when every &lt;level&gt; under <paramref name="root"/> holds the same &lt;magicControl&gt; (the same attributes and
+    /// children), or none of them holds one; false when the levels differ, or some hold one and others do not. The per-skill copy
+    /// into basic (<see cref="ToSkillRows(XDocument)"/>) is exact only when this holds.</summary>
+    public static bool MagicControlLevelsAgree(XElement root)
+    {
+        XElement first = null;
+        bool any = false, seen = false;
+        foreach (var level in root.Elements("level"))
+        {
+            var control = level.Element("magicControl");
+            if (!seen) { first = control; any = control != null; seen = true; continue; }
+            if ((control != null) != any) return false;
+            if (control != null && !XNode.DeepEquals(Normalized(first), Normalized(control))) return false;
+        }
+        return true;
+    }
+
+    static XElement Normalized(XElement e) =>
+        new(e.Name, e.Attributes().OrderBy(a => a.Name.ToString(), StringComparer.Ordinal), e.Elements().Select(Normalized), e.HasElements ? null : e.Value);
 
     /// <summary>The skill id (digits) of a per-skill file name, skill/&lt;nn&gt;/&lt;id&gt;.xml; null for any other entry.</summary>
     public static string PerSkillId(string entry)

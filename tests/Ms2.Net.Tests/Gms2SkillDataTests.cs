@@ -94,6 +94,31 @@ public class Gms2SkillDataTests {
     }
 
     [Test]
+    public void MagicControlLevelsAgreeComparesEveryLevel() {
+        bool Agree(string x) => Ms2.Formats.World.SkillTable.MagicControlLevelsAgree(System.Xml.Linq.XElement.Parse(x));
+        Assert.That(Agree("<ms2><level><magicControl enable=\"1\" moveSpeed=\"450\"/></level><level><magicControl moveSpeed=\"450\" enable=\"1\"/></level></ms2>"), Is.True, "same attributes in another order");
+        Assert.That(Agree("<ms2><level/><level/></ms2>"), Is.True, "no level holds one");
+        Assert.That(Agree("<ms2><level><magicControl enable=\"1\"/></level><level><magicControl enable=\"3\"/></level></ms2>"), Is.False, "a later level differs");
+        Assert.That(Agree("<ms2><level><magicControl enable=\"1\"/></level><level/></ms2>"), Is.False, "a later level has none");
+        Assert.That(Agree("<ms2><level/><level><magicControl enable=\"1\"/></level></ms2>"), Is.False, "only a later level has one");
+    }
+
+    [Test]
+    public void EveryGms2MagicControlSkillHasTheSameElementInAllLevels() {
+        // the per-skill copy takes the first level's magicControl for the skill; that is exact only while the levels agree
+        using var packs = Packs();
+        var found = new List<string>();
+        foreach (string entry in packs.List("Xml").Where(n => Ms2.Formats.World.SkillTable.PerSkillId(n) != null)) {
+            string text = Ms2.Formats.Text.PackXml.Text(packs.Read("Xml", entry));
+            if (text.IndexOf("<magicControl", StringComparison.Ordinal) < 0) continue;
+            string id = Ms2.Formats.World.SkillTable.PerSkillId(entry);
+            found.Add(id);
+            Assert.That(Ms2.Formats.World.SkillTable.MagicControlLevelsAgree(System.Xml.Linq.XDocument.Parse(text).Root), Is.True, "skill " + id + ": its levels' magicControl differ");
+        }
+        Assert.That(found, Does.Contain("10600211"), "the GMS2 data's magicControl skill is in the list");
+    }
+
+    [Test]
     public void TheGms2MagicControlSkillIsMagicControlInBothTables() {
         // 10600211 is the GMS2 data's one magicControl skill (enable 1 in each level, none in basic): without the move both tables
         // read enable 0 and the cast takes the lift's carry and the controller step
