@@ -1149,6 +1149,10 @@ public partial class LiveSession : Node
     public event Action<SystemShopPacket> SystemShopReceived;
     /// <summary>A merat market buy answer (0x6C modes 0x1e / 0x1f, CMeratMarketMan::OnBuySucceeded / OnBuyFailed); live only.</summary>
     public event Action<MeretMarketPacket> MeretMarketReceived;
+    /// <summary>The other merat market answers (0x6C, CMeratMarketMan::OnMeretMarket), decoded; live only. No dialog reads them yet.</summary>
+    public event Action<MeretMarketBrowse> MeretMarketBrowseReceived;
+    /// <summary>The last decoded merat market answer of each mode the client handles, kept for the market's later port.</summary>
+    public readonly Dictionary<byte, MeretMarketBrowse> MeretMarketLast = new();
     /// <summary>The game connection closed: a run waiting for an answer cannot get it.</summary>
     public event Action GameLinkLost;
     /// <summary>SendMeretMarketMode30 (0x39, sub-mode 0x1e): one queued merat market purchase.</summary>
@@ -2726,12 +2730,18 @@ public partial class LiveSession : Node
                     GD.Print($"live: merat market buy mode 0x{mm.Mode:x}");
                     MeretMarketReceived?.Invoke(mm);
                 }
-                else if (LiveCheck)
+                else
                 {
-                    // the other modes are not read; mode 0x67 (CMeratMarketMan::OnAdProducts, meratmarketman.cpp:2129) starts with its u8 count
+                    // the other modes of CMeratMarketMan::OnMeretMarket (meratmarketman.cpp:338): decoded and kept for the market's later port
                     var mr = p.Reader();
-                    byte mode = mr.ReadByte();
-                    GD.Print($"live: merat market mode 0x{mode:x}, {mr.Available} bytes" + (mode == 0x67 && mr.Available > 0 ? $", {mr.ReadByte()} ad products" : ""));
+                    MeretMarketBrowse mb = null;
+                    try { mb = MeretMarketBrowse.Read(mr, game.Profile, Items.Get); }
+                    catch (Exception e) { GD.PushWarning($"live: merat market mode 0x{p.Reader().ReadByte():x2} does not read: {e.Message}"); }
+                    if (mb != null)
+                    {
+                        if (mb.Known) { MeretMarketLast[mb.Mode] = mb; MeretMarketBrowseReceived?.Invoke(mb); }
+                        GD.Print($"live: merat market mode 0x{mb.Mode:x2}" + (mb.Known ? $", {mb.Products.Count} products" : ", not read") + $", {mr.Available} unread bytes");
+                    }
                 }
             }
             else if (game.Is(p, Inbound.ItemMerge))
