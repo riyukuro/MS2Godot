@@ -260,6 +260,26 @@ public sealed class FieldNpcs
         }
     }
 
+    /// <summary>
+    /// The actor of an interact object the server adds (InteractObject mode 9, SSG_INTERACT_ADD, scenestategame.cpp:6350-6366):
+    /// an MS2InteractActor entity whose KfmAsset is "urn:gamebryo-animation:" + the add's animation file, the kfm of that name
+    /// (<see cref="Mount.FindModel"/>: the field chests' interaction_chestA_01 and _02 are map models), at the entity's position,
+    /// z rotation and scale. It plays the entity's InitialSequence and is drawn whatever its IsVisible, as a placed interact
+    /// actor is (<see cref="PlaceActors"/>); the caller keeps it (world/FieldInteractDraws). Null, counted in
+    /// <see cref="Missing"/>, when the packs have no kfm of that name.
+    /// </summary>
+    public TriggerActor PlaceSpawned(Node3D parent, FieldEntity e, string kfmName)
+    {
+        if (parent == null || e == null || string.IsNullOrEmpty(kfmName)) return null;
+        var (archive, entry) = Mount.FindModel(packs, kfmName.ToLowerInvariant() + ".kfm");
+        var m = archive == null ? null : Model(archive, entry);
+        if (m == null) { Missing++; return null; }
+        var root = Place(parent, m.Value, e.Name ?? "Actor", e, (float)e.Scale, Array.Empty<string>());
+        var t = new TriggerActor(this, m.Value, e, root);
+        t.PlayAnimation(e.Get("InitialSequence"));
+        return t;
+    }
+
     /// <summary>Server stand-in: the npcs of the spawn points that spawn on field creation.</summary>
     /// <remarks>
     /// The client places a FieldAddNpc at the packet's z + PacketLift, with no snap of its own (OnFieldAddNpc @0x141718cf0;

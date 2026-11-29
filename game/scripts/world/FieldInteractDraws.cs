@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.World;
@@ -32,10 +33,13 @@ namespace Ms2Godot.World;
 /// out and makes asset B's).</item>
 /// <item>A model that animates itself is a world/FieldProps node (<see cref="UseProps"/>): the entity's own, or its reactable
 /// model's twin (FieldBuilder.ReactableElsewhere); the node is shown and hidden as the instances are.</item>
+/// <item>A spawned MS2InteractActor (InteractObject mode 9: the field chests) gets its entity and actor at its first state
+/// (<see cref="Spawn"/>), drawn under the field's actors (<see cref="SpawnWith"/>); its remove frees them.</item>
 /// STILL-OPEN: a reactable model played as an effect, or one whose entity's own model is, has no reactable draw
 /// (FieldBuilder.InteractReactableDraws), so that object keeps its own model; how the client's BGTransparencyMgr element
 /// carries over a scene graph swap (here the fade is dropped and the next test fades the new model again); a
-/// spawned object (InteractObject mode 9, its "urn:gamebryo-scenegraph:" assets) has no drawn entity here; EnableHighlight / DisableDynamicUpdate (the scene graph's update list) have no draw effect.
+/// spawned MS2InteractMesh (InteractObject mode 9 with "urn:gamebryo-scenegraph:" assets; no field event sends one) has no
+/// drawn entity here; EnableHighlight / DisableDynamicUpdate (the scene graph's update list) have no draw effect.
 /// </summary>
 public sealed class FieldInteractDraws
 {
@@ -52,6 +56,9 @@ public sealed class FieldInteractDraws
     IReadOnlyDictionary<FieldEntity, FieldNpcs.TriggerActor> actors = new Dictionary<FieldEntity, FieldNpcs.TriggerActor>();
     LiveInteractObjects model;
     IRegionSkillEffects effects;
+    FieldNpcs spawner;
+    Node3D spawnParent;
+    readonly Dictionary<LiveInteractObject, FieldNpcs.TriggerActor> spawnedActors = new();   // the mode 9 objects' actors
 
     /// <summary>The node that shows and hides the meshes' instances, in the tree with the field.</summary>
     public readonly TriggerFade Fader = new() { Name = "InteractFade" };
@@ -59,6 +66,8 @@ public sealed class FieldInteractDraws
     public int Meshes => meshes.Count;
     public int Reactables => reactables.Count;
     public int Boxes => boxes.Count;
+    /// <summary>The spawned objects' actors drawn now.</summary>
+    public int SpawnedActors => spawnedActors.Count;
 
     /// <summary>The field's BGTransparencyMgr: a swap or a hide drops the entity's fade there before its draws switch, so a
     /// fade ending later does not put back a draw the state took away.</summary>
@@ -106,6 +115,15 @@ public sealed class FieldInteractDraws
         foreach (var twin in reactableProps.Values) props.SetShown(twin, false);
     }
 
+    /// <summary>Where the spawned objects' actors are made (<see cref="FieldNpcs.PlaceSpawned"/>) and drawn. Call before
+    /// <see cref="Bind(LiveInteractObjects, IReadOnlyDictionary{FieldEntity, FieldNpcs.TriggerActor})"/>, which applies the
+    /// objects added while the field loaded.</summary>
+    public void SpawnWith(FieldNpcs npcs, Node3D parent)
+    {
+        spawner = npcs;
+        spawnParent = parent;
+    }
+
     /// <summary>The effects go through the field's effect service (as the trigger objects' do).</summary>
     public void Bind(IRegionSkillEffects service) => effects = service;
 
@@ -129,6 +147,8 @@ public sealed class FieldInteractDraws
         }
         effectHandles.Clear();
         particles.Clear();
+        foreach (var a in spawnedActors.Values) if (GodotObject.IsInstanceValid(a.Root)) a.Root.QueueFree();
+        spawnedActors.Clear();
         model = null;
     }
 
@@ -153,7 +173,16 @@ public sealed class FieldInteractDraws
 
     /// <summary>Whether the object's entity is drawn: its mesh instances or its actor (null: neither is drawn here).</summary>
     public bool? Drawn(LiveInteractObject o) =>
-        o?.Entity == null ? null : Shown(o.Entity) ?? (actors.TryGetValue(o.Entity, out var a) ? a.Visible : null);
+        o?.Entity == null ? null : Shown(o.Entity) ?? (ActorOf(o, out var a) ? a.Visible : null);
+
+    /// <summary>The object's actor: a placed interact actor of its entity, or the actor its add made; null when it has none.</summary>
+    public FieldNpcs.TriggerActor Actor(LiveInteractObject o) => ActorOf(o, out var a) ? a : null;
+
+    bool ActorOf(LiveInteractObject o, out FieldNpcs.TriggerActor a)
+    {
+        a = null;
+        return o?.Entity != null && (actors.TryGetValue(o.Entity, out a) || spawnedActors.TryGetValue(o, out a));
+    }
 
     /// <summary>The object's box, or null.</summary>
     public StaticBody3D Box(LiveInteractObject o) => o != null && boxes.TryGetValue(o, out var b) ? b : null;
@@ -162,19 +191,20 @@ public sealed class FieldInteractDraws
     public void Apply(LiveInteractObject o)
     {
         if (model == null || o == null) return;
+        if (o.Spawned && o.Entity == null) Spawn(o);
         if (LiveInteractObjects.MeshDraw(o, out bool visible, out string asset, out int collision))
         {
             LiveInteractObjects.ApplyMeshAsset(o, asset);   // vfunc_3 sets IsVisible, then the asset: one draw switch here
             SetVisible(o, visible);
             SwapCollision(o);
-            if (asset != null && o.AssetType == 2 && o.Entity != null && actors.TryGetValue(o.Entity, out var actor))
+            if (asset != null && o.AssetType == 2 && ActorOf(o, out var actor))
                 actor.PlayAnimation(asset);
             if (collision > 0) MakeBox(o);
             else if (collision == 0) ReleaseBox(o);
         }
         else if (LiveInteractObjects.WatchTowerAsset(o) is { } towerAsset && o.Entity != null)
         {
-            if (o.AssetType == 2 && actors.TryGetValue(o.Entity, out var tower)) tower.PlayAnimation(towerAsset);
+            if (o.AssetType == 2 && ActorOf(o, out var tower)) tower.PlayAnimation(towerAsset);
             else if (o.AssetType == 1)
             {
                 // the tower's FUN_1413ff690 alone: the entity keeps the load's IsVisible
@@ -196,7 +226,38 @@ public sealed class FieldInteractDraws
         if (effects != null && effectHandles.Remove(o, out int h) && h != 0) effects.FadeOut(h, 0);
         if (effects != null && particles.Remove(o, out int p) && p != 0) effects.FadeOut(p, 0);
         o.ShownState = 3;
+        if (spawnedActors.Remove(o, out var spawned) && GodotObject.IsInstanceValid(spawned.Root)) spawned.Root.QueueFree();
     }
+
+    /// <summary>
+    /// SSG_INTERACT_ADD (scenestategame.cpp:6350-6370) for an MS2InteractActor: the entity the factory makes gets KfmAsset
+    /// ("urn:gamebryo-animation:" + the add's animation file), InitialSequence (asset A) and the reactable sequence (asset B,
+    /// read here from the object) when an animation file is sent, then the add's Position, Rotation and Scale; its actor (<see cref="FieldNpcs.PlaceSpawned"/>)
+    /// is then drawn as a placed interact actor is, and the state's vfunc_3 plays its sequence. An add that replaced an object
+    /// of the same name (<see cref="LiveInteractObjects"/>) takes the old one's actor away first. An object with no animation
+    /// file, or whose kfm the packs lack, keeps no entity (nothing drawn).
+    /// </summary>
+    void Spawn(LiveInteractObject o)
+    {
+        if (spawner == null || spawnParent == null || o.AssetType != 2 || string.IsNullOrEmpty(o.Anim)) return;
+        LiveInteractObject replaced = null;
+        foreach (var other in spawnedActors.Keys)
+            if (other != o && string.Equals(other.Name, o.Name, StringComparison.Ordinal)) { replaced = other; break; }
+        if (replaced != null) Remove(replaced);
+        var raw = new XEntity { Id = o.Name, ModelName = "MS2InteractActor", Name = o.Name };
+        raw.Props["KfmAsset"] = "urn:gamebryo-animation:" + o.Anim;
+        raw.Props["InitialSequence"] = o.AssetA;
+        raw.Props["Position"] = Fields(o.Position);
+        raw.Props["Rotation"] = Fields(o.Rotation);
+        raw.Props["Scale"] = o.Scale.ToString("R", CultureInfo.InvariantCulture);
+        var e = new FieldEntity { Raw = raw };
+        var actor = spawner.PlaceSpawned(spawnParent, e, o.Anim);
+        if (actor == null) return;
+        o.Entity = e;
+        spawnedActors[o] = actor;
+    }
+
+    static string Fields(Vec3 v) => string.Create(CultureInfo.InvariantCulture, $"{v.X:R}, {v.Y:R}, {v.Z:R}");
 
     /// <summary>
     /// <paramref name="kept"/>: CInteractObject::vfunc_12 (@0x1413fe5d0, interactobject.cpp:647-665), the row's success effect
@@ -243,7 +304,7 @@ public sealed class FieldInteractDraws
             if (propA) props.SetShown(o.Entity, wantA);
             if (twin != null) props.SetShown(twin, wantB);
         }
-        if (actors.TryGetValue(o.Entity, out var a)) a.Visible = visible;
+        if (ActorOf(o, out var a)) a.Visible = visible;
     }
 
     /// <summary>The NIF collision of the model the entity's NifAsset is (<see cref="FieldBuilder.InteractCollider"/>).</summary>

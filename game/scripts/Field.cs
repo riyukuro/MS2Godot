@@ -291,6 +291,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Breakables.BindActors(contents.BreakableActors);   // the breakable actors, at their markers' states
         if (Net.LiveSession.Instance is { } lsInteract)   // the objects contents.Start attached, then each state change
         {
+            Interacts.SpawnWith(contents.Actors, contents.ActorParent);   // the chests the server spawns (mode 9)
             Interacts.Bind(lsInteract.InteractObjects, contents.InteractActors);
             lsInteract.InteractStateDrawn = Interacts.Apply;
             lsInteract.InteractRemoved = Interacts.Remove;

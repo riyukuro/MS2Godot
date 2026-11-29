@@ -38,6 +38,10 @@ namespace Ms2Godot.Tests;
 /// reactable model fades in state 1, and in state 2 the hidden draws are not picked (no zero-basis transform is inverted).
 /// With a renderer (not --headless) the same ray picks the drawn model in state 0.</item>
 /// <item>02000348_bf: an interact mesh hidden at the load is drawn from its registration (its vfunc_3(0) sets IsVisible).</item>
+/// <item>The field chests the server spawns (InteractObject mode 9, MS2InteractActor, scenestategame.cpp:6350-6366): the wooden
+/// (11000004, interaction_chestA_01) and the rare (14000xxx, interaction_chestA_02) chest each get an actor under the field's
+/// "Characters" at the add's position, drawn and playing Idle_A at state 1, Opened_A at state 0, hidden at state 2; a re-add of
+/// the same name replaces the actor, and the remove frees it.</item>
 /// </list>
 /// Events only: nothing runs per frame. Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1.
 /// </summary>
@@ -47,6 +51,7 @@ public partial class InteractDrawsCheck : Node
     readonly List<string> fails = new();
     FieldBuilder fb;
     FieldNpcs fnpcs;
+    Node3D people;
     LiveInteractObjects live;
     FieldInteractDraws draws;
     ModelBuilder builder;
@@ -66,7 +71,7 @@ public partial class InteractDrawsCheck : Node
         fb = new FieldBuilder(packs, AssetIndex.For(packs), builder);
         foreach (var _ in fb.BuildSteps(map)) { }
         AddChild(fb.World);
-        var people = new Node3D { Name = "Characters" };
+        people = new Node3D { Name = "Characters" };
         AddChild(people);
         fnpcs = new FieldNpcs(packs, AssetIndex.For(packs), builder);
         fnpcs.PlaceActors(people, map);
@@ -74,6 +79,7 @@ public partial class InteractDrawsCheck : Node
         AddChild(draws.Fader);
         live = new LiveInteractObjects(new Host { Draws = draws }, InteractObjectTable.Shared(packs));
         live.Attach(map.Entities);
+        draws.SpawnWith(fnpcs, people);
         draws.Bind(live, fnpcs.InteractActors);
     }
 
@@ -86,6 +92,7 @@ public partial class InteractDrawsCheck : Node
         foreach (var (name, check) in new (string, Action)[]
                  {
                      ("drawn apart", CheckDrawnApart), ("no twin collision", CheckNoTwinCollision), ("collision", CheckCollisionSwap), ("fade", CheckFade), ("hidden at the load", CheckHiddenAtLoad),
+                     ("spawned chests", CheckSpawnedChests),
                  })
         {
             try { check(); }
@@ -324,6 +331,53 @@ public partial class InteractDrawsCheck : Node
             b.State(o, 1);
             if (b.Draws.Shown(o.Entity) != true) fails.Add($"{o.Name}: state 1 not drawn");
             if (twin && b.Draws.ShownReactable(o.Entity) != true) fails.Add($"{o.Name}: state 1 does not draw its reactable model");
+        }
+    }
+
+    /// <summary>The field chests' adds as the server sends them (the retail adds' fields: EventCreate_# names, state 1, kind 1,
+    /// MS2InteractActor with the chest's animation file, Opened_A and Idle_A, scale 1).</summary>
+    void CheckSpawnedChests()
+    {
+        foreach (var (row, anim, at) in new[] { (11000004, "interaction_chestA_01", new System.Numerics.Vector3(1650, -1350, 600)), (14000015, "interaction_chestA_02", new System.Numerics.Vector3(-450, 300, 600)) })
+        {
+            string name = "EventCreate_" + row;
+            InteractObjectMessage Add() => new()
+            {
+                Mode = InteractObjectMessage.ModeAdd, Name = name, State = 1, Kind = InteractObjectMessage.KindMesh, RowId = row,
+                Position = at, Rotation = new System.Numerics.Vector3(0, 0, 90), Model = "MS2InteractActor", Anim = anim,
+                AssetA = "Opened_A", AssetB = "Idle_A", Scale = 1,
+            };
+            int before = draws.SpawnedActors;
+            live.Apply(Add());
+            var o = live.ByName(name);
+            var actor = draws.Actor(o);
+            string what = $"{anim} ({row})";
+            if (o == null) { fails.Add($"{what}: the add made no object"); continue; }
+            if (actor == null) { fails.Add($"{what}: no actor drawn for the spawned chest"); continue; }
+            if (actor.Root.GetParent() != people) fails.Add($"{what}: its actor is not under the field's Characters");
+            var want = FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(at.X, at.Y, at.Z));
+            if (actor.Root.GlobalPosition.DistanceTo(want) > 1) fails.Add($"{what}: drawn at {actor.Root.GlobalPosition}, the add puts it at {want}");
+            if (draws.SpawnedActors != before + 1) fails.Add($"{what}: {draws.SpawnedActors} spawned actors after the add, want {before + 1}");
+            void Want(string step, bool? drawn, string sequence)
+            {
+                if (draws.Drawn(o) != drawn) fails.Add($"{what} {step}: drawn {draws.Drawn(o)?.ToString() ?? "null"}, want {drawn}");
+                if (sequence != null && actor.Sequence != sequence) fails.Add($"{what} {step}: plays {actor.Sequence ?? "nothing"}, want {sequence}");
+            }
+            Want("at the add (state 1)", true, "Idle_A");
+            GD.Print($"interact draws check: spawned {what} drawn under Characters at {actor.Root.GlobalPosition}, box at state 1 {draws.Box(o) != null}, through states 0, 2, the re-add and the remove");
+            State(o, 0); Want("opened (state 0)", true, "Opened_A");
+            State(o, 2); Want("hidden (state 2)", false, null);
+            // the server's next cycle may add a chest of a name still listed: the new object takes the actor's place
+            live.Apply(Add());
+            var again = live.ByName(name);
+            var second = draws.Actor(again);
+            if (again == o || second == null || second == actor) fails.Add($"{what}: the re-add drew no new actor");
+            else if (!actor.Root.IsQueuedForDeletion()) fails.Add($"{what}: the replaced chest's actor stays drawn");
+            if (draws.SpawnedActors != before + 1) fails.Add($"{what}: {draws.SpawnedActors} spawned actors after the re-add, want {before + 1}");
+            live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeRemove, Name = name });
+            if (second != null && !second.Root.IsQueuedForDeletion()) fails.Add($"{what}: the removed chest's actor is not freed");
+            if (draws.SpawnedActors != before) fails.Add($"{what}: {draws.SpawnedActors} spawned actors after the remove, want {before}");
+            if (draws.Box(again) != null) fails.Add($"{what}: the removed chest keeps its box");
         }
     }
 
