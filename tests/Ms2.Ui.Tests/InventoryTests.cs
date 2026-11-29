@@ -152,7 +152,6 @@ public partial class InventoryTests
         Packs();
         var (h, c, _) = Load();
         bool Enabled(string n) => Rt.ToBoolean(h.Get(h.Child(n), "enabled"));
-        c.LockOrBreakDialogExists = () => true;
         c.UpdateButtonState();
         Assert.That((c.ButtonMode, Enabled("m_itemBreak"), Enabled("m_itemLock")), Is.EqualTo((0, true, true)));
         bool lockOpen = true;
@@ -173,30 +172,75 @@ public partial class InventoryTests
     }
 
     [Test]
-    public void ButtonStateIsNotPushedWhileNoLockOrBreakDialogExists()
+    public void AutoLootButtonIsEnabledOnTheFirstOpenFromTheLevel()
     {
-        // UpdateButtonState (uiinventorydialog.cpp:1152): lock, break and both extraction dialogs null = return before the push
+        // UpdateButtonState (@0x141999f60) pushes bAutoPickup = level >= 1 whatever dialogs this HUD has made so far: the client
+        // registers the lock, break and extraction dialogs at start (CUIService::CreateAllDialogs), so its early return never
+        // fires. Before: a first open with no lock or break controller left the movie's default, m_itemOption (the auto-loot
+        // button the tutorial's guide asks for) disabled.
         Packs();
-        var (h, c, _) = Load();
-        bool Enabled(string n) => Rt.ToBoolean(h.Get(h.Child(n), "enabled"));
-        h.Set(h.Child("m_itemLock"), "enabled", true);
-        c.LockDialogOpen = () => true;
+        bool Enabled(UiHost h, string n) => Rt.ToBoolean(h.Get(h.Child(n), "enabled"));
+        var model = NewModel();
+        model.Player.Level = 1;
+        var (h, c, _) = Load(model);
+        Assert.That(Enabled(h, "m_itemOption"), Is.True, "level 1: the auto-loot button works on the first open");
+        Assert.That(Enabled(h, "m_itemBreak") && Enabled(h, "m_itemLock") && Enabled(h, "m_unlimitedEnchant"), Is.True);
+        model.Player.Level = 0;
         c.UpdateButtonState();
-        Assert.That(Enabled("m_itemBreak"), Is.True, "nothing pushed: the open test is not even reached");
-        Assert.That(c.ButtonMode, Is.Zero);
-        c.LockOrBreakDialogExists = () => true;
+        Assert.That(Enabled(h, "m_itemOption"), Is.False, "level 0: bAutoPickup 0");
+        model.Player.Level = 1;
         c.UpdateButtonState();
-        Assert.That((c.ButtonMode, Enabled("m_itemBreak")), Is.EqualTo((3, false)));
+        Assert.That(Enabled(h, "m_itemOption"), Is.True);
     }
 
     [Test]
-    public void TheDonationDialogAloneDoesNotCountAsAnExistingLockOrBreakDialog()
+    public void GuideArrowTargetsResolveToTheirOwnSideButtons()
     {
-        // UpdateButtonState tests 0x4f08, 0x4e8d and the extraction dialogs, not the donation dialog 0x4e8e (uiinventorydialog.cpp:1152)
-        Assert.That(InventoryController.LockOrBreakExists(null, null), Is.False);
-        Assert.That(InventoryController.LockOrBreakExists(null, new ItemBreakDialogController(true)), Is.False, "donation only");
-        Assert.That(InventoryController.LockOrBreakExists(null, new ItemBreakDialogController(false)), Is.True);
-        Assert.That(InventoryController.LockOrBreakExists(new ItemLockDialogController(), null), Is.True);
+        // the guide's InventoryDialog targets (GetElementPathPosition @0x14195f870: the movie root's place + the child's place + half the
+        // child's width): every side button resolves to its own shown control, and the auto-loot step's child (m_itemOption) lands on
+        // that button's place, not on the one below it (m_unlimitedEnchant)
+        Packs();
+        var model = NewModel();
+        model.Player.Level = 1;
+        var (h, c, _) = Load(model);
+        var root = Ms2.Ui.Guide.GuideControllerDialog.Of(c).Root;
+        Assert.That(root, Is.Not.Null);
+        var (rx, ry, _) = root.Position;
+        var shown = new Dictionary<string, (double X, double Y)>();
+        foreach (var name in new[] { "m_itemEnchant", "m_itemRemakeOption", "m_itemSocketAndGem", "m_itemMerge", "m_itemBreak", "m_itemLock",
+                                     "m_openBank", "m_itemEnchantTransform", "m_slotExpand", "m_range", "m_itemOption", "m_unlimitedEnchant" })
+        {
+            var node = root.Child(name);
+            Assert.That(node, Is.Not.Null, name + " is a child the guide can name");
+            if (!node.Visible) continue;
+            var (x, y, _) = node.Position;
+            double wx = rx + x + node.WidthCeil / 2, wy = ry + y;
+            shown[name] = (wx, wy);
+            Assert.That(h.Get(h.Child(name), "y"), Is.EqualTo((object)y).Within(0.01), name + " is the node the movie holds");
+        }
+        Assert.That(shown.ContainsKey("m_itemOption"), "the auto-loot button is shown at level 1");
+        Assert.That(shown.ContainsKey("m_unlimitedEnchant"), "the limit break button is shown");
+        Assert.That(shown["m_unlimitedEnchant"].Y - shown["m_itemOption"].Y, Is.GreaterThan(30), "the next row is its own control");
+        Assert.That(shown.Values.Select(v => (v.X, v.Y)).Distinct().Count(), Is.EqualTo(shown.Count), "no two buttons share a target");
+    }
+
+    [Test]
+    public void AutoLootButtonOpensTheAutoLootSettingsWhenClicked()
+    {
+        // a real click on the enabled button reaches onClickItemOption (uiinventorydialog.cpp:858-866): UIItemGetOptionDialog, mode 1
+        Packs();
+        var model = NewModel();
+        model.Player.Level = 1;
+        var (h, c, _) = Load(model);
+        var opened = new List<(int Id, int Mode)>();
+        c.OpenDialogMode += (id, mode) => opened.Add((id, mode));
+        var button = h.Child("m_itemOption");
+        var pt = h.Invoke(button, "localToGlobal", h.RT.Construct(h.RT.GetClass("flash.geom.Point"),
+            new object[] { Rt.ToNumber(h.Get(button, "width")) / 2, Rt.ToNumber(h.Get(button, "height")) / 2 }));
+        int x = (int)Rt.ToNumber(h.Get(pt, "x")), y = (int)Rt.ToNumber(h.Get(pt, "y"));
+        h.Player.MouseMove(x, y); h.Player.Click(x, y);
+        for (int i = 0; i < 3; i++) { h.Player.Tick(); c.Process(); }
+        Assert.That(opened, Is.EqualTo(new[] { (ItemGetOptionDialogController.UiId, 1) }));
     }
 
     [Test]
@@ -206,7 +250,6 @@ public partial class InventoryTests
         Packs();
         var (h, c, _) = Load();
         bool Enabled(string n) => Rt.ToBoolean(h.Get(h.Child(n), "enabled"));
-        c.LockOrBreakDialogExists = () => true;
         c.LockDialogOpen = () => true;
         c.ItemDialogChanged();
         Assert.That((c.ButtonMode, Enabled("m_itemBreak")), Is.EqualTo((3, false)));

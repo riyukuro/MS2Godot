@@ -80,7 +80,7 @@ public partial class HudScene : Node, IUiStageHost
     int sysmenuShot = -1;                   // --uigen-sysmenu STATE: the shot opens the system menu with Esc; 1 shows the channel combo, 2 opens its list
     string openShot;                        // --uigen-open inventory|myinfo|levelupguide|gamedictionary[:tab:text]|achieve|chatscroll: the shot opens that window, as I, P or Y does
     string guideShot;                       // --uigen-guide summary:TEXTID|tip:TEXTID|tutorial:TEXTID: the guide pane shows that text
-    int arrowShot;                          // --uigen-arrow 170|200|60540|210|10012052: the shot points that table arrow (the rows' event ids)
+    int arrowShot;                          // --uigen-arrow 170|200|60540|210|10011|10012052: the shot points that table arrow (the rows' event ids)
     string dragShot;                        // --uigen-drag FROM>TO: both windows open, then a mouse drag from one slot binding to another (FROM "worn": the first worn equip slot)
     Vector2 dragFrom, dragTo;
     static DungeonRooms dungeonRooms;
@@ -4061,7 +4061,6 @@ public partial class HudScene : Node, IUiStageHost
         c.RecallGuild = item => Ms2Godot.Net.LiveSession.Instance?.RecallGuild(item.Uid) ?? false;   // RecallGuild @0x140d226b0
         c.CallAirTaxi = () => { if (!WorldMapOpen) OpenWorldMap(); };   // CallAirTaxi @0x140d24e10: the world map 0x4e42 opens when closed
         c.LockSlotDropped = (uid, mine) => itemLock?.DroppedOnInventory(uid, mine);
-        c.LockOrBreakDialogExists = () => InventoryController.LockOrBreakExists(itemLock, itemBreak);   // the controllers stay set after a close
         c.LockDialogOpen = () => ItemLockOpen;                       // UpdateButtonState: pLock->vfunc_55() == 0
         c.BreakDialogOpen = () => ItemBreakOpen && itemBreak.Id == ItemBreakDialogController.UiId;
         c.DonationDialogOpen = () => ItemBreakOpen && itemBreak.Id == ItemBreakDialogController.DonationUiId;
@@ -4846,6 +4845,9 @@ public partial class HudScene : Node, IUiStageHost
                     new[] { "InventoryDialog", "MyInfoDialog" }, "inventoryItemID", 15000224),
                 10012052 => new(10012052, new(-4, 0, 0), 2, 2, 10012053, 0, "MainPlayerInfo", -1, Array.Empty<string>(),
                     Array.Empty<string>(), "myInfoSkillID", 10900031),
+                // the item auto-loot lesson (guide_Common.xml event 10011): the inventory's auto-loot button
+                10011 => new(202, new(-73, 25, 0), 0, 1, 10011, 0, "InventoryDialog", -1, new[] { "m_itemOption" },
+                    new[] { "InventoryDialog" }, "", 0),
                 _ => null,
             };
             if (a != null)
@@ -4861,6 +4863,12 @@ public partial class HudScene : Node, IUiStageHost
                     OfflineInventory();
                     offlineBook.Apply(new Ms2.Net.Packets.ItemMessage.LoadTab(kinds.TabOf(15000224),
                         new[] { new Ms2.Net.Packets.EquipItem { Id = 15000224, Uid = 5001, InventorySlot = 1, Amount = 1 } }));
+                    OpenInventory();
+                }
+                // the auto-loot lesson's scene: a level 1 character with the inventory open
+                if (arrowShot == 10011)
+                {
+                    hudModel.Player.Level = 1;
                     OpenInventory();
                 }
                 // the skill lesson's scene: the lesson's skill sits in the current quick slot page's first slot
