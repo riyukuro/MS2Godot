@@ -69,6 +69,21 @@ public class RainDropsTests
     }
 
     [Test]
+    public void ACellKeepsItsFirstCubeSoALaterPhysXCubeThereRaisesNothing()
+    {
+        // FUN_1410c1330 returns no cube when the cell key is already in the map: the first entity of a cell wins
+        var h = RainCubeHeights.Build(new[]
+        {
+            Cube(150, 300, 450, physX: false), Cube(160, 310, 460),   // cell (1, 2, 3): the first has no GeneratePhysX
+            Cube(150, 300, 0),                                         // cell (1, 2, 0): raises the column to 0
+            Cube(0, 0, 300), Cube(10, 10, 310, physX: false),          // cell (0, 0, 2): the first raises it
+        });
+        Assert.That(h.GetHeight(1, 2), Is.EqualTo(0));
+        Assert.That(h.GetHeight(0, 0), Is.EqualTo(2));
+        Assert.That(h.Count, Is.EqualTo(2));
+    }
+
+    [Test]
     public void TheCellTruncatesTowardZeroAndTheKeyKeepsEightBitsAnAxis()
     {
         // FUN_1408a1430: (int)(p / 150.0f), so -149 is cell 0 and -151 cell -1; the height key wraps every 256 cells

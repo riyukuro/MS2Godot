@@ -36,20 +36,25 @@ public sealed class RainCubeHeights
     /// <summary>The cell key of a cube point (MakeCellKey, ugcmapdata_1.cpp:113; FUN_1408a03c0): x, y and z, 8 bits each.</summary>
     public static int CellKey(int x, int y, int z) => (x & 0xff) + ((y & 0xff) << 8) + ((z & 0xff) << 16);
 
-    /// <summary>Whether a map entity raises its column: an MS2CubeProp that is not an MS2SalePost, with GeneratePhysX
-    /// set (FUN_1410cf160 and FUN_1408a1640).</summary>
-    public static bool RaisesColumn(FieldEntity e) =>
-        !e.HasMixin("MS2SalePost") && e.HasMixin("MS2CubeProp") && e.Bool("GeneratePhysX");
+    /// <summary>Whether a map entity makes a cube: an MS2CubeProp that is not an MS2SalePost (FUN_1410cf160).</summary>
+    public static bool MakesCube(FieldEntity e) => !e.HasMixin("MS2SalePost") && e.HasMixin("MS2CubeProp");
 
-    /// <summary>The heights of a map's entities.</summary>
+    /// <summary>Whether a map entity's cube raises its column: a cube with GeneratePhysX set (FUN_1408a1640).</summary>
+    public static bool RaisesColumn(FieldEntity e) => MakesCube(e) && e.Bool("GeneratePhysX");
+
+    /// <summary>The heights of a map's entities. A cell keeps the first entity's cube: FUN_1410c1330
+    /// (cubemapinformationservice_3.cpp:3989) makes no cube when its cell key is taken, so a later cube in that cell
+    /// raises nothing, even with GeneratePhysX when the first one had none.</summary>
     public static RainCubeHeights Build(IEnumerable<FieldEntity> entities)
     {
         var h = new RainCubeHeights();
+        var taken = new HashSet<int>();
         foreach (var e in entities)
         {
-            if (!RaisesColumn(e)) continue;
+            if (!MakesCube(e)) continue;
             var (x, y, z) = Cell(e.Position);
-            h.Add(x, y, z);
+            if (!taken.Add(CellKey(x, y, z))) continue;
+            if (e.Bool("GeneratePhysX")) h.Add(x, y, z);
         }
         return h;
     }
