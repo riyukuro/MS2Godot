@@ -14,6 +14,17 @@ public partial class OptionWindowCheck : Node
 
     void Fail(string what) { failures++; GD.Print("option window: FAIL " + what); }
 
+    public override void _Ready()
+    {
+        // the check saves the option file: without --options-file (a user argument, after "--") it would write the shared
+        // user file, so it quits with 2 instead, as the camera option check does
+        var args = OS.GetCmdlineUserArgs();
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--options-file") return;
+        GD.Print("option window: FAIL no --options-file after \"--\": the check would write the shared user option file");
+        SetProcess(false);
+        GetTree().Quit(2);
+    }
+
     public override void _Process(double delta)
     {
         if (++frames < 5) return;
