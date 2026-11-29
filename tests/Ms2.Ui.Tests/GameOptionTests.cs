@@ -380,6 +380,105 @@ public class GameOptionTests
         }
     }
 
+    /// <summary>GitHub issue #25: the common actions in the real options movie ask for the client's UI sounds. Every CLIK
+    /// Button (the check box, the drop-down, the tab buttons, the push buttons) sends its sound map's name from setState
+    /// through MS2DataModel.playSound, NotifySwfEntity::playSound (notifyswfentity.cpp:60) to PlaySystemSound; the dialog's
+    /// close plays UIDialog's m_d0 "dialog_close" (uidialog.cpp:382). Before, the playSound static did nothing and the
+    /// dialog's close played nothing. Each name is a systemsound.xml row; with the sound bank, each plays in the UISound
+    /// category (the UI sound option's volume).</summary>
+    [Test]
+    public void CommonActionsRequestTheClientsUiSounds()
+    {
+        var got = new List<string>();
+        UiSound.Requested = (n, a) => got.Add(a.Length == 0 ? n : n + "|" + a);
+        try
+        {
+            var (h, host) = Load(6);
+            var p = h.Player;
+            object Get(object o, string n) => p.RT.GetProperty(o, Name.Public(n));
+            List<string> Do(string what, Action act)
+            {
+                got.Clear();
+                act();
+                for (int i = 0; i < 5; i++) p.Tick();
+                TestContext.WriteLine($"{what}: [{string.Join(", ", got)}]");
+                return new List<string>(got);
+            }
+            (double X, double Y) Centre(object o)
+            {
+                Assert.That(o, Is.InstanceOf<AsDisplayObject>());
+                var r = p.Call(o, "getBounds", p.Stage);
+                return (Rt.ToNumber(Get(r, "x")) + Rt.ToNumber(Get(r, "width")) / 2, Rt.ToNumber(Get(r, "y")) + Rt.ToNumber(Get(r, "height")) / 2);
+            }
+            void ClickOn(object o) { var (x, y) = Centre(o); p.Click(x, y); }
+            // the client's ids: the sound map of the button under the mouse (CLIK Button's playSound sends _soundMap[state],
+            // which set_soundClick / set_soundOver fill with getSoundId of the inspectable), and UIDialog's m_c8 / m_d0
+            // (uidialog.cpp:203-204)
+            string SoundOf(object o, string state)
+            {
+                var (x, y) = Centre(o);
+                for (AsDisplayObject t = p.MouseTarget(x, y); t != null; t = t.Parent)
+                {
+                    object raw;
+                    try { raw = Get(t, state); } catch (AsThrow) { continue; }   // not a Button
+                    return Rt.ToString(p.Call(t, "getSoundId", raw));          // set_soundClick / set_soundOver's map entry
+                }
+                Assert.Fail("no button under " + Get(o, "name"));
+                return null;
+            }
+            string ClickId(object o) => SoundOf(o, "soundClick");
+            var vsync = h.Invoke(h.Entity, "getTabChild", "m_vsync", -1);
+            var combo = h.Invoke(h.Entity, "getTabChild", "m_resolution", -1);
+            var bar = Get(h.Entity, "m_option") as AsContainer;
+            Assert.That(bar, Is.Not.Null, "m_option");
+            var tabButton = bar.Children[bar.Children.Count - 1];
+            string checkClick = ClickId(vsync), checkOver = SoundOf(vsync, "soundOver"), comboClick = ClickId(combo), tabClick = ClickId(tabButton);
+            var check = Do("check box", () => ClickOn(vsync));
+            var open = Do("combo open", () => ClickOn(combo));
+            Do("combo close", () => ClickOn(combo));
+            var tab = Do("tab", () => ClickOn(tabButton));
+            Assert.That(host.Dialog.Tab, Is.Not.EqualTo(6), "the tab click changed the page");
+            Assert.That(check, Does.Contain(checkClick).And.Contain("button_click"), "check box");
+            Assert.That(open, Does.Contain(comboClick).And.Contain("button_click"), "combo open");
+            Assert.That(tab, Does.Contain(tabClick).And.Contain("button_click"), "tab");
+            Assert.That(check, Does.Contain(checkOver).And.Contain("button_over"), "the check box's roll over");
+
+            // a fresh dialog, nothing changed: its open sound, then the close button's click and the dialog's close sound
+            got.Clear();
+            var (h2, host2) = Load(0);
+            var opened = new List<string>(got);
+            TestContext.WriteLine($"open: [{string.Join(", ", opened)}]");
+            h = h2; p = h2.Player;
+            var closeButton = Get(h2.Entity, "m_close");
+            string closeClick = ClickId(closeButton);
+            var close = Do("close button", () => ClickOn(closeButton));
+            Assert.That(host2.Log, Does.Contain("close"), "the close button closed the dialog");
+            Assert.That(opened, Does.Contain(UiController.OpenSound), "the dialog's open sound (uidialog.cpp:587)");
+            Assert.That(close, Does.Contain(closeClick).And.Contain("button_click"), "the close button's click");
+            Assert.That(close[^1], Is.EqualTo(UiController.CloseSound), "the dialog's close sound (uidialog.cpp:382)");
+
+            // the click and the dialog's sounds are systemsound.xml rows with a sound (PlaySystemSound finds them; a name
+            // with no row or no sound, as button_over, is silent in the client too); with the sound bank each plays in the
+            // UISound category, the one the UI sound option's step sets (SoundVolumes)
+            var table = Ms2.Audio.SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
+            var soundDir = Path.Combine(Environment.GetEnvironmentVariable("MS2_DATA")!, "Sound");
+            var library = File.Exists(Path.Combine(soundDir, "MS2Sound.fev")) ? Ms2.Audio.SoundLibrary.Shared(soundDir) : null;
+            foreach (var id in check.Concat(open).Concat(tab).Concat(opened).Concat(close).Distinct())
+            {
+                var path = table.Resolve(id);
+                TestContext.WriteLine($"{id}: row {(table.Find(id) != null)} sound {path ?? "none"}");
+                if (path == null && id is not ("button_click" or UiController.OpenSound or UiController.CloseSound)) continue;   // the client's table plays nothing for it either
+                Assert.That(path, Is.Not.Null, $"{id}: a systemsound.xml row with a sound");
+                if (library == null) continue;
+                var clip = library.ResolveEvent(path);
+                Assert.That(clip, Is.Not.Null, $"{id}: {path} is a bank event");
+                TestContext.WriteLine($"{id}: {path} category {clip.Category}");
+                Assert.That(clip.Category, Is.EqualTo(Ms2.Audio.SoundCategories.UiSound), $"{id}: the UISound category");
+            }
+        }
+        finally { UiSound.Requested = null; }
+    }
+
     static AsDisplayObject FindNamed(Player p, AsDisplayObject o, string name)
     {
         if (p.RT.GetProperty(o, Name.Public("name")) as string == name) return o;

@@ -83,6 +83,51 @@ public class SystemSoundSweepTests
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(80)));
     }
 
+    /// <summary>The UI keeps an event's clips (<see cref="SoundLibrary.ResolveEventClips"/>) and picks one per click: over every
+    /// row's event, clip i is the clip <see cref="SoundLibrary.ResolveEvent"/> gives when its pick is wave i (name, volume,
+    /// loop, category, event), and the count is the event's wave count.</summary>
+    [TestCase("MS2_DATA", 0)]
+    [TestCase("MS2_GMS2_DATA", 2)]
+    public void TheKeptClipsAreTheClipsResolveEventPicks(string variable, int voice)
+    {
+        var d = Environment.GetEnvironmentVariable(variable);
+        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var soundDir = Path.Combine(d, "Sound");
+        if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {variable}");
+        using var packs = new PackSet(d);
+        var table = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
+        var lib = new SoundLibrary(soundDir, AudioData.IsKr(packs) ? voice : 2);
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, _) in table.Rows)
+            foreach (int gender in new[] { 0, 1 })
+                if (table.Resolve(key, gender) is { } path) paths.Add(path);
+        int events = 0, clips = 0, multi = 0;
+        foreach (var path in paths)
+        {
+            var kept = lib.ResolveEventClips(path);
+            if (kept == null) { Assert.That(lib.ResolveEvent(path), Is.Null, path); continue; }
+            events++;
+            if (kept.Length > 1) multi++;
+            for (int i = 0; i < kept.Length; i++)
+            {
+                var one = lib.ResolveEvent(path, new Pick(i));
+                if (one == null) { Assert.That(kept[i], Is.Null, $"{path} wave {i}"); continue; }
+                clips++;
+                Assert.That(kept[i], Is.Not.Null, $"{path} wave {i}");
+                Assert.That((kept[i].Name, kept[i].Volume, kept[i].Loops, kept[i].Category, kept[i].Event),
+                    Is.EqualTo((one.Name, one.Volume, one.Loops, one.Category, one.Event)), $"{path} wave {i}");
+            }
+        }
+        TestContext.Progress.WriteLine($"{variable}: {paths.Count} row events, {events} resolved, {multi} with more than one wave, {clips} clips");
+        Assert.That(events, Is.GreaterThan(0));
+    }
+
+    /// <summary>A random source whose every pick is <see cref="i"/>.</summary>
+    sealed class Pick(int i) : Random
+    {
+        public override int Next(int maxValue) => i;
+    }
+
     [TestCase("MS2_DATA", 0)]
     [TestCase("MS2_GMS2_DATA", 2)]
     public void TheBagFullSoundIsTheJobsVoiceOfEachGender(string variable, int voice)
