@@ -2651,11 +2651,12 @@ public partial class HudTests
         t.AddDescriptions(System.Xml.Linq.XDocument.Parse(@"<ms2><quest questID=""1"" name=""First"" /></ms2>"));
         var state = new ChangingQuests();
         state.Set(new(1, 1, 10, 0, 1, false, false, new long[] { 0 }));
-        var c = new QuestGuideController { Table = t, State = state };
+        long clock = 0;
+        var c = new QuestGuideController { Table = t, State = state, Clock = () => clock };
         var h = Load(c, m);
         c.Tick();
         long used = Alloc.Least(() => { for (int i = 0; i < 400; i++) c.Tick(); });
-        Assert.That(used, Is.EqualTo(0), "bytes over 400 frames with empty queues");
+        Assert.That(used, Is.EqualTo(0), "bytes over 400 frames with empty queues and no navigation due");
 
         // a mode 3 progress packet: one UpdateQuestEntity (the entity's data and updateEntity in the movie)
         long n = 0;
@@ -2668,6 +2669,185 @@ public partial class HudTests
         TestContext.Out.WriteLine($"quest guide: empty tick {used} B / 400 frames; mode 3 refresh {refresh} B each, {sw.Elapsed.TotalMilliseconds / 250:F3} ms each (5 windows of 50)");
         // measured 129992 B on both data sets: the entity data and the movie's updateEntity redraw
         Assert.That(refresh, Is.LessThan(192 * 1024), "bytes for one progress refresh");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void QuestGuideShowsTheNavigatorOfItsQuests()
+    {
+        // GitHub issue #57. SetQuestNavigationState (uiquesteventlistener.cpp:883): with feature 0x77 an entity gets navi (the
+        // quest's useNavi: the arrow, the distance and the trace button) and tracing (the navigator's selected quest: the top
+        // slot); onTrace (:467) selects or clears the quest and moves the entity (setTracingEntity); every 240 ms vfunc_15
+        // (:452) calls the movie's updateNavigation, which asks m_funcGetNavigation (GetNavigation, :1287) for each arrow
+        var m = Model();
+        var t = new Ms2.Quest.QuestTable("KR", _ => true) { Common = k => k switch
+        {
+            "s_quest_name_with_level" => "{0} (Lv. {1})",
+            "s_quest_navigation_none" => "none-text",
+            _ => "",
+        } };
+        t.AddQuests(System.Xml.Linq.XDocument.Parse(@"<ms2>
+            <quest id=""1""><basic questType=""0"" standardLevel=""3"" useNavi=""1"" /><condition type=""npc"" code=""7"" value=""1"" /></quest>
+            <quest id=""2""><basic questType=""1"" standardLevel=""4"" useNavi=""1"" /><condition type=""npc"" code=""7"" value=""2"" /></quest>
+            <quest id=""3""><basic questType=""1"" standardLevel=""5"" /><condition type=""npc"" code=""7"" value=""1"" /></quest></ms2>"));
+        t.BuildIndexes();
+        t.AddDescriptions(System.Xml.Linq.XDocument.Parse(@"<ms2>
+            <quest questID=""1"" name=""First"" /><quest questID=""2"" name=""Second"" /><quest questID=""3"" name=""Third"" /></ms2>"));
+        static Ms2.Quest.QuestRecord Q(int id) => new(id, 1, id * 10, 0, 1, false, false, new long[] { 0 });
+        var state = new ChangingQuests();
+        state.Set(Q(1));
+        state.Set(Q(2));
+        state.Set(Q(3));
+        int selected = 1, traces = 0;
+        long clock = 1000;
+        var c = new QuestGuideController
+        {
+            Table = t, State = state, Clock = () => clock,
+            IsTraced = id => id == selected,
+            SelectTraced = id => selected = id,
+            CameraHAngle = () => 45f,
+            // quest 1 traced 30 degrees off, 2 in another field (the portal) at 60, any other cannot be navigated
+            TraceQuest = r =>
+            {
+                traces++;
+                if (r.QuestId == 1) { r.BeamYawDeg = 30; r.DistanceText = "12m"; return 0; }
+                if (r.QuestId == 2) { r.BeamYawDeg = 60; r.DistanceText = "34m"; return 0; }
+                return 1;
+            },
+        };
+        var h = Load(c, m);
+        Assert.That(h.RT.Errors, Is.Empty);
+        var top = (AsContainer)h.Get(h.Entity, "m_topContainer");
+        var list = (AsContainer)h.Get(h.Entity, "m_dragContainer");
+        // getEntityByMovie (m.instance.getChildAt(0)); the dialog's own helpers and m_entities are private to the movie
+        object EntityOf(object movie) => h.Invoke(h.Get(movie, "instance"), "getChildAt", 0);
+        uint IdOf(object e) => Rt.IsNullish(e) ? 0 : Rt.ToUint32(h.Get(h.Get(e, "m_data"), "id"));
+        object Entity(int id)
+        {
+            foreach (var movie in top.Children.Concat(list.Children))
+                if (EntityOf(movie) is { } e && IdOf(e) == id) return e;
+            return null;
+        }
+        uint TopId() => top.Children.Count > 0 ? IdOf(EntityOf(top.Children[0])) : 0;
+        bool Shown(int id, string member) => Rt.ToBoolean(h.Get(h.Get(Entity(id), member), "visible"));
+        object Navi(int id) => h.Get(Entity(id), "m_navi");
+        double Rotation(int id) => Rt.ToNumber(h.Get(h.Get(Navi(id), "arrow"), "rotation"));
+        string Distance(int id) => (h.Get(Navi(id), "distance") as AsTextField)?.Text;
+
+        // the load: the selected quest sits in the top slot, the navi quests show the arrow and the trace button
+        Assert.That(TopId(), Is.EqualTo(1u), "the navigator's quest in the top slot");
+        Assert.That(top.Children.Count, Is.EqualTo(1));
+        Assert.That(Shown(1, "m_navi") && Shown(1, "m_trace"), Is.True);
+        Assert.That(Rt.ToBoolean(h.Get(h.Get(Entity(1), "m_trace"), "selected")), Is.True, "the trace button of the traced quest is down");
+        Assert.That(Shown(2, "m_navi") && Shown(2, "m_trace"), Is.True);
+        Assert.That(Rt.ToBoolean(h.Get(h.Get(Entity(2), "m_trace"), "selected")), Is.False);
+        Assert.That(Shown(3, "m_navi") || Shown(3, "m_trace"), Is.False, "a quest without useNavi has neither");
+        Assert.That(AllTexts(list), Has.Some.Contains("Second (Lv. 4)"));
+
+        // the first frame runs updateNavigation: rotation = -(yaw + the camera hangle), the distance text
+        c.Tick();
+        Assert.That(traces, Is.EqualTo(2), "one trace per navi entity");
+        Assert.That(Rotation(1), Is.EqualTo(-75).Within(0.01));
+        Assert.That(Distance(1), Is.EqualTo("12m"));
+        Assert.That(Rotation(2), Is.EqualTo(-105).Within(0.01));
+        Assert.That(Distance(2), Is.EqualTo("34m"));
+        Assert.That(Rt.ToString(h.Get(h.Get(Navi(1), "arrow"), "currentLabel")), Is.EqualTo("arrow"));
+        // m_navigationTick.Check(0xf0): not again before 240 ms
+        clock += 239;
+        c.Tick();
+        Assert.That(traces, Is.EqualTo(2));
+        clock += 1;
+        c.Tick();
+        Assert.That(traces, Is.EqualTo(4));
+
+        // GetNavigation itself: a quest that cannot be navigated gives tracing 0, rotation 0 and s_quest_navigation_none;
+        // nothing when the navigator has no local player or field
+        var fn = (AsFunction)h.Get(h.Entity, "m_funcGetNavigation");
+        Assert.That(fn, Is.Not.Null, "m_funcGetNavigation is set with feature 0x77");
+        var none = fn.Call(null, new object[] { 3u });
+        Assert.That(Rt.ToNumber(h.Get(none, "tracing")), Is.EqualTo(0));
+        Assert.That(Rt.ToNumber(h.Get(none, "rotation")), Is.EqualTo(0));
+        Assert.That(Rt.ToString(h.Get(none, "distance")), Is.EqualTo("none-text"));
+        var one = fn.Call(null, new object[] { 1u });
+        Assert.That(Rt.ToNumber(h.Get(one, "tracing")), Is.EqualTo(1));
+        Assert.That(Rt.ToNumber(h.Get(one, "rotation")), Is.EqualTo(75).Within(0.01));
+
+        // the trace button of quest 2: onTrace selects it and setTracingEntity swaps the top slot
+        var trace2 = h.Get(Entity(2), "m_trace");
+        h.Set(trace2, "selected", true);
+        h.Invoke(Entity(2), "onTracing", new object[] { null });
+        Assert.That(selected, Is.EqualTo(2), "onTrace selects the quest in the navigator");
+        Assert.That(TopId(), Is.EqualTo(2u), "the traced quest moves to the top slot");
+        Assert.That(top.Children.Count, Is.EqualTo(1));
+        Assert.That(Entity(1), Is.Not.Null, "the old one goes back to the list");
+        // and off again: the selection clears, nothing is in the top slot
+        h.Set(trace2, "selected", false);
+        h.Invoke(Entity(2), "onTracing", new object[] { null });
+        Assert.That(selected, Is.EqualTo(0));
+        Assert.That(TopId(), Is.EqualTo(0u));
+        // off on a quest the navigator does not trace changes nothing
+        c.OnCallback("onTrace", new object[] { 1u, false });
+        Assert.That(selected, Is.EqualTo(0));
+
+        // a rebuild reads the navigator again (a selection made on accept or restored at login)
+        selected = 1;
+        c.QueueRebuild();
+        c.Tick();
+        Assert.That(TopId(), Is.EqualTo(1u));
+        Assert.That(h.RT.Errors, Is.Empty);
+
+        // between navigation ticks the frame allocates nothing
+        long used = Alloc.Least(() => { for (int i = 0; i < 400; i++) c.Tick(); });
+        Assert.That(used, Is.EqualTo(0), "bytes over 400 frames between navigation ticks");
+        // one updateNavigation: two GetNavigation results and the movie's arrows
+        long tick = Alloc.Least(() => { for (int i = 0; i < 20; i++) { clock += 240; c.Tick(); } }) / 20;
+        TestContext.Out.WriteLine($"quest guide navigation: {tick} B per updateNavigation (two navi entities)");
+        Assert.That(tick, Is.LessThan(32 * 1024));
+    }
+
+    [Test]
+    public void QuestGuideNavigationFeatureAndStringsInTheData()
+    {
+        // CFeatureManager's id 0x77 is "QuestNavigation" (featuremanager.cpp:366); GetNavigation's none text is a common string
+        var m = Model();
+        Assert.That(FeatureTable.Names[0x77 - 1], Is.EqualTo("QuestNavigation"));
+        bool on = LobbyFeatures.IsEnabledByName(packs, "QuestNavigation");
+        string none = m.Tables.Common("s_quest_navigation_none");
+        TestContext.WriteLine($"{Environment.GetEnvironmentVariable("MS2_DATA")}: QuestNavigation {(on ? "on" : "off")}; s_quest_navigation_none {none?.Length ?? -1} chars");
+        Assert.That(on, Is.True, "the quest guide shows the navigator on this data set");
+        Assert.That(none, Is.Not.Empty);
+    }
+
+    [Test]
+    public void QuestGuideHasNoNavigatorWithoutTheQuestNavigationFeature()
+    {
+        // OnLoadComplete (:398) and SetQuestNavigationState (:883) with feature 0x77 off: no m_funcGetNavigation, no tick,
+        // navi and tracing 0
+        var m = Model();
+        var t = new Ms2.Quest.QuestTable("KR", _ => true) { Common = k => k == "s_quest_name_with_level" ? "{0} (Lv. {1})" : "" };
+        t.AddQuests(System.Xml.Linq.XDocument.Parse(@"<ms2>
+            <quest id=""1""><basic questType=""0"" standardLevel=""3"" useNavi=""1"" /><condition type=""npc"" code=""7"" value=""1"" /></quest></ms2>"));
+        t.BuildIndexes();
+        t.AddDescriptions(System.Xml.Linq.XDocument.Parse(@"<ms2><quest questID=""1"" name=""First"" /></ms2>"));
+        var state = new ChangingQuests();
+        state.Set(new(1, 1, 10, 0, 1, false, false, new long[] { 0 }));
+        int traces = 0;
+        var c = new QuestGuideController
+        {
+            Table = t, State = state, FeatureOn = id => id != 0x77,
+            IsTraced = id => id == 1,
+            TraceQuest = r => { traces++; return 0; },
+        };
+        var h = Load(c, m);
+        c.Tick();
+        Assert.That(h.Get(h.Entity, "m_funcGetNavigation"), Is.Null);
+        Assert.That(traces, Is.EqualTo(0));
+        var top = (AsContainer)h.Get(h.Entity, "m_topContainer");
+        var list = (AsContainer)h.Get(h.Entity, "m_dragContainer");
+        Assert.That(top.Children, Is.Empty, "no top slot");
+        Assert.That(list.Children, Has.Count.EqualTo(1));
+        var e = h.Invoke(h.Get(list.Children[0], "instance"), "getChildAt", 0);
+        Assert.That(Rt.ToBoolean(h.Get(h.Get(e, "m_navi"), "visible")), Is.False);
         Assert.That(h.RT.Errors, Is.Empty);
     }
 

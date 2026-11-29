@@ -43,6 +43,18 @@ public sealed class QuestGuideController : UiController
     /// unit_1402ab440_constantsblocks.cpp:917-918).</summary>
     public int PageCount = 4, MaxCount = 40;
 
+    /// <summary>GetQuestNavigator()'s IsSelected (@0x140c9a490): the quest the navigator traces.</summary>
+    public Func<int, bool> IsTraced = _ => false;
+    /// <summary>GetQuestNavigator()'s SelectQuest (@0x140c9a420), 0 = none.</summary>
+    public Action<int> SelectTraced = _ => { };
+    /// <summary>GetQuestNavigator()'s TraceQuestTarget (@0x140c9a4c0) of a result naming its quest; null without a local player
+    /// or field data (GetNavigation returns nothing then).</summary>
+    public Func<TraceResult, int?> TraceQuest = _ => null;
+    /// <summary>The field's CFieldDataCli m_fCameraHAngle (FieldData Camera HAngleDeg).</summary>
+    public Func<float> CameraHAngle = () => 45f;
+    /// <summary>The tick in ms m_navigationTick reads.</summary>
+    public Func<long> Clock = () => Environment.TickCount64;
+
     /// <summary>FUN_141275260(id, 1, 1): the system notice of a common string id (AddQuestEntity's 0x5f1, the tracker is full).</summary>
     public Action<int> Notice;
 
@@ -53,10 +65,15 @@ public sealed class QuestGuideController : UiController
     int recommendQuest;     // m_nRecommendQuest
     readonly List<int> addQueue = new(), removeQueue = new();      // m_addQueue, m_removeQueue
     bool recommendDirty, rebuild;      // m_bRecommendDirty, m_bRebuild
+    bool navigation;                   // m_navigation: the movie's updateNavigation, with feature 0x77
+    bool navigationArmed;              // m_navigationTick
+    long navigationLast;
+    readonly TraceResult navigationResult = new();
 
     /// <summary>
     /// OnLoadComplete (uiquesteventlistener.cpp:391): UIDialog's, setMaxEntity(QuestGuidePageCount, QuestGuideMaxCount),
-    /// the saved page (m_pageIndex, none: 0), then BuildAll.
+    /// the saved page (m_pageIndex, none: 0); with feature 0x77 (QuestNavigation) the movie's updateNavigation is kept and
+    /// its m_funcGetNavigation set to <see cref="GetNavigation"/> (:404-408); then BuildAll.
     /// </summary>
     public override void OnLoadComplete()
     {
@@ -64,7 +81,30 @@ public sealed class QuestGuideController : UiController
         Host.Invoke("setMaxEntity", PageCount, MaxCount);
         Host.Set(Host.Entity, "m_pageIndex", 0);
         recommendQuest = 0;
+        navigation = FeatureOn(QuestNavigationFeature);
+        if (navigation) Host.Set(Host.Entity, "m_funcGetNavigation", (Func<object[], object>)GetNavigation);
         BuildAll();
+    }
+
+    /// <summary>CFeatureManager's "QuestNavigation" (featuremanager.cpp:366).</summary>
+    const int QuestNavigationFeature = 0x77;
+
+    /// <summary>
+    /// GetNavigation (@0x141aaf150, uiquesteventlistener.cpp:1287): the movie asks for one listed quest's arrow. Nothing
+    /// without a local player or field data; else TraceQuestTarget of a fresh result with the quest id: anything but 1 gives
+    /// tracing 1, the trace's yaw plus the field's camera angle and its distance text; 1 gives tracing 0, rotation 0 and
+    /// s_quest_navigation_none.
+    /// </summary>
+    object GetNavigation(object[] args)
+    {
+        if (!Loaded || args.Length < 1) return null;
+        var r = navigationResult;
+        r.Clear();
+        r.QuestId = (int)Rt.ToUint32(args[0]);
+        if (TraceQuest(r) is not int rc) return null;
+        if (rc != 1)
+            return Host.Obj(("tracing", 1), ("rotation", (float)(r.BeamYawDeg + CameraHAngle())), ("distance", r.DistanceText ?? ""));
+        return Host.Obj(("tracing", 0), ("rotation", 0f), ("distance", Table.Common("s_quest_navigation_none") ?? ""));
     }
 
     /// <summary>vfunc_43 (uiquesteventlistener.cpp:381): UIDialog's, then ApplyAlignment (:1073) with CAlignmentInfo(6, 0, 330):
@@ -166,8 +206,9 @@ public sealed class QuestGuideController : UiController
 
     /// <summary>
     /// vfunc_15 (@0x141aaa450), each frame in the game scene (sub scene 0x620001d) with the movie up: the removals, the
-    /// recommendation, the additions, then a queued rebuild. RefreshRecommendedQuest is not ported (no recommended quest is
-    /// picked here, see <see cref="RecommendedQuest"/>): the dirty flag is only cleared.
+    /// recommendation, the additions, a queued rebuild, then every 240 ms (m_navigationTick.Check(0xf0)) the movie's
+    /// updateNavigation. RefreshRecommendedQuest is not ported (no recommended quest is picked here, see
+    /// <see cref="RecommendedQuest"/>): the dirty flag is only cleared.
     /// </summary>
     public void Tick()
     {
@@ -187,6 +228,16 @@ public sealed class QuestGuideController : UiController
         {
             rebuild = false;
             BuildAll();
+        }
+        if (navigation)
+        {
+            // Unk_IntervalTimer::Check (0x140268870): at most once per interval, re-armed when it fires
+            long now = Clock();
+            if (!navigationArmed || now - navigationLast >= 0xf0)
+            {
+                (navigationArmed, navigationLast) = (true, now);
+                Host.Invoke("updateNavigation");
+            }
         }
     }
 
@@ -275,9 +326,11 @@ public sealed class QuestGuideController : UiController
             o["period"] = Table.Common("s_quest_end_time_expired") ?? "";
             o["expired"] = 1;
         }
-        // SetQuestNavigationState (:883): feature 0x77 gives the quest's navigation flag and whether the navigator traces it
-        o["navi"] = 0;
-        o["tracing"] = 0;
+        // SetQuestNavigationState (:883): with feature 0x77 the quest's navigation flag (CQuest::GetFlag, the data's useNavi)
+        // and whether the navigator traces it
+        bool on = FeatureOn(QuestNavigationFeature);
+        o["navi"] = on && d is { UseNavi: true } ? 1 : 0;
+        o["tracing"] = on && IsTraced(r.Id) ? 1 : 0;
     }
 
     /// <summary>SetQuestConditions (uiquesteventlistener.cpp:833): each condition's text and whether its goal is reached,
@@ -375,7 +428,23 @@ public sealed class QuestGuideController : UiController
                 // :509-553: SendQuestMode12 / 13 / 19, FUN_1416cf870, FUN_1416cf980(id, 0 / 1) with PopUInt of the first argument
                 if (args.Length > 0) Goto?.Invoke(name, (int)Ms2.Avm2.Rt.ToUint32(args[0]));
                 return false;
-            case "onClose": case "onTrace": case "onEntityOverflow": case "onLinkQuestDialog": case "onLinkFieldMission":
+            case "onTrace":
+                // :467-484: the trace button: on selects the quest in the navigator, off clears it when it is the selected one;
+                // a change moves the entity into or out of the top slot (setTracingEntity)
+                if (args.Length > 0)
+                {
+                    int id = (int)Rt.ToUint32(args[0]);
+                    bool trace = args.Length > 1 && Rt.ToBoolean(args[1]);
+                    bool changed = false;
+                    if (!trace)
+                    {
+                        if (IsTraced(id)) { SelectTraced(0); changed = true; }
+                    }
+                    else { SelectTraced(id); changed = true; }
+                    if (changed && Loaded) Host.Invoke("setTracingEntity", (uint)id, trace);
+                }
+                return false;
+            case "onClose": case "onEntityOverflow": case "onLinkQuestDialog": case "onLinkFieldMission":
                 return false;       // the dialogs they open are not here
         }
         return false;
