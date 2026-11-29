@@ -12,12 +12,12 @@ namespace Ms2.Formats.Tests;
 public class GameStringsPartsTests
 {
     /// <summary>The ids of a file's rows; <paramref name="gated"/>: only the rows the client keeps (a locale that is not its own or a
-    /// feature that is off is skipped by the string table loader, FUN_141813c80, stringtable.cpp:1034-1150).</summary>
+    /// feature that is off, or one with no text, is skipped by the string table loader, FUN_141813c80, stringtable.cpp:1034-1150 and 1102).</summary>
     static HashSet<string> Ids(PackSet packs, string entry, bool gated = false)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var r in XmlRows.Elements(packs.Read("Xml", entry), "key"))
-            if (r.GetAttribute("id") is { } id && (!gated || Ms2.Ui.FeatureElements.IsAvailable(packs, r.GetAttribute("locale") ?? "", r.GetAttribute("feature") ?? ""))) ids.Add(id);
+            if (r.GetAttribute("id") is { } id && (!gated || (Ms2.Ui.FeatureElements.IsAvailable(packs, r.GetAttribute("locale") ?? "", r.GetAttribute("feature") ?? "") && !string.IsNullOrEmpty(r.GetAttribute("name"))))) ids.Add(id);
         return ids;
     }
 
@@ -51,7 +51,7 @@ public class GameStringsPartsTests
         Assert.That(inBase, Does.Not.Contain("10900001"));
         var table = strings.Table("skillname", "name");
         Assert.That(table.TryGetValue("10900001", out var name) ? name : null, Is.Not.Null.And.Not.Empty);
-        Assert.That(table.Keys, Is.SupersetOf(inBase));
+        Assert.That(table.Keys, Is.SupersetOf(Ids(packs, "string/en/skillname.xml", strings.IsClientTable("skillname"))));
         Assert.That(new ReservedWords(strings, null).ReplaceObjectWords("$skill:10900001$"), Is.EqualTo(name));
     }
 }

@@ -111,7 +111,8 @@ public class MapNameFeatureTests
             var byId = rows.GroupBy(r => r.Id).ToList();
             foreach (var g in byId)
             {
-                bool on = g.Any(r => r.Available);
+                // a row with no text is skipped too (stringtable.cpp:1102), except in the race name loader
+                bool on = g.Any(r => r.Available && (name.Equals("racename", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(r.Name)));
                 Assert.That(table.ContainsKey(g.Key), Is.EqualTo(on), $"{name} {g.Key}");
                 if (!on) droppedIds++;
             }
