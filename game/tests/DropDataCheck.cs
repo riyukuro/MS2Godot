@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Godot;
 using Ms2.Audio;
+using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2Godot.Net;
@@ -55,6 +56,7 @@ public partial class DropDataCheck : Node
 
         // the models: grade nifs, pet grade nifs, the asset rows
         var loaded = new Dictionary<string, Node3D>(StringComparer.OrdinalIgnoreCase);
+        var billboards = new SortedDictionary<string, int>();
         Node3D Load(string asset)
         {
             if (string.IsNullOrEmpty(asset)) return null;
@@ -65,7 +67,7 @@ public partial class DropDataCheck : Node
             {
                 string entry = packs.Exists(archive, file.ToLowerInvariant()) ? file.ToLowerInvariant() : packs.FindByFileName(archive, file);
                 if (entry == null) continue;
-                try { n = builder.Build(builder.LoadModel(archive, entry), "DropItemNIF"); break; }
+                try { var md = builder.LoadModel(archive, entry); n = builder.Build(md, "DropItemNIF"); CheckBillboards(md, n, asset, fails, billboards); break; }
                 catch (Exception e) { fails.Add($"model {asset}: {e.Message}"); }
             }
             return loaded[asset] = n;
@@ -191,6 +193,7 @@ public partial class DropDataCheck : Node
         GD.Print($"drop data {Settings.DataDir}:");
         GD.Print($"  {(gms2Layout ? "GMS2 layout (dropitem rows, item xmlData)" : "KMS layout (dropStyle, dropItemAsset)")}: styles {styleIds.Count} ({string.Join(" ", styleIds)})");
         GD.Print($"  grade nifs {gradeOk}/{grades.Count} load, {iconMesh} with Item_Icon; pet grade nifs {petOk}/{petGrades.Count}");
+        GD.Print($"  billboard meshes in the drop models (each turns to the camera, with the swept bounds): {string.Join(" ", billboards.Select(b => $"{b.Key}:{b.Value}"))}");
         GD.Print($"  dropItemAsset rows {rowsOk}/{assetRows.Count} load; meso piles {string.Join(" ", mesoPiles)}");
         GD.Print($"  grade effects {gradeFx}/{gradeFxNamed} named; beEffects {beFx}/{beFxNamed}");
         GD.Print($"  item sounds {soundOk}/{soundIds.Count} ({string.Join(" ", soundIds)}); bag-full sound {(warnOk ? warn : "MISSING")}");
@@ -198,6 +201,35 @@ public partial class DropDataCheck : Node
         GD.Print($"  items {ids.Count} ids, {known} with data ({pets} pets, {mesos} meso ids), looks {looks}, icons {icons} by path + {iconByName} by name only, {noIconPath} with no icon path, {noIcon} whose file is not in the pack{(noIconSample.Count > 0 ? " e.g. " + string.Join(" ", noIconSample) : "")}");
         GD.Print($"  no icon file by id prefix (id / 100000): {string.Join(" ", noIconGroups.OrderByDescending(g => g.Value).Take(15).Select(g => $"{g.Key}:{g.Value}"))}");
         // an icon missing from the pack: the client shows the drop with the grade nif's own texture (SetIconTexture loads nothing); reported, not failed
+    }
+
+    /// <summary>
+    /// Every mesh of a drop model under an NiBillboardNode (the item icon, the pet drop's planes, the exp, SP and EP orb planes)
+    /// is built to turn to the camera: its material carries the node's face mode and its bounds the sphere it sweeps. The drop
+    /// spins as a whole (CDropItem::FUN_1411925e0), so a mesh built without it would turn with the box.
+    /// </summary>
+    static void CheckBillboards(ModelData md, Node3D built, string asset, List<string> fails, SortedDictionary<string, int> counts)
+    {
+        for (int i = 0; i < md.Meshes.Count; i++)
+        {
+            var m = md.Meshes[i];
+            if (m.Billboard < 0) continue;
+            string kind = m.Name.StartsWith("Item_Icon", StringComparison.OrdinalIgnoreCase) ? "icon" : "plane";
+            counts[kind] = counts.GetValueOrDefault(kind) + 1;
+            var mi = FindMesh(built, i);
+            if (mi == null) { fails.Add($"model {asset}: no node for billboard mesh {m.Name}"); continue; }
+            if (mi.Mesh?.SurfaceGetMaterial(0) is not ShaderMaterial sm || sm.GetShaderParameter(ShaderParam.BbMode).AsInt32() != m.BillboardMode)
+                fails.Add($"model {asset}: billboard mesh {m.Name} (mode {m.BillboardMode}) is drawn without its billboard turn");
+            else if (mi.Mesh is not ArrayMesh am || !am.CustomAabb.IsEqualApprox(ModelBuilder.BillboardAabb(m)))
+                fails.Add($"model {asset}: billboard mesh {m.Name} keeps its rest bounds, not the swept sphere");
+        }
+    }
+
+    static MeshInstance3D FindMesh(Node n, int index)
+    {
+        if (n is MeshInstance3D m && m.HasMeta(ModelBuilder.MeshIndexMeta) && (int)m.GetMeta(ModelBuilder.MeshIndexMeta) == index && !m.Name.ToString().EndsWith("_glow")) return m;
+        for (int i = 0, count = n.GetChildCount(); i < count; i++) if (FindMesh(n.GetChild(i), index) is { } f) return f;
+        return null;
     }
 
     static bool FieldAddItemIsMeso(int id) => Ms2.Net.Packets.FieldAddItem.IsMesoId(id);

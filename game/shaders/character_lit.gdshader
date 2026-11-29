@@ -51,6 +51,7 @@
 shader_type spatial;
 #include "res://shaders/ms2_lights.gdshaderinc"
 #include "res://shaders/ms2_fog.gdshaderinc"
+#include "res://shaders/field_billboard.gdshaderinc"
 // The render mode below is the opaque one. ModelBuilder.CharacterShader replaces that line with the mesh's own: its blend
 // (ModelMesh.Blend: blend_mix, blend_add, or blend_premul_alpha with ALPHA 0 for ONE / ONE), its z write and z test
 // (NiZBufferProperty, NiDX9RenderState::ApplyZBuffer, NiDX9RenderState.cpp:626-647) and its culling (NiStencilProperty draw
@@ -139,6 +140,14 @@ varying vec3 world_tangent;
 varying vec3 world_binormal;
 
 void vertex() {
+	// a mesh under an NiBillboardNode (a drop's icon and orb planes) turns to the camera before it is placed
+	if (bb_mode >= 0) {
+		mat4 f = bb_matrix(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX);
+		VERTEX = (f * vec4(VERTEX, 1.0)).xyz;
+		NORMAL = normalize(mat3(f) * NORMAL);
+		TANGENT = normalize(mat3(f) * TANGENT);
+		BINORMAL = normalize(mat3(f) * BINORMAL);
+	}
 	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	world_tangent = (MODEL_MATRIX * vec4(TANGENT, 0.0)).xyz;
 	world_binormal = (MODEL_MATRIX * vec4(BINORMAL, 0.0)).xyz;

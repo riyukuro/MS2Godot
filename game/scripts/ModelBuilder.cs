@@ -362,6 +362,7 @@ public sealed class ModelBuilder
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
         mesh.SurfaceSetMaterial(0, BuildMaterial(m, instanceColor));
         if (instanceColor && m.Billboard >= 0) mesh.CustomAabb = BillboardAabb(m);
+        else if (m.Billboard >= 0 && !m.Skinned && effectMorph == null && !uv2 && !vertexColor) mesh.CustomAabb = BillboardAabb(m);   // a drop's icon and orb planes: turned about their billboard node
         else if (instanceColor && m.Morph != null) mesh.CustomAabb = MorphAabb(m);
         else if (effectMorph != null) mesh.CustomAabb = MorphAabb(positions, effectMorph);
         return mesh;
@@ -550,7 +551,7 @@ public sealed class ModelBuilder
 
     /// <summary>A mesh under an NiBillboardNode (ModelMesh.Billboard): its face mode and its transform below that node, for
     /// field_billboard, which turns it to the camera in the vertex shader.</summary>
-    static void SetBillboard(ShaderMaterial sm, ModelMesh m)
+    internal static void SetBillboard(ShaderMaterial sm, ModelMesh m)
     {
         if (m.Billboard < 0) return;
         var x = ToGodot(m.InBillboard);
@@ -1102,6 +1103,7 @@ public sealed class ModelBuilder
         sm.SetShaderParameter(ShaderParam.AlphaTest, m.AlphaTests);
         sm.SetShaderParameter(ShaderParam.AlphaRef, m.AlphaTestRef);
         SetAlphaClip(sm, m);
+        SetBillboard(sm, m);
         return sm;
     }
 
