@@ -1555,7 +1555,7 @@ public partial class HudTests
     public void UpperHpBarShowsTheTarget()
     {
         var m = Model();
-        var mob = new UpperHpBarController.Actor { ObjectId = 7, IsNpc = true, NpcClass = 1, Hp = 600, MaxHp = 1000, BaseMaxHp = 1000, Name = "Mob", TypeName = "Plant", Level = 3 };
+        var mob = new UpperHpBarController.Actor { ObjectId = 7, IsNpc = true, NpcClass = 1, Hp = 600, MaxHp = 1000, BaseMaxHp = 1000, Name = "Mob", Race = 2, Level = 3 };
         var c = new UpperHpBarController { LocalTargetId = 1, FindActor = id => id == 7 ? mob : null };
         var h = Load(c, m);
         Assert.That(h.RT.Errors, Is.Empty);
@@ -1575,6 +1575,136 @@ public partial class HudTests
         Assert.That(AllTexts(h.Entity as AsDisplayObject), Has.Some.Contains("250"));
         c.Remove(mob);
         Assert.That(c.Shown, Is.EqualTo(0));
+    }
+
+    /// <summary>A tracked npc as the field fills it (NpcLayer from the row and the add packet).</summary>
+    static UpperHpBarController.Actor TrackedNpc(UpperHpBarController c, int id, int npcClass, bool boss = false, bool tag4 = false,
+        bool tag5 = false, bool corpseHitAble = false, int race = 0, int level = 10)
+    {
+        var a = c.Track(id);
+        a.IsNpc = true; a.NpcId = 21000000 + id; a.NpcClass = npcClass; a.IsBoss = boss; a.Tag4 = tag4; a.Tag5 = tag5;
+        a.CorpseHitAble = corpseHitAble; a.Hp = 800; a.MaxHp = 1000; a.BaseMaxHp = 1000; a.Name = "npc" + id; a.Race = race; a.Level = level;
+        return a;
+    }
+
+    [Test]
+    public void UpperHpBarOpensOnTheOwnHitsByGrade()
+    {
+        // vfunc_112 of the target (PCBase::vfunc_112, pcbase.cpp:2867-2884) with the record's attacker: a new target comes
+        // up only for a hit by g_upperTargetId (FUN_141b4d630); slots by GetEntity (uiupperhpbar.cpp:322), TryShowEntity (:333)
+        const int self = 1, other = 2;
+        var c = new UpperHpBarController { LocalTargetId = self };
+        var h = Load(c, Model());
+        var normal = TrackedNpc(c, 10, 1);
+        var normal2 = TrackedNpc(c, 11, 2);
+        var elite = TrackedNpc(c, 20, 3, boss: true);
+        var boss = TrackedNpc(c, 30, 4, boss: true);
+        var accum = TrackedNpc(c, 40, 1, tag5: true);
+        c.Damaged(normal.ObjectId, other, self);
+        Assert.That(c.Shown, Is.EqualTo(0), "another player's hit does not bring a target up");
+        c.Damaged(normal.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(normal.ObjectId), "the own hit on a normal npc");
+        c.Damaged(normal2.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(normal2.ObjectId), "a normal target replaces a normal one");
+        c.Damaged(elite.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(elite.ObjectId), "the elite slot");
+        c.Damaged(normal.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(elite.ObjectId), "a normal target does not replace a shown elite");
+        c.Damaged(boss.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(boss.ObjectId), "the boss slot");
+        c.Damaged(normal.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(boss.ObjectId), "a normal target does not replace a shown boss");
+        c.Damaged(accum.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(accum.ObjectId), "the accumulated-damage slot");
+        // the npc leaves the field (vfunc_o70_2, :221): its bar goes; a removed npc is no longer found
+        c.Untrack(accum.ObjectId);
+        Assert.That(c.Shown, Is.EqualTo(0));
+        Assert.That(c.Tracked(accum.ObjectId), Is.Null);
+        c.Damaged(accum.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(0), "an untracked id brings nothing up");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void UpperHpBarSkipsCorpsesAndRefreshesOnlyForTheOwnPcHit()
+    {
+        const int self = 1;
+        var c = new UpperHpBarController { LocalTargetId = self };
+        var h = Load(c, Model());
+        // CNpc::vfunc_112 (unit_14108e1e0_npcactorandvibrate.cpp:777-782): a dead corpse-hittable npc takes no hit
+        var corpse = TrackedNpc(c, 10, 1, corpseHitAble: true);
+        corpse.Dead = true;
+        c.Damaged(corpse.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(0), "a dead corpse-hittable npc");
+        var dead = TrackedNpc(c, 11, 1);
+        dead.Dead = true;
+        c.Damaged(dead.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(dead.ObjectId), "a dead npc without corpseHitAble still takes the hit");
+        c.Untrack(dead.ObjectId);
+        // MyPC::vfunc_112 (mypc.cpp:4914-4933): the own PC hit by a living boss is Hit(boss, its id): that only refreshes a
+        // shown boss (the attacker is not g_upperTargetId)
+        var boss = TrackedNpc(c, 30, 4, boss: true);
+        var mob = TrackedNpc(c, 31, 1);
+        c.Damaged(self, boss.ObjectId, self);
+        Assert.That(c.Shown, Is.EqualTo(0), "the boss's hit on the own PC brings nothing up");
+        c.Damaged(self, mob.ObjectId, self);
+        Assert.That(c.Shown, Is.EqualTo(0), "nor a normal npc's");
+        c.Damaged(boss.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(boss.ObjectId));
+        boss.Hp = 321;
+        c.Damaged(self, boss.ObjectId, self);
+        Assert.That(AllTexts(h.Entity as AsDisplayObject), Has.Some.Contains("321"), "the shown boss refreshed");
+        boss.Dead = true;
+        c.Damaged(self, boss.ObjectId, self);
+        Assert.That(c.Shown, Is.EqualTo(boss.ObjectId), "a dead boss's hit is dropped, the bar stays");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void UpperHpBarTag4NpcShowsAtSpawnAndShowsNameLevelAndRace()
+    {
+        const int self = 1;
+        var m = Model();
+        int race = Enumerable.Range(1, 40).First(r => !string.IsNullOrEmpty(m.Tables.RaceName(r)));
+        var c = new UpperHpBarController { LocalTargetId = self };
+        var h = Load(c, m);
+        // CNpc init (:578-580): a living npc with property tag 4 brings its bar up with no hit, and keeps it (TryShowEntity)
+        var dead4 = TrackedNpc(c, 29, 4, boss: true, tag4: true);
+        dead4.Dead = true;
+        c.Spawned(dead4.ObjectId);
+        Assert.That(c.Shown, Is.EqualTo(0), "a dead tag-4 npc");
+        var mob = TrackedNpc(c, 31, 1);
+        c.Spawned(mob.ObjectId);
+        Assert.That(c.Shown, Is.EqualTo(0), "a npc without tag 4");
+        var boss = TrackedNpc(c, 30, 4, boss: true, tag4: true, race: race, level: 57);
+        c.Spawned(boss.ObjectId);
+        Assert.That(c.Shown, Is.EqualTo(boss.ObjectId));
+        var texts = AllTexts(h.Entity as AsDisplayObject);
+        TestContext.WriteLine(string.Join(" | ", texts));
+        Assert.That(texts, Has.Some.Contains(boss.Name), "vfunc_77 the name");
+        Assert.That(texts, Has.Some.Contains("57"), "vfunc_79 the level");
+        Assert.That(texts, Has.Some.Contains(m.Tables.RaceName(race)), "FUN_141b4d710: string table 17 by race");
+        c.Damaged(mob.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(boss.ObjectId), "a shown tag-4 boss keeps the bar");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void UpperHpBarProcessAllocatesNothingWhileTheHpHolds()
+    {
+        // UpdateHp (uiupperhpbar.cpp:176-198): update only when the HP changed; the texts are made only then
+        const int self = 1;
+        var c = new UpperHpBarController { LocalTargetId = self };
+        var h = Load(c, Model());
+        var mob = TrackedNpc(c, 10, 1);
+        c.Damaged(mob.ObjectId, self, self);
+        c.Process();
+        long used = Alloc.Least(() => { for (int i = 0; i < 400; i++) c.Process(); });
+        Assert.That(used, Is.EqualTo(0), "bytes over 400 frames");
+        mob.Hp = 444;
+        c.Process();
+        Assert.That(AllTexts(h.Entity as AsDisplayObject), Has.Some.Contains("444"), "the HP change reached the bar");
+        Assert.That(h.RT.Errors, Is.Empty);
     }
 
     [Test]

@@ -24,19 +24,81 @@ public sealed class UpperHpBarController : UiController
         /// <summary>CNpcData GetClass (4/6 boss slot, 3/7 elite slot) and property tags 4 (boss: no timer) and 5 (accumulated damage).</summary>
         public int NpcClass;
         public bool Tag4, Tag5;
+        /// <summary>CNpcData::IsBoss (npcdata.cpp:819: not friendly, class 3 or more), MyPC::vfunc_112's attacker check, and
+        /// the row's corpseHitAble (CNpc::vfunc_112 drops a hit on such a corpse).</summary>
+        public bool IsBoss, CorpseHitAble;
         /// <summary>Stat 4 (HP): FUN_141670a00 the current, FUN_141670a60 the total max, FUN_141670a30 the base max.</summary>
         public long Hp, MaxHp, BaseMaxHp;
         /// <summary>CNpc FUN_141095270: the damage accumulated on an accumulated-damage npc.</summary>
         public long AccumDamage;
-        /// <summary>vfunc_77 the name, vfunc_79 the level; the type text: string table 6 (job by sub job) for a PC, 17 (race) for an npc.</summary>
-        public string Name = "", TypeName = "";
-        public int Level, SubJob, NpcId;
-        /// <summary>CNpc IsClass4Or6 &amp;&amp; vfunc_65 (the m_delayHide case of UpdateHp).</summary>
+        /// <summary>vfunc_77 the name, vfunc_79 the level (0 for an npc with property tag 3, CNpc::vfunc_79); the type text
+        /// (FUN_141b4d710, uiupperhpbar.cpp:412) is string table 6 by <see cref="SubJob"/> for a PC, 17 by <see cref="Race"/> for an npc.</summary>
+        public string Name = "";
+        public int Level, SubJob, NpcId, Race;
+        /// <summary>CNpc IsClass4Or6 &amp;&amp; vfunc_65 (the m_delayHide case of UpdateHp). vfunc_65 reads PCBase m_unk_160
+        /// (pcbase.cpp:1284), the battle emotion; the field sets it from the npc's stance events.</summary>
         public bool DelayHide;
     }
 
-    /// <summary>WorldService::FindObjectById.</summary>
-    public Func<int, Actor> FindActor = _ => null;
+    /// <summary>The field's actors as the bar reads them, by object id: filled by the field (<see cref="Track"/>) from the
+    /// add packet and its stat, hit and death events, dropped when the actor leaves (<see cref="Untrack"/>).</summary>
+    readonly Dictionary<int, Actor> actors = new();
+
+    /// <summary>WorldService::FindObjectById: the tracked actors unless a test hands its own.</summary>
+    public Func<int, Actor> FindActor;
+
+    public UpperHpBarController() => FindActor = id => actors.TryGetValue(id, out var a) ? a : null;
+
+    /// <summary>The tracked actor of the object id, made on first use (the field fills its fields).</summary>
+    public Actor Track(int objectId)
+    {
+        if (!actors.TryGetValue(objectId, out var a)) actors[objectId] = a = new Actor { ObjectId = objectId };
+        return a;
+    }
+
+    /// <summary>The tracked actor of the object id, or null.</summary>
+    public Actor Tracked(int objectId) => actors.TryGetValue(objectId, out var a) ? a : null;
+
+    /// <summary>The actor left the field (the entity event's slot 2, <see cref="Remove"/>), then it is no longer found.</summary>
+    public void Untrack(int objectId)
+    {
+        if (!actors.Remove(objectId, out var a)) return;
+        Remove(a);
+    }
+
+    /// <summary>The field changed: every tracked actor leaves, each as <see cref="Untrack"/>.</summary>
+    public void UntrackAll()
+    {
+        foreach (var a in actors.Values) Remove(a);
+        actors.Clear();
+    }
+
+    /// <summary>
+    /// A damage record's hit on <paramref name="targetId"/> by <paramref name="attackerId"/> (vfunc_112 of the target):
+    /// <list type="bullet">
+    /// <item>the own PC (MyPC::vfunc_112, mypc.cpp:4914-4933): the attacker npc, when it is a boss and alive, with its own id;</item>
+    /// <item>an npc (CNpc::vfunc_112, unit_14108e1e0_npcactorandvibrate.cpp:777-782): nothing on a dead corpse-hittable npc, else</item>
+    /// <item>any other actor (PCBase::vfunc_112, pcbase.cpp:2867-2884): the bar's Hit with the attacker id.</item>
+    /// </list>
+    /// </summary>
+    public void Damaged(int targetId, int attackerId, int selfId)
+    {
+        if (targetId == selfId)
+        {
+            if (FindActor(attackerId) is { IsNpc: true, IsBoss: true, Dead: false } boss) Hit(boss, attackerId);
+            return;
+        }
+        if (FindActor(targetId) is not { } a) return;
+        if (a.IsNpc && a.Dead && a.CorpseHitAble) return;
+        Hit(a, attackerId);
+    }
+
+    /// <summary>CNpc spawn (unit_14108e1e0_npcactorandvibrate.cpp:578-580): a living npc with property tag 4 brings its bar up
+    /// as a hit by <see cref="LocalTargetId"/>.</summary>
+    public void Spawned(int objectId)
+    {
+        if (FindActor(objectId) is { IsNpc: true, Tag4: true, Dead: false } a) Hit(a, LocalTargetId);
+    }
     /// <summary>g_upperTargetId: the attacker id a hit must come from to bring a new target up.</summary>
     public int LocalTargetId;
     /// <summary>CUIService IsDialogOpen(0x4e96) || IsDialogOpen(0x4ec4): no target bar while either is open.</summary>
@@ -88,6 +150,11 @@ public sealed class UpperHpBarController : UiController
         return a.IsPc ? entities[1] : entities[3];
     }
 
+    /// <summary>FUN_141b4d710 (uiupperhpbar.cpp:412): a PC's job name (string table 6 by sub job), an npc's race name
+    /// (table 17 by race), else empty.</summary>
+    string TypeText(Actor a) =>
+        a.IsPc ? Model.Tables.JobNameOrEmpty(a.SubJob) : a.IsNpc ? Model.Tables.RaceName(a.Race) ?? "" : "";
+
     static string IdText(int id) => id.ToString(CultureInfo.InvariantCulture);   // FUN_141b4d690
 
     /// <summary>
@@ -96,6 +163,7 @@ public sealed class UpperHpBarController : UiController
     /// </summary>
     (int Stage, long Cur, long Max, string HpText, string Shield) Values(Actor a, bool accum)
     {
+        // the same values as CurOf; the texts are made only here, when the bar is set or its HP changed
         long max = a.MaxHp, cur = a.Dead ? 0 : a.Hp;
         string hp = IdText64(cur), shield = "";
         int stage = 0;
@@ -120,6 +188,20 @@ public sealed class UpperHpBarController : UiController
         }
         return (stage, cur, max, hp, shield);
     }
+
+    /// <summary>GetHpBarValues' current value alone (no text), what UpdateHp compares with the slot's m_hp.</summary>
+    static long CurOf(Actor a, bool accum)
+    {
+        long cur = a.Dead ? 0 : a.Hp;
+        if (accum && a.IsNpc && a.Tag5)
+        {
+            long total = a.AccumDamage, unit = a.BaseMaxHp;
+            cur = total > unit ? (unit == 0 ? 0 : (total - unit) % unit) : unit - total;
+        }
+        return cur;
+    }
+
+    static readonly object True = true;
 
     static string IdText64(long v) => v.ToString(CultureInfo.InvariantCulture);
     string Format(string key, string arg) => (Model.Tables.Common(key) ?? "").Replace("{0}", arg);
@@ -152,7 +234,7 @@ public sealed class UpperHpBarController : UiController
         var (stage, cur, max, hp, shield) = Values(a, e.Kind == 0);
         bool timer = !(a.IsNpc && a.Tag4);
         var args = Host.Obj(("id", IdText(a.ObjectId)), ("prev", (double)max), ("cur", (double)cur), ("max", (double)a.BaseMaxHp),
-            ("strName", a.Name), ("strType", a.TypeName), ("level", a.Level), ("timer", timer), ("isShowTag", a.IsNpc),
+            ("strName", a.Name), ("strType", TypeText(a)), ("level", a.Level), ("timer", timer), ("isShowTag", a.IsNpc),
             ("tagName", shield), ("jobCode", (uint)(a.IsPc ? a.SubJob : 0)), ("step", stage), ("hpText", hp));
         e.Id = a.ObjectId;
         e.Hp = cur;
@@ -203,12 +285,13 @@ public sealed class UpperHpBarController : UiController
             if (e.Clip == null || e.Id == 0 || !e.Visible) continue;
             var a = FindActor(e.Id);
             if (a == null) { e.Id = 0; e.Hp = 0; continue; }
-            var (stage, cur, _, hp, shield) = Values(a, e.Kind == 0);
-            if (e.Hp == cur)
+            long now = CurOf(a, e.Kind == 0);
+            if (e.Hp == now)
             {
-                if (a.IsNpc && cur > 0 && a.DelayHide) Host.Set(e.Clip, "m_delayHide", true);
+                if (a.IsNpc && now > 0 && a.DelayHide) Host.Set(e.Clip, "m_delayHide", True);
                 continue;
             }
+            var (stage, cur, _, hp, shield) = Values(a, e.Kind == 0);
             Host.Invoke(e.Clip, "update", (double)cur, hp, stage, shield);
             e.Hp = cur;
         }
