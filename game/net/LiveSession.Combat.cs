@@ -486,6 +486,18 @@ public partial class LiveSession
                 await frames(90);
                 continue;
             }
+            if (step.StartsWith("uiclick:"))      // uiclick:<movie id part>:<name path>: the pointer moved onto the shown movie's named control, a left press and release there as a player clicks it
+            {
+                var a = step.Split(':', 3);
+                var (at, shown) = hud.MoviePointScripted(a[1], a[2]);
+                GD.Print($"live: combat {step}: {(at is { } q ? $"at {q}" : "not shown")} (shown: {shown})");
+                Check($"{step}: the control is shown", at != null);
+                if (at is not { } pt) continue;
+                hud.MouseScripted(pt, null); await frames(6);
+                hud.MouseScripted(pt, true); await frames(4);
+                hud.MouseScripted(pt, false); await frames(60);
+                continue;
+            }
             if (step.StartsWith("postbox:"))      // postbox:<quest id>[:<pages>]: the game menu's quest button (shown?), the quest postbox it opens (the quest listed?), the quest's row picked (onSelectPost), then Next through the talk without an npc as talk: does
             {
                 var a = step.Split(':');

@@ -147,6 +147,28 @@ public partial class HudScene
         return false;
     }
 
+    /// <summary>Harness: the window point on the named descendant (a dotted path of names) of a shown hosted movie whose id holds
+    /// <paramref name="movieId"/>, where the movie's hit test reaches it; null when there is none. With the ids of the shown
+    /// movies for the log.</summary>
+    public (Vector2? At, string Shown) MoviePointScripted(string movieId, string path)
+    {
+        var shown = new System.Collections.Generic.List<string>();
+        Vector2? at = null;
+        foreach (var movie in FindMovies(GetTree().Root))
+        {
+            if (!movie.IsVisibleInTree()) continue;
+            shown.Add(movie.Host.Id);
+            if (at != null || !movie.Host.Id.Contains(movieId) || movie.Host.Entity is not Ms2.Avm2.Flash.AsDisplayObject o) continue;
+            foreach (var n in path.Split('.'))
+                if ((o = Descendant(movie.Host, o, n)) == null) break;
+            if (o != null) at = WindowPoint(movie, o);
+        }
+        return (at, string.Join(" ", shown));
+    }
+
+    /// <summary>Harness: a mouse move (<paramref name="press"/> null), press or release at a window point, through Godot's input.</summary>
+    public void MouseScripted(Vector2 at, bool? press) => SendMouse(at, press);
+
     /// <summary>The open trophy window switched to the category row <paramref name="categoryId"/> as its tree's click does
     /// (onTabChange of the row's index and id); what the page then shows, for the log. Null when the window is shut or has no
     /// such row.</summary>
