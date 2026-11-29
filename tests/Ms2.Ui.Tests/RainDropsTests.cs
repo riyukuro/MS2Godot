@@ -267,4 +267,36 @@ public class RainDropsTests
         }
         Assert.That(n, Is.EqualTo(em.Columns));
     }
+
+    /// <summary>The whole list of SetSkyObject's indexes 1..7 (CommonResource weatherSnowSoft .. weatherLeafFall,
+    /// commonresource.cpp:146-152): each names an effect nif that loads with particle systems, and the rain drop flipbook
+    /// (CommonResource rainDropPath, Create's "%sRainDrop%d.dds") has all its frames.</summary>
+    [Test]
+    public void EverySkyObjectLoadsAndTheRainDropFramesExist()
+    {
+        var nx = CoupleEmotionTableTests.NifXmlPath();
+        if (nx == null) Assert.Ignore("MS2_NIFXML is not set and external/nifxml is not checked out");
+        var spec = new Ms2.Formats.Nif.NifSpec(nx);
+        var packs = TestData.Packs(RcGap.Data("MS2_DATA"));
+        var tables = new GameTables(packs, "en");
+        const string archive = "Resource/Model/Effect", prefix = "./Data/" + archive + "/";
+        string Entry(string path)
+        {
+            path = path.Replace('\\', '/');
+            Assert.That(path, Does.StartWith(prefix).IgnoreCase);
+            return path[prefix.Length..].ToLowerInvariant();
+        }
+        string[] keys = { "weatherSnowSoft", "weatherSnowHeavy", "weatherRainSoft", "weatherRainHeavy", "weatherSandstorm", "weatherCherryBlossom", "weatherLeafFall" };
+        for (int i = 0; i < keys.Length; i++)
+        {
+            string e = Entry(tables.CommonResource(keys[i]));
+            Assert.That(packs.Exists(archive, e), Is.True, $"fallType {i + 1} {e}");
+            var scene = EffectScene.Load(Ms2.Formats.Nif.NifFile.Load(spec, packs.Read(archive, e)));
+            TestContext.Out.WriteLine($"fallType {i + 1} {keys[i]}: {e}, {scene.Systems.Count} systems, rain drops {RainDropRule.Enabled(i + 1)}");
+            Assert.That(scene.Systems.Count, Is.GreaterThan(0), $"fallType {i + 1} {e}");
+        }
+        string drops = Entry(tables.CommonResource("rainDropPath"));
+        for (int f = 0; f < RainDropRule.Frames; f++)
+            Assert.That(packs.Exists(archive, RainDropRule.TextureName(drops, f).ToLowerInvariant()), Is.True, $"frame {f}");
+    }
 }
