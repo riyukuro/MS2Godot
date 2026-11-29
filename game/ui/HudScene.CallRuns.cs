@@ -28,6 +28,16 @@ public partial class HudScene
     /// <summary>Scripted runs: a click on the notice of <paramref name="slot"/> (the movie's OnNotify), which shows the confirm box.</summary>
     public bool ClickRecallNotice(int slot) => recallNotify != null && recallNotify.ClickNotice(slot);
 
+    /// <summary>Scripted runs: the world map opened and its ground taxi request for <paramref name="field"/> (the movie's onTaxi:
+    /// the name, then the field). False when the map did not open.</summary>
+    public bool GroundTaxiTo(int field)
+    {
+        OpenWorldMap();
+        if (worldMapSide == null || worldMap == null) return false;
+        worldMapSide.OnCallback("onTaxi", new object[] { "", (double)field });
+        return true;
+    }
+
     /// <summary>Scripted runs: the world map opened and its air taxi request for <paramref name="field"/> (the movie's onCashTaxi).
     /// False when the map did not open.</summary>
     public bool AirTaxiTo(int field)

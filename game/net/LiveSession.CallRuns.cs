@@ -84,6 +84,35 @@ public partial class LiveSession
             await frames(60);
             return true;
         }
+        if (line == "@tostation")
+        {
+            // the GM coord line to a point 60 in front of the field's first taxi station (client space), so the client's and the
+            // server's station checks both hold; waits a second for the move
+            if (Instance == null || Instance.TaxiAction.Stations.Count == 0) { GD.Print($"live: to station {n}: no taxi station in the field"); return true; }
+            var st = Instance.TaxiAction.Stations[0];
+            string coord = string.Format(System.Globalization.CultureInfo.InvariantCulture, "/coord {0:0} {1:0} {2:0} -f", st.X, st.Y - 60, st.Z);
+            GD.Print($"live: to station {n}: station at {st.X:0} {st.Y:0} {st.Z:0} rot {Instance.TaxiAction.StationRotations[0].Z:0}, {coord} {(hud.SubmitChatLine(coord) ? "sent" : "no chat window")}");
+            await frames(180);
+            return true;
+        }
+        if (line.StartsWith("@groundtaxi:") && int.TryParse(line.AsSpan("@groundtaxi:".Length), out int gto))
+        {
+            GD.Print($"live: ground taxi {n}: to {gto}, request {(hud.GroundTaxiTo(gto) ? "sent to the world map" : "not sent (no map)")}");
+            await until(() => Ui.MessageBoxLayer.Instance?.Shown == true, 60 * 5);
+            GD.Print($"live: ground taxi {n}: {(Ui.MessageBoxLayer.Instance?.Shown == true ? "a box is shown" : "no box")}");
+            await frames(60);
+            return true;
+        }
+        if (line == "@taxicall")
+        {
+            await until(() => Instance == null || Instance.TaxiCalling, 60 * 5);
+            int before = Instance?.FieldId ?? 0;
+            GD.Print($"live: taxi call {n}: {(Instance?.TaxiCalling == true ? "runs" : "did not start")}");
+            await until(() => Instance == null || (Instance.FieldId ?? 0) != before, 60 * 40);
+            GD.Print($"live: taxi call {n}: field {before} -> {Instance?.FieldId ?? 0}");
+            await frames(240);
+            return true;
+        }
         if (line == "@boxyes")
         {
             bool shown = Ui.MessageBoxLayer.Instance?.Shown == true;
