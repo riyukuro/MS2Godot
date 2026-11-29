@@ -4583,6 +4583,43 @@ public partial class LiveSession : Node
                     GD.Print($"live: move {n}: equip {equipId} {(worn != null ? "sent" : "not in the bag")}");
                     await Frames(120);
                 }
+                else if (step.StartsWith("hop:") && tree.GetFirstNodeInGroup(FieldContents.Group) is FieldContents hopField && hopField.LivePlayer is { } hop)
+                {
+                    // "hop:<x>:<y>:<z>:<tx>:<ty>": the pc put at that field point (MS2 axes), then 6 hops of 0.7 s toward (tx, ty) with the
+                    // jump key held, 0.4 s at rest. Each frame's pc position (Godot axes, x z y order of the world) goes to
+                    // <MS2_LIVE_MOVE_SHOTS>/hop_<n>.tsv as seconds, x, y, z, state: an offline check of a wall sequence, a wall jump from a spot
+                    var q = step[4..].Split(':').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    var target = FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(q[3], q[4], 0));
+                    hop.ScriptDriven = true;
+                    hop.EnterIdleOrFall(true);
+                    hop.GlobalPosition = FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(q[0], q[1], q[2]));
+                    hop.ResetMotion();
+                    var rows = new System.Text.StringBuilder();
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    async Task Hold(double secs, bool toward, bool jump)
+                    {
+                        double until = clock.Elapsed.TotalSeconds + secs;
+                        while (clock.Elapsed.TotalSeconds < until)
+                        {
+                            var w = (target - hop.GlobalPosition) with { Y = 0 };
+                            w = w.LengthSquared() > 1e-6f ? w.Normalized() : Vector3.Zero;
+                            // Input2: x right, y forward of the camera (forward = (-sin yaw, 0, -cos yaw))
+                            float s = Mathf.Sin(hop.CameraYaw), c = Mathf.Cos(hop.CameraYaw);
+                            hop.Input2 = toward ? new Vector2(w.X * c - w.Z * s, w.X * -s + w.Z * -c) : Vector2.Zero;
+                            hop.JumpHeld = jump;
+                            await Frames(1);
+                            var g = hop.GlobalPosition;
+                            rows.Append(System.FormattableString.Invariant($"{clock.Elapsed.TotalSeconds:F3}\t{g.X:F2}\t{g.Y:F2}\t{g.Z:F2}\t{hop.State}\n"));
+                        }
+                    }
+                    await Hold(0.5, false, false);
+                    for (int k = 0; k < 6; k++) await Hold(0.7, true, true);
+                    await Hold(0.4, false, false);
+                    hop.Input2 = Vector2.Zero; hop.JumpHeld = false; hop.ScriptDriven = false;
+                    if (!string.IsNullOrEmpty(moveShots)) System.IO.File.WriteAllText(System.IO.Path.Combine(moveShots, $"hop_{n}.tsv"), rows.ToString());
+                    var end = hop.GlobalPosition;
+                    GD.Print($"live: move {n}: hops from ({q[0]}, {q[1]}, {q[2]}) toward ({q[3]}, {q[4]}), ended at godot ({end.X:F1}, {end.Y:F1}, {end.Z:F1}), {rows.ToString().Count(ch => ch == '\n')} frames");
+                }
                 else if (step == "finder" && tree.CurrentScene is Ui.HudScene fh)
                 {
                     // "finder": the dungeon finder opened through its HUD route, its state logged and a shot of it, then left open

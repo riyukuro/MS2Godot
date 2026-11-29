@@ -830,6 +830,9 @@ public partial class FieldContents : Node3D
     public bool LiveInteractUse(Ms2.Formats.Model.Vec3 at) =>
         !offline && !moving && Ms2Godot.Net.LiveSession.Instance is { } ls && ls.UseInteract(at);
 
+    /// <summary>The own pc, for the live harness's scripted steps (LiveSession MS2_LIVE_MOVES "hop:").</summary>
+    public Player LivePlayer => player;
+
     /// <summary>A scripted live run: puts the player in the registered portal <paramref name="id"/>'s box (as a walk into it
     /// ends); false when the server listed no such portal with a box here.</summary>
     public bool StandInPortal(int id)
