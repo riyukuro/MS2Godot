@@ -276,6 +276,85 @@ public class QuestNavigatorTests
         Assert.That(nav.Result.Kind, Is.EqualTo(TraceKind.Portal));
     }
 
+    /// <summary>
+    /// The quest guide's navigator over a data set (KMS: MS2_DATA, GMS2: MS2_GMS2_DATA): by quest type, the quests it can list
+    /// (CQuestManager's m_quests20, every type but 3, 4, 5, 7 and 10) and those with useNavi, the ones whose entity shows the
+    /// arrow, the distance and the trace button (SetQuestNavigationState). Prints the table.
+    /// </summary>
+    [TestCase("MS2_DATA", "KR")]
+    [TestCase("MS2_GMS2_DATA", "NA")]
+    public void GuideNavigationByQuestType(string env, string region)
+    {
+        var data = Environment.GetEnvironmentVariable(env);
+        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore(env + " is not set");
+        using var packs = new Ms2.Formats.Pack.PackSet(data);
+        var t = QuestTable.Load(packs, new[] { "en" }, region, _ => true);
+        var byType = new SortedDictionary<int, (int Listed, int Navi)>();
+        foreach (var q in t.Quests)
+        {
+            if (!QuestCommon.InMainQuestMap(q)) continue;
+            var (l, n) = byType.GetValueOrDefault(q.Type);
+            byType[q.Type] = (l + 1, n + (q.UseNavi ? 1 : 0));
+        }
+        TestContext.WriteLine($"{env}: " + string.Join(", ", byType.Select(kv => $"type {kv.Key}: {kv.Value.Navi}/{kv.Value.Listed} navi")));
+        Assert.That(byType.Keys, Has.None.AnyOf(3, 4, 5, 7, 10));
+        Assert.That(byType.GetValueOrDefault(0).Navi, Is.GreaterThan(0), "epic quests with the navigator");
+        Assert.That(byType.GetValueOrDefault(1).Navi, Is.GreaterThan(0), "world quests with the navigator");
+    }
+
+    [Test]
+    public void TraceOfAnyQuestFillsItsOwnResultAndKeepsTheFrameTrace()
+    {
+        // UIQuestGuideDialog::GetNavigation (uiquesteventlistener.cpp:1300-1303): a fresh TraceResult with the listed quest's
+        // id (m_18) through TraceQuestTarget (questnavigator.cpp:404-408), whether or not the navigator has it selected
+        var (nav, state, _) = Navigator(2);
+        state.List.Add(Active(100, false, 0, 0));
+        state.List.Add(Active(102, false, 0));
+        state.List.Add(Active(103));
+        nav.NearestNpc = ids => ids.Contains(12) ? (300, 0, 0, 300f) : null;
+        nav.NearestInteract = _ => null;
+        var portals = new[] { new TracePortal(3, 0, -500, 0) };
+        nav.Portals = () => portals;
+        nav.OnQuestAccepted(state.List[0]);
+        nav.OnCompleteMyPc();
+        nav.Frame();
+        Assert.That((nav.Result.QuestId, nav.Result.Kind), Is.EqualTo((100, TraceKind.Npc)));
+
+        // 102's target is field 3, through the portal; 103 has no navi flag; 999 is not the character's
+        var r102 = new TraceResult { QuestId = 102 };
+        Assert.That(nav.TraceQuestTarget(r102), Is.EqualTo(0));
+        Assert.That(r102.Kind, Is.EqualTo(TraceKind.Portal));
+        Assert.That(r102.BeamYawDeg, Is.EqualTo(QuestTrace.BeamYaw((0, 0, 0), (0, -500, 0))));
+        Assert.That(r102.DistanceText, Is.EqualTo(QuestTrace.DistanceText(500, nav.Strings)));
+        Assert.That(nav.TraceQuestTarget(new TraceResult { QuestId = 103 }), Is.EqualTo(1));
+        Assert.That(nav.TraceQuestTarget(new TraceResult { QuestId = 999 }), Is.EqualTo(1));
+        // the selected quest traced as well: the same answer as the frame's
+        var r100 = new TraceResult { QuestId = 100 };
+        Assert.That(nav.TraceQuestTarget(r100), Is.EqualTo(0));
+        Assert.That((r100.Kind, r100.X, r100.DistanceText), Is.EqualTo((nav.Result.Kind, nav.Result.X, nav.Result.DistanceText)));
+        // the frame's own trace is left as it was
+        nav.Frame();
+        Assert.That((nav.Result.QuestId, nav.Result.Kind, nav.Result.X), Is.EqualTo((100, TraceKind.Npc, 300.0)));
+
+        // repeated traces between quest events reuse each quest's cache
+        for (int i = 0; i < 10; i++) { r102.Clear(); r102.QuestId = 102; nav.TraceQuestTarget(r102); }
+        long used = Alloc.Least(() =>
+        {
+            for (int i = 0; i < 1000; i++) { r102.Clear(); r102.QuestId = 102; nav.TraceQuestTarget(r102); nav.Frame(); }
+        });
+        Assert.That(used, Is.EqualTo(0), "bytes over 1000 guide traces and frames");
+
+        // a quest event re-traces the listed quests too: 102's target done, its trace follows on the next call
+        state.List[1] = new QuestRecord(102, 2, 0, 0, 1, true, false, new long[] { 1 });
+        nav.OnQuestProgress();
+        Assert.That(nav.TraceQuestTarget(new TraceResult { QuestId = 102 }), Is.EqualTo(1));
+        // paths not built: 2 with the initializing text
+        nav.Map = null;
+        var r = new TraceResult { QuestId = 102 };
+        Assert.That(nav.TraceQuestTarget(r), Is.EqualTo(2));
+        Assert.That(r.DistanceText, Is.EqualTo(TraceStrings.Default.Initializing));
+    }
+
     [TestCase(99), TestCase(100), TestCase(199), TestCase(99999), TestCase(100000), TestCase(100001), TestCase(250000)]
     public void DistanceTextMatchesItsBucket(int dist)
     {

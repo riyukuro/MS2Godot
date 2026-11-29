@@ -47,20 +47,27 @@ public sealed class QuestNavigator
     bool dirty;
     int tracked;
     // TraceQuest's record and context, kept between quest events: the client re-traces each frame, but the trace reads only
-    // the record (changed by the quest events), the field and the map, so a frame between events gets the same context
-    bool traceStale = true;
-    int naviQuest = -1;
-    bool naviUsed;
-    int tracedQuest, tracedField;
-    QuestNavigationMap tracedMap;
-    QuestRecord tracedRecord;
-    TraceContext tracedContext;
-    List<int> tracedPath;       // FindMapPath(current, context field) for a target in another field, with its second field
-    int tracedNext;
-    // the last distance text by its value bucket, so an unchanged distance makes no new string
-    int distanceKey = int.MinValue;
-    string distanceText;
-    TraceStrings distanceStrings;
+    // the record (changed by the quest events), the field and the map, so a frame between events gets the same context.
+    // A quest event bumps the generation; a cache of an older one is traced again.
+    int traceGen;
+    readonly TraceCache frameCache = new();
+    // the quest guide's traces of the quests it lists (UIQuestGuideDialog::GetNavigation), one cache each
+    readonly Dictionary<int, TraceCache> questCaches = new();
+
+    sealed class TraceCache
+    {
+        public int Gen = -1, Quest = -1, Field;
+        public bool NaviUsed;
+        public QuestNavigationMap Map;
+        public QuestRecord Record;
+        public TraceContext Context;
+        public List<int> Path;      // FindMapPath(current, context field) for a target in another field, with its second field
+        public int Next;
+        // the last distance text by its value bucket, so an unchanged distance makes no new string
+        public int DistanceKey = int.MinValue;
+        public string DistanceText;
+        public TraceStrings DistanceStrings;
+    }
 
     public QuestNavigator(QuestTable table, IQuestState quests)
     {
@@ -78,7 +85,7 @@ public sealed class QuestNavigator
     /// <summary>SelectQuest (@0x140c9a420).</summary>
     public void SelectQuest(int questId)
     {
-        traceStale = true;
+        traceGen++;
         Result.Clear();
         Result.QuestId = questId;
         if (tracked != questId) { tracked = questId; SaveTracked(questId); }
@@ -87,31 +94,31 @@ public sealed class QuestNavigator
     /// <summary>vfunc_o178_1 (@0x140c99c40): a quest was accepted or changed; with none selected, a tracked navi quest is.</summary>
     public void OnQuestAccepted(QuestRecord q)
     {
-        dirty = traceStale = true;
+        dirty = true; traceGen++;
         if (IsSelected(0) && TrackingState(q) != 0 && UseNavi(q.Id)) SelectQuest(q.Id);
     }
 
     /// <summary>vfunc_o178_2 (@0x140c99d20) and vfunc_o178_5 (@0x140c99da0): the quest is dropped from the beam.</summary>
     public void OnQuestDropped(int questId)
     {
-        dirty = traceStale = true;
+        dirty = true; traceGen++;
         if (IsSelected(questId)) SelectQuest(0);
     }
 
     /// <summary>vfunc_o178_3 (@0x140c99d80) and vfunc_o178_7 (@0x140c99e00): progress changed.</summary>
-    public void OnQuestProgress() => dirty = traceStale = true;
+    public void OnQuestProgress() { dirty = true; traceGen++; }
 
     /// <summary>vfunc_o178_6 (@0x140c99be0): the selected quest is dropped when it is no longer tracked.</summary>
     public void OnQuestTracking(QuestRecord q)
     {
-        traceStale = true;
+        traceGen++;
         if (IsSelected(q.Id) && TrackingState(q) == 0) SelectQuest(0);
     }
 
     /// <summary>OnCreateMyPC (@0x140c9a0e0): restore the tracked quest from the option when it is still tracked.</summary>
     public void OnCreateMyPc()
     {
-        traceStale = true;
+        traceGen++;
         Result.Clear();
         Result.QuestId = 0;
         tracked = LoadTracked();
@@ -156,34 +163,53 @@ public sealed class QuestNavigator
     }
 
     /// <summary>
-    /// TraceQuestTarget (@0x140c9a4c0): 0 with <see cref="Result"/> filled, 1 when the quest cannot be navigated, 2 while
-    /// the paths are not built. Same field: the nearest npc (kind 2 once the quest is complete), interact object or
-    /// liftable, the closest kind winning (ties keep the earlier). Another field: the first shown portal whose target is on
-    /// the path, else the first portal to the next field on it when that is shown.
+    /// TraceQuestTarget (@0x140c9a4c0) of the selected quest into <see cref="Result"/>: 0 with it filled, 1 when the quest
+    /// cannot be navigated, 2 while the paths are not built. Same field: the nearest npc (kind 2 once the quest is complete),
+    /// interact object or liftable, the closest kind winning (ties keep the earlier). Another field: the first shown portal
+    /// whose target is on the path, else the first portal to the next field on it when that is shown.
     /// </summary>
-    public int TraceQuestTarget()
+    public int TraceQuestTarget() => Trace(Result, frameCache);
+
+    /// <summary>
+    /// TraceQuestTarget (@0x140c9a4c0) of <paramref name="result"/>'s quest (m_18), as UIQuestGuideDialog::GetNavigation
+    /// (@0x141aaf150) calls it for each quest it lists with a fresh result. Each quest keeps its own trace cache, so these
+    /// calls leave the selected quest's frame trace as it is.
+    /// </summary>
+    public int TraceQuestTarget(TraceResult result)
+    {
+        if (!questCaches.TryGetValue(result.QuestId, out var cache))
+        {
+            if (questCaches.Count >= 64) questCaches.Clear();        // quests long gone from the guide
+            questCaches[result.QuestId] = cache = new TraceCache();
+        }
+        return Trace(result, cache);
+    }
+
+    int Trace(TraceResult result, TraceCache cache)
     {
         if (Map == null)
         {
-            Result.DistanceText = Strings.Initializing;
+            result.DistanceText = Strings.Initializing;
             return 2;
         }
-        int questId = Result.QuestId;
-        if (questId != naviQuest)                       // the table's SortedDictionary lookup allocates on .NET 8
-            (naviQuest, naviUsed) = (questId, UseNavi(questId));
-        if (!naviUsed) return 1;
-        int current = FieldId();
-        if (traceStale || tracedQuest != questId || tracedField != current || tracedMap != Map)
+        int questId = result.QuestId;
+        if (cache.Quest != questId)                     // the table's SortedDictionary lookup allocates on .NET 8
         {
-            traceStale = false;
-            (tracedQuest, tracedField, tracedMap) = (questId, current, Map);
-            tracedRecord = quests.Get(questId);
-            tracedContext = Map.TraceQuest(tracedRecord, current);
-            tracedPath = tracedContext != null && tracedContext.MapId != current ? Map.Graph.FindMapPath(current, tracedContext.MapId) : null;
-            tracedNext = tracedPath is { Count: > 1 } ? tracedPath[1] : 0;     // GetNextMapOnPath over the same path
+            (cache.Quest, cache.NaviUsed) = (questId, UseNavi(questId));
+            cache.Gen = -1;
         }
-        var record = tracedRecord;
-        var context = tracedContext;
+        if (!cache.NaviUsed) return 1;
+        int current = FieldId();
+        if (cache.Gen != traceGen || cache.Field != current || cache.Map != Map)
+        {
+            (cache.Gen, cache.Field, cache.Map) = (traceGen, current, Map);
+            cache.Record = quests.Get(questId);
+            cache.Context = Map.TraceQuest(cache.Record, current);
+            cache.Path = cache.Context != null && cache.Context.MapId != current ? Map.Graph.FindMapPath(current, cache.Context.MapId) : null;
+            cache.Next = cache.Path is { Count: > 1 } ? cache.Path[1] : 0;     // GetNextMapOnPath over the same path
+        }
+        var record = cache.Record;
+        var context = cache.Context;
         if (context == null) return 1;
         int failed = 1;
         if (context.MapId == current)
@@ -198,11 +224,11 @@ public sealed class QuestNavigator
                 failed = 0;
                 if (!(hit.Dist < best)) return;
                 best = hit.Dist;
-                Result.Kind = kind;
-                (Result.X, Result.Y, Result.Z) = (hit.X, hit.Y, hit.Z);
+                result.Kind = kind;
+                (result.X, result.Y, result.Z) = (hit.X, hit.Y, hit.Z);
             }
         }
-        else if (tracedPath is { } path)
+        else if (cache.Path is { } path)
         {
             var portals = Portals();
             bool found = false;
@@ -216,7 +242,7 @@ public sealed class QuestNavigator
             }
             if (!found)
             {
-                int next = tracedNext;
+                int next = cache.Next;
                 if (next != 0)
                     for (int k = 0; k < portals.Count; k++)
                         if (portals[k] is var p && p.TargetField == next)
@@ -229,31 +255,31 @@ public sealed class QuestNavigator
 
             void SetPortal(TracePortal p)
             {
-                Result.Kind = TraceKind.Portal;
-                (Result.X, Result.Y, Result.Z) = (p.X, p.Y, p.Z);
+                result.Kind = TraceKind.Portal;
+                (result.X, result.Y, result.Z) = (p.X, p.Y, p.Z);
                 failed = 0;
             }
         }
         if (failed == 0 && PlayerPosition() is { } me)
         {
-            var target = (Result.X, Result.Y, Result.Z);
-            Result.BeamYawDeg = QuestTrace.BeamYaw(me, target);
-            Result.DistanceText = DistanceText(QuestTrace.Distance(me, target));
-            Result.Context = context;
+            var target = (result.X, result.Y, result.Z);
+            result.BeamYawDeg = QuestTrace.BeamYaw(me, target);
+            result.DistanceText = DistanceText(QuestTrace.Distance(me, target), cache);
+            result.Context = context;
         }
         return failed;
     }
 
     /// <summary><see cref="QuestTrace.DistanceText"/>, the string made again only when its number or the strings change.</summary>
-    string DistanceText(double dist)
+    string DistanceText(double dist, TraceCache cache)
     {
         int n = (int)dist;
         int key = n > 100000 ? -1 - n / 100000 : n >= 100 && n < 100000 ? n / 100 : 0;
-        if (key != distanceKey || !ReferenceEquals(Strings, distanceStrings))
+        if (key != cache.DistanceKey || !ReferenceEquals(Strings, cache.DistanceStrings))
         {
-            (distanceKey, distanceStrings) = (key, Strings);
-            distanceText = QuestTrace.DistanceText(dist, Strings);
+            (cache.DistanceKey, cache.DistanceStrings) = (key, Strings);
+            cache.DistanceText = QuestTrace.DistanceText(dist, Strings);
         }
-        return distanceText;
+        return cache.DistanceText;
     }
 }
