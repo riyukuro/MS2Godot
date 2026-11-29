@@ -179,6 +179,33 @@ public class MesoMarketBookTests
         Assert.That(g.Shown, Is.Empty);
     }
 
+    [Test]
+    public void TheRegisterChecksThePriceOfOneBaseAndSendsTheTotal()
+    {
+        // OnRegisterButtonClick (uiblackmarketpagemeso.cpp:570): CanRegister(mesos, the price field); the box keeps the
+        // mesos and GetTotalPrice (:583, :801: the field × mesos / MesoMarketBasePrice), which SendMesoMarketMode5 sends.
+        var g = new Rig();
+        g.Limits(basePrice: 500, range: 0.2f);                       // 400..600 a base of 10,000,000 mesos
+        Assert.That(g.Book.TotalPrice(30_000_000, 500), Is.EqualTo(1500));
+        Assert.That(g.Book.TotalPrice(35_000_000, 500), Is.EqualTo(1500)); // whole bases only
+        Assert.That(g.Book.TotalPrice(0, 500), Is.EqualTo(0));
+        Assert.That(g.Book.SendRegister(30_000_000, 1500), Is.False);  // a total in the price field is above the range
+        Assert.That(g.Book.SendRegister(30_000_000, 500), Is.True);
+        Assert.That(g.Book.SendRegister(5_000_000, 500), Is.False);    // under one base: a total of 0 is not sent
+        Assert.That(g.Sent, Is.EqualTo(new IOutPacket[] { new MesoMarketRegisterRequest(30_000_000, 1500) }));
+    }
+
+    [Test]
+    public void ARegisterTotalPastAnI64SendsNothing()
+    {
+        var g = new Rig { Mesos = long.MaxValue };
+        g.Book.BasePrice = () => 1;
+        g.Limits(basePrice: 500, range: 0.2f);
+        Assert.That(g.Book.TotalPrice(long.MaxValue / 2, 500), Is.EqualTo(0));
+        Assert.That(g.Book.SendRegister(long.MaxValue / 2, 500), Is.False);
+        Assert.That(g.Sent, Is.Empty);
+    }
+
     [TestCase(0L, 10L)]
     [TestCase(20L, 10L)]
     public void TheSearchSendsNothingForAnEmptyOrBackwardRange(long min, long max)

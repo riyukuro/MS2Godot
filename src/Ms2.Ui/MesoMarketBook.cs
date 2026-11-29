@@ -119,15 +119,34 @@ public sealed class MesoMarketBook
     }
 
     /// <summary>
-    /// SendMesoMarketMode5 (uiblackmarketpagemeso.cpp:615), the terms box's yes answer with the box's mesos and total price.
-    /// The page runs <see cref="CanRegister"/> on the click (:570); here the send also needs <see cref="CheckRegister"/> to
-    /// pass silently for the same amounts (the client does not check again at the answer). False when nothing was sent.
+    /// SendMesoMarketMode5 (uiblackmarketpagemeso.cpp:615), the terms box's yes answer. The page checks the price field
+    /// (the price of one MesoMarketBasePrice of mesos) with <see cref="CanRegister"/> on the click (:570) and keeps the
+    /// mesos and <see cref="TotalPrice"/> in the box (:582-583), which the send carries. Here the send also needs
+    /// <see cref="CheckRegister"/> to pass silently for the same amounts (the client does not check again at the answer)
+    /// and a total above 0. False when nothing was sent.
     /// </summary>
-    public bool SendRegister(long meso, long price)
+    public bool SendRegister(long meso, long unitPrice)
     {
-        if (meso <= 0 || CheckRegister(meso, price) != 0) return false;
-        Send(new MesoMarketRegisterRequest(meso, price));
+        if (meso <= 0 || CheckRegister(meso, unitPrice) != 0) return false;
+        long total = TotalPrice(meso, unitPrice);
+        if (total <= 0) return false;
+        Send(new MesoMarketRegisterRequest(meso, total));
         return true;
+    }
+
+    /// <summary>
+    /// GetTotalPrice (@0x140f1dec0, uiblackmarketpagemeso.cpp:801): the price field × (mesos / MesoMarketBasePrice), integer
+    /// division; 0 when the mesos or the base are 0. 0 too when the product does not fit an i64 (the client would wrap).
+    /// </summary>
+    public long TotalPrice(long meso, long unitPrice)
+    {
+        long basePrice = BasePrice();
+        if (meso == 0 || basePrice == 0) return 0;
+        long units = meso / basePrice;
+        long total;
+        try { total = checked(unitPrice * units); }
+        catch (OverflowException) { return 0; }
+        return total;
     }
 
     /// <summary>SendMesoMarketMode6 (uiblackmarketpagemeso.cpp:631): cancel an own listing. Sent only for an id of the own
