@@ -3836,6 +3836,25 @@ public partial class LiveSession
                     GD.Print($"live: combat guide state: {hud.GuideStateText()}");
                     break;
                 }
+                case "statplus":      // the character window (opened when shut) and the plus button of the first stat row: one stat point used
+                {
+                    bool open = hud.OpenMyInfoScripted();
+                    await frames(120);
+                    int before = live.Me.StatPoints.Remaining;
+                    bool pressed = hud.PressStatPlusScripted(1);
+                    await until(() => live.Me.StatPoints.Remaining != before, 60 * 5); await frames(30);
+                    GD.Print($"live: combat stat plus: window {(open ? "open" : "refused")}, pressed {pressed}, remaining {before} -> {live.Me.StatPoints.Remaining}");
+                    break;
+                }
+                case "mailread":      // the open mail list's system tab and its first row read (the mail's read request)
+                {
+                    bool tab = hud.ClickMail("m_tab", "tab:0");
+                    await frames(120);
+                    bool row = hud.ClickMail("m_list", "row:0");
+                    await frames(180);
+                    GD.Print($"live: combat mail read: tab {(tab ? "clicked" : "not there")}, row {(row ? "clicked" : "not there")}, unread alarm {live.Mails.UnreadAlarm}");
+                    break;
+                }
                 case "learningauto:off":      // the learning quest dialog stops opening by itself, for shots of the screen centre
                 {
                     GD.Print($"live: combat learning quest auto open off: {(hud.LearningAutoOpenOffScripted() ? "set" : "no dialog")}");
