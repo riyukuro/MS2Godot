@@ -50,15 +50,20 @@ public class EpProgressTests
             Model.Notify(StatusEvent.Ep);
         }
 
+        /// <summary>The PC's step per frame on the stage (0: it stands still).</summary>
+        public float Step;
+        float walked;
+
         /// <summary>A projected frame by the name tag, then one movie frame.</summary>
         public void Frame(int n = 1)
         {
             for (int i = 0; i < n; i++)
             {
+                walked += Step;
                 var f = new EpProgressController.Frame
                 {
-                    Projected = true, X = 640, Y = 300, Offset = 30, Shift = -5,
-                    TagVisible = true, TagPlaced = true, TagX = 640, TagY = 325, TagTextWidth = 60,
+                    Projected = true, X = 640 + walked, Y = 300, Offset = 30, Shift = -5,
+                    TagVisible = true, TagPlaced = true, TagX = 640 + walked, TagY = 325, TagTextWidth = 60,
                 };
                 C.Process(f);
                 Player.Tick();
@@ -233,12 +238,18 @@ public class EpProgressTests
             return (GC.GetAllocatedBytesForCurrentThread() - a) / n;
         }
         long idle = Measure(r, 120);
+        // the PC walks: vfunc_53 places the entity again on every frame (mode 1 keeps the gauge running after the field entry)
+        r.Step = 0.5f;
+        long walking = Measure(r, 120);
         r.Ep(100, 120);
         long play = Measure(r, 96);
         long after = Measure(r, 120);
-        TestContext.Progress.WriteLine($"ep gauge bytes/frame: idle {idle}, playing {play}, after {after}");
+        TestContext.Progress.WriteLine($"ep gauge bytes/frame: idle {idle}, walking {walking}, playing {play}, after {after}");
         Assert.That(r.Visible, Is.False, "hidden at its frame 97");
+        Assert.That(Rt.ToNumber(r.Host.Get(r.Entity, "x")), Is.EqualTo(640 + 0.5 * (120 + 96 + 120) - 30 - 21.5 - 10).Within(0.05),
+            "the entity followed the walk");
         Assert.That(idle, Is.Zero);
+        Assert.That(walking, Is.Zero);
         Assert.That(after, Is.Zero);
     }
 
