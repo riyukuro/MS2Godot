@@ -57,6 +57,7 @@ public partial class LoginScene : Control
         Controller.Connect += () => GD.Print("login: OnConnect");
         // UILoginDialog::OnConnect: the scene's movie and the dialog fade and pop down; the dialog's popdown end connects
         Scene.BindLoginDialog(Controller, DialogConnect);
+        Controller.SaveIdChanged += saved => GameOptions.Current.ConnectOption.SaveUserName = saved;   // CGameOption's flag byte (+0x30 of the connect block)
         model = new UiModel(GameTables.Shared(assets.Packs, assets.Language));
         AddScene();
         // the client sizes every movie to the back buffer: on a window resize the backdrop runs onResize
@@ -176,6 +177,7 @@ public partial class LoginScene : Control
     void OpenLoginDialog()
     {
         if (dialog != null) return;
+        Controller.SavedId = GameOptions.Current.ConnectOption.UserName ?? "";   // OnLoadComplete: no id given at start-up, so GameOption's saved id
         dialog = new MovieDialog(assets, Controller, model, window);
         AddChild(dialog);
     }

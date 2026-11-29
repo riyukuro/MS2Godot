@@ -720,6 +720,16 @@ public sealed class GameOption
             Xml.WriteBool(d, "connect", "LoginByLocaleName", LoginByLocaleName);
         }
 
+        /// <summary>FUN_141260b60 (gameoptionstruct.cpp:2955-2964): the login name after a login's server list came, into the
+        /// member and the document's attribute: the typed id with the save box on (<see cref="SaveUserName"/>, the byte the login
+        /// dialog sets), else empty, which clears the stored id. The flag itself is never written (SaveGameOptionConnect,
+        /// :2895-2906) and is not read: the login dialog's load sets it from whether an id is stored.</summary>
+        public void SetUserName(XDocument d, string userName)
+        {
+            UserName = SaveUserName ? userName ?? "" : "";
+            Xml.WriteString(d, "connect", "UserName", UserName);
+        }
+
         /// <summary>FUN_141260a30 (gameoptionstruct.cpp:2934-2941): the server name, into the member and the document's
         /// attribute (the caller then writes the files).</summary>
         public void SetWorldName(XDocument d, string worldName)

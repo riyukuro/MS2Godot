@@ -345,6 +345,17 @@ public static class GameOptions
         Write(accountPath, accountDoc);
     }
 
+    /// <summary>The login name after the server list came (FUN_141260b60, at UIServerListDialog::ReceiveServerList
+    /// uiserverlistdialog.cpp:342): kept in the connect block when the login dialog's save id box is on, else cleared, then both
+    /// files. The login dialog's initData reads it back at the next start. Only the account name: the password is never stored.</summary>
+    public static void RememberUserName(string userName)
+    {
+        var o = Current;
+        EnsureCharacter();
+        o.ConnectOption.SetUserName(doc, userName);
+        WriteGameAndAccountFiles();
+    }
+
     /// <summary>The entered character (FUN_141260c00, at UIServerListDialog::EnterGame uiserverlistdialog.cpp:646): the connect
     /// block's CharSN, its CharName cleared, then both files.</summary>
     public static void RememberCharacter(ulong charSn)

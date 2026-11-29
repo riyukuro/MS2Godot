@@ -104,6 +104,33 @@ public class GameOptionTests
         Assert.That(again.InterfaceOption.UIScale, Is.EqualTo(1.1f));
     }
 
+    /// <summary>FUN_141260b60 (gameoptionstruct.cpp:2955-2964): the id kept with the login dialog's save box on, cleared with it
+    /// off; SaveGameOptionConnect :2895-2906 never writes the box's byte, so a stored id is what turns it on at the next start.</summary>
+    [Test]
+    public void TheLoginNameIsKeptWithTheSaveBoxOnAndClearedWithItOff()
+    {
+        var doc = Doc("<ms2><connect UserName=\"old\" Region=\"KR\"/></ms2>");
+        var o = new GameOption(0);
+        o.Load(doc, _ => true);
+        Assert.That((o.ConnectOption.UserName, o.ConnectOption.SaveUserName), Is.EqualTo(("old", false)), "read at start-up; the box's byte starts 0");
+
+        o.ConnectOption.SaveUserName = true;
+        o.ConnectOption.SetUserName(doc, "someaccount");
+        Assert.That((string)doc.Root.Element("connect").Attribute("UserName"), Is.EqualTo("someaccount"));
+        o.Save(doc);
+        Assert.That(doc.Root.Element("connect").Attribute("SaveUserName"), Is.Null, "the box's byte is not in the file");
+        var again = new GameOption(0);
+        again.Load(doc, _ => true);
+        Assert.That(again.ConnectOption.UserName, Is.EqualTo("someaccount"), "survives a reload of the file");
+        Assert.That(again.ConnectOption.SaveUserName, Is.False);
+
+        again.ConnectOption.SaveUserName = false;
+        again.ConnectOption.SetUserName(doc, "someaccount");
+        Assert.That(again.ConnectOption.UserName, Is.EqualTo(""));
+        Assert.That((string)doc.Root.Element("connect").Attribute("UserName"), Is.EqualTo(""), "the unchecked box clears the stored id");
+        Assert.That((string)doc.Root.Element("connect").Attribute("Region"), Is.EqualTo("KR"), "the rest of the block stays");
+    }
+
     [Test]
     public void TheServerListsSavedServerAndChannelGoIntoTheConnectBlock()
     {

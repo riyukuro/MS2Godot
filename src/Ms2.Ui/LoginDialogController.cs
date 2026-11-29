@@ -28,6 +28,10 @@ public sealed class LoginDialogController : UiController
     /// <summary>GameOption m_bSaveId, as OnLoadComplete and OnSaveID set it.</summary>
     public bool SaveId { get; private set; }
 
+    /// <summary>The save id box's state was stored into GameOption (OnLoadComplete :272, OnSaveID :346). The host keeps it where
+    /// the login's write of the id reads it.</summary>
+    public event Action<bool> SaveIdChanged;
+
     /// <summary>OnConnect (uilogindialog.cpp:523-538): on the login scene, UISceneLogin::FUN_141acfad0 with this dialog's id.</summary>
     public event Action Connect;
     /// <summary>
@@ -40,6 +44,7 @@ public sealed class LoginDialogController : UiController
     public override void OnLoadComplete()
     {
         SaveId = SavedId.Length > 0;
+        SaveIdChanged?.Invoke(SaveId);
         Host.Invoke(Host.Entity, "initData", SavedId, SaveId, true, RegionCode);
     }
 
@@ -51,6 +56,7 @@ public sealed class LoginDialogController : UiController
         {
             if (args.Length == 0) return false;
             SaveId = args[0] is bool b && b;
+            SaveIdChanged?.Invoke(SaveId);
             return true;
         }
         if (Is(name, "OnEndPopdown")) { EndPopdown?.Invoke(); return true; }

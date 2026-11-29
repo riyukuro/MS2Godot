@@ -1374,6 +1374,8 @@ public partial class LiveSession : Node
                 if (listed.Refusal is { } refused) { GD.PushWarning($"live: login refused, state {refused.State} {refused.Message}"); LastLoginRefusal = refused; return false; }
                 list = keptList = listed.List;
                 keptUser = user; keptPassword = pass;
+                // ReceiveServerList ends with the login name into the options (uiserverlistdialog.cpp:342), kept or cleared by the save id box
+                GameOptions.RememberUserName(user);
             }
             // UIServerListDialog: ReceiveServerList, then BuildServerList / OnSelectServer from the options' saved server and
             // channel (m_strServer in the ctor, uiserverlistdialog.cpp:249, or OnReset, :378-383; atoi(m_strChannel) in OnLoadComplete, :350)
