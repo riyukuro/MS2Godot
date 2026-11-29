@@ -3484,6 +3484,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchMails();
         WatchTrades();
         WatchStorage();
+        WatchBirthday();
         WatchEnchantScroll();
         WatchBlackMarket();
         WatchShop();

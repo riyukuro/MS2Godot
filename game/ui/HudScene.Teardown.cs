@@ -23,6 +23,8 @@ public partial class HudScene
         unwatchOwnSkill = null;
         unwatchStorage?.Invoke();
         unwatchStorage = null;
+        unwatchBirthday?.Invoke();
+        unwatchBirthday = null;
         unwatchEnchantScroll?.Invoke();
         unwatchEnchantScroll = null;
         unwatchAttend?.Invoke();

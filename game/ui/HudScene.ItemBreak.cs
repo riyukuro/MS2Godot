@@ -29,7 +29,7 @@ public partial class HudScene
     /// ItemBreakDonationDialog, WorldmapDialog with "missionAttack", BlueMarbleGameDialog, CardReverseGameDialog and
     /// WeddingBillboardDialog. Returns its ui class id, or 0 when nothing opens.
     /// STILL-OPEN: the world map's mission attack mode (m_214 from m_170 "missionAttack", uiworldmapdialog.cpp:393-396, with
-    /// CQuestManager's mission attack fields and SendQuestMode15) and the blue marble, card reverse and wedding billboard
+    /// CQuestManager's mission attack fields and SendQuestMode15) and the blue marble and card reverse
     /// dialogs are not ported: those names open nothing.
     /// </summary>
     int OpenInteractDialog(string swf, string value)
@@ -42,15 +42,18 @@ public partial class HudScene
             if (!(ItemBreakOpen && itemBreak.Id == id)) ToggleItemBreak(donation);
             return ItemBreakOpen && itemBreak.Id == id ? id : 0;
         }
+        if (name.Equals("WeddingBillboardDialog", StringComparison.OrdinalIgnoreCase)) return OpenWeddingBillboard();
         NotApplied.Print($"interact dialog '{name}' value '{value}': not ported (STILL-OPEN)");
         return 0;
     }
 
     bool InteractDialogClosed(int id) =>
-        id is not (ItemBreakDialogController.UiId or ItemBreakDialogController.DonationUiId) || !ItemBreakOpen || itemBreak.Id != id;
+        id == WeddingBillboardDialogController.UiId ? !WeddingBillboardOpen
+        : id is not (ItemBreakDialogController.UiId or ItemBreakDialogController.DonationUiId) || !ItemBreakOpen || itemBreak.Id != id;
 
     void CloseInteractDialog(int id)
     {
+        if (id == WeddingBillboardDialogController.UiId) { if (WeddingBillboardOpen) weddingBillboard.Close(); return; }
         if (!InteractDialogClosed(id)) itemBreak.Close();
     }
 

@@ -795,7 +795,7 @@ public sealed partial class NpcTalk : Node
                         // (CNpc::OpenTalkUi, NpcTalkUi.UiIdOf: kind 1 the shop 0x4e3b, kind 2 the bank 0x4e47). Closing
                         // either sends SendNpcTalkMode0 (uishopdialog.cpp:711, UIStoreDialog::vfunc_67).
                         int talkUi = TalkUiOf(npc);
-                        if (talkUi is Ms2.Ui.Shop.ShopController.UiId or Ms2.Ui.Hud.StoreDialogController.UiId)
+                        if (talkUi is Ms2.Ui.Shop.ShopController.UiId or Ms2.Ui.Hud.StoreDialogController.UiId or Ms2.Ui.Hud.BirthdayCardDialogController.UiId)
                         {
                             GD.Print($"talk: npc {npc.Row.Id} opens talk ui 0x{talkUi:x}");
                             live.RaiseTalkUiOpen(talkUi);
