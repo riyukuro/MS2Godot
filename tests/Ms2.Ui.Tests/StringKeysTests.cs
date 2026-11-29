@@ -165,8 +165,6 @@ public class StringKeysTests
         return lits;
     }
 
-    /// <summary>The Flash table is korFlash.xml's rows, then usmSubtitleText.xml's and stringMovie.xml's by their "name" attribute
-    /// (NiGFxLocalizeManager::LoadStringTables, nigfxlocalizemanager.cpp:105-134), a later row replacing an earlier one.</summary>
     /// <summary>One literal key, not derived from the fill code: the en subtitle row of a movie caption is only the localisation
     /// marker, so the table gives the kr folder's text for it.</summary>
     [Test]
@@ -179,6 +177,8 @@ public class StringKeysTests
         Assert.That(table["KiliansTruth_caption4"], Is.EqualTo("The Black Mage."));
     }
 
+    /// <summary>The Flash table is korFlash.xml's rows, then usmSubtitleText.xml's and stringMovie.xml's by their "name" attribute
+    /// (NiGFxLocalizeManager::LoadStringTables, nigfxlocalizemanager.cpp:105-134), a later row replacing an earlier one.</summary>
     [Test]
     public void TheFlashTableHoldsTheThreeFilesInTheClientsOrder()
     {
