@@ -111,7 +111,15 @@ public sealed class LevelUpPackageWidgetController : EventWidgetController
     {
         this.model = model;
         Binder = new ItemSlotBinder(model, "LevelUpPackageWidget");
+        ClickReward += () => SendGuideReward?.Invoke(questId);
     }
+
+    /// <summary>
+    /// vfunc_86 (@0x140c59b30, uileveluppackagewidgetdialog.cpp:383): onClickReward sends Quest 0x18 with the package quest
+    /// (m_198), the request the level-up guide window's claim sends (<see cref="LevelUpGuideController.SendGuideReward"/>).
+    /// The widget checks nothing first: the server answers a quest that is not complete.
+    /// </summary>
+    public event Action<int> SendGuideReward;
 
     /// <summary>The package quest of the last <see cref="BuildData"/> (m_198); onClickReward sends Quest 0x18 with it.</summary>
     public int QuestId => questId;

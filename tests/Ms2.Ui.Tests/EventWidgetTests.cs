@@ -134,6 +134,54 @@ public class EventWidgetTests
     }
 
     [Test]
+    public void LevelUpWidgetClickSendsTheClaimOfItsPackageQuest()
+    {
+        // GitHub issue #34: the mini navigator's claim did nothing. onClickReward (vfunc_86 @0x140c59b30) sends Quest 0x18 with
+        // the quest the widget shows, the request the level-up guide window sends for the same quest.
+        var model = NewModel();
+        var w = LevelUp(model, 17, 10);
+        var sent = new List<int>();
+        w.SendGuideReward += sent.Add;
+        Assert.That(w.Data(), Is.Not.Null);
+        Assert.That(w.OnCallback("onClickReward", Array.Empty<object>()), Is.True);
+        Assert.That(sent, Is.EqualTo(new[] { 70000001 }));
+        // the quest is rewarded: the widget moves on to the next one and claims that
+        w = LevelUp(model, 17, 10, 70000001, 70000002);
+        w.SendGuideReward += sent.Add;
+        w.OnQuestUpdated(70000002);
+        w.Data();
+        w.OnCallback("onClickReward", Array.Empty<object>());
+        Assert.That(sent, Is.EqualTo(new[] { 70000001, 70000003 }));
+    }
+
+    [Test]
+    public void EveryLevelPackageQuestCanBeClaimedFromTheWidget()
+    {
+        // the whole list: each level guide quest, as the widget's package quest in turn, is the id the click sends
+        var model = NewModel();
+        var all = Quests().CollectType3QuestsByGuideType(1).OrderBy(q => q.Conditions[0].Target.FirstValue).Select(q => (int)q.Id).ToList();
+        for (int i = 0; i < all.Count; i++)
+        {
+            var w = LevelUp(model, 99, 10, all.Take(i).ToArray());
+            var sent = new List<int>();
+            w.SendGuideReward += sent.Add;
+            Assert.That(w.Data(), Is.Not.Null, $"quest {all[i]}");
+            w.OnCallback("onClickReward", Array.Empty<object>());
+            Assert.That(sent, Is.EqualTo(new[] { all[i] }), $"quest {all[i]}");
+        }
+    }
+
+    [Test]
+    public void LevelUpWidgetOpenUiRaisesTheGuideOpen()
+    {
+        var w = LevelUp(NewModel(), 1, 10);
+        int opened = 0;
+        w.OpenUi += () => opened++;
+        Assert.That(w.OnCallback("onOpenUI", Array.Empty<object>()), Is.True);
+        Assert.That(opened, Is.EqualTo(1));
+    }
+
+    [Test]
     public void LevelUpRewardIsTheRowForThePlayersJobGroup()
     {
         // 70000001's KR rows: one per job group; 13200167 (recommended for 1 and 10, rank 4, count 1) is a knight's and a

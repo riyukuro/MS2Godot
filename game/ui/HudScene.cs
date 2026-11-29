@@ -308,6 +308,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchNewItems = null;
         unwatchLearningQuest?.Invoke();
         unwatchLearningQuest = null;
+        unwatchEventWidgets?.Invoke();
+        unwatchEventWidgets = null;
         unwatchItemMerge?.Invoke();
         unwatchItemMerge = null;
         unwatchItemRemake?.Invoke();
@@ -2410,14 +2412,47 @@ public partial class HudScene : Node, IUiStageHost
         var log = QuestLogSource();
         var widgets = new List<Ms2.Ui.Hud.EventWidgetController> { new Ms2.Ui.Hud.BurningEventWidgetController(hudModel) };
         if (log != null) widgets.Insert(0, new Ms2.Ui.Hud.LevelUpPackageWidgetController(hudModel) { Table = questTable, State = log.State });
+        unwatchEventWidgets?.Invoke();
+        unwatchEventWidgets = null;
         foreach (var c in widgets)
         {
             if (!c.ShouldOpen()) continue;
             var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
             c.Unloaded += () => { eventWidgets.Remove(m); m.Host.Unload(); m.QueueFree(); };
+            c.OpenUi += () => { if (c is Ms2.Ui.Hud.LevelUpPackageWidgetController && levelUpGuide is not { IsClosed: false }) OpenLevelUpGuide(); };   // vfunc_87: OpenDialog(0x4efa)
+            if (c is Ms2.Ui.Hud.LevelUpPackageWidgetController package) package.SendGuideReward += SendGuideReward;
             eventWidgets.Add(m);
             ui.AddChild(m);
         }
+        if (eventWidgets.Count != 0) WatchGuideQuests();
+    }
+
+    Action unwatchEventWidgets;
+
+    /// <summary>
+    /// A quest update of the level guide quest the open panels show: the level-up package widget and the level-up guide
+    /// window both read it (vfunc_o178_8 @0x140c59740 and @0x140f84f30), so the claim's reply (the quest rewarded) moves both.
+    /// </summary>
+    void WatchGuideQuests()
+    {
+        if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
+        Action<int> onQuest = id =>
+        {
+            if (id == 0) return;
+            foreach (var m in eventWidgets.ToArray())
+                if (m.Host.Controller is Ms2.Ui.Hud.LevelUpPackageWidgetController w) w.OnQuestUpdated(id);
+            levelUpGuide?.OnQuestUpdated(id);
+        };
+        live.Quests.Changed += onQuest;
+        unwatchEventWidgets = () => live.Quests.Changed -= onQuest;
+    }
+
+    /// <summary>Quest 0x18 with a level guide quest, the one request the level-up guide window's claim and the level-up
+    /// package widget's click both send (UILevelUpGuideDialog @0x140f85290, UILevelUpPackageWidgetDialog @0x140c59b30).</summary>
+    void SendGuideReward(int quest)
+    {
+        if (Ms2Godot.Net.LiveSession.Instance is { } live) live.SendTalk(new Ms2.Net.Packets.QuestGuideRewardRequest(quest));
+        else GD.Print($"level-up guide: reward of quest {quest} not sent (offline)");
     }
 
     static FieldMissions fieldMissions;     // the quest and description tables, read once (6,780 quest files)
@@ -2603,11 +2638,7 @@ public partial class HudScene : Node, IUiStageHost
                 Npcs = World.FieldContents.Npcs(assets.Packs),
                 Meta = fieldMeta,
             };
-            levelUpGuide.SendGuideReward += quest =>
-            {
-                if (Ms2Godot.Net.LiveSession.Instance is { } live) live.SendTalk(new Ms2.Net.Packets.QuestGuideRewardRequest(quest));
-                else GD.Print($"level-up guide: reward of quest {quest} not sent (offline)");
-            };
+            levelUpGuide.SendGuideReward += SendGuideReward;
             levelUpGuide.OpenWorldMap += (field, search) =>
             {
                 if (!WorldMapOpen) OpenWorldMap();
