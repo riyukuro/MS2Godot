@@ -58,6 +58,8 @@ public partial class LoginScene : Control
         // UILoginDialog::OnConnect: the scene's movie and the dialog fade and pop down; the dialog's popdown end connects
         Scene.BindLoginDialog(Controller, DialogConnect);
         Controller.SaveIdChanged += saved => GameOptions.Current.ConnectOption.SaveUserName = saved;   // CGameOption's flag byte (+0x30 of the connect block)
+        // SendLoginRequest stores the locale name box into the options first (SetLoginByLocaleName, uilogindialog.cpp:208-216), while the dialog is up
+        Controller.Connect += () => GameOptions.RememberLoginByLocaleName(Controller.LocaleName);
         model = new UiModel(GameTables.Shared(assets.Packs, assets.Language));
         AddScene();
         // the client sizes every movie to the back buffer: on a window resize the backdrop runs onResize

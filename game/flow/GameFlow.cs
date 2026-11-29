@@ -416,8 +416,6 @@ public partial class GameFlow : Node
         // The dialog's own fields (UILoginDialog::SendLoginRequest reads m_inputID and m_inputPW, uilogindialog.cpp:204-246);
         // MS2_LIVE_ACCOUNT overrides them when the run set it.
         var login = GetTree().CurrentScene as Ui.LoginScene;
-        // SendLoginRequest stores the locale name box into the options first (SetLoginByLocaleName, uilogindialog.cpp:208-216)
-        if (login is { DialogOpen: true }) GameOptions.RememberLoginByLocaleName(login.Controller.LocaleName);
         if (await live.LoginAsync(login?.Controller.Id, login?.Controller.Password)) { Go(State.Lobby); return; }
         var scene = GetTree().CurrentScene as Ui.LoginScene;
         if (live.LastLoginRefusal is { } r)
