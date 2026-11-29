@@ -111,7 +111,20 @@ public partial class HudScene
     static bool CubeModeHoldsPick() => Net.LiveSession.Instance is { } live && live.CubeCraft.HoldsSkillPick;
 
     // STILL-OPEN: the right-hand item's own skill (an action whose normalAttack is 0) is not read; 0 here
-    Func<int> CastAttackSkill => castAttackSkill ??= () => (int)SkillCast.AttackKeySkill(castKeyWorld, castWorld, castKeyHeld, weaponActions, 0);
+    // keytable.cpp:1460 reads MyPC::GetCurStateId at the pick (StateSwim 0x1b / StateSwimDash 0x1c give the swim dash skill)
+    Func<int> CastAttackSkill => castAttackSkill ??= () =>
+    {
+        castWorld.StateId = OwnCurStateId();
+        return (int)SkillCast.AttackKeySkill(castKeyWorld, castWorld, castKeyHeld, weaponActions, 0);
+    };
+
+    /// <summary>MyPC::GetCurStateId: the live session's (<see cref="Net.LiveSession.OwnCurStateIdNow"/>), offline the body's
+    /// <see cref="Player.ClientStateId"/>; 0 without a player. 0 B.</summary>
+    int OwnCurStateId()
+    {
+        if (Net.LiveSession.Instance is { } live && live.OwnCurStateIdNow is var s && s >= 0) return s;
+        return player != null && IsInstanceValid(player) ? player.ClientStateId : 0;
+    }
     CastRecord framePress;                         // this frame's key press record (CastKey), for the state's end
     ulong framePressFrame = ulong.MaxValue;
 
