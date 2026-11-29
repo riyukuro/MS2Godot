@@ -4,13 +4,13 @@ using Godot;
 namespace Ms2Godot;
 
 /// <summary>Diagnostic, off unless MS2_FRAMEPROBE is set: managed bytes allocated on the main thread per frame, the Godot object
-/// count and the frame time, printed every 120 frames after a warm-up. It runs first in the frame, so the difference between two
+/// count, the frame time and the physics step time (Performance TimePhysicsProcess), printed every 120 frames after a warm-up. It runs first in the frame, so the difference between two
 /// calls is everything the frame did (all _Process and _PhysicsProcess calls, signals, input).</summary>
 public sealed partial class FrameProbe : Node
 {
     public static bool Enabled => System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE") != null;
     const int Warm = 300, Window = 120;
-    long last, total, max; int frames, gc0; double ms; long objs;
+    long last, total, max; int frames, gc0; double ms, physMs; long objs;
 
     static readonly AllocSampler Sampler = System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE") == "sites" ? new AllocSampler() : null;
 
@@ -21,14 +21,14 @@ public sealed partial class FrameProbe : Node
         long now = GC.GetAllocatedBytesForCurrentThread();
         if (++frames <= Warm) { last = now; gc0 = GC.CollectionCount(0); return; }
         long d = now - last; last = now;
-        total += d; if (d > max) max = d; ms += delta * 1000;
+        total += d; if (d > max) max = d; ms += delta * 1000; physMs += Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000;
         int n = frames - Warm;
         if (n % Window != 0) return;
         objs = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);
-        GD.Print($"frameprobe frames {n} bytes/frame avg {total / Window} max {max} objects {objs} frame ms {ms / Window:F2} gen0 {GC.CollectionCount(0) - gc0}");
+        GD.Print($"frameprobe frames {n} bytes/frame avg {total / Window} max {max} objects {objs} frame ms {ms / Window:F2} physics ms {physMs / Window:F3} gen0 {GC.CollectionCount(0) - gc0}");
         Census("window " + n);
         Sampler?.Print();
-        total = 0; max = 0; ms = 0; gc0 = GC.CollectionCount(0);
+        total = 0; max = 0; ms = 0; physMs = 0; gc0 = GC.CollectionCount(0);
         last = GC.GetAllocatedBytesForCurrentThread();      // the census above allocates MBs (reflection); not the next frame's
     }
 
