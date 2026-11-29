@@ -46,6 +46,7 @@ public sealed class EmoticonController : UiController
     public override string Movie => "uiemoticon";
     protected override string EntityMethod => "createEntity";
     protected override bool IsDialog => false;          // a UIHudEntity (UIHeadUpDisplay)
+    public override int LoadLayer => CommonDepth.Emoticon;   // LoadSwf(4) (uiservice.cpp:948)
 
     /// <summary>
     /// The quest marks' classes (emoticon_movie_quest_*) are defined only in commonresource, which uiemoticon does not

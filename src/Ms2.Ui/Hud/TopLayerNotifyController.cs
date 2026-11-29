@@ -12,6 +12,7 @@ public sealed class TopLayerNotifyController : UiController
     public override string Movie => "uitoplayernotify";     // GetSwfFileName: "UI" + GetTypeName
     protected override string EntityMethod => "showMessage";
     protected override bool IsDialog => false;              // a UIHeadUpDisplay
+    public override int LoadLayer => CommonDepth.TopLayerNotify;   // m_2c = 0x26 (uitoplayernotify.cpp:39)
     public override string TypeName => "TopLayerNotify";    // GetTypeName (@0x140fa8710)
     /// <summary>vfunc_48 (@0x140fa8b90).</summary>
     public const int UiId = 0x4ef5;

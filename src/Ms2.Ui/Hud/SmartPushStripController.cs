@@ -37,6 +37,7 @@ public sealed class SmartPushStripController : UiController, ISmartPushStrip
 
     /// <summary>A UIHeadUpDisplay, not a dialog: no drag bar, no settings file.</summary>
     protected override bool IsDialog => false;
+    public override int LoadLayer => CommonDepth.LowerBuiltinDialog;   // m_2c = 0xd (uismartpush.cpp:78)
     protected override bool TweenEnabled => false;
 
     /// <summary>The bar heights and margin FUN_1418dd0d0 sums (uibuiltindialog.cpp:53): DAT_1439f8ccc, DAT_1439f8cd0 (with feature

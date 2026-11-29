@@ -14,6 +14,7 @@ public sealed class FameContentsNotifyController : UiController
     public override string Movie => "uifamecontentsnotify";
     protected override string EntityMethod => "addNotify";
     protected override bool IsDialog => false;                  // a UIHeadUpDisplay (m_2c 0x1f)
+    public override int LoadLayer => CommonDepth.HeadUpDisplay;   // m_2c = 0x1f (uirewardnotify.cpp:691)
     /// <summary>GetTypeName (@0x141ac23e0).</summary>
     public override string TypeName => "FameContentsNotify";
     /// <summary>vfunc_48 (@0x141ac3fa0).</summary>

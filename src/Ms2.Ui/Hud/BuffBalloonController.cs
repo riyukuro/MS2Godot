@@ -20,6 +20,7 @@ public sealed class BuffBalloonController : UiController
     public override string Movie => "uibuffballoon";
     protected override string EntityMethod => "createEntity";
     protected override bool IsDialog => false;          // a UIHudEntity (UIHeadUpDisplay)
+    public override int LoadLayer => CommonDepth.HpBar;   // LoadSwf(3) (uiservice.cpp:950)
 
     /// <summary>m_70 (the ctor @0x14128ee40): the movie class of each actor's clip.</summary>
     public const string EntityClass = "buff_ballon";

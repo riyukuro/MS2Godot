@@ -29,6 +29,7 @@ public sealed class ChatBalloonController : UiController
     public override string Movie => "uipopupimageballoon";
     protected override string EntityMethod => "createEntity";
     protected override bool IsDialog => false;          // a UIHudEntity (UIHeadUpDisplay)
+    public override int LoadLayer => CommonDepth.ChatBalloon;   // LoadSwf(7) (uiservice.cpp:952)
 
     /// <summary>m_70: the movie class of each actor's clip.</summary>
     public const string EntityClass = "imageballoon_Ani";

@@ -10,6 +10,7 @@ public sealed class LoadingProgressController : UiController
     public override string Movie => "uiloadingprogress";
     protected override string EntityMethod => "startProgress";
     protected override bool IsDialog => false;
+    public override int LoadLayer => CommonDepth.ClearScreen;   // m_2c = 0x29 (uiloadingprogress.cpp:63)
 
     /// <summary>vfunc_28 "OnFadeInComplete" (uiloadingprogress.cpp:201-209): the scene service goes on (GFxSceneService::FUN_1422ba110).</summary>
     public event Action FadeInComplete;

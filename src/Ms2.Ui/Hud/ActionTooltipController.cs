@@ -17,6 +17,7 @@ public sealed class ActionTooltipController : UiController
     public override string Movie => "uiactiontooltip";
     protected override string EntityMethod => "show";
     protected override bool IsDialog => false;          // a UIHeadUpDisplay
+    public override int LoadLayer => CommonDepth.ActionGuide;   // m_2c = 9 (uiactiontooltip.cpp:86)
     /// <summary>The constructor clears m_58 (uiactiontooltip.cpp:85), so the entity is hidden at load until show().</summary>
     public override bool VisibleOnLoad => false;
 

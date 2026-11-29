@@ -17,6 +17,7 @@ public sealed class TalkCinematicController : UiController
     /// <summary>TalkCinematic's own method (the movie's scaleform.ms2.entity.TalkCinematic; TalkScript also has setScript).</summary>
     protected override string EntityMethod => "getCinematicScale";
     protected override bool IsDialog => false;          // a UISwfEntity, not a UIDialog
+    public override int LoadLayer => CommonDepth.Cinematic;   // LoadSwf(0x1c) (uitalkcinematic.cpp:194)
     public override string TypeName => "TalkCinematic"; // GetTypeName (:186)
 
     /// <summary>

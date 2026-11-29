@@ -19,6 +19,7 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     public override string Movie => "uirewardnotify";
     protected override string EntityMethod => "appendReward";
     protected override bool IsDialog => false;          // a UISwfEntity (flag 0x1f in the ctor), not a UIDialog
+    public override int LoadLayer => CommonDepth.HeadUpDisplay;   // m_2c = 0x1f (uirewardnotify.cpp:155)
     public override string TypeName => "RewardNotify";   // GetTypeName @0x141abe240
 
     readonly List<object> queue = new();                // m_queue

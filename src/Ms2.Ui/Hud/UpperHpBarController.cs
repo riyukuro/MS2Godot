@@ -13,6 +13,7 @@ public sealed class UpperHpBarController : UiController
     public override string Movie => "uiupperhpbar";
     protected override string EntityMethod => "createHpBar";
     protected override bool IsDialog => false;          // a UIHeadUpDisplay
+    public override int LoadLayer => CommonDepth.UpperHpBar;   // m_2c = 18 (uiupperhpbar.cpp:249)
     /// <summary>m_58 = 0 in the UIUpperHpBar ctor (uiupperhpbar.cpp:249): hidden at load (vfunc_8(m_58)).</summary>
     public override bool VisibleOnLoad => false;
 

@@ -14,6 +14,7 @@ public sealed class TooltipController : UiController, ITooltipMovie
     public override string Movie => "CommonTooltip";
     protected override string EntityMethod => "createTooltip";
     protected override bool IsDialog => false;
+    public override int LoadLayer => -1;   // its own movie (gfxmanager.cpp:1133), in no layer
     /// <summary>A GFxMovie, no UISwfEntity: no load visibility step.</summary>
     public override bool LoadSetsVisibility => false;
 

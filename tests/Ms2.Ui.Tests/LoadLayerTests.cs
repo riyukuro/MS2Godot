@@ -1,0 +1,78 @@
+using System;
+using System.Runtime.CompilerServices;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// m_2c, the CommonDepth layer each entity's movie is loaded into (<see cref="UiController.LoadLayer"/>): the npc talk's scene
+/// hides the field's layers (CUIService::FUN_141adb4c0(0), uiservice.cpp:1807) and the movies follow their layer, so an entity
+/// in the wrong layer stays on screen through a talk (the HUD bars) or is hidden with it (the talk window itself).
+/// </summary>
+public class LoadLayerTests
+{
+    // LoadLayer reads only constants and IsDialog, so the controllers are made without their constructors' services.
+    static int LayerOf<T>() where T : UiController => ((UiController)RuntimeHelpers.GetUninitializedObject(typeof(T))).LoadLayer;
+
+    static readonly (Type Type, int Layer)[] Table =
+    {
+        (typeof(TalkCinematicController), CommonDepth.Cinematic),           // LoadSwf(0x1c), uitalkcinematic.cpp:194
+        (typeof(CutSceneCinematicController), CommonDepth.Cinematic),       // uicutscenecinematic.cpp:120
+        (typeof(CutSceneMovieController), CommonDepth.Cutscene),            // uicutscenemovie.cpp:69
+        (typeof(ExpBarController), CommonDepth.ExpBar),                     // uiexpbar.cpp:83
+        (typeof(AdventureLevelExpBarController), CommonDepth.AdventureLevelExpBar),
+        (typeof(UpperHudController), CommonDepth.UpperHud),                 // uiupperhuddialog.cpp:228
+        (typeof(UpperHpBarController), CommonDepth.UpperHpBar),             // uiupperhpbar.cpp:249
+        (typeof(ChatBalloonController), CommonDepth.ChatBalloon),           // uiservice.cpp:952
+        (typeof(BootyPopupController), CommonDepth.ChatBalloon),            // uibootypopup.cpp:58
+        (typeof(EmoticonController), CommonDepth.Emoticon),                 // uiservice.cpp:948
+        (typeof(BuffBalloonController), CommonDepth.HpBar),                 // uiservice.cpp:950
+        (typeof(ActionTooltipController), CommonDepth.ActionGuide),         // uiactiontooltip.cpp:86
+        (typeof(QuestNavigationController), CommonDepth.HeadUpDisplay),     // uiquestnavigation.cpp:502
+        (typeof(RewardNotifyController), CommonDepth.HeadUpDisplay),        // uirewardnotify.cpp:155
+        (typeof(FameContentsNotifyController), CommonDepth.HeadUpDisplay),  // uirewardnotify.cpp:691
+        (typeof(SystemTextController), CommonDepth.SystemText),             // uisystemtext.cpp:140
+        (typeof(ScreenMaskController), CommonDepth.ScreenMask),             // uiscreenmask.cpp:32
+        (typeof(TopLayerNotifyController), CommonDepth.TopLayerNotify),     // uitoplayernotify.cpp:39
+        (typeof(GuideEventController), CommonDepth.GuideEvent),             // uiguideeventarrow.cpp:102
+        (typeof(MassiveEventController), CommonDepth.MassiveEvent),         // uimassiveevent.cpp:53
+        (typeof(PopupMenuController), CommonDepth.PopupMenu),               // uipartydialog.cpp:1804
+        (typeof(SidePopupTalkController), CommonDepth.PopupDialog),         // uisidepopuptalk_1.cpp:63
+        (typeof(SmartPushStripController), CommonDepth.LowerBuiltinDialog), // uismartpush.cpp:78
+        (typeof(MessageBoxController), CommonDepth.Dialog),                 // uimessagebox.cpp:374
+        (typeof(CastingBarController), CommonDepth.Damage),                 // a UIHeadUpDisplay (uiheadupdisplay.cpp:33)
+        (typeof(LoadingProgressController), CommonDepth.ClearScreen),       // uiloadingprogress.cpp:63
+        (typeof(MouseCursorController), -1),                                // its own movie (gfxmanager.cpp:1151)
+        (typeof(TooltipController), -1),                                    // its own movie (gfxmanager.cpp:1133)
+        (typeof(InventoryController), CommonDepth.Dialog),                  // a UIDialog (uidialog.cpp:202)
+    };
+
+    [Test]
+    public void EachEntityLoadsIntoItsClientLayer()
+    {
+        foreach (var (type, layer) in Table)
+        {
+            var c = (UiController)RuntimeHelpers.GetUninitializedObject(type);
+            Assert.That(c.LoadLayer, Is.EqualTo(layer), type.Name);
+        }
+    }
+
+    [Test]
+    public void TheTalkHidesTheHudBarsAndKeepsTheTalkWindow()
+    {
+        var layers = new MovieLayers();
+        layers.EnterTalk();
+        foreach (var hidden in new[] { LayerOf<ExpBarController>(), LayerOf<UpperHudController>(), LayerOf<UpperHpBarController>(),
+                     LayerOf<ChatBalloonController>(), LayerOf<QuestNavigationController>(), LayerOf<InventoryController>(),
+                     LayerOf<CastingBarController>(), LayerOf<ActionTooltipController>(), LayerOf<SmartPushStripController>() })
+            Assert.That(layers.IsVisible(hidden), Is.False, $"layer {hidden}");
+        foreach (var kept in new[] { LayerOf<TalkCinematicController>(), LayerOf<SystemTextController>(), LayerOf<ScreenMaskController>(),
+                     LayerOf<EmoticonController>(), LayerOf<CutSceneMovieController>(), LayerOf<TopLayerNotifyController>() })
+            Assert.That(layers.IsVisible(kept), Is.True, $"layer {kept}");
+        layers.LeaveTalk();
+        foreach (var back in new[] { LayerOf<ExpBarController>(), LayerOf<UpperHudController>(), LayerOf<InventoryController>() })
+            Assert.That(layers.IsVisible(back), Is.True, $"layer {back} after the talk");
+    }
+}

@@ -30,6 +30,7 @@ public sealed class SidePopupTalkController : UiController
     public override string Movie => "uisidepopuptalk";
     protected override string EntityMethod => "addPopup";
     protected override bool IsDialog => false;
+    public override int LoadLayer => CommonDepth.PopupDialog;   // m_2c = 0x1a (uisidepopuptalk_1.cpp:63)
     public override string TypeName => "SidePopupTalk";      // GetTypeName (@0x140e87260)
 
     /// <summary>vfunc_2 (UIHeadUpDisplay's): the host loads the movie.</summary>

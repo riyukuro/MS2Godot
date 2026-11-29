@@ -11,6 +11,7 @@ public sealed class AdventureLevelExpBarController : UiController
     public override string Movie => "uiadventurelevelexpbar";
     protected override string EntityMethod => "setPoint";
     protected override bool IsDialog => false;          // a UIHeadUpDisplay, not a UIDialog
+    public override int LoadLayer => CommonDepth.AdventureLevelExpBar;   // m_2c = 0x10 (unit_140ba6b20_uiadventurelevelexpbar.cpp:100)
 
     public const int Feature = 0xbd;
 

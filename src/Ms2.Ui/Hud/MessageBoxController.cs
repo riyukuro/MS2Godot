@@ -206,6 +206,7 @@ public sealed class MessageBoxController : UiController
     public override string Movie => "uimessagebox";
     protected override string EntityMethod => "closeCurrent";
     protected override bool IsDialog => false;
+    public override int LoadLayer => CommonDepth.Dialog;   // m_2c = 25 (uimessagebox.cpp:374)
     public override string TypeName => "MessageBox";
     /// <summary>The ctor clears m_58 (uimessagebox.cpp:373), so OnLoadComplete leaves the layer hidden until a box opens.</summary>
     public override bool VisibleOnLoad => false;

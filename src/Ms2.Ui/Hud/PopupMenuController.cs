@@ -47,6 +47,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     protected override string EntityMethod => "test_makeData";     // only PopUpMenuFactory has it
     public override string TypeName => "PopUpMenu";                // GetTypeName (:1809)
     protected override bool IsDialog => false;                     // a UISwfEntity, loaded once (vfunc_2, :1815)
+    public override int LoadLayer => CommonDepth.PopupMenu;   // m_2c = 0x1d (uipartydialog.cpp:1804)
     /// <summary>m_58 = 0 in the UIPopUpMenu ctor (uipartydialog.cpp:1803): hidden at load (vfunc_8(m_58)).</summary>
     public override bool VisibleOnLoad => false;
 

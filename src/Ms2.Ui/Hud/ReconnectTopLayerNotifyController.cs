@@ -13,6 +13,7 @@ public sealed class ReconnectTopLayerNotifyController : UiController
     public override string Movie => "uireconnecttoplayernotify";
     protected override string EntityMethod => "setRetryCount";
     protected override bool IsDialog => false;               // UIHeadUpDisplay (uireconnecttoplayernotify.h:5)
+    public override int LoadLayer => DepthLayer;   // m_2c = 0x1a (uireconnecttoplayernotify.cpp:20)
     public override string TypeName => "ReconnectTopLayerNotify";   // GetTypeName (@0x140e7fe00)
 
     /// <summary>m_70: retry counter (starts at 1 in the ctor, uireconnecttoplayernotify.cpp:21).</summary>

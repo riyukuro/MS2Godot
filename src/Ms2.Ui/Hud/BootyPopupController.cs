@@ -11,6 +11,7 @@ public sealed class BootyPopupController : UiController
     public override string Movie => "uibootypopup";
     protected override string EntityMethod => "setText";
     protected override bool IsDialog => false;
+    public override int LoadLayer => CommonDepth.ChatBalloon;   // LoadSwf(7) (uibootypopup.cpp:58)
     /// <summary>m_58 = 0 in the UIBootyPopup ctor (uibootypopup.cpp:57): hidden at load (vfunc_8(m_58)).</summary>
     public override bool VisibleOnLoad => false;
     public override string TypeName => "BootyPopup";

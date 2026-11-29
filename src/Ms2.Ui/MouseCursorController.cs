@@ -16,6 +16,7 @@ public sealed class MouseCursorController : UiController, ITooltipMovie
     public override string Movie => "CommonMouseCursor";
     protected override string EntityMethod => "changeType";
     protected override bool IsDialog => false;
+    public override int LoadLayer => -1;   // its own movie (gfxmanager.cpp:1151), in no layer
     /// <summary>A GFxMovie, no UISwfEntity: no load visibility step.</summary>
     public override bool LoadSetsVisibility => false;
 
