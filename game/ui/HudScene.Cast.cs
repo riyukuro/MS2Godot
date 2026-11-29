@@ -169,6 +169,7 @@ public partial class HudScene
     {
         var n = CastNotice.Of(why);
         if (!n.Shows) return;
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: refusal notice {why} shown");
         // FUN_141275260 / BlockFormat: the stringcommon text of the id; 29 and 32: GetStringCommonByKey
         string text = n.Key != null ? Ms2.Ui.Hud.MessageBoxData.CommonByKey(n.Key) : Ms2.Ui.Hud.MessageBoxData.Common(n.StringId);
         if (!string.IsNullOrEmpty(text)) ShowSystemText(text);
