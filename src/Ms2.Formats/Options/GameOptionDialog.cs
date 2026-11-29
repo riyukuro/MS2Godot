@@ -208,6 +208,13 @@ public interface IGameOptionDialogHost
     void SetShimmer(GameOption.Graphic state, bool on);
     /// <summary>CEffectService::FUN_1411a8880(step).</summary>
     void SetEffectStep(int step);
+    /// <summary>FUN_14125e4b0(state, framebuffer mode) on a changed antialiasing index, the mode from
+    /// <see cref="GraphicOptionTable.GetMultisampleValue"/>. The client's body is empty and its renderer takes the mode when it
+    /// is created at the next start; the game applies it to the world viewport at once.</summary>
+    void SetMultisampling(GameOption.Graphic state, int fbMode);
+    /// <summary>FUN_14125e5b0(state, on) on a changed vsync. Empty in the client (the renderer takes it at the next start);
+    /// the game applies it to the window at once.</summary>
+    void SetVsync(GameOption.Graphic state, bool on);
     /// <summary>OpenDialog / CloseDialog of dialog 0x4e7d, the frame rate.</summary>
     void ShowFrameRate(bool shown);
     /// <summary>WorldService FUN_141bd41d0 (on) / FUN_141bd4260 (off).</summary>
@@ -1640,8 +1647,10 @@ public sealed class GraphicOptionPage : OptionPage
     }
 
     /// <summary>CGameOptionGraphicDefault::FUN_14124ce20 @0x14124ce20: carry out what changed against the stored option. A changed screen mode or row
-    /// switches through FUN_14125e910 on the stored option and takes its size back. Multisampling and vsync only raise
-    /// the notice 0x84e: their setters FUN_14125e4b0 / FUN_14125e5b0 have empty bodies (gameoptionstruct.cpp:2112,2136).</summary>
+    /// switches through FUN_14125e910 on the stored option and takes its size back. Multisampling and vsync call their
+    /// setters FUN_14125e4b0 / FUN_14125e5b0 and raise the notice 0x84e (gameoption.cpp:1329-1338). The client's setters
+    /// have empty bodies (gameoptionstruct.cpp:2112,2136), so the client applies both at its next start; the host applies
+    /// them at once.</summary>
     public void ApplyChangedSettings()
     {
         var g = Global;
@@ -1657,8 +1666,16 @@ public sealed class GraphicOptionPage : OptionPage
         if (State.DisplayHdr != g.DisplayHdr) Host.SetHdr(State, State.DisplayHdr);
         if (State.DisplayShimmer != g.DisplayShimmer) Host.SetShimmer(State, State.DisplayShimmer);
         if (State.EffectStep != g.EffectStep) Host.SetEffectStep(State.EffectStep);
-        if (State.MultisamplingIndex != g.MultisamplingIndex) notify = true;
-        if (State.Vsync != g.Vsync) notify = true;
+        if (State.MultisamplingIndex != g.MultisamplingIndex)
+        {
+            Host.SetMultisampling(State, GraphicOptionTable.GetMultisampleValue(State.MultisamplingIndex));
+            notify = true;
+        }
+        if (State.Vsync != g.Vsync)
+        {
+            Host.SetVsync(State, State.Vsync);
+            notify = true;
+        }
         Host.ShowFrameRate(State.ShowFrameRate);
         if (notify) Host.Notice(0x84e);
     }

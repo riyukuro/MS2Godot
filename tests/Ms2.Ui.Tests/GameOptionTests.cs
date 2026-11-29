@@ -69,6 +69,8 @@ public class GameOptionTests
         public void SetHdr(GameOption.Graphic s, bool on) { s.DisplayHdr = on; Log.Add("hdr " + on); }
         public void SetShimmer(GameOption.Graphic s, bool on) { s.DisplayShimmer = on; Log.Add("shimmer " + on); }
         public void SetEffectStep(int s) => Log.Add("effect " + s);
+        public void SetMultisampling(GameOption.Graphic s, int fbMode) => Log.Add("multisample " + fbMode.ToString("x"));
+        public void SetVsync(GameOption.Graphic s, bool on) => Log.Add("vsync " + on);
         public void ShowFrameRate(bool s) { }
         public void EnchantEffectChanged(bool on) { }
         public SoundFlag SoundFlag => Flag;

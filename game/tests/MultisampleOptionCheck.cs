@@ -1,5 +1,8 @@
 using Godot;
+using Ms2.Formats.Options;
+using Ms2.Formats.Pack;
 using Ms2Godot.Flow;
+using Ms2Godot.Ui;
 
 namespace Ms2Godot.Tests;
 
@@ -8,7 +11,8 @@ namespace Ms2Godot.Tests;
 /// the option file's multisamplingIdx 2 (4x, FBMODE_MULTISAMPLES_4) gives the root viewport Msaa4X once the game's
 /// startup has run (GameFlow, as MS2RenderService::CreateRendererSized makes the renderer with it,
 /// ms2renderservice.cpp:601-603), and the glow viewport stays without multisampling (MULTISAMPLE_NONE,
-/// postprocessingservice.cpp:2520-2540).
+/// postprocessingservice.cpp:2520-2540). Then the graphic page's save (FUN_14124ce20, gameoption.cpp:1329-1338) with
+/// 2x, off and 4x through the game's own option host sets the root viewport at once each time.
 ///   godot-mono --headless --path . res://tests/multisample_option.tscn -- --options-file &lt;fresh file&gt;
 /// --options-file is a user argument (after "--"): the check writes the option file, so it quits with 2 without one rather
 /// than write the shared user file. Quits with 0 when it holds, else 1.
@@ -61,6 +65,19 @@ public partial class MultisampleOptionDriver : Node
         var glow = GlowPass.Attach(this, cam);
         await Frames(1);
         Check(glow.Msaa3D == Viewport.Msaa.Disabled, $"glow viewport {glow.Msaa3D}, want Disabled");
+        using (var packs = new PackSet(Settings.DataDir))
+        {
+            var host = new GameOptionHost(this, packs, s => s);
+            var page = (GraphicOptionPage)new GameOptionDialog(host).Page(6);
+            page.State = GameOptions.Current.GraphicOption.Clone();
+            foreach (var (index, want) in new[] { (1, Viewport.Msaa.Msaa2X), (0, Viewport.Msaa.Disabled), (2, Viewport.Msaa.Msaa4X) })
+            {
+                page.State.MultisamplingIndex = index;
+                page.Save();
+                Check(root.Msaa3D == want && GameOptions.Current.GraphicOption.MultisamplingIndex == index,
+                      $"saved multisamplingIdx {index}: root viewport {root.Msaa3D}, want {want}; stored {GameOptions.Current.GraphicOption.MultisamplingIndex}");
+            }
+        }
         GD.Print($"multisample option: {(fails == 0 ? "ok" : "FAIL")}, {fails} failures");
         GetTree().Quit(fails == 0 ? 0 : 1);
     }

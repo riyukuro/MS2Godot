@@ -228,6 +228,12 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     }
 
     public void SetEffectStep(int step) { }                   // CEffectService: not ported
+    /// <summary>FUN_14125e4b0: the world (root) viewport's multisampling at once (RendererSettings); the client's renderer
+    /// takes it at its next start.</summary>
+    public void SetMultisampling(GameOption.Graphic state, int fbMode) =>
+        RendererSettings.ApplyMultisample((Engine.GetMainLoop() as SceneTree)?.Root, fbMode);
+    /// <summary>FUN_14125e5b0: the window's vsync at once (RendererSettings); the client's renderer takes it at its next start.</summary>
+    public void SetVsync(GameOption.Graphic state, bool on) => RendererSettings.ApplyVsync(on);
     /// <summary>The HUD's frame rate dialog (UIPerformanceDialog 0x4e7d): opened when shown, else closed.</summary>
     public Action<bool> FrameRateShown;
     /// <summary>gameoption.cpp:1339-1342, on Apply: OpenDialog(0x4e7d) when the frame rate is shown, else CloseDialog(0x4e7d).</summary>

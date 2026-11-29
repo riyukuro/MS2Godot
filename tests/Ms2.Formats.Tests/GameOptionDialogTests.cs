@@ -102,6 +102,8 @@ public class GameOptionDialogTests
         public void SetHdr(GameOption.Graphic s, bool on) => Log.Add("hdr " + on);
         public void SetShimmer(GameOption.Graphic s, bool on) => Log.Add("shimmer " + on);
         public void SetEffectStep(int s) => Log.Add("effect " + s);
+        public void SetMultisampling(GameOption.Graphic s, int fbMode) => Log.Add("multisample " + fbMode.ToString("x"));
+        public void SetVsync(GameOption.Graphic s, bool on) => Log.Add("vsync " + on);
         public void ShowFrameRate(bool s) => Log.Add("fps " + s);
         public void EnchantEffectChanged(bool on) => Log.Add("enchant " + on);
         public SoundFlag SoundFlag => Flag;
@@ -437,6 +439,37 @@ public class GameOptionDialogTests
         Assert.That(d.Pages, Is.Empty);
         Assert.That(d.GetPageByIndex(1), Is.Null);
         d.Dispose();
+    }
+
+    /// <summary>FUN_14124ce20 (gameoption.cpp:1329-1344): a changed antialiasing index calls FUN_14125e4b0 with the
+    /// framebuffer mode (GetMultisampleValue), a changed vsync FUN_14125e5b0, before the frame rate dialog and the restart
+    /// notice; unchanged ones call neither.</summary>
+    static string[] Renderer(FakeHost h) =>
+        h.Log.Where(l => l.StartsWith("multisample ") || l.StartsWith("vsync ") || l.StartsWith("fps ") || l.StartsWith("notice ")).ToArray();
+
+    [Test]
+    public void SaveAppliesMultisamplingAndVsync()
+    {
+        var (d, h) = Open();
+        ShowGraphics(d);
+        h.Log.Clear();
+        h.T.Index["m_multisampling"] = 2;
+        h.T.Selected["m_vsync"] = false;
+        d.Call("OnSave");
+        Assert.That(Renderer(h), Is.EqualTo(new[] { "multisample 30000", "vsync False", "fps False", "notice 84e" }));
+        Assert.That((h.Opt.GraphicOption.MultisamplingIndex, h.Opt.GraphicOption.Vsync), Is.EqualTo((2, false)));
+        h.Log.Clear();
+        h.T.Index["m_multisampling"] = 1;
+        d.Call("OnSave");
+        Assert.That(Renderer(h), Is.EqualTo(new[] { "multisample 10000", "fps False", "notice 84e" }));
+        h.Log.Clear();
+        h.T.Index["m_multisampling"] = 0;
+        h.T.Selected["m_vsync"] = true;
+        d.Call("OnSave");
+        Assert.That(Renderer(h), Is.EqualTo(new[] { "multisample 0", "vsync True", "fps False", "notice 84e" }));
+        h.Log.Clear();
+        d.Call("OnSave");
+        Assert.That(Renderer(h), Is.EqualTo(new[] { "fps False" }), "unchanged: no setter, no notice");
     }
 
     [Test]
