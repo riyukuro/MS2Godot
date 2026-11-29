@@ -7,7 +7,7 @@ namespace Ms2.Formats.Tests;
 
 /// <summary>
 /// A skinned effect mesh is drawn at its node's world times its skin frame (EffectMesh.SkinFrame: the skin's Skeleton
-/// Transform times the scene root's transform), as hardware skinning draws it (NiSkinningMeshModifier.cpp:891-908).
+/// Transform), as hardware skinning draws it (NiSkinningMeshModifier.cpp:891-908).
 /// </summary>
 public class EffectSkinFrameTests
 {
@@ -63,6 +63,37 @@ public class EffectSkinFrameTests
         double mx = (v.Min(p => p.X) + v.Max(p => p.X)) / 2, my = (v.Min(p => p.Y) + v.Max(p => p.Y)) / 2;
         Assert.That(mx, Is.EqualTo(0).Within(0.5));
         Assert.That(my, Is.EqualTo(0).Within(0.5));
+    }
+
+    /// <summary>
+    /// The scene root's own transform moves a skinned mesh once: the skin's middle part is the inverse of the skeleton root's
+    /// (the scene root's) world times the bone's world (GetWorldToSkinTransform, NiSkinningMeshModifier.inl:58-64;
+    /// NiCalculateBoneMatricesKernel.cpp:49), so the root's transform cancels there and reaches the vertex only through the
+    /// mesh node's world. The grabber nif with its root moved by 100,50,7 draws every vertex 100,50,7 from where it draws
+    /// with the file's root.
+    /// </summary>
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void SceneRootTransformMovesASkinOnce(string env)
+    {
+        using var packs = Packs(env);
+        var spec = new NifSpec(NifEnv.NifXml());
+        var bytes = packs.Read(EffectArchive, PistonIdle);
+        var a = EffectScene.Load(NifFile.Load(spec, bytes));
+        var nif = NifFile.Load(spec, bytes);
+        var t = nif.Blocks[nif.Roots[0]].Struct("Translation");
+        float x = t.Float("x"), y = t.Float("y"), z = t.Float("z");
+        t["x"] = x + 100f; t["y"] = y + 50f; t["z"] = z + 7f;
+        var b = EffectScene.Load(nif);
+        var va = Drawn(a, a.Meshes.Single(m => m.Mesh.Name == "Object01"));
+        var vb = Drawn(b, b.Meshes.Single(m => m.Mesh.Name == "Object01"));
+        Assert.That(vb.Length, Is.EqualTo(va.Length));
+        for (int i = 0; i < va.Length; i++)
+        {
+            Assert.That(vb[i].X - va[i].X, Is.EqualTo(100).Within(0.01), $"vertex {i} x");
+            Assert.That(vb[i].Y - va[i].Y, Is.EqualTo(50).Within(0.01), $"vertex {i} y");
+            Assert.That(vb[i].Z - va[i].Z, Is.EqualTo(7).Within(0.01), $"vertex {i} z");
+        }
     }
 
     /// <summary>
