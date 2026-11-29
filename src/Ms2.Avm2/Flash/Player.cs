@@ -1577,7 +1577,12 @@ namespace Ms2.Avm2.Flash
         /// result for any hit inside it, and a mouse-disabled result hands the hit to its parent (foundButMouseDisabled), so
         /// nothing inside a mouse-disabled container without mouse children is the target: a disabled CLIK Button (its
         /// enabled setter turns both off) hears no click. STILL-OPEN: the client then also tries the parent's lower children
-        /// (the `continue` at :379); here the first mouse-enabled ancestor takes it.
+        /// (the `continue` at :379); here the first mouse-enabled ancestor takes it. GetTopMostEntity(x, y, true) above is
+        /// that walk. Over the buttons disabled when a movie opens, the two differ mostly where a background shape or text
+        /// field lies under the button (same listeners up the chain, another event.target). Only the revival dialog's
+        /// m_btn2 and m_coupon lie over a sibling with its own click listener (m_dragBar, the dialog's drag bar, which the
+        /// client's walk reaches). The same gap holds for a mouse-disabled leaf in a container with mouse children (first
+        /// loop): the client tries its lower siblings before the ancestor.
         /// </summary>
         public AsInteractiveObject MouseTarget(double x, double y)
         {
