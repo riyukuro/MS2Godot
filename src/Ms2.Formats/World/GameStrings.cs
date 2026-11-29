@@ -208,7 +208,8 @@ public sealed class GameStrings
     /// the Flash tables. The system mail tables have a third form, "SYSTEMMAILCONTENT&lt;LOCALE&gt;_&lt;id&gt;_SENDER", "_SUBJECT"
     /// and "_CONTENT": every row of the en and de folders' systemMailContentKR.xml (400) and systemMailContentCN.xml (71) in
     /// the KMS2 and GMS2 data is one, while the kr folder's rows are real. STILL-OPEN: what the retail client shows for them
-    /// when its language is not KR is not in the decompile.
+    /// when its language is not KR is not in the decompile. The fourth form is the bare key of <see cref="IsBareKey"/>,
+    /// "&lt;TABLE&gt;_&lt;id&gt;_&lt;ATTRIBUTE&gt;" with no feature part.
     /// </summary>
     public static bool IsUntranslated(string text) =>
         text != null && (text.StartsWith("KORFLASH_", StringComparison.Ordinal) || IsFeatureMarker(text) || IsSystemMailMarker(text) || IsBareKey(text));

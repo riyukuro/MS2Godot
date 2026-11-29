@@ -195,7 +195,8 @@ public class StringTableRowOrderTests
     /// Whole list: every client string table, in en and in the default language kr: no entry is a bare placeholder key
     /// (TABLE_id_ATTRIBUTE) when any language has a real text or an empty row for the id. The only keys left are the ones
     /// that are the id's only text in every language (the GMS2 data has no kr folder: 332 ids such as itemname 11301272, which the
-    /// restored data's kr folder gives real English text); those stay as the data has them, as a ":[F]" marker does.
+    /// restored data's kr folder fills: mostly English, but the shadow buff texts and a few item names there are Korean, as
+    /// a kr client shows them); those stay as the data has them, as a ":[F]" marker does.
     /// </summary>
     [TestCase("MS2_GMS2_DATA", "en")]
     [TestCase("MS2_DATA", "en")]
