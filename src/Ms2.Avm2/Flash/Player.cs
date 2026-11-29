@@ -1119,7 +1119,7 @@ namespace Ms2.Avm2.Flash
                 // with HitTest_TestShape), the hit area by its own shapes (:425)
                 if (o.MaskObject != null && !AreaHit(o.MaskObject, x, y)) return null;
                 if (o is AsSprite sp && sp.HitAreaObject != null)
-                    return AreaHit(sp.HitAreaObject, x, y) ? o : null;
+                    return AreaHit(sp.HitAreaObject, x, y, visibleChildren: true) ? o : null;
                 if (o is AsContainer c)
                 {
                     var kids = c.Children;
@@ -1162,16 +1162,21 @@ namespace Ms2.Avm2.Flash
             return o.HitsContent(x, y);
         }
 
-        /// <summary>A hit area or a mask at the point: its children or its own content, by <see cref="ContentHit"/>. Hidden
-        /// objects count (a hit area or mask is often hidden); hit-test-disabled ones do not.</summary>
-        static bool AreaHit(AsDisplayObject o, double x, double y)
+        /// <summary>A hit area or a mask at the point: its children or its own content, by <see cref="ContentHit"/>. The area
+        /// itself counts when hidden (a hit area or mask is often hidden); hit-test-disabled objects do not. A mask's hidden
+        /// children count (PointTestLocal without HitTest_IgnoreInvisible, sfr_gfx_06d.cpp:508); a hit area's do not, as it
+        /// is tested by a topmost walk (:425) where hidden children drop out (:303, sfr_gfx_06.cpp:602).</summary>
+        static bool AreaHit(AsDisplayObject o, double x, double y, bool visibleChildren = false)
         {
             if (o.HitTestDisabled) return false;
             if (o is AsContainer c)
             {
                 var kids = c.Children;
                 for (int i = kids.Count - 1; i >= 0; i--)
-                    if (kids[i].ClipDepth == null && AreaHit(kids[i], x, y)) return true;
+                {
+                    var k = kids[i];
+                    if (k.ClipDepth == null && (!visibleChildren || k.IsVisible) && AreaHit(k, x, y, visibleChildren)) return true;
+                }
             }
             return ContentHit(o, x, y);
         }

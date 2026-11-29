@@ -52,6 +52,11 @@ public class MouseShapeHitTests
                     ["kind"] = "sprite",
                     ["timeline"] = new JsonObject { ["frames"] = 1, ["children"] = new JsonArray(Place(3, 1, "a", 0, 0), Place(3, 2, "b", 100, 50)) },
                 },
+                ["6"] = new JsonObject    // a diamond under a square
+                {
+                    ["kind"] = "sprite",
+                    ["timeline"] = new JsonObject { ["frames"] = 1, ["children"] = new JsonArray(Place(1, 1, "diamond", 0, 0), Place(2, 2, "square", 0, 0)) },
+                },
             },
             ["root"] = new JsonObject
             {
@@ -59,7 +64,8 @@ public class MouseShapeHitTests
                 ["children"] = new JsonArray(
                     Place(5, 1, "layer", 0, 0),
                     Place(4, 2, "holder", 600, 100), Place(3, 3, "area", 600, 100),
-                    Place(3, 4, "maskShape", 600, 400), Place(4, 5, "masked", 600, 400)),
+                    Place(3, 4, "maskShape", 600, 400), Place(4, 5, "masked", 600, 400),
+                    Place(4, 6, "holder2", 900, 100), Place(6, 7, "area2", 900, 100)),
             },
         };
         var rt = new Runtime();
@@ -72,6 +78,8 @@ public class MouseShapeHitTests
         ((AsSprite)Child(root, "holder")).hitArea = (AsSprite)Child(root, "area");
         Child(root, "area").visible = false;
         Child(root, "masked").mask = Child(root, "maskShape");
+        ((AsSprite)Child(root, "holder2")).hitArea = (AsSprite)Child(root, "area2");
+        Child(root, "area2").visible = false;
         p.Tick();
         return (rt, p, root);
     }
@@ -128,6 +136,33 @@ public class MouseShapeHitTests
         Assert.That(p.MouseTarget(600 + 10, 100 + 10), Is.Not.SameAs(holder), "hit area corner");
         Assert.That(p.MouseTarget(600 + 100, 400 + 50), Is.SameAs(masked), "mask centre");
         Assert.That(p.MouseTarget(600 + 190, 400 + 90), Is.Not.SameAs(masked), "mask corner");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// A hidden hit area still counts, but its hidden children do not: the client tests a hit area with a full topmost walk
+    /// (DisplayObjContainer::GetTopMostMouseEntity, sfr_gfx_06d.cpp:425), where hidden containers other than a hit area drop
+    /// out (:303) and a shape tests its own visibility first (GetTopMostMouseEntityDef, sfr_gfx_06.cpp:602). A mask is tested
+    /// with PointTestLocal without HitTest_IgnoreInvisible (:338, :508), so its hidden children still count.
+    /// </summary>
+    [Test]
+    public void HiddenChildrenOfAHitAreaTakeNoPartButHiddenChildrenOfAMaskDo()
+    {
+        var (rt, p, root) = Movie();
+        var holder2 = Child(root, "holder2");
+        var square = Child((AsContainer)Child(root, "area2"), "square");
+        square.visible = false;
+        p.Tick();
+        Assert.That(p.MouseTarget(900 + 100, 100 + 50), Is.SameAs(holder2), "hidden hit area, visible diamond");
+        Assert.That(p.MouseTarget(900 + 10, 100 + 10), Is.Not.SameAs(holder2), "hidden square of the hit area");
+        square.visible = true;
+        p.Tick();
+        Assert.That(p.MouseTarget(900 + 10, 100 + 10), Is.SameAs(holder2), "visible square of the hit area");
+
+        var masked = Child(root, "masked");
+        ((AsContainer)Child(root, "maskShape")).Children[0].visible = false;
+        p.Tick();
+        Assert.That(p.MouseTarget(600 + 100, 400 + 50), Is.SameAs(masked), "hidden diamond of the mask");
         Assert.That(rt.Errors, Is.Empty);
     }
 }
