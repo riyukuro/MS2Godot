@@ -2062,7 +2062,7 @@ public partial class HudScene : Node, IUiStageHost
         TrackPickupKey(e);
         TrackLeftCtrl(e);
 #if MS2_DEVTOOLS
-        // The debug item browser: NumLock toggles it, and while it is open the HUD's hotkeys stay out of its way (typing
+        // The debug item browser: Pause/Break toggles it, and while it is open the HUD's hotkeys stay out of its way (typing
         // in its search box is a Godot text control, so the movie keys are already gated by UiFocus.IsTyping; Escape
         // closes it; CreativeMenu.HookMovement keeps the move keys from walking the field). Neither path marks the event
         // handled, so the menu's own Controls still see it.
