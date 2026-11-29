@@ -699,7 +699,6 @@ public sealed class ItemDataTable
 
     readonly PackSet packs;
     bool hasItemdata;
-    static string entry0(int file) => $"itemdata/{file:000}.xml";
     readonly Dictionary<int, Dictionary<int, ItemData>> files = new();
 
     public static readonly ItemDataTable Empty = new(null);
@@ -739,7 +738,9 @@ public sealed class ItemDataTable
             files[file] = rows;
         }
         if (rows.TryGetValue(id, out var d)) return d;
-        return hasItemdata || packs.Exists("Xml", entry0(file)) ? null : PerItem(id);   // a KMS miss: itemdata/ exists, so no per-item entries
+        // a KMS miss: itemdata/ exists, so no per-item entries. The file's own presence was asked when it was read above and
+        // folded into hasItemdata, so it is not asked again on each miss (a new entry name and pack lookup per call).
+        return hasItemdata ? null : PerItem(id);
     }
 
     /// <summary>
