@@ -51,6 +51,7 @@ public partial class HudScene
                 else GD.Print($"dungeon reward: offline, not sent: {p}");
             },
             HasLocalPlayer = () => hudModel.HasLocalPlayer,
+            PlayEmotion = row => dungeonRewardView?.PlayEmotion(row),
             GetStage = () => Ms2Godot.Net.LiveSession.Instance?.Stage,
             NowMs = () => (long)Time.GetTicksMsec(),
         };
@@ -80,7 +81,7 @@ public partial class HudScene
                     && (dungeonRewardView = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.Avatar)) != null)
                 {
                     AddChild(dungeonRewardView);
-                    c.AvatarReady();      // vfunc_25
+                    c.AvatarReady();      // vfunc_25: the pose of a lost result
                 }
                 return dungeonRewardView?.Image;
             };
@@ -130,5 +131,5 @@ public partial class HudScene
 
     /// <summary>Scripted runs: the state of the window, for the log.</summary>
     public string DungeonRewardText() => !DungeonRewardOpen ? $"closed view={dungeonRewardView != null}"
-        : $"open type={dungeonReward.Type} win={dungeonReward.Win} load={dungeonRewardMovie?.Loaded} avatar={dungeonReward.Avatar != null} view={dungeonRewardView != null} tip={dungeonReward.Tip.Replace('\n', '|')}";
+        : $"open type={dungeonReward.Type} win={dungeonReward.Win} load={dungeonRewardMovie?.Loaded} avatar={dungeonReward.Avatar != null} view={dungeonRewardView != null} emotion={dungeonRewardView?.EmotionState ?? "-"} tip={dungeonReward.Tip.Replace('\n', '|')}";
 }

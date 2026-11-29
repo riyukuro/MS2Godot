@@ -505,4 +505,41 @@ public class DungeonRewardDialogTests
         Assert.That(e.C.AvatarLoaded, Is.False);
         Assert.That(Rt.ToNumber(e.Host.Get(target, "numChildren")), Is.EqualTo(0), "Common.unloadLoader took the loader out");
     }
+
+    /// <summary>vfunc_25 (@0x140e21dc0) for types 1 and 4: a loss plays the DungeonRewardFailEmotions entry GetRandomRange picks, once per
+    /// render image; a win (the weapon stance, STILL-OPEN) and a round (type 2) play no emotion.</summary>
+    [Test]
+    public void ALostMinigameEndPlaysOneOfTheFailEmotionsOnce()
+    {
+        var list = Tables().DungeonRewardFailEmotions;
+        Assert.That(list, Is.Not.Empty, "Constants DungeonRewardFailEmotions");
+        Ms2.Ui.Skills.SkillData Played(DungeonRewardPacket packet, int pick, out int calls)
+        {
+            Ms2.Ui.Skills.SkillData row = null;
+            int n = 0;
+            var e = Open(packet, setup: c => { c.RandomRange = max => { Assert.That(max, Is.EqualTo(list.Count)); return pick; }; c.PlayEmotion = r => { row = r; n++; }; });
+            e.C.AvatarReady();
+            e.C.AvatarReady();
+            calls = n;
+            return row;
+        }
+        for (int i = 0; i < list.Count; i++)
+        {
+            var row = Played(MinigameEnd(false), i, out int calls);
+            Assert.That(row?.Id, Is.EqualTo((uint)list[i]), "pick " + i);
+            Assert.That(calls, Is.EqualTo(1), "once per render image");
+        }
+        Assert.That(Played(MinigameEnd(true), 0, out _), Is.Null, "a win plays no emotion");
+        Assert.That(Played(Mode(1, w => { w.WriteInt(1); w.WriteInt(2); Info(w, new (byte, int)[0], new (int, int, int)[0]); }), 0, out _), Is.Null, "a round");
+    }
+
+    /// <summary>Constants DungeonRewardFailEmotions (clientconstants.h:833, constantsblocks.cpp:1567): each entry is an emotion skill.</summary>
+    [Test]
+    public void TheFailEmotionsAreEmotionSkills()
+    {
+        var list = Tables().DungeonRewardFailEmotions;
+        Assert.That(list, Is.Not.Empty);
+        foreach (int id in list)
+            Assert.That(Tables().Skills.GetSkillData((uint)id)?.IsEmotion, Is.True, id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
 }

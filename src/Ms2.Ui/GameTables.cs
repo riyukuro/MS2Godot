@@ -126,6 +126,8 @@ public sealed class GameTables
         PropertyProtectionTime = (int)k.Float("PropertyProtectionTime", PropertyProtectionTime);
         // std::vector<int> PartySearchRegisterComboValues (clientconstants.h:831, +0xe770): XmlSplit on "," (constantsblocks.cpp:1565)
         PartySearchRegisterComboValues = IntList(k.String("PartySearchRegisterComboValues"));
+        // std::vector<unsigned int> DungeonRewardFailEmotions (clientconstants.h:833, +0xe7e0): the same Lookup (constantsblocks.cpp:1567)
+        DungeonRewardFailEmotions = IntList(k.String("DungeonRewardFailEmotions"));
         // Value<__int64> BlackMarketSellMinPrice / BlackMarketSellMaxPrice (read whole: an integer text), min clamped to 0 and
         // max raised to min (unit_1402ab440_constantsblocks.cpp:942-945); Value<int> BlackMarketSellEndDay (:1002)
         (BlackMarketSellMinPrice, BlackMarketSellMaxPrice) = BlackMarketPrices(k.String, BlackMarketSellMinPrice, BlackMarketSellMaxPrice);
@@ -534,6 +536,9 @@ public sealed class GameTables
     /// <summary>Constants PartySearchRegisterComboValues: the party search listing's member counts, the register dialog's combo rows
     /// (UIPartySearchRegisterDialog m_e770 reads); empty when the constant is missing.</summary>
     public IReadOnlyList<int> PartySearchRegisterComboValues { get; private set; } = Array.Empty<int>();
+    /// <summary>Constants DungeonRewardFailEmotions: the emotion skills the result window's avatar picks one of at random after a
+    /// loss (UIDungeonRewardDialog::vfunc_25 @0x140e21dc0); empty when the constant is missing (no emotion).</summary>
+    public IReadOnlyList<int> DungeonRewardFailEmotions { get; private set; } = Array.Empty<int>();
 
     /// <summary>XmlSplit(s, out, ","): the comma-split ints; parts that do not parse are skipped.</summary>
     internal static IReadOnlyList<int> IntList(string s) =>

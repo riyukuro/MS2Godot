@@ -20,8 +20,8 @@ namespace Ms2.Ui.Hud;
 /// the gauge, the rank and the mission labels (FUN_140e24060 @0x140e24060, CreateMissionLabels @0x140e25dc0) and the three clips sit at the places of FUN_140e24c50(true).
 /// The character: CreateAvatar (@0x140e25420) makes a copy of the local player (UIAvatarPC(local PC, false)) and LoadRenderTarget
 /// (@0x140e25540) has m_rewardAvatar load its "avatar" render target; the host draws it (<see cref="Avatar"/>, <see cref="AvatarReady"/>).
-/// STILL-OPEN: the pose of vfunc_25 (@0x140e21dc0: a win the weapon stance, UIAvatarPC::FUN_1418bc790(14, 85), uiavatarbase.cpp:1437;
-/// a loss one of DungeonRewardFailEmotions); the massive event panel 20044 (FindMassiveEvent) and its restore at close (vfunc_67 @0x140e21b30); the win sound (PlaySystemSound with the
+/// STILL-OPEN: the win pose of vfunc_25 (@0x140e21dc0, UIAvatarPC::FUN_1418bc790(14, 85): the weapon stance, uiavatarbase.cpp:1437) is
+/// not ported, a won result shows the idle; the massive event panel 20044 (FindMassiveEvent) and its restore at close (vfunc_67 @0x140e21b30); the win sound (PlaySystemSound with the
 /// string at DAT_143ac5988); CQuestManager::MarkField180 at close; the minigame frames beyond their label and setRound call.
 /// </summary>
 public sealed class DungeonRewardDialogController : UiController
@@ -56,6 +56,10 @@ public sealed class DungeonRewardDialogController : UiController
     public Func<bool> HasLocalPlayer = () => true;
     /// <summary>GetMyCharacter()->GetStage() (CMyCharacter::GetStage): the stage the dungeon packets keep, null without one.</summary>
     public Func<RoomStageDungeonCli> GetStage = () => null;
+    /// <summary>UIAvatarPC::FUN_1418bce80 (uiavatarbase.cpp:1509): the avatar's PCBase::FUN_14166ed70 with the emotion's row.</summary>
+    public Action<Ms2.Ui.Skills.SkillData> PlayEmotion = _ => { };
+    /// <summary>GetRandomRange(n, 0): a draw in 0 to n - 1.</summary>
+    public Func<int, int> RandomRange = n => Random.Shared.Next(n);
 
     /// <summary>m_avatar (CreateAvatar, dropped by ResetState): the avatar's turn and zoom for the host's view; null while none is made.
     /// The dialog has no vfunc_28 of its own, so the movie's OnAvatar mouse calls do not reach it (no turn, no zoom).</summary>
@@ -222,12 +226,18 @@ public sealed class DungeonRewardDialogController : UiController
     /// <summary>
     /// The host's view of the avatar is up: vfunc_o178_1 (@0x140e227e0, the avatar's loaded event: LoadRenderTarget) and vfunc_25
     /// (@0x140e21dc0, :363), which the image loader calls once per render image it makes (gfximageloader.cpp:212): the camera of
-    /// ApplyCharCamera with the 300 far zoom (the host view's own); the pose of types 1 and 4 is STILL-OPEN.
+    /// ApplyCharCamera with the 300 far zoom (the host view's own), then for the result and the minigame end (types 1 and 4) the
+    /// pose: a win the weapon stance (STILL-OPEN), a loss one of DungeonRewardFailEmotions at random (none when the list is empty).
     /// </summary>
     public void AvatarReady()
     {
         if (Avatar == null || AvatarLoaded) return;
         AvatarLoaded = true;
+        if (Type != 1 && Type != 4 || Win) return;
+        var emotions = Tables.DungeonRewardFailEmotions;
+        if (emotions.Count == 0) return;
+        int id = emotions[RandomRange(emotions.Count)];
+        if (Tables.Skills.GetSkillData((uint)id) is { } row) PlayEmotion(row);   // FUN_14166ed70: an id without a row plays nothing
     }
 
     /// <summary>LoadRenderTarget (@0x140e25540): m_rewardAvatar.loadRenderTarget("") while it is there.</summary>
