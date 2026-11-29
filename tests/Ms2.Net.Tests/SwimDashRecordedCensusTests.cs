@@ -23,7 +23,7 @@ public class SwimDashRecordedCensusTests {
         if (string.IsNullOrEmpty(root)) Assert.Ignore("MS2_SNIFFS needed");
         string dir = Path.Combine(root, set + "-sniffs");
         if (!Directory.Exists(dir)) Assert.Ignore($"MS2_SNIFFS has no {set}-sniffs folder");
-        int files = 0, stateSends = 0, dashSends = 0, dashRecords = 0, swimRecords = 0, castsInWater = 0;
+        int files = 0, stateSends = 0, dashSends = 0, dashRecords = 0, swimRecords = 0, castsInWater = 0, otherSkillOnDashState = 0, dashSkillOnOtherState = 0;
         var subs = new SortedDictionary<int, int>();
         var dashSpeeds = new List<float>();
         var swimSpeeds = new List<float>();
@@ -81,7 +81,9 @@ public class SwimDashRecordedCensusTests {
                     int skill = r.ReadInt(); r.ReadShort(); int state = r.ReadInt();
                     stateSends++;
                     if (skill == SwimDashSkill && state == StateSwimDash) dashSends++;
-                    else otherStates[state] = otherStates.GetValueOrDefault(state) + 1;
+                    else if (state == StateSwimDash) otherSkillOnDashState++;
+                    else if (skill == SwimDashSkill) dashSkillOnOtherState++;
+                    if (skill != SwimDashSkill || state != StateSwimDash) otherStates[state] = otherStates.GetValueOrDefault(state) + 1;
                 } else if (p.Opcode == skillOp && p.Data.Length >= 17 && p.Data[0] == 0 && last is StateSwim or StateSwimDash) {
                     var r = new ByteReader(p.Data);
                     r.ReadByte(); r.ReadLong(); r.ReadInt();
@@ -99,5 +101,9 @@ public class SwimDashRecordedCensusTests {
             $"skill 0x20 mode 0 casts after a swim record {castsInWater} ({string.Join(",", castSkills.Select(kv => $"{kv.Key}x{kv.Value}"))}); " +
             $"dash records by field {string.Join(",", dashMaps.Select(kv => $"{kv.Key}x{kv.Value.N} first at {kv.Value.At.X} {kv.Value.At.Y} {kv.Value.At.Z}"))}");
         Assert.That(files, Is.GreaterThan(0));
+        // the state-skill sends name the swim dash state only for the swim dash skill, and that skill only with that state
+        // (the data rows with the other state kinds, climb 0x1d and glide 0x1e, are the other sends)
+        Assert.That(otherSkillOnDashState, Is.Zero, "a StateSkill send for the swim dash state came from another skill");
+        Assert.That(dashSkillOnOtherState, Is.Zero, "the swim dash skill sent a state other than the swim dash");
     }
 }
