@@ -1059,7 +1059,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// disableJobSound (IsJobSoundDisabled @0x141260470); a row with a cooltimeID plays only when CooltimeManager::Use lets it.
     /// The event's waves come from the banks of the voice language (SoundLibrary). Returns false when nothing is played.
     /// An event with a looping sound loops (FMOD keeps it until its handle is stopped); without a handle here it loops until
-    /// the next UI sound takes the shared player. Of the table's looping rows only the gacha machine's rolling sound is
+    /// the next UI sound takes its player (UiSlot takes a looping one first). Of the table's looping rows only the gacha machine's rolling sound is
     /// played, by <see cref="PlayUiHandle"/>. STILL-OPEN: the client keeps a dropped handle's looping sound playing beside the next.
     /// </summary>
     public bool PlayUi(string key, string arg = "") => UiSoundPath(key, arg) is { } path && PlayUiEvent(path);

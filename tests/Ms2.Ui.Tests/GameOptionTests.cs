@@ -386,7 +386,7 @@ public class GameOptionTests
     /// close plays UIDialog's m_d0 "dialog_close" (uidialog.cpp:382). Before, the playSound static did nothing and the
     /// dialog's close played nothing. Each name is a systemsound.xml row; with the sound bank, each plays in the UISound
     /// category (the UI sound option's volume).</summary>
-    [Test]
+    [Test, NonParallelizable]   // sets UiSound.Requested, which every fixture's movie loads and button states reach
     public void CommonActionsRequestTheClientsUiSounds()
     {
         var got = new List<string>();
