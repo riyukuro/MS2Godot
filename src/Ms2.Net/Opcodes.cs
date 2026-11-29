@@ -214,6 +214,8 @@ public enum Inbound : ushort {
     BypassKey = 0xE6,           // RecvOp BypassKey (commonfiles/opcodes.h:234): CNetworkService::OnBypassKey @0x14153b3b0 (networkservice.cpp:891)
     SyncWorld = 0x10F,          // RecvOp SyncWorld (commonfiles/opcodes.h:271): CSceneStateMulti::OnServerTimePacket @0x14174fcc0 (scenestatemulti.cpp:766)
     WorldTimeSync = 0x110,      // RecvOp WorldTimeSync (commonfiles/opcodes.h:272): CNetworkService::OnWorldTimeSync @0x14153a8a0 (networkservice.cpp:806)
+    BirthdayCard = 0x111,       // RecvOp BirthdayCard: CSceneStateGame::OnBirthdayCard @0x14173c7a0 (scenestategame.cpp:6683); GMS2 0x113
+    WeddingBillboard = 0x12A,   // RecvOp WeddingBillboard: UIWeddingBillboardDialog's raw handler FUN_140fc3300 (uiweddingbillboarddialog.cpp); GMS2 value not verified
 }
 
 public enum Outbound : ushort {
@@ -336,4 +338,6 @@ public enum Outbound : ushort {
     RelocateWorld = 0x3E,   // SendOp::RelocateWorld (commonfiles/opcodes.h:367): CNetworkService::OnRequestKey @0x14153b010 (networkservice.cpp:867)
     WaitingTicket = 0x6D,   // SendOp::WaitingTicket (commonfiles/opcodes.h:414): UIServerListDialog::FUN_141ad3260 @0x141ad3260 (uiserverlistdialog.cpp:723)
     SyncWorld = 0xA5,       // SendOp::SyncWorld (commonfiles/opcodes.h:468): WorldService::SendSyncWorld @0x141bca110 (worldservice_1.cpp:762)
+    BirthdayCard = 0xA6,    // SendOp::BirthdayCard: UIBirthdayCardDialog::SendBirthdayCard @0x140bb9900 (uibirthdaycarddialog.cpp); GMS2 0xA7
+    WeddingBillboard = 0xBB, // SendOp::WeddingBillboard: UIWeddingBillboardDialog::OnLoadComplete and the refresh button (uiweddingbillboarddialog.cpp); GMS2 0xBD
 }
