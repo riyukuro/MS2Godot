@@ -18,6 +18,9 @@ public class SkillBookTreeTests
     static readonly PerDataSet<PackSet> packsBySet = new();
     static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
     static readonly PerDataSet<MovieSource> srcBySet = new();
+    // one read of the tables per set: a new GameTables re-reads every skill file (9915 on GMS2) in each test
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static Func<Ms2.Net.Wire.IOutPacket, bool> Sink(List<Ms2.Net.Wire.IOutPacket> sent) => pk => { sent.Add(pk); return true; };
 
@@ -28,9 +31,12 @@ public class SkillBookTreeTests
             var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
+            tables = new GameTables(packs, "en");
         }
         return packs;
     }
+
+    static GameTables Tables() { Packs(); return tables; }
 
     /// <summary>The GMS2 data set (MS2_GMS2_DATA, the running set of a GMS2-only test) and its movies.</summary>
     static (PackSet, MovieSource) Gms2()
@@ -44,7 +50,7 @@ public class SkillBookTreeTests
 
     static (UiHost, SkillBookTreeController, int Requests) Load(PackSet packs, MovieSource src)
     {
-        var model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
+        var model = new UiModel(Tables()) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         model.Player.Level = 1;
         var t = model.Tables.Skills;
         var jobs = new JobSystem(t);
@@ -313,7 +319,7 @@ public class SkillBookTreeTests
     [GameData]
     public void TheJobSystemFeedsTheCooldownTablesLevelCooldownEvenWhenItArrivesLate()
     {
-        var model = new UiModel(new GameTables(Packs(), "en"));
+        var model = new UiModel(Tables());
         var t = model.Tables.Skills;
         JobSystem jobs = null;
         var cool = new SkillCooltimes(t.GetSkillData);
@@ -449,7 +455,7 @@ public class SkillBookTreeTests
     [GameData]
     public void TheAutoDistributeWindowShowsThePresetsAsksAndApplies()
     {
-        var model = new UiModel(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
+        var model = new UiModel(Tables()) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
         var presets = new[]
         {
             new AutoDistributePreset("s_skillbook_auto_distribute_kngiht_type_a_jobChange01", "s_skillbook_auto_distribute_kngiht_type_a_guide_jobChange01", 0, new uint[] { 1 }, new uint[] { 1 }),
