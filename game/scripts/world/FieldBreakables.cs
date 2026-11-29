@@ -23,7 +23,8 @@ namespace Ms2Godot.World;
 /// A moving marker (<see cref="BreakableObjects.Marker.Step"/>, CBreakableObject::Update :359-445) raises
 /// <see cref="BreakableObjects.Moved"/> when its place or turn changed: each instance is moved from its rest transform by the
 /// marker's offset from PosBase and its turn from RotBase about the entity's position (SetPosition / SetRotation on the entity),
-/// a hidden one keeps its zero basis at the new place, and the box goes to the new <see cref="BreakableObjects.Marker.BoxCenter"/>
+/// a hidden one keeps its zero basis at the new place, an actor breakable's root goes to the marker's position and its body
+/// to the marker's z turn (<see cref="FieldNpcs.TriggerActor.Pose"/>), and the box goes to the new <see cref="BreakableObjects.Marker.BoxCenter"/>
 /// keeping its turn (setGlobalPosition only, :435-444), in the physics space at once. The entity's own collision stays at rest, as the client's does:
 /// MS2PropService::OnPropertyUpdate (ms2propservice.cpp:162-245) re-poses a prop's static actors only for a Rotation change and
 /// skips a shape whose groups mask is all zero, and the NIF's shapes keep the zero mask they load with (Gamebryo
@@ -76,7 +77,11 @@ public sealed class FieldBreakables
         actors = breakableActors ?? actors;
         if (markers == null) return;
         foreach (var (e, a) in actors)
-            if (markers.Find(e.Raw?.Id) is { } m) a.Visible = m.Visible;
+            if (markers.Find(e.Raw?.Id) is { } m)
+            {
+                a.Visible = m.Visible;
+                if (m.Moves) a.Pose(m.Position, m.Rotation.Z);   // a marker that moved before the actors were bound
+            }
     }
 
     /// <summary>Whether the breakable entity's actor is shown (null: it has no drawn actor).</summary>
@@ -141,6 +146,10 @@ public sealed class FieldBreakables
             // sweep would meet the box a frame behind the carry, ride inside it and drop through it when it stops
             body.ForceUpdateTransform();
         }
+        // an actor breakable's model is its entity's scene graph node too, so it follows the same Position and Rotation
+        // (SetPosition / SetRotation on the entity, breakableobject.cpp:538-559; SceneGraphService::OnPropertyUpdate,
+        // scenegraphservice.cpp:782-797): the marker is the one source for the box, the instances and the actor
+        if (m.Entity != null && actors.TryGetValue(m.Entity, out var a)) a.Pose(m.Position, m.Rotation.Z);
         if (m.Entity == null || !targets.TryGetValue(m.Entity, out var t)) return;
         var all = t.Target.All;
         if (!rest.TryGetValue(m.Entity, out var at))

@@ -180,13 +180,33 @@ public sealed class FieldNpcs
         /// <summary>The sequence it plays (m_currentSequenceID's name), null before the first.</summary>
         public string Sequence { get; private set; }
 
+        readonly Node3D body;   // Place's "Body": the entity's z rotation turns it
+        float yaw = float.NaN;  // the turn Pose last gave the body (radians)
+
         internal TriggerActor(FieldNpcs owner, (ModelData, KfmFile, string, string) model, FieldEntity e, Node3D root)
         {
             this.owner = owner; this.model = model; Entity = e; Root = root;
             player = root.GetNodeOrNull<AnimationPlayer>("Body/Model/AnimationPlayer");
+            body = root.GetNodeOrNull<Node3D>("Body");
         }
 
         public bool Visible { get => Root.Visible; set => Root.Visible = value; }
+
+        /// <summary>
+        /// Puts the actor at its entity's Position and z Rotation now, as <see cref="Place"/> did at the load: the scene graph
+        /// node follows the entity's Position and Rotation properties (ecr SceneGraphService::OnPropertyUpdate,
+        /// scenegraphservice.cpp:782-797), which a moving breakable sets each frame (CBreakableObject::SetPosition /
+        /// SetRotation @0x140adf770 / @0x140adf830, breakableobject.cpp:538-559). No allocation; the body's turn (Place's
+        /// yaw about Godot +Y) is set only when it changed.
+        /// </summary>
+        public void Pose(Vec3 position, double yawDeg)
+        {
+            Root.Position = FieldBuilder.ToGodotPoint(position);
+            float y = Mathf.DegToRad((float)yawDeg);
+            if (body == null || y == yaw) return;
+            yaw = y;
+            body.Rotation = new Vector3(0, y, 0);
+        }
 
         /// <summary>
         /// Unk_AnimSvc::PlayAnimation (animationmanager.cpp:389-405): an unknown sequence name changes nothing (false);
