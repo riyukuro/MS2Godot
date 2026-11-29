@@ -47,6 +47,8 @@ public class EffectCasterKindSiteTests
         new("ui/HudScene.Cast.cs", "PlayHitSound(hs.Attack, hs.Defence,", "CasterMyPc", "1: the own hit sound (PlayHitSound, effectservice.cpp:1355)"),
         new("ui/HudScene.Cast.cs", "live.PlayFieldEffect(fx.File,", "CasterMyPc", "1: the own magic's end effect (CMagic, magicdata.cpp:2151)"),
         new("net/LiveSession.Skills.cs", "remote?.PlayEffect(path, player.GlobalPosition,", "CasterMyPc", "1: the own PC's effect"),
+        new("net/LiveSession.Skills.cs", "remote?.PlayEffect(path, player.GlobalPosition + offset,", "CasterMyPc",
+            "1: the own cash-call vehicle effect (StateCashCall::SpawnEffect, statecashcalldata.cpp:418: 1 for the own PC, 3 otherwise; only the own PC runs it here)"),
         new("net/LiveSession.cs", "ReleaseKeptEffect(SpawnKeptEffect(path, actor,", "CasterMyPc",
             "1: EFFECT_LEVEL_UP (OnLevelUp, scenestategame.cpp:9520-9540) and EFFECT_ADVENTURE_LEVEL_UP (OnPrestige kind 2, :8838-8849) inserted on the own PC or its ridee; the kind is GetObjectKind of the PC, not the ridee"),
         new("net/RemoteLayer.Magics.cs", "int h = fx.SpawnOn(e.File, node, casterKind)", "casterKind",
