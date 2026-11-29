@@ -257,6 +257,28 @@ public class LiveInteractObjectsTests
     }
 
     [Test]
+    public void ASpawnedObjectIsSentBackUnderTheNameTheServerGaveIt()
+    {
+        // The spawn (mode 9) keeps the packet's name as sent (SetName(strName), scenestategame.cpp:6394); only a map
+        // entity's UUID is lowered (interactobject.cpp:365-366). A server that names a chest "EventCreate_..." finds
+        // it again only under that exact name.
+        var host = new Host();
+        var tbl = MakeTable(new InteractObjectRow { Id = 11000004, Type = InteractObjectMessage.KindMesh, InteractionDistance = 250 });
+        var live = new LiveInteractObjects(host, tbl);
+        live.Attach(System.Array.Empty<FieldEntity>());
+        live.Apply(new InteractObjectMessage
+        {
+            Mode = InteractObjectMessage.ModeAdd, Name = "EventCreate_1907448", State = 1, Kind = 1, RowId = 11000004,
+            Model = "MS2InteractActor", Anim = "interaction_chestA_01", AssetA = "Opened_A", AssetB = "Idle_A",
+        });
+
+        Assert.That(live.ByName("eventcreate_1907448"), Is.SameAs(live.ByName("EventCreate_1907448")), "found under either case");
+        Assert.That(live.Poll(new Vec3(100, 0, 0)), Is.True);
+        Assert.That(live.Use(new Vec3(100, 0, 0)), Is.True);
+        Assert.That(((InteractObjectCompleteRequest)host.Sent.Single()).Names, Is.EqualTo(new[] { "EventCreate_1907448" }));
+    }
+
+    [Test]
     public void TimedInteractSendsMode11PlaysAnimCastsAndCompletesWithMode12()
     {
         var host = new Host();

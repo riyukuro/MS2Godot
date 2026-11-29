@@ -139,7 +139,7 @@ public interface IInteractHost
 /// </summary>
 public sealed class LiveInteractObject
 {
-    /// <summary>Lowercase entity UUID (FUN_141b70dd0 + ToLower, interactobject.cpp:365-366) or spawned packet name.</summary>
+    /// <summary>Lowercase entity UUID (FUN_141b70dd0 + ToLower, interactobject.cpp:365-366) or the spawned packet name as sent.</summary>
     public string Name = "";
     public int RowId;
     /// <summary>vfunc_5(): 1 Mesh, 2 Telescope, 3 UI, 4 Web, 5 DisplayImage, 6 Gathering, 7 GuildPoster, 8 BillBoard, 9 WatchTower.</summary>
@@ -730,7 +730,9 @@ public sealed class LiveInteractObjects : ICastingEventListener
         if (m.Model != "MS2InteractMesh" && m.Model != "MS2InteractActor") return;
         if (m.Kind != InteractObjectMessage.KindMesh && m.Kind != InteractObjectMessage.KindBillBoard) return;
         if (string.IsNullOrEmpty(m.Name)) return;
-        string key = m.Name.ToLowerInvariant();
+        // the name stays as sent (SetName(strName), :6394): the starts and ends name it back to the server that way;
+        // byName finds it under either case
+        string key = m.Name;
         if (byName.TryGetValue(key, out var existing))
         {
             list.Remove(existing);
