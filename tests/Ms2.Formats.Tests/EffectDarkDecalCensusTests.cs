@@ -38,7 +38,8 @@ public class EffectDarkDecalCensusTests
     }
 
     /// <summary>The effect meshes and particle systems with a dark or a decal map, all effects and the skill cast effects
-    /// (CH/Skill, "_cast" in the name), the _HO technique meshes (HoShader) apart, and the decal slots past the first.</summary>
+    /// (CH/Skill, "_cast" in the name), the _HO technique meshes (HoShader) apart. Only decal slot 0
+    /// is counted.</summary>
     [TestCase("MS2_DATA")]
     [TestCase("MS2_GMS2_DATA")]
     public void DarkAndDecalMapCensus(string env)
