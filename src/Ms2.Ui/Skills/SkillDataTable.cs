@@ -396,7 +396,9 @@ public sealed class SkillData
     /// enters, FUN_1407e9bd0 skilloverlapcompare.cpp:965-980: 10 gosSummon, 11 gosSwimDash, 12 gosHold, 13 gosClimb):
     /// (0,6) is 11 with state gosSwimDash, 12 with gosHold, 13 with gosClimb and 0 with none (GM Strike), and (3,0) is 10 with
     /// gosSummon and 3 with none (the item skills); every one of the 25 shared (0,6) and (3,0) ids matches its KMS main type.
-    /// 18 / 19 is read as 18; the checks that read the main type treat them alike.
+    /// (3,9) is read as 18; KMS has 18 or 19 there and the GMS2 kinds of the two are the same (94000005 and 94000006 are 19).
+    /// IsItemCountKind (FUN_1407e9ea0, skilloverlapcompare.cpp:1082) is true for 18 and false for 19, so those two read as
+    /// count kinds on GMS2 (STILL-OPEN: nothing in the GMS2 file tells them apart).
     /// Without it every GMS2 skill reads main type 0, a book skill kind, and the not-learnt check (JobSystemCli::vfunc_2) refuses
     /// the basic attacks, which are never in the book.
     /// </summary>

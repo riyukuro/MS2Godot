@@ -17,12 +17,15 @@ public class SkillMainTypeCensusTests
     /// The mismatch classes the pair and state cannot tell apart ("GMS2 read / KMS value"). KMS main type 30 is a (0,0) / (0,2) /
     /// (3,3) / (3,5) ... row whose GMS2 file carries no sign of it (the 1068 (0,0) rows, and 72 rows whose GMS2 pair is one
     /// of the real main types); the other classes are single skills whose own rows differ between the versions. A class that
-    /// is not here is a regression of the inference.
+    /// is not here, or a class whose row count moves, is a regression of the inference: a pair that stops mapping (say (0,2)
+    /// read as 0) lands its rows in one of these classes, so the counts are pinned too. The same counts on KMS2_DEV and on
+    /// the restored data.
     /// </summary>
-    static readonly HashSet<string> NotDerivable = new()
+    static readonly Dictionary<string, int> NotDerivable = new()
     {
-        "GMS2 0 / KMS 30", "GMS2 2 / KMS 30", "GMS2 3 / KMS 30", "GMS2 4 / KMS 30", "GMS2 5 / KMS 30", "GMS2 6 / KMS 30",
-        "GMS2 0 / KMS 2", "GMS2 0 / KMS 31", "GMS2 1 / KMS 2", "GMS2 2 / KMS 6", "GMS2 18 / KMS 19",
+        ["GMS2 0 / KMS 30"] = 1068, ["GMS2 2 / KMS 30"] = 57, ["GMS2 3 / KMS 30"] = 4, ["GMS2 4 / KMS 30"] = 2,
+        ["GMS2 5 / KMS 30"] = 8, ["GMS2 6 / KMS 30"] = 1,
+        ["GMS2 0 / KMS 2"] = 1, ["GMS2 0 / KMS 31"] = 1, ["GMS2 1 / KMS 2"] = 2, ["GMS2 2 / KMS 6"] = 1, ["GMS2 18 / KMS 19"] = 2,
     };
 
     static SkillDataTable Table(string dir) => new GameTables(TestData.Packs(dir), "en").Skills.Skills;
@@ -45,9 +48,9 @@ public class SkillMainTypeCensusTests
             ids.Add(g.Id);
         }
         foreach (var m in mismatches)
-            TestContext.WriteLine($"{m.Key}: {m.Value.Count} rows, e.g. {string.Join(",", m.Value.Take(6))}{(NotDerivable.Contains(m.Key) ? " (not derivable)" : "")}");
+            TestContext.WriteLine($"{m.Key}: {m.Value.Count} rows, e.g. {string.Join(",", m.Value.Take(6))}{(NotDerivable.ContainsKey(m.Key) ? " (not derivable)" : "")}");
         Assert.That(shared, Is.GreaterThan(5000), "the two sets share their skills");
-        var wrong = mismatches.Where(m => !NotDerivable.Contains(m.Key)).ToList();
+        var wrong = mismatches.Where(m => !NotDerivable.TryGetValue(m.Key, out int n) || n != m.Value.Count).ToList();
         Assert.That(wrong, Is.Empty, string.Join("; ", wrong.Select(m => $"{m.Key}: {m.Value.Count} rows, e.g. {string.Join(",", m.Value.Take(6))}")));
     }
 }
