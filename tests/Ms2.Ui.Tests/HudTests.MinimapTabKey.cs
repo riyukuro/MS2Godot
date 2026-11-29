@@ -89,4 +89,23 @@ public partial class HudTests
         Assert.That(WindowHeight(), Is.EqualTo(small).Within(1));
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    [Test]
+    public void MinimapResizeWithTheTabKeyHeldPutsTheDepthLayerBack()
+    {
+        // vfunc_18 (uiminimapentity.cpp:1368) on a resize runs ChangeStageSize (:2226), whose first call is OnTabKeyUp: the layer goes
+        // back to the load one, so the small map is not left drawn over the other HUD windows, and a later release does nothing.
+        var (c, h) = NpcMinimap();
+        c.Layout(h.Player.StageW, h.Player.StageH);
+        var layers = new List<int>();
+        c.DepthLayerSwapped += layers.Add;
+        c.TabKeyPoll(true, false, false, true);
+        Assert.That(layers, Is.EqualTo(new[] { MinimapController.TabDrawLayer }));
+        c.Layout(h.Player.StageW, h.Player.StageH);
+        Assert.That(c.TabHeld, Is.False);
+        Assert.That(layers, Is.EqualTo(new[] { MinimapController.TabDrawLayer, c.LoadLayer }), "the resize puts the layer back");
+        c.TabKeyPoll(false, true, false, true);
+        Assert.That(layers, Has.Count.EqualTo(2), "the release after it swaps nothing");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
 }

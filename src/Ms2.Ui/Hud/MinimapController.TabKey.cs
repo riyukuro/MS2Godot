@@ -80,11 +80,13 @@ public sealed partial class MinimapController
     /// </summary>
     public override void Layout(double stageW, double stageH)
     {
-        tabHeld = false;
+        // ChangeStageSize (:2228) calls OnTabKeyUp first: a resize with the key held (vfunc_18, m_1fa still on) puts the depth layer
+        // back too, not only the movie's size. On load the key is not held, so this does nothing, as vfunc_43's m_1fa reset.
+        OnTabKeyUp();
         if (Host?.Entity != null) Host.Invoke("changeStageSize");
         base.Layout(stageW, stageH);
     }
 
     // STILL-OPEN: vfunc_26 (the unload, :1140-1152) and vfunc_43 (a stage size change, :1337) put m_1fa / m_1fb back to off; the
-    // host builds a new controller for each field, so the unload's reset is that, and a resize with the key held is not handled.
+    // host builds a new controller for each field, so the unload's reset is that; a resize with the key held goes through Layout.
 }
