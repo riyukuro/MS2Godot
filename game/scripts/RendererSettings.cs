@@ -1,0 +1,53 @@
+using Godot;
+using Ms2.Formats.Options;
+
+namespace Ms2Godot;
+
+/// <summary>
+/// The renderer's multisampling and vsync from the graphic options, as MS2RenderService::CreateRendererSized
+/// (ms2renderservice.cpp:601-609) creates the renderer with them: m_eDX9FBFormat = GetMultisampleValue(multisamplingIdx)
+/// (graphicoptiontable.cpp:178-192) and m_bVSync. The client's world is drawn into an offscreen target made with the
+/// renderer's multisample type (PostProcessingService::CreateOffscreenTarget, postprocessingservice.cpp:1494-1555), which
+/// here is the root viewport's 3D buffer. Its glow target and the post textures (:2520-2540), the model views
+/// (renderedtexturerenderclick.cpp:252-257) and the movie targets are made with MULTISAMPLE_NONE, so GlowPass and the
+/// avatar / portrait / ridee views keep Msaa.Disabled.
+/// </summary>
+public static class RendererSettings
+{
+    static Window Root => (Engine.GetMainLoop() as SceneTree)?.Root;
+
+    /// <summary>The viewport multisampling of a framebuffer mode (<see cref="GraphicOptionTable.MultisampleCount"/>), at most
+    /// the 8 samples Godot has.</summary>
+    public static Viewport.Msaa Msaa(int fbMode) => GraphicOptionTable.MultisampleCount(fbMode) switch
+    {
+        >= 8 => Viewport.Msaa.Msaa8X,
+        >= 4 => Viewport.Msaa.Msaa4X,
+        >= 2 => Viewport.Msaa.Msaa2X,
+        _ => Viewport.Msaa.Disabled,
+    };
+
+    /// <summary>The world viewport's multisampling from a framebuffer mode.</summary>
+    public static void ApplyMultisample(Viewport world, int fbMode)
+    {
+        if (world != null) world.Msaa3D = Msaa(fbMode);
+    }
+
+    /// <summary>The window's vsync. With vsync on the client also clears its frame limit (COptimizer::ClearFrameLimit,
+    /// ms2renderservice.cpp:607-609); the game has no frame limit to clear (only the perf runs set Engine.MaxFps).</summary>
+    public static void ApplyVsync(bool on)
+    {
+        if (DisplayServer.GetName() == "headless") return;
+        DisplayServer.WindowSetVsyncMode(on ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+    }
+
+    /// <summary>CreateRendererSized at startup: the saved option's multisampling on the root viewport and its vsync.</summary>
+    public static void ApplyAtStartup()
+    {
+        var root = Root;
+        if (root == null) return;
+        var g = GameOptions.Current.GraphicOption;
+        ApplyMultisample(root, GraphicOptionTable.GetMultisampleValue(g.MultisamplingIndex));
+        ApplyVsync(g.Vsync);
+        GD.Print($"renderer: multisampling {g.MultisamplingIndex} ({root.Msaa3D}), vsync {(g.Vsync ? "on" : "off")}");
+    }
+}
