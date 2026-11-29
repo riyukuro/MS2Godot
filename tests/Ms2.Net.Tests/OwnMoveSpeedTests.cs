@@ -84,7 +84,7 @@ public class OwnMoveSpeedTests {
         Assert.That(bytes, Is.Zero, $"{bytes} bytes (sum {sum})");
     }
 
-    // ---- the recordings: the own sync records' measured speed against the own movement speed stat ---------------------
+    // ---- the session logs: the own sync records' measured speed against the own movement speed stat -------------------
 
     [TestCase("kms2"), TestCase("gms2")]
     public void RecordedRunAndSwimSpeedFollowTheMovementSpeedStat(string set) {
@@ -130,7 +130,7 @@ public class OwnMoveSpeedTests {
             kv.Value.Sort();
             return $"stat {kv.Key}: n {kv.Value.Count} median {kv.Value[kv.Value.Count / 2]:0} p90 {kv.Value[kv.Value.Count * 9 / 10]:0} expected {350 * MoveSpeedRate.Pc(kv.Key):0}";
         }));
-        TestContext.Out.WriteLine($"{set}: {files} recordings; run {Line(run)}");
+        TestContext.Out.WriteLine($"{set}: {files} session logs; run {Line(run)}");
         TestContext.Out.WriteLine($"{set}: swim {Line(swim)}");
         Assert.That(files, Is.GreaterThan(0));
         // every movement speed with 100+ run steps: the median run step is StateWalk's run speed (350) times CalcMsiR of the stat,
