@@ -84,6 +84,7 @@ public sealed class UiHost
             Controller.AddToLayer();                                // UIDialog's open (uidialog.cpp:582): AddToLayer(this, m_e0)
             Model.TopLayer = Id;                                    // then FUN_1422d4dd0(m_20)
             Guide.GuideManager.Current?.QueueOccurrence(Guide.GuideOccurrence.Dialog, 0);   // vfunc_65 (uidialog.cpp:585)
+            Controller.PlayOpenSound();                             // (:587) the open sound
         }
         if (!Player.Start()) return false;
         Mark?.Invoke("as-construct");
@@ -179,7 +180,9 @@ public sealed class UiHost
         {
             case "loadInit": return null;       // the client's CreateGameEntity: Load() finds the entity
             case "loadComplete": return null;   // Load() runs OnLoadComplete
-            case "playSound": return null;      // no audio from the UI movies here
+            // GFxMovieMain::vfunc_4 (gfxmoviemain.cpp:181) hands it to the entity's vfunc_29, which UISwfEntity leaves empty
+            // (uiswfentity.cpp:489) and no UI class overrides: the movies' sounds go through MS2DataModel.playSound (InstallShared)
+            case "playSound": return null;
         }
         bool handled = false;
         ReturnValue = null;
@@ -203,6 +206,13 @@ public sealed class UiHost
     /// </summary>
     public object ReturnValue;
 
+    static readonly Func<object[], object> PlaySoundStatic = a =>
+    {
+        if (a.Length < 1) return null;
+        UiSound.Play(Rt.ToString(a[0]), a.Length > 1 ? Rt.ToString(a[1]) : "");
+        return null;
+    };
+
     void InstallShared()
     {
         CommonCallback();
@@ -213,11 +223,18 @@ public sealed class UiHost
                 if (a.Length < 2) return null;
                 var name = Rt.ToString(a[1]);
                 Calls.Add("getUserData:" + name);
+                // UIObject vfunc_45 (uiobject.cpp:115) -> vfunc_50 (:257): PlaySystemSound(the first argument, ""), then the
+                // subclass's own methods. STILL-OPEN: 22 subclass overrides (UIBlackMarketDialog, UIPartyDialog, ...) do not
+                // chain to UIObject's and so play nothing; no movie of those classes asks for it (the census's direct calls
+                // are the bingo, dice, card, gallery and reward movies), so it is not kept per controller.
+                if (name == "playSystemSound") { UiSound.Play(a.Length > 2 ? Rt.ToString(a[2]) : ""); return null; }
                 var args = a.Skip(2).ToArray();
                 var r = Controller.GetUserData(name, args);
                 return r != null ? ToAs(r) : ToAs(Controller.GetUserValue(name, args));
             });
-            Static(dm, "playSound", a => null);
+            // NotifySwfEntity::playSound @0x142303260 (notifyswfentity.cpp:60): the sound and, when given, its argument as
+            // strings; a non-empty sound goes to GFxManager::InvokeSoundCallback -> CEffectService::PlaySystemSound
+            Static(dm, "playSound", PlaySoundStatic);
         }
         if (RT.GetClass("scaleform.clik.data.DataBinding") is { } db)
         {
