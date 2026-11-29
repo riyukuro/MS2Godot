@@ -176,6 +176,14 @@ public partial class LiveSession
         remote?.PlayEffect(path, player.GlobalPosition, player.Visual?.Rotation.Y ?? 0, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
     }
 
+    /// <summary>An effect xml at an offset from the own PC (godot axes) turned to a yaw, as an effect inserted with its own transform.</summary>
+    void PlayOwnEffectAt(string path, Vector3 offset, float yawRadians)
+    {
+        if (string.IsNullOrEmpty(path) || player == null || !IsInstanceValid(player)) return;
+        OwnEffectsPlayed?.Invoke(path);
+        remote?.PlayEffect(path, player.GlobalPosition + offset, yawRadians, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+    }
+
     /// <summary>The effect xml of each own CommonResource effect played (for the checks).</summary>
     public Action<string> OwnEffectsPlayed;
 

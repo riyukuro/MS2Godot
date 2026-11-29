@@ -215,4 +215,16 @@ public class CashCallTests
         Assert.That(CashCallState.AnimationName(5), Is.EqualTo("EmergencyHelicopter_A"));
         Assert.That(CashCallState.AnimationName(2), Is.EqualTo("AirTaxi_A"));
     }
+
+    [TestCase(0f, 0f, 150f, 90f)]
+    [TestCase(90f, -150f, 0f, 0f)]
+    [TestCase(180f, 0f, -150f, -90f)]
+    [TestCase(-90f, 150f, 0f, 180f)]
+    public void TheVehicleEffectSpawnsBehindThePlayerAndTurnsWithItsFacing(float rotZ, float dx, float dy, float turn)
+    {
+        var (x, y, z) = CashCall.SpawnPlace(rotZ);
+        Assert.That(x, Is.EqualTo(dx).Within(0.001f));
+        Assert.That(y, Is.EqualTo(dy).Within(0.001f));
+        Assert.That(z, Is.EqualTo(turn).Within(0.001f).Or.EqualTo(turn + 360f).Within(0.001f).Or.EqualTo(turn - 360f).Within(0.001f));
+    }
 }

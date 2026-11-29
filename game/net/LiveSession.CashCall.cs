@@ -191,8 +191,11 @@ public partial class LiveSession
             if (Own) s.player.Visible = shown;
         }
 
-        /// <summary>STILL-OPEN: SpawnEffect puts the effect 150 behind the player (-UNIT_Y turned by its facing) and turns it; here it
-        /// plays at the body.</summary>
-        public void SpawnEffect(string path) => s.PlayOwnEffect(path);
+        public void SpawnEffect(string path)
+        {
+            if (!Own) return;
+            var (dx, dy, rotZ) = Ms2.Ui.CashCall.SpawnPlace(s.player.FacingRotZ);
+            s.PlayOwnEffectAt(path, new Vector3(dx, 0, -dy), Mathf.DegToRad(rotZ));
+        }
     }
 }

@@ -43,6 +43,20 @@ public static class CashCall
 
     public enum Outcome { Refused, Call, RideOff }
 
+    /// <summary>The distance behind the player StateCashCall::SpawnEffect (@0x1410238d0) puts its effect.</summary>
+    public const float SpawnBehind = 150f;
+
+    /// <summary>
+    /// Where StateCashCall::SpawnEffect (statecashcalldata.cpp:401) puts the vehicle effect, in MS2 axes: the offset from the player
+    /// is <see cref="SpawnBehind"/> along the player's backward direction (the facing is (sin z, -cos z), so (-sin z, cos z)), and
+    /// the effect turns by (180 - z) - 90 degrees about Z. <paramref name="rotZ"/> is the player's Z rotation in degrees.
+    /// </summary>
+    public static (float dx, float dy, float effectRotZ) SpawnPlace(float rotZ)
+    {
+        float r = rotZ * MathF.PI / 180f;
+        return (-MathF.Sin(r) * SpawnBehind, MathF.Cos(r) * SpawnBehind, (180f - rotZ) - 90f);
+    }
+
     /// <summary>The air_taxi_advanced tickets a field not yet visited takes: 3, 1 in the JP region (cashcallmanager.cpp:106-108,
     /// uiworldmapdialog.cpp:2458-2460).</summary>
     public static int AdvancedTicketsNeeded(bool regionJP) => regionJP ? 1 : 3;
@@ -124,7 +138,7 @@ public interface ICashCallHost
     void PlayIdle();
     /// <summary>PCBase::vfunc_23 (pcbase.cpp, GameObject::vfunc_23 @0x14123c5c0): 1 hides the pc (and its ridee), 0 shows it.</summary>
     void SetShown(bool shown);
-    /// <summary>SpawnEffect (@0x1410238d0): the effect 150 behind the player, turned to it.</summary>
+    /// <summary>SpawnEffect (@0x1410238d0): the effect <see cref="CashCall.SpawnBehind"/> behind the player, turned as <see cref="CashCall.SpawnPlace"/> turns it.</summary>
     void SpawnEffect(string path);
 }
 
