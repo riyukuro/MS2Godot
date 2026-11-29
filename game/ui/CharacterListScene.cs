@@ -80,13 +80,16 @@ public partial class CharacterListScene : LobbyFieldScene
     static void SortSaved(List<CharacterEntry> list) =>
         CharacterListController.SortCharacters(list, e => (ulong)e.User.CharacterId, GameOptions.Current.ConnectOption.CharList, sortScratch);
 
-    /// <summary>UICharacterListDialog::vfunc_4 (uicharacterlistdialog.cpp:821-838): as the dialog closes, the characters' ids in
-    /// the list's order (the arrows' swaps included) go to the option file's connect CharList, and both files are written
-    /// (FUN_141260cb0). A map change keeps the dialog open (the carried controller), so it writes nothing.</summary>
-    static void SaveOrder()
+    /// <summary>UICharacterListDialog::vfunc_4 (uicharacterlistdialog.cpp:821-838): as the dialog closes, the ids of the dialog's
+    /// own characters (m_1a8, the arrows' swaps included) go to the option file's connect CharList, and both files are written
+    /// (FUN_141260cb0). A map change keeps the dialog open (the carried controller), so it writes nothing. The dialog's rows,
+    /// not the flow's list: a server list login puts its new list, in the server's order, there before this scene leaves.</summary>
+    static void SaveOrder(CharacterListController dialog)
     {
         orderScratch.Clear();
-        foreach (var e in Flow.Session.List()) if (e != null) orderScratch.Add((ulong)e.User.CharacterId);
+        foreach (var r in dialog.Characters)
+            if (r != null && ulong.TryParse(r.CharSN, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out ulong id))
+                orderScratch.Add(id);
         GameOptions.RememberCharacterOrder(orderScratch);
     }
 
@@ -142,7 +145,7 @@ public partial class CharacterListScene : LobbyFieldScene
 
     public override void _ExitTree()
     {
-        if (controller != null && carried != controller) SaveOrder();
+        if (controller != null && carried != controller) SaveOrder(controller);
         if (layer != null) GetViewport().SizeChanged -= QueueRelayout;
         Net.ProfileImageService.Images.Ready -= ProfileImageReady;
         base._ExitTree();

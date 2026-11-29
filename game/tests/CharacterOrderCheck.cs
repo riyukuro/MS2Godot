@@ -11,9 +11,11 @@ namespace Ms2Godot.Tests;
 /// Check on a display (res://tests/character_order.tscn, with --options-file): the character list's re-order arrows and the
 /// saved order. On the offline character select the selected row's down arrow is clicked in the movie (CharacterRenderer
 /// onClickDownArrow -> "onClickDownArrow", the list's swapIndex, uicharacterlistdialog.cpp:2367-2405); the first two characters
-/// must swap and the selection must move with the first. Back at login the dialog's close writes the order to the option
-/// file's connect CharList (vfunc_4, :821-838); a fresh list in the old order, as a new login brings, must come back in the
-/// saved order (SortCharacters, :1226-1260) with the saved character selected. The file's CharList is put back at the end.
+/// must swap and the selection must move with the first. The dialog's server list button closes it (OnSceneLobbyServer,
+/// :1432-1440), which writes its own list's order (m_1a8) to the option file's connect CharList (vfunc_4, :821-838), also
+/// when the session already holds the new login's list in the server's order; a fresh list in the old order, as a new login
+/// brings, must come back in the saved order (SortCharacters, :1226-1260) with the saved character selected. The file's
+/// CharList is put back at the end.
 /// --order-shots DIR saves pictures. Quits with 0 when all of that holds, else 1.
 /// </summary>
 public partial class CharacterOrderCheck : Node
@@ -79,6 +81,7 @@ public partial class CharacterOrderDriver : Node
         GD.Print($"character order: first entry {before}, row {sel} selected");
         Shot("01_before.png");
         var ids = before.Split(',');
+        var serverOrder = Session.List().ToList();   // the order a new login brings
         if (ids.Length < 2 || sel < 0) { Done("fewer than two characters"); return; }
         // the selected row's down arrow (the up arrow on the last row), clicked where the movie draws it
         bool useDown = sel < ids.Length - 1;
@@ -100,8 +103,11 @@ public partial class CharacterOrderDriver : Node
         if (Session.List()[Session.SelectedIndex].User.CharacterId.ToString() != moved) Fail("the selection did not move with the character");
         if (list.ListIndex != other) Fail($"the list's selected row is {list.ListIndex}, not {other}");
 
-        // back to login: the dialog's close writes the order
-        GameFlow.ReturnToLogin();
+        // back through the dialog's server list button (the movie's OnSceneLobbyServer): the dialog's close writes its order.
+        // A live server list login puts its new list, in the server's order, in the session before the old scene leaves; the
+        // session gets that list here as the dialog leaves
+        Session.Characters = serverOrder;
+        if (!list.Controller.OnCallback("OnSceneLobbyServer", System.Array.Empty<object>())) { Done("the dialog took no OnSceneLobbyServer"); return; }
         if (!await Until(() => GetTree().CurrentScene is LoginScene, 600)) { Done("no return to login"); return; }
         GameOptions.Load();
         string saved = string.Join(",", GameOptions.Current.ConnectOption.CharList);
