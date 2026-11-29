@@ -1,0 +1,75 @@
+using System;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// The minimap's held key, the action "minimapExtendView" (<see cref="FieldShortcuts.MinimapExtendViewAction"/>, Tab in the
+/// default table): hold it and the movie draws the large map, let go and it is small again. UIMinimapDialog::vfunc_13 polls
+/// the action; <see cref="TabKeyPoll"/> is that body, the host calls it for each press, release and loss of the window's focus.
+/// </summary>
+public sealed partial class MinimapController
+{
+    /// <summary>The draw layer OnTabKeyDown moves the window to while the key is held (FUN_1422dc260(0x1a), uiminimapentity.cpp:2063).</summary>
+    public const int TabDrawLayer = CommonDepth.PopupDialog;
+
+    bool tabHeld;            // m_1fa: the large map is shown for the held key
+    bool tabGuideHeld;       // m_1fb: a guide action keeps the large map on (FUN_141a3ad80), the key's poll stays off
+
+    /// <summary>m_1fa.</summary>
+    public bool TabHeld => tabHeld;
+
+    /// <summary>The window moved to another draw layer (FUN_1422dc260 = UISwfEntity::SwapDepthLayer, uiswfentity.cpp:268): the
+    /// layer it is drawn in now. STILL-OPEN: OnTabKeyDown / OnTabKeyUp also move the entity between the manager's input lists
+    /// (RemoveFromLayer / AddToLayer, m_e0 and 3, uiswfentitymanager.cpp:749-775); ours has no such lists.</summary>
+    public event Action<int> DepthLayerSwapped;
+
+    /// <summary>
+    /// UIMinimapDialog::vfunc_13 @0x141a36f10 (uiminimapentity.cpp:1346-1366) past the base dialog's keys: no movie (m_30) or the
+    /// guide's hold (m_1fb) does nothing; a held map with the window inactive (g_bAppActive 0) is let go; else a press of the
+    /// action shows the large map unless a text field of the movie has the focus, and its release lets it go.
+    /// </summary>
+    public void TabKeyPoll(bool pressed, bool released, bool textFieldFocused, bool appActive)
+    {
+        if (Host?.Entity == null) return;
+        if (tabGuideHeld) return;
+        if (tabHeld && !appActive) OnTabKeyUp();
+        else if (pressed) { if (!textFieldFocused) OnTabKeyDown(); }
+        else if (released) OnTabKeyUp();
+    }
+
+    /// <summary>
+    /// UIMinimapDialog::OnTabKeyDown @0x141a3aca0 (:2054): not while the field has no minimap (m_forceMinimize) or its image is not
+    /// loaded (m_1fc); the movie's onTabKeyDown, m_1fa, then the window is drawn in layer 26.
+    /// </summary>
+    public void OnTabKeyDown()
+    {
+        if (Host?.Entity == null) return;
+        if (ForceMinimize) return;
+        if (!fieldLoaded) return;
+        Host.Invoke("onTabKeyDown");
+        tabHeld = true;
+        DepthLayerSwapped?.Invoke(TabDrawLayer);
+    }
+
+    /// <summary>UIMinimapDialog::OnTabKeyUp @0x141a3abd0 (:2039): only while held; the movie's onTabKeyUp, m_1fa off, the window back
+    /// in its own draw layer (m_2c).</summary>
+    public void OnTabKeyUp()
+    {
+        if (Host?.Entity == null) return;
+        if (!tabHeld) return;
+        Host.Invoke("onTabKeyUp");
+        tabHeld = false;
+        DepthLayerSwapped?.Invoke(LoadLayer);
+    }
+
+    /// <summary>CGuideActionMinimapMaximize::vfunc_3 @0x141382ef0 (guideaction.cpp:331-345): m_1fb (FUN_141a3ad80), then OnTabKeyDown
+    /// or OnTabKeyUp.</summary>
+    public void GuideMaximize(bool on)
+    {
+        tabGuideHeld = on;
+        if (on) OnTabKeyDown(); else OnTabKeyUp();
+    }
+
+    // STILL-OPEN: vfunc_26 (the unload, :1140-1152) and vfunc_43 (a stage size change, :1337) put m_1fa / m_1fb back to off; the
+    // host builds a new controller for each field, so the unload's reset is that, and a resize with the key held is not handled.
+}

@@ -1,0 +1,51 @@
+using Godot;
+using Ms2.Ui;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// The field's action keys over the key table (<see cref="FieldShortcuts"/>): the dialog toggles of CKeyTable::ExecuteActionKey and
+/// the minimap's held key (UIMinimapDialog::vfunc_13).
+/// </summary>
+public partial class HudScene
+{
+    /// <summary>
+    /// UISceneGame::vfunc_13's action key rows (uiscenegame.cpp:1385-1587) through CKeyTable::ExecuteActionKey: the key's binding in
+    /// the key table names the dialog (a rebound key opens it, the old key does not), then FUN_141432010's ride gate, then
+    /// CUIService::ToggleDialog. A key bound to an action that toggles no dialog is left alone. The caller has asked
+    /// <see cref="InputBlock.ActionKeys"/> (FUN_141431fc0).
+    /// </summary>
+    bool FieldShortcutKey(InputEventKey k)
+    {
+        int id = FieldShortcuts.DialogOfKey(hudModel.Keys, DikOfGodotKey(k.PhysicalKeycode), hudModel.IsFeatureEnabled, out long action);
+        if (id == 0) return false;
+        if (RideRefusesKey((int)action)) return true;
+        if (id is FieldShortcuts.DungeonFinder or FieldShortcuts.DungeonSearch) ToggleDungeonSearch();
+        else if (id == FieldShortcuts.DungeonRoom) ToggleDungeonRoom();
+        else GameMenuToggle(id);
+        return true;
+    }
+
+    /// <summary>
+    /// UIMinimapDialog::vfunc_13's poll of the held action (uiminimapentity.cpp:1346-1366) for one key event: a press or release
+    /// of a key bound to <see cref="FieldShortcuts.MinimapExtendViewAction"/>. It does not take the key (vfunc_13 returns 0), so
+    /// the chat window and the dialogs still see Tab. A press under a field move's loading screen or with a text field focused
+    /// does not show the large map; a release always lets it go.
+    /// </summary>
+    void MinimapKey(InputEvent e)
+    {
+        if (minimapSide == null || e is not InputEventKey { Echo: false } k) return;
+        if (!hudModel.Keys.IsKeyBoundToAction(DikOfGodotKey(k.PhysicalKeycode), FieldShortcuts.MinimapExtendViewAction)) return;
+        bool typing = UiFocus.IsTyping || InputBlock.TextFieldFocused();
+        minimapSide.TabKeyPoll(k.Pressed && !FieldMoveCover.Up, !k.Pressed, typing, true);
+    }
+
+    /// <summary>The window lost the focus (g_bAppActive 0): the held large map is let go (vfunc_13's first branch).</summary>
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationFocusOut) minimapSide?.TabKeyPoll(false, false, false, false);
+    }
+
+    /// <summary>The guide action MinimapMaximize (CGuideActionMinimapMaximize::vfunc_3).</summary>
+    public void SetMinimapMaximized(bool on) => minimapSide?.GuideMaximize(on);
+}

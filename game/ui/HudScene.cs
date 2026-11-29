@@ -2063,6 +2063,7 @@ public partial class HudScene : Node, IUiStageHost
         // must not leave the pickup or the left Ctrl held after the window closes
         TrackPickupKey(e);
         TrackLeftCtrl(e);
+        MinimapKey(e);        // UIMinimapDialog::vfunc_13: the held minimapExtendView action (Tab)
 #if MS2_DEVTOOLS
         // The debug item browser: Pause/Break toggles it, and while it is open the HUD's hotkeys stay out of its way (typing
         // in its search box is a Godot text control, so the movie keys are already gated by UiFocus.IsTyping; Escape
@@ -2168,20 +2169,10 @@ public partial class HudScene : Node, IUiStageHost
         PerformanceKeys(k);                                   // CUIService::FUN_141aec690: left Ctrl+P, the key goes on
         if (PartyDpsKeys(k)) return true;
         bool actions = Ms2.Ui.InputBlock.ActionKeys;   // FUN_141431fc0
-        if (actions && k.PhysicalKeycode == Key.L) { ToggleQuestLog(); return true; }   // a DirectInput key code is a physical key
-        if (actions && k.PhysicalKeycode == Key.M) { ToggleWorldMap(); return true; }  // action 400006, DIK 50 (keytable.cpp:744)
         if (WorldMapOpen && k.Keycode == Key.Enter && worldMapSide.EnterKey()) return true;
         if (gameDictionary?.IsClosed == false && k.Keycode == Key.Enter && gameDictionary.EnterKey()) return true;
         if (inventory?.IsClosed == false && k.Keycode == Key.Enter && inventory.EnterKey()) return true;
-        if (actions && k.PhysicalKeycode == Key.I) { if (!RideRefusesKey(0x61a81)) ToggleInventory(); return true; }     // action 400001 (DIK 23, I): ToggleDialog(0x4e2d)
-        if (actions && k.PhysicalKeycode == Key.P) { if (!RideRefusesKey(0x61a82)) ToggleMyInfo(); return true; }        // action 400002 (DIK 25, P): ToggleDialog(0x2711), keytable.cpp:738
-        if (actions && k.PhysicalKeycode == Key.K) { if (!RideRefusesKey(0x61a85)) ToggleSkillBook(); return true; }     // action 400005 (DIK 37, K): ToggleDialog(0x4f2d)
-        if (actions && Ms2.Ui.Hud.SkillCompactControlController.OpensWithKey(hudModel.Keys, DikOfGodotKey(k.PhysicalKeycode)))
-        { ToggleSkillCompact(); return true; }   // action 400031: ToggleDialog(0x4ef6), no default key
-        if (actions && DungeonRoomDialogController.OpensWithKey(hudModel.Keys, DikOfGodotKey(k.PhysicalKeycode)))
-        { ToggleDungeonRoom(); return true; }    // action 400037 (DIK 40): ToggleDialog(0x4ebd), keytable.cpp:828
-        if (actions && DungeonControlCenterController.OpensWithKey(hudModel.Keys, DikOfGodotKey(k.PhysicalKeycode)))
-        { ToggleDungeonSearch(); return true; }  // action 400018: ToggleDialog(0x4f84 or 0x4f1c), keytable.cpp:806-808
+        if (actions && FieldShortcutKey(k)) return true;   // keytable.cpp:727 ExecuteActionKey, by the key table's binding
         if (AchieveKeys(k)) return true;
         if (MailSendKeys(k)) return true;
         if (BlackMarketKeys(k)) return true;

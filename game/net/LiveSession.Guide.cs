@@ -224,6 +224,8 @@ public partial class LiveSession
         public override int? MasterySubTab => s.GuideHud?.MasterySubTab;
         /// <summary>CGuideConditionMenuExpand::vfunc_3 (unit_1413a9df0_2.cpp:519): UIGameMenuDialog 0x4e28's IsMenuExpanded(name).</summary>
         public override bool? MenuExpanded(string name) => s.GuideHud?.MenuExpanded(name);
+        /// <summary>CGuideActionMinimapMaximize::vfunc_3 (guideaction.cpp:331): the minimap's guide hold and OnTabKeyDown / OnTabKeyUp.</summary>
+        public override void SetMinimapMaximized(bool on) => s.GuideHud?.SetMinimapMaximized(on);
         /// <summary>CGuideConditionHomeMode::vfunc_3 (unit_1413a9df0_2.cpp:909): CubeMapInformationService::FUN_1410c3650, the plot mode f330.</summary>
         public override int HouseMode => s.CubeMap.PlotMode;
         /// <summary>CGuideConditionIsMyHome::vfunc_3 (unit_1413a8370.cpp:185): FUN_1410d5640 (HomeOptionRows.CanChange).</summary>
@@ -320,6 +322,8 @@ public interface IGuideHudState
     int? MasterySubTab { get; }
     /// <summary>UIGameMenuDialog's IsMenuExpanded(name); null without the dialog.</summary>
     bool? MenuExpanded(string name);
+    /// <summary>The minimap's guide hold (UIMinimapDialog::FUN_141a3ad80) with OnTabKeyDown or OnTabKeyUp; nothing without the minimap.</summary>
+    void SetMinimapMaximized(bool on);
     /// <summary>The item table's type and cube texture mesh of an item id (0 and false for an unknown id).</summary>
     int ItemType(int itemId);
     bool ItemHasCubeTextureMesh(int itemId);
