@@ -307,6 +307,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchCommunityPopup = null;
         unwatchNewItems?.Invoke();
         unwatchNewItems = null;
+        unwatchHighlightMenu?.Invoke();
+        unwatchHighlightMenu = null;
         unwatchLearningQuest?.Invoke();
         unwatchLearningQuest = null;
         unwatchEventWidgets?.Invoke();
@@ -503,6 +505,7 @@ public partial class HudScene : Node, IUiStageHost
         if (unwatchMeso == null) WatchMeso();
         WatchGlobalPortal();
         RecallScrollNotify(uiRoot);
+        HighlightMenu(uiRoot);
         WatchTaxiFound();
         Mastery();
         SystemMenuFacts();
@@ -3510,14 +3513,7 @@ public partial class HudScene : Node, IUiStageHost
         c.ToggleDialog += GameMenuToggle;
         c.OwnPetInfo = () => Ms2Godot.Net.LiveSession.Instance?.OwnPetMenuInfo();   // uigamemenudialog.cpp:1513-1518
         c.TogglePetAuto = () => Ms2Godot.Net.LiveSession.Instance?.TogglePetAuto() ?? 0;   // OnPetAttack: SendRequestPet
-        c.MenuAction += def =>
-        {
-            if (def.Action == GameMenuActions.OpenLearningQuest) OpenLearningQuest();
-            else if (def.Action == GameMenuActions.ToggleSystemShop) ToggleShopTab(9);   // uigamemenudialog.cpp:2209
-            else if (def.Action == GameMenuActions.ToggleChangeJob) ToggleChangeJob();   // FUN_14193d590, uigamemenudialog.cpp:2200
-            else if (def.Action == GameMenuActions.ToggleFamePointBoard) FamePointBoardMenu();   // FUN_14193cea0, uigamemenudialog.cpp:2101
-            else if (def.Action == GameMenuActions.ToggleDungeonSearch) ToggleDungeonSearch();   // FUN_14193d5e0, uigamemenudialog.cpp:2213
-        };
+        c.MenuAction += GameMenuAction;
         if (portrait == null && (portrait = PortraitView.Create(assets.Packs, Settings.NifXml)) != null) AddChild(portrait);
         // AddChild, not slot.AddSibling: add_sibling moves the node after it is parented, undoing the layer insert (DialogLayerOrder.Added).
         slot.GetParent().AddChild(gameMenuMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow())));
@@ -3525,6 +3521,16 @@ public partial class HudScene : Node, IUiStageHost
         foreach (var n in gameMenuMovie.GetChildren())
             if (n is As3View v) v.ImageLookup = url => url.StartsWith(face, StringComparison.OrdinalIgnoreCase) ? portrait?.Image : null;
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"game menu: opened, jobchange {(c.Listed.Contains(54) ? "listed" : "not listed")}");
+    }
+
+    /// <summary>A game menu entry's m_onClick (the game menu and the highlight menu run the same one).</summary>
+    void GameMenuAction(Ms2.Ui.Hud.GameMenuDef def)
+    {
+        if (def.Action == GameMenuActions.OpenLearningQuest) OpenLearningQuest();
+        else if (def.Action == GameMenuActions.ToggleSystemShop) ToggleShopTab(9);   // uigamemenudialog.cpp:2209
+        else if (def.Action == GameMenuActions.ToggleChangeJob) ToggleChangeJob();   // FUN_14193d590, uigamemenudialog.cpp:2200
+        else if (def.Action == GameMenuActions.ToggleFamePointBoard) FamePointBoardMenu();   // FUN_14193cea0, uigamemenudialog.cpp:2101
+        else if (def.Action == GameMenuActions.ToggleDungeonSearch) ToggleDungeonSearch();   // FUN_14193d5e0, uigamemenudialog.cpp:2213
     }
 
     /// <summary>CUIService::ToggleDialog for a game menu entry, for the dialogs this HUD has: the system menu (0x4e21, as
@@ -4761,6 +4767,7 @@ public partial class HudScene : Node, IUiStageHost
         smartPushManager?.Update((uint)Time.GetTicksMsec());     // CSmartPushManager::UpdatePushes (mypc.cpp:2979)
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
+        highlightMenu?.Update();                                 // UIHighlightGameMenu::vfunc_72
         popupMenu?.Update();       // UIPopUpMenu::vfunc_15
         optionDialog?.Update();    // UIGameOptionDialog::vfunc_15 (@0x141942bf0)
         if (PartyWindowOpen) party.Process();      // UIPartyDialog::vfunc_15: the vote page's time, the ready marks' deadline
