@@ -456,6 +456,11 @@ public partial class LiveSession
                 Shot(step[5..] + ".png");
                 continue;
             }
+            if (step == "rewardstate")      // the dungeon reward window's state: open, its avatar, the render target's view and emotion
+            {
+                GD.Print($"live: combat rewardstate: {hud.DungeonRewardText()}");
+                continue;
+            }
             if (step.StartsWith("avatarturn"))   // avatarturn[:dx]: the character window opened and its avatar right-dragged dx pixels (100) through Godot's input
             {
                 int dx = step.Contains(':') ? int.Parse(step[(step.IndexOf(':') + 1)..]) : 100;
