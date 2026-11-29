@@ -121,7 +121,7 @@ public sealed partial class RemoteLayer
                 string anim = npcs.PlaySequence(actorId, motion.SequenceName);
                 if (FxTrace) GD.Print($"fx: npc cast {actorId} skill {skillId} motion {motionIndex} {motion.SequenceName} -> {anim ?? "no anim"}, effect {motion.MotionEffect} at {Time.GetTicksMsec()}");
                 // FUN_141673ce0 then vfunc_59(0x10): the record and the skill state the force zones read
-                if (npcs.BeginCast(actorId, castUid, motionIndex, motionIndex + 1 >= skillMotions.MotionCount(skillId, level), motion, anim))
+                if (npcs.BeginCast(actorId, castUid, motionIndex, motionIndex + 1 >= skillMotions.MotionCount(skillId, level), motion, anim, rotZ))
                     NpcSkillEntered(actorId, n.root, kind, skillMotions.NotKeepEffect(skillId), EffectsOf(motion), anim != null);
             }
             else if (!string.IsNullOrEmpty(motion.MotionEffect))

@@ -1310,13 +1310,23 @@ public sealed class NpcLayer
     /// <paramref name="anim"/> is the sequence as played on the body by <see cref="PlaySequence"/> just before (null when the
     /// body lacks it); <paramref name="last"/> is whether the motion is the level's last (<see cref="Process"/> ends the state
     /// on it).
+    /// StateSkill's entry (stateskill.cpp:446-447) faces a non-player owner at once to the record rotation
+    /// <paramref name="rotZ"/> (the cast packet's rotation z, degrees): SetTargetYaw then vfunc_21, the same snap a rotating
+    /// sync block takes (<see cref="Move"/>), so the npc does not turn toward it at its rotationSpeed (<see cref="Turn"/>)
+    /// during the wind-up. Null leaves the facing as it is (checks that drive the state without a record rotation).
     /// </summary>
-    public bool BeginCast(int id, long castUid, int motionIndex, bool last, Ms2.Formats.World.SkillMotion motion, string anim)
+    public bool BeginCast(int id, long castUid, int motionIndex, bool last, Ms2.Formats.World.SkillMotion motion, string anim,
+        float? rotZ = null)
     {
         if (!inst.TryGetValue(id, out var i) || i.Dead || motion == null || string.IsNullOrEmpty(motion.SequenceName)) return false;
         if (i.Cast != null && i.CastUid == castUid && i.CastMotion == motionIndex) return false;
         i.Cast = motion; i.CastUid = castUid; i.CastMotion = motionIndex; i.CastSeq = anim != null ? i.Sequence : -1; i.CastLast = last; i.CastEnded = -1;
         i.State = 0x10;
+        if (rotZ is float yaw)
+        {
+            i.TargetYaw = yaw;
+            if (!i.Placeholder) i.Visual.Rotation = new Godot.Vector3(0, Mathf.DegToRad(yaw), 0);
+        }
         return true;
     }
 
