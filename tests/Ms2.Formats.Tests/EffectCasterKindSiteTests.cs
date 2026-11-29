@@ -118,6 +118,9 @@ public class EffectCasterKindSiteTests
             "1: CInteractObject::vfunc_12's success effect kept as m_nParticle, the local player its actor (interactobject.cpp:647-665)"),
         new("scripts/world/FieldInteractDraws.cs", "int handle = effects.Spawn(effect, StateAt(o), false, 0)", "RegionSkills.Spawn: CasterSystem",
             "0: CInteractObject::ShowStateEffect's state effect, request m_nObject 0 (interactobject.cpp:451-471)"),
+        // click to move's click mark: MouseClickEffect.Spawn inserts it through the field's RegionSkills with kind 0
+        new("scripts/movement/MouseMove.cs", "Ms2.Ui.MouseClickEffect.Spawn(Effects, at)", "RegionSkills.Insert: CasterSystem",
+            "0: CMouseController::SpawnClickEffect's one-shot, request m_nObject 0 (mousecontroller.cpp:469-483)"),
         new("net/RemoteLayer.cs", "combat.PlayEffectOn(fx, actor, self ?", "self ? Ms2.Audio.SoundMusicEffectState.CasterMyPc : Ms2.Audio.SoundMusicEffectState.CasterOtherPc",
             "the job change's PC: GetObjectKind, the own PC 1, another 3 (Job mode 2, scenestategame.cpp:7476-7481)"),
         // pass-through
@@ -162,7 +165,7 @@ public class EffectCasterKindSiteTests
 
     static readonly Regex Entry = new(
         @"(?<![\w.]\s*(void|int|bool)\s)\b(PlayEffect|PlayEffectOn|PlayFieldEffect|SpawnOn|SpawnKeptEffect|PlayEffectSoundMusic)\(|" +
-        @"\b\w+\??\.(PlayHitSound|PlayEventVoice)\(|\b(effects|Fx\??|fx|RegionFx\??)\.(Spawn|Insert)\(");
+        @"\b\w+\??\.(PlayHitSound|PlayEventVoice)\(|\b(effects|Fx\??|fx|RegionFx\??)\.(Spawn|Insert)\(|\bMouseClickEffect\.Spawn\(");
 
     static readonly Regex Declaration = new(@"(public|private|internal|protected|static)[^;=\n]*\b\w+\($");
 
