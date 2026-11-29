@@ -89,9 +89,3 @@ public sealed record DungeonGiveUpRequest : IOutPacket {
     public Outbound Op => Outbound.DungeonReward;
     public void Write(ByteWriter w) => w.WriteByte(5);
 }
-
-/// <summary>CClubClientManager::FUN_140b15c10 (clubcli.cpp:890): create a club from the party (Club u8 1, name).</summary>
-public sealed record ClubCreateRequest(string Name) : IOutPacket {
-    public Outbound Op => Outbound.Club;
-    public void Write(ByteWriter w) { w.WriteByte(1); w.WriteUnicodeString(Name ?? ""); }
-}

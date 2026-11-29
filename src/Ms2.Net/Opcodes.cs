@@ -46,6 +46,7 @@ public enum Inbound : ushort {
     Survival = 0x119,             // RecvOp Survival (commonfiles/opcodes.h:280): no named client handler; layouts from the recordings and the Maple2 server's SurvivalPacket
     Mentoring = 0x10A,            // RecvOp Mentoring: CMentoringManager::OnPacket (mentoringmanager.cpp:255)
     LegionBattle = 0xF4,          // RecvOp LegionBattle: CSceneStateGame::OnLegionBattle (scenestategame.cpp:8480)
+    Club = 0xF6,                  // RecvOp Club (commonfiles/opcodes.h:249): CClubClientManager::OnClub @0x140b158c0 (clubcli.cpp:792); feature 0x56
     Wedding = 0x128,              // RecvOp Wedding (commonfiles/opcodes.h:294): CWeddingManager::OnPacket (weddingmanager.cpp:198)
     InGameRank = 0xEE,            // RecvOp InGameRank: CGameRankingCli::OnPacket (gamerankingcli.cpp:350)
     DungeonMatch = 0xEF,          // RecvOp DungeonMatch: CSceneStateGame::OnDungeonMatch @0x14173e4b0 (scenestategame.cpp:5184)
