@@ -43,13 +43,14 @@ public sealed class MesoMarketProduct {
 
 /// <summary>
 /// The market's limits, Unk_MesoLimits::Read (@0x140d6dfc0, mesomarketproductcli.cpp:145): f32 the tax rate (m_fRateA), f32
-/// the price range rate (m_fRateB), i64 the market price of one base unit (m_nBase), then i32 each: the own listing limit
-/// (m_n18), the daily register limit (m_n1C), the monthly buy limit (m_n20), the sale days (m_n24), the search page size
-/// (m_n28), the lowest and the highest price in tokens (m_nMin, m_nMax). The pages read them: the register page's notice
-/// (uiblackmarketpagemeso.cpp:757-768: sale days, tax, daily limit) and counts (:721, :774), the search page's text (:354:
-/// monthly limit, page size; :366), the buy price field's cap (:599, the highest price).
+/// the price range rate (m_fRateB), i64 the market price in tokens of one MesoMarketBasePrice of mesos (m_nBase; the server
+/// sends its recent average), then i32 each: the own listing limit (m_n18), the daily register limit (m_n1C), the monthly
+/// buy limit (m_n20), the sale days (m_n24), the search page size (m_n28), the lowest and the highest price in tokens
+/// (m_nMin, m_nMax). The pages read them: the register page's notice (uiblackmarketpagemeso.cpp:757-768: sale days, tax,
+/// daily limit) and counts (:721, :774), the search page's text (:354: monthly limit, page size; :366), the buy price
+/// field's cap (:599, the highest price).
 /// </summary>
-public sealed record MesoMarketLimits(float TaxRate, float RangeRate, long BasePrice, int OwnLimit, int DailyRegisterLimit,
+public sealed record MesoMarketLimits(float TaxRate, float RangeRate, long MarketPrice, int OwnLimit, int DailyRegisterLimit,
                                       int MonthlyBuyLimit, int SaleDays, int PageSize, int MinPrice, int MaxPrice) {
     public static MesoMarketLimits Read(ByteReader r) => new(r.ReadFloat(), r.ReadFloat(), r.ReadLong(), r.ReadInt(), r.ReadInt(),
         r.ReadInt(), r.ReadInt(), r.ReadInt(), r.ReadInt(), r.ReadInt());

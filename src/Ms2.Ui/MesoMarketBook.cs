@@ -182,11 +182,11 @@ public sealed class MesoMarketBook
         return code == 0;
     }
 
-    /// <summary>GetMinPrice (@0x140d6ff60): (__int64)(base × (1.0001 - range rate)) in double, clamped to the lowest and
+    /// <summary>GetMinPrice (@0x140d6ff60): (__int64)(market price × (1.0001 - range rate)) in double, clamped to the lowest and
     /// highest price (FUN_140d706c0: below the lowest gives the lowest, then above the highest the highest).</summary>
-    public long MinPrice() => Clamp((long)((double)Limits.BasePrice * (1.0001 - (double)Limits.RangeRate)));
-    /// <summary>GetMaxPrice (@0x140d6ffe0): (__int64)(base × (1.0001 + range rate)), clamped the same way.</summary>
-    public long MaxPrice() => Clamp((long)((double)Limits.BasePrice * (1.0001 + (double)Limits.RangeRate)));
+    public long MinPrice() => Clamp((long)((double)Limits.MarketPrice * (1.0001 - (double)Limits.RangeRate)));
+    /// <summary>GetMaxPrice (@0x140d6ffe0): (__int64)(market price × (1.0001 + range rate)), clamped the same way.</summary>
+    public long MaxPrice() => Clamp((long)((double)Limits.MarketPrice * (1.0001 + (double)Limits.RangeRate)));
 
     long Clamp(long v) => v < Limits.MinPrice ? Limits.MinPrice : v > Limits.MaxPrice ? Limits.MaxPrice : v;
 
