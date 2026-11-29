@@ -59,6 +59,29 @@ public sealed class MouseCursorController : UiController, ITooltipMovie
         else if (Is(method, "fireCursorMouseEvent") && args[0] is string label) Host.Invoke(cursor, "fireCursorMouseEvent", label);
     }
 
+    /// <summary>
+    /// main.gfx's scaleform.ms2.delegate.DelegateMouseCursor (made by scaleform.ms2.Main on its stage) listens on the stage for
+    /// MOUSE_DOWN and MOUSE_UP. GFxManager::HandleWindowMessage (gfxmanager.cpp:942-956) hands every window message to every
+    /// movie, so these come for every left press and release, on a dialog or on the field. handlerMouseDown: checkTargetDown
+    /// (only a slot with content under the press changes the type, to drag), then fireCursorMouseEvent("down"). Each call is
+    /// ExternalInterface "MouseCursor" (GFxMovieMain::vfunc_4, gfxmoviemain.cpp:139-146), here <see cref="Call"/>. The cursor
+    /// clip plays its shown cursor's "down" label (the hand's m_hand: down at frame 21).
+    /// </summary>
+    public void MouseDown() => Call("fireCursorMouseEvent", DownArgs);
+
+    /// <summary>
+    /// DelegateMouseCursor.handlerMouseUp: checkTargetUp, whose last branch, for a target none of its tests take (the stage, a
+    /// plain clip), is fireCursorEvent(CURSOR_HAND): the hand again, whatever was shown. Then fireCursorMouseEvent("up"): the
+    /// hand's "up" label (frame 31). Over a mouse pick UpdateHover sets interact back at its next 100 ms check.
+    /// </summary>
+    public void MouseUp()
+    {
+        Call("fireCursorEvent", HandArgs);
+        Call("fireCursorMouseEvent", UpArgs);
+    }
+
+    static readonly object[] DownArgs = { "down" }, UpArgs = { "up" }, HandArgs = { (uint)Hand };
+
     /// <summary>ASMouseCursor::ChangeType @0x1422cee50 (asmousecursor.cpp:100-106): the clip's changeType(type).</summary>
     public void ChangeType(int type)
     {

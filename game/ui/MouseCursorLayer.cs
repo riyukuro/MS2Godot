@@ -116,10 +116,18 @@ public partial class MouseCursorLayer : CanvasLayer
         Input.MouseMode = soft ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
     }
 
-    /// <summary>vfunc_14 WM_MOUSEMOVE: the mouse in stage units; the event goes on to the rest of the UI.</summary>
+    /// <summary>vfunc_14 WM_MOUSEMOVE: the mouse in stage units; the event goes on to the rest of the UI. A left press and release
+    /// play the cursor's down and up (main.gfx's DelegateMouseCursor, <see cref="MouseCursorController.MouseDown"/>), on a dialog
+    /// or on the field alike; the event goes on too.</summary>
     public override void _Input(InputEvent e)
     {
-        if (view == null || !view.IsInsideTree() || e is not InputEventMouseMotion mm) return;
+        if (view == null || !view.IsInsideTree()) return;
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)
+        {
+            if (mb.Pressed) controller.MouseDown(); else controller.MouseUp();
+            return;
+        }
+        if (e is not InputEventMouseMotion mm) return;
         var p = view.GetGlobalTransformWithCanvas().AffineInverse() * mm.Position;
         movie.Player.MouseMove(p.X, p.Y);
     }
