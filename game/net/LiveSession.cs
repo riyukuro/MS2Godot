@@ -178,6 +178,7 @@ public partial class LiveSession : Node
         Party.BattleRecords = BattleRecords;
         FieldProperties.UserTagSymbolApplied += () => remote?.RefreshFieldSymbols();   // FieldPropertyUserTagSymbolCli::vfunc_4
         FieldProperties.HideMyPCApplied += OnHideMyPC;   // FieldPropertyHideMyPCCli::vfunc_4 / vfunc_5
+        FieldProperties.LockMyPCApplied += OnLockMyPC;   // FieldPropertyLockMyPCCli::vfunc_4 / vfunc_5
         FieldProperties.LocalCamerasChanged += OnLocalCamerasChanged;   // FieldPropertyEnableLocalCameraCli::vfunc_4 / vfunc_5
         BattleRecords.CharacterIdOf = id => remote?.Tracker.CharacterIdOf(id) ?? (id == selfObject ? CharacterId : 0);
         BattleRecords.NpcClassOf = id => remote?.NpcClassOf(id) ?? 0;
@@ -2291,12 +2292,23 @@ public partial class LiveSession : Node
         if (LiveCheck) GD.Print($"live: hide my pc {(on ? "on" : "off")}, own player {(player != null ? (player.HasHideReason(Player.HideReasonField) ? "hidden" : "shown") : "none")}");
     }
 
+    /// <summary>Field property 4's apply or unapply on the local player (GetLocalPlayer null: nothing, fieldpropertycli.cpp:179):
+    /// AddStateFlags or RemoveStateFlags of 0x400, which closes the move gate (PCBase::vfunc_63).</summary>
+    void OnLockMyPC(bool on)
+    {
+        if (player == null || !IsInstanceValid(player)) return;
+        if (on) player.AddStateFlags(Ms2.Ui.Hud.FieldProperties.LockMyPCStateFlag);
+        else player.RemoveStateFlags(Ms2.Ui.Hud.FieldProperties.LockMyPCStateFlag);
+        if (LiveCheck) GD.Print($"live: lock my pc {(on ? "on" : "off")}, own player {(player.CanAct ? "free" : "held")}");
+    }
+
     void BindPlayer(Player found)
     {
         player = found;
         // the Maple2 server sends the field's property list after the own FieldAddUser, so the client's local player is there
         // when kind 3 applies (fieldpropertycli.cpp:149); ours is built after the field, so a kind 3 that came first applies now
         if (FieldProperties.HidesMyPC) OnHideMyPC(true);
+        if (FieldProperties.LocksMyPC) OnLockMyPC(true);   // likewise kind 4
         InitOwnSkillSets();      // the new MyPC's CSkillSystem::Init
         player.Live = true;
         player.WalkRecordByAge = game?.Profile.IsGms2 ?? false;   // the recorded GMS2 client's walk cadence, see Player.WalkRecordByAge

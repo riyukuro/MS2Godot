@@ -169,6 +169,7 @@ public partial class MouseMove : Node
     void Release(InputEventMouseButton mb)
     {
         if (Ms2.Ui.FieldMoveCover.Up) return;       // no field to click under a move's loading screen
+        if (!player.CanAct) { Stop(); return; }     // a state flag on the own pc (a cutscene's key layer, a dialog's): no click move, PCBase::vfunc_63 is 0
         var from = camera.ProjectRayOrigin(mb.Position);
         var normal = camera.ProjectRayNormal(mb.Position);
         if (interact && TryPicks(from, normal, out var picked))
@@ -240,6 +241,7 @@ public partial class MouseMove : Node
         }
         if (!Moving) { player.MouseInput = Vector2.Zero; return; }
         if (player.DeathHoldsMove) { Stop(); return; }   // StateDead::vfunc_4: CPushControl::Reset (statedead.cpp:152)
+        if (!player.CanAct) { Stop(); return; }          // the move channel was taken (a cutscene, a dialog): the move ends, none resumes after it
         if (MoveInput.Read().Move != Vector2.Zero) { Stop(); return; }
         var d = target - player.GlobalPosition;
         d.Y = 0;

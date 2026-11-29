@@ -45,7 +45,8 @@ public interface ICinematicPane
 /// up for its duration, the longer of the packet's and the voice's), <c>UpdateBalloons</c> starts each balloon line when its delay
 /// has passed and hides it at its end. The skip prompt (RequestSkip :450, SkipCinematic) sends the Trigger of
 /// <see cref="CinematicSkipTrigger"/> when the player confirms.
-/// STILL-OPEN: what the key group does to the player's input (the sub scene's own key table), the NPC talk end that a key mode
+/// The key group holds the move channel of the key input layers (<see cref="KeyLayer"/>, <see cref="SetCinematicKeyMode"/>).
+/// STILL-OPEN: the sub scene's own key table, the player's stop on entering it (vfunc_22 with the zero vector), the NPC talk end that a key mode
 /// on sends first, the trigger voice lookup (FindTriggerVoice / GetSoundLength: <see cref="SoundLength"/> returns 0 until it is
 /// ported, so a talk is as long as its packet says and keeps no sound), the balloon text-key lookup of a raw BalloonTalk
 /// (GetTextFilter), the player action state reset of SkipCinematic (FUN_1409536d0) and the NotifyCutSceneCinematicSkip notice.
@@ -212,10 +213,18 @@ public sealed class CutSceneCinematic
     /// <summary>The pane is wanted: a Cinematic packet came, or the cinematic sub scene was entered without one.</summary>
     public bool Wanted => Packets > 0 || KeyMode;
 
-    /// <summary>SetCinematicKeyMode (@0x141908040): the key group on or off.</summary>
+    /// <summary>The key layer of the cinematic sub scene (UISceneGameCinematicCutScene::vfunc_65, 0x4e58): its vfunc_48
+    /// (@0x141ac9520, uiscenegame.cpp:774-786) takes the move channel for it, FUN_141901390(0, 0x4e58), and its vfunc_49
+    /// (@0x141ac9620, :789-797) gives it back, FUN_141901390(1, 0x4e58).</summary>
+    public const int KeyLayer = 0x4e58;
+
+    /// <summary>SetCinematicKeyMode (@0x141908040): the key group on or off. The sub scene change holds or gives back the
+    /// move channel (state flag 0x20 on the own pc: no move, jump, cast or pickup key, no click move), whichever path
+    /// turns the group on or off (the KeyMode, Opening and Intro packets, the telescope, Shift+Esc, the field's unload).</summary>
     void SetCinematicKeyMode(bool on)
     {
         KeyMode = on;
+        KeyInput.Move(!on, KeyLayer);
         KeyModeChanged?.Invoke(on);
     }
 

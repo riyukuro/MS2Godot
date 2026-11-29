@@ -27,7 +27,10 @@ namespace Ms2.Ui.Hud;
 /// Kind 3 hides the own player while it is registered (<see cref="HideMyPCApplied"/>): a list or an add applies it, and a
 /// remove or a clear unapplies it (RemoveFieldProperty and ClearFieldProperties call vfunc_5, worldservice_1.cpp:5354-5378).
 /// Kind 10 turns the field's automatic local cameras on or off (<see cref="LocalCamerasOn"/>).
-/// STILL-OPEN: the other kinds' effects (music concert, lock of the own player, user tag symbol, photo studio); the sight range's war fog and npc visibility (FUN_141bd6810's rest); the weather's world
+/// Kind 4 holds the own player while it is registered (<see cref="LocksMyPC"/>): its apply adds state flag 0x400 to the local
+/// player and its unapply removes it (FieldPropertyLockMyPCCli::vfunc_4 @0x140b27820 and vfunc_5 @0x140b27860,
+/// fieldpropertycli.cpp:177-191), so PCBase::vfunc_63 is 0 and the move gate (<see cref="MoveGate"/>) is closed.
+/// STILL-OPEN: the other kinds' effects (music concert, photo studio); the sight range's war fog and npc visibility (FUN_141bd6810's rest); the weather's world
 /// effect (CEffectService::FUN_1411a7e80).
 /// </summary>
 public sealed class FieldProperties
@@ -94,11 +97,11 @@ public sealed class FieldProperties
     }
 
     /// <summary>The kinds whose apply this port has (each FieldPropertyXCli::vfunc_4 above, fieldpropertycli.cpp): the gravity
-    /// (1), the hide (3), the tag symbols (5), the sight range (6), the two lights (8, 9) and the local cameras (10). The others
-    /// are read and kept but do nothing here: the music concert (2), the lock of the own player (4), the weather (7:
+    /// (1), the hide (3), the lock of the own player (4), the tag symbols (5), the sight range (6), the two lights (8, 9) and the local cameras (10). The others
+    /// are read and kept but do nothing here: the music concert (2), the weather (7:
     /// FieldPropertyWeatherCli::vfunc_4, fieldpropertycli.cpp:197, changes the effect service's weather; <see cref="Weather"/>
     /// holds the value and nothing applies it yet, FieldWeather's STILL-OPEN) and the photo studio (11).</summary>
-    public static bool Applies(byte kind) => kind is 1 or 3 or 5 or 6 or 8 or 9 or 10;
+    public static bool Applies(byte kind) => kind is 1 or 3 or 4 or 5 or 6 or 8 or 9 or 10;
 
     /// <summary>A record's vfunc_4, for the kinds the port applies.</summary>
     void ApplyOne(FieldProperty p)
@@ -107,6 +110,7 @@ public sealed class FieldProperties
         ApplyGravity(p);
         if (p.Kind == 5) UserTagSymbolApplied?.Invoke();
         if (p is FieldProperty.HideMyPC) HideMyPCApplied?.Invoke(true);
+        if (p is FieldProperty.LockMyPC) LockMyPCApplied?.Invoke(true);
         if (p is FieldProperty.EnableLocalCamera e) SetLocalCameras(e.Value);
     }
 
@@ -114,6 +118,7 @@ public sealed class FieldProperties
     void Unapply(FieldProperty p)
     {
         if (p is FieldProperty.HideMyPC) HideMyPCApplied?.Invoke(false);
+        if (p is FieldProperty.LockMyPC) LockMyPCApplied?.Invoke(false);
         if (p is FieldProperty.EnableLocalCamera) SetLocalCameras(true);
     }
 
@@ -146,6 +151,17 @@ public sealed class FieldProperties
 
     /// <summary>Kind 3 is registered: the own player is hidden for it.</summary>
     public bool HidesMyPC => Find(3) is FieldProperty.HideMyPC;
+
+    /// <summary>Kind 4 is registered: the own player is held for it.</summary>
+    public bool LocksMyPC => Find(4) is FieldProperty.LockMyPC;
+
+    /// <summary>The state flag kind 4 adds to the local player (AddStateFlags(0x400), fieldpropertycli.cpp:182) and removes
+    /// (RemoveStateFlags(0x400), :190).</summary>
+    public const uint LockMyPCStateFlag = 0x400;
+
+    /// <summary>Kind 4 (FieldPropertyLockMyPCCli): true on its apply (vfunc_4 @0x140b27820), false on its unapply (vfunc_5
+    /// @0x140b27860); with no local player the client does nothing (fieldpropertycli.cpp:179).</summary>
+    public event Action<bool> LockMyPCApplied;
 
     /// <summary>Kinds 8 and 9's apply: a record with the flag starts a fade from the light's colour now (m_bCached, m_fCached 0
     /// and the old colour read back, fieldpropertycli.cpp:208-213 and :228-233); one without sets the colour. The directional

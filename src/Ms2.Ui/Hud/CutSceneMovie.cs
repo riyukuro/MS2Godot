@@ -79,8 +79,18 @@ public sealed class CutSceneMovie
         Path = path;
         StartSeconds = startSeconds;
         ExitShown = !IsIntroStory(path);
-        if (!string.IsNullOrEmpty(path)) SetSoundFade(true);
+        if (!string.IsNullOrEmpty(path))
+        {
+            SetSoundFade(true);
+            KeyInput.Move(false, KeyLayer);
+        }
     }
+
+    /// <summary>The pane's key layer (UICutSceneMovie::vfunc_48, 0x4e7e): vfunc_11 (@0x14190fb40, uicutscenemovie.cpp:330-345) takes
+    /// the move channel for it, FUN_141901390(0, 0x4e7e), once the pane's movie is loaded and the local player is there; vfunc_53
+    /// (@0x14190ed50, :100-125) gives it back, FUN_141901390(1, 0x4e7e), whichever way the movie stops (its end, a load error, the
+    /// server's stop, a confirmed skip). The channel is held from the start here: the pane's movie is not loaded for a usm.</summary>
+    public const int KeyLayer = 0x4e7e;
 
     /// <summary>UICutSceneMovie::Play (@0x14190fef0, uicutscenemovie.cpp:377-389): PathFindExtension ".usm" plays in the
     /// VideoPlayer (PlayUsm), ".swf" in the pane's movie (PlaySwf).</summary>
@@ -90,6 +100,7 @@ public sealed class CutSceneMovie
     public void Stop()
     {
         SetSoundFade(false);
+        KeyInput.Move(true, KeyLayer);
         Path = null;
         CutSceneId = 0;
         ExitShown = false;

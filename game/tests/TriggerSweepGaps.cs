@@ -51,7 +51,6 @@ public static class TriggerSweepGaps
         ["guild_vs_game_log_won_by_default"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["guild_vs_game_result"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["guild_vs_game_score_by_user"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["lock_my_pc"] = "FieldProperty 4 (lock the own pc) is read and not applied (FieldProperties.Applies)",
         ["look_center_camera_on_off"] = "Trigger type 6 (the look-center camera) is not ported (TriggerObjects.NotPorted)",
         ["look_center_camera_radian"] = "Trigger type 6 (the look-center camera) is not ported (TriggerObjects.NotPorted)",
         ["look_center_camera_setting"] = "Trigger type 6 (the look-center camera) is not ported (TriggerObjects.NotPorted)",
