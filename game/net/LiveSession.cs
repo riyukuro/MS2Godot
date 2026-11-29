@@ -938,6 +938,9 @@ public partial class LiveSession : Node
     /// <summary>The local player's record for the character window: the own FieldAddUser, Stat, AttributePoint, UserEnv,
     /// HomeCommand and own AddPlayer proxy; live only.</summary>
     public MyCharacter Me { get; private set; } = new();
+    /// <summary>The own pc's move-speed rates (PCBase::vfunc_96, pcbase.cpp:2269-2274), fed by the own stat rows (the own
+    /// FieldAddUser's block and each own stat packet); the bound player moves by them.</summary>
+    public readonly Ms2.Net.Replay.OwnMoveSpeed OwnMoveSpeed = new();
     /// <summary>CAchieveManager: the local player's trophies and their tally from the Achieve packets (0x5E); live only.
     /// The trophy data (Xml achieve/*.xml) is read at the first packet.</summary>
     public Ms2.Ui.AchieveBook Achieves => achieves ??= AchieveBook();
@@ -2344,10 +2347,6 @@ public partial class LiveSession : Node
         else player.RemoveStateFlags(Ms2.Ui.Hud.FieldProperties.LockMyPCStateFlag);
         if (LiveCheck) GD.Print($"live: lock my pc {(on ? "on" : "off")}, own player {(player.CanAct ? "free" : "held")}");
     }
-
-    /// <summary>The own pc's move-speed rates (PCBase::vfunc_96, pcbase.cpp:2269-2274), fed by the own stat rows (the own
-    /// FieldAddUser's block and each own stat packet); the bound player moves by them.</summary>
-    public readonly Ms2.Net.Replay.OwnMoveSpeed OwnMoveSpeed = new();
 
     void BindPlayer(Player found)
     {
