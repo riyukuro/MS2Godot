@@ -125,6 +125,7 @@ public class EffectCasterKindSiteTests
         new("net/LiveSession.Skills.cs", "=> remote?.PlayEffect(effect, at, rotation, casterKind)", "casterKind", PassThrough),
         new("net/LiveSession.Skills.cs", "=> remote?.SpawnKeptEffect(effect, actor, casterKind)", "casterKind", PassThrough),
         new("net/RemoteLayer.Magics.cs", "RegionFx?.SpawnOn(effect, actor, casterKind, noCull)", "casterKind", PassThrough),
+        new("net/RemoteLayer.Magics.cs", "RegionFx?.Insert(effect, at, true, 0, casterKind)", "casterKind", PassThrough),
         new("net/RemoteLayer.Magics.cs", "combat.PlayEffectOn(xmlPath, node, casterKind)", "casterKind", PassThrough),
         new("net/RemoteLayer.cs", "=> combat.PlayEffect(effect, at, yawRadians, casterKind)", "casterKind", PassThrough),
         new("net/RemoteLayer.cs", "=> combat.PlayEffect(effect, at, rotation, casterKind)", "casterKind", PassThrough),
