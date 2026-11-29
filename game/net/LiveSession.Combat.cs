@@ -2309,6 +2309,66 @@ public partial class LiveSession
                 live.BuffReceived -= Buff;
                 continue;
             }
+            // swimdash:<x y z>:<skill id>: a run toward the map point across water. In the water (StateSwim 0x1b) the skill is cast
+            // (a level with a sequence is held on water, StateSkill::FUN_1417ea570, stateskill.cpp:1812-1815), then the attack key
+            // pressed and held (the swim dash, keytable.cpp:1460, StateSwimDash 0x1c) with the position and state logged each
+            // frame, let go, and the run goes on to the shore, where the skill is cast again. Checks: the swim, the held cast, the
+            // dash's state, send and speed, the swim after it, and the cast on land.
+            if (step.StartsWith("swimdash:"))
+            {
+                var sp = step[9..].Split(':');
+                var c = sp[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var to = new Vector3(float.Parse(c[0]), float.Parse(c[2]), -float.Parse(c[1]));
+                uint sid = uint.Parse(sp[1]);
+                var pc = live.player;
+                int State() => live.OwnCurStateIdNow;
+                string At() => $"{FieldPortals.ToMs2(pc.GlobalPosition)}, state 0x{State():x}, water {pc.OnWater}";
+                int n = 0;
+                for (; n < 60 * 15 && State() != 0x1b; n++) { hud.DriveTowardScripted(to, false); await frames(1); }
+                Check($"swimdash: the swim (0x1b) after {n} frames, at {At()}", State() == 0x1b);
+                for (int i = 0; i < 6; i++) { hud.DriveTowardScripted(to, false); await frames(1); }
+                int sent0 = live.CastsSent;
+                GD.Print($"live: combat swimdash: cast {sid} in the water: {(hud.CastSkillScripted(sid) ? "not refused" : "refused")}, at {At()}");
+                for (int i = 0; i < 4; i++) { hud.DriveTowardScripted(to, false); await frames(1); }
+                Shot("swimdash_cast_in_water.png");
+                Check($"swimdash: the cast in the water is not sent ({live.CastsSent - sent0} sends), state 0x{State():x}", live.CastsSent == sent0 && State() == 0x1b);
+                sent0 = live.CastsSent;
+                live.AttackKeyHeld = true;
+                GD.Print($"live: combat swimdash: the attack key: {(hud.AttackScripted() ? "a request" : "no request")}, at {At()}");
+                bool dashed = false;
+                Vector3 from = default; ulong t0 = 0, t1 = 0; Vector3 last = default; int inDash = 0;
+                for (int i = 0; i < 90; i++)
+                {
+                    hud.DriveTowardScripted(to, false); await frames(1);
+                    int s = State();
+                    GD.Print($"live: combat swimdash f{i}: {At()} t {Time.GetTicksMsec()}");
+                    if (s == 0x1c)
+                    {
+                        if (!dashed) { dashed = true; from = pc.GlobalPosition; t0 = Time.GetTicksUsec(); }
+                        else { last = pc.GlobalPosition; t1 = Time.GetTicksUsec(); inDash++; }
+                        if (inDash == 8) Shot("swimdash_dash.png");
+                    }
+                    else if (dashed) break;
+                }
+                float speed = t1 > t0 ? new Vector2(last.X - from.X, last.Z - from.Z).Length() / ((t1 - t0) / 1e6f) : 0;
+                Check($"swimdash: the attack key in the water entered the swim dash (0x1c), {live.CastsSent - sent0} sends, {inDash} frames at {speed:0} units/s (the client's SwimDashSpeed default 6.4 m/s)",
+                    dashed && live.CastsSent == sent0 + 1);
+                live.AttackKeyHeld = false;
+                for (int i = 0; i < 3; i++) { hud.DriveTowardScripted(to, false); await frames(1); }
+                GD.Print($"live: combat swimdash: the attack key let go: {At()}");
+                for (n = 0; n < 60 * 15 && (pc.OnWater || State() is 0x1b or 0x1c); n++) { hud.DriveTowardScripted(to, false); await frames(1); }
+                for (int i = 0; i < 20; i++) { hud.DriveTowardScripted(to, false); await frames(1); }
+                hud.DriveEnd();
+                await frames(30);
+                Check($"swimdash: out of the water after {n} frames, at {At()}", !pc.OnWater && State() is not (0x1b or 0x1c));
+                sent0 = live.CastsSent;
+                GD.Print($"live: combat swimdash: cast {sid} on land: {(hud.CastSkillScripted(sid) ? "not refused" : "refused")}, at {At()}");
+                await frames(15);
+                Shot("swimdash_cast_on_land.png");
+                Check($"swimdash: the cast on land is sent ({live.CastsSent - sent0} sends)", live.CastsSent == sent0 + 1);
+                await frames(120);
+                continue;
+            }
             // cast:<skill id>[:<frames to wait after>[:<frame>/<frame>...]]: the own cast, shots before, during and after;
             // more shots at the listed frames after the cast (each past 15 and before the wait's end). With
             // MS2_LIVE_FX_TRACE=1 and a frame list, the shot before and at 15 are left out and each effect the own skill
