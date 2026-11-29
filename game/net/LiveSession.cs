@@ -573,6 +573,9 @@ public partial class LiveSession : Node
     /// <summary>A PC's battle stance changed (OnUserBattle, scenestategame.cpp:3269-3288, on a change: PC::vfunc_66), the own one
     /// included: the object id and the new emotion (m_unk_160; nonzero is the stance).</summary>
     public event Action<int, int> BattleStanceChanged;
+    /// <summary>The HUD's target HP bar (UIUpperHpBar 0x4e3d); the field's npcs and players feed it on add, remove, HP and
+    /// damage records. Null without a HUD.</summary>
+    public Ms2.Ui.Hud.UpperHpBarController TargetBar;
     int selfEmotion;
     /// <summary>A PC's battle stance (PCBase::vfunc_65): the own one's or a shown remote one's.</summary>
     public bool InBattle(int objectId) => objectId == selfObject ? SelfInBattle : remote?.InBattle(objectId) ?? false;
@@ -1994,6 +1997,7 @@ public partial class LiveSession : Node
         remote.RegionSkillOf = id => regionSkills.TryGetValue(id, out var s) ? s : null;
         remote.Viewer = () => player != null && IsInstanceValid(player) ? player.GlobalPosition : null;
         remote.BattleStanceChanged = (id, on) => BattleStanceChanged?.Invoke(id, on);
+        remote.TargetBarOf = () => TargetBar;
         remote.PcShown += pc => FieldPcShown?.Invoke(pc);
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
         var kinds = Kinds();
@@ -2051,7 +2055,7 @@ public partial class LiveSession : Node
         // the field is freed: its tracker stops filling Events (a newer field's layer is left alone); the guide stops and
         // updates on the map's unload (worldservice_1.cpp:10021)
         // the field's effects go with it: the own buffs' keep effect ids are forgotten, kept anew in the next field
-        field.TreeExiting += () => { if (remote == layer) remote = null; guide?.StopAndUpdate(); OwnBuffList?.ForgetEffects(); };
+        field.TreeExiting += () => { if (remote == layer) remote = null; guide?.StopAndUpdate(); OwnBuffList?.ForgetEffects(); TargetBar?.UntrackAll(); };
         AddReactorLayer(field, builder);
         // the field is whole: the entry's answer (the login's comes through the flow as well; only one goes out)
         field.Loaded += FieldLoaded;

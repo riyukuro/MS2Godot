@@ -322,7 +322,12 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public void SetMouseControl(bool on) => GD.Print($"options: mouse control {(on ? "on" : "off")} (CMouseController is not ported)");
     public void ResetUiLayout() => GD.Print("options: UI layout reset (UISwfEntityManager::ResetLayout is not ported)");
     public void UiScaleChanged(float scale) { }   // the UI scale is read from the option at layout (UiScale)
-    public void ApplyStatus(GameOption.Status state) => GD.Print("options: status stored (the hp and exp bars read it when hosted)");
+    /// <summary>CGameOptionStatus::vfunc_10's hosted part (gameoptionstruct.cpp:1001-1010): the target HP bar's
+    /// FUN_141b4ce20 with m_bDisplayMonsterGaugeValue. STILL-OPEN: FUN_141b4ceb0 (m_bDisplayOnlyMyEffectToMonster, the bar's
+    /// buff strip, not hosted) and the exp bar's switch.</summary>
+    public void ApplyStatus(GameOption.Status state) => MonsterGaugeValueShown?.Invoke(state.DisplayMonsterGaugeValue);
+    /// <summary>The HUD's UIUpperHpBar HP-number switch, null without a HUD.</summary>
+    public Action<bool> MonsterGaugeValueShown;
     public void SendRideMode(bool disableSingleRiding) { }   // no server offline
 
     /// <summary>The HUD's quick slots for the input pages (the main player info's); null without a HUD.</summary>

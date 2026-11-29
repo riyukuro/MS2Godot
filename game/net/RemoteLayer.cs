@@ -451,6 +451,7 @@ public sealed partial class RemoteLayer : Node3D
         Tracker.NpcLayoutOf = id => { var r = table.Find(id); return r == null ? default : new NpcLayout(r.IsBoss, r.HasDamagedHpBarTag); };
         npcs = new NpcLayer(packs, mb, table, this)
         {
+            TargetBar = TargetBar,
             SpawnAnimation = id => field.SpawnPoints?.Find(id),
             QuestMasks = () => LiveSession.Instance?.NpcQuestMasks,
             CameraEye = () => IsInsideTree() && GetViewport().GetCamera3D() is { } cam ? cam.GlobalPosition : null,
@@ -514,6 +515,28 @@ public sealed partial class RemoteLayer : Node3D
     public Action<Ms2.Ui.Hud.DamageNumber, World.FieldNpcs.Placed, Ui.DamageTarget> Numbered;
     /// <summary>A PC's battle stance changed (OnUserBattle -> PC::vfunc_66, after SetEmotion's change guard).</summary>
     public Action<int, int> BattleStanceChanged;
+
+    /// <summary>The HUD's target HP bar (UIUpperHpBar, 0x4e3d), null when there is none.</summary>
+    public Func<Ms2.Ui.Hud.UpperHpBarController> TargetBarOf;
+
+    /// <summary>The target HP bar with g_upperTargetId set: the ServerEnter object id (OnServerEnter, scenestategame.cpp:2071).</summary>
+    Ms2.Ui.Hud.UpperHpBarController TargetBar()
+    {
+        var bar = TargetBarOf?.Invoke();
+        if (bar != null) bar.LocalTargetId = Tracker.SelfObjectId;
+        return bar;
+    }
+
+    /// <summary>Another PC as the target bar reads it (PC / PCBase): the name (PC::vfunc_77), the level (vfunc_79), the sub job
+    /// (its job name and job code), the HP stat and death. STILL-OPEN: PC::vfunc_77's ridee name (a ride whose data shows its
+    /// name tag, pc.cpp:1527-1535) is not followed; the PC's own name shows.</summary>
+    void SyncTargetBar(Remote r, long baseMax = -1)
+    {
+        if (TargetBar()?.Tracked(r.ObjectId) is not { } a) return;
+        a.IsPc = true; a.IsNpc = false; a.Name = r.Name ?? ""; a.Level = r.Level; a.SubJob = r.Job;
+        a.Hp = r.HpCur; a.MaxHp = r.HpMax; if (baseMax >= 0) a.BaseMaxHp = baseMax;
+        a.Dead = r.Pc?.States.Dead ?? false;
+    }
 
     /// <summary>The PC's battle stance (vfunc_65, m_unk_160); false for an object not shown.</summary>
     public bool InBattle(int objectId) => users.TryGetValue(objectId, out var r) && r.InBattle;
@@ -1014,8 +1037,10 @@ public sealed partial class RemoteLayer : Node3D
                     if (add.User.User.CharacterId == selfCharacter) break;
                     // a replaced or leaving PC: ~PC frees its kept invincible effect m_n1060 (pc.cpp:764-768)
                     if (users.Remove(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
-                    if (old != null) PcLeft?.Invoke(old.ObjectId);
+                    if (old != null) { TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); }
                     var added = users[add.User.ObjectId] = Spawn(add.User); UsersSpawned++; ArmCodi();
+                    TargetBar()?.Track(added.ObjectId);
+                    SyncTargetBar(added, add.User.Stats[1].Health);
                     // FieldAddUser's ride (PCBase::SetRideOnAction) and its passengers, ridden at the PC's creation
                     // (PCBase::vfunc_10 -> vfunc_120(GetRideOnAction()), pcbase.cpp:921)
                     if (add.User.Ride != null) Ms2.Ui.RidePassengers.Load(add.User.Passengers, added.Passengers);
@@ -1036,6 +1061,7 @@ public sealed partial class RemoteLayer : Node3D
                         remoteMagics.Remove(rem.ObjectId);
                         hitEffects.Remove(rem.ObjectId);
                         tags.Remove(gone.Root); bars.Remove(gone.Root); gone.Death.Free(); FreeRidee(gone); gone.Pc.Free();
+                        TargetBar()?.Untrack(gone.ObjectId);      // UIUpperHpBar::vfunc_o70_2: the shown PC's bar goes
                         PcLeft?.Invoke(gone.ObjectId);
                         if (LiveSession.LiveCheck) GD.Print($"live: other player {gone.Name} (object {rem.ObjectId}) left");
                     }
@@ -1058,6 +1084,7 @@ public sealed partial class RemoteLayer : Node3D
                     foreach (var (id, v) in st.Stat.Values)
                         for (int k = 0; k < 3; k++) SetStat(su, k, id, v[k]);
                     EnsureBar(su)?.Stat(su.HpCur, su.HpMax);
+                    SyncTargetBar(su, st.Stat.Values.TryGetValue(PcStat.Health, out var hpv) ? hpv[1] : -1);
                     break;
                 case UserBattleEvent bat:
                     // OnUserBattle -> SetEmotion, skipped in StateWaitingSelect (GetCurStateId() != 0xe, scenestategame.cpp:3276):
@@ -1135,6 +1162,8 @@ public sealed partial class RemoteLayer : Node3D
                             attackOf ??= (s, l, m, a) => SkillDamage?.Get(s, l, m, a);
                             npcs.Hit(t.TargetId, kind, Ms2.Ui.Skills.NpcVibrate.TotalDamage(t.Hits), byLocal, owner,
                                 Ms2.Ui.Skills.NpcHitSound.RecordAttack(dmg.Damage, RegionSkillOf, attackOf), ownerBoss);
+                            // vfunc_112 of the target: the target HP bar (PCBase / CNpc / MyPC, UpperHpBarController.Damaged)
+                            TargetBar()?.Damaged(t.TargetId, dmg.Damage.OwnerId, Tracker.SelfObjectId);
                             // PCBase::vfunc_112 goes through vfunc_80: a local hit makes the member's bar, then shows it
                             if (users.TryGetValue(t.TargetId, out var hit)) EnsureBar(hit)?.Hit(byLocal);
                             PlayRecordSounds(dmg.Damage, t, owner, byLocal, ownerBoss);
@@ -1154,7 +1183,7 @@ public sealed partial class RemoteLayer : Node3D
                 case SkillSyncedEvent ss: OnSkillSync(ss.Sync); break;
                 case SkillCancelledEvent sc: OnSkillCancel(sc); break;
                 case NpcHpEvent hp:
-                    npcs.SetHp(hp.ObjectId, hp.Current, hp.Max);
+                    npcs.SetHp(hp.ObjectId, hp.Current, hp.Max, hp.Base);
                     if (hp.Max > 0 && hp.Current <= 0) LiveSession.Instance?.InteractNpcs?.SetDead(hp.ObjectId, true);
                     break;
                 case NpcStanceEvent st: npcs.Stance(st.ObjectId, st.Battle); break;

@@ -296,7 +296,7 @@ public partial class HudScene : Node, IUiStageHost
         CastingBar?.Hide();                 // leaving the game scene (FUN_141adad20, uiservice.cpp:884): vfunc_3
         GuideEvent?.Hide();                 // UIGuideEvent::vfunc_3 (:877): the tips are dropped with the scene
         if (Ms2Godot.Net.LiveSession.Instance is { } liveSession) { liveSession.GuidePane = null; liveSession.FindDialogOf = null; liveSession.SetVisibleUiOf = null; liveSession.DungeonRoomOf = null; liveSession.DungeonRecords.Rooms = null;
-            liveSession.GuideKeysOf = null; liveSession.GuideKeyDownOf = null; if (liveSession.GuideHud == this) liveSession.GuideHud = null; }
+            liveSession.GuideKeysOf = null; liveSession.GuideKeyDownOf = null; if (liveSession.GuideHud == this) liveSession.GuideHud = null; if (liveSession.TargetBar == TargetBar) liveSession.TargetBar = null; }
         unwatchNotices?.Invoke();
         unwatchNotices = null;
         if (liveHome != null) { liveHome.HomeInfoApplied -= OnHomeInfoApplied; liveHome.SaveSlotsUpdated -= OnSaveSlotsUpdated; UnbindCubeBill(liveHome); liveHome = null; }
@@ -775,7 +775,7 @@ public partial class HudScene : Node, IUiStageHost
     void EnsureOptionHost()
     {
         if (optionDialog != null) return;
-        optionHost = new GameOptionHost(this, assets.Packs, commonStrings) { DamageEffectAlpha = a => damageEffect?.SetAlpha(a), FrameRateShown = ShowPerformance, IndividualMeterShown = ShowIndividualDps, ChaosMeterShown = ShowChaosDps };
+        optionHost = new GameOptionHost(this, assets.Packs, commonStrings) { DamageEffectAlpha = a => damageEffect?.SetAlpha(a), MonsterGaugeValueShown = show => TargetBar?.SetHpTextVisible(show), FrameRateShown = ShowPerformance, IndividualMeterShown = ShowIndividualDps, ChaosMeterShown = ShowChaosDps };
         optionHost.AgreementReminder += SetAgreementReminder;
         optionHost.HasTutorial = FieldHasTutorial;
         if (hudModel?.Keys is { } k && k != KeyTable.Empty) optionHost.Keys = k;
@@ -909,7 +909,8 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>The target HP bar (UIUpperHpBar, uiupperhpbar.cpp), run by its movie; kept across relayouts.</summary>
     void TargetHpBar(Control ui)
     {
-        TargetBar = new Ms2.Ui.Hud.UpperHpBarController();
+        TargetBar = new Ms2.Ui.Hud.UpperHpBarController { DisplayHpValue = GameOptions.Current?.StatusOption?.DisplayMonsterGaugeValue ?? true };
+        if (Ms2Godot.Net.LiveSession.Instance is { } live) live.TargetBar = TargetBar;   // the field's npcs and players feed it
         targetBar = new MovieDialog(assets, TargetBar, NewModel(), ScreenMode.PixelSize(GetWindow()));
         ui.AddChild(targetBar);
     }

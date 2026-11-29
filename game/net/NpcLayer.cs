@@ -53,6 +53,8 @@ public sealed class NpcLayer
         public long Exp;                          // m_nE60: the exp the own PC got for this npc, shown when its death sequence ends
         public float Height = 150;
         public long HpCur, HpMax;                 // the npc's stat pair (FieldAddNpc, then the Stat packets)
+        public long HpBase;                       // the HP stat's base max (FUN_141670a30(4)): the target bar's max and accumulated-damage unit
+        public bool Battle;                       // PCBase m_unk_160 (vfunc_65): the battle emotion, from the stance events
         public ShaderMaterial HpMat;                 // a replay's stand-in quad
         public World.NpcHpBar Bar;                  // a live field's movie bar
         public World.FieldNpcs.Placed Talk;   // the npc as the talk finds it (WorldService::FindNpcById by object id)
@@ -226,7 +228,7 @@ public sealed class NpcLayer
         // OnFieldAddNpc for a present object id: WorldService::OnObjectCreated only SetAt's the id maps over the old
         // object (@0x141718cf0); here the old npc is freed, so its id is dropped first like OnFieldRemoveNpc's
         // NotifyRemoveNpc, or a marker keyed by it outlives the npc
-        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); ReleaseOwnerEffect(old); BossGone(n.ObjectId, old); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Root.QueueFree(); }
+        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); ReleaseOwnerEffect(old); BossGone(n.ObjectId, old); TargetBar?.Invoke()?.Untrack(n.ObjectId); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Root.QueueFree(); }
         var row = table.Find(n.NpcId);
         if (LiveSession.LiveCheck) Godot.GD.Print($"live: npc add object {n.ObjectId} npc {n.NpcId} row {(row == null ? "no" : "yes")}");
         if (row == null) { NoRow++; return; }
@@ -284,7 +286,7 @@ public sealed class NpcLayer
             i.HpMat = Combat.HpBar(root, i.Height);
             i.HpMat.SetShaderParameter(ShaderParam.Fill, (float)n.Stats[2].Health / n.Stats[0].Health);
         }
-        i.HpCur = n.Stats[2].Health; i.HpMax = n.Stats[0].Health;
+        i.HpCur = n.Stats[2].Health; i.HpMax = n.Stats[0].Health; i.HpBase = n.Stats[1].Health;
         i.RideOwner = n.BossValue;                 // OnFieldAddNpc (scenestategame.cpp:3574): FUN_141095290, 0 for a non-boss npc
         i.AccumDamage = n.AccumulatedDamage;       // :3577, FUN_141095240, 0 without the tag
         i.Life = lives[n.ObjectId] = lives.GetValueOrDefault(n.ObjectId, -1) + 1;
@@ -293,7 +295,9 @@ public sealed class NpcLayer
         ActorAdded?.Invoke(n.ObjectId);            // WorldService::OnActorAdded: the field's effect nif of this id (m_848)
         Spawned++;
         Added?.Invoke(i.Talk);
+        TrackForTargetBar(n.ObjectId, i, row);
         if (n.Hidden) Die(n.ObjectId, false);      // OnFieldAddNpc (scenestategame.cpp:3556-3558): vfunc_125(0)
+        TargetBar?.Invoke()?.Spawned(n.ObjectId);  // CNpc init (unit_14108e1e0_npcactorandvibrate.cpp:578-580): a living tag-4 npc's bar
     }
 
     static readonly NodePath ModelPath = "Model";
@@ -390,10 +394,37 @@ public sealed class NpcLayer
         if (!inst.Remove(id, out var i)) return;
         ReleaseOwnerEffect(i);                      // CNpc::~CNpc (:519-521)
         BossGone(id, i);                            // CNpc::vfunc_14 (:613): RemoveCombatBgmTracker
+        TargetBar?.Invoke()?.Untrack(id);           // UIUpperHpBar::vfunc_o70_2 (uiupperhpbar.cpp:221): the shown npc's bar goes
         Removed?.Invoke(id);
         Tags?.Remove(i.Root);
         Bars?.Remove(i.Root);
         i.Root.QueueFree();
+    }
+
+    /// <summary>The target HP bar (UIUpperHpBar, 0x4e3d) the npcs feed, null when the HUD has none.</summary>
+    public Func<Ms2.Ui.Hud.UpperHpBarController> TargetBar;
+
+    /// <summary>The npc as the target bar reads it (PCBase / CNpc / CNpcData): made at add from the row, then kept in step
+    /// with the stat, death, ride and stance events (<see cref="SyncTargetBar"/>). The name is the row's (CNpc::vfunc_77,
+    /// unit_14108e1e0_npcactorandvibrate.cpp:821: GetName when no m_strW918 is set). STILL-OPEN: m_strW918's writer is not
+    /// recovered, so an npc given its own name shows the row's.</summary>
+    void TrackForTargetBar(int id, Inst i, NpcRow row)
+    {
+        if (TargetBar?.Invoke() is not { } bar) return;
+        var a = bar.Track(id);
+        a.IsNpc = true; a.IsPc = false; a.NpcId = i.NpcId; a.NpcClass = row.Class;
+        a.Tag4 = row.AlwaysDisplayUpperHpBar; a.Tag5 = row.HasDamagedHpBarTag; a.IsBoss = row.IsBoss; a.CorpseHitAble = row.CorpseHitAble;
+        a.Name = row.Name ?? ""; a.Level = row.HpBarLevel; a.Race = row.Race;
+        SyncTargetBar(id, i);
+    }
+
+    /// <summary>The tracked npc's HP stat (current, total and base max), death, accumulated damage and the m_delayHide case
+    /// (CNpc IsClass4Or6 &amp;&amp; vfunc_65 = the battle emotion, uiupperhpbar.cpp UpdateHp).</summary>
+    void SyncTargetBar(int id, Inst i)
+    {
+        if (TargetBar?.Invoke()?.Tracked(id) is not { } a) return;
+        a.Hp = i.HpCur; a.MaxHp = i.HpMax; a.BaseMaxHp = i.HpBase; a.Dead = i.Dead; a.AccumDamage = i.AccumDamage;
+        a.DelayHide = a.NpcClass is 4 or 6 && i.Battle;
     }
 
     /// <summary>WorldService::FUN_141bd1200 for an npc: the npc of that id is in the field (an npc here is loaded once added).</summary>
@@ -832,16 +863,19 @@ public sealed class NpcLayer
     /// stateskill.cpp:432; the idle states 0, stateidle.cpp:388), which this follows only through the sync bit.</summary>
     public void Stance(int id, bool battle)
     {
+        if (inst.TryGetValue(id, out var s)) { s.Battle = battle; SyncTargetBar(id, s); }
         if (!battle || !inst.TryGetValue(id, out var i) || i.Dead || i.Bar == null) return;
         i.Bar.Activate(i.HpCur, i.HpMax);
     }
 
     /// <summary>An hp update (OnStat, FUN_141992230): the bar is filled, never activated; at 0 the death sequence plays
     /// and the body stays until it is removed.</summary>
-    public void SetHp(int id, long cur, long max)
+    public void SetHp(int id, long cur, long max, long baseMax = 0)
     {
         if (!inst.TryGetValue(id, out var i) || max <= 0) return;
         i.HpCur = cur; i.HpMax = max;
+        if (baseMax > 0) i.HpBase = baseMax;
+        SyncTargetBar(id, i);
         if (i.Bar != null) i.Bar.Stat(cur, max);
         else if (i.HpMat == null && Combat != null && cur < max && cur > 0) i.HpMat = Combat.HpBar(i.Root, i.Height);
         i.HpMat?.SetShaderParameter(ShaderParam.Fill, Mathf.Clamp((float)cur / max, 0f, 1f));
@@ -967,7 +1001,7 @@ public sealed class NpcLayer
         if (!inst.TryGetValue(p.ObjectId, out var i)) return false;
         switch (p.Mode)
         {
-            case Ms2.Net.Packets.NpcRide.Damage: i.AccumDamage = p.AccumulatedDamage; break;
+            case Ms2.Net.Packets.NpcRide.Damage: i.AccumDamage = p.AccumulatedDamage; SyncTargetBar(p.ObjectId, i); break;
             case Ms2.Net.Packets.NpcRide.Ride: i.RideOwner = p.Owner; break;      // placed by the next frame's update
             case Ms2.Net.Packets.NpcRide.RideEnd: i.RideOwner = 0; break;
         }
@@ -1009,6 +1043,7 @@ public sealed class NpcLayer
     {
         if (!inst.TryGetValue(id, out var i) || i.Dead) return;
         i.Dead = true; Deaths++;
+        SyncTargetBar(id, i);
         i.State = 0xc;                 // StateDeadNPC
         Tags?.Died(i.Root);
         if (i.Bar != null) { i.Bar.Dead = true; Bars?.Remove(i.Root); }      // vfunc_8: a dead npc's bar drops for good; its entry and clip go back to the pool
