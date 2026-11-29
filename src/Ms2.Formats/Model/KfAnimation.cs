@@ -16,6 +16,13 @@ public sealed class KfAnimation
     public string Name;
     public double Duration;
     public Dictionary<string, KfChannel> Channels = new();
+    /// <summary>
+    /// The NiMaterialProperty alpha that the sequence's NiAlphaController evaluators give, by the name of the object that
+    /// holds the property. Playing the sequence binds each one to that object's NiAlphaController
+    /// (NiMultiTargetPoseHandler::FillInfo: the object by name, its property by RTTI name, the controller by type), and
+    /// NiAlphaController::Update writes the value with NiMaterialProperty::SetAlpha, in place of the nif's stored alpha.
+    /// </summary>
+    public Dictionary<string, Func<double, double>> MaterialAlpha = new(StringComparer.Ordinal);
     public List<(double time, string text)> TextKeys = new();
 
     const long Invalid = 0xFFFF;
@@ -367,6 +374,51 @@ public sealed class KfAnimation
         return ch.T != null || ch.R != null || ch.S != null ? ch : null;
     }
 
+    /// <summary>
+    /// The value of a float evaluator that drives an NiMaterialProperty's NiAlphaController (keyed, constant or B-spline);
+    /// null for any other evaluator, or for one without a valid value (no keys and FLT_MAX / -FLT_MAX), which does not update.
+    /// </summary>
+    public static Func<double, double> MaterialAlphaOf(NifFile kf, NifStruct e)
+    {
+        if (kf.StrField(e, "Property Type") != "NiMaterialProperty" || kf.StrField(e, "Controller Type") != "NiAlphaController") return null;
+        var B = kf.Blocks;
+        switch (e.Type)
+        {
+            case "NiConstFloatEvaluator":
+            {
+                double v = e.Float("Value");
+                return Math.Abs(v) < FltMax ? _ => v : null;
+            }
+            case "NiFloatEvaluator":
+            {
+                long di = e.IntOr("Data", -1);
+                var keys = di >= 0 ? KeyGroup(B[(int)di].Struct("Data"), Scalar) : null;
+                return keys != null ? t => Lerp1(keys, t) : null;
+            }
+            case "NiBSplineFloatEvaluator" or "NiBSplineCompFloatEvaluator":
+            {
+                long h = e.Int("Handle"), di = e.Int("Data"), bi = e.Int("Basis Data");
+                if (h == Invalid || di < 0 || bi < 0) return null;
+                int nq = (int)B[(int)bi].Int("Num Control Points");
+                double t0 = e.Float("Start Time"), t1 = e.Float("End Time"), span = t1 - t0 == 0 ? 1.0 : t1 - t0;
+                var cp = new double[nq];
+                if (e.Type == "NiBSplineCompFloatEvaluator")
+                {
+                    var raw = B[(int)di].Ints("Compact Control Points");
+                    double off = e.Float("Offset"), half = e.Float("Half Range");
+                    for (int i = 0; i < nq; i++) cp[i] = off + half * raw[h + i] / 32767.0;
+                }
+                else
+                {
+                    var raw = B[(int)di].Floats("Float Control Points");
+                    for (int i = 0; i < nq; i++) cp[i] = raw[h + i];
+                }
+                return t => { Span<double> a = stackalloc double[1]; BSpline(cp, nq, (t - t0) / span, 1, a); return a[0]; };
+            }
+            default: return null;
+        }
+    }
+
     public static KfAnimation Load(NifFile kf)
     {
         var B = kf.Blocks;
@@ -379,6 +431,7 @@ public sealed class KfAnimation
             var node = kf.StrField(e, "Node Name");
             var ch = ChannelOf(kf, e);
             if (ch != null) anim.Channels[node] = ch;
+            else if (MaterialAlphaOf(kf, e) is { } alpha) anim.MaterialAlpha[node] = alpha;
         }
         long tki = seq.Int("Text Keys");
         if (tki >= 0)
