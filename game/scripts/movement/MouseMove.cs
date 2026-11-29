@@ -169,6 +169,8 @@ public partial class MouseMove : Node
     void Release(InputEventMouseButton mb)
     {
         if (Ms2.Ui.FieldMoveCover.Up) return;       // no field to click under a move's loading screen
+        // FUN_140ad23f0 (mousecontroller.cpp:492-493): in cube mode 1 the release returns before any pick, with no mark
+        if (!Ms2.Ui.MouseClickEffect.TakesRelease(player.Craft.CubeMode1)) return;
         // A state flag on the own pc (a cutscene's key layer, a dialog's) does not stop the click: FUN_140ad23f0
         // (mousecontroller.cpp:486-534) asks for none, it sets the click point and m_vMove. The pc states skip the move while
         // PCBase::vfunc_63 is 0 (StateWalk::vfunc_3, statewalk.cpp:169; StateWalk::vfunc_8, :218), so the point is walked to once
@@ -185,7 +187,9 @@ public partial class MouseMove : Node
         if (!held && interact && TryPicks(from, normal, out var picked))
         {
             LastKept = pick;
-            GD.Print($"mouse: pick {pick} kept, walk to {World.FieldPortals.ToMs2(picked)}");
+            var at = World.FieldPortals.ToMs2(picked);
+            GD.Print($"mouse: pick {pick} kept, walk to {at}");
+            Mark(at);
             Go(picked);
             return;
         }
@@ -193,7 +197,24 @@ public partial class MouseMove : Node
         // FUN_140ad23f0 (mousecontroller.cpp:496-511): no point under the click is ResetToIdle, which ends a running move
         if (ClickPoint(player.GetWorld3D().DirectSpaceState, ray, from, to, player.GetRid()) is not { } hit) { Stop(); return; }
         if (player.Cubes.CubeAt(hit.Position - hit.Normal) == null) { Stop(); return; }     // only cube blocks are picked
+        Mark(World.FieldPortals.ToMs2(hit.Position));
         Go(hit.Position);
+    }
+
+    /// <summary>The field's effect service (CEffectService) the click mark is inserted through.</summary>
+    public Ms2.Formats.World.IRegionSkillEffects Effects { get; set; }
+
+    /// <summary>The number of click marks inserted (the scripted live runs read it).</summary>
+    public static int Marks;
+
+    /// <summary>
+    /// FUN_140ad23f0 (mousecontroller.cpp:513-515): SetClickPoint, then SpawnClickEffect (@0x140ad2300) at the point, before the
+    /// move; once per release that gave a point, even one within reach (Go then does not walk). See <see cref="Ms2.Ui.MouseClickEffect"/>.
+    /// </summary>
+    void Mark(Ms2.Formats.Model.Vec3 at)
+    {
+        Ms2.Ui.MouseClickEffect.Spawn(Effects, at);
+        Marks++;
     }
 
     /// <summary>

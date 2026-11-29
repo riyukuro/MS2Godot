@@ -250,6 +250,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (taxis.Count > 0) AddChild(World.TaxiStations.Start(packs, builder, taxis, taxiField));
         var regionSkills = new World.RegionSkills(packs, builder);   // WorldService's region skill objects (OnRegionSkill 0x4C)
         AddChild(regionSkills);
+        effectService = regionSkills;   // and the click mark of click to move
+        if (mouseMove != null && IsInstanceValid(mouseMove)) mouseMove.Effects = regionSkills;
         Triggers.Bind(regionSkills);   // the effect trigger objects' effects go through the same effect service
         Vibrates.Bind(regionSkills);   // and the vibrate objects' XmlFilePath effects
         Interacts.Bind(regionSkills);  // and the interact objects' state effects
@@ -838,6 +840,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     }
 
     Movement.MouseMove mouseMove;
+    World.RegionSkills effectService;   // the field's CEffectService, for the click mark (CMouseController::SpawnClickEffect)
 
     /// <summary>CMouseController::HasMode (@0x140ad21b0): click-to-move is on, so the camera option's mouse-mode fov step
     /// applies (GetCameraFovStep @0x14125b6e0).</summary>
@@ -852,7 +855,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (enabled)
         {
             if (mouseMove != null && IsInstanceValid(mouseMove)) return;
-            AddChild(mouseMove = new Movement.MouseMove(player, camera) { Name = "MouseMove" });
+            AddChild(mouseMove = new Movement.MouseMove(player, camera) { Name = "MouseMove", Effects = effectService });
         }
         else if (mouseMove != null && IsInstanceValid(mouseMove))
         {
