@@ -7,6 +7,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>What the dungeon result dialog object does with its packet and OnOpenDialog (uidungeonrewarddialog.cpp:386, dungeonrecordcli.cpp:306); no data needed.</summary>
+[NonParallelizable]
 public class DungeonRewardWindowTests
 {
     sealed class Rig

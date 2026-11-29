@@ -12,6 +12,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The beauty shop's saved-styles dialog (uibeautyshopstyledialog, FUN_140f05a80 @0x140f05a80; needs MS2_DATA): the packet
 /// modes, the slot math and the extend / delete asks with their sends. Texts are not compared.</summary>
+[NonParallelizable]
 public class BeautyStyleDialogTests
 {
     static PackSet packs;

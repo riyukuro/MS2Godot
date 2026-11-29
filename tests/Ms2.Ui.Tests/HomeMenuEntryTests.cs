@@ -4,6 +4,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 [TestFixture]
+[NonParallelizable]
 public class HomeMenuEntryTests
 {
     [Test] public void HomeMapTypeOpens() => Assert.That(HomeMenuEntry.Decide(3, true, false), Is.True);

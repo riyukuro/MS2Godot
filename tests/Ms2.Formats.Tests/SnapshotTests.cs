@@ -3,6 +3,7 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
+[NonParallelizable]
 public class SnapshotTests
 {
     public enum Kind : byte { None, Quest = 3, Epic = 200 }

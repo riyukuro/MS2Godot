@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// timers too; the ones FUN_141ad9e50 opens again at the next entry (uiservice.cpp:714-790) are kept.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public class FieldUnloadCloseTests
 {
     sealed class Dlg : UiController

@@ -6,6 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The character list movie (uicharacterlistdialog) run by its own ActionScript (needs MS2_DATA).</summary>
+[NonParallelizable]
 public class CharacterListTests
 {
     static PackSet packs;
