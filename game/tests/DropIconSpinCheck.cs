@@ -12,7 +12,8 @@ namespace Ms2Godot.Tests;
 /// hangs under an NiBillboardNode (ALWAYS_FACE_CAMERA) in the drop model, so the client shows the icon facing the camera
 /// at every box angle. The check builds that mesh (an asymmetric procedural icon, billboard node 0 offset below the pivot
 /// like the real model), puts the icon material on it through <see cref="DropLayer.ApplyIconTexture"/>, turns its parent
-/// the way DropLayer turns the drop root (yaw, then yaw and a tilt) and requires the same picture at every angle.
+/// the way DropLayer turns the drop root (yaw, then yaw and a tilt) and requires the same picture at every angle, and the
+/// icon gone once the removal fade's transparency passes the alpha test.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class DropIconSpinCheck : Node
@@ -107,6 +108,22 @@ public partial class DropIconSpinCheck : Node
             GD.Print($"drop_icon_spin: box {poses[s]} differs from yaw 0 in {bad} pixels");
             if (bad > 4) fails.Add($"the icon changes with the box angle {poses[s]}: {bad} pixels differ from yaw 0");
         }
+        // the removal fade (DropLayer.Fade: Transparency = 1 - alpha on every mesh of the drop) reaches the icon too: at
+        // transparency 0.6 its alpha (0.4) is under the 0.5 alpha test, so the icon is cut away like the box fading out
+        box.Rotation = Vector3.Zero;
+        icon.Transparency = 0.6f;
+        for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var faded = vp.GetTexture().GetImage();
+        icon.Transparency = 0f;
+        float solidSum = 0, fadedSum = 0;
+        for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+            {
+                var a = shots[0].GetPixel(x, y); var b = faded.GetPixel(x, y);
+                solidSum += a.R + a.G + a.B; fadedSum += b.R + b.G + b.B;
+            }
+        GD.Print($"drop_icon_spin: icon at transparency 0.6 draws {fadedSum:0} of its solid {solidSum:0}");
+        if (solidSum <= 0 || fadedSum > 0.1f * solidSum) fails.Add($"the removal fade leaves the icon drawn: {fadedSum:0} of {solidSum:0} at transparency 0.6");
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
         GD.Print(fails.Count == 0 ? "drop_icon_spin: ALL OK" : $"drop_icon_spin: {fails.Count} FAILED");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
