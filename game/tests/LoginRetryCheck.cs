@@ -17,6 +17,9 @@ namespace Ms2Godot.Tests;
 /// itself; after any other refusal the login is tried again with Enter. Up to --tries N refusals (default 12). Passes when a
 /// try reaches character select; prints the refusals it got.</item>
 /// </list>
+/// With --shots DIR each login's Enter and each refusal save frames of the login scene (DIR/&lt;tag&gt;_&lt;frame&gt;.png) and print the
+/// scene movie's alpha and the dialog's label with the ms since then: the Login button's fade (UISceneLogin::FUN_141acfad0) and
+/// the refusal's fade back in (FUN_141acf470).
 /// Quits with 0 when the case holds, else 1.
 /// </summary>
 public partial class LoginRetryCheck : Node
@@ -32,7 +35,34 @@ public partial class LoginRetryCheck : Node
 /// <summary>The check's driver, at the tree root so it outlives the scene changes.</summary>
 public partial class LoginRetryDriver : Node
 {
-    string mode = "password", user = "", pass = "";
+    string mode = "password", user = "", pass = "", shotDir;
+    string shotTag;
+    int shotFrame, logins;
+    ulong shotStartUs;
+    static readonly int[] ShotFrames = { 0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 36, 48 };
+
+    /// <summary>Frames of the login scene from now on, named by <paramref name="tag"/> (with --shots).</summary>
+    void StartShots(string tag)
+    {
+        if (shotDir == null) return;
+        shotTag = tag;
+        shotFrame = 0;
+        shotStartUs = Time.GetTicksUsec();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (shotTag == null) return;
+        if (System.Array.IndexOf(ShotFrames, shotFrame) >= 0 && GetTree().CurrentScene is LoginScene s)
+        {
+            string file = $"{shotTag}_{shotFrame:00}.png";
+            GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(shotDir, file));
+            var sh = s.Scene.Host;
+            var dh = s.Controller.Host;
+            GD.Print($"login retry: shot {file} at {(Time.GetTicksUsec() - shotStartUs) / 1000.0:0} ms: scene alpha {sh?.Get(sh.Entity, "alpha")}, dialog {dh?.Get(dh.Entity, "currentLabel")} frame {dh?.Get(dh.Entity, "currentFrame")} mouse {dh?.Get(dh.Entity, "mouseChildren")}");
+        }
+        if (++shotFrame > ShotFrames[^1]) shotTag = null;
+    }
     int tries = 12, stay, failures;
 
     void Fail(string what) { failures++; GD.Print("login retry: FAIL " + what); }
@@ -61,10 +91,12 @@ public partial class LoginRetryDriver : Node
             if (c.Host.Get(c.Host.Entity, field) is { } input) c.Host.Set(input, "text", text);
         await Frames(5);
         Key(Godot.Key.Enter);
-        // the login goes out and the dialog pops down; then the answer
-        await Frames(10);
+        StartShots($"login{++logins}");
+        // the scene's movie fades and the dialog pops down; the popdown's end connects (UILoginDialog::OnEndPopdown); then the answer
         var live = Net.LiveSession.Instance;
-        await Until(() => live != null && !live.Busy, 1800);
+        if (!await Until(() => live != null && live.Busy || Flow.Current == GameFlow.State.Lobby, 300)) { Fail("no login went out after Enter"); return false; }
+        await Until(() => !live.Busy, 1800);
+        if (Flow.Current == GameFlow.State.Login && live.LastLoginRefusal != null) StartShots($"refused{logins}");   // the refusal's fade back in
         return Flow.Current == GameFlow.State.Lobby || await Until(() => Flow.Current == GameFlow.State.Lobby, 60);
     }
 
@@ -80,6 +112,13 @@ public partial class LoginRetryDriver : Node
         Key(Godot.Key.Enter);   // the box's OK, as a player answers it
         if (!await Until(() => Ms2.Ui.Hud.MessageBoxQueue.IsIdle, 60)) { GD.Print("login retry: NOTE Enter did not answer the box; closed with OK"); Ms2.Ui.Hud.MessageBoxQueue.Clear(0); }
         await Frames(30);
+        if (shotDir != null && GetTree().CurrentScene is LoginScene s)
+        {
+            GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(shotDir, $"answered{logins}.png"));
+            var sh = s.Scene.Host;
+            var dh = s.Controller.Host;
+            GD.Print($"login retry: shot answered{logins}.png: the box answered, scene alpha {sh?.Get(sh.Entity, "alpha")}, dialog {dh?.Get(dh.Entity, "currentLabel")} mouse {dh?.Get(dh.Entity, "mouseChildren")}");
+        }
         return true;
     }
 
@@ -91,6 +130,7 @@ public partial class LoginRetryDriver : Node
             if (args[i] == "--case") mode = args[i + 1];
             if (args[i] == "--tries") int.TryParse(args[i + 1], out tries);
             if (args[i] == "--stay") int.TryParse(args[i + 1], out stay);
+            if (args[i] == "--shots") { shotDir = args[i + 1]; DirAccess.MakeDirRecursiveAbsolute(shotDir); }
         }
         var acct = (System.Environment.GetEnvironmentVariable("MS2_RETRY_ACCOUNT") ?? "").Split(':', 2);
         user = acct[0]; pass = acct.Length > 1 ? acct[1] : "";
