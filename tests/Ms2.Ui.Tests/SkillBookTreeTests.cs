@@ -203,6 +203,50 @@ public class SkillBookTreeTests
         for (int i = 0; i < 60 && !c.IsClosed; i++) h.Player.Tick();
         Assert.That((c.IsClosed, c.Simulator), Is.EqualTo((true, (SkillPointSimulator)null)));
     }
+    /// <summary>
+    /// A user click on the Save Skills button (m_applySkill). RefreshPoints (@0x140ecc2e0, :1485) disables it while the preview
+    /// is unchanged; the CLIK Button's enabled setter then turns mouseEnabled and mouseChildren off, so the client's mouse
+    /// walk (sfr_gfx_06d.cpp:371-380) never reaches its click listener: no onApplySkill, nothing sent, no sound, no chat line.
+    /// Once a point is spent the button is enabled and the same click applies.
+    /// </summary>
+    [Test]
+    public void AClickOnTheDisabledSaveSkillsButtonDoesNothing()
+    {
+        var (h, c, _) = Load();
+        h.Model.Player.Level = 20;
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        var sounds = new List<string>();
+        var lines = new List<(string, int)>();
+        c.Send = Sink(sent);
+        c.Sound += sounds.Add;
+        c.ChatLine += (t, k) => lines.Add((t, k));
+        c.OnSkillBookTree(NoTabs());
+        c.OnLevelChanged(20);
+        var p = h.Player;
+        // the centred window's bottom row is below a 720 stage: moved up, as by its title bar
+        h.Set(h.Entity, "y", Rt.ToNumber(h.Get(h.Entity, "y")) - 200);
+        var apply = (AsDisplayObject)h.Child("m_applySkill");
+        Assert.That(Rt.ToBoolean(h.Get(apply, "enabled")), Is.False, "nothing to save");
+        var b = apply.GetBounds(null);
+        double x = b.X + b.W / 2, y = b.Y + b.H / 2;
+        Assert.That(x > 0 && x < p.StageW && y > 0 && y < p.StageH, Is.True, $"the button is on the stage: {b.X} {b.Y} {b.W} {b.H}");
+        void Click() { p.MouseMove(x, y); p.MouseButton(true); p.MouseButton(false); for (int i = 0; i < 3; i++) p.Tick(); }
+
+        h.Calls.Clear();
+        Click();
+        Assert.That(h.Calls, Does.Not.Contain("onApplySkill"));
+        Assert.That(sent, Is.Empty);
+        Assert.That(sounds, Is.Empty);
+        Assert.That(lines, Is.Empty);
+
+        Assert.That(c.OnCallback("onSkillPointUp", new object[] { 10500041u }), Is.True);
+        Assert.That(Rt.ToBoolean(h.Get(apply, "enabled")), Is.True, "a spent point enables it");
+        Click();
+        Assert.That(h.Calls.Count(n => n == "onApplySkill"), Is.EqualTo(1));
+        Assert.That(sent.Select(s => s.Op), Is.EqualTo(new[] { Ms2.Net.Outbound.RequestSkillBookTree, Ms2.Net.Outbound.Job }));
+        Assert.That(lines, Has.Count.EqualTo(1));
+    }
+
     [Test]
     public void ApplySendsTheTabsThenTheMergedSkillsAndWaitsForTheAnswer()
     {

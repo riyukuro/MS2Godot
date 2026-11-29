@@ -1571,17 +1571,33 @@ namespace Ms2.Avm2.Flash
             return false;
         }
 
-        /// <summary>The interactive object that receives a mouse event for a hit (mouseEnabled / mouseChildren applied).</summary>
+        /// <summary>
+        /// The interactive object that receives a mouse event for a hit (mouseEnabled / mouseChildren applied). As in
+        /// DisplayObjContainer::GetTopMostMouseEntity (sfr_gfx_06d.cpp:371-380): a container with mouseChildren off is the
+        /// result for any hit inside it, and a mouse-disabled result hands the hit to its parent (foundButMouseDisabled), so
+        /// nothing inside a mouse-disabled container without mouse children is the target: a disabled CLIK Button (its
+        /// enabled setter turns both off) hears no click. STILL-OPEN: the client then also tries the parent's lower children
+        /// (the `continue` at :379); here the first mouse-enabled ancestor takes it.
+        /// </summary>
         public AsInteractiveObject MouseTarget(double x, double y)
         {
             var hit = TopMost(x, y, true);
             AsInteractiveObject t = null;
             for (var o = hit; o != null; o = o.Parent)
                 if (o is AsInteractiveObject io && io is not AsStage) { if (t == null && io.mouseEnabled) t = io; }
-            // an ancestor with mouseChildren=false takes the event
+            // an ancestor with mouseChildren=false takes the event, or when mouse-disabled its first mouse-enabled ancestor;
+            // the outermost such ancestor decides
             for (var o = hit; o != null; o = o.Parent)
-                if (o is AsContainer c && !c.mouseChildren && c is not AsStage) t = c.mouseEnabled ? c : t;
+                if (o is AsContainer c && !c.mouseChildren && c is not AsStage) t = c.mouseEnabled ? c : MouseEnabledAbove(c);
             return t ?? (hit != null ? Stage : null);
+        }
+
+        /// <summary>The first mouse-enabled interactive ancestor of <paramref name="o"/> below the stage, or null.</summary>
+        static AsInteractiveObject MouseEnabledAbove(AsDisplayObject o)
+        {
+            for (var a = o.Parent; a != null && a is not AsStage; a = a.Parent)
+                if (a is AsInteractiveObject io && io.mouseEnabled) return io;
+            return null;
         }
 
         AsInteractiveObject over;

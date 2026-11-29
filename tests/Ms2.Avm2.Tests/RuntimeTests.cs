@@ -863,6 +863,54 @@ public class RuntimeTests
         Assert.That(s.scale9Grid, Is.Null, "a setter replaces the symbol's grid, null clears it");
     }
 
+    /// <summary>A disabled CLIK Button turns mouseEnabled and mouseChildren off (UIComponent.enabled / Button.enabled). The
+    /// client's DisplayObjContainer::GetTopMostMouseEntity (sfr_gfx_06d.cpp:371-380) never makes a child of a container
+    /// with mouseChildren off the result: the container is, and when it is mouse-disabled its parent takes the hit. A click
+    /// on such a button used to land on its inner clip and bubble through the button's own click listener.</summary>
+    [Test]
+    public void AClickOnAMouseDisabledContainerWithoutMouseChildrenSkipsItAndItsChildren()
+    {
+        var (rt, p) = Empty();
+        var sprite = rt.GetClass("flash.display.Sprite");
+        var dialog = (AsSprite)sprite.Construct();
+        var button = (AsSprite)sprite.Construct();
+        var face = (AsSprite)sprite.Construct();
+        face.graphics.beginFill(0xffffff); face.graphics.drawRect(0, 0, 40, 40);
+        button.addChild(face);
+        dialog.addChild(button);
+        p.Stage.addChild(dialog);
+        var seen = new List<string>();
+        void On(AsSprite s, string name) => p.Call(s, "addEventListener", new object[] { "click",
+            new AsPlainFunction(rt, new NativeMethod(name, (_, a) => { seen.Add($"{name} {(a[0] as AsEvent)?.target == s}"); return Rt.Undef; })) });
+        On(button, "button");
+        On(dialog, "dialog");
+        void Click() { seen.Clear(); p.MouseMove(10, 10); p.MouseButton(true); p.MouseButton(false); }
+
+        button.mouseChildren = false;                   // an enabled button: the button is the target
+        Click();
+        Assert.That(seen, Is.EqualTo(new[] { "button True", "dialog False" }));
+        Assert.That(p.MouseTarget(10, 10), Is.SameAs(button));
+
+        button.mouseEnabled = false;                    // disabled: its parent is the target, the button hears nothing
+        Click();
+        Assert.That(seen, Is.EqualTo(new[] { "dialog True" }));
+        Assert.That(p.MouseTarget(10, 10), Is.SameAs(dialog));
+
+        button.mouseChildren = true;                    // mouse-disabled with its children on: the child is the target
+        Click();
+        Assert.That(seen, Is.EqualTo(new[] { "button False", "dialog False" }));
+        Assert.That(p.MouseTarget(10, 10), Is.SameAs(face));
+
+        // an outer container without mouseChildren decides over an inner one
+        button.mouseChildren = false;
+        dialog.mouseChildren = false;
+        Click();
+        Assert.That(seen, Is.EqualTo(new[] { "dialog True" }));
+        dialog.mouseEnabled = false;
+        Assert.That(p.MouseTarget(10, 10), Is.SameAs(p.Stage), "nothing above the dialog takes it: the stage");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     [Test]
     public void DropTargetIsTheTopmostEntityUnderTheMouseOtherThanTheDraggedSprite()
     {
