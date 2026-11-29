@@ -139,15 +139,37 @@ public sealed class QuestGuideController : UiController
     /// </summary>
     void AddMission()
     {
-        var goals = Missions?.Goals(FieldId, ParentField, State);
-        if (goals == null || goals.Count == 0) return;
-        var conditions = goals.Select(g => (object)new Dictionary<string, object> { ["text"] = g.Text, ["satisfied"] = g.Satisfied ? 1 : 0 }).ToList();
-        Host.Invoke("addMission", Host.Obj(("conditions", conditions), ("toggle", missionToggle ? 1 : 0)), "field");
+        if (MissionObject() is { } obj) Host.Invoke("addMission", obj, "field");
     }
+
+    /// <summary>
+    /// vfunc_o178_9 (@0x141aab610, uiquesteventlistener.cpp:671), the dispatcher's slot for a field mission quest (type 4)
+    /// started, rewarded or counted: with the movie up and the field having missions, updateMission with FUN_141aaddb0's
+    /// object again; the movie's field mission entity redraws its rows (setData: each condition's text with its count, the
+    /// line through a met one, the star of each goal on or off), in the same order.
+    /// </summary>
+    void UpdateMission()
+    {
+        if (Loaded && MissionObject() is { } obj) Host.Invoke("updateMission", obj);
+    }
+
+    /// <summary>FUN_141aaddb0 (uiquesteventlistener.cpp:1096): "conditions" (text, satisfied) and "toggle"; null when the
+    /// field has no missions.</summary>
+    AsObject MissionObject()
+    {
+        var goals = Missions?.Goals(FieldId, ParentField, State);
+        if (goals == null || goals.Count == 0) return null;
+        var conditions = goals.Select(g => (object)new Dictionary<string, object> { ["text"] = g.Text, ["satisfied"] = g.Satisfied ? 1 : 0 }).ToList();
+        return Host.Obj(("conditions", conditions), ("toggle", missionToggle ? 1 : 0));
+    }
+
+    /// <summary>A field mission quest (type 4): the dispatcher sends its start, reward and count to slot 9 only.</summary>
+    bool FieldMission(int id) => Table.Quest(id)?.Type == 4;
 
     // ---- UIQuestEventListener: the quest manager's events (UIQuestEventDispatcher, questmanager_2.cpp:1004-1083) --------------
     // The dispatcher's vfunc_1 / 2 / 3 (@0x141aa88e0, @0x141aa8a30, @0x141aa8b70) send the quest types 3, 4, 5, 7 and 10 to slots
-    // of their own (8-12; the tracker's slot 9 updates the dungeon mission, not here); the other types go to slots 1, 2 and 3.
+    // of their own (8-12; the tracker overrides slot 9 only, the field mission panel's update); the other types go to slots 1, 2
+    // and 3.
     // A start queued before the movie is up is listed by OnLoadComplete's BuildAll and added again on the next frame; the
     // movie's createEntity takes an entity of the same id off first (hasEntity, removeEntity), so it is not listed twice.
 
@@ -155,6 +177,7 @@ public sealed class QuestGuideController : UiController
     /// quest (type 0) marks the recommendation dirty.</summary>
     public void OnQuestStarted(int id)
     {
+        if (FieldMission(id)) { UpdateMission(); return; }
         var d = Table.Quest(id);
         if (!QuestCommon.InMainQuestMap(d) || State.Get(id) is not { } r || TrackingState(r) == 0) return;
         addQueue.Add(id);
@@ -165,6 +188,7 @@ public sealed class QuestGuideController : UiController
     /// recommendation dirty.</summary>
     public void OnQuestRewarded(int id)
     {
+        if (FieldMission(id)) { UpdateMission(); return; }
         var d = Table.Quest(id);
         if (!QuestCommon.InMainQuestMap(d)) return;
         removeQueue.Add(id);
@@ -174,6 +198,7 @@ public sealed class QuestGuideController : UiController
     /// <summary>OnQuest mode 3 (a quest's progress), vfunc_o178_3 (@0x141aab480): a tracked quest's entity is updated.</summary>
     public void OnQuestProgress(int id)
     {
+        if (FieldMission(id)) { UpdateMission(); return; }
         if (!QuestCommon.InMainQuestMap(Table.Quest(id)) || State.Get(id) is not { } r || TrackingState(r) == 0) return;
         UpdateQuestEntity(r);
     }
