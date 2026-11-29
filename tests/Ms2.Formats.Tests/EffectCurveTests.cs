@@ -42,7 +42,7 @@ public class EffectCurveTests
                 if (m.Colors.Count > 0) { shade++; var em = m; curves.Add(x => { em.Shade(x, lit, dif, amb); return lit[0] + dif[0] + amb[0]; }); }
                 if (m.Alpha != null) { alpha++; curves.Add(m.Opacity); }
                 foreach (var op in m.Uv) { uv++; curves.Add(x => op.Curve(L(op.Ctl, x))); }
-                if (m.Flip?.Curve != null) { flip++; var f = m.Flip; curves.Add(x => f.Curve(L(f.Ctl, x))); }
+                foreach (var f in m.Flips) if (f.Curve != null) { flip++; curves.Add(x => f.Curve(L(f.Ctl, x))); }
             }
             foreach (var ps in sc.Systems)
             {

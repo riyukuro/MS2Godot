@@ -94,7 +94,11 @@ public sealed class BoolTrack
 /// the fixed map at "Texture Slot", or with "Shader Map" set the shader map at that index of the shader map array
 /// (NiTextureTransformController::SetInternalMap, NiTextureTransformController.inl:37-62).</summary>
 public sealed class UvOp { public int Operation; public string Slot; public Func<double, double> Curve; public TimeCtl Ctl; }
-public sealed class FlipAnim { public string[] Sources; public Func<double, double> Curve; public TimeCtl Ctl; }
+/// <summary>An NiFlipController on a mesh's texturing property: its frame (the curve's value plus 0.01, cut to an index and
+/// held at the last source) replaces the texture of one map, Slot (a ModelMesh.Maps key): the fixed map at "Texture Slot",
+/// or the shader map at "Texture Slot" minus 1024 (SHADER_MAP_OFFSET) in the shader map array. A property without that map
+/// is left as it is (NiFlipController::UpdateValue, NiFlipController.cpp:167-210; SetAffectedMap :59-88).</summary>
+public sealed class FlipAnim { public string Slot; public string[] Sources; public Func<double, double> Curve; public TimeCtl Ctl; }
 
 /// <summary>An animated NiMaterialProperty colour (NiMaterialColorController): Target 0 ambient, 1 diffuse, 2 specular, 3 emissive (self illumination).</summary>
 public sealed class ColorAnim { public int Target; public Func<double, double[]> Curve; public TimeCtl Ctl; }
@@ -135,7 +139,9 @@ public sealed class EffectMesh
     public ModelMesh Mesh; public int Node;
     public Func<double, double> Alpha; public TimeCtl AlphaCtl;
     public List<UvOp> Uv = new();
-    public FlipAnim Flip;
+    /// <summary>The flipbook controllers, one per map (EffectScene keeps the last in a property's controller chain for a map,
+    /// as each update of the later one overwrites the earlier one's texture).</summary>
+    public List<FlipAnim> Flips = new();
     public EffectMorph Morph;
     /// <summary>The mesh is in a mesh-particle system's master particle (ParticleSystemDef.MasterMeshes): drawn only as the
     /// particles' clones.</summary>
@@ -783,6 +789,9 @@ public sealed class EffectScene
 {
     public List<EffectNode> Nodes = new();
     public List<EffectMesh> Meshes = new();
+    /// <summary>The "Texture Slot" of each flip controller left out because a mesh's texturing property has no map there
+    /// (one entry per mesh; FlipSlot); kept so the slot census lists them.</summary>
+    public List<long> UnmappedFlipSlots = new();
     public List<ParticleSystemDef> Systems = new();
     public Dictionary<int, int> NodeOfBlock = new();
     public HashSet<string> Unsupported = new();          // controller / block types met but not read
@@ -1083,6 +1092,19 @@ public sealed class EffectScene
     // NiTexturingProperty::MapEnum (NiTexturingProperty.h:332) as ModelMesh.Maps keys
     static readonly string[] MapKeys = { "base", "dark", "detail", "gloss", "glow", "bump", "normal", "parallax", "decal0" };
 
+    /// <summary>NiFlipController's SHADER_MAP_OFFSET (NiFlipController.cpp:25): an affected map at or past it is a shader map.</summary>
+    public const int ShaderMapOffset = 1024;
+
+    /// <summary>The ModelMesh.Maps key of the map an NiFlipController's "Texture Slot" names on the mesh's texturing property,
+    /// or null when the property has no map there (NiFlipController::UpdateValue, NiFlipController.cpp:181-204: a fixed map
+    /// below the map array's size, else the shader map at slot - SHADER_MAP_OFFSET; a missing map is skipped).</summary>
+    public static string FlipSlot(ModelMesh mesh, long slot)
+    {
+        string key = slot >= ShaderMapOffset ? mesh.Maps.FirstOrDefault(kv => kv.Value.ShaderIndex == slot - ShaderMapOffset).Key
+                   : slot >= 0 && slot < MapKeys.Length ? MapKeys[slot] : null;
+        return key != null && mesh.Maps.ContainsKey(key) ? key : null;
+    }
+
     void ReadController(NifFile n, NifStruct c, int ownerBlock, Dictionary<int, EffectMesh> meshOf, Dictionary<int, ParticleSystemDef> systems, Func<int, IEnumerable<EffectMesh>> meshesWithProperty)
     {
         var B = n.Blocks;
@@ -1137,7 +1159,14 @@ public sealed class EffectScene
             case "NiFlipController":
             {
                 var src = c.Ints("Sources").Select(s => s >= 0 ? n.StrField(B[(int)s], "File Name") : null).ToArray();
-                foreach (var m in meshesWithProperty((int)target)) m.Flip = new FlipAnim { Sources = src, Curve = Curve(n, interp), Ctl = ctl };
+                long slot = c.IntOr("Texture Slot", 0);
+                foreach (var m in meshesWithProperty((int)target))
+                {
+                    string key = FlipSlot(m.Mesh, slot);
+                    if (key == null) { UnmappedFlipSlots.Add(slot); continue; }   // the property has no map there: UpdateValue sets nothing
+                    m.Flips.RemoveAll(f => f.Slot == key);
+                    m.Flips.Add(new FlipAnim { Slot = key, Sources = src, Curve = Curve(n, interp), Ctl = ctl });
+                }
                 break;
             }
             case "NiVisController":

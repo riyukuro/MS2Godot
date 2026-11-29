@@ -31,7 +31,7 @@ public sealed partial class EffectInstance : Node3D
     {
         public EffectMesh Def; public MeshInstance3D Node; public ShaderMaterial Mat;
         public ShaderMaterial Glow;                              // its glow-mask twin's material (GlowTwin), or null; per-frame parameters go to both
-        public Texture2D[] Flip; public Variant[] FlipV; public Texture2D Base; public bool Add;
+        public FlipState[] Flips; public Texture2D Base; public bool Add;   // the flipbooks on drawn maps (SetupFlips), or null
         public bool NotFinite;                                   // hidden for a non-finite world transform (Place)
         public bool Shown;                                       // Node.Visible as last set (Show)
         public string BaseKey; public TexMap BaseMap, GlowMap, DetailMap, NormalMap, DarkMap, DecalMap;   // the base map's ModelMesh.Maps key ("base" or "shader0") and the drawn maps
@@ -50,11 +50,15 @@ public sealed partial class EffectInstance : Node3D
         public EffectMorph Morph; public int MorphTargets;        // the drawn morph and its offset targets (CUSTOM0-3), 0 for none
         public Vector4 LastW;                                     // the morph weights last set (morph_w)
         // the last value set on each per-frame shader parameter: a parameter is set again only when its value changes
-        public Vector4 LastTint = Vector4.One; public Vector3 LastAmb, LastDif; public float LastAlpha; public Texture2D LastTex;
+        public Vector4 LastTint = Vector4.One; public Vector3 LastAmb, LastDif; public float LastAlpha;
         // base r0 r1, glow r0 r1, detail r0 r1, normal r0 r1, dark r0 r1, decal r0 r1 (the shader defaults)
         public readonly Vector3[] LastRows = { new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0),
             new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0) };
     }
+
+    /// <summary>One flipbook controller on one drawn map: its frames (shared by a master's clones), the shader parameter of
+    /// that map, whether the glow-mask twin draws the map too (base, glow, detail), and the frame last set.</summary>
+    sealed class FlipState { public FlipAnim Def; public Texture2D[] T; public Variant[] V; public StringName Param; public bool Twin; public Texture2D Last; }
 
     sealed class PSys
     {
@@ -122,7 +126,7 @@ public sealed partial class EffectInstance : Node3D
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EffectMesh, ArrayMesh> builtMeshes = new();
     // the same with their bone indices and weights, for the skinned meshes drawn on their bones (FollowBones)
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EffectMesh, ArrayMesh> builtSkinMeshes = new();
-    readonly Dictionary<EffectMesh, (Texture2D[] T, Variant[] V)> flips = new();   // each flipbook mesh's frames and their Variants (BuildMeshState)
+    readonly Dictionary<FlipAnim, (Texture2D[] T, Variant[] V)> flips = new();   // each flipbook's frames and their Variants (SetupFlips)
     // Textures and colours are taken raw (no source_color): the colour buffer holds gamma values (field_lit.gdshader).
     static readonly string MeshCode = @"shader_type spatial;
 render_mode unshaded, MESHSTATE, BLEND;
@@ -806,9 +810,11 @@ void fragment() {
             // the base and detail maps' transforms and clamp modes (ParticleSystemDef.Material's Maps; ReadSystem)
             var pm = d.Material.Mesh;
             var baseMap = pm.Maps.GetValueOrDefault("base") ?? pm.Maps.Values.Where(x => x.ShaderIndex >= 0 && x.File == d.Texture).OrderBy(x => x.ShaderIndex).FirstOrDefault();
+            // the base map's Maps key, for the flip controllers naming it (FlipParam)
+            string baseKey = pm.Maps.ContainsKey("base") ? "base" : baseMap != null ? pm.Maps.First(kv => kv.Value == baseMap).Key : "base";
             if (ho != null)
             {
-                ps.Shading = new MeshState { Def = d.Material, Mat = mat, Ho = ho, Base = tex, BaseMap = baseMap };
+                ps.Shading = new MeshState { Def = d.Material, Mat = mat, Ho = ho, Base = tex, BaseKey = baseKey, BaseMap = baseMap };
                 HoSetup(ps.Shading, pm);
             }
             else
@@ -845,7 +851,7 @@ void fragment() {
                 // SoftParticlesManager::RegisterModel takes only objects whose material is already SoftParticlesMaterial
                 // (softparticlesmanager.cpp:133-162); three systems name it. STILL-OPEN: their soft-depth opacity is not drawn.
                 // STILL-OPEN: the texture transform controllers on a system's maps are not either.
-                ps.Shading = new MeshState { Def = d.Material, Mat = mat, BaseMap = baseMap, GlowMap = glowMap, DetailMap = detailMap, DarkMap = darkMap, DecalMap = decalMap };
+                ps.Shading = new MeshState { Def = d.Material, Mat = mat, Base = tex, BaseKey = baseKey, BaseMap = baseMap, GlowMap = glowMap, DetailMap = detailMap, DarkMap = darkMap, DecalMap = decalMap };
                 SetRows(ps.Shading, baseMap?.Transform, 0, true);
                 SetRows(ps.Shading, glowMap?.Transform, 1, true);
                 SetRows(ps.Shading, detailMap?.Transform, 2, true);
@@ -861,6 +867,8 @@ void fragment() {
                 Shade(ps.Shading, 0, true);
                 mat.SetShaderParameter(FxParam.Alpha, ps.Shading.LastAlpha = (float)d.Material.Opacity(0));
             }
+            // the system's flipbooks run as a mesh's (StepFlips; Advance)
+            SetupFlips(ps.Shading);
             // The quad's corners sit at +-(right +- up) times the particle size (initial size times the size multiplier):
             // NiPSFacingQuadGeneratorKernel.cpp:127-131, NiPSAlignedQuadGeneratorKernelFF.cpp:145-169. So the quad is 2 x 2
             // and the per-particle basis carries the size (and for aligned quads the speed scale and pivot, AlignedQuad).
@@ -982,21 +990,7 @@ void fragment() {
             Shade(ms, 0, true);
             mat.SetShaderParameter(FxParam.Alpha, ms.LastAlpha = (float)em.Opacity(0));   // the static material alpha (portal meshes are 0.05-0.75)
         }
-        ms.LastTex = ms.Base;
-        if (em.Flip != null)
-        {
-            // the frames as Variants made once: converting a Texture2D at each SetShaderParameter allocates (112 B); a mesh
-            // particle's clones share their master's (flips)
-            if (!flips.TryGetValue(em, out var fl))
-            {
-                var src = em.Flip.Sources;
-                fl = (new Texture2D[src.Length], new Variant[src.Length]);
-                for (int k = 0; k < src.Length; k++)
-                    if (src[k] != null && (fl.T[k] = mb.Texture(src[k])) != null) fl.V[k] = Variant.From(fl.T[k]);
-                flips[em] = fl;
-            }
-            ms.Flip = fl.T; ms.FlipV = fl.V;
-        }
+        SetupFlips(ms);
         // No shadow. A skill effect (CNifEffect) roots in EffectNode(useLighting, useShadow) (nifeffectparam.cpp:680), and
         // useShadow defaults to false (:353; an xml attribute, :395). EffectNode passes it on as LightUnaffectedNode's second
         // argument (effectservice.cpp:916); when that is false the node joins every shadow generator's unaffected caster and
@@ -1016,7 +1010,74 @@ void fragment() {
     }
 
     /// <summary>The mesh has a controller Animate runs (colour, alpha, uv, morph or flipbook).</summary>
-    static bool MeshAnimated(EffectMesh d) => d.Colors.Count > 0 || d.Alpha != null || d.Uv.Count > 0 || d.Morph != null || d.Flip != null;
+    static bool MeshAnimated(EffectMesh d) => d.Colors.Count > 0 || d.Alpha != null || d.Uv.Count > 0 || d.Morph != null || d.Flips.Count > 0;
+
+    /// <summary>The flipbooks of a built mesh state, each on the map its "Texture Slot" names (FlipAnim.Slot): the frame
+    /// replaces that map's texture (NiFlipController::UpdateValue, NiFlipController.cpp:167-210), so it goes to that map's
+    /// shader parameter (FlipParam). A flipbook on a map the shader does not draw is left out (DrawnFlips counts both).
+    /// The frames are Variants made once: converting a Texture2D at each SetShaderParameter allocates (112 B); a mesh
+    /// particle's clones share their master's (flips).</summary>
+    void SetupFlips(MeshState ms)
+    {
+        var fs = ms.Def.Flips;
+        if (fs.Count == 0) return;
+        var list = new List<FlipState>(fs.Count);
+        foreach (var f in fs)
+        {
+            var (param, twin) = FlipParam(ms, f.Slot);
+            if (param == null) continue;
+            if (!flips.TryGetValue(f, out var fl))
+            {
+                var src = f.Sources;
+                fl = (new Texture2D[src.Length], new Variant[src.Length]);
+                for (int k = 0; k < src.Length; k++)
+                    if (src[k] != null && (fl.T[k] = mb.Texture(src[k])) != null) fl.V[k] = Variant.From(fl.T[k]);
+                flips[f] = fl;
+            }
+            if (fl.T.Length == 0) continue;
+            list.Add(new FlipState { Def = f, T = fl.T, V = fl.V, Param = param, Twin = twin, Last = param == FxParam.Tex ? ms.Base : null });
+        }
+        ms.Flips = list.Count > 0 ? list.ToArray() : null;
+    }
+
+    /// <summary>The shader parameter of the drawn map a flipbook on map key slot replaces, and whether the glow-mask twin
+    /// (MaskShader: tex, glow_tex, detail_tex) takes it too; null for a map this state does not draw: the base map with no
+    /// texture, a map whose texture did not load, the dark and decal maps of an _HO technique (HoCode has none), its glow
+    /// map without the glow form, a normal map outside an _HO technique, a gloss map outside its dissolve form, and the bump
+    /// and parallax maps.</summary>
+    static (StringName Param, bool Twin) FlipParam(MeshState ms, string slot)
+    {
+        if (slot == ms.BaseKey) return ms.Base != null ? (FxParam.Tex, true) : (null, false);
+        return slot switch
+        {
+            "glow" when ms.GlowMap != null => (FxParam.GlowTex, true),
+            "detail" when ms.DetailMap != null => (FxParam.DetailTex, true),
+            "normal" when ms.NormalMap != null => (FxParam.NormalTex, false),
+            "gloss" when ms.Ho is { Dissolve: true } && ms.Def.Mesh.Maps.ContainsKey("gloss") => (FxParam.GlossTex, false),
+            "dark" when ms.DarkMap != null => (FxParam.DarkTex, false),
+            "decal0" when ms.DecalMap != null => (FxParam.DecalTex, false),
+            _ => (null, false),
+        };
+    }
+
+    /// <summary>The flipbooks' frames at effect time t: the curve's value cut to a frame index, held at the first and last
+    /// source; a frame is set only when it changed.</summary>
+    static void StepFlips(MeshState ms, float t)
+    {
+        foreach (var f in ms.Flips)
+        {
+            var d = f.Def;
+            double lt = d.Ctl.Local(t);
+            int idx = d.Curve != null ? (int)Math.Floor(d.Curve(lt) + 0.001)
+                                      : (int)Math.Floor((lt - d.Ctl.Start) / Math.Max(d.Ctl.Stop - d.Ctl.Start, 1e-6) * f.T.Length);
+            idx = Math.Clamp(idx, 0, f.T.Length - 1);
+            var tex = f.T[idx];
+            if (tex == null || tex == f.Last) continue;
+            f.Last = tex;
+            ms.Mat.SetShaderParameter(f.Param, f.V[idx]);
+            if (f.Twin) ms.Glow?.SetShaderParameter(f.Param, f.V[idx]);
+        }
+    }
 
     /// <summary>A mesh's colour terms at effect time t (EffectMesh.Shade) as the tint (the emissive), mat_diffuse and
     /// mat_ambient parameters, each set only when it changed (always when force). The lights they take are the shader's
@@ -1407,11 +1468,15 @@ void fragment() {
         {
             var sm = ps.Shading;
             if (sm == null) { }                                       // a mesh-particle system: its clones are shaded (DrawClones)
-            else if (sm.Ho != null) { if (sm.Def.Colors.Count > 0 || sm.Def.Alpha != null) HoShade(sm, t, false); }
             else
             {
-                if (sm.Def.Colors.Count > 0) Shade(sm, t, false);
-                if (sm.Def.Alpha != null) { float a = (float)sm.Def.Opacity(t); if (a != sm.LastAlpha) sm.Mat.SetShaderParameter(FxParam.Alpha, sm.LastAlpha = a); }
+                if (sm.Ho != null) { if (sm.Def.Colors.Count > 0 || sm.Def.Alpha != null) HoShade(sm, t, false); }
+                else
+                {
+                    if (sm.Def.Colors.Count > 0) Shade(sm, t, false);
+                    if (sm.Def.Alpha != null) { float a = (float)sm.Def.Opacity(t); if (a != sm.LastAlpha) sm.Mat.SetShaderParameter(FxParam.Alpha, sm.LastAlpha = a); }
+                }
+                if (sm.Flips != null) StepFlips(sm, t);
             }
             // NiPSResetOnLoopCtlr::Update (NiPSResetOnLoopCtlr.cpp:29-50): when its scaled time goes back (the loop wrapped)
             // the system is reset before it updates: no particle is left (ResetParticleSystem, NiPSParticleSystem.cpp:
@@ -1483,15 +1548,7 @@ void fragment() {
         }
         if (d.Uv.Count > 0) AnimateUv(ms, t, started);
         if (ms.Morph != null) SetMorphWeights(ms, t, false);
-        if (d.Flip != null && ms.Flip != null && ms.Flip.Length > 0)
-        {
-            double lt = d.Flip.Ctl.Local(t);
-            int idx = d.Flip.Curve != null ? (int)Math.Floor(d.Flip.Curve(lt) + 0.001)
-                                           : (int)Math.Floor((lt - d.Flip.Ctl.Start) / Math.Max(d.Flip.Ctl.Stop - d.Flip.Ctl.Start, 1e-6) * ms.Flip.Length);
-            idx = Math.Clamp(idx, 0, ms.Flip.Length - 1);
-            var tex = ms.Flip[idx];
-            if (tex != null && tex != ms.LastTex) { ms.LastTex = tex; ms.Mat.SetShaderParameter(FxParam.Tex, ms.FlipV[idx]); ms.Glow?.SetShaderParameter(FxParam.Tex, ms.FlipV[idx]); }
-        }
+        if (ms.Flips != null) StepFlips(ms, t);
     }
 
     // the MS2_PERF_FX probe's segment counters (a measuring tool, printed by Probe; untouched when the probe is off):

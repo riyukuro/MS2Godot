@@ -171,13 +171,15 @@ public partial class AlphaRenderCheck : Node
     /// <summary>One mesh played by the effect runtime (EffectInstance), blended (<paramref name="alphaFlags"/>, 0xED) at the
     /// material alpha, in a new viewport drawing the layers <paramref name="mask"/>; the camera sits at file (0,0,10) looking
     /// down file -z.</summary>
-    void Effect(string name, Func<Color, string> check, ModelMesh m, float alpha, uint mask = 1u, int alphaFlags = 0xED, bool detailOpacity = false, ModelMesh background = null)
+    void Effect(string name, Func<Color, string> check, ModelMesh m, float alpha, uint mask = 1u, int alphaFlags = 0xED, bool detailOpacity = false, ModelMesh background = null, Action<EffectMesh> setup = null)
     {
         m.AlphaFlags = alphaFlags; m.MaterialAlpha = alpha;
         var sc = new EffectScene { Duration = 10 };
         sc.Nodes.Add(new EffectNode { Name = "n" });
         if (detailOpacity) m.Material = "MS2StandardMaterial";   // the material whose detail alpha is the opacity (EffectMesh.DetailOpacity)
-        sc.Meshes.Add(new EffectMesh { Mesh = m, Node = 0 });
+        var em = new EffectMesh { Mesh = m, Node = 0 };
+        setup?.Invoke(em);
+        sc.Meshes.Add(em);
         var vp = View(mask);
         var fx = new EffectInstance(sc, mb, 10, 1) { Name = name };
         vp.AddChild(fx);
@@ -478,6 +480,22 @@ public partial class AlphaRenderCheck : Node
                 q.Maps[slot] = new TexMap { File = file, Filter = 1, Clamp = 3 };
             }
             Particle("fx_part_dark_decal", Rgb(0.25f, 0.25f, 0.75f, "particle base x dark, then the decal by its alpha"), q, 1f, setup: d => d.Texture = "solid_base.dds");
+        }
+        // A flip controller replaces the texture of the map its "Texture Slot" names (NiFlipController::UpdateValue,
+        // NiFlipController.cpp:167-210), here the decal map (the assassin spread star cast's Plane13 flips its decal):
+        // frame 1, a red decal at alpha 0.5, over the base (1, 0.5, 1) gives (1, 0.25, 0.5). Written to the base map, the
+        // frame drew the red decal as the base (0.5 alpha) under the static blue decal.
+        cache["solid_decal_red.dds"] = Solid(new Color(1, 0, 0, 0.5f));
+        {
+            var q = Quad("q", 0);
+            q.Uvs = new float[] { 0, 0, 1, 0, 1, 1, 0, 1 };
+            foreach (var (slot, file) in new[] { ("base", "solid_base.dds"), ("decal0", "solid_decal.dds") })
+            {
+                q.Textures[slot] = file;
+                q.Maps[slot] = new TexMap { File = file, Filter = 1, Clamp = 3 };
+            }
+            Effect("fx_flip_decal", Rgb(1f, 0.25f, 0.5f, "effect decal map flipped to its red frame over the base"), q, 1f,
+                setup: em => em.Flips.Add(new FlipAnim { Slot = "decal0", Sources = new[] { "solid_decal.dds", "solid_decal_red.dds" }, Curve = _ => 1, Ctl = new TimeCtl() }));
         }
 
         // MS2AlphaBoostMaterial (rgb *= opacity where it is above 1, HandleMS2FinalPixelOutputs ms2standardmaterial.cpp:774-790)
