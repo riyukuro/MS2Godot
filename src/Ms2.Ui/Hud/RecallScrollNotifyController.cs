@@ -13,8 +13,7 @@ namespace Ms2.Ui.Hud;
 /// (<see cref="OnPacket"/>, CSceneStateGame::OnRecallScroll, scenestategame.cpp:8038) opens or closes a slot; a click on a
 /// notice (the movie's "OnNotify") asks in a box whether to go, and its yes sends RecallScroll (<see cref="RecallScrollAccept"/>,
 /// UIMessageBox::HandleRecallscrollconfirmButton, uimessagebox.cpp:1641, here <see cref="MessageBoxController"/>).
-/// STILL-OPEN: UIBottomCenterAlignManager::FUN_140bc1730 (uibottomcenteralignmanager.cpp:51) raises the dialog 60 px over an
-/// active UIHighlightGameMenu (0x4f75); that menu has no port, so the offset is always 0.
+/// UIBottomCenterAlignManager (<see cref="AlignManager"/>) raises it 60 px over an active highlight menu.
 /// STILL-OPEN: OnRecallScroll does not check the type's range before OpenNotify writes its slot (a type over 2 writes past the
 /// client's arrays); here such a type changes no slot, and the notice (empty text) and the sound still play.
 /// </summary>
@@ -143,9 +142,22 @@ public sealed class RecallScrollNotifyController : UiController
     public override void Layout(double stageW, double stageH)
     {
         base.Layout(stageW, stageH);
+        Relayout();
+    }
+
+    /// <summary>vfunc_43's alignment (@0x14129c0b0), as UIBottomCenterAlignManager runs it after <see cref="SetOffset"/>.</summary>
+    public void Relayout()
+    {
         if (Host?.Entity == null) return;
         Host.Align(Host.Entity, 2, 0, -BottomInset + offset);
     }
+
+    /// <summary>SetOffset: m_nOffset, the align manager's raise (0 or -60 per active dialog under it).</summary>
+    public void SetOffset(int value) => offset = value;
+    public int Offset => offset;
+
+    /// <summary>The HUD's UIBottomCenterAlignManager, shared with the highlight menu; null stacks nothing.</summary>
+    public BottomCenterAlignManager AlignManager;
 
     /// <summary>The bottom bar heights and margin FUN_1418dd0d0 sums (uibuiltindialog.cpp:53), as PopupNpcTalk keeps them.</summary>
     public int BottomBarHeight = 21, AdventureBarHeight = 21, ScreenMargin = 193;
@@ -202,16 +214,12 @@ public sealed class RecallScrollNotifyController : UiController
         }
     }
 
-    /// <summary>The active state changed (UIBottomCenterAlignManager::FUN_140bc1730 re-stacks the bottom-centre dialogs).</summary>
-    public event Action ActiveChanged;
-
-    /// <summary>SetActive (@0x14129cc60): kept, then the align manager re-stacks: an active dialog takes the offset (0 here; see
-    /// the STILL-OPEN above) and is laid out again.</summary>
+    /// <summary>SetActive (@0x14129cc60): kept, then the align manager re-stacks (FUN_140bc1730): an active dialog takes the
+    /// offset under an active highlight menu and is laid out again.</summary>
     void SetActive(bool on)
     {
         active = on;
-        if (active && Host?.Entity != null) Host.Align(Host.Entity, 2, 0, -BottomInset + offset);
-        ActiveChanged?.Invoke();
+        AlignManager?.Restack();
     }
 
     /// <summary>
