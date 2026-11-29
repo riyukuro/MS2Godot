@@ -4911,8 +4911,9 @@ public partial class LiveSession : Node
             bool searchRun = pp[0] is "asksearch" or "answersearch";            // the party search run: two clients
             bool joinLink = pp[0] == "joinlink";                                 // the dungeon join links run: one client
             bool dpsRun = pp[0] is "askdps" or "answerdps";                     // the party damage meter run: two clients
+            bool clubRun = pp[0] is "askclub" or "answerclub";                  // the club run: two clients, the asker creates a club from the party
             bool dungeonRun = pp[0] == "dungeonroom";                            // the dungeon room window run: one client
-            bool asker = pp[0] is "ask" or "askframes" or "askchat" or "askvote" or "asksearch" or "askdps" or "askgiveup";
+            bool asker = pp[0] is "ask" or "askframes" or "askchat" or "askvote" or "asksearch" or "askdps" or "askgiveup" or "askclub";
             string partner = asker && pp.Length > 1 ? pp[1] : "";
             string role = asker ? "A" : "B";
             string partyShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_PARTY_SHOTS");
@@ -5037,6 +5038,42 @@ public partial class LiveSession : Node
                     await Frames(60 * 10);
                     PShot("after");
                 }
+            }
+            else if (clubRun)
+            {
+                // MS2_LIVE_PARTY "askclub:<name>:<club name>" / "answerclub": the invite and the join as in the first round, then the asker sends
+                // the create request (the party window's), the leader's book answers the staged club, the other client answers its box, and
+                // both books are logged with the club and its members.
+                bool joined = false;
+                await Until(() => asker ? pl.FieldUsers().Any(u => u.Name == partner) : MessageBoxLayer.Instance?.Shown == true, 60 * 120);
+                for (int attempt = 0; attempt < 4 && !joined; attempt++)   // a notice box can stand before the invite's: ask and answer again
+                {
+                    if (asker) { await Frames(120); ph.PartyLinkClick("inviteParty," + partner); }
+                    else if (attempt > 0) await Box("invite again", 40);
+                    else await Box("invite", 120);
+                    joined = await Joined(true, 40);
+                }
+                GD.Print($"live: party {role}: joined {joined}");
+                await Frames(60 * 3);
+                string BookText() => $"clubs {pl.Clubs.ClubCount} invites {pl.Clubs.InviteCount} " + string.Join("; ", pl.Clubs.Clubs.Select(c =>
+                    $"club {c.Id} '{c.Name}' state {c.State} leader '{c.LeaderName}' members [{string.Join(",", c.Members.Select(m => m.Info.Name + (m.IsOnline ? "+" : "-")))}]"));
+                if (asker)
+                {
+                    GD.Print($"live: party {role}: book before: {BookText()}");
+                    foreach (var left in pl.Clubs.Clubs.ToList())       // a club from an earlier run stands in the way of a new one: withdraw from it first
+                    {
+                        GD.Print($"live: party {role}: withdraw from club {left.Id}: {pl.Clubs.Withdraw(left.Id)}");
+                        await Until(() => pl.Clubs.ClubCount == 0, 60 * 20);
+                    }
+                    GD.Print($"live: party {role}: book clean: {BookText()}");
+                    pl.SendParty(new Ms2.Net.Packets.ClubCreateRequest(pp.Length > 2 ? pp[2] : "Club"));
+                }
+                else if (await Box("club", 60)) GD.Print($"live: party {role}: club box answered");
+                await Until(() => pl.Clubs.Clubs.Any(c => c.State == 2), 60 * 60);
+                await Frames(120);
+                GD.Print($"live: party {role}: book after: {BookText()}");
+                PShot("club");
+                await Frames(60 * 10);
             }
             else if (dpsRun)
             {
