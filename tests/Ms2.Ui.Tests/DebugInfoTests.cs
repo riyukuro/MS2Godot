@@ -16,7 +16,7 @@ public class DebugInfoTests
         Engine = "4.7.2.stable.mono", Os = "Linux 7.3", Renderer = "NVIDIA RTX (forward_plus, vulkan)",
         WindowWidth = 1920, WindowHeight = 1080,
         DataSet = "KMS restore", PatchVersion = "2026.11.3",
-        Profile = "KMS", Host = "play.example.org:20001",
+        Profile = "KMS", Host = "play.example.org:9000",
         InField = true, MapId = 2000062, MapName = "Henesys", Channel = 3,
         X = 1234.56f, Y = -78.04f, Z = 150f, FacingDeg = 270f,
         CameraYawDeg = 12.34f, CameraPitchDeg = 55f, CameraDistance = 640.5f, Fps = 143.96f,
@@ -44,7 +44,7 @@ public class DebugInfoTests
         Assert.That(Value(t, "data"), Is.EqualTo("KMS restore"));
         Assert.That(Value(t, "patch"), Is.EqualTo("2026.11.3"));
         Assert.That(Value(t, "protocol"), Is.EqualTo("KMS"));
-        Assert.That(Value(t, "host"), Is.EqualTo("play.example.org:20001"));
+        Assert.That(Value(t, "host"), Is.EqualTo("play.example.org:9000"));
         Assert.That(Value(t, "map"), Is.EqualTo("2000062 Henesys"));
         Assert.That(Value(t, "channel"), Is.EqualTo("3"));
         Assert.That(Value(t, "position"), Is.EqualTo("1234.6, -78.0, 150.0"));
@@ -186,7 +186,7 @@ public class DebugInfoTests
         var r = Sample();
         r.Log = new[]
         {
-            "loading /home/someone/games/MapleStory2/Data/Xml/table/map.xml now",
+            "loading /opt/games/MapleStory2/Data/Xml/table/map.xml now",
             @"opened C:\Users\someone\Documents\MS2\GameOption.xml ok",
             "scene ui/hud.tscn ready",
             "ratio 3/4 shown",
@@ -288,7 +288,7 @@ public class DebugInfoTests
     public void TheBuildVersionSplitsIntoShaAndDirty(string version, string sha, bool dirty) =>
         Assert.That(DebugInfoText.SplitBuildVersion(version), Is.EqualTo((sha, dirty)));
 
-    [TestCase("/home/someone/games/MapleStory2/Data", "MapleStory2/Data")]
+    [TestCase("/opt/games/MapleStory2/Data", "MapleStory2/Data")]
     [TestCase(@"C:\Games\MS2\Data\", "MS2/Data")]
     [TestCase("Data", "Data")]
     [TestCase("", "")]
