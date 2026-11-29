@@ -33,8 +33,18 @@ public partial class UiAudio : Node
     /// A null value keeps an event that resolves to nothing.</summary>
     readonly Dictionary<string, SoundClip[]> clips = new();
     /// <summary>The UI rows' streams by wave, fade-in and loop, decoded at their first play and kept for the bound bank (a
-    /// null value keeps a wave that cannot be decoded).</summary>
+    /// null value keeps a wave that cannot be decoded). Only the short ones (<see cref="KeepsStream"/>).</summary>
     readonly Dictionary<(string, int, bool), AudioStreamWav> streams = new();
+
+    /// <summary>The largest PCM a kept UI stream may hold. The clicks and the dialog sounds are 9 to 22 KB; the table also
+    /// has jingles and event voice lines of 1 to 33 s (up to 5.5 MB of PCM each, about 136 of the 164 MB that one
+    /// character's rows would keep), mostly played once: those are decoded for each play, as the voice lines are.</summary>
+    internal const int KeptStreamBytes = 256 * 1024;
+
+    /// <summary>Whether <paramref name="clip"/>'s stream is kept: its PCM, by the bank sample's length, rate and channels, is
+    /// at most <see cref="KeptStreamBytes"/>.</summary>
+    internal static bool KeepsStream(SoundClip clip) =>
+        clip.Seconds * clip.Frequency * Math.Max(1, clip.Channels) * 2 <= KeptStreamBytes;
 
     public UiAudio()
     {
@@ -97,7 +107,7 @@ public partial class UiAudio : Node
         if (!clips.TryGetValue(path, out var found)) clips[path] = found = library.ResolveEventClips(path);
         var clip = found == null ? null : found[Random.Shared.Next(found.Length)];
         if (clip == null) return false;
-        PlayClip(clip, keep: true);
+        PlayClip(clip, keep: KeepsStream(clip));
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: event {path} -> {clip.Name} volume {clip.Volume:F2}{(clip.Loops ? " loops" : "")}");
         return true;
     }

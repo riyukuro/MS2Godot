@@ -18,6 +18,7 @@ namespace Ms2Godot.Tests;
 ///   silence it, and the restored option brings it back;
 /// - a click burst decodes nothing after the first click and keeps to the UI players made at open; its bytes per click
 ///   are printed beside the old path's (resolve, decode and a new stream per click);
+/// - a long row (a 10 s jingle) plays without its stream being kept for the session, while the click's is kept;
 /// - a field move: the dialog_close asked while the old field is freed (HudScene.SwapField: CloseClosableDialogs, then the
 ///   field scene's RemoveChild and QueueFree) keeps playing after the field is gone, and a click between two fields plays,
 ///   since the UI players live on the session's node (<see cref="UiAudio"/>; this check stands in for the flow).
@@ -30,6 +31,8 @@ public partial class UiSoundCheck : Node
     double waited;
     ulong objectsAtBurst;
     const int Burst = 200;
+    /// <summary>A systemsound row of a long sound (MS2Sound/Sound/system/02100167, 10.2 s) on KMS and GMS2.</summary>
+    const string LongRow = "System_Quiz_Start_01";
     Node field;
     AudioStreamPlayer closePlayer;
 
@@ -112,6 +115,14 @@ public partial class UiSoundCheck : Node
         objectsAtBurst = objectsBefore;
         // the request keeps to the row's event path string per click (the event is resolved once, the stream decoded once)
         if (bytes / Burst > 256) fails.Add($"burst: {bytes / Burst} B per click");
+
+        // a long row (a 10 s jingle, 1.7 MB of PCM) plays but its stream is not kept for the session; the click's is
+        int keptBefore = players.DecodedStreams;
+        bool longPlayed = UiSound.Play(LongRow);
+        GD.Print($"ui sound: long row {LongRow} played {longPlayed}, streams kept {keptBefore} -> {players.DecodedStreams}");
+        if (!longPlayed) fails.Add($"{LongRow}: nothing played");
+        if (players.DecodedStreams != keptBefore) fails.Add($"{LongRow}: its {players.DecodedStreams - keptBefore} stream(s) kept for the session");
+        if (keptBefore == 0) fails.Add("button_click's stream was not kept");
 
         // the old path for the numbers: every click resolved, decoded and made a new stream
         var library = audio.Library;
