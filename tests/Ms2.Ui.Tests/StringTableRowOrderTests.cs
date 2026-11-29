@@ -172,6 +172,10 @@ public class StringTableRowOrderTests
         var strings = new GameStrings(packs, "kr");
         var words = new ReservedWords(strings, null);
         Assume.That(words.Lookup("npcname", id), Is.Not.Empty.And.Matches(@"^[\x20-\x7E]+$"), "the kr folder of this data holds English names");
+        // the KMS client data's kr folder gives these ids a real title (feature Fame_Geo01); only the restored data leaves the row empty
+        var krTitles = System.Xml.Linq.XDocument.Load(packs.OpenRead("Xml", "string/kr/npctitle.xml"));
+        Assume.That(krTitles.Descendants("key").Where(k => (string)k.Attribute("id") == id.ToString()).Select(k => (string)k.Attribute("name")),
+            Is.Not.Empty.And.All.Empty, "the kr folder of this data leaves the title empty");
         Assert.That(strings.Table("npctitle", "name").ContainsKey(id.ToString()), Is.False, "npctitle");
         Assert.That(words.Lookup("npctitle", id), Is.Empty);
         Assert.That(words.NpcDisplayName(id), Is.EqualTo(name));
