@@ -6,7 +6,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>
 /// The client's string table loader SetAts every row it keeps, in file order, so the last available row of an id wins, and
-/// it skips a row with no text (customValue loader FUN_141814310, stringtable.cpp:1076-1106: IsElementAvailable at 1094,
+/// it skips a row with no text (customValue loader FUN_141814310, stringtable.cpp:1076-1106: IsElementAvailable at 1096,
 /// IsEmpty at 1102, SetAt at 1105). The race name loader (LoadRaceNames @0x141813f10) has no empty check. A table read
 /// here keeps that order inside a language and then falls back to the next language only for ids the first one lacks.
 /// </summary>
@@ -96,7 +96,7 @@ public class StringTableRowOrderTests
                 foreach (var g in rows.GroupBy(r => r.Id).Where(g => g.Select(r => r.Text).Distinct().Count() > 1))
                 {
                     duplicated++;
-                    if (dupExamples.Count < 6) dupExamples.Add($"{name} {g.Key}");
+                    dupExamples.Add($"{name} {g.Key}");
                 }
             if (skipEmpty)
             {
@@ -105,8 +105,14 @@ public class StringTableRowOrderTests
                 foreach (var id in allIds)
                 {
                     bool emptyFirst = withEmpty.Any(l => l.Any(r => r.Id == id) && l.Where(r => r.Id == id).All(r => string.IsNullOrEmpty(r.Text)));
-                    if (!emptyFirst) continue;
-                    if (table.ContainsKey(id)) filled++; else dropped++;
+                    if (emptyFirst) filled++;
+                }
+                // an id whose every available row has no text gets no entry (a lookup gives "", stringtable.cpp:711)
+                var kept = allIds.ToHashSet();
+                foreach (var id in withEmpty.SelectMany(l => l.Select(r => r.Id)).Distinct().Where(id => !kept.Contains(id)))
+                {
+                    Assert.That(table.ContainsKey(id), Is.False, $"{name} {id} has only rows with no text");
+                    dropped++;
                 }
             }
             ids += allIds.Count;
