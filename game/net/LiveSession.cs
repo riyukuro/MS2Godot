@@ -3631,6 +3631,32 @@ public partial class LiveSession : Node
             await Until(() => tree.CurrentScene is Ui.CharacterListScene { Controller: { Host.Entity: not null } d } && d.InputOn, 1800);
             if (tree.CurrentScene is Ui.CharacterListScene { Controller: { Host.Entity: not null } dl }) dialogRow = dl.ListIndex;
         }
+        // MS2_LIVE_TURN=<dir>: at the select screen, a right-button drag over the character through the viewport (GitHub issue #54):
+        // a shot before, 10 pixels a frame to the right with a shot at every 100 pixels, the release and a shot 30 frames after, then quit
+        if (System.Environment.GetEnvironmentVariable("MS2_LIVE_TURN") is { Length: > 0 } turnDir)
+        {
+            await Until(() => tree.CurrentScene is Ui.CharacterListScene { Controller: { Host.Entity: not null } d } && d.InputOn, 1800); await Frames(60);
+            DirAccess.MakeDirRecursiveAbsolute(turnDir);
+            void Shot(string name) => flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(turnDir, name));
+            var at = new Vector2(500, 400);
+            Shot("turn_000.png");
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at, GlobalPosition = at });
+            await Frames(2);
+            for (int x = 10; x <= 460; x += 10)
+            {
+                var p = at + new Vector2(x, 0);
+                Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p, Relative = new Vector2(10, 0) });
+                await Frames(2);
+                if (x % 100 == 0) Shot($"turn_{x:D3}.png");
+            }
+            var end = at + new Vector2(460, 0);
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = end, GlobalPosition = end });
+            await Frames(30);
+            Shot("turn_released.png");
+            GD.Print("live: turn run done");
+            tree.Quit(0); return;
+        }
         var listed = Session.List();
         var selectedRow = Session.SelectedIndex >= 0 && Session.SelectedIndex < listed.Count ? listed[Session.SelectedIndex] : null;
         GD.Print($"live: the list selected row {Session.SelectedIndex} of {listed.Count} (dialog row {dialogRow}), character {selectedRow?.User.CharacterId}; saved CharSN {GameOptions.Current.ConnectOption.CharSN}");
