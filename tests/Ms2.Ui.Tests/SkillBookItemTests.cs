@@ -100,8 +100,10 @@ public class SkillBookItemTests
         static Skills.SkillData Row(string kinds, bool gms2 = true) => Skills.SkillData.Load(
             System.Xml.Linq.XElement.Parse($"<skill id=\"1\"><basic>{kinds}</basic></skill>"), (e, c, k) => e.Elements(c).ToList(), gms2);
         Assert.That(Row("<kinds type=\"3\" subType=\"5\"/>").Gms2NotBookKind, Is.True);
-        Assert.That(Row("<kinds type=\"0\" subType=\"6\"/>").Gms2NotBookKind, Is.False, "swim dash: KMS main type 11 short-cuts, GMS2 does not");
-        Assert.That(Skills.JobSystem.IsBookSkillKind(Row("<kinds type=\"0\" subType=\"6\"/>")), Is.False);
+        Assert.That(Row("<kinds type=\"0\" subType=\"6\" state=\"gosSwimDash\"/>").Gms2NotBookKind, Is.False, "swim dash: KMS main type 11 short-cuts, GMS2 does not");
+        Assert.That(Skills.JobSystem.IsBookSkillKind(Row("<kinds type=\"0\" subType=\"6\" state=\"gosSwimDash\"/>")), Is.False);
+        Assert.That(Skills.JobSystem.IsBookSkillKind(Row("<kinds type=\"0\" subType=\"6\"/>")), Is.True, "no state: KMS main type 0 (GM Strike)");
+        Assert.That(Skills.JobSystem.IsBookSkillKind(Row("<kinds type=\"0\" subType=\"6\" state=\"gosHold\"/>")), Is.True, "grab: KMS main type 12");
         Assert.That(Row("<kinds type=\"0\" subType=\"1\"/>").Gms2NotBookKind, Is.False);
         Assert.That(Row("<kinds type=\"0\" subType=\"0\" emotionType=\"1\" emotion=\"hello\"/>").Gms2NotBookKind, Is.True);
         Assert.That(Row("<kinds type=\"0\" subType=\"0\" emotionType=\"2\" emotion=\"100001\"/>").Gms2NotBookKind, Is.True);

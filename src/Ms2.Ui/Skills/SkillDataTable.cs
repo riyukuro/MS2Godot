@@ -388,19 +388,25 @@ public sealed class SkillData
 
     /// <summary>
     /// GMS2 per-skill files have no basic@mainType (the client's SkillData::Load reads it, skilloverlapcompare.cpp:821); they write
-    /// &lt;kinds type subType&gt; instead. INFERRED from the two data sets, 9391 skills in both (KMS2_DEV skilldata against GMS2 skill/):
+    /// &lt;kinds type subType state&gt; instead. INFERRED from the two data sets, 9391 skills in both (KMS2_DEV skilldata against GMS2 skill/):
     /// the pair is one-to-one with the KMS main type where it is not 0: (0,1) is 1 (64 of 64, the basic attacks), (0,2) 2, (3,3) 3,
-    /// (0,4) 4, (3,5) 5, (1,x) 6 (passives, 141 of 141), (3,7) 7, (3,0) 10, (3,8) 17, (3,9) 18 or 19. KMS (0,0) rows are the main
-    /// types 0, 14, 15 and 30, told apart by nothing in the GMS2 file, so they stay 0; (0,6) is 11, 12 or 13 in KMS (one sample each)
-    /// and is read as 11, and 18 / 19 as 18; the item-kind and not-a-book-skill tests treat those alike except for 11 / 12 (STILL-OPEN).
+    /// (0,4) 4, (3,5) 5, (1,x) 6 (passives, 141 of 141), (3,7) 7, (3,8) 17, (3,9) 18 or 19. KMS (0,0) rows are the main
+    /// types 0, 14, 15 and 30, told apart by nothing in the GMS2 file, so they stay 0.
+    /// Two pairs hold several main types, and the state name tells them apart (the state is the one the main type's action kind
+    /// enters, FUN_1407e9bd0 skilloverlapcompare.cpp:965-980: 10 gosSummon, 11 gosSwimDash, 12 gosHold, 13 gosClimb):
+    /// (0,6) is 11 with state gosSwimDash, 12 with gosHold, 13 with gosClimb and 0 with none (GM Strike), and (3,0) is 10 with
+    /// gosSummon and 3 with none (the item skills); every one of the 25 shared (0,6) and (3,0) ids matches its KMS main type.
+    /// 18 / 19 is read as 18; the checks that read the main type treat them alike.
     /// Without it every GMS2 skill reads main type 0, a book skill kind, and the not-learnt check (JobSystemCli::vfunc_2) refuses
     /// the basic attacks, which are never in the book.
     /// </summary>
-    internal static int GmsMainType(int type, int subType) => (type, subType) switch
+    internal static int GmsMainType(int type, int subType, string state = "") => (type, subType) switch
     {
-        (0, 1) => 1, (0, 2) => 2, (0, 4) => 4, (0, 6) => 11,
+        (0, 1) => 1, (0, 2) => 2, (0, 4) => 4,
+        (0, 6) => state switch { "gosSwimDash" => 11, "gosHold" => 12, "gosClimb" => 13, _ => 0 },
         (1, _) => 6,
-        (3, 0) => 10, (3, 3) => 3, (3, 5) => 5, (3, 7) => 7, (3, 8) => 17, (3, 9) => 18,
+        (3, 0) => state == "gosSummon" ? 10 : 3,
+        (3, 3) => 3, (3, 5) => 5, (3, 7) => 7, (3, 8) => 17, (3, 9) => 18,
         _ => 0,
     };
 
@@ -442,7 +448,7 @@ public sealed class SkillData
         var basic = e.Element("basic");
         if (basic == null) return s;
         s.MainType = basic.Attribute("mainType") == null && basic.Element("kinds") is { } k0 && k0.Attribute("type") != null
-            ? GmsMainType(Xml.Int(k0, "type"), Xml.Int(k0, "subType"))
+            ? GmsMainType(Xml.Int(k0, "type"), Xml.Int(k0, "subType"), (string)k0.Attribute("state") ?? "")
             : Xml.Int(basic, "mainType");
         if (basic.Attribute("mainType") == null && basic.Element("kinds") is { } ks && ks.Attribute("type") != null)
             s.Gms2StateKind = StateKind((string)ks.Attribute("state") ?? "");
@@ -609,8 +615,8 @@ public sealed class SkillData
     /// is that state's id (the KMS action kinds 0x1c, 0x1d, 0x1e, 0x20 and 0x26 are the ids of gosSwimDash, gosClimb, gosGlide,
     /// gosHold and gosSummon, state.cpp:873-884 and the name table in globalheaderstatics.cpp:82-95), 0 when the row names none
     /// or another state. Null on a KMS row, whose kind comes from the main type (FUN_1407e9bd0). The GMS2 rows have no main
-    /// type, so <see cref="GmsMainType"/> reads every (type 0, subType 6) row as 11 and every (3, 0) row as 10; keying the kind
-    /// on those guesses gave GM Strike, climb, grab and a plain attack the swim dash. INFERRED from the data (the GMS2 exe's
+    /// type, so a main type read from the pair alone gave GM Strike, climb, grab and a plain attack the swim dash (the main type now
+    /// reads the state name too, <see cref="GmsMainType"/>). INFERRED from the data (the GMS2 exe's
     /// skill reader is not in the decompiled source): the state names match the KMS action kind of every id both sets have.
     /// </summary>
     public int? Gms2StateKind;
