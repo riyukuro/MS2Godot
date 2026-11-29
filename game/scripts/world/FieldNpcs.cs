@@ -51,7 +51,28 @@ public sealed class FieldNpcs
     public sealed class Placed
     {
         public NpcRow Row;
-        public Node3D Root, Body;
+        public Node3D Root;
+        Node3D body, model;
+        /// <summary>The npc's visual; a live npc's is replaced when its model changes (NpcLayer), which drops <see cref="Model"/>.</summary>
+        public Node3D Body
+        {
+            get => body;
+            set { body = value; model = null; }
+        }
+        /// <summary>The body's "Model" node (the built model's root), null without one. Looked up once per body: the name tag,
+        /// HP bar and emoticon ask for it every frame, and a lookup by path was about 1 us of engine call each time.</summary>
+        public Node3D Model
+        {
+            get
+            {
+                if (model != null && GodotObject.IsInstanceValid(model)) return model;
+                if (body == null) return model = null;
+                ModelLookups++;
+                return model = body.GetNodeOrNull<Node3D>(ModelPath);
+            }
+        }
+        /// <summary>The lookups <see cref="Model"/> has made (checks).</summary>
+        public static int ModelLookups;
         public float Height;          // top of the model above the root, game units
         public bool Mob;              // a region spawn monster (not talkable)
         public int ObjectId;          // a live npc's FieldAddNpc object id (the talk's npc id on the wire); 0 offline
