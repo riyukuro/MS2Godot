@@ -4632,11 +4632,12 @@ public partial class LiveSession : Node
                     MoveShot($"move_{n}_finder.png");
                     GD.Print($"live: move {n}: finder {fh.DungeonControlCenterText()}");
                 }
-                else if ((step.StartsWith("portal:") || step.StartsWith("gated:")) && tree.GetFirstNodeInGroup(FieldContents.Group) is FieldContents fc)
+                else if ((step.StartsWith("portal:") || step.StartsWith("gated:") || step.StartsWith("touch:")) && tree.GetFirstNodeInGroup(FieldContents.Group) is FieldContents fc)
                 {
                     // portal:<id|any> walks into a server-listed portal the action key goes to; gated:<id|any> into one it
-                    // must not (hidden, without glow, or of a type whose path is not ported): the key there sends nothing
-                    bool gated = step.StartsWith("gated:");
+                    // must not (hidden, without glow, or of a type whose path is not ported): the key there sends nothing;
+                    // touch:<id|any> stands in the box and presses no key, so only a touch portal (action kind 1) sends
+                    bool gated = step.StartsWith("gated:"), touchOnly = step.StartsWith("touch:");
                     string id = step[(step.IndexOf(':') + 1)..];
                     var list = live.Portals?.All ?? (IReadOnlyList<Ms2.Ui.LivePortal>)Array.Empty<Ms2.Ui.LivePortal>();
                     bool Open(Ms2.Ui.LivePortal x) => x.Glow && x.TargetMap != 0 && x.Type is not (8 or 9 or 0xc or 0xe or 0x10 or 0x11);
@@ -4646,7 +4647,7 @@ public partial class LiveSession : Node
                     {
                         await Frames(60);   // the position goes out with the next sync, as a walk into the box would; the poll runs each frame
                         MoveShot($"move_{n}_in_portal.png");
-                        if (fc.LivePortalPoll()) fc.LivePortalUse();
+                        if (!touchOnly && fc.LivePortalPoll()) fc.LivePortalUse();
                         await Frames(10);
                         sent = live.PortalSends > sends;
                     }
@@ -4656,7 +4657,7 @@ public partial class LiveSession : Node
                         GD.Print($"live: move {n}: gated portal {id} ({what}): {(p == null ? "SKIP" : sent ? "FAIL, a move was sent" : "OK, nothing sent")}");
                         sent = false;
                     }
-                    else GD.Print($"live: move {n}: portal {id} ({what}), {(sent ? "sent" : "not sent")}");
+                    else GD.Print($"live: move {n}: {(touchOnly ? "touch, no key: portal" : "portal")} {id} ({what}), {(sent ? "sent" : "not sent")}");
                 }
                 var probe = sent && probeInput ? ProbeUnderCover(n) : null;
                 if (sent)

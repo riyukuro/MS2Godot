@@ -49,7 +49,7 @@ public class LivePortalTests
         public void CloseDungeonRoomDialog() => Dungeon.Add("close");
     }
 
-    static FieldEntity Xblock(int id, string maskIds = null, string maskStates = null, bool enabled = true, bool visible = true)
+    static FieldEntity Xblock(int id, string maskIds = null, string maskStates = null, bool enabled = true, bool visible = true, string actionType = null)
     {
         var raw = new XEntity { Id = "e" + id, ModelName = "PortalModel", Name = "portal" + id };
         raw.Props["PortalID"] = id.ToString();
@@ -57,6 +57,7 @@ public class LivePortalTests
         raw.Props["PortalDimension"] = "200, 200, 250";
         raw.Props["PortalEnable"] = enabled ? "True" : "False";
         if (!visible) raw.Props["IsVisible"] = "False";
+        if (actionType != null) raw.Props["ActionType"] = actionType;
         if (maskIds != null) { raw.Props["MaskQuestID"] = maskIds; raw.Props["MaskQuestState"] = maskStates; }
         var flat = new FlatModel { Name = "PortalModel" };
         flat.Mixins.Add("Portal");
@@ -94,6 +95,88 @@ public class LivePortalTests
 
     static QuestMaskTable NoTable() => new(new System.Xml.Linq.XDocument(new System.Xml.Linq.XElement("ms2")),
         new System.Xml.Linq.XDocument(new System.Xml.Linq.XElement("ms2")));
+
+    [Test]
+    public void ABoundPortalTakesItsActionKindFromTheXblockEntity()
+    {
+        // ActionType 1 (touch): standing in the box enters at once, no key (PortalAction::vfunc_4, actionkeyobject.cpp:950)
+        var (host, action, portals) = Field(Xblock(7, actionType: "1"));
+        portals.Apply(Add(7));
+        Assert.That(portals.ById(7).Kind, Is.EqualTo(1));
+        Assert.That(action.Poll(Origin), Is.True);
+        Assert.That(action.Accept(), Is.False, "a touch portal does not stay on the key");
+        Assert.That(host.Sent, Is.Not.Empty, "a touch portal is used on contact");
+        // ActionType 0 and an entity without the prop (flat default 0): waits for the key
+        foreach (var e in new[] { Xblock(8, actionType: "0"), Xblock(9) })
+        {
+            var (h2, a2, p2) = Field(e);
+            int id = (int)e.Number("PortalID");
+            p2.Apply(Add(id));
+            Assert.That(p2.ById(id).Kind, Is.EqualTo(0));
+            Assert.That(a2.Poll(Origin) && a2.Accept(), Is.True);
+            Assert.That(h2.Sent, Is.Empty);
+            a2.Use();
+            Assert.That(h2.Sent, Is.Not.Empty);
+        }
+    }
+
+    [Test]
+    public void ASpawnedPortalTakesThePacketKindOnlyForTypesFourAndEleven()
+    {
+        var (_, _, portals) = Field();
+        byte[] types = { 3, 4, 5, 6, 7, 10, 0xb, 0x10 };
+        for (int i = 0; i < types.Length; i++) portals.Apply(Add(100 + i, types[i], kind: 1));
+        for (int i = 0; i < types.Length; i++)
+        {
+            bool touch = types[i] is 4 or 0xb;
+            Assert.That(portals.ById(100 + i).Kind == 1, Is.EqualTo(touch), $"type {types[i]}");
+        }
+    }
+
+    /// <summary>
+    /// Every portal entity of every map of the data: it registers with the client's rule (entity prop 0x1b8b1161 = the xblock
+    /// ActionType, flat default 0; kind 1 is touch), a touch one is skipped by the mouse pick, and the counts are printed.
+    /// </summary>
+    static void Census(string variable)
+    {
+        using var packs = new Ms2.Formats.Pack.PackSet(RcGap.Data(variable));
+        var flats = new FlatLibrary(packs);
+        var seen = new HashSet<string>();
+        int touch = 0, interact = 0, maps = 0;
+        var touchMaps = new List<string>();
+        foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
+        {
+            var d = FieldData.FromEntry(fd);
+            if (d == null || string.IsNullOrEmpty(d.XBlock) || !seen.Add(d.XBlock)) continue;
+            FieldMap map;
+            try { map = FieldMap.Load(packs, flats, d.XBlock); } catch { continue; }
+            var ents = map.Entities.Where(x => x.HasMixin("Portal")).ToArray();
+            if (ents.Length == 0) continue;
+            maps++;
+            var portals = new LivePortals(1000, null, null, null);
+            portals.Attach(map.Entities.ToArray());
+            int mapTouch = 0;
+            foreach (var e in ents)
+            {
+                int id = (int)e.Number("PortalID");
+                portals.Apply(Add(id));
+                var p = portals.ById(id);
+                if (p == null) continue; // a duplicate PortalID binds the first entity
+                bool client = (int)e.Number("ActionType") == 1;
+                Assert.That(p.Kind == 1, Is.EqualTo(client), $"{d.XBlock} portal {id}");
+                if (!p.Glow) continue;
+                bool picked = MouseInteract.FindPortal(new[] { p }, new Vec3(p.Position.X, p.Position.Y, p.Position.Z + 2000), new Vec3(0, 0, -1)) != null;
+                Assert.That(picked, Is.EqualTo(!client), $"{d.XBlock} portal {id} mouse pick");
+                if (client) { touch++; mapTouch++; } else interact++;
+            }
+            if (mapTouch > 0) touchMaps.Add(d.XBlock);
+        }
+        TestContext.WriteLine($"{variable}: {maps} maps with portals, {touch} touch, {interact} interact (enabled ones); touch maps: {touchMaps.Count}");
+        Assert.That(maps, Is.GreaterThan(0));
+    }
+
+    [Test] public void EveryKmsPortalKindIsTouchOrInteractAsTheClientRules() => Census("MS2_DATA");
+    [Test] public void EveryGms2PortalKindIsTouchOrInteractAsTheClientRules() => Census("MS2_GMS2_DATA");
 
     [Test]
     public void OpenPortalSendsModeZeroOfTheCurrentMap()

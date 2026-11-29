@@ -74,7 +74,11 @@ public sealed class LivePortal
     public int ObjectId;
     /// <summary>m_150: the action kind (entity prop 0x1b8b1161, set only for spawned types 4 and 0xb).</summary>
     public int ActionKind;
-    /// <summary>The entity has the action kind prop (spawned types 4 / 0xb); null otherwise.</summary>
+    /// <summary>
+    /// Entity prop 0x1b8b1161, the action kind (1 = touch, else interact): the packet's for spawned types 4 / 0xb, the bound
+    /// xblock entity's own ActionType (flat default 0) for a bound portal; null for the other spawned types (their template's
+    /// default, an interact portal).
+    /// </summary>
     public int? Kind;
     /// <summary>m_158: the home's owner.</summary>
     public long Owner;
@@ -240,6 +244,8 @@ public sealed class LivePortals
                 p.Offset = e.Vector("PortalOffset");
                 p.Glow = e.Bool("PortalEnable", true); p.Shown = e.Bool("IsVisible", true);
                 p.HomePrivilege = e.Bool("IsHomePrivilege", false);
+                // the action kind is the entity's own prop: the packet's is stored only for types 4 / 0xb
+                p.Kind = (int)e.Number("ActionType");
                 p.OwnMask = QuestMaskTable.FromEntity(e.Get("MaskQuestID"), e.Get("MaskQuestState"));
             }
         }
@@ -410,8 +416,8 @@ public sealed class PortalAction
     /// <summary>
     /// PortalAction::vfunc_4 (the action object's auto step when it is picked): an action kind of 1 enters at once (unless the
     /// house service's timer holds it, STILL-OPEN: not ported, taken as not holding); another kind waits for the key. The
-    /// kind is known only for the spawned types 4 and 0xb; a bound portal's kind prop is not read (STILL-OPEN), so it waits for
-    /// the key. Returns whether the action stays on the key.
+    /// kind is the packet's for the spawned types 4 and 0xb, the xblock entity's ActionType for a bound portal, and 0 (the
+    /// template default) for the other spawned types. Returns whether the action stays on the key.
     /// </summary>
     public bool Accept()
     {

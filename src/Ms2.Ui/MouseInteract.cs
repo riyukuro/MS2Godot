@@ -94,7 +94,8 @@ public static class MouseInteract
     /// with an entity, whose enabled property (0x14969c28, <see cref="LivePortal.Glow"/>) is set and whose action kind
     /// (0x1b8b1161) is not 1. Its sphere stands on its position and is as tall as its PortalDimension Z (+0x44, read from
     /// 0xfb190620 as the portal's size, portal.cpp:115, 167). The portal's entity props are kept only for spawned portals.
-    /// <see cref="LivePortal.Kind"/> is null for a bound one, which is never kind 1.
+    /// <see cref="LivePortal.Kind"/> is the bound xblock entity's ActionType or the packet's kind (types 4 / 0xb); a touch
+    /// portal is entered on contact (<see cref="PortalAction.Accept"/>), never picked.
     /// </summary>
     public static LivePortal FindPortal(IReadOnlyList<LivePortal> portals, Vec3 origin, Vec3 dir)
     {
