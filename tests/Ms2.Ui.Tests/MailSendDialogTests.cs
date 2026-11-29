@@ -283,6 +283,7 @@ public class MailSendDialogTests
         r.P.Tick();
         Assert.That(Rt.ToNumber(r.Host.Get(tf, "scrollV")), Is.GreaterThan(1), "the letter is taller than the body");
         Assert.That(Rt.ToNumber(r.Host.Get(tf, "bottomScrollV")), Is.EqualTo(Rt.ToNumber(r.Host.Get(tf, "numLines"))), "the last line is shown");
+        Assert.That(ChatScrollTests.LabelShadow((AsTextField)tf), Is.EqualTo((0, 0, 0f)), "the body is placed with a blurred drop shadow");
         ChatScrollTests.AssertDrawnLinesFit(r.Host, tf, labelScale, ramp * 1.5625);
     }
 }

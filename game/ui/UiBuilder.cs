@@ -452,8 +452,7 @@ public partial class TextNode : Node2D
         // more than one line at a fractional line spacing: the label would truncate it (Label::get_layout_data), each line
         // lower or higher by the fraction, so the last line leaves the text rect the client fits it in; LineFace draws the
         // lines at the layout's exact advance (ExactPitch)
-        exactLines = (plainFace || hardShadow) && all.Count > 1
-            && (ls.LineSpacing != MathF.Truncate(ls.LineSpacing) || ls.ParagraphSpacing != MathF.Truncate(ls.ParagraphSpacing));
+        exactLines = ls != null && Ms2.Ui.LabelLines.FaceByLine(ls.OutlineSize, ls.ShadowSize, ls.ShadowColor.A, all.Count, ls.LineSpacing, ls.ParagraphSpacing);
         // a hard drop shadow (ApplyFilters with no blur) on text with FONT-sized runs (the label could only draw the field's
         // size) or on lines at a fractional advance: the face is drawn by line, its shadow pass first (LineFace)
         faceShadow = hardShadow && ((runStyles != null && (HasSizedRuns || HasImages)) || exactLines);
@@ -530,7 +529,7 @@ public partial class TextNode : Node2D
     /// The layout places lines at the exact line advance (TextLayout), as LineFace draws them past one line (a plain face or a
     /// hard shadow): true unless the label draws an outline or a soft shadow of its own, which LineFace cannot.
     /// </summary>
-    static bool ExactPitch(LabelSettings ls) => ls.OutlineSize <= 0 && ls.ShadowSize <= 0;
+    static bool ExactPitch(LabelSettings ls) => Ms2.Ui.LabelLines.Exact(ls.OutlineSize, ls.ShadowSize, ls.ShadowColor.A);
 
     /// <summary>
     /// True while a selection shows on a label that draws its own outline or soft shadow, so its face stays the label's:

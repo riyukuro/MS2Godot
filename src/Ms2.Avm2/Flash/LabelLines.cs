@@ -23,6 +23,23 @@ public static class LabelLines
     public static double Pitch(double ascent, double descent, float fontHeight, float spacing, bool exact) =>
         Math.Max(ascent + descent, Whole(fontHeight, exact)) + Whole(spacing, exact);
 
+    /// <summary>
+    /// True when LineFace can draw the label's face, so the layout places its lines at the exact advance: no outline and no
+    /// soft shadow the label draws itself. A shadow of no colour draws nothing, whatever its size (a new LabelSettings has
+    /// shadow size 1 and a transparent shadow colour; only a field with a filter gets size 0, TextNode.ApplyFilters).
+    /// </summary>
+    public static bool Exact(int outlineSize, int shadowSize, float shadowAlpha) =>
+        outlineSize <= 0 && (shadowSize <= 0 || shadowAlpha <= 0);
+
+    /// <summary>
+    /// True when LineFace draws the label's face and the label's own face is hidden: past one line at a fractional line or
+    /// paragraph spacing, which the label would truncate (Label::get_layout_data), on a label whose face LineFace can draw
+    /// (<see cref="Exact"/>). Then the lines are drawn where the layout puts them.
+    /// </summary>
+    public static bool FaceByLine(int outlineSize, int shadowSize, float shadowAlpha, int lineCount, float lineSpacing, float paragraphSpacing) =>
+        Exact(outlineSize, shadowSize, shadowAlpha) && lineCount > 1
+        && (lineSpacing != MathF.Truncate(lineSpacing) || paragraphSpacing != MathF.Truncate(paragraphSpacing));
+
     /// <summary><paramref name="v"/> as the label takes it: itself when exact, truncated to a whole pixel otherwise.</summary>
     public static float Whole(float v, bool exact) => exact ? v : (int)v;
 }

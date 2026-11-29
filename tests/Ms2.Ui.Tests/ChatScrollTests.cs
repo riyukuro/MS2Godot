@@ -249,24 +249,47 @@ public class ChatScrollTests
     /// pixel with a line box of <paramref name="box"/> label pixels (the label font's height at its ramp size): each line at the
     /// client's line advance (ParagraphFormatter::FinalizeLine, sfr_render_03b.cpp:1743: IRound(lineHeight + leading) twips) and
     /// the last shown line's box inside the text rect (the field less its 2 px gutters, TextClip), as the client keeps every line
-    /// it shows inside it (LineBuffer::IsLineVisible, sfr_render_04d.cpp:365).
+    /// it shows inside it (LineBuffer::IsLineVisible, sfr_render_04d.cpp:365). The label's shadow is the one TextNode gives it
+    /// (<see cref="LabelShadow"/>); the layout's placement (LabelLines.Exact, TextNode.Layout) and who draws the face
+    /// (LabelLines.FaceByLine, TextNode.AlignLine: LineFace at the layout's places, or the label at its truncated ones) decide
+    /// where the lines are drawn.
     /// </summary>
     internal static void AssertDrawnLinesFit(UiHost h, object tf, double labelScale, double box)
     {
         var f = (AsTextField)tf;
-        int first = (int)N(h, tf, "scrollV") - 1, last = (int)N(h, tf, "bottomScrollV") - 1;
+        int first = (int)N(h, tf, "scrollV") - 1, last = (int)N(h, tf, "bottomScrollV") - 1, count = (int)N(h, tf, "numLines");
         var lm = h.Invoke(tf, "getLineMetrics", last);
         double height = N(h, lm, "height"), advance = Math.Floor((height + N(h, lm, "leading")) * 20 + 0.5) / 20;
         float spacing = LabelLines.Spacing(advance, labelScale, (float)box);
-        // the chat log and the mail body draw a plain face (no outline, no soft shadow): LineFace draws their lines
+        var (outline, shadowSize, shadowAlpha) = LabelShadow(f);
+        bool exact = LabelLines.Exact(outline, shadowSize, shadowAlpha);
+        bool byLine = LabelLines.FaceByLine(outline, shadowSize, shadowAlpha, count, spacing, 0);
+        double laid = LabelLines.Pitch(box / 2, box / 2, (float)box, spacing, exact) * labelScale;
+        double drawn = byLine ? laid : LabelLines.Pitch(box / 2, box / 2, (float)box, spacing, exact: false) * labelScale;
+        Assert.That(laid, Is.EqualTo(drawn).Within(1e-3), $"scale {labelScale}: the layout (caret, fit) places the lines where they are drawn");
         double top = 0;
         for (int i = first; i < last; i++)
         {
-            double pitch = LabelLines.Pitch(box / 2, box / 2, (float)box, spacing, exact: true) * labelScale;
-            Assert.That(pitch, Is.EqualTo(advance).Within(1e-3), $"line {i} at scale {labelScale}: drawn pitch against the client's advance");
-            top += pitch;
+            Assert.That(drawn, Is.EqualTo(advance).Within(1e-3), $"line {i} at scale {labelScale}: drawn pitch against the client's advance");
+            top += drawn;
         }
         Assert.That(top + height, Is.LessThanOrEqualTo(f.Box.H - 4 + 1e-6), $"the last shown line ({last}) ends inside the text rect");
+    }
+
+    /// <summary>
+    /// The outline size, shadow size and shadow alpha of the label TextNode draws <paramref name="tf"/> with: a new LabelSettings
+    /// (Godot's defaults: shadow size 1, a transparent shadow) unless the field or a clip above it is placed with a glow or drop
+    /// shadow, which TextNode.ApplyFilters takes (MovieClipNode: a clip's filters go to the text in it) with shadow size 0 and the
+    /// shadow's colour, transparent for a blurred one (its GlyphShadow draws it).
+    /// </summary>
+    internal static (int Outline, int ShadowSize, float ShadowAlpha) LabelShadow(AsTextField tf)
+    {
+        for (AsDisplayObject d = tf; d != null; d = d.Parent)
+            if (d.PlaceFilters is { } fa)
+                foreach (var fl in fa)
+                    if ((string)fl?["type"] is "glow" or "dropShadow")
+                        return (0, 0, (double?)fl["blurX"] > 0 ? 0f : 1f);
+        return (0, 1, 0f);
     }
 
     /// <summary>
@@ -297,6 +320,7 @@ public class ChatScrollTests
         Assert.That(N(h, tf, "bottomScrollV"), Is.EqualTo(lines), "the last line is shown");
         Assert.That(h.Invoke(tf, "getLineText", lines - 1)?.ToString(), Does.Contain("XBlock"));
         Assert.That(ScrollV(h, tf), Is.GreaterThan(1), "the log is taller than the field");
+        Assert.That(LabelShadow((AsTextField)tf).ShadowSize, Is.EqualTo(0), "the log is placed with a shadow filter");
         AssertDrawnLinesFit(h, tf, labelScale, box);
         Assert.That(h.RT.Errors, Is.Empty);
     }
