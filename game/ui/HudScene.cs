@@ -1403,6 +1403,7 @@ public partial class HudScene : Node, IUiStageHost
             SystemSound = key => FieldAudio.Instance?.PlayUi(key),
         };
         WireMinimapDungeons(c);
+        c.DepthLayerSwapped += MinimapDepthLayer;
         c.WorldMap += ToggleWorldMap;       // OnWorldMap (uiminimapentity.cpp:1253): ToggleDialog(0x4e42)
         try { MinimapMarks(fc, c); }
         catch (Exception e) { GD.PushWarning("minimap marks: " + e.Message); }
@@ -1682,6 +1683,7 @@ public partial class HudScene : Node, IUiStageHost
         playerBar?.FieldChanged();
         tombBar?.FieldChanged();
         ResetQuestNavigation();
+        MinimapDepthLayer(0);               // a held large map is let go with its field
         if (minimap != null) { minimap.Host.Unload(); minimap.GetParent()?.RemoveChild(minimap); minimap.QueueFree(); }
         minimap = null; minimapSide = null;
         slotField = null; slotFieldId = null;       // the quick slots' field facts (FieldData of the field)
