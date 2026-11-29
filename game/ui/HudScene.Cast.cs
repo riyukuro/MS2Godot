@@ -752,7 +752,10 @@ public partial class HudScene
         // StateSkill::FUN_1417ea570: an emotion's own route (FUN_1417eaa50, which never starts the skill state), else the
         // skill state and the mode 0 send
         if (r.Skill.IsEmotion) return UseOwnEmotion(me, live, r, now);
-        bool sent = live?.SendCast(r, hudModel.IsFeatureEnabled(174)) ?? false;
+        // stateskill.cpp:1813: on water a level with a sequence neither sends nor starts (nStarted 0, bSend 0)
+        bool onWater = me.OnWater;
+        bool waterHeld = SkillCast.WaterHolds(r, onWater);
+        bool sent = !waterHeld && (live?.SendCast(r, hudModel.IsFeatureEnabled(174)) ?? false);
         SkillCast.Casted(castWorld, r);
         SampleAbilityRate();   // FUN_141766cc0 (skillslot.cpp:2350): DAT_143aea120, before the cooldown starts (mypc.cpp:2627)
         float delay = 0f;
@@ -762,7 +765,9 @@ public partial class HudScene
         // m_strSeq), whether or not the skill state plays it
         if (motion != null && !string.IsNullOrEmpty(motion.SequenceName) && me.Anims?.Sequence(motion.SequenceName, false) is { } seqKey)
             me.Anims.Kf.TryGetValue(seqKey, out seq);
-        if (r.Level.HasSequenceName)
+        // :1209-1227 run only when FUN_1417ea570 started the cast (nStarted): not when held on water (:1813)
+        bool started = !waterHeld;
+        if (started && r.Level.HasSequenceName)
         {
             // :1213-1216: a level with a sequence enters the skill state (vfunc_59(0x10), which also ends a taxi call in 0x65); the cooldown counts the old state's time off
             live?.TaxiSkillCast(true);
@@ -771,12 +776,12 @@ public partial class HudScene
                 StartOwnAttacks(me, r);
             delay = elapsed;
         }
-        else if (SkillAttackFire.FirstAttack(r) is int first and >= 0) FireOwnAttack(me, r, first);   // :1225 FireFirstAttack
+        else if (started && SkillAttackFire.FirstAttack(r) is int first and >= 0) FireOwnAttack(me, r, first);   // :1225 FireFirstAttack
         CompactUsed(r);   // :1228 FUN_141767990, whether or not it was sent
         // :1230: after the send, the cast's own cooldown (FUN_141525ff0) from the sequence's text keys
         if (sent) live.Cooltimes.StartCast(r, seq, delay, now);
-        // :1232: PCBase::FUN_141675ed0 is 0 without a ridee (STILL-OPEN: rides), so the charge use counts
-        live?.Cooltimes.OnRechargeSkillUsed(r.Skill, now);
+        // :1232: the charge use counts only off water (PCBase::FUN_141675ed0, pcbase.cpp:4328)
+        if (!onWater) live?.Cooltimes.OnRechargeSkillUsed(r.Skill, now);
         castMotions ??= Ms2.Formats.World.SkillTable.For(assets.Packs);
         // the motion effect on the player (SetActor): AnimActivated keeps it in the record once the state's sequence starts
         // (stateskill.cpp:750-761); a level without a sequence has PlayCastStartEffect insert it, kept by nothing (:1829-1838)
@@ -786,7 +791,7 @@ public partial class HudScene
             else if ((object)ownCast == r && (object)me.SkillSequence == ownSequence && ownTagIds.Motion == 0)
                 ownTagIds.Motion = live.SpawnKeptEffect(fx, me.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         }
-        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {r.Skill.Id} level {r.Level.Level} motion {r.Motion}{(sent ? " sent" : " (offline, not sent)")}");
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {r.Skill.Id} level {r.Level.Level} motion {r.Motion}{(waterHeld ? " held on water" : sent ? " sent" : " (offline, not sent)")}");
         return true;
     }
 
@@ -812,7 +817,7 @@ public partial class HudScene
         SampleAbilityRate();
         CompactUsed(r);
         if (o.Handled && live != null) live.Cooltimes.StartCast(r, null, 0f, now);
-        live?.Cooltimes.OnRechargeSkillUsed(r.Skill, now);
+        if (!me.OnWater) live?.Cooltimes.OnRechargeSkillUsed(r.Skill, now);   // mypc.cpp:1232
         if (Ms2Godot.Net.LiveSession.LiveCheck)
             GD.Print($"cast: emotion {r.Skill.Id} \"{r.Skill.ParamStr}\" {(o.Handled ? o.Enter ? "entered" : "kept" : "refused")}{(sent ? " sent" : "")} state {me.ClientStateId}");
         return true;

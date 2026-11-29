@@ -88,6 +88,28 @@ public class SkillCastTests
         Assert.That(SkillCast.AttackKeySkill(w, c, table.FindAction(52, 0), table, 0), Is.EqualTo(0u), "riding");
     }
 
+    // the swim dash (mainType 11, action 0x1c, no sequence) and an emotion (mainType 14) with a sequence
+    const string SwimDash = "<skill id=\"20000001\"><basic mainType=\"11\"/><level value=\"1\" ep=\"20\"/></skill>";
+    const string SeqEmotion = "<skill id=\"90000001\"><basic mainType=\"14\"/><level value=\"1\"><motion sequenceName=\"Emotion_Hi\"/></level></skill>";
+
+    /// <summary>StateSkill::FUN_1417ea570 (stateskill.cpp:1812-1815) on water: a level with a sequence that names no player
+    /// state and is no emotion neither sends nor starts; a level with no sequence (FUN_1417ebc00), a state skill
+    /// (UseStateSkill) and an emotion (FUN_1417eaa50) take their own routes; off water nothing is held.</summary>
+    [Test]
+    public void OnWaterACastWithASequenceIsHeld()
+    {
+        var t = Skills(Attack, Instant, SwimDash, SeqEmotion);
+        CastRecord Rec(uint id) => t.GetSkillData(id) is { } d ? new CastRecord { Skill = d, Level = d.GetLevelData(1) } : null;
+        CastRecord attack = Rec(100), instant = Rec(400), dash = Rec(20000001), emotion = Rec(90000001);
+        Assert.That(new[] { attack, instant, dash, emotion }.Select(r => r?.Level), Has.None.Null);
+        Assert.That((dash.Skill.ActionKind, emotion.Skill.IsEmotion, emotion.Level.HasSequenceName), Is.EqualTo((0x1c, true, true)));
+        Assert.That(SkillCast.WaterHolds(attack, true), Is.True, "a sequence on water");
+        Assert.That(SkillCast.WaterHolds(attack, false), Is.False, "off water");
+        Assert.That(SkillCast.WaterHolds(instant, true), Is.False, "no sequence: FUN_1417ebc00 sends");
+        Assert.That(SkillCast.WaterHolds(dash, true), Is.False, "the swim dash: UseStateSkill");
+        Assert.That(SkillCast.WaterHolds(emotion, true), Is.False, "an emotion: FUN_1417eaa50");
+    }
+
     /// <summary>A skill press while the own player is dead (DeadUser set the flag) gives no record, so nothing is sent: FUN_14176a380
     /// refuses with 0xc on PCBase::IsDead. A world taken while alive is brought up to date at the request.</summary>
     [Test]

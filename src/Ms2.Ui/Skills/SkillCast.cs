@@ -638,12 +638,19 @@ public static class SkillCast
     /// player state (FUN_1407e9bd0, <see cref="SkillData.ActionKind"/>) and is no emotion goes through UseStateSkill
     /// (<see cref="UseState"/>, null when it sends nothing), any other the mode 0 send (<see cref="Send"/>). An emotion
     /// (IsEmotion) goes to FUN_1417eaa50 (:1809-1810, <see cref="EmotionCast"/>), which sends its own Emote packet, so it
-    /// gets null here.
-    /// STILL-OPEN: the mode 0 send is not skipped for a level with a sequence while riding (PCBase::FUN_141675ed0, :1813;
-    /// rides have no port).
+    /// gets null here. The caller skips the whole call on water for a level with a sequence (<see cref="WaterHolds"/>).
     /// </summary>
     public static Ms2.Net.Wire.IOutPacket Use(CastRecord r, int serverTick, int elapsed, bool holdAttackFeature) =>
         r.Skill.IsEmotion ? null : r.Skill.ActionKind != 0 ? UseState(r, elapsed) : Send(r, serverTick, elapsed, holdAttackFeature);
+
+    /// <summary>
+    /// StateSkill::FUN_1417ea570's third branch (stateskill.cpp:1812-1815): a skill that is no emotion and names no player
+    /// state, cast on water (PCBase::FUN_141675ed0, pcbase.cpp:4328-4345, the ridee's water test when riding) with a level that
+    /// has a sequence, gets neither the mode 0 send nor a start: the call returns 0 with *pResult unset, so MyPC::vfunc_102
+    /// (mypc.cpp:1205-1231) neither enters the skill state nor fires the first attack nor starts the cooldown. No notice.
+    /// </summary>
+    public static bool WaterHolds(CastRecord r, bool onWater) =>
+        onWater && !r.Skill.IsEmotion && r.Skill.ActionKind == 0 && r.Level.HasSequenceName;
 
     /// <summary>
     /// StateSkill::UseStateSkill @0x1417eb3a0 (stateskill.cpp:1999-2073)'s send, SendOp::StateSkill 0x21 mode 0: the record's
