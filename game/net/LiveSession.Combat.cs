@@ -1464,6 +1464,73 @@ public partial class LiveSession
                 await until(() => !talk.Open, 60 * 5);
                 continue;
             }
+            if (step == "talkkeys")      // talkkeys: a talk with a plain npc by the action key; during it the inventory key (I) and the skill key (K) are pressed: no window opens (the field scene's keys stand while the talk scene is the sub scene); once it ended the inventory key opens the bag and closes it again
+            {
+                var kfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
+                var ktalk = kfc?.Talk;
+                if (ktalk == null || !GodotObject.IsInstanceValid(live.player)) { Check($"{step}: the field's talk", false); continue; }
+                await until(() => live.TalkNpcs.Any(x => x.Row.Kind == 0 && x.Root.Visible && Alive(x)), 60 * 30);
+                bool opened = false;
+                foreach (var tn in live.TalkNpcs.Where(x => x.Row.Kind == 0 && x.Root.Visible && Alive(x)).Take(5).ToList())
+                {
+                    double yaw = tn.Root.Rotation.Y;
+                    var front = new Vector3((float)Math.Sin(yaw), 0, (float)Math.Cos(yaw));
+                    live.player.GlobalPosition = tn.Position + front * 100 + new Vector3(0, 20, 0);
+                    live.player.Velocity = Vector3.Zero;
+                    live.player.Face(-front);
+                    await frames(30);
+                    await until(() => kfc.CurrentAction == Ms2.Ui.ActionKeyTarget.Talk && ktalk.TalkActionNpcId == tn.Row.Id, 30);
+                    if (kfc.CurrentAction != Ms2.Ui.ActionKeyTarget.Talk || ktalk.TalkActionNpcId != tn.Row.Id) continue;
+                    kfc.ActivateCurrentAction();
+                    await until(() => ktalk.Open, 60 * 5);
+                    if (opened = ktalk.Open) break;
+                }
+                Check($"{step}: the talk opened", opened);
+                if (!opened) continue;
+                await frames(60);
+                int OpenWindows()
+                {
+                    int n = 0;
+                    var stack = new System.Collections.Generic.Stack<Node>();
+                    stack.Push(flow.GetTree().Root);
+                    while (stack.Count > 0)
+                    {
+                        var node = stack.Pop();
+                        if (node is Ui.MovieDialog md && md.Host?.Controller is { IsClosed: false }) n++;
+                        foreach (var child in node.GetChildren()) stack.Push(child);
+                    }
+                    return n;
+                }
+                async Task KeyTap(Key key)
+                {
+                    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+                    await frames(1);
+                    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+                    await frames(2);
+                }
+                int during = OpenWindows();
+                await KeyTap(Key.I);
+                await KeyTap(Key.K);
+                await frames(90);
+                int duringAfter = OpenWindows();
+                GD.Print($"live: combat {step}: open windows during the talk {during} -> {duringAfter} after I and K");
+                Check($"{step}: I and K open no window during the talk ({during} -> {duringAfter})", duringAfter == during);
+                Shot("talkkeys_during.png");
+                ktalk.End();
+                await until(() => !ktalk.Open, 60 * 5);
+                await frames(60);
+                int closedTalk = OpenWindows();
+                await KeyTap(Key.I);
+                await until(() => OpenWindows() > closedTalk, 60 * 10);
+                int afterKey = OpenWindows();
+                GD.Print($"live: combat {step}: open windows after the talk {closedTalk} -> {afterKey} after I");
+                Check($"{step}: after the talk the inventory key opens the bag ({closedTalk} -> {afterKey})", afterKey > closedTalk);
+                await frames(30);
+                Shot("talkkeys_after.png");
+                await KeyTap(Key.I);
+                await frames(30);
+                continue;
+            }
             if (step.StartsWith("kill:"))      // kill:<npc id>[:<count>]: the field's server npcs of that id, nearest first, each walked to, faced and attacked until it dies (up to MS2_LIVE_COMBAT_PRESSES presses each; the step ends when the own pc dies)
             {
                 var a = step.Split(':');
