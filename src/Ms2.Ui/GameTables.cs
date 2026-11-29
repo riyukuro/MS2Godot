@@ -132,6 +132,14 @@ public sealed class GameTables
         // max raised to min (unit_1402ab440_constantsblocks.cpp:942-945); Value<int> BlackMarketSellEndDay (:1002)
         (BlackMarketSellMinPrice, BlackMarketSellMaxPrice) = BlackMarketPrices(k.String, BlackMarketSellMinPrice, BlackMarketSellMaxPrice);
         BlackMarketSellEndDay = (int)k.Float("BlackMarketSellEndDay", BlackMarketSellEndDay);
+        // Value<__int64> MesoMarketBasePrice (read whole), Values<__int64> MesoMarketProductUnit (keys MesoMarketProductUnit0,
+        // 1, ... up to the first missing one), Value<int> MesoMarketIconType / MesoMarketBuyPayType and Value<CString>
+        // MesoMarketTokenDetailUrl (unit_1402ab440_constantsblocks.cpp:1010-1014, Values<T>::Define :367)
+        MesoMarketBasePrice = whole("MesoMarketBasePrice", MesoMarketBasePrice);
+        MesoMarketProductUnit = MesoMarketUnits(k.String);
+        MesoMarketIconType = (int)k.Float("MesoMarketIconType", MesoMarketIconType);
+        MesoMarketBuyPayType = (int)k.Float("MesoMarketBuyPayType", MesoMarketBuyPayType);
+        MesoMarketTokenDetailUrl = k.String("MesoMarketTokenDetailUrl", MesoMarketTokenDetailUrl);
         GuildNameLengthMin = (int)k.Float("GuildNameLengthMin", GuildNameLengthMin);
         GuildNameLengthMax = (int)k.Float("GuildNameLengthMax", GuildNameLengthMax);
         UGCImgUploadSizeLimit = (int)k.Float("UGCImgUploadSizeLimit", UGCImgUploadSizeLimit);
@@ -575,6 +583,33 @@ public sealed class GameTables
         return (min, Math.Max(min, read("BlackMarketSellMaxPrice", defMax)));
     }
     public int BlackMarketSellEndDay = 7;
+    /// <summary>Client::Constants MesoMarketBasePrice (+0x6018, Define default 10000000: unit_1402ab440_constantsblocks.cpp:1010),
+    /// the mesos of one base unit: the market price and the rows' unit price are per base unit.</summary>
+    public long MesoMarketBasePrice = 10000000;
+    /// <summary>Client::Constants MesoMarketProductUnit (+0x6078, no default: :1011), the mesos amounts the meso pages offer;
+    /// the search page's first search asks for the first one (uiblackmarketpagemeso.cpp:153).</summary>
+    public IReadOnlyList<long> MesoMarketProductUnit { get; private set; } = Array.Empty<long>();
+    /// <summary>Client::Constants MesoMarketIconType (+0x60e8, default 0: :1012) and MesoMarketBuyPayType (+0x6140, default 3:
+    /// :1013), the currency whose icon the rows' token price shows (FillCommonRow @0x140d6db30).</summary>
+    public int MesoMarketIconType = 0, MesoMarketBuyPayType = 3;
+    /// <summary>Client::Constants MesoMarketTokenDetailUrl (+0x6198, default "": :1014).</summary>
+    public string MesoMarketTokenDetailUrl = "";
+
+    /// <summary>
+    /// Values&lt;__int64&gt;::Define (unit_1402ab440_constantsblocks.cpp:367) for MesoMarketProductUnit: the values of the keys
+    /// MesoMarketProductUnit0, 1, ... up to the first key the tables do not have, each read whole.
+    /// </summary>
+    /// <param name="text">The constant's text, or null when it is not in the tables.</param>
+    public static IReadOnlyList<long> MesoMarketUnits(Func<string, string> text)
+    {
+        var list = new List<long>();
+        for (int i = 0; text("MesoMarketProductUnit" + i) is { } s; i++)
+        {
+            if (long.TryParse(s.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long v)) list.Add(v);
+            else list.Add(double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) ? (long)d : 0);
+        }
+        return list;
+    }
     /// <summary>CGuildXmlData's property map: the accumulated exp (accumExp) by guild level, in level order.</summary>
     public readonly SortedDictionary<int, int> GuildAccumExp = new();
     /// <summary>CGuildXmlData::GetProperty (by guild level): the property's fundMax (f28) and donationMax (f30).</summary>
