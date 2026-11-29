@@ -338,6 +338,9 @@ public sealed class MyCharacter {
     /// <summary>MyPC::vfunc_128 (mypc.cpp:4895-4905) after the own PC took off an item with a model preset (PC::vfunc_128):
     /// the item's uid, for the inventory's ExcludeFromAutoEquip (the auto-equip does not put it on again).</summary>
     public event Action<long> OwnItemTakenOff;
+    /// <summary>The item event hub's vfunc_21 (OnItemPutOff, scenestategame.cpp:3161) for the own PC: the worn item of the uid
+    /// (PC::FUN_141655b80), raised after vfunc_128 whether or not the item had a model preset and left the lists.</summary>
+    public event Action<EquipItem> OwnItemPutOff;
 
     /// <summary>The own FieldAddUser: object id, user block, the title (PC::FUN_141661c00 = m_n10f4) and the architect score
     /// values after the ride block (scenestategame.cpp:11220-11224).</summary>
@@ -662,6 +665,7 @@ public sealed class MyCharacter {
     public bool Apply(ItemPutOff p, Func<int, int?> wornLayer) {
         if (User == null || p.ObjectId != ObjectId) return false;
         if (!WornEquips.IsWorn(Equips, Outfit2, p.ItemUid)) return false;
+        var worn = EquipByUid(p.ItemUid);
         var equips = Equips; var outfit = Outfit2;
         bool changed = WornEquips.PutOff(ref equips, ref outfit, p.ItemUid, wornLayer) != null;
         if (changed) {
@@ -671,6 +675,7 @@ public sealed class MyCharacter {
             OwnItemTakenOff?.Invoke(p.ItemUid);
         }
         PutOnOrOff?.Invoke();
+        if (worn != null) OwnItemPutOff?.Invoke(worn);
         return changed;
     }
 
