@@ -2234,6 +2234,12 @@ public partial class HudScene : Node, IUiStageHost
             FeatureOn = id => id >= 1 && id <= Ms2.Ui.FeatureTable.Names.Length && Ms2.Ui.LobbyFeatures.IsEnabledByName(assets.Packs, Ms2.Ui.FeatureTable.Names[id - 1]),
             PageCount = (int)constants.Float("QuestGuidePageCount", 4),
             MaxCount = (int)constants.Float("QuestGuideMaxCount", 40),
+            // GetQuestNavigator(): the field's navigator once its contents are up, before that the tracked id it restores
+            IsTraced = id => questNavigator?.IsSelected(id) ?? (id != 0 && questNavigationTracked == id),
+            SelectTraced = id => { if (questNavigator != null) questNavigator.SelectQuest(id); else questNavigationTracked = id; },
+            TraceQuest = r => questNavigator is { } n && n.PlayerPosition() != null ? n.TraceQuestTarget(r) : null,
+            CameraHAngle = QuestGuideCameraHAngle,
+            Clock = () => (long)Time.GetTicksMsec(),
         };
         questGuideSide.Notice = id => SystemNotice(Ms2.Formats.Text.CommonStringIds.Key(id) ?? "");
         var guideGoto = QuestGoto(() => log.State);
@@ -2245,6 +2251,21 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     Action unwatchQuestGuide;
+    int questGuideCameraField = -1;
+    float questGuideCameraHAngle = 45f;
+
+    /// <summary>WorldService::GetFieldData()'s m_fCameraHAngle: the field's camera hangle, read once per field.</summary>
+    float QuestGuideCameraHAngle()
+    {
+        int id = Ms2Godot.Net.LiveSession.Instance?.FieldId is int f and not 0 ? f : xblockFieldId;
+        if (id != questGuideCameraField)
+        {
+            questGuideCameraField = id;
+            try { questGuideCameraHAngle = Ms2.Formats.World.FieldData.FindById(assets.Packs, id)?.Camera?.HAngleDeg ?? 45f; }
+            catch (Exception e) { GD.PushWarning("quest guide camera: " + e.Message); questGuideCameraHAngle = 45f; }
+        }
+        return questGuideCameraHAngle;
+    }
 
     /// <summary>
     /// UIQuestGuideDialog as a UIQuestEventListener: the quest manager's events for each quest packet (questmanager_2.cpp:

@@ -77,8 +77,11 @@ public partial class HudScene
             Project = ProjectQuestNavigation,
             NpcNametagOffset = World.FieldContents.Constants(assets.Packs).Float("OffsetNpcNametag", 5),
         };
-        // NotifyCreateMyPC: the tracked quest back
+        // NotifyCreateMyPC: the tracked quest back; the quest guide lists its entities with the navigator's state
+        // (SetQuestNavigationState), so a tracked id the restore dropped is listed again without the top slot
+        int trackedBefore = questNavigationTracked;
         nav.OnCreateMyPc();
+        if (nav.Result.QuestId != trackedBefore) questGuideSide?.QueueRebuild();
         // the object notifies: OnAddNpc, OnAddInteract, OnAddPortal
         // offline the field's own spawns; live the npcs of FieldAddNpc, those made before the field was up and then each add
         // and remove as it comes (OnFieldAddNpc / OnFieldRemoveNpc)
