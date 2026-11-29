@@ -18,7 +18,9 @@ namespace Ms2Godot.Tests;
 /// - a pull zone moves the pc toward its centre until it is inside the inner radius;
 /// - a rising zone (pushCylinderVelV 200, height 300) lifts the pc to the cylinder's top and holds it there;
 /// - a zone more than 105 above the feet, and any zone on a dead pc, do not move it;
-/// - a pc at exactly the push zone's outer radius is not moved, but the zone acted (bPushed), so its frames force records too;
+/// - a pc at exactly the push zone's outer radius is not moved, but the zone acted (bPushed): vfunc_110 runs inside the
+///   non-zero-move branch (pcbase.cpp:1820-1823), so a falling pc's frames force records, and a pc standing on the floor
+///   (zero move, the velocity step skipped, :1778-1780) sends no more than idle;
 /// - a jump held by a rising zone keeps its jump clock still (bNoVelocity skips FUN_1412407f0), and runs on from there once out.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -86,15 +88,15 @@ public partial class PlayerForceCheck : Node3D
         return regions;
     }
 
-    /// <summary>The pc stood idle at field (x, y) on the floor, with one zone at <paramref name="centre"/> (field axes).</summary>
-    void Place(float x, float y, Vector3? centre, PushCylinder c)
+    /// <summary>The pc stood idle at field (x, y) on the floor (or dropped from <c>height</c> above it), with one zone at <paramref name="centre"/> (field axes).</summary>
+    void Place(float x, float y, Vector3? centre, PushCylinder c, float height = 1)
     {
         pc.DeadFlag = false;
         var regions = Zone(centre, c);
         regionsField?.SetValue(pc, null);
-        pc.GlobalPosition = new Vector3(x, 1, -y);
+        pc.GlobalPosition = new Vector3(x, height, -y);
         pc.ResetMotion();
-        Steps(30);                                   // settle on the floor
+        if (height <= 1) Steps(30);                  // settle on the floor
         regionsField?.SetValue(pc, regions);
     }
 
@@ -156,7 +158,8 @@ public partial class PlayerForceCheck : Node3D
         Expect(Mathf.Abs(high) < 0.01f, $"a zone 110 above the feet moved the pc {high:0.##}");
         Expect(Mathf.Abs(dead) < 0.01f, $"a dead pc was moved {dead:0.##}");
 
-        // exactly at the outer radius: a zero push, but the routine acted
+        // exactly at the outer radius: a zero push, but the routine acted. Standing on the floor the frame's move is zero: the
+        // velocity step is skipped (pcbase.cpp:1778-1780) and vfunc_110 is not called (:1820-1823)
         Place(3000, 0, Vector3.Zero, push);
         sent.Clear();
         x0 = Feet.X;
@@ -165,7 +168,19 @@ public partial class PlayerForceCheck : Node3D
         int edgeRecords = sent.Count;
         GD.Print($"player force: at the outer radius moved {edge:0.##}, {edgeRecords} sync records (idle {idleRecords})");
         Expect(Mathf.Abs(edge) < 0.01f, $"a pc at the outer radius was moved {edge:0.##}");
-        Expect(edgeRecords > idleRecords + 30, $"a pc at the outer radius sent {edgeRecords} records, idle {idleRecords}: the acting zone forces them");
+        Expect(edgeRecords <= idleRecords, $"a pc standing at the outer radius sent {edgeRecords} records, idle {idleRecords}: a zero move calls no vfunc_110");
+
+        // the same radius while falling: the gravity move is not zero, so the acting zone forces a record on each frame of it
+        Place(3000, 0, null, default, 60);
+        sent.Clear();
+        Steps(10);
+        int fallRecords = sent.Count;
+        Place(3000, 0, Vector3.Zero, push, 60);
+        sent.Clear();
+        Steps(10);
+        int edgeFallRecords = sent.Count;
+        GD.Print($"player force: falling at the outer radius {edgeFallRecords} sync records in 10 frames (no zone {fallRecords}), state {pc.State}");
+        Expect(edgeFallRecords >= 10 && edgeFallRecords > fallRecords, $"a pc falling at the outer radius sent {edgeFallRecords} records in 10 frames, no zone {fallRecords}: the acting zone forces them");
 
         // a jump into a rising zone: the jump clock stands while held
         var jumpTime = typeof(Player).GetField("jumpTime", BindingFlags.Instance | BindingFlags.NonPublic);
