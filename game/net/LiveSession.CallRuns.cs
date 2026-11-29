@@ -4,7 +4,7 @@ using Ms2.Net.Packets;
 namespace Ms2Godot.Net;
 
 /// <summary>
-/// The recall's and the air taxi's scripted chat-run lines (MS2_LIVE_CHAT), for a run with two characters:
+/// The recall's and the air and ground taxis' scripted chat-run lines (MS2_LIVE_CHAT), for a run with two characters:
 /// "@partyinvite:&lt;name&gt;" asks that character into the party (the request the popup menu's invite sends) and waits for the
 /// party (at most 60 s); "@partyaccept" waits for the invite box (at most 120 s), presses its accept and waits for the party;
 /// "@partyrecall" presses the party window's recall button and waits for the cast to end (at most 15 s);
@@ -12,7 +12,10 @@ namespace Ms2Godot.Net;
 /// "@recallyes" presses the box's yes and waits for a field change (at most 30 s);
 /// "@airtaxi:&lt;field&gt;" opens the world map and asks for the air taxi to that field (the movie's onCashTaxi), then waits
 /// for a box (at most 5 s); "@boxyes" presses the shown box's first button; "@cashcall" waits for the air taxi call
-/// (at most 5 s), then for a field change (at most 40 s).
+/// (at most 5 s), then for a field change (at most 40 s); "@tostation" sends the GM coord line to 60 less on y than the field's
+/// first taxi station and waits 3 s; "@groundtaxi:&lt;field&gt;" asks the world map for the ground taxi to that field (the
+/// movie's onTaxi), then waits for a box (at most 5 s); "@taxicall" waits for the ground taxi call (at most 5 s), then for a
+/// field change (at most 40 s).
 /// </summary>
 public partial class LiveSession
 {
