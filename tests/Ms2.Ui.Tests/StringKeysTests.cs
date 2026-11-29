@@ -167,6 +167,18 @@ public class StringKeysTests
 
     /// <summary>The Flash table is korFlash.xml's rows, then usmSubtitleText.xml's and stringMovie.xml's by their "name" attribute
     /// (NiGFxLocalizeManager::LoadStringTables, nigfxlocalizemanager.cpp:105-134), a later row replacing an earlier one.</summary>
+    /// <summary>One literal key, not derived from the fill code: the en subtitle row of a movie caption is only the localisation
+    /// marker, so the table gives the kr folder's text for it.</summary>
+    [Test]
+    public void ASubtitleMarkerTakesTheKrFoldersLiteralText()
+    {
+        var packs = Packs();
+        Assume.That(packs.Exists("Xml", "string/en/usmsubtitletext.xml") && packs.Exists("Xml", "string/kr/usmsubtitletext.xml"), "the data holds both subtitle files");
+        var table = GameStrings.FlashTable(packs, "en", LobbyFeatures.LocaleOf(packs));
+        Assert.That(table["KiliansTruth_caption1"], Is.EqualTo("Were you surprised by the reappearance of the missing hero?"));
+        Assert.That(table["KiliansTruth_caption4"], Is.EqualTo("The Black Mage."));
+    }
+
     [Test]
     public void TheFlashTableHoldsTheThreeFilesInTheClientsOrder()
     {
