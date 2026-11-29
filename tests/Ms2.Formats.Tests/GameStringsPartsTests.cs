@@ -11,11 +11,13 @@ namespace Ms2.Formats.Tests;
 /// </summary>
 public class GameStringsPartsTests
 {
-    static HashSet<string> Ids(PackSet packs, string entry)
+    /// <summary>The ids of a file's rows; <paramref name="gated"/>: only the rows the client keeps (a locale that is not its own or a
+    /// feature that is off is skipped by the string table loader, FUN_141813c80, stringtable.cpp:1034-1150).</summary>
+    static HashSet<string> Ids(PackSet packs, string entry, bool gated = false)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var r in XmlRows.Elements(packs.Read("Xml", entry), "key"))
-            if (r.GetAttribute("id") is { } id) ids.Add(id);
+            if (r.GetAttribute("id") is { } id && (!gated || Ms2.Ui.FeatureElements.IsAvailable(packs, r.GetAttribute("locale") ?? "", r.GetAttribute("feature") ?? ""))) ids.Add(id);
         return ids;
     }
 
@@ -29,7 +31,7 @@ public class GameStringsPartsTests
             Assert.That(strings.Parts(lang, "skillname"), Is.Empty, $"string/{lang}/skillname_<n>.xml");
         var expected = new HashSet<string>(StringComparer.Ordinal);
         foreach (var lang in strings.Languages)
-            if (packs.Exists("Xml", $"string/{lang}/skillname.xml")) expected.UnionWith(Ids(packs, $"string/{lang}/skillname.xml"));
+            if (packs.Exists("Xml", $"string/{lang}/skillname.xml")) expected.UnionWith(Ids(packs, $"string/{lang}/skillname.xml", strings.IsClientTable("skillname")));
         Assert.That(strings.Table("skillname", "name").Keys, Is.EquivalentTo(expected));
     }
 

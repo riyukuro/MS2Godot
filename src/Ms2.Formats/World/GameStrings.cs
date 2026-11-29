@@ -164,8 +164,8 @@ public sealed class GameStrings
         foreach (var (file, attr) in FlashFiles)
             if (FindXml(packs, $"string/{language}/{file}") is { } entry)
                 FlashKeys(packs.Read("Xml", entry), locale, attr, map);
-        if (language != "kr" && FindXml(packs, "string/kr/korflash.xml") is { } kr)
-            FillUntranslated(map, FlashKeys(packs.Read("Xml", kr), locale));
+        if (language != "kr" && FindXml(packs, "string/kr/korflash.xml") != null)
+            FillUntranslated(map, FlashTable(packs, "kr", locale));    // the kr folder's whole map: the movie subtitles carry markers too
         return map;
     }
 
