@@ -180,6 +180,11 @@ public sealed class FieldBreakables
         return new Transform3D(basis, p - basis * p0);
     }
 
+    /// <summary>The entity's instance transforms as the fader draws them (null: no drawn instances); checks read them, as a
+    /// headless run's MultiMesh keeps none.</summary>
+    internal IReadOnlyList<(MultiMesh Mm, int Index, Transform3D Xf)> Instances(FieldEntity e) =>
+        e != null && targets.TryGetValue(e, out var t) ? t.Target.All : null;
+
     /// <summary>Whether the breakable entity is drawn (null: no drawn instances).</summary>
     public bool? Shown(FieldEntity e) => e != null && targets.TryGetValue(e, out var t) ? t.Target.Shown : null;
 
