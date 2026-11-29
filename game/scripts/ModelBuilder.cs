@@ -988,9 +988,9 @@ public sealed class ModelBuilder
             if (mi.Skin != null) { t.Skin = mi.Skin; t.Skeleton = "../.."; }
         }
         // SetNodeAlpha (NodeFade) turns blending on with the mesh's own NiAlphaProperty factors (SRCALPHA / INVSRCALPHA without
-        // one, alphaanimation.cpp:478-545) and skips a material with an NiAlphaController and a node flagged 0x400
-        // (IS_PARTICLE_SYSTEM, FUN_14098dfc0 :392-395)
-        if (m.AlphaAnim == null && (m.Flags & 0x400) == 0 && mi.Mesh?.SurfaceGetMaterial(0) is ShaderMaterial own && IsCharacterShader(own.Shader))
+        // one, alphaanimation.cpp:478-545) and skips a material with an NiAlphaController of any kind (HasAlphaControllerProperty
+        // :412, used at :497: a controller a kf sequence drives too) and a node flagged 0x400 (IS_PARTICLE_SYSTEM, FUN_14098dfc0 :392-395)
+        if (m.AlphaAnim == null && !m.HasAlphaController && (m.Flags & 0x400) == 0 && mi.Mesh?.SurfaceGetMaterial(0) is ShaderMaterial own && IsCharacterShader(own.Shader))
         {
             var fade = m.Blend != BlendForm.Opaque ? own.Shader
                 : CharacterShaderOf(CharacterForm(m, m.BlendDst == 0 ? (m.BlendSrc == 0 ? BlendForm.AddUnweighted : BlendForm.Add) : BlendForm.Mix));

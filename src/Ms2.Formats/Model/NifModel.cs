@@ -85,6 +85,9 @@ public sealed class ModelMesh
     /// <summary>The NiMesh's NiAVObject flags as streamed (NiAVObject::LoadBinary, NiAVObject.cpp:613).</summary>
     public int Flags;
     public AlphaAnim AlphaAnim;           // an NiAlphaController on that material, which animates its alpha, or null
+    /// <summary>The material has an NiAlphaController of any kind (a kf sequence may drive it, with no interpolator of its own):
+    /// the client's SetNodeAlpha leaves such a material alone (HasAlphaControllerProperty, alphaanimation.cpp:412-421).</summary>
+    public bool HasAlphaController;
     /// <summary>The mesh or a node above it carries a "NoShadow" UserPropBuffer tag (NifModel.TaggedNoShadow): the client's
     /// caster walks skip that subtree, so the mesh never casts.</summary>
     public bool NoShadow;
@@ -821,6 +824,19 @@ public sealed class ModelData
         }
     }
 
+    /// <summary>Whether the property's controller chain holds an NiAlphaController (HasAlphaControllerProperty, alphaanimation.cpp:412).</summary>
+    static bool AnyAlphaController(NifFile nif, NifStruct prop)
+    {
+        var B = nif.Blocks;
+        for (long c = prop.IntOr("Controller", -1), guard = 0; c >= 0 && guard < 16; guard++)
+        {
+            var cb = B[(int)c];
+            if (cb.Type == "NiAlphaController") return true;
+            c = cb.IntOr("Next Controller", -1);
+        }
+        return false;
+    }
+
     /// <summary>
     /// The NiAlphaController on an NiMaterialProperty: only an active, looping one (flags bit 3, cycle LOOP) with an
     /// NiFloatInterpolator over linear or Bezier keys; anything else leaves the static alpha.
@@ -1411,6 +1427,7 @@ public sealed class ModelData
                     mesh.Glossiness = prop.Float("Glossiness");
                     mesh.MaterialAlpha = prop.Float("Alpha");
                     mesh.AlphaAnim = ReadAlphaController(nif, prop);
+                    mesh.HasAlphaController = AnyAlphaController(nif, prop);
                 }
                 if (prop.Type == "NiSpecularProperty") mesh.SpecularOn = (prop.IntOr("Flags", 0) & 1) != 0;
             }
