@@ -41,7 +41,8 @@ public class SystemMailTextTests
         Assert.That(GameStrings.IsUntranslated("SYSTEMMAILCONTENTKR_160331001_SENDER"), Is.True);
         Assert.That(GameStrings.IsUntranslated("SYSTEMMAILCONTENTCN_5_CONTENT"), Is.True);
         Assert.That(GameStrings.IsUntranslated("SYSTEMMAILCONTENTKR__SUBJECT"), Is.False, "no id");
-        Assert.That(GameStrings.IsUntranslated("SYSTEMMAILCONTENTKR_12_TITLE"), Is.False, "another field");
+        Assert.That(GameStrings.IsUntranslated("SYSTEMMAILCONTENTKR_12_TITLE"), Is.True, "another field: still a placeholder key of the table_id_attribute shape");
+        Assert.That(GameStrings.IsUntranslated("SYSTEMMAILCONTENTKR_12"), Is.False, "no field");
         Assert.That(GameStrings.IsUntranslated("Mail"), Is.False);
     }
 

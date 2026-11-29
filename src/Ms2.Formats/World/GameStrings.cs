@@ -39,7 +39,10 @@ public sealed class GameStrings
     /// row it keeps, in file order: customValue loader FUN_141814310, stringtable.cpp:1076-1106; the GMS2 data has 34
     /// ids with two available rows, e.g. field 23006003 "Shadow Altar" then "Hard Shadow Altar").
     /// A row of a client table with no text is skipped there (stringtable.cpp:1102; not in the race name loader
-    /// @0x141813f10 nor in stringcommon's), so it never hides another language's text. The first language's text wins
+    /// @0x141813f10 nor in stringcommon's), so it never hides another language's text, except from a text that is only a placeholder
+    /// (<see cref="IsUntranslated"/>): such a text never makes an entry for an id a language has an available empty row for,
+    /// so the id stays "" as the client's own folder gives it (the kr folder leaves four NPC titles empty, the en folder holds
+    /// NPCTITLE_11004101_NAME and three more for them). The first language's text wins
     /// over the later languages', but a localisation marker left where a language has no translation is filled in from the
     /// next language that has a real text, and a marker row never replaces a real text of its own language. The GMS2 data
     /// keeps most skill names in skillname_&lt;job&gt;.xml next to a skillname.xml without them (no id in both). In the KMS
@@ -52,15 +55,30 @@ public sealed class GameStrings
         var d = new Dictionary<string, string>(StringComparer.Ordinal);
         bool gated = IsClientTable(name) || string.Equals(name, "stringcommon", StringComparison.OrdinalIgnoreCase);
         bool skipEmpty = IsClientTable(name) && !string.Equals(name, "racename", StringComparison.OrdinalIgnoreCase);
+        HashSet<string> claimed = skipEmpty ? new(StringComparer.Ordinal) : null;   // ids an earlier language has an available empty row for
         foreach (var lang in Languages)
         {
             var own = new Dictionary<string, string>(StringComparer.Ordinal);
+            HashSet<string> empty = skipEmpty ? new(StringComparer.Ordinal) : null;
             string entry = $"string/{lang}/{name}.xml";
-            if (packs.Exists("Xml", entry)) AddRows(own, entry, valueAttr, idAttr, gated, skipEmpty);
-            foreach (var part in Parts(lang, name)) AddRows(own, part, valueAttr, idAttr, gated, skipEmpty);
+            if (packs.Exists("Xml", entry)) AddRows(own, entry, valueAttr, idAttr, gated, skipEmpty, empty);
+            foreach (var part in Parts(lang, name)) AddRows(own, part, valueAttr, idAttr, gated, skipEmpty, empty);
             foreach (var (id, value) in own)
-                if (!d.TryGetValue(id, out string had) || (IsUntranslated(had) && !IsUntranslated(value))) d[id] = value;
+            {
+                if (!d.TryGetValue(id, out string had))
+                {
+                    if (claimed != null && IsUntranslated(value) && claimed.Contains(id)) continue;   // the id stays "" as the client's own folder gives it
+                    d[id] = value;
+                }
+                else if (IsUntranslated(had) && !IsUntranslated(value)) d[id] = value;
+            }
+            if (empty != null) claimed.UnionWith(empty);
         }
+        // a placeholder key left from a language read before the language that has the empty row (the preferred language's own
+        // table is the one with the placeholder): the id is "" there too
+        if (claimed != null)
+            foreach (var id in claimed)
+                if (d.TryGetValue(id, out string left) && IsBareKey(left)) d.Remove(id);
         return d;
     }
 
@@ -88,7 +106,7 @@ public sealed class GameStrings
         return clientTables.Contains(name);
     }
 
-    void AddRows(Dictionary<string, string> d, string entry, string valueAttr, string idAttr, bool gated, bool skipEmpty)
+    void AddRows(Dictionary<string, string> d, string entry, string valueAttr, string idAttr, bool gated, bool skipEmpty, HashSet<string> empty)
     {
         foreach (var r in Text.XmlRows.Elements(packs.Read("Xml", entry), "key"))    // Descendants("key"), streamed
         {
@@ -96,7 +114,7 @@ public sealed class GameStrings
             if (id == null) continue;
             if (gated && !FeatureElements.IsAvailable(packs, r.GetAttribute("locale") ?? "", r.GetAttribute("feature") ?? "")) continue;
             string value = r.GetAttribute(valueAttr);
-            if (skipEmpty && string.IsNullOrEmpty(value)) continue;
+            if (skipEmpty && string.IsNullOrEmpty(value)) { empty.Add(id); continue; }
             if (d.TryGetValue(id, out string had) && IsUntranslated(value) && !IsUntranslated(had)) continue;
             d[id] = value;
         }
@@ -193,7 +211,26 @@ public sealed class GameStrings
     /// when its language is not KR is not in the decompile.
     /// </summary>
     public static bool IsUntranslated(string text) =>
-        text != null && (text.StartsWith("KORFLASH_", StringComparison.Ordinal) || IsFeatureMarker(text) || IsSystemMailMarker(text));
+        text != null && (text.StartsWith("KORFLASH_", StringComparison.Ordinal) || IsFeatureMarker(text) || IsSystemMailMarker(text) || IsBareKey(text));
+
+    /// <summary>
+    /// "&lt;TABLE&gt;_&lt;id&gt;_&lt;ATTRIBUTE&gt;" with no feature part: the placeholder key a language's table holds for an id it
+    /// has no text for, the same shape as <see cref="IsFeatureMarker"/> without the ":[F]" (the en npctitle rows of the four
+    /// NPC titles the kr folder leaves empty are NPCTITLE_11004101_NAME and so on). Upper case letters, "_", digits, "_",
+    /// upper case letters; nothing else.
+    /// </summary>
+    static bool IsBareKey(string text)
+    {
+        int i = 0;
+        while (i < text.Length && text[i] is >= 'A' and <= 'Z') i++;
+        if (i == 0 || i >= text.Length || text[i++] != '_') return false;
+        int digits = i;
+        while (i < text.Length && text[i] is >= '0' and <= '9') i++;
+        if (i == digits || i >= text.Length || text[i++] != '_') return false;
+        int attr = i;
+        while (i < text.Length && text[i] is >= 'A' and <= 'Z') i++;
+        return i > attr && i == text.Length;
+    }
 
     /// <summary>
     /// "&lt;TABLE&gt;_&lt;id&gt;_&lt;ATTRIBUTE&gt;:[F]&lt;Feature&gt;": the marker a language's table holds for a row it has no text for

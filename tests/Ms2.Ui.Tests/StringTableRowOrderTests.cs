@@ -38,18 +38,32 @@ public class StringTableRowOrderTests
         return result;
     }
 
-    /// <summary>What the table gives an id: the first language with a text for it, its last row (a marker only when no language has a real text).</summary>
-    static string Expected(List<List<(string Id, string Text)>> perLanguage, string id)
+    static readonly System.Text.RegularExpressions.Regex Placeholder = new(@"^[A-Z]+_[0-9]+_[A-Z]+$");
+
+    /// <summary>
+    /// What the table gives an id (<paramref name="perLanguage"/> keeps the rows with no text when the table skips them): the first
+    /// language with a real text for it, its last row; else the first placeholder or marker text, unless a language read before it
+    /// has an available row with no text for the id (then none), and a bare placeholder key goes when any language has such a row.
+    /// null = no entry.
+    /// </summary>
+    static string Expected(List<List<(string Id, string Text)>> perLanguage, string id, bool skipEmpty)
     {
         string marker = null;
+        bool claimed = false;
         foreach (var rows in perLanguage)
         {
-            var own = rows.Where(r => r.Id == id).Select(r => r.Text).ToList();
-            if (own.Count == 0) continue;
-            var real = own.LastOrDefault(t => !GameStrings.IsUntranslated(t));
-            if (real != null) return real;
-            marker ??= own[^1];
+            var all = rows.Where(r => r.Id == id).Select(r => r.Text).ToList();
+            if (all.Count == 0) continue;
+            var own = skipEmpty ? all.Where(t => !string.IsNullOrEmpty(t)).ToList() : all;
+            if (own.Count > 0)
+            {
+                var real = own.LastOrDefault(t => !GameStrings.IsUntranslated(t));
+                if (real != null) return real;
+                if (marker == null && !claimed) marker = own[^1];
+            }
+            if (skipEmpty && all.Any(string.IsNullOrEmpty)) claimed = true;
         }
+        if (marker != null && skipEmpty && claimed && Placeholder.IsMatch(marker)) return null;
         return marker;
     }
 
@@ -69,7 +83,7 @@ public class StringTableRowOrderTests
         var tables = Ms2.Formats.Text.XmlRows.Elements(packs.Read("Xml", path), "key")
             .Where(k => k.GetAttribute("name") != null && Available(packs, k))
             .Select(k => k.GetAttribute("name").ToLowerInvariant()).Distinct().ToList();
-        int checkedTables = 0, ids = 0, duplicated = 0, filled = 0, dropped = 0;
+        int checkedTables = 0, ids = 0, duplicated = 0, filled = 0, dropped = 0, held = 0;
         var dupExamples = new List<string>();
         foreach (var name in tables)
         {
@@ -83,17 +97,19 @@ public class StringTableRowOrderTests
             }
             if (attr == null) continue;
             bool skipEmpty = name != "racename";
-            var perLanguage = KeptRows(packs, strings, name, attr, skipEmpty);
+            var perLanguage = KeptRows(packs, strings, name, attr, false);   // the rows with no text too
             var table = strings.Table(name, attr);
             var allIds = perLanguage.SelectMany(l => l.Select(r => r.Id)).Distinct().ToList();
             if (allIds.Count == 0) continue;
             foreach (var id in allIds)
             {
-                Assert.That(table.TryGetValue(id, out var got), Is.True, $"{name} {id}");
-                Assert.That(got, Is.EqualTo(Expected(perLanguage, id)), $"{name} {id}");
+                var expected = Expected(perLanguage, id, skipEmpty);
+                Assert.That(table.TryGetValue(id, out var got), Is.EqualTo(expected != null), $"{name} {id} has an entry only with a text");
+                if (expected != null) Assert.That(got, Is.EqualTo(expected), $"{name} {id}");
+                else if (perLanguage.Any(l => l.Any(r => r.Id == id && !string.IsNullOrEmpty(r.Text)))) held++;
             }
             foreach (var rows in perLanguage)
-                foreach (var g in rows.GroupBy(r => r.Id).Where(g => g.Select(r => r.Text).Distinct().Count() > 1))
+                foreach (var g in rows.Where(r => !skipEmpty || !string.IsNullOrEmpty(r.Text)).GroupBy(r => r.Id).Where(g => g.Select(r => r.Text).Distinct().Count() > 1))
                 {
                     duplicated++;
                     dupExamples.Add($"{name} {g.Key}");
@@ -101,24 +117,17 @@ public class StringTableRowOrderTests
             if (skipEmpty)
             {
                 // ids a row with no text used to hide: filled from another language, or with no text at all (no entry)
-                var withEmpty = KeptRows(packs, strings, name, attr, false);
                 foreach (var id in allIds)
                 {
-                    bool emptyFirst = withEmpty.Any(l => l.Any(r => r.Id == id) && l.Where(r => r.Id == id).All(r => string.IsNullOrEmpty(r.Text)));
-                    if (emptyFirst) filled++;
-                }
-                // an id whose every available row has no text gets no entry (a lookup gives "", stringtable.cpp:711)
-                var kept = allIds.ToHashSet();
-                foreach (var id in withEmpty.SelectMany(l => l.Select(r => r.Id)).Distinct().Where(id => !kept.Contains(id)))
-                {
-                    Assert.That(table.ContainsKey(id), Is.False, $"{name} {id} has only rows with no text");
-                    dropped++;
+                    bool emptyFirst = perLanguage.Any(l => l.Any(r => r.Id == id) && l.Where(r => r.Id == id).All(r => string.IsNullOrEmpty(r.Text)));
+                    if (emptyFirst && table.ContainsKey(id)) filled++;
+                    if (!table.ContainsKey(id)) dropped++;
                 }
             }
             ids += allIds.Count;
             checkedTables++;
         }
-        TestContext.Out.WriteLine($"{variable}: {checkedTables} tables, {ids} ids, {duplicated} ids with two available rows of different text ({string.Join(", ", dupExamples)}), {filled} ids with an empty row in a language that now take another language's text, {dropped} with no text left");
+        TestContext.Out.WriteLine($"{variable}: {checkedTables} tables, {ids} ids, {duplicated} ids with two available rows of different text ({string.Join(", ", dupExamples)}), {filled} ids with an empty row in a language that now take another language's text, {dropped} with no entry ({held} of them held back as placeholders)");
         Assert.That(checkedTables, Is.GreaterThan(20));
         if (variable == "MS2_GMS2_DATA") Assert.That(duplicated, Is.GreaterThan(0), "the GMS2 data has ids with two available rows");
     }
@@ -144,5 +153,102 @@ public class StringTableRowOrderTests
         foreach (var name in new[] { "mapname", "npcname", "itemname", "skillname", "npcfunctionname", "stringfieldenterance" })
             if (packs.Exists("Xml", $"string/en/{name}.xml") || packs.Exists("Xml", $"string/kr/{name}.xml"))
                 Assert.That(strings.Table(name, "name").Where(kv => string.IsNullOrEmpty(kv.Value)).Select(kv => kv.Key), Is.Empty, name);
+    }
+
+    static bool HasHangul(string t) => t != null && t.Any(c => c is >= '\uAC00' and <= '\uD7A3');
+
+    /// <summary>
+    /// The kr folder leaves four NPC titles empty (an available row with no text) and the en folder holds only the placeholder key
+    /// for them. A placeholder is no text: the id has no entry, so the NPC shows its name alone (FUN_1401aa6a0: the title is "" and
+    /// stringtable.cpp:1102, :711).
+    /// </summary>
+    [TestCase(11004101, "Carbona")]
+    [TestCase(11004102, "Casanova")]
+    [TestCase(11004618, "Kusman")]
+    [TestCase(11004619, "Payan")]
+    public void AnNpcTitleThatTheDefaultLanguageLeavesEmptyShowsNoPlaceholder(int id, string name)
+    {
+        using var packs = new PackSet(RcGap.KmsData());
+        var strings = new GameStrings(packs, "kr");
+        var words = new ReservedWords(strings, null);
+        Assume.That(words.Lookup("npcname", id), Is.Not.Empty.And.Matches(@"^[\x20-\x7E]+$"), "the kr folder of this data holds English names");
+        Assert.That(strings.Table("npctitle", "name").ContainsKey(id.ToString()), Is.False, "npctitle");
+        Assert.That(words.Lookup("npctitle", id), Is.Empty);
+        Assert.That(words.NpcDisplayName(id), Is.EqualTo(name));
+        // the preferred language en reads the same: its own table holds the placeholder, the kr row is empty
+        var en = new ReservedWords(new GameStrings(packs, "en"), null);
+        Assert.That(en.NpcDisplayName(id), Is.EqualTo(name));
+    }
+
+    /// <summary>A text from another language still fills an id whose own row is empty, when it is a real text.</summary>
+    [Test]
+    public void AnEmptyRowStillTakesAnotherLanguagesRealText()
+    {
+        using var packs = new PackSet(RcGap.KmsData());
+        var items = new GameStrings(packs, "en").Table("itemname", "name");
+        Assume.That(items.GetValueOrDefault("13100227"), Is.Not.Null.And.Not.Empty);
+        Assume.That(HasHangul(items["13100227"]), Is.False, "the kr folder of this data holds English item names");
+        Assert.That(items["13100227"], Is.EqualTo("Cherry Blossom Dagger"));
+    }
+
+    /// <summary>
+    /// Whole list: every client string table, in en and in the default language kr: no entry is a bare placeholder key
+    /// (TABLE_id_ATTRIBUTE) when any language has a real text or an empty row for the id. The only keys left are the ones
+    /// that are the id's only text in every language (the GMS2 data has no kr folder: 332 ids such as itemname 11301272, which the
+    /// restored data's kr folder gives real English text); those stay as the data has them, as a ":[F]" marker does.
+    /// </summary>
+    [TestCase("MS2_GMS2_DATA", "en")]
+    [TestCase("MS2_DATA", "en")]
+    [TestCase("MS2_DATA", "kr")]
+    public void NoClientTableEntryIsAPlaceholderKey(string variable, string language)
+    {
+        string data = variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable);
+        using var packs = new PackSet(data);
+        var strings = new GameStrings(packs, language);
+        var path = TablePath.Resolve(packs, "string.xml");
+        var tables = Ms2.Formats.Text.XmlRows.Elements(packs.Read("Xml", path), "key")
+            .Where(k => k.GetAttribute("name") != null && Available(packs, k))
+            .Select(k => k.GetAttribute("name").ToLowerInvariant()).Distinct().ToList();
+        int checkedTables = 0, entries = 0, onlyText = 0;
+        var left = new List<string>();
+        foreach (var name in tables)
+        {
+            string attr = null;
+            foreach (var lang in strings.Languages)
+            {
+                if (!packs.Exists("Xml", $"string/{lang}/{name}.xml")) continue;
+                attr = GameStrings.Parse(packs.Read("Xml", $"string/{lang}/{name}.xml")).Descendants("key")
+                    .SelectMany(r => r.Attributes().Select(a => a.Name.LocalName)).FirstOrDefault(a => a is not ("id" or "locale" or "feature" or "class"));
+                if (attr != null) break;
+            }
+            if (attr == null) continue;
+            var table = strings.Table(name, attr);
+            entries += table.Count;
+            var keys = table.Where(kv => kv.Value != null && Placeholder.IsMatch(kv.Value)).ToList();
+            if (keys.Count > 0)
+            {
+                var rows = KeptRows(packs, strings, name, attr, false);
+                foreach (var kv in keys)
+                {
+                    var own = rows.SelectMany(l => l).Where(r => r.Id == kv.Key).Select(r => r.Text).ToList();
+                    if (own.All(t => !string.IsNullOrEmpty(t) && Placeholder.IsMatch(t))) onlyText++;
+                    else left.Add($"{name} {kv.Key} '{kv.Value}'");
+                }
+            }
+            checkedTables++;
+        }
+        TestContext.Out.WriteLine($"{variable} {language}: {checkedTables} tables, {entries} entries, {left.Count} placeholder keys with another text or an empty row for the id, {onlyText} that are the id's only text");
+        Assert.That(left, Is.Empty);
+        if (variable == "MS2_DATA") Assert.That(onlyText, Is.Zero, "the restored and raw KMS data have a real text for every placeholder key");
+        Assert.That(checkedTables, Is.GreaterThan(20));
+    }
+
+    [Test]
+    public void ABareKeyIsUntranslatedAndARealTextIsNot()
+    {
+        foreach (var t in new[] { "NPCTITLE_11004101_NAME", "ITEMNAME_13100227_NAME", "ACHIEVEDESCRIPTION_1_DESC" })
+            Assert.That(GameStrings.IsUntranslated(t), Is.True, t);
+        foreach (var t in new[] { "", "Carbona", "NPCTITLE_NAME", "NPCTITLE_11004101", "NPCTITLE_11004101_NAME Carbona", "npctitle_1_name", "NPC2_1_NAME", "HP_1_2_MAX" })
+            Assert.That(GameStrings.IsUntranslated(t), Is.False, t);
     }
 }

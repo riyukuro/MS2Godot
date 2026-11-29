@@ -112,7 +112,12 @@ public class MapNameFeatureTests
             foreach (var g in byId)
             {
                 // a row with no text is skipped too (stringtable.cpp:1102), except in the race name loader
-                bool on = g.Any(r => r.Available && (name.Equals("racename", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(r.Name)));
+                bool race = name.Equals("racename", StringComparison.OrdinalIgnoreCase);
+                bool on = g.Any(r => r.Available && (race || !string.IsNullOrEmpty(r.Name)));
+                // a bare placeholder key (NPCTITLE_11004101_NAME) is no text for an id whose row in another language is empty
+                if (on && !race && g.Any(r => r.Available && string.IsNullOrEmpty(r.Name))
+                    && g.Where(r => r.Available && !string.IsNullOrEmpty(r.Name)).All(r => System.Text.RegularExpressions.Regex.IsMatch(r.Name, "^[A-Z]+_[0-9]+_[A-Z]+$")))
+                    on = false;
                 Assert.That(table.ContainsKey(g.Key), Is.EqualTo(on), $"{name} {g.Key}");
                 if (!on) droppedIds++;
             }
