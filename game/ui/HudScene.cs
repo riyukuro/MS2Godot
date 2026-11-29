@@ -1692,7 +1692,7 @@ public partial class HudScene : Node, IUiStageHost
         epGauge?.FieldChanged();
         tombBar?.FieldChanged();
         ResetQuestNavigation();
-        MinimapDepthLayer(0);               // a held large map is let go with its field
+        MinimapDepthLayer(minimap?.Host.Controller.LoadLayer ?? 0);   // a held large map is let go with its field
         if (minimap != null) { minimap.Host.Unload(); minimap.GetParent()?.RemoveChild(minimap); minimap.QueueFree(); }
         minimap = null; minimapSide = null;
         slotField = null; slotFieldId = null;       // the quick slots' field facts (FieldData of the field)

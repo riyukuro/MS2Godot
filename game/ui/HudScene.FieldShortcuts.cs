@@ -57,8 +57,8 @@ public partial class HudScene
     /// </summary>
     void MinimapDepthLayer(int layer)
     {
-        // the layer whose visible the window follows: the held map's, else its own (m_2c)
-        if (minimap != null) minimap.DepthLayer = layer == Ms2.Ui.CommonDepth.PopupDialog ? layer : minimap.Host.Controller.LoadLayer;
+        // the layer whose visible the window follows: the held map's, or its own (m_2c, the layer the controller passes back)
+        if (minimap != null) minimap.DepthLayer = layer;
         if (minimapSlot?.GetParent() is not { } hud) return;
         if (layer == Ms2.Ui.CommonDepth.PopupDialog)
         {
