@@ -415,15 +415,10 @@ public partial class LauncherScene : Control
         GetTree().Quit(0);
     }
 
-    async Task Frames(int n)
-    {
-        for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-    }
+    // wall-clock waits (LiveWait): the counts are frames at 60 a second, whatever the frame rate is
+    Task Frames(int n) => LiveWait.Frames(GetTree(), n);
 
-    async Task Until(Func<bool> done, int maxFrames)
-    {
-        for (int i = 0; i < maxFrames && !done(); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-    }
+    Task Until(Func<bool> done, int maxFrames) => LiveWait.Until(GetTree(), done, maxFrames);
 
     void Shot(string file)
     {

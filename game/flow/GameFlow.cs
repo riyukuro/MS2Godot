@@ -800,8 +800,9 @@ public partial class GameFlow : Node
     // ---- scripted proof run ----------------------------------------------------------------------------------------
 
     Ui.HudScene Hud => GetTree().CurrentScene as Ui.HudScene;
-    async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
-    async Task Until(Func<bool> cond, int maxFrames = 3000) { for (int i = 0; i < maxFrames && !cond(); i++) await Frames(1); }
+    // wall-clock waits (LiveWait): the counts are frames at 60 a second, whatever the frame rate is (vsync off runs uncapped)
+    Task Frames(int n) => LiveWait.Frames(GetTree(), n);
+    Task Until(Func<bool> cond, int maxFrames = 3000) => LiveWait.Until(GetTree(), cond, maxFrames);
     void Shot(string name)
     {
         GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(shotDir, name));

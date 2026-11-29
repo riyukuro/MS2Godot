@@ -1899,12 +1899,11 @@ public partial class LiveSession : Node
         {
             var tree = (SceneTree)Engine.GetMainLoop();
             Ms2.Ui.FaceEmotion fe = null;
-            for (int k = 0; k < 600; k++)
+            await LiveWait.Until(tree, () =>
             {
                 fe = remote?.NpcFace(objectId);
-                if (fe == null || fe.Current != name || fe.Frame >= 0) break;
-                await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-            }
+                return fe == null || fe.Current != name || fe.Frame >= 0;
+            }, 600);
             if (fe == null || name.Length == 0) return;
             string target = fe.Group?.Find(name)?.Texture?.Target;
             var body = remote?.NpcBody(objectId);
@@ -3617,11 +3616,14 @@ public partial class LiveSession : Node
     {
         if (System.Environment.GetEnvironmentVariable("MS2_LIVE_AUTO") != "1") return;
         var tree = flow.GetTree();
-        async Task Frames(int n) { for (int i = 0; i < n; i++) await flow.ToSignal(tree, SceneTree.SignalName.ProcessFrame); }
-        async Task Until(Func<bool> c, int max = 6000) { for (int i = 0; i < max && !c(); i++) await Frames(1); }
+        // wall-clock waits (LiveWait): the counts are frames at 60 a second, whatever the frame rate is (vsync off runs uncapped)
+        Task Frames(int n) => LiveWait.Frames(tree, n);
+        Task Until(Func<bool> c, int max = 6000) => LiveWait.Until(tree, c, max);
         await Until(() => tree.CurrentScene?.SceneFilePath == GameFlow.LoginScene); await Frames(30);
         if (!GameFlow.PassportStart) UiBridge.Raise(UILoginDialogContract.Movie, UILoginDialogContract.ToHost.OnConnect);   // the ticket's start connects by itself
+        ulong lobbyMs = Time.GetTicksMsec(), lobbyFrames = Engine.GetProcessFrames();
         await Until(() => flow.Current == GameFlow.State.Lobby && tree.CurrentScene?.SceneFilePath == GameFlow.LobbyScene, 600); await Frames(30);
+        GD.Print($"live: the character list took {Time.GetTicksMsec() - lobbyMs} ms, {Engine.GetProcessFrames() - lobbyFrames} frames");
         if (flow.Current != GameFlow.State.Lobby) { GD.PushWarning("live: no character list"); tree.Quit(1); return; }
         string newName = System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE");   // create this character first (slice 6), then enter with it
         if (!string.IsNullOrEmpty(newName))
