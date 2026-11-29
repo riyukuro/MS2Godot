@@ -22,6 +22,18 @@ public static class UiSound
     /// <summary>Every request (name, arg) in order before it plays, for tests and the live check's log. Null: none kept.</summary>
     public static Action<string, string> Requested;
 
+    /// <summary>The id of the dialog whose open or close sound is being requested (null for every other request), for the
+    /// live check's log.</summary>
+    public static string Dialog { get; private set; }
+
+    /// <summary>A dialog's open or close sound (UIDialog's PlaySystemSound of m_c8 / m_d0), with the dialog named for the log.</summary>
+    internal static void PlayDialog(string name, string dialog)
+    {
+        Dialog = dialog;
+        try { Play(name); }
+        finally { Dialog = null; }
+    }
+
     /// <summary>
     /// PlaySystemSound(name, arg). An empty name sends nothing, as NotifySwfEntity::playSound skips it
     /// (notifyswfentity.cpp:67); the row lookup, the gender and job sound, the cool time and the category are the player's.

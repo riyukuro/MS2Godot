@@ -1104,7 +1104,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
 
     /// <summary>The live check's log of every UI sound request (<see cref="Ms2.Ui.UiSound.Requested"/>).</summary>
     static readonly Action<string, string> LogUiSound = (key, arg) =>
-        GD.Print(arg.Length == 0 ? $"audio: ui sound request {key}" : $"audio: ui sound request {key} ({arg})");
+        GD.Print($"audio: ui sound request {key}{(arg.Length == 0 ? "" : $" ({arg})")}{(Ms2.Ui.UiSound.Dialog is { } d ? $" from {d}" : "")}");
 
     /// <summary>The field's sound: bgm cue and parameters, ambient sound entities and, when a player is given, footsteps. Never throws.</summary>
     public static FieldAudio Start(Node parent, string dataDir, PackSet packs, string fieldName, FieldMap map, CharacterBody3D player = null, AnimationPlayer anim = null)

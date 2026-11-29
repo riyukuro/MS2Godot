@@ -109,7 +109,7 @@ public abstract class UiController
     /// shows on load (m_58), it is not always on and its sound is on.</summary>
     internal void PlayOpenSound()
     {
-        if (VisibleOnLoad && !AlwaysOn && PlaysDialogSound) UiSound.Play(OpenSound);
+        if (VisibleOnLoad && !AlwaysOn && PlaysDialogSound) UiSound.PlayDialog(OpenSound, Host?.Id);
     }
 
     bool closeAtOnce;
@@ -436,7 +436,7 @@ public abstract class UiController
             StopDrag();
             LayerPlace = 0;            // FUN_141924190 (:378): RemoveFromLayer(this, m_e0)
             Guide.GuideManager.Current?.QueueOccurrence(Guide.GuideOccurrence.Dialog, 0);   // FUN_141924190 (uidialog.cpp:380)
-            if (!AlwaysOn && PlaysDialogSound) UiSound.Play(CloseSound);                      // (:382) PlaySystemSound(m_d0, "")
+            if (!AlwaysOn && PlaysDialogSound) UiSound.PlayDialog(CloseSound, Host?.Id);                   // (:382) PlaySystemSound(m_d0, "")
         }
         if (!TweenEnabled || closeAtOnce)
         {
