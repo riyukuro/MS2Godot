@@ -219,6 +219,9 @@ public sealed class ItemBook {
     public event Action<long> Changed;
     public event Action<int, int, int> ErrorReceived;   // code, item id, value
     public event Action<long, int> NotifiedNew;
+    /// <summary>The item event hub's vfunc_1 (UIItemEventListener vfunc_2) after an item came into the bag: mode 0 Add
+    /// (scenestategame.cpp:2833), each item of mode 6 (:2880) and of mode 8 (FUN_141715860, :3060), whether or not AddItem took it.</summary>
+    public event Action<EquipItem> Added;
     /// <summary>Mode 0xa: the expand done (OnItemInventory's FUN_140d73bc0(0x2a2), <see cref="ItemInventoryAnswer.ExpandDone"/>).</summary>
     public event Action ExpandCompleted;
     /// <summary>Mode 0xc after SetExtraSlots, with the client tab: the open inventory dialog plays its expand effect.</summary>
@@ -226,9 +229,9 @@ public sealed class ItemBook {
 
     public void Apply(ItemMessage m) {
         switch (m) {
-            case ItemMessage.Add x: if (x.Item != null && TryAdd(x.Item) == 0) Changed?.Invoke(x.Item.Uid); break;
-            case ItemMessage.Load x: foreach (var i in x.Items) TryAdd(i); Changed?.Invoke(0); break;
-            case ItemMessage.LoadTab x: foreach (var i in x.Items) TryAdd(i); Changed?.Invoke(0); break;
+            case ItemMessage.Add x: if (x.Item != null) { bool added = TryAdd(x.Item) == 0; if (added) Changed?.Invoke(x.Item.Uid); Added?.Invoke(x.Item); } break;
+            case ItemMessage.Load x: foreach (var i in x.Items) { TryAdd(i); Added?.Invoke(i); } Changed?.Invoke(0); break;
+            case ItemMessage.LoadTab x: foreach (var i in x.Items) { TryAdd(i); Added?.Invoke(i); } Changed?.Invoke(0); break;
             case ItemMessage.Remove x: if (items.Remove(x.Uid)) Changed?.Invoke(x.Uid); break;
             case ItemMessage.Amount x: if (items.TryGetValue(x.Uid, out var a)) { a.Amount = Clamp(a.Id, x.Count); Changed?.Invoke(x.Uid); } break;
             case ItemMessage.Move x: {
