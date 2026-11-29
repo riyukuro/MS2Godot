@@ -137,7 +137,7 @@ public sealed partial class DropLayer : Node3D
         var visual = builder.Build(md, "DropItemNIF");
         float scale = look.Style.Scale;
         visual.Scale = new Vector3(scale, scale, scale);
-        if (!d.IsMeso) ApplyIcon(visual, iconPath(d.ItemId));
+        if (!d.IsMeso) ApplyIcon(visual, md, iconPath(d.ItemId));
         var root = new Node3D { Name = $"Drop{d.ObjectId}" };
         root.AddChild(visual);
         AddChild(root);
@@ -256,15 +256,28 @@ public sealed partial class DropLayer : Node3D
         return models[asset] = md;
     }
 
-    /// <summary>CDropItem::SetIconTexture (dropitem.cpp:386): the item's icon on the model's "Item_Icon:0" mesh.</summary>
-    void ApplyIcon(Node3D visual, string path)
+    /// <summary>CDropItem::SetIconTexture (dropitem.cpp:386): the item's icon on the model's "Item_Icon:0" mesh. That mesh hangs under an
+    /// NiBillboardNode in every drop model, so it keeps its camera-facing turn (drop_icon.gdshader) while the whole entity spins.</summary>
+    void ApplyIcon(Node3D visual, ModelData md, string path)
     {
         var mesh = Find(visual);
         if (mesh == null || string.IsNullOrEmpty(path)) return;
         var tex = Icon(path);
         if (tex == null) return;
-        mesh.MaterialOverride = new StandardMaterial3D { AlbedoTexture = tex, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor };
+        ApplyIconTexture(mesh, md, tex);
     }
+
+    /// <summary>The icon material on the "Item_Icon:0" mesh: drop_icon.gdshader with the mesh's billboard face mode and transform.</summary>
+    internal static void ApplyIconTexture(MeshInstance3D mesh, ModelData md, Texture2D tex)
+    {
+        var sm = new ShaderMaterial { Shader = IconShader ??= GD.Load<Shader>("res://shaders/drop_icon.gdshader") };
+        sm.SetShaderParameter(ShaderParam.DropIcon, tex);
+        if (mesh.HasMeta(ModelBuilder.MeshIndexMeta) && (int)mesh.GetMeta(ModelBuilder.MeshIndexMeta) is var at && at >= 0 && at < md.Meshes.Count)
+            ModelBuilder.SetBillboard(sm, md.Meshes[at]);
+        mesh.MaterialOverride = sm;
+    }
+
+    static Shader IconShader;
 
     static MeshInstance3D Find(Node n)
     {
