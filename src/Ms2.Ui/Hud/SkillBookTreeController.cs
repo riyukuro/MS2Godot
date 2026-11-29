@@ -399,11 +399,9 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
         }
     }
 
-    /// <summary>MyPC::GetRemainingSkillPoints @0x14152e970 (mypc.cpp:3965): the rank's points (level, sources, bonus) less the
-    /// book's used points, not below 0.</summary>
+    /// <summary>MyPC::GetRemainingSkillPoints (<see cref="SkillPoints.Remaining"/>) at the window's level and the book's used points.</summary>
     public int RemainingSkillPoints(int rank) =>
-        Math.Max(0, Points.RankTotal(rank) + JobSystem.GetLevelSkillPoint(Level, rank, Model.Tables.SkillPointLimitLevel1, Model.Tables.SkillPointLimitLevel2)
-            + Points.Extra - (Jobs?.GetUsedPoint(rank) ?? 0));
+        Points.Remaining(rank, Level, Jobs?.GetUsedPoint(rank) ?? 0, Model.Tables.SkillPointLimitLevel1, Model.Tables.SkillPointLimitLevel2);
 
     /// <summary>RefreshRemainPoint @0x140ecc030 (:1463): setRemainSkillPoint(the preview's remaining points, changed from the
     /// book's), and m_point's tooltip function (OnPointClick).</summary>

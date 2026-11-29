@@ -285,6 +285,10 @@ public sealed class SkillPoints
 
     /// <summary>DAT_143ab32f8[rank].</summary>
     public int RankTotal(int rank) => ByRank.GetValueOrDefault(rank);
+    /// <summary>MyPC::GetRemainingSkillPoints @0x14152e970 (mypc.cpp:3965): the rank's points (level, sources, bonus) less the
+    /// book's used points, not below 0.</summary>
+    public int Remaining(int rank, int level, int used, int limit1, int limit2) =>
+        Math.Max(0, RankTotal(rank) + JobSystem.GetLevelSkillPoint(level, rank, limit1, limit2) + Extra - used);
     /// <summary>DAT_143ab32e8[source][rank].</summary>
     public int Source(int source, int rank) => BySource.TryGetValue(source, out var g) ? g.GetValueOrDefault(rank) : 0;
 }
