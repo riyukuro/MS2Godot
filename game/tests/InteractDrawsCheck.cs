@@ -378,6 +378,17 @@ public partial class InteractDrawsCheck : Node
             if (second != null && !second.Root.IsQueuedForDeletion()) fails.Add($"{what}: the removed chest's actor is not freed");
             if (draws.SpawnedActors != before) fails.Add($"{what}: {draws.SpawnedActors} spawned actors after the remove, want {before}");
             if (draws.Box(again) != null) fails.Add($"{what}: the removed chest keeps its box");
+            // a re-add the objects take as the same name (they match names in any case) that draws nothing of its own still
+            // takes the old actor away
+            live.Apply(Add());
+            var drawnOne = draws.Actor(live.ByName(name));
+            var bare = Add();
+            bare.Name = name.ToUpperInvariant();
+            bare.Anim = "";
+            live.Apply(bare);
+            if (drawnOne != null && !drawnOne.Root.IsQueuedForDeletion()) fails.Add($"{what}: an add of the name in other case without an animation file leaves the old actor drawn");
+            if (draws.SpawnedActors != before) fails.Add($"{what}: {draws.SpawnedActors} spawned actors after the bare re-add, want {before}");
+            live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeRemove, Name = name });
         }
     }
 

@@ -38,8 +38,8 @@ namespace Ms2Godot.World;
 /// STILL-OPEN: a reactable model played as an effect, or one whose entity's own model is, has no reactable draw
 /// (FieldBuilder.InteractReactableDraws), so that object keeps its own model; how the client's BGTransparencyMgr element
 /// carries over a scene graph swap (here the fade is dropped and the next test fades the new model again); a
-/// spawned MS2InteractMesh (InteractObject mode 9 with "urn:gamebryo-scenegraph:" assets; no field event sends one) has no
-/// drawn entity here; EnableHighlight / DisableDynamicUpdate (the scene graph's update list) have no draw effect.
+/// spawned MS2InteractMesh (InteractObject mode 9 with "urn:gamebryo-scenegraph:" assets: the billboards the InstallBillBoard
+/// items place, 10 of the 12 such items; no field event sends one) has no drawn entity here; EnableHighlight / DisableDynamicUpdate (the scene graph's update list) have no draw effect.
 /// </summary>
 public sealed class FieldInteractDraws
 {
@@ -239,11 +239,14 @@ public sealed class FieldInteractDraws
     /// </summary>
     void Spawn(LiveInteractObject o)
     {
-        if (spawner == null || spawnParent == null || o.AssetType != 2 || string.IsNullOrEmpty(o.Anim)) return;
+        if (spawner == null || spawnParent == null) return;
+        // the old actor goes whatever the new add draws, matched as the objects' names are (OrdinalIgnoreCase): the model
+        // holds one object per name, so another listed under it is the one this add replaced
         LiveInteractObject replaced = null;
         foreach (var other in spawnedActors.Keys)
-            if (other != o && string.Equals(other.Name, o.Name, StringComparison.Ordinal)) { replaced = other; break; }
+            if (other != o && string.Equals(other.Name, o.Name, StringComparison.OrdinalIgnoreCase)) { replaced = other; break; }
         if (replaced != null) Remove(replaced);
+        if (o.AssetType != 2 || string.IsNullOrEmpty(o.Anim)) return;
         var raw = new XEntity { Id = o.Name, ModelName = "MS2InteractActor", Name = o.Name };
         raw.Props["KfmAsset"] = "urn:gamebryo-animation:" + o.Anim;
         raw.Props["InitialSequence"] = o.AssetA;
