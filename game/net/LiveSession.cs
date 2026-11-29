@@ -980,6 +980,16 @@ public partial class LiveSession : Node
     {
         if (game != null) Send(packet);
     }
+    /// <summary>CMesoMarketMan (mesomarketproductcli.cpp:181-585): the meso market's limits, counts, own listings and search
+    /// result from the MesoMarket packets (0x99, OnMesoMarket @0x140d6e490); live only. Its sends (MesoMarket 0x81) go out
+    /// while the game connection is up. The HUD sets the texts and the mesos.</summary>
+    public Ms2.Ui.MesoMarketBook MesoMarket => mesoMarket ??= new Ms2.Ui.MesoMarketBook { Send = SendMesoMarket };
+    Ms2.Ui.MesoMarketBook mesoMarket;
+    /// <summary>The meso market sends (MesoMarket 0x81).</summary>
+    public void SendMesoMarket(Ms2.Net.Wire.IOutPacket packet)
+    {
+        if (game != null) Send(packet);
+    }
     /// <summary>IsDialogClosed(0x4e49) == 0: the mail list is open (set by the HUD).</summary>
     public Func<bool> MailListOpen = () => false;
 
@@ -3148,6 +3158,23 @@ public partial class LiveSession : Node
                 var m = BlackMarketMessage.Read(p.Reader(), game.Profile);      // CBlackMarketMan::OnBlackMarket (networkservice.cpp:690, @0x140a20650)
                 BlackMarket.OnBlackMarket(m);
                 GD.Print($"live: black market mode {m.Mode} ({BlackMarket.OwnProducts.Count} own, {BlackMarket.SearchProducts.Count} found)");
+            }
+            else if (game.Is(p, Inbound.MesoMarket))
+            {
+                var r = p.Reader();
+                var m = MesoMarketMessage.Read(r, game.Profile);    // CMesoMarketMan::OnMesoMarket (networkservice.cpp:691, @0x140d6e490)
+                var book = MesoMarket;
+                book.OnMesoMarket(m);
+                string what = m switch
+                {
+                    MesoMarketMessage.Limits l => $"limits {l.Values}",
+                    MesoMarketMessage.Counts c => $"counts registered {c.RegisteredToday}, bought {c.BoughtThisMonth}",
+                    MesoMarketMessage.Result x => $"result {x.Code}",
+                    MesoMarketMessage.OwnRemoved x => $"own removed {x.Id} result {x.Code}",
+                    MesoMarketMessage.BuyResult x => $"buy {x.Id} result {x.Code}, bought {x.BoughtThisMonth}",
+                    _ => "",
+                };
+                GD.Print($"live: meso market mode {m.Mode} {what} ({book.OwnProducts.Count} own, {book.MarketProducts.Count} found), {r.Available} bytes left");
             }
             else if (game.Is(p, Inbound.Buddy))
             {

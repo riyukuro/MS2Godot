@@ -114,8 +114,15 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
         return true;
     }
 
-    /// <summary>vfunc_65 (@0x1418cf620) after the base open succeeds: SendBlackMarketMode1. STILL-OPEN: SendMesoMarket.</summary>
-    public void Opened() => Book.SendOwnList();
+    /// <summary>CMesoMarketMan, the meso pages' book; null when there is none (offline, tests).</summary>
+    public MesoMarketBook MesoBook { get; init; }
+
+    /// <summary>vfunc_65 (@0x1418cf620) after the base open succeeds: SendBlackMarketMode1, then SendMesoMarket.</summary>
+    public void Opened()
+    {
+        Book.SendOwnList();
+        MesoBook?.SendLoad();
+    }
 
     /// <summary>vfunc_72: dead while open → the dead notice and close.</summary>
     public void CheckDead()

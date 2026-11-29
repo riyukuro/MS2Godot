@@ -52,10 +52,23 @@ public partial class HudScene
         book.Box += Box;
         book.Sound += Sound;
         book.OpenDialog += Open;
+        var meso = live.MesoMarket;
+        meso.Common = t.Common;
+        meso.CommonKey = t.Common;
+        meso.Mesos = book.Mesos;
+        meso.BasePrice = () => t.MesoMarketBasePrice;
+        meso.ServerTime = () => live.ServerTime;
+        void LackMerat() => SmartPushNotices.ShowLackMeratAsk();
+        void LackToken() => SmartPushNotices.ShowLackMesoMarketTokenAsk();
+        meso.Notice += Notice;
+        meso.Box += Box;
+        meso.LackMeratAsk += LackMerat;
+        meso.LackTokenAsk += LackToken;
         unwatchBlackMarket = () =>
         {
             book.Notice -= Notice; book.ChatLine -= Chat; book.Box -= Box; book.Sound -= Sound; book.OpenDialog -= Open;
             book.Dialog = () => null;
+            meso.Notice -= Notice; meso.Box -= Box; meso.LackMeratAsk -= LackMerat; meso.LackTokenAsk -= LackToken;
             blackMarketWatched = false;
         };
     }
@@ -87,6 +100,7 @@ public partial class HudScene
         {
             var c = new BlackMarketDialogController(live.BlackMarket)
             {
+                MesoBook = live.MesoMarket,
                 Table = t.BlackMarket,
                 ServerTime = () => live.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 OwnAccountId = () => Ms2Godot.Flow.Session.Chosen?.User?.AccountId ?? 0,
