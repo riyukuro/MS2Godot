@@ -8,6 +8,7 @@ using Ms2.Formats.Pack;
 //   As3Run run <movie> [--frames N] [--trace] [--tree]   one movie: errors, missing APIs, display tree
 //   As3Run drive [--frames N] [--after N] [--max-objects N] [--out FILE] [--only SUBSTR]  every movie driven by input: pointer, text, keys
 //   As3Run scan [--frames N] [--out FILE] [--only SUBSTR] every movie: construct the document class, run N frames, coverage report
+//   As3Run disabled [--frames N] [--out FILE] [--only SUBSTR] [--controllers]  every movie: does a click reach an object after enabled=false?
 string data = Environment.GetEnvironmentVariable("MS2_DATA");
 bool hostMode = true, controllers = false; int frames = 60, after = 30, maxObjects = 200; bool trace = false, tree = false; string outFile = null, only = null;
 var pos = new List<string>();
@@ -504,6 +505,96 @@ switch (pos[0])
         Console.WriteLine(rep.ToString().Split('\n').Take(70).Aggregate(new StringBuilder(), (b, l) => b.AppendLine(l)));
         return 0;
     }
+    case "disabled":
+    {
+        // Every on-stage object whose class has an AS `enabled` setter and a click listener. A button the movie opened disabled
+        // is clicked as it is first; then enabled=true and a real click at its centre (does the pointer reach it at all?), then
+        // enabled=false through its own setter and the same click again. When the object is then mouse-disabled with mouse
+        // children off (the CLIK setters), the client's GetTopMostMouseEntity (sfr_gfx_06d.cpp:371-380) gives the hit to the
+        // parent, so no click may reach the object: one that does is a leak. Kinds are the class that defines the setter.
+        var keys = byKey.Keys.Where(k => only == null || k.Contains(only)).OrderBy(k => k).ToList();
+        var kinds = new Dictionary<string, DisabledKind>();
+        var leaks = new StringBuilder(); var keepRows = new StringBuilder(); var covRows = new StringBuilder();
+        int ran = 0, tested = 0;
+        var sw = Stopwatch.StartNew();
+        string SetterOwner(AsClass c)
+        {
+            var s = c?.InstanceTraits?.FindPublic("enabled")?.Setter;
+            if (s == null) return null;
+            var owner = c;
+            for (var a = c.Super; a != null && ReferenceEquals(a.InstanceTraits?.FindPublic("enabled")?.Setter, s); a = a.Super) owner = a;
+            return owner.IsNative || s is NativeMethod ? null : owner.Name;
+        }
+        foreach (var k in keys)
+        {
+            ran++;
+            Runtime rt; Player p; bool ok;
+            try { (rt, p, ok) = RunMovie(k, null); }
+            catch (Exception) { continue; }
+            if (!ok) continue;
+            p.StageW = 1280; p.StageH = 720;
+            int ext = 0; var prevExt = p.External;
+            p.External = (n, a) => { ext++; return prevExt?.Invoke(n, a); };
+            var objs = new List<(AsInteractiveObject O, string Kind)>();
+            void Collect(AsDisplayObject o)
+            {
+                if (o is AsInteractiveObject io && io is not AsStage && o.IsVisible && o.OnStage && io.hasEventListener("click") && SetterOwner(io.Class) is { } kind) objs.Add((io, kind));
+                if (o is AsContainer c) foreach (var ch in c.Children) Collect(ch);
+            }
+            Collect(p.Stage);
+            foreach (var (o, kind) in objs)
+            {
+                if (!o.OnStage || !o.IsVisible) continue;
+                var b = o.GetBounds(null);
+                if (b.IsEmpty) continue;
+                double cx = b.X + b.W / 2, cy = b.Y + b.H / 2;
+                if (cx < 0 || cy < 0 || cx >= p.StageW || cy >= p.StageH) continue;
+                tested++;
+                if (!kinds.TryGetValue(kind, out var v)) kinds[kind] = v = new DisabledKind();
+                v.Movies.Add(k); v.Objects++;
+                int clicks = 0;
+                var counter = new AsPlainFunction(rt, new NativeMethod("census", (s, a) => { clicks++; return Rt.Undef; }));
+                o.addEventListener("click", counter);
+                void Click() { clicks = 0; rt.Guard("census click", () => { p.MouseMove(cx, cy); p.MouseButton(true); p.MouseButton(false); }); for (int f = 0; f < 3; f++) p.Tick(); p.MouseMove(-100, -100); p.Tick(); }
+                void SetEnabled(bool on) { rt.Guard("census enabled", () => rt.SetProperty(o, Name.Public("enabled"), on ? Rt.True : Rt.False)); for (int f = 0; f < 3; f++) p.Tick(); }
+                string where = $"{k}\t{o.Class.Name}\t{o.InstanceName}\t{o.Parent?.InstanceName}";
+                // a click on the object while disabled: blocked or leaked when the setter turned the mouse off, else the class keeps it
+                void Disabled(string when)
+                {
+                    bool blocks = !o.mouseEnabled && o is AsContainer oc && !oc.mouseChildren;
+                    int e0 = ext;
+                    Click();
+                    if (blocks) { if (clicks > 0) { v.Leaked++; leaks.AppendLine($"LEAK\t{kind}\t{when}\t{where}\tclicks={clicks}\text={ext - e0}"); } else v.Blocked++; }
+                    else { v.KeepsMouse++; if (ext > e0) v.KeepsMouseExt++; keepRows.AppendLine($"KEEPS\t{kind}\t{when}\t{where}\tmouseEnabled={o.mouseEnabled}\tclicks={clicks}\text={ext - e0}"); }
+                }
+                bool atOpen = Rt.ToBoolean(rt.GetProperty(o, Name.Public("enabled")));
+                if (!atOpen) { v.DisabledAtOpen++; Disabled("at-open"); SetEnabled(true); }
+                Click();
+                if (clicks == 0)
+                {
+                    // why the pointer does not reach it while enabled: the hit chain (* = the object, !me mouse-disabled, !mc no mouse children)
+                    var chain = new StringBuilder();
+                    for (AsDisplayObject a = p.TopMost(cx, cy, true); a != null && a is not AsStage; a = a.Parent)
+                        chain.Append($"{(ReferenceEquals(a, o) ? "*" : "")}{a.InstanceName ?? a.Class.LocalName}{(a is AsInteractiveObject ia ? (ia.mouseEnabled ? "" : "!me") : "")}{(a is AsContainer ac && !ac.mouseChildren ? "!mc" : "")}<");
+                    covRows.AppendLine($"NOTREACHED\t{kind}\t{where}\thit={chain}");
+                    v.NotReached++;
+                }
+                else { SetEnabled(false); Disabled("set-false"); }
+                o.removeEventListener("click", counter);
+                SetEnabled(atOpen);
+            }
+            Console.Error.Write($"\r{ran}/{keys.Count} {sw.Elapsed.TotalSeconds:0}s   ");
+        }
+        var rep = new StringBuilder();
+        rep.AppendLine($"movies {ran}, objects tested {tested}, kinds {kinds.Count}, leaks {kinds.Values.Sum(v => v.Leaked)}, {sw.Elapsed.TotalSeconds:0}s");
+        rep.AppendLine("kind\tmovies\tobjects\tdisabled-at-open\tnot-reached-when-enabled\tdisabled-clicks-blocked\tleaked\tsetter-keeps-mouse\tkeeps-mouse-with-external-call");
+        foreach (var (kd, v) in kinds.OrderByDescending(x => x.Value.Objects)) rep.AppendLine($"{kd}\t{v.Movies.Count}\t{v.Objects}\t{v.DisabledAtOpen}\t{v.NotReached}\t{v.Blocked}\t{v.Leaked}\t{v.KeepsMouse}\t{v.KeepsMouseExt}");
+        rep.AppendLine(); rep.Append(leaks); rep.AppendLine(); rep.Append(keepRows); rep.AppendLine(); rep.Append(covRows);
+        if (outFile != null) File.WriteAllText(outFile, rep.ToString());
+        Console.Error.WriteLine();
+        Console.WriteLine(rep.ToString().Split('\n').Take(60).Aggregate(new StringBuilder(), (sb2, l) => sb2.AppendLine(l)));
+        return 0;
+    }
     case "scan":
     {
         var keys = byKey.Keys.Where(k => only == null || k.Contains(only)).OrderBy(k => k).ToList();
@@ -595,4 +686,11 @@ static string Trunc(string s) => s.Length > 40 ? s[..40] + "…" : s.Replace("\r
 static class Ext
 {
     public static HashSet<string> GetOrAdd(this Dictionary<string, HashSet<string>> d, string k) { if (!d.TryGetValue(k, out var s)) d[k] = s = new(); return s; }
+}
+
+/// <summary>One row of the `disabled` census: objects of a kind (the class defining the enabled setter) and what a click did.</summary>
+sealed class DisabledKind
+{
+    public readonly HashSet<string> Movies = new();
+    public int Objects, DisabledAtOpen, NotReached, Blocked, Leaked, KeepsMouse, KeepsMouseExt;
 }
