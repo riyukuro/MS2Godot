@@ -29,8 +29,8 @@ public sealed record SkillCancelledEvent(double Time, int ActorId, long CastUid)
 /// <summary>OnSkillSync (0x3E, scenestategame.cpp:3361): an actor's cast started or updated (<see cref="ActorCast.Sync"/>).</summary>
 public sealed record SkillSyncedEvent(double Time, SkillSync Sync) : ReplayEvent(Time);
 public sealed record SkillDamageEvent(double Time, SkillDamage Damage) : ReplayEvent(Time);
-/// <summary>An npc's health from a Stat packet: current and maximum.</summary>
-public sealed record NpcHpEvent(double Time, int ObjectId, long Current, long Max) : ReplayEvent(Time);
+/// <summary>An npc's HP stat (OnStat, CNpc::vfunc_90): the current, the total max and the base max (FUN_141670a30(4)).</summary>
+public sealed record NpcHpEvent(double Time, int ObjectId, long Current, long Max, long Base = 0) : ReplayEvent(Time);
 /// <summary>A player's stat list (OnStat for a PC, scenestategame.cpp:9424): the health pair (4) is the head bar's.</summary>
 public sealed record UserStatEvent(double Time, PcStat Stat) : ReplayEvent(Time);
 /// <summary>OnUserBattle (0x2F): a player's battle stance, SetEmotion's byte (1 in battle, 0 out).</summary>
@@ -205,7 +205,7 @@ public sealed class FieldTracker {
                 lock (gate) { isNpc = npcs.ContainsKey(id); isPc = !isNpc && actors.ContainsKey(id); }
                 if (isNpc) {
                     var st = NpcStat.Read(p.Reader());
-                    if (st.IsHealth) Events.Enqueue(new NpcHpEvent(Time, id, st.Current, st.Max));
+                    if (st.IsHealth) Events.Enqueue(new NpcHpEvent(Time, id, st.Current, st.Max, st.Values[1]));
                 } else if (isPc) {
                     try { Events.Enqueue(new UserStatEvent(Time, PcStat.Read(p.Reader()))); } catch { StatDrops++; }
                 }

@@ -168,6 +168,8 @@ public sealed class NpcRow
     public bool AlwaysDisplayHpBar => HasTag("always_display_hp_bar");
     /// <summary>A property tag, matched as the client's tag parser does (CompareNoCase).</summary>
     public bool HasTag(string tag) => PropertyTags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Property tag 4: the target HP bar comes up at spawn and has no timer (UIUpperHpBar's boss form).</summary>
+    public bool AlwaysDisplayUpperHpBar => HasTag("always_display_upper_hp_bar");
     /// <summary>Property tag 3: the target frame shows "?" for the level.</summary>
     public bool HideHpBarLevel => HasTag("hide_hpbar_level");
     /// <summary>CNpc::vfunc_79, the level on the target frame: 0 (shown as "?") with <see cref="HideHpBarLevel"/>, else the level.</summary>
