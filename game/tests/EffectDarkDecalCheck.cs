@@ -19,8 +19,14 @@ namespace Ms2Godot.Tests;
 /// gold noise ring. Per effect the drawn materials with has_dark / has_decal are counted against the blocks whose map
 /// texture loads (the _HO technique blocks draw their own shader and are left out; a master particle's meshes are drawn as
 /// clones and only counted), and at least 10 cast effects with such a map must be found. The steps of the first effect
-/// whose uv controllers move a dark or decal map allocate 0 B. Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0
-/// when all hold, else 1.
+/// whose uv controllers move a dark or decal map allocate 0 B.
+/// The flip controllers replace the texture of the map their "Texture Slot" names (NiFlipController::UpdateValue,
+/// NiFlipController.cpp:167-210; FlipAnim.Slot): per kind and map key the flips routed to that map's shader parameter
+/// (EffectInstance.DrawnControllers) are counted against the flips on a map the effect shaders draw with a loading texture,
+/// and the flips on a map they do not draw are listed. The texture transform controllers on a particle system's maps run
+/// (NiTextureTransformController::SetInternalMap, NiTextureTransformController.inl:37-62): the systems with one on a drawn
+/// map are counted, and the steps of the first effect with a decal flipbook and of the first with a running particle uv
+/// controller allocate 0 B. Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class EffectDarkDecalCheck : Node3D
 {
@@ -34,7 +40,10 @@ public partial class EffectDarkDecalCheck : Node3D
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
         var builder = new ModelBuilder(spec, packs) { TextureArchives = new[] { ModelBuilder.TextureArchive, Archive } };
         int effects = 0;
-        string stepped = null;
+        string stepped = null, flipStepped = null, uvStepped = null;
+        int partUv = 0;
+        var flipTotal = new SortedDictionary<string, (int want, int got)>(StringComparer.Ordinal);
+        var notDrawn = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var total = new SortedDictionary<string, (int want, int got)>(StringComparer.Ordinal);
         var masters = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var casts = packs.List(Archive)
@@ -48,6 +57,13 @@ public partial class EffectDarkDecalCheck : Node3D
         }
         foreach (var (k, v) in total) GD.Print($"effect dark decal: {k}: blocks {v.want}, drawn {v.got}");
         foreach (var (k, v) in masters) GD.Print($"effect dark decal: {k} (drawn as clones): blocks {v}");
+        foreach (var (k, v) in flipTotal) GD.Print($"effect dark decal: flip {k}: on a drawn map {v.want}, routed {v.got}");
+        foreach (var (k, v) in notDrawn) GD.Print($"effect dark decal: flip {k}: on a map the shaders do not draw: {v}");
+        GD.Print($"effect dark decal: particle systems with a running uv controller: {partUv}");
+        if (!flipTotal.TryGetValue("mesh decal0", out var fd) || fd.got == 0) fails.Add("no decal flipbook routed");
+        if (partUv == 0) fails.Add("no particle system with a running uv controller");
+        if (flipStepped == null) fails.Add("no cast effect with a decal flipbook stepped");
+        if (uvStepped == null) fails.Add("no cast effect with a particle uv controller stepped");
         GD.Print($"effect dark decal: {casts.Count} cast effects, {effects} with a dark or decal map");
         if (effects < 10) fails.Add($"only {effects} cast effects with a dark or decal map");
         if (stepped == null) fails.Add("no cast effect with a uv controller on a dark or decal map");
@@ -75,8 +91,25 @@ public partial class EffectDarkDecalCheck : Node3D
             }
             foreach (var d in sc.Systems)
                 if (d.Emitters.Count > 0 && d.Material?.Mesh != null) { Want("system", d.Material, "dark", "dark"); Want("system", d.Material, "decal0", "decal"); }
-            if (want.Count == 0) return;
-            effects++;
+            // the flips the effect shaders draw: their map's texture loads (a system's base map is its texture) and the shader
+            // has the map (EffectInstance.FlipParam); a master particle's are drawn on its clones and left out
+            var flipWant = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            void FlipWant(EffectMesh em, string kind, string baseFile)
+            {
+                foreach (var f in em.Flips)
+                {
+                    string k = $"{(em.Ho != null ? "ho " : "")}{kind} {f.Slot}";
+                    string file = f.Slot == "base" && baseFile != null ? baseFile : em.Mesh.Maps[f.Slot].File;
+                    if (!FlipDrawn(em, f.Slot)) notDrawn[k] = notDrawn.GetValueOrDefault(k) + 1;
+                    else if (file != null && builder.Texture(file) != null) flipWant[k] = flipWant.GetValueOrDefault(k) + 1;
+                }
+            }
+            foreach (var em in sc.Meshes) if (!em.Master) FlipWant(em, "mesh", null);
+            foreach (var d in sc.Systems)
+                if (d.Emitters.Count > 0 && !d.MeshParticles && d.Material?.Mesh != null) FlipWant(d.Material, "system", d.Texture);
+            bool flipsOrUv = flipWant.Count > 0 || sc.Systems.Any(d => d.Material?.Uv.Count > 0);
+            if (want.Count == 0 && !flipsOrUv) return;
+            if (want.Count > 0) effects++;
             foreach (var k in want.Keys.Where(k => k.StartsWith("master ", StringComparison.Ordinal)).ToList())
             {
                 masters[k] = masters.GetValueOrDefault(k) + want[k];
@@ -106,19 +139,52 @@ public partial class EffectDarkDecalCheck : Node3D
                 var t = total.GetValueOrDefault(k);
                 total[k] = (t.want + want.GetValueOrDefault(k), t.got + got.GetValueOrDefault(k));
             }
+            var (drawnFlips, uvRunning) = fx.DrawnControllers();
+            partUv += uvRunning;
+            var flipGot = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (kind, slot, drawn) in drawnFlips)
+                if (drawn) flipGot[$"{kind} {slot}"] = flipGot.GetValueOrDefault($"{kind} {slot}") + 1;
+            foreach (var k in flipWant.Keys.Union(flipGot.Keys))
+            {
+                var t = flipTotal.GetValueOrDefault(k);
+                flipTotal[k] = (t.want + flipWant.GetValueOrDefault(k), t.got + flipGot.GetValueOrDefault(k));
+            }
+            string ShowF(SortedDictionary<string, int> c) => string.Join(", ", c.Select(x => $"{x.Key} {x.Value}"));
+            if (ShowF(flipGot) != ShowF(flipWant)) fails.Add($"{nif}: flips routed {ShowF(flipGot)}; on drawn maps {ShowF(flipWant)}");
+            // the steps of the first effect with a routed decal flipbook (StepFlips) and of the first with a running particle
+            // uv controller (AnimateUv on a system's material) allocate nothing
+            if (flipStepped == null && flipGot.ContainsKey("mesh decal0")) { flipStepped = nif; Steps(fx, nif, "decal flipbook"); }
+            if (uvStepped == null && uvRunning > 0) { uvStepped = nif; Steps(fx, nif, "particle uv controller"); }
             // the steps of the first effect whose uv controllers move a dark or decal map (AnimateUv, SetRows) allocate nothing
             if (stepped == null && sc.Meshes.Any(em => !em.Master && em.Ho == null && em.Uv.Any(u => u.Slot is "dark" or "decal0")))
             {
                 stepped = nif;
-                for (int i = 0; i < 10; i++) fx._Process(0.02);
-                long bytes = CheckAlloc.Least(() => { for (int i = 0; i < 50; i++) fx._Process(0.02); });
-                GD.Print($"effect dark decal: {nif}: 50 steps allocated {bytes} B");
-                if (bytes != 0) fails.Add($"{nif}: 50 steps allocated {bytes} B");
+                Steps(fx, nif, "dark or decal uv controller");
             }
             string Show(SortedDictionary<string, int> c) => string.Join(", ", c.Select(x => $"{x.Key} {x.Value}"));
             if (Show(got) != Show(want)) fails.Add($"{nif}: drawn {Show(got)}; the blocks want {Show(want)}");
             fx.QueueFree();
         }
+
+        void Steps(EffectInstance fx, string nif, string what)
+        {
+            for (int i = 0; i < 10; i++) fx._Process(0.02);
+            long bytes = CheckAlloc.Least(() => { for (int i = 0; i < 50; i++) fx._Process(0.02); });
+            GD.Print($"effect dark decal: {nif} ({what}): 50 steps allocated {bytes} B");
+            if (bytes != 0) fails.Add($"{nif} ({what}): 50 steps allocated {bytes} B");
+        }
+    }
+
+    /// <summary>The effect shaders draw the map key (EffectInstance.FlipParam, given its texture): the base, glow, detail,
+    /// dark and decal maps of the standard mesh and quad shaders; an _HO technique's base, detail, normal (not the dissolve
+    /// form), gloss (the dissolve form) and glow (the glow form).</summary>
+    static bool FlipDrawn(EffectMesh em, string slot)
+    {
+        var maps = em.Mesh.Maps;
+        bool isBase = slot == "base" || !maps.ContainsKey("base") && slot.StartsWith("shader", StringComparison.Ordinal) && maps[slot].ShaderIndex == 0;
+        if (isBase) return true;
+        if (em.Ho != null) return slot == "detail" || slot == "normal" && !em.Ho.Dissolve || slot == "gloss" && em.Ho.Dissolve || slot == "glow" && em.Ho.Glow;
+        return slot is "glow" or "detail" or "dark" or "decal0";
     }
 
     static bool On(ShaderMaterial mat, StringName p)

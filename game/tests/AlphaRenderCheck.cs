@@ -497,6 +497,26 @@ public partial class AlphaRenderCheck : Node
             Effect("fx_flip_decal", Rgb(1f, 0.25f, 0.5f, "effect decal map flipped to its red frame over the base"), q, 1f,
                 setup: em => em.Flips.Add(new FlipAnim { Slot = "decal0", Sources = new[] { "solid_decal.dds", "solid_decal_red.dds" }, Curve = _ => 1, Ctl = new TimeCtl() }));
         }
+        // A texture transform controller on a particle system's map moves it as on a mesh (NiTextureTransformController::
+        // SetInternalMap, NiTextureTransformController.inl:37-62: the property's map at its slot, whatever geometry owns it).
+        // The dark map's four columns are white, green-ish (0.5, 1, 0.5), green-ish, white, point-sampled and wrapped: the
+        // quad's centre reads the middle columns (base x dark = (0.5, 0.5, 0.5)); a u offset of 0.5 moves the white columns
+        // there (base (1, 0.5, 1) alone).
+        {
+            var cols = Image.CreateEmpty(4, 1, false, Image.Format.Rgba8);
+            cols.Fill(Colors.White);
+            cols.SetPixel(1, 0, new Color(0.5f, 1, 0.5f)); cols.SetPixel(2, 0, new Color(0.5f, 1, 0.5f));
+            cache["cols_dark.dds"] = ImageTexture.CreateFromImage(cols);
+            var q = Quad("q", 0);
+            q.Uvs = new float[] { 0, 0, 1, 0, 1, 1, 0, 1 };
+            q.Textures["base"] = "solid_base.dds"; q.Maps["base"] = new TexMap { File = "solid_base.dds", Filter = 1, Clamp = 3 };
+            q.Textures["dark"] = "cols_dark.dds"; q.Maps["dark"] = new TexMap { File = "cols_dark.dds", Filter = 0, Clamp = 3 };
+            Particle("fx_part_uv_dark", Rgb(1f, 0.5f, 1f, "particle dark map moved by its uv controller"), q, 1f, setup: d =>
+            {
+                d.Texture = "solid_base.dds";
+                d.Material.Uv.Add(new UvOp { Operation = 0, Slot = "dark", Curve = _ => 0.5, Ctl = new TimeCtl() });
+            });
+        }
 
         // MS2AlphaBoostMaterial (rgb *= opacity where it is above 1, HandleMS2FinalPixelOutputs ms2standardmaterial.cpp:774-790)
         // into the client's A8R8G8B8 scene target (CreateRenderTargetSurface @0x1416a3cd0): the boosted output saturates

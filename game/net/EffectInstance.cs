@@ -810,7 +810,7 @@ void fragment() {
             // the base and detail maps' transforms and clamp modes (ParticleSystemDef.Material's Maps; ReadSystem)
             var pm = d.Material.Mesh;
             var baseMap = pm.Maps.GetValueOrDefault("base") ?? pm.Maps.Values.Where(x => x.ShaderIndex >= 0 && x.File == d.Texture).OrderBy(x => x.ShaderIndex).FirstOrDefault();
-            // the base map's Maps key, for the flip controllers naming it (FlipParam)
+            // the base map's Maps key, for the uv and flip controllers naming it (AnimateUv, FlipParam)
             string baseKey = pm.Maps.ContainsKey("base") ? "base" : baseMap != null ? pm.Maps.First(kv => kv.Value == baseMap).Key : "base";
             if (ho != null)
             {
@@ -850,7 +850,6 @@ void fragment() {
                 // colour over a dark texture still shows the emissive.
                 // SoftParticlesManager::RegisterModel takes only objects whose material is already SoftParticlesMaterial
                 // (softparticlesmanager.cpp:133-162); three systems name it. STILL-OPEN: their soft-depth opacity is not drawn.
-                // STILL-OPEN: the texture transform controllers on a system's maps are not either.
                 ps.Shading = new MeshState { Def = d.Material, Mat = mat, Base = tex, BaseKey = baseKey, BaseMap = baseMap, GlowMap = glowMap, DetailMap = detailMap, DarkMap = darkMap, DecalMap = decalMap };
                 SetRows(ps.Shading, baseMap?.Transform, 0, true);
                 SetRows(ps.Shading, glowMap?.Transform, 1, true);
@@ -867,8 +866,13 @@ void fragment() {
                 Shade(ps.Shading, 0, true);
                 mat.SetShaderParameter(FxParam.Alpha, ps.Shading.LastAlpha = (float)d.Material.Opacity(0));
             }
-            // the system's flipbooks run as a mesh's (StepFlips; Advance)
-            SetupFlips(ps.Shading);
+            // the texture transform controllers on the system's maps (NiTextureTransformController::SetInternalMap takes the
+            // property's map or shader map at its slot, NiTextureTransformController.inl:37-62, whatever geometry owns the
+            // property) and its flipbooks run as a mesh's (AnimateUv, StepFlips; Advance)
+            var sh = ps.Shading;
+            sh.BaseT = new TexTransform(); sh.GlowT = new TexTransform(); sh.DetailT = new TexTransform(); sh.NormalT = new TexTransform();
+            sh.DarkT = new TexTransform(); sh.DecalT = new TexTransform();
+            SetupFlips(sh);
             // The quad's corners sit at +-(right +- up) times the particle size (initial size times the size multiplier):
             // NiPSFacingQuadGeneratorKernel.cpp:127-131, NiPSAlignedQuadGeneratorKernelFF.cpp:145-169. So the quad is 2 x 2
             // and the per-particle basis carries the size (and for aligned quads the speed scale and pivot, AlignedQuad).
@@ -1078,6 +1082,34 @@ void fragment() {
             if (f.Twin) ms.Glow?.SetShaderParameter(f.Param, f.V[idx]);
         }
     }
+
+    /// <summary>For checks: each flipbook controller of the drawn meshes and particle systems by kind ("mesh", "ho mesh",
+    /// "system", "ho system") and map key, and whether it is drawn (routed to its map's shader parameter); and the particle
+    /// systems whose uv controllers run (a standard or _HO quad material with a uv controller on a drawn map).</summary>
+    public (List<(string Kind, string Slot, bool Drawn)> Flips, int PartUv) DrawnControllers()
+    {
+        var res = new List<(string, string, bool)>();
+        void Add(MeshState ms, string kind)
+        {
+            foreach (var f in ms.Def.Flips)
+                res.Add(((ms.Ho != null ? "ho " : "") + kind, f.Slot, ms.Flips != null && Array.Exists(ms.Flips, x => x.Def == f)));
+        }
+        foreach (var ms in meshes) Add(ms, "mesh");
+        int uv = 0;
+        foreach (var ps in systems)
+        {
+            if (ps.Shading == null) continue;
+            Add(ps.Shading, "system");
+            if (ps.Shading.Def.Uv.Exists(op => UvDrawn(ps.Shading, op.Slot))) uv++;
+        }
+        return (res, uv);
+    }
+
+    static bool UvDrawn(MeshState ms, string slot) => slot == ms.BaseKey ? ms.BaseMap != null : slot switch
+    {
+        "glow" => ms.GlowMap != null, "detail" => ms.DetailMap != null, "normal" => ms.NormalMap != null,
+        "dark" => ms.DarkMap != null, "decal0" => ms.DecalMap != null, _ => false,
+    };
 
     /// <summary>A mesh's colour terms at effect time t (EffectMesh.Shade) as the tint (the emissive), mat_diffuse and
     /// mat_ambient parameters, each set only when it changed (always when force). The lights they take are the shader's
@@ -1476,6 +1508,7 @@ void fragment() {
                     if (sm.Def.Colors.Count > 0) Shade(sm, t, false);
                     if (sm.Def.Alpha != null) { float a = (float)sm.Def.Opacity(t); if (a != sm.LastAlpha) sm.Mat.SetShaderParameter(FxParam.Alpha, sm.LastAlpha = a); }
                 }
+                if (sm.Def.Uv.Count > 0) AnimateUv(sm, t, false);
                 if (sm.Flips != null) StepFlips(sm, t);
             }
             // NiPSResetOnLoopCtlr::Update (NiPSResetOnLoopCtlr.cpp:29-50): when its scaled time goes back (the loop wrapped)
