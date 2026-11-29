@@ -47,6 +47,10 @@ public class LoadLayerTests
         (typeof(MouseCursorController), -1),                                // its own movie (gfxmanager.cpp:1151)
         (typeof(TooltipController), -1),                                    // its own movie (gfxmanager.cpp:1133)
         (typeof(InventoryController), CommonDepth.Dialog),                  // a UIDialog (uidialog.cpp:202)
+        (typeof(CommunityPopupController), CommonDepth.Damage),             // a UIHeadUpDisplay (uiheadupdisplay.cpp:33)
+        (typeof(ChangeJobEffectController), CommonDepth.Dialog),            // a UIDialog with no window frame (uidialog.cpp:202)
+        (typeof(SceneLoginController), CommonDepth.Default),                // the UISwfEntity ctor's m_2c (uiswfentity.cpp:39)
+        (typeof(CharacterListController), CommonDepth.Default),
     };
 
     [Test]

@@ -164,13 +164,13 @@ public abstract class UiController
     /// <summary>
     /// m_2c, the CommonDepth layer the movie is loaded into (UISwfEntity::LoadSwfPath passes it to LoadSwf, uiswfentity.cpp:226;
     /// msLoader.loadSwf adds the loader to it). The UIDialog ctor sets <see cref="CommonDepth.Dialog"/> (uidialog.cpp:202) and
-    /// the UIHeadUpDisplay ctor <see cref="CommonDepth.Damage"/> (uiheadupdisplay.cpp:33); an entity whose ctor or load sets
-    /// another overrides this. -1: a movie of its own, in no layer of main.gfx (the tooltip and mouse cursor movies).
+    /// the UIHeadUpDisplay ctor <see cref="CommonDepth.Damage"/> (uiheadupdisplay.cpp:33), so those override this; the UISwfEntity ctor
+    /// leaves <see cref="CommonDepth.Default"/> (uiswfentity.cpp:39) for any other entity, as does one whose ctor or load sets another. -1: a movie of its own, in no layer of main.gfx (the tooltip and mouse cursor movies).
     /// The movie is drawn only while its layer is visible (<see cref="MovieLayers"/>; the host binds it). Only a dialog's
     /// movie is put into its layer's sprite here (<see cref="UiHost"/>); STILL-OPEN: the other entities' movies stay on
     /// their own stage, so their draw order among the layers is not the layer's.
     /// </summary>
-    public virtual int LoadLayer => IsDialog ? CommonDepth.Dialog : CommonDepth.Damage;
+    public virtual int LoadLayer => IsDialog ? CommonDepth.Dialog : CommonDepth.Default;
 
     static long layerClock;
 

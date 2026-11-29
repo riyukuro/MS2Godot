@@ -17,6 +17,7 @@ public sealed class CommunityPopupController : UiController
     protected override string EntityMethod => "";
     const string EntityClass = "scaleform.ms2.entity.CommunityPopup";
     protected override bool IsDialog => false;              // a UIHeadUpDisplay
+    public override int LoadLayer => CommonDepth.Damage;    // m_2c = 8 in the UIHeadUpDisplay ctor (uiheadupdisplay.cpp:33)
     public override string TypeName => "CommunityPopup";    // GetTypeName (@0x140be9b90)
     public const int UiId = 0x4f5c;
 

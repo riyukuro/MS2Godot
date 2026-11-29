@@ -12,6 +12,7 @@ public sealed class ChangeJobEffectController : UiController
     public override string Movie => "uichangejobeffect";
     protected override string EntityMethod => "alignment";
     protected override bool IsDialog => false;
+    public override int LoadLayer => CommonDepth.Dialog;    // a UIDialog: its ctor sets m_2c 25 (uidialog.cpp:202)
     public override string TypeName => "ChangeJobEffect";
 
     /// <summary>vfunc_48 @0x140bd0e80.</summary>
