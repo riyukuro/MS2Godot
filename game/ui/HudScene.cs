@@ -292,6 +292,8 @@ public partial class HudScene : Node, IUiStageHost
         unwatchBuddies = null;
         unwatchGuild?.Invoke();
         unwatchGuild = null;
+        unwatchClubs?.Invoke();
+        unwatchClubs = null;
         unwatchGemErrors?.Invoke();
         unwatchGemErrors = null;
         CastingBar?.Hide();                 // leaving the game scene (FUN_141adad20, uiservice.cpp:884): vfunc_3

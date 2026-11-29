@@ -1034,6 +1034,21 @@ public partial class LiveSession : Node
         SelfObject = () => selfObject,
     };
     Ms2.Ui.MentoringBook mentoring;
+    /// <summary>CClubClientManager: the clubs and club invites from the Club packets (0xF6, OnClub @0x140b158c0); live only, and
+    /// only while feature 0x56 (Club) is on. Its sends (Club 0x95) go out while the game connection is up.</summary>
+    public Ms2.Ui.ClubBook Clubs => clubs ??= new Ms2.Ui.ClubBook { Send = SendParty, FeatureEnabled = ClubFeature };
+    Ms2.Ui.ClubBook clubs;
+    bool? clubFeature;
+    bool ClubFeature()
+    {
+        if (clubFeature is { } on) return on;
+        try { on = Ms2.Ui.LobbyFeatures.IsEnabledByName(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), Ms2.Ui.FeatureTable.Names[Ms2.Ui.ClubBook.Feature - 1]); }
+        catch (Exception e) { GD.Print($"live: feature table unavailable ({e.Message})"); on = false; }
+        clubFeature = on;
+        return on;
+    }
+    /// <summary>Test seam: the Club feature gate decided without the data set.</summary>
+    internal void SetClubFeature(bool on) => clubFeature = on;
     /// <summary>CGuildManager: the guild id, this character's join requests and the search results from the Guild packets
     /// (0x8A); live only. Its sends (Guild 0x4B) go out while the game connection is up; its name over a player's head goes
     /// to that PC (<see cref="HeadGuildName"/>).</summary>
@@ -3193,6 +3208,15 @@ public partial class LiveSession : Node
                 buddyPackets++;
                 if (CommunitySteps) buddySeen.Add(m?.Protocol ?? -1);
                 if (LiveCheck) GD.Print($"live: buddy protocol {m?.Protocol.ToString() ?? "?"} ({Buddies.Count} entries, {Buddies.ReceivedCount} received)");
+            }
+            else if (game.Is(p, Inbound.Club))
+            {
+                if (Clubs.FeatureEnabled())                                    // CClubClientManager::OnClub (clubcli.cpp:792): nothing is read with feature 0x56 off
+                {
+                    var m = Ms2.Net.Packets.ClubPacket.Read(p.Reader());
+                    if (m == null || !Clubs.Apply(m)) ReadNotApplied("Club", m?.Mode ?? -1);
+                    if (LiveCheck) GD.Print($"live: club mode {m?.Mode.ToString() ?? "?"} ({Clubs.ClubCount} clubs, {Clubs.Clubs.Sum(x => x.MemberCount)} members, {Clubs.InviteCount} invites)");
+                }
             }
             else if (game.Is(p, Inbound.Guild))
             {

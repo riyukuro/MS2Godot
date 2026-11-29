@@ -80,6 +80,34 @@ public partial class HudScene
 
     /// <summary>Takes the session's party (or the fixture) and follows its window calls; opens the window for a party already
     /// formed, as OnPartyInfo did before this scene was built.</summary>
+    bool clubsWatched;
+    Action unwatchClubs;
+
+    /// <summary>CClubClientManager's UI calls (clubcli.cpp): the system notices, the chat lines (FUN_1412751b0) and the two answer
+    /// boxes (a 20 s yes / no box that sends Club mode 3 or 8). UIClubDialog's RefreshData is not ported. Subscribed once per scene.</summary>
+    void WatchClubs(Ms2Godot.Net.LiveSession live)
+    {
+        if (clubsWatched) return;
+        clubsWatched = true;
+        var book = live.Clubs;
+        book.Common = id => hudModel.Tables.Common(id) ?? "";
+        book.LocalName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "";
+        void Notice(string text) => SystemNoticeText(text);
+        void Chat(string text, int channel) => ChatLog.AddSystemLine(text, channel);       // the channel is the log kind: 0xf is the notice "club" switch, 0x14 SystemNotice
+        void Box(string text, Action<int> answer)
+        {
+            var box = MessageBoxQueue.CreateWithCallback(text, 1, (button, _) => { answer(button); return true; });
+            box.SetTimer(Ms2.Ui.ClubBook.BoxSeconds, 1, MessageBoxData.Common(0x2b8));
+            box.NoInputBlock = true;
+            box.Modaless = true;
+            MessageBoxQueue.Show(box);
+        }
+        book.Notice += Notice;
+        book.ChatLine += Chat;
+        book.Box += Box;
+        unwatchClubs = () => { book.Notice -= Notice; book.ChatLine -= Chat; book.Box -= Box; clubsWatched = false; };
+    }
+
     void WatchParty()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
@@ -87,6 +115,7 @@ public partial class HudScene
         else if (partyFixture) partyBook = PartyFixture.Book(SlotFieldData()?.Id ?? 0, hudModel.Player);
         if (partyBook == null) return;
         if (live != null) live.PartyWindowOpen = () => PartyWindowOpen;
+        if (live != null) WatchClubs(live);
         Action opened = OpenParty;
         Action closed = () => { if (PartyWindowOpen) party.Close(); };
         Action<PartyMember> added = m => { if (PartyWindowOpen) party.AddMember(m); };
@@ -199,6 +228,7 @@ public partial class HudScene
         c.ObserveMember += id => GD.Print($"party: observe {id}: StartObserving is not ported");
         c.Recall += () => live?.RecallFromPartyWindow();
         c.Send = PartySend;
+        c.ClubLimitReached = () => live?.Clubs.IsLimitReached ?? false;      // CClubClientManager::IsClubLimitReached (clubcli.cpp:577)
         c.SystemNotice += SystemNoticeText;                                      // ShowSystemNotice(text, 1, 1)
         c.DungeonName = id => menuModel.Tables.FieldEnteranceName(id);          // CStringTable::FUN_141811980(0x14, id)
         c.ClubNameError = name =>
