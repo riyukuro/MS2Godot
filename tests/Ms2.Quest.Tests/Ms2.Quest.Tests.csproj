@@ -14,6 +14,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Ms2.Quest/Ms2.Quest.csproj" />
     <ProjectReference Include="../../src/Ms2.Formats/Ms2.Formats.csproj" />
+    <ProjectReference Include="../../src/Ms2.Net/Ms2.Net.csproj" />
+    <Compile Include="../../game/net/LiveQuestState.cs" Link="game/LiveQuestState.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />

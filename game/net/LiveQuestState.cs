@@ -14,6 +14,9 @@ namespace Ms2Godot.Net;
 /// mentoring, vip, equipment, the term tags, the stamp event, the character and guild member times)
 /// is unknown, so a quest whose rules read it is not offered (CanStart false), never guessed. A quest of a term tag
 /// counts as not expired while the tags are unknown.
+/// The character's level and job are the session's at the time of each question (<see cref="LevelSource"/>,
+/// <see cref="JobSource"/>): a state kept across a quest completion that raised the level still offers the next quest
+/// (CQuestManager::MarkLevelAndAvailableDirty, questmanager_2.cpp:727, drops the client's cached level on every level change).
 /// </summary>
 public sealed class LiveQuestState : IQuestState, IQuestContext
 {
@@ -22,13 +25,15 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     readonly ClientSession session;
     readonly QuestRules rules;
     readonly Func<int, int?> parentField;
+    readonly int playerLevel;
+    readonly int? jobGroup;
 
     /// <param name="parentField">CFieldMetaTable::GetParentField: a field's outdoor field, null when it has none.</param>
     public LiveQuestState(QuestBook book, QuestTable table, ClientSession session, long characterId, int playerLevel, int? fieldId,
                           Func<int, int?> parentField)
     {
         this.book = book; this.table = table; this.session = session; this.parentField = parentField;
-        CharacterId = characterId; PlayerLevel = playerLevel; FieldId = fieldId;
+        CharacterId = characterId; this.playerLevel = playerLevel; FieldId = fieldId;
         rules = new QuestRules(table, this);
     }
 
@@ -46,7 +51,12 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
 
     public bool CanStart(int questId) => rules.CanStart(questId) == true;
 
-    public int PlayerLevel { get; }
+    /// <summary>Reads the character's level when asked, for a state that is kept (an npc's mark is asked again every second);
+    /// without it the level given to the constructor stays.</summary>
+    public Func<int> LevelSource { get; init; }
+    /// <summary>The same for the job code (<see cref="JobGroup"/>).</summary>
+    public Func<int?> JobSource { get; init; }
+    public int PlayerLevel => LevelSource?.Invoke() ?? playerLevel;
     public long CharacterId { get; }
     /// <summary>The term tag windows are not in the session yet: no npc's timed field is open.</summary>
     public bool NpcFieldOpen(int npcId, int fieldId) => false;
@@ -59,7 +69,7 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     public int? Level => PlayerLevel;
     public int? GearScore => null;
     /// <summary>The character's job code (the field's own FieldAddUser); null when not known.</summary>
-    public int? JobGroup { get; init; }
+    public int? JobGroup { get => JobSource != null ? JobSource() : jobGroup; init => jobGroup = value; }
     public int? SubJob => null;
     public long? CharacterTime => null;
     public bool? InGuild => null;

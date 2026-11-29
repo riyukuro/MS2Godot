@@ -194,9 +194,14 @@ public sealed partial class NpcTalk : Node
     IQuestContext QuestContext => live != null ? LiveQuests : Records;
     QuestRules Rules => live != null ? (liveRules ??= new QuestRules(ClientQuests(packs), LiveQuests)) : Records.Rules;
 
+    // The level and the job are read at each question: this state lives as long as the field, and a quest's reward can raise the
+    // level that the next quest's require reads (the mark of its start npc would stay off until the next field).
     LiveQuestState LiveQuests => liveQuests ??= new LiveQuestState(live.Quests, ClientQuests(packs), live.GameSession, live.CharacterId,
-        live.Me.User?.Level ?? StubHudData.Instance.Player.Level, live.FieldId, null)
-    { JobGroup = live.Me.User?.JobCode };
+        StubHudData.Instance.Player.Level, live.FieldId, f => QuestMapGraph.SharedMeta(packs).ParentFields.TryGetValue(f, out int p) ? p : null)
+    {
+        LevelSource = () => live.Me.User?.Level ?? StubHudData.Instance.Player.Level,
+        JobSource = () => live.Me.User?.JobCode,
+    };
 
     /// <summary>The record's state: 0 none, 1 started, 2 rewarded.</summary>
     int QuestState(int id) => QuestContext.Get(id)?.State ?? 0;
