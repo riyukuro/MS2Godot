@@ -260,6 +260,7 @@ public enum Outbound : ushort {
     StateSkill = 0x21,          // SendOp::StateSkill (commonfiles/opcodes.h:338): StateSkill::UseStateSkill @0x1417eb3a0
     RequestAdditionalEffect = 0x5C, // SendOp::RequestAdditionalEffect (commonfiles/opcodes.h:397): UIAdditionalControlDialog::vfunc_28
     RecallUser = 0x5D,      // SendOp::RecallUser (commonfiles/opcodes.h:398): CNetworkService::SendRecallUserReply @0x141538b10 and SendRecallUserText @0x141538bb0 (networkservice.cpp:522)
+    MesoMarket = 0x81,      // SendOp MesoMarket (commonfiles/opcodes.h:434): CMesoMarketMan::SendMesoMarket, the meso pages' sends
     GlobalFactor = 0x82,
     ServerEnter = 0xB0,
     Mentor = 0xA1,          // SendOp::Mentor (commonfiles/opcodes.h:464): the mentoring dialogs' and the game menu's sends (mentor.cpp)
@@ -309,7 +310,6 @@ public enum Outbound : ushort {
     Achieve = 0x46,
     Mail = 0x2D,            // SendOp Mail (commonfiles/opcodes.h): the mail dialogs' sends
     BlackMarket = 0x5F,     // SendOp BlackMarket (commonfiles/opcodes.h): CBlackMarketMan::SendBlackMarketMode*
-    MesoMarket = 0x81,      // SendOp MesoMarket (commonfiles/opcodes.h:434): CMesoMarketMan::SendMesoMarket, the meso pages' sends
     Guild = 0x4B,           // SendOp Guild (commonfiles/opcodes.h): the guild dialog's sends
     GroupChat = 0x4C,       // SendOp GroupChat (commonfiles/opcodes.h): CGroupChatManager's sends
     Buddy = 0x30,           // SendOp Buddy (commonfiles/opcodes.h): CBuddyManager::SendBuddyRequest, SendBuddyMode20

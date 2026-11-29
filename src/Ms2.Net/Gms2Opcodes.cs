@@ -265,6 +265,7 @@ static class Gms2Opcodes {
         [Outbound.StateSkill] = 0x21,
         [Outbound.RequestAdditionalEffect] = 0x5D,
         [Outbound.RecallUser] = 0x5E,
+        [Outbound.MesoMarket] = 0x82,
         [Outbound.GlobalFactor] = 0x83,
         [Outbound.ServerEnter] = 0xB2,
         [Outbound.Mentor] = 0xA2,             // upstream RecvOp Mentor
@@ -305,7 +306,6 @@ static class Gms2Opcodes {
         [Outbound.Achieve] = 0x47,
         [Outbound.Mail] = 0x2D,
         [Outbound.BlackMarket] = 0x60,
-        [Outbound.MesoMarket] = 0x82,
         [Outbound.Guild] = 0x4C,
         [Outbound.GroupChat] = 0x4D,
         [Outbound.Buddy] = 0x30,
