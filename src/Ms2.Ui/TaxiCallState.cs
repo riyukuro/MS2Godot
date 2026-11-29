@@ -10,9 +10,11 @@ namespace Ms2.Ui;
 /// vfunc_3 (@0x1417fd690, :266-310) moves it on whenever the elapsed time reaches the end: 0x65 -> 0x66 (+1.9 s), 0x66 -> 0x67
 /// (+0.45 s), 0x67 -> 0x68 (+0.45 s), 0x68 -> 0x69 (+1.0 s), 0x69 -> 0x6a (+3.0 s) and, in 0x69, RequestTaxi mode 1 goes out
 /// once (the own player only); at the end of 0x6a the state returns to idle (state 1). The server moves the player.
-/// STILL-OPEN: the animation Object_React_B / suprise_A (m_bSurprise = 0.9 &lt; FUN_140768090()), the call / arrive / leave taxi
-/// effects (SpawnTaxiEffect @0x1417fdc00), the casting bar 0x4e72 text 0x64b, the s_strTaxiCall sound and the camera / cube
-/// calls (vfunc_23, SendRequestCube) are not ported; the phase times, the send and the idle return are.
+/// The taxi effects (SpawnTaxiEffect @0x1417fdc00, <see cref="TaxiEffectPlacement"/>) go out at the ends of 0x65 (m_strCall),
+/// 0x66 (m_strArrive) and 0x68 (m_strLeave): <see cref="EffectKeys"/> names them in CommonResource, <see cref="SpawnEffect"/> plays them.
+/// STILL-OPEN: the animations Object_React_B and suprise_A (m_bSurprise = 0.9 &lt; FUN_140768090(), kept in <see cref="Surprise"/>
+/// for the effect's turn only), the casting bar 0x4e72 text 0x64b, the s_strTaxiCall sound and the camera / cube
+/// calls (vfunc_23, SendRequestCube) are not ported; the phase times, the effects, the send and the idle return are.
 /// </summary>
 public sealed class TaxiCallState
 {
@@ -31,6 +33,19 @@ public sealed class TaxiCallState
     public int TaxiId { get; private set; }
     /// <summary>FUN_1417b8560: the owner is the local player (the send and the casting bar apply to it only).</summary>
     public bool Local { get; private set; }
+
+    /// <summary>m_strCall, m_strArrive, m_strLeave: the effect xml played at the ends of 0x65, 0x66 and 0x68 (empty: none).</summary>
+    public string CallEffect = "", ArriveEffect = "", LeaveEffect = "";
+    /// <summary>m_bSurprise (0.9 &lt; FUN_140768090(), vfunc_4 :201): the effects' turn drops its quarter turn.</summary>
+    public bool Surprise;
+    /// <summary>SpawnTaxiEffect (@0x1417fdc00): the effect xml to insert; the host places it by <see cref="TaxiEffectPlacement"/>.</summary>
+    public Action<string> SpawnEffect;
+
+    /// <summary>The CommonResource keys of m_strCall, m_strArrive and m_strLeave (vfunc_4 :188-199): EFFECT_TAXI_ARRIVE (+0x368),
+    /// _WAIT (+0x370), _LEAVE (+0x378), the _BESTDRIVER ones (+0x388-0x398) from TaxiCallBestDriverLevel (FUN_141b71c00).</summary>
+    public static (string Call, string Arrive, string Leave) EffectKeys(bool bestDriver) => bestDriver
+        ? ("EFFECT_TAXI_ARRIVE_BESTDRIVER", "EFFECT_TAXI_WAIT_BESTDRIVER", "EFFECT_TAXI_LEAVE_BESTDRIVER")
+        : ("EFFECT_TAXI_ARRIVE", "EFFECT_TAXI_WAIT", "EFFECT_TAXI_LEAVE");
 
     long elapsed, end;      // m_nElapsed, m_nEnd (ms)
 
@@ -96,16 +111,21 @@ public sealed class TaxiCallState
         if (elapsed < end) return;
         switch (Phase)
         {
-            case Call: Next(Arrive, 1.9f); break;
-            case Arrive: Next(Board, 0.45f); break;
+            case Call: Next(Arrive, 1.9f); Spawn(CallEffect); break;
+            case Arrive: Next(Board, 0.45f); Spawn(ArriveEffect); break;
             case Board: Next(Ride, 0.45f); break;
-            case Ride: Next(Leave, 1.0f); break;
+            case Ride: Next(Leave, 1.0f); Spawn(LeaveEffect); break;
             case Leave:
                 Next(Away, 3.0f);
                 if (Local) Send?.Invoke(new RequestTaxiRide(TaxiId));
                 break;
             default: Finished = true; break;
         }
+    }
+
+    void Spawn(string effect)
+    {
+        if (!string.IsNullOrEmpty(effect)) SpawnEffect?.Invoke(effect);
     }
 
     void Next(int phase, float addSeconds)

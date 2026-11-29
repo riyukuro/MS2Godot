@@ -46,6 +46,7 @@ public sealed class TaxiStationAction
     readonly List<int> requested = new();     // DAT_143ab3098
     readonly List<Vec3> stations = new();
     readonly List<bool> house = new();         // the station's IsHomePrivilege (0xe725ea17)
+    readonly List<Vec3> rotations = new();     // the station's Rotation (0x68c7c29d), Euler degrees
 
     /// <summary>The station search radius (TaxiStationFindDistance).</summary>
     public float FindDistance = DefaultFindDistance;
@@ -57,6 +58,8 @@ public sealed class TaxiStationAction
     public int StationCount => stations.Count;
     /// <summary>The field's stations, in the order they were attached.</summary>
     public IReadOnlyList<Vec3> Stations => stations;
+    /// <summary>The field's stations' Rotation (property 0x68c7c29d, Euler degrees), in the same order.</summary>
+    public IReadOnlyList<Vec3> StationRotations => rotations;
     /// <summary>DAT_143ab3098.Add(field), from CAutoFindTaxiStation (autofindtaxistation.cpp:298, :378).</summary>
     public void AddRequested(int field) => requested.Add(field);
 
@@ -68,19 +71,26 @@ public sealed class TaxiStationAction
     {
         stations.Clear();
         house.Clear();
+        rotations.Clear();
         if (entities == null) return;
         foreach (var e in entities)
         {
             if (!e.HasMixin(StationModel)) continue;
-            AddStation(e.Position, string.Equals(e.Get("IsHomePrivilege"), "True", StringComparison.OrdinalIgnoreCase));
+            AddStation(e.Position, string.Equals(e.Get("IsHomePrivilege"), "True", StringComparison.OrdinalIgnoreCase), e.RotationDeg);
         }
     }
 
-    internal void AddStation(Vec3 at, bool homePrivilege) { stations.Add(at); house.Add(homePrivilege); }
+    internal void AddStation(Vec3 at, bool homePrivilege) => AddStation(at, homePrivilege, new Vec3(0, 0, 0));
+
+    internal void AddStation(Vec3 at, bool homePrivilege, Vec3 rotationDeg) { stations.Add(at); house.Add(homePrivilege); rotations.Add(rotationDeg); }
 
     /// <summary>FUN_141bcfd30(0x85359406, at, FindDistance, nearest 1, flat 0): the nearest station strictly inside the
     /// radius, by 3D distance; -1 when none.</summary>
-    public int FindStation(Vec3 at)
+    public int FindStation(Vec3 at) => FindStation(at, FindDistance);
+
+    /// <summary><see cref="FindStation(Vec3)"/> with the radius given (StateTaxiCall::SpawnTaxiEffect searches
+    /// TaxiStationFindDistance + 100, statetaxicalldata.cpp:352).</summary>
+    public int FindStation(Vec3 at, float distance)
     {
         int best = -1;
         float bestDist = float.MaxValue;
@@ -89,7 +99,7 @@ public sealed class TaxiStationAction
             var s = stations[i];
             float dx = (float)(at.X - s.X), dy = (float)(at.Y - s.Y), dz = (float)(at.Z - s.Z);
             float d = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
-            if (d < FindDistance && d < bestDist) { bestDist = d; best = i; }
+            if (d < distance && d < bestDist) { bestDist = d; best = i; }
         }
         return best;
     }

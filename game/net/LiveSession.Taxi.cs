@@ -1,3 +1,4 @@
+using Godot;
 using System;
 using Ms2.Formats.Model;
 using Ms2.Ui;
@@ -64,16 +65,50 @@ public partial class LiveSession
     /// <summary>WorldService::FUN_141bcfd30(0x85359406, the player's point, TaxiStationFindDistance, 1, 0) != 0.</summary>
     public bool TaxiStationNear => TaxiAction.FindStation(taxiAt) >= 0;
 
+    /// <summary>The roll of vfunc_4's m_bSurprise (FUN_140768090, a float in [0,1)); replaceable for the checks.</summary>
+    public Func<float> TaxiRandom01 = () => Random.Shared.NextSingle();
+    /// <summary>The taxi effect xml and its client space transform each SpawnTaxiEffect made (for the checks).</summary>
+    public Action<string, Xform> TaxiEffectSpawned;
+
     /// <summary>
     /// vfunc_59(0x25, new StateTaxiCallData(field)): vfunc_4 starts phase 0x65 for TaxiCallDuration, or
-    /// TaxiCallBestDriverDuration from TaxiCallBestDriverLevel; vfunc_3 sends RequestTaxi mode 1 at 0x69.
-    /// STILL-OPEN: the turn toward the station (yaw + 180, SetRotationAndTargetYaw) and the state's animation and effects.
+    /// TaxiCallBestDriverDuration from TaxiCallBestDriverLevel; vfunc_3 sends RequestTaxi mode 1 at 0x69 and
+    /// spawns the call / arrive / leave effects (<see cref="SpawnTaxiEffect"/>).
+    /// STILL-OPEN: the turn toward the station (yaw + 180, SetRotationAndTargetYaw) and the state's animation.
     /// </summary>
     public void StartTaxiCall(int field, int level)
     {
         taxiCall = new TaxiCallState { Send = Send };
         taxiStateAtBegin = Me.State;
         taxiCall.Begin(true, field, TaxiCallState.Duration(level, TaxiBestDriverLevel, TaxiCallDurationMs, TaxiBestDriverDurationMs), true);
+        taxiCall.Surprise = 0.9f < TaxiRandom01();                                  // vfunc_4 :201
+        var (call, arrive, leave) = TaxiCallState.EffectKeys(level >= TaxiBestDriverLevel);   // :188-199
+        taxiCall.CallEffect = TaxiEffectPath(call);
+        taxiCall.ArriveEffect = TaxiEffectPath(arrive);
+        taxiCall.LeaveEffect = TaxiEffectPath(leave);
+        taxiCall.SpawnEffect = SpawnTaxiEffect;
+    }
+
+    string TaxiEffectPath(string key)
+    {
+        try { return Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).CommonResource(key); }
+        catch (Exception ex) { GD.PushWarning($"taxi effect {key}: {ex.Message}"); return ""; }
+    }
+
+    /// <summary>StateTaxiCall::SpawnTaxiEffect (@0x1417fdc00, :345-379): the effect at <see cref="TaxiEffectPlacement"/>'s transform, from
+    /// the nearest taxi station within TaxiStationFindDistance + 100 of the owner, else in front of the owner. Caster kind 1 (the local
+    /// player). The position is client space (<c>FieldPortals.ToMs2</c> of the godot point).</summary>
+    void SpawnTaxiEffect(string effect)
+    {
+        if (player == null || !IsInstanceValid(player)) return;
+        var own = Ms2Godot.World.FieldPortals.ToMs2(player.GlobalPosition);
+        int st = TaxiAction.FindStation(own, TaxiAction.FindDistance + TaxiEffectPlacement.SearchExtra);
+        bool has = st >= 0;
+        var xf = TaxiEffectPlacement.Compute(has, has ? TaxiAction.Stations[st] : own, has ? TaxiAction.StationRotations[st] : new Vec3(0, 0, 0),
+                                             own, new Vec3(0, 0, player.FacingRotZ), taxiCall?.Surprise ?? false);
+        GD.Print($"live: taxi effect {effect} at {xf.T.X:0.0} {xf.T.Y:0.0} {xf.T.Z:0.0}, station {(has ? st.ToString() : "none")}");
+        TaxiEffectSpawned?.Invoke(effect, xf);
+        remote?.InsertEffectAt(effect, xf, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
     }
 
     /// <summary>The own state is set (CStateManager::ChangeState, statemanager.cpp:291, through PCBase::vfunc_59, pcbase.cpp:1098): the

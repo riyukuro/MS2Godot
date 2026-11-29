@@ -236,6 +236,10 @@ public sealed partial class RemoteLayer
     /// did not spawn (the couple effect system's SpawnEffect).</summary>
     public int SpawnKeptEffectAt(string effect, System.Numerics.Vector3 at) =>
         RegionFx?.Spawn(effect, new Ms2.Formats.Model.Xform(new Ms2.Formats.Model.Vec3(at.X, at.Y, at.Z), Ms2.Formats.Model.Xform.Identity.R, 1), true, 0) ?? 0;
+    /// <summary>InsertEffect at a client space transform (one shot, the effect's own life), the caster kind as its sound state:
+    /// StateTaxiCall's SpawnTaxiEffect (@0x1417fdc00).</summary>
+    public void InsertEffectAt(string effect, Ms2.Formats.Model.Xform at, int casterKind) =>
+        RegionFx?.Insert(effect, at, true, 0, casterKind);
     /// <summary>CEffectService::FUN_1411a6060: a kept effect stops at once.</summary>
     public void StopKeptEffect(int id) => RegionFx?.FadeOut(id, 0);
     /// <summary>A kept effect let go of, as the client's InsertEffect keeps no id (<see cref="RegionSkills.Release"/>).</summary>
