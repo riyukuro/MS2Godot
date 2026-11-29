@@ -98,9 +98,15 @@ public sealed class SmartPushNotices
 
     /// <summary>ShowLackMeratAsk: a type 1 box with s_err_lack_merat_ask; the yes answer (0) asks for the charge page and
     /// the box closes only when the feature is on (FUN_141add940 returns false with it off, keeping the box).</summary>
-    public MessageBoxData ShowLackMeratAsk()
+    public MessageBoxData ShowLackMeratAsk() => ChargeAsk("s_err_lack_merat_ask");
+
+    /// <summary>CUIService::ShowLackMesoMarketTokenAsk: the same type 1 box with s_err_lack_meso_makret_token_ask; its yes
+    /// callback (FUN_141add9b0) is the same as the merat ask's (FUN_141add940).</summary>
+    public MessageBoxData ShowLackMesoMarketTokenAsk() => ChargeAsk("s_err_lack_meso_makret_token_ask");
+
+    MessageBoxData ChargeAsk(string key)
     {
-        var box = MessageBoxQueue.CreateWithCallback(common("s_err_lack_merat_ask"), 1, (result, _) =>
+        var box = MessageBoxQueue.CreateWithCallback(common(key), 1, (result, _) =>
         {
             if (result != 0) return true;
             bool on = ChargeFeature?.Invoke() ?? false;
