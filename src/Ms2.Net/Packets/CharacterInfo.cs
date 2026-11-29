@@ -353,7 +353,14 @@ public sealed class MyCharacter {
         PremiumTime = u.PremiumTime; WeddingState = u.WeddingState;
         Equips = u.Equips.ToList(); Outfit2 = u.Outfit2.ToList(); Gems = u.Badges.ToList();
         Pet = u.HasPet ? u.Pet : null; PetUid = Pet?.Uid ?? 0; PetObjectId = u.PetObjectId;   // scenestategame.cpp:11285-11286
-        for (int i = 0; i < 3; i++) StatsOf(i)[PlayerStat.Health] = u.Stats[i].Health;   // MyPC::vfunc_91 = PC::vfunc_90 (pc.cpp:1644): SetStat(kind, 4, health)
+        // MyPC::vfunc_91 = PC::vfunc_90's 0x23 block (pc.cpp:1644-1660): SetStat(kind, 4, health), then attack speed 0xd, movement
+        // speed 0xe, mount speed 0x20 and jump height 0x16, each read as an unsigned int
+        for (int i = 0; i < 3; i++) {
+            var row = StatsOf(i); var st = u.Stats[i];
+            row[PlayerStat.Health] = st.Health;
+            row[PcStat.AttackSpeed] = (uint)st.AttackSpeed; row[PcStat.MovementSpeed] = (uint)st.MoveSpeed;
+            row[PcStat.MountSpeed] = (uint)st.MountSpeed; row[PcStat.JumpHeight] = (uint)st.JumpHeight;
+        }
         State = 0;
         SetRevivalEndTick(u.RevivalEndTick); RevivalConfirmCount = u.RevivalCount; RevivalFlag = u.RevivalFlag;   // scenestategame.cpp:11280-11281
         MesoRevivalsUsed = 0;   // the own FieldAddUser makes a new MyPC (scenestategame.cpp:11117-11120), whose ctor zeroes m_n1644 (mypc.cpp:880)

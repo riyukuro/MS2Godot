@@ -2345,9 +2345,14 @@ public partial class LiveSession : Node
         if (LiveCheck) GD.Print($"live: lock my pc {(on ? "on" : "off")}, own player {(player.CanAct ? "free" : "held")}");
     }
 
+    /// <summary>The own pc's move-speed rates (PCBase::vfunc_96, pcbase.cpp:2269-2274), fed by the own stat rows (the own
+    /// FieldAddUser's block and each own stat packet); the bound player moves by them.</summary>
+    public readonly Ms2.Net.Replay.OwnMoveSpeed OwnMoveSpeed = new();
+
     void BindPlayer(Player found)
     {
         player = found;
+        found.MoveSpeed = OwnMoveSpeed;
         // the Maple2 server sends the field's property list after the own FieldAddUser, so the client's local player is there
         // when kind 3 applies (fieldpropertycli.cpp:149); ours is built after the field, so a kind 3 that came first applies now
         if (FieldProperties.HidesMyPC) OnHideMyPC(true);
@@ -2443,7 +2448,7 @@ public partial class LiveSession : Node
         try
         {
             bool own = game.Is(p, Inbound.Stat) && p.Body.Length >= 4 && BitConverter.ToInt32(p.Body, 0) == selfObject;
-            if (own) { var st = PlayerStat.Read(p.Reader()); ApplyStat(st); Me.Apply(st); }
+            if (own) { var st = PlayerStat.Read(p.Reader()); ApplyStat(st); Me.Apply(st); OwnMoveSpeed.Apply(Me.Stats2); }
             else remote?.Tracker.Inbound(p);     // others' users and npcs (FieldTracker keeps the rest)
             if (own) { }
             else if (game.Is(p, Inbound.FieldAddUser))
@@ -2453,7 +2458,7 @@ public partial class LiveSession : Node
                 if (self)
                 {
                     AutoEquip.ResetAutoEquip();   // the new MyPC (scenestategame.cpp:11123)
-                    selfObject = u.ObjectId; SelfInBattle = u.InBattle; selfEmotion = u.InBattle ? 1 : 0; Me.Apply(u); player?.SetBattleStance(u.InBattle);
+                    selfObject = u.ObjectId; SelfInBattle = u.InBattle; selfEmotion = u.InBattle ? 1 : 0; Me.Apply(u); OwnMoveSpeed.Apply(Me.Stats2); player?.SetBattleStance(u.InBattle);
                     // a new MyPC, then its cube mode (PC::vfunc_135, scenestategame.cpp:11189-11192) before its model is in (vfunc_12)
                     CubeCraft.ConstructionUnlockOnEnter ??= ConstructionUnlockOnEnter;
                     CubeCraft.CraftChanged ??= SyncCarriedModel;

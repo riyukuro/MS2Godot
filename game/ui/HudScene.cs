@@ -4247,7 +4247,8 @@ public partial class HudScene : Node, IUiStageHost
         live.OwnPushResistLevel = () => Ms2.Ui.Items.WornEquipment.AbilityTotal(ownWornPushResist, 0x27, buffs, live.HotTimes,
             (live.Me.User?.PcBangGrade ?? 0) > 0);
         live.OwnBuffSuperArmor = buffs.SuperArmor;
-        // the mount's RunX speed (Ridee::GetRideSpeed, ridee.cpp:1021-1024): GetAbilityRate(0xae) or (0xa5) on each call
+        // the mount's RunX speed (Ridee::GetRideSpeed, ridee.cpp:1021-1024): GetAbilityRate(0xae) or (0xa5) on each call, and the
+        // own speed on water (PC::vfunc_95, pc.cpp:2589-2595): GetAbilityRate(3)
         live.OwnAbilityRate = type => Ms2.Ui.Items.WornEquipment.AbilityRate(Ms2.Ui.Items.WornEquipment.AbilityTotal(
             OwnWorn(type), type, buffs, live.HotTimes, (live.Me.User?.PcBangGrade ?? 0) > 0));
         live.OwnEventBuff = buffs.HasEnabledWithEventBuffType;   // the swimming mount's RunX (Ridee::FUN_1417075e0)
@@ -4290,12 +4291,13 @@ public partial class HudScene : Node, IUiStageHost
         };
     }
 
-    int ownWornCooldown, ownWornPushResist, ownWornRideSameSpeed, ownWornRideSpeed, ownWornMeratFee, ownWornMesoFee, ownWornLevel, ownWeaponMaterial;
+    int ownWornCooldown, ownWornPushResist, ownWornRideSameSpeed, ownWornRideSpeed, ownWornSwimSpeed, ownWornMeratFee, ownWornMesoFee, ownWornLevel, ownWeaponMaterial;
 
     /// <summary>The kept worn part of the abilities <see cref="Ms2Godot.Net.LiveSession.OwnAbilityRate"/> reads, 0 for any other.</summary>
     int OwnWorn(int type) => type switch
     {
         Ms2Godot.Player.RunXSameSpeedAbility => ownWornRideSameSpeed,
+        Ms2.Net.Replay.OwnMoveSpeed.SwimSpeedAbility => ownWornSwimSpeed,
         Ms2Godot.Player.RunXSpeedAbility => ownWornRideSpeed,
         RevivalPaidInputs.MeratFeeAbility => ownWornMeratFee,
         RevivalPaidInputs.MesoFeeAbility => ownWornMesoFee,
@@ -4304,7 +4306,7 @@ public partial class HudScene : Node, IUiStageHost
     object ownWornEquips;
 
     /// <summary>
-    /// The worn RH weapon's attackMaterial (the own magics' hit sounds) and the worn items' "skillCooldown" (0x23), push resistance (0x27), ride speed (0xae, 0xa5) and revival fee reduction (0x42, 0xa4) parts of m_abilities (CEquipment::FUN_1411e76c0, equipment.cpp:2922), taken
+    /// The worn RH weapon's attackMaterial (the own magics' hit sounds) and the worn items' "skillCooldown" (0x23), push resistance (0x27), ride speed (0xae, 0xa5), swim speed (3) and revival fee reduction (0x42, 0xa4) parts of m_abilities (CEquipment::FUN_1411e76c0, equipment.cpp:2922), taken
     /// again only when the equipment lists or the level change. STILL-OPEN: FUN_1411e76c0 also rebuilds when a worn item
     /// expires; an item expiring while worn keeps its part here until the next change.
     /// </summary>
@@ -4324,6 +4326,7 @@ public partial class HudScene : Node, IUiStageHost
         ownWornPushResist = worn != null && worn.TryGetValue(0x27, out int r) ? r : 0;
         ownWornRideSameSpeed = worn != null && worn.TryGetValue(Ms2Godot.Player.RunXSameSpeedAbility, out int rs) ? rs : 0;
         ownWornRideSpeed = worn != null && worn.TryGetValue(Ms2Godot.Player.RunXSpeedAbility, out int rx) ? rx : 0;
+        ownWornSwimSpeed = worn != null && worn.TryGetValue(Ms2.Net.Replay.OwnMoveSpeed.SwimSpeedAbility, out int sw) ? sw : 0;
         ownWornMeratFee = worn != null && worn.TryGetValue(RevivalPaidInputs.MeratFeeAbility, out int mf) ? mf : 0;
         ownWornMesoFee = worn != null && worn.TryGetValue(RevivalPaidInputs.MesoFeeAbility, out int sf) ? sf : 0;
     }

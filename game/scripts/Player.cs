@@ -422,20 +422,20 @@ public partial class Player : CharacterBody3D
                 // StateWalk::vfunc_8 order: pressed up / down (ladder or rope), jump, then the held up / down key on a ladder
                 if (input.Y > 0 && upPressed && (TryLadder(1) || TryRope(1))) break;
                 if (input.Y < 0 && downPressed && TryLadder(2)) break;
-                if (grounded && JumpHeld) { StartJump(dir, hasInput, 0x25, dir * baseSpeed); break; }
+                if (grounded && JumpHeld) { StartJump(dir, hasInput, 0x25, dir * RatedSpeed(baseSpeed)); break; }   // statejump.cpp:125
                 if (input.Y > 0 && TryLadder(1)) break;
                 if (input.Y < 0 && TryLadder(2)) break;
                 if (!hasInput) { Enter(MoveState.Idle); break; }
-                kVel = dir * baseSpeed;
+                kVel = dir * RatedSpeed(baseSpeed);     // statewalk.cpp:207
                 break;
 
             case MoveState.Swim:
                 baseSpeed = Mount != null ? RideSpeed() : MoveConfig.SwimSpeed;      // StateSwim::vfunc_3 the same way (stateswim.cpp:141-166)
                 if (!OnWater && grounded) { Enter(MoveState.Idle); break; }
                 if (InAirFor(MoveConfig.IdleFallDelay)) { ClearHitReport(); Enter(MoveState.Idle); break; }   // StateSwim::vfunc_8 clears the report
-                if (grounded && JumpHeld) { StartJump(dir, hasInput, 0x25, dir * baseSpeed); break; }
+                if (grounded && JumpHeld) { StartJump(dir, hasInput, 0x25, dir * RatedSpeed(baseSpeed)); break; }
                 if (!hasInput) { Enter(MoveState.Idle); break; }
-                kVel = dir * baseSpeed;
+                kVel = dir * RatedSpeed(baseSpeed);     // stateswim.cpp:170
                 break;
 
             case MoveState.Jump:
@@ -453,7 +453,7 @@ public partial class Player : CharacterBody3D
                     if (!jumpHadInput && jumpFirstSteer) { jumpFirstSteer = false; baseSpeed = MoveConfig.AirSteerSpeed; }
                     jumpDir = steer;
                 }
-                kVel = jumpDir * baseSpeed * MoveConfig.FallMoveSpeed;
+                kVel = jumpDir * RatedSpeed(baseSpeed) * MoveConfig.FallMoveSpeed;   // statejump.cpp:206
                 // StateJump::vfunc_8: nothing before IsJumpTimeElapsed (50 ms). A pressed up key takes a ladder or rope
                 // (FUN_141659af0(1)), else a wall hit starts the climb.
                 if (stateTime <= 0.05f) break;
@@ -475,7 +475,7 @@ public partial class Player : CharacterBody3D
             }
 
             case MoveState.Fall:
-                if (hasInput) kVel = dir * baseSpeed * MoveConfig.FallMoveSpeed;
+                if (hasInput) kVel = dir * RatedSpeed(baseSpeed) * MoveConfig.FallMoveSpeed;   // statefall.cpp:154
                 if (input.Y > 0 && TryLadder(3)) break;
                 if (!skill && TryClimb()) break;     // StateSkill has no climb check, as the jump above
                 if (grounded) Enter(MoveState.Land);
@@ -633,6 +633,7 @@ public partial class Player : CharacterBody3D
         if (old != s) MoveStateEntered?.Invoke(StateId(s));
         // StateWalk::vfunc_4 0x17 (statewalk.cpp:116-117), StateLand::vfunc_4 0x87 (stateland.cpp:78-79) with the RunX flag
         walkRunX = s == MoveState.Walk && RunX;
+        if (s == MoveState.Walk) walkSpeedRate = MoveSpeed.PcRate;   // StateWalk::vfunc_4's m_fSpeed1 (statewalk.cpp:103)
         landRunX = s == MoveState.Land && RunX;
         // StateIdle::vfunc_4 (stateidle.cpp:187-189) and StateDead::vfunc_4 (statedead.cpp:150-153) reset the own PC's push
         if (s is MoveState.Idle or MoveState.Dead) Push.Reset();
@@ -1269,14 +1270,19 @@ public partial class Player : CharacterBody3D
                 break;
             case MoveState.Walk:
             {
-                // StateWalk::vfunc_9 + PC::vfunc_115: walk or run sequence and its rate by the speed
-                float rate = ActionAnims.GaitRate(baseSpeed, MoveConfig.RunSpeed, MoveConfig.WalkSpeed, out bool run);
+                // StateWalk::vfunc_9 + PC::vfunc_115: walk or run sequence and its rate by vfunc_95, played again when vfunc_96
+                // changed since the enter or the last gait (bChanged, statewalk.cpp:356-370)
+                float rate = ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.RunSpeed, MoveConfig.WalkSpeed, out bool run);
+                bool rateChanged = MoveSpeed.PcRate != walkSpeedRate;
                 // statewalk.cpp:344-353: in cube mode with the carried model, CRAFT_RUN / CRAFT_WALK
-                PlayAct(Craft.Carries ? (run ? Act.CraftRun : Act.CraftWalk) : run ? Act.Run : Act.Walk, speed: rate);
+                if (PlayAct(Craft.Carries ? (run ? Act.CraftRun : Act.CraftWalk) : run ? Act.Run : Act.Walk, speed: rate, restart: rateChanged))
+                    walkSpeedRate = MoveSpeed.PcRate;
                 break;
             }
             case MoveState.Swim:
-                swimActPlayed = PlayAct(Act.WaterSwim);
+                // StateSwim::vfunc_9 (stateswim.cpp:255-257): the rate vfunc_10(vfunc_95, swim speed, walk speed), taken when
+                // the sequence starts
+                swimActPlayed = PlayAct(Act.WaterSwim, speed: ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.SwimSpeed, MoveConfig.WalkSpeed, out _));
                 break;
             case MoveState.Jump:
             {

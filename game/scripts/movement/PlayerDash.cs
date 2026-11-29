@@ -29,7 +29,7 @@ public partial class Player
         dsub = DashSub.Rush;
         dashFrom = GlobalPosition;
         dashSkidding = false;
-        kVel = Forward * baseSpeed;
+        kVel = Forward * RatedSpeed(baseSpeed);
     }
 
     void DashUpdate(Vector2 input, bool upPressed, float dt)
@@ -39,9 +39,9 @@ public partial class Player
         // no stop key: the skid moves at the dash speed for what is left of its first 60 fps frame (skidFullT), the
         // last frame cut to the time left, so the distance does not grow with the frame count
         if (dsub == DashSub.Skid && dashStopDur <= 0)
-            kVel = Forward * (MoveConfig.DashSpeed * Mathf.Clamp((skidFullT - dashStopT) / Mathf.Max(dt, 1e-6f), 0f, 1f));
-        else if (dsub == DashSub.Skid) kVel = Forward * baseSpeed;
-        else kVel = Forward * MoveConfig.DashSpeed;
+            kVel = Forward * (RatedSpeed(MoveConfig.DashSpeed) * Mathf.Clamp((skidFullT - dashStopT) / Mathf.Max(dt, 1e-6f), 0f, 1f));
+        else if (dsub == DashSub.Skid) kVel = Forward * RatedSpeed(baseSpeed);
+        else kVel = Forward * RatedSpeed(MoveConfig.DashSpeed);   // every sub moves by vfunc_95 (state.cpp:1815, :1833, :1839, :1843)
     }
 
     /// <summary>StateDash::vfunc_3 after the move: the stop checks and the skid's falling speed.</summary>

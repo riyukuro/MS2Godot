@@ -11,8 +11,7 @@ namespace Ms2Godot;
 /// water gives the swim dash skill (CKeyTable::GetSkillIdByKey, keytable.cpp:1460). <see cref="StartSwimDash"/> is that entry.
 /// STILL-OPEN: CSkillSystem::FUN_141765b80 (skillslot.cpp:2200-2216, the skill's own use check each frame of
 /// StateMoveSkill::FUN_1417df6a0) is not ported; the chair and bed keys (stateswimdash.cpp:143-150, TryUseChairOrBed) are not
-/// read here; the speed takes no movement speed stat (PCBase::vfunc_95's CalcMsiR, pcbase.cpp:2238-2275) nor the swim gear's
-/// rate (PC::vfunc_95, pc.cpp:2589-2595), as StateSwim here does not either.
+/// read here. The speed is vfunc_95's (<see cref="RatedSpeed"/>).
 /// </summary>
 public partial class Player
 {
@@ -70,7 +69,7 @@ public partial class Player
         if (!SwimDashHeld()) Enter(MoveState.Swim);
         if (OnWater)
         {
-            if (grounded && JumpHeld) { StartJump(dir, hasInput, 0x25, dir * baseSpeed); return true; }   // :151-153
+            if (grounded && JumpHeld) { StartJump(dir, hasInput, 0x25, dir * RatedSpeed(baseSpeed)); return true; }   // :151-153
             if (!hasInput) { Enter(MoveState.Idle); return true; }                                        // :155-157
         }
         else { Enter(MoveState.Idle); return true; }                                                        // :160-162
@@ -90,7 +89,7 @@ public partial class Player
         }
         // vfunc_3: the move at the speed the owner has now (vfunc_95), then the dash speed set (Client::Constants
         // SwimDashSpeed, m/s), so the first frame moves at the swim speed
-        kVel = dir * baseSpeed;
+        kVel = dir * RatedSpeed(baseSpeed);     // stateswimdash.cpp:122
         baseSpeed = MoveConfig.SwimDashSpeed * 100f;
         return false;
     }
@@ -100,11 +99,12 @@ public partial class Player
         (AttackKeyDown?.Invoke() ?? (!Ms2.Ui.InputBlock.OwnKeysBlocked && Input.IsPhysicalKeyPressed(Key.X)))
         || (SkillKeyHeld?.Invoke(swimDashSkill) ?? false);
 
-    /// <summary>StateSwimDash::vfunc_9 (stateswimdash.cpp:167-189): action 0x32 (WATER_DASH); a start of it starts the dash
-    /// effect again (FUN_1417fbec0).</summary>
+    /// <summary>StateSwimDash::vfunc_9 (stateswimdash.cpp:167-189): action 0x32 (WATER_DASH) at the rate vfunc_10(vfunc_95, swim
+    /// speed, walk speed) (:184), taken when the sequence starts; a start of it starts the dash effect again (FUN_1417fbec0).</summary>
     void SwimDashAnimation()
     {
-        if (PlayAct(Act.WaterDash)) SwimDashEffectStart?.Invoke();
+        if (PlayAct(Act.WaterDash, speed: ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.SwimSpeed, MoveConfig.WalkSpeed, out _)))
+            SwimDashEffectStart?.Invoke();
     }
 
     /// <summary>StateSwimDash::vfunc_5 (stateswimdash.cpp:102-108) after StateMoveSkill::vfunc_5: the run speed back and the

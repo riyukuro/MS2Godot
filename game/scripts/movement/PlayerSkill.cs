@@ -107,10 +107,9 @@ public partial class Player : ISkillMotionOwner
         var dir = WorldDir(rawInput);
         skillMotionMoved = skillMotion.Step(this, dt, Ms2N(dir));
         var d = FromMs2(skillMotion.Displacement);
-        // PCBase::vfunc_95 (pcbase.cpp:2238-2243): the speed the last state set (m_unk_190.z; StateSkill sets none, so the
-        // walk, run, ride or swim speed it came from) times vfunc_96 and m_f92c.
-        // STILL-OPEN: vfunc_96 (the move speed stat's rate) and m_f92c are not kept for the own player (1 here).
-        if (input) d += dir * (baseSpeed * dt);
+        // vfunc_95 (stateskill.cpp:2870, RatedSpeed): the speed the last state set (m_unk_190.z; StateSkill sets none, so the
+        // walk, run, ride or swim speed it came from) times vfunc_96 and m_f92c
+        if (input) d += dir * (RatedSpeed(baseSpeed) * dt);
         return d;
     }
 
