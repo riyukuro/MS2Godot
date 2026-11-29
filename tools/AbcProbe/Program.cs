@@ -8,6 +8,8 @@ using Ms2.Swf.Abc;
 //   AbcProbe dump <movie> [--class SUBSTR] [--out FILE]   pseudo C# for the classes of one movie
 //   AbcProbe classes <movie>                    class list with super classes
 //   AbcProbe members [--out FILE]              member use on TextField / TextArea receivers over every movie (TSV: member, uses, movies)
+//   AbcProbe grep <regex> [--out FILE]          movie, class and decompiled line of every match over every movie
+//   AbcProbe controls [--out FILE]              TSV: the CLIK controls placed over every movie, by kind (placements, movies)
 //   AbcProbe contract [--out FILE]              TSV over every movie: classes, method signatures, ExternalInterface.call and getUserData sites
 string data = Environment.GetEnvironmentVariable("MS2_DATA");
 bool dyn = false; var pos = new List<string>(); string classFilter = null, outFile = null;
@@ -151,6 +153,136 @@ switch (pos[0])
             }
         }
         File.WriteAllText(outFile ?? "contract.tsv", w.ToString());
+        return 0;
+    }
+    case "grep":
+    {
+        // grep <regex>: every decompiled line that matches, as movie <tab> class <tab> line (one line per site)
+        var rxg = new System.Text.RegularExpressions.Regex(pos[1]);
+        var w = new StringBuilder();
+        foreach (var e in packs.List("Resource/Gfx").Where(e => e.EndsWith(".gfx", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e))
+        {
+            SwfMovie sm;
+            try { sm = SwfMovie.Parse(packs.Read("Resource/Gfx", e)); } catch (FormatException) { continue; }
+            foreach (var (_, raw) in sm.AbcBlocks)
+            {
+                var abc = AbcFile.Parse(raw);
+                var d = new Decompiler(abc) { AllDynamic = true };
+                for (int ci = 0; ci < abc.Instances.Length; ci++)
+                {
+                    var txt = d.Class(ci);
+                    if (!rxg.IsMatch(txt)) continue;
+                    var cls = abc.ClassName(ci);
+                    foreach (var line in txt.Split('\n'))
+                        if (rxg.IsMatch(line)) w.Append(e).Append('\t').Append(cls).Append('\t').Append(line.Trim()).Append('\n');
+                }
+            }
+        }
+        if (outFile != null) File.WriteAllText(outFile, w.ToString()); else Console.Write(w.ToString());
+        return 0;
+    }
+    case "controls":
+    {
+        // controls [--out FILE]: the CLIK controls placed in every movie, by the first CLIK class each placed symbol's class
+        // derives from (its own movie's ABC). TSV: kind, placements, movies; then movies with a placed control and the
+        // placements whose symbol comes from another movie (imports; counted by their export name).
+        string[] kinds = { "scaleform.clik.controls.CheckBox", "scaleform.clik.controls.RadioButton", "scaleform.clik.controls.DropdownMenu",
+            "scaleform.clik.controls.ListItemRenderer", "scaleform.clik.controls.ScrollBar", "scaleform.clik.controls.ScrollIndicator",
+            "scaleform.clik.controls.Slider", "scaleform.clik.controls.ButtonBar", "scaleform.clik.controls.ScrollingList",
+            "scaleform.clik.controls.TileList", "scaleform.clik.controls.OptionStepper", "scaleform.clik.controls.NumericStepper",
+            "scaleform.clik.controls.Button", "scaleform.clik.core.UIComponent" };
+        var counts = new Dictionary<string, (int Places, HashSet<string> Movies)>();
+        var imported = new Dictionary<string, int>();
+        var byClass = new Dictionary<(string Cls, string Kind), int>();
+        var sound = new Dictionary<string, (int Places, HashSet<string> Movies)>();
+        int moviesWith = 0, movies = 0;
+        foreach (var e in packs.List("Resource/Gfx").Where(e => e.EndsWith(".gfx", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e))
+        {
+            SwfMovie sm;
+            try { sm = SwfMovie.Parse(packs.Read("Resource/Gfx", e)); } catch (FormatException) { continue; }
+            movies++;
+            var super = new Dictionary<string, string>();
+            foreach (var (_, raw) in sm.AbcBlocks)
+            {
+                var abc = AbcFile.Parse(raw);
+                for (int ci = 0; ci < abc.Instances.Length; ci++) super[abc.ClassName(ci)] = abc.Name(abc.Instances[ci].Super);
+            }
+            string KindOf(string cls)
+            {
+                for (int guard = 0; cls != null && guard < 64; guard++)
+                {
+                    if (Array.IndexOf(kinds, cls) >= 0) return cls;
+                    // the game's own controls (scaleform.ms2.controls.TabButton, DropDownMenu, ...) count as their own kind
+                    if (cls.StartsWith("scaleform.ms2.controls.", StringComparison.Ordinal) && cls.IndexOf('.', 23) < 0) return cls;
+                    if (!super.TryGetValue(cls, out cls)) return null;
+                }
+                return null;
+            }
+            var importName = sm.Imports.SelectMany(g => g.Assets).GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First().Name);
+            bool any = false;
+            List<string> Chain(string cls)
+            {
+                var chain = new List<string>();
+                for (int guard = 0; cls != null && guard < 64; guard++) { chain.Add(cls); if (!super.TryGetValue(cls, out cls)) break; }
+                return chain;
+            }
+            string ClassOf(int id) => sm.SymbolClasses.TryGetValue(id, out var c) ? c : sm.Characters.TryGetValue(id, out var ch) ? ch.ClassName : null;
+            static bool Has(List<string> chain, string part) => chain.Exists(c => c.Contains(part, StringComparison.OrdinalIgnoreCase));
+            // the sound kind of a placement whose class derives from CLIK's Button (every one plays its sound map from
+            // setState): by the control it sits in (a scroll bar's arrows and thumb, a slider's thumb, a drop-down's list),
+            // then by its own class
+            string SoundKind(List<string> self, List<string> parent)
+            {
+                if (!self.Contains("scaleform.clik.controls.Button")) return null;
+                if (Has(parent, "ScrollBar") || Has(parent, "ScrollIndicator")) return "scroll";
+                if (Has(parent, "Slider")) return "slider";
+                if (Has(self, "CheckBox")) return "check box";
+                if (Has(self, "RadioButton")) return "radio";
+                if (Has(self, "DropDown")) return "combo";
+                if (Has(self, "ListItemRenderer") || Has(self, "Renderer")) return "list select";
+                if (Has(self, "Tab")) return "tab";
+                return "button";
+            }
+            void Walk(Timeline t, List<string> parent)
+            {
+                if (t == null) return;
+                foreach (var frame in t.Frames)
+                    foreach (var op in frame)
+                    {
+                        if (op.Place?.CharacterId is not int id) continue;
+                        string cls = sm.SymbolClasses.TryGetValue(id, out var c) ? c : sm.Characters.TryGetValue(id, out var ch) ? ch.ClassName : null;
+                        var kind = cls == null ? null : KindOf(cls.Replace("::", "."));
+                        if (kind == null && cls != null && cls.Contains("::")) kind = KindOf(cls);
+                        if (cls != null && SoundKind(Chain(cls.Replace("::", ".")), parent) is { } sk)
+                        {
+                            if (!sound.TryGetValue(sk, out var sv)) sv = (0, new HashSet<string>());
+                            sv.Movies.Add(e);
+                            sound[sk] = (sv.Places + 1, sv.Movies);
+                        }
+                        if (kind != null)
+                        {
+                            any = true;
+                            byClass[(cls, kind)] = byClass.GetValueOrDefault((cls, kind)) + 1;
+                            if (!counts.TryGetValue(kind, out var v)) v = (0, new HashSet<string>());
+                            v.Movies.Add(e);
+                            counts[kind] = (v.Places + 1, v.Movies);
+                        }
+                        else if (importName.TryGetValue(id, out var name))
+                            imported[name] = imported.GetValueOrDefault(name) + 1;
+                    }
+            }
+            Walk(sm.Root, new List<string>());
+            foreach (var ch in sm.Characters.Values)
+                if (ch.Timeline != null) Walk(ch.Timeline, ClassOf(ch.Id) is { } pc ? Chain(pc.Replace("::", ".")) : new List<string>());
+            if (any) moviesWith++;
+        }
+        var w = new StringBuilder();
+        foreach (var (k, v) in counts.OrderByDescending(p => p.Value.Places)) w.Append(k).Append('\t').Append(v.Places).Append('\t').Append(v.Movies.Count).Append('\n');
+        w.Append($"movies\t{movies}\twith a control\t{moviesWith}\n");
+        foreach (var (k, v) in sound.OrderByDescending(p => p.Value.Places)) w.Append("sound\t").Append(k).Append('\t').Append(v.Places).Append('\t').Append(v.Movies.Count).Append('\n');
+        foreach (var ((cls, kind), n) in byClass.OrderByDescending(p => p.Value)) w.Append("class\t").Append(cls).Append('\t').Append(kind).Append('\t').Append(n).Append('\n');
+        foreach (var (name, n) in imported.OrderByDescending(p => p.Value).Take(40)) w.Append("import\t").Append(name).Append('\t').Append(n).Append('\n');
+        if (outFile != null) File.WriteAllText(outFile, w.ToString()); else Console.Write(w.ToString());
         return 0;
     }
     case "decompile-all":
