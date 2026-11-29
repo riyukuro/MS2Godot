@@ -172,6 +172,7 @@ public enum Inbound : ushort {
     Achieve = 0x5E,
     Mail = 0x54,            // RecvOp Mail (commonfiles/opcodes.h): CSceneStateGame::OnMail
     BlackMarket = 0x98,     // RecvOp BlackMarket (commonfiles/opcodes.h): CBlackMarketMan::OnBlackMarket (networkservice.cpp:690)
+    MesoMarket = 0x99,      // RecvOp MesoMarket (commonfiles/opcodes.h:161): CMesoMarketMan::OnMesoMarket (networkservice.cpp:691)
     Guild = 0x8A,           // RecvOp Guild (commonfiles/opcodes.h): CGuildManager::FUN_1413b6370
     GroupChat = 0x8B,       // RecvOp GroupChat (commonfiles/opcodes.h): CGroupChatManager::OnGroupChat (networkservice.cpp:687)
     RecallUser = 0x8C,      // RecvOp RecallUser (commonfiles/opcodes.h:148): CSceneStateGame::OnRecallUser @0x141731c10 (scenestategame.cpp:4733)
@@ -308,6 +309,7 @@ public enum Outbound : ushort {
     Achieve = 0x46,
     Mail = 0x2D,            // SendOp Mail (commonfiles/opcodes.h): the mail dialogs' sends
     BlackMarket = 0x5F,     // SendOp BlackMarket (commonfiles/opcodes.h): CBlackMarketMan::SendBlackMarketMode*
+    MesoMarket = 0x81,      // SendOp MesoMarket (commonfiles/opcodes.h:434): CMesoMarketMan::SendMesoMarket, the meso pages' sends
     Guild = 0x4B,           // SendOp Guild (commonfiles/opcodes.h): the guild dialog's sends
     GroupChat = 0x4C,       // SendOp GroupChat (commonfiles/opcodes.h): CGroupChatManager's sends
     Buddy = 0x30,           // SendOp Buddy (commonfiles/opcodes.h): CBuddyManager::SendBuddyRequest, SendBuddyMode20
