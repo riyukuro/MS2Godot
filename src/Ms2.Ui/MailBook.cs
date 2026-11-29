@@ -25,6 +25,8 @@ public sealed class MailBook
     public int UnreadAlarm { get; private set; }
     /// <summary>m_d0: the character the list was read for (FUN_1408e4890 sets DAT_143ab2828).</summary>
     public long OwnerId { get; private set; }
+    /// <summary>FUN_1408e48b0 (usermail.cpp:422): the list was read for the current character (m_d0 == DAT_143ab2828).</summary>
+    public bool IsCurrentCharacters => OwnerId == CharacterId();
 
     bool receiveSound;      // m_d8
     bool deleteSound;       // m_dc
