@@ -17,7 +17,7 @@ namespace Ms2Godot.Tests;
 /// walls lean by about 2 degrees: a move that grazes a wall stopped one skin short along the move (CharacterController.cpp:925-928),
 /// which leaves skin x cos(angle) off the wall plane, too close for our sweeps, and the next sweep then began inside
 /// the wall's front and passed it (NxController.MinGap). 17 azimuths (every 22 degrees) at two frame rates, 6 jumps each.
-/// Quits with 0 when the capsule centre never gets inside, else 1.
+/// Quits with 0 when the capsule centre never gets inside and enough sequences reached the house (MinReached), else 1.
 /// </summary>
 public partial class HouseWallJumpCheck : Node3D
 {
@@ -30,6 +30,7 @@ public partial class HouseWallJumpCheck : Node3D
     Node3D world;
     float[][] tris;          // the house mesh's triangles in the entity's own space (Z up)
     Transform3D toLocal;     // Godot world -> the entity's own space
+    Vector3 boundsMin, boundsMax;   // the house mesh's bounds in the entity's own space
     PackSet packs;
     IEnumerator<int> build;
     FieldMap map;
@@ -67,6 +68,14 @@ public partial class HouseWallJumpCheck : Node3D
             for (int k = 0; k < 3; k++)
                 for (int c = 0; c < 3; c++) tris[i][k * 3 + c] = cm.Vertices[cm.Triangles[i * 3 + k] * 3 + c];
         }
+        boundsMin = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+        boundsMax = -boundsMin;
+        foreach (var t in tris)
+            for (int k = 0; k < 9; k += 3)
+            {
+                boundsMin = new Vector3(Math.Min(boundsMin.X, t[k]), Math.Min(boundsMin.Y, t[k + 1]), Math.Min(boundsMin.Z, t[k + 2]));
+                boundsMax = new Vector3(Math.Max(boundsMax.X, t[k]), Math.Max(boundsMax.Y, t[k + 1]), Math.Max(boundsMax.Z, t[k + 2]));
+            }
         toLocal = (ModelBuilder.ToGodot(house.Transform).AffineInverse()) * FieldBuilder.ZupToYup.AffineInverse();
         var toWorld = FieldBuilder.ZupToYup * ModelBuilder.ToGodot(house.Transform);
         GD.Print($"house wall jump: house to world {toWorld}");
@@ -123,6 +132,17 @@ public partial class HouseWallJumpCheck : Node3D
     }
 
     int insideFrames;
+    bool reachedHouse;
+    /// <summary>The least number of the sequences that must come within ReachMargin of the house's bounds: a run that stops
+    /// short of the house (a spawn that falls, a blocked porch) would pass without ever testing the wall.</summary>
+    const int MinReached = 28;
+    const float ReachMargin = 60;
+    bool Near(Vector3 godotPoint)
+    {
+        var p = toLocal * godotPoint;
+        return p.X > boundsMin.X - ReachMargin && p.X < boundsMax.X + ReachMargin && p.Y > boundsMin.Y - ReachMargin
+            && p.Y < boundsMax.Y + ReachMargin && p.Z > boundsMin.Z - ReachMargin && p.Z < boundsMax.Z + ReachMargin;
+    }
     void Steps(float secs, Vector2 input, bool jump, string tag)
     {
         pc.Input2 = input;
@@ -132,12 +152,14 @@ public partial class HouseWallJumpCheck : Node3D
             var before = pc.GlobalPosition;
             step.Invoke(pc, new object[] { (double)dt });
             pc.Anim.Advance(dt);
+            if (!reachedHouse && Near(pc.GlobalPosition + new Vector3(0, 52, 0))) reachedHouse = true;
             if (Inside(pc.GlobalPosition + new Vector3(0, 52, 0))) { insideFrames++; if (insideFrames == 1) GD.Print($"house wall jump: inside {Loc(before)} -> {Loc(pc.GlobalPosition)} ({tag}, {pc.State}) dt {dt}"); }
         }
     }
 
     void Run()
     {
+        int sequences = 0, reached = 0;
         foreach (var d in new[] { 1f / 144, 1f / 60 })
         {
             dt = d;
@@ -153,11 +175,16 @@ public partial class HouseWallJumpCheck : Node3D
                 pc.GlobalPosition = FieldBuilder.ToGodotPoint(new Vec3(x, y, 3470));
                 pc.ResetMotion();
                 insideFrames = 0;
+                reachedHouse = false;
                 Steps(0.3f, Vector2.Zero, false, "settle");
                 for (int k = 0; k < 6; k++) Steps(0.7f, input, true, $"jump {k}");
                 Steps(0.4f, Vector2.Zero, false, "rest");
+                sequences++;
+                if (reachedHouse) reached++;
                 if (insideFrames > 0) fails.Add($"dt 1/{Mathf.RoundToInt(1 / d)} from azimuth {a}: {insideFrames} frames with the capsule centre inside the house");
             }
         }
+        GD.Print($"house wall jump: {reached} of {sequences} sequences came within {ReachMargin} of the house");
+        if (reached < MinReached) fails.Add($"only {reached} of {sequences} sequences came within {ReachMargin} of the house, at least {MinReached} must");
     }
 }
