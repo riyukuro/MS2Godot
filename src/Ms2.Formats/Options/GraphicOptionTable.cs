@@ -64,6 +64,19 @@ public sealed class GraphicOptionTable
     /// <summary>@0x1413765f0.</summary>
     public bool IsShimmerSupported(int quality) => Supported("shimmer", quality);
 
+    /// <summary>GetMultisampleValue @0x141376790 (graphicoptiontable.cpp:178-192): the option window's antialiasing index
+    /// (multisamplingIdx: 0 off, 1 2x, 2 4x) as the NiDX9Renderer framebuffer mode CreateRendererSized gives the renderer
+    /// (ms2renderservice.cpp:601-603): 0, FBMODE_MULTISAMPLES_2 (0x10000), FBMODE_MULTISAMPLES_4 (0x30000); any other index is 0.</summary>
+    public static int GetMultisampleValue(int index) => index switch { 1 => 0x10000, 2 => 0x30000, _ => 0 };
+
+    /// <summary>The samples per pixel of a framebuffer mode: FBMODE_MULTISAMPLES_n is (n - 1) &lt;&lt; 16 in bits 16-23
+    /// (NiDX9Renderer.h:183-203), 0 = no multisampling (1 sample).</summary>
+    public static int MultisampleCount(int fbMode)
+    {
+        int n = (fbMode >> 16) & 0xff;
+        return n == 0 ? 1 : n + 1;
+    }
+
     /// <summary>The &lt;shadow&gt; row names, GetShadowOption's kinds 0-5 (graphicoptiontable.cpp:212-243).</summary>
     public const string MyPC = "myPC", PC = "PC", Monster = "monster", BossMonster = "bossMonster", DropItem = "dropItem",
         MapObject = "mapObject";
