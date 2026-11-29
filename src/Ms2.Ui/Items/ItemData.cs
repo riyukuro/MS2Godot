@@ -650,7 +650,7 @@ public sealed class ItemData
         if ((string)e.Attribute(name) is { } s && TryScanInt(s, out long n)) v = (int)n;
     }
 
-    static bool Unsigned(XElement e, string name, out uint v)
+    internal static bool Unsigned(XElement e, string name, out uint v)
     {
         v = 0;
         if ((string)e.Attribute(name) is not { } s || !TryScanInt(s, out long n)) return false;
