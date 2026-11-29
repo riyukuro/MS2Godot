@@ -18,8 +18,9 @@ namespace Ms2Godot.World;
 /// STILL-OPEN: the map effect's other parts (monochrome saturation, postShimmer), the game-event field effect that replaces
 /// mapEffectId (CGameEventValueFieldEffect), the weather a field property sets at run time (FieldPropertyWeather,
 /// fieldpropertycli.cpp:197; FUN_1411a7e80, effectservice.cpp:1934-1966: LiveSession.FieldProperties.Weather holds the
-/// value, nothing applies it yet), the rain drop system SetRainEnabled adds for fallType 3-4, and world-space
-/// particles: our systems simulate in the effect's own space, so the emitted flakes move with the camera.
+/// value, nothing applies it yet), and world-space particles: our systems simulate in the effect's own space, so the emitted
+/// flakes move with the camera. The rain drop system that SetSkyObject turns on for fallType 3-4 (SetRainEnabled,
+/// effectservice.cpp:1898-1910) is <see cref="FieldRain"/>, a node of its own in world space.
 /// </summary>
 public sealed partial class FieldWeather : Node3D
 {
@@ -29,12 +30,13 @@ public sealed partial class FieldWeather : Node3D
     const float AheadOfCamera = 1500f;   // FUN_1411aab90 fDistance
 
     /// <summary>The weather of a map effect, or null when it has no weather part with a sky object.</summary>
-    public static FieldWeather Create(PackSet packs, ModelBuilder builder, string mapEffectId)
+    public static FieldWeather Create(PackSet packs, ModelBuilder builder, string mapEffectId, IEnumerable<FieldEntity> entities = null, Func<Vector3?> player = null)
     {
         if (string.IsNullOrEmpty(mapEffectId)) return null;
         var part = new EffectTable(packs).Get(mapEffectId)?.LastOrDefault(p => p.Type == "weather");
         if (part == null || part.FallType < 1 || part.FallType > SkyKeys.Length) return null;
-        string path = GameTables.Shared(packs, GameOptions.StringLanguage).CommonResource(SkyKeys[part.FallType - 1]);
+        var tables = GameTables.Shared(packs, GameOptions.StringLanguage);
+        string path = tables.CommonResource(SkyKeys[part.FallType - 1]);
         const string prefix = "./Data/" + EffectArchive + "/";
         if (!path.Replace('\\', '/').StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
         string entry = path.Replace('\\', '/')[prefix.Length..].ToLowerInvariant();
@@ -44,6 +46,10 @@ public sealed partial class FieldWeather : Node3D
             var scene = EffectScene.Load(NifFile.Load(builder.Spec, packs.Read(EffectArchive, entry)));
             var w = new FieldWeather { Name = "FieldWeather" };
             w.AddChild(new EffectInstance(scene, builder, 1e7f, 0) { Name = "Sky" });
+            // SetSkyObject's SetRainEnabled(nIndex >= 3 && nIndex <= 4) (effectservice.cpp:1898)
+            if (RainDropRule.Enabled(part.FallType) && entities != null && player != null
+                && FieldRain.Create(builder, entities, player, tables.CommonResource("rainDropPath")) is { } rain)
+                w.AddChild(rain);
             GD.Print($"field weather: {mapEffectId} fallType {part.FallType} {entry}, {scene.Systems.Count} systems");
             return w;
         }

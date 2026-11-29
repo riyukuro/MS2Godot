@@ -478,7 +478,7 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
     // FogDecl / FogVert in place of the FOGDECL / FOGVERT marks: the height fog goes into the colour, the depth fog
     // through FOG (as character_lit; the colour buffer holds gamma values); LightDecl in place of LIGHTDECL, MapDecl in
     // place of MAPDECL
-    static string WithFog(string code) => code.Replace("FOGDECL", FogDecl).Replace("FOGVERT", FogVert).Replace("LIGHTDECL", LightDecl).Replace("MAPDECL", MapDecl);
+    internal static string WithFog(string code) => code.Replace("FOGDECL", FogDecl).Replace("FOGVERT", FogVert).Replace("LIGHTDECL", LightDecl).Replace("MAPDECL", MapDecl);
 
     // the engine's bAdditive for the height fog: an NiAlphaProperty whose dest blend is ONE, blending on or not
     // (NiStandardMaterial.cpp:690-692)
