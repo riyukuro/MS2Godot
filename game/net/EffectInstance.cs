@@ -41,6 +41,9 @@ public sealed partial class EffectInstance : Node3D
         // a skinned mesh whose bones move (FollowBones): the skeleton it is drawn on, one bone per skin bind, and which of
         // those bones' nodes animate or face the camera (set again every frame; the others once)
         public Skeleton3D Skel; public bool[] SkinDyn;
+        // the skeleton frame and bone worlds last set (PlaceBones sets only what changed), and whether every bone is posed
+        // again at the next placement (set while hidden, when nothing is posed)
+        public Transform3D LastFrame; public Transform3D[] BoneLast; public bool Repose;
         public bool Static, Placed;                               // no node from it to the root animates or faces the camera: placed once
         public EffectMorph Morph; public int MorphTargets;        // the drawn morph and its offset targets (CUSTOM0-3), 0 for none
         public Vector4 LastW;                                     // the morph weights last set (morph_w)
@@ -1145,25 +1148,36 @@ void fragment() {
         ms.Node.Skin = skin;
         ms.Node.Skeleton = "..";                  // the skeleton is the parent (a new MeshInstance3D's path is empty: no skinning)
         ms.Skel = skel;
+        ms.BoneLast = new Transform3D[em.SkinNodes.Length];
     }
 
-    /// <summary>Place for a mesh drawn on its bones (FollowBones): the skeleton's frame and its bones' poses this frame (the
-    /// bones whose nodes keep the file's pose only at the first placement). A non-finite transform hides the mesh and keeps
-    /// the last one, as Place does.</summary>
+    /// <summary>Place for a mesh drawn on its bones (FollowBones): the skeleton's frame and its bones' poses this frame.
+    /// Every bone is posed at the first placement, after a hidden or non-finite one, and otherwise only the bones whose
+    /// nodes move and whose world changed since it was last set; the frame is set only when it changed. A hidden mesh poses
+    /// nothing (it is not drawn). A non-finite transform hides the mesh and keeps the last one, as Place does.</summary>
     void PlaceBones(MeshState ms, in Transform3D node, bool hide)
     {
+        if (hide) { Show(ms, false); ms.Repose = true; return; }
         var em = ms.Def;
         var frame = node * ms.SkinFrame * World(em.SkinRoot, t, camLocalFx).AffineInverse();
         bool finite = frame.IsFinite();
         for (int k = 0; k < em.SkinNodes.Length && finite; k++) finite = World(em.SkinNodes[k], t, camLocalFx).IsFinite();
         if (finite)
         {
-            ms.Skel.Transform = frame;
+            bool all = !ms.Placed || ms.Repose || ms.NotFinite;
+            if (all || frame != ms.LastFrame) { ms.Skel.Transform = frame; ms.LastFrame = frame; }
             for (int k = 0; k < em.SkinNodes.Length; k++)
-                if (!ms.Placed || ms.SkinDyn[k]) BonePose(ms.Skel, k, World(em.SkinNodes[k], t, camLocalFx));
+            {
+                if (!all && !ms.SkinDyn[k]) continue;
+                var w = World(em.SkinNodes[k], t, camLocalFx);
+                if (!all && w == ms.BoneLast[k]) continue;
+                ms.BoneLast[k] = w;
+                BonePose(ms.Skel, k, w);
+            }
+            ms.Repose = false;
         }
         ms.NotFinite = !finite;
-        Show(ms, finite && !hide);
+        Show(ms, finite);
     }
 
     /// <summary>Bone k's pose; a bone keyed to scale 0 (no rotation to read back) takes its place and the zero scale only.</summary>
@@ -1309,7 +1323,8 @@ void fragment() {
         foreach (var ms in meshes)
         {
             bool hide = Hidden(ms.Def.Node);
-            if (!ms.Static || !ms.Placed) { Place(ms, World(ms.Def.Node, t, camLocal), hide); ms.Placed = true; }
+            // a mesh on still bones hidden at its first placement posed nothing (PlaceBones: Repose) and is placed again
+            if (!ms.Static || !ms.Placed || ms.Repose) { Place(ms, World(ms.Def.Node, t, camLocal), hide); ms.Placed = true; }
             else Show(ms, !ms.NotFinite && !hide);
             Animate(ms, t, false);
         }
