@@ -229,9 +229,9 @@ public class RainDropsTests
             RainDropRule.Frame(t);
         }
         for (int i = 0; i < 300; i++) Frame(i);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 300; i < 900; i++) Frame(i);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+        // three windows of 200 frames in a row: a per-frame allocation shows in each, the one-time compile of the loop in one
+        long least = Ms2Godot.Tests.Alloc.LeastOfParts(3, k => { for (int i = 300 + 200 * k; i < 500 + 200 * k; i++) Frame(i); });
+        Assert.That(least, Is.EqualTo(0));
     }
 
     /// <summary>The Kerning interchange (02000083, map effect Eff_Rain): its cube columns and the drops around the PC
