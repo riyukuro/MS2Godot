@@ -112,6 +112,18 @@ public partial class LoginScene : Control
         LoginBackground.Play(bg, forShots);
     }
 
+    FrontEndOptions options;
+    /// <summary>The options dialog of this scene, null until the first OnGameOption.</summary>
+    public FrontEndOptions Options => options;
+
+    /// <summary>OnGameOption (FUN_1418fc760, uichatballoon.cpp:462-476, from UISceneLogin::vfunc_28, uiscenelogin.cpp:288):
+    /// OpenDialog(0x4ef3), simple in this scene (0x6200009).</summary>
+    void OpenGameOption()
+    {
+        if (options == null) AddChild(options = new FrontEndOptions(assets, 0x6200009));
+        options.Open();
+    }
+
     /// <summary>
     /// The scene's movie over the backdrop. vfunc_49 (entering the scene) starts the progress; the backdrop is already
     /// loaded, so the load runs vfunc_60 (the title shown, the backdrop on to endTitleAni). vfunc_55 (bit 1) comes when
@@ -124,7 +136,7 @@ public partial class LoginScene : Control
         Scene.BackgroundGotoAndPlay = label => background != null && LoginBackground.GotoAndPlay(background, label);
         Scene.OpenLoginDialogs += OpenLoginDialog;
         Scene.GameExit += ShowGameExitBox;
-        Scene.GameOption += () => GD.Print("login: OnGameOption (the options dialog is not hosted on this scene yet)");
+        Scene.GameOption += OpenGameOption;
         Scene.Prev += () => GD.Print("login: OnPrev (the mode select scene is not ported)");
         // the launcher ticket's start (the Nexon platform's): no login dialog; the hidden movie's OnEndPopdown connects to the
         // configured server (UISceneLogin::OnEndPopdown, uiscenelogin.cpp:481-486) and the flow sends the ticket login

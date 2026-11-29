@@ -121,9 +121,9 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     /// <summary>FUN_140651390 (localepath.cpp:309), the locale code.</summary>
     public string Locale => Ms2.Ui.LobbyFeatures.LocaleOf(packs);
 
-    /// <summary>GFxSceneService::GetSceneId: the field scene, none of the simple-mode scenes (0x620000d, 0x6200009,
-    /// 0x6200085).</summary>
-    public int SceneId => 0;
+    /// <summary>GFxSceneService::GetSceneId: 0 in a field (none of the simple-mode scenes); the login scene (0x6200009) and
+    /// character select (0x620000d) set theirs (<see cref="FrontEndOptions"/>).</summary>
+    public int SceneId { get; init; }
 
     /// <summary>CGuideManager::IsRestricted (@0x14138c900): a running guide event holds the limit; none offline (no guide).</summary>
     public bool GuideRestricted(int n) => n >= 0 && n < Ms2.Ui.Guide.GuideManager.LimitCount

@@ -232,6 +232,7 @@ public partial class CharacterListScene : LobbyFieldScene
         controller.ExitToServerList += Flow.GameFlow.ReturnToServerList;
         controller.QuitToLogin += Flow.GameFlow.QuitToLoginScene;
         controller.GameExit += () => Ms2.Ui.Hud.QuitFlow.ShowExitConfirm(new GameStrings(assets.Packs, assets.Language).Common());
+        controller.GameOption += OpenGameOption;
         controller.Swapped += (a, b) =>
         {
             var list = Flow.Session.List();
@@ -246,6 +247,18 @@ public partial class CharacterListScene : LobbyFieldScene
         layer.AddChild(dialog);
         if (!popupPlays) dialog.Step(PopupFrames);
         controller.ResumeGameStart();   // the preview came with the field (PreviewCharacter -> FUN_1418f1d00): a Start made meanwhile goes on
+    }
+
+    FrontEndOptions options;
+    /// <summary>The options dialog of this scene, null until the first OnGameOption.</summary>
+    public FrontEndOptions Options => options;
+
+    /// <summary>OnGameOption (FUN_1418fc760, uichatballoon.cpp:462-476, from UICharacterListDialog::vfunc_28,
+    /// uicharacterlistdialog.cpp:2211): OpenDialog(0x4ef3), simple in this scene (0x620000d).</summary>
+    void OpenGameOption()
+    {
+        if (options == null) AddChild(options = new FrontEndOptions(assets, 0x620000d));
+        options.Open();
     }
 
     /// <summary>
