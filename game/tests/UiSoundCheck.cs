@@ -17,7 +17,10 @@ namespace Ms2Godot.Tests;
 /// - the UI volume step scales the bus as the option store gives it (SoundMix gain of category 3), step 0 and mute all
 ///   silence it, and the restored option brings it back;
 /// - a click burst decodes nothing after the first click and keeps to the UI players made at open; its bytes per click
-///   are printed beside the old path's (resolve, decode and a new stream per click).
+///   are printed beside the old path's (resolve, decode and a new stream per click);
+/// - a field move: the dialog_close asked while the old field is freed (HudScene.SwapField: CloseClosableDialogs, then the
+///   field scene's RemoveChild and QueueFree) keeps playing after the field is gone, and a click between two fields plays,
+///   since the UI players live on the session's node (<see cref="UiAudio"/>; this check stands in for the flow).
 /// The option is set in memory only and put back. Needs MS2_DATA. Quits with 0 when it holds, else 1.
 /// </summary>
 public partial class UiSoundCheck : Node
@@ -27,6 +30,8 @@ public partial class UiSoundCheck : Node
     double waited;
     ulong objectsAtBurst;
     const int Burst = 200;
+    Node field;
+    AudioStreamPlayer closePlayer;
 
     public override void _Ready()
     {
@@ -49,8 +54,11 @@ public partial class UiSoundCheck : Node
     void Run(GameOption.Sound sound)
     {
         var packs = PackSet.Shared(Settings.DataDir);
+        UiAudio.Ensure(this);   // as the flow does at its start
+        field = new Node { Name = "Field" };   // the field scene the field's audio lives in (Field.cs: FieldAudio.Start(this, ...))
+        AddChild(field);
         var audio = new FieldAudio();
-        AddChild(audio);
+        field.AddChild(audio);
         if (!audio.Open(Settings.DataDir, packs)) { fails.Add("no sound bank"); return; }
         if (UiSound.Player == null) { fails.Add("open did not set the UI's sound player"); return; }
         var bus = SoundBuses.Of(Ms2.Audio.SoundCategories.UiSound);
@@ -89,7 +97,8 @@ public partial class UiSoundCheck : Node
         if (SoundBuses.BusGain(bus) < 0.99f) fails.Add($"unmuted at step 10: bus gain {SoundBuses.BusGain(bus):F3}");
 
         int decodedBefore = audio.DecodedStreams;
-        int nodesBefore = audio.GetChildCount();
+        var players = UiAudio.Instance;
+        int nodesBefore = audio.GetChildCount() + players.GetChildCount();
         ulong objectsBefore = (ulong)Performance.GetMonitor(Performance.Monitor.ObjectCount);
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         long bytes = CheckAlloc.Least(() => { for (int i = 0; i < Burst; i++) UiSound.Play("button_click"); });
@@ -97,9 +106,9 @@ public partial class UiSoundCheck : Node
         ulong objectsAfter = (ulong)Performance.GetMonitor(Performance.Monitor.ObjectCount);
         GD.Print($"ui sound: burst of {Burst} clicks (least of up to 5): {bytes} B, {bytes / Burst} B per click; " +
                  $"{ms:F1} ms for up to {5 * Burst} clicks; decoded {audio.DecodedStreams - decodedBefore}, " +
-                 $"nodes {audio.GetChildCount() - nodesBefore}, engine objects {(long)objectsAfter - (long)objectsBefore}");
+                 $"nodes {audio.GetChildCount() + players.GetChildCount() - nodesBefore}, engine objects {(long)objectsAfter - (long)objectsBefore}");
         if (audio.DecodedStreams != decodedBefore) fails.Add($"burst decoded {audio.DecodedStreams - decodedBefore} waves");
-        if (audio.GetChildCount() != nodesBefore) fails.Add($"burst made {audio.GetChildCount() - nodesBefore} nodes");
+        if (audio.GetChildCount() + players.GetChildCount() != nodesBefore) fails.Add($"burst made {audio.GetChildCount() + players.GetChildCount() - nodesBefore} nodes");
         objectsAtBurst = objectsBefore;
         // the request keeps to the row's event path string per click (the event is resolved once, the stream decoded once)
         if (bytes / Burst > 256) fails.Add($"burst: {bytes / Burst} B per click");
@@ -121,12 +130,34 @@ public partial class UiSoundCheck : Node
             oldBytes = (System.GC.GetAllocatedBytesForCurrentThread() - o0) / OldBurst;
         }
         GD.Print($"ui sound: old path (resolve, decode, new stream): {oldBytes} B per click");
+
+        // a field move: the dialogs close (dialog_close) and the old field is taken out and freed in the same frame
+        for (int i = 0; i < FieldAudio.UiPlayerCount; i++) audio.UiPlayer(i).Stop();
+        if (!UiSound.Play(UiController.CloseSound)) fails.Add("field move: dialog_close: nothing played");
+        for (int i = 0; i < FieldAudio.UiPlayerCount; i++)
+            if (audio.UiPlayer(i) is { Playing: true } p) closePlayer = p;
+        RemoveChild(field);
+        field.QueueFree();
+        if (FieldAudio.Instance != null) fails.Add("field move: the old field's audio is still the open one");
+        bool between = UiSound.Play("button_click");
+        GD.Print($"ui sound: field move: dialog_close on {closePlayer?.Name}, a click between fields played {between}");
+        if (!between) fails.Add("field move: a click between two fields played nothing");
     }
 
     public override void _Process(double delta)
     {
         // each play's engine playback (AudioStreamPlayer.play makes one) is freed by the audio server once it is replaced
         waited += delta;
+        if (frames == 2 && field != null)
+        {
+            // the old field was freed at the end of its frame (QueueFree)
+            bool gone = !IsInstanceValid(field);
+            bool playing = closePlayer != null && IsInstanceValid(closePlayer) && closePlayer.IsInsideTree() && closePlayer.Playing;
+            GD.Print($"ui sound: field move: old field freed {gone}, dialog_close still playing {playing}" +
+                     (playing ? $" at {closePlayer.GetPlaybackPosition():F2} of {closePlayer.Stream.GetLength():F2} s" : ""));
+            if (!gone) fails.Add("field move: the old field was not freed");
+            if (!playing) fails.Add("field move: dialog_close was cut with the old field");
+        }
         if (++frames < 3 || waited < 1.0) return;
         if (objectsAtBurst != 0)
         {
