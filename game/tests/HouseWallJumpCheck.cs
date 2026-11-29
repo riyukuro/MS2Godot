@@ -15,8 +15,8 @@ namespace Ms2Godot.Tests;
 /// (the one with the yellow house sign, tr_fi_struc_property_A01_ at (1800, -2400, 3450)) has one concave collision mesh. The pc
 /// runs and jumps at its side from the porch slab and must never end inside the house's volume. The mesh is one-sided and its
 /// walls lean by about 2 degrees: a move that grazes a wall stopped one skin short along the move (CharacterController.cpp:925-928),
-/// which leaves skin x cos(angle) off the wall plane, less than the cast's own tolerance, and the next sweep then began inside
-/// the wall's front and passed it (NxController.MinGap). 16 azimuths at two frame rates, 6 jumps each.
+/// which leaves skin x cos(angle) off the wall plane, too close for our sweeps, and the next sweep then began inside
+/// the wall's front and passed it (NxController.MinGap). 17 azimuths (every 22 degrees) at two frame rates, 6 jumps each.
 /// Quits with 0 when the capsule centre never gets inside, else 1.
 /// </summary>
 public partial class HouseWallJumpCheck : Node3D

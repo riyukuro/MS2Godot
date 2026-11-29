@@ -207,9 +207,10 @@ public sealed class NxController
             {
                 current += dir * (c.Distance - skin);                           // :925-928, stop one skin short along the move
                 // The client's stop leaves skin along the move, so skin x cos(angle between the move and the plane's normal) off the
-                // plane: 0.03 for a move 88 degrees off the normal, as a jump grazing a wall that leans by 2 degrees makes. That is
-                // less than the cast's own tolerance, so the capsule ends in the plane, and the next sweep starts inside the
-                // wall's one-sided front and passes it (SweepFromInside). The gap is kept at MinGap off the plane.
+                // plane: 0.03 for a move 88 degrees off the normal, as a jump grazing a wall that leans by 2 degrees makes. The
+                // client's sweeps are exact and keep that gap; ours do not: from that close the next sweep starts inside the wall's
+                // one-sided front and passes it (SweepFromInside). So the gap is raised to MinGap off the plane. This push is ours,
+                // not the client's (DoSweepTest has none).
                 float gap = skin * -dir.Dot(c.Normal);
                 if (gap < MinGap && gap > 0 && !IsController(c.Collider)) current += c.Normal * (MinGap - gap);
             }
@@ -344,7 +345,9 @@ public sealed class NxController
         return deep > 0 || EndSolid(from, at, dir, out _, out _);
     }
 
-    const float MinGap = 0.1f;                  // the least gap a stop leaves off the plane it touched (the cast's tolerance and the client's MinDist)
+    // the least gap a stop leaves off the plane it touched. Ours, not a client value (the client's minDist is the 1e-6 m least
+    // move length, MinDist above); 0.1 is the value the house_wall_jump test passes with (0 fails it)
+    const float MinGap = 0.1f;
     readonly System.Collections.Generic.Dictionary<Rid, bool> twoSided = new();
 
     bool TwoSided(Rid shape)
