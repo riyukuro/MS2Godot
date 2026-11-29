@@ -43,6 +43,7 @@ public partial class SwimDashCheck : Node3D
     public override void _Ready()
     {
         var packs = PackSet.Shared(Settings.DataDir);
+        MoveConfig.LoadConstants(packs);   // the field's read of table/constants.xml, as the game runs it
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         builder.TextureArchives = builder.TextureArchives.Prepend(ModelBuilder.ModelArchive).ToArray();
         Floor(Water, "water", true);
@@ -126,6 +127,8 @@ public partial class SwimDashCheck : Node3D
     {
         Steps(1.5f);
         Expect(pc.OnWater && pc.ClientStateId == 1, $"rest on the water: OnWater {pc.OnWater}, state {pc.ClientStateId:x}");
+        // table/constants.xml sets SwimDashSpeed 5.4 in the KMS and the GMS2 data (the client's own default is 6.4)
+        Expect(Math.Abs(MoveConfig.SwimDashSpeed - 5.4f) < 0.001f, $"SwimDashSpeed read from constants.xml: {MoveConfig.SwimDashSpeed}");
         float dashSpeed = MoveConfig.SwimDashSpeed * 100f;
 
         Swim();

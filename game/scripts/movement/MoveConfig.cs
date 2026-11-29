@@ -45,7 +45,7 @@ public static class MoveConfig
     public static float FallMoveSpeed = 1.0f;     // air speed scale in StateJump / StateFall
     public static float ClimbVelocityV = 3.0f;    // StateClimb up / down, m/s
     public static float ClimbVelocityH = 1.0f;    // StateClimb sideways, m/s
-    public static float SwimDashSpeed = 6.4f;     // StateSwimDash, m/s (Client::Constants +0x56a8; Define default, constantsblocks.cpp:982; constants.xml 5.4)
+    public static float SwimDashSpeed = 6.4f;     // StateSwimDash, m/s (Client::Constants +0x56a8; Define default 6.4, constantsblocks.cpp:982; table/constants.xml sets 5.4, which LoadConstants applies; unloaded it stays 6.4)
     public static int GamePadStickMoveValue = 50; // stick percent at or below which the pad walks
 
     /// <summary>Reads the movement values of table/constants.xml (key / value rows).</summary>
