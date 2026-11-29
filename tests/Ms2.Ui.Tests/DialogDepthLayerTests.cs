@@ -100,6 +100,7 @@ public class DialogDepthLayerTests
         [typeof(GameMenuController)] = 14,                  // UIBuiltInDialog, uibuiltindialog.cpp:21
         [typeof(MainPlayerInfoController)] = 14,            // UIBuiltInDialog, uibuiltindialog.cpp:21
         [typeof(RecallScrollNotifyController)] = 14,        // UIBuiltInDialog (its ctor @0x14129ba60 calls it), uibuiltindialog.cpp:21
+        [typeof(HighlightGameMenuController)] = 0xe,        // uihighlightgamemenu.cpp:406
         [typeof(DungeonLobbyController)] = 0x16,            // uidungeonlobby.cpp:48
         [typeof(ChangeJobDialogController)] = 0x23,         // UIChangeJobDialog ctor @0x140bd7e10
     };

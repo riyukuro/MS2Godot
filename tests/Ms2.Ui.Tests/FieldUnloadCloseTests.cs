@@ -88,6 +88,7 @@ public class FieldUnloadCloseTests
             nameof(GroupMessengerController), nameof(IndividualDpsController), nameof(MainPlayerInfoController), nameof(MessengerController),
             nameof(MinimapController), nameof(NoticeDialogController), nameof(PartyController), nameof(PerformanceDialogController),
             nameof(QuestGuideController), nameof(RecallScrollNotifyController),
+            nameof(HighlightGameMenuController),   // 0x4f75 on feature 0xdd, uiservice.cpp:778
         }.OrderBy(n => n, StringComparer.Ordinal).ToArray()));
         foreach (var t in new[] { typeof(TriggerTimerDialogController), typeof(TimerDialogController), typeof(RevivalDialogController),
                      typeof(NpcDuelHpBarController), typeof(GlobalPortalController), typeof(SystemShopController), typeof(HomeMenuDialogController),
