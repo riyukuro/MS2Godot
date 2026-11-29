@@ -96,11 +96,14 @@ public partial class WallJumpCensusCheck : Node3D
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
-    /// <summary>The model's mesh triangles in its own space when some wall leans (0.002 &lt; |normal.z| &lt; 0.5) or <c>all</c>.</summary>
+    /// <summary>The model's mesh triangles in its own space when some wall leans (0.002 &lt; |normal.z| &lt; 0.5) or <c>all</c>.
+    /// Only meshes the field puts in the scene: a field breakable's NIF PhysX meshes never reach it (PropService.cpp:452-458
+    /// makes the NIF prop only for a PhysXProp model; FieldBuilder leaves them out by BreakableObjects.NifPhysX), so a run at
+    /// one would count crossings of triangles that are not there.</summary>
     float[][] Mesh(FieldEntity e)
     {
         var llid = Ms2.Ui.FieldCollision.NifLlid(e);
-        if (llid == null || e.Bool("DisableCollision")) return null;
+        if (llid == null || e.Bool("DisableCollision") || !Ms2.Ui.BreakableObjects.NifPhysX(e)) return null;
         if (meshes.TryGetValue(llid, out var m)) return m;
         var list = new List<float[]>();
         bool lean = false;
