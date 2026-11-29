@@ -2325,6 +2325,8 @@ public partial class LiveSession
                 var back = pc.GlobalPosition;
                 int State() => live.OwnCurStateIdNow;
                 string At() => $"{FieldPortals.ToMs2(pc.GlobalPosition)}, state 0x{State():x}, water {pc.OnWater}";
+                // this step resumes on SceneTree.process_frame, before the nodes' _Process of that frame, so the move seen after
+                // an await is the player's step of the frame before it, which ran with the delta read before the await
                 float Dt() => (float)Math.Min(pc.GetProcessDeltaTime(), 0.25);
                 static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
                 int n = 0;
@@ -2337,19 +2339,19 @@ public partial class LiveSession
                 Vector3 from = default, last = default; float dashT = 0; int inDash = 0;
                 for (int i = 0; i < 30 && inDash < 4; i++)
                 {
-                    hud.DriveTowardScripted(to, false); await frames(1);
+                    hud.DriveTowardScripted(to, false); float stepDt = Dt(); await frames(1);
                     int s = State();
-                    GD.Print($"live: combat swimdash f{i}: {At()} dt {Dt():0.000}");
+                    GD.Print($"live: combat swimdash f{i}: {At()} step dt {stepDt:0.000}");
                     if (s == 0x1c)
                     {
                         if (!dashed) { dashed = true; from = pc.GlobalPosition; }
-                        else { last = pc.GlobalPosition; dashT += Dt(); inDash++; }
+                        else { last = pc.GlobalPosition; dashT += stepDt; inDash++; }
                     }
                     else if (dashed) break;
                 }
                 if (State() == 0x1c) Shot("swimdash_dash.png");
                 float speed = dashT > 0 ? Flat(last, from) / dashT : 0;
-                Check($"swimdash: the attack key in the water entered the swim dash (0x1c), {live.CastsSent - sent0} sends, {inDash} frames at {speed:0} units/s (the client's SwimDashSpeed default 6.4 m/s)",
+                Check($"swimdash: the attack key in the water entered the swim dash (0x1c), {live.CastsSent - sent0} sends, {inDash} frames at {speed:0} units/s (table/constants.xml SwimDashSpeed {Movement.MoveConfig.SwimDashSpeed} m/s)",
                     dashed && live.CastsSent == sent0 + 1);
                 live.AttackKeyHeld = false;
                 for (int i = 0; i < 3; i++) { hud.DriveTowardScripted(to, false); await frames(1); }
@@ -2358,7 +2360,7 @@ public partial class LiveSession
                 for (n = 0; n < 60 * 15 && State() != 0x1b; n++) { hud.DriveTowardScripted(back, false); await frames(1); }
                 for (int i = 0; i < 2; i++) { hud.DriveTowardScripted(back, false); await frames(1); }
                 var s0 = pc.GlobalPosition; float swimT = 0;
-                for (int i = 0; i < 3; i++) { hud.DriveTowardScripted(back, false); await frames(1); swimT += Dt(); }
+                for (int i = 0; i < 3; i++) { hud.DriveTowardScripted(back, false); float stepDt = Dt(); await frames(1); swimT += stepDt; }
                 float swim = swimT > 0 && State() == 0x1b ? Flat(pc.GlobalPosition, s0) / swimT : 0;
                 GD.Print($"live: combat swimdash: the swim back at {swim:0} units/s, the dash at {speed:0}, at {At()}");
                 sent0 = live.CastsSent;
