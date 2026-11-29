@@ -558,6 +558,24 @@ public partial class LiveSession
                 await frames(120);
                 continue;
             }
+            if (step == "meratbrowse")      // meratbrowse: the read-only merat market requests (meratmarketman.cpp:399-675); each answer's unread bytes are logged by the dispatch
+            {
+                foreach (byte mode in new byte[] { 0x67, 0x6b, 0x66, 0x0b, 0x0c, 0x16 }) { live.SendTalk(new Ms2.Net.Packets.MeretMarketModeRequest(mode)); await frames(60); }
+                live.SendTalk(new Ms2.Net.Packets.MeretMarketTabRequest(0, 0)); await frames(90);
+                var home = live.MeretMarketLast.GetValueOrDefault((byte) 0x65);
+                var ids = home?.Products.Where(p => p.Kind == 0).Select(p => p.Premium.Id).Take(20).ToArray() ?? System.Array.Empty<int>();
+                var cond = new Ms2.Net.Packets.MeratSearchCond(0, 3, 0xFFF, 1, "", 1, 1, 1, 0, 10);
+                live.SendTalk(new Ms2.Net.Packets.MeretMarketSearchRequest(cond)); await frames(90);
+                live.SendTalk(new Ms2.Net.Packets.MeretMarketSortedSearchRequest(cond, 0)); await frames(90);
+                live.SendTalk(Ms2.Net.Packets.MeretMarketSearchRequest.Blueprint(cond)); await frames(90);
+                if (ids.Length > 0)
+                {
+                    live.SendTalk(new Ms2.Net.Packets.MeretMarketFindRequest(true, ids[0], false)); await frames(90);
+                    live.SendTalk(new Ms2.Net.Packets.MeretMarketPremiumIdsRequest(ids)); await frames(90);
+                }
+                GD.Print($"live: combat meratbrowse: {ids.Length} home premium ids, modes kept {string.Join(" ", live.MeretMarketLast.Keys.Order().Select(k => $"0x{k:x2}"))}");
+                continue;
+            }
             if (step.StartsWith("achievelink:"))      // achievelink:<trophy id>:<grade>: a click on the trophy's chat link and the window's tooltip (0:1 a complete grade, 0:-1 one in progress)
             {
                 var a = step[12..].Split(':');
