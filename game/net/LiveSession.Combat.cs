@@ -2481,6 +2481,9 @@ public partial class LiveSession
                     Check($"{step}: refused place of the same item: {same}, notice '{(notices.Count > before ? notices[^1] : "")}'", same == Ms2.Ui.CubeCraftState.PlacementStop.SameItem && notices.Count > before);
                     Shot("cubeedit_refused.png");
 
+                    // the palette pick (RequestCube 1) is W04: the other cube comes by leaving the build mode and entering it with that cube
+                    live.SendCraftModeOff();
+                    await until(() => !live.CubeCraft.InCubeMode, 60 * 10); await frames(30);
                     live.SendCraftModeStart(itemB);
                     await until(() => live.CubeCraft.Current?.Item?.ItemId == itemB, 60 * 10); await frames(30);
                     guide = live.CubeCraft.Guide ?? guide;
@@ -2506,6 +2509,9 @@ public partial class LiveSession
                     Check($"{step}: remove: {rm}, cell 0x{key:x} {(cells.HasCubeAtKey(key) ? "still holds a cube" : "empty")}", !cells.HasCubeAtKey(key));
                     Shot("cubeedit_removed.png");
 
+                    // the palette pick (RequestCube 1) is W04: the other cube comes by leaving the build mode and entering it with that cube
+                    live.SendCraftModeOff();
+                    await until(() => !live.CubeCraft.InCubeMode, 60 * 10); await frames(30);
                     live.SendCraftModeStart(itemA);
                     await until(() => live.CubeCraft.Current?.Item?.ItemId == itemA, 60 * 10); await frames(30);
                     guide = live.CubeCraft.Guide ?? guide;
