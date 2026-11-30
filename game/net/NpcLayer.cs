@@ -916,7 +916,7 @@ public sealed class NpcLayer
         if (!inst.TryGetValue(id, out var i)) return (0, null);
         string cur = i.Player?.CurrentAnimation;
         if (cur is { Length: > 1 } && cur[0] == 's' && int.TryParse(cur.AsSpan(1), out int sid))
-            cur = i.Model?.Kfm.Sequences.FirstOrDefault(q => q.Id == sid)?.Name ?? cur;
+            cur = i.Model?.Kfm.ById(sid)?.Name ?? cur;
         return (i.State, cur);
     }
 

@@ -33,7 +33,7 @@ public partial class LiveSession
             return $"state 0x{m.State:x}, sequence {m.Sequence ?? "none"}, at {n.Position.X:0} {n.Position.Y:0} {n.Position.Z:0}, yaw {Mathf.RadToDeg(n.Root.Rotation.Y):0}";
         }
         // the pc beside the npc, facing it; the talk key must find it while it still walks. A talk that ends within its first
-        // second (the pc's place not yet taken by the server, so out of talk range) is tried again from the next spot.
+        // 3 s (the pc's place not yet taken by the server, so out of talk range) is tried again from the next spot.
         bool found = false, held = false;
         string during = null; byte duringState = 0; Vector3 atDuring = default, at0 = default, at1 = default;
         string Away() => $"pc {(n.Position - player.GlobalPosition).Length():0} away";
