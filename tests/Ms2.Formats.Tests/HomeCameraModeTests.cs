@@ -89,7 +89,14 @@ public class HomeCameraModeTests
         var out_ = Make(Iso, UpZ);
         out_.Update(Player, 1f / 30, -1, new View());
         Assert.That(out_.Velocity, Is.EqualTo(-2000f / 30f).Within(0.01f), "zooming out is the same push the other way");
+    }
+
+    [Test]
+    public void NoFrameTimeGivesNoZoomPush()
+    {
+        // efd::Clamp(fTime, 0, 1/15) (homecameramode.cpp:272-273): a zero or negative frame time pushes nothing
         Assert.That(HomeCameraMode.ZoomImpulse(1, 0f), Is.EqualTo(0f), "no time, no push");
+        Assert.That(HomeCameraMode.ZoomImpulse(-1, -0.1f), Is.EqualTo(0f));
     }
 
     [Test]
