@@ -1758,6 +1758,71 @@ public partial class LiveSession
                 await frames(30);
                 continue;
             }
+            if (step.StartsWith("exporb:"))      // exporb:<npc id>: that mob spawned and killed; at the death sequence's end the exp orb's flight is shot at 10/40/70 % of its time (MS2_LIVE_ORB_SCALE slows time, default 0.2), at the arrival and after it, and the drop's launch height is read per frame
+            {
+                int mob = int.Parse(step[7..]);
+                string tag = $"exporb{mob}";
+                double slow = double.Parse(Env("MS2_LIVE_ORB_SCALE", "0.2"), System.Globalization.CultureInfo.InvariantCulture);
+                int added = npcs, expSeen = 0, dropFrame = -1, frame = 0;
+                var orbLayer = live.ExpOrbs;
+                Check($"{step}: the field has an exp orb layer", orbLayer != null);
+                if (orbLayer == null) continue;
+                int startedBefore = orbLayer.Started, arrivalsBefore = orbLayer.Arrivals;
+                int targetId = 0;
+                var peak = new System.Collections.Generic.Dictionary<int, float>();
+                var dropIds = new System.Collections.Generic.List<int>();
+                void OnExp(FieldNpcs.Placed n, long exp) { if (n.ObjectId == targetId && expSeen == 0) { expSeen = 1; Engine.TimeScale = slow; GD.Print($"live: combat {step}: exp {exp} shown for npc {n.ObjectId} at {Time.GetTicksMsec()}"); } }
+                void OnDrop(Ms2.Net.Packets.FieldAddItem d, bool shown) { if (shown && d.SourceObjectId == targetId) { dropIds.Add(d.ObjectId); if (dropFrame < 0) dropFrame = frame; } }
+                live.NpcExpShown += OnExp;
+                live.DropAdded += OnDrop;
+                hud.SubmitChatLine("/npc " + mob);
+                await until(() => npcs > added, 60 * 15); await frames(60);
+                var target = lastNpc;
+                if (target == null || npcs == added) { live.NpcExpShown -= OnExp; live.DropAdded -= OnDrop; Check($"{step}: the mob is in the field", false); continue; }
+                targetId = target.ObjectId;
+                int presses = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "30"));
+                for (int f = 0; f < presses * 80 && expSeen == 0; f++)
+                {
+                    if (f % 80 == 0) hud.FaceScripted(target.Position);
+                    if (f % 80 == 20) hud.AttackScripted();
+                    await frames(1);
+                }
+                if (expSeen == 0 && Env("MS2_LIVE_LOOT_FINISH", "0") == "1") { hud.SubmitChatLine("/kill near --distance 600"); await until(() => expSeen != 0, 60 * 8); }
+                Check($"{step}: the death sequence ended with an exp", expSeen != 0);
+                var marks = new[] { 0.1f, 0.4f, 0.7f };
+                int mi = 0, afterArrival = -1;
+                bool arrived = false;
+                var popShots = new[] { 4, 10, 18, 30 };
+                int pi = 0;
+                for (frame = 0; frame < 3000 && expSeen != 0; frame++)
+                {
+                    await frames(1);
+                    foreach (int id in dropIds) if (live.DropShown(id) is { } sh) peak[id] = Math.Max(peak.GetValueOrDefault(id), sh.At.Y);
+                    Ms2.Formats.World.ExpOrb orb = orbLayer.Live.Count > 0 ? orbLayer.Live[0] : null;
+                    if (orb != null && orb.State == 0 && mi < marks.Length && orb.Progress > 0f && orb.Elapsed / orb.Progress >= marks[mi])
+                    {
+                        Shot($"{tag}_orb{mi}.png");
+                        GD.Print($"live: combat {step}: orb at {marks[mi]:P0} of its time: position {orb.Position} source {orb.Source} target {orb.Target} control {orb.Control} progress {orb.Progress:F3}s");
+                        mi++;
+                    }
+                    if (!arrived && orbLayer.Arrivals > arrivalsBefore)
+                    {
+                        arrived = true; afterArrival = 0;
+                        Shot($"{tag}_arrive.png");
+                        GD.Print($"live: combat {step}: orb arrived at frame {frame}, colour boost scale {orbLayer.BoostScale}");
+                    }
+                    if (arrived) { afterArrival++; if (afterArrival is 6 or 24) Shot($"{tag}_after{afterArrival}.png"); }
+                    if (dropFrame >= 0 && pi < popShots.Length && frame - dropFrame >= popShots[pi]) { Shot($"{tag}_pop{popShots[pi]}.png"); pi++; }
+                    if (arrived && afterArrival > 60 && pi >= popShots.Length) break;
+                }
+                Engine.TimeScale = 1.0;
+                live.NpcExpShown -= OnExp;
+                live.DropAdded -= OnDrop;
+                GD.Print($"live: combat {step}: orbs started {orbLayer.Started - startedBefore}, arrived {orbLayer.Arrivals - arrivalsBefore}, left {orbLayer.Live.Count}, boost scale after {orbLayer.BoostScale}; drops {dropIds.Count}, peak height {string.Join(" ", peak.Values.Select(v => v.ToString("F1")))}");
+                Check($"{step}: one orb started and arrived", orbLayer.Started - startedBefore == 1 && orbLayer.Arrivals - arrivalsBefore == 1);
+                Check($"{step}: the orb is gone after it arrived", orbLayer.Live.Count == 0);
+                continue;
+            }
             if (step.StartsWith("kill:"))      // kill:<npc id>[:<count>]: the field's server npcs of that id, nearest first, each walked to, faced and attacked until it dies (up to MS2_LIVE_COMBAT_PRESSES presses each; the step ends when the own pc dies)
             {
                 var a = step.Split(':');

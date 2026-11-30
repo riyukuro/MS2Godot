@@ -8,6 +8,9 @@ public partial class LiveSession
 {
     ExpOrbLayer expOrbs;
 
+    /// <summary>The field's exp orbs (for the live checks).</summary>
+    public ExpOrbLayer ExpOrbs => expOrbs;
+
     /// <summary>The commonResource keys of the exp orb (CExpEffectInfo::Create / Finish, getexp.cpp).</summary>
     public const string GetExpEffectKey = "EFFECT_GET_EXP", GetExpEndEffectKey = "EFFECT_GET_EXP_END";
 
