@@ -274,6 +274,9 @@ public sealed class RemotePcStates
     public Action SkillEntered;
     /// <summary>StateSkill::vfunc_5 (stateskill.cpp:512-535): called as the skill state is left, before its exit runs.</summary>
     public Action SkillExited;
+    /// <summary>AdditionalCliList::IsStunned (@0x1409709d0) of the PC's buffs: the stun its list keeps (the layer's
+    /// AdditionalBuffList.UpdateStun each frame); false by default.</summary>
+    public Func<bool> Stunned = static () => false;
     /// <summary>FUN_1417ecce0 for each attack FireAttacksAtPoint fires (the attack's index in the motion).</summary>
     public Action<int> AttackFired;
     /// <summary>A tag effect of the cast's motion plays on the caster (StateSkill::TextKeyEvent, stateskill.cpp:792-834): the
@@ -925,9 +928,9 @@ public sealed class RemotePcStates
             // StateSkill::vfunc_5(n) (stateskill.cpp:515-567): the record's effects stop at once when the owner is dead or
             // stunned, the next state is StateHit (0xd) or the skill keeps no effect, else they are released; then the end
             // effect, then the loop keep effect stops. Stunned: AdditionalCliList::IsStunned is m_motion.m_nStun, which
-            // AdditionalCliList::FUN_1409713b0 (additionalcli_2.cpp:786-830) sets just before it sends the owner to
-            // StateStun (vfunc_59(0x12)) and ResetSums clears at the next sum, so it is the exit to StateStun here.
-            castTagIds.End(Dead || state == StateHit || state == StateStun || castNotKeepEffect, StopEffect, ReleaseEffect,
+            // AdditionalCliList::FUN_1409713b0 (additionalcli_2.cpp:786-830) sets and ResetSums clears at the next sum of a
+            // changed list (<see cref="Stunned"/>), whatever state is entered.
+            castTagIds.End(SkillTagEffects.ExitStops(Dead, Stunned(), state, castNotKeepEffect), StopEffect, ReleaseEffect,
                 castEffects.End, InsertEffect);
             SkillExited?.Invoke();
         }

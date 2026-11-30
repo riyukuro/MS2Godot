@@ -997,6 +997,40 @@ public class RemotePcStatesTests {
         }
     }
 
+    [Test] public void AStunnedPcsCastEffectsStopWhateverStateItLeavesFor() {
+        // StateSkill::vfunc_5(n) (stateskill.cpp:517): AdditionalCliList::IsStunned is the stun the PC's list keeps
+        // (m_motion.m_nStun), not the state left for: a stunned PC's cast stops at once on a plain exit, and an exit to
+        // StateStun with no stun kept releases
+        foreach (var (next, stunned, hard) in new[] { (RemotePcStates.StateIdle, true, true), (RemotePcStates.StateStun, false, false) })
+        {
+            var b = new Body();
+            b.CastKeys["e0"] = 0.1f;
+            var sm = new RemotePcStates(b);
+            var stopped = new List<int>(); var released = new List<int>();
+            int id = 40;
+            sm.TagEffect = (_, _) => ++id;
+            sm.StopEffect = stopped.Add;
+            sm.ReleaseEffect = released.Add;
+            sm.Stunned = () => stunned;
+            sm.Spawn(); Run(sm, 0.5f);
+            sm.Cast(10200001, false, Vector3.Zero, 90f, tagEffects: new Dictionary<string, string> { ["e0"] = "a.xml" });
+            sm.CastTextKey("e0", 0.1f);
+            sm.ChangeState(next, force: true);
+            Assert.That(hard ? stopped : released, Is.EqualTo(new[] { 41 }), $"next {next}, stunned {stunned}");
+            Assert.That(hard ? released : stopped, Is.Empty, $"next {next}, stunned {stunned}");
+        }
+    }
+
+    [Test] public void TheSkillStatesExitStopsForADeadOrStunnedOwnerAHitOrANotKeepEffectSkill() {
+        // StateSkill::vfunc_5(n) (stateskill.cpp:517-519) for every owner (the own pc, another player, an npc)
+        Assert.That(SkillTagEffects.ExitStops(false, false, RemotePcStates.StateIdle, false), Is.False);
+        Assert.That(SkillTagEffects.ExitStops(false, false, RemotePcStates.StateStun, false), Is.False, "the stun is the list's, not the state's");
+        Assert.That(SkillTagEffects.ExitStops(false, true, RemotePcStates.StateIdle, false), Is.True);
+        Assert.That(SkillTagEffects.ExitStops(true, false, RemotePcStates.StateIdle, false), Is.True);
+        Assert.That(SkillTagEffects.ExitStops(false, false, RemotePcStates.StateHit, false), Is.True);
+        Assert.That(SkillTagEffects.ExitStops(false, false, RemotePcStates.StateIdle, true), Is.True);
+    }
+
     [Test] public void ACastCancelledByAnotherCastReleasesItsEffects() {
         // a dash cancel: a new sequence skill enters StateSkill forced (vfunc_59(0x10, 0, 0, 1), mypc.cpp:1216 and
         // StateSkill::PlayCastStartEffect stateskill.cpp:1828), so CStateManager::ChangeState (statemanager.cpp:291-316)

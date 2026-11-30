@@ -1147,17 +1147,19 @@ public partial class HudScene
 
     /// <summary>
     /// StateSkill::vfunc_5 (stateskill.cpp:515-567) for the own cast's effects (<see cref="Ms2.Net.Replay.SkillTagEffects.Handles.End"/>):
-    /// the motion, loop and tag effects stopped at once when the player is dead, hit (the next state 0xd) or the skill has
-    /// notKeepEffect, else released; then the motion's end effect inserted on the player and the loop keep effect stopped.
-    /// STILL-OPEN: the stun test (AdditionalCliList::IsStunned): the own player has no StateStun here.
+    /// the motion, loop and tag effects stopped at once when the player is dead, stunned (AdditionalCliList::IsStunned, :517:
+    /// the own list's stun, latched by the stun buff's entry of StateStun just before it ends the skill state), hit (the next
+    /// state 0xd) or the skill has notKeepEffect, else released; then the motion's end effect inserted on the player and the
+    /// loop keep effect stopped.
     /// </summary>
     void EndOwnTagEffects()
     {
         var fx = ownFx;
         ownFx = default;
         if (ownTagIds.Count == 0 && string.IsNullOrEmpty(fx.End)) return;
-        bool hard = player == null || player.DeadFlag || player.State is Player.MoveState.Dead or Player.MoveState.Hit
-            || (ownCast != null && castMotions?.NotKeepEffect((int)ownCast.Skill.Id) == true);
+        bool hard = player == null || Ms2.Net.Replay.SkillTagEffects.ExitStops(
+            player.DeadFlag || player.State is Player.MoveState.Dead, Net.LiveSession.Instance?.OwnBuffList?.IsStunned ?? false,
+            player.State is Player.MoveState.Hit ? 0xd : 0, ownCast != null && castMotions?.NotKeepEffect((int)ownCast.Skill.Id) == true);
         ownTagIds.End(hard, StopOwnEffect, ReleaseOwnEffect, player != null ? fx.End : null, InsertOwnEffect);
     }
 

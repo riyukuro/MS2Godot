@@ -949,6 +949,7 @@ public sealed partial class RemoteLayer : Node3D
         };
         r.Damage = new Ui.DamageTarget(root, () => World.DummyAnchor.Point(dummies, "Eff_Damage", model, md.RootName) ?? root.GlobalPosition, true);
         pc.States.DeadEntered = () => EnterDead(r);
+        pc.States.Stunned = () => r.Buffs?.IsStunned ?? false;   // IsStunned at StateSkill::vfunc_5 (stateskill.cpp:517)
         // StateEmotion / StateEmotionIdle: the emotion skill's row, the face item's group (PC::vfunc_69), the tag offset
         pc.States.Emotion = pc;
         pc.EmotionRowOf = EmotionRow;

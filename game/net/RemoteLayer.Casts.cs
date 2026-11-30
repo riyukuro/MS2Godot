@@ -202,9 +202,10 @@ public sealed partial class RemoteLayer
 
     /// <summary>
     /// StateSkill::vfunc_5 (stateskill.cpp:515-567) for an npc leaving the state for <paramref name="next"/>: the motion
-    /// effect stops at once when the npc is dead, the next state is StateHit (0xd) or StateStun (0x12, the stun test, see
-    /// <see cref="RemotePcStates.ChangeState"/>) or the skill keeps no effect, else it is released; then the end effect is
-    /// inserted on the npc (<see cref="SkillTagEffects.Handles.End"/>).
+    /// effect stops at once when the npc is dead, its buffs stun it (AdditionalCliList::IsStunned, :517, the npc list's
+    /// latch, <see cref="TickBuffEffects"/>), the next state is StateHit (0xd) or the skill keeps no effect
+    /// (<see cref="SkillTagEffects.ExitStops"/>), else it is released; then the end effect is inserted on the npc
+    /// (<see cref="SkillTagEffects.Handles.End"/>).
     /// STILL-OPEN: an npc's sequence keys are not walked here, so its loop and loop keep effects (and the tag effects) are
     /// not played.
     /// </summary>
@@ -215,7 +216,8 @@ public sealed partial class RemoteLayer
         insertNpcEffect ??= fx => ReleaseKeptEffect(SpawnKeptEffect(fx, insertNpcRoot, insertNpcKind));
         bool gone = e.Root == null || !GodotObject.IsInstanceValid(e.Root);
         insertNpcRoot = gone ? null : e.Root; insertNpcKind = e.Kind;
-        e.Ids.End(gone || npcs.IsDead(id) || next == 0xd || next == 0x12 || e.NotKeepEffect, stopKept, releaseKept,
+        e.Ids.End(gone || SkillTagEffects.ExitStops(npcs.IsDead(id), npcBuffs.TryGetValue(id, out var l) && l.IsStunned, next,
+            e.NotKeepEffect), stopKept, releaseKept,
             gone ? null : e.Fx.End, insertNpcEffect);
         insertNpcRoot = null;
     }

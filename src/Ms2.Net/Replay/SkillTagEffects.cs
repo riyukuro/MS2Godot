@@ -8,6 +8,15 @@ namespace Ms2.Net.Replay;
 public static class SkillTagEffects
 {
     /// <summary>
+    /// StateSkill::vfunc_5(n)'s test for StopRecordEffects (@0x1417e5ee0, stateskill.cpp:517-519): the owner is dead
+    /// (IsDead), its buffs stun it (AdditionalCliList::IsStunned @0x1409709d0, m_motion.m_nStun: the stun the list keeps
+    /// from the frame its buff entered StateStun until its next sum, not the state left for), the next state is StateHit
+    /// (0xd) or the skill keeps no effect (m_bNotKeepEffect). Then <see cref="Handles.End"/> stops at once, else releases.
+    /// </summary>
+    public static bool ExitStops(bool dead, bool stunned, int next, bool notKeepEffect) =>
+        dead || stunned || next == 0xd || notKeepEffect;
+
+    /// <summary>
     /// TextKeyEvent's test of a tag key (stateskill.cpp:796-819), the times at speed 1 (FUN_141b6fe90(m_pSequence, key, 1f),
     /// seconds; below 0 for a key the sequence lacks, where the client has -FLT_MAX). <paramref name="key"/> is the time of
     /// the key's name in the sequence. Inside the loop (m_b117, <paramref name="inLoop"/>) a key before "loopstart" or after
