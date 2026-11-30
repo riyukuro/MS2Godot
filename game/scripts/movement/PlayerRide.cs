@@ -523,7 +523,9 @@ public partial class Player
     /// <summary>The ridee's m_unk_b80 (FUN_141676b70 / FUN_141676b50): the RunX sprint flag Ridee::UpdateRunEffects keeps.</summary>
     public bool RunX { get; private set; }
 
-    /// <summary>MyPC's IsActionKeyDown(0x49401), the attack key (Unk_PCMove); null reads the offline key X.</summary>
+    /// <summary>The attack key (0x49401) held, its level before Unk_PCMove's gate (FUN_141683ef0), which each reader asks for its
+    /// own owner: the ridee's for RunX (<see cref="Ms2.Ui.InputBlock.RideeKeysBlocked"/>), the pc's for StateSwimDash; null
+    /// reads the offline key X.</summary>
     public Func<bool> AttackKeyDown;
     /// <summary>The rider's current stat 10 (EP, FUN_141670a00(10)); null reads 0.</summary>
     public Func<long> CurrentEp;
@@ -576,7 +578,8 @@ public partial class Player
     /// </summary>
     void UpdateRunEffects(bool moving)
     {
-        if (!(AttackKeyDown?.Invoke() ?? (!Ms2.Ui.InputBlock.OwnKeysBlocked && Input.IsPhysicalKeyPressed(Key.X)))) { RunX = false; return; }
+        // the ridee's own Unk_PCMove (m_unk_6d8) reads the key (ridee.cpp:719), so its gate is the ridee's, not the rider's
+        if (!(AttackKeyDown?.Invoke() ?? Input.IsPhysicalKeyPressed(Key.X)) || Ms2.Ui.InputBlock.RideeKeysBlocked) { RunX = false; return; }
         var d = Mount.Data;
         if (!moving)
         {

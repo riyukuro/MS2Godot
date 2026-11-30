@@ -2135,7 +2135,8 @@ public partial class LiveSession : Node
             if (item.IsMeso) MesoGained?.Invoke(pc, meso);
             else if (kinds.TypeOf(item.ItemId) == 3) ItemGained?.Invoke(pc, item.Amount, kinds.IconPath(item.ItemId));
         };
-        dropLayer.GetKeyDown = () => PickupKeyHeld;
+        // IsActionKeyDown: the held key, read through Unk_PCMove::FUN_141683ef0's gate (unit_141682f80.cpp:496-517)
+        dropLayer.GetKeyDown = () => PickupKeyHeld && !Ms2.Ui.InputBlock.OwnKeysBlocked;
         dropLayer.PickupBlocked = () => !DropPickup.PickupAllowed(Me.Dead, player != null && IsInstanceValid(player) && player.Mount is { } ride && ride.Data.DisablePickUp);
         dropLayer.PlayerPosition = () => ClientPositionOf(player);
         dropLayer.ActorPosition = id => id == selfObject ? ClientPositionOf(player) : remote?.PositionOf(id);

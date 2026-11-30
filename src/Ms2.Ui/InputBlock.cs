@@ -39,6 +39,14 @@ public static class InputBlock
     public static bool OwnKeysBlocked => Active || OwnStateFlags() != 0 || OwnStunned();
 
     /// <summary>
+    /// The same gate for the own mount's Unk_PCMove (Ridee m_unk_6d8, whose IsActionKeyDown(0x49401) Ridee::UpdateRunEffects
+    /// reads, ridee.cpp:719): FUN_141683ef0 asks its owner, the ridee, so the rider's state flags and stun are not its terms.
+    /// STILL-OPEN: the ridee's own terms (its vfunc_63 / state flags, its buff list's stun) and the local player's dead test are
+    /// not kept here (no buff list is kept for the own mount); taken as none.
+    /// </summary>
+    public static bool RideeKeysBlocked => Active;
+
+    /// <summary>
     /// CKeyTable::FUN_141431fc0 (@0x141431fc0, keytable.cpp:2620): m_nMode is not 0 (the attack channel of s_keyInput holds it at
     /// 0) and no held input. ExecuteActionKey, the quick slot item keys and FUN_14142bb10 ask it.
     /// </summary>

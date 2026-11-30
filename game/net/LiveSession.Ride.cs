@@ -53,7 +53,7 @@ public partial class LiveSession
     /// (FUN_141275260(0x48, 1, 0), then PlaySystemSound).</summary>
     void WireRunX(Player p)
     {
-        p.AttackKeyDown = () => AttackKeyHeld && !Ms2.Ui.InputBlock.OwnKeysBlocked;
+        p.AttackKeyDown = () => AttackKeyHeld;   // the level; each reader asks its owner's gate
         p.CurrentEp = () => Ms2Godot.Ui.StubHudData.Instance.EpCurrent;
         p.FieldUsesEp = FieldUsesEp;
         p.RideAbilityRate = type => OwnAbilityRate(type);

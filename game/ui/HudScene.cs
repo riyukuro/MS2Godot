@@ -2085,14 +2085,14 @@ public partial class HudScene : Node, IUiStageHost
 
     /// <summary>
     /// The drops' pickup key as held state: a press or release of a key bound to the "get" action sets it, so the drop layer asks a
-    /// bool each frame instead of walking the key table. The client reads it through Unk_PCMove::IsActionKeyDown (@0x141682fe0),
-    /// which gives nothing while Unk_PCMove::FUN_141683ef0 (@0x141683ef0) asks CInputKeyHandler::FUN_14116d7a0(0xf) and it holds:
-    /// a key typed into a text field, an engine one or a movie's, does not count.
+    /// bool each frame instead of walking the key table. The client reads it through Unk_PCMove::IsActionKeyDown (@0x141682fe0), a
+    /// level read that gives nothing while Unk_PCMove::FUN_141683ef0 (@0x141683ef0) refuses (input held, a state flag, the
+    /// owner's stun): that gate is the reader's (the drop layer's GetKeyDown, the mount's RunX, StateSwimDash), so the level is
+    /// kept here whatever holds then. A key held from before a stun counts again once it ends, and does not pick up during it.
     /// </summary>
     void TrackPickupKey(InputEvent e)
     {
         if (e is not InputEventKey { Echo: false } k) return;
-        if (k.Pressed && Ms2.Ui.InputBlock.OwnKeysBlocked) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         foreach (int dik in hudModel.Keys.KeysOfAction(PickupAction))
             if (GodotKeyOfDik(dik) is { } g && g == k.PhysicalKeycode) { live.PickupKeyHeld = k.Pressed; break; }
