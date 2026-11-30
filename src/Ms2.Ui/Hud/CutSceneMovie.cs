@@ -82,10 +82,10 @@ public sealed class CutSceneMovie
 
     /// <summary>GitHub issue #65: while the movie plays a box is drawn in the pane's own layer (<see cref="CommonDepth.Cutscene"/>,
     /// never hidden by the cut scene sub scene), so the skip box the pane asks shows over the movie; back in its own layer
-    /// (<see cref="MessageBoxController.LoadLayer"/>) once the movie stops. See <see cref="MessageBoxController.DrawLayer"/>.</summary>
+    /// (<see cref="MessageBoxController.LoadLayer"/>) once the movie stops. See <see cref="MessageBoxController.DrawOverCutScene"/>.</summary>
     void BoxOverMovie(bool on)
     {
-        if (MessageBoxQueue.Layer is { } box) box.DrawLayer = on ? CommonDepth.Cutscene : box.LoadLayer;
+        MessageBoxQueue.Layer?.DrawOverCutScene(this, on);
     }
 
     /// <summary>m_68: vfunc_52's second argument (uicutscenemovie.cpp:78-81, named fVolume there), the time PlayUsm seeks to after Play

@@ -210,20 +210,26 @@ public sealed class MessageBoxController : UiController
 
     /// <summary>
     /// The <see cref="CommonDepth"/> layer the box movie is drawn in now: <see cref="LoadLayer"/> (25), or the cut scene layer
-    /// while a cut scene movie plays (<see cref="CutSceneMovie"/>). GitHub issue #65: the movie's skip box (0x88c) is asked in the
-    /// cut scene sub scene (0x6200041), whose layer set hides 25 (UISceneGamePlay::vfunc_49 @0x141aca0d0, FUN_141adb4c0(0),
+    /// while a cut scene source asks for it (<see cref="DrawOverCutScene"/>: a cut scene movie playing, <see cref="CutSceneMovie"/>,
+    /// or the cinematic's skip box, <see cref="CutSceneCinematic"/>). GitHub issue #65: the skip boxes are asked in the cut scene
+    /// sub scene (0x6200041), whose layer set hides 25 (UISceneGamePlay::vfunc_49 @0x141aca0d0, FUN_141adb4c0(0),
     /// uiservice.cpp:1808-1844; FUN_141ada6f0(0x6200041) shows 0x24 and 7 only), so in the client the box would sit in a hidden
-    /// layer while it takes the keys. A deviation from the client: the box is drawn with the movie's pane instead.
+    /// layer while it takes the keys. A deviation from the client: the box is drawn in the cut scene layer instead.
     /// </summary>
-    public int DrawLayer
+    public int DrawLayer => drawLayer;
+
+    readonly List<object> overCutScene = new();
+
+    /// <summary>A cut scene source (<paramref name="source"/>) wants the box drawn in the cut scene layer (<paramref name="on"/>) or
+    /// no longer does. The box is drawn there while any source wants it, and in its own layer (<see cref="LoadLayer"/>) when none does.</summary>
+    public void DrawOverCutScene(object source, bool on)
     {
-        get => drawLayer;
-        set
-        {
-            if (drawLayer == value) return;
-            drawLayer = value;
-            DrawLayerChanged?.Invoke(value);
-        }
+        if (on) { if (!overCutScene.Contains(source)) overCutScene.Add(source); }
+        else overCutScene.Remove(source);
+        var value = overCutScene.Count != 0 ? CommonDepth.Cutscene : LoadLayer;
+        if (drawLayer == value) return;
+        drawLayer = value;
+        DrawLayerChanged?.Invoke(value);
     }
 
     int drawLayer = CommonDepth.Dialog;

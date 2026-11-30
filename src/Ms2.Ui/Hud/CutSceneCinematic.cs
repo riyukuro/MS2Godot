@@ -242,6 +242,7 @@ public sealed class CutSceneCinematic
     void ChangeSubScene(bool on)
     {
         KeyMode = on;
+        if (!on) BoxOverCutScene(false);      // the skip box is no longer drawn over the sub scene's hidden layers
         KeyInput.Move(!on, KeyLayer);
         if (on) Layers?.EnterCutScene(); else Layers?.LeaveCutScene();   // GitHub issue #61: the HUD hides in the sub scene
         KeyModeChanged?.Invoke(on);
@@ -292,11 +293,18 @@ public sealed class CutSceneCinematic
         if (SkipState == 0 || skipped) return;
         if (SkipMessage.Length != 0)
         {
-            ShowSkipBox($"s_cutscene_skip_msg_{SkipMessage}", result => { if (result == 0) SkipCinematic(); });
+            BoxOverCutScene(true);
+            ShowSkipBox($"s_cutscene_skip_msg_{SkipMessage}", result => { BoxOverCutScene(false); if (result == 0) SkipCinematic(); });
             return;
         }
         SkipCinematic();
     }
+
+    /// <summary>GitHub issue #65, the cinematic's side: RequestSkip asks its box (FUN_140d74090) in the cut scene sub scene
+    /// (0x6200041), whose layer set hides the box's own layer (25, UISceneGamePlay::vfunc_49 @0x141aca0d0), so in the client the
+    /// box takes the keys without being drawn. Here it is drawn in the cut scene layer until it is answered or the sub scene is
+    /// left (<see cref="MessageBoxController.DrawOverCutScene"/>).</summary>
+    void BoxOverCutScene(bool on) => MessageBoxQueue.Layer?.DrawOverCutScene(this, on);
 
     /// <summary>SkipCinematic: the Trigger packet (only for skip state 1 or 2), the notice, and the prompt goes.</summary>
     public void SkipCinematic()
