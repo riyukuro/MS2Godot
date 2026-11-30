@@ -31,9 +31,13 @@ public partial class HudScene
         storyTalks.PollNow((uint)Time.GetTicksMsec(), StoryTalkSubScene());
     }
 
-    /// <summary>GFxSceneService::GetSubSceneId() == 0x620001d: the game scene shows a field. Our stand-in: a field is shown and no move's load
-    /// is pending (fieldScene is never null after the HUD opens, so the load between SwapField and WorldLoadComplete is what the check waits for).</summary>
-    bool StoryTalkSubScene() => fieldScene != null && IsInstanceValid(fieldScene) && !worldLoadPending;
+    /// <summary>GFxSceneService::GetSubSceneId() == 0x620001d: the game scene shows a field. Our stand-in: a field is shown, no move's load
+    /// is pending (fieldScene is never null after the HUD opens, so the load between SwapField and WorldLoadComplete is what the check waits for),
+    /// and neither the NPC talk scene (0x6200031, which BeginTalkWithoutNpc itself enters, uitalkcinematic.cpp:1815) nor the cut scene
+    /// (0x6200041) is current. A talk that is open when the quest gets ready therefore waits for its close instead of spending m_78 on a refusal.
+    /// STILL-OPEN: the beauty shop (0x620001f), the mini games (0x6200022) and the UI hide key (0x6200020) have no sub scene state here yet.</summary>
+    bool StoryTalkSubScene() => fieldScene != null && IsInstanceValid(fieldScene) && !worldLoadPending && MovieLayerHost.Layers.InFieldScene
+                                && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true;
 
     /// <summary>CQuestManager::UpdateQuests (@0x1416ca440, questmanager_2.cpp:674-679), the remote complete poll: FUN_1416d3430 once a second.
     /// Allocation-free: the period is a millisecond reading and the quests kept are a small list (<see cref="StoryQuestTalks.Tick"/>).</summary>
