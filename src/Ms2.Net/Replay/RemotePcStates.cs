@@ -185,6 +185,9 @@ public sealed class RemotePcStates
         StateSkill = 0x10, StateHold = 0x20, StateRide = 0x21, StateSwim = 0x1b, StateDead = 0xc, StateHit = 0xd,
         StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a;
 
+    /// <summary>The face StateStun::vfunc_4 plays (statestun.cpp:112).</summary>
+    public const string StunFace = "Stun";
+
     /// <summary>The last StateCoupleEmotion record's emotion (m_n64) and its raw StateSyncObjectCoupleEmotion fields
     /// (Ms2.Ui's CoupleEmotionState.ReadTail reads them); kept until the next such record.</summary>
     public int CoupleEmotion { get; private set; }
@@ -1152,7 +1155,7 @@ public sealed class RemotePcStates
                 subs[s] = 1;
                 if (pc.OnWater) subs[s] = 7;
                 SwimTubes.IdleEntered(pc.OnWater);            // stateidle.cpp:177-183
-                // STILL-OPEN: FUN_14166f8f0(0, 1)
+                Emotion?.FaceRest();                          // FUN_14166f8f0(0, 1), the last line (stateidle.cpp:190)
                 break;
             case StateWalk:
                 // StateWalk::vfunc_4 (@0x1417ff800, statewalk.cpp:101-154)
@@ -1186,6 +1189,12 @@ public sealed class RemotePcStates
                 break;
             case StateRide:
                 ShadowVisible?.Invoke(false);                 // StateRide::vfunc_4 (statemanager.cpp:1095)
+                Emotion?.FaceRest(false);                     // FUN_14166f8f0(0, 0) (statemanager.cpp:1097)
+                break;
+            case StateStun:
+                // StateStun::vfunc_4 (statestun.cpp:112) ends with the face FUN_14166ef10("Stun", 1, 0, false).
+                // STILL-OPEN: the stun's own body (its sequence by m_n10, statestun.cpp:96-111) for another PC.
+                Emotion?.Face(StunFace);
                 break;
             case StateDead:
                 // StateDead::vfunc_4 (@0x1417c2530, statedead.cpp:104-171): State::vfunc_4 -> State::vfunc_10 sets m_f938
@@ -1452,8 +1461,10 @@ public sealed class RemotePcStates
         {
             case 1:
             {
-                int key = pc.BattleStance ? ActBattleIdle : ActIdle;     // PlayStandAnimation (stateidle.cpp:518-531)
-                if (!pc.IsAction(key)) pc.PlayAction(key, pc.AnimSpeed, false);
+                // PlayStandAnimation (@0x1417ce6f0, stateidle.cpp:518-531): the stand sequence when it is not the one playing, then the
+                // face rests (FUN_14166f8f0(0, 1), :529)
+                int key = pc.BattleStance ? ActBattleIdle : ActIdle;
+                if (!pc.IsAction(key)) { pc.PlayAction(key, pc.AnimSpeed, false); Emotion?.FaceRest(); }
                 break;
             }
             case 7:

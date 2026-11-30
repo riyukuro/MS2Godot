@@ -27,6 +27,8 @@ public interface IEmotionBody
     void Offsets(float nameTag, float hpBar);
     /// <summary>FUN_14166ef10(anim, 1, 0, false): the face plays the emotion.</summary>
     void Face(string anim);
-    /// <summary>FUN_14166f8f0(0, 1): the face rests.</summary>
-    void FaceRest();
+    /// <summary>FUN_14166f8f0(0, nB) (@0x14166f8f0, pcbase.cpp:1910-1915): the face rests, its text keys on;
+    /// <paramref name="force"/> is nB, set by every caller but StateRide::vfunc_4's FUN_14166f8f0(0, 0)
+    /// (statemanager.cpp:1097), whose rest face does not start over when it already shows.</summary>
+    void FaceRest(bool force = true);
 }

@@ -1412,8 +1412,10 @@ public class RemotePcStatesTests {
             return new EmotionPlay(true, q.len, q.loop);
         }
         public void Offsets(float tag, float bar) => Off = (tag, bar);
-        public void Face(string anim) => Faces.Add(anim);
-        public void FaceRest() => Rests++;
+        public readonly List<string> FaceLog = new();
+        public void Face(string anim) { Faces.Add(anim); FaceLog.Add(anim); }
+        public void FaceRest() => FaceRest(true);
+        public void FaceRest(bool force) { Rests++; FaceLog.Add(force ? "rest" : "rest unforced"); }
     }
 
     const int Hello = 90200011, Bow = 90200012, Plain = 10200001;
@@ -1553,7 +1555,8 @@ public class RemotePcStatesTests {
         Run(sm, 0.1f);
         Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
         Assert.That(sm.EmotionId, Is.Zero);
-        Assert.That(e.Rests, Is.EqualTo(1));
+        Assert.That(e.Rests, Is.EqualTo(3),
+            "StateEmotionIdle::vfunc_5 (:714), StateIdle::vfunc_4 (stateidle.cpp:190), the stand sequence's start (:529)");
         Assert.That(e.Off, Is.EqualTo((0f, 0f)));
     }
 
@@ -1576,7 +1579,7 @@ public class RemotePcStatesTests {
         Assert.That(e.Off, Is.EqualTo((0f, 0f)));
         Run(sm, 0.8f);
         Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
-        Assert.That(e.Rests, Is.EqualTo(2));
+        Assert.That(e.Rests, Is.EqualTo(4), "StateEmotion::vfunc_5 (:251), StateIdle::vfunc_4 (stateidle.cpp:190), the stand sequence's start (:529)");
     }
 
     [Test] public void AnEmotionWithoutRowOrAnimGoesIdle() {
@@ -1599,6 +1602,51 @@ public class RemotePcStatesTests {
         bare.Push(Rec(0xb, 0, Vector3.Zero, Vector2.Zero, 0f, skill: Hello));
         Run(bare, 0.1f);
         Assert.That(bare.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+    }
+
+    // ---- the face's rests and plays of the states (another PC's face emotion) ----------------------------------------
+
+    [Test] public void EnteringIdleRestsTheFaceAndSoDoesTheStandSequenceStartingAgain() {
+        // StateIdle::vfunc_4 ends with FUN_14166f8f0(0, 1) (stateidle.cpp:190); PlayStandAnimation (@0x1417ce6f0, :518-531)
+        // rests the face each time it starts the stand sequence (FUN_14166de90 false), not while it plays
+        var e = Emotions();
+        var b = new Body();
+        var sm = new RemotePcStates(b) { Emotion = e };
+        sm.Spawn(); Run(sm, 0.1f);
+        Assert.That(e.FaceLog, Is.Empty, "falling and landing: no rest");
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+        Assert.That(e.FaceLog, Is.EqualTo(new[] { "rest" }), "StateIdle::vfunc_4");
+        Run(sm, 0.1f);
+        Assert.That(e.FaceLog, Is.EqualTo(new[] { "rest", "rest" }), "then the stand sequence's start");
+        e.FaceLog.Clear();
+        Run(sm, 1f);
+        Assert.That(e.FaceLog, Is.Empty, "the stand sequence plays on: no rest");
+        b.Current = -1;                                   // another sequence took the body
+        Run(sm, 0.1f);
+        Assert.That(e.FaceLog, Is.EqualTo(new[] { "rest" }));
+        e.FaceLog.Clear();
+        sm.Push(Rec(RemotePcStates.StateIdle, 1, Vector3.Zero, Vector2.Zero, 0f));
+        Run(sm, 0.1f);
+        Assert.That(e.FaceLog, Is.Empty, "a record of the same state unforced runs no vfunc_4");
+    }
+
+    [Test] public void ARideRestsTheFaceWithoutForcingItAndAStunPlaysTheStunFace() {
+        // StateRide::vfunc_4 FUN_14166f8f0(0, 0) (statemanager.cpp:1097); StateStun::vfunc_4 FUN_14166ef10("Stun", 1, 0, false)
+        // (statestun.cpp:112)
+        var e = Emotions();
+        var sm = new RemotePcStates(new Body()) { Emotion = e };
+        sm.Spawn(); Run(sm, 0.5f);
+        e.FaceLog.Clear();
+        sm.RideOn(new RemotePcStates(new Body()), 50, 100);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateRide));
+        Assert.That(e.FaceLog, Is.EqualTo(new[] { "rest unforced" }));
+        var st = new RemotePcStates(new Body()) { Emotion = e };
+        st.Spawn(); Run(st, 0.5f);
+        e.FaceLog.Clear();
+        st.ServerState(RemotePcStates.StateStun, 50, 100);
+        Assert.That(st.Cur, Is.EqualTo(RemotePcStates.StateStun));
+        Assert.That(e.FaceLog, Is.EqualTo(new[] { "Stun" }));
     }
 
     [Test] public void AnEmotionIdleRecordEntersWithTheIdleAnim() {

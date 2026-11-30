@@ -61,6 +61,6 @@ public sealed partial class RemotePc : IEmotionBody
     /// <summary>FUN_14166ef10(anim, 1, 0, false) on this PC's face (<see cref="Ms2.Ui.FaceEmotion.Play"/>).</summary>
     public void Face(string anim) => FaceEmotion?.Play(anim, false, FaceMs);
 
-    /// <summary>FUN_14166f8f0(0, 1) on this PC's face (<see cref="Ms2.Ui.FaceEmotion.ToRest"/>).</summary>
-    public void FaceRest() => FaceEmotion?.ToRest(true, FaceMs);
+    /// <summary>FUN_14166f8f0(0, nB) on this PC's face (<see cref="Ms2.Ui.FaceEmotion.ToRest"/>).</summary>
+    public void FaceRest(bool force = true) => FaceEmotion?.ToRest(force, FaceMs);
 }
