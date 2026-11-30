@@ -2575,6 +2575,14 @@ public partial class HudScene : Node, IUiStageHost
         c.StationNear = () => Ms2Godot.Net.LiveSession.Instance?.TaxiStationNear ?? false;
         c.Mesos = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0;   // DAT_143ab2898
         c.PlayerRiding = () => Ms2Godot.Net.LiveSession.Instance?.TaxiPlayerRiding ?? false;
+        c.RideeData = () => Ms2Godot.Net.LiveSession.Instance?.OwnRideeData ?? (false, 0, false);
+        c.SendPacket = p =>
+        {
+            if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
+            live.TaxiAfterRideOff = a => c.AfterRideOff(a);      // the answer's ride off starts the call (mypc.cpp:3414-3419)
+            live.SendRideOffRequest(p);
+        };
+        c.SystemNotice = id => Ms2Godot.Net.LiveSession.Instance?.SystemNoticeSink?.Invoke(Ms2.Ui.Hud.MessageBoxData.Common(id));
         c.StartTaxiCall = field =>
         {
             if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;

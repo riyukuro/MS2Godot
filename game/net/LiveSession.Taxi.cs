@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using Ms2.Formats.Model;
+using Ms2.Net.Packets;
 using Ms2.Ui;
 
 namespace Ms2Godot.Net;
@@ -62,6 +63,19 @@ public partial class LiveSession
     public bool TaxiPlayerDead => Me.Dead;
     public int TaxiPlayerStateId => InteractPlayerStateId();
     public bool TaxiPlayerRiding => player != null && IsInstanceValid(player) && player.Mount != null;
+    /// <summary>The own ridee's data for SendRequestRideMode1 (mypc.cpp:3566): none without a ride or without its data.</summary>
+    public (bool HasData, int Type, bool EnableRideOffUI) OwnRideeData
+    {
+        get
+        {
+            var ride = player != null && IsInstanceValid(player) ? player.Mount?.Data : null;
+            return (ride != null, ride?.Type ?? 0, ride?.EnableRideOffUI ?? false);
+        }
+    }
+    /// <summary>The world map's RequestRide mode 1 send (<c>RideOffActionTaxi</c>).</summary>
+    public void SendRideOffRequest(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
+    /// <summary>MyPC::vfunc_121's case 3 (mypc.cpp:3414-3419): the world map starts the call after the dismount (set by the HUD).</summary>
+    public Action<RideOffAction> TaxiAfterRideOff;
     /// <summary>WorldService::FUN_141bcfd30(0x85359406, the player's point, TaxiStationFindDistance, 1, 0) != 0.</summary>
     public bool TaxiStationNear => TaxiAction.FindStation(taxiAt) >= 0;
 
@@ -75,8 +89,9 @@ public partial class LiveSession
     /// TaxiCallBestDriverDuration from TaxiCallBestDriverLevel; vfunc_3 sends RequestTaxi mode 1 at 0x69 and
     /// spawns the call / arrive / leave effects (<see cref="SpawnTaxiEffect"/>); the bar, the call animation, the idle and face and
     /// the voice are <see cref="TaxiCallState"/>'s hooks.
-    /// STILL-OPEN: the turn toward the station (yaw + 180, SetRotationAndTargetYaw); a mounted player's call (RideOffActionTaxi,
-    /// mypc.cpp:3418, the world map's RideOffForTaxi) is not wired, so the dialog closes and no call starts.
+    /// A mounted player's call goes through RideOffActionTaxi first (mypc.cpp:3414-3419, the world map's
+    /// RideOffForTaxi, <see cref="TaxiAfterRideOff"/>).
+    /// STILL-OPEN: the turn toward the station (yaw + 180, SetRotationAndTargetYaw).
     /// </summary>
     public void StartTaxiCall(int field, int level)
     {
