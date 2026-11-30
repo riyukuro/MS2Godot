@@ -2515,6 +2515,7 @@ public partial class LiveSession : Node
                 if (self)
                 {
                     AutoEquip.ResetAutoEquip();   // the new MyPC (scenestategame.cpp:11123)
+                    HomeCooldowns.Seed(u.User.StorageCooldown, u.User.DoctorCooldown);   // PC m_n1184 / m_n1188 (scenestategame.cpp:11152-11153)
                     selfObject = u.ObjectId; SelfInBattle = u.InBattle; selfEmotion = u.InBattle ? 1 : 0; Me.Apply(u); OwnMoveSpeed.Apply(Me.Stats2); player?.SetBattleStance(u.InBattle);
                     // a new MyPC, then its cube mode (PC::vfunc_135, scenestategame.cpp:11189-11192) before its model is in (vfunc_12)
                     CubeCraft.ConstructionUnlockOnEnter ??= ConstructionUnlockOnEnter;
@@ -3509,6 +3510,8 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.Attendance)) OnAttendance(AttendanceMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.Reactor)) OnReactor(ReactorMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.ResponseCube)) OnResponseCube(p);
+            else if (game.Is(p, Inbound.HomeBank)) OnHomeBank(HomeServiceUsed.Read(p.Reader()));
+            else if (game.Is(p, Inbound.HomeDoctor)) OnHomeDoctor(HomeServiceUsed.Read(p.Reader()));
             else if (game.Is(p, Inbound.LoadCubes)) OnLoadCubes(p);
             else if (game.Is(p, Inbound.LoadUgcMap)) OnLoadUgcMap(p);
             else if (game.Is(p, Inbound.SetCraftMode)) OnSetCraftMode(SetCraftMode.Read(p.Reader()));

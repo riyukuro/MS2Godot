@@ -278,6 +278,8 @@ public partial class LiveSession
     /// (:10411-10550, <see cref="Ms2.Ui.CubeCellMap.Apply(ResponseCubeResize)"/>). The field's runtime cube layer
     /// (world/FieldCubes) draws and collides what these changes leave in the cube map.
     /// The home info mode 0x14 fills <see cref="Home"/>; the row modes 0x2a / 0x2b fill <see cref="HomeRows"/>.
+    /// The home info dialog's modes 0x15 / 0x1d / 0x19 / 0x1c / 0x38 / 0x39 / 0x3a / 0x3b fill the cube map service and raise
+    /// <see cref="HomeInfoRefreshed"/>.
     /// STILL-OPEN: the other modes; the cube map's weapon lookup for mode 0x11, so a 0x11 holds nothing yet.</summary>
     void OnResponseCube(Ms2.Net.Wire.RawPacket p)
     {
@@ -288,7 +290,15 @@ public partial class LiveSession
             case ResponseCubeCraft.ModeSetMode:
             case ResponseCubeCraft.ModeSetItem: OnResponseCubeCraft(ResponseCubeCraft.Read(p.Reader())); return;
             case ResponseCubeHousingGrade.Mode: Housing.Apply(ResponseCubeHousingGrade.Read(r, accountId)); return;
-            case ResponseCubeHouseOwner.Mode: Housing.Apply(ResponseCubeHouseOwner.Read(r), accountId); return;
+            case ResponseCubeHouseOwner.Mode: OnHouseOwner(ResponseCubeHouseOwner.Read(r)); return;
+            case ResponseCubeHomeName.Mode: OnHomeName(ResponseCubeHomeName.Read(r)); return;
+            case ResponseCubeHomeMessage.Mode: OnHomeMessage(ResponseCubeHomeMessage.Read(r)); return;
+            case ResponseCubeHomeVote.Mode: OnHomeVote(ResponseCubeHomeVote.Read(r)); return;
+            case ResponseCubeHomeScore.Mode: OnHomeScore(ResponseCubeHomeScore.Read(r)); return;
+            case ResponseCubeHomeBudget.Mode: OnHomeBudget(ResponseCubeHomeBudget.Read(r)); return;
+            case ResponseCubeHomeHelper.ModeAdd:
+            case ResponseCubeHomeHelper.ModeRemove: OnHomeHelper(ResponseCubeHomeHelper.Read(r, mode)); return;
+            case ResponseCubeHomeHelpers.Mode: OnHomeHelpers(ResponseCubeHomeHelpers.Read(r)); return;
             case ResponseCubeOwnerTrophies.Mode: Housing.Apply(ResponseCubeOwnerTrophies.Read(r)); return;
             case ResponseCubePlace.ModePlace:
             case ResponseCubePlace.ModeReplace:
@@ -648,6 +658,120 @@ public partial class LiveSession
         GD.Print($"live: home info plot {m.PlotId} home {m.HomeId} open type {m.OpenType} changed {changed}");
         HomeInfoApplied?.Invoke(changed);
         if (Home.HasNoHome && CubeCraft.InCubeMode) SendCraftModeOff();
+    }
+
+    /// <summary>What a home reply asks the home info dialog (0x4ed8, GetHomeInfoDialog) to redraw, when it is up.</summary>
+    public enum HomeInfoRefresh { Address, Notice, Score, Balance, Helpers, BankCooldown, DoctorCooldown }
+
+    /// <summary>A home reply changed what the home info dialog shows; the HUD passes it to the dialog when it is up.</summary>
+    public event Action<HomeInfoRefresh> HomeInfoRefreshed;
+
+    /// <summary>The own pc's last home bank and doctor calls (PC m_n1184 / m_n1188): seeded by the own user add, set by
+    /// HomeBank / HomeDoctor.</summary>
+    public readonly Ms2.Ui.HomeCooldowns HomeCooldowns = new();
+
+    /// <summary>OnHomeBank's OpenDialog(0x4e47): the server called the home bank; the HUD opens the bank.</summary>
+    public event Action HomeBankOpened;
+
+    /// <summary>ResponseCube 0x35 (scenestategame.cpp:10590-10606): only for the own account, the house owner
+    /// (<see cref="Housing"/>), then the cube map service's balance (FUN_1410d5700 / FUN_1410d5750) and the dialog's balance.</summary>
+    void OnHouseOwner(ResponseCubeHouseOwner m)
+    {
+        if (m == null || m.AccountId != accountId) return;
+        Housing.Apply(m, accountId);
+        CubeMap?.SetBalance(m.Meso, m.Merat);
+        HomeInfoRefreshed?.Invoke(HomeInfoRefresh.Balance);
+    }
+
+    /// <summary>ResponseCube 0x15 (:10246-10270): on success the name is taken only when the cube map's owner is the one sent
+    /// (FUN_1410c3220), the dialog's address, then SetOwnerName on the plot list. An error shows its build notice only for the
+    /// own pc's object id.</summary>
+    void OnHomeName(ResponseCubeHomeName m)
+    {
+        if (m == null) return;
+        if (m.Error != 0) { if (m.CharacterId == selfObject) ShowBuildNotice(m.Error); return; }
+        if (CubeMap is not { } map || map.Owner != m.Owner) return;
+        map.SetName(m.Name);
+        HomeInfoRefreshed?.Invoke(HomeInfoRefresh.Address);
+        FieldCubeCells()?.Plots.SetOwnerName(m.A, m.B, m.Name);
+    }
+
+    /// <summary>ResponseCube 0x1d (:10272-10287): on success the message (FUN_1410c32b0) and the dialog's notice; an error as
+    /// 0x15's.</summary>
+    void OnHomeMessage(ResponseCubeHomeMessage m)
+    {
+        if (m == null) return;
+        if (m.Error != 0) { if (m.CharacterId == selfObject) ShowBuildNotice(m.Error); return; }
+        CubeMap?.SetMessage(m.Message);
+        HomeInfoRefreshed?.Invoke(HomeInfoRefresh.Notice);
+    }
+
+    /// <summary>ResponseCube 0x19 (:10320-10336): on success the own account's vote time (<see cref="Housing"/>), the dialog's
+    /// score and vote button (FUN_1412c6070) and notice 0xb13; an error shows its build notice.</summary>
+    void OnHomeVote(ResponseCubeHomeVote m)
+    {
+        if (m == null) return;
+        if (m.Error != 0) { ShowBuildNotice(m.Error); return; }
+        Housing.Apply(m, accountId);
+        HomeInfoRefreshed?.Invoke(HomeInfoRefresh.Score);
+        string text = MessageBoxData.Common(ResponseCubeHomeVote.VotedNotice);   // FUN_141275260(0xb13, 1, 1)
+        if (!string.IsNullOrEmpty(text)) SystemNoticeSink?.Invoke(text);
+    }
+
+    /// <summary>ResponseCube 0x1c (:10356-10365): the architect scores (FUN_1410c3410 / FUN_1410c3450) and the dialog's score.</summary>
+    void OnHomeScore(ResponseCubeHomeScore m)
+    {
+        if (m == null) return;
+        CubeMap?.SetArchitectScores(m.Score, m.Max);
+        HomeInfoRefreshed?.Invoke(HomeInfoRefresh.Score);
+    }
+
+    /// <summary>ResponseCube 0x38 (:10791-10806): on success the house balance as the server sent it and the dialog's balance;
+    /// an error shows its build notice and changes nothing.</summary>
+    void OnHomeBudget(ResponseCubeHomeBudget m)
+    {
+        if (m == null) return;
+        if (m.Error != 0) { ShowBuildNotice(m.Error); return; }
+        CubeMap?.SetBalance(m.Meso, m.Merat);
+        HomeInfoRefreshed?.Invoke(HomeInfoRefresh.Balance);
+    }
+
+    /// <summary>ResponseCube 0x39 / 0x3a (:10761-10789): on success the helper added (FUN_1410d57a0) or removed (FUN_1410d5830)
+    /// and the dialog's helper list (FUN_1412c66c0); an error shows its build notice.</summary>
+    void OnHomeHelper(ResponseCubeHomeHelper m)
+    {
+        if (m == null) return;
+        if (m.Error != 0) { ShowBuildNotice(m.Error); return; }
+        if (m.Mode == ResponseCubeHomeHelper.ModeAdd) CubeMap?.AddHelper(m.CharacterId);
+        else CubeMap?.RemoveHelper(m.CharacterId);
+        HomeInfoRefreshed?.Invoke(HomeInfoRefresh.Helpers);
+    }
+
+    /// <summary>ResponseCube 0x3b (:10808-10820): each helper added (no clear first, as in the client), then the dialog's list.</summary>
+    void OnHomeHelpers(ResponseCubeHomeHelpers m)
+    {
+        if (m == null) return;
+        foreach (long id in m.CharacterIds) CubeMap?.AddHelper(id);
+        HomeInfoRefreshed?.Invoke(HomeInfoRefresh.Helpers);
+    }
+
+    /// <summary>OnHomeBank (@0x141738290, scenestategame.cpp:6547-6563): with a local pc, its last bank call is the sent time,
+    /// the bank opens and the dialog's bank cooldown starts. STILL-OPEN: the store dialog's FUN_141b10ba0(1).</summary>
+    void OnHomeBank(HomeServiceUsed m)
+    {
+        if (m == null || selfObject < 0) return;
+        HomeCooldowns.SetBank(m.Time);
+        HomeBankOpened?.Invoke();
+        HomeInfoRefreshed?.Invoke(HomeInfoRefresh.BankCooldown);
+    }
+
+    /// <summary>OnHomeDoctor (@0x141738380, :6566-6576): with a local pc, its last doctor call is the sent time and the dialog's
+    /// doctor cooldown starts.</summary>
+    void OnHomeDoctor(HomeServiceUsed m)
+    {
+        if (m == null || selfObject < 0) return;
+        HomeCooldowns.SetDoctor(m.Time);
+        HomeInfoRefreshed?.Invoke(HomeInfoRefresh.DoctorCooldown);
     }
 
     /// <summary>MyPC::SendCraftModeOff (@0x141530200, mypc.cpp:4501): nothing without an active cube craft (GetActiveCubeCraft @0x141530290: not dead,
