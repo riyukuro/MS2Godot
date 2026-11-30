@@ -24,7 +24,8 @@ public sealed class AdditionalBuff
     public long ShieldMax;
     /// <summary>m_b40: brought by the field entry's list (DecodeListPacket, additionalcli_2.cpp:730), not added by an OnBuff.</summary>
     public bool FromList;
-    /// <summary>m_bSuspended. STILL-OPEN: no packet the port reads sets it, so it stays false.</summary>
+    /// <summary>m_bSuspended: set by <see cref="AdditionalBuffList.UpdateEffects"/> while the owner rides a battle mount and the level
+    /// does not allow it (AdditionalCli::Update, additionalcli_1.cpp:269-296).</summary>
     public bool Suspended;
     /// <summary>m_spLevel (SkillDataTableCli::FUN_140aafef0 of the id and level).</summary>
     public AdditionalLevelData LevelData;
@@ -172,6 +173,8 @@ public interface IBuffBody
     void SetHideReason3(bool on);
     /// <summary>vfunc_42(alpha, true): the node alpha of the owner's body (<c>NodeFade.Set(root, alpha, true)</c>).</summary>
     void SetAlpha(float alpha);
+    /// <summary>PCBase::IsBattleRiding (pcbase.cpp:3182-3187): the owner's ridee is a battle mount; false for an owner that cannot ride.</summary>
+    bool IsBattleRiding => false;
     /// <summary>PCBase::vfunc_52 (pcbase.cpp:1064-1081): the list's scale multiplier is the actor's m_fScaleA8, and the actor's
     /// scale eases to it over <paramref name="dt"/> (<see cref="BuffScale.Ease"/>); the Run_ rate (vfunc_97) follows the target.</summary>
     void SetScale(float multiplier, float dt);
@@ -214,7 +217,7 @@ public interface IBuffMotionEffects
 /// FieldAddNpc lists fill it. Ported: the buff strip parts and the motion effects (<see cref="Effects"/>, run each frame by
 /// <see cref="UpdateEffects"/>); the costume sets, tail effects, skill sets, guild buffs and the shield bar are not.
 /// STILL-OPEN in the effects: a portrait PC's list (IsPortraitOwner) is never made here; AdditionalCli::Update's battle riding
-/// suspension (m_bSuspended) and FUN_14096db40's immediateActiveRequireSkill disable are not ported; PlayStartEffect and
+/// suspension is ported (m_bSuspended, <see cref="IBuffBody.IsBattleRiding"/>); FUN_14096db40's immediateActiveRequireSkill disable is not; PlayStartEffect and
 /// PlayInvokeEffect skip a caster whose GameObject vfunc_25 (+0x40) is set, which is not known here, so they never skip; the
 /// IgnoreOptimalHideStartEffect flag goes nowhere, as the port has no optimal hide.
 /// Kept as the client has them: a keep effect that never spawns (its xml missing, every part refused, the owner not shown) is
@@ -842,11 +845,27 @@ public sealed class AdditionalBuffList
     /// </summary>
     public void UpdateEffects()
     {
-        if (Effects == null || map.Count == 0) return;
+        if (map.Count == 0) return;
+        bool battleRiding = Body?.IsBattleRiding == true;
         foreach (var b in map.Values)
         {
             if (b.Enabled == 0 && b.LevelData.IsKeepCondition99) continue;
-            if (b.KeepEffect != 0) continue;
+            if (battleRiding && !b.LevelData.AllowBattleRidingState)
+            {
+                // a battle mount suspends the effect: its effects stop and its icon goes, once (m_bSuspended)
+                if (b.Suspended) continue;
+                b.Suspended = true;
+                StopEffects(b, b.CasterId);
+                UpdateBuffUI(b);
+                continue;
+            }
+            if (b.Suspended)
+            {
+                b.Suspended = false;
+                UpdateBuffUI(b);
+                RestartKeepEffect(b);
+            }
+            if (Effects == null || b.KeepEffect != 0) continue;
             if (b.LevelData.HasOverlapKeepEffect) PlayOverlapEffects(b);
             else PlayKeepEffect(b);
         }

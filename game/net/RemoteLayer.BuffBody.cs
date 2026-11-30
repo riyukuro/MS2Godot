@@ -23,6 +23,7 @@ public sealed partial class RemoteLayer
             layer.tags.SetHidden(r.Root, r.Pc.BarCulled);
         }
         public void SetAlpha(float alpha) => NodeFade.Set(r.Visual, alpha, true);
+        public bool IsBattleRiding => r.Ridee?.Mount?.Data.Type == Ms2.Ui.RideOff.TypeBattle;   // PCBase::IsBattleRiding (pcbase.cpp:3182-3187)
         public void SetListHidden(bool hidden) => layer.tags.SetBuffHidden(r.Root, hidden);
         float ratio = 1f;
         public void SetScale(float multiplier, float dt)

@@ -526,6 +526,7 @@ public partial class LiveSession : Node
         public void SetHideReason3(bool on) => P?.SetHideReason(RemoteLayer.BuffHideReason, on);
         public void SetAlpha(float alpha) => NodeFade.Set(P, alpha, true);
         public void SetListHidden(bool hidden) { if (P is { } p) p.BuffHidden = hidden; }
+        public bool IsBattleRiding => P?.Mount?.Data.Type == Ms2.Ui.RideOff.TypeBattle;   // PCBase::IsBattleRiding (pcbase.cpp:3182-3187)
         float ratio = 1f;
         public void SetScale(float multiplier, float dt)
         {

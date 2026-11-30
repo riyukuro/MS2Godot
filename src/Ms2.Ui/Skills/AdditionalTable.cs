@@ -53,6 +53,9 @@ public sealed class AdditionalLevelData
     /// additionalactionadditional.cpp:1095-1098): the effect xmls AdditionalCli plays on its owner (PlayStartEffect,
     /// PlayKeepEffect, PlayStopEffect, PlayInvokeEffect, additionalcli_1.cpp); empty for none.</summary>
     public string StartEffect = "", KeepEffect = "", StopEffect = "", InvokeEffect = "";
+    /// <summary>&lt;Condition allowBattleRidingState&gt; (m_bAllowBattleRidingState, LoadCondition @0x1401757f0): the effect stays on a battle mount
+    /// (AdditionalCli::Update suspends it otherwise).</summary>
+    public bool AllowBattleRidingState;
     /// <summary>&lt;Motion IgnoreOptimalHideStartEffect&gt; (m_motion.m_bIgnoreOptimalHideStartEffect, :1099): every one of the
     /// effects above is inserted with it (the query's m_b31).</summary>
     public bool IgnoreOptimalHideStartEffect;
@@ -170,6 +173,7 @@ public sealed class AdditionalLevelData
             lv.DisableRevivalHere = Xml.Bool(basic, "disableRevivalHere");
             lv.AttackPossibleSkillIds = TokenSet((string)basic.Attribute("attackPossibleSkillIDs"));
         }
+        if ((e.Element("Condition") ?? e.Element("beginCondition")) is { } condition) lv.AllowBattleRidingState = Xml.Bool(condition, "allowBattleRidingState");
         if (e.Element("Motion") is { } motion)
         {
             lv.Hide = Xml.Int(motion, "hide");
