@@ -107,6 +107,8 @@ public partial class TextNode
         public int Base;
         public float Width;
         public List<LayoutLine> Lines;
+        /// <summary>A space hung past the text rect moved a break (HangingSpaces.Fit): the label's own wrap breaks this paragraph elsewhere.</summary>
+        public bool Hung;
         /// <summary>The next paragraph with the same text hash.</summary>
         public LaidParagraph Next;
     }
@@ -114,6 +116,10 @@ public partial class TextNode
     // the paragraphs of the last layout by the hash of their text; a paragraph found there moves to the next layout's table, and
     // each is used once (two paragraphs of the same text have lines of their own)
     System.Collections.Generic.Dictionary<int, LaidParagraph> paragraphs = new(), paragraphsNext = new();
+
+    /// <summary>The last layout moved a line break for a hanging space (<see cref="LaidParagraph.Hung"/>): the label's own wrap
+    /// breaks some paragraph elsewhere, even at the same line count.</summary>
+    public bool LayoutHung { get; private set; }
 
     /// <summary>True when some run has a FONT size other than the field's.</summary>
     public bool HasSizedRuns { get; private set; }
@@ -134,6 +140,7 @@ public partial class TextNode
         var key = (text, Label.Size.X, ls.LineSpacing, ls.FontSize, Label.AutowrapMode, Label.HorizontalAlignment, ls.Font, runStyles, ExactPitch: ExactPitch(ls));
         if (layout != null && key == layoutKey) return layout;
         layoutKey = key;
+        LayoutHung = false;
         // the paragraphs are kept for the next text and width: a paragraph of the same text and formats at the same font and
         // spacing is the same paragraph (a break moves, the shaping and metrics of what is between two breaks do not)
         if (key.LineSpacing != keptSpacing || key.FontSize != keptFontSize || key.AutowrapMode != keptWrap || key.HorizontalAlignment != keptAlign
@@ -288,6 +295,7 @@ public partial class TextNode
                         line.LabelX = LabelLineX(line.RawWidth);
                         res.Add(line);
                     }
+                    LayoutHung |= para.Hung;
                     kept = true;
                 }
             }
@@ -321,6 +329,7 @@ public partial class TextNode
             var lines = new List<LayoutLine>();
             var breaks = ts.ShapedTextGetLineBreaks(rid, (int)Label.Size.X, 0, flags);
             // a space hangs past the text rect instead of wrapping (CheckWordWrap, sfr_render_03b.cpp:1918: `!isSpace`), the engine counts it
+            var engineBreaks = breaks;
             if (breaks.Length > 2 && Label.AutowrapMode != TextServer.AutowrapMode.Off)
                 breaks = Ms2.Ui.HangingSpaces.Fit(breaks, i => pstart + i < pend && codePoints[pstart + i] == ' ',
                     (a, b) => { var sub = ts.ShapedTextSubstr(rid, a, b - a); double w = ts.ShapedTextGetSize(sub).X; ts.FreeRid(sub); return w; }, (int)Label.Size.X);
@@ -366,7 +375,8 @@ public partial class TextNode
             if (pend > pstart)
             {
                 para ??= new LaidParagraph { Text = t.Substring(Utf16(pstart), Utf16(pend) - Utf16(pstart)), Styles = FormatsOf(pstart, pend + 1 - pstart).ToArray() };
-                para.Base = pstart; para.Width = width; para.Lines = lines;
+                para.Base = pstart; para.Width = width; para.Lines = lines; para.Hung = !ReferenceEquals(breaks, engineBreaks);
+                LayoutHung |= para.Hung;
                 KeepLaidParagraph(para);
             }
             if (res.Count > 0) res[^1].Pitch += paraSpacing;
