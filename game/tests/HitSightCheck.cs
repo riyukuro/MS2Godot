@@ -1,0 +1,261 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using Godot;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Net.Replay;
+using Ms2.Ui.Skills;
+using Ms2Godot.Net;
+using Ms2Godot.Movement;
+using Ms2Godot.World;
+using V3 = System.Numerics.Vector3;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/hit_sight.tscn, game data) of the field's sight range and bushes on the other players and npcs
+/// through RemoteLayer, the way a field feeds them:
+/// - damage numbers: an npc target outside the field's sight range gets none in the modes 1, 3 and 6, as a player's
+///   (FUN_141671c20 / OnDotDamageRecord / OnSplashDamageRecord run for npcs too, pcbase.cpp:3930, :3962, :3970);
+/// - the sight band (UpdateNpcVisibility, worldservice_1.cpp:7839-7945): a player or npc outside it, on the ground plane or
+///   by the up / down limits, is hidden; inside the edge band it is not; without the property every one shows again;
+/// - an npc whose buff list hides it (AdditionalCliList::IsHidden);
+/// - a player in another bush (UpdateZoneFading, :8064-8143), not when the own pc is in the same one, nor for 3 s after a hit;
+/// - the target lock's query (no flag 4) skips every hidden one; the hit fills' (flag 4) keep them (basecollision.cpp:797-805).
+/// The new hooks are set by name, so the check builds and fails without them. Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class HitSightCheck : Node3D
+{
+    const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
+    const int Near = 5, Far = 6, InBush = 9, NpcNear = 20, NpcFar = 21, NpcHidden = 22, Self = 1;
+    readonly List<string> fails = new();
+    void Check(bool ok, string what) { if (!ok) fails.Add(what); }
+
+    RemoteLayer layer;
+    NpcLayer npcs;
+    Field field;
+    FieldProperty.SightRange band;
+    V3 own;
+    readonly NxController.FaceGrids faceGrids = new();
+
+    public override void _Ready()
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        field = new FieldStub(packs);
+        AddChild(field);
+        var floor = new StaticBody3D { CollisionLayer = 1, Position = new Vector3(0, -50, 0) };
+        floor.SetMeta(FieldBuilder.GroupMeta, 0);
+        var cs = new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(8000, 100, 8000) } };
+        FieldBuilder.TagGround(cs, "stone");
+        floor.AddChild(cs);
+        field.AddChild(floor);
+        layer = new RemoteLayer(field, builder, 1);
+        npcs = (NpcLayer)typeof(RemoteLayer).GetField("npcs", Private).GetValue(layer);
+        // the local player at the origin: the damage numbers' sight test reads it (UpdateMagicPlayerPos)
+        var (visual, anim, md, bodyDir) = Ms2Godot.Look.PlayerLook.Build(builder, packs);
+        var pc = Player.Create(visual, anim, faceGrids);
+        AddChild(pc);
+        pc.SetProcess(false);
+        pc.SetPhysicsProcess(false);
+        layer.OwnPosition = () => own;
+        layer.SightRange = () => band?.Range;
+        layer.Numbered = (_, _, _) => { };
+        typeof(RemoteLayer).GetField("isObject", Private)?.SetValue(layer, (System.Func<int, bool>)(_ => true));
+        var bandHook = typeof(RemoteLayer).GetField("SightBand");
+        Check(bandHook != null, "the layer has no sight band hook (RemoteLayer.SightBand)");
+        bandHook?.SetValue(layer, (System.Func<FieldProperty.SightRange>)(() => band));
+        _ = Run(packs);
+    }
+
+    async System.Threading.Tasks.Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+    static FieldAddUser User(int id, V3 at)
+    {
+        var u = new FieldAddUser { ObjectId = id, Position = at, User = new UserBlock { Name = "r" + id, CharacterId = 100 + id, Gender = 1 } };
+        u.Stats[0].Health = 100; u.Stats[2].Health = 100;
+        return u;
+    }
+
+    void AddNpc(int obj, int npcId, V3 at)
+    {
+        var n = new FieldAddNpc { ObjectId = obj, NpcId = npcId, Position = at };
+        n.Stats[0] = (100, 0); n.Stats[1] = (100, 0); n.Stats[2] = (100, 0);
+        layer.Tracker.Events.Enqueue(new NpcAddedEvent(0, n));
+    }
+
+    readonly List<HitCandidate> cands = new();
+    readonly List<HitCandidate> picked = new();
+
+    Dictionary<int, bool> Hidden()
+    {
+        cands.Clear();
+        layer.HitCandidates(cands);
+        var d = new Dictionary<int, bool>();
+        foreach (var c in cands) d[c.Id] = c.Hidden;
+        return d;
+    }
+
+    /// <summary>SkillHit.Query's ids with the own pc as the caster: target kind 1 | 2 (hostile or friendly), with or without 4.</summary>
+    HashSet<int> Query(bool includeHidden)
+    {
+        cands.Clear();
+        layer.HitCandidates(cands);
+        cands.Add(new HitCandidate { Id = Self, IsOwner = true, Kind = HitKind.Pc, Team = 1, Hp = 1 });
+        SkillHit.Query(cands.ToArray(), includeHidden ? 7 : 3, 0, picked);
+        var s = new HashSet<int>();
+        foreach (var c in picked) if (c.Id != Self) s.Add(c.Id);
+        return s;
+    }
+
+    string Show(Dictionary<int, bool> h)
+    {
+        var parts = new List<string>();
+        foreach (var (id, v) in h) parts.Add($"{id}:{(v ? "hidden" : "shown")}");
+        return string.Join(" ", parts);
+    }
+
+    async System.Threading.Tasks.Task Run(PackSet packs)
+    {
+        var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
+        int npcId = 0;
+        foreach (int id in new[] { 21000001, 21000002, 21000003, 21000004, 21000005, 11000001, 11000002, 11000003 })
+            if (new NpcTable(packs).Find(id) != null) { npcId = id; break; }
+        if (npcId == 0) { Done("no candidate npc"); return; }
+        int skill = 0;
+        foreach (uint id in tables.SkillDamage.SkillIds)
+            if (tables.SkillDamage.Get((int)id, 1, 0, 0)?.HasDamage == true) { skill = (int)id; break; }
+        if (skill == 0) { Done("no skill with damage"); return; }
+
+        // client space, z up: near ones 100 off, far ones 2000 off, the bush 1500 along x
+        foreach (var (id, at) in new[] { (Near, new V3(100, 0, 0)), (Far, new V3(2000, 0, 0)), (InBush, new V3(1500, 0, 0)) })
+            layer.Tracker.Events.Enqueue(new UserAddedEvent(0, User(id, at), false));
+        AddNpc(NpcNear, npcId, new V3(0, 100, 0));
+        AddNpc(NpcFar, npcId, new V3(0, 2000, 0));
+        AddNpc(NpcHidden, npcId, new V3(-100, 0, 0));
+        for (int i = 0; i < 60; i++) await Frame();
+        foreach (int id in new[] { NpcNear, NpcFar, NpcHidden })
+            Check(npcs.ClientPosition(id) != null, $"npc {id} has no body");
+
+        // the bush: two cells under the player at 1500 (the floor's top is z 0, a pc there may round into z -1)
+        var bushes = typeof(Field).GetProperty("Bushes")?.GetValue(field);
+        Check(bushes != null, "the field has no bushes (Field.Bushes)");
+        var add = bushes?.GetType().GetMethod("Add");
+        add?.Invoke(bushes, new object[] { new V3(1500, 0, 10), 251 });
+        add?.Invoke(bushes, new object[] { new V3(1500, 0, -160), 251 });
+
+        // the npc's buff list with a <Motion hide=1> effect
+        var hide = AdditionalLevelData.Load(System.Xml.Linq.XElement.Parse("<level level=\"1\"><Motion hide=\"1\"/></level>"), null);
+        var list = new AdditionalBuffList((id, lv) => id == 7 ? hide : null);
+        list.Apply(new BuffPacket(BuffPacket.Add, NpcHidden, 1, NpcHidden, 0, new BuffState(0, uint.MaxValue, 7, 1, 1, 1), 0));
+        ((IDictionary)typeof(RemoteLayer).GetField("npcBuffs", Private).GetValue(layer))[NpcHidden] = list;
+
+        // ---- damage numbers in a 450 sight range ----
+        band = new FieldProperty.SightRange(450, 30000, 30000, 115, false, 100, false);
+        SkillDamage Cast(byte mode, params int[] targets)
+        {
+            var d = new SkillDamage { Mode = mode, OwnerId = 99, SkillId = skill, Level = 1, Motion = 0, AttackPoint = 0 };
+            foreach (int t in targets) d.Targets.Add(new HitTarget(t, new[] { new Hit(0, 10) }, default, default));
+            return d;
+        }
+        async System.Threading.Tasks.Task<List<int>> Numbers(SkillDamage d)
+        {
+            // the records' numbers before the battle options' show test (the owner here is no one the options show)
+            var made = (List<Ms2.Ui.Hud.DamageNumber>)typeof(RemoteLayer).GetField("numbers", Private).GetValue(layer);
+            made.Clear();
+            layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, d));
+            await Frame();
+            var ids = new List<int>();
+            foreach (var n in made) ids.Add(n.TargetId);
+            return ids;
+        }
+        var all = new[] { Near, Far, NpcNear, NpcFar };
+        foreach (byte mode in new byte[] { 1, 6 })
+        {
+            var got = await Numbers(Cast(mode, all));
+            Check(got.Contains(Near) && got.Contains(NpcNear), $"mode {mode}: no number on the near targets ({string.Join(",", got)})");
+            Check(!got.Contains(Far), $"mode {mode}: a number on the far player");
+            Check(!got.Contains(NpcFar), $"mode {mode}: a number on the npc outside the sight range");
+        }
+        foreach (int t in new[] { NpcNear, NpcFar })
+        {
+            var got = await Numbers(new SkillDamage { Mode = 3, OwnerId = 99, TargetId = t, DotHit = new Hit(0, 10) });
+            Check(got.Contains(t) == (t == NpcNear), $"mode 3: a dot on npc {t} gave {got.Count} numbers");
+        }
+
+        // ---- the sight band ----
+        var h = Hidden();
+        Check(h.GetValueOrDefault(Near) == false && h.GetValueOrDefault(NpcNear) == false, $"band: a near one is hidden ({Show(h)})");
+        Check(h.GetValueOrDefault(Far) && h.GetValueOrDefault(NpcFar), $"band: a far one is not hidden ({Show(h)})");
+        Check(h.GetValueOrDefault(NpcHidden), $"the npc whose buff list hides it is not hidden ({Show(h)})");
+        var lockSet = Query(false);
+        var fillSet = Query(true);
+        Check(lockSet.SetEquals(new[] { Near, NpcNear }), $"the target lock's query took {string.Join(",", lockSet)}, not {Near},{NpcNear}");
+        foreach (int id in new[] { Near, Far, NpcNear, NpcFar, NpcHidden })
+            Check(fillSet.Contains(id), $"the hit fill's query (flag 4) dropped {id}");
+
+        // the down and up limits: the own pc 1000 above or below the rest with up / down 300
+        band = new FieldProperty.SightRange(450, 300, 300, 115, false, 100, false);
+        own = new V3(0, 0, 1000);
+        await Frame();
+        h = Hidden();
+        Check(h.GetValueOrDefault(Near) && h.GetValueOrDefault(NpcNear), $"band: 1000 below the own pc is not hidden ({Show(h)})");
+        own = new V3(0, 0, -1000);
+        await Frame();
+        h = Hidden();
+        Check(h.GetValueOrDefault(Near) && h.GetValueOrDefault(NpcNear), $"band: 1000 above the own pc is not hidden ({Show(h)})");
+        own = new V3(0, 0, 350);   // 50 past the down limit: the edge band, shown
+        await Frame();
+        h = Hidden();
+        Check(!h.GetValueOrDefault(Near) && !h.GetValueOrDefault(NpcNear), $"band: in the edge band is hidden ({Show(h)})");
+
+        // no property: shown again (the bush player aside)
+        band = null;
+        own = default;
+        await Frame();
+        h = Hidden();
+        Check(!h.GetValueOrDefault(Far) && !h.GetValueOrDefault(NpcFar) && !h.GetValueOrDefault(Near),
+            $"without the band a far one stays hidden ({Show(h)})");
+
+        // ---- the bush ----
+        Check(h.GetValueOrDefault(InBush), $"bush: the player in a bush is shown to the own pc outside ({Show(h)})");
+        Check(!Query(false).Contains(InBush) && Query(true).Contains(InBush), "bush: the target lock's query took the player in a bush");
+        own = new V3(1500, 0, 0);
+        await Frame();
+        h = Hidden();
+        Check(!h.GetValueOrDefault(InBush), $"bush: the player in the own pc's bush is hidden ({Show(h)})");
+        own = default;
+        await Frame();
+        Check(Hidden().GetValueOrDefault(InBush), "bush: hidden again with the own pc out");
+        await Numbers(Cast(1, InBush));
+        await Frame();
+        h = Hidden();
+        Check(!h.GetValueOrDefault(InBush), $"bush: the player hit just now is hidden ({Show(h)})");
+        var dotAt = Time.GetTicksMsec();
+        while (Time.GetTicksMsec() - dotAt < 3200) await Frame();
+        Check(Hidden().GetValueOrDefault(InBush), "bush: 3 s after the hit the player is still shown");
+        await Numbers(new SkillDamage { Mode = 3, OwnerId = 99, TargetId = InBush, DotHit = new Hit(0, 10) });
+        await Frame();
+        Check(!Hidden().GetValueOrDefault(InBush), "bush: a dot on the player did not show it");
+
+        Done($"npc {npcId}, skill {skill}, bush player at {PcPos(InBush)}");
+    }
+
+    string PcPos(int id)
+    {
+        var users = (IDictionary)typeof(RemoteLayer).GetField("users", Private).GetValue(layer);
+        var r = users[id];
+        var pc = r?.GetType().GetField("Pc").GetValue(r) as RemotePc;
+        return pc?.Position.ToString() ?? "none";
+    }
+
+    void Done(string head)
+    {
+        GD.Print($"hit sight: {head}");
+        GD.Print(fails.Count == 0 ? "hit sight: ok" : "hit sight: FAIL");
+        foreach (var f in fails) GD.Print("  " + f);
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+}
