@@ -294,11 +294,11 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
     /// (<see cref="LightningEffect"/>).
     /// STILL-OPEN: the light parts of such an effect stay where the actor was at the spawn; the following parts hang on the
     /// actor's root, not on their named node.</summary>
-    public int SpawnOn(string effect, Node3D actor, int casterKind, bool noCull = false, LightningPoints points = null)
+    public int SpawnOn(string effect, Node3D actor, int casterKind, bool noCull = false, LightningPoints points = null, bool ownerHidden = false)
     {
         if (actor == null || !IsInstanceValid(actor)) return 0;
         int h = nextHandle;
-        var nodes = Play(effect, Identity, true, h, actor, casterKind, noCull: noCull, points: points);
+        var nodes = Play(effect, Identity, true, h, actor, casterKind, noCull: noCull, points: points, ownerHidden: ownerHidden);
         if (nodes == null) return 0;
         nextHandle++;
         kept[h] = nodes;
@@ -408,15 +408,18 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
     /// target's m_nRandomIndex <paramref name="randomIndex"/>, a region skill's object id, else the weighted pick on
     /// EffectRandom.Tick), and counts as made when that child is made and passes the random part's own view test.
     /// <paramref name="noCull"/>: the target's m_b30 (<see cref="SpawnOn"/>), no nif part is out of view.
+    /// <paramref name="ownerHidden"/>: the owner is hidden by the optimizer (NoticeMessage::CanShow with the target's m_b31 unset):
+    /// a part without ignoreOptimize is refused (<see cref="Ms2.Formats.World.EffectOwner.OptimalHidden"/>).
     /// A lightning part is made only with the request's point list <paramref name="points"/> (LightningEffect::vfunc_3 is
     /// false without one, so CreateEffect makes nothing and the part does not count); it has no view test.</summary>
     List<Node3D> Play(string xml, Xform at, bool keep, int handle, Node3D actor = null,
         int casterKind = Ms2.Audio.SoundMusicEffectState.CasterSystem, uint randomIndex = 0, bool noCull = false,
-        LightningPoints points = null)
+        LightningPoints points = null, bool ownerHidden = false)
     {
         var all = table.Get(xml);
         if (all == null) return null;
         var owner = EffectOwners.Of(casterKind, actor);
+        if (ownerHidden) owner = owner with { OptimalHidden = true };
         var parts = Ms2.Formats.World.EffectRandom.PlayList(all, randomIndex, Ms2.Formats.World.EffectRandom.Tick, playParts, owner);
         var skipTable = casterKind != 0 ? Skip : null;   // kind 0 is never out of view (IsOutOfView, effectskipmgr.cpp:136)
         System.Numerics.Vector3? eye = skipTable != null ? Viewer : null;

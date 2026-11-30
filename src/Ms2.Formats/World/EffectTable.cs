@@ -10,7 +10,7 @@ namespace Ms2.Formats.World;
 /// kind (Unk_EffectTarget m_nKind; 1 = the own PC), GetOwnerGender (0 male, 1 female; -1 when not known here),
 /// GetOwnerJobCode (0 when not known) and IsMyPC of the target.
 /// </summary>
-public readonly record struct EffectOwner(int Kind, int Gender, int JobCode, bool TargetIsMyPc)
+public readonly record struct EffectOwner(int Kind, int Gender, int JobCode, bool TargetIsMyPc, bool OptimalHidden = false)
 {
     /// <summary>The own PC's object kind (WorldService::GetObjectKind).</summary>
     public const int KindMyPc = 1;
@@ -37,6 +37,8 @@ public sealed class EffectPart
     /// (0 = any), onlyCasterMyPC, onlyTargetMyPC. <see cref="SkippedFor"/> applies them.</summary>
     public int Gender = 2, JobCode;
     public bool OnlyCasterMyPC, OnlyTargetMyPC;
+    /// <summary>ignoreOptimize (CEffectParam::m_bIgnoreOptimize): the part is made for an owner the optimizer hides too.</summary>
+    public bool IgnoreOptimize;
     /// <summary>offSkip (CEffectParam::vfunc_1, effectservice.cpp:649-662, m_bOffSkip +0x31): CreateEffect @0x14119eae0
     /// (effectservice.cpp:318-345), CNifEffect::vfunc_3 (nifeffectparam.cpp:763) and EffectSkipMgr::ShouldSkipByView make no
     /// view test for the part.</summary>
@@ -70,11 +72,13 @@ public sealed class EffectPart
     /// CEffectParam::vfunc_7 @0x14119e940 (effectservice.cpp:245-259): true when the part is not made for this owner: a gender
     /// other than 2 that is not the owner's, a job code that is not the owner's, onlyCasterMyPC when the caster kind is not
     /// 1 (the own PC; CSoundEventEffect::vfunc_3 makes the same test, soundeventmgr.cpp:476), onlyTargetMyPC when the target is
-    /// not the own PC. The first test (m_bIgnoreOptimize and NoticeMessage::CanShow, EffectSkipMgr) is not made here.
+    /// not the own PC. The first test is m_bIgnoreOptimize unset and NoticeMessage::CanShow, which <see cref="EffectOwner.OptimalHidden"/>
+    /// stands for (the owner's optimizer state, false for a target whose m_b31 is set).
     /// An owner whose gender or job code is not known (<see cref="EffectOwner.Gender"/> -1, JobCode 0) is not tested on it.
     /// </summary>
     public bool SkippedFor(in EffectOwner owner)
     {
+        if (!IgnoreOptimize && owner.OptimalHidden) return true;
         if (Gender != 2 && owner.Gender >= 0 && Gender != owner.Gender) return true;
         if (JobCode != 0 && owner.JobCode != 0 && JobCode != owner.JobCode) return true;
         if (OnlyCasterMyPC && owner.Kind != EffectOwner.KindMyPc) return true;
@@ -228,6 +232,7 @@ public sealed class EffectTable
             p.JobCode = I((string)e.Attribute("jobCode"), 0);
             p.OnlyCasterMyPC = B((string)e.Attribute("onlyCasterMyPC"), false);
             p.OnlyTargetMyPC = B((string)e.Attribute("onlyTargetMyPC"), false);
+            p.IgnoreOptimize = B((string)e.Attribute("ignoreOptimize"), false);
             p.OffSkip = B((string)e.Attribute("offSkip"), false);
             p.LodSkipLevel = I((string)e.Attribute("lodSkipLevel"), 0);
             if (string.Equals(p.Type, "soundEvent", StringComparison.Ordinal)) p.ForceHearDistance = F((string)e.Attribute("forceHearDistance"), 0f);

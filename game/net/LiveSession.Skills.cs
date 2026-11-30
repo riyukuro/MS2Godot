@@ -149,7 +149,9 @@ public partial class LiveSession
         readonly LiveSession s;
         public FieldBuffEffects(LiveSession s) => this.s = s;
         public int Keep(string effect, int ownerId, int casterId) => s.remote?.BuffEffects.Keep(effect, ownerId, casterId) ?? 0;
+        public int Keep(string effect, int ownerId, int casterId, bool ownerHidden) => s.remote?.BuffEffects.Keep(effect, ownerId, casterId, ownerHidden) ?? 0;
         public void Insert(string effect, int ownerId, int casterId) => s.remote?.BuffEffects.Insert(effect, ownerId, casterId);
+        public void Insert(string effect, int ownerId, int casterId, bool ownerHidden) => s.remote?.BuffEffects.Insert(effect, ownerId, casterId, ownerHidden);
         public void Stop(int id) => s.remote?.BuffEffects.Stop(id);
         public bool OwnerShown(int ownerId) => s.remote?.BuffEffects.OwnerShown(ownerId) == true;
     }

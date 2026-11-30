@@ -246,8 +246,8 @@ public sealed partial class RemoteLayer
 
     /// <summary>A kept effect on an actor (FUN_1411a49c0, SetActor): its id, 0 when it did not spawn. <paramref name="noCull"/>
     /// is the target's m_b30 (<see cref="RegionSkills.SpawnOn"/>).</summary>
-    public int SpawnKeptEffect(string effect, Node3D actor, int casterKind, bool noCull = false) =>
-        RegionFx?.SpawnOn(effect, actor, casterKind, noCull) ?? 0;
+    public int SpawnKeptEffect(string effect, Node3D actor, int casterKind, bool noCull = false, bool ownerHidden = false) =>
+        RegionFx?.SpawnOn(effect, actor, casterKind, noCull, ownerHidden: ownerHidden) ?? 0;
     /// <summary>FUN_1411a49c0 with no actor at a client space point (the identity rotation, scale 1), kept: its id, 0 when it
     /// did not spawn (the couple effect system's SpawnEffect).</summary>
     public int SpawnKeptEffectAt(string effect, System.Numerics.Vector3 at) =>

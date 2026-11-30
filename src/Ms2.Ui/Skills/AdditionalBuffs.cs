@@ -210,6 +210,16 @@ public interface IBuffMotionEffects
     void Stop(int id);
     /// <summary>FUN_141b6efc0 of the owner's entity: the owner has a scene node.</summary>
     bool OwnerShown(int ownerId);
+    /// <summary>The object's GameObject::vfunc_25 (+0x40, set by PC::vfunc_24 from the optimizer and the hide options): true for an
+    /// object the optimizer hides. STILL-OPEN: the port has no source for it, so the default is false for every object.</summary>
+    bool OptimalHidden(int objectId) => false;
+    /// <summary><see cref="Keep(string,int,int)"/> for a target whose m_b31 (the level's IgnoreOptimalHideStartEffect) is
+    /// <paramref name="ownerHidden"/> false while the optimizer hides the owner: <paramref name="ownerHidden"/> true means
+    /// NoticeMessage::CanShow is true and CEffectParam::vfunc_7 refuses each part without ignoreOptimize
+    /// (<c>EffectOwner.OptimalHidden</c>).</summary>
+    int Keep(string effect, int ownerId, int casterId, bool ownerHidden) => Keep(effect, ownerId, casterId);
+    /// <summary><see cref="Insert(string,int,int)"/> with the same <paramref name="ownerHidden"/> test.</summary>
+    void Insert(string effect, int ownerId, int casterId, bool ownerHidden) => Insert(effect, ownerId, casterId);
 }
 
 /// <summary>
@@ -217,9 +227,10 @@ public interface IBuffMotionEffects
 /// FieldAddNpc lists fill it. Ported: the buff strip parts and the motion effects (<see cref="Effects"/>, run each frame by
 /// <see cref="UpdateEffects"/>); the costume sets, tail effects, skill sets, guild buffs and the shield bar are not.
 /// STILL-OPEN in the effects: a portrait PC's list (IsPortraitOwner) is never made here; AdditionalCli::Update's battle riding
-/// suspension is ported (m_bSuspended, <see cref="IBuffBody.IsBattleRiding"/>); FUN_14096db40's immediateActiveRequireSkill disable is not; PlayStartEffect and
-/// PlayInvokeEffect skip a caster whose GameObject vfunc_25 (+0x40) is set, which is not known here, so they never skip; the
-/// IgnoreOptimalHideStartEffect flag goes nowhere, as the port has no optimal hide.
+/// suspension is ported (m_bSuspended, <see cref="IBuffBody.IsBattleRiding"/>); FUN_14096db40's immediateActiveRequireSkill disable is not; the optimal hide
+/// (<see cref="IBuffMotionEffects.OptimalHidden"/>: PlayStartEffect and PlayInvokeEffect skip a hidden caster, every effect is
+/// refused its parts without ignoreOptimize for a hidden owner unless the level's IgnoreOptimalHideStartEffect is set) is wired
+/// through the service, which has no source for the hidden state yet, so nothing is skipped in the game.
 /// Kept as the client has them: a keep effect that never spawns (its xml missing, every part refused, the owner not shown) is
 /// tried again each frame, an overlap keep's start row inserted again with each try (AdditionalCli::Update,
 /// additionalcli_1.cpp:269); a keep is not culled by the view (m_b30), so a far owner is not such a case. A Modify of a key not
@@ -915,26 +926,31 @@ public sealed class AdditionalBuffList
         if (!b.FromList) PlayStartEffect(b);
     }
 
+    /// <summary>NoticeMessage::CanShow of the effect's target (the owner): the owner's vfunc_25 unless the level's
+    /// IgnoreOptimalHideStartEffect is set (the target's m_b31, additionalcli_1.cpp:348, :367, :404, :425, :454, :643, :660).</summary>
+    bool OwnerHidden(AdditionalBuff b) => !b.LevelData.IgnoreOptimalHideStartEffect && Effects.OptimalHidden(b.OwnerId);
+
     /// <summary>PlayStartEffect @0x14096d860: the start effect on the owner when it has one and the owner is shown.</summary>
     void PlayStartEffect(AdditionalBuff b)
     {
         if (Effects == null || b.LevelData.StartEffect.Length == 0) return;
         if (!Effects.OwnerShown(b.OwnerId)) return;
-        Effects.Insert(b.LevelData.StartEffect, b.OwnerId, b.CasterId);
+        if (Effects.OptimalHidden(b.CasterId)) return;   // pCaster->vfunc_25() (additionalcli_1.cpp:639)
+        Effects.Insert(b.LevelData.StartEffect, b.OwnerId, b.CasterId, OwnerHidden(b));
     }
 
     /// <summary>PlayStopEffect @0x14096d9d0: the stop effect on the owner, kind and lookup from <paramref name="casterId"/>.</summary>
     void PlayStopEffect(AdditionalBuff b, int casterId)
     {
         if (Effects == null || b.LevelData.StopEffect.Length == 0) return;
-        Effects.Insert(b.LevelData.StopEffect, b.OwnerId, casterId);
+        Effects.Insert(b.LevelData.StopEffect, b.OwnerId, casterId, OwnerHidden(b));
     }
 
     /// <summary>PlayKeepEffect @0x14096c7a0: the keep effect kept on the owner.</summary>
     void PlayKeepEffect(AdditionalBuff b)
     {
         if (Effects == null || b.LevelData.KeepEffect.Length == 0) return;
-        b.KeepEffect = Effects.Keep(b.LevelData.KeepEffect, b.OwnerId, b.CasterId);
+        b.KeepEffect = Effects.Keep(b.LevelData.KeepEffect, b.OwnerId, b.CasterId, OwnerHidden(b));
     }
 
     /// <summary>PlayInvokeEffect @0x14096cec0: nothing for a disabled keep condition 99 effect; else the invoke effect on the owner.</summary>
@@ -942,7 +958,8 @@ public sealed class AdditionalBuffList
     {
         if (b.Enabled == 0 && b.LevelData.IsKeepCondition99) return;
         if (b.LevelData.InvokeEffect.Length == 0) return;
-        Effects.Insert(b.LevelData.InvokeEffect, b.OwnerId, b.CasterId);
+        if (Effects.OptimalHidden(b.CasterId)) return;   // pCaster->vfunc_25() (additionalcli_1.cpp:450)
+        Effects.Insert(b.LevelData.InvokeEffect, b.OwnerId, b.CasterId, OwnerHidden(b));
     }
 
     /// <summary>StopEffects @0x14096c650: RemoveKeepEffect, then the stop effect with <paramref name="casterId"/>.</summary>
@@ -980,7 +997,7 @@ public sealed class AdditionalBuffList
         uint count = (uint)b.OverlapCount;
         var o = b.LevelData.OverlapKeep;
         // PlayOverlapStartEffect @0x14096c8e0: the start row of exactly the count
-        if (OverlapKeepEffects.Exact(o.Start, count) is { } start) Effects.Insert(start, b.OwnerId, b.CasterId);
+        if (OverlapKeepEffects.Exact(o.Start, count) is { } start) Effects.Insert(start, b.OwnerId, b.CasterId, OwnerHidden(b));
         // FUN_14096ca80: a kept effect is replaced only when the keep rows have the count itself, ending with the end effect of
         // the count below (at least 1); then the keep row of the largest count not above it
         if (b.KeepEffect != 0)
@@ -990,7 +1007,7 @@ public sealed class AdditionalBuffList
             b.KeepEffect = 0;
             PlayOverlapEndEffect(b, (int)Math.Max(1u, count - 1));
         }
-        if (OverlapKeepEffects.Floor(o.Keep, count) is { } keep) b.KeepEffect = Effects.Keep(keep, b.OwnerId, b.CasterId);
+        if (OverlapKeepEffects.Floor(o.Keep, count) is { } keep) b.KeepEffect = Effects.Keep(keep, b.OwnerId, b.CasterId, OwnerHidden(b));
     }
 
     /// <summary>PlayOverlapEndEffect @0x14096ccc0: 0 = the current count; the end row of the largest count not above it.</summary>
@@ -999,7 +1016,7 @@ public sealed class AdditionalBuffList
         if (Effects == null) return;
         if (count == 0) count = b.OverlapCount;
         if ((uint)count == uint.MaxValue) return;   // upper_bound(count + 1) of the unsigned count wraps to 0: no row
-        if (OverlapKeepEffects.Floor(b.LevelData.OverlapKeep.End, (uint)count) is { } end) Effects.Insert(end, b.OwnerId, b.CasterId);
+        if (OverlapKeepEffects.Floor(b.LevelData.OverlapKeep.End, (uint)count) is { } end) Effects.Insert(end, b.OwnerId, b.CasterId, OwnerHidden(b));
     }
 
     /// <summary>Gives every held effect to a panel that was made after them (AddBuffUI again).</summary>
