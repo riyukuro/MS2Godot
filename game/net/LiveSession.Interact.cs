@@ -225,7 +225,8 @@ public partial class LiveSession
     }
 
     /// <summary>CSceneStateGame::OnGuideObject (scenestategame.cpp:12256-12366) for the construction guide of the own pc (type 0).
-    /// Create (mode 0) and remove (mode 1) need the owner pc, or the packet is dropped (:12273, :12312); the own guide is
+    /// Create (mode 0) and remove (mode 1) need the owner pc, found by its character id (WorldService::FUN_141bd1530 compares
+    /// PCBase::FUN_141656a80, the character id, worldservice_1.cpp:6211-6227, pc.cpp:1489), or the packet is dropped (:12268, :12322); the own guide is
     /// <see cref="Ms2.Ui.CubeCraftState.CreateGuide"/> (position = the owner's point + 50 in z, the packet's direction) and
     /// <see cref="Ms2.Ui.CubeCraftState.RemoveGuide"/>: a removed guide of the own pc with an active craft sends SendCraftModeOff
     /// and shows common text 0xbb2 (:12326-12333). Sync (mode 2) moves the guide to the record's point
@@ -237,13 +238,13 @@ public partial class LiveSession
         switch (m)
         {
             case GuideObjectMessage.Create c:
-                if (c.OwnerUid != selfObject || c.Type != GuideObjectMessage.TypeConstruction || player == null || !IsInstanceValid(player)) return;
+                if (c.OwnerUid != CharacterId || c.Type != GuideObjectMessage.TypeConstruction || player == null || !IsInstanceValid(player)) return;
                 CubeCraft.CreateGuide(c.GuideId, c.OwnerUid, CubeCraft.Owner.Point,
                     new System.Numerics.Vector3(c.Direction.X, c.Direction.Y, c.Direction.Z), c.ItemId);
                 GD.Print($"live: GuideObject create {c.GuideId} item {c.ItemId}");
                 break;
             case GuideObjectMessage.Remove rm:
-                if (rm.OwnerUid != selfObject) return;
+                if (rm.OwnerUid != CharacterId) return;
                 var removal = CubeCraft.RemoveGuide(rm.GuideId, true, Me.Dead);
                 GD.Print($"live: GuideObject remove {rm.GuideId}: {removal}");
                 if (removal == Ms2.Ui.CubeCraftState.GuideRemoval.SendCraftModeOff)
