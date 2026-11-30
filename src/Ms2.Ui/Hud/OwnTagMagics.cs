@@ -649,14 +649,13 @@ public sealed class OwnTagMagics
     /// <summary>
     /// One tick of every magic at <paramref name="nowMs"/>: each one due runs its region fill (<see cref="Fill"/>) over
     /// <paramref name="objects"/> for <paramref name="owner"/>, its send going to <paramref name="sends"/>, then registers the
-    /// area into <paramref name="pass"/> (when not null), and ticks on to its end (<see cref="TickTag"/>). <paramref name="record"/> is the owner's current cast
-    /// record (PCBase::FUN_141673e10 finds a record by its cast id; an older cast's is gone). Returns the number registered.
-    /// STILL-OPEN: the point group sees only the current cast's record; PCBase::FUN_141673e10 finds any record the owner
-    /// still keeps by its cast id.
+    /// area into <paramref name="pass"/> (when not null), and ticks on to its end (<see cref="TickTag"/>). <paramref name="records"/> are the
+    /// cast records the owner keeps (PCBase m_unk_8e8): each fill finds its cast's by the cast id (PCBase::FUN_141673e10,
+    /// magicdata.cpp:1805), so an earlier cast's magic still skips what its point group hit. Returns the number registered.
     /// An arrow magic ticks by <see cref="TickArrow"/> (no lead: it starts at start + delay) and stays until its flight ends;
     /// <paramref name="rayCast"/> is its flight's ray and <paramref name="splashes"/> gets its piercing intervals' splashes.
     /// </summary>
-    public int Tick(int nowMs, int leadMs, in MagicOwner owner, ReadOnlySpan<HitCandidate> objects, CastRecord record,
+    public int Tick(int nowMs, int leadMs, in MagicOwner owner, ReadOnlySpan<HitCandidate> objects, KeptCastRecords records,
         TombTagPass pass, List<SkillHitRequest> sends, Func<int> rand, MagicRayBlocked rayBlocked, bool pkMode = false,
         MagicRayCast rayCast = null, List<SkillSplashRequest> splashes = null, List<MagicEndEffect> endEffects = null,
         List<MagicHitSound> hitSounds = null)
@@ -672,7 +671,7 @@ public sealed class OwnTagMagics
                 else i++;
                 continue;
             }
-            if (TickTag(m, nowMs, leadMs, owner, objects, record, pass, sends, rand, rayBlocked, pkMode, rayCast, splashes, endEffects,
+            if (TickTag(m, nowMs, leadMs, owner, objects, records, pass, sends, rand, rayBlocked, pkMode, rayCast, splashes, endEffects,
                     hitSounds, ref registered)) live.RemoveAt(i);
             else i++;
         }
@@ -700,7 +699,7 @@ public sealed class OwnTagMagics
     /// start tick (m_nStartTick 0, :758) does nothing.</item>
     /// </list>
     /// </summary>
-    bool TickTag(Magic m, int nowMs, int leadMs, in MagicOwner owner, ReadOnlySpan<HitCandidate> objects, CastRecord record,
+    bool TickTag(Magic m, int nowMs, int leadMs, in MagicOwner owner, ReadOnlySpan<HitCandidate> objects, KeptCastRecords records,
         TombTagPass pass, List<SkillHitRequest> sends, Func<int> rand, MagicRayBlocked rayBlocked, bool pkMode, MagicRayCast rayCast,
         List<SkillSplashRequest> splashes, List<MagicEndEffect> endEffects, List<MagicHitSound> hitSounds, ref int registered)
     {
@@ -710,7 +709,7 @@ public sealed class OwnTagMagics
             TickRay(m, nowMs, leadMs, owner, objects, rand, pkMode, endEffects);
             if (m.State == 3) return Destroyed(m, nowMs);
         }
-        var own = record != null && record.CastId == m.CastId ? record : null;
+        var own = records?.Find(m.CastId);   // FUN_141673e10 (magicdata.cpp:1805)
         int begin = m.Start + m.Delay;
         if ((uint)begin > (uint)nowMs)
         {

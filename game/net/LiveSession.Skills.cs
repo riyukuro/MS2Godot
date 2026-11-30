@@ -202,6 +202,13 @@ public partial class LiveSession
     /// <summary>OnSkillSync @0x141718150 (scenestategame.cpp:3361) for the own player: the HUD tests it against the own cast.</summary>
     public event System.Action<Ms2.Net.Packets.SkillSync> OwnSkillSync;
 
+    /// <summary>OnSkillUse @0x141717b40 (scenestategame.cpp:3297) for the own player: the HUD offers its record to
+    /// <see cref="OwnKept"/> (FUN_141673b40, :3341).</summary>
+    public event System.Action<Ms2.Net.Packets.SkillUse> OwnSkillUse;
+
+    /// <summary>PCBase m_unk_8e8, the own PC's kept cast records; a new MyPC (the own FieldAddUser) starts it empty.</summary>
+    public readonly Ms2.Ui.Skills.KeptCastRecords OwnKept = new();
+
     /// <summary>The own player's skill packets; false when the packet is not one of them.</summary>
     bool HandleOwnSkill(Ms2.Net.Wire.RawPacket p)
     {
@@ -234,6 +241,16 @@ public partial class LiveSession
             // players' go through the field tracker, the own one here
             var c = Ms2.Net.Packets.SkillCancel.Read(p.Reader());
             if (c.ActorId == selfObject) OwnStateCancelled?.Invoke(c.CastUid, 0x10);
+            return false;
+        }
+        else if (game.Is(p, Ms2.Net.Inbound.SkillUse))
+        {
+            // the other actors' casts go through the field tracker; the own one's record to the HUD as well
+            if (selfObject >= 0 && OwnSkillUse != null)
+            {
+                var u = Ms2.Net.Packets.SkillUse.Read(p.Reader());
+                if (u.ActorId == selfObject) OwnSkillUse(u);
+            }
             return false;
         }
         else if (game.Is(p, Ms2.Net.Inbound.SkillSync))

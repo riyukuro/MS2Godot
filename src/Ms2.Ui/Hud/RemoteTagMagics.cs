@@ -179,7 +179,7 @@ public sealed class RemoteTagMagics
 
     /// <summary>
     /// One tick of the owner's magics: StateSkill::vfunc_3's SetTargetStartTicks while <paramref name="inSkill"/> and models
-    /// wait, then the magics' tick (<see cref="OwnTagMagics.Tick(int, int, in MagicOwner, ReadOnlySpan{HitCandidate}, CastRecord, TombTagPass, List{SkillHitRequest}, Func{int}, MagicRayBlocked, bool, MagicRayCast, List{SkillSplashRequest}, List{MagicEndEffect}, List{MagicHitSound})"/>)
+    /// wait, then the magics' tick (<see cref="OwnTagMagics.Tick(int, int, in MagicOwner, ReadOnlySpan{HitCandidate}, KeptCastRecords, TombTagPass, List{SkillHitRequest}, Func{int}, MagicRayBlocked, bool, MagicRayCast, List{SkillSplashRequest}, List{MagicEndEffect}, List{MagicHitSound})"/>)
     /// over <paramref name="objects"/> (the owner the <see cref="HitCandidate.IsOwner"/> one), their end effects into
     /// <paramref name="endEffects"/>. Nothing is sent, registered or sounded for this owner.
     /// </summary>

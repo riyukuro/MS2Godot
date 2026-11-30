@@ -57,7 +57,7 @@ public class OwnMagicFillTests
         m ??= new OwnTagMagics();
         m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, tags, 0, MagicPathTable.Empty, null);
         var sends = new List<SkillHitRequest>();
-        m.Tick(0, 0, Owner, objects, r, null, sends, () => 0, ray);
+        m.Tick(0, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, ray);
         return sends;
     }
 
@@ -77,7 +77,7 @@ public class OwnMagicFillTests
         m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, Tags(9), 0, MagicPathTable.Empty, null);
         var sends = new List<SkillHitRequest>();
         var sounds = new List<MagicHitSound>();
-        m.Tick(0, 0, new MagicOwner(Vector3.Zero, 0, true, false, false, WeaponMaterial: 8), objects, r, null, sends, () => 0, null,
+        m.Tick(0, 0, new MagicOwner(Vector3.Zero, 0, true, false, false, WeaponMaterial: 8), objects, KeptCastRecords.Of(r), null, sends, () => 0, null,
             pkMode: true, hitSounds: sounds);
         Assert.That(sends.Single().Targets.Select(t => t.Id), Is.SupersetOf(new[] { 9, 11 }));
         Assert.That(sounds, Is.EquivalentTo(new[] { new MagicHitSound(3, 6, mob.Position), new MagicHitSound(3, 1, objects[2].Position) }));
@@ -96,7 +96,7 @@ public class OwnMagicFillTests
         Assert.That(m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, damage.Targets, 1000, MagicPathTable.Empty, null), Is.EqualTo(2));
         var sends = new List<SkillHitRequest>();
         // at a tick past 0: the end check ends a magic once m_nD0 (0) < now (FUN_141463fb0)
-        m.Tick(1000, 0, Owner, objects, r, new TombTagPass(), sends, () => 0, null);
+        m.Tick(1000, 0, Owner, objects, KeptCastRecords.Of(r), new TombTagPass(), sends, () => 0, null);
         Assert.That(sends.Select(s => (s.Serial, s.Targets.Single())),
             Is.EqualTo(new[] { (1L, new SkillHitTarget(9, 0)), (2L, new SkillHitTarget(7, 0)) }),
             "each record's own target, hit byte 0, in the target records' order");
@@ -153,8 +153,68 @@ public class OwnMagicFillTests
         var m = new OwnTagMagics();
         m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, Tags(0), 0, MagicPathTable.Empty, null);
         var sends = new List<SkillHitRequest>();
-        m.Tick(0, 0, Owner, objects, other, null, sends, () => 0, null);
+        m.Tick(0, 0, Owner, objects, KeptCastRecords.Of(other), null, sends, () => 0, null);
         Assert.That(sends.Single().Targets.Count, Is.EqualTo(2), "another cast's record is not the magic's: no group");
+    }
+
+    [Test]
+    public void AnEarlierCastsMagicKeepsItsPointGroupWhileItsRecordIsKept()
+    {
+        // MyPC::vfunc_102 (mypc.cpp:1214) keeps every started cast with a sequence; the fill finds the magic's cast by its id
+        // (PCBase::FUN_141673e10, magicdata.cpp:1805), not the cast that runs now
+        const string group = "<attack point=\"Hit_01\" targetCount=\"5\" pointGroupID=\"3\">" + Box + "<arrow nonTarget=\"1\"/></attack>";
+        var first = Record(group);
+        var second = Record(group);
+        second.CastId = 0x1122334466L;
+        var objects = new[] { Me(), Mob(7, 0, -150), Mob(9, 0, -100) };
+        var kept = new KeptCastRecords();
+        kept.Keep(first);
+
+        var m = new OwnTagMagics();
+        var sends = new List<SkillHitRequest>();
+        m.Add(first.Skill, SkillAttackFire.AttackAt(first, 0), first, Tags(0), 0, MagicPathTable.Empty, null);
+        m.Tick(0, 0, Owner, objects, kept, null, sends, () => 0, null);
+        Assert.That(sends.Single().Targets.Count, Is.EqualTo(2), "the first cast's first hit");
+
+        // the second cast starts; a delayed magic of the first one fills after it
+        kept.Keep(second);
+        sends.Clear();
+        m.Add(first.Skill, SkillAttackFire.AttackAt(first, 0), first, Tags(0), 0, MagicPathTable.Empty, null);
+        m.Tick(16, 0, Owner, objects, kept, null, sends, () => 0, null);
+        Assert.That(sends, Is.Empty, "the first cast's group already hit both: no second hit");
+
+        // the second cast's own group is its own
+        m.Add(second.Skill, SkillAttackFire.AttackAt(second, 0), second, Tags(0), 0, MagicPathTable.Empty, null);
+        m.Tick(32, 0, Owner, objects, kept, null, sends, () => 0, null);
+        Assert.That(sends.Single().Targets.Count, Is.EqualTo(2));
+
+        // a server cast the list does not hold (FUN_141673ce0, pcbase.cpp:2910) empties it: the first cast's group goes with it
+        var echo = Record(group);
+        echo.CastId = 0x1122334477L;
+        Assert.That(kept.Offer(second), Is.False, "a kept cast id and motion: nothing changes");
+        Assert.That(kept.Offer(echo), Is.True);
+        Assert.That((kept.Count, kept.Find(first.CastId), kept.Find(echo.CastId)), Is.EqualTo((1, (CastRecord)null, echo)));
+        sends.Clear();
+        m.Add(first.Skill, SkillAttackFire.AttackAt(first, 0), first, Tags(0), 0, MagicPathTable.Empty, null);
+        m.Tick(48, 0, Owner, objects, kept, null, sends, () => 0, null);
+        Assert.That(sends.Single().Targets.Count, Is.EqualTo(2), "no record of the cast: no group");
+    }
+
+    [Test]
+    public void TheKeptRecordOfACastIsItsFirst()
+    {
+        var kept = new KeptCastRecords();
+        var a = Record(Box);
+        var b = Record(Box);
+        b.Motion = 1;   // the same cast id, the next motion
+        kept.Keep(a);
+        kept.Keep(b);
+        Assert.That((kept.Count, kept.Find(a.CastId), kept.Find(5)), Is.EqualTo((2, a, (CastRecord)null)));
+        var c = Record(Box);
+        c.Motion = 1;
+        Assert.That(kept.Offer(c), Is.False, "the cast id and motion pair is kept");
+        kept.Clear();
+        Assert.That((kept.Count, kept.Find(a.CastId)), Is.EqualTo((0, (CastRecord)null)));
     }
 
     [Test]

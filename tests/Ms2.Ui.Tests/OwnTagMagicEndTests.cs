@@ -40,7 +40,7 @@ public class OwnTagMagicEndTests
 
     static int Tick(OwnTagMagics m, int now, List<SkillSplashRequest> splashes, List<MagicEndEffect> fx = null, bool local = true,
         int lead = 0, bool dead = false) =>
-        m.Tick(now, lead, Owner(local, dead), default, Cast, null, new List<SkillHitRequest>(), null, null, false, null, splashes, fx);
+        m.Tick(now, lead, Owner(local, dead), default, KeptCastRecords.Of(Cast), null, new List<SkillHitRequest>(), null, null, false, null, splashes, fx);
 
     [Test]
     public void AStillTagMagicSendsTheCubeSplashInItsFillTick()

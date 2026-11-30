@@ -78,7 +78,7 @@ public class OwnArrowMagicTests
         Assert.That(m.Flight(0).Target.X, Is.EqualTo(objects[1].Body.Center.X).Within(1e-3f), "aimed at the mob from the start");
         var sends = new List<SkillHitRequest>();
         for (int t = 0; t <= 400; t += 100)
-            m.Tick(T + t, 0, Owner, objects, r, null, sends, () => 0, null);
+            m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(sends.Single().Targets, Is.EqualTo(new[] { new SkillHitTarget(9, 0) }));
     }
 
@@ -99,7 +99,7 @@ public class OwnArrowMagicTests
             var sounds = new List<MagicHitSound>();
             var owner = new MagicOwner(Vector3.Zero, 0, local, false, false, WeaponMaterial: 5);
             for (int t = 0; t <= 400; t += 100)
-                m.Tick(T + t, 0, owner, objects, r, null, new List<SkillHitRequest>(), () => 0, null, hitSounds: sounds);
+                m.Tick(T + t, 0, owner, objects, KeptCastRecords.Of(r), null, new List<SkillHitRequest>(), () => 0, null, hitSounds: sounds);
             if (local) Assert.That(sounds, Is.EqualTo(new[] { new MagicHitSound(5, 4, mob.Position, 0.7f) }));
             else Assert.That(sounds, Is.Empty, "not the local owner: no hit sound here");
         }
@@ -136,7 +136,7 @@ public class OwnArrowMagicTests
         for (; t <= 2000 && m.Count == 2; t += 50)
         {
             before = m.Flight(0).Current;
-            m.Tick(T + t, 0, Owner, objects, r, null, sends, () => 0, null);
+            m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
             if (m.Count == 2)
                 Assert.That((m.Flight(1).State, m.Flight(1).Current), Is.EqualTo((0, Vector3.Zero)), "the link waits");
         }
@@ -149,7 +149,7 @@ public class OwnArrowMagicTests
         Assert.That(link.Last, Is.EqualTo(link.Current));
         Assert.That(Vector3.Distance(link.Target, objects[2].Body.Center), Is.LessThan(1e-3f), "aimed at its own target");
         for (; t <= 4000 && m.Count == 1; t += 50)
-            m.Tick(T + t, 0, Owner, objects, r, null, sends, () => 0, null);
+            m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(m.Count, Is.EqualTo(0));
         Assert.That(sends.Select(x => (x.Serial, x.Targets.Single().Id)), Is.EqualTo(new[] { (7L, 9), (8L, 10) }),
             "the link hits the next target under its own serial");
@@ -163,7 +163,7 @@ public class OwnArrowMagicTests
         var m = Chain(r, objects);
         var sends = new List<SkillHitRequest>();
         for (int t = 0; t <= 2000; t += 50)
-            m.Tick(T + t, 0, Owner, objects, r, null, sends, () => 0, null);
+            m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(m.Count, Is.EqualTo(0), "FindObjectById finds no target: the link is not started (dropped here)");
         Assert.That(sends.Select(x => x.Targets.Single().Id), Is.EqualTo(new[] { 9 }));
     }
@@ -187,11 +187,11 @@ public class OwnArrowMagicTests
         var m = Add(r, Paths(Linear));
         var objects = new[] { Me, Mob(9, 0, -250) };
         var sends = new List<SkillHitRequest>();
-        m.Tick(T + 0, 0, Owner, objects, r, null, sends, () => 0, null);
+        m.Tick(T + 0, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(sends, Is.Empty, "the first tick does not move: the box reaches 100 ahead");
         Assert.That(m.Flight(0).State, Is.EqualTo(2));
         var pass = new TombTagPass();
-        Assert.That(m.Tick(T + 100, 0, Owner, objects, r, pass, sends, () => 0, null), Is.EqualTo(1), "the box registers");
+        Assert.That(m.Tick(T + 100, 0, Owner, objects, KeptCastRecords.Of(r), pass, sends, () => 0, null), Is.EqualTo(1), "the box registers");
         var s = sends.Single();
         Assert.That((s.CastId, s.Serial, s.Attack, s.SendCount), Is.EqualTo((r.CastId, 7L, (byte)0, 3)));
         Assert.That(s.Start, Is.EqualTo(Vector3.Zero), "the last point");
@@ -217,8 +217,8 @@ public class OwnArrowMagicTests
         var m = Add(r, Paths(Linear));
         var objects = new[] { Me, Pc(9, 0, -250, state) };
         var sends = new List<SkillHitRequest>();
-        m.Tick(T + 0, 0, Owner, objects, r, null, sends, () => 0, null);
-        m.Tick(T + 100, 0, Owner, objects, r, null, sends, () => 0, null);
+        m.Tick(T + 0, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
+        m.Tick(T + 100, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(sends.Single().Targets, Is.EqualTo(hit ? new[] { new SkillHitTarget(9, 0) } : Array.Empty<SkillHitTarget>()));
         Assert.That(m.Count, Is.EqualTo(hit ? 0 : 1), "a skipped PC does not end the flight");
     }
@@ -232,8 +232,8 @@ public class OwnArrowMagicTests
         var m = Add(r, Paths(Linear));
         var objects = new[] { Me, Pc(9, 0, -250, invincible: 2) };
         var sends = new List<SkillHitRequest>();
-        m.Tick(T + 0, 0, Owner, objects, r, null, sends, () => 0, null);
-        m.Tick(T + 100, 0, Owner, objects, r, null, sends, () => 0, null);
+        m.Tick(T + 0, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
+        m.Tick(T + 100, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(sends.Single().Targets, Is.EqualTo(new[] { new SkillHitTarget(9, 0) }));
         Assert.That(m.Count, Is.EqualTo(1), "the bounce keeps the magic");
         var f = m.Flight(0);
@@ -241,7 +241,7 @@ public class OwnArrowMagicTests
         Assert.That(Math.Abs(side.X), Is.EqualTo(MathF.Sqrt(0.5f)).Within(1e-4f), "45 degrees off the line");
         Assert.That(side.Y, Is.EqualTo(MathF.Sqrt(0.5f)).Within(1e-4f), "back along the reverse direction");
         var before = f.Current;
-        m.Tick(T + 150, 0, Owner, objects, r, null, sends, () => 0, null);
+        m.Tick(T + 150, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(Vector3.Distance(m.Flight(0).Current, before), Is.EqualTo(1800f * 1.2f * 0.05f).Within(0.5f), "vel 1.2 times");
         Assert.That(sends.Count, Is.EqualTo(1), "filled: no second send");
     }
@@ -262,8 +262,8 @@ public class OwnArrowMagicTests
             m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, tags, start, Paths(Linear), _ => Vector3.Zero, ownerId: 42,
                 objects: objects);
             int before = effects.Count;
-            m.Tick(start, 0, Owner, objects, r, null, null, () => 0, null, endEffects: effects);
-            m.Tick(start + 100, 0, Owner, objects, r, null, null, () => 0, null, endEffects: effects);
+            m.Tick(start, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null, endEffects: effects);
+            m.Tick(start + 100, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null, endEffects: effects);
             return effects.Count - before;
         }
         Assert.That(Fire(T, 7), Is.EqualTo(1));
@@ -276,8 +276,8 @@ public class OwnArrowMagicTests
         var nonTarget = Record(children: "<damage effectHit=\"Hit.xml\"/>");
         var n = Add(nonTarget, Paths(Linear));
         var none = new List<MagicEndEffect>();
-        n.Tick(T, 0, Owner, objects, nonTarget, null, null, () => 0, null, endEffects: none);
-        n.Tick(T + 100, 0, Owner, objects, nonTarget, null, null, () => 0, null, endEffects: none);
+        n.Tick(T, 0, Owner, objects, KeptCastRecords.Of(nonTarget), null, null, () => 0, null, endEffects: none);
+        n.Tick(T + 100, 0, Owner, objects, KeptCastRecords.Of(nonTarget), null, null, () => 0, null, endEffects: none);
         Assert.That(Math.Abs(n.Flight(0).Target.X), Is.GreaterThan(1f), "it bounced");
         Assert.That(none, Is.Empty, "a record without a target finds no object (FindObjectById(0))");
     }
@@ -303,10 +303,10 @@ public class OwnArrowMagicTests
         var m = Add(r, Paths(Linear));
         var sends = new List<SkillHitRequest>();
         var objects = new[] { Me };
-        m.Tick(T + 0, 0, Owner, objects, r, null, sends, () => 0, null);
-        m.Tick(T + 400, 0, Owner, objects, r, null, sends, () => 0, null);
+        m.Tick(T + 0, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
+        m.Tick(T + 400, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(m.Flight(0).Current.Y, Is.EqualTo(-720f).Within(1e-2f));
-        m.Tick(T + 500, 0, Owner, objects, r, null, sends, () => 0, null);
+        m.Tick(T + 500, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(m.Count, Is.EqualTo(0), "the target reached: no hold, dropped");
         Assert.That(sends, Is.Empty);
     }
@@ -317,11 +317,11 @@ public class OwnArrowMagicTests
         var r = Record();
         var m = Add(r, Paths(Linear + " moveEndHoldDuration=\"200\""));
         var objects = new[] { Me };
-        m.Tick(T + 0, 0, Owner, objects, r, null, null, () => 0, null);
-        m.Tick(T + 500, 0, Owner, objects, r, null, null, () => 0, null);
-        m.Tick(T + 700, 0, Owner, objects, r, null, null, () => 0, null);
+        m.Tick(T + 0, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null);
+        m.Tick(T + 500, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null);
+        m.Tick(T + 700, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null);
         Assert.That(m.Count, Is.EqualTo(1));
-        m.Tick(T + 701, 0, Owner, objects, r, null, null, () => 0, null);
+        m.Tick(T + 701, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null);
         Assert.That(m.Count, Is.EqualTo(0));
     }
 
@@ -332,8 +332,8 @@ public class OwnArrowMagicTests
         var r = Record();
         var m = Add(r, Paths(Linear + " controlValue0=\"0,0.8,60\" controlValue1=\"0,0.8,60\""));
         var objects = new[] { Me };
-        m.Tick(T + 0, 0, Owner, objects, r, null, null, () => 0, null);
-        m.Tick(T + 225, 0, Owner, objects, r, null, null, () => 0, null);
+        m.Tick(T + 0, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null);
+        m.Tick(T + 225, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null);
         var p = m.Flight(0).Current;
         // t 0.5: 0.5 * predicted (0, -648, 60) + 0.25 * target (0, -810, 0)
         Assert.That(p.X, Is.EqualTo(0f).Within(1e-3f));
@@ -352,8 +352,8 @@ public class OwnArrowMagicTests
             hit = new Vector3(0, -100, 0);
             return from.Y - len < -100f;
         };
-        m.Tick(T + 0, 0, Owner, objects, r, null, null, () => 0, null, rayCast: ray);
-        m.Tick(T + 100, 0, Owner, objects, r, null, null, () => 0, null, rayCast: ray);
+        m.Tick(T + 0, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null, rayCast: ray);
+        m.Tick(T + 100, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null, rayCast: ray);
         Assert.That(m.Count, Is.EqualTo(0), "the stop ends the flight");
     }
 
@@ -366,8 +366,8 @@ public class OwnArrowMagicTests
         var dead = new MagicOwner(Vector3.Zero, 0, true, true, false);
         var objects = new[] { Me, Mob(9, 0, -250) };
         var sends = new List<SkillHitRequest>();
-        m.Tick(T + 0, 0, dead, objects, r, null, sends, () => 0, null);
-        m.Tick(T + 100, 0, dead, objects, r, null, sends, () => 0, null);
+        m.Tick(T + 0, 0, dead, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
+        m.Tick(T + 100, 0, dead, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(sends.Single().Targets, Is.EqualTo(new[] { new SkillHitTarget(9, 0) }));
     }
 
@@ -376,7 +376,7 @@ public class OwnArrowMagicTests
     {
         var r = Record();
         var m = Add(r, Paths(Linear));
-        m.Tick(T + 0, 0, Owner, new[] { Me }, r, null, null, () => 0, null);
+        m.Tick(T + 0, 0, Owner, new[] { Me }, KeptCastRecords.Of(r), null, null, () => 0, null);
         Assert.That(m.CancelCaster(r.CastId, T), Is.EqualTo(0), "CanCancel: state 0 or 1 only");
     }
 
@@ -387,7 +387,7 @@ public class OwnArrowMagicTests
         var m = Add(r, Paths(Linear));
         var objects = new[] { Me, Mob(9, 0, -250), Mob(10, 0, -450), Mob(11, 0, -650) };
         var sends = new List<SkillHitRequest>();
-        for (int t = 0; t <= 400; t += 100) m.Tick(T + t, 0, Owner, objects, r, null, sends, () => 0, null);
+        for (int t = 0; t <= 400; t += 100) m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(sends.Select(s => s.Targets.Single()), Is.EqualTo(new[] { new SkillHitTarget(9, 0), new SkillHitTarget(10, 1) }),
             "each hit once, the hits before it its index; the third past the bounce count");
         Assert.That(m.Count, Is.EqualTo(1), "a piercing arrow flies on after its last hit");
@@ -402,10 +402,10 @@ public class OwnArrowMagicTests
         var objects = new[] { Me, Mob(9, 0, -50) };
         var sends = new List<SkillHitRequest>();
         var splashes = new List<SkillSplashRequest>();
-        foreach (int t in new[] { 0, 100, 149 }) m.Tick(T + t, 0, Owner, objects, r, null, sends, () => 0, null, splashes: splashes);
+        foreach (int t in new[] { 0, 100, 149 }) m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null, splashes: splashes);
         Assert.That(sends.Select(s => s.Targets.Single()), Is.EqualTo(new[] { new SkillHitTarget(9, 0) }), "hit once, then skipped");
         Assert.That(splashes, Is.Empty);
-        m.Tick(T + 150, 0, Owner, objects, r, null, sends, () => 0, null, splashes: splashes);
+        m.Tick(T + 150, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null, splashes: splashes);
         Assert.That(sends.Select(s => s.Targets.Single()), Is.EqualTo(new[] { new SkillHitTarget(9, 0), new SkillHitTarget(9, 1) }),
             "the interval forgets the skipped targets: hit again, the hits kept");
         var sp = splashes.Single();
@@ -421,9 +421,9 @@ public class OwnArrowMagicTests
         var m = Add(r, Paths("vel=\"100\" distance=\"810\" piercingAttackInterval=\"150\""));
         var objects = new[] { Me, Mob(9, 0, -50) };
         var fx = new List<MagicEndEffect>();
-        foreach (int t in new[] { 0, 100, 149 }) m.Tick(T + t, 0, Owner, objects, r, null, null, () => 0, null, endEffects: fx);
+        foreach (int t in new[] { 0, 100, 149 }) m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null, endEffects: fx);
         Assert.That(fx, Is.Empty, "no interval yet");
-        m.Tick(T + 150, 0, Owner, objects, r, null, null, () => 0, null, endEffects: fx);
+        m.Tick(T + 150, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null, endEffects: fx);
         var e = fx.Single();
         Assert.That((e.File, e.Along), Is.EqualTo(("invoke.xml", false)));
         Assert.That(e.At.Y, Is.EqualTo(-15f).Within(1e-3f), "the current point");
@@ -437,7 +437,7 @@ public class OwnArrowMagicTests
         var m = Add(r, Paths(Linear + " piercingAttackMaxTargetCount=\"1\""));
         var objects = new[] { Me, Mob(9, 0, -250), Mob(10, 0, -260), Mob(11, 0, -450) };
         var sends = new List<SkillHitRequest>();
-        for (int t = 0; t <= 200; t += 100) m.Tick(T + t, 0, Owner, objects, r, null, sends, () => 0, null);
+        for (int t = 0; t <= 200; t += 100) m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(sends[0].Targets, Has.Count.EqualTo(1), "two in the box, one let through");
         Assert.That(sends.Skip(1).All(s => s.Targets.Count == 0), "the cap reached: the later sends carry no targets");
     }
@@ -449,16 +449,16 @@ public class OwnArrowMagicTests
         var m = Add(r, Paths(Linear));
         var objects = new[] { Me, Mob(9, 0, -250) };
         var sends = new List<SkillHitRequest>();
-        for (int t = 0; t <= 500; t += 50) m.Tick(T + t, 0, Owner, objects, r, null, sends, () => 0, null);
+        for (int t = 0; t <= 500; t += 50) m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(m.Flight(0).State, Is.EqualTo(5), "the flight's end turns it back");
         Assert.That(sends.Count(s => s.Targets.Count != 0), Is.EqualTo(1));
-        for (int t = 550; t <= 850; t += 50) m.Tick(T + t, 0, Owner, objects, r, null, sends, () => 0, null);
+        for (int t = 550; t <= 850; t += 50) m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         var hits = sends.Where(s => s.Targets.Count != 0).ToList();
         Assert.That(hits.Select(s => s.Targets.Single()), Is.EqualTo(new[] { new SkillHitTarget(9, 0), new SkillHitTarget(9, 0) }),
             "the turn back forgets the hits");
         Assert.That(hits[1].Rotation.Y, Is.EqualTo(-1f).Within(1e-2f), "flying back along +y");
         Assert.That(m.Flight(0).Current.Y, Is.GreaterThan(-200f));
-        for (int t = 900; t <= 1100; t += 50) m.Tick(T + t, 0, Owner, objects, r, null, sends, () => 0, null);
+        for (int t = 900; t <= 1100; t += 50) m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
         Assert.That(m.Count, Is.EqualTo(0), "at the owner it ends: the hold is not set again");
     }
 
@@ -469,9 +469,9 @@ public class OwnArrowMagicTests
         {
             var r = Record(" bounceType=\"4\"");
             var m = Add(r, Paths(Linear + trace));
-            for (int t = 0; t <= 500; t += 50) m.Tick(T + t, 0, Owner, new[] { Me }, r, null, null, () => 0, null);
+            for (int t = 0; t <= 500; t += 50) m.Tick(T + t, 0, Owner, new[] { Me }, KeptCastRecords.Of(r), null, null, () => 0, null);
             var moved = new[] { MeAt(new Vector3(300, 0, 0)) };
-            for (int t = 550; t <= 650; t += 50) m.Tick(T + t, 0, Owner, moved, r, null, null, () => 0, null);
+            for (int t = 550; t <= 650; t += 50) m.Tick(T + t, 0, Owner, moved, KeptCastRecords.Of(r), null, null, () => 0, null);
             return m.Flight(0).Current.X;
         }
         Assert.That(XAt(""), Is.GreaterThan(50f), "the owner moved: the arrow turns after it");
@@ -520,7 +520,7 @@ public class OwnArrowMagicTests
         var objects = hit ? new[] { Me, Mob(9, 0, -250) } : new[] { Me };
         var splashes = new List<SkillSplashRequest>();
         foreach (int t in new[] { 0, 100, 400, 500 })
-            m.Tick(T + t, 0, owner, objects, r, null, null, () => 0, null, splashes: splashes);
+            m.Tick(T + t, 0, owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null, splashes: splashes);
         Assert.That(m.Count, Is.EqualTo(0), "ended");
         Assert.That(splashes, Has.Count.EqualTo(splash ? 1 : 0));
         if (!splash) return;
@@ -539,7 +539,7 @@ public class OwnArrowMagicTests
         var m = Add(r, Paths(path));
         var fx = new List<MagicEndEffect>();
         for (int t = 0; t <= 1000 && m.Count > 0; t += 100)
-            m.Tick(T + t, 0, owner ?? Owner, new[] { Me }, r, null, null, () => 0, null, rayCast: ray, endEffects: fx);
+            m.Tick(T + t, 0, owner ?? Owner, new[] { Me }, KeptCastRecords.Of(r), null, null, () => 0, null, rayCast: ray, endEffects: fx);
         Assert.That(m.Count, Is.EqualTo(0), "ended");
         return fx;
     }
@@ -679,7 +679,7 @@ public class OwnArrowMagicTests
         var objects = new[] { Me, Pc(9, 0, -250, invincible: 2) };
         for (int t = 0; t <= 600 && m.Count > 0; t += 50)
         {
-            m.Tick(T + t, 0, Owner, objects, r, null, null, () => 0, null);
+            m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null);
             if (m.Count > 0) Assert.That(m.Flight(0).State, Is.EqualTo(2), "never state 5");
         }
         Assert.That(m.Count, Is.EqualTo(0), "the end at the bounce's target");
@@ -694,9 +694,10 @@ public class OwnArrowMagicTests
         var sends = new List<SkillHitRequest>();
         var pass = new TombTagPass();
         Func<int> rand = () => 0;
-        for (int t = 0; t < 50; t++) m.Tick(T + t, 0, Owner, objects, r, pass, sends, rand, null);
+        var kept = KeptCastRecords.Of(r);
+        for (int t = 0; t < 50; t++) m.Tick(T + t, 0, Owner, objects, kept, pass, sends, rand, null);
         int tick = 50;
-        long bytes = Alloc.Least(() => { for (int end = tick + 1000; tick < end; tick++) m.Tick(T + tick, 0, Owner, objects, r, pass, sends, rand, null); });
+        long bytes = Alloc.Least(() => { for (int end = tick + 1000; tick < end; tick++) m.Tick(T + tick, 0, Owner, objects, kept, pass, sends, rand, null); });
         Assert.That(bytes, Is.LessThan(64));
         Assert.That(m.Count, Is.EqualTo(1));
     }
@@ -710,21 +711,21 @@ public class OwnArrowMagicTests
         var m = Add(r, Paths("vel=\"1000\" distance=\"300\" delayTime=\"0.1\""));
         var objects = new[] { Me };
         var fx = new List<MagicSceneEffect>();
-        m.Tick(T + 50, 0, Owner, objects, r, null, new List<SkillHitRequest>(), () => 0, null);
+        m.Tick(T + 50, 0, Owner, objects, KeptCastRecords.Of(r), null, new List<SkillHitRequest>(), () => 0, null);
         m.SceneEffects(fx);
         Assert.That(fx, Is.Empty, "before the delay");
-        m.Tick(T + 100, 0, Owner, objects, r, null, new List<SkillHitRequest>(), () => 0, null);
-        m.Tick(T + 150, 0, Owner, objects, r, null, new List<SkillHitRequest>(), () => 0, null);
+        m.Tick(T + 100, 0, Owner, objects, KeptCastRecords.Of(r), null, new List<SkillHitRequest>(), () => 0, null);
+        m.Tick(T + 150, 0, Owner, objects, KeptCastRecords.Of(r), null, new List<SkillHitRequest>(), () => 0, null);
         m.SceneEffects(fx);
         Assert.That(fx.Count, Is.EqualTo(1));
         Assert.That((fx[0].File, fx[0].At), Is.EqualTo(("CH/Ball.xml", m.Flight(0).Current)));
         Assert.That(fx[0].At.Y, Is.LessThan(0f), "flown along the facing (-y)");
         int key = fx[0].Key;
         fx.Clear();
-        m.Tick(T + 200, 0, Owner, objects, r, null, new List<SkillHitRequest>(), () => 0, null);
+        m.Tick(T + 200, 0, Owner, objects, KeptCastRecords.Of(r), null, new List<SkillHitRequest>(), () => 0, null);
         m.SceneEffects(fx);
         Assert.That((fx[0].Key, fx[0].At.Y < -40f), Is.EqualTo((key, true)), "the same magic, further on");
-        for (int t = 250; t <= 1000; t += 50) m.Tick(T + t, 0, Owner, objects, r, null, new List<SkillHitRequest>(), () => 0, null);
+        for (int t = 250; t <= 1000; t += 50) m.Tick(T + t, 0, Owner, objects, KeptCastRecords.Of(r), null, new List<SkillHitRequest>(), () => 0, null);
         Assert.That(m.Count, Is.Zero);
         fx.Clear();
         m.SceneEffects(fx);
@@ -740,7 +741,7 @@ public class OwnArrowMagicTests
         var a = SkillAttackFire.AttackAt(r, 0);
         Assert.That((a.AttackMethodType, a.ArrowRecord), Is.EqualTo((0, true)));
         var m = Add(r, Paths(Linear));
-        m.Tick(T + 50, 0, Owner, new[] { Me }, r, null, new List<SkillHitRequest>(), () => 0, null);
+        m.Tick(T + 50, 0, Owner, new[] { Me }, KeptCastRecords.Of(r), null, new List<SkillHitRequest>(), () => 0, null);
         var fx = new List<MagicSceneEffect>();
         m.SceneEffects(fx);
         Assert.That((fx.Count, fx[0].File), Is.EqualTo((1, "CH/Star.xml")));
@@ -764,7 +765,7 @@ public class OwnArrowMagicTests
     {
         var r = Record();
         var m = Add(r, Paths(Linear));
-        m.Tick(T + 50, 0, Owner, new[] { Me }, r, null, new List<SkillHitRequest>(), () => 0, null);
+        m.Tick(T + 50, 0, Owner, new[] { Me }, KeptCastRecords.Of(r), null, new List<SkillHitRequest>(), () => 0, null);
         var fx = new List<MagicSceneEffect>();
         m.SceneEffects(fx);
         Assert.That((m.Count, fx.Count), Is.EqualTo((1, 0)));
@@ -775,7 +776,7 @@ public class OwnArrowMagicTests
     {
         var r = Record(" effect=\"CH/Ball.xml\"");
         var m = Add(r, Paths("vel=\"1\" distance=\"100000\""));
-        m.Tick(T + 50, 0, Owner, new[] { Me }, r, null, new List<SkillHitRequest>(), () => 0, null);
+        m.Tick(T + 50, 0, Owner, new[] { Me }, KeptCastRecords.Of(r), null, new List<SkillHitRequest>(), () => 0, null);
         var fx = new List<MagicSceneEffect>(4);
         m.SceneEffects(fx);
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 1000; i++) { fx.Clear(); m.SceneEffects(fx); } }), Is.Zero);
