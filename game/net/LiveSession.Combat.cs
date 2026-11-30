@@ -2939,8 +2939,9 @@ public partial class LiveSession
             // climbedge[:<skill id>]: the climb skill (action 0x1d, 20000011 by default) cast on a cube edge to climb down with
             // no wall ahead. MyPC::FUN_141527650 (mypc.cpp:1931-1972) lets it through on PC::FUN_14165b500(1) or (2); (2) is the
             // edge test (pc.cpp:3884-3955). The cube tops near the pc are searched for a spot and facing where the edge test
-            // passes and the wall test does not; the pc is put there by the GM coordinate warp, turned, and the skill cast: sent.
-            // Then on the middle of the same cube top (neither test passes): refused, no send.
+            // passes and the wall test does not; the pc is put there by the GM coordinate warp, turned, and the skill cast: sent,
+            // the pc snapped off the edge and climbing down. Then on the middle of the same cube top (neither test passes):
+            // refused, no send.
             if (step.StartsWith("climbedge"))
             {
                 uint sid = step.Length > 10 ? uint.Parse(step[10..]) : 20000011u;
@@ -2976,7 +2977,8 @@ public partial class LiveSession
                 pc.GlobalPosition = keep;
                 Check($"climbedge: a cube edge to climb down with no wall ahead ({tops.Count} cube tops, {tried} spot/facings tried): {(found is { } q ? $"feet {q.Feet}, facing {q.Rot}" : "none")}", found != null);
                 if (found is not { } e0) continue;
-                async Task<(bool Req, int Sends, bool Edge, bool Wall, string At)> CastAt(Vector3 feet, float rot)
+                float Cool() => live.Cooltimes.Remain(sid, false, (uint)CastTick());
+                async Task<(bool Req, int Sends, bool Edge, bool Wall, string At, float CoolBefore, float CoolAfter)> CastAt(Vector3 feet, float rot)
                 {
                     hud.DriveScripted(Vector2.Zero, false);
                     hud.SubmitChatLine($"/coord {feet.X:0} {feet.Y:0} {feet.Z + 5:0} -f");
@@ -2988,19 +2990,62 @@ public partial class LiveSession
                     bool edge = pc.ClimbDownEdge(), wall = pc.ClimbTargetAhead;
                     string at = At();
                     int sent0 = live.CastsSent;
+                    float coolBefore = Cool();
                     bool req = hud.CastSkillScripted(sid);
+                    float coolAfter = Cool();
                     await frames(15);
-                    return (req, live.CastsSent - sent0, edge, wall, at);
+                    return (req, live.CastsSent - sent0, edge, wall, at, coolBefore, coolAfter);
                 }
-                var r1 = await CastAt(e0.Feet, e0.Rot);
-                Shot("climbedge_edge.png");
-                Check($"climbedge: on the edge (edge test {r1.Edge}, wall test {r1.Wall}, at {r1.At}) skill {sid}: {(r1.Req ? "requested" : "no request")}, {r1.Sends} sends: passes as the client",
-                    r1.Edge && !r1.Wall && r1.Req && r1.Sends == 1);
+                // on the edge: the cast, then the gate's snap (pc.cpp:3946-3952) and StateClimb TakeDown (stateskill.cpp:2059,
+                // state.cpp:1048-1051); the down key held from the cast on climbs on down from Hang (DownLand, then Idle).
+                // Shots: standing, the snap, the take down, the end
+                {
+                    hud.DriveScripted(Vector2.Zero, false);
+                    hud.SubmitChatLine($"/coord {e0.Feet.X:0} {e0.Feet.Y:0} {e0.Feet.Z + 5:0} -f");
+                    var g = new Vector3(e0.Feet.X, e0.Feet.Z, -e0.Feet.Y);
+                    await until(() => new Vector2(pc.GlobalPosition.X - g.X, pc.GlobalPosition.Z - g.Z).Length() < 5 && pc.State == Player.MoveState.Idle, 60 * 5);
+                    await frames(30);
+                    pc.SetRotZ(e0.Rot);
+                    await frames(2);
+                    bool edge = pc.ClimbDownEdge(), wall = pc.ClimbTargetAhead;
+                    string at0 = At();
+                    var feet0 = pc.GlobalPosition;
+                    Shot("climbedge_0_stand.png");
+                    int sent0 = live.CastsSent;
+                    bool req = hud.CastSkillScripted(sid);
+                    var snap = pc.GlobalPosition;
+                    var snapState = pc.State;
+                    Check($"climbedge: on the edge (edge test {edge}, wall test {wall}, at {at0}) skill {sid}: {(req ? "requested" : "no request")}, {live.CastsSent - sent0} sends: passes as the client",
+                        edge && !wall && req && live.CastsSent == sent0 + 1);
+                    // the target is the face hit 91 below the feet plus 28 out and 105 up: 20 inside the face, 48 out and 14 up
+                    float outBy = new Vector2(snap.X - feet0.X, snap.Z - feet0.Z).Length(), upBy = snap.Y - feet0.Y;
+                    Check($"climbedge: the snap from {FieldPortals.ToMs2(feet0)} to {FieldPortals.ToMs2(snap)} ({outBy:0.#} out, {upBy:0.#} up, want 48 and 14), move {snapState}, state 0x{live.OwnCurStateIdNow:x}",
+                        Mathf.Abs(outBy - 48) < 2 && Mathf.Abs(upBy - 14) < 2 && snapState == Player.MoveState.Climb);
+                    await frames(1);
+                    Shot("climbedge_1_snap.png");
+                    hud.DriveScripted(new Vector2(0, -1), false);
+                    await frames(20);
+                    Shot("climbedge_2_down.png");
+                    string atDown = At();
+                    await until(() => pc.State != Player.MoveState.Climb, 60 * 6);
+                    string atOff = At();
+                    await until(() => pc.State == Player.MoveState.Idle, 60 * 3);
+                    await frames(20);
+                    Shot("climbedge_3_end.png");
+                    hud.DriveScripted(Vector2.Zero, false);
+                    Check($"climbedge: climbed down (in the take down {atDown}; off the wall {atOff}; at the end {At()}): Idle at least 90 below the edge",
+                        pc.State == Player.MoveState.Idle && pc.GlobalPosition.Y < feet0.Y - 90);
+                }
                 await frames(120);
+                await until(() => Cool() == 0, 60 * 30);   // the edge cast's cooldown over: the middle cast meets only the gate
                 var r2 = await CastAt(e0.Middle, e0.Rot);
                 Shot("climbedge_middle.png");
                 Check($"climbedge: on the middle of the cube top (edge test {r2.Edge}, wall test {r2.Wall}, at {r2.At}) skill {sid}: {r2.Sends} sends: refused as the client",
                     !r2.Edge && !r2.Wall && r2.Sends == 0);
+                // UseStateSkill sets *pResult before the gate (stateskill.cpp:2004), so MyPC::vfunc_102 starts the cooldown of a
+                // refused state skill too (mypc.cpp:1230)
+                Check($"climbedge: the refused cast's cooldown: {r2.CoolBefore:0.##} s before it (0: refused by the gate, not cooling), {r2.CoolAfter:0.##} s after it: started as the client",
+                    r2.CoolBefore == 0 && r2.CoolAfter > 0);
                 hud.DriveEnd();
                 continue;
             }
