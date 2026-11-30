@@ -16,6 +16,7 @@ namespace Ms2.Ui.Tests;
 /// collection tab stays out (no pet window). The ids are the first argument, a string from the movie's split event text
 /// (TooltipManager.showTooltipTextLinkEvent), read the way ASData::FUN_1422b8d30 and ParseUInt read it.
 /// </summary>
+[DataFixture]
 public class TextLinkTests
 {
     /// <summary>A controller of a movie with no getUserData of its own (the base UIObject one).</summary>
@@ -34,16 +35,16 @@ public class TextLinkTests
         return (model, c);
     }
 
-    static PackSet packs;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
-            packs = TestData.Packs(d);
+            packs = TestData.Packs(DataSets.Dir());
             tables = new GameTables(packs, "en");
         }
         return packs;
@@ -146,6 +147,7 @@ public class TextLinkTests
     /// <summary>The dictionary searches by the client's names: the item's string table 1 name and the npc's title and name
     /// (FUN_1401aa6a0), the same texts UIGameDictionaryDialog's entries carry.</summary>
     [Test]
+    [GameData]
     public void TheDictionarySearchesByTheClientsNames()
     {
         var p = Packs();
@@ -203,6 +205,7 @@ public class TextLinkTests
     /// (UIObject::vfunc_45, uiobject.cpp:131-137); a click beside it opens nothing.
     /// </summary>
     [Test]
+    [GameData]
     public void AClickOnAMapLinkInAQuestStoryOpensTheWorldMapOnThatField()
     {
         var p = Packs();
@@ -262,6 +265,7 @@ public class TextLinkTests
     /// "quest" with the quest; the handler focuses the log once HasAvailable says the quest is there (uiobject.cpp:138-148).
     /// </summary>
     [Test]
+    [GameData]
     public void AClickOnAQuestLinkInAQuestStoryAsksTheQuestLog()
     {
         var p = Packs();
@@ -306,6 +310,7 @@ public class TextLinkTests
     /// the row selection, the same calls the "quest" link makes on a log that is already open (FocusQuest, :814-830).
     /// </summary>
     [Test]
+    [GameData]
     public void TheQuestLogOpensOnTheFocusedQuest()
     {
         var p = Packs();

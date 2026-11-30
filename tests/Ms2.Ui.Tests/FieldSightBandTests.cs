@@ -13,7 +13,7 @@ namespace Ms2.Ui.Tests;
 /// volumes (WorldService::UpdateZoneFading, :8064-8143, the hide reason 6). Before these an object outside the band or in
 /// another bush was never hidden, so a target lock picked it.
 /// </summary>
-[TestFixture]
+[TestFixture, DataFixture]
 public class FieldSightBandTests
 {
     // the Maple2 server's trigger range (3 blocks of 150) with the client's default up, down and edge (fieldproperty.cpp:150)
@@ -156,12 +156,10 @@ public class FieldSightBandTests
         Assert.That(bytes, Is.EqualTo(0), $"sum {sum}");
     }
 
-    [Test]
+    [Test, GameData]
     public void TheSurvivalFieldHasItsBushes()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
-        var packs = TestData.Packs(d);
+        var packs = TestData.Packs(DataSets.Dir());
         FieldMap map;
         try { map = FieldMap.Load(packs, new FlatLibrary(packs), "99999913"); }
         catch (Exception e) when (e is FileNotFoundException or InvalidOperationException or ArgumentException) { Assert.Ignore("no 99999913 in this data"); return; }

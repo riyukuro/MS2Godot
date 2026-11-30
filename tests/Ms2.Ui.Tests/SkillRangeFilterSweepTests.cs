@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// CBaseCollision::Detect @0x1409fc6c0 (basecollision.cpp:317-422) applies. An attribute the loader does not read fails the
 /// sweep, so a new one in the data is seen; the listing gives each one's count and values.
 /// </summary>
+[DataFixture]
 public class SkillRangeFilterSweepTests
 {
     /// <summary>The loader's attributes (the shape's Unk_RangeShape::Load :67 first) and what reads each one.</summary>
@@ -111,18 +112,6 @@ public class SkillRangeFilterSweepTests
         return t;
     }
 
-    /// <summary>MS2_DATA may itself be the GMS2 data (the GMS2 test leg sets MS2_DATA and MS2_GMS2_DATA to the same place): the
-    /// GMS2-only attributes are expected then.</summary>
-    [Test]
-    public void EveryRestoreRangeAttributeIsRead() => Sweep("MS2_DATA", gms2: IsGms2Data(Environment.GetEnvironmentVariable("MS2_DATA")));
-
-    static bool IsGms2Data(string dir)
-    {
-        var gms2 = Environment.GetEnvironmentVariable("MS2_GMS2_DATA");
-        return !string.IsNullOrEmpty(dir) && !string.IsNullOrEmpty(gms2) &&
-               string.Equals(Path.GetFullPath(dir).TrimEnd('/'), Path.GetFullPath(gms2).TrimEnd('/'), StringComparison.Ordinal);
-    }
-
-    [Test]
-    public void EveryGms2RangeAttributeIsRead() => Sweep("MS2_GMS2_DATA", gms2: true);
+    [Test, GameData]
+    public void EveryRangeAttributeIsRead() => Sweep(DataSets.Var, gms2: DataSets.Name == "gms2");
 }
