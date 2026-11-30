@@ -316,6 +316,20 @@ public class FieldTrackerTests {
     }
 
     [Test]
+    public void AMagicTargetPacketIsQueuedForAnyOwner() {
+        // mode 0 (FUN_14171c1d0) names no hit targets, only the magics' records; an npc owner's as a player's
+        var w = new ByteWriter();
+        w.WriteByte(0); w.WriteLong(0x55); w.WriteInt(50000225); w.WriteInt(40057001); w.WriteShort(1); w.WriteByte(1); w.WriteByte(0);
+        w.WriteShort(10); w.WriteShort(20); w.WriteShort(30); w.WriteFloat(0); w.WriteFloat(-1); w.WriteFloat(0); w.WriteByte(1);
+        w.WriteByte(1); w.WriteLong(0); w.WriteLong(2); w.WriteInt(0); w.WriteByte(0); w.WriteByte(0);
+        var t = new FieldTracker();
+        t.Inbound(Packet(Inbound.SkillDamage, Bytes(w)));
+        var e = t.Events.Single() as SkillDamageEvent;
+        Assert.That((e?.Damage.Mode, e?.Damage.OwnerId, e?.Damage.Motion, e?.Damage.FromServer, e?.Damage.Projectiles?.Count),
+            Is.EqualTo(((byte?) 0, (int?) 50000225, (byte?) 1, (bool?) true, (int?) 1)));
+    }
+
+    [Test]
     public void ARecoveryDamagePacketWithNoTargetsIsQueued() {
         // mode 4 (FUN_14171d820) names no hit targets, only the owner its numbers go on
         var w = new ByteWriter();

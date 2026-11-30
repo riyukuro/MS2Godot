@@ -195,7 +195,9 @@ public sealed class FieldTracker {
             case Ms2.Net.Inbound.SkillCancel: { var c = SkillCancel.Read(p.Reader()); Events.Enqueue(new SkillCancelledEvent(Time, c.ActorId, c.CastUid)); break; }
             case Ms2.Net.Inbound.SkillDamage: {
                 var d = SkillDamage.Read(p.Reader(), Profile);
-                if (d.Raw == null && (d.Targets.Count > 0 || d.Mode == 4)) Events.Enqueue(new SkillDamageEvent(Time, d));
+                // mode 0 (CSceneStateGame::FUN_14171c1d0, scenestategame.cpp:5511) names no hit targets, only the magics'
+                // records: its owner's magics are made from it, whoever the owner is
+                if (d.Raw == null && (d.Targets.Count > 0 || d.Mode is 0 or 4)) Events.Enqueue(new SkillDamageEvent(Time, d));
                 break;
             }
             case Ms2.Net.Inbound.Stat: {
