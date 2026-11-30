@@ -1758,6 +1758,7 @@ public partial class HudScene : Node, IUiStageHost
     {
         massiveEvent?.ClearStage();         // UISceneGamePlay::vfunc_56 (@0x141aca500): FindMassiveEvent(0x4e4c)->ClearStage
         CloseClosableDialogs();
+        massiveEvent?.FieldReloaded();      // FUN_141adad20 / FUN_141ada6f0: the pane's unload and reload, its root shown again
         if (screenMask != null) { screenMask.Host.Unload(); screenMaskLayer.QueueFree(); }
         screenMask = null; screenMaskLayer = null;
         if (systemText != null) { systemText.Host.Unload(); systemText.GetParent()?.RemoveChild(systemText); systemText.QueueFree(); }

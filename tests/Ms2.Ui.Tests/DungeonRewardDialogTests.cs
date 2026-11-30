@@ -291,6 +291,26 @@ public class DungeonRewardDialogTests
         Assert.That(e.C.RestoreMassiveEvent, Is.False);
     }
 
+    /// <summary>
+    /// A field move with the result open: UISceneGamePlay::vfunc_56 clears the stage, then closes the dialogs, so vfunc_67 finds no stage
+    /// and leaves the pane hidden; the pane's unload and reload at the move (FUN_141adad20, FUN_141ada6f0, vfunc_43) shows it again.
+    /// </summary>
+    [Test]
+    public void AFieldMoveWithTheWindowOpenDoesNotLeaveTheMassiveEventPaneHidden()
+    {
+        Info0(out var none);
+        Tables();
+        var pane = Pane();
+        pane.C.SetStage(5, 5, 0, 0);
+        var e = Open(Mode(1, w => { w.WriteInt(5); w.WriteInt(5); Info(w, none.a, none.b); }), setup: c => c.MassiveEvent = () => pane.C);
+        Assert.That(PaneShown(pane), Is.False);
+        pane.C.ClearStage();
+        e.C.CloseAtSceneLeave();
+        Assert.That(PaneShown(pane), Is.False, "the close finds no stage and does not restore it (vfunc_67)");
+        pane.C.FieldReloaded();
+        Assert.That(PaneShown(pane), Is.True, "the reloaded pane is shown");
+    }
+
     [Test]
     public void TheMassiveEventPaneWithoutAStageIsLeftAlone()
     {

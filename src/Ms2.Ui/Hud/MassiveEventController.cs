@@ -247,6 +247,15 @@ public sealed class MassiveEventController : UiController
         if (Host?.Entity != null) Host.SetVisible(Host.Entity, shown);
     }
 
+    /// <summary>
+    /// The field move's unload and reload of the pane: UISceneGamePlay::vfunc_56 (@0x141aca500, uiscenegame.cpp:1150) has
+    /// CUIService::FUN_141adad20 unload 0x4e4c after the dialogs are closed, and FUN_141ada6f0 (uiservice.cpp:793) loads it again
+    /// at the next entry, where vfunc_43 shows the new movie's root. The pane here stays loaded over the move, so the root is shown
+    /// again: a hide the result window left (its close restores only while a stage is set, and the unload clears the stage first)
+    /// does not outlive the field.
+    /// </summary>
+    public void FieldReloaded() => SetShown(true);
+
     /// <summary>HidePanel (@0x1419f6eb0): onHidePanel.</summary>
     public void HidePanel()
     {
