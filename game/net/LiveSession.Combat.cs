@@ -183,6 +183,19 @@ public partial class LiveSession
                 Check($"the field entry after the warp (map {live.CurrentEntry?.MapId})", entered > 0);
                 continue;
             }
+            if (step.StartsWith("warpmovie:"))      // warpmovie:<map>: a warp whose field enter plays the map's transition movie, caught while it plays (the skipmovie step after it)
+            {
+                int entered = 0; void Entered(int map, long ms) => entered++;
+                live.FieldEntered += Entered;
+                GD.Print($"live: combat {step}: {(hud.SubmitChatLine("/warp " + step[10..]) ? "sent" : "no chat window")}");
+                await until(() => entered > 0 && live.Movie.IsPlaying, 60 * 90);
+                live.FieldEntered -= Entered;
+                GD.Print($"live: combat {step}: field {live.CurrentEntry?.MapId}, movie {live.Movie.Path} id {live.Movie.CutSceneId}, exit button {live.Movie.ExitShown}");
+                Check($"the field enter plays the transition movie (map {live.CurrentEntry?.MapId})", entered > 0 && live.Movie.IsPlaying);
+                await frames(2);      // the transition movies run a few seconds: the shot and the skip come at once
+                Shot($"warpmovie_{step[10..]}.png");
+                continue;
+            }
             if (step == "anchor")      // the own pc's map point now, for walkfrom (a field whose entry point is picked at random)
             {
                 walkAnchor = FieldPortals.ToMs2(live.OwnPlayer.GlobalPosition);
@@ -337,6 +350,31 @@ public partial class LiveSession
             if (step.StartsWith("wait:"))      // wait:N: N seconds of frames (a trigger's timed states)
             {
                 await frames(60 * int.Parse(step[5..]));
+                continue;
+            }
+            if (step.StartsWith("cinetalk:"))      // cinetalk:<secs>: each cinematic talk line a trigger sends within that time, how long it stays against its packet duration and its voice's length
+            {
+                var cine = live.Cinematic;
+                ulong end = Time.GetTicksMsec() + (ulong)(1000 * int.Parse(step[9..]));
+                int lines = 0;
+                var shown = cine.CurrentTalk;      // a line already up when the step starts is not measured
+                while (Time.GetTicksMsec() < end)
+                {
+                    await until(() => (cine.CurrentTalk != null && !ReferenceEquals(cine.CurrentTalk, shown)) || Time.GetTicksMsec() >= end, 60 * 120);
+                    if (cine.CurrentTalk is not { } talk || ReferenceEquals(talk, shown)) break;
+                    shown = talk;
+                    ulong from = Time.GetTicksMsec();
+                    lines++;
+                    int voice = cine.SoundLength(talk.Script.Trim('$'));
+                    GD.Print($"live: cinetalk {lines}: {talk.Script} from npc {talk.NpcId}, packet {talk.Duration} ms, voice {voice} ms");
+                    Shot($"cinetalk_{lines}.png");
+                    await until(() => !ReferenceEquals(cine.CurrentTalk, talk), 60 * 120);
+                    long stayed = (long)(Time.GetTicksMsec() - from);
+                    GD.Print($"live: cinetalk {lines}: stayed {stayed} ms");
+                    Check($"cinetalk {lines}: the line stays the longer of its packet and its voice ({stayed} ms against {Math.Max(talk.Duration, voice)})",
+                        Math.Abs(stayed - Math.Max(talk.Duration, voice)) < 250);
+                }
+                Check($"cinetalk: {lines} talk line(s) came", lines > 0);
                 continue;
             }
             if (step == "sighthides")      // the field's sight band, then each hit candidate's ground distance from the own pc, its hidden state and whether the target lock's query takes it
@@ -4872,7 +4910,7 @@ public partial class LiveSession
                     Check("a second Esc asks no second box", hud.ShownBoxScripted() == ask);
                     GD.Print($"live: combat skip movie: box answered {(hud.BagBoxAnswerScripted(ask, 0, ask?.Extra ?? "") ? "yes" : "no box")}");
                     await frames(10);
-                    Check("the answer sent the stop request", live.Movie.Sends == sends + 1 || id == 0);
+                    Check(id == 0 ? "a movie without a cut scene id sends nothing" : "the answer sent the stop request", live.Movie.Sends == sends + (id == 0 ? 0 : 1));
                     await until(() => !live.Movie.IsPlaying, 60 * 15);
                     GD.Print($"live: combat skip movie {id}: the server {(live.Movie.IsPlaying ? "did not stop it" : "stopped it")}");
                     break;
