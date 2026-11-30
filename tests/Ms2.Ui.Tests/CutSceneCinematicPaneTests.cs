@@ -197,6 +197,21 @@ public class CutSceneCinematicPaneTests
     }
 
     [Test]
+    public void ABalloonKeepsItsPacketLengthAndLeavesItsVoicePlaying()
+    {
+        // FUN_141909eb0 (:688-689): the balloon's end is its start plus the packet's duration, no voice length; UpdateBalloons
+        // plays its voice and keeps no id, so the balloon's end stops nothing (only a talk's m_nVoice is stopped)
+        var r = new Rig();
+        r.C.SoundLength = _ => 5000;
+        r.Ready.Add(9);
+        r.Send(w => { w.WriteByte(8); w.WriteByte(0); w.WriteInt(9); w.WriteUnicodeString("$voiced$"); w.WriteInt(500); w.WriteInt(0); });
+        r.Now += 1; r.C.Update(r.Now);
+        Assert.That(r.Events, Is.EqualTo(new[] { "balloon 9 T:voicedT:", "voice voiced" }));
+        r.Now += 499; r.C.Update(r.Now);
+        Assert.That(r.Events, Is.EqualTo(new[] { "balloon 9 T:voicedT:", "voice voiced", "balloonHide 9" }), "hidden at the packet's 500 ms, the voice not stopped");
+    }
+
+    [Test]
     public void ARawBalloonsTextGoesThroughTheTextFilterAndPlaysNoVoice()
     {
         // FUN_141909eb0 (:672-675): raw, the npc AI group's GetString; not raw, the translation and its sound key
