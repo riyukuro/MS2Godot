@@ -15,7 +15,9 @@ namespace Ms2Godot.Tests;
 /// (StateSkill::FUN_1417f0940, stateskill.cpp:2206-2251):
 /// - the speed is CalcNpcAsiR of the npc's attack speed (stat 0xd, from the add's current row and a later Stat packet) and the
 ///   motion's sequenceSpeed, at least 0.1; a motion of move type 3 plays at its sequence speed as is;
-/// - the same sequence cast again plays from its start (bNoBlend) rather than going on.
+/// - the same sequence cast again plays from its start (bNoBlend) rather than going on;
+/// - the level's last motion goes to idle at its end, unless it clears doesPlayIdleOnSkillEnd: then the state holds to the
+///   5 s check (FUN_1417ee120, stateskill.cpp:2951-2958, :2990).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteNpcCastCheck : Node3D
@@ -79,6 +81,8 @@ public partial class RemoteNpcCastCheck : Node3D
         row.Motions.Add(new SkillMotion { SequenceName = seq, SequenceSpeed = 0.8f });
         row.Motions.Add(new SkillMotion { SequenceName = seq, SequenceSpeed = 1.2f, MoveType = 3 });
         row.Motions.Add(new SkillMotion { SequenceName = seq, SequenceSpeed = 0.5f });
+        row.Motions.Add(new SkillMotion { SequenceName = seq, DoesPlayIdleOnSkillEnd = false });
+        row.Motions.Add(new SkillMotion { SequenceName = seq });
         ((Dictionary<int, List<SkillLevelRow>>)typeof(SkillTable).GetField("skills", Private).GetValue(skills))[Skill] = new() { row };
         typeof(RemoteLayer).GetField("skillMotions", Private).SetValue(layer, skills);
 
@@ -114,7 +118,33 @@ public partial class RemoteNpcCastCheck : Node3D
         s = npcs.AnimSpeed(obj);
         Check(Mathf.Abs(s - 0.1f) < 1e-4f, $"attack speed 5, sequence speed 0.5 played at {s}, not the floor 0.1");
 
-        Done($"npc {npcId} {seq}, same-sequence position {before:0.000} -> {after:0.000} s");
+        // the level's last motion: idle at its end, or with doesPlayIdleOnSkillEnd cleared held to the 5 s check
+        layer.Tracker.Events.Enqueue(new NpcAttackSpeedEvent(0, obj, 100));
+        Cast(obj, 605, 5);
+        await Frame();
+        float idleHeld = await Held(obj);
+        // the same motion with the flag cleared: a cast of its own, so the table's last-motion test reads it
+        row.Motions.RemoveAt(5);
+        Cast(obj, 606, 4);
+        await Frame();
+        float keptHeld = await Held(obj);
+        Check(idleHeld >= 0 && keptHeld >= 0 && Mathf.Abs(keptHeld - idleHeld - 5f) < 0.2f,
+            $"the last motion held {idleHeld:0.00} s with doesPlayIdleOnSkillEnd and {keptHeld:0.00} s without: not 5 s apart");
+
+        Done($"npc {npcId} {seq}, same-sequence position {before:0.000} -> {after:0.000} s, last motion held {idleHeld:0.00} s, without idle on end {keptHeld:0.00} s");
+    }
+
+    /// <summary>How long the npc stays in the skill state (0x10) from now; -1 when not in it or over 20 s.</summary>
+    async System.Threading.Tasks.Task<float> Held(int obj)
+    {
+        if (npcs.StateOf(obj) != 0x10) return -1f;
+        float t0 = npcs.Now;
+        while (npcs.StateOf(obj) == 0x10)
+        {
+            if (npcs.Now - t0 > 20f) return -1f;
+            await Frame();
+        }
+        return npcs.Now - t0;
     }
 
     void Done(string head)

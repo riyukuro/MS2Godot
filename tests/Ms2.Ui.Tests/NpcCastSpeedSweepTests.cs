@@ -18,13 +18,16 @@ public class NpcCastSpeedSweepTests
     public void EveryMotionPlaysAtTheClientsNpcSpeed()
     {
         var t = SkillTable.For(TestData.Packs(DataSets.Dir()));
-        int skills = 0, motions = 0, fast = 0, slow = 0, type3 = 0, idleOff = 0, noBlend = 0, immediate = 0, bad = 0;
+        int skills = 0, motions = 0, fast = 0, slow = 0, type3 = 0, idleOff = 0, noBlend = 0, immediate = 0, bad = 0, lastIdleOff = 0;
         var bads = new List<string>();
         foreach (int id in t.Ids)
         {
             skills++;
             if (t.ImmediateActive(id)) immediate++;
             foreach (var row in t.Levels(id))
+            {
+                // the level's last motion without doesPlayIdleOnSkillEnd: an npc holds the skill state to the 5 s check
+                if (row.Motions.Count > 0 && !row.Motions[^1].DoesPlayIdleOnSkillEnd) lastIdleOff++;
                 foreach (var m in row.Motions)
                 {
                     motions++;
@@ -40,9 +43,10 @@ public class NpcCastSpeedSweepTests
                         if (got != want) { bad++; bads.Add($"{id} level {row.Level} asp {asp}: {got}, want {want}"); }
                     }
                 }
+            }
         }
         TestContext.WriteLine($"{DataSets.Var}: skills {skills} (immediateActive {immediate}), motions {motions}: sequenceSpeed above 1 {fast}, below 1 {slow}, " +
-            $"move type 3 {type3}, doesPlayIdleOnSkillEnd off {idleOff}, startNoneBlendDelay {noBlend}; failing {bad}");
+            $"move type 3 {type3}, doesPlayIdleOnSkillEnd off {idleOff} (a level's last motion {lastIdleOff}), startNoneBlendDelay {noBlend}; failing {bad}");
         foreach (var b in bads.Take(30)) TestContext.WriteLine("  BAD " + b);
         Assert.That(fast + slow, Is.GreaterThan(100), "sequenceSpeed read");
         Assert.That(idleOff, Is.GreaterThan(100), "doesPlayIdleOnSkillEnd read");

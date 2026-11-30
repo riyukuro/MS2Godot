@@ -1833,14 +1833,14 @@ public sealed class NpcLayer
     ///   sequence took the body, and the time kept is the layer's at the first frame that sees it, not the animation's event
     ///   time: the two are taken as one clock (inferred);
     /// - the record's motions over (CSkillRecord::FUN_141759e40, skillrecord.cpp:315) go to StateIdle through vfunc_59(1)
-    ///   (:2951-2958) when the level's doesPlayIdleOnSkillEnd is set, its default (skillleveldata.cpp:1017, :1203);
+    ///   (:2951-2958) when the record's motion (GetMotionData) has doesPlayIdleOnSkillEnd set, its default
+    ///   (skillleveldata.cpp:1017, :1203); a motion that clears it keeps the state, its last frame held;
     /// - otherwise, 5 s after m_fStartTime (:2990), FUN_1417f0070 goes to StateIdle.
     /// A cast whose sequence did not play here (a placeholder body without a model, or a model without the sequence) counts as
     /// over at its start, so those two rules end it. The client has no such case for a placeholder, and for a model without
     /// the sequence it waits for EndOfSequence; a bound of the port, so a push cylinder does not act without end.
-    /// STILL-OPEN: doesPlayIdleOnSkillEnd is not read (a level that clears it holds the state to the 5 s check, which
-    /// changes no zone: vfunc_103 has no record past the last motion, pcbase.cpp:2703-2712); FUN_1417f0070's StateHold
-    /// (0x20) for the record's extra (m_nB0) and a looping motion (m_nRepeat) are not followed.
+    /// STILL-OPEN: FUN_1417f0070's StateHold (0x20) for the record's extra (m_nB0) and a looping motion (m_nRepeat) are not
+    /// followed.
     /// </summary>
     void SkillEnd(Inst i)
     {
@@ -1849,7 +1849,7 @@ public sealed class NpcLayer
             if (i.CastSeq >= 0 && i.Sequence == i.CastSeq && Now < i.PlayEnds) return;
             i.CastEnded = Now;
         }
-        if (i.CastLast || Now > i.CastEnded + 5.0) i.State = 1;
+        if (i.CastLast && i.Cast.DoesPlayIdleOnSkillEnd || Now > i.CastEnded + 5.0) i.State = 1;
     }
 
     /// <summary>
