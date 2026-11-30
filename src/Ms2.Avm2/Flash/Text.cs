@@ -817,6 +817,17 @@ public class AsTextField : AsInteractiveObject
     public string EventLinkAt(double x, double y)
     {
         if (Formats is not { } f) return null;
+        // a scrolled field draws from its first shown line: the char boxes are of the whole text, so the lines above the first
+        // shown one are taken off the point's y
+        double shift = 0;
+        int first = FirstShownLine;
+        if (first > 0 && Text.Length > 0)
+        {
+            var spans = Spans();
+            if (first < spans.Count && getCharBoundaries(0) is { } top0 && getCharBoundaries(Math.Min(spans[first].Item2, Text.Length - 1)) is { } topN)
+                shift = topN.y - top0.y;
+        }
+        y += shift;
         for (int i = 0; i < f.Length && i < Text.Length; i++)
         {
             if (f[i].Url is not { } u || !u.StartsWith("event:", StringComparison.Ordinal)) continue;

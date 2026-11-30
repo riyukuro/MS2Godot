@@ -138,4 +138,21 @@ public class TextFormatRangeTests
         Assert.That(m.width, Is.EqualTo(tf.textWidth).Within(1e-9));
         Assert.That(m.x, Is.GreaterThan(2));
     }
+
+    [Test]
+    public void AnEventLinkIsHitWhereItIsDrawnOnAScrolledField()
+    {
+        var tf = Field("");
+        tf.height = 40;
+        tf.htmlText = "one<br>two<br>three<br>four<br><a href='event:externalWeb,http://example.test/x'>link</a><br>six<br>seven<br>eight";
+        var box = tf.getCharBoundaries(tf.text.IndexOf("link", StringComparison.Ordinal));
+        double cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+        Assert.That(tf.maxScrollV, Is.GreaterThan(4), "the link's line can be the first shown one");
+        Assert.That(tf.EventLinkAt(cx, cy), Is.EqualTo("externalWeb,http://example.test/x"), "unscrolled");
+        tf.scrollV = 5;
+        // the link's line is drawn at the top: the first line's place
+        double topY = tf.getCharBoundaries(0).y + box.height / 2;
+        Assert.That(tf.EventLinkAt(cx, topY), Is.EqualTo("externalWeb,http://example.test/x"), "where it is drawn after the scroll");
+        Assert.That(tf.EventLinkAt(cx, cy), Is.Null, "not at the old place");
+    }
 }

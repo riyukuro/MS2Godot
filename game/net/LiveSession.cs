@@ -3908,7 +3908,7 @@ public partial class LiveSession : Node
         // system mails, 1 the player mails) the list is shot, its first row clicked (the read), the take (the page's button;
         // on tab 1 the row's check mark, Collect and the box's OK), then the page's remove button and the box's OK, with a
         // shot after each as mail_<tab>_<step>.png. MS2_LIVE_MAIL_STEPS=list stops each tab at its list shot (no read, take or
-        // remove request is sent)
+        // remove request is sent); =read stops after the read shot (the page stays open for the debug endpoint)
         string mailShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_MAIL_SHOTS");
         if (!string.IsNullOrEmpty(mailShots) && tree.CurrentScene is Ui.HudScene mailHud)
         {
@@ -3965,6 +3965,7 @@ public partial class LiveSession : Node
                 if (!Step("row", "m_list", "row:0")) continue;
                 await Frames(120);
                 Shot($"mail_{tab}_read.png");
+                if (System.Environment.GetEnvironmentVariable("MS2_LIVE_MAIL_STEPS") == "read") continue;
                 if (tab == "1")
                 {
                     // the player mails' page button is the reply: the take is the row's check mark, the list's Collect
