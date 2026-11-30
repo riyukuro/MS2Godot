@@ -25,6 +25,49 @@ public class PcItemUseTests
         PCBang = pcBang, Vip = vip, Wedding = wedding, Type = type, Subtype = subtype, Param2 = param2,
     };
 
+    // ---- the recommended weapon (MyPC::FUN_1415272b0, mypc.cpp:1887) ----
+
+    static ItemData Weapon(int id, int subtype, params int[] jobs)
+    {
+        var d = new ItemData { Id = id, Type = 1, Subtype = subtype };
+        foreach (int j in jobs) d.RecommendJobs.Add(j);
+        return d;
+    }
+
+    static bool Wears(int job, params (EquipSlot Slot, ItemData Data, long Expiry)[] worn)
+    {
+        var items = worn.Select(w => new EquipItem { Id = w.Data.Id, Slot = w.Slot, ExpiryTime = w.Expiry }).ToList();
+        var byId = worn.ToDictionary(w => w.Data.Id, w => w.Data);
+        // every weapon here is type 1, so FUN_14053d460 reads only the subtype and never the model table
+        return PcItemUse.WearsRecommendedWeapon(items, id => byId.GetValueOrDefault(id), null, job, Pc());
+    }
+
+    [Test]
+    public void ATwoHandedWeaponOfTheJobIsEnoughAndAOneHandedOneNeedsItsOffHand()
+    {
+        var twoHanded = Weapon(1, 0x32, 20);          // subtypes 0x32-0x38 and 0x50-0x53 are two-handed (itemdata.cpp:893)
+        var oneHanded = Weapon(2, 0x1e, 20);
+        var offHand = Weapon(3, 0x28, 20);
+        Assert.That(Wears(20, (EquipSlot.RH, twoHanded, 0)), Is.True);
+        Assert.That(Wears(20, (EquipSlot.RH, oneHanded, 0)), Is.False, "a one-handed weapon without the off hand item");
+        Assert.That(Wears(20, (EquipSlot.RH, oneHanded, 0), (EquipSlot.LH, offHand, 0)), Is.True);
+        Assert.That(Wears(20, (EquipSlot.LH, offHand, 0)), Is.False, "no right hand weapon");
+        Assert.That(Wears(20), Is.False);
+    }
+
+    [Test]
+    public void EachHandMustBeRecommendedForTheJobAndUsable()
+    {
+        var weapon = Weapon(1, 0x1e, 20);
+        Assert.That(Wears(30, (EquipSlot.RH, Weapon(5, 0x32, 20), 0)), Is.False, "another job's weapon");
+        Assert.That(Wears(30, (EquipSlot.RH, Weapon(5, 0x32), 0)), Is.True, "an empty recommend set is every job (itemdatastruct.cpp:716)");
+        Assert.That(Wears(10, (EquipSlot.RH, Weapon(5, 0x32, 10), 0)), Is.True);
+        Assert.That(Wears(1, (EquipSlot.RH, Weapon(5, 0x32, 10), 0)), Is.True, "job 1 counts as 10");
+        Assert.That(Wears(20, (EquipSlot.RH, weapon, 0), (EquipSlot.LH, Weapon(3, 0x28, 30), 0)), Is.False, "an off hand item of another job");
+        Assert.That(Wears(20, (EquipSlot.RH, Weapon(5, 0x32, 20), Now)), Is.False, "an expired weapon cannot be used (CanUseItem)");
+        Assert.That(Wears(20, (EquipSlot.RH, weapon, 0), (EquipSlot.LH, Weapon(3, 0x28, 20), Now)), Is.False, "an expired off hand item");
+    }
+
     [Test]
     public void NoItemOrNoOwnerIsNeverUsable()
     {

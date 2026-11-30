@@ -60,6 +60,30 @@ public static class PcItemUse
         return OwnerBindOk(item, pc);
     }
 
+    /// <summary>
+    /// MyPC::FUN_1415272b0 (mypc.cpp:1887, the dungeon room window's recommended weapon line): the layer 0 item of the right hand
+    /// slot (GetItemAt(5, 0)) must be usable (<see cref="CanUseItem"/>) and recommended for the job group
+    /// (<see cref="ItemData.IsJobRecommended"/>); a weapon that is not two-handed (CItemData::FUN_14053d460,
+    /// <see cref="WornEquipment.IsTwoHanded"/>) needs the layer 0 left hand item (GetItemAt(4, 0)) to pass the same two tests.
+    /// No right hand item, or no left hand item when one is needed, is false. <paramref name="layer0"/> is the worn layer 0 items.
+    /// </summary>
+    public static bool WearsRecommendedWeapon(IEnumerable<EquipItem> layer0, Func<int, ItemData> data, ItemModelTable models, int jobGroup, Pc pc)
+    {
+        EquipItem rh = null, lh = null;
+        foreach (var it in layer0)
+        {
+            if (it.Slot == EquipSlot.RH) rh ??= it;
+            else if (it.Slot == EquipSlot.LH) lh ??= it;
+        }
+        bool Passes(EquipItem it, out ItemData d)
+        {
+            d = it == null ? null : data(it.Id);
+            return d != null && CanUseItem(it, d, pc) && d.IsJobRecommended(jobGroup);
+        }
+        if (!Passes(rh, out var weapon)) return false;
+        return WornEquipment.IsTwoHanded(weapon, models) || Passes(lh, out _);
+    }
+
     /// <summary>IsPCBangItem (the data's PCBang flag, item.cpp:1004) against the PC bang grade (FUN_141658f30: grade above 0).</summary>
     public static bool PcBangOk(ItemData data, Pc pc) => !data.PCBang || pc.PcBangGrade != 0;
 
