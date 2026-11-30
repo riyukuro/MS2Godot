@@ -185,6 +185,10 @@ public sealed class TalkCinematicController : UiController
     public event Action TalkReset;
     /// <summary>ShowPage (:430): CEffectService::PlayVoiceAt(voice, the talk npc's position).</summary>
     public event Action<string> PlayVoice;
+
+    /// <summary>A page is about to show (ShowPage, before its voice): the page it replaces is done. The client has no event
+    /// here; <see cref="TalkVoice"/> uses it.</summary>
+    public event Action PageStarted;
     /// <summary>OnCloseComplete (vfunc_28 :285): FUN_1422dc080 unloads the movie.</summary>
     public event Action CloseComplete;
     /// <summary>
@@ -307,6 +311,7 @@ public sealed class TalkCinematicController : UiController
         talkComplete = false;
         component = CreateComponent(ButtonSet);
         if (component == null) return false;
+        PageStarted?.Invoke();
         var page = Host.Obj();
         Illust(page, content);
         Host.Set(page, "imagePlate", content.ImagePlate);          // SetImagePlate (:640)

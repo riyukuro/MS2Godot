@@ -619,4 +619,95 @@ public class TalkCinematicTests
         Assert.That(sounds, Is.Empty);
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    // ---- the talk voice: one page's voice at a time (TalkVoice; a deliberate departure from uitalkcinematic.cpp:356, which never stops it) ----
+
+    /// <summary>A recording voice sink: "start N voice" / "stop N", in order.</summary>
+    sealed class VoiceLog
+    {
+        public readonly List<string> Events = new();
+        int next;
+        public int Start(string voice) { Events.Add($"start {++next} {voice}"); return next; }
+        public void Stop(int id) => Events.Add($"stop {id}");
+    }
+
+    static (UiHost, TalkCinematicController, Player, Runtime, VoiceLog) LoadVoiced(string voice, int buttons)
+    {
+        var log = new VoiceLog();
+        TalkVoice tv = null;
+        var (h, c, p, rt) = Load(new() { Script = "Page one.", Voice = voice }, buttons, x => tv = new TalkVoice(x, log.Start, log.Stop));
+        GC.KeepAlive(tv);
+        return (h, c, p, rt, log);
+    }
+
+    [Test]
+    public void TheTalkVoiceStartsWithItsPageAndStopsWhenTheNextPageStartsItsOwn()
+    {
+        var (_, c, p, rt, log) = LoadVoiced("voice_one", 4);
+        Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_one" }));
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(c.OnServerPage(new() { Script = "Page two.", Voice = "voice_two" }, 4), Is.True);
+        Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_one", "stop 1", "start 2 voice_two" }),
+            "the old voice stops before the new page's voice starts: one voice at a time");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void ThePressStopsTheVoiceAtOnceNotWhenTheAnswerComes()
+    {
+        var (_, c, _, _, log) = LoadVoiced("voice_one", 4);
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_one", "stop 1" }));
+    }
+
+    [Test]
+    public void APageWithoutAVoiceStillStopsThePreviousVoice()
+    {
+        var (_, c, _, _, log) = LoadVoiced("voice_one", 4);
+        Assert.That(c.OnServerPage(new() { Script = "Page two." }, 3), Is.True);
+        Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_one", "stop 1" }));
+    }
+
+    [Test]
+    public void TheTalkEndStopsTheVoice()
+    {
+        var (_, c, p, _, log) = LoadVoiced("voice_one", 3);
+        for (int i = 0; i < 120 && !c.IsTalkComplete; i++) p.Tick();
+        c.OnServerEnd();
+        Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_one", "stop 1" }), "the server's close (mode 0)");
+    }
+
+    [Test]
+    public void ClosingTheTalkStopsTheVoice()
+    {
+        var (_, c, p, _, log) = LoadVoiced("voice_one", 3);
+        for (int i = 0; i < 120 && !c.IsTalkComplete; i++) p.Tick();
+        c.EndTalk();
+        Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_one", "stop 1" }), "the player's close (SendNpcTalkMode0)");
+    }
+
+    [Test]
+    public void ThePageAndAContentVoiceOfOnePageDoNotCutEachOther()
+    {
+        var (_, c, _, _, log) = LoadVoiced("voice_page", 4);
+        // the client plays a content voice (uitalkcinematic.cpp:461/:467) on the same page, after the page's voice
+        var play = (Action<string>)typeof(TalkCinematicController).GetField("PlayVoice", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(c);
+        play("voice_content");
+        Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_page", "start 2 voice_content" }));
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(log.Events.Skip(2), Is.EqualTo(new[] { "stop 1", "stop 2" }), "both stop together when the player moves on");
+    }
+
+    [Test]
+    public void AVoiceThatDoesNotPlayIsNotStopped()
+    {
+        var c = new TalkCinematicController();
+        var stopped = new List<int>();
+        var tv = new TalkVoice(c, _ => 0, stopped.Add);
+        var play = (Action<string>)typeof(TalkCinematicController).GetField("PlayVoice", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(c);
+        play("voice_one");
+        tv.StopAll();
+        Assert.That(tv.Count, Is.EqualTo(0));
+        Assert.That(stopped, Is.Empty);
+    }
 }

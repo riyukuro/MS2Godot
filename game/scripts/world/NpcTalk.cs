@@ -168,6 +168,7 @@ public sealed partial class NpcTalk : Node
     public override void _ExitTree()
     {
         if (Current == this) Current = null;
+        talkVoice?.StopAll();                // a field change: the talk's voice goes with it
         liveTalking = null;                  // a field left with the talk open: the talk state goes with it
         if (window != null) { window = null; MovieLayerHost.Layers.LeaveTalk(); }   // a field left with the talk open
         ClosePopupMovie();
@@ -587,6 +588,9 @@ public sealed partial class NpcTalk : Node
             ClientHeight = (int)size.Y,
             MovieScale = UiScale.ViewportFactor(size.X),
         };
+        // made before the sends below are wired, so a press stops the page's voice before the answer's page can start one; a
+        // DELIBERATE DEPARTURE from uitalkcinematic.cpp, which never stops a page's voice (TalkVoice)
+        talkVoice = new TalkVoice(side, StartTalkVoice, StopTalkVoice);
         side.QuestIds.AddRange(quests);
         if (live != null)
         {
@@ -648,7 +652,7 @@ public sealed partial class NpcTalk : Node
             var npc = TalkNpcNow();
             if (npc != null) Sound(npc.Row.SoundEnd, npc.Position);
         };
-        side.PlayVoice += v => { if (TalkNpcNow() is { } npc) Sound(v, npc.Position); };
+        // the page's voice (ShowPage :430, PlayVoiceAt at the talk npc) is TalkVoice's, which stops it as the talk moves on
         side.PlaySystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound, through the UI sound player (and the live check's request log)
         side.CloseComplete += () => CallDeferred(nameof(Teardown));
         layer = new CanvasLayer { Layer = 20, Name = "TalkCinematic" };
@@ -1020,6 +1024,13 @@ public sealed partial class NpcTalk : Node
         if (side.Talking) side.EndTalk();       // before the movie is loaded the key does nothing
     }
 
+    TalkVoice talkVoice;
+
+    int StartTalkVoice(string voice) =>
+        TalkNpcNow() is { } npc && !string.IsNullOrEmpty(voice) ? FieldAudio.Instance?.PlayEventVoice(voice, npc.Position, 0, 1, null) ?? 0 : 0;
+
+    static void StopTalkVoice(int voice) => FieldAudio.Instance?.FadeOutEffectSound(voice);
+
     static void Sound(string path, Vector3 at)
     {
         if (!string.IsNullOrEmpty(path)) FieldAudio.Instance?.PlayEventAt(path, at);
@@ -1027,6 +1038,7 @@ public sealed partial class NpcTalk : Node
 
     void Teardown()
     {
+        talkVoice?.StopAll();
         if (window == null) return;
         interval.TalkEnded(NowMs);                     // ResetTalk: m_nLastTick = GetTickCountMs2() (uitalkcinematic.cpp:1536)
         window.Host.Unload();
