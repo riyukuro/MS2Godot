@@ -131,11 +131,16 @@ public class EffectLodTests
             TestContext.Out.WriteLine($"{env}:   step {step}: {affected[step]} nifs lose a part; nodes {hidden[step].nodes}, meshes {hidden[step].meshes}, particle systems {hidden[step].systems}");
         foreach (var kv in samples) TestContext.Out.WriteLine($"{env}:   {kv.Key}: {kv.Value}");
         Assert.That(affected[3], Is.EqualTo(0), "step 3 hides nothing: no tag is above 3");
-        // restore (the client data with our patch package) and GMS2 differ by a few hundred files, so each is pinned; the tags
-        // under mesh-particle masters are not counted (AMasterParticleTagIsNeverMet)
-        var want = env == "MS2_DATA"
-            ? "10480 loaded, 2012 tagged; 1x4530 2x3466 3x4154; step 1: 1754 nifs 15822 nodes 6894 meshes 1563 systems; step 2: 1470 nifs 9079 nodes 3304 meshes 1306 systems"
-            : "10183 loaded, 2001 tagged; 1x4495 2x3444 3x4136; step 1: 1744 nifs 15740 nodes 6865 meshes 1555 systems; step 2: 1464 nifs 9045 nodes 3291 meshes 1301 systems";
+        // restore (the client data with our patch package), the raw KMS client and GMS2 differ by tens to hundreds of files, so
+        // each is pinned, picked by the number of nifs in the data read (a gate may point either variable at any of them); the
+        // tags under mesh-particle masters are not counted (AMasterParticleTagIsNeverMet)
+        var wants = new Dictionary<int, string>
+        {
+            [10480] = "10480 loaded, 2012 tagged; 1x4530 2x3466 3x4154; step 1: 1754 nifs 15822 nodes 6894 meshes 1563 systems; step 2: 1470 nifs 9079 nodes 3304 meshes 1306 systems",
+            [10448] = "10448 loaded, 2008 tagged; 1x4508 2x3452 3x4140; step 1: 1751 nifs 15774 nodes 6871 meshes 1562 systems; step 2: 1467 nifs 9059 nodes 3294 meshes 1305 systems",
+            [10183] = "10183 loaded, 2001 tagged; 1x4495 2x3444 3x4136; step 1: 1744 nifs 15740 nodes 6865 meshes 1555 systems; step 2: 1464 nifs 9045 nodes 3291 meshes 1301 systems",
+        };
+        Assert.That(wants.TryGetValue(loaded + failed, out var want), Is.True, $"{env}: no pin for a data set with {loaded + failed} effect nifs");
         string got = $"{loaded} loaded, {tagged} tagged; {string.Join(" ", values.Select(v => $"{v.Key}x{v.Value}"))}; "
             + $"step 1: {affected[1]} nifs {hidden[1].nodes} nodes {hidden[1].meshes} meshes {hidden[1].systems} systems; "
             + $"step 2: {affected[2]} nifs {hidden[2].nodes} nodes {hidden[2].meshes} meshes {hidden[2].systems} systems";
@@ -204,7 +209,13 @@ public class EffectLodTests
             }
         }
         TestContext.Out.WriteLine($"{env}: {xmls} effect xmls, {parts} parts ({nifParts} nif); lodSkipLevel: {(levels.Count == 0 ? "none" : string.Join(", ", levels.Select(v => $"{v.Key} x{v.Value}")))}");
-        string want = env == "MS2_DATA" ? "14780 xmls, 35461 parts, 20495 nif; nif level 1 x6, nif level 2 x6, nif level 3 x6" : "14713 xmls, 34596 parts, 20099 nif; nif level 1 x6";
+        // pinned per data set, picked by the number of effect xmls read (restore and the raw KMS client agree; GMS2 differs)
+        var wants = new Dictionary<int, string>
+        {
+            [14780] = "14780 xmls, 35461 parts, 20495 nif; nif level 1 x6, nif level 2 x6, nif level 3 x6",
+            [14713] = "14713 xmls, 34596 parts, 20099 nif; nif level 1 x6",
+        };
+        Assert.That(wants.TryGetValue(xmls, out var want), Is.True, $"{env}: no pin for a data set with {xmls} effect xmls");
         Assert.That($"{xmls} xmls, {parts} parts, {nifParts} nif; {string.Join(", ", levels.Select(v => $"{v.Key} x{v.Value}"))}", Is.EqualTo(want), $"{env}: lodSkipLevel census");
     }
 
@@ -263,16 +274,33 @@ public class EffectLodTests
             }
         }
         var tagged = new List<string>();
+        var timeDiffers = new List<string>();
+        int timedWithoutTransform = 0;
         foreach (var (entry, from) in nifs)
         {
-            ModelData md; int[] lod;
-            try { var nif = NifFile.Load(spec, packs.Read(Archive, entry)); md = ModelData.Load(nif); lod = ModelData.MeshEffLod(nif, md); } catch (Exception) { failed++; continue; }
+            ModelData md; int[] lod; NifFile nif;
+            try { nif = NifFile.Load(spec, packs.Read(Archive, entry)); md = ModelData.Load(nif); lod = ModelData.MeshEffLod(nif, md); } catch (Exception) { failed++; continue; }
             loaded++;
+            // the recheck of a duration-0 part reads the same controller time as an EffectInstance (scene.Duration), every
+            // controller kind; the transform keys alone (KfAnimation.FromControllers) miss alpha, uv, flip and particle controllers
+            double time = EffectScene.ControllerTime(nif);
+            if (time != EffectScene.Load(nif).Duration) timeDiffers.Add(entry);
+            if (time > 1e-6 && KfAnimation.FromControllers(nif) == null) timedWithoutTransform++;
             if (lod.Any(t => t > 0)) tagged.Add($"{entry} ({from}): {lod.Count(t => t > 0)} of {md.Meshes.Count} meshes, tags {string.Join(",", lod.Where(t => t > 0).OrderBy(t => t))}");
         }
         TestContext.Out.WriteLine($"{env}: {idleItems} item rows with characterIdle, {poseKeys} select pose effect keys -> {names.Count} effect xmls ({missing} not found), {nifParts} nif parts, {nifs.Count} nifs ({loaded} loaded, {failed} not); parts with lodSkipLevel above 1: {skipped}; nifs with a tagged mesh: {tagged.Count}");
         foreach (var t in tagged) TestContext.Out.WriteLine($"{env}:   {t}");
+        TestContext.Out.WriteLine($"{env}: nifs with controller time but no transform keys: {timedWithoutTransform}");
+        Assert.That(timeDiffers, Is.Empty, $"{env}: EffectScene.ControllerTime against EffectScene.Duration");
         Assert.That(skipped, Is.EqualTo(0), $"{env}: a nif part above lodSkipLevel 1 on the model-only path");
-        Assert.That(tagged, Is.EqualTo(env == "MS2_DATA" ? new[] { "ch/skill/runeblader/eff_runeblader_bore_cast_01.nif (pose): 3 of 6 meshes, tags 1,2,3" } : Array.Empty<string>()), $"{env}: the tagged nifs on the model-only path");
+        // pinned per data set, picked by what the data has (a gate may point either variable at either): the KMS clients (restore
+        // and raw) have the select pose keys and the one tagged pose nif; GMS2 has no pose key and no tagged idle nif
+        var wants = new Dictionary<(int, int), string[]>
+        {
+            [(192, 110)] = new[] { "ch/skill/runeblader/eff_runeblader_bore_cast_01.nif (pose): 3 of 6 meshes, tags 1,2,3" },
+            [(166, 0)] = Array.Empty<string>(),
+        };
+        Assert.That(wants.TryGetValue((idleItems, poseKeys), out var want), Is.True, $"{env}: no pin for a data set with {idleItems} idle rows and {poseKeys} pose keys");
+        Assert.That(tagged, Is.EqualTo(want), $"{env}: the tagged nifs on the model-only path");
     }
 }
