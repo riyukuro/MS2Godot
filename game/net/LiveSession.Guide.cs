@@ -158,6 +158,10 @@ public partial class LiveSession
 
         public override long ServerTime => s.GameSession?.ServerTime ?? base.ServerTime;
         public override int SceneId => s.fieldEntry.Answered ? 0x620000c : 0;
+        /// <summary>FindCutSceneCinematic(0x4e52): the session's pane model; the HUD makes its movie when the sub scene is entered.
+        /// SequenceCamera's SetSubScene, cinematic start and skip listener go through it (<see cref="GuideWorld.SetSubScene"/>).</summary>
+        public override Ms2.Ui.Hud.CutSceneCinematic Cinematic => s.Cinematic;
+        public override string CommonString(int id) => Ms2.Formats.Text.CommonStringIds.Key(id) is { } k ? Ms2.Ui.Hud.MessageBoxData.CommonByKey(k) ?? "" : "";
         public override IGuideEventPane Pane => s.GuidePane;
         /// <summary>The HUD's dialog registry (its FindDialogOf); the base's null leaves the dialog conditions off,
         /// as the client's while no dialog object is there.</summary>

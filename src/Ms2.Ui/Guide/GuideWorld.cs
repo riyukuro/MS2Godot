@@ -21,8 +21,14 @@ public class GuideWorld
     public virtual int SceneId => 0;
     /// <summary>GFxSceneService::GetSubSceneId.</summary>
     public virtual int SubSceneId => 0;
-    /// <summary>GFxSceneService sub scene change (SequenceCamera's cinematic scene and back).</summary>
-    public virtual void SetSubScene(int id) { }
+    /// <summary>FindCutSceneCinematic(0x4e52): the cut scene cinematic pane's model; null while there is none (the client's
+    /// SequenceCamera then still changes the sub scene but starts no cinematic and listens for no skip).</summary>
+    public virtual Ms2.Ui.Hud.CutSceneCinematic Cinematic => null;
+    /// <summary>GetStringCommon(id): the common string table's text (the skip prompt's key cap and label).</summary>
+    public virtual string CommonString(int id) => "";
+    /// <summary>GFxSceneService::SetSubScene (SequenceCamera's cinematic scene and back, guideaction.cpp:1162 and :1195): the
+    /// cinematic sub scene 0x6200041 is the cut scene pane's, and any other id leaves it (<see cref="Ms2.Ui.Hud.CutSceneCinematic.SetSubScene"/>).</summary>
+    public virtual void SetSubScene(int id) => Cinematic?.SetSubScene(id);
     /// <summary>CUIService::IsTextFieldFocused (<see cref="InputBlock.TextFieldFocused"/>).</summary>
     public virtual bool TextFocused => InputBlock.TextFieldFocused();
     /// <summary>The keyboard's IsKeyDown(key, false, 0).</summary>
@@ -208,10 +214,29 @@ public class GuideWorld
         var d = FindDialog(name);
         if (d != null && !d.IsOpen) d.Open();
     }
-    /// <summary>The cinematic dialog (0x4e52) shows the skip prompt; <paramref name="onSkip"/> runs on skip. False when the
-    /// dialog is not there.</summary>
-    public virtual bool StartCinematicSkip(Action onSkip) => false;
-    public virtual void StopCinematicSkip() { }
+    /// <summary>CGuideActionSequenceCamera::vfunc_3 (@0x141385770, guideaction.cpp:1163-1175), after its SetSubScene(0x6200041):
+    /// the cinematic dialog (0x4e52) starts cinematic 3 with an empty text, shows the skip prompt in state 3 with the key cap
+    /// (common 0x666) and the label (0x667), and NotifyCutSceneCinematicSkip runs <paramref name="onSkip"/>. False when the
+    /// dialog is not there. STILL-OPEN: with a gamepad the key cap is GetActionKeyName(0x49409, 2) (not ported, as the telescope's).</summary>
+    public virtual bool StartCinematicSkip(Action onSkip)
+    {
+        if (Cinematic is not { } pane) return false;
+        StopCinematicSkip();
+        pane.StartCinematic(GuideCinematicId, "");
+        pane.SetSkip(GuideSkipState, CommonString(0x666), CommonString(0x667));
+        cinematicSkip = onSkip;
+        pane.Skipped += cinematicSkip;
+        return true;
+    }
+    /// <summary>vfunc_4's UnregisterNotify (guideaction.cpp:1198): the skip is no longer heard.</summary>
+    public virtual void StopCinematicSkip()
+    {
+        if (cinematicSkip != null && Cinematic is { } pane) pane.Skipped -= cinematicSkip;
+        cinematicSkip = null;
+    }
+    /// <summary>The cinematic id (StartCinematic(3, "")) and the skip prompt's state (FUN_141907d60(3, ...)) of a guide camera sequence.</summary>
+    public const int GuideCinematicId = 3, GuideSkipState = 3;
+    Action cinematicSkip;
     /// <summary>The smart recommend dialog (0x4e9e): set the item code and reopen it.</summary>
     public virtual void SmartRecommend(int code) { }
     /// <summary>The game menu (0x4e28) and the gamepad menu (0x4f63): SetMenuEnable.</summary>
