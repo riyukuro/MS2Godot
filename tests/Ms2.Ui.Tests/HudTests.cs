@@ -19,7 +19,7 @@ public partial class HudTests
     static MovieSource src;
     static GameTables tables;
 
-    static UiModel Model()
+    internal static UiModel Model()
     {
         if (packs == null)
         {
@@ -36,7 +36,7 @@ public partial class HudTests
         return m;
     }
 
-    static UiHost Load(UiController c, UiModel m)
+    internal static UiHost Load(UiController c, UiModel m)
     {
         var (rt, p) = src.Open(c.Movie, r => { r.Budget = 20_000_000; r.FixedWallClock = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc); });
         p.StageW = 1920; p.StageH = 1080;
@@ -2995,7 +2995,7 @@ public partial class HudTests
     }
 
     /// <summary>A loaded chat window with a local player "Me", its log's sends and notices collected.</summary>
-    static (MessengerController c, UiHost h, UiModel m, List<UserChatRequest> sent, List<string> notices) ChatWindow()
+    internal static (MessengerController c, UiHost h, UiModel m, List<UserChatRequest> sent, List<string> notices) ChatWindow()
     {
         var m = Model();
         m.HasLocalPlayer = true;
