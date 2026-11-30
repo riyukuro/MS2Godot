@@ -1360,6 +1360,8 @@ public partial class LiveSession : Node
     public event Action<int> FieldPcLeft;
     /// <summary>The remote layer's tomb tag pass (the own magics register their areas into it), null before the field is built.</summary>
     public Ms2.Ui.Hud.TombTagPass TombTags => remote?.TombTags;
+    static readonly Ms2.Formats.Options.GameOption.Battle ownTextBattle = new();   // the defaults, while no options file is loaded
+
     /// <summary>The own FieldAddUser object id, -1 before it.</summary>
     public int SelfObjectId => selfObject;
 
@@ -2815,7 +2817,12 @@ public partial class LiveSession : Node
                 if (t.Grade >= 0)
                 {
                     var n = new Ms2.Ui.Hud.DamageNumber(t.ObjectId, t.Value, t.Grade, t.ObjectId);
-                    if (t.ObjectId == SelfObjectId) DamageNumbered?.Invoke(n, null, null);
+                    if (t.ObjectId == SelfObjectId)
+                    {
+                        // vfunc_111 runs the show test too (uidamagetext.cpp:609-680): DisplayMyTakeRecovery gates the own +N
+                        if (Ms2.Ui.Hud.DamageNumbers.ShowsOwnText(GameOptions.Current?.BattleOption ?? ownTextBattle, t, SelfObjectId))
+                            DamageNumbered?.Invoke(n, null, null);
+                    }
                     else remote?.ShowNumber(n);
                 }
             }

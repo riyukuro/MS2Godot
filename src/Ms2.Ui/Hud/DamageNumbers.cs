@@ -191,4 +191,15 @@ public static class DamageNumbers
         }
         return (o.TakeDamage & targetMask) != 0 || (o.GiveDamage & casterMask) != 0;
     }
+
+    static readonly System.Func<int, int> NoPlayers = static _ => 0;
+
+    /// <summary>
+    /// The number a UiText packet makes on the local player's own actor (CSceneStateGame::FUN_141731190, scenestategame.cpp:7878-7898):
+    /// PCBase::vfunc_111 runs the same show test as a damage record (FUN_141913bd0), the actor being target and caster at once,
+    /// so a recover grade follows DisplayMyTakeRecovery. False when the packet's object is not the local player, its type makes no
+    /// number or the options hide it.
+    /// </summary>
+    public static bool ShowsOwnText(GameOption.Battle o, Ms2.Net.Packets.UiText t, int selfId) =>
+        t.Grade >= 0 && t.ObjectId == selfId && Shows(o, t.Grade, selfId, selfId, selfId, NoPlayers);
 }

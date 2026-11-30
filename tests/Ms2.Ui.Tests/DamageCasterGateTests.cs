@@ -111,4 +111,22 @@ public class DamageCasterGateTests
         DamageNumbers.InvokeBuff(d, id => id is 5 or 6, lists);
         Assert.That(fx.Calls, Is.Empty, "another key, another mode");
     }
+
+    /// <summary>FUN_141731190 (scenestategame.cpp:7878-7898): a UiText on the own actor runs the show test, so
+    /// DisplayMyTakeRecovery hides its +N; another actor's text is not the own one.</summary>
+    [Test]
+    public void AUiTextOnTheOwnActorFollowsTheTakeRecoveryOption()
+    {
+        var on = new GameOption.Battle { DisplayMyTakeRecovery = true };
+        var off = new GameOption.Battle { DisplayMyTakeRecovery = false };
+        foreach (var (type, grade) in new[] { (4, 5), (7, 6), (0xa, 7) })
+        {
+            var t = new UiText(9, type, 120);
+            Assert.That(t.Grade, Is.EqualTo(grade));
+            Assert.That(DamageNumbers.ShowsOwnText(on, t, 9), Is.True, $"type {type}, option on");
+            Assert.That(DamageNumbers.ShowsOwnText(off, t, 9), Is.False, $"type {type}, option off");
+        }
+        Assert.That(DamageNumbers.ShowsOwnText(on, new UiText(9, 4, 1), 8), Is.False, "not the own actor");
+        Assert.That(DamageNumbers.ShowsOwnText(on, new UiText(9, 5, 1), 9), Is.False, "a type without a number");
+    }
 }
