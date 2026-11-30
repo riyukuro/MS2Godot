@@ -61,7 +61,6 @@ public sealed class NpcLayer
         public Func<string, float> SequenceLength;                   // GetAnimationDuration on this body, made on the first spawn
         public float AniSpeed = 1f, TurnCap;      // the Run_ speed (the row's anispeed times ScaleRate) and rotationSpeed (the turn cap, degrees per second)
         public bool Placeholder, Dead;
-        public bool Pet; public int PetOwner;     // a FieldAddPet's CPet and its owner's object id (SetOwnerId, 0 for none)
         public bool QuestMasked;                  // m_nEB8: the field's quest mask table has a mask for the npc (CNpc init, :2106)
         public int HideReasons;                   // PCBase m_unk_c08: the hide reasons the npc root's visibility follows (bit 5: the quest mask)
         public NpcRow BossRow;                    // a boss's row (CNpcData::IsBoss), whose distances drive the field's boss music; null otherwise
@@ -346,8 +345,6 @@ public sealed class NpcLayer
         float scaleAc = e.Pet?.ScaleAc(row.Scale) ?? row.Scale;
         var i = new Inst { Root = root, Model = model, Kfm = kfm, NpcId = n.NpcId, Target = Placed(n.Position), TargetYaw = n.Rotation.Z, AniSpeed = row.AniSpeed * ScaleRate(1f, scaleAc), TurnCap = row.RotationSpeed, ScaleAc = scaleAc, Pet = e.Pet != null, PetOwner = e.Pet?.OwnerId ?? 0 };
         i.DeadAction = row.RandomDeadDefaultAction(crtRand);
-        i.Pet = e.Pet != null;
-        i.PetOwner = e.Pet?.OwnerId ?? 0;
         i.Level = n.Level == 0 ? row.Level : (ushort)n.Level;
         if (model != null)
         {
