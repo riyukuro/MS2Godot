@@ -64,7 +64,7 @@ public partial class LiveSession
     /// <summary>UIUGCCubeBillDialog's statics (s_pending, s_cost) with the packets that ask for and answer a bill (ResponseCube 0x24 / 0x43).</summary>
     public Ms2.Ui.Hud.CubeBill Bill => billState ??= new Ms2.Ui.Hud.CubeBill { Send = Send };
     /// <summary>CubeMapInformationService's home option rows (ResponseCube 0x2a / 0x2b); read by the home option dialog's host.</summary>
-    public readonly Ms2.Ui.HomeOptionRows HomeRows = new();   // reset at GameToLogin (OnGameToLogin) and at each field teardown (FieldEntry.CubeServiceCleared) (FUN_1410b76a0 @0x1410b76a0 calls FUN_1410d0310; its caller is not traced)
+    public readonly Ms2.Ui.HomeOptionRows HomeRows;   // a view over fieldEntry.CubeMap's f368 / f378 (the one store the client keeps)   // reset at GameToLogin (OnGameToLogin) and at each field teardown (FieldEntry.CubeServiceCleared) (FUN_1410b76a0 @0x1410b76a0 calls FUN_1410d0310; its caller is not traced)
 
     /// <summary>The home save slot dialog's UpdateSlots after a save reply (ResponseCube 0x2e / 0x40); the dialog subscribes while it lives.</summary>
     public event Action SaveSlotsUpdated;

@@ -4653,6 +4653,8 @@ public partial class HudScene : Node, IUiStageHost
         world.SummonPetSkill = slotConstants.Int("SummonPetSkillID", world.SummonPetSkill);
         world.Weapon = weaponActions.HeldAction(Hand(5), Hand(4), hudModel.Tables.Items.Get, world.CanUse) is { } action
             ? (action.RightHand, action.LeftHand) : null;
+        // WorldService::FUN_141bdb660 -> CubeMapInformationService::FUN_1410c3cd0: the home's rows of the kind, for the own account and party
+        if (live != null) world.CubeState = kind => live.CubeMap.PermissionApplies(kind, live.OwnAccountId, hudModel.HasLocalPlayer, live.Party.IsMemberByAccountId);
         world.IsFeatureEnabled = hudModel.IsFeatureEnabled;
         world.RunningLevel = () => RunningOwnCast()?.Level;
         world.HasEffect = (id, level, count, compare) => ownBuffs?.Has(id, level, count, compare) == true;

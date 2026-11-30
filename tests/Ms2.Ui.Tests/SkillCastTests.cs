@@ -108,6 +108,56 @@ public class SkillCastTests
         Assert.That(unfed.Record, Is.Not.Null, "a world without a max never refuses");
     }
 
+    // a potion skill of main type 5, the type the home's potion row (kind 4) blocks
+    const string HomePotion = "<skill id=\"710\"><basic mainType=\"5\"/><level value=\"1\"><motion sequenceName=\"Drink\"/></level></skill>";
+
+    /// <summary>skillslot.cpp:3050-3053: a main type 5 skill is refused with 0x12 (notice 0x528) while the home's row 4 holds for the own
+    /// pc (CubeMapInformationService::FUN_1410c3cd0): level 0 for everyone, 1 for everyone but the owner, 2 for everyone but the owner and
+    /// the owner's party. The rows are the packets' (ResponseCube 0x2a / 0x2b) and the cube map's, one store.</summary>
+    [Test]
+    public void AHomePotionRowRefusesTheCastByLevelOwnerAndParty()
+    {
+        const long owner = 99, me = 5, friend = 77;
+        var map = new Ms2.Net.CubeMapInfo();
+        map.Apply(new LoadUgcMap(0, 7, new UgcMapHome(owner, "", "", 0, 0, 0, 0, 0, 0, 10, 5, 0, 0, 0,
+            new (bool, byte)[0], new UgcMapLayout[0], new UgcMapLayout[0])));
+        var rows = new HomeOptionRows(map);
+        var potion = Skills(HomePotion);
+        int n = 0;
+        int Cast(long account, Func<long, bool> party)
+        {
+            var w = World(potion);
+            w.CubeState = kind => map.PermissionApplies(kind, account, true, party);
+            var res = SkillCast.ItemRequest(w, new CastWorld(), new CastRequest(0, 0, ++n, 5000), 710, 0x99);
+            Assert.That(res.Record == null, Is.EqualTo(res.Why != 0), "a refusal sends nothing");
+            return res.Why;
+        }
+        Func<long, bool> noParty = _ => false, withOwner = a => a == owner;
+
+        Assert.That(Cast(me, noParty), Is.Zero, "the row is off");
+        rows.Apply(new ResponseCubeRowSwitch(4, true));
+        Assert.That(Cast(me, noParty), Is.EqualTo(0x12), "on, level 0: everyone");
+        Assert.That(Cast(owner, noParty), Is.EqualTo(0x12), "on, level 0: the owner too");
+        Assert.That(CastNotice.Of(0x12).StringId, Is.EqualTo(0x528));
+
+        rows.Apply(new ResponseCubeRowLevel(4, 1));
+        Assert.That(Cast(owner, noParty), Is.Zero, "level 1: the owner casts");
+        Assert.That(Cast(me, withOwner), Is.EqualTo(0x12), "level 1: a party member of the owner is refused");
+        Assert.That(Cast(friend, noParty), Is.EqualTo(0x12));
+
+        rows.Apply(new ResponseCubeRowLevel(4, 2));
+        Assert.That(Cast(owner, noParty), Is.Zero, "level 2: the owner casts");
+        Assert.That(Cast(me, withOwner), Is.Zero, "level 2: the owner's party casts");
+        Assert.That(Cast(me, noParty), Is.EqualTo(0x12), "level 2: anyone else is refused");
+
+        rows.Apply(new ResponseCubeRowSwitch(4, false));
+        Assert.That(Cast(me, noParty), Is.Zero, "off again");
+
+        // another kind's row does not touch the potion cast
+        rows.Apply(new ResponseCubeRowSwitch(2, true));
+        Assert.That(Cast(me, noParty), Is.Zero);
+    }
+
     [Test]
     public void TheCooldownKeyIsTheTargetingKeyCombinedWithTheMotion()
     {

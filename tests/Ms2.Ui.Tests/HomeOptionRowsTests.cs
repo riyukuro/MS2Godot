@@ -29,6 +29,24 @@ public class HomeOptionRowsTests
     }
 
     [Test]
+    public void TheRowsAndTheLoadedHomeAreOneStore()
+    {
+        var map = new Ms2.Net.CubeMapInfo();
+        var r = new HomeOptionRows(map);
+        // a fresh home: row 4 on at level 2 from the cube map packet
+        map.Apply(new LoadUgcMap(0, 7, new UgcMapHome(99, "", "", 0, 0, 0, 0, 0, 0, 10, 5, 0, 0, 0,
+            new (bool, byte)[] { (false, 0), (false, 0), (false, 0), (false, 0), (true, 2) }, new UgcMapLayout[0], new UgcMapLayout[0])));
+        Assert.That((r.RowOn(4), r.RowLevel(4)), Is.EqualTo((true, 2)));
+        // a later 0x2a / 0x2b reaches the rule that reads the map
+        r.Apply(new ResponseCubeRowSwitch(1, true));
+        r.Apply(new ResponseCubeRowLevel(1, 1));
+        Assert.That(map.PermissionApplies(1, 5, true, null), Is.True);
+        Assert.That(map.PermissionApplies(1, 99, true, null), Is.False, "level 1 spares the owner");
+        r.Reset();
+        Assert.That((map.PermissionSet(1), map.PermissionSet(4), r.RowLevel(4)), Is.EqualTo((false, false, 0)));
+    }
+
+    [Test]
     public void TheServiceResetClearsTheRowsAndTheMapsOwnerAndPlotModeTogether()
     {
         var map = new Ms2.Net.CubeMapInfo();

@@ -81,6 +81,18 @@ public sealed class CubeMapInfo
         if (i >= 0) list[i] = info; else list.Add(info);
     }
 
+    /// <summary>FUN_1410c3e40 (@0x1410c3e40): f368[kind] = on (ResponseCube 0x2a, scenestategame.cpp:10619-10626).</summary>
+    public void SetPermission(int kind, bool on) => permissionSet[kind] = on;
+    /// <summary>FUN_1410c3f10 (@0x1410c3f10): f378[kind] = value (ResponseCube 0x2b, scenestategame.cpp:10627-10633).</summary>
+    public void SetPermissionValue(int kind, int value) => permissionValue[kind] = value;
+    /// <summary>The permission part of the reset (:5455-5475): kinds 0 to 8 off and value 0, any other kind dropped.</summary>
+    public void ResetPermissions()
+    {
+        permissionSet.Clear();
+        permissionValue.Clear();
+        for (int k = 0; k < PermissionKinds; k++) { permissionSet[k] = false; permissionValue[k] = 0; }
+    }
+
     /// <summary>f368's flag of the kind: false when no packet set it.</summary>
     public bool PermissionSet(int kind) => permissionSet.TryGetValue(kind, out bool v) && v;
     /// <summary>f378's value of the kind: 0 when no packet set it.</summary>
@@ -146,9 +158,7 @@ public sealed class CubeMapInfo
         Name = Message = "";
         HeadByte = CurrentArchitectScore = ArchitectScore = Area = Height = PlotMode = 0;
         Background = Lighting = Camera = 0;
-        permissionSet.Clear();
-        permissionValue.Clear();
-        for (int k = 0; k < PermissionKinds; k++) { permissionSet[k] = false; permissionValue[k] = 0; }
+        ResetPermissions();
         designs.Clear();
         blueprints.Clear();
         DesignChanged = false;
