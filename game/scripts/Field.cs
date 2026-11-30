@@ -299,6 +299,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         contents.Animations.Sun = sunLight;
         contents.Start(map, fieldName, player, SpawnsLocalPlayer && !Net.LiveSession.Active);
         Fade.WarmProps();   // and the animated props' (built just now), not in the first test's frame
+        World.FieldContents.WarmInstanceForms("load");   // the instance forms of the characters built, not compiled in their first fade, chaos or portrait
         Triggers.Bind(contents.TriggerActors);   // the actor trigger objects' drawn actors
         // the portal entities' draws: live, the registered portals' shown flags (contents.Start attached them), then each change;
         // offline, the sandbox's list (its quest masks for a fresh character)

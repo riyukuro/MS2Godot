@@ -649,6 +649,7 @@ public sealed class ModelBuilder
         if (!GlowBlendKept(m)) return null;
         // the twin of a mesh a sequence's alpha can drive takes the instance form, where its seq_alpha track lands (InstanceForm)
         var sm = new ShaderMaterial { Shader = GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, m.HasAlphaController && !chaos) };
+        if (m.HasAlphaController && !chaos) InstanceMaterialMade(sm.Shader, false);
         bool OnUv2(string key) => uv2 && m.Maps.TryGetValue(key, out var map) && map.UvSet == 1;
         var tex = m.Textures.TryGetValue("base", out var baseName) ? Texture(baseName) : null;
         sm.SetShaderParameter(ShaderParam.HasTex, tex != null);
@@ -1005,22 +1006,82 @@ public sealed class ModelBuilder
     /// </summary>
     internal static void UseInstanceParams(GeometryInstance3D g)
     {
+        UseInstanceParamsCalls++;
         if (g.MaterialOverride is ShaderMaterial o && InstanceCopy(o) is { } oc) g.MaterialOverride = oc;
         if (g is not MeshInstance3D mi || mi.Mesh == null) return;
         int n = mi.Mesh.GetSurfaceCount();
         for (int i = 0; i < n; i++)
             if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm && InstanceCopy(sm) is { } c)
                 mi.SetSurfaceOverrideMaterial(i, c);
-
-        static ShaderMaterial InstanceCopy(ShaderMaterial m)
-        {
-            var form = InstanceForm(m.Shader);
-            if (form == m.Shader) return null;
-            var c = (ShaderMaterial)m.Duplicate();
-            c.Shader = form;
-            return c;
-        }
     }
+
+    /// <summary>The <see cref="UseInstanceParams"/> calls made (for the checks: NodeFade makes one when a fade starts).</summary>
+    internal static int UseInstanceParamsCalls { get; private set; }
+
+    /// <summary>A copy of <paramref name="m"/> in the INSTANCE_PARAMS form (<see cref="InstanceForm"/>); null when it is in
+    /// that form already or not a character or glow material.</summary>
+    internal static ShaderMaterial InstanceCopy(ShaderMaterial m)
+    {
+        var form = m == null ? null : InstanceForm(m.Shader);
+        if (form == m?.Shader) return null;
+        var c = (ShaderMaterial)m.Duplicate();
+        c.Shader = form;
+        InstanceMaterialMade(form, true);
+        return c;
+    }
+
+    // the base forms of the character meshes built (Attached: each mesh's own form and its fade form), the ones whose
+    // INSTANCE_PARAMS form is still to be warmed, the instance forms that have a material, and the warm's materials
+    static readonly HashSet<Shader> instanceWanted = new();
+    static readonly List<Shader> instancePending = new();
+    static readonly HashSet<Shader> instanceMade = new();
+    static readonly List<ShaderMaterial> instanceWarm = new();
+
+    /// <summary>Marks the INSTANCE_PARAMS form of <paramref name="form"/> (a mesh's own form or its fade form) to be warmed by
+    /// the next <see cref="WarmInstanceForms"/>.</summary>
+    static void WantInstanceForm(Shader form)
+    {
+        if (form != null && instanceWanted.Add(form)) instancePending.Add(form);
+    }
+
+    /// <summary>
+    /// Makes one material in the INSTANCE_PARAMS form of every form marked since the last call (<see cref="WantInstanceForm"/>)
+    /// whose instance form has none yet, and keeps it. Godot compiles a shader when the first material takes it (about 13 ms
+    /// a form, every launch: its disk shader cache does not remove it; a Shader with no material costs nothing), so an
+    /// instance form first given a material at its use (a fade, a chaos layer, a portrait copy) compiled in that frame. The
+    /// field load calls this in its last frame and in the loading screen's settle frames, so the forms its builds made are
+    /// compiled behind the loading screen. Forms are kept for the process (as the shaders are): a form is warmed once.
+    /// Returns the materials made.
+    /// </summary>
+    internal static int WarmInstanceForms()
+    {
+        int made = 0;
+        for (int i = 0; i < instancePending.Count; i++)
+        {
+            var form = InstanceForm(instancePending[i]);
+            if (form == null || !instanceMade.Add(form)) continue;
+            instanceWarm.Add(new ShaderMaterial { Shader = form });
+            made++;
+        }
+        instancePending.Clear();
+        return made;
+    }
+
+    /// <summary>The instance forms first given a material at their use rather than by <see cref="WarmInstanceForms"/> or the
+    /// build: each compiled in the frame of that use.</summary>
+    internal static int ColdInstanceForms { get; private set; }
+
+    /// <summary>Notes a material made in an instance form: at its use (<paramref name="atUse"/>), or by the build.</summary>
+    internal static void InstanceMaterialMade(Shader form, bool atUse)
+    {
+        if (form == null || !instanceMade.Add(form) || !atUse) return;
+        ColdInstanceForms++;
+        if (FrameProbe.Enabled) GD.Print($"instance form compiled at use: {FormName(form)}");
+    }
+
+    static string FormName(Shader s) =>
+        characterForms.TryGetValue(s, out var f) ? $"character {f.Modes} {f.Defines.Replace('\n', ' ')}"
+        : glowDefines.TryGetValue(s, out var g) ? $"glow {g.Replace('\n', ' ')}" : "?";
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, ShaderMaterial> casterMaterials = new();
 
@@ -1061,6 +1122,9 @@ public sealed class ModelBuilder
             mi.AddChild(t);
             if (mi.Skin != null) { t.Skin = mi.Skin; t.Skeleton = "../.."; }
         }
+        // a fade, a chaos layer or a portrait copy (PortraitView.OwnLights) puts the mesh in its form's instance form: warmed
+        // with the load (WarmInstanceForms), not compiled in the frame of that first use
+        if (mi.Mesh?.SurfaceGetMaterial(0) is ShaderMaterial drawn && IsCharacterShader(drawn.Shader)) WantInstanceForm(drawn.Shader);
         // SetNodeAlpha (NodeFade) turns blending on with the mesh's own NiAlphaProperty factors (SRCALPHA / INVSRCALPHA without
         // one, alphaanimation.cpp:478-545) and skips a material with an NiAlphaController of any kind (HasAlphaControllerProperty
         // :412, used at :497: a controller a kf sequence drives too) and a node flagged 0x400 (IS_PARTICLE_SYSTEM, FUN_14098dfc0 :392-395)
@@ -1070,6 +1134,7 @@ public sealed class ModelBuilder
                 : CharacterShaderOf(CharacterForm(m, m.BlendDst == 0 ? (m.BlendSrc == 0 ? BlendForm.AddUnweighted : BlendForm.Add) : BlendForm.Mix));
             // the swapped form is the instance form (node_alpha, InstanceForm); a blended mesh takes it when its fade starts
             mi.SetMeta(NodeFade.Meta, InstanceForm(fade));
+            WantInstanceForm(fade);
             if (fade != own.Shader) mi.SetMeta(NodeFade.Swap, true);
             // no NiMaterialProperty of its own: it draws with the root's added one (EnsureAlphaProperties :426-441)
             if (m.Diffuse == null) mi.SetMeta(NodeFade.Inherit, true);
@@ -1116,6 +1181,7 @@ public sealed class ModelBuilder
         // a mesh a kf sequence's alpha can drive (its material holds an NiAlphaController: the sequence binds to that controller,
         // as KfMaterialAlphaSweepTests) takes the instance form, where BuildAnimation's seq_alpha track lands (InstanceForm)
         var sm = new ShaderMaterial { Shader = m.HasAlphaController ? InstanceForm(CharacterShader(m)) : CharacterShader(m) };
+        if (m.HasAlphaController) InstanceMaterialMade(sm.Shader, false);
         // the opacity's terms (ModelMesh.Opacity): the material alpha, its NiAlphaController, the vertex colour's share
         sm.SetShaderParameter(ShaderParam.MatAlpha, m.MaterialAlpha);
         SetAlphaAnim(sm, m);

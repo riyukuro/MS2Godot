@@ -68,6 +68,7 @@ public static class NodeFade
         {
             var copy = (ShaderMaterial)own.Duplicate();
             copy.Shader = mi.GetMeta(Meta).As<Shader>();
+            ModelBuilder.InstanceMaterialMade(copy.Shader, true);
             mi.MaterialOverride = copy;
             mi.SetMeta(Override, true);
             // STILL-OPEN: the client's shadow culling drops a mesh faded this way (blending, material alpha below 1;

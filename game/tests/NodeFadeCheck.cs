@@ -15,6 +15,8 @@ namespace Ms2Godot.Tests;
 ///   and sets the node_alpha instance uniform; a blended mesh keeps its material and takes the factor;
 /// - the meshes draw in their shaders' form that declares no instance uniform until a fade (the opaque mesh's swapped form,
 ///   the blended mesh's own material copied) puts them in the INSTANCE_PARAMS form; the alpha-controller mesh is built in it;
+/// - the instance forms of the built meshes' forms are warmed (ModelBuilder.WarmInstanceForms, as the load does): no fade,
+///   chaos change or portrait copy gives an instance form its first material; a portrait copy leaves the shadow-only twins in their form;
 /// - a mesh flagged 0x400 (IS_PARTICLE_SYSTEM) is not marked; a mesh without its own material takes the root's added one
 ///   (-1 times the factor, clamped to 0);
 /// - a hidden mesh is skipped unless forced, a shown mesh under a hidden node is not; 1 forced restores every mesh, hidden ones
@@ -39,6 +41,31 @@ public partial class NodeFadeCheck : Node
     }
 
     static float Param(MeshInstance3D mi) => mi.GetInstanceShaderParameter(ShaderParam.NodeAlpha).VariantType == Variant.Type.Nil ? 1f : mi.GetInstanceShaderParameter(ShaderParam.NodeAlpha).AsSingle();
+
+    /// <summary>A portrait copy (PortraitView.OwnLights) of a build the load warmed: no instance form compiled at the open, and
+    /// the shadow-only twin of a blended mesh (ModelBuilder.Attached) stays in its form, which declares no instance uniform.</summary>
+    void PortraitCopy(ModelBuilder mb)
+    {
+        var cast = Quad("cast"); cast.AlphaFlags = 0xED;   // blended, material alpha 1: the shadow culling keeps it, a twin casts
+        var md = new ModelData { RootLocal = Xform.Identity };
+        md.Meshes.AddRange(new[] { cast, Quad("plain") });
+        var copy = mb.Build(md, "portrait");
+        AddChild(copy);
+        ModelBuilder.WarmInstanceForms();
+        int cold = ModelBuilder.ColdInstanceForms;
+        var skel = copy.GetNode("Model/" + ModelBuilder.SkeletonName);
+        var c = skel.GetNode<MeshInstance3D>("cast");
+        var twin = c.GetNodeOrNull<MeshInstance3D>("cast_shadow");
+        Check(twin != null && twin.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, "the blended mesh has no shadow-only twin");
+        Ui.PortraitView.OwnLights(copy, Ui.PortraitView.PortraitLightDir);
+        Check(c.GetActiveMaterial(0) is ShaderMaterial cm && ModelBuilder.HasInstanceParams(cm.Shader)
+              && skel.GetNode<MeshInstance3D>("plain").GetActiveMaterial(0) is ShaderMaterial pm && ModelBuilder.HasInstanceParams(pm.Shader),
+            "the portrait copy's meshes are not in the instance form");
+        Check(twin?.GetActiveMaterial(0) is ShaderMaterial tm && !ModelBuilder.HasInstanceParams(tm.Shader), "the shadow-only twin was put in the instance form");
+        Check(ModelBuilder.ColdInstanceForms == cold, $"the portrait copy compiled {ModelBuilder.ColdInstanceForms - cold} instance form(s) at its open");
+        RemoveChild(copy);
+        copy.Free();
+    }
 
     public override void _Ready()
     {
@@ -67,6 +94,11 @@ public partial class NodeFadeCheck : Node
         u.Reparent(group);
         var oMat = (ShaderMaterial)o.Mesh.SurfaceGetMaterial(0);
         var oCast = o.CastShadow;
+        // the load warms the instance forms of the built meshes' forms (ModelBuilder.WarmInstanceForms): no fade, chaos layer
+        // or portrait copy below gives an instance form its first material, a shader compile in that frame
+        Check(ModelBuilder.WarmInstanceForms() > 0, "the build marked no instance form to warm");
+        Check(ModelBuilder.WarmInstanceForms() == 0, "a second warm made materials again");
+        int cold = ModelBuilder.ColdInstanceForms;
 
         Check(o.HasMeta(NodeFade.Meta) && o.GetMeta(NodeFade.Meta).As<Shader>() is { } os && os.Code.Contains("#define BLEND") && os.Code.Contains("blend_mix"),
             "the opaque mesh has no blend_mix form (no alpha property: SRCALPHA / INVSRCALPHA)");
@@ -111,6 +143,8 @@ public partial class NodeFadeCheck : Node
         NodeFade.Set(root, 1f, true);
         Check(h.MaterialOverride == null && h.GetActiveMaterial(0) is ShaderMaterial hm && ModelBuilder.HasInstanceParams(hm.Shader),
             "a mesh put in the instance form during a swap fade draws the form without instance uniforms after the restore");
+        Check(ModelBuilder.ColdInstanceForms == cold, $"{ModelBuilder.ColdInstanceForms - cold} instance form(s) got their first material (a compile) at a fade or chaos use, not with the load");
+        PortraitCopy(mb);
 
         // the own player's blink: the first frame is 0.9 (not dimmed), the end restores
         var ls = new LiveSession();

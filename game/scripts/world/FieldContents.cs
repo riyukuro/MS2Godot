@@ -340,6 +340,15 @@ public partial class FieldContents : Node3D
         carried.Loading?.Progress(count, total);
     }
 
+    /// <summary>ModelBuilder.WarmInstanceForms behind the loading screen (the load's last frame and its settle frames), with
+    /// its count and time.</summary>
+    internal static void WarmInstanceForms(string when)
+    {
+        long t = System.Diagnostics.Stopwatch.GetTimestamp();
+        int n = ModelBuilder.WarmInstanceForms();
+        if (n > 0) GD.Print($"MS2Godot instance forms: {n} warmed ({when}) in {System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds:F1} ms");
+    }
+
     /// <summary>The loading screen layer; true when it is the cover a field move carried over from the previous field.</summary>
     bool BuildOverlay()
     {
@@ -637,6 +646,9 @@ public partial class FieldContents : Node3D
     public override void _Process(double delta)
     {
         if (loading == null) return;
+        // what was built after the load's last frame (the settle frames: the server's spawns of the field enter) is warmed
+        // behind the loading screen too
+        if (settleFrames > 0) WarmInstanceForms("settle");
         if (settleFrames > 0 && --settleFrames == 0)
         {
             settleFrames = -1;

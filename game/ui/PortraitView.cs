@@ -113,7 +113,9 @@ public sealed partial class PortraitView : Node
     internal static void OwnLights(Node n, Vector3 sunDir)
     {
         const float dim = LightDimmer;
-        if (n is GeometryInstance3D g && UsesCharacterShader(g))
+        // a shadow-only twin (ModelBuilder.Attached's caster) draws only into the shadow map, where the own lights do nothing:
+        // it stays in its form, which declares no instance uniform
+        if (n is GeometryInstance3D g && g.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly && UsesCharacterShader(g))
         {
             ModelBuilder.UseInstanceParams(g);   // the own lights are instance uniforms of the INSTANCE_PARAMS form only
             g.SetInstanceShaderParameter("own_lights", 1f);
