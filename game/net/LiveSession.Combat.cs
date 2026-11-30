@@ -2287,12 +2287,29 @@ public partial class LiveSession
                 continue;
             }
             // stunswing:<skill id>:<effect id>:<level>:<ms>: the own cast; at its first attack send (1/0) a raw OnBuff adds the stun
-            // effect; the region hit sends (1/1) counted after it, a second swing tried while stunned, then the effect removed
+            // effect; the region hit sends (1/1) counted after it, a second swing tried while stunned, then the effect removed.
+            // The second swing goes by the skill's key first (the key read and its gate, Unk_PCMove::FUN_141683ef0), then by a
+            // slot click with no key (FUN_14092f4e0 -> MyPC::vfunc_102, which the client does not gate on the stun)
             if (step.StartsWith("stunswing:"))
             {
                 var c = step[10..].Split(':');
                 uint sid = uint.Parse(c[0]), id = uint.Parse(c[1]); ushort lv = ushort.Parse(c[2]); uint ms = uint.Parse(c[3]);
                 const int key = 0x7e000002;
+                int dik = hud.SkillKeyScripted(sid);
+                if (dik == 0)
+                {
+                    hud.SkillBookOpenScripted();
+                    await until(() => hud.SkillBookTreeShown, 60 * 10); await frames(30);
+                    for (int s = 0; s < 8 && dik == 0; s++)
+                    {
+                        hud.SkillBookDragScripted(sid, s);
+                        await until(() => hud.QuickSlotOfSkill(sid) == s, 60 * 5); await frames(10);
+                        dik = hud.SkillKeyScripted(sid);
+                    }
+                    for (int e = 0; e < 3 && hud.SkillBookShown; e++) { hud.EscScripted(); await frames(60); }
+                }
+                GD.Print($"live: combat {step}: skill {sid} on key 0x{dik:x}");
+                await frames(240);      // past the cooldown of an earlier cast
                 int d0 = live.DamagesSent, h0 = live.HitsSent, stuns0 = live.BuffStunsEntered;
                 bool cast = hud.CastSkillScripted(sid);
                 await until(() => live.DamagesSent > d0, 60 * 3);
@@ -2302,9 +2319,19 @@ public partial class LiveSession
                 int h2 = live.HitsSent;
                 bool stunned = live.OwnBuffList?.IsStunned ?? false;
                 await frames(270);      // past the skill's cooldown, inside the stun
-                int d3 = live.DamagesSent;
+                int k3 = live.CastsSent, kd3 = live.DamagesSent;
+                bool keyed = dik != 0 && hud.CastKeyPressScripted(dik);
+                await frames(30);
+                GD.Print($"live: combat {step}: the key 0x{dik:x} pressed while stunned (latched {live.OwnBuffList?.IsStunned ?? false}, " +
+                    $"state {live.Me.State}): {(keyed ? "gave a skill" : "read nothing")}, skill state {(hud.OwnSkillStateRunsScripted ? "entered" : "not entered")}, " +
+                    $"casts sent {live.CastsSent - k3}, 1/0 {live.DamagesSent - kd3}");
+                int d3 = live.DamagesSent, c3 = live.CastsSent;
                 bool again = hud.CastSkillScripted(sid);
-                await frames(120);
+                await frames(2);
+                bool clickState = hud.OwnSkillStateRunsScripted;
+                await frames(118);
+                GD.Print($"live: combat {step}: the slot click with no key while stunned: {(again ? "cast" : "refused")}, skill state " +
+                    $"{(clickState ? "entered" : "not entered")}, casts sent {live.CastsSent - c3}, state now {live.Me.State}");
                 GD.Print($"live: combat {step}: {(cast ? "cast" : "refused")}, 1/0 sent {d3 - d0}, 1/1 sent {h1 - h0} before the stun, " +
                     $"{h2 - h1} before it was seen, {live.HitsSent - h2} while stunned (stun sent {sent}, entered {live.BuffStunsEntered > stuns0}, " +
                     $"latched {stunned}); the swing while stunned {(again ? "cast" : "refused")}, its 1/0 {live.DamagesSent - d3}");

@@ -326,6 +326,15 @@ public partial class HudScene
     /// null when the key gives no skill, false when its quick slot item refused, true when it went to the request.</summary>
     public bool? CastKeyScripted(int dik) => CastKey(dik);
 
+    /// <summary>A press of the DIK key <paramref name="dik"/> as an input event through the cast keys' read
+    /// (<see cref="CastKeys"/>, with its gate <see cref="Ms2.Ui.InputBlock.OwnKeysBlocked"/>): true when the key gave a skill.
+    /// False for a key with no Godot key.</summary>
+    public bool CastKeyPressScripted(int dik) =>
+        GodotKeyOfDik(dik) is { } g && CastKeys(new InputEventKey { Pressed = true, PhysicalKeycode = g });
+
+    /// <summary>The own skill state runs (<see cref="OwnSkillStateRuns"/>).</summary>
+    public bool OwnSkillStateRunsScripted => OwnSkillStateRuns();
+
     /// <summary>The click on quick slot <paramref name="slot"/> (SkillSlot::vfunc_13, MainPlayerInfoController.UseSlot): a key
     /// bound slot presses its key, else the slot's skill goes to the request. False without the bar.</summary>
     public bool QuickSlotClickScripted(int slot)
