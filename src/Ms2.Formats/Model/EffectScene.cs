@@ -37,6 +37,9 @@ public sealed class EffectNode
     public bool Billboard;
     public int BillboardMode = -1;               // an NiBillboardNode's face mode (BillboardFace.ModeOf), -1 for other nodes
     public bool Culled;                          // NiAVObject APP_CULLED flag
+    /// <summary>The node's "Eff_LOD=n" user property (CNifEffect::FUN_14154cf20), 0 for none: the node is culled once the effect's
+    /// step is below n (<see cref="World.EffectLod.Culls"/>). Read once when the scene is loaded.</summary>
+    public int Lod;
     /// <summary>An NiVisController on the node: at each update the node is culled where the track is false
     /// (SetAppCulled(!bValue), NiVisController::Update, NiVisController.cpp:42-61); a culled node hides its subtree.</summary>
     public BoolTrack Vis; public TimeCtl VisCtl;
@@ -803,6 +806,8 @@ public sealed class EffectScene
     /// system (an NiMesh kind) is passed over; the masters of a mesh-particle system hang under no node, so it never meets
     /// them. The swoosh takes this mesh's properties (swoosheffectparam.cpp:353-366).</summary>
     public ModelMesh WalkedMesh;
+    /// <summary>A node has an "Eff_LOD=n" tag (<see cref="EffectNode.Lod"/>), read once at load.</summary>
+    public bool AnyLod;
 
     static Xform XformOf(NifStruct b)
     {
@@ -992,8 +997,10 @@ public sealed class EffectScene
                 Block = i, Name = n.Name(i), Local = XformOf(B[i]), Billboard = B[i].Type == "NiBillboardNode",
                 BillboardMode = B[i].Type == "NiBillboardNode" ? BillboardFace.ModeOf(B[i].IntOr("Billboard Mode", BillboardFace.RotateAboutUp)) : -1,
                 Culled = (B[i].IntOr("Flags", 0) & 1) != 0,
+                Lod = ModelData.EffLod(n, i),
             });
         }
+        sc.AnyLod = sc.Nodes.Exists(nd => nd.Lod > 0);
         foreach (var nd in sc.Nodes) nd.Parent = parent.TryGetValue(nd.Block, out var p) && sc.NodeOfBlock.TryGetValue(p, out var pn) ? pn : -1;
 
         var model = ModelData.Load(n, keepCulledSubtrees: true, keepMasterParticles: true);   // the nodes carry their own culling (EffectNode.Culled); ReadMasters marks the masters

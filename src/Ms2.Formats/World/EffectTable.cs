@@ -41,6 +41,9 @@ public sealed class EffectPart
     /// (effectservice.cpp:318-345), CNifEffect::vfunc_3 (nifeffectparam.cpp:763) and EffectSkipMgr::ShouldSkipByView make no
     /// view test for the part.</summary>
     public bool OffSkip;
+    /// <summary>lodSkipLevel (CEffectParam::vfunc_1, effectservice.cpp:644, m_nLodSkipLevel): a nif part with a level above the
+    /// effect step is not made (CNifEffect::vfunc_3, nifeffectparam.cpp:768-771; <see cref="EffectLod.PartSkipped"/>). 0 for none.</summary>
+    public int LodSkipLevel;
     /// <summary>soundEvent forceHearDistance (CSoundEventEffectParam::vfunc_1, soundeventmgr.cpp:297): when not 0, the view
     /// distance CreateEffect tests a monster's or a boss's sound against (effectservice.cpp:301-306), in place of the
     /// effectOption sound row's.</summary>
@@ -224,6 +227,7 @@ public sealed class EffectTable
             p.OnlyCasterMyPC = B((string)e.Attribute("onlyCasterMyPC"), false);
             p.OnlyTargetMyPC = B((string)e.Attribute("onlyTargetMyPC"), false);
             p.OffSkip = B((string)e.Attribute("offSkip"), false);
+            p.LodSkipLevel = I((string)e.Attribute("lodSkipLevel"), 0);
             if (string.Equals(p.Type, "soundEvent", StringComparison.Ordinal)) p.ForceHearDistance = F((string)e.Attribute("forceHearDistance"), 0f);
             if (string.Equals(p.Type, "soundEvent", StringComparison.Ordinal)) p.DoNotStop = B((string)e.Attribute("doNotStop"), false);
             if (string.Equals(p.Type, "soundEvent", StringComparison.Ordinal)) p.CooltimeId = I((string)e.Attribute("cooltimeID"), 0);

@@ -1,0 +1,188 @@
+using System.Xml.Linq;
+using Ms2.Formats.Model;
+using Ms2.Formats.Nif;
+using Ms2.Formats.Pack;
+using Ms2.Formats.Text;
+using Ms2.Formats.World;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>
+/// The effect level of detail (<see cref="EffectLod"/>): the Graphics option's effect step, the "Eff_LOD=n" user property that
+/// CNifEffect::FUN_14154cf20 (nifeffectparam.cpp:1231-1257) culls by, and the xml part attribute lodSkipLevel.
+/// </summary>
+public class EffectLodTests
+{
+    const string Archive = "Resource/Model/Effect";
+
+    [TestCase(null, 0)]
+    [TestCase("", 0)]
+    [TestCase("Eff_LOD=3", 3)]
+    [TestCase("Eff_LOD=2\r\nOther=5", 2)]
+    [TestCase("Other=1\r\nEff_LOD=1", 1)]
+    [TestCase("Eff_LOD= 2", 2)]
+    [TestCase("Eff_LOD=x", 0)]
+    [TestCase("eff_lod=3", 0)]
+    [TestCase("Eff_LOD=-1", -1)]
+    [TestCase("Eff_LOD=12", 12)]
+    public void TheTagIsReadWithFindAndAtoi(string text, int lod) => Assert.That(EffectLod.Parse(text), Is.EqualTo(lod));
+
+    [Test]
+    public void AnObjectIsCulledWhenTheStepIsBelowItsTag()
+    {
+        // tag 3: hidden at steps 1 and 2, drawn at 3; tag 2: hidden at 1; tag 1 and no tag: always drawn
+        foreach (var (lod, level, culled) in new[]
+        {
+            (3, 1, true), (3, 2, true), (3, 3, false),
+            (2, 1, true), (2, 2, false), (2, 3, false),
+            (1, 1, false), (1, 2, false), (1, 3, false),
+            (0, 1, false), (0, 3, false), (-1, 1, false),
+        })
+            Assert.That(EffectLod.Culls(lod, level), Is.EqualTo(culled), $"tag {lod} at step {level}");
+    }
+
+    [Test]
+    public void APartAboveTheStepIsNotMade()
+    {
+        Assert.That(EffectLod.PartSkipped(0, 1), Is.False);
+        Assert.That(EffectLod.PartSkipped(2, 1), Is.True);
+        Assert.That(EffectLod.PartSkipped(2, 2), Is.False);
+        Assert.That(EffectLod.PartSkipped(3, 2), Is.True);
+        Assert.That(EffectLod.PartSkipped(3, 3), Is.False);
+    }
+
+    [Test]
+    public void TheStepIsClampedToOneThroughThree()
+    {
+        int was = EffectLod.Step;
+        try
+        {
+            EffectLod.Set(0); Assert.That(EffectLod.Step, Is.EqualTo(1));
+            EffectLod.Set(9); Assert.That(EffectLod.Step, Is.EqualTo(3));
+            EffectLod.Set(2); Assert.That(EffectLod.Step, Is.EqualTo(2));
+            int changes = EffectLod.Changes;
+            EffectLod.Set(2);
+            Assert.That(EffectLod.Changes, Is.EqualTo(changes), "the same step is no change");
+            EffectLod.Set(1);
+            Assert.That(EffectLod.Changes, Is.EqualTo(changes + 1));
+        }
+        finally { EffectLod.Set(was); }
+    }
+
+    [Test]
+    public void ThePartAttributeIsRead()
+    {
+        var x = XDocument.Parse("<ms2><effect type=\"nif\" filePath=\"a.nif\" lodSkipLevel=\"2\"/><effect type=\"nif\" filePath=\"b.nif\"/></ms2>");
+        var parts = EffectTable.Parse(x).ToList();
+        Assert.That(parts.Select(p => p.LodSkipLevel), Is.EqualTo(new[] { 2, 0 }));
+    }
+
+    /// <summary>Per step: the nodes the walk culls (tag above the step, or an ancestor's), and the meshes and particle systems
+    /// under them.</summary>
+    static (int nodes, int meshes, int systems) Hidden(EffectScene sc, int step)
+    {
+        bool Out(int i)
+        {
+            for (; i >= 0 && i < sc.Nodes.Count; i = sc.Nodes[i].Parent)
+                if (EffectLod.Culls(sc.Nodes[i].Lod, step)) return true;
+            return false;
+        }
+        int n = 0, m = 0, s = 0;
+        for (int i = 0; i < sc.Nodes.Count; i++) if (Out(i)) n++;
+        foreach (var e in sc.Meshes) if (Out(e.Node)) m++;
+        foreach (var p in sc.Systems) if (Out(p.Node)) s++;
+        return (n, m, s);
+    }
+
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void EveryEffectNifBySheetTag(string env)
+    {
+        var dir = Environment.GetEnvironmentVariable(env);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        using var packs = new PackSet(dir);
+        var spec = new NifSpec(NifEnv.NifXml());
+        int loaded = 0, failed = 0, tagged = 0;
+        var values = new SortedDictionary<int, int>();
+        var hidden = new (int nodes, int meshes, int systems)[4];
+        var affected = new int[4];
+        var samples = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in packs.List(Archive).Where(e => e.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)))
+        {
+            EffectScene sc;
+            try { sc = EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, entry))); } catch (Exception) { failed++; continue; }
+            loaded++;
+            if (!sc.AnyLod) continue;
+            tagged++;
+            foreach (var nd in sc.Nodes) if (nd.Lod != 0) values[nd.Lod] = values.GetValueOrDefault(nd.Lod) + 1;
+            for (int step = 1; step <= 3; step++)
+            {
+                var h = Hidden(sc, step);
+                if (h.nodes > 0) affected[step]++;
+                hidden[step] = (hidden[step].nodes + h.nodes, hidden[step].meshes + h.meshes, hidden[step].systems + h.systems);
+            }
+            if (entry.Contains("spread", StringComparison.OrdinalIgnoreCase))
+                samples[entry] = string.Join(",", sc.Nodes.Where(nd => nd.Lod != 0).Select(nd => $"{nd.Name}={nd.Lod}"));
+        }
+        TestContext.Out.WriteLine($"{env}: {loaded} effect nifs loaded ({failed} not), {tagged} carry Eff_LOD");
+        TestContext.Out.WriteLine($"{env}:   tag values (nodes): {string.Join(", ", values.Select(v => $"{v.Key}x{v.Value}"))}");
+        for (int step = 1; step <= 3; step++)
+            TestContext.Out.WriteLine($"{env}:   step {step}: {affected[step]} nifs lose a part; nodes {hidden[step].nodes}, meshes {hidden[step].meshes}, particle systems {hidden[step].systems}");
+        foreach (var kv in samples) TestContext.Out.WriteLine($"{env}:   {kv.Key}: {kv.Value}");
+        Assert.That(affected[3], Is.EqualTo(0), "step 3 hides nothing: no tag is above 3");
+        // restore (the client data with our patch package) and GMS2 differ by a few hundred files, so each is pinned
+        var want = env == "MS2_DATA"
+            ? "10480 loaded, 2014 tagged; 1x4568 2x3478 3x4177; step 1: 1755 nifs 15892 nodes 6929 meshes 1563 systems; step 2: 1471 nifs 9125 nodes 3327 meshes 1306 systems"
+            : "10183 loaded, 2003 tagged; 1x4533 2x3456 3x4159; step 1: 1745 nifs 15810 nodes 6900 meshes 1555 systems; step 2: 1465 nifs 9091 nodes 3314 meshes 1301 systems";
+        string got = $"{loaded} loaded, {tagged} tagged; {string.Join(" ", values.Select(v => $"{v.Key}x{v.Value}"))}; "
+            + $"step 1: {affected[1]} nifs {hidden[1].nodes} nodes {hidden[1].meshes} meshes {hidden[1].systems} systems; "
+            + $"step 2: {affected[2]} nifs {hidden[2].nodes} nodes {hidden[2].meshes} meshes {hidden[2].systems} systems";
+        Assert.That(got, Is.EqualTo(want), $"{env}: the Eff_LOD census");
+    }
+
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void TheSpreadStarRingIsHiddenBelowStepThree(string env)
+    {
+        var dir = Environment.GetEnvironmentVariable(env);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        using var packs = new PackSet(dir);
+        var sc = EffectScene.Load(NifFile.Load(new NifSpec(NifEnv.NifXml()), packs.Read(Archive, "ch/skill/assassin/eff_assassin_spreadstar_cast_01_a.nif")));
+        var ring = sc.Nodes.Where(n => n.Name is "Plane102" or "Plane12").ToList();
+        Assert.That(ring, Is.Not.Empty);
+        Assert.That(ring.Select(n => n.Lod), Is.All.EqualTo(3));
+        Assert.That(Hidden(sc, 1).meshes, Is.GreaterThan(0), "step 1");
+        Assert.That(Hidden(sc, 2).meshes, Is.GreaterThan(0), "step 2");
+        Assert.That(Hidden(sc, 3), Is.EqualTo((0, 0, 0)), "step 3 draws every part");
+    }
+
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void EveryEffectXmlPartLodSkipLevel(string env)
+    {
+        var dir = Environment.GetEnvironmentVariable(env);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        using var packs = new PackSet(dir);
+        int xmls = 0, parts = 0, nifParts = 0;
+        var levels = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var entry in packs.List("Xml").Where(e => e.StartsWith("effect/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal)))
+        {
+            XDocument x;
+            try { x = PackXml.Parse(packs.Read("Xml", entry)); } catch (Exception) { continue; }
+            xmls++;
+            foreach (var p in EffectTable.Parse(x))
+            {
+                parts++;
+                bool nif = !string.IsNullOrEmpty(p.FilePath) && p.FilePath.EndsWith(".nif", StringComparison.OrdinalIgnoreCase);
+                if (nif) nifParts++;
+                if (p.LodSkipLevel == 0) continue;
+                string key = $"{(nif ? "nif" : p.Type)} level {p.LodSkipLevel}";
+                levels[key] = levels.GetValueOrDefault(key) + 1;
+            }
+        }
+        TestContext.Out.WriteLine($"{env}: {xmls} effect xmls, {parts} parts ({nifParts} nif); lodSkipLevel: {(levels.Count == 0 ? "none" : string.Join(", ", levels.Select(v => $"{v.Key} x{v.Value}")))}");
+        string want = env == "MS2_DATA" ? "14780 xmls, 35461 parts, 20495 nif; nif level 1 x6, nif level 2 x6, nif level 3 x6" : "14713 xmls, 34596 parts, 20099 nif; nif level 1 x6";
+        Assert.That($"{xmls} xmls, {parts} parts, {nifParts} nif; {string.Join(", ", levels.Select(v => $"{v.Key} x{v.Value}"))}", Is.EqualTo(want), $"{env}: lodSkipLevel census");
+    }
+}

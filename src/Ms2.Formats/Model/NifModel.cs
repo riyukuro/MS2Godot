@@ -1141,6 +1141,10 @@ public sealed class ModelData
     public static bool TaggedShimmer(NifFile nif, int block) =>
         UserProp(nif, block) is { } v && v.Contains("shimmer", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The block's "Eff_LOD=n" tag (CNifEffect::FUN_14154cf20, nifeffectparam.cpp:1243-1246; <see cref="World.EffectLod.Parse"/>),
+    /// 0 for none.</summary>
+    public static int EffLod(NifFile nif, int block) => World.EffectLod.Parse(UserProp(nif, block));
+
     /// <summary>The block's UserPropBuffer string, or null. NiObjectNET::GetExtraData returns the first entry of the name.</summary>
     static string UserProp(NifFile nif, int block)
     {
