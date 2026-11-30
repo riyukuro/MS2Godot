@@ -1568,7 +1568,7 @@ public sealed class NpcLayer
             else
             {
                 next = pos + i.Velocity * Ms2.Net.Replay.NpcTalkRange.WalkTime(dt, i.HeldForTalk);   // CNpc::vfunc_53 (@0x1410952f0): pos += m_posD40 * time
-                if (i.Step is { Active: true } step)
+                if (i.Step is { Active: true } step && i.RideOwner == 0)   // a riding npc is placed at its owner (RideStep)
                 {
                     // on the block's line, drawn over it where the line is under the field's ground (NpcStepGround)
                     next.Y -= i.Lifted;

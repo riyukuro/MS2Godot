@@ -312,6 +312,26 @@ public class NpcStepGroundTests
     }
 
     [Test]
+    public void ALongFrameDoesNotReadTheStretchItJumpsOver()
+    {
+        // a frame 2000 along the line after the last one (a stall): only the ground at the new point is read
+        var g = Stairs(10, 30f, 15f);
+        g.Tops.Add((1300f, 5000f, 150f));                          // the landing runs on
+        var step = new NpcStepGround();
+        var at = new Vector3(0, 0, 4);
+        var vel = new Vector3(100, 0, 5);
+        step.Begin(at, vel);
+        step.Lift(at + vel * 0.1f, g);
+        int read = step.Probes;
+        var p = at + vel * 20f;                                   // x 2000, z 104, over the landing at 150
+        Assert.That(step.Lift(p, g), Is.EqualTo(150f + NpcStepGround.Stand - p.Z).Within(1e-3f));
+        Assert.That(step.Probes - read, Is.LessThanOrEqualTo(8), "read the stretch jumped over");
+        // the next frames go on from there
+        var q = p + vel / 60f;
+        Assert.That(step.Lift(q, g), Is.EqualTo(150f + NpcStepGround.Stand - q.Z).Within(1e-3f));
+    }
+
+    [Test]
     public void FramesAllocateNothing()
     {
         var g = Stairs(400, 37.5f, 18.75f);

@@ -50,6 +50,9 @@ public sealed class NpcStepGround
     /// A rise ahead higher than this over the floor under the npc is a wall or a ledge face (a leap's line runs at it), not a
     /// step to stand on before the npc is over it.</summary>
     public const float MaxStep = 70f;
+    /// <summary>How far past the read stretch a frame's point may be before the profile restarts at the point (a long frame
+    /// after a stall, a block far along the same line): the stretch jumped over is not read.</summary>
+    public const float Skip = 4 * Spacing;
     /// <summary>The samples kept before the passed ones are dropped (a chord that runs on without blocks).</summary>
     public const int MaxPoints = 256;
 
@@ -104,6 +107,11 @@ public sealed class NpcStepGround
         float along = (p.X - origin.X) * dx + (p.Y - origin.Y) * dy;
         if (!float.IsFinite(along)) return 0f;
         if (along < 0f) along = 0f;
+        if (n > 0 && along - s[n - 1] > Skip)
+        {
+            origin += new Vector3(dx, dy, slope) * along;
+            n = 0; cursor = 0; along = 0f;
+        }
         float ahead = slope > 0f ? Lead : 0f;
         Cover(along + ahead, ground);
         if (along < s[0]) along = s[0];
