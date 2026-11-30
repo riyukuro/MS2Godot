@@ -566,4 +566,110 @@ public class CubeBuildValidatorTests
         }
         Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
     }
+
+    // ---- the craft's guide: FUN_1410ae380 and CreateGuide ----
+
+    sealed class Pc : ICubeCraftOwner
+    {
+        public ICubeCells Map;
+        public bool IsLocal { get; set; } = true;
+        public System.Numerics.Vector3 Point { get; set; }
+        public float RotZ { get; set; }
+        public float TargetYaw { get; set; }
+        public int StateId { get; set; } = 1;
+        public ICubeCells Cubes => Map;
+    }
+
+    // a pc standing on the floor at (1, 2) facing +x: the craft's cell is (2, 2, 1)
+    CubeCraftState GuideCraft(Pc pc, int craftMode, int itemId)
+    {
+        var s = new CubeCraftState { Owner = pc, BuildContext = c, Locks = c.Locks, ConstructionUnlockOnEnter = () => false };
+        pc.Map = map;
+        pc.Point = new System.Numerics.Vector3(150f, 300f, 160f);
+        pc.RotZ = 90f;
+        s.NewPc();
+        s.ModelAttached();
+        s.Set(2, craftMode, Item(itemId), dead: false);
+        return s;
+    }
+
+    [Test]
+    public void TheGuideLookFollowsTheCheck()
+    {
+        var s = GuideCraft(new Pc(), 0, Obj);
+        Assert.That(CubeCell.Of(s.Current.Cell), Is.EqualTo((2, 2, 1)));
+        Assert.That(s.Current.Check, Is.EqualTo(1));
+        Assert.That(s.Current.GuideAsset, Is.EqualTo(CubeGuideAsset.Build));
+        c.FieldIsHome = false;
+        c.NoServerChannel = true; // 6
+        var refused = GuideCraft(new Pc(), 0, Obj);
+        Assert.That(refused.Current.Check, Is.EqualTo(0));
+        Assert.That(refused.Current.GuideAsset, Is.EqualTo(CubeGuideAsset.Move));
+        // craft mode 2 (lift) is always 1, mode 1 is the inventory look, mode 3 has no guide
+        Assert.That(GuideCraft(new Pc(), 2, Obj).Current.GuideAsset, Is.EqualTo(CubeGuideAsset.Build));
+        Assert.That(GuideCraft(new Pc(), 1, Obj).Current.GuideAsset, Is.EqualTo(CubeGuideAsset.Inventory));
+        Assert.That(GuideCraft(new Pc(), 3, Obj).Current.GuideAsset, Is.EqualTo(CubeGuideAsset.None));
+        Assert.That(GuideCraft(new Pc { IsLocal = false }, 0, Obj).Current.GuideAsset, Is.EqualTo(CubeGuideAsset.None), "only the own pc's guide");
+    }
+
+    [Test]
+    public void AnUndecidedCheckKeepsTheLook()
+    {
+        var s = GuideCraft(new Pc(), 0, Unknown); // no item data: m_nCheck stays 1
+        Assert.That(s.Current.Check, Is.EqualTo(1));
+        Assert.That(s.Current.GuideAsset, Is.EqualTo(CubeGuideAsset.Build));
+        var none = new CubeCraftState { Owner = new Pc { Map = map, Point = new System.Numerics.Vector3(150f, 300f, 160f), RotZ = 90f } };
+        none.NewPc();
+        none.ModelAttached();
+        none.Set(2, 0, Item(Obj), dead: false);
+        Assert.That(none.Current.Check, Is.EqualTo(1), "no build context: the check is not decided");
+        // the lock rule open (the construction unlock unknown): a pass is undecided, a later refusal still refuses
+        var open = GuideCraft(new Pc(), 0, Obj);
+        open.ConstructionUnlockOnEnter = null;
+        open.Set(0, 0, null, dead: false);
+        open.Set(2, 0, Item(Obj), dead: false);
+        Assert.That(open.ConstructionUnlocked, Is.Null);
+        Assert.That(open.Current.Check, Is.EqualTo(1));
+        c.FieldIsHome = false;
+        c.NoServerChannel = true;
+        open.Update();
+        Assert.That(open.Current.Check, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void UpdateRebuildsTheGuideWhenTheCheckChanges()
+    {
+        var pc = new Pc();
+        var s = GuideCraft(pc, 0, Obj);
+        int builds = s.Current.GuideBuilds;
+        s.Update();
+        Assert.That(s.Current.GuideBuilds, Is.EqualTo(builds), "same check: no new guide");
+        c.FieldIsHome = false;
+        c.NoServerChannel = true;
+        s.Update();
+        Assert.That(s.Current.Check, Is.EqualTo(0));
+        Assert.That(s.Current.GuideAsset, Is.EqualTo(CubeGuideAsset.Move));
+        Assert.That(s.Current.GuideBuilds, Is.EqualTo(builds + 1));
+        c.FieldIsHome = true;
+        // the check reads the cell before the move (cubecraft_2.cpp:1568-1573): the cell outside the area is checked one
+        // update later
+        map.AddMapCube(CubeCell.Key(10, 2, 0), new CubeTraits { Kind = 1, Group = 1 });
+        pc.Point = new System.Numerics.Vector3(1350f, 300f, 160f); // in front: (10, 2, 1)
+        s.Update();
+        Assert.That(CubeCell.Of(s.Current.Cell), Is.EqualTo((10, 2, 1)));
+        Assert.That(s.Current.Check, Is.EqualTo(1), "the old cell (2, 2, 1) was checked");
+        s.Update();
+        Assert.That(s.Current.Check, Is.EqualTo(0), "0x2c at (10, 2, 1)");
+    }
+
+    [Test]
+    public void TheGuideFollowsTheCursorAtZeroBytesAFrame()
+    {
+        var pc = new Pc();
+        var s = GuideCraft(pc, 0, Obj);
+        for (int i = 0; i < 8; i++) { pc.RotZ = i % 4 * 90f; s.Update(); } // warm up
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++) { pc.RotZ = i % 4 * 90f; s.Update(); }
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+    }
 }

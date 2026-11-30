@@ -865,6 +865,34 @@ public partial class LiveSession
         Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId),
         Construction.IsIgnoredConstructionLock(accountId));
 
+    static readonly System.Func<int, Ms2.Ui.Items.ItemData> cubeItemDataOf = ItemDataOf;
+    static readonly System.Func<int, Ms2.Formats.World.ObjectData> cubeObjectDataOf = CubeObjectDataOf;
+    static Ms2.Formats.World.ObjectData CubeObjectDataOf(int objCode)
+    {
+        if (objCode == 0) return null;
+        try { return Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).ObjectDataOf(objCode); }
+        catch (System.Exception e) { GD.Print($"live: object data unavailable ({e.Message})"); return null; }
+    }
+
+    /// <summary>What CUGCBuildValidatorCli reads besides the craft (<see cref="Ms2.Ui.CubeCraftState.BuildContext"/>), refilled
+    /// each frame in the cube mode: the field's cube map, its data (the indoor mask, map type 3), the channel of the last
+    /// ServerEnter, the massive construction for the field and the own account, the housing state and the housing table. One
+    /// context is kept and its fields set, so the frame allocates nothing.</summary>
+    void FillCubeBuildContext()
+    {
+        var ctx = CubeCraft.BuildContext ??= new Ms2.Ui.CubeBuildContext { ItemDataOf = cubeItemDataOf, ObjectDataOf = cubeObjectDataOf };
+        ctx.AccountId = accountId;
+        ctx.Cubes = FieldCubeCells();
+        var field = CurrentFieldData();
+        ctx.HasField = field != null;
+        ctx.IndoorMask = field?.IndoorMask ?? 1;
+        ctx.FieldIsHome = field?.MapType == 3;
+        ctx.NoServerChannel = serverChannel == 0;
+        ctx.Massive = Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId);
+        ctx.Housing = Housing;
+        ctx.Table = CubeCraft.Locks?.Housing;
+    }
+
     bool? housingLevelFeature;
     /// <summary>MyPC::FUN_1415302e0's inputs: the housing and interior tables, the housing state, feature 0xdb and the own
     /// trophies, and the game event list's ignored construction lock ids. Null when the tables do not load

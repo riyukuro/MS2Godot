@@ -2490,6 +2490,7 @@ public partial class LiveSession : Node
         if (bindPending) TryBindPlayer();
         TickGameStart();   // WorldService::FUN_141bca240 (worldservice_1.cpp:817): OnGameStart once the own pc is in
         CubeCraft.Owner ??= cubeCraftOwner ??= new CubeCraftOwner(this);
+        if (CubeCraft.InCubeMode) FillCubeBuildContext();
         CubeCraft.Update();          // MyPC::vfunc_53 (mypc.cpp:2969-2970): the craft's Update while in cube mode
         Portals?.Tick((uint)game.Session.ServerTick);
         TickQuestAutoStart();   // CQuestManager::UpdateQuests (questmanager_2.cpp:694-696)

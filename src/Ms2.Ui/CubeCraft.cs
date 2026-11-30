@@ -5,6 +5,20 @@ using Ms2.Ui.Items;
 
 namespace Ms2.Ui;
 
+/// <summary>The guide asset Unk_PCCubeCraft::CreateGuide loads (cubecraft_2.cpp:430-442; the common resource strings,
+/// commonresource.cpp:142-144).</summary>
+public enum CubeGuideAsset : byte
+{
+    /// <summary>No guide (another owner, or a craft mode other than 0, 1 and 2).</summary>
+    None,
+    /// <summary>m_strCubeMarkEnable (+0x1e8, "cubeMarkEnable"): craft mode 0 or 2 with m_nCheck nonzero.</summary>
+    Build,
+    /// <summary>m_strCubeMarkDisable (+0x1f0, "cubeMarkDisable"): craft mode 0 or 2 with m_nCheck 0.</summary>
+    Move,
+    /// <summary>m_strCubeMarkEmpty (+0x1f8, "cubeMarkEmpty"): craft mode 1.</summary>
+    Inventory,
+}
+
 /// <summary>
 /// The local pc's cube mode and cube craft: PC::m_nCubeModeFFC, the craft object m_pCubeCraft (Unk_PCCubeCraft) and the
 /// craft held back until the pc's model is in the scene (m_n1000, m_spCube1008, m_n1018).
@@ -48,6 +62,16 @@ public sealed class CubeCraftState
         /// (no local test): the item's install model at half scale on the owner's Extra_Point01 node. True when that branch
         /// runs with an item (FUN_1410a9630 returns without m_spItem, :471); the host builds the model.</summary>
         public bool CarriesItemModel { get; internal set; }
+        /// <summary>m_nCheck (1 in the ctor, cubecraft_2.cpp:284): FUN_1410ae380's answer for the craft's cell (1 the item
+        /// may go there, 0 not), which picks the guide's look (<see cref="GuideAsset"/>). A check that cannot be decided
+        /// keeps the value (<see cref="CubeBuildValidator.Check"/>).</summary>
+        public int Check { get; internal set; } = 1;
+        /// <summary>The asset CreateGuide (@0x1410a92c0, :430-442) loads for the guide; <see cref="CubeGuideAsset.None"/>
+        /// without a guide.</summary>
+        public CubeGuideAsset GuideAsset { get; internal set; }
+        /// <summary>How many times CreateGuide made this craft's guide (the host reloads the guide model when it
+        /// changes).</summary>
+        public int GuideBuilds { get; internal set; }
         public Craft(int mode, CubeItemInfo item) { Mode = mode; Item = item; }
 
         /// <summary>SetGuideVisible (@0x1410aa380, cubecraft_2.cpp:658-665): nothing in craft mode 1, else sets
@@ -62,6 +86,11 @@ public sealed class CubeCraftState
 
     /// <summary>The craft's owner as it reads the local pc. Null while there is no pc to read.</summary>
     public ICubeCraftOwner Owner { get; set; }
+
+    /// <summary>What the build validator FUN_1410ae380 builds (CUGCBuildValidatorCli) reads besides the craft: the field,
+    /// the cube map, the tables and the housing state. The craft's mode, the pc, the lock and the construction unlock are
+    /// filled from this state at each check. Null: the check is not decided and m_nCheck keeps its value.</summary>
+    public CubeBuildContext BuildContext;
 
     /// <summary>m_nCubeModeFFC (GetCubeMode, pc.cpp:1842).</summary>
     public int CubeMode { get; private set; }
@@ -161,8 +190,7 @@ public sealed class CubeCraftState
     /// (FUN_1410b7ba0 with -200, :355-359, <see cref="GuideCell"/>), unset without a guide. RebuildGuides (:398) then makes the guide through
     /// CreateGuide (:421-464): only for the local owner and craft modes 0, 1 and 2, with the yaw FUN_1410aa6f0 gives it
     /// (:463). The second FUN_1410aa6f0 when a cube is in the cell (:375-381) gives the same yaw.
-    /// STILL-OPEN: CreateGuide's m_spItem-&gt;Clear() in craft mode 1 (:439); the build
-    /// validator FUN_1410ae380 (:398, CUGCBuildValidatorCli) that picks the guide asset in craft mode 0.
+    /// STILL-OPEN: CreateGuide's m_spItem-&gt;Clear() in craft mode 1 (:439).
     /// </summary>
     void Start(Craft c)
     {
@@ -177,15 +205,49 @@ public sealed class CubeCraftState
         RebuildGuides(c);
     }
 
-    /// <summary>Unk_PCCubeCraft::RebuildGuides (@0x1410a9cc0, cubecraft_2.cpp:398-531), as far as it is state: the guide
-    /// cube only for the local owner in craft modes 0, 1 and 2 (with its yaw), and the carried item model.</summary>
+    /// <summary>Unk_PCCubeCraft::RebuildGuides (@0x1410a9cc0, cubecraft_2.cpp:526-532), as far as it is state: the cell's
+    /// check (FUN_1410ae380), the guide cube (CreateGuide) and the carried item model.</summary>
     void RebuildGuides(Craft c)
+    {
+        CheckCell(c);
+        CreateGuide(c);
+        c.CarriesItemModel = CubeMode == 2 && c.Mode is 0 or 2 && c.Item != null;
+    }
+
+    /// <summary>Unk_PCCubeCraft::CreateGuide (@0x1410a92c0, cubecraft_2.cpp:421-464): the old guide goes; only for the local
+    /// owner, a guide in craft modes 0 and 2 with the build look (common resource cubeMarkEnable, +0x1e8) when m_nCheck is
+    /// nonzero, else the move look (cubeMarkDisable, +0x1f0); in craft mode 1 the inventory look (cubeMarkEmpty, +0x1f8);
+    /// no guide in another mode. The guide then takes the yaw FUN_1410aa6f0 gives it (:463).
+    /// STILL-OPEN: m_spItem-&gt;Clear() in craft mode 1 (:439).</summary>
+    void CreateGuide(Craft c)
     {
         var o = Owner;
         bool local = o != null && o.IsLocal;
-        c.HasGuide = local && c.Mode is 0 or 1 or 2;
-        if (c.HasGuide) c.GuideYaw = GuideYawOf(o.TargetYaw);
-        c.CarriesItemModel = CubeMode == 2 && c.Mode is 0 or 2 && c.Item != null;
+        c.GuideAsset = !local ? CubeGuideAsset.None : c.Mode switch
+        {
+            0 or 2 => c.Check != 0 ? CubeGuideAsset.Build : CubeGuideAsset.Move,
+            1 => CubeGuideAsset.Inventory,
+            _ => CubeGuideAsset.None,
+        };
+        c.HasGuide = c.GuideAsset != CubeGuideAsset.None;
+        if (!c.HasGuide) return;
+        c.GuideBuilds++;
+        c.GuideYaw = GuideYawOf(o.TargetYaw);
+    }
+
+    /// <summary>Unk_PCCubeCraft::FUN_1410ae380 (@0x1410ae380, cubecraft_2.cpp:1336-1404) on the craft's cell:
+    /// <see cref="CubeBuildValidator.Check"/> with <see cref="BuildContext"/>; an undecided check (no context, no item data,
+    /// an open rule) keeps m_nCheck. No allocation.</summary>
+    void CheckCell(Craft c)
+    {
+        var ctx = BuildContext;
+        if (ctx == null) return;
+        ctx.HasLocalPc = Owner != null;
+        ctx.HasCraft = true;
+        ctx.CraftMode = c.Mode;
+        ctx.ConstructionUnlocked = ConstructionUnlocked;
+        ctx.Locks = Locks;
+        if (CubeBuildValidator.Check(ctx, CubeCell.Of(c.Cell), c.Item) is { } check) c.Check = check;
     }
 
     /// <summary>ResponseCube mode 0 for the pc's craft (CSceneStateGame::OnResponseCube, scenestategame.cpp:9876): the pc's
@@ -312,9 +374,9 @@ public sealed class CubeCraftState
     /// that cell is not the craft's, the craft takes it and FUN_1410aa6f0 sets the guide's yaw again (:1579). No
     /// allocation.
     /// In cube mode 1 the cell is the construction guide's (:1557-1561, <see cref="GuideCell"/>), nothing without the guide.
-    /// STILL-OPEN: the build validator's check and the CreateGuide it
-    /// triggers (:1567-1573) in craft mode 0 (mode 2's check is always 1); the slide, the sound and the rotate tween
-    /// (visual).
+    /// Before the move the craft's current cell is checked again (FUN_1410ae380 on m_ptCell, :1568-1573) and a changed
+    /// m_nCheck makes the guide again (CreateGuide, the other look).
+    /// STILL-OPEN: the slide, the sound and the rotate tween (visual).
     /// </summary>
     public void Update()
     {
@@ -335,6 +397,9 @@ public sealed class CubeCraftState
             if (c.HoldsLift) front = FreeCell(front, o.Cubes);
             down = CubeCell.Position(front);
         }
+        int oldCheck = c.Check;
+        CheckCell(c);
+        if (oldCheck != c.Check) CreateGuide(c);
         if (down == c.Cell) return;
         c.Cell = down;
         c.GuideYaw = GuideYawOf(o.TargetYaw);
