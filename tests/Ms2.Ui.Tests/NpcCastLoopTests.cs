@@ -46,6 +46,22 @@ public class NpcCastLoopTests
         Assert.That(end, Is.EqualTo((1.0 + 0.4) / 2).Within(3 * Dt));
     }
 
+    [Test] public void ANextRoundTakesTheSpeedOfThatTime()
+    {
+        // stateskill.cpp:902: the loopend branch reads GetMotionSpeedScale again; the attack speed doubled since the entry
+        var l = new NpcCastLoop();
+        l.Begin(1, false, 0, 0f, 1f, 0.2f, 0.6f);
+        float to = -1f; double now = 0;
+        while (to < 0f && now < 2) { now += Dt; to = l.Step(now, (uint)(long)(now * 1000), 2f); }
+        Assert.That(to, Is.GreaterThanOrEqualTo(0.2f), "the next round");
+        Assert.That(l.Speed, Is.EqualTo(2f), "the new round plays at the speed read at its loopend");
+        Assert.That(l.Loop.LoopMs, Is.InRange(199u, 200u), "the loop's length at the new speed");
+        // no repeat left: the speed stays
+        double t2 = now;
+        while (now < t2 + 1) { now += Dt; l.Step(now, (uint)(long)(now * 1000), 4f); }
+        Assert.That(l.Speed, Is.EqualTo(2f), "a loopend without a repeat changes nothing");
+    }
+
     [Test] public void AChargingSkillLoopsTwentyTimesMoreForAnNpc()
     {
         var l = new NpcCastLoop();

@@ -2006,9 +2006,12 @@ public sealed class NpcLayer
     void CastLoopStep(Inst i)
     {
         if (i.CastEnded >= 0 || i.CastSeq < 0 || i.Sequence != i.CastSeq) return;
-        float to = i.CastLoop.Step(Now, (uint)(long)(Now * 1000.0));
+        // a next round reads GetMotionSpeedScale again (stateskill.cpp:902): the attack speed may have changed since the entry
+        float rate = i.Cast != null ? Ms2.Net.Replay.AttackSpeedRate.NpcMotion(i.AttackSpeed, i.Cast.SequenceSpeed, i.Cast.MoveType) : 0f;
+        float to = i.CastLoop.Step(Now, (uint)(long)(Now * 1000.0), rate);
         if (to < 0f) return;
-        float speed = Math.Max((float)i.Player.SpeedScale, 0.01f);   // the cast's play speed (m_fSpeed)
+        float speed = i.CastLoop.Speed;   // m_fSpeed
+        i.CastSpeed = speed;
         if (i.Player.CurrentAnimation != i.Playing) i.Player.Play(i.Playing, 0);
         i.Player.Seek(to, true);
         i.Player.SpeedScale = speed;

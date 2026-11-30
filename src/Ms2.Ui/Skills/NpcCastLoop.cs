@@ -46,17 +46,24 @@ public sealed class NpcCastLoop
     /// <summary>EndOfSequence returns while a repeat is left.</summary>
     public bool HoldsEnd => Loop.HoldsEnd;
 
+    /// <summary>The speed the sequence plays at now (m_fSpeed): the entry's, or the one the last next round took.</summary>
+    public float Speed => speed;
+
     /// <summary>
     /// The keys the sequence passes up to <paramref name="now"/>: the time the sequence is taken back to (a next round), else
-    /// -1. <paramref name="tickMs"/> is the clock in ms (GetTickCountMs2).
+    /// -1. <paramref name="tickMs"/> is the clock in ms (GetTickCountMs2). <paramref name="rateNow"/>, when above 0, is
+    /// GetMotionSpeedScale now: a next round takes it as m_fSpeed (the loopend branch reads it again, stateskill.cpp:902), both
+    /// for the loop's length and for the play from loopstart (:930); otherwise the speed stays.
     /// </summary>
-    public float Step(double now, uint tickMs)
+    public float Step(double now, uint tickMs, float rateNow = 0f)
     {
         if (loopStartKey < 0f && loopEndKey < 0f) return -1f;
         double pos = (now - start) * speed;
         if (loopStartKey >= 0f && thrown < loopStartKey && loopStartKey <= pos) Loop.OnLoopStart(loopStartKey, tickMs);
-        if (loopEndKey >= 0f && thrown < loopEndKey && loopEndKey <= pos && Loop.OnLoopEnd((float)now, loopEndKey, speed, tickMs))
+        float next = rateNow > 0f ? Math.Max(rateNow, 0.01f) : speed;
+        if (loopEndKey >= 0f && thrown < loopEndKey && loopEndKey <= pos && Loop.OnLoopEnd((float)now, loopEndKey, next, tickMs))
         {
+            speed = next;
             float target = Loop.LoopStart + Loop.ChargeTick * 0.001f;
             start = now - target / speed;
             thrown = FromStart;
