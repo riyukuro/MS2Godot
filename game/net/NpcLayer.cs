@@ -71,6 +71,7 @@ public sealed class NpcLayer
         public readonly Ms2.Ui.Skills.NpcSpawnState Spawn = new();   // StateSpawn (0x11): the hide, the spawn point's sequence, then idle
         public Func<string, float> SequenceLength;                   // GetAnimationDuration on this body, made on the first spawn
         public float RowAniSpeed = 1f, BuffA8 = 1f, BuffRatio = 1f;   // the row's anispeed; the buff list's scale multiplier (m_fScaleA8) and the eased scale ratio
+        public readonly Ms2.Ui.Skills.NpcRegenState Regen = new();   // StateRegen (0x17): the hide, Regen_A, the regen effect and line, then idle
         public float AniSpeed = 1f, TurnCap;      // the Run_ speed (the row's anispeed times ScaleRate) and rotationSpeed (the turn cap, degrees per second)
         public bool Placeholder, Dead;
         public bool QuestMasked;                  // m_nEB8: the field's quest mask table has a mask for the npc (CNpc init, :2106)
@@ -574,6 +575,7 @@ public sealed class NpcLayer
         i.Root.Name = RemovedName;                  // a new npc of the id takes its name
         i.RemovedAt = Now;
         leaving.Add(i);
+        if (LiveSession.LiveCheck) GD.Print($"live: npc {id} removed at {Now:0.000}, {(i.Fade != null ? "fading out" : "no fade")}");
     }
 
     static readonly StringName RemovedName = "RemovedNpc";
@@ -591,6 +593,7 @@ public sealed class NpcLayer
             var l = leaving[k];
             if (!Ms2.Net.Replay.NpcSpawnFade.Expired(l.RemovedAt, Now)) continue;
             leaving.RemoveAt(k);
+            if (LiveSession.LiveCheck) GD.Print($"live: npc {l.NpcId} body freed {Now - l.RemovedAt:0.000} s after its removal");
             if (GodotObject.IsInstanceValid(l.Root)) l.Root.QueueFree();
             break;
         }
@@ -989,6 +992,7 @@ public sealed class NpcLayer
         var seq = i.Model.Kfm.ByName(name);
         if (seq == null) return null;
         Play(i, seq.Id, i.CastSpeed, force);
+        if (LiveSession.LiveCheck) GD.Print($"live: npc {id} cast {name} at speed {i.CastSpeed:0.###} (attack speed {i.AttackSpeed}, sequenceSpeed {motion.SequenceSpeed}){(force ? ", from its start" : "")}");
         return i.Sequence == seq.Id ? i.Playing : null;
     }
 
@@ -1209,6 +1213,9 @@ public sealed class NpcLayer
 
     /// <summary>Whether the npc of the object id is dead (PCBase::IsDead, m_unk_15c); false when there is none.</summary>
     /// <summary>The id of the npc model's sequence of that name, -1 when the npc or the sequence is missing.</summary>
+    /// <summary>The sequence id the npc's body plays last (-1 when none or no npc of the id).</summary>
+    public int PlayingSequence(int id) => inst.TryGetValue(id, out var i) ? i.Sequence : -1;
+
     public int SequenceId(int id, string name) => inst.TryGetValue(id, out var i) ? i.Model?.Kfm.ByName(name)?.Id ?? -1 : -1;
 
     /// <summary>The id of the npc model's first sequence whose name <paramref name="pick"/> takes, -1 when there is none.</summary>
@@ -1501,6 +1508,7 @@ public sealed class NpcLayer
         bool stunned = BuffStunned(b.ObjectId);     // AdditionalCliList::FUN_1409709b0 (:953, :1025)
         var talk = SyncState(i, b.State, b.Serial, stunned);
         if (fresh && b.State == 0x11 && i.State == 0x11 && before != 0x11) EnterSpawn(i, b);
+        if (fresh && b.State == Ms2.Ui.Skills.NpcRegenState.State && i.State == b.State && before != b.State) EnterRegen(i, b.ObjectId);
         if (i.Dead) { i.Velocity = default; i.Eases = true; i.Step?.End(); return; }       // a dead body keeps its last frame
         i.Eases = false;
         i.HeldForTalk = false;
@@ -1660,15 +1668,80 @@ public sealed class NpcLayer
         {
             SpawnHidden(i, false);
             if (!string.IsNullOrEmpty(i.Spawn.Animation)) PlayNamed(i, i.Spawn.Animation, 1f, true);
-            // the npc data's regenEffect at the npc's place, no actor and object kind 0 (:114-127)
-            if (i.Root != null && table.Find(i.NpcId)?.RegenEffect is { Length: > 0 } regen)
-            {
-                EffectPlayed?.Invoke(i.NpcId, regen);
-                Combat?.PlayEffect(regen, i.Root.GlobalPosition, Basis.Identity, Ms2.Audio.SoundMusicEffectState.CasterSystem);
-            }
+            PlayRegenEffect(i);      // :114-127
         }
         if (step is Ms2.Ui.Skills.NpcSpawnState.Step.Idle or Ms2.Ui.Skills.NpcSpawnState.Step.ShowAndIdle) i.State = 1;
     }
+
+    /// <summary>
+    /// StateRegen::vfunc_4 (statemanager.cpp:949-982), entered by a block of the regen state with a new serial (the plain
+    /// change, :1028-1032, after the block's own sequence played): the shadow off (SetShadowVisible(false)); a body without
+    /// Regen_A goes to idle at once (vfunc_59(1)), its shadow left off as the client leaves it; else hide reason 9 for the delay
+    /// the object id draws. <see cref="Process"/> runs the state (<see cref="RegenStep"/>).
+    /// </summary>
+    void EnterRegen(Inst i, int objectId)
+    {
+        FieldShadows.SetShadowVisible(i.Root, false);
+        bool has = i.Model?.Kfm.ByName(Ms2.Ui.Skills.NpcRegenState.Sequence) != null;
+        if (i.Regen.Enter(objectId, has, Now * 1000.0) == Ms2.Ui.Skills.NpcRegenState.Entry.Idle) { i.State = 1; return; }
+        SetHideReason(i, Ms2.Ui.Skills.NpcRegenState.HideReason, true);
+        if (LiveSession.LiveCheck) GD.Print($"live: npc {objectId} regen state, hidden {i.Regen.Delay} ms");
+    }
+
+    /// <summary>
+    /// StateRegen::vfunc_9 (statemanager.cpp:1003-1048) for one frame, its EndOfSequence (:1052-1056) and vfunc_5 (:984-998)
+    /// once the npc left the state (a block of another state, a death): at the delay's end Regen_A plays forced at 1, hide
+    /// reason 9 goes, the npc data's regenEffect plays at the npc's place (no actor, object kind 0) and the npc says its line of
+    /// popup state 2 (<see cref="ScriptLine"/>); the "end" key of a REGEN sequence (the block's own play included, which may end
+    /// while the npc is still hidden) sends it to the idle state.
+    /// </summary>
+    void RegenStep(Inst i, float dt)
+    {
+        if (i.State != Ms2.Ui.Skills.NpcRegenState.State) { RegenLeft(i); return; }
+        if (i.Regen.Update(Now * 1000.0) == Ms2.Ui.Skills.NpcRegenState.Step.Show)
+        {
+            PlayNamed(i, Ms2.Ui.Skills.NpcRegenState.Sequence, 1f, true);
+            SetHideReason(i, Ms2.Ui.Skills.NpcRegenState.HideReason, false);
+            PlayRegenEffect(i);      // :1016-1025
+            ScriptLine?.Invoke(i.Regen.ObjectId, Ms2.Ui.Skills.NpcRegenState.LineKind);
+            RegenShows++;
+            if (LiveSession.LiveCheck) GD.Print($"live: npc {i.Regen.ObjectId} regen shown at {Now:0.000}, Regen_A, effect {table.Find(i.NpcId)?.RegenEffect ?? "none"}");
+            return;
+        }
+        if (!i.SeqEnd.Thrown(Now - dt, Now) || i.Model == null) return;
+        if (Ms2.Ui.Skills.NpcRegenState.EndsState(i.Model.Kfm.ById(i.Sequence)?.Name, RegenNames()))
+        {
+            i.State = 1; RegenLeft(i);
+            if (LiveSession.LiveCheck) GD.Print($"live: npc {i.Regen.ObjectId} regen over at {Now:0.000}");
+        }
+    }
+
+    /// <summary>The npc data's regenEffect (NpcDataCli m_strRegenEffect) inserted at the npc's place with an identity rotation, no
+    /// actor and object kind 0: StateSpawn's show (statespawn.cpp:114-127) and StateRegen's (statemanager.cpp:1016-1025).</summary>
+    void PlayRegenEffect(Inst i)
+    {
+        if (i.Root == null || table.Find(i.NpcId)?.RegenEffect is not { Length: > 0 } regen) return;
+        EffectPlayed?.Invoke(i.NpcId, regen);
+        Combat?.PlayEffect(regen, i.Root.GlobalPosition, Basis.Identity, Ms2.Audio.SoundMusicEffectState.CasterSystem);
+    }
+
+    /// <summary>StateRegen::vfunc_5: RemoveHideReason(9).</summary>
+    void RegenLeft(Inst i)
+    {
+        i.Regen.Leave();
+        SetHideReason(i, Ms2.Ui.Skills.NpcRegenState.HideReason, false);
+    }
+
+    /// <summary>The REGEN action's names in group 0 of table/pcactiondata.xml (FUN_14166de90(0x2c)'s list for an npc).</summary>
+    string[] RegenNames()
+    {
+        return Actions().TryGetValue(Movement.ActionAnims.TypeName(Ms2.Ui.Skills.NpcRegenState.RegenAction) ?? "", out var names) ? names : Array.Empty<string>();
+    }
+
+    /// <summary>FUN_1410943b0(npc, kind): the npc's script line (<see cref="World.NpcEmoticons.ScriptLine"/>), by object id.</summary>
+    public Action<int, int> ScriptLine = (id, kind) => World.NpcEmoticons.Live?.ScriptLine(id, kind);
+    /// <summary>The regen shows (StateRegen's delay over), for the checks.</summary>
+    public int RegenShows { get; private set; }
 
     /// <summary>PlayAnimation by name (PCBase::PlayAnimation): nothing when the body has no such sequence; without
     /// <paramref name="force"/> nothing when it is the sequence playing.</summary>
@@ -2108,6 +2181,7 @@ public sealed class NpcLayer
                 else if (i.StunPaused) StunShow(i);        // StateStun::vfunc_5 (statestun.cpp:116-120): left for another state
             }
             if (i.Spawn.Active) SpawnStep(i, dt);
+            if (i.Regen.Active) RegenStep(i, dt);
             // the CNpc update's shake (:2419-2424): the drawn point is the npc's own plus the offset, each frame anew
             if (i.Vibrate.Active)
             {

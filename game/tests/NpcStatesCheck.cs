@@ -12,7 +12,10 @@ namespace Ms2Godot.Tests;
 ///   0.25 s, down at 0.5 s), the state ends by itself at the later of the sequence's end and the push plus the stay, and the
 ///   next block places the npc's own height again; a down hit plays Damg_C at the end, then idles;
 /// - the spawn and removal fades (spawnAlphaAnimation): 0 to 1 over 0.5 s at the add, 1 to 0 at the removal and the body freed
-///   past 0.5 s; a row with 0 neither fades, its removed body kept 0.5 s.
+///   past 0.5 s; a row with 0 neither fades, its removed body kept 0.5 s;
+/// - StateRegen (0x17, statemanager.cpp:949-1056): a regen block hides the npc (reason 9) for its object id's delay, then
+///   Regen_A plays, the row's regenEffect plays and the popup state 2 line is asked for, and Regen_A's end goes to idle; a body
+///   without Regen_A idles at once; a dead npc does not take the block (its state stays 0xc).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class NpcStatesCheck : Node3D
@@ -46,6 +49,8 @@ public partial class NpcStatesCheck : Node3D
         Check(npcId != 0, "no npc with Damg_A and Damg_C");
         if (npcId != 0) HitState(npcs, obj, npcId, Check, lift);
         if (npcId != 0) Fades(npcs, table, kfms, npcId, Check);
+        Regen(npcs, packs, table, kfms, Check);
+        if (npcId != 0) Cost(npcs, npcId);
 
         foreach (var f in fails) GD.PrintErr($"npc states: {f}");
         GD.Print(fails.Count == 0 ? "npc states: OK" : $"npc states: {fails.Count} failed");
@@ -116,6 +121,107 @@ public partial class NpcStatesCheck : Node3D
         Run(npcs, 0.3f);
         Check(npcs.Leaving == 0 && root.IsQueuedForDeletion(), $"npc {still}: the removed body was not freed past 0.5 s");
         GD.Print($"npc states: fades on npc {npcId}, none on npc {still}");
+    }
+
+    /// <summary>StateRegen on the first row by id with Regen_A and a regenEffect, on one without Regen_A, and on a dead npc.</summary>
+    static void Regen(NpcLayer npcs, PackSet packs, Ms2.Formats.World.NpcTable table, System.Collections.Generic.Dictionary<string, string> kfms,
+        System.Action<bool, string> Check)
+    {
+        const int obj = 3;
+        int withA = 0, withoutA = 0;
+        foreach (var row in System.Linq.Enumerable.OrderBy(table.Rows, r => r.Id))
+        {
+            if (row.Kfm == null || !kfms.TryGetValue(row.Kfm.ToLowerInvariant(), out var entry)) continue;
+            if (withA != 0 && withoutA != 0) break;
+            var kfm = Ms2.Formats.Model.KfmFile.Load(packs.Read(NpcLayer.NpcArchive, entry));
+            bool has = kfm.ByName("Regen_A") != null;
+            if (has && withA == 0 && !string.IsNullOrEmpty(row.RegenEffect)) withA = row.Id;
+            else if (!has && withoutA == 0 && kfm.ByName("Idle_A") != null) withoutA = row.Id;
+        }
+        Check(withA != 0 && withoutA != 0, $"no npc rows with and without Regen_A ({withA}, {withoutA})");
+        if (withA == 0 || withoutA == 0) return;
+        var lines = new System.Collections.Generic.List<(int id, int kind)>();
+        var effects = new System.Collections.Generic.List<string>();
+        npcs.ScriptLine = (id, kind) => lines.Add((id, kind));
+        var effectPlayed = npcs.EffectPlayed;
+        npcs.EffectPlayed = (n, e) => effects.Add(e);
+        NpcSync Block(ushort serial, byte state, short seq) =>
+            new NpcSync { ObjectId = obj, Position = new Vector3S(0, 0, 0), State = state, Serial = serial, Sequence = seq, AnimSpeed = 1 };
+
+        npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = obj, NpcId = withA }));
+        Run(npcs, 0.6f);
+        short regenA = (short)npcs.SequenceId(obj, "Regen_A");
+        int delay = Ms2.Ui.Skills.NpcSpawnState.DelayMs(obj);
+        int shows = npcs.RegenShows;
+        npcs.Move(new NpcMovedEvent(0, Block(10, 0x17, regenA)));
+        Check(npcs.StateOf(obj) == 0x17 && npcs.IsHidden(obj), $"npc {withA}: a regen block left state {npcs.StateOf(obj)}, hidden {npcs.IsHidden(obj)}");
+        Run(npcs, delay / 1000f - 0.03f);
+        Check(npcs.IsHidden(obj) && lines.Count == 0 && effects.Count == 0, $"npc {withA}: shown before the {delay} ms delay");
+        Run(npcs, 0.05f);
+        Check(!npcs.IsHidden(obj) && npcs.RegenShows == shows + 1, $"npc {withA}: not shown after the {delay} ms delay");
+        Check(npcs.PlayingSequence(obj) == regenA, $"npc {withA}: plays {npcs.PlayingSequence(obj)}, not Regen_A {regenA}");
+        Check(effects.Count == 1 && effects[0] == table.Find(withA).RegenEffect, $"npc {withA}: regen effects [{string.Join(", ", effects)}]");
+        Check(lines.Count == 1 && lines[0] == (obj, 2), $"npc {withA}: lines [{string.Join(", ", lines)}], not one of kind 2");
+        // the same serial again changes nothing; Regen_A's end key idles
+        npcs.Move(new NpcMovedEvent(0, Block(10, 0x17, regenA)));
+        float t = 0;
+        while (npcs.StateOf(obj) == 0x17 && t < 10f) { npcs.Process(Dt); t += Dt; }
+        Check(npcs.StateOf(obj) == 1 && !npcs.IsHidden(obj) && lines.Count == 1, $"npc {withA}: state {npcs.StateOf(obj)} {t:0.00} s after the show");
+        GD.Print($"npc states: regen on npc {withA}: hidden {delay} ms, Regen_A then idle after {t:0.00} s, effect {(effects.Count > 0 ? effects[0] : "none")}");
+        npcs.Remove(obj, false);
+        Run(npcs, 0.6f);
+
+        // no Regen_A: idle at once, never hidden
+        npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = obj, NpcId = withoutA }));
+        npcs.Move(new NpcMovedEvent(0, Block(11, 0x17, -1)));
+        Check(npcs.StateOf(obj) == 1 && !npcs.IsHidden(obj), $"npc {withoutA}: no Regen_A but state {npcs.StateOf(obj)}, hidden {npcs.IsHidden(obj)}");
+        Run(npcs, 0.5f);
+        Check(lines.Count == 1 && effects.Count == 1, $"npc {withoutA}: lines {lines.Count}, effects {effects.Count} after a body without Regen_A, not 1 and 1");
+
+        // a dead npc: the block does not enter (IsDead)
+        npcs.Die(obj, false);
+        npcs.Move(new NpcMovedEvent(0, Block(12, 0x17, -1)));
+        Check(npcs.StateOf(obj) == 0xc && !npcs.IsHidden(obj), $"npc {withoutA}: dead, a regen block left state {npcs.StateOf(obj)}");
+        npcs.Remove(obj, true);
+        Run(npcs, 0.6f);
+        npcs.EffectPlayed = effectPlayed;
+        GD.Print($"npc states: no regen on npc {withoutA} (no Regen_A) nor on a dead npc");
+    }
+
+    /// <summary>
+    /// The per-frame cost of the hit timeline and the fade, on 40 npcs of <paramref name="npcId"/>: NpcLayer.Process's µs and
+    /// main-thread bytes per frame while they idle, while they are in the hit state (a lifting hit every 0.6 s), and while they
+    /// fade in after their add. Printed for the report; no limit is checked here (the step classes' guard is a unit test).
+    /// </summary>
+    static void Cost(NpcLayer npcs, int npcId)
+    {
+        const int n = 40, first = 100, frames = 120;
+        (double us, double bytes) Window()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            long b0 = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int f = 0; f < frames; f++) npcs.Process(Dt);
+            return (sw.Elapsed.TotalMilliseconds * 1000.0 / frames, (System.GC.GetAllocatedBytesForCurrentThread() - b0) / (double)frames);
+        }
+        for (int k = 0; k < n; k++) npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = first + k, NpcId = npcId }));
+        var fade = Window();                  // the first 0.5 s: the spawn fades run
+        Run(npcs, 1f);
+        var idle = Window();
+        short damg = (short)npcs.SequenceId(first, "Damg_A");
+        ushort serial = 100;
+        double us = 0, bytes = 0;
+        for (int round = 0; round < 4; round++)
+        {
+            serial++;
+            for (int k = 0; k < n; k++) npcs.Move(new NpcMovedEvent(0, Hit(first + k, serial, damg, 0.1f, 0.5f, 100f, false)));
+            var w = Window();
+            us += w.us / 4; bytes += w.bytes / 4;
+        }
+        for (int k = 0; k < n; k++) npcs.Remove(first + k, false);
+        var leave = Window();
+        Run(npcs, 0.6f);
+        GD.Print($"npc states: cost of {n} npcs per frame: idle {idle.us:0} us {idle.bytes:0} B, hit {us:0} us {bytes:0} B, " +
+            $"spawn fade {fade.us:0} us {fade.bytes:0} B, removal fade {leave.us:0} us {leave.bytes:0} B");
     }
 
     static NpcSync Hit(int obj, ushort serial, short seq, float delay, float push, float lift, bool down, short z = 0)

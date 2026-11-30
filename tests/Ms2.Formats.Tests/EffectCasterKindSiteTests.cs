@@ -97,7 +97,7 @@ public class EffectCasterKindSiteTests
             "6 for a boss, else 5 (CNpc::FUN_141098fb0)"),
         new("net/NpcLayer.cs", "FieldAudio.Instance?.PlayHitSound(material,", "relation", "the attacker's relation (NpcLayer.PlayHitSound)"),
         new("net/NpcLayer.cs", "Combat?.PlayEffect(regen, i.Root.GlobalPosition,", "CasterSystem",
-            "0: the npc data's regenEffect, inserted at the npc's place with no actor (StateSpawn, statespawn.cpp:114-127)"),
+            "0: the npc data's regenEffect, inserted at the npc's place with no actor (StateSpawn, statespawn.cpp:114-127; StateRegen, statemanager.cpp:1016-1025)"),
         // buffs' motion effects: the owner's node, the caster's kind
         new("net/RemoteLayer.Buffs.cs", "int h = layer.SpawnKeptEffect(effect, actor, KindOf(casterId), noCull: true, ownerHidden: ownerHidden)", "KindOf(casterId)",
             "the caster's GetObjectKind (WorldService::FUN_141bd19d0, 0 for no object): a buff's keep or overlap keep effect kept on its owner, m_b30 set (AdditionalCli::Update, additionalcli_1.cpp:347, :403)"),

@@ -154,4 +154,44 @@ public class NpcMonologueTests
         Assert.That(npc.Elapsed, Is.EqualTo(0));
         Assert.That(balloons.Entities.Count, Is.EqualTo(0));
     }
+
+    [Test]
+    [GameData]
+    public void AStatesLineShowsThePopupStatesPickAndItsVoiceThenResetsTheTimer()
+    {
+        var balloons = new ChatBalloonController { ProgressiveLoading = false };
+        Load(balloons);
+        // the first npc whose popup state 2 monologue has a text (StateRegen's line, FUN_1410943b0(npc, 2))
+        var npcs = NpcTable.For(packs);
+        NpcScriptTable.Script line = null;
+        int npcId = 0;
+        foreach (var row in npcs.Rows)
+        {
+            var list = scripts.Monologues(row.Id);
+            line = list?.FirstOrDefault(x => x.PopupState == 2 && x.PopupProp > 0 && x.Contents.Count > 0 && !string.IsNullOrEmpty(x.Contents[0].Text));
+            if (line != null) { npcId = row.Id; break; }
+        }
+        Assert.That(line, Is.Not.Null, "a popup state 2 monologue");
+        var voices = new List<string>();
+        var m = new NpcMonologue(balloons, scripts)
+        {
+            Rand = Seq(0, (uint)scripts.Monologues(npcId).Where(x => x.PopupState == 2).TakeWhile(x => x != line).Sum(x => x.PopupProp), 0),
+            TalkingObjectId = () => 7,          // the npc in talk still says it: the line has no talk test
+            Resolve = t => scripts.Resolve(t, "P"),
+            PlayVoice = (_, v) => voices.Add(v),
+        };
+        var npc = new NpcMonologue.Npc { ObjectId = 7, NpcId = npcId, Balloon = new ChatBalloonController.Actor { ObjectId = 7, IsNpc = true }, Elapsed = 1234 };
+        m.Line(npc, 2);
+        var e = balloons.NpcBalloon(npc.Balloon);
+        Assert.That(e.Active, Is.True);
+        Assert.That(e.Text, Is.EqualTo(scripts.Resolve(line.Contents[0].Text, "P")));
+        Assert.That(voices, Is.EqualTo(string.IsNullOrEmpty(line.Contents[0].VoiceId) ? Array.Empty<string>() : new[] { line.Contents[0].VoiceId }));
+        Assert.That(npc.Elapsed, Is.EqualTo(0), "ResetMonologueTimer");
+        // an npc without a line of the kind: no balloon, the timer still resets
+        balloons.Stop(e);
+        npc.Elapsed = 99;
+        m.Line(npc, 77);
+        Assert.That(e.Active, Is.False);
+        Assert.That(npc.Elapsed, Is.EqualTo(0));
+    }
 }

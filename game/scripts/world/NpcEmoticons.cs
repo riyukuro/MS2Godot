@@ -321,6 +321,19 @@ public sealed partial class NpcEmoticons : CanvasLayer
         return pcs.TryGetValue(objectId, out var pc) ? balloons.PcBalloon(pc.Balloon) : null;
     }
 
+    /// <summary>FUN_1410943b0 on the npc whose FieldAddNpc object id this is (<see cref="NpcMonologue.Line"/>, StateRegen's line,
+    /// statemanager.cpp:1026-1039); nothing when it is not on the field or has no monologue state.</summary>
+    public void ScriptLine(int objectId, int kind)
+    {
+        if (monologue == null) return;
+        foreach (var kv in npcs)
+            if (kv.Key.ObjectId == objectId)
+            {
+                if (kv.Value.Monologue != null) monologue.Line(kv.Value.Monologue, kind);
+                return;
+            }
+    }
+
     /// <summary>UICutSceneCinematic::UpdateBalloons (uicutscenecinematic.cpp, FUN_141908750): the actor of a balloon group is
     /// on the field with a balloon to show it in.</summary>
     public bool ObjectBalloonReady(int objectId) => ObjectBalloon(objectId) != null;

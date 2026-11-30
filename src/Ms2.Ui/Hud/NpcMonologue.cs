@@ -119,6 +119,24 @@ public sealed class NpcMonologue
         if (talking == 0 && !string.IsNullOrEmpty(content.VoiceId)) PlayVoice(n, content.VoiceId);
     }
 
+    /// <summary>
+    /// FUN_1410943b0 (@0x1410943b0, npcactorandvibrate.cpp:1392-1410), the line a state shows (StateRegen's popup state 2):
+    /// the <paramref name="kind"/> pick (FUN_140856fa0) of the npc's monologues; its first content's text, when not empty, in
+    /// the balloon (ShowChatBalloon) and its voice at the npc (PlayVoiceAt, whatever the talk); then the monologue timer
+    /// resets, picked or not. STILL-OPEN: a maid's reserved words (vfunc_128, FUN_1416fb400) are not filled in.
+    /// </summary>
+    public void Line(Npc n, int kind)
+    {
+        var script = scripts?.PickMonologue(n.NpcId, kind, Rand);
+        if (script != null && script.Contents.Count > 0)
+        {
+            var content = script.Contents[0];
+            if (!string.IsNullOrEmpty(content.Text)) ShowChatBalloon(n, content.Text);
+            if (!string.IsNullOrEmpty(content.VoiceId)) PlayVoice(n, content.VoiceId);
+        }
+        ResetTimer(n);
+    }
+
     /// <summary>PCBase::ShowChatBalloon: vfunc_94(0) (empty for an npc), the value words, then the balloon's text and start.</summary>
     public void ShowChatBalloon(Npc n, string text)
     {
