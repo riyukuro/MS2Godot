@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// (m_dungeonList, 21 renderers m_dungeonListItem1..21) shows the rooms of the group, and the room's panel (UIDungeonRoomInfo, on
 /// m_dungeonInfo) shows the selected room. This class is the window itself: the group and room selection, the list texts, the season
 /// summary tooltip and the packet refreshes; the room panel is <see cref="DungeonRoomInfoPanel"/>.
-/// STILL-OPEN: the panel's own list (see its summary: the reward preview and the hooks of <see cref="DungeonRoomHooks"/>);
+/// STILL-OPEN: the panel's own list (see its summary: the reward preview; of <see cref="DungeonRoomHooks"/> only SoloAllowed has no source);
 /// the favourites group 0 (the character record's GetSeasonRooms); RefreshSeasonSummary's season values (every branch of the decompiled
 /// function ends with vfunc_4(false), so the summary is hidden; the real gauge and text are not recovered); the m_cooldownIcon tooltip (the
 /// record manager's expire date); the achievement tooltip of m_requireCondition (ShowAchieveTooltip); FUN_141924630 (the guard before the
@@ -277,7 +277,7 @@ public sealed class DungeonRoomDialogController : UiController
     /// <summary>
     /// ShowEnterLimitMessage (@0x1412b9870, :2226): the system notice of the reason an entry was refused (12 the level, 13 the achievement,
     /// 14 VIP, 15 the gear score, 16 a dungeon to clear, 17 the additional effects, 18 the recommended weapon); no room, common string 0x99a.
-    /// STILL-OPEN: the achievement's name needs <see cref="DungeonRoomHooks.AchieveName"/>.
+    /// The achievement's name is <see cref="DungeonRoomHooks.AchieveName"/> (the trophy book's texts; empty offline, where no book is read).
     /// </summary>
     public void ShowEnterLimitMessage(uint roomId, int reason)
     {

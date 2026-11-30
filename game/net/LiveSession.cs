@@ -520,6 +520,10 @@ public partial class LiveSession : Node
     public long CharacterId => entry?.Enter?.CharacterId ?? 0;
     /// <summary>The field the server sent the character to (RequestFieldEnter), null before the field enter.</summary>
     public int? FieldId => entry?.Field?.MapId;
+    /// <summary>FUN_140930b40 (unit_14092f420_accountsessionstate.cpp:784-791): the field the server sent the character to is a dungeon
+    /// (its field type, DAT_143ab2878, is 2 or its instance type, DAT_143ab287c, is 8; OnRequestFieldEnter keeps both,
+    /// scenestategame.cpp:2341-2342). The dungeon room window's enter buttons are shut there. A refused entry keeps the field.</summary>
+    public bool InDungeonField => entry?.Field is { } f && (f.FieldType == 2 || f.InstanceType == 8);
     /// <summary>The item inventory from the ItemInventory packets (OnItemInventory); live only.</summary>
     public readonly ItemBook Items = new();
     /// <summary>The bank (CStore, DAT_143ab2d80): the StorageInventory packets (0x22) applied as CStore::Dispatch does.</summary>

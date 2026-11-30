@@ -127,6 +127,34 @@ public partial class HudScene
         c.Hooks.Mission = tables.DungeonMissionInfo;                                                     // DungeonMissionDataTable.GetMission
         c.Hooks.MemberClearState = (member, id) => live?.Party.Find(member)?.Counter((int)id);          // CPartyMember::counters.Get
         if (live != null) c.Hooks.AchieveName = id => AchieveTextsFor(live.Achieves).Name(id);
+        c.Hooks.Language = () => GameOptions.Language;                                                  // GetLanguage
+        c.Hooks.AdditionalEffectActive = id => ownBuffs?.Has(id, 0, 0, 1);                              // AdditionalCliList::FUN_140970020(id, 0, 0, 1), :747
+        c.Hooks.EnterBlocked = () => live?.InDungeonField == true;                                       // FUN_140930b40
+        // FUN_140d9f5d0(3): the IgDun bit of the DebugState titles (notifydebugstate.cpp:112, :220-240), which no server sends
+        c.Hooks.SoloAllowed = () => false;
+        c.Hooks.OpenAchievement = id =>                                                                  // OnRequireCondition :1452-1455: FUN_1418aa9b0(id)
+        {
+            if (achieve == null) OpenAchieve();
+            achieve?.ShowTrophy(id);
+        };
+        c.Hooks.OpenVip = () => GD.Print($"dungeon room: the VIP dialog ({InventoryController.VipDialogId:x}) is not in this HUD");   // :1460
+        if (live != null)
+        {
+            c.Hooks.AchieveCompleted = id => live.Achieves.Find(id)?.IsCompleted ?? false;               // CAchieveManager::IsCompleted, :779
+            c.Hooks.TimeLimitRanges = live.DungeonRoomEvents.TimeLimitRanges;                            // CGameRule::GetEventTimeLimitDungeonRanges, :727
+            c.Hooks.OpenPeriod = live.DungeonRoomEvents.OpenPeriod;                                      // CGameEventValueDungeonOpenPeriod::GetPeriod, :761
+            c.Hooks.HelperBonus = () => live.DungeonRoomEvents.HelperBonus;                              // CGameEventValueDungeonHelperBonus::GetBonus, :841
+            var use = new Ms2.Ui.Hud.PcItemUse.Pc { ServerTime = () => live.ServerTime };
+            c.Hooks.RecommendWeaponEquipped = () =>                                                      // MyPC::FUN_1415272b0 (mypc.cpp:1887), :717
+            {
+                if (live.Me.Equips == null || !hudModel.HasLocalPlayer) return null;
+                use.PcBangGrade = live.Me.User?.PcBangGrade ?? 0; use.PremiumTime = live.Me.PremiumTime;
+                use.Manager = live.Wedding; use.CharacterId = live.CharacterId;
+                return Ms2.Ui.Hud.PcItemUse.WearsRecommendedWeapon(
+                    live.Me.Equips.Where(it => (Ms2Godot.Net.LiveSession.WornLayer(it.Id) ?? 0) == 0),
+                    hudModel.Tables.Items.Get, hudModel.Tables.ItemModels, hudModel.Player.JobGroup, use);
+            };
+        }
         if (prime != null && !prime(c)) return;
         var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

@@ -37,8 +37,9 @@ public sealed class DungeonRoomHooks
     /// <summary>GetDungeonEnterState(roomId) of the local player (the clear state 0..18, 11 and up are limits); GetMemberClearCount of a party member.</summary>
     public Func<uint, int?> ClearState;
     public Func<long, uint, int?> MemberClearState;
-    /// <summary>FUN_140d9f5d0(3) on the player's character (the solo enter of a party-only room), and FUN_140930b40 (the enter block of
-    /// the current field).</summary>
+    /// <summary>FUN_140d9f5d0(3) on the player's character (the solo enter of a party-only room): the IgDun bit of the m_titles the
+    /// DebugState message 0xd9 sets (notifydebugstate.cpp:112, :220-240); no server sends that message, so the HUD answers false.
+    /// FUN_140930b40 (the enter block of the current field: a dungeon field, LiveSession.InDungeonField).</summary>
     public Func<bool?> SoloAllowed;
     public Func<bool> EnterBlocked;
     /// <summary>The achievement of limitAchieveID: CAchieveManager::IsCompleted, and its name (AchieveTexts.Name).</summary>
