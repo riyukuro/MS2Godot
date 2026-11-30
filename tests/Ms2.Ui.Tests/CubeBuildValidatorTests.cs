@@ -210,13 +210,63 @@ public class CubeBuildValidatorTests
     }
 
     [Test]
-    public void TheSecondOwnerOutsideTheOwnersHouseIsOpen()
+    public void TheSecondOwnerOutsideTheOwnersHouseIsOpenWithoutTheUgcMaps()
     {
-        // FUN_140930d20 counts only in an admin-only group (FUN_1410d55d0), which is not kept
+        // FUN_140930d20 counts only in an admin-only group (FUN_1410d55d0); no table: open
         map.Plots.Apply(new LoadCubesPlots(LoadCubesPlots.ModeOwners, Array.Empty<(int, byte)>(),
             new[] { new LoadCubesPlots.PlotOwner(1, 0, "", Other) }, Array.Empty<LoadCubesPlots.PlotSale>()));
         c.Housing.Apply(new ResponseCubeSecondOwner(Acct, Other), Acct);
         IsOpen(CubeBuildValidator.Build(c, Cell, Item(Obj)), CubeBuildValidator.OpenAdminOnly);
+    }
+
+    const int Field = 2000001, HouseMap = 62000000;
+
+    // the field's groups 1 (admin-only) and 2, and the house map's group 1 (not)
+    void UgcMaps(bool group1Admin = true) => c.UgcMaps = new UgcMapTable(new Dictionary<int, XDocument>
+    {
+        [Field] = XDocument.Parse($"<ugcmap><group no=\"1\" adminOnly=\"{(group1Admin ? 1 : 0)}\"/><group no=\"2\" adminOnly=\"0\"/></ugcmap>"),
+        [HouseMap] = XDocument.Parse("<ugcmap><group no=\"1\" adminOnly=\"0\"/></ugcmap>"),
+    });
+
+    [Test]
+    public void TheSecondOwnerPassesInAnAdminOnlyGroupAndElseIs8()
+    {
+        map.Plots.Apply(new LoadCubesPlots(LoadCubesPlots.ModeOwners, Array.Empty<(int, byte)>(),
+            new[] { new LoadCubesPlots.PlotOwner(1, 0, "", Other) }, Array.Empty<LoadCubesPlots.PlotSale>()));
+        c.Housing.Apply(new ResponseCubeSecondOwner(Acct, Other), Acct);
+        UgcMaps();
+        // outdoors the field's group of the cube under the cell (group 1, admin-only)
+        c.IndoorMask = 1;
+        c.FieldId = Field;
+        { var r0 = CubeBuildValidator.Build(c, Cell, Item(Obj)); Assert.That(r0.Passes, Is.True, r0.ToString()); }
+        UgcMaps(group1Admin: false);
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 8);
+        // indoors the house's own pair (f1b8, f1b4), not the cube's group
+        UgcMaps();
+        c.IndoorMask = 2;
+        c.HomeUgcMap = Field;
+        c.HomeUgcGroup = 2;
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 8);
+        c.HomeUgcGroup = 1;
+        Assert.That(CubeBuildValidator.Build(c, Cell, Item(Obj)).Passes, Is.True);
+    }
+
+    [Test]
+    public void TheAdminOnlyGroupIsTheHousesPairIndoorsAndTheFieldsGroupOutdoors()
+    {
+        Assert.That(c.IsAdminOnlyGroup(1), Is.Null, "no table");
+        UgcMaps();
+        c.IndoorMask = 1;
+        c.FieldId = Field;
+        Assert.That(c.IsAdminOnlyGroup(1), Is.True);
+        Assert.That(c.IsAdminOnlyGroup(2), Is.False);
+        Assert.That(c.IsAdminOnlyGroup(3), Is.False, "no group");
+        c.IndoorMask = 4;
+        c.HomeUgcMap = HouseMap;
+        c.HomeUgcGroup = 1;
+        Assert.That(c.IsAdminOnlyGroup(1), Is.False, "indoors the house's pair");
+        c.HomeUgcMap = Field;
+        Assert.That(c.IsAdminOnlyGroup(2), Is.True, "indoors the group argument is not read");
     }
 
     [Test]
@@ -274,11 +324,29 @@ public class CubeBuildValidatorTests
         int id = AddFunctionItem(60000000 + objCode, objCode, maid);
         c.Massive = true;
         IsFail(CubeBuildValidator.Build(c, Cell, Item(id)), 0x5f);
-        // outside one the admin-only group flag decides (not kept)
+        // outside one the admin-only group flag decides; without the table it is open
         c.Massive = false;
         var r = CubeBuildValidator.Build(c, Cell, Item(id));
         Assert.That(r.Outcome, Is.Not.EqualTo(CubeBuildOutcome.Pass));
         Assert.That(r.OpenReason, Is.SameAs(CubeBuildValidator.OpenAdminOnly));
+    }
+
+    [Test]
+    public void AFunctionCubeInAnAdminOnlyGroupIs0x5f()
+    {
+        int id = AddFunctionItem(60000000 + TriggerObj, TriggerObj);
+        UgcMaps();
+        c.IndoorMask = 1;
+        c.FieldId = Field;
+        // the cube under the cell is group 1 (admin-only)
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(id)), 0x5f);
+        UgcMaps(group1Admin: false);
+        // past the area rule; outdoors the next stop is the install quota (FUN_1410d27c0, open)
+        IsOpen(CubeBuildValidator.Build(c, Cell, Item(id)), CubeBuildValidator.OpenQuota);
+        // the replace: FUN_1410b8790 from the cell finds the cell's own cube, so its group decides
+        UgcMaps();
+        Place(Cell, Obj, group: 1);
+        IsFail(CubeBuildValidator.Replace(c, Cell, Item(id)), 0x5f);
     }
 
     [Test]
@@ -333,10 +401,29 @@ public class CubeBuildValidatorTests
     }
 
     [Test]
-    public void TheOutdoorHeightIsOpen()
+    public void TheOutdoorHeightIsOpenWithoutTheUgcMaps()
     {
         c.IndoorMask = 1;
         IsOpen(CubeBuildValidator.Build(c, Cell, Item(Obj)), CubeBuildValidator.OpenHeight);
+    }
+
+    [Test]
+    public void TheOutdoorHeightIsTheFieldGroupsHeightLimit()
+    {
+        // the house height (5) is indoors only; outdoors the field's group 1 limit (2), and no limit (0) passes
+        c.IndoorMask = 1;
+        c.FieldId = Field;
+        c.UgcMaps = new UgcMapTable(new Dictionary<int, XDocument>
+        {
+            [Field] = XDocument.Parse("<ugcmap><group no=\"1\" heightLimit=\"2\"/></ugcmap>"),
+        });
+        Assert.That(CubeBuildValidator.Build(c, (3, 3, 2), Item(Obj)).Passes, Is.True);
+        IsFail(CubeBuildValidator.Build(c, (3, 3, 3), Item(Obj)), 0x2b);
+        c.UgcMaps = new UgcMapTable(new Dictionary<int, XDocument> { [Field] = XDocument.Parse("<ugcmap><group no=\"1\"/></ugcmap>") });
+        Assert.That(CubeBuildValidator.Build(c, (3, 3, 3), Item(Obj)).Passes, Is.True);
+        // no map for the field: 0, passes
+        c.FieldId = Field + 1;
+        Assert.That(CubeBuildValidator.Build(c, (3, 3, 3), Item(Obj)).Passes, Is.True);
     }
 
     // ---- vfunc_29 / vfunc_31: 0x3d / 0x3f ----

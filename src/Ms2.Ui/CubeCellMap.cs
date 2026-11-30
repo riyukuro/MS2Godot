@@ -265,14 +265,14 @@ public sealed class CubeCellMap : ICubeCells
 
     /// <summary>
     /// FUN_1410d23f0 (@0x1410d23f0, :2101-2114): the build height of (group, floor): 0 without a row in the cube owner table;
-    /// indoors (f208->IsIndoor) the house height (f2fc); outdoors the f218 group's heightLimit, which ours does not keep
-    /// (null, STILL-OPEN: the UGC map group table).
+    /// indoors (f208->IsIndoor) the house height (f2fc); outdoors the f218 group's heightLimit, f218 being the field's UGC
+    /// map (<see cref="Ms2.Formats.World.UgcMapTable.HeightLimitOf"/>); null outdoors without the table.
     /// </summary>
-    public int? HeightLimit(int group, int floor, bool indoor)
+    public int? HeightLimit(int group, int floor, bool indoor, Ms2.Formats.World.UgcMapTable ugcMaps = null, int fieldId = 0)
     {
         if (Plots.FindOwner(group, floor) == null) return 0;
         if (indoor) return Height;
-        return null;
+        return ugcMaps?.HeightLimitOf(fieldId, group);
     }
 
     /// <summary>
@@ -282,10 +282,11 @@ public sealed class CubeCellMap : ICubeCells
     /// the height above it. Null when the height is open (<see cref="HeightLimit"/>). The caller has checked the local pc
     /// and its craft (:2160-2163).
     /// </summary>
-    public bool? HeightOk((int X, int Y, int Z) pt, int group, int floor, bool indoor, int craftMode, bool massive)
+    public bool? HeightOk((int X, int Y, int Z) pt, int group, int floor, bool indoor, int craftMode, bool massive,
+        Ms2.Formats.World.UgcMapTable ugcMaps = null, int fieldId = 0)
     {
         var below = (pt.X, pt.Y, pt.Z - 1);
-        if (HeightLimit(group, floor, indoor) is not int height) return null;
+        if (HeightLimit(group, floor, indoor, ugcMaps, fieldId) is not int height) return null;
         if (height == 0) return true;
         bool found = craftMode != 2 ? TrySupportCube(below, massive, out var c, out var at) : TryRunBase(below, out c, out at);
         if (!found) return false;

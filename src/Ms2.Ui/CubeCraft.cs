@@ -157,9 +157,9 @@ public sealed class CubeCraftState
     /// account) (<see cref="ConstructionEvents.IsMassiveConstruction"/>, ugcmapdata_1.cpp:158-161), or (c) the own account
     /// is on the ignored construction lock list (<see cref="ConstructionEvents.IsIgnoredConstructionLock"/>); else 0.
     /// <paramref name="adminOnlyMap"/> is (a), null while unknown: then only a true (b) or (c) gives an answer.
-    /// <para>STILL-OPEN: (a), FUN_1410d55d0 with FUN_1408a18d0's block: the UGCMap group's adminOnly
-    /// (FUN_1408a06a0, ugcmapdata_1.cpp:150-156) for the field and the block the entity search near the pc finds
-    /// (ugcmapdata_1.cpp:335-351), or the indoor house's ids; no UGCMap table is read.</para>
+    /// <para>(a) is FUN_1410d55d0 with FUN_1408a18d0's block (<see cref="CubeBuildContext.IsAdminOnlyGroup"/>): indoors the
+    /// house's pair, else the field's group the block names. STILL-OPEN: the block, the group property of the cube the entity
+    /// search near the pc finds (ugcmapdata_1.cpp:335-351); outdoors the caller answers only when the field's groups agree.</para>
     /// </summary>
     public static bool? ConstructionUnlock(bool? adminOnlyMap, bool massiveConstruction, bool ignoredLock)
     {

@@ -84,6 +84,21 @@ public sealed class CubeBuildContext
     public HousingState Housing;
     /// <summary>CItemDataTable::GetHousing and the price table (CPriceTable); null leaves the rules that read them open.</summary>
     public HousingTable Table;
+    /// <summary>GetUGCMap's groups (<see cref="UgcMapTable"/>); null leaves the admin-only rules open.</summary>
+    public UgcMapTable UgcMaps;
+    /// <summary>WorldService::GetFieldId().</summary>
+    public int FieldId;
+    /// <summary>CMIS f1b8 and f1b4, LoadUgcMap's house nE and nD (scenestategame.cpp:2249-2250, :2295-2296; the Maple2
+    /// server writes the outdoor plot's map id as nD and its number as nE); 0 without the house info.</summary>
+    public int HomeUgcMap, HomeUgcGroup;
+
+    /// <summary>
+    /// CubeMapInformationService::FUN_1410d55d0 (@0x1410d55d0, cubemapinformationservice_3.cpp:1176-1184) with the field
+    /// and a cube group: indoors (f208-&gt;IsIndoor) the house's own pair, FUN_1408a06a0(f1b8, f1b4), else
+    /// FUN_1408a06a0(field, group); null without the table.
+    /// </summary>
+    public bool? IsAdminOnlyGroup(int group) =>
+        UgcMaps == null ? null : IsIndoor ? UgcMaps.IsAdminOnly(HomeUgcMap, HomeUgcGroup) : UgcMaps.IsAdminOnly(FieldId, group);
 
     /// <summary>CFieldData::IsIndoor (@0x140375130, fielddata.cpp:757): mask 2 or 4.</summary>
     public bool IsIndoor => IndoorMask is 2 or 4;
@@ -105,9 +120,9 @@ public static class CubeBuildValidator
     public const string OpenLock = "lock: construction unlock or the lock tables unknown";
     public const string OpenStock = "stock: furnishing inventory count (W04)";
     public const string OpenHousingTable = "housing table not loaded";
-    public const string OpenAdminOnly = "CMIS FUN_1410d55d0: the UGC map group's admin-only flag is not kept";
-    public const string OpenHeight = "height: the outdoor UGC map group height limit is not kept";
-    public const string OpenQuota = "quota: CMIS FUN_1410d27c0 (UGC map group install limits) is not kept";
+    public const string OpenAdminOnly = "CMIS FUN_1410d55d0: the UGC map table is not loaded";
+    public const string OpenHeight = "height: the UGC map table (outdoor group height limit) is not loaded";
+    public const string OpenQuota = "quota: CMIS FUN_1410d27c0 (the group's cells, fd8, and the install counts) is not ported";
 
     /// <summary>
     /// FUN_1410ae380 for craft modes 0 and 2 (the look of the guide, m_nCheck): mode 2 is always 1; no item data keeps the
@@ -153,7 +168,7 @@ public static class CubeBuildValidator
         if ((code = Step(Owner(c, support.Group, support.Floor), 8, ref open)) != 0) return CubeBuildResult.Failed(code, open);
         if ((code = Step(Texture(data, item), 0x62, ref open)) != 0) return CubeBuildResult.Failed(code, open);
         if ((code = Step(Stock(c, item.ItemId), 0x5b, ref open)) != 0) return CubeBuildResult.Failed(code, open);
-        if ((code = Step(FunctionCubeArea(c, data), 0x5f, ref open)) != 0) return CubeBuildResult.Failed(code, open);
+        if ((code = Step(FunctionCubeArea(c, data, support.Group), 0x5f, ref open)) != 0) return CubeBuildResult.Failed(code, open);
         if ((code = Step(Space(c, data), 6, ref open)) != 0) return CubeBuildResult.Failed(code, open);
         // vfunc_5 (@0x140881bb0, code 5) tests only for craft mode 2, which never gets here
         if ((code = Step(c.Cubes.IsCellInBounds(cell.X, cell.Y) ? Tri.Pass : Tri.Fail, 0x2c, ref open)) != 0) return CubeBuildResult.Failed(code, open);
@@ -179,7 +194,8 @@ public static class CubeBuildValidator
         if ((code = Step(c.Cubes.IsCellInBounds(cell.X, cell.Y) ? Tri.Pass : Tri.Fail, 0x2c, ref open)) != 0) return CubeBuildResult.Failed(code, open);
         if ((code = Step(Texture(data, item), 0x62, ref open)) != 0) return CubeBuildResult.Failed(code, open);
         if ((code = Step(Stock(c, item.ItemId), 0x5b, ref open)) != 0) return CubeBuildResult.Failed(code, open);
-        if ((code = Step(FunctionCubeArea(c, data), 0x5f, ref open)) != 0) return CubeBuildResult.Failed(code, open);
+        int areaGroup = Support(c, cell, out var found) ? found.Group : cube.Group;
+        if ((code = Step(FunctionCubeArea(c, data, areaGroup), 0x5f, ref open)) != 0) return CubeBuildResult.Failed(code, open);
         if ((code = Step(Space(c, data), 6, ref open)) != 0) return CubeBuildResult.Failed(code, open);
         if ((code = Step(Owner(c, cube.Group, cube.Floor), 8, ref open)) != 0) return CubeBuildResult.Failed(code, open);
         if ((code = Changeable(c, cell, cube, data)) != 0) return CubeBuildResult.Failed(code, open);
@@ -236,7 +252,11 @@ public static class CubeBuildValidator
         if (owner == c.AccountId) return (Tri.Pass, null);
         var h = c.Housing;
         if (h != null && h.IsSecondOwner(owner))
-            return h.IsHousingOwner(owner) ? (Tri.Pass, null) : (Tri.Open, OpenAdminOnly);
+        {
+            bool? admin = c.IsAdminOnlyGroup(group);
+            if (admin == true) return (Tri.Pass, null);
+            if (admin == null) return h.IsHousingOwner(owner) ? (Tri.Pass, null) : (Tri.Open, OpenAdminOnly);
+        }
         return h != null && h.IsHousingOwner(owner) ? (Tri.Pass, null) : (Tri.Fail, null);
     }
 
@@ -263,16 +283,19 @@ public static class CubeBuildValidator
     /// vfunc_6 (@0x140881ca0, :535-559), code 0x5f: in an admin-only group (CMIS FUN_1410d55d0) or a massive construction,
     /// an item whose install object is an npc (FUN_1408b5620), the trigger tool ui (5820), the fitting doll (54c0), the bank
     /// (5570), breeding (5e10) or farming (5ec0) refuses. Without such an item it passes; with one, a massive construction
-    /// refuses and else the group's flag (not kept) decides.
+    /// refuses and else the group's flag decides. The group is the build's cube's (vfunc_34: outside craft mode 2 the cube
+    /// FUN_1410b8790 finds from the cell down, for a replace the cell's own cube), else the cell's (vfunc_33), else 0
+    /// (:566-575).
     /// </summary>
-    static (Tri, string) FunctionCubeArea(CubeBuildContext c, ItemData data)
+    static (Tri, string) FunctionCubeArea(CubeBuildContext c, ItemData data, int group)
     {
         var fc = FunctionCubeOf(c, data);
         bool hit = IsNpc(data, fc)
             || (fc != null && (fc.UiFunction == 1 || (fc.ControlType == 3 && fc.UiFunction == 2) || fc.UiFunction == 4
                 || fc.ControlType == 7 || fc.ControlType == 8));
         if (!hit) return (Tri.Pass, null);
-        return c.Massive ? (Tri.Fail, null) : (Tri.Open, OpenAdminOnly);
+        if (c.Massive) return (Tri.Fail, null);
+        return c.IsAdminOnlyGroup(group) switch { true => (Tri.Fail, null), false => (Tri.Pass, null), _ => (Tri.Open, OpenAdminOnly) };
     }
 
     /// <summary>vfunc_4 (@0x140881a40, :515-530), code 6: (craft mode not 2) no server channel outside a home refuses; no field
@@ -288,7 +311,7 @@ public static class CubeBuildValidator
     /// <summary>vfunc_7 (@0x140881e40, :562-570), code 0x2b: CMIS FUN_1410d2590, the cell within the build height of the build's
     /// cube's (group, floor).</summary>
     static (Tri, string) Height(CubeBuildContext c, (int X, int Y, int Z) cell, CubeTraits support) =>
-        c.Cubes.HeightOk(cell, support.Group, support.Floor, c.IsIndoor, c.CraftMode, c.Massive) switch
+        c.Cubes.HeightOk(cell, support.Group, support.Floor, c.IsIndoor, c.CraftMode, c.Massive, c.UgcMaps, c.FieldId) switch
         {
             true => (Tri.Pass, null),
             false => (Tri.Fail, null),

@@ -639,7 +639,12 @@ public partial class LiveSession
         var m = LoadUgcMap.Read(p.Reader(), accountId);
         // the client returns unless the world is loaded (state 4, :2174)
         if (m != null && fieldEntry.Loaded)
+        {
             FieldCubeCells()?.SetHome(m.Home?.Owner ?? 0, m.Home?.Area ?? 10, m.Home?.Height ?? 5, m.Home != null, m.Home?.PlotMode ?? 0);
+            // CMIS FUN_1410c3160(nE) / FUN_1410c3120(nD) in both modes (:2249-2250, :2295-2296); 0 without the house info
+            homeUgcMap = m.Home?.PlotNumber ?? 0;
+            homeUgcGroup = m.Home?.PlotMapId ?? 0;
+        }
         if (m?.Home is { } home && fieldEntry.Loaded) ApplyHomeSetting(home.Background, home.Lighting, home.Camera);   // :2241 Unk_UhSetting::Apply
         bool first = !fieldEntry.Answered;
         var answer = fieldEntry.LoadUgcMap(m, Send);
@@ -861,10 +866,39 @@ public partial class LiveSession
         FieldAudio.Instance?.PlayUi(BuildNotice.NoBuild);
     }
 
+    /// <summary>CMIS f1b8 (nE) and f1b4 (nD) of the last LoadUgcMap (<see cref="Ms2.Ui.CubeBuildContext.HomeUgcMap"/>).</summary>
+    int homeUgcMap, homeUgcGroup;
+
+    Ms2.Formats.World.UgcMapTable ugcMaps;
+    /// <summary>The UGC map table (GetUGCMap's cache), made once; null when the packs do not open.</summary>
+    Ms2.Formats.World.UgcMapTable UgcMaps()
+    {
+        if (ugcMaps != null) return ugcMaps;
+        try { ugcMaps = new Ms2.Formats.World.UgcMapTable(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir)); }
+        catch (System.Exception e) { GD.Print($"live: UGC map table unavailable ({e.Message})"); }
+        return ugcMaps;
+    }
+
+    /// <summary>
+    /// (a) of <see cref="CubeCraftState.ConstructionUnlock"/>, CMIS FUN_1410d55d0(field, FUN_1408a18d0's block): indoors the
+    /// house's pair (FUN_1408a06a0(f1b8, f1b4)), else the field's group the block names. Deviation: the block is the group
+    /// property (0x85ef19e7) of the cube the entity search near the pc finds (ugcmapdata_1.cpp:335-351, not ported), so
+    /// outdoors the field answers only when every group has the same flag; null when they differ.
+    /// </summary>
+    bool? AdminOnlyOnEnter()
+    {
+        var table = UgcMaps();
+        if (table == null) return null;
+        var field = CurrentFieldData();
+        if (field == null) return null;
+        if (field.IsIndoor) return table.IsAdminOnly(homeUgcMap, homeUgcGroup);
+        return table.AdminOnlyOfEveryGroup(fieldEntry.Current?.MapId ?? 0);
+    }
+
     /// <summary>MyPC::vfunc_135's construction unlock on entering the cube mode (<see cref="CubeCraftState.ConstructionUnlock"/>):
-    /// (a) unknown, (b) the massive construction sets for the field (WorldService GetFieldId), the channel of the last
+    /// (a) <see cref="AdminOnlyOnEnter"/>, (b) the massive construction sets for the field (WorldService GetFieldId), the channel of the last
     /// ServerEnter (DAT_1439f4a7c) and the own account (DAT_143ab2820), (c) the own account's ignored construction lock.</summary>
-    bool? ConstructionUnlockOnEnter() => CubeCraftState.ConstructionUnlock(null,
+    bool? ConstructionUnlockOnEnter() => CubeCraftState.ConstructionUnlock(AdminOnlyOnEnter(),
         Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId),
         Construction.IsIgnoredConstructionLock(accountId));
 
@@ -894,6 +928,10 @@ public partial class LiveSession
         ctx.Massive = Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId);
         ctx.Housing = Housing;
         ctx.Table = CubeCraft.Locks?.Housing;
+        ctx.UgcMaps = UgcMaps();
+        ctx.FieldId = fieldEntry.Current?.MapId ?? 0;
+        ctx.HomeUgcMap = homeUgcMap;
+        ctx.HomeUgcGroup = homeUgcGroup;
     }
 
     bool? housingLevelFeature;
