@@ -641,8 +641,9 @@ public partial class Player : CharacterBody3D
         // StateIdle::vfunc_4 (stateidle.cpp:187-189) and StateDead::vfunc_4 (statedead.cpp:150-153) reset the own PC's push
         if (s is MoveState.Idle or MoveState.Dead) Push.Reset();
         // StateIdle::vfunc_4 ends with the rest face, FUN_14166f8f0(0, 1) (stateidle.cpp:190); ChangeState into the state the pc
-        // is in already runs no vfunc_4 (statemanager.cpp:300-325)
-        if (s == MoveState.Idle && old != MoveState.Idle) RestFace();
+        // is in already runs no vfunc_4 (statemanager.cpp:300-325). A mounted pc's idle and walk are the mount's: the rider
+        // stays in StateRide (OwnPcState.CurStateId), so the mount's stop rests nothing.
+        if (s == MoveState.Idle && old != MoveState.Idle && Mount == null) RestFace();
         // StateLadder::vfunc_4 (stateladder.cpp:143), StateRope::vfunc_4 (statemanager.cpp:1225), StateClimb::vfunc_4
         // (state.cpp:1054), StateDash::vfunc_4 (state.cpp:1789)
         if (s is MoveState.Ladder or MoveState.Rope or MoveState.Climb or MoveState.Dash) StopJump();

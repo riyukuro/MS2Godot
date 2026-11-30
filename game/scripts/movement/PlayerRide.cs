@@ -406,6 +406,7 @@ public partial class Player
         ResetRunX();
         baseSpeed = RideSpeed();
         Enter(MoveState.Idle);
+        FaceEmotion?.ToRest(false, FaceMs);   // StateRide::vfunc_4: FUN_14166f8f0(0, 0), not forced (statemanager.cpp:1097)
         if (m.Data.HideRider) SetHideReason(HideReasonRide, true);   // PCBase::vfunc_120 (pcbase.cpp:3331-3333)
         if (HasHideReason(HideReasonField)) m.SetHidden(true);       // :3334-3335: a hidden rider's ridee is hidden too
         // Ridee::vfunc_12 (ridee.cpp:527-534): the row's loopEffect at the ridee, kept as m_nIdleFx
@@ -434,7 +435,14 @@ public partial class Player
         // PCBase::vfunc_121 clears the jump, the controller velocity and the fall timer before the state change
         // (pcbase.cpp:3408)
         StopJump();
-        if (mountOnGround) Enter(MoveState.Idle);
+        if (mountOnGround)
+        {
+            // vfunc_59(1) (pcbase.cpp:3409-3410): the rider leaves StateRide for StateIdle, whose vfunc_4 rests the face
+            // (stateidle.cpp:190), also when the mount stood idle already
+            bool mountIdle = State == MoveState.Idle;
+            Enter(MoveState.Idle);
+            if (mountIdle) RestFace();
+        }
         else
         {
             // ClearCollisionFlags, then StateFall with StateFallData(the mount's m_posC10) (pcbase.cpp:3409-3415): the
