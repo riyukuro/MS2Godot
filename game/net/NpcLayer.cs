@@ -83,6 +83,13 @@ public sealed class NpcLayer
         public List<ShaderMaterial> BoostMaterials;                // the body's character-shader materials, gathered on the first boost
         public int[] AnchorBones;                 // the skeleton's bone per <nodeCollisions> row (-1: none), found on the first hit
         public byte State;                        // GetCurStateId(): the sync blocks' state (ApplySyncBlock), 0x10 on a cast, 0xc dead
+        /// <summary>A pet (FieldAddPet, a CPet): it also has StateSummonRevive (<see cref="Ms2.Net.Replay.NpcStates.BlockEntersPet"/>).</summary>
+        public bool Pet;
+        /// <summary>The pet's owner pc (FieldAddPet's owner id).</summary>
+        public int PetOwner;
+        /// <summary>The pet's StateSummonRevive timer, and whether the state was entered (<see cref="PetReviveStep"/>).</summary>
+        public readonly Ms2.Net.Replay.PetReviveState Revive = new();
+        public bool InRevive;
         public Ms2.Net.Replay.StunState Stun;     // StateStun (0x12), made at the first stun buff entry; kept across entries as the client's is
         public string StunAnimation;              // the list's m_motion.m_strStunAnimation (additionalcli_2.cpp:830), StateStun sub 0x46's
         public bool StunPaused;                   // GameObject::FUN_14123d7a0("stun", 1): the body's animation paused (sub 0x41)
@@ -299,7 +306,7 @@ public sealed class NpcLayer
         var model = ModelFor(row);
         var root = new Node3D { Name = $"Npc{n.ObjectId}" };
         float scaleAc = e.Pet?.ScaleAc(row.Scale) ?? row.Scale;
-        var i = new Inst { Root = root, Model = model, Kfm = row.Kfm, NpcId = n.NpcId, Target = Placed(n.Position), TargetYaw = n.Rotation.Z, AniSpeed = row.AniSpeed * ScaleRate(1f, scaleAc), TurnCap = row.RotationSpeed, ScaleAc = scaleAc };
+        var i = new Inst { Root = root, Model = model, Kfm = row.Kfm, NpcId = n.NpcId, Target = Placed(n.Position), TargetYaw = n.Rotation.Z, AniSpeed = row.AniSpeed * ScaleRate(1f, scaleAc), TurnCap = row.RotationSpeed, ScaleAc = scaleAc, Pet = e.Pet != null, PetOwner = e.Pet?.OwnerId ?? 0 };
         i.DeadAction = row.RandomDeadDefaultAction(crtRand);
         i.Level = n.Level == 0 ? row.Level : (ushort)n.Level;
         if (model != null)
@@ -1581,7 +1588,7 @@ public sealed class NpcLayer
         var step = Ms2.Net.Replay.NpcTalkFacing.OnBlock(state, i.State, i.TalkPhase, talking, row?.LookAtMyPcWhenTalking ?? true);
         if (step != Ms2.Net.Replay.NpcTalkFacing.Step.Enter) return step;
         if (stunned && Ms2.Net.Replay.NpcStates.BlockEnters(state) && !Ms2.Net.Replay.NpcStates.BlockEnters(state, true)) StunBlockedStates++;
-        if (Ms2.Net.Replay.NpcStates.BlockEnters(state, stunned) && !i.Dead)
+        if ((i.Pet ? Ms2.Net.Replay.NpcStates.BlockEntersPet(state, stunned) : Ms2.Net.Replay.NpcStates.BlockEnters(state, stunned)) && !i.Dead)
         {
             i.State = state;
             if (state == Ms2.Net.Replay.NpcTalkFacing.TalkState) i.TalkPhase = Ms2.Net.Replay.NpcTalkFacing.EnterPhase(talking);
@@ -1686,6 +1693,39 @@ public sealed class NpcLayer
         if (i.BossRow != null) FieldAudio.Instance?.BossRemoved((ulong)id);
     }
 
+    /// <summary>The pet's owner pc: whether it is dead and whether its revival is blocked (PC::IsDead, PC::IsRevivalBlocked,
+    /// pc.cpp:2009), by the owner's object id. Only the local pc's are known: another owner reads as not dead.</summary>
+    public Func<int, (bool Dead, bool Blocked)> PetOwnerState = _ => (false, false);
+    /// <summary>Sends the Revival mode 3 packet for a pet object id (<see cref="Ms2.Net.Packets.PetRevivalRequest"/>).</summary>
+    public Action<int> PetReviveSend = _ => { };
+
+    /// <summary>
+    /// A pet in StateSummonRevive (0x30), once a frame: the state's enter and exit around its timer (vfunc_4, vfunc_5), its update
+    /// (vfunc_3 @0x1417f95c0, statesummon.cpp:800-815: <see cref="Ms2.Net.Replay.PetReviveState.Update"/>, then the send) and its
+    /// animation (vfunc_9 @0x1417f9700, :828-845): "Tired_A" while the owner is dead with the revival blocked, else the
+    /// sequence 0 unless it plays.
+    /// STILL-OPEN: the pet's tombstone-hit presentation (OnTombstone's bPet, scenestategame.cpp:9655-9676) is not ported.
+    /// </summary>
+    void PetReviveStep(Inst i, long nowMs)
+    {
+        bool in0x30 = i.State == Ms2.Net.Replay.PetReviveState.StateId && !i.Dead;
+        if (in0x30 != i.InRevive)
+        {
+            i.InRevive = in0x30;
+            if (in0x30) i.Revive.Enter(nowMs); else i.Revive.Exit();
+        }
+        if (!in0x30) return;
+        var (dead, blocked) = PetOwnerState(i.PetOwner);
+        if (i.Revive.Update(nowMs, dead, blocked)) PetReviveSend(i.Talk.ObjectId);
+        if (i.Model == null || i.Placeholder) return;
+        if (dead && blocked)
+        {
+            var tired = i.Model.Kfm.ByName("Tired_A");
+            if (tired != null && i.Sequence != tired.Id) Play(i, tired.Id);
+        }
+        else if (i.Sequence != 0) Play(i, 0);
+    }
+
     public void Process(float dt)
     {
         Now += dt;
@@ -1740,6 +1780,7 @@ public sealed class NpcLayer
             if (!i.Placeholder) Turn(i, dt);
             if (i.EffectUi != null) PlaceEffectUi(i);
             if (i.State == 0x10) SkillEnd(i);
+            if (i.Pet) PetReviveStep(i, nowMs);
             if (i.Stun != null)
             {
                 if (i.State == 0x12) StunStep(i, i.Talk.ObjectId, dt);

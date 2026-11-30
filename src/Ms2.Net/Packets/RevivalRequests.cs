@@ -19,6 +19,18 @@ public sealed record RevivalRequest(byte Mode, bool Coupon = false) : IOutPacket
 }
 
 /// <summary>
+/// Outbound Revival (SendOp 0x1F) mode 3, the summoned pet's help (StateSummonRevive::vfunc_3 @0x1417f95c0, statesummon.cpp:800-815):
+/// [3, i32 the pet's object id]. No coupon byte.
+/// </summary>
+public sealed record PetRevivalRequest(int PetObjectId) : IOutPacket {
+    public Outbound Op => Outbound.Revival;
+    public void Write(ByteWriter w) {
+        w.WriteByte(3);
+        w.WriteInt(PetObjectId);
+    }
+}
+
+/// <summary>
 /// Outbound RequestMoveField (0x6C) mode 1, UIRevivalDialog::OnMessage (@0x141aba920, uirevivaldialog.cpp:213-216) on UI message
 /// 0x7d2 (the "leave the dungeon" answer): u8 1, nothing else.
 /// </summary>

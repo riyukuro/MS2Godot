@@ -511,6 +511,8 @@ public sealed partial class RemoteLayer : Node3D
             BuffStunned = id => npcBuffs.TryGetValue(id, out var b) && b.IsStunned,
             SpawnAnimation = id => field.SpawnPoints?.Find(id),
             QuestMasks = () => LiveSession.Instance?.NpcQuestMasks,
+            PetOwnerState = id => LiveSession.Instance?.PetOwnerState(id) ?? (false, false),
+            PetReviveSend = id => LiveSession.Instance?.SendPetRevive(id),
             CameraEye = () => IsInsideTree() && GetViewport().GetCamera3D() is { } cam ? cam.GlobalPosition : null,
             // CNpc::AttachOwnerEffect: FindPCById (the own pc's visual or another player's), kept in the region skill node
             FindPc = id => id == 0 ? null : id == Tracker.SelfObjectId ? LiveSession.Instance?.OwnPlayer?.Visual

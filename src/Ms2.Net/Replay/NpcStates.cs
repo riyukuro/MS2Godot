@@ -30,4 +30,12 @@ public static class NpcStates
     /// A jump block's arc play (:916-929) and the hit block's replay (:1022) are not under this test.
     /// </summary>
     public static bool BlockPlays(byte state, bool stunned) => !stunned && state != 0x11;
+
+    /// <summary>
+    /// <see cref="BlockEnters(byte, bool)"/> for a pet (CPet, unit_140b0f4c0_petactor.cpp:225): CPet's constructor adds
+    /// StateSummonRevive (0x30) to the npc's states. The stunned test is the same (ApplySyncBlock :1025). STILL-OPEN: its
+    /// StateSummonExpire (0x31) and StateSummonItemPick (0x32) are not ported, so a block of those two is not entered.
+    /// </summary>
+    public static bool BlockEntersPet(byte state, bool stunned) =>
+        state == PetReviveState.StateId ? !stunned : BlockEnters(state, stunned);
 }

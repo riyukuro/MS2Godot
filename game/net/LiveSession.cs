@@ -157,6 +157,19 @@ public partial class LiveSession : Node
     public Func<bool> BuffsDisableRevival = () => false;
     /// <summary>PC::IsRevivalBlocked (pc.cpp:2009) for the own player.</summary>
     public bool OwnRevivalBlocked => Me.RevivalBlocked || BuffsDisableRevival();
+    /// <summary>The Revival mode 3 packets sent for the own pet (for the live checks).</summary>
+    internal int PetRevivesSent;
+    /// <summary>StateSummonRevive's read of the pet's owner (statesummon.cpp:808): PC::IsDead and PC::IsRevivalBlocked, known for the
+    /// own pc only (<see cref="Me"/>); another owner reads as not dead.</summary>
+    internal (bool Dead, bool Blocked) PetOwnerState(int ownerObjectId) =>
+        ownerObjectId != 0 && ownerObjectId == Me.ObjectId ? (Me.DeathOnlyStates, OwnRevivalBlocked) : (false, false);
+    /// <summary>StateSummonRevive::vfunc_3's packet (statesummon.cpp:810-813): Revival mode 3 with the pet's object id.</summary>
+    internal void SendPetRevive(int petObjectId)
+    {
+        PetRevivesSent++;
+        if (LiveCheck) GD.Print($"live: pet revive sent for pet object {petObjectId} (count {PetRevivesSent})");
+        Send(new Ms2.Net.Packets.PetRevivalRequest(petObjectId));
+    }
     /// <summary>The own body's <see cref="Player.DeadFlag"/> follows MyCharacter.DeathOnlyStates (PC::vfunc_124, pc.cpp:1199)
     /// after each packet: the own FieldAddUser with no health, DeadUser, Revival and the health stat move it.</summary>
     void SyncDeadFlag()
