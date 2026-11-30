@@ -47,6 +47,9 @@ public partial class HudScene : Node, IUiStageHost
     MovieDialog targetBar;                  // uiupperhpbar
     /// <summary>UIUpperHpBar's C++ side: the target HP bar at the top (Hit / Remove from combat, Process per frame).</summary>
     public Ms2.Ui.Hud.UpperHpBarController TargetBar { get; private set; }
+    MovieDialog killCount;                  // uikillcount
+    /// <summary>The kill counter (UIKillCount 0x4e51), kept across relayouts.</summary>
+    public Ms2.Ui.Hud.KillCountController KillCount { get; private set; }
     /// <summary>The action key's tooltip (UIActionTooltip 0x4e5c); the field's action key poll refreshes it.</summary>
     public Ms2.Ui.Hud.ActionTooltipController ActionTooltip { get; private set; }
     MovieDialog actionTooltip;              // uiactiontooltip
@@ -297,9 +300,10 @@ public partial class HudScene : Node, IUiStageHost
         unwatchGemErrors?.Invoke();
         unwatchGemErrors = null;
         CastingBar?.Hide();                 // leaving the game scene (FUN_141adad20, uiservice.cpp:884): vfunc_3
+        KillCount?.Reset();                 // UIKillCount::vfunc_3 (@0x1419df1f0): nothing shown
         GuideEvent?.Hide();                 // UIGuideEvent::vfunc_3 (:877): the tips are dropped with the scene
         if (Ms2Godot.Net.LiveSession.Instance is { } liveSession) { liveSession.GuidePane = null; liveSession.FindDialogOf = null; liveSession.SetVisibleUiOf = null; liveSession.DungeonRoomOf = null; liveSession.DungeonRecords.Rooms = null;
-            liveSession.GuideKeysOf = null; liveSession.GuideKeyDownOf = null; if (liveSession.GuideHud == this) liveSession.GuideHud = null; if (liveSession.TargetBar == TargetBar) liveSession.TargetBar = null; }
+            liveSession.GuideKeysOf = null; liveSession.GuideKeyDownOf = null; if (liveSession.GuideHud == this) liveSession.GuideHud = null; if (liveSession.TargetBar == TargetBar) liveSession.TargetBar = null; if (liveSession.KillCount == KillCount) liveSession.KillCount = null; }
         unwatchNotices?.Invoke();
         unwatchNotices = null;
         if (liveHome != null) { liveHome.HomeOptions = null; liveHome.HomeInfoApplied -= OnHomeInfoApplied; liveHome.SaveSlotsUpdated -= OnSaveSlotsUpdated; UnbindCubeBill(liveHome); liveHome = null; }
@@ -489,6 +493,7 @@ public partial class HudScene : Node, IUiStageHost
         Minimap(uiRoot);
         UpperHud(uiRoot);
         TargetHpBar(uiRoot);
+        KillCounter(uiRoot);
         ActionTooltipPane(uiRoot, constants);
         SystemTextLines(uiRoot);
         FameContentsNotify(uiRoot);
@@ -921,6 +926,27 @@ public partial class HudScene : Node, IUiStageHost
         if (Ms2Godot.Net.LiveSession.Instance is { } live) live.TargetBar = TargetBar;   // the field's npcs and players feed it
         targetBar = new MovieDialog(assets, TargetBar, NewModel(), ScreenMode.PixelSize(GetWindow()));
         ui.AddChild(targetBar);
+    }
+
+    /// <summary>
+    /// The kill counter (UIKillCount 0x4e51, uikillcount.cpp), run by its movie; the own PC's hit records feed it through the
+    /// live session. ShowKillCountMin is the ctor's m_nMinShow (Client::Constants m_c1e0); the balloon is the own PC's
+    /// ShowChatBalloon of GetStringCommonByKey (ShowKillCountBalloon, :186).
+    /// </summary>
+    void KillCounter(Control ui)
+    {
+        var tables = GameTables.Shared(assets.Packs, assets.Language);
+        KillCount = new Ms2.Ui.Hud.KillCountController(Ms2.Ui.FeatureElements.Constants(assets.Packs).Int("ShowKillCountMin", Ms2.Ui.Hud.KillCountController.DefaultMinShow))
+        {
+            Balloon = key =>
+            {
+                var speakers = Ms2Godot.World.NpcEmoticons.Live?.Speakers;
+                if (speakers?.LocalPlayer() is { } me) speakers.ShowChatBalloon(me, tables.Common(key));
+            },
+        };
+        if (Ms2Godot.Net.LiveSession.Instance is { } live) live.KillCount = KillCount;
+        killCount = new MovieDialog(assets, KillCount, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        ui.AddChild(killCount);
     }
 
     /// <summary>
@@ -4896,6 +4922,7 @@ public partial class HudScene : Node, IUiStageHost
         minimapSide?.Process(Time.GetTicksMsec());
         upperHudSide?.Process(Time.GetTicksMsec());
         TargetBar?.Process();
+        KillCount?.Process();                // UIKillCount::vfunc_15: hidden once the combo's window passed
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry
         mastery?.Process(Godot.Time.GetTicksMsec());

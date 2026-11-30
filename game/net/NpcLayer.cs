@@ -57,6 +57,12 @@ public sealed class NpcLayer
         public long Exp;                          // m_nE60: the exp the own PC got for this npc, shown when its death sequence ends
         public float Height = 150;
         public long HpCur, HpMax;                 // the npc's stat pair (FieldAddNpc, then the Stat packets)
+        /// <summary>CNpc::vfunc_78 (@0x14108fdc0, unit_14108e1e0_npcactorandvibrate.cpp:675): FieldAddNpc's level (m_nE58,
+        /// FUN_14174a580, scenestategame.cpp:3562) as an unsigned short, the row's level when that is 0.</summary>
+        public int Level;
+        /// <summary>The npc died from an hp stat at 0 (<see cref="SetHp"/>) and no hit record has run on it since: the client's
+        /// npc would still be standing for that record (see <see cref="KillTarget"/>).</summary>
+        public bool StatDeath;
         public long HpBase;                       // the HP stat's base max (FUN_141670a30(4)): the target bar's max and accumulated-damage unit
         public bool Battle;                       // PCBase m_unk_160 (vfunc_65): the battle emotion, from the stance events
         public ShaderMaterial HpMat;                 // a replay's stand-in quad
@@ -254,6 +260,7 @@ public sealed class NpcLayer
         float scaleAc = e.Pet?.ScaleAc(row.Scale) ?? row.Scale;
         var i = new Inst { Root = root, Model = model, Kfm = row.Kfm, NpcId = n.NpcId, Target = Placed(n.Position), TargetYaw = n.Rotation.Z, AniSpeed = row.AniSpeed * ScaleRate(1f, scaleAc), TurnCap = row.RotationSpeed, ScaleAc = scaleAc };
         i.DeadAction = row.RandomDeadDefaultAction(crtRand);
+        i.Level = n.Level == 0 ? row.Level : (ushort)n.Level;
         if (model != null)
         {
             BuildBody(i, model, row);
@@ -753,6 +760,7 @@ public sealed class NpcLayer
             && i.Vibrate.OnHit(Now, totalDamage, byLocalPlayer, row.DamagedVibrateDuration, row.DamagedVibrateAmp, attack);
         if (row != null && totalDamage < 0 && (kind == NpcHitKind.Splash || (cast && !byLocalPlayer))) PlayHitSound(i, row, byLocalPlayer, owner, attack, ownerBoss);
         if (!i.Dead && i.HpCur == 0) Die(id, true);
+        i.StatDeath = false;                       // the client's death block ran on this record
         if (i.HpCur == 0) PlayBossDeathVoice(id, i, row, owner, byLocalPlayer);
         return armed;
     }
@@ -896,7 +904,22 @@ public sealed class NpcLayer
         // or a hit record that finds the hp stat at 0 (Hit). Here a hit runs when its packet comes in, not when the cast's
         // magic model lands it, so a stat packet after the damage packet would leave the npc standing: the hp 0 death
         // stays here until the hit runs on the cast's landing.
-        if (cur <= 0) Die(id, true);
+        if (cur <= 0 && !i.Dead) { Die(id, true); i.StatDeath = true; }
+    }
+
+    /// <summary>
+    /// What UIKillCount::OnNpcKilled (@0x1419df2a0, uikillcount.cpp:105) reads of a hit target, which PCBase::vfunc_112 hands
+    /// it before the hit's death block (CNpc::vfunc_33 @0x141097c40, unit_14108e1e0_npcactorandvibrate.cpp:1843 then
+    /// :1890): the HP stat's max and current (FUN_141670a60(4) / FUN_141670a00(4)), IsDead and vfunc_78. Both servers send
+    /// the killing hp stat before the damage packet, and <see cref="SetHp"/> lays the npc down at that stat, so an npc
+    /// that died from the stat with no hit record since reads as not dead here, as the client's would for the killing
+    /// record. False when there is no npc of the id (not a CNpc: DynamicCast&lt;CNpc&gt; fails).
+    /// </summary>
+    public bool KillTarget(int id, out long maxHp, out long curHp, out bool dead, out int level)
+    {
+        if (!inst.TryGetValue(id, out var i)) { maxHp = curHp = 0; dead = false; level = 0; return false; }
+        maxHp = i.HpMax; curHp = i.HpCur; dead = i.Dead && !i.StatDeath; level = i.Level;
+        return true;
     }
 
     /// <summary>Whether the npc of the object id is dead (PCBase::IsDead, m_unk_15c); false when there is none.</summary>

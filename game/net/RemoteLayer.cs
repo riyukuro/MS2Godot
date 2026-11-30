@@ -541,6 +541,10 @@ public sealed partial class RemoteLayer : Node3D
 
     /// <summary>The HUD's target HP bar (UIUpperHpBar, 0x4e3d), null when there is none.</summary>
     public Func<Ms2.Ui.Hud.UpperHpBarController> TargetBarOf;
+    /// <summary>The HUD's kill counter (UIKillCount, 0x4e51), null when there is none.</summary>
+    public Func<Ms2.Ui.Hud.KillCountController> KillCountOf;
+    /// <summary>The own PC's level (PC::vfunc_78, m_nLevelDDC, pc.cpp:1641).</summary>
+    public Func<int> OwnLevel;
 
     /// <summary>The target HP bar with g_upperTargetId set: the ServerEnter object id (OnServerEnter, scenestategame.cpp:2071).</summary>
     Ms2.Ui.Hud.UpperHpBarController TargetBar()
@@ -1185,6 +1189,13 @@ public sealed partial class RemoteLayer : Node3D
                             bool cast = dmg.Damage.Mode == 1;
                             var kind = cast ? NpcHitKind.Cast : dmg.Damage.Mode == 3 ? NpcHitKind.Dot : NpcHitKind.Splash;
                             attackOf ??= (s, l, m, a) => SkillDamage?.Get(s, l, m, a);
+                            // vfunc_112's first part (pcbase.cpp:2870-2875), which FUN_141671c20 / OnDotDamageRecord /
+                            // OnSplashDamageRecord run before CNpc's death block: a record of the own PC hands the target to
+                            // the kill counter (UIKillCount::OnNpcKilled).
+                            if (KillCountOf?.Invoke() is { } killCount
+                                && npcs.KillTarget(t.TargetId, out long killMax, out long killCur, out bool killDead, out int killLevel))
+                                killCount.OnHitRecord(dmg.Damage.OwnerId, Tracker.SelfObjectId, true, killMax, killCur, killDead,
+                                    OwnLevel?.Invoke() ?? 0, killLevel);
                             npcs.Hit(t.TargetId, kind, Ms2.Ui.Skills.NpcVibrate.TotalDamage(t.Hits), byLocal, owner,
                                 Ms2.Ui.Skills.NpcHitSound.RecordAttack(dmg.Damage, RegionSkillOf, attackOf), ownerBoss);
                             // vfunc_112 of the target: the target HP bar (PCBase / CNpc / MyPC, UpperHpBarController.Damaged)

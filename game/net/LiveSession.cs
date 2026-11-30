@@ -578,6 +578,8 @@ public partial class LiveSession : Node
     /// <summary>The HUD's target HP bar (UIUpperHpBar 0x4e3d); the field's npcs and players feed it on add, remove, HP and
     /// damage records. Null without a HUD.</summary>
     public Ms2.Ui.Hud.UpperHpBarController TargetBar;
+    /// <summary>The HUD's kill counter (UIKillCount 0x4e51); the own PC's hit records feed it. Null without a HUD.</summary>
+    public Ms2.Ui.Hud.KillCountController KillCount;
     int selfEmotion;
     /// <summary>A PC's battle stance (PCBase::vfunc_65): the own one's or a shown remote one's.</summary>
     public bool InBattle(int objectId) => objectId == selfObject ? SelfInBattle : remote?.InBattle(objectId) ?? false;
@@ -2093,6 +2095,8 @@ public partial class LiveSession : Node
         remote.Viewer = () => player != null && IsInstanceValid(player) ? player.GlobalPosition : null;
         remote.BattleStanceChanged = (id, on) => BattleStanceChanged?.Invoke(id, on);
         remote.TargetBarOf = () => TargetBar;
+        remote.KillCountOf = () => KillCount;
+        remote.OwnLevel = () => Me.User?.Level ?? 0;
         remote.PcShown += pc => FieldPcShown?.Invoke(pc);
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
         var kinds = Kinds();
@@ -2569,6 +2573,7 @@ public partial class LiveSession : Node
                 SelfInBattle = selfEmotion != 0;
                 player?.SetBattleStance(SelfInBattle);
                 if (was != selfEmotion) BattleStanceChanged?.Invoke(selfObject, selfEmotion);   // SetEmotion's change guard (pcbase.cpp:1268)
+                if (was != selfEmotion && selfEmotion == 0) KillCount?.Hide();   // MyPC::vfunc_66(0) (mypc.cpp:1063-1068): battle off hides the kill counter
             }
             else if (game.Is(p, Inbound.Buff))
             {
