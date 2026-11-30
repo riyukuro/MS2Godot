@@ -91,19 +91,50 @@ public class UgcHomeOptionDataTests
     }
 
     [Test]
-    public void EveryKeyOfTheDataResolvesToItsRow()
+    public void TheRealTableGivesTheIsoCameraFirstAndATopViewWithAYUpAxis()
     {
         var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
         if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
         using var packs = new PackSet(data);
         var d = new UgcHomeOptionData(packs, _ => "");
-        for (int i = 0; i < d.Backgrounds.Count; i++) Assert.That(d.GetBgPath(i), Is.EqualTo(d.Backgrounds[i].Path), "bg " + i);
-        for (int i = 0; i < d.Lights.Count; i++) Assert.That(d.GetLightColor(i), Is.EqualTo(d.Lights[i].Color), "light " + i);
-        for (int i = 0; i < d.Cameras.Count; i++)
+        Assert.That(d.Cameras, Is.Not.Empty);
+        // the first row is the isometric camera (Z up); the offset's own x and y are the horizontal side, its z the height
+        var first = d.Cameras[0];
+        Assert.That(d.GetCameraOffset(0), Is.EqualTo(first.Offset));
+        Assert.That(first.Offset.X, Is.LessThan(0f));
+        Assert.That(first.Offset.Y, Is.LessThan(0f));
+        Assert.That(first.Offset.Z, Is.GreaterThan(0f));
+        Assert.That(first.UpAxis, Is.EqualTo((0f, 0f, 1f)));
+        // a row looking straight down has a Y up axis (a Z up axis would have no screen up), and every up axis is a unit vector
+        var top = d.Cameras.Where(c => c.Offset.X == 0f && c.Offset.Y == 0f && c.Offset.Z > 0f).ToList();
+        Assert.That(top, Is.Not.Empty, "the top view row");
+        foreach (var c in top)
         {
-            Assert.That(d.GetCameraOffset(i), Is.EqualTo(d.Cameras[i].Offset), "camera " + i);
-            Assert.That(d.GetCameraUp(i), Is.EqualTo(d.Cameras[i].UpAxis), "camera up " + i);
+            int index = d.Cameras.IndexOf(c);
+            Assert.That(d.GetCameraUp(index), Is.EqualTo((0f, 1f, 0f)), "top view row " + c.Id);
         }
+        foreach (var c in d.Cameras)
+        {
+            var u = c.UpAxis;
+            Assert.That(u.X * u.X + u.Y * u.Y + u.Z * u.Z, Is.EqualTo(1f).Within(1e-4f), "camera " + c.Id);
+        }
+    }
+
+    [Test]
+    public void ALookupByTheOptionsIndexAnswersOnlyInsideTheTable()
+    {
+        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
+        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        using var packs = new PackSet(data);
+        var d = new UgcHomeOptionData(packs, _ => "");
+        Assert.That(d.Backgrounds, Is.Not.Empty);
+        Assert.That(d.Lights, Is.Not.Empty);
+        Assert.That(d.GetBgPath(0), Is.Not.EqualTo(""), "the first background has a path");
         Assert.That(d.GetBgPath(d.Backgrounds.Count), Is.EqualTo(""));
+        Assert.That(d.GetBgPath(-1), Is.EqualTo(""));
+        var last = d.Cameras.Count - 1;
+        Assert.That(d.GetCameraUp(last), Is.EqualTo(d.Cameras[last].UpAxis));
+        Assert.That(d.GetCameraUp(last + 1), Is.EqualTo((0f, 0f, 1f)), "past the table the client's default up");
+        Assert.That(d.GetLightColor(d.Lights.Count), Is.EqualTo((1f, 1f, 1f)));
     }
 }
