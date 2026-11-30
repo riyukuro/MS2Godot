@@ -177,11 +177,20 @@ public class BuffBarGuardTests
         // the restored data adds four levels that show no icon and no ring (the raw dump has 1220 and 6373 of them)
         if (DataSets.Name == "kms")
         {
-            Assert.That(c[5], Is.InRange(want[5], want[5] + 4), "iconOnOff 0");
-            Assert.That(c[9], Is.InRange(want[9], want[9] + 4), "no ring");
+            Assert.That(c[5], Is.InRange(want[5], want[5] + 4), "iconOnOff 0 (the raw dump or the restored data): a data update?");
+            Assert.That(c[9], Is.InRange(want[9], want[9] + 4), "no ring (the raw dump or the restored data): a data update?");
             c[5] = want[5]; c[9] = want[9];
         }
-        Assert.That(c, Is.EqualTo(want));
+        // a data update moves these: the message names each count, so check the new or changed levels' flags against the client's
+        // parse (FUN_1401927c0, IsHideBuffIcon) before taking the new numbers
+        string[] names =
+        {
+            "own ids", "own levels", "other ids", "other levels", "own-only levels", "iconOnOff 0", "iconOnOff 1", "iconOnOff 2",
+            "iconOnOff other", "no ring", "stack cap > 1", "with duration", "empty icon",
+        };
+        static string Named(string[] n, int[] v) => string.Join(", ", n.Zip(v, (a, x) => $"{a} {x}"));
+        Assert.That(Named(names, c), Is.EqualTo(Named(names, want)),
+            $"the flag counts of the {DataSets.Name} levels changed: a data update? check the changed levels' flags, then update the numbers");
     }
 
     /// <summary>The effects that show only for the local player (iconOnOff 2) and the ones iconOnOff 3..12 (shown, outside the
@@ -204,8 +213,9 @@ public class BuffBarGuardTests
             Assert.That(l.ShowIcon(false), Is.EqualTo(l.Icon.Length > 0), $"{l.Parent.Id}/{l.Level} other");
         }
         TestContext.WriteLine($"{DataSets.Name}: iconOnOff 2 ids {string.Join(",", two.Select(l => l.Parent.Id).Distinct())}; 3+ ids {string.Join(",", high.Select(l => l.Parent.Id).Distinct())} ({high.Count} levels)");
-        Assert.That(two.Count, Is.EqualTo(DataSets.Name == "kms" ? 2 : 1));
-        Assert.That(high.Count, Is.EqualTo(DataSets.Name == "kms" ? 0 : 10));
+        const string why = " changed: a data update? the ids are in the output; check them against the client's parse, then update the number";
+        Assert.That(two.Count, Is.EqualTo(DataSets.Name == "kms" ? 2 : 1), $"the {DataSets.Name} iconOnOff 2 levels" + why);
+        Assert.That(high.Count, Is.EqualTo(DataSets.Name == "kms" ? 0 : 10), $"the {DataSets.Name} iconOnOff 3+ levels" + why);
     }
 
     /// <summary>ASTooltip::FUN_1409e2750 (astooltip.cpp:4989): the remain line is added when time is left, the level has a
@@ -514,6 +524,85 @@ public class BuffBarGuardTests
         b.Run(30);
         Assert.That(b.Buffs.Children.Count(i => b.Visible(i)), Is.EqualTo(6), "the keep-99 effects show");
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 200; i++) b.C.UpdateEffects(); }), Is.LessThan(512), "200 frames of 6 no-ring effects");
+        Assert.That(b.Rt0.Errors, Is.Empty);
+    }
+
+    // ---- the held ring frame: only GotoFrame moves the clip (BuffEffect remembers the frame it stopped the clip on) ----
+
+    static AsMovieClip RingClip(Bar b, object icon) => (AsMovieClip)b.H.Get(icon, "m_cooldown");
+
+    [Test]
+    [GameData]
+    public void EveryRingFrameHoldsOnceStoppedWithoutAnUpdate()
+    {
+        // the movie itself: no frame script of m_cooldown's timeline plays it on or moves it, and the player's ticks do not
+        var b = new Bar();
+        b.Add(1, Ring(), 1000, 11000);
+        b.Run(20);
+        var clip = RingClip(b, b.Buffs.Children[0]);
+        TestContext.WriteLine($"{DataSets.Name}: m_cooldown {clip.totalFrames} frames, frame scripts at {string.Join(",", clip.FrameScripts.Keys.Order())}");
+        Assert.That(clip.totalFrames, Is.GreaterThanOrEqualTo(0x95), "the strip's end frame is on the timeline");
+        for (int f = 1; f <= 0x95; f++)
+        {
+            b.H.Invoke(clip, "gotoAndStop", f);
+            for (int i = 0; i < 3; i++) b.P.Tick();
+            Assert.That((clip.currentFrame, clip.isPlaying), Is.EqualTo((f, false)), $"frame {f} after three player ticks");
+        }
+        Assert.That(b.Rt0.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void AHeldNoRingFrameSurvivesARefreshAndARelayout()
+    {
+        // a reset: a modify (SetBuff) runs UpdateIcon again (the border's gotoAndStop, the texts, the movie's setIcon) on an
+        // effect whose ring frame is remembered; a relayout: the 21-icon cap hides and shows the held icons
+        var keep99 = Levels().First(l => l.ShowIcon(true) && l.IsKeepCondition99 && l.IsBuff);
+        var b = new Bar();
+        for (int k = 1; k <= 23; k++) b.Add(k, keep99, 0, 0);
+        b.Run(30);
+        var icons = b.Buffs.Children.ToList();
+        Assert.That(icons.Count(i => b.Visible(i)), Is.EqualTo(21));
+        Assert.That(icons.Select(i => b.Frame(i)), Is.All.EqualTo(0x1e), "held after the appear");
+        for (int k = 1; k <= 23; k++) b.Modify(k, keep99, 0, 0, 2, 1);
+        b.Run(3);
+        Assert.That(icons.Select(i => b.Text(i, "m_textCountField")), Is.All.EqualTo("2"), "the refresh ran");
+        Assert.That(icons.Select(i => b.Frame(i)), Is.All.EqualTo(0x1e), "held through setIcon");
+        b.Remove(1);
+        b.Remove(2);
+        b.Run(3);
+        Assert.That(icons.Skip(2).Select(i => b.Visible(i)), Is.All.True, "the two hidden icons are shown");
+        Assert.That(icons.Skip(2).Select(i => b.Frame(i)), Is.All.EqualTo(0x1e), "held through the relayout");
+        Assert.That(b.Rt0.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void ARefreshedRingAndAReAddedKeyMoveTheClipAgain()
+    {
+        // a ring refreshed to a new span leaves the remembered frame for the new one; a key added again (AddEffect's SetAt, or a
+        // remove and an add) gets a new effect and a new clip (no pool: BindChildren constructs one per effect), which walks the
+        // appear frames from its own start
+        var l = Ring();
+        var b = new Bar();
+        b.Add(1, l, 1000, 11000);
+        b.Run(20);
+        var icon = b.Buffs.Children[0];
+        b.Server = 7000;
+        b.Run(2, 100);
+        Assert.That(b.Frame(icon), Is.EqualTo(102), "30 + 120 * 6000 / 10000");
+        b.Modify(1, l, 7000, 17000, 1, 1);
+        b.Run(2, 100);
+        Assert.That(b.Frame(icon), Is.EqualTo(30), "the new span starts the ring again");
+        b.Remove(1);
+        b.Add(1, l, 7000, 17000);
+        b.Run(1);
+        b.Run(3);
+        var again = b.Buffs.Children[^1];
+        Assert.That(again, Is.Not.SameAs(icon), "a new clip");
+        Assert.That(b.Frame(again), Is.LessThan(30), "the new clip's appear frames");
+        b.Run(20);
+        Assert.That(b.Frame(again), Is.EqualTo(30));
         Assert.That(b.Rt0.Errors, Is.Empty);
     }
 }

@@ -75,7 +75,7 @@ public class BuffIconPathTests
             }
         TestContext.WriteLine($"{DataSets.Name}: {levels} showable levels, {seen.Count} icons, {missing.Count} not in the archive, {byName.Count} found by file name only: {string.Join(", ", byName.Take(8))}" +
             string.Concat(missing.Select(m => $"\n  {m.Key}: ids {string.Join(",", m.Value)}; same stem: {string.Join(", ", Near(m.Key))}")));
-        Assert.That(seen.Count, Is.GreaterThan(500));
+        Assert.That(seen.Count, Is.GreaterThan(500), "the icons of the showable levels: the table read too few");
         // the data's own gaps: no file with these names (nor one with the stem under another folder or extension) is in the archive,
         // so the client's strip draws these buffs without an icon too; a new gap or a fixed one changes this list
         var gaps = new List<string>
@@ -89,7 +89,7 @@ public class BuffIconPathTests
         Assert.That(byName.Order(StringComparer.Ordinal), Is.EqualTo(new[]
         {
             "./Data/Resource/Image/skill/icon/10500131_buff.png", "./Data/Resource/Image/skill/icon/20000689.png",
-        }), "icons found by file name only");
-        Assert.That(missing.Keys.Order(StringComparer.Ordinal), Is.EqualTo(gaps.Order(StringComparer.Ordinal)), "icons the strip draws as nothing");
+        }), $"the {DataSets.Name} icons found by file name only changed: a data update? the output lists them");
+        Assert.That(missing.Keys.Order(StringComparer.Ordinal), Is.EqualTo(gaps.Order(StringComparer.Ordinal)), $"the {DataSets.Name} icons not in the archive changed: a data update? the output lists each with its ids and same-stem files");
     }
 }
