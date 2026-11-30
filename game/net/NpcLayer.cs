@@ -44,6 +44,9 @@ public sealed class NpcLayer
         public int RideOwner;                     // m_nF20: the actor the npc rides on (NpcRide mode 1, a boss's FieldAddNpc), 0 for none
         public long AccumDamage;                  // m_nEE0: the accumulated damage (NpcRide mode 0, FieldAddNpc's damaged hp bar tag)
         public Godot.Vector3 Velocity;            // m_posD40: the last block's velocity, added to the position every frame (CNpc::vfunc_53)
+        public Ms2.Net.Replay.NpcStepGround Step; // the ground under a climbing or falling block's line, made at the first such block
+        public float Lifted;                      // how far the root is drawn over the block's line (Step), 0 on the line
+        public Godot.Vector3 LiftedAt;            // the root's point when Lifted was set: a root moved by anything else is back on its line
         public bool Eases;                        // a dead body: eased toward the block position, no velocity
         public bool HeldForTalk;                  // the own pc asked this npc to talk: no walk until the next block (NpcTalkRange.Step)
         public readonly Ms2.Net.Replay.NpcJumpArc Arc = new();   // m_unkDB0: the jump arc a -2/-3 block starts
@@ -164,6 +167,33 @@ public sealed class NpcLayer
     }
 
     static Godot.Vector3 G(System.Numerics.Vector3 p) => new(p.X, p.Z, -p.Y);
+    static System.Numerics.Vector3 P(Godot.Vector3 g) => new(g.X, -g.Z, g.Y);
+
+    /// <summary>The field's npc ground (<see cref="NpcGroundSpace"/>: the server's colliders and placed cubes, fluids left
+    /// out) as <see cref="Ms2.Net.Replay.NpcStepGround"/> reads it, client space; the space is looked up again when the field's
+    /// is gone.</summary>
+    sealed class StepProbe : Ms2.Net.Replay.INpcGroundProbe
+    {
+        readonly Node3D parent;
+        NpcGroundSpace space;
+        public StepProbe(Node3D parent) => this.parent = parent;
+
+        public bool Down(float x, float y, float top, float bottom, out float z)
+        {
+            z = 0f;
+            if (space == null || !GodotObject.IsInstanceValid(space)) space = NpcGroundSpace.Of(parent.GetWorld3D());
+            if (space == null) return false;
+            var xf = parent.GlobalTransform;
+            if (space.Hit(xf * new Godot.Vector3(x, top, -y), xf * new Godot.Vector3(x, bottom, -y)) is not { } at) return false;
+            z = (xf.AffineInverse() * at).Y;
+            return true;
+        }
+    }
+    StepProbe stepProbe;
+
+    /// <summary>The npc's point on its block's line: the root less the step lift drawn over it.</summary>
+    static Godot.Vector3 OnLine(Inst i) =>
+        i.Lifted != 0f && i.Root.Position == i.LiftedAt ? i.Root.Position - new Godot.Vector3(0, i.Lifted, 0) : i.Root.Position;
 
     /// <summary>
     /// Where the client puts an npc from a packet position: CSceneStateGame::OnFieldAddNpc (@0x141718cf0) and
@@ -1174,7 +1204,7 @@ public sealed class NpcLayer
         byte before = i.State;
         var talk = SyncState(i, b.State, b.Serial);
         if (fresh && b.State == 0x11 && i.State == 0x11 && before != 0x11) EnterSpawn(i, b);
-        if (i.Dead) { i.Velocity = default; i.Eases = true; return; }       // a dead body keeps its last frame
+        if (i.Dead) { i.Velocity = default; i.Eases = true; i.Step?.End(); return; }       // a dead body keeps its last frame
         i.Eases = false;
         i.HeldForTalk = false;
         var vel = G(b.Velocity.ToVector3());
@@ -1183,6 +1213,7 @@ public sealed class NpcLayer
         var at = b.Position.ToVector3() + new System.Numerics.Vector3(0, 0, World.FieldNpcs.PacketLift);
         if (i.Arc.Begin(b, at))
         {
+            i.Step?.End();
             if (!b.JumpAbsolute) PlayNamed(i, i.Arc.Name, speed, true);
         }
         else
@@ -1191,10 +1222,11 @@ public sealed class NpcLayer
             if (name != null && name.StartsWith("Run_", System.StringComparison.Ordinal))
             {
                 speed = i.AniSpeed;
-                if (i.Root.Position.DistanceTo(i.Target) > 30f)
+                var own = OnLine(i);
+                if (own.DistanceTo(i.Target) > 30f)
                 {
                     var ahead = i.Target + vel * 0.3f;
-                    float ratio = (ahead - i.Root.Position).Length() / (ahead - i.Target).Length();
+                    float ratio = (ahead - own).Length() / (ahead - i.Target).Length();
                     if (ratio < 2f)
                     {
                         float scale = Mathf.Clamp(ratio, 0.8f, 1.2f);
@@ -1212,7 +1244,15 @@ public sealed class NpcLayer
         if (!i.Arc.Moving)
         {
             if (hitHeld) i.Target.Y = i.Root.Position.Y;
-            if (place) i.Root.Position = i.Target;
+            if (place) { i.Root.Position = i.Target; i.Lifted = 0f; }
+            // a deliberate departure from the client (no ground resolve between blocks, PCBase::vfunc_19, pcbase.cpp:1344): the
+            // line this block draws along, from the block's point (or, catching up, the npc's own point on its line), gets the
+            // ground under it so the npc is drawn on stair steps, not through them (Ms2.Net.Replay.NpcStepGround)
+            if (i.Step != null || vel.Y != 0f)
+            {
+                var line = place ? i.Target : OnLine(i);
+                (i.Step ??= new Ms2.Net.Replay.NpcStepGround()).Begin(P(line), P(vel));
+            }
             i.TargetYaw = b.RotationZ;
             if (b.Rotates && !i.Placeholder) i.Visual.Rotation = new Godot.Vector3(0, Mathf.DegToRad(b.RotationZ), 0);
         }
@@ -1510,19 +1550,35 @@ public sealed class NpcLayer
             // the root is written only when the point changes: each write moves the capsule body in the physics server and
             // every model node under it, and a standing npc's point (velocity 0, or a corpse eased onto its block) stays
             var pos = i.Root.Position;
+            if (i.Lifted != 0f && pos != i.LiftedAt) i.Lifted = 0f;   // moved by something else (a ride, a pull): on its line again
             Godot.Vector3 next;
             if (i.Eases)
             {
                 var d = i.Target - pos;
                 next = d.Length() > 600 ? i.Target : pos + d * Mathf.Min(1f, dt * 10f);
+                i.Lifted = 0f;
             }
             else if (i.Arc.Moving)                            // CNpc::vfunc_53 (:2360-2366): the arc's point and yaw target
             {
                 float yaw = i.TargetYaw;
                 next = G(i.Arc.Advance(dt, ref yaw));
                 i.TargetYaw = yaw;
+                i.Lifted = 0f;
             }
-            else next = pos + i.Velocity * Ms2.Net.Replay.NpcTalkRange.WalkTime(dt, i.HeldForTalk);   // CNpc::vfunc_53 (@0x1410952f0): pos += m_posD40 * time
+            else
+            {
+                next = pos + i.Velocity * Ms2.Net.Replay.NpcTalkRange.WalkTime(dt, i.HeldForTalk);   // CNpc::vfunc_53 (@0x1410952f0): pos += m_posD40 * time
+                if (i.Step is { Active: true } step)
+                {
+                    // on the block's line, drawn over it where the line is under the field's ground (NpcStepGround)
+                    next.Y -= i.Lifted;
+                    float lift = step.Lift(P(next), stepProbe ??= new StepProbe(parent));
+                    next.Y += lift;
+                    i.Lifted = lift;
+                    i.LiftedAt = next;
+                }
+                else if (i.Lifted != 0f) { next.Y -= i.Lifted; i.Lifted = 0f; }
+            }
             if (next != pos) i.Root.Position = next;
             if (!i.Placeholder) Turn(i, dt);
             if (i.EffectUi != null) PlaceEffectUi(i);
