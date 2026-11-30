@@ -832,14 +832,17 @@ public partial class LiveSession
     /// ridee's when riding (PCBase::FUN_1416767d0, pcbase.cpp:3235).</summary>
     public bool PollLift(Vec3 at) => Liftables.Poll(at);
 
-    /// <summary>PutDownLiftableAction::vfunc_2 (@0x14095ad50): ConfirmPlacement on the active cube craft; RequestCube 10
-    /// goes out when it gets that far.</summary>
+    /// <summary>PutDownLiftableAction::vfunc_2 (@0x14095ad50): ConfirmPlacement on the active cube craft; RequestCube 10 / 15
+    /// (or 11 / 16 for an attachable item in craft mode 2) goes out when it gets that far.</summary>
     public Ms2.Ui.CubeCraftState.PlacementStop ConfirmPlacement()
     {
         var stop = CubeCraft.ConfirmPlacement(Me.Dead, ItemDataOf, out var send);
-        GD.Print(send != null
-            ? $"live: RequestCube mode {send.Mode} cell 0x{send.CellKey:x} item {send.Item?.ItemId ?? 0} yaw {send.Yaw}"
-            : $"live: put-down stopped: {stop}");
+        GD.Print(send switch
+        {
+            CubePlaceRequest p => $"live: RequestCube mode {p.Mode} cell 0x{p.CellKey:x} item {p.Item?.ItemId ?? 0} yaw {p.Yaw}",
+            CubeAttachRequest a => $"live: RequestCube mode {a.Mode} cell 0x{a.CellKey:x} item {a.Item?.ItemId ?? 0} angle {a.Angle} side {a.Side}",
+            _ => $"live: put-down stopped: {stop}",
+        });
         if (send != null) Send(send);
         int notice = Ms2.Ui.CubeCraftState.NoticeOf(stop);
         if (notice != 0) ShowBuildNotice(notice);

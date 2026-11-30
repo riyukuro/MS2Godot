@@ -29,6 +29,67 @@ public sealed record CubePlaceRequest(int CellKey, CubeItemInfo Item, float Yaw,
     }
 }
 
+/// <summary>Unk_PCCubeCraft::FUN_1410aded0 (@0x1410aded0, cubecraft_2.cpp:1284-1334), ConfirmPlacement's attach path
+/// (:971-974): RequestCube (0x37) with the u8 mode, the cell key (FUN_1408a03c0(FUN_1408a1430)), the craft's CubeItemInfo
+/// (FUN_1408b39c0), the side's angle (DirectionToAngle) as a float and the side (FUN_1410ba5f0) as a u8. Mode
+/// <see cref="AttachMode"/> for a free cell (:1302-1310), <see cref="ReplaceMode"/> for a cell holding another item
+/// (:1311-1321).</summary>
+public sealed record CubeAttachRequest(int CellKey, CubeItemInfo Item, float Angle, byte Side, byte Mode = CubeAttachRequest.AttachMode) : IOutPacket
+{
+    public const byte AttachMode = 0xb;
+    public const byte ReplaceMode = 0x10;
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteInt(CellKey);
+        Item.Write(w);
+        w.WriteFloat(Angle);
+        w.WriteByte(Side);
+    }
+}
+
+/// <summary>Unk_PCCubeCraft::RemoveCube (@0x1410ab5c0, cubecraft_2.cpp:1062-1110; the name is the decomp's, it turns the
+/// cube), from FUN_1410ab5a0 (:1055) with bNotice true: RequestCube (0x37) u8 0xe, the cell key, bool bNotice.</summary>
+public sealed record CubeRotateRequest(int CellKey, bool Notice = true) : IOutPacket
+{
+    public const byte Mode = 0xe;
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteInt(CellKey);
+        w.WriteBool(Notice);
+    }
+}
+
+/// <summary>Unk_PCCubeCraft::FUN_1410abb40 (@0x1410abb40, cubecraft_2.cpp:1112-1176): RequestCube (0x37) u8 0xc and the cell
+/// key. Its u8 0xd branch (:1136-1146) is dead: bTake is the constant 1 (the exe stores 1 at [rsp+0x40] and branches on it,
+/// 0x1410abe37), so 0xd is never sent.</summary>
+public sealed record CubeRemoveRequest(int CellKey) : IOutPacket
+{
+    public const byte Mode = 0xc;
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteInt(CellKey);
+    }
+}
+
+/// <summary>Unk_PCCubeCraft::FUN_1410ac540 (@0x1410ac540, cubecraft_2.cpp:1241-1282): HomeAction u8 0xd and the cell key
+/// (FUN_1408a13d0) of a configurable cube.</summary>
+public sealed record HomeActionCubeRequest(int CellKey) : IOutPacket
+{
+    public const byte Mode = 0xd;
+    public Outbound Op => Outbound.HomeAction;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteInt(CellKey);
+    }
+}
+
 /// <summary>
 /// Inbound ResponseCube (RecvOp 0x69, commonfiles/opcodes.h:113), CSceneStateGame::OnResponseCube
 /// (scenestategame.cpp:9876): a u8 mode. Read are the two held-item modes; other modes are read as null.

@@ -44,8 +44,13 @@ public class ConfirmPlacementTests
     }
 
     static ItemData Plain = new();
-    static CubeCraftState.PlacementStop Confirm(CubeCraftState c, out CubePlaceRequest send, ItemData data = null) =>
-        c.ConfirmPlacement(false, id => id == ItemId ? data ?? Plain : null, out send);
+    static CubeCraftState.PlacementStop Confirm(CubeCraftState c, out CubePlaceRequest send, ItemData data = null)
+    {
+        var stop = c.ConfirmPlacement(false, id => id == ItemId ? data ?? Plain : null, out var sent);
+        send = sent as CubePlaceRequest;
+        Assert.That(sent == null || send != null, "a place stop sends RequestCube 0xa or 0xf");
+        return stop;
+    }
 
     [Test]
     public void TheActiveCraftNeedsALivePcInCubeMode()
@@ -172,10 +177,15 @@ public class ConfirmPlacementTests
     }
 
     [Test]
-    public void AnAttachableItemTakesTheOpenAttachPath()
+    public void AnAttachableItemInCraftModeTwoTakesTheAttachPath()
     {
+        // cubecraft_2.cpp:971-974: craft mode 2 and an attachable item go to FUN_1410aded0, which needs the wall map
         var attach = new ItemData { InstallAttachable = 1 };
-        Assert.That(Confirm(Craft(2, 2, new Owner()), out var s, attach), Is.EqualTo(CubeCraftState.PlacementStop.AttachableOpen));
+        var map = new CubeCellMap();
+        var c = Craft(2, 2, new Owner { Map = map });
+        Assert.That(c.ConfirmPlacement(false, id => id == ItemId ? attach : null, out var sent), Is.EqualTo(CubeCraftState.PlacementStop.Send));
+        Assert.That(sent, Is.TypeOf<CubeAttachRequest>());
+        Assert.That(Confirm(Craft(2, 2, new Owner()), out var s, attach), Is.EqualTo(CubeCraftState.PlacementStop.NoCubeMap), "no wall map");
         Assert.That(s, Is.Null);
     }
 

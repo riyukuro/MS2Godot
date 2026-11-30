@@ -4,7 +4,8 @@ using Ms2.Ui.Hud;
 
 namespace Ms2Godot.Net;
 
-/// <summary>The wheel in cube mode lifts or lowers the craft (<see cref="CubeCraftState.LiftStep"/>).</summary>
+/// <summary>The wheel in cube mode lifts or lowers the craft (<see cref="CubeCraftState.LiftStep"/>); E, R and C remove, turn
+/// and configure the cube at the craft's cell.</summary>
 public partial class LiveSession
 {
     /// <summary>ClientConstants CubeLiftHeightLimitUp / CubeLiftHeightLimitDown (2 each when the tables do not set them;
@@ -17,6 +18,7 @@ public partial class LiveSession
     /// the event reached the field (no dialog took it, FUN_1422aeed0(2) == 0). The camera zoom still reads the wheel.</summary>
     public override void _UnhandledInput(InputEvent e)
     {
+        if (e is InputEventKey { Pressed: true, Echo: false } k && CubeCraft.InCubeMode) { CubeEditKey(k); return; }
         if (e is not InputEventMouseButton { Pressed: true } mb || !CubeCraft.InCubeMode) return;
         if (mb.ButtonIndex is not (MouseButton.WheelUp or MouseButton.WheelDown)) return;
         if (Ms2Godot.Ui.As3View.AnyMouseOverUi(GetViewport())) return;
@@ -26,5 +28,93 @@ public partial class LiveSession
         if (refused == 0) return;
         string text = MessageBoxData.Common(refused);      // FUN_141275260(id, 1, 1)
         if (!string.IsNullOrEmpty(text)) SystemNoticeSink?.Invoke(text);
+    }
+
+    /// <summary>
+    /// UIUGCCubePaletteDialog::FUN_140eee630 (@0x140eee630, uiugccubepalettedialog.cpp:1623-1690), the palette's hot keys E
+    /// (DIK 0x12, the remove), R (0x13, the rotate) and C (0x2e, the home action), each refused while
+    /// CGuideManager::IsActionRestricted holds its key. Deviation: the client reads them in the cube palette dialog, which
+    /// is not ported (the palette, the stock and the prices are the next housing step), so the cube mode takes them here;
+    /// with the palette they move there.
+    /// </summary>
+    void CubeEditKey(InputEventKey k)
+    {
+        if (k.CtrlPressed || k.AltPressed || k.ShiftPressed) return;
+        int dik = k.PhysicalKeycode switch { Key.E => 0x12, Key.R => 0x13, Key.C => 0x2e, _ => 0 };
+        if (dik == 0 || (guide != null && guide.IsActionRestricted(dik))) return;
+        GetViewport().SetInputAsHandled();
+        if (dik == 0x12) CubeRemoveKey();
+        else if (dik == 0x13) CubeRotate();
+        else CubeHomeAction();
+    }
+
+    /// <summary>FUN_140ef3f00 (uiugccubepalettedialog.cpp:2385-2395) to <see cref="CubeCraftState.Rotate"/>: RequestCube 0xe,
+    /// or its build notice.</summary>
+    public CubeCraftState.EditStop CubeRotate()
+    {
+        var stop = CubeCraft.Rotate(Me.Dead, out var send);
+        GD.Print(send != null ? $"live: RequestCube rotate cell 0x{send.CellKey:x}" : $"live: cube rotate stopped: {stop}");
+        if (send != null) Send(send);
+        int notice = CubeCraftState.RotateNoticeOf(stop);
+        if (notice != 0) ShowBuildNotice(notice);
+        return stop;
+    }
+
+    /// <summary>FUN_140ef3840 (uiugccubepalettedialog.cpp:2310-2382) to <see cref="CubeCraftState.RemoveKey"/>: the confirm
+    /// box (ShowMessageBox type 1, tag "remove"), else the remove at once.</summary>
+    public CubeCraftState.EditStop CubeRemoveKey()
+    {
+        var stop = CubeCraft.RemoveKey(Me.Dead, GameOptions.FeatureEnabled, out var confirm, out var send);
+        if (stop == CubeCraftState.EditStop.Confirm)
+        {
+            string text = MessageBoxData.Common(confirm.Text);
+            if (confirm.WithItemName && CubeCraft.BuildContext?.Cubes is { } map && CubeCraft.Current is { } c
+                && map.TryCubeItemAtKey(CubeCell.Key(c.Cell), out var item) && item != null)
+                text = Ms2.Quest.ClientFormat.Format(text, Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).ItemName(item.ItemId));
+            GD.Print($"live: cube remove asks first (box 0x{confirm.Text:x})");
+            MessageBoxQueue.ShowMessageBox(text ?? "", 1, removeConfirm ??= new RemoveConfirmListener(this), "remove");
+            return stop;
+        }
+        return SendRemove(stop, send);
+    }
+
+    /// <summary>UIMainPlayerInfo::OnMessage "remove" (uimainplayerinfo.cpp:549-566): the first button runs FUN_1410abb40.</summary>
+    public CubeCraftState.EditStop CubeRemove()
+    {
+        var stop = CubeCraft.Remove(Me.Dead, out var send);
+        return SendRemove(stop, send);
+    }
+
+    CubeCraftState.EditStop SendRemove(CubeCraftState.EditStop stop, Ms2.Net.Packets.CubeRemoveRequest send)
+    {
+        GD.Print(send != null ? $"live: RequestCube remove cell 0x{send.CellKey:x}" : $"live: cube remove stopped: {stop}");
+        if (stop == CubeCraftState.EditStop.FittingDollOpen) GD.Print("live: STILL-OPEN the fitting doll's item return (MyPC::FUN_14152f140)");
+        if (send != null) Send(send);
+        int notice = CubeCraftState.RemoveNoticeOf(stop);
+        if (notice != 0) ShowBuildNotice(notice);
+        return stop;
+    }
+
+    RemoveConfirmListener removeConfirm;
+
+    sealed class RemoveConfirmListener : IMessageBoxListener
+    {
+        readonly LiveSession s;
+        public RemoveConfirmListener(LiveSession s) => this.s = s;
+        public bool OnMessageBox(MessageBoxController sender, int button, string tag)
+        {
+            if (tag == "remove" && button == 0) s.CubeRemove();
+            return true;
+        }
+    }
+
+    /// <summary>FUN_140ef44f0 (uiugccubepalettedialog.cpp:2522-2531) to <see cref="CubeCraftState.HomeAction"/>: HomeAction 0xd
+    /// for a configurable cube; nothing is shown otherwise.</summary>
+    public CubeCraftState.EditStop CubeHomeAction()
+    {
+        var stop = CubeCraft.HomeAction(Me.Dead, out var send);
+        GD.Print(send != null ? $"live: HomeAction 0xd cell 0x{send.CellKey:x}" : $"live: cube home action stopped: {stop}");
+        if (send != null) Send(send);
+        return stop;
     }
 }

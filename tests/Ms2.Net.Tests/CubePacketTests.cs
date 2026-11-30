@@ -556,3 +556,75 @@ public class ResponseCubeBillTests
         Assert.That(() => ResponseCubeSecondOwner.Read(Reader(w => { w.WriteLong(42); w.WriteLong(77); w.WriteByte(0); })), Throws.Exception);
     }
 }
+
+/// <summary>The cube edit requests of Unk_PCCubeCraft (cubecraft_2.cpp:1062-1334).</summary>
+public class CubeEditPacketTests
+{
+    static byte[] Bytes(Action<ByteWriter> write)
+    {
+        var w = new ByteWriter();
+        write(w);
+        return w.Buffer.AsSpan(0, w.Length).ToArray();
+    }
+
+    // FUN_1410aded0 (cubecraft_2.cpp:1284-1334): u8 mode, i32 key, CubeItemInfo, f32 angle, u8 side
+    [TestCase(CubeAttachRequest.AttachMode)]
+    [TestCase(CubeAttachRequest.ReplaceMode)]
+    public void TheAttachWritesModeKeyItemAngleAndSide(byte mode)
+    {
+        var item = new CubeItemInfo { ItemId = 50400001, InstanceId = 77, Count = 1 };
+        var p = new CubeAttachRequest(0x020d06, item, 270f, 1, mode);
+        Assert.That(p.Op, Is.EqualTo(Outbound.RequestCube));
+        Assert.That(Bytes(p.Write), Is.EqualTo(Bytes(w =>
+        {
+            w.WriteByte(mode); w.WriteInt(0x020d06);
+            w.WriteInt(50400001); w.WriteLong(77); w.WriteLong(1); w.WriteByte(0);
+            w.WriteFloat(270f); w.WriteByte(1);
+        })));
+        // the Maple2 server's PlaceAttachedCube / ReplaceAttachedCube read a 4-byte cell (x, y, z, pad), the cube, the
+        // rotation and the side
+        var r = new ByteReader(Bytes(p.Write));
+        Assert.That(r.ReadByte(), Is.EqualTo(mode));
+        Assert.That((r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte()), Is.EqualTo(((byte)6, (byte)0x0d, (byte)2, (byte)0)));
+        Assert.That(CubeItemInfo.Read(r).ItemId, Is.EqualTo(50400001));
+        Assert.That((r.ReadFloat(), r.ReadByte(), r.Available), Is.EqualTo((270f, (byte)1, 0)));
+    }
+
+    // RemoveCube (@0x1410ab5c0, cubecraft_2.cpp:1062-1110): u8 0xe, i32 key, bool bNotice
+    [Test]
+    public void TheRotateWritesModeKeyAndTheNotice()
+    {
+        var p = new CubeRotateRequest(0x020d06);
+        Assert.That(p.Op, Is.EqualTo(Outbound.RequestCube));
+        Assert.That(Bytes(p.Write), Is.EqualTo(new byte[] { 0xe, 6, 0x0d, 2, 0, 1 }));
+        Assert.That(Bytes(new CubeRotateRequest(5, false).Write), Is.EqualTo(new byte[] { 0xe, 5, 0, 0, 0, 0 }));
+    }
+
+    // FUN_1410abb40 (cubecraft_2.cpp:1112-1176): u8 0xc, i32 key
+    [Test]
+    public void TheRemoveWritesModeAndKey()
+    {
+        var p = new CubeRemoveRequest(0x020d06);
+        Assert.That(p.Op, Is.EqualTo(Outbound.RequestCube));
+        Assert.That(Bytes(p.Write), Is.EqualTo(new byte[] { 0xc, 6, 0x0d, 2, 0 }));
+    }
+
+    // FUN_1410ac540 (cubecraft_2.cpp:1241-1282): HomeAction u8 0xd, i32 key
+    [Test]
+    public void TheHomeActionWritesModeAndKey()
+    {
+        var p = new HomeActionCubeRequest(0x020d06);
+        Assert.That(p.Op, Is.EqualTo(Outbound.HomeAction));
+        Assert.That(Bytes(p.Write), Is.EqualTo(new byte[] { 0xd, 6, 0x0d, 2, 0 }));
+    }
+
+    [Test]
+    public void TheEditOpsHaveTheirNumbersOnKmsAndGms2()
+    {
+        // commonfiles/opcodes.h: SendOp RequestCube 0x37, HomeAction 0x90; the GMS2 table keeps both numbers
+        Assert.That(ProtocolProfile.Kms2525.Number(Outbound.RequestCube), Is.EqualTo(0x37));
+        Assert.That(ProtocolProfile.Kms2525.Number(Outbound.HomeAction), Is.EqualTo(0x90));
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.RequestCube), Is.EqualTo(0x37));
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.HomeAction), Is.EqualTo(0x90));
+    }
+}

@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using Ms2.Net.Packets;
+using Ms2.Net.Wire;
 using Ms2.Ui.Items;
 
 namespace Ms2.Ui;
@@ -445,9 +446,6 @@ public sealed class CubeCraftState
         /// <summary>The item has a cube texture mesh and the craft's CubeItemInfo has no uploaded look: build notice
         /// <see cref="TextureNotice"/> (:961-968).</summary>
         NoTextureLook,
-        /// <summary>Craft mode 2 and an attachable item (install attachable, :971-974): FUN_1410aded0. STILL-OPEN: not
-        /// ported, nothing is sent.</summary>
-        AttachableOpen,
         /// <summary>A cube is in the cell but the cube map does not know its item (<see cref="ICubeCells.TryCubeItemAtKey"/>
         /// false), so the 0xf / same-item branch (:1007-1049) is not decided and nothing is sent.</summary>
         CubeInCellOpen,
@@ -461,7 +459,8 @@ public sealed class CubeCraftState
         /// <summary>The owner has no cube map to look the cell up in (ours: the client always has its service).</summary>
         NoCubeMap,
         /// <summary>RequestCube 10, or 0xf for a cell holding another item (<see cref="CubePlaceRequest"/>), is to be
-        /// sent.</summary>
+        /// sent; in craft mode 2 with an attachable item RequestCube 0xb or 0x10 (<see cref="CubeAttachRequest"/>,
+        /// FUN_1410aded0).</summary>
         Send,
     }
 
@@ -601,7 +600,7 @@ public sealed class CubeCraftState
     /// without the pc's construction guide; in craft mode 1 it shows build notice 0x39; it returns without its guide cube
     /// or the item's data; outside craft mode 2 the lock check comes next (build notice 0x58; it needs the pc's construction unlock, STILL-OPEN until
     /// its setter is ported); a texture-mesh item needs
-    /// the craft's uploaded look (notice 0x62); craft mode 2 with an attachable item takes the attach path (STILL-OPEN).
+    /// the craft's uploaded look (notice 0x62); craft mode 2 with an attachable item takes the attach path (<see cref="Attach"/>).
     /// With the cell free it gives RequestCube 10 with the cell's key, a copy of the craft's item and
     /// <see cref="PlacementYaw"/> of the guide's yaw in <paramref name="send"/>. A cube in the cell holding another item
     /// (another item id, or not CubeItemInfo::IsSameItem) gives RequestCube 0xf with the same key, the copy and
@@ -611,7 +610,7 @@ public sealed class CubeCraftState
     /// <see cref="Guide"/>) exists. STILL-OPEN: that guide's own yaw plus the item's staticAngle (:981-985) is the other source of the rotation.</para>
     /// The caller shows a notice stop's build notice (<see cref="NoticeOf"/>, ShowBuildNotice).
     /// </summary>
-    public PlacementStop ConfirmPlacement(bool dead, Func<int, ItemData> itemData, out CubePlaceRequest send)
+    public PlacementStop ConfirmPlacement(bool dead, Func<int, ItemData> itemData, out IOutPacket send)
     {
         send = null;
         var craft = Active(dead);
@@ -628,8 +627,8 @@ public sealed class CubeCraftState
             if (Locks.IsLocked(item.ItemId, hasItemData: true, unlocked)) return PlacementStop.Locked;
         }
         if (data.HasCubeTextureMesh && !item.HasUploadedLook) return PlacementStop.NoTextureLook;
-        if (craft.Mode == 2 && data.InstallAttachable != 0) return PlacementStop.AttachableOpen;
         var cubes = Owner?.Cubes;
+        if (craft.Mode == 2 && data.InstallAttachable != 0) return Attach(craft, cubes, out send);
         if (cubes == null) return PlacementStop.NoCubeMap;
         int key = CubeCell.Key(craft.Cell);
         if (cubes.HasCubeAtKey(key))
@@ -647,6 +646,251 @@ public sealed class CubeCraftState
     /// <summary>CubeItemInfo's copy ctor (kInfo(*m_spItem), :996 and :1025).</summary>
     static CubeItemInfo CopyOf(CubeItemInfo item) =>
         new() { ItemId = item.ItemId, InstanceId = item.InstanceId, Count = item.Count, Look = item.Look };
+
+    /// <summary>
+    /// Unk_PCCubeCraft::FUN_1410aded0 (@0x1410aded0, cubecraft_2.cpp:1284-1334), ConfirmPlacement's path for craft mode 2 and
+    /// an attachable item (:971-974): the side (FUN_1410ba5f0, <see cref="CubeCellMap.AttachDirection"/>) of the craft's cell
+    /// against the reference yaw, which is the z of the pc's construction guide's rotation (Unk_C2Lift vfunc_20) or else the
+    /// pc's own (PC vfunc_20); the angle is that side's (DirectionToAngle). A free cell gives RequestCube 0xb, a cell
+    /// holding another item (another item id, or not CubeItemInfo::IsSameItem) 0x10, both with the cell's key, a copy of the
+    /// craft's item, the angle and the side. The same item gives <see cref="PlacementStop.SameItemHeld"/>: the craft is in
+    /// mode 2 here, so PC::FUN_141659690 holds (:1324-1328; the 0x35 branch, :1329-1332, is not reached). Without a cube map
+    /// that knows the walls (<see cref="CubeCellMap"/>) or with a cube whose item the map does not know, nothing is sent.
+    /// </summary>
+    PlacementStop Attach(Craft craft, ICubeCells cubes, out IOutPacket send)
+    {
+        send = null;
+        var map = cubes as CubeCellMap ?? BuildContext?.Cubes;
+        if (map == null) return PlacementStop.NoCubeMap;
+        var cell = CubeCell.Of(craft.Cell);
+        int key = CubeCell.Key(cell.X, cell.Y, cell.Z);
+        float refYaw = Guide != null ? Guide.Direction.Z : Owner?.RotZ ?? 0f;
+        int side = map.AttachDirection(cell, refYaw);
+        float angle = CubeCellMap.DirectionToAngle(side);
+        var item = craft.Item;
+        if (!map.HasCubeAtKey(key))
+        {
+            send = new CubeAttachRequest(key, CopyOf(item), angle, (byte)side);
+            return PlacementStop.Send;
+        }
+        if (!map.TryCubeItemAtKey(key, out var inCell) || inCell == null) return PlacementStop.CubeInCellOpen;
+        if (inCell.ItemId == item.ItemId && inCell.IsSameItem(item)) return PlacementStop.SameItemHeld;
+        send = new CubeAttachRequest(key, CopyOf(item), angle, (byte)side, CubeAttachRequest.ReplaceMode);
+        return PlacementStop.Send;
+    }
+
+    /// <summary>Where a cube edit of the craft's cell (<see cref="Rotate"/>, <see cref="Remove"/>, <see cref="HomeAction"/>)
+    /// stopped.</summary>
+    public enum EditStop
+    {
+        /// <summary>No active craft (MyPC::GetActiveCubeCraft: a dead pc or outside the cube mode), or no local pc.</summary>
+        NoCraft,
+        /// <summary>The craft mode does not take the edit.</summary>
+        Mode,
+        /// <summary>The craft has no guide cube. STILL-OPEN: the client then takes the cell in front of the pc (or of its
+        /// construction guide) and still edits m_ptCell (cubecraft_2.cpp:1068-1083, :1119-1133); the local craft always has
+        /// a guide in modes 0 to 2, so nothing is sent.</summary>
+        NoGuide,
+        /// <summary>No cube map (<see cref="BuildContext"/> or its cubes unset).</summary>
+        NoCubeMap,
+        /// <summary>No cube at the cell: rotate build notice <see cref="RotateNoCubeNotice"/>, remove
+        /// <see cref="RemoveNoCubeNotice"/>, the home action nothing.</summary>
+        NoCube,
+        /// <summary>The map has a cube at the cell but not its plot (group and floor).</summary>
+        CubeOpen,
+        /// <summary>FUN_1410c6980 says no: rotate build notice <see cref="RotateNotOwnerNotice"/>, remove
+        /// <see cref="RemoveNotOwnerNotice"/>.</summary>
+        NotOwner,
+        /// <summary>A rotation of the cube is still running (CCubeMotionManager::FUN_14115b500, :1092-1094).</summary>
+        Turning,
+        /// <summary>The cube has no configurable object (HasConfigurableCube, GetObjectData).</summary>
+        NotConfigurable,
+        /// <summary>The remove asks first (FUN_140ef3840): a box with <see cref="RemoveConfirm.Text"/> whose first button
+        /// sends the remove (UIMainPlayerInfo::OnMessage "remove", uimainplayerinfo.cpp:549-566).</summary>
+        Confirm,
+        /// <summary>The remove of a fitting doll cube while feature 0xd4 is on: STILL-OPEN, MyPC::FUN_14152f140 (the fitting
+        /// doll's item returns, mypc.cpp:4096) is not ported, so nothing is sent.</summary>
+        FittingDollOpen,
+        /// <summary>The request is to be sent.</summary>
+        Send,
+    }
+
+    /// <summary>The rotate's build notices (cubecraft_2.cpp:1090, :1107).</summary>
+    public const int RotateNotOwnerNotice = 0x1b, RotateNoCubeNotice = 0x1a;
+    /// <summary>The remove's build notices (cubecraft_2.cpp:1151, :1174).</summary>
+    public const int RemoveNotOwnerNotice = 0x28, RemoveNoCubeNotice = 0x14;
+    /// <summary>The feature FUN_140ef3840 and UIMainPlayerInfo read for the fitting doll (IsFeatureEnabled(0xd4)).</summary>
+    public const int FittingDollFeature = 0xd4;
+
+    /// <summary>The build notice (ShowBuildNotice) a rotate stop gives, 0 for none.</summary>
+    public static int RotateNoticeOf(EditStop stop) => stop switch
+    {
+        EditStop.NotOwner => RotateNotOwnerNotice,
+        EditStop.NoCube => RotateNoCubeNotice,
+        _ => 0,
+    };
+
+    /// <summary>The build notice a remove stop gives, 0 for none.</summary>
+    public static int RemoveNoticeOf(EditStop stop) => stop switch
+    {
+        EditStop.NotOwner => RemoveNotOwnerNotice,
+        EditStop.NoCube => RemoveNoCubeNotice,
+        _ => 0,
+    };
+
+    /// <summary>CCubeMotionManager::FUN_14115b500 (cubemotionmanager.cpp:284): a rotation tween runs for the cube at the key.
+    /// Null: none runs (the field turns a cube at once).</summary>
+    public Func<int, bool> CubeTurning;
+
+    /// <summary>
+    /// CubeMapInformationService::FUN_1410c6980 (@0x1410c6980, cubemapinformationservice_3.cpp:2223-2247) with no item: true
+    /// in a massive construction (FUN_1408a07b0); modes 3 and 4 need the plot owner of the cube's group and floor
+    /// (GetOwnerId) to be the account, the house owner (IsHousingOwner) or the 0x3c second owner (FUN_140930d20); other modes
+    /// pass. DAT_143ae0fb4 (a debug pass) is never set, and the mode 3 item test (field1c4) needs an item, which neither caller
+    /// gives.
+    /// </summary>
+    public static bool MayEdit(CubeBuildContext c, CubeTraits cube, int mode)
+    {
+        if (c.Massive) return true;
+        if (mode != 3 && mode != 4) return true;
+        long owner = c.Cubes.OwnerIdOf(cube.Group, cube.Floor);
+        if (owner == c.AccountId) return true;
+        var h = c.Housing;
+        return h != null && (h.IsHousingOwner(owner) || h.IsSecondOwner(owner));
+    }
+
+    /// <summary>The craft, its cell's key, the cube there and the context the edits share, or the stop.</summary>
+    EditStop EditCell(bool dead, out Craft craft, out int key, out CubeTraits cube)
+    {
+        key = 0;
+        cube = default;
+        craft = Active(dead);
+        if (craft == null || Owner == null) return EditStop.NoCraft;
+        if (!craft.HasGuide) return EditStop.NoGuide;
+        if (BuildContext?.Cubes is not { } map) return EditStop.NoCubeMap;
+        key = CubeCell.Key(craft.Cell);
+        if (!map.HasCubeAtKey(key)) return EditStop.NoCube;
+        return map.TryTraits(key, out cube) ? EditStop.Send : EditStop.CubeOpen;
+    }
+
+    /// <summary>
+    /// FUN_140ef3f00 (@0x140ef3f00, uiugccubepalettedialog.cpp:2385-2395; the palette's R key) through GetActiveCubeCraft to
+    /// FUN_1410ab5a0 (:1055) and Unk_PCCubeCraft::RemoveCube(true) (@0x1410ab5c0, cubecraft_2.cpp:1062-1110), which turns the
+    /// cube: craft modes 0, 1 and 2 only; with a cube at the craft's cell, FUN_1410c6980 mode 3 (<see cref="MayEdit"/>) or
+    /// build notice 0x1b, a running rotation returns, then RequestCube 0xe with the cell key and bNotice true; no cube gives
+    /// build notice 0x1a. STILL-OPEN: the guide trigger 10 after it (CGuideManager::AddTrigger, :2394).
+    /// </summary>
+    public EditStop Rotate(bool dead, out CubeRotateRequest send)
+    {
+        send = null;
+        var stop = EditCell(dead, out var craft, out int key, out var cube);
+        if (stop == EditStop.NoCraft || stop == EditStop.NoGuide) return stop;
+        if (craft.Mode is not (0 or 1 or 2)) return EditStop.Mode;
+        if (stop != EditStop.Send) return stop;
+        if (!MayEdit(BuildContext, cube, 3)) return EditStop.NotOwner;
+        if (CubeTurning != null && CubeTurning(key)) return EditStop.Turning;
+        send = new CubeRotateRequest(key, true);
+        return EditStop.Send;
+    }
+
+    /// <summary>The box FUN_140ef3840 shows before a remove: a common string, or (0x474) a formatted one with the item's
+    /// name.</summary>
+    public readonly record struct RemoveConfirm(int Text, bool WithItemName);
+
+    /// <summary>
+    /// FUN_140ef3840 (@0x140ef3840, uiugccubepalettedialog.cpp:2310-2382; the palette's E key and a click on a cube): a dead
+    /// pc, no active craft or craft mode 2 (FUN_1410a8ab0) returns. For a cube at the craft's cell on a plot the pc owns
+    /// (GetOwnerId == the account) the item's install object picks a box first: a bank (ui function 4,
+    /// FUN_1408b5570) 0x46f; a fitting doll (control type 3, ui function 2, FUN_1408b54c0) 0x470, or 0x471 with feature
+    /// 0xd4, unless the plot mode (f330) is 1; a password (ui function 6, FUN_1408b5aa0) 0x472; a trigger tool (ui function
+    /// 1, FUN_1408b5820) 0x473 unless the plot mode is 1; a cube forbidding jump, climb, skill or instrument
+    /// (FUN_1408b5b50) 0x474 with the item's name. A box's first button runs the remove (<see cref="Remove"/>); without a
+    /// box it runs at once. A fitting doll without a box while feature 0xd4 is on also runs MyPC::FUN_14152f140
+    /// (<see cref="EditStop.FittingDollOpen"/>).
+    /// </summary>
+    public EditStop RemoveKey(bool dead, Func<int, bool> isFeatureEnabled, out RemoveConfirm confirm, out CubeRemoveRequest send)
+    {
+        confirm = default;
+        send = null;
+        var craft = Active(dead);
+        if (craft == null || Owner == null) return EditStop.NoCraft;
+        if (craft.HoldsLift) return EditStop.Mode;
+        var c = BuildContext;
+        if (c?.Cubes is not { } map) return EditStop.NoCubeMap;
+        int key = CubeCell.Key(craft.Cell);
+        if (map.HasCubeAtKey(key) && map.TryTraits(key, out var cube)
+            && map.OwnerIdOf(cube.Group, cube.Floor) == c.AccountId
+            && map.TryCubeItemAtKey(key, out var item) && item != null)
+        {
+            var fc = FunctionCubeOf(c, item.ItemId);
+            bool plotMode1 = map.PlotMode == 1;
+            bool doll = isFeatureEnabled != null && isFeatureEnabled(FittingDollFeature);
+            if (fc != null && fc.UiFunction == 4) confirm = new RemoveConfirm(0x46f, false);
+            else if (fc != null && fc.ControlType == 3 && fc.UiFunction == 2)
+            {
+                if (!plotMode1) confirm = new RemoveConfirm(doll ? 0x471 : 0x470, false);
+                else if (doll) return EditStop.FittingDollOpen;
+            }
+            else if (fc != null && fc.UiFunction == 6) confirm = new RemoveConfirm(0x472, false);
+            else if (fc != null && fc.UiFunction == 1)
+            {
+                if (!plotMode1) confirm = new RemoveConfirm(0x473, false);
+            }
+            else if (fc != null && (fc.ForbidClimb != 0 || fc.ForbidJump != 0 || fc.ForbidSkill != 0 || fc.ForbidPlayInstrument != 0))
+                confirm = new RemoveConfirm(0x474, true);
+            if (confirm.Text != 0) return EditStop.Confirm;
+        }
+        return Remove(dead, out send);
+    }
+
+    /// <summary>GetObjectData(install objCode).m_cube when m_bEnabled (the FUN_1407072e0 family, objectdata.cpp:420-590);
+    /// null otherwise.</summary>
+    static Ms2.Formats.World.ObjectData.FunctionCube FunctionCubeOf(CubeBuildContext c, int itemId)
+    {
+        if (itemId == 0) return null;
+        var data = c.ItemDataOf?.Invoke(itemId);
+        if (data == null || data.InstallObjCode == 0) return null;
+        var fc = c.ObjectDataOf?.Invoke(data.InstallObjCode)?.Cube;
+        return fc is { Enabled: true } ? fc : null;
+    }
+
+    /// <summary>
+    /// Unk_PCCubeCraft::FUN_1410abb40 (@0x1410abb40, cubecraft_2.cpp:1112-1176): craft mode 2 returns; with a cube at the
+    /// craft's cell, FUN_1410c6980 mode 4 (<see cref="MayEdit"/>) or build notice 0x28, then RequestCube 0xc with the cell
+    /// key; no cube gives build notice 0x14. The 0xd branch is dead (<see cref="CubeRemoveRequest"/>). STILL-OPEN: the
+    /// guide trigger 7 with the item id for a cube of kind 2 (:1166-1169).
+    /// </summary>
+    public EditStop Remove(bool dead, out CubeRemoveRequest send)
+    {
+        send = null;
+        var craft = Active(dead);
+        if (craft == null || Owner == null) return EditStop.NoCraft;
+        if (craft.HoldsLift) return EditStop.Mode;
+        var stop = EditCell(dead, out _, out int key, out var cube);
+        if (stop != EditStop.Send) return stop;
+        if (!MayEdit(BuildContext, cube, 4)) return EditStop.NotOwner;
+        send = new CubeRemoveRequest(key);
+        return EditStop.Send;
+    }
+
+    /// <summary>
+    /// FUN_140ef44f0 (@0x140ef44f0, uiugccubepalettedialog.cpp:2522-2531; the palette's C key) through GetActiveCubeCraft to
+    /// Unk_PCCubeCraft::FUN_1410ac540 (@0x1410ac540, cubecraft_2.cpp:1241-1282): in the cube mode, not craft mode 3, a cube
+    /// at the craft's cell whose object is configurable (HasConfigurableCube, objectdata.cpp:640-653) gives HomeAction 0xd
+    /// with the cell key. Every other case sends nothing and shows nothing.
+    /// </summary>
+    public EditStop HomeAction(bool dead, out HomeActionCubeRequest send)
+    {
+        send = null;
+        var stop = EditCell(dead, out var craft, out int key, out var cube);
+        if (stop == EditStop.NoCraft || stop == EditStop.NoGuide) return stop;
+        if (craft.Mode == 3) return EditStop.Mode;
+        if (stop != EditStop.Send) return stop;
+        if (cube.ObjCode == 0 || BuildContext.ObjectDataOf?.Invoke(cube.ObjCode) is not { Config.Enabled: not 0 })
+            return EditStop.NotConfigurable;
+        send = new HomeActionCubeRequest(key);
+        return EditStop.Send;
+    }
 
     /// <summary>
     /// The yaw ConfirmPlacement sends outside cube mode 1 (cubecraft_2.cpp:987-997): the guide's rotation (set by
