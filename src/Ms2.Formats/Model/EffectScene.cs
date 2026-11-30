@@ -799,6 +799,27 @@ public sealed class EffectScene
     public Dictionary<int, int> NodeOfBlock = new();
     public HashSet<string> Unsupported = new();          // controller / block types met but not read
     public double Duration;                              // longest controller window
+
+    /// <summary>The <see cref="Duration"/> a nif's scene would have, read without building it: the latest "Stop Time" of every
+    /// controller chained from a block (any kind, as <see cref="Load"/> reads them). A plain-model effect nif (EffectNif) reads
+    /// it where an EffectInstance reads Duration: the part's time when its own duration is 0.</summary>
+    public static double ControllerTime(NifFile n)
+    {
+        var B = n.Blocks;
+        double t = 0;
+        for (int i = 0; i < B.Count; i++)
+        {
+            if (!B[i].TryGetValue("Controller", out var cv) || cv is not long first || first < 0) continue;
+            long ci = first; int guard = 0;
+            while (ci >= 0 && guard++ < 64)
+            {
+                var c = B[(int)ci];
+                t = Math.Max(t, c.Float("Stop Time"));
+                ci = c.IntOr("Next Controller", -1);
+            }
+        }
+        return t;
+    }
     /// <summary>The first NiMesh a walk from the root meets, null for none; it may be a culled one, which Meshes leaves out
     /// (an emitter's shape: the ride effect eff_item_ride_50600337_r_ringer_sprun), so it is read on its own then. The walk is
     /// the client's node stack (Unk_NodeQueue::Next @0x14098e0d0, alphaanimation.cpp:375-388: it pops the tail and queues a

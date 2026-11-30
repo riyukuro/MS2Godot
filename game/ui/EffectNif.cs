@@ -16,10 +16,11 @@ public static class EffectNif
     /// <summary>
     /// CNifEffect::FUN_14154cf20 (nifeffectparam.cpp:1231-1257) on a nif made as a plain model: every mesh with an "Eff_LOD=n" tag
     /// above the effect step (or under a node with one) is hidden, once here and again on a change of step for a part of duration
-    /// 0 (:856-859; the nif's own controller time counts as a duration, as EffectInstance's recheck reads it). Nothing un-hides:
+    /// 0 (:856-859; the nif's own controller time of any kind counts as a duration, EffectScene.ControllerTime, the value
+    /// EffectInstance's recheck reads as scene.Duration). Nothing un-hides:
     /// the walk only sets the cull flag. No per-frame work. lodSkipLevel is the caller's (a part above the step is not made).
     /// </summary>
-    static void AddLodCull(Node3D root, NifFile nif, ModelData md, Ms2.Formats.World.EffectPart part, KfAnimation kf)
+    static void AddLodCull(Node3D root, NifFile nif, ModelData md, Ms2.Formats.World.EffectPart part)
     {
         var tags = ModelData.MeshEffLod(nif, md);
         if (!tags.Any(t => t > 0)) return;
@@ -35,7 +36,7 @@ public static class EffectNif
             list.Add((tags[i], twin == null ? new[] { mi } : new[] { mi, twin }));
         }
         if (list.Count == 0) return;
-        var cull = new EffectLodCull(list.ToArray(), part.Duration <= 0 && (kf == null || kf.Duration <= 1e-6)) { Name = "EffectLodCull" };
+        var cull = new EffectLodCull(list.ToArray(), part.Duration <= 0 && EffectScene.ControllerTime(nif) <= 1e-6) { Name = "EffectLodCull" };
         root.AddChild(cull);
         cull.Apply();
     }
@@ -55,7 +56,7 @@ public static class EffectNif
         var md = ModelBuilder.Read(nif, EffectArchive + "/" + entry);
         var root = builder.Build(md, System.IO.Path.GetFileNameWithoutExtension(part.FilePath));
         var kf = KfAnimation.FromControllers(nif);
-        AddLodCull(root, nif, md, part, kf);
+        AddLodCull(root, nif, md, part);
         if (kf != null)
         {
             var player = root.GetNode<AnimationPlayer>("Model/AnimationPlayer");

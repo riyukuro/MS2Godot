@@ -158,7 +158,8 @@ public partial class EffectLodCheck : Node
         EffectLod.Set(3);
         var held = Ms2Godot.Ui.EffectNif.Build(builder, packs, new EffectPart { Type = "nif", FilePath = entry, Duration = 0 });
         AddChild(held);
-        bool timed = held.GetNodeOrNull("Model/AnimationPlayer") is AnimationPlayer ap && ap.HasAnimation("fx");
+        // controller time of any kind (EffectScene.ControllerTime), not only the transform keys the model's player plays
+        bool timed = EffectScene.ControllerTime(Ms2.Formats.Nif.NifFile.Load(ModelBuilder.SharedSpec(Settings.NifXml), packs.Read(Ms2Godot.Ui.EffectNif.EffectArchive, entry))) > 1e-6;
         EffectLod.Set(1);
         int lowered = ShownMeshes(held);
         EffectLod.Set(3);
