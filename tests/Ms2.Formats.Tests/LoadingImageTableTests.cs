@@ -108,6 +108,15 @@ public class LoadingImageTableTests
     }
 
     [Test]
+    public void AWaitingTalkSceneGivesTheScreenshot()
+    {
+        // HasSceneVideo: m_strScenePath not empty (uicutscenemovie.cpp:186-193), whatever the table holds
+        var t = Table(Row(100, "Town_01"), Row(300, "Forest_01"));
+        Assert.That(t.PickForMove(300, 100, new Random(1)), Is.Not.Null);
+        Assert.That(t.PickForMove(300, 100, new Random(1), pendingScene: true), Is.Null);
+    }
+
+    [Test]
     public void AVisitedOneTimeMovieOfTheMapLeftNoLongerHidesThePicture()
     {
         var t = Table(Row(300, "Forest_01"), MovieRow(100, "Common/Leave.usm", once: 1));

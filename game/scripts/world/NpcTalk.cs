@@ -923,6 +923,14 @@ public sealed partial class NpcTalk : Node
             case NpcTalkMessage.RewardMerat x: side?.OnRewardMerat(x.Amount); return;
             case NpcTalkMessage.RewardExp x: side?.OnRewardExp(x.Amount); return;
             case NpcTalkMessage.RewardAffinity x: side?.OnRewardAffinity(x.Amount, x.Jackpot); return;
+            case NpcTalkMessage.Cutscene c:
+                // UITalkManager::PlayCutSceneMovie (@0x141b1f840, uitalkcinematic.cpp:1317-1324): the cut scene pane's PlayScene with the
+                // scene's field id and the movie path (the wide text made narrow, FUN_14016a600); it plays at once in that field, else at
+                // that field's entry (CutSceneMovie.PlayCurrentScene). The Maple2 server writes the script function's move field and
+                // its moveFieldMovie.
+                live.Movie.PlayScene(c.Value, c.Movie, live.FieldId ?? 0);
+                GD.Print($"talk: scene movie {c.Movie} for field {c.Value}: {(live.Movie.IsPlaying && live.Movie.Path == c.Movie ? "plays" : "waits for the field")}");
+                return;
             default:
                 GD.Print($"talk: {m} not handled by the talk window");
                 return;

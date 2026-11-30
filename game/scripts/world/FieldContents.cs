@@ -496,6 +496,10 @@ public partial class FieldContents : Node3D
         return true;
     }
 
+    /// <summary>UICutSceneMovie::HasSceneVideo's first half (uicutscenemovie.cpp:188-189): a talk's scene movie waits for its field
+    /// (NpcTalk mode 3 sub 10), so the loading screen shows no picture (<see cref="LoadingImageTable.PickForMove"/>).</summary>
+    static bool PendingSceneMovie => !string.IsNullOrEmpty(Ms2Godot.Net.LiveSession.Instance?.Movie?.ScenePath);
+
     /// <summary>The field's xblock when the data has it, else null.</summary>
     static string XBlockOf(PackSet packs, int field)
     {
@@ -522,7 +526,7 @@ public partial class FieldContents : Node3D
         Ms2.Ui.FieldMoveCover.Raise();      // the field and MyPC go at the move (FUN_141bbc580): no input reaches them from now
         talk?.End();
         // UILoadingProgress::GetLoadingImagePath: a picture of the target map, or a screenshot of this field (see PickForMove)
-        Travel.LoadingImage = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random(), Ms2Godot.Ui.StubHudData.Instance.VisitedFields.Contains);
+        Travel.LoadingImage = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random(), PendingSceneMovie, Ms2Godot.Ui.StubHudData.Instance.VisitedFields.Contains);
         Travel.LoadingTip = PickTip();
         GD.Print($"field move -> {target}, loading picture {Travel.LoadingImage ?? "(screenshot)"}");
         // the loading screen comes up at once at 0%; the load starts once a frame with it has been drawn. The client has no
@@ -591,7 +595,7 @@ public partial class FieldContents : Node3D
         moving = true;
         Travel.ProgressMap = target;
         talk?.End();
-        string image = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random(), Ms2Godot.Ui.StubHudData.Instance.VisitedFields.Contains);
+        string image = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random(), PendingSceneMovie, Ms2Godot.Ui.StubHudData.Instance.VisitedFields.Contains);
         string tip = PickTip();
         GD.Print($"field left for the login server, loading picture {image ?? "(screenshot)"}");
         if (image != null) ShowLoading(image, tip);

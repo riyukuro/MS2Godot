@@ -144,16 +144,16 @@ public sealed class LoadingImageTable
     /// of the field being left. UILoadingProgress::GetLoadingImagePath (0x1419e0710) asks FUN_1419dfe70 (uiloadingprogress.cpp:124-136):
     /// no picture for the target, or a scene video (UICutSceneMovie::HasSceneVideo @0x14190f1d0, uicutscenemovie.cpp:186-193), gives
     /// the screenshot; so does a target whose own pictures are those of the map being left (IsSameImages), e.g. one town to another.
-    /// Otherwise a random picture of the target. HasSceneVideo is GetMovieFile(the field id, GetMapId) here (STILL-OPEN: its other
-    /// half, a scene the talk queued, is not ported): the progress starts while the field being left is still the
+    /// Otherwise a random picture of the target. HasSceneVideo is a scene the talk queued (<paramref name="pendingScene"/>, its
+    /// m_strScenePath) or GetMovieFile(the field id, GetMapId): the progress starts while the field being left is still the
     /// world's (WorldService FUN_141bbc580 runs StartProgress before the next map is set, worldservice_1.cpp:10019 and :3316), and
     /// GetMapId is the map of the last StopProgress, the same field, so both arguments are <paramref name="fromMap"/>.
     /// </summary>
-    public string PickForMove(int toMap, int fromMap, Random rng, Func<int, bool> visited = null)
+    public string PickForMove(int toMap, int fromMap, Random rng, bool pendingScene = false, Func<int, bool> visited = null)
     {
         var now = DateTime.Now;
         if (Collect(toMap, true, now).Count == 0) return null;
-        if (MovieFile(fromMap, fromMap, visited).Length != 0) return null;
+        if (pendingScene || MovieFile(fromMap, fromMap, visited).Length != 0) return null;
         if (SameImages(toMap, fromMap, now)) return null;
         return Pick(toMap, rng);
     }

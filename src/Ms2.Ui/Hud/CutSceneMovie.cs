@@ -104,7 +104,7 @@ public sealed class CutSceneMovie
 
     /// <summary>vfunc_52 (@0x14190ec00, :80-86): stores the path and the seek time (m_68) and returns at an empty path, else
     /// SetSoundFade(true) and the play. It neither stops a movie that plays nor touches the cut scene id: the field enter's
-    /// movie (<see cref="PlayDefaultScene"/>) calls it alone, so its movie has the id 0 that
+    /// movies (<see cref="PlayDefaultScene"/>, <see cref="PlayPendingScene"/>) call it alone, so their movie has the id 0 that
     /// vfunc_53 left and the skip stops it at once (<see cref="Exit"/>).</summary>
     void Play(string path, float startSeconds)
     {
@@ -120,6 +120,12 @@ public sealed class CutSceneMovie
         }
     }
 
+    /// <summary>m_nSceneId: the field the talk's scene movie waits for (<see cref="PlayScene"/>).</summary>
+    public int SceneId { get; private set; }
+
+    /// <summary>m_strScenePath: the talk's scene movie, kept until it plays in its field; empty when none waits.</summary>
+    public string ScenePath { get; private set; } = "";
+
     /// <summary>CAutoFindTaxiStation::Pause (@0x1409f1e20), which <see cref="PlayDefaultScene"/> calls before its movie.</summary>
     public Action AutoFindPause { get; set; }
 
@@ -127,13 +133,41 @@ public sealed class CutSceneMovie
     public Action AutoFindResume { get; set; }
 
     /// <summary>
-    /// UICutSceneMovie::PlayCurrentScene (@0x14190f180, :175-181), from CUIService::PlayCurrentCutScene (uiservice.cpp:1232-1237) at
-    /// the end of a field's load (WorldService, worldservice_1.cpp:6942): <see cref="PlayDefaultScene"/> with the field's transition
-    /// movie, which <paramref name="defaultMovie"/> gives (CLoadingImageTable::GetMovieFile of the field and the loading screen's map).
-    /// STILL-OPEN: the talk's scene that waits for this field (m_strScenePath, PlayPendingScene :458-466, set by NpcTalk mode 3
-    /// sub 10) is not ported, so the default scene always runs.
+    /// UICutSceneMovie::PlayScene (@0x14190f110, uicutscenemovie.cpp:166-172), from the talk's movie page (UITalkManager::PlayCutSceneMovie
+    /// @0x141b1f840, NpcTalk mode 3 sub 10, uitalkcinematic.cpp:1317-1324): the scene's field id and path are kept and
+    /// <see cref="PlayPendingScene"/> runs, which plays it at once only when the player is in that field already; otherwise it waits
+    /// for that field's entry (<see cref="PlayCurrentScene"/>) and meanwhile the loading screen shows no picture
+    /// (<see cref="HasSceneVideo"/>).
     /// </summary>
-    public void PlayCurrentScene(int fieldId, Func<string> defaultMovie) => PlayDefaultScene(defaultMovie?.Invoke());
+    public void PlayScene(int sceneId, string path, int fieldId)
+    {
+        SceneId = sceneId;
+        ScenePath = path ?? "";
+        PlayPendingScene(fieldId);
+    }
+
+    /// <summary>UICutSceneMovie::PlayPendingScene (@0x1419103b0, :458-466): in the scene's field, vfunc_52(path, 0) and the path is
+    /// forgotten; in another field nothing happens. True when it played.</summary>
+    public bool PlayPendingScene(int fieldId)
+    {
+        if (SceneId != fieldId) return false;
+        Play(ScenePath, 0f);
+        ScenePath = "";
+        return true;
+    }
+
+    /// <summary>
+    /// UICutSceneMovie::PlayCurrentScene (@0x14190f180, :175-181), from CUIService::PlayCurrentCutScene (uiservice.cpp:1232-1237) at
+    /// the end of a field's load (WorldService, worldservice_1.cpp:6942): a talk's scene that waits (<see cref="ScenePath"/>) gets
+    /// <see cref="PlayPendingScene"/>, else <see cref="PlayDefaultScene"/> with the field's transition movie, which
+    /// <paramref name="defaultMovie"/> gives (CLoadingImageTable::GetMovieFile of the field and the loading screen's map); it is
+    /// asked only then.
+    /// </summary>
+    public void PlayCurrentScene(int fieldId, Func<string> defaultMovie)
+    {
+        if (!string.IsNullOrEmpty(ScenePath)) PlayPendingScene(fieldId);
+        else PlayDefaultScene(defaultMovie?.Invoke());
+    }
 
     /// <summary>UICutSceneMovie::PlayDefaultScene (@0x1419102e0, :442-454): a field with a transition movie pauses the taxi
     /// auto-find (<see cref="AutoFindPause"/>) and plays it, vfunc_52(path, 0); none does nothing.</summary>
@@ -144,10 +178,9 @@ public sealed class CutSceneMovie
         Play(path, 0f);
     }
 
-    /// <summary>UICutSceneMovie::HasSceneVideo (@0x14190f1d0, :184-193): <paramref name="hasDefaultMovie"/> (GetMovieFile of the world's
-    /// field id and the given map is not empty); the loading screen's FUN_1419dfe70 asks it. STILL-OPEN: its first half, a talk's
-    /// scene that waits (m_strScenePath), is not ported.</summary>
-    public bool HasSceneVideo(Func<bool> hasDefaultMovie) => hasDefaultMovie?.Invoke() == true;
+    /// <summary>UICutSceneMovie::HasSceneVideo (@0x14190f1d0, :184-193): a talk's scene waits, or <paramref name="hasDefaultMovie"/>
+    /// (GetMovieFile of the world's field id and the given map is not empty); the loading screen's FUN_1419dfe70 asks it.</summary>
+    public bool HasSceneVideo(Func<bool> hasDefaultMovie) => !string.IsNullOrEmpty(ScenePath) || hasDefaultMovie?.Invoke() == true;
 
     /// <summary>The pane's key layer (UICutSceneMovie::vfunc_48, 0x4e7e): vfunc_11 (@0x14190fb40, uicutscenemovie.cpp:330-345) takes
     /// the move channel for it, FUN_141901390(0, 0x4e7e), once the pane's movie is loaded and the local player is there; vfunc_53
