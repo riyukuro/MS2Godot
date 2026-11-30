@@ -223,7 +223,7 @@ public partial class HudScene
 
     /// <summary>
     /// A left click on the chat link of trophy <paramref name="id"/> grade <paramref name="grade"/>, as the messenger movie's
-    /// showTooltipTextLinkEvent runs it (the runtime sends no TextEvent.LINK for html event: links yet): the link the trophy
+    /// showTooltipTextLinkEvent runs it (scripted for the log; a real click dispatches the TextEvent.LINK): the link the trophy
     /// notices make (AchieveLink), its text after "event:" split on ",", and getUserData "getAchieve" with fields 1, 3, 4
     /// and 5 on the first chat window. Then the trophy window's getTooltipAchieve(id, grade), the window opened when it is
     /// shut. Id 0 takes the book's first trophy with a recorded grade (complete) and <paramref name="grade"/> -1 its first

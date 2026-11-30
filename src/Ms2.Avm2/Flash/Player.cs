@@ -1696,20 +1696,21 @@ namespace Ms2.Avm2.Flash
         /// <summary>
         /// A click on a text field's html event link: the field dispatches a TextEvent.LINK (scaleform.gfx.TextEventEx, whose
         /// buttonIdx is the button, mouseIdx 0) whose text is the link's text after "event:" (the href "event:a,b" gives "a,b"),
-        /// the event the movie's TooltipManager.showTooltipTextLinkEvent reads. STILL-OPEN: the client's own hit test of a
-        /// link (GFx's TextField link handling) is not read; the view that draws the field answers where the link run was drawn
-        /// (AsTextField.LinkRunHit), and the char boxes of getCharBoundaries are the headless fallback.
+        /// the event the movie's TooltipManager.showTooltipTextLinkEvent reads. AvmTextField::OnMouseEvent
+        /// (sfr_as3_18.cpp:7128): only for a click, none while the field has a selection (begin != end), the "event:" prefix
+        /// in any case, and the event bubbles and is cancelable. The view that draws the field answers where the link run was
+        /// drawn (AsTextField.LinkRunHit), and the char boxes of getCharBoundaries are the headless fallback.
         /// </summary>
         void LinkClick(AsTextField field, int button)
         {
-            if (!field.willTrigger("link")) return;
+            if (field.SelBegin != field.SelEnd || !field.willTrigger("link")) return;
             var (lx, ly) = field.GlobalToLocal(MouseX, MouseY);
             if (field.EventLinkAt(lx, ly) is not { } text) return;
             RT.Guard("link", () =>
             {
                 var cls = RT.GetClass("scaleform.gfx.TextEventEx") ?? RT.GetClass("flash.events.TextEvent");
                 var e = (AsTextEvent)cls.Construct("link");
-                e.bubbles = false; e.cancelable = false; e.text = text; e.mouseIdx = 0; e.buttonIdx = button;
+                e.bubbles = true; e.cancelable = true; e.text = text; e.mouseIdx = 0; e.buttonIdx = button;
                 field.Dispatch(e);
             });
         }
@@ -1916,8 +1917,12 @@ namespace Ms2.Avm2.Flash
                     ref var dci = ref lastClick[button];
                     bool dblClick = dci.Time != 0 && tm <= unchecked(dci.Time + (uint)DoubleClickMs) && dci.X == ax && dci.Y == ay;
                     if (dblClick && top.doubleClickEnabled) MouseEv(top, "doubleClick", button: button);
-                    else if (top == pressed) MouseEv(top, "click", button: button);
-                    if (top == pressed && top is AsTextField field) LinkClick(field, button);
+                    else if (top == pressed)
+                    {
+                        MouseEv(top, "click", button: button);
+                        // the field's link comes with the click only (AvmTextField::OnMouseEvent reads Event_Click), never a doubleClick
+                        if (top is AsTextField field) LinkClick(field, button);
+                    }
                     dci = (dblClick ? 0 : tm, ax, ay);
                 }
                 if (t != over) mouseInsideEntityLast = true;    // :7246, the top-most entity changed in this call

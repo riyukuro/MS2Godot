@@ -809,15 +809,16 @@ public class AsTextField : AsInteractiveObject
     [As] public int getLineIndexAtPoint(double x, double y) => Math.Clamp((int)((y - 2) / TextMeasure.LineHeight(FontName, Size, Leading)), 0, numLines - 1);
     [As] public int getCharIndexAtPoint(double x, double y) => -1;
 
-    /// <summary>
-    /// The link a click at (<paramref name="x"/>, <paramref name="y"/>) in the field's coordinates hits, when it is an html
-    /// event link (an href "event:&lt;text&gt;", the link text a TextEvent.LINK carries): the text after "event:"; null when
-    /// the point is not on the chars of such a link. The char boxes are those of <see cref="getCharBoundaries"/>.
-    /// </summary>
     /// <summary>Set by the view that draws the field: whether the field point (x, y) is over the drawn glyphs of the text range
     /// [begin, end). The char boxes of getCharBoundaries are the AVM's own layout, which is not the drawn wrap.</summary>
     public Func<double, double, int, int, bool> LinkRunHit;
 
+    /// <summary>
+    /// The link a click at (<paramref name="x"/>, <paramref name="y"/>) in the field's coordinates hits, when it is an html
+    /// event link (an href "event:&lt;text&gt;", the prefix in any case as String::CompareNoCase reads it; the link text a
+    /// TextEvent.LINK carries): the text after "event:"; null when the point is not on the chars of such a link. The char
+    /// boxes are those of <see cref="getCharBoundaries"/> when no view answers (<see cref="LinkRunHit"/>).
+    /// </summary>
     public string EventLinkAt(double x, double y)
     {
         if (Formats is not { } f) return null;
@@ -826,7 +827,7 @@ public class AsTextField : AsInteractiveObject
             // the view knows where it drew the text (its own wrap and scroll): ask it for each run of one link
             for (int i = 0; i < f.Length && i < Text.Length;)
             {
-                if (f[i].Url is not { } url || !url.StartsWith("event:", StringComparison.Ordinal)) { i++; continue; }
+                if (f[i].Url is not { } url || !url.StartsWith("event:", StringComparison.OrdinalIgnoreCase)) { i++; continue; }
                 int j = i + 1;
                 while (j < f.Length && j < Text.Length && f[j].Url == url) j++;
                 if (LinkRunHit(x, y, i, j)) return url[6..];
@@ -847,7 +848,7 @@ public class AsTextField : AsInteractiveObject
         y += shift;
         for (int i = 0; i < f.Length && i < Text.Length; i++)
         {
-            if (f[i].Url is not { } u || !u.StartsWith("event:", StringComparison.Ordinal)) continue;
+            if (f[i].Url is not { } u || !u.StartsWith("event:", StringComparison.OrdinalIgnoreCase)) continue;
             var r = getCharBoundaries(i);
             if (r != null && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) return u[6..];
         }

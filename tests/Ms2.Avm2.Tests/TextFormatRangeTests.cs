@@ -170,4 +170,52 @@ public class TextFormatRangeTests
         Assert.That(asked, Is.EqualTo(new[] { (a, a + 5), (b, b + 6) }), "each run of one link is asked once, whole");
         Assert.That(tf.EventLinkAt(1, 1), Is.Null, "the runtime's own boxes are not used when the view answers");
     }
+
+    /// <summary>AvmTextField::OnMouseEvent (sfr_as3_18.cpp:7128) sends the link with the click only: the prefix "event:" in
+    /// any case (String::CompareNoCase), none while the field has a selection, none on the release that is a doubleClick,
+    /// and the event bubbles and is cancelable (its construct params true, true), so the stage hears it too.</summary>
+    [Test]
+    public void ALinkComesWithTheClickOnlyBubblesAndReadsThePrefixInAnyCase()
+    {
+        var rt = new Runtime();
+        var layout = new JsonObject { ["movie"] = "t", ["stage"] = new JsonObject { ["width"] = 800, ["height"] = 600 }, ["symbols"] = new JsonObject(), ["root"] = new JsonObject() };
+        var p = new Player(rt, layout);
+        Runtime.Current = rt;
+        double now = 1000;
+        p.Clock = () => now;
+        var tf = (AsTextField)rt.GetClass("flash.text.TextField").Construct();
+        tf.multiline = true; tf.wordWrap = true; tf.width = 300; tf.height = 100;
+        p.Stage.addChild(tf);
+        tf.htmlText = "<a href='EVENT:externalWeb,http://example.test/a'>link</a> after";
+        var seen = new System.Collections.Generic.List<string>();
+        foreach (var (o, tag) in new (object, string)[] { (tf, "field"), (p.Stage, "stage") })
+            p.Call(o, "addEventListener", new object[] { "link", new AsPlainFunction(rt, new NativeMethod("f", (_, a) =>
+            {
+                var e = (AsTextEvent)a[0];
+                seen.Add($"{tag} {e.text} {e.bubbles} {e.cancelable}");
+                return Rt.Undef;
+            })) });
+        var box = tf.getCharBoundaries(1);
+        var (gx, gy) = tf.LocalToGlobal(box.x + box.width / 2, box.y + box.height / 2);
+        void Click() { p.MouseMove(gx, gy); p.MouseButton(true); p.MouseButton(false); }
+
+        Click();
+        Assert.That(seen, Is.EqualTo(new[] { "field externalWeb,http://example.test/a True True", "stage externalWeb,http://example.test/a True True" }));
+
+        // a second release at the same pixel within the window is a doubleClick on a field that takes them: no link
+        seen.Clear();
+        tf.doubleClickEnabled = true;
+        now += 1000; Click();
+        Assert.That(seen, Has.Count.EqualTo(2), "a plain click");
+        seen.Clear();
+        now += 100; Click();
+        Assert.That(seen, Is.Empty, "the doubleClick release");
+
+        // a selection in the field: the click ends a selection, no link
+        now += 1000;
+        tf.SelBegin = 0; tf.SelEnd = 3;
+        p.MouseMove(gx, gy); p.MouseButton(true); tf.SelBegin = 0; tf.SelEnd = 3; p.MouseButton(false);
+        Assert.That(seen, Is.Empty, "with a selection");
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }

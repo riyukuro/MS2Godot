@@ -3931,8 +3931,8 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     /// <summary>
-    /// A left click on a chat link in the first chat window, as the messenger movie's showTooltipTextLinkEvent runs it (the
-    /// runtime sends no TextEvent.LINK for html event: links yet): the movie's TooltipManager destroyTooltipByOwner, then
+    /// A left click on a chat link in the first chat window, as the messenger movie's showTooltipTextLinkEvent runs it (scripted
+    /// for the log; a real click on the link dispatches the TextEvent.LINK, Player.LinkClick): the movie's TooltipManager destroyTooltipByOwner, then
     /// createTooltip with MS2DataModel.getUserData of <paramref name="request"/> and <paramref name="args"/>, on the chat
     /// output's text field. "getTooltip"(uid) is an item link, "getAchieve"(id, grade, text, date) a trophy link; either
     /// pinned tooltip, with its close button, opens in the tooltip movie. For the log.
