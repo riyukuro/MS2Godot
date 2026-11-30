@@ -93,13 +93,21 @@ public sealed class CutSceneMovie
     /// PlayDefaultScene (:452) and PlayPendingScene (:462), all pass 0.0f, so the seek is to the start of a movie that has just begun.</summary>
     public float StartSeconds { get; private set; }
 
-    /// <summary>FUN_141863b70: a movie that plays is stopped first, then the id is stored and the path starts. vfunc_52
-    /// (@0x14190ec00, :80-86) stores the path and the seek time (m_68) and returns at an empty path, else SetSoundFade(true).
+    /// <summary>FUN_141863b70: a movie that plays is stopped first, then the id is stored and the path starts (<see cref="Play"/>).
     /// STILL-OPEN: no client caller passes a start time other than 0, and the host's player has no seek, so the host plays from the start.</summary>
     public void Start(string path, int cutSceneId, float startSeconds = 0f)
     {
         if (IsPlaying) Stop();
         CutSceneId = cutSceneId;
+        Play(path, startSeconds);
+    }
+
+    /// <summary>vfunc_52 (@0x14190ec00, :80-86): stores the path and the seek time (m_68) and returns at an empty path, else
+    /// SetSoundFade(true) and the play. It neither stops a movie that plays nor touches the cut scene id: the field enter's
+    /// movie (<see cref="PlayDefaultScene"/>) calls it alone, so its movie has the id 0 that
+    /// vfunc_53 left and the skip stops it at once (<see cref="Exit"/>).</summary>
+    void Play(string path, float startSeconds)
+    {
         Path = path;
         StartSeconds = startSeconds;
         ExitShown = !IsIntroStory(path);
@@ -112,6 +120,35 @@ public sealed class CutSceneMovie
         }
     }
 
+    /// <summary>CAutoFindTaxiStation::Pause (@0x1409f1e20), which <see cref="PlayDefaultScene"/> calls before its movie.</summary>
+    public Action AutoFindPause { get; set; }
+
+    /// <summary>CAutoFindTaxiStation::Resume (@0x1409f1e40), which vfunc_53 calls whichever way the movie stops (:122).</summary>
+    public Action AutoFindResume { get; set; }
+
+    /// <summary>
+    /// UICutSceneMovie::PlayCurrentScene (@0x14190f180, :175-181), from CUIService::PlayCurrentCutScene (uiservice.cpp:1232-1237) at
+    /// the end of a field's load (WorldService, worldservice_1.cpp:6942): <see cref="PlayDefaultScene"/> with the field's transition
+    /// movie, which <paramref name="defaultMovie"/> gives (CLoadingImageTable::GetMovieFile of the field and the loading screen's map).
+    /// STILL-OPEN: the talk's scene that waits for this field (m_strScenePath, PlayPendingScene :458-466, set by NpcTalk mode 3
+    /// sub 10) is not ported, so the default scene always runs.
+    /// </summary>
+    public void PlayCurrentScene(int fieldId, Func<string> defaultMovie) => PlayDefaultScene(defaultMovie?.Invoke());
+
+    /// <summary>UICutSceneMovie::PlayDefaultScene (@0x1419102e0, :442-454): a field with a transition movie pauses the taxi
+    /// auto-find (<see cref="AutoFindPause"/>) and plays it, vfunc_52(path, 0); none does nothing.</summary>
+    public void PlayDefaultScene(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        AutoFindPause?.Invoke();
+        Play(path, 0f);
+    }
+
+    /// <summary>UICutSceneMovie::HasSceneVideo (@0x14190f1d0, :184-193): <paramref name="hasDefaultMovie"/> (GetMovieFile of the world's
+    /// field id and the given map is not empty); the loading screen's FUN_1419dfe70 asks it. STILL-OPEN: its first half, a talk's
+    /// scene that waits (m_strScenePath), is not ported.</summary>
+    public bool HasSceneVideo(Func<bool> hasDefaultMovie) => hasDefaultMovie?.Invoke() == true;
+
     /// <summary>The pane's key layer (UICutSceneMovie::vfunc_48, 0x4e7e): vfunc_11 (@0x14190fb40, uicutscenemovie.cpp:330-345) takes
     /// the move channel for it, FUN_141901390(0, 0x4e7e), once the pane's movie is loaded and the local player is there; vfunc_53
     /// (@0x14190ed50, :100-125) gives it back, FUN_141901390(1, 0x4e7e), whichever way the movie stops (its end, a load error, the
@@ -123,11 +160,11 @@ public sealed class CutSceneMovie
     public static bool IsUsm(string path) => path != null && path.EndsWith(".usm", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>vfunc_53 (@0x14190ed50): stops the movie, SetSoundFade(false) (:113), shows the next queued box or closes the shown one
-    /// (FUN_14151f200, :114) and clears the cut scene id (m_nCutSceneId = 0, uicutscenemovie.cpp:124).
-    /// STILL-OPEN: two more side effects of vfunc_53 have nothing to act on here. FUN_1422ae920(0) sets the GFxManager flag (m_184, read
-    /// by FUN_1422ae940) that StateIdle's bore timer (stateidle.cpp:~649) and the Scaleform movie advance catch-up (GFxMovie::vfunc_8
-    /// @0x1422bda00) consult; neither is ported (no generic idle bore, no Scaleform Advance). CAutoFindTaxiStation::Resume has no Pause to
-    /// undo: Pause comes only from UICutSceneMovie::PlayDefaultScene (@0x1419102e0, uicutscenemovie.cpp:451), which is not ported.</summary>
+    /// (FUN_14151f200, :114), resumes the taxi auto-find (CAutoFindTaxiStation::Resume, :122, <see cref="AutoFindResume"/>: the
+    /// pause of <see cref="PlayDefaultScene"/>) and clears the cut scene id (m_nCutSceneId = 0, uicutscenemovie.cpp:124).
+    /// STILL-OPEN: FUN_1422ae920(0) sets the GFxManager flag (m_184, read by FUN_1422ae940) that StateIdle's bore timer
+    /// (stateidle.cpp:~649) and the Scaleform movie advance catch-up (GFxMovie::vfunc_8 @0x1422bda00) consult; neither is ported (no
+    /// generic idle bore, no Scaleform Advance).</summary>
     public void Stop()
     {
         SetSoundFade(false);
@@ -138,6 +175,7 @@ public sealed class CutSceneMovie
         KeyInput.Move(true, KeyLayer);
         SetPlayLayers(true);      // FUN_141adb7b0(1) (:109)
         BoxOverMovie(false);
+        AutoFindResume?.Invoke();
         Path = null;
         CutSceneId = 0;
         ExitShown = false;

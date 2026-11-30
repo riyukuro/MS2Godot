@@ -1739,6 +1739,7 @@ public partial class HudScene : Node, IUiStageHost
         if (questGuideInputs != null) questGuideInputs.FieldId = xblockFieldId;
         if (questLogSide?.Detail != null) questLogSide.Detail.FieldId = xblockFieldId;
         StubHudData.Instance.LoadedFields.Add(xblockFieldId);      // FUN_141bd7bf0's candidates, tested when the tiles are read
+        fieldEnterMoviePending = true;
         if (worldMapSide != null) { worldMapSide.FieldId = xblockFieldId; worldMapSide.VisitedFields = VisitedFieldIds(); }
         SystemMenuFacts();
         FieldMoves++;
@@ -5011,6 +5012,7 @@ public partial class HudScene : Node, IUiStageHost
         }
         if (!Field.LoadComplete) return;            // the field builds over several frames behind the loading screen
         if (worldLoadPending) WorldLoadComplete();
+        if (fieldEnterMoviePending) FieldEnterMovie();
         if (minimap == null && minimapSlot != null && GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents { Portals: not null } mfc) OpenMinimap(mfc);
         if (!questNavigationOpened && questNavigationSlot != null && GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents { Portals: not null } qfc) OpenQuestNavigation(qfc);
         QuestNavigationTick();               // CQuestNavigator FUN_140c99ee0, then UIQuestNavigation::vfunc_15

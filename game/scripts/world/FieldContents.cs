@@ -522,7 +522,7 @@ public partial class FieldContents : Node3D
         Ms2.Ui.FieldMoveCover.Raise();      // the field and MyPC go at the move (FUN_141bbc580): no input reaches them from now
         talk?.End();
         // UILoadingProgress::GetLoadingImagePath: a picture of the target map, or a screenshot of this field (see PickForMove)
-        Travel.LoadingImage = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random());
+        Travel.LoadingImage = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random(), Ms2Godot.Ui.StubHudData.Instance.VisitedFields.Contains);
         Travel.LoadingTip = PickTip();
         GD.Print($"field move -> {target}, loading picture {Travel.LoadingImage ?? "(screenshot)"}");
         // the loading screen comes up at once at 0%; the load starts once a frame with it has been drawn. The client has no
@@ -591,7 +591,7 @@ public partial class FieldContents : Node3D
         moving = true;
         Travel.ProgressMap = target;
         talk?.End();
-        string image = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random());
+        string image = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random(), Ms2Godot.Ui.StubHudData.Instance.VisitedFields.Contains);
         string tip = PickTip();
         GD.Print($"field left for the login server, loading picture {image ?? "(screenshot)"}");
         if (image != null) ShowLoading(image, tip);

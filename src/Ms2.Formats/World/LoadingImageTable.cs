@@ -110,26 +110,50 @@ public sealed class LoadingImageTable
         return a.All(x => b.Any(y => x.Start == y.Start && x.End == y.End && x.File == y.File));
     }
 
+    /// <summary>
+    /// CLoadingImageTable::GetMovieFile (@0x140d44f90, loadingimagetable.cpp:265-281): the transition movie of the map's row for
+    /// <paramref name="index"/>, else the row's index 0 file, else "". A playOneTime row gives "" once the map is in the visited
+    /// fields (DAT_143ab3058: the login packet's list plus each field entered whose world map tile is public), which
+    /// <paramref name="visited"/> answers; it is asked only for such a row. Null visited: no field counts as visited.
+    /// </summary>
+    public string MovieFile(int mapCode, int index, Func<int, bool> visited = null)
+    {
+        if (!movies.TryGetValue(mapCode, out var m)) return "";
+        if (m.OneTime && visited != null && visited(mapCode)) return "";
+        if (m.Files.Count == 0) return "";
+        if (m.Files.TryGetValue(index, out var f)) return f ?? "";
+        return m.Files.TryGetValue(0, out f) ? f ?? "" : "";
+    }
+
     /// <summary>CLoadingImageTable::GetMovieFile != "": the map has a transition movie for the index (or for index 0).
     /// <paramref name="played"/> holds the maps whose playOneTime movie has played.</summary>
-    public bool HasMovie(int mapCode, int index, ICollection<int> played = null)
+    public bool HasMovie(int mapCode, int index, ICollection<int> played = null) =>
+        MovieFile(mapCode, index, played == null ? null : played.Contains).Length != 0;
+
+    /// <summary>Every movie row: the map code it is entered into, the index (the map the loading screen was last stopped for, 0
+    /// for any) and the file, and whether it plays only once (the whole list, for the data sweeps).</summary>
+    public IEnumerable<(int Map, int Index, string File, bool OneTime)> Movies()
     {
-        if (!movies.TryGetValue(mapCode, out var m)) return false;
-        if (m.OneTime && played != null && played.Contains(mapCode)) return false;
-        return (m.Files.TryGetValue(index, out var f) || m.Files.TryGetValue(0, out f)) && !string.IsNullOrEmpty(f);
+        foreach (var (code, m) in movies)
+            foreach (var (index, file) in m.Files)
+                yield return (code, index, file, m.OneTime);
     }
 
     /// <summary>
     /// The loading picture for a field move from <paramref name="fromMap"/> to <paramref name="toMap"/>, or null for a screenshot
-    /// of the field being left. UILoadingProgress::GetLoadingImagePath (0x1419e0710) asks FUN_1419dfe70: no picture for the
-    /// target, or a transition movie (UICutSceneMovie::HasSceneVideo), gives the screenshot; so does a target whose own pictures
-    /// are those of the map being left (IsSameImages), e.g. one town to another. Otherwise a random picture of the target.
+    /// of the field being left. UILoadingProgress::GetLoadingImagePath (0x1419e0710) asks FUN_1419dfe70 (uiloadingprogress.cpp:124-136):
+    /// no picture for the target, or a scene video (UICutSceneMovie::HasSceneVideo @0x14190f1d0, uicutscenemovie.cpp:186-193), gives
+    /// the screenshot; so does a target whose own pictures are those of the map being left (IsSameImages), e.g. one town to another.
+    /// Otherwise a random picture of the target. HasSceneVideo is GetMovieFile(the field id, GetMapId) here (STILL-OPEN: its other
+    /// half, a scene the talk queued, is not ported): the progress starts while the field being left is still the
+    /// world's (WorldService FUN_141bbc580 runs StartProgress before the next map is set, worldservice_1.cpp:10019 and :3316), and
+    /// GetMapId is the map of the last StopProgress, the same field, so both arguments are <paramref name="fromMap"/>.
     /// </summary>
-    public string PickForMove(int toMap, int fromMap, Random rng)
+    public string PickForMove(int toMap, int fromMap, Random rng, Func<int, bool> visited = null)
     {
         var now = DateTime.Now;
         if (Collect(toMap, true, now).Count == 0) return null;
-        if (HasMovie(fromMap, fromMap)) return null;
+        if (MovieFile(fromMap, fromMap, visited).Length != 0) return null;
         if (SameImages(toMap, fromMap, now)) return null;
         return Pick(toMap, rng);
     }

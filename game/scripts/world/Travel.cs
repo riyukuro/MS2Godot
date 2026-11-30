@@ -34,6 +34,17 @@ public static class Travel
     /// </summary>
     public static int ProgressMap;
 
+    /// <summary>
+    /// UILoadingProgress m_70 (GetMapId, uiloadingprogress.cpp:235-240): the map of the last StopProgress, GetTargetMapId then
+    /// (<see cref="ProgressMap"/> when not 0, else the world's field, :117). The stop comes from CUIService::HideLoadingProgress on
+    /// the UI tick after a field's load (uiservice.cpp:1916-1919, armed by FUN_141adb810 just before PlayCurrentCutScene,
+    /// worldservice_1.cpp:6939-6942), so at a field's PlayDefaultScene it is still the map loaded before: the field the player
+    /// came from. 0 until a first load stops (the constructor's value).
+    /// STILL-OPEN: GetMapId gives 0 while the UI scene is 0x620000d, the scene the login's game entry sets
+    /// (networkservice.cpp:901); how long that scene lasts at the first field's load is not traced, so it is not applied.
+    /// </summary>
+    public static int LoadingMap;
+
     /// <summary>Scripted proof run state (--sandbox-shots): which leg of the walk runs next.</summary>
     public static int ShotLeg;
 }

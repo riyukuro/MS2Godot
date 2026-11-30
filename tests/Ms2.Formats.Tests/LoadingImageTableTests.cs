@@ -77,4 +77,41 @@ public class LoadingImageTableTests
         var t = Table(Row(100, "Town_01"), Row(300, "Town_01"), old);
         Assert.That(t.PickForMove(300, 100, new Random(1)), Is.Null);
     }
+
+    static string MovieRow(int code, string files, int once = 0) =>
+        $"<image code=\"{code:D8}\" locale=\"\" {Always} bgLoading=\"\" playOneTime=\"{once}\" movieFileName=\"{files}\" />";
+
+    [Test]
+    public void TheMovieIsTheRowOfTheMapLeftElseTheRowsFirst()
+    {
+        // GetMovieFile(field, index): the file of that index, else index 0's, else none (loadingimagetable.cpp:265-281)
+        var t = Table(MovieRow(2000146, "3000014:Common/shadow_to_normal.usm"), MovieRow(52000001, "Common/Opening.usm"),
+            MovieRow(2000189, "2000158:Common/Down.usm,2000226:Common/Other.usm"));
+        Assert.That(t.MovieFile(2000146, 3000014), Is.EqualTo("Common/shadow_to_normal.usm"));
+        Assert.That(t.MovieFile(2000146, 2000062), Is.Empty, "another map left, and the row has no index 0");
+        Assert.That(t.MovieFile(52000001, 2000062), Is.EqualTo("Common/Opening.usm"), "index 0 plays from wherever");
+        Assert.That(t.MovieFile(2000189, 2000226), Is.EqualTo("Common/Other.usm"));
+        Assert.That(t.MovieFile(3000014, 2000146), Is.Empty, "no row");
+        Assert.That(t.Movies().Count(), Is.EqualTo(4));
+    }
+
+    [Test]
+    public void APlayOneTimeMovieStopsOnceTheFieldIsVisited()
+    {
+        var t = Table(MovieRow(52000001, "Common/Opening.usm", once: 1), MovieRow(2000146, "3000014:Common/a.usm"));
+        var visited = new HashSet<int>();
+        Assert.That(t.MovieFile(52000001, 0, visited.Contains), Is.EqualTo("Common/Opening.usm"));
+        visited.Add(52000001);
+        Assert.That(t.MovieFile(52000001, 0, visited.Contains), Is.Empty);
+        visited.Add(2000146);
+        Assert.That(t.MovieFile(2000146, 3000014, visited.Contains), Is.EqualTo("Common/a.usm"), "a row without playOneTime plays every time");
+    }
+
+    [Test]
+    public void AVisitedOneTimeMovieOfTheMapLeftNoLongerHidesThePicture()
+    {
+        var t = Table(Row(300, "Forest_01"), MovieRow(100, "Common/Leave.usm", once: 1));
+        Assert.That(t.PickForMove(300, 100, new Random(1), visited: _ => false), Is.Null);
+        Assert.That(t.PickForMove(300, 100, new Random(1), visited: id => id == 100), Is.EqualTo("loadingimage/forest_01.dds"));
+    }
 }

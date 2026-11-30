@@ -18,8 +18,8 @@ namespace Ms2Godot.Net;
 /// are attached (in the client the field's entities are in before the pc is added).
 /// While the camera is away the own pc holds state flag 0x100 (AddStateFlags / RemoveStateFlags), so vfunc_63 ("can act") is
 /// 0 and the move gate is closed (<see cref="MoveGatePasses"/>).
-/// STILL-OPEN: the cutscene movie's Pause and Resume (UICutSceneMovie::PlayDefaultScene, uicutscenemovie.cpp:451, and
-/// vfunc_53, :122): PlayDefaultScene has no port, so nothing pauses the auto-find.
+/// The cut scene movie pauses it for a field's transition movie (UICutSceneMovie::PlayDefaultScene, uicutscenemovie.cpp:451) and
+/// resumes it when the movie stops (vfunc_53, :122): <see cref="Ms2.Ui.Hud.CutSceneMovie.AutoFindPause"/> and AutoFindResume.
 /// STILL-OPEN: in a camera mode other than the follow one, FUN_1409f2430 and the yaw and pitch getters read that mode's m_50,
 /// m_68 and m_6c; the trigger camera keeps no such values, so the follow mode's are used.
 /// </summary>
