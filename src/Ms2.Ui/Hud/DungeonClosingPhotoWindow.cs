@@ -76,6 +76,19 @@ public sealed class DungeonClosingPhotoWindow
     public Action OpenReward = () => { };
     /// <summary>FindMassiveEvent(0x4e4c)'s panel (FUN_1419f6a70(type, text, duration)); false when the massive event pane is not up.</summary>
     public Func<int, string, int, bool> MassivePanel = (_, _, _) => false;
+    /// <summary>UIAvatarPC::FUN_1418bc790(14, 85) on an entry's avatar (uiavatarbase.cpp:1354): the weapon-stance pose; the host's avatar view plays it.</summary>
+    public Action<ClosingEntry> PlayWinPose = _ => { };
+
+    /// <summary>
+    /// vfunc_25 (@0x140e0e510, uidungeonclosingphotodialog.cpp:284-303) for the entry's render image: with an avatar and an actor the camera is
+    /// set (the host view's own), then the avatar takes the win pose. Called once per entry, as its view is made.
+    /// </summary>
+    public void AvatarReady(ClosingEntry e)
+    {
+        if (e?.Avatar == null || e.Actor == null) return;
+        PlayWinPose(e);
+    }
+
     /// <summary>PlaySystemSound(key, "").</summary>
     public Action<string> SystemSound = _ => { };
     /// <summary>The system line (Unk_AkoMessage: the notice with its name).</summary>

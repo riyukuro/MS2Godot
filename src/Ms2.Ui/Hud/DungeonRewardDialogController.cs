@@ -243,17 +243,21 @@ public sealed class DungeonRewardDialogController : UiController
         AvatarLoaded = false;
     }
 
+    /// <summary>UIAvatarPC::FUN_1418bc790(14, 85) on the avatar (uiavatarbase.cpp:1354): the weapon-stance pose of a win; the host's avatar view plays it.</summary>
+    public Action PlayWinPose = () => { };
+
     /// <summary>
     /// The host's view of the avatar is up: vfunc_o178_1 (@0x140e227e0, the avatar's loaded event: LoadRenderTarget) and vfunc_25
     /// (@0x140e21dc0, :363), which the image loader calls once per render image it makes (gfximageloader.cpp:212): the camera of
     /// ApplyCharCamera with the 300 far zoom (the host view's own), then for the result and the minigame end (types 1 and 4) the
-    /// pose: a win the weapon stance (STILL-OPEN), a loss one of DungeonRewardFailEmotions at random (none when the list is empty).
+    /// pose: a win the weapon stance (<see cref="PlayWinPose"/>, FUN_1418bc790(14, 85)), a loss one of DungeonRewardFailEmotions at random (none when the list is empty).
     /// </summary>
     public void AvatarReady()
     {
         if (Avatar == null || AvatarLoaded) return;
         AvatarLoaded = true;
-        if (Type != 1 && Type != 4 || Win) return;
+        if (Type != 1 && Type != 4) return;
+        if (Win) { PlayWinPose(); return; }      // :369-370
         var emotions = Tables.DungeonRewardFailEmotions;
         if (emotions.Count == 0) return;
         int id = emotions[RandomRange(emotions.Count)];

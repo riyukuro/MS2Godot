@@ -656,7 +656,7 @@ public class DungeonRewardDialogTests
     }
 
     /// <summary>vfunc_25 (@0x140e21dc0) for types 1 and 4: a loss plays the DungeonRewardFailEmotions entry GetRandomRange picks, once per
-    /// render image; a win (the weapon stance, STILL-OPEN) and a round (type 2) play no emotion.</summary>
+    /// render image; a win (the weapon stance) and a round (type 2) play no emotion.</summary>
     [Test, GameData]
     public void ALostMinigameEndPlaysOneOfTheFailEmotionsOnce()
     {
@@ -680,6 +680,28 @@ public class DungeonRewardDialogTests
         }
         Assert.That(Played(MinigameEnd(true), 0, out _), Is.Null, "a win plays no emotion");
         Assert.That(Played(Mode(1, w => { w.WriteInt(1); w.WriteInt(2); Info(w, new (byte, int)[0], new (int, int, int)[0]); }), 0, out _), Is.Null, "a round");
+    }
+
+    /// <summary>vfunc_25 (@0x140e21dc0, :369-370) for types 1 and 4: a win takes the weapon-stance pose FUN_1418bc790(14, 85) once per render
+    /// image and no fail emotion; a loss and a round (type 2) take no win pose.</summary>
+    [Test, GameData]
+    public void AWonResultAndMinigameEndTakeTheWinPoseOnce()
+    {
+        var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
+        Info0(out var none);
+        (int poses, int emotions) Played(DungeonRewardPacket packet)
+        {
+            int poses = 0, emotions = 0;
+            var e = Open(packet, setup: c => { c.PlayWinPose = () => poses++; c.PlayEmotion = _ => emotions++; });
+            e.C.AvatarReady();
+            e.C.AvatarReady();
+            return (poses, emotions);
+        }
+        Assert.That(Played(MinigameEnd(true)), Is.EqualTo((1, 0)), "a won minigame end");
+        Assert.That(Played(Result((int)room.Id, true, false, 1, 0, none.a, none.b, none.a, none.b)), Is.EqualTo((1, 0)), "a won result");
+        Assert.That(Played(MinigameEnd(false)).poses, Is.EqualTo(0), "a lost minigame end");
+        Assert.That(Played(Result((int)room.Id, false, false, 1, 0, none.a, none.b, none.a, none.b)).poses, Is.EqualTo(0), "a lost result");
+        Assert.That(Played(Mode(1, w => { w.WriteInt(1); w.WriteInt(2); Info(w, new (byte, int)[0], new (int, int, int)[0]); })).poses, Is.EqualTo(0), "a round");
     }
 
     /// <summary>Constants DungeonRewardFailEmotions (clientconstants.h:833, constantsblocks.cpp:1567): each entry is an emotion skill.</summary>

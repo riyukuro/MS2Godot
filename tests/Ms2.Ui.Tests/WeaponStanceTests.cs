@@ -367,4 +367,32 @@ public class WeaponStanceTests
         AssertVec(asset.DummyFor(1, "Weapon_Hand_R_Point").Translation, 4, 0, 0, "female entry on its own node");
         AssertVec(asset.DummyFor(0, "Weapon_Hand_R_Point").Translation, 0, 0, 0, "male has no entry on the hand node");
     }
+
+    /// <summary>FUN_1418bca60 state 0xe (uiavatarbase.cpp:1438-1457): without a held prefix the "Sword" sequence; with one, the prefix
+    /// without its last character, behind the actor's own prefix when that sequence exists (CAnimationManager::PlayAnimation).</summary>
+    [Test]
+    public void TheWinPoseIsTheHeldPrefixWithoutItsLastCharacterOrSword()
+    {
+        Assert.That(WeaponStance.WinPose("", _ => true), Is.EqualTo("Sword"));
+        Assert.That(WeaponStance.WinPose(null, _ => true), Is.EqualTo("Sword"));
+        Assert.That(WeaponStance.WinPose("Bow_", _ => true), Is.EqualTo("Bow_Bow"), "the prefix in front of the name when the sequence exists");
+        Assert.That(WeaponStance.WinPose("Bow_", n => n == "Bow"), Is.EqualTo("Bow"), "the plain name when it does not");
+    }
+
+    /// <summary>Every weaponAction row's prefix names a pose: the name the win pose takes from it is not empty.</summary>
+    [Test, GameData]
+    public void EveryWeaponActionPrefixGivesAWinPoseName()
+    {
+        LoadPacks();
+        int rows = 0;
+        foreach (var rh in Enumerable.Range(0, 64))
+            foreach (var lh in Enumerable.Range(0, 64))
+                if (actions.FindAction(rh, lh) is { } a && a.Prefix.Length > 0)
+                {
+                    rows++;
+                    Assert.That(WeaponStance.WinPose(a.Prefix, _ => false), Is.Not.Empty, $"rh {rh} lh {lh} prefix {a.Prefix}");
+                }
+        TestContext.WriteLine("weapon actions with a prefix: " + rows);
+        Assert.That(rows, Is.GreaterThan(0));
+    }
 }

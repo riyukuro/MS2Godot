@@ -52,6 +52,7 @@ public partial class HudScene
             },
             HasLocalPlayer = () => hudModel.HasLocalPlayer,
             PlayEmotion = row => dungeonRewardView?.PlayEmotion(row),
+            PlayWinPose = () => dungeonRewardView?.PlayWinPose(live?.SelfInBattle ?? false),
             SystemSound = key => FieldAudio.Instance?.PlayUi(key),
             GetStage = () => Ms2Godot.Net.LiveSession.Instance?.Stage,
             NowMs = () => (long)Time.GetTicksMsec(),
@@ -85,7 +86,7 @@ public partial class HudScene
                     && (dungeonRewardView = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.Avatar)) != null)
                 {
                     AddChild(dungeonRewardView);
-                    c.AvatarReady();      // vfunc_25: the pose of a lost result
+                    c.AvatarReady();      // vfunc_25: the pose of the result
                 }
                 return dungeonRewardView?.Image;
             };

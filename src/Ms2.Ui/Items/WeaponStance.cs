@@ -84,6 +84,24 @@ public sealed class WeaponStance
     /// </summary>
     public string ActionPrefix => WeaponsHeld && Action != null ? Action.Prefix : "";
 
+    /// <summary>The sequence a window avatar plays without a held weapon prefix (UIAvatarPC::FUN_1418bca60, uiavatarbase.cpp:1442-1447).</summary>
+    public const string WinPoseDefault = "Sword";
+
+    /// <summary>
+    /// The sequence of the win pose, UIAvatarPC::FUN_1418bca60 state 0xe (@0x1418bca60, uiavatarbase.cpp:1438-1457) with
+    /// CAnimationManager::PlayAnimation (@0x14099e1a0, animationmanager.cpp:248-265): the name is the held weapon prefix without its
+    /// last character ("Sword" when there is no prefix), and the actor's own prefix goes in front of it when that sequence exists.
+    /// <paramref name="heldPrefix"/> is PC::vfunc_60's answer (the weapon action's prefix while the weapons are held, else "").
+    /// </summary>
+    public static string WinPose(string heldPrefix, Func<string, bool> hasSequence)
+    {
+        heldPrefix ??= "";
+        string name = heldPrefix.Length == 0 ? WinPoseDefault : heldPrefix.Substring(0, heldPrefix.Length - 1);
+        if (heldPrefix.Length == 0) return name;
+        string candidate = heldPrefix + name;
+        return hasSequence == null || hasSequence(candidate) ? candidate : name;
+    }
+
     /// <summary>
     /// StateIdle::PlayStandAnimation (@0x1417ce6f0, client/ms2/stateidle.cpp:518-531): action key 1 (BATTLE_IDLE -&gt;
     /// "Attack_Idle_A") when vfunc_65() != 0, else 0 (IDLE -&gt; "Idle_A").

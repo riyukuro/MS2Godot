@@ -155,6 +155,23 @@ public class DungeonClosingPhotoDialogTests
         Assert.That(DungeonClosingPhotoDialogController.SlotLayout(3, 2), Is.EqualTo((0, 0, 100)));
     }
 
+    /// <summary>vfunc_25 (@0x140e0e510, :284-303): each entry's avatar takes the weapon-stance pose FUN_1418bc790(14, 85) as its image is made;
+    /// an entry without an avatar or an actor takes none.</summary>
+    [Test]
+    public void EachEntryTakesTheWinPoseAsItsAvatarIsReady()
+    {
+        var e = new Env(data: false);
+        var posed = new List<long>();
+        e.W.PlayWinPose = m => posed.Add(m.Uid);
+        e.W.OnClosingPhotoPacket(0, Members(3));
+        foreach (var m in e.W.Entries) e.W.AvatarReady(m);
+        Assert.That(posed, Is.EqualTo(new long[] { 1, 2, 3 }));
+        e.W.Entries[0].Avatar = null;
+        e.W.AvatarReady(e.W.Entries[0]);
+        e.W.AvatarReady(null);
+        Assert.That(posed, Has.Count.EqualTo(3), "no avatar, no pose");
+    }
+
     // ---- OnClosingPhotoPacket ----
 
     [Test]

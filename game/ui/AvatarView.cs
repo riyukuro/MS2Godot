@@ -250,7 +250,7 @@ public sealed partial class AvatarView : Node
         if (copy == null || anim == null || row == null) return;
         if (emotion == null)
         {
-            anims = Movement.ActionAnims.Body(packs, builder, md, anim, bodyDir);
+            anims ??= Movement.ActionAnims.Body(packs, builder, md, anim, bodyDir);
             var (f, group) = Look.FaceTexture.For(copy, builder, packs, bodyDir == "male" ? 0 : 1);
             face = f;
             face?.SetBattle(false, Ms);
@@ -265,6 +265,22 @@ public sealed partial class AvatarView : Node
             };
         }
         emotion.Enter(row);
+    }
+
+    /// <summary>
+    /// The win pose, UIAvatarPC::FUN_1418bc790(14, 85) on a window avatar (uiavatarbase.cpp:1354, FUN_1418bca60 state 0xe :1438-1457):
+    /// the state change puts the weapons in the hands when <paramref name="inBattle"/> (the clone's battle stance), then the sequence
+    /// <see cref="WeaponStance.WinPose"/> names plays once, as PlayAnimation(name, 1, false, false). STILL-OPEN: SetEmotion(1) on the
+    /// face, and the clone's battle stance (the caller's guess).
+    /// </summary>
+    public void PlayWinPose(bool inBattle)
+    {
+        if (copy == null || anim == null) return;
+        var rig = Ms2Godot.Net.EquipApplier.RigOf(copy);
+        rig?.SetState(inBattle, true);
+        anims ??= Movement.ActionAnims.Body(packs, builder, md, anim, bodyDir);
+        string held = rig != null && Ms2.Ui.Items.WeaponStance.HoldsWeapons(inBattle, true, rig.RightHand) ? rig.Prefix : "";
+        PlaySequence(Ms2.Ui.Items.WeaponStance.WinPose(held, n => anims.Sequence(n, false) != null), false);
     }
 
     /// <summary>PCBase::PlayAnimation(name, 1, bForce, false) on the avatar: the kf's own cycle, from its start; without bForce

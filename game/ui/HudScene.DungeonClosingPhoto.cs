@@ -36,6 +36,7 @@ public partial class HudScene
             NowMs = () => (long)Time.GetTicksMsec(),
             HasLocalPlayer = () => hudModel.HasLocalPlayer,
             FindPlayer = uid => live?.LookOfCharacter(uid) is { } look ? new ClosingActor(look.CharacterId, look.Name, look.Job) : null,
+            PlayWinPose = PlayClosingPhotoWinPose,
             LocalCharacterId = () => live?.Me?.User?.CharacterId ?? 0,
             FieldId = () => live?.FieldId ?? 0,
             Open = OpenClosingPhoto,
@@ -95,6 +96,7 @@ public partial class HudScene
                     if (view == null) return null;
                     closingPhotoViews[idx] = view;
                     AddChild(view);
+                    c.Window.AvatarReady(e);       // vfunc_25: the entry's pose
                 }
                 return view.Image;
             };
@@ -102,6 +104,15 @@ public partial class HudScene
         GD.Print($"dungeon closing photo: {c.Window.Entries.Count} members load={m.Loaded}");
         uiRoot.AddChild(m);
         return true;
+    }
+
+    /// <summary>The entry's copy takes the win pose (a member's copy is not in battle stance).</summary>
+    void PlayClosingPhotoWinPose(ClosingEntry e)
+    {
+        var entries = closingPhotoWindow?.Entries;
+        if (entries == null) return;
+        for (int i = 0; i < entries.Count; i++)
+            if (entries[i] == e && closingPhotoViews.TryGetValue(i, out var view)) { view.PlayWinPose(false); return; }
     }
 
     /// <summary>The entry index of an "img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt;/&lt;index&gt;" url (the clip's loadRenderTarget argument).</summary>
