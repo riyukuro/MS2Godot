@@ -822,6 +822,28 @@ public sealed class GameOption
         public void Save(XDocument d) { if (Disable) Xml.WriteBool(d, "chroma", "disable", Disable); }
     }
 
+    /// <summary>
+    /// The character file's "etc" block (Unk_GsEtc, CGameOption m_etc): reset FUN_141261780 (gameoptionstruct.cpp:3250-3262), load
+    /// LoadGameOptionEtc @0x141261810 (:3268), save SaveGameOptionEtc @0x1412619e0 (:3287). Only the tracked quest is modelled
+    /// (tracingQuestID, m_nTracingQuestID: CQuestNavigator reads it in OnCreateMyPC and SelectQuest writes it,
+    /// questnavigator.cpp:247-258, :290-299); the other keys of the block stay as read from the file.
+    /// </summary>
+    public sealed class Etc
+    {
+        /// <summary>m_nTracingQuestID, reset 0: the quest the navigator traces.</summary>
+        public uint TracingQuestId;
+
+        /// <summary>ReadGameOptionUInt (:3943): an attribute that is there is read as an unsigned number.</summary>
+        public void Load(XDocument d)
+        {
+            ulong v = TracingQuestId;
+            Xml.ReadUInt64(d, "etc", "tracingQuestID", ref v);
+            TracingQuestId = unchecked((uint)v);
+        }
+
+        public void Save(XDocument d) => Xml.WriteString(d, "etc", "tracingQuestID", TracingQuestId.ToString(CultureInfo.InvariantCulture));
+    }
+
     /// <summary>Language (Unk_LgState): reset FUN_14125f0c0 gameoptionstruct.cpp:2466-2490 (language and voice = the region
     /// index 0..3), load :2494-2499, save :2503-2507.</summary>
     public sealed class Language

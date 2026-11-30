@@ -13,8 +13,7 @@ namespace Ms2Godot.Ui;
 /// NotifyCompleteMyPC), and each frame runs the navigator (FUN_140c99ee0) and then the movie (vfunc_15).
 /// <para>
 /// STILL-OPEN: the beam effect is not drawn from the
-/// navigator (the offline beam is <see cref="World.QuestGuide"/>); the tracked quest id is kept for the HUD's life only (the
-/// game option Etc m_n30 is not stored); an interact object counts as active (CInteractObject m_nState == 1) whatever its
+/// navigator (the offline beam is <see cref="World.QuestGuide"/>); an interact object counts as active (CInteractObject m_nState == 1) whatever its
 /// server state; an npc's anchor is its root raised by its model height, not its "Eff_UI" node.
 /// </para>
 /// </summary>
@@ -25,7 +24,18 @@ public partial class HudScene
     Control questNavigationSlot;
     Action unwatchQuestNavigation;
     bool questNavigationOpened;                        // tried once per HUD: an open without a quest log is not retried each frame
-    static int questNavigationTracked;                 // the tracked quest id across field moves (game option Etc m_n30)
+    /// <summary>The tracked quest id (game option Etc m_n30 / tracingQuestID): read on NotifyCreateMyPC, written by SelectQuest,
+    /// which saves the character file when it changes (questnavigator.cpp:290-299).</summary>
+    static int questNavigationTracked
+    {
+        get => (int)GameOptions.Etc.TracingQuestId;
+        set
+        {
+            if (GameOptions.Etc.TracingQuestId == (uint)value) return;
+            GameOptions.Etc.TracingQuestId = (uint)value;
+            GameOptions.SaveCharacterSettings();
+        }
+    }
     static QuestNavigationMap questNavigationMap;      // CQuestNavigationMap's trace table, built once per run
     readonly Dictionary<int, World.FieldNpcs.Placed> questNavigationNpcs = new();
     // the field's interact objects by name: their row id and position, read once at open (the entities do not move)
