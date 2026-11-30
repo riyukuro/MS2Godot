@@ -546,4 +546,13 @@ public class ResponseCubeBillTests
         info.Reset();
         Assert.That(info.DesignChanged, Is.False);
     }
+
+    [Test]
+    public void SecondOwnerReadsTwoLongs()
+    {
+        // :10608-10617: i64 account, i64 owner
+        var m = ResponseCubeSecondOwner.Read(Reader(w => { w.WriteLong(42); w.WriteLong(77); }));
+        Assert.That(m, Is.EqualTo(new ResponseCubeSecondOwner(42, 77)));
+        Assert.That(() => ResponseCubeSecondOwner.Read(Reader(w => { w.WriteLong(42); w.WriteLong(77); w.WriteByte(0); })), Throws.Exception);
+    }
 }

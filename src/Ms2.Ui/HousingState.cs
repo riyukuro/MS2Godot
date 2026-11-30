@@ -52,8 +52,29 @@ public sealed class HousingState
         VoteTime = m.Time;
     }
 
+    /// <summary>DAT_143ab291e: set by a 0x3c for the own account.</summary>
+    public bool HasSecondOwner { get; private set; }
+    /// <summary>DAT_143ab2948: the 0x3c owner id.</summary>
+    public long SecondOwnerId { get; private set; }
+
     /// <summary>FUN_140930c50: in a house with a known owner.</summary>
     public bool InOwnersHouse => InHouse && OwnerId != 0;
+
+    /// <summary>IsHousingOwner (@0x140930c90, accountsessionstate.cpp:831-840): in a house whose owner is <paramref name="id"/>.</summary>
+    public bool IsHousingOwner(long id) => InHouse && OwnerId == id;
+
+    /// <summary>FUN_140930d20 (@0x140930d20, accountsessionstate.cpp:853-862): the 0x3c flag is set and its owner is
+    /// <paramref name="id"/>.</summary>
+    public bool IsSecondOwner(long id) => HasSecondOwner && SecondOwnerId == id;
+
+    /// <summary>0x3c (scenestategame.cpp:10608-10617): for the own account the flag and the owner id; <see cref="ServerEnter"/>
+    /// clears them (accountsessionstate.cpp:306-307).</summary>
+    public void Apply(ResponseCubeSecondOwner m, long ownAccount)
+    {
+        if (m == null || m.AccountId != ownAccount) return;
+        HasSecondOwner = true;
+        SecondOwnerId = m.OwnerId;
+    }
 
     /// <summary>0x27 (:10560-10589): another account's packet changes nothing.</summary>
     public void Apply(ResponseCubeHousingGrade m)
@@ -90,6 +111,8 @@ public sealed class HousingState
         InHouse = false;
         OwnerId = 0;
         OwnerGrade = 0;
+        HasSecondOwner = false;
+        SecondOwnerId = 0;
         OwnerTrophies.Clear();
     }
 }

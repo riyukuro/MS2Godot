@@ -126,6 +126,23 @@ public sealed record ResponseCubeHouseOwner(long AccountId, long OwnerId, long M
     }
 }
 
+/// <summary>ResponseCube 0x3c (scenestategame.cpp:10608-10617): i64 account id, i64 an owner id; for the own account
+/// (DAT_143ab2820) the flag DAT_143ab291e is set and the id kept in DAT_143ab2948, which FUN_140930d20 compares with a cube's
+/// owner (the cube owner rules, ugcbuildvalidator.cpp:711, :739; cubemapinformationservice_3.cpp:2234).
+/// STILL-OPEN: what this second owner is (no ported packet names it). FUN_14092f420 clears both on server enter
+/// (accountsessionstate.cpp:306-307).</summary>
+public sealed record ResponseCubeSecondOwner(long AccountId, long OwnerId)
+{
+    public const byte Mode = 0x3c;
+
+    public static ResponseCubeSecondOwner Read(ByteReader r)
+    {
+        var m = new ResponseCubeSecondOwner(r.ReadLong(), r.ReadLong());
+        r.ExpectEnd("ResponseCube 0x3c");
+        return m;
+    }
+}
+
 /// <summary>ResponseCube 0x37 (scenestategame.cpp:10746-10759): i16 the house owner's housing grade (DAT_143ab2940), i32 n,
 /// n (i32 trophy id, i32 grade): the owner's trophy set (DAT_143ab32d8), a set, so a repeated pair counts once.</summary>
 public sealed record ResponseCubeOwnerTrophies(ushort OwnerGrade, (int Id, int Level)[] Trophies)

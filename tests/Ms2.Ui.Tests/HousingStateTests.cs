@@ -58,4 +58,27 @@ public class HousingStateTests
         Assert.That((h.InHouse, h.OwnerId, h.OwnerGrade, h.OwnerTrophies.Count), Is.EqualTo((false, 0L, (ushort)0, 0)));
         Assert.That((h.Grade, h.Exp, h.DayChangeTime, h.RewardedGrades.Count), Is.EqualTo(((ushort)3, 900L, 5L, 1)));
     }
+
+    [Test]
+    public void SecondOwnerCountsForTheOwnAccountAndServerEnterClearsIt()
+    {
+        // scenestategame.cpp:10608-10617, accountsessionstate.cpp:306-307, :853-862
+        var h = new HousingState();
+        h.Apply(new ResponseCubeSecondOwner(43, 77), 42);
+        Assert.That((h.HasSecondOwner, h.IsSecondOwner(77)), Is.EqualTo((false, false)));
+        h.Apply(new ResponseCubeSecondOwner(42, 77), 42);
+        Assert.That((h.HasSecondOwner, h.SecondOwnerId, h.IsSecondOwner(77), h.IsSecondOwner(78)), Is.EqualTo((true, 77L, true, false)));
+        h.ServerEnter();
+        Assert.That((h.HasSecondOwner, h.SecondOwnerId, h.IsSecondOwner(77)), Is.EqualTo((false, 0L, false)));
+    }
+
+    [Test]
+    public void IsHousingOwnerNeedsTheHouse()
+    {
+        // accountsessionstate.cpp:831-840
+        var h = new HousingState();
+        Assert.That(h.IsHousingOwner(0), Is.False);
+        h.Apply(new ResponseCubeHouseOwner(42, 77, 0, 0), 42);
+        Assert.That((h.IsHousingOwner(77), h.IsHousingOwner(42)), Is.EqualTo((true, false)));
+    }
 }
