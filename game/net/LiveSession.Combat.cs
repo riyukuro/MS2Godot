@@ -166,6 +166,7 @@ public partial class LiveSession
             if (await live.PetStep(step, hud, frames, until, Shot, Check)) continue;     // the own pet steps (LiveSession.PetRuns.cs)
             if (await live.BirthdayStep(step, hud, frames, until, Shot, Check)) continue;     // the birthday card and wedding billboard steps (LiveSession.BirthdayRuns.cs)
             if (await live.HomeCameraStep(step, hud, frames, until, Shot, Check)) continue;     // the home camera steps (LiveSession.HomeCameraRuns.cs)
+            if (await live.TalkWalkStep(step, frames, until, Shot, Check)) continue;     // a talk with a walking npc (LiveSession.TalkWalk.cs)
             if (step.StartsWith("warp:"))
             {
                 int entered = 0; void Entered(int map, long ms) => entered++;

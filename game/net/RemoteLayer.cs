@@ -112,6 +112,8 @@ public sealed partial class RemoteLayer : Node3D
     public int NpcCount => npcs.Count;
     /// <summary>The field's live npcs for the talk.</summary>
     public IEnumerable<World.FieldNpcs.Placed> TalkNpcs => npcs.Talkable;
+    /// <summary><see cref="NpcLayer.Motion"/>.</summary>
+    public (byte State, string Sequence) NpcMotion(int id) => npcs.Motion(id);
     /// <summary><see cref="NpcLayer.NearestTalkable"/>.</summary>
     public World.FieldNpcs.Placed NearestTalkNpc(int friendly, Vector3 me, Vector3 face, float range, bool frontOnly) =>
         npcs.NearestTalkable(friendly, me, face, range, frontOnly);

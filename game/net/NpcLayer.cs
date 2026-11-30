@@ -894,6 +894,16 @@ public sealed class NpcLayer
     /// <summary>The animation the npc's player is on (a queued one once it started), null when the npc or its model is missing.</summary>
     public string CurrentAnimation(int id) => inst.TryGetValue(id, out var i) && i.Player != null ? i.Player.CurrentAnimation : null;
 
+    /// <summary>The npc's state and the name of the sequence its player is on (a live check's log line); (0, null) without the npc.</summary>
+    public (byte State, string Sequence) Motion(int id)
+    {
+        if (!inst.TryGetValue(id, out var i)) return (0, null);
+        string cur = i.Player?.CurrentAnimation;
+        if (cur is { Length: > 1 } && cur[0] == 's' && int.TryParse(cur.AsSpan(1), out int sid))
+            cur = i.Model?.Kfm.Sequences.FirstOrDefault(q => q.Id == sid)?.Name ?? cur;
+        return (i.State, cur);
+    }
+
     /// <summary>The speed the npc's animation plays at, 0 when the npc or its model is missing.</summary>
     /// <summary>Whether the npc's body is shown (the spawn state's hide reason off).</summary>
     public bool BodyShown(int id) => inst.TryGetValue(id, out var i) && i.Visual != null && (i.HideReasons & (1 << Ms2.Ui.OwnStateExit.SpawnHideReason)) == 0;
