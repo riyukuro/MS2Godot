@@ -64,7 +64,9 @@ public sealed class SandboxQuests : IQuestContext
     public int? MasteryGrade(int type) => 0;
     public int? DungeonRecord(uint dungeon) => null;
     public int? DungeonEnterState(uint dungeon) => null;
-    public int? DungeonHelperReward(uint dungeon) => null;
+    /// <summary>vfunc_o10_17: the offline character has no dungeon records, and CanClaimHelperReward of a missing record is false
+    /// (dungeonrecordcli.cpp:520-524), so every dungeon answers 0.</summary>
+    public int? DungeonHelperReward(uint dungeon) => 0;
     public int? MentoringRole => 0;
     public bool? Vip => false;
     public bool? HasEquipment(uint[] items) => false;

@@ -247,6 +247,25 @@ public class DungeonRecordBookTests
         Assert.That(b.CanClaimHelperReward(room.Id), Is.True);
     }
 
+    /// <summary>The quest rule's dungeonBeginner question (vfunc_o10_17, questmanager_2.cpp:532-535): 1 once the helper reward can be
+    /// claimed, else 0; not known (null) while the book has no room table.</summary>
+    [Test]
+    public void TheQuestHelperRewardAnswerFollowsTheRecordsHelperClaim()
+    {
+        var t = Tables();
+        var room = t.DungeonRooms.GetRoomsForLevel(120, 100000).FirstOrDefault(r => r.DungeonHelperRequireClearCount > 0 && r.DungeonHelperRequireClearCount < 1000);
+        if (room == null) Assert.Ignore("the room table has no helper reward room");
+        int need = (int) room.DungeonHelperRequireClearCount;
+        var b = Book();
+        b.Apply(Wire(ProtocolProfile.Kms2525, w => { w.Write((byte) 6); WriteRecord(w, Rec(room.Id, total: need, flags: 1)); }));
+        Assert.That(b.HelperRewardFlag(room.Id), Is.Null, "no room table: not known");
+        b.Rooms = t.DungeonRooms;
+        Assert.That(b.HelperRewardFlag(room.Id), Is.EqualTo(1));
+        b.Apply(Wire(ProtocolProfile.Kms2525, w => { w.Write((byte) 6); WriteRecord(w, Rec(room.Id, total: need, flags: 0)); }));
+        Assert.That(b.HelperRewardFlag(room.Id), Is.EqualTo(0), "the claim flag is off");
+        Assert.That(b.HelperRewardFlag(uint.MaxValue - 5), Is.EqualTo(0), "no room row");
+    }
+
     [Test]
     public void ARecordWithoutARoomRowHasNoMaximum()
     {

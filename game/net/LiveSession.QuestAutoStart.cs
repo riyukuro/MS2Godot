@@ -51,6 +51,7 @@ public partial class LiveSession
             {
                 JobGroup = Me.User.JobCode, SubJobSource = () => Me.User?.Job,
                 FameGradeSource = a => Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Fame.GetGradeByPoint(a, Fame.GetFamePoints(a)),
+                DungeonRecords = DungeonRecords,
             };
             ids = new QuestRules(table, state).AutoStartQuests(field);
         }

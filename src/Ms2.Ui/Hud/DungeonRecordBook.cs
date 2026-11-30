@@ -190,6 +190,11 @@ public sealed class DungeonRecordBook
         return r.TotalClears >= room.DungeonHelperRequireClearCount && TestFlag(r, 0);
     }
 
+    /// <summary>CQuestManager::vfunc_o10_17 (questmanager_2.cpp:532-535): <see cref="CanClaimHelperReward"/> as 1 or 0, which the quest
+    /// rule's dungeonBeginner test reads (a dungeon at 0 lets the quest start, questdata.cpp:594-606). Null while the book has no room
+    /// table (no HUD gave it one): the answer is not known then, and the rule treats the dungeon as unknown.</summary>
+    public int? HelperRewardFlag(uint roomId) => Rooms == null ? null : CanClaimHelperReward(roomId) ? 1 : 0;
+
     /// <summary>IsBoostActive (@0x140b22530): the boost's owner (m_98) is the entered character and the server time is before its end (m_90).</summary>
     public bool IsBoostActive() => CharacterId() == BoostB && ServerTime() < BoostA;
 

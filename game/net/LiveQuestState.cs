@@ -56,6 +56,8 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     public Func<int> LevelSource { get; init; }
     /// <summary>The same for the job code (<see cref="JobGroup"/>).</summary>
     public Func<int?> JobSource { get; init; }
+    /// <summary>The session's dungeon record book (DungeonRecordManagerCli), which <see cref="DungeonHelperReward"/> asks.</summary>
+    public Ms2.Ui.Hud.DungeonRecordBook DungeonRecords { get; init; }
     public int PlayerLevel => LevelSource?.Invoke() ?? playerLevel;
     public long CharacterId { get; }
     /// <summary>The term tag windows are not in the session yet: no npc's timed field is open.</summary>
@@ -87,7 +89,9 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     public int? MasteryGrade(int type) => null;
     public int? DungeonRecord(uint dungeon) => null;
     public int? DungeonEnterState(uint dungeon) => null;
-    public int? DungeonHelperReward(uint dungeon) => null;
+    /// <summary>vfunc_o10_17 (questmanager_2.cpp:532-535): the record manager's CanClaimHelperReward, 1 or 0; null without the record
+    /// book or its room table (<see cref="Ms2.Ui.Hud.DungeonRecordBook.HelperRewardFlag"/>).</summary>
+    public int? DungeonHelperReward(uint dungeon) => DungeonRecords?.HelperRewardFlag(dungeon);
     public int? MentoringRole => null;
     public bool? Vip => null;
     public bool? HasEquipment(uint[] items) => null;
