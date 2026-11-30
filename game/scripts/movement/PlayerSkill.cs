@@ -70,8 +70,8 @@ public partial class Player : ISkillMotionOwner
     /// cast while the jump still moves by the last frame's input. Nothing while the keys are held back (FUN_141683ef0, here
     /// <see cref="MoveInput.Read"/> and the field move's cover); with no direction key down (FUN_1416839b0) while a
     /// diagonal is held (UpdateMoveDirection's 50 ms timer or m_moving), the held diagonal (m_dir); else GetMoveDirection: the
-    /// keys, else the click move.
-    /// STILL-OPEN: the additional effect that mirrors m_dir (FUN_140970a40, :486-488) is not ported.
+    /// keys, else the click move. Both are turned around while the own buffs confuse (m_dir at :486-488, GetMoveDirection at
+    /// :380-381; <see cref="Ms2.Ui.ConfusionMove"/>).
     /// </summary>
     public Vector3 CastAimDirection()
     {
@@ -83,6 +83,7 @@ public partial class Player : ISkillMotionOwner
         // input event, before the frame's step). A hold of last frame cleared by a released key reads 0 here.
         if (keys == Vector2.Zero && diagHold - lastStepDt > 0) keys = diagDir;
         if (keys == Vector2.Zero) keys = MouseInput;
+        if (Ms2.Ui.ConfusionMove.Own()) keys = -keys;
         return WorldDir(keys);
     }
 

@@ -696,6 +696,22 @@ public sealed class AdditionalBuffList
     }
 
     /// <summary>
+    /// FUN_140970a40 @0x140970a40 (additionalcli_2.cpp:569), m_motion.m_nConfusionMove as FUN_140972a00 (:1094-1095) sums it: set
+    /// when an enabled, unsuspended effect's level has a nonzero &lt;Motion confusionMove&gt;. Only the own player's move reads it
+    /// (Unk_PCMove's GetMoveDirection, GetPressedMoveDirection and UpdateMoveDirection, unit_141682f80.cpp:342-350, :417-418,
+    /// :486-488, and CMouseController::FUN_140ad3040, mousecontroller.cpp:734); see <see cref="Ms2.Ui.ConfusionMove"/>.
+    /// </summary>
+    public bool ConfusionMove
+    {
+        get
+        {
+            foreach (var b in map.Values)
+                if (b.Enabled != 0 && !b.Suspended && b.LevelData.ConfusionMove != 0) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
     /// m_motion.m_nSuperArmor as FUN_140972a00 (additionalcli_2.cpp:1077-1080) sums it: the largest &lt;Motion superArmor&gt;
     /// of the enabled, unsuspended effects that <see cref="SuperArmorApplies"/> lets count in the field.
     /// </summary>

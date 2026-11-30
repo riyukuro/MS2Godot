@@ -49,6 +49,10 @@ public sealed class AdditionalLevelData
     /// with a stun; 99 plays the stun animation.</summary>
     public uint Stun;
     public string StunAnimation = "";
+    /// <summary>&lt;Motion confusionMove&gt; (m_motion.m_nConfusionMove, additionalactionadditional.cpp:1105): AdditionalCliList::FUN_140972a00
+    /// (additionalcli_2.cpp:1094-1095) sets the list's FUN_140970a40 from any enabled, unsuspended effect with it, and the own
+    /// player's move reads (Unk_PCMove, unit_141682f80.cpp:342-350, :417-418, :486-488) turn the move direction around.</summary>
+    public int ConfusionMove;
     /// <summary>&lt;Motion startEffect keepEffect stopEffect invokeEffect&gt; (m_motion.m_strStartEffect ... m_strInvokeEffect,
     /// additionalactionadditional.cpp:1095-1098): the effect xmls AdditionalCli plays on its owner (PlayStartEffect,
     /// PlayKeepEffect, PlayStopEffect, PlayInvokeEffect, additionalcli_1.cpp); empty for none.</summary>
@@ -183,6 +187,7 @@ public sealed class AdditionalLevelData
             lv.SuperArmorApplyFieldType = Xml.Int(motion, "superArmorApplyFieldType");
             lv.Stun = Xml.UInt(motion, "stun");
             lv.StunAnimation = (string)motion.Attribute("stunAnimation") ?? "";
+            lv.ConfusionMove = Xml.Int(motion, "confusionMove");
             lv.StartEffect = (string)motion.Attribute("startEffect") ?? "";
             lv.KeepEffect = (string)motion.Attribute("keepEffect") ?? "";
             lv.StopEffect = (string)motion.Attribute("stopEffect") ?? "";

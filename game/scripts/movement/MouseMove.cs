@@ -30,6 +30,9 @@ public partial class MouseMove : Node
     readonly Camera3D camera;
     Vector3 dir;                  // world, flat, unit; zero when not moving
     Vector3 target;
+    /// <summary>m_vDir (SetClickPoint @0x140ad4000): the target mirrored through the player where the move started, on the
+    /// ground plane; the give-up distance is measured to it while the own buffs confuse (<see cref="Ms2.Ui.ConfusionMove"/>).</summary>
+    Vector3 mirrored;
     float lastDist, growth, probeT;
     // m_spCurrent: the kept pick and what its vfunc_3 compares
     Ms2.Ui.MousePick pick;
@@ -251,6 +254,9 @@ public partial class MouseMove : Node
     public void Go(Vector3 point)
     {
         target = point;
+        var at = player.GlobalPosition;
+        var m = Ms2.Ui.ConfusionMove.MirroredClickPoint(new(at.X, at.Z), new(point.X, point.Z));
+        mirrored = new Vector3(m.X, at.Y, m.Y);
         var d = point - player.GlobalPosition;
         d.Y = 0;
         if (d.LengthSquared() < 1f) return;
@@ -281,7 +287,10 @@ public partial class MouseMove : Node
             return;
         }
         if (MoveInput.Read().Move != Vector2.Zero) { Stop(); return; }
-        var d = target - player.GlobalPosition;
+        // FUN_140ad3040 (mousecontroller.cpp:734): while confused the player walks away from the click point (GetMoveDirection
+        // turns the click move around), so the distance is measured to the mirrored point
+        bool confused = Ms2.Ui.ConfusionMove.Own();
+        var d = (confused ? mirrored : target) - player.GlobalPosition;
         d.Y = 0;
         float dist = d.Length();
         if (dist > lastDist)
@@ -295,7 +304,9 @@ public partial class MouseMove : Node
         if (probeT >= MoveConfig.MouseProbeEvery && player.State is Player.MoveState.Walk or Player.MoveState.Idle)
         {
             probeT = 0;
-            if (ProbeAhead(player.GetWorld3D().DirectSpaceState, probeRay, player.GlobalPosition, dir, player.GetRid()) is { } hit &&
+            // the probe runs along the pc's forward direction (GetForwardDirection, mousecontroller.cpp:604), the way it walks:
+            // away from the click point while confused
+            if (ProbeAhead(player.GetWorld3D().DirectSpaceState, probeRay, player.GlobalPosition, confused ? -dir : dir, player.GetRid()) is { } hit &&
                 player.Cubes.CubeAt(hit.Position - hit.Normal) != null) { Stop(); return; }
         }
         // the world direction as camera relative input

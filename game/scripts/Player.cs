@@ -383,7 +383,11 @@ public partial class Player : CharacterBody3D
         // the guide's PlayerControl / PlayerMove limit: Unk_PCMove::GetMoveDirection returns before the click move too (MoveInput.GuideHoldsMove)
         if (!ScriptDriven && MoveInput.GuideHoldsMove()) MouseInput = Vector2.Zero;
         bool skill = SkillHoldsMove();
+        // the own buffs' confusion (Ms2.Ui.ConfusionMove): Unk_PCMove::GetMoveDirection turns the keys', the pad's or the click
+        // move's direction around (unit_141682f80.cpp:380-381), so do the pressed axes and the held diagonal taken from it
+        bool confused = Ms2.Ui.ConfusionMove.Own();
         var skillInput = skill && !DeathHoldsMove ? (Input2 != Vector2.Zero ? Input2 : MouseInput) : Vector2.Zero;
+        if (confused) skillInput = -skillInput;
         ReadSwingInput(skill && !DeathHoldsMove, skillInput, JumpHeld);   // the swing cancel's input, before the skill holds it
         if (skill) { input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }   // the skill state (PlayerSkill)
         if (DeathHoldsMove) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }    // StateDead / StateRevival (PlayerDeath)
@@ -393,6 +397,7 @@ public partial class Player : CharacterBody3D
         if (TaxiHold != null && TaxiHold(Input2 != Vector2.Zero || MouseInput != Vector2.Zero)) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }
         if (ServerStateHold?.Invoke() == true) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }
         var rawInput = Input2 != Vector2.Zero ? Input2 : MouseInput;
+        if (confused) rawInput = -rawInput;
         var input = DiagonalHold(rawInput, dt);
         bool jumpPressed = JumpHeld && !prevJump;
         bool upPressed = input.Y > 0 && prevInput.Y <= 0, downPressed = input.Y < 0 && prevInput.Y >= 0;
