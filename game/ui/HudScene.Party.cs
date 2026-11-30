@@ -144,6 +144,7 @@ public partial class HudScene
         if (live != null) live.DungeonWaitingReceived += OnDungeonWaiting;                  // UIDungeonLobby::OnRoomPacket (uidungeonlobby.cpp:68)
         if (live != null) live.DungeonRewardReceived += OnDungeonReward;                    // UIDungeonRewardDialog::OnPacket (uidungeonrewarddialog.cpp:386)
         if (live != null) live.DungeonRewardOpenRequested += OnDungeonRewardOpenRequested;    // DungeonRecordManagerCli::OnOpenDialog (dungeonrecordcli.cpp:306)
+        if (live != null) live.DungeonClosingPhotoReceived += OnDungeonClosingPhoto;          // UIDungeonClosingPhotoDialog::OnClosingPhotoPacket (uidungeonclosingphotodialog.cpp:377)
         Ms2.Ui.Hud.SceneChange.SceneLeft += CloseHomeMenuOnLeave;
         Ms2.Ui.Hud.SceneChange.SceneLeft += OnSceneLeft;                                    // UISceneGame::vfunc_49 -> CloseClosableDialogs (uiservice.cpp:1496)
         // UIMessenger::HandlePartyLink (:2302): the chat lines' party links
@@ -192,7 +193,7 @@ public partial class HudScene
             book.Opened -= opened; book.Closed -= closed; book.MemberAdded -= added; book.MemberRemoved -= removed;
             book.MemberUpdated -= updated; book.MembersRefreshed -= refreshed; book.ChiefChanged -= chief; book.Applied -= applied;
             book.VoteStarted -= voteStarted; book.VoteEnded -= voteEnded; book.Noted -= noted;
-            if (live != null) { live.PartyWindowOpen = () => false; live.DungeonMatchErrorReceived -= matchError; live.DungeonWaitingReceived -= OnDungeonWaiting; live.ShadowExpeditionReceived -= OnShadowExpedition; live.DungeonRewardReceived -= OnDungeonReward; live.DungeonRewardOpenRequested -= OnDungeonRewardOpenRequested; }
+            if (live != null) { live.PartyWindowOpen = () => false; live.DungeonMatchErrorReceived -= matchError; live.DungeonWaitingReceived -= OnDungeonWaiting; live.ShadowExpeditionReceived -= OnShadowExpedition; live.DungeonRewardReceived -= OnDungeonReward; live.DungeonRewardOpenRequested -= OnDungeonRewardOpenRequested; live.DungeonClosingPhotoReceived -= OnDungeonClosingPhoto; }
             ChatLog.PartyLinks = null;
         };
         if (book.IsInParty) OpenParty();

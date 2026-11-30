@@ -72,6 +72,7 @@ public partial class HudScene
         {
             if (CommunityOpen) community.OnPacket(m);
             if (CommunityQueryOpen) communityQuery.OnPacket(m);
+            closingPhotoWindow?.OnBuddyPacket(m);       // UIDungeonClosingPhotoDialog::vfunc_79, an open dialog only
         }
         book.Notice += Notice;
         book.ChatLine += Chat;

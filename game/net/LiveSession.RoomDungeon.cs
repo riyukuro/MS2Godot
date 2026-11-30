@@ -63,6 +63,9 @@ public partial class LiveSession
     /// <summary>DungeonRecordManagerCli::OnOpenDialog (@0x140b21190, dungeonrecordcli.cpp:306): OpenDialog(0x4ef9) with no body.</summary>
     public event Action DungeonRewardOpenRequested;
 
+    /// <summary>UIDungeonClosingPhotoDialog::OnClosingPhotoPacket (@0x140e0eb40): the RoomDungeon closing photo (KMS mode 10, GMS2 0x0B), its result byte and members.</summary>
+    public event Action<byte, IReadOnlyList<Ms2.Net.Packets.ClosingPhotoEntry>> DungeonClosingPhotoReceived;
+
     void OnRoomDungeon(RoomDungeonReply m)
     {
         if (LiveCheck && m.Kind == RoomDungeonKind.Error) Godot.GD.Print($"live: RoomDungeon error {m.Error}");
@@ -112,7 +115,7 @@ public partial class LiveSession
                 DungeonRewardOpenRequested?.Invoke();
                 break;
             case RoomDungeonKind.ClosingPhoto:
-                ReadNotApplied("RoomDungeon", m.Mode);
+                DungeonClosingPhotoReceived?.Invoke(m.Result, m.Closing);   // DungeonRecordManagerCli (dungeonrecordcli.cpp:287)
                 break;
             default:
                 ReadNotApplied("RoomDungeonUnknown", m.Mode);
