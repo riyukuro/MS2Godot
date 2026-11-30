@@ -65,19 +65,29 @@ public class SkillSequenceSweepTests
     }
 
     /// <summary>A body's cast sequences as the port loads them: the body's &lt;name&gt;.kf (BodySequences) with the body xml's keys
-    /// of that name added (ActionAnims.AppendXmlKeys), in time order (ActionAnims.AddSequenceKeys).</summary>
+    /// of that name added (ActionAnims.AppendXmlKeys), in time order (ActionAnims.AddSequenceKeys). <see cref="Mount"/> is a
+    /// mount's kfm as Mount.LoadSequence loads it.</summary>
     internal sealed class BodyKfs
     {
-        readonly PackSet packs; readonly NifSpec spec; readonly string body;
+        readonly PackSet packs; readonly NifSpec spec;
+        readonly Func<string, (string Archive, string Entry)> find;
+        readonly Func<string, string> xmlName;
         readonly Dictionary<string, KfAnimation> kfs = new(StringComparer.OrdinalIgnoreCase);
-        readonly Dictionary<string, List<(double, string)>> xmlKeys = new(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, List<(double, string)>> xmlKeys;
 
         public BodyKfs(PackSet packs, NifSpec spec, string body)
+            : this(packs, spec, seq => BodySequences.Exists(packs, body, seq) ? (BodySequences.Archive, BodySequences.Entry(body, seq)) : (null, null),
+                seq => seq.ToLowerInvariant(), BodySequences.Archive, $"{body}/{body}.xml", null, StringComparer.OrdinalIgnoreCase) { }
+
+        BodyKfs(PackSet packs, NifSpec spec, Func<string, (string, string)> find, Func<string, string> xmlName,
+            string xmlArchive, string xmlEntry, string root, StringComparer names)
         {
-            this.packs = packs; this.spec = spec; this.body = body;
-            string xmlEntry = $"{body}/{body}.xml";
-            if (!packs.Exists(BodySequences.Archive, xmlEntry)) return;
-            foreach (var el in PackXml.Parse(packs.Read(BodySequences.Archive, xmlEntry)).Root?.Elements() ?? Enumerable.Empty<XElement>())
+            this.packs = packs; this.spec = spec; this.find = find; this.xmlName = xmlName;
+            xmlKeys = new(names);
+            if (!packs.Exists(xmlArchive, xmlEntry)) return;
+            var r = PackXml.Parse(packs.Read(xmlArchive, xmlEntry)).Root;
+            if (root != null && r?.Name.LocalName != root) return;
+            foreach (var el in r?.Elements() ?? Enumerable.Empty<XElement>())
             {
                 if (xmlKeys.ContainsKey(el.Name.LocalName)) continue;
                 List<(double, string)> list = null;
@@ -93,16 +103,28 @@ public class SkillSequenceSweepTests
             }
         }
 
-        public bool Has(string seq) => BodySequences.Exists(packs, body, seq);
+        /// <summary>A mount's sequences (Mount.LoadSequence): the kfm's sequence of that name, its kf in the kfm's folder, with
+        /// the companion xml's (&lt;kfm&gt;.xml, an &lt;ms2&gt; root) element named as the kf file, matched case-sensitively.</summary>
+        public static BodyKfs Mount(PackSet packs, NifSpec spec, string archive, string kfmEntry, KfmFile kfm)
+        {
+            string folder = kfmEntry[..kfmEntry.LastIndexOf('/')];
+            string KfName(string seq) => kfm.ByName(seq) is { } s ? Path.GetFileName(s.KfPath.Replace('\\', '/')) : null;
+            return new BodyKfs(packs, spec, seq => KfName(seq) is { } n && packs.Exists(archive, $"{folder}/{n.ToLowerInvariant()}")
+                    ? (archive, $"{folder}/{n.ToLowerInvariant()}") : (null, null),
+                seq => Path.GetFileNameWithoutExtension(KfName(seq) ?? ""), archive, kfmEntry[..^4] + ".xml", "ms2", StringComparer.Ordinal);
+        }
+
+        public bool Has(string seq) => find(seq).Entry != null;
 
         public KfAnimation Get(string seq)
         {
             if (kfs.TryGetValue(seq, out var kf)) return kf;
             kf = null;
-            if (Has(seq))
+            var (a, e) = find(seq);
+            if (e != null)
             {
-                kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(BodySequences.Archive, BodySequences.Entry(body, seq))));
-                if (xmlKeys.TryGetValue(seq.ToLowerInvariant(), out var extra)) kf.TextKeys.AddRange(extra);
+                kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(a, e)));
+                if (xmlKeys.TryGetValue(xmlName(seq), out var extra)) kf.TextKeys.AddRange(extra);
                 var sorted = kf.TextKeys.OrderBy(k => k.time).ToList();
                 kf.TextKeys.Clear();
                 kf.TextKeys.AddRange(sorted);
@@ -145,7 +167,7 @@ public class SkillSequenceSweepTests
     /// (an earlier motion's end goes on to the next) or "end" (the last motion's end leaves the state); "held-no-timer" when
     /// EndOfSequence never takes the end (repeats left without loop keys); "noseq" for a motion without a sequence.
     /// </summary>
-    static List<string> Expected(SkillData skill, SkillLevelData level, BodyKfs body, bool own)
+    internal static List<string> Expected(SkillData skill, SkillLevelData level, BodyKfs body, bool own)
     {
         var o = new List<string>();
         for (int m = 0; m < level.Motions.Count; m++)
