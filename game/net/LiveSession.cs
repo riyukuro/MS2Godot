@@ -98,6 +98,8 @@ public partial class LiveSession : Node
         catch (Exception ex) { GD.PushWarning($"death state: {ex.Message}"); }
         bool entering = player.State != Player.MoveState.Dead;
         player.EnterDead(inPlace, anim);
+        // StateDead::vfunc_4 runs only when the body took the state: a body that refused it (vfunc_59 refused) runs no MyPC block
+        entering &= player.State == Player.MoveState.Dead;
         // the MyPC block (statedead.cpp:155-167): the revive in place plays dead_Start_MyPC_PvP (CommonResource +0x278,
         // kept in m_nEffect and stopped by StateDead::vfunc_5, see StopDeathEffect), the normal death dead_Start_MyPC (+0x280),
         // inserted once (no id kept)
