@@ -51,16 +51,19 @@ public partial class LobbyFieldScene : Field
     }
 
     /// <summary>Replaces the preview character (ReleasePreviewPC, then the new one at the spawn point, idle).</summary>
-    protected void ShowPreview(Node3D visual, AnimationPlayer anim)
+    /// <param name="keepTurn">The same character in new clothes: the way the player turned it stays (a new character, as the
+    /// client spawns one for a new job, gender or random look, faces the spawn point's way).</param>
+    protected void ShowPreview(Node3D visual, AnimationPlayer anim, bool keepTurn = false)
     {
         ClearPreview();
-        turn.Reset();
+        if (!keepTurn) turn.Reset();
         if (visual == null) return;
         preview = new Node3D { Name = "Preview" };
         preview.AddChild(visual);
         AddChild(preview);
         preview.GlobalPosition = spawnPos;
         visual.Rotation = new Vector3(0, Mathf.Atan2(spawnFace.X, spawnFace.Z), 0);
+        preview.Rotation = new Vector3(0, turn.YawRadians, 0);
         anim?.Play("idle");
         snapPending = true;
     }
@@ -104,14 +107,18 @@ public partial class LobbyFieldScene : Field
     }
 
     /// <summary>
-    /// A right-button drag turns the preview about its vertical axis (<see cref="PreviewTurn"/>). Called from the
-    /// scene's _Input, which sees the press over the dialog's window too, and leaves the event unhandled. Nothing runs per
-    /// frame: only the mouse events of a drag do work.
+    /// A right-button drag turns the preview about its vertical axis (<see cref="PreviewTurn"/>, UICameraEditDialog
+    /// vfunc_36 / vfunc_38 / vfunc_35, uicameraeditdialog.cpp:334-429). Called from the scene's _Input, which sees the press
+    /// over the dialog's window too, and leaves the event unhandled. Nothing runs per frame: only the mouse events of a drag
+    /// do work. The client entity's rotation z is Godot's yaw, so the sign is plus.
     /// </summary>
     protected void TurnPreviewInput(InputEvent e)
     {
-        if (e is InputEventMouseButton b) turn.Button((int)b.ButtonIndex, b.Pressed);
-        else if (e is InputEventMouseMotion m && turn.Dragging && preview != null)
-            preview.RotateY(-Mathf.DegToRad(turn.Move(m.Relative.X)));   // clockwise seen from above: Godot's yaw counts the other way
+        if (e is InputEventMouseButton b) turn.Button((int)b.ButtonIndex, b.Pressed, b.Position.X);
+        else if (e is InputEventMouseMotion m && turn.Dragging)
+        {
+            turn.Move(m.Position.X);
+            if (preview != null) preview.Rotation = new Vector3(0, turn.YawRadians, 0);
+        }
     }
 }
