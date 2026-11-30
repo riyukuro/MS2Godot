@@ -237,6 +237,20 @@ public class FunctionCubesTests
         Assert.That(req.Op, Is.EqualTo(Outbound.FunctionCube));
     }
 
+    /// <summary>StateHomemade's start (mode 4, statehomemade.cpp:350-362) and end (mode 5, :367-386): i32 count, then per cube its
+    /// unicode id and the count byte 1.</summary>
+    [Test]
+    public void TheHomemadeRequestsListEveryCube()
+    {
+        string Id(string s) => $"{s.Length:X2}00" + string.Concat(s.Select(ch => $"{(int)ch:X2}00"));
+        var begin = new FunctionCubeHomemadeRequest(FunctionCubeHomemadeRequest.Begin, new[] { "4_1", "4_22" });
+        Assert.That(Convert.ToHexString(Bytes(begin.Write)), Is.EqualTo("04" + "02000000" + Id("4_1") + "01" + Id("4_22") + "01"));
+        var end = new FunctionCubeHomemadeRequest(FunctionCubeHomemadeRequest.End, Array.Empty<string>());
+        Assert.That(Convert.ToHexString(Bytes(end.Write)), Is.EqualTo("05" + "00000000"));
+        Assert.That(begin.Op, Is.EqualTo(Outbound.FunctionCube));
+        Assert.That(begin, Is.EqualTo(new FunctionCubeHomemadeRequest(4, new List<string> { "4_1", "4_22" })));
+    }
+
     /// <summary>
     /// Every item of MS2_DATA and MS2_GMS2_DATA with an install object that has a function cube, placed in a cube map: its
     /// cube is made under "objCode_cell" with the object's kind and a state in 0-5; a kind 3 cube with a sub-kind answers

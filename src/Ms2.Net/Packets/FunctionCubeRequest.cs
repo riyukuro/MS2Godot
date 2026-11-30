@@ -52,3 +52,34 @@ public sealed record FunctionCubeStoreCloseRequest(string Key) : IProfileOutPack
         w.WriteUnicodeString(Key ?? "");
     }
 }
+
+/// <summary>
+/// StateHomemade (actor state 0x37, statehomemade.cpp) for the own pc: its start sends SendFunctionCubeMode4 (@0x140ca53b0,
+/// :350-362), u8 4, i32 count and one use record (unicode id, u8 count 1, FUN_1401fc610) per homemade cube in reach; its end sends
+/// SendFunctionCubeMode5 (@0x140ca54f0, :367-386) with the same records for the cubes still usable (FUN_141229000(0)).
+/// <para>STILL-OPEN: the GMS2 shape (the upstream server reads no begin, its use is mode 4 with one record and no count); this
+/// writes the KMS one.</para>
+/// </summary>
+public sealed record FunctionCubeHomemadeRequest(byte Mode, IReadOnlyList<string> CubeIds) : IOutPacket
+{
+    public const byte Begin = 4, End = 5;
+
+    public Outbound Op => Outbound.FunctionCube;
+
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteInt(CubeIds?.Count ?? 0);
+        if (CubeIds == null) return;
+        foreach (string id in CubeIds)
+        {
+            w.WriteUnicodeString(id ?? "");
+            w.WriteByte(1);
+        }
+    }
+
+    public bool Equals(FunctionCubeHomemadeRequest other) =>
+        other != null && Mode == other.Mode && (CubeIds ?? []).SequenceEqual(other.CubeIds ?? []);
+
+    public override int GetHashCode() => HashCode.Combine(Mode, CubeIds?.Count ?? 0);
+}
