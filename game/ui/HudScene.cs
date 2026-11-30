@@ -2459,6 +2459,8 @@ public partial class HudScene : Node, IUiStageHost
                         // kept by the quest tracker across level-ups and job changes: asked again at each use
                         LevelSource = () => PlayerLevel,
                         JobSource = () => live.Me.User?.JobCode,
+                        SubJobSource = () => live.Me.User?.Job,
+                        FameGradeSource = a => FameGradeNow(a),
                     }
                     : new NoQuestState(data.Player.Level);
             return new QuestLog(questTable, state) { Meta = fieldMeta, FieldCodes = fieldCodes };
@@ -2477,7 +2479,8 @@ public partial class HudScene : Node, IUiStageHost
         if (live?.GameSession == null || questTable == null && QuestLogSource() == null) return null;
         hudModel.Quests = questTable;
         var state = new Ms2Godot.Net.LiveQuestState(live.Quests, questTable, live.GameSession, live.CharacterId, PlayerLevel,
-                                                    live.FieldId, null) { JobGroup = live.Me.User?.JobCode };
+                                                    live.FieldId, null)
+        { JobGroup = live.Me.User?.JobCode, SubJobSource = () => live.Me.User?.Job, FameGradeSource = a => FameGradeNow(a) };
         return Ms2.Ui.Items.ItemTooltip.QuestItemLinks(questTable, state, item);
     }
 

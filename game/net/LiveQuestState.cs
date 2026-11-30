@@ -70,7 +70,9 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     public int? GearScore => null;
     /// <summary>The character's job code (the field's own FieldAddUser); null when not known.</summary>
     public int? JobGroup { get => JobSource != null ? JobSource() : jobGroup; init => jobGroup = value; }
-    public int? SubJob => null;
+    /// <summary>vfunc_o10_7 (PC::GetSubJob): the user block's job of the character, asked again at each use; null when not given.</summary>
+    public Func<int?> SubJobSource { get; init; }
+    public int? SubJob => SubJobSource?.Invoke();
     public long? CharacterTime => null;
     public bool? InGuild => null;
     public int? GuildLevel => null;
@@ -78,7 +80,10 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     public long? GuildMemberTime => null;
     public bool? AchievementDone(uint id) => null;
     public bool? AchievementGradeCleared(uint id, int grade) => null;
-    public int? FameGrade(int alliance) => null;
+    /// <summary>vfunc_o10_13 (questmanager_2.cpp:501): the grade of the alliance's fame points, GetGradeByPoint(alliance,
+    /// GetFamePoints(alliance)); null when no fame source is given.</summary>
+    public Func<int, int?> FameGradeSource { get; init; }
+    public int? FameGrade(int alliance) => FameGradeSource?.Invoke(alliance);
     public int? MasteryGrade(int type) => null;
     public int? DungeonRecord(uint dungeon) => null;
     public int? DungeonEnterState(uint dungeon) => null;
