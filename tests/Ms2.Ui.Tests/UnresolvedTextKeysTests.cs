@@ -96,4 +96,34 @@ public class UnresolvedTextKeysTests
         }
         Assert.That(left, Is.Empty, string.Join("\n", left.Take(15)) + $"\n{left.Count} in all");
     }
+
+    /// <summary>The quest panel, tracker and journal words ($npcName, $npcTitle, $map ... through Ms2.Quest's ReservedWords) hold
+    /// no marker either: every id any language's table has reads as text or "".</summary>
+    [TestCaseSource(nameof(Sets))]
+    public void NoQuestWordHoldsAMarker(string variable)
+    {
+        using var packs = Open(variable);
+        var table = QuestTable.Load(packs, Chain, "en", _ => true);
+        var strings = new GameStrings(packs, Chain);
+        var left = new List<string>();
+        int ids = 0;
+        foreach (var (t, file) in Ms2.Quest.ReservedWords.Tables)
+        {
+            var seen = new HashSet<long>();
+            foreach (var lang in strings.Languages)
+            {
+                string entry = $"string/{lang}/{file}.xml";
+                if (!packs.Exists("Xml", entry)) continue;
+                foreach (var r in Ms2.Formats.Text.XmlRows.Elements(packs.Read("Xml", entry), "key"))
+                    if (long.TryParse(r.GetAttribute("id"), out long id) && seen.Add(id))
+                    {
+                        ids++;
+                        if (GameStrings.IsUntranslated(table.Words.Get(t, id))) left.Add($"{file} {id}={table.Words.Get(t, id)}");
+                    }
+            }
+        }
+        TestContext.Out.WriteLine($"{variable}: {ids} word ids, {left.Count} markers");
+        Assert.That(ids, Is.GreaterThan(0));
+        Assert.That(left, Is.Empty, string.Join("\n", left.Take(15)) + $"\n{left.Count} in all");
+    }
 }

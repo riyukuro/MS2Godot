@@ -333,7 +333,9 @@ public sealed partial class ReservedWords
     /// <summary>
     /// One string file (LoadNames, FUN_141814310 @0x141814310): every available key's name by id that has text (an empty row is not
     /// kept, stringtable.cpp:1102, so it never hides a later language's text), "\n" written as backslash-n turned into a line
-    /// break; a later key of the same id wins. With <paramref name="fillOnly"/> an id an earlier language had is kept.
+    /// break; a later key of the same id wins. With <paramref name="fillOnly"/> an id an earlier language had is kept. A
+    /// localisation marker (GameStrings.IsUntranslated) is not kept either, the rule GameStrings.Table follows: a later
+    /// language's text fills the id, else it has none, never the raw key.
     /// </summary>
     public void AddTable(int table, XDocument doc, Func<XElement, bool> available, bool fillOnly = false)
     {
@@ -344,6 +346,7 @@ public sealed partial class ReservedWords
             if (available != null && !available(k)) continue;
             string name = (string)k.Attribute("name");
             if (string.IsNullOrEmpty(name)) continue;      // stringtable.cpp:1102: a row with no text is not kept
+            if (Ms2.Formats.World.GameStrings.IsUntranslated(name)) continue;   // a marker is no text: a later language's text or none
             file[(uint)FieldMissions.Long((string)k.Attribute("id"))] = name.Replace("\\n", "\n");
         }
         foreach (var (id, s) in file) if (!fillOnly || !d.ContainsKey(id)) d[id] = s;
@@ -362,6 +365,7 @@ public sealed partial class ReservedWords
             if (available != null && !available(k.GetAttribute("locale"), k.GetAttribute("feature"))) continue;
             string name = k.GetAttribute("name");
             if (string.IsNullOrEmpty(name)) continue;      // stringtable.cpp:1102: a row with no text is not kept
+            if (Ms2.Formats.World.GameStrings.IsUntranslated(name)) continue;   // a marker is no text: a later language's text or none
             file[(uint)FieldMissions.Long(k.GetAttribute("id"))] = name.Replace("\\n", "\n");
         }
         foreach (var (id, s) in file) if (!fillOnly || !d.ContainsKey(id)) d[id] = s;

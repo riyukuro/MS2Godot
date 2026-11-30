@@ -86,6 +86,29 @@ public class ReservedWordsReadTests
         }
     }
 
+    /// <summary>
+    /// A localisation marker is no text either (the rule GameStrings.Table follows): a marker of the first language takes a
+    /// later language's text, and an id only a marker stands for has no word, never the raw key.
+    /// </summary>
+    [Test]
+    public void AMarkerRowTakesALaterLanguagesTextOrNone()
+    {
+        string first = "<ms2><key id='1' name='NPCNAME_1_NAME:[F]Feature01'/><key id='2' name='NPCTITLE_2_NAME'/><key id='3' name='first'/></ms2>";
+        string second = "<ms2><key id='1' name='later'/><key id='2' name='NPCTITLE_2_NAME:[F]Feature01'/><key id='3' name='second'/></ms2>";
+        var dom = new ReservedWords(); var rows = new ReservedWords();
+        foreach (var f in new[] { first, second })
+        {
+            dom.AddTable(ReservedWords.NpcName, XDocument.Parse(f), null, true);
+            rows.AddTable(ReservedWords.NpcName, Encoding.UTF8.GetBytes(f), null, true);
+        }
+        foreach (var w in new[] { dom, rows })
+        {
+            Assert.That(w.Get(ReservedWords.NpcName, 1), Is.EqualTo("later"));
+            Assert.That(w.Get(ReservedWords.NpcName, 2), Is.EqualTo(""));
+            Assert.That(w.Get(ReservedWords.NpcName, 3), Is.EqualTo("first"));
+        }
+    }
+
     // ---- LoadBold's row files ---------------------------------------------------------------------------------------
 
     static bool Rows(byte[] xml, string row, Action<System.Xml.XmlReader> start, Action<System.Xml.XmlReader> env, Action end) =>
