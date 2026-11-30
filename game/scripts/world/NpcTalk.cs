@@ -110,6 +110,9 @@ public sealed partial class NpcTalk : Node
     /// <summary>$MyPCName: the live character's name, else the sandbox's.</summary>
     public string PlayerName { get => live?.Me.User?.Name ?? playerName; set => playerName = value; }
     public bool Open => window != null;
+
+    /// <summary>The choice texts the talk window last listed (a live run logs them).</summary>
+    public IReadOnlyList<string> ShownChoices => side?.ShownChoices ?? System.Array.Empty<string>();
     /// <summary>UITalkManager::m_nNpcId / m_nTalking: the npc the talk is with, null when there is no talk.</summary>
     public FieldNpcs.Placed TalkingNpc => talking;
     /// <summary>The npc scripts (LoadNpcTalks), the monologues included.</summary>

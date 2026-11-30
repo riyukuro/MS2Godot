@@ -599,10 +599,14 @@ public sealed class TalkCinematicController : UiController
     /// common 0x62d when it has none; this is the shop / bank / function entry, :912-920); with flag 2 the talk choice
     /// (talk_icon_distractor, s_action_talk_normal_cinematic 0x62e). The pick talk's choices (flag 0x20) are not offered here.
     /// </summary>
+    /// <summary>The texts of the choice list the window was last given (a live run logs them); empty before any.</summary>
+    public IReadOnlyList<string> ShownChoices { get; private set; } = Array.Empty<string>();
+
     void FillTalkChoices(AsObject page)
     {
         var h = Host;
         var list = new List<object>();
+        var texts = new List<string>();
         foreach (var kind in ChoiceOrder(Flags))
         {
             if (kind == ChoiceKind.Quest)
@@ -622,11 +626,13 @@ public sealed class TalkCinematicController : UiController
                     if (e == null) continue;
                     string text = Ms2.Quest.ClientFormat.Format(Button("s_quest_distactor_quest_name"), e.Name, Button(StateKey(state)), e.Level);
                     list.Add(h.Obj(("iconClass", icon + e.IconSuffix), ("text", text)));
+                    texts.Add(text);
                 }
             }
-            else if (kind == ChoiceKind.Job) list.Add(h.Obj(("iconClass", "talk_icon_job"), ("text", JobChoiceText())));
-            else list.Add(h.Obj(("iconClass", "talk_icon_distractor"), ("text", Button("s_action_talk_normal_cinematic"))));
+            else if (kind == ChoiceKind.Job) { string t = JobChoiceText(); list.Add(h.Obj(("iconClass", "talk_icon_job"), ("text", t))); texts.Add(t); }
+            else { string t = Button("s_action_talk_normal_cinematic"); list.Add(h.Obj(("iconClass", "talk_icon_distractor"), ("text", t))); texts.Add(t); }
         }
+        ShownChoices = texts;
         h.Set(page, "distractor", new AsArray(h.RT, list));
     }
 

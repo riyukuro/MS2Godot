@@ -896,7 +896,7 @@ public partial class LiveSession
                 Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_open.png");
                 for (int k = 0; k < pages && tfc.Talk.Open; k++)
                 {
-                    GD.Print($"live: combat {step} page {k + 1}: script {tfc.Talk.ScriptId} page {tfc.Talk.Page + 1}, quest page {tfc.Talk.OnQuestPage}");
+                    GD.Print($"live: combat {step} page {k + 1}: script {tfc.Talk.ScriptId} page {tfc.Talk.Page + 1}, quest page {tfc.Talk.OnQuestPage}, choices [{string.Join(" | ", tfc.Talk.ShownChoices)}], shop window {hud.ShopWindowOpen}");
                     // a next page with a screen effect: a shot before it, then the fade's
                     var fx = tfc.Talk.ContentAt(1) is { ScreenEffectMovie: { Length: > 0 } } next ? next : null;
                     string fxName = fx == null ? null : FxName(fx, tfc.Talk.Page + 2);
@@ -910,6 +910,8 @@ public partial class LiveSession
                     else await frames(90);
                     if (k == 0 && tfc.Talk.Open) Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_page2.png");   // the window drawn, its second page
                 }
+                GD.Print($"live: combat {step}: after the pages: talk open {tfc.Talk.Open}, shop window {hud.ShopWindowOpen}");
+                if (hud.ShopWindowOpen) Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_shop.png");
                 if (tfc.Talk.Open) { GD.Print($"live: combat {step}: still open after {pages} pages, ended"); tfc.Talk.End(); }
                 await frames(120);
                 continue;

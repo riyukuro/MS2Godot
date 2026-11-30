@@ -25,6 +25,9 @@ public partial class HudScene
 
     bool ShopOpen => shop != null && !shop.IsClosed;
 
+    /// <summary>True while the npc shop window is open (a live run logs it).</summary>
+    public bool ShopWindowOpen => ShopOpen;
+
     ShopController CreateShopController(Ms2Godot.Net.LiveSession live)
     {
         long Now() => live?.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
