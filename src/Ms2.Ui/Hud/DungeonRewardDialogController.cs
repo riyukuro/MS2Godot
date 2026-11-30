@@ -67,6 +67,8 @@ public sealed class DungeonRewardDialogController : UiController
     public Func<int, int> RandomRange = n => Random.Shared.Next(n);
     /// <summary>FindMassiveEvent(0x4e4c): the massive event pane, null without one.</summary>
     public Func<MassiveEventController> MassiveEvent = () => null;
+    /// <summary>CQuestManager::MarkField180 (@0x1416d0740), the last call of vfunc_67 (<see cref="Ms2.Quest.DungeonClearMark.Mark"/>).</summary>
+    public Action MarkDungeonClear = () => { };
 
     /// <summary>m_avatar (CreateAvatar, dropped by ResetState): the avatar's turn and zoom for the host's view; null while none is made.
     /// The dialog has no vfunc_28 of its own, so the movie's OnAvatar mouse calls do not reach it (no turn, no zoom).</summary>
@@ -568,7 +570,7 @@ public sealed class DungeonRewardDialogController : UiController
     }
 
     /// <summary>vfunc_67 (@0x140e21b30, :339-342): UIDialog's close, then the massive event pane shown again if OnLoadComplete hid it and
-    /// it still shows a stage, and its panel hidden (HidePanel) either way. The vfunc_26 part follows (the avatar, the labels, the state).</summary>
+    /// it still shows a stage, and its panel hidden (HidePanel) either way, then the quest manager's dungeon clear mark. The vfunc_26 part follows (the avatar, the labels, the state).</summary>
     public override void Close()
     {
         bool restore = RestoreMassiveEvent;
@@ -579,6 +581,7 @@ public sealed class DungeonRewardDialogController : UiController
             if (restore && pane.StageShown) { pane.SetShown(true); RestoreMassiveEvent = false; }
             pane.HidePanel();
         }
+        MarkDungeonClear();                                               // vfunc_67's last call, CQuestManager::MarkField180 (:342)
         RestoreMassiveEvent = false;                                      // vfunc_26's ResetState: m_restore
         labels.Clear();                                                   // vfunc_26 (@0x140e21050): m_labels.clear(), then ResetState
         ReleaseBag();

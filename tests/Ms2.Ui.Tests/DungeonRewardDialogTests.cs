@@ -302,6 +302,23 @@ public class DungeonRewardDialogTests
         Assert.That(e.C.RestoreMassiveEvent, Is.False);
     }
 
+    /// <summary>vfunc_67 ends with CQuestManager::MarkField180 (uidungeonrewarddialog.cpp:342): the result window's close marks the dungeon
+    /// clear once, and an open window has not marked it.</summary>
+    [Test]
+    [GameData]
+    public void TheCloseOfTheResultWindowMarksTheDungeonClear()
+    {
+        Info0(out var none);
+        Tables();
+        var mark = new DungeonClearMark();
+        var e = Open(Mode(1, w => { w.WriteInt(5); w.WriteInt(5); Info(w, none.a, none.b); }), setup: c => c.MarkDungeonClear = mark.Mark);
+        Assert.That(mark.Marked, Is.False, "open");
+        e.C.Close();
+        Assert.That(mark.Marked, Is.True, "closed");
+        mark.ClearAtFieldFadeIn();
+        Assert.That(mark.Marked, Is.False);
+    }
+
     /// <summary>
     /// A field move with the result open: UISceneGamePlay::vfunc_56 clears the stage, then closes the dialogs, so vfunc_67 finds no stage
     /// and leaves the pane hidden; the pane's unload and reload at the move (FUN_141adad20, FUN_141ada6f0, vfunc_43) shows it again.
