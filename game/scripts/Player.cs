@@ -642,8 +642,10 @@ public partial class Player : CharacterBody3D
         if (s is MoveState.Idle or MoveState.Dead) Push.Reset();
         // StateIdle::vfunc_4 ends with the rest face, FUN_14166f8f0(0, 1) (stateidle.cpp:190); ChangeState into the state the pc
         // is in already runs no vfunc_4 (statemanager.cpp:300-325). A mounted pc's idle and walk are the mount's: the rider
-        // stays in StateRide (OwnPcState.CurStateId), so the mount's stop rests nothing.
-        if (s == MoveState.Idle && old != MoveState.Idle && Mount == null) RestFace();
+        // stays in StateRide (OwnPcState.CurStateId), so the mount's stop rests nothing. Inside a server state (StateStun's
+        // entry, a land while stunned in the air or pushed) the client stays in that state: its own exit rests the face.
+        if (s == MoveState.Idle && Ms2.Ui.OwnPcState.IdleEntryRestsFace(old == MoveState.Idle, Mount != null, ServerStateRuns?.Invoke() == true))
+            RestFace();
         // StateLadder::vfunc_4 (stateladder.cpp:143), StateRope::vfunc_4 (statemanager.cpp:1225), StateClimb::vfunc_4
         // (state.cpp:1054), StateDash::vfunc_4 (state.cpp:1789)
         if (s is MoveState.Ladder or MoveState.Rope or MoveState.Climb or MoveState.Dash) StopJump();

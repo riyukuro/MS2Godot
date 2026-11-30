@@ -102,7 +102,7 @@ public sealed record StateEnterRow(string Class, int Id, StateEnterPlay Play, st
 /// StateTalk chooses TALK_UP or IDLE (<see cref="TalkUp"/>), after TALK_UP the talk or listen idle (<see cref="TalkPhase"/>),
 /// holds the body and ends the open talk when left or hit (<see cref="TakeTalkEnds"/>); StateSwimDash enters StateSwim inside its enter and keeps
 /// the dash effect (<see cref="TakeFallback"/>, <see cref="TakeDashEffect"/>); StateStun's enter plays the "Stun" face
-/// (<see cref="TakeFace"/>).
+/// (<see cref="TakeFace"/>) and StateCrawl's rests it (<see cref="TakeRestFace"/>).
 /// </summary>
 public sealed class OwnStateExit
 {
@@ -430,6 +430,7 @@ public sealed class OwnStateExit
                 return true;
             case StateExitCause.InputStep:
                 Left = 0;
+                RestsFace = true;   // StateCrawl::vfunc_4's last line, FUN_14166f8f0(0, 1) (@0x1417befc0, state.cpp:1645)
                 break;
             case StateExitCause.Timer:
                 Left = SpawnDelayMs(objectId) / 1000.0;
@@ -608,6 +609,22 @@ public sealed class OwnStateExit
         return e;
     }
 
+    /// <summary>The enter rested the face (forced), as StateCrawl's does: the only one of the states run here whose enter
+    /// rests it; StateStun's plays "Stun" (<see cref="Face"/>), the others leave the face as it is.</summary>
+    public bool RestsFace { get; private set; }
+
+    /// <summary>The enter's rest face (<see cref="RestsFace"/>), once.</summary>
+    public bool TakeRestFace()
+    {
+        bool r = RestsFace;
+        RestsFace = false;
+        return r;
+    }
+
+    /// <summary>A state the server put the own pc into runs here: it is the pc's current state (<paramref name="current"/>,
+    /// MyCharacter.State), which replaced the body's StateIdle or StateSwim; the body only stands, falls or lands for it.</summary>
+    public bool Runs(int current) => State != 0 && current == State;
+
     /// <summary>The face the enter played, once.</summary>
     public string TakeFace()
     {
@@ -700,6 +717,6 @@ public sealed class OwnStateExit
         castDone = false;
         Cast = null;
         State = 0; Sequence = null; Left = -1; Played = null; PlayedLoops = false; PlayedIsAction = false; Effect = null;
-        Face = null; Fallback = 0; DashEffect = false; TalkPhase = 0;
+        Face = null; RestsFace = false; Fallback = 0; DashEffect = false; TalkPhase = 0;
     }
 }

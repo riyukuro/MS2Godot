@@ -25,6 +25,17 @@ public static class OwnPcState
         return skillStateRuns ? StateSkill : moveStateId;
     }
 
+    /// <summary>
+    /// Whether the own body's move into idle rests the face. The client rests it at the end of StateIdle::vfunc_4
+    /// (@0x1417cd520, FUN_14166f8f0(0, 1), stateidle.cpp:190), and ChangeState runs no vfunc_4 for the state the pc is in
+    /// already (statemanager.cpp:296-297). The body's idle stands for the client's StateIdle only when it is the pc's state: a
+    /// mounted pc stays in StateRide (<see cref="CurStateId"/>), and while a state the server put the pc in runs
+    /// (<see cref="OwnStateExit.Runs"/>: StateStun, StateCrawl, StateTalk ...) the client is in that state, whose frame
+    /// moves by gravity only (statestun.cpp:126), so the body's fall, land and idle there enter no StateIdle. That state's
+    /// own exit into StateIdle rests the face instead (LiveSession.TickOwnStateExit).
+    /// </summary>
+    public static bool IdleEntryRestsFace(bool wasIdle, bool mounted, bool serverStateRuns) => !wasIdle && !mounted && !serverStateRuns;
+
     /// <summary>The water idle's sub id (StateIdle m_n10 7).</summary>
     public const int WaterIdleSub = 7;
 

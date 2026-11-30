@@ -176,6 +176,99 @@ public class OwnStateStillTests
         Assert.That(table.Group(10300003)?.Find(StunState.Face), Is.Not.Null, "the female base face");
     }
 
+    sealed class FaceModel : IFaceTexture
+    {
+        public bool Has(string target) => target == "FA";
+        public bool Show(string target, string baseEntry, string controlEntry) => true;
+        public void Stop() { }
+    }
+
+    /// <summary>Player.Enter's rest on the body's move into idle (<see cref="OwnPcState.IdleEntryRestsFace"/>), with the
+    /// body's idle entries a stun has: StateStun's entry (the body stands), a land while stunned in the air or pushed.</summary>
+    static void BodyEntersIdle(FaceEmotion fe, bool wasIdle, bool mounted, MyCharacter me, OwnStateExit exit, long t)
+    {
+        if (OwnPcState.IdleEntryRestsFace(wasIdle, mounted, exit.Runs(me.State))) fe.ToRest(true, t);
+    }
+
+    // StateStun plays the looping "Stun" (statestun.cpp:112) and its frame moves by gravity only (:126): the body's idle
+    // entries inside it are no StateIdle::vfunc_4 (stateidle.cpp:190), so the face stays until the stun's own exit enters
+    // StateIdle (statestun.cpp:137-170), whose vfunc_4 rests it
+    [Test, GameData]
+    public void TheStunFaceOutlastsTheBodysIdleEntriesInsideTheStun()
+    {
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
+        var table = new EmotionTable(packs, EmotionTable.Item);
+        foreach (uint item in new uint[] { 10300001, 10300003 })
+        {
+            var fe = new FaceEmotion(new FaceModel());
+            fe.SetGroup(table.Group(item), 0);
+            fe.Tick(16);
+            Assert.That(fe.Current, Is.EqualTo("default"), $"{item}");
+
+            var (me, exit) = Pc();
+            me.ApplyUserState(Self, 0x12);
+            long t = 100;
+            BodyEntersIdle(fe, wasIdle: false, mounted: false, me, exit, t);   // EnterServerState(BodyEntry.Idle): ReactIdle
+            Assert.That(fe.Play(exit.TakeFace(), false, t), Is.True, $"{item}");
+            Assert.That(fe.Current, Is.EqualTo(StunState.Face));
+
+            // stunned in the air: the body falls, lands (Land, then Idle) and stands; the face loops on
+            bool landed = false;
+            for (; t < 3000; t += 16)
+            {
+                fe.Tick(t);
+                if (!landed && t >= 1000) { landed = true; BodyEntersIdle(fe, wasIdle: false, mounted: false, me, exit, t); }
+            }
+            Assert.That(landed, Is.True);
+            Assert.That(fe.Current, Is.EqualTo(StunState.Face), $"{item}: a land inside the stun rests nothing");
+
+            // the stun's own exit into StateIdle rests the face (LiveSession.TickOwnStateExit); a later idle entry rests too
+            int st = exit.State;
+            int frames = 0;
+            while (!(exit.Advance(0.01, me.State) && me.LeaveServerState(st)) && ++frames < 1000) { }
+            Assert.That(frames, Is.LessThan(1000), "the stun's sequence end leaves it");
+            Assert.That(exit.Runs(me.State), Is.False);
+            fe.ToRest(true, t);
+            Assert.That(fe.Current, Is.EqualTo("default"), $"{item}");
+            fe.Play(StunState.Face, false, t);
+            BodyEntersIdle(fe, wasIdle: false, mounted: false, me, exit, t);
+            Assert.That(fe.Current, Is.EqualTo("default"), $"{item}: an idle entry with no server state rests");
+
+            // the mount's stop (the rider stays in StateRide) and the idle body entering idle again rest nothing
+            fe.Play(StunState.Face, false, t);
+            BodyEntersIdle(fe, wasIdle: false, mounted: true, me, exit, t);
+            BodyEntersIdle(fe, wasIdle: true, mounted: false, me, exit, t);
+            Assert.That(fe.Current, Is.EqualTo(StunState.Face), $"{item}");
+        }
+    }
+
+    [Test] public void OnlyTheCrawlsEnterRestsTheFaceAndItsBodyIdleDoesNot()
+    {
+        // StateCrawl::vfunc_4 ends with FUN_14166f8f0(0, 1) (state.cpp:1645); its first input step enters StateIdle
+        var (me, exit) = Pc();
+        me.ApplyUserState(Self, 0x3);
+        Assert.That((exit.Runs(me.State), exit.TakeRestFace(), exit.TakeRestFace()), Is.EqualTo((true, true, false)));
+        Assert.That(OwnPcState.IdleEntryRestsFace(false, false, exit.Runs(me.State)), Is.False);
+        me.ApplyUserState(Self, 0x3);   // kept: no vfunc_4
+        Assert.That(exit.TakeRestFace(), Is.False);
+        Assert.That(exit.Advance(0.01, me.State) && me.LeaveServerState(0x3), Is.True);
+        Assert.That(OwnPcState.IdleEntryRestsFace(false, false, exit.Runs(me.State)), Is.True);
+        // the whole list: no other state's enter rests the face (the client's FUN_14166f8f0 callers among the state
+        // classes are StateIdle, StateCrawl, StateGlide, StateBanner, StateCoupleEmotion, StateEmotionIdle, StateMicroGame,
+        // StateWaitingSelect and StateRide's unforced one; of these only StateCrawl runs here); a state left at once enters
+        // StateIdle
+        int runs = 0;
+        foreach (var row in OwnStateExit.Classes.Where(r => r.Id is > 2 and not 0x3 && r.Cause != StateExitCause.NotOwn))
+        {
+            var (m, e) = Pc();
+            m.ApplyUserState(Self, row.Id);
+            Assert.That(e.TakeRestFace(), Is.False, row.Class);
+            if (e.Runs(m.State)) runs++;
+        }
+        TestContext.Out.WriteLine($"states run here besides StateCrawl: {runs}");
+        Assert.That(runs, Is.GreaterThanOrEqualTo(9));
+    }
+
     [Test] public void SwimDashEntersSwimThenStartsItsEffectEachEntry()
     {
         // StateMoveSkill::vfunc_4 (statemanager.cpp:670-676, 720-723): no data, the fallback StateSwim at once; then

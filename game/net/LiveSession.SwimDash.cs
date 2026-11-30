@@ -106,10 +106,15 @@ public partial class LiveSession
         return swimGems.Find(id);
     }
 
-    /// <summary>PCBase::FUN_14166ef10(face, 1, 0, false) on the own pc for the face a server-set state's enter played.</summary>
+    /// <summary>PCBase::FUN_14166ef10(face, 1, 0, false) on the own pc for the face a server-set state's enter played, or
+    /// FUN_14166f8f0(0, 1) for its rest (StateCrawl::vfunc_4, state.cpp:1645; the body's idle inside it rests nothing).</summary>
     void PlayOwnStateFace()
     {
-        if (ownStateExit.TakeFace() is not { } face || player == null || !IsInstanceValid(player)) return;
+        bool rest = ownStateExit.TakeRestFace();
+        var face = ownStateExit.TakeFace();
+        if (player == null || !IsInstanceValid(player)) return;
+        if (rest) player.RestFace();
+        if (face == null) return;
         OwnStateFaces++;
         LastOwnStateFace = face;
         LastOwnStateFacePlayed = player.PlayFace(face, false);

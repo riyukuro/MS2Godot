@@ -506,7 +506,7 @@ public partial class LiveSession : Node
 
     bool ServerStateHoldsBody() => ownStateExit.HoldsBody && Me.State == ownStateExit.State;
     /// <summary>A state the server put the own pc into runs: it replaced the body's StateIdle or StateSwim.</summary>
-    bool ServerStateRuns() => ownStateExit.State != 0 && Me.State == ownStateExit.State;
+    bool ServerStateRuns() => ownStateExit.Runs(Me.State);
 
     /// <summary>The body's own Idle, Land and Fall while a state runs here: its frame moves by gravity only (StateStun::vfunc_3,
     /// statestun.cpp:126), so standing, falling and landing stay in it; another body state replaces it.</summary>
