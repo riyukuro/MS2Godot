@@ -97,15 +97,18 @@ public class MovieLayersTests
     }
 
     [Test]
-    public void ATalkThatOutlivesTheCutSceneGetsItsOwnLayersBack()
+    public void TheCutSceneReplacesTheTalkScene()
     {
         var layers = new MovieLayers();
         layers.EnterTalk();
         layers.EnterCutScene();
-        layers.LeaveCutScene();
+        Assert.That((layers.InTalk, layers.InCutScene, layers.InFieldScene), Is.EqualTo((false, true, false)));
         Assert.That(new[] { CommonDepth.Tooltip, CommonDepth.ScreenMask, CommonDepth.DamageEffect, CommonDepth.Emoticon }
-            .Select(layers.IsVisible), Is.All.True);
-        Assert.That(layers.IsVisible(CommonDepth.HpBar), Is.False);
+            .Select(layers.IsVisible), Is.All.False);
+        layers.LeaveCutScene();
+        Assert.That((layers.InTalk, layers.InFieldScene), Is.EqualTo((false, true)));
+        Assert.That(layers.IsVisible(CommonDepth.HpBar), Is.True);
+        Assert.That(layers.IsVisible(CommonDepth.Emoticon), Is.True, "the field's own layer set again");
     }
 
     [Test]

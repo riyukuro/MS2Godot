@@ -46,8 +46,7 @@ public interface ICinematicPane
 /// has passed and hides it at its end. The skip prompt (RequestSkip :450, SkipCinematic) sends the Trigger of
 /// <see cref="CinematicSkipTrigger"/> when the player confirms.
 /// The key group holds the move channel of the key input layers (<see cref="KeyLayer"/>, <see cref="SetCinematicKeyMode"/>).
-/// STILL-OPEN: the sub scene's own key table, the player's stop on entering it (vfunc_22 with the zero vector), the NPC talk end that a key mode
-/// on sends first, the trigger voice lookup (FindTriggerVoice / GetSoundLength: <see cref="SoundLength"/> returns 0 until it is
+/// STILL-OPEN: the sub scene's own key table, the player's stop on entering it (vfunc_22 with the zero vector), the trigger voice lookup (FindTriggerVoice / GetSoundLength: <see cref="SoundLength"/> returns 0 until it is
 /// ported, so a talk is as long as its packet says and keeps no sound), the balloon text-key lookup of a raw BalloonTalk
 /// (GetTextFilter), the player action state reset of SkipCinematic (FUN_1409536d0) and the NotifyCutSceneCinematicSkip notice.
 /// </summary>
@@ -207,7 +206,7 @@ public sealed class CutSceneCinematic
     {
         bool on = id == CinematicSubScene;
         if (on == KeyMode) return;
-        SetCinematicKeyMode(on);
+        ChangeSubScene(on);
     }
 
     /// <summary>The cinematic sub scene (UISceneGameCinematicCutScene).</summary>
@@ -221,10 +220,26 @@ public sealed class CutSceneCinematic
     /// (@0x141ac9620, :789-797) gives it back, FUN_141901390(1, 0x4e58).</summary>
     public const int KeyLayer = 0x4e58;
 
-    /// <summary>SetCinematicKeyMode (@0x141908040): the key group on or off. The sub scene change holds or gives back the
-    /// move channel (state flag 0x20 on the own pc: no move, jump, cast or pickup key, no click move), whichever path
-    /// turns the group on or off (the KeyMode, Opening and Intro packets, the telescope, Shift+Esc, the field's unload).</summary>
+    /// <summary>UITalkManager::GetTalking: an npc talk is open.</summary>
+    public Func<bool> Talking = () => false;
+    /// <summary>UITalkManager::SendNpcTalkMode0 (@0x141b1feb0): the talk ends (NpcTalk 0, the talk window closes).</summary>
+    public Action EndTalk = () => { };
+
+    /// <summary>SetCinematicKeyMode (@0x141908040, uicutscenecinematic.cpp:273-285): on ends an open npc talk first
+    /// (SendNpcTalkMode0), then SetSubScene(0x6200041); off is SetSubScene(0x620001d). The KeyMode, Opening and Intro packets
+    /// and the Shift+Esc end come here (:228, :586, :771, :785); the telescope and the guide's camera sequence call
+    /// GFxSceneService::SetSubScene themselves (<see cref="SetSubScene"/>), which ends no talk.</summary>
     void SetCinematicKeyMode(bool on)
+    {
+        if (on && Talking()) EndTalk();
+        ChangeSubScene(on);
+    }
+
+    /// <summary>GFxSceneService::SetSubScene(0x6200041 / 0x620001d): the sub scene change holds or gives back the
+    /// move channel (state flag 0x20 on the own pc: no move, jump, cast or pickup key, no click move), whichever path
+    /// turns the group on or off (the KeyMode, Opening and Intro packets, the telescope, the guide's camera sequence, Shift+Esc,
+    /// the field's unload).</summary>
+    void ChangeSubScene(bool on)
     {
         KeyMode = on;
         KeyInput.Move(!on, KeyLayer);
@@ -237,7 +252,7 @@ public sealed class CutSceneCinematic
     /// the key group goes off, and the pane with it. The mode, id and text stay, as the client keeps them.</summary>
     public void FieldUnloaded()
     {
-        if (KeyMode) SetCinematicKeyMode(false);
+        if (KeyMode) ChangeSubScene(false);
     }
 
     // ---- skip ---------------------------------------------------------------------------------------------------------
