@@ -15,7 +15,9 @@ namespace Ms2Godot.Tests;
 /// part drew at every step). The walk runs when the effect is made; a running effect of duration 0 walks again when the step
 /// is lowered and never brings a part back when it is raised; one with a duration does not walk again; a vis track takes the
 /// node's state back each frame; a restarted effect walks afresh. The option host's SetEffectStep reaches the step (before,
-/// it did nothing), clamped to 1..3, and the swoosh sampling reads it. The steps and the change of step allocate 0 B.
+/// it did nothing), clamped to 1..3, and the swoosh sampling reads it. The steps and the change of step allocate 0 B (measured on a Debug and on an optimized build).
+/// A nif made as a plain model (EffectNif.Build: an item's idle effect, a select pose effect) hides its Eff_LOD tagged meshes the
+/// same way (before, all of them drew at every step); the option host part and this part need MS2_DATA.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class EffectLodCheck : Node
@@ -77,6 +79,7 @@ public partial class EffectLodCheck : Node
         try { Steps(fails); } catch (Exception e) { fails.Add("steps: " + e); }
         try { Live(fails); } catch (Exception e) { fails.Add("live: " + e); }
         try { Host(fails); } catch (Exception e) { fails.Add("host: " + e); }
+        try { ModelOnly(fails); } catch (Exception e) { fails.Add("model only: " + e); }
         EffectLod.Set(3);
         foreach (var f in fails) GD.PrintErr("effect lod: " + f);
         GD.Print(fails.Count == 0 ? "effect lod: PASS" : $"effect lod: FAIL ({fails.Count})");
@@ -127,6 +130,54 @@ public partial class EffectLodCheck : Node
         EffectLod.Set(1); ctl._Process(0.02);
         Expect(fails, "controller time, lowered", ctl, "flash,mid,ring,under,vis");
         ctl.QueueFree();
+    }
+
+    /// <summary>The select screen pose's runeblader effect nif has three meshes tagged 1, 2 and 3 among six: made as a plain model
+    /// (EffectNif.Build, which an item's idle effect and a pose effect go through) it shows 4 at step 1, 5 at step 2 and 6 at step
+    /// 3 (before, 6 at every step).</summary>
+    void ModelOnly(List<string> fails)
+    {
+        const string entry = "ch/skill/runeblader/eff_runeblader_bore_cast_01.nif";
+        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
+        EffectLod.Set(3);
+        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) { GD.Print("effect lod: MS2_DATA not set, model-only nif skipped"); return; }
+        var packs = new PackSet(data);
+        if (!packs.Exists(Ms2Godot.Ui.EffectNif.EffectArchive, entry)) { GD.Print("effect lod: the model-only nif is not in this data, skipped"); return; }
+        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        var part = new EffectPart { Type = "nif", FilePath = entry, Duration = 5 };
+        foreach (var (step, want) in new[] { (1, 4), (2, 5), (3, 6) })
+        {
+            EffectLod.Set(step);
+            var fx = Ms2Godot.Ui.EffectNif.Build(builder, packs, part);
+            AddChild(fx);
+            int shown = ShownMeshes(fx);
+            if (shown != want) fails.Add($"model only: step {step} shows {shown} meshes, want {want}");
+            fx.QueueFree();
+        }
+        // a part of duration 0 whose nif has no controller time walks again when the step is lowered, and never brings a mesh back
+        EffectLod.Set(3);
+        var held = Ms2Godot.Ui.EffectNif.Build(builder, packs, new EffectPart { Type = "nif", FilePath = entry, Duration = 0 });
+        AddChild(held);
+        bool timed = held.GetNodeOrNull("Model/AnimationPlayer") is AnimationPlayer ap && ap.HasAnimation("fx");
+        EffectLod.Set(1);
+        int lowered = ShownMeshes(held);
+        EffectLod.Set(3);
+        int raised = ShownMeshes(held);
+        int wantLowered = timed ? 6 : 4;
+        if (lowered != wantLowered || raised != lowered) fails.Add($"model only: duration 0 ({(timed ? "with" : "without")} controller time), lowered to 1 shows {lowered}, raised to 3 shows {raised}, want {wantLowered} both");
+        held.QueueFree();
+        EffectLod.Set(3);
+    }
+
+    static int ShownMeshes(Node root)
+    {
+        int n = 0;
+        foreach (var c in root.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            var m = (MeshInstance3D)c;
+            if (m.Visible && !m.Name.ToString().EndsWith("_glow") && !m.Name.ToString().EndsWith("_shadow")) n++;
+        }
+        return n;
     }
 
     void Host(List<string> fails)

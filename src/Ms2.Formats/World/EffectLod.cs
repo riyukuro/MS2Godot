@@ -23,12 +23,18 @@ public static class EffectLod
     /// <summary>How many times the step was set to a value other than the one in use (a test reads that a change arrived).</summary>
     public static int Changes { get; private set; }
 
+    /// <summary>Raised after the step changed, on the thread that set it (the main thread). A reader that needs no per-frame test
+    /// (EffectNif's model-only parts) culls from it.</summary>
+    public static event System.Action StepChanged;
+
     /// <summary>CEffectService::FUN_1411a8880(n): the step, clamped to 1..3.</summary>
     public static void Set(int n)
     {
         int s = System.Math.Clamp(n, Min, Max);
-        if (s != step) Changes++;
+        bool changed = s != step;
+        if (changed) Changes++;
         step = s;
+        if (changed) StepChanged?.Invoke();
     }
 
     /// <summary>The user property text the walk reads (FUN_14154cf20, :1243-1246): the text after the first "Eff_LOD=" (case

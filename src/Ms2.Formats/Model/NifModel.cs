@@ -1145,6 +1145,29 @@ public sealed class ModelData
     /// 0 for none.</summary>
     public static int EffLod(NifFile nif, int block) => World.EffectLod.Parse(UserProp(nif, block));
 
+    /// <summary>
+    /// Per mesh of <paramref name="md"/> (read from <paramref name="nif"/>): the highest "Eff_LOD=n" tag on the mesh or any node
+    /// above it, 0 for none. CNifEffect::FUN_14154cf20 (nifeffectparam.cpp:1231-1257) culls every object tagged above the effect
+    /// step and a culled node hides its subtree, so a mesh is out at a step below this value (<see cref="World.EffectLod.Culls"/>).
+    /// For a nif read as a plain model (EffectNif.Build), where the walk is not otherwise made.
+    /// </summary>
+    public static int[] MeshEffLod(NifFile nif, ModelData md)
+    {
+        var B = nif.Blocks;
+        var parent = new Dictionary<int, int>();
+        for (int i = 0; i < B.Count; i++)
+            if (B[i].TryGetValue("Children", out var c) && c is long[] kids)
+                foreach (var k in kids) if (k >= 0) parent[(int)k] = i;
+        var lod = new int[md.Meshes.Count];
+        for (int m = 0; m < lod.Length; m++)
+            for (int at = md.Meshes[m].Block; ; )
+            {
+                lod[m] = Math.Max(lod[m], EffLod(nif, at));
+                if (!parent.TryGetValue(at, out at)) break;
+            }
+        return lod;
+    }
+
     /// <summary>The block's UserPropBuffer string, or null. NiObjectNET::GetExtraData returns the first entry of the name.</summary>
     static string UserProp(NifFile nif, int block)
     {

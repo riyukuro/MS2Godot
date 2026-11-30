@@ -207,4 +207,72 @@ public class EffectLodTests
         string want = env == "MS2_DATA" ? "14780 xmls, 35461 parts, 20495 nif; nif level 1 x6, nif level 2 x6, nif level 3 x6" : "14713 xmls, 34596 parts, 20099 nif; nif level 1 x6";
         Assert.That($"{xmls} xmls, {parts} parts, {nifParts} nif; {string.Join(", ", levels.Select(v => $"{v.Key} x{v.Value}"))}", Is.EqualTo(want), $"{env}: lodSkipLevel census");
     }
+
+    /// <summary>The effect xml names the model-only nif path (EffectNif.Build) is asked for, with where each came from: an item's
+    /// characterIdle effect (item rows: itemdata/ on KMS, item/ per file on GMS2; "idle") and the select screen pose's "effect_"
+    /// keys (anikeyinfo/male.xml and female.xml; "pose"). Read with a plain scan of every row, so a row no character wears is
+    /// counted too.</summary>
+    static SortedDictionary<string, string> ModelOnlyEffectXmls(PackSet packs, out int idleItems, out int poseKeys)
+    {
+        var names = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        idleItems = poseKeys = 0;
+        void Add(string name, string from) => names[name] = names.TryGetValue(name, out var was) && was != from ? "idle+pose" : from;
+        foreach (var entry in packs.List("Xml").Where(e => (e.StartsWith("itemdata/", StringComparison.Ordinal) || e.StartsWith("item/", StringComparison.Ordinal)) && e.EndsWith(".xml", StringComparison.Ordinal)))
+        {
+            XDocument x;
+            try { x = PackXml.Parse(packs.Read("Xml", entry)); } catch (Exception) { continue; }
+            if (x?.Root == null) continue;
+            foreach (var e in x.Root.Descendants("effect"))
+                if ((string)e.Attribute("characterIdle") is { Length: > 0 } fx) { idleItems++; Add(fx, "idle"); }
+        }
+        foreach (var entry in new[] { "anikeyinfo/male.xml", "anikeyinfo/female.xml" })
+        {
+            if (!packs.Exists("Xml", entry)) continue;
+            foreach (var k in PackXml.Parse(packs.Read("Xml", entry)).Root.Descendants("key"))
+                if (((string)k.Attribute("name") ?? "").StartsWith("effect_", StringComparison.Ordinal)) { poseKeys++; Add(((string)k.Attribute("name"))["effect_".Length..], "pose"); }
+        }
+        return names;
+    }
+
+    /// <summary>EffectNif.Build (an item's idle effect, the select screen's pose effect) makes a CNifEffect part's nif as a plain
+    /// model. The census of what that path loads: how many nifs carry Eff_LOD tags on a mesh it draws, and how many parts a
+    /// lodSkipLevel above 1 (which the callers test themselves). Pinned, so a new tagged nif shows here.</summary>
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void TheModelOnlyEffectNifsWithAnEffLodTag(string env)
+    {
+        var dir = Environment.GetEnvironmentVariable(env);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        using var packs = new PackSet(dir);
+        var spec = new NifSpec(NifEnv.NifXml());
+        var table = new EffectTable(packs);
+        var names = ModelOnlyEffectXmls(packs, out int idleItems, out int poseKeys);
+        int missing = 0, nifParts = 0, skipped = 0, loaded = 0, failed = 0;
+        var nifs = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (n, from) in names)
+        {
+            var parts = table.Get(n);
+            if (parts == null) { missing++; continue; }
+            foreach (var p in parts)
+            {
+                if (p.Type != "nif" || string.IsNullOrEmpty(p.FilePath)) continue;
+                nifParts++;
+                if (p.LodSkipLevel > 1) skipped++;
+                string nifName = p.FilePath.Replace('\\', '/').ToLowerInvariant();
+                nifs[nifName] = nifs.TryGetValue(nifName, out var was) && was != from ? "idle+pose" : from;
+            }
+        }
+        var tagged = new List<string>();
+        foreach (var (entry, from) in nifs)
+        {
+            ModelData md; int[] lod;
+            try { var nif = NifFile.Load(spec, packs.Read(Archive, entry)); md = ModelData.Load(nif); lod = ModelData.MeshEffLod(nif, md); } catch (Exception) { failed++; continue; }
+            loaded++;
+            if (lod.Any(t => t > 0)) tagged.Add($"{entry} ({from}): {lod.Count(t => t > 0)} of {md.Meshes.Count} meshes, tags {string.Join(",", lod.Where(t => t > 0).OrderBy(t => t))}");
+        }
+        TestContext.Out.WriteLine($"{env}: {idleItems} item rows with characterIdle, {poseKeys} select pose effect keys -> {names.Count} effect xmls ({missing} not found), {nifParts} nif parts, {nifs.Count} nifs ({loaded} loaded, {failed} not); parts with lodSkipLevel above 1: {skipped}; nifs with a tagged mesh: {tagged.Count}");
+        foreach (var t in tagged) TestContext.Out.WriteLine($"{env}:   {t}");
+        Assert.That(skipped, Is.EqualTo(0), $"{env}: a nif part above lodSkipLevel 1 on the model-only path");
+        Assert.That(tagged, Is.EqualTo(env == "MS2_DATA" ? new[] { "ch/skill/runeblader/eff_runeblader_bore_cast_01.nif (pose): 3 of 6 meshes, tags 1,2,3" } : Array.Empty<string>()), $"{env}: the tagged nifs on the model-only path");
+    }
 }

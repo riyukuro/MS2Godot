@@ -14,6 +14,33 @@ public static class EffectNif
     public static readonly Transform3D ZUp = new(new Basis(Vector3.Right, -Mathf.Pi / 2), Vector3.Zero);
 
     /// <summary>
+    /// CNifEffect::FUN_14154cf20 (nifeffectparam.cpp:1231-1257) on a nif made as a plain model: every mesh with an "Eff_LOD=n" tag
+    /// above the effect step (or under a node with one) is hidden, once here and again on a change of step for a part of duration
+    /// 0 (:856-859; the nif's own controller time counts as a duration, as EffectInstance's recheck reads it). Nothing un-hides:
+    /// the walk only sets the cull flag. No per-frame work. lodSkipLevel is the caller's (a part above the step is not made).
+    /// </summary>
+    static void AddLodCull(Node3D root, NifFile nif, ModelData md, Ms2.Formats.World.EffectPart part, KfAnimation kf)
+    {
+        var tags = ModelData.MeshEffLod(nif, md);
+        if (!tags.Any(t => t > 0)) return;
+        var model = root.GetNode<Node3D>("Model");
+        var list = new List<(int Lod, Node3D[] Nodes)>();
+        for (int i = 0; i < tags.Length; i++)
+        {
+            if (tags[i] <= 0) continue;
+            var mi = model.GetNodeOrNull<Node3D>(ModelBuilder.MeshNodePath(md, md.Meshes[i]));
+            if (mi == null) continue;
+            // the glow pass twin is a sibling; the shadow caster twin is a child, hidden with it
+            var twin = mi.GetParent().GetNodeOrNull<Node3D>(mi.Name + ModelBuilder.GlowSuffix);
+            list.Add((tags[i], twin == null ? new[] { mi } : new[] { mi, twin }));
+        }
+        if (list.Count == 0) return;
+        var cull = new EffectLodCull(list.ToArray(), part.Duration <= 0 && (kf == null || kf.Duration <= 1e-6)) { Name = "EffectLodCull" };
+        root.AddChild(cull);
+        cull.Apply();
+    }
+
+    /// <summary>
     /// The effect nif as a model (a skinned mesh driven by the nif's own transform controllers), placed in its parent's
     /// file-space frame by the effect xml's transform (translate, Euler XYZ degrees, scale): the "Effect Root" local
     /// transform (CNifEffect::vfunc_3, nifeffectparam.cpp:705-713).
@@ -28,6 +55,7 @@ public static class EffectNif
         var md = ModelBuilder.Read(nif, EffectArchive + "/" + entry);
         var root = builder.Build(md, System.IO.Path.GetFileNameWithoutExtension(part.FilePath));
         var kf = KfAnimation.FromControllers(nif);
+        AddLodCull(root, nif, md, part, kf);
         if (kf != null)
         {
             var player = root.GetNode<AnimationPlayer>("Model/AnimationPlayer");
@@ -88,5 +116,40 @@ public partial class SeparateNode3D : Node3D
         if (scale) basis = basis.Scaled(Vector3.One * gb.Basis.Scale.X);
         var world = new Transform3D(basis, translate ? gb.Origin : Vector3.Zero);
         GlobalTransform = EffectNif.ZUp * world;
+    }
+}
+
+/// <summary>
+/// Hides the meshes of a plain-model effect nif that the effect step culls (<see cref="EffectNif.Build"/>). It listens for a
+/// change of step only while in the tree and only when the part rechecks (duration 0); nothing runs per frame.
+/// </summary>
+public partial class EffectLodCull : Node
+{
+    readonly (int Lod, Node3D[] Nodes)[] meshes;
+    readonly bool recheck;
+    int applied;
+
+    public EffectLodCull() { }
+
+    public EffectLodCull((int Lod, Node3D[] Nodes)[] meshes, bool recheck) { this.meshes = meshes; this.recheck = recheck; }
+
+    public override void _EnterTree()
+    {
+        if (!recheck) return;
+        Ms2.Formats.World.EffectLod.StepChanged += Apply;
+        Apply();
+    }
+
+    public override void _ExitTree() { if (recheck) Ms2.Formats.World.EffectLod.StepChanged -= Apply; }
+
+    /// <summary>Culls what the step in force culls; a mesh already hidden stays hidden. No allocation.</summary>
+    public void Apply()
+    {
+        int step = Ms2.Formats.World.EffectLod.Step;
+        if (step == applied) return;
+        applied = step;
+        foreach (var (lod, nodes) in meshes)
+            if (Ms2.Formats.World.EffectLod.Culls(lod, step))
+                foreach (var n in nodes) if (GodotObject.IsInstanceValid(n)) n.Visible = false;
     }
 }
