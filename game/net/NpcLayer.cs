@@ -656,6 +656,38 @@ public sealed class NpcLayer
         }
     }
 
+    /// <summary>The npc's buff list hides it (AdditionalCliList::IsHidden, its motion's hide); the remote layer keeps the npc lists.</summary>
+    public Func<int, bool> BuffHidden = _ => false;
+
+    /// <summary>PCBase::FUN_14166cb00: the hide reason's bit is set.</summary>
+    static bool HasHideReason(Inst i, int reason) => (i.HideReasons & (1 << reason)) != 0;
+
+    /// <summary>
+    /// WorldService::UpdateNpcVisibility (@0x141bd6c40, worldservice_1.cpp:7839-7945) on every npc: the hide reason 7 by the
+    /// field's sight band from <paramref name="viewer"/> (<see cref="Ms2.Ui.FieldSightBand"/>). A dead npc is in the state 0xc;
+    /// as an npc it stays shown inside the band. STILL-OPEN: the edge band's alpha fade (SetAlpha with min(buff alpha, fade))
+    /// and the name highlight (SetEntityHighlight) are not ported.
+    /// </summary>
+    public void ApplySightBand(System.Numerics.Vector3 viewer, float sight, float up, float down, float edge)
+    {
+        foreach (var i in inst.Values)
+        {
+            if (i.Root == null || !GodotObject.IsInstanceValid(i.Root)) continue;
+            var g = i.Root.GlobalPosition;
+            int state = Ms2.Ui.FieldSightBand.State(viewer, new System.Numerics.Vector3(g.X, -g.Z, g.Y), sight, up, down, edge, out _);
+            int objState = i.Dead ? Ms2.Ui.FieldSightBand.StateDead : 0;
+            SetHideReason(i, Ms2.Ui.FieldSightBand.HideReason, Ms2.Ui.FieldSightBand.HidesObject(state, objState, true));
+        }
+    }
+
+    /// <summary>The hide reason 7 off every npc, when the field's sight band is gone. The client leaves it set
+    /// (FUN_141bd6810 returns without a property, worldservice_1.cpp:7786-7792); here the npcs are shown again.</summary>
+    public void ClearSightBand()
+    {
+        foreach (var i in inst.Values)
+            if (i.Root != null && GodotObject.IsInstanceValid(i.Root)) SetHideReason(i, Ms2.Ui.FieldSightBand.HideReason, false);
+    }
+
     /// <summary>WorldService::FindNearestNpc for the talk key's poll (<see cref="World.NpcTalk.NearerTalkNpc"/>) over the live
     /// npcs that are not dead, without an allocation.</summary>
     public World.FieldNpcs.Placed NearestTalkable(int friendly, Vector3 me, Vector3 face, float range, bool frontOnly)

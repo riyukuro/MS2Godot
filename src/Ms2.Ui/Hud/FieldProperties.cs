@@ -198,6 +198,8 @@ public sealed class FieldProperties
 
     /// <summary>m_a90: kind 6's range, null without one.</summary>
     public float? SightRange => Find(6) is FieldProperty.SightRange s ? s.Range : null;
+    /// <summary>Kind 6 as a whole (range, up, down, edge: WorldService::UpdateNpcVisibility's band), null without one.</summary>
+    public FieldProperty.SightRange SightBand => Find(6) as FieldProperty.SightRange;
 
     /// <summary>The weather kind 7 set (0 without one).</summary>
     public byte Weather => Find(7) is FieldProperty.Weather w ? w.Value : (byte)0;

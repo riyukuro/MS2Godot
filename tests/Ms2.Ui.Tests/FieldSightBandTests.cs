@@ -1,0 +1,169 @@
+using System;
+using System.IO;
+using System.Numerics;
+using Ms2.Formats;
+using Ms2.Formats.World;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The field's sight band (WorldService::UpdateNpcVisibility, worldservice_1.cpp:7839-7945, the hide reason 7) and the bush
+/// volumes (WorldService::UpdateZoneFading, :8064-8143, the hide reason 6). Before these an object outside the band or in
+/// another bush was never hidden, so a target lock picked it.
+/// </summary>
+[TestFixture]
+public class FieldSightBandTests
+{
+    // the Maple2 server's trigger range (3 blocks of 150) with the client's default up, down and edge (fieldproperty.cpp:150)
+    const float Range = 450, Up = 30000, Down = 30000, Edge = 115;
+
+    static int State(Vector3 viewer, Vector3 obj, float up = Up, float down = Down) =>
+        FieldSightBand.State(viewer, obj, Range, up, down, Edge, out _);
+
+    [Test]
+    public void InsideTheRangeIsShownAndPastTheEdgeHidden()
+    {
+        var me = new Vector3(1000, 2000, 300);
+        Assert.That(State(me, me + new Vector3(450, 0, 0)), Is.EqualTo(FieldSightBand.Shown));
+        Assert.That(State(me, me + new Vector3(0, 449, 0)), Is.EqualTo(FieldSightBand.Shown));
+        Assert.That(State(me, me + new Vector3(565, 0, 0)), Is.EqualTo(FieldSightBand.Hidden));   // 115 past: dist >= limit
+        Assert.That(State(me, me + new Vector3(3000, 3000, 0)), Is.EqualTo(FieldSightBand.Hidden));
+    }
+
+    [Test]
+    public void TheEdgeBandFadesByDistancePastTheRange()
+    {
+        var me = Vector3.Zero;
+        int s = FieldSightBand.State(me, new Vector3(450 + 57.5f, 0, 0), Range, Up, Down, Edge, out float fade);
+        Assert.That(s, Is.EqualTo(FieldSightBand.Fading));
+        Assert.That(fade, Is.EqualTo(0.5f).Within(1e-4f));
+    }
+
+    [Test]
+    public void TheRangeIsOnTheGroundPlaneOnly()
+    {
+        // 400 away and 1000 up: inside on the plane, the height has its own limits
+        Assert.That(State(Vector3.Zero, new Vector3(400, 0, 1000)), Is.EqualTo(FieldSightBand.Shown));
+    }
+
+    [Test]
+    public void TheUpAndDownLimitsHideByHeight()
+    {
+        var me = new Vector3(0, 0, 600);
+        Assert.That(State(me, me + new Vector3(0, 0, 300), up: 300, down: 200), Is.EqualTo(FieldSightBand.Shown));
+        Assert.That(State(me, me + new Vector3(0, 0, 500), up: 300, down: 200), Is.EqualTo(FieldSightBand.Hidden));
+        Assert.That(State(me, me + new Vector3(0, 0, 350), up: 300, down: 200), Is.EqualTo(FieldSightBand.Fading));
+        Assert.That(State(me, me - new Vector3(0, 0, 200), up: 300, down: 200), Is.EqualTo(FieldSightBand.Shown));
+        Assert.That(State(me, me - new Vector3(0, 0, 400), up: 300, down: 200), Is.EqualTo(FieldSightBand.Hidden));
+        Assert.That(State(me, me - new Vector3(0, 0, 250), up: 300, down: 200), Is.EqualTo(FieldSightBand.Fading));
+    }
+
+    [Test]
+    public void DeadOrObserverPlayersStayHiddenButNpcsShow()
+    {
+        Assert.That(FieldSightBand.HidesObject(FieldSightBand.Hidden, 0, true), Is.True);
+        Assert.That(FieldSightBand.HidesObject(FieldSightBand.Shown, 0, false), Is.False);
+        Assert.That(FieldSightBand.HidesObject(FieldSightBand.Fading, 0, false), Is.False);
+        Assert.That(FieldSightBand.HidesObject(FieldSightBand.Shown, FieldSightBand.StateDead, false), Is.True);
+        Assert.That(FieldSightBand.HidesObject(FieldSightBand.Shown, FieldSightBand.StateObserver, false), Is.True);
+        Assert.That(FieldSightBand.HidesObject(FieldSightBand.Shown, FieldSightBand.StateDead, true), Is.False);
+    }
+
+    [Test]
+    public void TheViewerPointFollowsTheOwnState()
+    {
+        var own = new Vector3(10, 20, 500);
+        var ground = new Vector3(10, 20, 400);
+        Assert.That(FieldSightBand.Viewer(own, ground, 0, out bool close), Is.EqualTo(own));
+        Assert.That(close, Is.True);
+        Assert.That(FieldSightBand.Viewer(own, ground, 0x1b, out _), Is.EqualTo(own + new Vector3(0, 0, 75)));
+        Assert.That(FieldSightBand.Viewer(own, ground, 6, out _), Is.EqualTo(ground));            // 100 above: under 225
+        Assert.That(FieldSightBand.Viewer(own + new Vector3(0, 0, 200), ground, 6, out _), Is.EqualTo(own + new Vector3(0, 0, 200)));
+        FieldSightBand.Viewer(own + new Vector3(0, 0, 1500), ground, 0, out close);
+        Assert.That(close, Is.False);
+        Assert.That(FieldSightBand.Sight(Range, false), Is.EqualTo(FieldSightBand.FarSight));
+        Assert.That(FieldSightBand.Sight(Range, true), Is.EqualTo(Range));
+    }
+
+    [Test]
+    public void TheBandTestDoesNotAllocate()
+    {
+        var me = new Vector3(1, 2, 3);
+        State(me, me);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int sum = 0;
+        for (int i = 0; i < 10000; i++)
+        {
+            var v = FieldSightBand.Viewer(me, me, i & 7, out bool close);
+            sum += State(v, new Vector3(i, -i, i & 255));
+            sum += FieldSightBand.HidesObject(sum & 3, i & 0x3f, (i & 1) != 0) ? 1 : 0;
+        }
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0), $"sum {sum}");
+    }
+
+    // ---- bushes ----
+
+    [Test]
+    public void APcCellRoundsXyAwayFromZeroAndCutsZDown()
+    {
+        // x 6750 / 150 = 45, y 10200 / 150 = 68, z 900 / 150 = 6 for the entity (truncation)
+        Assert.That(AutoHideZones.EntityCell(new Vector3(6750, 10200, 900)), Is.EqualTo(AutoHideZones.CellKey(45, 68, 6)));
+        // a pc 74 off rounds to the same cell, 76 off to the next
+        Assert.That(AutoHideZones.PcCell(new Vector3(6750 + 74, 10200 - 74, 950)), Is.EqualTo(AutoHideZones.CellKey(45, 68, 6)));
+        Assert.That(AutoHideZones.PcCell(new Vector3(6750 + 76, 10200, 950)), Is.EqualTo(AutoHideZones.CellKey(46, 68, 6)));
+        Assert.That(AutoHideZones.PcCell(new Vector3(-150, -300, -10)), Is.EqualTo(AutoHideZones.CellKey(-1, -2, -1)));
+    }
+
+    [Test]
+    public void ZonesFindTheGroupAtAPc()
+    {
+        var z = new AutoHideZones();
+        z.Add(new Vector3(6750, 10200, 900), 251);
+        z.Add(new Vector3(0, 0, 0), 0);
+        Assert.That(z.Count, Is.EqualTo(1));
+        Assert.That(z.ZoneAt(new Vector3(6760, 10190, 920)), Is.EqualTo(251));
+        Assert.That(z.ZoneAt(new Vector3(6900, 10200, 920)), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void AnotherBushHidesTheOther()
+    {
+        Assert.That(AutoHideZones.HidesOther(0, 251, false, 0, false), Is.True, "own outside, other in a bush");
+        Assert.That(AutoHideZones.HidesOther(252, 251, false, 0, false), Is.True, "different bushes");
+        Assert.That(AutoHideZones.HidesOther(251, 251, false, 0, false), Is.False, "the same bush");
+        Assert.That(AutoHideZones.HidesOther(251, 0, false, 0, false), Is.False, "other outside");
+        Assert.That(AutoHideZones.HidesOther(0, 251, true, 0, false), Is.False, "its mount disables it");
+        Assert.That(AutoHideZones.HidesOther(0, 251, false, AutoHideZones.StateNoFade, false), Is.False, "state 0x10");
+        Assert.That(AutoHideZones.HidesOther(0, 251, false, 0, true), Is.False, "hit within the visible tick");
+    }
+
+    [Test]
+    public void ZoneLookupsDoNotAllocate()
+    {
+        var z = new AutoHideZones();
+        z.Add(new Vector3(6750, 10200, 900), 251);
+        z.ZoneAt(Vector3.Zero);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int sum = 0;
+        for (int i = 0; i < 10000; i++)
+            sum += AutoHideZones.HidesOther(z.ZoneAt(new Vector3(6750 + i % 200, 10200, 900)), z.ZoneAt(new Vector3(i, i, i)), false, 0, false) ? 1 : 0;
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0), $"sum {sum}");
+    }
+
+    [Test]
+    public void TheSurvivalFieldHasItsBushes()
+    {
+        var d = Environment.GetEnvironmentVariable("MS2_DATA");
+        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var packs = TestData.Packs(d);
+        FieldMap map;
+        try { map = FieldMap.Load(packs, new FlatLibrary(packs), "99999913"); }
+        catch (Exception e) when (e is FileNotFoundException or InvalidOperationException or ArgumentException) { Assert.Ignore("no 99999913 in this data"); return; }
+        var z = new AutoHideZones();
+        z.Fill(map.Entities);
+        TestContext.Out.WriteLine($"99999913: {map.Entities.Count} entities, {z.Count} bush cells");
+        Assert.That(z.Count, Is.GreaterThan(0));
+        Assert.That(z.ZoneAt(new Vector3(6750, 10200, 900)), Is.EqualTo(251));
+    }
+}

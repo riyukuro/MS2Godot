@@ -2095,7 +2095,7 @@ public partial class LiveSession : Node
         if (pendingHomeSetting is { } home) { pendingHomeSetting = null; ApplyHomeSetting(home.Bg, home.Light, home.Camera); }
         regionSkills.Clear(); RegionSkillLog.Clear();
         HitEffects.Clear();
-        var layer = remote = new RemoteLayer(field, builder, entry.Enter.CharacterId) { Feature8e = CodiFeature, ServerNow = () => ServerTime, HotTimes = HotTimes, ItemExists = id => ItemExists?.Invoke(id) ?? true, HitEffects = HitEffects, SightRange = () => FieldProperties.SightRange, NpcTalking = () => IsTalking(), OwnPosition = () => ClientPositionOf(player) };
+        var layer = remote = new RemoteLayer(field, builder, entry.Enter.CharacterId) { Feature8e = CodiFeature, ServerNow = () => ServerTime, HotTimes = HotTimes, ItemExists = id => ItemExists?.Invoke(id) ?? true, HitEffects = HitEffects, SightRange = () => FieldProperties.SightRange, SightBand = () => FieldProperties.SightBand, OwnStateId = () => player?.ClientStateId ?? 0, OwnGroundDistance = () => player?.GroundDistance ?? 0f, NpcTalking = () => IsTalking(), OwnPosition = () => ClientPositionOf(player) };
         remote.Tracker.Profile = game.Profile;
         remote.Tracker.Entered(entry.Enter.ObjectId);   // the ServerEnter the entry took: the own damage records' owner
         // WorldService::FUN_141bd1200 finds MyPC too: other players' StateHold on the own mount reads its seats

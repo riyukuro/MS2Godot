@@ -553,6 +553,8 @@ public sealed partial class RemotePc : IRemotePc
     /// <summary>PCBase m_unk_c08, the hide reasons (bit 2: a hideRider mount).</summary>
     int hideReasons;
     public bool IsHidden => hideReasons != 0;
+    /// <summary>PCBase::FUN_14166cb00: the hide reason's bit is set.</summary>
+    public bool HasHideReason(int reason) => (hideReasons & (1 << reason)) != 0;
 
     /// <summary>PCBase::AddHideReason (@0x14166ca20) / RemoveHideReason (@0x14166ca80): nothing when the bit already has that
     /// value, else ApplyHideReasons (@0x14166cb30): vfunc_23(1) while any reason is set, vfunc_23(0) when none is. Its

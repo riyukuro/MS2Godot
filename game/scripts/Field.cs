@@ -55,6 +55,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public World.FieldFade Fade { get; private set; }
     /// <summary>The field's npc spawn points by spawn id (WorldService::FUN_141bcfff0), for the npcs' spawn state.</summary>
     public FieldSpawnPoints SpawnPoints { get; private set; }
+    /// <summary>The field's bush volumes (WorldService m_1f8), filled at the load; the remote layer hides pcs by them.</summary>
+    public Ms2.Ui.AutoHideZones Bushes { get; } = new();
     /// <summary>The field's trigger objects (CTriggerService), which the live session's Trigger packets drive.</summary>
     public World.FieldTriggers Triggers { get; private set; }
     /// <summary>The field's breakable objects as drawn (CBreakableObject::SetState), which the live session's Breakable packets drive.</summary>
@@ -193,6 +195,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         await Budget();
         var map = FieldMap.Load(packs, flats, fieldName);
         SpawnPoints = new FieldSpawnPoints(map.Entities);
+        Bushes.Fill(map.Entities);
         long tMap = sw.ElapsedMilliseconds;
         await Budget();
         FieldData fd = null;

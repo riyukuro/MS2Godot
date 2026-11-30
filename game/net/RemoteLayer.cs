@@ -78,6 +78,8 @@ public sealed partial class RemoteLayer : Node3D
         public readonly Dictionary<int, int> Passengers = new();
         /// <summary>PC m_b1224 (PC::FUN_1416642c0, ResponseRide mode 6): no boarding this PC's mount.</summary>
         public bool NoBoarding;
+        /// <summary>PC m_n1200, the fade delay: the tick of its last damage record (PC::vfunc_113, pc.cpp:1943), 0 for none.</summary>
+        public uint HitTick;
     }
 
     /// <summary>CItem::FUN_140523c40's outcome for an item id: false when the item data has no such item (no function = true).</summary>
@@ -481,6 +483,7 @@ public sealed partial class RemoteLayer : Node3D
         selfCharacter = selfCharacterId;
         field.AddChild(this);
         faceGrids = field.FaceGrids;
+        bushes = field.Bushes;
         builder = mb;
         // the field build searched map textures only; the character bodies need the character pack's own textures too
         if (!mb.TextureArchives.Contains(ModelBuilder.ModelArchive)) mb.TextureArchives = mb.TextureArchives.Prepend(ModelBuilder.ModelArchive).ToArray();
@@ -1219,10 +1222,18 @@ public sealed partial class RemoteLayer : Node3D
                             // vfunc_112 of the target: the target HP bar (PCBase / CNpc / MyPC, UpperHpBarController.Damaged)
                             TargetBar()?.Damaged(t.TargetId, dmg.Damage.OwnerId, Tracker.SelfObjectId);
                             // PCBase::vfunc_112 goes through vfunc_80: a local hit makes the member's bar, then shows it
-                            if (users.TryGetValue(t.TargetId, out var hit)) EnsureBar(hit)?.Hit(byLocal);
+                            if (users.TryGetValue(t.TargetId, out var hit))
+                            {
+                                EnsureBar(hit)?.Hit(byLocal);
+                                // PC::vfunc_33 / 34 / 35 end with vfunc_113 (pc.cpp:963, :1006, :1086): the bush fade delay
+                                hit.HitTick = Math.Max(1u, (uint)Time.GetTicksMsec());
+                            }
                             PlayRecordSounds(dmg.Damage, t, owner, byLocal, ownerBoss);
                         }
                     }
+                    // a dot's record has no targets: PC::vfunc_34 (pc.cpp:967-1006) reaches the target's vfunc_113 too
+                    if (dmg.Damage.Mode == 3 && users.TryGetValue(dmg.Damage.TargetId, out var dotHit))
+                        dotHit.HitTick = Math.Max(1u, (uint)Time.GetTicksMsec());
                     if (Numbered != null) ShowNumbers(dmg.Damage);
                     OnDamageHitEffects(dmg.Damage);
                     OnRemoteMagics(dmg.Damage);
@@ -1383,6 +1394,7 @@ public sealed partial class RemoteLayer : Node3D
         if (TombTags.Count > 0) { RunVibrateTags(); RunMarkerTags(); RunTombTags(); }
         CodiTick(dt);
         npcs.Process(dt);
+        UpdateFieldHides(now);
         if (ForcedPc() is { } own) npcs.ForceSources(own.ForceNpcs);   // FUN_141bc8420's npc zones
         combat.Process(dt);
     }

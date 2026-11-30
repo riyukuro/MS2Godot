@@ -26,6 +26,9 @@ public sealed class RideData
     public bool EnableSwim;
     /// <summary>basic disablePickUp (CRideeData m_basic.m_nDisablePickUp): a rider cannot pick up drops (mypc.cpp:4716-4721).</summary>
     public bool DisablePickUp;
+    /// <summary>basic disableHideOnBush (CRideeData m_basic.m_nDisableHideOnBush, ridingtable read at
+    /// unit_140781d80_ridingtable.cpp:360): its rider is never hidden in a bush (WorldService::UpdateZoneFading, worldservice_1.cpp:8108-8113).</summary>
+    public bool DisableHideOnBush;
     /// <summary>basic type (CRideeData m_basic.m_nType, FUN_140785190): 0 default, 1 battle, 2 object
     /// (<see cref="Ms2.Ui.RideOff.TypeOf"/>).</summary>
     public int Type;
@@ -104,6 +107,7 @@ public sealed class RideData
             SwimSpeed = F(b, "swimSpeed", 0),
             EnableSwim = F(b, "enableSwim", 0) != 0,
             DisablePickUp = F(b, "disablePickUp", 0) != 0,
+            DisableHideOnBush = F(b, "disableHideOnBush", 0) != 0,
             Type = Ms2.Ui.RideOff.TypeOf((string)b.Attribute("type")),
             EnableRideOffUI = QueryBool((string)b.Attribute("enableRideOffUI"), false),
             RideOffBySkillEffect = (string)b.Attribute("rideOffBySkillEffect"),
