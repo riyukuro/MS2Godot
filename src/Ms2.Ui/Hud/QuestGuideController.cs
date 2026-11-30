@@ -126,7 +126,10 @@ public sealed class QuestGuideController : UiController
 
     /// <summary>
     /// BuildAll (uiquesteventlistener.cpp:730): clearAll, AddMission, then buildAll with every tracked quest in progress
-    /// (GetQuestsFiltered(1, 0xb, -1), GetTrackingState) and the recommended quest.
+    /// (GetQuestsFiltered(1, 0xb, -1), GetTrackingState) and the recommended quest. The list goes in quest-id order and is not
+    /// sorted here: the movie's buildAll sorts its entities itself (onSortEntity: getPriority of the quest data, then
+    /// acceptedDate, the start time, earliest first), so the rows do not depend on this order except for quests of one priority
+    /// and one start time.
     /// </summary>
     public void BuildAll()
     {
