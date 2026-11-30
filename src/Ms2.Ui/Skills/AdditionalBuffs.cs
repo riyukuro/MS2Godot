@@ -393,6 +393,33 @@ public sealed class AdditionalBuffList
         return null;
     }
 
+    // m_bDirty (SetDirty @0x1409725d0, additionalcli_2.cpp:985) and m_motion.m_nStun (FUN_1409709b0, :543)
+    bool dirty;
+    int stun;
+
+    /// <summary>
+    /// IsStunned @0x1409709d0 (additionalcli_2.cpp:549): the stun <see cref="LatchStun"/> keeps, which only the next sum of a
+    /// changed list clears (<see cref="SumIfDirty"/>). The magic fill and the ray skip a stunned owner (magicdata.cpp:1230,
+    /// :1764), and StateStun runs on while it is set.
+    /// </summary>
+    public bool IsStunned => stun != 0;
+
+    /// <summary>
+    /// AdditionalCliList::Update @0x140970420 (additionalcli_2.cpp:450-451): a list changed since its last sum (Add :235,
+    /// Remove :274, DecodeModifyPacket :305, ClearAll :471 set m_bDirty) sums again (FUN_140972a00), whose ResetSums
+    /// (:1160-1163) clears the stun. The other sums here read the held effects at the call.
+    /// </summary>
+    public void SumIfDirty()
+    {
+        if (!dirty) return;
+        dirty = false;
+        stun = 0;
+    }
+
+    /// <summary>FUN_1409713b0 (additionalcli_2.cpp:829): the stun of the effect that enters StateStun (<see cref="StunEntry"/>
+    /// once the owner's checks pass) is kept as the list's.</summary>
+    public void LatchStun(int value) => stun = value;
+
     /// <summary>
     /// IsHidden @0x140970990 (additionalcli_2.cpp:537), m_motion.m_nHide as FUN_140972a00 (:1072) sums it: set when an enabled,
     /// unsuspended effect's level has a nonzero &lt;Motion hide&gt;.
@@ -460,6 +487,7 @@ public sealed class AdditionalBuffList
         AddBuffUI(b);
         if (OwnerIsMyPc) OwnEffectAdded?.Invoke((int) b.Id, b.Level);   // CGuildManager FUN_1413bce40 (additionalcli_2.cpp:216)
         Strip?.QueueSlotRefresh(0xd);
+        dirty = true;   // SetDirty (:235)
         return true;
     }
 
@@ -471,6 +499,7 @@ public sealed class AdditionalBuffList
         map.Remove(key);
         RemoveBuffUI(b);
         Strip?.QueueSlotRefresh(0xd);
+        dirty = true;   // SetDirty (:274)
     }
 
     /// <summary>
@@ -521,6 +550,7 @@ public sealed class AdditionalBuffList
             StartIfNotListed(b);
             UpdateBuffUI(b);
             if (OwnerIsMyPc) OwnEffectAdded?.Invoke((int) b.Id, b.Level);   // CGuildManager FUN_1413bce40 (additionalcli_2.cpp:301)
+            dirty = true;   // SetDirty (:305)
         }
     }
 
@@ -533,13 +563,17 @@ public sealed class AdditionalBuffList
             RemoveBuffUI(b);
         }
         map.Clear();
+        dirty = true;   // SetDirty (:471)
     }
 
     /// <summary>The effects went with the field (the client's MyPC and its list are made anew in the next field, whose entry list
-    /// plays no start effect): the keep effect ids are forgotten, not stopped, and the next update keeps them anew.</summary>
+    /// plays no start effect): the keep effect ids are forgotten, not stopped, and the next update keeps them anew; the stun
+    /// is cleared as the new list's is.</summary>
     public void ForgetEffects()
     {
         foreach (var b in map.Values) b.KeepEffect = 0;
+        stun = 0;       // the new list's ResetSums (its ctor, :178)
+        dirty = true;   // the next field's entry list adds its effects anew (SetDirty, :235)
     }
 
     /// <summary>

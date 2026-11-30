@@ -201,6 +201,37 @@ public class OwnMagicFillTests
     }
 
     [Test]
+    public void AStunnedOwnersFillIsSpentWithoutASend()
+    {
+        // FUN_141464d00 (magicdata.cpp:1758-1765): the fill is marked done (m_n1CC), then an owner whose buff list is stunned
+        // (AdditionalCliList::IsStunned) returns: no SkillDamage 1/1 for that magic, also once the stun ends
+        const string attack = "<attack point=\"Hit_01\" targetCount=\"5\">" + Box + "<arrow nonTarget=\"1\"/></attack>";
+        var r = Record(attack);
+        var objects = new[] { Me(), Mob(7, 0, -150) };
+        var stun = new AdditionalLevelData { Level = 1, Stun = 1 };
+        var buffs = new AdditionalBuffList((id, lv) => id == 1 ? stun : null);
+        buffs.Add(new BuffPacket(BuffPacket.Add, 5, 1, 7, 0, new BuffState(0, 1000, 1, 1, 1, 1), 0));
+        buffs.SumIfDirty();
+        if (buffs.StunEntry(true) is { } s) buffs.LatchStun(s.Stun);   // FUN_1409713b0 (additionalcli_2.cpp:829)
+
+        var m = new OwnTagMagics();
+        var sends = new List<SkillHitRequest>();
+        var kept = KeptCastRecords.Of(r);
+        m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, Tags(0), 0, MagicPathTable.Empty, null);
+        m.Tick(0, 0, Owner with { Stunned = buffs.IsStunned }, objects, kept, null, sends, () => 0, null);
+        Assert.That(sends, Is.Empty, "stunned: no hit");
+
+        buffs.Remove(1, 7);
+        buffs.SumIfDirty();
+        m.Tick(16, 0, Owner with { Stunned = buffs.IsStunned }, objects, kept, null, sends, () => 0, null);
+        Assert.That(sends, Is.Empty, "the stunned fill is spent");
+
+        m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, Tags(0), 0, MagicPathTable.Empty, null);
+        m.Tick(32, 0, Owner with { Stunned = buffs.IsStunned }, objects, kept, null, sends, () => 0, null);
+        Assert.That(sends.Single().Targets.Count, Is.EqualTo(1), "the next swing after the stun hits");
+    }
+
+    [Test]
     public void TheKeptRecordOfACastIsItsFirst()
     {
         var kept = new KeptCastRecords();

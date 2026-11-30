@@ -1399,7 +1399,9 @@ public partial class HudScene
     /// objects, its send (SkillDamage 1/1) and its area registration into the live session's tomb tag pass, posed from the
     /// player now. An arrow's end effects play in the field (CEffectService::InsertEffect, the object the own PC), and each
     /// fill's hit sounds (CMagic::PlayHitEffects) before its send. The lead is the time sync's latency maximum
-    /// (<see cref="Ms2.Net.TimeSyncLatency.Maximum"/>); no stun state is kept, so the owner is never stunned. The owner's weapon material is the
+    /// (<see cref="Ms2.Net.TimeSyncLatency.Maximum"/>). The owner is stunned while its buff list is (AdditionalCliList::IsStunned,
+    /// <see cref="Ms2.Ui.Skills.AdditionalBuffList.IsStunned"/>): its fills and rays then send nothing (magicdata.cpp:1230,
+    /// :1764). The owner's weapon material is the
     /// worn RH weapon's attackMaterial (<see cref="Ms2.Ui.Items.WornEquipment.WeaponMaterial"/>, kept by RefreshOwnWorn), the
     /// hit volume the client constant VolumeMyPcToNpc (CMagic +0x13a0, magicdata.cpp:1721), read once; the hit sounds are
     /// the own PC's (relation 1) heard from the player, picked with the client's s_random (<see cref="hitSoundRand"/>).
@@ -1414,7 +1416,7 @@ public partial class HudScene
         int lead = OwnTagMagics.Lead(live.GameSession?.Latency);
         if (!ownTagMagics.AnyDue(now, lead)) return;
         var pos = FillHitObjects(player);
-        var owner = new MagicOwner(pos, player.FacingRotZ, true, live.Me.Dead, false, ownWeaponMaterial);
+        var owner = new MagicOwner(pos, player.FacingRotZ, true, live.Me.Dead, live.OwnBuffList?.IsStunned ?? false, ownWeaponMaterial);
         if (!ownHitVolumeRead)
         {
             slotConstants ??= Ms2.Ui.FeatureElements.Constants(assets.Packs);

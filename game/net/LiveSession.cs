@@ -459,16 +459,17 @@ public partial class LiveSession : Node
     /// enters StateStun each frame while an enabled effect stuns the living pc that is not in StateGrabTarget nor held by a
     /// riding pc with event buff 2 (<see cref="OwnStunMayEnter"/>); then the running state's frame, whose exit enters
     /// StateIdle (the body's state from then); then what it plays on the body (the sequence, StateSpawn's hide, StateStun's
-    /// pause and StateTransform's effect).
-    /// STILL-OPEN: the list's stun (m_motion.m_nStun, cleared when the list is summed again) is taken as an enabled stun
-    /// effect being held.
+    /// pause and StateTransform's effect). Before it the list sums again when it changed (AdditionalCliList::Update,
+    /// additionalcli_2.cpp:450-451), which clears its stun; the stun that enters is kept as the list's
+    /// (<see cref="Ms2.Ui.Skills.AdditionalBuffList.IsStunned"/>), which StateStun's frame and the own magics read.
     /// </summary>
     void TickOwnStateExit(double delta)
     {
-        bool stunned = false;
+        var list = OwnBuffList;
+        list?.SumIfDirty();
         if (player != null && IsInstanceValid(player) && !Me.DeathOnlyStates && OwnBuffStun() is { } s && OwnStunMayEnter())
         {
-            stunned = true;
+            list?.LatchStun(s.Stun);   // :829
             if (ownStateExit.EnterBuffStun(s.Stun, s.Sub, s.Animation))
             {
                 BuffStunsEntered++;
@@ -480,6 +481,7 @@ public partial class LiveSession : Node
                 PlayOwnStateFace();
             }
         }
+        bool stunned = list?.IsStunned ?? false;   // FUN_1409709b0
         int st = ownStateExit.State;
         if (st != 0)
         {
