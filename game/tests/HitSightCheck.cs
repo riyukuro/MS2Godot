@@ -137,7 +137,8 @@ public partial class HitSightCheck : Node3D
         AddNpc(NpcHidden, npcId, new V3(-100, 0, 0));
         for (int i = 0; i < 60; i++) await Frame();
         foreach (int id in new[] { NpcNear, NpcFar, NpcHidden })
-            Check(npcs.ClientPosition(id) != null, $"npc {id} has no body");
+            Check(typeof(NpcLayer).GetMethod("ClientPosition")?.Invoke(npcs, new object[] { id }) != null,
+                $"npc {id} has no body (or no NpcLayer.ClientPosition)");
 
         // the bush: two cells under the player at 1500 (the floor's top is z 0, a pc there may round into z -1)
         var bushes = typeof(Field).GetProperty("Bushes")?.GetValue(field);
