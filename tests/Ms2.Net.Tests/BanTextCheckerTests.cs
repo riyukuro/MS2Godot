@@ -68,6 +68,16 @@ public class BanTextCheckerTests
     [TestCase("Whole", 9)]
     public void GuildNoticeCheck(string text, int expected) => Assert.That(Checker().CheckGuildNoticeText(text, out _), Is.EqualTo(expected));
 
+    [TestCase("My home", 0)]                                  // spaces allowed
+    [TestCase("", 1)]
+    [TestCase("Abcdefghijklmnop", 0)]
+    [TestCase("Abcdefghijklmnopq", 2)]
+    [TestCase("\uac00\ub098\ub2e4\ub77c\ub9c8\ubc14\uc0ac\uc544", 0)]     // eight Hangul syllables count as 16
+    [TestCase("\uac00\ub098\ub2e4\ub77c\ub9c8\ubc14\uc0ac\uc544a", 2)]
+    [TestCase("My_home", 3)]                                  // no punctuation
+    [TestCase("Verybadword", 8)]
+    public void HomeNameCheck(string name, int expected) => Assert.That(Checker().CheckHomeName(name, out _), Is.EqualTo(expected));
+
     [Test]
     public void MailTitleAndContentUseTheirOwnWordHitStrings()
     {

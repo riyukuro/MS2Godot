@@ -293,6 +293,12 @@ public sealed class BanTextChecker
     public int CheckGuildName(string name, int min, int max, out string message) =>
         Check(name, (Checks)0xd9, new Limit(min, max, true, false, false, false, true), out message);
 
+    /// <summary>CBanTextChecker::CheckHomeName (@0x1402252f0, commonstringtable.cpp:773): CheckTextWithLimit with the options
+    /// (0xd9, true) and the limit (1, 0x10, spaces allowed, trim checked, the character check on, a wide character counting
+    /// twice, no punctuation). The home info edit dialog's OnConfirm (uihomeinfoeditdialog.cpp:191) checks the new name with it.</summary>
+    public int CheckHomeName(string name, out string message) =>
+        Check(name, (Checks)0xd9, new Limit(1, 0x10, true, false, false, true, false), out message);
+
     /// <summary>CBanTextChecker::CheckGuildGradeName (commonstringtable.cpp:825): CheckTextWithLimit with the options (0xd9, true)
     /// and the limit (1, 7, or 0xf in the NA region, spaces allowed, trim checked, the character check on, a wide character
     /// counting once, punctuation allowed). The guild dialog's OnChangeGrade checks each changed grade name with it.</summary>
