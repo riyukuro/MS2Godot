@@ -204,6 +204,61 @@ public partial class LiveSession
             id => World.NpcTalk.ClientQuests(packs).Quest(id));
     }
 
+    /// <summary>ResponseCube modes 0 and 1 (scenestategame.cpp:9885-9915): the pc by id, and only a pc in the cube mode with a craft
+    /// (Unk_PCCubeCraft::SetMode / SetCurrentItem, cubecraft_2.cpp:693-715: <see cref="Ms2.Ui.CubeCraftState.SetCraftMode"/> /
+    /// <see cref="Ms2.Ui.CubeCraftState.SetCraftItem"/>, which rebuild the craft's guides). Another pc's go to
+    /// <see cref="RemoteLayer.SetCraftModeAnswer"/> / <see cref="RemoteLayer.SetCraftItemAnswer"/>.
+    /// STILL-OPEN: the palette's SelectCube for a changed item of the own pc (W04).</summary>
+    void OnResponseCubeCraft(ResponseCubeCraft m)
+    {
+        if (m == null) return;
+        if (m.PcId != selfObject)
+        {
+            bool took = m.Mode == ResponseCubeCraft.ModeSetMode ? remote?.SetCraftModeAnswer(m.PcId, m.CraftMode) == true : remote?.SetCraftItemAnswer(m.PcId, m.Item) == true;
+            if (took && LiveCheck) GD.Print($"live: ResponseCube 0x{m.Mode:x} pc {m.PcId}");
+            return;
+        }
+        if (!CubeCraft.InCubeMode || CubeCraft.Current == null) return;
+        if (m.Mode == ResponseCubeCraft.ModeSetMode) CubeCraft.SetCraftMode(m.CraftMode);
+        else CubeCraft.SetCraftItem(m.Item);
+        GD.Print($"live: ResponseCube 0x{m.Mode:x} craft {CubeCraft.Current?.Mode} item {CubeCraft.Current?.Item?.ItemId ?? 0}");
+    }
+
+    /// <summary>CSceneStateGame::OnGuideObject (scenestategame.cpp:12256-12366) for the construction guide of the own pc (type 0).
+    /// Create (mode 0) and remove (mode 1) need the owner pc, or the packet is dropped (:12273, :12312); the own guide is
+    /// <see cref="Ms2.Ui.CubeCraftState.CreateGuide"/> (position = the owner's point + 50 in z, the packet's direction) and
+    /// <see cref="Ms2.Ui.CubeCraftState.RemoveGuide"/>: a removed guide of the own pc with an active craft sends SendCraftModeOff
+    /// and shows common text 0xbb2 (:12326-12333). Sync (mode 2) moves the guide to the record's point
+    /// (<see cref="Ms2.Ui.CubeCraftState.ApplyGuideSync"/>).
+    /// STILL-OPEN: other pcs' guides, the fishing and skill magic guides (types 1 and 2), mode 3 (release), the guide model and its
+    /// flight/camera (the guide stays where the server first put it).</summary>
+    void OnGuideObject(GuideObjectMessage m)
+    {
+        switch (m)
+        {
+            case GuideObjectMessage.Create c:
+                if (c.OwnerUid != selfObject || c.Type != GuideObjectMessage.TypeConstruction || player == null || !IsInstanceValid(player)) return;
+                CubeCraft.CreateGuide(c.GuideId, c.OwnerUid, CubeCraft.Owner.Point,
+                    new System.Numerics.Vector3(c.Direction.X, c.Direction.Y, c.Direction.Z), c.ItemId);
+                GD.Print($"live: GuideObject create {c.GuideId} item {c.ItemId}");
+                break;
+            case GuideObjectMessage.Remove rm:
+                if (rm.OwnerUid != selfObject) return;
+                var removal = CubeCraft.RemoveGuide(rm.GuideId, true, Me.Dead);
+                GD.Print($"live: GuideObject remove {rm.GuideId}: {removal}");
+                if (removal == Ms2.Ui.CubeCraftState.GuideRemoval.SendCraftModeOff)
+                {
+                    SendCraftModeOff();
+                    string text = MessageBoxData.Common(Ms2.Ui.CubeCraftState.GuideEndedText);
+                    if (!string.IsNullOrEmpty(text)) SystemNoticeSink?.Invoke(text);
+                }
+                break;
+            case GuideObjectMessage.Sync sy:
+                if (CubeCraft.ApplyGuideSync(sy.GuideId, sy.Records) && LiveCheck) GD.Print($"live: GuideObject sync {sy.GuideId}");
+                break;
+        }
+    }
+
     /// <summary>CSceneStateGame::OnResponseCube (scenestategame.cpp:9876), the held-item modes (<see cref="HeldItem.ResponseCube"/>)
     /// and their errors' build notice for the local pc (<see cref="BuildNotice.OfHeldItemResponse"/>); another pc's go to
     /// <see cref="RemoteLayer.ResponseCube"/>.
@@ -225,6 +280,8 @@ public partial class LiveSession
         byte mode = r.ReadByte();
         switch (mode)
         {
+            case ResponseCubeCraft.ModeSetMode:
+            case ResponseCubeCraft.ModeSetItem: OnResponseCubeCraft(ResponseCubeCraft.Read(p.Reader())); return;
             case ResponseCubeHousingGrade.Mode: Housing.Apply(ResponseCubeHousingGrade.Read(r, accountId)); return;
             case ResponseCubeHouseOwner.Mode: Housing.Apply(ResponseCubeHouseOwner.Read(r), accountId); return;
             case ResponseCubeOwnerTrophies.Mode: Housing.Apply(ResponseCubeOwnerTrophies.Read(r)); return;
@@ -481,6 +538,26 @@ public partial class LiveSession
         if (game != null) Send(new CraftModeStartRequest(1, new CubeItemInfo { ItemId = itemId, InstanceId = uid, Count = 1 }));
     }
 
+    /// <summary>MyPC::FUN_14152feb0 (@0x14152feb0, mypc.cpp:4151-4191) with mode 1 and no palette ask (the home menu's build mode,
+    /// <see cref="HomeMenuHost.EnterCraftMode"/>): nothing for a dead pc (:4153-4154 returns 0 for modes 1 and 2); RequestSetCraftMode 1 with the palette's first cube
+    /// (the first furnishing storage stack here: the palette is W04), or without a cube (u8 0) when there is none.
+    /// Returns whether a request went out.
+    /// STILL-OPEN: the free-build conditions and the FUN_1410cdd80 sweep with notice 0x3c, the riding stand-down
+    /// (SendRequestRideMode1(0)), the state 0x20 check (FUN_141527960), the palette's first cube allowed in the current space.</summary>
+    public bool SendCraftModeEnter()
+    {
+        if (game == null || Me.Dead) return false;
+        CubeItemInfo item = null;
+        foreach (var (uid, id) in StoredFurnishing) { item = new CubeItemInfo { ItemId = id, InstanceId = uid, Count = 1 }; break; }
+        Send(new CraftModeStartRequest(1, item));
+        return true;
+    }
+
+    /// <summary>MyPC::SendRequestMoveFieldMode3 / 4 / 5 (mypc.cpp:3098-3140: the return, decor planner and blueprint designer moves,
+    /// <see cref="Ms2.Ui.PortalAction.SendMoveFieldHomeMode"/>). Returns whether the request went out.
+    /// STILL-OPEN: FUN_141529ae0's SendFunctionCube and state reset after the lock test.</summary>
+    public bool SendRequestMoveFieldMode(int mode) => game != null && PortalAction.SendMoveFieldHomeMode(mode);
+
     /// <summary>ConfirmPlacement's RequestCube 10 (<see cref="CubePlaceRequest"/>) for the held cube on the given cell, or on
     /// the cell in front of the own pc at its height. Returns the cell key, or -1 without a held cube.</summary>
     public int PlaceHeldCube((int X, int Y, int Z)? cell = null)
@@ -521,6 +598,10 @@ public partial class LiveSession
         }
         GD.Print($"live: function cube {r.Cube.Id} asks {r.Action}{(r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog ? $" {r.Dialog}" : "")}, not applied");
     }
+
+    /// <summary>CubeMapInformationService::CountCubes (cubemapinformationservice_3.cpp:834-845): the cubes of the field's map that are placed
+    /// ones (field48 set by CreateCube, not the map's own cubes). 0 without a field.</summary>
+    public int PlacedCubeCount => FieldCubeCells()?.PlacedKeys.Count ?? 0;
 
     Ms2.Ui.CubeCellMap FieldCubeCells() => triggerField != null && IsInstanceValid(triggerField) ? triggerField.Cubes?.Cells : null;
 

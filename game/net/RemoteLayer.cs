@@ -401,6 +401,23 @@ public sealed partial class RemoteLayer : Node3D
         return true;
     }
 
+    /// <summary>ResponseCube mode 0 for another pc (scenestategame.cpp:9885-9899): its craft's SetMode, only for a pc in the cube mode
+    /// with a craft. False when no pc took it.</summary>
+    public bool SetCraftModeAnswer(int objectId, int craftMode)
+    {
+        if (!users.TryGetValue(objectId, out var r) || !r.Cube.InCubeMode || r.Cube.Current == null) return false;
+        r.Cube.SetCraftMode(craftMode);
+        return true;
+    }
+
+    /// <summary>ResponseCube mode 1 for another pc (:9901-9915): its craft's SetCurrentItem. False when no pc took it.</summary>
+    public bool SetCraftItemAnswer(int objectId, Ms2.Net.Packets.CubeItemInfo item)
+    {
+        if (!users.TryGetValue(objectId, out var r) || !r.Cube.InCubeMode || r.Cube.Current == null) return false;
+        r.Cube.SetCraftItem(item);
+        return true;
+    }
+
     /// <summary>
     /// OnResponseCube's held-item modes for another pc (scenestategame.cpp:10145-10190): 0x11 holds the item when the cube
     /// has its weapon, 0x12 lets it go (<see cref="Ms2.Ui.HeldItem.ResponseCube"/>); errors are the local pc's notice only.
@@ -412,6 +429,10 @@ public sealed partial class RemoteLayer : Node3D
         if (m == null || !users.TryGetValue(m.Id, out var r)) return false;
         return r.Held.ResponseCube(m, r.ObjectId, cubeHasWeapon, ItemExists?.Invoke(m.ItemId) ?? true);
     }
+
+    /// <summary>Another pc's craft mode and craft item id (-1 and 0 without a craft).</summary>
+    public (int Mode, int ItemId) CraftOf(int objectId) =>
+        users.TryGetValue(objectId, out var r) && r.Cube.Current is { } c ? (c.Mode, c.Item?.ItemId ?? 0) : (-1, 0);
 
     /// <summary>Another pc's cube mode (0 = none, also without the pc), held item id (0 = none), whether its craft is made
     /// and its state id.</summary>

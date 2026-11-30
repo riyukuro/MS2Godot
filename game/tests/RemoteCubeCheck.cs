@@ -13,6 +13,7 @@ namespace Ms2Godot.Tests;
 ///   pc's add gives no mode;
 /// - SetCraftMode for a pc not in the cube mode puts it in StateIdle and sets the mode and the craft (PC::vfunc_135); mode 0
 ///   leaves it; a dead or missing pc takes nothing;
+/// - ResponseCube 0 and 1 set a pc's craft mode and item, only in the cube mode with a craft;
 /// - ResponseCube 0x11 for the pc holds the item when the cube has its weapon, 0x12 lets it go; an error or another id
 ///   changes nothing.
 /// Quits with 0 when all hold, else 1.
@@ -55,6 +56,15 @@ public partial class RemoteCubeCheck : Node3D
         Check(layer.SetCraftMode(7, 0, 0, null) && layer.CubeStateOf(7) is { CubeMode: 0, Craft: false }, $"mode 0 left {layer.CubeStateOf(7)}");
         Check(!layer.SetCraftMode(6, 1, 0, null) && layer.CubeStateOf(6).CubeMode == 0, "a dead pc took SetCraftMode");
         Check(!layer.SetCraftMode(42, 1, 0, null), "a missing pc took SetCraftMode");
+
+        // ResponseCube modes 0 and 1: the craft's mode and item of a pc in the cube mode (Unk_PCCubeCraft::SetMode / SetCurrentItem)
+        Check(layer.SetCraftMode(7, 1, 1, new CubeItemInfo { ItemId = 50200001, InstanceId = 3 }), "SetCraftMode 1 for pc 7 not taken");
+        Check(layer.SetCraftModeAnswer(7, 2) && layer.CraftOf(7).Mode == 2, $"ResponseCube 0 gave {layer.CraftOf(7)}");
+        Check(layer.SetCraftItemAnswer(7, new CubeItemInfo { ItemId = 50200002, InstanceId = 4 }) && layer.CraftOf(7).ItemId == 50200002, $"ResponseCube 1 gave {layer.CraftOf(7)}");
+        Check(!layer.SetCraftModeAnswer(42, 1) && !layer.SetCraftItemAnswer(42, null), "a missing pc took ResponseCube 0 or 1");
+        Check(layer.SetCraftItemAnswer(7, null) && layer.CraftOf(7).ItemId == 0, "a null item did not clear the item");
+        Check(layer.SetCraftMode(7, 0, 0, null) && !layer.SetCraftModeAnswer(7, 1) && !layer.SetCraftItemAnswer(7, new CubeItemInfo { ItemId = 1 }),
+            "a pc out of the cube mode took ResponseCube 0 or 1");
 
         // ResponseCube held items
         Check(!layer.ResponseCube(new ResponseCubeHeldItem(ResponseCubeHeldItem.ModeHold, 0, 7, 1, 30000002), null) && layer.CubeStateOf(7).HeldItem == 0,

@@ -3505,6 +3505,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.LoadCubes)) OnLoadCubes(p);
             else if (game.Is(p, Inbound.LoadUgcMap)) OnLoadUgcMap(p);
             else if (game.Is(p, Inbound.SetCraftMode)) OnSetCraftMode(SetCraftMode.Read(p.Reader()));
+            else if (game.Is(p, Inbound.GuideObject)) { var go = GuideObjectMessage.Read(p.Reader(), game.Profile); if (go != null) OnGuideObject(go); }
             else if (game.Is(p, Inbound.Emote)) OnEmote(EmoteMessage.Read(p.Reader(), game.Profile));
             else if (game.Is(p, Inbound.ChatStamp)) OnChatStamp(ChatStampMessage.Read(p.Reader()));
             else if (game.Is(p, Inbound.GameToLogin)) OnGameToLogin(GameToLogin.Read(p.Reader()));
