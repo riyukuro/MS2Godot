@@ -20,6 +20,7 @@ public sealed class NpcLayer
     sealed class Model
     {
         public ModelData Data; public KfmFile Kfm; public string Folder; public NpcRow Row;
+        public string KfmEntry;                   // the kfm's pack entry (its companion xml's name, KfCompanionKeys)
         public readonly Dictionary<int, Godot.Animation> Anims = new();
         /// <summary>The sequence ids that hold their last frame when over rather than going on to Idle_A (a clamped talk
         /// sequence, NpcTalkFacing.TalkRun).</summary>
@@ -27,6 +28,9 @@ public sealed class NpcLayer
         /// <summary>Each loaded sequence's "end" text key (the EndOfSequence callback's, negative none), its kf duration and
         /// whether its kf loops (cycle 0), by sequence id: what <see cref="Ms2.Net.Replay.SequenceEndClock"/> times.</summary>
         public readonly Dictionary<int, (double EndKey, double Duration, bool Loops)> Ends = new();
+        /// <summary>Each loaded sequence's text keys by sequence id, the kf's then the kfm's companion xml's
+        /// (<see cref="KfCompanionKeys"/>): the attack points a cast fires at.</summary>
+        public readonly Dictionary<int, List<(double time, string text)>> Keys = new();
     }
 
     sealed class Inst
@@ -259,12 +263,26 @@ public sealed class NpcLayer
                 var kfm = KfmFile.Load(packs.Read(NpcArchive, kfmEntry));
                 string nif = kfm.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant();
                 if (packs.Exists(NpcArchive, $"{folder}/{nif}"))
-                    m = new Model { Data = mb.LoadModel(NpcArchive, $"{folder}/{nif}"), Kfm = kfm, Folder = folder, Row = row };
+                    m = new Model { Data = mb.LoadModel(NpcArchive, $"{folder}/{nif}"), Kfm = kfm, Folder = folder, Row = row, KfmEntry = kfmEntry };
             }
         }
         catch (Exception ex) { GD.PushWarning($"npc {row.Id} {kfmName}: {ex.Message}"); }
         if (m == null) MissingModels.Add(kfmName ?? "?");
         return m;
+    }
+
+    readonly Dictionary<string, Dictionary<string, List<(double time, string text)>>> companionKeys = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The model's kfm companion xml keys by kf name (<see cref="KfCompanionKeys"/>), read once per kfm; null for none.</summary>
+    Dictionary<string, List<(double time, string text)>> CompanionKeys(Model m)
+    {
+        if (m.KfmEntry == null) return null;
+        string x = KfCompanionKeys.XmlEntry(m.KfmEntry);
+        if (companionKeys.TryGetValue(x, out var map)) return map;
+        map = null;
+        try { if (packs.Exists(NpcArchive, x)) map = KfCompanionKeys.Parse(Ms2.Formats.Text.PackXml.Parse(packs.Read(NpcArchive, x))); }
+        catch (Exception ex) { GD.PushWarning($"npc keys {x}: {ex.Message}"); }
+        return companionKeys[x] = map;
     }
 
     Godot.Animation Anim(Model m, int seqId)
@@ -282,6 +300,7 @@ public sealed class NpcLayer
                     var kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, entry)));
                     a = ModelBuilder.BuildAnimation(kf, m.Data);
                     m.Ends[seqId] = (Ms2.Net.Replay.SequenceEndClock.EndKey(kf.TextKeys), kf.Duration, kf.Cycle == 0);
+                    m.Keys[seqId] = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, CompanionKeys(m));
                     string n = seq.Name;
                     bool loops = n.StartsWith("Idle", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Walk", StringComparison.OrdinalIgnoreCase)
                               || n.StartsWith("Run", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) == false && n.Contains("Idle", StringComparison.OrdinalIgnoreCase);
@@ -1077,6 +1096,19 @@ public sealed class NpcLayer
     public float AnimSpeed(int id) => inst.TryGetValue(id, out var i) && i.Player != null ? (float)i.Player.SpeedScale : 0;
 
     public bool IsDead(int id) => inst.TryGetValue(id, out var i) && i.Dead;
+
+    /// <summary>
+    /// The text keys and the kf duration of the sequence the npc's running cast record played (<see cref="BeginCast"/>), for
+    /// StateSkill's attack points; false without a cast whose sequence played on the body.
+    /// </summary>
+    public bool CastKeys(int id, out List<(double time, string text)> keys, out double duration)
+    {
+        keys = null; duration = 0;
+        if (!inst.TryGetValue(id, out var i) || i.Cast == null || i.CastSeq < 0 || i.Model == null) return false;
+        if (!i.Model.Keys.TryGetValue(i.CastSeq, out keys)) return false;
+        duration = i.Model.Ends.TryGetValue(i.CastSeq, out var e) ? e.Duration : double.PositiveInfinity;
+        return true;
+    }
 
     /// <summary>The npc's vf36_GetNodePosition in client space (z up): its row's effect dummy of that name under the body
     /// (the Eff_UI anchor's way), else the root's position; null when there is no npc of the id.</summary>

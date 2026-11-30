@@ -19,7 +19,9 @@ namespace Ms2Godot.Tests;
 ///   a second: the root starts at once at the packet's Position (plus the path row's fire offset) and flies along
 ///   MagicDirection to its target, its scene effect shows, it ends there with its end effect, and the link starts from that
 ///   end point (CMagic::FUN_14145ddd0) and flies to the second target, its end effect too. The targets are near enough for
-///   the bounce to start inside the cast's skill state (a link still waiting at the state's exit is cancelled with it).
+///   the bounce to start inside the cast's skill state (a link still waiting at the state's exit is cancelled with it);
+/// - a packet without bServer waits on the cast record until the motion's attack point key ("p0", the kfm's companion xml)
+///   fires it (StateSkill::TextKeyEvent), not at the state's exit.
 /// The skill, npcs and keys are the data set's own. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteNpcMagicCheck : Node3D
@@ -160,7 +162,38 @@ public partial class RemoteNpcMagicCheck : Node3D
             $"the link ended at {linkEnd}, not at the second target {pb.Pos}");
         int allEnds = Counter("NpcMagicEndEffects") - end0;
         Check(allEnds == 2, $"the root and link played {allEnds} end effects, not one each");
-        Done($"npc {OwnerNpc} skill {Skill} motion {Motion}: made {made}, end effects {allEnds}, root {start} -> {rootEnd}, link -> {linkEnd}");
+        await Until(() => npcs.StateOf(Owner) != 0x10, 10f);
+        // a second, idle, before the next cast: the body back on its idle sequence (a cast of the same sequence on the frame
+        // after the state left is not what this checks)
+        { ulong idle = Time.GetTicksMsec(); await Until(() => Time.GetTicksMsec() - idle > 1000, 2f); }
+
+        // a packet without bServer: the record keeps the root until the motion's attack point key
+        bool keyed = false; double keyAt = -1, duration = 0;
+        Cast(702);
+        await Frame();
+        ulong cast = Time.GetTicksMsec();
+        var castKeys = typeof(NpcLayer).GetMethod("CastKeys");
+        var args = new object[] { Owner, null, 0.0 };
+        var keys = castKeys != null && (bool)castKeys.Invoke(npcs, args) ? (List<(double time, string text)>)args[1] : null;
+        duration = (double)args[2];
+        if (keys != null)
+            foreach (var (t, text) in keys) if (text == "p0") { keyAt = t; keyed = true; break; }
+        Check(keyed && keyAt < duration, $"the owner's cast sequence has no p0 key before its end {duration:0.00} s ({keys?.Count ?? 0} keys)");
+        Damage(702, false, from);
+        await Frame();
+        var waiting = Magics();
+        Check(waiting.Count == 2 && F<bool>(waiting[0], "Waiting"), $"a packet without bServer made {waiting.Count} magics, the root waiting {(waiting.Count > 0 && F<bool>(waiting[0], "Waiting"))}");
+        double fired = -1;
+        if (waiting.Count > 0)
+        {
+            var r2 = waiting[0];
+            await Until(() => !F<bool>(r2, "Waiting") || !Magics().Contains(r2), 10f);
+            fired = (Time.GetTicksMsec() - cast) / 1000.0;
+            bool inState = npcs.StateOf(Owner) == 0x10;
+            Check(!F<bool>(r2, "Waiting") && inState && System.Math.Abs(fired - keyAt) < 0.25,
+                $"the waiting root started {fired:0.00} s into the cast (state {npcs.StateOf(Owner)}), not at its p0 key {keyAt:0.00} s");
+        }
+        Done($"npc {OwnerNpc} skill {Skill} motion {Motion}: made {made}, end effects {allEnds}, root {start} -> {rootEnd}, link -> {linkEnd}, p0 at {keyAt:0.00} s of {duration:0.00}, fired {fired:0.00} s");
     }
 
     void Done(string head)

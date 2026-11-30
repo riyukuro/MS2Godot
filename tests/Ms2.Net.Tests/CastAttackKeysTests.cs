@@ -1,0 +1,58 @@
+using Ms2.Net.Replay;
+using NUnit.Framework;
+
+namespace Ms2.Net.Tests;
+
+/// <summary>
+/// <see cref="CastAttackKeys"/>: StateSkill::TextKeyEvent fires the current attack at a key equal to its point
+/// (stateskill.cpp:980-988) and FireAttacksAtPoint (:2272-2292) takes the next attacks of the same non-empty point with it.
+/// </summary>
+public class CastAttackKeysTests
+{
+    static List<(float Time, int Attack)> Run(IReadOnlyList<(double, string)> keys, string[] points, double duration = 10)
+    {
+        var into = new List<(float, int)>();
+        CastAttackKeys.Schedule(keys, points, duration, into);
+        return into;
+    }
+
+    [Test]
+    public void EachAttackFiresAtItsPointsKeyInTurn()
+    {
+        var keys = new List<(double, string)> { (0, "start"), (0.4, "Hit_01"), (0.9, "Hit_02"), (1.5, "end") };
+        Assert.That(Run(keys, new[] { "Hit_01", "Hit_02" }), Is.EqualTo(new List<(float, int)> { (0.4f, 0), (0.9f, 1) }));
+    }
+
+    [Test]
+    public void AttacksOfOnePointFireTogether()
+    {
+        var keys = new List<(double, string)> { (0.3, "Hit_01"), (0.8, "Hit_02") };
+        Assert.That(Run(keys, new[] { "Hit_01", "Hit_01", "Hit_02" }),
+            Is.EqualTo(new List<(float, int)> { (0.3f, 0), (0.3f, 1), (0.8f, 2) }));
+    }
+
+    [Test]
+    public void AKeyOfALaterAttackDoesNotFireItBeforeTheCurrentOne()
+    {
+        // m_nAttack stays at 0 until its own point's key: the earlier Hit_02 is not the current attack's
+        var keys = new List<(double, string)> { (0.2, "Hit_02"), (0.5, "Hit_01"), (0.7, "Hit_02") };
+        Assert.That(Run(keys, new[] { "Hit_01", "Hit_02" }), Is.EqualTo(new List<(float, int)> { (0.5f, 0), (0.7f, 1) }));
+    }
+
+    [Test]
+    public void AnEmptyPointOrAMissingKeyStopsTheRest()
+    {
+        var keys = new List<(double, string)> { (0.2, "Hit_01"), (0.5, "Hit_02") };
+        Assert.That(Run(keys, new[] { "", "Hit_01" }), Is.Empty, "FireCurrentAttack returns for an empty point");
+        Assert.That(Run(keys, new[] { "Hit_09", "Hit_01" }), Is.Empty, "no key of the current point");
+    }
+
+    [Test]
+    public void KeysPastTheDurationAndUnsortedKeys()
+    {
+        var keys = new List<(double, string)> { (0.9, "Hit_02"), (0.4, "Hit_01") };
+        Assert.That(Run(keys, new[] { "Hit_01", "Hit_02" }), Is.EqualTo(new List<(float, int)> { (0.4f, 0), (0.9f, 1) }));
+        Assert.That(Run(keys, new[] { "Hit_01", "Hit_02" }, 0.5), Is.EqualTo(new List<(float, int)> { (0.4f, 0) }),
+            "a CLAMP sequence throws no key past its duration");
+    }
+}

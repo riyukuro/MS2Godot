@@ -135,7 +135,8 @@ public sealed partial class RemoteLayer
                 // the npc) and the skill state the force zones read
                 npcMagics.BeginCast(actorId, castUid, motionIndex);
                 if (npcs.BeginCast(actorId, castUid, motionIndex, motionIndex + 1 >= skillMotions.MotionCount(skillId, level), motion, anim, rotZ))
-                    NpcSkillEntered(actorId, n.root, kind, skillMotions.NotKeepEffect(skillId), EffectsOf(motion), anim != null);
+                    NpcSkillEntered(actorId, n.root, kind, skillMotions.NotKeepEffect(skillId), EffectsOf(motion), anim != null,
+                        motion.AttackPoints);
             }
             else if (!string.IsNullOrEmpty(motion.MotionEffect))
                 ReleaseKeptEffect(SpawnKeptEffect(motion.MotionEffect, n.root, kind));   // :1829-1838
@@ -206,6 +207,10 @@ public sealed partial class RemoteLayer
         public bool NotKeepEffect;
         public Node3D Root;
         public int Kind;
+        // the cast sequence's attack fire times (CastAttackKeys) from FireFrom (Time.GetTicksMsec), the next one to fire
+        public readonly List<(float Time, int Attack)> Fire = new();
+        public int FireNext;
+        public ulong FireFrom;
     }
     readonly Dictionary<int, NpcSkillEffects> npcSkillEffects = new();
     Action<int> stopKept, releaseKept;
@@ -218,16 +223,22 @@ public sealed partial class RemoteLayer
     /// (<see cref="EndNpcSkill"/>, the next state 0x10), then AnimActivated (stateskill.cpp:750-761) keeps the motion
     /// effect on the npc once the sequence plays (<paramref name="activated"/>: the body has it). Object kind
     /// <paramref name="kind"/>: 5, or 6 for a boss (CNpc::vfunc_58).
-    /// The entry's record is the one its magics join (<see cref="Ms2.Ui.Hud.RemoteTagMagics.SkillEntered"/>).
-    /// STILL-OPEN: the sequence's attack point keys (FireAttacksAtPoint) are not followed, so a record's waiting magics start
-    /// at the state's exit (<see cref="EndNpcSkill"/>).
+    /// The entry's record is the one its magics join (<see cref="Ms2.Ui.Hud.RemoteTagMagics.SkillEntered"/>), and the played
+    /// sequence's text keys at the motion's attack <paramref name="points"/> fire its attacks (<see cref="CastAttackKeys"/>,
+    /// FireAttacksAtPoint, <see cref="TickNpcSkillEffects"/>); a sequence the body lacks throws no key, so its attacks wait
+    /// for the state's exit as in the client.
     /// </summary>
-    void NpcSkillEntered(int id, Node3D root, int kind, bool notKeepEffect, SkillTagEffects.MotionEffects fx, bool activated)
+    void NpcSkillEntered(int id, Node3D root, int kind, bool notKeepEffect, SkillTagEffects.MotionEffects fx, bool activated,
+        IReadOnlyList<string> points)
     {
         if (npcSkillEffects.TryGetValue(id, out var e)) EndNpcSkill(id, e, 0x10);
         else npcSkillEffects[id] = e = new NpcSkillEffects();
         npcMagics.SkillEntered(id);
         e.Fx = fx; e.NotKeepEffect = notKeepEffect; e.Root = root; e.Kind = kind;
+        e.FireNext = 0;
+        e.FireFrom = Time.GetTicksMsec();
+        if (activated && npcs.CastKeys(id, out var keys, out double duration)) CastAttackKeys.Schedule(keys, points, duration, e.Fire);
+        else e.Fire.Clear();
         if (activated && !string.IsNullOrEmpty(fx.Motion))
             e.Ids.Motion = SpawnKeptEffect(fx.Motion, root, kind);
     }
@@ -256,15 +267,24 @@ public sealed partial class RemoteLayer
         insertNpcRoot = null;
     }
 
-    /// <summary>Each frame: an npc whose skill state was left (another state, or the npc gone) ends the state's effects
-    /// (<see cref="EndNpcSkill"/>). No allocation.</summary>
+    /// <summary>Each frame: an npc still in its skill state fires the attacks whose keys its sequence passed
+    /// (FireAttacksAtPoint, stateskill.cpp:987, at the frame's time: <see cref="Ms2.Ui.Hud.RemoteTagMagics.AttackFired"/>, FUN_1417ecce0
+    /// for an owner other than MyPC); one whose skill state was left (another state, or the npc gone) ends the state's
+    /// effects (<see cref="EndNpcSkill"/>). No allocation.
+    /// STILL-OPEN: the sequence's speed is 1 (the npc's cast plays at 1, <see cref="NpcLayer.PlaySequence"/>).</summary>
     void TickNpcSkillEffects()
     {
         if (npcSkillEffects.Count == 0) return;
+        ulong now = Time.GetTicksMsec();
         foreach (var (id, e) in npcSkillEffects)
         {
             byte state = npcs.StateOf(id);
-            if (state == 0x10) continue;
+            if (state == 0x10)
+            {
+                while (e.FireNext < e.Fire.Count && now >= e.FireFrom + (ulong)(e.Fire[e.FireNext].Time * 1000f))
+                    npcMagics.AttackFired(id, e.Fire[e.FireNext++].Attack, (int)now);
+                continue;
+            }
             EndNpcSkill(id, e, state);
             npcSkillEffects.Remove(id);
         }
