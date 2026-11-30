@@ -845,7 +845,7 @@ public sealed partial class NpcTalk : Node
                     liveTalking = npc;
                     live.TalkNpcId = o.ObjectId;
                     live.HoldNpcForTalk(o.ObjectId);
-                    rangeWindowAt = Time.GetTicksMsec(); rangeFloor = 0;
+                    rangeWindow.Begin((long)Time.GetTicksMsec(), ToNumerics(player?.GlobalPosition ?? default));
                     if (script == null || page >= script.Contents.Count)
                     {
                         // FUN_141b1ff80 (uitalkcinematic.cpp:1456-1477) without a script opens the npc's talk ui
@@ -1105,14 +1105,14 @@ public sealed partial class NpcTalk : Node
     /// server's talk block (median 0.25 s later): the npc now stands from the key on (<see cref="Ms2.Net.Replay.NpcTalkRange.Step"/>), and the range holds to the distance the stopped npc ended up at (<see cref="Ms2.Net.Replay.NpcTalkRange.Floor"/>).
     /// Live only: the sandbox's npcs never leave.
     /// </summary>
-    ulong rangeWindowAt;     // the tick the open talk started waiting for its npc to stop; 0 once it has
-    float rangeFloor;        // the largest pc-npc distance seen in that window (NpcTalkRange.Floor)
+    readonly Ms2.Net.Replay.NpcTalkRange.StopWindow rangeWindow = new();   // the open talk's floor (NpcTalkRange.Floor), from the npc's own walk only
+    static System.Numerics.Vector3 ToNumerics(Vector3 v) => new(v.X, v.Y, v.Z);
 
     void EndTalkIfNpcGone()
     {
         if (live == null || player == null || withoutNpc) return;   // FUN_141b213c0: no npc to lose (:1614)
         var npc = talking ?? liveTalking;
-        if (npc == null) { rangeWindowAt = 0; rangeFloor = 0; return; }
+        if (npc == null) { rangeWindow.Clear(); return; }
         var now = LiveNpc(npc.ObjectId);
         if (now != null && now != npc)
         {
@@ -1121,12 +1121,8 @@ public sealed partial class NpcTalk : Node
         }
         float limit = constants.Float("TalkableDistance", 400);
         float distance = now != null ? (now.Position - player.GlobalPosition).Length() : 0;
-        if (now != null && rangeWindowAt != 0)
-        {
-            // the npc may still be walking to the server's talk block (a walk block before it does not stop it): its walk is not the pc leaving (NpcTalkRange.Floor)
-            rangeFloor = Ms2.Net.Replay.NpcTalkRange.Floor(rangeFloor, distance);
-            if (Time.GetTicksMsec() - rangeWindowAt >= Ms2.Net.Replay.NpcTalkRange.StopWindowMs) rangeWindowAt = 0;
-        }
+        // the npc may still be walking to the server's talk block (a walk block before it does not stop it): its walk is not the pc leaving (NpcTalkRange.Floor)
+        float rangeFloor = now != null ? rangeWindow.Observe((long)Time.GetTicksMsec(), ToNumerics(now.Position)) : rangeWindow.Floor;
         bool inRange = now != null && Ms2.Net.Replay.NpcTalkRange.InRange(now.Row.HasTag("26"), distance, limit, now.Row.CapsuleRadius, rangeFloor);
         bool restricted = inRange && Ms2.Ui.Guide.GuideManager.Current?.IsRestricted(Ms2.Ui.Guide.GuideLimit.ActionTalk) == true;
         if (inRange && !restricted) return;

@@ -29,6 +29,35 @@ public static class NpcTalkRange
     public static float Floor(float floor, float distance) => System.Math.Max(floor, distance);
 
     /// <summary>
+    /// The stop window of one open talk: from the open, for <see cref="StopWindowMs"/>, the floor grows with the npc's distance
+    /// from where the pc stood at the open, so only the npc's own walk raises it; the pc moving (a push, a pull, a mount) in the
+    /// window is measured against the floor like any time later.
+    /// </summary>
+    public sealed class StopWindow
+    {
+        long startMs = -1;
+        Vector3 pcAtOpen;
+
+        /// <summary>The range's floor so far (0 before a talk opened).</summary>
+        public float Floor { get; private set; }
+
+        /// <summary>The talk opened at <paramref name="nowMs"/> with the pc at <paramref name="pc"/>.</summary>
+        public void Begin(long nowMs, Vector3 pc) { startMs = nowMs; pcAtOpen = pc; Floor = 0; }
+
+        /// <summary>No talk: no floor.</summary>
+        public void Clear() { startMs = -1; Floor = 0; }
+
+        /// <summary>One frame of the talk with the npc drawn at <paramref name="npc"/>; returns the floor to pass to <see cref="InRange"/>.</summary>
+        public float Observe(long nowMs, Vector3 npc)
+        {
+            if (startMs < 0) return Floor;
+            Floor = NpcTalkRange.Floor(Floor, Vector3.Distance(npc, pcAtOpen));
+            if (nowMs - startMs >= StopWindowMs) startMs = -1;
+            return Floor;
+        }
+    }
+
+    /// <summary>
     /// The drawn point of a walking npc after <paramref name="dt"/> (CNpc::vfunc_53 @0x1410952f0: position += velocity * time),
     /// with <paramref name="heldForTalk"/>: the npc the own pc has just asked to talk (the key press, until the server's answer and after it) stays where
     /// it is until the next sync block. The exe keeps extrapolating the block's walk until the server's talk block (velocity 0) arrives, a median 0.25 s and

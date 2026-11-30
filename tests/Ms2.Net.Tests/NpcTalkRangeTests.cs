@@ -81,4 +81,34 @@ public class NpcTalkRangeTests
         Assert.That(NpcTalkRange.InRange(false, 170f, Limit, Radius, floor), Is.True);
         Assert.That(NpcTalkRange.InRange(false, 100f, Limit, Radius, 0f), Is.True);            // a talk that stopped in range has no floor above the limit
     }
+
+    [Test]
+    public void TheStopWindowFloorIsTheNpcsOwnWalkAndAPcLeavingInsideTheWindowStillEndsTheTalk()
+    {
+        // the npc walks 200 units a second away from where the pc stood at the open, and is stopped 0.25 s later (164 -> 214)
+        var w = new NpcTalkRange.StopWindow();
+        w.Begin(0, Vector3.Zero);
+        float floor = 0;
+        for (long t = 0; t <= 250; t += 50) floor = w.Observe(t, new Vector3(164 + 200 * t / 1000f, 0, 0));
+        Assert.That(floor, Is.EqualTo(214f).Within(0.01f));
+        Assert.That(NpcTalkRange.InRange(false, 214f, Limit, Radius, floor), Is.True);
+
+        // a second talk: the npc stands at 160, the pc is pushed 300 units back 0.1 s after the open, inside the window
+        w.Begin(1000, Vector3.Zero);
+        var npc = new Vector3(160, 0, 0);
+        var pc = new Vector3(-300, 0, 0);
+        floor = w.Observe(1100, npc);
+        Assert.That(floor, Is.EqualTo(160f));                                                         // the pc's move is not the npc's walk
+        Assert.That(NpcTalkRange.InRange(false, Vector3.Distance(npc, pc), Limit, Radius, floor), Is.False);
+        float d = Vector3.Distance(npc, pc);                                                           // 460: a floor fed the pc-npc distance kept this talk open
+        Assert.That(NpcTalkRange.InRange(false, d, Limit, Radius, NpcTalkRange.Floor(0, d)), Is.True);
+
+        // the window closes after StopWindowMs: the npc moved on later raises the floor no more
+        w.Begin(5000, Vector3.Zero);
+        w.Observe(5000, new Vector3(170, 0, 0));
+        w.Observe(5000 + NpcTalkRange.StopWindowMs, new Vector3(175, 0, 0));
+        Assert.That(w.Observe(7000, new Vector3(900, 0, 0)), Is.EqualTo(175f));
+        w.Clear();
+        Assert.That(w.Floor, Is.EqualTo(0f));
+    }
 }
