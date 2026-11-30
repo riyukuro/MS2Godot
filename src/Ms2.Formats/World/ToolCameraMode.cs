@@ -8,6 +8,10 @@ public struct ToolCameraInput
 {
     public bool W, S, A, D, Shift, LeftButton, RightButton;
     public int MouseX, MouseY, Wheel;
+    /// <summary>CInputKeyHandler::FUN_14116d7a0(0xb) (camera.cpp:1912-1914): the loading screen is up, a text field has the focus or the
+    /// typing game is on (bits 1, 2 and 8 of the mask the other callers pass as 0xf, <c>Ms2.Ui.InputBlock</c>). CameraMgr::FUN_140aea7f0
+    /// then skips vfunc_9, so the move axes stay what the last frame left; vfunc_8 still runs.</summary>
+    public bool InputHeld;
 }
 
 /// <summary>The player model's world bound (NiAVObject::GetWorldBound after UpdateWorldBound): the radius and the centre's height, MS2 z.</summary>
@@ -31,8 +35,10 @@ public readonly record struct ToolCameraBound(float Radius, float CenterZ);
 /// right vector negated, so A moves to the left.</para>
 /// <para>STILL-OPEN: the position limiter of vfunc_3 (:231-250) runs only when the world has field property 0xb (m_90); that property
 /// is not applied here (FieldProperties.Applies) so the eye is never held in. vfunc_9 is skipped when input state 0xb
-/// (FUN_14116d7a0, camera.cpp:1913-1915) is set and the last move axes then stay; the state's meaning is not recovered, so the move
-/// axes are always read. The owner's zoom flag (FUN_140af8140, property 0x2310d55e, a trigger camera setting) would turn W and S
+/// (FUN_14116d7a0(0xb), camera.cpp:1912-1915) is set: the mask is InputBlock's bits 1, 2 and 8 (loading screen, text field focus, typing
+/// game), <see cref="ToolCameraInput.InputHeld"/>, and the last move axes then stay. vfunc_8's Shift read (:139, IsKeyDown(0x2a, false, 0))
+/// is not behind that mask in the client, so Shift is read as pressed; the mouse delta the skipped vfunc_9 would also keep
+/// (CameraMgr::FUN_140a38d90) is zero here, as a Godot text box keeps its focus after a click in the world. The owner's zoom flag (FUN_140af8140, property 0x2310d55e, a trigger camera setting) would turn W and S
 /// into a zoom factor change; it is never set here.</para>
 /// </summary>
 public sealed class ToolCameraMode
@@ -100,17 +106,21 @@ public sealed class ToolCameraMode
     /// </summary>
     public void Update(float dt, Vector3 target, ToolCameraBound? bound, in ToolCameraInput input)
     {
-        var move = Vector2.Zero;
-        if (input.W) move.X = 1f;
-        else if (input.S) move.X = -1f;
-        if (input.A) move.Y = 1f;
-        else if (input.D) move.Y = -1f;
-        if (move.X == 0f)                                          // IsNearlyEqual(m_78.x, 0)
+        if (!input.InputHeld)                                      // camera.cpp:1912-1915: held input skips vfunc_9 and keeps m_78
         {
-            if (input.Wheel > 0) move.X = WheelAxis;
-            else if (input.Wheel < 0) move.X = -WheelAxis;
+            var keys = Vector2.Zero;
+            if (input.W) keys.X = 1f;
+            else if (input.S) keys.X = -1f;
+            if (input.A) keys.Y = 1f;
+            else if (input.D) keys.Y = -1f;
+            if (keys.X == 0f)                                      // IsNearlyEqual(m_78.x, 0)
+            {
+                if (input.Wheel > 0) keys.X = WheelAxis;
+                else if (input.Wheel < 0) keys.X = -WheelAxis;
+            }
+            Move = keys;
         }
-        Move = move;
+        var move = Move;
         if (FramePending) Frame(target, FrameN, bound);            // :133-135
         float dx = input.MouseX, dy = input.MouseY;
         if (input.LeftButton && input.RightButton)

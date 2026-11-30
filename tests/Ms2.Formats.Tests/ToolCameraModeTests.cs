@@ -175,4 +175,21 @@ public class ToolCameraModeTests
         Run();
         Assert.That(Alloc.Least(Run), Is.EqualTo(0));
     }
+
+    [Test]
+    public void HeldInputSkipsTheKeyReadAndKeepsTheLastMoveAxes()
+    {
+        // camera.cpp:1912-1915: with the text field focus (mask 0xb) vfunc_9 does not run, m_78 stays and vfunc_8 still moves
+        var m = Framed();
+        m.Update(0.1f, Target, null, new ToolCameraInput { W = true });
+        Assert.That(m.Move, Is.EqualTo(new Vector2(1f, 0f)));
+        var before = m.Position;
+        m.Update(0.1f, Target, null, new ToolCameraInput { A = true, InputHeld = true });
+        Assert.That(m.Move, Is.EqualTo(new Vector2(1f, 0f)), "a key typed in the box is not read, the held W stays");
+        Assert.That(Vector3.Distance(m.Position, before), Is.GreaterThan(50f), "vfunc_8 moves by the kept axes");
+        m.Update(0.1f, Target, null, new ToolCameraInput { Wheel = 1, InputHeld = true });
+        Assert.That(m.Move, Is.EqualTo(new Vector2(1f, 0f)), "the wheel is not read either");
+        m.Update(0.1f, Target, null, new ToolCameraInput());
+        Assert.That(m.Move, Is.EqualTo(Vector2.Zero), "the next free frame reads the keys again");
+    }
 }
