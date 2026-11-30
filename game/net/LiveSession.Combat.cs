@@ -902,6 +902,40 @@ public partial class LiveSession
                 Shot("guidecamera_after.png");
                 continue;
             }
+            if (step == "cineskip")      // the cinematic sub scene entered with a skip question (SetSkip kind 2 with a message), as a server's Cinematic packets do: Esc asks, the question is drawn over the sub scene, a no closes it, a yes skips
+            {
+                var cine = live.Cinematic;
+                var viewLayers = Ms2Godot.Ui.MovieLayerHost.Layers;
+                cine.Apply(new Ms2.Net.Packets.CinematicPacket.KeyMode(true));
+                cine.Apply(new Ms2.Net.Packets.CinematicPacket.SetSkip(2, System.Environment.GetEnvironmentVariable("MS2_LIVE_SKIP_MSG") ?? "1"));
+                await frames(60);
+                Check($"{step}: the sub scene is up with a skip question to ask (key mode {cine.KeyMode}, skip state {cine.SkipState})", cine.KeyMode && cine.SkipState == 2);
+                Check($"{step}: the box's own layer is hidden in the sub scene", !viewLayers.IsVisible(Ms2.Ui.CommonDepth.Dialog));
+                Shot("cineskip_view.png");
+                hud.Escape();
+                await until(() => hud.ShownBoxScripted() != null, 60 * 3);
+                await frames(30);
+                var skip = hud.ShownBoxScripted();
+                GD.Print($"live: combat {step}: the question \"{skip?.Msg}\" drawn {Ms2Godot.Ui.MessageBoxLayer.Instance?.Drawn}");
+                Check($"{step}: Esc asked the skip question", skip != null);
+                Check($"{step}: the question is drawn over the sub scene", Ms2Godot.Ui.MessageBoxLayer.Instance?.Drawn == true);
+                Shot("cineskip_question.png");
+                hud.BagBoxAnswerScripted(skip, 1, skip?.Extra ?? "");      // no
+                await frames(30);
+                Check($"{step}: a no closed the question and skipped nothing (key mode {cine.KeyMode})", hud.ShownBoxScripted() == null && cine.KeyMode);
+                hud.Escape();
+                await until(() => hud.ShownBoxScripted() != null, 60 * 3);
+                await frames(30);
+                skip = hud.ShownBoxScripted();
+                Check($"{step}: asked again, drawn again", skip != null && Ms2Godot.Ui.MessageBoxLayer.Instance?.Drawn == true);
+                hud.BagBoxAnswerScripted(skip, 0, skip?.Extra ?? "");      // yes
+                await frames(60);
+                Check($"{step}: a yes closed the question", hud.ShownBoxScripted() == null);
+                if (cine.KeyMode) cine.Apply(new Ms2.Net.Packets.CinematicPacket.KeyMode(false));
+                await frames(60);
+                Shot("cineskip_after.png");
+                continue;
+            }
             if (step.StartsWith("dialogclosed:"))      // dialogclosed:<interact id>: the UI object's dialog let go (the walk took the pc away, or it was closed)
             {
                 int id = int.Parse(step[13..]);
