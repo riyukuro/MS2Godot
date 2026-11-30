@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Ms2Godot.Movement;
 using Act = Ms2Godot.Movement.ActionAnims.Act;
@@ -36,8 +37,8 @@ public partial class Player
     /// field camera keeps following the player's position (Field.UpdateCamera) with the body hidden, and zoom and rotation
     /// stay live.
     /// Both cases turn the shadow off (vfunc_31(false)); leaving StateDead turns it on (StateDead::vfunc_5, statedead.cpp:182).
-    /// STILL-OPEN: vfunc_23's tails and random target effect are not hidden. The live session (LiveSession.OwnDeathState) raises the guide trigger for a revival-blocked death and plays the MyPC death effect
-    /// (dead_Start_MyPC, or dead_Start_MyPC_PvP in place), not attached to the body and not removed early.
+    /// STILL-OPEN: vfunc_23's tails and random target effect are not hidden. The live session (LiveSession.OwnDeathState) raises the guide trigger for a revival-blocked death and plays the MyPC death effect:
+    /// dead_Start_MyPC once at the body's place, dead_Start_MyPC_PvP (in place) kept on the body until <see cref="DeadExit"/>.
     /// </summary>
     public void EnterDead(bool reviveInPlace, int reviveAnim)
     {
@@ -52,6 +53,10 @@ public partial class Player
         FieldShadows.SetShadowEnabled(this, false);
         if (deadSequence != null && Anim != null && Anim.HasAnimation(deadSequence)) PlaySequence(deadSequence, 1f, true);
     }
+
+    /// <summary>StateDead::vfunc_5 (@0x1417c29b0, statedead.cpp:179-185) ran: the state was left for any other. The own death
+    /// effect kept in m_nEffect is stopped there (the live session's handler).</summary>
+    public event Action DeadExit;
 
     /// <summary>
     /// OnRevival's vfunc_59(0x18) (scenestategame.cpp:7400) -> StateRevival: vfunc_4 plays REVIVAL (0x33); the sequence's end

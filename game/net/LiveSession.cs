@@ -99,8 +99,9 @@ public partial class LiveSession : Node
         bool entering = player.State != Player.MoveState.Dead;
         player.EnterDead(inPlace, anim);
         // the MyPC block (statedead.cpp:155-167): the revive in place plays dead_Start_MyPC_PvP (CommonResource +0x278,
-        // kept in m_nEffect), the normal death dead_Start_MyPC (+0x280)
-        if (entering) PlayOwnCommonEffect(inPlace ? DeathEffectInPlaceKey : DeathEffectKey);
+        // kept in m_nEffect and stopped by StateDead::vfunc_5, see StopDeathEffect), the normal death dead_Start_MyPC (+0x280),
+        // inserted once (no id kept)
+        if (entering) { if (inPlace) StartDeathEffect(); else PlayOwnCommonEffect(DeathEffectKey); }
         // the same block's last step (statedead.cpp:171-172): guide trigger 8 (DarkTombStone) when the revival is blocked
         if (entering) guide?.OnOwnDeathEntered(OwnRevivalBlocked);
         // StateDead::vfunc_4's normal branch (statedead.cpp:143-145): PC::FUN_14165cac0 builds the tomb on entering
@@ -110,6 +111,38 @@ public partial class LiveSession : Node
             var body = player;
             Tomb = Movement.PlayerTombstone.Build(triggerField, triggerField.Packs, fieldBuilder, body,
                 () => body.State == Player.MoveState.Dead, OwnRevivalBlocked);
+        }
+    }
+    /// <summary>StateDead's kept revive-in-place effect (m_nEffect, statedead.cpp:155-160) and the layer it is of.</summary>
+    readonly Ms2.Ui.KeptEffectHandle deathEffect = new();
+    /// <summary>The kept death effect's id, 0 for none (for the live checks).</summary>
+    internal int DeathEffectId => deathEffect.Id;
+    /// <summary>The kept death effects stopped by the state's exit (for the live checks).</summary>
+    internal int DeathEffectsStopped;
+
+    /// <summary>StateDead::vfunc_4's revive branch (statedead.cpp:155-160): dead_Start_MyPC_PvP started at the own pc (SetActor,
+    /// kind 1) and kept as m_nEffect.</summary>
+    void StartDeathEffect()
+    {
+        if (player == null || !IsInstanceValid(player) || player.Visual == null) return;
+        string path;
+        try { path = Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).CommonResource(DeathEffectInPlaceKey); }
+        catch (Exception ex) { GD.PushWarning($"common effect {DeathEffectInPlaceKey}: {ex.Message}"); return; }
+        if (string.IsNullOrEmpty(path)) return;
+        OwnEffectsPlayed?.Invoke(path);
+        deathEffect.Start(SpawnKeptEffect(path, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc), remote?.KeptEffectScope);
+        if (LiveCheck) GD.Print($"live: death effect {path}{(deathEffect.Id == 0 ? " did not spawn" : $" kept {deathEffect.Id}")}");
+    }
+
+    /// <summary>StateDead::vfunc_5 (@0x1417c29b0, statedead.cpp:179-181): the kept effect stopped, when it is of the field it was
+    /// started in (a field move has dropped it already).</summary>
+    void StopDeathEffect()
+    {
+        int id = deathEffect.Id;
+        if (deathEffect.Stop(remote?.KeptEffectScope, StopKeptEffect))
+        {
+            DeathEffectsStopped++;
+            if (LiveCheck) GD.Print($"live: death effect {id} stopped");
         }
     }
     /// <summary>CommonResource keys of StateDead's own effects (+0x278 m_strDeadStartMyPCPvP, +0x280 m_strDeadStartMyPC) and of
@@ -2487,6 +2520,7 @@ public partial class LiveSession : Node
         player.SwimTubes.Scope = OwnSwimEffectScope;
         player.SwimDashEffectStart += StartSwimDashEffect;   // the body's own StateSwimDash (Player.StartSwimDash)
         player.SwimDashEffectStop += StopSwimDashEffect;
+        player.DeadExit += StopDeathEffect;     // StateDead::vfunc_5 (statedead.cpp:179-181)
         ownStateExit.SequenceLength ??= OwnSequenceSeconds;
         ownStateExit.SequenceCycle ??= n => player != null && IsInstanceValid(player) ? player.SequenceCycle(n) : default;
         ownStateExit.ActionLength ??= n => player != null && IsInstanceValid(player) ? player.ActionSeconds(n) : null;

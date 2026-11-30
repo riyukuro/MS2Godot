@@ -29,6 +29,8 @@ public class EffectCasterKindSiteTests
             "1: an emotion's effect on the own pc, kept until the next face play clears it (FUN_1411a49c0 with the pc as the actor, object kind 1)"),
         new("ui/HudScene.Cast.cs", "if (!r.Level.HasSequenceName) live.ReleaseKeptEffect(live.SpawnKeptEffect(fx, me.Visual,", "CasterMyPc",
             "1: the own motion effect of a level without a sequence, inserted on the PC (PlayCastStartEffect, stateskill.cpp:1834)"),
+        new("net/LiveSession.cs", "deathEffect.Start(SpawnKeptEffect(path, player.Visual,", "CasterMyPc",
+            "1: StateDead's revive-in-place effect started at the own PC (SetActor) and kept as m_nEffect (statedead.cpp:155-160)"),
         new("net/LiveSession.SwimDash.cs", "swimDashEffect = SpawnKeptEffect(name, player.Visual,", "CasterMyPc",
             "1: StateSwimDash's dash effect started at the own PC (SetActor) and kept as m_nEffect (FUN_1417fbec0, stateswimdash.cpp:221-233)"),
         new("net/LiveSession.SwimDash.cs", "int id = SpawnKeptEffect(name, player.Visual,", "CasterMyPc",

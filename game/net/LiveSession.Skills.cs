@@ -165,8 +165,8 @@ public partial class LiveSession
     /// <summary>
     /// A CommonResource effect on the own PC (CEffectService::InsertEffect with the actor set and kind 1, the own PC):
     /// <paramref name="key"/> is the commonResource.xml key. Played once at the body's place and facing.
-    /// STILL-OPEN: the effect is not attached to the actor (it stays where it started) and a kept one
-    /// (StateDead's m_nEffect) is not removed early by its owner.
+    /// STILL-OPEN: the effect is not attached to the actor (it stays where it started). StateDead's kept one (m_nEffect) is
+    /// <see cref="StartDeathEffect"/>.
     /// </summary>
     void PlayOwnCommonEffect(string key)
     {
