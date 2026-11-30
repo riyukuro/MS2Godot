@@ -47,6 +47,25 @@ public class PcHpBarRulesTests
     }
 
     [Test]
+    public void ACulledOrBuffHiddenActorsBarHidesInTheBase()
+    {
+        // UIHudEntity::Entity::vfunc_8 (uihudentity.cpp:185-213): the distance, then the culled flag a hide reason sets
+        // (a band or bush hide), then the buff list's IsHidden
+        Assert.That(PcHpBarRules.BaseHidden(far: false, culled: false, buffHidden: false), Is.False);
+        Assert.That(PcHpBarRules.BaseHidden(far: true, culled: false, buffHidden: false), Is.True);
+        Assert.That(PcHpBarRules.BaseHidden(far: false, culled: true, buffHidden: false), Is.True, "hidden by a hide reason");
+        Assert.That(PcHpBarRules.BaseHidden(far: false, culled: false, buffHidden: true), Is.True, "hidden by its buffs");
+        Assert.That(PcHpBarRules.Hidden(false, false, false, false, false, false, far: false, culled: true), Is.True,
+            "a PC at full HP and out of battle falls through to the base");
+        Assert.That(PcHpBarRules.Hidden(false, buffHidden: true, false, false, false, false, far: false), Is.True,
+            "a friendly PC hidden by its buffs, out of battle and at full HP");
+        Assert.That(PcHpBarRules.Hidden(false, false, false, false, inBattle: true, false, far: false, culled: true), Is.False,
+            "the PC branch shows a PC in battle before the base");
+        Assert.That(PcHpBarRules.Hidden(false, false, false, hasPoint: true, false, false, far: false, culled: true), Is.False,
+            "a PC with a point shows before the base");
+    }
+
+    [Test]
     public void ThePointPicksTheFrameAndTheRelationTheGauge()
     {
         Assert.That((PcHpBarRules.Rank(true), PcHpBarRules.Rank(false)), Is.EqualTo((100, 1)));

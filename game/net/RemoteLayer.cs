@@ -523,6 +523,9 @@ public sealed partial class RemoteLayer : Node3D
             Hostile = PcHostileToOwn,
             HasPvpPoint = id => users.TryGetValue(id, out var u) && u.Pvp.HasPoint,
             BuffHidden = id => users.TryGetValue(id, out var u) && (u.Buffs?.IsHidden ?? false),
+            Culled = id => users.TryGetValue(id, out var u) && u.Pc is { BarCulled: true },
+            NpcCulled = npcs.IsHidden,
+            NpcBuffHidden = id => npcBuffs.TryGetValue(id, out var b) && b.IsHidden,
         });
         npcs.Bars = bars;
         // UIBuffBalloon (0x4ea4): each actor's balloon, asked for by its buff list (PC::vfunc_84, CNpc::vfunc_84)

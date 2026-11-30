@@ -27,16 +27,25 @@ public static class PcHpBarRules
     /// UIHpBar::Entity::vfunc_8's PC branch (uihpbar.cpp:184-228) once the gate, the shown flag (m_b8) and the death let the
     /// bar through: true hides it. A hostile PC hidden by its buffs (PCBase::FUN_141674bc0, the buff list's IsHidden) hides;
     /// a ride with nameTagHide hides; a PC with a point shows unless hidden by its buffs; then the battle stance or hp below
-    /// max shows; the rest goes to the base's distance test (<paramref name="far"/>, Entity::vfunc_8's m_54).
+    /// max shows; the rest goes to the base (<see cref="BaseHidden"/>).
     /// </summary>
-    public static bool Hidden(bool hostile, bool buffHidden, bool rideHidesTag, bool hasPoint, bool inBattle, bool hurt, bool far)
+    public static bool Hidden(bool hostile, bool buffHidden, bool rideHidesTag, bool hasPoint, bool inBattle, bool hurt, bool far,
+        bool culled = false)
     {
         if (hostile && buffHidden) return true;
         if (rideHidesTag) return true;
         if (hasPoint) return buffHidden;
         if (inBattle || hurt) return false;
-        return far;
+        return BaseHidden(far, culled, buffHidden);
     }
+
+    /// <summary>
+    /// UIHudEntity::Entity::vfunc_8 with n 0 (uihudentity.cpp:185-213), which a PC's and an npc's head bar reach when their
+    /// own branch has not decided: true hides. Past the distance (m_54); culled (GameObject::FUN_14123c660, the m_unk_b0
+    /// PCBase::ApplyHideReasons sets through vfunc_23 while any hide reason is, pcbase.cpp:1188-1203); hidden by its buffs
+    /// (PCBase::FUN_141674bc0). STILL-OPEN: the m_50 override and the state 0x3f test before them are not ported.
+    /// </summary>
+    public static bool BaseHidden(bool far, bool culled, bool buffHidden) => far || culled || buffHidden;
 
     /// <summary>FUN_141992680: the frame the bar opens at (vfunc_5 and the ctor only, so a change waits for the next open).</summary>
     public static int Rank(bool hasPoint) => hasPoint ? PvpRank : 1;

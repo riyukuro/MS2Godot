@@ -59,6 +59,13 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
     public Func<int, bool> HasPvpPoint;
     /// <summary>PCBase::FUN_141674bc0 (the buff list's IsHidden) of a player of an object id; not hidden when null.</summary>
     public Func<int, bool> BuffHidden;
+    /// <summary>GameObject::FUN_14123c660 (culled by a hide reason) as UIHudEntity::Entity::vfunc_8 reads it, of a player
+    /// of an object id (<see cref="RemotePc.BarCulled"/>); not culled when null.</summary>
+    public Func<int, bool> Culled;
+    /// <summary>The same for an npc of an object id: culled while it has any hide reason; not culled when null.</summary>
+    public Func<int, bool> NpcCulled;
+    /// <summary>The buff list's IsHidden of an npc of an object id; not hidden when null.</summary>
+    public Func<int, bool> NpcBuffHidden;
 
     public LiveHpBars(Ms2.Formats.Pack.PackSet packs)
     {
@@ -188,9 +195,13 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
                     p = s;
                 }
             }
-            e.Npc?.Update(p, far);
+            if (e.Npc != null)
+            {
+                int id = e.Npc.Npc.ObjectId;
+                e.Npc.Update(p, far, NpcCulled != null && NpcCulled(id), NpcBuffHidden != null && NpcBuffHidden(id));
+            }
             e.Pc?.Update(p, far, hostile, e.Pc != null && HasPvpPoint != null && HasPvpPoint(e.ObjectId),
-                e.Pc != null && BuffHidden != null && BuffHidden(e.ObjectId));
+                e.Pc != null && BuffHidden != null && BuffHidden(e.ObjectId), e.Pc != null && Culled != null && Culled(e.ObjectId));
         }
         if (gone != null) foreach (var r in gone) Remove(r);
     }
@@ -268,10 +279,11 @@ public sealed class PcHpBar
     /// <summary>One frame (UIHudEntity::vfunc_15): an inactive entity is skipped, vfunc_8 decides
     /// (<see cref="Ms2.Ui.Hud.PcHpBarRules.Hidden"/>: a PC in battle, with hp != max or with a PvP point shows before the
     /// base's distance check m_54), vfunc_6 places at the screen point, vfunc_7 hides without one.</summary>
-    public void Update(Vector2? screen, bool far = false, bool hostile = false, bool hasPoint = false, bool buffHidden = false)
+    public void Update(Vector2? screen, bool far = false, bool hostile = false, bool hasPoint = false, bool buffHidden = false,
+        bool culled = false)
     {
         if (!Active) return;
-        if (Hidden || Ms2.Ui.Hud.PcHpBarRules.Hidden(hostile, buffHidden, false, hasPoint, InBattle, cur != max, far)) { clip.Hide(); return; }
+        if (Hidden || Ms2.Ui.Hud.PcHpBarRules.Hidden(hostile, buffHidden, false, hasPoint, InBattle, cur != max, far, culled)) { clip.Hide(); return; }
         if (screen == null) { clip.Hide(); return; }
         if (clip.NeedsOpen) Rank = Ms2.Ui.Hud.PcHpBarRules.Rank(hasPoint);
         Friendly = Ms2.Ui.Hud.PcHpBarRules.Friendly(false, hostile);

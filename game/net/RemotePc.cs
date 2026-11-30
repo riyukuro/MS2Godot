@@ -555,6 +555,10 @@ public sealed partial class RemotePc : IRemotePc
     public bool IsHidden => hideReasons != 0;
     /// <summary>PCBase::FUN_14166cb00: the hide reason's bit is set.</summary>
     public bool HasHideReason(int reason) => (hideReasons & (1 << reason)) != 0;
+    /// <summary>GameObject::FUN_14123c660 as UIHudEntity::Entity::vfunc_8 reads it for the head bar (uihudentity.cpp:200-209):
+    /// culled while any hide reason is set; a rider counts as culled only when its ridee is too, which PCBase::vfunc_23 passes
+    /// on (pcbase.cpp:1052-1057) and ApplyHideReasons shows again when reason 2 is the only one (:1193-1196).</summary>
+    public bool BarCulled => hideReasons != 0 && !(Ridee != null && hideReasons == 1 << HideReasonRide);
 
     /// <summary>PCBase::AddHideReason (@0x14166ca20) / RemoveHideReason (@0x14166ca80): nothing when the bit already has that
     /// value, else ApplyHideReasons (@0x14166cb30): vfunc_23(1) while any reason is set, vfunc_23(0) when none is. Its
