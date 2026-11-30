@@ -165,7 +165,7 @@ public class ScreenMaskSweepTests
             foreach (var a in doc.Descendants("action"))
             {
                 var name = (string)a.Attribute("name") ?? "";
-                if (name.Equals("SetCinematicUi", StringComparison.Ordinal) || name == "연출UI를설정한다")
+                if (name.Equals("SetCinematicUi", StringComparison.Ordinal) || name == "\uC5F0\uCD9CUI\uB97C\uC124\uC815\uD55C\uB2E4")
                 {
                     var arg = (string)a.Attribute("arg1") ?? "?";
                     ui[arg] = ui.GetValueOrDefault(arg) + 1;
