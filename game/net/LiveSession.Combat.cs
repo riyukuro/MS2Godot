@@ -2205,7 +2205,7 @@ public partial class LiveSession
                 await until(() => live.BuffStunsEntered > stuns0, 60 * 3);
                 int h2 = live.HitsSent;
                 bool stunned = live.OwnBuffList?.IsStunned ?? false;
-                await frames(60);
+                await frames(270);      // past the skill's cooldown, inside the stun
                 int d3 = live.DamagesSent;
                 bool again = hud.CastSkillScripted(sid);
                 await frames(120);
