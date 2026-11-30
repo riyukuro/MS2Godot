@@ -48,6 +48,12 @@ public sealed class CharacterCreateController : UiController
 
     /// <summary>The actor's look changed: draw it again.</summary>
     public event Action LookChanged;
+    /// <summary>
+    /// A new preview character stands in the field (OnRandom and OnChangeGender spawn a new MyPC: FUN_14174ec40 /
+    /// FUN_14174ee00, scenestatemulti.cpp:563-612), raised just before <see cref="LookChanged"/>. A change of one item or colour
+    /// keeps the character, and the way it was turned.
+    /// </summary>
+    public event Action ActorReplaced;
     /// <summary>OnCreate: the name box (FUN_140d73e40(10, 1), input up to 12 characters); its OK goes to <see cref="SubmitName"/>.</summary>
     public event Action NameAsked;
     /// <summary>UIMessageBox::UpdateErrorMessage on the open name box.</summary>
@@ -203,6 +209,7 @@ public sealed class CharacterCreateController : UiController
     /// </summary>
     void ActorChanged()
     {
+        ActorReplaced?.Invoke();
         LookChanged?.Invoke();
         if (Host.Entity == null) return;
         customize = true;

@@ -307,6 +307,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
             Common = new GameStrings(assets.Packs, assets.Language).Common(),
             CheckName = CheckName,
         };
+        create.ActorReplaced += () => newActor = true;
         create.LookChanged += RebuildPreview;
         create.NameAsked += OpenPrompt;
         create.NameError += m => MessageBoxLayer.Instance?.Controller.UpdateErrorMessage(m);   // UIMessageBox::UpdateErrorMessage
@@ -323,6 +324,9 @@ public partial class CharacterCreateScene : LobbyFieldScene
         createDialog.AddChild(createVideo);
     }
 
+    /// <summary>The next preview is a new character (the first one, a job, gender or random change): it is not turned.</summary>
+    bool newActor = true;
+
     void RebuildPreview()
     {
         if (create == null) return;
@@ -331,7 +335,8 @@ public partial class CharacterCreateScene : LobbyFieldScene
         try
         {
             var (visual, anim) = create.Look.Build(builder);
-            ShowPreview(visual, anim);
+            ShowPreview(visual, anim, keepTurn: !newActor);
+            newActor = false;
         }
         catch (Exception ex) { GD.PushWarning("preview: " + ex.Message); }
     }
@@ -395,6 +400,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
         // UICharacterCreateDialog::vfunc_13: Enter (key 0x1c) while the page takes input -> onEnterKey; the job page's Enter
         // does nothing (CharacterCreateSelectDialog.onEnterKey returns)
         var vp = GetViewport();   // taken before the dispatch, which can change the scene
+        if (create != null) TurnPreviewInput(e);   // GitHub issue #54: UICharacterCreateDialog's m_pCamera (UICameraEditDialog) turns the preview; the job page has none
         if (e is InputEventKey { Pressed: true, Echo: false } k && k.Keycode == Key.Enter && create?.OnEnterKey() == true)
             if (IsInstanceValid(vp)) vp.SetInputAsHandled();
     }
