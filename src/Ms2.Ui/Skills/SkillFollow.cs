@@ -165,18 +165,18 @@ public static class SkillFollow
         if (!IsLastMotion(running)) return false;
         if (!w.InputCombo && !w.SelfInputCombo) return false;
         // :3038-3045: a continue skill (a charging one only while m_fChargeTime is 0) with its key held
-        if (cur.Continue && (!cur.ChargingSkill || w.ChargeTimeZero) && w.KeyHeld) return false;
+        if (cur.Continue && (!running.Level.Combo.ChargingSkill || w.ChargeTimeZero) && w.KeyHeld) return false;
         var motion = running.Motion < running.Level.Motions.Count ? running.Level.Motions[running.Motion] : null;
         if (motion != null && !string.IsNullOrEmpty(motion.SelfInputCombo))
         {
             if (!w.SelfInputCombo)
             {
                 if (next.Id == cur.Id) return false;
-                if (jobChange01 && IsOutputSkill(cur, next.Id)) return false;
+                if (jobChange01 && IsOutputSkill(running.Level, next.Id)) return false;
             }
             else if (!w.InputCombo && next.Id != cur.Id) return false;
         }
-        if (w.EndSelfInput && (next.Id == cur.Id || IsOutputSkill(cur, next.Id))) return false;
+        if (w.EndSelfInput && (next.Id == cur.Id || IsOutputSkill(running.Level, next.Id))) return false;
         return true;
     }
 
@@ -203,19 +203,19 @@ public static class SkillFollow
         {
             if ((w.Combo || w.Ended) && !w.SelfCombo)
             {
-                if (next.Id == cur.Id || (jobChange01 && IsOutputSkill(cur, next.Id))) return false;
+                if (next.Id == cur.Id || (jobChange01 && IsOutputSkill(running.Level, next.Id))) return false;
             }
             else if (!w.Combo && w.SelfCombo)
             {
-                if (next.Id != cur.Id && (!jobChange01 || !IsOutputSkill(cur, next.Id))) return false;
+                if (next.Id != cur.Id && (!jobChange01 || !IsOutputSkill(running.Level, next.Id))) return false;
             }
         }
-        if (cur.ChargingSkill && (w.Ended || w.Combo))
+        if (running.Level.Combo.ChargingSkill && (w.Ended || w.Combo))
         {
             if (next.Id == cur.Id) return false;
-            if (loop && !w.Ended && IsOutputSkill(cur, next.Id)) return false;
+            if (loop && !w.Ended && IsOutputSkill(running.Level, next.Id)) return false;
         }
-        if (w.EndSelfInput && (next.Id == cur.Id || IsOutputSkill(cur, next.Id))) return false;
+        if (w.EndSelfInput && (next.Id == cur.Id || IsOutputSkill(running.Level, next.Id))) return false;
         return true;
     }
 
@@ -225,7 +225,7 @@ public static class SkillFollow
     /// set from the record's chargingSkill at the sequence start, :766) sends its combo output to the idle state (FUN_1417f0070).
     /// </summary>
     public static bool CastsAtEnd(CastRecord running, SkillData next) =>
-        !(running.Skill.ChargingSkill && IsOutputSkill(running.Skill, next.Id));
+        !(running.Level.Combo.ChargingSkill && IsOutputSkill(running.Level, next.Id));
 
     /// <summary>
     /// StateSkill::FUN_1417f0570 @0x1417f0570 (stateskill.cpp:2161-2181), its first part: a running record whose skill's
@@ -250,7 +250,7 @@ public static class SkillFollow
     /// <summary>CSkillRecord::IsLastMotion @0x141759f20 (skillrecord.cpp:337): m_nMotion + 1 &gt;= the level's motion count.</summary>
     public static bool IsLastMotion(CastRecord r) => r.Motion + 1 >= r.Level.Motions.Count;
 
-    /// <summary>Unk_SkillBlockA4::IsOutputSkill @0x140802ff0 (skillleveldata.cpp:516): 0 without an input skill, else the output
-    /// skill is <paramref name="id"/>.</summary>
-    public static bool IsOutputSkill(SkillData s, uint id) => s.ComboInputSkill != 0 && s.ComboOutputSkill == id;
+    /// <summary>Unk_SkillBlockA4::IsOutputSkill @0x140802ff0 (skillleveldata.cpp:516) on the level's combo block
+    /// (<see cref="SkillLevelData.Combo"/>): 0 without an input skill, else the output skill is <paramref name="id"/>.</summary>
+    public static bool IsOutputSkill(SkillLevelData level, uint id) => level.Combo.IsOutputSkill(id);
 }

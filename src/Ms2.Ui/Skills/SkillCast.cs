@@ -178,7 +178,7 @@ public static class SkillCast
 
     /// <summary>
     /// MyPC::FUN_141526c80 @0x141526c80 (mypc.cpp:2633): the skill the level data's changeSkill block swaps the request to, at
-    /// the same level. With a running cast (<see cref="SlotWorld.RunningSkill"/>; with feature 0xca only one that is not a
+    /// the same level. With a running cast (<see cref="SlotWorld.RunningLevel"/>; with feature 0xca only one that is not a
     /// charging skill and has a combo output, Unk_SkillBlockA4::FUN_140803040) the first change skill the running skill's combo
     /// turns into another (GetOutputSkill) is taken; else the first change skill whose effect check is on
     /// (<see cref="SlotWorld.HasEffect"/> with the check's compare sign). True when the id or level was set.
@@ -195,13 +195,13 @@ public static class SkillCast
         var ch = lv.Skill.Change;
         int n = ch.CheckEffectId.Count;
         if (n == 0) return false;
-        var cast = w.RunningSkill();
-        if (cast != null && (!w.IsFeatureEnabled(0xca) || (!cast.ChargingSkill && cast.ComboSwapSkill != 0)))
+        var cast = w.RunningLevel()?.Combo;
+        if (cast != null && (!w.IsFeatureEnabled(0xca) || (!cast.ChargingSkill && cast.SwapSkill != 0)))
         {
             for (int i = 0; i < n; i++)
             {
                 uint next = ch.ChangeSkillAt(i);
-                if (next == cast.OutputSkill(next)) continue;
+                if (next == cast.Output(next)) continue;
                 skillId = next;
                 level = lv.Level;
                 return true;

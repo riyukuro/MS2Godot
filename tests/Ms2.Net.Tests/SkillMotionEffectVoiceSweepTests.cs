@@ -108,7 +108,7 @@ public class SkillMotionEffectVoiceSweepTests
                                 var sm = new RemotePcStates(pc) { KeepEffect = calls.Spawn, StopEffect = calls.Stop, ReleaseEffect = calls.Release };
                                 sm.ChangeState(RemotePcStates.StateIdle);
                                 bool notKeep = rows.NotKeepEffect(id);
-                                sm.Cast(id, rows.ChargingSkill(id), Vector3.Zero, 0f, motion: mi, motionCount: level.Motions.Count,
+                                sm.Cast(id, rows.ChargingSkill(id, lr.Level), Vector3.Zero, 0f, motion: mi, motionCount: level.Motions.Count,
                                     notKeepEffect: notKeep, effects: new SkillTagEffects.MotionEffects(m.MotionEffect, null, null, null, null));
                                 if (dead) sm.SetDead(true);
                                 sm.ChangeState(dead ? RemotePcStates.StateDead : RemotePcStates.StateIdle);

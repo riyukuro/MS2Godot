@@ -104,7 +104,7 @@ public sealed partial class RemoteLayer
                 // StateRide, takes each SkillSync of its running cast as a new one (OnSkillSync's GetCurStateId test,
                 // scenestategame.cpp:3379), and that one enters nothing
                 if (!remoteMagics.BeginCast(actorId, castUid, motionIndex)) return;
-                body.PlaySkill(seqKey, Math.Max(speed, 0.1f), skillId, skillMotions.ChargingSkill(skillId), pos, rotZ, holdId, holdNode,
+                body.PlaySkill(seqKey, Math.Max(speed, 0.1f), skillId, skillMotions.ChargingSkill(skillId, level), pos, rotZ, holdId, holdNode,
                     motionIndex, skillMotions.MotionCount(skillId, level), motion.LoopCount, motion.AttackPoints, move, motion.TagEffects,
                     skillMotions.NotKeepEffect(skillId), EffectsOf(motion));
                 CastsPlayed++;

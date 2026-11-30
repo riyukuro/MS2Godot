@@ -41,11 +41,12 @@ public sealed class SlotWorld
     public Func<uint, (float Total, bool ByItem)> CooldownTotal = _ => (0f, false);
     /// <summary>CSkillSystem::GetRechargeRemainCount.</summary>
     public Func<SkillData, int> RechargeRemain = _ => 0;
-    /// <summary>PCBase::vfunc_103 @0x1416738c0 (pcbase.cpp:2703): the skill of the running cast's record, null when there is none
-    /// or it has ended.</summary>
-    public Func<SkillData> RunningSkill = () => null;
-    /// <summary>CSkillSystem::FUN_141764be0 (skillslot.cpp:2057): the running cast's output skill for the id (no cast: the id).</summary>
-    public uint OutputSkill(uint id) => RunningSkill() is { } s ? s.OutputSkill(id) : id;
+    /// <summary>PCBase::vfunc_103 @0x1416738c0 (pcbase.cpp:2703): the level data of the running cast's record, null when there is
+    /// none or it has ended.</summary>
+    public Func<SkillLevelData> RunningLevel = () => null;
+    /// <summary>CSkillSystem::FUN_141764be0 (skillslot.cpp:2057): the running cast's output skill for the id (no cast: the id),
+    /// from the running level's combo block (<see cref="SkillLevelData.Combo"/>).</summary>
+    public uint OutputSkill(uint id) => RunningLevel() is { } l ? l.Combo.Output(id) : id;
     /// <summary>CFeatureManager::IsFeatureEnabled.</summary>
     public Func<int, bool> IsFeatureEnabled = _ => false;
     /// <summary>CSkillSystem::FUN_14176ba90: the level of an emotion the player has, null without it.</summary>

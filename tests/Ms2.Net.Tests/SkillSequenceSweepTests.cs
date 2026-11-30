@@ -153,7 +153,7 @@ public class SkillSequenceSweepTests
             uint id = todo.Pop();
             if (id == 0 || !ids.Add(id)) continue;
             if (t.Skills.Skills.GetSkillData(id) is not { } d) continue;
-            todo.Push(d.ComboInputSkill); todo.Push(d.ComboOutputSkill);
+            foreach (var lv in d.Levels) { todo.Push(lv.Combo.InputSkill); todo.Push(lv.Combo.OutputSkill); }   // the combo blocks a cast reads (per level on a GMS2 row)
             foreach (var c in d.Change.ChangeSkillId) todo.Push(c);
         }
         return ids;
@@ -178,11 +178,11 @@ public class SkillSequenceSweepTests
             if (kf == null) { o.Add("missing:" + mo.SequenceName); return o; }
             o.Add("play:" + mo.SequenceName.ToLowerInvariant());
             bool loopKeys = Key(kf, "loopstart") >= 0 && Key(kf, "loopend") >= 0;
-            int repeat = mo.LoopCount + (!own && skill.ChargingSkill ? 0x14 : 0);
-            if (own && skill.ChargingSkill)
+            int repeat = mo.LoopCount + (!own && level.Combo.ChargingSkill ? 0x14 : 0);
+            if (own && level.Combo.ChargingSkill)
             {
                 repeat = 0;                                                   // vfunc_8 :702-703
-                if (!skill.DisableChargingAttackSkipFrame) o.Add("skip");     // :704-719
+                if (!level.Combo.DisableChargingAttackSkipFrame) o.Add("skip");     // :704-719
             }
             if (loopKeys) for (int i = 0; i < repeat; i++) o.Add("loop");
             else if (repeat > 0) { o.Add("held-no-timer"); return o; }                // EndOfSequence :1058
@@ -272,7 +272,7 @@ public class SkillSequenceSweepTests
             if (kf == null) { pc.Out.Add("missing:" + mo.SequenceName); return pc.Out; }
             float speed = m < level.Motions.Count ? Math.Max(level.Motions[m].SequenceSpeed, 0.1f) : 1f;
             // RemoteLayer.PlayCast -> RemotePc.PlaySkill: States.Cast, then the sequence from 0, its keys from the start
-            sm.Cast(skillId, rows.ChargingSkill(skillId), Vector3.Zero, 0f, 0, "", m, count, speed, mo.LoopCount, mo.AttackPoints);
+            sm.Cast(skillId, rows.ChargingSkill(skillId, level.Level), Vector3.Zero, 0f, 0, "", m, count, speed, mo.LoopCount, mo.AttackPoints);
             pc.Kf = kf; pc.Pos = 0; pc.LastPos = KeysFromStart; pc.Rate = speed;
             pc.Out.Add("play:" + mo.SequenceName.ToLowerInvariant());
             bool ended = false;
@@ -361,16 +361,16 @@ public class SkillSequenceSweepTests
                     double tk = SkillLoop.NextTextKey(prev, keyPos, loopStart, chargingCombo, pointTime, chargingAttack, loopEnd);
                     if (tk < 0) break;
                     if (loopStart == tk) loop.OnLoopStart(loopStart, now);
-                    if (chargingCombo == tk) loop.OnChargingCombo(skill.ChargingSkill, false, now, 0);
+                    if (chargingCombo == tk) loop.OnChargingCombo(level.Combo.ChargingSkill, false, now, 0);
                     while (pointTime == tk)
                     {
                         int before = attack;
-                        loop.OnAttackPoint(skill.ChargingSkill);
+                        loop.OnAttackPoint(level.Combo.ChargingSkill);
                         attack += SkillAttackFire.AttacksAtPoint(r, attack);   // FireOwnPoint
                         pointTime = PointTime();
                         if (pointTime == tk && attack == before) break;
                     }
-                    if (chargingAttack == tk) loop.OnChargingAttack(skill.ChargingSkill);
+                    if (chargingAttack == tk) loop.OnChargingAttack(level.Combo.ChargingSkill);
                     if (loopEnd == tk && loop.OnLoopEnd(loopEnd, loopEnd, speed, now))
                     {
                         // OwnLoopEnd -> SeekOwnLoop: the loop again from loopstart plus the charge tick, keys from the start
@@ -393,11 +393,11 @@ public class SkillSequenceSweepTests
                     break;
                 }
                 // TickOwnSync: the continue hold check with no key held, then the charging skill's release
-                if (loop.HoldCheckRuns(skill)) loop.Hold(false, loopStart >= 0 && loopEnd >= 0, skill.ChargingSkill, false);
-                if (skill.ChargingSkill && !loop.Loop)
+                if (loop.HoldCheckRuns(skill)) loop.Hold(false, loopStart >= 0 && loopEnd >= 0, level.Combo.ChargingSkill, false);
+                if (level.Combo.ChargingSkill && !loop.Loop)
                 {
                     float at = chargingAttack >= 0 ? chargingAttack : (float)kf.Duration;
-                    if (loop.Release(true, false, skill.DisableChargingAttackSkipFrame, at, out bool seek) && seek)
+                    if (loop.Release(true, false, level.Combo.DisableChargingAttackSkipFrame, at, out bool seek) && seek)
                     {
                         pos = at;                                  // SeekOwnRelease
                         keyPos = KeysFromStart;

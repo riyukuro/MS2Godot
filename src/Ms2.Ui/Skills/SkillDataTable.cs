@@ -23,6 +23,16 @@ public sealed class SkillLevelData
     /// <summary>The level's &lt;motion&gt; rows in file order (m_vMotion, SkillLevelData::Load :951).</summary>
     public readonly List<SkillMotionData> Motions = new();
 
+    SkillCombo combo;
+    /// <summary>
+    /// The combo block a cast of this level reads (the record's skill data's m_blockA4: CSkillRecord, StateSkill and
+    /// CSkillSystem::FUN_141764be0 read it through the record's level data). A KMS row has one per skill, from &lt;basic&gt;
+    /// (<see cref="SkillData.Combo"/>); a GMS2 per-skill file writes it in each &lt;level&gt;, and a level's own block is taken
+    /// (<see cref="Ms2.Formats.World.SkillTable.BlockParent"/>): in the GMS2 data 4 skills' levels differ (10200205, 11000028,
+    /// 11000029, 11000065). INFERRED for GMS2 from the data (the GMS2 exe's level reader is not in the decompiled source).
+    /// </summary>
+    public SkillCombo Combo { get => combo ?? Skill?.Combo ?? SkillCombo.None; set => combo = value; }
+
     public float Cooldown => CooldownMs * 0.001f;
 
     /// <summary>
@@ -316,9 +326,54 @@ public sealed class SkillCondition
     public readonly List<int> HasNotAdditionalEffectGroup = new();
 }
 
-/// <summary>&lt;basic&gt;&lt;changeSkill&gt; (Unk_SkillBlockB0::Load @0x1408034a0, skillleveldata.cpp:600): the effect checks and the skills
-/// they swap in, as comma lists. changeSkillCheckEffectCompareFunc (SkillCompareSign) is padded with 1 (equals) up to the id count;
-/// when the levels, overlap counts or compare signs do not match the id count in number, all five lists are emptied.</summary>
+/// <summary>
+/// A &lt;combo&gt; block (Unk_SkillBlockA4::Load @0x140802ef0, skillleveldata.cpp:493): inputSkill, outputSkill, comboSkill,
+/// chargingSkill and disableChargingAttackSkipFrame, read from the element's first &lt;combo&gt; child; all 0 without one.
+/// The KMS client loads it from &lt;basic&gt; (SkillData::Load, skilloverlapcompare.cpp:874), one per skill; the GMS2 per-skill
+/// files write it in every &lt;level&gt; instead (<see cref="SkillLevelData.Combo"/>).
+/// </summary>
+public sealed class SkillCombo
+{
+    public uint InputSkill { get; init; }
+    public uint OutputSkill { get; init; }
+    public bool ComboSkill { get; init; }
+    /// <summary>chargingSkill (m_bChargingSkill): the skill state's m_b111 (StateSkill, stateskill.cpp:766).</summary>
+    public bool ChargingSkill { get; init; }
+    /// <summary>disableChargingAttackSkipFrame (skillleveldata.cpp:502): a released charging skill does not skip to its
+    /// charging_attack key (StateSkill::vfunc_8, stateskill.cpp:705).</summary>
+    public bool DisableChargingAttackSkipFrame { get; init; }
+    /// <summary>The GMS2 &lt;combo comboOriginSkill&gt;; the KMS block has no such attribute (0). See <see cref="SkillData.OriginId"/>.</summary>
+    public uint OriginSkill { get; init; }
+
+    /// <summary>No &lt;combo&gt;: every field 0.</summary>
+    public static readonly SkillCombo None = new();
+
+    /// <summary>Unk_SkillBlockA4::Load @0x140802ef0 (skillleveldata.cpp:493-503) on <paramref name="parent"/>; null without a
+    /// &lt;combo&gt; child.</summary>
+    public static SkillCombo Load(XElement parent) => parent?.Element("combo") is not { } c ? null : new SkillCombo
+    {
+        InputSkill = Xml.UInt(c, "inputSkill"),
+        OutputSkill = Xml.UInt(c, "outputSkill"),
+        ComboSkill = Xml.Bool(c, "comboSkill"),
+        ChargingSkill = Xml.Bool(c, "chargingSkill"),
+        DisableChargingAttackSkipFrame = Xml.Bool(c, "disableChargingAttackSkipFrame"),
+        OriginSkill = Xml.UInt(c, "comboOriginSkill"),
+    };
+
+    /// <summary>Unk_SkillBlockA4::FUN_140803040 @0x140803040 (skillleveldata.cpp:524): the output skill, 0 without an input skill.</summary>
+    public uint SwapSkill => InputSkill == 0 ? 0 : OutputSkill;
+    /// <summary>Unk_SkillBlockA4::GetOutputSkill @0x140802fc0 (skillleveldata.cpp:508): the output skill for the input skill, else
+    /// the id.</summary>
+    public uint Output(uint id) => id == InputSkill ? OutputSkill : id;
+    /// <summary>Unk_SkillBlockA4::IsOutputSkill @0x140802ff0 (skillleveldata.cpp:516): 0 without an input skill, else the output
+    /// skill is <paramref name="id"/>.</summary>
+    public bool IsOutputSkill(uint id) => InputSkill != 0 && OutputSkill == id;
+}
+
+/// <summary>A &lt;changeSkill&gt; block (Unk_SkillBlockB0::Load @0x1408034a0, skillleveldata.cpp:600): the effect checks and the
+/// skills they swap in, as comma lists. changeSkillCheckEffectCompareFunc (SkillCompareSign) is padded with 1 (equals) up to the
+/// id count; when the levels, overlap counts or compare signs do not match the id count in number, all five lists are emptied.
+/// The KMS client loads it from &lt;basic&gt; (skilloverlapcompare.cpp:875).</summary>
 public sealed class SkillChange
 {
     public readonly List<uint> CheckEffectId = new(), CheckEffectOverlapCount = new(), ChangeSkillId = new();
@@ -330,6 +385,33 @@ public sealed class SkillChange
 
     /// <summary>The ChangeSkillId at <paramref name="i"/>, 0 past the list's end.</summary>
     public uint ChangeSkillAt(int i) => i < ChangeSkillId.Count ? ChangeSkillId[i] : 0;
+
+    /// <summary>Unk_SkillBlockB0::Load @0x1408034a0 (skillleveldata.cpp:600-618) on <paramref name="parent"/>: its first
+    /// &lt;changeSkill&gt; child's lists, the compare signs padded and the lists emptied on a count mismatch; an empty block
+    /// without the child. Null when <paramref name="parent"/> is.</summary>
+    public static SkillChange Load(XElement parent)
+    {
+        if (parent == null) return null;
+        var change = new SkillChange();
+        if (parent.Element("changeSkill") is { } ch)
+        {
+            static List<string> T(XElement e, string n) => Xml.Tokens((string)e.Attribute(n));
+            change.CheckEffectId.AddRange(T(ch, "changeSkillCheckEffectID").Select(t => (uint)Xml.Atoi(t)));
+            change.CheckEffectLevel.AddRange(T(ch, "changeSkillCheckEffectLevel").Select(t => (ushort)Xml.Atoi(t)));
+            change.CheckEffectOverlapCount.AddRange(T(ch, "changeSkillCheckEffectOverlapCount").Select(t => (uint)Xml.Atoi(t)));
+            change.ChangeSkillId.AddRange(T(ch, "changeSkillID").Select(t => (uint)Xml.Atoi(t)));
+            change.AutoChange = Xml.Int(ch, "autoChange");
+            change.CheckEffectCompareFunc.AddRange(T(ch, "changeSkillCheckEffectCompareFunc").Select(Xml.Atoi));
+        }
+        while (change.CheckEffectCompareFunc.Count < change.CheckEffectId.Count) change.CheckEffectCompareFunc.Add(1);
+        if (change.CheckEffectLevel.Count != change.CheckEffectId.Count || change.CheckEffectOverlapCount.Count != change.CheckEffectId.Count
+            || change.CheckEffectCompareFunc.Count != change.CheckEffectId.Count)
+        {
+            change.CheckEffectId.Clear(); change.CheckEffectLevel.Clear(); change.CheckEffectOverlapCount.Clear();
+            change.CheckEffectCompareFunc.Clear(); change.ChangeSkillId.Clear();
+        }
+        return change;
+    }
 }
 
 /// <summary>One &lt;skill&gt; of skilldata/*.xml (SkillData::Load @0x1407e9130, commonfiles/skilloverlapcompare.cpp:814): the basic
@@ -344,7 +426,8 @@ public sealed class SkillData
     public ushort MaxLevelRaw;
     public readonly List<SkillWeapon> Weapons = new();
     public readonly SkillCondition Condition = new();
-    public readonly SkillChange Change = new();
+    /// <summary>The &lt;basic&gt;&lt;changeSkill&gt; block (skilloverlapcompare.cpp:875).</summary>
+    public SkillChange Change = new();
     /// <summary>&lt;ui disableChangeSkillIconEffect&gt;.</summary>
     public bool DisableChangeSkillIconEffect;
     /// <summary>&lt;stateAttr rechargeMaxCount cooldownGroupID&gt;.</summary>
@@ -392,20 +475,10 @@ public sealed class SkillData
     /// (<see cref="JobSystem.IsBookSkillKind"/>). Read from the GMS2 x64 dump's disassembly (not decompiled).
     /// </summary>
     public bool? Gms2NotBookKind;
-    /// <summary>
-    /// &lt;basic&gt;&lt;combo inputSkill outputSkill comboSkill chargingSkill&gt; (Unk_SkillBlockA4::Load @0x140802ef0,
-    /// skillleveldata.cpp:493), loaded from &lt;basic&gt; (skilloverlapcompare.cpp:874).
-    /// </summary>
-    public uint ComboInputSkill, ComboOutputSkill;
-    public bool ComboSkill, ChargingSkill;
-    /// <summary>&lt;combo disableChargingAttackSkipFrame&gt; (skillleveldata.cpp:502): a released charging skill does not skip
-    /// to its charging_attack key (StateSkill::vfunc_8, stateskill.cpp:705).</summary>
-    public bool DisableChargingAttackSkipFrame;
-    /// <summary>Unk_SkillBlockA4::FUN_140803040 @0x140803040 (skillleveldata.cpp:524): the output skill, 0 without an input skill.</summary>
-    public uint ComboSwapSkill => ComboInputSkill == 0 ? 0 : ComboOutputSkill;
-    /// <summary>Unk_SkillBlockA4::GetOutputSkill @0x140802fc0 (skillleveldata.cpp:508): the output skill for the input skill, else
-    /// the id.</summary>
-    public uint OutputSkill(uint id) => id == ComboInputSkill ? ComboOutputSkill : id;
+    /// <summary>The &lt;basic&gt;&lt;combo&gt; block (Unk_SkillBlockA4::Load, loaded from &lt;basic&gt;, skilloverlapcompare.cpp:874);
+    /// <see cref="SkillCombo.None"/> on a GMS2 row, whose blocks are per level (<see cref="SkillLevelData.Combo"/>, which a
+    /// cast reads).</summary>
+    public SkillCombo Combo = SkillCombo.None;
     public uint AutoTargetingType, UseDefaultSkillId;
     public bool KeyIsDown, UseDefaultSkill;
     /// <summary>&lt;basic&gt;&lt;autoTargeting&gt; (Unk_SkillBlock160::Load @0x140803140, skillleveldata.cpp:551), loaded from &lt;basic&gt; (:877).</summary>
@@ -520,14 +593,7 @@ public sealed class SkillData
                 s.Gms2NotBookKind = Xml.Int(kinds, "type") == 3
                     || Xml.Int(kinds, "emotionType") is 1 or 2 && !string.IsNullOrEmpty((string)kinds.Attribute("emotion"));
         }
-        if (basic.Element("combo") is { } combo)
-        {
-            s.ComboInputSkill = Xml.UInt(combo, "inputSkill");
-            s.ComboOutputSkill = Xml.UInt(combo, "outputSkill");
-            s.ComboSkill = Xml.Bool(combo, "comboSkill");
-            s.ChargingSkill = Xml.Bool(combo, "chargingSkill");
-            s.DisableChargingAttackSkipFrame = Xml.Bool(combo, "disableChargingAttackSkipFrame");
-        }
+        s.Combo = SkillCombo.Load(basic) ?? SkillCombo.None;
         if (basic.Element("stateAttr") is { } state)
         {
             s.RechargeMaxCount = Xml.UInt(state, "rechargeMaxCount");
@@ -549,24 +615,7 @@ public sealed class SkillData
             s.AutoTargetUseMove = Xml.Int(at, "autoTargetUseMove");
         }
         if (basic.Element("magicControl") is { } mc) s.MagicControlEnable = Xml.Int(mc, "enable");
-        if (basic.Element("changeSkill") is { } ch)
-        {
-            static List<string> T(XElement e, string n) => Xml.Tokens((string)e.Attribute(n));
-            s.Change.CheckEffectId.AddRange(T(ch, "changeSkillCheckEffectID").Select(t => (uint)Xml.Atoi(t)));
-            s.Change.CheckEffectLevel.AddRange(T(ch, "changeSkillCheckEffectLevel").Select(t => (ushort)Xml.Atoi(t)));
-            s.Change.CheckEffectOverlapCount.AddRange(T(ch, "changeSkillCheckEffectOverlapCount").Select(t => (uint)Xml.Atoi(t)));
-            s.Change.ChangeSkillId.AddRange(T(ch, "changeSkillID").Select(t => (uint)Xml.Atoi(t)));
-            s.Change.AutoChange = Xml.Int(ch, "autoChange");
-            s.Change.CheckEffectCompareFunc.AddRange(T(ch, "changeSkillCheckEffectCompareFunc").Select(Xml.Atoi));
-        }
-        var change = s.Change;
-        while (change.CheckEffectCompareFunc.Count < change.CheckEffectId.Count) change.CheckEffectCompareFunc.Add(1);
-        if (change.CheckEffectLevel.Count != change.CheckEffectId.Count || change.CheckEffectOverlapCount.Count != change.CheckEffectId.Count
-            || change.CheckEffectCompareFunc.Count != change.CheckEffectId.Count)
-        {
-            change.CheckEffectId.Clear(); change.CheckEffectLevel.Clear(); change.CheckEffectOverlapCount.Clear();
-            change.CheckEffectCompareFunc.Clear(); change.ChangeSkillId.Clear();
-        }
+        s.Change = SkillChange.Load(basic);
         var levelRows = collect(e, "level", "value");
         if ((basic.Element("condition") ?? Gms2Condition(levelRows, gms2Row)) is { } cond)
         {
@@ -611,6 +660,11 @@ public sealed class SkillData
                 if (lv.Ep == 0 && cs != null) lv.Ep = Xml.Int(cs, "ep");
                 if (lv.Meso == 0) lv.Meso = Xml.Int(consume, "money");
             }
+            // the GMS2 per-skill files: the level's own combo and changeSkill blocks when <basic> has none
+            // (Ms2.Formats.World.SkillTable.LevelBlock); a KMS row's levels keep the basic ones
+            if (Ms2.Formats.World.SkillTable.BlockParent(e, l, "combo") is { } comboFrom && comboFrom != basic)
+                lv.Combo = SkillCombo.Load(comboFrom);
+            if (s.OriginIdRaw == 0 && s.Gms2OriginSkill == 0) s.Gms2OriginSkill = lv.Combo.OriginSkill;
             if (lv.Level < 1) return s;
             s.levels[lv.Level] = lv;
             s.MaxLevelRaw = Math.Max(s.MaxLevelRaw, lv.Level);
@@ -623,8 +677,17 @@ public sealed class SkillData
 
     /// <summary>GetLevelData @0x1407e90a0 (:805).</summary>
     public SkillLevelData GetLevelData(int level) => level is >= 0 and <= ushort.MaxValue && levels.TryGetValue((ushort)level, out var l) ? l : null;
-    /// <summary>GetOriginId @0x1407e9b50 (:947): originID, else the id.</summary>
-    public uint OriginId => OriginIdRaw != 0 ? OriginIdRaw : Id;
+    /// <summary>
+    /// GetOriginId @0x1407e9b50 (:947): originID, else the id. A GMS2 per-skill file has no root originID; its levels write
+    /// &lt;combo comboOriginSkill&gt; (<see cref="Gms2OriginSkill"/>), which stands for it.
+    /// </summary>
+    public uint OriginId => OriginIdRaw != 0 ? OriginIdRaw : Gms2OriginSkill != 0 ? Gms2OriginSkill : Id;
+    /// <summary>
+    /// A GMS2 row's origin: the first level read (file order) with a nonzero &lt;combo comboOriginSkill&gt;; 0 on a KMS row (or a
+    /// row with a root originID). INFERRED from the two data sets (the GMS2 exe's skill reader is not in the decompiled source):
+    /// of the GMS2 skills whose KMS row has an originID, 250 match it this way; no skill's levels name two different ones.
+    /// </summary>
+    public uint Gms2OriginSkill;
     /// <summary>GetRechargeId @0x1407e9b90 (skilloverlapcompare.cpp:956): the origin id when the charges are shared, else the id.</summary>
     public uint RechargeId => RechargeShareOrigin ? OriginId : Id;
     /// <summary>FUN_1407e9de0 (:1053): main type 6 is a passive skill.</summary>

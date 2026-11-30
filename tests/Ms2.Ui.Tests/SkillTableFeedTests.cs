@@ -25,7 +25,7 @@ public class SkillTableFeedTests
         t.Load();
         Assert.That(calls, Is.EqualTo(2));
         Assert.That(rows.Motion(7, 1, 0).MotionEffect, Is.EqualTo("e.xml"));
-        Assert.That((rows.Count, rows.ChargingSkill(8), rows.ChargingSkill(7)), Is.EqualTo((2, true, false)));
+        Assert.That((rows.Count, rows.ChargingSkill(8, 1), rows.ChargingSkill(7, 1)), Is.EqualTo((2, true, false)));
     }
 
     [Test]
@@ -108,7 +108,9 @@ public class SkillTableFeedTests
         Assert.That(fed.Ids, Is.EquivalentTo(own.Ids));
         foreach (var id in own.Ids)
         {
-            Assert.That((fed.ChargingSkill(id), fed.StateMove(id)), Is.EqualTo((own.ChargingSkill(id), own.StateMove(id))), $"skill {id}");
+            Assert.That(fed.StateMove(id), Is.EqualTo(own.StateMove(id)), $"skill {id}");
+            foreach (var lr in own.Levels(id))
+                Assert.That(fed.ChargingSkill(id, lr.Level), Is.EqualTo(own.ChargingSkill(id, lr.Level)), $"skill {id} level {lr.Level}");
             Assert.That(Text(fed.Levels(id)), Is.EqualTo(Text(own.Levels(id))), $"skill {id}");
         }
     }

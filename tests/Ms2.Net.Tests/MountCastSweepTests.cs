@@ -136,7 +136,7 @@ public class MountCastSweepTests
             var kf = body.Get(mo.SequenceName);
             if (kf == null) { pc.Out.Add("missing:" + mo.SequenceName); return (pc.Out, left); }
             float speed = m < level.Motions.Count ? Math.Max(level.Motions[m].SequenceSpeed, 0.1f) : 1f;
-            rider.Cast(skillId, rows.ChargingSkill(skillId), Vector3.Zero, 0f, 0, "", m, count, speed, mo.LoopCount, mo.AttackPoints);
+            rider.Cast(skillId, rows.ChargingSkill(skillId, level.Level), Vector3.Zero, 0f, 0, "", m, count, speed, mo.LoopCount, mo.AttackPoints);
             CheckRider($"motion {m} cast");
             if (sm.Cur != RemotePcStates.StateSkill) { pc.Out.Add($"mount-state:{sm.Cur}"); return (pc.Out, left); }
             pc.Kf = kf; pc.Pos = 0; pc.LastPos = KeysFromStart; pc.Rate = speed;

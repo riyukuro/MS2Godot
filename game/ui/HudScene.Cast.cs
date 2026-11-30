@@ -1069,7 +1069,7 @@ public partial class HudScene
         double prev = ownKeyPos;
         ownKeyPos = pos;
         uint now = (uint)Time.GetTicksMsec();   // GetTickCountMs2
-        bool charging = ownCast.Skill.ChargingSkill;
+        bool charging = ownCast.Level.Combo.ChargingSkill;
         while (true)
         {
             double tk = SkillLoop.NextTextKey(prev, pos, ownLoopStartKey, ownChargingComboKey, ownPointTime, ownChargingAttackKey,
@@ -1107,7 +1107,7 @@ public partial class HudScene
             if (tc == t)
             {
                 var running = ownCast;
-                bool canChain = !(running.Skill.ChargingSkill && (ownWindow.Ended || ownLoop.Repeat != 0));
+                bool canChain = !(running.Level.Combo.ChargingSkill && (ownWindow.Ended || ownLoop.Repeat != 0));
                 if (ownComboKeys.Advance(ref ownWindow, prev, t, canChain) && ownNext != null)
                 {
                     TryChainOwn(running);
@@ -1203,7 +1203,7 @@ public partial class HudScene
             uint tick = (uint)Net.LiveSession.CastTick();
             bool ready = live.Cooltimes.CanUseRechargeSkill(ownCast.Skill, tick);
             float cool = live.Cooltimes.Remain(ownCast.Skill.Id, false, tick);
-            if (!ready && cool > 0f && !ownCast.Skill.ChargingSkill) { ownQueued = ownCast; ownCast.QueuedCharge = true; }
+            if (!ready && cool > 0f && !ownCast.Level.Combo.ChargingSkill) { ownQueued = ownCast; ownCast.QueuedCharge = true; }
             else SendOwnRound(live, ownCast, tick);
         }
         if (!ownCast.QueuedCharge) SeekOwnLoop(me);
@@ -1219,7 +1219,7 @@ public partial class HudScene
     void SendOwnRound(Net.LiveSession live, CastRecord r, uint now)
     {
         live.SendRound(r);
-        if (r.Skill.Continue && !(r.Skill.ChargingSkill && r.Charged))
+        if (r.Skill.Continue && !(r.Level.Combo.ChargingSkill && r.Charged))
             live.Cooltimes.Start((uint)r.SendTick, r.Skill.Id,
                 SkillLoop.RoundCooldown(ownLoopStartKey, ownLoopEndKey, ownLoop.Speed, ownLoop.ChargeTick), 0f, true, now);
         CompactUsed(r);
@@ -1262,15 +1262,15 @@ public partial class HudScene
         if (ownLoop.HoldCheckRuns(ownCast.Skill))
         {
             // :651-660 a key of the skill down, :662-667 else the compact pick with bAny (FUN_1417674a0(1)) is the origin id
-            bool held = OwnSkillKeyHeld((int)ownCast.Skill.OriginId) || CompactPick(true, true) == ownCast.Skill.OriginId, charging = ownCast.Skill.ChargingSkill;
+            bool held = OwnSkillKeyHeld((int)ownCast.Skill.OriginId) || CompactPick(true, true) == ownCast.Skill.OriginId, charging = ownCast.Level.Combo.ChargingSkill;
             bool castable = held && !charging && CastGate.CanCast(OwnHoldWorld(), ownCast.Skill.Id);
             ownLoop.Hold(held, ownLoopStartKey >= 0 && ownLoopEndKey >= 0, charging, castable);
         }
-        if (ownCast.Skill.ChargingSkill && !ownLoop.Loop)   // the release's own first test, before the key and length reads
+        if (ownCast.Level.Combo.ChargingSkill && !ownLoop.Loop)   // the release's own first test, before the key and length reads
         {
             // FUN_141b6fe90 without the key: the sequence's length
             float chargingAttack = ownChargingAttackKey >= 0 ? ownChargingAttackKey : (float)(player.Anim?.CurrentAnimationLength ?? 0);
-            if (ownLoop.Release(true, CastKeyDown(ownCast.Key), ownCast.Skill.DisableChargingAttackSkipFrame, chargingAttack, out bool seek))
+            if (ownLoop.Release(true, CastKeyDown(ownCast.Key), ownCast.Level.Combo.DisableChargingAttackSkipFrame, chargingAttack, out bool seek))
             {
                 if (seek) SeekOwnRelease(chargingAttack);
                 return;

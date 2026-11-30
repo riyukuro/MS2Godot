@@ -150,7 +150,7 @@ public class SkillSequenceInputSweepTests
         public BodyKfs Body;
         public Func<uint, SkillData> Skills;
         public bool Jc01;
-        public bool IsOutput(uint id) => Skill.ComboInputSkill != 0 && Skill.ComboOutputSkill == id;   // Unk_SkillBlockA4::IsOutputSkill
+        public bool IsOutput(uint id) => Level.Combo.IsOutputSkill(id);   // Unk_SkillBlockA4::IsOutputSkill
     }
 
     /// <summary>What the own client run sent the other PC: its motion casts (OnSkillUse) and its mode 2 syncs, by frame.</summary>
@@ -257,7 +257,7 @@ public class SkillSequenceInputSweepTests
             speed = Math.Max(mo.SequenceSpeed, 0.1f);
             loopStartKey = Key(kf, "loopstart");
             loopEndKey = Key(kf, "loopend");
-            b111 = c.Skill.ChargingSkill;
+            b111 = c.Level.Combo.ChargingSkill;
             stateStart = Clock;
             float cc = Key(kf, "charging_combo");
             chargingComboTick = stateStart + (uint)(long)(cc / speed * 1000f);
@@ -328,7 +328,7 @@ public class SkillSequenceInputSweepTests
             {
                 charging = false;
                 repeat = 0;
-                if (!c.Skill.DisableChargingAttackSkipFrame)
+                if (!c.Level.Combo.DisableChargingAttackSkipFrame)
                 {
                     float at = Key(kf, "charging_attack");
                     if (at < 0) at = (float)kf.Duration;   // FUN_141b6fe90 without the key: as the port reads it
@@ -362,7 +362,7 @@ public class SkillSequenceInputSweepTests
             if (chainType == 2) return n.Skill.OriginId != s.OriginId;
             if (!IsLastMotion) return false;
             if (!b4a && !b114) return false;
-            if (s.Continue && (!s.ChargingSkill || NearlyZero(chargeTime)) && k.CastDown) return false;
+            if (s.Continue && (!c.Level.Combo.ChargingSkill || NearlyZero(chargeTime)) && k.CastDown) return false;
             var mo = c.Level.Motions[motion];
             if (!string.IsNullOrEmpty(mo.SelfInputCombo))
             {
@@ -917,7 +917,7 @@ public class SkillSequenceInputSweepTests
             double prev = ownKeyPos;
             ownKeyPos = upTo;
             uint now = Clock;
-            bool charging = ownCast.Skill.ChargingSkill;
+            bool charging = ownCast.Level.Combo.ChargingSkill;
             while (true)
             {
                 double tk = SkillLoop.NextTextKey(prev, upTo, ownLoopStartKey, ownChargingComboKey, ownPointTime, ownChargingAttackKey, ownLoopEndKey);
@@ -946,7 +946,7 @@ public class SkillSequenceInputSweepTests
                 if (tc == t)
                 {
                     var running = ownCast;
-                    bool canChain = !(running.Skill.ChargingSkill && (ownWindow.Ended || ownLoop.Repeat != 0));
+                    bool canChain = !(running.Level.Combo.ChargingSkill && (ownWindow.Ended || ownLoop.Repeat != 0));
                     if (ownComboKeys.Advance(ref ownWindow, prev, t, canChain) && ownNext != null)
                     {
                         TryChainOwn(running, ComboName(t));
@@ -965,7 +965,7 @@ public class SkillSequenceInputSweepTests
             ownCast.Charged = true;
             bool ready = cool.CanUseRechargeSkill(ownCast.Skill, now);
             float cd = cool.Remain(ownCast.Skill.Id, false, now);
-            if (!ready && cd > 0f && !ownCast.Skill.ChargingSkill) { ownQueued = ownCast; ownCast.QueuedCharge = true; }
+            if (!ready && cd > 0f && !ownCast.Level.Combo.ChargingSkill) { ownQueued = ownCast; ownCast.QueuedCharge = true; }
             else SendOwnRound(ownCast);
             if (!ownCast.QueuedCharge) SeekOwnLoop();
             else ownPointTime = PointTime();
@@ -975,7 +975,7 @@ public class SkillSequenceInputSweepTests
         void SendOwnRound(CastRecord r)
         {
             r.SendTick = (int)Clock;
-            if (r.Skill.Continue && !(r.Skill.ChargingSkill && r.Charged))
+            if (r.Skill.Continue && !(r.Level.Combo.ChargingSkill && r.Charged))
                 cool.Start((uint)r.SendTick, r.Skill.Id, SkillLoop.RoundCooldown(ownLoopStartKey, ownLoopEndKey, ownLoop.Speed, ownLoop.ChargeTick), 0f, true, Clock);
             cool.OnRechargeSkillUsed(r.Skill, Clock);
         }
@@ -999,13 +999,13 @@ public class SkillSequenceInputSweepTests
             if (!StateRuns) return;
             if (ownLoop.HoldCheckRuns(ownCast.Skill))
             {
-                bool held = keys.CastDown, charging = ownCast.Skill.ChargingSkill;
+                bool held = keys.CastDown, charging = ownCast.Level.Combo.ChargingSkill;
                 ownLoop.Hold(held, ownLoopStartKey >= 0 && ownLoopEndKey >= 0, charging, held && !charging);
             }
-            if (ownCast.Skill.ChargingSkill && !ownLoop.Loop)
+            if (ownCast.Level.Combo.ChargingSkill && !ownLoop.Loop)
             {
                 float ca = ownChargingAttackKey >= 0 ? ownChargingAttackKey : (float)kf.Duration;
-                if (ownLoop.Release(true, keys.CastDown, ownCast.Skill.DisableChargingAttackSkipFrame, ca, out bool seek) && seek)
+                if (ownLoop.Release(true, keys.CastDown, ownCast.Level.Combo.DisableChargingAttackSkipFrame, ca, out bool seek) && seek)
                 {
                     pos = ca;
                     atEnd = false;
@@ -1057,7 +1057,7 @@ public class SkillSequenceInputSweepTests
             kf = c.Body.Get(mo.SequenceName ?? "");
             if (kf == null) { Out.Add("missing:" + mo.SequenceName); Done = true; return; }
             Out.Add("play:" + mo.SequenceName.ToLowerInvariant());
-            b111 = c.Skill.ChargingSkill;
+            b111 = c.Level.Combo.ChargingSkill;
             repeat = mo.LoopCount + (b111 ? 0x14 : 0);
             charging = loop = false;
             chargeTime = 0f;
@@ -1195,7 +1195,7 @@ public class SkillSequenceInputSweepTests
             var kf = c.Body.Get(mo?.SequenceName ?? "");
             if (kf == null) { Out.Add("missing:" + mo?.SequenceName); Done = true; return; }
             float speed = m < c.Level.Motions.Count ? Math.Max(c.Level.Motions[m].SequenceSpeed, 0.1f) : 1f;
-            sm.Cast(id, rows.ChargingSkill(id), Vector3.Zero, 0f, 0, "", m, count, speed, mo.LoopCount, mo.AttackPoints);
+            sm.Cast(id, rows.ChargingSkill(id, c.Level.Level), Vector3.Zero, 0f, 0, "", m, count, speed, mo.LoopCount, mo.AttackPoints);
             pc.Kf = kf;
             pc.Pos = 0;
             pc.LastPos = KeysFromStart;
@@ -1284,8 +1284,8 @@ public class SkillSequenceInputSweepTests
 
     /// <summary>A failing row's data: the skill's input flags, then each motion's sequence, speed, loopCount and keys.</summary>
     static string RowData(SkillData s, SkillLevelData level, BodyKfs body) =>
-        $"continue {(s.Continue ? 1 : 0)} charging {(s.ChargingSkill ? 1 : 0)} keyIsDown {(s.KeyIsDown ? 1 : 0)} immediate {s.ImmediateActive} "
-        + $"recharge {s.RechargeMaxCount} item {(s.IsItemKind ? 1 : 0)} skip {(s.DisableChargingAttackSkipFrame ? 0 : 1)} cool {level.Cooldown}; "
+        $"continue {(s.Continue ? 1 : 0)} charging {(level.Combo.ChargingSkill ? 1 : 0)} keyIsDown {(s.KeyIsDown ? 1 : 0)} immediate {s.ImmediateActive} "
+        + $"recharge {s.RechargeMaxCount} item {(s.IsItemKind ? 1 : 0)} skip {(level.Combo.DisableChargingAttackSkipFrame ? 0 : 1)} cool {level.Cooldown}; "
         + string.Join(" / ", level.Motions.Select(m =>
         {
             var kf = body.Get(m.SequenceName ?? "");
@@ -1348,7 +1348,7 @@ public class SkillSequenceInputSweepTests
                 if (level.Motions.Any(m => string.IsNullOrEmpty(m.SequenceName) || !bodies["male"].Has(m.SequenceName))) continue;
                 if (skill.Change.AutoChange != 0) { autoChange++; continue; }
                 levelsSwept++;
-                var outSkill = skill.ComboOutputSkill != 0 && skill.ComboOutputSkill != uid ? skills(skill.ComboOutputSkill) : null;
+                var outSkill = level.Combo.OutputSkill != 0 && level.Combo.OutputSkill != uid ? skills(level.Combo.OutputSkill) : null;
                 var outLevel = outSkill?.GetLevelData(level.Level) ?? outSkill?.GetLevelData(1);
                 if (outLevel == null || !outLevel.HasSequenceName) outSkill = null;
                 foreach (var (bname, body) in bodies)
@@ -1357,7 +1357,7 @@ public class SkillSequenceInputSweepTests
                     foreach (Scenario s in Enum.GetValues<Scenario>())
                     {
                         if (s == Scenario.Output && ctx.Out == null) continue;
-                        if (s == Scenario.Release && !skill.Continue && !skill.ChargingSkill) continue;
+                        if (s == Scenario.Release && !skill.Continue && !level.Combo.ChargingSkill) continue;
                         runs++;
                         var e = new ClientOwn(ctx);
                         var po = new PortOwn(ctx);
@@ -1373,7 +1373,7 @@ public class SkillSequenceInputSweepTests
                             Data = exp == got ? "" : RowData(skill, level, body), RefusedAt = e.RefusedAt,
                             ExpectedFollowPos = e.FollowPos, PlayedFollowPos = po.FollowPos, FrameSeqTime = Dt * e.Speed,
                         });
-                        if ((s == Scenario.Hold || s == Scenario.Release) && (skill.Continue || skill.ChargingSkill))
+                        if ((s == Scenario.Hold || s == Scenario.Release) && (skill.Continue || level.Combo.ChargingSkill))
                         {
                             var rexp = string.Join(" ", RunRemote(e.St, new ClientRemote(ctx)));
                             var rgot = string.Join(" ", RunRemote(e.St, new PortRemote(ctx, rows)));

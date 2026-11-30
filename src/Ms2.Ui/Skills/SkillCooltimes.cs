@@ -189,15 +189,16 @@ public sealed class SkillCooltimes
             var motion = r.Level.Motions[r.Motion];
             float speed = SkillCast.MotionSpeedScale(r);
             comboTime = KeyTime(seq, "combo") / speed;
-            uint swapTo = d.ComboSwapSkill;
-            if (swapTo != 0 || d.ComboSkill)
+            var combo = r.Level.Combo;
+            uint swapTo = combo.SwapSkill;
+            if (swapTo != 0 || combo.ComboSkill)
             {
                 float swapCool = KeyTime(seq, "combo") / speed;
-                if (d.ChargingSkill && !d.Continue)
+                if (combo.ChargingSkill && !d.Continue)
                 {
                     swapCool = KeyTime(seq, "charging_combo") / speed;
                 }
-                else if (d.ChargingSkill && d.Continue)
+                else if (combo.ChargingSkill && d.Continue)
                 {
                     float start = KeyTime(seq, "loopstart") / speed;
                     float end = KeyTime(seq, "loopend") / speed;

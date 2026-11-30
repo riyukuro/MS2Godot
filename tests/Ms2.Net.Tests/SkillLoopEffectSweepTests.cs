@@ -123,7 +123,7 @@ public class SkillLoopEffectSweepTests
         var pc = new Pc();
         var sm = new RemotePcStates(pc) { KeepEffect = calls.Keep, StopEffect = calls.Stop, ReleaseEffect = calls.Release, InsertEffect = calls.Insert };
         sm.ChangeState(RemotePcStates.StateIdle);
-        bool charging = rows.ChargingSkill(id);
+        bool charging = rows.ChargingSkill(id, level.Level);
         bool notKeep = rows.NotKeepEffect(id) || exit == ExitKind.NotKeep;
         int count = level.Motions.Count;
         for (int m = 0; m < count; m++)

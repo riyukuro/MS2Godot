@@ -175,7 +175,7 @@ public class SkillLoopTests
         var e = System.Xml.Linq.XElement.Parse(
             "<skill id=\"10200001\"><basic><combo chargingSkill=\"1\" disableChargingAttackSkipFrame=\"1\"/></basic></skill>");
         var s = SkillData.Load(e, (_, _, _) => new System.Collections.Generic.List<System.Xml.Linq.XElement>());
-        Assert.That((s.ChargingSkill, s.DisableChargingAttackSkipFrame), Is.EqualTo((true, true)));
+        Assert.That((s.Combo.ChargingSkill, s.Combo.DisableChargingAttackSkipFrame), Is.EqualTo((true, true)));
     }
 
     [Test]

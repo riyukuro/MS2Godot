@@ -133,18 +133,18 @@ public class SkillChangeTests
     public void TheRunningCastsComboSwapsBeforeTheEffects()
     {
         buffs.Add(Buff(3, 900, 1, 2));
-        w.RunningSkill = () => t.GetSkillData(30);
+        w.RunningLevel = () => new SkillLevelData { Skill = t.GetSkillData(30) };
         Assert.That(Change(20), Is.EqualTo((22u, (ushort)1, true)), "22 is the running skill's combo input");
-        w.RunningSkill = () => t.GetSkillData(32);
+        w.RunningLevel = () => new SkillLevelData { Skill = t.GetSkillData(32) };
         Assert.That(Change(20), Is.EqualTo((22u, (ushort)1, true)), "without feature 0xca a charging running skill still counts");
         features.Add(0xca);
         Assert.That(Change(20), Is.EqualTo((21u, (ushort)1, true)), "with 0xca a charging running skill does not: the effect");
-        w.RunningSkill = () => t.GetSkillData(21);
+        w.RunningLevel = () => new SkillLevelData { Skill = t.GetSkillData(21) };
         Assert.That(Change(20), Is.EqualTo((21u, (ushort)1, true)), "with 0xca a running skill with no combo output does not");
-        w.RunningSkill = () => t.GetSkillData(30);
+        w.RunningLevel = () => new SkillLevelData { Skill = t.GetSkillData(30) };
         Assert.That(Change(20), Is.EqualTo((22u, (ushort)1, true)));
         Assert.That(w.OutputSkill(22), Is.EqualTo(31u), "the output skill is the running skill's");
-        w.RunningSkill = () => null;
+        w.RunningLevel = () => null;
         Assert.That(w.OutputSkill(22), Is.EqualTo(22u));
     }
 

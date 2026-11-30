@@ -86,6 +86,9 @@ public readonly record struct SkillStateMove(int MoveType, bool MovingInMovekey,
 public sealed class SkillLevelRow
 {
     public int Level;
+    /// <summary>The level's combo chargingSkill (<see cref="SkillTable.ChargingSkill"/>): the &lt;basic&gt; block's on a KMS row, the
+    /// level's own on a GMS2 row (<see cref="SkillTable.BlockParent"/>).</summary>
+    public bool ChargingSkill;
     public List<SkillMotion> Motions = new();
 }
 
@@ -232,10 +235,23 @@ public sealed class SkillTable
         }
     }
 
+    /// <summary>
+    /// Where a skill's &lt;<paramref name="name"/>&gt; block (combo, changeSkill) is read for <paramref name="level"/>: the KMS
+    /// client loads the combo and changeSkill blocks from &lt;basic&gt; (SkillData::Load, skilloverlapcompare.cpp:874-875), so
+    /// <paramref name="skill"/>'s &lt;basic&gt; when it holds one; else the level when it holds one (the GMS2 per-skill files write
+    /// both blocks in every &lt;level&gt; and never in &lt;basic&gt;); else null. INFERRED for GMS2 from the data (the GMS2 exe's
+    /// level reader is not in the decompiled source).
+    /// </summary>
+    public static XElement BlockParent(XElement skill, XElement level, string name)
+    {
+        if (skill?.Element("basic") is { } basic && basic.Element(name) != null) return basic;
+        return level?.Element(name) != null ? level : null;
+    }
+
     /// <summary>Adds (or replaces) skill <paramref name="id"/>'s rows from its &lt;skill&gt; element, as the constructor does for each one it reads.</summary>
     public void Add(int id, XElement s)
     {
-        if (s.Descendants("basic").Elements("combo").FirstOrDefault() is { } combo && Flag(combo, "chargingSkill")) charging.Add(id);
+        if (s.Element("basic")?.Element("combo") is { } combo && Flag(combo, "chargingSkill")) charging.Add(id);
         else charging.Remove(id);
         var basic = s.Element("basic");
         var stateAttr = basic?.Element("stateAttr");
@@ -248,7 +264,11 @@ public sealed class SkillTable
         var levels = new List<SkillLevelRow>();
         foreach (var l in levelRows != null ? levelRows(s, "level", "value") : s.Elements("level"))
         {
-            var row = new SkillLevelRow { Level = int.TryParse((string)l.Attribute("value"), out int lv) ? lv : 1 };
+            var row = new SkillLevelRow
+            {
+                Level = int.TryParse((string)l.Attribute("value"), out int lv) ? lv : 1,
+                ChargingSkill = BlockParent(s, l, "combo")?.Element("combo") is { } levelCombo && Flag(levelCombo, "chargingSkill"),
+            };
             foreach (var m in l.Elements("motion"))
             {
                 var mo = new SkillMotion
@@ -310,9 +330,11 @@ public sealed class SkillTable
     /// <summary>Skill <paramref name="skillId"/>'s level rows in file order; empty without rows.</summary>
     public IReadOnlyList<SkillLevelRow> Levels(int skillId) => skills.TryGetValue(skillId, out var l) ? l : Array.Empty<SkillLevelRow>();
 
-    /// <summary>&lt;basic&gt;&lt;combo chargingSkill&gt; (Unk_SkillBlockA4::Load @0x140802ef0, skillleveldata.cpp:493): SkillData
-    /// +0xad, m_blockA4.m_bChargingSkill, which CStateManager::FUN_1417db550 tests for a record in StateSkill.</summary>
-    public bool ChargingSkill(int skillId) => charging.Contains(skillId);
+    /// <summary>&lt;combo chargingSkill&gt; (Unk_SkillBlockA4::Load @0x140802ef0, skillleveldata.cpp:493): SkillData +0xad,
+    /// m_blockA4.m_bChargingSkill, which CStateManager::FUN_1417db550 tests for a record in StateSkill, for a cast of
+    /// <paramref name="level"/>: the row <see cref="Motion"/> takes (the GMS2 per-skill files keep the block per level,
+    /// <see cref="BlockParent"/>); the &lt;basic&gt; block's without a level row.</summary>
+    public bool ChargingSkill(int skillId, int level) => Row(skillId, level) is { } row ? row.ChargingSkill : charging.Contains(skillId);
     /// <summary>SkillData m_bNotKeepEffect (basic/stateAttr "notKeepEffect", skilloverlapcompare.cpp:861): the cast's kept
     /// effects stop at once when its skill state ends (StateSkill::vfunc_5 :518, vfunc_7 :580).</summary>
     public bool NotKeepEffect(int skillId) => notKeepEffect.Contains(skillId);

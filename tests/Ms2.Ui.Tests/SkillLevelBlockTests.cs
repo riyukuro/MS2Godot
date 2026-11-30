@@ -1,0 +1,192 @@
+using System.Xml.Linq;
+using Ms2.Formats.Pack;
+using Ms2.Ui.Skills;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The combo block (Unk_SkillBlockA4::Load @0x140802ef0, skillleveldata.cpp:493) a cast reads through its level: the KMS client
+/// loads it from &lt;basic&gt; (SkillData::Load, skilloverlapcompare.cpp:874), the GMS2 per-skill files write it in every &lt;level&gt;. The output skill
+/// (CSkillSystem::FUN_141764be0, skillslot.cpp:2057, through GetOutputSkill :508) is what walks the basic attack's combo.
+/// </summary>
+[DataFixture]
+public class SkillLevelBlockTests
+{
+    static readonly Func<XElement, string, string, List<XElement>> Levels = (e, name, _) => e.Elements(name).ToList();
+
+    /// <summary>A GMS2-shaped row: no combo or changeSkill in basic, a different one in each level.</summary>
+    const string Gms2Row = "<skill id=\"5\"><basic><kinds type=\"0\" subType=\"1\"/></basic>"
+        + "<level value=\"1\"><combo comboSkill=\"1\" comboOriginSkill=\"4\" inputSkill=\"5\" outputSkill=\"6\"/>"
+        + "<changeSkill changeSkillCheckEffectID=\"\" changeSkillID=\"\" originSkillID=\"0\"/></level>"
+        + "<level value=\"2\"><combo chargingSkill=\"1\" disableChargingAttackSkipFrame=\"1\" comboOriginSkill=\"4\" inputSkill=\"5\" outputSkill=\"7\"/>"
+        + "<changeSkill changeSkillCheckEffectID=\"100\" changeSkillCheckEffectLevel=\"1\" changeSkillCheckEffectOverlapCount=\"1\""
+        + " changeSkillID=\"9\" autoChange=\"1\" originSkillID=\"0\"/></level></skill>";
+
+    /// <summary>A KMS-shaped row: the blocks in basic; a stray level block is not read.</summary>
+    const string KmsRow = "<skill id=\"8\" originID=\"3\"><basic mainType=\"1\"><combo inputSkill=\"8\" outputSkill=\"10\" chargingSkill=\"1\"/>"
+        + "<changeSkill changeSkillCheckEffectID=\"100\" changeSkillCheckEffectLevel=\"1\" changeSkillCheckEffectOverlapCount=\"1\" changeSkillID=\"11\"/></basic>"
+        + "<level value=\"1\"/><level value=\"2\"><combo inputSkill=\"8\" outputSkill=\"12\"/><changeSkill changeSkillID=\"13\"/></level></skill>";
+
+    [Test]
+    public void AGms2LevelReadsItsOwnComboBlock()
+    {
+        var s = SkillData.Load(XElement.Parse(Gms2Row), Levels, gms2Row: true);
+        var one = s.GetLevelData(1);
+        var two = s.GetLevelData(2);
+        Assert.That(s.Combo, Is.SameAs(SkillCombo.None), "basic holds no combo");
+        Assert.That((one.Combo.Output(5), one.Combo.ComboSkill, one.Combo.ChargingSkill), Is.EqualTo((6u, true, false)));
+        Assert.That((two.Combo.Output(5), two.Combo.ComboSkill, two.Combo.ChargingSkill, two.Combo.DisableChargingAttackSkipFrame),
+            Is.EqualTo((7u, false, true, true)));
+        Assert.That(SkillFollow.IsOutputSkill(one, 6) && !SkillFollow.IsOutputSkill(one, 7) && SkillFollow.IsOutputSkill(two, 7), Is.True);
+        Assert.That(s.OriginId, Is.EqualTo(4u), "comboOriginSkill stands for the root originID");
+    }
+
+    [Test]
+    public void AKmsRowsLevelsShareItsBasicBlocks()
+    {
+        var s = SkillData.Load(XElement.Parse(KmsRow), Levels);
+        foreach (var level in new[] { 1, 2 })
+        {
+            var lv = s.GetLevelData(level);
+            Assert.That(lv.Combo, Is.SameAs(s.Combo), $"level {level}");
+        }
+        Assert.That((s.Combo.Output(8), s.Combo.ChargingSkill, s.Change.ChangeSkillAt(0), s.OriginId), Is.EqualTo((10u, true, 11u, 3u)));
+        // a level made without the load (the tests' hand-made records) reads its skill's blocks
+        Assert.That(new SkillLevelData { Skill = s }.Combo, Is.SameAs(s.Combo));
+        Assert.That(new SkillLevelData().Combo, Is.SameAs(SkillCombo.None));
+    }
+
+    [Test]
+    public void TheRemoteCastsChargingFlagIsThePlayedLevels()
+    {
+        // RemoteLayer.PlayCast: the motion row of the cast's level, its chargingSkill (CStateManager::FUN_1417db550)
+        var rows = new Ms2.Formats.World.SkillTable();
+        rows.Add(5, XElement.Parse(Gms2Row.Replace("<combo ", "<motion sequenceName=\"Attack_01_A\"/><combo ")));
+        rows.Add(8, XElement.Parse(KmsRow));
+        Assert.That((rows.ChargingSkill(5, 1), rows.ChargingSkill(5, 2), rows.ChargingSkill(5, 3)), Is.EqualTo((false, true, true)),
+            "level 3 plays level 2's row");
+        Assert.That((rows.ChargingSkill(8, 1), rows.ChargingSkill(8, 2)), Is.EqualTo((true, true)), "the KMS basic block, whatever the level");
+        Assert.That(rows.ChargingSkill(99, 1), Is.False);
+    }
+
+    /// <summary>The basic attack 1 of the one-handed sword (200001): each press while the last one runs turns into the running
+    /// level's output skill, so the held attack goes 200001, 200002, 200003 and back to 200001 on both data sets.</summary>
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
+    [GameData]
+    public void TheSwordBasicAttackCyclesThroughItsCombo(string env)
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var t = GameTables.Shared(packs, "en").Skills;
+        var w = new SlotWorld { Tables = t };
+        uint running = 200001;
+        foreach (uint expected in new uint[] { 200002, 200003, 200001 })
+        {
+            var lv = t.Skills.GetSkillLevelData(running, 1);
+            Assert.That(lv, Is.Not.Null, $"{running}");
+            w.RunningLevel = () => lv;
+            Assert.That(w.OutputSkill(200001), Is.EqualTo(expected), $"a press of 200001 while {running} runs");
+            Assert.That(SkillFollow.IsOutputSkill(lv, expected), Is.True);
+            running = expected;
+        }
+        w.RunningLevel = () => null;
+        Assert.That(w.OutputSkill(200001), Is.EqualTo(200001u), "no running cast: the press itself");
+        Assert.That(t.GetSkillData(200002).OriginId, Is.EqualTo(200001u));
+        Assert.That(t.GetSkillData(200003).GetLevelData(1).Combo.ComboSkill, Is.True);
+        // the other players' casts read the same block
+        var rows = Ms2.Formats.World.SkillTable.For(packs);
+        Assert.That(rows.ChargingSkill(200001, 1), Is.False);
+        Assert.That((rows.ChargingSkill(10500101, 1), rows.ChargingSkill(10500102, 1)), Is.EqualTo((true, true)),
+            "the Wizard's charging skill (Unk_SkillBlockA4 chargingSkill)");
+    }
+
+    /// <summary>
+    /// Whole list: every level of every skill file reads the combo block the file holds for it (basic when it has one, else the
+    /// level's), into the record's level data (SkillDataTable) and the other players' cast rows (SkillTable).
+    /// The counts are the report's census.
+    /// </summary>
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
+    [GameData]
+    public void EveryLevelReadsTheBlocksItsFileHolds(string env)
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var t = GameTables.Shared(packs, "en").Skills.Skills;
+        var rows = Ms2.Formats.World.SkillTable.For(packs);
+        var elements = new Dictionary<uint, XElement>();
+        foreach (var entry in GameTables.SkillFiles(packs))
+        {
+            var doc = XDocument.Parse(PerSkillFile.Wrap(entry, Ms2.Formats.Text.PackXml.Text(packs.Read("Xml", entry))));
+            foreach (var e in doc.Root!.Elements("skill")) elements[(uint)Xml.Atoi((string)e.Attribute("id"))] = e;   // a later row replaces
+        }
+        int skills = 0, levels = 0, basicCombo = 0, levelCombo = 0, readBefore = 0, readAfter = 0, origins = 0;
+        var bad = new List<string>();
+        foreach (var (id, e) in elements)
+        {
+            var s = t.GetSkillData(id);
+            if (s == null) continue;
+            skills++;
+            var basic = e.Element("basic");
+            if (basic?.Element("combo") is { } bc && Busy(bc)) basicCombo++;
+            if (Busy(s.Combo)) readBefore++;
+            if (s.OriginIdRaw == 0 && s.Gms2OriginSkill != 0) origins++;
+            bool lc = false, ra = false;
+            foreach (var l in Ms2.Ui.FeatureElements.Collect(packs, e, "level", "value"))
+            {
+                var lv = s.GetLevelData(Xml.Int(l, "value"));
+                if (lv == null) continue;
+                levels++;
+                if (basic?.Element("combo") == null && l.Element("combo") is { } c && Busy(c)) lc = true;
+                ra |= Busy(lv.Combo);
+                var file = Ms2.Formats.World.SkillTable.BlockParent(e, l, "combo")?.Element("combo") ?? new XElement("combo");
+                var want = (Xml.UInt(file, "inputSkill"), Xml.UInt(file, "outputSkill"), Xml.Bool(file, "comboSkill"),
+                    Xml.Bool(file, "chargingSkill"), Xml.Bool(file, "disableChargingAttackSkipFrame"));
+                var got = (lv.Combo.InputSkill, lv.Combo.OutputSkill, lv.Combo.ComboSkill, lv.Combo.ChargingSkill, lv.Combo.DisableChargingAttackSkipFrame);
+                if (want != got) bad.Add($"{id} level {lv.Level} combo: file {want}, read {got}");
+                if (rows.Levels((int)id).Any(r => r.Level == lv.Level && r.Motions.Count != 0) && rows.ChargingSkill((int)id, lv.Level) != lv.Combo.ChargingSkill)
+                    bad.Add($"{id} level {lv.Level}: the cast rows' chargingSkill {rows.ChargingSkill((int)id, lv.Level)}, the level's {lv.Combo.ChargingSkill}");
+            }
+            if (lc) levelCombo++;
+            if (ra) readAfter++;
+        }
+        TestContext.Progress.WriteLine($"{env}: {skills} skills, {levels} levels; a busy combo block: basic {basicCombo}, level {levelCombo}; "
+            + $"read per skill (before) {readBefore}, by some level (now) {readAfter}; an origin from the levels {origins}");
+        Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
+        Assert.That(readAfter, Is.EqualTo(basicCombo + levelCombo), "every busy block is read");
+        Assert.That(readAfter, Is.GreaterThan(100));
+    }
+
+    static bool Busy(XElement c) => Xml.UInt(c, "inputSkill") != 0 || Xml.UInt(c, "outputSkill") != 0 || Xml.Bool(c, "comboSkill")
+        || Xml.Bool(c, "chargingSkill") || Xml.Bool(c, "disableChargingAttackSkipFrame");
+    static bool Busy(SkillCombo c) => c.InputSkill != 0 || c.OutputSkill != 0 || c.ComboSkill || c.ChargingSkill || c.DisableChargingAttackSkipFrame;
+
+    /// <summary>GMS2 skills whose levels hold different blocks keep each level's: 11000028 has no combo output in levels 1-3 and
+    /// turns 11000026 into 11000029 from level 4. Companion on KMS, where every level shares the basic block: <see cref="AKmsSkillsLevelsShareTheBasicBlock"/>.</summary>
+    [Test]
+    [GameData("gms2")]
+    public void Gms2LevelsThatDifferKeepTheirOwnBlocks()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var t = GameTables.Shared(packs, "en").Skills.Skills;
+        var s = t.GetSkillData(11000028);
+        Assert.That(s.GetLevelData(1).Combo.Output(11000026), Is.EqualTo(11000026u));
+        Assert.That(s.GetLevelData(4).Combo.Output(11000026), Is.EqualTo(11000029u));
+        Assert.That(s.OriginId, Is.EqualTo(11000026u));
+    }
+
+    /// <summary>The KMS companion of <see cref="Gms2LevelsThatDifferKeepTheirOwnBlocks"/>: one block per skill.</summary>
+    [Test]
+    [GameData("kms")]
+    public void AKmsSkillsLevelsShareTheBasicBlock()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var t = GameTables.Shared(packs, "en").Skills.Skills;
+        foreach (uint id in new uint[] { 200001, 10200252, 10500101 })
+        {
+            var s = t.GetSkillData(id);
+            Assert.That(s, Is.Not.Null, $"{id}");
+            Assert.That(s.Levels.All(l => ReferenceEquals(l.Combo, s.Combo)), Is.True, $"{id}");
+        }
+    }
+}
