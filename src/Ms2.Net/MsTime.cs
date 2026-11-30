@@ -36,4 +36,20 @@ public static class MsTime {
 
     /// <summary>CMsTime::GetLocalTm of a Unix time: the calendar time the client shows for it.</summary>
     public static DateTime LocalTm(long unixSeconds) => DateTimeOffset.FromUnixTimeSeconds(unixSeconds - CalcZoneOffset).UtcDateTime;
+
+    /// <summary>IsNotRecentDayChange (@0x14086ace0, timeutil.cpp:344): 1 for no time; 0 for a time not before now; 0 for one
+    /// at most a day before now on the same calendar day (CMsTime, the server's zone); else 1.</summary>
+    public static int IsNotRecentDayChange(long time, long now) {
+        if (time != 0) {
+            long diff = now - time;
+            if (diff <= 0) return 0;
+            if (diff <= 86400) {
+                DateTime a = LocalTm(time), b = LocalTm(now);
+                int dayA = a.Year * 10000 + a.Month * 100 + a.Day, dayB = b.Year * 10000 + b.Month * 100 + b.Day;
+                if (dayA == 0 || dayB == 0) return 0;
+                if (dayA == dayB) return 0;
+            }
+        }
+        return 1;
+    }
 }

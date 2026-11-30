@@ -40,6 +40,14 @@ public sealed class CubePlots
     /// <summary>FindCubeOwner @0x1408a0fa0 (ugcmapdata_1.cpp:241-247): the owner of the pair, or null.</summary>
     public Owner FindOwner(int plot, int block) => owners.TryGetValue((plot, block), out var o) ? o : null;
 
+    /// <summary>SetOwnerName (cubemapinformationservice_3.cpp:1305-1311): ResponseCube 0x15 renames the pair's owner
+    /// (scenestategame.cpp:10261); nothing without one.</summary>
+    public void SetOwnerName(int plot, int block, string name)
+    {
+        var o = FindOwner(plot, block);
+        if (o != null) o.Name = name;
+    }
+
     /// <summary>f148: the owner kept for an owner id, or null.</summary>
     public Owner FindOwnerById(long ownerId) => ownersById.TryGetValue(ownerId, out var o) ? o : null;
     public int OwnerIdCount => ownersById.Count;

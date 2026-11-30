@@ -357,25 +357,8 @@ public sealed class GuildBook
     /// <summary>CGuildInfo::GetMaxFund (@0x1404d1e90): the property's fundMax cut to an int, 0 without a property.</summary>
     public int MaxFund => Property(GuildLevel) is { } p ? (int)p.FundMax : 0;
 
-    /// <summary>IsNotRecentDayChange (@0x14086ace0, timeutil.cpp:344): 1 for no time; 0 for a time not before now; 0 for one
-    /// at most a day before now on the same calendar day (CMsTime, the server's zone); else 1.</summary>
-    public int IsNotRecentDayChange(long time)
-    {
-        if (time != 0)
-        {
-            long now = ServerTime();
-            long diff = now - time;
-            if (diff <= 0) return 0;
-            if (diff <= 86400)
-            {
-                DateTime a = Ms2.Net.MsTime.LocalTm(time), b = Ms2.Net.MsTime.LocalTm(now);
-                int dayA = a.Year * 10000 + a.Month * 100 + a.Day, dayB = b.Year * 10000 + b.Month * 100 + b.Day;
-                if (dayA == 0 || dayB == 0) return 0;
-                if (dayA == dayB) return 0;
-            }
-        }
-        return 1;
-    }
+    /// <summary>IsNotRecentDayChange (@0x14086ace0) against the server time; see <see cref="Ms2.Net.MsTime.IsNotRecentDayChange"/>.</summary>
+    public int IsNotRecentDayChange(long time) => Ms2.Net.MsTime.IsNotRecentDayChange(time, ServerTime());
 
     /// <summary>CGuildMember::FUN_1404cb3e0: today's donations, 0 when the last one (ff8) was on another day.</summary>
     public int DonationToday(GuildMember m) => IsNotRecentDayChange(m.Ff8) == 1 ? 0 : m.Ff0;

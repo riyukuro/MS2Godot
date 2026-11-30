@@ -114,7 +114,31 @@ public sealed class CubeMapInfo
     /// <summary>a3a8 (FUN_1410d4680 appends): the own house's blueprints.</summary>
     public IReadOnlyList<UgcMapLayout> Blueprints => blueprints;
 
-    /// <summary>FUN_1410d0310's part for these values (:5447-5478).</summary>
+    /// <summary>f420 (FUN_1410d5700 sets, FUN_1410d5730 reads; cubemapinformationservice_3.cpp:1123-1125): the house's meso
+    /// balance, from ResponseCube 0x35 and 0x38 (scenestategame.cpp:10602, :10800). The home info dialog shows it as sent.</summary>
+    public long BalanceMeso { get; private set; }
+    /// <summary>f428 (FUN_1410d5750 sets, FUN_1410d5780 reads; :1127-1129): the meret balance.</summary>
+    public long BalanceMerat { get; private set; }
+    // f430 (std::set<u64>): the build helpers' character ids, in key order
+    readonly SortedSet<long> helpers = new();
+    /// <summary>f430 copied out (FUN_1410d5930, :1229): the helpers in id order.</summary>
+    public IReadOnlyCollection<long> Helpers => helpers;
+    /// <summary>FUN_1410d58c0 (:1222).</summary>
+    public bool IsHelper(long characterId) => helpers.Contains(characterId);
+    /// <summary>FUN_1410d57a0 (:1208): ResponseCube 0x39 and each id of 0x3b (scenestategame.cpp:10768, :10813).</summary>
+    public void AddHelper(long characterId) => helpers.Add(characterId);
+    /// <summary>FUN_1410d5830 (:1215): ResponseCube 0x3a (scenestategame.cpp:10783).</summary>
+    public void RemoveHelper(long characterId) => helpers.Remove(characterId);
+    /// <summary>FUN_1410d5700 / FUN_1410d5750 together, as 0x35 and 0x38 call them.</summary>
+    public void SetBalance(long meso, long merat) { BalanceMeso = meso; BalanceMerat = merat; }
+    /// <summary>FUN_1410c3220 (:1500): ResponseCube 0x15 for the house's owner (scenestategame.cpp:10257).</summary>
+    public void SetName(string name) => Name = name ?? "";
+    /// <summary>FUN_1410c32b0 (:1504): ResponseCube 0x1d (scenestategame.cpp:10279).</summary>
+    public void SetMessage(string message) => Message = message ?? "";
+    /// <summary>FUN_1410c3410 / FUN_1410c3450: ResponseCube 0x1c (scenestategame.cpp:10360-10361).</summary>
+    public void SetArchitectScores(int current, int total) { CurrentArchitectScore = current; ArchitectScore = total; }
+
+    /// <summary>FUN_1410d0310's part for these values (:5447-5478, the balance and helpers :5541-5543).</summary>
     public void Reset()
     {
         MapId = PlotMapId = PlotNumber = 0;
@@ -128,6 +152,8 @@ public sealed class CubeMapInfo
         designs.Clear();
         blueprints.Clear();
         DesignChanged = false;
+        BalanceMeso = BalanceMerat = 0;   // :5541-5543
+        helpers.Clear();
     }
 
     /// <summary>FUN_1410c3560 (cubemapinformationservice_3.cpp:1530): the background byte of the house setting.</summary>

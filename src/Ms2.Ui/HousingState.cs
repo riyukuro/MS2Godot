@@ -10,8 +10,8 @@ namespace Ms2.Ui;
 /// (DAT_143ab2928) and the grades whose reward is taken (DAT_143ab32b8). The house owner part (0x35 / 0x37): whether the pc is
 /// in a house (DAT_143ab2857), its owner (DAT_143ab2938), the owner's grade (DAT_143ab2940) and trophy set
 /// (DAT_143ab32d8).</para>
-/// <para>STILL-OPEN: the dialogs 0x27 refreshes (mastery, game menu, housing point), 0x35's two last values (cube map service
-/// f420 / f428) and the home info dialog's UpdateBalance; none is ported.</para>
+/// <para>0x35's two last values go to the cube map service's balance (<see cref="Ms2.Net.CubeMapInfo.SetBalance"/>).
+/// STILL-OPEN: the dialogs 0x27 refreshes (mastery, game menu, housing point) are not ported.</para>
 /// </summary>
 public sealed class HousingState
 {
@@ -32,6 +32,17 @@ public sealed class HousingState
     public ushort OwnerGrade { get; private set; }
     /// <summary>DAT_143ab32d8: the house owner's (trophy id, grade) pairs.</summary>
     public readonly HashSet<(int Id, int Level)> OwnerTrophies = new();
+
+    /// <summary>DAT_143ab2920: the time of the own last home vote, from a ResponseCube 0x19 for the own account
+    /// (scenestategame.cpp:10325-10326); the vote button checks it with IsNotRecentDayChange.</summary>
+    public long VoteTime { get; private set; }
+
+    /// <summary>0x19 on success: only the own account's vote moves the time.</summary>
+    public void Apply(ResponseCubeHomeVote m, long ownAccount)
+    {
+        if (m == null || m.Error != 0 || m.AccountId != ownAccount) return;
+        VoteTime = m.Time;
+    }
 
     /// <summary>FUN_140930c50: in a house with a known owner.</summary>
     public bool InOwnersHouse => InHouse && OwnerId != 0;
