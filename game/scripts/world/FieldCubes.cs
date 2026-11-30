@@ -20,7 +20,8 @@ namespace Ms2Godot.World;
 /// MapAttribute from the install, and puts the entity's PhysX in the install's group (propCollisionGroup, 9 for 0) when
 /// that is 8 or 9; a cube made at a map cube's key outside the area is not drawn (its collision stays).</item>
 /// <item>A map cube (the field's own MS2CubeProp at an f2b8 key, FieldBuilder.MapCubes) leaves with its draws and shapes
-/// when a placed cube takes its key, and comes back when the remove without keep rebuilds it (FUN_1410be0c0).</item>
+/// when a placed cube takes its key, and comes back when the remove without keep rebuilds it (FUN_1410be0c0): colliding,
+/// and drawn unless IsCellInBounds fails (FUN_1410d0e30, :3741-3753) until the next area rule.</item>
 /// <item>The area rule FUN_1410c3670 (:4733-4796): every f2b8 key's cube outside the area box loses its draw and its
 /// collision (group 5, which no query takes), the ones inside get both back; then the area's three walls are rebuilt
 /// (GenerateAreaPhysX 1, 0, 2: group 7 boxes).</item>
@@ -47,8 +48,10 @@ public sealed partial class FieldCubes : Node
     readonly Dictionary<ModelMesh, (Mesh Mesh, Material Glow)> meshes = new();
     // the map cubes a placed cube took (FieldBuilder.MapCubes keys), and those the area rule turned off
     readonly HashSet<int> mapTaken = new(), mapOut = new();
-    // the map cubes whose draws are folded (hidden)
-    readonly HashSet<int> folded = new();
+    // the rebuilt map cubes made outside the area while the house has an owner: not drawn, colliding (FUN_1410d0e30)
+    readonly HashSet<int> mapUndrawn = new();
+    // the map cubes whose draws are folded (hidden), and those whose shapes are disabled
+    readonly HashSet<int> folded = new(), shapesOff = new();
     FieldBody walls;
     bool attached;
 
@@ -269,19 +272,29 @@ public sealed partial class FieldCubes : Node
     {
         if (!fb.MapCubes.TryGetValue(key, out var c)) return;
         if (taken) mapTaken.Add(key); else mapTaken.Remove(key);
-        // FUN_1410be0c0 makes a new entity: drawn and colliding until the next area rule
-        if (!taken) mapOut.Remove(key);
+        // FUN_1410be0c0 makes a new entity, colliding until the next area rule; FUN_1410d0e30 (:3741-3753) leaves it
+        // undrawn (instancing off, IsVisible false) when IsCellInBounds fails, its collision kept
+        mapUndrawn.Remove(key);
+        if (!taken)
+        {
+            mapOut.Remove(key);
+            if (!cells.DrawsPlacedAt(key)) mapUndrawn.Add(key);
+        }
         ShowMap(key, c);
     }
 
     void ShowMap(int key, FieldBuilder.MapCube c)
     {
         bool on = !mapTaken.Contains(key) && !mapOut.Contains(key);
+        bool draw = on && !mapUndrawn.Contains(key);
         // a folded instance keeps its origin and has a zero basis: drawn as nothing, its index and the batch stay
-        if (!(on ? folded.Remove(key) : folded.Add(key))) return;   // already so
-        foreach (var (mm, at, xf) in c.Draws) mm.SetInstanceTransform(at, on ? xf : new Transform3D(Zero, xf.Origin));
-        foreach (var (body, shape) in c.Shapes) body.SetShapeDisabled(shape, !on);
-        foreach (var (group, shape) in c.Overlaps) fb.TwoSided.SetShapeDisabled(group, shape, !on);
+        if (draw ? folded.Remove(key) : folded.Add(key))
+            foreach (var (mm, at, xf) in c.Draws) mm.SetInstanceTransform(at, draw ? xf : new Transform3D(Zero, xf.Origin));
+        if (on ? shapesOff.Remove(key) : shapesOff.Add(key))
+        {
+            foreach (var (body, shape) in c.Shapes) body.SetShapeDisabled(shape, !on);
+            foreach (var (group, shape) in c.Overlaps) fb.TwoSided.SetShapeDisabled(group, shape, !on);
+        }
     }
 
     /// <summary>FUN_1410c3670's loop and walls, after <see cref="CubeCellMap.ApplyArea"/> set the box.</summary>
@@ -297,9 +310,10 @@ public sealed partial class FieldCubes : Node
             }
             if (fb.MapCubes.TryGetValue(key, out var c))
             {
-                bool was = mapOut.Contains(key);
+                // the rule sets IsVisible either way (:4766 / :4781), so an undrawn rebuilt cube follows it from here
                 if (on) mapOut.Remove(key); else mapOut.Add(key);
-                if (was == on) ShowMap(key, c);
+                mapUndrawn.Remove(key);
+                ShowMap(key, c);
             }
         }
         BuildWalls();
@@ -315,10 +329,12 @@ public sealed partial class FieldCubes : Node
                 new Transform3D(Basis.Identity, new Vector3(w.Centre.X, w.Centre.Y, w.Centre.Z)), new ShapeTag(null));
     }
 
-    /// <summary>The placed cube's draw node at the key (tests), null without one.</summary>
     /// <summary>For the scene check: the map cube at <paramref name="key"/> is drawn (its instances not folded).</summary>
     public bool MapDrawn(int key) => !folded.Contains(key);
+    /// <summary>For the scene check: the map cube at <paramref name="key"/> collides (its shapes not disabled).</summary>
+    public bool MapColliding(int key) => !shapesOff.Contains(key);
 
+    /// <summary>The placed cube's draw node at the key (tests), null without one.</summary>
     public Node3D NodeAt(int key) => placed.TryGetValue(key, out var p) ? p.Node : null;
     /// <summary>The placed cube's body at the key (tests), null without one.</summary>
     public FieldBody BodyAt(int key) => placed.TryGetValue(key, out var p) ? p.Body : null;

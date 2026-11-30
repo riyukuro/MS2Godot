@@ -137,6 +137,18 @@ public partial class FieldCubesCheck : Node3D
             Expect(cubes?.NodeAt(late) is { Visible: false }, "out-of-area cube hidden");
             ExpectTop(-20, -20, 0, cubes?.BodyAt(late), "out-of-area cube collides");
         }));
+        steps.Add(("out-of-area restore", () => cells.RemoveCube(late, false), () =>
+        {
+            // FUN_1410be0c0 rebuilds the map cube; FUN_1410d0e30 (:3741-3753) leaves it undrawn outside the area, colliding
+            Expect(cubes?.BodyAt(late) == null, "no placed body after the out-of-area restore");
+            Expect(MapDrawn(late) == false, "rebuilt out-of-area floor cube not drawn");
+            ExpectTop(-20, -20, 0, null, "rebuilt out-of-area floor cube collides");
+        }));
+        steps.Add(("out-of-area place again", () => cells.Replace(late, Item(Preset), Exists, 0), () =>
+        {
+            Expect(cubes?.NodeAt(late) is { Visible: false }, "out-of-area cube hidden again");
+            ExpectTop(-20, -20, 0, cubes?.BodyAt(late), "out-of-area cube collides again");
+        }));
         steps.Add(("reapply", () => cells.ApplyArea(), () =>
         {
             Expect(Down(-20, -20) == null, "out-of-area cube out of collision after the next area rule");
