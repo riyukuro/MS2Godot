@@ -230,6 +230,15 @@ public partial class LiveSession
                     GD.Print($"live: home idle over {n} frames: shut {shut / n} B/frame, open {open / n} B/frame, open - shut {(open - shut) / n} B/frame");
                     return true;
                 }
+                case "homeselfkill":         // the GM kill of the own character, for a death penalty before the doctor
+                {
+                    GD.Print($"live: home self kill: {(hud.SubmitChatLine($"/kill player {Me.User?.Name}") ? "sent" : "no chat window")}");
+                    await until(() => Me.Dead, 60 * 15);
+                    await frames(180);
+                    GD.Print($"live: home self kill: dead {Me.Dead}, penalty count {Me.RevivalConfirmCount}, meso {Me.Meso}");
+                    check("home self kill: the own character is dead", Me.Dead);
+                    return true;
+                }
                 case "homeclose":
                     hud.HomeInfoCloseScripted();
                     await frames(60);
