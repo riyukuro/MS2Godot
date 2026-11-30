@@ -18,4 +18,13 @@ public partial class HudScene
         if (hudModel == null || f == null || !IsInstanceValid(f)) return;
         f.HoldZoom(CompactActionDown(CameraZoomInput.ZoomInAction), CompactActionDown(CameraZoomInput.ZoomOutAction));
     }
+
+    /// <summary>The physical key the key table binds to the zoom in (or out) action, for the live run's scripted key press; null when none is bound.</summary>
+    public Key? ZoomKey(bool zoomIn)
+    {
+        if (hudModel?.Keys == null) return null;
+        foreach (int dik in hudModel.Keys.KeysOfAction(zoomIn ? CameraZoomInput.ZoomInAction : CameraZoomInput.ZoomOutAction))
+            if (GodotKeyOfDik(dik) is { } g) return g;
+        return null;
+    }
 }

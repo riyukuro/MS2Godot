@@ -7,7 +7,8 @@ namespace Ms2Godot.Net;
 /// <summary>
 /// The live run's home camera steps (MS2_LIVE_COMBAT_STEP): homecam:&lt;shot name&gt; prints the camera mode the field runs, the one the
 /// player's fall return reports and the shown camera's pose, then shoots; freecam:on and freecam:off are the home menu's free camera
-/// option (the camera mode and the help dialog); camkeys:&lt;key&gt;:&lt;frames&gt; holds W, A, S or D for that many frames;
+/// option (the camera mode and the help dialog); camkeys:&lt;key&gt;:&lt;frames&gt; holds W, A, S or D for that many frames; zoomkeys:&lt;in|out&gt;:&lt;frames&gt; holds the key bound to the zoom action;
+/// textfocus:&lt;on|off&gt; presses Enter for the chat input and prints the text field focus;
 /// homeopt:&lt;mode&gt;:&lt;index&gt; sends RequestCube 0x33 (backdrop), 0x34 (light) or 0x36 (camera) with that row index, as the home
 /// inside option dialog does, and waits for the answer.
 /// </summary>
@@ -52,6 +53,31 @@ public partial class LiveSession
             Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
             await frames(2);
             GD.Print($"live: combat {step}: before {before}; after {Pose()}");
+            return true;
+        }
+        if (step.StartsWith("zoomkeys:"))
+        {
+            // zoomkeys:<in|out>:<frames>: the key the key table binds to the zoom action, held for that many frames
+            var parts = step[9..].Split(':');
+            bool zoomIn = parts[0] == "in";
+            int n = int.Parse(parts[1]);
+            if (hud.ZoomKey(zoomIn) is not { } key) { check($"{step}: a key is bound", false); return true; }
+            string before = Pose();
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+            await frames(n);
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+            await frames(60);
+            GD.Print($"live: combat {step}: key {key}; before {before}; after {Pose()}");
+            return true;
+        }
+        if (step.StartsWith("textfocus:"))
+        {
+            // textfocus:on|off: Enter opens (or sends and closes) the chat input; prints whether a text field has the focus
+            Input.ParseInputEvent(new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = true });
+            await frames(2);
+            Input.ParseInputEvent(new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = false });
+            await frames(20);
+            GD.Print($"live: combat {step}: text field focused {Ms2.Ui.InputBlock.TextFieldFocused()}");
             return true;
         }
         if (step.StartsWith("homeopt:"))
