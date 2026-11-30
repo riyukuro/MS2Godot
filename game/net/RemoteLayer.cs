@@ -959,6 +959,7 @@ public sealed partial class RemoteLayer : Node3D
         {
             Effects = BuffEffects, ServerTick = BuffTick, Balloon = BalloonOf(r.ObjectId),
             ShieldBar = ShieldBarOf(r.ObjectId), OwnerDead = () => r.Pc?.States.Dead ?? false,
+            Body = new PcBuffBody(this, r),
         };
         r.Death.BuffsDisableRevival = () => r.Buffs.IsDisableRevivalHere;
         r.Death.Revival.Apply(u);   // OnAddUser (scenestategame.cpp:11280-11281): the confirm end tick and count, the flag

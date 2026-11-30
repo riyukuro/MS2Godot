@@ -508,6 +508,25 @@ public partial class LiveSession : Node
     public Func<(int Stun, int Sub, string Animation)?> OwnBuffStun = () => null;
     /// <summary>The own PC's AdditionalCliList (the HUD holds it); null without the HUD.</summary>
     public Ms2.Ui.Skills.AdditionalBuffList OwnBuffList;
+
+    /// <summary>The own PC's body as its buff list's alpha pass sets it (the list's Body).</summary>
+    public Ms2.Ui.Skills.IBuffBody OwnBuffBody => ownBuffBody ??= new OwnBody(this);
+    Ms2.Ui.Skills.IBuffBody ownBuffBody;
+
+    sealed class OwnBody : Ms2.Ui.Skills.IBuffBody
+    {
+        readonly LiveSession s;
+        public OwnBody(LiveSession s) => this.s = s;
+        Player P => s.player != null && IsInstanceValid(s.player) ? s.player : null;
+        public bool IsPc => true;
+        public bool IsLocalPlayer => true;
+        public bool IsDead => P is { } p && (p.DeadFlag || p.State == Player.MoveState.Dead);
+        public bool HiddenFromLocal => false;
+        public void SetShadow(bool on) => FieldShadows.SetShadowEnabled(P, on);
+        public void SetHideReason3(bool on) => P?.SetHideReason(RemoteLayer.BuffHideReason, on);
+        public void SetAlpha(float alpha) => NodeFade.Set(P, alpha, true);
+        public void SetListHidden(bool hidden) { if (P is { } p) p.BuffHidden = hidden; }
+    }
     /// <summary>The live run's count of the stun buff's entries of StateStun.</summary>
     internal int BuffStunsEntered;
     /// <summary>The live run's count of frames the stun buff's vfunc_59(0x12) went to the own ridee, which does not take it.</summary>
@@ -572,6 +591,7 @@ public partial class LiveSession : Node
     {
         var list = OwnBuffList;
         list?.SumIfDirty();
+        list?.UpdateBody();   // FUN_140972770 (additionalcli_2.cpp:453): the body alpha, hide reason 3 and the name tag
         if (player == null || !IsInstanceValid(player) || Me.DeathOnlyStates || OwnBuffStun() is not { } s || !OwnStunMayEnter()) return;
         list?.LatchStun(s.Stun);   // :829
         // :831 vfunc_59(0x12): riding, it goes to the ridee, which has no StateStun (pcbase.cpp:1107-1110,

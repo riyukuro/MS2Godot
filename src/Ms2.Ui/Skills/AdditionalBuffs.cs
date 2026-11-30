@@ -149,6 +149,32 @@ public interface IBuffBalloon
 }
 
 /// <summary>
+/// The body an AdditionalCliList owner shows (the GameObject / PC calls AdditionalCliList::FUN_140972770 and ComputeAlphaBlending
+/// make on m_pOwner): the buff body alpha, the shadow and hide reason 3 of a fully faded owner.
+/// </summary>
+public interface IBuffBody
+{
+    /// <summary>The owner is a PC (efd::DynamicCast&lt;PC&gt;, additionalcli_2.cpp:497).</summary>
+    bool IsPc { get; }
+    /// <summary>The owner is the local player (pPC == WorldService::GetLocalPlayer, :499).</summary>
+    bool IsLocalPlayer { get; }
+    /// <summary>GameObject::IsDead of the owner (FUN_140972770, :1023).</summary>
+    bool IsDead { get; }
+    /// <summary>A PC other than the local player that is hostile to it (PC::vfunc_122 of the local player) or whose PvP info has
+    /// points (CPvPInfo::HasPoint): a hidden one is faded out entirely for the local player (:501-506).</summary>
+    bool HiddenFromLocal { get; }
+    /// <summary>vfunc_31 (:512, :514): the owner's shadow, off when the alpha is 0.</summary>
+    void SetShadow(bool on);
+    /// <summary>The list's IsHidden changed (FUN_141674bc0): UIHudEntity::Entity::vfunc_8 (uihudentity.cpp:200-210) takes the
+    /// owner's name tag away while it holds, whatever the body alpha.</summary>
+    void SetListHidden(bool hidden);
+    /// <summary>AddHideReason(3) / RemoveHideReason(3) (FUN_140972770, :1032, :1037).</summary>
+    void SetHideReason3(bool on);
+    /// <summary>vfunc_42(alpha, true): the node alpha of the owner's body (<c>NodeFade.Set(root, alpha, true)</c>).</summary>
+    void SetAlpha(float alpha);
+}
+
+/// <summary>
 /// What an AdditionalCli's effects go through: CEffectService with a query whose actor is the owner (SetActor), whose object
 /// kind is the caster's (WorldService::FUN_141bd19d0) and whose lookup id is the caster's (SetLookupId).
 /// </summary>
@@ -523,6 +549,80 @@ public sealed class AdditionalBuffList
         if (!mayEnter || StunEntry(ownerIsPc) is not { } s) return null;
         stun = s.Stun;
         return s;
+    }
+
+    /// <summary>The owner's body (<see cref="IBuffBody"/>); null = the alpha is computed but nothing is drawn.</summary>
+    public IBuffBody Body;
+    /// <summary>m_fAlpha (FUN_140972770): the alpha last applied to the owner's body, 1 for none.</summary>
+    float alpha = 1f;
+    bool listHidden;
+    /// <summary>GetAlpha @0x140970700.</summary>
+    public float Alpha => alpha;
+
+    static bool NearlyEqual(float a, float b) => MathF.Abs(a - b) <= 1e-6f;
+
+    /// <summary>
+    /// m_motion.m_fAlphaBlending as FUN_140972a00 (additionalcli_2.cpp:1069-1070) sums it: the last &lt;Motion alphaBlending&gt; of
+    /// the enabled, unsuspended effects that is not nearly 1, else 1. The client sums it only on a dirty list; here it is read live,
+    /// as <see cref="IsHidden"/> is.
+    /// </summary>
+    public float SumAlphaBlending
+    {
+        get
+        {
+            float a = 1f;
+            foreach (var b in map.Values)
+                if (b.Enabled != 0 && !b.Suspended && !NearlyEqual(b.LevelData.AlphaBlending, 1f)) a = b.LevelData.AlphaBlending;
+            return a;
+        }
+    }
+
+    /// <summary>
+    /// ComputeAlphaBlending @0x140970720 (additionalcli_2.cpp:495-518): the summed alpha; 0 instead when it is not nearly 1, the
+    /// owner is a PC other than the local player, the list <see cref="IsHidden"/> and that PC is hostile to the local player or
+    /// has a PvP point. Then the owner's shadow is switched off for an alpha of 0, on otherwise.
+    /// </summary>
+    public float ComputeAlphaBlending()
+    {
+        float a = SumAlphaBlending;
+        var body = Body;
+        if (!NearlyEqual(a, 1f) && body != null && body.IsPc && !body.IsLocalPlayer && IsHidden && body.HiddenFromLocal) a = 0f;
+        body?.SetShadow(!NearlyEqual(a, 0f));
+        return a;
+    }
+
+    /// <summary>
+    /// ApplyAlphaBlending @0x140971150: the body alpha again for an alpha that is not nearly 1 (PC::FUN_141656710, from a PC's
+    /// own equipment changes, which rebuild the body the alpha was set on).
+    /// </summary>
+    public void ApplyAlphaBlending()
+    {
+        float a = ComputeAlphaBlending();
+        if (!NearlyEqual(a, 1f)) Body?.SetAlpha(a);
+    }
+
+    /// <summary>
+    /// AdditionalCliList::Update's alpha step FUN_140972770 @0x140972770 (additionalcli_2.cpp:1019-1041), once per frame after
+    /// <see cref="SumIfDirty"/>: a dead owner is left as it is; on a change of the alpha an alpha of 0 adds hide reason 3, any other
+    /// removes hide reason 3 and sets the body alpha. STILL-OPEN: it also calls CEffectService::RemoveTracked(owner) (:1036), the
+    /// effects the sight band's fade tracks, which the port does not make.
+    /// </summary>
+    public void UpdateBody()
+    {
+        var body = Body;
+        if (body == null) return;
+        bool hidden = IsHidden;
+        if (hidden != listHidden) { listHidden = hidden; body.SetListHidden(hidden); }
+        if (body.IsDead && (OwnerIsMyPc || body.IsPc)) return;
+        float a = ComputeAlphaBlending();
+        if (a == alpha) return;
+        alpha = a;
+        if (NearlyEqual(a, 0f)) body.SetHideReason3(true);
+        else
+        {
+            body.SetHideReason3(false);
+            body.SetAlpha(a);
+        }
     }
 
     /// <summary>

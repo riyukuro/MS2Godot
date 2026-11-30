@@ -4398,6 +4398,7 @@ public partial class HudScene : Node, IUiStageHost
         ownBuffs.ShieldBar = () => Ms2Godot.Net.LiveShieldBars.Live?.Of(live.SelfObjectId);   // MyPC::vfunc_81
         ownBuffs.OwnerDead = () => live.OwnPlayer is { } own && IsInstanceValid(own) && own.DeadFlag;
         ownBuffs.Effects = live.BuffEffects;    // the start, keep, stop and invoke effects on the own PC
+        ownBuffs.Body = live.OwnBuffBody;       // its alpha, hide reason 3 and name tag
         live.OwnBuffList = ownBuffs;
         var buffs = ownBuffs;
         live.Cooltimes.GroupReduceRate = g => buffs.ReduceSkillGroupCooltime(g);   // FUN_1417664e0, skillslot.cpp:2279

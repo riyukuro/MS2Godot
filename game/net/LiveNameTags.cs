@@ -31,7 +31,8 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         public Node3D Root; public Func<Vector3> Anchor; public MovieClipNode Node; public float Offset;
         public float Extra;                           // a pc's m_f170 (the emotion states' offsetNameTag)
         public NpcRow Row; public bool Dead;          // npcs
-        public bool Hidden;                           // npcs: the actor's hidden flag (m_unk_b0, its hide reasons)
+        public bool Hidden;                           // the actor's hidden flag (m_unk_b0, its hide reasons)
+        public bool BuffHidden;                       // its buff list's IsHidden (FUN_141674bc0)
         public long CharacterId; public bool Self;    // players
         public int ObjectId;                          // players: the FieldAddUser object id
         public Color Color;
@@ -127,6 +128,13 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     public void SetHidden(Node3D root, bool hidden)
     {
         if (tags.TryGetValue(root, out var t)) t.Hidden = hidden;
+    }
+
+    /// <summary>The actor's buff list is hidden (FUN_141674bc0, AdditionalCliList::IsHidden): UIHudEntity::Entity::vfunc_8
+    /// (uihudentity.cpp:200-210) takes the tag away for it as for the hide reasons, whatever the body alpha.</summary>
+    public void SetBuffHidden(Node3D root, bool hidden)
+    {
+        if (root != null && tags.TryGetValue(root, out var t)) t.BuffHidden = hidden;
     }
 
     /// <summary>A hostile npc died: its tag turns NameTagColorDead (the tag stays with the body).</summary>
@@ -330,7 +338,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
             }
             var head = t.Anchor();
             float d = eye.DistanceTo(t.Root.GlobalPosition);
-            bool on = layer && !t.Hidden && Shown(t) && t.Ride is not { NameTagHide: true } && NpcPresence.InRange(d) && !camera.IsPositionBehind(head);
+            bool on = layer && !t.Hidden && !t.BuffHidden && Shown(t) && t.Ride is not { NameTagHide: true } && NpcPresence.InRange(d) && !camera.IsPositionBehind(head);
             t.Node.Visible = on;
             if (!on) continue;
             t.Node.Modulate = new Color(1, 1, 1, NpcPresence.TagAlpha(d));

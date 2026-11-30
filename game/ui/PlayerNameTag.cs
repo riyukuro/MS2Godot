@@ -176,7 +176,7 @@ public sealed partial class PlayerNameTag : CanvasLayer
         Anchor = anchor;
         var ride = Ride;
         bool on = !camera.IsPositionBehind(anchor) && ride is not { NameTagHide: true }   // vfunc_8 (uinametag.cpp:327-333)
-            && !player.HidesNameTag;                                                     // :334, uihudentity.cpp:200-210
+            && !player.HidesNameTag && !player.BuffHidden;                                                     // :334, uihudentity.cpp:200-210
         node.Visible = on;
         if (!on) return;
         var p = camera.UnprojectPosition(anchor);

@@ -113,6 +113,7 @@ public partial class RemoteLayer
             Effects = BuffEffects, ServerTick = BuffTick, Balloon = BalloonOf(n.ObjectId),
             OwnerIsNpc = true, OwnerIsBoss = npcs.RowOf(n.ObjectId)?.IsBoss == true, UpperBar = TargetBar, DuelBar = () => DuelBarOf?.Invoke(),
             LapenshardBar = () => TargetBar()?.Lapenshard,
+            Body = new NpcBuffBody(this, n.ObjectId),
         };
         foreach (var b in n.Buffs) list.Apply(Ms2.Net.Packets.BuffPacket.FromAdd(b) with { FromList = true });
         npcBuffs[n.ObjectId] = list;
@@ -167,6 +168,7 @@ public partial class RemoteLayer
             if (a.Buffs.UpdateStun(RemoteStunMayEnter(a), true) is { } s && a.Pc?.States is { } st
                 && st.BuffStun(s.Stun, s.Sub, s.Animation, a.HpCur, a.HpMax) && LiveSession.LiveCheck)
                 GD.Print($"remote stun: {a.Name} enters StateStun, stun {s.Stun}, sub 0x{s.Sub:x}, plays {st.Stun.Played ?? "nothing"}");
+            a.Buffs.UpdateBody();   // FUN_140972770, after the stun steps (:453)
         }
     }
 
@@ -179,6 +181,7 @@ public partial class RemoteLayer
         {
             l.UpdateEffects();
             if (l.UpdateStun(npcs.BuffStunMayEnter(id), false) is { } s) npcs.BuffStun(id, s.Stun, s.Sub, s.Animation);
+            l.UpdateBody();   // FUN_140972770, after the stun steps (:453)
         }
     }
 

@@ -1,0 +1,46 @@
+using Godot;
+using Ms2.Ui.Skills;
+
+namespace Ms2Godot.Net;
+
+public sealed partial class RemoteLayer
+{
+    /// <summary>Another player's body as its buff list's alpha pass sets it (AdditionalCliList::ComputeAlphaBlending /
+    /// FUN_140972770): the shadow, hide reason 3 with the name tag it takes, and the node alpha of its visual.</summary>
+    sealed class PcBuffBody : IBuffBody
+    {
+        readonly RemoteLayer layer; readonly Remote r;
+        public PcBuffBody(RemoteLayer layer, Remote r) { this.layer = layer; this.r = r; }
+        public bool IsPc => true;
+        public bool IsLocalPlayer => false;
+        public bool IsDead => r.Pc.States.Dead;
+        // PC::vfunc_122 of the local player (pc.cpp:4461) or the PC's PvP info having a point (additionalcli_2.cpp:501-506)
+        public bool HiddenFromLocal => layer.PcHostileToOwn(r) || r.Pvp.HasPoint;
+        public void SetShadow(bool on) => FieldShadows.SetShadowEnabled(r.Pc.Body, on);
+        public void SetHideReason3(bool on)
+        {
+            r.Pc.SetHideReason(BuffHideReason, on);
+            layer.tags.SetHidden(r.Root, r.Pc.BarCulled);
+        }
+        public void SetAlpha(float alpha) => NodeFade.Set(r.Visual, alpha, true);
+        public void SetListHidden(bool hidden) => layer.tags.SetBuffHidden(r.Root, hidden);
+    }
+
+    /// <summary>A field npc's body as its buff list's alpha pass sets it, as <see cref="PcBuffBody"/>.</summary>
+    sealed class NpcBuffBody : IBuffBody
+    {
+        readonly RemoteLayer layer; readonly int id;
+        public NpcBuffBody(RemoteLayer layer, int id) { this.layer = layer; this.id = id; }
+        public bool IsPc => false;
+        public bool IsLocalPlayer => false;
+        public bool IsDead => layer.npcs.IsDead(id);
+        public bool HiddenFromLocal => false;
+        public void SetShadow(bool on) => FieldShadows.SetShadowEnabled(layer.npcs.RootOf(id), on);
+        public void SetHideReason3(bool on) => layer.npcs.SetHideReason(id, BuffHideReason, on);
+        public void SetAlpha(float alpha) => NodeFade.Set(layer.npcs.RootOf(id), alpha, true);
+        public void SetListHidden(bool hidden) => layer.tags.SetBuffHidden(layer.npcs.RootOf(id), hidden);
+    }
+
+    /// <summary>The hide reason of a fully faded buff owner (AdditionalCliList::FUN_140972770: AddHideReason(3)).</summary>
+    internal const int BuffHideReason = 3;
+}
