@@ -385,6 +385,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
         foreach (var n in nodes)
         {
             if (!IsInstanceValid(n)) continue;
+            if (n is ScreenMaskEffectNode mask) { mask.RequestEnd(); continue; }   // the post effect ends by its own fade out
             if (seconds <= 0) { n.QueueFree(); continue; }
             GetTree().CreateTimer(seconds).Timeout += () => { if (IsInstanceValid(n)) n.QueueFree(); };
         }
@@ -525,6 +526,17 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
                 if (actor == null || BeamEffect.Make(all, part, points, actor, builder) is not { } be) continue;
                 actor.AddChild(be);
                 if (keep) nodes.Add(be);
+                if (keep && part.Loop) looping.Add(handle);
+                Spawned++;
+                continue;
+            }
+            if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeScreenMasking)
+            {
+                // the post effect's full-screen mask (CPostEffect::vfunc_3 type 0x12); a loop holds it until the effect is stopped
+                if (part.ScreenMask == null) continue;
+                var mask = new ScreenMaskEffectNode(part.ScreenMask, packs);
+                AddChild(mask);
+                if (keep) nodes.Add(mask);
                 if (keep && part.Loop) looping.Add(handle);
                 Spawned++;
                 continue;

@@ -1,0 +1,99 @@
+using System.Collections.Generic;
+using Godot;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.World;
+
+/// <summary>
+/// A screenMasking effect part (CPostEffect type 0x12, ScreenMaskingEffect @0x140dca1b0): a full-screen picture of the
+/// effect's texture (Image/ScreenMask) over the 3D view at the strength <see cref="ScreenMaskEffect"/> works out each frame
+/// (post step 8, one quad with the mask constant as its blend, ScreenMaskingRenderStep). It sits on canvas layer 2, over the
+/// 3D view and the damage flash (1) and under the name tags (5), the HUD (10) and the cut scene movie (11), as the post
+/// effects run before the 2D movies draw. The effect starts after its startDelay; asked to end (RegionSkills.FadeOut, the
+/// one-time effect's remove) it fades out over its fade end and frees itself when it stops.
+/// A frame allocates nothing: the state machine is plain fields and the modulate colour a struct.
+/// </summary>
+public sealed partial class ScreenMaskEffectNode : Node3D
+{
+    /// <summary>The canvas layer of the mask.</summary>
+    public const int Layer = 2;
+    const string Archive = "Resource/Image";
+    static readonly Dictionary<string, Texture2D> textures = new();
+
+    readonly ScreenMaskEffect effect;
+    readonly float delay;
+    readonly TextureRect rect;
+    double clock;
+    bool started;
+    float shown = -1f;
+
+    public ScreenMaskEffectNode(EffectScreenMaskParam param, PackSet packs)
+    {
+        effect = new ScreenMaskEffect(param);
+        delay = param.StartDelay;
+        Name = "ScreenMask";
+        var layer = new CanvasLayer { Name = "ScreenMaskLayer", Layer = Layer };
+        rect = new TextureRect
+        {
+            Texture = TextureOf(packs, param.Texture),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false,
+        };
+        rect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        layer.AddChild(rect);
+        AddChild(layer);
+    }
+
+    /// <summary>The effect's strength now (the mask shader constant).</summary>
+    public float Blend => effect.Blend;
+    public bool Finished => effect.Done;
+    public ScreenMaskEffect Effect => effect;
+
+    /// <summary>CScreenEffectBase::vfunc_3 through CEffectService::FUN_1411a6060: the fade out.</summary>
+    public void RequestEnd()
+    {
+        if (!started) { effect.Stop(); QueueFree(); return; }
+        effect.RequestEnd(clock);
+    }
+
+    public override void _Process(double delta)
+    {
+        clock += delta;
+        if (!started)
+        {
+            if (clock < delay) return;
+            started = true;
+            effect.Start(clock);
+        }
+        bool running = effect.Tick(clock);
+        float blend = effect.Blend;
+        if (blend != shown)
+        {
+            shown = blend;
+            rect.SelfModulate = new Color(1f, 1f, 1f, blend);
+            rect.Visible = blend > 0f;
+        }
+        if (!running) QueueFree();
+    }
+
+    static Texture2D TextureOf(PackSet packs, string name)
+    {
+        string entry = "screenmask/" + (name ?? "").Replace('\\', '/').ToLowerInvariant();
+        if (textures.TryGetValue(entry, out var t) && IsInstanceValid(t)) return t;
+        var img = new Image();
+        Error err = Error.FileNotFound;
+        if (packs != null && packs.Exists(Archive, entry))
+            err = img.LoadTgaFromBuffer(packs.Read(Archive, entry));
+        if (err != Error.Ok)
+        {
+            GD.PushWarning($"screen mask {entry}: {err}");
+            img = Image.CreateEmpty(1, 1, false, Image.Format.Rgba8);
+            img.Fill(Colors.Black);
+        }
+        return textures[entry] = ImageTexture.CreateFromImage(img);
+    }
+}
