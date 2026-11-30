@@ -110,7 +110,6 @@ public class SkillRangeShape
 /// <summary>
 /// An attack's &lt;range&gt; (Unk_RangeProperty::LoadElement @0x140800b50, unit_1408001f0_skillrangeandtarget.cpp:150): the
 /// shape, then the target filter. Absent, every field stays 0.
-/// STILL-OPEN: targetSelectType's buff / party / guild filter and targetStatCompare are not read.
 /// </summary>
 public sealed class SkillRange : SkillRangeShape
 {
@@ -118,6 +117,22 @@ public sealed class SkillRange : SkillRangeShape
     public int IncludeCaster, ApplyTarget, CastTarget;
     /// <summary>"applyTargetIgnoreNpcRanks" (+0x70, :173): one bit per listed npc class, the target query's npc kinds.</summary>
     public int IgnoreNpcRanks;
+    /// <summary>"targetSelectType" (+0x5c, :160): what the target filter does with the targets that pass it
+    /// (CBaseCollision::Detect, basecollision.cpp:317-374): 0 no filter, 2 only them, 3 only them when there is one,
+    /// any other value them first.</summary>
+    public int TargetSelectType;
+    /// <summary>"targetHasBuffID" (+0x4c), "targetHasBuffOverlapCount" (+0x50), "targetHasNotBuffID" (+0x54), read only when
+    /// <see cref="TargetSelectType"/> is not 0 (:161-166). The filter reads the buff id only; the overlap count and the
+    /// not-buff id are kept (Detect does not read +0xd8 / +0xdc).</summary>
+    public uint TargetHasBuffId, TargetHasBuffOverlapCount, TargetHasNotBuffId;
+    /// <summary>"targetHasBuffOwner" (+0x58, :165): the buff must be the caster's own (HasEnabledWithIdAndCaster).</summary>
+    public int TargetHasBuffOwner;
+    /// <summary>"targetSelectParty" (+0x60), "targetSelectGuild" (+0x64): XmlGetBool, read only when
+    /// <see cref="TargetSelectType"/> is not 0 (:166-167).</summary>
+    public bool TargetSelectParty, TargetSelectGuild;
+    /// <summary>"targetStatCompare" (+0x68, :169): the stat the target sort compares; "targetStatCompareFunction" (+0x6c,
+    /// :170): 1 its value up, 2 down, 3 its value over its total up, 4 down; 0 keeps the distance sort.</summary>
+    public int TargetStatCompare, TargetStatCompareFunction;
 
     internal void LoadElement(XElement attack)
     {
@@ -127,6 +142,18 @@ public sealed class SkillRange : SkillRangeShape
         IncludeCaster = Xml.Int(r, "includeCaster");
         ApplyTarget = Xml.Int(r, "applyTarget");
         CastTarget = Xml.Int(r, "castTarget");
+        TargetSelectType = (int)Xml.UInt(r, "targetSelectType");
+        if (TargetSelectType != 0)
+        {
+            TargetHasBuffId = Xml.UInt(r, "targetHasBuffID");
+            TargetHasBuffOverlapCount = Xml.UInt(r, "targetHasBuffOverlapCount");
+            TargetHasNotBuffId = Xml.UInt(r, "targetHasNotBuffID");
+            TargetHasBuffOwner = Xml.Int(r, "targetHasBuffOwner");
+            TargetSelectParty = Xml.GetBool(r, "targetSelectParty", false);
+            TargetSelectGuild = Xml.GetBool(r, "targetSelectGuild", false);
+        }
+        TargetStatCompare = Xml.Int(r, "targetStatCompare");
+        TargetStatCompareFunction = Xml.Int(r, "targetStatCompareFunction");
         foreach (var rank in ((string)r.Attribute("applyTargetIgnoreNpcRanks") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
             if (int.TryParse(rank.Trim(), out int n)) IgnoreNpcRanks |= 1 << n;
     }

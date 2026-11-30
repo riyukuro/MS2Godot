@@ -1198,7 +1198,7 @@ public sealed class GameTables
             LobbyFeatures.IsEnabled(packs, "CompactControl"));
     XDocument Xml(string path) => packs.Exists("Xml", path) ? GameStrings.Parse(packs.Read("Xml", path)) : null;
     TextReader XmlText(string path) => packs.Exists("Xml", path) ? Ms2.Formats.Text.PackXml.Reader(packs.OpenRead("Xml", path)) : null;
-    static List<string> SkillFiles(PackSet packs)
+    internal static List<string> SkillFiles(PackSet packs)
     {
         var files = packs.List("Xml").Where(n => n.StartsWith("skilldata/", StringComparison.OrdinalIgnoreCase)
             && n.IndexOf('/', 10) < 0 && n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).OrderBy(n => n, StringComparer.Ordinal).ToList();
