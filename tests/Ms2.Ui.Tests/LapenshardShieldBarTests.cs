@@ -163,6 +163,20 @@ public partial class HudTests
         Assert.That(g.UpperHost.RT.Errors, Is.Empty);
     }
 
+    /// <summary>FUN_140c5f9e0's "{0:02}:{1:02}" of a span past the end: fmt counts the minus sign in the width of two.</summary>
+    [Test, GameData]
+    public void ATimeLeftPastTheEndIsWrittenTheClientsWay()
+    {
+        var g = LapenshardOpen();
+        g.List.Apply(LapenshardAdd(g, 7));
+        g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
+        Assert.That(g.Bar.RemainText(), Is.EqualTo("00:15"));
+        g.Server += 18_000;
+        Assert.That(g.Bar.RemainText(), Is.EqualTo("00:-3"), "3 s past the end");
+        g.Server += 72_000;
+        Assert.That(g.Bar.RemainText(), Is.EqualTo("-1:-15"), "75 s past the end");
+    }
+
     [Test, GameData]
     public void AHitOnAnotherActorHidesTheLapenshardBarAndAnEmptyShieldEndsAtOnce()
     {

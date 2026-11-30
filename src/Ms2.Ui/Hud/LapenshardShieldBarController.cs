@@ -140,15 +140,21 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
     /// <summary>
     /// FUN_140c5f9e0 (@0x140c5f9e0): the effect's end and the server tick, each as whole seconds (FUN_14028d280: ms * 0.001f,
     /// then CMsTime's __int64), their CTimeSpan as "{0:02}:{1:02}" of its minutes and seconds (GetMinutes, GetSeconds: the
-    /// span's parts below the hour and the minute).
+    /// span's parts below the hour and the minute). A span already past the end has negative parts, which fmt's zero-padded
+    /// width 2 counts the sign in ("-3", not "-03"): the open of an effect past its end shows "00:-3" as the client's does.
     /// </summary>
     public string RemainText()
     {
         if (buff == null) return "";
         long span = (long)(buff.EndTick * 0.001f) - (long)(ServerTick() * 0.001f);
         long seconds = span % 60, minutes = span / 60 % 60;
-        return minutes.ToString("00", CultureInfo.InvariantCulture) + ":" + seconds.ToString("00", CultureInfo.InvariantCulture);
+        return Pad2(minutes) + ":" + Pad2(seconds);
     }
+
+    /// <summary>fmt's "{0:02}" of an integer: zero-padded to two characters, a minus sign counted in the width.</summary>
+    static string Pad2(long v) => v < 0
+        ? "-" + (-v).ToString("0", CultureInfo.InvariantCulture)
+        : v.ToString("00", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// vfunc_15 (@0x140c5f610) every frame with the movie and an effect: a pending open; then, until the end plays, every
