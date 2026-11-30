@@ -37,6 +37,11 @@ namespace Ms2Godot.Tests;
 ///   controller's down flag from the floor, so PCBase::vfunc_68 skips the controller step (pcbase.cpp:1778-1780) and the
 ///   fall timer never starts: the pc stays where it let go until a move key moves it, then falls;
 /// - a cast after that, standing on the floor: it plays, and the pc stays on the floor.
+/// A cube wall (StateClimb, state 0x1d), on its own floor past the others:
+/// - high on the wall: the climb's moves run the fall timer (GameObjectController::Move, gameobjectcontrollerphysxhelpers.cpp:
+///   287-288; StateClimb::MoveByPhase, state.cpp:1433-1491), so PCBase::vfunc_99(0) (pcbase.cpp:2544-2556) holds and a sequence
+///   skill is refused there (FUN_141769b70, skillslot.cpp:3031-3033);
+/// - a sequence cast on the wall: the pc leaves it (StateClimb::vfunc_5, state.cpp:1059-1064) and lands on the floor.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerLadderCheck : Node3D
@@ -102,7 +107,7 @@ public partial class PlayerLadderCheck : Node3D
     public override void _Process(double delta)
     {
         if (++frames != 5) return;
-        try { Run(); Rope(); Tops(); Casts(); }
+        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
         GD.Print($"player ladder: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
@@ -215,6 +220,44 @@ public partial class PlayerLadderCheck : Node3D
         Steps(5);
         Expect(pc.SkillSequence != null && pc.GlobalPosition.Y < 5f && pc.State is not (Player.MoveState.Ladder or Player.MoveState.Rope),
             $"on the floor: cast from {before}, then {pc.State} at y {pc.GlobalPosition.Y:0.#} sequence {pc.SkillSequence}");
+    }
+
+    // the wall: a column of cubes whose face is at z -75 (MS2 +Y of the pc, where FUN_14165b500(1) casts first), on a floor
+    static readonly Vector3 WallAt = new(7000, 0, 0);
+    const int WallCubes = 8;
+
+    void ClimbWall()
+    {
+        Box(WallAt, new Vector3(1000, 100, 1000));
+        pc.Cubes = new CubeGrid();
+        for (int i = 0; i < WallCubes; i++)
+        {
+            var bottom = new Vector3(WallAt.X, WallAt.Y + i * MoveConfig.CubeSize, WallAt.Z - 150);
+            Box(bottom + new Vector3(0, MoveConfig.CubeSize, 0), new Vector3(MoveConfig.CubeSize, MoveConfig.CubeSize, MoveConfig.CubeSize));
+            var ms2 = CubeGrid.Ms2(bottom);
+            pc.Cubes.Cells.AddMapCube(CubeGrid.Key(ms2), new System.Numerics.Vector3(ms2.X, ms2.Y, ms2.Z));
+        }
+        pc.Climbs = new Climbables();
+        pc.Input2 = Vector2.Zero;
+        pc.GlobalPosition = WallAt + new Vector3(0, 5, -40);
+        pc.SetRotZ(180);
+        // in the air before the wall, as a jump into it: the wall hit, then the snap and the climb
+        pc.GlobalPosition = WallAt + new Vector3(0, 300, -40);
+        typeof(Player).GetField("wallHit", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(pc, true);
+        bool took = (bool)typeof(Player).GetMethod("TryClimb", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(pc, null);
+        Expect(took && pc.State == Player.MoveState.Climb, $"climb wall: no climb ({took}, {pc.State})");
+        if (!took) return;
+        var csub = typeof(Player).GetField("csub", BindingFlags.Instance | BindingFlags.NonPublic);
+        // the take-up sequence first (its end puts the climb in Hang), then the up key
+        for (int i = 0; i < 300 && csub.GetValue(pc).ToString() != "Hang"; i++) Steps(1);
+        pc.Input2 = new Vector2(0, 1);
+        Steps(60);
+        pc.Input2 = Vector2.Zero;
+        Steps(10);
+        float y0 = pc.GlobalPosition.Y;
+        Expect(pc.State == Player.MoveState.Climb && y0 > 300, $"climb wall: after the climb up {pc.State} at y {y0:0.#}");
+        Expect(pc.SwingFalling, $"climb wall: at y {y0:0.#} the fall test reads false");
+        CastOff("climb wall", Player.MoveState.Climb);
     }
 
     void Run()

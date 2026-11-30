@@ -127,6 +127,10 @@ public partial class Player
     {
         // StateClimb::vfunc_8: no input for the first 100 ms; facing -Y or -X ignores the down key
         climbInputT += dt;
+        // GetFallTime is the m_kFallTimer's wall clock (PCBase::vfunc_99, pcbase.cpp:2544-2556): it started on the first
+        // climb move with no down hit (GameObjectController::Move, gameobjectcontrollerphysxhelpers.cpp:287-288) and runs on
+        // while the body hangs, until a StopJump (the climb's exit, state.cpp:1059-1064). The climb's moves pass no dt
+        if (fallTimerRunning) airTime += dt;
         var input = climbInputT >= MoveConfig.ClimbInputDelay ? rawInput : Vector2.Zero;
         if (FacingNegYOrNegX() && input.Y < 0) input.Y = 0;
         climbInput = input;

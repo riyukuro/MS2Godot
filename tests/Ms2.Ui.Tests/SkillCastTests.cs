@@ -124,6 +124,22 @@ public class SkillCastTests
         Assert.That((n.StringId, n.Sound), Is.EqualTo((0x53, CastNotice.NotThisPlaceSound)));
     }
 
+    /// <summary>
+    /// FUN_141769b70 (skillslot.cpp:3031-3033): while the fall test (vfunc_99) holds, as high on a climb wall, a sequence skill
+    /// is refused unless its action is 0x1e, 0x1d or 0x20; the same skill cast near the ground passes.
+    /// </summary>
+    [Test]
+    public void HighOnAClimbWallOnlyTheStateSkillsPass()
+    {
+        var w = World(Skills(Attack, ClimbSeq, GlideSeq, HoldSeq));
+        var c = new CastWorld { Falling = true };
+        Assert.That(SkillCast.Check(w, c, w.Tables.Skills.GetSkillLevelData(100, 1), Req(100)), Is.EqualTo(1), "an attack");
+        foreach (uint id in new uint[] { 604, 606, 605 })
+            Assert.That(SkillCast.Check(w, c, w.Tables.Skills.GetSkillLevelData(id, 1), Req(id)), Is.Not.EqualTo(1), $"state skill {id}");
+        c.Falling = false;
+        Assert.That(SkillCast.Check(w, c, w.Tables.Skills.GetSkillLevelData(100, 1), Req(100)), Is.Not.EqualTo(1), "an attack near the ground");
+    }
+
     /// <summary>A skill press while the own player is dead (DeadUser set the flag) gives no record, so nothing is sent: FUN_14176a380
     /// refuses with 0xc on PCBase::IsDead. A world taken while alive is brought up to date at the request.</summary>
     [Test]
@@ -237,6 +253,11 @@ public class SkillCastTests
     // main type 7: action kind 0x1e (glide); main type 10: 0x26 (ride / pet summon)
     const string Glide = "<skill id=\"602\"><basic mainType=\"7\"/><level value=\"1\"/></skill>";
     const string Ridee = "<skill id=\"603\"><basic mainType=\"10\"/><level value=\"1\"/></skill>";
+    // main types 13, 7 and 12 (actions 0x1d climb, 0x1e glide, 0x20 hold) with a sequence
+    const string ClimbSeq = "<skill id=\"604\"><basic mainType=\"13\"/><level value=\"1\"><motion sequenceName=\"Climb\"/></level></skill>";
+    const string GlideSeq = "<skill id=\"606\"><basic mainType=\"7\"/><level value=\"1\"><motion sequenceName=\"Glide\"/></level></skill>";
+    const string HoldSeq = "<skill id=\"605\"><basic mainType=\"12\"/><level value=\"1\"><motion sequenceName=\"Hold\"/></level></skill>";
+
 
     [Test]
     public void AStateSkillGoesAsTheStateSkillSendWithItsRecordedTick()

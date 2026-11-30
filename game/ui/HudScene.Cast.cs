@@ -265,7 +265,13 @@ public partial class HudScene
         var sp = me.Velocity;
         castWorld.Jumping = me.State == Player.MoveState.Jump;
         castWorld.Rising = sp.Y > 0;
-        castWorld.Falling = me.State == Player.MoveState.Fall;
+        // vfunc_99(0) (pcbase.cpp:2544-2556): the fall timer past 100 ms more than 30 above the ground, in any state; on a
+        // climb wall it runs from the first climb move off the ground (StateClimb::MoveByPhase, state.cpp:1433-1491), so a
+        // sequence skill cast high on a wall is refused (FUN_141769b70, skillslot.cpp:3031-3033)
+        // STILL-OPEN: the jump state keeps reading the fall state only. The client's timer runs through the jump, but the
+        // recordings hold sequence casts 500-900 ms into GMS2 jumps, which FUN_141769b70 lets through only with the
+        // m_kFlyCast constant set (skillslot.cpp:3027-3029); its value is not recovered (CastWorld.FlyCast is 0)
+        castWorld.Falling = me.State == Player.MoveState.Fall || me.State != Player.MoveState.Jump && me.SwingFalling;
         castWorld.GameTime = Time.GetTicksMsec() / 1000.0;
         // vfunc_100(rec, 1), skillslot.cpp:2178: the same-skill keep (pcbase.cpp:2575-2591), then the auto target from it
         castWorld.Aim = ownAutoTarget ??= rec => AimOwn(rec, true);
