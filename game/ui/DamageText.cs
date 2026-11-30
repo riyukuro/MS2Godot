@@ -301,6 +301,44 @@ public sealed partial class DamageText : CanvasLayer
         return (live, at);
     }
 
+    /// <summary>What a floating clip's nodes are, for the checks: the scale its ani and its number's glyphs were built at
+    /// (<see cref="MovieClipNode.sx"/>), the ani's frame, the wrapper's shown state and container, and whether the number
+    /// sits in the ani.</summary>
+    public readonly record struct ClipLook(double AniScale, double GlyphScaleMin, double GlyphScaleMax, int Glyphs, int Frame,
+        bool Shown, Node Container, bool NumberInAni);
+
+    /// <summary>The <see cref="ClipLook"/> of each floating number, in clip order, for the checks.</summary>
+    public void ClipLooks(List<ClipLook> into)
+    {
+        into.Clear();
+        foreach (var c in clips)
+        {
+            if (c.Gone) continue;
+            double min = double.MaxValue, max = 0;
+            int glyphs = c.Number?.Parts.Count ?? 0;
+            for (int i = 0; i < glyphs; i++)
+            {
+                double s = c.Number.Parts[i].Node.sx;
+                min = Math.Min(min, s); max = Math.Max(max, s);
+            }
+            into.Add(new ClipLook(c.Ani?.sx ?? 0, glyphs > 0 ? min : 0, max, glyphs, c.Ani?.Frame ?? -1, c.Wrap.Visible,
+                c.Wrap.GetParent(), c.Ani != null && c.Number != null && c.Ani.IsAncestorOf(c.Number.Node)));
+        }
+    }
+
+    /// <summary>Each floating number shown and moved to <paramref name="frame"/> (its last frame at most), as a placed number
+    /// that has played a while, for the checks.</summary>
+    public void ShowAtFrameForCheck(int frame)
+    {
+        foreach (var c in clips)
+        {
+            if (c.Gone) continue;
+            c.Frame = Math.Min(frame, c.Ani.FrameCount - 1);
+            c.Ani.GotoFrame((int)c.Frame);
+            c.Wrap.Visible = true;
+        }
+    }
+
     /// <summary>One number kept floating (Warm releases its own), for the checks.</summary>
     public void FloatForCheck()
     {
