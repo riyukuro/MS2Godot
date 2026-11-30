@@ -28,6 +28,7 @@ public sealed partial class DropLayer : Node3D
         public bool Held;            // state 6 kept until FadeUntil (vfunc_53, dropitem.cpp:1137-1150): not launched yet
         public bool Hidden;          // vfunc_23(1) until FadeUntil
         public DropStyle Style;      // m_spEffect, the drop style row
+        public NpcRow Owner;         // CDropItem m_nNpcType (InitDrop, dropitem.cpp:244-246): the source npc's row, null when it was not an npc here
         public DropEffects Effects;  // m_nEffectIdA / m_nEffectIdB and the two sounds
         public long Meso;            // m_n64Meso: the add packet's amount, then the pickup's value (SetMeso)
         public float Faded;          // seconds into the removal fade (vfunc_40(1, 0, 0, 0.5))
@@ -123,6 +124,9 @@ public sealed partial class DropLayer : Node3D
         return hit.Count == 0 ? null : ((Vector3)hit[PhysicsKeys.Position]).Y;
     }
 
+    /// <summary>FindNpcById(owner)->GetNpcData: the row of the npc with the object id, null when the field has no such npc.</summary>
+    public Func<int, NpcRow> OwnerNpc = _ => null;
+
     /// <summary>CSceneStateGame::OnFieldAddItem: InitDrop's tests, then the object at the packet position raised by 70.</summary>
     public void Add(FieldAddItem d)
     {
@@ -146,7 +150,7 @@ public sealed partial class DropLayer : Node3D
         uint fade = DropPickup.FadeUntil(Clock(), d.DropKind, pet, d.PetTrap, constants.PetTrapVisibleDelayMs);
         var drop = new Drop { Root = root, Motion = motion, Packet = d, FadeUntil = fade, Held = fade != 0 && !pet, Hidden = fade != 0,
             Style = look.Style, Effects = new DropEffects(Effects(), PlaySound), Meso = d.Amount,
-            Type = d.IsMeso ? 0 : ItemType(d.ItemId), Set = k };
+            Type = d.IsMeso ? 0 : ItemType(d.ItemId), Set = k, Owner = OwnerNpc(d.SourceObjectId) };
         root.Visible = !drop.Hidden;
         if (drop.Held) root.Position = G(DropMotion.Created70(d.Position));
         else LaunchDrop(drop);
@@ -157,7 +161,7 @@ public sealed partial class DropLayer : Node3D
     void LaunchDrop(Drop drop)
     {
         var from = DropMotion.Created70(drop.Packet.Position);
-        drop.Motion.Launch(from, DropLaunch.Default, drop.Packet.FixedThrow, drop.Packet.IsMeso, ground);
+        drop.Motion.Launch(from, DropLaunch.Of(drop.Owner), drop.Packet.FixedThrow, drop.Packet.IsMeso, ground);
         drop.Root.Position = G(drop.Motion.Position);
         if (drop.Motion.State == DropMotion.FlyOut) drop.Effects.Thrown(drop.Style, ObjectKind(drop.Packet.SourceObjectId), from);
     }

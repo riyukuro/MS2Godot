@@ -2282,6 +2282,7 @@ public partial class LiveSession : Node
         dropLayer.HasEmptyCell = tab => Inventory?.HasEmptyCell(tab) ?? true;
         dropLayer.CanStack = DropCanStack;
         dropLayer.Effects = () => FieldEffects;
+        dropLayer.OwnerNpc = id => remote?.NpcRowOf(id);
         dropLayer.ObjectKind = id => remote?.ObjectKind(id, selfObject) ?? (id == selfObject && selfObject != 0 ? 1 : 0);
         dropLayer.Sound = (path, kind, at) =>
         {

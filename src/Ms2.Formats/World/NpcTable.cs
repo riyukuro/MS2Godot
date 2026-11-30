@@ -132,6 +132,10 @@ public sealed class NpcRow
     /// <summary>The environment's regenEffect (NpcDataCli m_strRegenEffect +0x550, npcdatacli.cpp:175; null when absent): the effect
     /// xml StateSpawn plays at the npc's place when the spawn state shows it (statespawn.cpp:114-127).</summary>
     public string RegenEffect;
+    /// <summary>The environment's &lt;dropiteminfo&gt; throw values (CNpcData m_drop, Unk_NpcDrop; npcdata.cpp:1694-1705, defaults
+    /// npcdata.cpp:482): the defaults stay for an attribute or a block that is absent.</summary>
+    public float DropHeight, DropDistanceBase = 50f, FireVelocity = 100f;
+    public int DropDistanceRandom = 100;
     public string Name;                      // from string/en/npcname.xml (or kr), null when absent
     public bool HpBar;                           // environment hpBar (NpcDataCli, default false): the npc has a head hp bar
     public int Level = 1;                        // environment level (CNpcData m_nLevel, 1 when absent)
@@ -315,6 +319,8 @@ public sealed class NpcTable
             SoundStart = (string)env.Attribute("npcSoundStart"), SoundEnd = (string)env.Attribute("npcSoundEnd"), SoundDead = (string)env.Attribute("npcSoundDead"),
             DeadEffect = (string)env.Attribute("deadEffect"), DamageEffect = (string)env.Attribute("damageEffect"),
             RegenEffect = (string)env.Attribute("regenEffect"),
+            DropHeight = Flt(env.Element("dropiteminfo"), "dropHeight", 0f), DropDistanceBase = Flt(env.Element("dropiteminfo"), "dropDistanceBase", 50f),
+            DropDistanceRandom = (int)Flt(env.Element("dropiteminfo"), "dropDistanceRandom", 100f), FireVelocity = Flt(env.Element("dropiteminfo"), "fireVelocity", 100f),
             BossSoundDistance = Flt(env, "bossSoundDistance", 2000f), BossSoundEndDistance = Flt(env, "bossSoundEndDistance", 3000f),
             Kfm = (string)model?.Attribute("kfm"),
             SkillIds = SkillIdList((string)env.Element("skill")?.Attribute("ids")),

@@ -57,6 +57,22 @@ public struct DropLaunch
     /// <summary>The source's facing (meso thrown by a player lands behind it): null for any other source.</summary>
     public Vector3? SourceForward;
     public static DropLaunch Default => new() { Height = 0f, DistanceBase = 50f, DistanceRandom = 100, Speed = 100f };
+
+    /// <summary>
+    /// SetState(1)'s values for a drop whose source was an npc when the drop was made (CDropItem::m_nNpcType, set by InitDrop from
+    /// FindNpcById, dropitem.cpp:244-246; dropitem.cpp:441-451): the row's height and fireVelocity as they are, the base and the
+    /// random range only when not 0. <see cref="Default"/> without the npc row.
+    /// </summary>
+    public static DropLaunch Of(NpcRow owner)
+    {
+        var d = Default;
+        if (owner == null) return d;
+        d.Height = owner.DropHeight;
+        if (owner.DropDistanceBase != 0f) d.DistanceBase = owner.DropDistanceBase;
+        if (owner.DropDistanceRandom != 0) d.DistanceRandom = (uint)owner.DropDistanceRandom;
+        d.Speed = owner.FireVelocity;
+        return d;
+    }
 }
 
 /// <summary>Unk_Random (questmasktable.cpp:350-450): the three-word generator a drop seeds with its object id.</summary>
