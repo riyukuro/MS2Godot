@@ -306,7 +306,7 @@ public partial class HudScene : Node, IUiStageHost
             liveSession.GuideKeysOf = null; liveSession.GuideKeyDownOf = null; if (liveSession.GuideHud == this) liveSession.GuideHud = null; if (liveSession.TargetBar == TargetBar) liveSession.TargetBar = null; if (liveSession.KillCount == KillCount) liveSession.KillCount = null; }
         unwatchNotices?.Invoke();
         unwatchNotices = null;
-        if (liveHome != null) { liveHome.HomeOptions = null; liveHome.HomeInfoApplied -= OnHomeInfoApplied; liveHome.SaveSlotsUpdated -= OnSaveSlotsUpdated; UnbindCubeBill(liveHome); liveHome = null; }
+        if (liveHome != null) { liveHome.HomeOptions = null; liveHome.HomeInfoApplied -= OnHomeInfoApplied; liveHome.SaveSlotsUpdated -= OnSaveSlotsUpdated; UnbindCubeBill(liveHome); UnbindHomeInfo(); liveHome = null; }
         unwatchChat?.Invoke();
         unwatchChat = null;
         unwatchCommunityPopup?.Invoke();
@@ -1222,7 +1222,9 @@ public partial class HudScene : Node, IUiStageHost
             live.HomeInfoApplied += OnHomeInfoApplied;
             live.SaveSlotsUpdated += OnSaveSlotsUpdated;
             BindCubeBill(live);
+            BindHomeInfo(live);
             OpenHomeMenuOnEntry();
+            OpenHomeInfoOnEntry();
             Action<Ms2.Net.Packets.ChatMessage, Func<Ms2.Net.Packets.WeddingChatHall>> onChat = ChatLog.OnUserChat;
             live.UserChat += onChat;
             Action<Ms2.Net.Packets.ChatItemLinks> onLinks = ChatLog.OnItemLinks;
@@ -1792,6 +1794,7 @@ public partial class HudScene : Node, IUiStageHost
         ScreenMask();
         if (systemText == null && SystemText != null && systemTextSlot != null && IsInstanceValid(systemTextSlot)) LoadSystemText();
         OpenHomeMenuOnEntry();
+        OpenHomeInfoOnEntry();
     }
 
     static string ArgField()
@@ -3148,6 +3151,7 @@ public partial class HudScene : Node, IUiStageHost
     {
         var r = newsRouter;
         r.Register(NewsNotificationRouter.Notice, url => (notice?.Host.Controller as NoticeDialogController)?.OpenUrl(url));
+        r.Register(NewsNotificationRouter.VisitorsBook, url => { if (VisitorsBookOpen) visitorsBook.OpenUrl(url); });
         return r;
     }
 
