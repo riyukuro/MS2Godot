@@ -1,4 +1,5 @@
 using System;
+using Godot;
 using Ms2.Formats.World;
 using Ms2.Ui;
 
@@ -18,11 +19,27 @@ public partial class Player
     /// <summary>The face model on (PCBase::FUN_14166f380): the group set, the rest face of the current stance.</summary>
     public void SetFace((FaceEmotion face, EmotionGroup group) f)
     {
+        var before = FaceEmotion;
         FaceEmotion = f.face;
         if (FaceEmotion == null) return;
+        FaceEmotion.EffectHost = (SpawnFaceEffect, RemoveFaceEffect);
+        FaceEmotion.TakeEffects(before);    // m_arrA30 is the pc's: a new face model keeps the effects for the next play to clear
         FaceEmotion.SetBattle(InBattle, FaceMs);
         FaceEmotion.SetGroup(f.group, FaceMs);
     }
+
+    /// <summary>An emotion's effect on the own pc (FUN_1411a49c0 with the pc as the actor, object kind 1): kept on its body until
+    /// the next face play removes it (<see cref="FaceEmotion.ClearEffects"/>); its handle, 0 when nothing spawned.</summary>
+    int SpawnFaceEffect(string file)
+    {
+        if (Visual == null) return 0;
+        int h = Net.LiveSession.Instance?.SpawnKeptEffect(file, Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc) ?? 0;
+        if (Net.LiveSession.LiveCheck) GD.Print($"live: face {FaceEmotion?.Current} effect {file} -> {(h != 0 ? h.ToString() : "none")}");
+        return h;
+    }
+
+    /// <summary>CEffectService::FUN_1411a6060 on a face effect.</summary>
+    static void RemoveFaceEffect(int handle) => Net.LiveSession.Instance?.StopKeptEffect(handle);
 
     /// <summary>The trigger's Ui sub 9 on the own pc: the named face, or the rest face for an empty name.</summary>
     public void TriggerFace(string name) => FaceEmotion?.Trigger(name, FaceMs);

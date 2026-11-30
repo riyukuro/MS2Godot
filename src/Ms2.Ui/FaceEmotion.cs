@@ -27,7 +27,9 @@ public interface IFaceTexture
 /// textureanimationdata.cpp:280-484). The pc's update (PCBase::vfunc_53, :3726-3733) ticks it first (<see cref="Tick"/>):
 /// when the texture animation is over, the rest face plays again, so a pc blinks through "default" for good once its face
 /// model is on (<see cref="SetGroup"/>).
-/// STILL-OPEN: the emotion's effects (the effect list played when nA is set, :3712-3720, and ClearEffects); the equip hide
+/// The emotion's effect files (&lt;effect file&gt;, CH/Emotion/Eff_AirTaxi.xml for AirTaxi_A) play on the pc when it plays
+/// with nA set and go when the next one plays (<see cref="EffectHost"/>).
+/// STILL-OPEN: the equip hide
 /// of PC::vfunc_71 / vfunc_72 (pc.cpp:1951-1962, FUN_141659770); FUN_141679fa0 (the FA_Skin floats the optimizer reads);
 /// other pcs; the emo_ text keys of an npc's body.
 /// </summary>
@@ -65,6 +67,17 @@ public sealed class FaceEmotion
     public EmotionGroup Group => group;
 
     /// <summary>
+    /// The effect service the emotion's effects go through: FUN_1411a49c0 with the pc as the actor (SetActor, the object kind
+    /// GetObjectKind) returns a handle, 0 when nothing spawned; FUN_1411a6060 removes one. Null: none play (m_unk_a50 0, a
+    /// portrait pc's, portraitpc.cpp:203).
+    /// </summary>
+    public (Func<string, int> Spawn, Action<int> Remove)? EffectHost { get; set; }
+
+    readonly List<int> effects = new();     // m_arrA30: the handles of the emotion's effects
+    /// <summary>The effect files the last play spawned (for the checks).</summary>
+    public IReadOnlyList<string> LastEffects { get; private set; } = Array.Empty<string>();
+
+    /// <summary>
     /// PCBase::FUN_14166f380 (@0x14166f380, pcbase.cpp:4247-4264), when a face model is on (CEquipItem::FUN_1411dd150,
     /// equipitem.cpp:472-480): the texture animation stops, the timer starts over, the group is the face item's (vfunc_69)
     /// and the emotion last played starts again on the new face.
@@ -86,25 +99,52 @@ public sealed class FaceEmotion
     /// PCBase::FUN_14166ef10 (@0x14166ef10, pcbase.cpp:3688-3722): plays the group's emotion of that name. Nothing without
     /// the flag, a group or the name; nothing when <paramref name="force"/> is off and it is the emotion last played.
     /// Otherwise the texture animation stops, the timer starts and the emotion's texture animation starts with the group's
-    /// item code as its folder. Returns whether it played.
+    /// item code as its folder. The effects of the emotion played before go (ClearEffects, :3581-3589, from FUN_141679f30);
+    /// with <paramref name="effects"/> (nA, set by every caller but the rest face's FUN_14166f8f0(0, 1) and PC::vfunc_66's)
+    /// each of this emotion's effect files plays on the pc (:3712-3720). Returns whether it played.
     /// </summary>
-    public bool Play(string name, bool force, long nowMs)
+    public bool Play(string name, bool force, long nowMs, bool effects = true)
     {
         if (!Enabled || group == null) return false;
         if (group.Find(name) is not { } data) return false;
         if (!force && Current == name) return false;
         StopTexture();                  // FUN_141679f30 (:3603-3609); the timer starts again just below
+        ClearEffects();
         Current = name;
         start = nowMs;                  // StartInfinite
         if (data.Texture != null) StartTexture(data.Texture, group.ItemCode);
+        if (effects && EffectHost is { } host && data.Effects.Count != 0)
+        {
+            foreach (var file in data.Effects)
+                this.effects.Add(host.Spawn(file));
+            LastEffects = data.Effects;
+        }
         return true;
     }
 
-    /// <summary>PCBase::FUN_14166f8f0 (@0x14166f8f0, pcbase.cpp:1910-1915): the text keys on, the rest face played.</summary>
+    /// <summary>PCBase::ClearEffects (@0x141679e00, pcbase.cpp:3581-3589): each effect the emotions played is removed.</summary>
+    public void ClearEffects()
+    {
+        if (EffectHost is { } host)
+            foreach (int h in effects)
+                if (h != 0) host.Remove(h);
+        effects.Clear();
+    }
+
+    /// <summary>The effects another face of the same pc played (a new face model), cleared by this one's next play.</summary>
+    public void TakeEffects(FaceEmotion before)
+    {
+        if (before == null || before == this) return;
+        effects.AddRange(before.effects);
+        before.effects.Clear();
+    }
+
+    /// <summary>PCBase::FUN_14166f8f0 (@0x14166f8f0, pcbase.cpp:1910-1915) as every caller passes it, (0, 1): the text keys
+    /// on, the rest face played again, no effects.</summary>
     public void ToRest(bool force, long nowMs)
     {
         TextKeys = true;
-        Play(Rest, force, nowMs);
+        Play(Rest, force, nowMs, effects: false);
     }
 
     /// <summary>
@@ -138,7 +178,7 @@ public sealed class FaceEmotion
     public void SetBattle(bool inBattle, long nowMs)
     {
         Rest = inBattle ? "defaultBattle" : "default";
-        if (Current == (inBattle ? "default" : "defaultBattle")) Play(Rest, false, nowMs);
+        if (Current == (inBattle ? "default" : "defaultBattle")) Play(Rest, false, nowMs, effects: false);
     }
 
     /// <summary>PCBase::FUN_14166f940 (@0x14166f940, pcbase.cpp:1574-1584): while the timer runs, the texture animation
