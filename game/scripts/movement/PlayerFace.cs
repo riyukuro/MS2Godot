@@ -38,8 +38,12 @@ public partial class Player
         return h;
     }
 
-    /// <summary>CEffectService::FUN_1411a6060 on a face effect.</summary>
-    static void RemoveFaceEffect(int handle) => Net.LiveSession.Instance?.StopKeptEffect(handle);
+    /// <summary>CEffectService::FUN_1411a6060 on a face effect. A 0 handle (nothing spawned) finds no effect there; here it is
+    /// skipped, as every FadeOut caller skips it, since un-kept effect lights carry handle 0 and FadeOut(0) would end them.</summary>
+    static void RemoveFaceEffect(int handle)
+    {
+        if (handle != 0) Net.LiveSession.Instance?.StopKeptEffect(handle);
+    }
 
     /// <summary>The trigger's Ui sub 9 on the own pc: the named face, or the rest face for an empty name.</summary>
     public void TriggerFace(string name) => FaceEmotion?.Trigger(name, FaceMs);
