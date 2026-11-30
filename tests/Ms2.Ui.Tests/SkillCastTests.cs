@@ -59,6 +59,55 @@ public class SkillCastTests
         Assert.That(SkillCast.ItemRequest(w, c, new CastRequest(0, 0, 80, 5000), 999, 0x99).Record, Is.Null, "no level 1 row");
     }
 
+    // a potion skill (main type 3) listing recovery effects in order: 900 heals hp, 901 sp, 902 ep, 903 nothing
+    const string Potion = "<skill id=\"700\"><basic mainType=\"3\"/><level value=\"1\">"
+        + "<actionAdditional additionalID=\"903\" level=\"1\"/><actionAdditional additionalID=\"901\" level=\"1\"/>"
+        + "<actionAdditional additionalID=\"900\" level=\"1\"/><motion sequenceName=\"Drink\"/></level></skill>"
+        + "<skill id=\"701\"><basic mainType=\"3\"/><level value=\"1\"><actionAdditional additionalID=\"902\" level=\"1\"/><motion sequenceName=\"Drink\"/></level></skill>"
+        + "<skill id=\"702\"><basic mainType=\"3\"/><level value=\"1\"><actionAdditional additionalID=\"900\" level=\"1\"/><motion sequenceName=\"Drink\"/></level></skill>";
+
+    static AdditionalLevelData Effect(string body) => AdditionalData.Load(
+        XElement.Parse("<additional id=\"1\"><level level=\"1\">" + body + "</level></additional>"), _ => true).GetLevel(1);
+
+    static SlotWorld PotionWorld(long hp, long maxHp, long sp = 10, long maxSp = 100, long ep = 5, long maxEp = 100)
+    {
+        var effects = new Dictionary<uint, AdditionalLevelData>
+        {
+            [900] = Effect("<Recovery hpRate=\"0.5\"/>"),
+            [901] = Effect("<Recovery spValue=\"30\"/>"),
+            [902] = Effect("<Recovery epRate=\"0.25\"/>"),
+            [903] = Effect("<Basic durationTick=\"1000\"/>"),
+        };
+        var w = World(Skills(Potion));
+        w.Hp = hp; w.MaxHp = maxHp; w.Sp = sp; w.MaxSp = maxSp; w.Ep = ep; w.MaxEp = maxEp;
+        w.AdditionalLevel = (id, _) => effects.GetValueOrDefault(id);
+        return w;
+    }
+
+    /// <summary>skillslot.cpp:3061-3081: an item skill whose first recovering effect heals a pool that is already full is refused
+    /// with 8 (hp) / 9 (sp) / 10 (ep), and nothing is sent; one with room casts.</summary>
+    [Test]
+    public void APotionAtAFullPoolIsRefusedPerPool()
+    {
+        var c = new CastWorld();
+        var full = SkillCast.ItemRequest(PotionWorld(100, 100), c, new CastRequest(0, 0, 1, 5000), 702, 0x99);
+        Assert.That((full.Record, full.Why), Is.EqualTo(((CastRecord)null, 8)), "hp full");
+        var room = SkillCast.ItemRequest(PotionWorld(99, 100), c, new CastRequest(0, 0, 2, 5000), 702, 0x99);
+        Assert.That((room.Record != null, room.Why), Is.EqualTo((true, 0)), "hp has room");
+
+        var spFull = SkillCast.ItemRequest(PotionWorld(100, 100, sp: 100), c, new CastRequest(0, 0, 3, 5000), 700, 0x99);
+        Assert.That(spFull.Why, Is.EqualTo(9), "in the list order: 903 heals nothing, 901 heals sp (full) before the hp effect");
+        var bothRoom = SkillCast.ItemRequest(PotionWorld(99, 100, sp: 70), c, new CastRequest(0, 0, 4, 5000), 700, 0x99);
+        Assert.That((bothRoom.Record != null, bothRoom.Why), Is.EqualTo((true, 0)), "both recovered pools have room");
+        var laterFull = SkillCast.ItemRequest(PotionWorld(100, 100, sp: 70), c, new CastRequest(0, 0, 7, 5000), 700, 0x99);
+        Assert.That(laterFull.Why, Is.EqualTo(8), "the loop goes on past an effect with room to a later full one");
+
+        var epFull = SkillCast.ItemRequest(PotionWorld(1, 100, ep: 100), c, new CastRequest(0, 0, 5, 5000), 701, 0x99);
+        Assert.That(epFull.Why, Is.EqualTo(10));
+        var unfed = SkillCast.ItemRequest(World(Skills(Potion)), c, new CastRequest(0, 0, 6, 5000), 702, 0x99);
+        Assert.That(unfed.Record, Is.Not.Null, "a world without a max never refuses");
+    }
+
     [Test]
     public void TheCooldownKeyIsTheTargetingKeyCombinedWithTheMotion()
     {

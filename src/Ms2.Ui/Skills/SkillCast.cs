@@ -588,6 +588,23 @@ public static class SkillCast
         return null;
     }
 
+    /// <summary>
+    /// The recovery loop of CSkillSystem::FUN_141769b70 (skillslot.cpp:3052-3081): over the level's own additional effects in
+    /// order, the first one that recovers a pool whose max is not above its current value gives 8 (hp), 9 (sp) or 10 (ep). Each
+    /// effect is checked for one pool only: hp when it has an hp value or rate, else sp, else ep. Null = no refusal.
+    /// </summary>
+    public static int? RecoveryFull(SlotWorld w, SkillLevelData level)
+    {
+        foreach (var (id, lvl) in level.Additional)
+        {
+            if (w.AdditionalLevel(id, lvl) is not { } e) continue;
+            if (e.RecoveryHpValue != 0 || e.RecoveryHpRate != 0f) { if (w.MaxHp <= w.Hp) return 8; }
+            else if (e.RecoverySpValue != 0 || e.RecoverySpRate != 0f) { if (w.MaxSp <= w.Sp) return 9; }
+            else if (e.RecoveryEpValue != 0 || e.RecoveryEpRate != 0f) { if (w.MaxEp <= w.Ep) return 10; }
+        }
+        return null;
+    }
+
     /// <summary>GetCastSkillId (skillslot.cpp:2041): the skill's jump skill while jumping up or falling, else the skill.</summary>
     public static uint CastSkillId(CastWorld c, SkillData d) => (c.Jumping && c.Rising) || c.Falling ? d.Jump : d.Id;
 
@@ -597,8 +614,7 @@ public static class SkillCast
     /// - a sequence skill: 1 while falling and not jumping up (jumping at all with FlyCast), unless the action is 0x1e / 0x1d /
     ///   0x20; any other skill: 1 within CastReuse of the last cast (with CastRepeat, only for the same skill);
     /// - main type 5 with cube state 4: 0x12;
-    /// - an item kind: 1 when the key's item is gone (STILL-OPEN: the recovery effect checks 8 / 9 / 10 need the additional
-    ///   effect recovery block, not ported);
+    /// - an item kind: 1 when the key's item is gone, then <see cref="RecoveryFull"/> (8 / 9 / 10);
     /// - then FUN_14176a380 (<see cref="CastGate.Why"/> with <see cref="CastWorld.CastAllowed"/>).
     /// </summary>
     public static int Check(SlotWorld w, CastWorld c, SkillLevelData level, CastRequest req)
@@ -621,7 +637,11 @@ public static class SkillCast
             }
         }
         if (d.MainType == 5 && w.CubeState(4)) return 0x12;
-        if (d.IsItemKind && req.Key != 0 && !c.KeyItemPresent(req.Key)) return 1;
+        if (d.IsItemKind)
+        {
+            if (req.Key != 0 && !c.KeyItemPresent(req.Key)) return 1;
+            if (RecoveryFull(w, level) is int full) return full;
+        }
         return CastGate.Why(w, level, c.CastAllowed);
     }
 

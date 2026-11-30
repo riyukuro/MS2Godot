@@ -7,8 +7,7 @@ namespace Ms2.Ui.Skills;
 /// arguments), or ShowSystemNotice(GetStringCommonByKey(key), 1, 0) (reasons 29 and 32). The sounds are the exe's
 /// DAT_143aea1c0..0x143aea1e0 strings (skillslot.cpp:294-298). Reasons 0, 1, 12, 13 and the ones past the switch (0x21-0x23
 /// among them) show nothing.
-/// STILL-OPEN: <see cref="SkillCast.Check"/> does not produce 8-10 (an item skill's recovery at full HP / SP / EP,
-/// skillslot.cpp:3060-3081, needs the additional effect recovery block, which is not ported), so only their notices are here.
+/// Reasons 8-10 (an item skill's recovery at full HP / SP / EP) come from <see cref="SkillCast.RecoveryFull"/>.
 /// </summary>
 public static class CastNotice
 {

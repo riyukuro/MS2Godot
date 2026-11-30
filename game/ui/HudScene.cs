@@ -4641,6 +4641,7 @@ public partial class HudScene : Node, IUiStageHost
         {
             Tables = tables, ItemData = hudModel.Tables.Items.Get, Jobs = slotJobs, HasPc = hudModel.HasLocalPlayer,
             Level = p.Level, Hp = p.HpCur, Sp = p.SpCur, Ep = p.EpCur, Meso = p.Mesos,
+            MaxHp = p.HpMax, MaxSp = p.SpMax, MaxEp = p.EpMax, AdditionalLevel = hudModel.Tables.Additional.GetLevel,
             Inventory = live != null ? live.Items.All : (OfflineInventory() != null ? offlineBook.All : Array.Empty<Ms2.Net.Packets.EquipItem>()), TabOf = slotKinds.TabOf,
             Field = slotField,
             SkillSetActive = hudModel.SkillSets.Current != null,                 // FUN_140930d70

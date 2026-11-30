@@ -116,6 +116,12 @@ public sealed class AdditionalLevelData
     public int ShieldUiType;
     public uint ShieldUiTypeValue;
 
+    /// <summary>&lt;Recovery hpValue hpRate spValue spRate epValue epRate&gt; (m_recovery, additionalactionadditional.cpp:1257-1268): what
+    /// the effect heals; a potion's skill refuses at a full pool (CSkillSystem skillslot.cpp:3061-3081).
+    /// STILL-OPEN: showUIText, RecoveryRate and disableCriticalRecovery are not read (the server heals).</summary>
+    public long RecoveryHpValue, RecoverySpValue, RecoveryEpValue;
+    public float RecoveryHpRate, RecoverySpRate, RecoveryEpRate;
+
     /// <summary>The shield test of AddBuffUI, RemoveBuffUI (additionalcli_2.cpp:1253, :1281) and AdditionalCli::UpdateShieldBar
     /// (additionalcli_1.cpp:589): a share of the target's max hp above 0 or an hp value above 0.</summary>
     public bool HasShieldGauge => ShieldHpByTargetMaxHp > 0f || ShieldHpValue > 0;
@@ -192,6 +198,12 @@ public sealed class AdditionalLevelData
             lv.SpecialEffectType = Xml.Int(special, "type");
             if (special.Attribute("probability") != null) lv.SpecialEffectProbability = Xml.Float(special, "probability");
             lv.SpecialEffectValues = ParseValues((string)special.Attribute("values"));
+        }
+        if (e.Element("Recovery") is { } rec)
+        {
+            lv.RecoveryHpValue = Xml.Long(rec, "hpValue"); lv.RecoveryHpRate = Xml.Float(rec, "hpRate");
+            lv.RecoverySpValue = Xml.Long(rec, "spValue"); lv.RecoverySpRate = Xml.Float(rec, "spRate");
+            lv.RecoveryEpValue = Xml.Long(rec, "epValue"); lv.RecoveryEpRate = Xml.Float(rec, "epRate");
         }
         if (e.Element("Shield") is { } shield)
         {

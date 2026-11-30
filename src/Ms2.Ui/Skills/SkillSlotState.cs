@@ -19,6 +19,10 @@ public sealed class SlotWorld
     public int Level;
     /// <summary>FUN_141670a00(4 / 7 / 10): the current hp, sp, ep.</summary>
     public long Hp, Sp, Ep;
+    /// <summary>FUN_141670a30(4 / 7 / 10): the max hp, sp, ep. Unfed (a world with no player state) = never full.</summary>
+    public long MaxHp = long.MaxValue, MaxSp = long.MaxValue, MaxEp = long.MaxValue;
+    /// <summary>SkillDataTableCli::FUN_140aafef0 (skilldatatablecli.cpp:300): the additional effect level of an id and level.</summary>
+    public Func<uint, ushort, AdditionalLevelData> AdditionalLevel = (_, _) => null;
     /// <summary>DAT_143ab2898: the meso.</summary>
     public long Meso;
     public bool IsDead, IsRiding, IsBattleRiding;

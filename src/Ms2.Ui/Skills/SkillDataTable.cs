@@ -22,6 +22,13 @@ public sealed class SkillLevelData
     public bool HasSequenceName;
     /// <summary>The level's &lt;motion&gt; rows in file order (m_vMotion, SkillLevelData::Load :951).</summary>
     public readonly List<SkillMotionData> Motions = new();
+    /// <summary>The level's &lt;actionAdditional&gt; rows in file order (m_vAdditional, SkillLevelData::Load skillleveldata.cpp:944-949;
+    /// SkillActionAdditional::Load :342): the additional effect id and level. STILL-OPEN: the other attributes (linkSkillID,
+    /// overlapCount, skillTarget, skillOwner, dependOnDamageCount, the begin condition) are not read. The GMS2 per-skill files
+    /// name the same rows &lt;conditionSkill skillID level skillTarget ...&gt; (an item skill's self-link, e.g. 90000032 → the effect
+    /// additionaleffect/90000032). STILL-OPEN: read from the data's shape (the same attributes, the same ids); the GMS2 x64
+    /// loader is not decompiled.</summary>
+    public readonly List<(uint Id, ushort Level)> Additional = new();
 
     SkillCombo combo;
     SkillChange change;
@@ -694,6 +701,10 @@ public sealed class SkillData
                 Skill = s,
                 HasSequenceName = l.Elements("motion").Any(m => !string.IsNullOrEmpty((string)m.Attribute("sequenceName"))),
             };
+            if (gms2Row)
+                foreach (var a in l.Elements("conditionSkill")) lv.Additional.Add((Xml.UInt(a, "skillID"), (ushort)Xml.Int(a, "level")));
+            else
+                foreach (var a in l.Elements("actionAdditional")) lv.Additional.Add((Xml.UInt(a, "additionalID"), (ushort)Xml.Int(a, "level")));
             foreach (var m in l.Elements("motion"))
             {
                 var md = new SkillMotionData { SequenceName = (string)m.Attribute("sequenceName") ?? "", MoveType = Xml.Int(m, "movetype"), LoopCount = Xml.Int(m, "loopCount"), MoveDistance = Xml.Float(m, "movedistance"), KeyMove = Xml.Float(m, "keyMove"), SelfInputCombo = (string)m.Attribute("selfInputCombo") ?? "" };
