@@ -475,6 +475,15 @@ public class DebugInfoTests
         }));
     }
 
+    // the edges the old host-line cases held, now on a log line: the 172.16/12 bound, an IPv4 in IPv6 form, a long IPv6
+    [TestCase("to 172.32.0.1:9000", "to <public address>:9000")]
+    [TestCase("to 172.31.255.1", "to 172.31.255.1")]
+    [TestCase("to ::ffff:203.0.113.7", "to <public address>")]
+    [TestCase("to 2606:4700:4700::1111", "to <public address>")]
+    [TestCase("to 169.254.10.10 and fd12:3456:789a::1", "to 169.254.10.10 and fd12:3456:789a::1")]
+    public void AddressEdgesInALogLine(string line, string shown) =>
+        Assert.That(DebugInfoText.FilterLog(new[] { line }), Is.EqualTo(new[] { shown }));
+
     // M2: a verbose log switch means chat and names may be in the log lines: none are copied
 
     [Test]
