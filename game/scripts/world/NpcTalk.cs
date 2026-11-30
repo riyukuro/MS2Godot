@@ -686,13 +686,23 @@ public sealed partial class NpcTalk : Node
         ServerPage();
     }
 
+    /// <summary>FindQuestTalk(quest, step) != null: the quest has that talk script (100 accept, 300 complete).</summary>
+    public static bool HasQuestTalk(PackSet packs, int quest, int step) => QuestScripts(packs).Find(quest, step) != null;
+
     /// <summary>
-    /// UITalkManager::BeginTalkWithoutNpc (@0x141b213f0, uitalkcinematic.cpp:1798) with a quest's talk, as the quest postbox's
-    /// FUN_140e7f920 (uiquestpostboxdialog.cpp) calls it: FindQuestTalk(quest, 100), the quest's start npc as m_nSpecialNpc,
-    /// flags 4 (and 0x10). While talking it shows s_error_talk_already_talking and does nothing; no script, nothing. The pages
-    /// are the client's own (FUN_141b215b0): no NpcTalk packet is sent, and the accept carries npc object 0.
+    /// UITalkManager::BeginTalkWithoutNpc (@0x141b213f0, uitalkcinematic.cpp:1798) with a quest's accept talk (script 100), as the quest
+    /// postbox's FUN_140e7f920 (uiquestpostboxdialog.cpp) calls it: the quest's start npc as m_nSpecialNpc, flags 4 (and 0x10).
     /// </summary>
-    public bool BeginTalkWithoutNpc(int quest, int startNpc)
+    public bool BeginTalkWithoutNpc(int quest, int startNpc) => BeginTalkWithoutNpc(quest, startNpc, 100);
+
+    /// <summary>
+    /// UITalkManager::BeginTalkWithoutNpc (@0x141b213f0, uitalkcinematic.cpp:1798) with the quest's talk of that step: FindQuestTalk(quest,
+    /// step), the npc as m_nSpecialNpc, flags 4 (and 0x10). Its callers: the postbox's accept talk (100, the quest's start npc), the
+    /// story quest's remote complete (FUN_140d73970: 300, the complete npc, from the one-second poll and the quest button) and the
+    /// remote accept (FUN_1416d3510: 100, not ported). While talking it shows s_error_talk_already_talking and does nothing; no script,
+    /// nothing. The pages are the client's own (FUN_141b215b0): no NpcTalk packet is sent, and the accept or complete carries npc object 0.
+    /// </summary>
+    public bool BeginTalkWithoutNpc(int quest, int npc, int step)
     {
         if (window != null || liveTalking != null || withoutNpc)
         {
@@ -702,9 +712,9 @@ public sealed partial class NpcTalk : Node
             else GD.Print($"talk: system notice {text}");
             return false;
         }
-        var s = QuestScripts(packs).Find(quest, 100);
+        var s = QuestScripts(packs).Find(quest, step);
         if (s == null || s.Contents.Count == 0) return false;
-        specialNpc = startNpc;
+        specialNpc = npc;
         withoutNpc = true;
         script = s;
         flags = 4 | 0x10;                                // SetTalkState(nFlags | 0x10, ...)

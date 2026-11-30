@@ -5003,6 +5003,7 @@ public partial class HudScene : Node, IUiStageHost
         if (minimap == null && minimapSlot != null && GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents { Portals: not null } mfc) OpenMinimap(mfc);
         if (!questNavigationOpened && questNavigationSlot != null && GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents { Portals: not null } qfc) OpenQuestNavigation(qfc);
         QuestNavigationTick();               // CQuestNavigator FUN_140c99ee0, then UIQuestNavigation::vfunc_15
+        StoryTalkTick();                     // CQuestManager::UpdateQuests: FUN_1416d3430, the remote complete talk, each second
         questGuideSide?.Tick();              // UIQuestGuideDialog::vfunc_15: the queued removals and additions, a rebuild
         minimapSide?.Process(Time.GetTicksMsec());
         upperHudSide?.Process(Time.GetTicksMsec());

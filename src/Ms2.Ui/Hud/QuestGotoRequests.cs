@@ -22,10 +22,10 @@ public sealed class QuestGotoRequests
     /// <summary>UIPopupNpcTalkDialog(0x4f4d)::StartQuestTalk(quest), the remote complete talk.</summary>
     public Action<int> StartPopupQuestTalk = _ => { };
     /// <summary>
-    /// CStoryQuest::FUN_140d73970 (stringtable.cpp:276-288): FindQuestTalk(quest, 300) and UITalkManager::BeginTalkWithoutNpc(script,
-    /// complete npc, 4, 0). The quest and the npc; it reports whether it began.
+    /// CStoryQuest::FUN_140d738e0 (stringtable.cpp:291), the remote complete's button: m_78 = 1, then FUN_140d73970 (FindQuestTalk(quest, 300)
+    /// and UITalkManager::BeginTalkWithoutNpc). It is <see cref="StoryQuestTalks.Button"/>, the same function the one-second poll runs.
     /// </summary>
-    public Func<int, int, bool> TalkWithoutNpc = (_, _) => false;
+    public Func<int, bool> StoryTalk = _ => false;
 
     (QuestData, QuestRecord) Find(int id)
     {
@@ -91,7 +91,7 @@ public sealed class QuestGotoRequests
         if (d == null) return 0;
         var live = Inputs();
         if (QuestCommon.Dispatch738d0(d, r, live)) { StartPopupQuestTalk(id); return 1; }
-        if (QuestCommon.Dispatch738c0(d, r, live)) { TalkWithoutNpc(id, d.CompleteNpc); return 2; }
+        if (QuestCommon.Dispatch738c0(d, r, live)) { StoryTalk(id); return 2; }
         return 0;
     }
 

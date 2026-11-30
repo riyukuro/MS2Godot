@@ -19,9 +19,38 @@ public partial class HudScene
     /// <summary>CQuestManager::FUN_1416d0760, for the quest inputs the field's npc talk builds.</summary>
     public bool DungeonClearMarked => dungeonClear.Marked;
 
-    /// <summary>The quest manager's part of UISceneGamePlay::vfunc_58 (@0x141aca570, uiscenegame.cpp:1163): FUN_1416ca670 clears the mark.
-    /// STILL-OPEN: the rest of FUN_1416ca670 (every story quest's m_78 = 1 and FUN_1416d3220, the auto start talks) is not ported.</summary>
-    public void QuestFieldFadeIn() => dungeonClear.ClearAtFieldFadeIn();
+    /// <summary>The quest manager's part of UISceneGamePlay::vfunc_58 (@0x141aca570, uiscenegame.cpp:1163): FUN_1416ca670 clears the mark,
+    /// sets every story quest's m_78 and runs FUN_1416d3220, whose first half is the remote complete poll (FUN_1416d3430, <see cref="StoryQuestTalks"/>).
+    /// STILL-OPEN: the second half of FUN_1416d3220, FUN_1416d3510 (the start talk of a remote accept quest, run when the poll opened nothing, and
+    /// when the level changes), is not ported: it is the accept talk (script 100) of quests with remoteAccept kind 1, a different feature.</summary>
+    public void QuestFieldFadeIn()
+    {
+        dungeonClear.ClearAtFieldFadeIn();
+        if (storyTalks == null) return;
+        storyTalks.FadeIn();
+        storyTalks.PollNow((uint)Time.GetTicksMsec(), StoryTalkSubScene());
+    }
+
+    /// <summary>GFxSceneService::GetSubSceneId() == 0x620001d: the game scene shows a field. Our stand-in: a field is shown and no move's load
+    /// is pending (fieldScene is never null after the HUD opens, so the load between SwapField and WorldLoadComplete is what the check waits for).</summary>
+    bool StoryTalkSubScene() => fieldScene != null && IsInstanceValid(fieldScene) && !worldLoadPending;
+
+    /// <summary>CQuestManager::UpdateQuests (@0x1416ca440, questmanager_2.cpp:674-679), the remote complete poll: FUN_1416d3430 once a second.
+    /// Allocation-free: the period is a millisecond reading and the quests kept are a small list (<see cref="StoryQuestTalks.Tick"/>).</summary>
+    void StoryTalkTick() => storyTalks?.Tick((uint)Time.GetTicksMsec(), StoryTalkSubScene());
+
+    StoryQuestTalks storyTalks;
+    readonly QuestButtonInputs storyPollInputs = new();
+
+    /// <summary>The inputs the poll reads while a quest waits (its field, the home convenience, the dungeon clear mark): the same values as
+    /// <see cref="QuestInputs"/> for them, without the rest of its work.</summary>
+    QuestButtonInputs StoryPollInputs()
+    {
+        var i = storyPollInputs;
+        i.FieldId = xblockFieldId;
+        i.DungeonClearMarked = dungeonClear.Marked;
+        return i;
+    }
 
     /// <summary>
     /// The button rules' inputs, read when a button list is built or a button is pressed: this field, and from the live
@@ -64,11 +93,7 @@ public partial class HudScene
         Rooms = () => dungeonRooms ??= DungeonRooms.Load(assets.Packs, e => Ms2.Ui.FeatureElements.IsAvailable(assets.Packs, e)),
         Send = SendQuestRequest,
         StartPopupQuestTalk = q => World.NpcTalk.Current?.StartPopupQuestTalk(q),
-        TalkWithoutNpc = (q, npc) =>
-        {
-            GD.Print($"quest {q}: the remote complete talk without an npc (BeginTalkWithoutNpc, npc {npc}) is not ported");
-            return false;
-        },
+        StoryTalk = id => storyTalks?.Button(id) == true,
     };
 
     /// <summary>Sends a go-to or dispatch request; with MS2_LIVE_PACKETS=1 its bytes are printed (one line per press).</summary>
@@ -111,12 +136,19 @@ public partial class HudScene
             Send = SendQuestRequest,
         };
         var d = questDispatch;
-        Action<int> started = id => { d.OnStarted(id); ArmQuestDispatch(); }, rewarded = id => { d.OnRewarded(id); ArmQuestDispatch(); },
-                    removed = d.OnRemoved;
+        var talks = storyTalks = StoryTalksFor(live);
+        talks.Reload(live.Quests.All.Select(q => q.Id).OrderBy(id => id));
+        Action<int> started = id => { d.OnStarted(id); talks.Created(id); ArmQuestDispatch(); }, rewarded = id => { d.OnRewarded(id); ArmQuestDispatch(); },
+                    removed = id => { d.OnRemoved(id); talks.Removed(id); };
         // OnQuest mode 5 with result 0 is RemoveQuest too (questmanager_2.cpp:1047-1050): the quest's m_7c goes with it
-        Action<int, int> result = (id, code) => { if (code == 0) d.OnRemoved(id); };
-        // a replaced or dropped object (the mode 0x16 list, the daily / weekly drop) loses its m_7c; other quests keep theirs
-        Action<int> dropped = d.OnRemoved;
+        Action<int, int> result = (id, code) => { if (code == 0) { d.OnRemoved(id); talks.Removed(id); } };
+        // a replaced or dropped object (the mode 0x16 list, the daily / weekly drop) loses its m_7c; other quests keep theirs. A replaced
+        // one (the list's quest is in the book) is a new object, so its m_78 is 1 again; a dropped one is gone
+        Action<int> dropped = id =>
+        {
+            d.OnRemoved(id);
+            if (live.Quests.Get(id) != null) talks.Created(id); else talks.Removed(id);
+        };
         live.Quests.Started += started;
         live.Quests.Rewarded += rewarded;
         live.Quests.Removed += removed;
@@ -136,6 +168,28 @@ public partial class HudScene
     {
         unwatchQuestDispatch?.Invoke();
         unwatchQuestDispatch = null;
+        storyTalks = null;
+    }
+
+    /// <summary>The story quests' remote complete talks (<see cref="StoryQuestTalks"/>) over the live session's quest records.</summary>
+    StoryQuestTalks StoryTalksFor(Ms2Godot.Net.LiveSession live)
+    {
+        Ms2Godot.Net.LiveQuestState state = null;
+        return new StoryQuestTalks
+        {
+            Data = id =>
+            {
+                try { return World.NpcTalk.ClientQuests(assets.Packs).Quest(id); }
+                catch (Exception) { return null; }
+            },
+            State = () => state ??= new Ms2Godot.Net.LiveQuestState(live.Quests, World.NpcTalk.ClientQuests(assets.Packs), live.GameSession, live.CharacterId,
+                                                                    PlayerLevel, live.FieldId, null)
+            { LevelSource = () => PlayerLevel, JobSource = () => live.Me.User?.JobCode, SubJobSource = () => live.Me.User?.Job },
+            Inputs = StoryPollInputs,
+            HasTalk = (quest, step) => World.NpcTalk.HasQuestTalk(assets.Packs, quest, step),
+            // the talk window is NpcTalk's; a refusal (a talk is open, no window) still spends m_78, as FUN_140d73970 does
+            BeginTalk = (quest, npc, step) => World.NpcTalk.Current?.BeginTalkWithoutNpc(quest, npc, step) == true,
+        };
     }
 
     void ArmQuestDispatch()
