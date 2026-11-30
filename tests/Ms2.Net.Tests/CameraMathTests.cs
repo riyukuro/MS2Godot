@@ -30,4 +30,17 @@ public class CameraMathTests {
         var (x, y, z) = CameraMath.Euler(0, 1, Math.Cos(50 * Math.PI / 180), 0, 0, 0);
         Is3(x, y, z, (122.73f, -90f, 0f));
     }
+
+    [Test] public void TopViewWithAYUpAxisGivesAQuarterTurn() {
+        // the home top view: the eye straight over the look point (offset (0, 0, 1)) with the option row's up axis UNIT_Y (cameramode.cpp:316-331).
+        // right = dir x up = (1, 0, 0), up' = (0, 1, 0): the matrix has m02 = 1, the +90 pole of ToEulerAnglesXYZ, so (0, 90, 0), not the (0, 0, 0) of a Z up axis.
+        var (x, y, z) = CameraMath.Euler(0, 0, 1000, 0, 0, 0, 0, 1, 0);
+        Is3(x, y, z, (0f, 90f, 0f));
+        Is3(CameraMath.Euler(0, 0, 1000, 0, 0, 0).X, CameraMath.Euler(0, 0, 1000, 0, 0, 0).Y, CameraMath.Euler(0, 0, 1000, 0, 0, 0).Z, (0f, 0f, 0f));
+        // a Z up axis through the long form is the short form
+        Is3(CameraMath.Euler(-777.8, -777.8, 952.6, 0, 0, 0, 0, 0, 1).X, CameraMath.Euler(-777.8, -777.8, 952.6, 0, 0, 0, 0, 0, 1).Y,
+            CameraMath.Euler(-777.8, -777.8, 952.6, 0, 0, 0, 0, 0, 1).Z, (90f, 45f, -40.89f));
+        // the view along the up axis has no right vector
+        Assert.That(CameraMath.Euler(0, 0, 1000, 0, 0, 0, 0, 0, 1), Is.EqualTo((0f, 0f, 0f)));
+    }
 }

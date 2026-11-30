@@ -6,16 +6,25 @@ namespace Ms2.Net;
 public static class CameraMath
 {
     public static (float X, float Y, float Z) Euler(double eyeX, double eyeY, double eyeZ, double atX, double atY, double atZ)
+        => Euler(eyeX, eyeY, eyeZ, atX, atY, atZ, 0, 0, 1);
+
+    /// <summary>
+    /// <see cref="Euler(double, double, double, double, double, double)"/> with the mode's own up axis (CCameraMode::FUN_140afdd40 takes
+    /// m_10c, cameramode.cpp:316-331): the home camera's up axis is the option row's (UNIT_Y for the top view, homecameramode.cpp:166).
+    /// 0 when the view runs along the up axis.
+    /// </summary>
+    public static (float X, float Y, float Z) Euler(double eyeX, double eyeY, double eyeZ, double atX, double atY, double atZ,
+        double upX, double upY, double upZ)
     {
         double dx = atX - eyeX, dy = atY - eyeY, dz = atZ - eyeZ;
         double n = Math.Sqrt(dx * dx + dy * dy + dz * dz);
         if (n < 1e-9) return (0, 0, 0);
         dx /= n; dy /= n; dz /= n;
-        // right = dir x (0, 0, 1)
-        double rx = dy, ry = -dx, rz = 0;
-        n = Math.Sqrt(rx * rx + ry * ry);
+        // right = dir x up
+        double rx = dy * upZ - dz * upY, ry = dz * upX - dx * upZ, rz = dx * upY - dy * upX;
+        n = Math.Sqrt(rx * rx + ry * ry + rz * rz);
         if (n < 1e-9) return (0, 0, 0);          // looking straight along the up axis
-        rx /= n; ry /= n;
+        rx /= n; ry /= n; rz /= n;
         double ux = ry * dz - rz * dy, uy = rz * dx - rx * dz, uz = rx * dy - ry * dx;   // right x dir
         double[,] m = { { dx, ux, rx }, { dy, uy, ry }, { dz, uz, rz } };   // NiMatrix3(dir, up, right) takes columns
         return ToEuler(m);

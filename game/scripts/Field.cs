@@ -1191,13 +1191,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         player.CameraYaw = Mathf.Atan2(offset.X, offset.Z);   // movement is camera relative
         var look = new Vector3(at.X, at.Y, at.Z);
         var e = new Vector3(placed.X, placed.Y, placed.Z);
-        {   // the sync record's camera field: FUN_140afdd40 over the placed eye and look, in MS2 axes (x, -z, y)
-            var (ex, ey, ez) = Ms2.Net.CameraMath.Euler(e.X, -e.Z, e.Y, look.X, -look.Z, look.Y);
+        // the home mode's rotation takes the option row's up axis (FUN_140afdd40 with m_10c, homecameramode.cpp:392): the top view looks straight down
+        var up = homeCameraOn ? new Vector3(homeCamera.Up.X, homeCamera.Up.Y, homeCamera.Up.Z) : Vector3.Up;
+        {   // the sync record's camera field: FUN_140afdd40 over the placed eye, look and up, in MS2 axes (x, -z, y); the top view's up is UNIT_Y
+            var (ex, ey, ez) = Ms2.Net.CameraMath.Euler(e.X, -e.Z, e.Y, look.X, -look.Z, look.Y, up.X, -up.Z, up.Y);
             player.CameraEuler = new Vector3(ex, ey, ez);
             if (!eulerLogged) { eulerLogged = true; GD.Print($"field: camera hAngle {cam.HAngleDeg} vAngle {cam.VAngleDeg} eye {e} look {look} -> CameraEuler ({ex:F2}, {ey:F2}, {ez:F2})"); }
         }
-        // the home mode's rotation takes the option row's up axis (FUN_140afdd40 with m_10c, homecameramode.cpp:392): the top view looks straight down
-        var up = homeCameraOn ? new Vector3(homeCamera.Up.X, homeCamera.Up.Y, homeCamera.Up.Z) : Vector3.Up;
         var ideal = Transform3D.Identity.LookingAt(look - e, up);
         ideal.Origin = e;
         var shown = EaseCamera(ideal, dt);
