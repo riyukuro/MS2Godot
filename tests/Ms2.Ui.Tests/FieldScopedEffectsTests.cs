@@ -85,4 +85,42 @@ public class RemoteFaceEffectsTests
         face.ClearEffects();
         Assert.That(stopped, Is.EqualTo(new[] { 1 }), "kept in the last field: not stopped in the new one");
     }
+
+    /// <summary>The whole list: every emotion skill row (main type 0xe, 90200001 on) whose paramStr names an emotion with
+    /// effect files in a gender's base face group plays those files on another pc as StateEmotion's face does
+    /// (FUN_14166ef10(anim, 1, 0, false), stateemotionidle.cpp:208-241, pcbase.cpp:3712-3720), and the rest face clears
+    /// every one of them (FUN_14166f8f0(0, 1), :3581-3589).</summary>
+    [Test]
+    [GameData]
+    public void EveryEmotionRowsEffectsPlayOnAnotherPcAndTheRestFaceClearsThem()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var skills = GameTables.Shared(packs, "en").Skills.Skills;
+        var table = new EmotionTable(packs, EmotionTable.Item);
+        var played = new List<string>();
+        foreach (int gender in new[] { 0, 1 })
+        {
+            int item = FaceEmotion.DefaultFace(packs, gender);
+            Assert.That(item, Is.GreaterThan(0), "gender " + gender + "'s base face item");
+            var group = table.Group((uint)item);
+            Assert.That(group, Is.Not.Null, "the base face's group");
+            for (uint id = 90200001; id < 90200200; id++)
+            {
+                if (skills.GetSkillData(id) is not { MainType: 0xe, ParamStr: { Length: > 0 } anim }) continue;
+                if (group.Find(anim) is not { Effects.Count: > 0 } data) continue;
+                object layer = new object();
+                var spawned = new List<string>();
+                var stopped = new List<int>();
+                var fx = new FieldScopedEffects(f => { spawned.Add(f); return spawned.Count; }, stopped.Add, () => layer);
+                var face = new FaceEmotion(new Face(), own: false) { EffectHost = fx.Host };
+                face.SetGroup(group, 0);
+                Assert.That(face.Play(anim, false, 10), Is.True, $"skill {id} {anim}");
+                Assert.That(spawned, Is.EqualTo(data.Effects), $"skill {id} {anim}: its effect files on another pc");
+                face.ToRest(true, 20);
+                Assert.That(stopped, Is.EqualTo(Enumerable.Range(1, spawned.Count)), $"skill {id} {anim}: the rest face clears them");
+                played.Add($"{gender} {id} {anim}");
+            }
+        }
+        Assert.That(played, Is.Not.Empty, "emotion rows with face effects");
+    }
 }
