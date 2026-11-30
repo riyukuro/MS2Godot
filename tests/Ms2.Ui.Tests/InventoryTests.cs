@@ -1290,6 +1290,49 @@ public partial class InventoryTests
         Assert.That((used.Count, boxes.Last()), Is.EqualTo((1, t.Common(InventoryController.ExpiredKey))), "FUN_14140dea0 first: box 225");
     }
 
+    /// <summary>CanUseItem's first check (unit_140d1ae30_itemfunctiondispatch.cpp:437): an item of the bag whose skill is still
+    /// cooling shows box 0x55 and sends no request; with the time gone the use goes through.</summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void AFunctionItemWhoseSkillIsCoolingShowsTheCooldownBox(string dataEnv)
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var t = model.Tables;
+        // the cooldown check comes before any handler: every function item with a skill takes it, a plain use or its own
+        bool Fits(ItemData d) => d is { HasFunction: true, SkillId: > 0, HasCubeTextureMesh: false, IsScoreItem: false, GenderLimit: 2, JobLimit.Count: 0 }
+            && !d.IsPetItem && !d.HasMaidId;
+        int id = ItemFunctionSweepTests.ItemIds(packs).FirstOrDefault(i => t.Items.Get(i) is { } d && Fits(d));
+        Assert.That(id, Is.Not.Zero, "a function item with a skill");
+        TestContext.WriteLine($"function item {id}: {t.Items.Get(id).FunctionName}, skill {t.Items.Get(id).SkillId}");
+        var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 48 };
+        book.Apply(new ItemMessage.LoadTab(id / 10000000, new[] { new EquipItem { Id = id, Uid = 20, InventorySlot = 0, Amount = 3, Rarity = 1 } }));
+        var (h, c, _) = Load(model, book);
+        int shown = c.Tabs.Select((x, i) => (x, i)).First(x => x.x.Tab == id / 10000000).i;
+        h.Set(h.Child("m_tab"), "selectedIndex", shown);
+        for (int i = 0; i < 3; i++) { h.Player.Tick(); c.Process(); }
+        float left = 4f;
+        uint asked = 0;
+        c.SlotWorld = () => new Skills.SlotWorld
+        {
+            Tables = t.Skills, ItemData = t.Items.Get, Level = 99, HasPc = true,
+            CooldownRemain = (s, _) => { asked = s; return left; },
+        };
+        c.Wearer = () => new PcInfo { Level = 99, JobGroup = 10, Equips = Array.Empty<EquipItem>() };
+        var sent = new List<(long, string)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
+        var raised = new List<string>(); c.Button += raised.Add;
+        var boxes = new List<string>(); c.ShowBox = b => boxes.Add(b.Msg);
+        c.OnCallback("notifySlotUse", new object[] { "InventoryDialog.0" });
+        Assert.That((sent.Count, raised.Count, boxes.LastOrDefault(), asked), Is.EqualTo((0, 0, t.Common(0x55), (uint)t.Items.Get(id).SkillId)),
+            "cooling: box 0x55, nothing sent and no handler");
+        left = 0;
+        c.OnCallback("notifySlotUse", new object[] { "InventoryDialog.0" });
+        Assert.That(sent.Count + raised.Count, Is.EqualTo(1), "the time gone: the use goes on, to the request or its own handler");
+        Assert.That(boxes, Has.Count.EqualTo(1), "no second box");
+    }
+
     [Test]
     [GameData]
     public void ADoubleClickSendsTheUseOnly()

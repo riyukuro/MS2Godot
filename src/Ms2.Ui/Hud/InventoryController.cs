@@ -918,9 +918,9 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// book item (subtype 8, GMS2 only) runs <see cref="LearnSkillBook"/>; an emotion item (type
     /// 0x18, FUN_14053ce40) that passes FUN_14140dea0 asks first (<see cref="LearnEmotionBox"/>); an equipment item (type 1, :886) is put on as by the right click (FUN_1414056b0's layer) only while the
     /// shop dialog 0x4e3b is open, else nothing; type 0x13 does nothing; others pass FUN_14140dea0 and go to <see cref="UseItemSkill"/>.
+    /// TryUseItem's use cooldown (FUN_141409060, box 0x55) is <see cref="CanUseItem"/>'s first check.
     /// STILL-OPEN: the cube craft placement (MyPC FUN_141659690), the PC bang (0xe2), VIP, wedding and owner-bind (0xfe)
-    /// checks, TryUseItem's use cooldown (FUN_141409060, box 0x55). Without the wearer's record the requirement checks are
-    /// skipped.
+    /// checks. Without the wearer's record the requirement checks are skipped.
     /// </summary>
     void DoubleClick(int i)
     {
@@ -1059,6 +1059,9 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// PC the client's checks read (MyPC FUN_141658f30, IsVip, vfunc_146, FUN_141656a80). Unset: those four checks are skipped.</summary>
     public Func<PcItemUse.Pc> UsePc;
 
+    /// <summary>The use-cooldown box (FUN_140d73bc0(0x55)).</summary>
+    const int CooldownBoxId = 0x55;
+
     /// <summary>The common string box of a string id (FUN_140d73bc0(id, 0, 0, "")).</summary>
     void ShowCommonBox(int id) => ShowBox(MessageBoxQueue.Create(0, Model.Tables.Common(id) ?? "", null, ""));
 
@@ -1131,17 +1134,19 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     static bool Usable(Item item, bool expired) => !(expired && !item.Data.IsPetItem && !item.Data.HasMaidId);
 
     /// <summary>
-    /// CanUseItem (unit_140d1ae30_itemfunctiondispatch.cpp:430): no local player, false; CItem::FUN_140528980 false: box 225
+    /// CanUseItem (unit_140d1ae30_itemfunctiondispatch.cpp:430): no local player, false; the item's skill still cooling
+    /// (FUN_141765fe0(skill, 0) nonzero, by its group too; the client's InvenSlot::TryUseItem asks the same first,
+    /// unit_140d1c3a0:535): box 0x55; CItem::FUN_140528980 false: box 225
     /// (0xe1) when expired, else box 0xea; the level: ShowSystemNotice(s_err_not_enough_level, 1, 1) (:461), a notice, not a
     /// box; the job: ShowMessageBox(s_item_err_disable_job); the gender: box 45 (0x2d).
     /// The PC bang (0xe2), VIP, wedding and owner-bind (0xfe) checks read <see cref="UsePc"/>, at the client's places (the bind last).
-    /// STILL-OPEN: the skill cooldown (the skill system's FUN_141765fe0 of the item's skill, box 0x55). Without the wearer's
-    /// record the level, job and gender checks are skipped; without <see cref="UsePc"/> the other four.
+    /// Without the wearer's record the level, job and gender checks are skipped; without <see cref="UsePc"/> the other four.
     /// </summary>
     bool CanUseItem(Item item)
     {
         if (Model == null || !Model.HasLocalPlayer) return false;
         var d = item.Data;
+        if (d.SkillId > 0 && World().CooldownRemain((uint)d.SkillId, 0) != 0f) { ShowCommonBox(CooldownBoxId); return false; }
         bool expired = item.ExpiryTime > 0 && item.ExpiryTime <= (View?.ServerTime() ?? 0);
         if (!Usable(item, expired)) { ShowCommonBox(expired ? ExpiredKey : InvalidUseKey); return false; }
         var record = Wearer?.Invoke();
