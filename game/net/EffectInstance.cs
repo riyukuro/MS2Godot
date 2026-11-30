@@ -1659,9 +1659,10 @@ void fragment() {
     // controllers on a map stops (its range is over, or it is inactive) while the other runs: here the stopped component
     // snaps back to the static value, in the client it keeps its last value (not surveyed; expected rare).
     // Only Active controllers run (NiTimeController::Update skips inactive ones, and CNifEffect never calls
-    // StartAnimations). STILL-OPEN: FUN_141545250 (nifanimationcontroller.cpp:175-190) calls NiTimeController::
-    // StartAnimations on an entity's scene graph, which activates controllers the file leaves inactive; a field-entity
-    // effect started that way would run them. The alpha and colour controllers check Active as well (EffectMesh.Opacity, Shade, HoColors; FlipAnim.Frame).
+    // StartAnimations). The one entity path that does, FUN_141545250 (nifanimationcontroller.cpp:175-190), is called only
+    // for a trigger object's mesh (TriggerObjectMesh::SetMesh, triggeractioncli.cpp:686) and a pet drop item
+    // (dropitem.cpp:324); neither is drawn here. The alpha and colour controllers check Active as well (EffectMesh.Opacity,
+    // Shade, HoColors; FlipAnim.Frame).
     // A clone of a master particle runs them all: InitializeParticle starts the clone's controllers
     // (NiTimeController::StartAnimations(clone, 0), NiPSMeshParticleSystem.cpp:268), and starting one sets it active.
     static readonly TexTransform NoTransform = TexTransform.ControllerDefault();

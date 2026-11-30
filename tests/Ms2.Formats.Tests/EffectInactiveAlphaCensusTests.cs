@@ -104,4 +104,26 @@ public class EffectInactiveAlphaCensusTests
         var on = new EffectMesh { Mesh = mesh, Alpha = t => 0.8, AlphaCtl = new TimeCtl { Start = 0, Stop = 1, Active = true } };
         Assert.That(on.Opacity(0.5, false), Is.EqualTo(0.8));
     }
+
+    /// <summary>The colour gate on a made-up mesh: no inactive colour controller is in the data, so this is its only test.
+    /// Inactive and not started = the static emissive, started or active = the curve (Shade and HoColors).</summary>
+    [Test]
+    public void InactiveColourControllerKeepsTheStaticColourUnlessStarted()
+    {
+        var mesh = new ModelMesh { Emissive = new[] { 0.1f, 0.2f, 0.3f } };
+        var anim = new ColorAnim { Target = 3, Curve = t => new[] { 0.9, 0.8, 0.7 }, Ctl = new TimeCtl { Start = 0, Stop = 1, Active = false } };
+        var em = new EffectMesh { Mesh = mesh, Colors = { anim } };
+        double[] emi = new double[3], dif = new double[3], amb = new double[3], spec = new double[3];
+        em.Shade(0.5, false, emi, dif, amb);
+        Assert.That(emi, Is.EqualTo(new[] { 0.1, 0.2, 0.3 }).Within(1e-6));
+        em.HoColors(0.5, false, emi, spec);
+        Assert.That(emi, Is.EqualTo(new[] { 0.1, 0.2, 0.3 }).Within(1e-6));
+        em.Shade(0.5, true, emi, dif, amb);
+        Assert.That(emi, Is.EqualTo(new[] { 0.9, 0.8, 0.7 }));
+        em.HoColors(0.5, true, emi, spec);
+        Assert.That(emi, Is.EqualTo(new[] { 0.9, 0.8, 0.7 }));
+        anim.Ctl.Active = true;
+        em.Shade(0.5, false, emi, dif, amb);
+        Assert.That(emi, Is.EqualTo(new[] { 0.9, 0.8, 0.7 }));
+    }
 }
