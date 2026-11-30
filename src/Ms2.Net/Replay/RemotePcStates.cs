@@ -610,7 +610,9 @@ public sealed class RemotePcStates
     /// <summary>
     /// CStateManager::FUN_1417db550 (@0x1417db550, statemanager.cpp:390-436), the PC branch: the move direction, the
     /// camera rotation and mode, m_f92c = 1, then the record is applied unless the PC or the record is in StateSkill
-    /// (0x10) or the record is StateLand (4): the remote PC's landing is its own.
+    /// (0x10) or the record is StateLand (4): the remote PC's landing is its own. A Ridee's own branch (@0x1417db550,
+    /// statemanager.cpp:433-451) skips only StateSkill: the record's StateLand is applied (RideSync gives the records to the
+    /// ridee, scenestategame.cpp:2472-2482, ridee.cpp:898-903).
     /// In StateSkill (statemanager.cpp:403-421) the record is applied only when it names another skill (m_n64 not 0 and
     /// not the cast's id) or when it is not a skill record and the cast's skill is a charging skill; else it is dropped.
     /// </summary>
@@ -619,7 +621,7 @@ public sealed class RemotePcStates
         MoveInput = r.Move;                          // vfunc_22(m_vel3c)
         CameraEuler = r.CameraEuler;                 // FUN_141678160(m_pos48)
         CameraMode = r.CameraMode;                   // FUN_1416781a0(m_n54)
-        bool apply = Cur != StateSkill && r.State != StateSkill && r.State != StateLand;
+        bool apply = Cur != StateSkill && r.State != StateSkill && (isRidee || r.State != StateLand);
         if (!apply && Cur == StateSkill)
         {
             if (r.SkillId != 0 && r.SkillId != SkillId) apply = true;

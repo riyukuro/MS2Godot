@@ -1441,6 +1441,33 @@ public class RemotePcStatesTests {
         Assert.That(b.Current, Is.EqualTo(RemotePcStates.ActRun));
     }
 
+    [Test] public void ARideesLandingRecordEntersStateLand() {
+        // CSceneStateGame::OnRideSync gives the record to the ridee (scenestategame.cpp:2472-2482), Ridee::vfunc_114 queues it
+        // (ridee.cpp:898-903) and its branch of FUN_1417db550 applies state 4 (statemanager.cpp:433-451): only a PC's manager
+        // drops it (statemanager.cpp:400)
+        var b = new Body();
+        var sm = new RemotePcStates(b, ridee: true);
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+        b.Effects.Clear();
+        var pos = new Vector3(400, 300, b.Position.Z);
+        sm.Push(Rec(4, 0, pos, Vector2.Zero, 0f));
+        sm.Update(1 / 60f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateLand));
+        Assert.That(b.Position, Is.EqualTo(pos));
+        Assert.That(b.Effects, Is.EqualTo(new[] { ("land", "default") }));
+        // a PC's manager still drops it
+        var pb = new Body();
+        var pcs = new RemotePcStates(pb);
+        pcs.Spawn(); Run(pcs, 0.1f);
+        pcs.SequenceEnded(RemotePcStates.ActJumpLand);
+        var before = pb.Position;
+        pcs.Push(Rec(4, 0, pos, Vector2.Zero, 0f));
+        pcs.Update(1 / 60f);
+        Assert.That((pcs.Cur, pb.Position), Is.EqualTo((RemotePcStates.StateIdle, before)));
+    }
+
     [Test] public void ADeadPcStaysOutOfTheRideAndALivingOneGetsOff() {
         // FieldAddUser with no health and a ride: Ridee::vfunc_10's vfunc_59(0x21) is refused by PC::vfunc_124
         var rider = new RemotePcStates(new Body());
