@@ -444,6 +444,23 @@ public class TalkCinematicTests
     }
 
     [Test]
+    public void TheSelectListsTheJobChoiceBeforeTheTalk()
+    {
+        var (h, c, p, rt) = Load(new() { Script = "Hello there." }, 5, x => x.Flags = 1 | 2 | 8);
+        var d0 = h.FindNamed("distractor0"); var d1 = h.FindNamed("distractor1");
+        Assert.That(d0, Is.Not.Null, "the job choice is the first entry");
+        Assert.That(d1, Is.Not.Null, "the talk choice follows it");
+        string t0 = Rt.ToString(h.Get(d0, "label")), t1 = Rt.ToString(h.Get(d1, "label"));
+        TestContext.WriteLine($"choices: [{t0}] [{t1}]");
+        Assert.That(t0, Is.Not.Empty.And.Not.EqualTo(t1), "the npc's action name or common 0x62d, not the talk text");
+        int picked = -1;
+        c.SendNext += i => picked = i;
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(picked, Is.EqualTo(0), "Next picks the focused choice: the job");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    [Test]
     public void ATalkRewardShowsOnAnOpenTalkRewardPageOnce()
     {
         var (h, c, p, rt) = Load(new() { Script = "Here you go.", OpenTalkReward = true }, 4, x => x.OnRewardMeso(500));

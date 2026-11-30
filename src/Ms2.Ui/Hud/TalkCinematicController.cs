@@ -583,8 +583,9 @@ public sealed class TalkCinematicController : UiController
     /// <summary>
     /// CSelectableTalkCinematicComponent::vfunc_5 (:849), the choice list: with flag 4 each quest of the talk with its
     /// state's icon (talk_icon_quest_complete / _progress / _accept, plus the kind suffix) and s_quest_distactor_quest_name
-    /// (name, state string, level); with flag 2 the talk choice (talk_icon_distractor, s_action_talk_normal_cinematic
-    /// 0x62e). The pick talk's choices (flag 0x20) and the job choice (flag 1) are not offered here.
+    /// (name, state string, level); with flag 1 the job choice (talk_icon_job, the npc's action name from string table 0xe,
+    /// common 0x62d when it has none; this is the shop / bank / function entry, :912-920); with flag 2 the talk choice
+    /// (talk_icon_distractor, s_action_talk_normal_cinematic 0x62e). The pick talk's choices (flag 0x20) are not offered here.
     /// </summary>
     void FillTalkChoices(AsObject page)
     {
@@ -609,8 +610,16 @@ public sealed class TalkCinematicController : UiController
                 list.Add(h.Obj(("iconClass", icon + e.IconSuffix), ("text", text)));
             }
         }
+        if ((Flags & 1) != 0) list.Add(h.Obj(("iconClass", "talk_icon_job"), ("text", JobChoiceText())));
         if ((Flags & 2) != 0) list.Add(h.Obj(("iconClass", "talk_icon_distractor"), ("text", Button("s_action_talk_normal_cinematic"))));
         h.Set(page, "distractor", new AsArray(h.RT, list));
+    }
+
+    /// <summary>The job choice's text (vfunc_5 :912-920): the npc's action name (string table 0xe), common 0x62d when empty.</summary>
+    string JobChoiceText()
+    {
+        string text = Model.Tables.StringTableText(0xe, TalkNpcId);
+        return text.Length != 0 ? text : Model.Tables.Common(0x62d) ?? "";
     }
 
     /// <summary>The common string keys of the quest states 0x5d8-0x5dc (commonstringtable.cpp:3109).</summary>
