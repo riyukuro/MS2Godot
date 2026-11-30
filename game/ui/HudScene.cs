@@ -3248,6 +3248,30 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     UiModel NewModel() => new(GameTables.Shared(assets.Packs, assets.Language)) { FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f) };
 
+    /// <summary>The inputs of the reserved words that read the game state (reservedwordtable.cpp: Rw_Quest, Rw_Key, Rw_MyPCHp,
+    /// Rw_MyPCLevel, Rw_PenaltyPrice). The roulette words stay empty: no roulette dialog exists here to read.
+    /// STILL-OPEN: the roulette dialog (0x4e6d) has no port, so $rouletteTotal/$rouletteCurrent/$roulettePrev read as empty.</summary>
+    void WireReservedWordState(Ms2.Formats.World.ReservedWords words)
+    {
+        words.QuestName = id => FameQuests().QuestName(id);
+        words.KeyName = id => hudModel.Keys?.ActionName(id) ?? "";
+        words.LocalPlayerHp = () => Ms2Godot.Net.LiveSession.Instance is { } live ? (int)live.Me.Stats2[Ms2.Net.Packets.PlayerStat.Health] : null;   // current stat row 4
+        words.LocalPlayerLevel = () => Ms2Godot.Net.LiveSession.Instance?.Me.User?.Level;
+        words.PenaltyPrice = () =>
+        {
+            // CLua::CalcResolvePaneltyPrice(level, CFieldData::GetShadowContinent): nothing without a player or field data
+            if (Ms2Godot.Net.LiveSession.Instance is not { } live || live.Me.User is not { } me || live.FieldId is not int field) return null;
+            try
+            {
+                if (FieldData.FindById(assets.Packs, field) is not { } fd) return null;
+                pkZoneShadows ??= PortalAction.ContinentShadows(assets.Packs);
+                pkZoneShadows.TryGetValue(fd.ContinentCode, out int shadow);
+                return TalkCinematicController.ResolvePenaltyPrice((ushort)me.Level, shadow);
+            }
+            catch (Exception ex) { GD.PushWarning($"penalty price: {ex.Message}"); return null; }
+        };
+    }
+
     /// <summary>The HUD movies' model: the tables, features, key tables and the player.</summary>
     void HudModel()
     {
@@ -3270,6 +3294,7 @@ public partial class HudScene : Node, IUiStageHost
         // UIAlignWidgetManager::LoadWidgets (uiservice.cpp:1941): table/alignwidget.xml, one manager for the scene
         hudModel.AlignWidgets = alignWidgets ??= AlignWidgetManager.Load(assets.Table("table/alignwidget.xml")?.Root);
         hudModel.Keys = new KeyTable(assets.Packs, assets.Language);
+        WireReservedWordState(hudModel.Tables.ReservedWords);
         // the server's key table when live (OnKeyTable), else the packet a new character gets
         hudModel.ServerKeys = Ms2Godot.Net.LiveSession.Instance?.KeyTable is { Loaded: true } live ? live
             : quickSlotShot != null ? QuickSlotShotTable(quickSlotShot) : UiFixture.NewCharacterKeyTable();
