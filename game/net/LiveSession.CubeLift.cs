@@ -8,6 +8,22 @@ namespace Ms2Godot.Net;
 /// and configure the cube at the craft's cell.</summary>
 public partial class LiveSession
 {
+    World.CubeGuideMark cubeGuideMark;
+
+    /// <summary>The own craft's guide cube on the field (<see cref="World.CubeGuideMark"/>), made with the field's first
+    /// cube mode and moved only when the craft's guide changed.</summary>
+    void TickCubeGuideMark()
+    {
+        if (cubeGuideMark != null && !IsInstanceValid(cubeGuideMark)) cubeGuideMark = null;   // the field went with its children
+        if (cubeGuideMark == null)
+        {
+            if (!CubeCraft.InCubeMode || triggerField == null || !IsInstanceValid(triggerField) || fieldBuilder == null) return;
+            var packs = Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir);
+            cubeGuideMark = World.CubeGuideMark.Create(triggerField, fieldBuilder, packs, key => GameTables.Shared(packs, GameOptions.StringLanguage).CommonResource(key));
+        }
+        cubeGuideMark.Follow(CubeCraft.InCubeMode ? CubeCraft.Current : null);
+    }
+
     /// <summary>ClientConstants CubeLiftHeightLimitUp / CubeLiftHeightLimitDown (2 each when the tables do not set them;
     /// unit_1402ab440_constantsblocks.cpp:901-902).</summary>
     (int Up, int Down)? liftLimits;

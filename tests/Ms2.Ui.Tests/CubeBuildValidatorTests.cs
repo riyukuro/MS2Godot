@@ -672,4 +672,61 @@ public class CubeBuildValidatorTests
         for (int i = 0; i < 1000; i++) { pc.RotZ = i % 4 * 90f; s.Update(); }
         Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
     }
+
+    // ---- the drawn guide: CubeGuidePose ----
+
+    [Test]
+    public void TheDrawnGuideTakesTheLookCellAndYawOnlyWhenTheyChange()
+    {
+        var pose = new CubeGuidePose();
+        Assert.That(pose.Follow(null), Is.EqualTo(CubeGuidePose.Change.None), "no craft, nothing drawn");
+        var s = GuideCraft(new Pc(), 0, Obj);
+        Assert.That(pose.Follow(s.Current), Is.EqualTo(CubeGuidePose.Change.Look | CubeGuidePose.Change.Place | CubeGuidePose.Change.Shown));
+        Assert.That((pose.Look, pose.Cell, pose.Yaw, pose.Shown), Is.EqualTo((CubeGuideAsset.Build, s.Current.Cell, s.Current.GuideYaw, true)));
+        Assert.That(pose.Follow(s.Current), Is.EqualTo(CubeGuidePose.Change.None), "a still guide sets nothing");
+        var pc = (Pc)s.Owner;
+        pc.Point += new System.Numerics.Vector3(0f, 150f, 0f);
+        s.Update();
+        Assert.That(pose.Follow(s.Current), Is.EqualTo(CubeGuidePose.Change.Place));
+        Assert.That(pose.Cell, Is.EqualTo(s.Current.Cell));
+        s.Current.SetGuideVisible(false);
+        Assert.That(pose.Follow(s.Current), Is.EqualTo(CubeGuidePose.Change.Shown));
+        Assert.That(pose.Shown, Is.False, "m_bVisible false hides it (vfunc_6)");
+    }
+
+    [Test]
+    public void TheDrawnGuideSwapsTheLookWithTheCheckAndDropsForAnotherPc()
+    {
+        var pose = new CubeGuidePose();
+        pose.Follow(GuideCraft(new Pc(), 0, Obj).Current);
+        c.FieldIsHome = false;
+        c.NoServerChannel = true; // the check gives 6: m_nCheck 0
+        Assert.That(pose.Follow(GuideCraft(new Pc(), 0, Obj).Current) & CubeGuidePose.Change.Look, Is.EqualTo(CubeGuidePose.Change.Look));
+        Assert.That(pose.Look, Is.EqualTo(CubeGuideAsset.Move));
+        Assert.That(pose.Follow(GuideCraft(new Pc { IsLocal = false }, 0, Obj).Current), Is.EqualTo(CubeGuidePose.Change.Look | CubeGuidePose.Change.Shown));
+        Assert.That((pose.Look, pose.Shown), Is.EqualTo((CubeGuideAsset.None, false)), "only the own pc's guide is drawn");
+        Assert.That(CubeGuidePose.ResourceKey(CubeGuideAsset.Build), Is.EqualTo("cubeMarkEnable"));
+        Assert.That(CubeGuidePose.ResourceKey(CubeGuideAsset.Move), Is.EqualTo("cubeMarkDisable"));
+        Assert.That(CubeGuidePose.ResourceKey(CubeGuideAsset.Inventory), Is.EqualTo("cubeMarkEmpty"));
+    }
+
+    [Test]
+    public void TheDrawnGuideFollowsTheCursorAtZeroBytesAFrame()
+    {
+        var pc = new Pc();
+        var s = GuideCraft(pc, 0, Obj);
+        var pose = new CubeGuidePose();
+        var start = pc.Point;
+        int moves = 0;
+        for (int i = 0; i < 8; i++) { pc.Point = start + new System.Numerics.Vector3(0f, i % 2 * 150f, 0f); s.Update(); pose.Follow(s.Current); } // warm up
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            pc.Point = start + new System.Numerics.Vector3(0f, i % 2 * 150f, 0f);
+            s.Update();
+            if ((pose.Follow(s.Current) & CubeGuidePose.Change.Place) != 0) moves++;
+        }
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+        Assert.That(moves, Is.EqualTo(1000), "each frame moved a cell");
+    }
 }

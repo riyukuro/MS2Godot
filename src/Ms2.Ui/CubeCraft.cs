@@ -49,8 +49,8 @@ public sealed class CubeCraftState
         /// <summary>m_fLift (ctor 0, cubecraft_2.cpp:291; 0 again at the start, :351): the height added to the cell in front,
         /// +-150 a step (AdjustLift @0x1410aa060, :590-596) through <see cref="CubeCraftState.LiftStep"/>.</summary>
         public float Lift { get; internal set; }
-        /// <summary>m_spGuide is set: the guide cube CreateGuide (@0x1410a92c0, :421-464) loads. Here it is the guide's state
-        /// only (no model is loaded).</summary>
+        /// <summary>m_spGuide is set: the guide cube CreateGuide (@0x1410a92c0, :421-464) loads. The host draws it from this
+        /// state (<see cref="CubeGuidePose"/>).</summary>
         public bool HasGuide { get; internal set; }
         /// <summary>The z of the rotation FUN_1410aa6f0 (:921-927) gives the guide, in degrees: the owner's target yaw
         /// snapped by <see cref="GuideYawOf"/>, plus m_fYaw (always 0: only the ctor and ReleaseGuide write it, :296, :537).</summary>
@@ -76,8 +76,7 @@ public sealed class CubeCraftState
         public Craft(int mode, CubeItemInfo item) { Mode = mode; Item = item; }
 
         /// <summary>SetGuideVisible (@0x1410aa380, cubecraft_2.cpp:658-665): nothing in craft mode 1, else sets
-        /// <see cref="GuideVisible"/>. STILL-OPEN: the guide model's own hide (m_spGuide-&gt;vfunc_6), as no guide model
-        /// is loaded.</summary>
+        /// <see cref="GuideVisible"/>, which the drawn guide follows (m_spGuide-&gt;vfunc_6, <see cref="CubeGuidePose"/>).</summary>
         public void SetGuideVisible(bool visible)
         {
             if (Mode == 1) return;

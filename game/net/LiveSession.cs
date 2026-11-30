@@ -2492,6 +2492,7 @@ public partial class LiveSession : Node
         CubeCraft.Owner ??= cubeCraftOwner ??= new CubeCraftOwner(this);
         if (CubeCraft.InCubeMode) FillCubeBuildContext();
         CubeCraft.Update();          // MyPC::vfunc_53 (mypc.cpp:2969-2970): the craft's Update while in cube mode
+        TickCubeGuideMark();
         Portals?.Tick((uint)game.Session.ServerTick);
         TickQuestAutoStart();   // CQuestManager::UpdateQuests (questmanager_2.cpp:694-696)
         TickCombatEffects();
