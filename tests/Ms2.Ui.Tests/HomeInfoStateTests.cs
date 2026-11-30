@@ -50,6 +50,20 @@ public class HomeInfoStateTests
     }
 
     [Test]
+    public void TheEntrysHomeCommandSetsTheOwnVoteTime()
+    {
+        var h = new HousingState();
+        h.Apply(new HomeCommandVoteTime(0, 41, 500), 42);
+        Assert.That(h.VoteTime, Is.EqualTo(0));
+        h.Apply(new HomeCommandVoteTime(0, 42, 500), 42);
+        Assert.That(h.VoteTime, Is.EqualTo(500));
+        h.Apply(new HomeCommandVoteTime(2, 42, 900), 42);
+        Assert.That(h.VoteTime, Is.EqualTo(900));
+        h.Apply((HomeCommandVoteTime)null, 42);
+        Assert.That(h.VoteTime, Is.EqualTo(900));
+    }
+
+    [Test]
     public void CooldownsCountFromTheServersTime()
     {
         var c = new HomeCooldowns();

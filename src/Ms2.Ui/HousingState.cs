@@ -44,6 +44,14 @@ public sealed class HousingState
         VoteTime = m.Time;
     }
 
+    /// <summary>HomeCommand 0 / 2 (scenestategame.cpp:7999-8016): the same time for the own account, as the server sends it at
+    /// the field entry; another account's changes nothing.</summary>
+    public void Apply(HomeCommandVoteTime m, long ownAccount)
+    {
+        if (m == null || m.AccountId != ownAccount) return;
+        VoteTime = m.Time;
+    }
+
     /// <summary>FUN_140930c50: in a house with a known owner.</summary>
     public bool InOwnersHouse => InHouse && OwnerId != 0;
 

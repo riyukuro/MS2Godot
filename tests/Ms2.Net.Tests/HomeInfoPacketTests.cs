@@ -47,6 +47,12 @@ public class HomeInfoPacketTests {
         Assert.That(ResponseCubeHomeMessage.Read(R(w => { w.WriteByte(9); w.WriteInt(1002); })), Is.EqualTo(new ResponseCubeHomeMessage(9, "", 1002)));
     }
 
+    [Test] public void HomeCommandVoteTimeReadsModesZeroAndTwoOnly() {
+        Assert.That(HomeCommandVoteTime.Read(R(w => { w.WriteByte(0); w.WriteLong(42); w.WriteLong(1700000000); })), Is.EqualTo(new HomeCommandVoteTime(0, 42, 1700000000)));
+        Assert.That(HomeCommandVoteTime.Read(R(w => { w.WriteByte(2); w.WriteLong(42); w.WriteLong(5); })), Is.EqualTo(new HomeCommandVoteTime(2, 42, 5)));
+        Assert.That(HomeCommandVoteTime.Read(R(w => { w.WriteByte(1); w.WriteInt(9); w.WriteLong(1700000000); w.WriteInt(4); w.WriteInt(250); })), Is.Null);
+    }
+
     [Test] public void VoteScoreBudgetAndHelpersRead() {
         Assert.That(ResponseCubeHomeVote.Read(R(w => { w.WriteByte(0); w.WriteLong(42); w.WriteLong(1700000000); })), Is.EqualTo(new ResponseCubeHomeVote(0, 42, 1700000000)));
         var refused = R(w => { w.WriteByte(3); w.WriteLong(42); });

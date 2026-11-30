@@ -54,6 +54,18 @@ public sealed record ResponseCubeHomeVote(byte Error, long AccountId, long Time)
     }
 }
 
+/// <summary>HomeCommand (0xB7) modes 0 and 2 (CSceneStateGame::OnHomeCommand, scenestategame.cpp:7999-8016): i64 account id,
+/// i64 time; for the own account the time is the last home vote (DAT_143ab2920). Mode 1 is <see cref="HomeCommend"/>; null for it
+/// and any other mode.</summary>
+public sealed record HomeCommandVoteTime(byte Mode, long AccountId, long Time)
+{
+    public static HomeCommandVoteTime Read(ByteReader r)
+    {
+        byte mode = r.ReadByte();
+        return mode is 0 or 2 ? new HomeCommandVoteTime(mode, r.ReadLong(), r.ReadLong()) : null;
+    }
+}
+
 /// <summary>ResponseCube 0x1c (scenestategame.cpp:10356-10365): i32 the architect score (FUN_1410c3410), i32 its maximum
 /// (FUN_1410c3450), then the dialog's FUN_1412c6070.</summary>
 public sealed record ResponseCubeHomeScore(int Score, int Max)

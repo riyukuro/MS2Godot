@@ -3459,7 +3459,9 @@ public partial class LiveSession : Node
             {
                 var m = HomeCommend.Read(p.Reader());             // OnHomeCommand (scenestategame.cpp:7975) mode 1
                 if (m != null) Me.Apply(m);
-                GD.Print($"live: home command {(m != null ? $"score {m.Point} object {m.ObjectId}" : "other mode")}");
+                var vt = m == null ? HomeCommandVoteTime.Read(p.Reader()) : null;      // modes 0 / 2: the own last home vote
+                Housing.Apply(vt, accountId);
+                GD.Print($"live: home command {(m != null ? $"score {m.Point} object {m.ObjectId}" : vt != null ? $"vote time {vt.Time} account {vt.AccountId}" : "other mode")}");
             }
             else if (game.Is(p, Inbound.Ugc))
             {
