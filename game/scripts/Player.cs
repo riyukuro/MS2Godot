@@ -336,6 +336,18 @@ public partial class Player : CharacterBody3D
         return key == null || Anim == null || !Anim.HasAnimation(key) ? null : Anim.GetAnimation(key).Length;
     }
 
+    /// <summary>A body sequence as PCBase::PlayAnimation plays StateStun's, by its kf's own cycle
+    /// (<see cref="ActionAnims.SequenceOwnCycle"/>, set on the clip here): its length, whether it loops and its "end" key
+    /// (EndOfSequence); not Played when the body has none.</summary>
+    public Ms2.Net.Replay.EmotionPlay SequenceCycle(string name)
+    {
+        string key = Anims?.SequenceOwnCycle(name);
+        if (key == null || Anim == null || !Anim.HasAnimation(key)) return default;
+        Anims.Kf.TryGetValue(key, out var kf);
+        return new Ms2.Net.Replay.EmotionPlay(true, Anim.GetAnimation(key).Length, kf == null || kf.Cycle == 0,
+            kf != null ? Ms2.Net.Replay.SequenceEndClock.EndKey(kf.TextKeys) : -1);
+    }
+
     void Step(double delta)
     {
         // WorldService::OnTick (worldservice_1.cpp:9679-9703) passes the scheduler's game-time delta with no clamp in the

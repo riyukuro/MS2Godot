@@ -76,10 +76,12 @@ public sealed class StunState
     public int Kind { get; private set; }
     string[] anims;
 
-    /// <summary>The sequence PlayAnimation was last asked for (null none yet), whether it loops, and a count that rises
-    /// with each ask (a new ask of the same name starts it over).</summary>
+    /// <summary>The sequence PlayAnimation was last asked for (null none yet), its bForce (true only for 0x46's replay at its
+    /// sequence end, statestun.cpp:190: the sequence starts over even when it is the one playing; else a play of the playing
+    /// sequence goes on, NiActorManager::SetTargetAnimation NiActorManager.inl:40-43) and a count that rises with each ask.
+    /// Whether the sequence loops is its kf's own cycle (PCBase::PlayAnimation), not this.</summary>
     public string Played { get; private set; }
-    public bool Loops { get; private set; }
+    public bool Force { get; private set; }
     public int Plays { get; private set; }
     /// <summary>GameObject::FUN_14123d7a0("stun", 1) (gameobject.cpp:902-909): the body's animation paused, for sub 0x41.</summary>
     public bool Paused { get; private set; }
@@ -170,8 +172,8 @@ public sealed class StunState
 
     /// <summary>
     /// StateStun::EndOfSequence (statestun.cpp:162-195) for the played sequence: 0x3f, 0x42 and 0x43 go to StateIdle; 0x3d
-    /// becomes 0x3e and, as 0x44 and 0x45, plays its phase again; 0x46 plays the buff's stun animation looped. Returns true
-    /// when it enters StateIdle.
+    /// becomes 0x3e and, as 0x44 and 0x45, plays its phase again (without force: the one playing goes on); 0x46 plays the
+    /// buff's stun animation again from its start (bForce). Returns true when it enters StateIdle.
     /// </summary>
     public bool SequenceEnd(string buffAnimation)
     {
@@ -204,10 +206,42 @@ public sealed class StunState
         _ => 0,
     };
 
-    void Play(string name, bool loop)
+    void Play(string name, bool force)
     {
         Played = name;
-        Loops = loop;
+        Force = force;
         Plays++;
+    }
+
+    /// <summary>What one state frame of StateStun asks of its owner (<see cref="Step"/>).</summary>
+    public enum StepResult
+    {
+        /// <summary>Nothing new.</summary>
+        Stays,
+        /// <summary>A sequence was asked for (<see cref="Plays"/> rose): the owner plays it and starts its end clock.</summary>
+        Plays,
+        /// <summary>The state enters StateIdle (vfunc_59(1)).</summary>
+        Leaves,
+    }
+
+    /// <summary>
+    /// One frame of the running StateStun, the same for the own pc, another player and an npc (PCBase::vfunc_53's state
+    /// manager Update, pcbase.cpp:3730): its vfunc_3 (<see cref="Frame"/>, statestun.cpp:123-159) with the list's stun as the
+    /// previous frame's buff update left it, then the EndOfSequence the body's played sequence threw in the frame's time step
+    /// (<paramref name="from"/>, <paramref name="to"/>] (<paramref name="end"/>, its "end" text key, <see cref="SequenceEndClock"/>)
+    /// to <see cref="SequenceEnd"/>. A sequence that vfunc_3 asked for plays from now, so an end of the one before it is not taken.
+    /// STILL-OPEN: the frame's place of the body's NiActorManager update (which throws the key) against the world's actor loop
+    /// is not read: GameObject::vfunc_53 (gameobject.cpp:1101-1107) only gates the entity into the scene graph service's
+    /// update (CMeshUpdateGate::FUN_14176f500, unit_14176f2a0_meshupdategate.cpp:72-103); the order here, vfunc_3 then the
+    /// end, is the one the port had.
+    /// </summary>
+    public StepResult Step(bool stunned, in SequenceEndClock end, double from, double to, string buffAnimation)
+    {
+        int plays = Plays;
+        if (Frame(stunned)) return StepResult.Leaves;
+        if (Plays != plays) return StepResult.Plays;
+        if (!end.Thrown(from, to)) return StepResult.Stays;
+        if (SequenceEnd(buffAnimation)) return StepResult.Leaves;
+        return Plays != plays ? StepResult.Plays : StepResult.Stays;
     }
 }

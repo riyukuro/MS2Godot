@@ -297,7 +297,8 @@ public sealed class RemotePcStates
     public string StunAnimation { get; private set; }
     int? pendingStunKind;                         // the StateStunData of the entry being made (m_n18), null for none
     bool stunPausedShown;
-    double stunLeft = -1;                         // the played stun sequence's time to its end (EndOfSequence), -1 none
+    SequenceEndClock stunEnd;                     // the "end" key (EndOfSequence) of the sequence StateStun last played on the body
+    double bodyTime;                              // the sum of the frame times, the clock's time
     /// <summary>FUN_1417ecce0 for each attack FireAttacksAtPoint fires (the attack's index in the motion).</summary>
     public Action<int> AttackFired;
     /// <summary>A tag effect of the cast's motion plays on the caster (StateSkill::TextKeyEvent, stateskill.cpp:792-834): the
@@ -589,6 +590,7 @@ public sealed class RemotePcStates
     /// </summary>
     public void Update(float dt)
     {
+        bodyTime += dt;
         var r = Next(dt);
         if (r != null) Apply(r);
         StateMove(dt);
@@ -1098,28 +1100,27 @@ public sealed class RemotePcStates
     /// StateStun::vfunc_3 (statestun.cpp:127-158) after its zero move: nothing while the PC's buffs stun it
     /// (<see cref="Stunned"/>, FUN_1409709b0); else the plain, snare, vomit, frozen, stuck and own-animation subs enter
     /// StateIdle (vfunc_59(1)), 0x41 lets the body play on first, and the lie subs stand up once (0x3f). Then the played
-    /// sequence's end, StateStun::EndOfSequence (:162-195, <see cref="Ms2.Net.Replay.StunState.SequenceEnd"/>): 0x3f, 0x42
+    /// sequence's end, StateStun::EndOfSequence (:162-195, <see cref="Ms2.Net.Replay.StunState.SequenceEnd"/>), at each throw
+    /// of its "end" key (once per pass of a looping kf, once for a clamped one, <see cref="SequenceEndClock"/>): 0x3f, 0x42
     /// and 0x43 enter StateIdle, 0x3d lies on (0x3e), 0x44 and 0x45 play their phase again, 0x46 its animation from the start.
-    /// STILL-OPEN: the end of a looping sequence's pass is not taken as an EndOfSequence (only a clamped one ends).
+    /// The clock is the body's sequence's: it runs on across StateStun's exit and entry, so a snare the buff enters again in
+    /// the frame its end left (its body still on Snare_A, which the entry's play without force leaves going) ends again a
+    /// pass later.
+    /// STILL-OPEN: the body's plays by other states do not set the clock, so a stun phase the body lacks (it plays nothing)
+    /// does not take the "end" key of the sequence the body plays on, which the client hands to StateStun the same way.
     /// </summary>
     void StunFrame(float dt)
     {
-        int plays = Stun.Plays;
-        if (Stun.Frame(Stunned())) { ChangeState(StateIdle); return; }
-        if (Stun.Plays != plays) { StunShow(); return; }   // a sequence started this frame runs from the next
-        if (stunLeft < 0) return;
-        stunLeft -= dt;
-        if (stunLeft > 0) return;
-        stunLeft = -1;
-        plays = Stun.Plays;
-        if (Stun.SequenceEnd(StunAnimation)) { ChangeState(StateIdle); return; }
-        if (Stun.Plays != plays) StunShow();
+        var step = Stun.Step(Stunned(), stunEnd, bodyTime - dt, bodyTime, StunAnimation);
+        if (step == StunState.StepResult.Leaves) ChangeState(StateIdle);
+        else if (step == StunState.StepResult.Plays) StunShow();   // a sequence started this frame runs from the next
     }
 
     int stunPlaysShown;
 
     /// <summary>What StateStun asked of the body since the last call: a new PlayAnimation(name, 1, bForce, false) (the kf's
-    /// own cycle; a clamped one's length times its EndOfSequence) and the pause.</summary>
+    /// own cycle), whose "end" key times its EndOfSequence from now; a play the body does not start (the one playing without
+    /// force, or a name it lacks) keeps the clock it had. Then the pause.</summary>
     void StunShow()
     {
         if (Stun.Plays != stunPlaysShown)
@@ -1127,8 +1128,8 @@ public sealed class RemotePcStates
             stunPlaysShown = Stun.Plays;
             if (!string.IsNullOrEmpty(Stun.Played) && Emotion != null)
             {
-                var p = Emotion.Play(Stun.Played, Stun.Loops);
-                if (p.Played) stunLeft = p.Loops || p.Length <= 0 ? -1 : p.Length;
+                var p = Emotion.Play(Stun.Played, Stun.Force);
+                if (p.Played) stunEnd = SequenceEndClock.Start(bodyTime, p.EndKey, p.Length, p.Loops);
             }
         }
         bool paused = Cur == StateStun && Stun.Paused;
@@ -1248,7 +1249,6 @@ public sealed class RemotePcStates
             case StateStun:
                 // StateStun::vfunc_4 (statestun.cpp:77-113) after ChangeState's vfunc_2(sub): the kind from the data, the
                 // set by the sub, the pause (0x41), the buff's animation (0x46) or the phase, then the "Stun" face
-                stunLeft = -1;
                 Stun.Enter(pendingStunKind, StunAnimation);
                 StunShow();
                 Emotion?.Face(StunState.Face);
@@ -1389,7 +1389,6 @@ public sealed class RemotePcStates
             case StateStun:
                 // StateStun::vfunc_5 (statestun.cpp:116-120): FUN_14123d7a0("stun", 0), the body plays on
                 Stun.Leave();
-                stunLeft = -1;
                 StunShow();
                 break;
             case StateHold:

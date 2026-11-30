@@ -367,6 +367,10 @@ public sealed class OwnStateExit
     /// <summary>A body sequence's length in seconds by name; null when the body has none (it plays nothing and never ends,
     /// as PCBase::PlayAnimation of a missing name).</summary>
     public Func<string, double?> SequenceLength;
+    /// <summary>A body sequence by name as PCBase::PlayAnimation plays StateStun's (the kf's own cycle): its length, whether it
+    /// loops and its "end" key (<see cref="EmotionPlay"/>); not Played when the body has none (it plays nothing and never
+    /// ends).</summary>
+    public Func<string, EmotionPlay> SequenceCycle;
 
     /// <summary>The state whose exit runs (0 none).</summary>
     public int State { get; private set; }
@@ -440,7 +444,7 @@ public sealed class OwnStateExit
                 Face = StunState.Face;
                 TakeStunPlay();
                 Sequence = Stun.Sub == StunState.SubStandUp ? Stun.Played : Stun.Set?[2 + (Stun.Kind == 6 ? 5 : 0)];
-                Left = Sequence != null ? SequenceLength?.Invoke(Sequence) ?? -1 : -1;
+                Left = Sequence != null && SequenceCycle?.Invoke(Sequence) is { Played: true } up && up.EndKey >= 0 ? up.EndKey : -1;
                 break;
             case StateExitCause.SequenceEnd:
                 Play(TransformSequence, false, false);
@@ -678,27 +682,36 @@ public sealed class OwnStateExit
         if (a != Played) Play(a, true, true);
     }
 
+    // the played stun sequence's "end" key (EndOfSequence, once per pass of a loop) on the sum of StateStun's frame times
+    SequenceEndClock stunEnd;
+    double stunTime;
+
+    /// <summary>StateStun's frame (<see cref="StunState.Step"/>): vfunc_3, then the played sequence's "end" key thrown in
+    /// this frame (<see cref="SequenceEndClock"/>: each pass of a looping kf, once for a clamped one) to EndOfSequence.
+    /// <see cref="Left"/> is the time to the next throw.</summary>
     bool AdvanceStun(double dt, bool stunned)
     {
-        int plays = Stun.Plays;
-        if (Stun.Frame(stunned)) { Clear(); return true; }
-        if (Stun.Plays != plays) { TakeStunPlay(); return false; }   // a sequence started this frame runs from the next
-        if (Left < 0) return false;
-        Left -= dt;
-        if (Left > 0) return false;
-        plays = Stun.Plays;
-        if (Stun.SequenceEnd(StunAnimation)) { Clear(); return true; }
-        if (Stun.Plays != plays) TakeStunPlay();
-        else Left = -1;
+        double from = stunTime;
+        stunTime += dt;
+        var step = Stun.Step(stunned, stunEnd, from, stunTime, StunAnimation);
+        if (step == StunState.StepResult.Leaves) { Clear(); return true; }
+        if (step == StunState.StepResult.Plays) TakeStunPlay();   // a sequence started this frame runs from the next
+        double next = stunEnd.Next(stunTime);
+        Left = double.IsNaN(next) ? -1 : next - stunTime;
         return false;
     }
 
+    /// <summary>StateStun's PlayAnimation(name, 1, bForce, false) on the body by the kf's own cycle; its "end" key times the
+    /// EndOfSequence from now. A name the body lacks plays nothing and never ends.</summary>
     void TakeStunPlay()
     {
-        if (Stun.Played == null) { Left = -1; return; }
-        Play(Stun.Played, Stun.Loops, false);
+        var p = Stun.Played != null && SequenceCycle?.Invoke(Stun.Played) is { Played: true } c ? c : default;
+        if (Stun.Played == null) { stunEnd = SequenceEndClock.None; Left = -1; return; }
+        Play(Stun.Played, p.Loops, false);
         Sequence = Stun.Played;
-        Left = Stun.Loops ? -1 : SequenceLength?.Invoke(Sequence) ?? -1;
+        stunEnd = p.Played ? SequenceEndClock.Start(stunTime, p.EndKey, p.Length, p.Loops) : SequenceEndClock.None;
+        double next = stunEnd.Next(stunTime);
+        Left = double.IsNaN(next) ? -1 : next - stunTime;
     }
 
     void Play(string name, bool loop, bool action)
@@ -717,6 +730,7 @@ public sealed class OwnStateExit
         castDone = false;
         Cast = null;
         State = 0; Sequence = null; Left = -1; Played = null; PlayedLoops = false; PlayedIsAction = false; Effect = null;
+        stunEnd = SequenceEndClock.None;
         Face = null; RestsFace = false; Fallback = 0; DashEffect = false; TalkPhase = 0;
     }
 }

@@ -46,7 +46,7 @@ public sealed partial class RemotePc : IEmotionBody
         Anim.SpeedScale = 1f;
         if (same) Anim.Seek(0, true);
         currentAct = -1; currentName = key; lastPos = -1;
-        return new EmotionPlay(true, a.Length, loop);
+        return new EmotionPlay(true, a.Length, loop, kf != null ? SequenceEndClock.EndKey(kf.TextKeys) : -1);
     }
 
     /// <summary>StateEmotionIdle's FUN_141670330 / FUN_141670360 (stateemotionidle.cpp:230-231, :248-249): the name tag's and

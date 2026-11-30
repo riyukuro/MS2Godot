@@ -24,6 +24,9 @@ public sealed class NpcLayer
         /// <summary>The sequence ids that hold their last frame when over rather than going on to Idle_A (a clamped talk
         /// sequence, NpcTalkFacing.TalkRun).</summary>
         public readonly HashSet<int> HoldsLast = new();
+        /// <summary>Each loaded sequence's "end" text key (the EndOfSequence callback's, negative none), its kf duration and
+        /// whether its kf loops (cycle 0), by sequence id: what <see cref="Ms2.Net.Replay.SequenceEndClock"/> times.</summary>
+        public readonly Dictionary<int, (double EndKey, double Duration, bool Loops)> Ends = new();
     }
 
     sealed class Inst
@@ -84,7 +87,7 @@ public sealed class NpcLayer
         public string StunAnimation;              // the list's m_motion.m_strStunAnimation (additionalcli_2.cpp:830), StateStun sub 0x46's
         public bool StunPaused;                   // GameObject::FUN_14123d7a0("stun", 1): the body's animation paused (sub 0x41)
         public int StunPlays;                     // the StateStun plays already put on the body
-        public double StunEnds = double.PositiveInfinity;   // the layer time the stun sequence played last ends (EndOfSequence)
+        public Ms2.Net.Replay.SequenceEndClock SeqEnd;   // the played sequence's "end" key on the layer time (EndOfSequence), from Play
         public ushort Serial;                     // m_nDAC: the last block's state serial (0 at spawn, CNpc init :473)
         public byte TalkPhase;                    // StateTalkNpc's phase (m_n10) while State is the talk state: 0x48 talking, 0x49 not
         public Ms2.Formats.World.SkillMotion Cast; // the head of PCBase m_unk_8e8: the cast record's motion (GetMotionData)
@@ -258,6 +261,7 @@ public sealed class NpcLayer
                 {
                     var kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, entry)));
                     a = ModelBuilder.BuildAnimation(kf, m.Data);
+                    m.Ends[seqId] = (Ms2.Net.Replay.SequenceEndClock.EndKey(kf.TextKeys), kf.Duration, kf.Cycle == 0);
                     string n = seq.Name;
                     bool loops = n.StartsWith("Idle", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Walk", StringComparison.OrdinalIgnoreCase)
                               || n.StartsWith("Run", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) == false && n.Contains("Idle", StringComparison.OrdinalIgnoreCase);
@@ -596,12 +600,18 @@ public sealed class NpcLayer
     }
 
     /// <summary>CAnimationManager::PlayAnimation (animationmanager.cpp:238-290): <paramref name="force"/> (bForce) plays the sequence
-    /// from its start even when it is the one playing; without it a Play of the playing sequence goes on where it is.</summary>
+    /// from its start even when it is the one playing; without it a Play of the playing sequence goes on where it is. A start
+    /// times the sequence's "end" key from now by its kf's own cycle (<see cref="Inst.SeqEnd"/>), whatever state played it:
+    /// the key's EndOfSequence goes to the running state (CStateManager::OnEndOfSequence, statemanager.cpp:510-514).</summary>
     void Play(Inst i, int seqId, float speed = 1f, bool force = false)
     {
         var a = Anim(i.Model, seqId);
         if (a == null) { SequencesMissing++; return; }
         string name = $"s{seqId}";
+        if (force || i.Playing != name)
+            i.SeqEnd = i.Model.Ends.TryGetValue(seqId, out var end)
+                ? Ms2.Net.Replay.SequenceEndClock.Start(Now, end.EndKey, end.Duration, end.Loops, Math.Max(speed, 0.01f))
+                : Ms2.Net.Replay.SequenceEndClock.None;
         var lib = i.Player.GetAnimationLibrary("");
         if (!lib.HasAnimation(name)) lib.AddAnimation(name, a);
         bool again = force && i.Player.CurrentAnimation == name;
@@ -1470,15 +1480,15 @@ public sealed class NpcLayer
         return entered;
     }
 
-    /// <summary>What StateStun asked of the body since the last call: a new PlayAnimation(name, 1, bForce, false) (its clamped
-    /// end is the EndOfSequence <see cref="StunStep"/> takes), and the pause while sub 0x41 runs.</summary>
+    /// <summary>What StateStun asked of the body since the last call: a new PlayAnimation(name, 1, bForce, false) (its "end" key
+    /// is the EndOfSequence <see cref="StunStep"/> takes), and the pause while sub 0x41 runs.</summary>
     void StunShow(Inst i)
     {
         var s = i.Stun;
         if (s.Plays != i.StunPlays)
         {
             i.StunPlays = s.Plays;
-            if (!string.IsNullOrEmpty(s.Played) && i.Model != null && PlayNamed(i, s.Played, 1f, s.Loops)) i.StunEnds = i.PlayEnds;
+            if (!string.IsNullOrEmpty(s.Played) && i.Model != null) PlayNamed(i, s.Played, 1f, s.Force);
         }
         bool paused = i.State == 0x12 && s.Paused;
         if (paused == i.StunPaused || i.Player == null) return;
@@ -1491,27 +1501,21 @@ public sealed class NpcLayer
     /// StateStun's frame on an npc (StateStun::vfunc_3, statestun.cpp:123-159; its zero move does nothing on an npc, CNpc::vfunc_68
     /// returns 0): nothing while the npc's buffs stun it; else the plain and the other one-shot subs enter StateIdleNPC (vfunc_59(1);
     /// StateIdleNPC::vfunc_4, stateidle.cpp:762-773, plays nothing: the next sync block's sequence plays), 0x41 lets the body play
-    /// on first, and a lie sub stands up once (0x3f). Then the played sequence's end, StateStun::EndOfSequence (:162-195).
-    /// STILL-OPEN: StateStun's frame runs here after the npc list's update of the same frame (RemoteLayer.TickBuffEffects before
-    /// <see cref="Process"/>); the client runs the state frame first (PCBase::vfunc_53, pcbase.cpp:3727-3743), so a stun ends
-    /// here one frame earlier. The end of a looping sequence's pass is not taken as an EndOfSequence.
+    /// on first, and a lie sub stands up once (0x3f). Then the "end" key the body's played sequence threw in this frame
+    /// (<see cref="Inst.SeqEnd"/>: each pass of a looping kf, once for a clamped one), StateStun::EndOfSequence (:162-195):
+    /// <see cref="Ms2.Net.Replay.StunState.Step"/>. The sequence is the body's, whoever played it: a stun phase the model lacks
+    /// (no npc model has Snare_A or Vomit_A) plays nothing, and the sequence playing on ends the state as the client's does.
     /// </summary>
-    void StunStep(Inst i, int id)
+    void StunStep(Inst i, int id, float dt)
     {
-        var s = i.Stun;
-        int plays = s.Plays;
-        if (s.Frame(BuffStunned(id))) { StunLeft(i, id); return; }
-        if (s.Plays != plays) { StunShow(i); return; }
-        if (Now < i.StunEnds) return;
-        i.StunEnds = double.PositiveInfinity;
-        if (s.SequenceEnd(i.StunAnimation)) { StunLeft(i, id); return; }
-        StunShow(i);
+        var step = i.Stun.Step(BuffStunned(id), i.SeqEnd, Now - dt, Now, i.StunAnimation);
+        if (step == Ms2.Net.Replay.StunState.StepResult.Leaves) StunLeft(i, id);
+        else if (step == Ms2.Net.Replay.StunState.StepResult.Plays) StunShow(i);
     }
 
     void StunLeft(Inst i, int id)
     {
         i.State = 1;
-        i.StunEnds = double.PositiveInfinity;
         StunShow(i);
         if (LiveSession.LiveCheck) GD.Print($"npc stun: {id} leaves StateStun for StateIdleNPC");
     }
@@ -1738,7 +1742,7 @@ public sealed class NpcLayer
             if (i.State == 0x10) SkillEnd(i);
             if (i.Stun != null)
             {
-                if (i.State == 0x12) StunStep(i, i.Talk.ObjectId);
+                if (i.State == 0x12) StunStep(i, i.Talk.ObjectId, dt);
                 else if (i.StunPaused) StunShow(i);        // StateStun::vfunc_5 (statestun.cpp:116-120): left for another state
             }
             if (i.Spawn.Active) SpawnStep(i, dt);

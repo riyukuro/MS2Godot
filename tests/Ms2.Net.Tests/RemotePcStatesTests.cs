@@ -1601,6 +1601,47 @@ public class RemotePcStatesTests {
         Assert.That(bytes, Is.Zero, "bytes over 300 stunned frames");
     }
 
+    [Test] public void ALoopingStunSequenceEndsEachPass() {
+        // EndOfSequence is the sequence's "end" text key (NiActorManager.cpp:1079-1093), which a LOOP kf throws once per pass
+        // (NiControllerSequence.cpp:542-583). Sub 0x46 plays the buff's animation again from its start at each end
+        // (statestun.cpp:188-192); 0x42 enters StateIdle at each end (:166-171) and the buff, still on, enters it again in the
+        // same frame (its list updates after the state, pcbase.cpp:3730/3742)
+        const float Dt = 1 / 60f;
+        var e = StunBody();
+        e.Seqs["Dance_A"] = (1.0, true);
+        e.Seqs["Snare_A"] = (1.0, true);
+        var sm = new RemotePcStates(new Body()) { Emotion = e, Stunned = static () => true };
+        sm.ChangeState(RemotePcStates.StateIdle);
+        Assert.That(sm.BuffStun(99, StunState.SubOwnAnimation, "Dance_A", 100, 100), Is.True);
+        var restarts = new List<double>();
+        int plays = sm.Stun.Plays;
+        for (int f = 1; f <= 150; f++) {
+            sm.Update(Dt);
+            sm.BuffStun(99, StunState.SubOwnAnimation, "Dance_A", 100, 100);
+            if (sm.Stun.Plays != plays) { restarts.Add(f * Dt); plays = sm.Stun.Plays; }
+        }
+        Assert.That(restarts, Has.Count.EqualTo(2), "a restart per pass in 2.5 s");
+        Assert.That(restarts[0], Is.EqualTo(1.0).Within(Dt));
+        Assert.That(restarts[1], Is.EqualTo(2.0).Within(2 * Dt));
+        Assert.That(e.Played, Is.EqualTo(new[] { ("Dance_A", false), ("Dance_A", true), ("Dance_A", true) }));
+
+        var snare = new RemotePcStates(new Body()) { Emotion = e, Stunned = static () => true };
+        snare.ChangeState(RemotePcStates.StateIdle);
+        e.Played.Clear();
+        Assert.That(snare.BuffStun(4, StunState.SubSnare, "", 100, 100), Is.True);
+        var ends = new List<double>();
+        for (int f = 1; f <= 150; f++) {
+            snare.Update(Dt);
+            bool ended = snare.Cur == RemotePcStates.StateIdle;
+            if (ended) ends.Add(f * Dt);
+            Assert.That(snare.BuffStun(4, StunState.SubSnare, "", 100, 100), Is.EqualTo(ended), $"frame {f}: entered again only after an end");
+            Assert.That(snare.Cur, Is.EqualTo(RemotePcStates.StateStun), $"frame {f}: the buff holds it at the frame's end");
+        }
+        Assert.That(ends, Has.Count.EqualTo(2), "an end per pass in 2.5 s");
+        Assert.That(ends[0], Is.EqualTo(1.0).Within(Dt));
+        Assert.That(ends[1], Is.EqualTo(2.0).Within(2 * Dt));
+    }
+
     // ---- StateEmotion (0xb) / StateEmotionIdle (0xf) ------------------------------------------------------------------
 
     sealed class Emo : IEmotionBody {
@@ -1618,7 +1659,7 @@ public class RemotePcStatesTests {
             if (!force && seq == Current) return default;
             if (!Seqs.TryGetValue(seq, out var q)) return default;
             Current = seq; Played.Add((seq, force));
-            return new EmotionPlay(true, q.len, q.loop);
+            return new EmotionPlay(true, q.len, q.loop, q.len);   // "end" at the end, as every body sequence the stun plays
         }
         public void Offsets(float tag, float bar) => Off = (tag, bar);
         public readonly List<string> FaceLog = new();

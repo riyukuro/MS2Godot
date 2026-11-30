@@ -13,6 +13,8 @@ public class OwnStateEnterTests
 {
     const int Self = 9;
     const double Len = 0.5;
+    /// <summary>A stun animation whose kf loops (cycle 0); the others clamp.</summary>
+    const string LoopingStun = "Looping_Stun";
 
     static (MyCharacter me, OwnStateExit exit) Pc(int rand = 1)
     {
@@ -20,7 +22,8 @@ public class OwnStateEnterTests
         var u = new FieldAddUser { ObjectId = Self, User = new UserBlock { Name = "a" } };
         u.Stats[0].Health = 500; u.Stats[2].Health = 500;
         me.Apply(u);
-        var exit = new OwnStateExit { Stun = { Rand = () => rand }, SequenceLength = n => n.Length > 0 ? Len : null };
+        var exit = new OwnStateExit { Stun = { Rand = () => rand }, SequenceLength = n => n.Length > 0 ? Len : null,
+            SequenceCycle = n => n.Length > 0 ? new EmotionPlay(true, Len, n == LoopingStun, Len) : default };   // "end" at the end
         me.StateEntered += st => { if (exit.Enter(st, Self)) me.LeaveServerState(st); };   // LiveSession.EnterOwnStateExit
         return (me, exit);
     }
@@ -263,11 +266,32 @@ public class OwnStateEnterTests
         Frames(me, exit, 0.01, null);
         Assert.That((exit.Paused, me.State), Is.EqualTo((false, 0)));
 
-        // 99, the effect's own stun animation, looped after its first end
-        (me, exit) = Pc();
-        Assert.That(BuffEnter(me, exit, 99, false, "Custom_Stun"), Is.EqualTo(new[] { "Custom_Stun" }));
-        Assert.That(exit.PlayedLoops, Is.False);
-        Frames(me, exit, Len + 0.05, (99, StunState.SubOwnAnimation, "Custom_Stun"));
-        Assert.That((exit.Played, exit.PlayedLoops, me.State), Is.EqualTo(("Custom_Stun", true, 0x12)));
+        // 99, the effect's own stun animation by its kf's cycle, played again from its start (bForce, statestun.cpp:188-192)
+        // at each throw of its "end" key: a clamped kf's once at its end, each time again since the replay starts it over
+        foreach (var (anim, loops) in new[] { ("Custom_Stun", false), (LoopingStun, true) })
+        {
+            (me, exit) = Pc();
+            Assert.That(BuffEnter(me, exit, 99, false, anim), Is.EqualTo(new[] { anim }));
+            Assert.That((exit.PlayedLoops, exit.Stun.Force), Is.EqualTo((loops, false)), anim);
+            seen = Frames(me, exit, Len * 3 + 0.05, (99, StunState.SubOwnAnimation, anim));
+            Assert.That((seen.Count, exit.Played, exit.PlayedLoops, exit.Stun.Force, me.State), Is.EqualTo((3, anim, loops, true, 0x12)),
+                $"{anim}: replayed at each end");
+        }
+    }
+
+    [Test] public void ALoopingSnareOrVomitEndsEachPass()
+    {
+        // 4 and 5: Snare_A and Vomit_A loop on both bodies (cycle 0, "end" at their duration); each pass's "end" key ends
+        // StateStun (statestun.cpp:166-171) and the buff, still on, enters it again and plays the phase again
+        foreach (var (stun, sub, seq) in new[] { (4, StunState.SubSnare, "Snare_A"), (5, StunState.SubVomit, "Vomit_A") })
+        {
+            var (me, exit) = Pc();
+            exit.SequenceCycle = n => n == seq ? new EmotionPlay(true, Len, true, Len) : default;
+            BuffEnter(me, exit, stun, false);
+            Assert.That(exit.PlayedLoops, Is.True, seq);
+            var seen = Frames(me, exit, Len * 3 + 0.05, (stun, sub, ""));
+            Assert.That((seen.Count, me.State, exit.Stun.Plays), Is.EqualTo((3, 0x12, 4)), $"{seq}: an end per pass");
+            Assert.That(seen.Distinct(), Is.EqualTo(new[] { seq }));
+        }
     }
 }

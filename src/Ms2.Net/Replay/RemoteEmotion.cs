@@ -4,8 +4,10 @@ namespace Ms2.Net.Replay;
 /// paramStr, kinds offsetNameTag and the HP bar's offset (the KMS row's offsetNameTag; the GMS2 row's offsetHPBar).</summary>
 public sealed record EmotionRow(int MainType, string ParamStr, int OffsetNameTag, int OffsetHpBar);
 
-/// <summary>A body sequence PCBase::PlayAnimation started: its length in seconds and whether it loops (the kf's cycle 0).</summary>
-public readonly record struct EmotionPlay(bool Played, double Length, bool Loops);
+/// <summary>A body sequence PCBase::PlayAnimation started: its length in seconds, whether it loops (the kf's cycle 0) and the
+/// time of its "end" text key, the EndOfSequence callback's key (<see cref="SequenceEndClock.EndKey"/>; negative when it has
+/// none, so it never ends).</summary>
+public readonly record struct EmotionPlay(bool Played, double Length, bool Loops, double EndKey);
 
 /// <summary>
 /// The PCBase side of a remote PC that StateEmotion (0xb) and StateEmotionIdle (0xf) drive (stateemotionidle.cpp:196-352,

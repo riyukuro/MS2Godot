@@ -22,7 +22,8 @@ public class OwnStateStillTests
         var u = new FieldAddUser { ObjectId = Self, User = new UserBlock { Name = "a" } };
         u.Stats[0].Health = 500; u.Stats[2].Health = 500;
         me.Apply(u);
-        var exit = new OwnStateExit { Stun = { Rand = () => 1 }, SequenceLength = n => n.Length > 0 ? 0.5 : null };
+        var exit = new OwnStateExit { Stun = { Rand = () => 1 }, SequenceLength = n => n.Length > 0 ? 0.5 : null,
+            SequenceCycle = n => n.Length > 0 ? new EmotionPlay(true, 0.5, false, 0.5) : default };
         if (talkUp != null) exit.TalkUp = talkUp;
         me.StateEntered += st => { if (exit.Enter(st, Self)) me.LeaveServerState(st); };
         return (me, exit);

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Ms2.Net.Packets;
+using Ms2.Net.Replay;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -24,6 +25,7 @@ public class OwnStateExitTests
         {
             Stun = { Rand = () => 1 },   // rand() % 2 != 0: the "A" set
             SequenceLength = n => n == "Stnd_Up_A" ? StandUpA : n == OwnStateExit.TransformSequence ? Mantle : null,
+            SequenceCycle = n => n == "Stnd_Up_A" ? new EmotionPlay(true, StandUpA, false, StandUpA) : default,   // a clamp, "end" at its end
             SummonRideeDurationMs = SummonMs,
             RecallCastingTimeMs = RecallMs,
         };

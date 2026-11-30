@@ -2453,6 +2453,7 @@ public partial class LiveSession : Node
         player.SwimDashEffectStart += StartSwimDashEffect;   // the body's own StateSwimDash (Player.StartSwimDash)
         player.SwimDashEffectStop += StopSwimDashEffect;
         ownStateExit.SequenceLength ??= OwnSequenceSeconds;
+        ownStateExit.SequenceCycle ??= n => player != null && IsInstanceValid(player) ? player.SequenceCycle(n) : default;
         ownStateExit.ActionLength ??= n => player != null && IsInstanceValid(player) ? player.ActionSeconds(n) : null;
         ownStateExit.ActionNameAt ??= (type, index) => player != null && IsInstanceValid(player) ? player.Anims?.NameAt((Movement.ActionAnims.Act)type, index) : null;
         ownStateExit.SummonRideeDurationMs = SummonRideeDuration;   // Client::Constants SummonRideeDuration and RecallCastingTime
