@@ -131,3 +131,52 @@ public sealed record BlueprintBillAskRequest(long BlueprintUid) : IOutPacket {
     public Outbound Op => Outbound.RequestCube;
     public void Write(ByteWriter w) { w.WriteByte(0x42); w.WriteLong(BlueprintUid); w.WriteBool(true); }
 }
+
+/// <summary>UIHomeInfoEditDialog::OnConfirm (@0x140c26970, uihomeinfoeditdialog.cpp:181-218): the home's new name, RequestCube u8 0x15 and
+/// the name (WriteUnicodeString), sent only when CBanTextChecker::CheckHomeName passes.</summary>
+public sealed record HomeNameRequest(string Name) : IOutPacket {
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(0x15); w.WriteUnicodeString(Name ?? ""); }
+}
+
+/// <summary>UIHomeInfoEditDialog::OnConfirm (uihomeinfoeditdialog.cpp:207-212): the home's notice, RequestCube u8 0x1d and the text area's
+/// text (WriteUnicodeString), sent after the name whatever the notice is.</summary>
+public sealed record HomeMessageRequest(string Message) : IOutPacket {
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(0x1d); w.WriteUnicodeString(Message ?? ""); }
+}
+
+/// <summary>UIMessageBox::SendRequestCube (@0x1419fc690, uimessagebox.cpp), button 0 of the "confirmCommend" box OnRecommend
+/// (uicommon.cpp:332-348) opens, and CUserCommandCli::CommendHome (usercommandcli.cpp:1079): RequestCube u8 0x19, nothing else.</summary>
+public sealed record HomeVoteRequest() : IOutPacket {
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(0x19); }
+}
+
+/// <summary>UIHomeInfoDialog::FUN_1412c7ff0 (@0x1412c7ff0, uihomeinfodialog.cpp), the budget box's callback: RequestCube u8 0x38, i64 meso,
+/// i64 merat.</summary>
+public sealed record HomeBudgetRequest(long Meso, long Merat) : IOutPacket {
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(0x38); w.WriteLong(Meso); w.WriteLong(Merat); }
+}
+
+/// <summary>UIHomeInfoDialog::SendRequestCubeMode58 (@0x1412c79e0, uihomeinfodialog.cpp:671): the list's "OnRemoveUser", RequestCube u8 0x3a
+/// and the name; the client's ANSI round trip (FUN_14016a600 then WriteUnicodeStringA) is the one <see cref="FurnishingRightsRequest"/>
+/// describes, so the name is written as it is.</summary>
+public sealed record HomeHelperRemoveRequest(string Name) : IOutPacket {
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w) { w.WriteByte(0x3a); w.WriteUnicodeString(Name ?? ""); }
+}
+
+/// <summary>StateHomeConvenient::Finish (@0x140ddd950, statehomeconvenient.cpp) for a bank call (kind 1 or 2): RequestHomeBank u8 kind.</summary>
+public sealed record HomeBankRequest(byte Kind) : IOutPacket {
+    public Outbound Op => Outbound.RequestHomeBank;
+    public void Write(ByteWriter w) { w.WriteByte(Kind); }
+}
+
+/// <summary>CHomeDoctorCinematicComponent::vfunc_2 (@0x141080ff0, cinematiccomponent.cpp:1103-1135) after its price check:
+/// RequestHomeDoctor, no body.</summary>
+public sealed record HomeDoctorRequest() : IOutPacket {
+    public Outbound Op => Outbound.RequestHomeDoctor;
+    public void Write(ByteWriter w) { }
+}

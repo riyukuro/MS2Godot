@@ -85,6 +85,8 @@ public enum Inbound : ushort {
     ChangeAttributes = 0xC8,   // RecvOp::ChangeAttributes (commonfiles/opcodes.h:207): UIItemRemakeOptionDialog::vfunc_79 (@0x14129daa0)
     ChangeAttributesScroll = 0xC9,   // RecvOp::ChangeAttributesScroll (commonfiles/opcodes.h:208): UIItemRemakeScrollDialog::FUN_140f59230 (@0x140f59230)
     ItemLock = 0xDB,   // RecvOp::ItemLock: CItemLockManager::OnItemLockPacket (scenestategame.cpp:3724)
+    HomeBank = 0xDC,   // RecvOp::HomeBank (commonfiles/opcodes.h:225): CSceneStateGame::OnHomeBank (scenestategame.cpp:6547)
+    HomeDoctor = 0xDD, // RecvOp::HomeDoctor (commonfiles/opcodes.h:226): CSceneStateGame::OnHomeDoctor (scenestategame.cpp:6566)
     StorageInventory = 0x22,   // RecvOp::StorageInventory (commonfiles/opcodes.h:42): CStore::Dispatch (store.cpp, 0x140de3480)
     ItemPutOn = 0x25,
     ItemPutOff = 0x26,
@@ -317,6 +319,8 @@ public enum Outbound : ushort {
     BlackMarket = 0x5F,     // SendOp BlackMarket (commonfiles/opcodes.h): CBlackMarketMan::SendBlackMarketMode*
     Guild = 0x4B,           // SendOp Guild (commonfiles/opcodes.h): the guild dialog's sends
     GroupChat = 0x4C,       // SendOp GroupChat (commonfiles/opcodes.h): CGroupChatManager's sends
+    RequestHomeBank = 0x4D,   // SendOp RequestHomeBank (commonfiles/opcodes.h:382): StateHomeConvenient::Finish (statehomeconvenient.cpp)
+    RequestHomeDoctor = 0x4E, // SendOp RequestHomeDoctor (commonfiles/opcodes.h:383): CHomeDoctorCinematicComponent::vfunc_2 (cinematiccomponent.cpp:1103-1135)
     Buddy = 0x30,           // SendOp Buddy (commonfiles/opcodes.h): CBuddyManager::SendBuddyRequest, SendBuddyMode20
     EventReward = 0x97,     // SendOp EventReward (commonfiles/opcodes.h): the friend dialog's VIP row (mode 5)
     RequestUserEnv = 0x69,

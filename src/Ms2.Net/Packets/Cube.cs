@@ -111,10 +111,10 @@ public sealed record ResponseCubeHousingGrade(bool Mine, long DayChangeTime, ush
 }
 
 /// <summary>ResponseCube 0x35 (scenestategame.cpp:10590-10606): i64 account id, i64 the house owner's id, i64, i64; for the
-/// own account the pc is in a house (DAT_143ab2857) of that owner (DAT_143ab2938).
-/// STILL-OPEN: the two last values go to the cube map service (CubeMapInformationService f420 / f428 through FUN_1410d5700 /
-/// FUN_1410d5750) for the home info dialog's UpdateBalance; their meaning is not recovered and nothing ported reads them.</summary>
-public sealed record ResponseCubeHouseOwner(long AccountId, long OwnerId, long Value1, long Value2)
+/// own account the pc is in a house (DAT_143ab2857) of that owner (DAT_143ab2938), and the two last values are the home's balance,
+/// meso and merat (CubeMapInformationService f420 / f428 through FUN_1410d5700 / FUN_1410d5750, the same setters ResponseCube 0x38
+/// uses), shown by the home info dialog's UpdateBalance (uihomeinfodialog.cpp @0x1412c6220).</summary>
+public sealed record ResponseCubeHouseOwner(long AccountId, long OwnerId, long Meso, long Merat)
 {
     public const byte Mode = 0x35;
 

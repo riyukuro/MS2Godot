@@ -88,6 +88,8 @@ static class Gms2Opcodes {
         [Inbound.ChangeAttributes] = 0xCA,
         [Inbound.ChangeAttributesScroll] = 0xCB,   // the scroll window's listener registers 0xcb (ctor 0x14085de63, dtor drops it 0x14085df1b)
         [Inbound.ItemLock] = 0xDD,
+        [Inbound.HomeBank] = 0xDE,
+        [Inbound.HomeDoctor] = 0xDF,
         [Inbound.StorageInventory] = 0x22,
         [Inbound.ItemPutOn] = 0x25,
         [Inbound.ItemPutOff] = 0x26,
@@ -313,6 +315,8 @@ static class Gms2Opcodes {
         [Outbound.BlackMarket] = 0x60,
         [Outbound.Guild] = 0x4C,
         [Outbound.GroupChat] = 0x4D,
+        [Outbound.RequestHomeBank] = 0x4E,
+        [Outbound.RequestHomeDoctor] = 0x4F,
         [Outbound.Buddy] = 0x30,
         [Outbound.EventReward] = 0x98,
         [Outbound.RequestUserEnv] = 0x6A,
