@@ -757,7 +757,9 @@ public class CubeBuildValidatorTests
         for (int i = 0; i < 8; i++) { pc.RotZ = i % 4 * 90f; s.Update(); } // warm up
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++) { pc.RotZ = i % 4 * 90f; s.Update(); }
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+        // Is.Zero, not Is.EqualTo(0): the JIT allocates the boxed 0 of Is.EqualTo(object) (24 bytes) before the
+        // second byte count is read in a Release build, inside the measured window
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
     }
 
     // ---- the drawn guide: CubeGuidePose ----
@@ -813,7 +815,9 @@ public class CubeBuildValidatorTests
             s.Update();
             if ((pose.Follow(s.Current) & CubeGuidePose.Change.Place) != 0) moves++;
         }
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+        // Is.Zero, not Is.EqualTo(0): the JIT allocates the boxed 0 of Is.EqualTo(object) (24 bytes) before the
+        // second byte count is read in a Release build, inside the measured window
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
         Assert.That(moves, Is.EqualTo(1000), "each frame moved a cell");
     }
 }
