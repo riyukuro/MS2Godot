@@ -621,6 +621,14 @@ public sealed class NpcLayer
     /// <summary>A live npc by object id (WorldService::FindObjectById), dead or not; null when there is none.</summary>
     public World.FieldNpcs.Placed Placed(int id) => inst.TryGetValue(id, out var i) ? i.Talk : null;
 
+    /// <summary>A live npc's position in client space (z up, vfunc_18), dead or not; null when it is not here.</summary>
+    public System.Numerics.Vector3? ClientPosition(int id)
+    {
+        if (!inst.TryGetValue(id, out var i) || i.Root == null || !GodotObject.IsInstanceValid(i.Root)) return null;
+        var g = i.Root.GlobalPosition;
+        return new System.Numerics.Vector3(g.X, -g.Z, g.Y);
+    }
+
     /// <summary>
     /// The live npcs' body boxes for an own attack's area pick, in client space (z up): CNpc::BuildCollision
     /// (unit_14108e1e0_npcactorandvibrate.cpp:1648) gives a box only to an npc whose collision shape is "box".

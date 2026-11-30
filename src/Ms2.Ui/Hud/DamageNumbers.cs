@@ -25,10 +25,12 @@ public static class DamageNumbers
     /// (pcbase.cpp:2844). The record's hit point (+0x78) stays zero (the number goes to the target's anchor) unless the
     /// caster is an npc with property tag 0x11.
     /// Nothing unless the packet's attack has damage (<see cref="HasDamage"/>).
-    /// A PC target (<paramref name="pcPosition"/> gives its position; null for an npc or an unknown id) outside the field's
-    /// sight range gives no numbers: FUN_141671c20 returns when IsOutsideSightRange(vfunc_18()) (pcbase.cpp:3930,
+    /// A target (<paramref name="targetPosition"/> gives a PC's or an npc's position; null for an unknown id) outside the
+    /// field's sight range gives no numbers: FUN_141671c20 returns when IsOutsideSightRange(vfunc_18()) (pcbase.cpp:3930,
     /// worldservice_1.cpp:7956) after the HasDamage test, whoever the owner is, and so does a dot's OnDotDamageRecord
-    /// (pcbase.cpp:3962). An npc target has no such test.
+    /// (pcbase.cpp:3962). An npc target takes the same test: CNpc::vfunc_33 (@0x141097c40,
+    /// unit_14108e1e0_npcactorandvibrate.cpp:1841) runs FUN_141671c20 and CNpc::vfunc_34 (@0x141098390, :1913)
+    /// OnDotDamageRecord, as PC::vfunc_33 / vfunc_34 do.
     /// STILL-OPEN: main type 0x12's miss effect when it has none (Constants m_8350 per type 2 hit, pcbase.cpp:3942), the
     /// tag 0x11 hit point, and the magic service's delivery of the hit (FUN_14146b440, only with a
     /// caster object; the numbers are made when the packet comes); mode 0 gives none (mode 3 is the dot number).
@@ -36,7 +38,8 @@ public static class DamageNumbers
     /// :5730-5755): per target a CSplashDamageRecord (Init @0x14175b1c0, skillrecord.cpp:677) that the magic service hands to
     /// the target (CMagicService::FUN_14146bc80 @0x14146bc80, magicdata.cpp:2844, vf35_End), whose vfunc_35 (PC::vfunc_35
     /// pc.cpp:1082, CNpc::vfunc_35 @0x141098940) runs PCBase::OnSplashDamageRecord (@0x1416721d0, pcbase.cpp:3970): the
-    /// attack's HasDamage, the sight test of a PC target, then one vfunc_111 per hit with abs(damage) and the record's owner.
+    /// attack's HasDamage, the sight test of the target, then one vfunc_111 per hit with abs(damage) and the record's owner
+    /// (an npc with property tag 0x1d runs FUN_141671c20 instead, :1958, with the same sight test).
     /// Mode 5's record is the region skill object's skill and level (<paramref name="regionSkill"/>; nothing without the
     /// object) at motion 0 and the packet's attack, its owner the packet's owner; mode 6's is the packet's skill and level at
     /// motion 0, attack 0, owner 0 (Init(id, 0, ...)). A target that is no object of the field gets none (FindObjectById,
@@ -51,7 +54,7 @@ public static class DamageNumbers
     /// and CNpc::vfunc_111's skip of a dead npc whose data has CorpseHitAble (@0x141090620).</para>
     /// </summary>
     public static void Records(SkillDamage d, List<DamageNumber> into, System.Func<int, bool> isObject, SkillDamageTable damage,
-        System.Func<int, System.Numerics.Vector3?> pcPosition = null, FieldSight sight = default,
+        System.Func<int, System.Numerics.Vector3?> targetPosition = null, FieldSight sight = default,
         System.Func<int, (int Skill, short Level)?> regionSkill = null)
     {
         if (d.Mode is 5 or 6)
@@ -69,7 +72,7 @@ public static class DamageNumbers
             foreach (var t in d.Targets)
             {
                 if (isObject == null || !isObject(t.TargetId)) continue;
-                if (pcPosition?.Invoke(t.TargetId) is System.Numerics.Vector3 hitAt && sight.IsOutside(hitAt)) continue;
+                if (targetPosition?.Invoke(t.TargetId) is System.Numerics.Vector3 hitAt && sight.IsOutside(hitAt)) continue;
                 foreach (var h in t.Hits)
                     into.Add(new DamageNumber(t.TargetId, h.Damage < 0 ? -h.Damage : h.Damage, h.Flag == 8 ? 3 : h.Flag, owner));
             }
@@ -87,18 +90,18 @@ public static class DamageNumbers
         {
             // OnDotDamage (scenestategame.cpp:5663) returns when the object hit (the second int) is none; the record then reaches
             // PCBase::OnDotDamageRecord (pcbase.cpp:3958): vfunc_111(total damage, first type, the attacker). The i64 damage is
-            // kept whole. A PC hit outside the sight range gives none (OnDotDamageRecord's IsOutsideSightRange, pcbase.cpp:3962;
-            // no HasDamage test here). STILL-OPEN: the magic service's delivery (FUN_14146bc20) and CNpc::vfunc_111's skip of a dead
+            // kept whole. A PC or npc hit outside the sight range gives none (OnDotDamageRecord's IsOutsideSightRange,
+            // pcbase.cpp:3962; no HasDamage test here). STILL-OPEN: the magic service's delivery (FUN_14146bc20) and CNpc::vfunc_111's skip of a dead
             // NPC whose data has CorpseHitAble (unit_14108e1e0_npcactorandvibrate.cpp:768).
             if (isObject == null || !isObject(d.TargetId)) return;
-            if (pcPosition?.Invoke(d.TargetId) is System.Numerics.Vector3 dotAt && sight.IsOutside(dotAt)) return;
+            if (targetPosition?.Invoke(d.TargetId) is System.Numerics.Vector3 dotAt && sight.IsOutside(dotAt)) return;
             into.Add(new DamageNumber(d.TargetId, d.DotHit.Damage < 0 ? -d.DotHit.Damage : d.DotHit.Damage, d.DotHit.Flag, d.OwnerId));
             return;
         }
         if (d.Mode != 1 || !HasDamage(d, damage)) return;
         foreach (var t in d.Targets)
         {
-            if (pcPosition?.Invoke(t.TargetId) is System.Numerics.Vector3 at && sight.IsOutside(at)) continue;
+            if (targetPosition?.Invoke(t.TargetId) is System.Numerics.Vector3 at && sight.IsOutside(at)) continue;
             foreach (var h in t.Hits)
             {
                 int type = h.Flag == 8 ? 3 : h.Flag;
