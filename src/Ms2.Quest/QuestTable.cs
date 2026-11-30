@@ -185,6 +185,7 @@ public sealed partial class QuestTable
     readonly Dictionary<int, List<uint>> groupQuests = new();           // m_390: group id -> its quests in id order
     readonly List<uint> autoStartQuests = new();                        // m_128: the auto start quests that are not field missions
     readonly List<uint> postboxQuests = new();                          // m_360: the usePostbox quests, quest id order
+    readonly List<uint> remoteAcceptQuests = new();                     // m_1d8: the remoteAccept useRemote="cinematic" quests, quest id order
     readonly Dictionary<uint, List<uint>> fieldMissionQuests = new();   // m_1f8: a field mission's first field -> its quests
     // m_148[2]: an item id -> the quests (id order; a code naming it twice adds it twice) with a condition of type 3 (kind 0) or 0xad (kind 1) naming it
     readonly Dictionary<uint, List<uint>>[] itemKeyQuests = { new(), new() };
@@ -659,9 +660,11 @@ public sealed partial class QuestTable
         autoStartQuests.Clear();
         fieldMissionQuests.Clear();
         postboxQuests.Clear();
+        remoteAcceptQuests.Clear();
         foreach (var (id, d) in quests)
         {
             if (d.UsePostbox) postboxQuests.Add(id);
+            if (d.RemoteAccept == 1) remoteAcceptQuests.Add(id);         // :2470-2471 m_1d8, every quest of m_320.m_0 == 1
             if (d.Type != 4 && d.AutoStart && !d.Locking) autoStartQuests.Add(id);
             if (d.Type == 4 && d.Fields.Length > 0)
             {
@@ -722,6 +725,11 @@ public sealed partial class QuestTable
 
     /// <summary>QuestDataTable::FUN_14074e0d0 (questdata.cpp @0x14074e0d0): m_360, the postbox quests in quest id order.</summary>
     public IReadOnlyList<uint> PostboxQuestIds => postboxQuests;
+
+    /// <summary>QuestDataTable::GetRemoteAcceptQuestIds (questdata.cpp @0x14074d410): m_1d8, the quests whose remoteAccept useRemote is
+    /// kind 1 (cinematic), in quest id order: BuildIndexes adds them in its m_quests walk (:2470-2471). SortQuestIdsByLevel (@0x140750ea0,
+    /// a level qsort of m_1d8) has no caller in the client exe (no call, jump or pointer to it), so the list keeps the id order.</summary>
+    public IReadOnlyList<uint> RemoteAcceptQuestIds => remoteAcceptQuests;
 
     /// <summary>QuestDataTable::GetAutoStartAndMapQuestIds (questdata.cpp @0x14074d080): the auto start quests (m_128) then
     /// the field missions of the field (m_1f8), both in quest id order, added to <paramref name="into"/>.</summary>
