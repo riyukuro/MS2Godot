@@ -160,8 +160,9 @@ public sealed class MassiveEventController : UiController
         }
     }
 
-    /// <summary>FUN_1419f6a70 (@0x1419f6a70): m_subType, m_text ("\n" made a line break) and m_duration, then clearAndSetPanel.</summary>
-    void SetPanel(int type, string text, int duration)
+    /// <summary>FUN_1419f6a70 (@0x1419f6a70): m_subType, m_text ("\n" made a line break) and m_duration, then clearAndSetPanel. No
+    /// sound: the quest banner (CStoryQuest::Complete) calls it directly.</summary>
+    public void SetPanel(int type, string text, int duration)
     {
         if (Host?.Entity == null) return;
         Host.Set(Host.Entity, "m_subType", type);

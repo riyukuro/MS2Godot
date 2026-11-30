@@ -40,6 +40,18 @@ public partial class HudScene
         live.Quests.Started += startSound;
         live.Quests.ProgressUpdated += progressSound;
         live.Quests.Rewarded += rewardSound;
+        // the quest object's own texts and sounds (CQuest::DecodeStart / DecodeProgress / Complete / ShowExpired, ShowQuestErrorMessage)
+        var notices = questNotices = QuestNoticesFor(live);
+        Action<int> noticeStarted = null, noticeRewarded = null, noticeExpired = null;
+        Action<int, long[]> noticeProgress = null;
+        Action<int> noticeError = null;
+        if (notices != null)
+        {
+            noticeStarted = notices.Started; noticeRewarded = notices.Rewarded; noticeExpired = notices.Expired;
+            noticeProgress = notices.ProgressDecoded; noticeError = code => notices.Error(code);
+            live.Quests.Started += noticeStarted; live.Quests.Rewarded += noticeRewarded; live.Quests.Expired += noticeExpired;
+            live.Quests.ProgressDecoded += noticeProgress; live.Quests.ErrorReceived += noticeError;
+        }
         live.Quests.Started += started;
         live.Quests.ProgressUpdated += progress;
         live.Quests.Rewarded += rewarded;
@@ -58,6 +70,12 @@ public partial class HudScene
             live.Quests.TrackingChanged -= tracking;
             live.Quests.ResultReceived -= result;
             live.Quests.ExplorationRewarded -= exploration;
+            if (notices != null)
+            {
+                live.Quests.Started -= noticeStarted; live.Quests.Rewarded -= noticeRewarded; live.Quests.Expired -= noticeExpired;
+                live.Quests.ProgressDecoded -= noticeProgress; live.Quests.ErrorReceived -= noticeError;
+            }
+            questNotices = null;
         };
     }
 
