@@ -36,7 +36,7 @@ public class Gms2JobTableTests
         Assert.That(j.GetSkillData(10100062)?.SkillId, Is.EqualTo(10100061u));
         var b = j.FindSkill(10100171);
         Assert.That((b.JobLevel, b.IsLearn, t.GetSkillMaxLevel(10100171)), Is.EqualTo((2, false, (ushort)4)));
-        Assert.That((j.FindSkill(10100061).IsLearn, j.FindSkill(10100061).LearnLevel, a.LearnLevel), Is.EqualTo((false, 2, 1)));
+        Assert.That((j.FindSkill(10100061).IsLearn, j.FindSkill(10100061).LearnLevel, a.LearnLevel), Is.EqualTo((true, 2, 1)));
     }
 
     /// <summary>A row without a uiPosition (Swift Swim here) stays a job skill but is out of the skill window's tree; a
@@ -59,6 +59,27 @@ public class Gms2JobTableTests
             <v skillID=""10100001"" jobLevel=""1"" isLearn=""1"" uiPosition=""0,0"" maxLevel=""10"" quickSlotPriority=""1"" /></skills></job></ms2>");
         var j = new JobTable(kms, All, XDocument.Parse(Group)).GetJobData(10);
         Assert.That((j.SubJob1, j.SubJob2, j.FindSkill(10100001).IsLearn), Is.EqualTo((100, 101, true)));
+    }
+
+    /// <summary>Job 1's starter skills sit in a later &lt;learn level&gt; block of the GMS2 table; they are learnt with the rank
+    /// and cost no point, as the KMS rows with isLearn=1 are.</summary>
+    [Test]
+    [GameData("gms2")]
+    public void TheGms2NoviceStarterSkillsAreLearntWithTheRankAndCostNoPoint()
+    {
+        var d = DataSets.Dir();
+        var g = new GameTables(new PackSet(d), "en");
+        var j = g.Skills.Jobs.GetJobData(1);
+        Assert.That(j, Is.Not.Null);
+        foreach (uint id in new uint[] { 10000001, 10000011, 10000041 })
+        {
+            var row = j.FindSkill(id);
+            Assert.That(row, Is.Not.Null, id.ToString());
+            Assert.That(row.IsLearn, Is.True, id.ToString());
+            var js = new JobSystem(g.Skills);
+            js.Read(1, 1, new[] { new Ms2.Net.Packets.BookSkill((int)id, 1, false, true, false) });
+            Assert.That(js.FindSkill(id)?.UsedPoint(g.Skills), Is.EqualTo(0), id.ToString());
+        }
     }
 
     [Test]

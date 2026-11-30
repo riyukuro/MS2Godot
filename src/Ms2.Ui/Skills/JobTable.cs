@@ -165,9 +165,9 @@ public sealed class JobData
         var j = new JobData { JobGroupId = Xml.Int(e, "code") };
         if (subJobs != null && subJobs.TryGetValue(j.JobGroupId, out var sj)) { j.SubJob1 = sj[0]; j.SubJob2 = sj[1]; }
         if (e.Attribute("startField") != null) j.StartField = Xml.UInt(e, "startField");
-        // <learn level="N"><skill id>: the KMS table has no learn level (isLearn is learnt with the rank), so what N counts is
-        // inferred: only level 1 is read as "learnt with the rank" (IsLearn); a skill in a later block (job 001's level 2:
-        // 10000001, 10000011, 10000041) keeps its level in LearnLevel and is not learnt at the start.
+        // <learn level="N"><skill id>: every row is learnt with the rank. The KMS table has the same set as isLearn="1" (job 1:
+        // 10000001, 10000011, 10000041 are learnt at the start, UsedPoint 0), and the fork's base skills are every learn row;
+        // N is kept in LearnLevel only.
         var learnLevel = new Dictionary<uint, int>();
         foreach (var l in e.Elements("learn"))
             foreach (var s in l.Elements("skill")) learnLevel.TryAdd(Xml.UInt(s, "id"), Xml.Int(l, "level"));
@@ -175,7 +175,7 @@ public sealed class JobData
             foreach (var v in skills.Elements("skill"))
             {
                 var d = JobSkillData.LoadGms2(v);
-                if (learnLevel.TryGetValue(d.SkillId, out int ll)) { d.LearnLevel = ll; d.IsLearn = ll == 1; }
+                if (learnLevel.TryGetValue(d.SkillId, out int ll)) { d.LearnLevel = ll; d.IsLearn = true; }
                 j.skills.TryAdd(d.SkillId, d);
                 foreach (var sub in d.SubSkillIds) j.subSkills.TryAdd(sub, d);
                 maxLevels[d.SkillId] = (ushort)Xml.Int(v, "maxLevel");
