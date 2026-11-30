@@ -77,6 +77,22 @@ public class HomeCameraModeTests
     }
 
     [Test]
+    public void TheZoomNotchScalesWithTheFramesTimeUpTo1Over15()
+    {
+        // homecameramode.cpp:270-283: the push is the axis * |axis| * clamp(dt, 0, 1/15) * 2000, not a fixed 1/60 s
+        var slow = Make(Iso, UpZ);
+        slow.Update(Player, 1f / 30, 1, new View());
+        Assert.That(slow.Velocity, Is.EqualTo(2000f / 30f).Within(0.01f), "a 1/30 s frame pushes twice a 1/60 s frame");
+        var stall = Make(Iso, UpZ);
+        stall.Update(Player, 0.5f, 1, new View());
+        Assert.That(stall.Velocity, Is.EqualTo(2000f / 15f).Within(0.01f), "a long frame is held to 1/15 s");
+        var out_ = Make(Iso, UpZ);
+        out_.Update(Player, 1f / 30, -1, new View());
+        Assert.That(out_.Velocity, Is.EqualTo(-2000f / 30f).Within(0.01f), "zooming out is the same push the other way");
+        Assert.That(HomeCameraMode.ZoomImpulse(1, 0f), Is.EqualTo(0f), "no time, no push");
+    }
+
+    [Test]
     public void TheVelocityStaysWithin150()
     {
         var m = Make(Iso, UpZ);

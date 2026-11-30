@@ -130,13 +130,22 @@ public sealed class HomeCameraMode
                 if (s > 0) Look = target + new Vector3(0, HeightAt(Distance), 0);
                 CoastFrame();
             }
-            if (i == 0 && zoom != 0)                           // :270-283, one notch as at a 1/60 s frame
-                Velocity = Math.Clamp(Velocity + zoom * (1f / FrameRate) * 2000f, -150f, 150f);
+            if (i == 0 && zoom != 0)                           // :270-283
+                Velocity = Math.Clamp(Velocity + ZoomImpulse(zoom, dt), -150f, 150f);
             Blocked = view.Show(PlacedEye, Look, PlacedEye - Look, dt);   // vfunc_37 (@0x140b66bc0): m_bc = vfunc_38 (:547-549)
             if (Blocked) Velocity = -10f;
             else break;
         }
         return passes;
+    }
+
+    /// <summary>The zoom action's push on the velocity (:270-283): the axis times its own size times the frame's time clamped to
+    /// 0..1/15 s (efd::Clamp(fTime, 0, 1 / 15), :271-272) times 2000. A frame of 1/60 s with one notch gives 33; a slow frame gives
+    /// more, up to 133 at 1/15 s and beyond. dt of 0 or less (no time given) is no push.</summary>
+    public static float ZoomImpulse(int zoom, float dt)
+    {
+        float step = Math.Clamp(dt, 0f, 1f / 15f);
+        return zoom * MathF.Abs(zoom) * step * 2000f;
     }
 
     /// <summary>:236-265: one client frame of the zoom coast.</summary>
