@@ -396,7 +396,8 @@ public sealed class NpcTable
     /// Fills the row names and titles from the npcName and npcTitle string tables, the tables <c>FUN_1401aa6a0</c> reads
     /// (arcademaindata.cpp:60-73): <see cref="GameStrings.Table"/>, so a row with no text or one the data does not offer (locale,
     /// feature) is not kept, a language's placeholder is replaced by the next language's text, and an empty row of the first
-    /// language does not hide the text of a later one (stringtable.cpp:1102). A row the tables lack keeps null.
+    /// language does not hide the text of a later one (stringtable.cpp:1102). A marker no language has real text for is no
+    /// text, never the raw key. A row the tables lack keeps null.
     /// </summary>
     void LoadNames(GameStrings strings)
     {

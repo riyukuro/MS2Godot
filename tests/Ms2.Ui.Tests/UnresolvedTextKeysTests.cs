@@ -65,4 +65,17 @@ public class UnresolvedTextKeysTests
         }
         Assert.That(left, Is.Empty, string.Join("\n", left.Take(15)) + $"\n{left.Count} in all");
     }
+
+    [TestCaseSource(nameof(Sets))]
+    public void NoNpcRowHoldsAMarker(string variable)
+    {
+        using var packs = Open(variable);
+        var left = new List<string>();
+        foreach (var row in new NpcTable(packs, "en").Rows)
+        {
+            if (GameStrings.IsUntranslated(row.Name)) left.Add($"{row.Id} name {row.Name}");
+            if (GameStrings.IsUntranslated(row.Title)) left.Add($"{row.Id} title {row.Title}");
+        }
+        Assert.That(left, Is.Empty, string.Join("\n", left.Take(15)) + $"\n{left.Count} in all");
+    }
 }
