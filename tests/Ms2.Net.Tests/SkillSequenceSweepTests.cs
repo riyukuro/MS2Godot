@@ -311,6 +311,7 @@ public class SkillSequenceSweepTests
         var o = new List<string>();
         var r = new CastRecord { Skill = skill, Level = level, Motion = 0, CastId = 1 };
         var loop = new SkillLoop();
+        var sweepWindow = default(SkillFollow.Window);   // the key is never held here, so charging_combo leaves it as it is
         var cool = new SkillCooltimes(skills);
         uint clock = 100000, endTick = 0, stateStart = clock;
         while (r != null)
@@ -364,7 +365,7 @@ public class SkillSequenceSweepTests
                     double tk = SkillLoop.NextTextKey(prev, keyPos, loopStart, chargingCombo, pointTime, chargingAttack, loopEnd);
                     if (tk < 0) break;
                     if (loopStart == tk) loop.OnLoopStart(loopStart, now);
-                    if (chargingCombo == tk) loop.OnChargingCombo(level.Combo.ChargingSkill, false, now, 0);
+                    if (chargingCombo == tk) loop.OnChargingCombo(level.Combo.ChargingSkill, false, now, 0, ref sweepWindow);
                     while (pointTime == tk)
                     {
                         int before = attack;

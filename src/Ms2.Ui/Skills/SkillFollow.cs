@@ -32,7 +32,8 @@ public static class SkillFollow
         public bool Combo;
         /// <summary>m_b116: the "selfcombo" key passed (:1022-1027), or the sequence's end (:1064).</summary>
         public bool SelfCombo;
-        /// <summary>m_b112: the sequence ended (EndOfSequence @0x1417e9130, :1066).</summary>
+        /// <summary>m_b112: the sequence ended (EndOfSequence @0x1417e9130, :1066), or a charging skill passed its
+        /// "charging_combo" key with the cast key held (TextKeyEvent :952, <see cref="SkillLoop.OnChargingCombo"/>).</summary>
         public bool Ended;
         /// <summary>m_b11c: between "startAutoChangeSkill" and "endAutoChangeSkill" (:1029-1033).</summary>
         public bool AutoChangeOn;

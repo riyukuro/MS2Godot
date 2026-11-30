@@ -161,11 +161,58 @@ public class SkillLoopTests
         // TextKeyEvent :947-957: IsKeyDown(m_nA4) -> m_nChargeTick = ClampedElapsedAfter16ms(now, m_nChargingComboTick),
         // m_bLoop on, m_b117 off
         var l = new SkillLoop();
+        var w = default(SkillFollow.Window);
         l.InLoop = true;
-        l.OnChargingCombo(true, false, 1100, 1000);
-        Assert.That((l.Loop, l.ChargeTick), Is.EqualTo((false, 0u)));
-        l.OnChargingCombo(true, true, 1040, 1000);
-        Assert.That((l.Loop, l.InLoop, l.ChargeTick), Is.EqualTo((true, false, 24u)));
+        Assert.That(l.OnChargingCombo(true, false, 1100, 1000, ref w), Is.False);
+        Assert.That((l.Loop, l.ChargeTick, w.Ended), Is.EqualTo((false, 0u, false)));
+        Assert.That(l.OnChargingCombo(true, true, 1040, 1000, ref w), Is.True);
+        Assert.That((l.Loop, l.InLoop, l.ChargeTick, w.Ended), Is.EqualTo((true, false, 24u, true)));
+    }
+
+    static CastRecord Charging()
+    {
+        var e = System.Xml.Linq.XElement.Parse("<skill id=\"10200031\"><basic><kinds/><combo inputSkill=\"10200031\" "
+            + "outputSkill=\"10200032\" chargingSkill=\"1\"/></basic><level value=\"1\"><motion sequenceName=\"Attack_01_A\"/></level></skill>");
+        var s = SkillData.Load(e, (x, name, _) => new System.Collections.Generic.List<System.Xml.Linq.XElement>(x.Elements(name)));
+        return new CastRecord { Skill = s, Level = s.GetLevelData(1), Motion = 0 };
+    }
+
+    [Test]
+    public void TheChargingComboKeyWithTheKeyHeldChainsTheQueuedOutputAndClosesTheComboKey()
+    {
+        // TextKeyEvent :946-956: m_b112 and m_bLoop on, then FUN_1417ef4a0 (:3092): m_b112 opens the chain (:3094); with
+        // m_b111 and m_b112 the same skill is refused (:3138-3140) but the output is not (m_bLoop && !m_b112, :3142).
+        // CanChainCombo (:1725) is false from then on, so the later "combo" key does not chain.
+        var r = Charging();
+        var output = new SkillData { Id = 10200032 };
+        var l = new SkillLoop();
+        l.StartSequence(0);
+        var w = default(SkillFollow.Window);
+        Assert.That(SkillFollow.ChainsNow(r, output, 0, w, false, l.Loop), Is.False, "before the key: no chain flag");
+        Assert.That(l.OnChargingCombo(true, true, 2000, 2000, ref w), Is.True);
+        Assert.That(SkillFollow.ChainsNow(r, output, 0, w, false, l.Loop), Is.True, "the output at charging_combo");
+        Assert.That(SkillFollow.ChainsNow(r, r.Skill, 0, w, false, l.Loop), Is.False, "the same skill");
+        bool canChainCombo = !(r.Level.Combo.ChargingSkill && (w.Ended || l.Repeat != 0));
+        Assert.That(canChainCombo, Is.False, "CanChainCombo after charging_combo");
+        // the key let go before charging_combo: nothing changes, the release path skips to charging_attack instead
+        var l2 = new SkillLoop();
+        var w2 = default(SkillFollow.Window);
+        Assert.That(l2.OnChargingCombo(true, false, 2000, 2000, ref w2), Is.False);
+        Assert.That(SkillFollow.ChainsNow(r, output, 0, w2, false, l2.Loop), Is.False);
+    }
+
+    [Test]
+    public void TheChargingComboKeyOpensTheSwingCancelWithTheKeyLetGo()
+    {
+        // FUN_1417ed7f0 (:1541): m_b112 is one of the exit flags, so a move kept in the input window leaves at once the key is
+        // let go after charging_combo
+        var l = new SkillLoop();
+        var w = new SkillFollow.Window { InputCombo = true };
+        var c = default(SkillSwingCancel);
+        var i = new SwingInput { CanAct = true, Held = new System.Numerics.Vector2(0, 1), KeyIsDown = true };
+        Assert.That(c.Step(w, i), Is.EqualTo(SwingExit.None), "kept in the window, no exit flag yet");
+        l.OnChargingCombo(true, true, 2000, 2000, ref w);
+        Assert.That(c.Step(w, i), Is.EqualTo(SwingExit.Walk));
     }
 
     [Test]
@@ -196,6 +243,7 @@ public class SkillLoopTests
     {
         var l = new SkillLoop();
         var s = Continue();
+        var w = default(SkillFollow.Window);
         long Window()   // the least of up to 5 windows is asserted (Alloc.Least)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
@@ -204,7 +252,7 @@ public class SkillLoopTests
                 l.OnLoopStart(0.5f, (uint)i);
                 if (l.HoldCheckRuns(s)) l.Hold(true, true, false, true);
                 l.OnLoopEnd(1f, 1f, 1f, (uint)i + 20);
-                l.OnChargingCombo(true, true, (uint)i, 0);
+                l.OnChargingCombo(true, true, (uint)i, 0, ref w);
                 l.OnAttackPoint(true);
                 l.OnChargingAttack(true);
                 l.Release(true, false, false, 0.75f, out _);

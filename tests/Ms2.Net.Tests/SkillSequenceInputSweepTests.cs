@@ -26,6 +26,9 @@ namespace Ms2.Net.Tests;
 /// <item>Mash: the cast's key pressed every 6th frame (WasKeyPressed) and down for 3 frames, let go in between.</item>
 /// <item>Output: the skill's combo output skill (&lt;combo outputSkill&gt;) on another key, tapped the same way.</item>
 /// <item>Release: a continue or charging skill's key held until its first round, then let go (vfunc_8 :698-722).</item>
+/// <item>HoldOutput: a charging skill's key held as in Hold while its combo output skill is tapped as in Output: the output
+/// queued behind the charge chains at "charging_combo" (TextKeyEvent :946-956, m_b112, FUN_1417ef4a0), and from there the
+/// "combo" key no longer chains (CanChainCombo :1725).</item>
 /// </list>
 /// "held-no-timer": a refused EndOfSequence with nothing to send the sequence back; the client's state stays (no 5 s end).
 /// A run stops at the first cast that follows the running one ("follow:" or "queue:" behind a cooldown, with where it went:
@@ -120,7 +123,7 @@ public class SkillSequenceInputSweepTests
         Assert.That(entries, Is.Not.Empty, "the data has skill XML");
     }
 
-    enum Scenario { Hold, Mash, Output, Release }
+    enum Scenario { Hold, Mash, Output, Release, HoldOutput }
 
     static bool NearlyZero(float f) => MathF.Abs(f) < 1e-06f;
 
@@ -138,9 +141,9 @@ public class SkillSequenceInputSweepTests
         public int Frame;
         public bool Released;
         public bool CastPressed => S == Scenario.Mash && Frame % 6 == 0;
-        public bool CastDown => S switch { Scenario.Hold or Scenario.Release => !Released, Scenario.Mash => Frame % 6 < 3, _ => false };
-        public bool OutPressed => S == Scenario.Output && Frame % 6 == 0;
-        public bool OutDown => S == Scenario.Output && Frame % 6 < 3;
+        public bool CastDown => S switch { Scenario.Hold or Scenario.Release or Scenario.HoldOutput => !Released, Scenario.Mash => Frame % 6 < 3, _ => false };
+        public bool OutPressed => S is Scenario.Output or Scenario.HoldOutput && Frame % 6 == 0;
+        public bool OutDown => S is Scenario.Output or Scenario.HoldOutput && Frame % 6 < 3;
     }
 
     sealed class Ctx
@@ -293,13 +296,15 @@ public class SkillSequenceInputSweepTests
         static bool PressOnly(SkillData s) => (s.IsItemKind || s.RechargeMaxCount != 0 || s.ImmediateActive != 0) && !s.KeyIsDown;
 
         /// <summary>MyPC::vfunc_104 -> FUN_141526730 with bAuto (mypc.cpp:1767-1859): a key just pressed, else a key down
-        /// (a press-only skill only when just pressed).</summary>
+        /// (a press-only skill only when just pressed); of two keys down the one that went down last (m_map17c0's tick,
+        /// nSince &gt; nLongest, :1839-1846): in HoldOutput the output key, pressed while the cast key stays down.</summary>
         Cand Poll(Keys k)
         {
             if (k.CastPressed) return Self();
             if (k.OutPressed && c.Out != null) return Output();
-            if (k.CastDown && !PressOnly(c.Skill)) return Self();
-            if (k.OutDown && c.Out != null && !PressOnly(c.Out)) return Output();
+            bool castDown = k.CastDown && !PressOnly(c.Skill), outDown = k.OutDown && c.Out != null && !PressOnly(c.Out);
+            if (outDown) return Output();
+            if (castDown) return Self();
             return null;
         }
 
@@ -927,7 +932,12 @@ public class SkillSequenceInputSweepTests
                 if (tk == t)
                 {
                     if (ownLoopStartKey == t) ownLoop.OnLoopStart(ownLoopStartKey, now);
-                    if (ownChargingComboKey == t) ownLoop.OnChargingCombo(charging, keys.CastDown, now, ownChargingComboTick);
+                    if (ownChargingComboKey == t
+                        && ownLoop.OnChargingCombo(charging, keys.CastDown, now, ownChargingComboTick, ref ownWindow) && ownNext != null)
+                    {
+                        TryChainOwn(ownCast, "charging_combo");
+                        if (Done) return false;
+                    }
                     while (ownPointTime == t)
                     {
                         int a = ownAttack;
@@ -1250,7 +1260,7 @@ public class SkillSequenceInputSweepTests
         {
             k.Frame = f;
             m.Step(k);
-            if (s == Scenario.Hold && m.LoopsInMotion >= m.MotionLoopCount + 2) k.Released = true;
+            if (s is Scenario.Hold or Scenario.HoldOutput && m.LoopsInMotion >= m.MotionLoopCount + 2) k.Released = true;
             if (s == Scenario.Release && m.Loops >= 1) k.Released = true;
         }
         if (!m.Done) m.Out.Add("cap");
@@ -1328,7 +1338,7 @@ public class SkillSequenceInputSweepTests
         var bodies = Bodies.ToDictionary(b => b, b => new BodyKfs(packs, spec, b));
         Func<uint, SkillData> skills = tables.Skills.Skills.GetSkillData;
         var list = new List<Row>();
-        int levelsSwept = 0, autoChange = 0, runs = 0;
+        int levelsSwept = 0, autoChange = 0, runs = 0, chargingLevels = 0, chargingComboLevels = 0, holdOutputLevels = 0, holdOutputChargingCombo = 0;
         string trace = Environment.GetEnvironmentVariable("MS2_SKILLINPUT_TRACE");   // "<skill id>:<scenario>": each frame of both own runs
         foreach (int id in rows.Ids.OrderBy(i => i))
         {
@@ -1348,6 +1358,11 @@ public class SkillSequenceInputSweepTests
                 if (level.Motions.Any(m => string.IsNullOrEmpty(m.SequenceName) || !bodies["male"].Has(m.SequenceName))) continue;
                 if (level.Change.AutoChange != 0) { autoChange++; continue; }
                 levelsSwept++;
+                if (level.Combo.ChargingSkill)
+                {
+                    chargingLevels++;
+                    if (level.Motions.Any(m => Key(bodies["male"].Get(m.SequenceName), "charging_combo") >= 0)) chargingComboLevels++;
+                }
                 var outSkill = level.Combo.OutputSkill != 0 && level.Combo.OutputSkill != uid ? skills(level.Combo.OutputSkill) : null;
                 var outLevel = outSkill?.GetLevelData(level.Level) ?? outSkill?.GetLevelData(1);
                 if (outLevel == null || !outLevel.HasSequenceName) outSkill = null;
@@ -1358,6 +1373,12 @@ public class SkillSequenceInputSweepTests
                     {
                         if (s == Scenario.Output && ctx.Out == null) continue;
                         if (s == Scenario.Release && !skill.Continue && !level.Combo.ChargingSkill) continue;
+                        if (s == Scenario.HoldOutput && (ctx.Out == null || !level.Combo.ChargingSkill)) continue;
+                        if (s == Scenario.HoldOutput && bname == "male")
+                        {
+                            holdOutputLevels++;
+                            if (level.Motions.Any(m => Key(body.Get(m.SequenceName), "charging_combo") >= 0)) holdOutputChargingCombo++;
+                        }
                         runs++;
                         var e = new ClientOwn(ctx);
                         var po = new PortOwn(ctx);
@@ -1387,6 +1408,7 @@ public class SkillSequenceInputSweepTests
         var fails = list.Where(r => r.Verdict == "FAIL").ToList();
         var outPath = Environment.GetEnvironmentVariable("MS2_SKILLSEQ_INPUT_OUT");
         string counts = $"levels swept {levelsSwept}, auto change skills not run {autoChange}, runs {runs}, rows {list.Count}, fails {fails.Count}, "
+            + $"charging levels {chargingLevels} (a charging_combo key {chargingComboLevels}), hold-output levels {holdOutputLevels} (a charging_combo key {holdOutputChargingCombo}), "
             + string.Join(", ", list.Where(r => r.Verdict != "ok" && r.Verdict != "FAIL").GroupBy(r => r.Verdict).Select(g => $"{g.Key} {g.Count()}"));
         if (!string.IsNullOrEmpty(outPath))
         {

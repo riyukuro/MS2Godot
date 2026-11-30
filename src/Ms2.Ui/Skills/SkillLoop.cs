@@ -79,8 +79,8 @@ public sealed class SkillLoop
 
     /// <summary>
     /// TextKeyEvent "loopstart" (stateskill.cpp:844-868): inside the loop; outside m_bLoop the loop's start time, a zero
-    /// m_fChargeTime (the hold check runs again) and the tick. STILL-OPEN: the record's loop effect (FUN_1417598e0) is not
-    /// played and m_b112 has no reader here.
+    /// m_fChargeTime (the hold check runs again) and the tick. Its m_b112 clear (:864) is outside m_bLoop, where m_b112 is
+    /// never up (<see cref="Release"/>). The record's loop effect (FUN_1417598e0) is the caller's.
     /// </summary>
     public void OnLoopStart(float loopStartKey, uint now)
     {
@@ -120,7 +120,8 @@ public sealed class SkillLoop
     /// (<paramref name="chargingAttackKey"/>, FUN_141b6fe90 at speed 1: the sequence's length without the key), m_bLoop on, out
     /// of the loop (m_b117) and the loop's start that key. True when released: the frame returns before SendChargeState (and
     /// with disableChargingAttackSkipFrame every later frame too, m_bLoop staying off). <paramref name="seek"/>: the sequence
-    /// skips. STILL-OPEN: m_b112 (only FUN_1417ef4a0 reads it) is not kept.
+    /// skips. Its m_b112 clear (:716) is not kept: every m_b112 set (charging_combo :952, EndOfSequence :1066, FUN_1417efef0
+    /// :3237) also sets m_bLoop, and only the enter and the sequence start clear m_bLoop, so m_b112 is never up here.
     /// </summary>
     public bool Release(bool chargingSkill, bool keyHeld, bool disableSkipFrame, float chargingAttackKey, out bool seek)
     {
@@ -156,17 +157,25 @@ public sealed class SkillLoop
     }
 
     /// <summary>
-    /// TextKeyEvent "charging_combo" (stateskill.cpp:947-957) with the cast key still held: the charge tick the time past
+    /// TextKeyEvent "charging_combo" (stateskill.cpp:946-957) with the cast key still held: the charge tick the time past
     /// m_nChargingComboTick (<paramref name="comboTick"/>: the state's start tick plus the key's time at the state's speed in ms,
-    /// :769; <see cref="ClampedElapsedAfter16ms"/>), m_bLoop on, out of the loop.
-    /// STILL-OPEN: FUN_1417ef4a0, the chain to the next queued skill, and m_b112.
+    /// :769, the speed being GetMotionSpeedScale's attack speed rate; <see cref="ClampedElapsedAfter16ms"/>), m_b112 in the
+    /// state's window (<paramref name="w"/>'s <see cref="SkillFollow.Window.Ended"/>), m_bLoop on, out of the loop (m_b117).
+    /// True when it was taken: the caller then runs FUN_1417ef4a0 (:955), the chain to the queued next cast
+    /// (<see cref="SkillFollow.ChainsNow"/>). From then on m_b112 holds the chain open as the sequence's end does: the "combo"
+    /// key no longer chains (CanChainCombo :1725), the queued next cast goes on the per-frame chain (FUN_1417ee120 :2889-2891)
+    /// unless it is the same skill (:3138-3141), and the swing cancel may leave (FUN_1417ed7f0 :1541).
+    /// STILL-OPEN: the charge tick is not carried into the chained cast's sequence offset (AnimActivated :771, kept across a
+    /// skill-to-skill change, vfunc_5 :564-565); the combo and selfcombo chains (:1003, :1024) do not carry it either.
     /// </summary>
-    public void OnChargingCombo(bool chargingSkill, bool keyHeld, uint now, uint comboTick)
+    public bool OnChargingCombo(bool chargingSkill, bool keyHeld, uint now, uint comboTick, ref SkillFollow.Window w)
     {
-        if (!ChargeOpen(chargingSkill) || !keyHeld) return;
+        if (!ChargeOpen(chargingSkill) || !keyHeld) return false;
         ChargeTick = (uint)ClampedElapsedAfter16ms(now, comboTick);
+        w.Ended = true;
         Loop = true;
         InLoop = false;
+        return true;
     }
 
     /// <summary>EndOfSequence @0x1417e9130 (stateskill.cpp:1056-1060): the sequence's end does not end the state while

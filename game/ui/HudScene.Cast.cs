@@ -1071,7 +1071,8 @@ public partial class HudScene
     /// <summary>
     /// StateSkill::TextKeyEvent (stateskill.cpp:844-1030) for the text keys the own sequence passed since the last read up to
     /// <paramref name="pos"/> (a key after the last read time and not after <paramref name="pos"/>), in time order: "loopstart"
-    /// (<see cref="SkillLoop.OnLoopStart"/>), "charging_combo" (<see cref="SkillLoop.OnChargingCombo"/>), the current attack's
+    /// (<see cref="SkillLoop.OnLoopStart"/>), "charging_combo" (<see cref="SkillLoop.OnChargingCombo"/>: with the cast key held
+    /// m_b112 and the chain to the queued next cast, FUN_1417ef4a0 :955), the current attack's
     /// point (the charging skill's m_bLoop, <see cref="SkillLoop.OnAttackPoint"/>, then FireAttacksAtPoint,
     /// <see cref="FireOwnPoint"/>), "charging_attack" (<see cref="SkillLoop.OnChargingAttack"/>), "loopend"
     /// (<see cref="OwnLoopEnd"/>), then the combo keys (<see cref="SkillFollow.ComboKeys.Advance"/>; CanChainCombo :1725: not
@@ -1080,8 +1081,8 @@ public partial class HudScene
     /// state stopped reading on: a point ended it, a chain took over, or a loopend sought the next round.
     /// The move0-3 keys go to the body's skill motion (Player.SkillMotionMove). A key the motion's tag effects name plays its
     /// effect first (<see cref="OwnTagEffects"/>, :792-834).
-    /// STILL-OPEN: charging_combo's m_b112 (:952) is not kept in the window. A tag key at the same time as one of the keys
-    /// above is taken before it here; the client takes them in the sequence's key order.
+    /// STILL-OPEN: a tag key at the same time as one of the keys above is taken before it here; the client takes them in the
+    /// sequence's key order.
     /// </summary>
     bool OwnKeys(double pos)
     {
@@ -1106,7 +1107,15 @@ public partial class HudScene
                     if (!ownLoop.Loop) ownTagIds.LoopStart(ownFx.Loop, KeepOwnEffect, StopOwnEffect);   // :846-859
                     ownLoop.OnLoopStart(ownLoopStartKey, now);
                 }
-                if (ownChargingComboKey == t) ownLoop.OnChargingCombo(charging, CastKeyDown(ownCast.Key), now, ownChargingComboTick);
+                // :946-956: with the key held, m_b112 and m_bLoop on, then FUN_1417ef4a0 for the queued next cast
+                if (ownChargingComboKey == t
+                    && ownLoop.OnChargingCombo(charging, CastKeyDown(ownCast.Key), now, ownChargingComboTick, ref ownWindow)
+                    && ownNext != null)
+                {
+                    var running = ownCast;
+                    TryChainOwn(running);
+                    if (ownCast != running) return false;   // the chained cast's state took over
+                }
                 while (ownPointTime == t)
                 {
                     int attack = ownAttack;
