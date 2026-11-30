@@ -78,7 +78,13 @@ public partial class LiveSession
     /// </summary>
     public void StartTaxiCall(int field, int level)
     {
-        taxiCall = new TaxiCallState { Send = Send };
+        taxiCall = new TaxiCallState
+        {
+            Send = Send,
+            CastText = MessageBoxData.Common(0x64b),
+            StartCasting = (text, ms) => CastingBar?.StartCastingText(null, text ?? "", ms, showTime: false, activeBar: true, endText: ""),
+            CancelCasting = () => CastingBar?.Cancel(),
+        };
         taxiStateAtBegin = Me.State;
         taxiCall.Begin(true, field, TaxiCallState.Duration(level, TaxiBestDriverLevel, TaxiCallDurationMs, TaxiBestDriverDurationMs), true);
         taxiCall.Surprise = 0.9f < TaxiRandom01();                                  // vfunc_4 :201

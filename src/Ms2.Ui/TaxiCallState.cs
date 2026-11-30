@@ -13,7 +13,7 @@ namespace Ms2.Ui;
 /// The taxi effects (SpawnTaxiEffect @0x1417fdc00, <see cref="TaxiEffectPlacement"/>) go out at the ends of 0x65 (m_strCall),
 /// 0x66 (m_strArrive) and 0x68 (m_strLeave): <see cref="EffectKeys"/> names them in CommonResource, <see cref="SpawnEffect"/> plays them.
 /// STILL-OPEN: the animations Object_React_B and suprise_A (m_bSurprise = 0.9 &lt; FUN_140768090(), kept in <see cref="Surprise"/>
-/// for the effect's turn only), the casting bar 0x4e72 text 0x64b, the s_strTaxiCall sound and the camera / cube
+/// for the effect's turn only), the s_strTaxiCall sound and the camera / cube
 /// calls (vfunc_23, SendRequestCube) are not ported; the phase times, the effects, the send and the idle return are.
 /// </summary>
 public sealed class TaxiCallState
@@ -40,6 +40,11 @@ public sealed class TaxiCallState
     public bool Surprise;
     /// <summary>SpawnTaxiEffect (@0x1417fdc00): the effect xml to insert; the host places it by <see cref="TaxiEffectPlacement"/>.</summary>
     public Action<string> SpawnEffect;
+    /// <summary>The call's casting bar (vfunc_4 :228-231, GetCastingBar(0x4e72)->StartCastingText(0, GetStringCommon(0x64b), nDuration,
+    /// false, true, L"")): the text and the duration in ms; the local player only. Unset: no bar.</summary>
+    public Action<string, int> StartCasting;
+    /// <summary>The bar closed (vfunc_5 @0x1417fd600, FUN_1418e1390), the local player only, when the state is left.</summary>
+    public Action CancelCasting;
 
     /// <summary>The CommonResource keys of m_strCall, m_strArrive and m_strLeave (vfunc_4 :188-199): EFFECT_TAXI_ARRIVE (+0x368),
     /// _WAIT (+0x370), _LEAVE (+0x378), the _BESTDRIVER ones (+0x388-0x398) from TaxiCallBestDriverLevel (FUN_141b71c00).</summary>
@@ -63,7 +68,11 @@ public sealed class TaxiCallState
         elapsed = 0;
         end = durationMs;
         Finished = false;
+        if (local) StartCasting?.Invoke(CastText, durationMs);   // :228-231
     }
+
+    /// <summary>Common string 0x64b, the bar's text; the host sets it (<c>MessageBoxData.Common(0x64b)</c>).</summary>
+    public string CastText = "";
 
     /// <summary>The duration by the player's level (:218-226): TaxiCallBestDriverDuration from TaxiCallBestDriverLevel (FUN_141b71c00),
     /// else TaxiCallDuration.</summary>
@@ -73,14 +82,18 @@ public sealed class TaxiCallState
     /// ~:222) only closes the casting bar and the camera, and the state is swapped in every phase, 0x69 included, so the call ends and
     /// RequestTaxi mode 1 never goes out. Run when the owner's state is set (the server's UserState, OnDeadUser's vfunc_137, a move
     /// input in 0x65, a ride, a skill's cast).</summary>
-    public void LeaveState() => Finished = true;
+    public void LeaveState()
+    {
+        if (!Finished && Local) CancelCasting?.Invoke();   // vfunc_5 @0x1417fd600: the local player's bar closes
+        Finished = true;
+    }
 
     /// <summary>vfunc_6 (@0x1417fdae0, :318-324), the hit reaction hook (pc.cpp:952/1075, "hit while dead" in statedead.h): back to
     /// idle (state 1) unless the phase is 0x69. It is not "leave the state", see <see cref="LeaveState"/>. STILL-OPEN: the caller, the
     /// own player's hit with a reaction, is not wired (the own PC's hit reaction is not ported).</summary>
     public void Cancel()
     {
-        if (Phase != Leave) Finished = true;
+        if (Phase != Leave) LeaveState();
     }
 
     /// <summary>StateTaxiCall::vfunc_8 (statetaxicalldata.cpp:302-304) returns before State::vfunc_8 (state.cpp:~632, the queued
@@ -119,7 +132,7 @@ public sealed class TaxiCallState
                 Next(Away, 3.0f);
                 if (Local) Send?.Invoke(new RequestTaxiRide(TaxiId));
                 break;
-            default: Finished = true; break;
+            default: LeaveState(); break;
         }
     }
 
