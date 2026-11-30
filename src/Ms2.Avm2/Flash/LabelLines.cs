@@ -40,6 +40,15 @@ public static class LabelLines
         Exact(outlineSize, shadowSize, shadowAlpha) && lineCount > 1
         && (lineSpacing != MathF.Truncate(lineSpacing) || paragraphSpacing != MathF.Truncate(paragraphSpacing));
 
+    /// <summary>
+    /// True when the label's own wrap breaks the text into other lines than the layout (the client's advance-based
+    /// CheckWordWrap), on a label whose face LineFace can draw (<see cref="Exact"/>). The label's face would then show
+    /// lines the layout, the shadow and the field's own numLines do not have (a word that fits the client's line but not
+    /// the label's shaped one), so the face is drawn by line from the layout too.
+    /// </summary>
+    public static bool FaceByLayout(int outlineSize, int shadowSize, float shadowAlpha, bool wraps, int layoutLines, int labelLines) =>
+        Exact(outlineSize, shadowSize, shadowAlpha) && wraps && labelLines != layoutLines;
+
     /// <summary><paramref name="v"/> as the label takes it: itself when exact, truncated to a whole pixel otherwise.</summary>
     public static float Whole(float v, bool exact) => exact ? v : (int)v;
 }

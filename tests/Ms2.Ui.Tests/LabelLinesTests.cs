@@ -18,4 +18,19 @@ public class LabelLinesTests
     [TestCase(1, 0, 0f, false, TestName = "OutlineKeepsTheLabelPlacement")]
     public void TheLayoutIsExactUnlessTheLabelDrawsAnOutlineOrASoftShadow(int outline, int shadowSize, float shadowAlpha, bool exact)
         => Assert.That(LabelLines.Exact(outline, shadowSize, shadowAlpha), Is.EqualTo(exact));
+
+    /// <summary>
+    /// The label wraps a word to a line the client's layout keeps on the line before (a three-line face over a two-line
+    /// layout and shadow): the face is drawn from the layout. Equal counts, a field that does not wrap, and a label that
+    /// draws an outline or soft shadow of its own (LineFace cannot draw those) keep the label's face.
+    /// </summary>
+    [TestCase(0, 0, 0f, true, 2, 3, true, TestName = "LabelWrapsToMoreLinesThanTheLayoutDrawsTheFaceFromTheLayout")]
+    [TestCase(0, 0, 0f, true, 3, 2, true, TestName = "LabelWrapsToFewerLinesThanTheLayoutDrawsTheFaceFromTheLayout")]
+    [TestCase(0, 0, 0f, true, 1, 2, true, TestName = "LayoutOneLineLabelTwoDrawsTheFaceFromTheLayout")]
+    [TestCase(0, 0, 0f, true, 2, 2, false, TestName = "SameLineCountKeepsTheLabelFace")]
+    [TestCase(0, 0, 0f, false, 2, 3, false, TestName = "NoWrapKeepsTheLabelFace")]
+    [TestCase(1, 0, 0f, true, 2, 3, false, TestName = "OutlineKeepsTheLabelFaceWhateverTheWrap")]
+    [TestCase(0, 1, 1f, true, 2, 3, false, TestName = "SoftLabelShadowKeepsTheLabelFaceWhateverTheWrap")]
+    public void TheFaceIsDrawnFromTheLayoutWhenTheLabelWrapsElsewhere(int outline, int shadowSize, float shadowAlpha, bool wraps, int layoutLines, int labelLines, bool byLayout)
+        => Assert.That(LabelLines.FaceByLayout(outline, shadowSize, shadowAlpha, wraps, layoutLines, labelLines), Is.EqualTo(byLayout));
 }
