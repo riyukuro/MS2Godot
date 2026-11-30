@@ -45,4 +45,54 @@ public class MovieLayersTests
         off.SetFieldLayersVisible(false);
         Assert.That(off.IsVisible(CommonDepth.AdventureLevelExpBar), Is.True);
     }
+
+    /// <summary>GitHub issue #61: the telescope's sub scene (0x6200041) hides the field's layers, as UISceneGamePlay::vfunc_49 does.</summary>
+    [Test]
+    public void TheCutSceneHidesTheFieldLayersAndKeepsTheSystemTextAndBalloons()
+    {
+        var layers = new MovieLayers();
+        layers.EnterCutScene();
+        foreach (var hidden in new[] { CommonDepth.NameTag, CommonDepth.HpBar, CommonDepth.Damage, CommonDepth.Dialog,
+                     CommonDepth.ExpBar, CommonDepth.Default, CommonDepth.UpperHud, CommonDepth.Tooltip, CommonDepth.Emoticon,
+                     CommonDepth.HeadUpDisplay, CommonDepth.PopupDialog })
+            Assert.That(layers.IsVisible(hidden), Is.False, $"layer {hidden}");
+        foreach (var shown in new[] { CommonDepth.SystemText, CommonDepth.ChatBalloon, CommonDepth.Cinematic, CommonDepth.MouseCursor })
+            Assert.That(layers.IsVisible(shown), Is.True, $"layer {shown}");
+        Assert.That((layers.InCutScene, layers.InFieldScene), Is.EqualTo((true, false)));
+    }
+
+    [Test]
+    public void LeavingTheCutSceneShowsTheFieldLayersAgain()
+    {
+        var layers = new MovieLayers();
+        layers.EnterCutScene();
+        layers.LeaveCutScene();
+        foreach (var back in new[] { CommonDepth.NameTag, CommonDepth.HpBar, CommonDepth.Dialog, CommonDepth.UpperHud, CommonDepth.ExpBar })
+            Assert.That(layers.IsVisible(back), Is.True, $"layer {back}");
+        Assert.That((layers.InCutScene, layers.InFieldScene), Is.EqualTo((false, true)));
+    }
+
+    [Test]
+    public void ATalkEndedInsideTheCutSceneLeavesTheFieldHiddenUntilTheCutSceneEnds()
+    {
+        var layers = new MovieLayers();
+        layers.EnterTalk();
+        layers.EnterCutScene();
+        layers.LeaveTalk();
+        Assert.That(layers.IsVisible(CommonDepth.HpBar), Is.False);
+        layers.LeaveCutScene();
+        Assert.That(layers.IsVisible(CommonDepth.HpBar), Is.True);
+    }
+
+    [Test]
+    public void ACutSceneEndedInsideTheTalkLeavesTheFieldHiddenUntilTheTalkEnds()
+    {
+        var layers = new MovieLayers();
+        layers.EnterCutScene();
+        layers.EnterTalk();
+        layers.LeaveCutScene();
+        Assert.That(layers.IsVisible(CommonDepth.HpBar), Is.False);
+        layers.LeaveTalk();
+        Assert.That(layers.IsVisible(CommonDepth.HpBar), Is.True);
+    }
 }

@@ -2192,7 +2192,7 @@ public partial class HudScene : Node, IUiStageHost
         // the Ctrl+Q meter (:1313). The dialog entities are walked before the scenes on their own clip's visibility
         // (UISwfEntity::vfunc_9), not their layer's, so their keys (Enter, Esc and the rest below) go on, as do the
         // CUIService-level Ctrl+P and the message box's.
-        bool field = !MovieLayerHost.Layers.InTalk;
+        bool field = MovieLayerHost.Layers.InFieldScene;
         if (SkillCompactKeys(k)) return true;
         PerformanceKeys(k);                                   // CUIService::FUN_141aec690: left Ctrl+P, the key goes on
         if (field && PartyDpsKeys(k)) return true;

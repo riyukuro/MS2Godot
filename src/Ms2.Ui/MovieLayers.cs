@@ -118,6 +118,41 @@ public sealed class MovieLayers
     {
         InTalk = false;
         SetVisible(CommonDepth.Emoticon, false);
-        SetFieldLayersVisible(true);
+        if (!InCutScene) SetFieldLayersVisible(true);   // a cut scene entered over the talk still holds the field's layers hidden
+    }
+
+    /// <summary>The cut scene cinematic sub scene (0x6200041) is the current sub scene: from <see cref="EnterCutScene"/> to
+    /// <see cref="LeaveCutScene"/>. The telescope, a guide camera sequence and the key mode packets all enter it.</summary>
+    public bool InCutScene { get; private set; }
+
+    /// <summary>Neither the talk nor the cut scene is current: the field's scene (0x620001d) owns the shortcut keys.</summary>
+    public bool InFieldScene => !InTalk && !InCutScene;
+
+    /// <summary>
+    /// The field gives way to the cut scene (0x6200041): UISceneGamePlay::vfunc_49 (@0x141aca0d0, uiscenegame.cpp:1067-1080;
+    /// FUN_141acc6c0 is true for this scene) hides the field's layers (FUN_141adb4c0(0), uiservice.cpp:~1807), then
+    /// UISceneGameCinematicCutScene::vfunc_48 (@0x141ac9520, uiscenegame.cpp:774-786) opens the scene: CUIService FUN_141ada6f0
+    /// (@0x141ada6f0, uiservice.cpp:~843) shows the system text layer (0x24) and the chat balloon layer (7) only. The pane is in
+    /// the cinematic layer (0x1c), which the field's hide never touches.
+    /// </summary>
+    public void EnterCutScene()
+    {
+        if (InCutScene) return;
+        InCutScene = true;
+        SetFieldLayersVisible(false);
+        SetVisible(CommonDepth.SystemText, true);
+        SetVisible(CommonDepth.ChatBalloon, true);
+    }
+
+    /// <summary>
+    /// The cut scene is left for the field (SetSubScene(0x620001d)): UISceneGameCinematicCutScene::vfunc_49 (@0x141ac9620,
+    /// uiscenegame.cpp:789-797) closes the pane, then UISceneGamePlay::vfunc_48 (@0x141ac9f20, uiscenegame.cpp:1042-1064) shows
+    /// the field's layers again (FUN_141adb4c0(1)).
+    /// </summary>
+    public void LeaveCutScene()
+    {
+        if (!InCutScene) return;
+        InCutScene = false;
+        if (!InTalk) SetFieldLayersVisible(true);
     }
 }

@@ -102,6 +102,9 @@ public sealed class CutSceneCinematic
     public Action<int> HideBalloon = _ => { };
     /// <summary>SetCinematicKeyMode's scene change (0x6200041 on, 0x620001d off).</summary>
     public event Action<bool> KeyModeChanged;
+    /// <summary>The shell's depth layers: the cinematic sub scene hides the field's layers (UISceneGamePlay::vfunc_49) while it is
+    /// current, and the way back shows them (vfunc_48). Null: no layers to change.</summary>
+    public MovieLayers Layers;
     /// <summary>NotifyCutSceneCinematicSkip, posted by SkipCinematic.</summary>
     public event Action Skipped;
 
@@ -225,6 +228,7 @@ public sealed class CutSceneCinematic
     {
         KeyMode = on;
         KeyInput.Move(!on, KeyLayer);
+        if (on) Layers?.EnterCutScene(); else Layers?.LeaveCutScene();   // GitHub issue #61: the HUD hides in the sub scene
         KeyModeChanged?.Invoke(on);
     }
 

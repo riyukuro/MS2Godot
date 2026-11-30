@@ -89,7 +89,7 @@ public sealed partial class PlayerEpGauge : CanvasLayer
             // STILL-OPEN: the other sub scenes that hide it in the client (the beauty shop 0x620001f, keytable.cpp:765; the mini
             // games 0x6200022, uibluemarblegamedialog.cpp:192; the UI hide key's 0x6200020, uiscenegame.cpp:264; 0x6200086,
             // scenestategame.cpp:2361) have no sub scene state here yet (the live guide world's SubSceneId is always 0).
-            InFieldScene = () => !MovieLayerHost.Layers.InTalk && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
+            InFieldScene = () => MovieLayerHost.Layers.InFieldScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
         };
         if (HudScene.GateTickMs != null) c.TickMs = HudScene.GateTickMs;
         try

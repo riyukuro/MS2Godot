@@ -79,11 +79,14 @@ public partial class HudScene
         cine.ShowBalloon = (id, text) => Ms2Godot.World.NpcEmoticons.Live?.ShowObjectBalloon(id, text);
         cine.HideBalloon = id => Ms2Godot.World.NpcEmoticons.Live?.HideObjectBalloon(id);
         cine.KeyModeChanged += CinematicSubScene;
+        cine.Layers = MovieLayerHost.Layers;   // the sub scene hides the field's layers
+        if (cine.KeyMode) MovieLayerHost.Layers.EnterCutScene();   // the sub scene was entered before the wire
     }
 
     void CinematicUnwire()
     {
-        if (cinematicLive?.Cinematic is { } wired) wired.KeyModeChanged -= CinematicSubScene;
+        if (cinematicLive?.Cinematic is { } wired) { wired.KeyModeChanged -= CinematicSubScene; wired.Layers = null; }
+        MovieLayerHost.Layers.LeaveCutScene();   // the session or the HUD goes away in the sub scene: the field's layers come back
         if (cinematicMovie != null) { cinematicMovie.Host.Unload(); cinematicMovie.QueueFree(); cinematicMovie = null; }
         cinematicPane = null;
         cinematicLive = null;
