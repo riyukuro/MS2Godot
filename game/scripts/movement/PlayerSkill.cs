@@ -23,11 +23,15 @@ public partial class Player : ISkillMotionOwner
     /// <paramref name="move"/> is what the motion controller reads and <paramref name="rotZ"/> the record's rotation z
     /// (m_kRot.z): the state's entry (vfunc_4, stateskill.cpp:457-480) starts the controller of the motion's movetype on a
     /// new record (m_fDuration = m_fElapsed = 0), with no held actor.
+    /// Riding, the skill state is the mount's (MyPC in StateRide passes vfunc_59(0x10) to its ridee, PCBase::vfunc_59,
+    /// pcbase.cpp:1107-1110; the record stays the rider's, Ridee::vfunc_103, ridee.cpp:1000-1006): the sequence is the
+    /// mount kfm's of that name, played on the mount (StateSkill::FUN_1417f0940, stateskill.cpp:2206-2251), and the rider
+    /// keeps its seat sequence (StateRide::vfunc_9, <see cref="RideAnimation"/>). False when that body has no such sequence.
     /// </summary>
     public bool PlaySkillSequence(string sequenceName, float speed, CastMove move, float rotZ)
     {
-        var key = Anims?.Sequence(sequenceName, false);
-        if (key == null || Anim == null) return false;
+        var key = Mount != null ? Mount.SequenceKey(sequenceName, false) : Anims?.Sequence(sequenceName, false);
+        if (key == null || CastAnim == null) return false;
         // vfunc_59(0x10) leaves StateEmotion / StateEmotionIdle with their vfunc_5 (the face and the name tag offsets); the
         // skill state's end then goes to StateIdle
         if (State is MoveState.Emotion or MoveState.EmotionIdle) Enter(MoveState.Idle);
@@ -38,7 +42,8 @@ public partial class Player : ISkillMotionOwner
         // state.cpp:1059-1064) and the body falls under the skill; its end goes to StateIdle (stateskill.cpp:428), never
         // back onto the ladder
         else if (State is MoveState.Ladder or MoveState.Rope or MoveState.Climb) Enter(MoveState.Idle);
-        PlaySequence(key, speed, true);
+        if (Mount != null) Mount.PlayCast(key, speed);
+        else PlaySequence(key, speed, true);
         skillSequence = key;
         skillSpeed = speed;
         skillHeld = false;
@@ -129,9 +134,37 @@ public partial class Player : ISkillMotionOwner
     void SkillMotionKeys()
     {
         double pos = SkillSequencePosition;
-        if (pos < 0 || Anims == null || !Anims.Kf.TryGetValue(skillSequence, out var kf)) return;
-        skillMotion.ReadKeys(this, kf.TextKeys, pos);
+        if (pos < 0 || SkillSequenceKeys(skillSequence) is not { } keys) return;
+        skillMotion.ReadKeys(this, keys, pos);
     }
+
+    /// <summary>The AnimationPlayer the skill state's sequence runs on: the mount's while riding (the ridee's StateSkill),
+    /// else the player's.</summary>
+    AnimationPlayer CastAnim => Mount?.Anim ?? Anim;
+
+    /// <summary>The key the skill state's body plays: the mount's current sequence while riding, else the player's.</summary>
+    string CastCurrent => Mount != null ? Mount.Current : CurrentAnim;
+
+    /// <summary>The node the skill state's owner is (the effects' actor, SetActor(m_pOwner)): the mount while riding, else the
+    /// player's visual.</summary>
+    public Node3D CasterVisual => Mount?.Visual ?? Visual;
+
+    /// <summary>A cast sequence's text keys in time order on the body that plays it (the mount's kfm while riding, else the
+    /// player's body), null for none.</summary>
+    public System.Collections.Generic.List<(double time, string text)> SkillSequenceKeys(string key)
+    {
+        if (key == null) return null;
+        if (Mount != null) return Mount.CastKeys(key);
+        return Anims != null && Anims.Kf.TryGetValue(key, out var kf) ? kf.TextKeys : null;
+    }
+
+    /// <summary>The time of a cast sequence's key named <paramref name="text"/> on the body that plays it, -1 for none.</summary>
+    public float SkillSequenceKeyTime(string key, string text) =>
+        Mount != null ? Mount.TextKeyTime(key, text) : Anims?.TextKey(key, text) ?? -1f;
+
+    /// <summary>A cast sequence's length in seconds on the body that plays it, 0 for none.</summary>
+    public double SkillSequenceLength(string key) =>
+        Mount != null ? Mount.Length(key) : Anims != null && key != null && Anims.Kf.TryGetValue(key, out var kf) ? kf.Duration : 0;
 
     // ---- ISkillMotionOwner (MS2 axes) --------------------------------------------------------------------------------
 
@@ -141,7 +174,7 @@ public partial class Player : ISkillMotionOwner
     System.Numerics.Vector3 ISkillMotionOwner.Position => Ms2N(GlobalPosition);
     bool ISkillMotionOwner.InAirFor(int ms) => fallTimerRunning && InAirFor(ms * 0.001f);
     bool ISkillMotionOwner.Jumping => jumping;
-    float ISkillMotionOwner.CastKeyTime(string key) => skillSequence != null && Anims != null ? Anims.TextKey(skillSequence, key) : -1f;
+    float ISkillMotionOwner.CastKeyTime(string key) => skillSequence != null ? SkillSequenceKeyTime(skillSequence, key) : -1f;
     bool ISkillMotionOwner.LedgeAhead(System.Numerics.Vector3 dir, float dist, float height, float up) =>
         Net.RemotePc.LedgeAhead(GlobalPosition, dir, dist, height, up, skillBlocked ??= SkillBlocked);
 
@@ -153,7 +186,7 @@ public partial class Player : ISkillMotionOwner
 
     /// <summary>The own cast's sequence time in seconds (the kf's time, the one its text keys use), or -1 when it does not play.</summary>
     public double SkillSequencePosition =>
-        skillSequence != null && (object)CurrentAnim == skillSequence && Anim != null ? Anim.CurrentAnimationPosition : -1;
+        skillSequence != null && (object)CastCurrent == skillSequence && CastAnim != null ? CastAnim.CurrentAnimationPosition : -1;
 
     /// <summary>The own cast's sequence moved to <paramref name="time"/> seconds of the kf (a continue round's
     /// m_pSequence->SetOffset after the forced SetTargetAnimation, stateskill.cpp:932-937 and :710-714); nothing when it
@@ -166,9 +199,9 @@ public partial class Player : ISkillMotionOwner
         {
             // the held end (EndOfSequence while charging or with a repeat left): the forced SetTargetAnimation plays it again
             skillHeld = false;
-            Anim.Play(skillSequence, 0, skillSpeed);
+            CastAnim.Play(skillSequence, 0, skillSpeed);
         }
-        Anim.Seek(time, true);
+        CastAnim.Seek(time, true);
         skillMotion.Restarted(this, loopRestart);
     }
 
@@ -190,7 +223,7 @@ public partial class Player : ISkillMotionOwner
     public bool SkillSequenceHeld => skillHeld && skillSequence != null;
 
     bool SkillSequenceRuns() =>
-        skillSequence != null && (object)CurrentAnim == skillSequence && (skillHeld || blendHold >= 0 || Anim.IsPlaying());
+        skillSequence != null && (object)CastCurrent == skillSequence && (skillHeld || Mount == null && blendHold >= 0 || CastAnim.IsPlaying());
 
     /// <summary>True while the own cast's sequence plays (PlayAct leaves the body to it); at its end the HUD's end step
     /// (<see cref="SkillSequenceEnding"/>) runs first, then it clears itself unless that kept the state.</summary>
@@ -198,7 +231,7 @@ public partial class Player : ISkillMotionOwner
     {
         if (skillSequence == null) return false;
         if (SkillSequenceRuns()) return true;
-        if ((object)CurrentAnim == skillSequence && !skillEnding && SkillSequenceEnding != null)
+        if ((object)CastCurrent == skillSequence && !skillEnding && SkillSequenceEnding != null)
         {
             skillEnding = true;
             try { if (SkillSequenceEnding() && SkillSequenceRuns()) return true; }

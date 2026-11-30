@@ -711,10 +711,11 @@ public partial class HudScene
         if (OwnFxTrace) GD.Print($"fx: own release {h} at {Time.GetTicksMsec()}");
         Net.LiveSession.Instance?.ReleaseStateEffect(h);
     };
-    /// <summary>FUN_1411a49c0 on the player (SetActor, object kind 1: no sight test for the own PC): the kept id, 0 for none.</summary>
+    /// <summary>FUN_1411a49c0 on the player (SetActor, object kind 1: no sight test for the own PC): the kept id, 0 for none.
+    /// The actor is the skill state's owner: the mount while riding (Player.CasterVisual).</summary>
     Func<string, int> KeepOwnEffect => keepOwnEffect ??= fx =>
     {
-        int h = player?.Visual is { } v ? Net.LiveSession.Instance?.SpawnKeptEffect(fx, v, Ms2.Audio.SoundMusicEffectState.CasterMyPc) ?? 0 : 0;
+        int h = player?.CasterVisual is { } v ? Net.LiveSession.Instance?.SpawnKeptEffect(fx, v, Ms2.Audio.SoundMusicEffectState.CasterMyPc) ?? 0 : 0;
         if (OwnFxTrace) { GD.Print($"fx: own keep {fx} -> {h} at {Time.GetTicksMsec()}"); OwnEffectKept?.Invoke(fx); }
         return h;
     };
@@ -843,11 +844,13 @@ public partial class HudScene
         castMotions ??= Ms2.Formats.World.SkillTable.For(assets.Packs);
         // the motion effect on the player (SetActor): AnimActivated keeps it in the record once the state's sequence starts
         // (stateskill.cpp:750-761); a level without a sequence has PlayCastStartEffect insert it, kept by nothing (:1829-1838)
+        // (the kept one's actor is the state's owner: the mount while riding, PCBase::vfunc_59 passing the state to the ridee;
+        // the inserted one's is the PC, pOwner, stateskill.cpp:1834)
         if (castMotions.Motion((int)r.Skill.Id, r.Level.Level, r.Motion)?.MotionEffect is { Length: > 0 } fx && live != null && me.Visual != null)
         {
             if (!r.Level.HasSequenceName) live.ReleaseKeptEffect(live.SpawnKeptEffect(fx, me.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc));
             else if ((object)ownCast == r && (object)me.SkillSequence == ownSequence && ownTagIds.Motion == 0)
-                ownTagIds.Motion = live.SpawnKeptEffect(fx, me.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+                ownTagIds.Motion = live.SpawnKeptEffect(fx, me.CasterVisual, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         }
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {r.Skill.Id} level {r.Level.Level} motion {r.Motion}{(waterHeld ? " held on water" : stateRefused ? " refused in state " + OwnCurStateId() : sent ? " sent" : " (offline, not sent)")}");
         return true;
@@ -923,14 +926,14 @@ public partial class HudScene
         ownSwing.Reset();                          // the motion's start (FUN_1417f0940 :2215-2216)
         ownAuto.Clear();
         var motion = r.Motion < r.Level.Motions.Count ? r.Level.Motions[r.Motion] : null;
-        Ms2.Formats.Model.KfAnimation kf = null;
-        if (me.SkillSequence != null) me.Anims?.Kf.TryGetValue(me.SkillSequence, out kf);
-        ownComboKeys.Set(kf?.TextKeys, motion?.SelfInputCombo);
+        // the state's sequence (m_pSequence): the mount's while riding (the ridee's StateSkill, Player.PlaySkillSequence)
+        var seqKeys = me.SkillSequenceKeys(me.SkillSequence);
+        ownComboKeys.Set(seqKeys, motion?.SelfInputCombo);
         castMotions ??= Ms2.Formats.World.SkillTable.For(assets.Packs);
         var castMotion = castMotions.Motion((int)r.Skill.Id, r.Level.Level, r.Motion);
-        ownTagKeys.Set(kf?.TextKeys, castMotion?.TagEffects);
+        ownTagKeys.Set(seqKeys, castMotion?.TagEffects);
         ownFx = castMotion != null ? Net.RemoteLayer.EffectsOf(castMotion) : default;
-        ownSequenceLength = kf?.Duration ?? 0;
+        ownSequenceLength = me.SkillSequenceLength(me.SkillSequence);
         ownEnded = false;
         ownPollWorld = null;
         me.SkillSequenceEnding = ownEndingStep ??= OwnSequenceEnding;
@@ -943,10 +946,10 @@ public partial class HudScene
         // vfunc_4 (stateskill.cpp:395-420) and the sequence start (FUN_1417f0940 :2226-2238): the loop fields, the repeats
         ownLoop.Reset();
         ownLoop.StartSequence(r.Motion < r.Level.Motions.Count ? r.Level.Motions[r.Motion].LoopCount : 0);
-        ownLoopStartKey = me.Anims?.TextKey(ownSequence, "loopstart") ?? -1;
-        ownLoopEndKey = me.Anims?.TextKey(ownSequence, "loopend") ?? -1;
-        ownChargingAttackKey = me.Anims?.TextKey(ownSequence, "charging_attack") ?? -1;
-        ownChargingComboKey = me.Anims?.TextKey(ownSequence, "charging_combo") ?? -1;
+        ownLoopStartKey = me.SkillSequenceKeyTime(ownSequence, "loopstart");
+        ownLoopEndKey = me.SkillSequenceKeyTime(ownSequence, "loopend");
+        ownChargingAttackKey = me.SkillSequenceKeyTime(ownSequence, "charging_attack");
+        ownChargingComboKey = me.SkillSequenceKeyTime(ownSequence, "charging_combo");
         // :769: m_nStartTick (the enter's tick, :421) plus the key's time at the state's speed in ms (FUN_14028d260)
         ownChargingComboTick = (uint)ownStateStartMs + (uint)(long)(ownChargingComboKey / SkillCast.MotionSpeedScale(r) * 1000.0f);
         ownKeyPos = -1;
@@ -959,8 +962,8 @@ public partial class HudScene
     double OwnPointTime(Player me)
     {
         var a = SkillAttackFire.AttackAt(ownCast, ownAttack);
-        if (a == null || string.IsNullOrEmpty(a.Point) || me.Anims == null) return -1;
-        return me.Anims.TextKey(ownSequence, a.Point);
+        if (a == null || string.IsNullOrEmpty(a.Point)) return -1;
+        return me.SkillSequenceKeyTime(ownSequence, a.Point);
     }
 
     /// <summary>
@@ -1138,15 +1141,17 @@ public partial class HudScene
             }
             if (path == null)
             {
+                // :834-836: the voice is played only for a PC owner (DynamicCast<PC>); riding, the state's owner is the mount
+                if (player.Mount != null) continue;
                 var at0 = player.GlobalPosition;
                 FieldAudio.Instance?.PlayEventVoice(Ms2.Audio.EventSoundTable.TextKeyType(key), player.Gender,
                     Net.LiveSession.Instance?.Me.User?.JobCode ?? 0, true, Ms2.Audio.SoundMusicEffectState.CasterMyPc, at0, at0);   // GetJobGroupId, as the guide's world reads it
                 continue;
             }
-            float at = player.Anims?.TextKey(ownSequence, key) ?? -1;
+            float at = player.SkillSequenceKeyTime(ownSequence, key);
             if (!Ms2.Net.Replay.SkillTagEffects.Plays(at, ownLoop.InLoop, ownCast.QueuedCharge, ownLoop.Loop, ownLoopStartKey,
                     ownLoopEndKey, ownChargingAttackKey)) continue;
-            int th = Net.LiveSession.Instance?.SpawnKeptEffect(path, player.Visual,
+            int th = Net.LiveSession.Instance?.SpawnKeptEffect(path, player.CasterVisual,
                 Ms2.Audio.SoundMusicEffectState.CasterMyPc) ?? 0;
             ownTagIds.Set(key, th);
             if (OwnFxTrace) { GD.Print($"fx: own tag {key} {path} -> {th} at {Time.GetTicksMsec()}"); OwnEffectKept?.Invoke(path); }
@@ -1588,9 +1593,10 @@ public partial class HudScene
         }
         // the motion effect on the player as the cast's state keeps it (AnimActivated, stateskill.cpp:750-761), or inserted on
         // it for a motion without a sequence (PlayCastStartEffect :1829-1838)
+        // (kept on the state's owner, the mount while riding; inserted on the PC, pOwner, :1834)
         if (!string.IsNullOrEmpty(motion.MotionEffect) && Net.LiveSession.Instance is { } live && player.Visual != null)
         {
-            if (played) ownTagIds.Motion = live.SpawnKeptEffect(motion.MotionEffect, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+            if (played) ownTagIds.Motion = live.SpawnKeptEffect(motion.MotionEffect, player.CasterVisual, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
             else if (string.IsNullOrEmpty(motion.SequenceName))
                 live.ReleaseKeptEffect(live.SpawnKeptEffect(motion.MotionEffect, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc));
         }

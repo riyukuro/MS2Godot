@@ -204,6 +204,47 @@ public sealed class Mount
     /// (pcbase.cpp:997-1008) plays their step keys, each checked every frame, so the order does not matter there.
     /// </summary>
     public List<(double time, string text)> TextKeys(string key) => key != null && textKeys.TryGetValue(key, out var l) ? l : null;
+
+    /// <summary>The keys of a loaded sequence in time order (stable), for a cast on the mount (the ridee's StateSkill): its
+    /// readers take the keys as the pc body's, which are kept in time order (ActionAnims.AddSequenceKeys). Made once per key.</summary>
+    public List<(double time, string text)> CastKeys(string key)
+    {
+        if (key == null) return null;
+        if (castKeys.TryGetValue(key, out var l)) return l;
+        l = TextKeys(key) is { Count: > 1 } k ? k.OrderBy(x => x.time).ToList() : TextKeys(key);
+        castKeys[key] = l;
+        return l;
+    }
+    readonly Dictionary<string, List<(double time, string text)>> castKeys = new(StringComparer.Ordinal);
+
+    /// <summary>The time of the first key named <paramref name="text"/> (case-insensitive) of a loaded sequence, -1 for none
+    /// (StateSkill's FUN_141b6fe90 on the ridee's sequence, as <see cref="ActionAnims.TextKey"/> for the pc body).</summary>
+    public float TextKeyTime(string key, string text)
+    {
+        if (CastKeys(key) is not { } keys) return -1;
+        foreach (var (t, s) in keys)
+            if (string.Equals(s, text, StringComparison.OrdinalIgnoreCase)) return (float)t;
+        return -1;
+    }
+
+    /// <summary>A loaded sequence's length in seconds, 0 for none.</summary>
+    public double Length(string key) =>
+        key != null && Anim.GetAnimationLibrary("").GetAnimation(key) is { } a ? a.Length : 0;
+
+    /// <summary>
+    /// StateSkill::FUN_1417f0940 (stateskill.cpp:2206-2251) on the ridee: PlayAnimation of the cast's sequence at the
+    /// state's speed on the mount's own model (a cast while riding runs the mount's StateSkill, PCBase::vfunc_59,
+    /// pcbase.cpp:1107-1110), from its start when it is the one playing (the forced re-entry). <paramref name="key"/> is a
+    /// loaded key (<see cref="SequenceKey"/>).
+    /// </summary>
+    public void PlayCast(string key, float speed)
+    {
+        bool again = key == Current;
+        Anim.Play(key, 0.15, speed);
+        if (again) Anim.Seek(0, true);
+        Anim.SpeedScale = 1f;
+        Current = key;
+    }
     readonly Dictionary<string, List<(double time, string text)>> textKeys = new(StringComparer.Ordinal);
     /// <summary>The text keys by "kfm entry/key", kept for every mount of the kfm: the keys are the kf's and the kfm's
     /// companion xml's, so two kfms in one folder that name a sequence alike do not share them.</summary>
@@ -353,8 +394,9 @@ public partial class Player
 {
     public Mount Mount { get; private set; }
     /// <summary>The mount's GetCurStateId and its sub (FUN_14166cc80): the one body runs the mount's states, so the own
-    /// state ids, as a passenger's StateHold reads them.</summary>
-    public (int State, int Sub) RideeStateIds => (StateId(State), SubOf(State));
+    /// state ids, as a passenger's StateHold reads them; StateSkill (0x10) while the own cast plays, which riding runs on the
+    /// mount (PCBase::vfunc_59, pcbase.cpp:1107-1110).</summary>
+    public (int State, int Sub) RideeStateIds => skillSequence != null ? (ClientStateId, SkillSubState) : (StateId(State), SubOf(State));
     AnimatableBody3D rideBox;
 
     // MyPC's own controller while the mount's runs: the game tick makes the mount's records instead (scenestategame.cpp:1362-1368,
@@ -639,10 +681,21 @@ public partial class Player
     }
 
     /// <summary>The mount's sequence by its state and sub (Ridee::vfunc_123: 0x1e idleXMotion, 0x1f runXMotion, the rest
-    /// pcactiondata's), and the rider's, StateRide::vfunc_9 by the ridee's state, sub and RunX flag (<see cref="StateRideAnim.For"/>).</summary>
+    /// pcactiondata's), and the rider's, StateRide::vfunc_9 by the ridee's state, sub and RunX flag (<see cref="StateRideAnim.For"/>).
+    /// While the own cast plays, the mount is in StateSkill and plays the cast's sequence (<see cref="PlaySkillSequence"/>),
+    /// so its state sequences wait, and the rider's is StateRide's for a ridee state outside that list (rideAniPC, or the SP
+    /// idle with the RunX flag).</summary>
     void RideAnimation()
     {
         var m = Mount;
+        if (!SkillSequencePlaying()) MountStateAnimation(m);
+        var (rs, rsub) = RideeStateIds;
+        var key = Anims?.Sequence(Ms2.Net.Replay.StateRideAnim.For(rs, rsub, m.Data.Rider, RunX), true);
+        if (key != null && key != CurrentAnim) PlaySequence(key, 1f, false);
+    }
+
+    void MountStateAnimation(Mount m)
+    {
         switch (State)
         {
             case MoveState.Walk:
@@ -666,8 +719,6 @@ public partial class Player
                 if (RunX) m.PlaySequence(m.Data.IdleXMotion, true); else m.Play("IDLE", true);
                 break;
         }
-        var key = Anims?.Sequence(Ms2.Net.Replay.StateRideAnim.For(StateId(State), SubOf(State), m.Data.Rider, RunX), true);
-        if (key != null && key != CurrentAnim) PlaySequence(key, 1f, false);
     }
 
     /// <summary>RideeInterpolator each frame, after the mount's pose: the rider on the seat.</summary>
