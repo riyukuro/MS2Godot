@@ -29,12 +29,13 @@ public class EffectSoundSweepTests
     };
     // read by the client but no change to a soundEvent: CSoundEventEffect::vfunc_3 sets the loop flag false after
     // CEffect::vfunc_3 took it (soundeventmgr.cpp:497), and CSoundEventEffect::vfunc_9 @0x1417771a0 (:577-591) never tests the
-    // duration: the effect lives until its sound ends (the FMOD finish callback, :617-623) or is stopped
-    static readonly HashSet<string> NoChangeToASound = new(StringComparer.Ordinal) { "loop", "duration" };
+    // duration: the effect lives until its sound ends (the FMOD finish callback, :617-623) or is stopped; lodSkipLevel is
+    // tested only by CNifEffect::vfunc_3 (nifeffectparam.cpp:768-771), a sound part is made at every effect step
+    static readonly HashSet<string> NoChangeToASound = new(StringComparer.Ordinal) { "loop", "duration", "lodSkipLevel" };
     // read by the client, not used by ours yet (STILL-OPEN, counted below)
     static readonly HashSet<string> Open = new(StringComparer.Ordinal)
     {
-        "lodSkipLevel", "ignoreOptimize",
+        "ignoreOptimize",
         // attachInfo (:300-306): ours follows the actor's root, not the named node (CSoundEventEffect::vfunc_3 :514-560)
         "attachInfo.applyNodeTransform", "attachInfo.parentNode",
     };
