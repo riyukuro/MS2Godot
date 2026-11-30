@@ -42,6 +42,21 @@ public partial class HitSightCheck : Node3D
 
     public override void _Ready()
     {
+        // a throw in the set up or the run fails the check (no data, a missing pack) instead of leaving the scene running
+        PackSet packs;
+        try { packs = SetUp(); }
+        catch (System.Exception ex) { fails.Add($"set up: {ex.GetType().Name}: {ex.Message}"); Done("no run"); return; }
+        _ = Guarded(packs);
+    }
+
+    async System.Threading.Tasks.Task Guarded(PackSet packs)
+    {
+        try { await Run(packs); }
+        catch (System.Exception ex) { fails.Add($"run: {ex.GetType().Name}: {ex.Message}"); Done("run threw"); }
+    }
+
+    PackSet SetUp()
+    {
         var packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         field = new FieldStub(packs);
@@ -67,7 +82,7 @@ public partial class HitSightCheck : Node3D
         var bandHook = typeof(RemoteLayer).GetField("SightBand");
         Check(bandHook != null, "the layer has no sight band hook (RemoteLayer.SightBand)");
         bandHook?.SetValue(layer, (System.Func<FieldProperty.SightRange>)(() => band));
-        _ = Run(packs);
+        return packs;
     }
 
     async System.Threading.Tasks.Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
