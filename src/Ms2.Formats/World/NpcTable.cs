@@ -262,7 +262,7 @@ public sealed class NpcTable
             foreach (var n in x.Descendants("npc"))
                 if (ParseRow(n, dummies) is { } row) rows[row.Id] = row;
         }
-        LoadNames(packs, new GameStrings(packs, language ?? "en").Languages);
+        LoadNames(new GameStrings(packs, language ?? "en"));
     }
 
     /// <summary>
@@ -392,21 +392,21 @@ public sealed class NpcTable
     public static string RaceName(IReadOnlyDictionary<string, string> raceNames, int race) =>
         race > 0 && race < RaceKeys.Length && raceNames != null && raceNames.TryGetValue(RaceKeys[race], out var n) ? n : null;
 
-    /// <summary>Fills the row names from the string table.</summary>
-    void LoadNames(PackSet packs, string[] languages)
+    /// <summary>
+    /// Fills the row names and titles from the npcName and npcTitle string tables, the tables <c>FUN_1401aa6a0</c> reads
+    /// (arcademaindata.cpp:60-73): <see cref="GameStrings.Table"/>, so a row with no text or one the data does not offer (locale,
+    /// feature) is not kept, a language's placeholder is replaced by the next language's text, and an empty row of the first
+    /// language does not hide the text of a later one (stringtable.cpp:1102). A row the tables lack keeps null.
+    /// </summary>
+    void LoadNames(GameStrings strings)
     {
-        foreach (var lang in languages)
+        var names = strings.Table("npcname", "name");
+        var titles = strings.Table("npctitle", "name");
+        foreach (var (id, row) in rows)
         {
-            string entry = $"string/{lang}/npcname.xml";
-            if (!packs.Exists("Xml", entry)) continue;
-            var x = PackXml.Parse(packs.Read("Xml", entry));
-            foreach (var k in x.Descendants("key"))
-                if (int.TryParse((string)k.Attribute("id"), out int id) && rows.TryGetValue(id, out var row) && row.Name == null) row.Name = (string)k.Attribute("name");
-            entry = $"string/{lang}/npctitle.xml";
-            if (!packs.Exists("Xml", entry)) continue;
-            x = PackXml.Parse(packs.Read("Xml", entry));
-            foreach (var k in x.Descendants("key"))
-                if (int.TryParse((string)k.Attribute("id"), out int id) && rows.TryGetValue(id, out var row) && row.Title == null) row.Title = (string)k.Attribute("name");
+            string key = id.ToString(CultureInfo.InvariantCulture);
+            if (names.TryGetValue(key, out var name)) row.Name = name;
+            if (titles.TryGetValue(key, out var title)) row.Title = title;
         }
     }
 
