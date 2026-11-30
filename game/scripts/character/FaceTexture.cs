@@ -26,6 +26,7 @@ public sealed class FaceTexture : IFaceTexture
     Material before;
     ShaderMaterial layer;
     bool hasCtrl;
+    bool shown;                         // the layer was put on by the last Show and not taken off by a Stop since
 
     public FaceTexture(Node3D visual, ModelBuilder builder) { this.visual = visual; this.builder = builder; }
 
@@ -107,12 +108,14 @@ public sealed class FaceTexture : IFaceTexture
             layer.SetShaderParameter(ShaderParam.HasCtrl, ctrl != null);
             if (ctrl != null) layer.SetShaderParameter(ShaderParam.CtrlTex, ctrl);
         }
+        shown = true;
         return true;
     }
 
     public void Stop()
     {
         FollowInstanceForm();
+        shown = false;
         if (layerOn != null && GodotObject.IsInstanceValid(layerOn) && layerOn.GetSurfaceOverrideMaterial(0) == layer)
             layerOn.SetSurfaceOverrideMaterial(0, before);
     }
@@ -122,11 +125,12 @@ public sealed class FaceTexture : IFaceTexture
     /// fade of a blended face mesh, replaces the surface override with a copy in that form) is still the layer, not a new
     /// material to put back; and what Stop puts back takes that form too, so the instance values set on the mesh (chaos_on,
     /// node_alpha) stay declared after it. Without this the next Show kept that copy, an emotion frame, as the material to
-    /// put back, and a Stop before it left the frame on.
+    /// put back, and a Stop before it left the frame on. Only while the layer is on: after a Stop the mesh's material is its
+    /// own again (a later dye copy included), which the next Show keeps as the material to put back.
     /// </summary>
     void FollowInstanceForm()
     {
-        if (layer == null || layerOn == null || !GodotObject.IsInstanceValid(layerOn)) return;
+        if (!shown || layer == null || layerOn == null || !GodotObject.IsInstanceValid(layerOn)) return;
         if (layerOn.GetSurfaceOverrideMaterial(0) is not ShaderMaterial cur || cur == layer || cur == before) return;
         if (!ModelBuilder.HasInstanceParams(cur.Shader) || ModelBuilder.HasInstanceParams(layer.Shader)) return;
         layer = cur;

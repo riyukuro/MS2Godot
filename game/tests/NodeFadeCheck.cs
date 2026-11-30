@@ -95,6 +95,31 @@ public partial class NodeFadeCheck : Node
             RemoveChild(pc);
             pc.Free();
         }
+        {
+            // a stop, then a new material of the face's own (a dye copy, EquipApplier.SetColors), then a chaos layer: the next
+            // frame's stop puts that dye back, not the material from before the stop
+            var md = new ModelData { RootLocal = Xform.Identity };
+            md.Meshes.Add(Quad("face"));
+            var pc = mb.Build(md, "face_pc");
+            AddChild(pc);
+            var face = pc.GetNode<MeshInstance3D>("Model/" + ModelBuilder.SkeletonName + "/face");
+            ((ShaderMaterial)face.Mesh.SurfaceGetMaterial(0)).SetShaderParameter(ShaderParam.HasTex, true);
+            var ft = new Look.FaceTexture(pc, mb);
+            ft.Show("face", "", "");
+            ft.Stop();
+            var dye = (ShaderMaterial)((ShaderMaterial)face.GetActiveMaterial(0)).Duplicate();
+            var dyed = new Godot.Vector3(0.25f, 0.5f, 0.75f);
+            dye.SetShaderParameter(ShaderParam.Color0, dyed);
+            face.SetSurfaceOverrideMaterial(0, dye);
+            ModelBuilder.UseInstanceParams(face);
+            ft.Show("face", "", "");
+            ft.Stop();
+            Check(face.GetActiveMaterial(0) is ShaderMaterial fm && fm.GetShaderParameter(ShaderParam.HasTex).AsBool()
+                  && fm.GetShaderParameter(ShaderParam.Color0).AsVector3() == dyed && ModelBuilder.HasInstanceParams(fm.Shader),
+                "the face layer's stop after a dye change and a chaos layer put the face's material from before the dye back");
+            RemoveChild(pc);
+            pc.Free();
+        }
     }
 
     public override void _Ready()
