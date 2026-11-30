@@ -91,4 +91,33 @@ public class ReservedWordsTests
         Assert.That(ReservedWords.ParseUInt64("0831180407000001"), Is.EqualTo(831180407000001UL));
         Assert.That(ReservedWords.StripTags("<a>b<c"), Is.EqualTo("b<c"));
     }
+
+    // Rw_ExternalWeb @0x1416ff670 / Rw_Maview @0x1416ff420: the text, url and colour come from the argument's parts at ","
+    [Test]
+    public void ExternalWebWordIsAnEventLink()
+    {
+        var rw = new ReservedWords(null, null);
+        Assert.That(rw.ReplaceObjectWords("a $externalWeb:label,http://host/path,1e90ff$ b"),
+            Is.EqualTo("a <font color='#1e90ff'><a href ='event:externalWeb,http://host/path'><u>label</u></a></font></font> b"));
+        // no colour: no font wrap; the parts are trimmed and empty parts are dropped
+        Assert.That(rw.ReplaceObjectWords("$externalWeb: label , http://host/p ,,$"),
+            Is.EqualTo("<a href ='event:externalWeb,http://host/p'><u>label</u></a></font>"));
+        // fewer than two parts: the formatter leaves its output empty
+        Assert.That(rw.ReplaceObjectWords("x$externalWeb:only$y"), Is.EqualTo("xy"));
+        Assert.That(rw.ReplaceObjectWords("x$externalWeb$y"), Is.EqualTo("xy"));
+    }
+
+    [Test]
+    public void MaviewWordIsAWebPageLinkOnTheMaviewScheme()
+    {
+        var rw = new ReservedWords(null, null);
+        Assert.That(rw.ReplaceObjectWords("$maview:label,http://maview.nexon.com/a/b,ffffff$"),
+            Is.EqualTo("<font color='#ffffff'><a href ='event:webPage,maview:/a/b'><u>label</u></a></font></font>"));
+        // a url without the scheme takes the second replacement
+        Assert.That(rw.ReplaceObjectWords("$maview:label,maview.nexon.com/a$"),
+            Is.EqualTo("<a href ='event:webPage,maview:/a'><u>label</u></a></font>"));
+        Assert.That(rw.ReplaceObjectWords("$maview:label,http://other/a$"),
+            Is.EqualTo("<a href ='event:webPage,http://other/a'><u>label</u></a></font>"));
+        Assert.That(rw.ReplaceObjectWords("x$maview:label$y"), Is.EqualTo("xy"));
+    }
 }

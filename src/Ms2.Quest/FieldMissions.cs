@@ -392,6 +392,8 @@ public sealed partial class ReservedWords
                 "$quest" => FieldMissions.Int(arg) == 0 ? "" : QuestName?.Invoke(FieldMissions.Int(arg)) ?? "",
                 "$petCollectGroup" => Get(PetCollectGroupName, FieldMissions.Int(arg)),
                 "$pp" => Ppr(token, arg, whole),
+                "$maview" => Ms2.Formats.World.ReservedWords.Maview(token, arg, whole),
+                "$externalWeb" => Ms2.Formats.World.ReservedWords.ExternalWeb(token, arg, whole),
                 _ => null,
             };
 

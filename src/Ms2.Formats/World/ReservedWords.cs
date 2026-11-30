@@ -58,6 +58,9 @@ public sealed class ReservedWords
             ["$itemPlural"] = (_, a, _) => Lookup(singular ? "itemname" : "itemnameplural", Atoi(a)),
             ["$npcPlural"] = (_, a, _) => singular ? NpcDisplayName(Atoi(a)) : NpcDisplayName(Atoi(a), "npcnameplural"),
             ["$npcNamePlural"] = (_, a, _) => Lookup(singular ? "npcname" : "npcnameplural", Atoi(a)),
+            // Rw_Maview @0x1416ff420 and Rw_ExternalWeb @0x1416ff670: the link words
+            ["$maview"] = Maview,
+            ["$externalWeb"] = ExternalWeb,
         };
     }
 
@@ -81,6 +84,50 @@ public sealed class ReservedWords
         ["$pp"] = Ppr,
         ["$pp2"] = Pp2,
     });
+
+    /// <summary>
+    /// Rw_SplitLink (@0x1416ff890, reservedwordtable.cpp:1070): the argument split at "," (FUN_14025a680, empty parts dropped);
+    /// with fewer than two parts it is not a link. The text is the first part and the url the second, both trimmed; a
+    /// third part, trimmed, is the colour.
+    /// </summary>
+    public static bool SplitLink(string argument, out string text, out string url, out string color)
+    {
+        var parts = Split(argument, ",");
+        text = url = color = "";
+        if (parts.Length < 2) return false;
+        text = parts[0].Trim();
+        url = parts[1].Trim();
+        if (parts.Length > 2) color = parts[2].Trim();
+        return true;
+    }
+
+    /// <summary>The colour wrap both link words end with: "&lt;font color='#{0}'&gt;{1}&lt;/font&gt;" when the colour is not empty.</summary>
+    static string LinkColor(string color, string link) => color.Length == 0 ? link : $"<font color='#{color}'>{link}</font>";
+
+    /// <summary>
+    /// Rw_ExternalWeb ($externalWeb:text,url[,color], @0x1416ff670, reservedwordtable.cpp:1108): an "externalWeb" link,
+    /// "&lt;a href ='event:externalWeb,{url}'&gt;&lt;u&gt;{text}&lt;/u&gt;&lt;/a&gt;&lt;/font&gt;" (the client's format has the
+    /// stray closing font tag and the space before "="), inside a font colour when there is one. Empty when the argument
+    /// is not a link.
+    /// </summary>
+    public static string ExternalWeb(string token, string argument, string whole) =>
+        SplitLink(argument, out var text, out var url, out var color)
+            ? LinkColor(color, $"<a href ='event:externalWeb,{url}'><u>{text}</u></a></font>")
+            : "";
+
+    /// <summary>
+    /// Rw_Maview ($maview:text,url[,color], @0x1416ff420, reservedwordtable.cpp:1088): as <see cref="ExternalWeb"/> with the
+    /// "webPage" event, after the url's "http://maview.nexon.com/" (else "maview.nexon.com/") became "maview:/".
+    /// </summary>
+    public static string Maview(string token, string argument, string whole)
+    {
+        if (!SplitLink(argument, out var text, out var url, out var color)) return "";
+        const string host = "maview.nexon.com/";
+        url = url.Contains("http://" + host, StringComparison.Ordinal)
+            ? url.Replace("http://" + host, "maview:/", StringComparison.Ordinal)
+            : url.Replace(host, "maview:/", StringComparison.Ordinal);
+        return LinkColor(color, $"<a href ='event:webPage,{url}'><u>{text}</u></a></font>");
+    }
 
     /// <summary>
     /// Rw_Gender ($male, $female): the token without its "$" is split at ","; of the parts that split at ":" into exactly
