@@ -157,11 +157,11 @@ public sealed class CubeCraftState
     /// <summary>
     /// Unk_PCCubeCraft::FUN_1410a8af0(true) (@0x1410a8af0, cubecraft_2.cpp:340-392), as far as the cell and the guide go:
     /// for the local owner the lift goes to 0 and, outside cube mode 1, the cell is the one in front of the pc
-    /// (GetCellInFrontOfActor with the lift and 1, then GetCellPosition). RebuildGuides (:398) then makes the guide through
+    /// (GetCellInFrontOfActor with the lift and 1, then GetCellPosition); in cube mode 1 it is the construction guide's cell
+    /// (FUN_1410b7ba0 with -200, :355-359, <see cref="GuideCell"/>), unset without a guide. RebuildGuides (:398) then makes the guide through
     /// CreateGuide (:421-464): only for the local owner and craft modes 0, 1 and 2, with the yaw FUN_1410aa6f0 gives it
     /// (:463). The second FUN_1410aa6f0 when a cube is in the cell (:375-381) gives the same yaw.
-    /// STILL-OPEN: cube mode 1 takes the cell from the pc's construction guide (FUN_1410b7ba0 with -200, :355-359), which
-    /// is not ported, so its cell stays unset; CreateGuide's m_spItem-&gt;Clear() in craft mode 1 (:439); the build
+    /// STILL-OPEN: CreateGuide's m_spItem-&gt;Clear() in craft mode 1 (:439); the build
     /// validator FUN_1410ae380 (:398, CUGCBuildValidatorCli) that picks the guide asset in craft mode 0.
     /// </summary>
     void Start(Craft c)
@@ -245,7 +245,7 @@ public sealed class CubeCraftState
     /// <summary>OnGuideObject mode 0, type 0 (scenestategame.cpp:12268-12274) through CConstructionGuideObject::FUN_1410a1ee0
     /// (cubecraft_1.cpp:536-545): the owner's point with z + 50 replaces the packet's position, the packet's direction is
     /// kept, the item id is stored; vfunc_127 (:762) then sets it as the pc's guide 0. The caller has found the owner (the
-    /// client drops the packet without one). A craft already running in cube mode 1 takes the guide's cell now.
+    /// client drops the packet without one). A craft already running in cube mode 1 takes the guide's cell on its next <see cref="Update"/>.
     /// STILL-OPEN: the model, god mode info, bird head, the guide camera focus.</summary>
     public ConstructionGuide CreateGuide(int guideId, long ownerUid, Vector3 ownerPoint, Vector3 direction, int itemId)
     {
@@ -311,7 +311,8 @@ public sealed class CubeCraftState
     /// cell in front of the pc, for a held lift moved to the first free cell of its column (<see cref="FreeCell"/>); when
     /// that cell is not the craft's, the craft takes it and FUN_1410aa6f0 sets the guide's yaw again (:1579). No
     /// allocation.
-    /// STILL-OPEN: cube mode 1's construction-guide cell (:1557-1561); the build validator's check and the CreateGuide it
+    /// In cube mode 1 the cell is the construction guide's (:1557-1561, <see cref="GuideCell"/>), nothing without the guide.
+    /// STILL-OPEN: the build validator's check and the CreateGuide it
     /// triggers (:1567-1573) in craft mode 0 (mode 2's check is always 1); the slide, the sound and the rotate tween
     /// (visual).
     /// </summary>
@@ -541,8 +542,8 @@ public sealed class CubeCraftState
     /// (another item id, or not CubeItemInfo::IsSameItem) gives RequestCube 0xf with the same key, the copy and
     /// <see cref="SnappedYaw"/> (this branch does not normalize, :1021-1030); the same item gives <see cref="PlacementStop.SameItemHeld"/>
     /// in craft mode 2, else build notice 0x35. Every other stop leaves <paramref name="send"/> null and sends nothing.
-    /// <para>Cube mode 1 never gets past the first check: its construction guide (the pc's guide slot 0) is not ported.
-    /// That guide's own yaw plus the item's staticAngle (:981-985) is the other source of the rotation.</para>
+    /// <para>Cube mode 1 stops at the first check until the server's construction guide (the pc's guide slot 0,
+    /// <see cref="Guide"/>) exists. STILL-OPEN: that guide's own yaw plus the item's staticAngle (:981-985) is the other source of the rotation.</para>
     /// The caller shows a notice stop's build notice (<see cref="NoticeOf"/>, ShowBuildNotice).
     /// </summary>
     public PlacementStop ConfirmPlacement(bool dead, Func<int, ItemData> itemData, out CubePlaceRequest send)

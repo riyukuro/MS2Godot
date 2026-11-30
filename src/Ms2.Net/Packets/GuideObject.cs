@@ -88,8 +88,9 @@ public abstract record GuideObjectMessage
 
 /// <summary>
 /// Outbound GuideObjectSync (SendOp 0x35, same on GMS2; StatePcGuideObjectController::vfunc_0 @0x1417b7a00,
-/// state.cpp:517-531): i16 kind (the guide's type), u8 count, per record the UserSync record and the client tick FUN_140710590
-/// appends, as <see cref="UserSyncOut"/> writes each (GMS2: its record layout, the client tick and the server tick).
+/// state.cpp:517-531): i16 kind (the guide's type), u8 count, per record the UserSync record and its client tick (the record's
+/// own write, FUN_1408356c0), as <see cref="UserSyncOut"/> writes each (GMS2: its record layout, the client tick and the server
+/// tick); FUN_140710590 then sends the packet.
 /// </summary>
 public sealed class GuideObjectSyncOut : IProfileOutPacket
 {
