@@ -1305,6 +1305,7 @@ public sealed partial class RemoteLayer : Node3D
                     // mode 4 plays the owner's buff's invoke effect before its numbers (FUN_14171d820, scenestategame.cpp:5697)
                     Ms2.Ui.Hud.DamageNumbers.InvokeBuff(dmg.Damage, isObject ??= Tracker.HasObject, buffsOf ??= BuffsOf);
                     if (Numbered != null) ShowNumbers(dmg.Damage);
+                    PlayTamingMisses(dmg.Damage);
                     OnDamageHitEffects(dmg.Damage);
                     OnRemoteMagics(dmg.Damage);
                     break;

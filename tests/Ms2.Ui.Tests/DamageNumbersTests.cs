@@ -114,6 +114,37 @@ public class DamageNumbersTests
         Assert.That(DamageNumbers.HasDamage(Packet(100, 1, 0, 0), null), Is.False, "no table");
     }
 
+    /// <summary>PCBase::FUN_141671c20's other arm (pcbase.cpp:3940-3953): an attack that exists without damage and whose skill has main
+    /// type 0x12 inserts the miss effect per type 2 hit, only on an object of the field; with damage, or another main type, none.</summary>
+    [Test]
+    public void ATamingAttackWithoutDamageMissesPerTypeTwoHit()
+    {
+        SkillDamage Packet(int skill, short level, byte mode = 1)
+        {
+            var d = new SkillDamage { Mode = mode, OwnerId = 77, SkillId = skill, Level = level };
+            d.Targets.Add(new HitTarget(5, new[] { new Hit(2, 0), new Hit(0, 120), new Hit(2, 0) }, default, default));
+            d.Targets.Add(new HitTarget(6, new[] { new Hit(2, 0) }, default, default));
+            return d;
+        }
+        var into = new List<int>();
+        int Main(int skill) => skill == 100 ? 0x12 : 0;
+        bool Object(int id) => id == 5;
+        DamageNumbers.TamingMisses(Packet(100, 2), Damage, Main, Object, into);
+        Assert.That(into, Is.EqualTo(new[] { 5, 5 }), "one per type 2 hit, none for type 0, none on a target that is no object");
+        into.Clear();
+        DamageNumbers.TamingMisses(Packet(100, 1), Damage, Main, Object, into);
+        Assert.That(into, Is.Empty, "an attack with damage gives numbers instead");
+        DamageNumbers.TamingMisses(Packet(101, 1), Damage, Main, Object, into);
+        DamageNumbers.TamingMisses(Packet(100, 3), Damage, Main, Object, into);
+        Assert.That(into, Is.Empty, "a skill or level the table lacks fails the record's Init");
+        DamageNumbers.TamingMisses(Packet(100, 2), Damage, _ => 0x11, Object, into);
+        DamageNumbers.TamingMisses(Packet(100, 2, mode: 4), Damage, Main, Object, into);
+        Assert.That(into, Is.Empty, "another main type, and a mode with no record");
+        // mode 6: the packet's skill at motion 0, attack 0
+        DamageNumbers.TamingMisses(Packet(100, 2, mode: 6), Damage, Main, Object, into);
+        Assert.That(into, Is.EqualTo(new[] { 5, 5 }), "mode 6's splash record has the same arm (pcbase.cpp:3987-4000)");
+    }
+
     static int Pc(int id) => id == 20 ? 2 : id == 30 ? 4 : 0;   // 20 a party member, 30 another player, the rest npcs
 
     [Test]

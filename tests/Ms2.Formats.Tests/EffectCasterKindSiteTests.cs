@@ -134,6 +134,9 @@ public class EffectCasterKindSiteTests
             "0: CMouseController::SpawnClickEffect's one-shot, request m_nObject 0 (mousecontroller.cpp:469-483)"),
         new("net/RemoteLayer.cs", "combat.PlayEffectOn(fx, actor, self ?", "self ? Ms2.Audio.SoundMusicEffectState.CasterMyPc : Ms2.Audio.SoundMusicEffectState.CasterOtherPc",
             "the job change's PC: GetObjectKind, the own PC 1, another 3 (Job mode 2, scenestategame.cpp:7476-7481)"),
+        // the taming miss: NoticeMessage's default kind
+        new("net/RemoteLayer.Taming.cs", "combat.PlayEffectOn(tamingMissEffect, node,", "Ms2.Ui.Hud.DamageNumbers.TamingMissKind",
+            "9: the pet-taming miss effect's query keeps NoticeMessage's default m_nObject, SetActor on the target (pcbase.cpp:3944-3951)"),
         // pass-through
         new("net/LiveSession.Skills.cs", "=> remote?.PlayEffect(effect, at, yawRadians, casterKind)", "casterKind", PassThrough),
         new("net/LiveSession.Skills.cs", "=> remote?.PlayEffect(effect, at, rotation, casterKind)", "casterKind", PassThrough),

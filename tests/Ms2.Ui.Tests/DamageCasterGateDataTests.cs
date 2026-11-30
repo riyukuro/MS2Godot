@@ -58,4 +58,35 @@ public class DamageCasterGateDataTests
         Assert.That(wrong, Is.EqualTo(0));
         Assert.That(rows, Is.GreaterThan(0), "the data has hitAble corpse rows");
     }
+
+    [Test, GameData]
+    public void EveryTamingSkillMissesOnlyWhereItsAttackHasNoDamage()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = GameTables.Shared(packs, "en");
+        int skills = 0, attacks = 0, misses = 0, wrong = 0;
+        var into = new List<int>();
+        foreach (var s in tables.Skills.Skills.Values)
+        {
+            if (s.MainType != 0x12) continue;
+            skills++;
+            for (short level = 1; level <= s.MaxLevelRaw; level++)
+            {
+                var attack = tables.SkillDamage.Get((int)s.Id, level, 0, 0);
+                if (attack == null) continue;
+                attacks++;
+                var d = new Ms2.Net.Packets.SkillDamage { Mode = 1, OwnerId = 7, SkillId = (int)s.Id, Level = level };
+                d.Targets.Add(new Ms2.Net.Packets.HitTarget(5, new[] { new Ms2.Net.Packets.Hit(2, 0), new Ms2.Net.Packets.Hit(0, 9) }, default, default));
+                into.Clear();
+                DamageNumbers.TamingMisses(d, tables.SkillDamage, id => tables.Skills.GetSkillData((uint)id)?.MainType ?? 0, _ => true, into);
+                int want = attack.HasDamage ? 0 : 1;
+                misses += into.Count;
+                if (into.Count != want) wrong++;
+            }
+        }
+        var key = Ms2.Ui.FeatureElements.Constants(packs).String(DamageNumbers.TamingMissKey, DamageNumbers.TamingMissDefault);
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {skills} main type 0x12 skills, {attacks} level attacks, {misses} miss effects of {key}, {wrong} wrong");
+        Assert.That(wrong, Is.EqualTo(0));
+        Assert.That(key, Is.Not.Empty);
+    }
 }

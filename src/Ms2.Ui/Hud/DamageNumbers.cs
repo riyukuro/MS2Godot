@@ -56,8 +56,8 @@ public static class DamageNumbers
     /// (pcbase.cpp:3962). An npc target takes the same test: CNpc::vfunc_33 (@0x141097c40,
     /// unit_14108e1e0_npcactorandvibrate.cpp:1841) runs FUN_141671c20 and CNpc::vfunc_34 (@0x141098390, :1913)
     /// OnDotDamageRecord, as PC::vfunc_33 / vfunc_34 do.
-    /// STILL-OPEN: main type 0x12's miss effect when it has none (Constants m_8350 per type 2 hit, pcbase.cpp:3942), the
-    /// tag 0x11 hit point, and the magic service's delivery of the hit (FUN_14146b440, only with a
+    /// (Main type 0x12's miss effect when it has none is <see cref="TamingMisses"/>.)
+    /// STILL-OPEN: the tag 0x11 hit point, and the magic service's delivery of the hit (FUN_14146b440, only with a
     /// caster object; the numbers are made when the packet comes); mode 0 gives none (mode 3 is the dot number).
     /// <para>Modes 5 and 6 (OnRegionSkillDamage @0x14171dc40, scenestategame.cpp:7766-7823; OnSplashDamage @0x14171e440,
     /// :5730-5755): per target a CSplashDamageRecord (Init @0x14175b1c0, skillrecord.cpp:677) that the magic service hands to
@@ -209,4 +209,46 @@ public static class DamageNumbers
     /// the node missing there leaves the actor's position (<paramref name="root"/>). Without a ridee the player's own node.
     /// </summary>
     public static T Anchor<T>(bool riding, T? ridee, T? own, T root) where T : struct => riding ? ridee ?? root : own ?? root;
+
+    /// <summary>constants.xml's key of the miss effect (Client::Constants PetTamingAttackMissEffect +0x8350, unit_1402ab440_constantsblocks.cpp:1106)
+    /// and the client's default for it.</summary>
+    public const string TamingMissKey = "PetTamingAttackMissEffect", TamingMissDefault = "Additional/Confusion/Eff_Additional_Confusion_Keep.xml";
+
+    /// <summary>The effect request's object kind: NoticeMessage's constructor default (m_nObject 9,
+    /// unit_140a52ef0_noticemessageaccessors.cpp:22), which the miss effect's query keeps.</summary>
+    public const int TamingMissKind = 9;
+
+    /// <summary>
+    /// The pet-taming miss effects of a packet: PCBase::FUN_141671c20's other arm (@0x141671c20, pcbase.cpp:3940-3953) and
+    /// OnSplashDamageRecord's (@0x1416721d0, :3987-4000): a record whose attack exists but has no damage (HasDamage false) and
+    /// whose skill's main type is 0x12 inserts the miss effect on the target once per hit of type 2 (no sight test there).
+    /// The records are the same as <see cref="Records"/>': mode 1's skill, level, motion and attack, mode 5's region skill,
+    /// mode 6's skill at motion 0 and attack 0; a target that is no object of the field has none. Adds the target's id per effect.
+    /// </summary>
+    public static void TamingMisses(SkillDamage d, SkillDamageTable damage, System.Func<int, int> mainTypeOf, System.Func<int, bool> isObject,
+        List<int> into, System.Func<int, (int Skill, short Level)?> regionSkill = null)
+    {
+        if (damage == null || mainTypeOf == null || isObject == null || d.Targets == null) return;
+        int skill = d.SkillId, motion = d.Motion, attack = d.AttackPoint;
+        short level = d.Level;
+        if (d.Mode is 5 or 6)
+        {
+            motion = 0;
+            attack = 0;
+            if (d.Mode == 5)
+            {
+                if (regionSkill?.Invoke(d.RegionId) is not { } region) return;
+                (skill, level) = region;
+                attack = d.AttackPoint;
+            }
+        }
+        else if (d.Mode != 1) return;
+        if (damage.Get(skill, level, motion, attack) is not { HasDamage: false } || mainTypeOf(skill) != 0x12) return;
+        foreach (var t in d.Targets)
+        {
+            if (t.Hits == null || !isObject(t.TargetId)) continue;
+            foreach (var h in t.Hits)
+                if (h.Flag == 2) into.Add(t.TargetId);
+        }
+    }
 }
