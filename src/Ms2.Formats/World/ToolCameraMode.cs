@@ -1,0 +1,147 @@
+using System.Numerics;
+
+namespace Ms2.Formats.World;
+
+/// <summary>One frame of the input CToolCameraMode::vfunc_9 (@0x141853780, toolcameramode.cpp:180-227) reads: the keys W (DIK 0x11),
+/// S (0x1f), A (0x1e) and D (0x20), the left shift (0x2a), the mouse buttons and the mouse's move and wheel since the last frame.</summary>
+public struct ToolCameraInput
+{
+    public bool W, S, A, D, Shift, LeftButton, RightButton;
+    public int MouseX, MouseY, Wheel;
+}
+
+/// <summary>The player model's world bound (NiAVObject::GetWorldBound after UpdateWorldBound): the radius and the centre's height, MS2 z.</summary>
+public readonly record struct ToolCameraBound(float Radius, float CenterZ);
+
+/// <summary>
+/// The free camera (CToolCameraMode, camera mode 6, toolcameramode.cpp), in MS2 axes (z up) with the pose as the camera setting
+/// carries it: a position and a rotation in degrees (CameraMath.FromEuler shows it). CameraMgr::SetPendingMode(6) switches to it
+/// (camera.cpp:819-824) and the home menu's free camera option asks for that (uihomemenudialog.cpp:668-684).
+/// <para>vfunc_6 (@0x141852d20, :67-82): the first time it runs with a target, the rotation is (90, the field's camera hangle, -60) and
+/// the camera is framed on the target (vfunc_24). vfunc_24 (@0x141852ea0, :87-126) turns the pitch to -45 (0 when the minimap edit's
+/// two flags are both set, which no home does), puts the eye 200 behind the target along the view axis (600 when n = 0), and with
+/// n != 0 moves it back by the target's bound radius and up by the bound centre's height over the eye; without a bound (the
+/// model's node is missing) the frame stays pending and every update frames again (:114-115, :133-135).</para>
+/// <para>vfunc_9 (:180-227) sets the move axes: W (+1) and S (-1) on x, A (+1) and D (-1) on y; with no key on x a wheel notch is
+/// +-15 (the wheel is the speed of a notch in one frame). vfunc_8 (:131-176): both buttons held move the eye's height by -2 times
+/// the mouse's vertical move; the right button alone (no shift) turns y by -dx / 512 * 90 and z by -dy / 512 * 90 degrees; the move
+/// axes move the eye at 1000 units a second along the rotation matrix's columns 0 (x) and 2 (y). The matrix is FromEulerAnglesXYZ of
+/// the angles in radians with their plain sign (:98-104, :158-164), where the shown camera negates them (cameramode.cpp:339): with
+/// the rotation's x = 90, which this mode never changes, column 0 is the view direction in both and column 2 is the shown camera's
+/// right vector negated, so A moves to the left.</para>
+/// <para>STILL-OPEN: the position limiter of vfunc_3 (:231-250) runs only when the world has field property 0xb (m_90); that property
+/// is not applied here (FieldProperties.Applies) so the eye is never held in. vfunc_9 is skipped when input state 0xb
+/// (FUN_14116d7a0, camera.cpp:1913-1915) is set and the last move axes then stay; the state's meaning is not recovered, so the move
+/// axes are always read. The owner's zoom flag (FUN_140af8140, property 0x2310d55e, a trigger camera setting) would turn W and S
+/// into a zoom factor change; it is never set here.</para>
+/// </summary>
+public sealed class ToolCameraMode
+{
+    /// <summary>The camera mode id: CameraMgr::SetMode(6, 1).</summary>
+    public const int ModeId = 6;
+    /// <summary>:173 the eye's speed in units a second.</summary>
+    public const float Speed = 1000f;
+    /// <summary>:219-221 the move axis of one wheel notch.</summary>
+    public const float WheelAxis = 15f;
+    /// <summary>:154-155 the turn, in degrees, of a mouse move of 512 units.</summary>
+    public const float TurnDegrees = 90f;
+    /// <summary>:154-155 the mouse units of that turn.</summary>
+    public const float TurnUnits = 512f;
+
+    /// <summary>The camera setting's position (m_c), MS2 axes.</summary>
+    public Vector3 Position;
+    /// <summary>The camera setting's rotation (m_18), degrees.</summary>
+    public Vector3 Rotation;
+    /// <summary>m_78: the move axes, x along the view direction and y along the matrix's column 2.</summary>
+    public Vector2 Move;
+    /// <summary>m_84: the first framing was done.</summary>
+    public bool Framed;
+    /// <summary>m_88: vfunc_24 is not finished (the target's bound is missing) and runs again at the next update.</summary>
+    public bool FramePending;
+    /// <summary>m_8c: vfunc_24's n.</summary>
+    public int FrameN;
+    /// <summary>The minimap edit's m_914 and m_915 flags (WorldService::FUN_141bd3cd0 and FUN_141bd3d10), both false in play.</summary>
+    public bool MinimapEditFlag, MinimapEditRotation;
+
+    /// <summary>
+    /// vfunc_6 (:67-82) when the mode is entered: the first time with a target, the rotation is (90, <paramref name="hAngle"/>, -60) and
+    /// the camera is framed on the target with n = 1. <paramref name="pos"/> and <paramref name="rot"/> are what the mode took from the
+    /// previous one (CCameraMode::vfunc_6) and stay when there is no target.
+    /// </summary>
+    public void Enter(Vector3 pos, Vector3 rot, Vector3? target, float hAngle, ToolCameraBound? bound)
+    {
+        Position = pos;
+        Rotation = rot;
+        if (Framed || target is not { } t) return;
+        Framed = true;
+        Rotation = new Vector3(90f, hAngle, -60f);
+        Frame(t, 1, bound);
+    }
+
+    /// <summary>vfunc_24 (:89-135).</summary>
+    public void Frame(Vector3 target, int n, ToolCameraBound? bound)
+    {
+        FrameN = n;
+        FramePending = true;
+        Rotation.Z = MinimapEditFlag && MinimapEditRotation ? 0f : -45f;
+        Axis(Rotation, 0, out var forward);
+        float back = n == 0 ? 600f : 200f;
+        var pos = target - forward * back;
+        Position = pos;
+        if (bound is not { } b) return;
+        float height = MathF.Max(b.CenterZ - pos.Z, 0f);
+        if (n != 0) Position = pos - forward * b.Radius + new Vector3(0, 0, height);
+        FramePending = false;
+    }
+
+    /// <summary>
+    /// vfunc_9 and vfunc_8 of one frame (FUN_140aea7f0, camera.cpp:1913-1915, then :826): the move axes from the keys, the pending frame,
+    /// the mouse turn or lift, and the move by <paramref name="dt"/> seconds.
+    /// </summary>
+    public void Update(float dt, Vector3 target, ToolCameraBound? bound, in ToolCameraInput input)
+    {
+        var move = Vector2.Zero;
+        if (input.W) move.X = 1f;
+        else if (input.S) move.X = -1f;
+        if (input.A) move.Y = 1f;
+        else if (input.D) move.Y = -1f;
+        if (move.X == 0f)                                          // IsNearlyEqual(m_78.x, 0)
+        {
+            if (input.Wheel > 0) move.X = WheelAxis;
+            else if (input.Wheel < 0) move.X = -WheelAxis;
+        }
+        Move = move;
+        if (FramePending) Frame(target, FrameN, bound);            // :133-135
+        float dx = input.MouseX, dy = input.MouseY;
+        if (input.LeftButton && input.RightButton)
+            Position.Z -= dy * 2f;
+        else if (!input.Shift && input.RightButton && (!MinimapEditFlag || MinimapEditRotation))
+        {
+            if (dx != 0f || dy != 0f)
+            {
+                Rotation.Y -= dx / TurnUnits * TurnDegrees;
+                Rotation.Z -= dy / TurnUnits * TurnDegrees;
+            }
+        }
+        if (move != Vector2.Zero)
+        {
+            Axis(Rotation, 0, out var right);
+            Axis(Rotation, 2, out var forward);
+            Position += (right * move.X + forward * move.Y) * Speed * dt;
+        }
+    }
+
+    /// <summary>The unit column of Matrix3::FromEulerAnglesXYZ of the degrees as plain radians (the matrix is the right-handed
+    /// Rx(-x) Ry(-y) Rz(-z), CameraMath.FromEuler's with every angle negated), column 0 or 2.</summary>
+    static void Axis(Vector3 rotation, int column, out Vector3 axis)
+    {
+        const double k = 0.0174532924;
+        double a = -rotation.X * k, b = -rotation.Y * k, c = -rotation.Z * k;
+        double ca = Math.Cos(a), sa = Math.Sin(a), cb = Math.Cos(b), sb = Math.Sin(b), cc = Math.Cos(c), sc = Math.Sin(c);
+        axis = column == 0
+            ? new Vector3((float)(cb * cc), (float)(sa * sb * cc + ca * sc), (float)(-ca * sb * cc + sa * sc))
+            : new Vector3((float)sb, (float)(-sa * cb), (float)(ca * cb));
+        float n = axis.Length();
+        axis = n > 1e-6f ? axis / n : Vector3.Zero;                // NiPoint3::Unitize
+    }
+}

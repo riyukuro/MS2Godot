@@ -1,0 +1,178 @@
+using System.Numerics;
+using Ms2.Formats.World;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>The free camera (<see cref="ToolCameraMode"/>, CToolCameraMode, toolcameramode.cpp), worked by hand from the client's formulas.</summary>
+public class ToolCameraModeTests
+{
+    static readonly Vector3 Target = new(1000, 2000, 100);
+    // the rotation (90, 45, -45): the view direction is (cos45 * cos45, sin45 * cos45, -sin45) = (0.5, 0.5, -0.7071)
+    static readonly Vector3 Forward = new(0.5f, 0.5f, -MathF.Sqrt(0.5f));
+
+    static void Near(Vector3 actual, Vector3 expected, float tol = 1e-3f) =>
+        Assert.That(Vector3.Distance(actual, expected), Is.LessThan(tol), $"{actual} against {expected}");
+
+    static ToolCameraMode Framed(ToolCameraBound? bound = null)
+    {
+        var m = new ToolCameraMode();
+        m.Enter(Vector3.Zero, Vector3.Zero, Target, 45f, bound ?? new ToolCameraBound(60f, 300f));
+        return m;
+    }
+
+    [Test]
+    public void EnteringFramesTheTargetFromBehindAndAbove()
+    {
+        var m = Framed();
+        Assert.That(m.Rotation, Is.EqualTo(new Vector3(90f, 45f, -45f)), "(90, hangle, -60), then vfunc_24 turns the pitch to -45");
+        Assert.That(m.Framed, Is.True);
+        Assert.That(m.FramePending, Is.False);
+        // 200 back along the view direction: (900, 1900, 241.42); the bound centre is 58.58 over that, so back by the radius 60
+        // and up by 58.58: (870, 1870, 342.43)
+        Near(m.Position, new Vector3(870f, 1870f, 342.426f));
+    }
+
+    [Test]
+    public void TheFirstFrameLooksAtTheTarget()
+    {
+        var m = new ToolCameraMode();
+        m.Enter(Vector3.Zero, Vector3.Zero, Target, 45f, new ToolCameraBound(0f, 0f));
+        Near(m.Position, Target - Forward * 200f);
+        Near(Vector3.Normalize(Target - m.Position), Forward);
+    }
+
+    [Test]
+    public void ABoundAtTheEyeHeightAddsNoLift()
+    {
+        var m = Framed(new ToolCameraBound(60f, 0f));
+        Near(m.Position, Target - Forward * 260f);
+    }
+
+    [Test]
+    public void NZeroFramesSixHundredBackAndSkipsTheBoundStep()
+    {
+        var m = new ToolCameraMode { Rotation = new Vector3(90f, 45f, 0f) };
+        m.Frame(Target, 0, new ToolCameraBound(60f, 300f));
+        Near(m.Position, Target - Forward * 600f, 1e-2f);
+        Assert.That(m.FramePending, Is.False);
+    }
+
+    [Test]
+    public void WithoutATargetTheModeKeepsWhatItTookFromTheLastOne()
+    {
+        var m = new ToolCameraMode();
+        m.Enter(new Vector3(1, 2, 3), new Vector3(90, 10, -20), null, 45f, null);
+        Assert.That(m.Position, Is.EqualTo(new Vector3(1, 2, 3)));
+        Assert.That(m.Rotation, Is.EqualTo(new Vector3(90, 10, -20)));
+        Assert.That(m.Framed, Is.False);
+        m.Enter(new Vector3(1, 2, 3), new Vector3(90, 10, -20), Target, 45f, new ToolCameraBound(60f, 300f));
+        Assert.That(m.Framed, Is.True);
+        Assert.That(m.Rotation, Is.EqualTo(new Vector3(90f, 45f, -45f)));
+        m.Position = new Vector3(5, 5, 5);
+        m.Enter(m.Position, new Vector3(90, 1, 1), Target, 45f, new ToolCameraBound(60f, 300f));
+        Assert.That(m.Rotation, Is.EqualTo(new Vector3(90, 1, 1)), "framed once (m_84)");
+    }
+
+    [Test]
+    public void ANodeThatIsMissingKeepsFramingEveryUpdate()
+    {
+        var m = new ToolCameraMode();
+        m.Enter(Vector3.Zero, Vector3.Zero, Target, 45f, null);
+        Assert.That(m.FramePending, Is.True);
+        var held = new ToolCameraInput { W = true };
+        m.Update(0.1f, Target, null, held);
+        var first = m.Position;
+        m.Update(0.1f, Target, null, held);
+        Near(m.Position, first, 1e-3f);          // the pending frame puts it back each frame, so it never travels
+        Assert.That(m.FramePending, Is.True);
+        m.Update(0.1f, Target, new ToolCameraBound(60f, 300f), default);
+        Assert.That(m.FramePending, Is.False, "once the bound is there the frame ends");
+    }
+
+    [Test]
+    public void WMovesAlongTheViewAndAToTheLeftAtAThousandAUnitsASecond()
+    {
+        var m = Framed();
+        var start = m.Position;
+        m.Update(0.1f, Target, null, new ToolCameraInput { W = true });
+        Near(m.Position, start + Forward * 100f);
+        start = m.Position;
+        m.Update(0.1f, Target, null, new ToolCameraInput { S = true });
+        Near(m.Position, start - Forward * 100f);
+        start = m.Position;
+        // column 2 of the plain-sign matrix is the shown camera's right vector negated: (-0.7071, 0.7071, 0)
+        m.Update(0.1f, Target, null, new ToolCameraInput { A = true });
+        Near(m.Position, start + new Vector3(-MathF.Sqrt(0.5f), MathF.Sqrt(0.5f), 0f) * 100f);
+        start = m.Position;
+        m.Update(0.1f, Target, null, new ToolCameraInput { D = true, W = true });
+        Near(m.Position, start + (Forward - new Vector3(-MathF.Sqrt(0.5f), MathF.Sqrt(0.5f), 0f)) * 100f);
+        Assert.That(m.Move, Is.EqualTo(new Vector2(1, -1)));
+    }
+
+    [Test]
+    public void AWheelNotchIsFifteenWhenNoKeyIsOnTheForwardAxis()
+    {
+        var m = Framed();
+        var start = m.Position;
+        m.Update(0.01f, Target, null, new ToolCameraInput { Wheel = 120 });
+        Assert.That(m.Move, Is.EqualTo(new Vector2(15, 0)));
+        Near(m.Position, start + Forward * 150f);
+        m.Update(0.01f, Target, null, new ToolCameraInput { Wheel = -120 });
+        Assert.That(m.Move.X, Is.EqualTo(-15f));
+        m.Update(0.01f, Target, null, new ToolCameraInput { Wheel = 120, W = true });
+        Assert.That(m.Move.X, Is.EqualTo(1f), "a key on the axis wins");
+        m.Update(0.01f, Target, null, default);
+        Assert.That(m.Move, Is.EqualTo(Vector2.Zero));
+    }
+
+    [Test]
+    public void TheRightButtonTurnsAndBothButtonsLift()
+    {
+        var m = Framed();
+        var start = m.Position;
+        m.Update(0.016f, Target, null, new ToolCameraInput { RightButton = true, MouseX = 512, MouseY = 256 });
+        Assert.That(m.Rotation.X, Is.EqualTo(90f));
+        Assert.That(m.Rotation.Y, Is.EqualTo(45f - 90f).Within(1e-4f));
+        Assert.That(m.Rotation.Z, Is.EqualTo(-45f - 45f).Within(1e-4f));
+        Assert.That(m.Position, Is.EqualTo(start), "turning does not move the eye");
+
+        var r = m.Rotation;
+        m.Update(0.016f, Target, null, new ToolCameraInput { RightButton = true, Shift = true, MouseX = 100, MouseY = 100 });
+        Assert.That(m.Rotation, Is.EqualTo(r), "shift keeps the turn off");
+
+        m.Update(0.016f, Target, null, new ToolCameraInput { LeftButton = true, RightButton = true, MouseX = 100, MouseY = 30 });
+        Assert.That(m.Rotation, Is.EqualTo(r), "both buttons do not turn");
+        Assert.That(m.Position.Z, Is.EqualTo(start.Z - 60f).Within(1e-3f), "down by twice the mouse's vertical move");
+        m.Update(0.016f, Target, null, new ToolCameraInput { LeftButton = true, RightButton = true, MouseY = -10 });
+        Assert.That(m.Position.Z, Is.EqualTo(start.Z - 40f).Within(1e-3f));
+    }
+
+    [Test]
+    public void TheMinimapEditFlagsChangeThePitchAndTheTurn()
+    {
+        var m = new ToolCameraMode { MinimapEditFlag = true };
+        m.Enter(Vector3.Zero, Vector3.Zero, Target, 45f, new ToolCameraBound(60f, 300f));
+        Assert.That(m.Rotation.Z, Is.EqualTo(-45f), "0 only when both flags are set");
+        var r = m.Rotation;
+        m.Update(0.016f, Target, null, new ToolCameraInput { RightButton = true, MouseX = 100 });
+        Assert.That(m.Rotation, Is.EqualTo(r), "the first flag alone stops the turn");
+        m.MinimapEditRotation = true;
+        m.Update(0.016f, Target, null, new ToolCameraInput { RightButton = true, MouseX = 100 });
+        Assert.That(m.Rotation.Y, Is.Not.EqualTo(r.Y));
+        var both = new ToolCameraMode { MinimapEditFlag = true, MinimapEditRotation = true };
+        both.Frame(Target, 1, new ToolCameraBound(60f, 300f));
+        Assert.That(both.Rotation.Z, Is.EqualTo(0f));
+    }
+
+    [Test]
+    public void AnUpdateAllocatesNothing()
+    {
+        var m = Framed();
+        var input = new ToolCameraInput { W = true, A = true, RightButton = true, MouseX = 3, MouseY = 2 };
+        var bound = new ToolCameraBound(60f, 300f);
+        long Run() { long b = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < 1000; i++) m.Update(0.016f, Target, bound, input); return GC.GetAllocatedBytesForCurrentThread() - b; }
+        Run();
+        Assert.That(Alloc.Least(Run), Is.EqualTo(0));
+    }
+}
