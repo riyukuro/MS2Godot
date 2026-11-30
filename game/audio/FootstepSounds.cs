@@ -78,6 +78,7 @@ public partial class FootstepSounds : Node
             var fa = GetParent() as FieldAudio;
             float d = curve != null && fa is { HasListener: true } ? fa.ListenerAt.DistanceTo(body.GlobalPosition) : 0;
             if (curve != null && fa is { HasListener: true } && d >= curve.Silent) continue;   // past its silent distance: nothing to hear
+            if (curve != null && fa is { HasListener: true } && !clip.StartsAt(d)) continue;   // outside its place on "(distance)": FMOD starts nothing
             var v = voices[nextVoice++ % voices.Length];
             v.Stream = wav;
             v.VolumeDb = Mathf.LinearToDb(clip.Volume);

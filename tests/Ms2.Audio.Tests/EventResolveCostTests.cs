@@ -61,7 +61,7 @@ public class EventResolveCostTests
                 Assert.That((got.Name, got.Frequency, got.Channels, got.Seconds, got.LoopStartSample, got.LoopEndSample),
                     Is.EqualTo((want.Name, want.Frequency, want.Channels, want.Seconds, want.LoopStartSample, want.LoopEndSample)), path);
                 Assert.That((got.Volume, got.Loops, got.MinDistance, got.MaxDistance, got.Event, got.Rolloff),
-                    Is.EqualTo((ev.Volume * ev.DefVolumes[0], ev.DefLoops[0], ev.MinDistance, ev.MaxDistance, ev, ev.Rolloff)), path);
+                    Is.EqualTo((ev.Volume, ev.DefLoops[0], ev.MinDistance, ev.MaxDistance, ev, ev.Rolloff)), path);
                 Assert.That(got.Mp3, Is.Not.Empty, path);
                 Assert.That(got.Mp3, Is.EqualTo(want.Mp3), path);
             }

@@ -36,6 +36,11 @@ public sealed class SoundClip
     /// <summary>The event's sound loops until it is stopped (<see cref="FevEvent.DefLoops"/>); a music segment's loop is the cue's.</summary>
     public bool Loops;
     public float MinDistance, MaxDistance;   // 3D events: attenuation range in world units (0 = not 3D)
+    /// <summary>The listener distances at which the event's sound starts (<see cref="FevEvent.DefStartDistances"/>); any distance
+    /// for a clip with no event.</summary>
+    public float StartsFrom = float.NegativeInfinity, StartsTo = float.PositiveInfinity;
+    /// <summary>Whether the sound starts with the listener <paramref name="distance"/> away (<see cref="StartsFrom"/>..<see cref="StartsTo"/>).</summary>
+    public bool StartsAt(float distance) => distance >= StartsFrom && distance <= StartsTo;
     /// <summary>The event's volume by listener distance (<see cref="FevEvent.Rolloff"/>); null when it has none.</summary>
     public DistanceRolloff Rolloff;
     /// <summary>The client's category slot the event plays in (<see cref="SoundCategories"/>); -1 for none (a music
@@ -269,13 +274,16 @@ public sealed class SoundLibrary
         return found;
     }
 
-    /// <summary>An event wave's clip at the event's volume, loops, category, distances and rolloff; null when the wave has no sample.</summary>
+    /// <summary>An event wave's clip at the event's volume, loops, category, distances, start distances and rolloff; null when the
+    /// wave has no sample. The sound instance has no volume of its own: its +6 is its length on its layer's parameter
+    /// (<see cref="FevEvent.DefStartDistances"/>).</summary>
     SoundClip EventClip(FevEvent ev, Fsb5 bank, FsbSample sample)
     {
         if (sample == null) return null;
         var clip = WaveClip(bank, sample);
-        clip.Volume = ev.Volume * ev.DefVolumes[0];
+        clip.Volume = ev.Volume;
         clip.Loops = ev.DefLoops[0];
+        (clip.StartsFrom, clip.StartsTo) = ev.DefStartDistances[0];
         TakeCategory(ev, clip);
         clip.MinDistance = ev.MinDistance;
         clip.MaxDistance = ev.MaxDistance;

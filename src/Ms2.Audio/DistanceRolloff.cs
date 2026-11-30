@@ -73,9 +73,11 @@ public sealed class DistanceRolloff
     /// <param name="occlusionDistance">The direct Occlusion envelope's distances (null: none).</param>
     /// <param name="occlusionValue">Its values.</param>
     /// <param name="occlusionShape">Its point shapes (null: linear).</param>
+    /// <param name="playsTo">The end of a looping sound's place on "(distance)" (<see cref="FevEvent.DefStartDistances"/>):
+    /// silent past it (infinity: no end).</param>
     public DistanceRolloff(float[] distance, float[] gain, RolloffModel model = RolloffModel.Custom, float min = 0, float max = 0,
         float panLevel = 1, float[] panDistance = null, float[] panValue = null, int[] shape = null, int[] panShape = null,
-        float[] occlusionDistance = null, float[] occlusionValue = null, int[] occlusionShape = null)
+        float[] occlusionDistance = null, float[] occlusionValue = null, int[] occlusionShape = null, float playsTo = float.PositiveInfinity)
     {
         if (distance.Length != gain.Length
             || (panDistance?.Length ?? 0) != (panValue?.Length ?? 0) || (occlusionDistance?.Length ?? 0) != (occlusionValue?.Length ?? 0)
@@ -110,7 +112,19 @@ public sealed class DistanceRolloff
         // the model's 0 is blended up by a pan level under 1
         if (model is RolloffModel.Linear or RolloffModel.LinearSquare && FullPanFrom(max)) Silent = MathF.Min(Silent, max);
         if (model == RolloffModel.Inverse && min == 0 && FullPanFrom(0)) Silent = MathF.Min(Silent, 0);   // min / d with a min of 0
+        PlaysTo = playsTo;
+        if (playsTo < float.PositiveInfinity) Silent = MathF.Min(Silent, BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(playsTo) + 1));
     }
+
+    /// <summary>
+    /// Where a looping sound's place on its layer's "(distance)" parameter ends (infinity: no end). Past it FMOD holds the loop's
+    /// channel at volume 0 and brings it back at the curve's volume when the listener returns; a loop started past it is silent
+    /// until the listener comes in (the game's own FMOD Designer runtime: System/02100055, place 0..610 of 0..3750, channel
+    /// volume 0.8631 at 600 and 0 at 650 and 900, 0.9626 again at 300; Skill/Assassin/04400011 started 2500 away plays nothing,
+    /// moved to 1000 it plays at 0.7140). A one-shot's end is only checked at its start (<see cref="SoundClip.StartsAt"/>), so
+    /// it is not here.
+    /// </summary>
+    public float PlaysTo { get; }
 
     public RolloffModel Model { get; }
     /// <summary>The min and max distance of a rolloff other than custom.</summary>
@@ -168,6 +182,7 @@ public sealed class DistanceRolloff
             RolloffModel.Inverse => d <= Min ? 1f : Min / MathF.Min(d, Max),
             _ => 1f,
         };
+        if (d > PlaysTo) return 0f;
         float l = PanLevelAt(d);
         if (Model != RolloffModel.Custom && l < 1) g = g * l + (1 - l);
         if (occlusionDistance != null) g *= 1 - (audibility ? OcclusionAt(d) * l : OcclusionAt(d));

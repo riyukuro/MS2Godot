@@ -141,13 +141,27 @@ public partial class FieldAudio
     }
 
     /// <summary>The voice's sound starts: played unless it is a loop past its curve's silent distance, which plays when the
-    /// listener comes back.</summary>
-    void Start3d(AudioStreamPlayer3D v, int slot)
+    /// listener comes back, or a one-shot whose place on "(distance)" the listener is not in (<see cref="SoundClip.StartsAt"/>),
+    /// which FMOD does not start and does not start later either. The client starts the event here with its position set
+    /// (CSoundEventEffect::vfunc_4 @0x141777370, soundeventmgr.cpp:597-610), so FMOD's distance parameter is the listener's
+    /// distance now.</summary>
+    void Start3d(AudioStreamPlayer3D v, int slot, SoundClip clip)
     {
         started3d[slot] = true;
         startedAt3d[slot] = loopClock;
+        if (!clip.Loops && HasListener && ListenerAt.DistanceTo(v.GlobalPosition) is float d && !clip.StartsAt(d))
+        {
+            started3d[slot] = false;
+            gains3d.Clear(slot);
+            NotStartedByDistance++;
+            if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: not started 3d {clip.Name} at {d:F0}: it starts within {clip.StartsFrom:F0}..{clip.StartsTo:F0}");
+            return;
+        }
         if (!gains3d.IsPast(slot)) v.Play();
     }
+
+    /// <summary>The one-shots not started because the listener was outside their place on "(distance)" (<see cref="Start3d"/>).</summary>
+    public int NotStartedByDistance { get; private set; }
 
     /// <summary>The volume a voice was last given by its curve (dB; NaN before the first), for the live check.</summary>
     public float RolloffDbOf(int slot) => gains3d.AppliedDb(slot);

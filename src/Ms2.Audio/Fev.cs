@@ -154,7 +154,14 @@ public sealed class FevEvent
     /// MS2Sound.fev 3D event.</summary>
     public float PanLevel = 1f;
     public List<int> Defs = new();
-    public List<float> DefVolumes = new();   // the sound's own volume (parallel to Defs)
+    /// <summary>The listener distances at which the sound starts (parallel to <see cref="Defs"/>): a sound instance sits on its
+    /// layer's parameter from its start (+10) over its length (+6), both fractions of the parameter's range, and FMOD starts it
+    /// only while the parameter is inside. On a layer driven by "(distance)" that is a distance range checked when the event
+    /// starts: the FMOD Designer runtime (fmod_event.dll, the game's own) leaves Ride_Claxon (System/02100036, length 0.1907 of
+    /// 0..3750) silent when it starts 720 or more away and plays it at channel volume 1 times its curve from 715 in, and a one-shot
+    /// started inside plays on past the end. Any distance (negative to positive infinity) for a sound on another layer, which
+    /// nothing moves, and for a simple event's.</summary>
+    public List<(float From, float To)> DefStartDistances = new();
     /// <summary>Whether the sound loops until the event is stopped (parallel to <see cref="Defs"/>): a sound instance's loop
     /// mode (<see cref="FevProject.LoopModeOneShot"/> plays once, the other two loop).</summary>
     public List<bool> DefLoops = new();
@@ -565,9 +572,10 @@ public sealed class FevProject
         p = start + 0xa8;
         if (etype == 0x10)
         {
-            // Simple event: u32 flags, then one 54-byte sound entry (u32 defIdx, u16 flags, f32 volume, u32 at +14 the loop mode, ...).
+            // Simple event: u32 flags, then one 54-byte sound entry (u32 defIdx, u16 flags, f32 length, f32 start, u32 at +14 the
+            // loop mode, ...); it has no parameter, so the sound always starts.
             p += 4;
-            AddEventDef(ev, U32(p), F32(p + 6), U32(p + 14));
+            AddEventDef(ev, U32(p), U32(p + 14), -1, 0, 1);
             p += 54;
             // no envelopes: a custom rolloff 3D one is heard at gain 1 at every distance (DistanceRolloff)
             if (ev.Is3D && ev.RolloffModel == RolloffModel.Custom) ev.Rolloff = new DistanceRolloff(Array.Empty<float>(), Array.Empty<float>(), panLevel: ev.PanLevel);
@@ -575,6 +583,7 @@ public sealed class FevProject
         else if (etype == 8)
         {
             volumeEnvs.Clear();
+            defPlaces.Clear();
             panEnvs.Clear();
             occlusionEnvs.Clear();
             int nLayers = U32(p);
@@ -589,7 +598,8 @@ public sealed class FevProject
                 p += 10;
                 for (int s = 0; s < nSnd; s++)
                 {
-                    AddEventDef(ev, U32(p), F32(p + 6), U32(p + 14));   // the 58-byte sound instance, laid out as the simple one
+                    // the 58-byte sound instance, laid out as the simple one: +6 its length and +10 its start on the layer's parameter
+                    AddEventDef(ev, U32(p), U32(p + 14), layerParam, F32(p + 10), F32(p + 6));
                     p += 58;
                 }
                 for (int e = 0; e < nEnv; e++)
@@ -613,6 +623,15 @@ public sealed class FevProject
             // and the pan level and direct occlusion the first 3D Pan Level / Occlusion envelope of such a layer
             float[] vd = null, vg = null, pd = null, pv = null, od = null, ov = null;
             bool distance = false;
+            for (int q = 0; q < nParams && defPlaces.Count > 0; q++)
+            {
+                int r = p + 4 + 32 * q;
+                if (strr[U32(r)] != "(distance)") continue;
+                float min = F32(r + 8), max = F32(r + 12);
+                foreach (var (at, param, from, length) in defPlaces)
+                    if (ev.Is3D && param == q && max > min) ev.DefStartDistances[at] = (min + from * (max - min), min + (from + length) * (max - min));
+                break;
+            }
             int[] vs = null, ps = null, os = null;
             for (int q = 0; q < nParams && volumeEnvs.Count + panEnvs.Count + occlusionEnvs.Count > 0; q++)
             {
@@ -636,12 +655,14 @@ public sealed class FevProject
             p += 4 + 32 * nParams;
             // custom: the "(distance)" volume envelope, or gain 1 without one; a linear, linear square or inverse event: FMOD's
             // model on its range, times that envelope when it has one
+            // a looping first sound with an end on "(distance)" is silent past it (DistanceRolloff.PlaysTo)
+            float playsTo = ev.DefLoops.Count > 0 && ev.DefLoops[0] ? ev.DefStartDistances[0].To : float.PositiveInfinity;
             if (ev.Is3D && ev.RolloffModel == RolloffModel.Custom)
                 ev.Rolloff = new DistanceRolloff(vd ?? Array.Empty<float>(), vg ?? Array.Empty<float>(), shape: vs, panLevel: ev.PanLevel * heldPan,
-                    panDistance: pd, panValue: pv, panShape: ps, occlusionDistance: od, occlusionValue: ov, occlusionShape: os);
+                    panDistance: pd, panValue: pv, panShape: ps, occlusionDistance: od, occlusionValue: ov, occlusionShape: os, playsTo: playsTo);
             else if (ev.Is3D && ev.MaxDistance > ev.MinDistance)
                 ev.Rolloff = new DistanceRolloff(vd ?? Array.Empty<float>(), vg ?? Array.Empty<float>(), ev.RolloffModel, ev.MinDistance, ev.MaxDistance,
-                    ev.PanLevel, pd, pv, vs, ps, od, ov, os);
+                    ev.PanLevel, pd, pv, vs, ps, od, ov, os, playsTo);
         }
         else
         {
@@ -680,14 +701,28 @@ public sealed class FevProject
     /// <summary>The instances read by loop mode: [0], [1], [2] for the three modes, [3] for any other value (counted as a loop).</summary>
     public readonly int[] LoopModeCounts = new int[4];
 
-    void AddEventDef(FevEvent ev, int ord, float vol, int loopMode)
+    /// <summary>The event being read: each new def's index in <see cref="FevEvent.Defs"/> with its instance's layer parameter, start
+    /// and length, made a distance range once the parameters are read.</summary>
+    readonly List<(int At, int Param, float Start, float Length)> defPlaces = new();
+
+    /// <summary>A sound instance: its def <paramref name="ord"/>, loop mode, and its place on its layer's parameter
+    /// <paramref name="param"/> (-1 none) from <paramref name="start"/> over <paramref name="length"/>. A def the event already has
+    /// keeps its first instance's place.</summary>
+    void AddEventDef(FevEvent ev, int ord, int loopMode, int param, float start, float length)
     {
         LoopModeCounts[loopMode is >= 0 and <= 2 ? loopMode : 3]++;
         if (ord < 0 || ord >= defs.Count || defs[ord].Entries.Count == 0) return;
-        if (!(vol > 0 && vol <= 4)) vol = 1f;
         bool loops = loopMode != LoopModeOneShot;
         int at = ev.Defs.IndexOf(ord);
-        if (at < 0) { ev.Defs.Add(ord); ev.DefVolumes.Add(vol); ev.DefLoops.Add(loops); }
+        if (at < 0)
+        {
+            ev.Defs.Add(ord);
+            ev.DefLoops.Add(loops);
+            ev.DefStartDistances.Add((float.NegativeInfinity, float.PositiveInfinity));
+            // a place the runtime could not hold (outside 0..1) is left as anywhere
+            if (param >= 0 && start >= 0 && length > 0 && start + length <= 1.0001f && !(start == 0 && length >= 1))
+                defPlaces.Add((ev.Defs.Count - 1, param, start, length));
+        }
         else if (loops) ev.DefLoops[at] = true;
     }
 
