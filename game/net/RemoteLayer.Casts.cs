@@ -91,14 +91,20 @@ public sealed partial class RemoteLayer
         if (users.TryGetValue(actorId, out var r))
         {
             if (r.Pc.States.Dead) return;
-            if (!string.IsNullOrEmpty(motion.SequenceName) && SkillAnim(r.Gender, motion.SequenceName) is { an: not null } sk)
+            // vfunc_59(0x10) of a riding PC goes to its ridee (PCBase::vfunc_59, pcbase.cpp:1107-1110): the mount enters
+            // StateSkill and plays the sequence of that name from its own kfm (FUN_1417f0940, stateskill.cpp:2206-2251)
+            var body = r.Pc.CastBody;
+            if (!string.IsNullOrEmpty(motion.SequenceName) && CastKey(r, body, motion.SequenceName) is { } seqKey)
             {
                 var st = skillMotions.StateMove(skillId);
                 var move = new CastMove(motion.MoveType, motion.KeyMove, motion.MoveDistance, motion.MoveAngle,
                     st.MoveType, st.MovingInMovekey, st.MagicControl, dir, motion.IgnoreCollisionGroups);
-                // FUN_141673ce0 before the state is entered: the record list replaced unless the uid and motion are there
-                remoteMagics.BeginCast(actorId, castUid, motionIndex);
-                r.Pc.PlaySkill(sk.name, Math.Max(speed, 0.1f), skillId, skillMotions.ChargingSkill(skillId), pos, rotZ, holdId, holdNode,
+                // FUN_141673ce0 before the state is entered: the record list replaced unless the uid and motion are there,
+                // and then no state is entered (PlayCastStartEffect, stateskill.cpp:1825-1827): a riding PC, which stays in
+                // StateRide, takes each SkillSync of its running cast as a new one (OnSkillSync's GetCurStateId test,
+                // scenestategame.cpp:3379), and that one enters nothing
+                if (!remoteMagics.BeginCast(actorId, castUid, motionIndex)) return;
+                body.PlaySkill(seqKey, Math.Max(speed, 0.1f), skillId, skillMotions.ChargingSkill(skillId), pos, rotZ, holdId, holdNode,
                     motionIndex, skillMotions.MotionCount(skillId, level), motion.LoopCount, motion.AttackPoints, move, motion.TagEffects,
                     skillMotions.NotKeepEffect(skillId), EffectsOf(motion));
                 CastsPlayed++;
@@ -129,6 +135,11 @@ public sealed partial class RemoteLayer
         }
     }
 
+    /// <summary>The cast sequence's AnimationPlayer key on <paramref name="body"/>: the mount kfm's sequence of that name for
+    /// a ridee (<see cref="Mount.SequenceKey"/>), else the PC body's (<see cref="SkillAnim"/>); null when the model lacks it.</summary>
+    string CastKey(Remote r, RemotePc body, string sequence) =>
+        body.Mount != null ? body.Mount.SequenceKey(sequence, false) : SkillAnim(r.Gender, sequence) is { an: not null } sk ? sk.name : null;
+
     /// <summary>The effect files StateSkill plays for a motion (<see cref="SkillTagEffects.MotionEffects"/>).</summary>
     public static SkillTagEffects.MotionEffects EffectsOf(Ms2.Formats.World.SkillMotion m) =>
         new(m.MotionEffect, m.LoopEffect, m.EndEffect, m.LoopKeepEffect, m.LoopEndEffect);
@@ -138,18 +149,26 @@ public sealed partial class RemoteLayer
     /// another PC (object kind 3; the own PC and npcs are never tested): true, so nothing is played, when the field has a
     /// sight range (WorldService::GetSightRange, the field property 6) and the PC is farther than it from the local player.
     /// </summary>
-    bool OutOfSight(Remote r)
+    bool OutOfSight(Remote r) => OutOfSight(r.Pc);
+
+    /// <summary><see cref="OutOfSight(Remote)"/> for the effect's owner <paramref name="owner"/> (the PC, or its ridee whose
+    /// object kind is its rider's, Ridee::vfunc_58, ridee.cpp:539-545).</summary>
+    bool OutOfSight(RemotePc owner)
     {
         if (SightRange?.Invoke() is not { } range) return false;
         if (npcs.OwnPosition?.Invoke() is not { } me) return false;
-        return System.Numerics.Vector3.Distance(r.Pc.Position, me) > range;
+        return System.Numerics.Vector3.Distance(owner.Position, me) > range;
     }
 
     /// <summary>An effect of another PC's skill state kept on it (FUN_1411a49c0, SetActor, object kind 3) past the sight test;
     /// its id, 0 for none.</summary>
-    int KeepOnRemote(Remote r, string fx)
+    int KeepOnRemote(Remote r, string fx) => KeepOnRemote(r.Pc, r.Visual, fx);
+
+    /// <summary><see cref="KeepOnRemote(Remote, string)"/> on the skill state's owner <paramref name="owner"/> and its node
+    /// <paramref name="actor"/> (a riding PC's casts: its ridee, the mount's visual).</summary>
+    int KeepOnRemote(RemotePc owner, Node3D actor, string fx)
     {
-        int h = OutOfSight(r) ? 0 : SpawnKeptEffect(fx, r.Visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
+        int h = OutOfSight(owner) ? 0 : SpawnKeptEffect(fx, actor, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
         if (FxTrace) { GD.Print($"fx: remote keep {fx} -> {h} at {Time.GetTicksMsec()}, {RegionFx?.PartsOutOfView ?? 0} part(s) out of view so far"); RemoteEffectKept?.Invoke(fx); }
         return h;
     }
@@ -162,10 +181,12 @@ public sealed partial class RemoteLayer
 
     /// <summary>An effect of another PC's skill state inserted on it and kept by nothing (InsertEffect, SetActor) past the
     /// sight test.</summary>
-    void InsertOnRemote(Remote r, string fx)
+    void InsertOnRemote(Remote r, string fx) => InsertOnRemote(r.Pc, r.Visual, fx);
+
+    void InsertOnRemote(RemotePc owner, Node3D actor, string fx)
     {
-        bool far = OutOfSight(r);
-        if (!far) ReleaseKeptEffect(SpawnKeptEffect(fx, r.Visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc));
+        bool far = OutOfSight(owner);
+        if (!far) ReleaseKeptEffect(SpawnKeptEffect(fx, actor, Ms2.Audio.SoundMusicEffectState.CasterOtherPc));
         if (FxTrace) GD.Print($"fx: remote insert {fx}{(far ? " (out of sight)" : "")} at {Time.GetTicksMsec()}, {RegionFx?.PartsOutOfView ?? 0} part(s) out of view so far");
     }
 

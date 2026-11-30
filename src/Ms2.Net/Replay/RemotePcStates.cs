@@ -474,6 +474,14 @@ public sealed class RemotePcStates
         else ChangeState(state);
     }
 
+    /// <summary>
+    /// The state machine a cast of this PC enters StateSkill on: PlayCastStartEffect's vfunc_59(0x10) (stateskill.cpp:1825-1827)
+    /// is PCBase::vfunc_59 (pcbase.cpp:1107-1110), which a PC in StateRide (0x21) with a ridee passes to the ridee, so a cast
+    /// while riding runs on the mount (whose manager registers 0x10, ridee.cpp:365-374) and the rider keeps StateRide;
+    /// else this PC's own. The record stays the rider's (Ridee::vfunc_103, ridee.cpp:1000-1006).
+    /// </summary>
+    public RemotePcStates CastOwner => Cur == StateRide && Ridee != null ? Ridee : this;
+
     /// <summary>PCBase::vfunc_120 (pcbase.cpp:3289-3343): m_spB10 = the ridee, then Ridee::vfunc_10 (ridee.cpp:461) runs the
     /// rider's vfunc_59(0x21) (<see cref="ServerState"/>), which a dead or 0-health PC refuses.</summary>
     public void RideOn(RemotePcStates ridee, long hp, long hpMax)
@@ -656,11 +664,19 @@ public sealed class RemotePcStates
     /// the motion effect on the caster as the state's sequence starts, in the new record (<see cref="KeepEffect"/>); the
     /// sequence's keys play the loop and loop keep effects (<see cref="CastTextKey"/>); the state's exit ends them with the
     /// tag effects and inserts the end effect (<see cref="ChangeState"/>).
+    /// A PC in StateRide with a ridee passes it to the ridee's (<see cref="CastOwner"/>).
     public void Cast(int skillId, bool chargingSkill, Vector3 pos, float rotZ, int holdId = 0, string holdNode = "",
         int motion = 0, int motionCount = 1, float speed = 1f, int loopCount = 0, IReadOnlyList<string> attackPoints = null,
         CastMove move = default, IReadOnlyDictionary<string, string> tagEffects = null, bool notKeepEffect = false,
         SkillTagEffects.MotionEffects effects = default)
     {
+        if (CastOwner != this)
+        {
+            // PCBase::vfunc_59: riding, the skill state goes to the ridee (CastOwner)
+            Ridee.Cast(skillId, chargingSkill, pos, rotZ, holdId, holdNode, motion, motionCount, speed, loopCount, attackPoints, move,
+                tagEffects, notKeepEffect, effects);
+            return;
+        }
         skillMotion.Record(move, speed, rotZ);
         castTags = tagEffects;
         nextNotKeepEffect = notKeepEffect;   // the running record's effects end with its own flag (ChangeState)

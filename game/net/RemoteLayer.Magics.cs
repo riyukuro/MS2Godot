@@ -184,27 +184,43 @@ public sealed partial class RemoteLayer
     /// sets its tick (FUN_1417ecce0 for an owner other than MyPC), the exit cancels and starts the rest.</summary>
     void HookMagics(Remote r)
     {
-        int id = r.ObjectId;
         var st = r.Pc.States;
+        HookSkillState(r, st, r.Pc, r.Visual);
+        // PlayEventVoice for the other PC: its gender and job group, not the local player (the table's rows for it)
+        st.EventSound = key => FieldAudio.Instance?.PlayEventVoice(Ms2.Audio.EventSoundTable.TextKeyType(key), r.Gender,
+            r.Pc.JobGroup, false, Ms2.Audio.SoundMusicEffectState.CasterOtherPc, r.Visual.GlobalPosition, npcs.Viewer?.Invoke());   // GetObjectKind 3 (effectservice.cpp:1381)
+        // StateSwim's and StateIdle's kept swim effects, for any PC (FUN_1417b8370): PC::GetSwimEffectName of that PC (its
+        // swim gem, else its gender's tube) at it (SetActor), with no sight test (stateswim.cpp:330-334, stateidle.cpp:690-694)
+        st.SwimTubes.Start = a => SpawnSwimEffect(r, a);
+        st.SwimTubes.Stop = StopKeptEffect;
+        st.SwimTubes.Scope = () => KeptEffectScope;
+    }
+
+    /// <summary>
+    /// The ridee's skill state, which a riding PC's casts enter (<see cref="RemotePcStates.CastOwner"/>): the record and its
+    /// magics are the rider's (Ridee::vfunc_103 and the record's vfunc_104 / 102 / 105 forward to the rider, ridee.cpp:1000-1006,
+    /// 827-868), the effects' actor is the mount (SetActor(m_pOwner)) with its rider's object kind (Ridee::vfunc_58,
+    /// ridee.cpp:539-545), and no event voice plays (TextKeyEvent's DynamicCast&lt;PC&gt; of the mount is null,
+    /// stateskill.cpp:834-836).
+    /// </summary>
+    void HookRideeSkill(Remote r, RemotePc ridee) => HookSkillState(r, ridee.States, ridee, ridee.Visual);
+
+    /// <summary>A skill state's hooks for a cast record of the PC <paramref name="r"/>: its magics (by the PC's id), the cast's
+    /// effects on <paramref name="actor"/>, the node of the state's owner <paramref name="owner"/>.</summary>
+    void HookSkillState(Remote r, Ms2.Net.Replay.RemotePcStates st, RemotePc owner, Node3D actor)
+    {
+        int id = r.ObjectId;
         if (remoteMagics.NodePosition == null) remoteMagics.NodePosition = RemoteNodePosition;
         st.SkillEntered = () => remoteMagics.SkillEntered(id);
         st.SkillExited = () => remoteMagics.SkillExited(id, (int)Time.GetTicksMsec());
         st.AttackFired = a => remoteMagics.AttackFired(id, a, (int)Time.GetTicksMsec());
         // the cast's tag effects kept on the caster (an actor target, SetActor) and ended with its skill state
         // (object kind 3, PCBase::vfunc_58), each past the sight test (FUN_1417f4bc0); its other effects too
-        st.TagEffect = (_, fx) => KeepOnRemote(r, fx);
-        st.KeepEffect = fx => KeepOnRemote(r, fx);
-        st.InsertEffect = fx => InsertOnRemote(r, fx);
-        // PlayEventVoice for the other PC: its gender and job group, not the local player (the table's rows for it)
-        st.EventSound = key => FieldAudio.Instance?.PlayEventVoice(Ms2.Audio.EventSoundTable.TextKeyType(key), r.Gender,
-            r.Pc.JobGroup, false, Ms2.Audio.SoundMusicEffectState.CasterOtherPc, r.Visual.GlobalPosition, npcs.Viewer?.Invoke());   // GetObjectKind 3 (effectservice.cpp:1381)
+        st.TagEffect = (_, fx) => KeepOnRemote(owner, actor, fx);
+        st.KeepEffect = fx => KeepOnRemote(owner, actor, fx);
+        st.InsertEffect = fx => InsertOnRemote(owner, actor, fx);
         st.StopEffect = FxTrace ? h => { GD.Print($"fx: remote stop {h} at {Time.GetTicksMsec()}"); StopKeptEffect(h); } : StopKeptEffect;
         st.ReleaseEffect = FxTrace ? h => { GD.Print($"fx: remote release {h} at {Time.GetTicksMsec()}"); ReleaseStateEffect(h); } : ReleaseStateEffect;
-        // StateSwim's and StateIdle's kept swim effects, for any PC (FUN_1417b8370): PC::GetSwimEffectName of that PC (its
-        // swim gem, else its gender's tube) at it (SetActor), with no sight test (stateswim.cpp:330-334, stateidle.cpp:690-694)
-        st.SwimTubes.Start = a => SpawnSwimEffect(r, a);
-        st.SwimTubes.Stop = StopKeptEffect;
-        st.SwimTubes.Scope = () => KeptEffectScope;
     }
 
     /// <summary>The live run's count of the kept swim effects started on other PCs, and the last name (for the checks).</summary>

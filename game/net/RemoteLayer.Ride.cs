@@ -75,6 +75,7 @@ public sealed partial class RemoteLayer
         ridee.RiderEventBuff = type => r.Buffs?.HasEnabledWithEventBuffType(type) == true;
         r.Ridee = ridee;
         r.Pc.Ridee = ridee;
+        HookRideeSkill(r, ridee);          // the rider's casts run the ridee's StateSkill (PCBase::vfunc_59)
         r.Pc.States.RideOn(ridee.States, r.HpCur, r.HpMax);
         PlayRideEffect(r, CommonPath(ref rideOnPath, LiveSession.RideOnEffectKey));   // pcbase.cpp:3324-3330
         if (m.Data.HideRider) r.Pc.SetHideReason(RemotePc.HideReasonRide, true);       // :3331-3333

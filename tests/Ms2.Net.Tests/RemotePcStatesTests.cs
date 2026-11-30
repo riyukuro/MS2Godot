@@ -1483,6 +1483,33 @@ public class RemotePcStatesTests {
         Assert.That((sm.Cur, b.Position), Is.EqualTo((RemotePcStates.StateSkill, new Vector3(40, 0, 0))));
     }
 
+    [Test] public void ARidingPcsCastEntersTheMountsStateSkill() {
+        // PlayCastStartEffect's vfunc_59(0x10) (stateskill.cpp:1825-1827) is PCBase::vfunc_59 (pcbase.cpp:1107-1110): a PC in
+        // StateRide with a ridee hands it to the ridee, whose manager registers 0x10 (ridee.cpp:365-374). The mount enters
+        // StateSkill with the record (Ridee::vfunc_103 is the rider's, ridee.cpp:1000-1006) and the rider stays seated; the
+        // last motion's end takes the mount to StateIdle (FUN_1417ee120), the rider still in StateRide
+        var riderBody = new Body();
+        var mountBody = new Body();
+        var rider = new RemotePcStates(riderBody);
+        var ridee = new RemotePcStates(mountBody, ridee: true);
+        rider.Spawn(); ridee.Spawn();
+        rider.RideOn(ridee, 100, 100);
+        ridee.ChangeState(RemotePcStates.StateIdle);
+        Assert.That(rider.CastOwner, Is.SameAs(ridee));
+        var at = new Vector3(10, 20, 30);
+        rider.Cast(99910041, false, at, 90f);
+        Assert.That((rider.Cur, ridee.Cur), Is.EqualTo((RemotePcStates.StateRide, RemotePcStates.StateSkill)));
+        Assert.That((rider.SkillId, ridee.SkillId), Is.EqualTo((0, 99910041)));
+        Assert.That(mountBody.Position, Is.EqualTo(at), "the mount takes the record's position (StateSkill::vfunc_4 :437)");
+        ridee.CastSequenceEnded();
+        Assert.That((rider.Cur, ridee.Cur), Is.EqualTo((RemotePcStates.StateRide, RemotePcStates.StateIdle)));
+        // off the mount the PC's own manager takes the cast again
+        rider.RideOff(true, 100, 100);
+        Assert.That(rider.CastOwner, Is.SameAs(rider));
+        rider.Cast(10200001, false, at, 0f);
+        Assert.That(rider.Cur, Is.EqualTo(RemotePcStates.StateSkill));
+    }
+
     [Test] public void ADeadPcStaysOutOfTheRideAndALivingOneGetsOff() {
         // FieldAddUser with no health and a ride: Ridee::vfunc_10's vfunc_59(0x21) is refused by PC::vfunc_124
         var rider = new RemotePcStates(new Body());

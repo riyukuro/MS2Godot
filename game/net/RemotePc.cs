@@ -474,6 +474,7 @@ public sealed partial class RemotePc : IRemotePc
     /// sequence at the record's speed. Its end (<see cref="OnAnimationFinished"/>) is StateSkill::EndOfSequence
     /// (<see cref="RemotePcStates.CastSequenceEnded"/>): the last motion (<paramref name="motion"/> + 1 &gt;= <paramref name="motionCount"/>)
     /// leaves the state, an earlier one waits in it; the next state plays its own action with the default transition from the cast.
+    /// A riding PC's cast is played on its <see cref="CastBody"/>, the ridee (a mount's kfm sequence key).
     /// </summary>
     public void PlaySkill(string name, float speed, int skillId, bool chargingSkill, System.Numerics.Vector3 pos, float rotZ,
         int holdId = 0, string holdNode = "", int motion = 0, int motionCount = 1, int loopCount = 0,
@@ -496,7 +497,12 @@ public sealed partial class RemotePc : IRemotePc
     float castSpeed = 1f;
     const double FromStart = -1e-9;
 
-    public float CastKeyTime(string key) => Anims?.TextKey(currentAct < 0 ? currentName : null, key) ?? -1f;
+    public float CastKeyTime(string key) => Mount != null ? Mount.TextKeyTime(currentAct < 0 ? currentName : null, key)
+        : Anims?.TextKey(currentAct < 0 ? currentName : null, key) ?? -1f;
+
+    /// <summary>The body a cast of this PC plays on (<see cref="RemotePcStates.CastOwner"/>): its ridee while it rides, else
+    /// itself. <see cref="PlaySkill"/> is called on it, with a sequence key of its own model.</summary>
+    public RemotePc CastBody => Ridee != null && States.CastOwner == Ridee.States ? Ridee : this;
 
     /// <summary>
     /// StateSkill's SetTargetAnimation(seq, m_fSpeed, true) + SetOffset(time): the cast's sequence again (played anew when
@@ -694,11 +700,13 @@ public sealed partial class RemotePc : IRemotePc
     void TextKeys()
     {
         if (currentName == null) return;
-        var keys = Mount != null ? Mount.TextKeys(currentName) : Anims != null && Anims.Kf.TryGetValue(currentName, out var kf) ? kf.TextKeys : null;
+        bool cast = currentAct < 0 && States.Cur == RemotePcStates.StateSkill;
+        // a ridee's cast reads its keys in time order, as a PC body's (Mount.CastKeys)
+        var keys = Mount != null ? cast ? Mount.CastKeys(currentName) : Mount.TextKeys(currentName)
+            : Anims != null && Anims.Kf.TryGetValue(currentName, out var kf) ? kf.TextKeys : null;
         if (keys == null || keys.Count == 0) return;
         double pos = Anim.CurrentAnimationPosition, len = Anim.CurrentAnimationLength;
         if (lastPos < 0 && lastPos != FromStart) { lastPos = pos; return; }
-        bool cast = currentAct < 0 && States.Cur == RemotePcStates.StateSkill;
         seeked = false;
         foreach (var (t, key) in keys)
         {
