@@ -101,7 +101,24 @@ public sealed class UvOp { public int Operation; public string Slot; public Func
 /// held at the last source) replaces the texture of one map, Slot (a ModelMesh.Maps key): the fixed map at "Texture Slot",
 /// or the shader map at "Texture Slot" minus 1024 (SHADER_MAP_OFFSET) in the shader map array. A property without that map
 /// is left as it is (NiFlipController::UpdateValue, NiFlipController.cpp:167-210; SetAffectedMap :59-88).</summary>
-public sealed class FlipAnim { public string Slot; public string[] Sources; public Func<double, double> Curve; public TimeCtl Ctl; }
+public sealed class FlipAnim
+{
+    public string Slot; public string[] Sources; public Func<double, double> Curve; public TimeCtl Ctl;
+
+    /// <summary>The source index the flipbook shows at effect time t: the curve's value cut to an index and held at the
+    /// first and last source (NiFlipController::UpdateValue, NiFlipController.cpp:167-210); -1 when the controller does not
+    /// update: NiFlipController::Update returns on DontDoUpdate (NiFlipController.cpp:148-150), which an inactive controller
+    /// is (NiTimeController.inl:152-168), so its map keeps the static texture. started: a clone of a master particle runs
+    /// every controller (NiTimeController::StartAnimations sets it active, NiPSMeshParticleSystem.cpp:268).</summary>
+    public int Frame(double t, bool started)
+    {
+        if (!Ctl.Active && !started) return -1;
+        double lt = Ctl.Local(t);
+        int idx = Curve != null ? (int)Math.Floor(Curve(lt) + 0.001)
+                                : (int)Math.Floor((lt - Ctl.Start) / Math.Max(Ctl.Stop - Ctl.Start, 1e-6) * Sources.Length);
+        return Math.Clamp(idx, 0, Math.Max(Sources.Length - 1, 0));
+    }
+}
 
 /// <summary>An animated NiMaterialProperty colour (NiMaterialColorController): Target 0 ambient, 1 diffuse, 2 specular, 3 emissive (self illumination).</summary>
 public sealed class ColorAnim { public int Target; public Func<double, double[]> Curve; public TimeCtl Ctl; }
@@ -146,6 +163,18 @@ public sealed class EffectMesh
     /// as each update of the later one overwrites the earlier one's texture).</summary>
     public List<FlipAnim> Flips = new();
     public EffectMorph Morph;
+
+    /// <summary>The effect shaders draw the map key of this block, given its texture loads (EffectInstance.FlipParam routes a
+    /// flipbook by it): the base map (the "base" key, or the first shader map when there is no "base"); of a standard block's
+    /// the glow, detail, dark and decal0 maps; of an _HO technique's the detail, the normal map (not the dissolve form), the
+    /// gloss map (the dissolve form) and the glow map (the glow form). The bump, parallax and other maps are not drawn.</summary>
+    public bool DrawsMap(string slot)
+    {
+        if (slot == "base" || slot.StartsWith("shader", StringComparison.Ordinal) && !Mesh.Maps.ContainsKey("base") && Mesh.Maps[slot].ShaderIndex == 0) return true;
+        if (Ho != null) return slot == "detail" || slot == "normal" && !Ho.Dissolve || slot == "gloss" && Ho.Dissolve || slot == "glow" && Ho.Glow;
+        return slot is "glow" or "detail" or "dark" or "decal0";
+    }
+
     /// <summary>The mesh is in a mesh-particle system's master particle (ParticleSystemDef.MasterMeshes): drawn only as the
     /// particles' clones.</summary>
     public bool Master;

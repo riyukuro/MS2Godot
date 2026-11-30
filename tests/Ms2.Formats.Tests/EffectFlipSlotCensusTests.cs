@@ -66,7 +66,7 @@ public class EffectFlipSlotCensusTests
                 var k = (em.Ho != null ? "ho " : "") + kind;
                 foreach (var f in em.Flips)
                 {
-                    bool drawn = Drawn(em, f.Slot);
+                    bool drawn = em.DrawsMap(f.Slot);
                     Add(cast, $"flip {k} {f.Slot} {(drawn ? "drawn" : "not drawn")}");
                     if (!drawn) notDrawn.Add($"{entry} {em.Mesh.Name} {k} {f.Slot}{(em.Ho != null ? " " + em.Ho.Name : "")}");
                 }
@@ -77,15 +77,92 @@ public class EffectFlipSlotCensusTests
         TestContext.Out.WriteLine($"{env}: {nifs} effect nifs read");
         foreach (var (k, v) in count) TestContext.Out.WriteLine($"{env}: {k}: {v}");
         foreach (var x in notDrawn) TestContext.Out.WriteLine($"{env}: flip on a map not drawn: {x}");
+        // the flips on a map the shaders do not draw, pinned: a change that routes one of these maps, or leaves another map
+        // out, changes this list (the same in the restore and the GMS2 data)
+        Assert.That(notDrawn, Is.EqualTo(new[]
+        {
+            "ch/skill/runeblader/eff_runeblader_gateofblade_thunder_cast_06.nif PArray06 ho system glow EffectUVDistortionMaskParticle_HO",
+            "ch/skill/runeblader/eff_runeblader_runetrigger_thunder_cast_01.nif PolyMesh ho mesh gloss EffectUVDistortionMaskGlowWrap_HO",
+            "item/dropicon/eff_drop_activeskill.nif PolyMesh#68 mesh normal",
+            "item/dropicon/eff_drop_activeskill.nif PolyMesh#68 mesh bump",
+            "item/dropicon/eff_drop_passiveskill.nif PolyMesh#68 mesh normal",
+            "item/dropicon/eff_drop_passiveskill.nif PolyMesh#68 mesh bump",
+        }), "flips on a map not drawn");
         Assert.That(count.GetValueOrDefault("cast flip mesh decal0 drawn"), Is.GreaterThan(0), "the cast effects' decal flipbooks");
         Assert.That(count.Keys.Where(k => k.StartsWith("all uv system ", StringComparison.Ordinal)), Is.Not.Empty, "the particle systems' uv controllers");
     }
 
-    /// <summary>The effect shaders draw the map (EffectInstance: MeshCode / PartCode, HoCode), given its texture loads.</summary>
-    static bool Drawn(EffectMesh em, string slot)
+    /// <summary>Every flip's controller state and static map over all effect files: the inactive ones by map key (they keep the
+    /// static texture: FlipAnim.Frame is -1 at every time), and the ones whose static map file is not in the data while a frame is
+    /// (the map still draws: UpdateValue sets the frame on any map the property has, NiFlipController.cpp:181-204).</summary>
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void FlipStateCensus(string env)
     {
-        if (slot == "base" || slot.StartsWith("shader", StringComparison.Ordinal) && !em.Mesh.Maps.ContainsKey("base") && em.Mesh.Maps[slot].ShaderIndex == 0) return true;
-        if (em.Ho != null) return slot == "detail" || slot == "normal" && !em.Ho.Dissolve || slot == "gloss" && em.Ho.Dissolve || slot == "glow" && em.Ho.Glow;
-        return slot is "glow" or "detail" or "dark" or "decal0";
+        var dir = Environment.GetEnvironmentVariable(env);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        using var packs = new PackSet(dir);
+        var spec = new NifSpec(NifEnv.NifXml());
+        bool Has(string f) => f != null && (packs.FindByFileName(Archive, f) != null || packs.FindByFileName(Archive, Path.ChangeExtension(f, ".dds")) != null);
+        var count = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var lines = new List<string>();
+        var subUv = new List<string>();
+        void Add(string k) => count[k] = count.GetValueOrDefault(k) + 1;
+        foreach (var entry in packs.List(Archive).Where(e => e.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e, StringComparer.Ordinal))
+        {
+            EffectScene sc;
+            try { sc = EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, entry))); }
+            catch (Exception) { continue; }
+            foreach (var sys in sc.Systems.Where(s => s.Material?.Mesh != null && new AlignedQuad.TexAnim(s).On))
+            {
+                // a flipbook under a sub-UV atlas would stack: the flip replaces the map, the quad's cell picks the part of it
+                bool flip = sys.Material.Flips.Count > 0;
+                Add(flip ? "system sub-uv with a flip" : "system sub-uv");
+                if (flip) subUv.Add($"{entry} {sys.Material.Mesh.Name} {sys.FramesAcross}x{sys.FramesDown} flips {string.Join(",", sys.Material.Flips.Select(f => f.Slot + (f.Ctl.Active ? "" : " inactive")))}");
+            }
+            foreach (var (kind, em) in sc.Meshes.Select(m => ("mesh", m)).Concat(sc.Systems.Where(s => s.Material?.Mesh != null).Select(s => ("system", s.Material))))
+                foreach (var f in em.Flips)
+                {
+                    var k = (em.Ho != null ? "ho " : "") + kind;
+                    bool off = !f.Ctl.Active;
+                    if (off)
+                    {
+                        Add($"inactive {k} {f.Slot}");
+                        Assert.That(Enumerable.Range(0, 40).All(i => f.Frame(i * 0.37, false) == -1), "an inactive flip never updates");
+                        Assert.That(Enumerable.Range(0, 40).All(i => f.Frame(i * 0.37, true) >= 0), "a started one does");
+                    }
+                    else Assert.That(Enumerable.Range(0, 40).All(i => f.Frame(i * 0.37, false) >= 0 && f.Frame(i * 0.37, false) < f.Sources.Length), "an active flip stays in its sources");
+                    string stat = em.Mesh.Maps.TryGetValue(f.Slot, out var map) ? map.File : null;
+                    if (!Has(stat) && f.Sources.Any(Has))
+                    {
+                        Add($"static missing {k} {f.Slot}");
+                        lines.Add($"{entry} {em.Mesh.Name} {k} {f.Slot} static {stat ?? "(none)"}");
+                    }
+                }
+        }
+        foreach (var (k, v) in count) TestContext.Out.WriteLine($"{env}: {k}: {v}");
+        foreach (var x in lines) TestContext.Out.WriteLine($"{env}: {x}");
+        foreach (var x in subUv) TestContext.Out.WriteLine($"{env}: sub-uv + flip: {x}");
+        // the only systems with both a sub-UV atlas and a flipbook (a detail map's, none on the base map; the same in both data
+        // sets): the quad shader samples every map at the atlas cell's coordinate, as the client's one texture coordinate set
+        Assert.That(subUv, Is.EqualTo(new[]
+        {
+            "item/specialskin/darkfantasy/eff_darkfantasy_walk.nif SuperSpray001 2x2 flips detail",
+            "item/specialskin/darkfantasy/eff_darkfantasy_walk.nif SuperSpray002 2x2 flips detail",
+        }), "systems with a sub-UV atlas and a flipbook");
+        Assert.That(count.GetValueOrDefault("system sub-uv"), Is.GreaterThan(0), "sub-UV systems are counted");
+        // pinned: the inactive flips by kind and map (the restore data has 2 inactive system base flips, the GMS2 data 10)
+        var inactive = new Dictionary<string, int>
+        {
+            ["inactive mesh base"] = 18, ["inactive mesh detail"] = 1, ["inactive mesh glow"] = 8,
+            ["inactive system base"] = env == "MS2_DATA" ? 2 : 10,
+        };
+        Assert.That(count.Where(kv => kv.Key.StartsWith("inactive ", StringComparison.Ordinal)).ToDictionary(kv => kv.Key, kv => kv.Value), Is.EqualTo(inactive), "inactive flips");
+        // pinned: the flips whose static map file is missing while a frame is there (both on a standard mesh's detail map)
+        Assert.That(lines, Is.EqualTo(new[]
+        {
+            "ch/skill/assassin/eff_assassin_grindstar_cast_01_a.nif Editable Mesh mesh detail static 29.dds",
+            "npc/skill/sandstonegiant/eff_sandstonebiggiant_physicaldefenceup_keep.nif Cylinder01 mesh detail static 00.dds",
+        }), "flips with a static map missing");
     }
 }

@@ -55,6 +55,30 @@ public partial class EffectDarkDecalCheck : Node3D
             try { Check(nif); }
             catch (Exception e) { fails.Add($"{nif}: {e.GetType().Name} {e.Message}"); }
         }
+        // The inactive flipbooks of all effects (NiFlipController::Update returns on an inactive controller, FlipAnim.Frame) keep
+        // their static map through 6 s of steps; at least 5 effects with one are found.
+        int inactiveFlips = 0, inactiveMoved = 0, inactiveEffects = 0;
+        foreach (var nif in packs.List(Archive).Where(e => e.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e, StringComparer.Ordinal))
+        {
+            try
+            {
+                EffectScene sc;
+                try { sc = EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, nif))); }
+                catch (Exception) { continue; }
+                if (!sc.Meshes.Any(m => !m.Master && m.Flips.Any(f => !f.Ctl.Active)) && !sc.Systems.Any(d => d.Material?.Flips.Any(f => !f.Ctl.Active) == true)) continue;
+                var fx = new EffectInstance(sc, builder, (float)sc.Duration, 1);
+                AddChild(fx);
+                for (int i = 0; i < 120; i++) fx._Process(0.05);
+                var (n, moved) = fx.InactiveFlips();
+                if (n > 0) inactiveEffects++;
+                inactiveFlips += n; inactiveMoved += moved;
+                if (moved > 0) fails.Add($"{nif}: {moved} inactive flipbooks stepped");
+                fx.QueueFree();
+            }
+            catch (Exception e) { fails.Add($"{nif}: {e.GetType().Name} {e.Message}"); }
+        }
+        GD.Print($"effect dark decal: inactive flipbooks drawn {inactiveFlips} in {inactiveEffects} effects, stepped {inactiveMoved}");
+        if (inactiveEffects < 5) fails.Add($"only {inactiveEffects} effects with an inactive flipbook");
         foreach (var (k, v) in total) GD.Print($"effect dark decal: {k}: blocks {v.want}, drawn {v.got}");
         foreach (var (k, v) in masters) GD.Print($"effect dark decal: {k} (drawn as clones): blocks {v}");
         foreach (var (k, v) in flipTotal) GD.Print($"effect dark decal: flip {k}: on a drawn map {v.want}, routed {v.got}");
@@ -100,8 +124,11 @@ public partial class EffectDarkDecalCheck : Node3D
                 {
                     string k = $"{(em.Ho != null ? "ho " : "")}{kind} {f.Slot}";
                     string file = f.Slot == "base" && baseFile != null ? baseFile : em.Mesh.Maps[f.Slot].File;
-                    if (!FlipDrawn(em, f.Slot)) notDrawn[k] = notDrawn.GetValueOrDefault(k) + 1;
-                    else if (file != null && builder.Texture(file) != null) flipWant[k] = flipWant.GetValueOrDefault(k) + 1;
+                    // a standard block's map whose static file is missing still draws with the flipbook's frames
+                    // (EffectInstance.MapTexture; the census names two detail flipbooks like that)
+                    bool framesLoad = em.Ho == null && kind == "mesh" && f.Slot != "base" && f.Sources.Any(x => x != null && builder.Texture(x) != null);
+                    if (!em.DrawsMap(f.Slot)) notDrawn[k] = notDrawn.GetValueOrDefault(k) + 1;
+                    else if (file != null && builder.Texture(file) != null || framesLoad) flipWant[k] = flipWant.GetValueOrDefault(k) + 1;
                 }
             }
             foreach (var em in sc.Meshes) if (!em.Master) FlipWant(em, "mesh", null);
@@ -173,18 +200,6 @@ public partial class EffectDarkDecalCheck : Node3D
             GD.Print($"effect dark decal: {nif} ({what}): 50 steps allocated {bytes} B");
             if (bytes != 0) fails.Add($"{nif} ({what}): 50 steps allocated {bytes} B");
         }
-    }
-
-    /// <summary>The effect shaders draw the map key (EffectInstance.FlipParam, given its texture): the base, glow, detail,
-    /// dark and decal maps of the standard mesh and quad shaders; an _HO technique's base, detail, normal (not the dissolve
-    /// form), gloss (the dissolve form) and glow (the glow form).</summary>
-    static bool FlipDrawn(EffectMesh em, string slot)
-    {
-        var maps = em.Mesh.Maps;
-        bool isBase = slot == "base" || !maps.ContainsKey("base") && slot.StartsWith("shader", StringComparison.Ordinal) && maps[slot].ShaderIndex == 0;
-        if (isBase) return true;
-        if (em.Ho != null) return slot == "detail" || slot == "normal" && !em.Ho.Dissolve || slot == "gloss" && em.Ho.Dissolve || slot == "glow" && em.Ho.Glow;
-        return slot is "glow" or "detail" or "dark" or "decal0";
     }
 
     static bool On(ShaderMaterial mat, StringName p)

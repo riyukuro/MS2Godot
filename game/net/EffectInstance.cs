@@ -962,24 +962,24 @@ void fragment() {
             mat.SetShaderParameter(FxParam.HasTex, ms.Base != null);
             if (DestOne(m.AlphaFlags)) mat.SetShaderParameter(FxParam.HeightFog, false);
             if (ms.Base != null) mat.SetShaderParameter(FxParam.Tex, ms.Base);
-            if (m.Textures.TryGetValue("glow", out var gn) && mb.Texture(gn) is { } gt)
+            if (MapTexture(em, "glow") is { } gt)
             {
                 mat.SetShaderParameter(FxParam.HasGlow, true); mat.SetShaderParameter(FxParam.GlowTex, gt);
                 ms.GlowMap = m.Maps.GetValueOrDefault("glow");
             }
-            if (m.Textures.TryGetValue("detail", out var dn) && mb.Texture(dn) is { } dt)
+            if (MapTexture(em, "detail") is { } dt)
             {
                 mat.SetShaderParameter(FxParam.HasDetail, true); mat.SetShaderParameter(FxParam.DetailTex, dt);
                 if (em.DetailOpacity) mat.SetShaderParameter(FxParam.DetailOpacity, true);
                 ms.DetailMap = m.Maps.GetValueOrDefault("detail");
             }
             // the dark and the first decal map (MeshCode's texture colour, in the client's order)
-            if (m.Textures.TryGetValue("dark", out var dkn) && mb.Texture(dkn) is { } dkt)
+            if (MapTexture(em, "dark") is { } dkt)
             {
                 mat.SetShaderParameter(FxParam.HasDark, true); mat.SetShaderParameter(FxParam.DarkTex, dkt);
                 ms.DarkMap = m.Maps.GetValueOrDefault("dark");
             }
-            if (m.Textures.TryGetValue("decal0", out var dcn) && mb.Texture(dcn) is { } dct)
+            if (MapTexture(em, "decal0") is { } dct)
             {
                 mat.SetShaderParameter(FxParam.HasDecal, true); mat.SetShaderParameter(FxParam.DecalTex, dct);
                 ms.DecalMap = m.Maps.GetValueOrDefault("decal0");
@@ -1026,6 +1026,22 @@ void fragment() {
 
     /// <summary>The mesh has a controller Animate runs (colour, alpha, uv, morph or flipbook).</summary>
     static bool MeshAnimated(EffectMesh d) => d.Colors.Count > 0 || d.Alpha != null || d.Uv.Count > 0 || d.Morph != null || d.Flips.Count > 0;
+
+    /// <summary>The texture a standard block's map starts with: its static file, or when that file is not in the data and a
+    /// flipbook runs on the map, the flipbook's first frame that loads. The map still draws then: the flip sets its frame on
+    /// any map the property has (NiFlipController::UpdateValue, NiFlipController.cpp:181-204), whether or not the static
+    /// texture loaded; null for a map the block lacks or none of whose textures load.</summary>
+    Texture2D MapTexture(EffectMesh em, string slot)
+    {
+        var m = em.Mesh;
+        if (m.Textures.TryGetValue(slot, out var file) && mb.Texture(file) is { } st) return st;
+        if (!m.Maps.ContainsKey(slot)) return null;
+        foreach (var f in em.Flips)
+            if (f.Slot == slot)
+                foreach (var src in f.Sources)
+                    if (src != null && mb.Texture(src) is { } ft) return ft;
+        return null;
+    }
 
     /// <summary>The flipbooks of a built mesh state, each on the map its "Texture Slot" names (FlipAnim.Slot): the frame
     /// replaces that map's texture (NiFlipController::UpdateValue, NiFlipController.cpp:167-210), so it goes to that map's
@@ -1077,17 +1093,14 @@ void fragment() {
         };
     }
 
-    /// <summary>The flipbooks' frames at effect time t: the curve's value cut to a frame index, held at the first and last
-    /// source; a frame is set only when it changed.</summary>
-    static void StepFlips(MeshState ms, float t)
+    /// <summary>The flipbooks' frames at effect time t (FlipAnim.Frame: the curve's value cut to a frame index, held at the
+    /// first and last source; an inactive controller does not update unless started); a frame is set only when it changed.</summary>
+    static void StepFlips(MeshState ms, float t, bool started)
     {
         foreach (var f in ms.Flips)
         {
-            var d = f.Def;
-            double lt = d.Ctl.Local(t);
-            int idx = d.Curve != null ? (int)Math.Floor(d.Curve(lt) + 0.001)
-                                      : (int)Math.Floor((lt - d.Ctl.Start) / Math.Max(d.Ctl.Stop - d.Ctl.Start, 1e-6) * f.T.Length);
-            idx = Math.Clamp(idx, 0, f.T.Length - 1);
+            int idx = f.Def.Frame(t, started);
+            if (idx < 0) continue;
             var tex = f.T[idx];
             if (tex == null || tex == f.Last) continue;
             f.Last = tex;
@@ -1116,6 +1129,26 @@ void fragment() {
             if (ps.Shading.Def.Uv.Exists(op => UvDrawn(ps.Shading, op.Slot))) uv++;
         }
         return (res, uv);
+    }
+
+    /// <summary>For checks: the drawn flipbooks whose controller is inactive (they keep the static map: FlipAnim.Frame), and how
+    /// many of those a step has set a frame on (none should have).</summary>
+    public (int Inactive, int Moved) InactiveFlips()
+    {
+        int n = 0, moved = 0;
+        void Count(MeshState ms)
+        {
+            if (ms.Flips == null) return;
+            foreach (var f in ms.Flips)
+            {
+                if (f.Def.Ctl.Active) continue;
+                n++;
+                if (f.Last != (f.Param == FxParam.Tex ? ms.Base : null)) moved++;
+            }
+        }
+        foreach (var ms in meshes) Count(ms);
+        foreach (var ps in systems) if (ps.Shading != null) Count(ps.Shading);
+        return (n, moved);
     }
 
     static bool UvDrawn(MeshState ms, string slot) => slot == ms.BaseKey ? ms.BaseMap != null : slot switch
@@ -1538,7 +1571,7 @@ void fragment() {
                     if (sm.Def.Alpha != null) { float a = (float)sm.Def.Opacity(t); if (a != sm.LastAlpha) sm.Mat.SetShaderParameter(FxParam.Alpha, sm.LastAlpha = a); }
                 }
                 if (sm.Def.Uv.Count > 0) AnimateUv(sm, t, false);
-                if (sm.Flips != null) StepFlips(sm, t);
+                if (sm.Flips != null) StepFlips(sm, t, false);
             }
             // NiPSResetOnLoopCtlr::Update (NiPSResetOnLoopCtlr.cpp:29-50): when its scaled time goes back (the loop wrapped)
             // the system is reset before it updates: no particle is left (ResetParticleSystem, NiPSParticleSystem.cpp:
@@ -1610,7 +1643,7 @@ void fragment() {
         }
         if (d.Uv.Count > 0) AnimateUv(ms, t, started);
         if (ms.Morph != null) SetMorphWeights(ms, t, false);
-        if (ms.Flips != null) StepFlips(ms, t);
+        if (ms.Flips != null) StepFlips(ms, t, started);
     }
 
     // the MS2_PERF_FX probe's segment counters (a measuring tool, printed by Probe; untouched when the probe is off):
@@ -1628,7 +1661,7 @@ void fragment() {
     // Only Active controllers run (NiTimeController::Update skips inactive ones, and CNifEffect never calls
     // StartAnimations). STILL-OPEN: FUN_141545250 (nifanimationcontroller.cpp:175-190) calls NiTimeController::
     // StartAnimations on an entity's scene graph, which activates controllers the file leaves inactive; a field-entity
-    // effect started that way would run them. The alpha, colour and flip controllers here do not check Active yet.
+    // effect started that way would run them. The alpha and colour controllers here do not check Active yet (the flipbooks do: FlipAnim.Frame).
     // A clone of a master particle runs them all: InitializeParticle starts the clone's controllers
     // (NiTimeController::StartAnimations(clone, 0), NiPSMeshParticleSystem.cpp:268), and starting one sets it active.
     static readonly TexTransform NoTransform = TexTransform.ControllerDefault();
