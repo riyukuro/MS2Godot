@@ -21,14 +21,16 @@ public static class PlayerLook
 
     /// <summary>
     /// The model in the live (or chosen, or starter) look. <paramref name="dress"/> changes the items the model is dressed in: the gacha
-    /// shop's avatar puts its preview items over the player's own (null: the look as it is).
+    /// shop's avatar puts its preview items over the player's own (null: the look as it is). <paramref name="other"/> is another
+    /// character's look (the dungeon closing photo's copies of the party): its gender, items and skin instead of the own look, with
+    /// none of the command line's or the flow's overrides.
     /// </summary>
     public static (Node3D visual, AnimationPlayer anim, ModelData body, string bodyDir) Build(ModelBuilder builder, PackSet packs,
-        Func<IReadOnlyList<EquipItem>, IReadOnlyList<EquipItem>> dress = null)
+        Func<IReadOnlyList<EquipItem>, IReadOnlyList<EquipItem>> dress = null, CharacterLook other = null)
     {
         int gender = 1, job = 10, skinRow = 0;
         var rows = new Dictionary<string, int>();
-        var args = OS.GetCmdlineUserArgs();
+        var args = other != null ? Array.Empty<string>() : OS.GetCmdlineUserArgs();
         for (int i = 0; i + 1 < args.Length; i++)
         {
             if (args[i] == "--gender") gender = args[i + 1].StartsWith("m", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
@@ -37,7 +39,8 @@ public static class PlayerLook
             if (args[i] == "--hair-color" && int.TryParse(args[i + 1], out int h)) rows["HR"] = h;
             if (args[i] == "--eye-color" && int.TryParse(args[i + 1], out int e)) rows["FA"] = e;
         }
-        Flow.Session.ApplyLook(ref gender, ref job);        // the game flow's chosen character
+        if (other != null) { gender = other.Gender; job = other.Job; }
+        else Flow.Session.ApplyLook(ref gender, ref job);   // the game flow's chosen character
         string dir = gender == 0 ? "male" : "female";
         ModelData md; Node3D visual; AnimationPlayer anim;
         try
@@ -53,9 +56,9 @@ public static class PlayerLook
             try
             {
                 var palettes = new ColorPalettes(packs);
-                var live = Live();
+                var live = other != null ? (other.Items, (SkinColor?)other.Skin) : Live();
                 var (items, skin) = live ?? StarterLook.Build(packs, palettes, gender, job, rows, skinRow);
-                if (!LiveSession.Active)
+                if (other == null && !LiveSession.Active)
                 {
                     // the offline character's worn items, which the equipment window shows too (HudScene.OfflineMe)
                     for (int i = 0; i < items.Count; i++) if (items[i].Uid == 0) items[i].Uid = 2001 + i;

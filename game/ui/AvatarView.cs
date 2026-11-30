@@ -44,6 +44,7 @@ public sealed partial class AvatarView : Node
     string nifXml;
     object dressedWith;
     Ms2.Net.Packets.MyCharacter me;
+    Ms2Godot.Net.CharacterLook otherLook;
     AnimationPlayer anim;
     ModelBuilder builder;
     ModelData md;
@@ -80,19 +81,20 @@ public sealed partial class AvatarView : Node
     /// <param name="minDistance">The farthest the camera zooms out (the character window's 300; the shop preview's 1000).</param>
     /// <param name="dress">Changes the items the model is dressed in (the shop preview's items over the player's own); null: as they are.</param>
     /// <param name="stepsDone">The zoom steps the camera starts out from the eye (m_nStepsDone; the skill preview's 2).</param>
+    /// <param name="other">Another character's look (the closing photo's copy of a party member): it is built from that and does not follow the own look's changes.</param>
     public static AvatarView Create(PackSet packs, string nifXml, Vector2I size, AvatarControl control,
         float minDistance = MinDistance, Func<IReadOnlyList<Ms2.Net.Packets.EquipItem>, IReadOnlyList<Ms2.Net.Packets.EquipItem>> dress = null,
-        int stepsDone = 0)
+        int stepsDone = 0, Ms2Godot.Net.CharacterLook other = null)
     {
         if (string.IsNullOrEmpty(nifXml) || control == null) return null;
-        var av = new AvatarView { Name = "AvatarView", control = control, packs = packs, nifXml = nifXml, dress = dress, minDistance = minDistance,
+        var av = new AvatarView { Name = "AvatarView", control = control, packs = packs, nifXml = nifXml, dress = dress, minDistance = minDistance, otherLook = other,
             zoom = new AvatarZoom(EyeDistance, minDistance, MaxDistance, ZoomSpeed, ZoomSteps, stepsDone) };
         av.dressedWith = av.Worn();
         if (!av.BuildModel(packs, nifXml, size)) { av.QueueFree(); return null; }
         control.Turned += av.Turn;
         control.Zoom += av.StartZoom;
         control.CameraReset += av.ResetZoom;
-        if (Ms2Godot.Net.LiveSession.Active && Ms2Godot.Net.LiveSession.Instance.Me is { } me)
+        if (other == null && Ms2Godot.Net.LiveSession.Active && Ms2Godot.Net.LiveSession.Instance.Me is { } me)
         {
             av.me = me;
             me.Changed += av.Redress;
@@ -131,7 +133,7 @@ public sealed partial class AvatarView : Node
     void Dress(PackSet packs, string nifXml)
     {
         builder = ModelBuilder.Ui(packs, nifXml);
-        (var visual, anim, md, bodyDir) = Look.PlayerLook.Build(builder, packs, dress);
+        (var visual, anim, md, bodyDir) = Look.PlayerLook.Build(builder, packs, dress, otherLook);
         copy = visual;
         emotion = null; anims = null; face = null; playing = null;
         view.AddChild(copy);
@@ -141,7 +143,7 @@ public sealed partial class AvatarView : Node
     }
 
     /// <summary>The live equip lists the model was dressed from (replaced, not edited, on a put-on / put-off).</summary>
-    object Worn() => Ms2Godot.Net.LiveSession.Active && Ms2Godot.Net.LiveSession.Instance.Me is { } m ? (m.Equips, m.Outfit2) : null;
+    object Worn() => otherLook != null ? otherLook.Items : Ms2Godot.Net.LiveSession.Active && Ms2Godot.Net.LiveSession.Instance.Me is { } m ? (m.Equips, m.Outfit2) : null;
 
     /// <summary>The worn items changed (the shop preview's list): the model is built again once, on the main thread, keeping the turn and
     /// the zoom. Nothing is polled; an idle view costs no allocation. A burst of changes (a try-on and a MyCharacter change in one frame)

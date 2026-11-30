@@ -34,6 +34,8 @@ public sealed partial class RemoteLayer : Node3D
         public EquipApplier.WeaponRig Weapons;
         public PcHpBar Bar;
         public byte Gender;
+        /// <summary>FieldAddUser's skin colour (the user block's), which the model was built with.</summary>
+        public Ms2.Net.Packets.SkinColor Skin;
         /// <summary>PC's invincible time (m_n1054/m_n1058/m_n105c, the effect m_n1060), from OnRevival.</summary>
         public readonly RemoteInvincible Invincible = new();
         /// <summary>The actor's cast record and skill state (RemoteLayer.Casts.cs), and the seconds its motion still plays.</summary>
@@ -455,6 +457,16 @@ public sealed partial class RemoteLayer : Node3D
     public IEnumerable<Pc> Pcs => users.Values.Select(r => new Pc(r.ObjectId, r.CharacterId, r.Name ?? "", r.Picture, r.Root, r.Anchor, r.Gems,
         r.PremiumTime, r.PcBangGrade, r.WeddingState));
 
+    /// <summary>The look of the other player of that character id now on the field (the worn items the layer shows), or null: the
+    /// dungeon closing photo's copy of it (PCs found by WorldService::FUN_141bd1530, uidungeonclosingphotodialog.cpp:419).</summary>
+    public CharacterLook LookOfCharacter(long characterId)
+    {
+        foreach (var r in users.Values)
+            if (r.CharacterId == characterId)
+                return new CharacterLook(r.CharacterId, r.Name ?? "", r.Gender, r.Job, LookOf(r).ToList(), r.Skin);
+        return null;
+    }
+
     readonly NxController.FaceGrids faceGrids;   // the field's, shared with the player's controller
 
     /// <summary>The npc layer's talk test (UITalkManager::GetTalking) and the local player's client position, for the talk look.</summary>
@@ -868,7 +880,7 @@ public sealed partial class RemoteLayer : Node3D
         tags.AddPc(root, visual.GetNodeOrNull<Node3D>("Model"), md.RootName, u, false);
         var r = new Remote { Pc = pc, Root = root, Visual = visual, Name = u.User.Name, Motto = u.User.Motto };
         r.ObjectId = u.ObjectId; r.CharacterId = u.User.CharacterId; r.GuildName = u.User.GuildName ?? ""; r.Picture = u.User.Picture ?? ""; r.Gems = u.Badges; r.Equips = u.Equips; r.Outfit2 = u.Outfit2; r.CodiStart = u.SkinTabStart; r.CodiEnd = u.SkinTabEnd;
-        r.Gender = u.User.Gender;
+        r.Gender = u.User.Gender; r.Skin = u.User.Skin;
         r.PremiumTime = u.PremiumTime; r.WeddingState = u.WeddingState; r.PcBangGrade = u.User.PcBangGrade; r.Level = u.User.Level; r.Job = u.User.Job;
         r.AdventureLevel = u.User.PrestigeLevel;
         r.Pvp = new Ms2.Ui.Skills.PvpInfo(u.PvpPoint, u.PvpTeam, u.PvpMode);

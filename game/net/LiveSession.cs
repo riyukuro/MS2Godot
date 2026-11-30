@@ -783,6 +783,15 @@ public partial class LiveSession : Node
     public IReadOnlyList<EquipItem> OwnLook() => Me?.Equips == null ? null
         : WornEquips.Look(Me.Equips, Me.Outfit2, WornEquips.OutfitShown(CodiFeature(), Me.CodiStart, Me.CodiEnd, ServerTime)).ToList();
 
+    /// <summary>A character on the field now: the own one (MyCharacter's user block and look) or another player's (the layer's record);
+    /// null when it is not here. WorldService::FUN_141bd1530's answer, for the dungeon closing photo's copies.</summary>
+    public CharacterLook LookOfCharacter(long characterId)
+    {
+        if (Me?.User is { } u && u.CharacterId == characterId && OwnLook() is { } worn)
+            return new CharacterLook(characterId, u.Name ?? "", u.Gender, u.Job, worn, u.Skin);
+        return remote?.LookOfCharacter(characterId);
+    }
+
     /// <summary>The own body follows a change of its worn items (<see cref="Look.PlayerLook.Redress"/>): MyPC::vfunc_127 /
     /// vfunc_128 (mypc.cpp:4892-4915) for a put-on or put-off, the worn item's model update for an ItemUpdate read again.</summary>
     void RedressOwn(EquipSlot? force = null)
