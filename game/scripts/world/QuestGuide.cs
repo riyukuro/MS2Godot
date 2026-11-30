@@ -102,7 +102,10 @@ public partial class QuestGuide : Node3D
         {
             beam.Visible = true;
             beam.GlobalPosition = player.GlobalPosition;
-            beam.Rotation = new Vector3(0, Mathf.DegToRad((float)Last.BeamYawDeg - 90), 0);     // the client's yaw about MS2 Z (= Godot Y); the effect's arrow lies 90 degrees off the model axis (checked on screen)
+            // CQuestNavigator::FUN_140c99ee0 (questnavigator.cpp:234): EulerToMatrix (0x140b86230) of the trace's angles is the
+            // beam root's whole rotation, a counter-clockwise turn about MS2 Z (= Godot Y) by the yaw; the nif's arrow head lies
+            // on its +Y, so it points at the target with no further offset
+            beam.Rotation = new Vector3(0, Mathf.DegToRad((float)Last.BeamYawDeg), 0);
         }
     }
 }

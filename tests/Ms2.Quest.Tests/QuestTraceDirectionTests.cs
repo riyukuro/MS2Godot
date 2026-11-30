@@ -46,4 +46,22 @@ public class QuestTraceDirectionTests
         Assert.That(ArrowRotation(Math.Sqrt(0.5), Math.Sqrt(0.5), 45), Is.EqualTo(0).Within(1e-6));      // ahead (up)
         Assert.That(ArrowRotation(-Math.Sqrt(0.5), -Math.Sqrt(0.5), 45), Is.EqualTo(180).Within(1e-6));  // behind (down)
     }
+
+    /// <summary>The 3D beam: CQuestNavigator::FUN_140c99ee0 (questnavigator.cpp:234) sets the root of Eff_Quest_Navigation.nif to
+    /// EulerToMatrix (0x140b86230) of the trace's angles, i.e. MakeZRotation(-yaw) applied to column vectors, a counter-clockwise
+    /// turn by the yaw. The nif's arrow head (Pyramid01) lies on its +Y, so +Y turned by the yaw points at the target.</summary>
+    [Test]
+    public void BeamArrowHeadPointsAtTheTargetInEveryCompassDirection()
+    {
+        foreach (var (name, dx, dy) in Compass)
+        {
+            double a = -QuestTrace.BeamYaw((0, 0, 0), (dx * 10, dy * 10, 0)) * Math.PI / 180;
+            double s = Math.Sin(a), c = Math.Cos(a);
+            // MakeZRotation(a): rows (c, s, 0), (-s, c, 0), (0, 0, 1); times the column (0, 1, 0)
+            double hx = s, hy = c;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            Assert.That(hx, Is.EqualTo(dx / len).Within(1e-9), $"{name}: arrow head x");
+            Assert.That(hy, Is.EqualTo(dy / len).Within(1e-9), $"{name}: arrow head y");
+        }
+    }
 }
