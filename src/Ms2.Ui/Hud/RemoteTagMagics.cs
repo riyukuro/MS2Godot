@@ -23,14 +23,32 @@ public sealed class RemoteTagMagics
     {
         public long Uid;
         public int Motion;
-        public readonly Dictionary<int, int> Ticks = new();
-        public readonly List<(int Attack, OwnTagMagics.Magic Model)> Models = new();
+        public readonly Dictionary<int, int> Ticks = new(4);
+        public readonly List<(int Attack, OwnTagMagics.Magic Model)> Models = new(4);
     }
 
+    // Spare: a record neither the current one nor the state's, taken again by the next cast (its lists keep their storage),
+    // so a cast's attack ticks and waiting models allocate nothing past an owner's first two casts
     sealed class Owner
     {
         public readonly OwnTagMagics Magics = new();
-        public Record Current, State;
+        public Record Current, State, Spare;
+    }
+
+    static Record Take(Owner o, long uid, int motion)
+    {
+        var r = o.Spare ?? new Record();
+        o.Spare = null;
+        r.Uid = uid;
+        r.Motion = motion;
+        r.Ticks.Clear();
+        r.Models.Clear();
+        return r;
+    }
+
+    static void Release(Owner o, Record r)
+    {
+        if (r != null && r != o.Current && r != o.State) o.Spare = r;
     }
 
     readonly Dictionary<int, Owner> owners = new();
@@ -136,7 +154,9 @@ public sealed class RemoteTagMagics
     {
         var o = Get(ownerId);
         if (o.Current != null && o.Current.Uid == uid && o.Current.Motion == motion) return false;
-        o.Current = new Record { Uid = uid, Motion = motion };
+        var old = o.Current;
+        o.Current = Take(o, uid, motion);
+        Release(o, old);
         return true;
     }
 
@@ -144,7 +164,9 @@ public sealed class RemoteTagMagics
     public void SkillEntered(int ownerId)
     {
         var o = Get(ownerId);
+        var old = o.State;
         o.State = o.Current;
+        Release(o, old);
     }
 
     /// <summary>
@@ -160,7 +182,9 @@ public sealed class RemoteTagMagics
         MagicRayCast rayCast, ReadOnlySpan<HitCandidate> objects)
     {
         if (d.Mode != 0 || d.Projectiles == null || skill == null || attack == null) return 0;
-        var o = Get(d.OwnerId);
+        // an owner without a record keeps no entry for a packet that makes nothing
+        if (!owners.TryGetValue(d.OwnerId, out var o) && !d.FromServer) return 0;
+        o ??= Get(d.OwnerId);
         var cast = o.Current != null && o.Current.Uid == d.CastUid && o.Current.Motion == d.Motion ? o.Current : null;
         if (cast == null && !d.FromServer) return 0;
         var start = new Vector3(d.Position.X, d.Position.Y, d.Position.Z);

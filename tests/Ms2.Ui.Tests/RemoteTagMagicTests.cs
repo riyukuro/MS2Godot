@@ -155,4 +155,38 @@ public class RemoteTagMagicTests
         Assert.That(r.Count(OwnerId), Is.EqualTo(0), "the root ended");
         Assert.That(link.Waiting, Is.True, "the root's end started the dropped link");
     }
+
+    [Test]
+    public void AnOwnersLaterCastsTakeTheirAttackTicksWithoutAllocating()
+    {
+        // a record neither current nor the state's is taken again by the next cast: the attack ticks of a cast past the
+        // owner's first two allocate nothing (the magic tick fires them)
+        var r = new RemoteTagMagics();
+        for (int c = 0; c < 3; c++)
+        {
+            r.BeginCast(OwnerId, Uid + c, 0);
+            r.SkillEntered(OwnerId);
+            r.AttackFired(OwnerId, 0, T);
+            r.AttackFired(OwnerId, 1, T);
+            r.SkillExited(OwnerId, T);
+        }
+        r.BeginCast(OwnerId, Uid + 9, 0);
+        r.SkillEntered(OwnerId);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        r.AttackFired(OwnerId, 0, T + 10);
+        r.AttackFired(OwnerId, 1, T + 10);
+        r.SkillExited(OwnerId, T + 10);
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void APacketThatMakesNothingKeepsNoOwner()
+    {
+        var (skill, attack) = Bow();
+        var r = new RemoteTagMagics();
+        Assert.That(r.OnDamage(Damage(false), skill, attack, Paths(), T, null, Objects), Is.EqualTo(0));
+        var owners = new List<int>();
+        r.Owners(owners);
+        Assert.That(owners, Is.Empty, "an owner without a record and no bServer packet");
+    }
 }
