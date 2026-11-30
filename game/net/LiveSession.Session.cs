@@ -14,7 +14,7 @@ namespace Ms2Godot.Net;
 /// these packets on the login connection (LoginClient reads none of them). The idle timer (<see cref="IdleTimer"/>) is ported
 /// with its four callers; STILL-OPEN there: the Attendance packet WorldService::OnGameStart sends before ResetIdleTimer
 /// (worldservice_1.cpp:5776-5779), the start's skip while the sub scene is 0x620001b (:823), and the other Unk_PCMove::IsActionKeyDown users
-/// (the get key 0x493e3 mypc.cpp:4740, the ride attack 0x49401 ridee.cpp:719, the camera wheel 300008/300009 rpgcameramode.cpp:145-147).
+/// (the get key 0x493e3 mypc.cpp:4740, the ride attack 0x49401 ridee.cpp:719, the zoom actions 300008/300009 of the console and RPG camera modes, consolecameramode.cpp:142 and rpgcameramode.cpp:145-147; the target and home modes' are polled by HudScene.TickCameraZoomKeys).
 /// </summary>
 public partial class LiveSession
 {

@@ -48,7 +48,7 @@ public static class MoveInput
     /// A move direction while the app has the focus (g_bAppActive) is a move action key down: Unk_PCMove::IsActionKeyDown (@0x141682fe0,
     /// unit_141682f80.cpp:233-255) calls WorldService::ResetIdleTimer when CKeyTable says the key is down, after the guide's holds
     /// (FUN_1416840c0) and the input block (FUN_141683ef0) let it through; GetMoveDirection (@0x141683290, :313-338) asks for the eight move actions
-    /// 0x30d41-0x30d48. The jump key is not read through it. STILL-OPEN: the other users of IsActionKeyDown (0x493e3, 0x49401, the camera wheel).
+    /// 0x30d41-0x30d48. The jump key is not read through it. The other users of IsActionKeyDown: the get key (0x493e3) and the attack key (0x49401) are held state in the HUD (TrackPickupKey), the camera zoom actions (300008, 300009) are polled each frame (HudScene.TickCameraZoomKeys). STILL-OPEN: the console and RPG camera modes' zoom reads (consolecameramode.cpp:142, rpgcameramode.cpp:145), whose camera modes are not ported.
     /// </summary>
     public static State Read()
     {
