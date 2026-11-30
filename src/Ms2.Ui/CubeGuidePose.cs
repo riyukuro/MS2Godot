@@ -23,6 +23,8 @@ public struct CubeGuidePose
         Place = 2,
         /// <summary>Shown or hidden.</summary>
         Shown = 4,
+        /// <summary>The slide to a new cell moved the model (<see cref="At"/>) this frame.</summary>
+        Slide = 8,
     }
 
     /// <summary>The look shown; <see cref="CubeGuideAsset.None"/> while there is no guide.</summary>
@@ -33,6 +35,37 @@ public struct CubeGuidePose
     public float Yaw;
     /// <summary>Whether the model is shown.</summary>
     public bool Shown;
+    /// <summary>The model's translation now (MS2 units): <see cref="Cell"/>, or on the way there during the slide.</summary>
+    public Vector3 At;
+    Vector3 slideFrom;
+    long slideStart;
+    bool sliding;
+
+    /// <summary>
+    /// <see cref="Follow(CubeCraftState.Craft)"/> plus the slide (Update, cubecraft_2.cpp:1574-1618): a new guide (no look
+    /// before) stands on its cell at once (CreateGuide's FUN_1410aa6f0 then UpdateGuidePositions, :463, :567-580); a cell
+    /// change of a guide already drawn starts the 200 ms slide from where the model is (m_ptLast = vfunc_3,
+    /// m_tSlide.Start(200), :1576-1580) and each later call moves <see cref="At"/> along it (<see cref="CubeGuide.Slide"/>)
+    /// with <see cref="Change.Slide"/>, the guide shown or not. <paramref name="nowMs"/> is a millisecond clock. It
+    /// allocates nothing.
+    /// </summary>
+    public Change Follow(CubeCraftState.Craft craft, long nowMs)
+    {
+        var oldLook = Look;
+        var oldCell = Cell;
+        var change = Follow(craft);
+        if (Look == CubeGuideAsset.None) { sliding = false; return change; }
+        if (oldLook == CubeGuideAsset.None) { At = Cell; sliding = false; }
+        else if (Cell != oldCell) { slideFrom = At; slideStart = nowMs; sliding = true; }
+        if (sliding)
+        {
+            long ms = nowMs - slideStart;
+            At = CubeGuide.Slide(slideFrom, Cell, ms);
+            if (ms >= CubeGuide.SlideMs) sliding = false;
+            change |= Change.Slide;
+        }
+        return change;
+    }
 
     /// <summary>Takes the craft's guide state (null: no craft) and says what changed. It allocates nothing.</summary>
     public Change Follow(CubeCraftState.Craft craft)

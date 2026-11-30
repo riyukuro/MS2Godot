@@ -220,8 +220,9 @@ public sealed class CubeCraftState
     /// <summary>Unk_PCCubeCraft::CreateGuide (@0x1410a92c0, cubecraft_2.cpp:421-464): the old guide goes; only for the local
     /// owner, a guide in craft modes 0 and 2 with the build look (common resource cubeMarkEnable, +0x1e8) when m_nCheck is
     /// nonzero, else the move look (cubeMarkDisable, +0x1f0); in craft mode 1 the inventory look (cubeMarkEmpty, +0x1f8);
-    /// no guide in another mode. The guide then takes the yaw FUN_1410aa6f0 gives it (:463).
-    /// STILL-OPEN: m_spItem-&gt;Clear() in craft mode 1 (:439).</summary>
+    /// no guide in another mode. The guide then takes the yaw FUN_1410aa6f0 gives it (:463), which also shows it again
+    /// (SetGuideVisible(true) on both of its paths, :883-916), so a rebuilt guide is drawn even after a placement hid it.
+    /// STILL-OPEN: m_spItem-&gt;Clear() in craft mode 1 (:439); the shift key that keeps it hidden (FUN_1410af770).</summary>
     void CreateGuide(Craft c)
     {
         var o = Owner;
@@ -236,6 +237,7 @@ public sealed class CubeCraftState
         if (!c.HasGuide) return;
         c.GuideBuilds++;
         c.GuideYaw = GuideYawOf(o.TargetYaw);
+        c.SetGuideVisible(true);    // FUN_1410aa6f0 (:463) shows it whether or not a cube is in the cell (:883-916)
     }
 
     /// <summary>Unk_PCCubeCraft::FUN_1410ae380 (@0x1410ae380, cubecraft_2.cpp:1336-1404) on the craft's cell:

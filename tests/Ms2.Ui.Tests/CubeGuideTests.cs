@@ -8,7 +8,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>
 /// The placement guide of a carried liftable (Unk_PCCubeCraft m_spGuide, a CNifCubeGuide: CreateGuide cubecraft_2.cpp:419-464,
 /// SetGuideVisible :658-665, Update :1527-1640, FUN_1410aa6f0 :868-940, the slide's Unk_EaseOut fishingmanager.cpp:312-320;
-/// GitHub issue #70): its asset, when it is drawn, the cell it takes, the slide to a new cell, and the three assets in the data.
+/// GitHub issue #70): when it is drawn, the cell it takes, the slide to a new cell, and the three assets in the data.
 /// </summary>
 public class CubeGuideTests
 {
@@ -38,16 +38,12 @@ public class CubeGuideTests
         return c;
     }
 
-    [TestCase(0, true, "cubeMarkEnable")]
-    [TestCase(0, false, "cubeMarkDisable")]
-    [TestCase(2, true, "cubeMarkEnable")]
-    [TestCase(2, false, "cubeMarkDisable")]
-    [TestCase(1, true, "cubeMarkEmpty")]
-    [TestCase(1, false, "cubeMarkEmpty")]
-    [TestCase(3, true, null)]
-    public void TheAssetFollowsTheCraftModeAndTheCheck(int craftMode, bool check, string key)
+    /// <summary>What the drawn guide (world/CubeGuideMark through <see cref="CubeGuidePose"/>) shows for a craft.</summary>
+    static bool Drawn(CubeCraftState.Craft craft)
     {
-        Assert.That(CubeGuide.AssetKey(craftMode, check), Is.EqualTo(key));
+        var pose = new CubeGuidePose();
+        pose.Follow(craft, 0);
+        return pose.Shown;
     }
 
     [Test]
@@ -55,12 +51,11 @@ public class CubeGuideTests
     {
         var o = new Owner { Point = new Vector3(10f, 10f, 160f), RotZ = 90f, TargetYaw = 95f };
         var lift = Carry(o);
-        Assert.That(CubeGuide.Draws(lift.Active(dead: false)), Is.True);
-        Assert.That(CubeGuide.Draws(lift.Active(dead: true)), Is.False, "a dead pc has no craft");
-        Assert.That(CubeGuide.Draws(null), Is.False);
-        Assert.That(CubeGuide.Draws(Carry(new Owner { IsLocal = false }).Active(false)), Is.False, "another pc's craft has no guide");
-        Assert.That(CubeGuide.Draws(Carry(o, craftMode: 0).Active(false)), Is.False, "craft mode 0 has no lift");
-        Assert.That(CubeGuide.Draws(Carry(o, craftMode: 3).Active(false)), Is.False, "craft mode 3 has no guide");
+        Assert.That(Drawn(lift.Active(dead: false)), Is.True);
+        Assert.That(Drawn(lift.Active(dead: true)), Is.False, "a dead pc has no craft");
+        Assert.That(Drawn(null), Is.False);
+        Assert.That(Drawn(Carry(new Owner { IsLocal = false }).Active(false)), Is.False, "another pc's craft has no guide");
+        Assert.That(Drawn(Carry(o, craftMode: 3).Active(false)), Is.False, "craft mode 3 has no guide");
     }
 
     [Test]
@@ -69,15 +64,15 @@ public class CubeGuideTests
         var o = new Owner { Point = new Vector3(10f, 10f, 160f), RotZ = 90f, TargetYaw = 95f };
         var c = Carry(o);
         c.Update();
-        Assert.That(CubeGuide.Draws(c.Current), Is.True);
+        Assert.That(Drawn(c.Current), Is.True);
         o.StateId = 0x10;
         c.Update();
-        Assert.That(CubeGuide.Draws(c.Current), Is.False, "state 0x10 hides it");
+        Assert.That(Drawn(c.Current), Is.False, "state 0x10 hides it");
         c.Update();
-        Assert.That(CubeGuide.Draws(c.Current), Is.False, "and keeps it hidden");
+        Assert.That(Drawn(c.Current), Is.False, "and keeps it hidden");
         o.StateId = 1;
         c.Update();
-        Assert.That(CubeGuide.Draws(c.Current), Is.True, "any other state shows it again");
+        Assert.That(Drawn(c.Current), Is.True, "any other state shows it again");
     }
 
     [Test]
@@ -88,11 +83,11 @@ public class CubeGuideTests
         c.Update();                                   // the first Update takes the free cell of the column (one down)
         c.Current.SetGuideVisible(false);
         c.Update();
-        Assert.That(CubeGuide.Draws(c.Current), Is.False, "the same cell leaves it hidden");
+        Assert.That(Drawn(c.Current), Is.False, "the same cell leaves it hidden");
         o.Point = new Vector3(400f, 10f, 160f);
         c.Update();
         Assert.That(c.Current.Cell, Is.EqualTo(new Vector3(600f, 0f, 0f)));
-        Assert.That(CubeGuide.Draws(c.Current), Is.True);
+        Assert.That(Drawn(c.Current), Is.True);
     }
 
     [Test]
@@ -111,6 +106,80 @@ public class CubeGuideTests
         o.Point = new Vector3(10f, 12f, 160f);
         c.Update();
         Assert.That(c.Current.Cell, Is.EqualTo(new Vector3(150f, 0f, 300f)), "and another: the cell above");
+    }
+
+    /// <summary>Update (cubecraft_2.cpp:1574-1618): a new guide stands on its cell; a cell change slides the drawn model
+    /// from where it is to the new cell in 200 ms with the ease-out, hidden or not; a still guide changes nothing.</summary>
+    [Test]
+    public void TheDrawnGuideSlidesToANewCellIn200Ms()
+    {
+        var o = new Owner { Point = new Vector3(10f, 10f, 160f), RotZ = 90f, TargetYaw = 95f };
+        var c = Carry(o);
+        c.Update();
+        var pose = new CubeGuidePose();
+        var change = pose.Follow(c.Current, 1000);
+        Assert.That(change & CubeGuidePose.Change.Slide, Is.EqualTo(CubeGuidePose.Change.None), "a new guide does not slide");
+        var first = new Vector3(150f, 0f, 0f);
+        Assert.That((pose.Cell, pose.At), Is.EqualTo((first, first)));
+        Assert.That(pose.Follow(c.Current, 1016), Is.EqualTo(CubeGuidePose.Change.None));
+        o.Point = new Vector3(160f, 10f, 160f);   // one cell on in x
+        c.Update();
+        var next = new Vector3(300f, 0f, 0f);
+        Assert.That(c.Current.Cell, Is.EqualTo(next));
+        change = pose.Follow(c.Current, 2000);
+        Assert.That(change, Is.EqualTo(CubeGuidePose.Change.Place | CubeGuidePose.Change.Slide));
+        Assert.That(pose.At, Is.EqualTo(first), "m_ptLast: the slide starts where the model is");
+        pose.Follow(c.Current, 2100);
+        Assert.That(pose.At.X, Is.EqualTo(150f + 150f * 0.8660254f).Within(1e-3f), "half way in time, the ease-out at 0.5");
+        c.Current.SetGuideVisible(false);
+        Assert.That(pose.Follow(c.Current, 2200), Is.EqualTo(CubeGuidePose.Change.Shown | CubeGuidePose.Change.Slide), "it ends hidden too");
+        Assert.That(pose.At, Is.EqualTo(next));
+        Assert.That(pose.Follow(c.Current, 2300), Is.EqualTo(CubeGuidePose.Change.None), "the slide is over");
+        c.Set(0, 0, null, dead: false);
+        pose.Follow(c.Active(false), 3000);
+        c.Set(2, 2, new CubeItemInfo { ItemId = 50100001 }, dead: false);
+        c.Update();
+        change = pose.Follow(c.Current, 3016);
+        Assert.That(change & CubeGuidePose.Change.Slide, Is.EqualTo(CubeGuidePose.Change.None), "the next lift's guide is new: no slide from the last drop");
+        Assert.That(pose.At, Is.EqualTo(c.Current.Cell));
+    }
+
+    /// <summary>CreateGuide ends in FUN_1410aa6f0 (cubecraft_2.cpp:463), which shows the guide on both of its paths
+    /// (:883-916): a guide a placement answer hid is shown again when the craft rebuilds it (SetMode, a new item).</summary>
+    [Test]
+    public void ARebuiltGuideIsShownAgain()
+    {
+        var o = new Owner { Point = new Vector3(10f, 10f, 160f), RotZ = 90f, TargetYaw = 95f };
+        var c = Carry(o);
+        c.Update();
+        c.Current.SetGuideVisible(false);
+        c.SetCraftMode(2);
+        Assert.That(c.Current.GuideVisible, Is.True, "SetMode rebuilds the guide");
+        c.Current.SetGuideVisible(false);
+        c.SetCraftItem(new CubeItemInfo { ItemId = 50100002, InstanceId = 7 });
+        Assert.That(c.Current.GuideVisible, Is.True, "a new item rebuilds it too");
+    }
+
+    [Test]
+    public void FollowingTheGuideAllocatesNothing()
+    {
+        var o = new Owner { Point = new Vector3(10f, 10f, 160f), RotZ = 90f, TargetYaw = 95f };
+        var c = Carry(o);
+        var pose = new CubeGuidePose();
+        long now = 0;
+        void Run()
+        {
+            for (int i = 0; i < 200; i++)
+            {
+                o.Point = new Vector3(10f + (i / 20) * 150f, 10f, 160f);
+                c.Update();
+                pose.Follow(c.Current, now += 16);
+            }
+        }
+        Run();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Run();
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
     }
 
     [TestCase(-1f, 0f)]
@@ -155,8 +224,9 @@ public class CubeGuideTests
     {
         var packs = TestData.Packs(RcGap.Data(variable));
         var tables = GameTables.Shared(packs, "en");
-        foreach (var key in new[] { CubeGuide.EnableKey, CubeGuide.DisableKey, CubeGuide.EmptyKey })
+        foreach (var look in new[] { CubeGuideAsset.Build, CubeGuideAsset.Move, CubeGuideAsset.Inventory })
         {
+            string key = CubeGuidePose.ResourceKey(look);
             string entry = CubeGuide.EffectEntry(tables.CommonResource(key));
             Assert.That(entry, Is.Not.Null, key);
             Assert.That(packs.Exists(CubeGuide.Archive, entry), Is.True, $"{key}: {entry}");
@@ -165,7 +235,7 @@ public class CubeGuideTests
         var nx = CoupleEmotionTableTests.NifXmlPath();
         if (nx == null) Assert.Ignore("MS2_NIFXML is not set and external/nifxml is not checked out");
         var spec = new Ms2.Formats.Nif.NifSpec(nx);
-        string enable = CubeGuide.EffectEntry(tables.CommonResource(CubeGuide.EnableKey));
+        string enable = CubeGuide.EffectEntry(tables.CommonResource(CubeGuidePose.ResourceKey(CubeGuideAsset.Build)));
         var scene = Ms2.Formats.Model.EffectScene.Load(Ms2.Formats.Nif.NifFile.Load(spec, packs.Read(CubeGuide.Archive, enable)));
         Assert.That(scene.Meshes.Count, Is.GreaterThan(0));
     }
@@ -212,8 +282,8 @@ public class CubeGuideTests
             c.ModelAttached();
             c.Set(2, 2, new CubeItemInfo { ItemId = kind }, dead: false);
             c.Update();
-            Assert.That(CubeGuide.Draws(c.Active(false)), Is.True, $"kind {kind}");
-            Assert.That(CubeGuide.AssetKey(c.Current.Mode, true), Is.EqualTo(CubeGuide.EnableKey), $"kind {kind}");
+            Assert.That(Drawn(c.Active(false)), Is.True, $"kind {kind}");
+            Assert.That(c.Current.GuideAsset, Is.EqualTo(CubeGuideAsset.Build), $"kind {kind}");
         }
     }
 }

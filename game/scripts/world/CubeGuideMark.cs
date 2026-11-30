@@ -13,16 +13,14 @@ namespace Ms2Godot.World;
 /// cubecraft_2.cpp:421-464) loads the look's model (cubeMarkEnable when the build check passes, cubeMarkDisable when it
 /// fails, cubeMarkEmpty in craft mode 1) at half alpha with no z write (vfunc_8(0.5f), cubecraft_3.cpp:171-197), and
 /// hides it while the craft's m_bVisible is false (vfunc_6, :461). FUN_1410aa6f0 (:921-927) turns it by the guide yaw and
-/// UpdateGuidePositions (:567-580) puts it on the craft's cell. <see cref="CubeGuidePose"/> says what changed, so a frame
+/// UpdateGuidePositions (:567-580) puts it on the craft's cell; a cell change slides it there in 200 ms with the ease-out
+/// (Update, :1574-1618, <see cref="CubeGuidePose.Follow(CubeCraftState.Craft, long)"/>). <see cref="CubeGuidePose"/> says what changed, so a frame
 /// where the guide stays allocates nothing and sets nothing; the three models are loaded once a field and swapped.
 /// STILL-OPEN: the cube scale motions FUN_1410aa6f0 starts on the cube under the guide (:873-913), and the shift-key
 /// hide (FUN_1410af770).
 /// </summary>
 public partial class CubeGuideMark : Node3D
 {
-    const string EffectArchive = "Resource/Model/Effect";
-    const string ResourcePrefix = "./Data/" + EffectArchive + "/";
-
     readonly Node3D[] looks = new Node3D[4];
     readonly bool[] tried = new bool[4];
     ModelBuilder builder; PackSet packs; Func<string, string> commonResource;
@@ -39,16 +37,17 @@ public partial class CubeGuideMark : Node3D
     /// <summary>Takes the own craft's guide (null: none), once a frame.</summary>
     public void Follow(CubeCraftState.Craft craft)
     {
-        var change = pose.Follow(craft);
+        var change = pose.Follow(craft, (long)Time.GetTicksMsec());
         if (change == CubeGuidePose.Change.None) return;
         if ((change & CubeGuidePose.Change.Look) != 0)
         {
             for (int i = 0; i < looks.Length; i++) if (looks[i] != null) looks[i].Visible = false;
             if (Load(pose.Look) is { } shown) shown.Visible = true;
         }
-        if ((change & CubeGuidePose.Change.Place) != 0)
-            Transform = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(pose.Yaw)), FieldBuilder.ToGodotPoint(new Vec3(pose.Cell.X, pose.Cell.Y, pose.Cell.Z)));
+        if ((change & (CubeGuidePose.Change.Place | CubeGuidePose.Change.Slide)) != 0)
+            Transform = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(pose.Yaw)), FieldBuilder.ToGodotPoint(new Vec3(pose.At.X, pose.At.Y, pose.At.Z)));
         if ((change & CubeGuidePose.Change.Shown) != 0) Visible = pose.Shown;
+        if (change == CubeGuidePose.Change.Slide) return;   // a slide frame only: no log line per frame
         if (LiveSession.LiveCheck) GD.Print($"live: cube guide {pose.Look} at {pose.Cell} yaw {pose.Yaw} {(pose.Shown ? "shown" : "hidden")}{(looks[(int)pose.Look] == null && pose.Look != CubeGuideAsset.None ? " (no model)" : "")}");
     }
 
@@ -58,12 +57,12 @@ public partial class CubeGuideMark : Node3D
         int i = (int)look;
         if (look == CubeGuideAsset.None || tried[i]) return looks[i];
         tried[i] = true;
-        string path = (commonResource?.Invoke(CubeGuidePose.ResourceKey(look)) ?? "").Replace('\\', '/');
-        if (!path.StartsWith(ResourcePrefix, StringComparison.OrdinalIgnoreCase)) { GD.PushWarning($"cube guide: {look} path '{path}'"); return null; }
-        string entry = path[ResourcePrefix.Length..].ToLowerInvariant();
+        string path = commonResource?.Invoke(CubeGuidePose.ResourceKey(look));
+        string entry = CubeGuide.EffectEntry(path);
+        if (entry == null) { GD.PushWarning($"cube guide: {look} path '{path}'"); return null; }
         try
         {
-            var scene = EffectScene.Load(NifFile.Load(builder.Spec, packs.Read(EffectArchive, entry)));
+            var scene = EffectScene.Load(NifFile.Load(builder.Spec, packs.Read(CubeGuide.Archive, entry)));
             var fx = new EffectInstance(scene, builder, 1e7f, 1) { FileSpace = Transform3D.Identity, Name = look.ToString(), Visible = false };
             AddChild(fx);
             SetAlpha(fx);

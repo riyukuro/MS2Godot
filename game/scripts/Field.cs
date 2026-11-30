@@ -280,7 +280,6 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (SpawnsLocalPlayer) SpawnPlayer(builder, map);
         // the placed cubes and the house area (CubeMapInformationService f98 / f2b8): own nodes and bodies, beside the static build
         if (player?.Cubes != null) AddChild(PlacedCubes = new World.FieldCubes(fb, player.Cubes.Cells, flats, Net.LiveSession.ItemDataOf));
-        if (SpawnsLocalPlayer && Net.LiveSession.Instance != null) AddChild(new World.CubeGuideView(packs, builder, Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage)));   // the carried object's drop cell mark (GitHub issue #70)
         if (player != null) { Triggers.Bind(player.Climbs); player.ForceRegions = regionSkills.Objects; player.Platforms = Net.LiveSession.Instance?.Breakables ?? devBreakables; }   // FUN_141bc8420's zones
         if (player?.Platforms != null) AddChild(new World.MarkerStep { Markers = player.Platforms, Live = Net.LiveSession.Instance != null });   // the markers move before the player steps
         await Budget();
