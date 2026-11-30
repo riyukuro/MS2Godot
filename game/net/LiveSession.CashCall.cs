@@ -190,6 +190,12 @@ public partial class LiveSession
             if (Own) s.player.StopInteractAnim();
         }
 
+        /// <summary>StateIdle::vfunc_4's rest face (stateidle.cpp:190); the body never left its idle move state.</summary>
+        public void EnterIdle()
+        {
+            if (Own) s.player.RestFace();
+        }
+
         public void SetShown(bool shown)
         {
             if (Own) s.player.Visible = shown;

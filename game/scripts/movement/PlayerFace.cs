@@ -48,6 +48,15 @@ public partial class Player
     /// <summary>The trigger's Ui sub 9 on the own pc: the named face, or the rest face for an empty name.</summary>
     public void TriggerFace(string name) => FaceEmotion?.Trigger(name, FaceMs);
 
+    /// <summary>PCBase::FUN_14166f8f0(0, 1) on the own pc (StateIdle::vfunc_4's last line, stateidle.cpp:190): the text keys on
+    /// and the rest face again, forced, which clears the effects the last emotion played (the air taxi call's phone).</summary>
+    public void RestFace()
+    {
+        if (FaceEmotion == null) return;
+        FaceEmotion.ToRest(true, FaceMs);
+        if (Net.LiveSession.LiveCheck) GD.Print($"live: own face rests ({FaceEmotion.Current})");
+    }
+
     /// <summary>PCBase::FUN_14166ef10(name, 1, 0, force) on the own pc (StateStun's "Stun", statestun.cpp:112): whether it
     /// played.</summary>
     public bool PlayFace(string name, bool force) => FaceEmotion?.Play(name, force, FaceMs) == true;

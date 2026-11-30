@@ -111,6 +111,7 @@ public partial class LiveSession
             },
             PlayIdle = () => { if (TaxiPlayerReady) player.StopInteractAnim(); },
             PlayFace = name => { if (TaxiPlayerReady) player.PlayFace(name, false); },
+            EnterIdle = () => { if (TaxiPlayerReady) player.RestFace(); },
         };
         taxiStateAtBegin = Me.State;
         taxiCall.Begin(true, field, TaxiCallState.Duration(level, TaxiBestDriverLevel, TaxiCallDurationMs, TaxiBestDriverDurationMs), true);

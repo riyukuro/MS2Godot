@@ -54,6 +54,10 @@ public sealed class TaxiCallState
     public Action PlayIdle;
     /// <summary>FUN_14166ef10("suprise_A", 1, 0, false) (vfunc_3, end of 0x65 when <see cref="Surprise"/>): the owner's face.</summary>
     public Action<string> PlayFace;
+    /// <summary>vfunc_59(1) (vfunc_3's default case :295, vfunc_6 :324, vfunc_4 without data :174): the owner goes to StateIdle,
+    /// whose vfunc_4 ends with the rest face, FUN_14166f8f0(0, 1) (stateidle.cpp:190), which clears the face's effects. Run
+    /// after the call's own end (<see cref="LeaveState"/>), as ChangeState runs the old state's vfunc_5 first.</summary>
+    public Action EnterIdle;
     /// <summary>PlaySystemSound(s_strTaxiCall, "") (vfunc_4 :232): the system sound row, local player only, after the bar opens.</summary>
     public Action<string> PlaySound;
     /// <summary>s_strTaxiCall (statetaxicalldata.cpp:30), a system sound row of table/systemsound.xml (the pc's voice by gender and job).</summary>
@@ -78,7 +82,7 @@ public sealed class TaxiCallState
     /// false (the data is not a StateTaxiCallData): the state returns to idle.</summary>
     public void Begin(bool hasData, int taxiId, int durationMs, bool local)
     {
-        if (!hasData) { Finished = true; return; }
+        if (!hasData) { Finished = true; EnterIdle?.Invoke(); return; }
         Phase = Call;
         TaxiId = taxiId;
         Local = local;
@@ -115,7 +119,9 @@ public sealed class TaxiCallState
     /// own player's hit with a reaction, is not wired (the own PC's hit reaction is not ported).</summary>
     public void Cancel()
     {
-        if (Phase != Leave) LeaveState();
+        if (Phase == Leave) return;
+        LeaveState();
+        EnterIdle?.Invoke();
     }
 
     /// <summary>StateTaxiCall::vfunc_8 (statetaxicalldata.cpp:302-304) returns before State::vfunc_8 (state.cpp:~632, the queued
@@ -159,7 +165,7 @@ public sealed class TaxiCallState
                 Next(Away, 3.0f);
                 if (Local) Send?.Invoke(new RequestTaxiRide(TaxiId));
                 break;
-            default: LeaveState(); break;
+            default: LeaveState(); EnterIdle?.Invoke(); break;
         }
     }
 

@@ -122,6 +122,7 @@ public class CashCallTests
         public void PlayIdle() => Log.Add("idle");
         public void SetShown(bool shown) { Shown = shown; Log.Add(shown ? "show" : "hide"); }
         public void SpawnEffect(string path) => Log.Add("effect " + path);
+        public void EnterIdle() => Log.Add("rest");
     }
 
     static void Run(CashCallState s, int ms) { for (int i = 0; i < ms / 10; i++) s.Tick(0.01); }
@@ -151,6 +152,8 @@ public class CashCallTests
         Assert.That(s.Finished, Is.False);
         Run(s, 10);
         Assert.That((s.Finished, h.Shown), Is.EqualTo((true, true)), "vfunc_7(1): shown again, idle");
+        Assert.That(h.Log.TakeLast(4), Is.EqualTo(new[] { "show", "bar off", "show", "rest" }),
+            "vfunc_7(1): shown, vfunc_5 (the bar, shown), then StateIdle::vfunc_4's rest face, which clears the phone (stateidle.cpp:190)");
         Assert.That(h.Log.Count(l => l.StartsWith("notice")), Is.Zero, "sent: no notice on leave");
     }
 
@@ -190,6 +193,7 @@ public class CashCallTests
         Assert.That(s.Finished, Is.True);
         Assert.That(h.Log, Does.Contain("notice [a0Ticket]"), "vfunc_5: not sent, the item's notice 0xa0");
         Assert.That(h.Sent, Is.Empty);
+        Assert.That(h.Log, Does.Not.Contain("rest"), "a move goes to the walk state (vfunc_59(2)), not StateIdle: no rest face");
         h = new Host();
         s = new CashCallState(h);
         s.Begin(CashCall.KindMeso, 0, 9, 500);

@@ -147,6 +147,9 @@ public interface ICashCallHost
     void SetShown(bool shown);
     /// <summary>SpawnEffect (@0x1410238d0): the effect <see cref="CashCall.SpawnDistance"/> in front of the player, turned as <see cref="CashCall.SpawnPlace"/> turns it.</summary>
     void SpawnEffect(string path);
+    /// <summary>vfunc_59(1) of vfunc_7(1): the pc enters StateIdle, whose vfunc_4 ends with the rest face FUN_14166f8f0(0, 1)
+    /// (stateidle.cpp:190), which clears the face's effects (the air taxi's phone).</summary>
+    void EnterIdle();
 }
 
 /// <summary>
@@ -313,11 +316,13 @@ public sealed class CashCallState
         Sent = true;
     }
 
-    /// <summary>vfunc_7(1) (@0x141022ee0): the pc shows again and goes to idle, which leaves the state (vfunc_5 with the request sent).</summary>
+    /// <summary>vfunc_7(1) (@0x141022ee0): the pc shows again and goes to idle, which leaves the state (vfunc_5 with the request sent),
+    /// then enters StateIdle (<see cref="ICashCallHost.EnterIdle"/>).</summary>
     void ToIdle()
     {
         host.SetShown(true);
         LeaveState();
+        host.EnterIdle();
     }
 
     /// <summary>SetPhase (@0x141023890).</summary>

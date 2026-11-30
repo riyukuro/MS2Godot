@@ -149,4 +149,44 @@ public class TaxiCallCastTests
         Assert.That(s.Finished, Is.True);
         Assert.That(log, Is.Empty);
     }
+
+    /// <summary>vfunc_59(1) enters StateIdle, whose vfunc_4 ends with the rest face (stateidle.cpp:190): the end of 0x6a, a hit
+    /// outside 0x69 and a call with no data, each after the call's own end; a move (StateWalk, vfunc_59(2)) and a skill's cast
+    /// (StateSkill) do not enter it.</summary>
+    [Test]
+    public void TheCallEndsIntoIdleWithTheRestFaceOnlyWhereTheClientGoesToStateIdle()
+    {
+        static (TaxiCallState s, List<string> log) Call()
+        {
+            var log = new List<string>();
+            var s = new TaxiCallState { CancelCasting = () => log.Add("cancel"), EnterIdle = () => log.Add("rest") };
+            s.Begin(true, 5, 1000, true);
+            return (s, log);
+        }
+
+        var (end, endLog) = Call();
+        for (int i = 0; i < 200 && !end.Finished; i++) end.Tick(0.05);
+        Assert.That(endLog, Is.EqualTo(new[] { "cancel", "rest" }), "the end of 0x6a: vfunc_5, then StateIdle::vfunc_4");
+
+        var (hit, hitLog) = Call();
+        hit.Cancel();
+        Assert.That(hitLog, Is.EqualTo(new[] { "cancel", "rest" }), "vfunc_6 outside 0x69");
+
+        var (late, lateLog) = Call();
+        while (late.Phase != TaxiCallState.Leave) late.Tick(0.05);
+        late.Cancel();
+        Assert.That(lateLog, Is.Empty, "vfunc_6 in 0x69 does nothing");
+
+        var (move, moveLog) = Call();
+        move.HoldsMove(true);
+        Assert.That(moveLog, Is.EqualTo(new[] { "cancel" }), "a move goes to StateWalk");
+
+        var (cast, castLog) = Call();
+        cast.SkillCast(true);
+        Assert.That(castLog, Is.EqualTo(new[] { "cancel" }), "a cast goes to StateSkill");
+
+        var noData = new List<string>();
+        new TaxiCallState { EnterIdle = () => noData.Add("rest") }.Begin(false, 5, 1000, true);
+        Assert.That(noData, Is.EqualTo(new[] { "rest" }), "vfunc_4 without data: vfunc_59(1)");
+    }
 }
