@@ -4447,6 +4447,14 @@ public partial class LiveSession : Node
                     await Frames(240);
                     GD.Print($"live: warp {n}: field {Instance?.FieldId}");
                 }
+                else if (line.StartsWith("@standat:") && tree.CurrentScene is Ui.HudScene standHud)
+                {
+                    // "@standat:<right>:<ahead>": the own pc put that far to the right of and beyond the quest navigator's target as the camera sees it (GitHub issue #57)
+                    var o = line[9..].Split(':');
+                    bool placed = standHud.StandAtQuestTargetScripted(float.Parse(o[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(o[1], System.Globalization.CultureInfo.InvariantCulture));
+                    GD.Print($"live: standat {n}: {(placed ? "placed" : "no navigator target")}");
+                    await Frames(90);
+                }
                 else if (line == "@boxclose")
                 {
                     // "@boxclose": the shown message box taken off without an answer

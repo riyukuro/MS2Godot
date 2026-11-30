@@ -228,6 +228,21 @@ public partial class HudScene
         return id > 0 && Ms2Godot.Net.LiveSession.Instance is { } live ? live.NpcDead(id) : !n.Root.Visible;
     }
 
+    /// <summary>For the live run: the own pc put <paramref name="right"/> to the right of and <paramref name="ahead"/> beyond the
+    /// quest navigator's target as the camera sees it (Godot axes: forward (-sin yaw, -cos yaw), right (cos yaw, -sin yaw)), at
+    /// the target's height; false while the navigator has no target.</summary>
+    internal bool StandAtQuestTargetScripted(float right, float ahead)
+    {
+        if (questNavigator?.Result is not { Kind: not Ms2.Quest.TraceKind.None } r) return false;
+        if (player == null) player = FindPlayer(this);
+        if (player == null) return false;
+        float s = Mathf.Sin(player.CameraYaw), c = Mathf.Cos(player.CameraYaw);
+        var t = FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(r.X, r.Y, r.Z + 20));
+        player.GlobalPosition = t + new Vector3(right * c - ahead * s, 0, -right * s - ahead * c);
+        player.Velocity = Vector3.Zero;
+        return true;
+    }
+
     (double X, double Y, double Z)? QuestNavigationPlayer()
     {
         if (player == null) player = FindPlayer(this);
