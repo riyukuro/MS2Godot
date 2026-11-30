@@ -25,6 +25,7 @@ public class LoadLayerTests
         (typeof(AdventureLevelExpBarController), CommonDepth.AdventureLevelExpBar),
         (typeof(UpperHudController), CommonDepth.UpperHud),                 // uiupperhuddialog.cpp:228
         (typeof(UpperHpBarController), CommonDepth.UpperHpBar),             // uiupperhpbar.cpp:249
+        (typeof(KillCountController), CommonDepth.KillCount),               // uikillcount.cpp:67
         (typeof(ChatBalloonController), CommonDepth.ChatBalloon),           // uiservice.cpp:952
         (typeof(BootyPopupController), CommonDepth.ChatBalloon),            // uibootypopup.cpp:58
         (typeof(EmoticonController), CommonDepth.Emoticon),                 // uiservice.cpp:948

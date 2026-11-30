@@ -18,10 +18,10 @@ namespace Ms2.Ui.Hud;
 /// balloon glue. A PC's is PC::vfunc_85 (@0x1416573b0, <see cref="PcBalloon"/>); a chat line shows over its
 /// speaker through <see cref="ChatSpeakerBalloon"/> (UIMessengerBrowser::ShowChatBalloon); a worn chat balloon gem sets its
 /// skin through <see cref="GemEquip"/> (CGemChatBalloon, itemgem.cpp:668/680) when PC::CanUseItem
-/// (<see cref="PcItemUse"/>) lets the owner use it. STILL-OPEN: PCBase::ShowChatBalloon's (pcbase.cpp:1664) other callers
-/// are not ported — the npc preview dialog (uinpcpreviewdialog.cpp:537), the fishing lines (fishingmanager.cpp:961/1369)
-/// and the kill count's message (uikillcount.cpp:186); the pets' balloons (cubespawnobject.cpp:298, petactor.cpp:736)
-/// have no caller here.
+/// (<see cref="PcItemUse"/>) lets the owner use it; the kill count's message (uikillcount.cpp:186) shows through
+/// <see cref="KillCountController.Balloon"/>. STILL-OPEN: PCBase::ShowChatBalloon's (pcbase.cpp:1664) other callers
+/// are not ported — the npc preview dialog (uinpcpreviewdialog.cpp:537) and the fishing lines
+/// (fishingmanager.cpp:961/1369); the pets' balloons (cubespawnobject.cpp:298, petactor.cpp:736) have no caller here.
 /// </para>
 /// </summary>
 public sealed class ChatBalloonController : UiController
