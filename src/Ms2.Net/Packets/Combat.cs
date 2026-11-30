@@ -6,6 +6,8 @@ namespace Ms2.Net.Packets;
 
 /// <summary>One hit: a flag byte (hit kind; 0 normal) and the damage.</summary>
 public readonly record struct Hit(byte Flag, long Damage);
+/// <summary>One target record. Origin and Direction are the record's m_ptPos and m_ptDir: for modes 5 and 6, the target's
+/// short and float vectors; for mode 1, the packet's position and no direction.</summary>
 public sealed record HitTarget(int TargetId, Hit[] Hits, Vector3S Origin, Vector3 Direction);
 
 /// <summary>
@@ -138,9 +140,11 @@ public sealed class SkillDamage {
                 d.CastUid = r.ReadLong(); d.SkillId = r.ReadInt(); d.Level = (short) r.ReadUShort();
                 int n = r.ReadByte();
                 for (int i = 0; i < n; i++) {
-                    int id = r.ReadInt(); var hits = new Hit[r.ReadByte()]; var dir = r.ReadVec3S(); var pos = r.ReadVec3();
+                    // OnSplashDamage (scenestategame.cpp:5730) reads 3 shorts and then 3 floats, and CSplashDamageRecord::Init
+                    // (skillrecord.cpp:677) takes them as m_ptPos and m_ptDir, in the same order as mode 5
+                    int id = r.ReadInt(); var hits = new Hit[r.ReadByte()]; var pos = r.ReadVec3S(); var dir = r.ReadVec3();
                     for (int j = 0; j < hits.Length; j++) hits[j] = new Hit(r.ReadByte(), r.ReadLong());
-                    d.Targets.Add(new HitTarget(id, hits, new Vector3S((short) pos.X, (short) pos.Y, (short) pos.Z), default));
+                    d.Targets.Add(new HitTarget(id, hits, pos, dir));
                 }
                 break;
             }
