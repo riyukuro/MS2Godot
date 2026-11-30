@@ -397,6 +397,7 @@ public class As3EquivalenceTests
     /// (Player.Dispatch), measured at 552, 312 and 19 bytes per tick. Untraced. The bounds are per tick.
     /// </summary>
     [Test]
+    [GameData]
     public void HomeInfoDialogsIdleAllocateOnlyTheFrameEvents()
     {
         var map = new CubeMapInfo();

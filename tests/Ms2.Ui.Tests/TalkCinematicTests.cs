@@ -333,6 +333,7 @@ public class TalkCinematicTests
     /// the sound; short meso shows 0x34, no count 0x79, and neither sends. Every case resets the talk instead of turning the page
     /// (:1110-1131). The server takes the meso; the client only refuses.
     /// </summary>
+    [GameData]
     [TestCase(2, 0, 0, true)]
     [TestCase(2, -1, 0x34, false)]
     [TestCase(0, 0, 0x79, false)]
@@ -555,6 +556,7 @@ public class TalkCinematicTests
     const string NextKey = "cinematic_nextkey", GetItem = "cinematic_getItem";
 
     /// <summary>CNextCinematicComponent::vfunc_2 (:437-448): a next plays s_nextKey, once per page.</summary>
+    [GameData]
     [Test]
     public void ANextOnAPlainPagePlaysTheNextKeySound()
     {
@@ -568,6 +570,7 @@ public class TalkCinematicTests
     }
 
     /// <summary>:443-444: with a talk reward on the page, s_getItem follows s_nextKey.</summary>
+    [GameData]
     [Test]
     public void ANextOnARewardPagePlaysTheGetItemSoundAfterTheNextKey()
     {
@@ -581,6 +584,7 @@ public class TalkCinematicTests
     }
 
     /// <summary>CCloseCinematicComponent::vfunc_2 (:466-478): Close plays s_getItem only with a reward, never s_nextKey.</summary>
+    [GameData]
     [TestCase(false)]
     [TestCase(true)]
     public void CloseOnTheLastPagePlaysOnlyTheGetItemSoundAndOnlyWithAReward(bool withReward)
@@ -596,6 +600,7 @@ public class TalkCinematicTests
 
     /// <summary>CDistractorCinematicComponent::vfunc_2 (:497-507): choosing a choice plays s_nextKey, for the choice list (set 9)
     /// and the pick talk (set 5).</summary>
+    [GameData]
     [TestCase(9)]
     [TestCase(5)]
     public void ChoosingAChoicePlaysTheNextKeySound(int set)
@@ -612,6 +617,7 @@ public class TalkCinematicTests
 
     /// <summary>UITalkCinematic::SkipTalk (uitalkcinematic.cpp:497-506): a next while the page still types skips the typing and plays
     /// s_nextKey; the page is not advanced.</summary>
+    [GameData]
     [Test]
     public void SkippingTheTypingPlaysTheNextKeySoundWithoutAdvancing()
     {
@@ -632,6 +638,7 @@ public class TalkCinematicTests
     }
 
     /// <summary>The quest components (:533, :604, :630) and the focus keys play nothing of their own.</summary>
+    [GameData]
     [Test]
     public void TheQuestPagesPlayNoSoundOfTheirOwn()
     {
@@ -663,6 +670,7 @@ public class TalkCinematicTests
         return (h, c, p, rt, log);
     }
 
+    [GameData]
     [Test]
     public void TheTalkVoiceStartsWithItsPageAndStopsWhenTheNextPageStartsItsOwn()
     {
@@ -675,6 +683,7 @@ public class TalkCinematicTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void AServerPageWithItsOwnVoiceStopsTheOldVoiceFirstWithoutAPress()
     {
@@ -685,6 +694,7 @@ public class TalkCinematicTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void ThePressStopsTheVoiceAtOnceNotWhenTheAnswerComes()
     {
@@ -693,6 +703,7 @@ public class TalkCinematicTests
         Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_one", "stop 1" }));
     }
 
+    [GameData]
     [Test]
     public void APageWithoutAVoiceStillStopsThePreviousVoice()
     {
@@ -701,6 +712,7 @@ public class TalkCinematicTests
         Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_one", "stop 1" }));
     }
 
+    [GameData]
     [Test]
     public void TheTalkEndStopsTheVoice()
     {
@@ -710,6 +722,7 @@ public class TalkCinematicTests
         Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_one", "stop 1" }), "the server's close (mode 0)");
     }
 
+    [GameData]
     [Test]
     public void ClosingTheTalkStopsTheVoice()
     {
@@ -719,6 +732,7 @@ public class TalkCinematicTests
         Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_one", "stop 1" }), "the player's close (SendNpcTalkMode0)");
     }
 
+    [GameData]
     [Test]
     public void ThePageAndAContentVoiceOfOnePageDoNotCutEachOther()
     {
