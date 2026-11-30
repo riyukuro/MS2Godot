@@ -1781,6 +1781,68 @@ public partial class LiveSession
                 Shows("after the movie");
                 continue;
             }
+            if (step.StartsWith("moviereal:"))      // moviereal:<end|yes|no|button>: a cut scene movie stopped through the window's own input (Esc or the mouse on m_exit, the box answered with Enter or Esc), then the guide's next prompt
+            {
+                string how = step[10..];
+                var layers = Ui.MovieLayerHost.Layers;
+                void MovieLog(string at) => GD.Print($"live: moviereal {how} {at}: playing {live.Movie.IsPlaying}, path {live.Movie.Path ?? "-"}, id {live.Movie.CutSceneId}, sends {live.Movie.Sends}, exit shown {live.Movie.ExitShown}; " +
+                    $"{hud.CutSceneSwfPaneScripted()}; usm layer {hud.CutSceneVideoShown}; layer 35 {layers?.IsVisible(Ms2.Ui.CommonDepth.GuideEvent)}, 36 {layers?.IsVisible(Ms2.Ui.CommonDepth.SystemText)}; " +
+                    $"guide loaded {hud.GuideEvent?.Loaded}, tutorial {hud.GuideEvent?.TutorialShowing}, summary {hud.GuideEvent?.SummaryShowing}, text tip {hud.GuideEvent?.IsTextTipShowing}, {Ms2.Ui.Guide.GuideManager.Current?.DescribeState() ?? "no guide"}; box {hud.ShownBoxScripted()?.Msg ?? "-"}; move held {Ms2.Ui.KeyInput.Shared.MoveHeld}");
+                async Task Key(Key k)
+                {
+                    foreach (bool down in new[] { true, false })
+                    {
+                        Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = down });
+                        await frames(4);
+                    }
+                }
+                await until(() => live.Movie.IsPlaying, 60 * 60);
+                Check($"moviereal {how}: a cut scene movie plays ({live.Movie.Path})", live.Movie.IsPlaying);
+                if (!live.Movie.IsPlaying) continue;
+                int id = live.Movie.CutSceneId, sends = live.Movie.Sends;
+                await frames(60 * int.Parse(Env("MS2_LIVE_MOVIE_INTO", "6")));
+                MovieLog("playing");
+                Shot($"moviereal_{how}_playing.png");
+                if (how != "end")
+                {
+                    if (how == "button")
+                    {
+                        var at = hud.CutSceneSwfExitPointScripted();
+                        Check($"moviereal {how}: the skip button shows ({at})", at != null);
+                        if (at is Vector2 p)
+                        {
+                            Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p });
+                            await frames(4);
+                            Input.ParseInputEvent(new InputEventMouseButton { Position = p, GlobalPosition = p, ButtonIndex = MouseButton.Left, Pressed = true, ButtonMask = MouseButtonMask.Left });
+                            await frames(4);
+                            Input.ParseInputEvent(new InputEventMouseButton { Position = p, GlobalPosition = p, ButtonIndex = MouseButton.Left, Pressed = false });
+                        }
+                    }
+                    else await Key(Godot.Key.Escape);
+                    await until(() => hud.ShownBoxScripted() != null, 60 * 3); await frames(45);
+                    var ask = hud.ShownBoxScripted();
+                    MovieLog("asked");
+                    Check($"moviereal {how}: the skip confirm shows ({ask?.Msg})", ask != null);
+                    Check($"moviereal {how}: nothing sent before the answer", live.Movie.Sends == sends);
+                    Shot($"moviereal_{how}_box.png");
+                    await Key(how == "no" ? Godot.Key.Escape : Godot.Key.Enter);
+                    await frames(30);
+                    MovieLog("answered");
+                    Check($"moviereal {how}: the box closed", hud.ShownBoxScripted() == null);
+                    Check($"moviereal {how}: the stop request {(how == "no" ? "not sent" : "sent")} ({live.Movie.Sends - sends})", live.Movie.Sends == sends + (how == "no" || id == 0 ? 0 : 1));
+                    if (how == "no") { await frames(60 * 2); Check($"moviereal {how}: the movie plays on", live.Movie.IsPlaying); Shot($"moviereal_{how}_after_no.png"); }
+                }
+                await until(() => !live.Movie.IsPlaying, 60 * 240);
+                Check($"moviereal {how}: the movie stopped", !live.Movie.IsPlaying);
+                MovieLog("stopped");
+                await until(() => (hud.GuideEvent?.TutorialShowing == true || hud.GuideEvent?.SummaryShowing == true || hud.GuideEvent?.IsTextTipShowing == true || Ms2.Ui.Guide.GuideManager.Current?.Entities.Any(e => e.State != 0) == true), 60 * 30);
+                await frames(60);
+                MovieLog("after");
+                Shot($"moviereal_{how}_after.png");
+                Check($"moviereal {how}: layers 35 and 36 shown again", layers == null || layers.IsVisible(Ms2.Ui.CommonDepth.GuideEvent) && layers.IsVisible(Ms2.Ui.CommonDepth.SystemText));
+                Check($"moviereal {how}: the guide's next prompt shows", (hud.GuideEvent?.TutorialShowing == true || hud.GuideEvent?.SummaryShowing == true || hud.GuideEvent?.IsTextTipShowing == true || Ms2.Ui.Guide.GuideManager.Current?.Entities.Any(e => e.State != 0) == true));
+                continue;
+            }
             if (step == "appfocus:0" || step == "appfocus:1")      // the window loses (0) or gets (1) the focus (WM_ACTIVATEAPP, windowservice.cpp:801-831): the sound categories mute or come back, the hud video's mute stays after the focus is back
             {
                 SoundBuses.AppFocus(step == "appfocus:1");
