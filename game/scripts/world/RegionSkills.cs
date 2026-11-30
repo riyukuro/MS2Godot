@@ -400,8 +400,9 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
     /// target's, the actor's place else the request's) is not made, and null comes
     /// back when no part is made (InsertEffect's nCount 0, effectservice.cpp:1288-1289): each top level part refused by
     /// CEffectParam::vfunc_7's filters (<see cref="Ms2.Formats.World.EffectPart.SkippedFor"/>) or by the view. Kind 0 (the
-    /// triggers, reactors, lift markers, the invincible effect) is never out of view. The per-name count limit and the lod
-    /// level are not ported. A random part makes one child (<see cref="Ms2.Formats.World.EffectRandom.PlayList"/>: the
+    /// triggers, reactors, lift markers, the invincible effect) is never out of view. A nif part whose lodSkipLevel is above the
+    /// effect step (<see cref="Ms2.Formats.World.EffectLod.PartSkipped"/>) is not made and does not count. The per-name count
+    /// limit is not ported. A random part makes one child (<see cref="Ms2.Formats.World.EffectRandom.PlayList"/>: the
     /// target's m_nRandomIndex <paramref name="randomIndex"/>, a region skill's object id, else the weighted pick on
     /// EffectRandom.Tick), and counts as made when that child is made and passes the random part's own view test.
     /// <paramref name="noCull"/>: the target's m_b30 (<see cref="SpawnOn"/>), no nif part is out of view.
@@ -433,6 +434,8 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             if (eye != null && (skipTable.PartOutOfView(part, casterKind, N(TestPlace(world, part)), eye, noCull)
                     || part.RandomParent >= 0 && skipTable.RandomOutOfView(all[part.RandomParent], casterKind, N(PartPlace(world, part)), eye)))
             { PartsOutOfView++; continue; }
+            // lodSkipLevel above the effect step: CNifEffect::vfunc_3 is false (nifeffectparam.cpp:768-771), the part does not count
+            if (part.Type == "nif" && Ms2.Formats.World.EffectLod.PartSkipped(part.LodSkipLevel, Ms2.Formats.World.EffectLod.Step)) continue;
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeSwoosh && (actor == null || SwooshOutOfView(part, actor, casterKind, eye))) continue;
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeLightning && (actor == null || !LightningEffect.Makes(all, part, points))) continue;
             if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeBeam && (actor == null || !BeamEffect.Makes(all, part, points))) continue;
