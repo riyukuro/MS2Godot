@@ -2999,6 +2999,7 @@ public partial class LiveSession
                 // on the edge: the cast, then the gate's snap (pc.cpp:3946-3952) and StateClimb TakeDown (stateskill.cpp:2059,
                 // state.cpp:1048-1051); the down key held from the cast on climbs on down from Hang (DownLand, then Idle).
                 // Shots: standing, the snap, the take down, the end
+                float coolSent = 0f;
                 {
                     hud.DriveScripted(Vector2.Zero, false);
                     hud.SubmitChatLine($"/coord {e0.Feet.X:0} {e0.Feet.Y:0} {e0.Feet.Z + 5:0} -f");
@@ -3013,6 +3014,7 @@ public partial class LiveSession
                     Shot("climbedge_0_stand.png");
                     int sent0 = live.CastsSent;
                     bool req = hud.CastSkillScripted(sid);
+                    coolSent = Cool();
                     var snap = pc.GlobalPosition;
                     var snapState = pc.State;
                     Check($"climbedge: on the edge (edge test {edge}, wall test {wall}, at {at0}) skill {sid}: {(req ? "requested" : "no request")}, {live.CastsSent - sent0} sends: passes as the client",
@@ -3024,17 +3026,26 @@ public partial class LiveSession
                     await frames(1);
                     Shot("climbedge_1_snap.png");
                     hud.DriveScripted(new Vector2(0, -1), false);
-                    await frames(20);
+                    // the lowest point on the wall, from the first frame on (a slow frame can cover the whole take down): below
+                    // the wall's foot Down leaves it (a fall when no ground is near). The shot once it is 60 down the wall
+                    float lowY = snap.Y;
+                    bool OnWall()
+                    {
+                        if (pc.State != Player.MoveState.Climb) return false;
+                        lowY = Mathf.Min(lowY, pc.GlobalPosition.Y);
+                        return true;
+                    }
+                    await until(() => !OnWall() || snap.Y - lowY >= 60, 60 * 6);
                     Shot("climbedge_2_down.png");
                     string atDown = At();
-                    await until(() => pc.State != Player.MoveState.Climb, 60 * 6);
+                    await until(() => !OnWall(), 60 * 6);
                     string atOff = At();
-                    await until(() => pc.State == Player.MoveState.Idle, 60 * 3);
+                    hud.DriveScripted(Vector2.Zero, false);
+                    await until(() => pc.State == Player.MoveState.Idle, 60 * 5);
                     await frames(20);
                     Shot("climbedge_3_end.png");
-                    hud.DriveScripted(Vector2.Zero, false);
-                    Check($"climbedge: climbed down (in the take down {atDown}; off the wall {atOff}; at the end {At()}): Idle at least 90 below the edge",
-                        pc.State == Player.MoveState.Idle && pc.GlobalPosition.Y < feet0.Y - 90);
+                    Check($"climbedge: climbed down (in the take down {atDown}; off the wall {atOff}, lowest on it {feet0.Y - lowY:0} below the edge; at the end {At()}): at least 90 down the wall, then off it",
+                        feet0.Y - lowY >= 90 && pc.State != Player.MoveState.Climb);
                 }
                 await frames(120);
                 await until(() => Cool() == 0, 60 * 30);   // the edge cast's cooldown over: the middle cast meets only the gate
@@ -3043,9 +3054,9 @@ public partial class LiveSession
                 Check($"climbedge: on the middle of the cube top (edge test {r2.Edge}, wall test {r2.Wall}, at {r2.At}) skill {sid}: {r2.Sends} sends: refused as the client",
                     !r2.Edge && !r2.Wall && r2.Sends == 0);
                 // UseStateSkill sets *pResult before the gate (stateskill.cpp:2004), so MyPC::vfunc_102 starts the cooldown of a
-                // refused state skill too (mypc.cpp:1230)
-                Check($"climbedge: the refused cast's cooldown: {r2.CoolBefore:0.##} s before it (0: refused by the gate, not cooling), {r2.CoolAfter:0.##} s after it: started as the client",
-                    r2.CoolBefore == 0 && r2.CoolAfter > 0);
+                // refused state skill too (mypc.cpp:1230): the same cooldown as the sent cast (0 when the data gives the skill none)
+                Check($"climbedge: the refused cast's cooldown: {r2.CoolBefore:0.##} s before it (0: refused by the gate, not cooling), {r2.CoolAfter:0.##} s after it, the sent cast's {coolSent:0.##} s: started as the client",
+                    r2.CoolBefore == 0 && Mathf.Abs(r2.CoolAfter - coolSent) < 0.1f);
                 hud.DriveEnd();
                 continue;
             }
