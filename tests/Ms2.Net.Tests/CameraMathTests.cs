@@ -43,4 +43,18 @@ public class CameraMathTests {
         // the view along the up axis has no right vector
         Assert.That(CameraMath.Euler(0, 0, 1000, 0, 0, 0, 0, 0, 1), Is.EqualTo((0f, 0f, 0f)));
     }
+
+    [Test] public void TheFramesCameraFieldAllocatesNothing() {
+        // Field.Show computes this every frame (the sync record's camera field)
+        double sink = 0;
+        for (int i = 0; i < 100; i++) sink += CameraMath.Euler(-777.8, -777.8 + i, 952.6, 0, 0, 0, 0, 0, 1).X;   // warm up the JIT
+        long least = long.MaxValue;
+        for (int w = 0; w < 5; w++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++) sink += CameraMath.Euler(-777.8, -777.8 + i, 952.6, 0, 0, 0, 0, 1, 0).Y;
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.That(least, Is.EqualTo(0), "the least of 5 windows of 1000 calls " + sink);
+    }
 }

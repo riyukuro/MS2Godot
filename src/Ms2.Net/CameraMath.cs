@@ -26,8 +26,8 @@ public static class CameraMath
         if (n < 1e-9) return (0, 0, 0);          // looking straight along the up axis
         rx /= n; ry /= n; rz /= n;
         double ux = ry * dz - rz * dy, uy = rz * dx - rx * dz, uz = rx * dy - ry * dx;   // right x dir
-        double[,] m = { { dx, ux, rx }, { dy, uy, ry }, { dz, uz, rz } };   // NiMatrix3(dir, up, right) takes columns
-        return ToEuler(m);
+        // NiMatrix3(dir, up, right) takes columns: row 0 is (dx, ux, rx), row 1 (dy, uy, ry), row 2 (dz, uz, rz); the camera runs this every frame, so no array
+        return ToEuler(dx, ux, rx, dy, uy, ry, rz);
     }
 
     /// <summary>
