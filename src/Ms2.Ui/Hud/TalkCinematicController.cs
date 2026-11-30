@@ -603,36 +603,54 @@ public sealed class TalkCinematicController : UiController
     {
         var h = Host;
         var list = new List<object>();
-        if ((Flags & 4) != 0)
+        foreach (var kind in ChoiceOrder(Flags))
         {
-            foreach (int q in QuestIds)
+            if (kind == ChoiceKind.Quest)
             {
-                int state = QuestStateString(q);
-                if (state == 0x5dc) state = 0x5d9;
-                string icon = state switch
+                foreach (int q in QuestIds)
                 {
-                    0x5db => "talk_icon_quest_complete",
-                    0x5da => "talk_icon_quest_progress",
-                    0x5d9 => "talk_icon_quest_accept",
-                    _ => "talk_icon_quest_progress",
-                };
-                var e = QuestOf(q);
-                if (e == null) continue;
-                string text = Ms2.Quest.ClientFormat.Format(Button("s_quest_distactor_quest_name"), e.Name, Button(StateKey(state)), e.Level);
-                list.Add(h.Obj(("iconClass", icon + e.IconSuffix), ("text", text)));
+                    int state = QuestStateString(q);
+                    if (state == 0x5dc) state = 0x5d9;
+                    string icon = state switch
+                    {
+                        0x5db => "talk_icon_quest_complete",
+                        0x5da => "talk_icon_quest_progress",
+                        0x5d9 => "talk_icon_quest_accept",
+                        _ => "talk_icon_quest_progress",
+                    };
+                    var e = QuestOf(q);
+                    if (e == null) continue;
+                    string text = Ms2.Quest.ClientFormat.Format(Button("s_quest_distactor_quest_name"), e.Name, Button(StateKey(state)), e.Level);
+                    list.Add(h.Obj(("iconClass", icon + e.IconSuffix), ("text", text)));
+                }
             }
+            else if (kind == ChoiceKind.Job) list.Add(h.Obj(("iconClass", "talk_icon_job"), ("text", JobChoiceText())));
+            else list.Add(h.Obj(("iconClass", "talk_icon_distractor"), ("text", Button("s_action_talk_normal_cinematic"))));
         }
-        if ((Flags & 1) != 0) list.Add(h.Obj(("iconClass", "talk_icon_job"), ("text", JobChoiceText())));
-        if ((Flags & 2) != 0) list.Add(h.Obj(("iconClass", "talk_icon_distractor"), ("text", Button("s_action_talk_normal_cinematic"))));
         h.Set(page, "distractor", new AsArray(h.RT, list));
     }
 
-    /// <summary>The job choice's text (vfunc_5 :912-920): the npc's action name (string table 0xe), common 0x62d when empty.</summary>
-    string JobChoiceText()
+    /// <summary>The kinds of entry in the select list (CSelectableTalkCinematicComponent::vfunc_5).</summary>
+    public enum ChoiceKind { Quest, Job, Talk }
+
+    /// <summary>The select list's order for a talk type (vfunc_5 :849-930): the quests (flag 4), the job choice (flag 1), the talk (flag 2).</summary>
+    public static IReadOnlyList<ChoiceKind> ChoiceOrder(int flags)
     {
-        string text = Model.Tables.StringTableText(0xe, TalkNpcId);
-        return text.Length != 0 ? text : Model.Tables.Common(0x62d) ?? "";
+        var order = new List<ChoiceKind>(3);
+        if ((flags & 4) != 0) order.Add(ChoiceKind.Quest);
+        if ((flags & 1) != 0) order.Add(ChoiceKind.Job);
+        if ((flags & 2) != 0) order.Add(ChoiceKind.Talk);
+        return order;
     }
+
+    /// <summary>The job choice's text (vfunc_5 :912-920): the npc's action name (string table 0xe), common 0x62d when empty.</summary>
+    public static string JobChoiceText(GameTables tables, int npcId)
+    {
+        string text = tables.StringTableText(0xe, npcId);
+        return text.Length != 0 ? text : tables.Common(0x62d) ?? "";
+    }
+
+    string JobChoiceText() => JobChoiceText(Model.Tables, TalkNpcId);
 
     /// <summary>The common string keys of the quest states 0x5d8-0x5dc (commonstringtable.cpp:3109).</summary>
     static string StateKey(int id) => id switch

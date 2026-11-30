@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// Whole-list census of the npc talk menu over every npc of a data set. An npc with a function (a shop, the storage, the beauty
+/// shops, the black market, the birthday card, a job script) is offered to the client with talk flag 1 (the server's Dialog), and
+/// CSelectableTalkCinematicComponent::vfunc_5 lists its job choice first (after the quests, before the talk). The census checks
+/// that our menu has that choice, in that place, with a non-empty text, for each such npc, and lists the npcs whose choice leads to
+/// a talk ui that is not ported (their talk still ends where the client would open that ui).
+/// </summary>
+public class NpcTalkMenuCensusTests
+{
+    // the talk uis the host opens for a script-less answer (NpcTalk.IsPortedTalkUi)
+    static readonly HashSet<int> Ported = new() { Ms2.Ui.Shop.ShopController.UiId, StoreDialogController.UiId, BirthdayCardDialogController.UiId };
+
+    /// <summary>The kinds the server marks as a function npc with no shop id of their own (NpcTalkHandler.BeginTalk's switch).</summary>
+    static bool FunctionKind(int kind) => kind is 2 or 86 or 88 or 501 || (kind >= 30 && kind < 40);
+
+    static void Census(string envName)
+    {
+        var d = Environment.GetEnvironmentVariable(envName);
+        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore(envName + " is not set");
+        var packs = TestData.Packs(d);
+        var npcs = Ms2.Formats.World.NpcTable.For(packs);
+        var tables = new GameTables(packs, "en");
+        var scripts = new NpcScriptTable(packs, new GameStrings(packs, "en"), e => FeatureElements.IsAvailable(packs, e));
+
+        int viaJobScript = 0, shops = 0, functions = 0, jobScripts = 0, withJob = 0, ported = 0, fallbackText = 0;
+        var notPorted = new SortedDictionary<string, List<int>>();
+        var wrong = new List<string>();
+        foreach (var row in npcs.Rows)
+        {
+            bool job = scripts.Find(row.Id)?.Scripts.Any(s => s.Kind == "job") ?? false;
+            bool dialog = row.IsShopKind || FunctionKind(row.Kind) || job;
+            if (!dialog) continue;
+            if (row.IsShopKind) shops++; else if (job) jobScripts++; else functions++;
+
+            // the menu for the flags the server sends: Dialog (1), with the talk (2) and the select (8) when it also has a script
+            var order = TalkCinematicController.ChoiceOrder(1 | 2 | 8);
+            if (order.Count != 2 || order[0] != TalkCinematicController.ChoiceKind.Job || order[1] != TalkCinematicController.ChoiceKind.Talk)
+                wrong.Add($"{row.Id}: order {string.Join(",", order)}");
+            string text = TalkCinematicController.JobChoiceText(tables, row.Id);
+            if (text.Length == 0) wrong.Add($"{row.Id}: no job choice text");
+            else withJob++;
+            if (tables.StringTableText(0xe, row.Id).Length == 0) fallbackText++;
+
+            int ui = NpcTalkUi.UiIdOf(row.NpcType, k => tables.Fame.IsOfficerNpc(k));
+            if (ui != 0 && Ported.Contains(ui)) ported++;
+            else if (ui == 0 && job) viaJobScript++;          // FindTalkScript(flag 1) finds the npc's job script and the window shows it
+            else
+            {
+                string key = ui == 0 ? $"kind {row.Kind}: no talk ui and no job script (the beauty / function script opens it)" : $"kind {row.Kind}: talk ui 0x{ui:x} is not ported";
+                if (!notPorted.TryGetValue(key, out var l)) notPorted[key] = l = new();
+                l.Add(row.Id);
+            }
+        }
+        TestContext.WriteLine($"{envName}: {shops} shop npcs, {functions} function npcs, {jobScripts} npcs with a job script; " +
+            $"job choice offered for {withJob} ({fallbackText} with the common fallback text); talk ui ported for {ported}, job script shown for {viaJobScript}");
+        foreach (var (k, l) in notPorted) TestContext.WriteLine($"  not ported: {k}: {l.Count} npcs, e.g. {string.Join(" ", l.Take(5))}");
+        Assert.That(wrong, Is.Empty);
+        Assert.That(shops, Is.GreaterThan(50), "the data has shop npcs");
+        Assert.That(withJob, Is.EqualTo(shops + functions + jobScripts));
+    }
+
+    [Test] public void EveryFunctionNpcOffersItsJobChoiceFirst() => Census("MS2_DATA");
+
+    [Test] public void EveryFunctionNpcOffersItsJobChoiceFirstOnGms2Data() => Census("MS2_GMS2_DATA");
+
+    [Test]
+    public void TheSelectListOrdersTheQuestsTheJobAndTheTalk()
+    {
+        Assert.That(TalkCinematicController.ChoiceOrder(1 | 2 | 4 | 8), Is.EqualTo(new[]
+        {
+            TalkCinematicController.ChoiceKind.Quest, TalkCinematicController.ChoiceKind.Job, TalkCinematicController.ChoiceKind.Talk,
+        }));
+        Assert.That(TalkCinematicController.ChoiceOrder(1 | 8), Is.EqualTo(new[] { TalkCinematicController.ChoiceKind.Job }));
+        Assert.That(TalkCinematicController.ChoiceOrder(2 | 8), Is.EqualTo(new[] { TalkCinematicController.ChoiceKind.Talk }));
+    }
+}
