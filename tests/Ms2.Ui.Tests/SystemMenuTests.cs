@@ -65,10 +65,87 @@ public class SystemMenuTests
         Assert.That(Rt.ToBoolean(h.Get(exit, "visible")), Is.True);
         Assert.That(Rt.ToString(h.Get(exit, "label")), Is.EqualTo("Leave Dungeon"));
         Assert.That(Num(h, h.Child("m_bg"), "height"), Is.GreaterThan(bgNone), "arrangeConrols docks the shown entry");
-        int left = -1;
-        c.Leave += t => left = t;
+        var boxes = new List<MessageBoxData>();
+        c.FieldId = () => 61000001;
+        c.ShowBox = boxes.Add;
         Click(h, "m_exitRoom");
-        Assert.That(left, Is.EqualTo(5));
+        Assert.That(boxes, Has.Count.EqualTo(1), "the click of a dungeon's leave entry asks first");
+    }
+
+    /// <summary>OnLeaveFieldClick @0x141b13880 and OnMessage @0x141b131c0 (uisystemmenudialog.cpp:203-226, :326): the leave
+    /// click of every map type that has the entry (the home, map type 3, is LeaveHome) shows the "leaveInField" box with
+    /// GetLeaveBoxText's text, the leave label and a countdown; the countdown's end sends RequestMoveField mode 1 and the answer
+    /// 0 shows the next box.</summary>
+    [Test]
+    [GameData]
+    public void TheLeaveClickAsksAndTheCountdownLeavesTheField()
+    {
+        var types = Enumerable.Range(0, 100).Where(t => SystemMenuController.HasLeaveEntry(t) && t != 3).ToArray();
+        Assert.That(types, Is.Not.Empty);
+        foreach (int type in types)
+        {
+            var boxes = new List<MessageBoxData>();
+            var sent = new List<Ms2.Net.Wire.IOutPacket>();
+            int nexts = 0;
+            var (h, c) = Load(x =>
+            {
+                x.MapType = type; x.LeaveText = "Leave";
+                x.FieldId = () => 61000001;
+                x.DungeonName = () => "Dungeon";
+                x.LeaveBoxSeconds = () => 7;
+                x.ShowBox = boxes.Add;
+                x.Send = sent.Add;
+                x.NextBox = () => nexts++;
+            });
+            Click(h, "m_exitRoom");
+            Assert.That(boxes, Has.Count.EqualTo(1), $"map type {type}: one box");
+            var box = boxes[0];
+            // map type 90 has no s_room_exit_msg_90 row in either data set: the client's box text is empty there too
+            if (type != 90) Assert.That(box.Msg, Is.Not.Empty, $"map type {type}: the text resolves in this data set");
+            Assert.That(box.Extra, Is.EqualTo("leaveInField"), $"map type {type}");
+            Assert.That(box.Listener, Is.SameAs(c), $"map type {type}");
+            Assert.That(box.Btn0, Is.EqualTo(MessageBoxData.Common(0x476)), $"map type {type}: the leave label");
+            Assert.That((box.HasTimer, box.Timer.Sec), Is.EqualTo((true, 7)), $"map type {type}: the countdown");
+            Assert.That(sent, Is.Empty, $"map type {type}: asking sends nothing");
+
+            Assert.That(c.OnMessageBox(null, 1, "leaveInField"), Is.False);
+            Assert.That(nexts, Is.EqualTo(0), $"map type {type}: another button keeps the queue");
+            c.OnMessageBox(null, 0, "leaveInField");
+            Assert.That(nexts, Is.EqualTo(1), $"map type {type}: answer 0 shows the next box");
+
+            ((IMessageBoxTimerListener)c).OnTimerComplete(null, "leaveInField");
+            Assert.That(sent.Select(p => p.GetType()), Is.EqualTo(new[] { typeof(Ms2.Net.Packets.RequestMoveFieldLeave) }), $"map type {type}");
+        }
+    }
+
+    /// <summary>The box text per map type (map type 5 with a room limit takes its own text).</summary>
+    [Test]
+    [GameData]
+    public void TheLeaveBoxTextFollowsTheMapType()
+    {
+        Load();   // fills tables
+        string ById(int id) => tables.Common(id);
+        string ByKey(string k) => tables.Common(k);
+        string Text(int type, bool limit = false) => SystemMenuController.LeaveBoxText(type, ById, ByKey, "NAME", limit);
+        foreach (int type in new[] { 3, 5, 7, 8, 9, 13, 14, 17 })
+            Assert.That(Text(type), Is.Not.Empty, $"map type {type}");
+        Assert.That(Text(90), Is.Empty, "no s_room_exit_msg_90 row");
+        Assert.That(Text(8), Is.EqualTo(Text(14)), "8 and 14 share 0xab8");
+        Assert.That(Text(5, true), Is.Not.EqualTo(Text(5)), "a room with a revival limit has its own text");
+    }
+
+    /// <summary>OnLeaveFieldClick: no field data, or the warning field, shows no box and sends nothing.</summary>
+    [Test]
+    [GameData]
+    public void TheLeaveClickWithoutFieldDataOrOnTheWarningFieldAsksNothing()
+    {
+        foreach (int? field in new int?[] { null, SystemMenuController.LeaveWarningField })
+        {
+            var boxes = new List<MessageBoxData>();
+            var (h, c) = Load(x => { x.MapType = 5; x.LeaveText = "Leave"; x.FieldId = () => field; x.ShowBox = boxes.Add; });
+            Click(h, "m_exitRoom");
+            Assert.That(boxes, Is.Empty, $"field {field}");
+        }
     }
 
     [Test]

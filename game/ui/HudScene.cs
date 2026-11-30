@@ -691,7 +691,13 @@ public partial class HudScene : Node, IUiStageHost
         };
         c.SelectCharacter += () => SystemMenuSelectCharacter?.Invoke();
         c.GameExit += () => ShowGameExitBox(commonStrings);
-        c.Leave += t => GD.Print($"system menu: leave field (map type {t}): OnLeaveFieldClick is not ported");
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        c.FieldId = () => live?.FieldId;
+        c.DungeonName = () => live?.FieldId is int fid ? menuModel.Tables.MapName(fid) ?? "" : "";           // FUN_141811980(3, field id)
+        c.RoomHasRevivalLimit = () => live != null && live.DungeonRoomId != 0 && dungeonRooms?.GetRoom(live.DungeonRoomId) is { DefaultRevivalLimitCount: > 0 };
+        c.LeaveBoxSeconds = () => (slotConstants ??= Ms2.Ui.FeatureElements.Constants(assets.Packs)).Int("RoomExitWaitSecond", 10);
+        c.Send = p => live?.SendRevival(p);
+        c.LeaveHome += () => GD.Print("system menu: leave home: LeaveHome is not ported");
         c.OpenGameOption += OpenGameOption;
         if (systemMenuLayer == null) AddChild(systemMenuLayer = new CanvasLayer { Layer = 11 });
         var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
