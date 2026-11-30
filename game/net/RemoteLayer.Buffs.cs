@@ -159,7 +159,7 @@ public partial class RemoteLayer
     /// (<see cref="NpcLayer.Move"/>, CNpc @0x1410918e0 :953 and :1025).
     /// STILL-OPEN: the own pc as another player's holder is not looked up (<see cref="HolderOf"/> finds other players only).
     /// </summary>
-    void TickBuffEffects()
+    void TickBuffEffects(float dt)
     {
         foreach (var a in users.Values)
         {
@@ -168,20 +168,20 @@ public partial class RemoteLayer
             if (a.Buffs.UpdateStun(RemoteStunMayEnter(a), true) is { } s && a.Pc?.States is { } st
                 && st.BuffStun(s.Stun, s.Sub, s.Animation, a.HpCur, a.HpMax) && LiveSession.LiveCheck)
                 GD.Print($"remote stun: {a.Name} enters StateStun, stun {s.Stun}, sub 0x{s.Sub:x}, plays {st.Stun.Played ?? "nothing"}");
-            a.Buffs.UpdateBody();   // FUN_140972770, after the stun steps (:453)
+            a.Buffs.UpdateBody(dt);   // FUN_140972770, after the stun steps (:453)
         }
     }
 
     /// <summary>The npcs' lists' AdditionalCliList::Update, as <see cref="TickBuffEffects"/> for the other players: after the
     /// npcs' state frames (<see cref="NpcLayer.Process"/>), in PCBase::vfunc_53's order (<see cref="NpcFrame"/>).</summary>
-    void TickNpcBuffs()
+    void TickNpcBuffs(float dt)
     {
         if (npcBuffs.Count == 0) return;
         foreach (var (id, l) in npcBuffs)
         {
             l.UpdateEffects();
             if (l.UpdateStun(npcs.BuffStunMayEnter(id), false) is { } s) npcs.BuffStun(id, s.Stun, s.Sub, s.Animation);
-            l.UpdateBody();   // FUN_140972770, after the stun steps (:453)
+            l.UpdateBody(dt);   // FUN_140972770, after the stun steps (:453)
         }
     }
 
@@ -193,7 +193,7 @@ public partial class RemoteLayer
         readonly float dt;
         public NpcFrame(RemoteLayer layer, float dt) { this.layer = layer; this.dt = dt; }
         public void StateFrame() => layer.npcs.Process(dt);
-        public void BuffUpdate() => layer.TickNpcBuffs();
+        public void BuffUpdate() => layer.TickNpcBuffs(dt);
     }
 
     /// <summary>FUN_1409713b0's owner checks (additionalcli_2.cpp:788-797) for another player: current health, the state's

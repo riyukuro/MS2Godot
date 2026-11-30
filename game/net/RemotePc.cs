@@ -668,8 +668,10 @@ public sealed partial class RemotePc : IRemotePc
     public float MoveSpeedRate => Mount != null
         ? Ms2.Net.Replay.MoveSpeedRate.Ridee(stats[2][Ms2.Net.Replay.MoveSpeedRate.MountSpeedStat])
         : Ms2.Net.Replay.MoveSpeedRate.Pc(stats[2][Ms2.Net.Replay.MoveSpeedRate.MovementSpeedStat]);
-    // STILL-OPEN: the scale easing (PCBase::vfunc_97, pcbase.cpp:2504-2519, m_fScaleA8 / m_fScaleAC) is taken as 1f.
-    public float ScaleAnimRate => 1f;
+    /// <summary>The buff list's scale multiplier (m_fScaleA8, set from AdditionalCliList::GetScaleMultiplier each frame); a PC's m_fScaleAC is 1.</summary>
+    public float ScaleA8 = 1f;
+    /// <summary>PCBase::vfunc_97 (pcbase.cpp:2504-2519): the Run_ rate from the scale target over the model scale.</summary>
+    public float ScaleAnimRate => Ms2.Net.Replay.RemotePcStates.ScaleRate(ScaleA8, 1f);
     public float AnimSpeed { get; set; } = 1f;
     /// <summary>The scene gravity (units/s^2) its controller reads (GameObjectController::GetGravity(false)); a field property
     /// of kind 1 sets it for every controller of the field.</summary>

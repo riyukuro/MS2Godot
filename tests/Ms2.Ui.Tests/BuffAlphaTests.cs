@@ -21,6 +21,7 @@ public class BuffAlphaTests
         public void SetListHidden(bool hidden) => Tag.Add(hidden);
         public void SetHideReason3(bool on) => Calls.Add($"hide3 {on}");
         public void SetAlpha(float alpha) => Calls.Add($"alpha {alpha}");
+        public void SetScale(float multiplier, float dt) { }
         public IEnumerable<string> NoShadow => Calls.Where(c => !c.StartsWith("shadow"));
     }
 

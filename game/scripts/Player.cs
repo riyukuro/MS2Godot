@@ -1312,7 +1312,7 @@ public partial class Player : CharacterBody3D
             {
                 // StateWalk::vfunc_9 + PC::vfunc_115: walk or run sequence and its rate by vfunc_95, played again when vfunc_96
                 // changed since the enter or the last gait (bChanged, statewalk.cpp:356-370)
-                float rate = ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.RunSpeed, MoveConfig.WalkSpeed, out bool run);
+                float rate = ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.RunSpeed, MoveConfig.WalkSpeed, out bool run) * Ms2.Net.Replay.RemotePcStates.ScaleRate(BuffScaleA8, 1f);
                 bool rateChanged = MoveSpeed.PcRate != walkSpeedRate;
                 // statewalk.cpp:344-353: in cube mode with the carried model, CRAFT_RUN / CRAFT_WALK
                 if (PlayAct(Craft.Carries ? (run ? Act.CraftRun : Act.CraftWalk) : run ? Act.Run : Act.Walk, speed: rate, restart: rateChanged))

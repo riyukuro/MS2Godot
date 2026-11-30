@@ -133,6 +133,8 @@ public partial class Player
     /// <summary>The own buff list's IsHidden (FUN_141674bc0): UIHudEntity::Entity::vfunc_8 takes the name tag away for it too,
     /// whatever the body alpha (the list tells it, <see cref="Ms2.Ui.Skills.IBuffBody.SetListHidden"/>).</summary>
     public bool BuffHidden;
+    /// <summary>The buff list's scale multiplier (m_fScaleA8): the walk and run sequences' rate follows it (PCBase::vfunc_97).</summary>
+    public float BuffScaleA8 = 1f;
 
     /// <summary>FieldPropertyHideMyPCCli::vfunc_4 (@0x140b27700) / vfunc_5 (@0x140b27790), fieldpropertycli.cpp:146-171, on
     /// the local player: AddHideReason(1) or RemoveHideReason(1), then the same on its ridee when it rides.</summary>

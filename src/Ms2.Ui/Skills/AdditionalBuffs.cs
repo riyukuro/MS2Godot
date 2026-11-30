@@ -172,6 +172,25 @@ public interface IBuffBody
     void SetHideReason3(bool on);
     /// <summary>vfunc_42(alpha, true): the node alpha of the owner's body (<c>NodeFade.Set(root, alpha, true)</c>).</summary>
     void SetAlpha(float alpha);
+    /// <summary>PCBase::vfunc_52 (pcbase.cpp:1064-1081): the list's scale multiplier is the actor's m_fScaleA8, and the actor's
+    /// scale eases to it over <paramref name="dt"/> (<see cref="BuffScale.Ease"/>); the Run_ rate (vfunc_97) follows the target.</summary>
+    void SetScale(float multiplier, float dt);
+}
+
+/// <summary>The actor scale easing of PCBase::vfunc_52 (pcbase.cpp:1064-1081).</summary>
+public static class BuffScale
+{
+    /// <summary>The ratio's change per second (fStep = 3 * fTime).</summary>
+    public const float PerSecond = 3f;
+
+    /// <summary>One frame's step of the actor's scale ratio (GetScale / GetScaleAC) toward <paramref name="target"/>
+    /// (m_fScaleA8): a step of 3 * dt, never past the target.</summary>
+    public static float Ease(float current, float target, float dt)
+    {
+        if (current == target) return current;
+        float step = PerSecond * dt;
+        return target < current ? Math.Max(current - step, target) : Math.Min(current + step, target);
+    }
 }
 
 /// <summary>
@@ -578,6 +597,18 @@ public sealed class AdditionalBuffList
     }
 
     /// <summary>
+    /// GetScaleMultiplier @0x1409705d0 (additionalcli_2.cpp:475-486): 1 + scale * overlap count of the last enabled effect (the
+    /// list's tail first) whose level has a scale, else 1. A suspended one still counts: the client's walk tests only m_bEnabled.
+    /// </summary>
+    public float GetScaleMultiplier()
+    {
+        float m = 1f;
+        foreach (var b in map.Values)
+            if (b.Enabled != 0 && b.LevelData.Scale != 0f) m = 1f + b.LevelData.Scale * b.OverlapCount;
+        return m;
+    }
+
+    /// <summary>
     /// ComputeAlphaBlending @0x140970720 (additionalcli_2.cpp:495-518): the summed alpha; 0 instead when it is not nearly 1, the
     /// owner is a PC other than the local player, the list <see cref="IsHidden"/> and that PC is hostile to the local player or
     /// has a PvP point. Then the owner's shadow is switched off for an alpha of 0, on otherwise.
@@ -607,10 +638,11 @@ public sealed class AdditionalBuffList
     /// removes hide reason 3 and sets the body alpha. STILL-OPEN: it also calls CEffectService::RemoveTracked(owner) (:1036), the
     /// effects the sight band's fade tracks, which the port does not make.
     /// </summary>
-    public void UpdateBody()
+    public void UpdateBody(float dt = 0f)
     {
         var body = Body;
         if (body == null) return;
+        body.SetScale(GetScaleMultiplier(), dt);   // PCBase::vfunc_52 (pcbase.cpp:1065): m_fScaleA8 from the list, every frame
         bool hidden = IsHidden;
         if (hidden != listHidden) { listHidden = hidden; body.SetListHidden(hidden); }
         if (body.IsDead && (OwnerIsMyPc || body.IsPc)) return;

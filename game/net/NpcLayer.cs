@@ -59,6 +59,7 @@ public sealed class NpcLayer
         public readonly Ms2.Net.Replay.NpcJumpArc Arc = new();   // m_unkDB0: the jump arc a -2/-3 block starts
         public readonly Ms2.Ui.Skills.NpcSpawnState Spawn = new();   // StateSpawn (0x11): the hide, the spawn point's sequence, then idle
         public Func<string, float> SequenceLength;                   // GetAnimationDuration on this body, made on the first spawn
+        public float RowAniSpeed = 1f, BuffA8 = 1f, BuffRatio = 1f;   // the row's anispeed; the buff list's scale multiplier (m_fScaleA8) and the eased scale ratio
         public float AniSpeed = 1f, TurnCap;      // the Run_ speed (the row's anispeed times ScaleRate) and rotationSpeed (the turn cap, degrees per second)
         public bool Placeholder, Dead;
         public bool QuestMasked;                  // m_nEB8: the field's quest mask table has a mask for the npc (CNpc init, :2106)
@@ -343,7 +344,7 @@ public sealed class NpcLayer
         var model = ModelFor(row, kfm);
         var root = new Node3D { Name = $"Npc{n.ObjectId}" };
         float scaleAc = e.Pet?.ScaleAc(row.Scale) ?? row.Scale;
-        var i = new Inst { Root = root, Model = model, Kfm = kfm, NpcId = n.NpcId, Target = Placed(n.Position), TargetYaw = n.Rotation.Z, AniSpeed = row.AniSpeed * ScaleRate(1f, scaleAc), TurnCap = row.RotationSpeed, ScaleAc = scaleAc, Pet = e.Pet != null, PetOwner = e.Pet?.OwnerId ?? 0 };
+        var i = new Inst { Root = root, Model = model, Kfm = kfm, NpcId = n.NpcId, Target = Placed(n.Position), TargetYaw = n.Rotation.Z, AniSpeed = row.AniSpeed * ScaleRate(1f, scaleAc), RowAniSpeed = row.AniSpeed, TurnCap = row.RotationSpeed, ScaleAc = scaleAc, Pet = e.Pet != null, PetOwner = e.Pet?.OwnerId ?? 0 };
         i.DeadAction = row.RandomDeadDefaultAction(crtRand);
         i.Level = n.Level == 0 ? row.Level : (ushort)n.Level;
         if (model != null)
@@ -1110,6 +1111,22 @@ public sealed class NpcLayer
     public float AnimSpeed(int id) => inst.TryGetValue(id, out var i) && i.Player != null ? (float)i.Player.SpeedScale : 0;
 
     public bool IsDead(int id) => inst.TryGetValue(id, out var i) && i.Dead;
+
+    /// <summary>
+    /// PCBase::vfunc_52 for a CNpc (pcbase.cpp:1064-1081): the buff list's scale multiplier <paramref name="a8"/> (m_fScaleA8) is the
+    /// target the body's scale eases to (3 per second, over the model scale), and the Run_ speed follows it (vfunc_97, <see cref="ScaleRate"/>).
+    /// </summary>
+    public void SetBuffScale(int id, float a8, float dt)
+    {
+        if (!inst.TryGetValue(id, out var i) || i.Visual == null) return;
+        if (a8 != i.BuffA8) { i.BuffA8 = a8; i.AniSpeed = i.RowAniSpeed * ScaleRate(a8, i.ScaleAc); }
+        if (i.BuffRatio == a8) return;
+        i.BuffRatio = Ms2.Ui.Skills.BuffScale.Ease(i.BuffRatio, a8, dt);
+        i.Visual.Scale = Godot.Vector3.One * (i.ScaleAc * i.BuffRatio);
+    }
+
+    /// <summary>The npc body's scale ratio over its model scale (GetScale / GetScaleAC); 1 without an npc.</summary>
+    public float BuffRatioOf(int id) => inst.TryGetValue(id, out var i) ? i.BuffRatio : 1f;
 
     /// <summary>
     /// The text keys and the kf duration of the sequence the npc's running cast record played (<see cref="BeginCast"/>), for

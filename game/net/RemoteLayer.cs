@@ -1462,7 +1462,7 @@ public sealed partial class RemoteLayer : Node3D
             if (a.Invincible.Blink.Active && a.Invincible.Tick(now, a.Visual)) a.Invincible.End(a.Visual, RegionFx);
             a.Death.Revival.Expire(tick);
         }
-        TickBuffEffects();
+        TickBuffEffects(dt);
         TickRemoteMagics(now);
         LiveSession.Instance?.Vibrates.Update(tick);   // the world tick's vibrators (worldservice_1.cpp:9243-9250)
         if (TombTags.Count > 0) { RunVibrateTags(); RunMarkerTags(); RunTombTags(); }

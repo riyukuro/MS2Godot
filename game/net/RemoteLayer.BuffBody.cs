@@ -24,6 +24,14 @@ public sealed partial class RemoteLayer
         }
         public void SetAlpha(float alpha) => NodeFade.Set(r.Visual, alpha, true);
         public void SetListHidden(bool hidden) => layer.tags.SetBuffHidden(r.Root, hidden);
+        float ratio = 1f;
+        public void SetScale(float multiplier, float dt)
+        {
+            r.Pc.ScaleA8 = multiplier;
+            if (ratio == multiplier) return;
+            ratio = BuffScale.Ease(ratio, multiplier, dt);
+            r.Visual.Scale = Vector3.One * ratio;
+        }
     }
 
     /// <summary>A field npc's body as its buff list's alpha pass sets it, as <see cref="PcBuffBody"/>.</summary>
@@ -39,6 +47,7 @@ public sealed partial class RemoteLayer
         public void SetHideReason3(bool on) => layer.npcs.SetHideReason(id, BuffHideReason, on);
         public void SetAlpha(float alpha) => NodeFade.Set(layer.npcs.RootOf(id), alpha, true);
         public void SetListHidden(bool hidden) => layer.tags.SetBuffHidden(layer.npcs.RootOf(id), hidden);
+        public void SetScale(float multiplier, float dt) => layer.npcs.SetBuffScale(id, multiplier, dt);
     }
 
     /// <summary>The hide reason of a fully faded buff owner (AdditionalCliList::FUN_140972770: AddHideReason(3)).</summary>

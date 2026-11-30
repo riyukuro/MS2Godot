@@ -36,6 +36,9 @@ public sealed class AdditionalLevelData
     /// FUN_140972a00 (additionalcli_2.cpp:1069) keeps the last one that is not 1 of the enabled, unsuspended effects as the
     /// list's body alpha (<see cref="AdditionalBuffList.ComputeAlphaBlending"/>).</summary>
     public float AlphaBlending = 1f;
+    /// <summary>&lt;Motion scale&gt; (m_motion.m_fScale, additionalactionadditional.cpp:1100s; 0 without it): the body grows by
+    /// scale per overlap count (<see cref="AdditionalBuffList.GetScaleMultiplier"/>, additionalcli_2.cpp:475-486).</summary>
+    public float Scale;
     /// <summary>&lt;Motion superArmor superArmorApplyFieldType&gt; (m_motion.m_nSuperArmor, m_eSuperArmorApplyFieldType,
     /// additionalactionadditional.cpp:1112-1113): FUN_140972a00 (additionalcli_2.cpp:1077) keeps the largest that
     /// FUN_1409726e0 lets count in the field as the list's super armor.</summary>
@@ -170,6 +173,7 @@ public sealed class AdditionalLevelData
         if (e.Element("Motion") is { } motion)
         {
             lv.Hide = Xml.Int(motion, "hide");
+            lv.Scale = Xml.Float(motion, "scale");
             if (motion.Attribute("alphaBlending") != null) lv.AlphaBlending = Xml.Float(motion, "alphaBlending");
             lv.SuperArmor = Xml.UInt(motion, "superArmor");
             lv.SuperArmorApplyFieldType = Xml.Int(motion, "superArmorApplyFieldType");

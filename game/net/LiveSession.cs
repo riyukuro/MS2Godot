@@ -526,6 +526,15 @@ public partial class LiveSession : Node
         public void SetHideReason3(bool on) => P?.SetHideReason(RemoteLayer.BuffHideReason, on);
         public void SetAlpha(float alpha) => NodeFade.Set(P, alpha, true);
         public void SetListHidden(bool hidden) { if (P is { } p) p.BuffHidden = hidden; }
+        float ratio = 1f;
+        public void SetScale(float multiplier, float dt)
+        {
+            if (P is not { Visual: { } v } p) return;
+            p.BuffScaleA8 = multiplier;
+            if (ratio == multiplier) return;
+            ratio = Ms2.Ui.Skills.BuffScale.Ease(ratio, multiplier, dt);
+            v.Scale = Vector3.One * ratio;
+        }
     }
     /// <summary>The live run's count of the stun buff's entries of StateStun.</summary>
     internal int BuffStunsEntered;
@@ -591,7 +600,7 @@ public partial class LiveSession : Node
     {
         var list = OwnBuffList;
         list?.SumIfDirty();
-        list?.UpdateBody();   // FUN_140972770 (additionalcli_2.cpp:453): the body alpha, hide reason 3 and the name tag
+        list?.UpdateBody((float)GetProcessDeltaTime());   // FUN_140972770 (additionalcli_2.cpp:453): the body alpha, hide reason 3 and the name tag
         if (player == null || !IsInstanceValid(player) || Me.DeathOnlyStates || OwnBuffStun() is not { } s || !OwnStunMayEnter()) return;
         list?.LatchStun(s.Stun);   // :829
         // :831 vfunc_59(0x12): riding, it goes to the ridee, which has no StateStun (pcbase.cpp:1107-1110,
