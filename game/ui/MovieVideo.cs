@@ -54,7 +54,9 @@ public partial class MovieVideo : Node2D
             if (url == null) player.Stop();
             else player.Play(packs, url, Rt.ToBoolean(Field(v, "m_loop")));
         }
-        if (!playing || !v.EffectivelyVisible) { Visible = false; return; }
+        // the video is the dialog's child, not its view's: a hidden depth layer (CommonDepth.setVisibleLayer hides the layer
+        // sprite, Video included) hides it too
+        if (!playing || !v.EffectivelyVisible || !MovieLayerHost.Layers.IsVisible(dialog.DepthLayer)) { Visible = false; return; }
         double alpha = 1;
         for (AsDisplayObject o = v; o != null; o = o.Parent) alpha *= o.Color.Am;
         var m = v.ToGlobalMatrix();
