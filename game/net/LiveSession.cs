@@ -200,6 +200,8 @@ public partial class LiveSession : Node
         Me.StateEntered += st => InteractKey.LeaveForServerState(st, InteractObjects, InteractNpcs, reactState, summonCast);
         Me.StateEntered += LeaveRecallForServerState;
         Me.StateEntered += EnterOwnStateExit;   // a server state the body has no move state for runs the client's own exit
+        // PCBase::vfunc_59 (pcbase.cpp:1107-1110): a riding pc hands every state to its ridee and stays in StateRide
+        Me.RidesRidee = () => player != null && IsInstanceValid(player) && player.Mount != null;
         ownStateExit.TalkUp = OwnTalkUp;
         ownStateExit.OwnBalloonActive = OwnBalloonActive;
     }
@@ -454,6 +456,8 @@ public partial class LiveSession : Node
     public Ms2.Ui.Skills.AdditionalBuffList OwnBuffList;
     /// <summary>The live run's count of the stun buff's entries of StateStun.</summary>
     internal int BuffStunsEntered;
+    /// <summary>The live run's count of frames the stun buff's vfunc_59(0x12) went to the own ridee, which does not take it.</summary>
+    internal int BuffStunsToRidee;
 
     /// <summary>
     /// The frame of <see cref="ownStateExit"/> in PCBase::vfunc_53's order (<see cref="Ms2.Net.Replay.ActorFrame"/>, which
@@ -516,6 +520,13 @@ public partial class LiveSession : Node
         list?.SumIfDirty();
         if (player == null || !IsInstanceValid(player) || Me.DeathOnlyStates || OwnBuffStun() is not { } s || !OwnStunMayEnter()) return;
         list?.LatchStun(s.Stun);   // :829
+        // :831 vfunc_59(0x12): riding, it goes to the ridee, which has no StateStun (pcbase.cpp:1107-1110,
+        // ridee.cpp:365-374), so the rider stays in StateRide and the mount in its state
+        if (player.RideeRefuses(0x12))
+        {
+            if (BuffStunsToRidee++ == 0 && LiveCheck) GD.Print($"live: stun buff {s.Stun} while riding: the ridee keeps state 0x{player.RideeStateIds.State:x}");
+            return;
+        }
         if (!ownStateExit.EnterBuffStun(s.Stun, s.Sub, s.Animation)) return;
         BuffStunsEntered++;
         if (LiveCheck) GD.Print($"live: stun buff {s.Stun} enters StateStun, sub 0x{s.Sub:x}, plays {ownStateExit.Played}");
@@ -3090,7 +3101,9 @@ public partial class LiveSession : Node
                     {
                         player.LeaveDeath();
                         // the class's enter with no data on the body (Ms2.Ui.OwnStateExit.BodyEntryOf)
-                        if (letIn && u.State is not (0xc or 0x18))
+                        // riding, the state went to the ridee (pcbase.cpp:1107-1110), which takes only its own ids
+                        // (ridee.cpp:365-374): the mount, the one body here, enters those and keeps its state otherwise
+                        if (letIn && u.State is not (0xc or 0x18) && !player.RideeRefuses(u.State))
                         {
                             var entry = Ms2.Ui.OwnStateExit.BodyEntryOf(u.State);
                             player.EnterServerState(entry);

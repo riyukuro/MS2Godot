@@ -226,8 +226,8 @@ public sealed class RemotePcStates
         0x2d, 0x2f, 0x35, 0x36, 0x37, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f, 0x40, 0x45, 0x46, 0x47);
     /// <summary>The ids Ridee's constructor registers (ridee.cpp:365-374: 1, 2, 4, 5, 6, 0x10, 0x1b, 0x16, 0x35, 0x46) and
     /// StateNone: the mount's own manager takes no other state (statemanager.cpp:295).</summary>
-    public static readonly IReadOnlyList<int> RideeStates = new[] { 0, 1, 2, 4, 5, 6, 0x10, 0x16, 0x1b, 0x35, 0x46 };
-    static readonly bool[] RideeRegistered = MakeRegistered(0, 1, 2, 4, 5, 6, 0x10, 0x16, 0x1b, 0x35, 0x46);
+    public static IReadOnlyList<int> RideeStates => RideeState.Ids;
+    static readonly bool[] RideeRegistered = MakeRegistered(RideeState.Ids.ToArray());
     static bool[] MakeRegistered(params int[] ids)
     {
         var r = new bool[256];

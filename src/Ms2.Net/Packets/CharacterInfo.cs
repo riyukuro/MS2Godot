@@ -409,6 +409,9 @@ public sealed class MyCharacter {
     public int State { get; private set; }
     /// <summary>The server put the player into <see cref="State"/> (the client's state manager left the one it was in).</summary>
     public event Action<int> StateEntered;
+    /// <summary>The player rides a mount: PCBase::vfunc_59's test (pcbase.cpp:1107), GetCur() == 0x21 with m_spB10 set. Then
+    /// every state the server or the client gives it goes to the ridee (<see cref="Replay.RideeState"/>).</summary>
+    public Func<bool> RidesRidee;
 
     /// <summary>The ids PC registers in its state manager (pc.cpp:668-721); ChangeState ignores any other.</summary>
     static readonly HashSet<int> RegisteredStates = new() {
@@ -429,11 +432,15 @@ public sealed class MyCharacter {
     /// the player is not dead and has health (or no max health, FUN_141670a30(4) = m_unk_1c0[0][4]), or for the death 0xc,
     /// revival 0x18 and observer 0x3f states; then PCBase::vfunc_59 (pcbase.cpp:1098) -> CStateManager::ChangeState
     /// (statemanager.cpp:291), which takes only a registered state. Returns whether the state was entered.
-    /// STILL-OPEN: an object that is not loaded yet (GameObject m_unk_b4 0: the state is queued in m_unk_c48) and the ride
-    /// state 0x21 with m_spB10 set (the change goes to m_spB10) are not modelled; both are taken as a loaded player on foot.
+    /// A riding player (<see cref="RidesRidee"/>: StateRide 0x21 with m_spB10 set) hands the state to its ridee there
+    /// (pcbase.cpp:1107-1110) and stays in StateRide: nothing is entered here, and the mount's body takes what
+    /// <see cref="Replay.RideeState.Takes"/> lets in.
+    /// STILL-OPEN: an object that is not loaded yet (GameObject m_unk_b4 0: the state is queued in m_unk_c48) is not
+    /// modelled; it is taken as a loaded player.
     /// </summary>
     bool EnterState(int state) {
         if (DeathOnlyStates && !(state == 0xc || state == 0x18 || state == 0x3f)) return false;
+        if (RidesRidee?.Invoke() == true) return false;
         if (!RegisteredStates.Contains(state)) return false;
         State = state;
         StateEntered?.Invoke(state);

@@ -98,7 +98,7 @@ public partial class LiveSession
         bool entered;
         try { entered = Me.EnterOwnState(0x28); }
         finally { ownStunEntry = false; }
-        if (!entered) { if (LiveCheck) GD.Print("live: pvp win/lose refused (dead)"); return; }
+        if (!entered) { if (LiveCheck) GD.Print("live: pvp win/lose refused (dead, or riding: the ridee has no 0x28)"); return; }
         int sub = win ? Ms2.Ui.OwnStateExit.PvpWinSub : Ms2.Ui.OwnStateExit.PvpLoseSub;
         ownStateExit.EnterPvpWinLose(sub, Me.PvpTeam);
         OwnStateEnterPlayed = ownStateExit.Played;
