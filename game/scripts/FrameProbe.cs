@@ -10,7 +10,7 @@ public sealed partial class FrameProbe : Node
 {
     public static bool Enabled => System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE") != null;
     const int Warm = 300, Window = 120;
-    long last, total, max; int frames, gc0; double ms, maxMs, physMs; long objs;
+    long last, total, max; int frames, gc0; double ms, maxMs, physMs, probeMs; long objs;
 
     static readonly AllocSampler Sampler = System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE") == "sites" ? new AllocSampler() : null;
 
@@ -21,15 +21,17 @@ public sealed partial class FrameProbe : Node
         long now = GC.GetAllocatedBytesForCurrentThread();
         if (++frames <= Warm) { last = now; gc0 = GC.CollectionCount(0); return; }
         long d = now - last; last = now;
-        total += d; if (d > max) max = d; ms += delta * 1000; maxMs = Math.Max(maxMs, delta * 1000); physMs += Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000;
+        total += d; if (d > max) max = d; ms += delta * 1000; maxMs = Math.Max(maxMs, delta * 1000 - probeMs); probeMs = 0; physMs += Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000;
         int n = frames - Warm;
         if (n % Window != 0) return;
         objs = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);
+        long printed = System.Diagnostics.Stopwatch.GetTimestamp();
         GD.Print($"frameprobe frames {n} bytes/frame avg {total / Window} max {max} objects {objs} frame ms {ms / Window:F2} max ms {maxMs:F1} physics ms {physMs / Window:F3} gen0 {GC.CollectionCount(0) - gc0}");
         Census("window " + n);
         Sampler?.Print();
         total = 0; max = 0; ms = 0; maxMs = 0; physMs = 0; gc0 = GC.CollectionCount(0);
         last = GC.GetAllocatedBytesForCurrentThread();      // the census above allocates MBs (reflection); not the next frame's
+        probeMs = System.Diagnostics.Stopwatch.GetElapsedTime(printed).TotalMilliseconds;   // nor its time (10-25 ms): the next frame's max
     }
 
     /// <summary>Prints how many wrappers GodotSharp's DisposablesTracker holds, by type (its dictionaries are what rebuilds every
