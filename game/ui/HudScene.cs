@@ -1699,7 +1699,14 @@ public partial class HudScene : Node, IUiStageHost
         minimap = null; minimapSide = null;
         slotField = null; slotFieldId = null;       // the quick slots' field facts (FieldData of the field)
         communityFieldId = null;
-        if (questGuideSide != null) questGuideSide.FieldId = xblockFieldId;
+        if (questGuideSide != null)
+        {
+            questGuideSide.FieldId = xblockFieldId;
+            // the client's tracker movie loads again in the new field, and OnLoadComplete (uiquesteventlistener.cpp:409)
+            // runs BuildAll: the field mission panel, forceRegistGuide and the recommended quest's "Find <npc> ..." line
+            // are read for the new field; the movie stays loaded here, so the list is built again on the next frame
+            questGuideSide.QueueRebuild();
+        }
         if (questGuideInputs != null) questGuideInputs.FieldId = xblockFieldId;
         if (questLogSide?.Detail != null) questLogSide.Detail.FieldId = xblockFieldId;
         StubHudData.Instance.LoadedFields.Add(xblockFieldId);      // FUN_141bd7bf0's candidates, tested when the tiles are read
