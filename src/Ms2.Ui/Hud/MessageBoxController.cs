@@ -272,6 +272,11 @@ public sealed class MessageBoxController : UiController
     /// <summary>CPartyManager::SendPartyMode2(answer): HandlePartyinviteButton's answer to the last invite.</summary>
     public Action<int> AnswerPartyInvite;
 
+    /// <summary>s_143af3c38 (uimessagebox.cpp:53): the tag of OnRecommend's home vote box (uicommon.cpp:343).</summary>
+    public const string ConfirmCommendTag = "confirmCommend";
+    /// <summary>FUN_140710590 of SendRequestCube's RequestCube 0x19 (the home vote).</summary>
+    public Action SendHomeVote;
+
     /// <summary>CGuildManager::SendGuildMode5(accept): HandleGuildinviteButton's answer to the invite received.</summary>
     public Action<bool> AnswerGuildInvite;
 
@@ -571,6 +576,8 @@ public sealed class MessageBoxController : UiController
             return HandleGuildinviteButton(button);
         if (tag == "requestTradeEx")
             return HandleRequestTradeExButton(button);
+        if (tag == ConfirmCommendTag)                                      // s_143af3c38 (uimessagebox.cpp:923-927)
+            return HandleConfirmCommendButton(button);
         if (tag == RecallScrollNotifyController.ConfirmTag)
             return HandleRecallscrollconfirmButton(button);
         if (tag == CoupleEmotionInviteBox.Tag)                             // s_143af3d28 (uimessagebox.cpp:1067-1071)
@@ -646,6 +653,15 @@ public sealed class MessageBoxController : UiController
     {
         if (data == null) return true;
         if (button == 0) SendRecallScroll?.Invoke(RecallScrollConfirm.Accept(data));
+        return true;
+    }
+
+    /// <summary>UIMessageBox::SendRequestCube @0x1419fc690 (uimessagebox.cpp:1479): the box closes (FUN_14151f200); button 0 sends
+    /// RequestCube 0x19 (the home vote); 1 either way.</summary>
+    bool HandleConfirmCommendButton(int button)
+    {
+        MessageBoxQueue.Next();
+        if (button == 0) SendHomeVote?.Invoke();
         return true;
     }
 
