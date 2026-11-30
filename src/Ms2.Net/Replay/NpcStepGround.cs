@@ -46,6 +46,10 @@ public sealed class NpcStepGround
     /// <summary>How far ahead a climbing npc looks for the step it is about to stand on: about the reach of a foot in
     /// front of the npc's point, so the step is under the feet at its edge, not after the point has passed into the riser.</summary>
     public const float Lead = 15f;
+    /// <summary>The highest rise that is a step: the server's npc navmesh climb (agentMaxClimb 0.7, 70 units). A floor higher
+    /// than this over the drawn point, under it or ahead of it, is a ledge, a wall or an overhang (a leap's line passes under
+    /// them), not a step the npc stands on, and lifts nothing.</summary>
+    public const float MaxStep = 70f;
     /// <summary>The samples kept before the passed ones are dropped (a chord that runs on without blocks).</summary>
     public const int MaxPoints = 256;
 
@@ -100,16 +104,16 @@ public sealed class NpcStepGround
         float ahead = slope > 0f ? Lead : 0f;
         Cover(along + ahead, ground);
         if (along < s[0]) along = s[0];
-        float floor = At(along, ref cursor);
-        // a step edge ahead (a halved stretch that rises): the top past it; a ramp ahead is not looked at
+        float floor = At(along, ref cursor, out float here);
+        if (float.IsNaN(floor) || here - p.Z > MaxStep) return 0f;
+        // a step edge ahead (a halved stretch that rises, at most a step over the floor here): the top past it; a ramp
+        // ahead is not looked at
         for (int j = cursor + 1; ahead > 0f && j < n && s[j - 1] <= along + ahead; j++)
-            if (s[j] - s[j - 1] <= Edge && (float.IsNaN(h[j - 1]) || h[j] > h[j - 1] + Flat)) floor = Higher(floor, h[j]);
-        if (float.IsNaN(floor)) return 0f;
+            if (s[j] - s[j - 1] <= Edge && (float.IsNaN(h[j - 1]) || h[j] > h[j - 1] + Flat) && h[j] - here <= MaxStep && h[j] - p.Z <= MaxStep)
+                floor = MathF.Max(floor, h[j]);
         float lift = floor + Stand - p.Z;
         return lift > 0f ? lift : 0f;
     }
-
-    static float Higher(float a, float b) => float.IsNaN(a) ? b : float.IsNaN(b) ? a : MathF.Max(a, b);
 
     /// <summary>Reads the profile on to <paramref name="along"/>.</summary>
     void Cover(float along, INpcGroundProbe ground)
@@ -153,18 +157,25 @@ public sealed class NpcStepGround
     }
 
     /// <summary>The ground height at <paramref name="along"/> (read on to it), NaN where there is none near the line;
-    /// <paramref name="k"/> is the stretch to start the search from and comes back as the one holding it.</summary>
-    float At(float along, ref int k)
+    /// <paramref name="low"/> is the lower side of a step edge there (the height itself elsewhere). <paramref name="k"/> is
+    /// the stretch to start the search from and comes back as the one holding it.</summary>
+    float At(float along, ref int k, out float low)
     {
         if (k >= n || s[k] > along) k = 0;
         while (k + 1 < n && s[k + 1] <= along) k++;
-        if (k + 1 >= n) return h[k];
+        if (k + 1 >= n) return low = h[k];
         float h0 = h[k], h1 = h[k + 1];
         bool n0 = float.IsNaN(h0), n1 = float.IsNaN(h1);
-        if (n0 && n1) return float.NaN;
-        // a halved stretch (a step edge or the end of a floor): the higher end over it
-        if (n0 || n1 || s[k + 1] - s[k] <= Edge) return n0 ? h1 : n1 ? h0 : MathF.Max(h0, h1);
-        return h0 + (h1 - h0) * ((along - s[k]) / (s[k + 1] - s[k]));
+        if (n0 && n1) return low = float.NaN;
+        if (n0 || n1) return low = n0 ? h1 : h0;
+        if (s[k + 1] - s[k] <= Edge)
+        {
+            // a halved stretch (a step edge): the higher end over it, unless the rise is a wall (more than a step)
+            low = MathF.Min(h0, h1);
+            float high = MathF.Max(h0, h1);
+            return high - low <= MaxStep ? high : low;
+        }
+        return low = h0 + (h1 - h0) * ((along - s[k]) / (s[k + 1] - s[k]));
     }
 
     float Probe(float along, INpcGroundProbe ground)

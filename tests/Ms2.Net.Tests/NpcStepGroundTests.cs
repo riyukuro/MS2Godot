@@ -203,6 +203,30 @@ public class NpcStepGroundTests
     }
 
     [Test]
+    public void ARiseHigherThanAStepIsAWallNotAStep()
+    {
+        // a steep line (a leap) toward a wall 78 high: the wall ahead is not a step to stand on before it is reached
+        var g = new Boxes();
+        g.Tops.Add((-1000f, 20f, 0f));
+        g.Tops.Add((20f, 1000f, 78f));
+        var step = new NpcStepGround();
+        step.Begin(new Vector3(0, 0, 3), new Vector3(100, 0, 200));
+        for (float x = 0; x < 20f; x += 0.5f)
+        {
+            var p = new Vector3(x, 0, 3 + x * 2f);
+            Assert.That(p.Z + step.Lift(p, g), Is.LessThanOrEqualTo(MathF.Max(p.Z, NpcStepGround.Stand) + 0.01f), $"lifted onto the wall at {x}");
+        }
+        // a line passing under a ledge more than a step over it: the ledge is not its floor
+        var h = new Boxes();
+        h.Tops.Add((-1000f, 1000f, 0f));
+        h.Tops.Add((50f, 100f, 76f));
+        var under = new NpcStepGround();
+        under.Begin(new Vector3(0, 0, 3), new Vector3(100, 0, 1));
+        for (float x = 50f; x < 100f; x += 1f)
+            Assert.That(under.Lift(new Vector3(x, 0, 3 + x * 0.01f), h), Is.Zero, $"lifted onto the ledge at {x}");
+    }
+
+    [Test]
     public void AFloorFarUnderTheLineLiftsNothingAndNoGroundLiftsNothing()
     {
         var g = new Boxes();
