@@ -61,4 +61,16 @@ public class ItemInstallDataTests
         Assert.That(ItemData.ModelPackEntry("Data/Resource/Model/Npc"), Is.Null);
         Assert.That(ItemData.ModelPackEntry(""), Is.Null);
     }
+
+    [Test]
+    public void ThePlacementRuleFieldsAreReadAsInts()
+    {
+        // itemdatastruct.cpp:1295-1300
+        var d = ItemData.Load(50400001, XElement.Parse("<e><install placeable=\"3\" unchangeable=\"1\" cannotStackAttach=\"1\" stackable=\"6\" wall=\"1\"/></e>"));
+        Assert.That((d.InstallPlaceable, d.InstallUnchangeable, d.InstallCannotStackAttach, d.InstallStackable, d.InstallWall),
+            Is.EqualTo((3, 1, 1, 6, 1)));
+        var none = ItemData.Load(50400001, XElement.Parse("<e><install/></e>"));
+        Assert.That((none.InstallPlaceable, none.InstallUnchangeable, none.InstallCannotStackAttach, none.InstallStackable, none.InstallWall),
+            Is.EqualTo((0, 0, 0, 0, 0)));
+    }
 }

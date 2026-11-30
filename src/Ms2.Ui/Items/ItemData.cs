@@ -114,6 +114,11 @@ public sealed class ItemData
     /// <summary>ItemInstallData attachable (itemdatastruct.cpp:1299, read as an int): ConfirmPlacement takes the attach
     /// path for a lifted cube when it is nonzero (cubecraft_2.cpp:971).</summary>
     public int InstallAttachable;
+    /// <summary>ItemInstallData placeable, unchangeable, cannotStackAttach, stackable and wall (itemdatastruct.cpp:1295-1300,
+    /// ints): the cube kinds the item stands on (masks of FUN_1408a0190), whether it may be replaced, whether nothing
+    /// attachable may stand on it, the kinds that may stand on it (GetStackable @0x140548cb0) and whether it is a wall
+    /// (FUN_1408a0480 copies them to the placed Cube, ugcmapdata_1.cpp:131-136).</summary>
+    public int InstallPlaceable, InstallUnchangeable, InstallCannotStackAttach, InstallStackable, InstallWall;
     /// <summary>The GMS2 ItemInstallData bankType (GMS2 install reader @0x140352750 stores it at install +0x68, 0x1403528ac;
     /// the install block is item data +0x270, 0x14034557c): the GMS2 client's bank id. The KMS data has no such attribute.</summary>
     public int InstallBankType;
@@ -276,7 +281,12 @@ public sealed class ItemData
         {
             Int(inst, "objCode", ref d.InstallObjCode);
             Int(inst, "space", ref d.InstallSpace);
+            Int(inst, "placeable", ref d.InstallPlaceable);
+            Int(inst, "unchangeable", ref d.InstallUnchangeable);
+            Int(inst, "cannotStackAttach", ref d.InstallCannotStackAttach);
+            Int(inst, "stackable", ref d.InstallStackable);
             Int(inst, "attachable", ref d.InstallAttachable);
+            Int(inst, "wall", ref d.InstallWall);
             Int(inst, "bankType", ref d.InstallBankType);
             d.InstallAsset = (string)inst.Attribute("asset");
             d.InstallPreset = (string)inst.Attribute("preset");
