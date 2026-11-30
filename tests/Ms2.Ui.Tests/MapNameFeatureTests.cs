@@ -51,19 +51,21 @@ public class MapNameFeatureTests
                 offIds++;
                 Assert.That(names.ContainsKey(id), Is.False, $"{id}: every row is feature-off, the client has no name for it");
             }
+            else if (rows.All(r => !r.Available || GameStrings.IsUntranslated(r.Name)))
+            {
+                // no language has a real text: the id has no name, never the raw key
+                Assert.That(names.ContainsKey(id), Is.False, $"{id}: only a marker, no name");
+                markers++;
+            }
             else
             {
                 Assert.That(names.TryGetValue(id, out var n), Is.True, id);
                 Assert.That(rows.Any(r => r.Available && r.Name == n), Is.True, $"{id}: the name comes from an available row");
-                if (GameStrings.IsUntranslated(n))
-                {
-                    Assert.That(rows.Any(r => r.Available && !GameStrings.IsUntranslated(r.Name)), Is.False, $"{id}: a real text of another language is used over the marker");
-                    markers++;
-                }
+                Assert.That(GameStrings.IsUntranslated(n), Is.False, $"{id}: a real text of another language is used over the marker");
             }
         }
         Assert.That(names.Keys.All(byId.ContainsKey), Is.True, "no name without a row");
-        TestContext.Out.WriteLine($"{data}: {total} map ids, {offIds} with every row feature-off, {markers} left as a marker, {names.Count} names");
+        TestContext.Out.WriteLine($"{data}: {total} map ids, {offIds} with every row feature-off, {markers} with only a marker, {names.Count} names");
     }
 
     [Test]
@@ -117,6 +119,10 @@ public class MapNameFeatureTests
                 // a bare placeholder key (NPCTITLE_11004101_NAME) is no text for an id whose row in another language is empty
                 if (on && !race && g.Any(r => r.Available && string.IsNullOrEmpty(r.Name))
                     && g.Where(r => r.Available && !string.IsNullOrEmpty(r.Name)).All(r => System.Text.RegularExpressions.Regex.IsMatch(r.Name, "^[A-Z]+_[0-9]+_[A-Z]+$")))
+                    on = false;
+                // a marker no language has a real text for is no text either
+                if (on && g.Any(r => r.Available && !string.IsNullOrEmpty(r.Name))
+                    && g.Where(r => r.Available && !string.IsNullOrEmpty(r.Name)).All(r => GameStrings.IsUntranslated(r.Name)))
                     on = false;
                 Assert.That(table.ContainsKey(g.Key), Is.EqualTo(on), $"{name} {g.Key}");
                 if (!on) droppedIds++;

@@ -1,0 +1,68 @@
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// GitHub issue #73: a name or quest text the data holds only as a localisation marker ("NPCNAME_&lt;id&gt;_NAME:[F]&lt;Feature&gt;",
+/// "QUESTDESCRIPTION_&lt;id&gt;_NAME") reached the screen as that raw key. Every surface reads the shared lookups, so each list
+/// here holds no marker on either data set: a marker is filled from the next language that has real text, else it is no text.
+/// </summary>
+[TestFixture]
+public class UnresolvedTextKeysTests
+{
+    static readonly string[] Chain = { "en", "kr" };
+
+    static IEnumerable<TestCaseData> Sets()
+    {
+        yield return new TestCaseData("MS2_DATA");
+        yield return new TestCaseData("MS2_GMS2_DATA");
+    }
+
+    static PackSet Open(string variable)
+    {
+        string data = variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable);
+        return new PackSet(data);
+    }
+
+    static string Attr(PackSet packs, GameStrings strings, string name)
+    {
+        foreach (var lang in strings.Languages)
+        {
+            string entry = $"string/{lang}/{name}.xml";
+            if (!packs.Exists("Xml", entry)) continue;
+            var attr = GameStrings.Parse(packs.Read("Xml", entry)).Descendants("key")
+                .SelectMany(r => r.Attributes().Select(a => a.Name.LocalName))
+                .FirstOrDefault(a => a is not ("id" or "locale" or "feature" or "class"));
+            if (attr != null) return attr;
+        }
+        return null;
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    public void NoStringTableHoldsAMarker(string variable)
+    {
+        using var packs = Open(variable);
+        var strings = new GameStrings(packs, "en");
+        var names = new SortedSet<string>();
+        foreach (var e in packs.List("Xml"))
+        {
+            var parts = e.Split('/');
+            if (parts.Length != 3 || !parts[0].Equals("string", StringComparison.OrdinalIgnoreCase)
+                || !e.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) continue;
+            string n = System.IO.Path.GetFileNameWithoutExtension(parts[2]).ToLowerInvariant();
+            int us = n.LastIndexOf('_');
+            if (us > 0 && n[(us + 1)..].All(char.IsDigit)) n = n[..us];
+            names.Add(n);
+        }
+        var left = new List<string>();
+        foreach (var name in names)
+        {
+            if (Attr(packs, strings, name) is not { } attr) continue;
+            foreach (var kv in strings.Table(name, attr).Where(kv => GameStrings.IsUntranslated(kv.Value)))
+                left.Add($"{name}.{attr} {kv.Key}={kv.Value}");
+        }
+        Assert.That(left, Is.Empty, string.Join("\n", left.Take(15)) + $"\n{left.Count} in all");
+    }
+}

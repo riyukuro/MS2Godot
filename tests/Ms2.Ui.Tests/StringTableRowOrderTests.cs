@@ -104,6 +104,7 @@ public class StringTableRowOrderTests
             foreach (var id in allIds)
             {
                 var expected = Expected(perLanguage, id, skipEmpty);
+                if (GameStrings.IsUntranslated(expected)) expected = null;   // a marker no language has a real text for is no text
                 Assert.That(table.TryGetValue(id, out var got), Is.EqualTo(expected != null), $"{name} {id} has an entry only with a text");
                 if (expected != null) Assert.That(got, Is.EqualTo(expected), $"{name} {id}");
                 else if (perLanguage.Any(l => l.Any(r => r.Id == id && !string.IsNullOrEmpty(r.Text)))) held++;

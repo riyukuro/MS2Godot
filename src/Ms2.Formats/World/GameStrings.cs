@@ -44,7 +44,8 @@ public sealed class GameStrings
     /// so the id stays "" as the client's own folder gives it (the kr folder leaves four NPC titles empty, the en folder holds
     /// NPCTITLE_11004101_NAME and three more for them). The first language's text wins
     /// over the later languages', but a localisation marker left where a language has no translation is filled in from the
-    /// next language that has a real text, and a marker row never replaces a real text of its own language. The GMS2 data
+    /// next language that has a real text, and a marker row never replaces a real text of its own language. A marker that no
+    /// language has a real text for is dropped, so the id reads as missing ("") and no surface shows a raw key. The GMS2 data
     /// keeps most skill names in skillname_&lt;job&gt;.xml next to a skillname.xml without them (no id in both). In the KMS
     /// data no table read here has such parts (only the kor*description tables, which are not), so its tables read as before.
     /// STILL-OPEN: the GMS2 exe is packed, so how its string table load orders the parts is not read; the order here
@@ -79,6 +80,8 @@ public sealed class GameStrings
         if (claimed != null)
             foreach (var id in claimed)
                 if (d.TryGetValue(id, out string left) && IsBareKey(left)) d.Remove(id);
+        // a marker no language has a real text for is no text: the id is "" for every surface, never the raw key
+        foreach (var id in d.Where(kv => IsUntranslated(kv.Value)).Select(kv => kv.Key).ToList()) d.Remove(id);
         return d;
     }
 
