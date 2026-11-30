@@ -180,7 +180,7 @@ public static class SkillCast
 
     /// <summary>
     /// MyPC::FUN_141526c80 @0x141526c80 (mypc.cpp:2633): the skill the level data's changeSkill block swaps the request to, at
-    /// the same level. With a running cast (<see cref="SlotWorld.RunningLevel"/>; with feature 0xca only one that is not a
+    /// the same level (a GMS2 block's changeSkillLevel when it names one, <see cref="SkillChange.ChangeLevelAt"/>). With a running cast (<see cref="SlotWorld.RunningLevel"/>; with feature 0xca only one that is not a
     /// charging skill and has a combo output, Unk_SkillBlockA4::FUN_140803040) the first change skill the running skill's combo
     /// turns into another (GetOutputSkill) is taken; else the first change skill whose effect check is on
     /// (<see cref="SlotWorld.HasEffect"/> with the check's compare sign). True when the id or level was set.
@@ -205,7 +205,7 @@ public static class SkillCast
                 uint next = ch.ChangeSkillAt(i);
                 if (next == cast.Output(next)) continue;
                 skillId = next;
-                level = lv.Level;
+                level = ch.ChangeLevelAt(i, lv.Level);
                 return true;
             }
         }
@@ -214,7 +214,7 @@ public static class SkillCast
             if (!w.HasEffect(ch.CheckEffectId[i], ch.CheckEffectLevel[i], ch.CheckEffectOverlapCount[i], ch.CheckEffectCompareFunc[i]))
                 continue;
             skillId = ch.ChangeSkillAt(i);
-            level = lv.Level;
+            level = ch.ChangeLevelAt(i, lv.Level);
             return true;
         }
         return false;
@@ -507,13 +507,14 @@ public static class SkillCast
         if (d == null || d.AutoTargeting == 0) return false;
         var a = SkillAttackFire.AttackAt(r, r.AttackIndex);
         if (a == null) return false;
-        float radius = d.AutoTargetingMaxDistance;
+        var at = r.Level?.AutoTarget ?? d.AutoTarget;   // the level's block (a GMS2 row's per level)
+        float radius = at.MaxDistance;
         if (MathF.Abs(radius) < 1e-06f) radius = a.Range.Shape == 4 ? a.Range.EndWidth : a.Range.Distance;
         var pos = ownerPos;
         float height = 150f;
-        if (MathF.Abs(d.AutoTargetingMaxHeight) >= 1e-06f)
+        if (MathF.Abs(at.MaxHeight) >= 1e-06f)
         {
-            height = d.AutoTargetingMaxHeight;
+            height = at.MaxHeight;
             pos.Z -= height * 0.5f;
         }
         SkillHit.AreaPose(a, pos, new Vector3(0, 0, ownerRotZ), out var center, out var rot);
@@ -525,7 +526,7 @@ public static class SkillCast
         uint mode = d.AutoTargetingType;
         if (mode > 3) return false;
         SkillHit.Axes(r.Rotation.Z, out var aim, out _);   // GameObject::RotationToDirection
-        float cone = MathF.Cos(d.AutoTargetingMaxDegree / 2f * 3.1415927f / 180f);
+        float cone = MathF.Cos(at.MaxDegree / 2f * 3.1415927f / 180f);
         bool byDot = mode == 0 || mode == 3;
         int best = -1, bestDead = -1;
         float fBest = -1f, fBestDead = -1f;
@@ -562,7 +563,7 @@ public static class SkillCast
         if (deg < 0) deg += 360;
         yaw = deg;
         r.Rotation = new Vector3(0, 0, deg);
-        if (d.AutoTargetUseMove != 0)
+        if (at.UseMove != 0)
         {
             float dist = Vector3.Distance(target, ownerPos);
             r.TargetDistance = dist > 100f ? dist - 100f : dist;

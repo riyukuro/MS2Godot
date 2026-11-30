@@ -61,6 +61,64 @@ public class SkillLevelBlockTests
         Assert.That(new SkillLevelData().Combo, Is.SameAs(SkillCombo.None));
     }
 
+    /// <summary>A GMS2 changeSkill block's changeSkillLevel is the swapped-in skill's level (GMS2 10300191 levels 2-12 swap to
+    /// 10300198 level 1, its only level); a block without the list (every KMS one) keeps the cast's level (MyPC::FUN_141526c80,
+    /// mypc.cpp:2633).</summary>
+    [Test]
+    public void ASwapLandsOnTheLevelItsBlockNames()
+    {
+        const string Check = "changeSkillCheckEffectID=\"900\" changeSkillCheckEffectLevel=\"1\" changeSkillCheckEffectOverlapCount=\"1\"";
+        var doc = XDocument.Parse("<ms2><skill id=\"40\"><basic/>"
+            + $"<level value=\"1\"><changeSkill {Check} changeSkillID=\"41\" changeSkillLevel=\"1\"/></level>"
+            + $"<level value=\"5\"><changeSkill {Check} changeSkillID=\"41\" changeSkillLevel=\"1\"/></level></skill>"
+            + "<skill id=\"41\"><basic/><level value=\"1\"/></skill>"
+            + $"<skill id=\"42\"><basic mainType=\"1\"><changeSkill {Check} changeSkillID=\"43\"/></basic><level value=\"5\"/></skill>"
+            + "<skill id=\"43\"><basic mainType=\"1\"/><level value=\"5\"/></skill></ms2>");
+        var t = new SkillTables(JobTable.Empty, new SkillDataTable(() => new[] { doc }, Levels));
+        var w = new SlotWorld { Tables = t, HasEffect = (_, _, _, _) => true };
+        uint id = 40;
+        ushort level = 5;
+        Assert.That(SkillCast.ChangeSkill(w, ref id, ref level), Is.True);
+        Assert.That((id, level), Is.EqualTo((41u, (ushort)1)), "the named level");
+        Assert.That(t.Skills.GetSkillLevelData(id, level), Is.Not.Null);
+        id = 42;
+        level = 5;
+        Assert.That(SkillCast.ChangeSkill(w, ref id, ref level), Is.True);
+        Assert.That((id, level), Is.EqualTo((43u, (ushort)5)), "no list: the cast's level");
+        // the running-combo branch takes the named level too
+        w.RunningLevel = () => new SkillLevelData { Combo = new SkillCombo { InputSkill = 41, OutputSkill = 44 } };
+        id = 40;
+        level = 5;
+        Assert.That(SkillCast.ChangeSkill(w, ref id, ref level), Is.True);
+        Assert.That((id, level), Is.EqualTo((41u, (ushort)1)));
+    }
+
+    /// <summary>The autoTargeting block (Unk_SkillBlock160::Load @0x140803140, skillleveldata.cpp:551) a cast reads through its
+    /// level: the KMS one from &lt;basic&gt; (skilloverlapcompare.cpp:877), a GMS2 level's own (GMS2 10200171: autoTargetUseMove
+    /// 0 at level 1, 1 from level 2). The targeting key of the cooldown key (GetMotionKey) reads the level's.</summary>
+    [Test]
+    public void ALevelReadsItsOwnAutoTargetingBlock()
+    {
+        var e = XElement.Parse("<skill id=\"50\"><basic><stateAttr autoTargeting=\"1\" autoTargetingType=\"2\"/></basic>"
+            + "<level value=\"1\"><motion sequenceName=\"Attack_01_A\"/>"
+            + "<autoTargeting autoTargetingMaxDegree=\"90\" autoTargetingMaxDistance=\"600\" autoTargetingMaxHeight=\"0\" autoTargetUseMove=\"0\"/></level>"
+            + "<level value=\"2\"><motion sequenceName=\"Attack_01_A\"/>"
+            + "<autoTargeting autoTargetingMaxDegree=\"90\" autoTargetingMaxDistance=\"600\" autoTargetingMaxHeight=\"0\" autoTargetUseMove=\"1\"/></level></skill>");
+        var s = SkillData.Load(e, Levels, gms2Row: true);
+        Assert.That(s.AutoTarget, Is.SameAs(SkillAutoTargeting.None), "basic holds none");
+        var one = s.GetLevelData(1);
+        var two = s.GetLevelData(2);
+        Assert.That((one.AutoTarget.MaxDegree, one.AutoTarget.MaxDistance, one.AutoTarget.UseMove), Is.EqualTo((90f, 600f, 0)));
+        Assert.That((two.AutoTarget.MaxDegree, two.AutoTarget.MaxDistance, two.AutoTarget.UseMove), Is.EqualTo((90f, 600f, 1)));
+        Assert.That(s.TargetingKeyOf(two.AutoTarget) - s.TargetingKeyOf(one.AutoTarget), Is.EqualTo(1UL), "useMove is the key's low bit");
+        Assert.That(one.MotionKey(0), Is.Not.EqualTo(two.MotionKey(0)));
+        var k = SkillData.Load(XElement.Parse("<skill id=\"51\"><basic mainType=\"1\"><autoTargeting autoTargetingMaxDegree=\"60\"/></basic>"
+            + "<level value=\"1\"><autoTargeting autoTargetingMaxDegree=\"10\"/></level></skill>"), Levels);
+        Assert.That(k.GetLevelData(1).AutoTarget, Is.SameAs(k.AutoTarget), "a KMS row's levels share the basic block");
+        Assert.That((k.AutoTarget.MaxDegree, k.TargetingKey), Is.EqualTo((60f, k.TargetingKeyOf(k.AutoTarget))));
+        Assert.That(new SkillLevelData().AutoTarget, Is.SameAs(SkillAutoTargeting.None));
+    }
+
     [Test]
     public void TheGms2OriginIsTheChangeBlocksOriginBeforeTheCombos()
     {
@@ -137,7 +195,7 @@ public class SkillLevelBlockTests
             foreach (var e in doc.Root!.Elements("skill")) elements[(uint)Xml.Atoi((string)e.Attribute("id"))] = e;   // a later row replaces
         }
         int skills = 0, levels = 0, basicCombo = 0, levelCombo = 0, basicChange = 0, levelChange = 0, readBefore = 0, readAfter = 0,
-            changeBefore = 0, changeAfter = 0, origins = 0;
+            changeBefore = 0, changeAfter = 0, origins = 0, targeted = 0;
         var bad = new List<string>();
         foreach (var (id, e) in elements)
         {
@@ -168,9 +226,16 @@ public class SkillLevelBlockTests
                 var changeFile = Ms2.Formats.World.SkillTable.BlockParent(e, l, "changeSkill");
                 var wantChange = SkillChange.Load(changeFile ?? new XElement("none"));
                 if (!wantChange.ChangeSkillId.SequenceEqual(lv.Change.ChangeSkillId) || !wantChange.CheckEffectId.SequenceEqual(lv.Change.CheckEffectId)
-                    || !wantChange.CheckEffectLevel.SequenceEqual(lv.Change.CheckEffectLevel) || wantChange.AutoChange != lv.Change.AutoChange)
+                    || !wantChange.CheckEffectLevel.SequenceEqual(lv.Change.CheckEffectLevel) || wantChange.AutoChange != lv.Change.AutoChange
+                    || !wantChange.ChangeSkillLevel.SequenceEqual(lv.Change.ChangeSkillLevel))
                     bad.Add($"{id} level {lv.Level} changeSkill: file [{string.Join(",", wantChange.ChangeSkillId)}] auto {wantChange.AutoChange}, "
                         + $"read [{string.Join(",", lv.Change.ChangeSkillId)}] auto {lv.Change.AutoChange}");
+                var targetFile = Ms2.Formats.World.SkillTable.BlockParent(e, l, "autoTargeting")?.Element("autoTargeting") ?? new XElement("autoTargeting");
+                var wantTarget = (Xml.Float(targetFile, "autoTargetingMaxDegree"), Xml.Float(targetFile, "autoTargetingMaxDistance"),
+                    Xml.Float(targetFile, "autoTargetingMaxHeight"), Xml.Int(targetFile, "autoTargetUseMove"));
+                var gotTarget = (lv.AutoTarget.MaxDegree, lv.AutoTarget.MaxDistance, lv.AutoTarget.MaxHeight, lv.AutoTarget.UseMove);
+                if (wantTarget != gotTarget) bad.Add($"{id} level {lv.Level} autoTargeting: file {wantTarget}, read {gotTarget}");
+                if (targetFile.Parent != null) targeted++;
                 if (rows.Levels((int)id).Any(r => r.Level == lv.Level && r.Motions.Count != 0) && rows.ChargingSkill((int)id, lv.Level) != lv.Combo.ChargingSkill)
                     bad.Add($"{id} level {lv.Level}: the cast rows' chargingSkill {rows.ChargingSkill((int)id, lv.Level)}, the level's {lv.Combo.ChargingSkill}");
             }
@@ -181,11 +246,13 @@ public class SkillLevelBlockTests
         }
         TestContext.Progress.WriteLine($"{env}: {skills} skills, {levels} levels; a busy combo block: basic {basicCombo}, level {levelCombo}; "
             + $"read per skill (before) {readBefore}, by some level (now) {readAfter}; a changeSkill list: basic {basicChange}, level {levelChange}; "
-            + $"read per skill (before) {changeBefore}, by some level (now) {changeAfter}; an origin from the levels {origins}");
+            + $"read per skill (before) {changeBefore}, by some level (now) {changeAfter}; an origin from the levels {origins}; "
+            + $"levels with an autoTargeting block {targeted}");
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
         Assert.That(readAfter, Is.EqualTo(basicCombo + levelCombo), "every busy block is read");
         Assert.That(changeAfter, Is.EqualTo(basicChange + levelChange));
         Assert.That(readAfter, Is.GreaterThan(100));
+        Assert.That(targeted, Is.GreaterThan(1000), "the autoTargeting blocks are read (basic on KMS, per level on GMS2)");
     }
 
     static bool Busy(XElement c) => Xml.UInt(c, "inputSkill") != 0 || Xml.UInt(c, "outputSkill") != 0 || Xml.Bool(c, "comboSkill")
@@ -205,6 +272,16 @@ public class SkillLevelBlockTests
         Assert.That(s.GetLevelData(1).Combo.Output(11000026), Is.EqualTo(11000026u));
         Assert.That(s.GetLevelData(4).Combo.Output(11000026), Is.EqualTo(11000029u));
         Assert.That(s.OriginId, Is.EqualTo(11000026u));
+        // the swap of 10300191 at level 5 lands on 10300198 level 1 (its only level); the autoTargeting of 10200171 per level
+        var w = new SlotWorld { Tables = GameTables.Shared(packs, "en").Skills, HasEffect = (_, _, _, _) => true };
+        uint id = 10300191;
+        ushort level = 5;
+        Assert.That(SkillCast.ChangeSkill(w, ref id, ref level), Is.True);
+        Assert.That((id, level), Is.EqualTo((10300198u, (ushort)1)));
+        Assert.That(t.GetSkillLevelData(id, level), Is.Not.Null);
+        var at = t.GetSkillData(10200171);
+        Assert.That((at.GetLevelData(1).AutoTarget.MaxDegree, at.GetLevelData(1).AutoTarget.MaxDistance, at.GetLevelData(1).AutoTarget.UseMove,
+            at.GetLevelData(2).AutoTarget.UseMove), Is.EqualTo((90f, 600f, 0, 1)));
         var swap = t.GetSkillData(10200252);
         Assert.That(swap.Change.ChangeSkillId, Is.Empty, "no basic block");
         foreach (var lv in swap.Levels)

@@ -35,24 +35,28 @@ public sealed class SkillLevelData
     public SkillCombo Combo { get => combo ?? Skill?.Combo ?? SkillCombo.None; set => combo = value; }
     /// <summary>The changeSkill block a cast of this level reads (MyPC::FUN_141526c80 reads it from the level data's skill,
     /// mypc.cpp:2633): the skill's &lt;basic&gt; one on a KMS row (<see cref="SkillData.Change"/>), the level's own on a GMS2 row,
-    /// as <see cref="Combo"/>. INFERRED for GMS2 likewise.
-    /// STILL-OPEN: the GMS2 block's changeSkillLevel (the swapped-in skill's level) is not read; the swap keeps the cast's
-    /// level as the KMS client does (FUN_141526c80, mypc.cpp:2633). In the GMS2 per-skill files 39 levels name another level
-    /// (e.g. 10300191 levels 2-10 name 1).</summary>
+    /// as <see cref="Combo"/>. INFERRED for GMS2 likewise. The GMS2 block's changeSkillLevel names the swapped-in skill's level
+    /// (<see cref="SkillChange.ChangeLevelAt"/>).</summary>
     public SkillChange Change { get => change ?? Skill?.Change ?? EmptyChange; set => change = value; }
     static readonly SkillChange EmptyChange = new();
+    SkillAutoTargeting autoTarget;
+    /// <summary>The autoTargeting block a cast of this level reads (Unk_SkillBlock160, the KMS client's from &lt;basic&gt;,
+    /// skilloverlapcompare.cpp:877, <see cref="SkillData.AutoTarget"/>); a GMS2 per-skill file writes it in every &lt;level&gt; and
+    /// never in &lt;basic&gt;, and the level's own is taken, as <see cref="Combo"/> (GMS2 10200171 level 1 has no autoTargetUseMove,
+    /// levels 2 on do). INFERRED for GMS2 likewise.</summary>
+    public SkillAutoTargeting AutoTarget { get => autoTarget ?? Skill?.AutoTarget ?? SkillAutoTargeting.None; set => autoTarget = value; }
 
     public float Cooldown => CooldownMs * 0.001f;
 
     /// <summary>
     /// GetMotionKey @0x140804c90 (skillleveldata.cpp:984), the cast's cooldown key: 0 for a motion past the level's rows, else
     /// the skill's targeting key (FUN_1407ea030) combined (Unk_HashKey::Combine, :89: h ^= v + 0x9e3779b9 + (h &lt;&lt; 6) + (h &gt;&gt; 2))
-    /// with the motion's move key.
+    /// with the motion's move key. The targeting key reads the level's autoTargeting block (<see cref="AutoTarget"/>).
     /// </summary>
     public ulong MotionKey(int motion)
     {
         if (Skill == null || motion < 0 || motion >= Motions.Count) return 0;
-        ulong h = Skill.TargetingKey;
+        ulong h = Skill.TargetingKeyOf(AutoTarget);
         h ^= Motions[motion].MoveKey + 0x9e3779b9 + (h << 6) + (h >> 2);
         return h;
     }
@@ -379,6 +383,32 @@ public sealed class SkillCombo
     public bool IsOutputSkill(uint id) => InputSkill != 0 && OutputSkill == id;
 }
 
+/// <summary>
+/// An &lt;autoTargeting&gt; block (Unk_SkillBlock160::Load @0x140803140, skillleveldata.cpp:551): autoTargetingMaxDegree,
+/// autoTargetingMaxDistance, autoTargetingMaxHeight and autoTargetUseMove; all 0 without one. The KMS client loads it from
+/// &lt;basic&gt; (skilloverlapcompare.cpp:877); the GMS2 per-skill files write it in every &lt;level&gt; instead
+/// (<see cref="SkillLevelData.AutoTarget"/>).
+/// </summary>
+public sealed class SkillAutoTargeting
+{
+    public float MaxDegree { get; init; }
+    public float MaxDistance { get; init; }
+    public float MaxHeight { get; init; }
+    public int UseMove { get; init; }
+
+    /// <summary>No &lt;autoTargeting&gt;: every field 0.</summary>
+    public static readonly SkillAutoTargeting None = new();
+
+    /// <summary>Unk_SkillBlock160::Load on <paramref name="parent"/>'s first &lt;autoTargeting&gt; child; null without one.</summary>
+    public static SkillAutoTargeting Load(XElement parent) => parent?.Element("autoTargeting") is not { } at ? null : new SkillAutoTargeting
+    {
+        MaxDegree = Xml.Float(at, "autoTargetingMaxDegree"),
+        MaxDistance = Xml.Float(at, "autoTargetingMaxDistance"),
+        MaxHeight = Xml.Float(at, "autoTargetingMaxHeight"),
+        UseMove = Xml.Int(at, "autoTargetUseMove"),
+    };
+}
+
 /// <summary>A &lt;changeSkill&gt; block (Unk_SkillBlockB0::Load @0x1408034a0, skillleveldata.cpp:600): the effect checks and the
 /// skills they swap in, as comma lists. changeSkillCheckEffectCompareFunc (SkillCompareSign) is padded with 1 (equals) up to the
 /// id count; when the levels, overlap counts or compare signs do not match the id count in number, all five lists are emptied.
@@ -394,9 +424,18 @@ public sealed class SkillChange
     public int AutoChange;
     /// <summary>The GMS2 &lt;changeSkill originSkillID&gt;; the KMS block has no such attribute (0). See <see cref="SkillData.OriginId"/>.</summary>
     public uint OriginSkill;
+    /// <summary>The GMS2 &lt;changeSkill changeSkillLevel&gt; list: the level each ChangeSkillId is swapped in at. The KMS block has
+    /// no such attribute (empty: the swap keeps the cast's level, MyPC::FUN_141526c80, mypc.cpp:2633). INFERRED from the GMS2
+    /// data (no GMS2 reader in the decompiled source): of the 1,858 level rows with a swap list, 33 name another level than their own
+    /// (10300191 and 10300251 levels 2-12 name 1), and each names a level the swapped-in skill has, which the cast's own level
+    /// is not (10300198 and 10300253 have only level 1).</summary>
+    public readonly List<ushort> ChangeSkillLevel = new();
 
     /// <summary>The ChangeSkillId at <paramref name="i"/>, 0 past the list's end.</summary>
     public uint ChangeSkillAt(int i) => i < ChangeSkillId.Count ? ChangeSkillId[i] : 0;
+    /// <summary>The level ChangeSkillId <paramref name="i"/> is swapped in at: its changeSkillLevel when non-zero, else
+    /// <paramref name="castLevel"/> (the KMS block's only answer).</summary>
+    public ushort ChangeLevelAt(int i, ushort castLevel) => i < ChangeSkillLevel.Count && ChangeSkillLevel[i] != 0 ? ChangeSkillLevel[i] : castLevel;
 
     /// <summary>Unk_SkillBlockB0::Load @0x1408034a0 (skillleveldata.cpp:600-618) on <paramref name="parent"/>: its first
     /// &lt;changeSkill&gt; child's lists, the compare signs padded and the lists emptied on a count mismatch; an empty block
@@ -415,13 +454,14 @@ public sealed class SkillChange
             change.AutoChange = Xml.Int(ch, "autoChange");
             change.CheckEffectCompareFunc.AddRange(T(ch, "changeSkillCheckEffectCompareFunc").Select(Xml.Atoi));
             change.OriginSkill = Xml.UInt(ch, "originSkillID");
+            change.ChangeSkillLevel.AddRange(T(ch, "changeSkillLevel").Select(t => (ushort)Xml.Atoi(t)));
         }
         while (change.CheckEffectCompareFunc.Count < change.CheckEffectId.Count) change.CheckEffectCompareFunc.Add(1);
         if (change.CheckEffectLevel.Count != change.CheckEffectId.Count || change.CheckEffectOverlapCount.Count != change.CheckEffectId.Count
             || change.CheckEffectCompareFunc.Count != change.CheckEffectId.Count)
         {
             change.CheckEffectId.Clear(); change.CheckEffectLevel.Clear(); change.CheckEffectOverlapCount.Clear();
-            change.CheckEffectCompareFunc.Clear(); change.ChangeSkillId.Clear();
+            change.CheckEffectCompareFunc.Clear(); change.ChangeSkillId.Clear(); change.ChangeSkillLevel.Clear();
         }
         return change;
     }
@@ -495,9 +535,10 @@ public sealed class SkillData
     public SkillCombo Combo = SkillCombo.None;
     public uint AutoTargetingType, UseDefaultSkillId;
     public bool KeyIsDown, UseDefaultSkill;
-    /// <summary>&lt;basic&gt;&lt;autoTargeting&gt; (Unk_SkillBlock160::Load @0x140803140, skillleveldata.cpp:551), loaded from &lt;basic&gt; (:877).</summary>
-    public float AutoTargetingMaxDegree, AutoTargetingMaxDistance, AutoTargetingMaxHeight;
-    public int AutoTargetUseMove;
+    /// <summary>The &lt;basic&gt;&lt;autoTargeting&gt; block (Unk_SkillBlock160::Load, loaded from &lt;basic&gt;, :877);
+    /// <see cref="SkillAutoTargeting.None"/> on a GMS2 row, whose blocks are per level (<see cref="SkillLevelData.AutoTarget"/>,
+    /// which a cast reads).</summary>
+    public SkillAutoTargeting AutoTarget = SkillAutoTargeting.None;
     /// <summary>&lt;basic&gt;&lt;magicControl enable&gt; (Unk_SkillBlock150::Load @0x140803860, skillleveldata.cpp:653, read as a number):
     /// a magic of a skill with 2 makes no region fill (CMagic::FUN_141461bd0 reads it as m_n538).</summary>
     public int MagicControlEnable;
@@ -621,13 +662,7 @@ public sealed class SkillData
             s.UseDefaultSkill = Xml.Bool(state, "useDefaultSkill");
             s.UseDefaultSkillId = Xml.UInt(state, "useDefaultSkillID");
         }
-        if (basic.Element("autoTargeting") is { } at)
-        {
-            s.AutoTargetingMaxDegree = Xml.Float(at, "autoTargetingMaxDegree");
-            s.AutoTargetingMaxDistance = Xml.Float(at, "autoTargetingMaxDistance");
-            s.AutoTargetingMaxHeight = Xml.Float(at, "autoTargetingMaxHeight");
-            s.AutoTargetUseMove = Xml.Int(at, "autoTargetUseMove");
-        }
+        s.AutoTarget = SkillAutoTargeting.Load(basic) ?? SkillAutoTargeting.None;
         if (basic.Element("magicControl") is { } mc) s.MagicControlEnable = Xml.Int(mc, "enable");
         s.Change = SkillChange.Load(basic);
         var levelRows = collect(e, "level", "value");
@@ -680,6 +715,8 @@ public sealed class SkillData
                 lv.Combo = SkillCombo.Load(comboFrom);
             if (Ms2.Formats.World.SkillTable.BlockParent(e, l, "changeSkill") is { } changeFrom && changeFrom != basic)
                 lv.Change = SkillChange.Load(changeFrom);
+            if (Ms2.Formats.World.SkillTable.BlockParent(e, l, "autoTargeting") is { } targetFrom && targetFrom != basic)
+                lv.AutoTarget = SkillAutoTargeting.Load(targetFrom);
             if (s.OriginIdRaw == 0 && s.Gms2OriginSkill == 0)
                 s.Gms2OriginSkill = lv.Change.OriginSkill != 0 ? lv.Change.OriginSkill : lv.Combo.OriginSkill;
             if (lv.Level < 1) return s;
@@ -742,21 +779,22 @@ public sealed class SkillData
     /// <summary>
     /// FUN_1407ea030 (skilloverlapcompare.cpp:1156): the autoTargeting block's key (Unk_SkillBlock160::GetKey,
     /// skillleveldata.cpp:571: useMove + maxHeight &lt;&lt; 1 + maxDistance &lt;&lt; 11 + maxDegree &lt;&lt; 22, each float cut to u64), plus
-    /// autoTargetingType &lt;&lt; 32, autoTargeting &lt;&lt; 34 and moveType &lt;&lt; 35.
+    /// autoTargetingType &lt;&lt; 32, autoTargeting &lt;&lt; 34 and moveType &lt;&lt; 35, of the &lt;basic&gt; block (<see cref="TargetingKeyOf"/>
+    /// takes a level's).
     /// </summary>
-    public ulong TargetingKey
+    public ulong TargetingKey => TargetingKeyOf(AutoTarget);
+
+    /// <summary><see cref="TargetingKey"/> with the autoTargeting block <paramref name="a"/> (a level's, <see cref="SkillLevelData.AutoTarget"/>).</summary>
+    public ulong TargetingKeyOf(SkillAutoTargeting a)
     {
-        get
-        {
-            ulong k = (ulong)(long)AutoTargetUseMove;
-            k += (ulong)AutoTargetingMaxHeight << 1;
-            k += (ulong)AutoTargetingMaxDistance << 11;
-            k += (ulong)AutoTargetingMaxDegree << 22;
-            k += (ulong)AutoTargetingType << 32;
-            k += (ulong)((long)AutoTargeting << 34);
-            k += (ulong)((long)MoveType << 35);
-            return k;
-        }
+        ulong k = (ulong)(long)a.UseMove;
+        k += (ulong)a.MaxHeight << 1;
+        k += (ulong)a.MaxDistance << 11;
+        k += (ulong)a.MaxDegree << 22;
+        k += (ulong)AutoTargetingType << 32;
+        k += (ulong)((long)AutoTargeting << 34);
+        k += (ulong)((long)MoveType << 35);
+        return k;
     }
 
     /// <summary>GetCooldownKey @0x1407e9c40 (:985): the cooldown group in the high word, the id in the low one.</summary>
