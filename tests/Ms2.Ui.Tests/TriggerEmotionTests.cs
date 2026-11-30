@@ -129,17 +129,28 @@ public class TriggerEmotionTests
     /// <summary>Mount.ModelArchives: the archives a mount's kfm is found in by name, in the port's order.</summary>
     static readonly string[] MountArchives = { "Resource/Model/Npc", "Resource/Model/Map", "Resource/Model/Item", "Resource/Model/Effect" };
 
+    /// <summary>The trigger emotion names mount kfms have: the npc action names the npc-model mounts carry (Idle_A on nearly
+    /// every mount). Every other name (the pc emotions: Emotion_*, Dance_* ...) is on no mount, so a ridden mount holds the
+    /// state for it. Down_Idle_B is on one KMS kfm only.</summary>
+    static readonly string[] NpcActionNames =
+        { "Attack_Idle_A", "Bore_A", "Dead_A", "Down_B", "Down_Idle_A", "Down_Idle_B", "Idle_A", "Stun_A", "Talk_A", "Talk_B" };
+
     [DataCase("MS2_DATA")]
     [DataCase("MS2_GMS2_DATA")]
     [GameData]
-    public void NoMountKfmHasATriggerPcEmotionSoARiddenMountHoldsTheState(string env)
+    public void OnlyTheNpcActionNamesOfTheTriggerEmotionsAreOnMountKfms(string env)
     {
         using var packs = new PackSet(DataSets.DirOf(env));
         var (names, kfms, found) = OnMountKfms(packs);
-        TestContext.WriteLine($"{env}: {names} names x {kfms} mount kfms = {names * kfms} pairs; on a mount: {(found.Count == 0 ? "none" : string.Join(", ", found))}");
+        var byName = found.GroupBy(f => f[(f.LastIndexOf(':') + 1)..], StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        TestContext.WriteLine($"{env}: {names} names x {kfms} mount kfms = {names * kfms} pairs; {found.Count} on a mount kfm: "
+            + string.Join(", ", byName.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"{k.Key} {k.Value}")) + $"; {names - byName.Count} names on none");
         Assert.That(names, Is.GreaterThan(50));
-        Assert.That(kfms, Is.GreaterThan(100));
-        Assert.That(found, Is.Empty, "a mount kfm with a trigger emotion name plays it on the mount");
+        Assert.That(kfms, Is.GreaterThan(300));
+        Assert.That(byName.Keys, Is.SubsetOf(NpcActionNames), "a trigger emotion name a mount kfm has plays on the mount");
+        Assert.That(byName.Keys, Is.SupersetOf(new[] { "Attack_Idle_A", "Bore_A", "Dead_A", "Idle_A", "Stun_A", "Talk_A" }));
+        Assert.That(byName["Idle_A"], Is.GreaterThan(kfms * 9 / 10), "the idle is on nearly every mount kfm");
     }
 
     [Test]

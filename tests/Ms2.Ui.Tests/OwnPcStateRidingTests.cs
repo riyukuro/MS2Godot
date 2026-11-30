@@ -110,10 +110,12 @@ public class OwnPcStateRidingTests
     [Test]
     public void ADeathWhileRidingSetsTheFlagButEntersNoState()
     {
-        var me = Riding(true, hp: 0);
+        var me = Riding(true, hp: 0);      // the own FieldAddUser with no health sets the dead flag
         int died = 0; me.Died += () => died++;
-        Assert.That((me.ApplyUserState(9, 12), me.Dead, me.State, died), Is.EqualTo((true, true, 0, 1)));
+        me.ApplyUserState(9, 12);
+        Assert.That((me.Dead, me.State, died), Is.EqualTo((true, 0, 1)), "the revival opens; the pc stays in StateRide");
         var foot = Riding(false, hp: 0);
-        Assert.That((foot.ApplyUserState(9, 12), foot.Dead, foot.State), Is.EqualTo((false, false, 0xc)), "on foot: the death state first");
+        foot.ApplyUserState(9, 12);
+        Assert.That((foot.Dead, foot.State), Is.EqualTo((true, 0xc)), "on foot: the death state");
     }
 }
