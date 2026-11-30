@@ -783,6 +783,7 @@ public sealed partial class NpcTalk : Node
         if (liveRequested != null && Time.GetTicksMsec() - liveRequestedAt < 3000) return false;
         liveRequested = npc; liveRequestedAt = Time.GetTicksMsec();
         live.SendTalk(new NpcTalkBeginRequest(npc.ObjectId));
+        live.HoldNpcForTalk(npc.ObjectId);   // the walk it would make before the server's answer is the one that carried it out of range
         GD.Print($"talk: NpcTalk 1 sent to npc {npc.Row.Id} (object {npc.ObjectId})");
         return true;
     }
@@ -843,6 +844,8 @@ public sealed partial class NpcTalk : Node
                     script = FindTalkScript(npc, o.ScriptId);
                     liveTalking = npc;
                     live.TalkNpcId = o.ObjectId;
+                    live.HoldNpcForTalk(o.ObjectId);
+                    rangeWindowAt = Time.GetTicksMsec(); rangeFloor = 0;
                     if (script == null || page >= script.Contents.Count)
                     {
                         // FUN_141b1ff80 (uitalkcinematic.cpp:1456-1477) without a script opens the npc's talk ui
@@ -1097,24 +1100,38 @@ public sealed partial class NpcTalk : Node
     /// tag 0x1a, else the distance from the player (FUN_14123daa0 from WorldService's focus position) within TalkableDistance
     /// (default 400) plus the npc's capsule radius. An npc re-added under the same object id is the one talked to from then on.
     /// It also ends while a guide event restricts talking (CGuideManager::IsRestricted(2), :1627).
+    /// The rule is <see cref="Ms2.Net.Replay.NpcTalkRange.InRange"/>. The talk key's search (MyPC::FindTalkableNpc, mypc.cpp:2827) takes the
+    /// same range, so a talk opened near its edge on a walking npc ended with the npc's walk, which the exe keeps drawing until the
+    /// server's talk block (median 0.25 s later): the npc now stands from the key on (<see cref="Ms2.Net.Replay.NpcTalkRange.Step"/>), and the range holds to the distance the stopped npc ended up at (<see cref="Ms2.Net.Replay.NpcTalkRange.Floor"/>).
     /// Live only: the sandbox's npcs never leave.
     /// </summary>
+    ulong rangeWindowAt;     // the tick the open talk started waiting for its npc to stop; 0 once it has
+    float rangeFloor;        // the largest pc-npc distance seen in that window (NpcTalkRange.Floor)
+
     void EndTalkIfNpcGone()
     {
         if (live == null || player == null || withoutNpc) return;   // FUN_141b213c0: no npc to lose (:1614)
         var npc = talking ?? liveTalking;
-        if (npc == null) return;
+        if (npc == null) { rangeWindowAt = 0; rangeFloor = 0; return; }
         var now = LiveNpc(npc.ObjectId);
         if (now != null && now != npc)
         {
             if (talking == npc) talking = now;
             if (liveTalking == npc) liveTalking = now;
         }
-        bool inRange = now != null && (now.Row.HasTag("26")
-            || (now.Position - player.GlobalPosition).Length() <= constants.Float("TalkableDistance", 400) + now.Row.CapsuleRadius);
+        float limit = constants.Float("TalkableDistance", 400);
+        float distance = now != null ? (now.Position - player.GlobalPosition).Length() : 0;
+        if (now != null && rangeWindowAt != 0)
+        {
+            // the npc may still be walking to the server's talk block (a walk block before it does not stop it): its walk is not the pc leaving (NpcTalkRange.Floor)
+            rangeFloor = Ms2.Net.Replay.NpcTalkRange.Floor(rangeFloor, distance);
+            if (Time.GetTicksMsec() - rangeWindowAt >= Ms2.Net.Replay.NpcTalkRange.StopWindowMs) rangeWindowAt = 0;
+        }
+        bool inRange = now != null && Ms2.Net.Replay.NpcTalkRange.InRange(now.Row.HasTag("26"), distance, limit, now.Row.CapsuleRadius, rangeFloor);
         bool restricted = inRange && Ms2.Ui.Guide.GuideManager.Current?.IsRestricted(Ms2.Ui.Guide.GuideLimit.ActionTalk) == true;
         if (inRange && !restricted) return;
         GD.Print($"talk: npc {npc.Row.Id} (object {npc.ObjectId}) {(now == null ? "is gone" : restricted ? "is held by the guide" : "is out of talk range")}, the talk ends");
+        if (now != null && !restricted) GD.Print($"talk: npc {npc.Row.Id} is {distance:0.0} from the player, the limit {limit:0.0} plus the radius {now.Row.CapsuleRadius:0.0}");
         if (side != null && side.Talking) side.EndTalk();
         else { liveTalking = null; talking = null; live.SendTalk(new NpcTalkEndRequest()); }
     }

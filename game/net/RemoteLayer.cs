@@ -277,6 +277,8 @@ public sealed partial class RemoteLayer : Node3D
         npcs.Placed(objectId)?.Root is { } r && GodotObject.IsInstanceValid(r) && r.IsInsideTree() ? r.GlobalPosition : null;
     /// <summary>The trigger's face emotion on the npc of that object id (<see cref="NpcLayer.TriggerFace"/>); false when none.</summary>
     public bool TriggerNpcFace(int objectId, string name) => npcs.TriggerFace(objectId, name);
+    /// <summary>The npc of that object id stands until its next block while the own pc talks to it (<see cref="NpcLayer.HoldForTalk"/>).</summary>
+    public void HoldNpcForTalk(int objectId) => npcs.HoldForTalk(objectId);
     /// <summary>The npc's face emotion by object id (a live check's view); null when there is none.</summary>
     public Ms2.Ui.FaceEmotion NpcFace(int objectId) => npcs.Face(objectId);
     /// <summary>The npc's built body by object id; null when there is none.</summary>

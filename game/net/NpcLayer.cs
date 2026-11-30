@@ -45,6 +45,7 @@ public sealed class NpcLayer
         public long AccumDamage;                  // m_nEE0: the accumulated damage (NpcRide mode 0, FieldAddNpc's damaged hp bar tag)
         public Godot.Vector3 Velocity;            // m_posD40: the last block's velocity, added to the position every frame (CNpc::vfunc_53)
         public bool Eases;                        // a dead body: eased toward the block position, no velocity
+        public bool HeldForTalk;                  // the own pc asked this npc to talk: no walk until the next block (NpcTalkRange.Step)
         public readonly Ms2.Net.Replay.NpcJumpArc Arc = new();   // m_unkDB0: the jump arc a -2/-3 block starts
         public readonly Ms2.Ui.Skills.NpcSpawnState Spawn = new();   // StateSpawn (0x11): the hide, the spawn point's sequence, then idle
         public Func<string, float> SequenceLength;                   // GetAnimationDuration on this body, made on the first spawn
@@ -409,6 +410,15 @@ public sealed class NpcLayer
     /// when there is no npc of the id.</summary>
     public (string Kfm, Node3D Body, bool Placeholder, string Folder)? ModelOf(int id) =>
         inst.TryGetValue(id, out var i) ? (i.Kfm, i.Visual, i.Placeholder, i.Model?.Folder) : null;
+
+    /// <summary>
+    /// The own pc asked the npc to talk (the key press, and again when the server opens the talk): it stands where it is drawn
+    /// until its next block, instead of walking on the last block's velocity (<see cref="Ms2.Net.Replay.NpcTalkRange.Step"/>).
+    /// </summary>
+    public void HoldForTalk(int objectId)
+    {
+        if (inst.TryGetValue(objectId, out var i)) i.HeldForTalk = true;
+    }
 
     /// <summary>OnFieldRemoveNpc drops the npc; OnFieldDeadNpc (<paramref name="dead"/>, @0x1417197c0) is
     /// <see cref="Die"/>(1), the body stays until it is removed.</summary>
@@ -1166,6 +1176,7 @@ public sealed class NpcLayer
         if (fresh && b.State == 0x11 && i.State == 0x11 && before != 0x11) EnterSpawn(i, b);
         if (i.Dead) { i.Velocity = default; i.Eases = true; return; }       // a dead body keeps its last frame
         i.Eases = false;
+        i.HeldForTalk = false;
         var vel = G(b.Velocity.ToVector3());
         bool place = true;
         float speed = b.AnimSpeed;
@@ -1511,7 +1522,7 @@ public sealed class NpcLayer
                 next = G(i.Arc.Advance(dt, ref yaw));
                 i.TargetYaw = yaw;
             }
-            else next = pos + i.Velocity * dt;                // CNpc::vfunc_53 (@0x1410952f0): pos += m_posD40 * time
+            else next = pos + i.Velocity * Ms2.Net.Replay.NpcTalkRange.WalkTime(dt, i.HeldForTalk);   // CNpc::vfunc_53 (@0x1410952f0): pos += m_posD40 * time
             if (next != pos) i.Root.Position = next;
             if (!i.Placeholder) Turn(i, dt);
             if (i.EffectUi != null) PlaceEffectUi(i);
