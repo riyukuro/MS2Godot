@@ -1133,6 +1133,22 @@ public class SkillBookTreeTests
 
     [Test]
     [GameData]
+    public void AnAcceptedRenameAnswerSavesTheTabsAndARefusedOneDoesNot()
+    {
+        var (c, sent, _) = OpenForClose();
+        long tab = c.Tabs.First().Id;
+        c.OnSkillBookTree(new SkillBookTreePacket { Mode = 2, TabId = tab, Name = "kept", Result = 1 });   // refused
+        Assert.That(sent, Is.Empty);
+        c.OnSkillBookTree(new SkillBookTreePacket { Mode = 2, TabId = tab + 99, Name = "none", Result = 0 });   // no such tab
+        Assert.That(sent, Is.Empty);
+        c.OnSkillBookTree(new SkillBookTreePacket { Mode = 2, TabId = tab, Name = "kept", Result = 0 });
+        var save = (SkillBookTreeSave)sent.Single();                  // RenameTab @0x140ecb1a0: RequestTree(id, 0, 0)
+        Assert.That(save.Tabs.Single(t => t.Id == tab).Name, Is.EqualTo("kept"));
+        Assert.That(save.Rank, Is.EqualTo(0));
+    }
+
+    [Test]
+    [GameData]
     public void RenameAndChangeTabAreRefusedWhileWaitingForTheServer()
     {
         var (c, sent, boxes) = OpenForClose();

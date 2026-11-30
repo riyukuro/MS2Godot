@@ -271,12 +271,15 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
         shownTabId = id;
     }
 
-    /// <summary>RenameTab @0x140ecb1a0 (:725), without its RequestTree.</summary>
+    /// <summary>RenameTab @0x140ecb1a0 (:725): the tab (none: nothing) takes the name, the movie renames its button and the tabs are
+    /// saved with RequestTree(id, 0, 0).</summary>
     void RenameTab(long id, string name)
     {
+        if (FindTab(id) == null) return;
         for (int i = 0; i < tabs.Count; i++)
             if (tabs[i].Id == id) tabs[i] = (id, name, tabs[i].Slots);
         Host.Invoke(Host.Entity, "renameTab", ((ulong)id).ToString(System.Globalization.CultureInfo.InvariantCulture), name);
+        SaveTree(id, 0, 0);
     }
 
     /// <summary>RefreshTabButtons @0x140ecb5c0 (:676): m_buttonBar's data provider emptied, AddTab(name, id, false) per tab, and
