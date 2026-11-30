@@ -71,6 +71,8 @@ public sealed partial class RemoteLayer
                 }
                 var shown = NpcMagicEffectsOf(kind);
                 npcMagics.SceneEffects(id, shown.Scene.Now);
+                if (FxTrace)
+                    foreach (var e in shown.Scene.Now) GD.Print($"fx: npc magic scene {e.File} of {id} at {e.At} at {Time.GetTicksMsec()}");
                 npcMagics.RaySegments(id, shown.Rays.Now);
             }
             magicEndEffects.Clear();
