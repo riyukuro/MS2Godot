@@ -5,9 +5,9 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// The cut scene movie pane's usm player (UICutSceneMovie::PlayUsm @0x14190ffc0, uicutscenemovie.cpp:392-404: the movie's
 /// VideoPlayer plays the path under the movie folder). The picture covers the screen on black, over the HUD (the pane is on
-/// UI layer 2, vfunc_52 :87). The usm's end (vfunc_31 "end", :279-284) and a load error (vfunc_30 "error", :271-275) stop
+/// UI layer 2, vfunc_52 :88). The usm's end (vfunc_31 "end", :279-284) and a load error (vfunc_30 "error", :271-275) stop
 /// the pane (vfunc_53) with nothing sent, so the server's trigger goes on at its own fallback unless the player skips (Esc asks box 0x88c,
-/// <see cref="Ms2.Ui.Hud.CutSceneMovie.AskExitOnEsc"/>; its OK runs Exit).
+/// <see cref="Ms2.Ui.Hud.CutSceneMovie.AskExitOnEsc"/>, and a click on m_exit asks it too, <see cref="CutSceneBackMouse"/>; its OK runs Exit).
 /// The movie's sound is the usm's ADX stream, played at <c>MuteAll ? 0 : GetMovieVolume()</c> (:397, <see cref="Ms2.Formats.Options.GameOption.Sound.EffectiveMovieVolume"/>),
 /// set before Play as the client does (see <see cref="VideoPlayerNode"/>).
 /// The start offset (Seek(m_68), :399) is <see cref="Ms2.Ui.Hud.CutSceneMovie.StartSeconds"/>: every client caller passes 0.0f, so playing from the start is the seek.
@@ -54,11 +54,27 @@ public partial class HudScene
         return true;
     }
 
+    /// <summary>
+    /// The black backdrop stops the mouse so the field under the picture takes no click. As a Godot Control it sees the mouse in the
+    /// GUI stage, before the pane's movie (<see cref="TickCutSceneSwf"/>), which reads the mouse in its unhandled stage, so on its own
+    /// it would keep every click from m_exit, the skip window drawn over the picture. In the client the picture is the pane's own
+    /// m_videoPlayer (PlayUsm @0x14190ffc0, uicutscenemovie.cpp:392-404) and the pane sits on UI layer 2 (vfunc_52, :88), over the
+    /// HUD: GFxManager::HandleWindowMessage (@0x1422b0a70, gfxmanager.cpp:953-957) hands the mouse to the movies top first, the hit
+    /// test finds m_exit and the click is onExit (vfunc_28 @0x14190f840, :296-298), the skip confirm, box 0x88c. Here every mouse event on the backdrop goes on to the
+    /// pane's movie in viewport coordinates; a point off m_exit stays with the backdrop.
+    /// </summary>
+    void CutSceneBackMouse(InputEvent e)
+    {
+        if (e is not InputEventMouse || cutSceneSwfMovie?.View is not { } view || !IsInstanceValid(view) || !view.IsVisibleInTree()) return;
+        view._UnhandledInput(e.XformedBy(cutSceneBack.GetGlobalTransformWithCanvas()));
+    }
+
     void EnsureCutSceneLayer()
     {
         if (cutSceneLayer != null) return;
         AddChild(cutSceneLayer = new CanvasLayer { Layer = 11, Visible = false });   // under the message box layer (12): the exit box 0x88c shows over the movie
         cutSceneLayer.AddChild(cutSceneBack = new ColorRect { Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Stop });
+        cutSceneBack.GuiInput += CutSceneBackMouse;
         cutSceneLayer.AddChild(cutSceneVideo = new VideoPlayerNode());
         cutSceneVideo.SoundStarted += note =>
         {
