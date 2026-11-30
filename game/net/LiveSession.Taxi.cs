@@ -81,7 +81,7 @@ public partial class LiveSession
         taxiCall = new TaxiCallState
         {
             Send = Send,
-            CastText = MessageBoxData.Common(0x64b),
+            CastText = Ms2.Ui.Hud.MessageBoxData.Common(0x64b),
             StartCasting = (text, ms) => CastingBar?.StartCastingText(null, text ?? "", ms, showTime: false, activeBar: true, endText: ""),
             CancelCasting = () => CastingBar?.Cancel(),
             PlaySound = key => FieldAudio.Instance?.PlayUi(key),
