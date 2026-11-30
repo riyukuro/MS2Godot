@@ -1,0 +1,62 @@
+using Godot;
+
+namespace Ms2Godot;
+
+/// <summary>
+/// The client's outline click (PostProcessingService::CreateOutlineClick @0x1416a9e20, postprocessingservice.cpp:2752-2770):
+/// the outlined objects alone, drawn into texture 10 with their own depth buffer (NiRenderTargetGroup::Create(buffer, renderer,
+/// true, true)), cleared to black. MS2OutlinePreProcessor::PreRenderProcessList (@0x1414d3360, ms2outlinepreprocessor.cpp:105-153)
+/// swaps every outlined render object's material for the outline material, which writes the colour its POutlineColor extra
+/// data holds (FUN_1414d37a0, :162: colour index 0, 1, 2 -> red, green, blue), and draws the local player's objects
+/// (CollectOutlineTargets, :219-) in black, so the player in front of an outlined object covers it in the mask.
+/// Here a full-size viewport that follows the main camera draws visual layer <see cref="Layer"/>, where world/FieldOutlines
+/// puts the outlined objects' copies; Ms2Bloom blurs the target and composites it (OutlineRenderStep). The main camera does
+/// not draw the layer (<see cref="Field.MainCullMask"/>).
+/// It is drawn only while something is outlined (<see cref="SetActive"/>): the client's step 0x11 is active only while an
+/// object is (SetStepActive(0x11, any), :139), so with nothing outlined neither the mask nor the composite costs a frame.
+/// </summary>
+public partial class OutlinePass : SubViewport
+{
+    public const int Layer = 18;
+    public const uint Bit = 1u << (Layer - 1);
+
+    Camera3D src, cam;
+
+    public static OutlinePass Attach(Node parent, Camera3D main)
+    {
+        main.CullMask &= ~Bit;
+        var vp = new OutlinePass { Name = "OutlinePass", src = main, TransparentBg = false, RenderTargetUpdateMode = UpdateMode.Disabled, Msaa3D = Viewport.Msaa.Disabled };
+        vp.cam = new Camera3D { CullMask = Bit, Current = true, Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black, AmbientLightSource = Godot.Environment.AmbientSource.Disabled } };
+        vp.cam.AddToGroup(GammaGuard.Exempt);   // the mask keeps its own values (0 or 1 per channel), read by Ms2Bloom
+        vp.AddChild(vp.cam);
+        parent.AddChild(vp);
+        vp.SetProcess(false);
+        return vp;
+    }
+
+    /// <summary>Whether the mask is drawn this frame: set by world/FieldOutlines when the first copy comes and the last goes.</summary>
+    public bool Active => active;
+    volatile bool active;   // read by Ms2Bloom on the render thread
+
+    public override void _Process(double delta)
+    {
+        var size = (Vector2I)GetParent().GetViewport().GetVisibleRect().Size;   // full size, as the client's texture 10
+        if (size.X > 8 && size != Size) Size = size;
+        cam.GlobalTransform = src.GlobalTransform;
+        cam.Fov = src.Fov; cam.Near = src.Near; cam.Far = src.Far;
+        cam.KeepAspect = src.KeepAspect;
+        cam.Projection = src.Projection; cam.Size = src.Size; cam.FrustumOffset = src.FrustumOffset;
+    }
+
+    public void SetActive(bool active)
+    {
+        if (active == this.active) return;
+        if (active) _Process(0);   // the first drawn frame has the camera's place
+        this.active = active;
+        RenderTargetUpdateMode = active ? UpdateMode.Always : UpdateMode.Disabled;
+        SetProcess(active);
+    }
+
+    /// <summary>The target as a rendering device texture (render thread).</summary>
+    public Rid Texture() => RenderingServer.TextureGetRdTexture(GetTexture().GetRid());
+}

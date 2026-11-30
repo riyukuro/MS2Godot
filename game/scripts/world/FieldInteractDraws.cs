@@ -40,6 +40,7 @@ namespace Ms2Godot.World;
 /// carries over a scene graph swap (here the fade is dropped and the next test fades the new model again); a
 /// spawned MS2InteractMesh (InteractObject mode 9 with "urn:gamebryo-scenegraph:" assets: the billboards the InstallBillBoard
 /// items place, 10 of the 12 such items; no field event sends one) has no drawn entity here; EnableHighlight / DisableDynamicUpdate (the scene graph's update list) have no draw effect.
+/// <item>The outline (<see cref="Highlight"/>): the action key's pick in range gets the entity's highlight.</item>
 /// </summary>
 public sealed class FieldInteractDraws
 {
@@ -59,6 +60,27 @@ public sealed class FieldInteractDraws
     FieldNpcs spawner;
     Node3D spawnParent;
     readonly Dictionary<LiveInteractObject, FieldNpcs.TriggerActor> spawnedActors = new();   // the mode 9 objects' actors
+    readonly Dictionary<LiveInteractObject, List<Node>> outlined = new();   // the highlighted objects' outline copies
+    readonly List<Node> playerOutline = new();                              // the local player's, in black
+    static StandardMaterial3D outlineColour, outlineBlack;
+
+    /// <summary>The outline mask (texture 10); null: no outline is drawn.</summary>
+    public OutlinePass Outline { get; set; }
+    /// <summary>Where the instances' outline copies go: the node the field's MultiMeshes are under (FieldBuilder.Visuals).</summary>
+    public Node3D OutlineParent { get; set; }
+    /// <summary>The local player's node, whose meshes the outline mask draws in black.</summary>
+    public Func<Node> Player { get; set; }
+
+    /// <summary>The outline copies drawn now (the player's included); none while nothing is highlighted.</summary>
+    public int OutlineCopies
+    {
+        get
+        {
+            int n = playerOutline.Count;
+            foreach (var l in outlined.Values) n += l.Count;
+            return n;
+        }
+    }
 
     /// <summary>The node that shows and hides the meshes' instances, in the tree with the field.</summary>
     public readonly TriggerFade Fader = new() { Name = "InteractFade" };
@@ -149,6 +171,9 @@ public sealed class FieldInteractDraws
         particles.Clear();
         foreach (var a in spawnedActors.Values) if (GodotObject.IsInstanceValid(a.Root)) a.Root.QueueFree();
         spawnedActors.Clear();
+        foreach (var l in outlined.Values) Free(l);
+        outlined.Clear();
+        UpdateOutline();
         model = null;
     }
 
@@ -234,7 +259,110 @@ public sealed class FieldInteractDraws
         if (effects != null && effectHandles.Remove(o, out int h) && h != 0) effects.FadeOut(h, 0);
         if (effects != null && particles.Remove(o, out int p) && p != 0) effects.FadeOut(p, 0);
         o.ShownState = 3;
+        if (outlined.ContainsKey(o)) Highlight(o, false);
         if (spawnedActors.Remove(o, out var spawned) && GodotObject.IsInstanceValid(spawned.Root)) spawned.Root.QueueFree();
+    }
+
+    /// <summary>
+    /// SetEntityHighlight(entity id, on, colour 1, false) (util.cpp:1426-1435) from CInteractObject::SetVisible (@0x1413fdca0,
+    /// interactobject.cpp:485-494): FUN_141b71f20 (util.cpp:1400-1424) walks the entity's scene graph and gives each geometry
+    /// the POutlineColor extra data (colour index 1, FUN_1414d37a0, ms2outlinepreprocessor.cpp:162), skipping a subtree whose
+    /// user properties hold "noOutline"; MS2OutlinePreProcessor::PreRenderProcessList (@0x1414d3360, :105-153) then draws the
+    /// tagged geometry into the outline mask in that colour and the local player's in black (CollectOutlineTargets, :219-).
+    /// Here each drawn part of the entity gets a copy on <see cref="OutlinePass.Layer"/> in a flat colour: its shown instances
+    /// a mesh at the instance's place under <see cref="OutlineParent"/>, its FieldProps node or actor a child of each mesh
+    /// (which follows the node's pose and visibility); the player's meshes a black child each while anything is outlined.
+    /// Built only on a change (here, a draw switch while highlighted, the remove); nothing runs per frame.
+    /// STILL-OPEN: the copies draw unshaded, so a mesh's alpha test or vertex motion does not carry into the mask; the
+    /// player's copies are made when the first outline comes, so gear changed while one stays has none.
+    /// </summary>
+    public void Highlight(LiveInteractObject o, bool on)
+    {
+        if (o == null) return;
+        if (outlined.Remove(o, out var old)) Free(old);
+        if (on)
+        {
+            var copies = new List<Node>();
+            BuildOutline(o, copies);
+            outlined[o] = copies;   // kept while highlighted even with none, so a later draw switch builds them
+        }
+        UpdateOutline();
+    }
+
+    void BuildOutline(LiveInteractObject o, List<Node> copies)
+    {
+        if (o.Entity == null || Outline == null) return;
+        outlineColour ??= OutlineMaterial(new Color(0, 1, 0));   // colour index 1: the green channel
+        if (meshes.TryGetValue(o.Entity, out var t) && t.Target.Shown) CopyInstances(t.Target, copies);
+        if (reactables.TryGetValue(o.Entity, out var b) && b.Target.Shown) CopyInstances(b.Target, copies);
+        if (props != null && ownProps.Contains(o.Entity)) CopyMeshes(props.NodeOf(o.Entity), outlineColour, copies);
+        if (ReactableProp(o.Entity) is { } twin) CopyMeshes(props.NodeOf(twin), outlineColour, copies);
+        if (ActorOf(o, out var a)) CopyMeshes(a.Root, outlineColour, copies);
+    }
+
+    void CopyInstances(TriggerFade.Target target, List<Node> copies)
+    {
+        if (OutlineParent == null || !GodotObject.IsInstanceValid(OutlineParent)) return;
+        foreach (var (mm, _, xf) in target.All)
+        {
+            var copy = new MeshInstance3D { Name = "Outline", Mesh = mm.Mesh, Transform = xf, Layers = OutlinePass.Bit, MaterialOverride = outlineColour, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            OutlineParent.AddChild(copy);
+            copies.Add(copy);
+        }
+    }
+
+    /// <summary>A copy of each drawn mesh under <paramref name="root"/> as its child (the glow, shimmer and shadow-only twins
+    /// are not drawn meshes).</summary>
+    static void CopyMeshes(Node root, Material material, List<Node> copies)
+    {
+        if (root == null || !GodotObject.IsInstanceValid(root)) return;
+        var found = new List<MeshInstance3D>();
+        Collect(root, found);
+        foreach (var mi in found)
+        {
+            var copy = new MeshInstance3D { Name = "Outline", Mesh = mi.Mesh, Skin = mi.Skin, Layers = OutlinePass.Bit, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            mi.AddChild(copy);
+            if (mi.Skin != null && mi.GetNodeOrNull(mi.Skeleton) is Node skel) copy.Skeleton = copy.GetPathTo(skel);
+            copies.Add(copy);
+        }
+    }
+
+    const uint NotDrawn = GlowPass.Bit | OutlinePass.Bit | Field.ShimmerLayer;
+
+    static void Collect(Node n, List<MeshInstance3D> found)
+    {
+        if (n is MeshInstance3D mi && mi.Mesh != null && (mi.Layers & NotDrawn) == 0 && mi.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly)
+            found.Add(mi);
+        int count = n.GetChildCount();
+        for (int i = 0; i < count; i++) Collect(n.GetChild(i), found);
+    }
+
+    static StandardMaterial3D OutlineMaterial(Color c) => new()
+    {
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        AlbedoColor = c,
+        CullMode = BaseMaterial3D.CullModeEnum.Disabled,   // the silhouette, whichever faces the model draws
+    };
+
+    static void Free(List<Node> copies)
+    {
+        foreach (var c in copies) if (GodotObject.IsInstanceValid(c)) c.QueueFree();
+        copies.Clear();
+    }
+
+    /// <summary>SetStepActive(0x11, any outlined) (ms2outlinepreprocessor.cpp:139): the mask and the composite run only while a
+    /// copy is drawn, and the player's black copies are there only then.</summary>
+    void UpdateOutline()
+    {
+        bool any = false;
+        foreach (var l in outlined.Values) if (l.Count > 0) { any = true; break; }
+        if (any && playerOutline.Count == 0)
+        {
+            outlineBlack ??= OutlineMaterial(new Color(0, 0, 0));
+            CopyMeshes(Player?.Invoke(), outlineBlack, playerOutline);
+        }
+        else if (!any) Free(playerOutline);
+        if (Outline != null && GodotObject.IsInstanceValid(Outline)) Outline.SetActive(any);
     }
 
     /// <summary>
@@ -314,6 +442,7 @@ public sealed class FieldInteractDraws
             if (hasB) Fader.Stop(b.Id, b.Target, wantB);
             if (propA) props.SetShown(o.Entity, wantA);
             if (twin != null) props.SetShown(twin, wantB);
+            if (outlined.ContainsKey(o)) Highlight(o, true);   // the outline follows the drawn model
         }
         if (ActorOf(o, out var a)) a.Visible = visible;
     }

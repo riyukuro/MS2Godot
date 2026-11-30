@@ -23,10 +23,15 @@ namespace Ms2Godot;
 /// The colour buffer is read as GetColorLayer(view, false): the one-argument GetColorLayer is Godot's compatibility binding
 /// of the older method, which returns the multisampled buffer when the antialiasing option is on (<see cref="RendererSettings"/>),
 /// and that buffer is not a storage image, so the passes failed and the frame came out unconverted (washed out).
+/// The outline step (OutlineRenderStep, step 0x11, outlinerenderstep.cpp:19-77) runs after the bloom on the 8-bit scene, so here
+/// it comes after the bloom sum and before the conversion, with the bloom (mode 5) or without it (mode 6), only while
+/// <see cref="Outline"/> draws something.
 /// </summary>
 public partial class Ms2Bloom : CompositorEffect
 {
     public GlowPass Glow;
+    /// <summary>The outline mask (texture 10); set once by the field, read once a frame on the render thread.</summary>
+    public OutlinePass Outline;
     public float Threshold = 0.27f, Offset = 30f, BloomScale = 2f, GlowScale = 0.1f;
     /// <summary>Only the gamma -> linear conversion, no bloom (BloomRenderStep, step 3, inactive: applyeffect.cpp:488). Read on
     /// the render thread; the option dialog's HDR switch (Field.ApplyHdr) changes it while the field runs.</summary>
@@ -41,9 +46,10 @@ public partial class Ms2Bloom : CompositorEffect
     public bool Failed => setup < 0;
 
     RenderingDevice rd;
-    readonly Rid[] shaders = new Rid[4], pipes = new Rid[4];
-    Rid sampler, point, bright, blurH, blurV, black;
-    Vector2I quarter;
+    const int Modes = 7;
+    readonly Rid[] shaders = new Rid[Modes], pipes = new Rid[Modes];
+    Rid sampler, point, bright, blurH, blurV, black, outlineH, outlineV;
+    Vector2I quarter, outlineSize;
 
     const string Code = @"
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -88,7 +94,39 @@ void main() {
 	}
 	imageStore(dst, q, vec4(s, 1.0));
 }
-#elif MODE == 2
+#elif MODE == 4
+// the outline blur (OuterBlur_H / OuterBlur_V, OuterGaussianBlur ps in postprocessing.fxo): 9 point-sampled taps at
+// (i - 4) / width or (i - 4) / height (SetTexelSizeAndBlurOffsets, postprocessingservice.cpp:2543-2560), full size, 8-bit
+layout(set = 0, binding = 0) uniform sampler2D src;
+layout(rgba8, set = 0, binding = 1) uniform restrict writeonly image2D dst;
+void main() {
+	ivec2 q = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(dst);
+	if (any(greaterThanEqual(q, size))) return;
+	vec2 uv = (vec2(q) + 0.5) / vec2(size);
+	const float w[9] = float[](0.05, 0.09, 0.13, 0.15, 0.16, 0.15, 0.13, 0.09, 0.05);
+	vec3 s = vec3(0.0);
+	for (int i = 0; i < 9; i++) s += w[i] * texture(src, uv + float(i - 4) * pc.step_uv).rgb;
+	imageStore(dst, q, vec4(min(s, vec3(1.0)), 1.0));
+}
+#else
+#ifdef OUTLINE
+layout(set = 0, binding = 2) uniform sampler2D omask;
+layout(set = 0, binding = 3) uniform sampler2D oblur;
+// OutlineTechnique ps (outline.fxo): inside an outlined object (its mask channel full) the scene stays; around it the blurred
+// mask's larger channel blends in that channel's colour, g_kOutlineColors c0 / c1 = outlineColor0 0xf0b266 / outlineColor1
+// 0xb2f066 times outlineBoost 3 (MS2OutlinePreProcessor ctor, ms2outlinepreprocessor.cpp:83-101), into the 8-bit scene
+vec3 outline(vec3 s, vec2 uv) {
+	const vec3 c0 = vec3(240.0, 178.0, 102.0) / 255.0 * 3.0;
+	const vec3 c1 = vec3(178.0, 240.0, 102.0) / 255.0 * 3.0;
+	vec2 b = texture(oblur, uv).xy;
+	vec2 m = texture(omask, uv).xy;
+	bool first = b.x - b.y >= 0.0;
+	float a = clamp((first ? m.x : m.y) >= 1.0 ? 0.0 : max(b.x, b.y), 0.0, 1.0);
+	return min(mix(s, first ? c0 : c1, a), vec3(1.0));
+}
+#endif
+#if MODE == 2
 layout(rgba16f, set = 0, binding = 0) uniform restrict image2D scene;
 layout(set = 0, binding = 1) uniform sampler2D bloom;
 void main() {
@@ -96,17 +134,27 @@ void main() {
 	ivec2 size = imageSize(scene);
 	if (any(greaterThanEqual(p, size))) return;
 	vec4 c = imageLoad(scene, p);
-	vec3 g = min(c.rgb, vec3(1.0)) + pc.scale * texture(bloom, (vec2(p) + 0.5) / vec2(size)).rgb;
+	vec2 uv = (vec2(p) + 0.5) / vec2(size);
+	vec3 g = min(c.rgb, vec3(1.0)) + pc.scale * texture(bloom, uv).rgb;
+#ifdef OUTLINE
+	g = outline(min(g, vec3(1.0)), uv);
+#endif
 	imageStore(scene, p, vec4(to_linear(g), c.a));
 }
 #else
 layout(rgba16f, set = 0, binding = 0) uniform restrict image2D scene;
 void main() {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
-	if (any(greaterThanEqual(p, imageSize(scene)))) return;
+	ivec2 size = imageSize(scene);
+	if (any(greaterThanEqual(p, size))) return;
 	vec4 c = imageLoad(scene, p);
-	imageStore(scene, p, vec4(to_linear(c.rgb), c.a));
+	vec3 g = c.rgb;
+#ifdef OUTLINE
+	g = outline(min(g, vec3(1.0)), (vec2(p) + 0.5) / vec2(size));
+#endif
+	imageStore(scene, p, vec4(to_linear(g), c.a));
 }
+#endif
 #endif
 ";
 
@@ -128,12 +176,14 @@ void main() {
             setup = -1;
             return;
         }
-        for (int m = 0; m < 4; m++)
+        for (int m = 0; m < Modes; m++)
         {
+            // 5 and 6: the final pass with the bloom (2) or without it (3), and the outline
+            var defines = m < 5 ? $"#define MODE {m}\n" : $"#define MODE {m - 3}\n#define OUTLINE\n";
             var spirv = rd.ShaderCompileSpirVFromSource(new RDShaderSource
             {
                 Language = RenderingDevice.ShaderLanguage.Glsl,
-                SourceCompute = $"#version 450\n#define MODE {m}\n" + Code,
+                SourceCompute = "#version 450\n" + defines + Code,
             });
             if (!string.IsNullOrEmpty(spirv.CompileErrorCompute))
             {
@@ -178,6 +228,43 @@ void main() {
         foreach (var t in new[] { bright, blurH, blurV })
             if (t.IsValid) rd.FreeRid(t);
         bright = blurH = blurV = default;
+    }
+
+    /// <summary>The outline blur's two full-size targets (OutlineRenderStep m_b8, m_c0), held only while something is outlined.</summary>
+    void FreeOutlineTargets()
+    {
+        if (outlineH.IsValid) rd.FreeRid(outlineH);
+        if (outlineV.IsValid) rd.FreeRid(outlineV);
+        outlineH = outlineV = default;
+    }
+
+    /// <summary>The outline mask when it is drawn this frame, else an invalid id (and the blur targets go).</summary>
+    Rid OutlineMask(Vector2I size)
+    {
+        var pass = Outline;   // read once: the main thread owns the field
+        var mask = pass != null && pass.Active && IsInstanceValid(pass) ? pass.Texture() : default;
+        if (!mask.IsValid)
+        {
+            if (outlineH.IsValid) FreeOutlineTargets();
+            return default;
+        }
+        if (size != outlineSize || !outlineH.IsValid)
+        {
+            FreeOutlineTargets();
+            outlineSize = size;
+            outlineH = Target(size);
+            outlineV = Target(size);
+        }
+        return mask;
+    }
+
+    /// <summary>OutlineRenderStep (outlinerenderstep.cpp:19-77): the mask blurred across, then down, then composited.</summary>
+    void RunOutline(int mode, Vector2I size, Rid color, Rid mask, RDUniform bloom)
+    {
+        Run(4, size, new Vector2(1f / size.X, 0), Sampled(0, mask, true), Image(1, outlineH));
+        Run(4, size, new Vector2(0, 1f / size.Y), Sampled(0, outlineH, true), Image(1, outlineV));
+        if (bloom != null) Run(mode, size, Vector2.Zero, Image(0, color), bloom, Sampled(2, mask, true), Sampled(3, outlineV, true));
+        else Run(mode, size, Vector2.Zero, Image(0, color), Sampled(2, mask, true), Sampled(3, outlineV, true));
     }
 
     static RDUniform Image(int binding, Rid tex)
@@ -232,10 +319,15 @@ void main() {
         using var sceneBuffers = renderData.GetRenderSceneBuffers();
         if (sceneBuffers is not RenderSceneBuffersRD buffers) return;
         var size = buffers.GetInternalSize();
+        var mask = size.X > 0 && size.Y > 0 ? OutlineMask(size) : default;
         if (ConvertOnly)
         {
             for (uint view = 0; view < buffers.GetViewCount(); view++)
-                Run(3, size, Vector2.Zero, Image(0, buffers.GetColorLayer(view, false)));
+            {
+                var c = buffers.GetColorLayer(view, false);
+                if (mask.IsValid) RunOutline(6, size, c, mask, null);
+                else Run(3, size, Vector2.Zero, Image(0, c));
+            }
             return;
         }
         if (size.X < 4 || size.Y < 4) return;
@@ -257,7 +349,8 @@ void main() {
             Run(0, q, Vector2.Zero, Image(0, color), Image(1, bright), Sampled(2, glowTex.IsValid ? glowTex : black));
             Run(1, q, new Vector2(texel, 0), Sampled(0, bright, true), Image(1, blurH));
             Run(1, q, new Vector2(0, texel), Sampled(0, blurH, true), Image(1, blurV));
-            Run(2, size, Vector2.Zero, Image(0, color), Sampled(1, blurV));
+            if (mask.IsValid) RunOutline(5, size, color, mask, Sampled(1, blurV));
+            else Run(2, size, Vector2.Zero, Image(0, color), Sampled(1, blurV));
         }
     }
 
@@ -266,7 +359,8 @@ void main() {
         if (what == NotificationPredelete && rd != null)
         {
             FreeTargets();
-            for (int m = 0; m < 4; m++)
+            FreeOutlineTargets();
+            for (int m = 0; m < Modes; m++)
                 if (shaders[m].IsValid) rd.FreeRid(shaders[m]);   // frees the pipeline too
             if (sampler.IsValid) rd.FreeRid(sampler);
             if (point.IsValid) rd.FreeRid(point);

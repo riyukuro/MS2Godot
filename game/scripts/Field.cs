@@ -45,6 +45,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     FieldData fieldData;
     Ms2Bloom bloom;
     GlowPass glow;
+    OutlinePass outline;
     Godot.Environment environment;
     XDocument mapXBlock;         // the field's mapxblock, whose minimap a trigger backdrop moves by too
     DirectionalLight3D sunLight;
@@ -237,7 +238,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         AddChild(Breakables.Fader);
         Vibrates = new World.FieldVibrateDraws(Net.LiveSession.Instance?.Vibrates, fb.VibrateMeshDraws, fb.VibrateFadeDraws, fb.VibrateColliders);
         AddChild(Vibrates.Fader);
-        Interacts = new World.FieldInteractDraws(fb.InteractMeshDraws, fb.Colliders, fb.InteractReactableDraws, fb.InteractColliders) { Fade = Fade };
+        Interacts = new World.FieldInteractDraws(fb.InteractMeshDraws, fb.Colliders, fb.InteractReactableDraws, fb.InteractColliders) { Fade = Fade, OutlineParent = fb.Visuals, Player = () => player };
         Interacts.UseProps(contents.Props, fb.DrawnElsewhere, fb.ReactableElsewhere);   // the animated ones, built with the contents
         Fade.UseProps(contents.Props, fb.DrawnElsewhere, fb.ReactableElsewhere);       // BGTransparencyMgr fades those too
         Fade.Warm();   // the draws' fade passes built behind the loading screen, not in the first fade's frame
@@ -308,6 +309,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             lsInteract.InteractRemoved = Interacts.Remove;
             lsInteract.InteractEffect = Interacts.Effect;
             lsInteract.InteractStateEffect = Interacts.StateEffect;
+            lsInteract.InteractHighlight = Interacts.Highlight;
         }
         devBreakables?.AttachField(map.Entities);
         DevBreakableStates();
@@ -349,6 +351,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         camera.Compositor = new Compositor { CompositorEffects = new Godot.Collections.Array<CompositorEffect> { bloom } };
         if (OS.GetEnvironment("MS2_NOGLOW") != "1") glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
         bloom.Glow = glow;   // set once: the render callback reads it, and with HDR off ConvertOnly returns before the read
+        outline = OutlinePass.Attach(this, camera);   // drawn only while an interact object is outlined
+        bloom.Outline = outline;
+        if (Interacts != null) Interacts.Outline = outline;
         Active = this;
         Net.CameraShakes.Effects.Clear();   // the camera set up in this field (camera.cpp:803): the last field's shakes are gone
         SwitchPostProcess(hdrOn);
@@ -506,7 +511,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Vibrates?.Detach();
         if (Interacts != null)
         {
-            if (Net.LiveSession.Instance is { } ls && ls.InteractStateDrawn == Interacts.Apply) { ls.InteractStateDrawn = null; ls.InteractRemoved = null; ls.InteractEffect = null; ls.InteractStateEffect = null; }
+            if (Net.LiveSession.Instance is { } ls && ls.InteractStateDrawn == Interacts.Apply) { ls.InteractStateDrawn = null; ls.InteractRemoved = null; ls.InteractEffect = null; ls.InteractStateEffect = null; ls.InteractHighlight = null; }
             Interacts.Detach();
         }
         Liftables?.Detach();
@@ -959,8 +964,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>The cull mask bit of a camera that draws the client's depth and height fog (ms2_fog.gdshaderinc FOG_LAYER):
     /// a layer no instance uses, so it only marks the camera; the UI character views leave it out.</summary>
     public const uint FogLayer = 1u << 20;
-    /// <summary>The field camera's cull mask: every render layer but the glow layer, and the fog bit.</summary>
-    public const uint MainCullMask = GlowPass.MainMask | FogLayer;
+    /// <summary>The field camera's cull mask: every render layer but the glow and outline layers, and the fog bit.</summary>
+    public const uint MainCullMask = (GlowPass.MainMask & ~OutlinePass.Bit) | FogLayer;
     /// <summary>The render layer of the shimmer meshes (ModelData.TaggedShimmer). The client draws them only in its shimmer pass
     /// (click 6, MS2ShimmerSortProcessor) and never in the main list (ms2renderlistprocessor.cpp:198, :693), so with the option
     /// off they are not drawn at all: the field camera leaves this layer out (<see cref="ApplyShimmer"/>).</summary>
