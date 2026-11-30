@@ -310,8 +310,8 @@ public sealed class MessengerBrowser
     /// </summary>
     public void AddInvitePartyLine(string name)
     {
-        string link = ClientFormat.Format(Tables.Common("s_html_chat_invite_party"), $"'event:inviteParty,{name}'");
-        string message = ClientFormat.Format(Tables.Common("s_html_chat_invite_party_message"), name, link);
+        string link = ClientFormat.Format(Tables.Common("s_html_chat_invite_party"), $"'event:inviteParty,{PlayerText.Attribute(name)}'");
+        string message = ClientFormat.Format(Tables.Common("s_html_chat_invite_party_message"), PlayerText.Escape(name), link);
         AddLog(ClientFormat.Format(Tables.Common("s_html_chat_system_notice"), Tables.ChatColor(16), (uint)GlobalScreen.FontSize, message), TalkKind.PartyInvite);
     }
 
@@ -800,6 +800,8 @@ public sealed class MessengerBrowser
         int type = m.Type;
         long charId = m.CharacterId;
         text = RemoveChatTags(text);
+        // another player's line is shown as typed, but for the item links its input built (PlayerText.Chat)
+        if (!m.Common && PlayerText.IsPlayerChatType(type)) text = PlayerText.Chat(text);
         if (text.Length == 0) return;
         if (IsBlinded(name)) return;
         switch (type)
@@ -809,7 +811,7 @@ public sealed class MessengerBrowser
                 if (text.Length > 0) ShowSystemNotice?.Invoke(text, 1, false);        // FUN_141275260(0x4d, 1, 0)
                 break;
             case 6:
-                text = ClientFormat.Format(t.Common(0x8cd), name);
+                text = ClientFormat.Format(t.Common(0x8cd), PlayerText.Escape(name));
                 ShowSystemNotice?.Invoke(text, 1, false);
                 break;
             case 3:
@@ -840,7 +842,7 @@ public sealed class MessengerBrowser
         ChatBalloon?.Invoke(name, text, type);
         if (type == 0x12)
         {
-            ShowSystemNotice?.Invoke(ClientFormat.Format(t.Common("s_guild_chat_mega_phone"), name, text), SystemTextController.GuildMegaphone, false);
+            ShowSystemNotice?.Invoke(ClientFormat.Format(t.Common("s_guild_chat_mega_phone"), PlayerText.Escape(name), text), SystemTextController.GuildMegaphone, false);
             SystemSound?.Invoke(GuildMegaphoneSound);
         }
         string html;

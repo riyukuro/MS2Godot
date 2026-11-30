@@ -43,9 +43,12 @@ public static class ChatHtml
     {
         var t = c.Tables;
         string name = m.Name ?? "";
-        string user = $"'event:userSelect,{name},{(ulong)m.AccountId},{(ulong)m.CharacterId}'";
-        string home = $"'event:moveToHome,{name},{(ulong)m.AccountId},{(ulong)m.CharacterId}'";
         bool me = c.LocalName != null && c.LocalName == name;                            // FUN_1418426b0
+        // the name is another player's text: its markup is shown as typed and cannot end the href (PlayerText)
+        string linkName = PlayerText.Attribute(name);
+        name = PlayerText.Escape(name);
+        string user = $"'event:userSelect,{linkName},{(ulong)m.AccountId},{(ulong)m.CharacterId}'";
+        string home = $"'event:moveToHome,{linkName},{(ulong)m.AccountId},{(ulong)m.CharacterId}'";
         string img = HasImage(t, m) ? ClientFormat.Format(t.Common("s_html_chat_img"), IconReturn) : "";
         bool chatFormat = c.FeatureEnabled(ChatFormatFeature);
         uint A(int n) => OwnColor(t, m.Gm, me, t.ChatColor(n));
@@ -121,8 +124,8 @@ public static class ChatHtml
                 // parts 0 and 3..5 unchecked (CAtlArray asserts past the end); a missing part is "" here.
                 var parts = text.Split(',', StringSplitOptions.RemoveEmptyEntries);
                 string P(int i) => i < parts.Length ? parts[i] : "";
-                string join = $"'event:joinUGCEvent,{name},{(ulong)m.AccountId},{(ulong)m.CharacterId},{P(3)},{P(4)},{P(5)}'";
-                result = F(c, 0x67b, user, name, join, IconOxQuiz, P(0));
+                string join = $"'event:joinUGCEvent,{linkName},{(ulong)m.AccountId},{(ulong)m.CharacterId},{PlayerText.Attribute(P(3))},{PlayerText.Attribute(P(4))},{PlayerText.Attribute(P(5))}'";
+                result = F(c, 0x67b, user, name, join, IconOxQuiz, PlayerText.Escape(P(0)));
                 break;
             }
         }

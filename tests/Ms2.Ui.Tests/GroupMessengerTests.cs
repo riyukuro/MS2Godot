@@ -249,6 +249,27 @@ public class GroupMessengerTests
         Assert.That(loadErrors, Is.Empty);
     }
 
+    /// <summary>Another member's line is shown as typed: its markup (a web link) is no live link, a server item link stays.</summary>
+    [Test]
+    public void AMembersMarkupInAGroupLineIsShownAsText()
+    {
+        var m = Model();
+        var hosts = new Dictionary<GroupMessengerController, UiHost>();
+        var b = Browser(m, w => { hosts[w] = Load(w, m); return true; });
+        b.Book.AddChat(Chat(1));
+        var bh = Load(b, m);
+        b.OpenJoinedChatWindows();
+        b.QueueTalkLog(1, "Other", "<a href='event:externalWeb,http://example.invalid/x'>click</a> and " +
+            "<A HREF=\"event:itemTooltip,1,2,3\">[Thing]</A>");
+        b.QueueTalkLog(1, "<a href='event:externalWeb,http://example.invalid/n'>nm</a>", "plain words");
+        b.Process();
+        var h = hosts[b.FindWindowByGroupId(1)];
+        for (int i = 0; i < 10; i++) h.Player.Tick();
+        Assert.That(PlayerTextTests.Foreign(h.Player.Root), Is.Empty, "no web link in the group window");
+        Assert.That(PlayerTextTests.LinkEvents(h.Player.Root), Does.Contain("itemTooltip"), "the item link stays live");
+        Assert.That(PlayerTextTests.TypedFields(h.Player.Root), Is.Not.Empty, "the markup is drawn as text");
+    }
+
     // ---- UIInviteGroupDialog -----------------------------------------------------------------------------------------
 
     readonly List<PartyMember> party = new();

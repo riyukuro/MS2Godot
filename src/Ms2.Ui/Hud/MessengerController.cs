@@ -783,7 +783,7 @@ public sealed class MessengerController : UiController
     }
 
     /// <summary>FUN_141842320 (texttohtml.cpp:708): "&lt;" and "&gt;" as their entities.</summary>
-    public static string Escape(string text) => (text ?? "").Replace("<", "&lt;").Replace(">", "&gt;");
+    public static string Escape(string text) => PlayerText.Escape(text);
 
     /// <summary>HasChatLink (@0x140d2aa60, unit_140d2a7e0_chatlinkhelpers.cpp:208): the html holds an item, achievement,
     /// bill or meret market link (found past its first character).</summary>
