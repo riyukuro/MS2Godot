@@ -2293,6 +2293,45 @@ public partial class LiveSession
                 Shot("cubeuse.png");
                 continue;
             }
+            if (step == "cubecheck")      // the home's placed cubes as the field's cube layer has them: a down ray at each (the top it hits, its body), its node shown; the map's floor cubes drawn and hidden against the area rule
+            {
+                var fld = live.player?.GetParent() as Field;
+                var layer = fld?.PlacedCubes;
+                var cells = fld?.Cubes?.Cells;
+                if (layer == null || cells == null) { Check($"{step}: the field has a cube layer", false); continue; }
+                var space = live.player.GetWorld3D().DirectSpaceState;
+                var down = RayQuery.CastRay();
+                int hits = 0, drawn = 0, nodes = 0;
+                foreach (int key in cells.PlacedKeys)
+                {
+                    var (x, y, z) = Ms2.Ui.CubeCell.Unpack(key);
+                    var at = FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(x * Ms2.Ui.CubeCell.Size, y * Ms2.Ui.CubeCell.Size, (z + 1) * Ms2.Ui.CubeCell.Size));
+                    var h = down.Nearest(space, at + Vector3.Up * 100, at + Vector3.Down * 1000, default, 0x389);
+                    var body = layer.BodyAt(key);
+                    bool own = h is { } hit && body != null && hit.ColliderId == body.GetInstanceId();
+                    var node = layer.NodeAt(key);
+                    bool shown = node != null && node.IsVisibleInTree();
+                    if (node != null) nodes++;
+                    cells.TryCubeItemAtKey(key, out var item);
+                    GD.Print($"live: combat {step}: cube ({x}, {y}, {z}) item {item?.ItemId ?? 0}: hit {(h is { } t ? $"{t.Position.Y:F0}" : "none")} (top {(z + 1) * Ms2.Ui.CubeCell.Size}), own body {own}, {(node == null ? "no model drawn" : shown ? "shown" : "hidden")}");
+                    if (own) hits++;
+                    if (shown) drawn++;
+                }
+                int floors = 0, floorsShown = 0, floorsAgree = 0;
+                foreach (int key in cells.MapCellKeys)
+                {
+                    floors++;
+                    bool d = layer.MapDrawn(key);
+                    if (d) floorsShown++;
+                    if (d == cells.ShowsMapCell(key)) floorsAgree++;
+                }
+                GD.Print($"live: combat {step}: area {cells.Area} height {cells.Height} bounds {cells.Bounds}; {cells.PlacedKeys.Count} placed, {hits} hit on their own body, {drawn} of {nodes} drawn shown; map floors {floors}, {floorsShown} drawn, {floorsAgree} as the area rule says; {layer.Count} in the layer (function {layer.FunctionCubes}, no item {layer.NoItem}, no model {layer.NoModel})");
+                // a cube whose model is not in the data but has generatePhysX keeps its box with nothing drawn (no node)
+                Check($"{step}: every placed cube in the layer collides, every drawn one shows", hits + layer.FunctionCubes + layer.NoItem + layer.NoModel >= cells.PlacedKeys.Count && drawn == nodes);
+                Check($"{step}: the floor cubes follow the area rule", floorsAgree == floors);
+                Shot("cubecheck.png");
+                continue;
+            }
             if (step.StartsWith("aimcast:"))      // aimcast:<skill id>[:<frames to wait after>]: a mob in front, the player turned to it, then the cast
             {
                 var parts = step[8..].Split(':');
