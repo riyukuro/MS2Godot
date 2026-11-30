@@ -1,0 +1,204 @@
+using Ms2.Net.Packets;
+using Ms2.Quest;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The texts a quest packet shows (CQuestManager::OnQuest @0x1416cbd90 and the quest objects' Decode / Complete / ShowExpired):
+/// the story quest's completion banner (CStoryQuest::Complete @0x14180f2c0, FindMassiveEvent(0x4e4c) panel of the notify
+/// effect, 3000 ms, no sound), the progress lines of the main player info, the system sounds and the expired and error notices,
+/// per quest state and over every quest of MS2_DATA (KMS2_DEV or KMS2) and MS2_GMS2_DATA (GMS2).
+/// </summary>
+[NonParallelizable]
+public class QuestNoticeTests
+{
+    sealed class State : IQuestState
+    {
+        public QuestBook Book;
+        public QuestTable Table;
+        Ms2.Quest.QuestRecord Map(Ms2.Net.Packets.QuestRecord q)
+        {
+            var data = Table.Quest(q.Id);
+            return new Ms2.Quest.QuestRecord(q.Id, q.State, q.StartTime, q.CompleteTime, q.Tracked ? 1 : 0,
+                data != null && QuestRules.IsComplete(data, q.State, q.Progress), false, q.Progress);
+        }
+        public IReadOnlyList<Ms2.Quest.QuestRecord> Records => Book.All.OrderBy(r => r.Id).Select(Map).ToList();
+        public Ms2.Quest.QuestRecord Get(int questId) => Book.Get(questId) is { } q ? Map(q) : null;
+        public bool CanStart(int questId) => false;
+        public int PlayerLevel => 50;
+        public long CharacterId => 1;
+        public bool NpcFieldOpen(int npcId, int fieldId) => false;
+    }
+
+    sealed class Rig
+    {
+        public readonly QuestBook Book = new();
+        public readonly QuestNotices Notices;
+        public readonly List<string> Log = new();
+        public readonly List<(int Type, string Text, int Duration)> Banners = new();
+        public Rig(QuestTable table)
+        {
+            var state = new State { Book = Book, Table = table };
+            Notices = new QuestNotices(table, Book, () => state)
+            {
+                Banner = (t, s, d) => { Banners.Add((t, s, d)); Log.Add("banner"); },
+                Sound = s => Log.Add("sound " + s),
+                AppendMessage = (s, c) => Log.Add("feed " + c + " " + s),
+                Line = (s, k) => Log.Add("line " + k),
+                Notice = (s, k) => Log.Add("notice " + k + " " + s),
+                MessageBox = s => Log.Add("box " + s),
+                CommonById = id => "common" + id,
+            };
+            Book.Started += Notices.Started;
+            Book.ProgressDecoded += Notices.ProgressDecoded;
+            Book.Rewarded += Notices.Rewarded;
+            Book.Expired += Notices.Expired;
+            Book.ErrorReceived += c => Notices.Error(c);
+        }
+        public void Start(int id, params long[] progress) => Book.Apply(new QuestMessage.Start(id, 1, false, progress));
+        public void Update(int id, params long[] progress) => Book.Apply(new QuestMessage.Update(id, progress));
+        public void Complete(int id) => Book.Apply(new QuestMessage.Complete(id, 1, 2));
+    }
+
+    static QuestTable Table(string variable, string region)
+    {
+        var d = Environment.GetEnvironmentVariable(variable);
+        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        return QuestTable.Load(TestData.Packs(d), new[] { "en" }, region, _ => true);
+    }
+
+    static readonly (string Variable, string Region)[] Sets = { ("MS2_DATA", "KR"), ("MS2_GMS2_DATA", "NA") };
+
+    [Test]
+    public void NotifyEffectNamesGiveTheClientsIds()
+    {
+        // Parse_140219300 (commonenum.cpp:514)
+        Assert.That(new[] { "lose", "gameover", "winner", "bonus", "draw", "success", "notice", "other", "", "nonsense" }
+            .Select(QuestTable.ParseCompleteUiEffect), Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5, 6, -1, -1, -1 }));
+        Assert.That(QuestTable.ParseCompleteUiEffect("Success"), Is.EqualTo(5));
+    }
+
+    [Test]
+    public void BookRaisesTheProgressAndExpiredHooksOnlyForTheirModes()
+    {
+        var book = new QuestBook();
+        var log = new List<string>();
+        book.ProgressDecoded += (id, before) => log.Add($"progress {id} [{string.Join(",", before)}]");
+        book.Expired += id => log.Add("expired " + id);
+        book.Rewarded += id => log.Add("rewarded " + id);
+        book.Apply(new QuestMessage.Start(10, 1, false, new long[] { 1, 2 }));
+        book.Apply(new QuestMessage.Start(11, 1, false, new long[0]));
+        book.Apply(new QuestMessage.Update(10, new long[] { 3, 2 }));
+        book.Apply(new QuestMessage.Update(99, new long[] { 3 }));         // unknown id: the client returns early
+        book.Apply(new QuestMessage.Complete(10, 1, 2));
+        book.Apply(new QuestMessage.Abandon(11));                           // mode 6 shows nothing
+        book.Apply(new QuestMessage.Start(12, 1, false, new long[0]));
+        book.Apply(new QuestMessage.Expired(new[] { 12, 77 }));             // an unknown id in the list raises nothing
+        Assert.That(log, Is.EqualTo(new[] { "progress 10 [1,2]", "rewarded 10", "expired 12" }));
+    }
+
+    [Test]
+    public void ErrorCodesShowTheirMessages()
+    {
+        var table = Table("MS2_DATA", "KR");
+        var r = new Rig(table);
+        foreach (int code in new[] { 1, 2, 3, 4 }) r.Book.Apply(new QuestMessage.Error(code));
+        r.Book.Apply(new QuestMessage.Error(5));
+        r.Book.Apply(new QuestMessage.Error(7));
+        r.Book.Apply(new QuestMessage.Error(6));        // not an error the client shows
+        r.Book.Apply(new QuestMessage.Error(0));
+        Assert.That(r.Log, Has.Count.EqualTo(6));
+        Assert.That(r.Log.Take(4), Is.EqualTo(new[] { "box common1518", "box common1519", "box common1520", "box common1522" }));
+        Assert.That(r.Log[4], Does.StartWith("box "));
+        Assert.That(r.Log[5], Does.StartWith("notice 1 "));
+    }
+
+    [TestCase("MS2_DATA", "KR")]
+    [TestCase("MS2_GMS2_DATA", "NA")]
+    public void EveryQuestStateShowsWhatTheClientShows(string variable, string region)
+    {
+        var table = Table(variable, region);
+        int bannerQuests = 0, quests = 0, progressLines = 0, expiredNotices = 0, silent = 0;
+        var problems = new List<string>();
+        foreach (var d in table.Quests)
+        {
+            quests++;
+            bool silentType = d.Type is 3 or 5;
+            if (silentType) silent++;
+            var r = new Rig(table);
+            string accept = d.AcceptSoundKey.Length != 0 ? d.AcceptSoundKey : "quest_accept";
+            string reward = d.CompleteSoundKey.Length != 0 ? d.CompleteSoundKey : "quest_reward";
+
+            // accept
+            r.Start(d.Id, new long[d.Conditions.Count]);
+            if (!r.Log.SequenceEqual(silentType ? new string[0] : new[] { "sound " + accept })) problems.Add($"{d.Id} accept: {string.Join("|", r.Log)}");
+
+            // progress: every counted condition one step, then everything at its goal
+            r.Log.Clear();
+            var counts = new long[d.Conditions.Count];
+            int counted = 0;
+            for (int i = 0; i < counts.Length; i++)
+                if (QuestNotices.IsConditionTypeCounted(d.Conditions[i].Type)) { counts[i] = 1; counted++; }
+            r.Update(d.Id, counts);
+            int feeds = r.Log.Count(l => l.StartsWith("feed "));
+            if (feeds > counted) problems.Add($"{d.Id} progress feeds {feeds} of {counted}");
+            progressLines += feeds;
+            r.Log.Clear();
+            r.Update(d.Id, counts);                                         // the same counts again: no condition changed
+            if (r.Log.Any(l => l.StartsWith("feed "))) problems.Add($"{d.Id} unchanged counts fed");
+            if (!silentType && !r.Log.Contains(r.Notices.IsComplete(d.Id) ? "sound quest_complete" : "sound quest_progress")) problems.Add($"{d.Id} progress sound: {string.Join("|", r.Log)}");
+
+            // complete
+            r.Log.Clear();
+            r.Banners.Clear();
+            r.Complete(d.Id);
+            bool story = QuestNotices.IsStoryQuest(d.Type);
+            bool banner = story && d.CompleteUiEffect != -1;
+            if (banner) bannerQuests++;
+            if (r.Banners.Count != (banner ? 1 : 0)) problems.Add($"{d.Id} banners {r.Banners.Count}");
+            else if (banner && r.Banners[0] != (d.CompleteUiEffect, r.Notices.BannerText(d), 3000)) problems.Add($"{d.Id} banner {r.Banners[0]}");
+            var expected = new List<string>();
+            if (banner) expected.Add("banner");
+            if (!silentType) expected.Add("sound " + reward);
+            if (!r.Log.SequenceEqual(expected)) problems.Add($"{d.Id} complete: {string.Join("|", r.Log)}");
+
+            // expired
+            r.Log.Clear();
+            r.Start(d.Id, new long[d.Conditions.Count]);
+            r.Log.Clear();
+            r.Book.Apply(new QuestMessage.Expired(new[] { d.Id }));
+            bool notice = !(d.Type is 5 or 7 || (d.Type == 3 && d.GuideType == 2));
+            if (notice) expiredNotices++;
+            if (r.Log.Count(l => l.StartsWith("notice 1 ")) != (notice ? 1 : 0)) problems.Add($"{d.Id} expired: {string.Join("|", r.Log)}");
+
+            // give up: nothing
+            r.Start(d.Id, new long[d.Conditions.Count]);
+            r.Log.Clear();
+            r.Book.Apply(new QuestMessage.Abandon(d.Id));
+            if (r.Log.Count != 0) problems.Add($"{d.Id} abandon: {string.Join("|", r.Log)}");
+        }
+        TestContext.Out.WriteLine($"{variable}: {quests} quests, {bannerQuests} with a completion banner, {progressLines} progress lines, {expiredNotices} expired notices, {silent} silent types");
+        Assert.That(problems.Take(20), Is.Empty);
+        Assert.That(quests, Is.GreaterThan(1000));
+        Assert.That(bannerQuests, Is.EqualTo(table.Quests.Count(q => QuestNotices.IsStoryQuest(q.Type) && q.CompleteUiEffect != -1)));
+        Assert.That(bannerQuests, Is.GreaterThan(0), "the data has quests with a completion effect");
+    }
+
+    [TestCase("MS2_DATA", "KR")]
+    [TestCase("MS2_GMS2_DATA", "NA")]
+    public void TheBannerIsTheClientsChapterLine(string variable, string region)
+    {
+        var table = Table(variable, region);
+        var d = table.Quests.First(q => QuestNotices.IsStoryQuest(q.Type) && q.CompleteUiEffect != -1);
+        var r = new Rig(table);
+        r.Start(d.Id, new long[d.Conditions.Count]);
+        r.Complete(d.Id);
+        var (type, text, duration) = r.Banners.Single();
+        Assert.That(type, Is.EqualTo(5), "the notify effect success");
+        Assert.That(duration, Is.EqualTo(3000));
+        Assert.That(text, Is.Not.Empty);
+        Assert.That(text, Does.Not.Contain("{0}"));
+        Assert.That(text, Is.EqualTo(r.Notices.BannerText(d)));
+    }
+}
