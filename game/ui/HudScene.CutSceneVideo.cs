@@ -11,7 +11,8 @@ namespace Ms2Godot.Ui;
 /// The movie's sound is the usm's ADX stream, played at <c>MuteAll ? 0 : GetMovieVolume()</c> (:397, <see cref="Ms2.Formats.Options.GameOption.Sound.EffectiveMovieVolume"/>),
 /// set before Play as the client does (see <see cref="VideoPlayerNode"/>).
 /// The start offset (Seek(m_68), :399) is <see cref="Ms2.Ui.Hud.CutSceneMovie.StartSeconds"/>: every client caller passes 0.0f, so playing from the start is the seek.
-/// STILL-OPEN: the exit button's widget, a start time above 0 (the player has no seek; no caller sends one). The swf movies are <see cref="HudScene.TickCutSceneSwf"/>.
+/// The pane's own movie (<see cref="HudScene.TickCutSceneSwf"/>) draws m_exit, the skip window, over the picture.
+/// STILL-OPEN: a start time above 0 (the player has no seek; no caller sends one).
 /// </summary>
 public partial class HudScene
 {

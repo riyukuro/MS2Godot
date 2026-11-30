@@ -37,11 +37,12 @@ public partial class HudScene
     public bool CutSceneSwfSoundPlaying => cutSceneSwfSound != null && GodotObject.IsInstanceValid(cutSceneSwfSound) && cutSceneSwfSound.Playing;
 
     /// <summary>Each frame: a swf path that starts makes the pane and plays it; the path that stops (Esc, the movie's own end, the
-    /// server's stop) hides it; the pane goes with its onHideComplete. A usm path or none leaves the pane alone.</summary>
+    /// server's stop) hides it; the pane goes with its onHideComplete. A usm path makes the pane too, over the HUD's video player: the pane
+    /// draws the skip window (m_exit) over the picture (PlayUsm :392-404 plays in the pane's m_videoPlayer, the pane's own backdrop stays hidden).</summary>
     void TickCutSceneSwf(Ms2.Ui.Hud.CutSceneMovie movie)
     {
         while (cutSceneSwfSoundReady.TryDequeue(out var start)) start();
-        string path = movie?.IsPlaying == true && !Ms2.Ui.Hud.CutSceneMovie.IsUsm(movie.Path) ? movie.Path : null;
+        string path = movie?.IsPlaying == true ? movie.Path : null;
         if (path != cutSceneSwfPath)
         {
             if (cutSceneSwfPane != null && !cutSceneSwfPane.Hiding) cutSceneSwfPane.Stop();      // vfunc_53 -> the movie's hide
@@ -60,8 +61,10 @@ public partial class HudScene
         if (cutSceneSwfLayer == null) AddChild(cutSceneSwfLayer = new CanvasLayer { Layer = 11 });   // under the message box layer (12)
         cutSceneSwfMovie = new MovieDialog(assets, c, hudModel, size);
         cutSceneSwfLayer.AddChild(cutSceneSwfMovie);
+        bool usm = Ms2.Ui.Hud.CutSceneMovie.IsUsm(path);
+        if (usm) MoveChild(cutSceneSwfLayer, GetChildCount() - 1);      // over the usm's video layer, which has the same layer number
         c.Play(path);
-        StartCutSceneSwfSound(movie.CutSceneId, path);
+        if (!usm) StartCutSceneSwfSound(movie.CutSceneId, path);        // a usm's sound is the video player's ADX stream
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cut scene movie {movie.CutSceneId}: {path} plays in the pane");
     }
 
