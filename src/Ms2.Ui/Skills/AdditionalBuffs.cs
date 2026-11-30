@@ -177,6 +177,24 @@ public sealed class AdditionalBuffList
         return false;
     }
 
+    /// <summary>AdditionalCliList::HasEnabledWithId @0x140971260 (additionalcli_2.cpp:758): an enabled effect of the id (the
+    /// client asks its level data's id, the id the level was found by), at any level and overlap count.</summary>
+    public bool HasEnabledWithId(uint id)
+    {
+        foreach (var b in map.Values)
+            if (b.Enabled != 0 && b.Id == id) return true;
+        return false;
+    }
+
+    /// <summary>AdditionalCliList::HasEnabledWithIdAndCaster @0x140971300 (additionalcli_2.cpp:771): <see cref="HasEnabledWithId"/>
+    /// whose caster (m_nCasterId) is the given object.</summary>
+    public bool HasEnabledWithIdAndCaster(uint id, int caster)
+    {
+        foreach (var b in map.Values)
+            if (b.Enabled != 0 && b.Id == id && b.CasterId == caster) return true;
+        return false;
+    }
+
     /// <summary>AdditionalCliList::HasEnabledWithEventBuffType (additionalcli_2.cpp:407): an enabled effect whose level data has
     /// the event buff type.</summary>
     public bool HasEnabledWithEventBuffType(int type)

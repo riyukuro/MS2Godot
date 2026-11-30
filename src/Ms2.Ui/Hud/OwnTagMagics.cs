@@ -855,7 +855,7 @@ public sealed class OwnTagMagics
         var shape = SkillHitShape.Pose(a.Range, 0, pos, rot);
         SkillHit.Query(objects, a.Range.ApplyTarget, a.Range.IgnoreNpcRanks, queried, pkMode);
         SkillHit.Detect(shape, pos, rot, a.Direction, a.Range.IncludeCaster != 0, false,
-            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(queried), rand ?? (() => 0), detected);
+            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(queried), rand ?? (() => 0), detected, a.Range, SkillHit.OwnerOf(objects));
         int n = detected.Count < a.TargetCount ? detected.Count : a.TargetCount;
         for (int i = 0; i < n; i++) m.RayTargets.Add(detected[i]);
         return true;
@@ -1173,7 +1173,7 @@ public sealed class OwnTagMagics
         for (int i = queried.Count - 1; i >= 0; i--)
             if (m.Excluded.Contains(queried[i].Id)) queried.RemoveAt(i);
         SkillHit.Detect(shape, m.Last, dir, Vector3.Cross(dir, Vector3.UnitZ), a.Direction, a.Range.IncludeCaster != 0, false,
-            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(queried), rand ?? (() => 0), detected);
+            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(queried), rand ?? (() => 0), detected, a.Range, SkillHit.OwnerOf(objects));
         if (detected.Count == 0) return null;
         if (!a.Arrow.IsNonTargetOne && a.Arrow.NonTarget == 0)
         {
@@ -1435,7 +1435,7 @@ public sealed class OwnTagMagics
         var shape = SkillHitShape.Pose(a.Range, 0, pos, rot);
         SkillHit.Query(objects, a.Range.ApplyTarget | 4, a.Range.IgnoreNpcRanks, queried, pkMode);
         SkillHit.Detect(shape, pos, rot, a.Direction, a.Range.IncludeCaster != 0, false,
-            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(queried), rand ?? (() => 0), detected);
+            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(queried), rand ?? (() => 0), detected, a.Range, objects[self]);
         if (detected.Count == 0) return null;
         int ownerId = objects[self].Id;
         if (a.Arrow.RayPhysxTest != 0)

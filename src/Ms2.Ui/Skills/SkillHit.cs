@@ -427,8 +427,14 @@ public struct HitCandidate
     public HitKind Kind;
     /// <summary>vfunc_116: an npc's friendly (CNpc::vfunc_116), 1 for a PC; 2 is never a target.</summary>
     public int Team;
-    /// <summary>FUN_141670a00(4): the current hp.</summary>
+    /// <summary>FUN_141670a00(4): the current hp (GetStat(2, 4)).</summary>
     public long Hp;
+    /// <summary>FUN_141670a30(4): the hp total (GetStat(0, 4)), the range's stat sort's ratio divisor.</summary>
+    public long HpMax;
+    /// <summary>PCBase::FUN_1416749a0: the object's additional effect list, the range's buff filter's input; null for none known.</summary>
+    public AdditionalBuffList Buffs;
+    /// <summary>PC::GetGuildName (m_strNameDC8): the range's guild filter's input; null or empty for none.</summary>
+    public string GuildName;
     /// <summary>The buff list's IsHidden, or the hide reason 6 (another bush) or 7 (outside the field's sight band,
     /// FUN_14166cb00): skipped unless the target kind has flag 4.</summary>
     public bool Hidden;
@@ -502,7 +508,9 @@ public static class SkillHit
         rot = ownerRotDegrees + height;
     }
 
-    struct Entry { public int Id; public Vector3 Metric; public float Facing; }
+    /// <summary>A hit: its object id and index in the candidates, its sort metric and facing, and whether the range's target
+    /// filter passed it (in kFiltered).</summary>
+    struct Entry { public int Id, Index; public Vector3 Metric; public float Facing; public bool Filtered; }
 
     [ThreadStatic] static List<Entry> hitScratch;
     [ThreadStatic] static List<int> pickScratch;
@@ -575,20 +583,26 @@ public static class SkillHit
     /// The caster is skipped (before the test, or after a hit when feature 0xd7 is on) and put first when includeCaster is set;
     /// the hits are ordered by the sort mode: 0 shuffled, 1/2 side distance up/down, 3/4 front distance up/down (cylinder:
     /// squared distance), 5/6 facing down/up. <paramref name="rand"/> is the CRT rand().
-    /// STILL-OPEN: the range's buff / party / guild filter and stat sort, the rider of a Ridee caster, and the all-anchors and
-    /// extra body boxes (vfunc_28 / vfunc_27) are not ported: one body box per object.
+    /// With a <paramref name="range"/> (the attack, CDetectContext m_pRange) its target filter and stat sort apply
+    /// (<see cref="RangeFilter"/>, <see cref="StatSort"/>); <paramref name="owner"/> is the context's owner (m_pOwner), which
+    /// the filter reads and which need not be among <paramref name="objects"/>.
+    /// STILL-OPEN: the rider of a Ridee caster, and the all-anchors and extra body boxes (vfunc_28 / vfunc_27) are not ported:
+    /// one body box per object.
     /// </summary>
     public static void Detect(in SkillHitShape shape, Vector3 pos, Vector3 rotDegrees, int sortMode, bool includeCaster,
-        bool ownerAfterTest, ReadOnlySpan<HitCandidate> objects, Func<int> rand, List<int> targets)
+        bool ownerAfterTest, ReadOnlySpan<HitCandidate> objects, Func<int> rand, List<int> targets, SkillRange range = null,
+        in HitCandidate owner = default)
     {
         Axes(rotDegrees.Z, out var dir, out var right);
-        Detect(shape, pos, Vector3.Normalize(dir), Vector3.Normalize(right), sortMode, includeCaster, ownerAfterTest, objects, rand, targets);
+        Detect(shape, pos, Vector3.Normalize(dir), Vector3.Normalize(right), sortMode, includeCaster, ownerAfterTest, objects, rand,
+            targets, range, owner);
     }
 
     /// <summary>The pick with the sort axes given: <paramref name="dir"/> and <paramref name="right"/> (unit).
     /// CBaseCollision::DetectWithMatrixRotation @basecollision.cpp:202 gives the matrix's column 0 and that x UNIT_Z.</summary>
     public static void Detect(in SkillHitShape shape, Vector3 pos, Vector3 dir, Vector3 right, int sortMode, bool includeCaster,
-        bool ownerAfterTest, ReadOnlySpan<HitCandidate> objects, Func<int> rand, List<int> targets)
+        bool ownerAfterTest, ReadOnlySpan<HitCandidate> objects, Func<int> rand, List<int> targets, SkillRange range = null,
+        in HitCandidate owner = default)
     {
         targets.Clear();
         if (objects.Length <= 0) return;
@@ -597,8 +611,9 @@ public static class SkillHit
         bool hasFirst = false;
         var hits = hitScratch ??= new List<Entry>();
         hits.Clear();
-        foreach (ref readonly var o in objects)
+        for (int hitIndex = 0; hitIndex < objects.Length; hitIndex++)
         {
+            ref readonly var o = ref objects[hitIndex];
             if (!ownerAfterTest && o.IsOwner)
             {
                 if (includeCaster) { first = o.Id; hasFirst = true; }
@@ -611,7 +626,7 @@ public static class SkillHit
                 if (includeCaster) { first = o.Id; hasFirst = true; }
                 continue;
             }
-            var e = new Entry { Id = o.Id, Metric = metric };
+            var e = new Entry { Id = o.Id, Index = hitIndex, Metric = metric };
             if (facing)
             {
                 var to = o.Position - pos;
@@ -621,7 +636,10 @@ public static class SkillHit
             }
             hits.Add(e);
         }
-        if (sortMode == 0)
+        bool filtered = range != null && range.TargetSelectType != 0 && RangeFilter(range, owner, objects, hits);
+        if (range != null && range.TargetStatCompareFunction != 0)
+            StatSort(range.TargetStatCompare, range.TargetStatCompareFunction, objects, hits);
+        else if (sortMode == 0)
         {
             for (int i = hits.Count - 1; i >= 1; i--)
             {
@@ -651,7 +669,102 @@ public static class SkillHit
                 }
         }
         if (hasFirst) targets.Add(first);
-        foreach (var h in hits) targets.Add(h.Id);
+        // basecollision.cpp:481-503: the hits kFiltered still holds go first, in the sorted order, then the rest
+        if (filtered)
+            foreach (var h in hits) if (h.Filtered) targets.Add(h.Id);
+        foreach (var h in hits) if (!filtered || !h.Filtered) targets.Add(h.Id);
+    }
+
+    /// <summary>
+    /// CBaseCollision::Detect's range filter (basecollision.cpp:316-374), with targetSelectType not 0: a hit passes when it is a
+    /// PCBase (every candidate here is a PC, npc or pet, so all are) and
+    /// <list type="bullet">
+    /// <item>with a targetHasBuffID, it has that effect enabled (AdditionalCliList::HasEnabledWithId), cast by the owner when
+    /// targetHasBuffOwner is set (HasEnabledWithIdAndCaster with the owner's object id); no list known, no effect;</item>
+    /// <item>when both it and the owner are PCs: with targetSelectParty the owner's party id (FUN_141661bc0) is not 0 and is
+    /// the hit's; with targetSelectGuild the owner's guild name is not empty and is the hit's. A non-PC hit or owner skips
+    /// both.</item>
+    /// </list>
+    /// Mode 2 keeps only the passed hits (none left when none pass); mode 3 does so only when one passed; any other mode keeps
+    /// every hit and returns true, the passed ones going first after the sort (:481-503). The overlap count and not-buff id are
+    /// not read here.
+    /// </summary>
+    static bool RangeFilter(SkillRange range, in HitCandidate owner, ReadOnlySpan<HitCandidate> objects, List<Entry> hits)
+    {
+        uint buff = range.TargetHasBuffId;
+        bool fromOwner = range.TargetHasBuffOwner != 0;
+        bool bothPc = owner.Kind == HitKind.Pc;
+        int passed = 0;
+        for (int i = 0; i < hits.Count; i++)
+        {
+            var e = hits[i];
+            ref readonly var t = ref objects[e.Index];
+            e.Filtered = Passes(range, buff, fromOwner, bothPc && t.Kind == HitKind.Pc, owner, t);
+            if (e.Filtered) passed++;
+            hits[i] = e;
+        }
+        int mode = range.TargetSelectType;
+        if (mode == 2 || mode == 3 && passed != 0)
+        {
+            hits.RemoveAll(static h => !h.Filtered);
+            return false;
+        }
+        return passed != 0;
+    }
+
+    static bool Passes(SkillRange range, uint buff, bool fromOwner, bool bothPc, in HitCandidate owner, in HitCandidate t)
+    {
+        if (buff != 0)
+        {
+            if (t.Buffs == null) return false;
+            if (fromOwner ? !t.Buffs.HasEnabledWithIdAndCaster(buff, owner.Id) : !t.Buffs.HasEnabledWithId(buff)) return false;
+        }
+        if (bothPc)
+        {
+            if (range.TargetSelectParty && (owner.PartyId == 0 || owner.PartyId != t.PartyId)) return false;
+            if (range.TargetSelectGuild && (string.IsNullOrEmpty(owner.GuildName) || owner.GuildName != (t.GuildName ?? ""))) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// CBaseCollision::Detect's stat sort (basecollision.cpp:376-404), in place of the shuffle or distance sort when
+    /// targetStatCompareFunction is not 0. For each i the hit at i is taken once (pA) and compared with each later hit j:
+    /// function 1 swaps when pA's current stat (GetStat(2, stat)) is above j's, 2 when below; 3 and 4 the same on the float
+    /// ratio current / total (GetStat(0, stat)). pA is not taken again after a swap, as in the client, so the order is not
+    /// a full sort: hp 5, 1, 3 by function 1 ends 3, 1, 5.
+    /// STILL-OPEN: only stat 4 (hp) is carried by the candidates; with another stat nothing is swapped (the skill data has
+    /// only 0 and 4, and 0 only with function 0; see the range sweep test).
+    /// </summary>
+    static void StatSort(int stat, int function, ReadOnlySpan<HitCandidate> objects, List<Entry> hits)
+    {
+        if (stat != 4) return;
+        for (int i = 0; i < hits.Count; i++)
+        {
+            ref readonly var a = ref objects[hits[i].Index];
+            for (int j = i + 1; j < hits.Count; j++)
+            {
+                ref readonly var b = ref objects[hits[j].Index];
+                bool swap = function switch
+                {
+                    1 => a.Hp > b.Hp,
+                    2 => a.Hp < b.Hp,
+                    3 => (float)a.Hp / (float)a.HpMax > (float)b.Hp / (float)b.HpMax,
+                    4 => (float)a.Hp / (float)a.HpMax < (float)b.Hp / (float)b.HpMax,
+                    _ => false,
+                };
+                if (swap) (hits[i], hits[j]) = (hits[j], hits[i]);
+            }
+        }
+    }
+
+    /// <summary>The caster among the objects (the <see cref="HitCandidate.IsOwner"/> one), the range filter's owner; none, a
+    /// default candidate (the query then finds nothing, so Detect has no hits to filter).</summary>
+    public static HitCandidate OwnerOf(ReadOnlySpan<HitCandidate> objects)
+    {
+        foreach (ref readonly var o in objects)
+            if (o.IsOwner) return o;
+        return default;
     }
 
     /// <summary>efd::Point3::Unitize: a zero vector stays zero.</summary>
@@ -711,7 +824,8 @@ public static class SkillHit
     /// <paramref name="rootId"/>. Each bounce (<paramref name="bounce"/> of them, stopping early when nothing is found) searches
     /// around the chain's last hit: a cylinder of the arrow's bounceRadius, 150 high, at that object's position. The search
     /// goes over the objects the owner may target (<see cref="Query"/>: the range's applyTarget and applyTargetIgnoreNpcRanks),
-    /// sorted by mode 3 (the squared distance), without the owner. It stops when the last hit or the owner is not among
+    /// sorted by mode 3 (the squared distance), without the owner, with the range's target filter and stat sort (the context's
+    /// m_pRange is the attack and its owner the searcher, the last tag's owner: the caster, stateskill.cpp:2698-2711). It stops when the last hit or the owner is not among
     /// <paramref name="objects"/>. Which objects are left:
     /// <list type="bullet">
     /// <item>bounceType 2: the found objects that are not in the chain. When none are left and bounceOverlap is 1, then with
@@ -746,7 +860,8 @@ public static class SkillHit
             var at = objects[from].Position;
             var shape = new SkillHitShape { Shape = 2, CylinderCenter = at, Radius = arrow.BounceRadius, Height = 150f };
             Query(objects, attack.Range.ApplyTarget, attack.Range.IgnoreNpcRanks, queried, pkMode);
-            Detect(shape, at, Vector3.Zero, 3, false, false, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(queried), rand, found);
+            Detect(shape, at, Vector3.Zero, 3, false, false, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(queried), rand, found,
+                attack.Range, objects[owner]);
             if (arrow.BounceType == 2)
             {
                 int left = found.Count;

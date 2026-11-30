@@ -98,7 +98,7 @@ public static class SkillAttackFire
                 var shape = SkillHitShape.Pose(a.Range, r.AreaZOffset(), pos, areaRot);
                 SkillHit.Query(objects, a.Range.ApplyTarget, a.Range.IgnoreNpcRanks, queried, pkMode);
                 SkillHit.Detect(shape, pos, areaRot, a.Direction, a.Range.IncludeCaster != 0, false,
-                    System.Runtime.InteropServices.CollectionsMarshal.AsSpan(queried), rand, hits);
+                    System.Runtime.InteropServices.CollectionsMarshal.AsSpan(queried), rand, hits, a.Range, SkillHit.OwnerOf(objects));
                 picked = hits;
             }
         }
