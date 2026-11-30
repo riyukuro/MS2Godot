@@ -5183,6 +5183,15 @@ public partial class LiveSession : Node
                     var end = hop.GlobalPosition;
                     GD.Print($"live: move {n}: hops from ({q[0]}, {q[1]}, {q[2]}) toward ({q[3]}, {q[4]}), ended at godot ({end.X:F1}, {end.Y:F1}, {end.Z:F1}), {rows.ToString().Count(ch => ch == '\n')} frames");
                 }
+                else if (step.StartsWith("room:") && tree.CurrentScene is Ui.HudScene rh)
+                {
+                    // "room:<room>": the dungeon room window opened on that room through the party link, left open (a level change
+                    // through a chat step, then the enter state packet, shows in its limit lines)
+                    rh.PartyLinkClick("dungeonRoom," + step[5..]);
+                    await Frames(120);
+                    MoveShot($"move_{n}_room.png");
+                    GD.Print($"live: move {n}: room {step[5..]} window {rh.DungeonRoomText()}");
+                }
                 else if (step == "finder" && tree.CurrentScene is Ui.HudScene fh)
                 {
                     // "finder": the dungeon finder opened through its HUD route, its state logged and a shot of it, then left open
