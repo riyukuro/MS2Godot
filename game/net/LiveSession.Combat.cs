@@ -2264,7 +2264,10 @@ public partial class LiveSession
                 int deadBefore = kills, press = 0, maxShown = 0; bool shotShown = false;
                 for (; press < 60 && mine.Any(Alive) && !live.Me.Dead; press++)
                 {
-                    var target = mine.Where(Alive).OrderBy(x => live.player.GlobalPosition.DistanceSquaredTo(x.Position)).First();
+                    // the most hurt mob first, then the nearest: the kills land close together, inside calcKillCount's
+                    // 5 s window, also for a job that needs several hits per mob
+                    var target = mine.Where(Alive).OrderBy(x => live.remote?.NpcHp(x.ObjectId)?.Hp ?? long.MaxValue)
+                        .ThenBy(x => live.player.GlobalPosition.DistanceSquaredTo(x.Position)).First();
                     hud.FaceScripted(target.Position); await frames(8);
                     hud.AttackScripted(); await frames(30);
                     if (kc.Shown > maxShown) maxShown = kc.Shown;
