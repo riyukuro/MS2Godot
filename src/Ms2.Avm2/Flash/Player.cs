@@ -1697,7 +1697,8 @@ namespace Ms2.Avm2.Flash
         /// A click on a text field's html event link: the field dispatches a TextEvent.LINK (scaleform.gfx.TextEventEx, whose
         /// buttonIdx is the button, mouseIdx 0) whose text is the link's text after "event:" (the href "event:a,b" gives "a,b"),
         /// the event the movie's TooltipManager.showTooltipTextLinkEvent reads. STILL-OPEN: the client's own hit test of a
-        /// link (GFx's TextField link handling) is not read; the char boxes of getCharBoundaries are used.
+        /// link (GFx's TextField link handling) is not read; the view that draws the field answers where the link run was drawn
+        /// (AsTextField.LinkRunHit), and the char boxes of getCharBoundaries are the headless fallback.
         /// </summary>
         void LinkClick(AsTextField field, int button)
         {
