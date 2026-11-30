@@ -107,13 +107,24 @@ public sealed partial class NpcGroundSpace : Node3D
 
     /// <summary>The first ground surface on the segment <paramref name="from"/> to <paramref name="to"/> (global),
     /// or null when there is none.</summary>
-    public static Vector3? Hit(World3D world, Vector3 from, Vector3 to)
+    public static Vector3? Hit(World3D world, Vector3 from, Vector3 to) => Of(world)?.Hit(from, to);
+
+    /// <summary>The npc ground space of <paramref name="world"/>'s field, or null when it has none.</summary>
+    public static NpcGroundSpace Of(World3D world)
     {
-        if (world == null || !world.HasMeta(Meta) || world.GetMeta(Meta).AsGodotObject() is not NpcGroundSpace s || !s.space.IsValid)
-            return null;
-        s.ray.Query.From = from;
-        s.ray.Query.To = to;
-        using var hit = PhysicsServer3D.SpaceGetDirectState(s.space).IntersectRay(s.ray.Query);
+        if (world == null || !world.HasMeta(Meta)) return null;
+        using var v = world.GetMeta(Meta);
+        return v.AsGodotObject() as NpcGroundSpace;
+    }
+
+    /// <summary>The first ground surface on the segment <paramref name="from"/> to <paramref name="to"/> (global) in this
+    /// space, or null when there is none or the space is gone (one thread: the main loop's).</summary>
+    public Vector3? Hit(Vector3 from, Vector3 to)
+    {
+        if (!space.IsValid) return null;
+        ray.Query.From = from;
+        ray.Query.To = to;
+        using var hit = PhysicsServer3D.SpaceGetDirectState(space).IntersectRay(ray.Query);
         return hit.Count == 0 ? null : (Vector3)hit[PhysicsKeys.Position];
     }
 }
