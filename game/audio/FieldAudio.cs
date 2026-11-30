@@ -1270,6 +1270,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     readonly EffectVoiceSlots voiceSlots = new(EffectVoiceSlots.ClientChannels, EffectVoiceSlots.ClientChannels / 2);
     readonly Node3D[] followed3d = new Node3D[EffectVoiceSlots.ClientChannels];    // the node a voice follows (attachToNode), null for none
     readonly Vector3[] followOffset3d = new Vector3[EffectVoiceSlots.ClientChannels];
+    readonly int[] fadeOutMs3d = new int[EffectVoiceSlots.ClientChannels];             // the playing event's own fade-out (FMOD_EVENTPROPERTY_FADEOUT), ms
     int following3d;
     /// <summary>Event sounds that failed for their event's max playbacks or for no channel (<see cref="EffectVoiceSlots.Start"/>).</summary>
     public int EventSoundsFailed;
@@ -1390,6 +1391,31 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         if (slot >= 0) StopVoice(slot);
     }
 
+    /// <summary>The shortest fade of <see cref="FadeOutEffectSound"/>: the event's own fade-out is a few ms, which would click.</summary>
+    public const double MinFadeOutSeconds = 0.06;
+
+    /// <summary>
+    /// A departure from the client, whose stops are immediate (<see cref="Ms2.Audio.SoundEvent.FadeOut"/>): <paramref name="voice"/>
+    /// (<see cref="PlayEventVoice"/>'s return) fades out over its event's own fade-out, at least <see cref="MinFadeOutSeconds"/>, and
+    /// then stops. Nothing when the voice has gone to a newer sound; a voice that does not play stops at once.
+    /// </summary>
+    public void FadeOutEffectSound(int voice)
+    {
+        int slot = voiceSlots.SlotOf(voice);
+        if (slot < 0) return;
+        if (Ms2Godot.Net.LiveSession.LiveCheck || LogVoices) GD.Print($"audio: voice {audioClock:F3} fade out slot {slot}");
+        if (voices3d[slot] is not { } v || !IsInstanceValid(v) || !v.Playing) { StopEffectSound(voice, false); return; }
+        double seconds = Math.Max(fadeOutMs3d[slot] / 1000.0, MinFadeOutSeconds);
+        float from = v.VolumeDb;
+        var tween = CreateTween();
+        tween.TweenMethod(Callable.From<float>(t =>
+        {
+            if (!IsInstanceValid(v) || voiceSlots.SlotOf(voice) != slot) { tween.Kill(); return; }   // taken by a newer sound
+            v.VolumeDb = Mathf.Lerp(from, -60f, t);
+            if (t >= 1f) StopEffectSound(voice, false);
+        }), 0f, 1f, seconds);
+    }
+
     void StopVoice(int slot)
     {
         if (followed3d[slot] != null) { followed3d[slot] = null; following3d--; }
@@ -1444,6 +1470,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         }
         if (followed3d[slot] != null) following3d--;
         followed3d[slot] = follow;
+        fadeOutMs3d[slot] = ev?.FadeOut ?? 0;
         if (follow != null) { followOffset3d[slot] = position - follow.GlobalPosition; following3d++; }
         v.Stream = wav;
         v.GlobalPosition = position;
