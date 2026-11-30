@@ -207,6 +207,41 @@ public class RegionSplashHitTests
     }
 
     [Test]
+    public void PositiveRegionDamagePushesWithoutStateHit()
+    {
+        // vfunc_107 only stops a push for a total of 0 (pc.cpp:4280); vfunc_35 enters StateHit only for a total below 0 or
+        // the StateGrabTarget push: a region record of positive damage pushes and leaves the state as it is
+        var field = new Field { Damage = Attack(1, up: 3050f, hitImmuneBreak: 1) };
+        var body = new Body { FieldPosition = new Vector3(100, 0, 0) };
+        var data = new StateHitData();
+        Assert.That(React(Mode5(Target(default, Vector3.Zero, damage: 25)), body, field, data), Is.EqualTo(HitReaction.Change.None));
+        Assert.That((body.Push.Running, body.Push.Lift), Is.EqualTo((true, true)));
+        // a total of 0 starts no push at all
+        body = new Body { FieldPosition = new Vector3(100, 0, 0) };
+        Assert.That(React(Mode5(Target(default, Vector3.Zero, damage: 0)), body, field, data), Is.EqualTo(HitReaction.Change.None));
+        Assert.That(body.Push.Running, Is.False);
+    }
+
+    [Test]
+    public void RepeatedRegionFiresDoNotRestartARunningPush()
+    {
+        // a push of the same or a higher priority runs (pc.cpp:4290): the next fire's push does not start again
+        var field = new Field { Damage = Attack(1, up: 3050f) };
+        var body = new Body { FieldPosition = new Vector3(100, 0, 0) };
+        var data = new StateHitData();
+        React(Mode5(Target(default, Vector3.Zero)), body, field, data);
+        body.Push.Update(1.0);
+        body.FieldPosition = new Vector3(0, 100, 0);
+        React(Mode5(Target(default, Vector3.Zero)), body, field, data);
+        Assert.That((body.Push.Time, body.Push.Dir), Is.EqualTo((1f, Vector3.UnitX)), "the first push runs on");
+        // a higher priority push takes over
+        var higher = Attack(1, up: 3050f); higher.PushPriority = 3;
+        field.Damage = higher;
+        React(Mode5(Target(default, Vector3.Zero)), body, field, data);
+        Assert.That((body.Push.Time, body.Push.Dir, body.Push.Priority), Is.EqualTo((0f, Vector3.UnitY, 3)));
+    }
+
+    [Test]
     public void UnknownRegionOrOtherTargetGivesNoRecord()
     {
         var field = new Field { Damage = Attack(1) };

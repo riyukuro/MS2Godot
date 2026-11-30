@@ -100,6 +100,8 @@ public class RegionSplashPushSweepTests
         if (!table.HasLevel(skill, level)) { c.Unknown++; c.Missing.Add($"{skill} level {level}"); return; }
         for (int a = 0; a < 256; a++)
         {
+            // OnSplashDamage builds its record with attack 0 only (scenestategame.cpp:5743): a mode 6 record never has another
+            if (mode == 6 && a > 0) break;
             var attack = table.Get(skill, level, 0, a);
             if (attack == null) break;
             c.Records++;

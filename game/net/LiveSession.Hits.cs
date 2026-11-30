@@ -39,8 +39,8 @@ public partial class LiveSession : IOwnHitField
     /// The ground of GetPush is a map type of 9 or 3; the buffs' super armor counts as on map type 9 for type 9.
     /// STILL-OPEN: the magic service's delivery time (FUN_14146b440) is taken as at once; an npc caster with property tag
     /// 0x11 moves the record's position to the aimed one (needs FUN_14145e1a0); the cast's own super armor
-    /// (CSkillRecord::GetSuperArmor) is 0 here; the buffs' invoke effects of a splash hit (event 1, pc.cpp:1016) are not
-    /// played; mode 3 (vfunc_34) does not react yet.
+    /// (CSkillRecord::GetSuperArmor) is 0 here; mode 3 (vfunc_34) does not react yet. The buffs' invoke effects of the hit
+    /// (event 1, pc.cpp:891 and :1016) play in the remote layer (RemoteLayer.PlayHitInvokeEffects), not here.
     /// </summary>
     void ReactToHits(SkillDamage d)
     {
