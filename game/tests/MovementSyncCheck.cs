@@ -82,6 +82,39 @@ public partial class MovementSyncCheck : Node3D
         return ok;
     }
 
+    // mypc.cpp:2331: Unknown1 is the camera mode type when the record is made, not when it goes out. Walking on the GMS2 cadence
+    // keeps a record about 100 ms before it is sent; the mode switches to the home camera's 17 half way, and a record sent after the
+    // switch whose age reaches back before it must still carry the follower's 2.
+    bool CameraModeAtMake()
+    {
+        var step = typeof(Player).GetMethod("Step", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        int mode = 2;
+        runner.CameraModeType = () => mode;
+        runner.WalkRecordByAge = true;
+        sent.Clear();
+        runner.Input2 = new Vector2(0, 1);
+        int checkedOld = 0, wrong = 0, atSwitch = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            if (i == 30) mode = 17;
+            int before = sent.Count;
+            step.Invoke(runner, new object[] { 1.0 / 60 });
+            for (int k = before; k < sent.Count; k++)
+            {
+                var r = sent[k];
+                double madeAt = i - r.Unknown3 / 1000.0 * 60.0;       // the frame the record was made
+                if (i >= 30 && madeAt < 29.5) { checkedOld++; if (r.Unknown1 != 2) wrong++; }
+                else if (i >= 30 && r.Unknown1 == 17) atSwitch++;
+            }
+        }
+        runner.Input2 = Vector2.Zero;
+        runner.WalkRecordByAge = false;
+        runner.CameraModeType = null;
+        bool ok = checkedOld > 0 && wrong == 0 && atSwitch > 0;
+        GD.Print($"movement sync check: {checkedOld} record(s) made before the camera mode switch and sent after it, {wrong} with the new id; {atSwitch} made after it with 17: {(ok ? "OK" : "FAIL")}");
+        return ok;
+    }
+
     // walks on a bare mount (no model: the seat is the visual) and off it again, counting the packets of each kind
     bool RideSync()
     {
@@ -656,6 +689,7 @@ public partial class MovementSyncCheck : Node3D
         GD.Print($"movement sync check: camera a quarter turned, right key flags {right}, forward key flags {forward}: {(dir ? "OK" : "FAIL")}");
         bool ride = RideSync();
         bool cadence = WalkCadence();
+        bool camMode = CameraModeAtMake();
         bool runX = RunX();
         var floor = new StaticBody3D { Position = new Vector3(0, -50, 0) };
         floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(20000, 100, 20000) } });
@@ -667,7 +701,7 @@ public partial class MovementSyncCheck : Node3D
         bool meshLand = MeshLandings();
         bool oneSided = OneSidedMeshes();
         bool walls = OneSidedWalls(floor);
-        bool ok = dir && ride && cadence && runX && spawn && land && alloc && restAlloc && meshLand && oneSided && walls;
+        bool ok = dir && ride && cadence && camMode && runX && spawn && land && alloc && restAlloc && meshLand && oneSided && walls;
         GetTree().Quit(ok ? 0 : 1);
     }
 }

@@ -56,6 +56,7 @@ public partial class Player
     {
         public Vector3 Pos; public bool Marked; public MoveState State; public Vector3 Dir; public float Yaw, BodyYaw; public Vector3 CamEuler;
         public byte Sub; public int Tick;
+        public byte CamMode;                         // m_n54: CameraMgr::GetModeType when the record is made (mypc.cpp:2331)
         public bool Skill;                           // made in the own cast's skill state (0x10, PlayerSkill)
         public int HoldId; public string HoldNode;   // StateHoldData::vfunc_1: m_n90 and m_str98
         public int Emotion;                          // StateEmotionData / StateEmotionIdleData::vfunc_1: m_n64
@@ -245,6 +246,7 @@ public partial class Player
             rec.State = State; rec.Dir = moveDir; rec.Yaw = targetYawDeg; rec.BodyYaw = yawDeg; rec.CamEuler = CameraEuler;
             rec.Skill = skillNow; rec.Sub = skillNow ? (byte)SkillSubState : SubOf(State);
             rec.Tick = ServerTick?.Invoke() ?? 0; rec.Made = syncClock;
+            rec.CamMode = (byte)(CameraModeType?.Invoke() ?? 2);
             // State::vfunc_26 after the fields above (mypc.cpp:2333-2334): StateHoldData::vfunc_1 (stateholddata.cpp:113-127)
             // adds the target and node, and with the held PC's ridee its feet z replaces the position's
             rec.HoldId = 0; rec.HoldNode = null;
@@ -353,7 +355,7 @@ public partial class Player
     /// floats follow); Speed = m_pos48 = m_posBF4 = the camera mode's Euler rotation m_setting.m_18 in degrees as int16 (FUN_140afdd40 over the eye and look, ported in Ms2.Net CameraMath; cameramode.cpp:316-331,
     /// targetcameramode.cpp:302,872). It is refreshed with every record while CameraMgr::m_1b0 != 0, which is set at field camera setup (camera.cpp:803 via 1847) and cleared only at teardown (camera.cpp:855; mypc.cpp:2291, 1256),
     /// so it follows the camera; Unknown1 = m_n54 = CameraMgr::GetModeType() when the record is made (mypc.cpp:2331; ridee.cpp:947), 2 for the field's CTargetCameraMode (camera.cpp:780-783, 2020). 17 is CHomeCameraMode
-    /// (homecameramode.h:57), housing only (camera.cpp:1938-1941); Unknown1 is <see cref="CameraModeType"/>, 17 once the home option's camera is applied (Field.ApplyHomeCamera); read when the record is flushed, not when it was queued. Sniff check (kms2-sniffs, builds 2493-2549): Unknown1 = 17 appears only on map 62000000 (housing, builds 2495-2511 incl. the 2525 era files), every other map carries 2. Rotation2 = m_f58 = GetTargetYaw, x10; Unknown3 = m_fTime x1000 (the record's age, ms).
+    /// (homecameramode.h:57), housing only (camera.cpp:1938-1941); Unknown1 is <see cref="CameraModeType"/>, 17 once the home option's camera is applied (Field.ApplyHomeCamera); read when the record is made (SyncRecord.CamMode), as mypc.cpp:2331 does, so a record queued before a mode switch keeps the old id. Sniff check (kms2-sniffs, builds 2493-2549): Unknown1 = 17 appears only on map 62000000 (housing, builds 2495-2511 incl. the 2525 era files), every other map carries 2. Rotation2 = m_f58 = GetTargetYaw, x10; Unknown3 = m_fTime x1000 (the record's age, ms).
     /// m_vel3c is the move buffer's input (MoveInputDir), sent as it is: the receiver rotates it by the record's camera.
     /// </summary>
     Ms2.Net.Packets.StateSync LiveRecord(SyncRecord q)
@@ -364,7 +366,7 @@ public partial class Player
             State = q.Skill ? (byte)Ms2.Net.Replay.ActorCast.SkillState : StateId(q.State), SubState = q.Sub,
             Position = new Ms2.Net.Packets.Vector3S((short)q.Pos.X, (short)q.Pos.Y, (short)q.Pos.Z),
             Rotation = (short)(q.BodyYaw * 10f), Rotation2 = (short)(q.Yaw * 10f), SyncNumber = q.Cell,
-            Speed = new Ms2.Net.Packets.Vector3S((short)q.CamEuler.X, (short)q.CamEuler.Y, (short)q.CamEuler.Z), /* camera field: see LiveRecord doc */ Unknown1 = (byte)(CameraModeType?.Invoke() ?? 2),
+            Speed = new Ms2.Net.Packets.Vector3S((short)q.CamEuler.X, (short)q.CamEuler.Y, (short)q.CamEuler.Z), /* camera field: see LiveRecord doc */ Unknown1 = q.CamMode,
             Unknown3 = (short)(q.Time * 1000f),   // WriteShortDivScaled(m_fTime, 1000), the record's age in ms (statesyncobject.cpp:126)
         };
         if (!q.Skill && q.State == MoveState.Hold)
