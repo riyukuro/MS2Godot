@@ -468,6 +468,16 @@ public partial class LiveSession
                 GD.Print($"live: combat rewardstate: {hud.DungeonRewardText()}");
                 continue;
             }
+            if (step == "closingphotostate")      // the dungeon closing photo's state: open, members, the loaded movie, the render targets' views
+            {
+                GD.Print($"live: combat closingphotostate: {hud.ClosingPhotoText()}");
+                continue;
+            }
+            if (step == "waitclosingphoto")      // waitclosingphoto: until the dungeon closing photo is open (its banner passed), then 40 frames
+            {
+                await until(() => hud.ClosingPhotoText().StartsWith("open"), 60 * 15); await frames(40);
+                continue;
+            }
             if (step.StartsWith("avatarturn"))   // avatarturn[:dx]: the character window opened and its avatar right-dragged dx pixels (100) through Godot's input
             {
                 int dx = step.Contains(':') ? int.Parse(step[(step.IndexOf(':') + 1)..]) : 100;
