@@ -15,8 +15,9 @@ public readonly record struct DamageNumber(int TargetId, long Value, int Grade, 
 /// </summary>
 public sealed class DamageActors
 {
-    /// <summary>WorldService::FindPetById(id)->GetOwnerId (CNpc::GetOwnerId): the owner of a pet of the field, 0 for any other
-    /// object. (The client turns a pet with no owner into caster 0; the field's pets always carry the owner.)</summary>
+    /// <summary>WorldService::FindPetById(id)->GetOwnerId (CNpc::GetOwnerId): the owner of a pet of the field, 0 for a wild pet
+    /// (a FieldAddPet without an owner), -1 for an id that is no pet. The show test takes a pet's owner as the caster, so a
+    /// wild pet's hit has caster 0 (uidamagetext.cpp:623-625).</summary>
     public System.Func<int, int> PetOwnerOf;
     /// <summary>An npc of the field that is friendly (CNpc::vfunc_116 above 0) and whose data has attackDamage
     /// (NpcDataCli m_bAttackDamage, uidamagetext.cpp:649-660): its numbers show whatever the battle options say.</summary>
@@ -24,8 +25,9 @@ public sealed class DamageActors
     /// <summary>A dead npc whose data has &lt;corpse hitAble&gt;: CNpc::vfunc_111 (@0x141090620) returns before it makes a number.</summary>
     public System.Func<int, bool> CorpseNpc;
 
-    /// <summary>The field's answers from its npc rows (<paramref name="rowOf"/> the npc's data row, null for none) and its dead test:
-    /// built once, the delegates it holds allocate nothing per hit.</summary>
+    /// <summary>The field's answers from its npc rows (<paramref name="rowOf"/> the npc's data row, null for none), its dead test and
+    /// its pets (<paramref name="petOwnerOf"/> as <see cref="PetOwnerOf"/>, -1 for no pet): built once, the delegates it holds
+    /// allocate nothing per hit.</summary>
     public static DamageActors ForNpcs(System.Func<int, Ms2.Formats.World.NpcRow> rowOf, System.Func<int, bool> isDead, System.Func<int, int> petOwnerOf) => new()
     {
         PetOwnerOf = petOwnerOf,
@@ -173,8 +175,8 @@ public static class DamageNumbers
     {
         if (grade == 4) return false;
         if (actors?.CorpseNpc?.Invoke(targetId) == true) return false;
-        if (casterId != 0 && actors?.PetOwnerOf is { } petOwner && petOwner(casterId) is var owner and not 0)
-            casterId = owner;
+        if (casterId != 0 && actors?.PetOwnerOf is { } petOwner && petOwner(casterId) is var owner and >= 0)
+            casterId = owner;     // a wild pet's owner is 0: no caster
         int targetMask = targetId == selfId ? 1 : pcMask(targetId);
         int casterMask = 0;
         if ((uint)casterId > 0)
@@ -203,20 +205,13 @@ public static class DamageNumbers
     public static bool ShowsOwnText(GameOption.Battle o, Ms2.Net.Packets.UiText t, int selfId) =>
         t.Grade >= 0 && t.ObjectId == selfId && Shows(o, t.Grade, selfId, selfId, selfId, NoPlayers);
 
-    /// <summary>
-    /// The node a player's damage text anchors at (UIDamageText::GetAnchorPosition, uidamagetext.cpp:682-694, through
-    /// PCBase::FUN_141675150, pcbase.cpp:2973-2984): a riding player takes the node of its ridee only, never its own model's;
-    /// the node missing there leaves the actor's position (<paramref name="root"/>). Without a ridee the player's own node.
-    /// </summary>
-    public static T Anchor<T>(bool riding, T? ridee, T? own, T root) where T : struct => riding ? ridee ?? root : own ?? root;
-
     /// <summary>constants.xml's key of the miss effect (Client::Constants PetTamingAttackMissEffect +0x8350, unit_1402ab440_constantsblocks.cpp:1106)
     /// and the client's default for it.</summary>
     public const string TamingMissKey = "PetTamingAttackMissEffect", TamingMissDefault = "Additional/Confusion/Eff_Additional_Confusion_Keep.xml";
 
-    /// <summary>The effect request's object kind: NoticeMessage's constructor default (m_nObject 9,
-    /// unit_140a52ef0_noticemessageaccessors.cpp:22), which the miss effect's query keeps.</summary>
-    public const int TamingMissKind = 9;
+    /// <summary>The effect request's object kind: 0. The query's m_nObject (+0x08, 9 by NoticeMessage's constructor,
+    /// unit_140a52ef0_noticemessageaccessors.cpp:22) is set to 0 before SetActor (pcbase.cpp:3948, :3996).</summary>
+    public const int TamingMissKind = 0;
 
     /// <summary>
     /// The pet-taming miss effects of a packet: PCBase::FUN_141671c20's other arm (@0x141671c20, pcbase.cpp:3940-3953) and

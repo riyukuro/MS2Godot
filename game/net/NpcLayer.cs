@@ -965,6 +965,10 @@ public sealed class NpcLayer
     /// <summary>The npc's row, null for no such npc or an id the table lacks.</summary>
     public NpcRow RowOf(int id) => inst.TryGetValue(id, out var i) ? table.Find(i.NpcId) : null;
 
+    /// <summary>WorldService::FindPetById(id)->GetOwnerId: the owner of a pet of the field, 0 for a wild pet (no owner), -1 for
+    /// an id that is no pet (FindPetById null).</summary>
+    public int PetOwnerOrNone(int id) => inst.TryGetValue(id, out var i) && i.Pet ? i.PetOwner : -1;
+
     /// <summary>
     /// The voice of a boss's death by a record, played for the own PC (CNpc::vfunc_33 :1889-1902, the same in vfunc_34 and
     /// vfunc_35; <see cref="Ms2.Ui.Skills.CombatVoice.BossDeathVoice"/>): Boss_EndKill for the own PC's record, else Boss_Kill

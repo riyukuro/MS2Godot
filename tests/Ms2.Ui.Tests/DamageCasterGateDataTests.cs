@@ -20,7 +20,7 @@ public class DamageCasterGateDataTests
     {
         var packs = TestData.Packs(DataSets.Dir());
         var table = NpcTable.For(packs, null);
-        var actors = DamageActors.ForNpcs(table.Find, _ => false, _ => 0);
+        var actors = DamageActors.ForNpcs(table.Find, _ => false, _ => -1);   // no pets
         var off = new GameOption.Battle { GiveDamage = 0, TakeDamage = 0, DisplayMyTakeRecovery = false, DisplayMyGiveRecovery = false, DisplayPartyRecovery = false };
         int rows = 0, friendly = 0, hostile = 0, wrong = 0;
         foreach (var r in table.Rows)
@@ -42,7 +42,7 @@ public class DamageCasterGateDataTests
         var packs = TestData.Packs(DataSets.Dir());
         var table = NpcTable.For(packs, null);
         bool dead = true;
-        var actors = DamageActors.ForNpcs(table.Find, _ => dead, _ => 0);
+        var actors = DamageActors.ForNpcs(table.Find, _ => dead, _ => -1);
         var all = new GameOption.Battle();
         int rows = 0, wrong = 0, otherRows = 0;
         foreach (var r in table.Rows)

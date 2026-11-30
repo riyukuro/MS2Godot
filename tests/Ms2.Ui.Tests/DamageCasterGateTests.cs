@@ -14,7 +14,7 @@ namespace Ms2.Ui.Tests;
 /// </summary>
 public class DamageCasterGateTests
 {
-    const int Self = 1, Party = 20, Other = 30, Mob = 100, Pet = 900, OthersPet = 901, FriendNpc = 700, PlainFriend = 701, Corpse = 800;
+    const int Self = 1, Party = 20, Other = 30, Mob = 100, Pet = 900, OthersPet = 901, WildPet = 902, FriendNpc = 700, PlainFriend = 701, Corpse = 800;
 
     static int PcOf(int id) => id == Party ? 2 : id == Other ? 4 : 0;
 
@@ -26,10 +26,10 @@ public class DamageCasterGateTests
         var rows = new Dictionary<int, NpcRow>
         {
             [FriendNpc] = Row(FriendNpc, 1, attackDamage: true), [PlainFriend] = Row(PlainFriend, 1), [Mob] = Row(Mob, 0),
-            [Corpse] = Row(Corpse, 0, corpse: true), [Pet] = Row(Pet, 1, attackDamage: true),
+            [Corpse] = Row(Corpse, 0, corpse: true), [Pet] = Row(Pet, 1, attackDamage: true), [WildPet] = Row(WildPet, 1, attackDamage: true),
         };
         return DamageActors.ForNpcs(id => rows.GetValueOrDefault(id), id => corpseDead && id == Corpse,
-            id => id == Pet ? Self : id == OthersPet ? Other : 0);
+            id => id == Pet ? Self : id == OthersPet ? Other : id == WildPet ? 0 : -1);
     }
 
     static GameOption.Battle Mine() => new() { GiveDamage = 1, TakeDamage = 1 };
@@ -45,6 +45,17 @@ public class DamageCasterGateTests
         Assert.That(DamageNumbers.Shows(o, 0, Mob, OthersPet, Self, PcOf, Actors()), Is.True, "another player's pet shows when give is all");
         o.GiveDamage = 3;
         Assert.That(DamageNumbers.Shows(o, 0, Mob, OthersPet, Self, PcOf, Actors()), Is.False, "give mine+party: another player (4) is not shown");
+    }
+
+    /// <summary>FindPetById finds a wild pet too (a FieldAddPet with no owner, CPet::GetOwnerId 0): the show test takes its owner 0
+    /// as the caster (uidamagetext.cpp:623-625), so it is no caster at all, never the friendly attackDamage npc its row is.</summary>
+    [Test]
+    public void AWildPetCasterIsNoCaster()
+    {
+        var off = new GameOption.Battle { GiveDamage = 0, TakeDamage = 0, DisplayMyTakeRecovery = false, DisplayMyGiveRecovery = false, DisplayPartyRecovery = false };
+        Assert.That(DamageNumbers.Shows(off, 0, Other, WildPet, Self, PcOf, Actors()), Is.False, "caster 0: the options decide, and they hide it");
+        Assert.That(DamageNumbers.Shows(new GameOption.Battle { TakeDamage = 4 }, 0, Other, WildPet, Self, PcOf, Actors()), Is.True, "the take option has the target's bit");
+        Assert.That(DamageNumbers.Shows(off, 0, Mob, FriendNpc, Self, PcOf, Actors()), Is.True, "an npc that is no pet keeps its own row");
     }
 
     [Test]
@@ -128,17 +139,5 @@ public class DamageCasterGateTests
         }
         Assert.That(DamageNumbers.ShowsOwnText(on, new UiText(9, 4, 1), 8), Is.False, "not the own actor");
         Assert.That(DamageNumbers.ShowsOwnText(on, new UiText(9, 5, 1), 9), Is.False, "a type without a number");
-    }
-
-    /// <summary>PCBase::FUN_141675150 (pcbase.cpp:2973-2984): a riding player anchors at its ridee's node, or at the actor
-    /// position when the ridee lacks it, never at its own model's node; a player on foot at its own node.</summary>
-    [Test]
-    public void ARidersNumberAnchorsAtTheRidee()
-    {
-        int? ridee = 7, own = 3, none = null;
-        Assert.That(DamageNumbers.Anchor(true, ridee, own, 1), Is.EqualTo(7), "the mount's node");
-        Assert.That(DamageNumbers.Anchor(true, none, own, 1), Is.EqualTo(1), "the mount lacks it: the position, not the rider's node");
-        Assert.That(DamageNumbers.Anchor(false, ridee, own, 1), Is.EqualTo(3), "on foot: its own node");
-        Assert.That(DamageNumbers.Anchor(false, none, none, 1), Is.EqualTo(1), "no node: the position");
     }
 }

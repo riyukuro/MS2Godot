@@ -454,9 +454,11 @@ public sealed partial class DamageText : CanvasLayer
             // the model is looked up while it is not there yet (a player made before its visual)
             Vector3 At(string dummy)
             {
+                // a mounted player: its ridee's node only, else the position, never the rider model's (PCBase::FUN_141675150,
+                // pcbase.cpp:2973-2984, through GetAnchorPosition, uidamagetext.cpp:682-694)
+                if (p.Mount is { } mount) return mount.EffectPoint(dummy) ?? p.GlobalPosition;
                 if (model == null || !IsInstanceValid(model)) model = p.Visual?.GetNodeOrNull<Node3D>(ModelPath);
-                // a mounted player: its ridee's node (FUN_141675150), never the rider model's
-                return Ms2.Ui.Hud.DamageNumbers.Anchor(p.Mount != null, p.Mount?.EffectPoint(dummy), DummyAnchor.Point(dummies, dummy, model, p.RootName), p.GlobalPosition);
+                return DummyAnchor.Point(dummies, dummy, model, p.RootName) ?? p.GlobalPosition;
             }
             self = new DamageTarget(p, () => At("Eff_Damage"), true, () => At("Eff_Body"));
         }

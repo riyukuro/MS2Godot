@@ -25,8 +25,9 @@ public partial class HudScene
             if (damageText == null) return;
             bool casterMe = n.CasterId == live.SelfObjectId;
             bool targetMe = n.TargetId == live.SelfObjectId;
-            // bMySummon (uidamagetext.cpp:339-342): the caster is a pet whose owner is the local player
-            bool mySummon = live.PetOwnerOf(n.CasterId) is var owner and not 0 && owner == live.SelfObjectId;
+            // bMySummon (uidamagetext.cpp:339-342): the caster is a pet whose owner is the local player; read only where it
+            // counts, a number that is not the own damage (:409-418)
+            bool mySummon = !casterMe && !targetMe && live.PetOwnerOf(n.CasterId) is var owner and not 0 && owner == live.SelfObjectId;
             // bGem (uidamagetext.cpp:354, :399-407): a PC caster's usable type 2 gem (FUN_141270740(2)) for a damage grade
             // on another target; the font shows only once loaded (DamageText.Spawn)
             int gem = DamageTextNames.GemShows(n.Grade, targetMe) ? World.NpcEmoticons.Live?.WornGemId(n.CasterId, 2) ?? 0 : 0;

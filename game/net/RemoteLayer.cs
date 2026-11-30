@@ -733,7 +733,7 @@ public sealed partial class RemoteLayer : Node3D
     Ms2.Ui.Hud.DamageActors damageActors;
 
     /// <summary>What the show test asks of a pet or an npc caster and a dead npc target (cached delegates, no per-hit allocation).</summary>
-    public Ms2.Ui.Hud.DamageActors DamageActorsOf() => damageActors ??= Ms2.Ui.Hud.DamageActors.ForNpcs(npcs.RowOf, npcs.IsDead, Tracker.PetOwnerOf);
+    public Ms2.Ui.Hud.DamageActors DamageActorsOf() => damageActors ??= Ms2.Ui.Hud.DamageActors.ForNpcs(npcs.RowOf, npcs.IsDead, npcs.PetOwnerOrNone);
 
     /// <summary>A player's or an npc's position in client space (vfunc_18), the local player's too; null for any other id.</summary>
     System.Numerics.Vector3? TargetPosition(int id) =>
@@ -987,8 +987,9 @@ public sealed partial class RemoteLayer : Node3D
                 : World.DummyAnchor.Point(dummies, node, model, md.RootName) ?? root.GlobalPosition;
             return new System.Numerics.Vector3(at.X, -at.Z, at.Y);
         };
-        r.Damage = new Ui.DamageTarget(root, () => Ms2.Ui.Hud.DamageNumbers.Anchor(r.Ridee != null, r.Ridee?.Mount?.EffectPoint("Eff_Damage"),   // a rider: its ridee's node
-            World.DummyAnchor.Point(dummies, "Eff_Damage", model, md.RootName), root.GlobalPosition), true);
+        // a rider: its ridee's node only, else the position, never the rider model's (PCBase::FUN_141675150, pcbase.cpp:2973-2984)
+        r.Damage = new Ui.DamageTarget(root, () => r.Ridee != null ? r.Ridee.Mount?.EffectPoint("Eff_Damage") ?? root.GlobalPosition
+            : World.DummyAnchor.Point(dummies, "Eff_Damage", model, md.RootName) ?? root.GlobalPosition, true);
         pc.States.DeadEntered = () => EnterDead(r);
         pc.States.Stunned = () => r.Buffs?.IsStunned ?? false;   // IsStunned at StateSkill::vfunc_5 (stateskill.cpp:517)
         pc.States.StunPaused = pc.SetStunPaused;                   // StateStun sub 0x41's FUN_14123d7a0("stun", 1 / 0)

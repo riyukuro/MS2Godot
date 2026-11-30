@@ -237,6 +237,7 @@ public partial class RemoteRideCheck : Node3D
         if (m.RideBones().Length == 0 || alloc != 0) fails.Add($"hold poll of {m.RideBones().Length} seat node(s) allocates {alloc} B per 100");
         RideeIdNoTarget(layer, m.Data.Id, bone);
         RideEffects(layer, m.Data.Id);
+        RiderDamageAnchor(layer);
         RiderWater(layer, m.Data.Id);
         RideeBox(m);
         NpcBeforePlayer(layer, pc);
@@ -408,6 +409,50 @@ public partial class RemoteRideCheck : Node3D
         if (played.Count != 2 || played[0] != $"{User}:{off}" || played[1] != $"{User}:{on}") fails.Add($"UnRideSkill ride off effects: {string.Join(", ", played)}");
         layer.RideEffectsPlayed = null;
         GD.Print($"remote ride: ride effects on '{on}', off '{off}', UnRideSkill adds the row's effect ({played.Count} played)");
+    }
+
+    /// <summary>UIDamageText::GetAnchorPosition (uidamagetext.cpp:682-694) through PCBase::FUN_141675150 (pcbase.cpp:2973-2984) at
+    /// another player: on foot its damage number anchors at its own Eff_Damage; riding, at the ridee's Eff_Damage node (the first
+    /// riding row whose effect dummies have one), never the rider model's; after the ride off at its own again.</summary>
+    void RiderDamageAnchor(RemoteLayer layer)
+    {
+        const int User = 36;
+        int rideId = 0;
+        foreach (var e in packs.List("Xml").Where(e => e.StartsWith("riding/", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
+        {
+            if (!int.TryParse(Path.GetFileNameWithoutExtension(e), out int id)) continue;
+            try
+            {
+                var m = Mount.Load(packs, builder, id);
+                bool has = Ms2.Formats.World.EffectDummyTable.Find(m.Data.EffectDummies, "Eff_Damage") != null;
+                m.Visual.Free();
+                if (has) { rideId = id; break; }
+            }
+            catch (Exception) { }
+        }
+        if (rideId == 0) { fails.Add("rider damage anchor: no riding row with an Eff_Damage dummy"); return; }
+        var u = new FieldAddUser { ObjectId = User, User = new UserBlock { Name = "d", CharacterId = 136, Gender = 1 } };
+        u.Stats[0].Health = 100; u.Stats[2].Health = 100;
+        layer.Tracker.Events.Enqueue(new UserAddedEvent(0, u, false));
+        layer._Process(0);
+        var target = layer.DamageOf(User);
+        if (target == null) { fails.Add("rider damage anchor: no damage target"); return; }
+        var riderOwn = target.Point();
+        layer.OnRide(new ResponseRide(0, User, new RideOnAction(0, rideId, 5036, false, 0, 0, 0, 0), null, 0, 0, 0, 0, false));
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var rec = ((System.Collections.IDictionary)typeof(RemoteLayer).GetField("users", Private).GetValue(layer))[User];
+        var ridee = (RemotePc)rec.GetType().GetField("Ridee").GetValue(rec);
+        var pc = (RemotePc)rec.GetType().GetField("Pc").GetValue(rec);
+        if (ridee?.Mount == null) { fails.Add($"rider damage anchor: no ridee on {rideId}"); return; }
+        RemoteLayer.TickRide(pc, pc.Visual, ridee, Dt);     // the rider seated on the ridee
+        var mountPoint = ridee.Mount.EffectPoint("Eff_Damage");
+        var riding = target.Point();
+        GD.Print($"remote ride: damage anchor on {rideId}: on foot {riderOwn}, riding {riding}, the ridee's Eff_Damage {mountPoint}");
+        if (mountPoint is not { } mp || riding.DistanceTo(mp) > 0.01f)
+            fails.Add($"rider damage anchor: riding at {riding}, not the ridee's Eff_Damage {mountPoint}");
+        layer.OnRide(new ResponseRide(1, User, null, new RideOffAction(0, 0), 0, 0, 0, 0, false));
+        var after = target.Point();
+        if (mountPoint is { } mp3 && after.DistanceTo(mp3) < 0.01f) fails.Add($"rider damage anchor: after the ride off still at the ridee's {after}");
     }
 
     /// <summary>FUN_141675ed0 (pcbase.cpp:4328-4345) at another player: a mounted PC answers with its ridee's water test, so
