@@ -13,12 +13,12 @@ namespace Ms2.Ui.Tests;
 public class RcG10SkillDamageFlagsTests
 {
     [Test]
-    [GameData("kms")]
-    public void TheKmsSkillOneDamageIsUnchanged()
+    [GameData]
+    public void TheSkillOneDamageIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());
         var d = new GameTables(packs, "en").SkillDamage.Get(1, 1, 0, 0);
-        Assert.That(d, Is.Not.Null, "kms skilldata/000.xml skill 1 level 1 motion 0 attack 0");
+        Assert.That(d, Is.Not.Null, "skill 1 level 1 motion 0 attack 0 (kms skilldata/000.xml, gms skill/00/00000001.xml)");
         Assert.That(d.Rate, Is.EqualTo(0.2f));
         Assert.That(d.HasDamage, Is.True);
     }

@@ -13,12 +13,12 @@ namespace Ms2.Formats.Tests;
 public class RcG08SkillMotionFieldsTests
 {
     [Test]
-    [GameData("kms")]
-    public void TheKmsMotionKeepsItsSequenceAndAttackPoint()
+    [GameData]
+    public void TheSkillOneMotionKeepsItsSequenceAndAttackPoint()
     {
         using var packs = new PackSet(DataSets.Dir());
         var m = new SkillTable(packs).Motion(1, 1, 0);
-        Assert.That(m, Is.Not.Null, "kms/skilldata/000.xml skill 1 level 1");
+        Assert.That(m, Is.Not.Null, "skill 1 level 1 (kms skilldata/000.xml, gms skill/00/00000001.xml)");
         Assert.That((m.SequenceName, m.AttackPoints), Is.EqualTo(("Attack_01_A", new List<string> { "p0" })));
     }
 

@@ -26,12 +26,12 @@ public class RcG22PetDataTests
     }
 
     [Test]
-    [GameData("kms")]
-    public void TheKmsPetKeepsItsType()
+    [GameData]
+    public void ThePetKeepsItsType()
     {
         using var packs = new PackSet(DataSets.Dir());
         var t = new PetDataTable(packs);
-        Assert.That(t.TypeOf(60000001), Is.EqualTo(0), "kms table/petproperty.xml has no type attribute");
+        Assert.That(t.TypeOf(60000001), Is.EqualTo(0), "table/petproperty.xml pet 60000001 (the KMS row has no type attribute)");
         Assert.That(t.Ids, Does.Contain(60000001u));
     }
 

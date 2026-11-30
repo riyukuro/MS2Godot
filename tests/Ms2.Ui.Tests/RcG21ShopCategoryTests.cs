@@ -13,12 +13,12 @@ namespace Ms2.Ui.Tests;
 public class RcG21ShopCategoryTests
 {
     [Test]
-    [GameData("kms")]
-    public void TheKmsOrdinaryShopTreeIsUnchanged()
+    [GameData]
+    public void TheOrdinaryShopTreeIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());
         var tabs = new ShopCategoryTable(packs).GetTabs(1);
-        Assert.That(tabs, Is.Not.Null, "kms table/shopcategory.xml category 1");
+        Assert.That(tabs, Is.Not.Null, "table/shopcategory.xml category 1");
         Assert.That(tabs.Select(t => t.NameId), Is.EqualTo(new[] { 1003 }));
     }
 
