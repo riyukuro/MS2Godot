@@ -24,4 +24,16 @@ public static class OwnPcState
         if (serverState is not (0 or 1 or 2)) return serverState;
         return skillStateRuns ? StateSkill : moveStateId;
     }
+
+    /// <summary>
+    /// MyPC::FUN_141527160 (@0x141527160, mypc.cpp:1873-1882), whether the own PC may enter a call state (the world map's OnTaxi
+    /// and TakeTaxi ask it for StateTaxiCall 0x25, the air taxi for StateCashCall 0x2a): only from idle 1, emotion 0xb, emotion
+    /// idle 0xf, ride 0x21 and couple emotion 0x3a, and never into 0x25 from the sub state 7 (FUN_14166cc80). A passenger (0x20),
+    /// a jump, a swim, a skill, a cast or a call already running refuse. <paramref name="sub"/> -1: the sub state is not known.
+    /// </summary>
+    public static bool CanEnterCall(int next, int state, int sub)
+    {
+        if (next == 0x25 && sub == 7) return false;
+        return state is 1 or 0xb or 0xf or StateRide or 0x3a;
+    }
 }

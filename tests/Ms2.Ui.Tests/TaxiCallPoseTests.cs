@@ -8,7 +8,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>
 /// The car taxi call's pose (GitHub issue #62): StateTaxiCall::vfunc_4 (statetaxicalldata.cpp:202) plays Object_React_B through
 /// CAnimationManager::PlayAnimation (<see cref="SequenceResolve"/>) with its kf's own cycle; TakeTaxi turns the player to the
-/// station first (<see cref="TaxiStationAction.CallRotation"/>).
+/// station first (<see cref="TaxiStationAction.CallRotation"/>); FUN_141527160 gates the call (<see cref="OwnPcState.CanEnterCall"/>).
 /// </summary>
 public class TaxiCallPoseTests
 {
@@ -67,5 +67,18 @@ public class TaxiCallPoseTests
         Assert.That(TaxiStationAction.CallRotation(new[] { new Vec3(-10, 370, 180) }, me), Is.EqualTo(new Vec3(350, 10, 0)), "every axis normalized");
         Assert.That(TaxiStationAction.CallRotation(new[] { new Vec3(0, 0, 0), new Vec3(0, 0, 45) }, me), Is.EqualTo(new Vec3(0, 0, 225)), "the last station wins");
         Assert.That(TaxiStationAction.CallRotation(Array.Empty<Vec3>(), new Vec3(0, 0, 400)), Is.EqualTo(new Vec3(0, 0, 400)), "no station: the player's own, as it is");
+    }
+
+    [Test]
+    public void OnlyIdleEmotionRideAndCoupleEmotionMayCall()
+    {
+        foreach (int s in new[] { 1, 0xb, 0xf, 0x21, 0x3a })
+        {
+            Assert.That(OwnPcState.CanEnterCall(0x25, s, -1), Is.True, $"0x{s:x}");
+            Assert.That(OwnPcState.CanEnterCall(0x2a, s, 7), Is.True, $"0x{s:x}: the sub 7 refusal is the taxi call's only");
+            Assert.That(OwnPcState.CanEnterCall(0x25, s, 7), Is.False, $"0x{s:x} sub 7");
+        }
+        foreach (int s in new[] { 0x20, 2, 5, 6, 0x10, 27, 0x25, 0x2a, 0xc, -1 })
+            Assert.That(OwnPcState.CanEnterCall(0x25, s, -1), Is.False, $"0x{s:x}");
     }
 }
