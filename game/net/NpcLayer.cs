@@ -61,6 +61,7 @@ public sealed class NpcLayer
         public Func<string, float> SequenceLength;                   // GetAnimationDuration on this body, made on the first spawn
         public float AniSpeed = 1f, TurnCap;      // the Run_ speed (the row's anispeed times ScaleRate) and rotationSpeed (the turn cap, degrees per second)
         public bool Placeholder, Dead;
+        public bool Pet; public int PetOwner;     // a FieldAddPet's CPet and its owner's object id (SetOwnerId, 0 for none)
         public bool QuestMasked;                  // m_nEB8: the field's quest mask table has a mask for the npc (CNpc init, :2106)
         public int HideReasons;                   // PCBase m_unk_c08: the hide reasons the npc root's visibility follows (bit 5: the quest mask)
         public NpcRow BossRow;                    // a boss's row (CNpcData::IsBoss), whose distances drive the field's boss music; null otherwise
@@ -341,6 +342,8 @@ public sealed class NpcLayer
         float scaleAc = e.Pet?.ScaleAc(row.Scale) ?? row.Scale;
         var i = new Inst { Root = root, Model = model, Kfm = kfm, NpcId = n.NpcId, Target = Placed(n.Position), TargetYaw = n.Rotation.Z, AniSpeed = row.AniSpeed * ScaleRate(1f, scaleAc), TurnCap = row.RotationSpeed, ScaleAc = scaleAc, Pet = e.Pet != null, PetOwner = e.Pet?.OwnerId ?? 0 };
         i.DeadAction = row.RandomDeadDefaultAction(crtRand);
+        i.Pet = e.Pet != null;
+        i.PetOwner = e.Pet?.OwnerId ?? 0;
         i.Level = n.Level == 0 ? row.Level : (ushort)n.Level;
         if (model != null)
         {
@@ -769,9 +772,15 @@ public sealed class NpcLayer
     /// <summary>The live npcs that are not dead, for the talk.</summary>
     public IEnumerable<World.FieldNpcs.Placed> Talkable => inst.Values.Where(x => !x.Dead && x.Talk != null).Select(x => x.Talk);
 
-    /// <summary>The npc's object kind for its effects (CNpc::vfunc_58): 6 for a boss, else 5; 0 for no such npc.</summary>
+    /// <summary>The npc's object kind for its effects (CNpc::vfunc_58): 6 for a boss, else 5; a pet's CPet::vfunc_58, 2 when
+    /// its owner is the local player (<see cref="SelfObjectId"/>), else 4; 0 for no such npc.</summary>
     public int CasterKind(int id) =>
-        !inst.TryGetValue(id, out var i) ? 0 : table.Find(i.NpcId)?.IsBoss == true ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc;
+        !inst.TryGetValue(id, out var i) ? 0
+        : i.Pet ? Ms2.Audio.SoundMusicEffectState.CasterKindForPet(i.PetOwner != 0 && i.PetOwner == SelfObjectId())
+        : table.Find(i.NpcId)?.IsBoss == true ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc;
+
+    /// <summary>The local player's object id (a pet's owner test), 0 without one.</summary>
+    public Func<int> SelfObjectId = () => 0;
 
     public (Node3D root, float height, float yaw)? Info(int id) =>
         inst.TryGetValue(id, out var i) ? (i.Root, i.Height, i.Placeholder ? 0 : i.Visual.Rotation.Y) : null;

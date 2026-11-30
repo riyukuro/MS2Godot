@@ -84,7 +84,7 @@ public class EffectCasterKindSiteTests
             "3: EFFECT_LEVEL_UP (scenestategame.cpp:9520-9540) and EFFECT_ADVENTURE_LEVEL_UP (:8838-8849) inserted on another PC or its ridee; the kind is GetObjectKind of the PC (PCBase::vfunc_58), not the ridee"),
         // npcs
         new("net/RemoteLayer.Casts.cs", "ReleaseKeptEffect(SpawnKeptEffect(motion.MotionEffect, n.root,", "kind",
-            "the npc's, NpcLayer.CasterKind (CNpc::vfunc_58, 5 or 6): the motion effect of a level without a sequence, inserted on it (stateskill.cpp:1834)"),
+            "the npc's, NpcLayer.CasterKind (CNpc::vfunc_58, 5 or 6; a pet's CPet::vfunc_58, 2 or 4): the motion effect of a level without a sequence, inserted on it (stateskill.cpp:1834)"),
         new("net/RemoteLayer.Casts.cs", "e.Ids.Motion = SpawnKeptEffect(fx.Motion, root,", "kind",
             "the npc's, NpcLayer.CasterKind: its motion effect kept on it (AnimActivated, stateskill.cpp:750-761)"),
         new("net/RemoteLayer.cs", "SpawnKept = (fx, pc, kind) => SpawnKeptEffect(fx, pc, kind)", "kind",
@@ -92,7 +92,7 @@ public class EffectCasterKindSiteTests
         new("net/RemoteLayer.Casts.cs", "SpawnKeptEffect(fx, insertNpcRoot,", "insertNpcKind",
             "the npc's, NpcLayer.CasterKind: its end effect inserted at the state's exit (stateskill.cpp:515-567)"),
         new("net/RemoteLayer.NpcMagics.cs", "combat.PlayEffect(fx.File, new Vector3(fx.At.X, fx.At.Z, -fx.At.Y), MagicEffectBasis(fx), kind)", "kind",
-            "the magic owner's, NpcLayer.CasterKind (FUN_141bd19d0: CNpc::vfunc_58 5 or 6, 0 for an owner not found): an npc's or pet's magic end effect (CMagic, magicdata.cpp:2151)"),
+            "the magic owner's, NpcLayer.CasterKind (FUN_141bd19d0: CNpc::vfunc_58 5 or 6, CPet::vfunc_58 2 or 4, 0 for an owner not found): an npc's or pet's magic end effect (CMagic, magicdata.cpp:2151)"),
         new("net/NpcLayer.cs", "Combat?.PlayEffect(effect, i.Root.GlobalPosition,", "CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc",
             "6 for a boss, else 5 (CNpc::FUN_141098fb0)"),
         new("net/NpcLayer.cs", "FieldAudio.Instance?.PlayHitSound(material,", "relation", "the attacker's relation (NpcLayer.PlayHitSound)"),

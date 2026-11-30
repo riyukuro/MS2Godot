@@ -1264,6 +1264,13 @@ public class AudioTests
             Assert.That(mc.CurrentCueId, Is.EqualTo(35), "effect from an npc must not change the field music");
         }
 
+        // A pet (CPet::vfunc_58, unit_140b0f4c0_petactor.cpp:375-380): 2 for the local player's, else 4 (> 1: no cue change).
+        Assert.That(SoundMusicEffectState.CasterKindForPet(ownerIsMyPc: true), Is.EqualTo(2));
+        Assert.That(SoundMusicEffectState.CasterKindForPet(ownerIsMyPc: false), Is.EqualTo(4));
+        var petRes = fx.Apply(mc, cue15, nowSeconds: 0.0, currentMusicVolume: 1f, categoryMusicVolume: 1f,
+            casterKind: SoundMusicEffectState.CasterKindForPet(ownerIsMyPc: true));
+        Assert.That(petRes.CueChanged, Is.False, "effect from the local player's pet must not change the field music");
+
         // Local player (MyPC::vfunc_58 = 1, mypc.cpp:1247): CasterKindForActor(true) = 1 (<= 1) changes the cue.
         int myPcKind = SoundMusicEffectState.CasterKindForActor(isMyPc: true);
         Assert.That(myPcKind, Is.EqualTo(SoundMusicEffectState.CasterMyPc));

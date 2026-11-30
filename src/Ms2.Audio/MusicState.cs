@@ -827,6 +827,9 @@ public sealed class SoundMusicEffectState
     public const int CasterOtherPc = 3;
     public const int CasterNpc = 5;
     public const int CasterBoss = 6;
+    /// <summary>A pet whose owner is not the local player (CPet::vfunc_58 @0x140b100f0, unit_140b0f4c0_petactor.cpp:375-380);
+    /// the local player's pet is <see cref="CasterOther"/> (2).</summary>
+    public const int CasterPet = 4;
     /// <summary>A world object's effect: "background" in effectOption.xml (EffectSkipMgr::ParseCaster @0x1411b9180), set by the
     /// effect requests of an entity vibrator (entityvibrator.cpp:190, :213), the cube map (cubemapinformationservice_3.cpp:2547)
     /// and a bgEffect_ text key (animationcallbackmanager.cpp:406).</summary>
@@ -838,6 +841,10 @@ public sealed class SoundMusicEffectState
     /// 5 or 6 (CNpc::vfunc_58), not mapped here.
     /// </summary>
     public static int CasterKindForActor(bool isMyPc) => isMyPc ? CasterMyPc : CasterOtherPc;
+
+    /// <summary>A pet's object kind, CPet::vfunc_58 @0x140b100f0 (unit_140b0f4c0_petactor.cpp:375-380): 2 when its owner
+    /// (GetOwner) is the local player (class id 0x6200004, MyPC), else 4, an owner not in the field or a wild pet too.</summary>
+    public static int CasterKindForPet(bool ownerIsMyPc) => ownerIsMyPc ? CasterOther : CasterPet;
 
     bool active;
     double startTime;

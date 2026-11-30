@@ -522,6 +522,7 @@ public sealed partial class RemoteLayer : Node3D
             StopKept = StopKeptEffect,
             RideNodeOf = RideNodeOf,
             ActorPosOf = ActorPosOf,
+            SelfObjectId = () => Tracker.SelfObjectId,
         };
         npcTable = table;
         combat = new CombatLayer(packs, mb, new EffectTable(packs), this);
@@ -798,7 +799,8 @@ public sealed partial class RemoteLayer : Node3D
         return false;
     }
 
-    /// <summary>The object kind of a remote object id: PCBase 3 for a user (pcbase.cpp:1092), an npc's 5 or 6, else 0.</summary>
+    /// <summary>The object kind of a remote object id: PCBase 3 for a user (pcbase.cpp:1092), an npc's 5 or 6, a pet's 2 or 4,
+    /// else 0.</summary>
     public int ObjectKind(int objectId) =>
         users.ContainsKey(objectId) ? Ms2.Audio.SoundMusicEffectState.CasterOtherPc : npcs.CasterKind(objectId);
 

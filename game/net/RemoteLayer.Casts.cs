@@ -124,7 +124,7 @@ public sealed partial class RemoteLayer
         }
         else if (npcs.Info(actorId) is { } n)
         {
-            // GetObjectKind of the npc (CNpc::vfunc_58): 6 for a boss, else 5
+            // GetObjectKind of the npc (CNpc::vfunc_58): 6 for a boss, else 5; a pet's CPet::vfunc_58, 2 or 4
             int kind = npcs.CasterKind(actorId);
             if (npcs.IsDead(actorId)) return;
             if (!string.IsNullOrEmpty(motion.SequenceName))
@@ -222,7 +222,7 @@ public sealed partial class RemoteLayer
     /// An npc's new record entered StateSkill (<see cref="NpcLayer.BeginCast"/>): the running record's state is left first
     /// (<see cref="EndNpcSkill"/>, the next state 0x10), then AnimActivated (stateskill.cpp:750-761) keeps the motion
     /// effect on the npc once the sequence plays (<paramref name="activated"/>: the body has it). Object kind
-    /// <paramref name="kind"/>: 5, or 6 for a boss (CNpc::vfunc_58).
+    /// <paramref name="kind"/>: 5, or 6 for a boss (CNpc::vfunc_58); a pet's 2 or 4 (CPet::vfunc_58).
     /// The entry's record is the one its magics join (<see cref="Ms2.Ui.Hud.RemoteTagMagics.SkillEntered"/>), and the played
     /// sequence's text keys at the motion's attack <paramref name="points"/> fire its attacks (<see cref="CastAttackKeys"/>,
     /// FireAttacksAtPoint, <see cref="TickNpcSkillEffects"/>); a sequence the body lacks throws no key, so its attacks wait

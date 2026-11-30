@@ -14,7 +14,7 @@ public sealed partial class RemoteLayer
     readonly RemoteTagMagics npcMagics = new();
     readonly List<int> npcMagicOwners = new();
     // the magics' scene and path segment effects by their owner's object kind (FUN_141bd19d0: CNpc::vfunc_58's 5 or 6 for a
-    // boss, 0 without a PCBase owner; magicdata.cpp:927)
+    // boss, CPet::vfunc_58's 2 or 4, 0 without a PCBase owner; magicdata.cpp:927)
     readonly Dictionary<int, (MagicSceneEffects Scene, MagicRayEffects Rays)> npcMagicEffects = new();
     /// <summary>The magics made for owners other than players (for the checks).</summary>
     public int NpcMagicsMade;
