@@ -62,7 +62,7 @@ public class FieldEffectRouteTests
         Assert.That(ring.Mesh.MaterialAlpha, Is.EqualTo(0).Within(1e-6));
         Assert.That(ring.Alpha, Is.Not.Null);
         double peak = 0;
-        for (double t = 0; t <= Math.Max(scene.Duration, 1); t += 1 / 30.0) peak = Math.Max(peak, ring.Opacity(t));
+        for (double t = 0; t <= Math.Max(scene.Duration, 1); t += 1 / 30.0) peak = Math.Max(peak, ring.Opacity(t, true));
         Assert.That(peak, Is.EqualTo(1.5).Within(1e-3));   // the controller's peak key
     }
 

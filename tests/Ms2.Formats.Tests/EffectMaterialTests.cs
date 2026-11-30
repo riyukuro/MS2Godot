@@ -26,7 +26,7 @@ public class EffectMaterialTests
         Assert.That(sc.Meshes, Is.Not.Empty);
         foreach (var m in sc.Meshes)
             for (double t = 0; t < 2; t += 0.25)
-                Assert.That(m.Opacity(t), Is.InRange(0.0, 0.76), m.Mesh.Name);
+                Assert.That(m.Opacity(t, true), Is.InRange(0.0, 0.76), m.Mesh.Name);
         Assert.That(sc.Meshes.Any(m => m.Alpha == null && Math.Abs(m.Mesh.MaterialAlpha - 0.25f) < 1e-3f), "a static 0.25 mesh");
     }
 
@@ -37,12 +37,12 @@ public class EffectMaterialTests
         var sc = Load("bg/common/eff_com_portal_b.nif");
         var still = sc.Meshes.Where(m => m.Alpha == null).ToList();
         Assert.That(still.Any(m => Math.Abs(m.Mesh.MaterialAlpha - 0.05f) < 1e-3f), "the 0.05 glow shell");
-        foreach (var m in still) Assert.That(m.Opacity(0.7), Is.EqualTo(m.Mesh.MaterialAlpha).Within(1e-6), m.Mesh.Name);
+        foreach (var m in still) Assert.That(m.Opacity(0.7, true), Is.EqualTo(m.Mesh.MaterialAlpha).Within(1e-6), m.Mesh.Name);
         var animated = sc.Meshes.Where(m => m.Alpha != null).ToList();
         Assert.That(animated, Is.Not.Empty);
         foreach (var m in animated)
             for (double t = 0; t < 3; t += 0.3)
-                Assert.That(m.Opacity(t), Is.EqualTo(m.Alpha(m.AlphaCtl.Local(t))).Within(1e-9), m.Mesh.Name);
+                Assert.That(m.Opacity(t, true), Is.EqualTo(m.Alpha(m.AlphaCtl.Local(t))).Within(1e-9), m.Mesh.Name);
     }
 
     /// <summary>A mesh with no NiMaterialProperty takes Gamebryo's default material alpha of 1.</summary>
@@ -50,7 +50,7 @@ public class EffectMaterialTests
     public void NoMaterialIsOpaque()
     {
         var m = new EffectMesh { Mesh = new ModelMesh() };
-        Assert.That(m.Opacity(0), Is.EqualTo(1.0));
+        Assert.That(m.Opacity(0, true), Is.EqualTo(1.0));
     }
 
     /// <summary>The portal arch (portal_b's Box01, additive): diffuse and emissive black, ambient blue. Its colour is the
@@ -64,7 +64,7 @@ public class EffectMaterialTests
         double[] lit = new double[3], dif = new double[3], amb = new double[3];
         for (double t = 0; t < 3; t += 0.5)
         {
-            box.Shade(t, lit, dif, amb);
+            box.Shade(t, true, lit, dif, amb);
             Assert.That(lit, Is.EqualTo(new[] { 0.0, 0.0, 0.0 }).Within(1e-6), "emissive");
             Assert.That(dif, Is.EqualTo(new[] { 0.0, 0.0, 0.0 }).Within(1e-6), "diffuse");
             Assert.That(amb, Is.EqualTo(new[] { 0.1137, 0.3412, 0.9137 }).Within(1e-3), "ambient");
@@ -77,7 +77,7 @@ public class EffectMaterialTests
     {
         var m = new EffectMesh { Mesh = new ModelMesh() };
         double[] lit = new double[3], dif = new double[3], amb = new double[3];
-        m.Shade(0, lit, dif, amb);
+        m.Shade(0, true, lit, dif, amb);
         Assert.That(lit, Is.EqualTo(new[] { 0.0, 0.0, 0.0 }));
         Assert.That(dif, Is.EqualTo(new[] { 1.0, 1.0, 1.0 }));
         Assert.That(amb, Is.EqualTo(new[] { 0.0, 0.0, 0.0 }));
@@ -91,7 +91,7 @@ public class EffectMaterialTests
         var m = new EffectMesh { Mesh = new ModelMesh { Ambient = new[] { 1f, 1f, 1f }, Diffuse = new[] { 0.8f, 0.2f, 0f }, Emissive = new[] { 0.5f, 0f, 0f } } };
         m.Colors.Add(new ColorAnim { Target = 0, Curve = _ => new[] { 0.25, 0.5, 0.75 } });
         double[] lit = new double[3], dif = new double[3], amb = new double[3];
-        m.Shade(0, lit, dif, amb);
+        m.Shade(0, true, lit, dif, amb);
         Assert.That(lit, Is.EqualTo(new[] { 0.5, 0.0, 0.0 }).Within(1e-6));
         Assert.That(dif, Is.EqualTo(new[] { 0.8, 0.2, 0.0 }).Within(1e-6));
         Assert.That(amb, Is.EqualTo(new[] { 0.25, 0.5, 0.75 }));
@@ -109,7 +109,7 @@ public class EffectMaterialTests
             var m = Load(entry).Meshes.Single();
             Assert.That(m.Mesh.Colors, Is.Not.Null, entry);
             Assert.That(Enumerable.Range(0, m.Mesh.Colors.Length / 4).Select(i => m.Mesh.Colors[i * 4 + 3]).Min(), Is.EqualTo(0f), entry + ": the ribbon ends fade out");
-            m.Shade(0, lit, dif, amb);
+            m.Shade(0, true, lit, dif, amb);
             Assert.That(lit, Is.EqualTo(new[] { 0.0, 0.0, 0.0 }).Within(1e-6), entry + ": emissive black");
             Assert.That(dif, Is.EqualTo(new[] { 0.0, 0.0, 0.0 }).Within(1e-6), entry + ": diffuse from the vertices");
             Assert.That(amb, Is.EqualTo(new[] { 0.0, 0.0, 0.0 }).Within(1e-6), entry + ": ambient from the vertices");
@@ -153,7 +153,7 @@ public class EffectMaterialTests
         foreach (var (flags, d, a) in new[] { (0, 0.0, 0.0), (8, 0.9, 0.3), (-1, 0.9, 0.3) })
         {
             mat.VertexColorFlags = flags;
-            e.Shade(0, lit, dif, amb);
+            e.Shade(0, true, lit, dif, amb);
             Assert.That(lit, Is.EqualTo(new[] { 0.2, 0.1, 0.0 }).Within(1e-6), $"flags {flags}");
             Assert.That(dif, Is.EqualTo(new[] { d, d, d }).Within(1e-6), $"flags {flags}");
             Assert.That(amb, Is.EqualTo(new[] { a, a, a }).Within(1e-6), $"flags {flags}");
@@ -165,7 +165,7 @@ public class EffectMaterialTests
         foreach (var m in modeE)
         {
             Assert.That(m.Mesh.Diffuse[0], Is.GreaterThan(0.5f), m.Mesh.Name);
-            m.Shade(0.2, lit, dif, amb);
+            m.Shade(0.2, true, lit, dif, amb);
             Assert.That(lit.Concat(dif).Concat(amb), Is.All.EqualTo(0.0), m.Mesh.Name);
         }
         Assert.That(sc.Meshes.Any(m => !m.LightingE), "meshes with LIGHTING_E_A_D");
@@ -186,7 +186,7 @@ public class EffectMaterialTests
         Assert.That(p.LightForm, Is.EqualTo(1));
         Assert.That(p.VertexColors, Is.EqualTo(new VertexColorUse(false, true, true, true)));
         double[] lit = new double[3], dif = new double[3], amb = new double[3];
-        p.Shade(0, lit, dif, amb);
+        p.Shade(0, true, lit, dif, amb);
         Assert.That(lit, Is.EqualTo(p.Mesh.Emissive.Select(x => (double)x).ToArray()).Within(1e-6), "the emissive");
         Assert.That(dif.Concat(amb), Is.All.EqualTo(0.0), "the material's diffuse and ambient give way to the key colour");
         double ndl = -(1 * 0.501);   // N (1, 0, 0) . -dir
@@ -279,7 +279,7 @@ public class EffectMaterialTests
         Assert.That(smoke.Additive, Is.False);
         Assert.That(m.VertexColors, Is.EqualTo(new VertexColorUse(false, true, true, true)));
         double[] lit = new double[3], dif = new double[3], amb = new double[3];
-        m.Shade(0, lit, dif, amb);
+        m.Shade(0, true, lit, dif, amb);
         Assert.That(lit, Is.EqualTo(m.Mesh.Emissive.Select(x => (double)x).ToArray()).Within(1e-6));
         Assert.That(lit, Is.All.GreaterThan(0.3));
         Assert.That(dif.Concat(amb), Is.All.EqualTo(0.0), "the key colour is the diffuse and ambient");
@@ -300,7 +300,7 @@ public class EffectMaterialTests
         double[] lit = new double[3], dif = new double[3], amb = new double[3];
         for (double t = 0; t < 2; t += 0.25)
         {
-            m.Shade(t, lit, dif, amb);
+            m.Shade(t, true, lit, dif, amb);
             Assert.That(lit, Is.EqualTo(emi.Curve(emi.Ctl != null ? emi.Ctl.Local(t) : t)).Within(1e-9), $"t {t}");
             Assert.That(dif.Concat(amb), Is.All.EqualTo(0.0));
         }

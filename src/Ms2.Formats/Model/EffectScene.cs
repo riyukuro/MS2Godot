@@ -213,8 +213,11 @@ public sealed class EffectMesh
     /// <summary>The material alpha at effect time t: an NiAlphaController's value replaces the NiMaterialProperty alpha (its
     /// m_fAlpha, the controller's target), else the static alpha read from the file (1 without a material: NiMaterialProperty's
     /// default). The client's opacity is this times the base map's alpha (NiStandardMaterial HandleColorAccumulation and
-    /// CompositeFinalRGBAColor; ms2standardmaterial.cpp:758-791).</summary>
-    public double Opacity(double t) => Alpha != null ? Alpha(AlphaCtl.Local(t)) : Mesh.MaterialAlpha;
+    /// CompositeFinalRGBAColor; ms2standardmaterial.cpp:758-791).
+    /// An inactive controller does not update: NiAlphaController::Update returns on DontDoUpdate (NiAlphaController.cpp:42-56;
+    /// NiTimeController.inl:152-168), and CNifEffect never starts animations, so the material keeps its static alpha.
+    /// started: a clone of a master particle starts its controllers (NiPSMeshParticleSystem.cpp:268), so it runs them all.</summary>
+    public double Opacity(double t, bool started) => Alpha != null && (started || AlphaCtl.Active) ? Alpha(AlphaCtl.Local(t)) : Mesh.MaterialAlpha;
 
     /// <summary>The NiVertexColorProperty lighting mode is LIGHTING_E (ModelMesh.LightingE).</summary>
     public bool LightingE => Mesh.LightingE;
@@ -270,12 +273,13 @@ public sealed class EffectMesh
     /// Target 3 emissive, 2 specular; else the NiMaterialProperty's): the MATERIALEMISSIVE and MATERIALSPECULAR constants
     /// a technique of <see cref="Ho"/> reads (NiD3DShaderConstantMap.cpp:2165-2201). Their alpha is the material alpha,
     /// <see cref="Opacity"/>.</summary>
-    public void HoColors(double t, double[] emi, double[] spec)
+    public void HoColors(double t, bool started, double[] emi, double[] spec)
     {
         double[] e = null, s = null;
         foreach (var a in Colors)
         {
             if (a.Target != 2 && a.Target != 3) continue;
+            if (!started && a.Ctl is { Active: false }) continue;   // NiMaterialColorController::Update returns on DontDoUpdate (NiMaterialColorController.cpp:71-85)
             var v = a.Curve(a.Ctl != null ? a.Ctl.Local(t) : t);
             if (a.Target == 3) e = v; else s = v;
         }
@@ -304,11 +308,12 @@ public sealed class EffectMesh
     /// default and never set (SetSaturateShading has no callers), so it may exceed 1.
     /// The terms the vertex colours replace (VertexColors) are left out here; the shader adds the vertex colour in
     /// their place (EffectInstance's mesh shader).</summary>
-    public void Shade(double t, double[] emi, double[] dif, double[] amb)
+    public void Shade(double t, bool started, double[] emi, double[] dif, double[] amb)
     {
         double[] di = null, em = null, am = null;
         foreach (var a in Colors)
         {
+            if (!started && a.Ctl is { Active: false }) continue;   // an inactive controller leaves the static colour (NiMaterialColorController.cpp:71-85)
             var v = a.Curve(a.Ctl != null ? a.Ctl.Local(t) : t);
             if (a.Target == 0) am = v; else if (a.Target == 1) di = v; else if (a.Target == 3) em = v;
         }

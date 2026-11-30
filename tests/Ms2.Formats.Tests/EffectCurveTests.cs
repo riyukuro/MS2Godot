@@ -39,8 +39,8 @@ public class EffectCurveTests
             foreach (var m in sc.Meshes)
             {
                 foreach (var ca in m.Colors) { col++; curves.Add(x => ca.Curve(L(ca.Ctl, x))[0]); }
-                if (m.Colors.Count > 0) { shade++; var em = m; curves.Add(x => { em.Shade(x, lit, dif, amb); return lit[0] + dif[0] + amb[0]; }); }
-                if (m.Alpha != null) { alpha++; curves.Add(m.Opacity); }
+                if (m.Colors.Count > 0) { shade++; var em = m; curves.Add(x => { em.Shade(x, true, lit, dif, amb); return lit[0] + dif[0] + amb[0]; }); }
+                if (m.Alpha != null) { alpha++; { var am = m; curves.Add(x => am.Opacity(x, true)); } }
                 foreach (var op in m.Uv) { uv++; curves.Add(x => op.Curve(L(op.Ctl, x))); }
                 foreach (var f in m.Flips) if (f.Curve != null) { flip++; curves.Add(x => f.Curve(L(f.Ctl, x))); }
             }

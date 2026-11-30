@@ -78,7 +78,7 @@ public class EffectLightCensusTests
     internal static double Change(EffectMesh em, bool normals, double ndl, Lights l, out double oldMax, out double newMax)
     {
         double[] lit = new double[3], dif = new double[3], amb = new double[3];
-        em.Shade(0, lit, dif, amb);
+        em.Shade(0, true, lit, dif, amb);
         double worst = 0; oldMax = 0; newMax = 0;
         for (int c = 0; c < 3; c++)
         {

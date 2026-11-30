@@ -873,8 +873,8 @@ void fragment() {
                 if (vcu.Opacity) mat.SetShaderParameter(FxParam.VcOpacity, true);
                 if (d.Material.AlphaBoost) mat.SetShaderParameter(FxParam.AlphaBoost, true);
                 mat.SetShaderParameter(FxParam.LightForm, EffectMesh.PartLightForm(d.Material.LightForm, useLighting));
-                Shade(ps.Shading, 0, true);
-                mat.SetShaderParameter(FxParam.Alpha, ps.Shading.LastAlpha = (float)d.Material.Opacity(0));
+                Shade(ps.Shading, 0, false, true);
+                mat.SetShaderParameter(FxParam.Alpha, ps.Shading.LastAlpha = (float)d.Material.Opacity(0, false));
             }
             // the texture transform controllers on the system's maps (NiTextureTransformController::SetInternalMap takes the
             // property's map or shader map at its slot, NiTextureTransformController.inl:37-62, whatever geometry owns the
@@ -1002,8 +1002,8 @@ void fragment() {
             if (em.AlphaBoost) mat.SetShaderParameter(FxParam.AlphaBoost, true);
             mat.SetShaderParameter(FxParam.LightForm, EffectMesh.PartLightForm(em.LightForm, useLighting));
             if (m.Normals == null) mat.SetShaderParameter(FxParam.LitNormals, false);
-            Shade(ms, 0, true);
-            mat.SetShaderParameter(FxParam.Alpha, ms.LastAlpha = (float)em.Opacity(0));   // the static material alpha (portal meshes are 0.05-0.75)
+            Shade(ms, 0, false, true);
+            mat.SetShaderParameter(FxParam.Alpha, ms.LastAlpha = (float)em.Opacity(0, false));   // the static material alpha (portal meshes are 0.05-0.75)
         }
         SetupFlips(ms);
         // No shadow. A skill effect (CNifEffect) roots in EffectNode(useLighting, useShadow) (nifeffectparam.cpp:680), and
@@ -1160,9 +1160,9 @@ void fragment() {
     /// <summary>A mesh's colour terms at effect time t (EffectMesh.Shade) as the tint (the emissive), mat_diffuse and
     /// mat_ambient parameters, each set only when it changed (always when force). The lights they take are the shader's
     /// (LightDecl, EffectMesh.LightForm).</summary>
-    static void Shade(MeshState ms, double t, bool force)
+    static void Shade(MeshState ms, double t, bool started, bool force)
     {
-        ms.Def.Shade(t, ms.Lit, ms.Dif, ms.Amb);
+        ms.Def.Shade(t, started, ms.Lit, ms.Dif, ms.Amb);
         // a Vector4, not a Color: Godot converts a Color set on a vec4 uniform from sRGB to linear, which took 0.5 to 0.21;
         // the colour buffer holds gamma values (field_lit, ModelBuilder's Vector3 colours), so the coefficient goes in as it is
         var c = new Vector4((float)ms.Lit[0], (float)ms.Lit[1], (float)ms.Lit[2], 1f);
@@ -1196,15 +1196,15 @@ void fragment() {
         SetRows(ms, ms.GlowMap?.Transform, 1, true);
         SetRows(ms, ms.DetailMap?.Transform, 2, true);
         SetRows(ms, ms.NormalMap?.Transform, 3, true);
-        HoShade(ms, 0, true);
+        HoShade(ms, 0, false, true);
     }
 
     /// <summary>An _HO block's c0 (the emissive with the opacity: ho_emi) and c1 (the specular: ho_spec, under a glow
     /// technique) at effect time t (EffectMesh.HoColors, Opacity), each set only when it changed (always when force).</summary>
-    static void HoShade(MeshState ms, double t, bool force)
+    static void HoShade(MeshState ms, double t, bool started, bool force)
     {
-        ms.Def.HoColors(t, ms.Lit, ms.Amb);
-        var c = new Vector4((float)ms.Lit[0], (float)ms.Lit[1], (float)ms.Lit[2], (float)ms.Def.Opacity(t));
+        ms.Def.HoColors(t, started, ms.Lit, ms.Amb);
+        var c = new Vector4((float)ms.Lit[0], (float)ms.Lit[1], (float)ms.Lit[2], (float)ms.Def.Opacity(t, started));
         if (force || c != ms.LastTint) ms.Mat.SetShaderParameter(FxParam.HoEmi, ms.LastTint = c);
         if (!ms.Ho.Glow) return;
         var s = new Vector3((float)ms.Amb[0], (float)ms.Amb[1], (float)ms.Amb[2]);
@@ -1564,11 +1564,11 @@ void fragment() {
             if (sm == null) { }                                       // a mesh-particle system: its clones are shaded (DrawClones)
             else
             {
-                if (sm.Ho != null) { if (sm.Def.Colors.Count > 0 || sm.Def.Alpha != null) HoShade(sm, t, false); }
+                if (sm.Ho != null) { if (sm.Def.Colors.Count > 0 || sm.Def.Alpha != null) HoShade(sm, t, false, false); }
                 else
                 {
-                    if (sm.Def.Colors.Count > 0) Shade(sm, t, false);
-                    if (sm.Def.Alpha != null) { float a = (float)sm.Def.Opacity(t); if (a != sm.LastAlpha) sm.Mat.SetShaderParameter(FxParam.Alpha, sm.LastAlpha = a); }
+                    if (sm.Def.Colors.Count > 0) Shade(sm, t, false, false);
+                    if (sm.Def.Alpha != null) { float a = (float)sm.Def.Opacity(t, false); if (a != sm.LastAlpha) sm.Mat.SetShaderParameter(FxParam.Alpha, sm.LastAlpha = a); }
                 }
                 if (sm.Def.Uv.Count > 0) AnimateUv(sm, t, false);
                 if (sm.Flips != null) StepFlips(sm, t, false);
@@ -1635,11 +1635,11 @@ void fragment() {
     void Animate(MeshState ms, float t, bool started)
     {
         var d = ms.Def;
-        if (ms.Ho != null) { if (d.Colors.Count > 0 || d.Alpha != null) HoShade(ms, t, false); }
+        if (ms.Ho != null) { if (d.Colors.Count > 0 || d.Alpha != null) HoShade(ms, t, started, false); }
         else
         {
-            if (d.Colors.Count > 0) Shade(ms, t, false);
-            if (d.Alpha != null) { float a = (float)d.Opacity(t); if (a != ms.LastAlpha) { ms.Mat.SetShaderParameter(FxParam.Alpha, ms.LastAlpha = a); ms.Glow?.SetShaderParameter(FxParam.Alpha, a); } }
+            if (d.Colors.Count > 0) Shade(ms, t, started, false);
+            if (d.Alpha != null) { float a = (float)d.Opacity(t, started); if (a != ms.LastAlpha) { ms.Mat.SetShaderParameter(FxParam.Alpha, ms.LastAlpha = a); ms.Glow?.SetShaderParameter(FxParam.Alpha, a); } }
         }
         if (d.Uv.Count > 0) AnimateUv(ms, t, started);
         if (ms.Morph != null) SetMorphWeights(ms, t, false);
@@ -1661,7 +1661,7 @@ void fragment() {
     // Only Active controllers run (NiTimeController::Update skips inactive ones, and CNifEffect never calls
     // StartAnimations). STILL-OPEN: FUN_141545250 (nifanimationcontroller.cpp:175-190) calls NiTimeController::
     // StartAnimations on an entity's scene graph, which activates controllers the file leaves inactive; a field-entity
-    // effect started that way would run them. The alpha and colour controllers here do not check Active yet (the flipbooks do: FlipAnim.Frame).
+    // effect started that way would run them. The alpha and colour controllers check Active as well (EffectMesh.Opacity, Shade, HoColors; FlipAnim.Frame).
     // A clone of a master particle runs them all: InitializeParticle starts the clone's controllers
     // (NiTimeController::StartAnimations(clone, 0), NiPSMeshParticleSystem.cpp:268), and starting one sets it active.
     static readonly TexTransform NoTransform = TexTransform.ControllerDefault();
