@@ -394,6 +394,18 @@ public sealed class TalkCinematicController : UiController
         ResetTalk();
     }
 
+    /// <summary>
+    /// ShowCurrentPage (:1636-1663) with no script and a talk ui to open: CNpc::OpenTalkUi, then FUN_141b1b8b0 (:477) hides the
+    /// window. Unlike ResetTalk this sends nothing and does not end the talk: the talk ui's close sends NpcTalk 0.
+    /// </summary>
+    public void HideForTalkUi()
+    {
+        Talking = false;
+        pending = false;
+        Content = null;
+        Hide();
+    }
+
     /// <summary>SendNpcTalkMode0 (:1439): only while talking; the request, then ResetTalk.</summary>
     public void EndTalk()
     {

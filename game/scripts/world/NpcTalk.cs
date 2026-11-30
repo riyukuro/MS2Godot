@@ -159,7 +159,7 @@ public sealed partial class NpcTalk : Node
 
     /// <summary>A talk ui's close sent NpcTalk 0 (SendNpcTalkMode0): the talk is over (m_nTalking = 0) and ResetTalk hides the
     /// talk window.</summary>
-    void OnTalkEndedByUi() { liveTalking = null; liveRequested = null; live.TalkNpcId = 0; Teardown(); }
+    void OnTalkEndedByUi() { keepTalkingAfterTeardown = false; liveTalking = null; liveRequested = null; live.TalkNpcId = 0; Teardown(); }
 
     public override void _ExitTree()
     {
@@ -770,6 +770,13 @@ public sealed partial class NpcTalk : Node
         return null;
     }
 
+    /// <summary>The talk uis OpenTalkUi has a port for: the shop, the bank / storage store and the birthday card.</summary>
+    static bool IsPortedTalkUi(int talkUi) =>
+        talkUi is Ms2.Ui.Shop.ShopController.UiId or Ms2.Ui.Hud.StoreDialogController.UiId or Ms2.Ui.Hud.BirthdayCardDialogController.UiId;
+
+    /// <summary>Set when the window hid for a talk ui (HideForTalkUi): the Teardown that follows keeps the talk's npc.</summary>
+    bool keepTalkingAfterTeardown;
+
     /// <summary>CNpc::GetTalkUiId of the npc's type (CNpcData::GetNpcType, so kinds 11-29 are shops; <see cref="Ms2.Ui.Hud.NpcTalkUi.UiIdOf"/>).</summary>
     static int TalkUiOf(FieldNpcs.Placed npc) => Ms2.Ui.Hud.NpcTalkUi.UiIdOf(npc.Row.NpcType, k => tables?.Fame.IsOfficerNpc(k) ?? false);
 
@@ -795,7 +802,7 @@ public sealed partial class NpcTalk : Node
                         // (CNpc::OpenTalkUi, NpcTalkUi.UiIdOf: kind 1 the shop 0x4e3b, kind 2 the bank 0x4e47). Closing
                         // either sends SendNpcTalkMode0 (uishopdialog.cpp:711, UIStoreDialog::vfunc_67).
                         int talkUi = TalkUiOf(npc);
-                        if (talkUi is Ms2.Ui.Shop.ShopController.UiId or Ms2.Ui.Hud.StoreDialogController.UiId or Ms2.Ui.Hud.BirthdayCardDialogController.UiId)
+                        if (IsPortedTalkUi(talkUi))
                         {
                             GD.Print($"talk: npc {npc.Row.Id} opens talk ui 0x{talkUi:x}");
                             live.RaiseTalkUiOpen(talkUi);
@@ -824,7 +831,7 @@ public sealed partial class NpcTalk : Node
                 {
                     // ResetTalk (uitalkcinematic.cpp:1507-1528): CNpc::CloseTalkUi after the talk is over (m_nTalking 0 first)
                     int closeUi = liveTalking != null ? TalkUiOf(liveTalking) : 0;
-                    liveRequested = null; liveTalking = null; live.TalkNpcId = 0;
+                    liveRequested = null; liveTalking = null; live.TalkNpcId = 0; keepTalkingAfterTeardown = false;
                     if (closeUi != 0) live.RaiseTalkUiClose(closeUi);
                 }
                 side?.OnServerEnd();
@@ -875,6 +882,17 @@ public sealed partial class NpcTalk : Node
         var npc = talking ?? liveTalking;
         if (npc == null) return;
         script = FindTalkScript(npc, scriptId);
+        if (script == null && side != null && IsPortedTalkUi(TalkUiOf(npc)))
+        {
+            // ShowCurrentPage (uitalkcinematic.cpp:1636-1663) with no script: CNpc::OpenTalkUi (the shop of a trade pick), then
+            // the window hides; the talk goes on (m_nTalking) until the talk ui's close sends NpcTalk 0
+            int talkUi = TalkUiOf(npc);
+            GD.Print($"talk: type {flags} script {scriptId}: npc {npc.Row.Id} opens talk ui 0x{talkUi:x}");
+            keepTalkingAfterTeardown = true;
+            side.HideForTalkUi();
+            live.RaiseTalkUiOpen(talkUi);
+            return;
+        }
         if (script == null)
         {
             GD.Print($"talk: type {flags} script {scriptId}: not in the client's scripts, the talk ends");
@@ -972,7 +990,9 @@ public sealed partial class NpcTalk : Node
         interval.TalkEnded(NowMs);                     // ResetTalk: m_nLastTick = GetTickCountMs2() (uitalkcinematic.cpp:1536)
         window.Host.Unload();
         layer?.QueueFree();
-        layer = null; window = null; side = null; talking = null; script = null; liveTalking = null; specialNpc = 0; withoutNpc = false;
+        layer = null; window = null; side = null; talking = null; script = null; specialNpc = 0; withoutNpc = false;
+        if (!keepTalkingAfterTeardown) liveTalking = null;      // a talk ui opened from the window keeps the talk until its close
+        keepTalkingAfterTeardown = false;
         MovieLayerHost.Layers.LeaveTalk();             // and back to the field's scene
         player.ScriptDriven = wasScripted;
         player.Input2 = Vector2.Zero;
