@@ -58,6 +58,28 @@ public class CutSceneMovieUsmPaneTests
         Assert.That(Child(c, "m_exit")?.IsVisible, Is.True);
     }
 
+    /// <summary>The HUD frees a pane per movie and the state lives on: after the first movie's pane is gone, the next movie's Esc
+    /// does not read the freed pane's m_exit (gone, so never visible) but its own pane's, or the state's ExitShown without one
+    /// (vfunc_13 :246-254 reads the pane's own m_exit).</summary>
+    [Test]
+    public void AFreedPaneNoLongerAnswersTheNextMoviesEsc()
+    {
+        var (packs, src) = CutSceneMovieSwfTests.Open();
+        var (c, state, rt, p, sent) = CutSceneMovieSwfTests.Pane(src, packs, s => s.Start("common/Common_Opening.usm", 5));
+        c.Play(state.Path);
+        for (int i = 0; i < 10; i++) p.Tick();
+        Assert.That(state.AskExitOnEsc(), Is.True, "the first movie's own pane shows the skip window");
+        state.Stop();
+        c.Host.Unload();
+        c.Detach();
+        try
+        {
+            state.Start("common/Common_Opening.usm", 6);
+            Assert.That(state.AskExitOnEsc(), Is.True, "the freed pane's m_exit no longer answers for the next movie");
+        }
+        finally { state.Stop(); }
+    }
+
     /// <summary>Whole list: every usm the trigger scripts play shows the skip window, except the intro story.</summary>
     [Test]
     public void EveryTriggerUsmMovieShowsTheSkipWindow()

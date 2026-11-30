@@ -154,6 +154,7 @@ public partial class HudScene
     void FreeCutSceneSwf()
     {
         StopCutSceneSwfSound();
+        cutSceneSwfPane?.Detach();      // the state outlives the pane: its Esc and box answer go to the next pane
         if (cutSceneSwfMovie == null) { cutSceneSwfPane = null; return; }
         cutSceneSwfMovie.Host.Unload();
         cutSceneSwfMovie.QueueFree();

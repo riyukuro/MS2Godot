@@ -64,6 +64,15 @@ public sealed class CutSceneMovieController : UiController
 
     public bool Loaded => Host?.Entity != null;
 
+    /// <summary>The host frees this pane (its movie is unloaded): the cut scene state stops reading this pane's m_exit and running its
+    /// box answer, so the next movie's Esc reads its own pane (or <see cref="CutSceneMovie.ExitShown"/> without one) and the freed
+    /// movie is not kept alive by the state, which lives as long as the session.</summary>
+    public void Detach()
+    {
+        State.ExitAnswered -= OnExitAnswered;
+        if (State.ExitButtonVisible == (Func<bool>)ExitButtonVisible) State.ExitButtonVisible = null;
+    }
+
     /// <summary>OnLoadInit (:430-437): the video player's size goes to setStageSize; OnLoadComplete (:229-238): m_exit is found
     /// and the skip button shows (ShowSkipButton, not for the intro story). A swf that was waiting for the load plays now
     /// (vfunc_11 :400-411: Play once the movie is loaded and the local player is there).</summary>
