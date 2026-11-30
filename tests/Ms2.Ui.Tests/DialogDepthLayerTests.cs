@@ -108,6 +108,12 @@ public class DialogDepthLayerTests
     /// <summary>The movie's ItemGetOptionDialog constructor calls setTopMostEnable(false): a click on it sends nothing.</summary>
     static readonly HashSet<Type> TopMostOff = new() { typeof(ItemGetOptionDialogController) };
 
+    /// <summary>
+    /// The movie's BirthdayCardDialog.configUI overrides Window.configUI without calling base.configUI(), so the window never
+    /// listens for MOUSE_DOWN (no onSortDepthControl): a click on the birthday card sends nothing, with topmost enabled too.
+    /// </summary>
+    static readonly HashSet<Type> NoMouseDownListener = new() { typeof(BirthdayCardDialogController) };
+
     /// <summary>Each dialog's load layer is the client's m_2c for it.</summary>
     [Test]
     public void EveryDialogLoadsIntoItsClientLayer()
@@ -126,7 +132,7 @@ public class DialogDepthLayerTests
 
     /// <summary>
     /// The whole list: every dialog controller whose movie has a Window is loaded into its layer, and a mouse down on the
-    /// window sends OnTopMostLayer (none for the one whose movie turns it off, until it is turned back on).
+    /// window sends OnTopMostLayer (none for the one whose movie turns it off, until it is turned back on, and none for the one whose movie never adds the listener).
     /// STILL-OPEN: the non-dialog entities' movies with a Window (the character list and creation, the login dialog, the
     /// upper HUD and HP bar) are not put into a layer and send nothing on a click.
     /// </summary>
@@ -156,6 +162,11 @@ public class DialogDepthLayerTests
             if (p.HostLoader.Parent != LayerSprite(p, c.LoadLayer)) failures.Add($"{t.Name}: loader not in layer {c.LoadLayer}");
             calls.Clear();
             MouseDown(p, ws[0]);
+            if (NoMouseDownListener.Contains(t))
+            {
+                if (calls.Count != 0) failures.Add($"{t.Name}: sent OnTopMostLayer without a window mouse down listener");
+                continue;
+            }
             if (TopMostOff.Contains(t))
             {
                 if (calls.Count != 0) failures.Add($"{t.Name}: sent OnTopMostLayer with it turned off");
