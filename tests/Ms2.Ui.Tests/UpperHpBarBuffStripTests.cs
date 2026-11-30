@@ -164,4 +164,35 @@ public partial class HudTests
         Assert.That(c.StripOf(b.ObjectId), Is.SameAs(sb));
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    [Test, GameData]
+    public void ANpcThatLeftHasItsStripEmptiedAndItsLapenshardShieldEnded()
+    {
+        // FieldRemoveNpc untracks the npc (UIUpperHpBar::vfunc_o70_2) before its list's ClearAll; the client's RemoveBuffUI hands
+        // RemoveBuff the owner itself (uiupperhpbar.cpp:155-170), so the strip still loses the effects and the shown shield
+        // effect still ends the lapenshard shield bar (GetShield is cleared last, additionalcli_2.cpp:470)
+        const int self = 1;
+        var c = new UpperHpBarController { LocalTargetId = self };
+        LoadWithLibraries(c, Model());
+        var boss = TrackedNpc(c, 30, 4, boss: true);
+        var lapenshard = new LapenshardRecorder { IsLoaded = true };
+        c.Lapenshard = lapenshard;
+        AdditionalBuffList list = null;
+        c.ShieldOf = id => id == boss.ObjectId ? list?.ShieldBuff : null;
+        list = new AdditionalBuffList((id, lv) => id == 9 ? LapenshardLevel(LapenshardShield, lv) : StripLevel(id, lv))
+        {
+            OwnerIsNpc = true, OwnerIsBoss = true, UpperBar = () => c, UpperTargetId = self, LapenshardBar = () => lapenshard,
+        };
+        c.Damaged(boss.ObjectId, self, self);
+        list.Apply(StripAdd(boss.ObjectId, 7, StripPlain));
+        list.Apply(StripAdd(boss.ObjectId, 8, 9));
+        Assert.That(lapenshard.Calls, Is.EqualTo(new[] { "set 8" }), "the shown boss's shield effect");
+        var strip = c.StripOf(boss.ObjectId);
+        Assert.That(strip.Keys, Does.Contain(7));
+
+        c.Untrack(boss.ObjectId);
+        list.ClearAll();
+        Assert.That(strip.Keys, Is.Empty, "the left npc's strip lost its effects");
+        Assert.That(lapenshard.Calls, Is.EqualTo(new[] { "set 8", "end" }), "its shield effect ended the lapenshard shield bar");
+    }
 }

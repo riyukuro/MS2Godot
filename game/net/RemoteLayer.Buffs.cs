@@ -122,7 +122,11 @@ public partial class RemoteLayer
     /// body (scenestategame.cpp:3604-3612).</summary>
     void DropNpcBuffs(int objectId)
     {
-        if (npcBuffs.Remove(objectId, out var old)) old.ClearAll();
+        if (!npcBuffs.TryGetValue(objectId, out var old)) return;
+        // cleared while it is still the npc's list (ClearAll empties m_spShield last, additionalcli_2.cpp:470): the target bar's
+        // RemoveBuff of the shield effect finds it through GetShield and ends the lapenshard shield bar (uiupperhpbar.cpp:160-170)
+        old.ClearAll();
+        npcBuffs.Remove(objectId);
     }
 
     /// <summary>

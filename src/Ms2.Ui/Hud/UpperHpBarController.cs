@@ -411,8 +411,7 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
     /// <summary>UIUpperHpBar::RemoveBuff (:365) with the owner and the key.</summary>
     public void RemoveBuff(int ownerId, int key)
     {
-        if (FindActor(ownerId) is not { } owner) return;
-        var e = EntityOf(owner);
+        if (EntityOfOwner(ownerId, key) is not { } e) return;
         // UpperHpBarEntity::RemoveBuff (:155): before the clip the pending buff goes; else the owner's strip removes it
         if (e.Clip == null) { e.Pending.Remove(key); return; }
         if (e.Buffs.TryGetValue(ownerId, out var s)) s.Manager.RemoveEffect(key);
@@ -420,6 +419,19 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
         if (ShieldOf(ownerId) is { } shield && shield.Key == key && Lapenshard is { IsLoaded: true } ui
             && ui.Buff is { } shown && shown.Key == shield.Key)
             ui.PlayEnd();
+    }
+
+    /// <summary>
+    /// GetEntity(actor) for <see cref="RemoveBuff"/>. The client hands RemoveBuff the owner itself, so a list cleared after its
+    /// owner left (FieldRemoveNpc untracks the npc before the list's ClearAll) still reaches the owner's strip; for an owner no
+    /// longer tracked this is the entity that holds its strip, or its pending effect of the key; null for none.
+    /// </summary>
+    Entity EntityOfOwner(int ownerId, int key)
+    {
+        if (FindActor(ownerId) is { } owner) return EntityOf(owner);
+        foreach (var e in entities)
+            if (e.Buffs.ContainsKey(ownerId) || (e.Pending.TryGetValue(key, out var p) && p.OwnerId == ownerId)) return e;
+        return null;
     }
 
     /// <summary>GetCurrentEntity: the id of m_current, the slot the last hit set; 0 without one.</summary>
@@ -480,10 +492,10 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
 
     /// <summary>The effect keys of the actor's strip on its entity, in no order (for checks); empty for none.</summary>
     public IEnumerable<int> BuffKeysOf(int ownerId) =>
-        FindActor(ownerId) is { } a && EntityOf(a).Buffs.TryGetValue(ownerId, out var s) ? s.Manager.Keys : Array.Empty<int>();
+        EntityOfOwner(ownerId, 0) is { } e && e.Buffs.TryGetValue(ownerId, out var s) ? s.Manager.Keys : Array.Empty<int>();
     /// <summary>The actor's strip manager (for checks), null for none.</summary>
     public BuffEffectManager StripOf(int ownerId) =>
-        FindActor(ownerId) is { } a && EntityOf(a).Buffs.TryGetValue(ownerId, out var s) ? s.Manager : null;
+        EntityOfOwner(ownerId, 0) is { } e && e.Buffs.TryGetValue(ownerId, out var s) ? s.Manager : null;
     /// <summary>The keys waiting for the actor's entity's clip (for checks).</summary>
     public IEnumerable<int> PendingKeysOf(int ownerId) => FindActor(ownerId) is { } a ? EntityOf(a).Pending.Keys : Array.Empty<int>();
 
