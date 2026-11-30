@@ -592,6 +592,9 @@ public sealed class TalkCinematicController : UiController
         h.Set(page, "button", Button("s_quest_talk_complete"));
     }
 
+    /// <summary>The texts of the choice list the window was last given (a live run logs them); empty before any.</summary>
+    public IReadOnlyList<string> ShownChoices { get; private set; } = Array.Empty<string>();
+
     /// <summary>
     /// CSelectableTalkCinematicComponent::vfunc_5 (:849), the choice list: with flag 4 each quest of the talk with its
     /// state's icon (talk_icon_quest_complete / _progress / _accept, plus the kind suffix) and s_quest_distactor_quest_name
@@ -599,9 +602,6 @@ public sealed class TalkCinematicController : UiController
     /// common 0x62d when it has none; this is the shop / bank / function entry, :912-920); with flag 2 the talk choice
     /// (talk_icon_distractor, s_action_talk_normal_cinematic 0x62e). The pick talk's choices (flag 0x20) are not offered here.
     /// </summary>
-    /// <summary>The texts of the choice list the window was last given (a live run logs them); empty before any.</summary>
-    public IReadOnlyList<string> ShownChoices { get; private set; } = Array.Empty<string>();
-
     void FillTalkChoices(AsObject page)
     {
         var h = Host;

@@ -18,9 +18,6 @@ namespace Ms2.Ui.Tests;
 /// </summary>
 public class NpcTalkMenuCensusTests
 {
-    // the talk uis the host opens for a script-less answer (NpcTalk.IsPortedTalkUi)
-    static readonly HashSet<int> Ported = new() { Ms2.Ui.Shop.ShopController.UiId, StoreDialogController.UiId, BirthdayCardDialogController.UiId };
-
     /// <summary>The kinds the server marks as a function npc with no shop id of their own (NpcTalkHandler.BeginTalk's switch).</summary>
     static bool FunctionKind(int kind) => kind is 2 or 86 or 88 or 501 || (kind >= 30 && kind < 40);
 
@@ -53,7 +50,7 @@ public class NpcTalkMenuCensusTests
             if (tables.StringTableText(0xe, row.Id).Length == 0) fallbackText++;
 
             int ui = NpcTalkUi.UiIdOf(row.NpcType, k => tables.Fame.IsOfficerNpc(k));
-            if (ui != 0 && Ported.Contains(ui)) ported++;
+            if (NpcTalkUi.IsPorted(ui)) ported++;
             else if (ui == 0 && job) viaJobScript++;          // FindTalkScript(flag 1) finds the npc's job script and the window shows it
             else
             {

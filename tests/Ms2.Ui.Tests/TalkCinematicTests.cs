@@ -460,6 +460,29 @@ public class TalkCinematicTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    /// <summary>
+    /// ShowCurrentPage (uitalkcinematic.cpp:1636-1663) with no script: CNpc::OpenTalkUi, then FUN_141b1b8b0 (:477) only hides
+    /// the window. No NpcTalk 0 goes out and ResetTalk does not run (no end sound): the talk ui's close ends the talk.
+    /// </summary>
+    [Test]
+    public void AHideForTheTalkUiSendsNoEndAndTheMovieStillCloses()
+    {
+        var (h, c, p, rt) = Load(new() { Script = "Hello there." }, 5, x => x.Flags = 1 | 2 | 8);
+        bool sent = false, reset = false, closed = false;
+        c.SendEnd += () => sent = true;
+        c.TalkReset += () => reset = true;
+        c.CloseComplete += () => closed = true;
+        c.HideForTalkUi();
+        Assert.That(c.Talking, Is.False);
+        Assert.That(sent, Is.False, "the talk goes on until the talk ui closes");
+        Assert.That(reset, Is.False, "ResetTalk (the end sound) waits for the talk's end");
+        c.Key(TalkCinematicController.TalkKey.End);
+        Assert.That(sent, Is.False, "Esc on the hiding window sends nothing");
+        for (int i = 0; i < 40 && !closed; i++) p.Tick();
+        Assert.That(closed, Is.True, "the hide timeline ends with onCloseComplete, which tears the window down");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     [Test]
     public void ATalkRewardShowsOnAnOpenTalkRewardPageOnce()
     {
