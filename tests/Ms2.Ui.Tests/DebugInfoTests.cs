@@ -105,14 +105,14 @@ public class DebugInfoTests
     {
         var lines = DebugInfoText.FilterLog(new[]
         {
-            "live: server list 2 server(s), login at Play.Example.org:20001",
+            "live: server list 2 server(s), login at Play.Example.org:9000",
             "live: game entry connects to 198.51.100.9:21001",
             "live: GameToGame to 10.1.2.3:21002 field 2000062 kind 1",
-            "live: login connect timed out (play.example.org:20001)",
-            "live: return connects to [2001:db8::5]:20001",
+            "live: login connect timed out (play.example.org:9000)",
+            "live: return connects to [2001:db8::5]:9000",
             "play.example.org resolved; other.example.net did not",
             "web host 203.0.113.7.",
-        }, servers: new[] { "play.example.org:20001", "198.51.100.9", "10.1.2.3", "2001:db8::5", "203.0.113.7" });
+        }, servers: new[] { "play.example.org:9000", "198.51.100.9", "10.1.2.3", "2001:db8::5", "203.0.113.7" });
         Assert.That(lines, Is.EqualTo(new[]
         {
             "live: server list 2 server(s), login at <server>",
@@ -145,8 +145,8 @@ public class DebugInfoTests
     [Test]
     public void WithoutServersTheLinesAreAsBefore()
     {
-        Assert.That(DebugInfoText.FilterLog(new[] { "login at play.example.org:20001" }, servers: new string[] { null, "" }),
-            Is.EqualTo(new[] { "login at play.example.org:20001" }));
+        Assert.That(DebugInfoText.FilterLog(new[] { "login at play.example.org:9000" }, servers: new string[] { null, "" }),
+            Is.EqualTo(new[] { "login at play.example.org:9000" }));
     }
 
     [Test]
