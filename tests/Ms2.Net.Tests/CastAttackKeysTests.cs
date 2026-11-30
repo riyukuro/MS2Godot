@@ -55,4 +55,22 @@ public class CastAttackKeysTests
         Assert.That(Run(keys, new[] { "Hit_01", "Hit_02" }, 0.5), Is.EqualTo(new List<(float, int)> { (0.4f, 0) }),
             "a CLAMP sequence throws no key past its duration");
     }
+
+    [Test]
+    public void KeysSortedOnceAreWalkedWithoutAllocating()
+    {
+        // the kf's keys then the xml's (NiTextKeyExtraData.cpp:69-72) are out of time order; sorted once at the load, keys of
+        // one time keep their order, and each cast's schedule takes them as they are
+        var keys = new List<(double, string)> { (0, "start"), (1.2, "end"), (0.4, "Hit_01"), (0.4, "Hit_01b"), (0.9, "Hit_02") };
+        Assert.That(CastAttackKeys.SortByTime(keys), Is.SameAs(keys));
+        Assert.That(keys, Is.EqualTo(new List<(double, string)> { (0, "start"), (0.4, "Hit_01"), (0.4, "Hit_01b"), (0.9, "Hit_02"), (1.2, "end") }));
+        var points = new[] { "Hit_01", "Hit_02" };
+        var into = new List<(float, int)>(4);
+        for (int i = 0; i < 3; i++) CastAttackKeys.Schedule(keys, points, 10, into);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) CastAttackKeys.Schedule(keys, points, 10, into);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(bytes, Is.EqualTo(0));
+        Assert.That(into, Is.EqualTo(new List<(float, int)> { (0.4f, 0), (0.9f, 1) }));
+    }
 }

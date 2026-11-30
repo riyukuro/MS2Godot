@@ -26,8 +26,10 @@ public static class CastAttackKeys
         into.Clear();
         if (keys == null || points == null || points.Count == 0) return;
         int attack = 0;
-        foreach (var (time, text) in Sorted(keys))
+        var walked = Sorted(keys);
+        for (int k = 0; k < walked.Count; k++)
         {
+            var (time, text) = walked[k];
             if (time > duration) break;
             if (attack >= points.Count) break;
             string point = points[attack];
@@ -42,11 +44,33 @@ public static class CastAttackKeys
         }
     }
 
-    static IEnumerable<(double time, string text)> Sorted(IReadOnlyList<(double time, string text)> keys)
+    /// <summary>
+    /// <paramref name="keys"/> put in time order in place, keys of one time keeping their order (a stable insertion sort, no
+    /// allocation): a sequence's joined keys sorted once at its load, so <see cref="Schedule"/> walks them as they are on
+    /// every cast. Returns the list.
+    /// </summary>
+    public static List<(double time, string text)> SortByTime(List<(double time, string text)> keys)
+    {
+        for (int i = 1; i < keys.Count; i++)
+        {
+            var k = keys[i];
+            int j = i - 1;
+            while (j >= 0 && keys[j].time > k.time) { keys[j + 1] = keys[j]; j--; }
+            keys[j + 1] = k;
+        }
+        return keys;
+    }
+
+    static IReadOnlyList<(double time, string text)> Sorted(IReadOnlyList<(double time, string text)> keys)
     {
         bool ordered = true;
         for (int i = 1; i < keys.Count && ordered; i++) ordered = keys[i - 1].time <= keys[i].time;
-        if (ordered) return keys;
+        return ordered ? keys : SortedCopy(keys);
+    }
+
+    // apart from Sorted: the comparer's closure is made where its captured list is declared, so in Sorted it cost every call
+    static List<(double time, string text)> SortedCopy(IReadOnlyList<(double time, string text)> keys)
+    {
         var copy = new List<(double time, string text)>(keys);
         // stable: keys of one time keep their order (NiTextKeyExtraData's order)
         var idx = new int[copy.Count];

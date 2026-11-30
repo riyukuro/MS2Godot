@@ -28,8 +28,8 @@ public sealed class NpcLayer
         /// <summary>Each loaded sequence's "end" text key (the EndOfSequence callback's, negative none), its kf duration and
         /// whether its kf loops (cycle 0), by sequence id: what <see cref="Ms2.Net.Replay.SequenceEndClock"/> times.</summary>
         public readonly Dictionary<int, (double EndKey, double Duration, bool Loops)> Ends = new();
-        /// <summary>Each loaded sequence's text keys by sequence id, the kf's then the kfm's companion xml's
-        /// (<see cref="KfCompanionKeys"/>): the attack points a cast fires at.</summary>
+        /// <summary>Each loaded sequence's text keys by sequence id, the kf's and the kfm's companion xml's
+        /// (<see cref="KfCompanionKeys"/>) in time order: the attack points a cast fires at.</summary>
         public readonly Dictionary<int, List<(double time, string text)>> Keys = new();
     }
 
@@ -300,9 +300,12 @@ public sealed class NpcLayer
                 {
                     var kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, entry)));
                     a = ModelBuilder.BuildAnimation(kf, m.Data);
-                    // the kf's keys with the kfm's companion xml's (NiTextKeyExtraData::LoadBinary): its "end" key may be there
-                    var keys = m.Keys[seqId] = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, CompanionKeys(m));
+                    // the kf's keys with the kfm's companion xml's (NiTextKeyExtraData::LoadBinary): its "end" key may be there,
+                    // the first one in that order; then in time order once, as the sequence throws them, so a cast walks them
+                    // without sorting
+                    var keys = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, CompanionKeys(m));
                     m.Ends[seqId] = (Ms2.Net.Replay.SequenceEndClock.EndKey(keys), kf.Duration, kf.Cycle == 0);
+                    m.Keys[seqId] = Ms2.Net.Replay.CastAttackKeys.SortByTime(keys);
                     string n = seq.Name;
                     bool loops = n.StartsWith("Idle", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Walk", StringComparison.OrdinalIgnoreCase)
                               || n.StartsWith("Run", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) == false && n.Contains("Idle", StringComparison.OrdinalIgnoreCase);
