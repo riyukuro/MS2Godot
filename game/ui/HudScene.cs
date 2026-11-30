@@ -4921,11 +4921,14 @@ public partial class HudScene : Node, IUiStageHost
         if (t == 1300 && System.Environment.GetEnvironmentVariable("MS2_PERF_QUIT") != null) PerfQuit();
     }
 
+    /// <summary>Headless checks: the cut scene movie state the HUD plays when there is no live session (an offline HUD has none).</summary>
+    public Ms2.Ui.Hud.CutSceneMovie OfflineCutSceneMovie { get; set; }
+
     /// <summary>UICutSceneMovie (0x4e7e): a usm movie plays full screen (<see cref="TickCutSceneVideo"/>); a swf movie plays in the
     /// pane's own movie (<see cref="TickCutSceneSwf"/>).</summary>
     void TickCutSceneMovie()
     {
-        var movie = Ms2Godot.Net.LiveSession.Instance?.Movie;
+        var movie = Ms2Godot.Net.LiveSession.Instance?.Movie ?? OfflineCutSceneMovie;
         TickCutSceneVideo(movie);                // every frame: a stopped movie takes its layer down
         TickCutSceneSwf(movie);
     }

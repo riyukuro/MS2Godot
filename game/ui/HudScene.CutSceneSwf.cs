@@ -139,6 +139,25 @@ public partial class HudScene
         return true;
     }
 
+    /// <summary>Harness: the viewport point of the pane's visible m_exit (a real mouse click goes there through the window's input),
+    /// null without a pane or a visible button.</summary>
+    public Vector2? CutSceneSwfExitPointScripted()
+    {
+        var host = cutSceneSwfPane?.Host;
+        if (cutSceneSwfMovie?.View == null || host?.Child("m_exit") is not Ms2.Avm2.Flash.AsDisplayObject exit || !exit.IsVisible) return null;
+        var b = exit.GetBounds(null);
+        return cutSceneSwfMovie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(b.X + b.W / 2), (float)(b.Y + b.H / 2));
+    }
+
+    /// <summary>Harness: the pane's state (made, loaded, hiding, m_exit visible and its alpha) for a live log line.</summary>
+    public string CutSceneSwfPaneScripted()
+    {
+        var host = cutSceneSwfPane?.Host;
+        if (cutSceneSwfPane == null) return $"no pane (path {cutSceneSwfPath ?? "-"})";
+        var exit = host?.Entity != null ? host.Child("m_exit") as Ms2.Avm2.Flash.AsDisplayObject : null;
+        return $"pane loaded {host?.Entity != null}, hiding {cutSceneSwfPane.Hiding}, m_exit {(exit == null ? "none" : $"visible {exit.IsVisible} alpha {exit.alpha:0.00}")}, layer {cutSceneSwfLayer?.Layer} index {cutSceneSwfLayer?.GetIndex()}";
+    }
+
     void StopCutSceneSwfSound()
     {
         cutSceneSwfSoundGeneration++;
