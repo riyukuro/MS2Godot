@@ -29,6 +29,9 @@ public sealed class BuffEffect
     /// <summary>m_94, the remain text's 100 ms Unk_IntervalTimer.</summary>
     ulong lastText;
     bool textTimerStarted;
+    /// <summary>The remain text on the field as its <see cref="RemainKey"/>, -1 when the field holds another text: the 100 ms
+    /// timer sets the text only when it changes (the same text set again draws the same; it cost a format and an AS set).</summary>
+    long shownRemain = -1;
 
     /// <summary>The ctor @0x1409b2d70.</summary>
     public BuffEffect(BuffEffectManager owner, AdditionalBuff buff)
@@ -116,13 +119,19 @@ public sealed class BuffEffect
             {
                 textTimerStarted = true;
                 lastText = nowMs;
-                Host.Set(textField, "text", FormatRemain(remain));
+                long key = RemainKey(remain);
+                if (key < 0 || key != shownRemain)
+                {
+                    Host.Set(textField, "text", FormatRemain(remain));
+                    shownRemain = key;
+                }
             }
             return;
         }
         IsTimed = false;
         GotoFrame(0x95);
         Host.Set(textField, "text", "");
+        shownRemain = -1;
     }
 
     /// <summary>The frame the last gotoAndStop put the ring clip on (stopped there, so it holds), -1 before one.</summary>
@@ -153,8 +162,21 @@ public sealed class BuffEffect
         Host.Invoke(border, "gotoAndStop", frame);
         Host.Set(countField, "text", Buff.OverlapCount > 1 ? Buff.OverlapCount.ToString(CultureInfo.InvariantCulture) : "");
         Host.Set(textField, "text", "");
+        shownRemain = -1;
         Host.Invoke(Value, "setIcon", Buff.LevelData.Icon);
         iconDirty = false;
+    }
+
+    /// <summary>The unit and the count <see cref="FormatRemain"/> shows for <paramref name="seconds"/> (the same thresholds), -1
+    /// under a second, where the tenths change with every 100 ms text.</summary>
+    static long RemainKey(float seconds)
+    {
+        int n = (int)seconds;
+        if (n >= 86400) return 4L << 32 | (uint)(n / 86400);
+        if (n >= 3600) return 3L << 32 | (uint)(n / 3600);
+        if (n >= 60) return 2L << 32 | (uint)(n / 60);
+        if (n > 0) return 1L << 32 | (uint)n;
+        return -1;
     }
 
     /// <summary>FormatRemain @0x1409b3d50: "{0}{1}" of the whole days, hours, minutes or seconds and s_word_day / s_word_hour2 /

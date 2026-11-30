@@ -605,4 +605,36 @@ public class BuffBarGuardTests
         Assert.That(b.Frame(again), Is.EqualTo(30));
         Assert.That(b.Rt0.Errors, Is.Empty);
     }
+
+    [Test]
+    [GameData]
+    public void ACountingRingSetsItsRemainTextOnlyWhenTheTextChanges()
+    {
+        // ASEffect::Update (aseffect.cpp:136-145) formats the remain text every 100 ms; the strip sets it only when the shown text
+        // (whole minutes here) changes. Six rings with about 31 minutes left, 200 frames of 33 ms with both clocks running:
+        // neither the text nor the ring frame changes
+        var t = Tables();
+        var ring = Ring();
+        var b = new Bar();
+        for (int k = 1; k <= 6; k++) b.Add(k, ring, 1000, 1000 + 3600_000);
+        b.Server = 1000 + 1700_000;
+        b.Run(30);
+        string min31 = ClientFormat.Format("{0}{1}", 31, t.Common("s_word_min") ?? "");
+        Assert.That(b.Buffs.Children.Select(i => b.Text(i, "m_textField")), Is.All.EqualTo(min31));
+        long bytes = Alloc.Least(() => { for (int i = 0; i < 200; i++) { b.Tick += 33; b.Server += 33; b.C.UpdateEffects(); } });
+        Assert.That(bytes, Is.LessThan(512), "200 frames of 6 counting rings whose text stays");
+        Assert.That(b.Buffs.Children.Select(i => b.Text(i, "m_textField")), Is.All.EqualTo(min31));
+        // the text still follows the time: a minute less, then seconds, then a refresh that clears it and sets it again
+        b.Server = 1000 + 3600_000 - 1799_000;
+        b.Run(2, 120);
+        Assert.That(b.Text(b.Buffs.Children[0], "m_textField"), Is.EqualTo(ClientFormat.Format("{0}{1}", 29, t.Common("s_word_min") ?? "")));
+        b.Server = 1000 + 3600_000 - 59_000;
+        b.Run(2, 120);
+        string sec59 = ClientFormat.Format("{0}{1}", 59, t.Common("s_word_sec") ?? "");
+        Assert.That(b.Text(b.Buffs.Children[0], "m_textField"), Is.EqualTo(sec59));
+        b.Modify(1, ring, 1000, 1000 + 3600_000, 2, 1);
+        b.Run(2, 120);
+        Assert.That(b.Text(b.Buffs.Children[0], "m_textField"), Is.EqualTo(sec59), "UpdateIcon's empty text is set again");
+        Assert.That(b.Rt0.Errors, Is.Empty);
+    }
 }
