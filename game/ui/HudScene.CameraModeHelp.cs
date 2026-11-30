@@ -12,7 +12,7 @@ public partial class HudScene
     MovieDialog cameraModeHelpMovie;
 
     /// <summary>OpenDialog(0x4f3e) or CloseDialog(0x4f3e).</summary>
-    void SetCameraModeHelp(bool open)
+    internal void SetCameraModeHelp(bool open)
     {
         if (!open)
         {

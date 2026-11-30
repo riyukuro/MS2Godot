@@ -1,0 +1,70 @@
+using System;
+using System.Threading.Tasks;
+using Godot;
+
+namespace Ms2Godot.Net;
+
+/// <summary>
+/// The live run's home camera steps (MS2_LIVE_COMBAT_STEP): homecam:&lt;shot name&gt; prints the camera mode the field runs, the one the
+/// player's fall return reports and the shown camera's pose, then shoots; freecam:on and freecam:off are the home menu's free camera
+/// option (the camera mode and the help dialog); camkeys:&lt;key&gt;:&lt;frames&gt; holds W, A, S or D for that many frames;
+/// homeopt:&lt;mode&gt;:&lt;index&gt; sends RequestCube 0x33 (backdrop), 0x34 (light) or 0x36 (camera) with that row index, as the home
+/// inside option dialog does, and waits for the answer.
+/// </summary>
+public partial class LiveSession
+{
+    internal async Task<bool> HomeCameraStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
+        Action<string> shot, Action<string, bool> check)
+    {
+        string Pose()
+        {
+            var cam = triggerField?.GetViewport()?.GetCamera3D();
+            if (cam == null) return "no camera";
+            var p = cam.GlobalPosition; var f = -cam.GlobalTransform.Basis.Z;
+            return $"eye ({p.X:F0}, {p.Y:F0}, {p.Z:F0}) looking ({f.X:F2}, {f.Y:F2}, {f.Z:F2})";
+        }
+        if (step.StartsWith("homecam:"))
+        {
+            await frames(30);
+            GD.Print($"live: combat {step}: field camera mode {CameraModeId}, fall return reports {player?.CameraModeType?.Invoke()}, {Pose()}");
+            shot(step[8..] + ".png");
+            return true;
+        }
+        if (step.StartsWith("freecam:"))
+        {
+            bool on = step[8..] == "on";
+            SetFreeCamera(on);
+            hud.SetCameraModeHelp(on);
+            await frames(30);
+            GD.Print($"live: combat {step}: field camera mode {CameraModeId}, fall return reports {player?.CameraModeType?.Invoke()}, {Pose()}");
+            check($"{step}: camera mode {(on ? 6 : 17)}", CameraModeId == (on ? 6 : 17));
+            shot($"freecam_{step[8..]}.png");
+            return true;
+        }
+        if (step.StartsWith("camkeys:"))
+        {
+            var parts = step[8..].Split(':');
+            var key = parts[0].ToUpperInvariant() switch { "W" => Key.W, "A" => Key.A, "S" => Key.S, _ => Key.D };
+            int n = int.Parse(parts[1]);
+            string before = Pose();
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+            await frames(n);
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+            await frames(2);
+            GD.Print($"live: combat {step}: before {before}; after {Pose()}");
+            return true;
+        }
+        if (step.StartsWith("homeopt:"))
+        {
+            var parts = step[8..].Split(':');
+            byte mode = byte.Parse(parts[0]), index = byte.Parse(parts[1]);
+            string before = Pose();
+            SendHomeInsideOption(mode, index);
+            await frames(120);
+            GD.Print($"live: combat {step}: cube map bg {CubeMap.Background} light {CubeMap.Lighting} camera {CubeMap.Camera}; field camera mode {CameraModeId}; before {before}; after {Pose()}");
+            shot($"homeopt_{mode}_{index}.png");
+            return true;
+        }
+        return false;
+    }
+}
