@@ -78,6 +78,9 @@ public sealed class QuestData
     public bool DisableGiveup;
     /// <summary>basic useReEntryHiddenMap (m_34, questdata.cpp:1298): the "gotoReEntry" button is possible.</summary>
     public bool UseReEntryHiddenMap;
+    /// <summary>notify acceptSoundKey / completeSoundKey (m_2d0.m_accept / m_reward, questdata.cpp:1315-1320): the system
+    /// sounds of a start and a reward, empty for the defaults (CQuest::PlayAcceptSound / PlayRewardSound).</summary>
+    public string AcceptSound = "", CompleteSound = "";
     /// <summary>basic usePostbox (m_33, questdata.cpp:1297): the quest is offered by the quest postbox (game menu), taken
     /// without an npc.</summary>
     public bool UsePostbox;
@@ -357,6 +360,11 @@ public sealed partial class QuestTable
         if (q.Element("progressMap") is { } progressMap) d.Fields = Split((string)progressMap.Attribute("progressMap"));
         if (q.Element("guide") is { } guide) d.GuideType = ParseGuideType((string)guide.Attribute("guideType"));
         if (q.Element("eventMission") is { } eventMission) d.EventMission = ParseEventMission((string)eventMission.Attribute("event"));
+        if (q.Element("notify") is { } notify)
+        {
+            d.AcceptSound = (string)notify.Attribute("acceptSoundKey") ?? "";
+            d.CompleteSound = (string)notify.Attribute("completeSoundKey") ?? "";
+        }
         var start = q.Element("start");
         if (start != null) QueryUInt(start, "npc", ref d.StartNpc);
         var complete = q.Element("complete");
