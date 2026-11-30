@@ -421,16 +421,20 @@ public sealed partial class RemoteLayer
         return false;
     }
 
-    /// <summary>The field's players and npcs and the local player last, in client space; no one is the owner yet.
-    /// STILL-OPEN: the local player's buff state (pvp, hidden, invincible) and its state id are not fed here.</summary>
+    /// <summary>The field's players and npcs and the local player last, in client space; no one is the owner yet. The local
+    /// player's party id and guild name are the range filter's (a party or guild heal of another player's magic).
+    /// STILL-OPEN: the local player's buff state (pvp, hidden, invincible, the range's buff filter), its hp pair (the range's
+    /// stat sort) and its state id are not fed here.</summary>
     void FillMagicObjects()
     {
         magicObjects.Clear();
         HitCandidates(magicObjects);
         if (UpdateMagicPlayerPos() is not System.Numerics.Vector3 pos) return;
-        var own = LiveSession.Instance?.OwnPvp ?? default;   // PC::vfunc_116 and HasPvPPoint of the own CPvPInfo
+        var live = LiveSession.Instance;
+        var own = live?.OwnPvp ?? default;   // PC::vfunc_116 and HasPvPPoint of the own CPvPInfo
         magicObjects.Add(new HitCandidate { Id = Tracker.SelfObjectId, Position = pos, Body = SkillHit.PlayerBody(pos, magicPlayer.FacingRotZ),
-            Kind = HitKind.Pc, Team = own.PcTeam, PvPPoint = own.HasPoint, Hp = 1 });
+            Kind = HitKind.Pc, Team = own.PcTeam, PvPPoint = own.HasPoint, Hp = 1, PartyId = live?.Party?.PartyId ?? 0,
+            GuildName = live?.Me.GuildName });
     }
 
     /// <summary>The local player's position in client space into <see cref="magicPlayerPos"/>; null without a local player.</summary>

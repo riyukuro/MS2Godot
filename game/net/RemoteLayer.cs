@@ -727,7 +727,10 @@ public sealed partial class RemoteLayer : Node3D
     /// PC::SetDefaultBoundingBox's (<see cref="Ms2.Ui.Skills.SkillHit.PlayerBody"/>), the npcs' come from
     /// <see cref="NpcLayer.HitCandidates"/>. A player is a pc of its PvP team (PC::vfunc_116, <see cref="Ms2.Ui.Skills.PvpInfo.PcTeam"/>)
     /// and HasPvPPoint with its stat pair's hp, for <see cref="Ms2.Ui.Skills.SkillHit.FilterTarget"/>.
-    /// Its party id is the own party's when CPartyManager has it as a member (PC::FUN_141661bc0, pc.cpp:4438), else 0.
+    /// Its party id is the own party's when CPartyManager has it as a member (PC::FUN_141661bc0, pc.cpp:4438), else 0; its
+    /// guild name (PC::GetGuildName) is its FieldAddUser's, then the guild packets' (<see cref="SetGuildName"/>); its hp pair
+    /// is its stat pair; an npc's buff list is the one its FieldAddNpc made here. These are the range filter's and stat
+    /// sort's inputs (SkillHit.Detect).
     /// Its pvp on/off, forceApplyTarget bits and invincible kind are its buff list's
     /// (<see cref="Ms2.Ui.Skills.AdditionalBuffList"/>); its state id is its state machine's current one. Hidden is FilterTarget's
     /// untargetable test (basecollision.cpp:797-805): the buff list's IsHidden, or the hide reason 6 (another bush,
@@ -738,7 +741,12 @@ public sealed partial class RemoteLayer : Node3D
         var party = LiveSession.Instance?.Party;
         foreach (var (id, r) in users)
             if (r.Pc != null) into.Add(PcCandidate(id, r, party));
+        int from = into.Count;
         npcs.HitCandidates(into);
+        // an npc's additional effect list (CNpc's FUN_1416749a0) is held here, made at its FieldAddNpc
+        var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(into);
+        for (int i = from; i < span.Length; i++)
+            span[i].Buffs = npcBuffs.GetValueOrDefault(span[i].Id);
     }
 
     static Ms2.Ui.Skills.HitCandidate PcCandidate(int id, Remote r, PartyBook party)
@@ -746,7 +754,8 @@ public sealed partial class RemoteLayer : Node3D
         var p = r.Pc.Position;
         long partyId = party is { PartyId: not 0 } && party.Find(r.CharacterId) != null ? party.PartyId : 0;
         return new Ms2.Ui.Skills.HitCandidate { Id = id, Position = p, Body = Ms2.Ui.Skills.SkillHit.PlayerBody(p, r.Pc.RotationZ),
-            Kind = Ms2.Ui.Skills.HitKind.Pc, Team = r.Pvp.PcTeam, PvPPoint = r.Pvp.HasPoint, Hp = r.HpCur, PartyId = partyId,
+            Kind = Ms2.Ui.Skills.HitKind.Pc, Team = r.Pvp.PcTeam, PvPPoint = r.Pvp.HasPoint, Hp = r.HpCur, HpMax = r.HpMax,
+            Buffs = r.Buffs, GuildName = r.GuildName, PartyId = partyId,
             PvpOnOff = r.Buffs.IsPvpOnOff,
             ForceApplyTarget = r.Buffs.ForceApplyTarget,
             Hidden = r.Buffs.IsHidden || r.Pc.HasHideReason(Ms2.Ui.AutoHideZones.HideReason) || r.Pc.HasHideReason(Ms2.Ui.FieldSightBand.HideReason),
