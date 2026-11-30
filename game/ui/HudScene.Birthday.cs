@@ -83,4 +83,14 @@ public partial class HudScene
         uiRoot.AddChild(weddingBillboardMovie);
         return WeddingBillboardOpen ? WeddingBillboardDialogController.UiId : 0;
     }
+
+    // the live run's steps (LiveSession.BirthdayRuns.cs)
+    internal bool BirthdayCardOpenScripted() { if (Ms2Godot.Net.LiveSession.Instance is { } l) OpenBirthdayCard(l); return BirthdayCardOpen; }
+    internal bool BirthdayCardIsOpen => BirthdayCardOpen;
+    internal string BirthdayCardState => birthdayCard == null ? "none" : $"loaded={birthdayCardMovie?.Loaded} month={birthdayCard.ShownMonth} closed={birthdayCard.IsClosed}";
+    internal void BirthdayCardCloseScripted() { if (BirthdayCardOpen) birthdayCard.Close(); }
+    internal bool WeddingBillboardOpenScripted() => OpenWeddingBillboard() != 0;
+    internal string WeddingBillboardState => weddingBillboard == null ? "none" : $"loaded={weddingBillboardMovie?.Loaded} tickets={weddingBillboard.TicketCount} shown=[{string.Join(",", weddingBillboard.Shown)}] page={weddingBillboard.Page}";
+    internal int WeddingBillboardTickets => weddingBillboard?.TicketCount ?? -1;
+    internal void WeddingBillboardCloseScripted() { if (WeddingBillboardOpen) weddingBillboard.Close(); }
 }

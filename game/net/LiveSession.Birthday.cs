@@ -23,12 +23,13 @@ public partial class LiveSession
     {
         var m = BirthdayCardMessage.Read(p.Reader());
         if (m is not BirthdayCardMessage.Set s) { ReadNotApplied("BirthdayCard", ((BirthdayCardMessage.Other)m).Mode); return; }
+        Godot.GD.Print($"live: BirthdayCard mode 1: object {s.ObjectId} birthday {s.Birthday} (own object {selfObject})");
         if (s.ObjectId == selfObject && Me.User != null) { Me.User.Birthday = s.Birthday; OwnBirthdayGiven = s.Birthday; }
         else ReadNotApplied("BirthdayCardOther", 1);
     }
 
     /// <summary>SendOp::BirthdayCard and SendOp::WeddingBillboard through FUN_140710590.</summary>
-    public void SendBirthdayWedding(IOutPacket packet) => Send(packet);
+    public void SendBirthdayWedding(IOutPacket packet) { Godot.GD.Print($"live: sent {packet.GetType().Name}"); Send(packet); }
 
     /// <summary>The raw handler of UIWeddingBillboardDialog (FUN_140fc3300): handed to the open dialog.</summary>
     void OnWeddingBillboard(RawPacket p)
