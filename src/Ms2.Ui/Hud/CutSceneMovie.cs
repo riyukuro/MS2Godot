@@ -64,6 +64,20 @@ public sealed class CutSceneMovie
         SoundFaded = fade;
     }
 
+    /// <summary>The shell movie's layers the pane hides and shows: <see cref="SetPlayLayers"/> runs on them. Null: the host has none.</summary>
+    public MovieLayers Layers { get; set; }
+
+    /// <summary>CUIService::FUN_141adb7b0 (@0x141adb7b0, uiservice.cpp:1789-1794): SetMovieLayerVisible on layers 0x23 (<see cref="CommonDepth.GuideEvent"/>:
+    /// the guide's key prompts and tutorial balloons) and 0x24 (<see cref="CommonDepth.SystemText"/>), which sit over the cut scene layer (0x21,
+    /// the pane's m_2c, uicutscenemovie.cpp:75) and would draw over the movie. Play (@0x14190fef0, :386) hides them once the movie plays
+    /// and vfunc_53 (@0x14190ed50, :109) shows them again, whether or not a movie played.</summary>
+    void SetPlayLayers(bool on)
+    {
+        if (Layers == null) return;
+        Layers.SetVisible(CommonDepth.GuideEvent, on);
+        Layers.SetVisible(CommonDepth.SystemText, on);
+    }
+
     /// <summary>m_68: vfunc_52's second argument (uicutscenemovie.cpp:78-81, named fVolume there), the time PlayUsm seeks to after Play
     /// (:399, ASVideoPlayer::Seek @0x1422E9690, an Invoke("seek", fTime)). The three callers, FUN_141863b70 (triggerservice.cpp:973),
     /// PlayDefaultScene (:452) and PlayPendingScene (:462), all pass 0.0f, so the seek is to the start of a movie that has just begun.</summary>
@@ -83,6 +97,7 @@ public sealed class CutSceneMovie
         {
             SetSoundFade(true);
             KeyInput.Move(false, KeyLayer);
+            SetPlayLayers(false);      // Play's FUN_141adb7b0(0) (:386); the pane's movie is not loaded here, so it plays at once
         }
     }
 
@@ -101,6 +116,7 @@ public sealed class CutSceneMovie
     {
         SetSoundFade(false);
         KeyInput.Move(true, KeyLayer);
+        SetPlayLayers(true);      // FUN_141adb7b0(1) (:109)
         Path = null;
         CutSceneId = 0;
         ExitShown = false;
