@@ -31,6 +31,15 @@ public sealed class NpcLayer
         /// <summary>Each loaded sequence's text keys by sequence id, the kf's and the kfm's companion xml's
         /// (<see cref="KfCompanionKeys"/>) in time order: the attack points a cast fires at.</summary>
         public readonly Dictionary<int, List<(double time, string text)>> Keys = new();
+        /// <summary>The kfm's Damg_C sequence id (the hit state's get-up), -1 for none, -2 until looked up.</summary>
+        public int GetUpId = -2;
+    }
+
+    /// <summary>The model's get-up sequence (Damg_C) id, -1 when the kfm has none; looked up once per model.</summary>
+    static int GetUpId(Model m)
+    {
+        if (m.GetUpId == -2) m.GetUpId = m.Kfm.ByName(Ms2.Net.Replay.NpcHitState.GetUpSequence)?.Id ?? -1;
+        return m.GetUpId;
     }
 
     sealed class Inst
@@ -116,6 +125,7 @@ public sealed class NpcLayer
         public int StunPlays;                     // the StateStun plays already put on the body
         public Ms2.Net.Replay.SequenceEndClock SeqEnd;   // the played sequence's "end" key on the layer time (EndOfSequence), from Play
         public ushort Serial;                     // m_nDAC: the last block's state serial (0 at spawn, CNpc init :473)
+        public readonly Ms2.Net.Replay.NpcHitState Hit = new();   // StateHitNPC (0xd): the lift arc, the stay and the get-up
         public byte TalkPhase;                    // StateTalkNpc's phase (m_n10) while State is the talk state: 0x48 talking, 0x49 not
         public Ms2.Formats.World.SkillMotion Cast; // the head of PCBase m_unk_8e8: the cast record's motion (GetMotionData)
         public long CastUid; public int CastMotion = -1;   // the record's cast uid and motion index, as FUN_141673bf0 finds it
@@ -1368,9 +1378,9 @@ public sealed class NpcLayer
     /// <see cref="EnterSpawn"/>. A block of the spawn state while the npc is in it changes nothing (State::vfunc_25,
     /// statemanager.cpp:297).
     /// In the hit state (0xd) the npc keeps its own height (:962-963), and a block of state 0xd with a new serial plays its sequence
-    /// again from its start at the block speed (:1022), after the plain play of the block's sequence (:955).
-    /// STILL-OPEN: the hit state is left here only by a block that enters another state; the client's StateHitNPC ends by itself
-    /// at the later of its sequence's end and the block's pause plus push time, so the height is kept for longer here.
+    /// again from its start at the block speed (:1022), after the plain play of the block's sequence (:955), and enters
+    /// StateHitNPC with the block's fields (:1014-1023, <see cref="Ms2.Net.Packets.NpcSync.HitData"/>) at the height the block
+    /// left the npc at; <see cref="HitStep"/> runs the state until it ends by itself.
     /// While the npc's buffs stun it (AdditionalCliList::FUN_1409709b0, :953, <see cref="BuffStunned"/>) the block's own sequence
     /// does not play (<see cref="Ms2.Net.Replay.NpcStates.BlockPlays"/>): the stun sequence its StateStun plays stays
     /// (<see cref="BuffStun"/>). The block still places, turns and moves it.
@@ -1444,6 +1454,12 @@ public sealed class NpcLayer
             }
             i.TargetYaw = b.RotationZ;
             if (b.Rotates && !i.Placeholder) i.Visual.Rotation = new Godot.Vector3(0, Mathf.DegToRad(b.RotationZ), 0);
+        }
+        // vfunc_59(0xd, StateHitData, 0, 1) after the place (:1014-1023): forced, so a hit while in the state enters it anew
+        if (fresh && b.State == 0xd && i.State == 0xd)
+        {
+            i.Hit.Enter(b.HitData, Now, i.Root.Position.Y);
+            if (LiveSession.LiveCheck) GD.Print($"live: npc {b.ObjectId} hit state, stay {i.Hit.Data.Delay}, push {i.Hit.Data.PushTime}, lift {i.Hit.Data.Lift}, down {i.Hit.Data.Down}");
         }
         // the talk branch's LookAtPoint(local player, 0) comes after the block's SetTargetYaw (:966, :1003): the npc turns
         // to the own PC at its rotation speed, no snap
@@ -1806,6 +1822,30 @@ public sealed class NpcLayer
         if (i.CastLast || Now > i.CastEnded + 5.0) i.State = 1;
     }
 
+    /// <summary>
+    /// StateHitNPC::vfunc_3 (@0x1417cb4c0, statehit.cpp:281-298) after the height, and its EndOfSequence (@0x1417cb5d0, :300-312)
+    /// when the playing sequence throws its "end" key this frame (<see cref="Inst.SeqEnd"/>): at the end time the npc goes to the
+    /// idle state (vfunc_59(1)), or with down set plays Damg_C at 1 (a plain play, which goes on when it plays already), whose own
+    /// end then goes to idle. A body without Damg_C stays in the state, as the client's does, until a block enters another.
+    /// </summary>
+    void HitStep(Inst i, float dt)
+    {
+        var step = i.Hit.Update(Now);
+        if (step == Ms2.Net.Replay.NpcHitState.Step.Idle) { HitLeft(i); return; }
+        int up = i.Model != null ? GetUpId(i.Model) : -1;
+        if (step == Ms2.Net.Replay.NpcHitState.Step.GetUp && up >= 0 && up != i.Sequence) Play(i, up, 1f);
+        if (!i.SeqEnd.Thrown(Now - dt, Now)) return;
+        bool getUp = up >= 0 && i.Sequence == up;
+        if (i.Hit.OnSequenceEnd(getUp)) HitLeft(i);
+    }
+
+    /// <summary>The hit state's vfunc_59(1): StateIdleNPC.</summary>
+    void HitLeft(Inst i)
+    {
+        i.State = 1;
+        if (LiveSession.LiveCheck) GD.Print($"live: npc {i.Talk?.ObjectId} hit state over at {Now:0.000}, height {i.Root.Position.Y:0.0}");
+    }
+
     /// <summary>Where the busiest npc is (the one that has had the most sync blocks), for a camera that follows the action.</summary>
     public Godot.Vector3? ActivePosition() => inst.Count == 0 ? null : inst.Values.MaxBy(i => i.Moves).Root.Position;
 
@@ -1921,10 +1961,13 @@ public sealed class NpcLayer
                 }
                 else if (i.Lifted != 0f) { next.Y -= i.Lifted; i.Lifted = 0f; }
             }
+            // StateHitNPC::FUN_1417cb7b0 (statehit.cpp:330-343): the state sets the height, the lift arc or the entry's
+            if (i.State == 0xd && !i.Eases) { next.Y = i.Hit.Height(Now); i.Lifted = 0f; }
             if (next != pos) i.Root.Position = next;
             if (!i.Placeholder) Turn(i, dt);
             if (i.EffectUi != null) PlaceEffectUi(i);
             if (i.State == 0x10) SkillEnd(i);
+            else if (i.State == 0xd) HitStep(i, dt);
             if (i.Pet) PetReviveStep(i, nowMs);
             if (i.Stun != null)
             {

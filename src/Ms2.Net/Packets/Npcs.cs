@@ -153,6 +153,9 @@ public sealed class NpcSync {
     public bool Emotion => (Flags & 2) != 0;
     /// <summary>The spawn id a block of the spawn state (0x11) leads its tail with (ApplySyncBlock :976, ReadInt32); 0 otherwise.</summary>
     public int SpawnId => State == 0x11 && Tail.Length >= 4 ? System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(Tail) : 0;
+    /// <summary>The fields a block of the hit state (0xd) leads its tail with (ApplySyncBlock :1014-1020, StateHitData); null for
+    /// another state or a tail shorter than the client reads.</summary>
+    public Replay.NpcHitData? HitData => State == 0xd ? Replay.NpcHitData.Read(Tail) : null;
 
     public static NpcSync Read(ByteReader r, Func<int, NpcLayout> layoutOf) {
         var s = new NpcSync { ObjectId = r.ReadInt(), Flags = r.ReadByte(), Position = r.ReadVec3S(), RotationZ = r.ReadShort() / 10f, Velocity = r.ReadVec3S(), AnimSpeed = r.ReadShort() / 100f };
