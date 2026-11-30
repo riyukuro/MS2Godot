@@ -60,8 +60,9 @@ public partial class HudScene
             case Net.LiveSession.HomeInfoRefresh.Score: homeInfo.UpdateScore(); homeInfo.UpdateRecommendButton(); break;
             case Net.LiveSession.HomeInfoRefresh.Balance: homeInfo.UpdateBalance(); break;
             case Net.LiveSession.HomeInfoRefresh.Helpers: homeInfo.UpdateHelpers(); break;
-            case Net.LiveSession.HomeInfoRefresh.BankCooldown:
-            case Net.LiveSession.HomeInfoRefresh.DoctorCooldown: homeInfo.UpdateCooldowns(); break;
+            // OnHomeBank / OnHomeDoctor start only their own button, at the whole cooltime and with no owner test
+            case Net.LiveSession.HomeInfoRefresh.BankCooldown: homeInfo.StartBankCooldown((uint)liveHome.HomeCooldowns.BankCooltimeMs); break;
+            case Net.LiveSession.HomeInfoRefresh.DoctorCooldown: homeInfo.StartDoctorCooldown((uint)liveHome.HomeCooldowns.DoctorCooltimeMs); break;
         }
     }
 

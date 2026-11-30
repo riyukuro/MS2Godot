@@ -308,8 +308,22 @@ public class HomeInfoDialogController : UiController
     {
         if (PanelChild(name) is not { } button) return;
         Host.Invoke(button, "setTimeString", Common(0x5ce), Common(0x5cc), Common(0x5ca), Common(0x5cb));
-        // StartBankCooldown / StartDoctorCooldown (:304, :317): float seconds
-        if (remainMs > 0) Host.Invoke(button, "onCooldownStart", (double)(remainMs * 0.001f), (double)((uint)cooltimeMs * 0.001f));
+        if (remainMs > 0) StartCooldown(name, remainMs, cooltimeMs);
+    }
+
+    /// <summary>StartBankCooldown (@0x1412c5330, :304): m_bank's onCooldownStart(left s, cooltime s). OnHomeBank
+    /// (scenestategame.cpp:6547-6564) calls it with the whole HomeBankCallCooltime, for any viewer of the dialog.</summary>
+    public void StartBankCooldown(uint remainMs) => StartCooldown("m_bank", remainMs, host.Cooldowns.BankCooltimeMs);
+
+    /// <summary>StartDoctorCooldown (@0x1412c54e0, :317): the same on m_doctor; OnHomeDoctor (:6566-6576) passes the whole
+    /// HomeDoctorCallCooltime.</summary>
+    public void StartDoctorCooldown(uint remainMs) => StartCooldown("m_doctor", remainMs, host.Cooldowns.DoctorCooltimeMs);
+
+    void StartCooldown(string name, uint remainMs, int cooltimeMs)
+    {
+        if (ClosedNow || PanelChild(name) is not { } button) return;
+        // float seconds, as the client's FUN_140e5bf20 call
+        Host.Invoke(button, "onCooldownStart", (double)(remainMs * 0.001f), (double)((uint)cooltimeMs * 0.001f));
     }
 
     /// <summary>UpdateNoticeText (@0x1412c5c30): m_notice gets the home's message, or common 0x574 when it has none

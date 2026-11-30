@@ -184,6 +184,22 @@ public class HomeInfoDialogTests
         Assert.That(Num(c, PanelChild(c, "m_bank"), "remainTime"), Is.Zero);
     }
 
+    /// <summary>OnHomeBank / OnHomeDoctor (scenestategame.cpp:6547-6576): the reply starts only its own button at the whole cooltime,
+    /// whoever owns the home and whatever the local estimate of the server time says.</summary>
+    [Test]
+    public void TheServersCallReplyStartsItsButtonAtTheWholeCooltime()
+    {
+        var e = new Env { CubeMap = House(Other) };
+        var (c, _, _) = Open(e);
+        e.Cooldowns.SetBank(e.ServerTime + 4);                                 // the reply's time is ahead of the local estimate
+        c.StartBankCooldown((uint)e.Cooldowns.BankCooltimeMs);
+        Assert.That(Num(c, PanelChild(c, "m_bank"), "remainTime"), Is.EqualTo(30).Within(1));
+        Assert.That(Num(c, PanelChild(c, "m_doctor"), "remainTime"), Is.Zero);
+        c.StartDoctorCooldown((uint)e.Cooldowns.DoctorCooltimeMs);
+        Assert.That(Num(c, PanelChild(c, "m_doctor"), "remainTime"), Is.EqualTo(30).Within(1));
+        Assert.That(e.Sent, Is.Empty);
+    }
+
     [Test]
     public void BankAndDoctorWaitForTheCooldown()
     {
