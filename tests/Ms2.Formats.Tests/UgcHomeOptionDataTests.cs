@@ -59,4 +59,51 @@ public class UgcHomeOptionDataTests
         Assert.That(d.Lights.All(l => l.Color.R <= 1f && l.Color.G <= 1f && l.Color.B <= 1f));
         Assert.That(d.Backgrounds.Select(b => b.Id).Distinct().Count(), Is.EqualTo(d.Backgrounds.Count));
     }
+
+    [Test]
+    public void ALookupKeyIsTheRowsDocumentPositionNotItsId()
+    {
+        var d = new UgcHomeOptionData(
+            X("<ms2><list id=\"7\" path=\"b.dds\"/><list id=\"3\" path=\"a.dds\"/></ms2>"),
+            X("<ms2><list id=\"105\" ambientcolor=\"0, 255, 51\"/><list id=\"101\" ambientcolor=\"255, 0, 0\"/></ms2>"),
+            X("<ms2><list id=\"204\" offset=\"0, -1, 0.6\" upAxis=\"0, 1, 0\"/><list id=\"201\" offset=\"1, 2, 3\" upAxis=\"0, 0, 1\"/></ms2>"),
+            _ => "");
+        Assert.That(d.GetBgPath(0), Is.EqualTo("b.dds"));
+        Assert.That(d.GetBgPath(1), Is.EqualTo("a.dds"));
+        Assert.That(d.GetBgPath(3), Is.EqualTo(""), "a key by id finds nothing");
+        Assert.That(d.GetLightColor(0), Is.EqualTo((0f, 1f, 0.2f)));
+        Assert.That(d.GetLightColor(1), Is.EqualTo((1f, 0f, 0f)));
+        Assert.That(d.GetCameraOffset(0), Is.EqualTo((0f, -1f, 0.6f)));
+        Assert.That(d.GetCameraUp(0), Is.EqualTo((0f, 1f, 0f)));
+        Assert.That(d.GetCameraOffset(1), Is.EqualTo((1f, 2f, 3f)));
+        Assert.That(d.GetCameraUp(1), Is.EqualTo((0f, 0f, 1f)));
+    }
+
+    [Test]
+    public void AMissingKeyReadsTheClientsDefaults()
+    {
+        var d = new UgcHomeOptionData(X("<ms2/>"), X("<ms2/>"), X("<ms2/>"), _ => "");
+        Assert.That(d.GetBgPath(0), Is.EqualTo(""));
+        Assert.That(d.GetBgPath(-1), Is.EqualTo(""));
+        Assert.That(d.GetLightColor(5), Is.EqualTo((1f, 1f, 1f)));
+        Assert.That(d.GetCameraOffset(5), Is.EqualTo((0f, 0f, 0f)));
+        Assert.That(d.GetCameraUp(5), Is.EqualTo((0f, 0f, 1f)));
+    }
+
+    [Test]
+    public void EveryKeyOfTheDataResolvesToItsRow()
+    {
+        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
+        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        using var packs = new PackSet(data);
+        var d = new UgcHomeOptionData(packs, _ => "");
+        for (int i = 0; i < d.Backgrounds.Count; i++) Assert.That(d.GetBgPath(i), Is.EqualTo(d.Backgrounds[i].Path), "bg " + i);
+        for (int i = 0; i < d.Lights.Count; i++) Assert.That(d.GetLightColor(i), Is.EqualTo(d.Lights[i].Color), "light " + i);
+        for (int i = 0; i < d.Cameras.Count; i++)
+        {
+            Assert.That(d.GetCameraOffset(i), Is.EqualTo(d.Cameras[i].Offset), "camera " + i);
+            Assert.That(d.GetCameraUp(i), Is.EqualTo(d.Cameras[i].UpAxis), "camera up " + i);
+        }
+        Assert.That(d.GetBgPath(d.Backgrounds.Count), Is.EqualTo(""));
+    }
 }

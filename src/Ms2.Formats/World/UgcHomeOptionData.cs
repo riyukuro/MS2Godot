@@ -54,6 +54,22 @@ public sealed class UgcHomeOptionData
             Cameras.Add(new Camera(Id(e), Vec((string)e.Attribute("offset")), Vec((string)e.Attribute("upAxis")), name(Id(e))));
     }
 
+    /// <summary>UgcHomeOptionData::GetBgPath (@0x140b67fe0, ugchomebgdata.cpp:111-117): the background path of key
+    /// <paramref name="type"/> (the document position in the background list), "" when there is none.</summary>
+    public string GetBgPath(int type) => (uint)type < (uint)Backgrounds.Count ? Backgrounds[type].Path : "";
+
+    /// <summary>UgcHomeOptionData::GetLightColor (@0x140b680b0, :120-126): the ambient colour of key <paramref name="type"/>;
+    /// a missing key reads DAT_143a08d08, which is NiPoint3::ALL_ONES by the other client units that use it (dropitem.cpp:143).</summary>
+    public (float R, float G, float B) GetLightColor(int type) => (uint)type < (uint)Lights.Count ? Lights[type].Color : (1f, 1f, 1f);
+
+    /// <summary>UgcHomeOptionData::GetCameraOffset (@0x140b68160, :128-134): the offset of key <paramref name="type"/>; a missing key
+    /// reads DAT_143b01a60, the zero vector.</summary>
+    public (float X, float Y, float Z) GetCameraOffset(int type) => (uint)type < (uint)Cameras.Count ? Cameras[type].Offset : (0f, 0f, 0f);
+
+    /// <summary>UgcHomeOptionData::GetCameraUp (@0x140b68210, :136-142): the up axis of key <paramref name="type"/>; a missing key
+    /// reads DAT_143a08cf8, NiPoint3::UNIT_Z.</summary>
+    public (float X, float Y, float Z) GetCameraUp(int type) => (uint)type < (uint)Cameras.Count ? Cameras[type].UpAxis : (0f, 0f, 1f);
+
     static XDocument Doc(PackSet packs, string file) =>
         HousingTable.EntryOf(packs, file) is { } e ? PackXml.Parse(packs.Read("Xml", e)) : null;
 
