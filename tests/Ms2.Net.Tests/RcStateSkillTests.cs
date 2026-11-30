@@ -6,8 +6,9 @@ using NUnit.Framework;
 
 namespace Ms2.Net.Tests;
 
-/// <summary>StateSkill GMS2 type 6: i32 actor, i32 item id, i64 cast uid, i32 skill, i32 state and a trailing i32 tick.
-/// Main reads the KMS layout (i32 actor, i64 cast uid, i32 skill, i32 level) and leaves the last 8 bytes in Rest.
+/// <summary>StateSkill GMS2 type 6: i32 actor, i32 item id, i64 cast uid, i32 skill, i32 state, then a trailing i32 tick in
+/// the retail recordings (29 bytes) and none from the upstream server (25 bytes). The KMS profile reads i32 actor, i64 cast uid,
+/// i32 skill, i32 level.
 /// Layouts: the GMS2 packet layout notes §B15.</summary>
 public class RcStateSkillTests {
     // gms2 recording: packet 2530, 29 bytes
