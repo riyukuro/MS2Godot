@@ -217,18 +217,22 @@ public sealed class RemotePcStates
 
     /// <summary>The ids PC::vfunc_10's RegisterState calls name (pc.cpp:668-721) and StateNone (statemanager.cpp:197):
     /// ChangeState returns on any other (statemanager.cpp:304).</summary>
-    static readonly bool[] Registered = MakeRegistered();
-    static bool[] MakeRegistered()
+    static readonly bool[] Registered = MakeRegistered(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x11, 0x12, 0x14,
+        0x15, 0x16, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x2c,
+        0x2d, 0x2f, 0x35, 0x36, 0x37, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f, 0x40, 0x45, 0x46, 0x47);
+    /// <summary>The ids Ridee's constructor registers (ridee.cpp:365-374: 1, 2, 4, 5, 6, 0x10, 0x1b, 0x16, 0x35, 0x46) and
+    /// StateNone: the mount's own manager takes no other state (statemanager.cpp:295).</summary>
+    public static readonly IReadOnlyList<int> RideeStates = new[] { 0, 1, 2, 4, 5, 6, 0x10, 0x16, 0x1b, 0x35, 0x46 };
+    static readonly bool[] RideeRegistered = MakeRegistered(0, 1, 2, 4, 5, 6, 0x10, 0x16, 0x1b, 0x35, 0x46);
+    static bool[] MakeRegistered(params int[] ids)
     {
         var r = new bool[256];
-        foreach (int id in new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x11, 0x12, 0x14, 0x15, 0x16,
-                     0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x2c,
-                     0x2d, 0x2f, 0x35, 0x36, 0x37, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f, 0x40, 0x45, 0x46, 0x47 })
-            r[id] = true;
+        foreach (int id in ids) r[id] = true;
         return r;
     }
 
     readonly IRemotePc pc;
+    readonly bool[] registered;                   // the ids this manager registered (a PC's, or a Ridee's)
     readonly List<SyncRecord> requests = new();   // m_requests (std::list, oldest first)
     readonly int[] subs = new int[256];           // each State object's m_n10, kept across entries as the client's are
     readonly Random rng;
@@ -407,9 +411,11 @@ public sealed class RemotePcStates
     Vector3 jumpDir; int jumpFirstSteer; float jumpSavedSpeed; bool jumpHadInput; static int jumpToggle;
     static readonly int[] JumpSubs = { 0x21, 0x23, 0x22, 0x24 };   // m_aSub (@0x1417d5160, statejump.cpp:82-85): {0x21, 0x23}, +2 {0x22, 0x24}
 
-    public RemotePcStates(IRemotePc owner, int seed = 0)
+    /// <param name="ridee">The manager of a mount (Ridee, ridee.cpp:365-374), which has its own, smaller set of states.</param>
+    public RemotePcStates(IRemotePc owner, int seed = 0, bool ridee = false)
     {
         pc = owner;
+        registered = ridee ? RideeRegistered : Registered;
         rng = new Random(seed);
         Speed = owner.RunSpeed;                      // PCBase::vfunc_10: FUN_141671960(m_unk_180.m_z) (pcbase.cpp:916)
         TargetYaw = owner.RotationZ;                 // and SetTargetYaw(vfunc_20().z) (pcbase.cpp:915)
@@ -928,7 +934,7 @@ public sealed class RemotePcStates
     /// </summary>
     public void ChangeState(int state, int sub = 0, bool force = false)
     {
-        if (state < 0 || state > 255 || !Registered[state]) return;
+        if (state < 0 || state > 255 || !registered[state]) return;
         if (state == Cur && !force)
         {
             if (sub != 0) subs[Cur] = sub;

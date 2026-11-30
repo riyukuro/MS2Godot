@@ -1361,17 +1361,42 @@ public class RemotePcStatesTests {
 
     [Test] public void AMountedPcPassesServerStatesToItsRidee() {
         // PCBase::vfunc_59 (pcbase.cpp:1097-1111): in StateRide with m_spB10 the state goes to the ridee; OnUserState 12
-        // then runs vfunc_137 on the rider, which is not in the death state, so its dead flag is set
+        // then runs vfunc_137 on the rider, which is not in the death state, so its dead flag is set. The ridee's manager
+        // registers only its own ids (ridee.cpp:365-374), so the death state 0xc leaves the mount where it was
         var rider = new RemotePcStates(new Body());
-        var ridee = new RemotePcStates(new Body());
+        var ridee = new RemotePcStates(new Body(), ridee: true);
         rider.Spawn(); ridee.Spawn();
         rider.RideOn(ridee, 100, 100);
         Assert.That((rider.Cur, rider.Ridee), Is.EqualTo((RemotePcStates.StateRide, ridee)));
+        rider.UserState(RemotePcStates.StateWalk, 100, 100);
+        Assert.That((rider.Cur, ridee.Cur), Is.EqualTo((RemotePcStates.StateRide, RemotePcStates.StateWalk)));
         Assert.That(rider.UserState(RemotePcStates.StateDead, 0, 100), Is.True);
-        Assert.That((rider.Cur, ridee.Cur, rider.Dead), Is.EqualTo((RemotePcStates.StateRide, RemotePcStates.StateDead, true)));
+        Assert.That((rider.Cur, ridee.Cur, rider.Dead), Is.EqualTo((RemotePcStates.StateRide, RemotePcStates.StateWalk, true)));
         // vfunc_121: m_spB10 cleared first, then vfunc_59(1) through vfunc_124, which a dead pc refuses
         rider.RideOff(true, 0, 100);
         Assert.That((rider.Cur, rider.Ridee), Is.EqualTo((RemotePcStates.StateRide, (RemotePcStates)null)));
+    }
+
+    [Test] public void AMountTakesOnlyTheStatesItsOwnManagerRegisters() {
+        // Ridee's constructor (ridee.cpp:365-374) registers 1, 2, 4, 5, 6, 0x10, 0x1b, 0x16, 0x35 and 0x46; CStateManager::
+        // ChangeState returns at its lookup for any other id (statemanager.cpp:295). Whole list: every id a server state can
+        // carry (one byte) goes to the rider, which keeps StateRide, and the mount enters it only when it registered it.
+        // (CStateManager's own StateNone, 0, is registered too.)
+        var own = new[] { 0, 1, 2, 4, 5, 6, 0x10, 0x16, 0x1b, 0x35, 0x46 };
+        Assert.That(RemotePcStates.RideeStates, Is.EquivalentTo(own));
+        int taken = 0, ignored = 0;
+        for (int id = 0; id < 256; id++) {
+            var rider = new RemotePcStates(new Body());
+            var ridee = new RemotePcStates(new Body(), ridee: true);
+            rider.Spawn(); ridee.Spawn();
+            rider.RideOn(ridee, 100, 100);
+            int before = ridee.Cur;
+            rider.ServerState(id, 100, 100);
+            Assert.That(rider.Cur, Is.EqualTo(RemotePcStates.StateRide), $"state {id:x}: the rider keeps its own state");
+            if (Array.IndexOf(own, id) >= 0) { Assert.That(ridee.Cur, Is.EqualTo(id), $"state {id:x}"); taken++; }
+            else { Assert.That(ridee.Cur, Is.EqualTo(before), $"state {id:x}: not registered"); ignored++; }
+        }
+        Assert.That((taken, ignored), Is.EqualTo((own.Length, 256 - own.Length)));
     }
 
     [Test] public void ADeadPcStaysOutOfTheRideAndALivingOneGetsOff() {

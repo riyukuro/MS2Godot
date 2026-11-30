@@ -74,7 +74,7 @@ public sealed partial class RemotePc : IRemotePc
         if (mount == null) body.SetMeta(EffectAttach.PcMeta, true);    // a PC owner for the effects on it (a mount is a Ridee)
         var collision = body.GetNode<CollisionShape3D>("Collision");
         nx = new NxController(body, collision, faces) { ShapeHit = NoteHit };
-        States = new RemotePcStates(this, (int)body.GetInstanceId());
+        States = new RemotePcStates(this, (int)body.GetInstanceId(), mount != null);
         States.ShadowVisible = shown => FieldShadows.SetShadowVisible(body, shown);
         anim.AnimationFinished += OnAnimationFinished;
         WireHit();
