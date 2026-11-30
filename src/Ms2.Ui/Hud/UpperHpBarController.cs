@@ -326,7 +326,7 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
         if (Lapenshard is not { } ui) return;
         var buff = ShieldOf(objectId);
         if (ui.IsLoaded && buff != ui.Buff) ui.Hide();
-        if (buff != null && buff.LevelData?.ShieldUiTypeValue != 0) ui.SetBuff(buff);
+        if (buff?.LevelData is { ShieldUiTypeValue: not 0 }) ui.SetBuff(buff);
     }
 
     /// <summary>TryShowEntity (:333): a shown tag-4 boss keeps the bar; a normal target does not replace a shown boss or
