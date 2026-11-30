@@ -15,7 +15,8 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/remote_npc_force.tscn) of the npc force zones through RemoteLayer, the way a field feeds them:
 /// a skill of two motions with a push cylinder (added to the layer's skill table) cast by an npc with SkillUsedEvent.
 /// - The first motion (RemoteLayer.PlayCast -> NpcLayer.BeginCast with motions left) puts the npc in 0x10 and the layer fills
-///   the own pc's ForceNpcs with its zone each frame; the pc's push (Player.ForcePush) is outward from the npc.
+///   the own pc's ForceNpcs with its zone each frame; the pc's push (Player.ForcePush) is outward from the npc. A shown
+///   player reads the same zones in its move (RemotePc.ForceNpcs; FUN_141bc8420 runs for every PC, pcbase.cpp:1771-1775).
 /// - The first motion holds the state 5 s past its sequence; the second (the level's last) leaves it at its end.
 /// - A despawn (NpcRemovedEvent) and an add over the same object id each drop the zone the next frame; a death
 ///   (NpcRemovedEvent dead) too.
@@ -55,6 +56,9 @@ public partial class RemoteNpcForceCheck : Node3D
         var hook = typeof(RemoteLayer).GetField("ForcedPc");
         Check(hook != null, "the layer has no own pc hook for its npc force zones (RemoteLayer.ForcedPc)");
         hook?.SetValue(layer, (System.Func<Player>)(() => pc));
+        var u = new FieldAddUser { ObjectId = 900, User = new UserBlock { Name = "r900", CharacterId = 1900, Gender = 1 } };
+        u.Stats[0].Health = 100; u.Stats[2].Health = 100;
+        layer.Tracker.Events.Enqueue(new UserAddedEvent(0, u, false));
         _ = Run(packs);
     }
 
@@ -123,6 +127,8 @@ public partial class RemoteNpcForceCheck : Node3D
         maxFrame = Mathf.Max(maxFrame, npcs.Now - c0);   // the cast's frame: its start is seen up to a frame late too
         Check(npcs.StateOf(obj) == 0x10, $"the first motion left the npc in {npcs.StateOf(obj)}, not 0x10");
         Check(pc.ForceNpcs.Count == 1 && pc.ForceNpcs[0].Cylinder == push, $"the casting npc gave the pc {pc.ForceNpcs.Count} zones");
+        var shown = ShownZones();
+        Check(shown is { Count: 1 } && shown[0].Cylinder == push, $"the casting npc gave the shown player {shown?.Count.ToString() ?? "no"} zones");
         var p = Push();
         Check(p.X > 4.99f && p.X < 5.01f && Mathf.Abs(p.Z) < 0.01f, $"the pc 500 off the casting npc was pushed {p} in 1/60 s, not 300/s outward");
         float t0 = npcs.Now;
@@ -144,6 +150,7 @@ public partial class RemoteNpcForceCheck : Node3D
             $"the first motion held {firstHeld:0.00} s and the last {lastHeld:0.00} s: not 5 s apart within {slack:0.00} s (the last flag)");
         await Frame();
         Check(pc.ForceNpcs.Count == 0 && Push() == Vector3.Zero, $"an npc out of the skill state left the pc {pc.ForceNpcs.Count} zones");
+        Check(ShownZones() is { Count: 0 }, $"an npc out of the skill state left the shown player {ShownZones()?.Count} zones");
 
         // despawn
         Cast(obj, 502, 0);
@@ -170,6 +177,16 @@ public partial class RemoteNpcForceCheck : Node3D
         await Frame();
         Check(npcs.StateOf(obj) == 0xc && pc.ForceNpcs.Count == 0, $"a dead npc is in {npcs.StateOf(obj)} and left the pc {pc.ForceNpcs.Count} zones");
         Done($"npc {npcId} {seq}, push {p}, first motion held {firstHeld:0.00} s, last {lastHeld:0.00} s, longest frame {maxFrame:0.000} s");
+    }
+
+    /// <summary>The zones the shown player's move reads (RemotePc.ForceNpcs, by name so the check builds without it).</summary>
+    IReadOnlyList<ForceZone.Source> ShownZones()
+    {
+        var users = (System.Collections.IDictionary)typeof(RemoteLayer).GetField("users", Private).GetValue(layer);
+        if (!users.Contains(900)) return null;
+        var r = users[900];
+        var shownPc = r?.GetType().GetField("Pc").GetValue(r);
+        return shownPc?.GetType().GetField("ForceNpcs")?.GetValue(shownPc) as IReadOnlyList<ForceZone.Source>;
     }
 
     void Done(string head)

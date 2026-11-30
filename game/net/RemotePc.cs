@@ -12,7 +12,8 @@ namespace Ms2Godot.Net;
 /// animation's "run*" / "walk*" text keys play steps (PCBase::TextKeyEvent, pcbase.cpp:997-1008) and its "emo_" keys its face
 /// (RemotePcFace.cs).
 /// The moving platform carry of PCBase::vfunc_68 (pcbase.cpp:1797-1817) runs here as in the local player (<see cref="Ms2.Ui.PlatformCarry"/>): every PCBase rides.
-/// STILL-OPEN: the world box slide of PCBase::vfunc_68 (WorldService::FUN_141bd36f0), the pushes of WorldService::FUN_141bc8420 and the TRANSDEST hold frame of a KFM blend
+/// The force zones of WorldService::FUN_141bc8420 push it in its move (<see cref="Move"/>), as they push the local player.
+/// STILL-OPEN: the world box slide of PCBase::vfunc_68 (WorldService::FUN_141bd36f0) and the TRANSDEST hold frame of a KFM blend
 /// (the local player's PlaySequence) are not ported for remote PCs. A hit's StateHit, lift and push are (RemotePcHit).
 /// </summary>
 public sealed partial class RemotePc : IRemotePc
@@ -214,21 +215,42 @@ public sealed partial class RemotePc : IRemotePc
 
     public void SetVelocity(System.Numerics.Vector3 v) => kVel = G(v);
 
+    /// <summary>The field's region skill objects, the force zones WorldService::FUN_141bc8420 reads first; null without them.
+    /// Set by the layer each frame, the same for every PC.</summary>
+    public Ms2.Formats.World.RegionSkillObjects ForceRegions;
+    /// <summary>The npc force zones FUN_141bc8420 reads next (NpcLayer.ForceSources), the layer's one list for every PC.</summary>
+    public System.Collections.Generic.IReadOnlyList<Ms2.Formats.World.ForceZone.Source> ForceNpcs;
+
+    /// <summary>FUN_141bc8420 for this PC (pcbase.cpp:1771-1775): the frame's push in Godot axes, zero without a zone or
+    /// when it is dead (PCBase::IsDead); <paramref name="lifted"/> is bNoVelocity set by a rising zone.</summary>
+    Vector3 ForcePush(float dt, out bool lifted)
+    {
+        lifted = false;
+        if ((ForceRegions == null || ForceRegions.Objects.Count == 0) && (ForceNpcs == null || ForceNpcs.Count == 0)) return Vector3.Zero;
+        var g = Body.IsInsideTree() ? Body.GlobalPosition : Body.Position;
+        if (!Ms2.Formats.World.ForceZone.Step(M(g), States.Dead, dt, ForceRegions, ForceNpcs, out var f, out lifted)) return Vector3.Zero;
+        return G(f);
+    }
+
     /// <summary>
-    /// PCBase::vfunc_68 (@0x14166e100, pcbase.cpp:1763-1823): standing still on an entity with no fall time takes no
-    /// velocity; else GameObjectController's velocity part (the jump curve, or gravity g t dt + g dt^2 / 2 with the
+    /// PCBase::vfunc_68 (@0x14166e100, pcbase.cpp:1763-1823): first the force zone's push (FUN_141bc8420, :1771-1775), whose
+    /// rising zone sets bNoVelocity; standing still on an entity with no fall time (a state move of zero, the push not
+    /// counted) takes no velocity either; else GameObjectController's velocity part (the jump curve, or gravity g t dt + g dt^2 / 2 with the
     /// horizontal velocity only when the fall timer runs and the state's move is zero, the local player's Integrate),
     /// with the horizontal part dropped unless <paramref name="keepDrift"/> (RemotePcStates.KeepsDrift); then the
     /// controller's move without the groups of <paramref name="exclude"/> (nFlags, the skill motion's
     /// ignoreCollisionGroups). <paramref name="skipVelocity"/> is the caller's bNoVelocity (an arc skill motion), which
-    /// the still frame's test (:1778-1780) can only add to.
+    /// the zone and the still frame's test (:1778-1780) can only add to. The zone's push joins the move after the velocity
+    /// (:1793). PCBase::vfunc_110 for a pushed PC does nothing (pcbase.cpp:2264), so another PC's next UserSync record
+    /// corrects the body as it does without a zone (it is not the push control's Pushed).
     /// </summary>
     public void Move(System.Numerics.Vector3 moveMs2, float dt, bool keepDrift, bool skipVelocity, uint exclude)
     {
         var move = G(moveMs2);
         bool zero = move == Vector3.Zero;
+        var push = ForcePush(dt, out bool lifted);
         // :1778-1780: no collider change this world update (FUN_141bc9a80) either, the same flag the own player reads
-        bool noVelocity = skipVelocity || OnGround && !fallTimerRunning && !SceneChange.Read() && hitOwner != 0 && zero;
+        bool noVelocity = skipVelocity || lifted || OnGround && !fallTimerRunning && !SceneChange.Read() && hitOwner != 0 && zero;
         var disp = move;
         if (!noVelocity)
         {
@@ -250,6 +272,7 @@ public sealed partial class RemotePc : IRemotePc
             if (!keepDrift) { v.X = 0; v.Z = 0; }
             disp += v;
         }
+        disp += push;
         // the ride (:1797-1817): the stood-by marker's move joins the frame's move, or an upward one is set at once
         if (carry.Step(Platforms, hitBreakable, out var c))
         {

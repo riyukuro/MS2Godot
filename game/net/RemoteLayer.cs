@@ -1481,8 +1481,10 @@ public sealed partial class RemoteLayer : Node3D
         // the markers' Update(GetTickCountMs2()) (worldservice_1.cpp:9650-9655): the fades and the move cycles, before the PCs
         // step and ride them (the actor loop, gameobject.cpp:307-312); done already when the field's MarkerStep ran first
         LiveSession.Instance?.Breakables.UpdateOnce(Engine.GetProcessFrames(), now, unchecked((int)tick));
+        var forceRegions = ForceRegionsOf();
         foreach (var a in users.Values)
         {
+            GiveForceZones(a, forceRegions);   // FUN_141bc8420's zones, read in each PC's move (pcbase.cpp:1771-1775)
             a.Pc.Tick(dt);
             if (a.Ridee != null) TickRide(a, dt);
             if (a.Invincible.Blink.Active && a.Invincible.Tick(now, a.Visual)) a.Invincible.End(a.Visual, RegionFx);
@@ -1496,7 +1498,7 @@ public sealed partial class RemoteLayer : Node3D
         var npcFrame = new NpcFrame(this, dt);
         Ms2.Net.Replay.ActorFrame.Run(ref npcFrame);   // npcs.Process, then their buff lists (TickNpcBuffs)
         UpdateFieldHides(now);
-        if (ForcedPc() is { } own) npcs.ForceSources(own.ForceNpcs);   // FUN_141bc8420's npc zones
+        FillForceZones();   // FUN_141bc8420's npc zones
         combat.Process(dt);
     }
 }
