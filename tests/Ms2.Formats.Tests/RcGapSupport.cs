@@ -12,11 +12,13 @@ static class RcGap
 {
     const BindingFlags Members = BindingFlags.Public | BindingFlags.Instance;
 
-    /// <summary>MS2_DATA / MS2_GMS2_DATA, or the test is skipped (both data tests skip when the path is unset).</summary>
+    /// <summary>The running data test's data folder (<see cref="DataSets.Dir"/>); <paramref name="variable"/> names the set the test
+    /// expects. A test that asks for the GMS2 data while it runs on the KMS set fails, not reads the KMS data under the GMS2 name.</summary>
     public static string Data(string variable)
     {
-        var d = DataSets.Dir();
-        return d;
+        if (variable == "MS2_GMS2_DATA" && DataSets.Var != variable)
+            Assert.Fail("RcGap.Data(\"MS2_GMS2_DATA\") in a kms build: use DataSets.DirOf or [GameData(\"gms2\")]");
+        return DataSets.Dir();
     }
 
     /// <summary>True when <paramref name="packs"/> is KMS data (table/kr/ layout).</summary>
