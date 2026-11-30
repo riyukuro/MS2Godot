@@ -1977,6 +1977,36 @@ public partial class LiveSession
                 Shot($"ride_{rideId}_off.png");
                 continue;
             }
+            if (step.StartsWith("ridecast:"))      // ridecast:<ride id>:<skill id>[:<frame>/<frame>...]: rides the row as rideraw does, casts the skill while riding (shots before, at the listed frames and after its end), then rides off
+            {
+                var rc = step[9..].Split(':');
+                int rideId = int.Parse(rc[0]);
+                uint sid = uint.Parse(rc[1]);
+                var at = rc.Length > 2 ? rc[2].Split('/').Select(int.Parse).ToList() : new List<int> { 10, 20, 30 };
+                if (hud.ClearShotScripted()) GD.Print("live: combat level-up guide closed for the shots");
+                hud.SubmitChatLine("/debug packet " + live.OwnRideBytes(true, rideId, 0x7e000100 + (rideId & 0xff)));
+                await until(() => live.OwnRidee?.Id == rideId, 60 * 8);
+                await frames(90);
+                var me = live.OwnPlayer;
+                string Pose() => $"mount {me?.Mount?.Current}, rider {me?.CurrentAnim}, ridee state {me?.RideeStateIds.State:x}, skill {me?.SkillSequence}";
+                Check($"ridecast {rideId}: riding; {Pose()}", live.OwnRidee?.Id == rideId);
+                Shot($"ridecast_{rideId}_{sid}_0.png");
+                GD.Print($"live: combat {step}: {(hud.CastSkillScripted(sid) ? "cast" : "refused")}; {Pose()}");
+                int last = at.Count > 0 ? at.Max() : 0;
+                for (int f = 1; f <= last; f++)
+                {
+                    await frames(1);
+                    if (at.Contains(f)) { Shot($"ridecast_{rideId}_{sid}_f{f}.png"); GD.Print($"live: combat {step}: frame {f}: {Pose()}"); }
+                }
+                await until(() => me?.SkillSequence == null, 60 * 10);
+                await frames(30);
+                Check($"ridecast {rideId}: after the cast, still riding; {Pose()}", live.OwnRidee?.Id == rideId && me?.SkillSequence == null);
+                Shot($"ridecast_{rideId}_{sid}_end.png");
+                hud.SubmitChatLine("/debug packet " + live.OwnRideBytes(false, rideId, 0));
+                await until(() => live.OwnRidee == null, 60 * 8);
+                await frames(30);
+                continue;
+            }
             if (step.StartsWith("rideitem:"))      // rideitem:<item id>: the item into the bag (the server's GM item command), used as from a quickslot (the summon cast, then RequestRide), then used again to ride off
             {
                 int itemId = int.Parse(step[9..]);
