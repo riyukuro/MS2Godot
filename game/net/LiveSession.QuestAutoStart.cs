@@ -48,7 +48,10 @@ public partial class LiveSession
             var meta = QuestMapGraph.SharedMeta(packs);
             var state = new LiveQuestState(Quests, table, GameSession, CharacterId, Me.User.Level, field,
                                            f => meta.ParentFields.TryGetValue(f, out int p) ? p : null)
-            { JobGroup = Me.User.JobCode };
+            {
+                JobGroup = Me.User.JobCode, SubJobSource = () => Me.User?.Job,
+                FameGradeSource = a => Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Fame.GetGradeByPoint(a, Fame.GetFamePoints(a)),
+            };
             ids = new QuestRules(table, state).AutoStartQuests(field);
         }
         catch (System.Exception e) { GD.PushWarning($"live: quest auto start skipped ({e.Message})"); return; }

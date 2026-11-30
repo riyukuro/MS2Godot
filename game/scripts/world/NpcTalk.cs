@@ -206,6 +206,8 @@ public sealed partial class NpcTalk : Node
     {
         LevelSource = () => live.Me.User?.Level ?? StubHudData.Instance.Player.Level,
         JobSource = () => live.Me.User?.JobCode,
+        SubJobSource = () => live.Me.User?.Job,
+        FameGradeSource = a => GameTables.Shared(packs, GameOptions.StringLanguage).Fame.GetGradeByPoint(a, live.Fame.GetFamePoints(a)),
     };
 
     /// <summary>The record's state: 0 none, 1 started, 2 rewarded.</summary>
