@@ -63,8 +63,7 @@ public sealed class DamageTarget(Node3D root, Func<Vector3> point, bool pc, Func
 /// <item>Target name: another player's number is User or Monster by its bUser (<see cref="DamageTextNames.TargetUser"/>,
 /// the PvP and pk hostility and the caster's forceApplyTarget bit 2), the own PC's always User, an npc's Monster.</item>
 /// </list>
-/// STILL-OPEN: a summon's numbers as the own (bMySummon: no summon owner reaches the port), observer mode,
-/// m_nRepeat (a dev repeat, 1).
+/// STILL-OPEN: observer mode, m_nRepeat (a dev repeat, 1).
 /// </summary>
 public sealed partial class DamageText : CanvasLayer
 {
@@ -124,6 +123,13 @@ public sealed partial class DamageText : CanvasLayer
         public readonly Parts Parts = new();    // the critical texts and the extra effect
         public int Container = -1;
         public int Epoch;
+        // what Build was given, kept so a resize can make the nodes again at the new scale (the clip is pooled: the buffer grows once)
+        public DamageLook Look;
+        public char[] Value = new char[16];
+        public int ValueLen;
+        public bool IsNumber;
+        public string GradeName, IconPath;
+        public float Scale, Alpha;
         public int Gen;               // bumped on release: an entry holding an older generation sees its clip gone
         public bool Gone;
     }
@@ -260,8 +266,8 @@ public sealed partial class DamageText : CanvasLayer
 
     /// <summary>
     /// The window was resized: the movie's new viewport scale (GFxManager::ResizeMovies, GFxMovie::vfunc_7,
-    /// gfxmovie.cpp:146), kept alive with its state. STILL-OPEN: the clips already built keep the glyphs they were built
-    /// with at the old scale and are only scaled; the client's Scaleform draws them again at the new viewport scale.
+    /// gfxmovie.cpp:146), kept alive with its state. The pooled nodes are dropped and the floating numbers are made again
+    /// (<see cref="Rebuild"/>), which the client's Scaleform does by drawing them at the new viewport scale.
     /// </summary>
     public void Resize(Vector2 window)
     {
@@ -272,6 +278,37 @@ public sealed partial class DamageText : CanvasLayer
         epoch++;
         foreach (var mp in nodePool.Values) mp.Free();
         foreach (var st in aniPool.Values) while (st.TryPop(out var set)) set.Ani.Free();
+        for (int i = 0; i < clips.Count; i++) if (!clips[i].Gone) Rebuild(clips[i]);
+    }
+
+    /// <summary>
+    /// A floating number made again at the new scale, as Scaleform draws it again at the new viewport scale: its nodes from what
+    /// Build kept, on the same wrapper (place, shown state), at the same frame, with the slot loops at the same age.
+    /// </summary>
+    void Rebuild(Clip c)
+    {
+        Strip(c);
+        if (!Assemble(c)) { Kill(c); return; }
+        c.Ani.GotoFrame(Math.Min((int)c.Frame, c.Ani.FrameCount - 1));
+        Loop(c.Loop1, c.Age); Loop(c.Loop2, c.Age); Loop(c.Loop3, c.Age);
+    }
+
+    /// <summary>The floating numbers and how many of them were built at the current scale, for the checks.</summary>
+    public (int Live, int AtScale) LiveClips()
+    {
+        int live = 0, at = 0;
+        foreach (var c in clips) if (!c.Gone) { live++; if (c.Epoch == epoch && c.Set?.Epoch == epoch) at++; }
+        return (live, at);
+    }
+
+    /// <summary>One number kept floating (Warm releases its own), for the checks.</summary>
+    public void FloatForCheck()
+    {
+        if (movie == null) return;
+        int len = DamageTextNames.ValueChars(12345, 0, text);
+        string kind = DamageTextNames.ValueKind(0);
+        var look = looks.Get(kind, DamageTextNames.TargetKindName(DamageTextNames.TargetKind(false), true), DamageTextNames.GradeName(0), null, true);
+        Build(look, text.AsSpan(0, len), DamageLook.IsNumber(kind), "", null, 1, -1);
     }
 
     /// <summary>
@@ -503,15 +540,33 @@ public sealed partial class DamageText : CanvasLayer
     Clip Build(DamageLook look, ReadOnlySpan<char> value, bool isNumber, string grade, string iconPath, float scale, float alpha)
     {
         if (look.Glyphs == null) return null;
+        var clip = clipPool.TryPop(out var pooled) ? pooled : new Clip();
+        clip.Look = look; clip.IsNumber = isNumber; clip.GradeName = grade; clip.IconPath = iconPath; clip.Scale = scale; clip.Alpha = alpha;
+        if (clip.Value.Length < value.Length) clip.Value = new char[value.Length];
+        value.CopyTo(clip.Value);
+        clip.ValueLen = value.Length;
+        clip.Gone = false; clip.Frame = 0; clip.Age = 0; clip.Container = -1;
+        if (!Assemble(clip)) { clipPool.Push(clip); return null; }
+        clips.Add(clip);
+        return clip;
+    }
+
+    /// <summary>The clip's nodes from what Build kept: the number and the ani with its slots filled. False (nothing left in the clip) when one is missing.</summary>
+    bool Assemble(Clip clip)
+    {
+        var look = clip.Look;
+        var value = new ReadOnlySpan<char>(clip.Value, 0, clip.ValueLen);
+        bool isNumber = clip.IsNumber;
+        string grade = clip.GradeName, iconPath = clip.IconPath;
+        float scale = clip.Scale, alpha = clip.Alpha;
         // a gem font's arrays come from its movie (DamageTextCommon[key + gem]); the ani and the extra effect from this one
         UiMovie glyphs = movie;
-        if (look.Font != null && !fontMovies.TryGetValue(look.Font, out glyphs)) return null;
+        if (look.Font != null && !fontMovies.TryGetValue(look.Font, out glyphs)) return false;
         var number = Number(look, glyphs, value, isNumber, grade, iconPath, out float h);     // the DamageMovie, made before the ani
-        if (number == null) return null;
+        if (number == null) return false;
         var set = TakeAni(look.Ani.Class);
-        if (set == null) { FreeNum(number, epoch); return null; }
-        var clip = clipPool.TryPop(out var pooled) ? pooled : new Clip();
-        clip.Gone = false; clip.Frame = 0; clip.Age = 0; clip.Epoch = epoch;
+        if (set == null) { FreeNum(number, epoch); return false; }
+        clip.Epoch = epoch;
         clip.Set = set; clip.Ani = set.Ani; clip.Remove = look.Ani.Remove;
         clip.Number = number;
         if (set.Dummy1 != null)
@@ -532,7 +587,7 @@ public sealed partial class DamageText : CanvasLayer
             string ct = look.FontCritText;
             MovieClipNode crit = ct != null ? Take(cm, ct) : null;
             if (crit == null) { cm = movie; ct = look.CritText; crit = ct != null ? Take(cm, ct) : null; }
-            if (crit == null) { Release(clip); return null; }
+            if (crit == null) { Strip(clip); return false; }
             set.Cridmy.AddChild(crit);
             clip.Parts.Add(new Part(cm, ct, crit));
             clip.Loop1 = crit;
@@ -571,13 +626,15 @@ public sealed partial class DamageText : CanvasLayer
         a.Scale = new Vector2(scale, scale);
         a.Modulate = alpha >= 0 ? new Color(1, 1, 1, alpha) : Colors.White;
         var wrap = clip.Wrap;
-        wrap.Visible = false;              // hidden until its first placement
         wrap.AddChild(a);
-        containers[look.Container].AddChild(wrap);
-        clip.Container = look.Container;
+        if (clip.Container < 0)          // a rebuilt clip keeps its place and its shown state
+        {
+            wrap.Visible = false;        // hidden until its first placement
+            containers[look.Container].AddChild(wrap);
+            clip.Container = look.Container;
+        }
         a.GotoFrame(0);
-        clips.Add(clip);
-        return clip;
+        return true;
     }
 
     /// <summary>A slot's placeholder (child 0) hidden and the number added.</summary>
@@ -637,6 +694,16 @@ public sealed partial class DamageText : CanvasLayer
     /// </summary>
     void Release(Clip c)
     {
+        Strip(c);
+        if (c.Container >= 0) { containers[c.Container].RemoveChild(c.Wrap); c.Container = -1; }
+        c.Wrap.Visible = false;
+        c.Gen++;
+        clipPool.Push(c);
+    }
+
+    /// <summary>The clip's nodes out of it (Release's first part): back to their pools, or freed when built at an old scale.</summary>
+    void Strip(Clip c)
+    {
         for (int i = 0; i < c.Parts.Count; i++) Give(c.Parts[i], c.Epoch);
         c.Parts.Clear();
         if (c.Number != null) { FreeNum(c.Number, c.Epoch); c.Number = null; }
@@ -654,10 +721,6 @@ public sealed partial class DamageText : CanvasLayer
             }
             c.Set = null; c.Ani = null;
         }
-        if (c.Container >= 0) { containers[c.Container].RemoveChild(c.Wrap); c.Container = -1; }
-        c.Wrap.Visible = false;
-        c.Gen++;
-        clipPool.Push(c);
     }
 
     void FreeNum(Num n, int builtAt)
