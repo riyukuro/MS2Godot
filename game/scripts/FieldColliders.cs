@@ -26,6 +26,8 @@ public sealed partial class FieldBody : GodotObject
 {
     readonly List<ShapeTag> tags = new();
     uint layer;
+    // the body's slot in its FieldBodies list, for an O(1) Remove (-1: not listed)
+    internal int Slot = -1;
 
     public Rid Rid { get; private set; }
     public int Group { get; set; }
@@ -61,6 +63,19 @@ public sealed partial class FieldBody : GodotObject
         tags.Add(tag);
     }
 
+    /// <summary>Takes shape <paramref name="shape"/> out of every query or puts it back (PhysicsServer3D.BodySetShapeDisabled);
+    /// its index and tag stay, so the other shapes' indices do not move.</summary>
+    public void SetShapeDisabled(int shape, bool disabled)
+    {
+        if (Rid.IsValid && (uint)shape < (uint)tags.Count) PhysicsServer3D.BodySetShapeDisabled(Rid, shape, disabled);
+    }
+
+    /// <summary>Moves shape <paramref name="shape"/> to <paramref name="xform"/> (relative to the FieldBodies node).</summary>
+    public void SetShapeTransform(int shape, Transform3D xform)
+    {
+        if (Rid.IsValid && (uint)shape < (uint)tags.Count) PhysicsServer3D.BodySetShapeTransform(Rid, shape, xform);
+    }
+
     internal void Release()
     {
         if (!Rid.IsValid) return;
@@ -94,6 +109,7 @@ public sealed partial class FieldBodies : Node3D
     {
         var b = new FieldBody(layer, mask, group);
         Live++;
+        b.Slot = bodies.Count;
         bodies.Add(b);
         if (IsInsideTree() && Enabled()) Place(b);
         return b;
@@ -104,6 +120,23 @@ public sealed partial class FieldBodies : Node3D
     {
         shapes.Add(shape);
         body.Add(shape, xform, tag);
+    }
+
+    /// <summary>
+    /// Frees <paramref name="body"/> (one this node made) and its object in O(1): the last body takes its slot, so the other
+    /// bodies and their shape indices stay as they were. For the bodies made at run time (world/FieldCubes: a placed cube);
+    /// the build's own chunks are never removed. Its shapes stay held here (shared, read only).
+    /// </summary>
+    public void Remove(FieldBody body)
+    {
+        int at = body?.Slot ?? -1;
+        if (at < 0 || at >= bodies.Count || bodies[at] != body) return;
+        int last = bodies.Count - 1;
+        if (at != last) { bodies[at] = bodies[last]; bodies[at].Slot = at; }
+        bodies.RemoveAt(last);
+        body.Slot = -1;
+        body.Release();
+        body.Free();
     }
 
     void Place(FieldBody b)

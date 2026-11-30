@@ -20,6 +20,8 @@ public sealed partial class NpcGroundSpace : Node3D
 
     readonly List<(Shape3D shape, Transform3D xform)> shapes = new();
     readonly RayQuery ray = RayQuery.CastRay();
+    // the bodies made at run time (AddBody: a placed cube), freed with the space
+    readonly HashSet<Rid> live = new();
     Rid space, body;
 
     /// <summary>The number of shapes added.</summary>
@@ -27,6 +29,32 @@ public sealed partial class NpcGroundSpace : Node3D
 
     /// <summary>A ground shape placed at <paramref name="xform"/> in this node's space.</summary>
     public void Add(Shape3D shape, Transform3D xform) => shapes.Add((shape, xform));
+
+    /// <summary>A body of its own made at run time (world/FieldCubes: a placed cube's collider), holding
+    /// <paramref name="shape"/> at <paramref name="xform"/> in this node's space; freed by <see cref="RemoveBody"/> or with the
+    /// space. An invalid Rid while the node is out of the tree.</summary>
+    public Rid AddBody(Shape3D shape, Transform3D xform)
+    {
+        if (!space.IsValid) return default;
+        var b = PhysicsServer3D.BodyCreate();
+        PhysicsServer3D.BodySetMode(b, PhysicsServer3D.BodyMode.Static);
+        PhysicsServer3D.BodyAddShape(b, shape.GetRid(), GlobalTransform * xform);
+        PhysicsServer3D.BodySetSpace(b, space);
+        live.Add(b);
+        return b;
+    }
+
+    /// <summary>Another shape on a run-time body (<see cref="AddBody"/>).</summary>
+    public void AddShape(Rid b, Shape3D shape, Transform3D xform)
+    {
+        if (live.Contains(b)) PhysicsServer3D.BodyAddShape(b, shape.GetRid(), GlobalTransform * xform);
+    }
+
+    /// <summary>Frees a run-time body (<see cref="AddBody"/>).</summary>
+    public void RemoveBody(Rid b)
+    {
+        if (live.Remove(b)) PhysicsServer3D.FreeRid(b);
+    }
 
     public override void _Notification(int what)
     {
@@ -52,6 +80,8 @@ public sealed partial class NpcGroundSpace : Node3D
         var world = GetWorld3D();
         if (world != null && world.HasMeta(Meta) && world.GetMeta(Meta).AsGodotObject() == this) world.RemoveMeta(Meta);
         PhysicsServer3D.FreeRid(body);
+        foreach (var b in live) PhysicsServer3D.FreeRid(b);
+        live.Clear();
         PhysicsServer3D.FreeRid(space);
         body = space = default;
     }

@@ -18,15 +18,32 @@ public sealed partial class TwoSidedSpace : Node3D
 
     readonly List<(Shape3D shape, Transform3D xform, int group)> shapes = new();
     readonly Dictionary<int, Rid> bodies = new();
+    readonly Dictionary<int, int> counts = new();
     // the copies of a trigger mesh entity, on a body of their own whose layer FieldTriggers switches (see AddOwn)
     readonly List<(Shape3D shape, Transform3D xform, int own)> ownShapes = new();
     readonly List<(Rid body, uint layer)> owns = new();
     readonly PhysicsShapeQueryParameters3D query = new();
+    // the bodies made at run time (AddBody: a placed cube), freed with the space
+    readonly HashSet<Rid> live = new();
     Rid space;
 
     /// <summary>A mesh's overlap shape placed at <paramref name="xform"/> in this node's space, in collision group
-    /// <paramref name="group"/>.</summary>
-    public void Add(Shape3D shape, Transform3D xform, int group) => shapes.Add((shape, xform, group));
+    /// <paramref name="group"/>; its shape index on the group's body (for <see cref="SetShapeDisabled"/>).</summary>
+    public int Add(Shape3D shape, Transform3D xform, int group)
+    {
+        shapes.Add((shape, xform, group));
+        counts.TryGetValue(group, out int n);
+        counts[group] = n + 1;
+        return n;
+    }
+
+    /// <summary>Turns one of <see cref="Add"/>'s shapes off or on (a house's map cube hidden by its area rule or replaced
+    /// by a placed cube, world/FieldCubes); no-op out of the tree.</summary>
+    public void SetShapeDisabled(int group, int shape, bool disabled)
+    {
+        if (bodies.TryGetValue(group, out var body) && shape >= 0 && shape < PhysicsServer3D.BodyGetShapeCount(body))
+            PhysicsServer3D.BodySetShapeDisabled(body, shape, disabled);
+    }
 
     /// <summary>A body of its own on <paramref name="layer"/>, for the copies of one entity whose collision group changes at
     /// run time (a trigger mesh, see world/FieldTriggers); its key for <see cref="AddOwn(int, Shape3D, Transform3D)"/> and
@@ -46,6 +63,38 @@ public sealed partial class TwoSidedSpace : Node3D
         var (body, _) = owns[own];
         owns[own] = (body, layer);
         if (body.IsValid) PhysicsServer3D.BodySetCollisionLayer(body, layer);
+    }
+
+    /// <summary>A body of its own on <paramref name="layer"/>, made at run time (world/FieldCubes: a placed cube's overlap
+    /// copies); freed by <see cref="RemoveBody"/> or with the space. An invalid Rid while the node is out of the tree.</summary>
+    public Rid AddBody(uint layer)
+    {
+        if (!space.IsValid) return default;
+        var b = PhysicsServer3D.BodyCreate();
+        PhysicsServer3D.BodySetMode(b, PhysicsServer3D.BodyMode.Static);
+        PhysicsServer3D.BodySetCollisionLayer(b, layer);
+        PhysicsServer3D.BodySetCollisionMask(b, 0);
+        PhysicsServer3D.BodySetSpace(b, space);
+        live.Add(b);
+        return b;
+    }
+
+    /// <summary>A mesh's overlap shape on a run-time body (<see cref="AddBody"/>).</summary>
+    public void AddShape(Rid b, Shape3D shape, Transform3D xform)
+    {
+        if (live.Contains(b)) PhysicsServer3D.BodyAddShape(b, shape.GetRid(), GlobalTransform * xform);
+    }
+
+    /// <summary>A run-time body's layer (0: no test meets it).</summary>
+    public void SetBodyLayer(Rid b, uint layer)
+    {
+        if (live.Contains(b)) PhysicsServer3D.BodySetCollisionLayer(b, layer);
+    }
+
+    /// <summary>Frees a run-time body (<see cref="AddBody"/>).</summary>
+    public void RemoveBody(Rid b)
+    {
+        if (live.Remove(b)) PhysicsServer3D.FreeRid(b);
     }
 
     public override void _Notification(int what)
@@ -94,6 +143,8 @@ public sealed partial class TwoSidedSpace : Node3D
             if (owns[i].body.IsValid) PhysicsServer3D.FreeRid(owns[i].body);
             owns[i] = (default, owns[i].layer);
         }
+        foreach (var b in live) PhysicsServer3D.FreeRid(b);
+        live.Clear();
         PhysicsServer3D.FreeRid(space);
         space = default;
     }
