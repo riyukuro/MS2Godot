@@ -140,6 +140,16 @@ public class HomeCameraModeTests
     }
 
     [Test]
+    public void TheViewUpIsTheOptionsUpAxisSoTheTopViewHasAScreenUp()
+    {
+        // FUN_140afdd40(look, eye, m_10c): right = dir x up, so a view straight down needs the row's MS2 y up axis, not Godot's y
+        var top = Make(TopDown, UpY);
+        Assert.That(top.Up, Is.EqualTo(new Vector3(0, 0, -1)), "MS2 (0, 1, 0) is Godot (0, 0, -1)");
+        Assert.That(Vector3.Cross(top.Up, top.Offset).Length(), Is.GreaterThan(1f), "the up axis is not along the view");
+        Assert.That(Make(Iso, UpZ).Up, Is.EqualTo(Vector3.UnitY), "a Z up row keeps the follow camera's up");
+    }
+
+    [Test]
     public void ABlockedViewPushesTheEyeOutAndRepeatsTheBody()
     {
         var m = Make(Iso, UpZ);

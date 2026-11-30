@@ -104,7 +104,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     readonly HomeCameraMode homeCamera = new();   // CHomeCameraMode (mode 17), which replaces the follow mode on a home after ApplyHomeCamera
     (System.Numerics.Vector3 Offset, System.Numerics.Vector3 Up)? homeCameraPending;   // ApplyHomeCamera before the player stands
     bool homeCameraOn;
-    readonly ToolCameraMode freeCamera = new();   // CToolCameraMode (mode 6), the home menu's free camera
+    ToolCameraMode freeCamera = new();   // CToolCameraMode (mode 6), the home menu's free camera; a new one at each entry
     bool freeCameraPending, freeCameraOn;
     float freeMouseX, freeMouseY;                 // the mouse's move since the free camera last read it (CameraMgr m_138)
     public const float MinCameraDistance = TargetCameraZoom.Nearest; // CCameraMode default nearest zoom (m_58)
@@ -1109,6 +1109,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (freeCameraPending)
         {
             freeCameraPending = false;
+            freeCamera = new ToolCameraMode();   // SetMode(6) makes a new CToolCameraMode each time (camera.cpp:2030-2031): it frames again
             var from = PoseOf(shownCam ?? camera.GlobalTransform);   // CCameraMode::vfunc_6 takes the previous mode's pose
             freeCamera.Enter(from.Position, from.Rotation, target, cam.HAngleDeg, bound);
             freeCameraOn = true;
@@ -1188,7 +1189,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             player.CameraEuler = new Vector3(ex, ey, ez);
             if (!eulerLogged) { eulerLogged = true; GD.Print($"field: camera hAngle {cam.HAngleDeg} vAngle {cam.VAngleDeg} eye {e} look {look} -> CameraEuler ({ex:F2}, {ey:F2}, {ez:F2})"); }
         }
-        var ideal = Transform3D.Identity.LookingAt(look - e, Vector3.Up);
+        // the home mode's rotation takes the option row's up axis (FUN_140afdd40 with m_10c, homecameramode.cpp:392): the top view looks straight down
+        var up = homeCameraOn ? new Vector3(homeCamera.Up.X, homeCamera.Up.Y, homeCamera.Up.Z) : Vector3.Up;
+        var ideal = Transform3D.Identity.LookingAt(look - e, up);
         ideal.Origin = e;
         var shown = EaseCamera(ideal, dt);
         camera.GlobalTransform = shown;

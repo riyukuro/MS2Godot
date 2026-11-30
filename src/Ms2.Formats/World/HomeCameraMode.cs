@@ -47,6 +47,9 @@ public sealed class HomeCameraMode
     public Vector3 PlacedEye { get; private set; }
     /// <summary>m_88: the look point of the last pass.</summary>
     public Vector3 Look { get; private set; }
+    /// <summary>m_10c in Godot axes: the up vector of the shown camera's rotation (FUN_140afdd40, :300, :392, :466), so a Y up
+    /// axis (the top view, straight above the look point) shows the MS2 y axis as the screen's up.</summary>
+    public Vector3 Up { get; private set; } = Vector3.UnitY;
 
     Vector3 dir;           // m_100 in Godot axes: (x, up component, z); x and z are the option's, the up component follows the distance
     Vector3 eyeOffset;     // m_7c: the eye's offset from the look point while it follows the player
@@ -67,6 +70,7 @@ public sealed class HomeCameraMode
         farAngle = MathF.Acos(Math.Clamp(ms2Offset.Z, -1f, 1f));          // CCapRotationController::SafeAcos
         upIsMs2Y = ms2Up == new Vector3(0, 1, 0);
         upIsMs2Z = ms2Up == new Vector3(0, 0, 1);
+        Up = ms2Up.LengthSquared() > 0 ? Vector3.Normalize(new Vector3(ms2Up.X, ms2Up.Z, -ms2Up.Y)) : Vector3.UnitY;
         Velocity = 0;
         Coasting = false;
         Blocked = false;
