@@ -120,4 +120,68 @@ public class ReservedWordsTests
             Is.EqualTo("<a href ='event:webPage,http://other/a'><u>label</u></a></font>"));
         Assert.That(rw.ReplaceObjectWords("x$maview:label$y"), Is.EqualTo("xy"));
     }
+    // Rw_MyPCHp / Rw_MyPCLevel / Rw_PenaltyPrice: "%d" of the player's value, empty without a player
+    [Test]
+    public void ValueWordsPrintThePlayersNumbersAndAreEmptyWithoutAPlayer()
+    {
+        var rw = new ReservedWords(null, null);
+        Assert.That(rw.ReplaceValueWords("a$MyPCHp$b$MyPCLevel$c$paneltyPrice$d", "P", 0), Is.EqualTo("abcd"));
+        rw.LocalPlayerHp = () => 1234; rw.LocalPlayerLevel = () => 56; rw.PenaltyPrice = () => 7890;
+        Assert.That(rw.ReplaceValueWords("a$MyPCHp$b$MyPCLevel$c$paneltyPrice$d", "P", 0), Is.EqualTo("a1234b56c7890d"));
+        rw.LocalPlayerHp = () => null; rw.PenaltyPrice = () => null;
+        Assert.That(rw.ReplaceValueWords("a$MyPCHp$b$paneltyPrice$c", "P", 0), Is.EqualTo("abc"));
+    }
+
+    // Rw_Key: the key action label by the _wtoi id
+    [Test]
+    public void KeyWordReadsTheKeyLabel()
+    {
+        var rw = new ReservedWords(null, null);
+        Assert.That(rw.ReplaceValueWords("[$key:5$]", "P", 0), Is.EqualTo("[]"));
+        rw.KeyName = id => "k" + id;
+        Assert.That(rw.ReplaceValueWords("[$key:5[x]$]", "P", 0), Is.EqualTo("[k5]"));
+    }
+
+    // Rw_RouletteTotal / Current / Prev: the open dialog's spin count and index, empty without the dialog
+    [Test]
+    public void RouletteWordsReadTheSpinCountAndIndex()
+    {
+        var rw = new ReservedWords(null, null);
+        const string text = "$rouletteTotal$/$rouletteCurrent$/$roulettePrev$";
+        Assert.That(rw.ReplaceValueWords(text, "P", 0), Is.EqualTo("//"));
+        rw.Roulette = () => (10, 3);
+        Assert.That(rw.ReplaceValueWords(text, "P", 0), Is.EqualTo("10/4/3"));
+    }
+
+    // Rw_Quest: id 0 is empty, else the quest's name
+    [Test]
+    public void QuestWordIsTheQuestNameAndEmptyForIdZero()
+    {
+        var rw = new ReservedWords(null, null);
+        Assert.That(rw.ReplaceObjectWords("[$quest:90000001$]"), Is.EqualTo("[]"));
+        int asked = -1;
+        rw.QuestName = id => { asked = id; return "q" + id; };
+        Assert.That(rw.ReplaceObjectWords("[$quest:90000001$]"), Is.EqualTo("[q90000001]"));
+        Assert.That(rw.ReplaceObjectWords("[$quest:0$]"), Is.EqualTo("[]"));
+        Assert.That(asked, Is.EqualTo(90000001));
+    }
+
+    // $petCollectGroup, $masteryRecipe(+Plural), $job: the first row of their string table, on the KMS and the GMS2 data
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void TableWordsReadTheirStringTables(string dataVar)
+    {
+        using var packs = new Ms2.Formats.Pack.PackSet(RcGap.Data(dataVar));
+        var strings = new GameStrings(packs, "en");
+        var rw = new ReservedWords(strings, null);
+        foreach (var (word, table) in new[] { ("$petCollectGroup", "petcollectgroupname"), ("$masteryRecipe", "stringmasteryreceipename"),
+                                              ("$masteryRecipePlural", "stringmasteryreceipenameplural"), ("$job", "jobname") })
+        {
+            var rows = strings.Table(table, "name");
+            if (rows.Count == 0) continue;   // a data set without that table (the word is then empty, as the client's)
+            var (id, name) = rows.First(r => int.TryParse(r.Key, out _));
+            Assert.That(rw.ReplaceObjectWords($"{word}:{id}$"), Is.EqualTo(name), word);
+            Assert.That(rw.ReplaceObjectWords($"{word}:0$"), Is.EqualTo(rows.TryGetValue("0", out var zero) ? zero : ""), word + " id 0");
+        }
+    }
 }

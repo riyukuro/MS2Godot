@@ -18,8 +18,9 @@ namespace Ms2.Formats.World;
 /// $female, $pp, $ppr and $pp2.</item>
 /// </list>
 /// Arguments are read as the client does: _wtoi (the leading digits, so "11000001[gender:1]" is 11000001) and, for $script,
-/// _wcstoui64. A missing string is empty. Words whose formatter is not ported here ($quest, $maview, $externalWeb, $petCollectGroup, $masteryRecipe, $job; the value words
-/// $MyPCHp, $MyPCLevel, $paneltyPrice, the roulette words and $key) stay as they are.
+/// _wcstoui64. A missing string is empty. The words that read the game state ($quest, $key,
+/// $MyPCHp, $MyPCLevel, $paneltyPrice, the roulette words) read it through the hooks of this class; without one the word
+/// is replaced by an empty text, as the client's is without a player or dialog.
 /// </summary>
 public sealed class ReservedWords
 {
@@ -61,8 +62,38 @@ public sealed class ReservedWords
             // Rw_Maview @0x1416ff420 and Rw_ExternalWeb @0x1416ff670: the link words
             ["$maview"] = Maview,
             ["$externalWeb"] = ExternalWeb,
+            // Rw_Quest @0x1416fdd20: the id is _wtoi (FUN_140718200), 0 is empty, else GetQuestName
+            ["$quest"] = (_, a, _) => Atoi(a) == 0 ? "" : QuestName?.Invoke(Atoi(a)) ?? "",
+            // Rw_PetCollectGroup @0x1416fe1f0, Rw_MasteryRecipe @0x1416fe280, Rw_MasteryRecipePlural @0x1416fe310,
+            // Rw_Job @0x1416fe3a0: string tables 0x41, 0x2f, 0x4e and 6 by the _wtoi id
+            ["$petCollectGroup"] = (_, a, _) => Lookup("petcollectgroupname", Atoi(a)),
+            ["$masteryRecipe"] = (_, a, _) => Lookup("stringmasteryreceipename", Atoi(a)),
+            ["$masteryRecipePlural"] = (_, a, _) => Lookup("stringmasteryreceipenameplural", Atoi(a)),
+            ["$job"] = (_, a, _) => Lookup("jobname", Atoi(a)),
         };
     }
+
+    /// <summary>GetQuestName for the $quest word (Rw_Quest); null reads as no quest table, an empty name.</summary>
+    public Func<int, string> QuestName { get; set; }
+
+    /// <summary>CStringTable::FUN_1418125b0 for the $key word (Rw_Key @0x1416fd2d0, reservedwordtable.cpp:638): the key
+    /// action's label by id; null reads as an empty label.</summary>
+    public Func<int, string> KeyName { get; set; }
+
+    /// <summary>The local player's current health (Rw_MyPCHp @0x1416fc9c0: FUN_141670a00(4), current stat row index 4), null
+    /// without a local player.</summary>
+    public Func<int?> LocalPlayerHp { get; set; }
+
+    /// <summary>The local player's level (Rw_MyPCLevel @0x1416fcb10, an unsigned short), null without a local player.</summary>
+    public Func<int?> LocalPlayerLevel { get; set; }
+
+    /// <summary>CLua::CalcResolvePaneltyPrice for the local player in the current field (Rw_PenaltyPrice @0x1416fd360); null
+    /// without a local player or field data.</summary>
+    public Func<int?> PenaltyPrice { get; set; }
+
+    /// <summary>The open roulette dialog's (0x4e6d) spin count and spin index (Rw_RouletteTotal @0x1416fddc0, Current
+    /// @0x1416fde70 = index + 1, Prev @0x1416fdf20 = index); null while that dialog is not open.</summary>
+    public Func<(int Count, int Index)?> Roulette { get; set; }
 
     /// <summary>ReplaceObjectWords.</summary>
     public string ReplaceObjectWords(string s) => Replace(s, objectWords);
@@ -83,7 +114,19 @@ public sealed class ReservedWords
         ["$ppr"] = Ppr,
         ["$pp"] = Ppr,
         ["$pp2"] = Pp2,
+        // Rw_MyPCHp, Rw_MyPCLevel, Rw_PenaltyPrice: "%d" of the local player's value, empty without a player
+        ["$MyPCHp"] = (_, _, _) => Int(LocalPlayerHp?.Invoke()),
+        ["$MyPCLevel"] = (_, _, _) => Int(LocalPlayerLevel?.Invoke()),
+        ["$paneltyPrice"] = (_, _, _) => Int(PenaltyPrice?.Invoke()),
+        // Rw_Key: CStringTable::FUN_1418125b0(_wtoi(arg))
+        ["$key"] = (_, a, _) => KeyName?.Invoke(Atoi(a)) ?? "",
+        // Rw_RouletteTotal / Current / Prev: StringFormat("{0}") of the dialog's values, empty without the dialog
+        ["$rouletteTotal"] = (_, _, _) => Int(Roulette?.Invoke()?.Count),
+        ["$rouletteCurrent"] = (_, _, _) => Int(Roulette?.Invoke() is { } r ? r.Index + 1 : null),
+        ["$roulettePrev"] = (_, _, _) => Int(Roulette?.Invoke()?.Index),
     });
+
+    static string Int(int? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
     /// <summary>
     /// Rw_SplitLink (@0x1416ff890, reservedwordtable.cpp:1070): the argument split at "," (FUN_14025a680, empty parts dropped);
