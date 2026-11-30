@@ -5078,6 +5078,8 @@ public partial class LiveSession : Node
             if (pl.Movie.IsPlaying)
             {
                 ph.Escape();
+                await Frames(60);
+                if (MessageBoxLayer.Instance?.Shown == true) MessageBoxLayer.Instance.Click(0);   // the movie's Esc asks first (box 0x88c): yes
                 GD.Print($"live: party {role}: opening movie {pl.Movie.CutSceneId} skipped");
                 await Until(() => !pl.Movie.IsPlaying, 60 * 15);
                 await Frames(120);
