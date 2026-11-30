@@ -144,6 +144,26 @@ public class GuideTests
     }
 
     [Test]
+    public void ShowTipTextOptionGivesTheGuideMode()
+    {
+        var on = new Ms2.Formats.Options.GameOption.Interface();
+        var off = new Ms2.Formats.Options.GameOption.Interface { EnableShowTipText = false };
+        Assert.That(GuideWorld.ModeOf(on), Is.EqualTo(1));
+        Assert.That(GuideWorld.ModeOf(off), Is.EqualTo(0));
+        Assert.That(GuideWorld.ModeOf(null), Is.EqualTo(1));
+        var w = new World { Mode = GuideWorld.ModeOf(off) };
+        var g = Make(w, """
+            <ms2>
+              <event id="1"><close><condition type="false" /></close></event>
+              <event id="2" isForce="1"><close><condition type="false" /></close></event>
+            </ms2>
+            """);
+        w.Time = 1300; g.Tick();
+        Assert.That(g.FindEntity(1).State, Is.EqualTo(0));
+        Assert.That(g.FindEntity(2).State, Is.EqualTo(2));
+    }
+
+    [Test]
     public void LoadErrorsLeaveTheEventOut()
     {
         var w = new World();

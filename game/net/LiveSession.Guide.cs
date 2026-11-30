@@ -163,6 +163,9 @@ public partial class LiveSession
         public override Ms2.Ui.Hud.CutSceneCinematic Cinematic => s.Cinematic;
         public override string CommonString(int id) => Ms2.Formats.Text.CommonStringIds.Key(id) is { } k ? Ms2.Ui.Hud.MessageBoxData.CommonByKey(k) ?? "" : "";
         public override IGuideEventPane Pane => s.GuidePane;
+        /// <summary>The option store's "show tip text" switch (CGameOption's interface block), read each update as the client's
+        /// UpdateEntities does (guideentity_1b.cpp:383): off, only the forced guide events run.</summary>
+        public override int GuideMode => ModeOf(Ms2Godot.GameOptions.Current?.InterfaceOption);
         /// <summary>The HUD's dialog registry (its FindDialogOf); the base's null leaves the dialog conditions off,
         /// as the client's while no dialog object is there.</summary>
         public override GuideDialog FindDialog(string name) => s.FindDialogOf?.Invoke(name);

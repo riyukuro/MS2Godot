@@ -43,6 +43,10 @@ public class GuideWorld
     public virtual int GamepadState => 0;
     /// <summary>CGameOption's guide mode (m_nMode of FUN_140e09150): 0 shows only the forced guide events.</summary>
     public virtual int GuideMode => 1;
+    /// <summary>The guide mode a game option block gives: the byte at +2 of the interface block (CGameOptionInterface's
+    /// "show tip text" switch, EnableShowTipText, gameoptionstruct.cpp:1221, default on), which UpdateEntities hands
+    /// ProcessEntity (guideentity_1b.cpp:383, :628). Switched off, only the forced events run.</summary>
+    public static int ModeOf(Ms2.Formats.Options.GameOption.Interface option) => option is { EnableShowTipText: false } ? 0 : 1;
     /// <summary>DAT_143ab2890: a field move is in progress (FieldId fails meanwhile).</summary>
     public virtual bool Migrating => false;
     /// <summary>The cut scene movie dialog (0x4e7e) plays: no guide update and no trigger meanwhile.</summary>
