@@ -48,7 +48,7 @@ public partial class HudTests
 
     static double W(long hp) => BarWidth * hp / 1000;
 
-    [Test]
+    [Test, GameData]
     public void UpperHpBarTrailFollowsEachHitOnTheShownTarget()
     {
         var r = new TrailRig();
@@ -74,7 +74,7 @@ public partial class HudTests
         Assert.That(r.H.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void UpperHpBarSecondHitWhileTheTrailMovesGoesOnFromWhereItIs()
     {
         var r = new TrailRig();
@@ -98,7 +98,7 @@ public partial class HudTests
         Assert.That(r.H.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void UpperHpBarTargetChangeSetsTheBarAtOnceThenTrailsTheNewTarget()
     {
         var r = new TrailRig();
@@ -131,7 +131,7 @@ public partial class HudTests
         Assert.That(r.H.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void UpperHpBarKillingHitTrailsDownFromTheLastHp()
     {
         var r = new TrailRig();
@@ -155,7 +155,7 @@ public partial class HudTests
         Assert.That(r.H.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void UpperHpBarLayoutShowsTheRootWithoutTheShowEvent()
     {
         // vfunc_43 (uiupperhpbar.cpp:269): vfunc_2(1, 0, 0) then vfunc_4(true), the display flag only; no AS3 show event.
