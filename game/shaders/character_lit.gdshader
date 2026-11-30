@@ -66,6 +66,10 @@ global uniform vec3 ms2_sun_dir;       // world direction the light travels (the
 global uniform vec3 ms2_hfog_color;    // height fog colour (gamma space), as field_lit
 global uniform vec3 ms2_hfog;          // height fog: upper height, lower height, density (0 = none)
 
+// Godot gives every instance whose materials declare an instance uniform a block of the global shader-parameter buffer
+// (about 4096 blocks), set or not, and past the end applies none of its values. So only the INSTANCE_PARAMS form declares
+// them (ModelBuilder.InstanceForm: a mesh while something sets one); the default form reads the same defaults as constants.
+#ifdef INSTANCE_PARAMS
 // An instance lit by its own light pair instead of the field's lights (the game menu portrait: UIPortrait::vfunc_14
 // attaches a directional and an ambient light to the copy it renders). With own_lights 0, the default, nothing changes.
 // own_sun_dir is the world direction that pair's directional light travels (forms 1 and 2; form 0 takes the camera's).
@@ -88,6 +92,21 @@ instance uniform float chaos_dimmer = 1.0;
 // NiMaterialProperty::SetAlpha; it stays after the sequence ends, as the property keeps the last value. Below 0, the
 // default, no sequence has set it and the stored alpha draws.
 instance uniform float seq_alpha = -1.0;
+#else
+const float own_lights = 0.0;
+const vec3 own_sun_dir = vec3(0.0, -1.0, 0.0);
+const float node_alpha = 1.0;
+const vec3 own_ambient = vec3(0.0);
+const vec3 own_sun_color = vec3(0.0);
+const vec3 own_sun_ambient = vec3(0.0);
+const vec3 own_sun_specular = vec3(0.0);
+const float chaos_on = 0.0;
+const vec3 chaos_color = vec3(0.0);
+const float chaos_boost = 0.0;
+const float chaos_exponent = 1.0;
+const float chaos_dimmer = 1.0;
+const float seq_alpha = -1.0;
+#endif
 
 uniform sampler2D base_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ctrl_tex : filter_linear_mipmap_anisotropic, repeat_enable;

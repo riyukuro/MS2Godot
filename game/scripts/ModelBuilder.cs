@@ -534,16 +534,21 @@ public sealed class ModelBuilder
 
     static string glowCode;
     static readonly Dictionary<string, Shader> glowShaders = new();
+    static readonly Dictionary<Shader, string> glowDefines = new();
 
     /// <summary>The glow shader with the mesh's cull define (CullDefine): the glow pass culls as the colour pass does; and the
     /// BLEND form (with ZWRITE for the z write bit) for a blended mesh.</summary>
-    static Shader GlowVariant(string cull, bool blend, bool zwrite)
+    static Shader GlowVariant(string cull, bool blend, bool zwrite, bool instance) =>
+        GlowVariantOf((cull != null ? $"#define {cull}\n" : "") + (blend ? "#define BLEND\n" : "") + (blend && zwrite ? "#define ZWRITE\n" : "")
+            + (instance ? InstanceParamsDefine : ""));
+
+    static Shader GlowVariantOf(string defines)
     {
-        var defines = (cull != null ? $"#define {cull}\n" : "") + (blend ? "#define BLEND\n" : "") + (blend && zwrite ? "#define ZWRITE\n" : "");
         if (glowShaders.TryGetValue(defines, out var sh)) return sh;
         glowCode ??= GD.Load<Shader>("res://shaders/field_glow.gdshader").Code;
         int nl = glowCode.IndexOf('\n', glowCode.IndexOf("shader_type")) + 1;
         glowShaders[defines] = sh = new Shader { Code = defines.Length == 0 ? glowCode : glowCode.Insert(nl, defines) };
+        glowDefines[sh] = defines;
         return sh;
     }
 
@@ -642,7 +647,8 @@ public sealed class ModelBuilder
         Texture2D glow = m.Textures.TryGetValue("glow", out var glowName) ? Texture(glowName) : null;
         if (glow == null && !chaos) return null;
         if (!GlowBlendKept(m)) return null;
-        var sm = new ShaderMaterial { Shader = GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite) };
+        // the twin of a mesh a sequence's alpha can drive takes the instance form, where its seq_alpha track lands (InstanceForm)
+        var sm = new ShaderMaterial { Shader = GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, m.HasAlphaController && !chaos) };
         bool OnUv2(string key) => uv2 && m.Maps.TryGetValue(key, out var map) && map.UvSet == 1;
         var tex = m.Textures.TryGetValue("base", out var baseName) ? Texture(baseName) : null;
         sm.SetShaderParameter(ShaderParam.HasTex, tex != null);
@@ -954,7 +960,68 @@ public sealed class ModelBuilder
         const string opaque = "render_mode unshaded, cull_back;";
         int nl = characterCode.IndexOf('\n', characterCode.IndexOf("shader_type")) + 1;
         var code = characterCode.Replace(opaque, $"render_mode unshaded, {modes};").Insert(nl, defines);
-        return characterShaders[key] = new Shader { Code = code };
+        characterForms[sh = new Shader { Code = code }] = (modes, defines);
+        return characterShaders[key] = sh;
+    }
+
+    static readonly Dictionary<Shader, (string Modes, string Defines)> characterForms = new();
+
+    /// <summary>The define of the shaders' INSTANCE_PARAMS form, the only one that declares their instance uniforms.</summary>
+    internal const string InstanceParamsDefine = "#define INSTANCE_PARAMS\n";
+
+    /// <summary>
+    /// The INSTANCE_PARAMS form of a character or glow shader form (the same form otherwise), or <paramref name="s"/> itself
+    /// when it is that form already or not one of those shaders. Godot gives every instance whose materials declare an
+    /// instance uniform one block of 16 vec4s of the global shader-parameter buffer (buffer_size 65536: about 4096 blocks)
+    /// whether a value is set or not, and past the end prints "Too many instances using shader instance variables" and
+    /// applies none of the instance's values. Most meshes never set one, so their shaders' default form declares none and
+    /// reads the defaults as constants; this form is for the meshes that do: a mesh a kf sequence's alpha can drive
+    /// (HasAlphaController) and its glow twin from the build, a fading mesh through NodeFade's override, a chaos light
+    /// layer's mesh and a portrait copy through <see cref="UseInstanceParams"/>.
+    /// </summary>
+    internal static Shader InstanceForm(Shader s)
+    {
+        if (s == null) return null;
+        if (s == characterShader) return CharacterShaderOf("cull_back", InstanceParamsDefine);
+        if (characterForms.TryGetValue(s, out var f))
+            return f.Defines.Contains(InstanceParamsDefine, StringComparison.Ordinal) ? s : CharacterShaderOf(f.Modes, f.Defines + InstanceParamsDefine);
+        if (glowDefines.TryGetValue(s, out var g))
+            return g.Contains(InstanceParamsDefine, StringComparison.Ordinal) ? s : GlowVariantOf(g + InstanceParamsDefine);
+        return s;
+    }
+
+    /// <summary>Whether <paramref name="s"/> is a character or glow shader in its INSTANCE_PARAMS form.</summary>
+    internal static bool HasInstanceParams(Shader s) => s != null
+        && (characterForms.TryGetValue(s, out var f) && f.Defines.Contains(InstanceParamsDefine, StringComparison.Ordinal)
+            || glowDefines.TryGetValue(s, out var g) && g.Contains(InstanceParamsDefine, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Puts every character or glow draw of <paramref name="g"/> in the INSTANCE_PARAMS form (<see cref="InstanceForm"/>)
+    /// before its instance uniforms are set: a material override is replaced by a copy in that form, a surface's material
+    /// by a copy of its own in a surface override (the node's own: its mesh and materials are shared). A draw already in
+    /// that form is left as it is, so a second call does nothing.
+    /// </summary>
+    internal static void UseInstanceParams(GeometryInstance3D g)
+    {
+        if (g.MaterialOverride is ShaderMaterial o)
+        {
+            if (InstanceCopy(o) is { } c) g.MaterialOverride = c;
+            return;
+        }
+        if (g is not MeshInstance3D mi || mi.Mesh == null) return;
+        int n = mi.Mesh.GetSurfaceCount();
+        for (int i = 0; i < n; i++)
+            if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm && InstanceCopy(sm) is { } c)
+                mi.SetSurfaceOverrideMaterial(i, c);
+
+        static ShaderMaterial InstanceCopy(ShaderMaterial m)
+        {
+            var form = InstanceForm(m.Shader);
+            if (form == m.Shader) return null;
+            var c = (ShaderMaterial)m.Duplicate();
+            c.Shader = form;
+            return c;
+        }
     }
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, ShaderMaterial> casterMaterials = new();
@@ -1003,7 +1070,8 @@ public sealed class ModelBuilder
         {
             var fade = m.Blend != BlendForm.Opaque ? own.Shader
                 : CharacterShaderOf(CharacterForm(m, m.BlendDst == 0 ? (m.BlendSrc == 0 ? BlendForm.AddUnweighted : BlendForm.Add) : BlendForm.Mix));
-            mi.SetMeta(NodeFade.Meta, fade);
+            // the swapped form is the instance form (node_alpha, InstanceForm); a blended mesh takes it when its fade starts
+            mi.SetMeta(NodeFade.Meta, InstanceForm(fade));
             if (fade != own.Shader) mi.SetMeta(NodeFade.Swap, true);
             // no NiMaterialProperty of its own: it draws with the root's added one (EnsureAlphaProperties :426-441)
             if (m.Diffuse == null) mi.SetMeta(NodeFade.Inherit, true);
@@ -1047,7 +1115,9 @@ public sealed class ModelBuilder
     /// </summary>
     ShaderMaterial CharacterMaterial(ModelMesh m, Texture2D tex)
     {
-        var sm = new ShaderMaterial { Shader = CharacterShader(m) };
+        // a mesh a kf sequence's alpha can drive (its material holds an NiAlphaController: the sequence binds to that controller,
+        // as KfMaterialAlphaSweepTests) takes the instance form, where BuildAnimation's seq_alpha track lands (InstanceForm)
+        var sm = new ShaderMaterial { Shader = m.HasAlphaController ? InstanceForm(CharacterShader(m)) : CharacterShader(m) };
         // the opacity's terms (ModelMesh.Opacity): the material alpha, its NiAlphaController, the vertex colour's share
         sm.SetShaderParameter(ShaderParam.MatAlpha, m.MaterialAlpha);
         SetAlphaAnim(sm, m);

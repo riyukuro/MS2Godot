@@ -115,6 +115,7 @@ public sealed partial class PortraitView : Node
         const float dim = LightDimmer;
         if (n is GeometryInstance3D g && UsesCharacterShader(g))
         {
+            ModelBuilder.UseInstanceParams(g);   // the own lights are instance uniforms of the INSTANCE_PARAMS form only
             g.SetInstanceShaderParameter("own_lights", 1f);
             g.SetInstanceShaderParameter("own_sun_dir", sunDir);
             g.SetInstanceShaderParameter("own_ambient", new Vector3(dim, dim, dim));

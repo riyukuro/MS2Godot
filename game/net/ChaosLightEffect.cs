@@ -178,6 +178,8 @@ public static class ChaosLayers
         if (!GodotObject.IsInstanceValid(mi)) return;
         if (entries.TryGetValue(mi, out var list)) SwitchGlow(list[0], !layer.IsBase);
         if (layer.IsBase) { mi.SetInstanceShaderParameter(ShaderParam.ChaosOn, 0f); return; }
+        // the chaos values are instance uniforms of the character shader's INSTANCE_PARAMS form only (ModelBuilder.InstanceForm)
+        ModelBuilder.UseInstanceParams(mi);
         var v = layer.Values;
         mi.SetInstanceShaderParameter(ShaderParam.ChaosOn, 1f);
         mi.SetInstanceShaderParameter(ShaderParam.ChaosColor, new Vector3(v.R, v.G, v.B));

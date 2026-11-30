@@ -11,7 +11,8 @@ namespace Ms2Godot;
 /// ModelBuilder.Attached settles by not marking such a mesh; a factor of 1 or more restores the original blending and alpha.
 /// The alpha test is left as it is.
 /// A mesh that ModelBuilder.Attached marked (<see cref="Meta"/>, the blended form of its shader) takes the factor as the
-/// shader's node_alpha instance uniform; an opaque mesh draws in that blended form through a material override while the
+/// shader's node_alpha instance uniform, which only the shader's INSTANCE_PARAMS form declares (ModelBuilder.InstanceForm;
+/// a blended mesh takes that form when its first fade starts, ModelBuilder.UseInstanceParams); an opaque mesh draws in that blended form through a material override while the
 /// factor is below 1, and a shadow-only twin with its own material keeps its shadow (Godot casts none from a transparent
 /// material; the client's shadow write ignores the blend, NiDirectionalShadowWriteMaterial.cpp:405-409).
 /// A mesh without its own NiMaterialProperty (<see cref="Inherit"/>) draws with the one EnsureAlphaProperties attached to the
@@ -80,6 +81,8 @@ public static class NodeFade
                 mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             }
         }
+        // a blended mesh keeps its own material: its instance form (the default form declares no node_alpha), kept after the restore
+        if (!mi.HasMeta(Override)) ModelBuilder.UseInstanceParams(mi);
         // the root's added material: -1 * factor, clamped to 0 by the target
         mi.SetInstanceShaderParameter(ShaderParam.NodeAlpha, mi.HasMeta(Inherit) ? Mathf.Max(-1f * alpha, 0f) : alpha);
     }

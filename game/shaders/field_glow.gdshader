@@ -54,7 +54,13 @@ uniform vec3 alpha_clip = vec3(0.0, 1.0, 0.0);
 uniform float mat_alpha = 1.0;   // the NiMaterialProperty alpha (1 without a material)
 // the alpha a kf sequence drives on the mesh's material (character_lit's seq_alpha, set on the glow twin by the same
 // animation track): the glow pass reads the same NiMaterialProperty, so it follows the mesh; -1 = no sequence alpha
+// only in the INSTANCE_PARAMS form (the twin of a mesh with an NiAlphaController, as character_lit's): an instance uniform
+// takes a block of Godot's global shader-parameter buffer for every instance that declares it
+#ifdef INSTANCE_PARAMS
 instance uniform float seq_alpha = -1.0;
+#else
+const float seq_alpha = -1.0;
+#endif
 #define ALPHA_ANIM_TIME anim_time()
 #include "res://shaders/ms2_alpha_anim.gdshaderinc"
 // where the vertex alpha comes from: 0 none, 1 CUSTOM0 (field meshes), 2 COLOR (character meshes); vc_opacity: it is the opacity
