@@ -166,6 +166,7 @@ public partial class HudScene : Node, IUiStageHost
             livePortals.InteractUiDialogClose = CloseInteractDialog;
             livePortals.ReactorRewardSink = (id, grade) => EnsureRewardNotify()?.ShowItemReward(id, grade);
             livePortals.PickupRewardSink = (id, grade) => EnsureRewardNotify()?.ShowPickedItem(id, grade);
+            livePortals.TalkRewardSink = (id, grade) => EnsureRewardNotify()?.ShowPickedItem(id, grade);
             livePortals.CashCouponSink = id => EnsureRewardNotify()?.ShowCashCoupon(id);
             livePortals.GameMenuDirty = () => gameMenu?.MarkDirty();
             livePortals.InventoryButtonsDirty = InventoryLevelButtons;

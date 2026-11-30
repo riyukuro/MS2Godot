@@ -618,6 +618,37 @@ public class TalkCinematicTests
         Assert.That(c.Reward.Meso, Is.EqualTo(0), "and cleared the reward data (FUN_141b1dbd0)");
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    /// <summary>The server's reward items (mode 3 sub 5, OnRewardItems :1250) reach the page's reward block with their amount and, but for
+    /// a currency, the reward notify's toast; a meso item counts as meso.</summary>
+    [Test]
+    [GameData]
+    public void TheRewardItemsOfAPacketShowInTheRewardBlockAndTheToast()
+    {
+        var toasts = new List<(int, int)>();
+        var (h, c, p, rt) = Load(new() { Script = "Here you go.", OpenTalkReward = true }, 4, x =>
+        {
+            x.RewardItemNotify = (id, g) => toasts.Add((id, g));
+            x.OnRewardItems(new[] { (20000451, 1, 2), (90000001, 1, 500), (90000004, 1, 7) }, new GameTables(Packs(), "en").Items);
+        });
+        Assert.That(h.FindNamed("m_rewardItem1"), Is.Not.Null, "FillTalkReward put the item on the page");
+        Assert.That(toasts.Select(t => t.Item1), Is.EqualTo(new[] { 20000451 }), "only the non-currency item gets a toast");
+        Assert.That(c.Model.ItemSlots.Keys, Has.Some.StartsWith("TalkCinematic_"), "the item has its slot");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void TheRewardItemsOfAPacketKeepAmountMesoAndOrder()
+    {
+        var toasts = new List<int>();
+        var (_, c, _, _) = Load(new() { Script = "Page one." }, 4, x => x.RewardItemNotify = (id, g) => toasts.Add(id));
+        c.OnRewardItems(new[] { (20000451, 1, 2), (90000001, 1, 500), (90000004, 1, 7), (20000451, 1, 3) }, new GameTables(Packs(), "en").Items);
+        Assert.That(c.Reward.Items.Select(i => (i.ItemId, (int)i.Count)), Is.EqualTo(new[] { (20000451, 2), (90000004, 7), (20000451, 3) }));
+        Assert.That(c.Reward.Meso, Is.EqualTo(500), "a meso item adds to the meso");
+        Assert.That(toasts, Is.EqualTo(new[] { 20000451, 20000451 }));
+    }
+
     // ---- the dialog's UI sounds (cinematiccomponent.cpp:45-47, uitalkcinematic.cpp:504) ----
 
     const string NextKey = "cinematic_nextkey", GetItem = "cinematic_getItem";

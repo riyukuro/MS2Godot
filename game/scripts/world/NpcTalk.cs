@@ -587,6 +587,7 @@ public sealed partial class NpcTalk : Node
             NpcIllust = id => id == row.Id ? row.Illust ?? "" : "",
             FileExists = ImageExists,
             PlayerName = () => PlayerName ?? "",
+            RewardItemNotify = (id, grade) => live?.TalkRewardSink?.Invoke(id, grade),
             PlayerIllustName = PlayerIllustName,
             ClientWidth = (int)size.X,
             ClientHeight = (int)size.Y,
@@ -920,6 +921,7 @@ public sealed partial class NpcTalk : Node
                 if (special == null) { GD.Print($"talk: mode 10 for object {s.NpcId}: no such npc"); return; }
                 SpecialNpcBalloon?.Invoke(special, s.Script.Contents[0].Text);
                 return;
+            case NpcTalkMessage.RewardItems x: { tables ??= GameTables.Shared(packs, GameOptions.StringLanguage); side?.OnRewardItems(x.Items, tables.Items); return; }
             case NpcTalkMessage.RewardMeso x: side?.OnRewardMeso(x.Amount); return;
             case NpcTalkMessage.RewardMerat x: side?.OnRewardMerat(x.Amount); return;
             case NpcTalkMessage.RewardExp x: side?.OnRewardExp(x.Amount); return;

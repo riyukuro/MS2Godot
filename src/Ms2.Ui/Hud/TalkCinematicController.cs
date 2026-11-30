@@ -102,7 +102,7 @@ public sealed class TalkCinematicController : UiController
     public readonly TalkReward Reward = new();
 
     /// <summary>OnRewardItems (:1250): each item with its amount; a meso item (CItem::IsMeso, item.cpp:857) adds to the meso
-    /// unless dialog 0x4e98 is open (the HUD's reward notify is not ported).</summary>
+    /// unless dialog 0x4e98 is open (not ported).</summary>
     public void OnRewardItems(IEnumerable<(Item Item, bool IsMeso)> items)
     {
         foreach (var (it, meso) in items)
@@ -111,6 +111,28 @@ public sealed class TalkCinematicController : UiController
             else Reward.Items.Add(it);
         }
     }
+
+    /// <summary>The item toast of <see cref="OnRewardItems(IReadOnlyList{ValueTuple{int,int,int}},ItemDataTable)"/>: item id and grade (the HUD's reward
+    /// notify, UIRewardNotify::FUN_141abfa10, uirewardnotify.cpp:358).</summary>
+    public Action<int, int> RewardItemNotify;
+
+    /// <summary>
+    /// OnRewardItems (@0x141b1f350, :1250) for the packet's list (item id, rarity, amount): an item the data does not know is passed over
+    /// (CItem::FUN_140523c40); each other gets its amount (SetCount) and goes to <see cref="OnRewardItems(IEnumerable{ValueTuple{Item,bool}})"/>,
+    /// a meso as meso. Every item that is not a currency (CItem::IsCurrency: a meso, merat or token) also gets the reward notify's toast.
+    /// </summary>
+    public void OnRewardItems(IReadOnlyList<(int ItemId, int Rarity, int Amount)> list, ItemDataTable items)
+    {
+        foreach (var (id, rarity, amount) in list)
+        {
+            var item = Item.Create(items, id, rarity);
+            if (item == null) continue;
+            item.Count = (uint)amount;
+            OnRewardItems(new[] { (item, DropPickup.IsMesoId(id)) });
+            if (!DropPickup.IsCurrencyId(id)) RewardItemNotify?.Invoke(id, item.Rarity);
+        }
+    }
+
     public void OnRewardMerat(long v) => Reward.Merat += v;          // :1280
     public void OnRewardMeso(long v) => Reward.Meso += v;            // :1290
     public void OnRewardExp(int v) => Reward.Exp += v;               // :1300

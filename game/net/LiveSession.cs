@@ -2426,6 +2426,9 @@ public partial class LiveSession : Node
     /// <summary>The picked-up item's reward toast (UIRewardNotify::FUN_141abfa10): item id and grade.</summary>
     public Action<int, int> PickupRewardSink;
 
+    /// <summary>An npc talk's reward item toast (UITalkManager::OnRewardItems to UIRewardNotify::FUN_141abfa10): item id and grade.</summary>
+    public Action<int, int> TalkRewardSink;
+
     /// <summary>OnItemScript mode 4's cash coupon toast (UIRewardNotify::FUN_141ac1d10): the item id.</summary>
     public Action<int> CashCouponSink;
 
