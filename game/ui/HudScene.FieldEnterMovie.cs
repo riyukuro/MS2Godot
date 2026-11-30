@@ -50,28 +50,28 @@ public partial class HudScene
     /// <summary>
     /// DAT_143ab3058 as PlayDefaultScene sees it (a playOneTime row, CLoadingImageTable::GetMovieFile :271): the login's list and the
     /// fields of the entries before this one; this entry's own field joins it only after the movie (FUN_141bd7bf0 follows
-    /// PlayCurrentCutScene, worldservice_1.cpp:6943). The fields loaded since the world map last read its tiles are folded in
-    /// first (<see cref="FoldLoadedFields"/>), which needs the world map's tiles.
+    /// PlayCurrentCutScene, worldservice_1.cpp:6943). <see cref="IsVisitedField"/> with this entry left out.
     /// </summary>
-    bool VisitedBeforeThisEntry(int id)
+    bool VisitedBeforeThisEntry(int id) => IsVisitedField(id, xblockFieldId);
+
+    /// <summary>
+    /// Unk_ArrayFind(DAT_143ab3058, id) != -1 now, for every reader of the visited fields (the field enter's movie, the loading
+    /// screen's HasSceneVideo at a move): the fields entered since the world map last read its tiles are folded in first
+    /// (<see cref="Ms2.Ui.WorldMap.VisitedFieldList"/>), which needs the world map's tiles. <paramref name="exceptField"/>: the
+    /// entry whose own field is not in yet.
+    /// </summary>
+    public bool IsVisitedField(int id, int? exceptField = null)
     {
         var d = StubHudData.Instance;
         if (d.VisitedFields.Contains(id)) return true;
-        bool own = d.LoadedFields.Count > 0 && d.LoadedFields[^1] == xblockFieldId;
-        if (own) d.LoadedFields.RemoveAt(d.LoadedFields.Count - 1);
         try
         {
             if (worldMapTable == null && assets != null && hudModel != null)
-            {
-                fieldMeta ??= QuestMapGraph.SharedMeta(assets.Packs);
-                var meta = fieldMeta;
-                worldMapTable = Ms2.Ui.WorldMap.WorldMapTable.Load(assets.Packs, i => hudModel.Tables.MapName(i),
-                    i => meta.ParentFields.TryGetValue(i, out int p) ? p : null);
-            }
-            FoldLoadedFields();
+                worldMapTable = Ms2.Ui.WorldMap.WorldMapTable.Load(assets.Packs, i => hudModel.Tables.MapName(i), ParentFieldOf);
+            if (worldMapTable != null)
+                return Ms2.Ui.WorldMap.VisitedFieldList.Contains(id, d.VisitedFields, d.LoadedFields, ParentFieldOf, TileLoaded, exceptField);
         }
         catch (Exception e) { GD.PushWarning("world map: " + e.Message); }
-        finally { if (own) d.LoadedFields.Add(xblockFieldId); }
         return d.VisitedFields.Contains(id);
     }
 }

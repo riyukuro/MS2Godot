@@ -500,6 +500,12 @@ public partial class FieldContents : Node3D
     /// (NpcTalk mode 3 sub 10), so the loading screen shows no picture (<see cref="LoadingImageTable.PickForMove"/>).</summary>
     static bool PendingSceneMovie => !string.IsNullOrEmpty(Ms2Godot.Net.LiveSession.Instance?.Movie?.ScenePath);
 
+    /// <summary>GetMovieFile's DAT_143ab3058 for the loading screen's HasSceneVideo (a playOneTime row): the HUD's lookup, which folds
+    /// the fields entered since the world map last read its tiles (this field among them, FUN_141bd7bf0 ran at its entry), the
+    /// same one the field enter's movie asks (<see cref="HudScene.IsVisitedField"/>); the bare set without a HUD.</summary>
+    static Func<int, bool> VisitedLookup(SceneTree tree) =>
+        tree?.CurrentScene is HudScene hud ? id => hud.IsVisitedField(id) : Ms2Godot.Ui.StubHudData.Instance.VisitedFields.Contains;
+
     /// <summary>The field's xblock when the data has it, else null.</summary>
     static string XBlockOf(PackSet packs, int field)
     {
@@ -526,7 +532,7 @@ public partial class FieldContents : Node3D
         Ms2.Ui.FieldMoveCover.Raise();      // the field and MyPC go at the move (FUN_141bbc580): no input reaches them from now
         talk?.End();
         // UILoadingProgress::GetLoadingImagePath: a picture of the target map, or a screenshot of this field (see PickForMove)
-        Travel.LoadingImage = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random(), PendingSceneMovie, Ms2Godot.Ui.StubHudData.Instance.VisitedFields.Contains);
+        Travel.LoadingImage = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random(), PendingSceneMovie, VisitedLookup(GetTree()));
         Travel.LoadingTip = PickTip();
         GD.Print($"field move -> {target}, loading picture {Travel.LoadingImage ?? "(screenshot)"}");
         // the loading screen comes up at once at 0%; the load starts once a frame with it has been drawn. The client has no
@@ -595,7 +601,7 @@ public partial class FieldContents : Node3D
         moving = true;
         Travel.ProgressMap = target;
         talk?.End();
-        string image = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random(), PendingSceneMovie, Ms2Godot.Ui.StubHudData.Instance.VisitedFields.Contains);
+        string image = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs)).PickForMove(target, fieldId, new Random(), PendingSceneMovie, VisitedLookup(GetTree()));
         string tip = PickTip();
         GD.Print($"field left for the login server, loading picture {image ?? "(screenshot)"}");
         if (image != null) ShowLoading(image, tip);

@@ -2630,22 +2630,15 @@ public partial class HudScene : Node, IUiStageHost
     /// call: each one's parent field, then the field, joins DAT_143ab3058 when its world map tile is public (m_21).</summary>
     void FoldLoadedFields()
     {
+        if (worldMapTable == null) return;
         var d = StubHudData.Instance;
-        if (worldMapTable == null || d.LoadedFields.Count == 0) return;
-        fieldMeta ??= QuestMapGraph.SharedMeta(assets.Packs);
-        foreach (int id in d.LoadedFields)
-        {
-            if (fieldMeta.ParentFields.TryGetValue(id, out int parent)) AddVisited(parent);
-            AddVisited(id);
-        }
-        d.LoadedFields.Clear();
-
-        void AddVisited(int id)
-        {
-            if (d.VisitedFields.Contains(id)) return;
-            if (worldMapTable.FindTile((uint)id) is { Public: true }) d.VisitedFields.Add(id);
-        }
+        Ms2.Ui.WorldMap.VisitedFieldList.Fold(d.VisitedFields, d.LoadedFields, ParentFieldOf, TileLoaded);
     }
+
+    int? ParentFieldOf(int id) => (fieldMeta ??= QuestMapGraph.SharedMeta(assets.Packs)).ParentFields.TryGetValue(id, out int p) ? p : null;
+
+    /// <summary>FUN_141bd7c60's check: the field's world map tile is loaded (m_21, "public").</summary>
+    bool TileLoaded(int id) => worldMapTable?.FindTile((uint)id) is { Public: true };
 
     /// <summary>The world map's DAT_143ab3058 copy (FUN_141b58f00 reads it at the open).</summary>
     IEnumerable<uint> VisitedFieldIds()
