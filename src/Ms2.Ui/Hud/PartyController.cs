@@ -60,8 +60,8 @@ public sealed class PartyController : UiController
     public event Action<string> SystemNotice;
     /// <summary>CBanTextChecker::CheckClubName (commonstringtable.cpp:988): null when the name passes, else the message.</summary>
     public Func<string, string> ClubNameError = _ => null;
-    /// <summary>CClubClientManager::IsClubLimitReached (clubcli.cpp:577): the clubs and club invites number 3 or more.
-    /// STILL-OPEN: the club packets are not read, so never.</summary>
+    /// <summary>CClubClientManager::IsClubLimitReached (clubcli.cpp:577): the clubs and club invites number 3 or more. The live
+    /// session sets it from its club book (ClubBook.IsLimitReached); unset: never.</summary>
     public Func<bool> ClubLimitReached = () => false;
 
     /// <summary>GetServerTime: the server's unix seconds (the kick vote's time left); unset: the local clock.</summary>

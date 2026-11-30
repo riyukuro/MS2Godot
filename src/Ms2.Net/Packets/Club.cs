@@ -108,7 +108,8 @@ public sealed class ClubInvite {
 /// replaced, and the member whose character id is the leader's becomes the leader when none is set yet.
 /// </summary>
 public sealed class ClubInfo {
-    /// <summary>CClub::GetMaxMemberCount: m_48, which the client fills from a constant the records here do not carry (STILL-OPEN); the member map holds 10 at most.</summary>
+    /// <summary>CClub::GetMaxMemberCount (clubcommon.cpp:772): m_48, set to 10 by the reset CClub::vfunc_0 (clubcommon.cpp:686) and by
+    /// nothing else (the other m_48 writes are CClubMemberProxy's own field); vfunc_4 refuses an 11th member.</summary>
     public const int MaxMembers = 10;
 
     public long Id;                 // GetClubId
