@@ -16,13 +16,18 @@ public partial class Player
 
     long FaceMs => (long)(gameTime * 1000);
 
+    /// <summary>The face's effect host: the kept ids belong to the field's effect layer they spawned in, so a remove after a
+    /// field change stops nothing there (<see cref="Ms2.Ui.FieldScopedEffects"/>).</summary>
+    Ms2.Ui.FieldScopedEffects faceEffects;
+
     /// <summary>The face model on (PCBase::FUN_14166f380): the group set, the rest face of the current stance.</summary>
     public void SetFace((FaceEmotion face, EmotionGroup group) f)
     {
         var before = FaceEmotion;
         FaceEmotion = f.face;
         if (FaceEmotion == null) return;
-        FaceEmotion.EffectHost = (SpawnFaceEffect, RemoveFaceEffect);
+        faceEffects ??= new Ms2.Ui.FieldScopedEffects(SpawnFaceEffect, RemoveFaceEffect, () => Net.LiveSession.Instance?.KeptEffectScope);
+        FaceEmotion.EffectHost = faceEffects.Host;
         FaceEmotion.TakeEffects(before);    // m_arrA30 is the pc's: a new face model keeps the effects for the next play to clear
         FaceEmotion.SetBattle(InBattle, FaceMs);
         FaceEmotion.SetGroup(f.group, FaceMs);
@@ -42,7 +47,9 @@ public partial class Player
     /// skipped, as every FadeOut caller skips it, since un-kept effect lights carry handle 0 and FadeOut(0) would end them.</summary>
     static void RemoveFaceEffect(int handle)
     {
-        if (handle != 0) Net.LiveSession.Instance?.StopKeptEffect(handle);
+        if (handle == 0 || Net.LiveSession.Instance is not { } live) return;
+        if (Net.LiveSession.LiveCheck) GD.Print($"live: face effect {handle} removed ({(live.IsKeptEffect(handle) ? "it was on" : "it had ended")})");
+        live.StopKeptEffect(handle);
     }
 
     /// <summary>The trigger's Ui sub 9 on the own pc: the named face, or the rest face for an empty name.</summary>
