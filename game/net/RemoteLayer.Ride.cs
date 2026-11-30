@@ -114,7 +114,11 @@ public sealed partial class RemoteLayer
     /// An item in the slot its buffs disable adds nothing (IsItemSlotDisabled, equipment.cpp:3005); the worn part is taken
     /// again when that slot changes (the sum's equipment refresh, additionalcli_2.cpp:1111-1112).
     /// </summary>
-    float RiderAbilityRate(Remote r, int type)
+    float RiderAbilityRate(Remote r, int type) => Ms2.Ui.Items.WornEquipment.AbilityRate(AbilityTotal(r, type));
+
+    /// <summary>CEquipment::GetAbilityTotal of another player (the sum <see cref="RiderAbilityRate"/> takes over 1000): the worn
+    /// items' part, its buffs' and the hot time sum.</summary>
+    int AbilityTotal(Remote r, int type)
     {
         int slotDisable = r.Buffs?.ItemSlotDisable ?? 0;
         if (r.WornAbilities == null || r.WornSlotDisable != slotDisable)
@@ -127,7 +131,7 @@ public sealed partial class RemoteLayer
                 ?? new Dictionary<int, int>();
         }
         int worn = r.WornAbilities.TryGetValue(type, out int v) ? v : 0;
-        return Ms2.Ui.Items.WornEquipment.AbilityRate(Ms2.Ui.Items.WornEquipment.AbilityTotal(worn, type, r.Buffs, HotTimes, r.PcBangGrade > 0));
+        return Ms2.Ui.Items.WornEquipment.AbilityTotal(worn, type, r.Buffs, HotTimes, r.PcBangGrade > 0);
     }
 
     /// <summary>The game rule's special ability hot times (CGameRule::FUN_1404774a0); null adds none.</summary>

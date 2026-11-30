@@ -663,16 +663,32 @@ public sealed partial class RemoteLayer : Node3D
     }
 
     /// <summary>
+    /// AdditionalCliList::GetSuperArmor @0x140970b30 (additionalcli_2.cpp:599-612) of another PC: in StateSkill (0x10) the larger
+    /// of its cast record's skill armor (CSkillRecord::GetSuperArmor, skillrecord.cpp:410-415: the row's stateAttr armor that
+    /// counts in the field) and its buffs' (<see cref="Ms2.Ui.Skills.AdditionalBuffList.SuperArmor"/>); the buffs' alone in
+    /// any other state, a riding PC's included (its skill state is the ridee's).
+    /// </summary>
+    uint SuperArmorOf(Remote r, bool mapType9)
+    {
+        uint cast = 0;
+        if (r.Pc.ClientStateId == RemotePcStates.StateSkill && r.Pc.States.SkillId != 0)
+            cast = Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Skills.Skills
+                .GetSkillData((uint)r.Pc.States.SkillId)?.CastSuperArmor(mapType9) ?? 0;
+        return Ms2.Ui.Skills.HitReaction.SuperArmor(r.Pc.ClientStateId, cast, r.Buffs.SuperArmor(mapType9));
+    }
+
+    /// <summary>
     /// OnSkillDamage mode 1 (FUN_14171cdf0, scenestategame.cpp:5607) for the records on the other PCs shown here: PC::vfunc_33
     /// (@0x141652080, pc.cpp:885) runs for every PC, so each record on one goes through
     /// <see cref="Ms2.Ui.Skills.HitReaction.OnSkillHit"/> on its body as LiveSession's does on the own PC (the record's
     /// position and direction, the hit facing, the owner's pose, the ground of a map type of 9 or 3), then StateHit with the
     /// data (vfunc_59(0xd, data, 0, duration > 0), pc.cpp:943) or StateIdle (pc.cpp:946-950). The record needs the attack
     /// (CDamageRecord::Init); the hits' count and HasDamage do not gate it.
-    /// STILL-OPEN: the PC's buffs' super armor (AdditionalCliList::GetSuperArmor), its invincible buff and its equipment's
-    /// push resistance (CEquipment::FUN_1411e0f90, ability 0x27) are not known for another PC and count as none; the
-    /// magic service's delivery time (FUN_14146b440) is taken as at once; the record's invoke effects, colour boost and
-    /// hit sound (pc.cpp:891-893, :951-955) are not played.
+    /// The PC's own state goes in as the client's does for every PC: its super armor (<see cref="SuperArmorOf"/>), its
+    /// invincible time (PC::FUN_140976c10, m_n1058: <see cref="RemoteInvincible"/>) and its equipment's push resistance
+    /// (CEquipment::FUN_1411e0f90, equipment.cpp:705-718: the special ability 0x27 total of its worn items, buffs and hot times).
+    /// STILL-OPEN: the magic service's delivery time (FUN_14146b440) is taken as at once; the record's invoke effects, colour
+    /// boost and hit sound (pc.cpp:891-893, :951-955) are not played.
     /// </summary>
     void ReactToHits(SkillDamage d)
     {
@@ -692,7 +708,7 @@ public sealed partial class RemoteLayer : Node3D
             foreach (var h in t.Hits) total += h.Damage;
             int mapType = HitMapType();
             bool ground = mapType is 9 or 3;
-            uint armor = Ms2.Ui.Skills.HitReaction.SuperArmor(r.Pc.ClientStateId, 0, 0);
+            uint armor = SuperArmorOf(r, mapType == 9);
             var recordDir = arrowRecord ? d.DirectionShort.ToVector3() : System.Numerics.Vector3.Zero;
             (System.Numerics.Vector3, System.Numerics.Vector3)? attacker = null;
             if (PoseOf(d.OwnerId) is { } pose)
@@ -701,7 +717,7 @@ public sealed partial class RemoteLayer : Node3D
                 attacker = (pose.Pos, forward);
             }
             remoteHitData.Clear();
-            var change = Ms2.Ui.Skills.HitReaction.OnSkillHit(r.Pc, attack, total, armor, false, ground, 0,
+            var change = Ms2.Ui.Skills.HitReaction.OnSkillHit(r.Pc, attack, total, armor, r.Invincible.Blink.Active, ground, AbilityTotal(r, 0x27),
                 d.Position.ToVector3(), recordDir, d.DirectionShort.Z, attacker, remoteHitData);
             if (change == Ms2.Ui.Skills.HitReaction.Change.Hit) r.Pc.EnterHit(remoteHitData, remoteHitData.Duration > 0f);
             else if (change == Ms2.Ui.Skills.HitReaction.Change.Idle) r.Pc.ReactIdle();
