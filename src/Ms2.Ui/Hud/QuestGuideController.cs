@@ -292,8 +292,23 @@ public sealed class QuestGuideController : UiController
             return false;
         }
         if (!Loaded) return true;
+        DropListed(id);
         Host.Invoke("addEntity", QuestEntity(r));
         return true;
+    }
+
+    /// <summary>
+    /// The movie's createEntity takes an entity of the same id off before it adds one (hasEntity, removeEntity), but hasEntity
+    /// only reads the page list: the traced row in the top container is not found, so a quest listed twice (a recommended
+    /// row replaced by the accepted quest, or an add after a tick that already put the traced row up) drew both rows. Take
+    /// the traced row and the listed row of the id off here, before the add. A recommended row of the same id is the row
+    /// being replaced, so the recommendation is no longer listed.
+    /// </summary>
+    void DropListed(int id)
+    {
+        Host.Invoke("removeEntity", (uint)id);
+        if (Rt.ToBoolean(Host.Invoke("hasEntity", (uint)id))) Host.Invoke("removeEntity", (uint)id);
+        if (id == recommendQuest) recommendQuest = 0;
     }
 
     /// <summary>CanAdd (@0x141aacd70): the movie's canAdd; false without the movie.</summary>
