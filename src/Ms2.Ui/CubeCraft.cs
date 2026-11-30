@@ -58,6 +58,9 @@ public sealed class CubeCraftState
         /// <summary>m_bVisible (true in the ctor, cubecraft_2.cpp:286): whether the guide is shown (CreateGuide hands it to
         /// the guide, :461).</summary>
         public bool GuideVisible { get; private set; } = true;
+        /// <summary>m_nHud (1 in the ctor, cubecraft_2.cpp:290): 0 while the pc is in state 0x10, which hid the guides
+        /// (Update, :1540-1551).</summary>
+        public bool HudShown { get; internal set; } = true;
         /// <summary>RebuildGuides' second guide (@0x1410a9cc0, cubecraft_2.cpp:523-531): in cube mode 2 (a lifted object
         /// carried) with craft mode 0 or 2, FUN_1410a9630 (:467-520) makes m_spGuide2 from the craft's item, for any owner
         /// (no local test): the item's install model at half scale on the owner's Extra_Point01 node. True when that branch
@@ -373,10 +376,12 @@ public sealed class CubeCraftState
     /// cell in front of the pc, for a held lift moved to the first free cell of its column (<see cref="FreeCell"/>); when
     /// that cell is not the craft's, the craft takes it and FUN_1410aa6f0 sets the guide's yaw again (:1579). No
     /// allocation.
-    /// In cube mode 1 the cell is the construction guide's (:1557-1561, <see cref="GuideCell"/>), nothing without the guide.
+    /// The guide is hidden in state 0x10 and shown again on leaving it or on a cell change (:1540-1551, FUN_1410aa6f0
+    /// :883-890); its slide to the new cell is <see cref="CubeGuide.Slide"/> (the drawn guide's). In cube mode 1 the cell is
+    /// the construction guide's (:1557-1561, <see cref="GuideCell"/>), nothing without the guide.
     /// Before the move the craft's current cell is checked again (FUN_1410ae380 on m_ptCell, :1568-1573) and a changed
     /// m_nCheck makes the guide again (CreateGuide, the other look).
-    /// STILL-OPEN: the slide, the sound and the rotate tween (visual).
+    /// STILL-OPEN: the sound and the rotate tween (visual).
     /// </summary>
     public void Update()
     {
@@ -384,7 +389,18 @@ public sealed class CubeCraftState
         var c = Current;
         var o = Owner;
         if (c == null || !c.HasGuide || o == null || !o.IsLocal) return;
-        if (o.StateId == 0x10) return;
+        if (o.StateId == 0x10)
+        {
+            // :1540-1546: the guides go hidden and m_nHud 0 (the carried model's own hide is the host's, below)
+            c.SetGuideVisible(false);
+            c.HudShown = false;
+            return;
+        }
+        if (!c.HudShown)
+        {
+            c.SetGuideVisible(true);                    // :1547-1551
+            c.HudShown = true;
+        }
         Vector3 down;
         if (CubeMode == 1)
         {
@@ -401,8 +417,9 @@ public sealed class CubeCraftState
         CheckCell(c);
         if (oldCheck != c.Check) CreateGuide(c);
         if (down == c.Cell) return;
-        c.Cell = down;
+        c.Cell = down;                                  // the drawn guide slides there (m_ptLast, m_tSlide.Start(200), :1576-1580: CubeGuide.Slide)
         c.GuideYaw = GuideYawOf(o.TargetYaw);
+        c.SetGuideVisible(true);                        // FUN_1410aa6f0 (:883-890) shows the guide on the new cell
     }
 
     /// <summary>FUN_1410aeec0 (@0x1410aeec0, cubecraft_2.cpp:1456-1480): the cell of the point one down, then the cell,
