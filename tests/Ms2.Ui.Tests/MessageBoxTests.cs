@@ -944,4 +944,61 @@ public class MessageBoxTests
         }
         finally { movie.Stop(); layers.LeaveCutScene(); }
     }
+
+    static CutSceneCinematic SkippableCinematic(MovieLayers layers)
+    {
+        var cine = new CutSceneCinematic { Layers = layers, SendTrigger = () => { } };
+        cine.ShowSkipBox = (_, answer) => MessageBoxQueue.ShowWithCallback("skip?", 1, (button, _) => { answer(button); return true; });
+        cine.Apply(new Ms2.Net.Packets.CinematicPacket.KeyMode(true));
+        cine.Apply(new Ms2.Net.Packets.CinematicPacket.SetSkip(2, "a"));
+        return cine;
+    }
+
+    /// <summary>GitHub issue #65, the cinematic's side: the cinematic's skip box (UICutSceneCinematic::RequestSkip @0x141908fc0) is asked
+    /// in the cut scene sub scene, which hides the box's own layer (25). It is drawn in the cut scene layer while it is up and goes back
+    /// to its own layer once it is answered, whichever button answers.</summary>
+    [Test]
+    [GameData]
+    public void TheCinematicsSkipBoxIsDrawnInTheCutSceneSubScene()
+    {
+        var (h, c) = Load();
+        var layers = new MovieLayers();
+        var cine = SkippableCinematic(layers);
+        int skipped = 0;
+        cine.Skipped += () => skipped++;
+        Assert.That(layers.InCutScene && !layers.IsVisible(c.LoadLayer), Is.True, "the sub scene hides the box's own layer");
+        cine.RequestSkip();
+        h.Player.Tick();
+        Assert.That(c.IsIdle, Is.False, "the skip box is up");
+        Assert.That(layers.IsVisible(c.DrawLayer), Is.True, "and drawn in the sub scene");
+        Click(h, "m_button1");
+        Assert.That((c.DrawLayer, skipped), Is.EqualTo((c.LoadLayer, 0)), "the answer puts the box layer back, a no skips nothing");
+        cine.RequestSkip();
+        h.Player.Tick();
+        Assert.That(layers.IsVisible(c.DrawLayer), Is.True, "asked again, drawn again");
+        Click(h, "m_button0");
+        Assert.That((c.DrawLayer, skipped), Is.EqualTo((c.LoadLayer, 1)), "a yes skips");
+    }
+
+    /// <summary>The sub scene's end (the key mode off, the field's unload) while the skip box is still up puts the box layer back
+    /// too, and a cut scene movie's stop in the same sub scene does not take the cinematic's hold away.</summary>
+    [Test]
+    [GameData]
+    public void TheCinematicsSkipBoxLayerIsKeptByTheMovieAndGivenBackWithTheSubScene()
+    {
+        var (h, c) = Load();
+        var layers = new MovieLayers();
+        var cine = SkippableCinematic(layers);
+        var movie = new CutSceneMovie(_ => { }) { Layers = layers };
+        try
+        {
+            cine.RequestSkip();
+            movie.Start("common/Common_Opening.usm", 1);
+            movie.Stop();
+            Assert.That(c.DrawLayer, Is.Not.EqualTo(c.LoadLayer), "the movie's stop leaves the cinematic's skip box where it is");
+            cine.Apply(new Ms2.Net.Packets.CinematicPacket.KeyMode(false));
+            Assert.That(c.DrawLayer, Is.EqualTo(c.LoadLayer), "the sub scene's end puts it back");
+        }
+        finally { movie.Stop(); layers.LeaveCutScene(); }
+    }
 }
