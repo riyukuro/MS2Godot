@@ -649,7 +649,7 @@ public sealed partial class NpcTalk : Node
             if (npc != null) Sound(npc.Row.SoundEnd, npc.Position);
         };
         side.PlayVoice += v => { if (TalkNpcNow() is { } npc) Sound(v, npc.Position); };
-        side.PlaySystemSound += key => FieldAudio.Instance?.PlayUi(key);
+        side.PlaySystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound, through the UI sound player (and the live check's request log)
         side.CloseComplete += () => CallDeferred(nameof(Teardown));
         layer = new CanvasLayer { Layer = 20, Name = "TalkCinematic" };
         AddChild(layer);
