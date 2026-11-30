@@ -29,7 +29,7 @@ public class HomeInfoDialogTests
         tables ??= new GameTables(packs, "en");
     }
 
-    sealed class Env : IHomeInfoHost
+    internal sealed class Env : IHomeInfoHost
     {
         public bool HasLocalPlayer { get; set; } = true;
         public bool InHomeField { get; set; } = true;

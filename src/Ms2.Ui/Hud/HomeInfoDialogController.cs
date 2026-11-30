@@ -317,9 +317,14 @@ public class HomeInfoDialogController : UiController
     public void UpdateNoticeText()
     {
         if (ClosedNow) return;
-        if (PanelChild("m_notice") is not { } t) return;
+        if (PanelChild("m_notice") is { } t) Host.Set(t, "text", NoticeText());
+    }
+
+    /// <summary>FUN_1412c7090 (@0x1412c7090): the home's message, or common 0x574 when it has none (also the edit dialog's notice).</summary>
+    public string NoticeText()
+    {
         var msg = host.CubeMap?.Message ?? "";
-        Host.Set(t, "text", msg.Length != 0 ? msg : Common(0x574));
+        return msg.Length != 0 ? msg : Common(0x574);
     }
 
     /// <summary>UpdateRecommendButton (@0x1412c5da0): m_recommend is enabled until the own vote of the day.</summary>
