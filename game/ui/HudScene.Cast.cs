@@ -152,10 +152,18 @@ public partial class HudScene
     /// <summary>
     /// A clicked quick slot (SkillSlot::vfunc_13): its key, which WorldService::FUN_141bc9fd0 (worldservice_1.cpp:724) queues as
     /// pressed, goes the key's way (<see cref="CastKey"/>); a slot without a key gives FUN_14092f4e0's skill
-    /// (<see cref="QuickSlotEdit.UseSkill"/>) to the cast request. STILL-OPEN: the queue itself (the press is read on the next
-    /// world tick there, at once here).
+    /// (<see cref="QuickSlotEdit.UseSkill"/>) to the cast request. The queued key is injected as a press
+    /// (WorldService::FUN_141bcd960, worldservice_1.cpp:5736-5740) and read like a typed one through Unk_PCMove::WasKeyPressed,
+    /// so a stunned pc's click on a keyed slot casts nothing (FUN_141683ef0, unit_141682f80.cpp:509-511,
+    /// <see cref="Ms2.Ui.InputBlock.OwnStunned"/>).
+    /// STILL-OPEN: the queue itself (the press is read on the next world tick there, at once here); the gate's other terms
+    /// (<see cref="Ms2.Ui.InputBlock.OwnKeysBlocked"/>) at that tick, after the click has moved the focus.
     /// </summary>
-    void ClickedSlotKey(int dik) => CastKey(dik);
+    void ClickedSlotKey(int dik)
+    {
+        if (Ms2.Ui.InputBlock.OwnStunned()) return;
+        CastKey(dik);
+    }
 
     /// <summary>
     /// Unk_Inventory::FUN_140a635f0 (inventory.cpp:1379), a double-clicked bag item without a function: a type 2, skill or ride
