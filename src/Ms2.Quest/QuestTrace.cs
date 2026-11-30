@@ -105,12 +105,14 @@ public static class QuestTrace
         };
     }
 
-    /// <summary>FUN_140c9b0a0 -> FUN_140a0b080(player, target, +Z): the look-at Euler angles of (player - target) are pure yaw,
-    /// atan2(-dy, dx) in degrees, plus 90.</summary>
+    /// <summary>FUN_140c9b0a0 -> FUN_140a0b080(player, target, +Z): the look-at matrix of (player - target) is turned into Euler
+    /// angles by efd::Matrix3::ToEulerAnglesXYZ (exe 0x142085840), whose z is atan2(m01, m00) with the matrix built from columns
+    /// (forward, side = forward x up, up) (exe 0x142083420). For a level vector m00 = dx and m01 = dy, so the yaw is
+    /// atan2(dy, dx) in degrees, plus 90 (constant 0x142dbff9c). The textbook form of that function negates dy; the exe does not.</summary>
     public static double BeamYaw((double x, double y, double z) player, (double x, double y, double z) target)
     {
         double fx = player.x - target.x, fy = player.y - target.y;
-        return Math.Atan2(-fy, fx) * 180.0 / Math.PI + 90.0;
+        return Math.Atan2(fy, fx) * 180.0 / Math.PI + 90.0;
     }
 
     public static double Distance((double x, double y, double z) a, (double x, double y, double z) b)

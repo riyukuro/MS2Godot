@@ -162,10 +162,11 @@ public class QuestTests
     [Test]
     public void BeamYawFacesAwayFromTheTargetPlus90()
     {
-        // target straight ahead on +X: player - target = (-d, 0) -> atan2(-0, -d) = 180, +90
+        // target straight ahead on +X: player - target = (-d, 0) -> atan2(0, -d) = 180, +90; the exe's Euler z is atan2(dy, dx)
         static double Wrap(double a) => ((a % 360) + 360) % 360;
         Assert.That(Wrap(QuestTrace.BeamYaw((0, 0, 0), (500, 0, 0))), Is.EqualTo(270).Within(1e-9));
-        Assert.That(Wrap(QuestTrace.BeamYaw((0, 0, 0), (0, 500, 0))), Is.EqualTo(180).Within(1e-9));
+        Assert.That(Wrap(QuestTrace.BeamYaw((0, 0, 0), (0, 500, 0))), Is.EqualTo(0).Within(1e-9));
+        Assert.That(Wrap(QuestTrace.BeamYaw((0, 0, 0), (0, -500, 0))), Is.EqualTo(180).Within(1e-9));
         Assert.That(Wrap(QuestTrace.BeamYaw((0, 0, 0), (-500, 0, 0))), Is.EqualTo(90).Within(1e-9));
     }
 
