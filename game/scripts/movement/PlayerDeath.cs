@@ -42,6 +42,7 @@ public partial class Player
     public void EnterDead(bool reviveInPlace, int reviveAnim)
     {
         if (State == MoveState.Dead) return;
+        if (RideeRefuses(0xc)) return;  // riding: MyPC::vfunc_137's vfunc_59(0xc) goes to the ridee, which has no StateDead
         CancelSkillSequence();          // vfunc_59 leaves StateSkill (State::vfunc_5)
         StopInteractAnim();
         deadSequence = reviveInPlace ? Anims?.NameAt(Act.ModePvpDead, reviveAnim) : Anims?.Name(Act.Dead, WeaponPrefix);
@@ -59,6 +60,7 @@ public partial class Player
     /// </summary>
     public void EnterRevival()
     {
+        if (RideeRefuses(0x18)) return;   // riding: the ridee has no StateRevival (pcbase.cpp:1107-1110, ridee.cpp:365-374)
         deadSequence = null;
         SetBodyShown(true);
         FieldShadows.SetShadowEnabled(this, true);   // StateDead::vfunc_5

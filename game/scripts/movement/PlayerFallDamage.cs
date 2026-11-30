@@ -21,7 +21,7 @@ public partial class Player
     public void EnterFallDamage()
     {
         if (DeadFlag) return;          // IsDead, and PC::vfunc_124's dead check (pc.cpp:1199); its HP-0 refusal is open, above
-        if (Mount != null) return;
+        if (RideeRefuses(0x1f)) return;   // riding: the ridee does not register StateFallDamage (pcbase.cpp:1107-1110)
         if (StateKept(MoveState.FallDamage, false)) return;
         CancelSkillSequence();
         StopInteractAnim();

@@ -62,6 +62,8 @@ public sealed class Mount
     }
     KfmFile kfm;
     string folder, kfmEntry, archive = NpcArchive;
+    /// <summary>The mount's kfm entry in its archive (null for a bare mount with no model).</summary>
+    public string KfmEntry => kfmEntry;
 
     /// <summary>
     /// The archives a model asset is looked up in by its file name, in this order. The client's asset locator resolves the
@@ -395,8 +397,25 @@ public partial class Player
     public Mount Mount { get; private set; }
     /// <summary>The mount's GetCurStateId and its sub (FUN_14166cc80): the one body runs the mount's states, so the own
     /// state ids, as a passenger's StateHold reads them; StateSkill (0x10) while the own cast plays, which riding runs on the
-    /// mount (PCBase::vfunc_59, pcbase.cpp:1107-1110).</summary>
-    public (int State, int Sub) RideeStateIds => skillSequence != null ? (ClientStateId, SkillSubState) : (StateId(State), SubOf(State));
+    /// mount (PCBase::vfunc_59, pcbase.cpp:1107-1110). The mount's manager holds only the ids Ridee registers
+    /// (ridee.cpp:365-374, <see cref="Ms2.Net.Replay.RideeState"/>): a body state outside them reports the last one it held.</summary>
+    public (int State, int Sub) RideeStateIds
+    {
+        get
+        {
+            (int, int) ids = skillSequence != null ? (ClientStateId, SkillSubState) : (StateId(State), SubOf(State));
+            if (Ms2.Net.Replay.RideeState.Takes(ids.Item1)) rideeHeld = ids;
+            return rideeHeld;
+        }
+    }
+    (int, int) rideeHeld = (1, 1);
+
+    /// <summary>
+    /// PCBase::vfunc_59 (pcbase.cpp:1107-1110) of a riding pc hands <paramref name="state"/> to the ridee, whose ChangeState
+    /// returns on an id Ridee does not register (ridee.cpp:365-374, statemanager.cpp:295): the mount, the one body here,
+    /// stays in its state and the rider in StateRide. Every route that gives the own pc a state asks this first.
+    /// </summary>
+    public bool RideeRefuses(int state) => Mount != null && !Ms2.Net.Replay.RideeState.Takes(state);
     AnimatableBody3D rideBox;
 
     // MyPC's own controller while the mount's runs: the game tick makes the mount's records instead (scenestategame.cpp:1362-1368,

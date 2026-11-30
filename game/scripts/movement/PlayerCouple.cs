@@ -60,7 +60,7 @@ public partial class Player
     /// </summary>
     public void EnterCouple(CoupleEmotionStart data, int sub, SkillData row, int partnerGender, CoupleEmotionTable table, int ownObjectId)
     {
-        if (DeadFlag || Mount != null || data == null) return;
+        if (DeadFlag || RideeRefuses(0x3a) || data == null) return;   // riding: the ridee has no 0x3a (pcbase.cpp:1107-1110)
         CancelSkillSequence();
         StopInteractAnim();
         Enter(MoveState.CoupleEmotion);

@@ -42,6 +42,7 @@ public partial class Player
     public void HoldOn(int targetId, string node)
     {
         if (DeadFlag) return;                               // PC::vfunc_124 (pc.cpp:1199): only Dead / Revival
+        if (RideeRefuses(0x20)) return;                     // riding: the ridee has no StateHold (pcbase.cpp:1107-1110)
         holdTargetId = targetId;
         holdNode = node ?? "";
         Enter(MoveState.Hold);

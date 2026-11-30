@@ -50,7 +50,7 @@ public partial class Player
     /// </summary>
     public void EnterEmotion(SkillData row)
     {
-        if (DeadFlag || Mount != null || row == null) return;
+        if (DeadFlag || RideeRefuses(0xb) || row == null) return;   // riding: the ridee has no 0xb (pcbase.cpp:1107-1110)
         CancelSkillSequence();
         StopInteractAnim();
         Enter(MoveState.Emotion);

@@ -72,6 +72,7 @@ public partial class Player : IHitBody, IPushBody
     public void EnterHit(StateHitData data, bool force)
     {
         if (DeadFlag) return;   // PC::vfunc_124 (pc.cpp:1199); its HP-0 refusal (pc.cpp:1201) is open, as the Player holds no HP
+        if (RideeRefuses(0xd)) return;   // riding: the ridee does not register StateHit (pcbase.cpp:1107-1110, ridee.cpp:365-374)
         if (StateKept(MoveState.Hit, force)) return;
         CancelSkillSequence();
         StopInteractAnim();
