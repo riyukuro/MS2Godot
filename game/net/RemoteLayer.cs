@@ -289,6 +289,8 @@ public sealed partial class RemoteLayer : Node3D
     public (int NpcId, long Hp, long MaxHp)? NpcHp(int objectId) => npcs.HpOf(objectId);
     /// <summary>An npc's state, sequence, StateStun sub and place by object id (<see cref="NpcLayer.StunViewOf"/>).</summary>
     public (byte State, string Playing, int Sub, Godot.Vector3 At)? NpcStunView(int objectId) => npcs.StunViewOf(objectId);
+    /// <summary>The stun the npc's buff list kept at its last update (AdditionalCliList::IsStunned); false without a list.</summary>
+    public bool NpcBuffStunned(int objectId) => npcBuffs.TryGetValue(objectId, out var b) && b.IsStunned;
     /// <summary>The npcs' StateStun entries and the sync block sequences and states a stunned npc did not take.</summary>
     public (int Entries, int Plays, int States) NpcStunCounts => (npcs.StunEntries, npcs.StunBlockedPlays, npcs.StunBlockedStates);
 

@@ -2408,6 +2408,7 @@ public partial class LiveSession
                 {
                     var at = v0.At; ulong f0 = Engine.GetProcessFrames(); bool shot = false;
                     string lastSeq = null; byte lastState = 0; ulong leftAt = 0;
+                    ulong latchClearAt = 0;   // the frame its list let go of the stun; the state leaves the next one (PCBase::vfunc_53's order)
                     await until(() =>
                     {
                         if (live.NpcStunView(target.ObjectId) is not { } v) return true;
@@ -2426,6 +2427,14 @@ public partial class LiveSession
                             hud.SubmitChatLine("/debug packet " + live.OwnBuffBytes(1, rawKey, 0, 0, 0, target.ObjectId));
                             GD.Print($"live: combat {step}: frame {f}: the raw stun buff removed");
                         }
+                        if (latchClearAt == 0 && f > 0 && !live.NpcBuffStunned(target.ObjectId))
+                        {
+                            latchClearAt = f;
+                            GD.Print($"live: combat {step}: frame {f}: npc {target.ObjectId}'s list let go of the stun, state 0x{v.State:x}");
+                        }
+                        if (v.State != 0x12 && !left && latchClearAt != 0)
+                            GD.Print($"live: combat {step}: stun end: list let go at frame {latchClearAt}, StateStun left at frame {f} " +
+                                $"({f - latchClearAt} frame(s) later)");
                         if (v.State == 0x12)
                         {
                             stunFrames++;
@@ -2479,11 +2488,26 @@ public partial class LiveSession
                 hud.DriveEnd();
                 var shift = live.OwnPlayer.GlobalPosition - at; shift.Y = 0;
                 hud.SubmitChatLine("/debug packet " + live.OwnBuffBytes(1, key, 0, 0, 0));
-                await until(() => { Watch(); return live.Me.State != 0x12; }, 60 * 8);
+                ulong r0 = Engine.GetProcessFrames(), latchClearAt = 0, leftAt = 0;
+                await until(() =>
+                {
+                    Watch();
+                    ulong f = Engine.GetProcessFrames() - r0;
+                    if (latchClearAt == 0 && !(live.OwnBuffList?.IsStunned ?? false)) latchClearAt = f;
+                    if (live.Me.State != 0x12) leftAt = f;
+                    return live.Me.State != 0x12;
+                }, 60 * 8);
+                GD.Print($"live: combat buffstun {id}: stun end: list let go at frame {latchClearAt}, StateStun left at frame {leftAt} " +
+                    $"({(long)leftAt - (long)latchClearAt} frame(s) later)");
                 GD.Print($"live: combat buffstun {id} level {lv}: sent {sent}, entered {entered}, held {held}, moved {shift.Length():0.##}, state now {live.Me.State}, asked [{string.Join(", ", asked)}], body [{string.Join(", ", shown)}]");
-                Check($"a stun effect {id} holds the own pc in StateStun, lying and standing up as the client",
-                    entered && held && shift.Length() < 0.05f && live.Me.State != 0x12 && asked.Count >= 2
-                    && asked.All(n => shown.Contains(n.ToLowerInvariant())) && asked[^1].StartsWith("Stnd_Up_", StringComparison.Ordinal));
+                bool lies = asked.Count > 0 && asked[0].StartsWith("Down_", StringComparison.Ordinal);
+                if (lies)
+                    Check($"a stun effect {id} holds the own pc in StateStun, lying and standing up as the client",
+                        entered && held && shift.Length() < 0.05f && live.Me.State != 0x12 && asked.Count >= 2
+                        && asked.All(n => shown.Contains(n.ToLowerInvariant())) && asked[^1].StartsWith("Stnd_Up_", StringComparison.Ordinal));
+                else      // a plain stun (Stun_A) leaves in the state frame after the list lets go of it
+                    Check($"a stun effect {id} holds the own pc in StateStun and leaves it the frame after its list lets go",
+                        entered && held && shift.Length() < 0.05f && live.Me.State != 0x12 && leftAt == latchClearAt + 1);
                 Check($"the stun buff's StateStun plays the Stun face once ({live.OwnStateFaces - faces0} play(s), last {live.LastOwnStateFace}, played {live.LastOwnStateFacePlayed})",
                     live.OwnStateFaces == faces0 + 1 && live.LastOwnStateFace == Ms2.Net.Replay.StunState.Face);
                 await frames(30);

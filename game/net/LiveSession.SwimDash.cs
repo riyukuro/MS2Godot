@@ -153,6 +153,8 @@ public partial class LiveSession
 
     /// <summary>A live check's view of an npc's StateStun (<see cref="RemoteLayer.NpcStunView"/>); null when it is not here.</summary>
     internal (byte State, string Playing, int Sub, Godot.Vector3 At)? NpcStunView(int objectId) => remote?.NpcStunView(objectId);
+    /// <summary>A live check's view of the stun an npc's buff list keeps (<see cref="RemoteLayer.NpcBuffStunned"/>).</summary>
+    internal bool NpcBuffStunned(int objectId) => remote?.NpcBuffStunned(objectId) ?? false;
     internal (int Entries, int Plays, int States) NpcStunCounts => remote?.NpcStunCounts ?? default;
 
     /// <summary>
