@@ -1,3 +1,4 @@
+using Ms2.Net.Packets;
 using System.Xml.Linq;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
@@ -395,7 +396,8 @@ public class WorldMapTests
     {
         public WorldMapController C;
         public readonly List<MessageBoxData> Boxes = new();
-        public readonly List<int> Started = new(), RodeOff = new();
+        public readonly List<int> Started = new(), Notices = new();
+        public readonly List<Ms2.Net.Wire.IOutPacket> Sent = new();
         public uint Near, Far, Island;      // Near: two portals from Tria; Far: no route
         public long Mesos = 100000;
     }
@@ -417,7 +419,9 @@ public class WorldMapTests
         c.StationNear = () => true;
         c.Mesos = () => rig.Mesos;
         c.StartTaxiCall = rig.Started.Add;
-        c.RideOffForTaxi = rig.RodeOff.Add;
+        c.RideeData = () => (true, 0, false);
+        c.SendPacket = rig.Sent.Add;
+        c.SystemNotice = rig.Notices.Add;
         MessageBoxData.CommonByKey = new Ms2.Formats.World.GameStrings(packs, "en").Common();
         c.SetTaxiMode(1);
         return rig;
@@ -470,7 +474,7 @@ public class WorldMapTests
         {
             Assert.That(c.OnMessageBox(null, 0, "onTaxi"), Is.True);
             Assert.That(r.Started, Is.Empty);
-            Assert.That(r.RodeOff, Is.Empty);
+            Assert.That(r.Sent, Is.Empty);
             Assert.That(c.TaxiMode, Is.EqualTo(1), "a refusal leaves the dialog open");
             if (notice < 0) Assert.That(r.Boxes, Is.Empty);
             else Assert.That(r.Boxes.Select(b => b.Msg), Is.EqualTo(new[] { MessageBoxData.Common(notice) }));
@@ -494,17 +498,60 @@ public class WorldMapTests
         Assert.That(r.Started, Is.EqualTo(new[] { (int)r.Near }), "exactly the fare in mesos is enough");
     }
 
+    static string Hex(Ms2.Net.Wire.IOutPacket p) { var w = new Maple2.PacketLib.Tools.ByteWriter(); p.Write(w); return Convert.ToHexString(w.Buffer.AsSpan(0, w.Length)); }
+
     [Test]
-    public void ARiderRidesOffInsteadOfCallingAndANoAnswerDoesNothing()
+    public void ARiderSendsTheRideOffFirstAndTheCallStartsWithTheAnswer()
     {
         var r = Rig(out _);
         r.C.OnCallback("OnTaxi", TaxiArgs(r.Near));
         Assert.That(r.C.OnMessageBox(null, 1, "onTaxi"), Is.False);
+        Assert.That(r.Sent, Is.Empty);
         Assert.That(r.Started, Is.Empty);
         r.C.PlayerRiding = () => true;
         Assert.That(r.C.OnMessageBox(null, 0, "onTaxi"), Is.True);
-        Assert.That(r.RodeOff, Is.EqualTo(new[] { (int)r.Near }));
+        Assert.That(r.Sent, Is.EqualTo(new[] { new RideOffTaxiRequest((int)r.Near) }), "RequestRide mode 1 with RideOffActionTaxi, the field in it");
+        Assert.That(Hex(r.Sent[0]), Is.EqualTo("010300" + BitConverter.GetBytes((int)r.Near).Aggregate("", (a, b) => a + b.ToString("X2"))));
+        Assert.That(r.Started, Is.Empty, "no call before the dismount is answered");
+        Assert.That(r.C.TaxiMode, Is.Zero, "the dialog closed before the request");
+        // the server's answer: the ride off with the same action (MyPC::vfunc_121 case 3)
+        Assert.That(r.C.AfterRideOff(new RideOffTaxi(0, (int)r.Near)), Is.True);
+        Assert.That(r.Started, Is.EqualTo(new[] { (int)r.Near }));
+    }
+
+    [Test]
+    public void OnlyATaxiRideOffWithAFieldStartsTheCall()
+    {
+        var r = Rig(out _);
+        Assert.That(r.C.AfterRideOff(new RideOffAction(0, 0)), Is.False, "a plain ride off");
+        Assert.That(r.C.AfterRideOff(new RideOffCashCall(0, 5, 1, 0)), Is.False, "another action");
+        Assert.That(r.C.AfterRideOff(new RideOffTaxi(0, 0)), Is.False, "m_n28 == 0 (mypc.cpp:3417)");
+        Assert.That(r.C.AfterRideOff(null), Is.False);
         Assert.That(r.Started, Is.Empty);
+    }
+
+    [Test]
+    public void ABattleOrObjectMountRefusesTheRideOffAndNothingGoesOut()
+    {
+        foreach (int type in new[] { RideOff.TypeBattle, RideOff.TypeObject })
+        {
+            var r = Rig(out _);
+            r.C.PlayerRiding = () => true;
+            r.C.RideeData = () => (true, type, false);
+            r.C.OnCallback("OnTaxi", TaxiArgs(r.Near));
+            Assert.That(r.C.OnMessageBox(null, 0, "onTaxi"), Is.True);
+            Assert.That(r.Sent, Is.Empty, $"type {type}");
+            Assert.That(r.Notices, Is.EqualTo(new[] { RideOff.CantRideNoticeId }), "s_action_cant_ride (mypc.cpp:3576)");
+            Assert.That(r.Started, Is.Empty);
+        }
+        var d = Rig(out _);
+        d.C.PlayerRiding = () => true;
+        d.C.RideeData = () => (false, 0, false);
+        d.C.OnCallback("OnTaxi", TaxiArgs(d.Near));
+        d.C.OnMessageBox(null, 0, "onTaxi");
+        Assert.That(d.Sent, Is.Empty, "no ridee data: SendRequestRideMode1 returns without a send");
+        Assert.That(d.Notices, Is.Empty);
+        Assert.That(d.Started, Is.Empty);
     }
 
     [Test]

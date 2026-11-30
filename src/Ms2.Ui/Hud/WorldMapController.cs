@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ms2.Avm2;
+using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Ui.WorldMap;
 
@@ -547,8 +548,38 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     public Func<long> Mesos = () => 0;
     /// <summary>IsRiding.</summary>
     public Func<bool> PlayerRiding = () => false;
-    /// <summary>RideOffActionTaxi(0) with m_n28 = field, SendRequestRideMode1. STILL-OPEN: no port; null does nothing.</summary>
-    public Action<int> RideOffForTaxi;
+    /// <summary>The own pc's ridee: its data (null = none, SendRequestRideMode1 returns with no send), its basic type and enableRideOffUI.</summary>
+    public Func<(bool HasData, int Type, bool EnableRideOffUI)> RideeData = () => (false, 0, false);
+    /// <summary>The outbound packet queue (the live session's Send); null sends nothing.</summary>
+    public Action<Ms2.Net.Wire.IOutPacket> SendPacket;
+    /// <summary>FUN_141275260(id, 1, 0), the system notice SendRequestRideMode1 shows when a battle or object mount refuses.</summary>
+    public Action<int> SystemNotice;
+
+    /// <summary>
+    /// TakeTaxi's rider branch (uiworldmapdialog.cpp:1401-1405): RideOffActionTaxi(0) with m_n28 = the field through
+    /// SendRequestRideMode1 (mypc.cpp:3566, <see cref="RideOff.Request"/>): a battle or object mount refuses with the s_action_cant_ride
+    /// notice (0x655) and nothing is sent; with no ridee data nothing is sent. The call does not start here: it starts when the
+    /// answer's ride off arrives (<see cref="AfterRideOff"/>), so a ride off the server does not answer starts nothing.
+    /// </summary>
+    void RideOffForTaxi(int fieldId)
+    {
+        var ride = RideeData();
+        if (RideOff.Request(true, ride.HasData, ride.Type, ride.EnableRideOffUI, 0, false, new RideOffTaxiRequest(fieldId),
+                p => SendPacket?.Invoke(p)) == RideOff.Outcome.CantRide)
+            SystemNotice?.Invoke(RideOff.CantRideNoticeId);
+    }
+
+    /// <summary>
+    /// MyPC::vfunc_121's case 3 (mypc.cpp:3414-3419): a ride off answered with a RideOffActionTaxi whose m_n28 is not 0 starts
+    /// StateTaxiCall with that field (vfunc_59(0x25, StateTaxiCallData), no station turn and no FUN_141527160 test: those are the
+    /// on-foot branch of TakeTaxi). False for any other action.
+    /// </summary>
+    public bool AfterRideOff(RideOffAction action)
+    {
+        if (action is not RideOffTaxi { TaxiId: not 0 } t) return false;
+        StartTaxiCall?.Invoke(t.TaxiId);
+        return true;
+    }
     /// <summary>Turn toward the station (yaw + 180), then vfunc_59(0x25, StateTaxiCallData(field)).</summary>
     public Action<int> StartTaxiCall;
     const int StateTaxiCall = 0x25, StateCashCall = CashCall.StateId;
@@ -609,7 +640,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         long fare = Taxi.GetTaxiFare(field, fieldId, (short)PlayerLevel);
         if (Mesos() - fare < 0) { Notice(0x34); return; }
         Close();                                                    // CloseDialog(0x4e42)
-        if (PlayerRiding()) { RideOffForTaxi?.Invoke(fieldId); return; }
+        if (PlayerRiding()) { RideOffForTaxi(fieldId); return; }
         if (!CanEnterState(StateTaxiCall)) return;
         StartTaxiCall?.Invoke(fieldId);
     }
