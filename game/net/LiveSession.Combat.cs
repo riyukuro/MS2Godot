@@ -161,6 +161,7 @@ public partial class LiveSession
         live.MesoChanged += (delta, kind) => mesoDelta += delta;
         await frames(240);
         int camShots = 0;
+        var walkAnchor = default(Ms2.Formats.Model.Vec3);
         foreach (var step in steps.Split(','))
         {
             GD.Print($"live: combat step {step}");
@@ -180,6 +181,28 @@ public partial class LiveSession
                 await until(() => entered > 0, 60 * 90); await frames(240);
                 live.FieldEntered -= Entered;
                 Check($"the field entry after the warp (map {live.CurrentEntry?.MapId})", entered > 0);
+                continue;
+            }
+            if (step == "anchor")      // the own pc's map point now, for walkfrom (a field whose entry point is picked at random)
+            {
+                walkAnchor = FieldPortals.ToMs2(live.OwnPlayer.GlobalPosition);
+                GD.Print($"live: combat anchor at {walkAnchor}");
+                continue;
+            }
+            if (step.StartsWith("walkfrom:"))      // walkfrom:<d>[:x y]: a run to the point d from the anchor toward the map point x y (default 0 0), at the anchor's height
+            {
+                var a = step.Split(':');
+                var toward = a.Length > 2 ? a[2].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(float.Parse).ToArray() : new float[] { 0, 0 };
+                double ax = walkAnchor.X, ay = walkAnchor.Y, d = float.Parse(a[1]);
+                double len = Math.Max(1e-3, Math.Sqrt((toward[0] - ax) * (toward[0] - ax) + (toward[1] - ay) * (toward[1] - ay)));
+                float tx = (float)(ax + (toward[0] - ax) / len * d), ty = (float)(ay + (toward[1] - ay) / len * d);
+                var at = new Vector3(tx, (float)walkAnchor.Z, -ty);
+                float dist = hud.DriveTowardScripted(at, false);
+                int n = 0;
+                for (; n < 60 * 25 && dist > 40; n++) { dist = hud.DriveTowardScripted(at, false); await frames(1); }
+                hud.DriveEnd();
+                GD.Print($"live: combat {step}: distance {dist:F0} after {n} frames, at {FieldPortals.ToMs2(live.OwnPlayer.GlobalPosition)}");
+                await frames(60);
                 continue;
             }
             if (step.StartsWith("walkto:"))      // walkto:x y z[/x y z...]: a run through the map points in turn, to within 40 of each
@@ -314,6 +337,24 @@ public partial class LiveSession
             if (step.StartsWith("wait:"))      // wait:N: N seconds of frames (a trigger's timed states)
             {
                 await frames(60 * int.Parse(step[5..]));
+                continue;
+            }
+            if (step == "sighthides")      // the field's sight band, then each hit candidate's ground distance from the own pc, its hidden state and whether the target lock's query takes it
+            {
+                var band = live.FieldProperties.SightBand;
+                var me = ClientPositionOf(live.player) ?? System.Numerics.Vector3.Zero;
+                GD.Print($"live: combat sighthides: band {(band == null ? "none" : $"range {band.Range:0} up {band.B:0} down {band.C:0} edge {band.D:0}")} at {me.X:0} {me.Y:0} {me.Z:0}");
+                var cands = new System.Collections.Generic.List<Ms2.Ui.Skills.HitCandidate>();
+                live.HitCandidates(cands);
+                var own = new Ms2.Ui.Skills.HitCandidate { Id = -1, IsOwner = true, Kind = Ms2.Ui.Skills.HitKind.Pc, Team = 1, Hp = 1, Position = me };
+                foreach (var c in cands)
+                {
+                    float d = System.Numerics.Vector2.Distance(new(c.Position.X, c.Position.Y), new(me.X, me.Y));
+                    bool shown = c.Kind == Ms2.Ui.Skills.HitKind.Npc ? !(live.remote?.NpcHidden(c.Id) ?? false) : !c.Hidden;
+                    // the target lock's kinds (3: players and npcs, without the flag 4) and the fills' (7)
+                    GD.Print($"live: combat sighthides: {c.Kind} {c.Id} {d:0} away dz {c.Position.Z - me.Z:0} hidden {c.Hidden} shown {shown}"
+                        + $" lock {Ms2.Ui.Skills.SkillHit.FilterTarget(own, c, 3, 0)} fill {Ms2.Ui.Skills.SkillHit.FilterTarget(own, c, 7, 0)}");
+                }
                 continue;
             }
             if (step.StartsWith("playsound:"))      // playsound:<event path>:<d>[/<d>...]: the event played d units beside the own pc in turn (along +x), each held 1 s with the rolloff printed
