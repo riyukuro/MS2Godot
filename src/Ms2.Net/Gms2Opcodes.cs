@@ -183,6 +183,7 @@ static class Gms2Opcodes {
         [Inbound.Reactor] = 0x117,
         [Inbound.MeretMarket] = 0x6E,
         [Inbound.SetCraftMode] = 0x6A,
+        [Inbound.GuideObject] = 0x70,         // upstream SendOp.GuideObject (KMS2 0x6E)
         [Inbound.MinimapPing] = 0x123,
         [Inbound.CharacterAbility] = 0xE1,
         [Inbound.ShadowExpedition] = 0xE3,   // the upstream Maple2 server's SendOp ShadowExpedition (SendOp.cs:230; KMS2 0xE1); that server writes no body for it (its boss gauge triggers only log), so the body is read with the KMS2 layout; STILL-OPEN: the GMS2 exe reader is not traced
@@ -299,6 +300,7 @@ static class Gms2Opcodes {
         [Outbound.Club] = 0x96,
         [Outbound.Ugc] = 0x39,
         [Outbound.KeyTable] = 0x3B,
+        [Outbound.GuideObjectSync] = 0x35,       // upstream RecvOp.GuideObjectSync, as KMS2
         [Outbound.RequestSetCraftMode] = 0x36,   // SendOp::RequestSetCraftMode: unchanged below 0x37
         [Outbound.RequestCube] = 0x37,
         [Outbound.RequestHome] = 0x52,

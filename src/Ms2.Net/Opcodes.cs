@@ -146,6 +146,7 @@ public enum Inbound : ushort {
     Attendance = 0xA4,      // RecvOp::Attendance: UIAttendGiftDialog::OnAttendancePacket @0x14102EBB0 (uiattendgiftdialog.cpp:345); GMS2 0xA6
     GameEventUserValue = 0xCB, // RecvOp::GameEventUserValue: FUN_140930fe0 @0x140930fe0 (GameEventUserValue::Read @0x14041f7c0); GMS2 0xCD
     SetCraftMode = 0x68,    // RecvOp::SetCraftMode (commonfiles/opcodes.h:112): CSceneStateGame::OnSetCraftMode
+    GuideObject = 0x6E,     // RecvOp::GuideObject: CSceneStateGame::OnGuideObject @0x14172C170 (scenestategame.cpp:12256); GMS2 0x70
     ResponseCube = 0x69,    // RecvOp::ResponseCube (commonfiles/opcodes.h:113): CSceneStateGame::OnResponseCube
     LoadCubes = 0x6A,       // RecvOp::LoadCubes (commonfiles/opcodes.h:114): CSceneStateGame::OnLoadCubes
     Buff = 0x47,
@@ -302,6 +303,7 @@ public enum Outbound : ushort {
     Club = 0x95,
     Ugc = 0x38,
     KeyTable = 0x3A,            // SendOp::KeyTable (commonfiles/opcodes.h:363): CKeyTable and quick slot sends
+    GuideObjectSync = 0x35,     // SendOp::GuideObjectSync: StatePcGuideObjectController::vfunc_0 @0x1417b7a00 (state.cpp:517)
     RequestSetCraftMode = 0x36, // SendOp::RequestSetCraftMode (commonfiles/opcodes.h:359): MyPC::SendCraftModeOff
     RequestCube = 0x37,         // SendOp::RequestCube (commonfiles/opcodes.h)
     RequestHome = 0x51,         // SendOp::RequestHome (commonfiles/opcodes.h)
