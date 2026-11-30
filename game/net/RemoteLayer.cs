@@ -494,6 +494,7 @@ public sealed partial class RemoteLayer : Node3D
         npcs = new NpcLayer(packs, mb, table, this)
         {
             TargetBar = TargetBar,
+            BuffHidden = id => npcBuffs.TryGetValue(id, out var b) && b.IsHidden,
             SpawnAnimation = id => field.SpawnPoints?.Find(id),
             QuestMasks = () => LiveSession.Instance?.NpcQuestMasks,
             CameraEye = () => IsInsideTree() && GetViewport().GetCamera3D() is { } cam ? cam.GlobalPosition : null,
@@ -724,9 +725,10 @@ public sealed partial class RemoteLayer : Node3D
     /// <see cref="NpcLayer.HitCandidates"/>. A player is a pc of its PvP team (PC::vfunc_116, <see cref="Ms2.Ui.Skills.PvpInfo.PcTeam"/>)
     /// and HasPvPPoint with its stat pair's hp, for <see cref="Ms2.Ui.Skills.SkillHit.FilterTarget"/>.
     /// Its party id is the own party's when CPartyManager has it as a member (PC::FUN_141661bc0, pc.cpp:4438), else 0.
-    /// Its pvp on/off, forceApplyTarget bits, hidden flag and invincible kind are its buff list's
-    /// (<see cref="Ms2.Ui.Skills.AdditionalBuffList"/>); its state id is its state machine's current one.
-    /// STILL-OPEN: the states 6 / 7 half of hidden are not fed.
+    /// Its pvp on/off, forceApplyTarget bits and invincible kind are its buff list's
+    /// (<see cref="Ms2.Ui.Skills.AdditionalBuffList"/>); its state id is its state machine's current one. Hidden is FilterTarget's
+    /// untargetable test (basecollision.cpp:797-805): the buff list's IsHidden, or the hide reason 6 (another bush,
+    /// <see cref="UpdateFieldHides"/>) or 7 (outside the sight band).
     /// </summary>
     public void HitCandidates(List<Ms2.Ui.Skills.HitCandidate> into)
     {
@@ -743,7 +745,8 @@ public sealed partial class RemoteLayer : Node3D
         return new Ms2.Ui.Skills.HitCandidate { Id = id, Position = p, Body = Ms2.Ui.Skills.SkillHit.PlayerBody(p, r.Pc.RotationZ),
             Kind = Ms2.Ui.Skills.HitKind.Pc, Team = r.Pvp.PcTeam, PvPPoint = r.Pvp.HasPoint, Hp = r.HpCur, PartyId = partyId,
             PvpOnOff = r.Buffs.IsPvpOnOff,
-            ForceApplyTarget = r.Buffs.ForceApplyTarget, Hidden = r.Buffs.IsHidden,
+            ForceApplyTarget = r.Buffs.ForceApplyTarget,
+            Hidden = r.Buffs.IsHidden || r.Pc.HasHideReason(Ms2.Ui.AutoHideZones.HideReason) || r.Pc.HasHideReason(Ms2.Ui.FieldSightBand.HideReason),
             StateId = r.Pc.States.Cur, Invincible = r.Buffs.Invincible };
     }
 

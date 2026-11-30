@@ -634,6 +634,8 @@ public sealed class NpcLayer
     /// (unit_14108e1e0_npcactorandvibrate.cpp:1648) gives a box only to an npc whose collision shape is "box".
     /// Dead npcs stay in (hp 0, the corpse's hitAble) for <see cref="Ms2.Ui.Skills.SkillHit.FilterTarget"/>: team is the row's
     /// friendly (CNpc::vfunc_116), the class its npc class.
+    /// Hidden is FilterTarget's untargetable test (basecollision.cpp:797-805): the npc's buff list hides it
+    /// (AdditionalCliList::IsHidden, additionalcli_2.cpp:536, <see cref="BuffHidden"/>) or it has the hide reason 6 or 7.
     /// STILL-OPEN: the node collision boxes (m_arrE68 / m_arrE88) and the corpse's dead state 0xc (Dead stands for it).
     /// </summary>
     public void HitCandidates(List<Ms2.Ui.Skills.HitCandidate> into)
@@ -652,6 +654,7 @@ public sealed class NpcLayer
                 CorpseHit = i.Dead && row.CorpseHitAble, DefenceMaterial = row.DefenceMaterial, Boss = row.IsBoss,
                 CollisionOffset = new System.Numerics.Vector3(row.CollisionWidthOffset, row.CollisionDepthOffset, row.CollisionHeightOffset),
                 BoundOffset = i.RideOwner != 0 && ActorPosOf(i.RideOwner) is { } owner ? owner - p : null,
+                Hidden = BuffHidden(id) || HasHideReason(i, Ms2.Ui.AutoHideZones.HideReason) || HasHideReason(i, Ms2.Ui.FieldSightBand.HideReason),
             });
         }
     }

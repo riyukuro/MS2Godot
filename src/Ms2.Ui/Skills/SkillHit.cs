@@ -429,7 +429,8 @@ public struct HitCandidate
     public int Team;
     /// <summary>FUN_141670a00(4): the current hp.</summary>
     public long Hp;
-    /// <summary>IsHidden, or the states 6 / 7 (FUN_14166cb00): skipped unless the target kind has flag 4.</summary>
+    /// <summary>The buff list's IsHidden, or the hide reason 6 (another bush) or 7 (outside the field's sight band,
+    /// FUN_14166cb00): skipped unless the target kind has flag 4.</summary>
     public bool Hidden;
     /// <summary>PC::HasPvPPoint.</summary>
     public bool PvPPoint;
@@ -529,7 +530,8 @@ public static class SkillHit
     /// pvp on/off set; else (and for its HasPvPPoint xor, which this filter already checked) the teams differ (PCBase::vfunc_122
     /// @0x1416781c0, pcbase.cpp:2784). A hostile target needs hp, or for an npc hp 0 with a hittable corpse; a friendly one
     /// needs hp. The caster's buff-summed GetForceApplyTarget bits are OR'd into <paramref name="flags"/> first (:792).
-    /// STILL-OPEN: Hidden has the PCs' buff-summed IsHidden only, not the states 6 / 7 (FUN_14166cb00) nor npcs' lists.
+    /// Hidden is the target's buff-summed IsHidden or its hide reason 6 / 7 (basecollision.cpp:797-805), filled by the
+    /// remote layer for players and npcs.
     /// </summary>
     public static bool FilterTarget(in HitCandidate self, in HitCandidate other, int flags, int npcKinds, bool pkMode = false)
     {
