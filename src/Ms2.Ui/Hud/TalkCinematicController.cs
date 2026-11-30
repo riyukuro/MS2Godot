@@ -289,6 +289,7 @@ public sealed class TalkCinematicController : UiController
         if (!loaded || shown == null) return;
         if (!talkComplete && msg == 0x493e2)
         {
+            if (Host.Entity == null) return;             // SkipTalk (uitalkcinematic.cpp:501-502): nothing without the entity
             Host.Invoke("onSkip");
             PlaySystemSound?.Invoke(NextKeySound);       // SkipTalk (uitalkcinematic.cpp:504-505)
             return;

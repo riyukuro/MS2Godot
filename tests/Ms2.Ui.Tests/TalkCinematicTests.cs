@@ -653,6 +653,16 @@ public class TalkCinematicTests
     }
 
     [Test]
+    public void AServerPageWithItsOwnVoiceStopsTheOldVoiceFirstWithoutAPress()
+    {
+        var (_, c, _, rt, log) = LoadVoiced("voice_one", 4);
+        Assert.That(c.OnServerPage(new() { Script = "Page two.", Voice = "voice_two" }, 4), Is.True);
+        Assert.That(log.Events, Is.EqualTo(new[] { "start 1 voice_one", "stop 1", "start 2 voice_two" }),
+            "the page start stops the old voice before the page's own voice starts, and leaves the new one playing");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    [Test]
     public void ThePressStopsTheVoiceAtOnceNotWhenTheAnswerComes()
     {
         var (_, c, _, _, log) = LoadVoiced("voice_one", 4);
