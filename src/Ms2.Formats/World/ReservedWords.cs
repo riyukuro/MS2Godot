@@ -73,6 +73,16 @@ public sealed class ReservedWords
         };
     }
 
+    /// <summary>The names ReplaceObjectWords knows.</summary>
+    public IEnumerable<string> ObjectWordNames => objectWords.Keys;
+
+    /// <summary>The names ReplaceValueWords knows.</summary>
+    public static readonly string[] ValueWordNames =
+    {
+        "$MyPCName", "$male", "$female", "$ppr", "$pp", "$pp2", "$MyPCHp", "$MyPCLevel", "$paneltyPrice", "$key",
+        "$rouletteTotal", "$rouletteCurrent", "$roulettePrev",
+    };
+
     /// <summary>GetQuestName for the $quest word (Rw_Quest); null reads as no quest table, an empty name.</summary>
     public Func<int, string> QuestName { get; set; }
 

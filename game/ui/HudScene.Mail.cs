@@ -46,16 +46,19 @@ public partial class HudScene
         {
             var langs = new GameStrings(assets.Packs, assets.Language).Languages;
             var words = (questTable ??= QuestTable.Load(assets.Packs, langs, data.Locale, f => !data.FeaturesOff.Contains(f))).Words;
-            mailTexts = Ms2.Ui.MailTexts.Load(assets.Packs, langs, data.Locale, words.ReplaceObjectWords);
+            var reserved = hudModel.Tables.ReservedWords;
+            // the quest table's words ($quest, $item, $npc...) then the name-based table's: the second one holds the words
+            // the first has no table for ($skill, $job, $masteryRecipe, $script...) and the links
+            string ObjectWords(string t) => reserved.ReplaceObjectWords(words.ReplaceObjectWords(t));
+            mailTexts = Ms2.Ui.MailTexts.Load(assets.Packs, langs, data.Locale, ObjectWords);
             string lang = (assets.Language ?? "").ToUpperInvariant();
             int region = lang switch { "KR" => 0, "JP" => 1, "CN" => 3, _ => 2 };   // as NewNotices: assumed from the language
-            var reserved = hudModel.Tables.ReservedWords;
             string Player() => hudModel.HasLocalPlayer ? hudModel.Player.Name : null;
             mailTexts.CommonByKey = hudModel.Tables.Common;
             mailTexts.TableString = hudModel.Tables.StringTableText;
             mailTexts.LocalizedText = t => ServerStringGroup.LocalizedText(t, lang, region);
             mailTexts.ReplaceValueWords = t => reserved.ReplaceValueWords(t, Player());
-            mailTexts.ReplaceObjectAndValueWords = t => reserved.ReplaceValueWords(words.ReplaceObjectWords(t), Player());
+            mailTexts.ReplaceObjectAndValueWords = t => reserved.ReplaceValueWords(ObjectWords(t), Player());
         }
         return mailTexts;
     }

@@ -184,4 +184,52 @@ public class ReservedWordsTests
             Assert.That(rw.ReplaceObjectWords($"{word}:0$"), Is.EqualTo(rows.TryGetValue("0", out var zero) ? zero : ""), word + " id 0");
         }
     }
+
+    // the whole list: every registered word in every xml of the data goes through the two passes (the hooks answering) and
+    // none stays raw; the words the table has no formatter for are counted and listed
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void NoRegisteredWordStaysRawInTheData(string dataVar)
+    {
+        using var packs = new Ms2.Formats.Pack.PackSet(RcGap.Data(dataVar));
+        var strings = new GameStrings(packs, "en");
+        var rw = new ReservedWords(strings, null)
+        {
+            QuestName = id => "q", KeyName = id => "k", LocalPlayerHp = () => 1, LocalPlayerLevel = () => 2, PenaltyPrice = () => 3,
+            Roulette = () => (4, 5),
+        };
+        // the client's registration (CReservedWordTable's constructor, reservedwordtable.cpp:169-205): m_mapValue then m_mapObject
+        var registered = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "$MyPCHp", "$MyPCName", "$MyPCLevel", "$paneltyPrice", "$ppr", "$pp", "$pp2", "$rouletteTotal", "$rouletteCurrent",
+            "$roulettePrev", "$male", "$female", "$key",
+            "$item", "$itemPlural", "$map", "$skill", "$npc", "$npcTitle", "$npcName", "$npcPlural", "$npcNamePlural", "$npcFunction",
+            "$achieve", "$script", "$dungeonTitle", "$maview", "$externalWeb", "$quest", "$petCollectGroup", "$masteryRecipe",
+            "$masteryRecipePlural", "$job",
+        };
+        Assert.That(rw.ObjectWordNames.Concat(ReservedWords.ValueWordNames).ToHashSet(), Is.SupersetOf(registered));
+        var tokens = new System.Text.RegularExpressions.Regex(@"\$([A-Za-z0-9_]+)(:[^$]*)?\$");
+        var seen = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var unregistered = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var raw = new List<string>();
+        foreach (var entry in packs.List("Xml").Where(n => n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
+        {
+            string xml;
+            try { xml = System.Text.Encoding.UTF8.GetString(packs.Read("Xml", entry)); } catch (Exception) { continue; }
+            if (xml.IndexOf('$') < 0) continue;
+            foreach (System.Text.RegularExpressions.Match m in tokens.Matches(xml))
+            {
+                string name = "$" + m.Groups[1].Value;
+                if (!registered.Contains(name)) { unregistered[name] = unregistered.GetValueOrDefault(name) + 1; continue; }
+                seen[name] = seen.GetValueOrDefault(name) + 1;
+                string outText = rw.ReplaceValueWords(rw.ReplaceObjectWords(m.Value), "P", 0);
+                if (outText.Contains(name + "$", StringComparison.Ordinal) || outText.Contains(name + ":", StringComparison.Ordinal))
+                    raw.Add($"{entry}: {m.Value} -> {outText}");
+            }
+        }
+        TestContext.WriteLine("registered words found: " + string.Join(", ", seen.Select(kv => $"{kv.Key} {kv.Value}")));
+        TestContext.WriteLine("words with no formatter: " + string.Join(", ", unregistered.Where(kv => !char.IsDigit(kv.Key[1]) && !kv.Key.StartsWith("$S_", StringComparison.Ordinal)).Select(kv => $"{kv.Key} {kv.Value}")));
+        Assert.That(raw, Is.Empty, string.Join("\n", raw.Take(10)));
+        Assert.That(seen.Count, Is.GreaterThan(5));
+    }
 }
