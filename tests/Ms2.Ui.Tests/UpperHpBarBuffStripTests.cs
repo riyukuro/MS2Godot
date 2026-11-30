@@ -195,4 +195,27 @@ public partial class HudTests
         Assert.That(strip.Keys, Is.Empty, "the left npc's strip lost its effects");
         Assert.That(lapenshard.Calls, Is.EqualTo(new[] { "set 8", "end" }), "its shield effect ended the lapenshard shield bar");
     }
+
+    [Test, GameData]
+    public void AShownStripsFrameAllocatesNothingOnceItsEffectsSettled()
+    {
+        // UpdateHp (:176) runs the shown actor's ASEffectManager::Update every frame: once its effects are attached and ended
+        // (nothing timed), a frame allocates nothing
+        const int self = 1;
+        uint tick = 10_000;
+        var c = new UpperHpBarController { LocalTargetId = self, TickMs = () => tick };
+        LoadWithLibraries(c, Model());
+        var boss = TrackedNpc(c, 30, 4, boss: true);
+        var list = new AdditionalBuffList(StripLevel) { OwnerIsNpc = true, OwnerIsBoss = true, UpperBar = () => c, UpperTargetId = self, ServerTick = () => 9_000 };
+        c.Damaged(boss.ObjectId, self, self);
+        for (int k = 1; k <= 6; k++)
+            list.Apply(new BuffPacket(BuffPacket.Add, boss.ObjectId, k, boss.ObjectId, 0, new BuffState(1_000, 2_000, StripPlain, 1, 1, 1), 0));
+        tick += 1_000;
+        var strip = c.StripOf(boss.ObjectId);
+        for (int i = 0; i < 5; i++) strip.Update();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 200; i++) strip.Update();
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(bytes, Is.LessThan(512), "200 frames of a strip of 6 ended effects");
+    }
 }

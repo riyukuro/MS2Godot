@@ -225,18 +225,25 @@ public sealed class BuffEffectManager
         Filter = filter;
     }
 
+    /// <summary>The effects Update walks, copied into one reused list (an AS3 call in the walk may reach the map).</summary>
+    readonly List<BuffEffect> walk = new();
+
     /// <summary>Update @0x1409b5610: attach the unloaded effects, update the timed ones, then lay both lists out when one
-    /// stopped or anything changed.</summary>
+    /// stopped or anything changed. Runs per frame for every shown strip: allocates nothing once the walk list has grown.</summary>
     public void Update()
     {
         uint now = TickMs();
-        foreach (var e in effects.Values.ToList())
+        walk.Clear();
+        walk.AddRange(effects.Values);
+        for (int i = 0; i < walk.Count; i++)
         {
+            var e = walk[i];
             if (!e.IsLoaded) Attach(e);
             if (!e.IsTimed) continue;
             e.Update(now);
             if (!e.IsTimed) dirty = true;
         }
+        walk.Clear();
         if (!dirty) return;
         Layout(buffs, false);
         Layout(debuffs, Filter);
