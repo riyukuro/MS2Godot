@@ -266,6 +266,32 @@ public class NpcStepGroundTests
     }
 
     [Test]
+    public void BlocksAtWholeUnitPointsOnASteepLineKeepTheProfile()
+    {
+        // a block's point comes in whole units: on a steep line the rounding of x and y alone moves the line's height under
+        // the point by up to 0.7 times the slope, more than a unit here
+        var g = new Ramp { X0 = 0, X1 = 1000, Z0 = 0, Z1 = 10000f / 3f };
+        var step = new NpcStepGround();
+        var vel = new Vector3(90, 120, 300);
+        var at = new Vector3(0, 0, 3);
+        step.Begin(at, vel);
+        for (float t = 0; t < 1.5f; t += 1f / 60f) step.Lift(at + vel * t, g);
+        int read = step.Probes;
+        float worst = 0;
+        for (int i = 1; i < 30; i++)
+        {
+            var p = at + vel * (i * 0.0213f);
+            var block = new Vector3(MathF.Round(p.X), MathF.Round(p.Y), MathF.Round(p.Z));
+            float along = block.X * 0.6f + block.Y * 0.8f;
+            worst = MathF.Max(worst, MathF.Abs(block.Z - (at.Z + 2f * along)));
+            step.Begin(block, vel);
+            step.Lift(block, g);
+        }
+        Assert.That(worst, Is.GreaterThan(1f), "no block point off the line by more than a unit");
+        Assert.That(step.Probes, Is.EqualTo(read), "a rounded block point on the line restarted the profile");
+    }
+
+    [Test]
     public void AChordThatRunsOnWithoutBlocksKeepsReading()
     {
         // a long run with no new block: the samples behind are dropped and the profile still covers the npc

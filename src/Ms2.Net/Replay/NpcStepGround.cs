@@ -80,13 +80,16 @@ public sealed class NpcStepGround
     /// <summary>No profile: a jump arc, a dead body or a removed npc.</summary>
     public void End() => Active = false;
 
+    /// <summary>Whether a block at <paramref name="at"/> moving the same way lies on the current line. A block's point comes in
+    /// whole units, so its x and y alone are off the line by up to 0.7 along it, which moves the line's height under it by
+    /// up to 0.7 times the slope: the height may be off by 1 plus the slope.</summary>
     bool OnLine(Vector3 at, float ndx, float ndy, float nslope)
     {
         if (MathF.Abs(ndx - dx) > 1e-3f || MathF.Abs(ndy - dy) > 1e-3f || MathF.Abs(nslope - slope) > 1e-3f) return false;
         float ox = at.X - origin.X, oy = at.Y - origin.Y;
         float along = ox * dx + oy * dy;
         if (along < s[0] - Edge) return false;
-        return MathF.Abs(ox * dy - oy * dx) <= 1f && MathF.Abs(at.Z - (origin.Z + slope * along)) <= 1f;
+        return MathF.Abs(ox * dy - oy * dx) <= 1f && MathF.Abs(at.Z - (origin.Z + slope * along)) <= 1f + MathF.Abs(slope);
     }
 
     /// <summary>
