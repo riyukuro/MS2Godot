@@ -131,6 +131,17 @@ public sealed class QuestBook {
     public event Action<int> Started;
     /// <summary>After <see cref="Changed"/> for OnQuest mode 3 on a known quest (its progress): UIQuestEventListener slot 3.</summary>
     public event Action<int> ProgressUpdated;
+    /// <summary>
+    /// OnQuest mode 3 on a known quest, before <see cref="Changed"/>: CQuest::DecodeProgress (@0x1416c7a60) compares each decoded
+    /// count with the one the quest held, shows the changed counts' progress lines and plays the progress sound. The arguments are
+    /// the quest id and the counts it held before the packet (a copy; empty when it held none).
+    /// </summary>
+    public event Action<int, long[]> ProgressDecoded;
+    /// <summary>
+    /// OnQuest mode 7, once for each known id before it is removed (questmanager_2.cpp:1062-1070): CQuest::ShowExpired
+    /// (@0x1416c7c40), the notice of a quest whose time ran out. Mode 6 (a given up quest) raises none.
+    /// </summary>
+    public event Action<int> Expired;
     /// <summary>After <see cref="Changed"/> for OnQuest mode 4 on a known quest (its reward, questmanager_2.cpp:1035-1044):
     /// UIQuestEventDispatcher::vfunc_2 (@0x141aa8a30), which calls UIQuestEventListener slot 2 for the quest types without a
     /// slot of their own.</summary>
@@ -185,7 +196,12 @@ public sealed class QuestBook {
             case QuestMessage.Pinned x: foreach (int id in x.Ids) pinned.Add(id); Changed?.Invoke(0); break;
             case QuestMessage.Start x: quests[x.Id] = new QuestRecord { Id = x.Id, State = 1, StartTime = x.StartTime, Tracked = x.Tracked, Progress = x.Progress.ToArray() }; Changed?.Invoke(x.Id); Started?.Invoke(x.Id); break;
             case QuestMessage.Update x:
-                if (quests.TryGetValue(x.Id, out var u)) { u.State = 1; u.Progress = x.Progress.ToArray(); Changed?.Invoke(x.Id); ProgressUpdated?.Invoke(x.Id); }   // an unknown id returns early in OnQuest
+                if (quests.TryGetValue(x.Id, out var u)) {
+                    var before = u.Progress.ToArray();
+                    u.State = 1; u.Progress = x.Progress.ToArray();
+                    ProgressDecoded?.Invoke(x.Id, before);
+                    Changed?.Invoke(x.Id); ProgressUpdated?.Invoke(x.Id);
+                }   // an unknown id returns early in OnQuest
                 break;
             case QuestMessage.Complete x:
                 if (quests.TryGetValue(x.Id, out var c)) { c.State = 2; c.CompletionCount = x.CompletionCount; c.CompleteTime = x.CompleteTime; Changed?.Invoke(x.Id); Rewarded?.Invoke(x.Id); }
@@ -195,7 +211,7 @@ public sealed class QuestBook {
             case QuestMessage.Expired x: {
                 var gone = x.Ids.Where(quests.Remove).ToList();
                 if (x.Ids.Count > 0) Changed?.Invoke(0);
-                foreach (int id in gone) Removed?.Invoke(id);
+                foreach (int id in gone) { Expired?.Invoke(id); Removed?.Invoke(id); }
                 break; }
             case QuestMessage.Tracking x: if (quests.TryGetValue(x.Id, out var t)) { t.Tracked = x.Tracked; Changed?.Invoke(x.Id); TrackingChanged?.Invoke(x.Id); } break;
             case QuestMessage.Counts x: {
