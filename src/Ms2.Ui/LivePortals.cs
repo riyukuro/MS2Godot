@@ -550,6 +550,25 @@ public sealed class PortalAction
         host.Send(new RequestMoveFieldPortal(host.FieldId, d, a, b, strPwd ?? "", strA ?? ""));
     }
 
+    /// <summary>
+    /// MyPC::SendRequestMoveFieldMode3 / 4 / 5 (mypc.cpp:3098-3140), the home menu's return (3), decor planner (4) and blueprint
+    /// designer (5): mode 4 and 5 stop at the guide's limit 0x17 / 0x18 with the tutorial notice (s_tutorial_designHome_limit /
+    /// s_tutorial_blueprint_limit); then the lock of (0, 0, 0, 0) (FUN_141529ae0, <see cref="CheckLock"/>); then u8 mode.
+    /// The mode 5 feature 0xe9 test is the home menu's (<see cref="IHomeMenuHost.BlueprintAvailable"/>). Returns whether it sent.
+    /// </summary>
+    public bool SendMoveFieldHomeMode(int mode)
+    {
+        if (mode is not (3 or 4 or 5)) return false;
+        if (mode != 3 && host.IsRestricted(mode == 4 ? 0x17 : 0x18))
+        {
+            host.SystemNotice(MessageBoxData.CommonByKey(mode == 4 ? "s_tutorial_designHome_limit" : "s_tutorial_blueprint_limit") ?? "");
+            return false;
+        }
+        if (!CheckLock(0, 0, 0, 0)) return false;
+        host.Send(new RequestMoveFieldMode((byte)mode));
+        return true;
+    }
+
     /// <summary>MyPC::SendRequestMoveFieldMode2: the lock of (portal, a, b, c), then mode 2.</summary>
     public void SendMode2(int portalId, int a, int b, long c, string pwd)
     {

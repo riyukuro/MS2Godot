@@ -18,7 +18,8 @@ public class LivePortalTests
         public bool Restricted;
         /// <summary>Answer as the live host does: the session guide's limit.</summary>
         public bool UseGuide;
-        public bool IsRestricted(int kind) => UseGuide ? Ms2.Ui.Guide.GuideManager.IsLimitActive(kind) : Restricted && kind == 9;
+        public readonly HashSet<int> Limits = new();
+        public bool IsRestricted(int kind) => UseGuide ? Ms2.Ui.Guide.GuideManager.IsLimitActive(kind) : Restricted && kind == 9 || Limits.Contains(kind);
         public int FieldId { get; set; } = 1000;
         public long ServerTime { get; set; } = 5000;
         public readonly Dictionary<int, FieldData> Fields = new();
@@ -671,5 +672,61 @@ public class LivePortalTests
         action.OnEnterUgcMap(m);
         host.Inputs.Single().answer(0, "pw");
         Assert.That(host.Sent, Is.EqualTo(new IOutPacket[] { new RequestMoveFieldHome(5, 1, 2, 3, "pw") }));
+    }
+
+    [TestCase(3)]
+    [TestCase(4)]
+    [TestCase(5)]
+    public void TheHomeMoveModesSendTheirMode(int mode)
+    {
+        var (host, action, _) = Field();
+        Assert.That(action.SendMoveFieldHomeMode(mode), Is.True);
+        Assert.That(host.Sent, Is.EqualTo(new IOutPacket[] { new RequestMoveFieldMode((byte)mode) }));
+    }
+
+    [TestCase(4, 0x17)]
+    [TestCase(5, 0x18)]
+    public void TheDesignAndBlueprintMovesStopAtTheirTutorialLimit(int mode, int limit)
+    {
+        var (host, action, _) = Field();
+        host.Limits.Add(limit);
+        Assert.That(action.SendMoveFieldHomeMode(mode), Is.False);
+        Assert.That(host.Sent, Is.Empty);
+        Assert.That(host.Notices, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void TheReturnMoveIgnoresTheTutorialLimits()
+    {
+        var (host, action, _) = Field();
+        host.Limits.Add(0x17); host.Limits.Add(0x18);
+        Assert.That(action.SendMoveFieldHomeMode(3), Is.True);
+    }
+
+    [Test]
+    public void ARunningPortalLockStopsTheHomeMoveWithItsBox()
+    {
+        var (host, action, _) = Field();
+        action.Locks.GetOrAdd(0, 0, 0, 0).Until = host.ServerTime + 60;
+        Assert.That(action.SendMoveFieldHomeMode(4), Is.False);
+        Assert.That(host.Sent, Is.Empty);
+        Assert.That(host.Boxes.Single().id, Is.EqualTo(0xb0c));
+    }
+
+    [Test]
+    public void AnEndedPortalLockIsRemovedAndTheHomeMoveGoes()
+    {
+        var (host, action, _) = Field();
+        action.Locks.GetOrAdd(0, 0, 0, 0).Until = host.ServerTime - 1;
+        Assert.That(action.SendMoveFieldHomeMode(5), Is.True);
+        Assert.That(action.Locks.Find(0, 0, 0, 0), Is.Null);
+    }
+
+    [Test]
+    public void OnlyTheModesThreeFourAndFiveAreHomeMoves()
+    {
+        var (host, action, _) = Field();
+        Assert.That(action.SendMoveFieldHomeMode(2), Is.False);
+        Assert.That(host.Sent, Is.Empty);
     }
 }

@@ -106,8 +106,8 @@ public partial class LiveSession
         static PackSet Packs => PackSet.Shared(Settings.DataDir);
 
         public bool HasPlayer => s.selfObject >= 0 && s.player != null && IsInstanceValid(s.player);
-        /// <summary>The cube (house build) mode is not ported: never on.</summary>
-        public bool InCubeMode => false;
+        /// <summary>MyPC::IsInCubeMode: the own pc's cube mode (<see cref="Ms2.Ui.CubeCraftState.InCubeMode"/>).</summary>
+        public bool InCubeMode => s.CubeCraft.InCubeMode;
         /// <summary>The session guide's limit of this kind (kind 9 = PortalUse holds the portal action).</summary>
         public bool IsRestricted(int kind) => Ms2.Ui.Guide.GuideManager.IsLimitActive(kind);
         public int FieldId => s.fieldEntry.Current?.MapId ?? 0;
