@@ -43,6 +43,30 @@ public class BuffStripTests
     }
 
     [Test]
+    public void AnOwnStateModifyQueuesTheQuickSlotRefresh()
+    {
+        // AdditionalCliList::DecodeModifyPacket (additionalcli_2.cpp:300-304): after flag 1, for the own PC, FUN_1419f37f0(0xd),
+        // so a held effect turned on (a toggle buff cast again) swaps the slots' changeSkill replacements
+        var s = new Strip();
+        var list = new AdditionalBuffList(Level) { UpperTargetId = 5, Strip = s, OwnerIsMyPc = true };
+        list.Apply(new BuffPacket(BuffPacket.Add, 5, 10, 5, 0, new BuffState(0, 1000, 1, 1, 1, 0), 0));      // held, off
+        Assert.That(list.Has(1, 0, 1, 1), Is.False);
+        s.Calls.Clear();
+        list.Apply(new BuffPacket(BuffPacket.Modify, 5, 10, 5, BuffPacket.ModifyState, new BuffState(0, 2000, 1, 1, 1, 1), null));
+        Assert.That(list.Has(1, 0, 1, 1), Is.True);
+        Assert.That(s.Calls, Is.EqualTo(new[] { "update 10", "refresh 13" }));
+        list.Apply(new BuffPacket(BuffPacket.Modify, 5, 10, 5, BuffPacket.ModifyValue, null, 9));             // the shield only
+        Assert.That(s.Calls, Has.Count.EqualTo(2), "no state: no refresh");
+
+        var other = new Strip();                                                                                 // not the own PC
+        var theirs = new AdditionalBuffList(Level) { UpperTargetId = 5, Strip = other };
+        theirs.Apply(new BuffPacket(BuffPacket.Add, 5, 10, 5, 0, new BuffState(0, 1000, 1, 1, 1, 0), 0));
+        other.Calls.Clear();
+        theirs.Apply(new BuffPacket(BuffPacket.Modify, 5, 10, 5, BuffPacket.ModifyState, new BuffState(0, 2000, 1, 1, 1, 1), null));
+        Assert.That(other.Calls, Is.EqualTo(new[] { "update 10" }));
+    }
+
+    [Test]
     public void HasAnyCountsADisabledRecordAtTheLevelButHasDoesNot()
     {
         // FUN_14096fe60 with bAll set (guildmanager.cpp:807) against bAll clear (additionalcli_2.cpp:383)

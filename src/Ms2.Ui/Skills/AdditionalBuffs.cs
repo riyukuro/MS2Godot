@@ -617,7 +617,8 @@ public sealed class AdditionalBuffList
     /// exist, else nothing more): a changed enabled flag of a keep condition 99 effect stops its effects (StopEffects with its
     /// caster) when it was enabled, else restarts the keep effect (RestartKeepEffect); else a changed overlap count of an effect
     /// with an overlap keep effect plays the overlap effects and returns before the shield. Flag 2 the shield. After flag 1 a
-    /// valid effect gets FUN_14096c4c0 (the start effect) and UpdateBuffUI.
+    /// valid effect gets FUN_14096c4c0 (the start effect) and UpdateBuffUI, and for the own PC the quick slot refresh 0xd (an
+    /// effect turned on or off swaps the slots' changeSkill replacements).
     /// </summary>
     public void Modify(BuffPacket p)
     {
@@ -661,7 +662,11 @@ public sealed class AdditionalBuffList
         {
             StartIfNotListed(b);
             UpdateBuffUI(b);
-            if (OwnerIsMyPc) OwnEffectAdded?.Invoke((int) b.Id, b.Level);   // CGuildManager FUN_1413bce40 (additionalcli_2.cpp:301)
+            if (OwnerIsMyPc)
+            {
+                OwnEffectAdded?.Invoke((int) b.Id, b.Level);   // CGuildManager FUN_1413bce40 (additionalcli_2.cpp:301)
+                Strip?.QueueSlotRefresh(0xd);                  // FUN_1419f37f0(0xd) (:302-303)
+            }
             dirty = true;   // SetDirty (:305)
         }
     }
