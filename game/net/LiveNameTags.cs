@@ -60,9 +60,10 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     public Func<long, bool> InParty;
     /// <summary>Whether the local player's PC::vfunc_122 finds the player of an object id hostile (pc.cpp:4461).</summary>
     public Func<int, bool> Hostile;
-    /// <summary>A player's object id: its buff list hides it (PCBase::FUN_141674bc0), it is culled (GameObject::FUN_14123c660)
-    /// or it is dead (PCBase::IsDead): the inputs of <see cref="Ms2.Ui.Hud.PcNameTagRules"/>.</summary>
-    public Func<int, bool> BuffHidden, Culled, Dead;
+    /// <summary>Another player's tag by its object id and its buff list's hidden flag (<see cref="SetBuffHidden"/>): true when
+    /// <see cref="Ms2.Ui.Hud.PcNameTagRules.Hidden"/> of the player's state, death and culling takes it away. One lookup per tag
+    /// per frame; without it the buff flag alone hides the tag.</summary>
+    public Func<int, bool, bool> PcHidden;
     public int Count => tags.Count;
     /// <summary>The tag colour of an actor root now (the live run's view); null without a tag.</summary>
     public Color? ColorOf(Node3D root) => tags.TryGetValue(root, out var t) ? t.Color : null;
@@ -313,9 +314,10 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         return t.Self ? status.DisplayMyName : status.DisplayFriendlyName;
     }
 
-    /// <summary>UIHudEntity::Entity::vfunc_8 for a player's tag (uihudentity.cpp:185-214, uinametag.cpp:325-335).</summary>
-    bool PcTagHidden(Tag t) => t.Row == null && !t.Self && Ms2.Ui.Hud.PcNameTagRules.Hidden(
-        Dead != null && Dead(t.ObjectId), Culled != null && Culled(t.ObjectId), BuffHidden != null && BuffHidden(t.ObjectId));
+    /// <summary>UIHudEntity::Entity::vfunc_8's state, culled and buff tests (uihudentity.cpp:185-214): an npc's tag by its buff
+    /// flag, another player's by <see cref="PcHidden"/> (uinametag.cpp:308-335).</summary>
+    bool StateHidden(Tag t) =>
+        t.Row != null ? t.BuffHidden : !t.Self && (PcHidden?.Invoke(t.ObjectId, t.BuffHidden) ?? t.BuffHidden);
 
     public override void _Process(double delta)
     {
@@ -345,7 +347,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
             }
             var head = t.Anchor();
             float d = eye.DistanceTo(t.Root.GlobalPosition);
-            bool on = layer && !t.Hidden && (t.Row != null ? !t.BuffHidden : !PcTagHidden(t)) && Shown(t) && t.Ride is not { NameTagHide: true } && NpcPresence.InRange(d) && !camera.IsPositionBehind(head);
+            bool on = layer && !t.Hidden && Shown(t) && t.Ride is not { NameTagHide: true } && NpcPresence.InRange(d) && !StateHidden(t) && !camera.IsPositionBehind(head);
             t.Node.Visible = on;
             if (!on) continue;
             t.Node.Modulate = new Color(1, 1, 1, NpcPresence.TagAlpha(d));

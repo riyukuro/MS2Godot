@@ -27,10 +27,13 @@ public static class PcTagColors
 public static class PcNameTagRules
 {
     /// <summary>
-    /// UINameTag::Entity::vfunc_8 (uinametag.cpp:325-335) ends in UIHudEntity::Entity::vfunc_8(IsDead()) (uihudentity.cpp:185-214):
-    /// the argument n is the player's death, and the culled (GameObject::FUN_14123c660) and buff-hidden (PCBase::FUN_141674bc0)
-    /// tests only count with n 0. A living player's tag hides while culled or hidden by its buffs; a dead one keeps it.
-    /// STILL-OPEN: the m_50 override, the state 0x3f test and a ridee that is not culled (the caller's culled input carries it).
+    /// UINameTag::Entity::vfunc_8 (uinametag.cpp:308-335): a player in StateObserver (state 0x3f, :320-324) has no tag, dead
+    /// or not; else it ends in UIHudEntity::Entity::vfunc_8(IsDead()) (uihudentity.cpp:185-214), where the culled
+    /// (GameObject::FUN_14123c660, a rider counting only with its ridee) and buff-hidden (PCBase::FUN_141674bc0) tests only
+    /// count with n 0: a living player's tag hides while culled or hidden by its buffs, a dead one keeps it. The m_50 override
+    /// (:187) is set only for a cut scene's balloon (FUN_140f48da0, uicutscenecinematic.cpp:454), never for a name tag; the
+    /// m_54 distance (:189) is the caller's range test.
     /// </summary>
-    public static bool Hidden(bool dead, bool culled, bool buffHidden) => !dead && (culled || buffHidden);
+    public static bool Hidden(int state, bool dead, bool culled, bool buffHidden) =>
+        state == FieldSightBand.StateObserver || (!dead && (culled || buffHidden));
 }
