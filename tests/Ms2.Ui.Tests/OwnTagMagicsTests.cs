@@ -90,6 +90,35 @@ public class OwnTagMagicsTests
     }
 
     [Test]
+    public void TheLeadIsTheTimeSyncLatencyMaximum()
+    {
+        // CMainSystem::FUN_1414734a0 (mainsystem.cpp:344): m_i7c, the maximum OnTimeSyncResponse kind 0 hands to SetServerTickBase
+        var latency = new Ms2.Net.TimeSyncLatency();
+        Assert.That((OwnTagMagics.Lead(null), OwnTagMagics.Lead(latency)), Is.EqualTo((0, 0)), "no answer yet");
+        latency.Sent(1, 1000); latency.Received(1, 1020);
+        latency.Sent(2, 2000); latency.Received(2, 2060);
+        latency.Sent(3, 3000); latency.Received(3, 3030);
+        int lead = OwnTagMagics.Lead(latency);
+        Assert.That(lead, Is.EqualTo(60), "the maximum, not the average (36)");
+
+        // a non-arrow magic (FUN_141464d00, magicdata.cpp:1755) fills that much before start + delay
+        var m = new OwnTagMagics();
+        var pass = new TombTagPass();
+        m.Add(null, Attack(magic: 5), Tags(0), 1000, Paths);   // delay 1000
+        Assert.That(m.Tick(1939, lead, Owner(), pass), Is.EqualTo(0));
+        Assert.That(m.Tick(1940, lead, Owner(), pass), Is.EqualTo(1), "start + delay - the maximum");
+
+        // an arrow (FUN_141465b30) takes no lead: nothing before start + delay
+        m.Clear();
+        m.Add(null, Attack(magic: 5, method: 1), Tags(0), 1000, Paths);
+        Assert.That(m.AnyDue(1940, lead), Is.False);
+        Assert.That(m.AnyDue(2000, lead), Is.True);
+
+        latency.Reset();
+        Assert.That(OwnTagMagics.Lead(latency), Is.EqualTo(0), "kind 1: SetServerTickBase(time, 0, 0, 0)");
+    }
+
+    [Test]
     public void ALifeTimeThatRanOutRegistersNothing()
     {
         var m = new OwnTagMagics();

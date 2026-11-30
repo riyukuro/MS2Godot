@@ -65,7 +65,7 @@ public readonly record struct MagicRaySegment(int Key, int Slot, string File, Ve
 /// (FUN_141461bd0, FUN_141462490); after it, the state goes 0, 1, then 2 once spawnTime passed, where a lifeTime that ran out
 /// goes to 3 without them, else it runs them, then the end check (FUN_141463fb0), which ends it (<see cref="TickTag"/>).</item>
 /// <item>Both are due once now reaches start + delay - CMainSystem::FUN_1414734a0 (the latency maximum of the last time sync,
-/// the lead of <see cref="Tick"/>). The region fill (FUN_141464d00, magicdata.cpp:1750) runs once (m_n1CC) and sends the
+/// the lead of <see cref="Tick"/>; the arrow fill FUN_141465b30 takes none). The region fill (FUN_141464d00, magicdata.cpp:1750) runs once (m_n1CC) and sends the
 /// hits (<see cref="Fill"/>), for every attack (brokenOffence or not). The registration (FUN_141462490, magicdata.cpp:1594) runs once (m_n1D0) for a local owner and an attack with brokenOffence
 /// (or the flag at +0x100, which registers nothing without brokenOffence) and hands the area to WorldService::FUN_141bc3470,
 /// which drops a missing area.</item>
@@ -83,7 +83,7 @@ public readonly record struct MagicRaySegment(int Key, int Slot, string File, Ve
 /// FUN_14145ec50 runs FUN_1414607e0, which follows the cast's CSkillMagicControlGuide): reachable in the client, left out on
 /// purpose, as the port makes no magic for a skill with magicControl enable, so the branch is 0 for every magic made here; the bounce-off's effect for an owner other than the local player; the links of a record other than an arrow one,
 /// and another owner's magics other than arrow ones (<see cref="AddRemote"/>: their fill and registration do nothing for it,
-/// so they are not made), the latency maximum (0 here: the time sync's latency is not kept),
+/// so they are not made),
 /// CFunctionCubeService::SetTagArea and MyPC::FUN_14152e0c0 after a fill are not
 /// ported.
 /// </summary>
@@ -617,6 +617,13 @@ public sealed class OwnTagMagics
         return deg;
     }
 
+    /// <summary>
+    /// CMainSystem::FUN_1414734a0 @0x1414734a0 (mainsystem.cpp:344), the lead of <see cref="Tick"/> and <see cref="AnyDue"/>: m_i7c,
+    /// the latency maximum SetServerTickBase (:350) takes from each time sync answer (CNetworkService::OnTimeSyncResponse
+    /// kind 0, networkservice.cpp:765-766), 0 after the reset of kind 1 (:775-776) and before any answer.
+    /// </summary>
+    public static int Lead(Ms2.Net.TimeSyncLatency latency) => latency?.Maximum ?? 0;
+
     /// <summary>Whether a <see cref="Tick"/> at <paramref name="nowMs"/> would fill, register or drop a magic.</summary>
     public bool AnyDue(int nowMs, int leadMs)
     {
@@ -799,7 +806,7 @@ public sealed class OwnTagMagics
     /// </list>
     /// The GMS2 x64 client's copy (@0x140af0840) is the same past its gate (<see cref="SkillAttackData.RaySegments"/>).
     /// FUN_141464410 is 0 for another owner (m_n530); the local owner's lock-on is not kept here, so its pick runs at once
-    /// too, which differs only before the start tick (the own magics start at the attack's tick, the lead is 0).
+    /// too, which differs only before the start tick less the lead (the own magics start at the attack's tick, already past it).
     /// STILL-OPEN: the pick context's kind flags and the hidden objects (the fill's flag 4) are not passed (the client's
     /// CFillTargetContext here sets none); the owner's ridee rider (FUN_1417e95a0's m_n40).
     /// </summary>

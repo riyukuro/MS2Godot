@@ -1397,8 +1397,8 @@ public partial class HudScene
     /// CMagic::FUN_14145de80 for the own cast's magics (<see cref="OwnTagMagics"/>): each due one's region fill over the live
     /// objects, its send (SkillDamage 1/1) and its area registration into the live session's tomb tag pass, posed from the
     /// player now. An arrow's end effects play in the field (CEffectService::InsertEffect, the object the own PC), and each
-    /// fill's hit sounds (CMagic::PlayHitEffects) before its send. The latency lead is 0 (STILL-OPEN in
-    /// <see cref="OwnTagMagics"/>); no stun state is kept, so the owner is never stunned. The owner's weapon material is the
+    /// fill's hit sounds (CMagic::PlayHitEffects) before its send. The lead is the time sync's latency maximum
+    /// (<see cref="Ms2.Net.TimeSyncLatency.Maximum"/>); no stun state is kept, so the owner is never stunned. The owner's weapon material is the
     /// worn RH weapon's attackMaterial (<see cref="Ms2.Ui.Items.WornEquipment.WeaponMaterial"/>, kept by RefreshOwnWorn), the
     /// hit volume the client constant VolumeMyPcToNpc (CMagic +0x13a0, magicdata.cpp:1721), read once; the hit sounds are
     /// the own PC's (relation 1) heard from the player, picked with the client's s_random (<see cref="hitSoundRand"/>).
@@ -1410,7 +1410,8 @@ public partial class HudScene
         if (player == null || live == null) { ownTagMagics.Clear(); return; }
         ownTagMagics.HitEffects = live.HitEffects;
         int now = (int)Time.GetTicksMsec();
-        if (!ownTagMagics.AnyDue(now, 0)) return;
+        int lead = OwnTagMagics.Lead(live.GameSession?.Latency);
+        if (!ownTagMagics.AnyDue(now, lead)) return;
         var pos = FillHitObjects(player);
         var owner = new MagicOwner(pos, player.FacingRotZ, true, live.Me.Dead, false, ownWeaponMaterial);
         if (!ownHitVolumeRead)
@@ -1427,7 +1428,7 @@ public partial class HudScene
         ownSplashSends.Clear();
         ownEndEffects.Clear();
         ownHitSounds.Clear();
-        ownTagMagics.Tick(now, 0, owner, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(hitObjects), ownCast,
+        ownTagMagics.Tick(now, lead, owner, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(hitObjects), ownCast,
             live.TombTags, ownHitSends, crtRand, ownRayBlocked, (slotField?.PkMode ?? 0) != 0, ownRayCast, ownSplashSends, ownEndEffects,
             ownHitSounds);
         // PlayHitEffects runs before the fill's send (magicdata.cpp:1838, :1955)
