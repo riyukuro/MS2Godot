@@ -122,10 +122,15 @@ public sealed class CutSceneMovie
     /// VideoPlayer (PlayUsm), ".swf" in the pane's movie (PlaySwf).</summary>
     public static bool IsUsm(string path) => path != null && path.EndsWith(".usm", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>vfunc_53 (@0x14190ed50): stops the movie, SetSoundFade(false) (:113) and clears the cut scene id (m_nCutSceneId = 0, uicutscenemovie.cpp:124).</summary>
+    /// <summary>vfunc_53 (@0x14190ed50): stops the movie, SetSoundFade(false) (:113), shows the next queued box or closes the shown one
+    /// (FUN_14151f200, :114) and clears the cut scene id (m_nCutSceneId = 0, uicutscenemovie.cpp:124).</summary>
     public void Stop()
     {
         SetSoundFade(false);
+        // vfunc_53's FUN_14151f200 (:114): the next queued box, else the shown one closes, so a skip box still open when the movie
+        // ends or the server stops it does not stay up in the box's own layer, which the cut scene sub scene hides (GitHub issue #65).
+        // Only a movie that played (every client caller of vfunc_53 has one): the character's leave also stops this state, with no movie.
+        if (IsPlaying) MessageBoxQueue.Next();
         KeyInput.Move(true, KeyLayer);
         SetPlayLayers(true);      // FUN_141adb7b0(1) (:109)
         BoxOverMovie(false);

@@ -913,4 +913,33 @@ public class MessageBoxTests
         }
         finally { movie.Stop(); layers.LeaveCutScene(); }
     }
+
+    /// <summary>GitHub issue #65: vfunc_53 (@0x14190ed50, uicutscenemovie.cpp:114) runs FUN_14151f200, so a skip box still open when
+    /// the movie ends (or the server stops it) closes with the movie; it does not stay up, holding the keys, in the box's own layer that
+    /// the cut scene sub scene hides.</summary>
+    [Test]
+    public void TheMoviesStopClosesTheSkipBoxStillOpen()
+    {
+        var (h, c) = Load();
+        var layers = new MovieLayers();
+        layers.EnterCutScene();
+        var movie = new CutSceneMovie(_ => { }) { Layers = layers };
+        try
+        {
+            movie.Start("common/Common_Opening.usm", 1);
+            Assert.That(movie.AskExitOnEsc(), Is.True);
+            h.Player.Tick();
+            Assert.That(c.IsIdle, Is.False, "box 0x88c is up");
+            movie.Stop();      // the usm's end, vfunc_31 "end"
+            h.Player.Tick();
+            Assert.That(c.IsIdle, Is.True, "the movie's stop closes the box");
+            movie.Start("common/Common_Opening.usm", 2);
+            Assert.That(movie.AskExitOnEsc(), Is.True);
+            h.Player.Tick();
+            movie.StopIfCutScene(2);
+            h.Player.Tick();
+            Assert.That(c.IsIdle, Is.True, "so does the server's stop");
+        }
+        finally { movie.Stop(); layers.LeaveCutScene(); }
+    }
 }
