@@ -21,6 +21,10 @@ public partial class LiveSession
     /// <see cref="DungeonRecordBook.ExtraRewardEventCount"/> reads.</summary>
     public readonly Ms2.Ui.DungeonExtraRewards DungeonExtraRewards = new();
 
+    /// <summary>The dungeon time limits (CGameRule), open periods and helper bonus (CGameEventValueManager) the game event list fills and
+    /// the dungeon room window's panel reads.</summary>
+    public readonly Ms2.Ui.DungeonRoomEventValues DungeonRoomEvents = new();
+
     void InitDungeonRecords()
     {
         DungeonRecords.ServerTime = () => ServerTime;

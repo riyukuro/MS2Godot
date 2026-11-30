@@ -38,6 +38,22 @@ public sealed record DungeonExtraRewardCount(uint Key, int EventId, uint Count);
 /// packet order); OnStart (@0x1403c0d30, :1908) hands them to the game rule, vfunc_6 (@0x1403c0ea0, :1920) takes back the ones whose owner it is.</summary>
 public sealed record DungeonExtraRewardEvent(int Id, IReadOnlyList<DungeonExtraRewardCount> Counts);
 
+/// <summary>One GameEventDungeonOpenPeriod (vfunc_4 @0x1403c0460, commonfiles/gameevent.cpp:1771-1777): the event id, the room tag
+/// (m_d0, unicode) and the begin and end times (m_28, m_38; CMsTime i64) OnStart (:1781-1790) hands to CGameEventValueDungeonOpenPeriod::Add.</summary>
+public sealed record DungeonOpenPeriodEvent(int Id, string Tag, long Begin, long End);
+
+/// <summary>One EventTimeLimitDungeonContext (Read @0x1403fcc00, commonfiles/gameeventcontext.cpp:623-629): m_eventId, m_dungeonId and the
+/// day-time range (m_rangeTime: the start and end as seconds of the day).</summary>
+public sealed record DungeonEnterTimeLimitRange(int EventId, uint DungeonId, int StartSeconds, int EndSeconds);
+
+/// <summary>One GameEventDungeonEnterTimeLimit (vfunc_4 @0x1403c3170, commonfiles/gameevent.cpp:2362-2366): the event id and its
+/// contexts (m_d0, in packet order) OnStart (:2346) hands to CGameRule::AddEventTimeLimitDungeons.</summary>
+public sealed record DungeonEnterTimeLimitEvent(int Id, IReadOnlyList<DungeonEnterTimeLimitRange> Ranges);
+
+/// <summary>One GameEventFindDungeonHelperBonus (vfunc_4 @0x1403cc0e0, commonfiles/gameevent.cpp:4599-4603): the event id and the bonus
+/// (m_d0) OnStart (:4583) adds to CGameEventValueDungeonHelperBonus and vfunc_6 (:4587) takes off again.</summary>
+public sealed record DungeonHelperBonusEvent(int Id, int Bonus);
+
 /// <summary>One GameEventMassiveConstructionEvent (commonfiles/gameevent.cpp:2926-2944): the event id, the field ids (m_d0),
 /// the channel (m_f0) and the account ids (m_f8) OnStart (:2946-2958) puts in the game rule.</summary>
 public sealed record MassiveConstructionEvent(int Id, IReadOnlyList<uint> FieldIds, int Channel, IReadOnlyList<long> AccountIds);
@@ -105,6 +121,9 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
 
     /// <summary>The DungeonExtraReward events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<DungeonExtraRewardEvent> DungeonExtraRewardEvents { get; init; } = Array.Empty<DungeonExtraRewardEvent>();
+    /// <summary>The DungeonOpenPeriod, DungeonEnterTimeLimit and FindDungeonHelperBonus events of a kind 0, 1 or 3 message, in packet
+    /// order (the three types share the list so their order against each other is kept).</summary>
+    public IReadOnlyList<object> DungeonRoomEvents { get; init; } = Array.Empty<object>();
     /// <summary>The AttendGift events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<AttendGiftEvent> AttendGiftEvents { get; init; } = Array.Empty<AttendGiftEvent>();
 
@@ -122,6 +141,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var masteryReduces = new List<MasteryReduceEvent>();
         var extraRewards = new List<DungeonExtraRewardEvent>();
         var attendGifts = new List<AttendGiftEvent>();
+        var dungeonRoom = new List<object>();
         bool truncated = false;
         switch (kind)
         {
@@ -133,7 +153,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -151,7 +171,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         if (!truncated) r.ExpectEnd("GameEvent");
         return new GameEventMessage(kind, shutdowns, removed, truncated) { HotTimes = hotTimes, SaleEvents = saleEvents, ConstructionEvents = construction, BeautySaleEvents = beautySales,
             ReactorEvents = reactors, MesoRevivalEvents = mesoRevivals, MasteryReduceEvents = masteryReduces,
-            DungeonExtraRewardEvents = extraRewards, AttendGiftEvents = attendGifts };
+            DungeonExtraRewardEvents = extraRewards, AttendGiftEvents = attendGifts, DungeonRoomEvents = dungeonRoom };
     }
 
     /// <summary>
@@ -165,7 +185,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<object> construction = null, List<BeautyShopSaleEvent> beautySales = null,
                                   List<ReactorEvent> reactors = null, List<MesoRevivalEvent> mesoRevivals = null,
                                   List<MasteryReduceEvent> masteryReduces = null, List<DungeonExtraRewardEvent> extraRewards = null,
-                                  List<AttendGiftEvent> attendGifts = null)
+                                  List<AttendGiftEvent> attendGifts = null, List<object> dungeonRoom = null)
     {
         switch (name)
         {
@@ -238,16 +258,22 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             // SaleEnchant (:1183), UGCMapSaleCoupon (:1359), EventFieldPopup (:1529), the types read as GameEventSale
             // (:1952), GuildSkillSale (:3218), GuildPersonalSkillSale (:3264), GuildExp (:3318), GuildFund (:3364),
             // GuildCoin (:3410), UGCMapContractSale (:3648), UGCMapExtensionSale (:3694),
-            // PetBattleExp (:4103), PetComposeSale (:4149), FindDungeonHelperBonus (:4599), StarShop (:4997),
+            // PetBattleExp (:4103), PetComposeSale (:4149), StarShop (:4997),
             // AdventureLevelBonusExpRate (:5876), SalePetCrystal (:6621), ArcadeOpen (:6692, ArcadeOpenContext::Read)
             case "LobbyMap": case "CharacterCountRestricted": case "ItemBuff": case "SaleEnchant": case "UGCMapSaleCoupon":
             case "EventFieldPopup": case "SaleGemStoneUpgrade": case "SaleLapenshardUpgradeRGB":
             case "SaleUGCDesign": case "GuildSkillSale": case "GuildPersonalSkillSale": case "GuildExp": case "GuildFund":
             case "GuildCoin": case "UGCMapContractSale": case "UGCMapExtensionSale":
-            case "PetBattleExp": case "PetComposeSale": case "FindDungeonHelperBonus": case "StarShop":
+            case "PetBattleExp": case "PetComposeSale": case "StarShop":
             case "AdventureLevelBonusExpRate": case "SalePetCrystal": case "ArcadeOpen":
                 r.ReadInt(); r.ReadInt();
                 return true;
+            case "FindDungeonHelperBonus":   // :4599-4603: id, I
+            {
+                int id = r.ReadInt();
+                dungeonRoom?.Add(new DungeonHelperBonusEvent(id, r.ReadInt()));
+                return true;
+            }
 
             // id, I, W: StringBoard (gameeventstringboard.cpp:70), UserCondition (gameevent.cpp:848), SaleAutoFishing
             // (:1580), SaleAutoPlayInstrument (:1639), LevelUpPackage (:2577), MasteryReward (:3467)
@@ -301,9 +327,16 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 r.ReadInt(); r.ReadLong();
                 return true;
             case "QuestTag":            // :1245: id, W, L, L
-            case "DungeonOpenPeriod":   // :1771: id, W, L, L
                 r.ReadInt(); W(r); r.ReadLong(); r.ReadLong();
                 return true;
+            case "DungeonOpenPeriod":   // :1771-1777: id, W, L, L
+            {
+                int id = r.ReadInt();
+                string tag = r.ReadUnicodeString();
+                long begin = r.ReadLong();
+                dungeonRoom?.Add(new DungeonOpenPeriodEvent(id, tag, begin, r.ReadLong()));
+                return true;
+            }
             case "BlackMarketFeeDiscount":   // :1304: id, I, L, L
                 r.ReadInt(); r.ReadInt(); r.ReadLong(); r.ReadLong();
                 return true;
@@ -349,9 +382,17 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 return true;
             case "DungeonEnterTimeLimit":    // :2362, EventTimeLimitDungeonContext::Read: id, i32 n x (I, I, I, I)
             {
-                r.ReadInt();
+                int id = r.ReadInt();
                 uint n = (uint)r.ReadInt();
-                for (uint i = 0; i < n; i++) { r.ReadInt(); r.ReadInt(); r.ReadInt(); r.ReadInt(); }
+                var ranges = new List<DungeonEnterTimeLimitRange>();
+                for (uint i = 0; i < n; i++)
+                {
+                    int eventId = r.ReadInt();
+                    uint dungeonId = (uint)r.ReadInt();
+                    int start = r.ReadInt();
+                    ranges.Add(new DungeonEnterTimeLimitRange(eventId, dungeonId, start, r.ReadInt()));
+                }
+                dungeonRoom?.Add(new DungeonEnterTimeLimitEvent(id, ranges));
                 return true;
             }
             case "SaleHousing":         // :2461: id, i32 n x (i16, i16, I)

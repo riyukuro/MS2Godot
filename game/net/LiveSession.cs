@@ -1805,6 +1805,7 @@ public partial class LiveSession : Node
         MesoRevivals.Clear();
         MasteryReduce.Clear();
         DungeonExtraRewards.Clear();
+        DungeonRoomEvents.Clear();
         Attend.Clear();
         ReactorRules.Clear();
         // the adventure level, quest, item, trophy, title and key table loads among them

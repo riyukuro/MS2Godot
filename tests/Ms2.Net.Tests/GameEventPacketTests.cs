@@ -275,6 +275,35 @@ public class GameEventPacketTests
     }
 
     [Test]
+    public void DungeonRoomEventsKeepTheirValuesInPacketOrder()
+    {
+        // GameEventDungeonEnterTimeLimit::vfunc_4 (gameevent.cpp:2362-2366, EventTimeLimitDungeonContext::Read gameeventcontext.cpp:623-629:
+        // event id, dungeon id, start and end seconds), GameEventDungeonOpenPeriod::vfunc_4 (:1771-1777: id, unicode tag, i64 begin, i64 end),
+        // GameEventFindDungeonHelperBonus::vfunc_4 (:4599-4603: id, i32 bonus)
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(1); w.WriteInt(4);
+            w.WriteUnicodeString("DungeonEnterTimeLimit"); w.WriteInt(70); w.WriteInt(2);
+            w.WriteInt(70); w.WriteInt(20000001); w.WriteInt(3600); w.WriteInt(7200);
+            w.WriteInt(70); w.WriteInt(20000002); w.WriteInt(0); w.WriteInt(86399);
+            w.WriteUnicodeString("DungeonOpenPeriod"); w.WriteInt(71); w.WriteUnicodeString("tagA"); w.WriteLong(1000); w.WriteLong(2000);
+            w.WriteUnicodeString("FindDungeonHelperBonus"); w.WriteInt(72); w.WriteInt(5);
+            w.WriteUnicodeString("MasteryReduce"); w.WriteInt(50); w.WriteInt(20000);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.DungeonRoomEvents.Count, Is.EqualTo(3));
+        var t = (DungeonEnterTimeLimitEvent)m.DungeonRoomEvents[0];
+        Assert.That(t.Id, Is.EqualTo(70));
+        Assert.That(t.Ranges, Is.EqualTo(new[]
+        {
+            new DungeonEnterTimeLimitRange(70, 20000001, 3600, 7200), new DungeonEnterTimeLimitRange(70, 20000002, 0, 86399),
+        }));
+        Assert.That(m.DungeonRoomEvents[1], Is.EqualTo(new DungeonOpenPeriodEvent(71, "tagA", 1000, 2000)));
+        Assert.That(m.DungeonRoomEvents[2], Is.EqualTo(new DungeonHelperBonusEvent(72, 5)));
+        Assert.That(m.MasteryReduceEvents, Is.EqualTo(new[] { new MasteryReduceEvent(50, 20000) }), "the next entry is read after them");
+    }
+
+    [Test]
     public void ConstructionEventsKeepTheirListsInPacketOrder()
     {
         // GameEventMassiveConstructionEvent::vfunc_4 (gameevent.cpp:2926-2944): id, n x u32 field id, i32 channel,
