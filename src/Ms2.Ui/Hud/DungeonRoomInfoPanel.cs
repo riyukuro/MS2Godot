@@ -307,7 +307,8 @@ public sealed class DungeonRoomInfoPanel
             Line(F("s_dungeonRoom_limit_DayOfWeeks", DayOfWeekList(room.LimitDayOfWeeks)));
         if (room.MinUserCount > 0)
         {
-            int members = Party != null && Party.IsInParty ? Party.Members.Count : 1;
+            // :700-705: CPartyManager::GetMemberCount, the count of the party's member list (partymanager.cpp:605), 0 out of a party
+            int members = Party != null && Party.IsInParty ? Party.Members.Count : 0;
             Line(F("s_dungeonRoom_limit_minUserCount", (int) room.MinUserCount), members >= room.MinUserCount ? Met : NotMet);
         }
         foreach (var id in room.LimitClearDungeon)

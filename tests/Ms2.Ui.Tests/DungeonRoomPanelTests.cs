@@ -244,6 +244,18 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    public void AMinimumUserCountIsRedForAPlayerWithNoParty()
+    {
+        // RefreshLimits (uidungeonroomdialog.cpp:700-705): CPartyManager::GetMemberCount, the party's member list (partymanager.cpp:605),
+        // which is empty out of a party; the server refuses such a room to a player alone (UnderMinUserCount)
+        var room = With(Any(), r => { r.LimitPlayerLevel = 0; r.GearScore = 0; r.MinUserCount = 1; r.LimitClearDungeon = new(); r.LimitRecommendWeapon = false; r.IsLimitTime = false; });
+        var e = Make(room);
+        Assert.That(LimitText(e), Does.Contain(e.Panel.F("s_dungeonRoom_limit_minUserCount", 1)));
+        // the only limit line is the first colour (the text field's own empty last line follows it)
+        Assert.That(Colors(Html(e, Child(e, "m_limitText", Sub(e, "m_subPanel1")))), Does.StartWith("ff0000;"));
+    }
+
+    [Test]
     public void TheDayOfWeekLineListsTheSetDaysByTheirCommonNames()
     {
         // FormatDayOfWeekList (clientdatetimehelpers.cpp:195): days 1..7 of the set bits, GetDayOfWeekName (:169) common 0x55c..0x562
