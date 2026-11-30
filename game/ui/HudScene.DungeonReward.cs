@@ -26,7 +26,7 @@ public partial class HudScene
 
     DungeonRewardWindow RewardWindow() => dungeonRewardWindow ??= new DungeonRewardWindow
     {
-        Create = () => { menuModel ??= NewModel(); return NewDungeonReward(); },
+        Create = NewDungeonReward,
         Open = OpenDungeonReward,
         IsOpen = () => DungeonRewardOpen,
         CloseWindow = CloseDungeonReward,
@@ -43,7 +43,7 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         return new DungeonRewardDialogController
         {
-            PreloadTables = menuModel.Tables,
+            PreloadTables = hudModel.Tables,
             Records = live?.DungeonRecords ?? new DungeonRecordBook(),
             Send = p =>
             {
@@ -63,7 +63,8 @@ public partial class HudScene
     {
         if (!hudModel.HasLocalPlayer) return false;
         if (GuideRefusesOpen("DungeonReward")) return false;
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        // the HUD's model: its player is the local player SetCharacterInfo reads (the name and the sub job of m_charInfo)
+        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
             FreeDungeonRewardView();
