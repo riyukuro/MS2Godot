@@ -38,6 +38,21 @@ public static class InputBlock
     /// </summary>
     public static bool OwnKeysBlocked => Active || OwnStateFlags() != 0 || OwnStunned();
 
+    /// <summary>PCBase::vfunc_63 (@0x14166ce00, pcbase.cpp:1248) of the own pc: no state flag held (<see cref="MoveGate.CanAct"/>).
+    /// The own skill state's swing cancel asks it first (StateSkill::FUN_1417ed7f0, stateskill.cpp:1515).</summary>
+    public static bool OwnCanAct => MoveGate.CanAct(OwnStateFlags());
+
+    /// <summary>
+    /// The terms of Unk_PCMove::FUN_141683ef0 a clicked quick slot's key meets: SkillSlot::vfunc_13 queues the slot's key
+    /// (WorldService::FUN_141bc9fd0, worldservice_1.cpp:724), FUN_141bcd960 injects it as a press (:5736-5740), and MyPC reads
+    /// it through WasKeyPressed like a typed key, so it casts nothing while the own pc holds a state flag (vfunc_63, the slot
+    /// at 0x1f8, unit_141682f80.cpp:507: a message box's or a modal dialog's move layer 0x20, a cut scene, the world map's
+    /// taxi mode, the auto find camera 0x100, a field's lock-my-pc) or is stunned (:509-511, <see cref="OwnStunned"/>).
+    /// STILL-OPEN: the dead and cube mode terms are <see cref="MoveGate"/>'s only; the focus and loading terms
+    /// (<see cref="Active"/>) are read at the world tick after the click, which moved the focus (not kept here).
+    /// </summary>
+    public static bool ClickedKeyBlocked => !OwnCanAct || OwnStunned();
+
     /// <summary>
     /// The same gate for the own mount's Unk_PCMove (Ridee m_unk_6d8, whose IsActionKeyDown(0x49401) Ridee::UpdateRunEffects
     /// reads, ridee.cpp:719): FUN_141683ef0 asks its owner, the ridee, so the rider's state flags and stun are not its terms.

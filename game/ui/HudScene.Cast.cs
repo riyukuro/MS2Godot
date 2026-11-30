@@ -156,14 +156,14 @@ public partial class HudScene
     /// pressed, goes the key's way (<see cref="CastKey"/>); a slot without a key gives FUN_14092f4e0's skill
     /// (<see cref="QuickSlotEdit.UseSkill"/>) to the cast request. The queued key is injected as a press
     /// (WorldService::FUN_141bcd960, worldservice_1.cpp:5736-5740) and read like a typed one through Unk_PCMove::WasKeyPressed,
-    /// so a stunned pc's click on a keyed slot casts nothing (FUN_141683ef0, unit_141682f80.cpp:509-511,
-    /// <see cref="Ms2.Ui.InputBlock.OwnStunned"/>).
-    /// STILL-OPEN: the queue itself (the press is read on the next world tick there, at once here); the gate's other terms
-    /// (<see cref="Ms2.Ui.InputBlock.OwnKeysBlocked"/>) at that tick, after the click has moved the focus.
+    /// so a click on a keyed slot casts nothing while the pc holds a state flag or is stunned (FUN_141683ef0,
+    /// unit_141682f80.cpp:507-511, <see cref="Ms2.Ui.InputBlock.ClickedKeyBlocked"/>).
+    /// STILL-OPEN: the queue itself (the press is read on the next world tick there, at once here); the gate's focus and
+    /// loading terms (<see cref="Ms2.Ui.InputBlock.Active"/>) at that tick, after the click has moved the focus.
     /// </summary>
     void ClickedSlotKey(int dik)
     {
-        if (Ms2.Ui.InputBlock.OwnStunned()) return;
+        if (Ms2.Ui.InputBlock.ClickedKeyBlocked) return;
         CastKey(dik);
     }
 
@@ -1038,8 +1038,9 @@ public partial class HudScene
     /// StateSkill::FUN_1417ed7f0 @0x1417ed7f0 (stateskill.cpp:1505-1563), the swing cancel at the end of the own skill state's
     /// frame (<see cref="SkillSwingCancel"/>): a move held or a jump pressed in the motion's input window leaves the attack
     /// from its "combo" / "selfcombo" key or its end, with the attack key let go: SendSkillMode4
-    /// (<see cref="Net.LiveSession.SendSkillStop"/>), then the walk or the jump. True when the state ended.
-    /// STILL-OPEN: vfunc_63 (the PC's state flags, m_unk_158) is not ported, so the PC can always act here.
+    /// (<see cref="Net.LiveSession.SendSkillStop"/>), then the walk or the jump. True when the state ended. While the PC holds a
+    /// state flag (vfunc_63, :1515, <see cref="Ms2.Ui.InputBlock.OwnCanAct"/>) the step does nothing: the kept move and jump
+    /// stay as they were and the state does not leave.
     /// </summary>
     bool OwnSwingCancel()
     {
@@ -1049,7 +1050,7 @@ public partial class HudScene
         var pressed = me.TakeSwingPressed();
         var i = new SwingInput
         {
-            CanAct = true,
+            CanAct = Ms2.Ui.InputBlock.OwnCanAct,                                // vfunc_63 (:1515)
             Falling = me.SwingFalling,
             Held = new System.Numerics.Vector2(held.X, held.Y),
             Pressed = new System.Numerics.Vector2(pressed.X, pressed.Y),

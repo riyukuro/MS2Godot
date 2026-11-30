@@ -18,7 +18,19 @@ namespace Ms2.Ui;
 /// </summary>
 public static class MoveGate
 {
-    /// <summary>PCBase::vfunc_63 (@0x14166ce00, pcbase.cpp:1248): the pc can act while it holds no state flag.</summary>
+    /// <summary>
+    /// PCBase::vfunc_63 (@0x14166ce00, pcbase.cpp:1248; MyPC::vfunc_63 @0x141521670, mypc.cpp:1043, is the same): the pc can
+    /// act while it holds no state flag. Every own key read asks it (FUN_141683ef0 above), so a held flag refuses a skill
+    /// press in every state. The states also ask it before their own step, the press poll (State::FUN_1417b9460, MyPC::
+    /// vfunc_104 then vfunc_102) included: StateIdle::vfunc_8 (stateidle.cpp:231, poll :287), StateWalk::vfunc_8 (statewalk.cpp
+    /// :218, back to idle; poll :291), StateHit::vfunc_8 (statehit.cpp:188, poll :200), StateFallDamage::vfunc_8
+    /// (statefalldamage.cpp:93, poll :100), StateEmotionIdle::vfunc_8 (stateemotionidle.cpp:726, poll :773), StateSwim
+    /// (stateswim.cpp:183, poll :187); the move steps of StateWalk / StateCrawl / StateFloat / StateSwim / StateSwimDash /
+    /// StateRide / StateSkillMagicControl / StateFishingFloat (statewalk.cpp:169, state.cpp:1663, statefloat.cpp:77 and :92,
+    /// stateswim.cpp:144, stateswimdash.cpp:119 and :136, statemanager.cpp:1113, stateskillmagiccontrol.cpp:88 and :108,
+    /// statefishingdata.cpp:586 and :600), and the own skill state's swing cancel (StateSkill::FUN_1417ed7f0,
+    /// stateskill.cpp:1515), which with a flag held keeps neither the move nor the jump and does not leave.
+    /// </summary>
     public static bool CanAct(uint stateFlags) => stateFlags == 0;
 
     /// <summary>FUN_141683ef0 for the own pc, in the client's order.</summary>
