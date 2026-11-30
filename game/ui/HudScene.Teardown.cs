@@ -34,7 +34,10 @@ public partial class HudScene
         {
             cooltimesWired.Started -= playerInfo.OnCooldownStarted;
             cooltimesWired.Ended -= playerInfo.OnCooldownEnded;
+            cooltimesWired.Started -= BagCooldownStarted;
+            cooltimesWired.Ended -= BagCooldownEnded;
         }
         cooltimesWired = null;
+        bagCooldownWorld = null;
     }
 }

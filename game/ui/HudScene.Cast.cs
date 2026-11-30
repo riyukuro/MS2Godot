@@ -1660,10 +1660,30 @@ public partial class HudScene
         {
             cooltimesWired.Started -= playerInfo.OnCooldownStarted;
             cooltimesWired.Ended -= playerInfo.OnCooldownEnded;
+            cooltimesWired.Started -= BagCooldownStarted;
+            cooltimesWired.Ended -= BagCooldownEnded;
         }
         cooltimesWired = cool;
         cool.Started += playerInfo.OnCooldownStarted;
         cool.Ended += playerInfo.OnCooldownEnded;
+        cool.Started += BagCooldownStarted;
+        cool.Ended += BagCooldownEnded;
+    }
+
+    /// <summary>InvenSlot::vfunc_23 / 24 (invenslot.cpp:1664): the same cooldown events reach the bag's slots while it is open.</summary>
+    void BagCooldownStarted(ulong key) => inventory?.OnCooldownStarted(key);
+    void BagCooldownEnded(ulong key) => inventory?.OnCooldownEnded(key);
+
+    Ms2.Ui.Skills.SlotWorld bagCooldownWorld;
+    ulong bagCooldownFrame = ulong.MaxValue;
+
+    /// <summary>The bag slot's first cooldown draw (ASSlot::FUN_1409c3860, asitemslot.cpp:1032): the world is taken once per frame,
+    /// since every slot of a rebuilt bag asks.</summary>
+    (float Remain, float Total)? BagItemCooldown(Ms2.Ui.Items.Item item)
+    {
+        ulong frame = Engine.GetProcessFrames();
+        if (bagCooldownWorld == null || bagCooldownFrame != frame) { bagCooldownWorld = QuickSlotWorld(); bagCooldownFrame = frame; }
+        return Ms2.Ui.Skills.SkillSlotState.ItemSlotCooldown(bagCooldownWorld, (uint)item.Data.SkillId);
     }
 
     /// <summary>The quick slots' cooldown reads: the live session's CSkillSystem table at the server tick, idle offline.</summary>

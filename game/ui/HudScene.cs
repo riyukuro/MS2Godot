@@ -3463,6 +3463,7 @@ public partial class HudScene : Node, IUiStageHost
                 : (id, level) => session.Emotions.IsLearned(id, (ushort)level, session.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds()),
         };
         (hudModel.ItemSlotSources ??= new()).UsableState = itemUse.UsableState;
+        hudModel.ItemSlotSources.SkillCooldown = BagItemCooldown;
         WatchLivePlayer(hudModel);
     }
 

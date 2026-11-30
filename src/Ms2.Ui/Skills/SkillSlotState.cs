@@ -426,7 +426,7 @@ public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long 
 
     /// <summary>The level data NotifyCooldownStart / NotifyCooldownEnd read (invenslot.cpp:505-513, :553-561): riding, the skill's
     /// level 1; else the job system's level data.</summary>
-    SkillLevelData NotifyLevel(SkillData skill) => W.IsRiding ? skill.GetLevelData(1) : W.Jobs?.LevelData(skill.Id);
+    static SkillLevelData NotifyLevel(SlotWorld w, SkillData skill) => w.IsRiding ? skill.GetLevelData(1) : w.Jobs?.LevelData(skill.Id);
 
     /// <summary>GetCooldownGroupFromKey: the group in the key's high word.</summary>
     static uint GroupOfKey(ulong key) => (uint)(key >> 32);
@@ -440,15 +440,19 @@ public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long 
     /// shows it (the row's useCoolDownShowUI, the key the skill's or its group's, time left): the slot's onCooldownStart(remain,
     /// total) then runs with <paramref name="remain"/> and <paramref name="total"/> (an item cooldown's total, else the level's).
     /// </summary>
-    public bool NotifyCooldownStart(ulong key, out float remain, out float total)
+    public bool NotifyCooldownStart(ulong key, out float remain, out float total) =>
+        NotifyCooldownStart(W, EffectiveSkillId, key, out remain, out total);
+
+    /// <summary>NotifyCooldownStart for the skill id the caller holds: the quick slot's effective skill, the bag slot's item skill
+    /// (InvenSlot::vfunc_23 passes FUN_1414058f0, the item's skill id, invenslot.cpp:1666).</summary>
+    public static bool NotifyCooldownStart(SlotWorld w, uint id, ulong key, out float remain, out float total)
     {
         remain = total = 0;
-        uint id = EffectiveSkillId;
-        if (id == 0 || !W.HasPc || Skill(id) is not { } skill || NotifyLevel(skill) is not { } lv) return false;
+        if (id == 0 || !w.HasPc || w.Tables.GetSkillData(id) is not { } skill || NotifyLevel(w, skill) is not { } lv) return false;
         if (!skill.Condition.UseCoolDownShowUI || !KeyMatches(skill, key)) return false;
-        remain = W.CooldownRemain(id, 1);
+        remain = w.CooldownRemain(id, 1);
         if (!(0f < remain)) return false;
-        var (t, byItem) = W.CooldownTotal(id);
+        var (t, byItem) = w.CooldownTotal(id);
         total = byItem ? t : lv.Cooldown;
         return true;
     }
@@ -457,12 +461,26 @@ public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long 
     /// NotifyCooldownEnd @0x1414050c0 (invenslot.cpp:541): a cooldown ended on <paramref name="key"/>. True when the slot's skill
     /// has no time left on it (feature 0xca on lets a skill without useCoolDownShowUI through): the slot's onCooldownEnd runs.
     /// </summary>
-    public bool NotifyCooldownEnd(ulong key)
+    public bool NotifyCooldownEnd(ulong key) => NotifyCooldownEnd(W, EffectiveSkillId, key);
+
+    /// <summary>NotifyCooldownEnd for the skill id the caller holds (see NotifyCooldownStart).</summary>
+    public static bool NotifyCooldownEnd(SlotWorld w, uint id, ulong key)
     {
-        uint id = EffectiveSkillId;
-        if (id == 0 || !W.HasPc || Skill(id) is not { } skill || NotifyLevel(skill) == null) return false;
-        if (!W.IsFeatureEnabled(0xca) && !skill.Condition.UseCoolDownShowUI) return false;
-        return KeyMatches(skill, key) && W.CooldownRemain(id, 1) <= 0f;
+        if (id == 0 || !w.HasPc || w.Tables.GetSkillData(id) is not { } skill || NotifyLevel(w, skill) == null) return false;
+        if (!w.IsFeatureEnabled(0xca) && !skill.Condition.UseCoolDownShowUI) return false;
+        return KeyMatches(skill, key) && w.CooldownRemain(id, 1) <= 0f;
+    }
+
+    /// <summary>
+    /// ASSlot::FUN_1409c2af0 @0x1409c2af0 (asitemslot.cpp:1032) for a bag item whose data names <paramref name="skillId"/>: the time
+    /// left of the item skill (CSkillSystem::FUN_141765fe0(skill, 0), by its group too) and the level's own cooldown as the total;
+    /// null when the row, its level or the player is missing or the row's cooldown flag (+0x17c, useCoolDownShowUI) is off.
+    /// </summary>
+    public static (float Remain, float Total)? ItemSlotCooldown(SlotWorld w, uint skillId)
+    {
+        if (skillId == 0 || !w.HasPc || w.Tables.GetSkillData(skillId) is not { } skill || NotifyLevel(w, skill) is not { } lv) return null;
+        if (!skill.Condition.UseCoolDownShowUI) return null;
+        return (w.CooldownRemain(skillId, 0), lv.Cooldown);
     }
 
     /// <summary>FUN_141760b90: the cooldown left.</summary>

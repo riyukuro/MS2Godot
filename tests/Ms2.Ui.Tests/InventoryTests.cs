@@ -2725,4 +2725,52 @@ public partial class InventoryTests
             if (kinds.TryGetValue(name, out var k)) Assert.That(k[1], Is.Zero, $"{name} asks or opens its dialog first, nothing sent");
         if (kinds.TryGetValue("TreasureMap", out var map)) Assert.That(map[4], Is.EqualTo(map[0]), "TreasureMap: 1, nothing done");
     }
+
+    /// <summary>A potion in the bag shows its skill's cooldown: the slot is built with the time left (ASSlot::FUN_1409c3860 ->
+    /// FUN_1409c2af0, asitemslot.cpp:1032) and the cooldown events reach its movie (InvenSlot::vfunc_23 / 24, invenslot.cpp:1664),
+    /// which call the slot's onCooldownStart(remain, total) / onCooldownEnd.</summary>
+    [Test]
+    [GameData]
+    public void ABagPotionShowsItsSkillsCooldown()
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var skills = model.Tables.Skills;
+        int id = ItemFunctionSweepTests.ItemIds(packs).First(i => model.Tables.Items.Get(i) is { Type: 2, SkillId: > 0 } d
+            && skills.GetSkillData((uint)d.SkillId) is { Condition.UseCoolDownShowUI: true } s && s.GetLevelData(1) is { Cooldown: > 0 });
+        uint skill = (uint)model.Tables.Items.Get(id).SkillId;
+        float total = skills.GetSkillData(skill).GetLevelData(1).Cooldown;
+        float left = total * 0.5f;
+        var book = Book();
+        book.Apply(new ItemMessage.LoadTab(id / 10000000, new[] { new EquipItem { Id = id, Uid = 77, InventorySlot = 0, Amount = 5, Rarity = 1 } }));
+        var calls = new List<string>();
+        void Count(string n) { if (n.Contains("onCooldown")) calls.Add(n); }
+        var (h, c, _) = Load(model, book);
+        c.SlotWorld = () => new Skills.SlotWorld
+        {
+            Tables = skills, ItemData = model.Tables.Items.Get, Level = 99, HasPc = true, IsRiding = true,   // riding: the level 1 row (invenslot.cpp:505)
+            CooldownRemain = (_, _) => left,
+        };
+        model.ItemSlotSources ??= new();
+        model.ItemSlotSources.SkillCooldown = item => Skills.SkillSlotState.ItemSlotCooldown(c.SlotWorld(), (uint)item.Data.SkillId);
+        c.ShowTab(id / 10000000);
+        for (int i = 0; i < 4; i++) { c.Process(); h.Player.Tick(); }
+        var slot = (AsObject)h.ToAs(c.GetBinding(InventoryController.SlotName(0)));
+        Assert.That((float)Rt.ToNumber(h.Get(slot, "remainTime")), Is.EqualTo(left).Within(0.001f), "built with the time left");
+        Assert.That((float)Rt.ToNumber(h.Get(slot, "totalTime")), Is.EqualTo(total).Within(0.001f));
+        Interp.OnCall += Count;
+        try
+        {
+            ulong key = skills.GetSkillData(skill).CooldownKey;
+            c.OnCooldownStarted(key);
+            Assert.That(calls.Count(n => n.EndsWith("onCooldownStart", StringComparison.Ordinal)), Is.EqualTo(1), string.Join(",", calls));
+            c.OnCooldownStarted(key + (3ul << 40));
+            Assert.That(calls.Count, Is.EqualTo(1), "another key: no slot takes it");
+            left = 0;
+            c.OnCooldownEnded(key);
+            Assert.That(calls.Count(n => n.EndsWith("onCooldownEnd", StringComparison.Ordinal)), Is.EqualTo(1), string.Join(",", calls));
+        }
+        finally { Interp.OnCall -= Count; }
+    }
 }

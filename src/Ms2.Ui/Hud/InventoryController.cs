@@ -405,6 +405,63 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         return double.IsNaN(d) || double.IsInfinity(d) ? 0 : (int)d;
     }
 
+    /// <summary>Each bag slot's own AS object, the data its binding was made with (ASSlot's m_value18); null = not bound.</summary>
+    object[] slotObjects = Array.Empty<object>();
+
+    /// <summary>InvenSlot's bind (invenslot.cpp:1334): the slot keeps its AS object, which the cooldown events call.</summary>
+    public override void OnBindData(string name, object data)
+    {
+        int i = SlotIndexOf(name);
+        if (i < 0) return;
+        if (slotObjects.Length < slotCount) Array.Resize(ref slotObjects, slotCount);
+        slotObjects[i] = data;
+    }
+
+    /// <summary>
+    /// InvenSlot::vfunc_23 @0x141409110 (invenslot.cpp:1664) with ASSlot::FUN_1409c2af0 (asitemslot.cpp:1032): a cooldown started
+    /// on <paramref name="key"/> (<see cref="Skills.SkillCooltimes.Started"/>). Each bag slot whose item casts a skill that shows
+    /// the cooldown on that key runs the slot's onCooldownStart(remain, total).
+    /// </summary>
+    public void OnCooldownStarted(ulong key)
+    {
+        if (Model == null || slotObjects.Length == 0) return;
+        Skills.SlotWorld w = null;
+        for (int i = 0; i < slotObjects.Length; i++)
+        {
+            if (slotObjects[i] is not { } o || ItemSkillId(i) is not uint id) continue;
+            if (!Skills.SkillSlotState.NotifyCooldownStart(w ??= World(), id, key, out float remain, out float total)) continue;
+            Host?.Invoke(o, "onCooldownStart", (double)remain, (double)total);
+        }
+    }
+
+    /// <summary>
+    /// InvenSlot::vfunc_24 (invenslot.cpp:1672) with the ASSlot end handler: a cooldown ended on <paramref name="key"/>
+    /// (<see cref="Skills.SkillCooltimes.Ended"/>). A bag slot whose item's skill has no time left runs the slot's onCooldownEnd.
+    /// </summary>
+    public void OnCooldownEnded(ulong key)
+    {
+        if (Model == null || slotObjects.Length == 0) return;
+        Skills.SlotWorld w = null;
+        for (int i = 0; i < slotObjects.Length; i++)
+        {
+            if (slotObjects[i] is not { } o || ItemSkillId(i) is not uint id) continue;
+            if (!Skills.SkillSlotState.NotifyCooldownEnd(w ??= World(), id, key)) continue;
+            Host?.Invoke(o, "onCooldownEnd");
+        }
+    }
+
+    /// <summary>The fed player state, else one with only the model's tables and level (no job system: no cooldown shows).</summary>
+    Skills.SlotWorld World() => SlotWorld?.Invoke()
+        ?? new Skills.SlotWorld { Tables = Model.Tables.Skills, ItemData = Model.Tables.Items.Get, Level = Model.Player.Level, HasPc = Model.HasLocalPlayer };
+
+    /// <summary>The skill the item in bag cell <paramref name="i"/> of the shown tab casts; null = an empty cell or none.</summary>
+    uint? ItemSkillId(int i)
+    {
+        if (View?.ItemAt(View.Tab, i) is not { } e) return null;
+        int id = Model.Tables.Items.Get(e.Id)?.SkillId ?? 0;
+        return id <= 0 ? null : (uint)id;
+    }
+
     /// <summary>The bag slot index of a slot name of the shown bag, -1 for another name.</summary>
     int SlotIndexOf(object name) =>
         name is string n && n.StartsWith(BagName + ".", StringComparison.Ordinal) && int.TryParse(n.AsSpan(BagName.Length + 1), out int i)
