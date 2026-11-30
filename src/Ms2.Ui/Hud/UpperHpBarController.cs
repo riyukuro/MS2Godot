@@ -145,11 +145,12 @@ public sealed class UpperHpBarController : UiController
         current = null;
     }
 
-    /// <summary>vfunc_43 (:217): the root aligned top centre (vfunc_2(1, 0, 0)) and shown.</summary>
+    /// <summary>vfunc_43 (:269): the root aligned top centre (vfunc_2(1, 0, 0)) and shown through vfunc_4, the display
+    /// flag only (no AS3 show event).</summary>
     public override void Layout(double stageW, double stageH)
     {
         Host.Align(Host.Entity, 1, 0, 0);
-        Host.SetVisible(Host.Entity, true);
+        Host.SetDisplayVisible(Host.Entity, true);
     }
 
     /// <summary>GetEntity (:322): accumulated damage (tag 5), boss class 4/6 or a PC, elite class 3/7, else normal.</summary>

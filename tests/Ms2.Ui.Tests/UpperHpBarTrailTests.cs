@@ -154,4 +154,21 @@ public partial class HudTests
         Assert.That(r.Widths().Trail, Is.LessThanOrEqualTo(1.01));
         Assert.That(r.H.RT.Errors, Is.Empty);
     }
+
+    [Test]
+    public void UpperHpBarLayoutShowsTheRootWithoutTheShowEvent()
+    {
+        // vfunc_43 (uiupperhpbar.cpp:269): vfunc_2(1, 0, 0) then vfunc_4(true), the display flag only; no AS3 show event.
+        var r = new TrailRig();
+        int events = 0;
+        Func<object[], object> count = _ => { events++; return null; };
+        r.H.Invoke(r.H.Entity, "addEventListener", "show", count, false, 0, false);
+        r.H.Invoke(r.H.Entity, "addEventListener", "hide", count, false, 0, false);
+        r.H.SetDisplayVisible(r.H.Entity, false);
+        r.C.Layout(1920, 1080);
+        Assert.That(Rt.ToBoolean(r.H.Get(r.H.Entity, "visible")), Is.True, "shown");
+        r.C.Layout(1920, 1080);
+        Assert.That(events, Is.Zero, "no show / hide event");
+        Assert.That(r.H.RT.Errors, Is.Empty);
+    }
 }
