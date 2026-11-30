@@ -5131,6 +5131,82 @@ public partial class LiveSession
                     GD.Print($"live: combat guide state: {hud.GuideStateText()}");
                     break;
                 }
+                case "tutorialwalk":     // the tutorial field's guide chain walked as a player walks it, until the barrier step (260) opens
+                {
+                    // Each update every open guide event's close conditions are met the way a player meets them: the own pc put
+                    // into the position cube (no walk: the climb steps need the wall), the named window opened or shut, the tutorial
+                    // weapon double clicked in the bag; a timeout is waited out. Each event is logged and shot when it opens, with
+                    // the guide's summary on screen.
+                    var g = live.Guide;
+                    if (g == null) { Check("the guide runs", false); break; }
+                    var seen = new List<int>();
+                    var done = new HashSet<Ms2.Ui.Guide.GuideCondition>();
+                    bool equippedThisPass = false;
+                    bool Meet(Ms2.Ui.Guide.GuideCondition c)
+                    {
+                        if (c.Not) return false;
+                        switch (c)
+                        {
+                            case Ms2.Ui.Guide.PositionCondition p when p.Cubes.Count > 0:
+                                if (done.Add(c) && live.player != null)
+                                {
+                                    var at = p.Cubes[0].Pos;
+                                    live.player.GlobalPosition = new Vector3(at.X, at.Z + 20, -at.Y);
+                                }
+                                return true;
+                            case Ms2.Ui.Guide.DialogCondition d when d.DialogName.Equals("InventoryDialog", StringComparison.OrdinalIgnoreCase):
+                                if (d.IsOpen == 1) hud.OpenInventoryScripted(); else hud.CloseInventoryScripted();
+                                return true;
+                            case Ms2.Ui.Guide.DialogCondition d when d.DialogName.Equals("MyInfoDialog", StringComparison.OrdinalIgnoreCase):
+                                if (d.IsOpen == 1) hud.OpenMyInfoScripted(); else hud.CloseMyInfoScripted();
+                                return true;
+                            case Ms2.Ui.Guide.EquipItemCondition e when e.ItemId != 0 && e.SlotType == 0:
+                                if (live.Me.Equips?.Any(q => q.Id == e.ItemId && q.Slot.ToString().Equals(e.SlotName, StringComparison.OrdinalIgnoreCase)) == true) return true;
+                                if (!live.Items.All.Any(i => i.Id == e.ItemId)) return false;
+                                if (!equippedThisPass && done.Add(c))   // one equip a pass: the two hands' requests do not race
+                                {
+                                    equippedThisPass = true;
+                                    GD.Print($"live: tutorial walk: equip {e.ItemId} {e.SlotName}: {(hud.EquipScripted(e.ItemId, e.SlotName.Equals("LH", StringComparison.OrdinalIgnoreCase)) ? "sent" : "not sent")}");
+                                }
+                                return true;
+                            case Ms2.Ui.Guide.JobCodeCondition j:
+                                return j.Value == (live.Me.User?.JobCode ?? 0);   // the guide's JobGroup (LiveGuideWorld)
+                            case Ms2.Ui.Guide.AnyOneCondition any:
+                                foreach (var child in any.Children) if (Meet(child)) return true;
+                                return false;
+                            case Ms2.Ui.Guide.AllOfCondition all:
+                                foreach (var child in all.Children) if (!Meet(child)) return false;
+                                return true;
+                            case Ms2.Ui.Guide.TimeoutCondition:
+                                return true;
+                            default:
+                                return false;
+                        }
+                    }
+                    for (int t = 0; t < 60 * 240 && !seen.Contains(260); t += 20)
+                    {
+                        foreach (var e in g.Entities)
+                        {
+                            if (e.State != 2) continue;
+                            if (!seen.Contains(e.Id))
+                            {
+                                seen.Add(e.Id);
+                                GD.Print($"live: tutorial walk: event {e.Id} open at {t / 60f:F1} s (save {e.SaveId}:{e.SaveStep})");
+                                await frames(20);
+                                Shot($"walk_{seen.Count:D2}_{e.Id}.png");
+                            }
+                        }
+                        equippedThisPass = false;
+                        foreach (var e in g.Entities)
+                            if (e.State == 2) foreach (var c in e.CloseConditions) Meet(c);
+                        if (hud.ShownBoxScripted() is { Extra: Ms2.Ui.Hud.InventoryController.BindOnEquipBox } bind)   // a bind-on-equip item asks first
+                            hud.BagBoxAnswerScripted(bind, 0, bind.Extra);
+                        await frames(20);
+                    }
+                    GD.Print($"live: tutorial walk: opened {string.Join(" ", seen)}; sent 251 {(seen.Contains(260) ? "yes" : "no")}");
+                    Check("the walk reached the barrier step (260)", seen.Contains(260));
+                    break;
+                }
                 case "jobchange":     // the game menu's jobchange entry (listed at the change level), its window, its change button
                 {
                     await frames(60);

@@ -13,6 +13,8 @@ namespace Ms2Godot.Tests;
 /// comes (OnGameToLogin's FUN_141bbc580(0, 2)), and the list takes input with the move's cover down.
 /// --other: each round starts the next row's character, not the one before (the account needs two). --create NAME: after the
 /// first return the create page makes NAME; --seed NAME makes NAME first on an account with no character (its job page's first job, the look page's defaults) and that round starts it.
+/// --hold SECONDS: after the last round the run stays in the field that long and shoots it again (hold_NAME.png), so what the
+/// field's guide and HUD do after the entry is in the log.
 /// Every round checks the own character is the one started: the own FieldAddUser's id and name in the session, the name
 /// tag's name and the character whose items the player's look was built with; the run script also fails on any field load
 /// error or packet exception in the log. Quits with 0 when every round got back to the list and into the game as the
@@ -31,7 +33,7 @@ public partial class SwitchCharacterCheck : Node
 /// <summary>The check's driver, at the tree root so it outlives the scene changes.</summary>
 public partial class SwitchCharacterDriver : Node
 {
-    int rounds = 2, failures;
+    int rounds = 2, failures, hold;
     bool other;
     string create, seed;
 
@@ -85,6 +87,12 @@ public partial class SwitchCharacterDriver : Node
         {
             GD.Print($"switch character: round {round} a cut scene movie plays, Esc skips it for the shot");
             Key(Godot.Key.Escape);
+            if (GetTree().CurrentScene is HudScene hud)   // Esc asks the skip box (0x88c); its first button runs the skip
+            {
+                await Until(() => hud.ShownBoxScripted() != null, 180);
+                await Frames(45);   // the box fades in
+                if (hud.ShownBoxScripted() is { } ask) hud.BagBoxAnswerScripted(ask, 0, ask.Extra ?? "");
+            }
             await Until(() => !live.Movie.IsPlaying, 600);
             await Frames(60);
         }
@@ -128,6 +136,7 @@ public partial class SwitchCharacterDriver : Node
             if (args[i] == "--other") other = true;
             if (args[i] == "--create" && i + 1 < args.Length) create = args[i + 1];
             if (args[i] == "--seed" && i + 1 < args.Length) seed = args[i + 1];
+            if (args[i] == "--hold" && i + 1 < args.Length) int.TryParse(args[i + 1], out hold);
         }
         var acct = (System.Environment.GetEnvironmentVariable("MS2_RETRY_ACCOUNT") ?? "").Split(':', 2);
         if (!await Until(() => Flow?.Current == GameFlow.State.Login && GetTree().CurrentScene is LoginScene s && s.Controller.Host?.Entity != null, 3000)) { Done("no login dialog"); return; }
@@ -165,6 +174,11 @@ public partial class SwitchCharacterDriver : Node
             }
             if (row >= 0) lastRow = row;
             if (!await IntoGame(r, row)) return;
+        }
+        if (hold > 0)
+        {
+            await Frames(hold * 60);
+            Shot($"hold_{Net.LiveSession.Instance?.Me.User?.Name}.png");
         }
         Done(null);
     }

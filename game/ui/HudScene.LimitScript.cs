@@ -35,6 +35,9 @@ public partial class HudScene
         return myInfo is { IsClosed: false };
     }
 
+    /// <summary>Shuts the character window when it is open (its close button's ToggleDialog(0x2711)).</summary>
+    public void CloseMyInfoScripted() { if (myInfo is { IsClosed: false }) myInfo.Close(); }
+
     /// <summary>The plus button of stat row <paramref name="row"/> (1 to 6): the movie's OnAddStatPoint callback.</summary>
     public bool PressStatPlusScripted(int row) =>
         myInfo is { IsClosed: false } && myInfo.OnCallback("onAddStatPoint", new object[] { (double)row });
