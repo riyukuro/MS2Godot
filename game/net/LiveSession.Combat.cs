@@ -1735,6 +1735,7 @@ public partial class LiveSession
                 await until(() => !live.Movie.IsPlaying, 60 * 240);
                 Check("the movie stopped", !live.Movie.IsPlaying);
                 await frames(30);
+                Shot("watchmovie_after.png");
                 Shows("after the movie");
                 continue;
             }
