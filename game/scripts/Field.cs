@@ -1083,6 +1083,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// re-target (vfunc_10), which puts the zoom at the farthest distance and the eye in place at once. The offset and the up axis are
     /// the option row's, in MS2 axes (<see cref="Ms2.Formats.World.UgcHomeOptionData.GetCameraOffset"/>). It runs at the next camera
     /// update, with the player where it then is.
+    /// The call after ApplyCamera in the client, FUN_140b6bd30 (ugchomebgdata.cpp:172, :282-286), runs the running mode's vfunc_10
+    /// when there is one: for the home mode that is SetTarget(FUN_140a38d60(), 1) (homecameramode.cpp:198-201), the re-target.
+    /// <see cref="Ms2.Formats.World.HomeCameraMode.Enter"/> is that re-target here (the farthest zoom, the eye placed at once), so
+    /// nothing else of FUN_140b6bd30 needs a port.
     /// </summary>
     public void ApplyHomeCamera(System.Numerics.Vector3 offset, System.Numerics.Vector3 up) => homeCameraPending = (offset, up);
 
