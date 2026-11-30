@@ -8,9 +8,21 @@ namespace Ms2Godot;
 public partial class Player : ISkillMotionOwner
 {
     string skillSequence;   // the own cast's sequence while it plays; null otherwise
+    Ms2.Ui.Skills.SkillData castSkill;   // the skill row of the record that played it (m_spSkill), null for none
     // the record's motion data and move time, the move phases and the motion controller (the remote PCs' code), and the
     // sequence time its move keys were read up to
     readonly SkillMotion skillMotion = new();
+
+    /// <summary>
+    /// The cast's part of AdditionalCliList::GetSuperArmor (additionalcli_2.cpp:601-611): in StateSkill (the own cast's sequence
+    /// holds the body, <see cref="ClientStateId"/> 0x10), the record's CSkillRecord::GetSuperArmor (skillrecord.cpp:410-415,
+    /// <see cref="Ms2.Ui.Skills.SkillData.CastSuperArmor"/>); 0 in any other state, with no row, and while riding: the
+    /// skill state is the mount's then (PCBase::vfunc_59, pcbase.cpp:1107-1110) and the PC's own state is not 0x10.
+    /// STILL-OPEN: a level with a sequence the body lacks enters StateSkill in the client (mypc.cpp:1213-1216) but plays
+    /// nothing here, so its cast holds no armor.
+    /// </summary>
+    public uint CastSuperArmor(bool mapType9) =>
+        skillSequence != null && Mount == null && castSkill != null ? castSkill.CastSuperArmor(mapType9) : 0;
 
     /// <summary>The skill state's sub id (its m_n10, PCBase::FUN_14166cc80): StateSkill::vfunc_4 (stateskill.cpp:491-497)
     /// sets 0x3b for a cast attached to an actor (the record's m_nB0), else 0x3c when the skill's magic control is enabled,
@@ -28,7 +40,9 @@ public partial class Player : ISkillMotionOwner
     /// mount kfm's of that name, played on the mount (StateSkill::FUN_1417f0940, stateskill.cpp:2206-2251), and the rider
     /// keeps its seat sequence (StateRide::vfunc_9, <see cref="RideAnimation"/>). False when that body has no such sequence.
     /// </summary>
-    public bool PlaySkillSequence(string sequenceName, float speed, CastMove move, float rotZ)
+    /// <param name="skill">The record's skill row (CSkillRecord m_spSkill), whose stateAttr super armor the state holds
+    /// (<see cref="CastSuperArmor"/>); null for none.</param>
+    public bool PlaySkillSequence(string sequenceName, float speed, CastMove move, float rotZ, Ms2.Ui.Skills.SkillData skill = null)
     {
         var key = Mount != null ? Mount.SequenceKey(sequenceName, false) : Anims?.Sequence(sequenceName, false);
         if (key == null || CastAnim == null) return false;
@@ -45,6 +59,7 @@ public partial class Player : ISkillMotionOwner
         if (Mount != null) Mount.PlayCast(key, speed);
         else PlaySequence(key, speed, true);
         skillSequence = key;
+        castSkill = skill;
         skillSpeed = speed;
         skillHeld = false;
         // the state's enter, vfunc_4 (stateskill.cpp:438-449): the move direction (m_pos98) is cleared, not the controller's

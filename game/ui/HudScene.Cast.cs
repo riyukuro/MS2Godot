@@ -867,7 +867,7 @@ public partial class HudScene
             // :1213-1216: a level with a sequence enters the skill state (vfunc_59(0x10), which also ends a taxi call in 0x65); the cooldown counts the old state's time off
             live?.TaxiSkillCast(true);
             if (motion != null && !string.IsNullOrEmpty(motion.SequenceName) && me.PlaySkillSequence(motion.SequenceName, SkillCast.MotionSpeedScale(r, OwnAttackSpeed()),
-                    OwnCastMove((int)r.Skill.Id, r.Level.Level, r.Motion, r.Direction), r.Rotation.Z))
+                    OwnCastMove((int)r.Skill.Id, r.Level.Level, r.Motion, r.Direction), r.Rotation.Z, r.Skill))
                 StartOwnAttacks(me, r);
             delay = elapsed;
         }
@@ -1667,7 +1667,8 @@ public partial class HudScene
             // the sync's cast has no record here (STILL-OPEN below): the motion starts from the PC's facing
             float rotZ = player.FacingRotZ, rad = Mathf.DegToRad(rotZ);
             played = player.PlaySkillSequence(motion.SequenceName, MathF.Max(s.Speed, 0.1f),
-                OwnCastMove(s.SkillId, s.Level, s.Motion, new System.Numerics.Vector3(MathF.Sin(rad), -MathF.Cos(rad), 0)), rotZ);
+                OwnCastMove(s.SkillId, s.Level, s.Motion, new System.Numerics.Vector3(MathF.Sin(rad), -MathF.Cos(rad), 0)), rotZ,
+                hudModel?.Tables.Skills.GetSkillData((uint)s.SkillId));
             // AnimActivated's offset (stateskill.cpp:771): the charge tick of a skill state this one follows, none otherwise
             if (!running) ownLoop.LeaveSkillState();
             if (played) SeekOwnStart(player);

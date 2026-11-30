@@ -500,6 +500,19 @@ public sealed class SkillData
     /// <summary>&lt;stateAttr ignoreReduceCooldown&gt; (m_bIgnoreReduceCooldown +0x81, skilloverlapcompare.cpp:868): the own
     /// cast's cooldown keeps out the cooldown-reduce stats (FUN_1417664e0, skillslot.cpp:2288).</summary>
     public bool IgnoreReduceCooldown;
+    /// <summary>&lt;stateAttr superArmor superArmorApplyFieldType&gt; (m_nSuperArmor, m_eSuperArmorApplyFieldType,
+    /// skilloverlapcompare.cpp:856-857): the armor a cast of the skill holds in StateSkill (<see cref="CastSuperArmor"/>) and
+    /// the fields it counts in (0 everywhere, 2 on map type 9 only, else off it).</summary>
+    public uint SuperArmor;
+    public int SuperArmorApplyFieldType;
+
+    /// <summary>
+    /// CSkillRecord::GetSuperArmor @0x14175a210 (skillrecord.cpp:410-415): the skill's super armor when
+    /// AdditionalCliList::FUN_1409726e0 lets it count in the field (<see cref="AdditionalBuffList.SuperArmorApplies"/>), else 0.
+    /// </summary>
+    /// <param name="mapType9">CFieldData::FUN_1403744a0 of the field id: its map type is 9.</param>
+    public uint CastSuperArmor(bool mapType9) =>
+        AdditionalBuffList.SuperArmorApplies(SuperArmor, SuperArmorApplyFieldType, mapType9) ? SuperArmor : 0;
     /// <summary>&lt;stateAttr autoTargeting autoTargetingType moveType keyIsDown useDefaultSkill useDefaultSkillID&gt; (:858-864).
     /// XmlGetAttr keeps the ctor's value for an absent attribute: autoTargeting is 1 (m_nAutoTargeting, SkillData::SkillData
     /// @0x1407e83a0, skilloverlapcompare.cpp:673), the rest 0.</summary>
@@ -662,6 +675,8 @@ public sealed class SkillData
         s.Combo = SkillCombo.Load(basic) ?? SkillCombo.None;
         if (basic.Element("stateAttr") is { } state)
         {
+            s.SuperArmor = Xml.UInt(state, "superArmor");
+            s.SuperArmorApplyFieldType = Xml.Int(state, "superArmorApplyFieldType");
             s.RechargeMaxCount = Xml.UInt(state, "rechargeMaxCount");
             s.CooldownGroupId = Xml.UInt(state, "cooldownGroupID");
             s.RechargeShareOrigin = Xml.Bool(state, "rechargeShareOrigin");

@@ -38,8 +38,8 @@ public partial class LiveSession : IOwnHitField
     /// A mode 1 record that reaches the PC ends the auto-find first (PC::vfunc_33, pc.cpp:895-896); vfunc_35 does not.
     /// The ground of GetPush is a map type of 9 or 3; the buffs' super armor counts as on map type 9 for type 9.
     /// STILL-OPEN: the magic service's delivery time (FUN_14146b440) is taken as at once; an npc caster with property tag
-    /// 0x11 moves the record's position to the aimed one (needs FUN_14145e1a0); the cast's own super armor
-    /// (CSkillRecord::GetSuperArmor) is 0 here; mode 3 (vfunc_34) does not react yet. The buffs' invoke effects of the hit
+    /// 0x11 moves the record's position to the aimed one (needs FUN_14145e1a0); mode 3 (vfunc_34) does not react yet.
+    /// The super armor is GetSuperArmor's: the cast's (<see cref="Player.CastSuperArmor"/>) in StateSkill and the buffs'. The buffs' invoke effects of the hit
     /// (event 1, pc.cpp:891 and :1016) play in the remote layer (RemoteLayer.PlayHitInvokeEffects), not here.
     /// </summary>
     void ReactToHits(SkillDamage d)
@@ -53,7 +53,7 @@ public partial class LiveSession : IOwnHitField
             long total = OwnHitRecords.Total(t);
             int mapType = HitMapType();
             bool ground = mapType is 9 or 3;
-            uint armor = HitReaction.SuperArmor(player.ClientStateId, 0, OwnBuffSuperArmor(mapType == 9));
+            uint armor = HitReaction.SuperArmor(player.ClientStateId, player.CastSuperArmor(mapType == 9), OwnBuffSuperArmor(mapType == 9));
             ownHitData.Clear();
             var change = OwnHitRecords.React(record, total, player, this, armor, Invincible.Active, ground, OwnPushResistLevel(),
                 ownHitData);
