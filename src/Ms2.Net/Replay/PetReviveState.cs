@@ -46,9 +46,10 @@ public sealed class PetReviveState
     }
 
     /// <summary>
-    /// The state change to another state at once (the client's ChangeState runs vfunc_5 in the call, OnTombstone's pet part,
-    /// scenestategame.cpp:9655-9659): a 0x30 control that follows in the same frame enters the state anew at the next
-    /// <see cref="Sync"/> and sends again, instead of being taken for the entry that is still on.
+    /// The state change to another state at once (CStateManager::ChangeState runs the old state's vfunc_5 in the call,
+    /// statemanager.cpp:301; e.g. OnTombstone's pet part, scenestategame.cpp:9655-9659, or a sync block of another state): a 0x30
+    /// control that follows in the same frame enters the state anew at the next <see cref="Sync"/> and sends again, instead of
+    /// being taken for the entry that is still on.
     /// </summary>
     public void LeaveNow()
     {

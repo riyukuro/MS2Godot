@@ -82,7 +82,17 @@ public sealed class NpcLayer
         public Ms2.Ui.FaceEmotion Face;           // PCBase's face emotion (m_spD10, m_sp638) on the body, null on a placeholder
         public List<ShaderMaterial> BoostMaterials;                // the body's character-shader materials, gathered on the first boost
         public int[] AnchorBones;                 // the skeleton's bone per <nodeCollisions> row (-1: none), found on the first hit
-        public byte State;                        // GetCurStateId(): the sync blocks' state (ApplySyncBlock), 0x10 on a cast, 0xc dead
+        byte state;
+        /// <summary>
+        /// GetCurStateId(): the sync blocks' state (ApplySyncBlock), 0x10 on a cast, 0xc dead. A change to another state leaves
+        /// StateSummonRevive in the call, as CStateManager::ChangeState runs the old state's vfunc_5 before the new one's vfunc_4
+        /// (statemanager.cpp:301, :311), so a 0x30 control later in the same frame enters it anew (<see cref="PetReviveStep"/>).
+        /// </summary>
+        public byte State
+        {
+            get => state;
+            set { if (value != Ms2.Net.Replay.PetReviveState.StateId) Revive.LeaveNow(); state = value; }
+        }
         /// <summary>A pet (FieldAddPet, a CPet): it also has StateSummonRevive (<see cref="Ms2.Net.Replay.NpcStates.BlockEntersPet"/>).</summary>
         public bool Pet;
         /// <summary>The pet's owner pc (FieldAddPet's owner id).</summary>
@@ -1764,11 +1774,7 @@ public sealed class NpcLayer
     {
         if (ownerObjectId == 0) return;
         foreach (var i in inst.Values)
-            if (i.Pet && i.PetOwner == ownerObjectId && !i.Dead)
-            {
-                i.State = 1;
-                i.Revive.LeaveNow();   // ChangeState leaves the state in the call, so a 0x30 control in this frame enters it anew
-            }
+            if (i.Pet && i.PetOwner == ownerObjectId && !i.Dead) i.State = 1;   // leaves StateSummonRevive in the call (Inst.State)
     }
 
     public void Process(float dt)
