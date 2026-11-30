@@ -996,6 +996,13 @@ public sealed class NpcLayer
         return i.Sequence == seq.Id ? i.Playing : null;
     }
 
+    /// <summary>FUN_141673ce0's test (PlayCastStartEffect, stateskill.cpp:1825-1827): the npc's record list already holds the cast
+    /// <paramref name="castUid"/> at <paramref name="motionIndex"/>, so no skill state is entered and its sequence does not play
+    /// again (the play is StateSkill's entry, FUN_1417f0940).</summary>
+    public bool CastRecorded(int id, long castUid, int motionIndex) => inst.TryGetValue(id, out var i) && HasCast(i, castUid, motionIndex);
+
+    static bool HasCast(Inst i, long castUid, int motionIndex) => i.Cast != null && i.CastUid == castUid && i.CastMotion == motionIndex;
+
     /// <summary>A Stat packet's attack speed (stat 0xd) for the npc <paramref name="id"/> (CNpc::vfunc_90's SetStat).</summary>
     public void SetAttackSpeed(int id, long current)
     {
@@ -1927,7 +1934,7 @@ public sealed class NpcLayer
     /// StateSkill::PlayCastStartEffect (@0x1417ea750, stateskill.cpp:1820-1829) on an npc: a motion with a sequence goes to
     /// PCBase::FUN_141673ce0, which replaces the record list (m_unk_8e8) unless it holds the uid and motion already, and a new
     /// record enters StateSkill (0x10). False for a dead npc, a motion without a sequence or the record already there.
-    /// <paramref name="anim"/> is the sequence as played on the body by <see cref="PlaySequence"/> just before (null when the
+    /// <paramref name="anim"/> is the sequence as played on the body by <see cref="PlayCastSequence"/> just before (null when the
     /// body lacks it); <paramref name="last"/> is whether the motion is the level's last (<see cref="Process"/> ends the state
     /// on it).
     /// StateSkill's entry (stateskill.cpp:446-447) faces a non-player owner at once to the record rotation
@@ -1942,7 +1949,7 @@ public sealed class NpcLayer
         float? rotZ = null, bool chargingSkill = false)
     {
         if (!inst.TryGetValue(id, out var i) || i.Dead || motion == null || string.IsNullOrEmpty(motion.SequenceName)) return false;
-        if (i.Cast != null && i.CastUid == castUid && i.CastMotion == motionIndex) return false;
+        if (HasCast(i, castUid, motionIndex)) return false;
         i.Cast = motion; i.CastUid = castUid; i.CastMotion = motionIndex; i.CastSeq = anim != null ? i.Sequence : -1; i.CastLast = last; i.CastEnded = -1;
         i.State = 0x10;
         // the motion's repeats and the cast sequence's loop keys from where it plays now

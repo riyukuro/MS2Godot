@@ -129,6 +129,8 @@ public sealed partial class RemoteLayer
             if (npcs.IsDead(actorId)) return;
             if (!string.IsNullOrEmpty(motion.SequenceName))
             {
+                // FUN_141673ce0 first: a cast already in the record list enters no state, so its sequence is not played again
+                if (npcs.CastRecorded(actorId, castUid, motionIndex)) return;
                 string anim = npcs.PlayCastSequence(actorId, motion, skillMotions.ImmediateActive(skillId));
                 if (FxTrace) GD.Print($"fx: npc cast {actorId} skill {skillId} motion {motionIndex} {motion.SequenceName} -> {anim ?? "no anim"}, effect {motion.MotionEffect} at {Time.GetTicksMsec()}");
                 // FUN_141673ce0 then vfunc_59(0x10): the record (its magics' too, FUN_141673bf0 finds it for a mode 0 of

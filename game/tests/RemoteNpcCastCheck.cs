@@ -15,7 +15,8 @@ namespace Ms2Godot.Tests;
 /// (StateSkill::FUN_1417f0940, stateskill.cpp:2206-2251):
 /// - the speed is CalcNpcAsiR of the npc's attack speed (stat 0xd, from the add's current row and a later Stat packet) and the
 ///   motion's sequenceSpeed, at least 0.1; a motion of move type 3 plays at its sequence speed as is;
-/// - the same sequence cast again plays from its start (bNoBlend) rather than going on;
+/// - the same sequence cast again plays from its start (bNoBlend) rather than going on, but the same cast (uid and motion)
+///   repeated is already recorded (FUN_141673ce0) and plays nothing;
 /// - the level's last motion goes to idle at its end, unless it clears doesPlayIdleOnSkillEnd: then the state holds to the
 ///   5 s check (FUN_1417ee120, stateskill.cpp:2951-2958, :2990);
 /// - a motion's loopCount on a sequence without the loop keys holds the sequence's end (EndOfSequence :1056-1060) until the
@@ -106,6 +107,15 @@ public partial class RemoteNpcCastCheck : Node3D
         float after = Position(obj);
         Check(Mathf.Abs(s - 2f) < 1e-4f, $"attack speed 250, sequence speed 0.8 played at {s}, not 2");
         Check(before > 0.3f && after >= 0 && after < before - 0.2f, $"the same sequence cast again went on at {after:0.000} s (was {before:0.000} s), not from its start");
+
+        // the same cast (uid and motion) once more: already recorded, so no state entry and no play; the sequence goes on
+        float d0 = npcs.Now;
+        while (npcs.Now - d0 < 0.1f) await Frame();
+        float dupBefore = Position(obj);
+        Cast(obj, 602, 1);
+        await Frame();
+        float dupAfter = Position(obj);
+        Check(dupBefore > 0.05f && dupAfter >= dupBefore - 1e-3f, $"the same cast repeated took the sequence from {dupBefore:0.000} s back to {dupAfter:0.000} s");
 
         // move type 3: the sequence speed as is
         Cast(obj, 603, 2);
