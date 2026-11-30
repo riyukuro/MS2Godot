@@ -3246,7 +3246,12 @@ public partial class HudScene : Node, IUiStageHost
     /// A model for the field's movies: the tables, and the features as the client runs them (CFeatureManager by id and by
     /// name: table/feature.xml within the Live server level, <see cref="Ms2.Ui.LobbyFeatures"/>).
     /// </summary>
-    UiModel NewModel() => new(GameTables.Shared(assets.Packs, assets.Language)) { FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f) };
+    UiModel NewModel() => new(GameTables.Shared(assets.Packs, assets.Language))
+    {
+        FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f),
+        OpenExternalWeb = WebBrowser.OpenExternal,   // UIObject::vfunc_45 "externalWeb"
+        OpenWebPage = WebBrowser.Navigate,           // UIObject::vfunc_45 "webPage"
+    };
 
     /// <summary>The inputs of the reserved words that read the game state (reservedwordtable.cpp: Rw_Quest, Rw_Key, Rw_MyPCHp,
     /// Rw_MyPCLevel, Rw_PenaltyPrice). The roulette words stay empty: no roulette dialog exists here to read.

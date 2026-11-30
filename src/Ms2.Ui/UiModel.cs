@@ -146,6 +146,13 @@ public sealed class UiModel
     /// </summary>
     public Func<string, bool> FeatureEnabledByName;
 
+    /// <summary>UIObject::vfunc_45's "externalWeb" (uiobject.cpp:128): the address a movie's text link asks the external
+    /// browser to open (FUN_1418fe1c0, offscreenwebbrowser.cpp:76). Null = no browser here.</summary>
+    public Action<string> OpenExternalWeb;
+
+    /// <summary>UIObject::vfunc_45's "webPage" (uiobject.cpp:118): FindWebBrowser(0x4e6a)->Navigate(url, true).</summary>
+    public Action<string> OpenWebPage;
+
     /// <summary>The item slot bindings by name (CreateItemInfoSlot's Unk_NotifyContext::RegisterBinding), which every
     /// movie of the model reads through <see cref="UiController.GetBinding"/>.</summary>
     public readonly Dictionary<string, Items.ItemInfoSlot> ItemSlots = new();

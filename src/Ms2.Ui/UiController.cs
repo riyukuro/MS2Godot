@@ -509,9 +509,19 @@ public abstract class UiController
     public virtual bool OnCallback(string name, object[] args) => false;
 
     /// <summary>MS2DataModel.getUserData(id, name, args) (vfunc_45): the members of the returned object, or null.
-    /// UIObject's (uiobject.cpp:117) answers "getTooltip" with <see cref="GetTooltip"/> (vfunc_49).</summary>
+    /// UIObject's (uiobject.cpp:117) answers "getTooltip" with <see cref="GetTooltip"/> (vfunc_49), and "webPage" and "externalWeb" open the address.</summary>
     public virtual IDictionary<string, object> GetUserData(string name, object[] args)
-        => name == "getTooltip" ? GetTooltip(args) : null;
+    {
+        switch (name)
+        {
+            case "getTooltip": return GetTooltip(args);
+            // vfunc_45 (uiobject.cpp:118, :128): the link events of a text field, the page in the web browser dialog or in
+            // the external browser, by the address in the first argument
+            case "webPage": Host?.Model?.OpenWebPage?.Invoke(args.Length > 0 ? Rt.ToString(args[0]) : ""); return null;
+            case "externalWeb": Host?.Model?.OpenExternalWeb?.Invoke(args.Length > 0 ? Rt.ToString(args[0]) : ""); return null;
+            default: return null;
+        }
+    }
 
     /// <summary>vfunc_45's answers that are a plain value rather than an object (a GFx::Value bool, number or string
     /// set on the result), asked when <see cref="GetUserData"/> gives null; null = no answer.</summary>
