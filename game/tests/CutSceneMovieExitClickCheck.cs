@@ -9,9 +9,10 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/cut_scene_movie_exit_click.tscn, with game data), GitHub issue #65: the skip window of a usm cut scene
 /// movie takes the window's mouse. In the client the click on m_exit is the pane's onExit (UICutSceneMovie vfunc_28 @0x14190f840,
 /// uicutscenemovie.cpp:296-298), which asks box 0x88c; its OK runs Exit (@0x141910220), the Trigger request with the cut scene id.
-/// It opens the HUD offline and starts the first entry's movie (common\Common_Opening.usm, cut scene id 1; or a swf path, <c>-- --movie=&lt;path&gt;</c>) on the HUD's own movie state.
+/// It opens the HUD offline, enters the cut scene sub scene as the first entry's trigger does before its movie (the key mode on, which
+/// hides the field's layers with the box's own layer 25), and starts the first entry's movie (common\Common_Opening.usm, cut scene id 1; or a swf path, <c>-- --movie=&lt;path&gt;</c>) on the HUD's own movie state.
 /// Once m_exit shows, a press off the button asks nothing; a real press and release on m_exit (through Input, so it meets the usm's
-/// full-screen backdrop first) shows box 0x88c with nothing sent and the movie still playing; Enter answers it and sends one request;
+/// full-screen backdrop first) shows box 0x88c, drawn over the movie, with nothing sent and the movie still playing; Enter answers it and sends one request;
 /// the server's stop (StopIfCutScene) takes the movie down. Quits with 0 when all of that holds, else 1.
 /// </summary>
 public partial class CutSceneMovieExitClickCheck : Node
@@ -42,7 +43,7 @@ public partial class CutSceneMovieExitClickDriver : Node
         Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = false });
     }
 
-    string State() => $"playing {movie?.IsPlaying}, sends {sends}, usm layer {hud?.CutSceneVideoShown}, box {(hud?.ShownBoxScripted() is { } b ? $"\"{b.Msg}\"" : "-")}, {hud?.CutSceneSwfPaneScripted()}";
+    string State() => $"playing {movie?.IsPlaying}, sends {sends}, usm layer {hud?.CutSceneVideoShown}, box {(hud?.ShownBoxScripted() is { } b ? $"\"{b.Msg}\"" : "-")} drawn {MessageBoxLayer.Instance?.Drawn}, {hud?.CutSceneSwfPaneScripted()}";
 
     void Finish(bool ok, string what)
     {
@@ -61,7 +62,8 @@ public partial class CutSceneMovieExitClickDriver : Node
                 if (GetTree().CurrentScene is not HudScene h || !Field.LoadComplete) return;
                 if (++wait < 30) return;
                 hud = h; wait = 0;
-                hud.OfflineCutSceneMovie = movie = new CutSceneMovie(_ => sends++);
+                MovieLayerHost.Layers.EnterCutScene();   // the trigger's cinematic UI 1 before the movie (key mode on)
+                hud.OfflineCutSceneMovie = movie = new CutSceneMovie(_ => sends++) { Layers = MovieLayerHost.Layers };
                 movie.Start(Path, 1);
                 stage = 1;
                 return;
@@ -87,6 +89,7 @@ public partial class CutSceneMovieExitClickDriver : Node
             {
                 if (hud.ShownBoxScripted() is not { } box || box.Msg != MessageBoxData.Common(0x88c)) { if (++wait > 120) Finish(false, "a press on m_exit did not show the skip confirm (box 0x88c)"); return; }
                 if (sends != 0 || !movie.IsPlaying) { Finish(false, "the press sent or stopped before the answer"); return; }
+                if (MessageBoxLayer.Instance?.Drawn != true) { Finish(false, "the skip confirm is up but not drawn (its layer is hidden)"); return; }
                 if (++wait < 15) return;
                 Input.ParseInputEvent(new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = true });
                 Input.ParseInputEvent(new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = false });
@@ -105,7 +108,9 @@ public partial class CutSceneMovieExitClickDriver : Node
             {
                 bool up = Usm ? hud.CutSceneVideoShown : !hud.CutSceneSwfPaneScripted().StartsWith("no pane") && !hud.CutSceneSwfPaneScripted().Contains("hiding True");
                 if (up) { if (++wait > 120) Finish(false, "the server's stop left the movie up"); return; }
-                Finish(true, $"{Path}: m_exit's press asked box 0x88c, its OK sent one request, the stop took the movie down");
+                if (!MovieLayerHost.Layers.IsVisible(Ms2.Ui.CommonDepth.GuideEvent)) { Finish(false, "the stop left the guide layer hidden"); return; }
+                MovieLayerHost.Layers.LeaveCutScene();
+                Finish(true, $"{Path}: m_exit's press asked box 0x88c drawn over the movie, its OK sent one request, the stop took the movie down");
                 return;
             }
         }

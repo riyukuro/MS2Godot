@@ -207,6 +207,29 @@ public sealed class MessageBoxController : UiController
     protected override string EntityMethod => "closeCurrent";
     protected override bool IsDialog => false;
     public override int LoadLayer => CommonDepth.Dialog;   // m_2c = 25 (uimessagebox.cpp:374)
+
+    /// <summary>
+    /// The <see cref="CommonDepth"/> layer the box movie is drawn in now: <see cref="LoadLayer"/> (25), or the cut scene layer
+    /// while a cut scene movie plays (<see cref="CutSceneMovie"/>). GitHub issue #65: the movie's skip box (0x88c) is asked in the
+    /// cut scene sub scene (0x6200041), whose layer set hides 25 (UISceneGamePlay::vfunc_49 @0x141aca0d0, FUN_141adb4c0(0),
+    /// uiservice.cpp:1808-1844; FUN_141ada6f0(0x6200041) shows 0x24 and 7 only), so in the client the box would sit in a hidden
+    /// layer while it takes the keys. A deviation from the client: the box is drawn with the movie's pane instead.
+    /// </summary>
+    public int DrawLayer
+    {
+        get => drawLayer;
+        set
+        {
+            if (drawLayer == value) return;
+            drawLayer = value;
+            DrawLayerChanged?.Invoke(value);
+        }
+    }
+
+    int drawLayer = CommonDepth.Dialog;
+
+    /// <summary><see cref="DrawLayer"/> changed: the host draws the box movie in the new layer.</summary>
+    public event Action<int> DrawLayerChanged;
     public override string TypeName => "MessageBox";
     /// <summary>The ctor clears m_58 (uimessagebox.cpp:373), so OnLoadComplete leaves the layer hidden until a box opens.</summary>
     public override bool VisibleOnLoad => false;

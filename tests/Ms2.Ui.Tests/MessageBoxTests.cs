@@ -886,4 +886,31 @@ public class MessageBoxTests
         }
         finally { MessageBoxTimer.Clock = clock; }
     }
+    /// <summary>GitHub issue #65: the first entry's trigger enters the cut scene sub scene (its key mode) before the movie, which hides
+    /// the box's own layer (25). The skip box a playing cut scene movie asks is drawn with the movie's pane (the cut scene layer, never
+    /// hidden there); the box is back in its own layer once the movie stops, whichever way it stops.</summary>
+    [Test]
+    public void TheCutSceneMoviesSkipBoxIsDrawnInTheCutSceneSubScene()
+    {
+        var (h, c) = Load();
+        var layers = new MovieLayers();
+        layers.EnterCutScene();
+        Assert.That(layers.IsVisible(c.DrawLayer), Is.False, "the sub scene hides the box's own layer");
+        var movie = new CutSceneMovie(_ => { }) { Layers = layers };
+        try
+        {
+            movie.Start("common/Common_Opening.usm", 1);
+            Assert.That(movie.AskExitOnEsc(), Is.True);
+            h.Player.Tick();
+            Assert.That(c.IsIdle, Is.False, "box 0x88c is up");
+            Assert.That(layers.IsVisible(c.DrawLayer), Is.True, "and drawn over the movie");
+            c.CloseBox();
+            movie.Stop();
+            Assert.That(c.DrawLayer, Is.EqualTo(c.LoadLayer), "the stop puts the box back in its own layer");
+            movie.Start("common/Common_Opening.usm", 2);
+            movie.StopIfCutScene(2);
+            Assert.That(c.DrawLayer, Is.EqualTo(c.LoadLayer), "so does the server's stop");
+        }
+        finally { movie.Stop(); layers.LeaveCutScene(); }
+    }
 }

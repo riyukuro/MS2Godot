@@ -80,6 +80,14 @@ public sealed class CutSceneMovie
         Layers.SetVisible(CommonDepth.SystemText, on);
     }
 
+    /// <summary>GitHub issue #65: while the movie plays a box is drawn in the pane's own layer (<see cref="CommonDepth.Cutscene"/>,
+    /// never hidden by the cut scene sub scene), so the skip box the pane asks shows over the movie; back in its own layer
+    /// (<see cref="MessageBoxController.LoadLayer"/>) once the movie stops. See <see cref="MessageBoxController.DrawLayer"/>.</summary>
+    void BoxOverMovie(bool on)
+    {
+        if (MessageBoxQueue.Layer is { } box) box.DrawLayer = on ? CommonDepth.Cutscene : box.LoadLayer;
+    }
+
     /// <summary>m_68: vfunc_52's second argument (uicutscenemovie.cpp:78-81, named fVolume there), the time PlayUsm seeks to after Play
     /// (:399, ASVideoPlayer::Seek @0x1422E9690, an Invoke("seek", fTime)). The three callers, FUN_141863b70 (triggerservice.cpp:973),
     /// PlayDefaultScene (:452) and PlayPendingScene (:462), all pass 0.0f, so the seek is to the start of a movie that has just begun.</summary>
@@ -100,6 +108,7 @@ public sealed class CutSceneMovie
             SetSoundFade(true);
             KeyInput.Move(false, KeyLayer);
             SetPlayLayers(false);      // Play's FUN_141adb7b0(0) (:386); hidden from the start, the pane's movie loads within a frame
+            BoxOverMovie(true);
         }
     }
 
@@ -119,6 +128,7 @@ public sealed class CutSceneMovie
         SetSoundFade(false);
         KeyInput.Move(true, KeyLayer);
         SetPlayLayers(true);      // FUN_141adb7b0(1) (:109)
+        BoxOverMovie(false);
         Path = null;
         CutSceneId = 0;
         ExitShown = false;
@@ -154,7 +164,11 @@ public sealed class CutSceneMovie
 
     /// <summary>onExit from the movie (the exit button's click, vfunc_28 @0x14190f840, :296-298): the same box, asked without the
     /// key handler's idle check.</summary>
-    public void AskExit() => MessageBoxQueue.ShowCommon(0x88c, 1, answer ??= new Answer(this), "");
+    public void AskExit()
+    {
+        BoxOverMovie(IsPlaying);       // the layer may have been made after the movie started
+        MessageBoxQueue.ShowCommon(0x88c, 1, answer ??= new Answer(this), "");
+    }
 
     /// <summary>The box's yes ran Exit: the pane shows its exit button and plays its "hide" (:315-318).</summary>
     public event Action ExitAnswered;
