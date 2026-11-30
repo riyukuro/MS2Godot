@@ -812,10 +812,14 @@ public partial class LiveSession
                 Check($"{step}: the server's message entered the view (cameras {cams})", o.TelescopeActive);
                 Check($"{step}: the cinematic sub scene with cinematic 9 and skip state 3", cine.KeyMode && cine.Mode == 1 && cine.Id == 9 && cine.SkipState == 3);
                 await frames(60 * 3);
+                var viewLayers = Ms2Godot.Ui.MovieLayerHost.Layers;
+                Check($"{step}: the HUD is hidden in the view (hp bar layer {viewLayers.IsVisible(Ms2.Ui.CommonDepth.HpBar)}, dialog layer {viewLayers.IsVisible(Ms2.Ui.CommonDepth.Dialog)}, cinematic layer {viewLayers.IsVisible(Ms2.Ui.CommonDepth.Cinematic)})",
+                    !viewLayers.IsVisible(Ms2.Ui.CommonDepth.HpBar) && !viewLayers.IsVisible(Ms2.Ui.CommonDepth.Dialog) && viewLayers.IsVisible(Ms2.Ui.CommonDepth.Cinematic));
                 Shot("telescope_view.png");
                 hud.Escape();
                 await frames(60 * 2);
                 Check($"{step}: Esc skipped the view (inactive, key mode {cine.KeyMode})", !o.TelescopeActive && !cine.KeyMode);
+                Check($"{step}: the HUD is back after the view", viewLayers.IsVisible(Ms2.Ui.CommonDepth.HpBar) && viewLayers.IsVisible(Ms2.Ui.CommonDepth.Dialog));
                 string fogAfter = FogNow();
                 Check($"{step}: the skip put the field's fog back ({fogBefore} -> {fogAfter})", fogAfter == fogBefore);
                 await frames(60);
