@@ -29,6 +29,9 @@ namespace Ms2Godot.World;
 /// collision (group 5, which no query takes), the ones inside get both back; then the area's three walls are rebuilt
 /// (GenerateAreaPhysX 1, 0, 2: group 7 boxes).</item>
 /// </list>
+/// The layer lives as long as the field node: a field's world is built once, added once and freed when the field is left (it is
+/// never re-parented), so a tree exit is the field's end. The run-time bodies in the NpcGroundSpace and TwoSidedSpace go with the
+/// spaces (their Rids are freed on the exit; RemoveBody ignores a Rid it no longer holds) and are not made again on a re-entry.
 /// STILL-OPEN: function cubes (install objCode with a function cube: CFunctionCubeObject, the fitting doll and tree entities,
 /// MS2FunctionCubeKFM / NIF), installs whose model does not resolve, and the shimmer meshes of a placed cube are not drawn
 /// (<see cref="NotDrawn"/>); a placed cube is not in the camera fade (BGTransparencyMgr), the alpha sort (AlphaSort) or the
@@ -102,6 +105,7 @@ public sealed partial class FieldCubes : Node
         if (cells.Bounds != null) OnArea();
     }
 
+    // the field's end (see the class summary): the spaces free their run-time bodies themselves, nothing is rebuilt on a re-entry
     public override void _ExitTree()
     {
         if (!attached) return;
