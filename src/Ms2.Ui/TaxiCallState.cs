@@ -12,8 +12,9 @@ namespace Ms2.Ui;
 /// once (the own player only); at the end of 0x6a the state returns to idle (state 1). The server moves the player.
 /// The taxi effects (SpawnTaxiEffect @0x1417fdc00, <see cref="TaxiEffectPlacement"/>) go out at the ends of 0x65 (m_strCall),
 /// 0x66 (m_strArrive) and 0x68 (m_strLeave): <see cref="EffectKeys"/> names them in CommonResource, <see cref="SpawnEffect"/> plays them.
-/// STILL-OPEN: the animations Object_React_B and suprise_A (m_bSurprise = 0.9 &lt; FUN_140768090(), kept in <see cref="Surprise"/>
-/// for the effect's turn only), the s_strTaxiCall sound and the camera / cube
+/// The animation Object_React_B plays at the start, the idle and (m_bSurprise = 0.9 &lt; FUN_140768090(), <see cref="Surprise"/>) the
+/// face suprise_A at the end of 0x65.
+/// STILL-OPEN: the s_strTaxiCall sound and the camera / cube
 /// calls (vfunc_23, SendRequestCube) are not ported; the phase times, the effects, the send and the idle return are.
 /// </summary>
 public sealed class TaxiCallState
@@ -45,6 +46,16 @@ public sealed class TaxiCallState
     public Action<string, int> StartCasting;
     /// <summary>The bar closed (vfunc_5 @0x1417fd600, FUN_1418e1390), the local player only, when the state is left.</summary>
     public Action CancelCasting;
+    /// <summary>PlayAnimation("Object_React_B", 1.0f, false, false) (vfunc_4 :227): the owner's call animation, once.</summary>
+    public Action<string> PlayAnimation;
+    /// <summary>PlayAnimationById(0) (vfunc_3, end of 0x65): the owner's idle.</summary>
+    public Action PlayIdle;
+    /// <summary>FUN_14166ef10("suprise_A", 1, 0, false) (vfunc_3, end of 0x65 when <see cref="Surprise"/>): the owner's face.</summary>
+    public Action<string> PlayFace;
+    /// <summary>The call animation's sequence name (vfunc_4 :227).</summary>
+    public const string CallAnimation = "Object_React_B";
+    /// <summary>The surprised face's name (vfunc_3).</summary>
+    public const string SurpriseFace = "suprise_A";
 
     /// <summary>The CommonResource keys of m_strCall, m_strArrive and m_strLeave (vfunc_4 :188-199): EFFECT_TAXI_ARRIVE (+0x368),
     /// _WAIT (+0x370), _LEAVE (+0x378), the _BESTDRIVER ones (+0x388-0x398) from TaxiCallBestDriverLevel (FUN_141b71c00).</summary>
@@ -68,6 +79,7 @@ public sealed class TaxiCallState
         elapsed = 0;
         end = durationMs;
         Finished = false;
+        PlayAnimation?.Invoke(CallAnimation);                    // :227, before the local-only bar
         if (local) StartCasting?.Invoke(CastText, durationMs);   // :228-231
     }
 
@@ -124,7 +136,12 @@ public sealed class TaxiCallState
         if (elapsed < end) return;
         switch (Phase)
         {
-            case Call: Next(Arrive, 1.9f); Spawn(CallEffect); break;
+            case Call:
+                Next(Arrive, 1.9f);
+                Spawn(CallEffect);
+                PlayIdle?.Invoke();
+                if (Surprise) PlayFace?.Invoke(SurpriseFace);
+                break;
             case Arrive: Next(Board, 0.45f); Spawn(ArriveEffect); break;
             case Board: Next(Ride, 0.45f); break;
             case Ride: Next(Leave, 1.0f); Spawn(LeaveEffect); break;

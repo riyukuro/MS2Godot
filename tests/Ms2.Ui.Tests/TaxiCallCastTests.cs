@@ -36,4 +36,35 @@ public class TaxiCallCastTests
         s.LeaveState();
         Assert.That(log, Is.EqualTo(new[] { "bar", "cancel" }));
     }
+
+    [Test]
+    public void TheCallAnimationPlaysBeforeTheBar()
+    {
+        var log = new List<string>();
+        var s = new TaxiCallState { PlayAnimation = n => log.Add("anim " + n), StartCasting = (t, ms) => log.Add("bar") };
+        s.Begin(true, 5, 3000, true);
+        Assert.That(log, Is.EqualTo(new[] { "anim Object_React_B", "bar" }));
+    }
+
+    [Test]
+    public void TheEndOfTheCallPhaseIsIdleThenTheSurprisedFace()
+    {
+        var log = new List<string>();
+        var s = new TaxiCallState { Surprise = true, PlayIdle = () => log.Add("idle"), PlayFace = n => log.Add("face " + n), SpawnEffect = e => log.Add("fx"), CallEffect = "a.xml" };
+        s.Begin(true, 5, 1000, true);
+        s.Tick(0.5);
+        Assert.That(log, Is.Empty);
+        s.Tick(0.6);
+        Assert.That(log, Is.EqualTo(new[] { "fx", "idle", "face suprise_A" }));
+    }
+
+    [Test]
+    public void WithoutTheSurpriseRollThereIsNoFace()
+    {
+        var log = new List<string>();
+        var s = new TaxiCallState { PlayIdle = () => log.Add("idle"), PlayFace = n => log.Add("face " + n) };
+        s.Begin(true, 5, 1000, true);
+        s.Tick(1.1);
+        Assert.That(log, Is.EqualTo(new[] { "idle" }));
+    }
 }

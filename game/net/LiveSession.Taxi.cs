@@ -84,6 +84,9 @@ public partial class LiveSession
             CastText = MessageBoxData.Common(0x64b),
             StartCasting = (text, ms) => CastingBar?.StartCastingText(null, text ?? "", ms, showTime: false, activeBar: true, endText: ""),
             CancelCasting = () => CastingBar?.Cancel(),
+            PlayAnimation = name => { if (TaxiPlayerReady) player.StartInteractAnim(name, false); },
+            PlayIdle = () => { if (TaxiPlayerReady) player.StopInteractAnim(); },
+            PlayFace = name => { if (TaxiPlayerReady) player.PlayFace(name, false); },
         };
         taxiStateAtBegin = Me.State;
         taxiCall.Begin(true, field, TaxiCallState.Duration(level, TaxiBestDriverLevel, TaxiCallDurationMs, TaxiBestDriverDurationMs), true);
