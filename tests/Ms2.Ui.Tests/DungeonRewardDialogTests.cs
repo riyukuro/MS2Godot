@@ -691,4 +691,47 @@ public class DungeonRewardDialogTests
         foreach (int id in list)
             Assert.That(Tables().Skills.GetSkillData((uint)id)?.IsEmotion, Is.True, id.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
+
+    /// <summary>OnRewardPacket (uidungeonrewarddialog.cpp:577): a won result plays the win sound once; a lost result, a round and the minigame end play none.</summary>
+    [Test, GameData]
+    public void AWonResultPlaysTheWinSoundOnce()
+    {
+        var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
+        Info0(out var none);
+        var sounds = new List<string>();
+        var won = new DungeonRewardDialogController { PreloadTables = Tables(), SystemSound = sounds.Add };
+        Assert.That(won.OnPacket(Result((int)room.Id, true, false, 1, 0, none.a, none.b, none.a, none.b)), Is.True);
+        Assert.That(sounds, Is.EqualTo(new[] { DungeonRewardDialogController.WinSound }));
+        Assert.That(DungeonRewardDialogController.WinSound, Is.EqualTo("BattleField_Win"));
+        sounds.Clear();
+        new DungeonRewardDialogController { PreloadTables = Tables(), SystemSound = sounds.Add }
+            .OnPacket(Result((int)room.Id, false, false, 1, 0, none.a, none.b, none.a, none.b));
+        Assert.That(sounds, Is.Empty, "a lost result");
+        new DungeonRewardDialogController { PreloadTables = Tables(), SystemSound = sounds.Add }.OnPacket(MinigameEnd(true));
+        new DungeonRewardDialogController { PreloadTables = Tables(), SystemSound = sounds.Add }
+            .OnPacket(Mode(1, w => { w.WriteInt(1); w.WriteInt(2); Info(w, none.a, none.b); }));
+        Assert.That(sounds, Is.Empty, "the minigame end and a round are other modes");
+    }
+
+    /// <summary>Every dungeon room of the data: its won result plays the win sound, and the sound key is a row of the system sound table with a sound.</summary>
+    [Test, GameData]
+    public void EveryRoomsWonResultPlaysAWinSoundTheSystemTableHas()
+    {
+        var list = Tables().DungeonRooms.RoomList;
+        if (list.Count == 0) Assert.Ignore("the data has no dungeon room table");
+        var table = Ms2.Audio.SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
+        Assert.That(table.Rows.TryGetValue(DungeonRewardDialogController.WinSound, out var row), Is.True, "systemSound.xml has the key");
+        Assert.That(row.SoundName(0, 1, false), Is.Not.Empty);
+        Info0(out var none);
+        int played = 0;
+        foreach (var room in list)
+        {
+            var sounds = new List<string>();
+            var c = new DungeonRewardDialogController { PreloadTables = Tables(), SystemSound = sounds.Add };
+            c.OnPacket(Result((int)room.Id, true, false, 1, 0, none.a, none.b, none.a, none.b));
+            Assert.That(sounds, Is.EqualTo(new[] { DungeonRewardDialogController.WinSound }), "room " + room.Id);
+            played++;
+        }
+        TestContext.WriteLine($"dungeon rooms with a won result sound: {played}");
+    }
 }

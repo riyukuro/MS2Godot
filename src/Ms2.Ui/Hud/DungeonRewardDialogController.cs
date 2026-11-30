@@ -21,11 +21,13 @@ namespace Ms2.Ui.Hud;
 /// The character: CreateAvatar (@0x140e25420) makes a copy of the local player (UIAvatarPC(local PC, false)) and LoadRenderTarget
 /// (@0x140e25540) has m_rewardAvatar load its "avatar" render target; the host draws it (<see cref="Avatar"/>, <see cref="AvatarReady"/>).
 /// STILL-OPEN: the win pose of vfunc_25 (@0x140e21dc0, UIAvatarPC::FUN_1418bc790(14, 85): the weapon stance, uiavatarbase.cpp:1437) is
-/// not ported, a won result shows the idle; the win sound (PlaySystemSound with the string at DAT_143ac5988); CQuestManager::MarkField180 at close.
+/// not ported, a won result shows the idle; CQuestManager::MarkField180 at close.
 /// </summary>
 public sealed class DungeonRewardDialogController : UiController
 {
     public const int UiId = 0x4ef9;
+    /// <summary>s_winSound (DAT_143ac5988, uidungeonrewarddialog.cpp:47): the system sound a won result plays.</summary>
+    public const string WinSound = "BattleField_Win";
     /// <summary>The reward items bag's id (m_268, the constructor @0x140e20ae0) and its slots' icon type and flags (CreateItemSlotBag 0x415, 0x800).</summary>
     public const string BagId = "DungeonReward_gainItems";
     public const int IconType = 0x415, SlotFlags = 0x800;
@@ -65,6 +67,8 @@ public sealed class DungeonRewardDialogController : UiController
     public Action<Ms2.Ui.Skills.SkillData> PlayEmotion = _ => { };
     /// <summary>GetRandomRange(n, 0): a draw in 0 to n - 1.</summary>
     public Func<int, int> RandomRange = n => Random.Shared.Next(n);
+    /// <summary>PlaySystemSound(key, ""): the sound of a won result (OnRewardPacket, uidungeonrewarddialog.cpp:577).</summary>
+    public Action<string> SystemSound = _ => { };
     /// <summary>FindMassiveEvent(0x4e4c): the massive event pane, null without one.</summary>
     public Func<MassiveEventController> MassiveEvent = () => null;
     /// <summary>CQuestManager::MarkField180 (@0x1416d0740), the last call of vfunc_67 (<see cref="Ms2.Quest.DungeonClearMark.Mark"/>).</summary>
@@ -133,6 +137,7 @@ public sealed class DungeonRewardDialogController : UiController
                 Seconds = p.Seconds; BestScore = p.BestScore; RunScore = p.RunScore;
                 Main = p.Main; Bonus = p.Bonus;
                 BuildTip(p);
+                if (Win) SystemSound(WinSound);      // :577, before the window opens
                 return true;
             case 1:         // OnRoundPacket (:393)
                 Type = 2; Round = p.Round; Stage = p.Stage; Main = p.Main;

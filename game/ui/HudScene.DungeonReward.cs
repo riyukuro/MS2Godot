@@ -52,6 +52,7 @@ public partial class HudScene
             },
             HasLocalPlayer = () => hudModel.HasLocalPlayer,
             PlayEmotion = row => dungeonRewardView?.PlayEmotion(row),
+            SystemSound = key => FieldAudio.Instance?.PlayUi(key),
             GetStage = () => Ms2Godot.Net.LiveSession.Instance?.Stage,
             NowMs = () => (long)Time.GetTicksMsec(),
             MassiveEvent = () => massiveEvent,          // FindMassiveEvent(0x4e4c)
