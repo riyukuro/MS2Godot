@@ -45,7 +45,7 @@ public partial class NodeFadeCheck : Node
         var mb = new ModelBuilder(null, null);
         var opaque = Quad("opaque");
         var blend = Quad("blend"); blend.AlphaFlags = 0xED; blend.MaterialAlpha = 0.5f;
-        var anim = Quad("anim"); anim.AlphaFlags = 0xED;
+        var anim = Quad("anim"); anim.AlphaFlags = 0xED; anim.HasAlphaController = true;   // as the nif reader marks a material whose controller gives AlphaAnim
         anim.AlphaAnim = new AlphaAnim { Start = 0, Stop = 1, KeyType = 1, Times = new[] { 0f, 1f }, Values = new[] { 0.5f, 0.5f } };
         var hidden = Quad("hidden");
         var psys = Quad("psys"); psys.Flags = 0x400;
