@@ -164,8 +164,8 @@ public sealed class EffectMesh
     public List<FlipAnim> Flips = new();
     public EffectMorph Morph;
 
-    /// <summary>The effect shaders draw the map key of this block, given its texture loads (EffectInstance.FlipParam routes a
-    /// flipbook by it): the base map (the "base" key, or the first shader map when there is no "base"); of a standard block's
+    /// <summary>The effect shaders draw the map key of this block, given its texture loads (EffectInstance.FlipParam routes
+    /// a flipbook by its own switch on the loaded maps; the effect scene check holds the two to the same flipbooks): the base map (the "base" key, or the first shader map when there is no "base"); of a standard block's
     /// the glow, detail, dark and decal0 maps; of an _HO technique's the detail, the normal map (not the dissolve form), the
     /// gloss map (the dissolve form) and the glow map (the glow form). The bump, parallax and other maps are not drawn.</summary>
     public bool DrawsMap(string slot)

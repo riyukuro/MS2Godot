@@ -1045,7 +1045,7 @@ void fragment() {
 
     /// <summary>The flipbooks of a built mesh state, each on the map its "Texture Slot" names (FlipAnim.Slot): the frame
     /// replaces that map's texture (NiFlipController::UpdateValue, NiFlipController.cpp:167-210), so it goes to that map's
-    /// shader parameter (FlipParam). A flipbook on a map the shader does not draw is left out (DrawnFlips counts both).
+    /// shader parameter (FlipParam). A flipbook on a map the shader does not draw is left out (EffectMesh.DrawsMap names the drawn maps).
     /// The frames are Variants made once: converting a Texture2D at each SetShaderParameter allocates (112 B); a mesh
     /// particle's clones share their master's (flips).</summary>
     void SetupFlips(MeshState ms)
