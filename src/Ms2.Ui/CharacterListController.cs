@@ -486,8 +486,8 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     }
 
     /// <summary>
-    /// ShowPopup (uicharacterlistdialog.cpp:1571-1579): with the movie loaded, the camera dialog 0x4ef2 opened (not ported:
-    /// character select has no camera dialog here), the movie's popup and the input on. A failed game start ends here
+    /// ShowPopup (uicharacterlistdialog.cpp:1571-1579): with the movie loaded, the camera dialog 0x4ef2 opened (its turn of the
+    /// preview character is <see cref="PreviewTurn"/>, run by the scene; its camera presets and zoom are not ported), the movie's popup and the input on. A failed game start ends here
     /// (a refused start, vfunc_79 case 0xe :591-597; an enter that could not be sent, FUN_1418f1790 :1503-1517; the
     /// failed connect box's OK, UISceneLobbySelect::vfunc_64), so the list takes input again.
     /// </summary>
