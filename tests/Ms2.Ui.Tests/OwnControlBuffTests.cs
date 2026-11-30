@@ -284,4 +284,41 @@ public class OwnControlBuffTests
         Assert.That(WornEquipment.Abilities(record, t.Items, t.ItemModels, _ => true, leftOff.IsItemSlotDisabled),
             Is.EqualTo(new Dictionary<int, int> { [0x5b] = 3 }), "the left hand disabled");
     }
+
+    // ---- what does not hold a stun off ----
+
+    /// <summary>
+    /// Super armor (AdditionalCliList::FUN_140970c10, read only by the push and grab paths, additionalcli_2.cpp:622-660) and
+    /// invincibility (GetInvincible, the magics' no-damage flag, :587-589) are not terms of the stun entry
+    /// (FUN_1409713b0, :786-833): a stun held beside them still stuns the own player and closes its keys.
+    /// </summary>
+    [Test]
+    public void SuperArmorAndInvincibilityDoNotHoldAStunOff()
+    {
+        var list = List(new AdditionalLevelData { Level = 1, Stun = 1 }, new AdditionalLevelData { Level = 1, SuperArmor = 3 },
+                        new AdditionalLevelData { Level = 1, Invincible = 1 });
+        list.Add(Add(2, 2));
+        list.Add(Add(3, 3));
+        list.Add(Add(1, 1));
+        Assert.That((list.SuperArmor(false), list.Invincible), Is.EqualTo((3u, 1)));
+        Assert.That(list.StunEntry(true)?.Stun, Is.EqualTo(1), "the stun entry asks neither");
+        Assert.That(Ms2.Net.Replay.StunState.BuffMayEnter(100, 1, false), Is.True, "the owner's checks: health, state, held");
+        Assert.That(list.UpdateStun(mayEnter: true, ownerIsPc: true)?.Sub, Is.EqualTo(Ms2.Net.Replay.StunState.SubPlain));
+        Assert.That(list.IsStunned, Is.True);
+        Assert.That(MoveGate.Passes(dead: false, inputBlocked: false, stateFlags: 0, stunned: list.IsStunned, cubeMode: 0), Is.False,
+            "the own keys close (unit_141682f80.cpp:509-511)");
+    }
+
+    /// <summary>50000452 is a snare (stun 4) whose own row is invincible: the row's invincibility does not hold its stun off.</summary>
+    [Test]
+    [GameData]
+    public void AnInvincibleSnareStillSnares()
+    {
+        var list = DataList(DataSets.Dir());
+        list.Add(Add(1, 50000452));
+        var lv = list.Find(1)?.LevelData;
+        Assert.That((lv?.Stun, lv?.Invincible), Is.EqualTo((4u, 1)));
+        Assert.That(list.UpdateStun(true, true)?.Sub, Is.EqualTo(Ms2.Net.Replay.StunState.SubSnare));
+        Assert.That(list.IsStunned, Is.True);
+    }
 }
