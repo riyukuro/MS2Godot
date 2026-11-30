@@ -135,6 +135,8 @@ static class Gms2Opcodes {
         [Inbound.FieldRemoveItem] = 0x2C,
         [Inbound.FieldPickupItem] = 0x2D,
         [Inbound.ItemDropNotice] = 0xBC,
+        [Inbound.AppendMessageKillBoss] = 0x92,       // upstream SendOp.AppendMessageKillBoss
+        [Inbound.AppendMessageAssistBonus] = 0x94,    // upstream SendOp.AppendMessageAssistBonus
         [Inbound.FieldAddNpc] = 0x56,
         [Inbound.FieldRemoveNpc] = 0x57,
         [Inbound.FieldDeadNpc] = 0x58,

@@ -800,6 +800,10 @@ public partial class LiveSession : Node
     public event Action<NewsNotification> NewsNotificationReceived;
     /// <summary>OnItemDropNotice: a drop notice for the chat log.</summary>
     public event Action<ItemDropNotice> ItemDropNoticed;
+    /// <summary>AppendMessageKillBoss (UIMessengerBrowser::FUN_141a22ee0): the boss kill line for the chat log.</summary>
+    public event Action<BossKillNotice> BossKillNoticed;
+    /// <summary>AppendMessageAssistBonus (UIMessengerBrowser::FUN_141a22fc0): the field boss assist line for the chat log.</summary>
+    public event Action<BossAssistNotice> BossAssistNoticed;
     /// <summary>ItemUse mode 4 named a dialog to open (the item function's notifyDlg, e.g. "TimeRunEventDialog"); the dialog's own
     /// show (FUN_141924680) is the subscriber's. STILL-OPEN: no subscriber yet.</summary>
     public event Action<string> ItemNotifyDialog;
@@ -2785,6 +2789,18 @@ public partial class LiveSession : Node
                 var n = ItemBoxResult.Read(p.Reader());   // CSceneStateGame::OnItemBox (scenestategame.cpp:8407)
                 ItemBoxResulted?.Invoke(n);
                 GD.Print($"live: item box {n.ItemId} opened {n.Opened} result {n.Result}");
+            }
+            else if (game.Is(p, Inbound.AppendMessageKillBoss))
+            {
+                var n = BossKillNotice.Read(p.Reader());   // UIMessengerBrowser::FUN_141a22ee0 (uimessenger.cpp:2983)
+                BossKillNoticed?.Invoke(n);
+                if (LiveCheck) GD.Print($"live: boss kill notice npc {n.NpcId} by {n.Killer}");
+            }
+            else if (game.Is(p, Inbound.AppendMessageAssistBonus))
+            {
+                var n = BossAssistNotice.Read(p.Reader());   // UIMessengerBrowser::FUN_141a22fc0 (uimessenger.cpp:2994)
+                BossAssistNoticed?.Invoke(n);
+                if (LiveCheck) GD.Print($"live: boss assist notice npc {n.NpcId}");
             }
             else if (game.Is(p, Inbound.ItemDropNotice))
             {

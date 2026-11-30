@@ -3213,6 +3213,9 @@ public partial class HudScene : Node, IUiStageHost
         live.MesoChanged += onMeso;
         Action<Ms2.Net.Packets.ItemDropNotice> onDrop = n => ChatLog.AddItemDropNotice(n.Name, n.ItemId, n.Grade, n.Uid);
         live.ItemDropNoticed += onDrop;
+        Action<Ms2.Net.Packets.BossKillNotice> onBossKill = n => ChatLog.AddBossKillNotice(n.Killer, n.NpcId);
+        Action<Ms2.Net.Packets.BossAssistNotice> onBossAssist = n => ChatLog.AddBossAssistNotice(n.NpcId);
+        live.BossKillNoticed += onBossKill; live.BossAssistNoticed += onBossAssist;
         currencyFeed = MakeCurrencyFeed();
         Action<Ms2.Net.Packets.MeretUpdate> onMeret = m => { currencyFeed.OnMeret(m); MirrorMerat(false); };
         Action<Ms2.Net.Packets.MeretUseUpdate> onMeretUse = m => { currencyFeed.OnMeretUse(m); MirrorMerat(true); };
@@ -3230,7 +3233,7 @@ public partial class HudScene : Node, IUiStageHost
         live.NewsNotificationReceived += onNews; live.NoticeDialogReceived += onNotice;
         unwatchMeso = () =>
         {
-            live.MesoChanged -= onMeso; live.ItemDropNoticed -= onDrop; live.Emotions.Learned -= onEmotion;
+            live.MesoChanged -= onMeso; live.ItemDropNoticed -= onDrop; live.BossKillNoticed -= onBossKill; live.BossAssistNoticed -= onBossAssist; live.Emotions.Learned -= onEmotion;
             live.MeretReceived -= onMeret; live.MeretUseReceived -= onMeretUse; live.CurrencyTokenReceived -= onToken;
             live.SystemSoundReceived -= onSound; live.SmartPushReceived -= onPush;
             live.NewsNotificationReceived -= onNews; live.NoticeDialogReceived -= onNotice;

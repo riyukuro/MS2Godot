@@ -323,6 +323,20 @@ public sealed class MessengerBrowser
         AddSystemLine(ClientFormat.Format(Tables.Common(0x342), name, ItemLink(itemId, grade, uid)), TalkKind.SystemNotice);
 
     /// <summary>
+    /// AppendMessageKillBoss (FUN_141a22ee0 @0x141a22ee0, uimessenger.cpp:2983): common string 0x898 of the killer's name and the
+    /// npc's display name (FUN_1401aa6a0, <see cref="GameTables.NpcNameWithTitle"/>), as a system line of kind 0x14.
+    /// </summary>
+    public void AddBossKillNotice(string killer, int npcId) =>
+        AddSystemLine(ClientFormat.Format(Tables.Common(BossKillNotice.MessageId), killer, Tables.NpcNameWithTitle(npcId)), TalkKind.SystemNotice);
+
+    /// <summary>
+    /// AppendMessageAssistBonus (FUN_141a22fc0 @0x141a22fc0, uimessenger.cpp:2994): common string 0xaf2 of the npc's display name,
+    /// as a system line of kind 0x14.
+    /// </summary>
+    public void AddBossAssistNotice(int npcId) =>
+        AddSystemLine(ClientFormat.Format(Tables.Common(BossAssistNotice.MessageId), Tables.NpcNameWithTitle(npcId)), TalkKind.SystemNotice);
+
+    /// <summary>
     /// UIMessengerBrowser::vfunc_5 (@0x141a25e10, :3526), the item event dispatcher's new item (ItemInventory mode 7,
     /// CSceneStateGame::OnItemInventory, scenestategame.cpp:2836): nothing for a UGC item (type 0x16), else
     /// FUN_1412750f0(item, count, 0x2ba, 0x2b9) -> FUN_141a24890 (:3258): the item's html (FUN_141841b40,
