@@ -131,7 +131,9 @@ public sealed partial class RemoteLayer
             {
                 string anim = npcs.PlaySequence(actorId, motion.SequenceName);
                 if (FxTrace) GD.Print($"fx: npc cast {actorId} skill {skillId} motion {motionIndex} {motion.SequenceName} -> {anim ?? "no anim"}, effect {motion.MotionEffect} at {Time.GetTicksMsec()}");
-                // FUN_141673ce0 then vfunc_59(0x10): the record and the skill state the force zones read
+                // FUN_141673ce0 then vfunc_59(0x10): the record (its magics' too, FUN_141673bf0 finds it for a mode 0 of
+                // the npc) and the skill state the force zones read
+                npcMagics.BeginCast(actorId, castUid, motionIndex);
                 if (npcs.BeginCast(actorId, castUid, motionIndex, motionIndex + 1 >= skillMotions.MotionCount(skillId, level), motion, anim, rotZ))
                     NpcSkillEntered(actorId, n.root, kind, skillMotions.NotKeepEffect(skillId), EffectsOf(motion), anim != null);
             }
@@ -216,11 +218,15 @@ public sealed partial class RemoteLayer
     /// (<see cref="EndNpcSkill"/>, the next state 0x10), then AnimActivated (stateskill.cpp:750-761) keeps the motion
     /// effect on the npc once the sequence plays (<paramref name="activated"/>: the body has it). Object kind
     /// <paramref name="kind"/>: 5, or 6 for a boss (CNpc::vfunc_58).
+    /// The entry's record is the one its magics join (<see cref="Ms2.Ui.Hud.RemoteTagMagics.SkillEntered"/>).
+    /// STILL-OPEN: the sequence's attack point keys (FireAttacksAtPoint) are not followed, so a record's waiting magics start
+    /// at the state's exit (<see cref="EndNpcSkill"/>).
     /// </summary>
     void NpcSkillEntered(int id, Node3D root, int kind, bool notKeepEffect, SkillTagEffects.MotionEffects fx, bool activated)
     {
         if (npcSkillEffects.TryGetValue(id, out var e)) EndNpcSkill(id, e, 0x10);
         else npcSkillEffects[id] = e = new NpcSkillEffects();
+        npcMagics.SkillEntered(id);
         e.Fx = fx; e.NotKeepEffect = notKeepEffect; e.Root = root; e.Kind = kind;
         if (activated && !string.IsNullOrEmpty(fx.Motion))
             e.Ids.Motion = SpawnKeptEffect(fx.Motion, root, kind);
@@ -237,6 +243,8 @@ public sealed partial class RemoteLayer
     /// </summary>
     void EndNpcSkill(int id, NpcSkillEffects e, byte next)
     {
+        // RemoveCasterModels of the record's cast and the waiting models' ticks (:524-532)
+        npcMagics.SkillExited(id, (int)Time.GetTicksMsec());
         stopKept ??= StopKeptEffect;
         releaseKept ??= ReleaseStateEffect;
         insertNpcEffect ??= fx => ReleaseKeptEffect(SpawnKeptEffect(fx, insertNpcRoot, insertNpcKind));

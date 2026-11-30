@@ -1078,6 +1078,17 @@ public sealed class NpcLayer
 
     public bool IsDead(int id) => inst.TryGetValue(id, out var i) && i.Dead;
 
+    /// <summary>The npc's vf36_GetNodePosition in client space (z up): its row's effect dummy of that name under the body
+    /// (the Eff_UI anchor's way), else the root's position; null when there is no npc of the id.</summary>
+    public System.Numerics.Vector3? NodePosition(int id, string node)
+    {
+        if (!inst.TryGetValue(id, out var i) || i.Root == null || !GodotObject.IsInstanceValid(i.Root)) return null;
+        var row = i.Talk?.Row;
+        var at = string.IsNullOrEmpty(node) || i.ModelNode == null || row == null ? i.Root.GlobalPosition
+            : World.DummyAnchor.Point(row.EffectDummies, node, i.ModelNode, "Scene Root") ?? i.Root.GlobalPosition;
+        return new System.Numerics.Vector3(at.X, -at.Z, at.Y);
+    }
+
     /// <summary>The npc's Eff_UI anchor (vfunc_10) as the hp bar reads it; null when there is no npc of the id.</summary>
     public Func<Godot.Vector3> AnchorOf(int id) => inst.TryGetValue(id, out var i) ? i.Anchor : null;
 

@@ -1324,6 +1324,7 @@ public sealed partial class RemoteLayer : Node3D
                     if (!nr.Dead) DropNpcBuffs(nr.ObjectId);
                     // the corpse stays an object (and keeps its throttle) until a later FieldRemoveNpc removes the body, or the field goes
                     if (!nr.Dead) hitEffects.Remove(nr.ObjectId);
+                    if (!nr.Dead) NpcMagicOwnerRemoved(nr.ObjectId);
                     if (nr.Dead) LiveSession.Instance?.InteractNpcs?.SetDead(nr.ObjectId, true);
                     else LiveSession.Instance?.InteractNpcs?.Remove(nr.ObjectId);
                     break;

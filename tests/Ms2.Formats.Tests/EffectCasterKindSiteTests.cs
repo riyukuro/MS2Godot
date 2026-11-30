@@ -57,9 +57,9 @@ public class EffectCasterKindSiteTests
         new("net/LiveSession.cs", "ReleaseKeptEffect(SpawnKeptEffect(path, actor,", "CasterMyPc",
             "1: EFFECT_LEVEL_UP (OnLevelUp, scenestategame.cpp:9520-9540) and EFFECT_ADVENTURE_LEVEL_UP (OnPrestige kind 2, :8838-8849) inserted on the own PC or its ridee; the kind is GetObjectKind of the PC, not the ridee"),
         new("net/RemoteLayer.Magics.cs", "int h = fx.SpawnOn(e.File, node, casterKind)", "casterKind",
-            "the magic owner's (CMagic, magicdata.cpp:927-931): ownSceneEffects 1, remoteSceneEffects 3"),
+            "the magic owner's (CMagic, magicdata.cpp:927-931): ownSceneEffects 1, remoteSceneEffects 3, the npc magics' by their owner's NpcLayer.CasterKind"),
         new("net/RemoteLayer.Magics.cs", "int h = fx.SpawnOn(e.File, node, casterKind, points: points)", "casterKind",
-            "the magic owner's path segment effects (CMagic::FUN_141462900, magicdata.cpp:1287-1305): ownRayEffects 1, remoteRayEffects 3"),
+            "the magic owner's path segment effects (CMagic::FUN_141462900, magicdata.cpp:1287-1305): ownRayEffects 1, remoteRayEffects 3, the npc magics' by their owner's NpcLayer.CasterKind"),
         // other PCs: PCBase::vfunc_58 3
         // a mount's loopEffect: Ridee::vfunc_12 (@0x141704c80, ridee.cpp:527-534) passes GetObjectKind of the ridee, which
         // Ridee::vfunc_58 (ridee.cpp:539-545) takes from its rider (the own PC 1, another PC 3)
@@ -91,6 +91,8 @@ public class EffectCasterKindSiteTests
             "6: NpcLayer.OwnerEffectKind, an npc's owner effect (NpcNotice mode 1) kept on its owner pc with m_nObject 6 (CNpc::AttachOwnerEffect @0x141095050, unit_14108e1e0_npcactorandvibrate.cpp:1579-1592)"),
         new("net/RemoteLayer.Casts.cs", "SpawnKeptEffect(fx, insertNpcRoot,", "insertNpcKind",
             "the npc's, NpcLayer.CasterKind: its end effect inserted at the state's exit (stateskill.cpp:515-567)"),
+        new("net/RemoteLayer.NpcMagics.cs", "combat.PlayEffect(fx.File, new Vector3(fx.At.X, fx.At.Z, -fx.At.Y), MagicEffectBasis(fx), kind)", "kind",
+            "the magic owner's, NpcLayer.CasterKind (FUN_141bd19d0: CNpc::vfunc_58 5 or 6, 0 for an owner not found): an npc's or pet's magic end effect (CMagic, magicdata.cpp:2151)"),
         new("net/NpcLayer.cs", "Combat?.PlayEffect(effect, i.Root.GlobalPosition,", "CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc",
             "6 for a boss, else 5 (CNpc::FUN_141098fb0)"),
         new("net/NpcLayer.cs", "FieldAudio.Instance?.PlayHitSound(material,", "relation", "the attacker's relation (NpcLayer.PlayHitSound)"),

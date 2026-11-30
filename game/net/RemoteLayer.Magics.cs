@@ -177,7 +177,7 @@ public sealed partial class RemoteLayer
     public HitEffectThrottle HitEffects
     {
         get => hitEffects;
-        set { hitEffects = value; remoteMagics.HitEffects = value; }
+        set { hitEffects = value; remoteMagics.HitEffects = value; npcMagics.HitEffects = value; }
     }
 
     /// <summary>The remote's skill state drives its magics' cast records: the entry takes the current record, each fired attack
@@ -269,21 +269,28 @@ public sealed partial class RemoteLayer
     public bool IsKeptEffect(int id) => RegionFx?.IsKept(id) == true;
 
     /// <summary>
-    /// CSceneStateGame::FUN_14171c1d0 (scenestategame.cpp:5511) for another player's mode 0: its skill level's attack, the
-    /// objects now, then <see cref="RemoteTagMagics.OnDamage"/>. An owner not in the field is skipped (FUN_1414609e0 returns
-    /// without one).
-    /// STILL-OPEN: the local player's own echo is not taken (its magics are made at its attack, OwnTagMagics), and an npc owner's
-    /// magics are not made.
+    /// CSceneStateGame::FUN_14171c1d0 (scenestategame.cpp:5511) for a mode 0: its skill level's attack, the objects now, then
+    /// <see cref="RemoteTagMagics.OnDamage"/>. The handler does not tell owners apart: WorldService::FUN_141bd1200 finds any
+    /// PCBase, so another player (here, with its ridee's casts as the rider's) and an npc or pet (<see cref="OnNpcMagics"/>)
+    /// have their cast record, and an owner it does not find (an object, an id not in the field) has none, its magics made
+    /// from a bServer packet only.
+    /// STILL-OPEN: the local player's own echo is not taken (its magics are made at its attack, OwnTagMagics).
     /// </summary>
     void OnRemoteMagics(SkillDamage d)
     {
-        if (d.Mode != 0 || d.Projectiles == null || d.OwnerId == Tracker.SelfObjectId || !users.ContainsKey(d.OwnerId)) return;
+        if (d.Mode != 0 || d.Projectiles == null || d.OwnerId == Tracker.SelfObjectId) return;
+        bool user = users.ContainsKey(d.OwnerId);
         var tables = Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage);
         var skill = tables.Skills.GetSkillData((uint)d.SkillId);
         var motions = skill?.GetLevelData(d.Level)?.Motions;
         var attack = motions != null && d.Motion < motions.Count && d.AttackPoint < motions[d.Motion].Attacks.Count
             ? motions[d.Motion].Attacks[d.AttackPoint] : null;
         FillMagicObjects();
+        if (!user)
+        {
+            OnNpcMagics(d, skill, attack, tables);
+            return;
+        }
         MagicsMade += remoteMagics.OnDamage(d, skill, attack, tables.MagicPaths, (int)Time.GetTicksMsec(),
             remoteMagicRayCast ??= RemoteMagicRayCast, OwnerObjects(d.OwnerId));
     }
@@ -294,13 +301,20 @@ public sealed partial class RemoteLayer
     void TickRemoteMagics(uint now)
     {
         TickNpcSkillEffects();
+        bool filled = false;
+        if (npcMagics.Any || npcMagicEffects.Count != 0)
+        {
+            if (npcMagics.Any) { FillMagicObjects(); filled = true; }
+            remoteMagicRayCast ??= RemoteMagicRayCast;
+            TickNpcMagics(now, MagicSight());
+        }
         if (!remoteMagics.Any)
         {
             if (remoteSceneEffects.Count != 0) remoteSceneEffects.Sync(RegionFx);   // the last ones went
             if (remoteRayEffects.Count != 0) remoteRayEffects.Sync(RegionFx);
             return;
         }
-        FillMagicObjects();
+        if (!filled) FillMagicObjects();
         remoteMagicRayCast ??= RemoteMagicRayCast;
         var sight = MagicSight();
         foreach (var (id, r) in users)
@@ -466,11 +480,12 @@ public sealed partial class RemoteLayer
         return magicPlayerPos;
     }
 
-    /// <summary>The objects with <paramref name="ownerId"/>'s the <see cref="HitCandidate.IsOwner"/> one.</summary>
-    ReadOnlySpan<HitCandidate> OwnerObjects(int ownerId)
+    /// <summary>The objects with <paramref name="ownerId"/>'s the <see cref="HitCandidate.IsOwner"/> one (a player's, or of
+    /// <paramref name="kind"/>; none when the owner is not among them).</summary>
+    ReadOnlySpan<HitCandidate> OwnerObjects(int ownerId, HitKind kind = HitKind.Pc)
     {
         var span = CollectionsMarshal.AsSpan(magicObjects);
-        for (int i = 0; i < span.Length; i++) span[i].IsOwner = span[i].Id == ownerId && span[i].Kind == HitKind.Pc;
+        for (int i = 0; i < span.Length; i++) span[i].IsOwner = span[i].Id == ownerId && span[i].Kind == kind;
         return span;
     }
 

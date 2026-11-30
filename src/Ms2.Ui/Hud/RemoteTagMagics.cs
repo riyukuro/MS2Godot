@@ -95,6 +95,25 @@ public sealed class RemoteTagMagics
         foreach (var o in owners.Values) o.Magics.SceneEffects(into);
     }
 
+    /// <summary>The path segment effects of <paramref name="ownerId"/>'s magics playing now (an owner's own object kind).</summary>
+    public void RaySegments(int ownerId, List<MagicRaySegment> into)
+    {
+        if (owners.TryGetValue(ownerId, out var o)) o.Magics.RaySegments(into);
+    }
+
+    /// <summary>The scene effects of <paramref name="ownerId"/>'s magics shown now (an owner's own object kind).</summary>
+    public void SceneEffects(int ownerId, List<MagicSceneEffect> into)
+    {
+        if (owners.TryGetValue(ownerId, out var o)) o.Magics.SceneEffects(into);
+    }
+
+    /// <summary>Every owner's id, with or without magics, into <paramref name="into"/> after clearing it.</summary>
+    public void Owners(List<int> into)
+    {
+        into.Clear();
+        foreach (var id in owners.Keys) into.Add(id);
+    }
+
     /// <summary>The owner's magics (for the checks).</summary>
     internal OwnTagMagics MagicsOf(int ownerId) => owners.TryGetValue(ownerId, out var o) ? o.Magics : null;
 

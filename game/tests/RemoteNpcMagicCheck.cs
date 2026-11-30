@@ -1,0 +1,173 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using Godot;
+using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
+using Ms2.Net.Replay;
+using Ms2Godot.Net;
+using Ms2Godot.World;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/remote_npc_magic.tscn) of an npc's magics (SkillDamage mode 0 of an npc owner) through
+/// RemoteLayer, the way a field feeds them (CSceneStateGame::FUN_14171c1d0, scenestategame.cpp:5511-5591, takes every
+/// PCBase owner alike; CMagic::FUN_14145de80 ticks them): the red mask npc's ball (an arrow record with a bounce and an effectRemain)
+/// cast with SkillUsedEvent, then:
+/// - a server packet (bServer, as the server sends at the attack point) with one root on a first npc and one bounce link on
+///   a second: the root starts at once at the packet's Position (plus the path row's fire offset) and flies along
+///   MagicDirection to its target, its scene effect shows, it ends there with its end effect, and the link starts from that
+///   end point (CMagic::FUN_14145ddd0) and flies to the second target, its end effect too. The targets are near enough for
+///   the bounce to start inside the cast's skill state (a link still waiting at the state's exit is cancelled with it).
+/// The skill, npcs and keys are the data set's own. Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class RemoteNpcMagicCheck : Node3D
+{
+    const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
+    const BindingFlags Any = Private | BindingFlags.Public;
+    const int Skill = 40057001, OwnerNpc = 21000065, TargetNpc = 21000003;
+    const byte Motion = 1;
+    const int Owner = 1, A = 2, B = 3;
+    readonly List<string> fails = new();
+    void Check(bool ok, string what) { if (!ok) fails.Add(what); }
+
+    RemoteLayer layer;
+    NpcLayer npcs;
+    object npcMagics;
+
+    public override void _Ready()
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        var field = new FieldStub(packs);
+        AddChild(field);
+        field.AddChild(new RegionSkills(packs, builder));
+        layer = new RemoteLayer(field, builder, 1);
+        npcs = (NpcLayer)typeof(RemoteLayer).GetField("npcs", Private).GetValue(layer);
+        // by name, so the check builds and fails without the layer's npc magics
+        npcMagics = typeof(RemoteLayer).GetField("npcMagics", Private)?.GetValue(layer);
+        _ = Run();
+    }
+
+    async System.Threading.Tasks.Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+    async System.Threading.Tasks.Task<bool> Until(System.Func<bool> done, float seconds)
+    {
+        ulong t0 = Time.GetTicksMsec();
+        while (!done() && Time.GetTicksMsec() - t0 < seconds * 1000) await Frame();
+        return done();
+    }
+
+    int Counter(string name) => typeof(RemoteLayer).GetField(name) is { } f ? (int)f.GetValue(layer) : -1;
+
+    /// <summary>The owner's magics (OwnTagMagics' live list), each as its fields by name; empty without them.</summary>
+    List<object> Magics()
+    {
+        var list = new List<object>();
+        if (npcMagics == null) return list;
+        var own = npcMagics.GetType().GetMethod("MagicsOf", Private)?.Invoke(npcMagics, new object[] { Owner });
+        if (own?.GetType().GetField("live", Private)?.GetValue(own) is IEnumerable live)
+            foreach (var m in live) list.Add(m);
+        return list;
+    }
+
+    /// <summary>The non-player owners' magics' scene effects shown now (RemoteLayer.NpcMagicEffectsShown), 0 without it.</summary>
+    int ScenesShown() => typeof(RemoteLayer).GetProperty("NpcMagicEffectsShown")?.GetValue(layer) is (int scene, int) ? scene : 0;
+
+    static T F<T>(object m, string name) => (T)m.GetType().GetField(name, Any).GetValue(m);
+
+    void Add(int obj, int npcId, System.Numerics.Vector3 at) => layer.Tracker.Events.Enqueue(new NpcAddedEvent(0,
+        new FieldAddNpc { ObjectId = obj, NpcId = npcId, Position = at }));
+
+    void Cast(long uid) => layer.Tracker.Events.Enqueue(new SkillUsedEvent(0,
+        new SkillUse(uid, 0, Owner, Skill, 1, Motion, default, new System.Numerics.Vector3(0, -1, 0), default, 1f, false, false, 0, null)));
+
+    void Damage(long uid, bool server, System.Numerics.Vector3 from) => layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, new SkillDamage
+    {
+        Mode = 0, OwnerId = Owner, SkillId = Skill, Level = 1, CastUid = uid, Motion = Motion, AttackPoint = 0,
+        Position = new Vector3S((short)from.X, (short)from.Y, (short)from.Z), MagicDirection = new System.Numerics.Vector3(0, -1, 0),
+        FromServer = server,
+        Projectiles = new List<SkillDamageTarget> { new(uid * 10 + 1, A, 0, new[] { new SkillDamageLink(uid * 10 + 2, B, 1, 1) }) },
+    }));
+
+    async System.Threading.Tasks.Task Run()
+    {
+        Check(npcMagics != null, "the layer keeps no magics for owners other than players (RemoteLayer.npcMagics)");
+        var at0 = new System.Numerics.Vector3(0, 0, 0);
+        var atA = new System.Numerics.Vector3(0, -200, 0);
+        var atB = new System.Numerics.Vector3(250, -200, 0);
+        Add(Owner, OwnerNpc, at0);
+        Add(A, TargetNpc, atA);
+        Add(B, TargetNpc, atB);
+        await Frame();
+        await Frame();
+        if (npcs.PoseOf(Owner) is not { } op || npcs.PoseOf(A) is not { } pa || npcs.PoseOf(B) is not { } pb)
+        {
+            Done("the npcs were not added");
+            return;
+        }
+
+        // the server packet: started at once, from Position along MagicDirection
+        Cast(701);
+        await Frame();
+        Check(npcs.StateOf(Owner) == 0x10, $"the cast left the owner in {npcs.StateOf(Owner)}, not 0x10");
+        var from = op.Pos + new System.Numerics.Vector3(0, 0, 80);
+        int made0 = Counter("NpcMagicsMade"), end0 = Counter("NpcMagicEndEffects");
+        Damage(701, true, from);
+        await Frame();
+        var ms = Magics();
+        int made = Counter("NpcMagicsMade") - made0;
+        Check(made == 2 && ms.Count == 2, $"the server packet made {made} magics, {ms.Count} kept, not the root and its link");
+        object root = ms.Count > 0 ? ms[0] : null, link = ms.Count > 1 ? ms[1] : null;
+        if (root == null || link == null) { Done("no npc magics"); return; }
+        var start = F<System.Numerics.Vector3>(root, "StartPoint");
+        var tables = Ms2.Ui.GameTables.Shared(PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage);
+        var attack = tables.Skills.GetSkillData(Skill).GetLevelData(1).Motions[Motion].Attacks[0];
+        var row = tables.MagicPaths.Get(attack.MagicPathId, 0);
+        var want = Ms2.Ui.Hud.OwnTagMagics.StartPoint(row, new System.Numerics.Vector3(0, -1, 0), new System.Numerics.Vector3((short)from.X, (short)from.Y, (short)from.Z));
+        Check(System.Numerics.Vector3.Distance(start, want) < 1f, $"the root starts at {start}, not the packet's Position {from} with the row's fire offset {want}");
+        Check(!F<bool>(root, "Waiting") && F<bool>(link, "Waiting") && F<int>(link, "TargetId") == B,
+            $"the root waits {F<bool>(root, "Waiting")}, the link waits {F<bool>(link, "Waiting")} on {F<int>(link, "TargetId")}");
+        await Until(() => F<System.Numerics.Vector3>(root, "Current") != start || !Magics().Contains(root), 2f);
+        var p1 = F<System.Numerics.Vector3>(root, "Current");
+        await Frame();
+        await Frame();
+        var p2 = F<System.Numerics.Vector3>(root, "Current");
+        var step = p2 - start;
+        Check(step.Y < -1f && System.MathF.Abs(step.X) < 0.2f * -step.Y,
+            $"the root flew {start} -> {p1} -> {p2}, not along MagicDirection (0, -1, 0) toward its target");
+        bool sceneShown = false;
+        await Until(() =>
+        {
+            sceneShown |= ScenesShown() > 0;
+            return !Magics().Contains(root);
+        }, 10f);
+        Check(sceneShown, "the root's scene effect (its arrow effect) never showed");
+        Check(!Magics().Contains(root), "the root never ended");
+        var rootEnd = F<System.Numerics.Vector3>(root, "Current");
+        Check(System.Numerics.Vector2.Distance(new(rootEnd.X, rootEnd.Y), new(pa.Pos.X, pa.Pos.Y)) < 150f,
+            $"the root ended at {rootEnd}, not at its target {pa.Pos}");
+        int ends = Counter("NpcMagicEndEffects") - end0;
+        Check(ends == 1, $"the root's end played {ends} end effects, not its effectRemain");
+        // the bounce: the link starts from the root's end point toward the second target
+        Check(!F<bool>(link, "Waiting") && Magics().Contains(link), $"the link did not start at the root's end (waits {F<bool>(link, "Waiting")})");
+        var linkStart = F<System.Numerics.Vector3>(link, "StartPoint");
+        Check(System.Numerics.Vector3.Distance(linkStart, rootEnd) < 1f, $"the link starts at {linkStart}, not the root's end {rootEnd}");
+        await Until(() => !Magics().Contains(link), 10f);
+        var linkEnd = F<System.Numerics.Vector3>(link, "Current");
+        Check(!Magics().Contains(link) && System.Numerics.Vector2.Distance(new(linkEnd.X, linkEnd.Y), new(pb.Pos.X, pb.Pos.Y)) < 150f,
+            $"the link ended at {linkEnd}, not at the second target {pb.Pos}");
+        int allEnds = Counter("NpcMagicEndEffects") - end0;
+        Check(allEnds == 2, $"the root and link played {allEnds} end effects, not one each");
+        Done($"npc {OwnerNpc} skill {Skill} motion {Motion}: made {made}, end effects {allEnds}, root {start} -> {rootEnd}, link -> {linkEnd}");
+    }
+
+    void Done(string head)
+    {
+        GD.Print($"remote npc magic: {head}");
+        GD.Print(fails.Count == 0 ? "remote npc magic: ok" : "remote npc magic: FAIL");
+        foreach (var f in fails) GD.Print("  " + f);
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+}
