@@ -22,13 +22,31 @@ public sealed partial class NpcGroundSpace : Node3D
     readonly RayQuery ray = RayQuery.CastRay();
     // the bodies made at run time (AddBody: a placed cube), freed with the space
     readonly HashSet<Rid> live = new();
+    // the shapes of the static body turned off (a map cube a placed cube took or the area rule hid); kept for the next tree entry
+    readonly HashSet<int> disabled = new();
     Rid space, body;
 
     /// <summary>The number of shapes added.</summary>
     public int Count => shapes.Count;
 
-    /// <summary>A ground shape placed at <paramref name="xform"/> in this node's space.</summary>
-    public void Add(Shape3D shape, Transform3D xform) => shapes.Add((shape, xform));
+    /// <summary>A ground shape placed at <paramref name="xform"/> in this node's space; its index, for <see cref="SetShapeDisabled"/>.</summary>
+    public int Add(Shape3D shape, Transform3D xform)
+    {
+        shapes.Add((shape, xform));
+        return shapes.Count - 1;
+    }
+
+    /// <summary>Turns a shape added by <see cref="Add"/> off or on (world/FieldCubes: the map cube's collider leaves with the cube
+    /// and returns with it); kept while the node is out of the tree.</summary>
+    public void SetShapeDisabled(int shape, bool off)
+    {
+        if (shape < 0 || shape >= shapes.Count) return;
+        if (off ? !disabled.Add(shape) : !disabled.Remove(shape)) return;
+        if (body.IsValid) PhysicsServer3D.BodySetShapeDisabled(body, shape, off);
+    }
+
+    /// <summary>For the scene check: the shape at <paramref name="shape"/> is turned off.</summary>
+    public bool ShapeDisabled(int shape) => disabled.Contains(shape);
 
     /// <summary>A body of its own made at run time (world/FieldCubes: a placed cube's collider), holding
     /// <paramref name="shape"/> at <paramref name="xform"/> in this node's space; freed by <see cref="RemoveBody"/> or with the
@@ -69,6 +87,7 @@ public sealed partial class NpcGroundSpace : Node3D
         PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
         var at = GlobalTransform;
         foreach (var (shape, xform) in shapes) PhysicsServer3D.BodyAddShape(body, shape.GetRid(), at * xform);
+        foreach (int off in disabled) PhysicsServer3D.BodySetShapeDisabled(body, off, true);
         // the space is set after the shapes, so they are in its broadphase at once: the npcs are spawned before the
         // first physics step
         PhysicsServer3D.BodySetSpace(body, space);

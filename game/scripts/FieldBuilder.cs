@@ -363,6 +363,8 @@ public sealed class FieldBuilder
         public readonly List<(FieldBody Body, int Shape)> Shapes = new();
         /// <summary>Its overlap copies in the TwoSidedSpace (group body, shape index).</summary>
         public readonly List<(int Group, int Shape)> Overlaps = new();
+        /// <summary>Its shapes in the NpcGroundSpace (the server's collider of the entity).</summary>
+        public readonly List<int> Ground = new();
     }
 
     /// <summary>The map cubes by cell key (Ms2.Ui.CubeCell.Key), with <see cref="IndexCubes"/>; empty otherwise.</summary>
@@ -764,7 +766,7 @@ public sealed class FieldBuilder
                 if (e.HasMixin("MS2MapProperties") && e.Bool("GeneratePhysX"))
                 {
                     generated = GeneratePhysXBox(e, out generatedAt);
-                    if (!fluid) npcGround.Add(generated, generatedAt);
+                    if (!fluid) { int g = npcGround.Add(generated, generatedAt); cube?.Ground.Add(g); }
                 }
 
                 // an entity with no NIF model has nothing to draw: one with no NifAsset llid (a trigger mesh with a
@@ -782,7 +784,7 @@ public sealed class FieldBuilder
                 // these floors would fall through it.
                 bool nifPhysX = Ms2.Ui.BreakableObjects.NifPhysX(e);
                 if (me != null && isMesh && !fluid && generated == null && nifPhysX)
-                    foreach (var shape in me.Collision) npcGround.Add(shape, xf);
+                    foreach (var shape in me.Collision) { int g = npcGround.Add(shape, xf); cube?.Ground.Add(g); }
 
                 if (me != null)
                 {
