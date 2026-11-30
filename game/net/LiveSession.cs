@@ -5403,6 +5403,9 @@ public partial class LiveSession : Node
                 await Step("key_open", () => ph.DungeonRoomKey());
                 await Step("key_close", () => ph.DungeonRoomKey());
                 await Step("link_room", () => ph.PartyLinkClick($"dungeonRoom,{dRoom}"));
+                // MS2_LIVE_DUNGEON_ROOMS: more rooms (comma list) opened the same way, one shot each, to see several rooms' panels in one run
+                foreach (var more in (System.Environment.GetEnvironmentVariable("MS2_LIVE_DUNGEON_ROOMS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    await Step($"link_{more.Trim()}", () => ph.PartyLinkClick($"dungeonRoom,{more.Trim()}"));
                 await Step("leave_close", () => pl.LeavePortal());
                 await Step("portal_mode3", () => pl.OpenDungeonRoomDialogWithMode?.Invoke(dPortal, 3));
                 await Step("portal_room", () => pl.OpenDungeonRoomDialogRoom?.Invoke((int)dRoom));
