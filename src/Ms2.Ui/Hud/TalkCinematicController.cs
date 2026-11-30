@@ -160,6 +160,11 @@ public sealed class TalkCinematicController : UiController
     /// (UITalkManager::GetNpcId), sent before the page's mode 2.
     /// </summary>
     public event Action<int> SendResolvePenalty;
+    /// <summary>
+    /// CHomeDoctorCinematicComponent::vfunc_2 (cinematiccomponent.cpp:1110-1131): RequestHomeDoctor (no body) when the meso covers
+    /// the client's own price check; then ResetTalk.
+    /// </summary>
+    public event Action SendHomeDoctor;
     /// <summary>FUN_141275260(id, 1, 1): the common string <c>id</c> as a system notice (cinematiccomponent.cpp:1080, :1088).</summary>
     public event Action<int> SystemNotice;
     /// <summary>PlaySystemSound(name, ""): the ResolvePenalty send's "PC_cure_deadPanelty" (cinematiccomponent.cpp:1085, s_deadPanelty :47).</summary>
@@ -439,7 +444,7 @@ public sealed class TalkCinematicController : UiController
 
     /// <summary>
     /// CreateComponent (:700): 6 CQuestAccept, 7 CQuestComplete, 8 CQuestProgress, 4 CNext, 3 CClose, 9
-    /// CSelectableDistractor, 5 CSelectableTalk, 13 CPaneltyResolve (uitalkcinematic.cpp:716), 14 CTakeBoat (:718) here; any other set (job, beauty, ugc sign, roulette ...) is not ported,
+    /// CSelectableDistractor, 5 CSelectableTalk, 13 CPaneltyResolve (uitalkcinematic.cpp:716), 14 CTakeBoat (:718), 18 CHomeDoctor (:717) here; any other set (job, beauty, ugc sign, roulette ...) is not ported,
     /// and an unknown one ends the talk (SendNpcTalkMode0).
     /// </summary>
     Component CreateComponent(int set)
@@ -455,6 +460,7 @@ public sealed class TalkCinematicController : UiController
             case 5: return new Component(this, Component.Kind.SelectableTalk);
             case 14: return new Component(this, Component.Kind.TakeBoat);
             case 13: return new Component(this, Component.Kind.ResolvePenalty);
+            case 18: return new Component(this, Component.Kind.HomeDoctor);    // uitalkcinematic.cpp:717
         }
         EndTalk();
         return null;
@@ -687,7 +693,7 @@ public sealed class TalkCinematicController : UiController
 
     sealed class Component
     {
-        public enum Kind { Next, Close, SelectableDistractor, SelectableTalk, QuestAccept, QuestComplete, QuestProgress, TakeBoat, ResolvePenalty }
+        public enum Kind { Next, Close, SelectableDistractor, SelectableTalk, QuestAccept, QuestComplete, QuestProgress, TakeBoat, ResolvePenalty, HomeDoctor }
         readonly TalkCinematicController owner;
         readonly Kind kind;
         bool started;            // m_nStarted
@@ -730,6 +736,7 @@ public sealed class TalkCinematicController : UiController
                     h.Set(page, "button", owner.Button("s_take_boat_accept"));
                     break;
                 case Kind.ResolvePenalty:       // :1100, 0x66a s_resolve_panelty_accept
+                case Kind.HomeDoctor:           // CHomeDoctorCinematicComponent::vfunc_5 (:1137), the same 0x66a
                     h.Set(page, "button", owner.Button("s_resolve_panelty_accept"));
                     break;
                 case Kind.QuestAccept:          // :557, 0x5d3
@@ -825,6 +832,23 @@ public sealed class TalkCinematicController : UiController
                     }
                     else owner.SystemNotice?.Invoke(0x79);
                     owner.RequestNext(0);
+                    break;
+                case Kind.HomeDoctor:
+                    // CHomeDoctorCinematicComponent::vfunc_2 (:1110-1131): the ResolvePenalty checks with the same price, but the
+                    // send is RequestHomeDoctor with no body, and the talk resets instead of turning the page. The server takes
+                    // the meso and answers HomeDoctor; the client only refuses when its wallet is short.
+                    if (owner.RevivalConfirmCount() != 0)
+                    {
+                        if (owner.Meso() < ResolvePenaltyPrice((ushort)owner.PlayerLevel(), owner.ShadowContinent()))
+                            owner.SystemNotice?.Invoke(0x34);
+                        else
+                        {
+                            owner.SendHomeDoctor?.Invoke();
+                            owner.PlaySystemSound?.Invoke("PC_cure_deadPanelty");
+                        }
+                    }
+                    else owner.SystemNotice?.Invoke(0x79);
+                    owner.ResetTalk();
                     break;
                 default:
                     owner.RequestNext(0);                   // CNext (:437)

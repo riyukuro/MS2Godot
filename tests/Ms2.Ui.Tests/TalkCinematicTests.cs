@@ -313,6 +313,42 @@ public class TalkCinematicTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    /// <summary>
+    /// Button set 0x12 is CHomeDoctorCinematicComponent (uitalkcinematic.cpp:717), the home doctor's page: the same 0x66a button
+    /// (cinematiccomponent.cpp:1137). A next with a RevivalConfirm count and the meso for the price sends RequestHomeDoctor and plays
+    /// the sound; short meso shows 0x34, no count 0x79, and neither sends. Every case resets the talk instead of turning the page
+    /// (:1110-1131). The server takes the meso; the client only refuses.
+    /// </summary>
+    [TestCase(2, 0, 0, true)]
+    [TestCase(2, -1, 0x34, false)]
+    [TestCase(0, 0, 0x79, false)]
+    public void TheHomeDoctorPage(int count, int mesoOffset, int notice, bool sends)
+    {
+        var (h, c, _, rt) = Load(new() { Script = "Need a doctor?" }, 0x12);
+        int sent = 0; var notices = new List<int>(); var sounds = new List<string>(); int next = -1, resets = 0;
+        c.SendHomeDoctor += () => sent++;
+        c.SendResolvePenalty += _ => Assert.Fail("not ResolvePenalty");
+        c.SystemNotice += notices.Add;
+        c.PlaySystemSound += sounds.Add;
+        c.SendNext += i => next = i;
+        c.TalkReset += () => resets++;
+        c.RevivalConfirmCount = () => count;
+        c.PlayerLevel = () => 30;
+        c.Meso = () => TalkCinematicController.ResolvePenaltyPrice(30, 0) + mesoOffset;
+        Assert.That(c.Talking, Is.True, "set 0x12 is a component");
+        var buttons = h.Get(Script(h), "m_buttons");
+        Assert.That(Rt.ToString(h.Get(h.Get(buttons, "m_next"), "label")),
+            Is.EqualTo(new GameTables(Packs(), "en").Common(0x66a).Split('|')[0]), "s_resolve_panelty_accept (0x66a)");
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(sent, Is.EqualTo(sends ? 1 : 0));
+        Assert.That(sounds, Is.EqualTo(sends ? new[] { "PC_cure_deadPanelty" } : System.Array.Empty<string>()));
+        Assert.That(notices, Is.EqualTo(notice == 0 ? System.Array.Empty<int>() : new[] { notice }));
+        Assert.That(next, Is.EqualTo(-1), "no NpcTalk mode 2: the talk resets");
+        Assert.That(resets, Is.EqualTo(1));
+        Assert.That(c.Talking, Is.False);
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     /// <summary>The lua calcResolvePaneltyPrice: floor(2.7296 lv^2 - 12.841 lv + 262.03 + 0.5), x1.1 on shadow 1, nothing (0)
     /// for another shadow value.</summary>
     [Test]

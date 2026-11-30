@@ -154,6 +154,7 @@ public sealed partial class NpcTalk : Node
         if (live == null) return;
         live.NpcTalkReceived += OnLiveTalk;
         live.IsTalking = () => liveTalking != null || withoutNpc;
+        live.BeginHomeDoctorTalk = BeginHomeDoctorTalk;
         live.TalkEnded += OnTalkEndedByUi;
         live.Quests.NpcOffer += OnQuestOffer;
         live.Quests.Started += OnLiveQuestStarted;          // the popup's UIQuestEventListener slots 1 and 3
@@ -608,6 +609,7 @@ public sealed partial class NpcTalk : Node
             side.SendQuestRedirect += (q, kind) => live.SendTalk(new NpcTalkQuestRedirectRequest(q, kind));
             side.SendQuestProgress += q => live.SendTalk(new QuestProgressRequest(q));
             side.SendTakeBoat += _ => live.SendTalk(new TakeBoatRequest(obj));
+            side.SendHomeDoctor += () => live.SendTalk(new HomeDoctorRequest());
             // CPaneltyResolveCinematicComponent::vfunc_2's reads: the RevivalConfirm count, level, meso and the field's shadow continent
             side.SendResolvePenalty += _ => live.SendTalk(new ResolvePenaltyRequest(obj));
             side.RevivalConfirmCount = () => live.Me.RevivalConfirmCount;
@@ -632,6 +634,7 @@ public sealed partial class NpcTalk : Node
             side.SendEnd += () => { };                      // NpcTalk mode 0: nothing to tell offline
             side.SendTakeBoat += _ => GD.Print("talk: TakeBoat not sent (offline)");
             side.SendResolvePenalty += _ => GD.Print("talk: ResolvePenalty not sent (offline)");
+            side.SendHomeDoctor += () => GD.Print("talk: RequestHomeDoctor not sent (offline)");
             side.SystemNotice += id => GD.Print($"talk: system notice {tables.Common(id)}");
         }
         side.SendNext += _ => subMode = 0;              // SendNpcTalkMode2 (uitalkcinematic.cpp:1675)
@@ -703,6 +706,42 @@ public sealed partial class NpcTalk : Node
         talkQuests.Add(quest);
         page = 0;
         OpenWindow(null, ButtonsWithoutNpc(), talkQuests);
+        return true;
+    }
+
+    /// <summary>
+    /// StateHomeConvenient::Finish for the home doctor (statehomeconvenient.cpp:206-229): with a death penalty on
+    /// (<paramref name="penalty"/>, PC::FUN_141661aa0 &gt; 0) the npc's pick talk GetNpcPickTalk(npc, 1) with flags 1 and button set
+    /// 18 (CHomeDoctorCinematicComponent) on its first page, else the npc's script <paramref name="scriptId"/> (FUN_140856820) with
+    /// flags 2 and the page's own set. Both go through UITalkManager::BeginTalkWithoutNpc (@0x141b213f0, uitalkcinematic.cpp:1798):
+    /// while talking it shows s_error_talk_already_talking; no script, nothing.
+    /// </summary>
+    bool BeginHomeDoctorTalk(int npcId, bool penalty, int scriptId)
+    {
+        var n = Scripts(packs).Find(npcId);
+        var s = penalty ? n?.Scripts.FirstOrDefault(x => x.Kind == "job") : n?.ById(scriptId);
+        if (s == null || s.Contents.Count == 0) return false;
+        if (TalkAlready()) return false;
+        specialNpc = npcId;
+        withoutNpc = true;
+        script = s;
+        flags = (penalty ? 1 : 2) | 0x10;                // SetTalkState(nFlags | 0x10, ...)
+        questId = 0;
+        talkQuests.Clear();
+        page = 0;
+        // m_nSound: the given set (0x12) for the first page, else FUN_141b21d70
+        OpenWindow(null, penalty ? 0x12 : ButtonsWithoutNpc(), talkQuests);
+        return true;
+    }
+
+    /// <summary>BeginTalkWithoutNpc's GetTalking test: s_error_talk_already_talking as a system notice.</summary>
+    bool TalkAlready()
+    {
+        if (window == null && liveTalking == null && !withoutNpc) return false;
+        tables ??= GameTables.Shared(packs, GameOptions.StringLanguage);
+        string text = tables.Common("s_error_talk_already_talking") ?? "";
+        if (live != null) live.SystemNoticeSink?.Invoke(text);
+        else GD.Print($"talk: system notice {text}");
         return true;
     }
 
