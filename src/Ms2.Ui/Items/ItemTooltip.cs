@@ -133,10 +133,13 @@ public sealed partial class ItemTooltip
     /// block's name (or the table name) as common 0xcd6 s_word_battle_pet for a type 1 pet of CPetDataTable, 0xcd5
     /// s_word_pet for another one, unformatted without one; a gacha box or coin the name; a gem the name followed by its
     /// gem name when that is not empty. Then an unlimited enchant level formats s_word_item_unlimited_enchant(level,
-    /// name), an enchant level "+%d %s". A made item (no record) has no UGC look, music block, pet name or gem.
+    /// name), an enchant level "+%d %s". A made item (no record) has no UGC look, music block, pet name or gem. Every
+    /// field that shows the name draws html, so the parts a player wrote (the UGC look's name, the music title and notified
+    /// name, the pet's name) are <see cref="PlayerText.Escape"/>d: shown as typed, never as a tag or link.
     /// </summary>
     public string Name(Item item)
     {
+        static string P(string s) => PlayerText.Escape(s);
         var d = item.Data;
         var rec = item.Record;
         string name = Tables.ItemName(d.Id);
@@ -144,7 +147,7 @@ public sealed partial class ItemTooltip
         if (d.IsScoreItem) return MusicTitle(item, name);
         if (d.IsPetItem)
         {
-            if (!string.IsNullOrEmpty(rec?.PetName)) name = rec.PetName;           // m_strB8
+            if (!string.IsNullOrEmpty(rec?.PetName)) name = P(rec.PetName);         // m_strB8
             return Tables.Pets.TypeOf((uint)d.PetId) switch
             {
                 1 => Format(Tables.Common(0xcd6), name),                            // FormatStringId(0xcd6, name)
@@ -170,7 +173,7 @@ public sealed partial class ItemTooltip
     {
         if (look.State == 2) return Tables.Common(0xf4);
         bool localPath = look.Flag30 != 0 && (look.Url.Contains("item/", StringComparison.Ordinal) || look.Url.Contains("blueprint/", StringComparison.Ordinal));
-        return localPath ? look.ItemName : fallback;
+        return localPath ? PlayerText.Escape(look.ItemName) : fallback;
     }
 
     /// <summary>
@@ -182,8 +185,8 @@ public sealed partial class ItemTooltip
     {
         if (item.Record is { HasMusic: true } rec)
         {
-            if (!string.IsNullOrEmpty(rec.MusicWriter)) return rec.MusicTitle;
-            if (!string.IsNullOrEmpty(rec.NotifiedName)) return rec.NotifiedName;
+            if (!string.IsNullOrEmpty(rec.MusicWriter)) return PlayerText.Escape(rec.MusicTitle);
+            if (!string.IsNullOrEmpty(rec.NotifiedName)) return PlayerText.Escape(rec.NotifiedName);
         }
         return name;
     }

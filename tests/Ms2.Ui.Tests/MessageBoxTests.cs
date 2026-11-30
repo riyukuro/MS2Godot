@@ -717,6 +717,26 @@ public class MessageBoxTests
         Assert.That(answers, Is.EqualTo(new[] { false, true }), "yes accepts");
     }
 
+    /// <summary>The names in an invite are another player's text: shown as typed, never as a link.</summary>
+    [Test]
+    public void APlayersMarkupInAPartyOrGuildInviteIsShownAsText()
+    {
+        const string Markup = "<a href='event:externalWeb,http://example.invalid/x'>click</a>";
+        var (h, c) = Load();
+        var party = PartyInviteBox.OnInvite(new Ms2.Net.Packets.PartyInvite(Markup, 77), false, false, _ => { });
+        for (int i = 0; i < 30; i++) h.Player.Tick();
+        Assert.That(party.Msg, Does.Not.Contain("<a href"), "the party invite text is escaped");
+        Assert.That(PlayerTextTests.Foreign((AsDisplayObject)Box(h)), Is.Empty, "no web link in the party invite");
+        Assert.That(PlayerTextTests.TypedFields((AsDisplayObject)Box(h)), Is.Not.Empty, "the markup is drawn as text");
+        Click(h, "m_button1");
+
+        var guild = GuildInviteBox.Show(new Ms2.Net.Packets.GuildInviteInfo { GuildId = 9, GuildName = Markup, Inviter = Markup, Invitee = "Me" });
+        for (int i = 0; i < 30; i++) h.Player.Tick();
+        Assert.That(guild.Msg, Does.Not.Contain("<a href"), "the guild invite text is escaped");
+        Assert.That(PlayerTextTests.Foreign((AsDisplayObject)Box(h)), Is.Empty, "no web link in the guild invite");
+        Assert.That(PlayerTextTests.TypedFields((AsDisplayObject)Box(h)), Is.Not.Empty);
+    }
+
     [Test]
     public void CoupleEmotionInviteShowsItsBoxAndAnswers()
     {

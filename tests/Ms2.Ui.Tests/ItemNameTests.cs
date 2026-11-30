@@ -155,4 +155,36 @@ public class ItemNameTests
         look.State = 2;
         Assert.That(Name(item), Is.EqualTo(t.Common(0xf4)));
     }
+
+    /// <summary>The name fields draw html: what a player wrote into an item's name (a UGC look's name, a score's music title
+    /// and notified name, a pet's name) is shown as typed, so a tag or link in it is not drawn; the table's own name stays.</summary>
+    [Test]
+    public void APlayersTextInAnItemNameIsShownAsTyped()
+    {
+        var t = Model().Tables;
+        const string markup = "<a href='event:externalWeb,https://other.example/x'>click</a>";
+        string typed = PlayerText.Escape(markup);
+        int ugcId = Ids().FirstOrDefault(i => t.Items.Get(i).IsUgcType && t.ItemName(i).Length > 0);
+        Assume.That(ugcId, Is.Not.Zero);
+        var ugc = Made(ugcId);
+        ugc.Record = new EquipItem { Id = ugcId, HasUgc = true, Ugc = new UgcLook { ItemName = markup, Flag30 = 1, Url = "item/ms2/01/0/1.m2u" } };
+        Assert.That(Name(ugc), Is.EqualTo(typed));
+        Assert.That(Name(Made(ugcId)), Is.EqualTo(t.ItemName(ugcId)));
+        int scoreId = Ids().FirstOrDefault(i => t.Items.Get(i).IsScoreItem);
+        if (scoreId != 0)
+        {
+            var score = Made(scoreId);
+            score.Record = new EquipItem { Id = scoreId, HasMusic = true, MusicTitle = markup, MusicWriter = "w", NotifiedName = markup };
+            Assert.That(Name(score), Is.EqualTo(typed));
+            score.Record.MusicWriter = "";
+            Assert.That(Name(score), Is.EqualTo(typed));
+        }
+        int petId = Ids().FirstOrDefault(i => t.Items.Get(i).IsPetItem);
+        if (petId != 0)
+        {
+            var pet = Made(petId);
+            pet.Record = new EquipItem { Id = petId, PetName = markup };
+            Assert.That(Name(pet), Does.Not.Contain("<"));
+        }
+    }
 }

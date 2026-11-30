@@ -398,7 +398,7 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
     void Memo()
     {
         if (info == null) return;
-        Host.Invoke(Host.Entity, "setTodayMemo", info.Motto, info.IsLocal);
+        Host.Invoke(Host.Entity, "setTodayMemo", PlayerText.Escape(info.Motto), info.IsLocal);
     }
 
     string ProfilePath() => info == null || ProfileImagePath == null ? "" : ProfileImagePath(info) ?? "";

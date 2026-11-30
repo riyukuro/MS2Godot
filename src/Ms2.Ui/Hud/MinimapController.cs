@@ -210,10 +210,15 @@ public sealed partial class MinimapController : UiController
 
     static string CharId(long id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>The text tooltip of another player's dot (s_tooltip_todayword of the name and the motto). The text tooltip
+    /// draws html, so the two are another player's text shown as typed (<see cref="PlayerText.Escape"/>).</summary>
+    internal static string OtherPlayerTip(GameTables tables, OtherPlayer p) =>
+        Ms2.Quest.ClientFormat.Format(tables.Common("s_tooltip_todayword"), PlayerText.Escape(p.Name), PlayerText.Escape(p.TodayMemo));
+
     void CreateOther(OtherPlayer p)
     {
         // BuildPlayerData @0x141a3bda0 (uiminimapentity.cpp:2205-2222)
-        string tip = Ms2.Quest.ClientFormat.Format(Model.Tables.Common("s_tooltip_todayword"), p.Name ?? "", p.TodayMemo ?? "");
+        string tip = OtherPlayerTip(Model.Tables, p);
         Host.Invoke("createPlayer", Host.Obj(("imgpath", p.Image ?? ""), ("charid", CharId(p.CharacterId)),
             ("tooltipData", Host.Obj(("className", "export_common_tooltip_tooltipText"), ("id", tip), ("align", "bottomLeft"),
                 ("onDelay", 300), ("offDelay", 60000)))));
