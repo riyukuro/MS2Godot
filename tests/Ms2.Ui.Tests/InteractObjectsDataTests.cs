@@ -88,6 +88,7 @@ public class InteractObjectsDataTests
     /// (WorldService::FUN_141bc5e20(0), worldservice_1.cpp:9833-9839) shows the row's effect on each, and completing the
     /// quest clears it.</summary>
     [Test]
+    [GameData]
     public void TheTutorialTrashShowsItsQuestEffectOnceTheQuestIsTaken()
     {
         var packs = Packs();

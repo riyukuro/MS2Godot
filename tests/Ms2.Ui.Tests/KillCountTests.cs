@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// (luapack64.o source lines 172-228, values read with lua5.1 on the chunk), RegisterKill's count and window, and the
 /// uikillcount movie fed by the controller (the movie tests need MS2_DATA).
 /// </summary>
+[DataFixture]
 public class KillCountTests
 {
     // ---- calcKillCount and friends ----------------------------------------------------------------------------
@@ -72,15 +73,16 @@ public class KillCountTests
 
     // ---- the movie ----------------------------------------------------------------------------------------------
 
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static UiHost Load(KillCountController c)
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -132,7 +134,7 @@ public class KillCountTests
 
     static AsDisplayObject Named(AsDisplayObject from, string name) => Tree(from).First(o => o.InstanceName == name);
 
-    [Test]
+    [Test, GameData]
     public void ThreeQuickKillsShowTheCounter()
     {
         var r = new Rig();
@@ -150,7 +152,7 @@ public class KillCountTests
         Assert.That(r.H.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void TheShownValueCarriesTheGradeAndTheBonusExp()
     {
         var r = new Rig();
@@ -163,7 +165,7 @@ public class KillCountTests
         Assert.That(r.H.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void TheCounterHidesWhenTheWindowPasses()
     {
         var r = new Rig();
@@ -182,7 +184,7 @@ public class KillCountTests
         Assert.That(r.H.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void ALateKillStartsAgainAndHidesTheShownCount()
     {
         var r = new Rig();
@@ -195,7 +197,7 @@ public class KillCountTests
         Assert.That(Digits(Named(r.Ani, "m_number")), Is.EqualTo("3"));
     }
 
-    [Test]
+    [Test, GameData]
     public void OnlyANotYetDeadNpcAtZeroHpCounts()
     {
         var r = new Rig();
@@ -210,7 +212,7 @@ public class KillCountTests
         Assert.That(r.C.Kill.Count, Is.EqualTo(1));
     }
 
-    [Test]
+    [Test, GameData]
     public void OnlyTheOwnPlayersRecordsCount()
     {
         var r = new Rig();
@@ -224,7 +226,7 @@ public class KillCountTests
         Assert.That(r.C.Shown, Is.EqualTo(3));
     }
 
-    [Test]
+    [Test, GameData]
     public void BattleOffHidesTheCounterAndHideIsANoOpWhenNothingShows()
     {
         var r = new Rig();

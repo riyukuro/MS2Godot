@@ -163,7 +163,7 @@ public class LivePortalTests
     /// </summary>
     static void Census(string variable)
     {
-        using var packs = new Ms2.Formats.Pack.PackSet(RcGap.Data(variable));
+        using var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
         var flats = new FlatLibrary(packs);
         var seen = new HashSet<string>();
         int touch = 0, interact = 0, maps = 0;

@@ -9,6 +9,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>A left click on a link in the chat output goes through the movie's TextEvent.LINK
 /// (TooltipManager.showTooltipTextLinkEvent), the one path every text link takes (needs MS2_DATA).</summary>
 [NonParallelizable]   // sets UiHost.Tooltips, which every UiHost movie reads
+[DataFixture]
 public class ChatLinkClickTests
 {
     sealed class CountingTooltips : ITooltipMovie
@@ -30,6 +31,7 @@ public class ChatLinkClickTests
     /// <summary>One click on an item link in a chat line shows one tooltip: the link event is the only click path, so the
     /// tooltip is not made once from a text click path and again from the link event.</summary>
     [Test]
+    [GameData]
     public void OneClickOnAChatItemLinkShowsOneTooltip()
     {
         var (c, h, _, _, _) = HudTests.ChatWindow();

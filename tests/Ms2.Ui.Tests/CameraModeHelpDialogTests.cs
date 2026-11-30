@@ -6,13 +6,14 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>UICameraModeHelpDialog (uicameramodehelpdialog.cpp) on its movie (needs MS2_DATA).</summary>
+[DataFixture]
 public class CameraModeHelpDialogTests
 {
     [Test]
+    [GameData]
     public void TheMovieLoadsAndItsEntityIsFound()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var src = TestData.Movies(packs);
         var tables = new GameTables(packs, "en");

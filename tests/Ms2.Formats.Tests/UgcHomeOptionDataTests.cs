@@ -92,10 +92,10 @@ public class UgcHomeOptionDataTests
     }
 
     [Test]
+    [GameData]
     public void TheRealTableGivesTheIsoCameraFirstAndATopViewWithAYUpAxis()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var d = new UgcHomeOptionData(packs, _ => "");
         Assert.That(d.Cameras, Is.Not.Empty);
@@ -122,10 +122,10 @@ public class UgcHomeOptionDataTests
     }
 
     [Test]
+    [GameData]
     public void ALookupByTheOptionsIndexAnswersOnlyInsideTheTable()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var d = new UgcHomeOptionData(packs, _ => "");
         Assert.That(d.Backgrounds, Is.Not.Empty);

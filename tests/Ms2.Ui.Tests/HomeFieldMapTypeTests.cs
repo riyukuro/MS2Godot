@@ -12,14 +12,13 @@ namespace Ms2.Ui.Tests;
 /// for a home instance field (LoadUgcMapPacket.LoadHome), so the two agree when every UGC-named field is a house map type.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class HomeFieldMapTypeTests
 {
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryUgcNamedFieldIsAHouseMapType(string variable)
+    [Test, GameData]
+    public void EveryUgcNamedFieldIsAHouseMapType()
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var other = new List<string>();
         int ugc = 0;
@@ -32,7 +31,7 @@ public class HomeFieldMapTypeTests
             int type = FieldData.FromEntry(fd).MapType;
             if (type != Hud.HomeMenuEntry.HomeMapType) other.Add($"{id} {xb} map type {type}");
         }
-        TestContext.Progress.WriteLine($"{variable}: {ugc} UGC-named fields, {other.Count} not map type {Hud.HomeMenuEntry.HomeMapType}: {string.Join("; ", other)}");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {ugc} UGC-named fields, {other.Count} not map type {Hud.HomeMenuEntry.HomeMapType}: {string.Join("; ", other)}");
         Assert.That(ugc, Is.GreaterThan(0));
         Assert.That(other, Is.Empty);
     }

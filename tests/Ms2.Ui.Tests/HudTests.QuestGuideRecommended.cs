@@ -94,6 +94,7 @@ public partial class HudTests
         container.Children.Count(e => Rt.ToString(h.Get(e, "currentLabel")) != "hide");
 
     [Test]
+    [GameData]
     public void QuestGuideListsTheNextEpicQuestBeforeItIsAccepted()
     {
         // BuildAll (uiquesteventlistener.cpp:730) adds FUN_141aae8d0's entity of FUN_141aae6d0's pick: the epic quest after the
@@ -137,6 +138,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void QuestGuideRecommendedQuestFollowsTheQuestEvents()
     {
         // vfunc_15 (@0x141aaa450): removals, then RefreshRecommendedQuest when an epic quest started, was rewarded or removed
@@ -187,6 +189,7 @@ public partial class HudTests
     }
 
     [Test]
+    [GameData]
     public void QuestGuideRecommendedQuestFollowsTheLevel()
     {
         // OnChangeMyLevel (@0x141aab760, uiquesteventlistener.cpp:692): the recommended quest's entity again, updateEntity
@@ -232,14 +235,15 @@ public partial class HudTests
         Assert.That(Text(new[] { 60 }, 60), Is.EqualTo("Find 2001 here"));
     }
 
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void QuestGuideCensusOverTheQuestData(string env, string region)
     {
         // Whole list: every quest the tracker can list on this data. In progress (BuildAll's GetQuestsFiltered(1, all types)):
         // each quest outside the types the main quest map hides, with its chapter header kind and, once complete, its icon by
         // type. Recommended (FUN_141aae6d0): after each rewarded epic quest, the quest picked with its text and icon.
-        using var packs = new Ms2.Formats.Pack.PackSet(RcGap.Data(env));
+        using var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
         var table = QuestTable.Load(packs, new[] { "en" }, region, _ => true);
         var meta = FieldMeta.Load(packs);
         var state = new RecommendQuests { Level = 99 };

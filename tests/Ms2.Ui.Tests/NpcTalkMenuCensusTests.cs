@@ -16,6 +16,7 @@ namespace Ms2.Ui.Tests;
 /// that our menu has that choice, in that place, with a non-empty text, for each such npc, and lists the npcs whose choice leads to
 /// a talk ui that is not ported (their talk still ends where the client would open that ui).
 /// </summary>
+[DataFixture]
 public class NpcTalkMenuCensusTests
 {
     /// <summary>The kinds the server marks as a function npc with no shop id of their own (NpcTalkHandler.BeginTalk's switch).</summary>
@@ -23,8 +24,7 @@ public class NpcTalkMenuCensusTests
 
     static void Census(string envName)
     {
-        var d = Environment.GetEnvironmentVariable(envName);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore(envName + " is not set");
+        var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var npcs = Ms2.Formats.World.NpcTable.For(packs);
         var tables = new GameTables(packs, "en");
@@ -67,9 +67,9 @@ public class NpcTalkMenuCensusTests
         Assert.That(withJob, Is.EqualTo(shops + functions + jobScripts));
     }
 
-    [Test] public void EveryFunctionNpcOffersItsJobChoiceFirst() => Census("MS2_DATA");
+    [Test] [GameData("kms")] public void EveryFunctionNpcOffersItsJobChoiceFirst() => Census("MS2_DATA");
 
-    [Test] public void EveryFunctionNpcOffersItsJobChoiceFirstOnGms2Data() => Census("MS2_GMS2_DATA");
+    [Test] [GameData("gms2")] public void EveryFunctionNpcOffersItsJobChoiceFirstOnGms2Data() => Census("MS2_GMS2_DATA");
 
     [Test]
     public void TheSelectListOrdersTheQuestsTheJobAndTheTalk()

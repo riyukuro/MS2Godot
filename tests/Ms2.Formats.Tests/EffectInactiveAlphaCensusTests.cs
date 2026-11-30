@@ -12,16 +12,15 @@ namespace Ms2.Formats.Tests;
 /// colours. A clone of a master particle starts its controllers (NiPSMeshParticleSystem.cpp:268). The census reads every effect
 /// file and pins which drawn meshes and particle systems carry such a controller.
 /// </summary>
+[DataFixture]
 public class EffectInactiveAlphaCensusTests
 {
     const string Archive = "Resource/Model/Effect";
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void InactiveAlphaAndColorControllers(string env)
+    [Test, GameData]
+    public void InactiveAlphaAndColorControllers()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         int alpha = 0, moving = 0, color = 0;
@@ -57,8 +56,8 @@ public class EffectInactiveAlphaCensusTests
                 }
             }
         }
-        TestContext.Out.WriteLine($"{env}: inactive alpha controllers {alpha}, moving {moving}, colour {color}");
-        foreach (var e in effects) TestContext.Out.WriteLine($"{env}: {e}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: inactive alpha controllers {alpha}, moving {moving}, colour {color}");
+        foreach (var e in effects) TestContext.Out.WriteLine($"{DataSets.Var}: {e}");
         // pinned, the same in the restore and the GMS2 data: a change that adds or drops an inactive controller, or one that
         // starts them, changes these. 162 of the 230 move the alpha more than 0.02 from the static one; no colour controller is inactive.
         Assert.That(alpha, Is.EqualTo(230), "inactive alpha controllers on drawn meshes and systems");

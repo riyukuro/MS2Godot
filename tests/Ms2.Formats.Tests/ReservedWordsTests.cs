@@ -4,6 +4,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>CReservedWordTable's scan and formatters, on made-up words and syllables.</summary>
+[DataFixture]
 public class ReservedWordsTests
 {
     // syllables built from their code points: one open (no final consonant), one with final 1, one with final 8 (rieul)
@@ -167,11 +168,10 @@ public class ReservedWordsTests
     }
 
     // $petCollectGroup, $masteryRecipe(+Plural), $job: the first row of their string table, on the KMS and the GMS2 data
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TableWordsReadTheirStringTables(string dataVar)
+    [Test, GameData]
+    public void TableWordsReadTheirStringTables()
     {
-        using var packs = new Ms2.Formats.Pack.PackSet(RcGap.Data(dataVar));
+        using var packs = new Ms2.Formats.Pack.PackSet(RcGap.Data(DataSets.Var));
         var strings = new GameStrings(packs, "en");
         var rw = new ReservedWords(strings, null);
         foreach (var (word, table) in new[] { ("$petCollectGroup", "petcollectgroupname"), ("$masteryRecipe", "stringmasteryreceipename"),
@@ -187,11 +187,10 @@ public class ReservedWordsTests
 
     // the whole list: every registered word in every xml of the data goes through the two passes (the hooks answering) and
     // none stays raw; the words the table has no formatter for are counted and listed
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void NoRegisteredWordStaysRawInTheData(string dataVar)
+    [Test, GameData]
+    public void NoRegisteredWordStaysRawInTheData()
     {
-        using var packs = new Ms2.Formats.Pack.PackSet(RcGap.Data(dataVar));
+        using var packs = new Ms2.Formats.Pack.PackSet(RcGap.Data(DataSets.Var));
         var strings = new GameStrings(packs, "en");
         var rw = new ReservedWords(strings, null)
         {

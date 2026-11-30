@@ -13,6 +13,7 @@ namespace Ms2.Formats.Tests;
 /// CNifEffect::FUN_14154cf20 (nifeffectparam.cpp:1231-1257) culls by, and the xml part attribute lodSkipLevel.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class EffectLodTests
 {
     const string Archive = "Resource/Model/Effect";
@@ -96,12 +97,10 @@ public class EffectLodTests
         return (n, m, s);
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryEffectNifBySheetTag(string env)
+    [Test, GameData]
+    public void EveryEffectNifBySheetTag()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         int loaded = 0, failed = 0, tagged = 0;
@@ -126,11 +125,11 @@ public class EffectLodTests
             if (entry.Contains("spread", StringComparison.OrdinalIgnoreCase))
                 samples[entry] = string.Join(",", sc.Nodes.Where(nd => nd.Lod != 0).Select(nd => $"{nd.Name}={nd.Lod}"));
         }
-        TestContext.Out.WriteLine($"{env}: {loaded} effect nifs loaded ({failed} not), {tagged} carry Eff_LOD");
-        TestContext.Out.WriteLine($"{env}:   tag values (nodes): {string.Join(", ", values.Select(v => $"{v.Key}x{v.Value}"))}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {loaded} effect nifs loaded ({failed} not), {tagged} carry Eff_LOD");
+        TestContext.Out.WriteLine($"{DataSets.Var}:   tag values (nodes): {string.Join(", ", values.Select(v => $"{v.Key}x{v.Value}"))}");
         for (int step = 1; step <= 3; step++)
-            TestContext.Out.WriteLine($"{env}:   step {step}: {affected[step]} nifs lose a part; nodes {hidden[step].nodes}, meshes {hidden[step].meshes}, particle systems {hidden[step].systems}");
-        foreach (var kv in samples) TestContext.Out.WriteLine($"{env}:   {kv.Key}: {kv.Value}");
+            TestContext.Out.WriteLine($"{DataSets.Var}:   step {step}: {affected[step]} nifs lose a part; nodes {hidden[step].nodes}, meshes {hidden[step].meshes}, particle systems {hidden[step].systems}");
+        foreach (var kv in samples) TestContext.Out.WriteLine($"{DataSets.Var}:   {kv.Key}: {kv.Value}");
         Assert.That(affected[3], Is.EqualTo(0), "step 3 hides nothing: no tag is above 3");
         // restore (the client data with our patch package), the raw KMS client and GMS2 differ by tens to hundreds of files, so
         // each is pinned, picked by the number of nifs in the data read (a gate may point either variable at any of them); the
@@ -141,19 +140,17 @@ public class EffectLodTests
             [10448] = "10448 loaded, 2008 tagged; 1x4508 2x3452 3x4140; step 1: 1751 nifs 15774 nodes 6871 meshes 1562 systems; step 2: 1467 nifs 9059 nodes 3294 meshes 1305 systems",
             [10183] = "10183 loaded, 2001 tagged; 1x4495 2x3444 3x4136; step 1: 1744 nifs 15740 nodes 6865 meshes 1555 systems; step 2: 1464 nifs 9045 nodes 3291 meshes 1301 systems",
         };
-        Assert.That(wants.TryGetValue(loaded + failed, out var want), Is.True, $"{env}: no pin for a data set with {loaded + failed} effect nifs");
+        Assert.That(wants.TryGetValue(loaded + failed, out var want), Is.True, $"{DataSets.Var}: no pin for a data set with {loaded + failed} effect nifs");
         string got = $"{loaded} loaded, {tagged} tagged; {string.Join(" ", values.Select(v => $"{v.Key}x{v.Value}"))}; "
             + $"step 1: {affected[1]} nifs {hidden[1].nodes} nodes {hidden[1].meshes} meshes {hidden[1].systems} systems; "
             + $"step 2: {affected[2]} nifs {hidden[2].nodes} nodes {hidden[2].meshes} meshes {hidden[2].systems} systems";
-        Assert.That(got, Is.EqualTo(want), $"{env}: the Eff_LOD census");
+        Assert.That(got, Is.EqualTo(want), $"{DataSets.Var}: the Eff_LOD census");
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheSpreadStarRingIsHiddenBelowStepThree(string env)
+    [Test, GameData]
+    public void TheSpreadStarRingIsHiddenBelowStepThree()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var sc = EffectScene.Load(NifFile.Load(new NifSpec(NifEnv.NifXml()), packs.Read(Archive, "ch/skill/assassin/eff_assassin_spreadstar_cast_01_a.nif")));
         var ring = sc.Nodes.Where(n => n.Name is "Plane102" or "Plane12").ToList();
@@ -167,12 +164,10 @@ public class EffectLodTests
     /// <summary>The walk goes down the scene graph from the root (Unk_NodeQueue); a mesh-particle system's master particles hang
     /// under no node, so their tags are never met and every clone draws at every step. Ground divide tags 7 nodes under its
     /// masters.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void AMasterParticleTagIsNeverMet(string env)
+    [Test, GameData]
+    public void AMasterParticleTagIsNeverMet()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var nif = NifFile.Load(new NifSpec(NifEnv.NifXml()), packs.Read(Archive, "ch/skill/runeblader/eff_runeblader_grounddivide_cast_01_a.nif"));
         var sc = EffectScene.Load(nif);
@@ -185,12 +180,10 @@ public class EffectLodTests
                     Assert.That(EffectLod.Culls(sc.Nodes[i].Lod, step), Is.False, $"step {step}: master node {sc.Nodes[nd].Name}");
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryEffectXmlPartLodSkipLevel(string env)
+    [Test, GameData]
+    public void EveryEffectXmlPartLodSkipLevel()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         int xmls = 0, parts = 0, nifParts = 0;
         var levels = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -209,15 +202,15 @@ public class EffectLodTests
                 levels[key] = levels.GetValueOrDefault(key) + 1;
             }
         }
-        TestContext.Out.WriteLine($"{env}: {xmls} effect xmls, {parts} parts ({nifParts} nif); lodSkipLevel: {(levels.Count == 0 ? "none" : string.Join(", ", levels.Select(v => $"{v.Key} x{v.Value}")))}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {xmls} effect xmls, {parts} parts ({nifParts} nif); lodSkipLevel: {(levels.Count == 0 ? "none" : string.Join(", ", levels.Select(v => $"{v.Key} x{v.Value}")))}");
         // pinned per data set, picked by the number of effect xmls read (restore and the raw KMS client agree; GMS2 differs)
         var wants = new Dictionary<int, string>
         {
             [14780] = "14780 xmls, 35461 parts, 20495 nif; nif level 1 x6, nif level 2 x6, nif level 3 x6",
             [14713] = "14713 xmls, 34596 parts, 20099 nif; nif level 1 x6",
         };
-        Assert.That(wants.TryGetValue(xmls, out var want), Is.True, $"{env}: no pin for a data set with {xmls} effect xmls");
-        Assert.That($"{xmls} xmls, {parts} parts, {nifParts} nif; {string.Join(", ", levels.Select(v => $"{v.Key} x{v.Value}"))}", Is.EqualTo(want), $"{env}: lodSkipLevel census");
+        Assert.That(wants.TryGetValue(xmls, out var want), Is.True, $"{DataSets.Var}: no pin for a data set with {xmls} effect xmls");
+        Assert.That($"{xmls} xmls, {parts} parts, {nifParts} nif; {string.Join(", ", levels.Select(v => $"{v.Key} x{v.Value}"))}", Is.EqualTo(want), $"{DataSets.Var}: lodSkipLevel census");
     }
 
     /// <summary>The effect xml names the model-only nif path (EffectNif.Build) is asked for, with where each came from: an item's
@@ -249,12 +242,10 @@ public class EffectLodTests
     /// <summary>EffectNif.Build (an item's idle effect, the select screen's pose effect) makes a CNifEffect part's nif as a plain
     /// model. The census of what that path loads: how many nifs carry Eff_LOD tags on a mesh it draws, and how many parts a
     /// lodSkipLevel above 1 (which the callers test themselves). Pinned, so a new tagged nif shows here.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheModelOnlyEffectNifsWithAnEffLodTag(string env)
+    [Test, GameData]
+    public void TheModelOnlyEffectNifsWithAnEffLodTag()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var table = new EffectTable(packs);
@@ -289,11 +280,11 @@ public class EffectLodTests
             if (time > 1e-6 && KfAnimation.FromControllers(nif) == null) timedWithoutTransform++;
             if (lod.Any(t => t > 0)) tagged.Add($"{entry} ({from}): {lod.Count(t => t > 0)} of {md.Meshes.Count} meshes, tags {string.Join(",", lod.Where(t => t > 0).OrderBy(t => t))}");
         }
-        TestContext.Out.WriteLine($"{env}: {idleItems} item rows with characterIdle, {poseKeys} select pose effect keys -> {names.Count} effect xmls ({missing} not found), {nifParts} nif parts, {nifs.Count} nifs ({loaded} loaded, {failed} not); parts with lodSkipLevel above 1: {skipped}; nifs with a tagged mesh: {tagged.Count}");
-        foreach (var t in tagged) TestContext.Out.WriteLine($"{env}:   {t}");
-        TestContext.Out.WriteLine($"{env}: nifs with controller time but no transform keys: {timedWithoutTransform}");
-        Assert.That(timeDiffers, Is.Empty, $"{env}: EffectScene.ControllerTime against EffectScene.Duration");
-        Assert.That(skipped, Is.EqualTo(0), $"{env}: a nif part above lodSkipLevel 1 on the model-only path");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {idleItems} item rows with characterIdle, {poseKeys} select pose effect keys -> {names.Count} effect xmls ({missing} not found), {nifParts} nif parts, {nifs.Count} nifs ({loaded} loaded, {failed} not); parts with lodSkipLevel above 1: {skipped}; nifs with a tagged mesh: {tagged.Count}");
+        foreach (var t in tagged) TestContext.Out.WriteLine($"{DataSets.Var}:   {t}");
+        TestContext.Out.WriteLine($"{DataSets.Var}: nifs with controller time but no transform keys: {timedWithoutTransform}");
+        Assert.That(timeDiffers, Is.Empty, $"{DataSets.Var}: EffectScene.ControllerTime against EffectScene.Duration");
+        Assert.That(skipped, Is.EqualTo(0), $"{DataSets.Var}: a nif part above lodSkipLevel 1 on the model-only path");
         // pinned per data set, picked by what the data has (a gate may point either variable at either): the KMS clients (restore
         // and raw) have the select pose keys and the one tagged pose nif; GMS2 has no pose key and no tagged idle nif
         var wants = new Dictionary<(int, int), string[]>
@@ -301,7 +292,7 @@ public class EffectLodTests
             [(192, 110)] = new[] { "ch/skill/runeblader/eff_runeblader_bore_cast_01.nif (pose): 3 of 6 meshes, tags 1,2,3" },
             [(166, 0)] = Array.Empty<string>(),
         };
-        Assert.That(wants.TryGetValue((idleItems, poseKeys), out var want), Is.True, $"{env}: no pin for a data set with {idleItems} idle rows and {poseKeys} pose keys");
-        Assert.That(tagged, Is.EqualTo(want), $"{env}: the tagged nifs on the model-only path");
+        Assert.That(wants.TryGetValue((idleItems, poseKeys), out var want), Is.True, $"{DataSets.Var}: no pin for a data set with {idleItems} idle rows and {poseKeys} pose keys");
+        Assert.That(tagged, Is.EqualTo(want), $"{DataSets.Var}: the tagged nifs on the model-only path");
     }
 }

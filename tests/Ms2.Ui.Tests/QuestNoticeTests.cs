@@ -13,6 +13,7 @@ namespace Ms2.Ui.Tests;
 /// per quest state and over every quest of MS2_DATA (KMS2_DEV or KMS2) and MS2_GMS2_DATA (GMS2).
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class QuestNoticeTests
 {
     sealed class State : IQuestState
@@ -71,8 +72,7 @@ public class QuestNoticeTests
 
     static QuestTable Table(string variable, string region)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         return QuestTable.Load(TestData.Packs(d), new[] { "en" }, region, _ => true);
     }
 
@@ -107,6 +107,7 @@ public class QuestNoticeTests
     }
 
     [Test]
+    [GameData]
     public void ErrorCodesShowTheirMessages()
     {
         var table = Table("MS2_DATA", "KR");
@@ -122,8 +123,9 @@ public class QuestNoticeTests
         Assert.That(r.Log[5], Does.StartWith("notice 1 "));
     }
 
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void EveryQuestStateShowsWhatTheClientShows(string variable, string region)
     {
         var table = Table(variable, region);
@@ -194,8 +196,9 @@ public class QuestNoticeTests
         Assert.That(bannerQuests, Is.GreaterThan(0), "the data has quests with a completion effect");
     }
 
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
     public void TheBannerIsTheClientsChapterLine(string variable, string region)
     {
         var table = Table(variable, region);

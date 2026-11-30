@@ -96,12 +96,10 @@ public class EffectFlipSlotCensusTests
     /// <summary>Every flip's controller state and static map over all effect files: the inactive ones by map key (they keep the
     /// static texture: FlipAnim.Frame is -1 at every time), and the ones whose static map file is not in the data while a frame is
     /// (the map still draws: UpdateValue sets the frame on any map the property has, NiFlipController.cpp:181-204).</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void FlipStateCensus(string env)
+    [Test, GameData]
+    public void FlipStateCensus()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         bool Has(string f) => f != null && (packs.FindByFileName(Archive, f) != null || packs.FindByFileName(Archive, Path.ChangeExtension(f, ".dds")) != null);
@@ -141,9 +139,9 @@ public class EffectFlipSlotCensusTests
                     }
                 }
         }
-        foreach (var (k, v) in count) TestContext.Out.WriteLine($"{env}: {k}: {v}");
-        foreach (var x in lines) TestContext.Out.WriteLine($"{env}: {x}");
-        foreach (var x in subUv) TestContext.Out.WriteLine($"{env}: sub-uv + flip: {x}");
+        foreach (var (k, v) in count) TestContext.Out.WriteLine($"{DataSets.Var}: {k}: {v}");
+        foreach (var x in lines) TestContext.Out.WriteLine($"{DataSets.Var}: {x}");
+        foreach (var x in subUv) TestContext.Out.WriteLine($"{DataSets.Var}: sub-uv + flip: {x}");
         // the only systems with both a sub-UV atlas and a flipbook (a detail map's, none on the base map; the same in both data
         // sets): the quad shader samples every map at the atlas cell's coordinate, as the client's one texture coordinate set
         Assert.That(subUv, Is.EqualTo(new[]

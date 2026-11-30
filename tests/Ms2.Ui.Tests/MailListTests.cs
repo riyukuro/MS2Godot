@@ -205,6 +205,7 @@ public class MailListTests
     /// click on it fires the movie's TextEvent.LINK: TooltipManager.showTooltipTextLinkEvent asks getUserData
     /// "externalWeb" with the address, which opens it in the external browser (UIObject::vfunc_45, uiobject.cpp:128).</summary>
     [Test]
+    [GameData]
     public void AClickOnTheMailBodyLinkOpensTheExternalAddress()
     {
         const string url = "http://host.example/guide/start";
@@ -236,6 +237,7 @@ public class MailListTests
     [TestCase((byte)1)]
     [TestCase((byte)2)]
     [TestCase((byte)7)]
+    [GameData]
     public void APlayerMailLinkIsShownAsTextAndOpensNothing(byte kind)
     {
         const string markup = "<a href='event:externalWeb,https://other.example/'>label</a>";
@@ -278,6 +280,7 @@ public class MailListTests
     /// <summary>A notice mail (kind 3) is the server's text: its template content holds the formatter's link (the
     /// returning player notice's play guide link), which stays a link and opens on a click, as for the system kinds.</summary>
     [Test]
+    [GameData]
     public void ANoticeMailKeepsTheServersLink()
     {
         const string url = "http://host.example/guide";
@@ -300,6 +303,7 @@ public class MailListTests
     /// <summary>The list row's sender and title are html as well: a player's markup there is shown as typed, as on the
     /// mail page, and draws no link.</summary>
     [Test]
+    [GameData]
     public void APlayerMailRowShowsItsMarkupAsTyped()
     {
         const string markup = "<a href='event:externalWeb,https://other.example/'>label</a>";
@@ -329,6 +333,7 @@ public class MailListTests
     /// <summary>The creation mail's address sits under a long body: the body is scrolled to it (the wheel over the field)
     /// and the click on the link where it is drawn opens it.</summary>
     [Test]
+    [GameData]
     public void AClickOnAScrolledMailBodyLinkOpensTheExternalAddress()
     {
         const string url = "http://host.example/guide/start";

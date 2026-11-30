@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>The quest packet's system sounds (CQuest::PlayAcceptSound / PlayProgressSound / PlayRewardSound,
 /// questmanager_1.cpp:295-314) on the live quest book.</summary>
 [NonParallelizable]   // sets UiSound.Requested
+[DataFixture]
 public class QuestSoundsTests
 {
     static List<string> Run(QuestBook book, QuestSounds sounds, params QuestMessage[] messages)
@@ -68,13 +69,14 @@ public class QuestSoundsTests
             Is.EqualTo(new[] { "quest_accept", "quest_complete" }));
     }
 
-    static QuestTable quests;
-    static SystemSoundTable system;
+    static QuestTable quests { get => questsBySet.Value; set => questsBySet.Value = value; }
+    static readonly PerDataSet<QuestTable> questsBySet = new();
+    static SystemSoundTable system { get => systemBySet.Value; set => systemBySet.Value = value; }
+    static readonly PerDataSet<SystemSoundTable> systemBySet = new();
 
     static void Load()
     {
-        var dir = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore("MS2_DATA is not set");
+        var dir = DataSets.Dir();
         if (quests != null) return;
         var packs = TestData.Packs(dir);
         quests = QuestTable.Load(packs, new GameStrings(packs, "en").Languages, LobbyFeatures.LocaleOf(packs), _ => true);
@@ -85,6 +87,7 @@ public class QuestSoundsTests
     /// counts toward the quest, and each count packet plays the progress sound, the last one the complete sound. Every
     /// default and every quest row's notify key is a system sound row.</summary>
     [Test]
+    [GameData]
     public void TheTutorialTrashCountsPlayTheProgressSoundAndEveryQuestSoundIsARow()
     {
         Load();
