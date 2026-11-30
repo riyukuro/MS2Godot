@@ -1077,7 +1077,7 @@ public sealed class DungeonRoomInfoPanel
     sealed class SeasonRankReward
     {
         readonly DungeonRoomInfoPanel p;
-        readonly object[] rewards = new object[5], ranks = new object[5];
+        readonly object[] rewards = new object[5], ranks = new object[5], slots = new object[5];
         readonly bool built;
 
         public SeasonRankReward(DungeonRoomInfoPanel p, object panel)
@@ -1091,13 +1091,31 @@ public sealed class DungeonRoomInfoPanel
                 if (rewards[i] == null) p.Host.RT.NoteMissing($"dungeon room panel: m_seasonRankReward{i} (159)");
                 ranks[i] = p.Host.Child("m_seasonRank" + i, panel);
                 if (ranks[i] == null) p.Host.RT.NoteMissing($"dungeon room panel: m_seasonRank{i} (162)");
+                if (rewards[i] != null) slots[i] = p.Host.Child("m_slot", rewards[i]);   // ASItemSlot(GetChildByName("m_slot"), 2)
             }
+        }
+
+        /// <summary>
+        /// ASItemSlot::SetItem (@0x1409ba5d0) then UpdateSlotData (@0x1409ba460): an ASSlot of the item id at the rank (SetItemById, no
+        /// count) sent as "setSlotData"; an id without data sends the slot only when the id is 0, as an empty slot (SetItemID(0)).
+        /// </summary>
+        void SetItem(int i, int itemId, int rank)
+        {
+            if (slots[i] == null) return;
+            var data = new List<(string, object)>();
+            if (!ItemSlot.BuildById(data, itemId, rank, 0, p.Model, p.Model.ItemSlotSources))
+            {
+                if (itemId != 0) return;
+                data.Add(("itemID", 0u));
+            }
+            p.Host.Invoke(slots[i], "setSlotData", p.Host.Obj(data.ToArray()));
         }
 
         /// <summary>
         /// Refresh (@0x1412a8e20): feature 0x71, a season rank reward id with a reward table; the first MaxRank clips are placed
         /// (left 0x21 and step 0x72 under five ranks, else 0x13 and 0x5f), the others hidden, a rank up to the reward count of the
-        /// record complete. STILL-OPEN: the reward item icon of each slot (ASItemSlot.SetItem).
+        /// record complete; each slot shows the reward table's item of its rank at the item's default rank (GetItemRank), set before
+        /// the state frame (:461-464).
         /// </summary>
         public void Refresh(DungeonRoomData room)
         {
@@ -1116,6 +1134,8 @@ public sealed class DungeonRoomInfoPanel
                 p.SetPos(rewards[i], left + step * i, rewardY);
                 p.SetPos(ranks[i], left + step * i + 0xe, rankY);
                 int n = i + 1;
+                int itemId = (int)reward.GetItemId(n);
+                SetItem(i, itemId, ItemTooltip.ItemRank(p.Model.Tables.Items, itemId));
                 p.Frame(rewards[i], n <= count ? "complete" : "normal");
                 p.Frame(ranks[i], "enable" + n);
                 p.Show(p.Host.Child("isComplete", ranks[i]), n <= count);

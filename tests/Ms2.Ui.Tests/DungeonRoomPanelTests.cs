@@ -787,6 +787,36 @@ public class DungeonRoomPanelTests
         }
     }
 
+    /// <summary>UIDungeonRoomSeasonRankReward::Refresh (@0x1412a8e20, uidungeonroomdialog.cpp:461-464): each shown slot is set with the
+    /// reward table's item of its rank at the item's default rank; one room of every season rank reward in the table.</summary>
+    [Test]
+    [GameData]
+    public void EachSeasonRewardSlotShowsTheRewardTablesItemOfItsRank()
+    {
+        var rooms = Rooms().RoomList.Where(r => r.GroupType > 0 && r.SeasonRankRewardId != 0 && Rooms().GetRankReward(r.SeasonRankRewardId) is { MaxRank: > 0 })
+            .GroupBy(r => r.SeasonRankRewardId).Select(g => g.First()).ToList();
+        if (rooms.Count == 0) Assert.Ignore("no room with a season rank reward");
+        int slots = 0, withItem = 0;
+        foreach (var room in rooms)
+        {
+            var reward = Rooms().GetRankReward(room.SeasonRankRewardId);
+            var e = Make(room, before: x => x.Model.Features.Add(0x71));
+            var panel = Sub(e, "m_subPanel4");
+            for (int i = 0; i < Math.Min(5, reward.MaxRank); i++)
+            {
+                var slot = e.Host.Get(Child(e, "m_slot", Child(e, "m_seasonRankReward" + i, panel)), "data");   // setSlotData keeps the slot object as data
+                int id = (int)reward.GetItemId(i + 1);
+                Assert.That((uint)Rt.ToNumber(e.Host.Get(slot, "itemID")), Is.EqualTo((uint)id), $"reward {room.SeasonRankRewardId} rank {i + 1}: item id");
+                slots++;
+                if (e.Model.Tables.Items.Get(id) == null) continue;
+                withItem++;
+                Assert.That(Rt.ToInt32(e.Host.Get(slot, "itemGrade")), Is.EqualTo(Ms2.Ui.Items.ItemTooltip.ItemRank(e.Model.Tables.Items, id)), $"reward {room.SeasonRankRewardId} rank {i + 1}: rank");
+            }
+        }
+        Assert.That(withItem, Is.GreaterThan(0), "at least one reward slot has an item with data");
+        TestContext.Out.WriteLine($"season rank rewards {rooms.Count}, slots {slots}, with item data {withItem}");
+    }
+
     // ---- the enter limit message ----
 
     [Test]
