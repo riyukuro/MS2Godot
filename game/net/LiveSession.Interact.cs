@@ -28,6 +28,8 @@ public partial class LiveSession
     /// <summary>The field's interact draws (World.FieldInteractDraws.Effect): a result's success effect (true, kept) or a remove's
     /// one-shot (false).</summary>
     public Action<LiveInteractObject, string, bool> InteractEffect;
+    /// <summary>The field's interact draws (World.FieldInteractDraws.StateEffect): a state effect a quest change shows or clears.</summary>
+    public Action<LiveInteractObject, string> InteractStateEffect;
     /// <summary>The HUD's dialogs by swf name (a UI interact object's message, CInteractUIObject::vfunc_2): open the one the
     /// name finds with the value, its ui class id or 0; whether one is closed; close one. Unset: nothing opens.</summary>
     public Func<string, string, int> InteractUiDialog;
@@ -1097,6 +1099,8 @@ public partial class LiveSession
         public void OnObjectSuccessEffect(LiveInteractObject obj, string effectAsset) => s.InteractEffect?.Invoke(obj, effectAsset, true);
 
         public void OnObjectRemoveEffect(LiveInteractObject obj, string effect) => s.InteractEffect?.Invoke(obj, effect, false);
+
+        public void OnStateEffectChanged(LiveInteractObject obj, string effect) => s.InteractStateEffect?.Invoke(obj, effect);
 
         public int OnOpenUiDialog(string swf, string value)
         {

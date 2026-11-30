@@ -93,6 +93,8 @@ public class LiveInteractObjectsTests
 
         public readonly List<(string name, byte state)> StateChanges = new();
         public void OnObjectStateChanged(LiveInteractObject obj) => StateChanges.Add((obj.Name, obj.State));
+        public readonly List<(string name, string effect)> StateEffects = new();
+        public void OnStateEffectChanged(LiveInteractObject obj, string effect) => StateEffects.Add((obj.Name, effect));
         public readonly List<(string name, string effect)> RemoveEffects = new();
         public void OnObjectRemoveEffect(LiveInteractObject obj, string effect) => RemoveEffects.Add((obj.Name, effect));
         public readonly List<string> Removed = new();

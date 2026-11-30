@@ -216,6 +216,14 @@ public sealed class FieldInteractDraws
         if (model.StateEffect(o, out string effect)) ShowEffect(o, effect);
     }
 
+    /// <summary>The state effect a quest change shows or clears (WorldService::FUN_141bc5e20,
+    /// <see cref="LiveInteractObjects.RefreshStateEffects"/>): ShowStateEffect / ClearStateEffect alone.</summary>
+    public void StateEffect(LiveInteractObject o, string effect)
+    {
+        if (model == null || o == null) return;
+        ShowEffect(o, effect);
+    }
+
     /// <summary>The object's remove (InteractObject mode 10): its entity goes (hidden here), its state effect is removed and its
     /// box released (WorldService::FUN_141bc5d60 and the objects' dtors, interactobject.cpp:344-351).</summary>
     public void Remove(LiveInteractObject o)

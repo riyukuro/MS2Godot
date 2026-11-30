@@ -307,6 +307,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             lsInteract.InteractStateDrawn = Interacts.Apply;
             lsInteract.InteractRemoved = Interacts.Remove;
             lsInteract.InteractEffect = Interacts.Effect;
+            lsInteract.InteractStateEffect = Interacts.StateEffect;
         }
         devBreakables?.AttachField(map.Entities);
         DevBreakableStates();
@@ -505,7 +506,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Vibrates?.Detach();
         if (Interacts != null)
         {
-            if (Net.LiveSession.Instance is { } ls && ls.InteractStateDrawn == Interacts.Apply) { ls.InteractStateDrawn = null; ls.InteractRemoved = null; ls.InteractEffect = null; }
+            if (Net.LiveSession.Instance is { } ls && ls.InteractStateDrawn == Interacts.Apply) { ls.InteractStateDrawn = null; ls.InteractRemoved = null; ls.InteractEffect = null; ls.InteractStateEffect = null; }
             Interacts.Detach();
         }
         Liftables?.Detach();

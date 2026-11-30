@@ -84,6 +84,9 @@ public interface IInteractHost
     /// entity is destroyed (CMainSystem::DestroyEntityById); its release runs ~CInteractObject (interactobject.cpp:344-351:
     /// ClearStateEffect, the success particle removed) and ~CInteractMeshObject (ReleaseActor, the box).</summary>
     void OnObjectRemoved(LiveInteractObject obj) { }
+    /// <summary>ShowStateEffect / ClearStateEffect from <see cref="LiveInteractObjects.RefreshStateEffects"/>: the object's
+    /// state effect is replaced by <paramref name="effect"/> (empty: removed). Only the effect; the asset and the box stay.</summary>
+    void OnStateEffectChanged(LiveInteractObject obj, string effect) { }
     /// <summary>SSG_INTERACT_REMOVE's effect (scenestategame.cpp:6415-6426): CEffectService::InsertEffect, one-shot, at the
     /// object's position with no rotation, object kind 0, before the object is removed.</summary>
     void OnObjectRemoveEffect(LiveInteractObject obj, string effect) { }
@@ -419,6 +422,15 @@ public sealed class LiveInteractObjects : ICastingEventListener
         effect = "";
         if (o?.Row == null) return false;
         if (o.Kind == InteractObjectMessage.KindWatchTower) return WatchTowerEffect(o, out effect);
+        return UpdateStateEffect(o, out effect);
+    }
+
+    /// <summary>The non-virtual CInteractObject::UpdateStateEffect (@0x1413fe500, interactobject.cpp:627-634): the use mask and
+    /// the state's mask, then ShowStateEffect or ClearStateEffect, for every kind (WorldService::FUN_141bc5e20 calls it on a
+    /// watch tower too).</summary>
+    bool UpdateStateEffect(LiveInteractObject o, out string effect)
+    {
+        effect = "";
         string want = null;
         if (CheckQuestMask(o) && QuestMaskTable.Check(o.State == 0 ? o.Row.MaskNormal : o.State == 1 ? o.Row.MaskReactable : EmptyMask, questLookup))
         {
@@ -452,6 +464,23 @@ public sealed class LiveInteractObjects : ICastingEventListener
         string want = o.State == 0 ? o.Row.EffectNormal : o.State == 1 ? o.Row.EffectReactable : "";
         if (!string.IsNullOrEmpty(want)) { o.ShownState = o.State; effect = want; return true; }
         return wasUp;
+    }
+
+    /// <summary>
+    /// WorldService::FUN_141bc5e20 (@0x141bc5e20, worldservice_1.cpp:4530-4540): every object's state effect again
+    /// (<see cref="UpdateStateEffect"/>), skipping those whose kind (vfunc_5) is not <paramref name="category"/> unless it is 0.
+    /// The world update runs it with 0 when the quest manager marks the quests changed (m_978, FUN_141bd3860:
+    /// questmanager_2.cpp:1182, 1417), after the portals' masks and before the lifts and the npcs (worldservice_1.cpp:9833-9839).
+    /// Each object whose shown effect changes goes to <see cref="IInteractHost.OnStateEffectChanged"/>.
+    /// </summary>
+    public void RefreshStateEffects(int category = 0)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            var o = list[i];
+            if (o.Row == null || category != 0 && o.Kind != category) continue;
+            if (UpdateStateEffect(o, out string effect)) host.OnStateEffectChanged(o, effect);
+        }
     }
 
     /// <summary>The asset a watch tower applies (FUN_1413ff690: asset A in state 0, else B) while the player is near

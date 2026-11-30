@@ -81,4 +81,40 @@ public class InteractObjectsDataTests
         Assert.That(registered, Is.GreaterThan(0));
         Assert.That(byKind.Keys.Any(k => k.EndsWith("actor")), Is.True);
     }
+
+    /// <summary>The first job's tutorial field (map 52000100): its trash objects' row carries a reactable state effect that waits on
+    /// the quest its masks name. In state 1 none shows while the quest is not taken; once it is, the quest change's refresh
+    /// (WorldService::FUN_141bc5e20(0), worldservice_1.cpp:9833-9839) shows the row's effect on each, and completing the
+    /// quest clears it.</summary>
+    [Test]
+    public void TheTutorialTrashShowsItsQuestEffectOnceTheQuestIsTaken()
+    {
+        var packs = Packs();
+        var flats = new FlatLibrary(packs);
+        var table = InteractObjectTable.Shared(packs);
+        var map = FieldMap.Load(packs, flats, "52000100_qd");
+        var host = new LiveInteractObjectsTests.Host();
+        var live = new LiveInteractObjects(host, table);
+        live.Attach(map.Entities);
+        var trash = live.All.Where(o => o.RowId == 10001156).ToList();
+        Assert.That(trash, Has.Count.GreaterThan(0), "the tutorial field's trash objects");
+        var row = trash[0].Row;
+        Assert.That(row.EffectReactable, Is.Not.Empty, "the row's reactable effect");
+        Assert.That(row.MaskReactable.IsSatisfied && row.MaskUse.IsSatisfied, Is.True, "both masks wait on a quest");
+        int quest = row.MaskReactable.Ranges[0].StartQuest;
+        foreach (var o in trash)
+        {
+            live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeState, Name = o.Name, State = 1, Kind = o.Kind });
+            Assert.That(o.ShownState, Is.EqualTo((byte)3), $"{o.Name}: the quest is not taken");
+        }
+        host.Quests[quest] = QuestMaskTable.QuestStatus.Active;
+        live.RefreshStateEffects(0);
+        Assert.That(host.StateEffects.Where(x => trash.Any(o => o.Name == x.name)).ToList(),
+            Is.EquivalentTo(trash.Select(o => (o.Name, row.EffectReactable))), "each trash object shows the row's effect");
+        host.StateEffects.Clear();
+        host.Quests[quest] = QuestMaskTable.QuestStatus.Completed;
+        live.RefreshStateEffects(0);
+        Assert.That(host.StateEffects.Where(x => trash.Any(o => o.Name == x.name)).ToList(),
+            Is.EquivalentTo(trash.Select(o => (o.Name, ""))), "completing the quest clears them");
+    }
 }

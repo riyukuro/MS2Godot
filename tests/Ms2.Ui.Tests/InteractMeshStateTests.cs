@@ -179,6 +179,39 @@ public class InteractMeshStateTests
         Assert.That(live.StateEffect(o, out fx), Is.True, "the use mask fails: the effect is cleared");
         Assert.That(fx, Is.Empty);
     }
+
+    /// <summary>A quest change runs every object's state effect again (WorldService::FUN_141bc5e20(0) on the quest manager's
+    /// dirty flag, worldservice_1.cpp:4530-4540, 9833-9839): a reactable object whose effect waits on a quest shows it once
+    /// the quest is taken and clears it once it is complete; only a change reaches the host.</summary>
+    [Test]
+    public void AQuestChangeShowsAndClearsTheStateEffectsItsMasksWaitOn()
+    {
+        static QuestMaskTable.Mask Taken(int q) { var m = new QuestMaskTable.Mask(); m.Ranges.Add(new QuestMaskTable.Range(q, 1, q, 1)); return m; }
+        var row = new InteractObjectRow { Id = 1, Type = InteractObjectMessage.KindMesh, EffectNormal = "", EffectReactable = "fx_r.xml", MaskUse = Taken(100), MaskReactable = Taken(100) };
+        var other = new InteractObjectRow { Id = 2, Type = InteractObjectMessage.KindTelescope, EffectNormal = "fx_t.xml" };
+        var (host, live) = Field(Table(row, other), Entity("M", 1, "MS2InteractMesh", ("NifAsset", "urn:llid:aa")), Entity("T", 2, "MS2InteractMesh"));
+        var o = live.ByName("m");
+        live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeState, Name = "M", State = 1, Kind = 1 });
+        Assert.That(live.StateEffect(o, out _), Is.False, "the quest is not taken: no effect");
+        Assert.That(live.StateEffect(live.ByName("t"), out _), Is.True, "a telescope's normal effect shows");
+        live.RefreshStateEffects(0);
+        Assert.That(host.StateEffects, Is.Empty, "nothing changed");
+
+        host.Quests[100] = QuestMaskTable.QuestStatus.Active;
+        live.RefreshStateEffects(0);
+        Assert.That(host.StateEffects, Is.EqualTo(new[] { ("m", "fx_r.xml") }));
+        Assert.That(o.ShownState, Is.EqualTo((byte)1));
+        live.RefreshStateEffects(0);
+        Assert.That(host.StateEffects, Has.Count.EqualTo(1), "the shown state is the same: no second effect");
+
+        host.Quests[100] = QuestMaskTable.QuestStatus.Completed;
+        live.RefreshStateEffects(InteractObjectMessage.KindTelescope);
+        Assert.That(host.StateEffects, Has.Count.EqualTo(1), "another kind's refresh skips it");
+        live.RefreshStateEffects(0);
+        Assert.That(host.StateEffects[^1], Is.EqualTo(("m", "")), "the quest is complete: the effect is cleared");
+        Assert.That(o.ShownState, Is.EqualTo((byte)3));
+    }
+
     static InteractObjectMessage State(string name, byte state) =>
         new() { Mode = InteractObjectMessage.ModeState, Name = name, State = state, Kind = InteractObjectMessage.KindWatchTower };
 

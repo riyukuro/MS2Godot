@@ -43,9 +43,9 @@ public partial class LiveSession
         if (!portalQuestsWatched)
         {
             portalQuestsWatched = true;
-            // the quest manager's dirty flag runs every portal's mask again (WorldService FUN_141bd3880), then every npc's
-            // (FUN_141bd3ae0, worldservice_1.cpp:9833-9839)
-            Quests.Changed += _ => { Portals?.RefreshMasks(); remote?.UpdateNpcQuestVisibility(); };
+            // the quest manager's dirty flag runs every portal's mask again (WorldService FUN_141bd3880), every interact object's
+            // state effect (FUN_141bc5e20(0)), then every npc's (FUN_141bd3ae0, worldservice_1.cpp:9833-9839)
+            Quests.Changed += _ => { Portals?.RefreshMasks(); InteractObjects?.RefreshStateEffects(0); remote?.UpdateNpcQuestVisibility(); };
         }
     }
 
