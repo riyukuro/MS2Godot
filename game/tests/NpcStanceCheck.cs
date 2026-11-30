@@ -12,7 +12,8 @@ namespace Ms2Godot.Tests;
 /// - Stance(id, true) on a class 4 or 6 npc sets the target bar's m_delayHide (UIUpperHpBar UpdateHp: IsClass4Or6 and the
 ///   battle emotion) and makes the npc's head HP bar active (FUN_141992180);
 /// - Stance(id, false) clears m_delayHide and leaves the head bar as it is (an npc's bar has no time-out);
-/// - a stance of any other class (1, 2) does not set m_delayHide, and a stance for an npc not here changes nothing;
+/// - a stance of any other class (1, 2) does not set m_delayHide, a stance for an npc not here changes nothing, and a dead
+///   npc's stance leaves its head bar;
 /// - a sync block with owner actor 0 releases a kept owner effect (CNpc::SetOwnerEffectActor with no actor: ReleaseOwnerEffect).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -62,6 +63,11 @@ public partial class NpcStanceCheck : Node3D
         npcs.Stance(2, true);
         Check(target.Tracked(2)?.DelayHide == false, "Stance(true) set DelayHide on a class 1/2 npc");
         Check(npcs.HeadBarActive(2) == true, $"Stance(true) did not activate a class 1/2 npc's head bar: {npcs.HeadBarActive(2)}");
+        // a dead npc's stance leaves its head bar (vfunc_66 activates it only while IsDead() is 0)
+        npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 3, NpcId = plain }));
+        npcs.SetHp(3, 0, 100);
+        npcs.Stance(3, true);
+        Check(npcs.HeadBarActive(3) == false, $"Stance(true) activated a dead npc's head bar: {npcs.HeadBarActive(3)}");
         // an owner actor 0 releases the kept owner effect
         void Sync(int obj, int owner) =>
             npcs.Move(new NpcMovedEvent(0, new NpcSync { ObjectId = obj, Sequence = -1, OwnerActor = owner }));
