@@ -69,11 +69,12 @@ public partial class LiveSession
         get
         {
             var ride = player != null && IsInstanceValid(player) ? player.Mount?.Data : null;
+            if (LogPackets) GD.Print($"live: own ridee for the taxi ride off: {(ride != null ? $"type {ride.Type}, enableRideOffUI {ride.EnableRideOffUI}" : "none")}");
             return (ride != null, ride?.Type ?? 0, ride?.EnableRideOffUI ?? false);
         }
     }
     /// <summary>The world map's RequestRide mode 1 send (<c>RideOffActionTaxi</c>).</summary>
-    public void SendRideOffRequest(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
+    public void SendRideOffRequest(Ms2.Net.Wire.IOutPacket packet) { if (LogPackets) GD.Print($"live: taxi ride off sent, {packet}"); if (game != null) Send(packet); }
     /// <summary>MyPC::vfunc_121's case 3 (mypc.cpp:3414-3419): the world map starts the call after the dismount (set by the HUD).</summary>
     public Action<RideOffAction> TaxiAfterRideOff;
     /// <summary>WorldService::FUN_141bcfd30(0x85359406, the player's point, TaxiStationFindDistance, 1, 0) != 0.</summary>
