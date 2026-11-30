@@ -564,7 +564,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     void RideOffForTaxi(int fieldId)
     {
         var ride = RideeData();
-        if (RideOff.Request(true, ride.HasData, ride.Type, ride.EnableRideOffUI, 0, false, new RideOffTaxiRequest(fieldId),
+        if (RideOff.Request(true, ride.HasData, ride.Type, ride.EnableRideOffUI, RideOffTaxiRequest.ActionType, false, new RideOffTaxiRequest(fieldId),
                 p => SendPacket?.Invoke(p)) == RideOff.Outcome.CantRide)
             SystemNotice?.Invoke(RideOff.CantRideNoticeId);
     }
