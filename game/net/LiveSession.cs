@@ -485,7 +485,13 @@ public partial class LiveSession : Node
         int st = ownStateExit.State;
         if (st != 0)
         {
-            if (ownStateExit.Advance(delta, Me.State, false, stunned) && Me.LeaveServerState(st)) { if (LiveCheck) GD.Print($"live: server state 0x{st:x} left by its own exit"); }
+            if (ownStateExit.Advance(delta, Me.State, false, stunned) && Me.LeaveServerState(st))
+            {
+                if (LiveCheck) GD.Print($"live: server state 0x{st:x} left by its own exit");
+                // the own exit enters StateIdle (vfunc_59(1), StateStun's at statestun.cpp:137-170), whose vfunc_4 rests the face
+                // (stateidle.cpp:190): the looping "Stun" face ends with the stun; the body may have stood idle all along
+                if (player != null && IsInstanceValid(player)) player.RestFace();
+            }
             else if (ownStateExit.State == 0 && Me.State != st && LiveCheck) GD.Print($"live: server state 0x{st:x} replaced by state {Me.State}");
         }
         SyncOwnStateCast();
