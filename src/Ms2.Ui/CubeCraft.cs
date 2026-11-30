@@ -323,6 +323,15 @@ public sealed class CubeCraftState
     public const string PlaceSound = "ugc_setblock";
     /// <summary>The system sound of a cube the remove answer takes away (PlaySystemSound(DAT_143ae79c8), scenestategame.cpp:1219).</summary>
     public const string RemoveSound = "ugc_removeblock";
+    /// <summary>The system sound of the own pc's turned cube (PlaySystemSound(DAT_143ae79d0), scenestategame.cpp:1220, :10081).</summary>
+    public const string RotateSound = "ugc_rotateblock";
+    /// <summary>A rotate answer's error for the own pc (scenestategame.cpp:10093-10102): as a place answer's, the 0x6c9 notice
+    /// when the pc's craft holds a lift, else the build notice of the error.</summary>
+    public PlaceAnswer OnRotateError(ResponseCubeRotate m, int selfObject)
+    {
+        if (m == null || m.Error == 0 || selfObject == -1 || m.CharacterId != selfObject) return PlaceAnswer.None;
+        return Current is { HoldsLift: true } ? PlaceAnswer.SameItemHeld : PlaceAnswer.BuildNotice;
+    }
 
     /// <summary>What a place answer (ResponseCube 0xa / 0xf) does for the local pc (<see cref="OnPlaceAnswer"/>).</summary>
     public enum PlaceAnswer

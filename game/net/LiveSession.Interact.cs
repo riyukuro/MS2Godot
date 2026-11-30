@@ -213,6 +213,10 @@ public partial class LiveSession
     /// <see cref="Ms2.Ui.CubeCraftState.OnPlaceAnswer"/>, before the cube goes into the map as in the client.
     /// The remove answer 0xc takes its cube out of the player's cube map (<see cref="Ms2.Ui.CubeCellMap.Apply(ResponseCubeRemove)"/>)
     /// after its own-pc part (<see cref="Ms2.Ui.CubeCraftState.OnRemoveAnswer"/>: the guide shown, the remove sound).
+    /// The rotate answer 0xe turns its cube (scenestategame.cpp:10073-10091, <see cref="Ms2.Ui.CubeCellMap.Apply(ResponseCubeRotate)"/>);
+    /// the resize answers 0x25 / 0x26 / 0x2c / 0x2d / 0x3e set the area or height and run the area rule when a value changed
+    /// (:10411-10550, <see cref="Ms2.Ui.CubeCellMap.Apply(ResponseCubeResize)"/>). The field's runtime cube layer
+    /// (world/FieldCubes) draws and collides what these changes leave in the cube map.
     /// The home info mode 0x14 fills <see cref="Home"/>; the row modes 0x2a / 0x2b fill <see cref="HomeRows"/>.
     /// STILL-OPEN: the other modes; the cube map's weapon lookup for mode 0x11, so a 0x11 holds nothing yet.</summary>
     void OnResponseCube(Ms2.Net.Wire.RawPacket p)
@@ -250,6 +254,31 @@ public partial class LiveSession
                 }
                 bool gone = player != null && IsInstanceValid(player) && player.Cubes.Cells.Apply(removed);
                 if (LiveCheck) GD.Print($"live: ResponseCube 0xc error {removed.Error} cell 0x{removed.Cell:x}{(gone ? ", cube removed" : "")}");
+                return;
+            }
+            case ResponseCubeRotate.Mode:
+            {
+                var turned = ResponseCubeRotate.Read(r);
+                if (turned.Error == 0 && selfObject != -1 && turned.CharacterId == selfObject) FieldAudio.Instance?.PlayUi(Ms2.Ui.CubeCraftState.RotateSound);
+                switch (CubeCraft.OnRotateError(turned, selfObject))
+                {
+                    case Ms2.Ui.CubeCraftState.PlaceAnswer.SameItemHeld: ShowSameItemHeld(); break;
+                    case Ms2.Ui.CubeCraftState.PlaceAnswer.BuildNotice: ShowBuildNotice(turned.Error); break;
+                }
+                bool done = FieldCubeCells()?.Apply(turned) ?? false;
+                if (LiveCheck) GD.Print($"live: ResponseCube 0xe error {turned.Error} cell 0x{turned.Cell:x} rotation {turned.Rotation}{(done ? ", cube turned" : "")}");
+                return;
+            }
+            case ResponseCubeResize.ModeArea:
+            case ResponseCubeResize.ModeAreaOther:
+            case ResponseCubeResize.ModeHeight:
+            case ResponseCubeResize.ModeHeightOther:
+            case ResponseCubeResize.ModeBoth:
+            {
+                var resized = ResponseCubeResize.Read(r, mode);
+                if (resized.Error != 0) { ShowBuildNotice(resized.Error); return; }
+                bool ran = FieldCubeCells()?.Apply(resized) ?? false;
+                if (LiveCheck) GD.Print($"live: ResponseCube 0x{mode:x} area {resized.Area} height {resized.Height}{(ran ? ", area rule ran" : "")}");
                 return;
             }
             case ResponseCubeHomeInfo.Mode: OnHomeInfo(ResponseCubeHomeInfo.Read(r, game.Profile)); return;
@@ -461,11 +490,15 @@ public partial class LiveSession
 
     /// <summary>LoadUgcMap (RecvOp 0x7D), CSceneStateGame::OnLoadUgcMap @0x14170e800 (scenestategame.cpp:2172-2331): read in
     /// full; in the loaded field mode 0 answers the field entry, another mode waits for the cubes
-    /// (<see cref="Ms2.Net.FieldEntry.LoadUgcMap"/>). STILL-OPEN: the house info's setters on CubeMapInformationService
-    /// (:2247-2280) and the rule's Apply (housing).</summary>
+    /// (<see cref="Ms2.Net.FieldEntry.LoadUgcMap"/>). In either mode the owner, area and height go to the field's cube map and,
+    /// with the house info, the area rule runs (:2247-2264 and :2298-2310, <see cref="Ms2.Ui.CubeCellMap.SetHome"/>).
+    /// STILL-OPEN: the other setters on CubeMapInformationService and the rule's Apply (housing).</summary>
     void OnLoadUgcMap(Ms2.Net.Wire.RawPacket p)
     {
         var m = LoadUgcMap.Read(p.Reader(), accountId);
+        // the client returns unless the world is loaded (state 4, :2174)
+        if (m != null && fieldEntry.Loaded)
+            FieldCubeCells()?.SetHome(m.Home?.Owner ?? 0, m.Home?.Area ?? 10, m.Home?.Height ?? 5, m.Home != null);
         bool first = !fieldEntry.Answered;
         var answer = fieldEntry.LoadUgcMap(m, Send);
         GD.Print($"live: LoadUgcMap mode {m.Mode} map {m.MapId}{(m.Home != null ? ", with the house info" : "")}"

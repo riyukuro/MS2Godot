@@ -219,6 +219,60 @@ public sealed record ResponseCubeRemove(byte Error, int CharacterId, int Cell = 
 }
 
 /// <summary>
+/// ResponseCube 0xe, a cube turned (CSceneStateGame::OnResponseCube, scenestategame.cpp:10073-10104): u8 error; error 0:
+/// i32, i32 the character id (the own PC plays a sound), i32 the packed cell (FUN_1408a0400) and f32 the rotation about z in
+/// degrees, given to FUN_1410c4d80; else i32, i32 the character id (notice 0x6c9 or ShowBuildNotice for the own PC).
+/// </summary>
+public sealed record ResponseCubeRotate(byte Error, int CharacterId, int Cell = 0, float Rotation = 0)
+{
+    public const byte Mode = 0xe;
+
+    /// <summary>Reads after the mode byte (OnResponseCube's switch).</summary>
+    public static ResponseCubeRotate Read(ByteReader r)
+    {
+        byte error = r.ReadByte();
+        r.ReadInt();
+        int character = r.ReadInt();
+        if (error != 0)
+        {
+            r.ExpectEnd("ResponseCube 0xe");
+            return new ResponseCubeRotate(error, character);
+        }
+        int cell = r.ReadInt();
+        float rotation = r.ReadFloat();
+        r.ExpectEnd("ResponseCube 0xe");
+        return new ResponseCubeRotate(error, character, cell, rotation);
+    }
+}
+
+/// <summary>
+/// ResponseCube 0x25 / 0x26 (area, FUN_1410c3490), 0x2c / 0x2d (height, FUN_1410c34d0) and 0x3e (both), the house resize
+/// answers (scenestategame.cpp:10411-10550): u8 error; error 0: u8 the value (0x3e: u8 area, u8 height). The value that
+/// changed is set and FUN_1410c3670 runs; an error is ShowBuildNotice. Null fields are the ones the mode does not carry.
+/// </summary>
+public sealed record ResponseCubeResize(byte Mode, byte Error, byte? Area, byte? Height)
+{
+    public const byte ModeArea = 0x25, ModeAreaOther = 0x26, ModeHeight = 0x2c, ModeHeightOther = 0x2d, ModeBoth = 0x3e;
+
+    public static bool Handles(byte mode) =>
+        mode is ModeArea or ModeAreaOther or ModeHeight or ModeHeightOther or ModeBoth;
+
+    /// <summary>Reads after the mode byte; null for another mode. No end check, as the client reads no more.</summary>
+    public static ResponseCubeResize Read(ByteReader r, byte mode)
+    {
+        if (!Handles(mode)) return null;
+        byte error = r.ReadByte();
+        if (error != 0) return new ResponseCubeResize(mode, error, null, null);
+        return mode switch
+        {
+            ModeArea or ModeAreaOther => new ResponseCubeResize(mode, 0, r.ReadByte(), null),
+            ModeHeight or ModeHeightOther => new ResponseCubeResize(mode, 0, null, r.ReadByte()),
+            _ => new ResponseCubeResize(mode, 0, r.ReadByte(), r.ReadByte()),
+        };
+    }
+}
+
+/// <summary>
 /// Inbound LoadCubes mode 0 (RecvOp 0x6A, commonfiles/opcodes.h:114), the house's cubes: CSceneStateGame::OnLoadCubes
 /// (@0x141728110, scenestategame.cpp:10857-10897). u8 mode; mode 0: u8 the floor state (FUN_1410c3f50), i32 n, then n
 /// cubes of i32 the packed cell (FUN_1408a0400), i64 owner, the CubeItemInfo (CubeItemInfo(CInPacket), ugcmapoptions.cpp:91),

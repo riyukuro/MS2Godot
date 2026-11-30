@@ -317,6 +317,30 @@ public class CubePacketTests
     }
 
     [Test]
+    public void ResponseCubeRotateReadsCellAndRotation()
+    {
+        // OnResponseCube 0xe (scenestategame.cpp:10073-10091): u8 error 0, i32, i32 character, i32 cell, f32 rotation
+        var r = Reader(w => { w.WriteByte(0); w.WriteInt(0); w.WriteInt(77); w.WriteInt(655105); w.WriteFloat(90f); });
+        Assert.That(ResponseCubeRotate.Read(r), Is.EqualTo(new ResponseCubeRotate(0, 77, 655105, 90f)));
+        // an error (:10092-10104): i32, i32 character only
+        Assert.That(ResponseCubeRotate.Read(Reader(w => { w.WriteByte(4); w.WriteInt(0); w.WriteInt(77); })), Is.EqualTo(new ResponseCubeRotate(4, 77)));
+        Assert.That(() => ResponseCubeRotate.Read(Reader(w => { w.WriteByte(4); w.WriteInt(0); w.WriteInt(77); w.WriteByte(0); })), Throws.Exception);
+    }
+
+    [Test]
+    public void ResponseCubeResizeReadsTheModesValues()
+    {
+        // :10411-10550: 0x25 / 0x26 area, 0x2c / 0x2d height, 0x3e area then height; an error carries no value
+        Assert.That(ResponseCubeResize.Read(Reader(w => { w.WriteByte(0); w.WriteByte(8); }), 0x25), Is.EqualTo(new ResponseCubeResize(0x25, 0, 8, null)));
+        Assert.That(ResponseCubeResize.Read(Reader(w => { w.WriteByte(0); w.WriteByte(8); }), 0x26), Is.EqualTo(new ResponseCubeResize(0x26, 0, 8, null)));
+        Assert.That(ResponseCubeResize.Read(Reader(w => { w.WriteByte(0); w.WriteByte(6); }), 0x2c), Is.EqualTo(new ResponseCubeResize(0x2c, 0, null, 6)));
+        Assert.That(ResponseCubeResize.Read(Reader(w => { w.WriteByte(0); w.WriteByte(6); }), 0x2d), Is.EqualTo(new ResponseCubeResize(0x2d, 0, null, 6)));
+        Assert.That(ResponseCubeResize.Read(Reader(w => { w.WriteByte(0); w.WriteByte(12); w.WriteByte(7); }), 0x3e), Is.EqualTo(new ResponseCubeResize(0x3e, 0, 12, 7)));
+        Assert.That(ResponseCubeResize.Read(Reader(w => { w.WriteByte(3); }), 0x3e), Is.EqualTo(new ResponseCubeResize(0x3e, 3, null, null)));
+        Assert.That(ResponseCubeResize.Read(Reader(w => { w.WriteByte(0); }), 0x27), Is.Null);
+    }
+
+    [Test]
     public void LoadCubesModeZeroReadsEachCubeAndItsNotice()
     {
         // commonfiles/opcodes.h:114 RecvOp::LoadCubes = 0x006A; OnLoadCubes (scenestategame.cpp:10857-10897) mode 0:

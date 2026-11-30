@@ -20,6 +20,18 @@ public sealed class CubeCellMap : ICubeCells
 {
     readonly Dictionary<int, CubeItemInfo> cubes = new();
 
+    // f2b8: the map cubes FUN_1410c1330 took, by key, with their entity's cell and position (the client keeps the entity's
+    // model name, colour and rotation, FUN_1410be0c0's rebuild input; ours rebuilds the same static draw)
+    readonly Dictionary<int, ((int X, int Y, int Z) Cell, Vector3 Position)> mapCells = new();
+    // a placed cube's rotation about z in degrees (Cube fieldD4 and its entity's 0x68c7c29d z)
+    readonly Dictionary<int, float> rotations = new();
+
+    /// <summary>A cube the layers draw came or went: raised after the map changed, in the client's order.</summary>
+    public event Action<CubeChange> Changed;
+    /// <summary>FUN_1410c3670 ran (<see cref="ApplyArea"/>): the f2b8 cells' cubes show or hide by <see cref="IsCellInBounds"/>
+    /// and the walls are rebuilt from <see cref="Bounds"/> and <see cref="Height"/>.</summary>
+    public event Action AreaApplied;
+
     /// <summary>A map cube's item: FUN_1410cf160 (@0x1410cf160, :4045) passes no CubeItemInfo, so FUN_1410c1330's
     /// CopyFrom(0) leaves it cleared (item id 0, no look; ugcmapoptions.cpp:103-127, CopyFrom and Clear). Shared, read only.</summary>
     static readonly CubeItemInfo MapCubeItem = new();
@@ -55,13 +67,98 @@ public sealed class CubeCellMap : ICubeCells
     public bool AddMapCube(int key) => cubes.TryAdd(key, MapCubeItem);
 
     /// <summary>A map MS2CubeProp entity at <paramref name="position"/> in its cell (FUN_1408a1430 of the position): the
-    /// first cube of a cell is kept, a later one refused (false).</summary>
+    /// first cube of a cell is kept, a later one refused (false). A key f98 takes enters f2b8 too (FUN_1410c1330, :4018-4022).</summary>
     public bool AddMapCube((int X, int Y, int Z) cell, Vector3 position)
     {
         if (!mapEntities.TryAdd(cell, position)) return false;
         int key = CubeCell.Key(cell.X, cell.Y, cell.Z);
-        if (AddMapCube(key)) entityCells[key] = (cell, true);
+        if (AddMapCube(key))
+        {
+            entityCells[key] = (cell, true);
+            mapCells[key] = (cell, position);
+        }
         return true;
+    }
+
+    /// <summary>The f2b8 keys: every map cube FUN_1410c1330 took (the house floor and the rest of the map's cube props).</summary>
+    public IReadOnlyCollection<int> MapCellKeys => mapCells.Keys;
+
+    /// <summary>The f2b8 record at the key: the map cube's entity cell and position.</summary>
+    public bool TryMapCell(int key, out (int X, int Y, int Z) cell, out Vector3 position)
+    {
+        bool found = mapCells.TryGetValue(key, out var c);
+        (cell, position) = c;
+        return found;
+    }
+
+    /// <summary>The key holds the map's own cube (cleared item, FUN_1410c1330 or FUN_1410be0c0), not a placed one.</summary>
+    public bool IsMapCubeAt(int key) => cubes.TryGetValue(key, out var item) && ReferenceEquals(item, MapCubeItem);
+
+    /// <summary>The keys of the placed cubes (every key CreateCube filled, not the map's own cubes).</summary>
+    public IReadOnlyCollection<int> PlacedKeys => rotations.Keys;
+
+    /// <summary>A placed cube's rotation about z in degrees (CreateCube's spCube->fieldD4 from the answer's rotation, then
+    /// FUN_1410c2840's); false for no placed cube.</summary>
+    public bool TryRotation(int key, out float degrees) => rotations.TryGetValue(key, out degrees);
+
+    /// <summary>The house owner (f1c0, FUN_1410c31a0 from LoadUgcMap's info); 0 outside a house. IsCellInBounds
+    /// tests only with an owner.</summary>
+    public long Owner { get; private set; }
+    /// <summary>The area (f2f8) and height (f2fc), LoadUgcMap's info (defaults 10 and 5) and the resize answers.</summary>
+    public int Area { get; private set; } = 10;
+    public int Height { get; private set; } = 5;
+    /// <summary>The area's cell box (p300 / p30c) of the last <see cref="ApplyArea"/>; null before it or without map cubes.</summary>
+    public HomeAreaBounds? Bounds { get; private set; }
+
+    /// <summary>OnLoadUgcMap, either mode (scenestategame.cpp:2243-2264 and :2292-2310): the owner, area and height setters
+    /// (FUN_1410c31a0, FUN_1410c3490, FUN_1410c34d0), then, with the house info, FUN_1410c3670.</summary>
+    public void SetHome(long owner, int area, int height, bool hasInfo)
+    {
+        Owner = owner;
+        Area = area;
+        Height = height;
+        if (hasInfo) ApplyArea();
+    }
+
+    /// <summary>The resize answers (ResponseCube 0x25 / 0x26 area, 0x2c / 0x2d height, 0x3e both; scenestategame.cpp:10411-10550):
+    /// a changed value is set and FUN_1410c3670 runs; an unchanged one does nothing. True when the rule ran.</summary>
+    public bool Apply(ResponseCubeResize m)
+    {
+        if (m == null || m.Error != 0) return false;
+        bool changed = false;
+        if (m.Area is byte a && a != Area) { Area = a; changed = true; }
+        if (m.Height is byte h && h != Height) { Height = h; changed = true; }
+        if (changed) ApplyArea();
+        return changed;
+    }
+
+    /// <summary>FUN_1410c3670 (@0x1410c3670, :4733-4796): the box from the f2b8 keys and the area (<see cref="HomeArea.Bounds"/>),
+    /// then <see cref="AreaApplied"/> for the layers that show, hide and wall.</summary>
+    public void ApplyArea()
+    {
+        Bounds = HomeArea.Bounds(mapCells.Keys, Area);
+        AreaApplied?.Invoke();
+    }
+
+    /// <summary>IsCellInBounds (@0x1410d2730, :1251-1259): in bounds without an owner; with one, inside the area box (x, y).</summary>
+    public bool IsCellInBounds(int x, int y) => Owner == 0 || (Bounds is { } b && b.Holds(x, y));
+
+    /// <summary>The cube at the f2b8 key is shown, with its collision, by the last area rule: FUN_1410c3670 tests the key's
+    /// cell against p300 / p30c directly (:4751), with or without an owner. Before any rule ran every cube is shown.</summary>
+    public bool ShowsMapCell(int key)
+    {
+        if (Bounds is not { } b) return true;
+        var (x, y, _) = CubeCell.Unpack(key);
+        return b.Holds(x, y);
+    }
+
+    /// <summary>A placed cube made at an f2b8 key draws only when IsCellInBounds holds (FUN_1410d0e30, :3741-3753: instancing
+    /// off and IsVisible false, its collision kept). STILL-OPEN: the test skips keys in fb8, which ours does not keep.</summary>
+    public bool DrawsPlacedAt(int key)
+    {
+        if (!mapCells.ContainsKey(key)) return true;
+        var (x, y, _) = CubeCell.Unpack(key);
+        return IsCellInBounds(x, y);
     }
 
     /// <summary>The cube whose box holds <paramref name="ms2Point"/> (a point just inside a hit surface, MS2 axes), as its
@@ -112,8 +209,8 @@ public sealed class CubeCellMap : ICubeCells
         if (m == null || m.Error != 0) return false;
         var (x, y, z) = CubeCell.Unpack(m.Cell);
         int key = CubeCell.Key(x, y, z);
-        if (m.Mode == ResponseCubePlace.ModePlace) return Place(key, m.Item, itemExists);
-        if (m.Mode == ResponseCubePlace.ModeReplace) return Replace(key, m.Item, itemExists);
+        if (m.Mode == ResponseCubePlace.ModePlace) return Place(key, m.Item, itemExists, m.Rotation);
+        if (m.Mode == ResponseCubePlace.ModeReplace) return Replace(key, m.Item, itemExists, m.Rotation);
         return false;
     }
 
@@ -122,11 +219,11 @@ public sealed class CubeCellMap : ICubeCells
     /// item data table has the item (FUN_1410b77e0 @0x1410b77e0, :1674-1700), CreateCube (:2599-2703), which refuses a key
     /// f98 already holds and an item without data. True when a cube was added.
     /// </summary>
-    public bool Place(int key, CubeItemInfo item, Func<int, bool> itemExists)
+    public bool Place(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation = 0)
     {
         if (item == null) return false;
         if (!itemExists(item.ItemId)) return false;
-        return Create(key, item, itemExists);
+        return Create(key, item, itemExists, rotation);
     }
 
     /// <summary>
@@ -135,13 +232,13 @@ public sealed class CubeCellMap : ICubeCells
     /// 1, :5190-5216: f98 erase, with its entity) and, when the item data table has the new item, CreateCube adds it. True when a cube was
     /// added.
     /// </summary>
-    public bool Replace(int key, CubeItemInfo item, Func<int, bool> itemExists)
+    public bool Replace(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation = 0)
     {
         if (item == null) return false;
         if (!cubes.ContainsKey(key)) return false;
         Remove(key);
         if (!itemExists(item.ItemId)) return false;
-        return Create(key, item, itemExists);
+        return Create(key, item, itemExists, rotation);
     }
 
     /// <summary>
@@ -152,20 +249,54 @@ public sealed class CubeCellMap : ICubeCells
     {
         if (m == null || m.Error != 0) return false;
         var (x, y, z) = CubeCell.Unpack(m.Cell);
-        return RemoveCube(CubeCell.Key(x, y, z));
+        return RemoveCube(CubeCell.Key(x, y, z), m.Keep);
     }
 
     /// <summary>
     /// FUN_1410c4b50 (@0x1410c4b50, cubemapinformationservice_3.cpp:2728-2748): the cube at the key leaves f98 with its entity
-    /// (FUN_1410c1910, :5190-5216; with the keep byte directly, without it through FUN_1410c2610, :1726-1747; both the same here). True when a
-    /// cube was at the key.
+    /// (FUN_1410c1910, :5190-5216). With the keep byte that is all; without it FUN_1410c2610 (:1724-1747) rebuilds the map
+    /// cube of an f2b8 key afterwards (FUN_1410be0c0, :4146-4183: the cleared item at the f2b8 cell, <see cref="CubeChangeKind.MapRestored"/>).
+    /// True when a cube was at the key.
     /// STILL-OPEN: the housing set and inventory counts a removed cube changes first (FUN_1410bec60, FUN_1410d4cb0 and
-    /// FUN_1410d54f0), and FUN_1410c2610's rebuild of a cell the map's f2b8 cells hold (FUN_1410be0c0), which ours does not keep.
+    /// FUN_1410d54f0); the rebuilt entity waits in f78 for its entity in the client, ours is back at once.
     /// </summary>
-    public bool RemoveCube(int key)
+    public bool RemoveCube(int key, bool keep = true)
     {
         if (!cubes.ContainsKey(key)) return false;
         Remove(key);
+        if (!keep && mapCells.TryGetValue(key, out var c) && !cubes.ContainsKey(key))
+        {
+            cubes[key] = MapCubeItem;
+            mapEntities[c.Cell] = c.Position;
+            entityCells[key] = (c.Cell, true);
+            Changed?.Invoke(new CubeChange(CubeChangeKind.MapRestored, key, MapCubeItem, 0));
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// CSceneStateGame::OnResponseCube 0xe with error 0 (scenestategame.cpp:10073-10091) to FUN_1410c4d80 (:1272) and
+    /// FUN_1410c2840 (@0x1410c2840, :1586-1600): no cube at the key logs "No cube on that position" (false); else the cube's
+    /// fieldD4 takes the rotation and CCubeMotionManager::AddRotate turns its entity's z from the current to the new in 200 ms
+    /// (<see cref="RotateMilliseconds"/>). An error answer turns nothing.
+    /// </summary>
+    public bool Apply(ResponseCubeRotate m)
+    {
+        if (m == null || m.Error != 0) return false;
+        var (x, y, z) = CubeCell.Unpack(m.Cell);
+        return Rotate(CubeCell.Key(x, y, z), m.Rotation);
+    }
+
+    /// <summary>CCubeMotionManager::AddRotate's time from FUN_1410c2840 (:1597), milliseconds.</summary>
+    public const int RotateMilliseconds = 200;
+
+    /// <summary>FUN_1410c2840: the cube at the key takes the rotation; false without one. STILL-OPEN: a map cube's rotation
+    /// turns its map entity in the client; ours keeps no map rotation (the event says it is a map cube).</summary>
+    public bool Rotate(int key, float degrees)
+    {
+        if (!cubes.TryGetValue(key, out var item)) return false;
+        if (!ReferenceEquals(item, MapCubeItem)) rotations[key] = degrees;
+        Changed?.Invoke(new CubeChange(CubeChangeKind.Rotated, key, item, degrees));
         return true;
     }
 
@@ -186,7 +317,7 @@ public sealed class CubeCellMap : ICubeCells
             var (x, y, z) = CubeCell.Unpack(c.Cell);
             int key = CubeCell.Key(x, y, z);
             if (HasCubeAtKey(key)) Remove(key);
-            if (Place(key, c.Item, itemExists)) added++;
+            if (Place(key, c.Item, itemExists, c.Rotation)) added++;
         }
         return added;
     }
@@ -194,14 +325,18 @@ public sealed class CubeCellMap : ICubeCells
     /// <summary>FUN_1410c1910 (@0x1410c1910, :5190-5216): the cube at the key leaves f98, with its entity.</summary>
     void Remove(int key)
     {
-        if (cubes.Remove(key, out var item) && item.ItemId != 0 && InstallObjectOf?.Invoke(item.ItemId) is { Object.Cube.Enabled: true } o)
+        if (!cubes.Remove(key, out var item)) return;
+        if (item.ItemId != 0 && InstallObjectOf?.Invoke(item.ItemId) is { Object.Cube.Enabled: true } o)
             Functions.Remove(o.Subtype, key);
         if (entityCells.Remove(key, out var e)) (e.Map ? mapEntities : cubeEntities).Remove(e.Cell);
+        bool map = ReferenceEquals(item, MapCubeItem);
+        if (!map) rotations.Remove(key);
+        Changed?.Invoke(new CubeChange(map ? CubeChangeKind.MapRemoved : CubeChangeKind.Removed, key, item, 0));
     }
 
     /// <summary>CreateCube's checks (:2604-2617), then the cube with its item (spCube->item->CopyFrom(pInfo)) and its entity
     /// at ptCell (FUN_1408a15b0, the cell times 150).</summary>
-    bool Create(int key, CubeItemInfo item, Func<int, bool> itemExists)
+    bool Create(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation)
     {
         if (cubes.ContainsKey(key)) return false;
         if (!itemExists(item.ItemId)) return false;
@@ -210,7 +345,28 @@ public sealed class CubeCellMap : ICubeCells
         var at = new Vector3(cell.X * CubeCell.Size, cell.Y * CubeCell.Size, cell.Z * CubeCell.Size);
         cubeEntities[cell] = at;
         entityCells[key] = (cell, false);
+        rotations[key] = rotation;
         if (InstallObjectOf?.Invoke(item.ItemId) is { } o) Functions.Place(key, o.Subtype, o.Object, item.ItemId, 0, at);
+        Changed?.Invoke(new CubeChange(CubeChangeKind.Placed, key, item, rotation));
         return true;
     }
 }
+
+/// <summary>What happened to the cube at a key (<see cref="CubeCellMap.Changed"/>).</summary>
+public enum CubeChangeKind : byte
+{
+    /// <summary>A placed cube was made (CreateCube).</summary>
+    Placed,
+    /// <summary>A placed cube left (FUN_1410c1910).</summary>
+    Removed,
+    /// <summary>A cube took a new rotation (FUN_1410c2840).</summary>
+    Rotated,
+    /// <summary>The map's own cube at an f2b8 key left (a replace, a load or a kept remove on it).</summary>
+    MapRemoved,
+    /// <summary>The map's own cube came back (FUN_1410c2610 / FUN_1410be0c0).</summary>
+    MapRestored,
+}
+
+/// <summary>A cube change: the key, the cube's item (the shared cleared item for a map cube) and, for a place or a turn, the
+/// rotation about z in degrees.</summary>
+public readonly record struct CubeChange(CubeChangeKind Kind, int Key, CubeItemInfo Item, float Rotation);
