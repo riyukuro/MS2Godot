@@ -4,6 +4,7 @@ using Ms2.Formats.Pack;
 using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Skills;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -54,7 +55,7 @@ public class NpcDuelHpBarTests
 
     static void Load(Rig g)
     {
-        var (rt, p) = src.Open(g.C.Movie, r => r.Budget = 20_000_000);
+        var (rt, p) = src.Open(g.C.Movie, r => r.Budget = 20_000_000, g.C.Libraries);
         p.StageW = 1920; p.StageH = 1080;
         g.RT = rt; g.P = p;
         g.H = new UiHost(p, g.C, new UiModel(tables));
@@ -141,5 +142,61 @@ public class NpcDuelHpBarTests
         for (int i = 0; i < 120 && !g.C.IsClosed; i++) g.P.Tick();     // the close tween ends with OnEndClose
         Assert.That(g.C.IsClosed, Is.True);
         Assert.That((g.C.ObjectId, g.C.BarCount), Is.EqualTo((0, 1)), "vfunc_67: object 0, one bar");
+    }
+
+    const uint DuelPlain = 1, DuelMineOnly = 2, DuelCategory9 = 3;
+
+    static AdditionalLevelData DuelLevel(uint id, ushort level) => id switch
+    {
+        DuelPlain => new AdditionalLevelData { Level = level, IconOnOff = 1, Icon = "a.png", Parent = new AdditionalData { Id = id } },
+        DuelMineOnly => new AdditionalLevelData { Level = level, IconOnOff = 2, Icon = "b.png", Parent = new AdditionalData { Id = id } },
+        DuelCategory9 => new AdditionalLevelData { Level = level, IconOnOff = 1, Icon = "c.png", Parent = new AdditionalData { Id = id, Category = 9 } },
+        _ => null,
+    };
+
+    static BuffPacket DuelAdd(int owner, int key, uint id, int caster) =>
+        new(BuffPacket.Add, owner, key, caster, 0, new BuffState(0, 0, id, 1, 1, 1), 0);
+    static BuffPacket DuelModify(int owner, int key, uint id, int count) =>
+        new(BuffPacket.Modify, owner, key, owner, BuffPacket.ModifyState, new BuffState(0, 0, id, 1, count, 1), null);
+    static BuffPacket DuelRemove(int owner, int key) => new(BuffPacket.Remove, owner, key, owner, 0, null, null);
+
+    [Test]
+    [GameData]
+    public void TheDuelNpcsEffectsFillTheClipAtTheStartAndFollowItsList()
+    {
+        const int self = 5;
+        var g = New();
+        var lists = new Dictionary<int, AdditionalBuffList>();
+        g.C.NpcBuffs = id => lists.TryGetValue(id, out var l) ? l.Buffs : null;
+        g.C.IsUpperTargetId = id => id == self;
+        AdditionalBuffList NpcList() => new(DuelLevel) { OwnerIsNpc = true, UpperTargetId = self, DuelBar = () => g.C };
+        var npc = lists[77] = NpcList();
+        var other = lists[78] = NpcList();
+        // a normal npc's category 0 effect does not reach the bar through AddBuffUI (FUN_140973680), but the start's
+        // FUN_140e6bc10 takes every effect of the npc whose icon shows for the caster (uinpcduelhpbardialog.cpp:150-160)
+        npc.Apply(DuelAdd(77, 1, DuelPlain, 77));
+        npc.Apply(DuelAdd(77, 2, DuelMineOnly, 77));      // iconOnOff 2: shown only when the caster is the local player
+        npc.Apply(DuelAdd(77, 3, DuelMineOnly, self));
+        g.C.StartDuelBar(77, 60_000, 1);
+        Load(g);
+        Assert.That(g.C.BuffKeys, Is.EquivalentTo(new[] { 1, 3 }), "the start fills the clip with the shown effects");
+        Assert.That(g.C.Effects.Max, Is.EqualTo(10), "the clip keeps the ASEffectManager defaults (aseffect.cpp:325)");
+
+        npc.Apply(DuelAdd(77, 4, DuelPlain, 77));
+        Assert.That(g.C.BuffKeys, Is.EquivalentTo(new[] { 1, 3 }), "a later category 0 effect of a normal npc goes nowhere");
+        npc.Apply(DuelAdd(77, 5, DuelCategory9, 77));
+        Assert.That(g.C.BuffKeys, Is.EquivalentTo(new[] { 1, 3, 5 }), "a category 9 effect is added (AddBuffEffect)");
+        other.Apply(DuelAdd(78, 6, DuelCategory9, 78));
+        Assert.That(g.C.BuffKeys, Is.EquivalentTo(new[] { 1, 3, 5 }), "another npc's effect is filtered by the object id");
+        npc.Apply(DuelModify(77, 5, DuelCategory9, 2));
+        Assert.That(g.C.BuffKeys, Is.EquivalentTo(new[] { 1, 3, 5 }), "an update keeps the effect");
+        npc.Apply(DuelRemove(77, 5));
+        Assert.That(g.C.BuffKeys, Is.EquivalentTo(new[] { 1, 3 }), "the remove drops it");
+
+        // vfunc_72: the clip's Update attaches the effects into its containers
+        g.C.Update();
+        g.P.Tick();
+        Assert.That(Rt.ToNumber(g.H.Get(g.C.Effects.ContainerA, "numChildren")), Is.EqualTo(2));
+        Assert.That(g.RT.Errors, Is.Empty);
     }
 }

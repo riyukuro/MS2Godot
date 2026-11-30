@@ -676,6 +676,9 @@ public partial class LiveSession : Node
     public Ms2.Ui.Hud.UpperHpBarController TargetBar;
     /// <summary>The HUD's kill counter (UIKillCount 0x4e51); the own PC's hit records feed it. Null without a HUD.</summary>
     public Ms2.Ui.Hud.KillCountController KillCount;
+    /// <summary>The HUD's npc duel bar (UINpcDuelHPBarDialog 0x4f62); the npcs' buff lists feed its effect clip. Null without
+    /// a HUD.</summary>
+    public Ms2.Ui.Skills.IDuelBuffPanel DuelBar;
     int selfEmotion;
     /// <summary>A PC's battle stance (PCBase::vfunc_65): the own one's or a shown remote one's.</summary>
     public bool InBattle(int objectId) => objectId == selfObject ? SelfInBattle : remote?.InBattle(objectId) ?? false;
@@ -1011,6 +1014,8 @@ public partial class LiveSession : Node
     /// <summary>The live npc of the object id is dead (CNpc IsDead); false when there is none.</summary>
     public bool NpcDead(int objectId) => remote?.NpcDead(objectId) ?? false;
     public (int NpcId, long Hp, long MaxHp)? NpcHp(int objectId) => remote?.NpcHp(objectId);
+    /// <summary>The npc's buff list's effects (AdditionalCliList::FUN_1409725f0), null for none.</summary>
+    public IEnumerable<Ms2.Ui.Skills.AdditionalBuff> NpcBuffsOf(int objectId) => remote?.NpcBuffsOf(objectId);
     /// <summary>A drop reached a player who picked it (CDropItem::SetState(3), dropitem.cpp:671-695): the player (null for the
     /// own PC), then the meso, or the count and icon path of a type 3 item; nothing for another picker or item.</summary>
     public event Action<Ui.DamageTarget, long> MesoGained;
@@ -2203,6 +2208,7 @@ public partial class LiveSession : Node
         remote.Viewer = () => player != null && IsInstanceValid(player) ? player.GlobalPosition : null;
         remote.BattleStanceChanged = (id, on) => BattleStanceChanged?.Invoke(id, on);
         remote.TargetBarOf = () => TargetBar;
+        remote.DuelBarOf = () => DuelBar;
         remote.KillCountOf = () => KillCount;
         remote.OwnLevel = () => Me.User?.Level ?? 0;
         remote.PcShown += pc => FieldPcShown?.Invoke(pc);

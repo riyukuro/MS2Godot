@@ -8,12 +8,11 @@ namespace Ms2.Ui.Hud;
 /// UINpcDuelHPBarDialog (client/ms2/uinpcduelhpbardialog.cpp, "NpcDuelHPBarDialog", UI id 0x4f62, movie
 /// uinpcduelhpbardialog): the npc duel bar a trigger opens (Trigger type 0x15). The left side is the local player (name,
 /// job icon, profile, hp), the right side the duel npc (name and race, level, portrait, its hp cut into bars), with the
-/// countdown between them. The ctor (@0x140e6b7b0) sets SetTweenEnabled(1) and SetFlag(0, 1): an always-on dialog.
-/// STILL-OPEN: the npc's buff icons (m_effects, an ASEffectManager over a MovieClip at (0x2c4, 0x3c) / (0x2c4, 0x69); the
-/// buff list's AddBuffUI / UpdateBuffUI / RemoveBuffUI, additionalcli_2.cpp:1238-1271): this port keeps no npc buffs, so
-/// the clip is made and stays empty.
+/// countdown between them, and the npc's effect icons (m_effects, an ASEffectManager over a MovieClip at (0x2c4, 0x3c) /
+/// (0x2c4, 0x69)), which the npc's list feeds through AddBuffUI / UpdateBuffUI / RemoveBuffUI (additionalcli_2.cpp:1238-1271,
+/// additionalcli_1.cpp:556-580). The ctor (@0x140e6b7b0) sets SetTweenEnabled(1) and SetFlag(0, 1): an always-on dialog.
 /// </summary>
-public sealed class NpcDuelHpBarController : UiController
+public sealed class NpcDuelHpBarController : UiController, Skills.IDuelBuffPanel
 {
     public const int UiId = 0x4f62;
 
@@ -21,6 +20,13 @@ public sealed class NpcDuelHpBarController : UiController
     protected override string EntityMethod => "setHpBarRight";
     public override string TypeName => "NpcDuelHPBarDialog";      // GetTypeName (@0x140e6b8a0)
     public override bool AlwaysOn => true;                         // ctor SetFlag(0, 1)
+
+    /// <summary>
+    /// The effect clip (export_additional_effect, ASEffect::BindChildren's CreateObject, aseffect.cpp:99) is defined only in
+    /// component_v1, which uinpcduelhpbardialog does not import: the client finds it in the HUD root's class table, where
+    /// uimainplayerinfo (which imports component_v1, on both data sets) put it.
+    /// </summary>
+    public override IEnumerable<string> Libraries => new[] { "component_v1" };
 
     /// <summary>The local player as the dialog reads it (PC): vfunc_77 the name, GetSubJob, the profile image path
     /// (FUN_141028be0(id, picture, 1, "")) and stat 4 (FUN_141670a00 the current, FUN_141670a30 the max).</summary>
@@ -38,6 +44,12 @@ public sealed class NpcDuelHpBarController : UiController
     public Func<uint> NowMs = () => (uint)Environment.TickCount;
     /// <summary>FUN_141924680: the host loads the movie when it is not (the open of UIDialog, uidialog.cpp:445).</summary>
     public Action OpenRequested;
+    /// <summary>AdditionalCliList::FUN_1409725f0 of the npc (additionalcli_2.cpp:991): every effect its list holds; null or empty
+    /// for none. STILL-OPEN: the client walks its CAtlMap in hash order, the port's list in add order; the strip sorts the
+    /// effects by sort order (InsertSorted), so only effects of one sort order can come out in another order.</summary>
+    public Func<int, IEnumerable<Skills.AdditionalBuff>> NpcBuffs = _ => null;
+    /// <summary>IsUpperTargetId: the object id is the local player's (g_upperTargetId).</summary>
+    public Func<int, bool> IsUpperTargetId = _ => false;
 
     int objectId;               // m_nObjectId
     uint endTick;               // m_nEndTick
@@ -74,7 +86,7 @@ public sealed class NpcDuelHpBarController : UiController
             Host.RT.Guard("create MovieClip", () => clip = Host.RT.Construct(cls, Array.Empty<object>()));
             if (clip != null)
             {
-                effects = new BuffEffectManager(Host, Model, clip) { TickMs = () => NowMs() };
+                effects = new BuffEffectManager(Host, Model, clip) { TickMs = () => NowMs(), IsUpperTargetId = id => IsUpperTargetId(id) };
                 effects.SetPosA(0x2c4, 0x3c);
                 effects.SetPosB(0x2c4, 0x69);
                 Host.Invoke(Host.Entity, "addChild", clip);
@@ -130,7 +142,8 @@ public sealed class NpcDuelHpBarController : UiController
     /// <summary>
     /// FUN_140e6bc10 (@0x140e6bc10): with a duel npc set, the local player's name, job icon ("_" + sub job), profile and hp,
     /// then the npc's name line (s_npc_duelhpbar_dialog_right_name with the title name and the race, as html), level,
-    /// portrait and hp, and the buff clip emptied for the npc's shown buffs.
+    /// portrait and hp, then the buff clip emptied and filled with the npc's effects whose UI property shows the icon for the
+    /// caster (FUN_1401927c0 with IsUpperTargetId of the caster, uinpcduelhpbardialog.cpp:150-160).
     /// </summary>
     void Refresh()
     {
@@ -152,8 +165,42 @@ public sealed class NpcDuelHpBarController : UiController
             Host.Invoke(Host.Entity, "setRightProfile", npc.Portrait ?? "");
             UpdateNpcHpBar();
             effects?.Clear();
+            if (NpcBuffs(objectId) is { } buffs)
+                foreach (var b in buffs)
+                {
+                    if (b == null || b.LevelData?.ShowIcon(IsUpperTargetId(b.CasterId)) != true) continue;
+                    AddBuffEffect(b);
+                }
         }
     }
+
+    /// <summary>AddBuffEffect (@0x140e6c440): with the movie and the clip, an effect of the duel npc goes into the clip.</summary>
+    public void AddBuffEffect(Skills.AdditionalBuff buff)
+    {
+        if (Host?.Entity == null || effects == null) return;
+        if (buff.OwnerId != objectId) return;
+        effects.AddEffect(buff);
+    }
+
+    /// <summary>UpdateBuffEffect (@0x140e6c540): the same test, then the clip's UpdateEffect.</summary>
+    public void UpdateBuffEffect(Skills.AdditionalBuff buff)
+    {
+        if (Host?.Entity == null || effects == null) return;
+        if (buff.OwnerId != objectId) return;
+        effects.UpdateEffect(buff);
+    }
+
+    /// <summary>RemoveBuffEffect (@0x140e6c640): with the movie and the clip, the key's effect goes, whatever its owner.</summary>
+    public void RemoveBuffEffect(int key)
+    {
+        if (Host?.Entity == null || effects == null) return;
+        effects.RemoveEffect(key);
+    }
+
+    /// <summary>The effect keys in the clip (for checks), empty without one.</summary>
+    public IEnumerable<int> BuffKeys => effects?.Keys ?? Array.Empty<int>();
+    /// <summary>The clip's manager (for checks), null before the load.</summary>
+    public BuffEffectManager Effects => effects;
 
     /// <summary>vfunc_72 (@0x140e6b950), each frame while the movie is loaded: the time, both hp bars and the buff clip.</summary>
     public void Update()

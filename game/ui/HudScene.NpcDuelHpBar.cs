@@ -26,6 +26,8 @@ public partial class HudScene
                 LocalPlayer = DuelLocalPlayer,
                 FindNpc = DuelNpc,
                 OpenRequested = OpenDuelBar,
+                NpcBuffs = id => Net.LiveSession.Instance?.NpcBuffsOf(id),
+                IsUpperTargetId = id => id != 0 && id == Net.LiveSession.Instance?.SelfObjectId,
             };
             duelBar.Unloaded += DuelBarUnloaded;
         }
@@ -33,6 +35,7 @@ public partial class HudScene
         unwatchDuelBar = null;
         if (Net.LiveSession.Instance is { } live)
         {
+            live.DuelBar = duelBar;      // the npcs' buff lists feed its effect clip
             Action<Ms2.Net.Packets.TriggerDuelHpBar> on = bar => duelBar.Apply(bar, UpperHpBarLoaded);
             live.DuelHpBarReceived += on;
             unwatchDuelBar = () => live.DuelHpBarReceived -= on;
@@ -88,5 +91,6 @@ public partial class HudScene
     {
         unwatchDuelBar?.Invoke();
         unwatchDuelBar = null;
+        if (Net.LiveSession.Instance is { } live && live.DuelBar == duelBar) live.DuelBar = null;
     }
 }

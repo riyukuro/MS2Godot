@@ -580,6 +580,8 @@ public sealed partial class RemoteLayer : Node3D
 
     /// <summary>The HUD's target HP bar (UIUpperHpBar, 0x4e3d), null when there is none.</summary>
     public Func<Ms2.Ui.Hud.UpperHpBarController> TargetBarOf;
+    /// <summary>The HUD's npc duel bar (UINpcDuelHPBarDialog, 0x4f62), null when there is none.</summary>
+    public Func<Ms2.Ui.Skills.IDuelBuffPanel> DuelBarOf;
     /// <summary>The HUD's kill counter (UIKillCount, 0x4e51), null when there is none.</summary>
     public Func<Ms2.Ui.Hud.KillCountController> KillCountOf;
     /// <summary>The own PC's level (PC::vfunc_78, m_nLevelDDC, pc.cpp:1641).</summary>

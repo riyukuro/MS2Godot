@@ -87,11 +87,14 @@ public partial class RemoteLayer
         var list = new AdditionalBuffList(levelOf)
         {
             Effects = BuffEffects, ServerTick = BuffTick, Balloon = BalloonOf(n.ObjectId),
-            OwnerIsNpc = true, OwnerIsBoss = npcs.RowOf(n.ObjectId)?.IsBoss == true, UpperBar = TargetBar,
+            OwnerIsNpc = true, OwnerIsBoss = npcs.RowOf(n.ObjectId)?.IsBoss == true, UpperBar = TargetBar, DuelBar = () => DuelBarOf?.Invoke(),
         };
         foreach (var b in n.Buffs) list.Apply(Ms2.Net.Packets.BuffPacket.FromAdd(b) with { FromList = true });
         npcBuffs[n.ObjectId] = list;
     }
+
+    /// <summary>The npc's list's effects (AdditionalCliList::FUN_1409725f0), null when the npc has no list.</summary>
+    public IEnumerable<AdditionalBuff> NpcBuffsOf(int objectId) => npcBuffs.TryGetValue(objectId, out var l) ? l.Buffs : null;
 
     /// <summary>An npc's list gone with the npc: FieldRemoveNpc's object release (PCBase::vfunc_15, pcbase.cpp:873, the list's
     /// ClearAll: the keep effects removed). FieldDeadNpc does not drop it: CNpc::vfunc_125 (the dead state, the corpse box, the
