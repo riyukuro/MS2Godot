@@ -165,6 +165,24 @@ public class ShieldBarTests
         Assert.That(g.H.RT.Errors, Is.Empty);
     }
 
+    /// <summary>A shield added in the frame its clip is made (the first shield of an owner) opens before the movie ticks again:
+    /// the clip's configUI (visible = false, m_shield.visible = false) must not run after the open.</summary>
+    [Test, GameData]
+    public void AShieldAddedInTheFrameItsClipIsMadeShows()
+    {
+        var g = New();
+        var e = g.C.BarOf(g.A, true);
+        e.Set(500, 500);
+        e.SetShown(true);
+        g.C.Process(_ => g.Point);
+        Assert.That(e.Opens, Is.EqualTo(1));
+        Assert.That(Rt.ToBoolean(g.H.Get(e.Clip, "visible")), Is.True, "the clip");
+        Assert.That(Rt.ToBoolean(g.H.Get(Shield(g, e), "visible")), Is.True, "m_shield");
+        g.H.Player.Tick();
+        Assert.That(Rt.ToBoolean(g.H.Get(e.Clip, "visible")), Is.True, "still shown after the next tick");
+        Assert.That(g.H.RT.Errors, Is.Empty);
+    }
+
     [Test, GameData]
     public void ADeadOrFarOwnerHidesTheBar()
     {

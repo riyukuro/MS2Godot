@@ -217,6 +217,10 @@ public sealed class ShieldBarController : UiController
             var clip = Host.Invoke(Host.Entity, "createEntity", (double)a.ObjectId, EntityClass, false);
             if (Ms2.Avm2.Rt.IsNullish(clip)) return null;
             ClipsMade++;
+            // the client's next render event (stage.invalidate -> validateNow, UiHost's open note) runs the new clip's configUI
+            // (visible = false, m_shield.visible = false) before the first vfunc_5 can open it; our player runs it on its next
+            // tick, which can come after an open in this frame and hide the opened bar, so the clip is validated here
+            if (!Ms2.Avm2.Rt.ToBoolean(Host.Get(clip, "initialized"))) Host.Invoke(clip, "validateNow");
             e = new Entity { Owner = this, Actor = a, Clip = clip };
             entities[a.ObjectId] = e;
             SetClipVisible(e, false);                // the Entity ctor's FUN_140f48dc0(0)
