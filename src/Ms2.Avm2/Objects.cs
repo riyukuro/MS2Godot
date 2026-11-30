@@ -6,7 +6,8 @@ public abstract class MethodImpl
     public string Name;
     public abstract object Invoke(object self, object[] args);
     /// <summary><see cref="Invoke"/> with one argument (a setter, a listener). A native member may take it without an
-    /// array; otherwise the callee gets a fresh one, which it may keep.</summary>
+    /// array, an ABC body in a reused one (it copies its arguments on entry); otherwise the callee gets a fresh one,
+    /// which it may keep.</summary>
     public virtual object Invoke1(object self, object arg) => Invoke(self, new[] { arg });
     public override string ToString() => Name;
 }

@@ -301,4 +301,22 @@ public sealed class AbcMethod : MethodImpl
     internal MethodImpl NativeOverride;
     internal bool NativeResolved;
     public override object Invoke(object self, object[] args) => Interp.Run(this, self, args);
+
+    [ThreadStatic] static object[][] ones;
+    [ThreadStatic] static int oneDepth;
+
+    /// <summary>A body (interpreted or translated) copies its arguments into locals on entry, and builds its own arrays
+    /// for <c>arguments</c> and <c>...rest</c>, so it never keeps the array: the one argument goes in a reused array, one
+    /// per call depth. A native body (an override, or a body the movie leaves out) gets a new one, since it may keep it.</summary>
+    public override object Invoke1(object self, object arg)
+    {
+        if (!NativeResolved || NativeOverride != null || Info.Body == null) return Interp.Run(this, self, new[] { arg });
+        var pool = ones ??= new object[8][];
+        int d = oneDepth;
+        if (d == pool.Length) { Array.Resize(ref ones, d * 2); pool = ones; }
+        var a = pool[d] ??= new object[1];
+        a[0] = arg; oneDepth = d + 1;
+        try { return Interp.Run(this, self, a); }
+        finally { a[0] = null; oneDepth = d; }
+    }
 }

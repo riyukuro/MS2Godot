@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
+using Ms2.Swf.Abc;
 using Ms2Godot.Tests;
 using NUnit.Framework;
 
@@ -9,9 +10,9 @@ namespace Ms2.Avm2.Tests;
 
 /// <summary>
 /// The broadcast events (enterFrame, frameConstructed, exitFrame, render) a player sends to each listener object come from a
-/// pool. A frame with native listeners allocates nothing; what the pool must not change: a dispatch inside a handler gets its
-/// own event, a stop does not reach the next object, a clone or a re-dispatch is a new event, and a pooled event holds no
-/// object once its dispatch is over.
+/// pool, and a one-argument call into an ABC body passes its argument in a reused array. A frame with native listeners
+/// allocates nothing; what the pool must not change: a dispatch inside a handler gets its own event, a stop does not reach
+/// the next object, a clone or a re-dispatch is a new event, and a pooled event holds no object once its dispatch is over.
 /// </summary>
 public class FrameEventPoolTests
 {
@@ -174,5 +175,57 @@ public class FrameEventPoolTests
         try { for (int i = 0; i < 3; i++) p.Frame(false); }
         finally { NativeMethod.Observer = null; }
         Assert.That(seen, Is.EqualTo(Enumerable.Repeat("enterFrame False True", 3)));
+    }
+
+    // ---- one argument into an ABC body ----------------------------------------------------------------------------------
+
+    /// <summary>Two methods of one parameter: 0 returns nothing, 1 returns its arguments array.</summary>
+    static (Runtime rt, AbcMethod plain, AbcMethod args) Bodies()
+    {
+        var abc = new AbcFile
+        {
+            Ints = new int[1], Uints = new uint[1], Doubles = new double[1], Strings = new[] { "" },
+            Namespaces = new[] { new Namespace { Name = "*" } }, NsSets = new[] { Array.Empty<int>() },
+            Multinames = new[] { new Multiname { Kind = 0, Name = "*" } },
+            Methods = new[]
+            {
+                new MethodInfo { Index = 0, ParamCount = 1, ParamTypes = new[] { 0 },
+                    Body = new MethodBody { Method = 0, MaxStack = 1, LocalCount = 2, MaxScopeDepth = 1, Code = new byte[] { 0x47 } } },
+                new MethodInfo { Index = 1, ParamCount = 1, ParamTypes = new[] { 0 }, Flags = 1,
+                    Body = new MethodBody { Method = 1, MaxStack = 1, LocalCount = 3, MaxScopeDepth = 1, Code = new byte[] { 0xD2, 0x48 } } },
+            },
+            Instances = Array.Empty<InstanceInfo>(), Classes = Array.Empty<ClassInfo>(), Scripts = Array.Empty<ScriptInfo>(),
+            Hash = "invoke1-pool-test",
+        };
+        var rt = new Runtime();
+        Runtime.Current = rt;
+        var ctx = new AbcContext(rt, abc, "test");
+        return (rt, (AbcMethod)ctx.Method(0, null, null), (AbcMethod)ctx.Method(1, null, null));
+    }
+
+    [Test]
+    public void OneArgumentCallIntoABodyAllocatesNoArray()
+    {
+        var (rt, plain, _) = Bodies();
+        var f = new AsPlainFunction(rt, plain);
+        object arg = "x";
+        var one = new object[] { arg };
+        f.Call1(null, arg); f.Call(null, one);
+        const int n = 1000;
+        long call = Alloc.Least(() => { for (int i = 0; i < n; i++) f.Call(null, one); });
+        long call1 = Alloc.Least(() => { for (int i = 0; i < n; i++) f.Call1(null, arg); });
+        TestContext.WriteLine($"Call with a held array: {call / (double)n:F1} B, Call1: {call1 / (double)n:F1} B per call");
+        Assert.That(call1, Is.LessThanOrEqualTo(call));
+    }
+
+    [Test]
+    public void ArgumentsArrayIsTheBodysOwn()
+    {
+        var (rt, _, args) = Bodies();
+        var f = new AsPlainFunction(rt, args);
+        var a1 = (AsArray)f.Call1(null, "first");
+        var a2 = (AsArray)f.Call1(null, "second");
+        Assert.That((a1.Items[0], a2.Items[0]), Is.EqualTo(("first", "second")));
+        Assert.That(a1.Items.Count, Is.EqualTo(1), "a later call does not reach an array an earlier one made");
     }
 }
