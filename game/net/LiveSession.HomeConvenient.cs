@@ -113,6 +113,16 @@ public partial class LiveSession
         return held;
     }
 
+    /// <summary>The own user add's seed of the last calls (scenestategame.cpp:11152-11153) with the constants' cooltimes
+    /// HomeBankCallCooltime / HomeDoctorCallCooltime (unit_1402ab440_constantsblocks.cpp:1029, :1032, 30000 ms by default).</summary>
+    void SeedHomeCooldowns(long lastBank, long lastDoctor)
+    {
+        var k = Constants();
+        HomeCooldowns.BankCooltimeMs = k?.Int("HomeBankCallCooltime", HomeCooldowns.DefaultCooltimeMs) ?? HomeCooldowns.DefaultCooltimeMs;
+        HomeCooldowns.DoctorCooltimeMs = k?.Int("HomeDoctorCallCooltime", HomeCooldowns.DefaultCooltimeMs) ?? HomeCooldowns.DefaultCooltimeMs;
+        HomeCooldowns.Seed(lastBank, lastDoctor);
+    }
+
     /// <summary>The own pc goes (a field move): the state goes with it and nothing is sent.</summary>
     void DropHomeCall() => homeCall = null;
 
