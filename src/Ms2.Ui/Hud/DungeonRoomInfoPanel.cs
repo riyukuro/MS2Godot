@@ -1,6 +1,7 @@
 using System.Text;
 using Ms2.Avm2;
 using Ms2.Formats.World;
+using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Quest;
@@ -9,49 +10,45 @@ using Ms2.Ui.Items;
 namespace Ms2.Ui.Hud;
 
 /// <summary>
-/// The data the room panel (UIDungeonRoomInfo) asks other client managers for and the port has no source of yet. Each hook is optional:
-/// a hook left null means the line, colour or state it feeds is not shown, never a guessed default (STILL-OPEN in each summary).
+/// The data the room panel (UIDungeonRoomInfo) asks other client managers for. Each hook is optional: a hook left null means the
+/// line, colour or state it feeds is not shown, never a guessed default. The panel's own helpers (the date and day texts, the score
+/// text, the banner loader and the room description) are in the panel, not here.
 /// </summary>
 public sealed class DungeonRoomHooks
 {
-    /// <summary>The string table 0x15 text of a room id (the description in m_dungeonDesc). STILL-OPEN: the file is not mapped in GameTables.</summary>
-    public Func<uint, string> RoomDescription;
     /// <summary>The local player's name (vfunc_77) and character id (the party leader test).</summary>
     public Func<string> LocalName;
     public Func<long> SelfCharacterId;
+    /// <summary>GetLanguage: the field order of the open period dates (FUN_14083bab0); the default language without it.</summary>
+    public Func<int> Language;
     /// <summary>pPlayer.IsVip (RefreshLimits, the VIP line).</summary>
     public Func<bool?> IsVip;
-    /// <summary>FUN_140970020: the local player has the additional effect (RefreshLimits). STILL-OPEN.</summary>
+    /// <summary>AdditionalCliList::FUN_140970020(id, 0, 0, 1) on the local player's buffs (RefreshLimits :747): the player has the
+    /// additional effect.</summary>
     public Func<uint, bool?> AdditionalEffectActive;
-    /// <summary>FUN_1415272b0: the player wears a recommended weapon (RefreshLimits). STILL-OPEN.</summary>
+    /// <summary>MyPC::FUN_1415272b0 (mypc.cpp:1887): the player wears a weapon recommended for the job (RefreshLimits :717).</summary>
     public Func<bool?> RecommendWeaponEquipped;
-    /// <summary>GetEventTimeLimitDungeonRanges(roomId): (hour, minute, hour, minute) ranges the room may be entered. STILL-OPEN.</summary>
-    public Func<uint, IReadOnlyList<(int StartHour, int StartMinute, int EndHour, int EndMinute)>> TimeLimitRanges;
-    /// <summary>GetDungeonOpenPeriod().GetPeriod(tag): the tag's period is open. STILL-OPEN (the blob is unrecovered).</summary>
-    public Func<string, bool?> OpenPeriodOpen;
-    /// <summary>The list text of FormatDayOfWeekList / FormatYearMonthDayHour / GetDayOfWeekName / FormatMonthDayWeekday. STILL-OPEN: the helper bodies.</summary>
-    public Func<byte, string> DayOfWeekList;
-    public Func<long, string> YearMonthDayHour;
-    public Func<int, string> DayOfWeekName;
-    /// <summary>CGameRule.GetDungeonExtraRewardCount(roomId): the extra reward event's count (also <see cref="DungeonRecordBook.ExtraRewardEventCount"/>).</summary>
-    public Func<uint, uint?> ExtraRewardEventCount;
-    /// <summary>GetDungeonEnterState(roomId) of the local player (the clear state 0..18, 11 and up are limits); GetMemberClearCount of a party member. STILL-OPEN.</summary>
+    /// <summary>CGameRule::GetEventTimeLimitDungeonRanges(roomId) (RefreshLimits :727): the (start, end) seconds of the day the room may be
+    /// entered, in event order (<see cref="DungeonRoomEventValues.TimeLimitRanges"/>).</summary>
+    public Func<uint, IReadOnlyList<(int StartSeconds, int EndSeconds)>> TimeLimitRanges;
+    /// <summary>CGameEventValueDungeonOpenPeriod::GetPeriod(tag) (RefreshLimits :761): the tag's (begin, end) CMsTime, null when no
+    /// event holds it (<see cref="DungeonRoomEventValues.OpenPeriod"/>).</summary>
+    public Func<string, (long Begin, long End)?> OpenPeriod;
+    /// <summary>GetDungeonEnterState(roomId) of the local player (the clear state 0..18, 11 and up are limits); GetMemberClearCount of a party member.</summary>
     public Func<uint, int?> ClearState;
     public Func<long, uint, int?> MemberClearState;
-    /// <summary>FUN_140d9f5d0(3) on the player's character, and FUN_140930b40 (the enter block). STILL-OPEN.</summary>
+    /// <summary>FUN_140d9f5d0(3) on the player's character (the solo enter of a party-only room), and FUN_140930b40 (the enter block of
+    /// the current field).</summary>
     public Func<bool?> SoloAllowed;
     public Func<bool> EnterBlocked;
-    /// <summary>The achievement of limitAchieveID: completed, and its name (AchieveTexts.Name).</summary>
+    /// <summary>The achievement of limitAchieveID: CAchieveManager::IsCompleted, and its name (AchieveTexts.Name).</summary>
     public Func<int, bool?> AchieveCompleted;
     public Func<int, string> AchieveName;
     /// <summary>DungeonMissionDataTable.GetMission(id): the mission's name and top score (GameTables.DungeonMissionInfo).</summary>
     public Func<uint, (string Name, int MaxScore)?> Mission;
-    /// <summary>FUN_140719b50: the score text. STILL-OPEN: the formatter is unidentified.</summary>
-    public Func<int, string> ScoreText;
-    /// <summary>The helper bonus of the helper event (CGameEventValueManager, > 0 shows m_dungeonHelpEvent). STILL-OPEN.</summary>
+    /// <summary>CGameEventValueDungeonHelperBonus::GetBonus (RefreshFindHelper :841, > 0 shows m_dungeonHelpEvent;
+    /// <see cref="DungeonRoomEventValues.HelperBonus"/>).</summary>
     public Func<int> HelperBonus;
-    /// <summary>The banner loader (ASLoader on m_dungeonBanner): loads the image of room.dungeonBanner. STILL-OPEN: the image loader.</summary>
-    public Action<object, string> LoadBanner;
     /// <summary>The achievement dialog (UI 0x4e73, FUN_1418aa9b0(id)) and the VIP dialog (0x4f1b).</summary>
     public Action<int> OpenAchievement;
     public Action OpenVip;
@@ -62,7 +59,7 @@ public sealed class DungeonRoomHooks
 /// the selected room: banner, title, description, enter buttons, party status, limits, rewards and the rank panels. Its Refresh runs in
 /// the client's order. STILL-OPEN: RefreshRewardPreview's event boxes (CGameRule::FUN_14047b300), its dev key fallback, the reward items of a
 /// round group (RewardContentsTable needs RewardContentItemTable and a random roll; <see cref="RefreshRewardPreview"/>) and the transfer
-/// count; every <see cref="DungeonRoomHooks"/> member left null; the party member frame labels ("green", "blue", "red") and the sub panels'
+/// count; the party member frame labels ("green", "blue", "red") and the sub panels'
 /// children of tabs 3 and 4 are read from the movie by their names and checked live.
 /// </summary>
 public sealed class DungeonRoomInfoPanel
@@ -85,6 +82,8 @@ public sealed class DungeonRoomInfoPanel
     readonly object title, desc, limitText, requireCondition, cooldownIcon, favorite, enterStatus, reset, rewardText1, rewardText2,
         addExtra, rewardIcon1, rewardIcon2, enterSolo, enterParty, partySearch, clearCount, changeExpert, findHelperStatus, helpCoinInfo,
         findHelper, findMember, helpEvent, searching, partyMembersClip, banner;
+    /// <summary>m_spBannerLoader: the ASLoader the ctor adds to m_dungeonBanner (:600-601); null without the banner or the Loader class.</summary>
+    readonly object bannerLoader;
     readonly RankPanel rank;
     readonly SeasonRankReward season;
     readonly LimitTextGroup limits;
@@ -179,11 +178,20 @@ public sealed class DungeonRoomInfoPanel
         Click(requireCondition, OnRequireCondition);
         Click(reset, OnReset);
         Click(favorite, OnFavoriteMark);
+        if (banner != null && Host.RT.GetClass("flash.display.Loader") is { } loaderClass)
+        {
+            object loader = null;
+            Host.RT.Guard("create the dungeon banner loader", () => loader = Host.RT.Construct(loaderClass, Array.Empty<object>()));
+            if (loader != null) Host.Invoke(banner, "addChild", loader);
+            bannerLoader = loader;
+        }
     }
 
     internal UiHost UiHost => Host;
     internal string Text(string key) => Common(key);
     internal DungeonRoomDialogController Owner => owner;
+    /// <summary>m_spLimitTextGroup: the labels under the limit text.</summary>
+    internal LimitTextGroup Limits => limits;
 
     void Click(object target, Action handler)
     {
@@ -218,7 +226,7 @@ public sealed class DungeonRoomInfoPanel
     public void SetRoom(DungeonRoomData room) => Room = room;
 
     /// <summary>
-    /// Refresh (@0x1412adb40, :627): the banner, the title, the description (string table 0x15), the cooldown icon, the favourite mark, then
+    /// Refresh (@0x1412adb40, :627): the banner (:629, <see cref="LoadBanner"/>), the title, the description (string table 0x15), the cooldown icon, the favourite mark, then
     /// the sub tabs, limits, helper, enter buttons, rewards, reward preview, mission rank, reset button, helper layout, the season
     /// reward panel and the sub panel layout.
     /// </summary>
@@ -226,12 +234,12 @@ public sealed class DungeonRoomInfoPanel
     {
         if (Room == null || Host?.Entity == null) return;
         var room = Room;
-        if (banner != null) Hooks.LoadBanner?.Invoke(banner, room.DungeonBanner);
+        LoadBanner(room.DungeonBanner);
         SetText(title, owner.GetRoomListText(room, false));
         if (desc != null)
         {
             // :631: m_dungeonDesc->SetTextHTMLW(CStringTable::FUN_141811980(0x15, room id)), then the height from the text
-            SetHtml(desc, Hooks.RoomDescription?.Invoke(room.Id) ?? Model.Tables.StringTableText(0x15, room.Id));
+            SetHtml(desc, Model.Tables.StringTableText(0x15, room.Id));
             Host.Set(desc, "height", Num(Field(desc), "textHeight") + 0x14);
         }
         Show(cooldownIcon, IsCooldown());
@@ -247,6 +255,18 @@ public sealed class DungeonRoomInfoPanel
         RefreshHelper();
         season.Refresh(room);
         LayoutSubPanels();
+    }
+
+    /// <summary>FUN_140d011c0 (@0x140d011c0, gfxutilwrappers.cpp:515) on the banner loader: unloadAndStop(true), then a load of
+    /// GetIconUrl(name) ("img://icon:" + name, asurlrequest.cpp:37).</summary>
+    void LoadBanner(string name)
+    {
+        if (bannerLoader == null) return;
+        Host.Invoke(bannerLoader, "unloadAndStop", true);
+        if (Host.RT.GetClass("flash.net.URLRequest") is not { } req) return;
+        object r = null;
+        Host.RT.Guard("create the dungeon banner url", () => r = Host.RT.Construct(req, new object[] { "img://icon:" + (name ?? "") }));
+        if (r != null) Host.Invoke(bannerLoader, "load", r);
     }
 
     /// <summary>IsCooldown (:1798): the room limits entering (LimitType 2) and the record of its reward room cannot enter.</summary>
@@ -269,8 +289,8 @@ public sealed class DungeonRoomInfoPanel
     /// <summary>
     /// RefreshLimits (@0x1412ae2b0, :678): the HTML lines of the room's limits, a line coloured white when the player meets it and red
     /// when not, into m_limitText; the additional effects as labels of the LimitTextGroup below it; the open period lines; then
-    /// m_requireCondition below them (the achievement, else VIP). STILL-OPEN: the lines whose hook is null (day of week list, time
-    /// ranges, open period, the weapon, effect and VIP checks) are left out.
+    /// m_requireCondition below them (the achievement, else VIP). A line whose hook is null (the weapon, time ranges, effect, open period,
+    /// achievement and VIP checks) is left out.
     /// </summary>
     void RefreshLimits()
     {
@@ -282,8 +302,8 @@ public sealed class DungeonRoomInfoPanel
         const int Met = 0xffffff, NotMet = 0xff0000;
         if (room.LimitPlayerLevel > 0) Line(F("s_dungeonRoom_limit_Level", (int) room.LimitPlayerLevel), me.Value.Level >= room.LimitPlayerLevel ? Met : NotMet);
         if (room.GearScore > 0) Line(F("s_dungeonRoom_limit_GearScore", (int) room.GearScore), me.Value.GearScore >= room.GearScore ? Met : NotMet);
-        if (room.LimitDayOfWeeks != 0 && Hooks.DayOfWeekList?.Invoke(room.LimitDayOfWeeks) is { } days)
-            Line(F("s_dungeonRoom_limit_DayOfWeeks", days));
+        if (room.LimitDayOfWeeks != 0)
+            Line(F("s_dungeonRoom_limit_DayOfWeeks", DayOfWeekList(room.LimitDayOfWeeks)));
         if (room.MinUserCount > 0)
         {
             int members = Party != null && Party.IsInParty ? Party.Members.Count : 1;
@@ -299,7 +319,9 @@ public sealed class DungeonRoomInfoPanel
             else
             {
                 var rt = new StringBuilder();
-                foreach (var r in ranges) rt.Append($"{r.StartHour:00}:{r.StartMinute:00}~{r.EndHour:00}:{r.EndMinute:00} ");
+                // :733-737: "{0:02d}:{1:02d}~{2:02d}:{3:02d} " of each range's Unk_DayTime hour (s / 3600) and minute (s % 3600 / 60, timeutil.cpp:251-253)
+                foreach (var r in ranges)
+                    rt.Append($"{r.StartSeconds / 3600:00}:{r.StartSeconds % 3600 / 60:00}~{r.EndSeconds / 3600:00}:{r.EndSeconds % 3600 / 60:00} ");
                 Line(F("s_dungeonRoom_limit_time", rt.ToString()));
             }
         }
@@ -311,14 +333,22 @@ public sealed class DungeonRoomInfoPanel
         limits.SetPosition(Num(limitText, "x"), nY);
         foreach (var id in room.LimitAdditionalEffects)
         {
+            // :747-749: the name is FUN_141812290(id, 1, "name") (the level 1 additional description), the tooltip string table 0x4c;
+            // the text is coloured once here and again by AddText
             if (Hooks.AdditionalEffectActive?.Invoke(id) is not { } active) continue;
-            string name = Model.Tables.StringTableText(0x4c, id) ?? "";
-            limits.AddText(F("s_dungeonRoom_limit_additionalEffect", name), active ? Met : NotMet, name);
+            int color = active ? Met : NotMet;
+            string name = Model.Tables.AdditionalDescription(id, 1, "name") ?? "";
+            limits.AddText(Colored(F("s_dungeonRoom_limit_additionalEffect", name), color), color, Model.Tables.StringTableText(0x4c, id) ?? "");
         }
-        if (room.OpenPeriodDateLocal != 0 && Now < room.OpenPeriodDateLocal && Hooks.YearMonthDayHour?.Invoke(room.OpenPeriodDateLocal) is { } when)
-            limits.AddText(F("s_dungeonRoom_limit_open_period_upcoming", when), NotMet, "");
-        else if (!string.IsNullOrEmpty(room.OpenPeriodTag) && Hooks.OpenPeriodOpen?.Invoke(room.OpenPeriodTag) is { } open)
-            limits.AddText(F(open ? "s_dungeonRoom_limit_open_period" : "s_dungeonRoom_limit_open_period_closed"), open ? Met : NotMet, "");
+        if (room.OpenPeriodDateLocal != 0 && Now < room.OpenPeriodDateLocal)
+            limits.AddText(F("s_dungeonRoom_limit_open_period_upcoming", YearMonthDayHour(room.OpenPeriodDateLocal)), NotMet, "");
+        else if (!string.IsNullOrEmpty(room.OpenPeriodTag) && Hooks.OpenPeriod != null)
+        {
+            // :761-768: GetPeriod found → the begin and end dates (FUN_14083bab0 with "/") in white, else the closed text in red
+            if (Hooks.OpenPeriod(room.OpenPeriodTag) is { } period)
+                limits.AddText(F("s_dungeonRoom_limit_open_period", DateText(period.Begin), DateText(period.End)), Met, "");
+            else limits.AddText(Common("s_dungeonRoom_limit_open_period_closed"), NotMet, "");
+        }
         nY = limits.Bottom;
         if (requireCondition == null) return;
         Show(requireCondition, false);
@@ -343,6 +373,34 @@ public sealed class DungeonRoomInfoPanel
         }
     }
 
+    /// <summary>FormatDayOfWeekList (@0x140b8f550, clientdatetimehelpers.cpp:195): the names of the set days 1..7 joined with ", ".</summary>
+    internal string DayOfWeekList(byte days)
+    {
+        if (days == 0) return "";
+        var sb = new StringBuilder();
+        for (int i = 1; i < 8; i++)
+        {
+            if ((days & (1 << i)) == 0) continue;
+            if (sb.Length != 0) sb.Append(", ");
+            sb.Append(DayOfWeekName(i));
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>GetDayOfWeekName (@0x140b8f230, clientdatetimehelpers.cpp:169): common strings 0x55c..0x562 for days 1 (Sunday) .. 7, else "".</summary>
+    internal string DayOfWeekName(int day) => day is >= 1 and <= 7 ? Model.Tables.Common(0x55c + day - 1) ?? "" : "";
+
+    /// <summary>FormatYearMonthDayHour (@0x140b8e850, clientdatetimehelpers.cpp:61): s_common_year_month_day_hour of the local time.</summary>
+    internal string YearMonthDayHour(long time)
+    {
+        var t = MsTime.LocalTm(time);
+        return ClientFormat.Format(Model.Tables.Common("s_common_year_month_day_hour") ?? "", t.Year, t.Month, t.Day, t.Hour);
+    }
+
+    /// <summary>FUN_14083bab0 (@0x14083bab0) with "/": <see cref="HomeSaveSlotDialogController.DateText"/> of the local time.</summary>
+    internal string DateText(long time) =>
+        HomeSaveSlotDialogController.DateText(MsTime.LocalTm(time), Hooks.Language?.Invoke() ?? NumberText.DefaultLanguage, "/");
+
     void SetColor(object clip, int color) { if (Field(clip) is { } f) Host.Set(f, "textColor", color); }
     void Frame(object clip, string frame) { if (clip != null) Host.Invoke(clip, "gotoAndStop", frame); }
 
@@ -351,7 +409,7 @@ public sealed class DungeonRoomInfoPanel
     /// <summary>
     /// RefreshFindHelper (@0x1412b0110, :799): hides the helper widgets, shows the clear count of a single-round room, then, with
     /// feature 0x93: the find helper button and status for a beginner, the change-to-expert button, the helper coin info, and the find
-    /// member button of the helper room (1004). STILL-OPEN: the helper bonus (m_dungeonHelpEvent) needs <see cref="DungeonRoomHooks.HelperBonus"/>.
+    /// member button of the helper room (1004); m_dungeonHelpEvent shows while <see cref="DungeonRoomHooks.HelperBonus"/> is above 0 (:841).
     /// </summary>
     void RefreshFindHelper()
     {
@@ -555,7 +613,7 @@ public sealed class DungeonRoomInfoPanel
         var room = owner.Table.GetRoom(roomId);
         if (room == null) return "";
         if (room.CooldownType == 2) return Block(0x9b1);
-        if (room.CooldownType == 1 && Hooks.DayOfWeekName?.Invoke(room.CooldownValue) is { } day) return Block(0x9b2, day);
+        if (room.CooldownType == 1) return Block(0x9b2, DayOfWeekName(room.CooldownValue));
         return "";
     }
 
@@ -935,8 +993,8 @@ public sealed class DungeonRoomInfoPanel
             if (summary == null) p.Host.RT.NoteMissing("dungeon room panel: m_summaryScore (43)");
         }
 
-        /// <summary>Refresh (@0x1412a78a0): feature 0x71; the mission labels, then the room's best score and rank, then the season score.
-        /// STILL-OPEN: FUN_140719b50's score text and the season score text.</summary>
+        /// <summary>Refresh (@0x1412a78a0, uidungeonroomdialog.cpp:316-357): feature 0x71; the mission labels, then the room's best score and
+        /// rank, then the season score (GetRoomScore68 as a short, :353-355).</summary>
         public void Refresh(DungeonRoomData room)
         {
             if (panel == null || !p.FeatureOn(0x71)) return;
@@ -967,9 +1025,14 @@ public sealed class DungeonRoomInfoPanel
             {
                 int r = p.Owner.Table.GetRank(room, best);
                 p.Frame(icon, DungeonRewardDialogController.RankName(r));   // GetRankName (@0x14031c9d0, dungeonroom.cpp:272)
-                if (p.Hooks.ScoreText?.Invoke(best) is { } t) p.SetText(Host.Child("highScore", summary), t);
+                p.SetText(Host.Child("highScore", summary), ScoreText(best));
             }
+            short seasonScore = (short)p.Records.GetRoomScore68(room.Id);
+            if (seasonScore >= 0) p.SetText(Host.Child("seasonScore", summary), ScoreText(seasonScore));
         }
+
+        /// <summary>FUN_140719b50 (@0x140719b50, stringconversionhelpers.cpp:204): "{0}" of the short.</summary>
+        internal static string ScoreText(short v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         UiHost Host => p.Host;
 
@@ -1079,6 +1142,8 @@ public sealed class LimitTextGroup
     /// <summary>GetBottom: the running y.</summary>
     public double Bottom => y;
     public int Count => labels.Count;
+    /// <summary>The labels in AddText order.</summary>
+    internal IReadOnlyList<object> Labels => labels;
 
     /// <summary>Clear: the labels leave the panel.</summary>
     public void Clear()

@@ -216,6 +216,132 @@ public class DungeonRoomPanelTests
         Assert.That(Visible(e, Child(e, "m_requireCondition", Sub(e, "m_subPanel1"))), Is.False);
     }
 
+    // a copy of a table room with some fields changed, for a limit no room of the data set carries (the panel reads only the room it is given)
+    static DungeonRoomData With(DungeonRoomData r, Action<DungeonRoomData> set)
+    {
+        var c = (DungeonRoomData) typeof(object).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(r, null);
+        set(c);
+        return c;
+    }
+
+    static string LimitText(Env e) => Text(e, Child(e, "m_limitText", Sub(e, "m_subPanel1")));
+    // a UIDungeonRoomLimitLabel forwards htmlText to its textField, so the shown text is the field's
+    static List<(string Text, string Colors)> LimitLabels(Env e) => e.Panel.Limits.Labels
+        .Select(l => e.Host.Child("textField", l) ?? l)
+        .Select(f => (Rt.ToString(e.Host.Get(f, "text")), Colors(Rt.ToString(e.Host.Get(f, "htmlText"))))).ToList();
+
+    [Test]
+    public void TimeLimitRangesAreTheHoursAndMinutesOfTheirDaySeconds()
+    {
+        // RefreshLimits (uidungeonroomdialog.cpp:727-737): each range is "{0:02d}:{1:02d}~{2:02d}:{3:02d} " of Unk_DayTime's hour
+        // (s / 3600) and minute (s % 3600 / 60, timeutil.cpp:251-253); no range at all is the cannot-enter line in red
+        var room = With(Any(), r => r.IsLimitTime = true);
+        var e = Make(room, before: x => x.C.Hooks.TimeLimitRanges = _ => new[] { (9 * 3600 + 5 * 60 + 59, 21 * 3600 + 30 * 60), (0, 86399) });
+        Assert.That(LimitText(e), Does.Contain(e.Panel.F("s_dungeonRoom_limit_time", "09:05~21:30 00:00~23:59 ")));
+        var none = Make(room, before: x => x.C.Hooks.TimeLimitRanges = _ => Array.Empty<(int, int)>());
+        Assert.That(LimitText(none), Does.Contain(none.Panel.F("s_dungeonRoom_limit_cannot_enter")));
+        Assert.That(Colors(Html(none, Child(none, "m_limitText", Sub(none, "m_subPanel1")))), Does.Contain("ff0000"));
+    }
+
+    [Test]
+    public void TheDayOfWeekLineListsTheSetDaysByTheirCommonNames()
+    {
+        // FormatDayOfWeekList (clientdatetimehelpers.cpp:195): days 1..7 of the set bits, GetDayOfWeekName (:169) common 0x55c..0x562
+        var t = Tables();
+        var room = Room(r => r.GroupType > 0 && r.LimitDayOfWeeks != 0, "a day of week limit");
+        var e = Make(room);
+        Assert.That(e.Panel.DayOfWeekList(0b1000_0011), Is.EqualTo(t.Common(0x55c) + ", " + t.Common(0x562)));
+        Assert.That(e.Panel.DayOfWeekList(0), Is.Empty);
+        Assert.That(e.Panel.DayOfWeekName(0), Is.Empty);
+        Assert.That(e.Panel.DayOfWeekName(8), Is.Empty);
+        var names = Enumerable.Range(1, 7).Where(i => (room.LimitDayOfWeeks & (1 << i)) != 0).Select(i => t.Common(0x55c + i - 1));
+        Assert.That(LimitText(e), Does.Contain(e.Panel.F("s_dungeonRoom_limit_DayOfWeeks", string.Join(", ", names))));
+    }
+
+    [Test]
+    public void ADayOfWeekCooldownTooltipNamesItsDay()
+    {
+        // GetRewardCooldownTooltip (@0x140e15130): cooldown type 1 is common 0x9b2 of GetDayOfWeekName(cooldownValue)
+        var t = Tables();
+        var room = Room(r => r.GroupType > 0 && r.CooldownType == 1 && r.CooldownValue is >= 1 and <= 7, "a day of week cooldown");
+        var e = Make(room);
+        Assert.That(e.Panel.RewardCooldownTooltip(room.Id), Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common(0x9b2), t.Common(0x55c + room.CooldownValue - 1))));
+    }
+
+    [Test]
+    public void AnOpenPeriodTagShowsItsDatesInWhiteOrTheClosedTextInRed()
+    {
+        // RefreshLimits (:757-768): GetPeriod found -> s_dungeonRoom_limit_open_period of the two dates (FUN_14083bab0 with "/") in
+        // white; not found -> the closed text in red
+        var room = With(Any(), r => { r.OpenPeriodTag = "test_period"; r.OpenPeriodDateLocal = 0; });
+        long begin = 1_800_000_000, end = 1_800_600_000;
+        var open = Make(room, before: x => x.C.Hooks.OpenPeriod = tag => tag == room.OpenPeriodTag ? (begin, end) : null);
+        var last = LimitLabels(open).Last();
+        Assert.That(last.Text, Is.EqualTo(open.Panel.F("s_dungeonRoom_limit_open_period", open.Panel.DateText(begin), open.Panel.DateText(end))));
+        Assert.That(last.Colors, Does.Contain("ffffff").And.Not.Contain("ff0000"));
+        var closed = Make(room, before: x => x.C.Hooks.OpenPeriod = _ => null);
+        last = LimitLabels(closed).Last();
+        Assert.That(last.Text, Is.EqualTo(closed.Panel.Text("s_dungeonRoom_limit_open_period_closed")));
+        Assert.That(last.Colors, Does.Contain("ff0000"));
+    }
+
+    [Test]
+    public void AnUpcomingOpenDateShowsTheYearMonthDayHourTextInRed()
+    {
+        // RefreshLimits (:752-756): now before openPeriodDate -> s_dungeonRoom_limit_open_period_upcoming of FormatYearMonthDayHour
+        var room = With(Any(), r => { r.OpenPeriodDateLocal = 1_800_000_000; r.OpenPeriodTag = ""; });
+        var e = Make(room);
+        var t = Ms2.Net.MsTime.LocalTm(room.OpenPeriodDateLocal);
+        string when = Ms2.Quest.ClientFormat.Format(Tables().Common("s_common_year_month_day_hour"), t.Year, t.Month, t.Day, t.Hour);
+        Assert.That(e.Panel.YearMonthDayHour(room.OpenPeriodDateLocal), Is.EqualTo(when));
+        var last = LimitLabels(e).Last();
+        Assert.That(last.Text, Is.EqualTo(e.Panel.F("s_dungeonRoom_limit_open_period_upcoming", when)));
+        Assert.That(last.Colors, Does.Contain("ff0000"));
+    }
+
+    [Test]
+    public void AnAdditionalEffectLineIsTheLevelOneNameWithTheStringTableTooltip()
+    {
+        // RefreshLimits (:745-751): the colour is whether the player has the effect, the name FUN_141812290(id, 1, "name") and the
+        // tooltip CStringTable 0x4c of the id
+        var t = Tables();
+        var room = Room(r => r.GroupType > 0 && r.LimitAdditionalEffects.Count > 0
+            && !string.IsNullOrEmpty(t.AdditionalDescription(r.LimitAdditionalEffects[0], 1, "name")), "an additional effect limit");
+        uint id = room.LimitAdditionalEffects[0];
+        var has = Make(room, before: x => x.C.Hooks.AdditionalEffectActive = _ => true);
+        var first = LimitLabels(has)[0];
+        Assert.That(first.Text, Is.EqualTo(has.Panel.F("s_dungeonRoom_limit_additionalEffect", t.AdditionalDescription(id, 1, "name"))));
+        Assert.That(first.Colors, Does.Contain("ffffff").And.Not.Contain("ff0000"));
+        string tip = t.StringTableText(0x4c, id);
+        Assert.That(has.Panel.Limits.TooltipText("m_limitLabel0"), Is.EqualTo(string.IsNullOrEmpty(tip) ? null : tip));
+        var lacks = Make(room, before: x => x.C.Hooks.AdditionalEffectActive = _ => false);
+        Assert.That(LimitLabels(lacks)[0].Colors, Does.Contain("ff0000"));
+    }
+
+    [Test]
+    public void TheBannerLoaderLoadsTheRoomsBannerIconUrl()
+    {
+        // ctor (:600-601): an ASLoader on m_dungeonBanner; Refresh (:629): FUN_140d011c0 loads GetIconUrl(dungeonBanner)
+        var room = Room(r => r.GroupType > 0 && r.DungeonBanner != "", "a banner");
+        var e = Make(room);
+        var urls = new List<string>();
+        e.P.LoadUrl = (l, u) => { if (l.Parent == e.Host.Child("m_dungeonBanner", e.Host.Child("m_dungeonInfo"))) urls.Add(u); };
+        e.C.Refresh();
+        for (int i = 0; i < 3; i++) e.P.Tick();
+        Assert.That(urls, Does.Contain("img://icon:" + room.DungeonBanner));
+    }
+
+    [Test]
+    public void TheSeasonScoreIsTheRecordsTimedScoreWhileItHolds()
+    {
+        // RankPanel Refresh (:353-355): GetRoomScore68 as a short, FUN_140719b50 ("{0}") into seasonScore when it is not negative
+        var room = Room(r => r.GroupType > 0 && r.HasMissions, "missions");
+        long timed = 123 | (2_000_000L << 16);   // m_68: the score in the low 16 bits, its expiry above with m_70 as the top 16 (DungeonRecordBook.Raw68 / Expire68)
+        var e = Make(room, before: x => { x.Model.Features.Add(0x71); AddRecord(x, Rec(room.Id) with { Cooldown = timed, CurrentRecord = 0 }); });
+        var summary = e.Host.Child("m_summaryScore", Sub(e, "m_subPanel3"));
+        Assert.That(Text(e, e.Host.Child("seasonScore", summary)), Is.EqualTo("123"));
+    }
+
     // ---- party status ----
 
     [Test]
