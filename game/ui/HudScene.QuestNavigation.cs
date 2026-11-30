@@ -229,15 +229,25 @@ public partial class HudScene
     }
 
     /// <summary>For the live run: the own pc put <paramref name="right"/> to the right of and <paramref name="ahead"/> beyond the
-    /// quest navigator's target as the camera sees it (Godot axes: forward (-sin yaw, -cos yaw), right (cos yaw, -sin yaw)), at
-    /// the target's height; false while the navigator has no target.</summary>
-    internal bool StandAtQuestTargetScripted(float right, float ahead)
+    /// target the navigator traces for <paramref name="questId"/> as the camera sees it (Godot axes: forward (-sin yaw, -cos yaw),
+    /// right (cos yaw, -sin yaw)), at the target's height; false while that quest has no target. Quest 0 takes the first
+    /// started quest of the log that has one.</summary>
+    internal bool StandAtQuestTargetScripted(int questId, float right, float ahead)
     {
-        if (questNavigator?.Result is not { Kind: not Ms2.Quest.TraceKind.None } r) return false;
+        if (questNavigator == null) return false;
+        TraceResult r = null;
+        foreach (var q in QuestLogSource()?.State.Records ?? Array.Empty<QuestRecord>())
+        {
+            if (questId != 0 ? q.Id != questId : !q.IsActive) continue;
+            var tr = new TraceResult { QuestId = q.Id };
+            if (questNavigator.TraceQuestTarget(tr) == 0 && tr.Kind != TraceKind.None) { r = tr; break; }
+        }
+        if (r == null) return false;
+        GD.Print($"live: standat quest {r.QuestId} target {r.Kind} at ({r.X:F0}, {r.Y:F0}, {r.Z:F0}) yaw {r.BeamYawDeg:F0} {r.DistanceText}");
         if (player == null) player = FindPlayer(this);
         if (player == null) return false;
         float s = Mathf.Sin(player.CameraYaw), c = Mathf.Cos(player.CameraYaw);
-        var t = FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(r.X, r.Y, r.Z + 20));
+        var t = FieldBuilder.ToGodotPoint(new Vec3(r.X, r.Y, r.Z + 20));
         player.GlobalPosition = t + new Vector3(right * c - ahead * s, 0, -right * s - ahead * c);
         player.Velocity = Vector3.Zero;
         return true;

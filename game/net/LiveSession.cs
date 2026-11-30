@@ -4449,12 +4449,15 @@ public partial class LiveSession : Node
                 }
                 else if (line.StartsWith("@standat:") && tree.CurrentScene is Ui.HudScene standHud)
                 {
-                    // "@standat:<right>:<ahead>": the own pc put that far to the right of and beyond the quest navigator's target as the camera sees it (GitHub issue #57)
+                    // "@standat:<quest>:<right>:<ahead>": the own pc put that far to the right of and beyond the target the quest navigator
+                    // traces for the quest, as the camera sees it (GitHub issue #57)
                     var o = line[9..].Split(':');
-                    bool placed = standHud.StandAtQuestTargetScripted(float.Parse(o[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(o[1], System.Globalization.CultureInfo.InvariantCulture));
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    bool placed = standHud.StandAtQuestTargetScripted(int.Parse(o[0], inv), float.Parse(o[1], inv), float.Parse(o[2], inv));
                     GD.Print($"live: standat {n}: {(placed ? "placed" : "no navigator target")}");
                     await Frames(90);
                 }
+                else if (line == "@escape" && tree.CurrentScene is Ui.HudScene escHud) { escHud.Escape(); await Frames(30); }   // "@escape": Esc, which closes the top dialog
                 else if (line == "@boxclose")
                 {
                     // "@boxclose": the shown message box taken off without an answer
