@@ -11,6 +11,23 @@ public class TombstoneTests
     static Tombstone Make() => new(Prefix + "Regen_A", Prefix + "Damg_A", Prefix + "Idle_A", "Dead_A", n => n - 1);
 
     [Test]
+    public void BarIsHiddenForAHostilePcAndInTheOtherCasesOfVfunc8()
+    {
+        // uihpbar.cpp:484: shown only for a dead PC that is no PvP opponent, with a tomb, the revival open and the camera near
+        bool Hidden(bool dead = true, bool hostile = false, bool blocked = false, bool tomb = true, bool keep = true, bool anchor = true,
+            float far = 100, float max = 400) => Tombstone.BarHidden(dead, hostile, blocked, tomb, keep, anchor, far, max);
+        Assert.That(Hidden(), Is.False);
+        Assert.That(Hidden(hostile: true), Is.True);
+        Assert.That(Hidden(dead: false), Is.True);
+        Assert.That(Hidden(blocked: true), Is.True);
+        Assert.That(Hidden(tomb: false), Is.True);
+        Assert.That(Hidden(keep: false), Is.True);
+        Assert.That(Hidden(anchor: false), Is.True);
+        Assert.That(Hidden(far: 400), Is.False);
+        Assert.That(Hidden(far: 400.5f), Is.True);
+    }
+
+    [Test]
     public void SetupKeepsIdleWithoutTimer()
     {
         var t = Make();

@@ -14,12 +14,12 @@ namespace Ms2Godot.Ui;
 /// <item>A hit (FUN_141992ea0 from the Tombstone packet): "hit{stage}" for a stage below 5 (<see cref="Ms2.Ui.Hud.Tombstone.GaugeStage"/>).
 /// The break hides it (FUN_14165d550: vfunc_3, the keep-alive off).</item>
 /// <item>Hidden (vfunc_8, uihpbar.cpp:484) when the PC is not dead, the revival is blocked, there is no tomb, the
-/// keep-alive is off, or the camera eye is farther than HpBarDistance from the PC (m_54).</item>
+/// keep-alive is off, the local player's PC::vfunc_122 finds the PC hostile (<see cref="Hostile"/>), or the camera eye is farther than
+/// HpBarDistance from the PC (m_54) (<see cref="Ms2.Ui.Hud.Tombstone.BarHidden"/>).</item>
 /// <item>Place (vfunc_10, vfunc_6): the tomb's x and y with the PC's Eff_UI anchor's height,
 /// moved down by OffsetPcHpbar and FUN_1412762d0's camera shift, 35 up, in stage units at the movie scale.</item>
 /// </list>
-/// STILL-OPEN: m_50 (vfunc_8's early show) is not known and taken as 0; PC::vfunc_122's PvP relation is not ported (no
-/// PvP state: 0); the end0-end4 labels are not played by any decompiled caller.
+/// STILL-OPEN: m_50 (vfunc_8's early show) is not known and taken as 0; the end0-end4 labels are not played by any decompiled caller.
 /// </summary>
 public sealed partial class TombGaugeBar : CanvasLayer, IMovieLayer
 {
@@ -38,6 +38,9 @@ public sealed partial class TombGaugeBar : CanvasLayer, IMovieLayer
     /// <summary>The own tomb (null without one), whether the own PC is dead, whether the revival is blocked (PC::IsRevivalBlocked).</summary>
     public Func<PlayerTombstone> Tomb = () => null;
     public Func<bool> Dead = () => false, RevivalBlocked = () => false;
+    /// <summary>The local player's PC::vfunc_122 on this PC (pc.cpp:3112): another player's PvP relation hides the bar
+    /// (uihpbar.cpp:493). The own bar never is: no one is hostile to oneself.</summary>
+    public Func<bool> Hostile = () => false;
 
     /// <summary><paramref name="anchor"/>: the PC's Eff_UI point (null while it has none).</summary>
     public TombGaugeBar(UiAssets ui, ClientConstants constants, Func<Vector3?> anchor, Vector2 window)
@@ -106,12 +109,14 @@ public sealed partial class TombGaugeBar : CanvasLayer, IMovieLayer
 
     bool Hidden(Vector3? a)
     {
-        if (!Dead()) return true;
-        if (RevivalBlocked() || tomb == null || !IsInstanceValid(tomb)) return true;
-        if (!keepAlive) return true;
-        if (a == null) return true;
-        var eye = field?.CameraEye ?? camera.GlobalPosition;
-        return eye.DistanceTo(tomb.GlobalPosition) > distance;      // FUN_140f48e20 > m_54 (the tomb stands at the PC)
+        bool hasTomb = tomb != null && IsInstanceValid(tomb);
+        float far = 0;
+        if (hasTomb)
+        {
+            var eye = field?.CameraEye ?? camera.GlobalPosition;
+            far = eye.DistanceTo(tomb.GlobalPosition);      // FUN_140f48e20 (the tomb stands at the PC)
+        }
+        return Ms2.Ui.Hud.Tombstone.BarHidden(Dead(), Dead() && Hostile(), RevivalBlocked(), hasTomb, keepAlive, a != null, far, distance);
     }
 
     public override void _Process(double delta)

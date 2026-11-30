@@ -26,9 +26,9 @@ public sealed class RemoteDeath
     /// StateDead::vfunc_4's PC part (statedead.cpp:107-146; the own-player block FUN_1417b84b0 is MyPC only): the body
     /// (<see cref="RemotePc.EnterDead"/>); the normal death builds the tomb under <paramref name="parent"/>
     /// (PC::FUN_14165cac0: MS2TombStoneDark while the revival is blocked) and shows the bar, made on the first death with
-    /// <paramref name="anchor"/> (the PC's Eff_UI point).
+    /// <paramref name="anchor"/> (the PC's Eff_UI point); <paramref name="hostile"/> is the local player's PC::vfunc_122 on this PC.
     /// </summary>
-    public void Enter(Node3D parent, PackSet packs, ModelBuilder builder, RemotePc pc, Func<Vector3> anchor, bool inPlace, int reviveAnim)
+    public void Enter(Node3D parent, PackSet packs, ModelBuilder builder, RemotePc pc, Func<Vector3> anchor, bool inPlace, int reviveAnim, Func<bool> hostile = null)
     {
         pc.EnterDead(inPlace, reviveAnim);
         if (inPlace) return;
@@ -39,6 +39,7 @@ public sealed class RemoteDeath
             parent.GetViewport().GetVisibleRect().Size)
         {
             Tomb = () => Tomb, Dead = () => pc.States.Dead, RevivalBlocked = () => RevivalBlocked,
+            Hostile = hostile ?? (() => false),
         };
         parent.AddChild(Bar);
     }

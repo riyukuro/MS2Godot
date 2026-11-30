@@ -174,6 +174,20 @@ public sealed class Tombstone
     /// <summary>PC::vfunc_142's keep test: not finished, and breaking or the PC still in StateDead.</summary>
     public bool KeepFor(bool pcDead) => !Finished && (State == Break || pcDead);
 
+    /// <summary>
+    /// UITombStoneBar::Entity::vfunc_8 (@0x141992c30, uihpbar.cpp:484): whether the bar is hidden, tested in the client's order: not
+    /// dead; the local player's PC::vfunc_122 on this PC finds it hostile (a PvP relation, pc.cpp:3112); the revival is blocked or
+    /// there is no tomb; the keep-alive is off; the camera is farther than HpBarDistance. <paramref name="hasAnchor"/> is the
+    /// port's own: the Eff_UI point the bar is placed from. STILL-OPEN: m_50 (the early show) is taken as 0.
+    /// </summary>
+    public static bool BarHidden(bool dead, bool hostile, bool revivalBlocked, bool hasTomb, bool keepAlive, bool hasAnchor,
+        float distanceToTomb, float maxDistance)
+    {
+        if (!dead || hostile) return true;
+        if (revivalBlocked || !hasTomb || !keepAlive || !hasAnchor) return true;
+        return distanceToTomb > maxDistance;
+    }
+
     /// <summary>UITombStoneBar::Entity::FUN_141992ea0 (uihpbar.cpp:532): stage = ceil(5 / max(1, max) x hit) in float;
     /// the label is "hit{stage}", none from stage 5 on.</summary>
     public static int? GaugeStage(int hit, int max)
