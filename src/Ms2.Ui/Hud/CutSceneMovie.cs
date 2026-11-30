@@ -123,7 +123,11 @@ public sealed class CutSceneMovie
     public static bool IsUsm(string path) => path != null && path.EndsWith(".usm", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>vfunc_53 (@0x14190ed50): stops the movie, SetSoundFade(false) (:113), shows the next queued box or closes the shown one
-    /// (FUN_14151f200, :114) and clears the cut scene id (m_nCutSceneId = 0, uicutscenemovie.cpp:124).</summary>
+    /// (FUN_14151f200, :114) and clears the cut scene id (m_nCutSceneId = 0, uicutscenemovie.cpp:124).
+    /// STILL-OPEN: two more side effects of vfunc_53 have nothing to act on here. FUN_1422ae920(0) sets the GFxManager flag (m_184, read
+    /// by FUN_1422ae940) that StateIdle's bore timer (stateidle.cpp:~649) and the Scaleform movie advance catch-up (GFxMovie::vfunc_8
+    /// @0x1422bda00) consult; neither is ported (no generic idle bore, no Scaleform Advance). CAutoFindTaxiStation::Resume has no Pause to
+    /// undo: Pause comes only from UICutSceneMovie::PlayDefaultScene (@0x1419102e0, uicutscenemovie.cpp:451), which is not ported.</summary>
     public void Stop()
     {
         SetSoundFade(false);
