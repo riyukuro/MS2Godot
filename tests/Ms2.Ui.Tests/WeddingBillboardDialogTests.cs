@@ -245,12 +245,18 @@ public class WeddingBillboardDialogTests
         Assert.That(y + h / 2, Is.EqualTo(550).Within(2), "centred down, 50 up");
     }
 
+    // the KMS rows come from KMS data (RcGap.KmsData), so the GMS2 gate leg, where MS2_DATA is the GMS2 data, does not assert them
     [Test]
-    public void TheHallTableReadsTheRestoredRowsAndTheGms2DataHasNone()
+    public void TheHallTableReadsTheRestoredRows()
     {
-        var restore = WeddingHallTable.Load(Data("restore").Item1);
-        var gms2 = WeddingHallTable.Load(Data("gms2").Item1);
+        var restore = WeddingHallTable.Load(TestData.Packs(RcGap.KmsData()));
         Assert.That(restore.Count, Is.GreaterThan(0), "table/weddingpackage.xml rows");
+    }
+
+    [Test]
+    public void TheGms2DataHasNoHallRows()
+    {
+        var gms2 = WeddingHallTable.Load(Data("gms2").Item1);
         Assert.That(gms2.Count, Is.EqualTo(0), "the GMS2 table is empty");
         Assert.That(gms2.FieldId(1, 1, false), Is.EqualTo(0));
     }
