@@ -16,7 +16,8 @@ namespace Ms2Godot.Tests;
 /// - the meshes draw in their shaders' form that declares no instance uniform until a fade (the opaque mesh's swapped form,
 ///   the blended mesh's own material copied) puts them in the INSTANCE_PARAMS form; the alpha-controller mesh is built in it;
 /// - the instance forms of the built meshes' forms are warmed (ModelBuilder.WarmInstanceForms, as the load does): no fade,
-///   chaos change or portrait copy gives an instance form its first material; a portrait copy leaves the shadow-only twins in their form;
+///   chaos change or portrait copy gives an instance form its first material; a blended mesh is put in the instance form once
+///   when its fade starts, not every fade frame; a portrait copy leaves the shadow-only twins in their form;
 /// - a mesh flagged 0x400 (IS_PARTICLE_SYSTEM) is not marked; a mesh without its own material takes the root's added one
 ///   (-1 times the factor, clamped to 0);
 /// - a hidden mesh is skipped unless forced, a shown mesh under a hidden node is not; 1 forced restores every mesh, hidden ones
@@ -115,7 +116,10 @@ public partial class NodeFadeCheck : Node
         Check(bm.HasMeta(NodeFade.Inherit) && !o.HasMeta(NodeFade.Inherit), "the material-less mesh is not told from one with a material");
 
         h.Visible = false;
+        int calls = ModelBuilder.UseInstanceParamsCalls;
         NodeFade.Set(root, 0.5f, false);
+        int fadeCalls = ModelBuilder.UseInstanceParamsCalls - calls;
+        Check(fadeCalls > 0, "the fade's start put no blended mesh in the instance form");
         Check(o.MaterialOverride is ShaderMaterial ov && ov.Shader == o.GetMeta(NodeFade.Meta).As<Shader>() && ov != oMat, "the opaque mesh is not drawn in its blended form at 0.5");
         Check(Param(o) == 0.5f && Param(b) == 0.5f, $"node_alpha {Param(o)} / {Param(b)}, want 0.5");
         Check(b.MaterialOverride == null, "the blended mesh got an override");
@@ -129,6 +133,7 @@ public partial class NodeFadeCheck : Node
         Check(Param(bm) == 0f, $"the material-less mesh has node_alpha {Param(bm)}, want 0 (the root's -1 times 0.5)");
         NodeFade.Set(root, 0.9f, false);
         Check(Param(o) == 0.9f && o.GetChildCount() == 1, "a second factor made another override or twin");
+        Check(ModelBuilder.UseInstanceParamsCalls - calls == fadeCalls, $"the fade's next frame made {ModelBuilder.UseInstanceParamsCalls - calls - fadeCalls} more UseInstanceParams calls, want 0 (once when a fade starts)");
 
         NodeFade.Set(root, 0.5f, true);
         Check(Param(h) == 0.5f && h.MaterialOverride != null, "the forced factor skipped the hidden mesh");
@@ -143,6 +148,12 @@ public partial class NodeFadeCheck : Node
         NodeFade.Set(root, 1f, true);
         Check(h.MaterialOverride == null && h.GetActiveMaterial(0) is ShaderMaterial hm && ModelBuilder.HasInstanceParams(hm.Shader),
             "a mesh put in the instance form during a swap fade draws the form without instance uniforms after the restore");
+        // a new fade after the restore starts once more
+        calls = ModelBuilder.UseInstanceParamsCalls;
+        NodeFade.Set(root, 0.5f, false);
+        NodeFade.Set(root, 0.6f, false);
+        Check(ModelBuilder.UseInstanceParamsCalls - calls == fadeCalls, $"a fade after the restore made {ModelBuilder.UseInstanceParamsCalls - calls} UseInstanceParams calls, want {fadeCalls}");
+        NodeFade.Set(root, 1f, true);
         Check(ModelBuilder.ColdInstanceForms == cold, $"{ModelBuilder.ColdInstanceForms - cold} instance form(s) got their first material (a compile) at a fade or chaos use, not with the load");
         PortraitCopy(mb);
 

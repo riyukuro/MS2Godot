@@ -33,6 +33,8 @@ public static class NodeFade
     /// <summary>The mesh has no NiMaterialProperty of its own (ModelBuilder.Attached).</summary>
     public static readonly StringName Inherit = "ms2_node_fade_inherit";
     static readonly StringName Override = "node_fade";
+    // a blended mesh under a fade: put in the instance form when its fade started (one UseInstanceParams a fade, not one a frame)
+    static readonly StringName Fading = "node_fade_on";
     const string ShadowName = "node_fade_shadow";
 
     /// <summary>SetNodeAlpha(root, <paramref name="alpha"/>, <paramref name="force"/>).</summary>
@@ -53,6 +55,7 @@ public static class NodeFade
         if (restore)
         {
             mi.SetInstanceShaderParameter(ShaderParam.NodeAlpha, 1f);
+            if (mi.HasMeta(Fading)) mi.RemoveMeta(Fading);
             if (!mi.HasMeta(Override)) return;
             mi.RemoveMeta(Override);
             mi.MaterialOverride = null;
@@ -82,8 +85,13 @@ public static class NodeFade
                 mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             }
         }
-        // a blended mesh keeps its own material: its instance form (the default form declares no node_alpha), kept after the restore
-        if (!mi.HasMeta(Override)) ModelBuilder.UseInstanceParams(mi);
+        // a blended mesh keeps its own material: its instance form (the default form declares no node_alpha), kept after the
+        // restore; put in it when the fade starts
+        if (!mi.HasMeta(Override) && !mi.HasMeta(Fading))
+        {
+            ModelBuilder.UseInstanceParams(mi);
+            mi.SetMeta(Fading, true);
+        }
         // the root's added material: -1 * factor, clamped to 0 by the target
         mi.SetInstanceShaderParameter(ShaderParam.NodeAlpha, mi.HasMeta(Inherit) ? Mathf.Max(-1f * alpha, 0f) : alpha);
     }
