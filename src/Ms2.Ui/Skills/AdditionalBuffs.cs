@@ -98,6 +98,24 @@ public interface IUpperBuffPanel
     void AddBuff(AdditionalBuff buff);
     void UpdateBuff(AdditionalBuff buff);
     void RemoveBuff(int ownerId, int key);
+    /// <summary>GetCurrentEntity()'s id (m_current's m_id): the actor the bar last set; 0 without one.</summary>
+    int CurrentId { get; }
+}
+
+/// <summary>UILapenshardShieldBar (0x4f73, uilapenshardsystemdialog.cpp:903-1065, :2229-2260) as the lists and the target bar
+/// drive it.</summary>
+public interface ILapenshardShieldBar
+{
+    /// <summary>FUN_141986d30: the movie is loaded.</summary>
+    bool IsLoaded { get; }
+    /// <summary>GetBuff (@0x140c5f990): m_spBuff.</summary>
+    AdditionalBuff Buff { get; }
+    /// <summary>SetBuff (@0x140c5f8f0).</summary>
+    void SetBuff(AdditionalBuff buff);
+    /// <summary>vfunc_3 (@0x140c5f5b0): unloaded, the buff dropped.</summary>
+    void Hide();
+    /// <summary>PlayEnd (@0x140c5faf0).</summary>
+    void PlayEnd();
 }
 
 /// <summary>UINpcDuelHPBarDialog (20322) as an npc's list feeds it: AddBuffEffect, UpdateBuffEffect, RemoveBuffEffect(key)
@@ -192,6 +210,10 @@ public sealed class AdditionalBuffList
     public Func<IShieldBar> ShieldBar;
     /// <summary>m_pOwner->IsDead(): PCBase::UpdateShieldBar does nothing for a dead owner.</summary>
     public Func<bool> OwnerDead;
+    /// <summary>Unk_AcFindUI(0x4f73): the lapenshard shield bar, null when there is none.</summary>
+    public Func<ILapenshardShieldBar> LapenshardBar;
+    /// <summary>GetShield (@0x140972690): m_spShield, the last added effect whose shield has a uiType; cleared when it goes.</summary>
+    public AdditionalBuff ShieldBuff { get; private set; }
 
     /// <param name="levelOf">SkillDataTableCli::FUN_140aafef0: the effect level, null when unknown.</param>
     public AdditionalBuffList(Func<uint, ushort, AdditionalLevelData> levelOf) => this.levelOf = levelOf;
@@ -571,6 +593,7 @@ public sealed class AdditionalBuffList
         AddBuffUI(b);
         if (OwnerIsMyPc) OwnEffectAdded?.Invoke((int) b.Id, b.Level);   // CGuildManager FUN_1413bce40 (additionalcli_2.cpp:216)
         Strip?.QueueSlotRefresh(0xd);
+        if (b.LevelData.ShieldUiType != 0) KeepShield(b);
         dirty = true;   // SetDirty (:235)
         return true;
     }
@@ -583,6 +606,7 @@ public sealed class AdditionalBuffList
         map.Remove(key);
         RemoveBuffUI(b);
         Strip?.QueueSlotRefresh(0xd);
+        if (b.LevelData.ShieldUiType != 0 && ShieldBuff == b) ShieldBuff = null;     // (:269-273), after RemoveBuffUI
         dirty = true;   // SetDirty (:274)
     }
 
@@ -642,6 +666,15 @@ public sealed class AdditionalBuffList
         }
     }
 
+    /// <summary>AdditionalCliList::Add's shield part (additionalcli_2.cpp:220-234): the effect becomes m_spShield, and when the
+    /// target bar's current entity is this owner the lapenshard shield bar takes it (SetBuff).</summary>
+    void KeepShield(AdditionalBuff b)
+    {
+        ShieldBuff = b;
+        if (UpperBar?.Invoke() is not { } bar || bar.CurrentId == 0 || bar.CurrentId != b.OwnerId) return;
+        LapenshardBar?.Invoke()?.SetBuff(b);
+    }
+
     /// <summary>ClearAll @0x140970490: RemoveKeepEffect and RemoveBuffUI for each, then empty.</summary>
     public void ClearAll()
     {
@@ -651,6 +684,7 @@ public sealed class AdditionalBuffList
             RemoveBuffUI(b);
         }
         map.Clear();
+        ShieldBuff = null;      // (:470)
         dirty = true;   // SetDirty (:471)
     }
 

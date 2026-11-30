@@ -1,0 +1,192 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Net.Packets;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Skills;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The lapenshard shield bar (uilapenshardshieldbar, UILapenshardShieldBar 0x4f73) run by its own ActionScript: an npc's
+/// shield effect with a uiType becomes its list's m_spShield (AdditionalCliList::Add, additionalcli_2.cpp:220-234), the
+/// target bar's hit hands it to the bar (uiupperhpbar.cpp:330-338) and its RemoveBuff of it plays the end (:160-170).
+/// </summary>
+public partial class HudTests
+{
+    sealed class LapenshardRecorder : ILapenshardShieldBar
+    {
+        public readonly List<string> Calls = new();
+        public bool IsLoaded { get; set; }
+        public AdditionalBuff Buff { get; set; }
+        public void SetBuff(AdditionalBuff buff) { Calls.Add($"set {buff.Key}"); Buff = buff; }
+        public void Hide() => Calls.Add("hide");
+        public void PlayEnd() => Calls.Add("end");
+    }
+
+    const uint LapenshardShield = 1, LapenshardPlainShield = 2;
+
+    static AdditionalLevelData LapenshardLevel(uint id, ushort level) => id switch
+    {
+        LapenshardShield => new AdditionalLevelData { Level = level, ShieldHpValue = 1000, ShieldUiType = 3, ShieldUiTypeValue = 60300114, Parent = new AdditionalData { Id = id } },
+        LapenshardPlainShield => new AdditionalLevelData { Level = level, ShieldHpValue = 1000, Parent = new AdditionalData { Id = id } },
+        _ => null,
+    };
+
+    [Test]
+    public void AShieldEffectWithAUiTypeIsTheListsShieldAndGoesToTheBarOfTheTargetBarsActor()
+    {
+        var upper = new UpperPanelRecorder { CurrentId = 9 };
+        var bar = new LapenshardRecorder();
+        var list = new AdditionalBuffList(LapenshardLevel) { OwnerIsNpc = true, UpperBar = () => upper, LapenshardBar = () => bar };
+        list.Apply(StripAdd(30, 1, LapenshardPlainShield));
+        Assert.That(list.ShieldBuff, Is.Null, "a shield without a uiType is not m_spShield");
+        list.Apply(StripAdd(30, 2, LapenshardShield));
+        Assert.That(list.ShieldBuff?.Key, Is.EqualTo(2));
+        Assert.That(bar.Calls, Is.Empty, "the target bar shows another actor");
+
+        upper.CurrentId = 30;
+        list.Apply(StripAdd(30, 3, LapenshardShield));
+        Assert.That(list.ShieldBuff?.Key, Is.EqualTo(3), "the last added one");
+        Assert.That(bar.Calls, Is.EqualTo(new[] { "set 3" }), "the target bar's current entity is the owner: SetBuff");
+
+        list.Apply(StripRemove(30, 2));
+        Assert.That(list.ShieldBuff?.Key, Is.EqualTo(3), "another effect's remove keeps it");
+        list.Apply(StripRemove(30, 3));
+        Assert.That(list.ShieldBuff, Is.Null, "its remove clears it");
+        list.Apply(StripAdd(30, 4, LapenshardShield));
+        list.ClearAll();
+        Assert.That(list.ShieldBuff, Is.Null, "ClearAll clears it");
+    }
+
+    sealed class LapenshardRig
+    {
+        public UpperHpBarController Upper;
+        public UiHost UpperHost, Host;
+        public LapenshardShieldBarController Bar;
+        public AdditionalBuffList List;
+        public UpperHpBarController.Actor Boss;
+        public uint Now = 1000, Server = 500_000;
+        public int Loads, Closes, Completes;
+        public readonly List<(uint, string)> Messages = new();
+        public object Gauge => Host.Get(Host.Entity, "m_gauge");
+        public string HpText => Rt.ToString(Host.Get(Host.Get(Gauge, "m_hp"), "text"));
+        public string TimeText => Rt.ToString(Host.Get(Host.Get(Gauge, "m_remainTime"), "text"));
+        public double Render => Rt.ToNumber(Host.Get(Host.Get(Gauge, "m_renderShield"), "width"));
+        public double Guide => Rt.ToNumber(Host.Get(Host.Get(Gauge, "m_guideShield"), "width"));
+    }
+
+    /// <summary>The target bar with a boss and its list, and the lapenshard bar that the bar's hits load.</summary>
+    static LapenshardRig LapenshardOpen()
+    {
+        const int self = 1;
+        var g = new LapenshardRig();
+        var m = Model();
+        g.Upper = new UpperHpBarController { LocalTargetId = self };
+        g.UpperHost = LoadWithLibraries(g.Upper, m);
+        g.Bar = new LapenshardShieldBarController
+        {
+            NowMs = () => g.Now, ServerTick = () => g.Server, UpperHpBar = g.Upper,
+            SkillMessage = (skill, msg) => g.Messages.Add((skill, msg)), RewardComplete = () => g.Completes++,
+        };
+        g.Bar.OpenRequested = () => { g.Loads++; g.Host = LoadWithLibraries(g.Bar, m); };
+        g.Bar.CloseRequested = () => { g.Closes++; g.Host.Unload(); };
+        g.Upper.Lapenshard = g.Bar;
+        g.Boss = TrackedNpc(g.Upper, 30, 4, boss: true);
+        g.List = new AdditionalBuffList(tables.Additional.GetLevel)
+        {
+            OwnerIsNpc = true, OwnerIsBoss = true, UpperBar = () => g.Upper, UpperTargetId = self, LapenshardBar = () => g.Bar,
+            ServerTick = () => g.Server,
+        };
+        g.Upper.ShieldOf = id => id == g.Boss.ObjectId ? g.List.ShieldBuff : null;
+        return g;
+    }
+
+    /// <summary>Effect 62100016 level 1 (both data sets): shield hpValue 95000, uiType 3, uiTypeValue 60300114,
+    /// attackPossibleSkillIDs 90003005, 15 s.</summary>
+    static BuffPacket LapenshardAdd(LapenshardRig g, int key) =>
+        new(BuffPacket.Add, g.Boss.ObjectId, key, g.Boss.ObjectId, 0, new BuffState(g.Server, g.Server + 15000, 62100016, 1, 1, 1), 95000);
+
+    [Test, GameData]
+    public void TheTargetsShieldEffectOpensTheLapenshardBarCountsDownAndEnds()
+    {
+        var g = LapenshardOpen();
+        g.List.Apply(LapenshardAdd(g, 7));
+        Assert.That(g.Loads, Is.EqualTo(0), "no target yet: the add only keeps it as m_spShield");
+
+        // the hit shows the boss and hands its shield effect over (SetBuff loads the bar; OnLoadComplete opens it)
+        g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
+        Assert.That(g.Loads, Is.EqualTo(1));
+        Assert.That((g.Bar.IsLoaded, g.Bar.Buff?.Key), Is.EqualTo((true, 7)));
+        Assert.That(Rt.ToBoolean(g.Host.Get(g.Host.Entity, "visible")), Is.True);
+        Assert.That(g.HpText, Is.EqualTo("95000"), "open(shield value, ...)");
+        Assert.That(g.TimeText, Is.EqualTo("00:15"), "the time left, {0:02}:{1:02}");
+        Assert.That(g.Render, Is.EqualTo(g.Guide).Within(0.01), "95000 / hpValue 95000 of the guide's width");
+        Assert.That(Rt.ToString(g.Host.Get(g.Host.Get(g.Gauge, "m_slot"), "binding")), Is.EqualTo(LapenshardShieldBarController.BindName));
+        Assert.That(g.Bar.GetBinding(LapenshardShieldBarController.BindName), Is.Not.Null, "the uiTypeValue skill's slot");
+        var skillMsg = ClientFormatOf("s_lapenshard_skill_possible_msg", tables.SkillName(90003005));
+        Assert.That(g.Messages, Is.EqualTo(new[] { (90003005u, skillMsg) }), "the reward notify names the first attackPossibleSkillIDs skill");
+
+        // place: under the target bar's root, 30 down (vfunc_43)
+        var upperRoot = g.UpperHost.Entity;
+        int expect = (int)((float)Rt.ToNumber(g.UpperHost.Get(upperRoot, "y")) + (float)(int)Math.Ceiling(Rt.ToNumber(g.UpperHost.Get(upperRoot, "height"))) + 30f);
+        g.Bar.Layout(1920, 1080);
+        Assert.That(Rt.ToNumber(g.Host.Get(g.Host.Entity, "y")), Is.EqualTo(expect));
+
+        // a hit takes half the shield: the next 100 ms step sets it
+        g.List.Apply(new BuffPacket(BuffPacket.Modify, g.Boss.ObjectId, 7, g.Boss.ObjectId, BuffPacket.ModifyValue, null, 47500));
+        g.Now += 50;
+        g.Bar.Process();
+        Assert.That(g.HpText, Is.EqualTo("95000"), "not before 100 ms");
+        g.Now += 50;
+        g.Server += 1000;
+        g.Bar.Process();
+        Assert.That(g.HpText, Is.EqualTo("47500"));
+        Assert.That(g.TimeText, Is.EqualTo("00:14"));
+        Assert.That(g.Render, Is.EqualTo(g.Guide / 2).Within(0.5));
+        Assert.That(g.Bar.Impending, Is.False);
+        g.Now += 100;
+        g.Server += 10_500;
+        g.Bar.Process();
+        Assert.That(g.Bar.Impending, Is.True, "less than 5000 ms left");
+
+        // the shield effect goes: the target bar's RemoveBuff plays the end; the movie's end reports onEndComplete, which unloads
+        g.List.Apply(StripRemove(g.Boss.ObjectId, 7));
+        Assert.That(g.List.ShieldBuff, Is.Null);
+        Assert.That(g.Bar.Ended, Is.True);
+        var host = g.Host;
+        for (int i = 0; i < 200 && g.Closes == 0; i++) host.Player.Tick();
+        Assert.That(g.Closes, Is.EqualTo(1), "onEndComplete -> vfunc_3");
+        Assert.That((g.Bar.IsLoaded, g.Bar.Buff), Is.EqualTo((false, (AdditionalBuff)null)));
+        Assert.That(g.Completes, Is.GreaterThan(0), "RewardComplete");
+        Assert.That(host.RT.Errors, Is.Empty);
+        Assert.That(g.UpperHost.RT.Errors, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void AHitOnAnotherActorHidesTheLapenshardBarAndAnEmptyShieldEndsAtOnce()
+    {
+        var g = LapenshardOpen();
+        g.List.Apply(LapenshardAdd(g, 7));
+        g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
+        Assert.That(g.Bar.IsLoaded, Is.True);
+        g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
+        Assert.That((g.Loads, g.Closes), Is.EqualTo((1, 0)), "the same effect again: SetBuff does nothing");
+
+        // another boss without a shield effect takes the bar: the loaded bar holds another effect, so it is hidden
+        var other = TrackedNpc(g.Upper, 31, 4, boss: true);
+        g.Upper.Damaged(other.ObjectId, 1, 1);
+        Assert.That((g.Bar.IsLoaded, g.Closes), Is.EqualTo((false, 1)));
+
+        // back to the boss: loaded and opened again; an empty shield's end (end(0)) unloads at once (onEnd)
+        g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
+        Assert.That((g.Bar.IsLoaded, g.Loads), Is.EqualTo((true, 2)));
+        g.List.Apply(new BuffPacket(BuffPacket.Modify, g.Boss.ObjectId, 7, g.Boss.ObjectId, BuffPacket.ModifyValue, null, 0));
+        var host = g.Host;
+        g.List.Apply(StripRemove(g.Boss.ObjectId, 7));
+        Assert.That((g.Bar.IsLoaded, g.Closes), Is.EqualTo((false, 2)));
+        Assert.That(host.RT.Errors, Is.Empty);
+    }
+
+    static string ClientFormatOf(string key, string arg) => Ms2.Quest.ClientFormat.Format(tables.Common(key) ?? "", arg);
+}

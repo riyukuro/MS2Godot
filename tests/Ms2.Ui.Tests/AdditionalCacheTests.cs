@@ -52,7 +52,7 @@ public class AdditionalCacheTests
                     && n.IndexOf('/', AdditionalTable.Gms2Folder.Length) < 0 && n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
                     if (uint.TryParse(Path.GetFileNameWithoutExtension(n), out var id)) ids.Add(id);
             Assert.That(ids.Count, Is.GreaterThan(1000));
-            int category9 = 0, shields = 0, levels = 0, balloons = 0, specials = 0, armors = 0, stuns = 0, overlaps = 0, keeps = 0, overlapKeeps = 0, dotSounds = 0;
+            int category9 = 0, shields = 0, shieldUis = 0, levels = 0, balloons = 0, specials = 0, armors = 0, stuns = 0, overlaps = 0, keeps = 0, overlapKeeps = 0, dotSounds = 0;
             foreach (var id in ids.Append(0u).Append(99999999u))
             {
                 var a = xml.Additional.GetAdditional(id);
@@ -87,7 +87,9 @@ public class AdditionalCacheTests
                     Assert.That(lb.DotSoundMaterial, Is.EqualTo(la.DotSoundMaterial), $"effect {id} level {lv} dot sound material");
                     Assert.That((lb.ShieldHpValue, lb.ShieldHpByTargetMaxHp, lb.ShieldUiType, lb.ShieldUiTypeValue),
                         Is.EqualTo((la.ShieldHpValue, la.ShieldHpByTargetMaxHp, la.ShieldUiType, la.ShieldUiTypeValue)), $"effect {id} level {lv} shield");
+                    Assert.That(lb.AttackPossibleSkillIds, Is.EqualTo(la.AttackPossibleSkillIds), $"effect {id} level {lv} attack possible skills");
                     if (la.HasShieldGauge) shields++;
+                    if (la.ShieldUiType != 0) shieldUis++;
                     if (la.DotSoundMaterial != 0) dotSounds++;
                     Assert.That(lb.OverlapKeep == null, Is.EqualTo(la.OverlapKeep == null), $"effect {id} level {lv} overlap keep");
                     if (la.OverlapKeep != null)
@@ -115,6 +117,8 @@ public class AdditionalCacheTests
             Assert.That(category9, Is.GreaterThan(0), "effects of category 9 (an npc's effect on the target bar)");
             TestContext.Progress.WriteLine($"additional cache: {shields} shield levels");
             Assert.That(shields, Is.GreaterThan(0), "levels with a shield (hpValue or hpByTargetMaxHP)");
+            TestContext.Progress.WriteLine($"additional cache: {shieldUis} shield levels with a uiType");
+            Assert.That(shieldUis, Is.GreaterThan(0), "levels whose shield has a uiType (the lapenshard shield bar)");
         }
         finally
         {

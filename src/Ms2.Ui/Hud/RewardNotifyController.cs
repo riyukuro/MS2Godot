@@ -178,6 +178,20 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
         return n;
     }
 
+    /// <summary>DAT_1439fa004: the skillType a skill message of type 1 sends (the .data value; no writer of it is ported).</summary>
+    public const int SkillMessageType1 = 1000;
+
+    /// <summary>FUN_141ac05d0 (@0x141ac05d0, uirewardnotify.cpp:443): nothing without the skill's data; else RewardComplete and a
+    /// "skill_msg" reward with the message, skillType (type 0: the skill is passive; else DAT_1439fa004) and the skill's
+    /// icon.</summary>
+    public void ShowSkillMessage(uint skillId, string msg, int skillType)
+    {
+        if (Model.Tables.Skills.GetSkillData(skillId) is not { } d) return;
+        RewardComplete();
+        AppendReward(Host.Obj(("type", "skill_msg"), ("msg", msg), ("skillType", skillType == 0 ? (d.IsPassive ? 1 : 0) : SkillMessageType1),
+            ("skillIconPath", d.Icon)));
+    }
+
     /// <summary>FUN_141ac0210 (@0x141ac0210), one learned skill: msg 0x804, skillType, skillIconPath; the caller plays PC_SkillGet once.</summary>
     public void ShowLearnSkill(string skillName, bool skillType, string icon) =>
         AppendReward(Host.Obj(("type", "learn_skill"), ("msg", Fmt(0x804, skillName)), ("skillType", skillType ? 1 : 0), ("skillIconPath", icon)));

@@ -20,6 +20,7 @@ public partial class HudTests
         public void AddBuff(AdditionalBuff b) => Calls.Add($"add {b.OwnerId} {b.Key}");
         public void UpdateBuff(AdditionalBuff b) => Calls.Add($"update {b.OwnerId} {b.Key}");
         public void RemoveBuff(int ownerId, int key) => Calls.Add($"remove {ownerId} {key}");
+        public int CurrentId { get; set; }
     }
 
     const uint StripPlain = 1, StripCategory9 = 2;

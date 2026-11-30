@@ -107,6 +107,10 @@ public sealed class AdditionalLevelData
     /// additionalactionadditional.h:451-471, read at additionalactionadditional.cpp:1326-1333): the shield's fixed hp, its share of
     /// the target's max hp, the UI kind (m_eUIType, 0 none; nonzero makes it the list's shield, AdditionalCliList::Add
     /// additionalcli_2.cpp:223) and the UI value (+0x2b0: the skill UILapenshardShieldBar binds, uiupperhpbar.cpp:336).</summary>
+    /// <summary>&lt;Basic attackPossibleSkillIDs&gt; (m_setAttackPossibleSkillIDs +0x88, a std::set, read by XmlTokenList at
+    /// additionalactionadditional.cpp:1082): the skills the effect lets the player use, in the set's order (ascending as
+    /// unsigned); null without the attribute. UILapenshardShieldBar::OpenShieldBar names the first in its reward message.</summary>
+    public uint[] AttackPossibleSkillIds;
     public long ShieldHpValue;
     public float ShieldHpByTargetMaxHp;
     public int ShieldUiType;
@@ -147,6 +151,7 @@ public sealed class AdditionalLevelData
             lv.PvpOnOff = Xml.Bool(basic, "pvpOnOff");
             lv.ForceApplyTarget = Xml.Int(basic, "forceApplyTarget");
             lv.DisableRevivalHere = Xml.Bool(basic, "disableRevivalHere");
+            lv.AttackPossibleSkillIds = TokenSet((string)basic.Attribute("attackPossibleSkillIDs"));
         }
         if (e.Element("Motion") is { } motion)
         {
@@ -226,6 +231,22 @@ public sealed class AdditionalLevelData
         var parts = s.Split(',', StringSplitOptions.RemoveEmptyEntries);
         var a = new int[parts.Length];
         for (int i = 0; i < parts.Length; i++) int.TryParse(parts[i].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out a[i]);
+        return a;
+    }
+
+    /// <summary>XmlTokenList into a std::set&lt;unsigned&gt;: the attribute's numbers, distinct and ascending; null without the
+    /// attribute.</summary>
+    static uint[] TokenSet(string s)
+    {
+        if (s == null) return null;
+        var set = new SortedSet<uint>();
+        foreach (var part in s.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            uint.TryParse(part.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint v);
+            set.Add(v);
+        }
+        var a = new uint[set.Count];
+        set.CopyTo(a);
         return a;
     }
 

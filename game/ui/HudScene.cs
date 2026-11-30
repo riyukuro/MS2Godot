@@ -493,6 +493,7 @@ public partial class HudScene : Node, IUiStageHost
         Minimap(uiRoot);
         UpperHud(uiRoot);
         TargetHpBar(uiRoot);
+        LapenshardShieldBarPane();      // under the target bar, fed by its hits
         KillCounter(uiRoot);
         ActionTooltipPane(uiRoot, constants);
         SystemTextLines(uiRoot);
@@ -5022,6 +5023,7 @@ public partial class HudScene : Node, IUiStageHost
         minimapSide?.Process(Time.GetTicksMsec());
         upperHudSide?.Process(Time.GetTicksMsec());
         TargetBar?.Process();
+        LapenshardShieldBarTick();           // UILapenshardShieldBar::vfunc_15
         KillCount?.Process();                // UIKillCount::vfunc_15: hidden once the combo's window passed
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry

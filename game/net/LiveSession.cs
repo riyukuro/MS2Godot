@@ -1016,6 +1016,8 @@ public partial class LiveSession : Node
     public (int NpcId, long Hp, long MaxHp)? NpcHp(int objectId) => remote?.NpcHp(objectId);
     /// <summary>The npc's buff list's effects (AdditionalCliList::FUN_1409725f0), null for none.</summary>
     public IEnumerable<Ms2.Ui.Skills.AdditionalBuff> NpcBuffsOf(int objectId) => remote?.NpcBuffsOf(objectId);
+    /// <summary>The AdditionalCliList of an object id (the own player's, another player's or an npc's); null for none.</summary>
+    public Ms2.Ui.Skills.AdditionalBuffList BuffsOf(int objectId) => remote?.BuffsOf(objectId);
     /// <summary>A drop reached a player who picked it (CDropItem::SetState(3), dropitem.cpp:671-695): the player (null for the
     /// own PC), then the meso, or the count and icon path of a type 3 item; nothing for another picker or item.</summary>
     public event Action<Ui.DamageTarget, long> MesoGained;

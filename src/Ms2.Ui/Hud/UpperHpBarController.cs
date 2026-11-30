@@ -131,6 +131,12 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
     /// "title name" (<see cref="GameTables.NpcNameWithTitle"/>) unless a test hands its own.</summary>
     public Func<int, string> AccumTagName;
 
+    /// <summary>Unk_AcFindUI(0x4f73): the lapenshard shield bar the hit and the remove drive; null for none.</summary>
+    public Skills.ILapenshardShieldBar Lapenshard;
+    /// <summary>The actor's AdditionalCliList::GetShield (PCBase FUN_1416749a0's list) by object id: its effect whose shield has a
+    /// uiType; null for none.</summary>
+    public Func<int, Skills.AdditionalBuff> ShieldOf = _ => null;
+
     /// <summary>GetTickCountMs2: the buff strips' clock.</summary>
     public Func<uint> TickMs = () => (uint)Environment.TickCount;
     /// <summary>CGameOption status m_buff (DisplayOnlyMyEffectToMonster, +9): an npc's strip shows only the effects
@@ -306,7 +312,21 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
             Host.Invoke(e.Clip, "setHP", args);
             ShowStripOf(e);
         }
+        LapenshardOf(a.ObjectId);
         current = e;
+    }
+
+    /// <summary>
+    /// FUN_141b4c510's end (uiupperhpbar.cpp:330-338): the lapenshard shield bar follows the hit actor's shield effect. A loaded
+    /// bar holding another effect (or none while the actor has one, or one while it has none) is hidden (vfunc_3); then an
+    /// effect whose uiTypeValue (+0x2b0) is set is handed to it (SetBuff, which loads the bar when it is not).
+    /// </summary>
+    void LapenshardOf(int objectId)
+    {
+        if (Lapenshard is not { } ui) return;
+        var buff = ShieldOf(objectId);
+        if (ui.IsLoaded && buff != ui.Buff) ui.Hide();
+        if (buff != null && buff.LevelData?.ShieldUiTypeValue != 0) ui.SetBuff(buff);
     }
 
     /// <summary>TryShowEntity (:333): a shown tag-4 boss keeps the bar; a normal target does not replace a shown boss or
@@ -396,7 +416,14 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
         // UpperHpBarEntity::RemoveBuff (:155): before the clip the pending buff goes; else the owner's strip removes it
         if (e.Clip == null) { e.Pending.Remove(key); return; }
         if (e.Buffs.TryGetValue(ownerId, out var s)) s.Manager.RemoveEffect(key);
+        // (:160-170) the owner's shield effect going ends the lapenshard shield bar that shows it
+        if (ShieldOf(ownerId) is { } shield && shield.Key == key && Lapenshard is { IsLoaded: true } ui
+            && ui.Buff is { } shown && shown.Key == shield.Key)
+            ui.PlayEnd();
     }
+
+    /// <summary>GetCurrentEntity: the id of m_current, the slot the last hit set; 0 without one.</summary>
+    public int CurrentId => current?.Id ?? 0;
 
     /// <summary>
     /// UpperHpBarEntity::AddBuff (:110-133): before the clip the buff waits in m_pending by key. Else the owner's strip, made on

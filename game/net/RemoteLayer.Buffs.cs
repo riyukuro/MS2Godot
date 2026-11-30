@@ -107,6 +107,7 @@ public partial class RemoteLayer
         {
             Effects = BuffEffects, ServerTick = BuffTick, Balloon = BalloonOf(n.ObjectId),
             OwnerIsNpc = true, OwnerIsBoss = npcs.RowOf(n.ObjectId)?.IsBoss == true, UpperBar = TargetBar, DuelBar = () => DuelBarOf?.Invoke(),
+            LapenshardBar = () => TargetBar()?.Lapenshard,
         };
         foreach (var b in n.Buffs) list.Apply(Ms2.Net.Packets.BuffPacket.FromAdd(b) with { FromList = true });
         npcBuffs[n.ObjectId] = list;
