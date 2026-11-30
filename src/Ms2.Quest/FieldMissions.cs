@@ -69,8 +69,13 @@ public sealed class FieldMissions
                 try { doc = Parse(PackXml.Text(packs.Read("Xml", entry))); } catch (System.Xml.XmlException) { continue; }
                 m.AddDescriptions(doc, rows, wanted);
             }
-            foreach (var (id, d) in rows) if (!m.descriptions.ContainsKey(id)) m.descriptions[id] = d;
+            foreach (var (id, d) in rows)
+            {
+                if (!m.descriptions.TryGetValue(id, out var had)) m.descriptions[id] = d;
+                else if (HasMarker(had) && !HasMarker(d)) m.descriptions[id] = had with { Manual = d.Manual };   // a marker takes the next language's text
+            }
         }
+        m.ClearMarkers();
 
         if (words != null) m.Words.ShareTables(words);
         else
@@ -192,7 +197,20 @@ public sealed class FieldMissions
         }
     }
 
-    public void AddDescriptions(XDocument doc) => AddDescriptions(doc, descriptions);
+    public void AddDescriptions(XDocument doc)
+    {
+        AddDescriptions(doc, descriptions);
+        ClearMarkers();
+    }
+
+    static bool HasMarker(Description d) => d.Manual.Any(Ms2.Formats.World.GameStrings.IsUntranslated);
+
+    /// <summary>An objective text no language has real text for (GameStrings.IsUntranslated) is no line, never the raw key.</summary>
+    void ClearMarkers()
+    {
+        foreach (var id in descriptions.Where(kv => HasMarker(kv.Value)).Select(kv => kv.Key).ToList())
+            descriptions[id] = descriptions[id] with { Manual = Array.Empty<string>() };
+    }
 
     /// <summary>QuestDataTable::CollectQuestsByType(4) (questdata.cpp:1875): the number of field mission quests.</summary>
     public int QuestCount => quests.Count;

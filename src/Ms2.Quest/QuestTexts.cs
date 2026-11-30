@@ -114,6 +114,33 @@ public sealed class QuestDescription
         Manual = FieldMissions.Tokens((string)q.Attribute("manual"), "|").Select(s => s.TrimEnd()).ToArray(),
         Counts = FieldMissions.Tokens((string)q.Attribute("count"), "|").Select(FieldMissions.Int).ToArray(),
     };
+
+    /// <summary>The text fields an untranslated marker (GameStrings.IsUntranslated) can stand in for.</summary>
+    static bool Marked(string text) => Ms2.Formats.World.GameStrings.IsUntranslated(text);
+
+    /// <summary>
+    /// Each text field that is a marker here takes the later language's row when that one has real text for it (the rule
+    /// GameStrings.Table follows for the other string tables); the objective lines are replaced together.
+    /// </summary>
+    public void FillMarkers(QuestDescription later)
+    {
+        if (Marked(Name) && !Marked(later.Name)) { Name = later.Name; Summary = later.Summary; }
+        if (Marked(Desc) && !Marked(later.Desc)) Desc = later.Desc;
+        if (Marked(Complete) && !Marked(later.Complete)) Complete = later.Complete;
+        if (Marked(DescFameUI) && !Marked(later.DescFameUI)) DescFameUI = later.DescFameUI;
+        if (Manual.Any(Marked) && !later.Manual.Any(Marked)) Manual = later.Manual;
+    }
+
+    /// <summary>A field no language has real text for is empty, never the raw marker.</summary>
+    public void ClearMarkers()
+    {
+        if (Marked(Name)) Name = "";
+        if (Marked(Summary)) Summary = "";
+        if (Marked(Desc)) Desc = "";
+        if (Marked(Complete)) Complete = "";
+        if (Marked(DescFameUI)) DescFameUI = "";
+        if (Manual.Any(Marked)) Manual = Array.Empty<string>();
+    }
 }
 
 public sealed partial class QuestTable

@@ -277,8 +277,10 @@ public sealed partial class QuestTable
                 }
             }
             foreach (var (id, c) in chapterRows) t.chapters.TryAdd(id, c);
-            foreach (var (id, n) in nameRows) t.descriptions.TryAdd(id, n);
+            foreach (var (id, n) in nameRows)
+                if (!t.descriptions.TryAdd(id, n)) t.descriptions[id].FillMarkers(n);   // a marker field takes the next language's text
         }
+        foreach (var d in t.descriptions.Values) d.ClearMarkers();
         return t;
     }
 
@@ -780,7 +782,11 @@ public sealed partial class QuestTable
         foreach (var (id, n) in rows) into[id] = n;
     }
 
-    public void AddDescriptions(XDocument doc) => AddDescriptions(doc, descriptions);
+    public void AddDescriptions(XDocument doc)
+    {
+        AddDescriptions(doc, descriptions);
+        foreach (var d in descriptions.Values) d.ClearMarkers();
+    }
 
     // ---- QuestDataTable / CQuestUIData lookups -------------------------------------------------------------------
 
