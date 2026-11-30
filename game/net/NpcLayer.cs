@@ -98,6 +98,7 @@ public sealed class NpcLayer
 
     readonly PackSet packs; readonly ModelBuilder mb; readonly NpcTable table; readonly Node3D parent;
     EmotionTable emotions;                  // CEmotionManager::GetNpcTable (CNpc::vfunc_70), read on the first body
+    Dictionary<string, string[]> actions;   // table/pcactiondata.xml group 0 (an npc's vfunc_57), read on the first talk
     readonly Dictionary<int, Model> models = new();
     readonly Dictionary<(int, string), Model> changedModels = new();   // NpcNotice mode 2's kfm models, by row id and kfm
     readonly Dictionary<int, Inst> inst = new();
@@ -1145,6 +1146,9 @@ public sealed class NpcLayer
             if (i.Model != null && name != null && fresh && b.State == 0xd) Play(i, b.Sequence, speed, true);
         }
         if (fresh && b.State == 6 && talk == Ms2.Net.Replay.NpcTalkFacing.Step.Enter && i.Arc.Moving) PlayNamed(i, i.Arc.Name, 1f, false);
+        // vfunc_59(0x16) after the block's own sequence (:955, :1006): StateTalkNpc::vfunc_4 plays its talk or idle sequence
+        if (fresh && talk == Ms2.Net.Replay.NpcTalkFacing.Step.Enter && b.State == Ms2.Net.Replay.NpcTalkFacing.TalkState
+            && i.State == Ms2.Net.Replay.NpcTalkFacing.TalkState) EnterTalk(i);
         if (!i.Arc.Moving)
         {
             if (hitHeld) i.Target.Y = i.Root.Position.Y;
@@ -1269,6 +1273,44 @@ public sealed class NpcLayer
     }
 
     /// <summary>
+    /// StateTalkNpc::vfunc_4 (statetalk.cpp:265-283) on an npc that has just entered the talk state: its talk sequence (TALK_IDLE)
+    /// while a talk is open, else its idle one, at speed 1 without force (<see cref="Ms2.Net.Replay.NpcTalkFacing.EnterSequence"/>).
+    /// A walking npc's walk sequence stops there; the block's velocity (0 for a talk block) stops its motion, since the state's own
+    /// per-frame move (vfunc_68 with a zero vector, :285-291) does nothing on an npc (CNpc::vfunc_68 returns 0).
+    /// </summary>
+    void EnterTalk(Inst i)
+    {
+        if (i.Model == null) return;
+        string name = Ms2.Net.Replay.NpcTalkFacing.EnterSequence(i.TalkPhase == Ms2.Net.Replay.NpcTalkFacing.Talking, ActionName,
+            n => i.Model.Kfm.ByName(n) != null);
+        if (!string.IsNullOrEmpty(name)) PlayNamed(i, name, 1f, false);
+    }
+
+    /// <summary>
+    /// PCBase::vfunc_123 (pcbase.cpp:3494) on an npc: the action's name in its action group, group 0 of table/pcactiondata.xml
+    /// (InitActionData's Find(vfunc_57()), :3573; an npc's vfunc_57 is 0, :1086); a type with several names draws one,
+    /// rand() % count (PCActionList::RandomIndex, actioncontainer.cpp:146). Empty for a type the group lacks.
+    /// </summary>
+    string ActionName(int action)
+    {
+        if (actions == null)
+        {
+            actions = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+            var x = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "table/pcactiondata.xml"));
+            foreach (var g in x.Root?.Elements("group") ?? Enumerable.Empty<System.Xml.Linq.XElement>())
+            {
+                if ((string)g.Attribute("groupID") != "0") continue;
+                foreach (var v in g.Elements("v"))
+                    actions[(string)v.Attribute("type") ?? ""] = Array.ConvertAll(((string)v.Attribute("names") ?? "").Split(','), n => n.Trim());
+                break;
+            }
+        }
+        string type = Movement.ActionAnims.TypeName(action);
+        if (type == null || !actions.TryGetValue(type, out var names) || names.Length == 0) return "";
+        return names[crtRand() % names.Length];
+    }
+
+    /// <summary>
     /// The state part of CNpc::ApplySyncBlock (unit_14108e1e0_npcactorandvibrate.cpp:973-1032): a block whose serial is the last one
     /// (m_nDAC) changes nothing; otherwise the serial is kept and the block's state entered (vfunc_59), except 0x12, gosNone (0) and a
     /// state the npc does not have (<see cref="Ms2.Net.Replay.NpcStates.BlockEnters"/>).
@@ -1277,7 +1319,8 @@ public sealed class NpcLayer
     /// (the step is returned; <see cref="Move"/> turns the npc after the block's yaw); entering the talk state sets its phase
     /// from <see cref="Talking"/> (StateTalkNpc::vfunc_4).
     /// STILL-OPEN: the additional-list flag (AdditionalCliList::FUN_1409709b0, :1025) and the current state's refusal of the same
-    /// state again (State::vfunc_25, statemanager.cpp:297) are not followed; the state is taken as entered. The talk state's own motion (useTalkMotion) is not played from it.
+    /// state again (State::vfunc_25, statemanager.cpp:297) are not followed; the state is taken as entered.
+    /// Entering the talk state plays its sequence in <see cref="Move"/> after the block's own (<see cref="EnterTalk"/>).
     /// </summary>
     Ms2.Net.Replay.NpcTalkFacing.Step SyncState(Inst i, byte state, ushort serial)
     {

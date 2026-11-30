@@ -26,6 +26,25 @@ public class NpcTalkFacingTests
     }
 
     [Test]
+    public void EnteringTheTalkStatePlaysTheTalkSequenceOrIdle()
+    {
+        var asked = new System.Collections.Generic.List<int>();
+        string Name(int a) { asked.Add(a); return a == NpcTalkFacing.TalkIdleAction ? "Talk_A" : a == NpcTalkFacing.IdleAction ? "Idle_A" : ""; }
+        // with a talk open: TALK_IDLE when the body has it
+        Assert.That(NpcTalkFacing.EnterSequence(true, Name, n => true), Is.EqualTo("Talk_A"));
+        Assert.That(asked, Is.EqualTo(new[] { NpcTalkFacing.TalkIdleAction }));
+        // a body without it, or an empty name, falls back to IDLE (each name drawn anew)
+        asked.Clear();
+        Assert.That(NpcTalkFacing.EnterSequence(true, Name, n => n != "Talk_A"), Is.EqualTo("Idle_A"));
+        Assert.That(asked, Is.EqualTo(new[] { NpcTalkFacing.TalkIdleAction, NpcTalkFacing.IdleAction }));
+        Assert.That(NpcTalkFacing.EnterSequence(true, a => a == NpcTalkFacing.IdleAction ? "Idle_A" : "", n => true), Is.EqualTo("Idle_A"));
+        // without a talk: IDLE, the talk action not drawn
+        asked.Clear();
+        Assert.That(NpcTalkFacing.EnterSequence(false, Name, n => true), Is.EqualTo("Idle_A"));
+        Assert.That(asked, Is.EqualTo(new[] { NpcTalkFacing.IdleAction }));
+    }
+
+    [Test]
     public void TheLookYawFacesTheTarget()
     {
         // the client's yaw r faces (sin r, -cos r): -y is 0, +x is 90, +y is 180, -x is 270

@@ -46,6 +46,28 @@ public static class NpcTalkFacing
     /// <summary>StateTalkNpc::vfunc_4 (statetalk.cpp:265-283): the phase entering the talk state sets.</summary>
     public static byte EnterPhase(bool talking) => talking ? Talking : Idle;
 
+    /// <summary>The action entering the talk state with an open talk plays (TALK_IDLE, statetalk.cpp:270).</summary>
+    public const int TalkIdleAction = 0x2e;
+    /// <summary>The action it plays without a talk, or when the talk action names no sequence of the body (IDLE).</summary>
+    public const int IdleAction = 0;
+
+    /// <summary>
+    /// The sequence StateTalkNpc::vfunc_4 (statetalk.cpp:265-283) plays on entering the talk state, at speed 1 without force:
+    /// with a talk open, vfunc_123(0x2e) (TALK_IDLE), or vfunc_123(0) (IDLE) when that is empty or the body has no such
+    /// sequence (HasAnimSequence); without one, vfunc_123(0). <paramref name="actionName"/> is PCBase::vfunc_123 (pcbase.cpp:3494),
+    /// the action's name in the npc's action group, drawn anew on each call; <paramref name="hasSequence"/> is the body's lookup.
+    /// The idle name is not tested: PlayAnimation of a sequence the body lacks plays nothing.
+    /// </summary>
+    public static string EnterSequence(bool talking, Func<int, string> actionName, Func<string, bool> hasSequence)
+    {
+        if (talking)
+        {
+            string talk = actionName(TalkIdleAction);
+            if (!string.IsNullOrEmpty(talk) && hasSequence(talk)) return talk;
+        }
+        return actionName(IdleAction);
+    }
+
     /// <summary>
     /// The target yaw (degrees) PCBase::LookAtPoint(<paramref name="target"/>, 0) gives an actor at <paramref name="from"/>,
     /// both in client space: SetLookDirection's kDir = -(target - from), z 0, unit; the matrix columns (kDir x Z, that x Z,
