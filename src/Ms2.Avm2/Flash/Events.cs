@@ -271,8 +271,9 @@ public class AsTextEvent : AsEvent
 {
     [As] public const string LINK = "link", TEXT_INPUT = "textInput";
     [As] public string text { get; set; }
-    /// <summary>The mouse and the button of a link event (scaleform.gfx.TextEventEx's fields, which the client's VM has built
-    /// in: the movie's ABC declares the class without them). TooltipManager.showTooltipTextLinkEvent reads buttonIdx.</summary>
+    /// <summary>The mouse and the button of a link event (scaleform.gfx.TextEventEx's fields). The game's movies declare
+    /// TextEventEx with its own controllerIdx and buttonIdx slots, which hide these; the player sets buttonIdx by name too
+    /// (Player.LinkClick). TooltipManager.showTooltipTextLinkEvent reads buttonIdx.</summary>
     [As] public int mouseIdx { get; set; }
     [As] public int buttonIdx { get; set; }
     [AsCtor] protected override void Ctor(object[] a) { base.Ctor(a); text = a.Length > 3 ? Rt.ToString(a[3]) : ""; }

@@ -1734,6 +1734,9 @@ namespace Ms2.Avm2.Flash
                 var cls = RT.GetClass("scaleform.gfx.TextEventEx") ?? RT.GetClass("flash.events.TextEvent");
                 var e = (AsTextEvent)cls.Construct("link");
                 e.bubbles = true; e.cancelable = true; e.text = text; e.mouseIdx = 0; e.buttonIdx = button;
+                // the game's movies declare TextEventEx with their own buttonIdx slot (uint, 0), which hides the native field:
+                // set it by name, as MouseEv does for MouseEventEx, or every link reads as a left click
+                RT.SetProperty(e, Name.Public("buttonIdx"), Rt.Box(button));
                 field.Dispatch(e);
             });
         }

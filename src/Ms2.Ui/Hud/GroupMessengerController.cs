@@ -14,8 +14,8 @@ namespace Ms2.Ui.Hud;
 /// STILL-OPEN: the settings file GroupMessenger&lt;index&gt;.xml (vfunc_4 :377, vfunc_5 :396, vfunc_53 / vfunc_54 :424,
 /// :446: offsetX, offsetY, alignType, scrollPosition, width, height, name, alpha, userlist, minimize; vfunc_84 deletes it)
 /// is neither written, read nor deleted; the typing profile timer (vfunc_15, updateProfile), the UGC picture listener and
-/// icons (FUN_1414842b0, the member entry's image), the emoticon events, the invite dialog (0x4e90), the member popup
-/// menu (OpenMemberPopupMenu) and "itemPreview" are not ported.
+/// icons (FUN_1414842b0, the member entry's image), the emoticon events, the invite dialog (0x4e90) and the member popup
+/// menu (OpenMemberPopupMenu) are not ported.
 /// </summary>
 public sealed class GroupMessengerController : UiController, IMessageBoxListener
 {
@@ -34,6 +34,12 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
     /// <summary>m_nIndex: the browser's slot (0 to 2), the settings file's number.</summary>
     public readonly int Index;
     readonly GroupMessengerBrowserController browser;
+
+    /// <summary>ItemPreviewMgr::IsHudOn (itempreview.cpp:915: m_bHudOn). The client's UISceneGamePlay::vfunc_15
+    /// (uiscenegame.cpp:1126-1127) sets it while the itemPreview action (0x49406) is held; the HUD wires the held key.</summary>
+    public Func<bool> IsPreviewHudOn = () => false;
+    /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (itempreview.cpp:849), the HUD's item preview window.</summary>
+    public Action<Item> PreviewItem = _ => { };
 
     /// <summary>m_strName: the window's name (the window list's label, Unk_MdNames' key).</summary>
     public string Name { get; private set; }
@@ -466,11 +472,18 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
     /// vfunc_45 (@0x141949640, :603), the movie's getUserData. Nothing without a local player. "getTooltip": the
     /// browser's item of the argument's uid (_atoi64, m_items) in an ASTooltip of the local player with flags 2
     /// (FUN_1409e0d40 / <see cref="ItemTooltip.Fill"/>), its close button and SetEnablePreview.
-    /// STILL-OPEN: "itemPreview" (ItemPreviewMgr::OpenPreview while IsHudOn) is not ported.
+    /// "itemPreview" (:625): the browser's item of the uid, previewed through <see cref="PreviewItem"/> only while
+    /// <see cref="IsPreviewHudOn"/>; nothing when the uid links none, and nothing returned either way.
     /// </summary>
     public override IDictionary<string, object> GetUserData(string name, object[] args)
     {
         if (Model?.HasLocalPlayer != true) return null;
+        if (name == "itemPreview")                                   // :625-634, nothing returned
+        {
+            var preview = browser.LinkedItem(NumberText.ParseInt64W(args.Length > 0 ? Rt.ToString(args[0]) : ""));
+            if (preview != null && IsPreviewHudOn()) PreviewItem(preview);
+            return null;
+        }
         if (name != "getTooltip") return null;
         var item = browser.LinkedItem(NumberText.ParseInt64W(args.Length > 0 ? Rt.ToString(args[0]) : ""));
         if (item == null) return null;

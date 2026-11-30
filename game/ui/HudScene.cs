@@ -1891,6 +1891,7 @@ public partial class HudScene : Node, IUiStageHost
             for (int i = 0; i < docs.Count; i++)
             {
                 var c = new MessengerController(docs[i], $"messengerdialog{i}.xml", true, ChatLog);
+                WireMessengerItemPreview(c);
                 messengers.Add((new MovieDialog(assets, c, hudModel, window), c));
             }
             ChatLog.WindowCreated += OnMessengerCreated;
@@ -1943,6 +1944,7 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>A window the browser made for a detached tab (CreateWindowWithTabs): its movie joins the chat layer.</summary>
     void OnMessengerCreated(Ms2.Ui.Hud.MessengerController c)
     {
+        WireMessengerItemPreview(c);
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         messengers.Add((m, c));
         GD.Print($"chat: window {c.Name} load={m.Loaded} with {c.Tabs.Count} tab(s)");
@@ -2017,6 +2019,7 @@ public partial class HudScene : Node, IUiStageHost
         };
         b.OpenWindow = w =>
         {
+            WireGroupItemPreview(w);
             var m = new MovieDialog(assets, w, hudModel, ScreenMode.PixelSize(GetWindow()));
             if (!m.Loaded) { m.QueueFree(); return false; }
             groupWindows.Add((m, w));
@@ -4891,6 +4894,7 @@ public partial class HudScene : Node, IUiStageHost
         ownBuffs?.UpdateEffects();                            // AdditionalCliList::UpdateEffects: the own buffs' keep effects
         TickCompact();                                        // CSkillSystem::Update's compact lists, State::vfunc_8's pick
         TickCameraZoomKeys();                                 // CTargetCameraMode / CHomeCameraMode::vfunc_9: the zoom actions held
+        TickItemPreviewHud();                                 // UISceneGamePlay::vfunc_15: ItemPreviewMgr::SetHudMode from the itemPreview key
         TickAutoEquip();                                      // MyPC::vfunc_53: Unk_Inventory::ProcessAutoEquipQueue
         ChatLog.Process();                                    // UIMessengerBrowser::vfunc_15
         if (CommunityPopup is { IsOpen: true }) CommunityPopup.Tick(delta);   // UICommunityPopup::vfunc_15
@@ -5003,6 +5007,7 @@ public partial class HudScene : Node, IUiStageHost
         if (openShot == "partydps" && frames == 200) OpenPartyDpsShot();
         if (openShot is "chatscroll" or "chatend" && frames is 200 or 215 or 280) ChatScrollShot(frames == 200 ? 0 : frames == 215 ? 1 : 2);
         if (openShot == "chatresize" && frames is >= 150 and <= 280) ChatResizeShot(frames);
+        if (openShot == "chatitempreview" && frames is 200 or 210 or 225 or 240 or 242 or 270 or 285) ChatItemPreviewShot(frames);
         if (openShot == "chatappend" && frames is >= 150 and <= 290) ChatAppendShot(frames);
         if (openShot == "chathistory" && frames is >= 160 and <= 240) ChatHistoryShot(frames);
         if (openShot != null && openShot.StartsWith("chattab") && frames is >= 150 and <= 280) ChatTabShot(frames, openShot.Contains(':') ? int.Parse(openShot.Split(':')[1]) : 1);

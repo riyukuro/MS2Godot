@@ -1057,18 +1057,24 @@ public sealed class MessengerController : UiController
     /// <summary>The local player's CEquipment by item uid (PC::GetEquipByUid) for a linked item's tooltip
     /// (<see cref="ItemTooltip.OwnerWearsUid"/>); null leaves that block out.</summary>
     public Func<long, bool> OwnerWearsUid;
+    /// <summary>ItemPreviewMgr::IsHudOn (itempreview.cpp:915: m_bHudOn). The client's UISceneGamePlay::vfunc_15
+    /// (uiscenegame.cpp:1126-1127) sets it while the itemPreview action (0x49406) is held; the HUD wires the held key.</summary>
+    public Func<bool> IsPreviewHudOn = () => false;
+    /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (itempreview.cpp:849), the HUD's item preview window.</summary>
+    public Action<Item> PreviewItem = _ => { };
 
     /// <summary>
     /// UIMessenger::vfunc_45 (@0x141a0a900, :4623), the movie's getUserData. Nothing without a local player. "getTooltip":
     /// the linked item of the argument's uid (_atoi64, <see cref="MessengerBrowser.LinkedItem"/>) in an ASTooltip of the
     /// local player with flags 2 (FUN_1409e0d40 / <see cref="ItemTooltip.Fill"/>), its close button (ShowCloseButton,
     /// astooltip.cpp:159: "closeButton" true) and SetEnablePreview; nothing when the uid links none or the fill fails.
+    /// "itemPreview" (:4643): the linked item of the uid, previewed through <see cref="PreviewItem"/> only while
+    /// <see cref="IsPreviewHudOn"/>; nothing when the uid links none, and nothing returned either way.
     /// "whisper": a whisper to the argument's name (FUN_141a14bb0, <see cref="WhisperTo"/>), nothing returned.
     /// "hyperLinkLeft": a click on a party link, <see cref="PartyLinks.Handle(string)"/> (nothing without the browser's links).
     /// "getAchieve": a click on a trophy link, <see cref="Achieve"/>.
-    /// STILL-OPEN: "itemPreview" (ItemPreviewMgr's OpenPreview while IsHudOn), "menu",
-    /// "moveToHome", "billDialog", "searchFromMeratmarket", "itemSelect" and the rest are not ported and
-    /// answer nothing.
+    /// STILL-OPEN: "menu", "moveToHome", "billDialog", "searchFromMeratmarket", "itemSelect" and the rest are not ported
+    /// and answer nothing.
     /// </summary>
     public override IDictionary<string, object> GetUserData(string name, object[] args)
     {
@@ -1080,6 +1086,12 @@ public sealed class MessengerController : UiController
             return null;
         }
         if (name == "getAchieve") return Achieve(args);
+        if (name == "itemPreview")                                   // :4643-4652, nothing returned
+        {
+            var preview = Browser.LinkedItem(NumberText.ParseInt64W(args.Length > 0 ? Rt.ToString(args[0]) : ""));
+            if (preview != null && IsPreviewHudOn()) PreviewItem(preview);
+            return null;
+        }
         if (name != "getTooltip") return null;
         var item = Browser.LinkedItem(NumberText.ParseInt64W(args.Length > 0 ? Rt.ToString(args[0]) : ""));
         if (item == null) return null;

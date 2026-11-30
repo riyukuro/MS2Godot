@@ -4322,6 +4322,7 @@ public partial class LiveSession : Node
         // most 5 s) and 2 s more; "~N" waits N s instead. With MS2_LIVE_CHAT_SHOTS=<dir> the screen is shot after each as
         // chat_<n>.png; "@chatup:N" first scrolls the log N lines up from the bottom. "@warp:<map>", "@skillapply", "@lapenunmount:N", "@statplus:N", "@boxclose",
         // "@statusoptions" and "@optionsclose" press the field limit checks' buttons and open the status options (below).
+        // "@preview" is the item "@link" sent, previewed with the itemPreview key held (uimessenger.cpp:4643-4652).
         string chat = System.Environment.GetEnvironmentVariable("MS2_LIVE_CHAT");
         if (!string.IsNullOrEmpty(chat) && tree.CurrentScene is Ui.HudScene chatHud)
         {
@@ -4438,6 +4439,39 @@ public partial class LiveSession : Node
                     GD.Print($"live: pinned tooltip {n}: after the close click {left} tooltip(s) shown (was {open}): {(open > left ? "closed" : "not closed")}");
                     if (!string.IsNullOrEmpty(chatShots))
                         flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(chatShots, $"pintip_{n}_closed.png"));
+                }
+                else if (line == "@preview")
+                {
+                    // "@preview": the preview of the item "@link" sent, with the itemPreview key held (Shift in the default
+                    // key table): UISceneGamePlay::vfunc_15 turns ItemPreviewMgr::IsHudOn on while it is held, and a right
+                    // click on the chat link is TooltipManager.showTooltipTextLinkEvent's RIGHT_BUTTON step, the chat movie's
+                    // getUserData itemPreview, which opens the linked item (uimessenger.cpp:4643-4652). The link's tooltip is
+                    // pinned first (shot preview_<n>_tooltip.png), then the link right-clicked (preview_<n>_open.png).
+                    if (linkedUid == 0) GD.Print($"live: chat item preview {n}: nothing was linked");
+                    else
+                    {
+                        void Shift(bool down) => Input.ParseInputEvent(new InputEventKey
+                        {
+                            Keycode = Godot.Key.Shift, PhysicalKeycode = Godot.Key.Shift, Location = KeyLocation.Left, Pressed = down,
+                        });
+                        string uid = linkedUid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        GD.Print($"live: chat item preview {n}: tooltip {chatHud.PinChatLinkScripted("getTooltip", uid)}");
+                        await Frames(60);
+                        if (!string.IsNullOrEmpty(chatShots))
+                            flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(chatShots, $"preview_{n}_tooltip.png"));
+                        Shift(true);
+                        await Frames(10);
+                        GD.Print($"live: chat item preview {n}: right click at {chatHud.ClickChatItemLink(Godot.MouseButton.Right, true)}");
+                        await Frames(2);
+                        chatHud.ClickChatItemLink(Godot.MouseButton.Right, false);
+                        await Frames(90);
+                        GD.Print($"live: chat item preview {n}: hud {chatHud.ItemPreviewHudOnScripted}, open {chatHud.ItemPreviewOpenScripted} item {chatHud.ItemPreviewItemIdScripted}");
+                        if (!string.IsNullOrEmpty(chatShots))
+                            flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(chatShots, $"preview_{n}_open.png"));
+                        Shift(false);
+                        await Frames(30);
+                        GD.Print($"live: chat item preview {n}: after the key release hud {chatHud.ItemPreviewHudOnScripted}, open {chatHud.ItemPreviewOpenScripted}");
+                    }
                 }
                 else if ((line == "@skillapply" || line.StartsWith("@lapenunmount:")) && tree.CurrentScene is Ui.HudScene lh)
                 {
