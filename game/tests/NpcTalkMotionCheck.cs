@@ -86,7 +86,34 @@ public partial class NpcTalkMotionCheck : Node3D
         Block(NpcTalkFacing.TalkState, 7, -1, 0);         // phase 0x49 with a talk: entered again
         Check(Now() == S(talkSeq), $"a talk block on the idle talk phase with a talk open played {Now()}, not Talk_A");
 
-        GD.Print(fails.Count == 0 ? $"npc talk motion: OK (npc {npcId})" : $"npc talk motion: FAIL (npc {npcId})\n  " + string.Join("\n  ", fails));
+        // a body whose talk sequence is clamped (kf cycle type 2): it plays once and holds its last frame for the rest of the
+        // talk, with no idle sequence after it (StateTalkNpc has no end of sequence step, state.cpp:670-673)
+        const int held = 2;
+        int heldNpc = 0, heldTalk = -1;
+        foreach (int id in new[] { 11000907, 11000908, 11000920, 11001005, 11001160, 11001162 })
+        {
+            if (table.Find(id) == null) continue;
+            npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = held, NpcId = id }));
+            heldTalk = npcs.SequenceId(held, "Talk_A");
+            if (heldTalk >= 0 && npcs.SequenceId(held, "Idle_A") >= 0) { heldNpc = id; break; }
+            npcs.Remove(held, false);
+        }
+        Check(heldNpc != 0, "no npc body with a clamped Talk_A and an Idle_A");
+        if (heldNpc != 0)
+        {
+            npcs.Move(new NpcMovedEvent(0, new NpcSync { ObjectId = held, Position = new Vector3S(0, 100, 0), State = NpcTalkFacing.TalkState, Serial = 1, Sequence = -1, AnimSpeed = 1 }));
+            var hp = npcs.Info(held)?.root.FindChildren("*", nameof(AnimationPlayer), true, false) is { Count: > 0 } hs ? (AnimationPlayer)hs[0] : null;
+            Check(hp != null && hp.AssignedAnimation == S(heldTalk), $"the talk block on the clamped body played {hp?.AssignedAnimation}, not Talk_A ({S(heldTalk)})");
+            if (hp != null)
+            {
+                Check(hp.GetAnimation(S(heldTalk))?.LoopMode == Animation.LoopModeEnum.None, "the clamped Talk_A loops");
+                double len = hp.CurrentAnimationLength;
+                for (int k = 0; k < 60; k++) hp.Advance(Math.Max(len, 0.5) * 3 / 60);
+                Check(hp.AssignedAnimation == S(heldTalk), $"the clamped talk sequence ({len:0.00} s) went on to {hp.AssignedAnimation} rather than holding its last frame");
+            }
+        }
+
+        GD.Print(fails.Count == 0 ? $"npc talk motion: OK (npc {npcId}, clamped {heldNpc})" : $"npc talk motion: FAIL (npc {npcId}, clamped {heldNpc})\n  " + string.Join("\n  ", fails));
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 }
