@@ -10,7 +10,8 @@ namespace Ms2Godot.Net;
 /// <summary>
 /// Npcs and mobs of a replayed field. A FieldAddNpc names an npc id; the npc row (Xml pack npcdata) names the model (kfm), the model folder in the
 /// Npc pack (NN/NN/NNNNNNNN/) holds the kfm (sequence ids -> kf files), the nif and the kf animations. NpcControl blocks then move the body and
-/// say which sequence id plays. Idle, walk and run style sequences loop; the others play once and fall back to idle.
+/// say which sequence id plays. Idle, walk and run style sequences loop, a talk sequence runs by its kf's cycle type; the others play once
+/// and fall back to idle.
 /// </summary>
 public sealed class NpcLayer
 {
@@ -20,6 +21,9 @@ public sealed class NpcLayer
     {
         public ModelData Data; public KfmFile Kfm; public string Folder; public NpcRow Row;
         public readonly Dictionary<int, Godot.Animation> Anims = new();
+        /// <summary>The sequence ids that hold their last frame when over rather than going on to Idle_A (a clamped talk
+        /// sequence, NpcTalkFacing.TalkRun).</summary>
+        public readonly HashSet<int> HoldsLast = new();
     }
 
     sealed class Inst
@@ -216,6 +220,18 @@ public sealed class NpcLayer
                     bool loops = n.StartsWith("Idle", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Walk", StringComparison.OrdinalIgnoreCase)
                               || n.StartsWith("Run", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) == false && n.Contains("Idle", StringComparison.OrdinalIgnoreCase);
                     a.LoopMode = loops ? Godot.Animation.LoopModeEnum.Linear : Godot.Animation.LoopModeEnum.None;
+                    // a talk sequence runs by the kf's own cycle type for the whole talk and does not fall back to idle
+                    if (Ms2.Net.Replay.NpcTalkFacing.IsTalkSequence(n))
+                    {
+                        var run = Ms2.Net.Replay.NpcTalkFacing.TalkRun(kf.Cycle);
+                        a.LoopMode = run switch
+                        {
+                            Ms2.Net.Replay.NpcTalkFacing.Run.Loop => Godot.Animation.LoopModeEnum.Linear,
+                            Ms2.Net.Replay.NpcTalkFacing.Run.BackAndForth => Godot.Animation.LoopModeEnum.Pingpong,
+                            _ => Godot.Animation.LoopModeEnum.None,
+                        };
+                        if (run == Ms2.Net.Replay.NpcTalkFacing.Run.HoldLast) m.HoldsLast.Add(seqId);
+                    }
                 }
             }
             catch (Exception ex) { GD.PushWarning($"kf {entry}: {ex.Message}"); }
@@ -546,7 +562,7 @@ public sealed class NpcLayer
         if (a.LoopMode == Godot.Animation.LoopModeEnum.None)
         {
             i.PlayEnds = Now + Math.Max(i.Player.CurrentAnimationLength - i.Player.CurrentAnimationPosition, 0) / Math.Max(speed, 0.01f);
-            var idle = i.Model.Kfm.ByName("Idle_A");
+            var idle = i.Model.HoldsLast.Contains(seqId) ? null : i.Model.Kfm.ByName("Idle_A");
             if (idle != null && idle.Id != seqId)
             {
                 var ia = Anim(i.Model, idle.Id);

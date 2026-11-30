@@ -56,4 +56,17 @@ public class NpcTalkFacingTests
         Assert.That(NpcTalkFacing.LookYaw(at, at + new Vector3(30, -30, 0)), Is.EqualTo(45f).Within(1e-3));
         Assert.That(NpcTalkFacing.LookYaw(at, at with { Z = 500 }), Is.EqualTo(0f));
     }
+
+    [Test]
+    public void TheTalkSequenceRunsByItsKfCycleTypeAndNeverFallsBackToIdle()
+    {
+        Assert.That(NpcTalkFacing.TalkRun(0), Is.EqualTo(NpcTalkFacing.Run.Loop));
+        Assert.That(NpcTalkFacing.TalkRun(1), Is.EqualTo(NpcTalkFacing.Run.BackAndForth));
+        Assert.That(NpcTalkFacing.TalkRun(2), Is.EqualTo(NpcTalkFacing.Run.HoldLast));
+        Assert.That(NpcTalkFacing.IsTalkSequence("Talk_A"), Is.True);
+        Assert.That(NpcTalkFacing.IsTalkSequence("talk_b"), Is.True);
+        Assert.That(NpcTalkFacing.IsTalkSequence("Idle_A"), Is.False);
+        Assert.That(NpcTalkFacing.IsTalkSequence("Walk_A"), Is.False);
+        Assert.That(NpcTalkFacing.IsTalkSequence(null), Is.False);
+    }
 }

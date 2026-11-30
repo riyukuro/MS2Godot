@@ -13,6 +13,8 @@ namespace Ms2Godot.Tests;
 /// - the talk block (state 0x16, no sequence, velocity 0) with a talk open stops the walk sequence for the talk one (TALK_IDLE,
 ///   Talk_A in table/pcactiondata.xml) and the npc stands;
 /// - another talk block during the talk does not play it again;
+/// - the talk sequence goes on past its length (a looping kf, as StateTalkNpc plays it with no end of sequence step) rather
+///   than falling back to idle;
 /// - the talk's end (an idle block, then a walk block) plays idle, then walks on;
 /// - a talk block without a talk open plays idle; one with a talk open on that state enters it again with the talk sequence.
 /// Quits with 0 when all hold, else 1.
@@ -62,6 +64,14 @@ public partial class NpcTalkMotionCheck : Node3D
         int played = npcs.SequencesPlayed;
         Block(NpcTalkFacing.TalkState, 3, -1, 0);         // phase 0x48 with a talk: the look only
         Check(npcs.SequencesPlayed == played && Now() == S(talkSeq), $"a second talk block played again ({npcs.SequencesPlayed - played}) or changed it to {Now()}");
+        var player = npcs.Info(obj)?.root.FindChildren("*", nameof(AnimationPlayer), true, false) is { Count: > 0 } ps ? (AnimationPlayer)ps[0] : null;
+        Check(player != null, "the npc has no animation player");
+        if (player != null)
+        {
+            double len = player.CurrentAnimationLength;
+            for (int k = 0; k < 60; k++) player.Advance(Math.Max(len, 0.5) * 3 / 60);   // three times its length
+            Check(Now() == S(talkSeq) && player.IsPlaying(), $"the talk sequence ({len:0.00} s) did not go on through the talk: {Now()} after {len * 3:0.00} s");
+        }
 
         talking = false;                                  // the talk ends: the walk task goes idle, then walks again
         Block(1, 4, (short)idle, 0);

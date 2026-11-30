@@ -68,6 +68,30 @@ public static class NpcTalkFacing
         return actionName(IdleAction);
     }
 
+    /// <summary>How the talk state's sequence runs once it has started.</summary>
+    public enum Run
+    {
+        /// <summary>Over and over (the kf's cycle type 0, CYCLE_LOOP).</summary>
+        Loop,
+        /// <summary>Forward, then back, over and over (cycle type 1, CYCLE_REVERSE).</summary>
+        BackAndForth,
+        /// <summary>Once, then its last frame stays (cycle type 2, CYCLE_CLAMP).</summary>
+        HoldLast,
+    }
+
+    /// <summary>
+    /// How the sequence StateTalkNpc plays runs for the rest of the talk, by its kf's own cycle type
+    /// (NiControllerSequence::CycleType, <paramref name="kfCycle"/>). StateTalkNpc does not override EndOfSequence (State's is
+    /// empty, state.cpp:670-673) and its update only moves the actor (vfunc_68 with a zero velocity, statetalk.cpp:285-290), so
+    /// nothing plays after it: a looping talk sequence (Talk_A of almost every npc body) goes on until the state changes, and
+    /// a clamped one holds its last frame. It does not fall back to the idle sequence.
+    /// </summary>
+    public static Run TalkRun(int kfCycle) => kfCycle switch { 1 => Run.BackAndForth, 2 => Run.HoldLast, _ => Run.Loop };
+
+    /// <summary>A talk sequence (the TALK_IDLE action's names in table/pcactiondata.xml group 0, Talk_A): runs by
+    /// <see cref="TalkRun"/>.</summary>
+    public static bool IsTalkSequence(string name) => name != null && name.StartsWith("Talk", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// The target yaw (degrees) PCBase::LookAtPoint(<paramref name="target"/>, 0) gives an actor at <paramref name="from"/>,
     /// both in client space: SetLookDirection's kDir = -(target - from), z 0, unit; the matrix columns (kDir x Z, that x Z,
