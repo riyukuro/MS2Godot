@@ -10,14 +10,15 @@ namespace Ms2.Audio.Tests;
 /// something to play for each key the dialog sends.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class TalkDialogSystemSoundTests
 {
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [GameData]
     public void EveryTalkDialogKeyResolvesToASound(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         using var packs = new PackSet(d);
         var table = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
         foreach (var key in new[] { "cinematic_nextkey", "cinematic_getItem", "PC_cure_deadPanelty" })

@@ -14,16 +14,19 @@ namespace Ms2.Ui.Tests;
 /// <summary>UIHomeInfoEditDialog (uihomeinfoeditdialog.cpp:84-219) and UIVisitorsBookDialog (uiupperhuddialog.cpp:1223-1313) on their
 /// movies (needs MS2_DATA): the prefill, the name check before the sends (a refused name sends nothing and keeps the dialog open),
 /// and the visitors book's owner name, address and news request.</summary>
+[DataFixture]
 public class HomeInfoEditDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static void Setup()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
         tables ??= new GameTables(packs, "en");
@@ -86,6 +89,7 @@ public class HomeInfoEditDialogTests
     public void TheNameLimitFollowsTheLanguage(int language, int max) =>
         Assert.That(HomeInfoEditDialogController.NameMaxChars(language), Is.EqualTo(max));
 
+    [GameData]
     [Test]
     public void ThePrefillIsTheHomesNameAndTheCommonNoticeWithoutTheInfoDialog()
     {
@@ -96,6 +100,7 @@ public class HomeInfoEditDialogTests
         Assert.That(sent, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void WithTheInfoDialogUpTheNoticeIsTheHomesMessage()
     {
@@ -105,6 +110,7 @@ public class HomeInfoEditDialogTests
         Assert.That(Get(c, "m_homeNotice", "text"), Is.EqualTo("c574"));       // sent as typed if left (the client does the same)
     }
 
+    [GameData]
     [Test]
     public void AValidNameSendsTheNameThenTheNoticeAndCloses()
     {
@@ -117,6 +123,7 @@ public class HomeInfoEditDialogTests
         Assert.That(c.Closed, Is.EqualTo(1));
     }
 
+    [GameData]
     [TestCase("")]
     [TestCase("My_home")]
     [TestCase("so bad")]
@@ -131,6 +138,7 @@ public class HomeInfoEditDialogTests
         Assert.That(c.Closed, Is.Zero);
     }
 
+    [GameData]
     [Test]
     public void WithoutTheInfoDialogTheConfirmOnlyCloses()
     {
@@ -140,6 +148,7 @@ public class HomeInfoEditDialogTests
         Assert.That(c.Closed, Is.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void WithoutACheckerOnlyTheNoticeIsSent()
     {
@@ -150,6 +159,7 @@ public class HomeInfoEditDialogTests
         Assert.That(c.Closed, Is.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void TheVisitorsBookShowsTheHomesNameAndAsksForTheOwnersPage()
     {

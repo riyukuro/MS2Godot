@@ -12,18 +12,21 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>UIHomeInfoDialog (uihomeinfodialog.cpp) on its movie (needs MS2_DATA): the fill from the server's values, the helper
 /// list, the bank / doctor cooldowns, and the refused budget, vote, bank and doctor requests (nothing sent, nothing changed).</summary>
+[DataFixture]
 public class HomeInfoDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     const long Own = 42, Other = 77;
 
     static void Setup()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
         tables ??= new GameTables(packs, "en");
@@ -101,6 +104,7 @@ public class HomeInfoDialogTests
     static string Text(HomeInfoDialogController c, object o, string prop = "text") => Rt.ToString(c.Host.Get(o, prop));
     static double Num(HomeInfoDialogController c, object o, string prop) => Rt.ToNumber(c.Host.Get(o, prop));
 
+    [GameData]
     [Test]
     public void TheFillShowsTheServersValues()
     {
@@ -120,6 +124,7 @@ public class HomeInfoDialogTests
         Assert.That(Rt.ToBoolean(c.Host.Get(channel, "enabled")), Is.False);
     }
 
+    [GameData]
     [Test]
     public void AnEmptyNoticeShowsTheCommonTextAndAVisitorSeesNoBudgetButton()
     {
@@ -128,6 +133,7 @@ public class HomeInfoDialogTests
         Assert.That(Rt.ToBoolean(c.Host.Get(c.Host.Child("m_balance", Conv(c)), "visible")), Is.False);
     }
 
+    [GameData]
     [Test]
     public void OutsideAHomeFieldTheDialogCloses()
     {
@@ -135,6 +141,7 @@ public class HomeInfoDialogTests
         Assert.That(c.Closed, Is.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void TheHelperListShowsOnlyHelpersInTheField()
     {
@@ -152,6 +159,7 @@ public class HomeInfoDialogTests
         Assert.That(Num(c, dp, "length"), Is.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void WithNoHelpersThePanelShowsOnlyInAnOwnersHouse()
     {
@@ -162,6 +170,7 @@ public class HomeInfoDialogTests
         Assert.That(Rt.ToBoolean(c.Host.Get(Conv(c), "visible")), Is.True);
     }
 
+    [GameData]
     [Test]
     public void TheCooldownButtonsGetTheServersTimes()
     {
@@ -175,6 +184,7 @@ public class HomeInfoDialogTests
         Assert.That(Num(c, doctor, "remainTime"), Is.Zero);
     }
 
+    [GameData]
     [Test]
     public void AVisitorGetsNoCooldown()
     {
@@ -186,6 +196,7 @@ public class HomeInfoDialogTests
 
     /// <summary>OnHomeBank / OnHomeDoctor (scenestategame.cpp:6547-6576): the reply starts only its own button at the whole cooltime,
     /// whoever owns the home and whatever the local estimate of the server time says.</summary>
+    [GameData]
     [Test]
     public void TheServersCallReplyStartsItsButtonAtTheWholeCooltime()
     {
@@ -200,6 +211,7 @@ public class HomeInfoDialogTests
         Assert.That(e.Sent, Is.Empty);
     }
 
+    [GameData]
     [Test]
     public void BankAndDoctorWaitForTheCooldown()
     {
@@ -224,6 +236,7 @@ public class HomeInfoDialogTests
 
     static MessageBoxData Answer(string tag) => new MessageBoxData(8) { ClickedTag = tag };
 
+    [GameData]
     [Test]
     public void TheBudgetBoxTakesTheGroupedDepositLength()
     {
@@ -233,6 +246,7 @@ public class HomeInfoDialogTests
         Assert.That((boxes[0].Type, boxes[0].Msg, boxes[0].InputType, boxes[0].InputMaxChars), Is.EqualTo((8, "cbb9", 1, 13)));
     }
 
+    [GameData]
     [TestCase(1000L, 50L)]
     [TestCase(0L, 0L)]
     public void AValidBudgetSendsAndTheBalanceWaitsForTheServer(long meso, long merat)
@@ -246,6 +260,7 @@ public class HomeInfoDialogTests
         Assert.That(e.Notices, Is.Empty);
     }
 
+    [GameData]
     [TestCase(0, "1001:1", new[] { 0xcb0 })]
     [TestCase(0, "1:51", new[] { 0xcb1 })]
     [TestCase(0, "2,000:99", new[] { 0xcb0, 0xcb1 })]
@@ -265,6 +280,7 @@ public class HomeInfoDialogTests
         Assert.That(Text(c, c.Host.Child("m_balanceMeso", Conv(c)), "text"), Is.EqualTo("7"));
     }
 
+    [GameData]
     [Test]
     public void AVoteAlreadyGivenTodayIsRefused()
     {
@@ -275,6 +291,7 @@ public class HomeInfoDialogTests
         Assert.That(Rt.ToBoolean(c.Host.Get(PanelChild(c, "m_recommend"), "enabled")), Is.False);
     }
 
+    [GameData]
     [Test]
     public void AVoteOnAnotherHomeAsksFirst()
     {
@@ -284,6 +301,7 @@ public class HomeInfoDialogTests
         Assert.That(e.Sent, Is.Empty);                                         // the box's yes sends
     }
 
+    [GameData]
     [Test]
     public void NoVoteOnTheOwnHome()
     {
@@ -305,6 +323,7 @@ public class HomeInfoDialogTests
         Assert.That(votes, Is.EqualTo(1));
     }
 
+    [GameData]
     [Test]
     public void RemoveUserNeedsAName()
     {
@@ -315,6 +334,7 @@ public class HomeInfoDialogTests
         Assert.That(e.Sent, Is.EqualTo(new IOutPacket[] { new HomeHelperRemoveRequest("Ann") }));
     }
 
+    [GameData]
     [Test]
     public void TheButtonsReachTheirDialogs()
     {
