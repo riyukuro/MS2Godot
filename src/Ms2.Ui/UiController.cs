@@ -509,19 +509,93 @@ public abstract class UiController
     public virtual bool OnCallback(string name, object[] args) => false;
 
     /// <summary>MS2DataModel.getUserData(id, name, args) (vfunc_45): the members of the returned object, or null.
-    /// UIObject's (uiobject.cpp:117) answers "getTooltip" with <see cref="GetTooltip"/> (vfunc_49), and "webPage" and "externalWeb" open the address.</summary>
+    /// UIObject's (uiobject.cpp:115-200) answers "getTooltip" with <see cref="GetTooltip"/> (vfunc_49), "webPage" /
+    /// "externalWeb", the text link methods ("worldmap", "quest", "itemdictionary", "npcdictionary", "dungeon") through the
+    /// host's hooks, and "petCollectGroup" is left out (no pet window). A link method takes its id from the first argument,
+    /// which the movie passes as the second field of the event text (TooltipManager.showTooltipTextLinkEvent).</summary>
     public virtual IDictionary<string, object> GetUserData(string name, object[] args)
     {
+        var model = Host?.Model;
         switch (name)
         {
             case "getTooltip": return GetTooltip(args);
             // vfunc_45 (uiobject.cpp:118, :128): the link events of a text field, the page in the web browser dialog or in
             // the external browser, by the address in the first argument
-            case "webPage": Host?.Model?.OpenWebPage?.Invoke(args.Length > 0 ? Rt.ToString(args[0]) : ""); return null;
-            case "externalWeb": Host?.Model?.OpenExternalWeb?.Invoke(args.Length > 0 ? Rt.ToString(args[0]) : ""); return null;
+            case "webPage": model?.OpenWebPage?.Invoke(LinkText(args)); return null;
+            case "externalWeb": model?.OpenExternalWeb?.Invoke(LinkText(args)); return null;
+            // vfunc_45 (uiobject.cpp:131-137): UIWorldMapDialog(0x4e42) SetPendingField(id), then the open
+            case "worldmap": model?.OpenWorldMapAtField?.Invoke(LinkId(args)); return null;
+            // vfunc_45 (uiobject.cpp:138-148): the quest dialog's HasAvailable(id); false shows the unknown quest notice,
+            // true focuses the quest and opens the log
+            case "quest":
+            {
+                if (model?.OpenQuestLogAtQuest == null) return null;
+                int id = LinkId(args);
+                if (model.QuestLinkAvailable?.Invoke(id) != true)
+                {
+                    model.ShowCommonNotice?.Invoke("s_quest_dialog_unknown_quest");
+                    return null;
+                }
+                model.OpenQuestLogAtQuest(id);
+                return null;
+            }
+            // vfunc_45 (uiobject.cpp:149-155): the dictionary on tab 3, the item's name from string table 1
+            case "itemdictionary":
+            {
+                if (model?.OpenDictionaryTabWithSearch == null) return null;
+                model.OpenDictionaryTabWithSearch(3, model.Tables.ItemName(LinkId(args)));
+                return null;
+            }
+            // vfunc_45 (uiobject.cpp:156-168): FindNpcData(id); friendly npcs tab 1, the others tab 2, the npc's name (title
+            // and name, FUN_1401aa6a0) as the search
+            case "npcdictionary":
+            {
+                if (model?.OpenDictionaryTabWithSearch == null) return null;
+                int id = LinkId(args);
+                if (model.NpcFriendly?.Invoke(id) is not int friendly) return null;
+                model.OpenDictionaryTabWithSearch(friendly > 0 ? 1 : 2, model.Tables.NpcNameWithTitle(id));
+                return null;
+            }
+            // vfunc_45 (uiobject.cpp:175-183): UIDungeonRoomDialog(0x4ebd) closes when open, OpenRoom(id), then the open
+            case "dungeon": model?.OpenDungeonRoom?.Invoke(LinkId(args)); return null;
+            // "petCollectGroup" (uiobject.cpp:169-174): UIPetSystemDialog(0x4f38) OpenCollectTab(id); the pet window is not
+            // ported, so the link does nothing here.
             default: return null;
         }
     }
+
+    /// <summary>
+    /// ASData::FUN_1422b8d30 (asdata.cpp:291-305): the head of the call's arguments as a narrow string; "" when the call gave
+    /// none or the head is not a string (a number, bool or null is dropped), a wide string converted. The movie's link
+    /// handler passes every field as String(l3[i]) (TooltipManager.showTooltipTextLinkEvent), so a malformed link with no
+    /// second field gives "" here and id 0 below.
+    /// </summary>
+    static string LinkText(object[] args) => args is { Length: > 0 } && args[0] is string s ? s : "";
+
+    /// <summary>
+    /// ParseUInt (packetlogger.cpp:150 -> atoi): the leading decimal integer of a link's text field (leading C-locale white
+    /// space, one sign, digits), 0 when there is none; the CRT's atoi clamps an overflow to INT_MAX / INT_MIN. Every link id
+    /// is this parse of the first argument.
+    /// </summary>
+    static int LinkId(object[] args)
+    {
+        string s = LinkText(args);
+        int i = 0;
+        while (i < s.Length && (s[i] == ' ' || s[i] is >= '\t' and <= '\r')) i++;     // isspace in the C locale
+        bool negative = false;
+        if (i < s.Length && (s[i] == '+' || s[i] == '-')) { negative = s[i] == '-'; i++; }
+        long value = 0;
+        bool any = false;
+        for (; i < s.Length && s[i] >= '0' && s[i] <= '9'; i++)
+        {
+            any = true;
+            if (value <= int.MaxValue) value = value * 10 + (s[i] - '0');
+        }
+        if (!any) return 0;
+        if (negative) value = -value;
+        return (int)Math.Clamp(value, int.MinValue, int.MaxValue);
+    }
+
 
     /// <summary>vfunc_45's answers that are a plain value rather than an object (a GFx::Value bool, number or string
     /// set on the result), asked when <see cref="GetUserData"/> gives null; null = no answer.</summary>

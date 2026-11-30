@@ -153,6 +153,34 @@ public sealed class UiModel
     /// <summary>UIObject::vfunc_45's "webPage" (uiobject.cpp:118): FindWebBrowser(0x4e6a)->Navigate(url, true).</summary>
     public Action<string> OpenWebPage;
 
+    /// <summary>UIObject::vfunc_45's "worldmap" (uiobject.cpp:131-137): UIWorldMapDialog (0x4e42) SetPendingField(id) and
+    /// the open. Null = no world map here.</summary>
+    public Action<int> OpenWorldMapAtField;
+
+    /// <summary>UIObject::vfunc_45's "quest" (uiobject.cpp:138-148): UIQuestDialog::HasAvailable(id), asked before the focus.
+    /// Null = no quest log here (GetDialog&lt;UIQuestDialog&gt;(0x4e3e) gave none).</summary>
+    public Func<int, bool> QuestLinkAvailable;
+
+    /// <summary>UIObject::vfunc_45's "quest" (uiobject.cpp:138-148): UIQuestDialog::FocusQuest(id) and the open. Null = no
+    /// quest log here.</summary>
+    public Action<int> OpenQuestLogAtQuest;
+
+    /// <summary>UIObject::vfunc_45's "itemdictionary" / "npcdictionary" (uiobject.cpp:149-168): UIGameDictionaryDialog (0x4f0b)
+    /// OpenTabWithSearch(tab, search, 1). Null = no dictionary here.</summary>
+    public Action<int, string> OpenDictionaryTabWithSearch;
+
+    /// <summary>FindNpcData(id)'s CNpcData::GetFriendly (npcdata.cpp:1449), the "npcdictionary" tab: 1 the friendly npcs, 2
+    /// the others. Null = no npc row, the link does nothing.</summary>
+    public Func<int, int?> NpcFriendly;
+
+    /// <summary>UIObject::vfunc_45's "dungeon" (uiobject.cpp:175-183): UIDungeonRoomDialog (0x4ebd) OpenRoom(id) and the open.
+    /// Null = no dungeon room window here.</summary>
+    public Action<int> OpenDungeonRoom;
+
+    /// <summary>ShowSystemNotice(text, 1, 1) of a common string key: the "quest" link's unknown quest notice
+    /// (s_quest_dialog_unknown_quest, uiobject.cpp:143). Null = no notice host.</summary>
+    public Action<string> ShowCommonNotice;
+
     /// <summary>The item slot bindings by name (CreateItemInfoSlot's Unk_NotifyContext::RegisterBinding), which every
     /// movie of the model reads through <see cref="UiController.GetBinding"/>.</summary>
     public readonly Dictionary<string, Items.ItemInfoSlot> ItemSlots = new();

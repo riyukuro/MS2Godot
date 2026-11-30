@@ -17,7 +17,8 @@ namespace Ms2.Ui.Hud;
 /// "m_inputSearch"); offline it passes (result 1), so the async answer (vfunc_80) and its message box 0x8b7 are not
 /// reached. A boss's spawn guarantee time (class 4: CFieldMetaTable::FUN_1406fc620 and s_spawnnpc_guarantee) is fed by
 /// the server and not ported, so the boss's maps have no time. The "npcdictionary" and "itemdictionary" text links
-/// (UIObject, uiobject.cpp:149-168) call <see cref="OpenTabWithSearch"/>; the link handler is not in this port yet.
+/// (UIObject::vfunc_45, uiobject.cpp:149-168) call <see cref="OpenTabWithSearch"/> through the host's
+/// <see cref="UiModel.OpenDictionaryTabWithSearch"/>.
 /// </remarks>
 public sealed class GameDictionaryController : UiController
 {

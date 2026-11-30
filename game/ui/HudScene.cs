@@ -2376,7 +2376,7 @@ public partial class HudScene : Node, IUiStageHost
     /// data, else the interpreter) with UIQuestDialog's C++ side (QuestDialogController), which is kept between opens. The
     /// movie is dropped when its close tween ends (OnEndClose -> Unload).
     /// </summary>
-    void OpenQuestLog()
+    void OpenQuestLog(int focus = 0)
     {
         if (GuideRefusesOpen("QuestDialog")) return;
         if (questLog != null) { questLog.Host.Unload(); questLog.QueueFree(); questLog = null; }
@@ -2386,6 +2386,7 @@ public partial class HudScene : Node, IUiStageHost
             var log = QuestLogSource();
             if (log == null) return;
             log.Pinned = questListeners.Pinned;
+            log.Focus = focus;      // m_188: the quest this open focuses (OnLoadInit)
             if (questState != null)
             {
                 var parts = questState.Split(':');
@@ -2411,6 +2412,7 @@ public partial class HudScene : Node, IUiStageHost
             var logGoto = QuestGoto(() => log.State);
             questLogSide.Goto += (name, id) => logGoto.Handle(name, id);
         }
+        else if (focus != 0 && questLogSide.Log != null) questLogSide.Log.Focus = focus;   // m_188 of the kept log
         var t = System.Diagnostics.Stopwatch.StartNew();
         questLog = new MovieDialog(assets, questLogSide, questLogModel, ScreenMode.PixelSize(GetWindow()));
         GD.Print($"quest log: load={questLog.Loaded} in {t.ElapsedMilliseconds} ms, compiled bodies {Ms2.Avm2.GeneratedCode.Count}");
@@ -2792,7 +2794,7 @@ public partial class HudScene : Node, IUiStageHost
     /// Opens the dictionary over the reserved word table's dictionary lists, the npc table and the field meta. Offline no
     /// npc field has an open time window (no server time), and the item tooltip's owner is the fixture character.
     /// </summary>
-    void OpenGameDictionary()
+    void OpenGameDictionary(int tab = -1, string search = null)
     {
         if (GuideRefusesOpen("GameDictionaryDialog")) return;
         if (gameDictionaryMovie != null) { gameDictionaryMovie.Host.Unload(); gameDictionaryMovie.QueueFree(); gameDictionaryMovie = null; }
@@ -2819,6 +2821,8 @@ public partial class HudScene : Node, IUiStageHost
                 gameDictionaryMovie = null;
             };
         }
+        // the link's tab and search reach the load through OpenTabWithSearch (its fields, read by OnLoadComplete)
+        if (tab >= 0) gameDictionary.OpenTabWithSearch(tab, search ?? "", true);
         gameDictionaryMovie = new MovieDialog(assets, gameDictionary, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(gameDictionaryMovie);
     }
@@ -3289,14 +3293,65 @@ public partial class HudScene : Node, IUiStageHost
 
     /// <summary>
     /// A model for the field's movies: the tables, and the features as the client runs them (CFeatureManager by id and by
-    /// name: table/feature.xml within the Live server level, <see cref="Ms2.Ui.LobbyFeatures"/>).
+    /// name: table/feature.xml within the Live server level, <see cref="Ms2.Ui.LobbyFeatures"/>). The text link methods of
+    /// UIObject::vfunc_45 (uiobject.cpp:131-183) and the tables their gates read are wired here too.
     /// </summary>
-    UiModel NewModel() => new(GameTables.Shared(assets.Packs, assets.Language))
+    UiModel NewModel()
     {
-        FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f),
-        OpenExternalWeb = WebBrowser.OpenExternal,   // UIObject::vfunc_45 "externalWeb"
-        OpenWebPage = WebBrowser.Navigate,           // UIObject::vfunc_45 "webPage"
-    };
+        var model = new UiModel(GameTables.Shared(assets.Packs, assets.Language))
+        {
+            FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f),
+            OpenExternalWeb = WebBrowser.OpenExternal,   // UIObject::vfunc_45 "externalWeb"
+            OpenWebPage = WebBrowser.Navigate,           // UIObject::vfunc_45 "webPage"
+            OpenWorldMapAtField = LinkOpenWorldMap,      // UIObject::vfunc_45 "worldmap"
+            QuestLinkAvailable = LinkQuestAvailable,     // UIObject::vfunc_45 "quest" -> HasAvailable
+            OpenQuestLogAtQuest = LinkOpenQuestLog,      // UIObject::vfunc_45 "quest" -> FocusQuest + open
+            OpenDictionaryTabWithSearch = LinkOpenDictionary,   // UIObject::vfunc_45 "itemdictionary" / "npcdictionary"
+            NpcFriendly = id => World.FieldContents.Npcs(assets.Packs).Find(id)?.Friendly,   // FindNpcData
+            OpenDungeonRoom = LinkOpenDungeonRoom,       // UIObject::vfunc_45 "dungeon" -> OpenRoom
+        };
+        model.ShowCommonNotice = key => SystemNoticeText(model.Tables.Common(key));
+        return model;
+    }
+
+    // ---- the UIObject::vfunc_45 text links (uiobject.cpp:131-183) the models above call ----
+
+    /// <summary>UIObject::vfunc_45 "worldmap" (uiobject.cpp:131-137): the world map opens with the link's field pending
+    /// (UIWorldMapDialog::SetPendingField, then the open); a map already open takes the field.</summary>
+    void LinkOpenWorldMap(int field)
+    {
+        if (!WorldMapOpen) OpenWorldMap();
+        if (field != 0) worldMapSide?.SetPendingField((uint)field);
+    }
+
+    /// <summary>UIObject::vfunc_45 "quest" (uiobject.cpp:138-148): UIQuestDialog::HasAvailable of the link's quest, over the
+    /// open log's state or the field's quest source.</summary>
+    bool LinkQuestAvailable(int questId) => (questLogSide?.Log ?? QuestLogSource())?.HasAvailable(questId) ?? false;
+
+    /// <summary>UIObject::vfunc_45 "quest": an open log focuses the quest (FocusQuest); a shut one opens on it (m_188 read
+    /// at its load).</summary>
+    void LinkOpenQuestLog(int questId)
+    {
+        if (questLog is not null && questLogSide is { IsClosed: false }) { questLogSide.FocusQuest(questId); return; }
+        OpenQuestLog(questId);
+    }
+
+    /// <summary>UIObject::vfunc_45 "itemdictionary" / "npcdictionary" (uiobject.cpp:149-168): the dictionary on the tab with
+    /// the search text, the first row selected (UIGameDictionaryDialog::OpenTabWithSearch(tab, text, 1)).</summary>
+    void LinkOpenDictionary(int tab, string search)
+    {
+        if (gameDictionary != null && gameDictionaryMovie != null && !gameDictionary.IsClosed)
+        {
+            gameDictionary.OpenTabWithSearch(tab, search, true);
+            return;
+        }
+        OpenGameDictionary(tab, search);
+    }
+
+    /// <summary>UIObject::vfunc_45 "dungeon" (uiobject.cpp:175-183): the dungeon room window on the room (OpenRoom, the id
+    /// of the link), closed and reopened when open. The party and level-up guide links use OpenDungeonOrRoom instead.</summary>
+    void LinkOpenDungeonRoom(int room) => OpenDungeonRoom(c => c.OpenRoom(unchecked((uint)room)));
+
 
     /// <summary>The inputs of the reserved words that read the game state (reservedwordtable.cpp: Rw_Quest, Rw_Key, Rw_MyPCHp,
     /// Rw_MyPCLevel, Rw_PenaltyPrice). The roulette words stay empty: no roulette dialog exists here to read.

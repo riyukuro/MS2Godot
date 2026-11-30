@@ -49,14 +49,18 @@ public sealed class QuestDialogController : UiController
     /// <summary>ShowLimitMessage: FUN_141275260(0x5f1, 1, 1), a system message of common string 0x5f1.</summary>
     public event Action ShowLimitMessage;
 
-    /// <summary>OnLoadInit (uiquestdialog.cpp:314) without the focus quest, then OnLoadComplete.</summary>
+    /// <summary>OnLoadInit (uiquestdialog.cpp:314) and OnLoadComplete: the focus quest the log was opened on (m_188), else the
+    /// tab and sub-tab it was last closed on (m_180 / m_184); the focus is cleared after its row is scrolled to.</summary>
     public override void OnLoadComplete()
     {
         RefreshDetail();
-        SetTab(OpenTab);
-        SetSubTab(OpenSubTab);
+        int focus = Log?.Focus ?? 0;
+        if (focus != 0) { FocusQuestTab(focus); FocusQuestSubTab(focus); }
+        else { SetTab(OpenTab); SetSubTab(OpenSubTab); }
         ChangeTab(GetTab());
         RefreshTab();
+        if (focus != 0) ScrollToQuest(focus);
+        if (Log != null) Log.Focus = 0;
         Host.Invoke(Host.Entity, "initializeSetting", "epic", DisplayEpic);
         Host.Invoke(Host.Entity, "initializeSetting", "world", DisplayWorld);
         Host.Invoke(Host.Entity, "initializeSetting", "repeat", DisplayRepeat);
@@ -225,6 +229,63 @@ public sealed class QuestDialogController : UiController
         Host.Invoke(list, "invalidate");
         Host.Invoke(list, "validateNow");
         Host.Invoke(list, "scrollToSelected");
+    }
+
+    /// <summary>
+    /// FocusQuest (@0x141a9bff0, uiquestdialog.cpp:814-830): an open log focuses the quest on its tab and sub-tab, refreshes
+    /// the list and selects the quest's row (ScrollToQuest). A shut log keeps the quest in m_188 for OnLoadInit and the host
+    /// opens it (the client's OpenDialog(0x4e3e)).
+    /// </summary>
+    public void FocusQuest(int id)
+    {
+        if (Log == null) return;
+        if (Host?.Child("m_questList") != null)
+        {
+            Log.Focus = id;
+            FocusQuestTab(id);
+            FocusQuestSubTab(id);
+            RefreshTab();
+            ScrollToQuest(id);
+        }
+        else Log.Focus = id;
+    }
+
+    /// <summary>FocusQuestTab (:1724): the quest's tab when the log shows another one (the movie's setTabIndex, then
+    /// ChangeTab); IsInCurrentTab is GetTab() == TabOfQuest(id).</summary>
+    void FocusQuestTab(int id)
+    {
+        if (id == 0 || Host?.Entity == null || Log == null) return;
+        int tab = Log.TabOfQuest(id);
+        if (GetTab() == tab) return;
+        if (tab != -1)
+        {
+            Host.Invoke("setTabIndex", tab);
+            ChangeTab(tab);
+        }
+    }
+
+    /// <summary>FocusQuestSubTab (:1738): sub-tab 0 for a quest that can start, 1 in progress, 2 rewarded; a rewarded quest
+    /// on the epic tab keeps the sub-tab (:1746).</summary>
+    void FocusQuestSubTab(int id)
+    {
+        if (Log == null) return;
+        int state = Log.State.Get(id) switch
+        {
+            { IsRewarded: true } => 2,
+            { IsActive: true } => 1,
+            _ => 0,
+        };
+        if (GetTab() == 0 && state == 2) return;
+        SetSubTab(state);
+    }
+
+    /// <summary>ScrollToQuest (@0x141a9c1c0, :843): the quest's row in m_questList (the movie's getIndex), selected and
+    /// scrolled to; getIndex -1 leaves the list as it is.</summary>
+    public void ScrollToQuest(int id)
+    {
+        if (Host.Child("m_questList") == null) return;
+        int index = Rt.ToInt32(Host.Invoke("getIndex", (uint)id));
+        if (index != -1) SelectListIndex(index);
     }
 
     /// <summary>GetSubTabFilter (:932): the sub-tab 0, 1 or 2, else 4.</summary>

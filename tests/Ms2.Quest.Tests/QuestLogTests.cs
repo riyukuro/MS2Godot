@@ -60,6 +60,29 @@ public class QuestLogTests
 
     static IEnumerable<string> Labels(QuestLogNode root) => root.Nodes.Select(n => n.Label);
 
+    // UIQuestDialog::HasAvailable (uiquestdialog.cpp:855-875): active or rewarded first (even with no table row), then
+    // false for a quest with no data, then true when any quest of its chapter can be accepted (vfunc_1(id, 0)).
+    [Test]
+    public void HasAvailableFollowsActiveRewardedThenChapter()
+    {
+        var s = new FakeState();
+        s.Add(300, 1);
+        s.Add(200, 2);
+        s.Add(999, 1);
+        s.Startable.Add(101);
+        var log = new QuestLog(Table(), s);
+        Assert.That(log.HasAvailable(300), Is.True, "active");
+        Assert.That(log.HasAvailable(200), Is.True, "rewarded");
+        Assert.That(log.HasAvailable(999), Is.True, "active with no quest data");
+        Assert.That(log.HasAvailable(100), Is.True, "chapter 10 sibling 101 can start");
+        Assert.That(log.HasAvailable(400), Is.False, "chapter 40 has nothing to start");
+        Assert.That(log.HasAvailable(301), Is.False, "chapter 30: 300 is active, not startable");
+        Assert.That(log.HasAvailable(12345), Is.False, "unknown quest");
+        Assert.That(log.HasAvailable(0), Is.False, "id 0");
+        s.Startable.Add(400);
+        Assert.That(log.HasAvailable(400), Is.True, "the chapter list includes the quest itself");
+    }
+
     [Test]
     public void OfflineListsAreEmpty()
     {

@@ -558,6 +558,21 @@ public sealed class QuestLog
     bool IsActive(int id) => State.Get(id)?.IsActive ?? false;
     bool IsRewarded(int id) => State.Get(id)?.IsRewarded ?? false;
 
+    /// <summary>
+    /// UIQuestDialog::HasAvailable (uiquestdialog.cpp:855-875): the quest is in progress or rewarded, or its chapter has a
+    /// quest that can be accepted now (CQuestManager::vfunc_1(id, 0)); false for an unknown quest. The "quest" text link
+    /// focuses the quest only when this is true (uiobject.cpp:140-146).
+    /// </summary>
+    public bool HasAvailable(int id)
+    {
+        if (IsActive(id) || IsRewarded(id)) return true;
+        var d = table.Quest(id);
+        if (d == null) return false;
+        foreach (uint q in table.QuestIdsByChapter(d.Chapter))
+            if (State.CanStart((int)q)) return true;
+        return false;
+    }
+
     /// <summary>GetQuestsFiltered: the records (id order) in a state (4 any), of a type (11 any), of a chapter (-1 any).</summary>
     IEnumerable<QuestRecord> QuestsFiltered(int state, int type, int chapter)
     {
