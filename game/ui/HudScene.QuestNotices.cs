@@ -5,8 +5,8 @@ using Ms2.Ui.Hud;
 namespace Ms2Godot.Ui;
 
 /// <summary>
-/// The quest packet's texts and sounds (<see cref="QuestNotices"/>): the story quest's completion banner on the massive event
-/// pane, the progress lines of the main player info, the quest sounds, the expired notice and the error boxes.
+/// The quest packet's texts (<see cref="QuestNotices"/>): the story quest's completion banner on the massive event
+/// pane, the progress lines of the main player info, the expired notice and the error boxes.
 /// </summary>
 public partial class HudScene
 {
@@ -34,11 +34,6 @@ public partial class HudScene
                 MassiveEventPane();
                 massiveEvent?.SetPanel(type, text, ms);
                 if (live) GD.Print($"live: quest banner {type} {ms} {text}");
-            },
-            Sound = key =>
-            {
-                if (FieldAudio.Instance?.PlayUi(key) != true) NotApplied.Print($"quest: system sound {key} is not played");
-                if (live) GD.Print($"live: quest sound {key}");
             },
             AppendMessage = (text, category) =>
             {

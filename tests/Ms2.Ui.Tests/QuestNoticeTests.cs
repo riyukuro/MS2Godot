@@ -1,5 +1,6 @@
 using Ms2.Net.Packets;
 using Ms2.Quest;
+using Ms2.Ui.Hud;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -7,7 +8,8 @@ namespace Ms2.Ui.Tests;
 /// <summary>
 /// The texts a quest packet shows (CQuestManager::OnQuest @0x1416cbd90 and the quest objects' Decode / Complete / ShowExpired):
 /// the story quest's completion banner (CStoryQuest::Complete @0x14180f2c0, FindMassiveEvent(0x4e4c) panel of the notify
-/// effect, 3000 ms, no sound), the progress lines of the main player info, the system sounds and the expired and error notices,
+/// effect, 3000 ms, no sound), the progress lines of the main player info and the expired and error notices, with the quest
+/// sounds (<see cref="QuestSounds"/>) wired beside them as the HUD does, each sound playing exactly once per packet,
 /// per quest state and over every quest of MS2_DATA (KMS2_DEV or KMS2) and MS2_GMS2_DATA (GMS2).
 /// </summary>
 [NonParallelizable]
@@ -43,23 +45,29 @@ public class QuestNoticeTests
             Notices = new QuestNotices(table, Book, () => state)
             {
                 Banner = (t, s, d) => { Banners.Add((t, s, d)); Log.Add("banner"); },
-                Sound = s => Log.Add("sound " + s),
                 AppendMessage = (s, c) => Log.Add("feed " + c + " " + s),
                 Line = (s, k) => Log.Add("line " + k),
                 Notice = (s, k) => Log.Add("notice " + k + " " + s),
                 MessageBox = s => Log.Add("box " + s),
                 CommonById = id => "common" + id,
             };
-            Book.Started += Notices.Started;
             Book.ProgressDecoded += Notices.ProgressDecoded;
             Book.Rewarded += Notices.Rewarded;
             Book.Expired += Notices.Expired;
             Book.ErrorReceived += c => Notices.Error(c);
+            var sounds = new QuestSounds { Data = id => table.Quest(id), Record = Book.Get };
+            UiSound.Requested = (n, _) => Log.Add("sound " + n);
+            Book.Started += sounds.Started;
+            Book.ProgressUpdated += sounds.Progress;
+            Book.Rewarded += sounds.Rewarded;
         }
         public void Start(int id, params long[] progress) => Book.Apply(new QuestMessage.Start(id, 1, false, progress));
         public void Update(int id, params long[] progress) => Book.Apply(new QuestMessage.Update(id, progress));
         public void Complete(int id) => Book.Apply(new QuestMessage.Complete(id, 1, 2));
     }
+
+    [TearDown]
+    public void ClearSoundHook() => UiSound.Requested = null;
 
     static QuestTable Table(string variable, string region)
     {
@@ -127,8 +135,8 @@ public class QuestNoticeTests
             bool silentType = d.Type is 3 or 5;
             if (silentType) silent++;
             var r = new Rig(table);
-            string accept = d.AcceptSoundKey.Length != 0 ? d.AcceptSoundKey : "quest_accept";
-            string reward = d.CompleteSoundKey.Length != 0 ? d.CompleteSoundKey : "quest_reward";
+            string accept = d.AcceptSound.Length != 0 ? d.AcceptSound : "quest_accept";
+            string reward = d.CompleteSound.Length != 0 ? d.CompleteSound : "quest_reward";
 
             // accept
             r.Start(d.Id, new long[d.Conditions.Count]);
@@ -141,6 +149,7 @@ public class QuestNoticeTests
             for (int i = 0; i < counts.Length; i++)
                 if (QuestNotices.IsConditionTypeCounted(d.Conditions[i].Type)) { counts[i] = 1; counted++; }
             r.Update(d.Id, counts);
+            if (r.Log.Count(l => l.StartsWith("sound ")) != (silentType ? 0 : 1)) problems.Add($"{d.Id} progress sounds: {string.Join("|", r.Log)}");
             int feeds = r.Log.Count(l => l.StartsWith("feed "));
             if (feeds > counted) problems.Add($"{d.Id} progress feeds {feeds} of {counted}");
             progressLines += feeds;
@@ -160,7 +169,7 @@ public class QuestNoticeTests
             else if (banner && r.Banners[0] != (d.CompleteUiEffect, r.Notices.BannerText(d), 3000)) problems.Add($"{d.Id} banner {r.Banners[0]}");
             var expected = new List<string>();
             if (banner) expected.Add("banner");
-            if (!silentType) expected.Add("sound " + reward);
+            if (!silentType) expected.Add("sound " + reward);   // the banner first, then the sound, as CStoryQuest::Complete / PlayRewardSound
             if (!r.Log.SequenceEqual(expected)) problems.Add($"{d.Id} complete: {string.Join("|", r.Log)}");
 
             // expired

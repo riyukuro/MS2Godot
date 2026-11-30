@@ -37,21 +37,22 @@ public partial class HudScene
             EnsureRewardNotify().ShowFieldMissionReward((fieldMissionTable ??= Ms2.Ui.WorldMap.FieldMissionTable.Load(assets.Packs)).GetReward(live.Quests.Group));
         };
         live.Quests.ExplorationRewarded += exploration;
-        live.Quests.Started += startSound;
-        live.Quests.ProgressUpdated += progressSound;
-        live.Quests.Rewarded += rewardSound;
-        // the quest object's own texts and sounds (CQuest::DecodeStart / DecodeProgress / Complete / ShowExpired, ShowQuestErrorMessage)
+        // the quest object's own texts (CQuest::DecodeProgress / Complete / ShowExpired, ShowQuestErrorMessage)
         var notices = questNotices = QuestNoticesFor(live);
-        Action<int> noticeStarted = null, noticeRewarded = null, noticeExpired = null;
+        Action<int> noticeRewarded = null, noticeExpired = null;
         Action<int, long[]> noticeProgress = null;
         Action<int> noticeError = null;
         if (notices != null)
         {
-            noticeStarted = notices.Started; noticeRewarded = notices.Rewarded; noticeExpired = notices.Expired;
+            noticeRewarded = notices.Rewarded; noticeExpired = notices.Expired;
             noticeProgress = notices.ProgressDecoded; noticeError = code => notices.Error(code);
-            live.Quests.Started += noticeStarted; live.Quests.Rewarded += noticeRewarded; live.Quests.Expired += noticeExpired;
+            live.Quests.Rewarded += noticeRewarded; live.Quests.Expired += noticeExpired;
             live.Quests.ProgressDecoded += noticeProgress; live.Quests.ErrorReceived += noticeError;
         }
+        // each sound follows the quest object's texts of the same packet (the banner, then PlayRewardSound)
+        live.Quests.Started += startSound;
+        live.Quests.ProgressUpdated += progressSound;
+        live.Quests.Rewarded += rewardSound;
         live.Quests.Started += started;
         live.Quests.ProgressUpdated += progress;
         live.Quests.Rewarded += rewarded;
@@ -72,7 +73,7 @@ public partial class HudScene
             live.Quests.ExplorationRewarded -= exploration;
             if (notices != null)
             {
-                live.Quests.Started -= noticeStarted; live.Quests.Rewarded -= noticeRewarded; live.Quests.Expired -= noticeExpired;
+                live.Quests.Rewarded -= noticeRewarded; live.Quests.Expired -= noticeExpired;
                 live.Quests.ProgressDecoded -= noticeProgress; live.Quests.ErrorReceived -= noticeError;
             }
             questNotices = null;

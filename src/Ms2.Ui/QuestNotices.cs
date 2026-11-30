@@ -4,17 +4,16 @@ using Ms2.Quest;
 namespace Ms2.Ui;
 
 /// <summary>
-/// The texts and sounds the client's quest objects show when the server's quest packet (CQuestManager::OnQuest, @0x1416cbd90)
+/// The texts the client's quest objects show when the server's quest packet (CQuestManager::OnQuest, @0x1416cbd90)
 /// changes a quest: CQuest::DecodeStart / DecodeProgress / Complete / ShowExpired (questmanager_1.cpp:389-430) and their
 /// overrides in the story quest (CStoryQuest, stringtable.cpp:174-245) and the mission classes
 /// (unnamed/unit_140d72a60_questmissionclasses.cpp), and CQuestManager::ShowQuestErrorMessage (@0x1416cde50). The HUD gives the
-/// banner, the main player info's message feed, the sounds, the chat lines and the notices through the members; the logic here
-/// has no scene in it.
+/// banner, the main player info's message feed, the chat lines and the notices through the members; the logic here
+/// has no scene in it. The quest sounds are <see cref="Hud.QuestSounds"/>'s, not played here.
 /// <list type="bullet">
-/// <item>mode 2 (accept): the accept sound; the story quest's chapter book and redirect notice are STILL-OPEN.</item>
-/// <item>mode 3 (progress): each changed counted condition's line in the message feed, then the progress sound (the complete
-/// sound once every condition is met).</item>
-/// <item>mode 4 (complete): the story quest's UIMassiveEvent banner of its notify effect, then the reward sound.</item>
+/// <item>mode 2 (accept): the story quest's chapter book and redirect notice are STILL-OPEN.</item>
+/// <item>mode 3 (progress): each changed counted condition's line in the message feed.</item>
+/// <item>mode 4 (complete): the story quest's UIMassiveEvent banner of its notify effect.</item>
 /// <item>mode 6 (give up): nothing is shown (OnQuest :1058).</item>
 /// <item>mode 7 (expired): the expired notice.</item>
 /// <item>mode 0 (error): the message box or notice of the error code.</item>
@@ -30,8 +29,6 @@ public sealed class QuestNotices
 
     /// <summary>The banner's duration, in milliseconds (CStoryQuest::Complete passes 3000).</summary>
     public const int BannerDuration = 3000;
-    /// <summary>The system sounds' keys (questmanager_1.cpp:30-33).</summary>
-    public const string AcceptSound = "quest_accept", CompleteSound = "quest_complete", ProgressSound = "quest_progress", RewardSound = "quest_reward";
     /// <summary>The message feed's categories (CQuest::ShowProgress).</summary>
     public const string QuestCategory = "quest", GuideCategory = "guide", WeddingCategory = "wedding";
     /// <summary>The chat line kind of FUN_1412751b0(text, 0x14).</summary>
@@ -50,8 +47,6 @@ public sealed class QuestNotices
 
     /// <summary>FindMassiveEvent(0x4e4c)->FUN_1419f6a70(subType, text, duration) (@0x1419f6a70): the panel without sounds.</summary>
     public Action<int, string, int> Banner = (_, _, _) => { };
-    /// <summary>PlaySystemSound(key, "").</summary>
-    public Action<string> Sound = _ => { };
     /// <summary>FindMainPlayerInfo(0x4e5f)->AppendMessage(text, category) (@0x1419f0ef0).</summary>
     public Action<string, string> AppendMessage = (_, _) => { };
     /// <summary>FindMainPlayerInfo(0x4e5f) is not null.</summary>
@@ -89,23 +84,11 @@ public sealed class QuestNotices
     /// <summary>IsConditionTypeCounted (@0x14029f3b0): types 3, 4, 0x49 and 0xad keep no count.</summary>
     public static bool IsConditionTypeCounted(int type) => type is not (3 or 4 or 0x49 or 0xad);
 
-    /// <summary>The quest types whose classes make no system sounds: CDailyMission and CEventMission.</summary>
-    static bool Silent(int type) => type is 3 or 5;
-
-    // ---- mode 2 ------------------------------------------------------------------------------------------------------
-
-    /// <summary>CQuest::DecodeStart's PlayAcceptSound (@0x1416c7130): the quest's own accept sound, else quest_accept.</summary>
-    public void Started(int id)
-    {
-        if (Data(id) is not { } d || Silent(d.Type)) return;
-        Sound(d.AcceptSoundKey.Length != 0 ? d.AcceptSoundKey : AcceptSound);
-    }
-
     // ---- mode 3 ------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// CQuest::DecodeProgress (@0x1416c7a60): ShowProgress for each counted condition whose count changed, then
-    /// PlayProgressSound (@0x1416c71d0). <paramref name="before"/> is what the quest held before the packet.
+    /// CQuest::DecodeProgress (@0x1416c7a60): ShowProgress for each counted condition whose count changed (the progress sound is
+    /// <see cref="Hud.QuestSounds"/>'s). <paramref name="before"/> is what the quest held before the packet.
     /// </summary>
     public void ProgressDecoded(int id, long[] before)
     {
@@ -117,7 +100,6 @@ public sealed class QuestNotices
             long was = i < before.Length ? before[i] : 0;
             if (rec.Progress[i] != was) ShowProgress(d, i);
         }
-        if (!Silent(d.Type)) Sound(IsComplete(id) ? CompleteSound : ProgressSound);
     }
 
     /// <summary>
@@ -157,14 +139,13 @@ public sealed class QuestNotices
 
     /// <summary>
     /// CStoryQuest::Complete (@0x14180f2c0): the banner of the quest's notify effect with s_quest_complete_ui_effect and the
-    /// chapter's name, for 3000 ms and without a sound, when the quest has an effect; then CQuest::Complete's PlayRewardSound
-    /// (@0x1416c7270): the quest's own reward sound, else quest_reward.
+    /// chapter's name, for 3000 ms and without a sound, when the quest has an effect (the reward sound is
+    /// <see cref="Hud.QuestSounds"/>'s).
     /// </summary>
     public void Rewarded(int id)
     {
         if (Data(id) is not { } d) return;
         if (IsStoryQuest(d.Type) && d.CompleteUiEffect != -1) Banner(d.CompleteUiEffect, BannerText(d), BannerDuration);
-        if (!Silent(d.Type)) Sound(d.CompleteSoundKey.Length != 0 ? d.CompleteSoundKey : RewardSound);
     }
 
     /// <summary>The banner text: s_quest_complete_ui_effect with GetChapterName(chapterID).</summary>
