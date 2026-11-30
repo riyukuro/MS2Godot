@@ -1,0 +1,79 @@
+using System.Collections.Generic;
+using Godot;
+using Ms2Godot.Ui;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/lobby_turn.tscn, no game data) of the lobby preview turn through LobbyFieldScene's input path,
+/// as UICameraEditDialog turns the target (vfunc_36 press, vfunc_38 move, vfunc_35 release, uicameraeditdialog.cpp:334-429):
+/// - a right-button drag 100 pixels to the right turns the preview +70.3125 degrees of Godot yaw (180/256 degrees a pixel,
+///   the client's rotation z is Godot's yaw), 256 pixels turn it 180;
+/// - the angle comes from the press point, not the sum of the motion events (a motion's Relative is not read);
+/// - a second press keeps the angle the first drag left and turns from it;
+/// - a move left of the press point turns the other way, wrapping once below 0;
+/// - motion with no press, and a left-button drag, do not turn;
+/// - a new preview faces the spawn point's way again.
+/// Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class LobbyTurnCheck : Node
+{
+    /// <summary>The lobby scene without its field load: only the preview and its turn.</summary>
+    partial class Probe : LobbyFieldScene
+    {
+        public override void _Ready() { }
+        public void Show() => ShowPreview(new Node3D(), null);
+        public void Feed(InputEvent e) => TurnPreviewInput(e);
+        public float YawDeg => preview == null ? float.NaN : Mathf.RadToDeg(preview.Rotation.Y);
+    }
+
+    public override void _Ready()
+    {
+        var fails = new List<string>();
+        var p = new Probe { ProcessMode = ProcessModeEnum.Disabled };
+        AddChild(p);
+        p.Show();
+
+        void Press(MouseButton button, bool down, float x) =>
+            p.Feed(new InputEventMouseButton { ButtonIndex = button, Pressed = down, Position = new Vector2(x, 400) });
+        // Relative is set to a wrong value on purpose: the turn must follow the absolute x from the press point
+        void MoveTo(float x) => p.Feed(new InputEventMouseMotion { Position = new Vector2(x, 400), Relative = new Vector2(1, 0) });
+        void Expect(float deg, string what)
+        {
+            float got = p.YawDeg;
+            float diff = Mathf.PosMod(got - deg + 180f, 360f) - 180f;
+            if (float.IsNaN(got) || Mathf.Abs(diff) > 0.01f) fails.Add($"{what}: yaw {got:F4}, expected {deg:F4}");
+        }
+
+        Expect(0, "new preview");
+        MoveTo(600);
+        Expect(0, "motion with no press");
+        Press(MouseButton.Left, true, 500); MoveTo(600); Press(MouseButton.Left, false, 600);
+        Expect(0, "left-button drag");
+
+        Press(MouseButton.Right, true, 500);
+        MoveTo(600);
+        Expect(70.3125f, "right drag 100 px right");
+        MoveTo(756);
+        Expect(180f, "right drag 256 px right");
+        Press(MouseButton.Right, false, 756);
+        MoveTo(900);
+        Expect(180f, "motion after the release");
+
+        Press(MouseButton.Right, true, 100);
+        MoveTo(0);
+        Expect(180f - 70.3125f, "second drag 100 px left from the kept angle");
+        Press(MouseButton.Right, false, 0);
+
+        p.Show();
+        Expect(0, "a new preview after a turn");
+        Press(MouseButton.Right, true, 400);
+        MoveTo(300);
+        Expect(360f - 70.3125f, "drag left of the press point from 0 (wrap)");
+        Press(MouseButton.Right, false, 300);
+
+        foreach (var f in fails) GD.PrintErr("lobby turn: " + f);
+        GD.Print(fails.Count == 0 ? "lobby turn: all hold" : $"lobby turn: {fails.Count} failed");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+}

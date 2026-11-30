@@ -15,6 +15,11 @@ public class PreviewTurnTests
     /// <summary>Where a character that faces +Z (toward a camera looking down -Z, whose right is +X) faces after the turn.</summary>
     static (float x, float z) Face(PreviewTurn t) => (MathF.Sin(t.YawRadians), MathF.Cos(t.YawRadians));
 
+    /// <summary>The rate is the client's 180 degrees per 256 pixels (this compiles on the earlier 0.8 rate and fails by value there);
+    /// the sign and the press-point angle are checked through the scene's input path by the headless lobby_turn check.</summary>
+    [Test]
+    public void TheRateIs180DegreesPer256Pixels() => Assert.That(PreviewTurn.DegreesPerPixel, Is.EqualTo(180f / 256f));
+
     [Test]
     public void ARightDragOf100PixelsTurnsTheFaceTowardTheDragByTheClientRate()
     {
