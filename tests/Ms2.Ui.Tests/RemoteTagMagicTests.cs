@@ -135,4 +135,24 @@ public class RemoteTagMagicTests
         Assert.That(r.OnDamage(Damage(false), skill, attack, Paths(), T, null, Objects), Is.EqualTo(0),
             "the packet's uid is no longer the current record's");
     }
+
+    [Test]
+    public void ALinkDroppedAtTheSkillsExitIsNotStartedByItsRootsEnd()
+    {
+        // RemoveCasterModels drops the waiting link (state 0, delay 0) and keeps the flying root (state 2); the root's end
+        // then finds no model of the link (FindModel, magicdata.cpp:1142), so the link never starts
+        var (skill, attack) = Bow();
+        var r = new RemoteTagMagics();
+        r.BeginCast(OwnerId, Uid, 0);
+        r.SkillEntered(OwnerId);
+        var d = Damage(true);
+        d.Projectiles[0] = new SkillDamageTarget(7, 0, 0, new[] { new SkillDamageLink(8, OwnerId, 1, 0) });
+        Assert.That(r.OnDamage(d, skill, attack, Paths(), T, null, Objects), Is.EqualTo(2));
+        var link = r.MagicsOf(OwnerId).At(1);
+        Tick(r, T + 100);
+        Assert.That(r.SkillExited(OwnerId, T + 100), Is.EqualTo(1), "the waiting link goes, the flying root stays");
+        for (int t = T + 200; t <= T + 2000; t += 100) Tick(r, t, inSkill: false);
+        Assert.That(r.Count(OwnerId), Is.EqualTo(0), "the root ended");
+        Assert.That(link.Waiting, Is.True, "the root's end started the dropped link");
+    }
 }

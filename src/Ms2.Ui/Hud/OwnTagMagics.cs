@@ -200,6 +200,9 @@ public sealed class OwnTagMagics
     public static string MagicEffect(SkillAttackData attack) =>
         attack.AttackMethodType == 1 || attack.Gms2Row ? attack.Arrow.Effect : "";
 
+    /// <summary>The kept magic at <paramref name="index"/> (for the checks).</summary>
+    internal Magic At(int index) => live[index];
+
     /// <summary>The flight of the magic at <paramref name="index"/> (for the checks): its current and last points, state and target.</summary>
     internal (Vector3 Current, Vector3 Last, int State, Vector3 Target) Flight(int index) =>
         (live[index].Current, live[index].Last, live[index].State, live[index].Target);
@@ -1549,8 +1552,9 @@ public sealed class OwnTagMagics
     /// <summary>
     /// CMagicService::RemoveCasterModels(<paramref name="castId"/>, 0, 0) @0x14146c6c0 (magicdata.cpp:2950), from StateSkill's
     /// exits vfunc_5 and vfunc_7 (stateskill.cpp:520, :582): the cast's magics that CMagicModel::CanCancel @0x141467dd0
-    /// (:2574) lets go are dropped without end effects. CanCancel: the cast id matches, the attack's arrow bounceType is not 2,
-    /// not state 1 with ignoreCancelAtSpawnTime, state 0 or 1, and delayTime nearly 0. A kept magic other than an arrow one has
+    /// (:2574) lets go are dropped without end effects, and a root ending later starts none of them. CanCancel: the cast id
+    /// matches, the attack's arrow bounceType is not 2, not state 1 with ignoreCancelAtSpawnTime, state 0 or 1, and delayTime
+    /// nearly 0. A kept magic other than an arrow one has
     /// not fired, so its state is 0 or 1 (CMagic::FUN_14145de80 goes on to state 2 and fires in the same tick,
     /// magicdata.cpp:772-785); it is in state 1 once a tick saw start + delay, which the client ticks every frame: from
     /// start + delay on. A flying arrow (state 2) stays.
@@ -1566,6 +1570,8 @@ public sealed class OwnTagMagics
             // a waiting record (start tick 0) is in state 0, so ignoreCancelAtSpawnTime does not keep it
             if (!m.Waiting && m.IgnoreCancelAtSpawn && (uint)nowMs >= (uint)(m.Start + m.Delay)) continue;
             if (m.Linked != null) m.Linked.Abandoned = true;
+            // a dropped link is no model of the service: its root's end finds none to start (FindModel, magicdata.cpp:1142)
+            m.Abandoned = true;
             live.RemoveAt(i);
             n++;
         }
