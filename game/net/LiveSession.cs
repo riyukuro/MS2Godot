@@ -3236,6 +3236,8 @@ public partial class LiveSession : Node
                             player.GlobalPosition, player.GlobalPosition);
                     Tomb.Hit(t.Kind, t.Value);
                 }
+                // OnTombstone's bPet (scenestategame.cpp:9655-9659): the pc's pet goes to state 1, out of StateSummonRevive
+                if (t.Pet) remote?.PetTombHit(t.ObjectId);
             }
             else if (game.Is(p, Inbound.ResponseRide)) OnResponseRide(ResponseRide.Read(p.Reader(), selfObject, game.Profile));   // OnResponseRide (:12026)
             else if (game.Is(p, Inbound.RevivalCount))

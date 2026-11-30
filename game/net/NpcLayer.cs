@@ -90,6 +90,10 @@ public sealed class NpcLayer
         /// <summary>The pet's StateSummonRevive timer, and whether the state was entered (<see cref="PetReviveStep"/>).</summary>
         public readonly Ms2.Net.Replay.PetReviveState Revive = new();
         public bool InRevive;
+        /// <summary>StateSummonRevive::vfunc_9's sequences, found on its first frame: Tired_A's id (-1: none) and the IDLE action's
+        /// (vfunc_123(0)'s names, FUN_14166de90's key 0 list).</summary>
+        public int ReviveTiredSeq = -2;
+        public int[] ReviveIdleSeqs;
         public Ms2.Net.Replay.StunState Stun;     // StateStun (0x12), made at the first stun buff entry; kept across entries as the client's is
         public string StunAnimation;              // the list's m_motion.m_strStunAnimation (additionalcli_2.cpp:830), StateStun sub 0x46's
         public bool StunPaused;                   // GameObject::FUN_14123d7a0("stun", 1): the body's animation paused (sub 0x41)
@@ -1548,6 +1552,14 @@ public sealed class NpcLayer
     /// </summary>
     string ActionName(int action)
     {
+        string type = Movement.ActionAnims.TypeName(action);
+        if (type == null || !Actions().TryGetValue(type, out var names) || names.Length == 0) return "";
+        return names[crtRand() % names.Length];
+    }
+
+    /// <summary>table/pcactiondata.xml group 0 (an npc's vfunc_57): the names of each action type, read on the first use.</summary>
+    Dictionary<string, string[]> Actions()
+    {
         if (actions == null)
         {
             actions = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
@@ -1560,9 +1572,7 @@ public sealed class NpcLayer
                 break;
             }
         }
-        string type = Movement.ActionAnims.TypeName(action);
-        if (type == null || !actions.TryGetValue(type, out var names) || names.Length == 0) return "";
-        return names[crtRand() % names.Length];
+        return actions;
     }
 
     /// <summary>
@@ -1702,9 +1712,10 @@ public sealed class NpcLayer
     /// <summary>
     /// A pet in StateSummonRevive (0x30), once a frame: the state's enter and exit around its timer (vfunc_4, vfunc_5), its update
     /// (vfunc_3 @0x1417f95c0, statesummon.cpp:800-815: <see cref="Ms2.Net.Replay.PetReviveState.Update"/>, then the send) and its
-    /// animation (vfunc_9 @0x1417f9700, :828-845): "Tired_A" while the owner is dead with the revival blocked, else the
-    /// sequence 0 unless it plays.
-    /// STILL-OPEN: the pet's tombstone-hit presentation (OnTombstone's bPet, scenestategame.cpp:9655-9676) is not ported.
+    /// animation (vfunc_9 @0x1417f9700, :828-845): "Tired_A" while the owner is dead with the revival blocked, else the IDLE action
+    /// (PlayAnimationById(0): vfunc_123(0), one of the action's names drawn) unless one of the IDLE action's sequences plays
+    /// (FUN_14166de90(0, the playing sequence), pcbase.cpp:3515-3534). Both play at FUN_1416713c0 (1 for an npc) without a restart.
+    /// The pet's own tomb hit puts it out of the state (<see cref="PetTombHit"/>).
     /// </summary>
     void PetReviveStep(Inst i, long nowMs)
     {
@@ -1720,10 +1731,37 @@ public sealed class NpcLayer
         if (i.Model == null || i.Placeholder) return;
         if (dead && blocked)
         {
-            var tired = i.Model.Kfm.ByName("Tired_A");
-            if (tired != null && i.Sequence != tired.Id) Play(i, tired.Id);
+            if (i.ReviveTiredSeq == -2) i.ReviveTiredSeq = i.Model.Kfm.ByName("Tired_A")?.Id ?? -1;
+            if (i.ReviveTiredSeq >= 0 && i.Sequence != i.ReviveTiredSeq) Play(i, i.ReviveTiredSeq);
+            return;
         }
-        else if (i.Sequence != 0) Play(i, 0);
+        i.ReviveIdleSeqs ??= IdleSequences(i);
+        if (i.ReviveIdleSeqs.Length == 0 || Array.IndexOf(i.ReviveIdleSeqs, i.Sequence) >= 0) return;
+        string idle = ActionName(0);
+        if (idle.Length > 0) PlayNamed(i, idle, 1f, false);
+    }
+
+    /// <summary>The body's sequence ids of the IDLE action's names (FUN_14166de90's key 0 list: the names the body has).</summary>
+    int[] IdleSequences(Inst i)
+    {
+        if (!Actions().TryGetValue(Movement.ActionAnims.TypeName(0), out var names)) return Array.Empty<int>();
+        var ids = new List<int>(names.Length);
+        foreach (var n in names)
+            if (i.Model.Kfm.ByName(n) is { } seq) ids.Add(seq.Id);
+        return ids.ToArray();
+    }
+
+    /// <summary>
+    /// OnTombstone's pet part (@0x1417215a0, scenestategame.cpp:9655-9659): a Tombstone packet with the pet flag puts the pc's pet
+    /// (PC::FUN_141676a10) in state 1 with sub 0x11 (vfunc_59(1, 0, 0x11, 0)), which leaves StateSummonRevive (its vfunc_5 resets
+    /// the timer): only a new 0x30 sync block enters it again and sends again (<see cref="PetReviveStep"/>).
+    /// STILL-OPEN: the idle sub 0x11's motion and the system sound played while CPet::vfunc_127 holds (not recovered).
+    /// </summary>
+    public void PetTombHit(int ownerObjectId)
+    {
+        if (ownerObjectId == 0) return;
+        foreach (var i in inst.Values)
+            if (i.Pet && i.PetOwner == ownerObjectId && !i.Dead) i.State = 1;
     }
 
     public void Process(float dt)
