@@ -23,3 +23,14 @@ public static class PcTagColors
     public static PcTagColor Of(bool self, bool hostile, bool party) =>
         self ? PcTagColor.MyPc : hostile ? PcTagColor.Hostile : party ? PcTagColor.Party : PcTagColor.Pc;
 }
+
+public static class PcNameTagRules
+{
+    /// <summary>
+    /// UINameTag::Entity::vfunc_8 (uinametag.cpp:325-335) ends in UIHudEntity::Entity::vfunc_8(IsDead()) (uihudentity.cpp:185-214):
+    /// the argument n is the player's death, and the culled (GameObject::FUN_14123c660) and buff-hidden (PCBase::FUN_141674bc0)
+    /// tests only count with n 0. A living player's tag hides while culled or hidden by its buffs; a dead one keeps it.
+    /// STILL-OPEN: the m_50 override, the state 0x3f test and a ridee that is not culled (the caller's culled input carries it).
+    /// </summary>
+    public static bool Hidden(bool dead, bool culled, bool buffHidden) => !dead && (culled || buffHidden);
+}

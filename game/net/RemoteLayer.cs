@@ -535,6 +535,9 @@ public sealed partial class RemoteLayer : Node3D
             InParty = id => LiveSession.Instance?.Party is { } p && p.PartyId != 0 && p.Find(id) != null,
             FieldSymbol = () => LiveSession.Instance?.FieldProperties.UserTagSymbol,
             Hostile = PcHostileToOwn,
+            BuffHidden = id => users.TryGetValue(id, out var u) && (u.Buffs?.IsHidden ?? false),
+            Culled = id => users.TryGetValue(id, out var u) && u.Pc is { BarCulled: true },
+            Dead = id => users.TryGetValue(id, out var u) && (u.Pc?.States.Dead ?? false),
         });
         npcs.Tags = tags;
         field.AddChild(bars = new LiveHpBars(packs)
