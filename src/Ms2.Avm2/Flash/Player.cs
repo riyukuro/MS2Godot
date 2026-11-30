@@ -713,11 +713,34 @@ namespace Ms2.Avm2.Flash
             finally { Array.Clear(ds, 0, n); System.Buffers.ArrayPool<AsEventDispatcher>.Shared.Return(ds); }
         }
 
+        AsClass eventClass;
+        readonly Stack<AsEvent> eventPool = new();
+
+        /// <summary>
+        /// A broadcast event to one listener object. EventDispatcher::Dispatch (@0x142467ec0) makes a new Event for every
+        /// call; here the Event comes from a per-player pool and goes back once the listeners have run. No shipped
+        /// handler keeps or compares the event (every frame handler in every movie, both data sets), and a handler that
+        /// re-dispatches it gets a clone (dispatchEvent copies a dispatched event). A dispatch inside a handler (a goto
+        /// that runs frameConstructed) takes another event off the pool, so nested events never share one.
+        /// </summary>
         void Dispatch(string type, AsEventDispatcher d)
         {
-            var e = (AsEvent)RT.GetClass("flash.events.Event").Construct(type, Rt.False);
+            eventClass ??= RT.GetClass("flash.events.Event");
+            AsEvent e;
+            if (eventPool.TryPop(out e))
+            {
+                e.Rent(type);
+                // the traced runs see the constructor call a new event makes, so the traces stay the same
+                if (NativeMethod.Observer is { } see && eventClass.Ctor is NativeMethod ctor)
+                {
+                    var a = new object[] { type, Rt.False };
+                    see(ctor, e, a);
+                }
+            }
+            else e = (AsEvent)eventClass.Construct(type, Rt.False);   // only while the pool grows (one per nesting depth)
             e.Dispatched = true; e.Target = d; e.Phase = 2;
-            d.Fire(e, false);
+            try { d.Fire(e, false); }
+            finally { e.Target = null; e.CurrentTarget = null; e.Phase = 0; eventPool.Push(e); }
         }
 
         /// <summary>

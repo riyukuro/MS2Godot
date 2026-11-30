@@ -166,6 +166,13 @@ public class AsEvent : AsObject
         bubbles = a.Length > 1 && Rt.ToBoolean(a[1]);
         cancelable = a.Length > 2 && Rt.ToBoolean(a[2]);
     }
+    /// <summary>Makes a pooled event like one just constructed as (type, false, false), not yet dispatched.</summary>
+    internal void Rent(string t)
+    {
+        type = t; bubbles = false; cancelable = false;
+        Dispatched = Stopped = StoppedNow = Prevented = false;
+        Phase = 0; Target = null; CurrentTarget = null;
+    }
     [As] public AsEvent clone()
     {
         var e = (AsEvent)Class.Construct(type, Rt.Box(bubbles), Rt.Box(cancelable));
