@@ -106,4 +106,20 @@ public class TaxiCallPoseTests
         foreach (int s in new[] { 0x20, 2, 5, 6, 0x10, 27, 0x25, 0x2a, 0xc, -1 })
             Assert.That(OwnPcState.CanEnterCall(0x25, s, -1), Is.False, $"0x{s:x}");
     }
+
+    /// <summary>StateIdle's m_n10, FUN_14166cc80's answer in idle (stateidle.cpp:170-180, :300-324): 7 on water, so the ground
+    /// taxi call is refused standing in water and the air taxi is not; 0xc with RunX, else 1.</summary>
+    [Test]
+    public void StandingInWaterIsTheIdleSubSevenTheTaxiCallRefuses()
+    {
+        Assert.That(OwnPcState.IdleSub(runX: false, onWater: true, waterRunner: false), Is.EqualTo(7));
+        Assert.That(OwnPcState.IdleSub(runX: true, onWater: true, waterRunner: false), Is.EqualTo(7), "water wins over RunX (vfunc_2(7) last)");
+        Assert.That(OwnPcState.IdleSub(runX: false, onWater: true, waterRunner: true), Is.EqualTo(1), "a water-running ridee's water is none");
+        Assert.That(OwnPcState.IdleSub(runX: false, onWater: false, waterRunner: false), Is.EqualTo(1));
+        Assert.That(OwnPcState.IdleSub(runX: true, onWater: false, waterRunner: false), Is.EqualTo(0xc));
+        int wet = OwnPcState.IdleSub(false, true, false), dry = OwnPcState.IdleSub(false, false, false);
+        Assert.That(OwnPcState.CanEnterCall(0x25, 1, wet), Is.False, "the ground taxi from the water idle");
+        Assert.That(OwnPcState.CanEnterCall(0x25, 1, dry), Is.True);
+        Assert.That(OwnPcState.CanEnterCall(0x2a, 1, wet), Is.True, "the air taxi from the water idle");
+    }
 }

@@ -25,6 +25,21 @@ public static class OwnPcState
         return skillStateRuns ? StateSkill : moveStateId;
     }
 
+    /// <summary>The water idle's sub id (StateIdle m_n10 7).</summary>
+    public const int WaterIdleSub = 7;
+
+    /// <summary>
+    /// The own PC's StateIdle m_n10, which FUN_14166cc80 (@0x14166cc80, pcbase.cpp:1214-1217: the state's GetStateId, its m_n10,
+    /// state.cpp:587-590) returns: vfunc_4 (@0x1417cd520, stateidle.cpp:170-180) sets 0xc with the RunX flag (FUN_141676b70), else
+    /// 1, then 7 on water (FUN_141675ed0); MyPC's frame (stateidle.cpp:300-324) takes a water-running ridee's water as none and
+    /// puts 7 back to 1, and sets 7 again on water.
+    /// </summary>
+    public static int IdleSub(bool runX, bool onWater, bool waterRunner)
+    {
+        if (onWater) return waterRunner ? 1 : WaterIdleSub;
+        return runX ? 0xc : 1;
+    }
+
     /// <summary>
     /// MyPC::FUN_141527160 (@0x141527160, mypc.cpp:1873-1882), whether the own PC may enter a call state (the world map's OnTaxi
     /// and TakeTaxi ask it for StateTaxiCall 0x25, the air taxi for StateCashCall 0x2a): only from idle 1, emotion 0xb, emotion

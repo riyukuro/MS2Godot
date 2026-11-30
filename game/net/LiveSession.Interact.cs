@@ -1019,6 +1019,18 @@ public partial class LiveSession
     /// <summary>MyPC::GetCurStateId as <see cref="OwnCurStateId"/> knows it, with the own skill state.</summary>
     public int OwnCurStateIdNow => OwnCurStateId(OwnSkillStateRunsOf?.Invoke() ?? false);
 
+    /// <summary>FUN_14166cc80 (@0x14166cc80, the current state's m_n10) for the state <see cref="OwnCurStateIdNow"/> names: the move
+    /// state's sub (<see cref="Player.MoveSubStateId"/>) when the current state is the body's move state; -1 (not known) for a state
+    /// the body does not run (a call, a ride, a skill, a server state), whose sub the port does not keep.</summary>
+    public int OwnCurSubStateNow
+    {
+        get
+        {
+            int state = OwnCurStateIdNow;
+            return state >= 0 && state == player.MoveStateId ? player.MoveSubStateId : -1;
+        }
+    }
+
     /// <summary>Action key press on the polled interact object: only the polled action runs, and its own state gate refuses it
     /// while the other interaction's cast runs (that cast is not cancelled).</summary>
     public bool UseInteract(Vec3 at)

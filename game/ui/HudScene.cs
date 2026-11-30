@@ -2578,7 +2578,7 @@ public partial class HudScene : Node, IUiStageHost
         c.HasPlayer = () => Ms2Godot.Net.LiveSession.Instance is { TaxiPlayerReady: true };
         c.PlayerDead = () => Ms2Godot.Net.LiveSession.Instance?.TaxiPlayerDead ?? false;
         c.PlayerStateId = () => Ms2Godot.Net.LiveSession.Instance?.TaxiPlayerStateId ?? 0;
-        c.CanEnterState = next => Ms2Godot.Net.LiveSession.Instance is { } l && Ms2.Ui.OwnPcState.CanEnterCall(next, l.OwnCurStateIdNow, -1);   // FUN_141527160 (mypc.cpp:1873); STILL-OPEN: the sub state (FUN_14166cc80) 7 refusal, the sub is not passed
+        c.CanEnterState = next => Ms2Godot.Net.LiveSession.Instance is { } l && Ms2.Ui.OwnPcState.CanEnterCall(next, l.OwnCurStateIdNow, l.OwnCurSubStateNow);   // FUN_141527160 (mypc.cpp:1873-1882), the sub FUN_14166cc80
         c.PlayerRotation = () => Ms2Godot.Net.LiveSession.Instance?.TaxiPlayerRotation ?? default;
         c.StationRotations = () => (System.Collections.Generic.IReadOnlyList<Vec3>)Ms2Godot.Net.LiveSession.Instance?.TaxiAction.StationRotations ?? System.Array.Empty<Vec3>();
         c.TurnForTaxiCall = r => Ms2Godot.Net.LiveSession.Instance?.TurnForTaxiCall(r);
