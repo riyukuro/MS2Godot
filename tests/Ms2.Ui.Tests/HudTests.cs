@@ -972,6 +972,80 @@ public partial class HudTests
 
     [Test]
     [GameData]
+    public void PartyRowShowsChannelAlphaTombOfflineSleepAndReadyFrames()
+    {
+        // PartyMember.update (uipartydialog movie): ch "diff" sets the row's alpha 0.25 (offline: 1), setTombType 1/2 shows
+        // m_tombIcon on tomb1/tomb2, setState 0 shows m_offline and hides m_hp and m_ch, 2 shows m_sleepIcon,
+        // setReadyState 1/2/3 shows m_readyState on notYet/yes/no
+        var m = Model();
+        var book = PartyFixture.Book(2000062, m.Player);
+        var c = new PartyController { Party = book, SelfCharacterId = PartyFixture.SelfCharacterId };
+        book.MemberUpdated += c.UpdateMember;
+        var h = Load(c, m);
+        Assert.That(h.RT.Errors, Is.Empty);
+        for (int i = 0; i < 120; i++) h.Player.Tick();
+        // getMemberAni is the row clip (the PartyMember's parent); its "object" is the PartyMember with the parts
+        AsObject Ani(long id) => h.Invoke(h.Entity, "getMemberAni", id.ToString()) as AsObject;
+        AsObject Row(long id) => (AsObject)h.Get(Ani(id), "object");
+        bool Visible(AsObject o, string part) => Rt.ToBoolean(h.Get(h.Get(o, part), "visible"));
+        string Label(AsObject o, string part) => (string)h.Get(h.Get(o, part), "currentLabel");
+        double RowAlpha(AsObject o) => Convert.ToDouble(h.Get(h.Get(o, "parent"), "alpha"));   // setAlpha: parent.alpha
+        var archer = book.Find(3);
+        var priest = book.Find(4);
+        var wizard = book.Find(5);
+
+        // a member of another channel and map: ch "diff" dims the row; the member in the same place keeps it
+        c.UpdateMember(priest, 0x80);
+        c.UpdateMember(archer, 0x80);
+        Assert.That(RowAlpha(Row(4)), Is.EqualTo(0.25).Within(1e-6), "diff channel");
+        Assert.That(RowAlpha(Row(3)), Is.EqualTo(1).Within(1e-6), "same channel");
+
+        // the tomb type of the hp flags: 1 and 2 show the icon on its frame, 0 hides it
+        book.Apply(new PartyMemberFlags(3, archer.User.AccountId, 0, 0, 1), PartyFixture.SelfCharacterId, true);
+        c.UpdateMember(archer, 2);
+        Assert.That(Visible(Row(3), "m_tombIcon"), Is.True);
+        Assert.That(Label(Row(3), "m_tombIcon"), Is.EqualTo("tomb1"));
+        book.Apply(new PartyMemberFlags(3, archer.User.AccountId, 0, 0, 2), PartyFixture.SelfCharacterId, true);
+        c.UpdateMember(archer, 2);
+        Assert.That(Label(Row(3), "m_tombIcon"), Is.EqualTo("tomb2"));
+        book.Apply(new PartyMemberFlags(3, archer.User.AccountId, 900, 0, 0), PartyFixture.SelfCharacterId, true);
+        c.UpdateMember(archer, 2);
+        Assert.That(Visible(Row(3), "m_tombIcon"), Is.False);
+
+        // the sleep state
+        archer.User.IsSleeping = true;
+        c.UpdateMember(archer, 1);
+        Assert.That(Visible(Row(3), "m_sleepIcon"), Is.True);
+        Assert.That(Visible(Row(3), "m_hp"), Is.True);
+        archer.User.IsSleeping = false;
+        c.UpdateMember(archer, 1);
+        Assert.That(Visible(Row(3), "m_sleepIcon"), Is.False);
+
+        // offline: the offline mark, hp and channel text hidden, the row back to full alpha
+        Assert.That(Visible(Row(5), "m_offline"), Is.True, "the offline member");
+        Assert.That(Visible(Row(5), "m_hp"), Is.False);
+        Assert.That(Visible(Row(5), "m_ch"), Is.False);
+        Assert.That(RowAlpha(Row(5)), Is.EqualTo(1).Within(1e-6));
+        Assert.That(Visible(Row(3), "m_offline"), Is.False, "an online member");
+
+        // the ready check: 1 waiting, 2 ready, 3 not ready, 0 none
+        foreach (var (state, label) in new[] { (1, "notYet"), (2, "yes"), (3, "no") })
+        {
+            book.SetMemberReadyState(3, state);
+            Assert.That(Visible(Row(3), "m_readyState"), Is.True, $"ready {state}");
+            Assert.That(Label(Row(3), "m_readyState"), Is.EqualTo(label), $"ready {state}");
+        }
+        book.SetMemberReadyState(3, 0);
+        Assert.That(Visible(Row(3), "m_readyState"), Is.False);
+        // an offline member never shows one
+        wizard.ReadyState = 2;
+        c.UpdateMember(wizard, 1);
+        Assert.That(Visible(Row(5), "m_readyState"), Is.False);
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
     public void FieldPcMenuListsTheCoupleActionAndSitsBesideThePc()
     {
         // FUN_141a8ab90 (uipartydialog.cpp:3776): mode 1, flags 0x3f3fe; FUN_141a83810 adds 0x1fc (AddCoupleActionMenu, flag
