@@ -92,6 +92,9 @@ public sealed class NpcLayer
         public string LastCastSequence;           // StateSkill m_strSequence: the last cast's sequence name (FUN_1417f0940 :2246)
         public float CastSpeed = 1f;              // StateSkill m_fSpeed: the cast's motion speed (GetMotionSpeedScale)
         public readonly Ms2.Ui.Skills.NpcCastLoop CastLoop = new();   // StateSkill m_nRepeat and the loop keys of the cast sequence
+        public Ms2.Net.Replay.AlphaFade? Fade;    // the running spawn or removal fade (GameObject::vfunc_40), null for none
+        public List<MeshInstance3D> FadeMeshes;   // the body's marked meshes the fade sets, collected at its start
+        public double RemovedAt;                  // the layer time OnFieldRemoveNpc took it out of the field
         public bool Battle;                       // PCBase m_unk_160 (vfunc_65): the battle emotion, from the stance events
         public ShaderMaterial HpMat;                 // a replay's stand-in quad
         public Node3D HpBarNode;                     // that quad's node (CombatLayer.HpBar), kept so a buff scale moves it without a lookup
@@ -400,6 +403,8 @@ public sealed class NpcLayer
         i.QuestMasked = QuestMasks?.Invoke() is { } qm && qm.HasMask(n.NpcId);
         UpdateQuestVisibility(i);
         if (!i.Placeholder) i.Visual.Rotation = new Godot.Vector3(0, Mathf.DegToRad(i.TargetYaw), 0);
+        // CNpc::vfunc_12 (unit_14108e1e0_npcactorandvibrate.cpp:593-597): the spawn fade unless the row turns it off
+        if (!i.Placeholder && Ms2.Net.Replay.NpcSpawnFade.Fades(row.SpawnAlphaAnimation)) StartFade(i, Ms2.Net.Replay.AlphaFade.In(Now));
         i.Talk = new World.FieldNpcs.Placed { Row = row, Root = root, Body = i.Visual, Height = i.Height, ObjectId = n.ObjectId };
         // the actor's vfunc_10 anchor, its Eff_UI dummy (the hp bar's and the buff balloon's): the point is memoized per model
         // while the npc stands still (DummyMemo, as the name tag's anchor); the body's Model node is read at each call, so a
@@ -544,8 +549,14 @@ public sealed class NpcLayer
         if (inst.TryGetValue(objectId, out var i)) i.HeldForTalk = true;
     }
 
-    /// <summary>OnFieldRemoveNpc drops the npc; OnFieldDeadNpc (<paramref name="dead"/>, @0x1417197c0) is
-    /// <see cref="Die"/>(1), the body stays until it is removed.</summary>
+    /// <summary>
+    /// OnFieldRemoveNpc (scenestategame.cpp:3587-3600) drops the npc from the field at once; its body fades out
+    /// (<see cref="Ms2.Net.Replay.NpcSpawnFade"/>, unless the row turns the fade off) with its shadow casting off, and is
+    /// freed once 0.5 s have passed (<see cref="Leave"/>). OnFieldDeadNpc (<paramref name="dead"/>, @0x1417197c0) is
+    /// <see cref="Die"/>(1), the body stays until it is removed.
+    /// STILL-OPEN: the removed body's capsule is dropped at once (where the client's controller goes is not read), and its
+    /// animation runs on while it stays.
+    /// </summary>
     public void Remove(int id, bool dead)
     {
         if (dead) { Die(id, true); return; }
@@ -556,7 +567,62 @@ public sealed class NpcLayer
         Removed?.Invoke(id);
         Tags?.Remove(i.Root);
         Bars?.Remove(i.Root);
-        i.Root.QueueFree();
+        var row = i.Talk?.Row ?? i.Model?.Row;
+        if (!i.Placeholder && row != null && Ms2.Net.Replay.NpcSpawnFade.Fades(row.SpawnAlphaAnimation)) StartFade(i, Ms2.Net.Replay.AlphaFade.Out(Now));
+        if (!i.Placeholder) FieldShadows.CastersOff(i.Visual);   // FUN_1410932c0(false)
+        if (i.Capsule != null && GodotObject.IsInstanceValid(i.Capsule)) { i.Root.RemoveChild(i.Capsule); i.Capsule.QueueFree(); }
+        i.Root.Name = RemovedName;                  // a new npc of the id takes its name
+        i.RemovedAt = Now;
+        leaving.Add(i);
+    }
+
+    static readonly StringName RemovedName = "RemovedNpc";
+
+    /// <summary>The removed npcs whose bodies stay (WorldService m_178), oldest first.</summary>
+    readonly List<Inst> leaving = new();
+
+    /// <summary>The removed npcs' fades, and WorldService's timed list (worldservice_1.cpp:9740-9750): the first body past its
+    /// stay is freed, one a frame.</summary>
+    void Leave()
+    {
+        for (int k = 0; k < leaving.Count; k++) if (leaving[k].Fade != null) FadeStep(leaving[k]);
+        for (int k = 0; k < leaving.Count; k++)
+        {
+            var l = leaving[k];
+            if (!Ms2.Net.Replay.NpcSpawnFade.Expired(l.RemovedAt, Now)) continue;
+            leaving.RemoveAt(k);
+            if (GodotObject.IsInstanceValid(l.Root)) l.Root.QueueFree();
+            break;
+        }
+    }
+
+    /// <summary>The removed npcs whose bodies still stay (for checks).</summary>
+    public int Leaving => leaving.Count;
+
+    /// <summary>StartAlphaAnimation on the npc's body: its marked meshes are collected once and set to the fade's first value.</summary>
+    void StartFade(Inst i, Ms2.Net.Replay.AlphaFade fade)
+    {
+        if (i.Visual == null) return;
+        i.FadeMeshes ??= new List<MeshInstance3D>();
+        NodeFade.Collect(i.Visual, i.FadeMeshes);
+        i.Fade = fade;
+        NodeFade.Set(i.FadeMeshes, fade.Alpha(Now));
+    }
+
+    /// <summary>A frame of the npc's fade; past its end the last value is set and the fade is over.</summary>
+    void FadeStep(Inst i)
+    {
+        var f = i.Fade.Value;
+        bool over = f.Over(Now);
+        NodeFade.Set(i.FadeMeshes, over ? f.To : f.Alpha(Now));
+        if (over) i.Fade = null;
+    }
+
+    /// <summary>The npc's fade alpha now, null when it has none running (for checks).</summary>
+    public float? FadeAlpha(int id)
+    {
+        if (inst.TryGetValue(id, out var i)) return i.Fade?.Alpha(Now);
+        return null;
     }
 
     /// <summary>The target HP bar (UIUpperHpBar, 0x4e3d) the npcs feed, null when the HUD has none.</summary>
@@ -1982,8 +2048,10 @@ public sealed class NpcLayer
         long nowMs = NowMs;
         var audio = FieldAudio.Instance;
         Vector3? me = null; bool viewerRead = false;
+        if (leaving.Count > 0) Leave();
         foreach (var i in inst.Values)
         {
+            if (i.Fade != null) FadeStep(i);
             i.Face?.Tick(nowMs);                              // PCBase::vfunc_53 (pcbase.cpp:3729): the face first (FUN_14166f940)
             // CNpc::vfunc_53 (:2354-2359): a live boss's distance from the camera point (GameObject m_unk_c4,
             // Ms2.Audio.BossBgmTracker.MusicPoint) against its bossSoundDistance / bossSoundEndDistance. The port's camera

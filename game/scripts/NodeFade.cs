@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 
 namespace Ms2Godot;
@@ -41,6 +42,30 @@ public static class NodeFade
     public static void Set(Node root, float alpha, bool force)
     {
         if (root != null) Walk(root, alpha, force, alpha >= 1f);
+    }
+
+    /// <summary>The marked meshes of <paramref name="root"/>'s tree, hidden ones too, into <paramref name="into"/> (cleared first):
+    /// a fade that runs over frames walks the tree once and sets them with <see cref="Set(List{MeshInstance3D}, float)"/>.</summary>
+    public static void Collect(Node root, List<MeshInstance3D> into)
+    {
+        into.Clear();
+        if (root != null) CollectWalk(root, into);
+    }
+
+    static void CollectWalk(Node n, List<MeshInstance3D> into)
+    {
+        if (n is MeshInstance3D mi && mi.HasMeta(Meta)) into.Add(mi);
+        int count = n.GetChildCount();
+        for (int i = 0; i < count; i++) CollectWalk(n.GetChild(i), into);
+    }
+
+    /// <summary>SetNodeAlpha(root, <paramref name="alpha"/>, true) on the meshes <see cref="Collect"/> took from the tree; a
+    /// freed mesh is skipped.</summary>
+    public static void Set(List<MeshInstance3D> meshes, float alpha)
+    {
+        bool restore = alpha >= 1f;
+        for (int i = 0; i < meshes.Count; i++)
+            if (GodotObject.IsInstanceValid(meshes[i])) Apply(meshes[i], alpha, restore);
     }
 
     static void Walk(Node n, float alpha, bool force, bool restore)

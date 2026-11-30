@@ -19,6 +19,9 @@ public sealed class NpcRow
     public float ShadowScale;                // <model shadowScale>: radius of the simple ground shadow (0 = none)
     public float WalkSpeed, RunSpeed;
     public float AniSpeed = 1f;              // <model anispeed>: CNpcData m_model.m_fAniSpeed, 1 when absent (Unk_NpcModel ctor)
+    /// <summary>&lt;model spawnAlphaAnimation&gt;: Unk_NpcModel m_nSpawnAlphaAnimation (npcdata.cpp:1522), 1 when absent (the
+    /// ctor, :126); 0 keeps the npc from fading in at its creation and out at its removal.</summary>
+    public int SpawnAlphaAnimation = 1;
     public float RotationSpeed;              // <model rotationSpeed>: CNpcData m_fRotationSpeed, the turn cap in degrees per second, 0 when absent
     public string[] IdleActions = Array.Empty<string>();
     /// <summary>&lt;skill ids&gt; (CNpcData::LoadXml, npcdata.cpp:1564-1569, m_skill.m_aIds): the skills the npc casts; empty
@@ -322,6 +325,7 @@ public sealed class NpcTable
             WalkSpeed = Flt(model, "walkSpeed", Flt(speed, "walk", 0)),
             RunSpeed = Flt(model, "runSpeed", Flt(speed, "run", 0)),
             AniSpeed = Flt(model, "anispeed", 1f),
+            SpawnAlphaAnimation = int.TryParse((string)model?.Attribute("spawnAlphaAnimation"), out var spawnAlpha) ? spawnAlpha : 1,
             RotationSpeed = Flt(model, "rotationSpeed", Flt(speed, "rotation", 0)),
             CapsuleHeight = Flt(env.Element("capsule"), "height", 150f),
             CapsuleRadius = Flt(env.Element("capsule"), "radius", 25f),

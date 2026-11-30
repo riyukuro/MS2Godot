@@ -63,6 +63,13 @@ public static class FieldShadows
         if (!RealShadow(kind)) NoCasters(model);
     }
 
+    /// <summary>SetShadowCaster(model, false) (CNpc::FUN_1410932c0(false), unit_14108e1e0_npcactorandvibrate.cpp:1141-1146):
+    /// the model's meshes out of the sun's shadow.</summary>
+    public static void CastersOff(Node3D model)
+    {
+        if (model != null) NoCasters(model);
+    }
+
     /// <summary>The name <see cref="BlobShadow.Add"/> gives the shadow node under its owner.</summary>
     public const string ShadowNode = "Shadow";
 
