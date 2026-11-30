@@ -20,8 +20,11 @@ namespace Ms2Godot.World;
 /// MapAttribute from the install, and puts the entity's PhysX in the install's group (propCollisionGroup, 9 for 0) when
 /// that is 8 or 9; a cube made at a map cube's key outside the area is not drawn (its collision stays).</item>
 /// <item>A map cube (the field's own MS2CubeProp at an f2b8 key, FieldBuilder.MapCubes) leaves with its draws and shapes
-/// when a placed cube takes its key, and comes back when the remove without keep rebuilds it (FUN_1410be0c0): colliding,
-/// and drawn unless IsCellInBounds fails (FUN_1410d0e30, :3741-3753) until the next area rule.</item>
+/// (and its npc ground shapes) when a placed cube takes its key, and comes back when the remove without keep rebuilds it
+/// (FUN_1410be0c0, :4187-4228): a new entity of the cell's model at the stored position and rotation (:4208, not turned to
+/// zero) that FUN_1410d0e30 gives GeneratePhysX of a 150 cube (field6c 1, offset 150, :4218-4219) in group 9, so the rebuilt
+/// cube collides with that box in place of the map cube's own shapes (its dimension, NIF meshes, DisableCollision), which
+/// stay off; it is drawn unless IsCellInBounds fails (:3741-3753) until the next area rule.</item>
 /// <item>The area rule FUN_1410c3670 (:4733-4796): every f2b8 key's cube outside the area box loses its draw and its
 /// collision (group 5, which no query takes), the ones inside get both back; then the area's three walls are rebuilt
 /// (GenerateAreaPhysX 1, 0, 2: group 7 boxes).</item>
@@ -30,7 +33,7 @@ namespace Ms2Godot.World;
 /// MS2FunctionCubeKFM / NIF), installs whose model does not resolve, and the shimmer meshes of a placed cube are not drawn
 /// (<see cref="NotDrawn"/>); a placed cube is not in the camera fade (BGTransparencyMgr), the alpha sort (AlphaSort) or the
 /// trigger / fall-return lists; the turn is set at once, not CCubeMotionManager::AddRotate's 200 ms tween; CCloneCube is not
-/// made; the rebuilt map cube keeps its map rotation and shapes (the client's has no rotation and a 150 cube box); the area
+/// made; the rebuilt map cube's box is built from the model entity's flat defaults, not the map entity's own property overrides; the area
 /// rule's group restore for a map cube with DisableCollision set in the map is not followed (its shapes are not built).
 /// </summary>
 public sealed partial class FieldCubes : Node
@@ -52,6 +55,10 @@ public sealed partial class FieldCubes : Node
     readonly HashSet<int> mapUndrawn = new();
     // the map cubes whose draws are folded (hidden), and those whose shapes are disabled
     readonly HashSet<int> folded = new(), shapesOff = new();
+    // the map cubes the client rebuilt (FUN_1410be0c0): their own shapes stay off, the 150 box of the new entity collides instead
+    readonly Dictionary<int, FieldBody> rebuilt = new();
+    // the map cubes whose own world shapes are off (taken, outside the area, or replaced by the rebuilt box)
+    readonly HashSet<int> ownOff = new();
     FieldBody walls;
     bool attached;
 
@@ -275,12 +282,41 @@ public sealed partial class FieldCubes : Node
         // FUN_1410be0c0 makes a new entity, colliding until the next area rule; FUN_1410d0e30 (:3741-3753) leaves it
         // undrawn (instancing off, IsVisible false) when IsCellInBounds fails, its collision kept
         mapUndrawn.Remove(key);
-        if (!taken)
+        if (taken) DropRebuilt(key);
+        else
         {
             mapOut.Remove(key);
             if (!cells.DrawsPlacedAt(key)) mapUndrawn.Add(key);
+            Rebuild(key, c);
         }
         ShowMap(key, c);
+    }
+
+    // FUN_1410be0c0 + FUN_1410d0e30 (:3715-3737): the map cube's model entity made again at the stored position and rotation
+    // (SetPropertyValue 0x68c7c29d = pCell->m_rot, :4208), with GeneratePhysX of a 150 cube (field6c = 1, offset 150, :4218-4219):
+    // a box in group 9 in place of the shapes the map cube had (its own dimension, NIF meshes, DisableCollision)
+    void Rebuild(int key, FieldBuilder.MapCube c)
+    {
+        if (rebuilt.ContainsKey(key)) return;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var p = c.Entity.Position;
+        var raw = new XEntity { Id = "cube" + key.ToString(inv), ModelName = c.Entity.Raw.ModelName };
+        raw.Props["Position"] = string.Format(inv, "{0}, {1}, {2}", p.X, p.Y, p.Z);
+        raw.Props["Rotation"] = string.Format(inv, "0, 0, {0}", c.Entity.RotationDeg.Z);
+        raw.Props["Scale"] = "1";
+        raw.Props["GeneratePhysX"] = "True";
+        var e = new FieldEntity { Raw = raw, Flat = c.Entity.Flat };
+        var (centre, dim, rotZ) = FieldCollision.GeneratedBox(e);
+        var at = new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad((float)rotZ)), new Vector3((float)centre.X, (float)centre.Y, (float)centre.Z));
+        var body = fb.Bodies.Create(GroupLayer(BoxGroup), 0, BoxGroup);
+        fb.Bodies.Add(body, fb.BoxOf(new Vector3((float)dim.X, (float)dim.Y, (float)dim.Z)), at, new ShapeTag(e.Get("MapAttribute") ?? "", BoxGroup));
+        rebuilt[key] = body;
+    }
+
+    // the rebuilt entity goes when a placed cube takes the key (the client destroys the cube at the cell)
+    void DropRebuilt(int key)
+    {
+        if (rebuilt.Remove(key, out var b)) fb.Bodies.Remove(b);
     }
 
     void ShowMap(int key, FieldBuilder.MapCube c)
@@ -290,10 +326,16 @@ public sealed partial class FieldCubes : Node
         // a folded instance keeps its origin and has a zero basis: drawn as nothing, its index and the batch stay
         if (draw ? folded.Remove(key) : folded.Add(key))
             foreach (var (mm, at, xf) in c.Draws) mm.SetInstanceTransform(at, draw ? xf : new Transform3D(Zero, xf.Origin));
+        // the cube's collision (the map cube's, or the rebuilt one's) is on with the cube; the server's ground (the npc ground
+        // shapes) follows it
         if (on ? shapesOff.Remove(key) : shapesOff.Add(key))
+            foreach (int g in c.Ground) fb.NpcGround.SetShapeDisabled(g, !on);
+        if (rebuilt.TryGetValue(key, out var body)) body.CollisionLayer = on ? GroupLayer(BoxGroup) : 0u;
+        bool own = on && !rebuilt.ContainsKey(key);
+        if (own ? ownOff.Remove(key) : ownOff.Add(key))
         {
-            foreach (var (body, shape) in c.Shapes) body.SetShapeDisabled(shape, !on);
-            foreach (var (group, shape) in c.Overlaps) fb.TwoSided.SetShapeDisabled(group, shape, !on);
+            foreach (var (b, shape) in c.Shapes) b.SetShapeDisabled(shape, !own);
+            foreach (var (group, shape) in c.Overlaps) fb.TwoSided.SetShapeDisabled(group, shape, !own);
         }
     }
 
@@ -333,6 +375,12 @@ public sealed partial class FieldCubes : Node
     public bool MapDrawn(int key) => !folded.Contains(key);
     /// <summary>For the scene check: the map cube at <paramref name="key"/> collides (its shapes not disabled).</summary>
     public bool MapColliding(int key) => !shapesOff.Contains(key);
+
+    /// <summary>The rebuilt map cube's body at the key (tests), null without one.</summary>
+    public FieldBody RebuiltAt(int key) => rebuilt.TryGetValue(key, out var b) ? b : null;
+    /// <summary>For the scene check: the map cube's own shapes at <paramref name="key"/> collide (not taken, not outside the
+    /// area, not replaced by the rebuilt box).</summary>
+    public bool MapOwnColliding(int key) => !ownOff.Contains(key);
 
     /// <summary>The placed cube's draw node at the key (tests), null without one.</summary>
     public Node3D NodeAt(int key) => placed.TryGetValue(key, out var p) ? p.Node : null;

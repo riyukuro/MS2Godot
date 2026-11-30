@@ -116,12 +116,18 @@ public partial class FieldCubesCheck : Node3D
         {
             ExpectTop(-3, -3, 0, cubes?.BodyAt(floor), "placed cube at a floor key");
             Expect(MapDrawn(floor) == false, "floor cube's draws folded");
+            Expect(GroundOff(floor, true), "floor cube's npc ground shapes off while a placed cube holds the key");
+            Expect(cubes?.MapOwnColliding(floor) == false, "floor cube's own shapes off");
         }));
         steps.Add(("floor restore", () => cells.RemoveCube(floor, false), () =>
         {
             Expect(cubes?.BodyAt(floor) == null, "no placed body after the restore");
-            ExpectTop(-3, -3, 0, null, "floor cube back");
+            // FUN_1410be0c0 / FUN_1410d0e30: the rebuilt entity collides with a 150 box of its own (the map cube's shapes stay off)
+            Expect(cubes?.RebuiltAt(floor) != null, "the rebuilt floor cube has a body");
+            ExpectTop(-3, -3, 0, cubes?.RebuiltAt(floor), "floor cube back (its rebuilt body)");
+            Expect(cubes?.MapOwnColliding(floor) == false, "the map cube's own shapes stay off after the rebuild");
             Expect(MapDrawn(floor) == true, "floor cube's draws back");
+            Expect(GroundOff(floor, false), "floor cube's npc ground shapes back");
         }));
         steps.Add(("shrink", () => cells.SetHome(1, 10, 5, true), () =>
         {
@@ -130,22 +136,29 @@ public partial class FieldCubesCheck : Node3D
             ExpectTop(-1, -1, 0, null, "inner tile");
             Expect(MapDrawn(Key(-1, -1, 0)) == true, "inner tile drawn");
             Expect(cubes?.Walls is { ShapeCount: 3 }, $"walls {cubes?.Walls?.ShapeCount ?? 0}");
+            Expect(GroundUnder(-24, -24) == null, "outer tile out of the npc ground");
+            Expect(GroundOff(outer, true), "outer tile's npc ground shapes off");
+            Expect(GroundUnder(-1, -1) != null, "inner tile in the npc ground");
+            Expect(cubes?.RebuiltAt(floor) is { CollisionLayer: not 0 }, "the rebuilt cube inside the area still collides");
         }));
         steps.Add(("out-of-area place", () => cells.Replace(late, Item(Preset), Exists, 0), () =>
         {
             // FUN_1410d0e30: a cube made at an f2b8 key outside the area is not drawn, its collision stays
             Expect(cubes?.NodeAt(late) is { Visible: false }, "out-of-area cube hidden");
             ExpectTop(-20, -20, 0, cubes?.BodyAt(late), "out-of-area cube collides");
+            Expect(GroundOff(late, true), "the map cube at the key has no npc ground while the placed cube holds it");
         }));
         steps.Add(("out-of-area restore", () => cells.RemoveCube(late, false), () =>
         {
             // FUN_1410be0c0 rebuilds the map cube; FUN_1410d0e30 (:3741-3753) leaves it undrawn outside the area, colliding
             Expect(cubes?.BodyAt(late) == null, "no placed body after the out-of-area restore");
             Expect(MapDrawn(late) == false, "rebuilt out-of-area floor cube not drawn");
-            ExpectTop(-20, -20, 0, null, "rebuilt out-of-area floor cube collides");
+            ExpectTop(-20, -20, 0, cubes?.RebuiltAt(late), "rebuilt out-of-area floor cube collides");
+            Expect(GroundUnder(-20, -20) != null, "rebuilt out-of-area floor cube in the npc ground");
         }));
         steps.Add(("out-of-area place again", () => cells.Replace(late, Item(Preset), Exists, 0), () =>
         {
+            Expect(cubes?.RebuiltAt(late) == null, "the rebuilt body leaves when a placed cube takes the key again");
             Expect(cubes?.NodeAt(late) is { Visible: false }, "out-of-area cube hidden again");
             ExpectTop(-20, -20, 0, cubes?.BodyAt(late), "out-of-area cube collides again");
         }));
@@ -244,6 +257,21 @@ public partial class FieldCubesCheck : Node3D
         // from below the home's ceiling (walls of height 5: its bottom at 1050), which the ground groups meet too
         var at = FieldBuilder.ToGodotPoint(new Vec3(x * CubeCell.Size, y * CubeCell.Size, 0));
         return ray.Nearest(GetWorld3D().DirectSpaceState, at + Vector3.Up * 1000, at + Vector3.Down * 1000, default, GroundGroups);
+    }
+
+    /// <summary>The npc ground (the server's collider) under the cell's centre: the first surface of a down ray, null when none.</summary>
+    Vector3? GroundUnder(int x, int y)
+    {
+        var at = FieldBuilder.ToGodotPoint(new Vec3(x * CubeCell.Size, y * CubeCell.Size, 0));
+        return NpcGroundSpace.Hit(GetWorld3D(), at + Vector3.Up * 1000, at + Vector3.Down * 1000);
+    }
+
+    /// <summary>Every npc ground shape of the map cube at the key is turned off (or on); false for a cube with none.</summary>
+    bool GroundOff(int key, bool off)
+    {
+        if (!fb.MapCubes.TryGetValue(key, out var c) || c.Ground.Count == 0) return false;
+        foreach (int g in c.Ground) if (fb.NpcGround.ShapeDisabled(g) != off) return false;
+        return true;
     }
 
     /// <summary>A down ray at the cell's centre hits the top of a cube in layer z (the given body when not null, else a body
