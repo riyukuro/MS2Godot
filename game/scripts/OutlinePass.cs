@@ -14,18 +14,22 @@ namespace Ms2Godot;
 /// not draw the layer (<see cref="Field.MainCullMask"/>).
 /// It is drawn only while something is outlined (<see cref="SetActive"/>): the client's step 0x11 is active only while an
 /// object is (SetStepActive(0x11, any), :139), so with nothing outlined neither the mask nor the composite costs a frame.
+/// A disabled viewport keeps its colour, depth and 3D buffers, so while nothing is outlined it is shrunk to <see cref="Idle"/>
+/// and sized back to the window when an object is outlined again.
 /// </summary>
 public partial class OutlinePass : SubViewport
 {
     public const int Layer = 18;
     public const uint Bit = 1u << (Layer - 1);
+    /// <summary>The size kept while nothing is outlined.</summary>
+    public static readonly Vector2I Idle = new(2, 2);
 
     Camera3D src, cam;
 
     public static OutlinePass Attach(Node parent, Camera3D main)
     {
         main.CullMask &= ~Bit;
-        var vp = new OutlinePass { Name = "OutlinePass", src = main, TransparentBg = false, RenderTargetUpdateMode = UpdateMode.Disabled, Msaa3D = Viewport.Msaa.Disabled };
+        var vp = new OutlinePass { Name = "OutlinePass", src = main, TransparentBg = false, Size = Idle, RenderTargetUpdateMode = UpdateMode.Disabled, Msaa3D = Viewport.Msaa.Disabled };
         vp.cam = new Camera3D { CullMask = Bit, Current = true, Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black, AmbientLightSource = Godot.Environment.AmbientSource.Disabled } };
         vp.cam.AddToGroup(GammaGuard.Exempt);   // the mask keeps its own values (0 or 1 per channel), read by Ms2Bloom
         vp.AddChild(vp.cam);
@@ -51,10 +55,11 @@ public partial class OutlinePass : SubViewport
     public void SetActive(bool active)
     {
         if (active == this.active) return;
-        if (active) _Process(0);   // the first drawn frame has the camera's place
+        if (active) _Process(0);   // the first drawn frame has the window's size and the camera's place
         this.active = active;
         RenderTargetUpdateMode = active ? UpdateMode.Always : UpdateMode.Disabled;
         SetProcess(active);
+        if (!active) Size = Idle;   // after Ms2Bloom stops reading it (Active is false first)
     }
 
     /// <summary>The target as a rendering device texture (render thread).</summary>
