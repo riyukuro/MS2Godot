@@ -33,6 +33,8 @@ public sealed class DungeonRewardDialogController : UiController
     public const int IconType = 0x415, SlotFlags = 0x800;
     /// <summary>vfunc_72: the first timer's 500 ms (FUN_140e22d70) and the second's 1000 ms (the delay constant).</summary>
     public const int BonusDelayMs = 500, TotalsDelayMs = 1000;
+    /// <summary>The massive event panel type vfunc_72 sets when the first timer runs out (FUN_1419f6a70(3, L"", 1000), :349-351).</summary>
+    public const int BonusPanel = 3;
     /// <summary>The reward keys of the guild reward (FUN_140e22d70): the guild fund and the guild exp.</summary>
     public const byte GuildFundKey = 4, GuildExpKey = 5;
     /// <summary>The group type of a guild raid (GroupType 6): its room shows the guild reward.</summary>
@@ -519,8 +521,9 @@ public sealed class DungeonRewardDialogController : UiController
     }
 
     /// <summary>
-    /// vfunc_72 (@0x140e21bd0, :347): once per frame. The first timer (500 ms after the result) starts the second (1000 ms; the massive event
-    /// panel's notice in between is STILL-OPEN); the second timer shows the totals with the bonus (FUN_140e23690).
+    /// vfunc_72 (@0x140e21bd0, :347): once per frame. The first timer (500 ms after the result) sets the massive event pane's panel 3 with no
+    /// text for 1000 ms (FUN_1419f6a70(3, L"", 1000): the bonus reveal) and starts the second (1000 ms); the second timer shows the totals
+    /// with the bonus (FUN_140e23690).
     /// </summary>
     public void Tick()
     {
@@ -529,6 +532,7 @@ public sealed class DungeonRewardDialogController : UiController
         if (timer1 >= 0 && now >= timer1)
         {
             timer1 = -1;
+            MassiveEvent()?.SetPanel(BonusPanel, "", TotalsDelayMs);
             timer2 = now + TotalsDelayMs;
         }
         else if (timer2 >= 0 && now >= timer2)

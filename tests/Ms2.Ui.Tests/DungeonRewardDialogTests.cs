@@ -491,6 +491,38 @@ public class DungeonRewardDialogTests
         Assert.That(Visible(e, "m_mesoEffect"), Is.True);
     }
 
+    /// <summary>vfunc_72 (@0x140e21bd0, :349-351): when the first timer runs out the massive event pane takes panel 3 (no text, 1000 ms),
+    /// 500 ms after the result and 1000 ms before the totals; a result without a bonus never sets it.</summary>
+    [Test]
+    [GameData]
+    public void TheBonusRevealSetsMassiveEventPanel3BeforeTheTotals()
+    {
+        var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
+        Info0(out var none);
+        var pane = Pane();
+        int Sub() => (int)Rt.ToNumber(pane.H.Get(pane.H.Entity, "m_subType"));
+        int Ms() => (int)Rt.ToNumber(pane.H.Get(pane.H.Entity, "m_duration"));
+        var e = Open(Result((int)room.Id, true, false, 1, 0, new (byte, int)[] { (1, 100), (2, 10) }, none.b, new (byte, int)[] { (1, 50), (2, 5) }, none.b),
+            setup: c => c.MassiveEvent = () => pane.C);
+        string before = Text(e, "m_mesoText");
+        e.C.Tick();
+        e.Now += DungeonRewardDialogController.BonusDelayMs - 1;
+        e.C.Tick();
+        Assert.That(Sub(), Is.Not.EqualTo(DungeonRewardDialogController.BonusPanel), "the first timer has not run out");
+        e.Now += 1;
+        e.C.Tick();
+        Assert.That((Sub(), Ms()), Is.EqualTo((3, DungeonRewardDialogController.TotalsDelayMs)), "panel 3 at +500 ms");
+        Assert.That(Text(e, "m_mesoText"), Is.EqualTo(before), "the totals come with the second timer");
+        e.Now += DungeonRewardDialogController.TotalsDelayMs;
+        e.C.Tick();
+        Assert.That(Text(e, "m_mesoText"), Does.Contain("150"), "the totals at +1500 ms");
+
+        var plain = Pane();
+        var f = Open(Result((int)room.Id, true, false, 1, 0, new (byte, int)[] { (1, 100) }, none.b, none.a, none.b), setup: c => c.MassiveEvent = () => plain.C);
+        for (int i = 0; i < 4; i++) { f.Now += 600; f.C.Tick(); }
+        Assert.That(Rt.ToNumber(plain.H.Get(plain.H.Entity, "m_subType")), Is.Not.EqualTo(3), "no bonus: no panel");
+    }
+
     [Test]
     [GameData]
     public void AResultWithoutABonusStartsNoTimer()
