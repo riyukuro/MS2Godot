@@ -21,8 +21,7 @@ namespace Ms2.Ui.Hud;
 /// The character: CreateAvatar (@0x140e25420) makes a copy of the local player (UIAvatarPC(local PC, false)) and LoadRenderTarget
 /// (@0x140e25540) has m_rewardAvatar load its "avatar" render target; the host draws it (<see cref="Avatar"/>, <see cref="AvatarReady"/>).
 /// STILL-OPEN: the win pose of vfunc_25 (@0x140e21dc0, UIAvatarPC::FUN_1418bc790(14, 85): the weapon stance, uiavatarbase.cpp:1437) is
-/// not ported, a won result shows the idle; the massive event panel 20044 (FindMassiveEvent) and its restore at close (vfunc_67 @0x140e21b30); the win sound (PlaySystemSound with the
-/// string at DAT_143ac5988); CQuestManager::MarkField180 at close; the minigame frames beyond their label and setRound call.
+/// not ported, a won result shows the idle; the win sound (PlaySystemSound with the string at DAT_143ac5988); CQuestManager::MarkField180 at close.
 /// </summary>
 public sealed class DungeonRewardDialogController : UiController
 {
@@ -66,6 +65,8 @@ public sealed class DungeonRewardDialogController : UiController
     public Action<Ms2.Ui.Skills.SkillData> PlayEmotion = _ => { };
     /// <summary>GetRandomRange(n, 0): a draw in 0 to n - 1.</summary>
     public Func<int, int> RandomRange = n => Random.Shared.Next(n);
+    /// <summary>FindMassiveEvent(0x4e4c): the massive event pane, null without one.</summary>
+    public Func<MassiveEventController> MassiveEvent = () => null;
 
     /// <summary>m_avatar (CreateAvatar, dropped by ResetState): the avatar's turn and zoom for the host's view; null while none is made.
     /// The dialog has no vfunc_28 of its own, so the movie's OnAvatar mouse calls do not reach it (no turn, no zoom).</summary>
@@ -97,6 +98,8 @@ public sealed class DungeonRewardDialogController : UiController
     object rankInfo;                      // m_1a0: the rank clip's m_rankInfo
     readonly List<object> labels = new(); // m_labels: the mission label clips, kept until the window unloads (vfunc_26)
     long timer1 = -1, timer2 = -1;       // m_timer1 and m_timer2 (a stop time, -1 = not running)
+    /// <summary>m_restore: OnLoadComplete hid the massive event pane, the close shows it again.</summary>
+    public bool RestoreMassiveEvent { get; private set; }
     readonly List<string> bagSlots = new();
 
     /// <summary>ResetState (@0x140e25610): the packet's state back to its start values.</summary>
@@ -107,6 +110,7 @@ public sealed class DungeonRewardDialogController : UiController
         DropAvatar();
         rewardInfo = rankInfo = titleClip = closeButton = leaveButton = null; labels.Clear();
         timer1 = timer2 = -1;
+        RestoreMassiveEvent = false;
     }
 
     /// <summary>
@@ -217,6 +221,9 @@ public sealed class DungeonRewardDialogController : UiController
         var stage = GetStage();
         if (stage != null && stage.MaxScore > 0) { ShowMissionRank(stage); PlaceClips(true); }
         else PlaceClips(false);
+        // :334-335: the massive event pane showing its stage (m_bStage) is hidden while the window is open
+        var pane = MassiveEvent();
+        if (pane != null && pane.StageShown) { pane.SetShown(false); RestoreMassiveEvent = true; }
         LoadRenderTarget();      // vfunc_17 (@0x140e220f0): the window shown loads the render target
     }
 
@@ -560,10 +567,19 @@ public sealed class DungeonRewardDialogController : UiController
         return t.ApplyTextTooltip(Tip) ? t : null;
     }
 
+    /// <summary>vfunc_67 (@0x140e21b30, :339-342): UIDialog's close, then the massive event pane shown again if OnLoadComplete hid it and
+    /// it still shows a stage, and its panel hidden (HidePanel) either way. The vfunc_26 part follows (the avatar, the labels, the state).</summary>
     public override void Close()
     {
+        bool restore = RestoreMassiveEvent;
         DropAvatar();                                                     // vfunc_26's ResetState: the avatar dropped, the render target unloaded
         base.Close();
+        if (MassiveEvent() is { } pane)
+        {
+            if (restore && pane.StageShown) { pane.SetShown(true); RestoreMassiveEvent = false; }
+            pane.HidePanel();
+        }
+        RestoreMassiveEvent = false;                                      // vfunc_26's ResetState: m_restore
         labels.Clear();                                                   // vfunc_26 (@0x140e21050): m_labels.clear(), then ResetState
         ReleaseBag();
     }

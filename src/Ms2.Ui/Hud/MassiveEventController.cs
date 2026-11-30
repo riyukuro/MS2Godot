@@ -240,6 +240,13 @@ public sealed class MassiveEventController : UiController
     /// <summary>ClearStage (@0x1419f5ab0): SetStage(0, 0, 0, 0); the game scene's exit runs it.</summary>
     public void ClearStage() => SetStage(0, 0, 0, 0);
 
+    /// <summary>UISwfEntity::vfunc_8 (@0x1422dbc20, uiswfentity.cpp:184): the root clip's visibility. The result window hides the pane
+    /// while it is open and shows it again at its close (uidungeonrewarddialog.cpp:335, :341).</summary>
+    public void SetShown(bool shown)
+    {
+        if (Host?.Entity != null) Host.SetVisible(Host.Entity, shown);
+    }
+
     /// <summary>HidePanel (@0x1419f6eb0): onHidePanel.</summary>
     public void HidePanel()
     {

@@ -251,6 +251,58 @@ public class DungeonRewardDialogTests
         Assert.That(e.Player.RT.Errors, Has.None.Contains("ImageTextField"));
     }
 
+    sealed class PaneRig
+    {
+        public MassiveEventController C;
+        public UiHost H;
+    }
+
+    static PaneRig Pane()
+    {
+        var g = new PaneRig { C = new MassiveEventController() };
+        var (rt, p) = src.Open(g.C.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1920; p.StageH = 1080;
+        g.H = new UiHost(p, g.C, new UiModel(Tables()));
+        Assert.That(g.H.Load(), Is.True, g.C.Movie + " load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 5; i++) p.Tick();
+        g.C.Layout(1920, 1080);
+        return g;
+    }
+
+    static bool PaneShown(PaneRig g) => Rt.ToBoolean(g.H.Get(g.H.Entity, "visible"));
+
+    /// <summary>
+    /// OnLoadComplete (:334-335): the massive event pane that shows a stage (its own rounds row) is hidden while the result window is
+    /// open; vfunc_67 (:339-342) shows it again at the close while it still has a stage, and runs its HidePanel.
+    /// </summary>
+    [Test]
+    public void TheMassiveEventPaneWithAStageIsHiddenWhileTheWindowIsOpenAndShownAtItsClose()
+    {
+        Info0(out var none);
+        Tables();
+        var pane = Pane();
+        pane.C.SetStage(5, 5, 0, 0);
+        Assert.That((pane.C.StageShown, PaneShown(pane)), Is.EqualTo((true, true)));
+        var e = Open(Mode(1, w => { w.WriteInt(5); w.WriteInt(5); Info(w, none.a, none.b); }), setup: c => c.MassiveEvent = () => pane.C);
+        Assert.That(PaneShown(pane), Is.False, "hidden while the result window is open");
+        Assert.That(e.C.RestoreMassiveEvent, Is.True);
+        e.C.Close();
+        Assert.That(PaneShown(pane), Is.True, "shown again at the close");
+        Assert.That(e.C.RestoreMassiveEvent, Is.False);
+    }
+
+    [Test]
+    public void TheMassiveEventPaneWithoutAStageIsLeftAlone()
+    {
+        Info0(out var none);
+        Tables();
+        var pane = Pane();
+        Assert.That(pane.C.StageShown, Is.False);
+        var e = Open(Mode(1, w => { w.WriteInt(1); w.WriteInt(1); Info(w, none.a, none.b); }), setup: c => c.MassiveEvent = () => pane.C);
+        Assert.That(PaneShown(pane), Is.True);
+        Assert.That(e.C.RestoreMassiveEvent, Is.False);
+    }
+
     [Test]
     public void TheMinigameEndShowsTheMinigameFrameWithTheWin()
     {

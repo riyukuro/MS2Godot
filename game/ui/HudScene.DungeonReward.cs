@@ -54,6 +54,7 @@ public partial class HudScene
             PlayEmotion = row => dungeonRewardView?.PlayEmotion(row),
             GetStage = () => Ms2Godot.Net.LiveSession.Instance?.Stage,
             NowMs = () => (long)Time.GetTicksMsec(),
+            MassiveEvent = () => massiveEvent,          // FindMassiveEvent(0x4e4c)
         };
     }
 
