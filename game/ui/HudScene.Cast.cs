@@ -1545,6 +1545,9 @@ public partial class HudScene
                 if (player?.CancelSwimDash(state) == true) GD.Print("cast: the swim dash refused by the server");
                 return;
             }
+            // GetCurStateId is the PC's own manager (pcbase.cpp:1117-1120): riding it is StateRide (0x21), so neither mode 5
+            // (scenestategame.cpp:3437) nor OnSkillCancel (:3417) cancels a cast the mount's skill state runs
+            if (player?.Mount != null) return;
             if (state != 0x10 || ownCast == null || player == null || (object)player.SkillSequence != ownSequence) return;
             if (uid != 0 && uid != ownCast.CastId) return;
             GD.Print($"cast: skill {ownCast.Skill.Id} cancelled by the server");
