@@ -6,11 +6,21 @@ namespace Ms2.Ui.Hud;
 /// <summary>
 /// UIUpperHpBar (ms2/client/ms2/uiupperhpbar.cpp, "UpperHpBar"), the C++ side of uiupperhpbar: the target HP bar at the
 /// top of the screen. Four entities (accumulated damage, boss, elite, normal), each a clip the movie's createHpBar makes
-/// on first use and fed through setHP / update / destroyEntity; the movie tweens, times out and hides them.
+/// on first use and fed through setHP / update / destroyEntity; the movie tweens, times out and hides them. Each entity
+/// keeps a buff strip per actor (an ASEffectManager in the clip's m_gauge) that the actors' AdditionalCliLists fill
+/// (<see cref="AddBuff"/>, <see cref="UpdateBuff"/>, <see cref="RemoveBuff"/>).
 /// </summary>
-public sealed class UpperHpBarController : UiController
+public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
 {
     public override string Movie => "uiupperhpbar";
+
+    /// <summary>
+    /// The strips' effect clip (export_additional_effect, which ASEffect::BindChildren makes with CreateObject, aseffect.cpp:99)
+    /// is defined only in component_v1, which uiupperhpbar does not import: the client finds it because the bar is loaded into
+    /// the HUD root, where uimainplayerinfo (which imports component_v1, on both data sets) put its classes in the root VM's
+    /// class table.
+    /// </summary>
+    public override IEnumerable<string> Libraries => new[] { "component_v1" };
     protected override string EntityMethod => "createHpBar";
     protected override bool IsDialog => false;          // a UIHeadUpDisplay
     public override int LoadLayer => CommonDepth.UpperHpBar;   // m_2c = 18 (uiupperhpbar.cpp:249)
@@ -121,12 +131,28 @@ public sealed class UpperHpBarController : UiController
     /// "title name" (<see cref="GameTables.NpcNameWithTitle"/>) unless a test hands its own.</summary>
     public Func<int, string> AccumTagName;
 
-    /// <summary>UpperHpBarEntity (uiupperhpbar.cpp:85-200).</summary>
+    /// <summary>GetTickCountMs2: the buff strips' clock.</summary>
+    public Func<uint> TickMs = () => (uint)Environment.TickCount;
+    /// <summary>CGameOption status m_buff (DisplayOnlyMyEffectToMonster, +9): an npc's strip shows only the effects
+    /// IsOwnerAlive passes (ASEffectManager::SetFilter). Set before the load; <see cref="SetBuffFilter"/> after it.</summary>
+    public bool BuffFilter;
+
+    /// <summary>UpperHpBarEntity (uiupperhpbar.cpp:85-200): m_id, m_hp, m_kind, m_visible, m_name, m_clip, m_gauge, m_pending
+    /// (the buffs given before the clip, by key) and m_buffs (one ASEffectManager per actor id).</summary>
     sealed class Entity
     {
         public string Name; public int Kind;
         public int Id; public long Hp;
         public bool Visible;
+        public object Clip, Gauge;
+        public readonly Dictionary<int, Skills.AdditionalBuff> Pending = new();
+        public readonly Dictionary<int, Strip> Buffs = new();
+    }
+
+    /// <summary>One m_buffs value: the ASEffectManager and its MovieClip (FUN_140e6cd80(2, "flash.display.MovieClip")).</summary>
+    sealed class Strip
+    {
+        public BuffEffectManager Manager;
         public object Clip;
     }
 
@@ -138,11 +164,23 @@ public sealed class UpperHpBarController : UiController
     };
     Entity current;            // m_current
 
-    /// <summary>OnLoadComplete (:209): initData({displayHpValue}), no current entity. The buff filter (FUN_141b4ceb0) has no buffs here.</summary>
+    /// <summary>OnLoadComplete (:209): initData({displayHpValue}), no current entity, then FUN_141b4ceb0 with the buff option.</summary>
     public override void OnLoadComplete()
     {
         Host.Invoke("initData", Host.Obj(("displayHpValue", DisplayHpValue)));
         current = null;
+        SetBuffFilter(BuffFilter);
+    }
+
+    /// <summary>FUN_141b4ceb0 (uiupperhpbar.cpp:361) through UpperHpBarEntity::FUN_141b4b950 (:206): every strip of an actor that
+    /// is an npc (WorldService::FindNpcById) takes the filter.</summary>
+    public void SetBuffFilter(bool filter)
+    {
+        BuffFilter = filter;
+        if (Host?.Entity == null) return;
+        foreach (var e in entities)
+            foreach (var (id, s) in e.Buffs)
+                if (FindActor(id) is { IsNpc: true }) s.Manager.SetFilter(filter);
     }
 
     /// <summary>vfunc_43 (:269): the root aligned top centre (vfunc_2(1, 0, 0)) and shown through vfunc_4, the display
@@ -251,6 +289,9 @@ public sealed class UpperHpBarController : UiController
                 Func<object[], object> onHide = _ => { e.Visible = false; return null; };
                 Host.Invoke(clip, "addEventListener", "show", onShow, false, 0, false);
                 Host.Invoke(clip, "addEventListener", "hide", onHide, false, 0, false);
+                e.Gauge = Host.Get(clip, "m_gauge");
+                foreach (var b in e.Pending.Values.ToList()) AddBuff(e, b);
+                e.Pending.Clear();
             }
         }
         var (stage, cur, max, hp, shield) = Values(a, e.Kind == 0);
@@ -260,7 +301,11 @@ public sealed class UpperHpBarController : UiController
             ("tagName", shield), ("jobCode", (uint)(a.IsPc ? a.SubJob : 0)), ("step", stage), ("hpText", hp));
         e.Id = a.ObjectId;
         e.Hp = cur;
-        if (e.Clip != null) Host.Invoke(e.Clip, "setHP", args);
+        if (e.Clip != null)
+        {
+            Host.Invoke(e.Clip, "setHP", args);
+            ShowStripOf(e);
+        }
         current = e;
     }
 
@@ -310,6 +355,7 @@ public sealed class UpperHpBarController : UiController
             if (e.Clip == null || e.Id == 0 || !e.Visible) continue;
             var a = FindActor(e.Id);
             if (a == null) { e.Id = 0; e.Hp = 0; continue; }
+            if (e.Buffs.TryGetValue(e.Id, out var strip)) strip.Manager.Update();
             long now = CurOf(a, e.Kind == 0);
             if (e.Hp == now)
             {
@@ -321,6 +367,98 @@ public sealed class UpperHpBarController : UiController
             e.Hp = cur;
         }
     }
+
+    // ---- the buff strips (UIUpperHpBar::AddBuff / UpdateBuff / RemoveBuff, uiupperhpbar.cpp:363-365) ---------------------
+
+    /// <summary>UIUpperHpBar::AddBuff (:363): the owner's entity's AddBuff. STILL-OPEN: the client reaches the owner through the
+    /// buff's pointer; here an owner the bar does not track (<see cref="FindActor"/>) has no entity, so its buff is dropped.</summary>
+    public void AddBuff(Skills.AdditionalBuff buff)
+    {
+        if (buff == null || FindActor(buff.OwnerId) is not { } owner) return;
+        AddBuff(EntityOf(owner), buff);
+    }
+
+    /// <summary>UIUpperHpBar::UpdateBuff (:364).</summary>
+    public void UpdateBuff(Skills.AdditionalBuff buff)
+    {
+        if (buff == null || FindActor(buff.OwnerId) is not { } owner) return;
+        var e = EntityOf(owner);
+        // UpperHpBarEntity::UpdateBuff (:140): before the clip the buff waits in m_pending; else the owner's strip updates it
+        if (e.Clip == null) { e.Pending[buff.Key] = buff; return; }
+        if (e.Buffs.TryGetValue(buff.OwnerId, out var s)) s.Manager.UpdateEffect(buff);
+    }
+
+    /// <summary>UIUpperHpBar::RemoveBuff (:365) with the owner and the key.</summary>
+    public void RemoveBuff(int ownerId, int key)
+    {
+        if (FindActor(ownerId) is not { } owner) return;
+        var e = EntityOf(owner);
+        // UpperHpBarEntity::RemoveBuff (:155): before the clip the pending buff goes; else the owner's strip removes it
+        if (e.Clip == null) { e.Pending.Remove(key); return; }
+        if (e.Buffs.TryGetValue(ownerId, out var s)) s.Manager.RemoveEffect(key);
+    }
+
+    /// <summary>
+    /// UpperHpBarEntity::AddBuff (:110-133): before the clip the buff waits in m_pending by key. Else the owner's strip, made on
+    /// first use: a MovieClip with an ASEffectManager over it, its containers at (0x5c, 0x5a) / (0x1a6, 0x5a) in 7 columns
+    /// for the accumulated-damage entity (kind 0), (0x48, -32) / (0x48, 0x56) for the boss entity (kind 1), (0x2e, -42) /
+    /// (0x2e, 0x34) for the elite and normal ones; 15 effects at most; an npc owner's strip takes the buff option as its
+    /// filter (IsKindOf 0x6200028, CNpc); added to m_gauge. Then the effect is added.
+    /// </summary>
+    void AddBuff(Entity e, Skills.AdditionalBuff buff)
+    {
+        if (e.Clip == null) { e.Pending[buff.Key] = buff; return; }
+        int ownerId = buff.OwnerId;
+        if (!e.Buffs.TryGetValue(ownerId, out var s))
+        {
+            object clip = null;
+            if (Host.RT.GetClass("flash.display.MovieClip") is { } cls)
+                Host.RT.Guard("create MovieClip", () => clip = Host.RT.Construct(cls, Array.Empty<object>()));
+            if (clip == null) return;
+            var m = new BuffEffectManager(Host, Model, clip) { TickMs = () => TickMs(), IsUpperTargetId = id => id == LocalTargetId };
+            switch (e.Kind)
+            {
+                case 0: m.SetPosA(0x5c, 0x5a); m.SetPosB(0x1a6, 0x5a); m.Columns = 7; break;
+                case 1: m.SetPosA(0x48, -32); m.SetPosB(0x48, 0x56); break;
+                default: m.SetPosA(0x2e, -42); m.SetPosB(0x2e, 0x34); break;
+            }
+            m.Max = 0xf;
+            if (FindActor(ownerId) is { IsNpc: true }) m.SetFilter(BuffFilter);
+            if (e.Gauge != null) Host.Invoke(e.Gauge, "addChild", clip);
+            e.Buffs[ownerId] = s = new Strip { Manager = m, Clip = clip };
+        }
+        s.Manager.AddEffect(buff);
+    }
+
+    /// <summary>UpperHpBarEntity::FUN_141b4b860 (:203), after setHP: only the shown actor's strip is visible (vfunc_4, the
+    /// display flag).</summary>
+    void ShowStripOf(Entity e)
+    {
+        foreach (var (id, s) in e.Buffs) Host.SetDisplayVisible(s.Clip, id == e.Id);
+    }
+
+    /// <summary>UpperHpBarEntity::RemoveBuffDisplays (:137): every strip taken out of m_gauge; the strips stay in m_buffs.</summary>
+    void RemoveBuffDisplays(Entity e)
+    {
+        if (e.Gauge == null) return;
+        foreach (var s in e.Buffs.Values) Host.Invoke(e.Gauge, "removeChild", s.Clip);
+    }
+
+    /// <summary>FUN_141b4d0a0 (:367), the field move (CUIService FUN_141adb900): each entity's RemoveBuffDisplays.</summary>
+    public void RemoveAllBuffDisplays()
+    {
+        if (Host?.Entity == null) return;
+        foreach (var e in entities) RemoveBuffDisplays(e);
+    }
+
+    /// <summary>The effect keys of the actor's strip on its entity, in no order (for checks); empty for none.</summary>
+    public IEnumerable<int> BuffKeysOf(int ownerId) =>
+        FindActor(ownerId) is { } a && EntityOf(a).Buffs.TryGetValue(ownerId, out var s) ? s.Manager.Keys : Array.Empty<int>();
+    /// <summary>The actor's strip manager (for checks), null for none.</summary>
+    public BuffEffectManager StripOf(int ownerId) =>
+        FindActor(ownerId) is { } a && EntityOf(a).Buffs.TryGetValue(ownerId, out var s) ? s.Manager : null;
+    /// <summary>The keys waiting for the actor's entity's clip (for checks).</summary>
+    public IEnumerable<int> PendingKeysOf(int ownerId) => FindActor(ownerId) is { } a ? EntityOf(a).Pending.Keys : Array.Empty<int>();
 
     /// <summary>FUN_141b4ce20 (:315): the HP number on every slot (the option changed).</summary>
     public void SetHpTextVisible(bool show)

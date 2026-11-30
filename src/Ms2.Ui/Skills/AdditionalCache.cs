@@ -15,7 +15,7 @@ namespace Ms2.Ui.Skills;
 public sealed class AdditionalCache
 {
     /// <summary>The format and parse version: bump it with any change to what the build writes or how the XML is read.</summary>
-    public const int Version = 16;     // 2: the levels' EventBuffType; 3: PvpOnOff; 4: ForceApplyTarget, Hide; 5: SpecialEffect; 6: InvokeEffect; 7: SpecialAbility; 8: DisableRevivalHere; 9: Invincible, SuperArmor, SuperArmorApplyFieldType; 10: the GMS2 additionaleffect/ files; 11: the GMS2 koradditionaldescription files; 12: the GMS2 special abilities; 13: MaxBuffCount, Stun, StunAnimation; 14: the motion effects, InvokeEvent, OverlapKeep; 15: DotSoundMaterial; 16: IconBalloonOnOff
+    public const int Version = 17;     // 2: the levels' EventBuffType; 3: PvpOnOff; 4: ForceApplyTarget, Hide; 5: SpecialEffect; 6: InvokeEffect; 7: SpecialAbility; 8: DisableRevivalHere; 9: Invincible, SuperArmor, SuperArmorApplyFieldType; 10: the GMS2 additionaleffect/ files; 11: the GMS2 koradditionaldescription files; 12: the GMS2 special abilities; 13: MaxBuffCount, Stun, StunAnimation; 14: the motion effects, InvokeEvent, OverlapKeep; 15: DotSoundMaterial; 16: IconBalloonOnOff; 17: Category
     const uint Magic = 0x4441324D;     // "M2AD"
     const uint EndMagic = 0x444E4541;  // "AEND"
 
@@ -120,6 +120,7 @@ public sealed class AdditionalCache
     {
         w.Write(d.MainType);
         w.Write(d.IsDebuff);
+        w.Write(d.Category);
         w.Write(d.Levels.Count);
         foreach (var l in d.Levels)
         {
@@ -286,7 +287,7 @@ public sealed class AdditionalCache
         int i = effects.Find(id);
         if (i < 0) return null;
         var r = At(effects.Offsets[i]);
-        var d = new AdditionalData { Id = id, MainType = r.ReadInt32(), IsDebuff = r.ReadBoolean() };
+        var d = new AdditionalData { Id = id, MainType = r.ReadInt32(), IsDebuff = r.ReadBoolean(), Category = r.ReadUInt32() };
         int n = r.ReadInt32();
         for (int k = 0; k < n; k++)
         {

@@ -331,11 +331,17 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public void ResetUiLayout() => GD.Print("options: UI layout reset (UISwfEntityManager::ResetLayout is not ported)");
     public void UiScaleChanged(float scale) { }   // the UI scale is read from the option at layout (UiScale)
     /// <summary>CGameOptionStatus::vfunc_10's hosted part (gameoptionstruct.cpp:1001-1010): the target HP bar's
-    /// FUN_141b4ce20 with m_bDisplayMonsterGaugeValue. STILL-OPEN: FUN_141b4ceb0 (m_bDisplayOnlyMyEffectToMonster, the bar's
-    /// buff strip, not hosted) and the exp bar's switch.</summary>
-    public void ApplyStatus(GameOption.Status state) => MonsterGaugeValueShown?.Invoke(state.DisplayMonsterGaugeValue);
+    /// FUN_141b4ce20 with m_bDisplayMonsterGaugeValue and FUN_141b4ceb0 with m_bDisplayOnlyMyEffectToMonster (the npcs' buff
+    /// strips' filter). STILL-OPEN: the exp bar's switch.</summary>
+    public void ApplyStatus(GameOption.Status state)
+    {
+        MonsterGaugeValueShown?.Invoke(state.DisplayMonsterGaugeValue);
+        OnlyMyEffectToMonster?.Invoke(state.DisplayOnlyMyEffectToMonster);
+    }
     /// <summary>The HUD's UIUpperHpBar HP-number switch, null without a HUD.</summary>
     public Action<bool> MonsterGaugeValueShown;
+    /// <summary>The HUD's UIUpperHpBar buff filter switch (FUN_141b4ceb0), null without a HUD.</summary>
+    public Action<bool> OnlyMyEffectToMonster;
     public void SendRideMode(bool disableSingleRiding) { }   // no server offline
 
     /// <summary>The HUD's quick slots for the input pages (the main player info's); null without a HUD.</summary>

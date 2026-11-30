@@ -84,7 +84,11 @@ public partial class RemoteLayer
         DropNpcBuffs(n.ObjectId);
         if (!npcs.Has(n.ObjectId)) return;
         levelOf ??= Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional.GetLevel;
-        var list = new AdditionalBuffList(levelOf) { Effects = BuffEffects, ServerTick = BuffTick, Balloon = BalloonOf(n.ObjectId) };
+        var list = new AdditionalBuffList(levelOf)
+        {
+            Effects = BuffEffects, ServerTick = BuffTick, Balloon = BalloonOf(n.ObjectId),
+            OwnerIsNpc = true, OwnerIsBoss = npcs.RowOf(n.ObjectId)?.IsBoss == true, UpperBar = TargetBar,
+        };
         foreach (var b in n.Buffs) list.Apply(Ms2.Net.Packets.BuffPacket.FromAdd(b) with { FromList = true });
         npcBuffs[n.ObjectId] = list;
     }

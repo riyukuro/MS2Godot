@@ -89,6 +89,24 @@ public interface IBuffStrip
     void QueueSlotRefresh(int flags);
 }
 
+/// <summary>UIUpperHpBar (20029) as another owner's list feeds it: AddBuff, UpdateBuff, RemoveBuff(owner, key)
+/// (uiupperhpbar.cpp:363-365).</summary>
+public interface IUpperBuffPanel
+{
+    void AddBuff(AdditionalBuff buff);
+    void UpdateBuff(AdditionalBuff buff);
+    void RemoveBuff(int ownerId, int key);
+}
+
+/// <summary>UINpcDuelHPBarDialog (20322) as an npc's list feeds it: AddBuffEffect, UpdateBuffEffect, RemoveBuffEffect(key)
+/// (uinpcduelhpbardialog.cpp:166-197).</summary>
+public interface IDuelBuffPanel
+{
+    void AddBuffEffect(AdditionalBuff buff);
+    void UpdateBuffEffect(AdditionalBuff buff);
+    void RemoveBuffEffect(int key);
+}
+
 /// <summary>The owner's buff balloon (PCBase vfunc_84, UIBuffBalloon::Entity): FUN_14128ecf0 shows an effect's icon over the
 /// owner's head, FUN_14128edb0 hides it when the key is the shown one.</summary>
 public interface IBuffBalloon
@@ -143,6 +161,18 @@ public sealed class AdditionalBuffList
     public IBuffMotionEffects Effects;
     /// <summary>m_pOwner->vfunc_84(): the owner's buff balloon, null for none (no balloon movie, or a PC not yet added).</summary>
     public Func<IBuffBalloon> Balloon;
+    /// <summary>Unk_AcFindUI(20029): the target bar, null when none is loaded.</summary>
+    public Func<IUpperBuffPanel> UpperBar;
+    /// <summary>Unk_AcFindUI(20322): the npc duel bar, null when none is loaded.</summary>
+    public Func<IDuelBuffPanel> DuelBar;
+    /// <summary>The owner is a CNpc (efd::DynamicCast&lt;CNpc&gt;), and CNpc::IsBoss (npcdata.cpp:819: not friendly, class 3 or more).</summary>
+    public bool OwnerIsNpc, OwnerIsBoss;
+    /// <summary>
+    /// FUN_140973680's PC part (additionalcli_2.cpp:1196-1204) for another player: the field's PK mode, map type 3, or the PC's
+    /// PvP info has points. Null = none of them holds. STILL-OPEN: the field's PK mode and the PvP points are not kept by the
+    /// port, so the game passes none and another player's buffs never reach the target bar.
+    /// </summary>
+    public Func<bool> OwnerPcOnTargetBar;
 
     /// <param name="levelOf">SkillDataTableCli::FUN_140aafef0: the effect level, null when unknown.</param>
     public AdditionalBuffList(Func<uint, ushort, AdditionalLevelData> levelOf) => this.levelOf = levelOf;
@@ -765,29 +795,65 @@ public sealed class AdditionalBuffList
             if (b.LevelData.ShowIcon(IsUpperTargetId(b.CasterId))) strip.AddBuffEffect(b);
     }
 
-    /// <summary>AddBuffUI @0x140973950: the UI property shows the icon for the caster (FUN_1401927c0) and the owner is the
-    /// local player: UIMainPlayerInfo::AddBuffEffect. Then, whatever the icon state, a level with iconBalloonOnOff gives the
-    /// owner's balloon its key, icon and remaining ticks (additionalcli_2.cpp:1243-1251; the portrait PC's test always passes,
-    /// as no portrait list is made here). STILL-OPEN: the other owners' UIUpperHpBar / UINpcDuelHPBarDialog strips and the
-    /// shield bar.</summary>
+    /// <summary>IsOwnerMyPC: the own list (the HUD's, the one with the main player info strip).</summary>
+    bool OwnerMine => OwnerIsMyPc || Strip != null;
+
+    /// <summary>FUN_140973680 @0x140973680 (additionalcli_2.cpp:1192-1213): the owner's effects show on the target and duel bars:
+    /// not a portrait PC (none is made here); a PC in a PK field, a map of type 3 or with PvP points
+    /// (<see cref="OwnerPcOnTargetBar"/>); an npc that is a boss, or whose effect's category is 9.</summary>
+    bool OnTargetPanels(AdditionalBuff b)
+    {
+        if (!OwnerIsNpc) return OwnerPcOnTargetBar?.Invoke() == true;
+        if (OwnerIsBoss) return true;
+        return b?.LevelData?.Parent?.Category == 9;
+    }
+
+    /// <summary>AddBuffUI @0x140973950 (additionalcli_2.cpp:1222-1255): when the UI property shows the icon for the caster
+    /// (FUN_1401927c0), the local player's goes to UIMainPlayerInfo::AddBuffEffect, another owner's that
+    /// <see cref="OnTargetPanels"/> passes to UIUpperHpBar::AddBuff and UINpcDuelHPBarDialog::AddBuffEffect. Then, whatever the icon
+    /// state, a level with iconBalloonOnOff gives the owner's balloon its key, icon and remaining ticks (:1243-1251; the portrait
+    /// PC's test always passes, as no portrait list is made here). STILL-OPEN: the shield bar.</summary>
     void AddBuffUI(AdditionalBuff b)
     {
-        if (b.LevelData.ShowIcon(IsUpperTargetId(b.CasterId))) Strip?.AddBuffEffect(b);
+        if (b.LevelData.ShowIcon(IsUpperTargetId(b.CasterId)))
+        {
+            if (OwnerMine) Strip?.AddBuffEffect(b);
+            else if (OnTargetPanels(b))
+            {
+                UpperBar?.Invoke()?.AddBuff(b);
+                DuelBar?.Invoke()?.AddBuffEffect(b);
+            }
+        }
         if (b.LevelData?.IconBalloonOnOff == true && Balloon?.Invoke() is { } balloon) balloon.Show(b.Key, b.LevelData.Icon, b.RemainTicks);
     }
 
-    /// <summary>RemoveBuffUI @0x140973cc0: UIMainPlayerInfo::RemoveBuffEffect(key), whatever the icon state; then a level
-    /// with iconBalloonOnOff hides the owner's balloon by the key (additionalcli_2.cpp:1275-1280).</summary>
+    /// <summary>RemoveBuffUI @0x140973cc0 (additionalcli_2.cpp:1258-1285), whatever the icon state: the local player's
+    /// UIMainPlayerInfo::RemoveBuffEffect(key), another owner's that <see cref="OnTargetPanels"/> passes UIUpperHpBar::RemoveBuff(owner,
+    /// key) and UINpcDuelHPBarDialog::RemoveBuffEffect(key); then a level with iconBalloonOnOff hides the owner's balloon by the
+    /// key (:1275-1280).</summary>
     void RemoveBuffUI(AdditionalBuff b)
     {
-        Strip?.RemoveBuffEffect(b.Key);
+        if (OwnerMine) Strip?.RemoveBuffEffect(b.Key);
+        else if (OnTargetPanels(b))
+        {
+            UpperBar?.Invoke()?.RemoveBuff(b.OwnerId, b.Key);
+            DuelBar?.Invoke()?.RemoveBuffEffect(b.Key);
+        }
         if (b.LevelData?.IconBalloonOnOff == true && Balloon?.Invoke() is { } balloon) balloon.Hide(b.Key);
     }
 
-    /// <summary>AdditionalCli::UpdateBuffUI @0x14096d430: UpdateBuffEffect when the icon shows for the caster.</summary>
+    /// <summary>AdditionalCli::UpdateBuffUI @0x14096d430 (additionalcli_1.cpp:556-580), when the icon shows for the caster: the
+    /// local player's UIMainPlayerInfo::UpdateBuffEffect; an npc's UIUpperHpBar::UpdateBuff when the npc is a boss (not for a
+    /// category 9 effect of another npc), and UINpcDuelHPBarDialog::UpdateBuffEffect for any npc. Another PC's goes nowhere.</summary>
     void UpdateBuffUI(AdditionalBuff b)
     {
-        if (b.LevelData.ShowIcon(IsUpperTargetId(b.CasterId))) Strip?.UpdateBuffEffect(b);
+        if (!b.LevelData.ShowIcon(IsUpperTargetId(b.CasterId))) return;
+        if (OwnerMine) Strip?.UpdateBuffEffect(b);
+        else if (OwnerIsNpc)
+        {
+            if (OwnerIsBoss) UpperBar?.Invoke()?.UpdateBuff(b);
+            DuelBar?.Invoke()?.UpdateBuffEffect(b);
+        }
     }
 }
 

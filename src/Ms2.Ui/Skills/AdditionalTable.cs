@@ -103,7 +103,6 @@ public sealed class AdditionalLevelData
     public bool IsHideCooltime;
     /// <summary>The effect the level belongs to (AdditionalLevelData(AdditionalData*)).</summary>
     public AdditionalData Parent;
-
     /// <summary>IsKeepCondition99 @0x140175250 (:1472).</summary>
     public bool IsKeepCondition99 => KeepCondition == 99;
     /// <summary>IsHideBuffIcon @0x140175290 (:1478): keep condition 99 or isHideCooltime.</summary>
@@ -293,6 +292,9 @@ public sealed class AdditionalData
     public uint Id;
     public int MainType;
     public bool IsDebuff;
+    /// <summary>category (m_nCategory, AdditionalData::Load additionalactionadditional.cpp:712; GetCategory @0x140170e60): 9 puts
+    /// an npc's effect on the target bar and the duel bar (AdditionalCliList::FUN_140973680, additionalcli_2.cpp:1209).</summary>
+    public uint Category;
     /// <summary>The levels in file order.</summary>
     internal readonly List<AdditionalLevelData> Levels = new();
 
@@ -305,6 +307,7 @@ public sealed class AdditionalData
             Id = Xml.UInt(e, "id"),
             MainType = Xml.Int(e, "mainType"),
             IsDebuff = Xml.Bool(e, "isDebuff"),
+            Category = Xml.UInt(e, "category"),
         };
         foreach (var l in e.Elements("level"))
             if (featureEnabled(l)) d.Levels.Add(AdditionalLevelData.Load(l, d, saType));          // ReadLevel (:825)
@@ -397,7 +400,8 @@ public sealed class AdditionalTable
     /// the first level's BasicProperty@buffType 2 is a debuff (in the KMS data, every row that also has an additionaleffect file is
     /// isDebuff 1 and buffType 2). The levels are put in level order (stable), since GetLevel searches them sorted and 214 GMS2
     /// files list them out of order. InvokeEffect values are written as floats ("1.000000"; all are whole numbers in the data)
-    /// and become the integers the KMS row has.
+    /// and become the integers the KMS row has. The row's category is the first level's BasicProperty@buffCategory (INFERRED: the GMS2
+    /// files have no row attribute; the name and the values, 9 on boss effects, match the KMS row's category).
     /// The special abilities (StatusProperty/Stat and /SpecialAbility, one attribute per ability, and the damage rates of
     /// OffensiveProperty / DefensiveProperty) become the KMS &lt;SpecialAbility&gt; list: see <see cref="Gms2SpecialAbilities"/>.
     /// STILL-OPEN: the GMS2 exe is not decompiled, so how it reads these files is not seen.
@@ -426,7 +430,8 @@ public sealed class AdditionalTable
         levels = levels.OrderBy(l => Xml.Int(l, "level")).ToList();
         var first = levels.Count > 0 ? levels[0].Element("Basic") : null;
         return new XElement("additional", new XAttribute("id", id),
-            new XAttribute("isDebuff", (string)first?.Attribute("buffType") == "2" ? "1" : "0"), levels);
+            new XAttribute("isDebuff", (string)first?.Attribute("buffType") == "2" ? "1" : "0"),
+            new XAttribute("category", (string)first?.Attribute("buffCategory") ?? "0"), levels);
     }
 
     /// <summary>GetAdditional: null for 0 or an unknown id.</summary>

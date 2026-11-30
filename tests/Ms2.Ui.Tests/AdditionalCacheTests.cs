@@ -52,14 +52,15 @@ public class AdditionalCacheTests
                     && n.IndexOf('/', AdditionalTable.Gms2Folder.Length) < 0 && n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
                     if (uint.TryParse(Path.GetFileNameWithoutExtension(n), out var id)) ids.Add(id);
             Assert.That(ids.Count, Is.GreaterThan(1000));
-            int levels = 0, balloons = 0, specials = 0, armors = 0, stuns = 0, overlaps = 0, keeps = 0, overlapKeeps = 0, dotSounds = 0;
+            int category9 = 0, levels = 0, balloons = 0, specials = 0, armors = 0, stuns = 0, overlaps = 0, keeps = 0, overlapKeeps = 0, dotSounds = 0;
             foreach (var id in ids.Append(0u).Append(99999999u))
             {
                 var a = xml.Additional.GetAdditional(id);
                 var b = cached.Additional.GetAdditional(id);
                 Assert.That(b == null, Is.EqualTo(a == null), $"effect {id}");
                 if (a == null) continue;
-                Assert.That((b.Id, b.MainType, b.IsDebuff), Is.EqualTo((a.Id, a.MainType, a.IsDebuff)), $"effect {id}");
+                Assert.That((b.Id, b.MainType, b.IsDebuff, b.Category), Is.EqualTo((a.Id, a.MainType, a.IsDebuff, a.Category)), $"effect {id}");
+                if (a.Category == 9) category9++;
                 for (ushort lv = 1; lv <= 30; lv++)
                 {
                     var la = a.GetLevel(lv);
@@ -107,6 +108,8 @@ public class AdditionalCacheTests
             Assert.That(keeps, Is.GreaterThan(1000), "levels with a keep effect");
             TestContext.Progress.WriteLine($"additional cache: {dotSounds} levels with a dot sound material");
             Assert.That(dotSounds, Is.GreaterThan(0), "levels with a dot sound material");
+            TestContext.Progress.WriteLine($"additional cache: {category9} effects of category 9");
+            Assert.That(category9, Is.GreaterThan(0), "effects of category 9 (an npc's effect on the target bar)");
         }
         finally
         {

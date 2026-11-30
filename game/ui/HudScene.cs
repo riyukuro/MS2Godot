@@ -788,7 +788,7 @@ public partial class HudScene : Node, IUiStageHost
     void EnsureOptionHost()
     {
         if (optionDialog != null) return;
-        optionHost = new GameOptionHost(this, assets.Packs, commonStrings) { DamageEffectAlpha = a => damageEffect?.SetAlpha(a), MonsterGaugeValueShown = show => TargetBar?.SetHpTextVisible(show), FrameRateShown = ShowPerformance, IndividualMeterShown = ShowIndividualDps, ChaosMeterShown = ShowChaosDps };
+        optionHost = new GameOptionHost(this, assets.Packs, commonStrings) { DamageEffectAlpha = a => damageEffect?.SetAlpha(a), MonsterGaugeValueShown = show => TargetBar?.SetHpTextVisible(show), OnlyMyEffectToMonster = only => TargetBar?.SetBuffFilter(only), FrameRateShown = ShowPerformance, IndividualMeterShown = ShowIndividualDps, ChaosMeterShown = ShowChaosDps };
         optionHost.AgreementReminder += SetAgreementReminder;
         optionHost.HasTutorial = FieldHasTutorial;
         if (hudModel?.Keys is { } k && k != KeyTable.Empty) optionHost.Keys = k;
@@ -922,7 +922,12 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>The target HP bar (UIUpperHpBar, uiupperhpbar.cpp), run by its movie; kept across relayouts.</summary>
     void TargetHpBar(Control ui)
     {
-        TargetBar = new Ms2.Ui.Hud.UpperHpBarController { DisplayHpValue = GameOptions.Current?.StatusOption?.DisplayMonsterGaugeValue ?? true };
+        TargetBar = new Ms2.Ui.Hud.UpperHpBarController
+        {
+            DisplayHpValue = GameOptions.Current?.StatusOption?.DisplayMonsterGaugeValue ?? true,
+            BuffFilter = GameOptions.Current?.StatusOption?.DisplayOnlyMyEffectToMonster ?? false,
+            TickMs = () => (uint)Time.GetTicksMsec(),
+        };
         if (Ms2Godot.Net.LiveSession.Instance is { } live) live.TargetBar = TargetBar;   // the field's npcs and players feed it
         targetBar = new MovieDialog(assets, TargetBar, NewModel(), ScreenMode.PixelSize(GetWindow()));
         ui.AddChild(targetBar);
@@ -1683,8 +1688,8 @@ public partial class HudScene : Node, IUiStageHost
     /// <item>FUN_141bbc580 :9973 CUIService FUN_141adc3d0 = CloseDialog(eUI_4f38) (uiservice.cpp:1567), the pet system
     /// dialog: not ported here, nothing to close.</item>
     /// <item>:10019 FUN_141adb900 (uiservice.cpp:1316): UIUpperHpBar FUN_141b4d0a0 (uiupperhpbar.cpp:367) removes the buff
-    /// displays of its entities (the target bar has none here: no buff display is ported; the entities and shown state
-    /// stay, as in the client); the loading screen's StartProgress (the move's cover); UnloadBackgroundMovie (the
+    /// displays of its entities (<see cref="Ms2.Ui.Hud.UpperHpBarController.RemoveAllBuffDisplays"/>; the entities, their
+    /// strips and the shown state stay, as in the client); the loading screen's StartProgress (the move's cover); UnloadBackgroundMovie (the
     /// background movie is the login's here, none in a field); FUN_141ad9dc0 (uiservice.cpp:626) =
     /// GFxMovieDamage::UnloadExpiredFonts (@0x140b61ce0), whose UIDamageText::ClearAll is <see cref="DamageText.ClearAll"/>
     /// (its font expiry has no counterpart); the cutscene's ClearTalks (no cutscene dialog here); FUN_141adbcd0(0) =
@@ -1704,6 +1709,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     public void SwapField()
     {
+        TargetBar?.RemoveAllBuffDisplays();          // FUN_141adb900 -> UIUpperHpBar FUN_141b4d0a0
         damageText?.ClearAll();                      // FUN_141ad9dc0 -> UIDamageText::ClearAll
         RoomTimerMapChange();
         WorldUnLoadComplete();

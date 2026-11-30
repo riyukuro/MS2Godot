@@ -188,6 +188,12 @@ public sealed class BuffEffectManager
     /// <summary>IsUpperTargetId.</summary>
     public Func<int, bool> IsUpperTargetId = _ => false;
 
+    /// <summary>The keys of the effects held (m_b8), in no order.</summary>
+    public IEnumerable<int> Keys => effects.Keys;
+    /// <summary>The buff (A) and debuff (B) containers.</summary>
+    public object ContainerA => a;
+    public object ContainerB => b;
+
     /// <summary>The ctor @0x1409b5200: two flash.display.MovieClip containers added to the clip.</summary>
     public BuffEffectManager(UiHost host, UiModel model, object clip)
     {
