@@ -1977,6 +1977,71 @@ public partial class LiveSession
                 Shot($"ride_{rideId}_off.png");
                 continue;
             }
+            // ridestate:<ride id>:<stun effect>:<level>:<ms>: rides the row as rideraw does, then gives the riding pc the server's
+            // UserState ladder 8, hit 0xd, dash 0x14, climb 0x1d and stun 0x12, a raw stun buff, and trigger emotions (sub 7: a
+            // name the mount's kfm has, then one it lacks). PCBase::vfunc_59 hands each to the ridee (pcbase.cpp:1107-1110), which
+            // takes only its own ids (ridee.cpp:365-374): the refused ones leave the mount and the rider as they were, the
+            // emotion plays on the mount. A shot after each, the camera unmoved; then rides off.
+            if (step.StartsWith("ridestate:"))
+            {
+                var c = step[10..].Split(':');
+                int rideId = int.Parse(c[0]); uint sid = uint.Parse(c[1]); ushort lv = ushort.Parse(c[2]); uint ms = uint.Parse(c[3]);
+                if (hud.ClearShotScripted()) GD.Print("live: combat level-up guide closed for the shots");
+                hud.SubmitChatLine("/debug packet " + live.OwnRideBytes(true, rideId, 0x7e000100 + (rideId & 0xff)));
+                await until(() => live.OwnRidee?.Id == rideId, 60 * 8);
+                await frames(90);
+                var me = live.OwnPlayer;
+                string Pose() => $"body {me?.State}, mount {me?.Mount?.Current}, rider {me?.CurrentAnim}, ridee state {me?.RideeStateIds.State:x}, own state {live.Me.State:x}";
+                string mount0 = me?.Mount?.Current, rider0 = me?.CurrentAnim;
+                bool Kept() => live.OwnRidee?.Id == rideId && me.State == Player.MoveState.Idle && me.Mount?.Current == mount0 && me.CurrentAnim == rider0;
+                Check($"ridestate {rideId}: riding; {Pose()}", live.OwnRidee?.Id == rideId);
+                Shot($"ridestate_{rideId}_0.png");
+                foreach (int st in new[] { 8, 0xd, 0x14, 0x1d, 0x12 })
+                {
+                    hud.SubmitChatLine("/debug packet " + live.OwnUserStateBytes(st));
+                    await frames(45);
+                    Check($"ridestate {rideId}: the server's state 0x{st:x} leaves the mount and the rider as they were; {Pose()}", Kept() && live.Me.State != st);
+                    Shot($"ridestate_{rideId}_s{st:x}.png");
+                    hud.SubmitChatLine("/debug packet " + live.OwnUserStateBytes(1));
+                    await frames(45);
+                }
+                const int key = 0x7e000002;
+                int entered0 = live.BuffStunsEntered;
+                hud.SubmitChatLine("/debug packet " + live.OwnBuffBytes(0, key, sid, lv, ms + 10000));
+                await frames(60);
+                Check($"ridestate {rideId}: the stun buff {sid} enters no StateStun ({live.BuffStunsEntered - entered0} entries); {Pose()}",
+                    live.BuffStunsEntered == entered0 && Kept() && live.Me.State != 0x12);
+                Shot($"ridestate_{rideId}_buffstun.png");
+                hud.SubmitChatLine("/debug packet " + live.OwnBuffBytes(1, key, 0, 0, 0));
+                await until(() => live.Me.State != 0x12, 60 * 8);
+                hud.SubmitChatLine("/debug packet " + live.OwnUserStateBytes(1));
+                await frames(60);
+                // a name on the mount's kfm: one of the npc action names the trigger data gives, else its land
+                string name = new[] { "Bore_A", "Stun_A", "Attack_Idle_A" }.FirstOrDefault(n => me.Mount?.SequenceKey(n, false) != null)
+                    ?? me.Mount?.Key("JUMP_LAND", false);
+                string emoKey = name == null ? null : me.Mount?.SequenceKey(name, false);
+                hud.SubmitChatLine("/debug packet " + live.OwnTriggerEmotionBytes(new[] { name ?? "" }));
+                await frames(10);
+                string pose35 = Pose();
+                Check($"ridestate {rideId}: the trigger emotion {name} plays on the mount, the rider rides on; {pose35}",
+                    me.State == Player.MoveState.TriggerEmotion && me.Mount?.Current == emoKey && me.CurrentAnim != emoKey && live.OwnRidee?.Id == rideId);
+                Shot($"ridestate_{rideId}_emotion.png");
+                await until(() => me.State != Player.MoveState.TriggerEmotion, 60 * 10);
+                await frames(30);
+                Check($"ridestate {rideId}: the emotion's end goes back to idle; {Pose()}", Kept());
+                hud.SubmitChatLine("/debug packet " + live.OwnTriggerEmotionBytes(new[] { "Emotion_Hello_A" }));
+                await frames(120);
+                Check($"ridestate {rideId}: a name the mount lacks plays nothing and holds; {Pose()}",
+                    me.State == Player.MoveState.TriggerEmotion && me.Mount?.Current == mount0 && live.OwnRidee?.Id == rideId);
+                Shot($"ridestate_{rideId}_emotion_none.png");
+                hud.SubmitChatLine("/debug packet " + live.OwnUserStateBytes(1));
+                await frames(30);
+                GD.Print($"live: combat {step}: after the idle state: {Pose()}");
+                hud.SubmitChatLine("/debug packet " + live.OwnRideBytes(false, rideId, 0));
+                await until(() => live.OwnRidee == null, 60 * 8);
+                await frames(30);
+                continue;
+            }
             if (step.StartsWith("ridecast:"))      // ridecast:<ride id>:<skill id>[:<frame>/<frame>...]: rides the row as rideraw does, casts the skill while riding (shots before, at the listed frames and after its end), then rides off
             {
                 var rc = step[9..].Split(':');
