@@ -74,3 +74,37 @@ public class TriggerVoiceTableTests
         Assert.That(lib.VoiceTagLength("no such tag"), Is.EqualTo(-1));
     }
 }
+
+/// <summary>
+/// CEffectService::PlayTriggerVoice plays the tag as the programmer sound of "MS2Sound/Sound/Voice/ko" "1" through FUN_1411a5110 at
+/// the local player (effectservice.cpp:1432-1438): the voice's clip is that event's, with its playback limits and its 2D mode, so
+/// the placement drives the skip check only and FMOD neither attenuates nor pans it.
+/// </summary>
+[DataFixture]
+public class TriggerVoiceEventTests
+{
+    [Test]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void AVoiceTagPlaysAsTheTriggerVoiceEventsSound(string variable)
+    {
+        var dir = Path.Combine(DataSets.Dir(), "Sound");
+        if (!File.Exists(Path.Combine(dir, "MS2Sound.fev"))) Assert.Ignore($"{variable} has no Sound/MS2Sound.fev");
+        var lib = new SoundLibrary(dir, voiceLanguage: AudioData.IsKr() ? 0 : 2);
+        var ev = lib.Fev.FindEvent(SoundLibrary.TriggerVoiceEvent, SoundLibrary.TriggerVoiceGroup);
+        Assert.That(ev, Is.Not.Null);
+        Assert.That(ev.Is3D, Is.False, "the trigger voice event is 2D (its mode has FMOD_2D)");
+        var packs = AudioData.DataPacks();
+        var t = TriggerVoiceTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/triggervoice.xml")));
+        string tag = t.Keys.Select(k => t.Find(k).Voice(0, 10)).FirstOrDefault(lib.HasVoiceTag);
+        Assert.That(tag, Is.Not.Null, "a key whose voice the banks have");
+        var clip = lib.ResolveVoiceTag(tag);
+        Assert.That(clip.Event, Is.SameAs(ev), "the clip plays the event, so its voice takes the event's playback limits");
+        Assert.That(clip.Is2D, Is.True, "neither attenuated nor panned wherever it is placed");
+        Assert.That(clip.Volume, Is.EqualTo(ev.Volume * ev.CategoryBelowTop).Within(1e-6));
+        Assert.That(clip.Loops, Is.False);
+        Assert.That(clip.Category, Is.GreaterThanOrEqualTo(0), "the event's category (EmotionVoice)");
+        TestContext.Out.WriteLine($"{variable}: {tag} -> {clip.Name}, event {ev.FullPath} 2D, max playbacks {ev.MaxPlaybacks}, category {ev.Category}");
+    }
+}

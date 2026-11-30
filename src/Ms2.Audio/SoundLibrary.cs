@@ -370,16 +370,17 @@ public sealed class SoundLibrary
         return s.Frequency > 0 ? (int)(s.Samples * 1000 / s.Frequency) : 0;
     }
 
-    /// <summary>Resolves a trigger/programmer voice tag (e.g. from CEffectService::PlayTriggerVoice) in the current voice language.</summary>
-    /// <summary>The sound plays through the event "MS2Sound/Sound/Voice/ko" "1" (CEffectService::PlayTriggerVoice,
-    /// effectservice.cpp:1438), so it takes that event's category.</summary>
+    /// <summary>
+    /// Resolves a trigger/programmer voice tag (CEffectService::PlayTriggerVoice) in the current voice language. The sound plays as
+    /// the programmer sound of the event "MS2Sound/Sound/Voice/ko" "1" (effectservice.cpp:1438), so the clip is that event's
+    /// (<see cref="EventClip"/>: its volume, loop, category, 3D mode and distances, playback limits) with the tag's wave; the
+    /// event is 2D in both data sets, so FMOD neither attenuates nor pans it. Without the event, a clip of the wave alone.
+    /// </summary>
     public SoundClip ResolveVoiceTag(string tag)
     {
         if (string.IsNullOrEmpty(tag) || !VoiceTags().TryGetValue(tag, out var hit)) return null;
-        var clip = Clip(hit.Bank, hit.Sample, 1f);
         triggerVoice ??= Fev.FindEvent(TriggerVoiceEvent, TriggerVoiceGroup);
-        if (triggerVoice != null) TakeCategory(triggerVoice, clip);
-        return clip;
+        return triggerVoice is { Defs.Count: > 0 } ev ? EventClip(ev, hit.Bank, hit.Sample) : Clip(hit.Bank, hit.Sample, 1f);
     }
 
     FevEvent triggerVoice;

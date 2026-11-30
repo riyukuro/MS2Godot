@@ -1232,41 +1232,37 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// <summary>
     /// CEffectService::PlayTriggerVoice (@0x1411a5d80, effectservice.cpp:1420-1444): the trigger voice of the key (SoundPropertyMgr::FindTriggerVoice,
     /// table/triggervoice.xml) gives the voice tag for the player's gender and job group (TriggerVoiceProperty::GetVoice); a tag the voice
-    /// banks have (CSoundService::HasTag) plays (MS2Sound_Voice8/9 in the configured voice language, through the event
-    /// "MS2Sound/Sound/Voice/ko" "1"). Returns the play's id for <see cref="StopTriggerVoice"/>, 0 when nothing plays (no key, no voice
-    /// for the player, no tag). STILL-OPEN: the client places the event at the local player (the transform's translate, :1437); here it
-    /// plays as a 2D sound.
+    /// banks have (CSoundService::HasTag) plays through FUN_1411a5110("MS2Sound/Sound/Voice/ko", "1", tag, 1, xform, 1.0f, 0) (:1432-1438):
+    /// the event's programmer sound (<see cref="SoundLibrary.ResolveVoiceTag"/>), placed at the local player (the transform's translate
+    /// is its vfunc_18, :1437, here <see cref="Viewer"/>, Field's own pc), with the checks of object kind 1 there
+    /// (<see cref="Ms2.Formats.World.EffectSkipTable.SoundEventVolume"/>) and on an effect voice like every FUN_1411a5110 sound
+    /// (the event's playback limits; it is a 2D event, so it is neither attenuated nor panned, <see cref="SetAttenuation"/>).
+    /// Returns the voice for <see cref="StopTriggerVoice"/>, 0 when nothing plays (no key, no voice for the player, no tag, a
+    /// skip check). No local player plays nothing: the client reads its position for the transform (:1437).
     /// </summary>
     public int PlayTriggerVoice(string key, int gender, int jobGroup)
     {
+        if (Viewer?.Invoke() is not { } at) return 0;
         string tag = triggerVoices?.Find(key)?.Voice(gender, jobGroup);
         if (string.IsNullOrEmpty(tag) || library == null || !library.HasVoiceTag(tag)) return 0;
         var clip = library.ResolveVoiceTag(tag);
-        if (clip == null || ui == null) return 0;
-        var player = ui.PlayClip(clip, keep: false);   // a voice line is long and mostly played once: decoded for this play, not kept
-        if (player == null) return 0;
-        // a play whose player has gone on to another sound has ended: forget it (FUN_1411a6060 finds no effect for it either)
-        foreach (var (id, p) in triggerVoicePlays)
-            if (!IsInstanceValid(p.Player) || p.Player.Stream != p.Stream || !p.Player.Playing) triggerVoicePlays.Remove(id);
-        int play = ++triggerVoiceIds;
-        triggerVoicePlays[play] = (player, player.Stream);
-        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: trigger voice {key} -> {tag} ({clip.Name}, {library.VoiceTagLength(tag)} ms, {library.LanguageName})");
-        return play;
+        if (clip == null) return 0;
+        var status = GameOptions.Current?.StatusOption;
+        float v = Ms2.Formats.World.EffectSkipTable.SoundEventVolume(effectSkip, 1, ToNumerics(at), ToNumerics(at),
+            1f, volumeOtherPc, status?.DisplayShowOnlyMyPet ?? false, status?.DisplayHideMyPet ?? false);
+        if (v < 0) return 0;
+        int voice = PlayClipVoice(clip, at, 0, v, null, keep: false);   // a voice line is long and mostly played once: decoded for this play, not kept
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: trigger voice {key} -> {tag} ({clip.Name}, {library.VoiceTagLength(tag)} ms, {library.LanguageName}) voice {voice}");
+        return voice;
     }
 
-    readonly Dictionary<int, (AudioStreamPlayer Player, AudioStream Stream)> triggerVoicePlays = new();
-    int triggerVoiceIds;
-
-    /// <summary>CEffectService::FUN_1411a6060 (@0x1411a6060, effectservice.cpp:1448-1460) on a <see cref="PlayTriggerVoice"/> id: the voice
-    /// stops when it still plays on its player.</summary>
-    public void StopTriggerVoice(int play)
+    /// <summary>CEffectService::FUN_1411a6060 (@0x1411a6060, effectservice.cpp:1448-1460) on a <see cref="PlayTriggerVoice"/> voice: its
+    /// effects stop at once (vfunc_5); nothing when the voice has gone to a newer sound.</summary>
+    public void StopTriggerVoice(int voice)
     {
-        if (play == 0 || !triggerVoicePlays.Remove(play, out var p)) return;
-        if (IsInstanceValid(p.Player) && p.Player.Stream == p.Stream && p.Player.Playing)
-        {
-            p.Player.Stop();
-            if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: trigger voice {play} stopped");
-        }
+        if (voice == 0) return;
+        StopEffectSound(voice, false);
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: trigger voice {voice} stopped");
     }
 
     /// <summary>
@@ -1494,12 +1490,19 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     public int PlayEventVoice(string path, Vector3 position, float delay, float volume, Node3D follow)
     {
         var clip = library?.ResolveEvent(path);
-        if (clip == null) return 0;
+        return clip == null ? 0 : PlayClipVoice(clip, position, delay, volume, follow, keep: true);
+    }
+
+    /// <summary><see cref="PlayEventVoice"/> of an event clip already resolved. With <paramref name="keep"/> the decoded wave is kept
+    /// for the next play of that clip; without it (a voice line) it is decoded for this play only.</summary>
+    int PlayClipVoice(SoundClip clip, Vector3 position, float delay, float volume, Node3D follow, bool keep)
+    {
         var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
-        if (!decoded.TryGetValue(key, out var sound))
+        if (!keep || !decoded.TryGetValue(key, out var sound))
         {
             var pcm = SafeDecode.Decode(clip);
-            decoded[key] = sound = pcm == null ? default : (EventStream(pcm, clip), Player3DOutput.Channels(pcm));   // a looping event loops until stopped
+            sound = pcm == null ? default : (EventStream(pcm, clip), Player3DOutput.Channels(pcm));   // a looping event loops until stopped
+            if (keep) decoded[key] = sound;
         }
         var wav = sound.Wav;
         if (wav == null) return 0;
