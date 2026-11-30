@@ -104,6 +104,13 @@ public partial class NodeFadeCheck : Node
         Check(o.MaterialOverride == null && h.MaterialOverride == null && Param(o) == 1f && Param(b) == 1f && Param(h) == 1f && Param(bm) == 1f && Param(u) == 1f,
             "1 forced did not restore every mesh");
         Check(o.CastShadow == oCast && o.GetNodeOrNull("node_fade_shadow") == null, "the shadow twin outlived the restore");
+        // an instance value set while the swapped form's override is on (a chaos layer going on mid-fade, ChaosLayers.Apply)
+        // is still declared by the material that draws once the restore drops the override
+        NodeFade.Set(root, 0.5f, true);
+        ModelBuilder.UseInstanceParams(h);
+        NodeFade.Set(root, 1f, true);
+        Check(h.MaterialOverride == null && h.GetActiveMaterial(0) is ShaderMaterial hm && ModelBuilder.HasInstanceParams(hm.Shader),
+            "a mesh put in the instance form during a swap fade draws the form without instance uniforms after the restore");
 
         // the own player's blink: the first frame is 0.9 (not dimmed), the end restores
         var ls = new LiveSession();

@@ -998,16 +998,14 @@ public sealed class ModelBuilder
     /// <summary>
     /// Puts every character or glow draw of <paramref name="g"/> in the INSTANCE_PARAMS form (<see cref="InstanceForm"/>)
     /// before its instance uniforms are set: a material override is replaced by a copy in that form, a surface's material
-    /// by a copy of its own in a surface override (the node's own: its mesh and materials are shared). A draw already in
-    /// that form is left as it is, so a second call does nothing.
+    /// by a copy of its own in a surface override (the node's own: its mesh and materials are shared). The surfaces under
+    /// an override take the form too: NodeFade's restore drops its override, and a value set while it was on (a chaos
+    /// layer going on mid-fade) must still be declared by what draws after. A draw already in that form is left as it is,
+    /// so a second call does nothing.
     /// </summary>
     internal static void UseInstanceParams(GeometryInstance3D g)
     {
-        if (g.MaterialOverride is ShaderMaterial o)
-        {
-            if (InstanceCopy(o) is { } c) g.MaterialOverride = c;
-            return;
-        }
+        if (g.MaterialOverride is ShaderMaterial o && InstanceCopy(o) is { } oc) g.MaterialOverride = oc;
         if (g is not MeshInstance3D mi || mi.Mesh == null) return;
         int n = mi.Mesh.GetSurfaceCount();
         for (int i = 0; i < n; i++)
