@@ -174,17 +174,17 @@ public class OwnStateEnterTests
         }));
     }
 
-    /// <summary>LiveSession.TickOwnStateExit's frames: the buff's entry (while <paramref name="buff"/> is set), then the
-    /// running state's frame. Returns the sequences started, in order.</summary>
+    /// <summary>LiveSession.TickOwnStateExit's frames (<see cref="ActorFrame"/>): the running state's frame, then the buff's
+    /// entry (while <paramref name="buff"/> is set). Returns the sequences started, in order.</summary>
     static List<string> Frames(MyCharacter me, OwnStateExit exit, double seconds, (int Stun, int Sub, string Anim)? buff, List<string> into = null)
     {
         into ??= new List<string>();
         int plays = exit.Plays;
         for (double t = 0; t < seconds - 1e-9; t += 0.01)
         {
-            if (buff is { } b && exit.EnterBuffStun(b.Stun, b.Sub, b.Anim)) me.EnterOwnState(0x12);
             int st = exit.State;
-            if (exit.Advance(System.Math.Min(0.01, seconds - t), me.State, false, buff != null)) me.LeaveServerState(st);
+            if (st != 0 && exit.Advance(System.Math.Min(0.01, seconds - t), me.State, false, buff != null)) me.LeaveServerState(st);
+            if (buff is { } b && exit.EnterBuffStun(b.Stun, b.Sub, b.Anim)) me.EnterOwnState(0x12);
             if (exit.Played != null && exit.Plays != plays) { into.Add(exit.Played); plays = exit.Plays; }
         }
         return into;
@@ -251,7 +251,7 @@ public class OwnStateEnterTests
         Frames(me, exit, 0.01, null);
         Assert.That(me.State, Is.EqualTo(0));
 
-        // 4, the snare: its end leaves even under the buff, which enters again the next frame
+        // 4, the snare: its end leaves even under the buff, which enters again in the same frame
         (me, exit) = Pc();
         BuffEnter(me, exit, 4, false);
         var seen = Frames(me, exit, Len + 0.05, (4, StunState.SubSnare, ""));

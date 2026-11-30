@@ -203,7 +203,7 @@ public sealed partial class RemoteLayer
     /// <summary>
     /// StateSkill::vfunc_5 (stateskill.cpp:515-567) for an npc leaving the state for <paramref name="next"/>: the motion
     /// effect stops at once when the npc is dead, its buffs stun it (AdditionalCliList::IsStunned, :517, the npc list's
-    /// latch, <see cref="TickBuffEffects"/>), the next state is StateHit (0xd) or the skill keeps no effect
+    /// latch, <see cref="TickNpcBuffs"/>), the next state is StateHit (0xd) or the skill keeps no effect
     /// (<see cref="SkillTagEffects.ExitStops"/>), else it is released; then the end effect is inserted on the npc
     /// (<see cref="SkillTagEffects.Handles.End"/>).
     /// STILL-OPEN: an npc's sequence keys are not walked here, so its loop and loop keep effects (and the tag effects) are

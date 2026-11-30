@@ -1432,7 +1432,8 @@ public sealed partial class RemoteLayer : Node3D
         LiveSession.Instance?.Vibrates.Update(tick);   // the world tick's vibrators (worldservice_1.cpp:9243-9250)
         if (TombTags.Count > 0) { RunVibrateTags(); RunMarkerTags(); RunTombTags(); }
         CodiTick(dt);
-        npcs.Process(dt);
+        var npcFrame = new NpcFrame(this, dt);
+        Ms2.Net.Replay.ActorFrame.Run(ref npcFrame);   // npcs.Process, then their buff lists (TickNpcBuffs)
         UpdateFieldHides(now);
         if (ForcedPc() is { } own) npcs.ForceSources(own.ForceNpcs);   // FUN_141bc8420's npc zones
         combat.Process(dt);

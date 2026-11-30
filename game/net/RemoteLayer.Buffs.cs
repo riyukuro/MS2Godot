@@ -110,9 +110,9 @@ public partial class RemoteLayer
     static uint BuffTick() => unchecked((uint)(LiveSession.Instance?.ServerTick ?? 0));
 
     /// <summary>
-    /// AdditionalCliList::Update (@0x140970420, additionalcli_2.cpp:448-452) for the other players' and the npcs' lists, once
-    /// per frame after their state frames (PCBase::vfunc_53, pcbase.cpp:3727-3743; the own one runs in the HUD and
-    /// LiveSession with its list): UpdateEffects, then the stun steps (<see cref="AdditionalBuffList.UpdateStun"/>): a changed
+    /// AdditionalCliList::Update (@0x140970420, additionalcli_2.cpp:448-452) for the other players' lists, once per frame after
+    /// their state frames (PCBase::vfunc_53, pcbase.cpp:3727-3743; the npcs' is <see cref="TickNpcBuffs"/>, the own one runs in
+    /// the HUD and LiveSession with its list): UpdateEffects, then the stun steps (<see cref="AdditionalBuffList.UpdateStun"/>): a changed
     /// list sums again, and FUN_1409713b0 keeps the stun of a living owner whose state is not StateGrabTarget (and, for a
     /// PC, that no riding PC with event buff 2 holds, <see cref="Ms2.Net.Replay.StunState.BuffMayEnter"/>). The kept stun is what
     /// their skill state's exit and their magics read (IsStunned: <see cref="RemotePcStates.Stunned"/>,
@@ -132,12 +132,29 @@ public partial class RemoteLayer
                 && st.BuffStun(s.Stun, s.Sub, s.Animation, a.HpCur, a.HpMax) && LiveSession.LiveCheck)
                 GD.Print($"remote stun: {a.Name} enters StateStun, stun {s.Stun}, sub 0x{s.Sub:x}, plays {st.Stun.Played ?? "nothing"}");
         }
+    }
+
+    /// <summary>The npcs' lists' AdditionalCliList::Update, as <see cref="TickBuffEffects"/> for the other players: after the
+    /// npcs' state frames (<see cref="NpcLayer.Process"/>), in PCBase::vfunc_53's order (<see cref="NpcFrame"/>).</summary>
+    void TickNpcBuffs()
+    {
         if (npcBuffs.Count == 0) return;
         foreach (var (id, l) in npcBuffs)
         {
             l.UpdateEffects();
             if (l.UpdateStun(npcs.BuffStunMayEnter(id), false) is { } s) npcs.BuffStun(id, s.Stun, s.Sub, s.Animation);
         }
+    }
+
+    /// <summary>The npcs' frame (CNpc::vfunc_53 -> PCBase::vfunc_53, <see cref="Ms2.Net.Replay.ActorFrame"/>): their state frames,
+    /// then their buff lists.</summary>
+    readonly struct NpcFrame : Ms2.Net.Replay.IActorFrame
+    {
+        readonly RemoteLayer layer;
+        readonly float dt;
+        public NpcFrame(RemoteLayer layer, float dt) { this.layer = layer; this.dt = dt; }
+        public void StateFrame() => layer.npcs.Process(dt);
+        public void BuffUpdate() => layer.TickNpcBuffs();
     }
 
     /// <summary>FUN_1409713b0's owner checks (additionalcli_2.cpp:788-797) for another player: current health, the state's

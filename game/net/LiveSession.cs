@@ -456,45 +456,16 @@ public partial class LiveSession : Node
     internal int BuffStunsEntered;
 
     /// <summary>
-    /// The frame of <see cref="ownStateExit"/>: AdditionalCliList::FUN_1409713b0 (additionalcli_2.cpp:786-833) first, which
-    /// enters StateStun each frame while an enabled effect stuns the living pc that is not in StateGrabTarget nor held by a
-    /// riding pc with event buff 2 (<see cref="OwnStunMayEnter"/>); then the running state's frame, whose exit enters
-    /// StateIdle (the body's state from then); then what it plays on the body (the sequence, StateSpawn's hide, StateStun's
-    /// pause and StateTransform's effect). Before it the list sums again when it changed (AdditionalCliList::Update,
-    /// additionalcli_2.cpp:450-451), which clears its stun; the stun that enters is kept as the list's
-    /// (<see cref="Ms2.Ui.Skills.AdditionalBuffList.IsStunned"/>), which StateStun's frame and the own magics read.
+    /// The frame of <see cref="ownStateExit"/> in PCBase::vfunc_53's order (<see cref="Ms2.Net.Replay.ActorFrame"/>, which
+    /// PC::vfunc_53 calls, pc.cpp:4436): the running state's frame first (<see cref="OwnStateFrame"/>), whose exit enters
+    /// StateIdle (the body's state from then) and whose StateStun reads the stun the list kept at its last update; then the
+    /// list's stun steps (<see cref="OwnBuffUpdate"/>); then what the state plays on the body (the sequence, StateSpawn's hide,
+    /// StateStun's pause and StateTransform's effect).
     /// </summary>
     void TickOwnStateExit(double delta)
     {
-        var list = OwnBuffList;
-        list?.SumIfDirty();
-        if (player != null && IsInstanceValid(player) && !Me.DeathOnlyStates && OwnBuffStun() is { } s && OwnStunMayEnter())
-        {
-            list?.LatchStun(s.Stun);   // :829
-            if (ownStateExit.EnterBuffStun(s.Stun, s.Sub, s.Animation))
-            {
-                BuffStunsEntered++;
-                if (LiveCheck) GD.Print($"live: stun buff {s.Stun} enters StateStun, sub 0x{s.Sub:x}, plays {ownStateExit.Played}");
-                ownStunEntry = true;
-                try { Me.EnterOwnState(0x12); }
-                finally { ownStunEntry = false; }
-                player.EnterServerState(Ms2.Ui.BodyEntry.Idle);
-                PlayOwnStateFace();
-            }
-        }
-        bool stunned = list?.IsStunned ?? false;   // FUN_1409709b0
-        int st = ownStateExit.State;
-        if (st != 0)
-        {
-            if (ownStateExit.Advance(delta, Me.State, false, stunned) && Me.LeaveServerState(st))
-            {
-                if (LiveCheck) GD.Print($"live: server state 0x{st:x} left by its own exit");
-                // the own exit enters StateIdle (vfunc_59(1), StateStun's at statestun.cpp:137-170), whose vfunc_4 rests the face
-                // (stateidle.cpp:190): the looping "Stun" face ends with the stun; the body may have stood idle all along
-                if (player != null && IsInstanceValid(player)) player.RestFace();
-            }
-            else if (ownStateExit.State == 0 && Me.State != st && LiveCheck) GD.Print($"live: server state 0x{st:x} replaced by state {Me.State}");
-        }
+        var frame = new OwnFrame(this, delta);
+        Ms2.Net.Replay.ActorFrame.Run(ref frame);
         SyncOwnStateCast();
         if (player == null || !IsInstanceValid(player)) return;
         player.SetStateSequence(ownStateExit.Played, ownStateExit.PlayedLoops, ownStateExit.PlayedIsAction, ownStateExit.Plays);
@@ -502,6 +473,57 @@ public partial class LiveSession : Node
         player.SetAnimationPaused(ownStateExit.Paused);
         if (ownStateExit.TakeEffect() is { } fx) PlayOwnEffect(fx);
         EndTalkOfOwnState();
+    }
+
+    /// <summary>The own pc's part of <see cref="Ms2.Net.Replay.ActorFrame"/>: <see cref="OwnStateFrame"/>, then
+    /// <see cref="OwnBuffUpdate"/>.</summary>
+    readonly struct OwnFrame : Ms2.Net.Replay.IActorFrame
+    {
+        readonly LiveSession s;
+        readonly double dt;
+        public OwnFrame(LiveSession s, double dt) { this.s = s; this.dt = dt; }
+        public void StateFrame() => s.OwnStateFrame(dt);
+        public void BuffUpdate() => s.OwnBuffUpdate();
+    }
+
+    /// <summary>The running state's frame (CStateManager::Update): StateStun's reads the list's stun (FUN_1409709b0) as the
+    /// last <see cref="OwnBuffUpdate"/> left it.</summary>
+    void OwnStateFrame(double delta)
+    {
+        bool stunned = OwnBuffList?.IsStunned ?? false;   // FUN_1409709b0
+        int st = ownStateExit.State;
+        if (st == 0) return;
+        if (ownStateExit.Advance(delta, Me.State, false, stunned) && Me.LeaveServerState(st))
+        {
+            if (LiveCheck) GD.Print($"live: server state 0x{st:x} left by its own exit");
+            // the own exit enters StateIdle (vfunc_59(1), StateStun's at statestun.cpp:137-170), whose vfunc_4 rests the face
+            // (stateidle.cpp:190): the looping "Stun" face ends with the stun; the body may have stood idle all along
+            if (player != null && IsInstanceValid(player)) player.RestFace();
+        }
+        else if (ownStateExit.State == 0 && Me.State != st && LiveCheck) GD.Print($"live: server state 0x{st:x} replaced by state {Me.State}");
+    }
+
+    /// <summary>
+    /// The own list's AdditionalCliList::Update stun steps (additionalcli_2.cpp:450-452): a changed list sums again, which
+    /// clears its stun; then FUN_1409713b0 (:786-833), which enters StateStun each frame while an enabled effect stuns the
+    /// living pc that is not in StateGrabTarget nor held by a riding pc with event buff 2 (<see cref="OwnStunMayEnter"/>),
+    /// keeping the stun as the list's (<see cref="Ms2.Ui.Skills.AdditionalBuffList.IsStunned"/>), which the next state frame
+    /// and the own magics read.
+    /// </summary>
+    void OwnBuffUpdate()
+    {
+        var list = OwnBuffList;
+        list?.SumIfDirty();
+        if (player == null || !IsInstanceValid(player) || Me.DeathOnlyStates || OwnBuffStun() is not { } s || !OwnStunMayEnter()) return;
+        list?.LatchStun(s.Stun);   // :829
+        if (!ownStateExit.EnterBuffStun(s.Stun, s.Sub, s.Animation)) return;
+        BuffStunsEntered++;
+        if (LiveCheck) GD.Print($"live: stun buff {s.Stun} enters StateStun, sub 0x{s.Sub:x}, plays {ownStateExit.Played}");
+        ownStunEntry = true;
+        try { Me.EnterOwnState(0x12); }
+        finally { ownStunEntry = false; }
+        player.EnterServerState(Ms2.Ui.BodyEntry.Idle);
+        PlayOwnStateFace();
     }
 
     bool ServerStateHoldsBody() => ownStateExit.HoldsBody && Me.State == ownStateExit.State;
