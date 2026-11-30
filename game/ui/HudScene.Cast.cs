@@ -801,6 +801,7 @@ public partial class HudScene
             me.SkillRefused = castRefusal ??= ShowCastRefusal;      // its vfunc_3's FUN_141769440(7)
             me.StartSwimDash((int)r.Skill.Id, r.Level.Ep);
         }
+        else if (kind == SkillCast.ClimbState) me.StartClimbSkill();   // the gate's snap, then StateClimb TakeUp / TakeDown
         bool sent = !waterHeld && !stateRefused && (live?.SendCast(r, hudModel.IsFeatureEnabled(174)) ?? false);
         SkillCast.Casted(castWorld, r);
         SampleAbilityRate();   // FUN_141766cc0 (skillslot.cpp:2350): DAT_143aea120, before the cooldown starts (mypc.cpp:2627)

@@ -39,10 +39,30 @@ public partial class Player
 
     /// <summary>
     /// PC::FUN_14165b500(1) as MyPC::FUN_141527650's climb skill gate reads it (mypc.cpp:1936): a cube wall to climb ahead.
-    /// The client's test also snaps the feet onto the wall; this one does not, as the climb skill's state entry
-    /// (vfunc_59(0x1d) after the 0x21 send) is not ported for a cast skill.
+    /// The client's test also snaps the feet onto the wall; this one does not (the snap is <see cref="StartClimbSkill"/>'s).
     /// </summary>
     public bool ClimbTargetAhead => ClimbWallAhead(false);
+
+    /// <summary>
+    /// The climb skill (action 0x1d) after its gate passed: StateSkill::UseStateSkill's else-branch (stateskill.cpp:2055-2059)
+    /// enters the state (vfunc_59) before the 0x21 send. The snap is the gate's own: PC::FUN_14165b500(1) puts the feet 28 off
+    /// the wall facing it (pc.cpp:3874-3877), else PC::FUN_14165b500(2) puts them at the edge hit plus 28 along its normal and
+    /// 105 up, facing the face (pc.cpp:3946-3952); MyPC::FUN_141527650 (mypc.cpp:1936) runs (2) only when (1) fails. Then
+    /// StateClimb::vfunc_4 (state.cpp:1029-1056): StateMoveSkill::vfunc_4, the alt flags and the 100 ms timers, the shadow
+    /// off, and m_n10 = FUN_14165b500(1) ? TakeUp (0x60) : TakeDown (0x61) (state.cpp:1048-1051; (1) snaps again on a pass),
+    /// then StopJump. TakeDown moves down 170/s until ClimbDownTake ends, then Hang (state.cpp:1160-1186).
+    /// The client snaps inside the gate, before MyPC::FUN_141527650 reads the field's checkClimb (mypc.cpp:1940-1941), so in a field
+    /// with checkClimb 0 a refused cast still moves the pc (on an edge: off the cube top, then a fall). Ours snaps only once the
+    /// whole gate passed (the caller's <c>StateSkillAllowed</c>); a refused cast leaves the pc where it was.
+    /// </summary>
+    /// <returns>false (nothing changed) when neither test passes here.</returns>
+    public bool StartClimbSkill()
+    {
+        if (!ClimbWallAhead(true) && !ClimbDownEdge(true)) return false;
+        Enter(MoveState.Climb);
+        ClimbEnter(ClimbWallAhead(true) ? ClimbSub.TakeUp : ClimbSub.TakeDown);
+        return true;
+    }
 
     /// <summary>
     /// MyPC::FUN_141527650's climb skill test (mypc.cpp:1931-1972): PC::FUN_14165b500(1) || PC::FUN_14165b500(2), a wall to
@@ -56,10 +76,12 @@ public partial class Player
     /// 25 outside the face and 91 below the feet runs 50 back along +Y / +X into this cube, and a ray down 90 from 25
     /// outside at the feet finds nothing (groups 0x301). The target is that hit plus 28 along its normal and 105 up, and
     /// it must pass PC::FUN_14165c090 (a wall at +54 along the current facing, room for the body), else the test fails.
-    /// The client's test then puts the feet there facing the face; this one does not, as for
-    /// <see cref="ClimbTargetAhead"/>. STILL-OPEN: that snap and StateClimb::vfunc_4's TakeDown entry for the climb skill.
+    /// The client's test then puts the feet there facing the face (pc.cpp:3950-3951); this one does that only with
+    /// <paramref name="snap"/> (<see cref="StartClimbSkill"/>).
     /// </summary>
-    public bool ClimbDownEdge()
+    public bool ClimbDownEdge() => ClimbDownEdge(false);
+
+    bool ClimbDownEdge(bool snap)
     {
         if (Cubes == null) return false;
         var plusY = FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(0, 1, 0));
@@ -81,7 +103,12 @@ public partial class Player
             if (Ray(outside, Vector3.Down, MoveConfig.ClimbHigh, ClimbGroups | 0x100) != null) continue;
             var target = p + n * MoveConfig.ClimbSnapGap + new Vector3(0, MoveConfig.ClimbEdgeUp, 0);
             // PC::FUN_14165c090 (pc.cpp:2991): failing it ends the test
-            return Ray(target + new Vector3(0, MoveConfig.ClimbLow, 0), Forward, MoveConfig.ClimbRay, ClimbGroups) != null && !Overlaps(target);
+            if (Ray(target + new Vector3(0, MoveConfig.ClimbLow, 0), Forward, MoveConfig.ClimbRay, ClimbGroups) == null || Overlaps(target)) return false;
+            if (!snap) return true;
+            // vfunc_19(kTarget); SetLookDirection(-m_hitNormal, 1, 1) (pc.cpp:3950-3951)
+            GlobalPosition = target;
+            FaceNow(-n);
+            return true;
         }
         return false;
     }

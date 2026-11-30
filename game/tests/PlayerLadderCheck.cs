@@ -55,6 +55,16 @@ namespace Ms2Godot.Tests;
 /// - at an outer corner facing -X, a post ahead of the -X face's target only: the -Y face is tried first and its
 ///   FUN_14165c090 fails, which ends the test (pc.cpp:3946-3947), so it fails; with a cube in the next cell down the -Y
 ///   edge the -Y face is skipped and the -X face passes.
+/// The climb skill cast once its gate passed (StateSkill::UseStateSkill, stateskill.cpp:2055-2059, then StateClimb::vfunc_4,
+/// state.cpp:1029-1056):
+/// - before the wall, turned 20 off it: PC::FUN_14165b500(1) puts the feet 28 off the face, facing it (pc.cpp:3874-3877), and
+///   the climb starts in TakeUp, whose end hangs on the wall;
+/// - on each edge spot above that passes: PC::FUN_14165b500(2) puts the feet at the face hit (91 below the feet) plus 28
+///   out and 105 up, facing the face (pc.cpp:3946-3952), and the climb starts in TakeDown; each spot that is refused
+///   leaves the pc where it was, turned as it was, in the state it was;
+/// - on a two cube column on a floor: TakeDown moves down until ClimbDownTake ends, then Hang (state.cpp:1176-1177); the down
+///   key climbs down until the ground is within 5 (DownLand, state.cpp:1350), whose end stands the pc on the floor
+///   (state.cpp:1180-1181).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerLadderCheck : Node3D
@@ -120,7 +130,7 @@ public partial class PlayerLadderCheck : Node3D
     public override void _Process(double delta)
     {
         if (++frames != 5) return;
-        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbEdge(); }
+        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbCastWall(); ClimbEdge(); ClimbCastDown(); }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
         GD.Print($"player ladder: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
@@ -310,6 +320,43 @@ public partial class PlayerLadderCheck : Node3D
         return Ms2.Ui.Skills.SkillCast.StateSkillAllowed(0x1d, g);
     }
 
+    static readonly MethodInfo enter = typeof(Player).GetMethod("Enter", BindingFlags.Instance | BindingFlags.NonPublic);
+    static readonly PropertyInfo forward = typeof(Player).GetProperty("Forward", BindingFlags.Instance | BindingFlags.NonPublic);
+    static readonly FieldInfo csubField = typeof(Player).GetField("csub", BindingFlags.Instance | BindingFlags.NonPublic);
+    string Csub => csubField.GetValue(pc).ToString();
+    Vector3 FacingMs2 => CubeGrid.Ms2((Vector3)forward.GetValue(pc));
+
+    /// <summary>The climb skill's state entry as the cast runs it once the gate passed (stateskill.cpp:2059); the climb
+    /// skill's cast path started no state before it, so a tree without it changes nothing here.</summary>
+    bool CastClimb() =>
+        typeof(Player).GetMethod("StartClimbSkill", BindingFlags.Instance | BindingFlags.Public) is { } m && (bool)m.Invoke(pc, null);
+
+    /// <summary>The gate at <paramref name="ms2Feet"/>, turned <paramref name="rotZ"/>, from Idle; then the cast's entry.
+    /// A pass (<paramref name="ms2Target"/> set) must snap the feet there facing <paramref name="ms2Facing"/> and start the
+    /// climb in <paramref name="sub"/>; a refusal must change nothing.</summary>
+    void EdgeCast(string what, Vector3 ms2Feet, float rotZ, Vector3? ms2Target, Vector3 ms2Facing = default, string sub = "TakeDown")
+    {
+        enter.Invoke(pc, new object[] { Player.MoveState.Idle });
+        bool pass = EdgeGate(ms2Feet, rotZ);
+        Expect(pass == (ms2Target != null), $"{what}: the gate {(pass ? "passes" : "refuses")}");
+        var pos0 = pc.GlobalPosition;
+        var face0 = FacingMs2;
+        if (!pass)
+        {
+            // the cast path calls the entry only on a pass; the entry itself must not move the pc on a spot that fails
+            Expect(!CastClimb() && pc.GlobalPosition == pos0 && FacingMs2.IsEqualApprox(face0) && pc.State == Player.MoveState.Idle,
+                $"{what}: refused, then at {CubeGrid.Ms2(pc.GlobalPosition)} facing {FacingMs2} in {pc.State}, want unchanged");
+            return;
+        }
+        bool started = CastClimb();
+        var at = CubeGrid.Ms2(pc.GlobalPosition);
+        var t = ms2Target.Value;
+        Expect(started && at.DistanceTo(t) < 0.5f, $"{what}: the snap: at {at}, want {t}");
+        Expect(FacingMs2.DistanceTo(ms2Facing) < 1e-3f, $"{what}: the snap: facing {FacingMs2}, want {ms2Facing}");
+        Expect(pc.State == Player.MoveState.Climb && (pc.State != Player.MoveState.Climb || Csub == sub),
+            $"{what}: after the cast {pc.State} {(pc.State == Player.MoveState.Climb ? Csub : "")}, want Climb {sub}");
+    }
+
     void ClimbEdge()
     {
         pc.Cubes = new CubeGrid();
@@ -340,6 +387,90 @@ public partial class PlayerLadderCheck : Node3D
         EdgePost(EdgeOuterStepAt);
         Expect(EdgeGate(EdgeOuterStepAt + corner, 270), "climb edge: the -X face with the -Y edge closed is refused");
         Expect(!pc.ClimbTargetAhead, "climb edge: a wall ahead found at the -X face with the -Y edge closed");
+
+        // the cast on each spot: the -Y face hit is at y -75 of the cube, the -X face's at x -75; 91 below the feet (450)
+        const float hitZ = 450 - 91, up = 105, gap = 28;
+        Vector3 plusY = new(0, 1, 0), plusX = new(1, 0, 0);
+        EdgeCast("climb cast: the -Y face inner corner facing +X", EdgeAt + nearEdge, 90,
+            new Vector3(EdgeAt.X + 30, EdgeAt.Y - 75 - gap, hitZ + up), plusY);
+        EdgeCast("climb cast: facing out over the -Y edge", EdgeAt + nearEdge, 0, null);
+        EdgeCast("climb cast: the middle of the cube", EdgeAt + new Vector3(0, 0, MoveConfig.CubeSize), 90, null);
+        EdgeCast("climb cast: a cube in the next cell down the edge", EdgeStepAt + nearEdge, 90, null);
+        EdgeCast("climb cast: the -X face inner corner facing +Y", EdgeXAt + new Vector3(-55, 30, MoveConfig.CubeSize), 180,
+            new Vector3(EdgeXAt.X - 75 - gap, EdgeXAt.Y + 30, hitZ + up), plusX);
+        EdgeCast("climb cast: the outer corner, the -Y face target test failing", EdgeOuterAt + corner, 270, null);
+        EdgeCast("climb cast: the outer corner with the -Y edge closed, facing -X", EdgeOuterStepAt + corner, 270,
+            new Vector3(EdgeOuterStepAt.X - 75 - gap, EdgeOuterStepAt.Y - 55, hitZ + up), plusX);
+    }
+
+    /// <summary>The climb skill cast before the wall: the snap onto it, TakeUp, then Hang.</summary>
+    void ClimbCastWall()
+    {
+        pc.Input2 = Vector2.Zero;
+        pc.GlobalPosition = WallAt + new Vector3(0, 5, -40);
+        Steps(60);
+        enter.Invoke(pc, new object[] { Player.MoveState.Idle });
+        // 20 off facing the wall (MS2 +Y): FUN_14165c090's ray along the facing still finds it
+        pc.SetRotZ(200);
+        float feetY = pc.GlobalPosition.Y;
+        var g = new Ms2.Ui.Skills.StateSkillGate { CurState = 1, FieldCheckClimb = true, ClimbTarget = () => pc.ClimbSkillTarget };
+        Expect(Ms2.Ui.Skills.SkillCast.StateSkillAllowed(0x1d, g), "climb cast wall: the gate refuses");
+        bool started = CastClimb();
+        // the face is at godot z -75: the feet 28 off it, at the same height
+        var want = new Vector3(WallAt.X, feetY, WallAt.Z - 75 + 28);
+        Expect(started && pc.GlobalPosition.DistanceTo(want) < 0.5f, $"climb cast wall: the snap: at {pc.GlobalPosition}, want {want}");
+        Expect(FacingMs2.DistanceTo(new Vector3(0, 1, 0)) < 1e-3f, $"climb cast wall: the snap: facing {FacingMs2}, want +Y");
+        Expect(pc.State == Player.MoveState.Climb && Csub == "TakeUp", $"climb cast wall: after the cast {pc.State} {Csub}, want Climb TakeUp");
+        if (pc.State != Player.MoveState.Climb) return;
+        int i = 0;
+        for (; i < 300 && pc.State == Player.MoveState.Climb && Csub == "TakeUp"; i++) Steps(1);
+        Expect(pc.State == Player.MoveState.Climb && Csub == "Hang", $"climb cast wall: after TakeUp ({i} frames) {pc.State} {Csub}, want Climb Hang");
+        pc.Input2 = new Vector2(0, -1);
+        for (i = 0; i < 600 && pc.State == Player.MoveState.Climb; i++) Steps(1);
+        pc.Input2 = Vector2.Zero;
+        Steps(5);
+        Expect(pc.State == Player.MoveState.Idle && pc.GlobalPosition.Y < 5f, $"climb cast wall: climbed down: {pc.State} at y {pc.GlobalPosition.Y:0.#}");
+    }
+
+    // a two cube column on its own floor (MS2 z 0..300) with a cube one up at x+1, y-1 for the facing test, to climb down to
+    // the floor
+    static readonly Vector3 EdgeDownAt = new(12600, 0, 0);
+
+    /// <summary>The climb skill cast on the column's -Y edge: the snap, TakeDown, Hang, the down key, DownLand, Idle.</summary>
+    void ClimbCastDown()
+    {
+        Box(new Vector3(EdgeDownAt.X, 0, -EdgeDownAt.Y), new Vector3(1000, 100, 1000));
+        EdgeCube(EdgeDownAt);
+        EdgeCorner(EdgeDownAt + new Vector3(0, 0, MoveConfig.CubeSize));
+        pc.Input2 = Vector2.Zero;
+        var feet = EdgeDownAt + new Vector3(30, -55, 2 * MoveConfig.CubeSize);
+        var target = new Vector3(feet.X, EdgeDownAt.Y - 75 - 28, feet.Z - 91 + 105);
+        EdgeCast("climb cast down", feet, 90, target, new Vector3(0, 1, 0));
+        if (pc.State != Player.MoveState.Climb) return;
+        var seen = new List<string> { Csub };
+        bool downTakeAnim = false;
+        float y0 = pc.GlobalPosition.Y;
+        int i = 0;
+        for (; i < 300 && pc.State == Player.MoveState.Climb && Csub == "TakeDown"; i++)
+        {
+            Steps(1);
+            downTakeAnim |= pc.CurrentAnim == pc.Anims.Name(ActionAnims.Act.ClimbDownTake);
+        }
+        float yHang = pc.GlobalPosition.Y;
+        Expect(downTakeAnim, "climb cast down: ClimbDownTake never played");
+        Expect(pc.State == Player.MoveState.Climb && Csub == "Hang" && yHang < y0 - 50,
+            $"climb cast down: after TakeDown ({i} frames) {pc.State} {(pc.State == Player.MoveState.Climb ? Csub : "")} at y {yHang:0.#} from {y0:0.#}, want Climb Hang lower");
+        pc.Input2 = new Vector2(0, -1);
+        for (i = 0; i < 600 && pc.State == Player.MoveState.Climb; i++)
+        {
+            Steps(1);
+            if (pc.State == Player.MoveState.Climb && seen[^1] != Csub) seen.Add(Csub);
+        }
+        pc.Input2 = Vector2.Zero;
+        Steps(5);
+        Expect(seen.Contains("DownLand") && pc.State == Player.MoveState.Idle && pc.GlobalPosition.Y < 5f,
+            $"climb cast down: {string.Join(" > ", seen)}, then {pc.State} at y {pc.GlobalPosition.Y:0.#}, want DownLand then Idle on the floor");
+        GD.Print($"player ladder: climb cast down: {string.Join(" > ", seen)} > {pc.State}, snap at y {y0:0.#}, hang at y {yHang:0.#}, end at y {pc.GlobalPosition.Y:0.#}");
     }
 
     void Run()
