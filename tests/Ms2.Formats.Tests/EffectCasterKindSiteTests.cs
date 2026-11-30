@@ -93,6 +93,8 @@ public class EffectCasterKindSiteTests
             "the npc's, NpcLayer.CasterKind: its end effect inserted at the state's exit (stateskill.cpp:515-567)"),
         new("net/RemoteLayer.NpcMagics.cs", "combat.PlayEffect(fx.File, new Vector3(fx.At.X, fx.At.Z, -fx.At.Y), MagicEffectBasis(fx), kind)", "kind",
             "the magic owner's, NpcLayer.CasterKind (FUN_141bd19d0: CNpc::vfunc_58 5 or 6, CPet::vfunc_58 2 or 4, 0 for an owner not found): an npc's or pet's magic end effect (CMagic, magicdata.cpp:2151)"),
+        new("net/RemoteLayer.Casts.cs", "e.SuperArmor = SpawnKeptEffect(armorFx, root,", "CasterSystem",
+            "0: a non-boss npc's NPC_SuperArmor effect kept on it for an armored cast (StateSkill::PlaySuperArmorEffect, stateskill.cpp:1669-1677, m_nKind 0)"),
         new("net/NpcLayer.cs", "Combat?.PlayEffect(effect, i.Root.GlobalPosition,", "CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc",
             "6 for a boss, else 5 (CNpc::FUN_141098fb0)"),
         new("net/NpcLayer.cs", "FieldAudio.Instance?.PlayHitSound(material,", "relation", "the attacker's relation (NpcLayer.PlayHitSound)"),

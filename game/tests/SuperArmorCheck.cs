@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using Godot;
 using Ms2.Formats.Pack;
@@ -22,6 +23,9 @@ namespace Ms2Godot.Tests;
 ///   StateHit, and one casting a skill of no armor; it does not push one with a superArmor 3 buff, one casting a superArmor 3
 ///   skill, nor one in its invincible time (m_n1058); one with a push resistance of level 2 (special ability 0x27) is pushed
 ///   1 unit a frame slower (CEquipment::FUN_1411e0f90, equipment.cpp:705-718).
+/// - Npcs: a non-boss npc casting a superArmor 3 skill keeps the common resource's NPC_SuperArmor effect on it while in
+///   StateSkill and drops it when it leaves (StateSkill::vfunc_4 / vfunc_5, stateskill.cpp:489-490, :566); a cast of no
+///   armor keeps none, nor does a boss's armored cast (CNpcData::IsBoss).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class SuperArmorCheck : Node3D
@@ -38,6 +42,8 @@ public partial class SuperArmorCheck : Node3D
     void Check(bool ok, string what) { if (!ok) fails.Add(what); }
 
     PackSet packs;
+    ModelBuilder builder;
+    RegionSkills fx;
     RemoteLayer layer;
     LiveSession session;
     Player pc;
@@ -47,9 +53,11 @@ public partial class SuperArmorCheck : Node3D
     public override void _Ready()
     {
         packs = PackSet.Shared(Settings.DataDir);
-        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
         AddChild(field);
+        fx = new RegionSkills(packs, builder);
+        field.AddChild(fx);
         var floor = new StaticBody3D { CollisionLayer = 1, Position = new Vector3(0, -50, 0) };
         floor.SetMeta(FieldBuilder.GroupMeta, 0);
         var cs = new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(4000, 100, 4000) } };
@@ -94,11 +102,106 @@ public partial class SuperArmorCheck : Node3D
         Check(plain != null, "no skill without a super armor");
         if (fails.Count == 0) OwnPlayer(push, breaker, armored, plain);
         if (fails.Count == 0) Remotes(push);
+        head = $"push {push.Skill}, break {breaker.Skill}";
+        if (fails.Count == 0) _ = Npcs(tables);
+        else Done();
+    }
 
+    string head = "";
+
+    void Done()
+    {
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
-        GD.Print(fails.Count == 0 ? $"super armor: push {push.Skill}, break {breaker.Skill}, ok" : $"super armor: {fails.Count} FAILED");
+        GD.Print(fails.Count == 0 ? $"super armor: {head}, ok" : $"super armor: {fails.Count} FAILED");
         session.Free();
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    async System.Threading.Tasks.Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+    static bool OneShot(string n) => n.Length > 0 && !n.Contains("Idle", System.StringComparison.OrdinalIgnoreCase)
+        && !n.StartsWith("Walk", System.StringComparison.OrdinalIgnoreCase) && !n.StartsWith("Run", System.StringComparison.OrdinalIgnoreCase)
+        && !n.StartsWith("Dead", System.StringComparison.OrdinalIgnoreCase) && !n.Contains("Loop", System.StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The npc skill state's NPC_SuperArmor handle of <paramref name="obj"/> (RemoteLayer's npcSkillEffects entry), -1
+    /// when it has no entry, -2 when the entry has no handle field.</summary>
+    int NpcArmorHandle(int obj)
+    {
+        var map = (System.Collections.IDictionary)typeof(RemoteLayer).GetField("npcSkillEffects", Private).GetValue(layer);
+        var e = map[obj];
+        // -2: the entry keeps no such handle (a build without the effect)
+        return e == null ? -1 : e.GetType().GetField("SuperArmor") is { } f ? (int)f.GetValue(e) : -2;
+    }
+
+    async System.Threading.Tasks.Task Npcs(Ms2.Ui.GameTables tables)
+    {
+        var npcs = (NpcLayer)typeof(RemoteLayer).GetField("npcs", Private).GetValue(layer);
+        var kept = (System.Collections.IDictionary)typeof(RegionSkills).GetField("kept", Private).GetValue(fx);
+        string armorFx = tables.CommonResource("NPC_SuperArmor");
+        Check(armorFx.Length > 0 && fx.Has(armorFx), $"the common resource NPC_SuperArmor ({armorFx}) is not an effect of the data");
+        var table = Ms2.Formats.World.NpcTable.For(packs);
+        int obj = 1000;
+        void Add(int o, int npcId) => layer.Tracker.Events.Enqueue(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = o, NpcId = npcId }));
+        // a non-boss and a boss whose bodies have a one-shot sequence (the cast holds the state until it ends)
+        async System.Threading.Tasks.Task<(int Obj, int Id, string Seq)> Pick(System.Collections.Generic.IEnumerable<Ms2.Formats.World.NpcRow> rows)
+        {
+            int tries = 0;
+            foreach (var row in rows)
+            {
+                if (string.IsNullOrEmpty(row.Kfm) || ++tries > 25) continue;
+                Add(++obj, row.Id);
+                await Frame();
+                string picked = null;
+                if (npcs.SequenceId(obj, n => OneShot(n) && (picked = n) != null) >= 0) return (obj, row.Id, picked);
+            }
+            return default;
+        }
+        var mob = await Pick(new[] { 21000001, 21000002, 21000003, 21000004, 21000005, 11000001, 11000002, 11000003 }
+            .Select(table.Find).Where(r => r is { IsBoss: false }));
+        var boss = await Pick(table.Rows.Where(r => r.IsBoss).OrderBy(r => r.Id));
+        Check(mob.Obj != 0, "no non-boss npc with a one-shot sequence");
+        Check(boss.Obj != 0, "no boss npc with a one-shot sequence");
+        if (fails.Count != 0) { Done(); return; }
+        // the casts' motions: one motion of the npc's own sequence each, under the real skill ids, whose rows give the armor
+        var motions = new Ms2.Formats.World.SkillTable();
+        var rowsOf = (Dictionary<int, List<Ms2.Formats.World.SkillLevelRow>>)typeof(Ms2.Formats.World.SkillTable).GetField("skills", Private).GetValue(motions);
+        Ms2.Formats.World.SkillLevelRow Row(string seq)
+        {
+            var r = new Ms2.Formats.World.SkillLevelRow { Level = 1 };
+            r.Motions.Add(new Ms2.Formats.World.SkillMotion { SequenceName = seq });
+            return r;
+        }
+        void Cast(int o, long uid, int skill) => layer.Tracker.Events.Enqueue(new SkillUsedEvent(0,
+            new SkillUse(uid, 0, o, skill, 1, 0, default, new System.Numerics.Vector3(1, 0, 0), default, 1f, false, false, 0, null)));
+        typeof(RemoteLayer).GetField("skillMotions", Private).SetValue(layer, motions);
+
+        rowsOf[ArmoredSkill] = new() { Row(mob.Seq) };
+        rowsOf[PlainSkill] = new() { Row(mob.Seq) };
+        Cast(mob.Obj, 801, ArmoredSkill);
+        await Frame();
+        int h = NpcArmorHandle(mob.Obj);
+        Check(npcs.StateOf(mob.Obj) == 0x10, $"npc {mob.Id}'s armored cast left it in {npcs.StateOf(mob.Obj)}, not 0x10");
+        Check(h > 0 && kept.Contains(h), $"npc {mob.Id} casting {ArmoredSkill} keeps no NPC_SuperArmor effect (handle {h})");
+        for (int i = 0; i < 1200 && npcs.StateOf(mob.Obj) == 0x10; i++) await Frame();
+        await Frame();
+        Check(npcs.StateOf(mob.Obj) != 0x10, $"npc {mob.Id} never left the skill state");
+        Check(h <= 0 || !kept.Contains(h), $"npc {mob.Id}'s NPC_SuperArmor effect {h} is still kept after its skill state");
+        Cast(mob.Obj, 802, PlainSkill);
+        await Frame();
+        Check(npcs.StateOf(mob.Obj) == 0x10 && NpcArmorHandle(mob.Obj) is 0 or -2, $"npc {mob.Id} casting {PlainSkill}: state {npcs.StateOf(mob.Obj)}, armor handle {NpcArmorHandle(mob.Obj)}");
+        // the armored cast over a running one: the old record's exit, then the new entry keeps the effect again
+        Cast(mob.Obj, 803, ArmoredSkill);
+        await Frame();
+        int h2 = NpcArmorHandle(mob.Obj);
+        Check(h2 > 0 && kept.Contains(h2), $"npc {mob.Id}'s armored cast after a plain one keeps no effect (handle {h2})");
+
+        rowsOf[ArmoredSkill] = new() { Row(boss.Seq) };
+        Cast(boss.Obj, 804, ArmoredSkill);
+        await Frame();
+        Check(npcs.StateOf(boss.Obj) == 0x10 && NpcArmorHandle(boss.Obj) is 0 or -2,
+            $"boss {boss.Id} casting {ArmoredSkill}: state {npcs.StateOf(boss.Obj)}, armor handle {NpcArmorHandle(boss.Obj)}");
+        GD.Print($"super armor: npc {mob.Id} ({mob.Seq}) keeps {armorFx} for {ArmoredSkill} and drops it on exit, none for {PlainSkill}; boss {boss.Id} none");
+        Done();
     }
 
     /// <summary>The first level-1 attack that pushes (kind 1, a distance and a duration, no lift so a superArmor 2 would hold it

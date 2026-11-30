@@ -139,7 +139,7 @@ public sealed partial class RemoteLayer
                 if (npcs.BeginCast(actorId, castUid, motionIndex, motionIndex + 1 >= skillMotions.MotionCount(skillId, level), motion, anim, rotZ,
                         skillMotions.ChargingSkill(skillId, level)))
                     NpcSkillEntered(actorId, n.root, kind, skillMotions.NotKeepEffect(skillId), EffectsOf(motion), anim != null,
-                        motion.AttackPoints);
+                        motion.AttackPoints, kind != Ms2.Audio.SoundMusicEffectState.CasterBoss && NpcCastSuperArmor(skillId) != 0);
             }
             else if (!string.IsNullOrEmpty(motion.MotionEffect))
                 ReleaseKeptEffect(SpawnKeptEffect(motion.MotionEffect, n.root, kind));   // :1829-1838
@@ -214,6 +214,8 @@ public sealed partial class RemoteLayer
         public readonly List<(float Time, int Attack)> Fire = new();
         public int FireNext;
         public ulong FireFrom;
+        /// <summary>StateSkill m_nEffectId: the NPC_SuperArmor effect kept on the npc for the record, 0 for none.</summary>
+        public int SuperArmor;
     }
     readonly Dictionary<int, NpcSkillEffects> npcSkillEffects = new();
     Action<int> stopKept, releaseKept;
@@ -230,9 +232,13 @@ public sealed partial class RemoteLayer
     /// sequence's text keys at the motion's attack <paramref name="points"/> fire its attacks (<see cref="CastAttackKeys"/>,
     /// FireAttacksAtPoint, <see cref="TickNpcSkillEffects"/>); a sequence the body lacks throws no key, so its attacks wait
     /// for the state's exit as in the client.
+    /// <paramref name="superArmor"/>: the state's entry (vfunc_4, stateskill.cpp:489-490) of a non-boss npc
+    /// (CNpcData::IsBoss) whose record has a super armor (CSkillRecord::GetSuperArmor, <see cref="NpcCastSuperArmor"/>)
+    /// keeps the common resource's NPC_SuperArmor effect on it (PlaySuperArmorEffect @0x1417f4d20, :1669-1677: kind 0, at the
+    /// actor, no sight test) until the state is left (<see cref="EndNpcSkill"/>).
     /// </summary>
     void NpcSkillEntered(int id, Node3D root, int kind, bool notKeepEffect, SkillTagEffects.MotionEffects fx, bool activated,
-        IReadOnlyList<string> points)
+        IReadOnlyList<string> points, bool superArmor = false)
     {
         if (npcSkillEffects.TryGetValue(id, out var e)) EndNpcSkill(id, e, 0x10);
         else npcSkillEffects[id] = e = new NpcSkillEffects();
@@ -244,14 +250,22 @@ public sealed partial class RemoteLayer
         else e.Fire.Clear();
         if (activated && !string.IsNullOrEmpty(fx.Motion))
             e.Ids.Motion = SpawnKeptEffect(fx.Motion, root, kind);
+        if (superArmor && Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).CommonResource("NPC_SuperArmor") is { Length: > 0 } armorFx)
+            e.SuperArmor = SpawnKeptEffect(armorFx, root, Ms2.Audio.SoundMusicEffectState.CasterSystem);
     }
+
+    /// <summary>CSkillRecord::GetSuperArmor (skillrecord.cpp:410-415) of an npc's cast of <paramref name="skillId"/>: the skill
+    /// row's stateAttr armor when it counts in the field (map type 9 or not), else 0; 0 for an unknown skill.</summary>
+    uint NpcCastSuperArmor(int skillId) =>
+        Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Skills.Skills.GetSkillData((uint)skillId)?.CastSuperArmor(HitMapType() == 9) ?? 0;
 
     /// <summary>
     /// StateSkill::vfunc_5 (stateskill.cpp:515-567) for an npc leaving the state for <paramref name="next"/>: the motion
     /// effect stops at once when the npc is dead, its buffs stun it (AdditionalCliList::IsStunned, :517, the npc list's
     /// latch, <see cref="TickNpcBuffs"/>), the next state is StateHit (0xd) or the skill keeps no effect
     /// (<see cref="SkillTagEffects.ExitStops"/>), else it is released; then the end effect is inserted on the npc
-    /// (<see cref="SkillTagEffects.Handles.End"/>).
+    /// (<see cref="SkillTagEffects.Handles.End"/>); then StopSuperArmorEffect (@0x1417f4dc0, :566) stops the NPC_SuperArmor
+    /// effect at once.
     /// STILL-OPEN: an npc's sequence keys are not walked here, so its loop and loop keep effects (and the tag effects) are
     /// not played.
     /// </summary>
@@ -268,6 +282,7 @@ public sealed partial class RemoteLayer
             e.NotKeepEffect), stopKept, releaseKept,
             gone ? null : e.Fx.End, insertNpcEffect);
         insertNpcRoot = null;
+        if (e.SuperArmor != 0) { StopKeptEffect(e.SuperArmor); e.SuperArmor = 0; }
     }
 
     /// <summary>Each frame: an npc still in its skill state fires the attacks whose keys its sequence passed
