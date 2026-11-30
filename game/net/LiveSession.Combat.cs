@@ -33,6 +33,9 @@ public partial class LiveSession
     /// tries the four sides of a target box's cell until the craft's cell is it, with the wheel for a box a level off the ground; scan:x0 y0 x1 y1 cell
     /// logs the ground level under each cell (negative levels as a, b, ...); keys:N presses the action key N times.
     /// </summary>
+    static int cubeEditKey = -1, cubeEditItem;
+    static float cubeEditRotation;
+    static int ItemAt(Ms2.Ui.CubeCellMap cells, int key) => cells.TryCubeItemAtKey(key, out var it) && it != null ? it.ItemId : 0;
     static Field triggerFieldOf(LiveSession live) => live.triggerField != null && GodotObject.IsInstanceValid(live.triggerField) ? live.triggerField : null;
 
     static long BagSum(LiveSession live) { long n = 0; foreach (var i in live.Items.All) n += i.Amount; return n; }
@@ -2430,6 +2433,106 @@ public partial class LiveSession
                 Shot("placed.png");
                 live.SendCraftModeOff();
                 await frames(120);
+                continue;
+            }
+            if (step.StartsWith("cubeedit:"))      // cubeedit:<item>:<other item>: the build mode with the item; on the first free cell in front of the pc: the place (ConfirmPlacement, RequestCube 10), the rotate (R, 0xe), the replace with the other item (0xf), a refused place of the same item with its notice, the remove (E, the confirm box, 0xc); then the item placed and turned again and left for cubepersist
+            {
+                var a = step[9..].Split(':');
+                int itemA = int.Parse(a[0]), itemB = int.Parse(a[1]);
+                var notices = new System.Collections.Generic.List<string>();
+                var sink = live.SystemNoticeSink;
+                live.SystemNoticeSink = t => { notices.Add(t); GD.Print($"live: combat {step}: notice '{t}'"); sink?.Invoke(t); };
+                try
+                {
+                    live.SendCraftModeStart(itemA);
+                    await until(() => live.CubeCraft.InCubeMode && live.CubeCraft.Guide != null && live.CubeCraft.Current?.Item?.ItemId == itemA, 60 * 10); await frames(60);
+                    Check($"{step}: the build mode with item {itemA} (cube mode {live.CubeCraft.CubeMode}, item {live.CubeCraft.Current?.Item?.ItemId ?? 0})", live.CubeCraft.InCubeMode && live.CubeCraft.Current?.Item?.ItemId == itemA);
+                    var cells = live.FieldCubeCells();
+                    var guide = live.CubeCraft.Guide;
+                    if (cells == null || guide == null || live.OwnPlayer == null) { Check($"{step}: a cube map and a guide", false); continue; }
+                    var g = live.OwnPlayer.GlobalPosition;
+                    var f = -live.OwnPlayer.GlobalTransform.Basis.Z;
+                    var (cx, cy, cz) = Ms2.Ui.CubeCell.Of(new System.Numerics.Vector3(g.X, -g.Z, g.Y) + new System.Numerics.Vector3(f.X, -f.Z, 0) * Ms2.Ui.CubeCell.Size * 2 + new System.Numerics.Vector3(0, 0, 10));
+                    while (cells.HasCubeAtKey(Ms2.Ui.CubeCell.Key(cx, cy, cz)) && cz < 30) cz++;
+                    int key = Ms2.Ui.CubeCell.Key(cx, cy, cz);
+                    // GuideCell takes the guide's point moved by (75, 75, -200), so this point lands on the cell
+                    guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
+                    await frames(10);
+                    int aimed = Ms2.Ui.CubeCell.Key(live.CubeCraft.Current.Cell);
+                    GD.Print($"live: combat {step}: cell ({cx},{cy},{cz}) key 0x{key:x}, the craft aims at 0x{aimed:x}, look {live.CubeCraft.Current.GuideAsset}, check {live.CubeCraft.Current.Check}");
+                    Check($"{step}: the craft aims at the free cell 0x{key:x} (0x{aimed:x})", aimed == key);
+                    Shot("cubeedit_aim.png");
+
+                    var stop = live.ConfirmPlacement();
+                    await until(() => cells.TryCubeItemAtKey(key, out var it) && it?.ItemId == itemA, 60 * 5); await frames(30);
+                    Check($"{step}: place: {stop}, cube {ItemAt(cells, key)} at 0x{key:x}", stop == Ms2.Ui.CubeCraftState.PlacementStop.Send && ItemAt(cells, key) == itemA);
+                    Shot("cubeedit_placed.png");
+
+                    cells.TryRotation(key, out float r0);
+                    var rs = live.CubeRotate();
+                    await until(() => cells.TryRotation(key, out float r) && r != r0, 60 * 5); await frames(30);
+                    cells.TryRotation(key, out float r1);
+                    Check($"{step}: rotate: {rs}, rotation {r0} -> {r1}", r1 != r0);
+                    Shot("cubeedit_rotated.png");
+
+                    int before = notices.Count;
+                    var same = live.ConfirmPlacement();
+                    await frames(30);
+                    Check($"{step}: refused place of the same item: {same}, notice '{(notices.Count > before ? notices[^1] : "")}'", same == Ms2.Ui.CubeCraftState.PlacementStop.SameItem && notices.Count > before);
+                    Shot("cubeedit_refused.png");
+
+                    live.SendCraftModeStart(itemB);
+                    await until(() => live.CubeCraft.Current?.Item?.ItemId == itemB, 60 * 10); await frames(30);
+                    guide = live.CubeCraft.Guide ?? guide;
+                    guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
+                    await frames(10);
+                    var rp = live.ConfirmPlacement();
+                    await until(() => ItemAt(cells, key) == itemB, 60 * 5); await frames(30);
+                    Check($"{step}: replace: {rp}, cube {ItemAt(cells, key)} at 0x{key:x} (held {live.CubeCraft.Current?.Item?.ItemId ?? 0})", rp == Ms2.Ui.CubeCraftState.PlacementStop.Send && ItemAt(cells, key) == itemB);
+                    Shot("cubeedit_replaced.png");
+
+                    var rm = live.CubeRemoveKey();
+                    await frames(30);
+                    Shot("cubeedit_removebox.png");
+                    if (rm == Ms2.Ui.CubeCraftState.EditStop.Confirm) Ms2.Ui.Hud.MessageBoxQueue.Clear(0);
+                    await until(() => !cells.HasCubeAtKey(key), 60 * 5);
+                    if (cells.HasCubeAtKey(key) && rm == Ms2.Ui.CubeCraftState.EditStop.Confirm)
+                    {
+                        GD.Print($"live: combat {step}: the box's close did not run the remove; the first button's path directly");
+                        live.CubeRemove();
+                        await until(() => !cells.HasCubeAtKey(key), 60 * 5);
+                    }
+                    await frames(30);
+                    Check($"{step}: remove: {rm}, cell 0x{key:x} {(cells.HasCubeAtKey(key) ? "still holds a cube" : "empty")}", !cells.HasCubeAtKey(key));
+                    Shot("cubeedit_removed.png");
+
+                    live.SendCraftModeStart(itemA);
+                    await until(() => live.CubeCraft.Current?.Item?.ItemId == itemA, 60 * 10); await frames(30);
+                    guide = live.CubeCraft.Guide ?? guide;
+                    guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
+                    await frames(10);
+                    live.ConfirmPlacement();
+                    await until(() => ItemAt(cells, key) == itemA, 60 * 5); await frames(30);
+                    cells.TryRotation(key, out float r2);
+                    live.CubeRotate();
+                    await until(() => cells.TryRotation(key, out float r) && r != r2, 60 * 5); await frames(30);
+                    cells.TryRotation(key, out cubeEditRotation);
+                    cubeEditKey = ItemAt(cells, key) == itemA ? key : -1; cubeEditItem = itemA;
+                    GD.Print($"live: combat {step}: left item {itemA} at 0x{key:x} rotation {cubeEditRotation}");
+                    Check($"{step}: a cube left for the re-entry (item {ItemAt(cells, key)}, rotation {cubeEditRotation})", cubeEditKey == key);
+                }
+                finally { live.SystemNoticeSink = sink; }
+                live.SendCraftModeOff();
+                await until(() => !live.CubeCraft.InCubeMode, 60 * 10); await frames(60);
+                continue;
+            }
+            if (step == "cubepersist")      // after a re-entry: the cube cubeedit left is in the field's cube map with its item and rotation
+            {
+                var cells = live.FieldCubeCells();
+                float rot = 0; cells?.TryRotation(cubeEditKey, out rot);
+                Check($"{step}: cell 0x{cubeEditKey:x} holds item {(cells == null ? 0 : ItemAt(cells, cubeEditKey))} (left {cubeEditItem}) rotation {rot} (left {cubeEditRotation})",
+                    cells != null && cubeEditKey != -1 && ItemAt(cells, cubeEditKey) == cubeEditItem && rot == cubeEditRotation);
+                Shot("cubepersist.png");
                 continue;
             }
             if (step.StartsWith("cubeuse"))      // cubeuse[:range]: a run to the nearest function cube, then the use of the nearest usable one (vfunc_8's request)
