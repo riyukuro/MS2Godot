@@ -159,6 +159,11 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
     public override void _Process(double delta)
     {
         if (controller == null || actors.Count == 0) return;
+        // PCBase::vfunc_16 (pcbase.cpp:890): a gone actor's bar goes back to the pool in the frame it goes, camera or not
+        foreach (var (id, t) in actors)
+            if (!IsInstanceValid(t.Root)) gone.Add(id);
+        if (gone.Count > 0) { foreach (var id in gone) Drop(id); gone.Clear(); }
+        if (actors.Count == 0) return;
         camera ??= GetViewport().GetCamera3D();
         if (camera == null) return;
         field ??= GetTree().GetFirstNodeInGroup(Field.Group) as Field;
@@ -167,7 +172,6 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
         Vector3 eye = default;
         foreach (var (id, t) in actors)
         {
-            if (!IsInstanceValid(t.Root)) { gone.Add(id); continue; }
             if (!controller.Entities.TryGetValue(id, out var e) || !e.Active) continue;
             if (!any)
             {
@@ -179,7 +183,6 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
             t.Actor.Dead = t.Dead?.Invoke() ?? false;
             t.Actor.Offset = t.Height?.Invoke() ?? 0;
         }
-        if (gone.Count > 0) { foreach (var id in gone) Drop(id); gone.Clear(); }
         if (!any) return;
         layer = MovieLayerHost.Layers.IsVisible(CommonDepth.HpBar);
         controller.Process(project);
