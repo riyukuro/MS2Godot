@@ -1068,7 +1068,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var ms2yaw = Mathf.DegToRad(cam.HAngleDeg + 180f) + camYaw;
         CameraYaw = ms2yaw;
         var p = player.GlobalPosition;
-        zoom.Update(new System.Numerics.Vector3(p.X, p.Y, p.Z), ms2yaw, (float)dt, zoomInput, this);
+        zoom.Update(new System.Numerics.Vector3(p.X, p.Y, p.Z), ms2yaw, (float)dt, ZoomAxis(), this);
         zoomInput = 0;
         SetFogBias(zoom.Distance);
         Shake();
@@ -1169,7 +1169,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             shownCam = null;   // the mode's m_c0 is 0: the first shown camera is the placed one (homecameramode.cpp:166, :379)
             camBlending = false;
         }
-        homeCamera.Update(target, (float)dt, zoomInput, this);
+        homeCamera.Update(target, (float)dt, ZoomAxis(), this);
         zoomInput = 0;
         SetFogBias(homeCamera.Distance);
         Shake();
@@ -1211,6 +1211,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     bool eulerLogged;
     int zoomInput;
+    bool zoomInHeld, zoomOutHeld;
+    /// <summary>The zoom actions' held state (300008 / 300009, read through the key table by the HUD each frame): the target and home
+    /// modes' vfunc_9 take them with the wheel as one axis (<see cref="Ms2.Formats.World.CameraZoomInput"/>).</summary>
+    public void HoldZoom(bool zoomIn, bool zoomOut) { zoomInHeld = zoomIn; zoomOutHeld = zoomOut; }
+    int ZoomAxis() => Ms2.Formats.World.CameraZoomInput.Axis(zoomInput, zoomInHeld, zoomOutHeld);
     /// <summary>A wheel notch, as the mouse handler sets it (+1 in, -1 out), for scripted runs (MoveProof wheel).</summary>
     public void Wheel(int notch) => zoomInput = notch;
     /// <summary>The zoom distance (m_50), for scripted runs (MoveProof cam).</summary>

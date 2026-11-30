@@ -1,0 +1,21 @@
+using Godot;
+using Ms2.Formats.World;
+
+namespace Ms2Godot.Ui;
+
+// The camera modes' zoom actions read as held keys (CTargetCameraMode::vfunc_9 targetcameramode.cpp:322-325 and
+// CHomeCameraMode::vfunc_9 homecameramode.cpp:321-324: Unk_PCMove::IsActionKeyDown(300008 / 300009)).
+public partial class HudScene
+{
+    /// <summary>
+    /// Each frame: the keys the key table binds to the zoom in and zoom out actions, read like any own key (IsActionKeyDown gives
+    /// nothing while a text field has the focus or under a field move's loading screen, <see cref="CompactActionDown"/>), handed to
+    /// the field's camera, which takes them with the wheel as one axis. 0 B/frame.
+    /// </summary>
+    void TickCameraZoomKeys()
+    {
+        var f = field ?? Field.Active;
+        if (hudModel == null || f == null || !IsInstanceValid(f)) return;
+        f.HoldZoom(CompactActionDown(CameraZoomInput.ZoomInAction), CompactActionDown(CameraZoomInput.ZoomOutAction));
+    }
+}

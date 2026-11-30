@@ -4818,6 +4818,7 @@ public partial class HudScene : Node, IUiStageHost
         TickCooltimes();                                      // CSkillSystem::Update: the cooldowns
         ownBuffs?.UpdateEffects();                            // AdditionalCliList::UpdateEffects: the own buffs' keep effects
         TickCompact();                                        // CSkillSystem::Update's compact lists, State::vfunc_8's pick
+        TickCameraZoomKeys();                                 // CTargetCameraMode / CHomeCameraMode::vfunc_9: the zoom actions held
         TickAutoEquip();                                      // MyPC::vfunc_53: Unk_Inventory::ProcessAutoEquipQueue
         ChatLog.Process();                                    // UIMessengerBrowser::vfunc_15
         if (CommunityPopup is { IsOpen: true }) CommunityPopup.Tick(delta);   // UICommunityPopup::vfunc_15
