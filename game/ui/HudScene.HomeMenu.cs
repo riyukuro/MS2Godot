@@ -55,7 +55,7 @@ public partial class HudScene
             {
                 if (id == HomeMenuDialogController.HomeOptionId) ToggleHomeOption();
                 else if (id == HomeMenuDialogController.HomeAttributeId) ToggleHomeInsideOption();
-            }, SystemNoticeText, SetHomeSaveSlotMode);
+            }, SystemNoticeText, SetHomeSaveSlotMode, SetCameraModeHelp);
         var c = homeMenu = new HomeMenuDialogController(host) { SystemNotice = SystemNoticeText };
         var m = homeMenuMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

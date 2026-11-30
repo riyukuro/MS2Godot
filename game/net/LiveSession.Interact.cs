@@ -377,6 +377,20 @@ public partial class LiveSession
         }
     }
 
+    /// <summary>The camera mode the field runs (CameraMgr::GetModeType), 0 without a field.</summary>
+    public int CameraModeId => triggerField != null && GodotObject.IsInstanceValid(triggerField) ? triggerField.CameraModeId : 0;
+
+    /// <summary>
+    /// UIHomeMenuDialog::SetFreeCamera's camera work (uihomemenudialog.cpp:668-684): on, CameraMgr::SetPendingMode(6); off, the mode is
+    /// left and ApplyCamera runs with the cube map's camera byte (<see cref="Ms2.Net.CubeMapInfo.Camera"/>), which enters the home camera.
+    /// </summary>
+    public void SetFreeCamera(bool on)
+    {
+        if (triggerField == null || !GodotObject.IsInstanceValid(triggerField)) return;
+        triggerField.SetFreeCamera(on);
+        if (!on) ApplyHomeSetting(null, null, CubeMap.Camera);
+    }
+
     /// <summary>The built field's cube map (its player's CubeGrid), or null before the field is built.</summary>
     /// <summary>
     /// FunctionCube (CSceneStateGame::OnFunctionCube @0x1417212a0, scenestategame.cpp:3660 → CFunctionCubeService::FUN_14122f270

@@ -104,6 +104,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     readonly HomeCameraMode homeCamera = new();   // CHomeCameraMode (mode 17), which replaces the follow mode on a home after ApplyHomeCamera
     (System.Numerics.Vector3 Offset, System.Numerics.Vector3 Up)? homeCameraPending;   // ApplyHomeCamera before the player stands
     bool homeCameraOn;
+    readonly ToolCameraMode freeCamera = new();   // CToolCameraMode (mode 6), the home menu's free camera
+    bool freeCameraPending, freeCameraOn;
+    float freeMouseX, freeMouseY;                 // the mouse's move since the free camera last read it (CameraMgr m_138)
     public const float MinCameraDistance = TargetCameraZoom.Nearest; // CCameraMode default nearest zoom (m_58)
     string shotDir;
     // scripted steps: seconds, input (right, forward), walk, shot file at the end
@@ -1046,6 +1049,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     void UpdateCamera(double dt = 0)
     {
         if (player == null || !player.IsInsideTree()) return;   // a player that failed to build never entered the tree
+        if (freeCameraOn || freeCameraPending)
+        {
+            UpdateFreeCamera(dt);
+            return;
+        }
         if (homeCameraOn || homeCameraPending != null)
         {
             UpdateHomeCamera(dt);
@@ -1062,7 +1070,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>The camera mode CameraMgr runs: 2, the follow mode, or 17 (0x11), the home mode, which
     /// the fall-return report carries as its camera field (<see cref="HomeCameraMode.ModeId"/>).</summary>
-    public int CameraModeId => homeCameraOn ? HomeCameraMode.ModeId : 2;
+    public int CameraModeId => freeCameraOn ? ToolCameraMode.ModeId : homeCameraOn ? HomeCameraMode.ModeId : 2;
 
     /// <summary>
     /// UgcHomeOptionData::ApplyCamera's mode switch (ugchomebgdata.cpp:166-172): CameraMgr::SetMode(0x11, 1), then the mode's
@@ -1071,6 +1079,69 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// update, with the player where it then is.
     /// </summary>
     public void ApplyHomeCamera(System.Numerics.Vector3 offset, System.Numerics.Vector3 up) => homeCameraPending = (offset, up);
+
+    /// <summary>The free camera is on (CameraMgr mode 6 is the running mode).</summary>
+    public bool FreeCameraOn => freeCameraOn || freeCameraPending;
+
+    /// <summary>
+    /// CameraMgr::SetPendingMode(6) (uihomemenudialog.cpp:668-672, applied by CameraMgr::Update, camera.cpp:819-824), or, off, the
+    /// mode being left: the next camera update runs the previous mode again. Leaving the home menu's free camera also applies the home
+    /// camera again (ApplyHomeCamera, uihomemenudialog.cpp:678-684), which the caller does.
+    /// </summary>
+    public void SetFreeCamera(bool on)
+    {
+        if (on) { freeCameraPending = true; freeMouseX = freeMouseY = 0; return; }
+        freeCameraPending = false;
+        freeCameraOn = false;
+        shownCam = null;
+        camBlending = false;
+    }
+
+    /// <summary>The player's model bound, as vfunc_24 reads its centre and radius (toolcameramode.cpp:104-110). STILL-OPEN: the
+    /// client's NiBound is a run-time sphere of the model's nodes; this is the sphere around the movement capsule.</summary>
+    static ToolCameraBound PlayerBound(float groundZ) => new(Movement.MoveConfig.Height / 2f, groundZ + Movement.MoveConfig.Height / 2f);
+
+    /// <summary>CToolCameraMode::vfunc_9 and vfunc_8 (<see cref="ToolCameraMode.Update"/>) with the keyboard, the mouse and the wheel.</summary>
+    void UpdateFreeCamera(double dt)
+    {
+        var target = ToMs2(player.GlobalPosition);
+        var bound = PlayerBound(target.Z);
+        if (freeCameraPending)
+        {
+            freeCameraPending = false;
+            var from = PoseOf(shownCam ?? camera.GlobalTransform);   // CCameraMode::vfunc_6 takes the previous mode's pose
+            freeCamera.Enter(from.Position, from.Rotation, target, cam.HAngleDeg, bound);
+            freeCameraOn = true;
+            zoomInput = 0;
+        }
+        bool keys = Ms2.Ui.FieldMoveCover.TakesInput;
+        bool overUi = Ui.As3View.AnyMouseOverUi(GetViewport());
+        var input = new ToolCameraInput
+        {
+            W = keys && Input.IsKeyPressed(Key.W), S = keys && Input.IsKeyPressed(Key.S),
+            A = keys && Input.IsKeyPressed(Key.A), D = keys && Input.IsKeyPressed(Key.D),
+            Shift = Input.IsKeyPressed(Key.Shift),
+            LeftButton = !overUi && Input.IsMouseButtonPressed(MouseButton.Left),
+            RightButton = !overUi && Input.IsMouseButtonPressed(MouseButton.Right),
+            MouseX = (int)freeMouseX, MouseY = (int)freeMouseY, Wheel = zoomInput,
+        };
+        freeMouseX = freeMouseY = 0;
+        zoomInput = 0;
+        freeCamera.Update((float)dt, target, bound, input);
+        var setting = new World.CameraSetting
+        {
+            Position = new Vector3(freeCamera.Position.X, freeCamera.Position.Y, freeCamera.Position.Z),
+            Rotation = new Vector3(freeCamera.Rotation.X, freeCamera.Rotation.Y, freeCamera.Rotation.Z),
+        };
+        var shown = setting.Transform();
+        camera.GlobalTransform = shown;
+        shownCam = shown;
+        player.CameraYaw = Mathf.Atan2(shown.Basis.Z.X, shown.Basis.Z.Z);   // movement is camera relative
+        player.CameraEuler = setting.Rotation;
+        SetFogBias(DefaultFogBias);
+        var none = System.Numerics.Vector3.Zero;
+        Net.CameraShakes.Effects.Update(Net.CameraShakes.Now, ref none);   // STILL-OPEN: the mode's own vfunc_3 shake
+    }
 
     /// <summary>CHomeCameraMode::vfunc_8: <see cref="HomeCameraMode.Update"/> with the field's shown camera, as the follow mode does.</summary>
     void UpdateHomeCamera(double dt)
@@ -1371,6 +1442,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             // frame whose mouse delta holds it; zoom in wins when both come in one frame
             if (mb.ButtonIndex == MouseButton.WheelUp) zoomInput = 1;
             if (mb.ButtonIndex == MouseButton.WheelDown && zoomInput != 1) zoomInput = -1;
+        }
+        else if (e is InputEventMouseMotion mm && (freeCameraOn || freeCameraPending))
+        {
+            freeMouseX += mm.Relative.X;
+            freeMouseY += mm.Relative.Y;
         }
     }
 
