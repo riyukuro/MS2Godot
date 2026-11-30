@@ -4616,6 +4616,10 @@ public partial class HudScene : Node, IUiStageHost
             Inventory = live != null ? live.Items.All : (OfflineInventory() != null ? offlineBook.All : Array.Empty<Ms2.Net.Packets.EquipItem>()), TabOf = slotKinds.TabOf,
             Field = slotField,
             SkillSetActive = hudModel.SkillSets.Current != null,                 // FUN_140930d70
+            // GetRidee is set; PCBase::IsBattleRiding (pcbase.cpp:3182-3187): the ridee row's basic type is 1 (battle), which
+            // the skill check's allowBattleRidingState / onlyBattleRidingState read (FUN_14176a380, skillslot.cpp:3254-3257)
+            IsRiding = IsInstanceValid(player) && player.Mount != null,
+            IsBattleRiding = IsInstanceValid(player) && player.Mount?.Data.Type == Ms2.Ui.RideOff.TypeBattle,
         };
         slotConstants ??= Ms2.Ui.FeatureElements.Constants(assets.Packs);
         world.SummonRideSkill = slotConstants.Int("SummonRideSkillID", world.SummonRideSkill);
