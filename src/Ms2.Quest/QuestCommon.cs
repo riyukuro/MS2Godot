@@ -235,6 +235,16 @@ public static class QuestCommon
         if (d.RemoteComplete == 0) return false;                            // m_32c.m_0
         if (!r.IsActive) return false;                                      // GetState() != 1
         if (!r.Complete) return false;
+        return StoryRemoteFieldReady(d, live);
+    }
+
+    /// <summary>
+    /// The part of <see cref="StoryRemoteReady"/> that reads no record: the remote complete's field (m_32c.m_4, and the home
+    /// convenience for field 62000000, FUN_1418fd280) and the dungeon clear mark (m_32c.m_8, FUN_1416d0760). Each test is a pure read,
+    /// so asking it before the record changes nothing but the cost (the poll runs it each second).
+    /// </summary>
+    public static bool StoryRemoteFieldReady(QuestData d, QuestButtonInputs live)
+    {
         int map = d.RemoteCompleteField;                                    // m_32c.m_4
         if (map != 0)
         {
