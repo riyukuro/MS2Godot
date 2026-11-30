@@ -1332,6 +1332,7 @@ public partial class HudScene
         var p = hudModel.Player;
         ownHoldWorld.Level = p.Level; ownHoldWorld.Hp = p.HpCur; ownHoldWorld.Sp = p.SpCur; ownHoldWorld.Ep = p.EpCur;
         ownHoldWorld.Meso = p.Mesos;
+        SetSlotWorldRide(ownHoldWorld);
         return ownHoldWorld;
     }
 

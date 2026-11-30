@@ -4581,6 +4581,16 @@ public partial class HudScene : Node, IUiStageHost
         }
         return slotJobs;
     }
+    /// <summary>The slot world's IsRiding (GetRidee is set) and PCBase::IsBattleRiding (pcbase.cpp:3182-3187: the ridee row's
+    /// basic type is 1, battle), which the skill check's allowBattleRidingState / onlyBattleRidingState read (FUN_14176a380,
+    /// skillslot.cpp:3254-3257). The client reads both live, so a kept world takes them again with its hp and sp.</summary>
+    void SetSlotWorldRide(Ms2.Ui.Skills.SlotWorld w)
+    {
+        var m = IsInstanceValid(player) ? player.Mount : null;
+        w.IsRiding = m != null;
+        w.IsBattleRiding = m?.Data.Type == Ms2.Ui.RideOff.TypeBattle;
+    }
+
     Ms2.Ui.Skills.SlotWorld QuickSlotWorld()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
@@ -4616,11 +4626,8 @@ public partial class HudScene : Node, IUiStageHost
             Inventory = live != null ? live.Items.All : (OfflineInventory() != null ? offlineBook.All : Array.Empty<Ms2.Net.Packets.EquipItem>()), TabOf = slotKinds.TabOf,
             Field = slotField,
             SkillSetActive = hudModel.SkillSets.Current != null,                 // FUN_140930d70
-            // GetRidee is set; PCBase::IsBattleRiding (pcbase.cpp:3182-3187): the ridee row's basic type is 1 (battle), which
-            // the skill check's allowBattleRidingState / onlyBattleRidingState read (FUN_14176a380, skillslot.cpp:3254-3257)
-            IsRiding = IsInstanceValid(player) && player.Mount != null,
-            IsBattleRiding = IsInstanceValid(player) && player.Mount?.Data.Type == Ms2.Ui.RideOff.TypeBattle,
         };
+        SetSlotWorldRide(world);
         slotConstants ??= Ms2.Ui.FeatureElements.Constants(assets.Packs);
         world.SummonRideSkill = slotConstants.Int("SummonRideSkillID", world.SummonRideSkill);
         world.GlideItemSkill = slotConstants.Int("GlideItemSkillID", world.GlideItemSkill);
