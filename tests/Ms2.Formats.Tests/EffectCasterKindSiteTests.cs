@@ -25,6 +25,8 @@ public class EffectCasterKindSiteTests
     static readonly Site[] Reviewed =
     {
         // the own PC: MyPC::vfunc_58 1
+        new("scripts/movement/PlayerFace.cs", "int h = Net.LiveSession.Instance?.SpawnKeptEffect(file, Visual,", "CasterMyPc",
+            "1: an emotion's effect on the own pc, kept until the next face play clears it (FUN_1411a49c0 with the pc as the actor, object kind 1)"),
         new("ui/HudScene.Cast.cs", "if (!r.Level.HasSequenceName) live.ReleaseKeptEffect(live.SpawnKeptEffect(fx, me.Visual,", "CasterMyPc",
             "1: the own motion effect of a level without a sequence, inserted on the PC (PlayCastStartEffect, stateskill.cpp:1834)"),
         new("net/LiveSession.SwimDash.cs", "swimDashEffect = SpawnKeptEffect(name, player.Visual,", "CasterMyPc",

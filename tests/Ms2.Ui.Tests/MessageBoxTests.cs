@@ -890,6 +890,7 @@ public class MessageBoxTests
     /// the box's own layer (25). The skip box a playing cut scene movie asks is drawn with the movie's pane (the cut scene layer, never
     /// hidden there); the box is back in its own layer once the movie stops, whichever way it stops.</summary>
     [Test]
+    [GameData]
     public void TheCutSceneMoviesSkipBoxIsDrawnInTheCutSceneSubScene()
     {
         var (h, c) = Load();
@@ -918,6 +919,7 @@ public class MessageBoxTests
     /// the movie ends (or the server stops it) closes with the movie; it does not stay up, holding the keys, in the box's own layer that
     /// the cut scene sub scene hides.</summary>
     [Test]
+    [GameData]
     public void TheMoviesStopClosesTheSkipBoxStillOpen()
     {
         var (h, c) = Load();
