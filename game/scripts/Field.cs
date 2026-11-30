@@ -809,6 +809,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         player.Climbs = Movement.Climbables.From(map);
         player.Cubes = Movement.CubeGrid.From(map);
         player.Cubes.Cells.InstallObjectOf = Net.LiveSession.InstallObjectOf;
+        player.Cubes.Cells.ItemDataOf = Net.LiveSession.ItemDataOf;
         Movement.MoveConfig.LoadConstants(packs);
         player.Gravity = Movement.MoveConfig.FieldGravity(map);
         hasPhysXScene = map.OfModel("MS2PhysXScene").Any();

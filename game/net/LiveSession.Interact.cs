@@ -300,6 +300,7 @@ public partial class LiveSession
             case ResponseCubeHomeHelper.ModeRemove: OnHomeHelper(ResponseCubeHomeHelper.Read(r, mode)); return;
             case ResponseCubeHomeHelpers.Mode: OnHomeHelpers(ResponseCubeHomeHelpers.Read(r)); return;
             case ResponseCubeOwnerTrophies.Mode: Housing.Apply(ResponseCubeOwnerTrophies.Read(r)); return;
+            case ResponseCubeSecondOwner.Mode: Housing.Apply(ResponseCubeSecondOwner.Read(r), accountId); return;
             case ResponseCubePlace.ModePlace:
             case ResponseCubePlace.ModeReplace:
             {
@@ -638,7 +639,7 @@ public partial class LiveSession
         var m = LoadUgcMap.Read(p.Reader(), accountId);
         // the client returns unless the world is loaded (state 4, :2174)
         if (m != null && fieldEntry.Loaded)
-            FieldCubeCells()?.SetHome(m.Home?.Owner ?? 0, m.Home?.Area ?? 10, m.Home?.Height ?? 5, m.Home != null);
+            FieldCubeCells()?.SetHome(m.Home?.Owner ?? 0, m.Home?.Area ?? 10, m.Home?.Height ?? 5, m.Home != null, m.Home?.PlotMode ?? 0);
         if (m?.Home is { } home && fieldEntry.Loaded) ApplyHomeSetting(home.Background, home.Lighting, home.Camera);   // :2241 Unk_UhSetting::Apply
         bool first = !fieldEntry.Answered;
         var answer = fieldEntry.LoadUgcMap(m, Send);

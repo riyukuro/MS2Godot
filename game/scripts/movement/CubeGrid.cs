@@ -26,8 +26,9 @@ public sealed class CubeGrid : global::Ms2.Ui.ICubeCells
             if (e.HasMixin("MS2CubeProp"))
             {
                 var p = new Vector3((float)e.Position.X, (float)e.Position.Y, (float)e.Position.Z);
-                // FUN_1410c1330: a cell that already holds a cube refuses the next one (the first cube placed is kept)
-                g.Cells.AddMapCube(Key(p), new System.Numerics.Vector3(p.X, p.Y, p.Z));
+                // FUN_1410c1330: a cell that already holds a cube refuses the next one (the first cube placed is kept); the
+                // cube's traits come from the entity's properties (FUN_1410cf160, FUN_1408a1640)
+                g.Cells.AddMapCube(Key(p), new System.Numerics.Vector3(p.X, p.Y, p.Z), global::Ms2.Ui.CubeCellMap.MapTraits(e.Get));
             }
         return g;
     }

@@ -1,0 +1,569 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Xml.Linq;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Ui.Items;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// CUGCBuildValidatorCli as FUN_1410ae380 (@0x1410ae380, cubecraft_2.cpp:1336-1404) reaches it: vfunc_36 (build, @0x140880a00,
+/// ugcbuildvalidator.cpp:250-279) and vfunc_38 (replace, @0x140880e30, :312-339). One test per error code: the house below
+/// passes every rule, each test breaks one.
+/// </summary>
+public class CubeBuildValidatorTests
+{
+    const long Acct = 1001, Other = 2002;
+    // a ground floor item (subtype 3: kind 1), an object (subtype 5: kind 4), a building (subtype 4: kind 2)
+    const int Floor = 50100001, Obj = 50200001, Building = 50300001, Unknown = 50999999;
+    const int NpcObj = 7001, TriggerObj = 7002, DollObj = 7003, BankObj = 7004, BreedObj = 7005, FarmObj = 7006, NurtureObj = 7007, InstallNpcObj = 7008;
+
+    Dictionary<int, ItemData> items;
+    Dictionary<int, ObjectData> objects;
+    CubeCellMap map;
+    CubeBuildContext c;
+    string housingXml, priceXml;
+
+    static ItemData Data(int id, int subtype, int space = 3, int type = 0) =>
+        new() { Id = id, Type = type, Subtype = subtype, InstallSpace = space };
+
+    static ObjectData Object(int controlType, int uiFunction = 0)
+    {
+        var o = new ObjectData();
+        o.Cube.Enabled = true;
+        o.Cube.ControlType = controlType;
+        o.Cube.UiFunction = uiFunction;
+        return o;
+    }
+
+    static CubeItemInfo Item(int id, long uid = 0) => new() { ItemId = id, InstanceId = uid, Count = 1 };
+
+    [SetUp]
+    public void SetUp()
+    {
+        items = new Dictionary<int, ItemData>
+        {
+            [Floor] = Data(Floor, 3),
+            [Obj] = Data(Obj, 5),
+            [Building] = Data(Building, 4),
+        };
+        objects = new Dictionary<int, ObjectData>
+        {
+            [NpcObj] = Object(4),
+            [TriggerObj] = Object(3, 1),
+            [DollObj] = Object(3, 2),
+            [BankObj] = Object(3, 4),
+            [BreedObj] = Object(7),
+            [FarmObj] = Object(8),
+            [NurtureObj] = Object(0xd),
+            [InstallNpcObj] = Object(0xb),
+        };
+        map = new CubeCellMap { ItemDataOf = Get };
+        // a 10 x 10 house floor at z 0, group 1, floor 0, owned by the pc
+        for (int x = 0; x < 10; x++)
+            for (int y = 0; y < 10; y++)
+                map.AddMapCube((x, y, 0), new Vector3(x * 150, y * 150, 0), new CubeTraits { Kind = 1, Group = 1, Stackable = 7 });
+        map.SetHome(Acct, 10, 5, hasInfo: true);
+        map.Plots.Apply(new LoadCubesPlots(LoadCubesPlots.ModeOwners, Array.Empty<(int, byte)>(),
+            new[] { new LoadCubesPlots.PlotOwner(1, 0, "", Acct) }, Array.Empty<LoadCubesPlots.PlotSale>()));
+        var housing = new HousingState();
+        housing.Apply(new ResponseCubeHouseOwner(Acct, Acct, 0, 0), Acct);
+        housingXml = $"<housing id=\"{Floor}\"/><housing id=\"{Obj}\"/><housing id=\"{Building}\"/>";
+        priceXml = $"<key id=\"{Floor}\" ugcHousingBuy=\"1\"/><key id=\"{Obj}\" ugcHousingBuy=\"1\"/><key id=\"{Building}\" ugcHousingBuy=\"1\"/>";
+        c = new CubeBuildContext
+        {
+            HasLocalPc = true,
+            AccountId = Acct,
+            HasCraft = true,
+            CraftMode = 0,
+            Cubes = map,
+            ItemDataOf = Get,
+            ObjectDataOf = id => objects.TryGetValue(id, out var o) ? o : null,
+            HasField = true,
+            IndoorMask = 2,
+            FieldIsHome = true,
+            Housing = housing,
+            ConstructionUnlocked = false,
+        };
+        Reload();
+    }
+
+    ItemData Get(int id) => items.TryGetValue(id, out var d) ? d : null;
+
+    // the housing and price tables from housingXml / priceXml, the lock reading the same housing table
+    void Reload(string extraHousing = "", string extraPrice = "")
+    {
+        var t = new HousingTable(XDocument.Parse($"<ms2>{housingXml}{extraHousing}</ms2>"), XDocument.Parse($"<ms2>{priceXml}{extraPrice}</ms2>"));
+        c.Table = t;
+        c.Locks = new CubeLock { Housing = t, State = c.Housing };
+    }
+
+    // an item of the given install object
+    int AddFunctionItem(int id, int objCode, int maid = 0, int space = 3)
+    {
+        items[id] = new ItemData { Id = id, Subtype = 5, InstallSpace = space, InstallObjCode = objCode, MaidElementId = maid };
+        housingXml += $"<housing id=\"{id}\"/>";
+        priceXml += $"<key id=\"{id}\" ugcHousingBuy=\"1\"/>";
+        Reload();
+        return id;
+    }
+
+    void Place((int X, int Y, int Z) cell, int itemId, int group = 1, int house = 0, float rotation = 0) =>
+        Assert.That(map.Place(CubeCell.Key(cell.X, cell.Y, cell.Z), Item(itemId), id => items.ContainsKey(id), rotation, group, 0, house), Is.True);
+
+    static readonly (int, int, int) Cell = (2, 2, 1);
+
+    static void IsFail(CubeBuildResult r, int code, bool certain = true)
+    {
+        Assert.That(r.Outcome, Is.EqualTo(CubeBuildOutcome.Fail), r.ToString());
+        Assert.That(r.Code, Is.EqualTo(code), r.ToString());
+        Assert.That(r.CodeCertain, Is.EqualTo(certain), r.ToString());
+    }
+
+    static void IsOpen(CubeBuildResult r, string reason)
+    {
+        Assert.That(r.Outcome, Is.EqualTo(CubeBuildOutcome.Open), r.ToString());
+        Assert.That(r.OpenReason, Is.SameAs(reason));
+    }
+
+    // ---- the house passes ----
+
+    [Test]
+    public void AnObjectOnTheOwnFloorPasses()
+    {
+        Assert.That(CubeBuildValidator.Build(c, Cell, Item(Obj)).Outcome, Is.EqualTo(CubeBuildOutcome.Pass));
+        Assert.That(CubeBuildValidator.Build(c, (9, 9, 1), Item(Floor)).Outcome, Is.EqualTo(CubeBuildOutcome.Pass));
+    }
+
+    // ---- vfunc_1: 0x2a, 3, 0x33 ----
+
+    [Test]
+    public void NoItemIs0x2a()
+    {
+        IsFail(CubeBuildValidator.Build(c, Cell, null), 0x2a);
+        IsFail(CubeBuildValidator.Replace(c, (2, 2, 0), null), 0x2a);
+    }
+
+    [Test]
+    public void NoItemDataIs3()
+    {
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Unknown)), 3);
+        IsFail(CubeBuildValidator.Replace(c, (2, 2, 0), Item(Unknown)), 3);
+    }
+
+    [Test]
+    public void NoLocalPcIs0x33()
+    {
+        c.HasLocalPc = false;
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 0x33);
+        IsFail(CubeBuildValidator.Replace(c, (2, 2, 0), Item(Floor)), 0x33);
+    }
+
+    // ---- vfunc_36: 2 and 7; vfunc_38: 0x1c ----
+
+    [Test]
+    public void ABuildOnAHeldCellIs2()
+    {
+        IsFail(CubeBuildValidator.Build(c, (2, 2, 0), Item(Obj)), 2);
+    }
+
+    [Test]
+    public void ABuildWithNothingToStandOnIs7()
+    {
+        // FUN_1410b8790 looks height + 1 cells down (z 8 .. 3 here): no cube with a group
+        IsFail(CubeBuildValidator.Build(c, (2, 2, 8), Item(Obj)), 7);
+        // and off the floor
+        IsFail(CubeBuildValidator.Build(c, (20, 20, 1), Item(Obj)), 7);
+    }
+
+    [Test]
+    public void AReplaceOnAnEmptyCellIs0x1c()
+    {
+        IsFail(CubeBuildValidator.Replace(c, Cell, Item(Obj)), 0x1c);
+    }
+
+    // ---- vfunc_10 / vfunc_11: 8 ----
+
+    [Test]
+    public void AnotherOwnersPlotIs8()
+    {
+        map.Plots.Apply(new LoadCubesPlots(LoadCubesPlots.ModeOwners, Array.Empty<(int, byte)>(),
+            new[] { new LoadCubesPlots.PlotOwner(1, 0, "", Other) }, Array.Empty<LoadCubesPlots.PlotSale>()));
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 8);
+        IsFail(CubeBuildValidator.Replace(c, (2, 2, 0), Item(Floor)), 8);
+        // a massive construction passes
+        c.Massive = true;
+        Assert.That(CubeBuildValidator.Build(c, Cell, Item(Obj)).Passes, Is.True);
+    }
+
+    [Test]
+    public void TheHouseOwnersPlotPasses()
+    {
+        // IsHousingOwner: in a house whose owner is the plot's owner
+        map.Plots.Apply(new LoadCubesPlots(LoadCubesPlots.ModeOwners, Array.Empty<(int, byte)>(),
+            new[] { new LoadCubesPlots.PlotOwner(1, 0, "", Other) }, Array.Empty<LoadCubesPlots.PlotSale>()));
+        c.Housing.Apply(new ResponseCubeHouseOwner(Acct, Other, 0, 0), Acct);
+        Assert.That(CubeBuildValidator.Build(c, Cell, Item(Obj)).Passes, Is.True);
+    }
+
+    [Test]
+    public void TheSecondOwnerOutsideTheOwnersHouseIsOpen()
+    {
+        // FUN_140930d20 counts only in an admin-only group (FUN_1410d55d0), which is not kept
+        map.Plots.Apply(new LoadCubesPlots(LoadCubesPlots.ModeOwners, Array.Empty<(int, byte)>(),
+            new[] { new LoadCubesPlots.PlotOwner(1, 0, "", Other) }, Array.Empty<LoadCubesPlots.PlotSale>()));
+        c.Housing.Apply(new ResponseCubeSecondOwner(Acct, Other), Acct);
+        IsOpen(CubeBuildValidator.Build(c, Cell, Item(Obj)), CubeBuildValidator.OpenAdminOnly);
+    }
+
+    [Test]
+    public void TheReplaceReadsTheOwnerOfTheCubeAtTheCell()
+    {
+        // vfunc_11: the cube at the cell's group 2 (another owner), not the floor under it
+        map.Plots.Apply(new LoadCubesPlots(LoadCubesPlots.ModeOwners, Array.Empty<(int, byte)>(),
+            new[] { new LoadCubesPlots.PlotOwner(2, 0, "", Other) }, Array.Empty<LoadCubesPlots.PlotSale>()));
+        Place(Cell, Obj, group: 2);
+        IsFail(CubeBuildValidator.Replace(c, Cell, Item(Building)), 8);
+    }
+
+    // ---- vfunc_32: 0x62 ----
+
+    [Test]
+    public void ATextureItemWithoutAnUploadedLookIs0x62()
+    {
+        items[Obj].UccMesh = "ucc.nif";
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 0x62);
+        var withLook = Item(Obj);
+        withLook.Look = new UgcLook { Uid = 5, Value34 = (int)Acct };
+        Assert.That(CubeBuildValidator.Build(c, Cell, withLook).Passes, Is.True);
+    }
+
+    // ---- vfunc_3: 0x5b ----
+
+    [Test]
+    public void AnItemWithoutAHousingRowIs0x5b()
+    {
+        items[NpcObj] = Data(NpcObj, 5);
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(NpcObj)), 0x5b);
+    }
+
+    [Test]
+    public void AnItemWithoutAPriceLeavesTheStockOpen()
+    {
+        priceXml = "";
+        Reload();
+        IsOpen(CubeBuildValidator.Build(c, Cell, Item(Obj)), CubeBuildValidator.OpenStock);
+        c.Table = null;
+        c.Locks = null;
+        IsOpen(CubeBuildValidator.Build(c, Cell, Item(Obj)), CubeBuildValidator.OpenHousingTable);
+    }
+
+    // ---- vfunc_6: 0x5f ----
+
+    [TestCase(TriggerObj, 0)]
+    [TestCase(DollObj, 0)]
+    [TestCase(BankObj, 0)]
+    [TestCase(BreedObj, 0)]
+    [TestCase(FarmObj, 0)]
+    [TestCase(NpcObj, 9)]
+    public void AFunctionCubeInAMassiveConstructionIs0x5f(int objCode, int maid)
+    {
+        int id = AddFunctionItem(60000000 + objCode, objCode, maid);
+        c.Massive = true;
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(id)), 0x5f);
+        // outside one the admin-only group flag decides (not kept)
+        c.Massive = false;
+        var r = CubeBuildValidator.Build(c, Cell, Item(id));
+        Assert.That(r.Outcome, Is.Not.EqualTo(CubeBuildOutcome.Pass));
+        Assert.That(r.OpenReason, Is.SameAs(CubeBuildValidator.OpenAdminOnly));
+    }
+
+    [Test]
+    public void ANpcCubeWithoutAMaidIsNoFunctionCubeForTheArea()
+    {
+        int id = AddFunctionItem(60000001, NpcObj, maid: 0);
+        c.Massive = true;
+        Assert.That(CubeBuildValidator.Build(c, Cell, Item(id)).Passes, Is.True);
+    }
+
+    // ---- vfunc_4: 6 ----
+
+    [Test]
+    public void AnItemWhoseSpaceLacksTheFieldsIs6()
+    {
+        items[Obj].InstallSpace = 1;
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 6);
+        items[Obj].InstallSpace = 3;
+        c.HasField = false;
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 6);
+    }
+
+    [Test]
+    public void NoServerChannelOutsideAHomeIs6()
+    {
+        c.NoServerChannel = true;
+        Assert.That(CubeBuildValidator.Build(c, Cell, Item(Obj)).Passes, Is.True);
+        c.FieldIsHome = false;
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 6);
+    }
+
+    // ---- vfunc_8: 0x2c ----
+
+    [Test]
+    public void ACellOutsideTheAreaIs0x2c()
+    {
+        // a cube past the area box (added after the box was set) to stand on
+        map.AddMapCube(CubeCell.Key(15, 2, 0), new CubeTraits { Kind = 1, Group = 1 });
+        IsFail(CubeBuildValidator.Build(c, (15, 2, 1), Item(Obj)), 0x2c);
+        IsFail(CubeBuildValidator.Replace(c, (15, 2, 0), Item(Floor)), 0x2c);
+    }
+
+    // ---- vfunc_7: 0x2b ----
+
+    [Test]
+    public void ACellAboveTheBuildHeightIs0x2b()
+    {
+        // an object cube (not ground) 5 under the cell: the support, and its cell one lower is 6 under it
+        Place((3, 3, 1), Obj);
+        IsFail(CubeBuildValidator.Build(c, (3, 3, 6), Item(Obj)), 0x2b);
+        Assert.That(CubeBuildValidator.Build(c, (3, 3, 5), Item(Obj)).Passes, Is.True);
+    }
+
+    [Test]
+    public void TheOutdoorHeightIsOpen()
+    {
+        c.IndoorMask = 1;
+        IsOpen(CubeBuildValidator.Build(c, Cell, Item(Obj)), CubeBuildValidator.OpenHeight);
+    }
+
+    // ---- vfunc_29 / vfunc_31: 0x3d / 0x3f ----
+
+    [Test]
+    public void ACannotStackAttachItemUnderAnAttachableCubeIs0x3dOr0x3f()
+    {
+        items[Building].InstallAttachable = 4;
+        Place((2, 2, 2), Building);
+        items[Obj].InstallCannotStackAttach = 1;
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 0x3d);
+        // the replace: an attachable cube above a floor cell, a floor item that stacks everything (vfunc_13's 0x1f
+        // comes before vfunc_31) and cannot stack-attach
+        map.AddMapCube(CubeCell.Key(4, 4, 1), new CubeTraits { Kind = 1, Group = 1, Attachable = 1 });
+        items[Floor].InstallStackable = 7;
+        Assert.That(CubeBuildValidator.Replace(c, (4, 4, 0), Item(Floor)).Passes, Is.True);
+        items[Floor].InstallCannotStackAttach = 1;
+        IsFail(CubeBuildValidator.Replace(c, (4, 4, 0), Item(Floor)), 0x3f);
+    }
+
+    // ---- vfunc_13 (replace): 0x1d, 0x3a, 0x1e, 0x1f ----
+
+    [Test]
+    public void AReplaceOfAnotherKindIs0x1d()
+    {
+        IsFail(CubeBuildValidator.Replace(c, (2, 2, 0), Item(Obj)), 0x1d);
+    }
+
+    [Test]
+    public void AnUnchangeableCubeOrItemIs0x3a()
+    {
+        items[Floor].InstallUnchangeable = 1;
+        IsFail(CubeBuildValidator.Replace(c, (2, 2, 0), Item(Floor)), 0x3a);
+        items[Floor].InstallUnchangeable = 0;
+        map.AddMapCube(CubeCell.Key(4, 4, 1), new CubeTraits { Kind = 1, Group = 1, Unchangeable = 1 });
+        IsFail(CubeBuildValidator.Replace(c, (4, 4, 1), Item(Floor)), 0x3a);
+    }
+
+    [Test]
+    public void AWallWithAttachedCubesNeedsAWallItemTheyAttachTo()
+    {
+        int wall = CubeCell.Key(5, 5, 1);
+        map.AddMapCube(wall, new CubeTraits { Kind = 2, Group = 1, Wall = 1, Stackable = 7 });
+        items[Obj].InstallAttachable = 1;   // attaches to ground only
+        Place((5, 6, 1), Obj, house: wall);
+        Assert.That(map.HasAttached(wall), Is.True);
+        IsFail(CubeBuildValidator.Replace(c, (5, 5, 1), Item(Building)), 0x1e);
+        items[Building].InstallWall = 1;
+        IsFail(CubeBuildValidator.Replace(c, (5, 5, 1), Item(Building)), 0x1e);
+        // an attached cube that attaches to buildings passes
+        items[Obj].InstallAttachable = 2;
+        Assert.That(map.RemoveCube(CubeCell.Key(5, 6, 1), keep: false), Is.True);
+        Place((5, 6, 1), Obj, house: wall);
+        Assert.That(CubeBuildValidator.Replace(c, (5, 5, 1), Item(Building)).Passes, Is.True);
+    }
+
+    [Test]
+    public void APlayersAttachableCubeIsNotReplaced()
+    {
+        items[Obj].InstallAttachable = 1;
+        Place(Cell, Obj);
+        int other = AddFunctionItem(60000002, 0);
+        IsFail(CubeBuildValidator.Replace(c, Cell, Item(other)), 0x1d);
+    }
+
+    [Test]
+    public void ACubeAboveThatDoesNotStackIs0x1f()
+    {
+        Place(Cell, Obj);
+        // the floor item stacks buildings only; an object stands above the floor cell
+        items[Floor].InstallStackable = 2;
+        IsFail(CubeBuildValidator.Replace(c, (2, 2, 0), Item(Floor)), 0x1f);
+        items[Floor].InstallStackable = 4;
+        Assert.That(CubeBuildValidator.Replace(c, (2, 2, 0), Item(Floor)).Passes, Is.True);
+    }
+
+    // ---- vfunc_9: quotas, plot modes 1 and 3 ----
+
+    [Test]
+    public void TheInstallQuotasAreOpen()
+    {
+        items[Obj].Type = 6;
+        items[Obj].Subtype = 4;
+        IsOpen(CubeBuildValidator.Build(c, Cell, Item(Obj)), CubeBuildValidator.OpenQuota);
+    }
+
+    [Test]
+    public void PlotMode1RefusesNpcsAndNurturingCubes()
+    {
+        map.SetHome(Acct, 10, 5, hasInfo: true, plotMode: 1);
+        int npc = AddFunctionItem(60000003, NpcObj, maid: 3);
+        // the npc's area rule (not kept) ran first, so its code is not certain
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(npc)), 0x5d, certain: false);
+        int nurture = AddFunctionItem(60000004, NurtureObj);
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(nurture)), 0x65);
+    }
+
+    [Test]
+    public void PlotMode3RefusesBlueprintItems()
+    {
+        map.SetHome(Acct, 10, 5, hasInfo: true, plotMode: 3);
+        Assert.That(CubeBuildValidator.Build(c, Cell, Item(Obj)).Passes, Is.True);
+        // doNotInstallBlueprint
+        housingXml = $"<housing id=\"{Obj}\" doNotInstallBlueprint=\"true\"/>";
+        Reload();
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 0x5c);
+        // not sold (ugcHousingBuy 0): the stock is open first, then 0x5c
+        housingXml = $"<housing id=\"{Obj}\"/>";
+        priceXml = $"<key id=\"{Obj}\" ugcHousingBuy=\"0\"/>";
+        Reload();
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 0x5c, certain: false);
+        // no price row: IsHousingBuyable is already false, so 0x5c comes before 0x6b
+        priceXml = "";
+        Reload();
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 0x5c, certain: false);
+        // a trophy
+        housingXml = $"<housing id=\"{Obj}\" trophyID=\"23\"/>";
+        priceXml = $"<key id=\"{Obj}\" ugcHousingBuy=\"1\"/>";
+        Reload();
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 0x6c);
+    }
+
+    [Test]
+    public void PlotMode3RefusesAnotherAccountsLook()
+    {
+        map.SetHome(Acct, 10, 5, hasInfo: true, plotMode: 3);
+        var look = Item(Obj);
+        look.Look = new UgcLook { Uid = 9, Value34 = (int)Other };
+        IsFail(CubeBuildValidator.Build(c, Cell, look), 0x6f);
+        look.Look.Value34 = (int)Acct;
+        Assert.That(CubeBuildValidator.Build(c, Cell, look).Passes, Is.True);
+    }
+
+    // ---- vfunc_25: 0x40 ----
+
+    [Test]
+    public void AnNpcCubeOutdoorsOrOutsideAHomeIs0x40()
+    {
+        int npc = AddFunctionItem(60000005, NpcObj, space: 7);
+        Assert.That(CubeBuildValidator.Build(c, Cell, Item(npc)).Passes, Is.True);
+        c.FieldIsHome = false;
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(npc)), 0x40);
+        c.FieldIsHome = true;
+        c.IndoorMask = 4;
+        Assert.That(CubeBuildValidator.Build(c, Cell, Item(npc)).Passes, Is.True);
+        // outdoors the height is open first
+        c.IndoorMask = 1;
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(npc)), 0x40, certain: false);
+        int installNpc = AddFunctionItem(60000006, InstallNpcObj, space: 7);
+        c.IndoorMask = 2;
+        c.FieldIsHome = false;
+        var r = CubeBuildValidator.Build(c, Cell, Item(installNpc));
+        Assert.That((r.Outcome, r.Code), Is.EqualTo((CubeBuildOutcome.Fail, 0x40)));
+    }
+
+    // ---- vfunc_2: 4 ----
+
+    [Test]
+    public void ALockedItemIs4()
+    {
+        // the housing level feature on and the item's interior level above the owner's grade
+        housingXml = $"<housing id=\"{Obj}\" interiorLevel=\"3\"/>";
+        Reload();
+        c.Locks.IsFeatureEnabled = f => f == CubeLock.HousingLevelFeature;
+        IsFail(CubeBuildValidator.Build(c, Cell, Item(Obj)), 4);
+        c.ConstructionUnlocked = true;
+        Assert.That(CubeBuildValidator.Build(c, Cell, Item(Obj)).Passes, Is.True);
+        c.ConstructionUnlocked = null;
+        IsOpen(CubeBuildValidator.Build(c, Cell, Item(Obj)), CubeBuildValidator.OpenLock);
+    }
+
+    // ---- FUN_1410ae380: the guide's m_nCheck ----
+
+    [Test]
+    public void CheckPicksBuildReplaceOrSame()
+    {
+        // no cube: build
+        Assert.That(CubeBuildValidator.Check(c, Cell, Item(Obj)), Is.EqualTo(1));
+        Assert.That(CubeBuildValidator.Check(c, (2, 2, 8), Item(Obj)), Is.EqualTo(0));
+        // another item: replace (kind 4 over the floor's kind 1)
+        Assert.That(CubeBuildValidator.Check(c, (2, 2, 0), Item(Obj)), Is.EqualTo(0));
+        Assert.That(CubeBuildValidator.Check(c, (2, 2, 0), Item(Floor)), Is.EqualTo(1));
+        // the same item: 0
+        Place(Cell, Obj);
+        Assert.That(CubeBuildValidator.Check(c, Cell, Item(Obj)), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void CheckKeepsItsValueWithoutDataOrWhenOpen()
+    {
+        Assert.That(CubeBuildValidator.Check(c, Cell, Item(Unknown)), Is.Null);
+        c.ConstructionUnlocked = null;
+        Assert.That(CubeBuildValidator.Check(c, Cell, Item(Obj)), Is.Null);
+        c.HasLocalPc = false;
+        Assert.That(CubeBuildValidator.Check(c, Cell, Item(Obj)), Is.Null);
+    }
+
+    [Test]
+    public void CheckInLiftModeIsAlways1AndOtherModes0()
+    {
+        c.CraftMode = 2;
+        Assert.That(CubeBuildValidator.Check(c, (2, 2, 8), Item(Unknown)), Is.EqualTo(1));
+        c.CraftMode = 1;
+        Assert.That(CubeBuildValidator.Check(c, Cell, Item(Obj)), Is.EqualTo(0));
+        c.CraftMode = 3;
+        Assert.That(CubeBuildValidator.Check(c, Cell, Item(Obj)), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ACheckAllocatesNothing()
+    {
+        var obj = Item(Obj);
+        var floor = Item(Floor);
+        Place((4, 4, 1), Obj);
+        for (int i = 0; i < 3; i++)
+        {
+            CubeBuildValidator.Check(c, Cell, obj);
+            CubeBuildValidator.Check(c, (2, 2, 0), floor);
+            CubeBuildValidator.Check(c, (4, 4, 1), obj);
+        }
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            CubeBuildValidator.Check(c, (i % 10, 2, 1), obj);
+            CubeBuildValidator.Check(c, (i % 10, 3, 0), floor);
+            CubeBuildValidator.Check(c, (4, 4, 1), obj);
+        }
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+    }
+}

@@ -25,6 +25,17 @@ public sealed class CubeCellMap : ICubeCells
     readonly Dictionary<int, ((int X, int Y, int Z) Cell, Vector3 Position)> mapCells = new();
     // a placed cube's rotation about z in degrees (Cube fieldD4 and its entity's 0x68c7c29d z)
     readonly Dictionary<int, float> rotations = new();
+    // every f98 cube's fields the build rules read (CubeTraits), and the f2b8 map cube's own, for its rebuild
+    readonly Dictionary<int, CubeTraits> traits = new();
+    readonly Dictionary<int, CubeTraits> mapTraits = new();
+    // fd8: a map cube group (field50) -> the keys of its map cubes (FUN_1410c1330, :4012-4016); never emptied by a removal
+    readonly Dictionary<int, HashSet<int>> groupKeys = new();
+    // fc8: a cube's key -> the cubes attached to it (fieldD8 that key) by side (VectorToDirection of the rotation), :5096-5104
+    readonly Dictionary<int, Dictionary<int, int>> attached = new();
+
+    /// <summary>The item's data (FUN_14053f870); CreateCube's FUN_1408a0480 copies its install fields to the cube. Without it
+    /// a placed cube keeps CubeTraits' zeros past its kind.</summary>
+    public Func<int, Items.ItemData> ItemDataOf;
 
     /// <summary>A cube the layers draw came or went: raised after the map changed, in the client's order.</summary>
     public event Action<CubeChange> Changed;
@@ -63,20 +74,225 @@ public sealed class CubeCellMap : ICubeCells
     public int EntityCount => mapEntities.Count + cubeEntities.Count;
     public IEnumerable<KeyValuePair<(int X, int Y, int Z), Vector3>> Entities => mapEntities.Concat(cubeEntities);
 
-    /// <summary>FUN_1410c1330: a map cube at the key; a key already held refuses it (false).</summary>
-    public bool AddMapCube(int key) => cubes.TryAdd(key, MapCubeItem);
+    /// <summary>FUN_1410c1330: a map cube at the key; a key already held refuses it (false). The cube's traits (field44,
+    /// field50 and FUN_1408a1640's entity reads) are <paramref name="t"/>; its group's key set (fd8) takes the key.</summary>
+    public bool AddMapCube(int key, CubeTraits t = default)
+    {
+        if (!cubes.TryAdd(key, MapCubeItem)) return false;
+        t.Placed = false;
+        traits[key] = t;
+        if (!groupKeys.TryGetValue(t.Group, out var set)) groupKeys[t.Group] = set = new HashSet<int>();
+        set.Add(key);
+        return true;
+    }
 
     /// <summary>A map MS2CubeProp entity at <paramref name="position"/> in its cell (FUN_1408a1430 of the position): the
     /// first cube of a cell is kept, a later one refused (false). A key f98 takes enters f2b8 too (FUN_1410c1330, :4018-4022).</summary>
-    public bool AddMapCube((int X, int Y, int Z) cell, Vector3 position)
+    public bool AddMapCube((int X, int Y, int Z) cell, Vector3 position, CubeTraits t = default)
     {
         if (!mapEntities.TryAdd(cell, position)) return false;
         int key = CubeCell.Key(cell.X, cell.Y, cell.Z);
-        if (AddMapCube(key))
+        if (AddMapCube(key, t))
         {
             entityCells[key] = (cell, true);
             mapCells[key] = (cell, position);
+            mapTraits[key] = traits[key];
         }
+        return true;
+    }
+
+    /// <summary>
+    /// FUN_1410c1330's traits of a map MS2CubeProp entity from its properties (FUN_1410cf160 @0x1410cf160, :4027-4060 and
+    /// FUN_1408a1640 @0x1408a1640, ugcmapdata_1.cpp:300-332): CubeType (0x15014205) through FUN_1408a01e0 (Ground 1,
+    /// Building 2, Object 4, Fluid 0x40, else 0) as field44, CubeSalableGroup (0x85ef19e7) as field50, InstallUnchangeable,
+    /// InstallCannotStackAttach, InstallObjCode and InstallWall as field64 / 74 / B4 / 68, and each kind of the
+    /// comma list InstallStackable through FUN_1408a0190 or-ed into field5c. <paramref name="get"/> reads a property with
+    /// its flat default (null when neither has it).
+    /// </summary>
+    public static CubeTraits MapTraits(Func<string, string> get)
+    {
+        var t = new CubeTraits
+        {
+            Kind = get("CubeType") switch { "Ground" => 1, "Building" => 2, "Object" => 4, "Fluid" => 0x40, _ => 0 },
+            Group = IntOf(get("CubeSalableGroup")),
+            Unchangeable = BoolOf(get("InstallUnchangeable")) ? 1 : 0,
+            CannotStackAttach = BoolOf(get("InstallCannotStackAttach")) ? 1 : 0,
+            ObjCode = IntOf(get("InstallObjCode")),
+            Wall = BoolOf(get("InstallWall")) ? 1 : 0,
+        };
+        // XmlSplit(typeText, types, ","): each token through atoi
+        if (get("InstallStackable") is { } list)
+            foreach (var s in list.Split(','))
+                t.Stackable |= FunctionCubes.ObjCodeOf(IntOf(s));
+        return t;
+    }
+
+    static int IntOf(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return 0;
+        s = s.Trim();
+        int i = 0, sign = 1, v = 0;
+        if (i < s.Length && (s[i] == '-' || s[i] == '+')) { if (s[i] == '-') sign = -1; i++; }
+        for (; i < s.Length && s[i] >= '0' && s[i] <= '9'; i++) v = v * 10 + (s[i] - '0');
+        return sign * v;
+    }
+
+    static bool BoolOf(string s) => s != null && (s.Equals("True", StringComparison.OrdinalIgnoreCase) || s == "1");
+
+    /// <summary>The traits of the cube at the key (GetCubeByKey's fields); false without a cube.</summary>
+    public bool TryTraits(int key, out CubeTraits t) => traits.TryGetValue(key, out t);
+
+    /// <summary>GetCubeAtCell (@0x1410b8a60, :603-606): the traits of the cube at the cell.</summary>
+    public bool TryCubeAtCell((int X, int Y, int Z) cell, out CubeTraits t) => traits.TryGetValue(CubeCell.Key(cell.X, cell.Y, cell.Z), out t);
+
+    /// <summary>The f330 plot mode (FUN_1410c3630 from LoadUgcMap's nF, scenestategame.cpp:2207, :2258 / :2304);
+    /// FUN_1410c3600 (@0x1410c3600, :1537) compares it.</summary>
+    public int PlotMode { get; private set; }
+
+    /// <summary>FUN_1410b82c0 (@0x1410b82c0, :517-527): a cube is attached to the cube at the key (fc8 has a non-empty map there).</summary>
+    public bool HasAttached(int key) => attached.TryGetValue(key, out var m) && m.Count != 0;
+
+    /// <summary>GetColumn (@0x1410b7fe0, :495-501): the keys of the cubes attached to the cube at the key, by side; empty
+    /// without any.</summary>
+    public IReadOnlyDictionary<int, int> AttachedTo(int key) => attached.TryGetValue(key, out var m) ? m : EmptySides;
+    static readonly Dictionary<int, int> EmptySides = new();
+
+    /// <summary>FUN_1410d2da0 (@0x1410d2da0, :2082-2098): a map cube of the group (fd8) lies right under the cell.</summary>
+    public bool GroupCellBelow(int group, (int X, int Y, int Z) cell)
+    {
+        if (!groupKeys.TryGetValue(group, out var set)) return false;
+        foreach (int k in set)
+        {
+            var c = CubeCell.Unpack(k);
+            if (c.X == cell.X && c.Y == cell.Y && c.Z + 1 == cell.Z) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// FUN_1410b8790 (@0x1410b8790, :563-587): the cube a build at <paramref name="cell"/> stands on. Down from the cell for up
+    /// to the height + 1 cells with an owner (20 + 1 without), the first key with a cube that is either in a massive
+    /// construction (<paramref name="massive"/>, FUN_1408a07b0) or has a group (field50) stops the search; the cube at that
+    /// cell, else at the start cell when none stopped it.
+    /// STILL-OPEN: HasCubeAtKey's removal timers (f1f8, FUN_1410d2f40 here) are not kept.
+    /// </summary>
+    public bool TrySupportCube((int X, int Y, int Z) cell, bool massive, out CubeTraits t, out (int X, int Y, int Z) at)
+    {
+        int maxDrop = Owner != 0 ? Height : 20;
+        var hit = cell;
+        var pt = cell;
+        int drop = 0;
+        while (drop++ <= maxDrop)
+        {
+            if (traits.TryGetValue(CubeCell.Key(pt.X, pt.Y, pt.Z), out var c) && (massive || c.Group != 0))
+            {
+                hit = pt;
+                break;
+            }
+            pt.Z--;
+        }
+        at = hit;
+        return TryCubeAtCell(hit, out t);
+    }
+
+    /// <summary>
+    /// FUN_1410b8980 (@0x1410b8980, :589-601): the lowest cube of the run under a cube with a kind: a cube with kind 0 at the
+    /// cell gives none; else down while the next cube has the same group and a kind.
+    /// </summary>
+    public bool TryRunBase((int X, int Y, int Z) cell, out CubeTraits t, out (int X, int Y, int Z) at)
+    {
+        at = cell;
+        if (!TryCubeAtCell(cell, out t)) return false;
+        if (t.Kind == 0) return false;
+        while (true)
+        {
+            var next = (cell.X, cell.Y, cell.Z - 1);
+            if (!TryCubeAtCell(next, out var n) || n.Group != t.Group || n.Kind == 0) { at = cell; return true; }
+            t = n;
+            cell = next;
+        }
+    }
+
+    /// <summary>FUN_1410ba440 (@0x1410ba440, :898-911): a side's angle (west 270, north 180, east 90, south 0; else 0).</summary>
+    public static float DirectionToAngle(int dir) => dir switch { 1 => 270f, 2 => 180f, 3 => 90f, 4 => 0f, _ => 0f };
+
+    /// <summary>
+    /// VectorToDirection (@0x1410ba4a0, :914-930) of a rotation about z: FUN_140a01250's forward, compared for a dot of
+    /// exactly 1 with west (1), north (2), east (3) and south (4); else 0. The forward of z degrees is (sin z, -cos z)
+    /// (DirectionToAngle's inverse), so only a whole multiple of 90 gives a side.
+    /// </summary>
+    public static int VectorToDirection(float degrees)
+    {
+        if (degrees != MathF.Floor(degrees)) return 0;
+        int d = (int)degrees % 360;
+        if (d < 0) d += 360;
+        return d switch { 270 => 1, 180 => 2, 90 => 3, 0 => 4, _ => 0 };
+    }
+
+    /// <summary>
+    /// FUN_1410ba5f0 (@0x1410ba5f0, :4079-4140): the side an attachable build at the cell faces. An attachable cube at the cell
+    /// keeps its rotation's side; else the reference yaw is rounded away from 0 to a multiple of 90 and its side starts a walk
+    /// over { 0, 1, 2, 3, 4, 2, 3, 4 } of up to 4 entries: the first side whose neighbour (west x-1, north y+1, east x+1,
+    /// south y-1) is a wall cube (field68) is the answer; else 0.
+    /// </summary>
+    public int AttachDirection((int X, int Y, int Z) cell, float refYaw)
+    {
+        if (TryCubeAtCell(cell, out var c) && c.Attachable != 0) return VectorToDirection(c.Rotation);
+        float z = refYaw < 0 ? (int)((refYaw - 89f) / 90f) * 90f : (int)((refYaw + 89f) / 90f) * 90f;
+        int start = VectorToDirection(z);
+        int tries = 0;
+        for (int i = start; tries < 4 && i < AttachWalk.Length; i++)
+        {
+            tries++;
+            int dir = AttachWalk[i];
+            var n = dir switch
+            {
+                1 => (cell.X - 1, cell.Y, cell.Z),
+                2 => (cell.X, cell.Y + 1, cell.Z),
+                3 => (cell.X + 1, cell.Y, cell.Z),
+                4 => (cell.X, cell.Y - 1, cell.Z),
+                _ => (int.MinValue, 0, 0),
+            };
+            if (dir != 0 && TryCubeAtCell(n, out var near) && near.Wall != 0) return dir;
+        }
+        return 0;
+    }
+
+    static readonly int[] AttachWalk = { 0, 1, 2, 3, 4, 2, 3, 4 };
+
+    /// <summary>GetOwnerId (@0x1410c8030, :1313-1319): the plot owner of (group, floor) in the cube owner table (f138); 0 without one.</summary>
+    public long OwnerIdOf(int group, int floor) => Plots.FindOwner(group, floor)?.OwnerId ?? 0;
+
+    /// <summary>
+    /// FUN_1410d23f0 (@0x1410d23f0, :2101-2114): the build height of (group, floor): 0 without a row in the cube owner table;
+    /// indoors (f208->IsIndoor) the house height (f2fc); outdoors the f218 group's heightLimit, which ours does not keep
+    /// (null, STILL-OPEN: the UGC map group table).
+    /// </summary>
+    public int? HeightLimit(int group, int floor, bool indoor)
+    {
+        if (Plots.FindOwner(group, floor) == null) return 0;
+        if (indoor) return Height;
+        return null;
+    }
+
+    /// <summary>
+    /// FUN_1410d2590 (@0x1410d2590, :2152-2180): the cell lies within the build height above its support. A height of 0
+    /// passes. Else the support is FUN_1410b8790 of the cell below for a craft mode other than 2, FUN_1410b8980 for mode 2;
+    /// none fails. Its cell, one lower unless it is ground (field44 1), must not lie above the cell, nor the cell more than
+    /// the height above it. Null when the height is open (<see cref="HeightLimit"/>). The caller has checked the local pc
+    /// and its craft (:2160-2163).
+    /// </summary>
+    public bool? HeightOk((int X, int Y, int Z) pt, int group, int floor, bool indoor, int craftMode, bool massive)
+    {
+        var below = (pt.X, pt.Y, pt.Z - 1);
+        if (HeightLimit(group, floor, indoor) is not int height) return null;
+        if (height == 0) return true;
+        bool found = craftMode != 2 ? TrySupportCube(below, massive, out var c, out var at) : TryRunBase(below, out c, out at);
+        if (!found) return false;
+        int z = at.Z;
+        if (c.Kind != 1) z--;
+        if (z > pt.Z) return false;
+        if (z + height < pt.Z) return false;
         return true;
     }
 
@@ -111,10 +327,12 @@ public sealed class CubeCellMap : ICubeCells
     public HomeAreaBounds? Bounds { get; private set; }
 
     /// <summary>OnLoadUgcMap, either mode (scenestategame.cpp:2243-2264 and :2292-2310): the owner, area and height setters
-    /// (FUN_1410c31a0, FUN_1410c3490, FUN_1410c34d0), then, with the house info, FUN_1410c3670.</summary>
-    public void SetHome(long owner, int area, int height, bool hasInfo)
+    /// (FUN_1410c31a0, FUN_1410c3490, FUN_1410c34d0) and the plot mode (FUN_1410c3630, nF), then, with the house info,
+    /// FUN_1410c3670.</summary>
+    public void SetHome(long owner, int area, int height, bool hasInfo, int plotMode = 0)
     {
         Owner = owner;
+        PlotMode = plotMode;
         Area = area;
         Height = height;
         if (hasInfo) ApplyArea();
@@ -209,36 +427,37 @@ public sealed class CubeCellMap : ICubeCells
         if (m == null || m.Error != 0) return false;
         var (x, y, z) = CubeCell.Unpack(m.Cell);
         int key = CubeCell.Key(x, y, z);
-        if (m.Mode == ResponseCubePlace.ModePlace) return Place(key, m.Item, itemExists, m.Rotation);
-        if (m.Mode == ResponseCubePlace.ModeReplace) return Replace(key, m.Item, itemExists, m.Rotation);
+        if (m.Mode == ResponseCubePlace.ModePlace) return Place(key, m.Item, itemExists, m.Rotation, m.Group, m.Floor, m.House);
+        if (m.Mode == ResponseCubePlace.ModeReplace) return Replace(key, m.Item, itemExists, m.Rotation, m.House);
         return false;
     }
 
     /// <summary>
     /// FUN_1410c4850 (@0x1410c4850, :2706-2726), ResponseCube 0xa with error 0: nothing without an item; else, when the
     /// item data table has the item (FUN_1410b77e0 @0x1410b77e0, :1674-1700), CreateCube (:2599-2703), which refuses a key
-    /// f98 already holds and an item without data. True when a cube was added.
+    /// f98 already holds and an item without data. The cube takes the answer's group, floor and house (field50 / 54 / D8).
+    /// True when a cube was added.
     /// </summary>
-    public bool Place(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation = 0)
+    public bool Place(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation = 0, int group = 0, int floor = 0, int house = 0)
     {
         if (item == null) return false;
         if (!itemExists(item.ItemId)) return false;
-        return Create(key, item, itemExists, rotation);
+        return Create(key, item, itemExists, rotation, group, floor, house);
     }
 
     /// <summary>
     /// FUN_1410c4e20 (@0x1410c4e20, :2750-2777), ResponseCube 0xf with error 0: nothing without an item or without a cube
     /// at the cell (GetCubeAtPoint; the client logs "Not Exist ReplaceCube"); else the cube is removed (FUN_1410c1910 with
     /// 1, :5190-5216: f98 erase, with its entity) and, when the item data table has the new item, CreateCube adds it. True when a cube was
-    /// added.
+    /// added. The new cube keeps the old one's group and floor (spCube->field50 / 54, :2768) and takes the answer's house.
     /// </summary>
-    public bool Replace(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation = 0)
+    public bool Replace(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation = 0, int house = 0)
     {
         if (item == null) return false;
-        if (!cubes.ContainsKey(key)) return false;
+        if (!traits.TryGetValue(key, out var old)) return false;
         Remove(key);
         if (!itemExists(item.ItemId)) return false;
-        return Create(key, item, itemExists, rotation);
+        return Create(key, item, itemExists, rotation, old.Group, old.Floor, house);
     }
 
     /// <summary>
@@ -255,18 +474,23 @@ public sealed class CubeCellMap : ICubeCells
     /// <summary>
     /// FUN_1410c4b50 (@0x1410c4b50, cubemapinformationservice_3.cpp:2728-2748): the cube at the key leaves f98 with its entity
     /// (FUN_1410c1910, :5190-5216). With the keep byte that is all; without it FUN_1410c2610 (:1724-1747) rebuilds the map
-    /// cube of an f2b8 key afterwards (FUN_1410be0c0, :4146-4183: the cleared item at the f2b8 cell, <see cref="CubeChangeKind.MapRestored"/>).
+    /// cube of an f2b8 key afterwards (FUN_1410be0c0, :4146-4183: the cleared item at the f2b8 cell, <see cref="CubeChangeKind.MapRestored"/>),
+    /// with the entity's traits and the removed cube's group and floor (FUN_1410c2610, :1729-1737).
     /// True when a cube was at the key.
     /// STILL-OPEN: the housing set and inventory counts a removed cube changes first (FUN_1410bec60, FUN_1410d4cb0 and
     /// FUN_1410d54f0); the rebuilt entity waits in f78 for its entity in the client, ours is back at once.
     /// </summary>
     public bool RemoveCube(int key, bool keep = true)
     {
-        if (!cubes.ContainsKey(key)) return false;
+        if (!traits.TryGetValue(key, out var gone)) return false;
         Remove(key);
         if (!keep && mapCells.TryGetValue(key, out var c) && !cubes.ContainsKey(key))
         {
             cubes[key] = MapCubeItem;
+            var t = mapTraits[key];
+            t.Group = gone.Group;
+            t.Floor = gone.Floor;
+            traits[key] = t;
             mapEntities[c.Cell] = c.Position;
             entityCells[key] = (c.Cell, true);
             Changed?.Invoke(new CubeChange(CubeChangeKind.MapRestored, key, MapCubeItem, 0));
@@ -296,6 +520,7 @@ public sealed class CubeCellMap : ICubeCells
     {
         if (!cubes.TryGetValue(key, out var item)) return false;
         if (!ReferenceEquals(item, MapCubeItem)) rotations[key] = degrees;
+        if (traits.TryGetValue(key, out var t)) { t.Rotation = degrees; traits[key] = t; }
         Changed?.Invoke(new CubeChange(CubeChangeKind.Rotated, key, item, degrees));
         return true;
     }
@@ -317,7 +542,7 @@ public sealed class CubeCellMap : ICubeCells
             var (x, y, z) = CubeCell.Unpack(c.Cell);
             int key = CubeCell.Key(x, y, z);
             if (HasCubeAtKey(key)) Remove(key);
-            if (Place(key, c.Item, itemExists, c.Rotation)) added++;
+            if (Place(key, c.Item, itemExists, c.Rotation, c.Group, c.Floor, c.House)) added++;
         }
         return added;
     }
@@ -326,6 +551,13 @@ public sealed class CubeCellMap : ICubeCells
     void Remove(int key)
     {
         if (!cubes.Remove(key, out var item)) return;
+        // :5203-5212: a cube attached to another leaves that cube's side map
+        if (traits.Remove(key, out var t) && t.House != 0 && attached.TryGetValue(t.House, out var sides))
+        {
+            int side = -1;
+            foreach (var kv in sides) if (kv.Value == key) { side = kv.Key; break; }
+            if (side >= 0) sides.Remove(side);
+        }
         if (item.ItemId != 0 && InstallObjectOf?.Invoke(item.ItemId) is { Object.Cube.Enabled: true } o)
             Functions.Remove(o.Subtype, key);
         if (entityCells.Remove(key, out var e)) (e.Map ? mapEntities : cubeEntities).Remove(e.Cell);
@@ -335,12 +567,33 @@ public sealed class CubeCellMap : ICubeCells
     }
 
     /// <summary>CreateCube's checks (:2604-2617), then the cube with its item (spCube->item->CopyFrom(pInfo)) and its entity
-    /// at ptCell (FUN_1408a15b0, the cell times 150).</summary>
-    bool Create(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation)
+    /// at ptCell (FUN_1408a15b0, the cell times 150). Its traits (:2680-2698): field44 FUN_1408a0190 of the subtype, field50 /
+    /// 54 / D8 / D4 from the arguments, field48 1, then FUN_1408a0480 (ugcmapdata_1.cpp:126-147) copies the item's install
+    /// placeable, unchangeable, stackable, attachable, cannotStackAttach, wall and objCode. A cube with a house enters that
+    /// cube's side map at its rotation's side when the side is free (FUN_1410c06b0, :5096-5104).</summary>
+    bool Create(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation, int group, int floor, int house)
     {
         if (cubes.ContainsKey(key)) return false;
         if (!itemExists(item.ItemId)) return false;
         cubes[key] = item;
+        var t = new CubeTraits { Placed = true, Group = group, Floor = floor, House = house, Rotation = rotation };
+        if (item.ItemId != 0 && ItemDataOf?.Invoke(item.ItemId) is { } d)
+        {
+            t.Kind = FunctionCubes.ObjCodeOf(d.Subtype);
+            t.Placeable = d.InstallPlaceable;
+            t.Unchangeable = d.InstallUnchangeable;
+            t.Stackable = d.InstallStackable;
+            t.Attachable = d.InstallAttachable;
+            t.CannotStackAttach = d.InstallCannotStackAttach;
+            t.Wall = d.InstallWall;
+            t.ObjCode = d.InstallObjCode;
+        }
+        traits[key] = t;
+        if (house != 0)
+        {
+            if (!attached.TryGetValue(house, out var sides)) attached[house] = sides = new Dictionary<int, int>();
+            sides.TryAdd(VectorToDirection(rotation), key);
+        }
         var cell = CubeCell.Unpack(key);
         var at = new Vector3(cell.X * CubeCell.Size, cell.Y * CubeCell.Size, cell.Z * CubeCell.Size);
         cubeEntities[cell] = at;
@@ -370,3 +623,20 @@ public enum CubeChangeKind : byte
 /// <summary>A cube change: the key, the cube's item (the shared cleared item for a map cube) and, for a place or a turn, the
 /// rotation about z in degrees.</summary>
 public readonly record struct CubeChange(CubeChangeKind Kind, int Key, CubeItemInfo Item, float Rotation);
+
+/// <summary>
+/// The Cube fields the build rules read (Cube ctor zeros them all, ugcmapoptions.cpp:399-433): field44 kind (a
+/// FUN_1408a0190 mask: ground 1, building 2, object 4; fluid 0x40 for a map cube), field48 placed by a player, field50 group,
+/// field54 floor, field58 placeable, field5c stackable, field60 attachable, field64 unchangeable, field68 wall, field74
+/// cannotStackAttach, fieldB4 install objCode, fieldD4 rotation about z in degrees, fieldD8 the key of the cube it is attached to.
+/// </summary>
+public struct CubeTraits
+{
+    public int Kind;
+    public bool Placed;
+    public int Group, Floor;
+    public int Placeable, Stackable, Attachable, Unchangeable, Wall, CannotStackAttach;
+    public int ObjCode;
+    public float Rotation;
+    public int House;
+}
