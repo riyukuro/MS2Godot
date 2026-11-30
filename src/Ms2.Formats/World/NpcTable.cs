@@ -295,9 +295,13 @@ public sealed class NpcTable
         var env = n.Element("environment");
         if (env == null) return null;
         // the recorded GMS2 data keeps the npc's basic attributes (friendly, class, hpBar, defenceMaterial, level, portrait ...) in a child
-        // <basic>; the npcdata rows carry them on <environment>. The environment's own attributes win.
-        if (env.Element("basic") is { } basic)
-            foreach (var at in basic.Attributes().ToList()) if (env.Attribute(at.Name) == null) env.SetAttributeValue(at.Name, at.Value);
+        // <basic>; the npcdata rows carry them on <environment>. The environment's own attributes win. The row element may be in a
+        // shared tree (PerFileTable.Rows is read only and read by several tables at once), so the merge goes on a copy.
+        if (env.Element("basic") is { } basic && basic.Attributes().Any(at => env.Attribute(at.Name) == null))
+        {
+            env = new XElement(env);
+            foreach (var at in basic.Attributes()) if (env.Attribute(at.Name) == null) env.SetAttributeValue(at.Name, at.Value);
+        }
         var model = env.Element("model");
         var speed = env.Element("speed");
         var shadow = env.Element("shadow");
