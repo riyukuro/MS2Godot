@@ -52,6 +52,22 @@ public class SequenceEndClockTests
         Assert.That(double.IsNaN(SequenceEndClock.Start(0, 1, 1, false).Next(1)), Is.True, "a clamp's end is thrown once");
     }
 
+    [Test] public void FramesThatMeetAtAPassEndThrowItOnce()
+    {
+        // two frames that meet at the time first + k * period as the double sum gives it, or one bit below: the pass is thrown
+        // in exactly one of them (0.7: 2.0999999999999996 lost it, 3.4999999999999996 threw it twice)
+        var c = SequenceEndClock.Start(0, 0.7, 0.7, true);
+        for (int k = 1; k < 40; k++)
+        {
+            double b = 0.7 + k * 0.7;
+            foreach (double x in new[] { b, Math.BitDecrement(b), Math.BitIncrement(b) })
+            {
+                int n = (c.Thrown(x - Dt, x) ? 1 : 0) + (c.Thrown(x, x + Dt) ? 1 : 0);
+                Assert.That(n, Is.EqualTo(1), $"pass {k}, frames meeting at {x:R}");
+            }
+        }
+    }
+
     [Test] public void TheEndKeyIsTheKeyNamedEnd()
     {
         Assert.That(SequenceEndClock.EndKey(new[] { (0.0, "start"), (0.01, "loopstart"), (1.25, "loopend"), (1.2667, "end") }), Is.EqualTo(1.2667));

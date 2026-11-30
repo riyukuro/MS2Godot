@@ -38,13 +38,15 @@ public struct SequenceEndClock
     const double KeySlack = 1e-4;
 
     /// <summary>Whether the key is thrown in the time step (<paramref name="from"/>, <paramref name="to"/>]: once per pass a loop
-    /// passes in it (a step over several passes throws it for each, which StateStun's handlers take as one), once for a clamp.</summary>
+    /// passes in it (a step over several passes throws it for each, which StateStun's handlers take as one), once for a clamp.
+    /// A loop's passes are counted by the same pass index at both ends, so frames that meet at a pass's end throw it exactly
+    /// once whatever the last bit of the sum.</summary>
     public readonly bool Thrown(double from, double to)
     {
         if (!set || to < first) return false;
-        if (period <= 0) return from < first;
-        double last = first + Math.Floor((to - first) / period) * period;
-        return last > from;
+        if (from < first) return true;
+        if (period <= 0) return false;
+        return Math.Floor((to - first) / period) > Math.Floor((from - first) / period);
     }
 
     /// <summary>The time of the next throw after <paramref name="now"/>; NaN when none is to come.</summary>
