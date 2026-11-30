@@ -32,10 +32,14 @@ public partial class LiveSession
             var m = Motion();
             return $"state 0x{m.State:x}, sequence {m.Sequence ?? "none"}, at {n.Position.X:0} {n.Position.Y:0} {n.Position.Z:0}, yaw {Mathf.RadToDeg(n.Root.Rotation.Y):0}";
         }
-        // the pc in front of the npc along its walk, facing it; the talk key must find it while it still walks
-        bool found = false;
-        for (int t = 0; t < 8 && !found; t++)
+        // the pc beside the npc, facing it; the talk key must find it while it still walks. A talk that ends within its first
+        // second (the pc's place not yet taken by the server, so out of talk range) is tried again from the next spot.
+        bool found = false, held = false;
+        string during = null; byte duringState = 0; Vector3 atDuring = default, at0 = default, at1 = default;
+        string Away() => $"pc {(n.Position - player.GlobalPosition).Length():0} away";
+        for (int t = 0; t < 8 && !held; t++)
         {
+            found = false;
             await until(Walking, 60 * 30);
             double y = n.Root.Rotation.Y + t * Math.PI / 4;
             var side = new Vector3((float)Math.Sin(y), 0, (float)Math.Cos(y));
@@ -47,25 +51,29 @@ public partial class LiveSession
             if (face.LengthSquared() > 1) player.Face(face.Normalized());
             await frames(2);
             found = tfc.Talk.FindTalkable() == n && Walking();
-            GD.Print($"live: talkwalk {id}: spot {t}: talk key finds it {found}, npc {Line()}");
+            GD.Print($"live: talkwalk {id}: spot {t}: talk key finds it {found}, npc {Line()}, {Away()}");
+            if (!found) continue;
+            shot($"talkwalk_{id}_before.png");
+            at0 = n.Position;
+            GD.Print($"live: talkwalk {id}: before the key: {Line()}, {Away()}");
+            tfc.Talk.ActionKey();
+            await until(() => tfc.Talk.Open, 60 * 5);
+            if (!tfc.Talk.Open) { GD.Print($"live: talkwalk {id}: spot {t}: the talk did not open"); continue; }
+            at1 = n.Position;
+            int k = 1;
+            for (; k <= 18 && tfc.Talk.Open; k++)   // 3 s of the talk, a line every 10 frames
+            {
+                await frames(10);
+                GD.Print($"live: talkwalk {id}: talk +{k * 10} frames: {Line()}, {Away()}");
+                if (k == 6) shot($"talkwalk_{id}_during.png");
+                if (k == 12) { var m = Motion(); during = m.Sequence; duringState = m.State; atDuring = n.Position; }
+            }
+            held = k > 18;
+            if (!held) { GD.Print($"live: talkwalk {id}: spot {t}: the talk ended after {(k - 1) * 10} frames ({Away()}), next spot"); await frames(30); }
         }
         check($"{step}: the talk key finds the npc while it walks", found);
-        if (!found) return true;
-        shot($"talkwalk_{id}_before.png");
-        var at0 = n.Position;
-        GD.Print($"live: talkwalk {id}: before the key: {Line()}");
-        tfc.Talk.ActionKey();
-        await until(() => tfc.Talk.Open, 60 * 5);
-        check($"{step}: the talk opened", tfc.Talk.Open);
-        var at1 = n.Position;
-        string during = null; byte duringState = 0; Vector3 atDuring = default;
-        for (int k = 1; k <= 18 && tfc.Talk.Open; k++)   // 3 s of the talk, a line every 10 frames
-        {
-            await frames(10);
-            GD.Print($"live: talkwalk {id}: talk +{k * 10} frames: {Line()}");
-            if (k == 6) shot($"talkwalk_{id}_during.png");
-            if (k == 12) { var m = Motion(); during = m.Sequence; duringState = m.State; atDuring = n.Position; }
-        }
+        check($"{step}: the talk opened and stayed open for 3 s", held);
+        if (!held) return true;
         shot($"talkwalk_{id}_during2.png");
         float moved = new Vector2(n.Position.X - atDuring.X, n.Position.Z - atDuring.Z).Length();
         GD.Print($"live: talkwalk {id}: moved {new Vector2(at1.X - at0.X, at1.Z - at0.Z).Length():0} until the talk opened, {moved:0} in the last second of it");
