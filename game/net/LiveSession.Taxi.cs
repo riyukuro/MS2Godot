@@ -73,8 +73,10 @@ public partial class LiveSession
     /// <summary>
     /// vfunc_59(0x25, new StateTaxiCallData(field)): vfunc_4 starts phase 0x65 for TaxiCallDuration, or
     /// TaxiCallBestDriverDuration from TaxiCallBestDriverLevel; vfunc_3 sends RequestTaxi mode 1 at 0x69 and
-    /// spawns the call / arrive / leave effects (<see cref="SpawnTaxiEffect"/>).
-    /// STILL-OPEN: the turn toward the station (yaw + 180, SetRotationAndTargetYaw) and the state's animation.
+    /// spawns the call / arrive / leave effects (<see cref="SpawnTaxiEffect"/>); the bar, the call animation, the idle and face and
+    /// the voice are <see cref="TaxiCallState"/>'s hooks.
+    /// STILL-OPEN: the turn toward the station (yaw + 180, SetRotationAndTargetYaw); a mounted player's call (RideOffActionTaxi,
+    /// mypc.cpp:3418, the world map's RideOffForTaxi) is not wired, so the dialog closes and no call starts.
     /// </summary>
     public void StartTaxiCall(int field, int level)
     {

@@ -85,4 +85,68 @@ public class TaxiCallCastTests
         s.Begin(true, 5, 3000, false);
         Assert.That(log, Is.Empty);
     }
+
+    // vfunc_5 (@0x1417fd600) runs on every ChangeState away from 0x25: the end of 0x6a (vfunc_3's default, vfunc_59(1)), a move
+    // input in 0x65 (vfunc_8, vfunc_59(2)), a skill's cast and a hit's reaction (vfunc_6) outside 0x69. Each closes the bar once.
+
+    static (TaxiCallState s, List<string> log) LocalCall()
+    {
+        var log = new List<string>();
+        var s = new TaxiCallState { StartCasting = (t, ms) => log.Add("bar"), CancelCasting = () => log.Add("cancel") };
+        s.Begin(true, 5, 1000, true);
+        return (s, log);
+    }
+
+    [Test]
+    public void TheRideEndClosesTheBarOnce()
+    {
+        var (s, log) = LocalCall();
+        for (int i = 0; i < 200 && !s.Finished; i++) s.Tick(0.05);
+        Assert.That(s.Finished, Is.True);
+        s.LeaveState();
+        Assert.That(log, Is.EqualTo(new[] { "bar", "cancel" }));
+    }
+
+    [Test]
+    public void AMoveInTheCallPhaseClosesTheBar()
+    {
+        var (s, log) = LocalCall();
+        Assert.That(s.HoldsMove(true), Is.False);
+        Assert.That(log, Is.EqualTo(new[] { "bar", "cancel" }));
+    }
+
+    [Test]
+    public void ASkillStateCastClosesTheBarAndOneWithoutTheStateDoesNot()
+    {
+        var (s, log) = LocalCall();
+        s.SkillCast(false);
+        Assert.That(log, Is.EqualTo(new[] { "bar" }));
+        s.SkillCast(true);
+        Assert.That(log, Is.EqualTo(new[] { "bar", "cancel" }));
+    }
+
+    [Test]
+    public void AHitClosesTheBarExceptInTheLeavePhase()
+    {
+        var (s, log) = LocalCall();
+        s.Cancel();
+        Assert.That(log, Is.EqualTo(new[] { "bar", "cancel" }));
+
+        var (r, rlog) = LocalCall();
+        while (r.Phase != TaxiCallState.Leave) r.Tick(0.05);
+        r.Cancel();                                              // vfunc_6: nothing in 0x69
+        Assert.That(r.Finished, Is.False);
+        Assert.That(rlog, Is.EqualTo(new[] { "bar" }));
+    }
+
+    [Test]
+    public void AnotherPlayersCallEndsWithoutClosingTheBar()
+    {
+        var log = new List<string>();
+        var s = new TaxiCallState { CancelCasting = () => log.Add("cancel") };
+        s.Begin(true, 5, 1000, false);
+        for (int i = 0; i < 200 && !s.Finished; i++) s.Tick(0.05);
+        Assert.That(s.Finished, Is.True);
+        Assert.That(log, Is.Empty);
+    }
 }
