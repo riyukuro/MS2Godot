@@ -27,10 +27,16 @@ public partial class Player
     /// 0 (State::vfunc_25 returns true, state.cpp:751-756). Then vfunc_4 (@0x1417c4500, stateemotionidle.cpp:384-416):
     /// SendRequestCube with a held item, the data copied, the weapons in the hands with the flag (FUN_141657c80(true)),
     /// and the first name played at speed 1 without a loop.
+    /// Riding, PCBase::vfunc_59 (pcbase.cpp:1107-1110) hands 0x35 to the ridee, which registers StateTriggerEmotion
+    /// (ridee.cpp:373): the one body here enters it as the mount, the names play on the mount's model (m_pOwner is the
+    /// ridee), and the rider keeps StateRide, whose pose for a ridee state other than walk, swim, jump, land and idle is
+    /// rideAniPC (StateRideAnim.For). The request cube and the flag's weapons stay the rider's: FUN_1417b84b0
+    /// (state.cpp:824-833) gives the ridee's MyPC rider.
     /// </summary>
     public void EnterTriggerEmotion(TriggerEmotionData data)
     {
         if (DeadFlag) return;
+        if (RideeRefuses(0x35)) return;
         if (State == MoveState.TriggerEmotion && !data.Force) return;
         Enter(MoveState.TriggerEmotion);
         HeldStateEntered?.Invoke(Ms2.Ui.HeldItemState.TriggerEmotion);
@@ -46,6 +52,7 @@ public partial class Player
     void PlayTriggerEmotion(string name)
     {
         triggerEmotionLeft = -1;
+        if (Mount != null) { PlayMountTriggerEmotion(Mount, name); return; }
         if (string.IsNullOrEmpty(name) || Anims == null || Anim == null) return;
         string key = Anims.Sequence(name, false);
         if (key == null)
@@ -56,6 +63,23 @@ public partial class Player
         }
         PlaySequence(key, 1f, restart: true);
         triggerEmotionLeft = Anim.GetAnimation(key).Length + System.Math.Max(blendHold, 0f);
+    }
+
+    /// <summary>The ridee's PlayAnimation of the name (stateemotionidle.cpp:410-414, 446-457 with m_pOwner the ridee) on the
+    /// mount's kfm, from its start, at speed 1. A kfm without the name plays nothing and never ends: the mount holds the
+    /// state, as the pc does.</summary>
+    void PlayMountTriggerEmotion(Mount m, string name)
+    {
+        if (string.IsNullOrEmpty(name) || m.Anim == null) return;
+        string key = m.SequenceKey(name, false);
+        if (key == null)
+        {
+            if (MissingTriggerEmotions.Add($"{m.KfmEntry}/{name}"))
+                Godot.GD.PushWarning($"trigger emotion: the mount kfm {m.KfmEntry} has no sequence \"{name}\"; the mount stays in the emotion state");
+            return;
+        }
+        m.PlayCast(key, 1f);
+        triggerEmotionLeft = m.Length(key);
     }
 
     /// <summary>The state's frame: no move (vfunc_3 is empty). When the played sequence ends, EndOfSequence (@0x1417c47d0,

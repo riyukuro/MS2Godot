@@ -89,6 +89,59 @@ public class TriggerEmotionTests
         "female/Emotion_Surprise_A (trigger/52000133_qd/main.xml)", "female/Hello_A (trigger/52000132_qd/main.xml)",
     };
 
+    /// <summary>
+    /// The trigger emotion names (0x35) on every mount kfm: riding, PCBase::vfunc_59 (pcbase.cpp:1107-1110) hands 0x35 to
+    /// the ridee, which registers StateTriggerEmotion (ridee.cpp:373) and plays the names on its own model
+    /// (stateemotionidle.cpp:410-414, PCBase::PlayAnimation with m_pOwner the ridee). A kfm without the name plays nothing,
+    /// EndOfSequence never comes and the mount holds the state (Player.PlayMountTriggerEmotion). The name is found as
+    /// Mount.SequenceKey finds it: the kfm's sequence of that name (any case) whose kf is in the kfm's folder. Returns the
+    /// names, the kfms and the "kfm:name" pairs found.
+    /// </summary>
+    static (int Names, int Kfms, List<string> Found) OnMountKfms(PackSet packs)
+    {
+        var names = PcEmotionNames(packs);
+        var kfms = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var found = new List<string>();
+        var ids = packs.List("Xml").Where(e => e.StartsWith("riding/") && e.Count(c => c == '/') == 1 && e.EndsWith(".xml"))
+            .Select(e => int.TryParse(e[7..^4], out var id) ? id : -1).Where(id => id > 0).OrderBy(id => id);
+        foreach (var id in ids)
+        {
+            if (PackXml.Parse(packs.Read("Xml", $"riding/{id:D8}.xml")).Root?.Element("riding")?.Element("basic") == null) continue;
+            var d = Ms2Godot.Movement.RideData.Load(packs, id);
+            if (string.IsNullOrEmpty(d.Kfm)) continue;      // an object mount: no kfm, nothing plays
+            foreach (var g in d.Kfm2 is { Length: > 0 } ? new[] { 0, 1 } : new[] { 1 })
+            {
+                string file = d.KfmFor(g).ToLowerInvariant() + ".kfm";
+                string archive = null, entry = null;
+                foreach (var a in MountArchives)
+                    if (packs.FindByFileName(a, file) is { } e) { archive = a; entry = e; break; }
+                if (entry == null || !kfms.Add(entry)) continue;
+                var kfm = KfmFile.Load(packs.Read(archive, entry));
+                string folder = entry[..entry.LastIndexOf('/')];
+                foreach (var name in names.Keys)
+                    if (kfm.ByName(name) is { } q && packs.Exists(archive, $"{folder}/{Path.GetFileName(q.KfPath.Replace('\\', '/')).ToLowerInvariant()}"))
+                        found.Add($"{entry}:{name}");
+            }
+        }
+        return (names.Count, kfms.Count, found);
+    }
+
+    /// <summary>Mount.ModelArchives: the archives a mount's kfm is found in by name, in the port's order.</summary>
+    static readonly string[] MountArchives = { "Resource/Model/Npc", "Resource/Model/Map", "Resource/Model/Item", "Resource/Model/Effect" };
+
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    [GameData]
+    public void NoMountKfmHasATriggerPcEmotionSoARiddenMountHoldsTheState(string env)
+    {
+        using var packs = new PackSet(DataSets.DirOf(env));
+        var (names, kfms, found) = OnMountKfms(packs);
+        TestContext.WriteLine($"{env}: {names} names x {kfms} mount kfms = {names * kfms} pairs; on a mount: {(found.Count == 0 ? "none" : string.Join(", ", found))}");
+        Assert.That(names, Is.GreaterThan(50));
+        Assert.That(kfms, Is.GreaterThan(100));
+        Assert.That(found, Is.Empty, "a mount kfm with a trigger emotion name plays it on the mount");
+    }
+
     [Test]
     [GameData]
     public void EveryTriggerPcEmotionResolvesOnTheBodiesButTheTwoTheDataLacks()

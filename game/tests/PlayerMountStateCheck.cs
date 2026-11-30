@@ -1,0 +1,141 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Godot;
+using Ms2.Formats.Pack;
+using Ms2.Ui.Guide;
+using Ms2Godot.Movement;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/player_mount_state.tscn) of the states the own pc is given while riding. MyPC in StateRide
+/// hands every vfunc_59 to its ridee (PCBase::vfunc_59, pcbase.cpp:1107-1110), whose ChangeState takes only the ids Ridee
+/// registers (ridee.cpp:365-374, statemanager.cpp:295):
+/// - the hit 0xd, the death 0xc, the revival 0x18, the hold 0x20, the fall damage 0x1f, the dash 0x14 and the emotion 0xb
+///   leave the mount (the one body) in its state, the rider on its riding pose and still mounted;
+/// - the trigger emotion 0x35 enters on the mount: a name the mount's kfm has plays on the mount (stateemotionidle.cpp:410-414
+///   with m_pOwner the ridee) and the rider keeps StateRide's pose for 0x35 (rideAniPC); the list's end goes back to idle;
+/// - a name the mount's kfm lacks plays nothing and the mount holds 0x35.
+/// The mount is the first riding row (in id order) with a kfm that has the JUMP_LAND action. Quits with 0 when all hold.
+/// </summary>
+public partial class PlayerMountStateCheck : Node3D
+{
+    readonly NxController.FaceGrids faceGrids = new();
+    readonly List<string> fails = new();
+    Player pc;
+    MethodInfo step;
+    PackSet packs;
+    ModelBuilder builder;
+    int frames;
+    const float Dt = 1f / 60;
+
+    public override void _Ready()
+    {
+        packs = PackSet.Shared(Settings.DataDir);
+        builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        builder.TextureArchives = builder.TextureArchives.Prepend(ModelBuilder.ModelArchive).ToArray();
+        var sb = new StaticBody3D { Position = new Vector3(0, -50, 0) };
+        sb.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(4000, 100, 4000) } });
+        AddChild(sb);
+        var (visual, anim, md, bodyDir) = Ms2Godot.Look.PlayerLook.Build(builder, packs);
+        pc = Player.Create(visual, anim, faceGrids);
+        pc.Anims = ActionAnims.Load(packs, builder, md, anim, bodyDir);
+        AddChild(pc);
+        pc.SetProcess(false);
+        pc.SetPhysicsProcess(false);
+        pc.ScriptDriven = true;
+        pc.Live = true;
+        pc.BoundsMin = new Vector3(-2000, -2000, -1000);
+        pc.BoundsMax = new Vector3(2000, 2000, 1000);
+        pc.GlobalPosition = new Vector3(0, 5, 0);
+        step = typeof(Player).GetMethod("Step", BindingFlags.Instance | BindingFlags.NonPublic);
+    }
+
+    void Steps(int n)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            step.Invoke(pc, new object[] { (double)Dt });
+            pc.Anim.Advance(Dt);
+            pc.Mount?.Anim?.Advance(Dt);
+        }
+    }
+
+    void Expect(bool ok, string what) { if (!ok) fails.Add(what); }
+
+    public override void _Process(double delta)
+    {
+        if (++frames != 5) return;
+        try { MountedStates(); }
+        catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
+        SetProcess(false);
+        GD.Print($"player mount state: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    Mount FindMount()
+    {
+        var ids = packs.List("Xml").Where(e => e.StartsWith("riding/") && e.Count(c => c == '/') == 1 && e.EndsWith(".xml"))
+            .Select(e => int.TryParse(e[7..^4], out var id) ? id : -1).Where(id => id > 0).OrderBy(id => id);
+        foreach (int rid in ids)
+        {
+            RideData d;
+            try { d = RideData.Load(packs, rid); } catch (System.Exception) { continue; }
+            if (d == null || string.IsNullOrEmpty(d.Kfm) || d.HideRider) continue;
+            Mount m;
+            try { m = Mount.Load(packs, builder, rid); } catch (System.IO.FileNotFoundException) { continue; }
+            if (m.Key("JUMP_LAND", false) != null && m.Key("IDLE", true) != null) return m;
+        }
+        return null;
+    }
+
+    void MountedStates()
+    {
+        var m = FindMount();
+        Expect(m != null, "no riding row with a kfm that has IDLE and JUMP_LAND");
+        if (m == null) return;
+        pc.RideOn(m);
+        Steps(20);
+        string riderIdle = pc.CurrentAnim, mountIdle = m.Current;
+        Expect(pc.State == Player.MoveState.Idle && pc.RideeStateIds.State == 1, $"mounted: state {pc.State}, ridee {pc.RideeStateIds.State:x}");
+
+        void Refused(string what, System.Action give)
+        {
+            give();
+            Steps(3);
+            Expect(pc.Mount == m && pc.State == Player.MoveState.Idle && pc.RideeStateIds.State == 1,
+                $"{what}: the mount took it (state {pc.State}, ridee {pc.RideeStateIds.State:x}, mounted {pc.Mount == m})");
+            Expect(pc.CurrentAnim == riderIdle && m.Current == mountIdle, $"{what}: rider {pc.CurrentAnim} (want {riderIdle}), mount {m.Current} (want {mountIdle})");
+        }
+        Refused("hit 0xd", () => pc.EnterHit(new Ms2.Ui.Skills.StateHitData(), false));
+        Refused("hit 0xd forced", () => pc.EnterHit(new Ms2.Ui.Skills.StateHitData { Duration = 0.5f }, true));
+        Refused("death 0xc", () => pc.EnterDead(false, 1));
+        Refused("revival 0x18", () => pc.EnterRevival());
+        Refused("hold 0x20", () => pc.HoldOn(1, ""));
+        Refused("fall damage 0x1f", () => pc.EnterFallDamage());
+        Refused("dash 0x14", () => pc.StartDash());
+
+        // a trigger emotion with a name the mount's kfm has: it plays on the mount, the rider keeps its riding pose
+        string land = m.Key("JUMP_LAND", false);
+        string riderPose = pc.Anims.Sequence(Ms2.Net.Replay.StateRideAnim.For(0x35, 0, m.Data.Rider, false), true);
+        pc.EnterTriggerEmotion(new TriggerEmotionData(new[] { land }, 0, 0, 0, false));
+        Steps(2);
+        Expect(pc.State == Player.MoveState.TriggerEmotion && pc.RideeStateIds.State == 0x35, $"emotion: state {pc.State}, ridee {pc.RideeStateIds.State:x}");
+        Expect(m.Current == land && m.Anim.CurrentAnimation == land, $"emotion: the mount plays {m.Anim.CurrentAnimation} ({m.Current}), want {land}");
+        Expect(riderPose != null && pc.CurrentAnim == riderPose, $"emotion: the rider plays {pc.CurrentAnim}, want its riding pose {riderPose}");
+        Expect(pc.Anim.CurrentAnimation != land, "emotion: the rider plays the mount's name");
+        Steps((int)(m.Length(land) / Dt) + 30);
+        Expect(pc.State == Player.MoveState.Idle && pc.RideeStateIds.State == 1 && m.Current == mountIdle,
+            $"emotion end: state {pc.State}, ridee {pc.RideeStateIds.State:x}, mount {m.Current} (want {mountIdle})");
+
+        // a name the kfm lacks: nothing plays, the mount holds the state
+        pc.EnterTriggerEmotion(new TriggerEmotionData(new[] { "Emotion_Hello_A" }, 0, 0, 0, false));
+        Steps(240);
+        Expect(pc.State == Player.MoveState.TriggerEmotion && pc.RideeStateIds.State == 0x35, $"no name: state {pc.State}, ridee {pc.RideeStateIds.State:x}");
+        Expect(m.Current == mountIdle && pc.CurrentAnim == riderPose, $"no name: mount {m.Current} (want {mountIdle}), rider {pc.CurrentAnim} (want {riderPose})");
+        Expect(pc.Mount == m, "no name: rode off");
+        GD.Print($"player mount state: riding {m.Data.Id}, 7 refused states kept {mountIdle} / {riderIdle}; emotion {land} on the mount, rider {riderPose}");
+        pc.RideOff();
+    }
+}
