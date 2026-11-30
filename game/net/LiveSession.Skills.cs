@@ -47,13 +47,16 @@ public partial class LiveSession
         return true;
     }
 
+    /// <summary>A target id for the packet log, with what it is here: the own pc, another pc or an npc.</summary>
+    string TargetTag(int id) => id == selfObject ? $"{id}(own)" : remote?.HasUser(id) == true ? $"{id}(pc)" : remote?.HasNpc(id) == true ? $"{id}(npc)" : $"{id}";
+
     /// <summary>The mode 1 sub-mode 0 send of an own attack's targets (StateSkill::FUN_1417ecce0, stateskill.cpp:1370). False offline.</summary>
     public bool SendDamage(Ms2.Net.Packets.SkillDamageRequest req)
     {
         if (game == null) return false;
         Send(req); DamagesSent++;
         if (LogPackets)
-            GD.Print($"live: Skill 1/0 sent, cast {req.CastId} attack {req.Attack} targets [{string.Join(' ', req.Targets.Select(t => t.TargetId))}]");
+            GD.Print($"live: Skill 1/0 sent, cast {req.CastId} attack {req.Attack} targets [{string.Join(' ', req.Targets.Select(t => TargetTag(t.TargetId)))}]");
         return true;
     }
 
@@ -63,7 +66,7 @@ public partial class LiveSession
         if (game == null) return false;
         Send(req); HitsSent++;
         if (LogPackets)
-            GD.Print($"live: Skill 1/1 sent, cast {req.CastId} serial {req.Serial} attack {req.Attack} targets [{string.Join(' ', req.Targets.Select(t => t.Id))}]");
+            GD.Print($"live: Skill 1/1 sent, cast {req.CastId} serial {req.Serial} attack {req.Attack} targets [{string.Join(' ', req.Targets.Select(t => TargetTag(t.Id)))}]");
         return true;
     }
 
