@@ -219,6 +219,38 @@ public class DungeonRewardDialogTests
         Assert.That(RewardFrame(later), Is.EqualTo("_minigame_stage"));
     }
 
+    static void ClassesUnder(AsDisplayObject d, List<string> into)
+    {
+        into.Add(d.Class?.Name ?? "");
+        if (d is AsContainer c) foreach (var ch in c.Children) ClassesUnder(ch, into);
+    }
+
+    /// <summary>
+    /// setRound(round, stages) builds one box per stage under m_clearStage.m_round, and each box's ImageTextField draws its number with
+    /// massive_common_fontimage clips. That class is only in uimassiveevent, which the client has loaded beside the dialog
+    /// (<see cref="DungeonRewardDialogController.Libraries"/>); without it createFont gives null and the boxes stay empty.
+    /// </summary>
+    [Test]
+    public void TheRoundBoxesDrawTheirNumbersWithTheMassiveEventImageFont()
+    {
+        Info0(out var none);
+        var e = Open(Mode(1, w => { w.WriteInt(3); w.WriteInt(5); Info(w, none.a, none.b); }));
+        Assert.That(RewardFrame(e), Is.EqualTo("_minigame_stage"));
+        var info = e.Host.Child("m_rewardInfo", e.Host.Child("m_rewardAni"));
+        var round = e.Host.Child("m_round", e.Host.Child("m_clearStage", info)) as AsContainer;
+        Assert.That(round, Is.Not.Null, "setRound's row");
+        var boxes = round.Children.Where(ch => e.Host.Has(ch, "num")).ToList();
+        Assert.That(boxes.Select(b => ((AsMovieClip)b).currentLabel), Is.EqualTo(new[] { "deselect", "deselect", "select", "disable", "disable" }));
+        foreach (var b in boxes)
+        {
+            var classes = new List<string>();
+            ClassesUnder(b, classes);
+            Assert.That(classes.Count(n => n == "massive_common_fontimage"), Is.EqualTo(1), "one digit clip in each box");
+        }
+        Assert.That(e.Player.RT.Missing.Keys, Has.None.Contains("massive_common_fontimage"));
+        Assert.That(e.Player.RT.Errors, Has.None.Contains("ImageTextField"));
+    }
+
     [Test]
     public void TheMinigameEndShowsTheMinigameFrameWithTheWin()
     {

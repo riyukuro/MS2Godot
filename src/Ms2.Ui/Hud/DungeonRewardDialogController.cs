@@ -39,6 +39,12 @@ public sealed class DungeonRewardDialogController : UiController
 
     public override string Movie => "uidungeonrewarddialog";
     protected override string EntityMethod => "alignment";
+    /// <summary>
+    /// The round boxes (dungeon_reward_numLeft, numCenter, numRight) draw their digits with the image font massive_common_fontimage,
+    /// which only uimassiveevent defines; uidungeonrewarddialog does not import it. The client finds it by name because the massive
+    /// event pane (0x4e4c, loaded with the game scene, uiservice.cpp:813) is in the same root movie.
+    /// </summary>
+    public override IEnumerable<string> Libraries => new[] { "uimassiveevent" };
     /// <summary>GetTypeName (@0x140e21000, :303).</summary>
     public override string TypeName => "DungeonRewardDialog";
 
