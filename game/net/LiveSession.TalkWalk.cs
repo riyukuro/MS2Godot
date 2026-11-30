@@ -79,6 +79,15 @@ public partial class LiveSession
         GD.Print($"live: talkwalk {id}: moved {new Vector2(at1.X - at0.X, at1.Z - at0.Z).Length():0} until the talk opened, {moved:0} in the last second of it");
         check($"{step}: during the talk the npc is in the talk state (0x{duringState:x}) on its talk or idle sequence ({during}) and stands (moved {moved:0})",
             duringState == Ms2.Net.Replay.NpcTalkFacing.TalkState && during != null && !during.StartsWith("Walk", StringComparison.OrdinalIgnoreCase) && moved < 5);
+        // a real walk away: the pc 600 units off ends the open talk by the range rule (NpcTalkRange.InRange)
+        if (tfc.Talk.Open)
+        {
+            var off = player.GlobalPosition - n.Position; off.Y = 0;
+            player.GlobalPosition += (off.LengthSquared() > 1 ? off.Normalized() : Vector3.Right) * 600;
+            player.Velocity = Vector3.Zero;
+            await until(() => !tfc.Talk.Open, 60);
+            check($"{step}: a pc that walks away ends the talk", !tfc.Talk.Open);
+        }
         if (tfc.Talk.Open) tfc.Talk.End();
         bool left = false; string afterSeq = null;
         for (int k = 1; k <= 48; k++)   // 8 s after the end
