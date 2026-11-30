@@ -2196,7 +2196,7 @@ public partial class LiveSession
                 Check($"the own pc leaves server state 0x{st:x} as the client ({row?.Cause})", ok);
                 if (st == 0x12)   // StateStun::vfunc_4's face (statestun.cpp:112)
                     Check($"server state 0x12 plays the Stun face ({live.OwnStateFaces - faces0} play(s), last {live.LastOwnStateFace}, played {live.LastOwnStateFacePlayed}, face now {live.OwnPlayer.FaceEmotion?.Current ?? "none"})",
-                        live.OwnStateFaces == faces0 + 1 && live.LastOwnStateFace == Ms2.Ui.OwnStun.Face && (live.LastOwnStateFacePlayed || face0 == Ms2.Ui.OwnStun.Face));
+                        live.OwnStateFaces == faces0 + 1 && live.LastOwnStateFace == Ms2.Net.Replay.StunState.Face && (live.LastOwnStateFacePlayed || face0 == Ms2.Net.Replay.StunState.Face));
                 if (st == 0x1c)   // StateSwimDash's dash effect at the pc after its fallback, each entry stopping the last (stateswimdash.cpp:92-108, 221-233)
                 {
                     int entries = live.ServerStatesEntered - before, started = live.SwimDashEffects - dash0, stopped = live.SwimDashEffectsStopped - dashStops0;
@@ -2378,7 +2378,7 @@ public partial class LiveSession
                     entered && held && shift.Length() < 0.05f && live.Me.State != 0x12 && asked.Count >= 2
                     && asked.All(n => shown.Contains(n.ToLowerInvariant())) && asked[^1].StartsWith("Stnd_Up_", StringComparison.Ordinal));
                 Check($"the stun buff's StateStun plays the Stun face once ({live.OwnStateFaces - faces0} play(s), last {live.LastOwnStateFace}, played {live.LastOwnStateFacePlayed})",
-                    live.OwnStateFaces == faces0 + 1 && live.LastOwnStateFace == Ms2.Ui.OwnStun.Face);
+                    live.OwnStateFaces == faces0 + 1 && live.LastOwnStateFace == Ms2.Net.Replay.StunState.Face);
                 await frames(30);
                 continue;
             }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Ms2.Net.Replay;
 
 namespace Ms2.Ui;
 
@@ -95,7 +96,7 @@ public sealed record StateEnterRow(string Class, int Id, StateEnterPlay Play, st
 /// state for, and what the state plays on the body meanwhile. The pc's classes are the ones PC's constructor registers
 /// (pc.cpp:668-721). Each frame the client's own exit is run: at once, on the input step, on a timer or at the end of the
 /// played sequence; the states whose input step reads no move key hold the body while they run. StateStun is the
-/// <see cref="OwnStun"/> kept across entries, which the stun buff also enters (<see cref="EnterBuffStun"/>).
+/// <see cref="StunState"/> kept across entries, which the stun buff also enters (<see cref="EnterBuffStun"/>).
 /// StateSummon, StateRecall, StateTreeWatering and StateAutoInteraction start the casting bar (<see cref="TakeCast"/>), and
 /// its finish leaves them (<see cref="CastFinished"/>); a hit leaves the first three (<see cref="Hit"/>).
 /// StateTalk chooses TALK_UP or IDLE (<see cref="TalkUp"/>), after TALK_UP the talk or listen idle (<see cref="TalkPhase"/>),
@@ -362,7 +363,7 @@ public sealed class OwnStateExit
     public int RecallCastingTimeMs = 5000;
 
     /// <summary>StateStun, kept across entries (its sub and kind).</summary>
-    public readonly OwnStun Stun = new();
+    public readonly StunState Stun = new();
     /// <summary>A body sequence's length in seconds by name; null when the body has none (it plays nothing and never ends,
     /// as PCBase::PlayAnimation of a missing name).</summary>
     public Func<string, double?> SequenceLength;
@@ -435,9 +436,9 @@ public sealed class OwnStateExit
                 break;
             case StateExitCause.SequenceEnd when id == 0x12:
                 Stun.Enter(null, null);
-                Face = OwnStun.Face;
+                Face = StunState.Face;
                 TakeStunPlay();
-                Sequence = Stun.Sub == OwnStun.SubStandUp ? Stun.Played : Stun.Set?[2 + (Stun.Kind == 6 ? 5 : 0)];
+                Sequence = Stun.Sub == StunState.SubStandUp ? Stun.Played : Stun.Set?[2 + (Stun.Kind == 6 ? 5 : 0)];
                 Left = Sequence != null ? SequenceLength?.Invoke(Sequence) ?? -1 : -1;
                 break;
             case StateExitCause.SequenceEnd:
@@ -498,7 +499,7 @@ public sealed class OwnStateExit
         Clear();
         Stun.SetSub(sub);
         Stun.Enter(stun, stunAnimation);
-        Face = OwnStun.Face;
+        Face = StunState.Face;
         TakeStunPlay();
         State = 0x12; Cause = StateExitCause.SequenceEnd;
         return true;

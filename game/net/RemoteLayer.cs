@@ -502,6 +502,7 @@ public sealed partial class RemoteLayer : Node3D
         {
             TargetBar = TargetBar,
             BuffHidden = id => npcBuffs.TryGetValue(id, out var b) && b.IsHidden,
+            BuffStunned = id => npcBuffs.TryGetValue(id, out var b) && b.IsStunned,
             SpawnAnimation = id => field.SpawnPoints?.Find(id),
             QuestMasks = () => LiveSession.Instance?.NpcQuestMasks,
             CameraEye = () => IsInsideTree() && GetViewport().GetCamera3D() is { } cam ? cam.GlobalPosition : null,
@@ -957,6 +958,7 @@ public sealed partial class RemoteLayer : Node3D
         r.Damage = new Ui.DamageTarget(root, () => World.DummyAnchor.Point(dummies, "Eff_Damage", model, md.RootName) ?? root.GlobalPosition, true);
         pc.States.DeadEntered = () => EnterDead(r);
         pc.States.Stunned = () => r.Buffs?.IsStunned ?? false;   // IsStunned at StateSkill::vfunc_5 (stateskill.cpp:517)
+        pc.States.StunPaused = pc.SetStunPaused;                   // StateStun sub 0x41's FUN_14123d7a0("stun", 1 / 0)
         // StateEmotion / StateEmotionIdle: the emotion skill's row, the face item's group (PC::vfunc_69), the tag offset
         pc.States.Emotion = pc;
         pc.EmotionRowOf = EmotionRow;

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Ms2.Net.Packets;
+using Ms2.Net.Replay;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -161,7 +162,7 @@ public class OwnStateEnterTests
     {
         var rows = new List<string>();
         foreach (int stun in new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 99 })
-            rows.Add($"{stun}: pc {OwnStun.BuffSub(stun, true, false):x} list {OwnStun.BuffSub(stun, true, true):x} npc {OwnStun.BuffSub(stun, false, false):x}");
+            rows.Add($"{stun}: pc {StunState.BuffSub(stun, true, false):x} list {StunState.BuffSub(stun, true, true):x} npc {StunState.BuffSub(stun, false, false):x}");
         Assert.That(rows, Is.EqualTo(new[]
         {
             "0: pc 40 list 40 npc 40", "1: pc 40 list 40 npc 40", "2: pc 3d list 3e npc 40", "3: pc 41 list 41 npc 41",
@@ -188,7 +189,7 @@ public class OwnStateEnterTests
 
     static List<string> BuffEnter(MyCharacter me, OwnStateExit exit, int stun, bool fromList, string anim = "")
     {
-        int sub = OwnStun.BuffSub(stun, true, fromList);
+        int sub = StunState.BuffSub(stun, true, fromList);
         Assert.That(exit.EnterBuffStun(stun, sub, anim), Is.True);
         Assert.That(me.EnterOwnState(0x12), Is.True);
         return new List<string> { exit.Played };
@@ -198,7 +199,7 @@ public class OwnStateEnterTests
     {
         var (me, exit) = Pc();
         var seen = BuffEnter(me, exit, 2, false);
-        var buff = (2, OwnStun.BuffSub(2, true, false), "");
+        var buff = (2, StunState.BuffSub(2, true, false), "");
         Frames(me, exit, Len * 3 + 0.05, buff, seen);
         Assert.That((me.State, exit.HoldsBody), Is.EqualTo((0x12, true)));
         Frames(me, exit, Len + 0.03, null, seen);
@@ -210,12 +211,12 @@ public class OwnStateEnterTests
     {
         var (me, exit) = Pc(rand: 0);
         var seen = BuffEnter(me, exit, 2, true);
-        Frames(me, exit, 0.1, (2, OwnStun.SubLie, ""), seen);
+        Frames(me, exit, 0.1, (2, StunState.SubLie, ""), seen);
         Assert.That(seen, Is.EqualTo(new[] { "Down_Idle_B" }));
 
         var (me6, exit6) = Pc();
         seen = BuffEnter(me6, exit6, 6, false);
-        Frames(me6, exit6, Len + 0.05, (6, OwnStun.SubDown, ""), seen);
+        Frames(me6, exit6, Len + 0.05, (6, StunState.SubDown, ""), seen);
         Frames(me6, exit6, Len + 0.03, null, seen);
         Assert.That(seen, Is.EqualTo(new[] { "Down_C", "Down_Idle_C", "Stnd_Up_C" }));
         Assert.That((me6.State, exit6.Stun.Kind), Is.EqualTo((0, 6)));
@@ -225,9 +226,9 @@ public class OwnStateEnterTests
     {
         var (me, exit) = Pc();
         BuffEnter(me, exit, 6, false);
-        Frames(me, exit, 0.05, (6, OwnStun.SubDown, ""));
+        Frames(me, exit, 0.05, (6, StunState.SubDown, ""));
         var seen = Frames(me, exit, Len + 0.05, null);
-        Assert.That((me.State, exit.Stun.Sub, exit.Stun.Kind), Is.EqualTo((0, OwnStun.SubStandUp, 6)));
+        Assert.That((me.State, exit.Stun.Sub, exit.Stun.Kind), Is.EqualTo((0, StunState.SubStandUp, 6)));
         // the server's stun, no data: sub 0x3f and kind 6 are kept, so the enter plays Stnd_Up_C and its end leaves
         seen.Clear();
         me.ApplyUserState(Self, 0x12);
@@ -242,7 +243,7 @@ public class OwnStateEnterTests
         // 1, the plain set: Stun_A; the first frame without the buff leaves
         var (me, exit) = Pc();
         Assert.That(BuffEnter(me, exit, 1, false), Is.EqualTo(new[] { "Stun_A" }));
-        Frames(me, exit, 2, (1, OwnStun.SubPlain, ""));
+        Frames(me, exit, 2, (1, StunState.SubPlain, ""));
         Assert.That(me.State, Is.EqualTo(0x12));
         Frames(me, exit, 0.01, null);
         Assert.That(me.State, Is.EqualTo(0));
@@ -250,14 +251,14 @@ public class OwnStateEnterTests
         // 4, the snare: its end leaves even under the buff, which enters again the next frame
         (me, exit) = Pc();
         BuffEnter(me, exit, 4, false);
-        var seen = Frames(me, exit, Len + 0.05, (4, OwnStun.SubSnare, ""));
+        var seen = Frames(me, exit, Len + 0.05, (4, StunState.SubSnare, ""));
         Assert.That((seen.First(), me.State), Is.EqualTo(("Snare_A", 0x12)));
         Assert.That(exit.Stun.Plays, Is.EqualTo(2));
 
         // 3, the pause: the body paused while the buff holds, playing on after it
         (me, exit) = Pc();
         BuffEnter(me, exit, 3, false);
-        Frames(me, exit, 1, (3, OwnStun.SubPause, ""));
+        Frames(me, exit, 1, (3, StunState.SubPause, ""));
         Assert.That((exit.Paused, exit.Played), Is.EqualTo((true, (string)null)));
         Frames(me, exit, 0.01, null);
         Assert.That((exit.Paused, me.State), Is.EqualTo((false, 0)));
@@ -266,7 +267,7 @@ public class OwnStateEnterTests
         (me, exit) = Pc();
         Assert.That(BuffEnter(me, exit, 99, false, "Custom_Stun"), Is.EqualTo(new[] { "Custom_Stun" }));
         Assert.That(exit.PlayedLoops, Is.False);
-        Frames(me, exit, Len + 0.05, (99, OwnStun.SubOwnAnimation, "Custom_Stun"));
+        Frames(me, exit, Len + 0.05, (99, StunState.SubOwnAnimation, "Custom_Stun"));
         Assert.That((exit.Played, exit.PlayedLoops, me.State), Is.EqualTo(("Custom_Stun", true, 0x12)));
     }
 }

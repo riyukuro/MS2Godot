@@ -4,12 +4,13 @@ using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
+using Ms2.Net.Replay;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
 /// <summary>StateTalk's TALK_UP choice, StateStun's face, StateSwimDash's dash effect name and the stun buff's checks
-/// (<see cref="OwnStateExit"/>, <see cref="OwnStun"/>, <see cref="SwimGems"/>).</summary>
+/// (<see cref="OwnStateExit"/>, <see cref="StunState"/>, <see cref="SwimGems"/>).</summary>
 [DataFixture]
 public class OwnStateStillTests
 {
@@ -138,17 +139,17 @@ public class OwnStateStillTests
         // statestun.cpp:112: FUN_14166ef10("Stun", 1, 0, false) at the end of StateStun::vfunc_4
         var (me, exit) = Pc();
         me.ApplyUserState(Self, 0x12);
-        Assert.That(exit.TakeFace(), Is.EqualTo(OwnStun.Face));
+        Assert.That(exit.TakeFace(), Is.EqualTo(StunState.Face));
         Assert.That(exit.TakeFace(), Is.Null);
         me.ApplyUserState(Self, 0x12);   // kept: no vfunc_4
         Assert.That(exit.TakeFace(), Is.Null);
         // the buff's entry of the running StateStun only takes the sub (State::vfunc_25 -> vfunc_2)
-        Assert.That(exit.EnterBuffStun(1, OwnStun.BuffSub(1, true, false), ""), Is.False);
+        Assert.That(exit.EnterBuffStun(1, StunState.BuffSub(1, true, false), ""), Is.False);
         Assert.That(exit.TakeFace(), Is.Null);
         // a fresh entry by the buff runs vfunc_4
         var (me2, exit2) = Pc();
-        Assert.That(exit2.EnterBuffStun(1, OwnStun.BuffSub(1, true, false), ""), Is.True);
-        Assert.That(exit2.TakeFace(), Is.EqualTo(OwnStun.Face));
+        Assert.That(exit2.EnterBuffStun(1, StunState.BuffSub(1, true, false), ""), Is.True);
+        Assert.That(exit2.TakeFace(), Is.EqualTo(StunState.Face));
         // other states play no face
         foreach (var row in OwnStateExit.Classes.Where(r => r.Id is > 2 and not 0x12 && r.Cause != StateExitCause.NotOwn))
         {
@@ -167,12 +168,12 @@ public class OwnStateStillTests
         var ids = packs.List("Xml").Where(e => e.StartsWith("emotion/item/103", StringComparison.OrdinalIgnoreCase) && e.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
             .Select(e => uint.Parse(e[13..^4])).ToList();
         var groups = ids.Select(id => (id, g: table.Group(id))).Where(x => x.g != null).ToList();
-        var without = groups.Where(x => x.g.Find(OwnStun.Face) == null).Select(x => x.id).ToList();
+        var without = groups.Where(x => x.g.Find(StunState.Face) == null).Select(x => x.id).ToList();
         TestContext.Out.WriteLine($"{DataSets.Var}: {groups.Count} face groups, without Stun {without.Count} {string.Join(",", without.Take(10))}");
         Assert.That(groups.Count, Is.GreaterThan(150), "KMS 191, GMS2 189");
         Assert.That(without, Is.Empty);
-        Assert.That(table.Group(10300001)?.Find(OwnStun.Face), Is.Not.Null, "the male base face");
-        Assert.That(table.Group(10300003)?.Find(OwnStun.Face), Is.Not.Null, "the female base face");
+        Assert.That(table.Group(10300001)?.Find(StunState.Face), Is.Not.Null, "the male base face");
+        Assert.That(table.Group(10300003)?.Find(StunState.Face), Is.Not.Null, "the female base face");
     }
 
     [Test] public void SwimDashEntersSwimThenStartsItsEffectEachEntry()
@@ -211,18 +212,18 @@ public class OwnStateStillTests
     [Test] public void TheStunBuffWaitsForHealthGrabTargetAndARidingHolder()
     {
         // additionalcli_2.cpp:786-797
-        Assert.That(OwnStun.BuffMayEnter(500, 1, false), Is.True);
-        Assert.That(OwnStun.BuffMayEnter(0, 1, false), Is.False, "no health");
-        Assert.That(OwnStun.BuffMayEnter(500, OwnStun.StateGrabTarget, false), Is.False, "StateGrabTarget::vfunc_17");
-        Assert.That(OwnStun.BuffMayEnter(500, OwnStun.StateHold, true), Is.False, "held by a riding pc");
+        Assert.That(StunState.BuffMayEnter(500, 1, false), Is.True);
+        Assert.That(StunState.BuffMayEnter(0, 1, false), Is.False, "no health");
+        Assert.That(StunState.BuffMayEnter(500, StunState.StateGrabTarget, false), Is.False, "StateGrabTarget::vfunc_17");
+        Assert.That(StunState.BuffMayEnter(500, StunState.StateHold, true), Is.False, "held by a riding pc");
         // every other own state's vfunc_17 is State's (1)
-        foreach (var row in OwnStateExit.Classes.Where(r => r.Id > 0 && r.Id != OwnStun.StateGrabTarget))
-            Assert.That(OwnStun.BuffMayEnter(500, row.Id, false), Is.True, row.Class);
+        foreach (var row in OwnStateExit.Classes.Where(r => r.Id > 0 && r.Id != StunState.StateGrabTarget))
+            Assert.That(StunState.BuffMayEnter(500, row.Id, false), Is.True, row.Class);
         // pc.cpp:2967-2988: StateHold, a PC holder, riding, event buff 2; any one missing lets the stun in
         for (int m = 0; m < 16; m++)
         {
             bool hold = (m & 1) != 0, pc = (m & 2) != 0, rides = (m & 4) != 0, buff = (m & 8) != 0;
-            Assert.That(OwnStun.HeldByRidingPc(hold ? OwnStun.StateHold : 1, pc, rides, buff), Is.EqualTo(m == 15), $"{hold} {pc} {rides} {buff}");
+            Assert.That(StunState.HeldByRidingPc(hold ? StunState.StateHold : 1, pc, rides, buff), Is.EqualTo(m == 15), $"{hold} {pc} {rides} {buff}");
         }
     }
 

@@ -1,6 +1,7 @@
 using Godot;
 using Ms2.Formats.Pack;
 using Ms2.Net.Packets;
+using Ms2.Net.Replay;
 using Ms2.Ui;
 
 namespace Ms2Godot.Net;
@@ -148,20 +149,20 @@ public partial class LiveSession
     /// <summary>
     /// AdditionalCliList::FUN_1409713b0's checks (additionalcli_2.cpp:786-797) for the own pc: current health (Health of
     /// the Stat packet), the current state's vfunc_17 (0 in StateGrabTarget only) and PC::FUN_141660120's hold by a riding
-    /// PC with event buff 2 (<see cref="OwnStun.HeldByRidingPc"/>).
+    /// PC with event buff 2 (<see cref="StunState.HeldByRidingPc"/>).
     /// </summary>
     bool OwnStunMayEnter()
     {
         long hp = Me.Stats2[PlayerStat.Health];
         int state = ((IHoldPcWorld)this).HoldPcState;
         bool held = false;
-        if (state == OwnStun.StateHold && remote != null)
+        if (state == StunState.StateHold && remote != null)
         {
             var h = remote.HolderOf(player.HoldTargetId, 2);
-            held = OwnStun.HeldByRidingPc(state, h.IsPc, h.Rides, h.EventBuff);
+            held = StunState.HeldByRidingPc(state, h.IsPc, h.Rides, h.EventBuff);
         }
-        if (OwnStun.BuffMayEnter(hp, state, held)) { LastBuffStunRefusal = null; return true; }
-        string why = hp == 0 ? "no health" : state == OwnStun.StateGrabTarget ? "StateGrabTarget" : "held by a riding pc";
+        if (StunState.BuffMayEnter(hp, state, held)) { LastBuffStunRefusal = null; return true; }
+        string why = hp == 0 ? "no health" : state == StunState.StateGrabTarget ? "StateGrabTarget" : "held by a riding pc";
         if (why != LastBuffStunRefusal && LiveCheck) GD.Print($"live: stun buff refused: {why}");
         BuffStunsRefused++;
         LastBuffStunRefusal = why;

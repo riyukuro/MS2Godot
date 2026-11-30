@@ -114,13 +114,13 @@ public partial class RemoteLayer
     /// per frame after their state frames (PCBase::vfunc_53, pcbase.cpp:3727-3743; the own one runs in the HUD and
     /// LiveSession with its list): UpdateEffects, then the stun steps (<see cref="AdditionalBuffList.UpdateStun"/>): a changed
     /// list sums again, and FUN_1409713b0 keeps the stun of a living owner whose state is not StateGrabTarget (and, for a
-    /// PC, that no riding PC with event buff 2 holds, <see cref="Ms2.Ui.OwnStun.BuffMayEnter"/>). The kept stun is what
+    /// PC, that no riding PC with event buff 2 holds, <see cref="Ms2.Net.Replay.StunState.BuffMayEnter"/>). The kept stun is what
     /// their skill state's exit and their magics read (IsStunned: <see cref="RemotePcStates.Stunned"/>,
-    /// <see cref="EndNpcSkill"/>, <see cref="TickRemoteMagics"/>).
-    /// STILL-OPEN: FUN_1409713b0's own entry of StateStun (vfunc_59(0x12, StateStunData, sub), :831) on another player or an
-    /// npc and that state's sequences are not ported, so the npc sync block's two stun tests (CNpc @0x1410918e0,
-    /// unit_14108e1e0_npcactorandvibrate.cpp:953 and :1025) are not followed either (<see cref="NpcLayer.Move"/>); the own pc
-    /// as another player's holder is not looked up (<see cref="HolderOf"/> finds other players only).
+    /// <see cref="EndNpcSkill"/>, <see cref="TickRemoteMagics"/>), and its entry enters StateStun (vfunc_59(0x12,
+    /// StateStunData(stun), sub), :831): another player's through <see cref="RemotePcStates.BuffStun"/>, an npc's through
+    /// <see cref="NpcLayer.BuffStun"/>, whose sync blocks then neither play their sequence nor change its state
+    /// (<see cref="NpcLayer.Move"/>, CNpc @0x1410918e0 :953 and :1025).
+    /// STILL-OPEN: the own pc as another player's holder is not looked up (<see cref="HolderOf"/> finds other players only).
     /// </summary>
     void TickBuffEffects()
     {
@@ -128,13 +128,15 @@ public partial class RemoteLayer
         {
             if (a.Buffs == null) continue;
             a.Buffs.UpdateEffects();
-            a.Buffs.UpdateStun(RemoteStunMayEnter(a), true);
+            if (a.Buffs.UpdateStun(RemoteStunMayEnter(a), true) is { } s && a.Pc?.States is { } st
+                && st.BuffStun(s.Stun, s.Sub, s.Animation, a.HpCur, a.HpMax) && LiveSession.LiveCheck)
+                GD.Print($"remote stun: {a.Name} enters StateStun, stun {s.Stun}, sub 0x{s.Sub:x}, plays {st.Stun.Played ?? "nothing"}");
         }
         if (npcBuffs.Count == 0) return;
         foreach (var (id, l) in npcBuffs)
         {
             l.UpdateEffects();
-            l.UpdateStun(npcs.BuffStunMayEnter(id), false);
+            if (l.UpdateStun(npcs.BuffStunMayEnter(id), false) is { } s) npcs.BuffStun(id, s.Stun, s.Sub, s.Animation);
         }
     }
 
@@ -145,12 +147,12 @@ public partial class RemoteLayer
         var st = a.Pc?.States;
         if (st == null) return false;
         bool held = false;
-        if (st.Cur == Ms2.Ui.OwnStun.StateHold)
+        if (st.Cur == Ms2.Net.Replay.StunState.StateHold)
         {
             var h = HolderOf(st.HoldTargetId, 2);
-            held = Ms2.Ui.OwnStun.HeldByRidingPc(st.Cur, h.IsPc, h.Rides, h.EventBuff);
+            held = Ms2.Net.Replay.StunState.HeldByRidingPc(st.Cur, h.IsPc, h.Rides, h.EventBuff);
         }
-        return Ms2.Ui.OwnStun.BuffMayEnter(a.HpCur, st.Cur, held);
+        return Ms2.Net.Replay.StunState.BuffMayEnter(a.HpCur, st.Cur, held);
     }
 
     /// <summary>

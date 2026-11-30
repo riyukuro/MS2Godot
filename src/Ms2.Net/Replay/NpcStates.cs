@@ -13,4 +13,21 @@ public static class NpcStates
     /// (statemanager.cpp:295), so the npc stays in its state (an emotion state 0xb, which PCs have, is one).
     /// </summary>
     public static bool BlockEnters(byte state) => state != 0x12 && Registered(state);
+
+    /// <summary>
+    /// <see cref="BlockEnters"/> with the npc's buffs' stun (AdditionalCliList::FUN_1409709b0, m_motion.m_nStun, which
+    /// FUN_1409713b0 latches): ApplySyncBlock returns before the change for 0x12 or a stunned npc (:1025-1026), but that test
+    /// comes after the spawn (0x11, :975-984), talk (0x16, :985-1006), summon portal (0x38, :1007-1013) and hit (0xd,
+    /// :1014-1023) branches, so a stunned npc still takes those four (StateStun is left for them; the buff's entry of the
+    /// next frame brings it back, additionalcli_2.cpp:831).
+    /// </summary>
+    public static bool BlockEnters(byte state, bool stunned) =>
+        BlockEnters(state) && (!stunned || state is 0x11 or 0x16 or 0x38 or 0xd);
+
+    /// <summary>
+    /// ApplySyncBlock's play of the block's own sequence (:953-956, the sequence that is not a jump's): not for a block of the
+    /// spawn state (0x11) and not while the npc's buffs stun it (FUN_1409709b0), so a stunned npc keeps its stun sequence.
+    /// A jump block's arc play (:916-929) and the hit block's replay (:1022) are not under this test.
+    /// </summary>
+    public static bool BlockPlays(byte state, bool stunned) => !stunned && state != 0x11;
 }

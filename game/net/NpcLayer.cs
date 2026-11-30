@@ -80,6 +80,11 @@ public sealed class NpcLayer
         public List<ShaderMaterial> BoostMaterials;                // the body's character-shader materials, gathered on the first boost
         public int[] AnchorBones;                 // the skeleton's bone per <nodeCollisions> row (-1: none), found on the first hit
         public byte State;                        // GetCurStateId(): the sync blocks' state (ApplySyncBlock), 0x10 on a cast, 0xc dead
+        public Ms2.Net.Replay.StunState Stun;     // StateStun (0x12), made at the first stun buff entry; kept across entries as the client's is
+        public string StunAnimation;              // the list's m_motion.m_strStunAnimation (additionalcli_2.cpp:830), StateStun sub 0x46's
+        public bool StunPaused;                   // GameObject::FUN_14123d7a0("stun", 1): the body's animation paused (sub 0x41)
+        public int StunPlays;                     // the StateStun plays already put on the body
+        public double StunEnds = double.PositiveInfinity;   // the layer time the stun sequence played last ends (EndOfSequence)
         public ushort Serial;                     // m_nDAC: the last block's state serial (0 at spawn, CNpc init :473)
         public byte TalkPhase;                    // StateTalkNpc's phase (m_n10) while State is the talk state: 0x48 talking, 0x49 not
         public Ms2.Formats.World.SkillMotion Cast; // the head of PCBase m_unk_8e8: the cast record's motion (GetMotionData)
@@ -258,7 +263,8 @@ public sealed class NpcLayer
                               || n.StartsWith("Run", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) == false && n.Contains("Idle", StringComparison.OrdinalIgnoreCase);
                     a.LoopMode = loops ? Godot.Animation.LoopModeEnum.Linear : Godot.Animation.LoopModeEnum.None;
                     // a talk sequence runs by the kf's own cycle type for the whole talk and does not fall back to idle
-                    if (Ms2.Net.Replay.NpcTalkFacing.IsTalkSequence(n))
+                    // so does a StateStun phase sequence (PCBase::PlayAnimation, statestun.cpp:105-110, 154-155, 184-185)
+                    if (Ms2.Net.Replay.NpcTalkFacing.IsTalkSequence(n) || Ms2.Net.Replay.StunState.IsSetSequence(n))
                     {
                         var run = Ms2.Net.Replay.NpcTalkFacing.TalkRun(kf.Cycle);
                         a.LoopMode = run switch
@@ -1232,9 +1238,9 @@ public sealed class NpcLayer
     /// again from its start at the block speed (:1022), after the plain play of the block's sequence (:955).
     /// STILL-OPEN: the hit state is left here only by a block that enters another state; the client's StateHitNPC ends by itself
     /// at the later of its sequence's end and the block's pause plus push time, so the height is kept for longer here.
-    /// STILL-OPEN: the additional-list flag (AdditionalCliList::FUN_1409709b0, :953) that also stops the sequence is not followed:
-    /// the npc list keeps its stun (RemoteLayer.TickBuffEffects), but the npc's own StateStun entry with its stun sequence
-    /// (additionalcli_2.cpp:831, StateStun::vfunc_4) is not ported, and without it the test would only freeze the last sequence.
+    /// While the npc's buffs stun it (AdditionalCliList::FUN_1409709b0, :953, <see cref="BuffStunned"/>) the block's own sequence
+    /// does not play (<see cref="Ms2.Net.Replay.NpcStates.BlockPlays"/>): the stun sequence its StateStun plays stays
+    /// (<see cref="BuffStun"/>). The block still places, turns and moves it.
     /// </summary>
     public void Move(Ms2.Net.Replay.NpcMovedEvent e)
     {
@@ -1247,7 +1253,8 @@ public sealed class NpcLayer
         bool hitHeld = i.State == 0xd;              // GetCurStateId() before the block's own state is entered (:962)
         bool fresh = b.Serial != i.Serial;
         byte before = i.State;
-        var talk = SyncState(i, b.State, b.Serial);
+        bool stunned = BuffStunned(b.ObjectId);     // AdditionalCliList::FUN_1409709b0 (:953, :1025)
+        var talk = SyncState(i, b.State, b.Serial, stunned);
         if (fresh && b.State == 0x11 && i.State == 0x11 && before != 0x11) EnterSpawn(i, b);
         if (i.Dead) { i.Velocity = default; i.Eases = true; i.Step?.End(); return; }       // a dead body keeps its last frame
         i.Eases = false;
@@ -1279,7 +1286,11 @@ public sealed class NpcLayer
                     }
                 }
             }
-            if (i.Model != null && name != null && b.Sequence != i.Sequence && b.State != 0x11) Play(i, b.Sequence, speed);
+            if (i.Model != null && name != null && b.Sequence != i.Sequence)
+            {
+                if (Ms2.Net.Replay.NpcStates.BlockPlays(b.State, stunned)) Play(i, b.Sequence, speed);
+                else if (stunned) StunBlockedPlays++;
+            }
             if (i.Model != null && name != null && fresh && b.State == 0xd) Play(i, b.Sequence, speed, true);
         }
         if (fresh && b.State == 6 && talk == Ms2.Net.Replay.NpcTalkFacing.Step.Enter && i.Arc.Moving) PlayNamed(i, i.Arc.Name, 1f, false);
@@ -1410,11 +1421,94 @@ public sealed class NpcLayer
 
     /// <summary>PlayAnimation by name (PCBase::PlayAnimation): nothing when the body has no such sequence; without
     /// <paramref name="force"/> nothing when it is the sequence playing.</summary>
-    void PlayNamed(Inst i, string name, float speed, bool force)
+    bool PlayNamed(Inst i, string name, float speed, bool force)
     {
         var seq = i.Model?.Kfm.ByName(name);
-        if (seq == null || !force && seq.Id == i.Sequence) return;
+        if (seq == null || !force && seq.Id == i.Sequence) return false;
+        int before = SequencesPlayed;
         Play(i, seq.Id, speed, force);
+        return SequencesPlayed != before;
+    }
+
+    /// <summary>The npc's buffs stun it (AdditionalCliList::FUN_1409709b0, the latch RemoteLayer keeps per npc list).</summary>
+    public Func<int, bool> BuffStunned = _ => false;
+
+    /// <summary>The live run's count of StateStun entries by a stun buff on an npc, and of sync blocks whose sequence or state
+    /// a stunned npc did not take (ApplySyncBlock :953, :1025).</summary>
+    public int StunEntries { get; private set; }
+    public int StunBlockedPlays { get; private set; }
+    public int StunBlockedStates { get; private set; }
+
+    /// <summary>
+    /// The stun buff's entry on an npc this frame (AdditionalCliList::FUN_1409713b0, additionalcli_2.cpp:829-831, from the npc
+    /// list's Update, <see cref="RemoteLayer"/>): the stun animation kept (:830), then vfunc_59(0x12, StateStunData(stun), sub, 0)
+    /// through PCBase::vfunc_59 and CStateManager::ChangeState (statemanager.cpp:291-316): a running StateStun only takes the
+    /// sub; else the sub, then StateStun::vfunc_4 (statestun.cpp:77-113, <see cref="Ms2.Net.Replay.StunState.BuffEnter"/>): the
+    /// set by the sub (an npc's stun of 2 or 6 is the plain "Stun_A" set, :806-815), the phase played at 1 without force, the
+    /// pause for 0x41, the buff's animation for 0x46, then the "Stun" face (FUN_14166ef10("Stun", 1, 0, false), :112).
+    /// The state left ends by its own polls (<see cref="RemoteLayer"/>'s skill effects, <see cref="SpawnStep"/>).
+    /// </summary>
+    public bool BuffStun(int id, int stun, int sub, string animation)
+    {
+        if (!inst.TryGetValue(id, out var i) || i.Dead) return false;
+        i.StunAnimation = animation;
+        var s = i.Stun ??= new Ms2.Net.Replay.StunState { Rand = crtRand };
+        bool entered = s.BuffEnter(i.State == 0x12, stun, sub, animation);
+        if (entered)
+        {
+            i.State = 0x12;
+            StunEntries++;
+            i.Face?.Play(Ms2.Net.Replay.StunState.Face, false, NowMs);
+            if (LiveSession.LiveCheck) GD.Print($"npc stun: {id} enters StateStun, stun {stun}, sub 0x{sub:x}, plays {s.Played ?? "nothing"}{(s.Paused ? ", paused" : "")}");
+        }
+        StunShow(i);
+        return entered;
+    }
+
+    /// <summary>What StateStun asked of the body since the last call: a new PlayAnimation(name, 1, bForce, false) (its clamped
+    /// end is the EndOfSequence <see cref="StunStep"/> takes), and the pause while sub 0x41 runs.</summary>
+    void StunShow(Inst i)
+    {
+        var s = i.Stun;
+        if (s.Plays != i.StunPlays)
+        {
+            i.StunPlays = s.Plays;
+            if (!string.IsNullOrEmpty(s.Played) && i.Model != null && PlayNamed(i, s.Played, 1f, s.Loops)) i.StunEnds = i.PlayEnds;
+        }
+        bool paused = i.State == 0x12 && s.Paused;
+        if (paused == i.StunPaused || i.Player == null) return;
+        i.StunPaused = paused;
+        if (paused) i.Player.Pause();
+        else i.Player.Play();
+    }
+
+    /// <summary>
+    /// StateStun's frame on an npc (StateStun::vfunc_3, statestun.cpp:123-159; its zero move does nothing on an npc, CNpc::vfunc_68
+    /// returns 0): nothing while the npc's buffs stun it; else the plain and the other one-shot subs enter StateIdleNPC (vfunc_59(1);
+    /// StateIdleNPC::vfunc_4, stateidle.cpp:762-773, plays nothing: the next sync block's sequence plays), 0x41 lets the body play
+    /// on first, and a lie sub stands up once (0x3f). Then the played sequence's end, StateStun::EndOfSequence (:162-195).
+    /// STILL-OPEN: StateStun's frame runs here after the npc list's update of the same frame (RemoteLayer.TickBuffEffects before
+    /// <see cref="Process"/>); the client runs the state frame first (PCBase::vfunc_53, pcbase.cpp:3727-3743), so a stun ends
+    /// here one frame earlier. The end of a looping sequence's pass is not taken as an EndOfSequence.
+    /// </summary>
+    void StunStep(Inst i, int id)
+    {
+        var s = i.Stun;
+        int plays = s.Plays;
+        if (s.Frame(BuffStunned(id))) { StunLeft(i, id); return; }
+        if (s.Plays != plays) { StunShow(i); return; }
+        if (Now < i.StunEnds) return;
+        i.StunEnds = double.PositiveInfinity;
+        if (s.SequenceEnd(i.StunAnimation)) { StunLeft(i, id); return; }
+        StunShow(i);
+    }
+
+    void StunLeft(Inst i, int id)
+    {
+        i.State = 1;
+        i.StunEnds = double.PositiveInfinity;
+        StunShow(i);
+        if (LiveSession.LiveCheck) GD.Print($"npc stun: {id} leaves StateStun for StateIdleNPC");
     }
 
     /// <summary>
@@ -1463,12 +1557,13 @@ public sealed class NpcLayer
     /// The talk branch (:986-1006, <see cref="Ms2.Net.Replay.NpcTalkFacing.OnBlock"/>) keeps the state or looks at the own PC
     /// (the step is returned; <see cref="Move"/> turns the npc after the block's yaw); entering the talk state sets its phase
     /// from <see cref="Talking"/> (StateTalkNpc::vfunc_4).
-    /// STILL-OPEN: the additional-list flag (AdditionalCliList::FUN_1409709b0, :1025; not followed for the reason at
-    /// <see cref="Move"/>) and the current state's refusal of the same state again (State::vfunc_25, statemanager.cpp:297)
-    /// are not followed; the state is taken as entered.
+    /// A stunned npc (AdditionalCliList::FUN_1409709b0, :1025) takes no other state than those four branches'
+    /// (<see cref="Ms2.Net.Replay.NpcStates.BlockEnters(byte, bool)"/>).
+    /// STILL-OPEN: the current state's refusal of the same state again (State::vfunc_25, statemanager.cpp:297) is not followed;
+    /// the state is taken as entered.
     /// Entering the talk state plays its sequence in <see cref="Move"/> after the block's own (<see cref="EnterTalk"/>).
     /// </summary>
-    Ms2.Net.Replay.NpcTalkFacing.Step SyncState(Inst i, byte state, ushort serial)
+    Ms2.Net.Replay.NpcTalkFacing.Step SyncState(Inst i, byte state, ushort serial, bool stunned)
     {
         if (serial == i.Serial) return Ms2.Net.Replay.NpcTalkFacing.Step.Keep;
         i.Serial = serial;
@@ -1476,7 +1571,8 @@ public sealed class NpcLayer
         var row = i.Talk?.Row ?? i.Model?.Row;
         var step = Ms2.Net.Replay.NpcTalkFacing.OnBlock(state, i.State, i.TalkPhase, talking, row?.LookAtMyPcWhenTalking ?? true);
         if (step != Ms2.Net.Replay.NpcTalkFacing.Step.Enter) return step;
-        if (Ms2.Net.Replay.NpcStates.BlockEnters(state) && !i.Dead)
+        if (stunned && Ms2.Net.Replay.NpcStates.BlockEnters(state) && !Ms2.Net.Replay.NpcStates.BlockEnters(state, true)) StunBlockedStates++;
+        if (Ms2.Net.Replay.NpcStates.BlockEnters(state, stunned) && !i.Dead)
         {
             i.State = state;
             if (state == Ms2.Net.Replay.NpcTalkFacing.TalkState) i.TalkPhase = Ms2.Net.Replay.NpcTalkFacing.EnterPhase(talking);
@@ -1493,10 +1589,10 @@ public sealed class NpcLayer
     public byte StateOf(int id) => inst.TryGetValue(id, out var i) ? i.State : (byte)0;
 
     /// <summary>AdditionalCliList::FUN_1409713b0's owner checks (additionalcli_2.cpp:788-794) for an npc: its current health
-    /// (FUN_141670a00(4)) and its state's vfunc_17 (<see cref="Ms2.Ui.OwnStun.BuffMayEnter"/>; the riding holder test is a
+    /// (FUN_141670a00(4)) and its state's vfunc_17 (<see cref="Ms2.Net.Replay.StunState.BuffMayEnter"/>; the riding holder test is a
     /// PC's only, :795-797). False for no npc of the id.</summary>
     public bool BuffStunMayEnter(int id) =>
-        inst.TryGetValue(id, out var i) && Ms2.Ui.OwnStun.BuffMayEnter(i.HpCur, i.State, false);
+        inst.TryGetValue(id, out var i) && Ms2.Net.Replay.StunState.BuffMayEnter(i.HpCur, i.State, false);
 
     /// <summary>
     /// StateSkill::PlayCastStartEffect (@0x1417ea750, stateskill.cpp:1820-1829) on an npc: a motion with a sequence goes to
@@ -1635,6 +1731,11 @@ public sealed class NpcLayer
             if (!i.Placeholder) Turn(i, dt);
             if (i.EffectUi != null) PlaceEffectUi(i);
             if (i.State == 0x10) SkillEnd(i);
+            if (i.Stun != null)
+            {
+                if (i.State == 0x12) StunStep(i, i.Talk.ObjectId);
+                else if (i.StunPaused) StunShow(i);        // StateStun::vfunc_5 (statestun.cpp:116-120): left for another state
+            }
             if (i.Spawn.Active) SpawnStep(i, dt);
             // the CNpc update's shake (:2419-2424): the drawn point is the npc's own plus the offset, each frame anew
             if (i.Vibrate.Active)

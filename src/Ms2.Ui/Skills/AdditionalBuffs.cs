@@ -396,7 +396,7 @@ public sealed class AdditionalBuffList
 
     /// <summary>
     /// AdditionalCliList::FUN_1409713b0 (additionalcli_2.cpp:786-833), each frame: the first enabled effect whose level has a
-    /// &lt;Motion stun&gt;, its stun, the sub StateStun is entered with (<see cref="Ms2.Ui.OwnStun.BuffSub"/>) and its stun
+    /// &lt;Motion stun&gt;, its stun, the sub StateStun is entered with (<see cref="Ms2.Net.Replay.StunState.BuffSub"/>) and its stun
     /// animation; null when none. The owner's checks (alive, the current state's vfunc_17) are the caller's.
     /// STILL-OPEN: m_map is a CAtlMap walked in its hash order; here it is the add order.
     /// </summary>
@@ -406,7 +406,7 @@ public sealed class AdditionalBuffList
         {
             if (b.Enabled == 0 || b.LevelData.Stun == 0) continue;
             int stun = unchecked((int)b.LevelData.Stun);
-            return (stun, Ms2.Ui.OwnStun.BuffSub(stun, ownerIsPc, b.FromList), b.LevelData.StunAnimation);
+            return (stun, Ms2.Net.Replay.StunState.BuffSub(stun, ownerIsPc, b.FromList), b.LevelData.StunAnimation);
         }
         return null;
     }
@@ -441,7 +441,7 @@ public sealed class AdditionalBuffList
     /// <summary>
     /// AdditionalCliList::Update's stun steps (@0x140970420, additionalcli_2.cpp:450-452) for any owner, after its
     /// UpdateEffects: a changed list sums again (<see cref="SumIfDirty"/>), then FUN_1409713b0 (:786-833): when the owner's
-    /// checks pass (<paramref name="mayEnter"/>, <see cref="Ms2.Ui.OwnStun.BuffMayEnter"/>) the first stun effect's stun is
+    /// checks pass (<paramref name="mayEnter"/>, <see cref="Ms2.Net.Replay.StunState.BuffMayEnter"/>) the first stun effect's stun is
     /// kept as the list's (:829) and returned for the owner's StateStun entry (:831); null when none entered.
     /// PCBase::vfunc_53 (pcbase.cpp:3727-3743) runs it each frame for every pc and npc after the state frame (m_unk_748's
     /// Update, the only call of @0x140970420, at 0x1416795ba).

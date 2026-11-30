@@ -422,6 +422,17 @@ public sealed partial class RemotePc : IRemotePc
         Effects?.Invoke(action, g, Body.GlobalPosition, Visual.Rotation.Y);
     }
 
+    /// <summary>GameObject::FUN_14123d7a0("stun", 1 / 0) (gameobject.cpp:902-909): the body's animation paused while StateStun
+    /// runs sub 0x41, and played on when it leaves it.</summary>
+    public void SetStunPaused(bool paused)
+    {
+        if (paused == StunPausedNow || Anim == null) return;
+        StunPausedNow = paused;
+        if (paused) Anim.Pause();
+        else Anim.Play();
+    }
+    public bool StunPausedNow { get; private set; }
+
     public bool IsAction(int action) => currentAct == action && Anim.IsPlaying();
     /// <summary>ActionAnims names an action only once its sequence is in the (shared) library, so no per-call name lookup
     /// on the player (a string to StringName conversion each call).</summary>

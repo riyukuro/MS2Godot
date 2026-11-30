@@ -1,16 +1,16 @@
 using System;
 
-namespace Ms2.Ui;
+namespace Ms2.Net.Replay;
 
 /// <summary>
-/// StateStun (statestun.cpp) of the own pc: the one state object the pc's state manager keeps, so its sub (m_n10, set only by
+/// StateStun (statestun.cpp) of one actor (the own pc, another player, an npc): the one state object the actor's state manager keeps, so its sub (m_n10, set only by
 /// a nonzero sub, State::vfunc_2 state.cpp:580-583 and StateStun::vfunc_2 statestun.cpp:202-210), its kind (m_nKind, set only by a
 /// StateStunData, statestun.cpp:81-82) and its lie set (m_pAnims) stay from one entry to the next. The server's UserState enters it with
 /// no data and sub 0; the stun buff (AdditionalCliList::FUN_1409713b0, additionalcli_2.cpp:786-833) enters it each frame
 /// with StateStunData(stun) and the stun's sub, which a later entry of the running state only sets (State::vfunc_25,
 /// state.cpp:751-756).
 /// </summary>
-public sealed class OwnStun
+public sealed class StunState
 {
     /// <summary>The phase sequences of the "A" and "B" lie sets and the plain set (statestun.cpp:56-58), by
     /// <see cref="PhaseIndex"/>.</summary>
@@ -99,7 +99,7 @@ public sealed class OwnStun
     /// StateStun::vfunc_4 (statestun.cpp:77-113), after ChangeState's vfunc_2(sub): the kind from the data, the set by the sub
     /// (the plain set for 0x40, none for 0x41 and 0x46, else "A" or "B" by rand()), then 0x41 pauses the body, 0x46 plays
     /// the buff's stun animation and the others their phase; last the "Stun" face (<see cref="Face"/>, which
-    /// <see cref="OwnStateExit.TakeFace"/> hands the caller). <paramref name="kind"/> is null without StateStunData.
+    /// the owner's state plays: OwnStateExit.TakeFace for the own pc). <paramref name="kind"/> is null without StateStunData.
     /// </summary>
     public void Enter(int? kind, string buffAnimation)
     {
@@ -113,6 +113,30 @@ public sealed class OwnStun
         if (Sub == SubPause) Paused = true;
         else if (Sub == SubOwnAnimation) Play(buffAnimation ?? "", false);
         else if (anims != null) Play(anims[PhaseIndex()], false);
+    }
+
+    /// <summary>
+    /// The stun buff's vfunc_59(0x12, StateStunData(stun), sub, 0) (AdditionalCliList::FUN_1409713b0, additionalcli_2.cpp:831)
+    /// through CStateManager::ChangeState (statemanager.cpp:291-316) on an actor whose state manager runs
+    /// <paramref name="running"/> StateStun already: then only the sub (State::vfunc_25, state.cpp:751-756 -> vfunc_2); else
+    /// the sub (vfunc_2), then vfunc_4 with the stun as the kind (<see cref="Enter"/>). Returns true when entered now.
+    /// </summary>
+    public bool BuffEnter(bool running, int stun, int sub, string buffAnimation)
+    {
+        SetSub(sub);
+        if (running) return false;
+        Enter(stun, buffAnimation);
+        return true;
+    }
+
+    /// <summary>A name of the three phase sets (statestun.cpp:56-58): what StateStun plays besides the buff's own stun
+    /// animation. PCBase::PlayAnimation plays it by its kf's own cycle.</summary>
+    public static bool IsSetSequence(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        foreach (var n in SetA) if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (var n in SetB) if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) return true;
+        return string.Equals(SetPlain[0], name, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>StateStun::vfunc_5 (statestun.cpp:116-120): the body plays on.</summary>

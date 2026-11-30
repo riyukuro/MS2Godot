@@ -1392,6 +1392,94 @@ public class RemotePcStatesTests {
         Assert.That(live.Cur, Is.EqualTo(RemotePcStates.StateIdle));
     }
 
+    // ---- StateStun (0x12) ----------------------------------------------------------------------------------------------
+
+    static Emo StunBody() {
+        var e = new Emo();
+        foreach (var n in new[] { "Down_A", "Down_B" }) e.Seqs[n] = (0.5, false);
+        foreach (var n in new[] { "Down_Idle_A", "Down_Idle_B" }) e.Seqs[n] = (1.0, true);
+        foreach (var n in new[] { "Stnd_Up_A", "Stnd_Up_B", "Snare_A" }) e.Seqs[n] = (0.4, false);
+        e.Seqs["Stun_A"] = (1.2, true);
+        return e;
+    }
+
+    [Test] public void ServerStunLiesDownThenStandsUp() {
+        // OnUserState 0x12 (no StateStunData, sub 0): StateStun::vfunc_4 (statestun.cpp:92-110) draws the A or B lie set and plays
+        // its phase 0 (Down_A / Down_B), then the "Stun" face (:112); with no stun buff its frame (:143-156) stands up once
+        // (Stnd_Up), whose EndOfSequence (:167-170) enters StateIdle
+        var b = new Body(); var e = StunBody();
+        var sm = new RemotePcStates(b) { Emotion = e };
+        sm.UserState(RemotePcStates.StateStun, 100, 100);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateStun));
+        Assert.That(e.Played.Count, Is.EqualTo(1), "the stun state played its lie-down sequence");
+        string set = e.Played[0].seq[^1..];
+        Assert.That(e.Played[0], Is.EqualTo(("Down_" + set, false)));
+        Assert.That(e.Faces, Is.EqualTo(new[] { "Stun" }));
+        sm.Update(1 / 60f);
+        Assert.That(e.Played[^1], Is.EqualTo(("Stnd_Up_" + set, false)), "no buff stuns it: it stands up");
+        Run(sm, 0.3f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateStun));
+        Run(sm, 0.2f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle), "the stand-up's end enters StateIdle");
+    }
+
+    [Test] public void BuffStunHoldsUntilTheListLetsGo() {
+        // AdditionalCliList::FUN_1409713b0 (additionalcli_2.cpp:829-831): vfunc_59(0x12, StateStunData(1), 0x40); the plain set
+        // plays Stun_A; a later entry of the running state only sets the sub (State::vfunc_25); StateStun refuses records
+        // (vfunc_32) and stays while the list keeps the stun (:127); once it lets go sub 0x40 enters StateIdle (:131-137)
+        var b = new Body(); var e = StunBody();
+        bool stunned = true;
+        var sm = new RemotePcStates(b) { Emotion = e, Stunned = () => stunned };
+        sm.ChangeState(RemotePcStates.StateIdle);
+        Assert.That(sm.BuffStun(1, StunState.SubPlain, "", 100, 100), Is.True);
+        Assert.That((sm.Cur, sm.Sub, sm.Stun.Kind), Is.EqualTo((RemotePcStates.StateStun, StunState.SubPlain, 1)));
+        Assert.That(e.Played, Is.EqualTo(new[] { ("Stun_A", false) }));
+        Assert.That(sm.BuffStun(1, StunState.SubPlain, "", 100, 100), Is.False, "the running state only takes the sub");
+        Assert.That(e.Played.Count, Is.EqualTo(1));
+        sm.Push(Rec(2, 0x18, new Vector3(300, 0, 0), new Vector2(0, 1), 0.05f));
+        Run(sm, 1f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateStun), "a walk record does not move a stunned pc out");
+        stunned = false;
+        sm.Update(1 / 60f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+    }
+
+    [Test] public void BuffStunPausesTheBodyForStun3AndRefusesTheDead() {
+        // stun 3: sub 0x41 pauses the body (FUN_14123d7a0("stun", 1), statestun.cpp:99-102) and plays nothing; leaving lets it
+        // play on (:139-141, :118); PC::vfunc_124 refuses the state for a pc without health (pc.cpp:1198-1205)
+        var b = new Body(); var e = StunBody();
+        bool stunned = true; var pauses = new List<bool>();
+        var sm = new RemotePcStates(b) { Emotion = e, Stunned = () => stunned, StunPaused = pauses.Add };
+        sm.ChangeState(RemotePcStates.StateIdle);
+        Assert.That(sm.BuffStun(3, StunState.BuffSub(3, true, false), "", 100, 100), Is.True);
+        Assert.That((sm.Sub, e.Played.Count), Is.EqualTo((StunState.SubPause, 0)));
+        Assert.That(pauses, Is.EqualTo(new[] { true }));
+        stunned = false;
+        sm.Update(1 / 60f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+        Assert.That(pauses, Is.EqualTo(new[] { true, false }));
+        var dead = new RemotePcStates(new Body()) { Emotion = StunBody() };
+        dead.ChangeState(RemotePcStates.StateIdle);
+        Assert.That(dead.BuffStun(1, StunState.SubPlain, "", 0, 100), Is.False);
+        Assert.That(dead.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+    }
+
+    [Test] public void StunnedFramesAllocateNothing() {
+        // the stun buff enters each frame (FUN_1409713b0 runs from every list Update) and StateStun's frame reads the latch:
+        // no allocation per frame per pc
+        var b = new Body(); var e = StunBody();
+        var sm = new RemotePcStates(b) { Emotion = e, Stunned = static () => true };
+        sm.ChangeState(RemotePcStates.StateIdle);
+        sm.BuffStun(1, StunState.SubPlain, "", 100, 100);
+        for (int i = 0; i < 10; i++) { sm.Update(1 / 60f); sm.BuffStun(1, StunState.SubPlain, "", 100, 100); }
+        b.Moves.Capacity = b.Moves.Count + 1000; b.MoveFlags.Capacity = b.MoveFlags.Count + 1000;
+        long before = System.GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 300; i++) { sm.Update(1 / 60f); sm.BuffStun(1, StunState.SubPlain, "", 100, 100); }
+        long bytes = System.GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateStun));
+        Assert.That(bytes, Is.Zero, "bytes over 300 stunned frames");
+    }
+
     // ---- StateEmotion (0xb) / StateEmotionIdle (0xf) ------------------------------------------------------------------
 
     sealed class Emo : IEmotionBody {

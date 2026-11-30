@@ -240,7 +240,7 @@ public sealed class RemotePcStates
     public int Cur { get; private set; }
     public int Prev { get; private set; }
     /// <summary>The current state's m_n10.</summary>
-    public int Sub => subs[Cur];
+    public int Sub => Cur == StateStun ? Stun.Sub : subs[Cur];
     /// <summary>StateSwim m_nEffect and StateIdle m_nSoundIdle, the kept swim effects (SwimEffects).</summary>
     public SwimEffects SwimTubes { get; } = new();
     /// <summary>GameObject m_pos98: the move buffer direction (x left, y forward).</summary>
@@ -280,6 +280,18 @@ public sealed class RemotePcStates
     /// <summary>AdditionalCliList::IsStunned (@0x1409709d0) of the PC's buffs: the stun its list keeps (the layer's
     /// AdditionalBuffList.UpdateStun each frame); false by default.</summary>
     public Func<bool> Stunned = static () => false;
+    /// <summary>GameObject::FUN_14123d7a0("stun", 1 / 0) (gameobject.cpp:902-909): the body's animation paused while
+    /// StateStun runs sub 0x41 (statestun.cpp:99-102, :118, :140, :206-207).</summary>
+    public Action<bool> StunPaused;
+    /// <summary>StateStun (statestun.cpp) of this PC: the one state object its manager keeps, so its sub, kind and lie set
+    /// stay from one entry to the next.</summary>
+    public readonly StunState Stun;
+    /// <summary>The stun animation the stun buff's entry kept (AdditionalCliList m_motion.m_strStunAnimation, :830), which
+    /// StateStun sub 0x46 plays (GetStunAnimation @0x1409716a0).</summary>
+    public string StunAnimation { get; private set; }
+    int? pendingStunKind;                         // the StateStunData of the entry being made (m_n18), null for none
+    bool stunPausedShown;
+    double stunLeft = -1;                         // the played stun sequence's time to its end (EndOfSequence), -1 none
     /// <summary>FUN_1417ecce0 for each attack FireAttacksAtPoint fires (the attack's index in the motion).</summary>
     public Action<int> AttackFired;
     /// <summary>A tag effect of the cast's motion plays on the caster (StateSkill::TextKeyEvent, stateskill.cpp:792-834): the
@@ -405,6 +417,7 @@ public sealed class RemotePcStates
         Speed = owner.RunSpeed;                      // PCBase::vfunc_10: FUN_141671960(m_unk_180.m_z) (pcbase.cpp:916)
         TargetYaw = owner.RotationZ;                 // and SetTargetYaw(vfunc_20().z) (pcbase.cpp:915)
         subs[StateWalk] = 0x18;
+        Stun = new StunState { Rand = () => rng.Next(0x8000) };
     }
 
     /// <summary>
@@ -922,6 +935,7 @@ public sealed class RemotePcStates
         if (state == Cur && !force)
         {
             if (sub != 0) subs[Cur] = sub;
+            if (sub != 0 && Cur == StateStun) { Stun.SetSub(sub); StunShow(); }   // StateStun::vfunc_2 (statestun.cpp:202-210)
             NotifyWeaponKey();
             return;
         }
@@ -940,6 +954,7 @@ public sealed class RemotePcStates
         Exit(Cur, state);
         Prev = Cur;
         if (sub != 0) subs[state] = sub;
+        if (sub != 0 && state == StateStun) Stun.SetSub(sub);
         Cur = state;
         StateChanged?.Invoke(state);
         if (state == StateSkill)
@@ -1038,6 +1053,71 @@ public sealed class RemotePcStates
         if (EmotionSequenceEnded(dt) && subs[StateEmotionIdle] != EmotionIdleSub) subs[StateEmotionIdle] = EmotionIdleSub;
         int kind = subs[StateEmotionIdle] switch { 0x70 => 2, 0x71 => 3, 0x72 => 4, _ => 1 };
         if (Emotion?.Animation(idleAnim, kind) is { } next) EmotionPlay(next, false);
+    }
+
+    // ---- StateStun ---------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The stun buff's entry this frame (AdditionalCliList::FUN_1409713b0 @0x1409713b0, additionalcli_2.cpp:829-831, from
+    /// AdditionalCliList::Update after the PC's state frame): the stun animation kept (:830), then
+    /// vfunc_59(0x12, StateStunData(stun), sub, 0) through PC::vfunc_59 (<see cref="Allows"/>, a riding PC's ridee takes it,
+    /// <see cref="ServerState"/>) and CStateManager::ChangeState (statemanager.cpp:291-316): a running StateStun only takes the
+    /// sub (State::vfunc_25 -> StateStun::vfunc_2); else the old state's exit, the sub, then StateStun::vfunc_4 with the stun
+    /// as the kind. Returns true when StateStun was entered now.
+    /// </summary>
+    public bool BuffStun(int stun, int sub, string animation, long hp, long hpMax)
+    {
+        StunAnimation = animation;
+        if (!Allows(StateStun, hp, hpMax)) return false;
+        if (Cur == StateRide && Ridee != null) return Ridee.BuffStun(stun, sub, animation, hp, hpMax);
+        bool running = Cur == StateStun;
+        pendingStunKind = stun;
+        ChangeState(StateStun, sub);
+        pendingStunKind = null;
+        return !running && Cur == StateStun;
+    }
+
+    /// <summary>
+    /// StateStun::vfunc_3 (statestun.cpp:127-158) after its zero move: nothing while the PC's buffs stun it
+    /// (<see cref="Stunned"/>, FUN_1409709b0); else the plain, snare, vomit, frozen, stuck and own-animation subs enter
+    /// StateIdle (vfunc_59(1)), 0x41 lets the body play on first, and the lie subs stand up once (0x3f). Then the played
+    /// sequence's end, StateStun::EndOfSequence (:162-195, <see cref="Ms2.Net.Replay.StunState.SequenceEnd"/>): 0x3f, 0x42
+    /// and 0x43 enter StateIdle, 0x3d lies on (0x3e), 0x44 and 0x45 play their phase again, 0x46 its animation from the start.
+    /// STILL-OPEN: the end of a looping sequence's pass is not taken as an EndOfSequence (only a clamped one ends).
+    /// </summary>
+    void StunFrame(float dt)
+    {
+        int plays = Stun.Plays;
+        if (Stun.Frame(Stunned())) { ChangeState(StateIdle); return; }
+        if (Stun.Plays != plays) { StunShow(); return; }   // a sequence started this frame runs from the next
+        if (stunLeft < 0) return;
+        stunLeft -= dt;
+        if (stunLeft > 0) return;
+        stunLeft = -1;
+        plays = Stun.Plays;
+        if (Stun.SequenceEnd(StunAnimation)) { ChangeState(StateIdle); return; }
+        if (Stun.Plays != plays) StunShow();
+    }
+
+    int stunPlaysShown;
+
+    /// <summary>What StateStun asked of the body since the last call: a new PlayAnimation(name, 1, bForce, false) (the kf's
+    /// own cycle; a clamped one's length times its EndOfSequence) and the pause.</summary>
+    void StunShow()
+    {
+        if (Stun.Plays != stunPlaysShown)
+        {
+            stunPlaysShown = Stun.Plays;
+            if (!string.IsNullOrEmpty(Stun.Played) && Emotion != null)
+            {
+                var p = Emotion.Play(Stun.Played, Stun.Loops);
+                if (p.Played) stunLeft = p.Loops || p.Length <= 0 ? -1 : p.Length;
+            }
+        }
+        bool paused = Cur == StateStun && Stun.Paused;
+        if (paused == stunPausedShown) return;
+        stunPausedShown = paused;
+        StunPaused?.Invoke(paused);
     }
 
     // ---- StateHold ---------------------------------------------------------------------------------------------------
@@ -1147,6 +1227,14 @@ public sealed class RemotePcStates
                 break;
             case StateHold:
                 HoldEnter();
+                break;
+            case StateStun:
+                // StateStun::vfunc_4 (statestun.cpp:77-113) after ChangeState's vfunc_2(sub): the kind from the data, the
+                // set by the sub, the pause (0x41), the buff's animation (0x46) or the phase, then the "Stun" face
+                stunLeft = -1;
+                Stun.Enter(pendingStunKind, StunAnimation);
+                StunShow();
+                Emotion?.Face(StunState.Face);
                 break;
             case StateIdle:
                 // StateIdle::vfunc_4 (stateidle.cpp:167-191): State::vfunc_4 -> State::vfunc_10 sets m_f938 = 1f;
@@ -1286,6 +1374,12 @@ public sealed class RemotePcStates
                 CoupleLeft?.Invoke();
                 if (next == StateCoupleEmotion) { pc.RotationZ = coupleSavedRotZ; TargetYaw = coupleSavedRotZ; }
                 break;
+            case StateStun:
+                // StateStun::vfunc_5 (statestun.cpp:116-120): FUN_14123d7a0("stun", 0), the body plays on
+                Stun.Leave();
+                stunLeft = -1;
+                StunShow();
+                break;
             case StateHold:
                 // StateHold::vfunc_5 (@0x1417cbe70, stateholddata.cpp:188-201): StopJump, the shadow back on
                 // (vfunc_31(true)), the rotation from before the hold (vfunc_21(m_kDir)); the rest is MyPC's
@@ -1353,6 +1447,10 @@ public sealed class RemotePcStates
             case StateHit:
                 MoveBy(Vector3.Zero, dt);                     // StateHit::vfunc_3: vfunc_68(ZERO)
                 HitUpdate?.Invoke(dt);
+                break;
+            case StateStun:
+                MoveBy(Vector3.Zero, dt);                     // StateStun::vfunc_3 (statestun.cpp:126): vfunc_68(ZERO)
+                StunFrame(dt);
                 break;
             case StateSkill:
                 // StateSkill::vfunc_3 (@0x1417e6820, stateskill.cpp:605-631): on water (FUN_141675ed0) the cast gives way

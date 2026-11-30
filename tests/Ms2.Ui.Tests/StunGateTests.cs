@@ -1,5 +1,6 @@
 using Ms2.Net.Packets;
 using Ms2.Ui.Skills;
+using Ms2.Net.Replay;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -63,21 +64,21 @@ public class StunGateTests
         // FUN_1409713b0 returns before its loop when the owner has no health or is in StateGrabTarget (:788-794): nothing kept
         var list = new AdditionalBuffList(Level);
         list.Add(Add(1, 1));
-        Assert.That(list.UpdateStun(OwnStun.BuffMayEnter(0, 1, false), false), Is.Null, "no health");
-        Assert.That(list.UpdateStun(OwnStun.BuffMayEnter(100, OwnStun.StateGrabTarget, false), false), Is.Null, "StateGrabTarget");
+        Assert.That(list.UpdateStun(StunState.BuffMayEnter(0, 1, false), false), Is.Null, "no health");
+        Assert.That(list.UpdateStun(StunState.BuffMayEnter(100, StunState.StateGrabTarget, false), false), Is.Null, "StateGrabTarget");
         Assert.That(list.IsStunned, Is.False);
 
         // a living npc: the stun is kept (:829) and the entry is the plain set for stun 2 (an npc owner, :806-815)
-        var npc = list.UpdateStun(OwnStun.BuffMayEnter(100, 1, false), false);
+        var npc = list.UpdateStun(StunState.BuffMayEnter(100, 1, false), false);
         Assert.That(npc, Is.Not.Null);
         Assert.That(npc.Value.Stun, Is.EqualTo(2));
-        Assert.That(npc.Value.Sub, Is.EqualTo(OwnStun.SubPlain));
+        Assert.That(npc.Value.Sub, Is.EqualTo(StunState.SubPlain));
         Assert.That(list.IsStunned, Is.True);
 
         // another player lies down (0x3d); the kept stun survives a frame whose checks fail, as m_nStun is cleared only by a sum
         var pc = new AdditionalBuffList(Level);
         pc.Add(Add(1, 1));
-        Assert.That(pc.UpdateStun(true, true)?.Sub, Is.EqualTo(OwnStun.SubDown));
+        Assert.That(pc.UpdateStun(true, true)?.Sub, Is.EqualTo(StunState.SubDown));
         Assert.That(pc.UpdateStun(false, true), Is.Null);
         Assert.That(pc.IsStunned, Is.True);
         pc.Add(Add(2, 2));
