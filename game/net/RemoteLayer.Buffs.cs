@@ -67,6 +67,25 @@ public partial class RemoteLayer
 
     static readonly NodePath ModelPath = "Model";
 
+    /// <summary>The list's shield bar (MyPC::vfunc_81 / PC::vfunc_81), read when a shield level is added, changed or removed.</summary>
+    public static Func<IShieldBar> ShieldBarOf(int objectId) => () => LiveShieldBars.Live?.Of(objectId);
+
+    /// <summary>The shield layer's player of an object id: the local player or another player (an npc has no shield bar).
+    /// Its height is PCBase::FUN_141670390: OffsetPcHpbar, m_f174 and the mount's hpBarOffsetY.</summary>
+    LiveShieldBars.Target? ShieldTarget(int objectId)
+    {
+        if (objectId == Tracker.SelfObjectId)
+        {
+            if (LiveSession.Instance?.OwnPlayer is not { } p || !IsInstanceValid(p)) return null;
+            var dummies = Ms2.Formats.World.EffectDummyTable.Load(packs).Pc(p.Gender);
+            return new(p, () => World.DummyAnchor.Point(dummies, "Eff_UI", p.Visual?.GetNodeOrNull<Node3D>(ModelPath), p.RootName) ?? p.GlobalPosition,
+                0, () => p.DeadFlag, () => bars.PcHpBarHeight(null) + p.HpBarOffset + (p.Mount?.Data?.HpBarOffsetY ?? 0));
+        }
+        if (users.TryGetValue(objectId, out var r) && r.Root != null && IsInstanceValid(r.Root))
+            return new(r.Root, r.Anchor, r.CharacterId, () => r.Pc?.States.Dead ?? false, () => bars.PcHpBarHeight(r.Root));
+        return null;
+    }
+
     /// <summary>OnAddUser's DecodeListPacket (scenestategame.cpp:11278): the new PC's list entries, marked as the entry list's
     /// (m_b40), so they play no start effect. The client reads them after OnObjectCreated (:11214) has made and registered the
     /// PC, so the list's balloon (PC::vfunc_84) and keep effects find the PC: they run once the PC is in <c>users</c>, with its

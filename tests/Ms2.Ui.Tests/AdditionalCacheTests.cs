@@ -52,7 +52,7 @@ public class AdditionalCacheTests
                     && n.IndexOf('/', AdditionalTable.Gms2Folder.Length) < 0 && n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
                     if (uint.TryParse(Path.GetFileNameWithoutExtension(n), out var id)) ids.Add(id);
             Assert.That(ids.Count, Is.GreaterThan(1000));
-            int category9 = 0, levels = 0, balloons = 0, specials = 0, armors = 0, stuns = 0, overlaps = 0, keeps = 0, overlapKeeps = 0, dotSounds = 0;
+            int category9 = 0, shields = 0, levels = 0, balloons = 0, specials = 0, armors = 0, stuns = 0, overlaps = 0, keeps = 0, overlapKeeps = 0, dotSounds = 0;
             foreach (var id in ids.Append(0u).Append(99999999u))
             {
                 var a = xml.Additional.GetAdditional(id);
@@ -85,6 +85,9 @@ public class AdditionalCacheTests
                     Assert.That((lb.StartEffect, lb.KeepEffect, lb.StopEffect, lb.InvokeEffect, lb.IgnoreOptimalHideStartEffect, lb.InvokeEvent),
                         Is.EqualTo((la.StartEffect, la.KeepEffect, la.StopEffect, la.InvokeEffect, la.IgnoreOptimalHideStartEffect, la.InvokeEvent)), $"effect {id} level {lv} motion effects");
                     Assert.That(lb.DotSoundMaterial, Is.EqualTo(la.DotSoundMaterial), $"effect {id} level {lv} dot sound material");
+                    Assert.That((lb.ShieldHpValue, lb.ShieldHpByTargetMaxHp, lb.ShieldUiType, lb.ShieldUiTypeValue),
+                        Is.EqualTo((la.ShieldHpValue, la.ShieldHpByTargetMaxHp, la.ShieldUiType, la.ShieldUiTypeValue)), $"effect {id} level {lv} shield");
+                    if (la.HasShieldGauge) shields++;
                     if (la.DotSoundMaterial != 0) dotSounds++;
                     Assert.That(lb.OverlapKeep == null, Is.EqualTo(la.OverlapKeep == null), $"effect {id} level {lv} overlap keep");
                     if (la.OverlapKeep != null)
@@ -110,6 +113,8 @@ public class AdditionalCacheTests
             Assert.That(dotSounds, Is.GreaterThan(0), "levels with a dot sound material");
             TestContext.Progress.WriteLine($"additional cache: {category9} effects of category 9");
             Assert.That(category9, Is.GreaterThan(0), "effects of category 9 (an npc's effect on the target bar)");
+            TestContext.Progress.WriteLine($"additional cache: {shields} shield levels");
+            Assert.That(shields, Is.GreaterThan(0), "levels with a shield (hpValue or hpByTargetMaxHP)");
         }
         finally
         {

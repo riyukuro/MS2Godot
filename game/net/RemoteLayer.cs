@@ -97,6 +97,7 @@ public sealed partial class RemoteLayer : Node3D
     readonly LiveNameTags tags;
     readonly LiveHpBars bars;
     readonly LiveBuffBalloons balloons;
+    readonly LiveShieldBars shields;
     readonly PackSet packs;
     readonly Dictionary<int, Remote> users = new();
     /// <summary>Per gender: the body model, its action sequences and the animation library they are in, shared by the PCs
@@ -552,6 +553,14 @@ public sealed partial class RemoteLayer : Node3D
             Viewer = () => LiveSession.Instance?.OwnPlayer,
         });
         if (balloons.Controller is { } balloonCtl) balloonCtl.CameraReady = OwnPcInField;
+        // UIShieldBar (0x4f77): a player's shield gauge, asked for by its buff list (MyPC::vfunc_81, PC::vfunc_81)
+        field.AddChild(shields = new LiveShieldBars(packs)
+        {
+            Resolve = ShieldTarget,
+            SelfObjectId = () => Tracker.SelfObjectId,
+            Viewer = () => LiveSession.Instance?.OwnPlayer,
+            InParty = id => LiveSession.Instance?.Party is { PartyId: not 0 } p && p.Find(id) != null,
+        });
         // GameObjectController::GetGravity: the field's scene gravity, as the field gives the local player
         // STILL-OPEN: a field without the local player (none in a live field) falls back to the default scene gravity
         gravity = field.GetNodeOrNull<Player>("Player")?.Gravity ?? MoveConfig.SceneGravity;
@@ -937,7 +946,11 @@ public sealed partial class RemoteLayer : Node3D
         // OnAddUser (scenestategame.cpp:11185-11186): no current health after the stats -> FUN_14166ce50(1), the dead flag
         if (r.HpCur == 0) pc.States.SetDead(true);
         levelOf ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Additional.GetLevel;
-        r.Buffs = new Ms2.Ui.Skills.AdditionalBuffList(levelOf) { Effects = BuffEffects, ServerTick = BuffTick, Balloon = BalloonOf(r.ObjectId) };
+        r.Buffs = new Ms2.Ui.Skills.AdditionalBuffList(levelOf)
+        {
+            Effects = BuffEffects, ServerTick = BuffTick, Balloon = BalloonOf(r.ObjectId),
+            ShieldBar = ShieldBarOf(r.ObjectId), OwnerDead = () => r.Pc?.States.Dead ?? false,
+        };
         r.Death.BuffsDisableRevival = () => r.Buffs.IsDisableRevivalHere;
         r.Death.Revival.Apply(u);   // OnAddUser (scenestategame.cpp:11280-11281): the confirm end tick and count, the flag
         // OnAddUser (scenestategame.cpp:11189-11192): the new PC's PC::vfunc_135 before its model, after the dead flag (a dead

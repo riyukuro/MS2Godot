@@ -149,6 +149,11 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
         if (root != null && bars.TryGetValue(root, out var e)) e.Extra = offset;
     }
 
+    /// <summary>PCBase::FUN_141670390 (pcbase.cpp:2327-2334) of a player: OffsetPcHpbar, plus the bar's m_f174 and its
+    /// mount's hpBarOffsetY when the player has a bar here (OffsetPcHpbar alone for none).</summary>
+    public float PcHpBarHeight(Node3D root) =>
+        pcOffset + (root != null && bars.TryGetValue(root, out var e) ? e.Extra + (e.Ride?.HpBarOffsetY ?? 0) : 0);
+
     /// <summary>A scripted live run's line: the bar's emotion offset (m_f174) and the screen point of its last frame.</summary>
     public string WatchLine(Node3D root) =>
         root != null && bars.TryGetValue(root, out var e) ? $"extra {e.Extra} at {(e.Pc?.LastPoint is { } p ? p.ToString() : "-")}" : "none";

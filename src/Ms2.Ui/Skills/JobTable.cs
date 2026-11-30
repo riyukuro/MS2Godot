@@ -302,6 +302,9 @@ static class Xml
     /// <summary>atoi: leading spaces, a sign, the digits; 0 when none.</summary>
     public static int Atoi(string s) => (int)Atoll(s);
 
+    /// <summary>A 64-bit attribute (XmlGetAttr of an __int64, _atoi64).</summary>
+    public static long Long(XElement e, string name) => Atoll((string)e.Attribute(name));
+
     static long Atoll(string s)
     {
         if (string.IsNullOrEmpty(s)) return 0;

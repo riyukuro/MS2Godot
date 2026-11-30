@@ -20,6 +20,8 @@ public sealed class AdditionalBuff
     public byte Enabled;
     /// <summary>m_nShieldValue.</summary>
     public long Shield;
+    /// <summary>m_nShieldMax: the add's value (FUN_14096be10 SetShieldMax, additionalcli_1.cpp:141); a modify keeps it.</summary>
+    public long ShieldMax;
     /// <summary>m_b40: brought by the field entry's list (DecodeListPacket, additionalcli_2.cpp:730), not added by an OnBuff.</summary>
     public bool FromList;
     /// <summary>m_bSuspended. STILL-OPEN: no packet the port reads sets it, so it stays false.</summary>
@@ -107,6 +109,19 @@ public interface IDuelBuffPanel
     void RemoveBuffEffect(int key);
 }
 
+/// <summary>The owner's shield bar (PCBase vfunc_81, UIShieldBar::Entity, uishieldbar.cpp).</summary>
+public interface IShieldBar
+{
+    /// <summary>FUN_140e85f10: the value pair, held and started.</summary>
+    void Set(long cur, long max);
+    /// <summary>FUN_140e85ed0: m_b0, the shield shown.</summary>
+    void SetShown(bool shown);
+    /// <summary>FUN_140e85fc0: the value pair; an active bar stops at 0.</summary>
+    void Change(long cur, long max);
+    /// <summary>vfunc_3: stopped.</summary>
+    void Stop();
+}
+
 /// <summary>The owner's buff balloon (PCBase vfunc_84, UIBuffBalloon::Entity): FUN_14128ecf0 shows an effect's icon over the
 /// owner's head, FUN_14128edb0 hides it when the key is the shown one.</summary>
 public interface IBuffBalloon
@@ -173,6 +188,10 @@ public sealed class AdditionalBuffList
     /// port, so the game passes none and another player's buffs never reach the target bar.
     /// </summary>
     public Func<bool> OwnerPcOnTargetBar;
+    /// <summary>m_pOwner->vfunc_81(): the owner's shield bar, null for none (an npc, an option off, a PC not in the party).</summary>
+    public Func<IShieldBar> ShieldBar;
+    /// <summary>m_pOwner->IsDead(): PCBase::UpdateShieldBar does nothing for a dead owner.</summary>
+    public Func<bool> OwnerDead;
 
     /// <param name="levelOf">SkillDataTableCli::FUN_140aafef0: the effect level, null when unknown.</param>
     public AdditionalBuffList(Func<uint, ushort, AdditionalLevelData> levelOf) => this.levelOf = levelOf;
@@ -543,6 +562,7 @@ public sealed class AdditionalBuffList
         var b = new AdditionalBuff(this) { OwnerId = p.OwnerObjectId, Key = p.Key, CasterId = p.CasterObjectId };
         if (p.State is { } s) b.ApplyState(s);
         b.Shield = p.Shield ?? 0;
+        b.ShieldMax = p.Shield ?? 0;
         b.FromList = p.FromList;
         b.LevelData = levelOf(b.Id, b.Level);
         if (!b.IsValid || map.ContainsKey(b.Key)) return false;
@@ -607,7 +627,11 @@ public sealed class AdditionalBuffList
                 overlapReturn = true;
             }
         }
-        if (!overlapReturn && (p.Flags & BuffPacket.ModifyValue) != 0) b.Shield = p.Shield ?? 0;
+        if (!overlapReturn && (p.Flags & BuffPacket.ModifyValue) != 0)
+        {
+            b.Shield = p.Shield ?? 0;       // SetShieldValue
+            UpdateShieldBar(b);             // AdditionalCli::UpdateShieldBar (additionalcli_1.cpp:205)
+        }
         if (!b.IsValid) return;
         if ((p.Flags & BuffPacket.ModifyState) != 0)
         {
@@ -812,7 +836,8 @@ public sealed class AdditionalBuffList
     /// (FUN_1401927c0), the local player's goes to UIMainPlayerInfo::AddBuffEffect, another owner's that
     /// <see cref="OnTargetPanels"/> passes to UIUpperHpBar::AddBuff and UINpcDuelHPBarDialog::AddBuffEffect. Then, whatever the icon
     /// state, a level with iconBalloonOnOff gives the owner's balloon its key, icon and remaining ticks (:1243-1251; the portrait
-    /// PC's test always passes, as no portrait list is made here). STILL-OPEN: the shield bar.</summary>
+    /// PC's test always passes, as no portrait list is made here). Last, a shield level (hpByTargetMaxHP or hpValue above 0)
+    /// gives the owner's shield bar its value (PCBase::UpdateShieldBar((int)m_nShieldValue, true), :1253-1254).</summary>
     void AddBuffUI(AdditionalBuff b)
     {
         if (b.LevelData.ShowIcon(IsUpperTargetId(b.CasterId)))
@@ -825,12 +850,31 @@ public sealed class AdditionalBuffList
             }
         }
         if (b.LevelData?.IconBalloonOnOff == true && Balloon?.Invoke() is { } balloon) balloon.Show(b.Key, b.LevelData.Icon, b.RemainTicks);
+        if (b.LevelData?.HasShieldGauge == true) OwnerUpdateShieldBar(unchecked((int)b.Shield), true);
+    }
+
+    /// <summary>PCBase::UpdateShieldBar @0x141670260 (pcbase.cpp:2314): nothing for a dead owner; else the owner's bar
+    /// (vfunc_81) takes (n, n) and, when shown is asked, m_b0.</summary>
+    void OwnerUpdateShieldBar(int shield, bool show)
+    {
+        if (OwnerDead?.Invoke() == true) return;
+        if (ShieldBar?.Invoke() is not { } bar) return;
+        bar.Set(shield, shield);
+        if (show) bar.SetShown(true);
+    }
+
+    /// <summary>AdditionalCli::UpdateShieldBar @0x14096d5c0 (additionalcli_1.cpp:583): for a shield level, the owner's bar
+    /// (vfunc_81) takes the value and the max (FUN_140e85fc0).</summary>
+    void UpdateShieldBar(AdditionalBuff b)
+    {
+        if (b.LevelData?.HasShieldGauge != true) return;
+        ShieldBar?.Invoke()?.Change(b.Shield, b.ShieldMax);
     }
 
     /// <summary>RemoveBuffUI @0x140973cc0 (additionalcli_2.cpp:1258-1285), whatever the icon state: the local player's
     /// UIMainPlayerInfo::RemoveBuffEffect(key), another owner's that <see cref="OnTargetPanels"/> passes UIUpperHpBar::RemoveBuff(owner,
     /// key) and UINpcDuelHPBarDialog::RemoveBuffEffect(key); then a level with iconBalloonOnOff hides the owner's balloon by the
-    /// key (:1275-1280).</summary>
+    /// key (:1275-1280); last, a shield level stops the owner's shield bar (vfunc_81's vfunc_3, :1281-1285).</summary>
     void RemoveBuffUI(AdditionalBuff b)
     {
         if (OwnerMine) Strip?.RemoveBuffEffect(b.Key);
@@ -840,6 +884,7 @@ public sealed class AdditionalBuffList
             DuelBar?.Invoke()?.RemoveBuffEffect(b.Key);
         }
         if (b.LevelData?.IconBalloonOnOff == true && Balloon?.Invoke() is { } balloon) balloon.Hide(b.Key);
+        if (b.LevelData?.HasShieldGauge == true) ShieldBar?.Invoke()?.Stop();
     }
 
     /// <summary>AdditionalCli::UpdateBuffUI @0x14096d430 (additionalcli_1.cpp:556-580), when the icon shows for the caster: the

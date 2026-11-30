@@ -103,6 +103,19 @@ public sealed class AdditionalLevelData
     public bool IsHideCooltime;
     /// <summary>The effect the level belongs to (AdditionalLevelData(AdditionalData*)).</summary>
     public AdditionalData Parent;
+    /// <summary>&lt;Shield hpValue hpByTargetMaxHP uiType uiTypeValue&gt; (m_shield +0x2a0, ShieldProperty,
+    /// additionalactionadditional.h:451-471, read at additionalactionadditional.cpp:1326-1333): the shield's fixed hp, its share of
+    /// the target's max hp, the UI kind (m_eUIType, 0 none; nonzero makes it the list's shield, AdditionalCliList::Add
+    /// additionalcli_2.cpp:223) and the UI value (+0x2b0: the skill UILapenshardShieldBar binds, uiupperhpbar.cpp:336).</summary>
+    public long ShieldHpValue;
+    public float ShieldHpByTargetMaxHp;
+    public int ShieldUiType;
+    public uint ShieldUiTypeValue;
+
+    /// <summary>The shield test of AddBuffUI, RemoveBuffUI (additionalcli_2.cpp:1253, :1281) and AdditionalCli::UpdateShieldBar
+    /// (additionalcli_1.cpp:589): a share of the target's max hp above 0 or an hp value above 0.</summary>
+    public bool HasShieldGauge => ShieldHpByTargetMaxHp > 0f || ShieldHpValue > 0;
+
     /// <summary>IsKeepCondition99 @0x140175250 (:1472).</summary>
     public bool IsKeepCondition99 => KeepCondition == 99;
     /// <summary>IsHideBuffIcon @0x140175290 (:1478): keep condition 99 or isHideCooltime.</summary>
@@ -174,6 +187,13 @@ public sealed class AdditionalLevelData
             lv.SpecialEffectType = Xml.Int(special, "type");
             if (special.Attribute("probability") != null) lv.SpecialEffectProbability = Xml.Float(special, "probability");
             lv.SpecialEffectValues = ParseValues((string)special.Attribute("values"));
+        }
+        if (e.Element("Shield") is { } shield)
+        {
+            lv.ShieldHpValue = Xml.Long(shield, "hpValue");
+            lv.ShieldHpByTargetMaxHp = Xml.Float(shield, "hpByTargetMaxHP");
+            lv.ShieldUiType = Xml.Int(shield, "uiType");
+            lv.ShieldUiTypeValue = Xml.UInt(shield, "uiTypeValue");
         }
         if (e.Element("UI") is { } ui)
         {
