@@ -279,10 +279,13 @@ public sealed class UpperHpBarController : UiController
         return true;
     }
 
+    /// <summary>UpperHpBarEntity::SetVisible (:213): the clip's display flag only (SetDisplayInfo). The entity's AS3
+    /// visible setter would send its hide event, whose onClose clears the shown target id, so the next setHP would take
+    /// the same mob as a new target and set the bar with no tween.</summary>
     void SetVisible(Entity e, bool show)
     {
         if (e.Clip == null) return;
-        if (e.Visible != show) Host.SetVisible(e.Clip, show);
+        if (e.Visible != show) Host.SetDisplayVisible(e.Clip, show);
         e.Visible = show;
     }
 

@@ -424,6 +424,13 @@ public sealed class UiHost
     /// <summary>ASDisplayObject::vfunc_3 / vfunc_4 (SetDisplayInfo visible).</summary>
     public void SetVisible(object target, bool visible) => Set(target, "visible", visible);
 
+    /// <summary>ASDisplayObject::vfunc_4 (asdisplayobject.cpp:96): Value::SetDisplayInfo sets the display object's own
+    /// visible flag and runs no AS3 code, so a component's <c>visible</c> setter does not send its show / hide event.</summary>
+    public void SetDisplayVisible(object target, bool visible)
+    {
+        if (target is AsDisplayObject d) d.IsVisible = visible;
+    }
+
     /// <summary>ASDisplayObject::vfunc_2 / vfunc_1 (asdisplayobject.cpp:44): places the object on the stage by its width and
     /// height. Mode 0 centre, 1 top centre, 2 bottom centre, 3 left middle, 4 right middle, 5 absolute, 6 top right,
     /// 7 bottom left, 8 bottom right; (dx, dy) is added.</summary>
