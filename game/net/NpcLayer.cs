@@ -819,6 +819,7 @@ public sealed class NpcLayer
     /// friendly (CNpc::vfunc_116), the class its npc class.
     /// Hidden is FilterTarget's untargetable test (basecollision.cpp:797-805): the npc's buff list hides it
     /// (AdditionalCliList::IsHidden, additionalcli_2.cpp:536, <see cref="BuffHidden"/>) or it has the hide reason 6 or 7.
+    /// Dead is PCBase::IsDead (CNpc::vfunc_125 sets it at the death), which the auto target keeps apart.
     /// STILL-OPEN: the node collision boxes (m_arrE68 / m_arrE88) and the corpse's dead state 0xc (Dead stands for it).
     /// </summary>
     public void HitCandidates(List<Ms2.Ui.Skills.HitCandidate> into)
@@ -834,7 +835,7 @@ public sealed class NpcLayer
                 Id = id, Position = p,
                 Body = Ms2.Ui.Skills.SkillHit.NpcBody(row.CollisionWidth, row.CollisionDepth, row.CollisionHeight, p, i.TargetYaw),
                 Kind = Ms2.Ui.Skills.HitKind.Npc, Team = row.Friendly, Hp = i.Dead ? 0 : i.HpCur, HpMax = i.HpMax, NpcClass = row.Class,
-                CorpseHit = i.Dead && row.CorpseHitAble, DefenceMaterial = row.DefenceMaterial, Boss = row.IsBoss,
+                CorpseHit = i.Dead && row.CorpseHitAble, Dead = i.Dead, DefenceMaterial = row.DefenceMaterial, Boss = row.IsBoss,
                 CollisionOffset = new System.Numerics.Vector3(row.CollisionWidthOffset, row.CollisionDepthOffset, row.CollisionHeightOffset),
                 BoundOffset = i.RideOwner != 0 && ActorPosOf(i.RideOwner) is { } owner ? owner - p : null,
                 Hidden = BuffHidden(id) || HasHideReason(i, Ms2.Ui.AutoHideZones.HideReason) || HasHideReason(i, Ms2.Ui.FieldSightBand.HideReason),

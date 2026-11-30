@@ -453,8 +453,10 @@ public struct HitCandidate
     /// <summary>PCBase::FUN_1416749a0()-&gt;GetForceApplyTarget (<see cref="AdditionalBuffList.ForceApplyTarget"/>): read off the
     /// caster, its bits join the filter flags.</summary>
     public int ForceApplyTarget;
-    /// <summary>PCBase::IsDead on a PC (the auto target's pick keeps dead PCs apart, <see cref="SkillCast.AutoTarget"/>); the
-    /// candidates here hold no other PCs yet, so nothing sets it in the game.</summary>
+    /// <summary>PCBase::IsDead (m_unk_15c, pcbase.cpp:1256): set by a PC's death (PC::vfunc_137, pc.cpp:4600; OnAddUser with
+    /// no hp, scenestategame.cpp:11185-11186), an npc's or pet's (CNpc::vfunc_125, unit_14108e1e0_npcactorandvibrate.cpp:2125;
+    /// CPet::vfunc_125, unit_140b0f4c0_petactor.cpp:339) and cleared by OnRevival (scenestategame.cpp:7397). A PC may be dead
+    /// with hp left. The auto target's pick keeps every dead object apart (<see cref="SkillCast.AutoTarget"/>).</summary>
     public bool Dead;
     /// <summary>PCBase::GetCurStateId on a PC: the arrow fill's state filter (<see cref="SkillAttackData.StateHitIgnore"/>).</summary>
     public int StateId;

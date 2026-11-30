@@ -125,6 +125,31 @@ public class AutoTargetTests
         Assert.That(Run(r, 90, dead), Is.EqualTo((true, 90f, 90f)));
     }
 
+    /// <summary>
+    /// The dead bucket holds every PCBase::IsDead object (FUN_141679800 / FUN_141679ad0, pcbase.cpp:3762-3802, :3822-3862: the
+    /// DynamicCast to PCBase matches PCs, npcs and pets): an npc corpse the range may hit (hp 0, corpse hitAble) is picked only
+    /// when no living hit is left, for the facing and the distance picks alike.
+    /// </summary>
+    [Test]
+    public void ACorpseIsPickedOnlyWithoutALivingTarget()
+    {
+        var corpse = Mob(9, 200, 0);    // straight ahead of a rotation of 90 (dot 1) and nearer than A
+        corpse.Hp = 0; corpse.CorpseHit = true; corpse.Dead = true;
+        var ahead = Record("autoTargeting=\"1\" autoTargetingType=\"0\"", "autoTargetingMaxDegree=\"180\" autoTargetingMaxDistance=\"400\"", Cylinder, 90);
+        Assert.That(Run(ahead, 90, corpse, B), Is.EqualTo((true, 56f, 56f)), "type 0: B, 33.7 degrees off, beats the corpse ahead");
+        ahead.Rotation = new Vector3(0, 0, 90);
+        Assert.That(Run(ahead, 90, corpse), Is.EqualTo((true, 90f, 90f)), "the corpse alone");
+        var near = Record("autoTargeting=\"1\" autoTargetingType=\"1\"", "autoTargetingMaxDegree=\"180\" autoTargetingMaxDistance=\"400\"", Cylinder, 90);
+        Assert.That(Run(near, 90, corpse, A), Is.EqualTo((true, 95f, 95f)), "type 1: the far living A beats the nearer corpse");
+        var downed = new HitCandidate
+        {
+            Id = 10, Position = new Vector3(200, 0, 0), Body = SkillHit.PlayerBody(new Vector3(200, 0, 0), 0),
+            Kind = HitKind.Pc, Team = 0, Hp = 50, Dead = true, PvPPoint = true,
+        };
+        near.Rotation = new Vector3(0, 0, 90);
+        Assert.That(Run(near, 90, downed, A), Is.EqualTo((true, 95f, 95f)), "a downed PC (dead, hp left) is in the same bucket");
+    }
+
     [Test]
     public void TheYawIsCutToAWholeDegreeInZeroTo360()
     {

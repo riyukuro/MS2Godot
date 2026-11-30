@@ -497,7 +497,9 @@ public static class SkillCast
     /// rangeZRotateDegree (<see cref="SkillHit.AreaPose"/>; DetectWithEulerRotation poses the cylinder at that centre).
     /// Of the hits inside autoTargetingMaxDegree (+0x160) around the record's rotation, autoTargetingType (+0x78) picks
     /// (FUN_141679800 / FUN_141679ad0, :3747 / :3808): 0 the most ahead, 3 the least ahead, 1 the nearest, 2 the farthest; a
-    /// dead PC only when no living hit is left. The record's rotation turns to the pick: (0, 0, z) with z the yaw of the
+    /// dead object (PCBase::IsDead, pcbase.cpp:1256, on any PCBase the cast finds: a PC, an npc corpse, a pet;
+    /// <see cref="HitCandidate.Dead"/>) is kept apart (:3762-3802, :3822-3862) and picked only when no living hit is left.
+    /// The record's rotation turns to the pick: (0, 0, z) with z the yaw of the
     /// direction to it (forward (sin z, -cos z)), cut to a whole degree in [0, 360) (FUN_140291bc0, NormalizeDegrees casts to
     /// int). With autoTargetUseMove (+0x16c) the target distance (+0x74) is the distance to it, less 100 above 100.
     /// Returns whether a target was picked; <paramref name="yaw"/> is then the new facing, which the caller sets with n = 1
@@ -548,7 +550,7 @@ public static class SkillCast
             float dot = Vector3.Dot(aim, to);
             if (dot < cone) continue;
             float v = byDot ? dot : Vector3.Distance(o.Position, ownerPos);
-            bool dead = o.Kind == HitKind.Pc && o.Dead;
+            bool dead = o.Dead;
             ref float f = ref dead ? ref fBestDead : ref fBest;
             // 0 and 2 keep the largest, 3 and 1 the smallest (the first, or while the best is still about -1)
             bool pick = mode == 0 || mode == 2 ? f < v : f > v || MathF.Abs(f + 1f) < 1e-06f;
