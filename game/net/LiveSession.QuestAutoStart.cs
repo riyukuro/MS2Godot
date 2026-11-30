@@ -45,19 +45,29 @@ public partial class LiveSession
         {
             var packs = PackSet.Shared(Settings.DataDir);
             var table = Ms2Godot.World.NpcTalk.ClientQuests(packs);
-            var meta = QuestMapGraph.SharedMeta(packs);
-            var state = new LiveQuestState(Quests, table, GameSession, CharacterId, Me.User.Level, field,
-                                           f => meta.ParentFields.TryGetValue(f, out int p) ? p : null)
-            {
-                JobGroup = Me.User.JobCode, SubJobSource = () => Me.User?.Job,
-                FameGradeSource = a => Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Fame.GetGradeByPoint(a, Fame.GetFamePoints(a)),
-                HelperRewardSource = DungeonRecords.HelperRewardFlag,
-            };
-            ids = new QuestRules(table, state).AutoStartQuests(field);
+            ids = new QuestRules(table, QuestStartState(packs, table, field)).AutoStartQuests(field);
         }
         catch (System.Exception e) { GD.PushWarning($"live: quest auto start skipped ({e.Message})"); return; }
         if (ids.Count == 0) return;
         Send(new QuestAutoStartRequest(ids));
         GD.Print($"live: quest auto start sent {string.Join(" ", ids)}");
     }
+
+    /// <summary>The start rules' inputs (CQuestManager::vfunc_1) as the session knows them now, on <paramref name="field"/>: the level, the
+    /// job, the sub job, the fame grades, the dungeon helper rewards and the parent fields (the field mission test). The caller checks
+    /// that the own user is known (<see cref="CanAskQuestStart"/>).</summary>
+    public LiveQuestState QuestStartState(PackSet packs, QuestTable table, int field)
+    {
+        var meta = QuestMapGraph.SharedMeta(packs);
+        return new LiveQuestState(Quests, table, GameSession, CharacterId, Me.User.Level, field,
+                                  f => meta.ParentFields.TryGetValue(f, out int p) ? p : null)
+        {
+            JobGroup = Me.User.JobCode, SubJobSource = () => Me.User?.Job,
+            FameGradeSource = a => Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Fame.GetGradeByPoint(a, Fame.GetFamePoints(a)),
+            HelperRewardSource = DungeonRecords.HelperRewardFlag,
+        };
+    }
+
+    /// <summary>The start rules can be asked: in the game, on a field, with the own user (its level) known (vfunc_o10_4).</summary>
+    public bool CanAskQuestStart => game != null && FieldId is int && Me.User != null;
 }

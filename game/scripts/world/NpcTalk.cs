@@ -699,7 +699,7 @@ public sealed partial class NpcTalk : Node
     /// UITalkManager::BeginTalkWithoutNpc (@0x141b213f0, uitalkcinematic.cpp:1798) with the quest's talk of that step: FindQuestTalk(quest,
     /// step), the npc as m_nSpecialNpc, flags 4 (and 0x10). Its callers: the postbox's accept talk (100, the quest's start npc), the
     /// story quest's remote complete (FUN_140d73970: 300, the complete npc, from the one-second poll and the quest button) and the
-    /// remote accept (FUN_1416d3510: 100, not ported). While talking it shows s_error_talk_already_talking and does nothing; no script,
+    /// remote accept (FUN_1416d3510: 100, the start npc, <see cref="Ms2.Quest.RemoteAcceptTalks"/>). While talking it shows s_error_talk_already_talking and does nothing; no script,
     /// nothing. The pages are the client's own (FUN_141b215b0): no NpcTalk packet is sent, and the accept or complete carries npc object 0.
     /// </summary>
     public bool BeginTalkWithoutNpc(int quest, int npc, int step)

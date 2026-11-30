@@ -20,15 +20,15 @@ public partial class HudScene
     public bool DungeonClearMarked => dungeonClear.Marked;
 
     /// <summary>The quest manager's part of UISceneGamePlay::vfunc_58 (@0x141aca570, uiscenegame.cpp:1163): FUN_1416ca670 clears the mark,
-    /// sets every story quest's m_78 and runs FUN_1416d3220, whose first half is the remote complete poll (FUN_1416d3430, <see cref="StoryQuestTalks"/>).
-    /// STILL-OPEN: the second half of FUN_1416d3220, FUN_1416d3510 (the start talk of a remote accept quest, run when the poll opened nothing, and
-    /// when the level changes), is not ported: it is the accept talk (script 100) of quests with remoteAccept kind 1, a different feature.</summary>
+    /// sets every story quest's m_78 and runs FUN_1416d3220: the remote complete poll (FUN_1416d3430, <see cref="StoryQuestTalks"/>), then, when
+    /// it opened nothing, the remote accept talk (FUN_1416d3510, <see cref="RemoteAcceptTalks"/>).</summary>
     public void QuestFieldFadeIn()
     {
         dungeonClear.ClearAtFieldFadeIn();
         if (storyTalks == null) return;
         storyTalks.FadeIn();
-        storyTalks.PollNow((uint)Time.GetTicksMsec(), StoryTalkSubScene());
+        bool begun = storyTalks.PollNow((uint)Time.GetTicksMsec(), StoryTalkSubScene());
+        remoteAccept?.FadeIn(begun);
     }
 
     /// <summary>GFxSceneService::GetSubSceneId() == 0x620001d: the game scene shows a field. Our stand-in: a field is shown, no move's load
@@ -39,11 +39,19 @@ public partial class HudScene
     bool StoryTalkSubScene() => fieldScene != null && IsInstanceValid(fieldScene) && !worldLoadPending && MovieLayerHost.Layers.InFieldScene
                                 && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true;
 
-    /// <summary>CQuestManager::UpdateQuests (@0x1416ca440, questmanager_2.cpp:674-679), the remote complete poll: FUN_1416d3430 once a second.
-    /// Allocation-free: the period is a millisecond reading and the quests kept are a small list (<see cref="StoryQuestTalks.Tick"/>).</summary>
-    void StoryTalkTick() => storyTalks?.Tick((uint)Time.GetTicksMsec(), StoryTalkSubScene());
+    /// <summary>CQuestManager::UpdateQuests (@0x1416ca440, questmanager_2.cpp:674-689): the remote complete poll (FUN_1416d3430 once a second),
+    /// then m_levelDirty's remote accept walk (FUN_1416d3510) once the sub scene is the game's. The sub scene is asked again for the second
+    /// part: a talk the poll opened enters the talk scene (uitalkcinematic.cpp:1815), so the flag waits for its close.
+    /// Allocation-free while nothing is due: the period is a millisecond reading and the quests kept are a small list
+    /// (<see cref="StoryQuestTalks.Tick"/>); the flag is one bool.</summary>
+    void StoryTalkTick()
+    {
+        storyTalks?.Tick((uint)Time.GetTicksMsec(), StoryTalkSubScene());
+        if (remoteAccept is { LevelDirty: true } r) r.Tick(StoryTalkSubScene());
+    }
 
     StoryQuestTalks storyTalks;
+    RemoteAcceptTalks remoteAccept;
     readonly QuestButtonInputs storyPollInputs = new();
 
     /// <summary>The inputs the poll reads while a quest waits (its field, the home convenience, the dungeon clear mark): the same values as
@@ -144,8 +152,12 @@ public partial class HudScene
         var d = questDispatch;
         var talks = storyTalks = StoryTalksFor(live);
         talks.Reload(live.Quests.All.Select(q => q.Id).OrderBy(id => id));
-        Action<int> started = id => { d.OnStarted(id); talks.Created(id); ArmQuestDispatch(); }, rewarded = id => { d.OnRewarded(id); ArmQuestDispatch(); },
+        var accept = remoteAccept = RemoteAcceptFor(live);
+        // OnQuest mode 4 sets m_levelDirty (questmanager_2.cpp:1045) and NotifyChangeMyLevel does (MarkLevelAndAvailableDirty :727-731)
+        Action<int> started = id => { d.OnStarted(id); talks.Created(id); ArmQuestDispatch(); },
+                    rewarded = id => { d.OnRewarded(id); accept.MarkLevelDirty(); ArmQuestDispatch(); },
                     removed = id => { d.OnRemoved(id); talks.Removed(id); };
+        Action<int, int> levelChanged = (_, _) => accept.MarkLevelDirty();
         // OnQuest mode 5 with result 0 is RemoveQuest too (questmanager_2.cpp:1047-1050): the quest's m_7c goes with it
         Action<int, int> result = (id, code) => { if (code == 0) { d.OnRemoved(id); talks.Removed(id); } };
         // a replaced or dropped object (the mode 0x16 list, the daily / weekly drop) loses its m_7c; other quests keep theirs. A replaced
@@ -160,8 +172,10 @@ public partial class HudScene
         live.Quests.Removed += removed;
         live.Quests.ResultReceived += result;
         live.Quests.Dropped += dropped;
+        live.OwnLevelChanged += levelChanged;
         unwatchQuestDispatch = () =>
         {
+            live.OwnLevelChanged -= levelChanged;
             live.Quests.Started -= started;
             live.Quests.Rewarded -= rewarded;
             live.Quests.Removed -= removed;
@@ -175,6 +189,7 @@ public partial class HudScene
         unwatchQuestDispatch?.Invoke();
         unwatchQuestDispatch = null;
         storyTalks = null;
+        remoteAccept = null;
     }
 
     /// <summary>The story quests' remote complete talks (<see cref="StoryQuestTalks"/>) over the live session's quest records.</summary>
@@ -196,6 +211,31 @@ public partial class HudScene
             // the talk window is NpcTalk's; a refusal (a talk is open, no window) still spends m_78, as FUN_140d73970 does
             BeginTalk = (quest, npc, step) => World.NpcTalk.Current?.BeginTalkWithoutNpc(quest, npc, step) == true,
         };
+    }
+
+    /// <summary>The remote accept talk (<see cref="RemoteAcceptTalks"/>) over the live session: the table's kind 1 remote accept list, the
+    /// field and the own home of the poll's inputs, the start rules on the session's state at the time of the walk, the accept talk 100.</summary>
+    RemoteAcceptTalks RemoteAcceptFor(Ms2Godot.Net.LiveSession live) => new()
+    {
+        Ids = () => RemoteAcceptTable()?.RemoteAcceptQuestIds,
+        Data = id => RemoteAcceptTable()?.Quest(id),
+        Inputs = StoryPollInputs,
+        // vfunc_1(id, 0): asked only for a quest of this field (or any field), at a fade-in, a level change or a completion
+        CanStart = id => live.CanAskQuestStart && live.FieldId is int field && RemoteAcceptTable() is { } table
+                         && live.QuestStartState(assets.Packs, table, field).CanStart(id),
+        HasTalk = (quest, step) => World.NpcTalk.HasQuestTalk(assets.Packs, quest, step),
+        BeginTalk = (quest, npc, step) =>
+        {
+            bool open = World.NpcTalk.Current?.BeginTalkWithoutNpc(quest, npc, step) == true;
+            GD.Print($"quest: remote accept talk {quest} step {step} npc {npc}{(open ? "" : " refused")}");
+            return open;
+        },
+    };
+
+    QuestTable RemoteAcceptTable()
+    {
+        try { return World.NpcTalk.ClientQuests(assets.Packs); }
+        catch (Exception) { return null; }
     }
 
     void ArmQuestDispatch()
