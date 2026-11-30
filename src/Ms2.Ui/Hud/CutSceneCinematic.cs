@@ -48,9 +48,8 @@ public interface ICinematicPane
 /// The key group holds the move channel of the key input layers (<see cref="KeyLayer"/>, <see cref="SetCinematicKeyMode"/>).
 /// The voices are the host's: <see cref="SoundLength"/> (FindTriggerVoice / GetSoundLength) sets how long a talk lasts and whether
 /// its voice plays, <see cref="PlayVoice"/> plays a talk's or a balloon's and <see cref="StopVoice"/> stops the talk's at its end.
-/// STILL-OPEN: the sub scene's own key table, the player's stop on entering it (vfunc_22 with the zero vector), the balloon text-key
-/// lookup of a raw BalloonTalk (GetTextFilter), the player action state reset of SkipCinematic (FUN_1409536d0) and the
-/// NotifyCutSceneCinematicSkip notice.
+/// STILL-OPEN: the sub scene's own key table, the player's stop on entering it (vfunc_22 with the zero vector), the player action
+/// state reset of SkipCinematic (FUN_1409536d0) and the NotifyCutSceneCinematicSkip notice.
 /// </summary>
 public sealed class CutSceneCinematic
 {
@@ -81,6 +80,10 @@ public sealed class CutSceneCinematic
     /// <summary>FindTriggerVoice + GetSoundLength (FUN_141909880, uicutscenecinematic.cpp:622-636): the length in ms of the voice named
     /// by the sound key for the local player's gender and job group, 0 when there is none (no local player, no voice, no tag).</summary>
     public Func<string, int> SoundLength = _ => 0;
+    /// <summary>A raw BalloonTalk's text (FUN_141909eb0, uicutscenecinematic.cpp:672-675): CServerString's text filter, the npc AI group
+    /// (m_npcAi, stringNpcAi.xml) and its GetString (@0x14087ede0): a "$key$" text is the group's text, else "NO KEY : $key$"; any other
+    /// text stays as it is. The Maple2 server sends raw lines for an npc AI's say node.</summary>
+    public Func<string, string> TextFilter = s => s;
     /// <summary>CEffectService::PlayTriggerVoice of a talk or balloon line's sound key: the play's id (m_nVoice for a talk), 0 when nothing plays.</summary>
     public Func<string, int> PlayVoice = _ => 0;
     /// <summary>CEffectService::FUN_1411a6060 on the talk's voice id: the talk's end and ClearTalks stop it.</summary>
@@ -397,7 +400,7 @@ public sealed class CutSceneCinematic
     {
         string text, sound = "";
         if (!b.Raw) { sound = Stripped(b.Text); text = Translate(b.Text); }
-        else text = b.Text;      // STILL-OPEN: GetTextFilter()->GetString(text), the text filter's key lookup
+        else text = TextFilter(b.Text);      // :672-675, the npc AI group's GetString
         if (text.Length == 0) return;
         if (!BalloonGroups.TryGetValue(b.ObjectId, out var list)) BalloonGroups[b.ObjectId] = list = new();
         if (!groups.TryGetValue(b.ObjectId, out var g)) groups[b.ObjectId] = g = new();

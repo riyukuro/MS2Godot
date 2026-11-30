@@ -9,7 +9,7 @@ namespace Ms2Godot.Ui;
 /// model (<see cref="CutSceneCinematic"/>, the session's) holds the state and timed lists; the movie runs on the generated route
 /// (<see cref="CutSceneCinematicController"/>), made on the first Cinematic packet. The environment is the HUD's: the trigger
 /// strings, the npc names, the voice, the skip box, the sends, and the field's chat balloons for the balloon talks.
-/// STILL-OPEN: the raw BalloonTalk text key lookup; the key group's effect on the sub scene's input.
+/// STILL-OPEN: the key group's effect on the sub scene's input.
 /// </summary>
 public partial class HudScene
 {
@@ -67,6 +67,7 @@ public partial class HudScene
             text = text.Replace("\\n", "\n");
             return t.ReservedWords.ReplaceValueWords(t.ReservedWords.ReplaceObjectWords(text), hudModel.HasLocalPlayer ? hudModel.Player.Name : null);
         };
+        cine.TextFilter = s => t.NpcAiStrings.GetString(s, text => t.ReservedWords.ReplaceValueWords(text, hudModel.HasLocalPlayer ? hudModel.Player.Name : null));
         cine.Clock = () => (long)Time.GetTicksMsec();
         // CEffectService::PlayTriggerVoice and FUN_141909880's length: the local player's gender and job group (PC::GetGender,
         // GetJobGroupId); no local player gives no length (the talk keeps its packet duration) and the client's 0 / 1 for the play

@@ -197,6 +197,18 @@ public class CutSceneCinematicPaneTests
     }
 
     [Test]
+    public void ARawBalloonsTextGoesThroughTheTextFilterAndPlaysNoVoice()
+    {
+        // FUN_141909eb0 (:672-675): raw, the npc AI group's GetString; not raw, the translation and its sound key
+        var r = new Rig();
+        r.C.TextFilter = s => s == "$ai_line$" ? "filtered" : "NO KEY : " + s;
+        r.Ready.Add(9);
+        r.Send(w => { w.WriteByte(8); w.WriteByte(1); w.WriteInt(9); w.WriteUnicodeString("$ai_line$"); w.WriteInt(500); w.WriteInt(0); });
+        r.Now += 1; r.C.Update(r.Now);
+        Assert.That(r.Events, Is.EqualTo(new[] { "balloon 9 filtered" }));
+    }
+
+    [Test]
     public void TheSkipPromptSendsTheTriggerOnlyForTheStatesThatHaveOne()
     {
         var r = new Rig();
