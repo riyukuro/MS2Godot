@@ -41,10 +41,53 @@ public partial class Player
     /// PC::FUN_14165b500(1) as MyPC::FUN_141527650's climb skill gate reads it (mypc.cpp:1936): a cube wall to climb ahead.
     /// The client's test also snaps the feet onto the wall; this one does not, as the climb skill's state entry
     /// (vfunc_59(0x1d) after the 0x21 send) is not ported for a cast skill.
-    /// STILL-OPEN: FUN_14165b500(2), a cube edge under the feet to climb down (pc.cpp:3884-3955), is not ported, so standing on
-    /// an edge with no wall ahead reads as nothing to climb.
     /// </summary>
     public bool ClimbTargetAhead => ClimbWallAhead(false);
+
+    /// <summary>
+    /// MyPC::FUN_141527650's climb skill test (mypc.cpp:1931-1972): PC::FUN_14165b500(1) || PC::FUN_14165b500(2), a wall to
+    /// climb ahead or a cube edge under the feet to climb down.
+    /// </summary>
+    public bool ClimbSkillTarget => ClimbWallAhead(false) || ClimbDownEdge();
+
+    /// <summary>
+    /// PC::FUN_14165b500(2) (@0x14165b500, pc.cpp:3884-3955): the cube under the feet (GetCubeByRaycast, retried 25 off
+    /// along +Y, +X, -Y, -X), then for its -Y face and its -X face in that order: no cube in the next cell that way, a ray
+    /// 25 outside the face and 91 below the feet runs 50 back along +Y / +X into this cube, and a ray down 90 from 25
+    /// outside at the feet finds nothing (groups 0x301). The target is that hit plus 28 along its normal and 105 up, and
+    /// it must pass PC::FUN_14165c090 (a wall at +54 along the current facing, room for the body), else the test fails.
+    /// The client's test then puts the feet there facing the face; this one does not, as for
+    /// <see cref="ClimbTargetAhead"/>. STILL-OPEN: that snap and StateClimb::vfunc_4's TakeDown entry for the climb skill.
+    /// </summary>
+    public bool ClimbDownEdge()
+    {
+        if (Cubes == null) return false;
+        var plusY = FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(0, 1, 0));
+        var feet = GlobalPosition;
+        // GetCubeByRaycast (cubemapinformationservice_3.cpp:699): 20 above the feet, 150 down on 0x389
+        var under = CubeUnder(feet);
+        foreach (var o in new[] { plusY, Vector3.Right, -plusY, Vector3.Left })
+        {
+            if (under != null) break;
+            under = CubeUnder(feet + o * MoveConfig.ClimbEdgeOut);
+        }
+        if (under is not { } cube) return false;
+        foreach (var (dir, dx, dy) in new[] { (plusY, 0, -1), (Vector3.Right, -1, 0) })
+        {
+            if (Cubes.Neighbour(cube, dx, dy, 0) != null) continue;
+            var outside = feet - dir * MoveConfig.ClimbEdgeOut;
+            if (Ray(outside - new Vector3(0, MoveConfig.ClimbEdgeDown, 0), dir, MoveConfig.ClimbRay, ClimbGroups) is not var (p, n)) continue;
+            if (Cubes.CubeAt(p - n) != cube) continue;
+            if (Ray(outside, Vector3.Down, MoveConfig.ClimbHigh, ClimbGroups | 0x100) != null) continue;
+            var target = p + n * MoveConfig.ClimbSnapGap + new Vector3(0, MoveConfig.ClimbEdgeUp, 0);
+            // PC::FUN_14165c090 (pc.cpp:2991): failing it ends the test
+            return Ray(target + new Vector3(0, MoveConfig.ClimbLow, 0), Forward, MoveConfig.ClimbRay, ClimbGroups) != null && !Overlaps(target);
+        }
+        return false;
+    }
+
+    (int X, int Y, int Z)? CubeUnder(Vector3 at) =>
+        Ray(at + new Vector3(0, MoveConfig.ClimbEdgeAbove, 0), Vector3.Down, MoveConfig.CubeSize, GroundGroups) is var (p, n) ? Cubes.CubeAt(p - n) : null;
 
     bool ClimbWallAhead(bool snap)
     {

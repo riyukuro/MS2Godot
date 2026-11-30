@@ -125,9 +125,10 @@ public class SkillCastTests
     }
 
     /// <summary>
-    /// MyPC::FUN_141527650's other kinds (mypc.cpp:1935-1960): the climb skill (0x1d) needs a cube wall ahead (FUN_14165b500)
-    /// and a field whose checkClimb is set; the glide (0x1e) a field with checkFly or a GM level of 0x32 and up; the hold
-    /// (0x20) a hold target in reach. Each refusal is the not-this-place notice; the world tests run only for their kind.
+    /// MyPC::FUN_141527650's other kinds (mypc.cpp:1935-1960): the climb skill (0x1d) needs a cube wall ahead or a cube edge
+    /// to climb down (FUN_14165b500(1) / (2)) and a field whose checkClimb is set; the glide (0x1e) a field with checkFly or
+    /// a GM level of 0x32 and up; the hold (0x20) a hold target in reach. Each refusal is the not-this-place notice; the
+    /// world tests run only for their kind.
     /// </summary>
     [Test]
     public void TheClimbGlideAndHoldSkillsNeedTheirPlace()

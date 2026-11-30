@@ -44,6 +44,13 @@ namespace Ms2Godot.Tests;
 ///   287-288; StateClimb::MoveByPhase, state.cpp:1433-1491), so PCBase::vfunc_99(0) (pcbase.cpp:2544-2556) holds and a sequence
 ///   skill is refused there (FUN_141769b70, skillslot.cpp:3031-3033);
 /// - a sequence cast on the wall: the pc leaves it (StateClimb::vfunc_5, state.cpp:1059-1064) and lands on the floor.
+/// A cube edge to climb down (PC::FUN_14165b500(2), pc.cpp:3884-3955), a cube with nothing under it, the climb skill's gate
+/// (mypc.cpp:1936) asked on it:
+/// - near its -Y edge, facing +X at an inner corner (a cube one up and one over at x+1, y-1): the edge passes, with no wall
+///   ahead for FUN_14165b500(1);
+/// - the same spot facing out over the edge: FUN_14165c090 finds no wall at +54 ahead of the target, so it fails;
+/// - in the middle of the cube: the rays outside the faces start inside it and hit nothing;
+/// - the same corner with a cube in the next cell down the edge (y-1): no edge there.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerLadderCheck : Node3D
@@ -109,7 +116,7 @@ public partial class PlayerLadderCheck : Node3D
     public override void _Process(double delta)
     {
         if (++frames != 5) return;
-        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); }
+        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbEdge(); }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
         GD.Print($"player ladder: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
@@ -265,6 +272,47 @@ public partial class PlayerLadderCheck : Node3D
         Expect(pc.State == Player.MoveState.Climb && y0 > 300, $"climb wall: after the climb up {pc.State} at y {y0:0.#}");
         Expect(pc.SwingFalling, $"climb wall: at y {y0:0.#} the fall test reads false");
         CastOff("climb wall", Player.MoveState.Climb);
+    }
+
+    // the edge cases (MS2 cells of 150): a cube with nothing under it, its top 450 up, and a cube one up at x+1, y-1
+    static readonly Vector3 EdgeAt = new(9000, 0, 300), EdgeStepAt = new(9600, 0, 300);
+
+    void EdgeCube(Vector3 ms2Bottom)
+    {
+        var g = new Vector3(ms2Bottom.X, ms2Bottom.Z, -ms2Bottom.Y);
+        Box(g + new Vector3(0, MoveConfig.CubeSize, 0), new Vector3(MoveConfig.CubeSize, MoveConfig.CubeSize, MoveConfig.CubeSize));
+        pc.Cubes.Cells.AddMapCube(CubeGrid.Key(ms2Bottom), new System.Numerics.Vector3(ms2Bottom.X, ms2Bottom.Y, ms2Bottom.Z));
+    }
+
+    void EdgeCorner(Vector3 at)
+    {
+        EdgeCube(at);
+        EdgeCube(at + new Vector3(MoveConfig.CubeSize, -MoveConfig.CubeSize, MoveConfig.CubeSize));
+    }
+
+    bool EdgeGate(Vector3 ms2Feet, float rotZ)
+    {
+        pc.GlobalPosition = new Vector3(ms2Feet.X, ms2Feet.Z, -ms2Feet.Y);
+        pc.SetRotZ(rotZ);
+        var g = new Ms2.Ui.Skills.StateSkillGate { CurState = 1, FieldCheckClimb = true, ClimbTarget = () => pc.ClimbSkillTarget };
+        return Ms2.Ui.Skills.SkillCast.StateSkillAllowed(0x1d, g);
+    }
+
+    void ClimbEdge()
+    {
+        pc.Cubes = new CubeGrid();
+        pc.Climbs = new Climbables();
+        pc.Input2 = Vector2.Zero;
+        EdgeCorner(EdgeAt);
+        EdgeCorner(EdgeStepAt);
+        EdgeCube(EdgeStepAt + new Vector3(0, -MoveConfig.CubeSize, 0));
+        // 30 toward x+1 from the cube's middle, 20 inside its -Y face; rotZ 90 faces +X, 0 faces -Y
+        var nearEdge = new Vector3(30, -55, MoveConfig.CubeSize);
+        Expect(EdgeGate(EdgeAt + nearEdge, 90), "climb edge: the inner corner facing +X is refused");
+        Expect(!pc.ClimbTargetAhead, "climb edge: a wall ahead found at the inner corner");
+        Expect(!EdgeGate(EdgeAt + nearEdge, 0), "climb edge: facing out over the edge passes");
+        Expect(!EdgeGate(EdgeAt + new Vector3(0, 0, MoveConfig.CubeSize), 90), "climb edge: the middle of the cube passes");
+        Expect(!EdgeGate(EdgeStepAt + nearEdge, 90), "climb edge: a cube in the next cell down the edge passes");
     }
 
     void Run()

@@ -137,7 +137,7 @@ public partial class HudScene
         g.GmLevel = ChatLog?.GmLevel() ?? 0;
         ownGatePlayer = me;
         ownGateLive = live;
-        g.ClimbTarget = ownGateClimb ??= () => ownGatePlayer != null && IsInstanceValid(ownGatePlayer) && ownGatePlayer.ClimbTargetAhead;
+        g.ClimbTarget = ownGateClimb ??= () => ownGatePlayer != null && IsInstanceValid(ownGatePlayer) && ownGatePlayer.ClimbSkillTarget;
         g.HoldTarget = ownGateHold ??= () => ownGateLive?.HoldTargetInReach() ?? false;
         return g;
     }

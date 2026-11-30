@@ -106,6 +106,9 @@ public static class MoveConfig
     public const float ClimbRay = 50f, ClimbLow = 54f, ClimbHigh = 90f, ClimbTopRay = 99f, ClimbOverUp = 170f, ClimbOverFwd = 105f;
     public const float ClimbSide = 30f, ClimbSnapReach = 58f, ClimbSnapGap = 28f, ClimbHangCheck = 0.1f, ClimbInputDelay = 0.1f;
     public const float CubeSize = 150f;
+    // PC::FUN_14165b500(2): the cube under the feet from 20 above; the edge rays start 25 outside the face, 91 below the
+    // feet; the target is 105 above the face hit
+    public const float ClimbEdgeAbove = 20f, ClimbEdgeOut = 25f, ClimbEdgeDown = 91f, ClimbEdgeUp = 105f;
 
     // CMouseController: arrival when the distance grows and is under 75, give up after 15 of growth; the obstacle
     // ray (75 up, 50 ahead) every 100 ms
