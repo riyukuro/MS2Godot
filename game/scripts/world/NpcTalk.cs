@@ -495,20 +495,19 @@ public sealed partial class NpcTalk : Node
     TalkCinematicController.TalkContent ContentOf(NpcScriptTable.Content c)
     {
         var st = Scripts(packs);
-        var t = new TalkCinematicController.TalkContent
-        {
-            Script = st.Resolve(c.Text, PlayerName, player?.Gender),
-            Illust = c.Illust ?? "",
-            Voice = c.VoiceId ?? "",
-            QuestId = c.QuestId,
-            Redirect = c.Redirect,
-            OpenTalkReward = c.OpenTalkReward,
-            ScreenEffectMovie = c.ScreenEffectMovie ?? "",
-            ScreenEffectAction = c.ScreenEffectAction ?? "",
-            ScreenEffectValue = c.ScreenEffectValue,
-        };
-        foreach (var (text, go) in c.Distractors) t.Distractors.Add((st.Resolve(text, PlayerName, player?.Gender), go.Length > 0));
-        return t;
+        return TalkCinematicController.TalkContent.Of(c, text => st.Resolve(text, PlayerName, player?.Gender));
+    }
+
+    /// <summary>
+    /// The local player's job-group illust name for a myTalk page ("{job group}_{f|m}", UITalkCinematic::FUN_141b1c720,
+    /// uitalkcinematic.cpp:682-688), "" while feature 0x96 or the "display PC illust" option (the status block's byte 6) is off.
+    /// </summary>
+    string PlayerIllustName()
+    {
+        if (!GameOptions.FeatureEnabled(0x96) || GameOptions.Current?.StatusOption?.DisplayPcIllust != true) return "";
+        int job = live != null ? live.Me.User?.JobCode ?? 0 : StubHudData.Instance.Player.Job;
+        int gender = live != null ? live.Me.User?.Gender ?? 0 : player?.Gender ?? 0;
+        return $"{job}_{(gender == 1 ? "f" : "m")}";
     }
 
     /// <summary>The Maple2 server NpcScriptManager.GetButton: the page's own set, 9 with choices, 4 with pages after it; on the last page 5
@@ -587,6 +586,8 @@ public sealed partial class NpcTalk : Node
             NpcName = id => Scripts(packs).NpcDisplayName(id),
             NpcIllust = id => id == row.Id ? row.Illust ?? "" : "",
             FileExists = ImageExists,
+            PlayerName = () => PlayerName ?? "",
+            PlayerIllustName = PlayerIllustName,
             ClientWidth = (int)size.X,
             ClientHeight = (int)size.Y,
             MovieScale = UiScale.ViewportFactor(size.X),

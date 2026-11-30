@@ -25,6 +25,9 @@ public sealed class NpcScriptTable
         /// <summary>m_openTalkReward ("openTalkReward", :255): the page shows the talk rewards (FillTalkReward).</summary>
         public bool OpenTalkReward;
         public int FunctionId, OtherNpcTalk, SpeakerNpc, Redirect;
+        /// <summary>m_myTalk ("myTalk", scriptcontent.cpp:265, an enum-typed read through FUN_14078ebd0): 2 puts the local player's illust on
+        /// the left, any other value on the right (UITalkCinematic::FUN_141b1c720, uitalkcinematic.cpp:674); 0 for none.</summary>
+        public int MyTalk;
         public string LeftIllust, RightIllust, SpeakerIllust, ImagePlate, Movie;
         /// <summary>
         /// m_screenEffectMovie / m_screenEffectAction / m_screenEffectValue ("screenEffectMovie", "screenEffectAction",
@@ -44,7 +47,7 @@ public sealed class NpcScriptTable
                 ButtonSet = Int(c, "buttonSet"), OpenTalkReward = Bool(c, "openTalkReward"), FunctionId = Int(c, "functionID"),
                 OtherNpcTalk = Int(c, "otherNpcTalk"), LeftIllust = (string)c.Attribute("leftIllust"),
                 RightIllust = (string)c.Attribute("rightIllust"), SpeakerIllust = (string)c.Attribute("speakerIllust"),
-                SpeakerNpc = Int(c, "speakerNpc"), ImagePlate = (string)c.Attribute("imagePlate"), Movie = (string)c.Attribute("movie"),
+                SpeakerNpc = Int(c, "speakerNpc"), MyTalk = Int(c, "myTalk"), ImagePlate = (string)c.Attribute("imagePlate"), Movie = (string)c.Attribute("movie"),
                 Redirect = Int(c, "redirect"), QuestId = questId,
                 ScreenEffectMovie = (string)c.Attribute("screenEffectMovie"), ScreenEffectAction = (string)c.Attribute("screenEffectAction"),
                 ScreenEffectValue = Int(c, "screenEffectValue"),

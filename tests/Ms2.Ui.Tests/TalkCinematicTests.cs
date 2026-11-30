@@ -100,6 +100,73 @@ public class TalkCinematicTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    /// <summary>Every page of every npc and quest script reaches the talk window with its speaker fields (GetCinematicContent, :890):
+    /// the left / right / speaker illusts, speakerNpc, myTalk, otherNpcTalk and the image plate are as the data wrote them.</summary>
+    [Test]
+    [GameData]
+    public void EveryScriptPageForwardsItsSpeakerFields()
+    {
+        var pk = Packs();
+        int pages = 0, speakers = 0;
+        var bad = new List<string>();
+        foreach (var f in pk.List("Xml").Where(e => e.StartsWith("script/", StringComparison.OrdinalIgnoreCase) && e.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
+            foreach (var x in Ms2.Formats.World.GameStrings.Parse(pk.Read("Xml", f)).Descendants("content"))
+            {
+                var ct = Ms2.Formats.World.NpcScriptTable.Content.Parse(x);
+                var t = TalkCinematicController.TalkContent.Of(ct, s => s);
+                pages++;
+                if (t.SpeakerNpc != 0 || t.MyTalk != 0 || t.OtherNpcTalk != 0 || t.LeftIllust.Length != 0) speakers++;
+                if (t.LeftIllust != (ct.LeftIllust ?? "") || t.RightIllust != (ct.RightIllust ?? "") || t.SpeakerIllust != (ct.SpeakerIllust ?? "")
+                    || t.ImagePlate != (ct.ImagePlate ?? "") || t.SpeakerNpc != ct.SpeakerNpc || t.MyTalk != ct.MyTalk || t.OtherNpcTalk != ct.OtherNpcTalk)
+                    bad.Add(f);
+            }
+        TestContext.WriteLine($"{DataSets.Var}: {pages} pages, {speakers} with a speaker");
+        Assert.That(speakers, Is.GreaterThan(0));
+        Assert.That(bad, Is.Empty);
+    }
+
+    /// <summary>A two-speaker page (leftIllust / rightIllust / speakerIllust, speakerNpc): both portraits show, the speaker's is lit
+    /// and the speaker npc's name heads the text (CCinematicComponent::vfunc_5, cinematiccomponent.cpp:307).</summary>
+    [Test]
+    [GameData]
+    public void ATwoSpeakerPageShowsBothPortraitsAndTheSpeakersName()
+    {
+        var (h, c, _, rt) = Load(new()
+        {
+            Script = "Take this.", LeftIllust = "guard_normal", RightIllust = "other_normal", SpeakerIllust = "other_normal", SpeakerNpc = 11000999,
+        }, 4, x =>
+        {
+            x.FileExists = p => p.EndsWith("guard_normal.dds") || p.EndsWith("other_normal.dds");
+            x.NpcName = id => id == 11000999 ? "Other Npc" : "Royal Guard";
+        });
+        var left = h.FindNamed("m_lNpc"); var right = h.FindNamed("m_rNpc");
+        Assert.That(Rt.ToString(h.Get(left, "illust")), Does.EndWith("guard_normal.dds"));
+        Assert.That(Rt.ToString(h.Get(right, "illust")), Does.EndWith("other_normal.dds"));
+        Assert.That(Rt.ToString(h.Get(h.Get(h.Get(Script(h), "m_npc"), "textField"), "text")), Is.EqualTo("Other Npc"), "speakerNpc names the speaker");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>A myTalk page: the local player speaks, with the job illust ("{job group}_{f|m}", FUN_141b1c720) on the side myTalk names
+    /// and the player's name as the speaker; with the illust option off the side is emptied but the name stays.</summary>
+    [TestCase(2, true), TestCase(1, true), TestCase(2, false)]
+    [GameData]
+    public void AMyTalkPageShowsThePlayersIllustAndName(int myTalk, bool illustOn)
+    {
+        var (h, c, _, rt) = Load(new() { Script = "That is mine.", MyTalk = myTalk, LeftIllust = "guard_normal", RightIllust = "guard_normal" }, 4, x =>
+        {
+            x.FileExists = p => p.EndsWith("guard_normal.dds") || p.EndsWith("3_f.dds");
+            x.PlayerName = () => "Hero";
+            x.PlayerIllustName = () => illustOn ? "3_f" : "";
+        });
+        string side = myTalk == 2 ? "m_lNpc" : "m_rNpc", other = myTalk == 2 ? "m_rNpc" : "m_lNpc";
+        string path = Rt.ToString(h.Get(h.FindNamed(side), "illust"));
+        if (illustOn) Assert.That(path, Does.EndWith("3_f.dds"), "the player's illust takes the myTalk side");
+        else Assert.That(path, Is.EqualTo(""), "no illust: the side is emptied");
+        Assert.That(Rt.ToString(h.Get(h.FindNamed(other), "illust")), Does.EndWith("guard_normal.dds"), "the other side keeps the npc");
+        Assert.That(Rt.ToString(h.Get(h.Get(h.Get(Script(h), "m_npc"), "textField"), "text")), Is.EqualTo("Hero"), "the speaker is the player");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     [Test]
     [GameData]
     public void NextOnAChoicePicksTheFocusedChoice()

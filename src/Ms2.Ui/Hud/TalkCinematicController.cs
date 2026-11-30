@@ -1,4 +1,5 @@
 using Ms2.Avm2;
+using Ms2.Formats.World;
 using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
@@ -24,7 +25,7 @@ public sealed class TalkCinematicController : UiController
     /// A page (CCinematicContent, made from a CScriptContent by GetCinematicContent, :890): the text (m_name) with its words
     /// replaced, the content's illust (m_unk28, CScriptContent "illust", scriptcontent.cpp:64) and voice (m_unk20, "voiceID"),
     /// the image plate and the choices of a &lt;distractor&gt; page (CCinematicDistractor: the text and whether it has a goto).
-    /// The left / right / speaker illusts, myTalk, otherNpcTalk and speakerNpc of quest pages are not read from npc scripts.
+    /// The left / right / speaker illusts, myTalk, otherNpcTalk and speakerNpc are the page's speakers (scriptcontent.cpp:259-265).
     /// </summary>
     public sealed class TalkContent
     {
@@ -38,6 +39,31 @@ public sealed class TalkCinematicController : UiController
         /// <summary>The page's screen effect (scriptcontent.cpp:268-270): the movie ("" for none), its action and value.</summary>
         public string ScreenEffectMovie = "", ScreenEffectAction = "";
         public int ScreenEffectValue;
+
+        /// <summary>
+        /// GetCinematicContent (:890): the page as CCinematicContent::vfunc_2 reads a CScriptContent (scriptcontent.cpp:255-270), the text
+        /// through <paramref name="resolve"/> (its words replaced), the illust, voice, speakers, screen effect and the choices.
+        /// </summary>
+        public static TalkContent Of(NpcScriptTable.Content c, Func<string, string> resolve)
+        {
+            var t = new TalkContent
+            {
+                Script = resolve(c.Text),
+                Illust = c.Illust ?? "",
+                Voice = c.VoiceId ?? "",
+                QuestId = c.QuestId,
+                Redirect = c.Redirect,
+                OpenTalkReward = c.OpenTalkReward,
+                ScreenEffectMovie = c.ScreenEffectMovie ?? "",
+                ScreenEffectAction = c.ScreenEffectAction ?? "",
+                ScreenEffectValue = c.ScreenEffectValue,
+                // the page's speakers (scriptcontent.cpp:259-265)
+                LeftIllust = c.LeftIllust ?? "", RightIllust = c.RightIllust ?? "", SpeakerIllust = c.SpeakerIllust ?? "",
+                SpeakerNpc = c.SpeakerNpc, MyTalk = c.MyTalk, OtherNpcTalk = c.OtherNpcTalk, ImagePlate = c.ImagePlate ?? "",
+            };
+            foreach (var (text, go) in c.Distractors) t.Distractors.Add((resolve(text), go.Length > 0));
+            return t;
+        }
     }
 
     // ---- UITalkManager's state (uitalkcinematic.cpp:1500-1700) --------------------------------------------------------
@@ -145,6 +171,13 @@ public sealed class TalkCinematicController : UiController
     public Func<int, string> NpcIllust = _ => "";
     /// <summary>FUN_141b70ea0: the file exists in the client's data (the path as FUN_140cc2c70 builds it).</summary>
     public Func<string, bool> FileExists = _ => false;
+    /// <summary>The local player's name (PC::vfunc_77, the speaker of a myTalk page, cinematiccomponent.cpp:307).</summary>
+    public Func<string> PlayerName = () => "";
+    /// <summary>
+    /// The illust name FUN_141b1c720 builds for a myTalk page (uitalkcinematic.cpp:682-688): "{job group}_{f|m}" when feature 0x96
+    /// and the status option byte 6 are on, "" otherwise.
+    /// </summary>
+    public Func<string> PlayerIllustName = () => "";
 
     /// <summary>SendNpcTalkMode2 (:1666): NpcTalk mode 2 with the pick (0 = next).</summary>
     public event Action<int> SendNext;
@@ -347,8 +380,9 @@ public sealed class TalkCinematicController : UiController
             Host.Set(illust, "lNpcSpeak", c.LeftIllust == c.SpeakerIllust);
             Host.Set(illust, "rNpc", IllustPath(c.RightIllust));
             Host.Set(illust, "rNpcSpeak", c.RightIllust == c.SpeakerIllust);
+            PlayerIllust(illust, c.MyTalk);
         }
-        else if (c.MyTalk != 0) { }            // FUN_141b1c720: the player's job illust (feature 0x96 and the option): not here
+        else if (c.MyTalk != 0) PlayerIllust(illust, c.MyTalk);
         else if (c.Illust.Length != 0)
         {
             Host.Set(illust, "lNpc", IllustPath(c.Illust));
@@ -365,6 +399,19 @@ public sealed class TalkCinematicController : UiController
             Host.Set(illust, "lNpcSpeak", 1);
         }
         Host.Set(page, "illust", illust);
+    }
+
+    /// <summary>
+    /// FUN_141b1c720 (uitalkcinematic.cpp:674-699): a myTalk page's local player illust, left (myTalk 2) or right, speaking. With the
+    /// feature or the option off its name is empty, which still replaces the side (the client sets the member to "").
+    /// </summary>
+    void PlayerIllust(AsObject illust, int myTalk)
+    {
+        if (myTalk == 0) return;
+        string name = PlayerIllustName();
+        string path = name.Length != 0 ? IllustPath(name) : "";
+        Host.Set(illust, myTalk == 2 ? "lNpc" : "rNpc", path);
+        Host.Set(illust, myTalk == 2 ? "lNpcSpeak" : "rNpcSpeak", 1);
     }
 
     /// <summary>GetIllustPath (:664): FUN_140cc2c70 (commonresource.cpp:58, ILLUST_PATH + name + ".dds"), "empty" when the file is not there.</summary>
@@ -724,6 +771,7 @@ public sealed class TalkCinematicController : UiController
         {
             var c = owner.shown;
             string npc = c.SpeakerNpc != 0 ? owner.NpcName(c.SpeakerNpc)
+                : c.MyTalk != 0 ? owner.PlayerName()
                 : c.OtherNpcTalk != 0 ? owner.NpcName(c.OtherNpcTalk)
                 : owner.NpcName(owner.TalkNpcId);
             var h = owner.Host;
