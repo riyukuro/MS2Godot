@@ -11,7 +11,7 @@ namespace Ms2.Ui.Tests;
 /// machine on a small table, the occurrence index, the limits and the GuideRecord packets.</summary>
 public class GuideTests
 {
-    sealed class Pane : IGuideEventPane
+    internal sealed class Pane : IGuideEventPane
     {
         public bool Loaded => true;
         public void ShowTutorial(int entityId, int textId, bool first) { }
@@ -20,8 +20,9 @@ public class GuideTests
         public void ShowSummary(int entityId, int textId, int durationMs = 0) { }
         public void HideSummary(int entityId) { }
         public bool SummaryShowing => false;
-        public void AddArrow(GuideArrow arrow) { }
-        public void ReleaseArrow(int entityId) { }
+        public readonly List<int> Added = new(), Released = new();
+        public void AddArrow(GuideArrow arrow) => Added.Add(arrow.EntityId);
+        public void ReleaseArrow(int entityId) => Released.Add(entityId);
         public void QueueOrShowTextTip(int entityId, int textId) { }
         public void AdvanceTextTip(int entityId) { }
         public int LastClosedTip => 0;
@@ -30,6 +31,7 @@ public class GuideTests
     internal sealed class World : GuideWorld
     {
         readonly Pane pane = new();
+        public Pane Arrows => pane;
         public uint Time = 1000;
         public int Mode = 1;
         public readonly List<string> Log = new();
@@ -161,6 +163,37 @@ public class GuideTests
         w.Time = 1300; g.Tick();
         Assert.That(g.FindEntity(1).State, Is.EqualTo(0));
         Assert.That(g.FindEntity(2).State, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void ShowTipTextSwitchedOffReleasesTheOpenArrows()
+    {
+        // The mode is read on every update (guideentity_1b.cpp:383); an open (state 2) event that may not start at mode 0 is
+        // cleared (ProcessEntity :497-500; CGuideEntity::Clear, guideentity_9.cpp:675, stops its actions, so the arrow is released), a forced one stays.
+        var w = new World { Mode = 1 };
+        var g = Make(w, """
+            <ms2>
+              <event id="1"><close><condition type="false" /></close>
+                <openAction><action type="UIArrow" entityId="7" textId="1" /></openAction></event>
+              <event id="2" isForce="1"><close><condition type="false" /></close>
+                <openAction><action type="UIArrow" entityId="8" textId="1" /></openAction></event>
+            </ms2>
+            """);
+        w.Time = 1300; g.Tick();
+        Assert.That((g.FindEntity(1).State, g.FindEntity(2).State), Is.EqualTo((2, 2)));
+        Assert.That(w.Arrows.Added, Is.EquivalentTo(new[] { 7, 8 }));
+        w.Mode = 0;
+        w.Time = 1600; g.Tick();
+        Assert.That((g.FindEntity(1).State, g.FindEntity(2).State), Is.EqualTo((0, 2)));
+        Assert.That(w.Arrows.Released, Is.EqualTo(new[] { 7 }));
+        w.Time = 1900; g.Tick();
+        Assert.That(g.FindEntity(1).State, Is.EqualTo(0));
+        Assert.That(w.Arrows.Added, Has.Count.EqualTo(2));
+        // switched on again, the event opens again
+        w.Mode = 1;
+        w.Time = 2200; g.Tick();
+        Assert.That(g.FindEntity(1).State, Is.EqualTo(2));
+        Assert.That(w.Arrows.Added, Has.Count.EqualTo(3));
     }
 
     [Test]
