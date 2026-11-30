@@ -72,7 +72,7 @@ public sealed class CutSceneMovieController : UiController
         if (Host.Entity == null) return;
         if (Host.Child("m_videoPlayer") is { } player)
             Host.Invoke("setStageSize", (object)Rt.ToInt32(Host.Get(player, "width")), Rt.ToInt32(Host.Get(player, "height")));
-        ShowSkipButton();
+        if (!CutSceneMovie.IsIntroStory(State.Path)) ShowSkipButton();      // OnLoadComplete (:118-139): not for the intro story, whose button waits for vfunc_15
         if (pending != null) { var p = pending; pending = null; Play(p); }
     }
 
@@ -88,13 +88,23 @@ public sealed class CutSceneMovieController : UiController
         Host.Invoke("setSkipKey", (object)key, "$s_cutscene_skip");
     }
 
-    /// <summary>UICutSceneMovie::PlaySwf (@0x141910110): playSwfMovie(path). Before the movie is loaded the path waits.</summary>
+    /// <summary>UICutSceneMovie::Play (@0x14190fef0, :377-389): the extension picks the player, ".usm" PlayUsm and the rest PlaySwf.
+    /// Before the movie is loaded the path waits.</summary>
     public void Play(string path)
     {
         Playing = path;
         Hiding = false;
         if (!Loaded) { pending = path; return; }
-        Host.Invoke(Host.Entity, "playSwfMovie", path);
+        if (CutSceneMovie.IsUsm(path)) PlayUsm();
+        else Host.Invoke(Host.Entity, "playSwfMovie", path);
+    }
+
+    /// <summary>PlayUsm (@0x14190ffc0, :392-404): the picture is the movie's m_videoPlayer, which the client draws over m_bg. The HUD
+    /// draws a usm in its own video player under this pane, so the pane's black backdrop stays hidden: what the pane shows over the
+    /// picture is m_exit (the skip window) and the subtitle.</summary>
+    void PlayUsm()
+    {
+        if (Host.Child("m_bg") is { } bg) Host.SetVisible(bg, false);
     }
 
     /// <summary>vfunc_53 (:112-114): hide on the movie, when it has loaded.</summary>

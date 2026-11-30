@@ -1,0 +1,87 @@
+using System.Text.RegularExpressions;
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The cut scene movie pane over a usm (needs MS2_DATA): UICutSceneMovie::Play (@0x14190fef0, uicutscenemovie.cpp:377-389)
+/// plays a usm in the pane's own movie (PlayUsm :392-404), and OnLoadComplete (:118-139) shows the skip window (m_exit) unless the
+/// path is the intro story. The key prompts and the system text layers are hidden at the same time (FUN_141adb7b0 :1789-1794), the pane's
+/// layer (0x21) is not among them.</summary>
+[NonParallelizable]
+public class CutSceneMovieUsmPaneTests
+{
+    static readonly Regex UsmMovie = new(@"<action\s+name=""PlaySceneMovie""[^>]*?fileName=[""'](?<f>[^""']*\.usm)[""']", RegexOptions.IgnoreCase);
+
+    /// <summary>A member of the pane's movie (m_exit, m_bg: set in its script, not named in the display list).</summary>
+    static AsDisplayObject Child(CutSceneMovieController c, string name) => c.Host.Child(name) as AsDisplayObject;
+
+    [Test]
+    public void AUsmShowsTheSkipWindowOverTheVideoAndNoBlackBackdrop()
+    {
+        var (packs, src) = CutSceneMovieSwfTests.Open();
+        var (c, state, rt, p, sent) = CutSceneMovieSwfTests.Pane(src, packs, s => s.Start("common/Common_Opening.usm", 5));
+        c.Play(state.Path);
+        for (int i = 0; i < 10; i++) p.Tick();
+        Assert.That(rt.Errors, Is.Empty);
+        Assert.That(Child(c, "m_exit")?.IsVisible, Is.True, "ShowSkipButton (:540-557) at OnLoadComplete");
+        Assert.That(Child(c, "m_bg")?.IsVisible, Is.False, "the picture is the HUD's video: a black backdrop would cover it");
+        Assert.That(state.AskExitOnEsc(), Is.True, "Esc asks the skip box while the window shows (vfunc_13 :246-254)");
+        Assert.That(sent, Is.Empty, "nothing is sent before the answer");
+    }
+
+    [Test]
+    public void TheIntroStoryHasNoSkipWindowAtLoad()
+    {
+        var (packs, src) = CutSceneMovieSwfTests.Open();
+        var (c, state, rt, p, sent) = CutSceneMovieSwfTests.Pane(src, packs, s => s.Start("Common/MS2IntroStory.usm", 5));
+        c.Play(state.Path);
+        for (int i = 0; i < 10; i++) p.Tick();
+        Assert.That(Child(c, "m_exit")?.IsVisible ?? false, Is.False, "OnLoadComplete skips ShowSkipButton for m_bIntroStory (:118-139)");
+        Assert.That(state.AskExitOnEsc(), Is.False);
+    }
+
+    [Test]
+    public void TheSkipWindowShowsWhileTheGuideAndTheSystemTextLayersAreHidden()
+    {
+        var (packs, src) = CutSceneMovieSwfTests.Open();
+        var layers = new MovieLayers();
+        var (c, state, rt, p, sent) = CutSceneMovieSwfTests.Pane(src, packs, s => { s.Layers = layers; s.Start("common/Common_Opening.usm", 5); });
+        c.Play(state.Path);
+        for (int i = 0; i < 10; i++) p.Tick();
+        Assert.That(layers.IsVisible(CommonDepth.GuideEvent), Is.False);
+        Assert.That(layers.IsVisible(CommonDepth.SystemText), Is.False);
+        Assert.That(layers.IsVisible(CommonDepth.Cutscene), Is.True, "the pane's own layer is not hidden");
+        Assert.That(Child(c, "m_exit")?.IsVisible, Is.True);
+    }
+
+    /// <summary>Whole list: every usm the trigger scripts play shows the skip window, except the intro story.</summary>
+    [Test]
+    public void EveryTriggerUsmMovieShowsTheSkipWindow()
+    {
+        var (packs, src) = CutSceneMovieSwfTests.Open();
+        var paths = new SortedSet<string>(StringComparer.OrdinalIgnoreCase) { "Common/MS2IntroStory.usm" };
+        foreach (var n in packs.List("Xml").Where(n => n.StartsWith("trigger/", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".xml")))
+        {
+            var text = System.Text.Encoding.UTF8.GetString(packs.Read("Xml", n));
+            if (!text.Contains(".usm", StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (Match m in UsmMovie.Matches(text)) paths.Add(m.Groups["f"].Value);
+        }
+        Assert.That(paths.Count, Is.GreaterThan(1));
+        var bad = new List<string>();
+        foreach (var path in paths)
+        {
+            var (c, state, rt, p, sent) = CutSceneMovieSwfTests.Pane(src, packs, s => s.Start(path, 9));
+            c.Play(state.Path);
+            for (int i = 0; i < 10; i++) p.Tick();
+            bool shown = Child(c, "m_exit")?.IsVisible == true;
+            bool backdrop = Child(c, "m_bg")?.IsVisible == true;
+            if (shown == CutSceneMovie.IsIntroStory(path) || backdrop || rt.Errors.Count > 0) bad.Add($"{path}: skip window {shown}, backdrop {backdrop}, errors {rt.Errors.Count}");
+        }
+        TestContext.Out.WriteLine($"{paths.Count} usm movies");
+        Assert.That(bad, Is.Empty);
+    }
+}

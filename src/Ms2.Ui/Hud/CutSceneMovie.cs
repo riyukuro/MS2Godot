@@ -23,8 +23,10 @@ namespace Ms2.Ui.Hud;
 /// The HUD plays a usm path (<see cref="IsUsm"/>, UICutSceneMovie::Play @0x14190fef0 picks the player by the extension) and
 /// stops the pane at its end or on a load error (<see cref="Stop"/>). A swf path plays in the pane's own movie
 /// (<see cref="CutSceneMovieController"/>, PlaySwf), whose onSwfStop calls <see cref="Exit"/>.
-/// STILL-OPEN: the exit button's own widget on a usm (the pane's movie is not loaded for a usm here: <see cref="ExitShown"/>
-/// stands in for m_exit's visibility) and, for the intro story, the video time that shows it (vfunc_15 @0x14190f600);
+/// A usm's pane is loaded as a swf movie's is (<see cref="CutSceneMovieController.Play"/> picks PlayUsm by the extension): m_exit is its skip
+/// window, shown at OnLoadComplete except for the intro story, whose button waits for the video time (vfunc_15 @0x14190f600).
+/// STILL-OPEN: the intro story's video time that shows the button (vfunc_15 compares ASVideoPlayer::GetTime with Client::Constants
+/// m_3c00, a value read from the constants table; <see cref="ExitShown"/> stays false for that path and so does the button);
 /// the "cut_scene_stop" log (CBigDataLogSystem) the box's OK writes.
 /// </summary>
 public sealed class CutSceneMovie
@@ -97,14 +99,14 @@ public sealed class CutSceneMovie
         {
             SetSoundFade(true);
             KeyInput.Move(false, KeyLayer);
-            SetPlayLayers(false);      // Play's FUN_141adb7b0(0) (:386); the pane's movie is not loaded here, so it plays at once
+            SetPlayLayers(false);      // Play's FUN_141adb7b0(0) (:386); hidden from the start, the pane's movie loads within a frame
         }
     }
 
     /// <summary>The pane's key layer (UICutSceneMovie::vfunc_48, 0x4e7e): vfunc_11 (@0x14190fb40, uicutscenemovie.cpp:330-345) takes
     /// the move channel for it, FUN_141901390(0, 0x4e7e), once the pane's movie is loaded and the local player is there; vfunc_53
     /// (@0x14190ed50, :100-125) gives it back, FUN_141901390(1, 0x4e7e), whichever way the movie stops (its end, a load error, the
-    /// server's stop, a confirmed skip). The channel is held from the start here: the pane's movie is not loaded for a usm.</summary>
+    /// server's stop, a confirmed skip). The channel is held from the start here.</summary>
     public const int KeyLayer = 0x4e7e;
 
     /// <summary>UICutSceneMovie::Play (@0x14190fef0, uicutscenemovie.cpp:377-389): PathFindExtension ".usm" plays in the
@@ -135,8 +137,8 @@ public sealed class CutSceneMovie
         else { Sends++; send(new CutSceneExitTrigger(CutSceneId)); }
     }
 
-    /// <summary>The pane's own m_exit widget when the pane has one (a swf movie's pane: true while it is visible, false while the
-    /// movie has no m_exit yet), null for a usm, which has no widget here and uses <see cref="ExitShown"/> in its place.</summary>
+    /// <summary>The pane's own m_exit widget when the pane has one (true while it is visible, false while the movie has no m_exit yet),
+    /// null without a pane (a host that does not draw it), which uses <see cref="ExitShown"/> in its place.</summary>
     public Func<bool> ExitButtonVisible { get; set; }
 
     bool ExitVisible => ExitButtonVisible?.Invoke() ?? ExitShown;

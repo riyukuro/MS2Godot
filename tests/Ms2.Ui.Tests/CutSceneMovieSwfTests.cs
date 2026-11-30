@@ -36,11 +36,13 @@ public class CutSceneMovieSwfTests
         return set;
     }
 
-    /// <summary>Opens the pane (the movie plus its controller) as the HUD does.</summary>
-    internal static (CutSceneMovieController c, CutSceneMovie state, Runtime rt, Player p, List<IOutPacket> sent) Pane(MovieSource src, PackSet packs)
+    /// <summary>Opens the pane (the movie plus its controller) as the HUD does. <paramref name="started"/> runs before the movie loads,
+    /// as the HUD's pane opens after the movie's Start.</summary>
+    internal static (CutSceneMovieController c, CutSceneMovie state, Runtime rt, Player p, List<IOutPacket> sent) Pane(MovieSource src, PackSet packs, Action<CutSceneMovie> started = null)
     {
         var sent = new List<IOutPacket>();
         var state = new CutSceneMovie(sent.Add);
+        started?.Invoke(state);
         var c = new CutSceneMovieController(state);
         var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
