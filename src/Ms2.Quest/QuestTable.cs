@@ -32,6 +32,12 @@ public sealed class QuestData
     public bool Account;
     /// <summary>basic property bits (m_54, ParseProperty): 0 special, 1 hidebeginablelist, 2 availablecompletionticket, 3 HideWorldMap.</summary>
     public int Properties;
+    /// <summary>
+    /// &lt;notify&gt; completeUiEffect (m_2d0.m_id, questdata.cpp:1316; Parse_140219300 commonenum.cpp:514): the UIMassiveEvent
+    /// banner kind shown when the quest completes: lose 0, gameover 1, winner 2, bonus 3, draw 4, success 5, notice 6; -1 when the
+    /// attribute is absent or any other text (the quest shows no banner).
+    /// </summary>
+    public int CompleteUiEffect = -1;
     /// <summary>start npc (m_2e8).</summary>
     public int StartNpc;
     /// <summary>m_2ec: &lt;complete npc&gt;, the npc the quest is completed at.</summary>
@@ -364,6 +370,7 @@ public sealed partial class QuestTable
         {
             d.AcceptSound = (string)notify.Attribute("acceptSoundKey") ?? "";
             d.CompleteSound = (string)notify.Attribute("completeSoundKey") ?? "";
+            if ((string)notify.Attribute("completeUiEffect") is { } effect) d.CompleteUiEffect = ParseCompleteUiEffect(effect);
         }
         var start = q.Element("start");
         if (start != null) QueryUInt(start, "npc", ref d.StartNpc);
@@ -556,6 +563,12 @@ public sealed partial class QuestTable
     public static int DayNumber(string s) => s.ToLowerInvariant() switch
     {
         "sun" => 1, "mon" => 2, "tue" => 3, "wed" => 4, "thu" => 5, "fri" => 6, "sat" => 7, _ => 0,
+    };
+
+    /// <summary>Parse_140219300 (commonenum.cpp:514), case-insensitive: the UIMassiveEvent banner kind, -1 for any other text.</summary>
+    public static int ParseCompleteUiEffect(string s) => (s ?? "").ToLowerInvariant() switch
+    {
+        "lose" => 0, "gameover" => 1, "winner" => 2, "bonus" => 3, "draw" => 4, "success" => 5, "notice" => 6, _ => -1,
     };
 
     /// <summary>Parse_140217a00 (commonenum.cpp:187), case-insensitive: the guide type.</summary>

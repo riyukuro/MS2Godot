@@ -155,6 +155,19 @@ public sealed partial class QuestTable
         return CountSuffix(row, d, index, Words.ReplaceValueWords(text), state);
     }
 
+    /// <summary>
+    /// GetQuestSummary (@0x1416e5350, questuidata.cpp:267): the mission summary (the description row's name text), the value
+    /// words replaced, then FUN_1416e6900's count suffix of condition <paramref name="index"/>. Empty without a description row
+    /// or quest data.
+    /// </summary>
+    public string QuestSummary(int id, int index, IQuestState state)
+    {
+        var row = Description(id);
+        var d = Quest(id);
+        if (row == null || d == null || index >= d.Conditions.Count) return "";
+        return CountSuffix(row, d, index, Words.ReplaceValueWords(row.Summary), state);
+    }
+
     /// <summary>GetConditionTexts: every condition's text in order.</summary>
     public List<string> ConditionTexts(int id, IQuestState state)
     {
