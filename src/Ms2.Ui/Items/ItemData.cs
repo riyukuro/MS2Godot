@@ -124,6 +124,15 @@ public sealed class ItemData
     /// <summary>ItemInstallData staticAngle (itemdatastruct.cpp:1306, QueryFloatAttribute): added to the construction
     /// guide's yaw in cube mode 1 (cubecraft_2.cpp:984, 1014).</summary>
     public float InstallStaticAngle;
+    /// <summary>ItemInstallData generatePhysX, cubeProp and propCollisionGroup (itemdatastruct.cpp:1301-1310, ints), copied to
+    /// the placed cube by FUN_1408a0480 (ugcmapdata_1.cpp:126-147): generatePhysX makes FUN_1410d0e30 build the cube's box
+    /// actor (GeneratePhysX with physXdimension when it is not zero, else the model's size), and propCollisionGroup 0 means
+    /// group 9.</summary>
+    public int InstallGeneratePhysX, InstallCubeProp, InstallPropCollisionGroup;
+    /// <summary>ItemInstallData physXdimension ("x,y,z", FUN_14028f060): the box GeneratePhysX builds; zero when absent.</summary>
+    public System.Numerics.Vector3 InstallPhysXDimension;
+    /// <summary>ItemInstallData mapAttribute (itemdatastruct.cpp:1309), the cube's map attribute text.</summary>
+    public string InstallMapAttribute;
     /// <summary>ItemLimit exceptEnchant (itemdatastruct.cpp:581): the item takes no enchant (CItemEnchantLimitTable::CanEnchant).</summary>
     public bool ExceptEnchant;
     /// <summary>CItemData::Load (itemdata.cpp:366): &lt;option constantID randomID&gt;, the option table ids.</summary>
@@ -272,6 +281,11 @@ public sealed class ItemData
             d.InstallAsset = (string)inst.Attribute("asset");
             d.InstallPreset = (string)inst.Attribute("preset");
             Guide.GuideXml.Float(inst, "staticAngle", ref d.InstallStaticAngle);
+            Int(inst, "generatePhysX", ref d.InstallGeneratePhysX);
+            Int(inst, "cubeProp", ref d.InstallCubeProp);
+            Int(inst, "propCollisionGroup", ref d.InstallPropCollisionGroup);
+            d.InstallMapAttribute = (string)inst.Attribute("mapAttribute");
+            d.InstallPhysXDimension = Skills.MagicPathTable.Point3((string)inst.Attribute("physXdimension"));
         }
         if (env.Element("fusion") is { } fu) Int(fu, "fusionable", ref d.Fusionable);
         if (env.Element("PCBang") is { } pc) Bool(pc, "PCBang", ref d.PCBang);

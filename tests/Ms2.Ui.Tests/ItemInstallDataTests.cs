@@ -36,6 +36,20 @@ public class ItemInstallDataTests
     }
 
     [Test]
+    public void ThePhysXFieldsAreRead()
+    {
+        // itemdatastruct.cpp:1301-1316: generatePhysX, cubeProp, propCollisionGroup ints, mapAttribute text, physXdimension "x,y,z"
+        var d = ItemData.Load(50100001, XElement.Parse(
+            "<e><install generatePhysX=\"1\" cubeProp=\"1\" propCollisionGroup=\"8\" mapAttribute=\"water\" physXdimension=\"150,75.5,300\"/></e>"));
+        Assert.That((d.InstallGeneratePhysX, d.InstallCubeProp, d.InstallPropCollisionGroup), Is.EqualTo((1, 1, 8)));
+        Assert.That(d.InstallMapAttribute, Is.EqualTo("water"));
+        Assert.That(d.InstallPhysXDimension, Is.EqualTo(new System.Numerics.Vector3(150, 75.5f, 300)));
+        var none = ItemData.Load(50100001, XElement.Parse("<e><install physXdimension=\"1,2\"/></e>"));
+        Assert.That((none.InstallGeneratePhysX, none.InstallPropCollisionGroup), Is.EqualTo((0, 0)));
+        Assert.That(none.InstallPhysXDimension, Is.EqualTo(System.Numerics.Vector3.Zero));
+    }
+
+    [Test]
     public void AModelPathSplitsIntoItsPackAndEntry()
     {
         Assert.That(ItemData.ModelPackEntry("Data/Resource/Model/Npc/11/11003300/11003300_Lance.nif"),
