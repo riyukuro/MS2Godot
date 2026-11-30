@@ -827,6 +827,25 @@ public partial class LiveSession
                 Shot("telescope_after.png");
                 continue;
             }
+            if (step == "guidecamera")      // after a warp: the map's field entry starts the guide's camera sequence with the cut scene: the cinematic scene entered, the HUD hidden, Esc skips it and the HUD returns
+            {
+                var cine = live.Cinematic;
+                var viewLayers = Ms2Godot.Ui.MovieLayerHost.Layers;
+                await until(() => cine.KeyMode, 60 * 60);
+                GD.Print($"live: combat {step}: key mode {cine.KeyMode}, cinematic {cine.Mode}/{cine.Id}, skip state {cine.SkipState}");
+                Check($"{step}: the guide's camera step entered the cinematic sub scene with cinematic 3 and skip state 3", cine.KeyMode && cine.Mode == 1 && cine.Id == 3 && cine.SkipState == 3);
+                await frames(60);
+                Check($"{step}: the HUD is hidden (hp bar layer {viewLayers.IsVisible(Ms2.Ui.CommonDepth.HpBar)}, dialog layer {viewLayers.IsVisible(Ms2.Ui.CommonDepth.Dialog)}, cinematic layer {viewLayers.IsVisible(Ms2.Ui.CommonDepth.Cinematic)})",
+                    !viewLayers.IsVisible(Ms2.Ui.CommonDepth.HpBar) && !viewLayers.IsVisible(Ms2.Ui.CommonDepth.Dialog) && viewLayers.IsVisible(Ms2.Ui.CommonDepth.Cinematic));
+                Shot("guidecamera_view.png");
+                hud.Escape();
+                await frames(60 * 2);
+                Check($"{step}: Esc skipped the step (key mode {cine.KeyMode})", !cine.KeyMode);
+                Check($"{step}: the HUD is back", viewLayers.IsVisible(Ms2.Ui.CommonDepth.HpBar) && viewLayers.IsVisible(Ms2.Ui.CommonDepth.Dialog));
+                await frames(60);
+                Shot("guidecamera_after.png");
+                continue;
+            }
             if (step.StartsWith("dialogclosed:"))      // dialogclosed:<interact id>: the UI object's dialog let go (the walk took the pc away, or it was closed)
             {
                 int id = int.Parse(step[13..]);
