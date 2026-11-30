@@ -2265,6 +2265,29 @@ public partial class LiveSession
                 Shot("home.png");
                 continue;
             }
+            if (step == "buildmode")      // the home menu's build mode (RequestSetCraftMode 1 + first stored cube), the guide the server creates, a moved guide's cell, the build mode off and the guide removed
+            {
+                bool sent = live.SendCraftModeEnter();
+                await until(() => live.CubeCraft.InCubeMode && live.CubeCraft.Guide != null, 60 * 10); await frames(60);
+                var guide = live.CubeCraft.Guide;
+                Check($"{step}: the request went out", sent);
+                Check($"{step}: the build mode (cube mode {live.CubeCraft.CubeMode}, craft {live.CubeCraft.Current?.Mode}, item {live.CubeCraft.Current?.Item?.ItemId ?? 0})", live.CubeCraft.InCubeMode);
+                Check($"{step}: the guide exists (id {guide?.Id ?? 0}, at {guide?.Position}, item {guide?.ItemId ?? 0})", guide != null);
+                if (guide != null)
+                {
+                    var from = live.CubeCraft.Current.Cell;
+                    guide.Position += new System.Numerics.Vector3(Ms2.Ui.CubeCell.Size * 2, 0, 0);
+                    await frames(10);
+                    var to = live.CubeCraft.Current.Cell;
+                    GD.Print($"live: combat {step}: guide moved, cell {from} -> {to}");
+                    Check($"{step}: the cell follows the moved guide", to != from);
+                }
+                Shot("buildmode.png");
+                live.SendCraftModeOff();
+                await until(() => !live.CubeCraft.InCubeMode, 60 * 10); await frames(60);
+                Check($"{step}: the build mode ended (guide {(live.CubeCraft.Guide == null ? "removed" : "still there")})", !live.CubeCraft.InCubeMode);
+                continue;
+            }
             if (step.StartsWith("cubeplace:"))      // cubeplace:<item id>[:x:y:z]: the build mode with that cube, its place on the cell (else the one in front), the build mode off
             {
                 var a = step[10..].Split(':');
