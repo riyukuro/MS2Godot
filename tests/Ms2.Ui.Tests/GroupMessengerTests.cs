@@ -45,7 +45,9 @@ public class GroupMessengerTests
         return m;
     }
 
-    static readonly List<string> loadErrors = new();
+    // per set: the two sets' builds run side by side, and one build's [SetUp] must not clear the other's errors
+    static List<string> loadErrors => loadErrorsBySet.Value ??= new();
+    static readonly PerDataSet<List<string>> loadErrorsBySet = new();
 
     static UiHost Load(UiController c, UiModel m)
     {

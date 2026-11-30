@@ -35,10 +35,14 @@ public class BlackMarketDialogTests
 
     // ---- the movie ----
 
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
-    static ItemDataTable items;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static ItemDataTable items { get => itemsBySet.Value; set => itemsBySet.Value = value; }
+    static readonly PerDataSet<ItemDataTable> itemsBySet = new();
 
     sealed class Rig
     {

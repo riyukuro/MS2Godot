@@ -71,7 +71,9 @@ public class QuestEventListenersTests
 
     static MinimapController mm { get => mmBySet.Value; set => mmBySet.Value = value; }
     static readonly PerDataSet<MinimapController> mmBySet = new();
-    static ulong now = 1000;
+    // the clock of each set's minimap: the two sets' builds run side by side, so one shared clock would step by 200 ms
+    static ulong now { get => nowBySet.Value ?? 1000; set => nowBySet.Value = value; }
+    static readonly PerDataSet<ulong?> nowBySet = new();
 
     /// <summary>The minimap's refresh kinds 1 - 4 (one per 100 ms tick): the kind 4 pass clears m_210.</summary>
     static void Cycle()
