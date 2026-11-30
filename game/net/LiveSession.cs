@@ -4347,9 +4347,25 @@ public partial class LiveSession : Node
                     GD.Print($"live: group chat line {n}: {(Instance != null && Instance.groupChatPackets > before ? "a packet came" : "nothing came")}");
                     await Frames(120);
                 }
+                else if (line.StartsWith("@raw:") && Instance != null)
+                {
+                    // "@raw:<kind>:<text>": a chat line sent as a modified client would, the text as it is (the client's own send
+                    // escapes "<" and ">" first); "@groupraw:<text>" the same into the first group chat. Waits 3 s for the line to come back.
+                    var parts = line.Substring(5).Split(':', 2);
+                    Instance.Send(new Ms2.Net.Packets.UserChatRequest(int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), parts[1], "", 0));
+                    GD.Print($"live: raw chat line {n}: kind {parts[0]} sent");
+                    await Frames(60 * 3);
+                }
+                else if (line.StartsWith("@groupraw:") && Instance != null)
+                {
+                    var rawChat = Instance.GroupChats.Chats.FirstOrDefault();
+                    if (rawChat != null) Instance.Send(new Ms2.Net.Packets.GroupChatTalkRequest(line.Substring(10), rawChat.Oid));
+                    GD.Print($"live: raw group line {n}: {(rawChat != null ? "sent" : "no group chat")}");
+                    await Frames(60 * 3);
+                }
                 else if (line == "@link")
                 {
-                    // "@link": the first held item shift-clicked into the chat input from the inventory and sent
+                    // "@link": the rawChat held item shift-clicked into the chat input from the inventory and sent
                     bool back = false, linked = false;
                     void Seen(Ms2.Net.Packets.ChatMessage m, Func<Ms2.Net.Packets.WeddingChatHall> _) => back = true;
                     void Links(Ms2.Net.Packets.ChatItemLinks l) => linked = true;
