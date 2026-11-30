@@ -584,10 +584,17 @@ public sealed class NpcLayer
     readonly List<Inst> leaving = new();
 
     /// <summary>The removed npcs' fades, and WorldService's timed list (worldservice_1.cpp:9740-9750): the first body past its
-    /// stay is freed, one a frame.</summary>
+    /// stay is freed, one a frame. A body whose fade-out is over draws nothing (every faded mesh at 0) but may wait many frames
+    /// in a removal burst: it is hidden and stops processing (its animation and effects) until it is freed.</summary>
     void Leave()
     {
-        for (int k = 0; k < leaving.Count; k++) if (leaving[k].Fade != null) FadeStep(leaving[k]);
+        for (int k = 0; k < leaving.Count; k++)
+        {
+            var l = leaving[k];
+            if (l.Fade == null) continue;
+            FadeStep(l);
+            if (l.Fade == null) Faded(l);
+        }
         for (int k = 0; k < leaving.Count; k++)
         {
             var l = leaving[k];
@@ -597,6 +604,13 @@ public sealed class NpcLayer
             if (GodotObject.IsInstanceValid(l.Root)) l.Root.QueueFree();
             break;
         }
+    }
+
+    /// <summary>A removed body at the end of its fade-out: hidden, and its tree no longer processed.</summary>
+    static void Faded(Inst l)
+    {
+        if (l.Visual != null && GodotObject.IsInstanceValid(l.Visual)) l.Visual.Visible = false;
+        if (GodotObject.IsInstanceValid(l.Root)) l.Root.ProcessMode = Node.ProcessModeEnum.Disabled;
     }
 
     /// <summary>The removed npcs whose bodies still stay (for checks).</summary>

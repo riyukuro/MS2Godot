@@ -105,6 +105,24 @@ public partial class NpcStatesCheck : Node3D
         Run(npcs, 0.1f);
         Check(npcs.Leaving == 0 && root.IsQueuedForDeletion(), $"npc {npcId}: the removed body was not freed past 0.5 s");
 
+        // two removed at once: one body is freed a frame, so the second waits past its fade's end, hidden and not processed
+        npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 4, NpcId = npcId }));
+        npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 5, NpcId = npcId }));
+        Run(npcs, 0.6f);
+        var second = npcs.Info(5)?.root;
+        npcs.HoldInfo(5, out _, out _, out var secondBody);
+        npcs.Remove(4, false);
+        npcs.Remove(5, false);
+        Check(secondBody != null && secondBody.Visible && second.ProcessMode != ProcessModeEnum.Disabled, $"npc {npcId}: a removed body was hidden at its removal");
+        float waited = 0;
+        while (npcs.Leaving == 2 && waited < 1f) { npcs.Process(Dt); waited += Dt; }
+        Check(npcs.Leaving == 1 && GodotObject.IsInstanceValid(second) && !second.IsQueuedForDeletion(),
+            $"npc {npcId}: {npcs.Leaving} bodies stay after the first was freed, not 1");
+        Check(secondBody != null && !secondBody.Visible && second.ProcessMode == ProcessModeEnum.Disabled,
+            $"npc {npcId}: a body waiting past its fade-out is still shown or processed");
+        Run(npcs, 0.05f);
+        Check(npcs.Leaving == 0 && second.IsQueuedForDeletion(), $"npc {npcId}: the waiting body was not freed the next frame");
+
         // a row that turns the fade off: the first by id with a body
         int still = 0;
         foreach (var row in System.Linq.Enumerable.OrderBy(table.Rows, r => r.Id))
