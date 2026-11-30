@@ -161,13 +161,22 @@ public sealed class MailListController : UiController
     }
 
     static bool IsSystemKind(int kind) => kind >= 100 && kind < 0x71;
+
+    /// <summary>
+    /// The kinds whose sender, title and content a player wrote: the player mails 1 and 2 (FUN_1406926e0, the kinds
+    /// CMailInfo::Read neither localizes nor resolves) and any kind the client does not know. These are escaped before the
+    /// movie takes them as html, so markup in them is shown as typed and a link in them opens nothing. The notice kind 3
+    /// (a template and words kind, mailattachitem.cpp:630-670), the system kinds 100..0x70 and the ad mail 200 are the
+    /// server's own text and keep their formatter output (the notice templates hold links and colours).
+    /// </summary>
+    public static bool IsPlayerText(int kind) => !(kind == 3 || IsSystemKind(kind) || kind == 200);
     static bool IsAdMail(MailInfo m) => m.Kind == 200;              // IsAdMail @0x1419ead90
     static bool IsAdSoldOut(MailInfo m) => m.AdSold != 0;           // IsAdSoldOut @0x1419eadd0 (m_n130)
 
     /// <summary>
     /// SetMailInfo (@0x1419e5a10): the movie's setMailInfo with the mail's view (an empty object when not found). The
-    /// system kinds' (100..0x70) sender, title and content go through ReplaceObjectAndValueWords; every other kind's three
-    /// texts are escaped, so only those system words can carry a link. Not ported: kind 0x70's "wedding"
+    /// system kinds' (100..0x70) sender, title and content go through ReplaceObjectAndValueWords; a player's (see
+    /// <see cref="IsPlayerText"/>) three texts are escaped, so only the server's own text can carry a link. Not ported: kind 0x70's "wedding"
     /// member (ReadTicketMail, STILL-OPEN) and the "token{n}" members without <see cref="PriceText"/>.
     /// </summary>
     public void SetMailInfo(long id)
@@ -184,12 +193,12 @@ public sealed class MailListController : UiController
                 title = Texts.ReplaceObjectAndValueWords(title);
                 content = Texts.ReplaceObjectAndValueWords(content);
             }
-            else
+            else if (IsPlayerText(m.Kind))
             {
-                // Any other kind (the player kinds 1..3, the ad mail) carries a player's text, shown as typed. The movie
-                // takes these fields as html, so markup in them would draw as a live link. The client escapes typed
-                // text the same way (texttohtml.cpp:708) and its opener checks no host (uicommon.cpp:704-710), so only
-                // the system words above may reach it.
+                // A player's text (the player kinds 1 and 2, an unknown kind) is shown as typed. The movie takes these
+                // fields as html, so markup in them would draw as a live link. The client escapes typed text the same
+                // way (texttohtml.cpp:708) and its opener checks no host (uicommon.cpp:704-710), so only the server's
+                // own text may carry a link.
                 sender = MessengerController.Escape(sender);
                 title = MessengerController.Escape(title);
                 content = MessengerController.Escape(content);
@@ -404,6 +413,12 @@ public sealed class MailListController : UiController
                 {
                     sender = Texts.ReplaceObjectAndValueWords(sender);
                     title = Texts.ReplaceObjectAndValueWords(title);
+                }
+                else if (IsPlayerText(m.Kind))
+                {
+                    // the row's sender and title are html too: a player's are shown as typed, as on the mail page
+                    sender = MessengerController.Escape(sender);
+                    title = MessengerController.Escape(title);
                 }
                 Host.Invoke(dp, "push", Host.Obj(
                     ("mailSN", MailTexts.IdText(m.Id)),

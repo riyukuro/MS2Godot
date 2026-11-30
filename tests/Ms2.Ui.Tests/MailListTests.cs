@@ -223,13 +223,14 @@ public class MailListTests
         Assert.That(opened, Has.Count.EqualTo(1));
     }
 
-    /// <summary>A player's mail (kinds 1..3) is shown as typed: markup in its sender, title or body is plain text, so a
-    /// written link neither draws as a link nor opens anything on a click. The client hands the player's text to the movie
-    /// unprocessed, with no host check on the opener (uimaillistdialog.cpp:487-551, uicommon.cpp:704-710); the escape is the
-    /// one its chat input applies to typed text (texttohtml.cpp:708).</summary>
+    /// <summary>A player's mail (kinds 1 and 2, or a kind the client does not know) is shown as typed: markup in its
+    /// sender, title or body is plain text, so a written link neither draws as a link nor opens anything on a click. The
+    /// client hands the player's text to the movie unprocessed, with no host check on the opener
+    /// (uimaillistdialog.cpp:487-551, uicommon.cpp:704-710); the escape is the one its chat input applies to typed text
+    /// (texttohtml.cpp:708).</summary>
     [TestCase((byte)1)]
     [TestCase((byte)2)]
-    [TestCase((byte)3)]
+    [TestCase((byte)7)]
     public void APlayerMailLinkIsShownAsTextAndOpensNothing(byte kind)
     {
         const string markup = "<a href='event:externalWeb,https://other.example/'>label</a>";
@@ -267,6 +268,57 @@ public class MailListTests
             h.Player.Click(x, y);
         }
         Assert.That(opened, Is.Empty);
+    }
+
+    /// <summary>A notice mail (kind 3) is the server's text: its template content holds the formatter's link (the
+    /// returning player notice's play guide link), which stays a link and opens on a click, as for the system kinds.</summary>
+    [Test]
+    public void ANoticeMailKeepsTheServersLink()
+    {
+        const string url = "http://host.example/guide";
+        var book = Book(M(3, 5, 5));
+        book.Find(5).Content = "<font color='#1e90ff'><a href='event:externalWeb," + url + "'><u>label</u></a></font>";
+        var (h, c, _) = Load(book);
+        var opened = new List<string>();
+        h.Model.OpenExternalWeb = opened.Add;
+        c.SetMailInfo(5);
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+        Assert.That(FindText(h.Player.Root, "<a href", true), Is.Null, "no markup is shown");
+        var field = FindText(h.Player.Root, "label");
+        Assert.That(field, Is.Not.Null);
+        var box = field.getCharBoundaries(0);
+        var (gx, gy) = field.LocalToGlobal(box.x + box.width / 2, box.y + box.height / 2);
+        h.Player.Click(gx, gy);
+        Assert.That(opened, Is.EqualTo(new[] { url }));
+    }
+
+    /// <summary>The list row's sender and title are html as well: a player's markup there is shown as typed, as on the
+    /// mail page, and draws no link.</summary>
+    [Test]
+    public void APlayerMailRowShowsItsMarkupAsTyped()
+    {
+        const string markup = "<a href='event:externalWeb,https://other.example/'>label</a>";
+        var book = Book(M(1, 5, 5));
+        book.Find(5).Title = markup;
+        book.Find(5).Sender = markup;
+        var (h, c, _) = Load(book);
+        h.Set(h.Child("m_tab"), "selectedIndex", 1);
+        c.OnCallback("onSelectTab", Array.Empty<object>());
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+        Assert.That(Rows(h), Is.EqualTo(1));
+        var shown = new List<AsTextField>();
+        void Walk(AsDisplayObject o)
+        {
+            if (o is AsTextField t && t.Text.Contains("label", StringComparison.Ordinal)) shown.Add(t);
+            if (o is AsContainer cc) foreach (var k in cc.Children) Walk(k);
+        }
+        Walk(h.Player.Root);
+        Assert.That(shown, Is.Not.Empty, "the row is drawn");
+        foreach (var t in shown)
+        {
+            Assert.That(t.Text, Does.Contain("<a href"), "shown as typed");
+            Assert.That(t.htmlText, Does.Not.Contain("<A HREF"), "no link");
+        }
     }
 
     /// <summary>The creation mail's address sits under a long body: the body is scrolled to it (the wheel over the field)

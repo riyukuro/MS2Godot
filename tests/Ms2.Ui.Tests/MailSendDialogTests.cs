@@ -194,6 +194,20 @@ public class MailSendDialogTests
         Assert.That(body, Does.Contain("Ann").And.Contain("Body"));
     }
 
+    /// <summary>The reply's title and content fields take html: a player's quoted markup is shown as typed (no link drawn
+    /// in the fields) and the title and content read back, as the send reads them, as the player wrote them.</summary>
+    [Test]
+    public void AReplyQuotesAPlayersMarkupAsTyped()
+    {
+        const string markup = "<a href='event:externalWeb,https://other.example/'>label</a>";
+        var mail = new MailInfo { Kind = 1, Sender = "Ann", Title = markup, Content = markup, SentTime = 7 };
+        var r = new Rig(mail);
+        var titleField = r.Host.Get(r.Host.Child("m_title"), "textField");
+        Assert.That(Rt.ToString(r.Host.Get(titleField, "text")), Does.Contain("2053:" + markup), "the title as the send reads it");
+        Assert.That(Rt.ToString(r.Host.Get(titleField, "htmlText")), Does.Not.Contain("<A HREF"), "no link in the title");
+        Assert.That(Rt.ToString(r.Host.Invoke("getContent")), Does.Contain("2054:Ann|D7|" + markup + "|" + markup));
+    }
+
     [Test]
     public void ClosingDropsTheReplyAndANullReplyIsIgnored()
     {

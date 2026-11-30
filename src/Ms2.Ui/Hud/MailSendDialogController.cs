@@ -78,10 +78,14 @@ public sealed class MailSendDialogController : UiController
     {
         if (Host?.Entity == null) return;
         if (reply is not { } m) { Host.Invoke("setData", Host.Obj()); return; }
+        // the title and content fields take html: a player's quoted text is shown as typed, so its markup draws no link
+        // (the receiver field takes plain text)
+        Func<string, string> quote = MailListController.IsPlayerText(m.Kind) ? MessengerController.Escape : s => s;
+        string sender = quote(m.Sender), title = quote(m.Title), content = quote(m.Content);
         Host.Invoke("setData", Host.Obj(
             ("receiver", m.Sender),
-            ("title", FormatId(0x805, new object[] { m.Title })),
-            ("content", FormatId(0x806, new object[] { m.Sender, DateText(m.SentTime), m.Title, m.Content }))));
+            ("title", FormatId(0x805, new object[] { title })),
+            ("content", FormatId(0x806, new object[] { sender, DateText(m.SentTime), title, content }))));
     }
 
     /// <summary>vfunc_65 on a dialog that is already up: the movie's setTopMostLayer.</summary>
