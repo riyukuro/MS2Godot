@@ -30,8 +30,10 @@ public sealed partial class RemoteLayer
     {
         npcMagics.NodePosition ??= NpcNodePosition;
         if (npcMagics.HitEffects == null && hitEffects != null) npcMagics.HitEffects = hitEffects;
-        NpcMagicsMade += npcMagics.OnDamage(d, skill, attack, tables.MagicPaths, (int)Time.GetTicksMsec(),
+        int made = npcMagics.OnDamage(d, skill, attack, tables.MagicPaths, (int)Time.GetTicksMsec(),
             remoteMagicRayCast ??= RemoteMagicRayCast, OwnerObjects(d.OwnerId, HitKind.Npc));
+        NpcMagicsMade += made;
+        if (FxTrace) GD.Print($"fx: npc magics {d.OwnerId} skill {d.SkillId} motion {d.Motion} point {d.AttackPoint} made {made} at {Time.GetTicksMsec()}");
     }
 
     /// <summary>
@@ -65,6 +67,7 @@ public sealed partial class RemoteLayer
                 {
                     combat.PlayEffect(fx.File, new Vector3(fx.At.X, fx.At.Z, -fx.At.Y), MagicEffectBasis(fx), kind);
                     NpcMagicEndEffects++;
+                    if (FxTrace) GD.Print($"fx: npc magic end {fx.File} of {id} kind {kind} at {Time.GetTicksMsec()}");
                 }
                 var shown = NpcMagicEffectsOf(kind);
                 npcMagics.SceneEffects(id, shown.Scene.Now);
