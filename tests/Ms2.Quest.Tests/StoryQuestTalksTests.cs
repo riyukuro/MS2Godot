@@ -71,7 +71,7 @@ public class StoryQuestTalksTests
         r.Live.DungeonClearMarked = true;                                  // the result window was closed
         Assert.That(t.Poll(true), Is.True);
         Assert.That(r.Begun, Is.EqualTo(new[] { (Quest, Npc, 300) }), "the talk 300 opens with the complete npc as its special npc");
-        Assert.That(t.IsReady(Quest), Is.False, "FUN_140d73970: m_78 = 0 before the talk is asked for");
+        Assert.That(t.IsReady(Quest), Is.False, "the talk flag is cleared before the talk is asked for");
         Assert.That(t.Poll(true), Is.False, "asked once, not every second");
         Assert.That(r.Begun, Has.Count.EqualTo(1));
         t.FadeIn();                                                        // FUN_140d73950 from FUN_1416ca670
@@ -90,7 +90,7 @@ public class StoryQuestTalksTests
         t.Poll(true);
         Assert.That(t.IsReady(Quest), Is.False);
         t.Created(Quest);                                                  // OnQuest mode 2 or a list load replaces the object
-        Assert.That(t.IsReady(Quest), Is.True, "a new CStoryQuest has m_78 = 1");
+        Assert.That(t.IsReady(Quest), Is.True, "a new quest object has its talk flag set");
         t.Removed(Quest);                                                  // RemoveQuest
         Assert.That(t.Count, Is.EqualTo(0));
         Assert.That(t.Poll(true), Is.False);
@@ -123,9 +123,9 @@ public class StoryQuestTalksTests
         var t = T(r);
         t.Created(Quest);
         r.Live.DungeonClearMarked = true;
-        Assert.That(t.Poll(false), Is.False, "FUN_1416d3430: the sub scene is not 0x620001d");
+        Assert.That(t.Poll(false), Is.False, "the poll runs only in the game sub scene");
         Assert.That(r.Begun, Is.Empty);
-        Assert.That(t.IsReady(Quest), Is.True, "nothing was asked, so m_78 stays");
+        Assert.That(t.IsReady(Quest), Is.True, "nothing was asked, so the flag stays");
         Assert.That(t.Poll(true), Is.True);
         Assert.That(r.Begun, Has.Count.EqualTo(1));
     }
@@ -148,7 +148,7 @@ public class StoryQuestTalksTests
         r.Records.Remove(Quest);
         Assert.That(t.Poll(true), Is.False, "no record");
         Assert.That(r.Begun, Is.Empty);
-        Assert.That(t.IsReady(Quest), Is.True, "every refusal leaves m_78 set");
+        Assert.That(t.IsReady(Quest), Is.True, "every refusal leaves the flag set");
         r.Records[Quest] = new QuestRecord(Quest, 1, 0, 0, 0, true, false);
         Assert.That(t.Poll(true), Is.True);
         Assert.That(r.Begun, Has.Count.EqualTo(1));
@@ -179,7 +179,7 @@ public class StoryQuestTalksTests
         t.Created(OtherQuest);
         t.Created(Quest);
         r.Live.DungeonClearMarked = true;
-        Assert.That(t.Poll(true), Is.True, "FUN_1416d3430 returns 1 after the first quest that answered 1");
+        Assert.That(t.Poll(true), Is.True, "the poll stops after the first quest that answered");
         Assert.That(r.Begun.Select(b => b.Quest), Is.EqualTo(new[] { Quest }), "m_quests20 is in quest id order");
         Assert.That(t.Poll(true), Is.True);
         Assert.That(r.Begun.Select(b => b.Quest), Is.EqualTo(new[] { Quest, OtherQuest }));
@@ -193,7 +193,7 @@ public class StoryQuestTalksTests
         var t = T(r);
         t.Created(Quest);
         r.Live.DungeonClearMarked = true;
-        Assert.That(t.Poll(true), Is.True, "FUN_140d73970 answers 1 because m_78 was cleared first");
+        Assert.That(t.Poll(true), Is.True, "the quest answers even when the talk is refused, because the flag was cleared first");
         Assert.That(t.IsReady(Quest), Is.False);
         Assert.That(t.Poll(true), Is.False);
         Assert.That(r.Begun, Has.Count.EqualTo(1));
@@ -215,7 +215,7 @@ public class StoryQuestTalksTests
         Assert.That(r.Begun, Has.Count.EqualTo(2));
         t.FadeIn();
         Assert.That(t.Tick(6500, true), Is.False);
-        Assert.That(t.PollNow(6500, true), Is.True, "FUN_1416d3220 polls once now and restarts the counter");
+        Assert.That(t.PollNow(6500, true), Is.True, "the fade-in polls once now and restarts the counter");
         t.FadeIn();
         Assert.That(t.Tick(7499, true), Is.False);
         Assert.That(t.Tick(7500, true), Is.True);
@@ -245,12 +245,12 @@ public class StoryQuestTalksTests
         r.Live.DungeonClearMarked = true;
         t.Poll(true);                                                      // the poll opened it already: m_78 = 0
         Assert.That(t.IsReady(Quest), Is.False);
-        Assert.That(t.Button(Quest), Is.True, "FUN_140d738e0: m_78 = 1, then FUN_140d73970");
+        Assert.That(t.Button(Quest), Is.True, "the button sets the flag, then asks for the talk");
         Assert.That(r.Begun, Has.Count.EqualTo(2));
         Assert.That(r.Begun[1], Is.EqualTo((Quest, Npc, 300)));
         r.Live.DungeonClearMarked = false;
         Assert.That(t.Button(Quest), Is.False, "not ready: nothing opens");
-        Assert.That(t.IsReady(Quest), Is.True, "but m_78 was set first, so the poll takes over once the quest is ready");
+        Assert.That(t.IsReady(Quest), Is.True, "but the flag was set first, so the poll takes over once the quest is ready");
         r.Live.DungeonClearMarked = true;
         Assert.That(t.Poll(true), Is.True);
         Assert.That(r.Begun, Has.Count.EqualTo(3));

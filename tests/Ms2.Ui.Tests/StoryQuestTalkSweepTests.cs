@@ -61,7 +61,7 @@ public class StoryQuestTalkSweepTests
                 BeginTalk = (q, npc, step) => { begun.Add((q, npc, step)); return true; },
             };
             t.Created(d.Id);
-            if (!t.IsReady(d.Id)) { fail.Add($"{d.Id}: not kept with m_78 = 1"); continue; }
+            if (!t.IsReady(d.Id)) { fail.Add($"{d.Id}: not kept with its talk flag set"); continue; }
 
             // the field or the mark is not there yet
             if (d.RemoteCompleteDungeonClear != 0)
@@ -82,8 +82,8 @@ public class StoryQuestTalkSweepTests
             if (opened != talk) fail.Add($"{d.Id}: poll answered {opened}, talk 300 {talk}");
             else if (talk && !(begun.Count == 1 && begun[0] == (d.Id, d.CompleteNpc, 300))) fail.Add($"{d.Id}: request {string.Join(",", begun)}");
             else if (!talk && begun.Count != 0) fail.Add($"{d.Id}: opened without a talk 300");
-            if (talk && t.IsReady(d.Id)) fail.Add($"{d.Id}: m_78 not cleared");
-            if (!talk && !t.IsReady(d.Id)) fail.Add($"{d.Id}: m_78 cleared without a talk");
+            if (talk && t.IsReady(d.Id)) fail.Add($"{d.Id}: talk flag not cleared");
+            if (!talk && !t.IsReady(d.Id)) fail.Add($"{d.Id}: talk flag cleared without a talk");
         }
         Assert.That(fail, Is.Empty, string.Join("\n", fail));
     }
@@ -105,7 +105,7 @@ public class StoryQuestTalkSweepTests
             Data = id => id == d.Id ? d : null, State = () => st, Inputs = () => live,
             StoryTalk = talks.Button,
         };
-        Assert.That(g.Dispatch(d.Id), Is.EqualTo(2), "FUN_140d738c0 holds: the story talk, no request to the server");
+        Assert.That(g.Dispatch(d.Id), Is.EqualTo(2), "the remote complete holds: the story talk, no request to the server");
         Assert.That(begun, Is.EqualTo(new[] { (d.Id, 5, 300) }));
         live.DungeonClearMarked = false;
         Assert.That(g.Dispatch(d.Id), Is.EqualTo(0));
