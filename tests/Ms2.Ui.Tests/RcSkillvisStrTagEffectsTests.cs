@@ -12,7 +12,7 @@ namespace Ms2.Ui.Tests;
 public class RcSkillvisStrTagEffectsTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsMotionKeepsItsSequenceAndAttack()
     {
         using var packs = new PackSet(DataSets.Dir());

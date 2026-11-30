@@ -18,7 +18,7 @@ namespace Ms2.Quest.Tests;
 public class RcG06QuestCompleteFieldTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsQuestKeepsItsCompleteNpc()
     {
         using var packs = new PackSet(DataSets.Dir());

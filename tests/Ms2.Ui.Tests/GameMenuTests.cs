@@ -62,7 +62,7 @@ public partial class GameMenuTests
 
     [Test]
     [GameData]
-    public void TableHasTheKrGameSet()
+    public void TableHasTheGameMenuSet()
     {
         var t = GameMenuTable.Load(Packs(), FeatureOn);
         var top = t.TopItems().Select(i => (t.Find(i.Id)?.Name, i.Col, i.Row)).ToList();

@@ -12,7 +12,7 @@ namespace Ms2.Ui.Tests;
 public class RcSkillvisConsumeTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsLevelKeepsItsEp()
     {
         using var packs = new PackSet(DataSets.Dir());

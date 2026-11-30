@@ -26,7 +26,7 @@ public class RcG22PetDataTests
     }
 
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsPetKeepsItsType()
     {
         using var packs = new PackSet(DataSets.Dir());

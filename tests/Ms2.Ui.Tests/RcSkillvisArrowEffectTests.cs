@@ -12,7 +12,7 @@ namespace Ms2.Ui.Tests;
 public class RcSkillvisArrowEffectTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsArrowIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());

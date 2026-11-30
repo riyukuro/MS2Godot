@@ -13,7 +13,7 @@ namespace Ms2.Ui.Tests;
 public class RcG02SetBonusTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsSetKeepsItsParts()
     {
         using var packs = new PackSet(DataSets.Dir());

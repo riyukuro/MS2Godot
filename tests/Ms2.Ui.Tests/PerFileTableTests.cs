@@ -141,8 +141,8 @@ public class PerFileTableTests
     }
 
     [Test]
-    [GameData]
-    public void ThePresetsGiveTheModelsOfTheKmsItemModelFile()
+    [GameData("gms2")]
+    public void ThePresetsGiveAnItemItsModels()
     {
         var packs = Packs();
         if (!packs.List("Xml").Any(n => n.StartsWith("itempreset/", StringComparison.Ordinal))) Assert.Ignore("the KMS packs keep itemmodel/");

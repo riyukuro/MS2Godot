@@ -14,7 +14,7 @@ namespace Ms2.Ui.Tests;
 public class RcG27RidePassengerTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsPassengerIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());

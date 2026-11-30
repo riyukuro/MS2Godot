@@ -14,7 +14,7 @@ namespace Ms2.Ui.Tests;
 public class RcG24StringSplitTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsSkillNameIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());

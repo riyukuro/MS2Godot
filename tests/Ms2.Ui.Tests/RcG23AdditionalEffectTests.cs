@@ -15,7 +15,7 @@ namespace Ms2.Ui.Tests;
 public class RcG23AdditionalEffectTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsAdditionalKeepsItsLevel()
     {
         using var packs = new PackSet(DataSets.Dir());

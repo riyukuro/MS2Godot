@@ -13,7 +13,7 @@ namespace Ms2.Ui.Tests;
 public class RcG25ItemOptionTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsConstantOptionsAreUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());

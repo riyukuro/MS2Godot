@@ -15,7 +15,7 @@ namespace Ms2.Formats.Tests;
 public class RcG19RegionSpawnTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsRegionSpawnTablesStillLoad()
     {
         using var packs = new PackSet(DataSets.Dir());

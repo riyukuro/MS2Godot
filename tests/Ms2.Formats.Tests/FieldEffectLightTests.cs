@@ -34,7 +34,7 @@ public class FieldEffectLightTests
 
     [Test]
     [GameData]
-    public void ReadsTheKrEffectLight()
+    public void ReadsTheEffectLight()
     {
         var (packs, _) = NifEnv.Open();
         // buff keepEffect of a skill; the light part is the only part

@@ -111,7 +111,7 @@ public class ProfileSweepTests {
     public void SweepGms2RecordingsWithTheGms2Profile() => Emit("gms2", ProtocolProfile.Gms2, 0);
 
     [Test, Explicit("a corpus sweep, run on purpose")]
-    [GameData]
+    [GameData("kms")]
     public void SweepKms2RecordingsWithTheKms2Profile() => Emit("kms2", ProtocolProfile.Kms2525, 2520);
 
     static void Emit(string set, ProtocolProfile profile, uint minBuild) {

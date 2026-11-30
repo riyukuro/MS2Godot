@@ -13,7 +13,7 @@ namespace Ms2.Ui.Tests;
 public class RcG21ShopCategoryTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsOrdinaryShopTreeIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());

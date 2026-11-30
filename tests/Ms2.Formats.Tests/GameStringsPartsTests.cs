@@ -23,7 +23,7 @@ public class GameStringsPartsTests
     }
 
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsSkillNamesHaveNoPartsAndReadAsTheOneFile()
     {
         using var packs = new PackSet(DataSets.Dir());

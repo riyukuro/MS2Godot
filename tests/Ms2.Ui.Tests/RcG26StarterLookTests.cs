@@ -28,7 +28,7 @@ public class RcG26StarterLookTests
         (string)model?.Element("slots")?.Elements("slot").SelectMany(s => s.Elements("asset")).FirstOrDefault()?.Attribute("name");
 
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsItemModelIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());
@@ -89,7 +89,7 @@ public class RcG26StarterLookTests
     }
 
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsLooksFitTheirGender() => LooksFitTheirGender(DataSets.Dir());
 
     [Test]

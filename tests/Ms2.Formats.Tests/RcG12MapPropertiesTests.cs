@@ -15,7 +15,7 @@ namespace Ms2.Formats.Tests;
 public class RcG12MapPropertiesTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsFieldKeepsItsMapTypeAndCapacity()
     {
         using var packs = new PackSet(DataSets.Dir());

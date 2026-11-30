@@ -13,7 +13,7 @@ namespace Ms2.Ui.Tests;
 public class RcG10SkillDamageFlagsTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsSkillOneDamageIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());

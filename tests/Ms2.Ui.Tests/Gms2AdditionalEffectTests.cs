@@ -96,7 +96,7 @@ public class Gms2AdditionalEffectTests
     /// each rule), and over all of them nearly every level gives the same list (the rest are retuned values).</summary>
     [Test]
     [GameData]
-    public void TheKmsDevBothFormsGiveTheSameAbilities()
+    public void WhereTheDataHasBothFormsTheyGiveTheSameAbilities()
     {
         var d = DataSets.Dir();
         using var packs = new PackSet(d);

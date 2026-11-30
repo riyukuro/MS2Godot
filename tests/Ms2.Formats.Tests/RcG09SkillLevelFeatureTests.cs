@@ -14,7 +14,7 @@ namespace Ms2.Formats.Tests;
 public class RcG09SkillLevelFeatureTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsSkillKeepsItsSingleLevelRow()
     {
         using var packs = new PackSet(DataSets.Dir());

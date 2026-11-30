@@ -13,7 +13,7 @@ namespace Ms2.Formats.Tests;
 public class RcG08SkillMotionFieldsTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsMotionKeepsItsSequenceAndAttackPoint()
     {
         using var packs = new PackSet(DataSets.Dir());

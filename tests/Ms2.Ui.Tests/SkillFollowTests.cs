@@ -221,7 +221,7 @@ public class SkillFollowTests
 
     [Test]
     [GameData]
-    public void TheKms2BasicAttackIsHeldAgainstARepeatPressAndStopsTheWalk()
+    public void TheBasicAttackIsHeldAgainstARepeatPressAndStopsTheWalk()
     {
         // the data the user's report ran on: the basic attack 1 is a key-down skill whose motion's selfInputCombo key comes
         // after its start, so a press in its first part is dropped; it does not move by input, so the walk input is held

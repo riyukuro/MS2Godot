@@ -15,7 +15,7 @@ namespace Ms2.Formats.Tests;
 public class RcG04NpcCoreFieldsTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsNpcKeepsItsModelShadowAndSpeeds()
     {
         using var packs = new PackSet(DataSets.Dir());

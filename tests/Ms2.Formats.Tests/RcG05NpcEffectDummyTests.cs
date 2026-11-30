@@ -13,7 +13,7 @@ namespace Ms2.Formats.Tests;
 public class RcG05NpcEffectDummyTests
 {
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void TheKmsNpcKeepsItsEffectDummies()
     {
         using var packs = new PackSet(DataSets.Dir());

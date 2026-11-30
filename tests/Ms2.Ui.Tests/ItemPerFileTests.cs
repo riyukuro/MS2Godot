@@ -22,7 +22,7 @@ public class ItemPerFileTests
     }
 
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void KmsItemdataStillWinsAndBuildsNoIndex()
     {
         var d = DataSets.Dir();
@@ -35,7 +35,7 @@ public class ItemPerFileTests
     }
 
     [Test]
-    [GameData]
+    [GameData("kms")]
     public void AKmsMissBuildsNoIndex()
     {
         var d = DataSets.Dir();
