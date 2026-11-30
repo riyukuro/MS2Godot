@@ -252,6 +252,23 @@ public class GameEventPacketTests
     }
 
     [Test]
+    public void ShutdownItemEventsKeepTheirIdsAndKind()
+    {
+        // CShutdownEventFunctionItem / CShutdownEventKeyCountMapUInt (gameevent.cpp:4385, :4466): id, i32 n, n x item id
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(1); w.WriteInt(3);
+            w.WriteUnicodeString("ShutdownSkillItem"); w.WriteInt(80); w.WriteInt(2); w.WriteInt(20300001); w.WriteInt(20300002);
+            w.WriteUnicodeString("ShutdownFunctionItem"); w.WriteInt(81); w.WriteInt(1); w.WriteInt(20300003);
+            w.WriteUnicodeString("MasteryReduce"); w.WriteInt(50); w.WriteInt(20000);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.ShutdownItemEvents.Select(e => (e.Id, e.Skill, string.Join(",", e.ItemIds))),
+            Is.EqualTo(new[] { (80, true, "20300001,20300002"), (81, false, "20300003") }));
+        Assert.That(m.MasteryReduceEvents, Is.EqualTo(new[] { new MasteryReduceEvent(50, 20000) }), "the next entry is read after them");
+    }
+
+    [Test]
     public void DungeonExtraRewardEventsKeepTheirRoomCounts()
     {
         // GameEventDungeonExtraReward::vfunc_4 (gameevent.cpp:1899-1905): id, the map's i32 n, each the key then the context

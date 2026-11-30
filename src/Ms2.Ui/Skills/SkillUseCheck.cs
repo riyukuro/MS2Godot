@@ -25,6 +25,13 @@ public sealed class UseCheckWorld
     public Func<uint, ushort, bool> EmotionLearned = (_, _) => false;
     /// <summary>AdditionalCliList::HasEnabledWithId (additionalcli_2.cpp:758).</summary>
     public Func<uint, bool> HasEnabledEffect = _ => false;
+    /// <summary>Unk_MyPCConfig::m_8.Get(CContentShutdown::Content 0x36) is set (mypc.cpp:2494).
+    /// STILL-OPEN: nothing stores the content shutdown flags, so this stays false.</summary>
+    public bool ContentShutdown36;
+    /// <summary>g_143ab2a90.FindItemByUid (Unk_Inventory::FindItemByUid): the item id of the uid's item, 0 when there is none.</summary>
+    public Func<long, int> ItemIdOfUid = _ => 0;
+    /// <summary>Unk_MyPCItemCools::IsItemOnCooldown (mypc.cpp:2420) of CGameEventValueManager::ShutdownSkillItem: the item id is shut down.</summary>
+    public Func<int, bool> SkillItemShutdown = _ => false;
 }
 
 /// <summary>MyPC::FUN_141525580 @0x141525580 (mypc.cpp:2434), the first check of MyPC::vfunc_102 (:1150).</summary>
@@ -39,17 +46,24 @@ public static class SkillUseCheck
         Refused,
         /// <summary>The skill rides off first (IsUnrideOnUse with a ridee): the request is sent, the use is refused.</summary>
         RideOff,
+        /// <summary>The content shutdown or a shut down item skill refuses it: notice 0x2f7 (<see cref="ShutdownNotice"/>).</summary>
+        ShutdownRefused,
     }
+
+    /// <summary>The common string FUN_141275260 shows for a shutdown refusal (mypc.cpp:2496, :2508).</summary>
+    public const int ShutdownNotice = 0x2f7;
 
     /// <summary>
     /// The checks in the client's order: states 0x2b / 0x2f; FUN_141527960; IsUnrideOnUse with a ridee, which refuses after making
     /// the ride-off (<paramref name="rideOff"/>: a plain RideOffAction(0) when on water, else RideOffActionUseGlideItem for an
     /// item kind skill with an item uid, else RideOffActionUseSkill, each with the record's m_bAD and m_nA4); a glide skill
     /// (action 0x1e) under no-fly; main type 4 without m_n1050, a held item or with the held item's skill not the record's;
-    /// an emotion not learned at the level; on water a skill with disableWater; a required effect not enabled.
-    /// STILL-OPEN: the motion's m_fB8 without a physics body (:2489; the own body always has one here), the content shutdown
-    /// 0x36 of the main types 17-19 (:2494, notice 0x2f7), and the item uid's item checks (g_143ab2a90.FUN_140a661e0, the
-    /// ShutdownSkillItem cooldown, :2499-2511) are not checked.
+    /// an emotion not learned at the level; on water a skill with disableWater; the content shutdown 0x36 with a skill of the
+    /// main types 17-19 (SkillData::FUN_1407e9ef0, notice 0x2f7); a record with an item uid whose item is found and listed by
+    /// the ShutdownSkillItem events (:2499-2511, notice 0x2f7; g_143ab2a90.FUN_140a661e0 always answers 1); a required effect
+    /// not enabled.
+    /// STILL-OPEN: the motion's m_fB8 without a physics body (:2489; the own body always has one here), and the content
+    /// shutdown flags (no store: <see cref="UseCheckWorld.ContentShutdown36"/> stays false).
     /// </summary>
     public static Result Check(CastRecord r, UseCheckWorld w, out RideOffAction rideOff)
     {
@@ -68,6 +82,12 @@ public static class SkillUseCheck
         if (d.MainType == 4 && (!w.HeldFlag || !w.HasHeldItem || w.HeldItemSkill != (int)r.Skill.Id)) return Result.Refused;
         if (d.IsEmotion && !w.EmotionLearned(r.Level.Skill?.Id ?? d.Id, r.Level.Level)) return Result.Refused;
         if (w.OnWater && d.DisableWater) return Result.Refused;
+        if (w.ContentShutdown36 && d.MainType is 17 or 18 or 19) return Result.ShutdownRefused;
+        if (r.ItemUid > 0)
+        {
+            int itemId = w.ItemIdOfUid(r.ItemUid);
+            if (itemId != 0 && w.SkillItemShutdown(itemId)) return Result.ShutdownRefused;
+        }
         foreach (var e in d.Condition.RequireEffect)
             if (!w.HasEnabledEffect(e)) return Result.Refused;
         return Result.Ok;

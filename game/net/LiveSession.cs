@@ -1917,6 +1917,7 @@ public partial class LiveSession : Node
         BeautySales.Clear();
         MesoRevivals.Clear();
         MasteryReduce.Clear();
+        ShutdownItems.Clear();
         DungeonExtraRewards.Clear();
         DungeonRoomEvents.Clear();
         Attend.Clear();

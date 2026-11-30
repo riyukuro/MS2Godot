@@ -742,6 +742,8 @@ public partial class HudScene
         {
             EmotionLearned = (id, lv) => Net.LiveSession.Instance is { } s && s.Emotions.IsLearned((int)id, lv, s.ServerTime),
             HasEnabledEffect = id => ownBuffs?.Has(id, 0, 0, 0) == true,
+            ItemIdOfUid = uid => Net.LiveSession.Instance?.Inventory?.FindByUid(uid)?.Id ?? 0,
+            SkillItemShutdown = id => Net.LiveSession.Instance?.ShutdownItems.IsSkillShutdown(id) == true,
         };
         var w = ownUseCheck;
         w.Riding = me.Mount != null;
@@ -753,6 +755,10 @@ public partial class HudScene
         {
             case SkillUseCheck.Result.Refused:
                 if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {r.Skill.Id} refused");
+                return false;
+            case SkillUseCheck.Result.ShutdownRefused:
+                // FUN_141275260(0x2f7, 1, 1) (mypc.cpp:2496, :2508)
+                ShowSystemText(Ms2.Ui.Hud.MessageBoxData.Common(SkillUseCheck.ShutdownNotice));
                 return false;
             case SkillUseCheck.Result.RideOff:
                 live?.RideOffForSkill(rideOff);

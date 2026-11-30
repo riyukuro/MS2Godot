@@ -89,6 +89,9 @@ public partial class LiveSession
     /// <summary>The game event list's MasteryReduce rate (CGameEventValueManager MasteryReduce), the gathering cast's time and
     /// caption; kept across fields, cleared with a new game scene.</summary>
     public readonly Ms2.Ui.MasteryReduceRule MasteryReduce = new();
+
+    /// <summary>The game event list's ShutdownFunctionItem / ShutdownSkillItem item ids (Ms2.Ui.ShutdownItems).</summary>
+    public readonly Ms2.Ui.ShutdownItems ShutdownItems = new();
     /// <summary>The running attend gift events and the character's started-event times (UIAttendGiftDialog's data).</summary>
     public readonly Ms2.Ui.AttendEvents Attend = new();
     /// <summary>The GameEventUserValue packet's two tables (DAT_143ab2fc0, DAT_143ab3010) and their listeners.</summary>
@@ -801,6 +804,7 @@ public partial class LiveSession
         BeautySales.Apply(m);
         MesoRevivals.Apply(m);
         MasteryReduce.Apply(m);
+        ShutdownItems.Apply(m);
         DungeonExtraRewards.Apply(m);
         DungeonRoomEvents.Apply(m);
         Attend.Apply(m);

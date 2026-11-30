@@ -331,6 +331,8 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
 
     /// <summary>CContentShutdown::Get(0x39) == 1 (the item merge is shut down). Default: not shut down.</summary>
     public Func<bool> MergeShutdown = () => false;
+    /// <summary>CGameEventValueManager::ShutdownFunctionItem()->IsShutdown(item id) (itemfunctiondispatch.cpp:500). Default: none.</summary>
+    public Func<int, bool> FunctionShutdown = _ => false;
     /// <summary>MyPC::vfunc_65 == 1 (the local player is in the state that refuses a forced talk).</summary>
     public Func<bool> TalkRefused = () => false;
 
@@ -1169,13 +1171,15 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// (0x477 / 0x478), shown; its yes comes back as <see cref="ConfirmBindUse"/>. Then a function of
     /// <see cref="OwnUseFunctions"/> has its own handler (raised); else FUN_140a63880 = <see cref="RequestUseItem"/>(uid, "").
     /// Nothing is used up here: the server's item packets do.
-    /// STILL-OPEN: the function shutdown list (CGameEventValueManager::ShutdownFunctionItem()->IsShutdown of the item id,
-    /// notice 0x2f7) and the item sound.
+    /// The function shutdown list (ShutdownFunctionItem()->IsShutdown of the item id) refuses with notice 0x2f7 before FUN_140a661e0.
+    /// STILL-OPEN: the item sound.
     /// </summary>
     internal bool UseItem(Item item, bool confirmed)
     {
         if (!CanUseItem(item)) return false;
         var d = item.Data;
+        // :500-504: a function item an event shut down shows the notice and is not used (the player and item data are set here)
+        if (FunctionShutdown(d.Id)) { NoticeText?.Invoke(Model.Tables.Common(0x2f7) ?? ""); return false; }
         if (!confirmed && NeedsBindConfirm(item))
         {
             ShowBox(BindBox(item, BindOnUseKey, BindOnUseBox));

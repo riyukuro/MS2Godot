@@ -1333,6 +1333,44 @@ public partial class InventoryTests
         Assert.That(boxes, Has.Count.EqualTo(1), "no second box");
     }
 
+    /// <summary>UseItem (unit_140d1ae30_itemfunctiondispatch.cpp:500-504): an item id the function shutdown lists shows notice 0x2f7
+    /// and is neither sent nor handled; unlisted, the use goes on.</summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void AShutDownFunctionItemShowsTheShutdownNoticeAndIsNotUsed(string dataEnv)
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var t = model.Tables;
+        bool Fits(ItemData d) => d is { HasFunction: true, HasCubeTextureMesh: false, IsScoreItem: false, GenderLimit: 2, JobLimit.Count: 0, LevelLimit: <= 1 }
+            && !d.IsPetItem && !d.HasMaidId && d.SkillId <= 0 && d.FunctionName != "LevelPotion";
+        int id = ItemFunctionSweepTests.ItemIds(packs).FirstOrDefault(i => t.Items.Get(i) is { } d && Fits(d));
+        Assert.That(id, Is.Not.Zero, "a function item");
+        var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 48 };
+        book.Apply(new ItemMessage.LoadTab(id / 10000000, new[] { new EquipItem { Id = id, Uid = 20, InventorySlot = 0, Amount = 3, Rarity = 1 } }));
+        var (h, c, _) = Load(model, book);
+        int shown = c.Tabs.Select((x, i) => (x, i)).First(x => x.x.Tab == id / 10000000).i;
+        h.Set(h.Child("m_tab"), "selectedIndex", shown);
+        for (int i = 0; i < 3; i++) { h.Player.Tick(); c.Process(); }
+        c.SlotWorld = () => new Skills.SlotWorld { Tables = t.Skills, ItemData = t.Items.Get, Level = 99, HasPc = true };
+        c.Wearer = () => new PcInfo { Level = 99, JobGroup = 10, Equips = Array.Empty<EquipItem>() };
+        var sent = new List<(long, string)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
+        var raised = new List<string>(); c.Button += raised.Add;
+        var notices = new List<string>(); c.NoticeText += notices.Add;
+        var boxes = new List<string>(); c.ShowBox = b => boxes.Add(b.Msg);
+        bool shut = true;
+        c.FunctionShutdown = i => shut && i == id;
+        c.OnCallback("notifySlotUse", new object[] { "InventoryDialog.0" });
+        Assert.That((sent.Count, raised.Count, notices.Count > 0 ? notices[^1] : null, boxes.Count), Is.EqualTo((0, 0, t.Common(0x2f7), 0)),
+            "shut down: the notice, nothing sent, no handler, no box");
+        shut = false;
+        c.OnCallback("notifySlotUse", new object[] { "InventoryDialog.0" });
+        TestContext.WriteLine($"function item {id}: {t.Items.Get(id).FunctionName}; boxes {string.Join("|", boxes)}");
+        Assert.That((sent.Count + raised.Count, notices.Count), Is.EqualTo((1, 1)), "not listed: the use goes on, no second notice");
+    }
+
     [Test]
     [GameData]
     public void ADoubleClickSendsTheUseOnly()

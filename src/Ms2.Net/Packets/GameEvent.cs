@@ -24,6 +24,10 @@ public sealed record BeautyShopSaleEvent(int Id, int SaleEventId, int Rate, byte
 /// OnStart (:908-913) puts in the game rule's MesoRevivalEventContext m_18.</summary>
 public sealed record MesoRevivalEvent(int Id, bool Flag);
 
+/// <summary>One GameEventShutdownFunctionItem (<paramref name="Skill"/> false, vfunc_4 gameevent.cpp:4385) or GameEventShutdownSkillItem
+/// (true, :4466): the event id, then the item ids it shuts down (i32 count, count x i32; a set, so a repeated id counts once).</summary>
+public sealed record ShutdownItemEvent(int Id, bool Skill, IReadOnlyList<int> ItemIds);
+
 /// <summary>One GameEventMasteryReduce (commonfiles/gameevent.cpp:3571-3613): the event id and the rate m_d0 (vfunc_4 :3610-3614)
 /// OnStart (:3594) sets on CGameEventValueMasteryReduce (SetRate); vfunc_6 (:3598) sets it to 0.</summary>
 public sealed record MasteryReduceEvent(int Id, int Rate);
@@ -124,6 +128,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
     /// <summary>The DungeonOpenPeriod, DungeonEnterTimeLimit and FindDungeonHelperBonus events of a kind 0, 1 or 3 message, in packet
     /// order (the three types share the list so their order against each other is kept).</summary>
     public IReadOnlyList<object> DungeonRoomEvents { get; init; } = Array.Empty<object>();
+    /// <summary>The ShutdownFunctionItem and ShutdownSkillItem events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<ShutdownItemEvent> ShutdownItemEvents { get; init; } = Array.Empty<ShutdownItemEvent>();
     /// <summary>The AttendGift events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<AttendGiftEvent> AttendGiftEvents { get; init; } = Array.Empty<AttendGiftEvent>();
 
@@ -142,6 +148,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var extraRewards = new List<DungeonExtraRewardEvent>();
         var attendGifts = new List<AttendGiftEvent>();
         var dungeonRoom = new List<object>();
+        var shutdownItems = new List<ShutdownItemEvent>();
         bool truncated = false;
         switch (kind)
         {
@@ -153,7 +160,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -171,7 +178,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         if (!truncated) r.ExpectEnd("GameEvent");
         return new GameEventMessage(kind, shutdowns, removed, truncated) { HotTimes = hotTimes, SaleEvents = saleEvents, ConstructionEvents = construction, BeautySaleEvents = beautySales,
             ReactorEvents = reactors, MesoRevivalEvents = mesoRevivals, MasteryReduceEvents = masteryReduces,
-            DungeonExtraRewardEvents = extraRewards, AttendGiftEvents = attendGifts, DungeonRoomEvents = dungeonRoom };
+            DungeonExtraRewardEvents = extraRewards, AttendGiftEvents = attendGifts, DungeonRoomEvents = dungeonRoom, ShutdownItemEvents = shutdownItems };
     }
 
     /// <summary>
@@ -185,7 +192,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<object> construction = null, List<BeautyShopSaleEvent> beautySales = null,
                                   List<ReactorEvent> reactors = null, List<MesoRevivalEvent> mesoRevivals = null,
                                   List<MasteryReduceEvent> masteryReduces = null, List<DungeonExtraRewardEvent> extraRewards = null,
-                                  List<AttendGiftEvent> attendGifts = null, List<object> dungeonRoom = null)
+                                  List<AttendGiftEvent> attendGifts = null, List<object> dungeonRoom = null,
+                                  List<ShutdownItemEvent> shutdownItems = null)
     {
         switch (name)
         {
@@ -343,9 +351,9 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             case "PremiumMarketSale":   // :1415: id, I, i32 n x I, I
             {
                 int id = r.ReadInt(), rate = r.ReadInt();
-                int n = r.ReadInt();
-                var ids = new List<int>(Math.Max(0, Math.Min(n, 4096)));
-                for (int i = 0; i < n; i++) ids.Add(r.ReadInt());
+                uint n = (uint)r.ReadInt();
+                var ids = new List<int>((int)Math.Min(n, 4096u));
+                for (uint i = 0; i < n; i++) ids.Add(r.ReadInt());
                 saleEvents?.Add(new PremiumMarketSaleEvent(id, rate, ids, r.ReadInt()));
                 return true;
             }
@@ -455,9 +463,18 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 return true;
             }
             // id, i32 n x I: SaleItemsRestricted (:3873), ShutdownFunctionItem (:4385), ShutdownSkillItem (:4466)
-            case "SaleItemsRestricted": case "ShutdownFunctionItem": case "ShutdownSkillItem":
+            case "SaleItemsRestricted":
                 r.ReadInt(); Ints(r);
                 return true;
+            case "ShutdownFunctionItem": case "ShutdownSkillItem":
+            {
+                int id = r.ReadInt();
+                uint n = (uint)r.ReadInt();
+                var ids = new List<int>((int)Math.Min(n, 4096u));
+                for (uint i = 0; i < n; i++) ids.Add(r.ReadInt());
+                shutdownItems?.Add(new ShutdownItemEvent(id, name == "ShutdownSkillItem", ids));
+                return true;
+            }
             case "UgcMapCommendationGM":  // :3935: id, I, L, W
                 r.ReadInt(); r.ReadInt(); r.ReadLong(); W(r);
                 return true;

@@ -131,4 +131,32 @@ public class SkillUseCheckTests
         Assert.That(SkillUseCheck.Check(r, new UseCheckWorld { HasEnabledEffect = id => id == 9001 }, out _), Is.EqualTo(SkillUseCheck.Result.Refused));
         Assert.That(SkillUseCheck.Check(r, new UseCheckWorld { HasEnabledEffect = id => id is 9001 or 9002 }, out _), Is.EqualTo(SkillUseCheck.Result.Ok));
     }
+
+    /// <summary>mypc.cpp:2499-2511: a record with an item uid whose item is listed by ShutdownSkillItem refuses with notice 0x2f7.</summary>
+    [Test]
+    public void AShutDownItemRefusesItsSkillWithTheShutdownNotice()
+    {
+        var r = Record(Attack, itemUid: 77);
+        var asked = new List<long>();
+        var w = new UseCheckWorld { ItemIdOfUid = uid => { asked.Add(uid); return uid == 77 ? 5001 : 0; }, SkillItemShutdown = id => id == 5001 };
+        Assert.That(SkillUseCheck.Check(r, w, out _), Is.EqualTo(SkillUseCheck.Result.ShutdownRefused));
+        Assert.That((asked, SkillUseCheck.ShutdownNotice), Is.EqualTo((new List<long> { 77 }, 0x2f7)));
+        // not listed, an item not found, and no uid at all: the cast goes
+        Assert.That(SkillUseCheck.Check(r, new UseCheckWorld { ItemIdOfUid = _ => 5001, SkillItemShutdown = id => id == 5002 }, out _), Is.EqualTo(SkillUseCheck.Result.Ok));
+        Assert.That(SkillUseCheck.Check(r, new UseCheckWorld { ItemIdOfUid = _ => 0, SkillItemShutdown = _ => true }, out _), Is.EqualTo(SkillUseCheck.Result.Ok));
+        Assert.That(SkillUseCheck.Check(Record(Attack), w, out _), Is.EqualTo(SkillUseCheck.Result.Ok));
+    }
+
+    /// <summary>mypc.cpp:2494: the content shutdown 0x36 refuses the skills of the main types 17-19 only.</summary>
+    [TestCase(16, SkillUseCheck.Result.Ok)]
+    [TestCase(17, SkillUseCheck.Result.ShutdownRefused)]
+    [TestCase(18, SkillUseCheck.Result.ShutdownRefused)]
+    [TestCase(19, SkillUseCheck.Result.ShutdownRefused)]
+    [TestCase(20, SkillUseCheck.Result.Ok)]
+    public void TheContentShutdownRefusesTheMainTypes17To19(int mainType, SkillUseCheck.Result expect)
+    {
+        var r = Record($"<skill id=\"110\"><basic mainType=\"{mainType}\"/><level value=\"1\"/></skill>");
+        Assert.That(SkillUseCheck.Check(r, new UseCheckWorld { ContentShutdown36 = true }, out _), Is.EqualTo(expect));
+        Assert.That(SkillUseCheck.Check(r, new UseCheckWorld(), out _), Is.Not.EqualTo(SkillUseCheck.Result.ShutdownRefused));
+    }
 }
