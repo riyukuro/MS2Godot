@@ -7,7 +7,7 @@ namespace Ms2.Ui;
 /// (FUN_141662870 / FUN_141662890) (pc.cpp:2161-2170). The field's user add seeds both from the user's block
 /// (scenestategame.cpp:11152-11153: <c>UserBlock.StorageCooldown</c> / <c>DoctorCooldown</c>); OnHomeBank and OnHomeDoctor
 /// set them to the time the server sent (:6547-6576). The client never makes up a time: only these server values and the
-/// constants HomeBankCallCooltime / HomeDoctorCallCooltime (30000 ms, unit_1402ab440_constantsblocks.cpp:1029, :1034) are read.
+/// constants HomeBankCallCooltime / HomeDoctorCallCooltime (30000 ms, unit_1402ab440_constantsblocks.cpp:1029, :1032) are read.
 /// </summary>
 public sealed class HomeCooldowns
 {

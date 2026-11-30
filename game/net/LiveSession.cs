@@ -2171,6 +2171,7 @@ public partial class LiveSession : Node
         summonCast?.Cancel();
         recallCast?.Cancel();
         DropCashCall();
+        DropHomeCall();
         if (player != null && IsInstanceValid(player)) { player.SwimEffectsFree(); player.Live = false; player.DeadFlag = false; }
         player = null;
         selfObject = -1;

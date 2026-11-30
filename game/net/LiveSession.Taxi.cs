@@ -140,6 +140,7 @@ public partial class LiveSession
     bool TaxiHoldsMove(bool moveInput)
     {
         if (cashCall != null) return CashCallHoldsMove(moveInput);    // StateCashCall::vfunc_8, the same hold (LiveSession.CashCall.cs)
+        if (homeCall != null) return HomeCallHoldsMove(moveInput);    // StateHomeConvenient::vfunc_8 (LiveSession.HomeConvenient.cs)
         if (taxiCall == null) return false;
         bool held = taxiCall.HoldsMove(moveInput);
         if (taxiCall.Finished) taxiCall = null;
@@ -155,6 +156,7 @@ public partial class LiveSession
     void TickTaxi(double delta)
     {
         TickCashCall(delta);      // StateCashCall::vfunc_3 (LiveSession.CashCall.cs)
+        TickHomeCall(delta);      // StateHomeConvenient::vfunc_3 (LiveSession.HomeConvenient.cs)
         if (taxiCall == null) return;
         if (TaxiStateLeft()) { EndTaxiCall(); if (taxiCall == null) return; }
         taxiCall.Tick(delta);

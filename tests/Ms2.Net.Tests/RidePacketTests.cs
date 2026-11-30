@@ -201,5 +201,8 @@ public class RidePacketTests
         // HandleCoupleEmotionButton's RideOffActionCoupleEmotion(0): type 19, the emotion (i32) and the asker (i64)
         Assert.That(Bytes(new RideOffSkillRequest(new RideOffCoupleEmotion(0, 0x01020304, 0x0102030405060708L))),
             Is.EqualTo(new byte[] { 1, 19, 0, 4, 3, 2, 1, 8, 7, 6, 5, 4, 3, 2, 1 }));
+        // the home bank / doctor call's RideOffActionHomeConvenient(0) (mypc.cpp:2218, :2255): type 11, the kind (u8, vfunc_1
+        // @0x140780110, rideonaction.cpp:577-581)
+        Assert.That(Bytes(new RideOffSkillRequest(new RideOffHomeConvenient(0, 3))), Is.EqualTo(new byte[] { 1, 11, 0, 3 }));
     }
 }
