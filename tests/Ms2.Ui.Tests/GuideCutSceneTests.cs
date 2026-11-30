@@ -120,6 +120,45 @@ public class GuideCutSceneTests
     }
 
     [Test]
+    public void ACameraStepOverAnOpenTalkKeepsTheTalkScene()
+    {
+        // SetSubScene alone ends no talk: the talk window stays open, so the talk keeps its scene and the field's shortcut keys
+        // stay off until the talk ends
+        var (w, g, a) = Step();
+        w.Layers.EnterTalk();
+        a.Start(g);
+        Assert.That((w.Layers.InTalk, w.Layers.InCutScene, w.Layers.InFieldScene), Is.EqualTo((true, true, false)));
+        Assert.That(w.Layers.IsVisible(CommonDepth.HpBar), Is.False);
+        a.Stop(g);
+        Assert.That((w.Layers.InTalk, w.Layers.InFieldScene), Is.EqualTo((true, false)));
+        Assert.That(w.Layers.IsVisible(CommonDepth.HpBar), Is.False, "the talk scene's layers, not the field's");
+        w.Layers.LeaveTalk();
+        Assert.That(w.Layers.InFieldScene, Is.True);
+        Assert.That(w.Layers.IsVisible(CommonDepth.HpBar), Is.True);
+    }
+
+    [Test]
+    public void TheKeyModePacketLeavesOnlyTheCutSceneAndThenTheField()
+    {
+        // the live talk end closes the talk window (its scene with it) before the key group goes on
+        var layers = new MovieLayers();
+        var pane = new CutSceneCinematic { Clock = () => 0, Layers = layers };
+        layers.EnterTalk();
+        pane.Talking = () => layers.InTalk;
+        pane.EndTalk = layers.LeaveTalk;
+        try
+        {
+            pane.Apply(new CinematicPacket.KeyMode(true));
+            Assert.That((layers.InTalk, layers.InCutScene), Is.EqualTo((false, true)));
+            Assert.That(new[] { CommonDepth.Tooltip, CommonDepth.Emoticon, CommonDepth.HpBar }.Select(layers.IsVisible), Is.All.False);
+            pane.Apply(new CinematicPacket.KeyMode(false));
+            Assert.That(layers.InFieldScene, Is.True);
+            Assert.That(layers.IsVisible(CommonDepth.HpBar), Is.True);
+        }
+        finally { pane.SetSubScene(0x620001d); }
+    }
+
+    [Test]
     public void ASubSceneChangeOutsideThePaneEndsNoTalk()
     {
         var pane = new CutSceneCinematic { Clock = () => 0 };

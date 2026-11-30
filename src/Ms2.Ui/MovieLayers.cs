@@ -146,10 +146,6 @@ public sealed class MovieLayers
     public void EnterCutScene()
     {
         if (InCutScene) return;
-        // GFxSceneService::SetSubScene (@0x1422b9fd0, gfxsceneservice.cpp:128-142) replaces the sub scene: the talk scene's
-        // vfunc_49 (uiscenegame.cpp:866-875) hides the emoticon layer before the cut scene's vfunc_48 runs. The talk's own end
-        // (SendNpcTalkMode0) is the key mode's job, not the scene change's.
-        if (InTalk) { InTalk = false; SetVisible(CommonDepth.Emoticon, false); }
         InCutScene = true;
         ShowCutSceneLayers();
     }
@@ -170,8 +166,8 @@ public sealed class MovieLayers
     {
         if (!InCutScene) return;
         InCutScene = false;
-        // a talk opened inside the cut scene is the current sub scene again (the scene change replaced the cut scene's), and
-        // gets its layers back
+        // a talk still open (a key mode packet does not end it here) gets its layers back: the cut scene hid its tooltip,
+        // screen mask, damage effect and emoticon layers
         if (InTalk) ShowTalkLayers(); else SetFieldLayersVisible(true);
     }
 }
