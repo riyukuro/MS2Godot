@@ -10,13 +10,14 @@ namespace Ms2.Formats.Tests;
 /// draws each vertex on its bones' live world transforms, as the client rebuilds the bone matrices every update
 /// (NiSkinningMeshModifier.cpp:781-785, :853-912; NiCalculateBoneMatricesKernel.cpp:43-50).
 /// </summary>
+[DataFixture]
 public class EffectSkinBonesTests
 {
     const string Archive = "Resource/Model/Effect";
 
     static PackSet Packs(string env)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
+        var dir = DataSets.DirOf(env);
         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
         return new PackSet(dir);
     }
@@ -65,10 +66,11 @@ public class EffectSkinBonesTests
     /// scene root as the skeleton root. At the file's pose each bone puts its vertices where the file holds them (the skin
     /// frame alone); over the sequence the body's vertices go far and the rotors' vertices turn.
     /// </summary>
-    [TestCase("MS2_DATA", "etc/helicopter/eff_co_obj_helicopter_a01.nif")]
-    [TestCase("MS2_DATA", "etc/helicopter/eff_co_obj_helicopter_a02.nif")]
-    [TestCase("MS2_GMS2_DATA", "etc/helicopter/eff_co_obj_helicopter_a01.nif")]
-    [TestCase("MS2_GMS2_DATA", "etc/helicopter/eff_co_obj_helicopter_a02.nif")]
+    [GameData]
+    [DataCase("MS2_DATA", "etc/helicopter/eff_co_obj_helicopter_a01.nif")]
+    [DataCase("MS2_DATA", "etc/helicopter/eff_co_obj_helicopter_a02.nif")]
+    [DataCase("MS2_GMS2_DATA", "etc/helicopter/eff_co_obj_helicopter_a01.nif")]
+    [DataCase("MS2_GMS2_DATA", "etc/helicopter/eff_co_obj_helicopter_a02.nif")]
     public void AirTaxiSkinsFollowTheirKeyedBones(string env, string nif)
     {
         using var packs = Packs(env);

@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// IsEmpty at 1102, SetAt at 1105). The race name loader (LoadRaceNames @0x141813f10) has no empty check. A table read
 /// here keeps that order inside a language and then falls back to the next language only for ids the first one lacks.
 /// </summary>
+[DataFixture]
 public class StringTableRowOrderTests
 {
     static bool Available(PackSet packs, System.Xml.XmlReader r) =>
@@ -71,8 +72,9 @@ public class StringTableRowOrderTests
     /// Whole list: every table of table/string.xml. Each id has the text of the last available row of the first language that
     /// has one. Counts the ids with two available rows of different text (the ones the old first-row rule got wrong).
     /// </summary>
-    [TestCase("MS2_GMS2_DATA")]
-    [TestCase("MS2_DATA")]
+    [GameData]
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
     public void EveryClientStringTableKeepsTheLastAvailableRow(string variable)
     {
         string data = variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable);
@@ -134,7 +136,7 @@ public class StringTableRowOrderTests
     }
 
     /// <summary>The ids the issue names, by literal text (the GMS2 data's second row).</summary>
-    [Test]
+    [Test, GameData("gms2")]
     public void TheGms2DuplicateRowsGiveTheLaterText()
     {
         using var packs = new PackSet(RcGap.Data("MS2_GMS2_DATA"));
@@ -144,8 +146,9 @@ public class StringTableRowOrderTests
     }
 
     /// <summary>A row with no text does not hide the next language's text: no entry of a client table is empty (race names excepted).</summary>
-    [TestCase("MS2_GMS2_DATA")]
-    [TestCase("MS2_DATA")]
+    [GameData]
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
     public void NoClientTableEntryIsEmpty(string variable)
     {
         string data = variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable);
@@ -163,6 +166,7 @@ public class StringTableRowOrderTests
     /// for them. A placeholder is no text: the id has no entry, so the NPC shows its name alone (FUN_1401aa6a0: the title is "" and
     /// stringtable.cpp:1102, :711).
     /// </summary>
+    [GameData("kms")]
     [TestCase(11004101, "Carbona")]
     [TestCase(11004102, "Casanova")]
     [TestCase(11004618, "Kusman")]
@@ -186,7 +190,7 @@ public class StringTableRowOrderTests
     }
 
     /// <summary>A text from another language still fills an id whose own row is empty, when it is a real text.</summary>
-    [Test]
+    [Test, GameData("kms")]
     public void AnEmptyRowStillTakesAnotherLanguagesRealText()
     {
         using var packs = new PackSet(RcGap.KmsData());
@@ -203,9 +207,10 @@ public class StringTableRowOrderTests
     /// restored data's kr folder fills: mostly English, but the shadow buff texts and a few item names there are Korean, as
     /// a kr client shows them); those stay as the data has them, as a ":[F]" marker does.
     /// </summary>
-    [TestCase("MS2_GMS2_DATA", "en")]
-    [TestCase("MS2_DATA", "en")]
-    [TestCase("MS2_DATA", "kr")]
+    [GameData]
+    [DataCase("MS2_GMS2_DATA", "en")]
+    [DataCase("MS2_DATA", "en")]
+    [DataCase("MS2_DATA", "kr")]
     public void NoClientTableEntryIsAPlaceholderKey(string variable, string language)
     {
         string data = variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable);

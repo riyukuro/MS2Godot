@@ -310,6 +310,7 @@ public class ChatScrollTests
     /// scrolled to its end shows the reply's last line as its last line, and the label draws every shown line at the field's
     /// advance, so the last one stays inside the log.
     /// </summary>
+    [GameData]
     [TestCase(1.0, 25.0)]
     [TestCase(0.8888889, 28.125)]
     [TestCase(0.72727275, 34.375)]

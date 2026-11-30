@@ -298,6 +298,7 @@ public class MailSendDialogTests
     /// the 1600x900 and 1920x1080 label scales and line boxes of several ramp sizes (the label font's height is 1.5625 of its
     /// ramp size): the label draws the shown lines at the field's advance and the last one ends inside the field.
     /// </summary>
+    [GameData]
     [TestCase(0.8888889, 17)]
     [TestCase(0.8888889, 18)]
     [TestCase(0.72727275, 21)]

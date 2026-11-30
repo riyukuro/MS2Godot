@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>
-/// The login click's fade on the scene's and the dialog's own movies (uiscenelogin, uilogindialog; needs MS2_DATA), with
+/// The login click's fade on the scene's and the dialog's own movies (uiscenelogin, uilogindialog; from each data set), with
 /// the dialog bound to the scene as the login scene binds it (<see cref="SceneLoginController.BindLoginDialog"/>):
 /// UILoginDialog::OnConnect -> UISceneLogin::FUN_141acfad0 (uiscenelogin.cpp:428-441) hides the scene's movie
 /// (SceneLogin.hide: alpha to 0 over 300 ms, linear) and pops the dialog down (LobbyDialog.popdown: the login_dialog
@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// A refused login (UISceneLogin::FUN_141acf470) brings both back: the dialog's failConnect and popup, the scene's
 /// failConnect (alpha back to 1 over 300 ms).
 /// </summary>
+[DataFixture]
 public class LoginFadeTests
 {
     const double HideMs = 300;          // SceneLogin.hide / failConnect: new Tween(300, this, {alpha})
@@ -43,12 +44,7 @@ public class LoginFadeTests
         }
     }
 
-    static PackSet Packs()
-    {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
-        return TestData.Packs(d);
-    }
+    static PackSet Packs() => TestData.Packs(DataSets.Dir());
 
     static Pair Open()
     {
@@ -119,7 +115,7 @@ public class LoginFadeTests
         Assert.That(reached, Is.InRange(HideMs, HideMs + frameMs), $"{to} reached at {reached:0.#} ms");
     }
 
-    [Test]
+    [Test, GameData]
     public void TheLoginClickFadesTheSceneOutAndPopsTheDialogDownBeforeItConnects()
     {
         var x = Open();
@@ -146,7 +142,7 @@ public class LoginFadeTests
         Assert.That(x.DialogRt.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void ARefusedLoginBringsTheSceneAndTheDialogBackAndTheNextClickFadesAgain()
     {
         var x = Open();

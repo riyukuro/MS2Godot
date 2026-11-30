@@ -12,11 +12,12 @@ namespace Ms2.Audio.Tests;
 /// plays nothing (Load returns null, groundeffectdata.cpp:176-180; PlayEffects returns, :275-305). The swim keys of the body
 /// (SwimRun_A run0..run5, SwimDash rundash0..rundash2, SwimIdle_A walk) and StateLand's land each have a water row.
 /// </summary>
+[DataFixture]
 public class GroundEffectSweepTests
 {
     static PackSet Packs(string env)
     {
-        var d = Environment.GetEnvironmentVariable(env);
+        var d = DataSets.DirOf(env);
         if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore(env + " is not set");
         return AudioData.Packs(d);
     }
@@ -38,8 +39,9 @@ public class GroundEffectSweepTests
         return cache[file] = v;
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void EveryGroundRowPicksOneFilePerBlock(string env)
     {
         var packs = Packs(env);
@@ -95,8 +97,9 @@ public class GroundEffectSweepTests
             .Descendants().Any(e => string.Equals((string)e.Attribute("type"), type, StringComparison.OrdinalIgnoreCase));
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void EverySwimKeyHasAWaterEffect(string env)
     {
         var packs = Packs(env);

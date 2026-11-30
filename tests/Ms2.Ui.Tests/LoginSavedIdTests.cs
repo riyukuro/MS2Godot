@@ -6,20 +6,20 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>
-/// The login dialog's saved id (uilogindialog needs MS2_DATA): OnLoadComplete hands initData the id GameOption stored, with the
+/// The login dialog's saved id (uilogindialog, from each data set): OnLoadComplete hands initData the id GameOption stored, with the
 /// save id box on when there is one (uilogindialog.cpp:263-279), and OnSaveID stores the box's state into GameOption (:340-348).
 /// </summary>
+[DataFixture]
 public class LoginSavedIdTests
 {
-    static MovieSource src;
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
 
     static MovieSource Source()
     {
         if (src == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
-            src = TestData.Movies(new PackSet(d));
+            src = TestData.Movies(new PackSet(DataSets.Dir()));
         }
         return src;
     }
@@ -37,7 +37,7 @@ public class LoginSavedIdTests
         return (c, p);
     }
 
-    [Test]
+    [Test, GameData]
     public void AStoredIdFillsTheIdFieldAndTurnsTheSaveBoxOn()
     {
         var states = new List<bool>();
@@ -48,7 +48,7 @@ public class LoginSavedIdTests
         Assert.That(states, Is.Not.Empty.And.All.True, "the flag stored into GameOption at load");
     }
 
-    [Test]
+    [Test, GameData]
     public void NoStoredIdLeavesTheFieldEmptyAndTheSaveBoxOff()
     {
         var states = new List<bool>();
@@ -58,7 +58,7 @@ public class LoginSavedIdTests
         Assert.That(states, Is.EqualTo(new[] { false }));
     }
 
-    [Test]
+    [Test, GameData]
     public void TheSaveBoxStoresItsStateEachTimeItChanges()
     {
         var states = new List<bool>();
@@ -69,7 +69,7 @@ public class LoginSavedIdTests
         Assert.That(states, Is.EqualTo(new[] { false, true, false }));
     }
 
-    [Test]
+    [Test, GameData]
     public void NothingIsStoredWhileTheDialogIdles()
     {
         var states = new List<bool>();

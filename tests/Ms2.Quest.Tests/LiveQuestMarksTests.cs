@@ -13,6 +13,7 @@ namespace Ms2.Quest.Tests;
 /// (CQuestManager::MarkLevelAndAvailableDirty, questmanager_2.cpp:727), so the quest that needs the level a reward just gave is
 /// offered at once.
 /// </summary>
+[DataFixture]
 public class LiveQuestMarksTests
 {
     static QuestTable Table(params string[] quests)
@@ -114,8 +115,9 @@ public class LiveQuestMarksTests
 
     // The main story chain of each data set: every completion shows the next quest's start npc marked at once.
     // A reward raises the level to the next quest's, which is the most the quest's own level needs.
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
     public void EveryEpicChainStepIsMarkedWhenItsPreviousQuestIsRewarded(string env, string locale)
     {
         var data = env == "MS2_DATA" ? RcGap.KmsCaseData() : RcGap.Data(env);

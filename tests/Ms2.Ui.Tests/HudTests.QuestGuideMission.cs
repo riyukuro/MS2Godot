@@ -31,7 +31,7 @@ public partial class HudTests
         return (t, m);
     }
 
-    [Test]
+    [Test, GameData]
     public void QuestGuideMissionRedrawsOnFieldMissionPackets()
     {
         // OnQuest mode 2 / 3 / 4 of a field mission quest (type 4): the dispatcher's vfunc_1 / 3 / 2 (@0x141aa88e0, @0x141aa8b70,
@@ -94,7 +94,7 @@ public partial class HudTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void QuestGuideMissionUpdateBeforeTheMovieIsSkipped()
     {
         // vfunc_o178_9 builds nothing without m_30 (FUN_141aaddb0 returns false): a field mission packet before the load is

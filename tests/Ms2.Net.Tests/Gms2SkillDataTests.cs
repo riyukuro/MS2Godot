@@ -105,6 +105,7 @@ public class Gms2SkillDataTests {
         Assert.That(Agree("<ms2><level/><level><magicControl enable=\"1\"/></level></ms2>"), Is.False, "only a later level has one");
     }
 
+    [GameData]
     [Test]
     public void EveryGms2MagicControlSkillHasTheSameElementInAllLevels() {
         // the per-skill copy takes the first level's magicControl for the skill; that is exact only while the levels agree
@@ -120,6 +121,7 @@ public class Gms2SkillDataTests {
         Assert.That(found, Does.Contain("10600211"), "the GMS2 data's magicControl skill is in the list");
     }
 
+    [GameData]
     [Test]
     public void TheGms2MagicControlSkillIsMagicControlInBothTables() {
         // 10600211 is the GMS2 data's one magicControl skill (enable 1 in each level, none in basic): without the move both tables

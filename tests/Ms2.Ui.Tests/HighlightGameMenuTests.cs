@@ -10,14 +10,20 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The highlight menu (UIHighlightGameMenu, uihighlightgamemenu.cpp) run by its movie: each alarm kind shows on the
 /// client's check and clears when the check stops holding, the click of each button, the tooltip, the 1 s tick and the bottom
-/// centre stacking with the recall notices (needs MS2_DATA).</summary>
+/// centre stacking with the recall notices (reads each data set).</summary>
+[DataFixture]
 public partial class HighlightGameMenuTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
-    static GameMenuTable menuTable;
-    static List<ItemData> allItems;
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static readonly PerDataSet<GameMenuTable> menuTableBySet = new();
+    static readonly PerDataSet<List<ItemData>> allItemsBySet = new();
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static GameMenuTable menuTable { get => menuTableBySet.Value; set => menuTableBySet.Value = value; }
+    static List<ItemData> allItems { get => allItemsBySet.Value; set => allItemsBySet.Value = value; }
 
     sealed class Rig
     {
@@ -52,8 +58,7 @@ public partial class HighlightGameMenuTests
 
     static void Data()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs != null) return;
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
@@ -172,7 +177,7 @@ public partial class HighlightGameMenuTests
         return rec;
     }
 
-    [Test]
+    [Test, GameData]
     public void TheMovieStartsEmptyAndTheDialogIsInactive()
     {
         var g = New();
@@ -182,7 +187,7 @@ public partial class HighlightGameMenuTests
         Assert.That(g.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void StatPointsShowTheCharacterInfoButtonUntilSpent()
     {
         var g = New();
@@ -195,7 +200,7 @@ public partial class HighlightGameMenuTests
         Assert.That(g.C.IsActive, Is.False);
     }
 
-    [Test]
+    [Test, GameData]
     public void SkillPointsShowTheSkillBookButtonUnderTheRankOneCap()
     {
         var g = New();
@@ -230,7 +235,7 @@ public partial class HighlightGameMenuTests
         AllItems().FirstOrDefault(x => x is { Type: 1, HasSkinType: false } && x.RecommendJobs.Count == 0
             && tables.ItemModels.Get(x.ItemPreset) is { SlotTypes.Count: > 0, FirstSlotType: > 0 } && (also == null || also(x)));
 
-    [Test]
+    [Test, GameData]
     public void ANewBetterItemShowsTheInventoryButtonForTenMinutes()
     {
         var g = New();
@@ -244,7 +249,7 @@ public partial class HighlightGameMenuTests
         AssertClear(g, "inven", "10 minutes after it was made");
     }
 
-    [Test]
+    [Test, GameData]
     public void ANewItemNoBetterThanTheWornOneShowsNothing()
     {
         var g = New();
@@ -258,7 +263,7 @@ public partial class HighlightGameMenuTests
         AssertClear(g, "inven", "the same item is worn: the item level is not higher");
     }
 
-    [Test]
+    [Test, GameData]
     public void AnotherJobsItemShowsNothing()
     {
         var g = New();
@@ -270,7 +275,7 @@ public partial class HighlightGameMenuTests
         AssertClear(g, "inven", $"item {d.Id} recommends {string.Join(",", d.RecommendJobs)}, the job group is 10");
     }
 
-    [Test]
+    [Test, GameData]
     public void TheUnreadAlarmShowsTheMailButtonUntilTheListIsRead()
     {
         var g = New();
@@ -284,7 +289,7 @@ public partial class HighlightGameMenuTests
         AssertClear(g, "mail", "the list opened");
     }
 
-    [Test]
+    [Test, GameData]
     public void AnUnreadSystemMailShowsTheMailButtonUntilRead()
     {
         var g = New();
@@ -300,7 +305,7 @@ public partial class HighlightGameMenuTests
         AssertClear(g, "mail", "an unread mail of kind 1 is not a kind 100-112 one");
     }
 
-    [Test]
+    [Test, GameData]
     public void AUsableGemShowsTheGemstoneButtonUntilTheSocketIsFilled()
     {
         // the load's update (OnLoadComplete) spends the game start's gem bit: the worn item and the gem are there before it
@@ -332,7 +337,7 @@ public partial class HighlightGameMenuTests
         AssertShows(g, "gemstone", "a gem put into the bag sets the gem bit");
     }
 
-    [Test]
+    [Test, GameData]
     public void TheGemBitEventsFollowTheClient()
     {
         var g = New();
@@ -360,7 +365,7 @@ public partial class HighlightGameMenuTests
         Assert.That((g.C.GemBit, g.C.SocketBit), Is.EqualTo((true, false)), "the game start");
     }
 
-    [Test]
+    [Test, GameData]
     public void AnEnchantTargetShowsTheEnchantScrollButtonOnlyInTheNaRegion()
     {
         var g = New();
@@ -385,7 +390,7 @@ public partial class HighlightGameMenuTests
         Assert.That((g.C.ScrollItem, g.C.TargetItem), Is.EqualTo((0L, 0L)));
     }
 
-    [Test]
+    [Test, GameData]
     public void TheOptionAndTheUsingLevelHideTheMenu()
     {
         var g = New();
@@ -404,7 +409,7 @@ public partial class HighlightGameMenuTests
         Assert.That(HighlightGameMenuController.UsingLevelConstant, Is.EqualTo("HighlightMenuUsingLevel"));
     }
 
-    [Test]
+    [Test, GameData]
     public void TheButtonsFollowTheMovieOrder()
     {
         var g = New();
@@ -421,7 +426,7 @@ public partial class HighlightGameMenuTests
         Assert.That(X("mail"), Is.EqualTo(26.5));
     }
 
-    [Test]
+    [Test, GameData]
     public void AClickOnAButtonRunsItsGameMenuEntry()
     {
         var g = New();
@@ -447,7 +452,7 @@ public partial class HighlightGameMenuTests
         Assert.That(g.C.Click("nosuchmenu"), Is.False);
     }
 
-    [Test]
+    [Test, GameData]
     public void TheEnchantScrollClickUsesTheKeptScrollAndTheGemstoneClickTheSocketTab()
     {
         var g = New();
@@ -462,7 +467,7 @@ public partial class HighlightGameMenuTests
         Assert.That(g.SocketTabs, Is.EqualTo(new[] { 1 }));
     }
 
-    [Test]
+    [Test, GameData]
     public void TheTooltipIsTheKindsCommonString()
     {
         var g = New();
@@ -480,7 +485,7 @@ public partial class HighlightGameMenuTests
         }
     }
 
-    [Test]
+    [Test, GameData]
     public void TheTickRunsOnceASecondAndASameRowIsNotSentAgain()
     {
         var g = New();
@@ -502,7 +507,7 @@ public partial class HighlightGameMenuTests
         TestContext.WriteLine($"10 ticks with an unchanged row: {alloc} bytes");
     }
 
-    [Test]
+    [Test, GameData]
     public void AnActiveMenuRaisesTheRecallNotices()
     {
         var g = New();
@@ -521,7 +526,7 @@ public partial class HighlightGameMenuTests
         Assert.That(recall.Offset, Is.EqualTo(0), "the menu cleared");
     }
 
-    [Test]
+    [Test, GameData]
     public void NothingWithoutThePlayer()
     {
         var g = New();
@@ -536,7 +541,7 @@ public partial class HighlightGameMenuTests
     /// bag already holds (GetItemsInCategory hands over its CItems), so the tick allocates nothing. The checks still answer:
     /// the usable gem shows, the old items and the targets at their scroll's grade do not.
     /// </summary>
-    [Test]
+    [Test, GameData]
     public void TheTickOverAnUnchangedBagAllocatesNothing()
     {
         var g = New(false);

@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// must hold a moving marker, and the game's actor node follows it (game/tests/breakable_actor_move.tscn). The watchtower
 /// field's five are trigger actors with no move props: nothing moves them. Same set in the KMS and GMS2 data.
 /// </summary>
+[DataFixture]
 public class GullActorCensusTests
 {
     const string GullKfm = "2879cf7a-0000-0000-0000-000000000000";
@@ -56,9 +57,9 @@ public class GullActorCensusTests
         TestContext.WriteLine($"{variable}: gull actors in {Fields.Length} fields: {moving} moving, {still} still");
     }
 
-    [Test]
+    [Test, GameData("kms")]
     public void EveryKmsGullActorWithAMovePathHoldsAMovingMarker() => Census("MS2_DATA");
 
-    [Test]
+    [Test, GameData("gms2")]
     public void EveryGms2GullActorWithAMovePathHoldsAMovingMarker() => Census("MS2_GMS2_DATA");
 }

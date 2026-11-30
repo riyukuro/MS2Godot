@@ -10,14 +10,14 @@ namespace Ms2.Audio.Tests;
 /// names, which every step a player takes plays): each call's clip is the one the event's waves give for the same random draw, and
 /// a call for an event already resolved reads no bank payload and makes nothing but its clip.
 /// </summary>
+[DataFixture]
 public class EventResolveCostTests
 {
     static string SoundDir()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA is not set");
+        var data = DataSets.Dir();
         var dir = Path.Combine(data, "Sound");
-        if (!File.Exists(Path.Combine(dir, "MS2Sound.fev"))) Assert.Ignore("no Sound/MS2Sound.fev under MS2_DATA");
+        if (!File.Exists(Path.Combine(dir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {DataSets.Var}");
         return dir;
     }
 
@@ -38,6 +38,7 @@ public class EventResolveCostTests
     }
 
     [Test]
+    [GameData]
     public void FootstepEventsResolveToTheirWavesWithoutReadingAgain()
     {
         var lib = new SoundLibrary(SoundDir());

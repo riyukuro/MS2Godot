@@ -15,15 +15,17 @@ namespace Ms2.Formats.Tests;
 /// on its bones too (EffectMesh.SkinPosed: the held positions take the skin's first bone's pose for every vertex).
 /// A master particle's skin is drawn only through its clones (EffectMesh.Master), which do not follow their bones.
 /// </summary>
+[DataFixture]
 public class EffectSkinSweepTests
 {
     const string Archive = "Resource/Model/Effect";
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void EverySkinnedEffectMeshKeepsItsBones(string env)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
+        var dir = DataSets.DirOf(env);
         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());

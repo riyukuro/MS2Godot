@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// template id shows the template's sender, subject and content, not the "SYSTEMMAILCONTENT&lt;LOCALE&gt;_&lt;id&gt;_..." markers
 /// the en and de folders hold in place of text. Needs MS2_DATA (KMS) / MS2_GMS2_DATA.
 /// </summary>
+[DataFixture]
 public class SystemMailTextTests
 {
     /// <summary>The template the server names in the mail sent when a character first connects (kind 101, content the id).</summary>
@@ -46,7 +47,7 @@ public class SystemMailTextTests
         Assert.That(GameStrings.IsUntranslated("Mail"), Is.False);
     }
 
-    [Test]
+    [Test, GameData("kms")]
     public void TheCreationMailTakesTheKrFolderTextOnKmsData()
     {
         var packs = TestData.Packs(RcGap.KmsData());
@@ -63,8 +64,9 @@ public class SystemMailTextTests
 
     /// <summary>The mailbox path: a kind 101 mail whose content is the id gets the template in the fields the list row
     /// (sender, title) and the reading pane (sender, title, content) show.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void AListedSystemMailShowsTheTemplateText(string variable)
     {
         var packs = TestData.Packs(DataOf(variable));
@@ -85,8 +87,9 @@ public class SystemMailTextTests
     /// marker left in any field for the en language. An id with no row, or a row whose fields are empty in every folder,
     /// is the data's (printed, not failed).
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void NoTemplateKeepsAMarker(string variable)
     {
         var packs = TestData.Packs(DataOf(variable));

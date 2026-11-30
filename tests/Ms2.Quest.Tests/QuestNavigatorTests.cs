@@ -4,6 +4,7 @@ using NUnit.Framework;
 namespace Ms2.Quest.Tests;
 
 /// <summary>CQuestNavigationMap's trace table and CQuestNavigator (questnavigation.cpp, questnavigator.cpp).</summary>
+[DataFixture]
 public class QuestNavigatorTests
 {
     // fields 1 - 2 - 3 in a line, 4 alone; npc 11 in 1 and 3, npc 12 in 2, interact 21 in 2, liftable 31 in 3
@@ -281,12 +282,12 @@ public class QuestNavigatorTests
     /// (CQuestManager's m_quests20, every type but 3, 4, 5, 7 and 10) and those with useNavi, the ones whose entity shows the
     /// arrow, the distance and the trace button (SetQuestNavigationState). Prints the table.
     /// </summary>
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
     public void GuideNavigationByQuestType(string env, string region)
     {
-        var data = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore(env + " is not set");
+        var data = DataSets.DirOf(env);
         using var packs = new Ms2.Formats.Pack.PackSet(data);
         var t = QuestTable.Load(packs, new[] { "en" }, region, _ => true);
         var byType = new SortedDictionary<int, (int Listed, int Navi)>();

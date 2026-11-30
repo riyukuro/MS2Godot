@@ -202,6 +202,7 @@ public partial class InventoryTests
         Assert.That(Enabled(h, "m_itemOption"), Is.True);
     }
 
+    [GameData]
     [Test]
     public void GuideArrowTargetsResolveToTheirOwnSideButtons()
     {
@@ -233,6 +234,7 @@ public partial class InventoryTests
         Assert.That(shown.Values.Select(v => (v.X, v.Y)).Distinct().Count(), Is.EqualTo(shown.Count), "no two buttons share a target");
     }
 
+    [GameData]
     [Test]
     public void AutoLootButtonOpensTheAutoLootSettingsWhenClicked()
     {

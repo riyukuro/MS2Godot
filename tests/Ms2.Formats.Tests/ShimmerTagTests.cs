@@ -11,6 +11,7 @@ namespace Ms2.Formats.Tests;
 /// whose UserPropBuffer contains "shimmer" is a shimmer mesh (<see cref="ModelMesh.Shimmer"/>), which the scene never draws
 /// as colour (ms2renderlistprocessor.cpp:198, :693); no other mesh is.
 /// </summary>
+[DataFixture]
 public class ShimmerTagTests
 {
     static readonly string[] Archives = { "Resource/Model/Map", "Resource/Model/Effect", "Resource/Model/Item", "Resource/Model/Npc", "Resource/Model/Character" };
@@ -50,7 +51,7 @@ public class ShimmerTagTests
 
     /// <summary>Every mesh under a "shimmer" tag is marked, and no other: the Lavaworks heat haze boxes (eff_ca_shimmer_01) and the
     /// effect NIFs with a shimmer part.</summary>
-    [Test]
+    [Test, GameData]
     public void EveryTaggedMeshIsShimmerAndNoOther()
     {
         var (packs, spec) = NifEnv.Open();
@@ -84,7 +85,7 @@ public class ShimmerTagTests
     /// <summary>A shimmer block that names an _HO technique still draws through the shimmer material (EffectMesh.Ho is null):
     /// the shimmer pass swaps every shimmer object's material (unit_14150c5e0.cpp:121-125, :165-169). The hoverboard's
     /// meshes and the portal's particle system name one.</summary>
-    [Test]
+    [Test, GameData]
     public void ShimmerBlocksTakeNoHoTechnique()
     {
         var (packs, spec) = NifEnv.Open();
@@ -101,7 +102,7 @@ public class ShimmerTagTests
 
     /// <summary>&lt;optimize fastshimmer&gt; (fielddatacli.cpp:289): the Lavaworks field (02000086) draws every shimmer mesh with the
     /// scene as occluders (mode 0) in both data sets; a field without the element keeps the default 1 (near the player only).</summary>
-    [Test]
+    [Test, GameData]
     public void FastShimmerModeIsReadPerField()
     {
         var (packs, _) = NifEnv.Open();

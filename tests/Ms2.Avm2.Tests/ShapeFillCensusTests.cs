@@ -14,22 +14,17 @@ namespace Ms2.Avm2.Tests;
 /// fill type, curves kept; a layer whose count is odd is a hit). A 24 x 24 grid inside each shape's bounds; grid points within
 /// <see cref="EdgeTie"/> px of an edge are ties of the curve flattening and are not counted.
 /// </summary>
+[DataFixture]
 public class ShapeFillCensusTests
 {
     const int Grid = 24;
     const double EdgeTie = 0.75;
 
-    public static IEnumerable<TestCaseData> DataSets()
+    [Test, GameData]
+    public void EveryShapeHitsWhereTheClientsFillTestHits()
     {
-        yield return new TestCaseData("MS2_DATA").SetName("EveryShapeHitsWhereTheClientsFillTestHits(restore)");
-        yield return new TestCaseData("MS2_GMS2_DATA").SetName("EveryShapeHitsWhereTheClientsFillTestHits(gms2)");
-    }
-
-    [TestCaseSource(nameof(DataSets))]
-    public void EveryShapeHitsWhereTheClientsFillTestHits(string env)
-    {
-        var d = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore(env + " is not set");
+        var d = DataSets.Dir();
+        var env = DataSets.Var;
         var packs = new PackSet(d);
         var report = Environment.GetEnvironmentVariable("MS2_SHAPE_CENSUS_OUT");
         using var w = report == null ? null : new StreamWriter(report + "-" + env + ".tsv");

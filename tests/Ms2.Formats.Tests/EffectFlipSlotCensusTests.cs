@@ -12,12 +12,13 @@ namespace Ms2.Formats.Tests;
 /// EffectScene.FlipSlot), and the texture transform controllers on a particle system's maps are kept on its material
 /// (EffectMesh.Uv) as a mesh's.
 /// </summary>
+[DataFixture]
 public class EffectFlipSlotCensusTests
 {
     const string Archive = "Resource/Model/Effect";
 
     /// <summary>The assassin spread star cast's Plane13 flips its decal map, not its base map.</summary>
-    [Test]
+    [Test, GameData]
     public void SpreadStarCastPlaneFlipsItsDecalMap()
     {
         var (packs, spec) = NifEnv.Open();
@@ -35,12 +36,12 @@ public class EffectFlipSlotCensusTests
     /// (the standard mesh and quad shaders: base, glow, detail, dark, decal0; an _HO technique: base, detail, normal, glow
     /// with the glow form, gloss with the dissolve form), one they do not draw (listed by key), or none (the property has no map at that slot). Also the
     /// particle systems with a texture transform controller, by map key.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void FlipSlotCensus(string env)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var count = new SortedDictionary<string, int>(StringComparer.Ordinal);

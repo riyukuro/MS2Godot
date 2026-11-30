@@ -5,19 +5,21 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The field's action keys go through the key table (UISceneGame::vfunc_13 uiscenegame.cpp:1385-1587, then
 /// ExecuteActionKey keytable.cpp:727-900), on the restore (KMS) and the GMS2 default table.</summary>
+[DataFixture]
 public class FieldShortcutsTests
 {
     static KeyTable Table(string variable)
     {
-        var d = Environment.GetEnvironmentVariable(variable);
+        var d = DataSets.DirOf(variable);
         if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
         return new KeyTable(TestData.Packs(d), "en");
     }
 
     static bool AllFeatures(int _) => true;
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void EveryDialogActionOfTheDefaultTableOpensItsDialogFromItsKey(string variable)
     {
         var keys = Table(variable);
@@ -36,8 +38,9 @@ public class FieldShortcutsTests
         Assert.That(checkedRows, Is.GreaterThan(10), "the default table binds the dialog actions");
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void TheMinimapActionIsBoundInTheDefaultTable(string variable)
     {
         var keys = Table(variable);
@@ -49,8 +52,9 @@ public class FieldShortcutsTests
         }
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void ARebindMovesTheShortcutAndTheOldKeyOpensNothing(string variable)
     {
         var keys = Table(variable);

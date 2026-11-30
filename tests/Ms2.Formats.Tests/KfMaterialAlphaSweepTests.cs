@@ -13,6 +13,7 @@ namespace Ms2.Formats.Tests;
 /// evaluators, so these meshes drew with the stored alpha: the trap master stairs (stored alpha 0, the Opened sequence
 /// 1) were not seen while their separate collision meshes still stood.
 /// </summary>
+[DataFixture]
 public class KfMaterialAlphaSweepTests
 {
     const string EffectArchive = "Resource/Model/Effect";
@@ -20,11 +21,12 @@ public class KfMaterialAlphaSweepTests
 
     static KfAnimation Kf(PackSet packs, NifSpec spec, string archive, string entry) => KfAnimation.Load(NifFile.Load(spec, packs.Read(archive, entry)));
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void TheTrapMasterStairsTakeTheirAlphaFromTheSequence(string env)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
+        var dir = DataSets.DirOf(env);
         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
@@ -57,11 +59,12 @@ public class KfMaterialAlphaSweepTests
     /// Counted per (model, sequence, mesh): those whose value differs from the stored alpha (drawn differently now) and
     /// those whose value stays the stored alpha (already drawn right).
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void EveryMaterialAlphaEvaluatorIsReadAndBinds(string env)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
+        var dir = DataSets.DirOf(env);
         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());

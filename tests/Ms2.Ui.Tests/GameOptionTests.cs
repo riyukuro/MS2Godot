@@ -402,7 +402,7 @@ public class GameOptionTests
     /// close plays UIDialog's m_d0 "dialog_close" (uidialog.cpp:382). Before, the playSound static did nothing and the
     /// dialog's close played nothing. Each name is a systemsound.xml row; with the sound bank, each plays in the UISound
     /// category (the UI sound option's volume).</summary>
-    [Test, NonParallelizable]   // sets UiSound.Requested, which every fixture's movie loads and button states reach
+    [Test, GameData, NonParallelizable]   // sets UiSound.Requested, which every fixture's movie loads and button states reach
     public void CommonActionsRequestTheClientsUiSounds()
     {
         var got = new List<string>();
@@ -477,7 +477,7 @@ public class GameOptionTests
             // with no row or no sound, as button_over, is silent in the client too); with the sound bank each plays in the
             // UISound category, the one the UI sound option's step sets (SoundVolumes)
             var table = Ms2.Audio.SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
-            var soundDir = Path.Combine(Environment.GetEnvironmentVariable("MS2_DATA")!, "Sound");
+            var soundDir = Path.Combine(DataSets.Dir(), "Sound");
             var library = File.Exists(Path.Combine(soundDir, "MS2Sound.fev")) ? Ms2.Audio.SoundLibrary.Shared(soundDir) : null;
             foreach (var id in check.Concat(open).Concat(tab).Concat(opened).Concat(close).Distinct())
             {

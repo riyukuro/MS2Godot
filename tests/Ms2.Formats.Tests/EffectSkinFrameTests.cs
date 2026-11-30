@@ -9,6 +9,7 @@ namespace Ms2.Formats.Tests;
 /// A skinned effect mesh is drawn at its node's world times its skin frame (EffectMesh.SkinFrame: the skin's Skeleton
 /// Transform), as hardware skinning draws it (NiSkinningMeshModifier.cpp:891-908).
 /// </summary>
+[DataFixture]
 public class EffectSkinFrameTests
 {
     const string EffectArchive = "Resource/Model/Effect";
@@ -30,7 +31,7 @@ public class EffectSkinFrameTests
 
     static PackSet Packs(string env)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
+        var dir = DataSets.DirOf(env);
         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
         return new PackSet(dir);
     }
@@ -41,8 +42,9 @@ public class EffectSkinFrameTests
     /// +37.564,+37.581,+0.011) holding four grabbers. Drawn, they sit in an axis-aligned 2x2 square centred on the point,
     /// each grabber's centre 37.5 from it on x and y (the four Point nodes' places), as the client shows them on their cube.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void PistonTrapGrabbersSitOnTheirPoint(string env)
     {
         using var packs = Packs(env);
@@ -72,8 +74,9 @@ public class EffectSkinFrameTests
     /// mesh node's world. The grabber nif with its root moved by 100,50,7 draws every vertex 100,50,7 from where it draws
     /// with the file's root.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void SceneRootTransformMovesASkinOnce(string env)
     {
         using var packs = Packs(env);
@@ -100,8 +103,9 @@ public class EffectSkinFrameTests
     /// Every effect nif with a skinned mesh: those whose skin frame moves a vertex by more than 0.5 (the placement the frame
     /// changes), printed with the largest move.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void EverySkinnedEffectMesh(string env)
     {
         using var packs = Packs(env);

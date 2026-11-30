@@ -13,6 +13,7 @@ namespace Ms2.Ui.Tests;
 /// shadow). A long story scrolled to its end at the 1600x900 and 1920x1080 label scales: the label draws the shown lines at
 /// the field's advance and the last one ends inside the field.
 /// </summary>
+[DataFixture]
 public class QuestStoryFitTests
 {
     sealed class Folder : ICharacterFolder
@@ -21,16 +22,18 @@ public class QuestStoryFitTests
         public void Write(string file, string text) { }
     }
 
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static UiHost Open(QuestDialogController c)
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -58,6 +61,7 @@ public class QuestStoryFitTests
 
     /// <summary>The story field's font is 16 px: its label ramp size is 16 at 1280x720, 18 at 1600x900 and 22 at 1920x1080 (the
     /// label font's height is 1.5625 of its ramp size).</summary>
+    [GameData]
     [TestCase(1.0, 16)]
     [TestCase(0.8888889, 18)]
     [TestCase(0.72727275, 22)]

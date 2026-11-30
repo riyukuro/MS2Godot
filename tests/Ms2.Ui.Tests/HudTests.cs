@@ -1630,7 +1630,7 @@ public partial class HudTests
         return a;
     }
 
-    [Test]
+    [Test, GameData]
     public void UpperHpBarOpensOnTheOwnHitsByGrade()
     {
         // vfunc_112 of the target (PCBase::vfunc_112, pcbase.cpp:2867-2884) with the record's attacker: a new target comes
@@ -1668,7 +1668,7 @@ public partial class HudTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void UpperHpBarSkipsCorpsesAndRefreshesOnlyForTheOwnPcHit()
     {
         const int self = 1;
@@ -1703,7 +1703,7 @@ public partial class HudTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void UpperHpBarTag4NpcShowsAtSpawnAndShowsNameLevelAndRace()
     {
         const int self = 1;
@@ -1732,7 +1732,7 @@ public partial class HudTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void UpperHpBarProcessAllocatesNothingWhileTheHpHolds()
     {
         // UpdateHp (uiupperhpbar.cpp:176-198): update only when the HP changed; the texts are made only then
@@ -1750,7 +1750,7 @@ public partial class HudTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void UpperHpBarProcessAllocatesNothingForAnInBattleBossWhileTheHpHolds()
     {
         // UpdateHp (uiupperhpbar.cpp:176-198): a class 4/6 npc in battle (vfunc_65) whose HP holds sets m_delayHide every
@@ -1774,7 +1774,7 @@ public partial class HudTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void UpperHpBarCensusOverEveryNpcRow()
     {
         // Whole list: every npc row of the data set, filled as the field fills it (Actor.FromRow) and hit by the own PC
@@ -2741,7 +2741,7 @@ public partial class HudTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void QuestGuideShowsTheNavigatorOfItsQuests()
     {
         // GitHub issue #57. SetQuestNavigationState (uiquesteventlistener.cpp:883): with feature 0x77 an entity gets navi (the
@@ -2874,7 +2874,7 @@ public partial class HudTests
         Assert.That(tick, Is.LessThan(32 * 1024));
     }
 
-    [Test]
+    [Test, GameData]
     public void QuestGuideNavigationFeatureAndStringsInTheData()
     {
         // CFeatureManager's id 0x77 is "QuestNavigation" (featuremanager.cpp:366); GetNavigation's none text is a common string
@@ -2882,12 +2882,12 @@ public partial class HudTests
         Assert.That(FeatureTable.Names[0x77 - 1], Is.EqualTo("QuestNavigation"));
         bool on = LobbyFeatures.IsEnabledByName(packs, "QuestNavigation");
         string none = m.Tables.Common("s_quest_navigation_none");
-        TestContext.WriteLine($"{Environment.GetEnvironmentVariable("MS2_DATA")}: QuestNavigation {(on ? "on" : "off")}; s_quest_navigation_none {none?.Length ?? -1} chars");
+        TestContext.WriteLine($"{DataSets.Name}: QuestNavigation {(on ? "on" : "off")}; s_quest_navigation_none {none?.Length ?? -1} chars");
         Assert.That(on, Is.True, "the quest guide shows the navigator on this data set");
         Assert.That(none, Is.Not.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void QuestGuideHasNoNavigatorWithoutTheQuestNavigationFeature()
     {
         // OnLoadComplete (:398) and SetQuestNavigationState (:883) with feature 0x77 off: no m_funcGetNavigation, no tick,

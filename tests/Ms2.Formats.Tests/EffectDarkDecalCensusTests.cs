@@ -12,12 +12,13 @@ namespace Ms2.Formats.Tests;
 /// the detail map, then the decal map's colour by its alpha. The ice sphere cast (GitHub issue #38) draws its ground ring
 /// this way: a snowflake dark map darkens the blue base outside the crystal lines, and a gold noise ring decal goes over it.
 /// </summary>
+[DataFixture]
 public class EffectDarkDecalCensusTests
 {
     const string Archive = "Resource/Model/Effect";
 
     /// <summary>The ice sphere cast's ground ring planes keep their dark and decal maps on the second uv set.</summary>
-    [Test]
+    [Test, GameData]
     public void IceSphereCastRingKeepsItsDarkAndDecalMaps()
     {
         var (packs, spec) = NifEnv.Open();
@@ -40,12 +41,12 @@ public class EffectDarkDecalCensusTests
     /// <summary>The effect meshes and particle systems with a dark or a decal map, all effects and the skill cast effects
     /// (CH/Skill, "_cast" in the name), the _HO technique meshes (HoShader) apart. Only decal slot 0
     /// is counted.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void DarkAndDecalMapCensus(string env)
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
         var count = new SortedDictionary<string, int>(StringComparer.Ordinal);

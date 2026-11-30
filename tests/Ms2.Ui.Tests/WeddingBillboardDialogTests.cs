@@ -15,29 +15,29 @@ namespace Ms2.Ui.Tests;
 /// movie's list (public tickets and the player's own, twelve a page, earlier first and the dearer hall first at the same time),
 /// the page buttons move inside the page range, refresh asks again and attend reports the row's wedding number.
 /// </summary>
+[DataFixture]
 public class WeddingBillboardDialogTests
 {
     // 2023-11-15 02:00 UTC / 12:00 UTC (the same local day in the zone the client uses, hours 6 to 17 are day)
     const long Dawn = 1_700_013_600, Noon = 1_700_049_600;
 
-    static PackSet restorePacks, gms2Packs;
-    static MovieSource restoreSrc, gms2Src;
+    static readonly PerDataSet<(PackSet, MovieSource)> dataBySet = new();
 
+    /// <summary>The running data set's packs and movies, read once per set (the set argument names the case only).</summary>
     static (PackSet, MovieSource) Data(string set)
     {
-        if (set == "restore")
+        if (dataBySet.Value.Item1 == null)
         {
-            if (restorePacks == null) { restorePacks = TestData.Packs(RcGap.Data("MS2_DATA")); restoreSrc = TestData.Movies(restorePacks); }
-            return (restorePacks, restoreSrc);
+            var p = TestData.Packs(DataSets.Dir());
+            dataBySet.Value = (p, TestData.Movies(p));
         }
-        if (gms2Packs == null) { gms2Packs = TestData.Packs(RcGap.Data("MS2_GMS2_DATA")); gms2Src = TestData.Movies(gms2Packs); }
-        return (gms2Packs, gms2Src);
+        return dataBySet.Value;
     }
 
+    /// <summary>The case of the data set whose fixture is being built (Restore: the restored KMS data, Gms2: the GMS2 data).</summary>
     static IEnumerable<TestCaseData> Sets()
     {
-        yield return new TestCaseData("restore").SetName("Restore");
-        yield return new TestCaseData("gms2").SetName("Gms2");
+        yield return DataSets.Name == "kms" ? new TestCaseData("restore").SetName("Restore") : new TestCaseData("gms2").SetName("Gms2");
     }
 
     // package 1: hall 1 day field 2000001 night field 2000002 merat 100; hall 2 merat 300
@@ -90,6 +90,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheMovieLoadsAndAsksTheServerForTheList(string set)
     {
         var r = Open(set);
@@ -103,6 +104,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheTicketsFillTheListEarlierFirstWithThePublicOnesAndTheOwn(string set)
     {
         var r = Open(set);
@@ -124,6 +126,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheDateIsTheCommonYearMonthDayHourString(string set)
     {
         var r = Open(set);
@@ -135,6 +138,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void EqualTimesShowTheDearerHallFirst(string set)
     {
         var r = Open(set);
@@ -143,6 +147,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void ANightWeddingShowsTheNightHall(string set)
     {
         Assert.That(WeddingHallTable.IsNight(Dawn), Is.True);
@@ -154,6 +159,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TwelveATicketPageAndThePageButtonsStayInsideTheRange(string set)
     {
         var r = Open(set);
@@ -177,6 +183,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void NoTicketsShowTheNotice(string set)
     {
         var r = Open(set);
@@ -189,6 +196,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void WithoutALocalPlayerTheListStaysEmpty(string set)
     {
         var r = Open(set, localName: null);
@@ -198,6 +206,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void ANewListReplacesTheOldOne(string set)
     {
         var r = Open(set);
@@ -209,6 +218,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void RefreshAsksAgainAndAttendReportsTheRowsWeddingNumber(string set)
     {
         var r = Open(set);
@@ -223,6 +233,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void ListsAfterTheCloseAreDropped(string set)
     {
         var r = Open(set);
@@ -234,6 +245,7 @@ public class WeddingBillboardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheMovieIsPlacedAtTheCentreFiftyUp(string set)
     {
         var r = Open(set);
@@ -245,15 +257,15 @@ public class WeddingBillboardDialogTests
         Assert.That(y + h / 2, Is.EqualTo(550).Within(2), "centred down, 50 up");
     }
 
-    // the KMS rows come from KMS data (RcGap.KmsData), so the GMS2 gate leg, where MS2_DATA is the GMS2 data, does not assert them
-    [Test]
+    // the KMS rows come from the KMS data set
+    [Test, GameData("kms")]
     public void TheHallTableReadsTheRestoredRows()
     {
         var restore = WeddingHallTable.Load(TestData.Packs(RcGap.KmsData()));
         Assert.That(restore.Count, Is.GreaterThan(0), "table/weddingpackage.xml rows");
     }
 
-    [Test]
+    [Test, GameData("gms2")]
     public void TheGms2DataHasNoHallRows()
     {
         var gms2 = WeddingHallTable.Load(Data("gms2").Item1);

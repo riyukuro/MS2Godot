@@ -5,6 +5,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>MentoringDataTable::Load (mentoringdatatable.cpp:56): Table/MentoringConfig.xml, the attend reward coins, the daily
 /// coin caps of the mentor and the mentee, the mentor reward coin and the icon flag.</summary>
+[DataFixture]
 public class MentoringConfigTests
 {
     static MentoringConfig Parse(string xml) => MentoringConfig.Read(System.Xml.Linq.XDocument.Parse(xml));
@@ -49,12 +50,12 @@ public class MentoringConfigTests
 
     /// <summary>On the restore and the GMS2 data: the table is read, its lists and caps are filled and the icon flag is the one
     /// GameTables.MentoringShowIcon carries.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void TheDataSetsConfigIsRead(string variable)
     {
-        var data = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(data)) Assert.Ignore(variable + " not set");
+        var data = DataSets.Dir();
         var t = GameTables.Shared(Ms2.Ui.Tests.TestData.Packs(data), "en");
         var c = t.Mentoring;
         TestContext.Out.WriteLine($"{variable}: coins [{string.Join(",", c.AttendRewardCoins)}] mentor cap {c.MaxMentorDailyRewardCoin} mentee cap {c.MaxMenteeDailyRewardCoin} mentor coin {c.MentorRewardCoin} icon {c.ShowIcon}");

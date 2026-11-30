@@ -13,6 +13,7 @@ namespace Ms2.Ui.Tests;
 /// reader never see a feature-off name (GitHub issue #40: the GMS2 data's "MAPNAME_02000554_NAME:[F]EpicApocalypse01" row,
 /// feature EpicApocalypse01 off for NA).
 /// </summary>
+[DataFixture]
 public class MapNameFeatureTests
 {
     const int EpicApocalypseField = 2000554;
@@ -68,7 +69,7 @@ public class MapNameFeatureTests
         TestContext.Out.WriteLine($"{data}: {total} map ids, {offIds} with every row feature-off, {markers} with only a marker, {names.Count} names");
     }
 
-    [Test]
+    [Test, GameData("gms2")]
     public void TheGms2MapNamesLeaveOutFeatureOffRows()
     {
         var data = RcGap.Data("MS2_GMS2_DATA");
@@ -81,8 +82,9 @@ public class MapNameFeatureTests
     /// an id whose every row is feature-off or of another locale has no entry, and an id with an available row has one of
     /// them. Counts the ids dropped per data set.
     /// </summary>
-    [TestCase("MS2_GMS2_DATA")]
-    [TestCase("MS2_DATA")]
+    [GameData]
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
     public void EveryClientStringTableDropsItsFeatureOffRows(string variable)
     {
         string data = variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable);
@@ -141,8 +143,9 @@ public class MapNameFeatureTests
     /// takes its text from one (the KMS data holds rows of other locales for the same key, the GMS2 data drum instrument
     /// names of a feature that is off).
     /// </summary>
-    [TestCase("MS2_GMS2_DATA")]
-    [TestCase("MS2_DATA")]
+    [GameData]
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
     public void TheCommonStringsDropRowsTheClientSkips(string variable)
     {
         string data = variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable);
@@ -162,7 +165,7 @@ public class MapNameFeatureTests
         Assert.That(off, Is.GreaterThan(0), "the data has rows the gate skips");
     }
 
-    [Test]
+    [Test, GameData("kms")]
     public void TheKmsMapNamesKeepRowsOfFeaturesThatAreOn()
     {
         var data = RcGap.KmsData();
@@ -175,8 +178,9 @@ public class MapNameFeatureTests
         Assert.That(name, Does.Not.Contain(":[F]"), "the other language's text, not the placeholder row of the en table");
     }
 
-    [TestCase("MS2_GMS2_DATA")]
-    [TestCase("MS2_DATA")]
+    [GameData]
+    [DataCase("MS2_GMS2_DATA")]
+    [DataCase("MS2_DATA")]
     public void NoWorldMapEntryIsNamedByAPlaceholder(string variable)
     {
         string data = variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable);

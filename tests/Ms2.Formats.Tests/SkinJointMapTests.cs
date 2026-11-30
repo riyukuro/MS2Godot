@@ -8,7 +8,7 @@ namespace Ms2.Formats.Tests;
 /// The bones a skinned mesh binds (<see cref="SkinJointMap"/>): only the ones its vertices are weighted to, with the joints
 /// renumbered so that every nonzero weight still reaches its own bone.
 /// </summary>
-[TestFixture]
+[DataFixture]
 public class SkinJointMapTests
 {
     [Test]
@@ -40,7 +40,7 @@ public class SkinJointMapTests
     /// A real body: every skinned mesh of f_body binds fewer bones than the model has (before, each bound all of them), and
     /// every nonzero weight's compact joint names its own bone, so a vertex sums the same bind matrices as with a bind per bone.
     /// </summary>
-    [Test]
+    [Test, GameData]
     public void BodyMeshesBindFewerBones()
     {
         var (packs, spec) = NifEnv.Open();

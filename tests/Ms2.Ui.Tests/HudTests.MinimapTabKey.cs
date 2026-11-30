@@ -8,7 +8,7 @@ namespace Ms2.Ui.Tests;
 /// (uiminimapentity.cpp:1346-1366), OnTabKeyDown (:2054) and OnTabKeyUp (:2039).</summary>
 public partial class HudTests
 {
-    [Test]
+    [Test, GameData]
     public void MinimapTabKeyHoldsTheLargeMapWhileTheActionIsDown()
     {
         var (c, h) = NpcMinimap();
@@ -26,7 +26,7 @@ public partial class HudTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void MinimapTabKeyIsIgnoredInATextFieldAndLetGoWhenTheWindowIsInactive()
     {
         var (c, _) = NpcMinimap();
@@ -41,7 +41,7 @@ public partial class HudTests
         Assert.That(c.TabHeld, Is.False, "a release without a hold does nothing");
     }
 
-    [Test]
+    [Test, GameData]
     public void MinimapTabKeyNeedsAMovieAndAMinimap()
     {
         var (forced, _) = NpcMinimap(m => m.MinimapInvisible = true);
@@ -53,7 +53,7 @@ public partial class HudTests
         Assert.That(none.TabHeld, Is.False);
     }
 
-    [Test]
+    [Test, GameData]
     public void MinimapGuideHoldKeepsTheLargeMapAgainstTheKey()
     {
         var (c, _) = NpcMinimap();
@@ -67,7 +67,7 @@ public partial class HudTests
         Assert.That(c.TabHeld, Is.True, "the key works again after the guide's hold");
     }
 
-    [Test]
+    [Test, GameData]
     public void MinimapLargeMapIsBiggerThanTheSmallOneAfterTheLayout()
     {
         // vfunc_43 (uiminimapentity.cpp:1336) runs changeStageSize, which sizes the large map from the stage; without it the
@@ -90,7 +90,7 @@ public partial class HudTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void MinimapResizeWithTheTabKeyHeldPutsTheDepthLayerBack()
     {
         // vfunc_18 (uiminimapentity.cpp:1368) on a resize runs ChangeStageSize (:2226), whose first call is OnTabKeyUp: the layer goes

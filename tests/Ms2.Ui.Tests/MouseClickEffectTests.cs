@@ -9,6 +9,7 @@ namespace Ms2.Ui.Tests;
 /// The click mark of click to move: CMouseController::SpawnClickEffect (@0x140ad2300, mousecontroller.cpp:469-483) as its one
 /// caller, the release move FUN_140ad23f0 (:486-537), plays it (<see cref="MouseClickEffect"/>).
 /// </summary>
+[DataFixture]
 public class MouseClickEffectTests
 {
     sealed class Fx : IRegionSkillEffects
@@ -72,8 +73,9 @@ public class MouseClickEffectTests
     }
 
     /// <summary>The mark names an effect xml of the data set with a nif part.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void TheMarkIsAnEffectOfTheData(string env)
     {
         using var packs = new PackSet(RcGap.Data(env));

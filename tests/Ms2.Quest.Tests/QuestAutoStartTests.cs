@@ -10,6 +10,7 @@ namespace Ms2.Quest.Tests;
 /// GetAutoStartAndMapQuestIds (questdata.cpp @0x14074d080; m_128/m_1f8 built at :2416, :2453-2458) that pass vfunc_1 and
 /// FUN_140746e60 (questdata.cpp @0x140746e60). The old code had no list: no auto start quest was ever asked for.
 /// </summary>
+[DataFixture]
 public class QuestAutoStartTests
 {
     static QuestTable Table(string quests)
@@ -96,8 +97,10 @@ public class QuestAutoStartTests
     }
 
     [Test]
+    [GameData("kms")]
     public void TheKmsMainQuestAutoStartQuestsAreAskedFor() => ChainQuestsAreAskedFor("MS2_DATA", "KR", Kms);
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2MainQuestAutoStartQuestsAreAskedFor() => ChainQuestsAreAskedFor("MS2_GMS2_DATA", "NA", Gms2);
 }

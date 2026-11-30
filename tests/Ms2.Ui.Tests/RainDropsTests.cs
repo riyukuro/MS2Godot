@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// for the rain sky objects (SetRainEnabled, effectservice.cpp:1898-1910): which weather enables it, where its drops land
 /// (the cube column tops around the player) and how often, the shared flipbook and the per-frame work.
 /// </summary>
+[DataFixture]
 public class RainDropsTests
 {
     static FieldEntity Cube(double x, double y, double z, bool physX = true, bool salePost = false)
@@ -41,7 +42,7 @@ public class RainDropsTests
         Assert.That(on, Is.EqualTo(new[] { 3, 4 }));
     }
 
-    [Test]
+    [Test, GameData]
     public void TheRainMapEffectsHaveTheRainFallTypes()
     {
         using var packs = new PackSet(RcGap.Data("MS2_DATA"));
@@ -251,7 +252,7 @@ public class RainDropsTests
 
     /// <summary>The Kerning interchange (02000083, map effect Eff_Rain): its cube columns and the drops around the PC
     /// spawn, from its map entities on either data set.</summary>
-    [Test]
+    [Test, GameData]
     public void TheKerningInterchangeDropsLandOnItsCubeTops()
     {
         var packs = TestData.Packs(RcGap.Data("MS2_DATA"));
@@ -286,7 +287,7 @@ public class RainDropsTests
     /// <summary>The whole list of SetSkyObject's indexes 1..7 (CommonResource weatherSnowSoft .. weatherLeafFall,
     /// commonresource.cpp:146-152): each names an effect nif that loads with particle systems, and the rain drop flipbook
     /// (CommonResource rainDropPath, Create's "%sRainDrop%d.dds") has all its frames.</summary>
-    [Test]
+    [Test, GameData]
     public void EverySkyObjectLoadsAndTheRainDropFramesExist()
     {
         var nx = CoupleEmotionTableTests.NifXmlPath();

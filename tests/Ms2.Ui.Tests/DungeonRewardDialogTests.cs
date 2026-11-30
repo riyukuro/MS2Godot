@@ -592,7 +592,7 @@ public class DungeonRewardDialogTests
 
     /// <summary>OnLoadComplete's CreateAvatar (@0x140e25420) and the shown window's LoadRenderTarget (@0x140e25540, vfunc_17): m_rewardAvatar
     /// asks for its "avatar" render target once and the loader sits in its render target clip, for the result and for the minigame end.</summary>
-    [Test]
+    [Test, GameData]
     public void TheOpenedWindowLoadsTheAvatarRenderTarget()
     {
         var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
@@ -608,7 +608,7 @@ public class DungeonRewardDialogTests
     }
 
     /// <summary>The avatar is a copy of the local player facing as the field's copy does (FUN_1418b9e40: 270), made only with a local player.</summary>
-    [Test]
+    [Test, GameData]
     public void TheAvatarIsMadeOnlyWithALocalPlayer()
     {
         var e = Open(MinigameEnd(true));
@@ -622,7 +622,7 @@ public class DungeonRewardDialogTests
     }
 
     /// <summary>vfunc_26's ResetState (@0x140e25610): the avatar dropped and m_rewardAvatar's unloadRenderTarget, so the host frees its view.</summary>
-    [Test]
+    [Test, GameData]
     public void TheCloseDropsTheAvatarAndUnloadsTheRenderTarget()
     {
         var e = Open(MinigameEnd(true), player: p => p.ImageSize = url => url.Contains(":avatar/") ? (10, 10) : null);
@@ -636,7 +636,7 @@ public class DungeonRewardDialogTests
 
     /// <summary>vfunc_25 (@0x140e21dc0) for types 1 and 4: a loss plays the DungeonRewardFailEmotions entry GetRandomRange picks, once per
     /// render image; a win (the weapon stance, STILL-OPEN) and a round (type 2) play no emotion.</summary>
-    [Test]
+    [Test, GameData]
     public void ALostMinigameEndPlaysOneOfTheFailEmotionsOnce()
     {
         var list = Tables().DungeonRewardFailEmotions;
@@ -662,7 +662,7 @@ public class DungeonRewardDialogTests
     }
 
     /// <summary>Constants DungeonRewardFailEmotions (clientconstants.h:833, constantsblocks.cpp:1567): each entry is an emotion skill.</summary>
-    [Test]
+    [Test, GameData]
     public void TheFailEmotionsAreEmotionSkills()
     {
         var list = Tables().DungeonRewardFailEmotions;

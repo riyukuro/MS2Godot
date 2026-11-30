@@ -12,6 +12,7 @@ namespace Ms2.Ui.Tests;
 /// (UIGameMenuDialog::UpdateQuestMenu @0x14193b360, setQuest). The old code never called setQuest, so the button the movie
 /// starts hidden stayed hidden, and 0x4f56 had no dialog: a postbox quest could not be taken.
 /// </summary>
+[DataFixture]
 public class QuestPostBoxTests
 {
     // types: 1 world, 0 epic, 2 event, 0 epic, 4 world
@@ -26,15 +27,17 @@ public class QuestPostBoxTests
         Assert.That(new[] { 0, 2, 1, 3, 11 }.Select(QuestPostBoxDialogController.Icon), Is.EqualTo(new[] { "epic", "event", "world", "world", "world" }));
     }
 
-    static readonly Dictionary<string, (PackSet, MovieSource)> loaded = new();
+    static readonly PerDataSet<(PackSet, MovieSource)?> loaded = new();
 
     static (PackSet, MovieSource) Data(string variable)
     {
-        if (loaded.TryGetValue(variable, out var l)) return l;
-        var d = Environment.GetEnvironmentVariable(variable);
+        if (loaded.Value is { } l) return l;
+        var d = DataSets.DirOf(variable);
         if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
         var packs = TestData.Packs(d);
-        return loaded[variable] = (packs, TestData.Movies(packs));
+        var both = (packs, TestData.Movies(packs));
+        loaded.Value = both;
+        return both;
     }
 
     static (UiHost, QuestPostBoxDialogController, Ms2.Avm2.Flash.Player) Open(string variable, List<int> quests)
@@ -57,8 +60,9 @@ public class QuestPostBoxTests
         return (h, c, p);
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void TheMovieListsThePostboxQuestsAndAPickStartsTheTalk(string variable)
     {
         var (h, c, p) = Open(variable, new List<int> { 1, 2, 3, 4, 5 });
@@ -110,8 +114,9 @@ public class QuestPostBoxTests
         return (Rt.ToBoolean(h.Get(quest, "visible")), Rt.ToBoolean(h.Get(effect, "visible")));
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void TheQuestButtonShowsWhileAPostboxQuestMayBeTaken(string variable)
     {
         var quests = new List<int> { 1 };
@@ -129,8 +134,9 @@ public class QuestPostBoxTests
         Assert.That(QuestButton(h), Is.EqualTo((true, true)), "the level notify updates it");
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void WithTheFeatureOffTheButtonStaysHidden(string variable)
     {
         var (h, _) = Menu(variable, false, new List<int> { 2 });

@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// its entity's scene graph, so app-culling the entity also drops it from the shimmer list (unit_14150c5e0.cpp:97-128 walks
 /// the visible array only): each of these must hide its haze with its colour.
 /// </summary>
+[DataFixture]
 public class ShimmerEntityCensusTests
 {
     static bool MentionsShimmer(byte[] raw)
@@ -101,7 +102,7 @@ public class ShimmerEntityCensusTests
     }
 
     /// <summary>The census itself (slow: every field, every shimmer model loaded once); counts in the shimmer report.</summary>
-    [Explicit, TestCase("MS2_DATA"), TestCase("MS2_GMS2_DATA")]
+    [Explicit, GameData, DataCase("MS2_DATA"), DataCase("MS2_GMS2_DATA")]
     public void ShimmerEntitiesByHidePath(string variable)
     {
         var (fields, entities, _, _) = Census(variable);

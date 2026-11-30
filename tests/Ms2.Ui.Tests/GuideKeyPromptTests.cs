@@ -13,19 +13,23 @@ namespace Ms2.Ui.Tests;
 /// [[keyDirection:..]], uiguideeventarrow.cpp:389-460) each draw their key (an arrow clip or the key's name) on the cap.
 /// Needs MS2_DATA; the restore data and the GMS2 data both run it.
 /// </summary>
+[DataFixture]
 public class GuideKeyPromptTests
 {
     static readonly Regex KeyTag = new(@"\[\[(keyText|keyAction|keyActionSub|keyDirection):([^\]]*)\]\]", RegexOptions.Compiled);
 
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
-    static KeyTable keys;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static readonly PerDataSet<KeyTable> keysBySet = new();
 
     static UiModel Model()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         if (packs == null)
         {
             packs = TestData.Packs(d);
@@ -82,6 +86,7 @@ public class GuideKeyPromptTests
     }
 
     [Test]
+    [GameData]
     public void EveryKeyTokenOfTheGuideTableDrawsItsKeyOnTheCap()
     {
         var tokens = Tokens();
@@ -121,6 +126,7 @@ public class GuideKeyPromptTests
     }
 
     [Test]
+    [GameData]
     public void TheMoveInventoryAndActionKeysAreBoundAndDrawn()
     {
         // the tutorial prompts of the report: the arrow keys of a diagonal move and the inventory key
@@ -139,6 +145,7 @@ public class GuideKeyPromptTests
     }
 
     [Test]
+    [GameData]
     public void TheGuidePaneRunsOnTheHudModelWithTheKeyTable()
     {
         // the pane reads the bindings from its model (CKeyTable::GetActionKeyName): the field's HUD gives it the HUD model, whose

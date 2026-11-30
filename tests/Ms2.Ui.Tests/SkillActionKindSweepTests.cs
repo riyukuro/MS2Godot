@@ -9,6 +9,7 @@ namespace Ms2.Ui.Tests;
 /// have no main type, so their kind comes from &lt;kinds state&gt;. The sweep reads both data sets and compares every id they
 /// share (the KMS value is the reference); a GMS2 row's kind that differs is a failure, and the rows with a kind are listed.
 /// </summary>
+[DataFixture]
 public class SkillActionKindSweepTests
 {
     static SkillDataTable Table(string dir)
@@ -17,10 +18,10 @@ public class SkillActionKindSweepTests
         return new GameTables(packs, "en").Skills.Skills;
     }
 
-    [Test]
+    [Test, GameData("kms")]
     public void EveryGms2KindMatchesTheKmsKindOfTheSameSkill()
     {
-        var gms = Table(RcGap.Data("MS2_GMS2_DATA"));
+        var gms = Table(DataSets.DirOf("MS2_GMS2_DATA"));
         var kms = Table(RcGap.KmsData());
         int rows = 0, withKind = 0, shared = 0;
         var mismatches = new List<string>();
@@ -46,7 +47,7 @@ public class SkillActionKindSweepTests
     }
 
     /// <summary>The five rows of the review: the swim dash is the only (type 0, subType 6) row that dashes.</summary>
-    [Test]
+    [Test, GameData("gms2")]
     public void OnlyTheSwimDashRowIsTheSwimDash()
     {
         var gms = Table(RcGap.Data("MS2_GMS2_DATA"));

@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// The pairs (0,6) and (3,0) hold several main types and the state name tells them apart; the census fails when one of those
 /// rows reads another main type than the KMS row. The classes left over are listed in <see cref="NotDerivable"/>.
 /// </summary>
+[DataFixture]
 public class SkillMainTypeCensusTests
 {
     /// <summary>
@@ -30,10 +31,10 @@ public class SkillMainTypeCensusTests
 
     static SkillDataTable Table(string dir) => new GameTables(TestData.Packs(dir), "en").Skills.Skills;
 
-    [Test]
+    [Test, GameData("kms")]
     public void EveryGms2MainTypeMatchesTheKmsMainTypeOfTheSameSkill()
     {
-        var gms = Table(RcGap.Data("MS2_GMS2_DATA"));
+        var gms = Table(DataSets.DirOf("MS2_GMS2_DATA"));
         var kms = Table(RcGap.KmsData());
         int shared = 0;
         var mismatches = new SortedDictionary<string, List<uint>>();

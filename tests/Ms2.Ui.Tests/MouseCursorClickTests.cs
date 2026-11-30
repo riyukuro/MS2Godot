@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// "MouseCursor" to the cursor movie (<see cref="MouseCursorController.MouseDown"/>, <see cref="MouseCursorController.MouseUp"/>).
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class MouseCursorClickTests
 {
     [TearDown]
@@ -41,8 +42,9 @@ public class MouseCursorClickTests
 
     static int LabelFrame(AsMovieClip mc, string label) => mc.TL.Labels.First(l => l.Name == label).Frame + 1;
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void APressPlaysTheHandsDownAndAReleaseItsUp(string env)
     {
         var (c, p) = Open(env);
@@ -63,8 +65,9 @@ public class MouseCursorClickTests
         Assert.That(hand.currentFrame, Is.EqualTo(up), "gotoAndPlay(\"up\")");
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void AReleaseSetsTheHandBack(string env)
     {
         var (c, p) = Open(env);

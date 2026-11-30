@@ -170,6 +170,7 @@ public class StringKeysTests
     /// <summary>One literal key, not derived from the fill code: the en subtitle row of a movie caption is only the localisation
     /// marker, so the table gives the kr folder's text for it.</summary>
     [Test]
+    [GameData]
     public void ASubtitleMarkerTakesTheKrFoldersLiteralText()
     {
         var packs = Packs();

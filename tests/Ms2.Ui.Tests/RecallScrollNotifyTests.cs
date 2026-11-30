@@ -136,7 +136,7 @@ public class RecallScrollNotifyTests
         Assert.That(g.RT.Errors, Is.Empty);
     }
 
-    [Test]
+    [Test, GameData]
     public void WithoutAnAlignManagerAnActivationAlignsTheNoticeAgain()
     {
         var g = New();

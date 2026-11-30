@@ -13,29 +13,29 @@ namespace Ms2.Ui.Tests;
 /// (MS2_DATA) and the GMS2 data (MS2_GMS2_DATA): the movie loads, the load asks the server for the player's birthday, the month is
 /// given to the movie only for a player whose birthday month is the server's, and closing sends the end of the npc talk.
 /// </summary>
+[DataFixture]
 public class BirthdayCardDialogTests
 {
     // 2023-11-15 12:00 UTC and 2001-11-03 12:00 UTC (the same month), 2001-05-03 12:00 UTC (another one)
     const long Now = 1_700_049_600, SameMonth = 1_004_788_800, OtherMonth = 988_891_200;
 
-    static PackSet restorePacks, gms2Packs;
-    static MovieSource restoreSrc, gms2Src;
+    static readonly PerDataSet<(PackSet, MovieSource)> dataBySet = new();
 
+    /// <summary>The running data set's packs and movies, read once per set (the set argument names the case only).</summary>
     static (PackSet, MovieSource) Data(string set)
     {
-        if (set == "restore")
+        if (dataBySet.Value.Item1 == null)
         {
-            if (restorePacks == null) { restorePacks = TestData.Packs(RcGap.Data("MS2_DATA")); restoreSrc = TestData.Movies(restorePacks); }
-            return (restorePacks, restoreSrc);
+            var p = TestData.Packs(DataSets.Dir());
+            dataBySet.Value = (p, TestData.Movies(p));
         }
-        if (gms2Packs == null) { gms2Packs = TestData.Packs(RcGap.Data("MS2_GMS2_DATA")); gms2Src = TestData.Movies(gms2Packs); }
-        return (gms2Packs, gms2Src);
+        return dataBySet.Value;
     }
 
+    /// <summary>The case of the data set whose fixture is being built (Restore: the restored KMS data, Gms2: the GMS2 data).</summary>
     static IEnumerable<TestCaseData> Sets()
     {
-        yield return new TestCaseData("restore").SetName("Restore");
-        yield return new TestCaseData("gms2").SetName("Gms2");
+        yield return DataSets.Name == "kms" ? new TestCaseData("restore").SetName("Restore") : new TestCaseData("gms2").SetName("Gms2");
     }
 
     sealed class Rig
@@ -74,6 +74,7 @@ public class BirthdayCardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheMovieLoadsAndAsksTheServerForTheBirthday(string set)
     {
         var r = Open(set, null);
@@ -86,6 +87,7 @@ public class BirthdayCardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void ABirthdayInTheServersMonthGivesTheMonthToTheMovieAndPlaysTheGreeting(string set)
     {
         var r = Open(set, SameMonth);
@@ -94,6 +96,7 @@ public class BirthdayCardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void ABirthdayInAnotherMonthOrNoneShowsNothing(string set)
     {
         Assert.That(Open(set, OtherMonth).C.ShownMonth, Is.EqualTo(0));
@@ -102,6 +105,7 @@ public class BirthdayCardDialogTests
     }
 
     [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void ClosingEndsTheNpcTalkOnlyWhileATalkIsOpen(string set)
     {
         var r = Open(set, SameMonth);

@@ -61,11 +61,10 @@ public class ItemPerFileTests
 
     /// <summary>A GMS2 item asked again (a once-a-second check over the bag asks every item's data each time) makes no new
     /// entry name and no pack lookup: nothing is allocated after the first ask.</summary>
-    [Test]
+    [Test, GameData("gms2")]
     public void AGms2ItemAskedAgainAllocatesNothing()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         var packs = new PackSet(d);
         if (packs.Exists("Xml", "itemdata/114.xml") || !packs.Exists("Xml", "item/1/14/11400016.xml")) Assert.Ignore("not GMS2-layout data");
         var t = new ItemDataTable(packs);

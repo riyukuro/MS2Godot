@@ -9,6 +9,7 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
+[DataFixture]
 public class LivePortalTests
 {
     sealed class Host : IPortalHost
@@ -198,8 +199,8 @@ public class LivePortalTests
         Assert.That(maps, Is.GreaterThan(0));
     }
 
-    [Test] public void EveryKmsPortalKindIsTouchOrInteractAsTheClientRules() => Census("MS2_DATA");
-    [Test] public void EveryGms2PortalKindIsTouchOrInteractAsTheClientRules() => Census("MS2_GMS2_DATA");
+    [Test, GameData("kms")] public void EveryKmsPortalKindIsTouchOrInteractAsTheClientRules() => Census("MS2_DATA");
+    [Test, GameData("gms2")] public void EveryGms2PortalKindIsTouchOrInteractAsTheClientRules() => Census("MS2_GMS2_DATA");
 
     [Test]
     public void OpenPortalSendsModeZeroOfTheCurrentMap()

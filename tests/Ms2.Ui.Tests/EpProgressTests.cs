@@ -8,21 +8,23 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>
 /// The own PC's EP hexagon (uiepprogress, UIEpProgress) run by its own ActionScript (setEP, calcFrame, the timeline's fade
-/// and frame 97 hide) and fed by the EP status event, as vfunc_oa0_5 (@0x141931a50) does (needs MS2_DATA).
+/// and frame 97 hide) and fed by the EP status event, as vfunc_oa0_5 (@0x141931a50) does (reads each data set).
 /// </summary>
+[DataFixture]
 public class EpProgressTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
 
     static GameTables Tables()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
-            packs = TestData.Packs(d);
+            packs = TestData.Packs(DataSets.Dir());
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
         }
@@ -96,7 +98,7 @@ public class EpProgressTests
         return r;
     }
 
-    [Test]
+    [Test, GameData]
     public void TheEntityIsHiddenOnLoadAndNoEventBeforeADropShowsTheHexagon()
     {
         var r = Load();
@@ -109,7 +111,7 @@ public class EpProgressTests
         Assert.That(Rt.ToNumber(r.Host.Get(r.Host.Child("m_ep"), "alpha")), Is.Zero, "nothing drawn before a setEP");
     }
 
-    [Test]
+    [Test, GameData]
     public void AnEpDropShowsTheHexagonDrainingTheSixthItLost()
     {
         var r = Entered();
@@ -125,7 +127,7 @@ public class EpProgressTests
         Assert.That(r.Label(r.Gauge(5)), Is.EqualTo("consume"));
     }
 
-    [Test]
+    [Test, GameData]
     public void ARiseSendsNoSetEpAndTheMovieHidesItselfAfterItsLastDrop()
     {
         var r = Entered();
@@ -145,7 +147,7 @@ public class EpProgressTests
         Assert.That(r.C.SetEpCalls, Is.EqualTo(2));
     }
 
-    [Test]
+    [Test, GameData]
     public void WithTheOptionOffTheHexagonNeverShows()
     {
         var r = Load();
@@ -162,7 +164,7 @@ public class EpProgressTests
         Assert.That(r.Label(r.Entity), Is.EqualTo("hide"));
     }
 
-    [Test]
+    [Test, GameData]
     public void TheOptionTurnedOffWhileShownHidesIt()
     {
         var r = Entered();
@@ -175,7 +177,7 @@ public class EpProgressTests
         Assert.That(r.C.Active, Is.False);
     }
 
-    [Test]
+    [Test, GameData]
     public void DeathAndAnotherSubSceneHideIt()
     {
         var r = Entered();
@@ -193,7 +195,7 @@ public class EpProgressTests
         Assert.That(r.Visible, Is.False, "another sub scene");
     }
 
-    [Test]
+    [Test, GameData]
     public void AnEpBallPickupShowsItWithoutADrop()
     {
         var r = Entered(50, 120);
@@ -208,7 +210,7 @@ public class EpProgressTests
         Assert.That(r.Label(r.Gauge(0)), Is.EqualTo("normal"));
     }
 
-    [Test]
+    [Test, GameData]
     public void ItSitsLeftOfTheNameTagTextAndTenUp()
     {
         var r = Entered();
@@ -226,7 +228,7 @@ public class EpProgressTests
         Assert.That(Rt.ToNumber(r.Host.Get(r.Entity, "y")), Is.EqualTo(200 + 30 - 5 - 10).Within(0.05));
     }
 
-    [Test]
+    [Test, GameData]
     public void AFrameAllocatesNothingWhileItRunsHiddenOrShown()
     {
         var r = Entered();
@@ -253,7 +255,7 @@ public class EpProgressTests
         Assert.That(after, Is.Zero);
     }
 
-    [Test]
+    [Test, GameData]
     public void AnUnprojectedAnchorStopsIt()
     {
         var r = Entered();

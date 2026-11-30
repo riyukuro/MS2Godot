@@ -10,6 +10,7 @@ namespace Ms2.Quest.Tests;
 /// basic usePostbox, questdata.cpp:1297, collected in quest id order by BuildIndexes :2413-2414) that pass vfunc_1. The old
 /// code read no usePostbox and had no list: the game menu's quest button and the postbox never offered these quests.
 /// </summary>
+[DataFixture]
 public class QuestPostboxTests
 {
     static QuestTable Table(string quests)
@@ -67,8 +68,10 @@ public class QuestPostboxTests
     }
 
     [Test]
+    [GameData("kms")]
     public void TheKmsPostboxMainQuestsAreListed() => EpicPostboxQuests("MS2_DATA", "KR", 10);
 
     [Test]
+    [GameData("gms2")]
     public void TheGms2PostboxMainQuestsAreListed() => EpicPostboxQuests("MS2_GMS2_DATA", "NA", 8);
 }

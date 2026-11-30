@@ -214,7 +214,7 @@ public class SkillBookTreeTests
     /// walk (sfr_gfx_06d.cpp:371-380) never reaches its click listener: no onApplySkill, nothing sent, no sound, no chat line.
     /// Once a point is spent the button is enabled and the same click applies.
     /// </summary>
-    [Test]
+    [Test, GameData]
     public void AClickOnTheDisabledSaveSkillsButtonDoesNothing()
     {
         var (h, c, _) = Load();
