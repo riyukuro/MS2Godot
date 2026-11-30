@@ -77,6 +77,6 @@ public partial class CubeGuideMark : Node3D
     static void SetAlpha(Node n)
     {
         if (n is GeometryInstance3D g) g.Transparency = 1f - CubeGuidePose.Alpha;
-        foreach (var c in n.GetChildren()) SetAlpha(c);
+        for (int i = 0, k = n.GetChildCount(); i < k; i++) SetAlpha(n.GetChild(i));
     }
 }
