@@ -663,6 +663,7 @@ public sealed class EquipApplier
         foreach (var part in look.Parts.Values)
             foreach (var n in part.Meshes)
                 if (GodotObject.IsInstanceValid(n)) n.Visible = !cut.Contains((string)n.GetMeta("mesh"));
+        Look.FaceTexture.MeshSetsChanged();   // Apply and Reapply end their mesh changes here
     }
 
     static void NoteNodes(Part part, ModelData md)

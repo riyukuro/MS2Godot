@@ -29,16 +29,41 @@ public sealed class FaceTexture : IFaceTexture
 
     public FaceTexture(Node3D visual, ModelBuilder builder) { this.visual = visual; this.builder = builder; }
 
+    /// <summary>The meshes' "mesh" meta (EquipApplier: the NIF mesh name).</summary>
+    static readonly StringName MeshMeta = "mesh";
+
+    /// <summary>The version of every look's mesh set: EquipApplier raises it whenever it adds, frees, shows or hides a
+    /// look's meshes (<see cref="MeshSetsChanged"/>). A target not found stays not found until it changes, so a pc whose
+    /// face mesh an item cuts (rested again every frame, as the client does) walks its model once, not every frame.</summary>
+    static int meshSets;
+    int missAt = -1;                    // the version at which targetName was not found
+
+    /// <summary>A look's meshes changed: the next lookup of every face walks its model again.</summary>
+    public static void MeshSetsChanged() => meshSets++;
+
     MeshInstance3D Find(string name)
     {
         if (target != null && targetName == name && GodotObject.IsInstanceValid(target) && target.Visible) return target;
+        if (target == null && targetName == name && missAt == meshSets) return null;
         targetName = name;
-        target = null;
-        string nodeName = NodeName(name);
-        foreach (var n in visual.FindChildren("*", "MeshInstance3D", true, false))
-            if (n is MeshInstance3D mi && mi.Visible
-                && (mi.HasMeta("mesh") ? (string)mi.GetMeta("mesh") == name : mi.Name.ToString() == nodeName)) { target = mi; break; }
+        missAt = meshSets;
+        target = FindShown(visual, name, NodeName(name));
         return target;
+    }
+
+    /// <summary>The first shown mesh of that name under <paramref name="node"/>, in the order FindChildren("*",
+    /// "MeshInstance3D", true, false) lists them (each child, then its subtree; internal children too), without its
+    /// array.</summary>
+    static MeshInstance3D FindShown(Node node, string name, string nodeName)
+    {
+        for (int i = 0, n = node.GetChildCount(true); i < n; i++)
+        {
+            var c = node.GetChild(i, true);
+            if (c is MeshInstance3D mi && mi.Visible
+                && (mi.HasMeta(MeshMeta) ? (string)mi.GetMeta(MeshMeta) == name : mi.Name.ToString() == nodeName)) return mi;
+            if (FindShown(c, name, nodeName) is { } found) return found;
+        }
+        return null;
     }
 
     /// <summary>A NIF node name as a Godot node keeps it: Node.Name turns each character a node name may not hold
