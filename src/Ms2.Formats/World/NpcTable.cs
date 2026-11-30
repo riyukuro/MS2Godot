@@ -47,6 +47,10 @@ public sealed class NpcRow
     /// attack still hits (FilterTarget through FUN_1410930a0).
     /// </summary>
     public bool CorpseHitAble;
+    /// <summary>The environment's "attackDamage" (NpcDataCli::LoadXml, npcdatacli.cpp:182, m_bAttackDamage; false when absent): a
+    /// friendly npc with it has its damage numbers shown whatever the battle options say (UIDamageText::FUN_141913bd0,
+    /// uidamagetext.cpp:649-660).</summary>
+    public bool AttackDamage;
     /// <summary>The environment's "defenceMaterial" (CNpcData m_nDefenceMaterial +0x70, npcdata.cpp:1455, 0 by the ctor): the
     /// hit sound's defence material (CEffectService::PlayHitSound).</summary>
     public int DefenceMaterial;
@@ -319,6 +323,7 @@ public sealed class NpcTable
                 .Select(c => new NpcNodeCollision((string)c.Attribute("targetNode") ?? "", Vec(c, "volume"), Vec(c, "offset"))).ToArray()
                 ?? Array.Empty<NpcNodeCollision>(),
             CorpseHitAble = Int(env.Element("corpse"), "hitAble") != 0,
+            AttackDamage = Int(env, "attackDamage") != 0,
             DefenceMaterial = Int(env, "defenceMaterial"),
             Nametag = Int(env, "nametag") != 0,
             Kind = Int(env, "kind"),

@@ -25,12 +25,14 @@ public partial class HudScene
             if (damageText == null) return;
             bool casterMe = n.CasterId == live.SelfObjectId;
             bool targetMe = n.TargetId == live.SelfObjectId;
+            // bMySummon (uidamagetext.cpp:339-342): the caster is a pet whose owner is the local player
+            bool mySummon = live.PetOwnerOf(n.CasterId) is var owner and not 0 && owner == live.SelfObjectId;
             // bGem (uidamagetext.cpp:354, :399-407): a PC caster's usable type 2 gem (FUN_141270740(2)) for a damage grade
             // on another target; the font shows only once loaded (DamageText.Spawn)
             int gem = DamageTextNames.GemShows(n.Grade, targetMe) ? World.NpcEmoticons.Live?.WornGemId(n.CasterId, 2) ?? 0 : 0;
             if (targetMe) damageText.OnPlayer(n.Value, n.Grade);
-            else if (npc != null) damageText.OnNpc(npc, n.Value, n.Grade, casterMe, gem);
-            else if (pc != null) damageText.OnPc(pc, n.Value, n.Grade, casterMe, gem, TargetUser(live, n.TargetId, n.CasterId, casterMe));
+            else if (npc != null) damageText.OnNpc(npc, n.Value, n.Grade, casterMe, gem, mySummon);
+            else if (pc != null) damageText.OnPc(pc, n.Value, n.Grade, casterMe, gem, TargetUser(live, n.TargetId, n.CasterId, casterMe), mySummon);
         };
         Action<int> font = id => damageText?.LoadDamageFont(id);
         Action<long, int> exp = (v, type) => damageText?.OnExp(v, type);

@@ -337,10 +337,11 @@ public sealed partial class DamageText : CanvasLayer
 
     /// <summary>A number on an npc; <paramref name="casterMe"/> when the local player dealt it.</summary>
     /// <para><paramref name="gem"/> the caster's gem font id when it shows (<see cref="DamageTextNames.GemShows"/>), 0 for none.</para>
-    public void OnNpc(FieldNpcs.Placed n, long value, int grade, bool casterMe = true, int gem = 0)
+    /// <para><paramref name="mySummon"/> the caster is a pet of the local player (FUN_141911e90's bMySummon): the other-damage scale and alpha skip it.</para>
+    public void OnNpc(FieldNpcs.Placed n, long value, int grade, bool casterMe = true, int gem = 0, bool mySummon = false)
     {
         if (!Ready() || n?.Root == null) return;
-        Spawn(NpcTarget(n), value, grade, casterMe, gem, true);
+        Spawn(NpcTarget(n), value, grade, casterMe, gem, true, mySummon);
     }
 
     /// <summary>CNpc::FlushDamageText (@0x141093910): an npc's exp at the end of its death sequence, FUN_141912a80 type 0 on
@@ -361,11 +362,11 @@ public sealed partial class DamageText : CanvasLayer
 
     /// <summary>A number on another player (RemoteLayer's target for it); <paramref name="casterMe"/> when the local player dealt it,
     /// <paramref name="user"/> its bUser (<see cref="DamageTextNames.TargetUser"/>): the User look, else the Monster one.</summary>
-    public void OnPc(DamageTarget pc, long value, int grade, bool casterMe, int gem = 0, bool user = true)
+    public void OnPc(DamageTarget pc, long value, int grade, bool casterMe, int gem = 0, bool user = true, bool mySummon = false)
     {
         if (!Ready() || pc == null || pc.Gone) return;
         if (!targets.TryGetValue(pc.Root, out var t) || t.Gone) targets[pc.Root] = t = pc;
-        Spawn(t, value, grade, casterMe, gem, user);
+        Spawn(t, value, grade, casterMe, gem, user, mySummon);
     }
 
     /// <summary>A number on the own PC.</summary>
@@ -430,7 +431,7 @@ public sealed partial class DamageText : CanvasLayer
     /// (@0x1419175c0): recover grades go to the followers, the others to the normals, the own numbers appended
     /// (bAppend = myDamage), the clip hidden until its first placement.
     /// </summary>
-    void Spawn(DamageTarget t, long value, int grade, bool casterMe, int gem, bool user)
+    void Spawn(DamageTarget t, long value, int grade, bool casterMe, int gem, bool user, bool mySummon = false)
     {
         if (!WithinShowDistance(t)) return;
         var pos = t.Point();
@@ -446,8 +447,9 @@ public sealed partial class DamageText : CanvasLayer
         var o = GameOptions.Current;
         float scale = (o?.InterfaceOption?.DamageTextScaleStep ?? 100) / 100f, alpha = -1;
         int form = (o?.BattleOption ?? defaultBattle).OtherDamageForm;
-        if (!mine && (form & 1) != 0) scale *= layout.OtherScale;    // diffScale
-        if (!mine && (form & 2) != 0) alpha = layout.OtherAlpha;     // diffAlpha
+        // diffScale / diffAlpha (uidamagetext.cpp:~410-419): not for the player's own damage nor a number of the player's own pet
+        if (!mine && !mySummon && (form & 1) != 0) scale *= layout.OtherScale;
+        if (!mine && !mySummon && (form & 2) != 0) alpha = layout.OtherAlpha;
         var clip = Build(look, text.AsSpan(0, len), DamageLook.IsNumber(kind), "", null, scale, alpha);
         if (clip == null) return;
         var e = NewEntry(clip, t, pos);

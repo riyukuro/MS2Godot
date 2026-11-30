@@ -10,6 +10,31 @@ namespace Ms2.Ui.Hud;
 public readonly record struct DamageNumber(int TargetId, long Value, int Grade, int CasterId);
 
 /// <summary>
+/// What UIDamageText's show test asks the field about an actor that is not a player (the world's FindPetById, the npc data):
+/// each member is null when the field has no such object.
+/// </summary>
+public sealed class DamageActors
+{
+    /// <summary>WorldService::FindPetById(id)->GetOwnerId (CNpc::GetOwnerId): the owner of a pet of the field, 0 for any other
+    /// object. (The client turns a pet with no owner into caster 0; the field's pets always carry the owner.)</summary>
+    public System.Func<int, int> PetOwnerOf;
+    /// <summary>An npc of the field that is friendly (CNpc::vfunc_116 above 0) and whose data has attackDamage
+    /// (NpcDataCli m_bAttackDamage, uidamagetext.cpp:649-660): its numbers show whatever the battle options say.</summary>
+    public System.Func<int, bool> FriendlyAttackNpc;
+    /// <summary>A dead npc whose data has &lt;corpse hitAble&gt;: CNpc::vfunc_111 (@0x141090620) returns before it makes a number.</summary>
+    public System.Func<int, bool> CorpseNpc;
+
+    /// <summary>The field's answers from its npc rows (<paramref name="rowOf"/> the npc's data row, null for none) and its dead test:
+    /// built once, the delegates it holds allocate nothing per hit.</summary>
+    public static DamageActors ForNpcs(System.Func<int, Ms2.Formats.World.NpcRow> rowOf, System.Func<int, bool> isDead, System.Func<int, int> petOwnerOf) => new()
+    {
+        PetOwnerOf = petOwnerOf,
+        FriendlyAttackNpc = id => rowOf(id) is { Friendly: > 0, AttackDamage: true },
+        CorpseNpc = id => isDead(id) && rowOf(id) is { CorpseHitAble: true },
+    };
+}
+
+/// <summary>
 /// The damage numbers of an inbound skill damage packet and UIDamageText's show test.
 /// </summary>
 public static class DamageNumbers
@@ -88,12 +113,12 @@ public static class DamageNumbers
         }
         if (d.Mode == 3)
         {
-            // OnDotDamage (scenestategame.cpp:5663) returns when the object hit (the second int) is none; the record then reaches
+            // OnDotDamage (scenestategame.cpp:5664-5672) returns when the attacker (nOwnerId, FindObjectById) is none; the record then reaches
             // PCBase::OnDotDamageRecord (pcbase.cpp:3958): vfunc_111(total damage, first type, the attacker). The i64 damage is
             // kept whole. A PC or npc hit outside the sight range gives none (OnDotDamageRecord's IsOutsideSightRange,
-            // pcbase.cpp:3962; no HasDamage test here). STILL-OPEN: the magic service's delivery (FUN_14146bc20) and CNpc::vfunc_111's skip of a dead
-            // NPC whose data has CorpseHitAble (unit_14108e1e0_npcactorandvibrate.cpp:768).
-            if (isObject == null || !isObject(d.TargetId)) return;
+            // pcbase.cpp:3962; no HasDamage test here). A dead npc with a hittable corpse gets none (CNpc::vfunc_111,
+            // unit_14108e1e0_npcactorandvibrate.cpp:770), which <see cref="Shows"/> tests. STILL-OPEN: the magic service's delivery (FUN_14146bc20).
+            if (isObject == null || !isObject(d.OwnerId) || !isObject(d.TargetId)) return;
             if (targetPosition?.Invoke(d.TargetId) is System.Numerics.Vector3 dotAt && sight.IsOutside(dotAt)) return;
             into.Add(new DamageNumber(d.TargetId, d.DotHit.Damage < 0 ? -d.DotHit.Damage : d.DotHit.Damage, d.DotHit.Flag, d.OwnerId));
             return;
@@ -123,19 +148,28 @@ public static class DamageNumbers
     /// <summary>
     /// UIDamageText::FUN_141913bd0 (@0x141913bd0, uidamagetext.cpp:609): grade 4 never shows. The masks: 1 the own
     /// player, 2 a party member's PC, 4 another PC, 0 anything else (<paramref name="pcMask"/> gives 2, 4 or 0 for an id
-    /// that is not the own player). A caster that is the target takes the target's mask. Recover grades follow the three
-    /// recover options; the rest shows when the take option has the target's bit or the give option the caster's
-    /// (giveDamage m_n08, takeDamage m_n0c).
-    /// STILL-OPEN: a pet caster stands for its owner, and an npc caster with vfunc_116 above 0 shows when it is the own
-    /// player's or its npc data has m_bAttackDamage (no pets or summons here).
+    /// that is not the own player). A caster that is a pet stands for its owner (FindPetById, :623-625); one that is the
+    /// target takes the target's mask. An npc caster (no PC) that is friendly (vfunc_116 above 0) and whose data has attackDamage shows
+    /// whatever the options say (:649-660; the own-summon half of that test, GetOwnerId == own player, is a pet's and the
+    /// pet was already mapped to its owner). Recover grades follow the three recover options; the rest shows when the take
+    /// option has the target's bit or the give option the caster's (giveDamage m_n08, takeDamage m_n0c).
+    /// A target that is a dead npc with a hittable corpse gets nothing: CNpc::vfunc_111 returns before the test
+    /// (unit_14108e1e0_npcactorandvibrate.cpp:770-775).
     /// </summary>
-    public static bool Shows(GameOption.Battle o, int grade, int targetId, int casterId, int selfId, System.Func<int, int> pcMask)
+    public static bool Shows(GameOption.Battle o, int grade, int targetId, int casterId, int selfId, System.Func<int, int> pcMask,
+        DamageActors actors = null)
     {
         if (grade == 4) return false;
+        if (actors?.CorpseNpc?.Invoke(targetId) == true) return false;
+        if (casterId != 0 && actors?.PetOwnerOf is { } petOwner && petOwner(casterId) is var owner and not 0)
+            casterId = owner;
         int targetMask = targetId == selfId ? 1 : pcMask(targetId);
         int casterMask = 0;
         if ((uint)casterId > 0)
+        {
             casterMask = casterId == targetId ? targetMask : casterId == selfId ? 1 : pcMask(casterId);
+            if (casterMask == 0 && casterId != targetId && casterId != selfId && actors?.FriendlyAttackNpc?.Invoke(casterId) == true) return true;
+        }
         if (IsRecover(grade))
         {
             if ((targetMask & 1) != 0) return o.DisplayMyTakeRecovery;

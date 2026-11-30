@@ -203,6 +203,9 @@ public partial class LiveSession : Node
     public readonly BattleRecordManager BattleRecords = new();
     // the battle records' lookups, made once rather than per SkillDamage packet
     Func<int, bool> objectInField, isRegionSkill;
+    /// <summary>CPet::GetOwnerId of a pet of the field (WorldService::FindPetById), 0 for any other object.</summary>
+    public int PetOwnerOf(int id) => remote?.Tracker.PetOwnerOf(id) ?? 0;
+
     bool ObjectInField(int id) => remote?.Tracker.HasObject(id) ?? (id == selfObject);
     /// <summary>DAT_143ab2884: the dungeon room id of the last field entry (FUN_140930ba0 of RequestFieldEnter's fifth int).</summary>
     int dungeonRoomId;

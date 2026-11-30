@@ -37,7 +37,7 @@ public class DamageNumbersTests
     {
         var d = new SkillDamage { Mode = 3, OwnerId = 10, TargetId = 31, DotHit = new Hit(1, -3_000_000_000L) };
         var list = new List<DamageNumber>();
-        DamageNumbers.Records(d, list, id => id == 31, Damage);
+        DamageNumbers.Records(d, list, id => id is 10 or 31, Damage);
         Assert.That(list, Is.EqualTo(new[] { new DamageNumber(31, 3_000_000_000L, 1, 10) }));
         char[] buf = new char[40];
         Assert.That(new string(buf, 0, DamageTextNames.ValueChars(list[0].Value, list[0].Grade, buf)), Is.EqualTo("3000000000"), "the shown text");

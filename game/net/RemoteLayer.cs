@@ -721,12 +721,18 @@ public sealed partial class RemoteLayer : Node3D
         targetPosition ??= TargetPosition;
         Ms2.Ui.Hud.DamageNumbers.Records(d, numbers, isObject, SkillDamage, targetPosition, MagicSight(), RegionSkillOf);
         var o = GameOptions.Current?.BattleOption ?? defaultBattle;
+        var actors = DamageActorsOf();
         foreach (var n in numbers)
-            if (Ms2.Ui.Hud.DamageNumbers.Shows(o, n.Grade, n.TargetId, n.CasterId, Tracker.SelfObjectId, pcMask))
+            if (Ms2.Ui.Hud.DamageNumbers.Shows(o, n.Grade, n.TargetId, n.CasterId, Tracker.SelfObjectId, pcMask, actors))
                 Numbered(n, npcs.Placed(n.TargetId), users.TryGetValue(n.TargetId, out var r) ? r.Damage : null);
     }
 
     Func<int, System.Numerics.Vector3?> targetPosition;
+
+    Ms2.Ui.Hud.DamageActors damageActors;
+
+    /// <summary>What the show test asks of a pet or an npc caster and a dead npc target (cached delegates, no per-hit allocation).</summary>
+    public Ms2.Ui.Hud.DamageActors DamageActorsOf() => damageActors ??= Ms2.Ui.Hud.DamageActors.ForNpcs(npcs.RowOf, npcs.IsDead, Tracker.PetOwnerOf);
 
     /// <summary>A player's or an npc's position in client space (vfunc_18), the local player's too; null for any other id.</summary>
     System.Numerics.Vector3? TargetPosition(int id) =>
@@ -743,7 +749,7 @@ public sealed partial class RemoteLayer : Node3D
         if (npc == null && r == null) return false;
         pcMask ??= PcMask;
         var o = GameOptions.Current?.BattleOption ?? defaultBattle;
-        if (Ms2.Ui.Hud.DamageNumbers.Shows(o, n.Grade, n.TargetId, n.CasterId, Tracker.SelfObjectId, pcMask)) Numbered(n, npc, r?.Damage);
+        if (Ms2.Ui.Hud.DamageNumbers.Shows(o, n.Grade, n.TargetId, n.CasterId, Tracker.SelfObjectId, pcMask, DamageActorsOf())) Numbered(n, npc, r?.Damage);
         return true;
     }
 
