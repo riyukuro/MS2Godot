@@ -26,6 +26,17 @@ public class RcStateSkillTests {
         Assert.That(Read(Third, actor: 1150165, castUid: 58770407100021L, skill: 80010051, state: 30, tick: 125449063));
     }
 
+    [Test] public void Gms2Type6WithoutATrailingTickParses() {
+        // the upstream server's writer: u8 6, i32 actor, i32 item 0, i64 cast uid, i32 skill, i32 state (25 bytes)
+        var w = new ByteWriter();
+        w.WriteByte(6); w.WriteInt(1150165); w.WriteInt(0); w.WriteLong(58770407100020L); w.WriteInt(80010087); w.WriteInt(30);
+        var r = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
+        Assert.That(r.Available, Is.EqualTo(25));
+        var m = StateSkill.Read(r, ProtocolProfile.Gms2);
+        Assert.That((m.ActorId, m.CastUid, m.SkillId, m.State, m.ItemId, m.Tick), Is.EqualTo((1150165, 58770407100020L, 80010087, 30, 0, 0)));
+        Assert.That(r.Available, Is.EqualTo(0));
+    }
+
     [Test] public void KmsOrderIsUnchangedAndOtherTypesReadNothing() {
         var w = new ByteWriter();
         w.WriteByte(6); w.WriteInt(77); w.WriteLong(9); w.WriteInt(10200001); w.WriteInt(4);

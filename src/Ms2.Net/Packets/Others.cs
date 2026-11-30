@@ -111,7 +111,7 @@ public sealed record SkillCooldown(SkillCooldownEntry[] Entries) {
 /// <summary>
 /// Inbound 0x41 (GMS2 0x42) OnStateSkill (@0x141718b80, scenestategame.cpp:3476): u8 type; the client acts only on type 6.
 /// KMS type 6: i32 actor, i64 cast uid, i32 skill id, i32 level. GMS2 type 6: i32 actor, i32 item id, i64 cast uid, i32 skill id,
-/// i32 state (in the level's place) and a trailing i32 tick the client does not read. Bytes beyond what the client reads are kept in Rest.
+/// i32 state (in the level's place) and, in retail recordings, a trailing i32 tick the client does not read (the upstream server sends none: 25 bytes, so the tick is read only when present). Bytes beyond what the client reads are kept in Rest.
 /// </summary>
 public sealed record StateSkill(byte Type, int ActorId, long CastUid, int SkillId, int Level, byte[] Rest, int ItemId = 0, int Tick = 0) {
     /// <summary>The GMS2 name of <see cref="Level"/>: the i32 after the skill id.</summary>
@@ -125,7 +125,8 @@ public sealed record StateSkill(byte Type, int ActorId, long CastUid, int SkillI
         if (!profile.IsGms2) return new StateSkill(type, r.ReadInt(), r.ReadLong(), r.ReadInt(), r.ReadInt(), r.ReadBytes(r.Available));
         int actor = r.ReadInt(), itemId = r.ReadInt();
         long castUid = r.ReadLong();
-        int skillId = r.ReadInt(), state = r.ReadInt(), tick = r.ReadInt();
+        int skillId = r.ReadInt(), state = r.ReadInt();
+        int tick = r.Available >= 4 ? r.ReadInt() : 0; // the retail recordings carry a tick here; the upstream test server's writer ends at the state
         return new StateSkill(type, actor, castUid, skillId, state, r.ReadBytes(r.Available), itemId, tick);
     }
 }
