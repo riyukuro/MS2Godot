@@ -118,17 +118,21 @@ public sealed class QuestDescription
     /// <summary>The text fields an untranslated marker (GameStrings.IsUntranslated) can stand in for.</summary>
     static bool Marked(string text) => Ms2.Formats.World.GameStrings.IsUntranslated(text);
 
+    /// <summary>A real text: not empty (stringtable.cpp:1102 keeps no empty row) and not a marker.</summary>
+    static bool Real(string text) => !string.IsNullOrEmpty(text) && !Marked(text);
+
     /// <summary>
     /// Each text field that is a marker here takes the later language's row when that one has real text for it (the rule
-    /// GameStrings.Table follows for the other string tables); the objective lines are replaced together.
+    /// GameStrings.Table follows for the other string tables); the objective lines are replaced together. An empty field of
+    /// the later language is no text, so it leaves the marker for a language after it to fill.
     /// </summary>
     public void FillMarkers(QuestDescription later)
     {
-        if (Marked(Name) && !Marked(later.Name)) { Name = later.Name; Summary = later.Summary; }
-        if (Marked(Desc) && !Marked(later.Desc)) Desc = later.Desc;
-        if (Marked(Complete) && !Marked(later.Complete)) Complete = later.Complete;
-        if (Marked(DescFameUI) && !Marked(later.DescFameUI)) DescFameUI = later.DescFameUI;
-        if (Manual.Any(Marked) && !later.Manual.Any(Marked)) Manual = later.Manual;
+        if (Marked(Name) && Real(later.Name)) { Name = later.Name; Summary = later.Summary; }
+        if (Marked(Desc) && Real(later.Desc)) Desc = later.Desc;
+        if (Marked(Complete) && Real(later.Complete)) Complete = later.Complete;
+        if (Marked(DescFameUI) && Real(later.DescFameUI)) DescFameUI = later.DescFameUI;
+        if (Manual.Any(Marked) && later.Manual.Length > 0 && !later.Manual.Any(Marked)) Manual = later.Manual;
     }
 
     /// <summary>A field no language has real text for is empty, never the raw marker.</summary>

@@ -72,7 +72,7 @@ public sealed class FieldMissions
             foreach (var (id, d) in rows)
             {
                 if (!m.descriptions.TryGetValue(id, out var had)) m.descriptions[id] = d;
-                else if (HasMarker(had) && !HasMarker(d)) m.descriptions[id] = had with { Manual = d.Manual };   // a marker takes the next language's text
+                else if (HasMarker(had) && d.Manual.Length > 0 && !HasMarker(d)) m.descriptions[id] = had with { Manual = d.Manual };   // a marker takes the next language's text
             }
         }
         m.ClearMarkers();
