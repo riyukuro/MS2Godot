@@ -2720,6 +2720,10 @@ public partial class HudScene : Node, IUiStageHost
         var foundTaxis = new HashSet<uint>(data.FoundTaxis.Count);
         foreach (int field in data.FoundTaxis) foundTaxis.Add((uint)field);
         worldMapSide.FoundTaxis = foundTaxis;
+        // AddPartyMemberIcons: the party's online members, the own character and the channel they are told apart by
+        worldMapSide.Party = partyBook;
+        worldMapSide.SelfCharacterId = () => Ms2Godot.Net.LiveSession.Instance?.CharacterId ?? 0;
+        worldMapSide.CurrentChannel = () => Ms2Godot.Net.LiveSession.Instance?.CurrentChannel ?? 0;
         // CQuestManager m_group and CountCompletedQuests80, read by UpdateFieldMission at the load
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
         {

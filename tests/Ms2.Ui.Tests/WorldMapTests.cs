@@ -188,6 +188,68 @@ public class WorldMapTests
         Assert.That(opened, Has.Count.EqualTo(1), "another kind opens no room");
     }
 
+    static PartyUser Member(long id, string name, int map, int channel) =>
+        new() { AccountId = id + 100, CharacterId = id, Name = name, CurrentMapId = map, MapId = map, Level = 30, Channel = (ushort)channel };
+
+    static PartyBook PartyBookOf(params (PartyUser User, bool Offline)[] members)
+    {
+        var book = new PartyBook();
+        book.Apply(new PartyInfo(false, 9, members[0].User.CharacterId, members.Select(m => new PartyInfoMember(m.Offline, m.User)).ToArray(), false, 0), 1, false);
+        return book;
+    }
+
+    static string[] StringsOf(Dictionary<string, object> o, string key) => ((object[])o[key]).Cast<string>().ToArray();
+
+    [Test]
+    [GameData]
+    public void PartyMembersOnOtherMapsShowOnTheirTilesWithTheirChannel()
+    {
+        // AddPartyMemberIcons (uiworldmapdialog.cpp:1247): the member's field m_28 gets (s_worldmap_tooltip_party name, the channel line);
+        // the channel line is the enabled string for the current channel, else the disabled one (FUN_141b621d0); createMap carries both arrays
+        var (_, c, _) = Load();
+        var henesys = table.FindSearch("Henesys").MappedId;
+        var tria = table.FindTile(Tria);
+        var other = table.FindTile(henesys);
+        Assert.That(other.FieldId, Is.Not.EqualTo(tria.FieldId));
+        c.HasPlayer = () => true;
+        c.SelfCharacterId = () => 1;
+        c.CurrentChannel = () => 3;
+        c.Party = PartyBookOf((Member(1, "Selfy", (int)Tria, 3), false), (Member(2, "Alpha", (int)Tria, 3), false), (Member(3, "Bravo", (int)henesys, 5), false));
+        c.OnIconPacket();
+        var a = c.TileObject(tria);
+        var b = c.TileObject(other);
+        var tools = Common();
+        Assert.That(StringsOf(a, "party"), Is.EqualTo(new[] { Fill(tools("s_worldmap_tooltip_party"), "Alpha") }), "the own character is skipped");
+        Assert.That(StringsOf(a, "partyChannel"), Is.EqualTo(new[] { Fill(tools("s_worldmap_tooltip_channel_enabled"), 3) }));
+        Assert.That(StringsOf(b, "party"), Is.EqualTo(new[] { Fill(tools("s_worldmap_tooltip_party"), "Bravo") }));
+        Assert.That(StringsOf(b, "partyChannel"), Is.EqualTo(new[] { Fill(tools("s_worldmap_tooltip_channel_disabled"), 5) }));
+        Assert.That(StringsOf(a, "party")[0], Does.Contain("Alpha"));
+        Assert.That(StringsOf(b, "partyChannel")[0], Does.Contain("5"));
+    }
+
+    [Test]
+    [GameData]
+    public void OfflineDungeonAndPlayerlessPartyMembersGetNoIcon()
+    {
+        // AddPartyMemberIcons skips offline members and channel 0 (a dungeon); without a local player it adds nothing
+        var (_, c, _) = Load();
+        var tria = table.FindTile(Tria);
+        c.HasPlayer = () => true;
+        c.SelfCharacterId = () => 1;
+        c.Party = PartyBookOf((Member(1, "Selfy", (int)Tria, 1), false), (Member(2, "Gone", (int)Tria, 1), true),
+                              (Member(3, "Delver", (int)Tria, 0), false), (Member(4, "Here", (int)Tria, 1), false));
+        c.OnIconPacket();
+        Assert.That(StringsOf(c.TileObject(tria), "party").Length, Is.EqualTo(1));
+        Assert.That(StringsOf(c.TileObject(tria), "party")[0], Does.Contain("Here"));
+        c.HasPlayer = () => false;
+        c.OnIconPacket();
+        Assert.That(StringsOf(c.TileObject(tria), "party"), Is.Empty);
+        Assert.That(StringsOf(c.TileObject(tria), "partyChannel"), Is.Empty);
+    }
+
+    static Func<string, string> Common() { var t = NewModel().Tables; return k => t.Common(k) ?? ""; }
+    static string Fill(string text, object arg) => text.Replace("{0}", Convert.ToString(arg, System.Globalization.CultureInfo.InvariantCulture));
+
     static List<string> Texts(Dictionary<string, object> o, string key) =>
         ((IEnumerable<object>)o[key]).Cast<Dictionary<string, object>>().Select(d => (string)d["text"]).ToList();
 

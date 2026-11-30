@@ -259,14 +259,16 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
 
     /// <summary>
     /// OnIconPacket (:884), packet 0x84 mode 0: the icons (LoadIconPacket), the visited fields, then the tiles. The quest,
-    /// npc quest, party and buddy icons are not ported.
+    /// npc quest and buddy icons are not ported.
     /// </summary>
     public void OnIconPacket()
     {
         if (Host?.Entity == null || IsClosed) return;
         dungeonIcons.Clear();                                   // LoadIconPacket: ClearIconInfos
+        partyIcons.Clear();
         foreach (uint id in VisitedFields) visited.Add(id);     // FUN_141b58f00
         AddDungeonIcons();
+        AddPartyMemberIcons();
         SelectPendingField();
         ApplyPendingSearch();
         BuildWorldTiles();
@@ -375,22 +377,69 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     bool TileShown(WorldMapTable.Tile t) =>
         (t.Dungeon == 0 || DungeonOpenToday(t.Dungeon)) && (t.Quest == 0 || QuestRewarded(t.Quest));
 
-    /// <summary>CreateMapTile (:1597): the tile's object for createMap.</summary>
+    /// <summary>CreateMapTile (:1597): the tile's object goes to createMap.</summary>
     void CreateMapTile(WorldMapTable.Tile t)
     {
-        if (!TileShown(t)) return;
+        if (TileObject(t) is { } o) Host.Invoke("createMap", o);
+    }
+
+    /// <summary>CreateMapTile's object (:1597-1624), null for a tile that is not shown.</summary>
+    public Dictionary<string, object> TileObject(WorldMapTable.Tile t)
+    {
+        if (!TileShown(t)) return null;
         var o = new Dictionary<string, object>();
         TileMembers(t, o);
         // the icon parts (FUN_141b5e160 boss, e330 portals, e580 npc quests, e9e0 party, ec30 buddies): no icons offline
         o["portal"] = Array.Empty<object>(); o["portaltimes"] = Array.Empty<object>();
         o["quest"] = Array.Empty<object>(); o["questType"] = Array.Empty<object>(); o["questLevel"] = Array.Empty<object>();
-        o["party"] = Array.Empty<object>(); o["partyChannel"] = Array.Empty<object>();
+        PartyMembers(t.FieldId, o);
         o["buddy"] = Array.Empty<object>(); o["buddyChannel"] = Array.Empty<object>();
         TaxiMembers(t, o);
         SpecialNpcMembers(t, o);
         // FUN_141b5f740 (field mission) and SetEventScript are not ported
         SetDungeonScript(t.FieldId, o);
-        Host.Invoke("createMap", o);
+        return o;
+    }
+
+    /// <summary>The party book whose online members the party icons list (CPartyManager::GetMembers).</summary>
+    public PartyBook Party;
+    /// <summary>The local player's character id (PCBase::FUN_141656a80): AddPartyMemberIcons skips it.</summary>
+    public Func<long> SelfCharacterId = () => 0;
+    /// <summary>GetCurrentChannel (@0x14092f640): FUN_141b621d0 picks the enabled channel line for it, the disabled one for any other.</summary>
+    public Func<int> CurrentChannel = () => 0;
+
+    /// <summary>IconInfo m_98 by field: the (name line, channel line) pairs of the party icons, AddPartyMemberIcons's output.</summary>
+    readonly Dictionary<uint, List<(string Name, string Channel)>> partyIcons = new();
+
+    /// <summary>
+    /// AddPartyMemberIcons @0x141b59840 (:1247): without a local player nothing; each member who is not offline, is not in a
+    /// dungeon (channel m_38 == 0) and is not the local player adds (s_worldmap_tooltip_party with the name, FUN_141b621d0's
+    /// channel line) to the icon info of the member's field m_28.
+    /// </summary>
+    void AddPartyMemberIcons()
+    {
+        if (!HasPlayer() || Party == null) return;
+        long self = SelfCharacterId();
+        foreach (var m in Party.Members)
+        {
+            if (m.Offline || m.User.Channel == 0 || m.User.CharacterId == self) continue;
+            uint field = (uint)m.User.CurrentMapId;
+            if (!partyIcons.TryGetValue(field, out var list)) partyIcons[field] = list = new();
+            list.Add((Fill(Common("s_worldmap_tooltip_party"), m.User.Name), ChannelLine(m.User.Channel)));
+        }
+    }
+
+    /// <summary>FUN_141b621d0 @0x141b621d0: BlockFormat(0x71b, channel) for the current channel, else (0x71c, channel).</summary>
+    string ChannelLine(int channel) =>
+        Fill(Common(channel == CurrentChannel() ? "s_worldmap_tooltip_channel_enabled" : "s_worldmap_tooltip_channel_disabled"), channel);
+
+    /// <summary>FUN_141b5e9e0 @0x141b5e9e0 (:2041): the tile's party and partyChannel arrays.</summary>
+    void PartyMembers(uint field, Dictionary<string, object> o)
+    {
+        var names = new List<object>(); var channels = new List<object>();
+        if (partyIcons.TryGetValue(field, out var list))
+            foreach (var (name, channel) in list) { names.Add(name); channels.Add(channel); }
+        o["party"] = names.ToArray(); o["partyChannel"] = channels.ToArray();
     }
 
     /// <summary>
