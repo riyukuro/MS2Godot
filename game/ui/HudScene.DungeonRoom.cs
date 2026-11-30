@@ -14,7 +14,8 @@ namespace Ms2Godot.Ui;
 /// leave closes it. Its 0x53 and 0x1A handlers are fed from the party book and the session.
 /// STILL-OPEN: the bookmark of the dungeon category, the world map and minimap, the guild and event openers (uidungeoncategory.cpp:654,
 /// uiworldmapdialog.cpp:594, uiminimapentity.cpp:689, uiguilddialog.cpp:1230, gameeventcli.cpp:741) are not wired to it; the
-/// <see cref="DungeonRoomHooks"/> this scene has no source for stay null (see the panel's summary); the gear score is the one the
+/// <see cref="DungeonRoomHooks"/> are all fed, with two left as they are for a written reason (the solo enter's debug title bit, which
+/// no server sends, and the VIP dialog, which is not in this HUD); the gear score is the one the
 /// character list block carried at login (the live value, FUN_14152ea50, has no source here).
 /// </summary>
 public partial class HudScene
