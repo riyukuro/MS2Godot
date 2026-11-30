@@ -61,7 +61,7 @@ public static class NpcTalkRange
     /// The drawn point of a walking npc after <paramref name="dt"/> (CNpc::vfunc_53 @0x1410952f0: position += velocity * time),
     /// with <paramref name="heldForTalk"/>: the npc the own pc has just asked to talk (the key press, until the server's answer and after it) stays where
     /// it is until the next sync block. The exe keeps extrapolating the block's walk until the server's talk block (velocity 0) arrives, a median 0.25 s and
-    /// at most 0.34 s later in the retail captures, so a talk opened at the range's edge was ended by the walk (35-70 units, and the round trip to the server's open adds the same).
+    /// at most 0.34 s later in retail, so a talk opened at the range's edge was ended by the walk (35-70 units, and the round trip to the server's open adds the same).
     /// Deviation from the exe, which shows that walk.
     /// </summary>
     public static Vector3 Step(Vector3 position, Vector3 velocity, float dt, bool heldForTalk) =>
