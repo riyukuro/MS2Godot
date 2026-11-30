@@ -1,0 +1,70 @@
+using System;
+using System.Linq;
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>The live run's reach into the home info dialogs (LiveSession.HomeInfoRuns.cs): the movie's callbacks as its buttons
+/// call them, the edit dialog's inputs and confirm, and the budget box's answer through the message box's own OnClick.</summary>
+public partial class HudScene
+{
+    internal bool HomeInfoIsOpen => HomeInfoOpen;
+    internal bool HomeInfoEditIsOpen => HomeInfoEditOpen;
+    internal bool VisitorsBookIsOpen => VisitorsBookOpen;
+
+    internal (long Meso, long Merat) HomeInfoWallet =>
+        hudModel.HasLocalPlayer ? (hudModel.Player.Mesos, hudModel.Player.Merats + hudModel.Player.RedMerat) : (0, 0);
+
+    internal string HomeInfoState
+    {
+        get
+        {
+            var m = liveHome?.CubeMap;
+            var cd = liveHome?.HomeCooldowns;
+            long now = liveHome?.ServerTime ?? 0;
+            var w = HomeInfoWallet;
+            return $"open {HomeInfoOpen} loaded {homeInfoMovie?.Loaded} owner {m?.Owner} own account {liveHome?.OwnAccountId} name '{m?.Name}' " +
+                   $"notice '{(HomeInfoOpen ? homeInfo.NoticeText() : m?.Message)}' score {m?.CurrentArchitectScore}/{m?.ArchitectScore} " +
+                   $"balance {m?.BalanceMeso}/{m?.BalanceMerat} wallet {w.Meso}/{w.Merat} helpers [{string.Join(" ", m?.Helpers ?? Array.Empty<long>())}] " +
+                   $"rows [{(HomeInfoOpen ? string.Join(" ", homeInfo.HelperRows()) : "")}] " +
+                   $"bank left {cd?.BankRemainingMs(now)} ms doctor left {cd?.DoctorRemainingMs(now)} ms";
+        }
+    }
+
+    internal bool HomeInfoOpenScripted()
+    {
+        if (!HomeInfoOpen) OpenHomeInfo();
+        return HomeInfoOpen;
+    }
+
+    internal void HomeInfoCloseScripted()
+    {
+        if (HomeInfoEditOpen) homeInfoEdit.Close();
+        if (VisitorsBookOpen) visitorsBook.Close();
+        if (HomeInfoOpen) homeInfo.Close();
+    }
+
+    /// <summary>The movie's ExternalInterface call <paramref name="name"/> on the open dialog; false when it is not open.</summary>
+    internal bool HomeInfoCallScripted(string name, params object[] args) => HomeInfoOpen && homeInfo.OnCallback(name, args);
+
+    /// <summary>Types <paramref name="name"/> and <paramref name="notice"/> into the open edit dialog and presses its confirm.</summary>
+    internal bool HomeInfoEditConfirmScripted(string name, string notice)
+    {
+        if (!HomeInfoEditOpen || homeInfoEdit.Host?.Entity == null) return false;
+        var h = homeInfoEdit.Host;
+        if (h.Child("m_homeName") is { } n) h.Set(n, "text", name);
+        if (h.Child("m_homeNotice") is { } t) h.Set(t, "text", notice);
+        return homeInfoEdit.OnCallback("OnConfirm", Array.Empty<object>());
+    }
+
+    /// <summary>The open message box's first button with <paramref name="clickTag"/> as the movie's tag (the budget box's input
+    /// "meso:merat"); <paramref name="extra"/> picks the box by its tag, null takes any. False without such a box.</summary>
+    internal bool MessageBoxClickScripted(int button, string clickTag, string extra = null)
+    {
+        if (MessageBoxQueue.Layer is not { } layer || layer.CurrentBox is not { } box) return false;
+        if (extra != null && box.Extra != extra) return false;
+        return layer.OnCallback("OnClick", new object[] { (double)button, (double)box.Id, clickTag ?? box.Extra });
+    }
+
+    internal string MessageBoxNow => MessageBoxQueue.Layer?.CurrentBox is { } b ? $"type {b.Type} tag '{b.Extra}' text '{b.Msg}'" : "none";
+}

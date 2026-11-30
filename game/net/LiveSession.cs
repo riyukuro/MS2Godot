@@ -2333,6 +2333,7 @@ public partial class LiveSession : Node
     {
         var g = game;
         if (g == null) return;
+        SendTap?.Invoke(pk);
         g.SendAsync(pk).ContinueWith(t => EngineCalls.Warn($"live: send {pk.GetType().Name} failed: {t.Exception?.GetBaseException().Message}"),
             System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
     }

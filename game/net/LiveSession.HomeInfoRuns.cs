@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+
+namespace Ms2Godot.Net;
+
+/// <summary>
+/// The live run's home info steps (MS2_LIVE_COMBAT_STEP), each through the dialog's own callbacks: homeinfo opens UIHomeInfoDialog
+/// and shows its state; homeedit:&lt;name&gt;:&lt;notice&gt; confirms the edit dialog (RequestCube 0x15 / 0x1d, the texts change on the
+/// replies); homeeditbad:&lt;name&gt; a name the check refuses (nothing sent, nothing changed); homebudget:&lt;meso&gt;:&lt;merat&gt; answers
+/// the balance box (0x38 within the wallet, else nothing); homehelper:add|remove:&lt;name&gt; (0x39 / the dialog's OnRemoveUser 0x3a);
+/// homebank and homedoctor the cooltime buttons (a second press under the cooltime sends nothing); homevisit:&lt;account id&gt; another
+/// home; homevote the vote button and its box; homeidle:&lt;frames&gt; the main thread's bytes per frame with the dialog shut and open;
+/// homeclose shuts the dialogs.
+/// </summary>
+public partial class LiveSession
+{
+    /// <summary>Every packet <see cref="Send"/> takes, for the live run's counts; null outside them.</summary>
+    internal Action<IOutPacket> SendTap;
+
+    internal async Task<bool> HomeInfoStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
+        Action<string> shot, Action<string, bool> check)
+    {
+        if (!step.StartsWith("home")) return false;
+        var sent = new List<IOutPacket>();
+        void Tap(IOutPacket p) { sent.Add(p); GD.Print($"live: home sends {p}"); }
+        int Count<T>() => sent.Count(p => p is T);
+        SendTap += Tap;
+        try
+        {
+            switch (step.Split(':')[0])
+            {
+                case "homeinfo":
+                    await until(() => hud.HomeInfoIsOpen, 60 * 4);
+                    if (!hud.HomeInfoIsOpen) hud.HomeInfoOpenScripted();
+                    await until(() => hud.HomeInfoIsOpen, 60 * 8);
+                    await frames(120);
+                    GD.Print($"live: home info: {hud.HomeInfoState}");
+                    shot("home_info.png");
+                    check("home info: the dialog is open in the home field", hud.HomeInfoIsOpen);
+                    return true;
+                case "homeedit":
+                {
+                    var a = step.Split(':', 3);
+                    string name = a[1], notice = a.Length > 2 ? a[2] : "";
+                    if (!await OpenEdit(hud, frames, until, check)) return true;
+                    shot("home_edit.png");
+                    check("home edit: confirmed", hud.HomeInfoEditConfirmScripted(name, notice));
+                    await until(() => CubeMap?.Name == name && CubeMap?.Message == notice, 60 * 8);
+                    await frames(60);
+                    GD.Print($"live: home edit: sent name {Count<HomeNameRequest>()} notice {Count<HomeMessageRequest>()}; {hud.HomeInfoState}");
+                    check("home edit: RequestCube 0x15 and 0x1d sent once each", Count<HomeNameRequest>() == 1 && Count<HomeMessageRequest>() == 1);
+                    check("home edit: the name and notice shown are the server's replies", CubeMap?.Name == name && CubeMap?.Message == notice);
+                    check("home edit: the edit dialog closed", !hud.HomeInfoEditIsOpen);
+                    shot("home_edit_done.png");
+                    return true;
+                }
+                case "homeeditbad":
+                {
+                    string name = step[12..];
+                    string before = CubeMap?.Name, notice = CubeMap?.Message;
+                    if (!await OpenEdit(hud, frames, until, check)) return true;
+                    hud.HomeInfoEditConfirmScripted(name, notice + "x");
+                    await frames(120);
+                    GD.Print($"live: home edit refused: box {hud.MessageBoxNow}; sent {sent.Count}; {hud.HomeInfoState}");
+                    shot("home_edit_refused.png");
+                    check("home edit refused: nothing sent", sent.Count == 0);
+                    check("home edit refused: name and notice unchanged", CubeMap?.Name == before && CubeMap?.Message == notice);
+                    check("home edit refused: the edit dialog stays open", hud.HomeInfoEditIsOpen);
+                    hud.MessageBoxClickScripted(0, null);
+                    await frames(30);
+                    if (hud.HomeInfoEditIsOpen) hud.HomeInfoCloseScripted();
+                    await frames(30);
+                    if (!hud.HomeInfoIsOpen) hud.HomeInfoOpenScripted();
+                    await frames(60);
+                    return true;
+                }
+                case "homebudget":
+                {
+                    var a = step.Split(':');
+                    string answer = $"{a[1]}:{a[2]}";
+                    long meso = long.Parse(a[1]), merat = long.Parse(a[2]);
+                    var wallet = hud.HomeInfoWallet;
+                    long bm = CubeMap?.BalanceMeso ?? 0, bt = CubeMap?.BalanceMerat ?? 0;
+                    bool within = meso <= wallet.Meso && merat <= wallet.Merat;
+                    if (!hud.HomeInfoIsOpen) hud.HomeInfoOpenScripted();
+                    await frames(30);
+                    check("home budget: the balance box opened", hud.HomeInfoCallScripted("OnBalance"));
+                    await frames(60);
+                    GD.Print($"live: home budget box: {hud.MessageBoxNow}");
+                    shot("home_budget_box.png");
+                    hud.MessageBoxClickScripted(0, answer);
+                    if (within) await until(() => CubeMap?.BalanceMeso != bm || CubeMap?.BalanceMerat != bt, 60 * 6);
+                    await frames(90);
+                    var after = hud.HomeInfoWallet;
+                    GD.Print($"live: home budget {answer} (wallet {wallet.Meso}/{wallet.Merat} -> {after.Meso}/{after.Merat}, balance {bm}/{bt} -> " +
+                             $"{CubeMap?.BalanceMeso}/{CubeMap?.BalanceMerat}): sent {Count<HomeBudgetRequest>()}; box {hud.MessageBoxNow}");
+                    shot("home_budget.png");
+                    if (within) check("home budget: RequestCube 0x38 sent once", Count<HomeBudgetRequest>() == 1);
+                    else
+                    {
+                        check("home budget over the wallet: nothing sent", sent.Count == 0);
+                        check("home budget over the wallet: balance and wallet unchanged",
+                            CubeMap?.BalanceMeso == bm && CubeMap?.BalanceMerat == bt && after == wallet);
+                    }
+                    return true;
+                }
+                case "homehelper":
+                {
+                    var a = step.Split(':', 3);
+                    int before = CubeMap?.Helpers.Count ?? 0;
+                    if (a[1] == "add") Send(new FurnishingRightsRequest(a[2]));          // the popup menu's helper add (PopupMenuController)
+                    else check("home helper remove: the dialog took OnRemoveUser", hud.HomeInfoCallScripted("OnRemoveUser", a[2]));
+                    await until(() => (CubeMap?.Helpers.Count ?? 0) != before, 60 * 6);
+                    await frames(60);
+                    GD.Print($"live: home helper {a[1]} {a[2]}: helpers {before} -> {CubeMap?.Helpers.Count}; {hud.HomeInfoState}");
+                    shot($"home_helper_{a[1]}.png");
+                    check($"home helper {a[1]}: the list changed on the reply", (CubeMap?.Helpers.Count ?? 0) != before);
+                    return true;
+                }
+                case "homebank":
+                {
+                    if (!hud.HomeInfoIsOpen) hud.HomeInfoOpenScripted();
+                    await frames(30);
+                    long meso = Me.Meso;
+                    GD.Print($"live: home bank before: {hud.HomeInfoState}");
+                    hud.HomeInfoCallScripted("OnBank");
+                    await until(() => hud.StoreIsOpen, 60 * 8);
+                    await frames(90);
+                    GD.Print($"live: home bank: sent {Count<HomeBankRequest>()}, store open {hud.StoreIsOpen}, meso {meso} -> {Me.Meso}; {hud.HomeInfoState}");
+                    shot("home_bank.png");
+                    check("home bank: RequestHomeBank sent once and the server's answer opened the bank", Count<HomeBankRequest>() == 1 && hud.StoreIsOpen);
+                    check("home bank: no meso taken", Me.Meso == meso);
+                    hud.StoreCloseScripted();
+                    await frames(60);
+                    sent.Clear();
+                    hud.HomeInfoCallScripted("OnBank");
+                    await frames(60 * 2);
+                    GD.Print($"live: home bank again under the cooltime: sent {sent.Count}, calling {HomeCalling}, store {hud.StoreIsOpen}");
+                    check("home bank under the cooltime: nothing sent", sent.Count == 0 && !HomeCalling && !hud.StoreIsOpen);
+                    return true;
+                }
+                case "homedoctor":
+                {
+                    if (!hud.HomeInfoIsOpen) hud.HomeInfoOpenScripted();
+                    await frames(30);
+                    long meso = Me.Meso, lastDoctor = HomeCooldowns.LastDoctor;
+                    int penalty = Me.RevivalConfirmCount;
+                    GD.Print($"live: home doctor before: penalty {penalty}, meso {meso}; {hud.HomeInfoState}");
+                    hud.HomeInfoCallScripted("OnDoctor");
+                    var tfc = player?.GetTree().GetFirstNodeInGroup(Ms2Godot.World.FieldContents.Group) as Ms2Godot.World.FieldContents;
+                    await until(() => tfc?.Talk?.Open == true, 60 * 8);
+                    await frames(90);
+                    shot("home_doctor_talk.png");
+                    GD.Print($"live: home doctor talk open {tfc?.Talk?.Open}");
+                    for (int i = 0; i < 6 && Count<HomeDoctorRequest>() == 0 && tfc?.Talk?.Open == true; i++) { tfc.Talk.ActionKey(); await frames(45); }
+                    await until(() => HomeCooldowns.LastDoctor != lastDoctor, 60 * 6);
+                    await frames(90);
+                    GD.Print($"live: home doctor: sent {Count<HomeDoctorRequest>()}, meso {meso} -> {Me.Meso} ({Me.Meso - meso}), penalty {penalty} -> " +
+                             $"{Me.RevivalConfirmCount}, last call {lastDoctor} -> {HomeCooldowns.LastDoctor}; {hud.HomeInfoState}");
+                    shot("home_doctor.png");
+                    check("home doctor: RequestHomeDoctor sent once", Count<HomeDoctorRequest>() == 1);
+                    check("home doctor: the cooltime is the server's answer", HomeCooldowns.LastDoctor != lastDoctor);
+                    if (tfc?.Talk?.Open == true) { tfc.Talk.ActionKey(); await frames(60); }
+                    sent.Clear();
+                    long m2 = Me.Meso;
+                    hud.HomeInfoCallScripted("OnDoctor");
+                    await frames(60 * 3);
+                    GD.Print($"live: home doctor again under the cooltime: sent {sent.Count}, calling {HomeCalling}, talk {tfc?.Talk?.Open}, meso {m2} -> {Me.Meso}");
+                    check("home doctor under the cooltime: nothing sent, nothing taken", sent.Count == 0 && !HomeCalling && Me.Meso == m2);
+                    return true;
+                }
+                case "homevisit":
+                {
+                    long account = long.Parse(step[10..]);
+                    int entered = 0; void Entered(int map, long ms) => entered++;
+                    FieldEntered += Entered;
+                    hud.HomeInfoCloseScripted();
+                    Send(new RequestMoveFieldHome(0, 0, 0, account));
+                    await until(() => entered > 0, 60 * 30);
+                    FieldEntered -= Entered;
+                    await until(() => hud.HomeInfoIsOpen, 60 * 6);
+                    await frames(180);
+                    GD.Print($"live: home visit {account}: entered {entered} map {FieldId}; {hud.HomeInfoState}");
+                    shot("home_visit.png");
+                    check($"home visit: entered the home of {account}", entered > 0 && CubeMap?.Owner == account);
+                    return true;
+                }
+                case "homevote":
+                {
+                    if (!hud.HomeInfoIsOpen) hud.HomeInfoOpenScripted();
+                    await frames(30);
+                    int score = CubeMap?.CurrentArchitectScore ?? 0;
+                    hud.HomeInfoCallScripted("OnRecommend");
+                    await frames(60);
+                    GD.Print($"live: home vote box: {hud.MessageBoxNow}");
+                    shot("home_vote_box.png");
+                    bool box = hud.MessageBoxClickScripted(0, null, Ms2.Ui.Hud.MessageBoxController.ConfirmCommendTag);
+                    await until(() => (CubeMap?.CurrentArchitectScore ?? 0) != score, 60 * 6);
+                    await frames(90);
+                    GD.Print($"live: home vote: box {box}, sent {Count<HomeVoteRequest>()}, score {score} -> {CubeMap?.CurrentArchitectScore}; {hud.HomeInfoState}");
+                    shot("home_vote.png");
+                    check("home vote: RequestCube 0x19 sent from the box's first button", box && Count<HomeVoteRequest>() == 1);
+                    check("home vote: the score changed on the reply", (CubeMap?.CurrentArchitectScore ?? 0) != score);
+                    sent.Clear();
+                    hud.HomeInfoCallScripted("OnRecommend");
+                    await frames(60);
+                    GD.Print($"live: home vote again: box {hud.MessageBoxNow}, sent {sent.Count}");
+                    check("home vote again the same day: nothing sent", sent.Count == 0);
+                    hud.MessageBoxClickScripted(0, null);
+                    return true;
+                }
+                case "homeidle":
+                {
+                    int n = int.Parse(step[9..]);
+                    hud.HomeInfoCloseScripted();
+                    await frames(120);
+                    long b0 = System.GC.GetAllocatedBytesForCurrentThread();
+                    await frames(n);
+                    long shut = System.GC.GetAllocatedBytesForCurrentThread() - b0;
+                    hud.HomeInfoOpenScripted();
+                    await frames(240);
+                    long b1 = System.GC.GetAllocatedBytesForCurrentThread();
+                    await frames(n);
+                    long open = System.GC.GetAllocatedBytesForCurrentThread() - b1;
+                    GD.Print($"live: home idle over {n} frames: shut {shut / n} B/frame, open {open / n} B/frame, open - shut {(open - shut) / n} B/frame");
+                    return true;
+                }
+                case "homeclose":
+                    hud.HomeInfoCloseScripted();
+                    await frames(60);
+                    return true;
+            }
+            return false;
+        }
+        finally { SendTap -= Tap; }
+    }
+
+    static async Task<bool> OpenEdit(Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until, Action<string, bool> check)
+    {
+        if (!hud.HomeInfoIsOpen) hud.HomeInfoOpenScripted();
+        await until(() => hud.HomeInfoIsOpen, 60 * 6);
+        hud.HomeInfoCallScripted("OnNoticeModify");
+        await until(() => hud.HomeInfoEditIsOpen, 60 * 6);
+        await frames(90);
+        check("home edit: the edit dialog opened from OnNoticeModify", hud.HomeInfoEditIsOpen);
+        return hud.HomeInfoEditIsOpen;
+    }
+}
