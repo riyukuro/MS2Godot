@@ -366,15 +366,42 @@ public static class HitReaction
     /// <param name="hitRotZ">The record's m_ptHit z (mode 1: the packet's direction short).</param>
     public static Change OnSkillHit(IHitBody body, SkillAttackDamage attack, long totalDamage, uint armor, bool invincible,
         bool ground, int resistLevel, Vector3 recordPos, Vector3 recordDir, float hitRotZ,
-        (Vector3 Pos, Vector3 Forward)? attacker, StateHitData data)
+        (Vector3 Pos, Vector3 Forward)? attacker, StateHitData data) =>
+        OnRecord(body, attack, totalDamage, armor, invincible, ground, resistLevel, recordPos, recordDir, hitRotZ, attacker,
+            false, data);
+
+    /// <summary>
+    /// PC::vfunc_35 (@0x141652e20, pc.cpp:1010) for one region (OnSkillDamage mode 5, OnRegionSkillDamage) or splash (mode 6,
+    /// OnSplashDamage) record on the own PC. It runs vfunc_33's steps: the push first (PC::vfunc_107 with a scale of 1,
+    /// :1013), then the reaction with the super armor's nPush 0 test (:1019), the StateGrabTarget (0x2b) push (:1022-1028),
+    /// the StateHit priority, grab and held gates (:1031-1044) and StateHit (0xd) with the same StateHitData (:1045-1063).
+    /// Two things differ from a skill hit. A record with neither damage nor push does not send state 0x2f to StateIdle
+    /// (:1065-1069 tests only bPush). The record's m_ptHit is the CDamageRecord ctor's zero, because
+    /// CSplashDamageRecord::Init (skillrecord.cpp:677) sets only m_ptPos and m_ptDir, so a push of kind 6 runs along the
+    /// zero rotation. The auto-find cancel of vfunc_33 (pc.cpp:895-896) is not in vfunc_35.
+    /// STILL-OPEN, as in <see cref="OnSkillHit"/>: the grab and being held pass false.
+    /// </summary>
+    /// <param name="recordPos">m_ptPos: the target's short position from the packet (Init's ptPos).</param>
+    /// <param name="recordDir">m_ptDir: the target's float direction from the packet (Init's ptDir).</param>
+    /// <param name="attacker">The record's owner (m_nOwnerId, FUN_141bd1200), used for push kinds 5 and 2. Mode 5 gives the
+    /// packet's owner; mode 6 gives 0, so it has no attacker.</param>
+    public static Change OnSplashHit(IHitBody body, SkillAttackDamage attack, long totalDamage, uint armor, bool invincible,
+        bool ground, int resistLevel, Vector3 recordPos, Vector3 recordDir, (Vector3 Pos, Vector3 Forward)? attacker,
+        StateHitData data) =>
+        OnRecord(body, attack, totalDamage, armor, invincible, ground, resistLevel, recordPos, recordDir, 0f, attacker, true,
+            data);
+
+    static Change OnRecord(IHitBody body, SkillAttackDamage attack, long totalDamage, uint armor, bool invincible,
+        bool ground, int resistLevel, Vector3 recordPos, Vector3 recordDir, float hitRotZ,
+        (Vector3 Pos, Vector3 Forward)? attacker, bool splash, StateHitData data)
     {
-        if (attack == null) return Change.None;   // CDamageRecord::Init failed: no record reaches the PC
+        if (attack == null) return Change.None;   // the record's Init failed: no record reaches the PC
         int kind = PushGate(attack, totalDamage, body.ClientStateId, false,
             SuperArmorHolds(attack, armor, ground, true, invincible), body.Push, ground);
         if (kind != 0)
             body.Push.Start(attack, kind, body.FieldPosition, recordPos, ref recordDir, hitRotZ, attacker, resistLevel);
         return Decide(attack, totalDamage, body.ClientStateId, body.StateTakesHits, body.HitHasDuration, body.HitPushPriority,
-            SuperArmorHolds(attack, armor, ground, false, invincible), false, false, ground, resistLevel, false, data);
+            SuperArmorHolds(attack, armor, ground, false, invincible), false, false, ground, resistLevel, splash, data);
     }
 
     /// <summary>

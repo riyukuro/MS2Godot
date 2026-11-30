@@ -4,7 +4,7 @@ using Ms2.Ui.Skills;
 
 namespace Ms2Godot.Net;
 
-// The own PC's reaction to the hits that land on it (PC::vfunc_33, pc.cpp:885): its push and its StateHit.
+// The own PC's reaction to the hits that land on it (PC::vfunc_33, pc.cpp:885; vfunc_35, :1010): its push and its StateHit.
 public partial class LiveSession : IOwnHitField
 {
     /// <summary>The own special ability 0x27 total (CEquipment::GetAbilityTotal, the push resistance level); set by the HUD
@@ -34,11 +34,13 @@ public partial class LiveSession : IOwnHitField
 
     /// <summary>
     /// OnSkillDamage's records on the own PC (<see cref="OwnHitRecords"/>): each record goes to the magic service and on to
-    /// the PC's hit reaction. A mode 1 record that reaches the PC ends the auto-find first (PC::vfunc_33, pc.cpp:895-896).
+    /// the PC's hit reaction: PC::vfunc_33 for a skill hit (mode 1), vfunc_35 for a region (mode 5) or splash (mode 6) hit.
+    /// A mode 1 record that reaches the PC ends the auto-find first (PC::vfunc_33, pc.cpp:895-896); vfunc_35 does not.
     /// The ground of GetPush is a map type of 9 or 3; the buffs' super armor counts as on map type 9 for type 9.
     /// STILL-OPEN: the magic service's delivery time (FUN_14146b440) is taken as at once; an npc caster with property tag
     /// 0x11 moves the record's position to the aimed one (needs FUN_14145e1a0); the cast's own super armor
-    /// (CSkillRecord::GetSuperArmor) is 0 here; modes 5 and 6 (vfunc_35) and mode 3 (vfunc_34) do not react yet.
+    /// (CSkillRecord::GetSuperArmor) is 0 here; the buffs' invoke effects of a splash hit (event 1, pc.cpp:1016) are not
+    /// played; mode 3 (vfunc_34) does not react yet.
     /// </summary>
     void ReactToHits(SkillDamage d)
     {
@@ -55,6 +57,8 @@ public partial class LiveSession : IOwnHitField
             ownHitData.Clear();
             var change = OwnHitRecords.React(record, total, player, this, armor, Invincible.Active, ground, OwnPushResistLevel(),
                 ownHitData);
+            if (LiveCheck && d.Mode != 1)
+                Godot.GD.Print($"live: mode {d.Mode} hit on the own player: {change}, push {player.Push.Running}, up {ownHitData.UpDistance}");
             if (change == HitReaction.Change.Hit) player.EnterHit(ownHitData, ownHitData.Duration > 0f);   // vfunc_59(0xd, data, 0, duration > 0), pc.cpp:943
             else if (change == HitReaction.Change.Idle) player.ReactIdle();
             else if (total < 0)
@@ -74,6 +78,9 @@ public partial class LiveSession : IOwnHitField
 
     SkillAttackDamage IOwnHitField.AttackDamage(int skillId, short level, int motion, int attack) =>
         remote?.AttackDamage(skillId, level, motion, attack);
+
+    (int Skill, short Level)? IOwnHitField.RegionSkill(int regionId) =>
+        regionSkills.TryGetValue(regionId, out var s) ? s : null;
 
     bool IOwnHitField.ArrowRecord(int skillId, short level, int motion, int attack) =>
         remote?.AttackData(skillId, level, motion, attack)?.ArrowRecord ?? false;

@@ -12,6 +12,8 @@ public interface IOwnHitField
     bool ArrowRecord(int skillId, short level, int motion, int attack);
     /// <summary>The owner's position and forward (FUN_141bd1200), when it is in the field.</summary>
     (Vector3 Pos, Vector3 Forward)? Owner(int objectId);
+    /// <summary>The region skill object's skill and level (GetRegionSkillObject), when the field holds it.</summary>
+    (int Skill, short Level)? RegionSkill(int regionId);
 }
 
 /// <summary>The damage record the client builds for one target of an OnSkillDamage packet that lands on the own PC.</summary>
@@ -20,12 +22,17 @@ public interface IOwnHitField
 /// <param name="Dir">m_ptDir.</param>
 /// <param name="HitRotZ">m_ptHit z.</param>
 /// <param name="OwnerId">m_nOwnerId.</param>
-public readonly record struct OwnHitRecord(SkillAttackDamage Attack, Vector3 Pos, Vector3 Dir, float HitRotZ, int OwnerId);
+/// <param name="Splash">A CSplashDamageRecord (modes 5 and 6), which the PC takes in vfunc_35, not vfunc_33.</param>
+public readonly record struct OwnHitRecord(SkillAttackDamage Attack, Vector3 Pos, Vector3 Dir, float HitRotZ, int OwnerId,
+    bool Splash = false);
 
 /// <summary>
 /// The own PC's hit records of an OnSkillDamage packet (CSceneStateGame::OnSkillDamage @0x14171c0b0) and the reaction each
 /// gives. Mode 1 (FUN_14171cdf0, scenestategame.cpp:5607) builds a CDamageRecord for PC::vfunc_33
-/// (<see cref="HitReaction.OnSkillHit"/>).
+/// (<see cref="HitReaction.OnSkillHit"/>). Mode 5 (OnRegionSkillDamage @0x14171dc40) and mode 6 (OnSplashDamage
+/// @0x14171e440, :5730) build a CSplashDamageRecord for PC::vfunc_35 (<see cref="HitReaction.OnSplashHit"/>).
+/// STILL-OPEN: mode 3 (the dot record, PC::vfunc_34) takes no push and its hitImmuneBreak comes from the caster's buff,
+/// which is not read (<see cref="HitReaction.DotEntersHit"/>); it makes no record here.
 /// </summary>
 public static class OwnHitRecords
 {
@@ -42,21 +49,51 @@ public static class OwnHitRecords
     /// PC. Mode 1: the packet's skill, level, motion and attack, its position, its direction only for an arrow record
     /// (FUN_14175acc0, SkillAttackData.ArrowRecord; otherwise FUN_14145e1a0 aims a local copy and the record's stays zero),
     /// its direction short as the hit facing (Init's ptHit, :5624) and its owner.
+    /// Mode 5: none when the field has no region skill object of the packet's id (GetRegionSkillObject null: the handler
+    /// returns); else the region's skill and level, motion 0 and the packet's attack, with the packet's owner.
+    /// Mode 6: the packet's skill and level, motion 0 and attack 0, with owner 0 (Init's second argument).
+    /// For both, the target's short vector is m_ptPos and its float vector m_ptDir; CSplashDamageRecord::Init
+    /// (skillrecord.cpp:677) does not set m_ptHit, so the hit facing is the CDamageRecord ctor's zero.
     /// </summary>
     public static bool TryRecord(SkillDamage d, HitTarget t, IOwnHitField field, out OwnHitRecord record)
     {
         record = default;
-        if (d.Mode != 1) return false;
-        var attack = field.AttackDamage(d.SkillId, d.Level, d.Motion, d.AttackPoint);
-        if (attack == null) return false;   // CDamageRecord::Init failed
-        var dir = field.ArrowRecord(d.SkillId, d.Level, d.Motion, d.AttackPoint) ? d.DirectionShort.ToVector3() : Vector3.Zero;
-        record = new OwnHitRecord(attack, d.Position.ToVector3(), dir, d.DirectionShort.Z, d.OwnerId);
-        return true;
+        switch (d.Mode)
+        {
+            case 1:
+            {
+                var attack = field.AttackDamage(d.SkillId, d.Level, d.Motion, d.AttackPoint);
+                if (attack == null) return false;   // CDamageRecord::Init failed
+                var dir = field.ArrowRecord(d.SkillId, d.Level, d.Motion, d.AttackPoint) ? d.DirectionShort.ToVector3() : Vector3.Zero;
+                record = new OwnHitRecord(attack, d.Position.ToVector3(), dir, d.DirectionShort.Z, d.OwnerId);
+                return true;
+            }
+            case 5:
+            {
+                if (field.RegionSkill(d.RegionId) is not { } region) return false;
+                var attack = field.AttackDamage(region.Skill, region.Level, 0, d.AttackPoint);
+                if (attack == null) return false;   // CSplashDamageRecord::Init failed
+                record = new OwnHitRecord(attack, t.Origin.ToVector3(), t.Direction, 0f, d.OwnerId, true);
+                return true;
+            }
+            case 6:
+            {
+                var attack = field.AttackDamage(d.SkillId, d.Level, 0, 0);
+                if (attack == null) return false;   // CSplashDamageRecord::Init failed: the handler returns
+                record = new OwnHitRecord(attack, t.Origin.ToVector3(), t.Direction, 0f, 0, true);
+                return true;
+            }
+        }
+        return false;
     }
 
-    /// <summary>The reaction of the own PC (<paramref name="body"/>) to <paramref name="record"/>: PC::vfunc_33.</summary>
+    /// <summary>The reaction of the own PC (<paramref name="body"/>) to <paramref name="record"/>: PC::vfunc_35 for a
+    /// splash record, else PC::vfunc_33.</summary>
     public static HitReaction.Change React(in OwnHitRecord record, long total, IHitBody body, IOwnHitField field, uint armor,
         bool invincible, bool ground, int resistLevel, StateHitData data) =>
-        HitReaction.OnSkillHit(body, record.Attack, total, armor, invincible, ground, resistLevel, record.Pos, record.Dir,
-            record.HitRotZ, field.Owner(record.OwnerId), data);
+        record.Splash
+            ? HitReaction.OnSplashHit(body, record.Attack, total, armor, invincible, ground, resistLevel, record.Pos,
+                record.Dir, field.Owner(record.OwnerId), data)
+            : HitReaction.OnSkillHit(body, record.Attack, total, armor, invincible, ground, resistLevel, record.Pos,
+                record.Dir, record.HitRotZ, field.Owner(record.OwnerId), data);
 }
