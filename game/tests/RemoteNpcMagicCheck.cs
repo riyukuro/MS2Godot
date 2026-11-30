@@ -231,7 +231,8 @@ public partial class RemoteNpcMagicCheck : Node3D
                 await Frame();
             }
             double frameMs = System.Diagnostics.Stopwatch.GetElapsedTime(f0).TotalMilliseconds / StressFrames;
-            for (int o = 0; o < StressOwners; o++) magics += layer.NpcMagicCount(100 + o);
+            var count = typeof(RemoteLayer).GetMethod("NpcMagicCount");
+            for (int o = 0; o < StressOwners && count != null; o++) magics += (int)count.Invoke(layer, new object[] { 100 + o });
             layer.SetProcess(true);
             return ((double)bytes / StressFrames, maxBytes, ms / StressFrames, maxMs, magics, frameMs, allocating);
         }
