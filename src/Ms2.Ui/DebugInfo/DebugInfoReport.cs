@@ -196,7 +196,9 @@ public static class DebugInfoText
 
     /// <summary>
     /// One pattern for all the server addresses: a host name or address as a whole word (case ignored), in brackets for an
-    /// IPv6 one, and the ":port" after it. An entry may carry its own port ("host:9000", "[::1]:9000"); only its host part counts.
+    /// IPv6 one, and the ":port" after it. An entry may carry its own port ("host:9000", "[::1]:9000") or be a web address
+    /// ("http://host:8080"); only its host part counts. An IPv4 address also matches in its IPv6 form ("[::ffff:a.b.c.d]:port").
+    /// A one-word name ("srv", "localhost") matches only with a port after it, so it does not take ordinary words of the log.
     /// Null when there is none.
     /// </summary>
     static System.Text.RegularExpressions.Regex ServerPattern(IEnumerable<string> servers)
@@ -206,6 +208,8 @@ public static class DebugInfoText
         {
             string h = raw?.Trim();
             if (string.IsNullOrEmpty(h)) continue;
+            // the web host comes as an address ("http://host:port"): its host, in brackets for IPv6
+            if (h.Contains("://", StringComparison.Ordinal) && Uri.TryCreate(h, UriKind.Absolute, out var uri) && uri.Host.Length > 0) h = uri.Host;
             if (h[0] == '[') { int close = h.IndexOf(']'); if (close > 0) h = h[1..close]; }
             else if (h.Count(c => c == ':') == 1) h = h[..h.IndexOf(':')];   // "host:port"; a bare IPv6 address has several colons
             if (h.Length > 0) hosts.Add(h);
@@ -213,11 +217,18 @@ public static class DebugInfoText
         if (hosts.Count == 0) return null;
         // longest first, so "play.example.org" wins over "play.example"
         var alt = string.Join("|", hosts.OrderByDescending(h => h.Length).Select(h =>
-            h.Contains(':') ? @"\[" + System.Text.RegularExpressions.Regex.Escape(h) + @"\](?::\d{1,5})?|" + System.Text.RegularExpressions.Regex.Escape(h)
-                            : System.Text.RegularExpressions.Regex.Escape(h) + @"(?::\d{1,5})?"));
+        {
+            string e = System.Text.RegularExpressions.Regex.Escape(h);
+            if (h.Contains(':')) return @"\[" + e + @"\](?::\d{1,5})?|" + e;
+            if (!h.Contains('.')) return e + @":\d{1,5}";
+            if (Ipv4.IsMatch(h)) return @"(?:::ffff:)?" + e + @"(?::\d{1,5})?";
+            return e + @"(?::\d{1,5})?";
+        }));
         return new System.Text.RegularExpressions.Regex(@"(?<![\w.\-])(?:" + alt + @")(?![\w\-]|\.\w)",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     }
+
+    static readonly System.Text.RegularExpressions.Regex Ipv4 = new(@"^\d{1,3}(?:\.\d{1,3}){3}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>What replaces a public IP address in the report.</summary>
     public const string PublicAddress = "<public address>";

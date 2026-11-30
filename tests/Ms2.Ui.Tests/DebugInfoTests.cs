@@ -149,6 +149,50 @@ public class DebugInfoTests
             Is.EqualTo(new[] { "login at play.example.org:9000" }));
     }
 
+    // the web host comes as a web address, with or without a port: its host goes, the scheme stays an ordinary word
+    [Test]
+    public void AWebHostAddressHidesItsHost()
+    {
+        var lines = DebugInfoText.FilterLog(new[]
+        {
+            "live: web host http://play.example.org, uploads on",
+            "live: web host http://198.51.100.9:8080, uploads on",
+            "game at 198.51.100.9:9100, see the http notes",
+            "live: web host http://[2001:db8::5]:8080 and [2001:db8::5]:9100",
+        }, servers: new[] { "http://play.example.org", "http://198.51.100.9:8080", "http://[2001:db8::5]:8080" });
+        Assert.That(lines, Is.EqualTo(new[]
+        {
+            "live: web host http://<server>, uploads on",
+            "live: web host http://<server>, uploads on",
+            "game at <server>, see the http notes",
+            "live: web host http://<server> and <server>",
+        }));
+    }
+
+    // a one-word server name ("server", "maple" in a hosts file) would take ordinary words: it goes only with its port
+    [Test]
+    public void AOneWordServerNameGoesOnlyWithItsPort()
+    {
+        var lines = DebugInfoText.FilterLog(new[]
+        {
+            "live: the picked server has no address",
+            "live: login connect timed out (maple:9000)",
+        }, servers: new[] { "server", "maple:9000" });
+        Assert.That(lines, Is.EqualTo(new[]
+        {
+            "live: the picked server has no address",
+            "live: login connect timed out (<server>)",
+        }));
+    }
+
+    // a socket error can name the endpoint in its IPv6 form
+    [Test]
+    public void AnIpv4ServerInItsIpv6FormGoesWhole()
+    {
+        Assert.That(DebugInfoText.FilterLog(new[] { "Connection refused [::ffff:10.1.2.3]:9100" }, servers: new[] { "10.1.2.3" }),
+            Is.EqualTo(new[] { "Connection refused [<server>]:9100" }));
+    }
+
     [Test]
     public void OutsideAFieldTheFieldLinesSayNotInAField()
     {
