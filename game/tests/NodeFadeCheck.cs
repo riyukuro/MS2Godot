@@ -17,7 +17,8 @@ namespace Ms2Godot.Tests;
 ///   the blended mesh's own material copied) puts them in the INSTANCE_PARAMS form; the alpha-controller mesh is built in it;
 /// - the instance forms of the built meshes' forms are warmed (ModelBuilder.WarmInstanceForms, as the load does): no fade,
 ///   chaos change or portrait copy gives an instance form its first material; a blended mesh is put in the instance form once
-///   when its fade starts, not every fade frame; a portrait copy leaves the shadow-only twins in their form;
+///   when its fade starts, not every fade frame; a portrait copy leaves the shadow-only twins in their form; the face layer
+///   follows its layer into the instance form;
 /// - a mesh flagged 0x400 (IS_PARTICLE_SYSTEM) is not marked; a mesh without its own material takes the root's added one
 ///   (-1 times the factor, clamped to 0);
 /// - a hidden mesh is skipped unless forced, a shown mesh under a hidden node is not; 1 forced restores every mesh, hidden ones
@@ -66,6 +67,34 @@ public partial class NodeFadeCheck : Node
         Check(ModelBuilder.ColdInstanceForms == cold, $"the portrait copy compiled {ModelBuilder.ColdInstanceForms - cold} instance form(s) at its open");
         RemoveChild(copy);
         copy.Free();
+    }
+
+    /// <summary>
+    /// The face layer (Look.FaceTexture) on a mesh a chaos layer puts in the instance form while an emotion frame shows
+    /// (ModelBuilder.UseInstanceParams replaces the layer with a copy in that form): the next frame and the stop still put the
+    /// face's own material back, in the instance form (the chaos values stay declared); a stop right after the change too.
+    /// </summary>
+    void FaceLayer(ModelBuilder mb)
+    {
+        foreach (bool showAgain in new[] { true, false })
+        {
+            var md = new ModelData { RootLocal = Xform.Identity };
+            md.Meshes.Add(Quad("face"));
+            var pc = mb.Build(md, "face_pc");
+            AddChild(pc);
+            var face = pc.GetNode<MeshInstance3D>("Model/" + ModelBuilder.SkeletonName + "/face");
+            // the face's own material told from an emotion frame's copy: Show with no texture entry sets has_tex false
+            ((ShaderMaterial)face.Mesh.SurfaceGetMaterial(0)).SetShaderParameter(ShaderParam.HasTex, true);
+            var ft = new Look.FaceTexture(pc, mb);
+            Check(ft.Show("face", "", ""), "the face layer found no face mesh");
+            ModelBuilder.UseInstanceParams(face);
+            if (showAgain) ft.Show("face", "", "");
+            ft.Stop();
+            Check(face.GetActiveMaterial(0) is ShaderMaterial fm && fm.GetShaderParameter(ShaderParam.HasTex).AsBool() && ModelBuilder.HasInstanceParams(fm.Shader),
+                $"the face layer's stop{(showAgain ? " after another frame" : "")} did not put the face's own material back in the instance form (an emotion frame, or the form without the chaos values)");
+            RemoveChild(pc);
+            pc.Free();
+        }
     }
 
     public override void _Ready()
@@ -156,6 +185,7 @@ public partial class NodeFadeCheck : Node
         NodeFade.Set(root, 1f, true);
         Check(ModelBuilder.ColdInstanceForms == cold, $"{ModelBuilder.ColdInstanceForms - cold} instance form(s) got their first material (a compile) at a fade or chaos use, not with the load");
         PortraitCopy(mb);
+        FaceLayer(mb);
 
         // the own player's blink: the first frame is 0.9 (not dimmed), the end restores
         var ls = new LiveSession();

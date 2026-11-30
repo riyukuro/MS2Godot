@@ -85,6 +85,7 @@ public sealed class FaceTexture : IFaceTexture
     {
         var mi = Find(name);
         if (mi == null) return false;
+        if (mi == layerOn) FollowInstanceForm();
         // the layer's material is made once per mesh and kept while the mesh's own material stays as it was
         var cur = mi.GetSurfaceOverrideMaterial(0);
         if (layerOn != mi || layer == null || (cur != layer && cur != before))
@@ -111,8 +112,25 @@ public sealed class FaceTexture : IFaceTexture
 
     public void Stop()
     {
+        FollowInstanceForm();
         if (layerOn != null && GodotObject.IsInstanceValid(layerOn) && layerOn.GetSurfaceOverrideMaterial(0) == layer)
             layerOn.SetSurfaceOverrideMaterial(0, before);
+    }
+
+    /// <summary>
+    /// The layer put in the INSTANCE_PARAMS form while it shows (ModelBuilder.UseInstanceParams: a chaos layer going on, or a
+    /// fade of a blended face mesh, replaces the surface override with a copy in that form) is still the layer, not a new
+    /// material to put back; and what Stop puts back takes that form too, so the instance values set on the mesh (chaos_on,
+    /// node_alpha) stay declared after it. Without this the next Show kept that copy, an emotion frame, as the material to
+    /// put back, and a Stop before it left the frame on.
+    /// </summary>
+    void FollowInstanceForm()
+    {
+        if (layer == null || layerOn == null || !GodotObject.IsInstanceValid(layerOn)) return;
+        if (layerOn.GetSurfaceOverrideMaterial(0) is not ShaderMaterial cur || cur == layer || cur == before) return;
+        if (!ModelBuilder.HasInstanceParams(cur.Shader) || ModelBuilder.HasInstanceParams(layer.Shader)) return;
+        layer = cur;
+        if ((before ?? layerOn.Mesh?.SurfaceGetMaterial(0)) is ShaderMaterial b && ModelBuilder.InstanceCopy(b) is { } bc) before = bc;
     }
 
     /// <summary>The own pc's face emotion on a look PlayerLook built: the group of its face item (the item table's
