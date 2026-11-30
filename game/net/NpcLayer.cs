@@ -1232,7 +1232,9 @@ public sealed class NpcLayer
     /// again from its start at the block speed (:1022), after the plain play of the block's sequence (:955).
     /// STILL-OPEN: the hit state is left here only by a block that enters another state; the client's StateHitNPC ends by itself
     /// at the later of its sequence's end and the block's pause plus push time, so the height is kept for longer here.
-    /// STILL-OPEN: the additional-list flag (AdditionalCliList::FUN_1409709b0, :953) that also stops the sequence is not followed.
+    /// STILL-OPEN: the additional-list flag (AdditionalCliList::FUN_1409709b0, :953) that also stops the sequence is not followed:
+    /// the npc list keeps its stun (RemoteLayer.TickBuffEffects), but the npc's own StateStun entry with its stun sequence
+    /// (additionalcli_2.cpp:831, StateStun::vfunc_4) is not ported, and without it the test would only freeze the last sequence.
     /// </summary>
     public void Move(Ms2.Net.Replay.NpcMovedEvent e)
     {
@@ -1461,8 +1463,9 @@ public sealed class NpcLayer
     /// The talk branch (:986-1006, <see cref="Ms2.Net.Replay.NpcTalkFacing.OnBlock"/>) keeps the state or looks at the own PC
     /// (the step is returned; <see cref="Move"/> turns the npc after the block's yaw); entering the talk state sets its phase
     /// from <see cref="Talking"/> (StateTalkNpc::vfunc_4).
-    /// STILL-OPEN: the additional-list flag (AdditionalCliList::FUN_1409709b0, :1025) and the current state's refusal of the same
-    /// state again (State::vfunc_25, statemanager.cpp:297) are not followed; the state is taken as entered.
+    /// STILL-OPEN: the additional-list flag (AdditionalCliList::FUN_1409709b0, :1025; not followed for the reason at
+    /// <see cref="Move"/>) and the current state's refusal of the same state again (State::vfunc_25, statemanager.cpp:297)
+    /// are not followed; the state is taken as entered.
     /// Entering the talk state plays its sequence in <see cref="Move"/> after the block's own (<see cref="EnterTalk"/>).
     /// </summary>
     Ms2.Net.Replay.NpcTalkFacing.Step SyncState(Inst i, byte state, ushort serial)
@@ -1488,6 +1491,12 @@ public sealed class NpcLayer
 
     /// <summary>The npc's state (GetCurStateId), 0 when there is no npc of the id.</summary>
     public byte StateOf(int id) => inst.TryGetValue(id, out var i) ? i.State : (byte)0;
+
+    /// <summary>AdditionalCliList::FUN_1409713b0's owner checks (additionalcli_2.cpp:788-794) for an npc: its current health
+    /// (FUN_141670a00(4)) and its state's vfunc_17 (<see cref="Ms2.Ui.OwnStun.BuffMayEnter"/>; the riding holder test is a
+    /// PC's only, :795-797). False for no npc of the id.</summary>
+    public bool BuffStunMayEnter(int id) =>
+        inst.TryGetValue(id, out var i) && Ms2.Ui.OwnStun.BuffMayEnter(i.HpCur, i.State, false);
 
     /// <summary>
     /// StateSkill::PlayCastStartEffect (@0x1417ea750, stateskill.cpp:1820-1829) on an npc: a motion with a sequence goes to

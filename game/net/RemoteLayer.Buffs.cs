@@ -109,13 +109,48 @@ public partial class RemoteLayer
 
     static uint BuffTick() => unchecked((uint)(LiveSession.Instance?.ServerTick ?? 0));
 
-    /// <summary>AdditionalCliList::UpdateEffects for the other players' and the npcs' lists, once per frame (the own one runs in
-    /// the HUD with its list).</summary>
+    /// <summary>
+    /// AdditionalCliList::Update (@0x140970420, additionalcli_2.cpp:448-452) for the other players' and the npcs' lists, once
+    /// per frame after their state frames (PCBase::vfunc_53, pcbase.cpp:3727-3743; the own one runs in the HUD and
+    /// LiveSession with its list): UpdateEffects, then the stun steps (<see cref="AdditionalBuffList.UpdateStun"/>): a changed
+    /// list sums again, and FUN_1409713b0 keeps the stun of a living owner whose state is not StateGrabTarget (and, for a
+    /// PC, that no riding PC with event buff 2 holds, <see cref="Ms2.Ui.OwnStun.BuffMayEnter"/>). The kept stun is what
+    /// their skill state's exit and their magics read (IsStunned: <see cref="RemotePcStates.Stunned"/>,
+    /// <see cref="EndNpcSkill"/>, <see cref="TickRemoteMagics"/>).
+    /// STILL-OPEN: FUN_1409713b0's own entry of StateStun (vfunc_59(0x12, StateStunData, sub), :831) on another player or an
+    /// npc and that state's sequences are not ported, so the npc sync block's two stun tests (CNpc @0x1410918e0,
+    /// unit_14108e1e0_npcactorandvibrate.cpp:953 and :1025) are not followed either (<see cref="NpcLayer.Move"/>); the own pc
+    /// as another player's holder is not looked up (<see cref="HolderOf"/> finds other players only).
+    /// </summary>
     void TickBuffEffects()
     {
-        foreach (var a in users.Values) a.Buffs?.UpdateEffects();
+        foreach (var a in users.Values)
+        {
+            if (a.Buffs == null) continue;
+            a.Buffs.UpdateEffects();
+            a.Buffs.UpdateStun(RemoteStunMayEnter(a), true);
+        }
         if (npcBuffs.Count == 0) return;
-        foreach (var l in npcBuffs.Values) l.UpdateEffects();
+        foreach (var (id, l) in npcBuffs)
+        {
+            l.UpdateEffects();
+            l.UpdateStun(npcs.BuffStunMayEnter(id), false);
+        }
+    }
+
+    /// <summary>FUN_1409713b0's owner checks (additionalcli_2.cpp:788-797) for another player: current health, the state's
+    /// vfunc_17 and PC::FUN_141660120's hold by a riding PC with event buff 2 (<see cref="HolderOf"/>).</summary>
+    bool RemoteStunMayEnter(Remote a)
+    {
+        var st = a.Pc?.States;
+        if (st == null) return false;
+        bool held = false;
+        if (st.Cur == Ms2.Ui.OwnStun.StateHold)
+        {
+            var h = HolderOf(st.HoldTargetId, 2);
+            held = Ms2.Ui.OwnStun.HeldByRidingPc(st.Cur, h.IsPc, h.Rides, h.EventBuff);
+        }
+        return Ms2.Ui.OwnStun.BuffMayEnter(a.HpCur, st.Cur, held);
     }
 
     /// <summary>

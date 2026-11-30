@@ -291,7 +291,8 @@ public sealed partial class RemoteLayer
         {
             if (remoteMagics.Count(id) == 0) continue;
             var st = r.Pc.States;
-            var owner = new MagicOwner(r.Pc.Position, r.Pc.RotationZ, false, st.Dead, false, Sight: sight);
+            // CMagic's owner tests (magicdata.cpp:1228-1231): IsDead and the owner's buffs' IsStunned (TickBuffEffects' latch)
+            var owner = new MagicOwner(r.Pc.Position, r.Pc.RotationZ, false, st.Dead, r.Buffs?.IsStunned ?? false, Sight: sight);
             magicEndEffects.Clear();
             remoteMagics.Tick(id, st.Cur == Ms2.Net.Replay.RemotePcStates.StateSkill, (int)now, owner, OwnerObjects(id), magicRand,
                 remoteMagicRayCast, magicEndEffects);

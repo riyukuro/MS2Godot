@@ -439,6 +439,22 @@ public sealed class AdditionalBuffList
     public void LatchStun(int value) => stun = value;
 
     /// <summary>
+    /// AdditionalCliList::Update's stun steps (@0x140970420, additionalcli_2.cpp:450-452) for any owner, after its
+    /// UpdateEffects: a changed list sums again (<see cref="SumIfDirty"/>), then FUN_1409713b0 (:786-833): when the owner's
+    /// checks pass (<paramref name="mayEnter"/>, <see cref="Ms2.Ui.OwnStun.BuffMayEnter"/>) the first stun effect's stun is
+    /// kept as the list's (:829) and returned for the owner's StateStun entry (:831); null when none entered.
+    /// PCBase::vfunc_53 (pcbase.cpp:3727-3743) runs it each frame for every pc and npc after the state frame (m_unk_748's
+    /// Update, the only call of @0x140970420, at 0x1416795ba).
+    /// </summary>
+    public (int Stun, int Sub, string Animation)? UpdateStun(bool mayEnter, bool ownerIsPc)
+    {
+        SumIfDirty();
+        if (!mayEnter || StunEntry(ownerIsPc) is not { } s) return null;
+        stun = s.Stun;
+        return s;
+    }
+
+    /// <summary>
     /// IsHidden @0x140970990 (additionalcli_2.cpp:537), m_motion.m_nHide as FUN_140972a00 (:1072) sums it: set when an enabled,
     /// unsuspended effect's level has a nonzero &lt;Motion hide&gt;.
     /// </summary>
