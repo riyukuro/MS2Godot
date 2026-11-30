@@ -11,7 +11,7 @@ namespace Ms2.Ui;
 /// The press is gated by the scene (LobbyFieldScene.TurnPressBlocked, FUN_1418de260 @0x1418de260: the UI movie's cursor-over-UI
 /// sample or a shown message box) and a double-click press starts no drag; this type only holds the angle.
 /// STILL-OPEN: the client's m_bEnable is not modelled (the preview turns whenever it shows), nor the early return of a release
-/// over the UI (vfunc_35 keeps the drag then).
+/// over the UI (vfunc_35 keeps the drag then), nor a left press over the UI ending a held drag (vfunc_33).
 /// </summary>
 public sealed class PreviewTurn
 {

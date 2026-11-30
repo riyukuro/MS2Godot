@@ -87,7 +87,9 @@ public partial class LobbyTurnCheck : Node
         p.Blocked = false;
         MoveTo(700);
         Expect(0, "motion after a blocked press");
-        // a drag held when the flag comes up goes on, and its release ends it
+        // a drag held when the flag comes up goes on, and its release ends it (a new preview: this check starts at 0 whatever
+        // the checks above left)
+        p.Show();
         Press(MouseButton.Right, true, 500);
         p.Blocked = true;
         MoveTo(600);

@@ -111,8 +111,9 @@ public partial class LobbyFieldScene : Field
 
     /// <summary>
     /// UICameraEditDialog::FUN_1418de260 (@0x1418de260) for the lobby's dialog: CUIService::FUN_141adbd10 is the UI movie's
-    /// sampled cursor-over-UI flag (<see cref="As3View.AnyMouseOverUi"/>) or the UI block flag (m_n124), which a shown
-    /// message box stands for here (the create scene's _Input holds its keys the same way).
+    /// sampled cursor-over-UI flag (<see cref="As3View.AnyMouseOverUi"/>) or the UI block flag (m_n124). INFERRED: a shown
+    /// message box stands for the block here (m_n124 is set only through CUIService::FUN_141adbdc0, whose callers are not
+    /// traced; the create scene's _Input holds its keys while a box is shown the same way).
     /// </summary>
     protected virtual bool TurnPressBlocked() => MessageBoxLayer.Instance?.Shown == true || As3View.AnyMouseOverUi(GetViewport());
 
