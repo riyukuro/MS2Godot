@@ -37,6 +37,7 @@ public class CutSceneCinematicPaneTests
         public readonly List<string> Events = new();
         public readonly HashSet<int> Ready = new();
         public readonly List<(string Key, Action<int> Answer)> Boxes = new();
+        public int Voices;
 
         public Rig()
         {
@@ -46,8 +47,8 @@ public class CutSceneCinematicPaneTests
             C.NpcName = id => $"npc{id}";
             C.PlayerName = () => "me";
             C.IllustPath = s => "ill:" + s;
-            C.PlayVoice = t => Events.Add("voice " + t);
-            C.StopVoice = () => Events.Add("voiceStop");
+            C.PlayVoice = t => { Events.Add("voice " + t); return ++Voices; };
+            C.StopVoice = id => Events.Add("voiceStop " + id);
             C.SendTrigger = () => Events.Add("trigger");
             C.ShowSkipBox = (k, a) => { Events.Add("box " + k); Boxes.Add((k, a)); };
             C.BalloonActorReady = Ready.Contains;
@@ -162,6 +163,37 @@ public class CutSceneCinematicPaneTests
         Assert.That(r.Events, Does.Contain("balloon 9 b"), "the delayed line follows");
         r.C.RemoveGameObject(9);
         Assert.That(r.C.BalloonGroups, Is.Empty);
+    }
+
+    [Test]
+    public void ATalkWithAVoiceLastsAsLongAsTheVoiceAndStopsItAtItsEnd()
+    {
+        // FUN_141909880: max(packet duration, GetSoundLength of the key's voice); m_nVoice stops at the line's end (FUN_141908750)
+        var r = new Rig();
+        r.C.SoundLength = k => k == "talk_key" ? 3000 : 0;
+        void Talk(string text, int ms) => r.Send(w => { w.WriteByte(6); w.WriteInt(5); w.WriteString(""); w.WriteUnicodeString(text); w.WriteInt(ms); w.WriteByte(0); });
+        Talk("$talk_key$", 1000);
+        Talk("$silent_key$", 1000);
+        r.C.Update(r.Now);
+        Assert.That(r.Events, Is.EqualTo(new[] { "voice talk_key" }));
+        r.Now += 2999; r.C.Update(r.Now);
+        Assert.That(r.C.CurrentTalk.Script, Is.EqualTo("$talk_key$"), "the line stays for its voice, past the packet's 1 s");
+        r.Now += 1; r.C.Update(r.Now);
+        Assert.That(r.Events, Is.EqualTo(new[] { "voice talk_key", "voiceStop 1" }), "the voice stops at the line's end; a key without a voice plays none");
+        Assert.That(r.C.CurrentTalk.Script, Is.EqualTo("$silent_key$"));
+        r.Now += 1000; r.C.Update(r.Now);
+        Assert.That(r.Events, Has.Count.EqualTo(2), "nothing to stop for a line without a voice");
+    }
+
+    [Test]
+    public void ClearTalksStopsTheTalksVoice()
+    {
+        var r = new Rig();
+        r.C.SoundLength = _ => 5000;
+        r.Send(w => { w.WriteByte(6); w.WriteInt(5); w.WriteString(""); w.WriteUnicodeString("$k$"); w.WriteInt(1000); w.WriteByte(0); });
+        r.C.Update(r.Now);
+        r.Send(w => w.WriteByte(7));
+        Assert.That(r.Events, Is.EqualTo(new[] { "voice k", "voiceStop 1" }));
     }
 
     [Test]

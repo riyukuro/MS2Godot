@@ -128,8 +128,8 @@ public partial class UiAudio : Node
 
     /// <summary>A 2D sound on a UI player. With <paramref name="keep"/> its stream is decoded once per wave and kept, so a
     /// repeated click neither decodes nor makes a stream; without it (a voice line, mostly played once) it is decoded for
-    /// this play only.</summary>
-    internal void PlayClip(SoundClip clip, bool keep)
+    /// this play only. Returns the player it plays on, or null when nothing plays.</summary>
+    internal AudioStreamPlayer PlayClip(SoundClip clip, bool keep)
     {
         AudioStreamWav wav;
         if (keep)
@@ -146,9 +146,9 @@ public partial class UiAudio : Node
             var pcm = SafeDecode.Decode(clip);
             wav = pcm == null ? null : FieldAudio.EventStream(pcm, clip);
         }
-        if (wav == null) return;
+        if (wav == null) return null;
         int slot = Slot();
-        if (slot < 0) return;
+        if (slot < 0) return null;
         var player = players[slot];
         looping[slot] = clip.Loops;   // a looping event plays until the next UI sound takes its player
         player.Stream = wav;
@@ -156,6 +156,7 @@ public partial class UiAudio : Node
         player.Bus = SoundBuses.Of(clip.Category);
         if (Ms2Godot.Net.LiveSession.LiveCheck) FieldAudio.LogGain("ui", clip, clip.Volume, player.Bus);
         player.Play();
+        return player;
     }
 
     /// <summary>The UI player the next sound takes: one holding a looping sound first, then a free one, then the oldest;

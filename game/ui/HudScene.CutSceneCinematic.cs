@@ -9,8 +9,7 @@ namespace Ms2Godot.Ui;
 /// model (<see cref="CutSceneCinematic"/>, the session's) holds the state and timed lists; the movie runs on the generated route
 /// (<see cref="CutSceneCinematicController"/>), made on the first Cinematic packet. The environment is the HUD's: the trigger
 /// strings, the npc names, the voice, the skip box, the sends, and the field's chat balloons for the balloon talks.
-/// STILL-OPEN: the voice length (FindTriggerVoice / GetSoundLength), so a talk lasts its packet duration; the raw BalloonTalk text key
-/// lookup; the key group's effect on the sub scene's input.
+/// STILL-OPEN: the raw BalloonTalk text key lookup; the key group's effect on the sub scene's input.
 /// </summary>
 public partial class HudScene
 {
@@ -69,7 +68,12 @@ public partial class HudScene
             return t.ReservedWords.ReplaceValueWords(t.ReservedWords.ReplaceObjectWords(text), hudModel.HasLocalPlayer ? hudModel.Player.Name : null);
         };
         cine.Clock = () => (long)Time.GetTicksMsec();
-        cine.PlayVoice = tag => Ms2Godot.FieldAudio.Instance?.PlayVoiceTag(tag);
+        // CEffectService::PlayTriggerVoice and FUN_141909880's length: the local player's gender and job group (PC::GetGender,
+        // GetJobGroupId); no local player gives no length (the talk keeps its packet duration) and the client's 0 / 1 for the play
+        cine.PlayVoice = key => Ms2Godot.FieldAudio.Instance?.PlayTriggerVoice(key, VoiceGender() ?? 0, hudModel.HasLocalPlayer ? hudModel.Player.JobGroup : 1) ?? 0;
+        cine.StopVoice = play => Ms2Godot.FieldAudio.Instance?.StopTriggerVoice(play);
+        cine.SoundLength = key => VoiceGender() is { } gender && hudModel.HasLocalPlayer
+            ? Ms2Godot.FieldAudio.Instance?.TriggerVoiceLength(key, gender, hudModel.Player.JobGroup) ?? 0 : 0;
         cine.NpcName = id => t.NpcName(id);
         cine.PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : null;
         cine.SendTrigger = live.SendCinematicSkipTrigger;
@@ -82,6 +86,9 @@ public partial class HudScene
         cine.Layers = MovieLayerHost.Layers;   // the sub scene hides the field's layers
         if (cine.KeyMode) MovieLayerHost.Layers.EnterCutScene();   // the sub scene was entered before the wire
     }
+
+    /// <summary>PC::GetGender of the local player: the session's user block live, the HUD's player offline; null with no local player.</summary>
+    int? VoiceGender() => Ms2Godot.Net.LiveSession.Instance is { } live ? live.Me.User?.Gender : hudModel.HasLocalPlayer ? hudModel.Player.Gender : null;
 
     void CinematicUnwire()
     {

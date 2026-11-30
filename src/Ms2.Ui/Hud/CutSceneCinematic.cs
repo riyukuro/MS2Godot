@@ -46,9 +46,11 @@ public interface ICinematicPane
 /// has passed and hides it at its end. The skip prompt (RequestSkip :450, SkipCinematic) sends the Trigger of
 /// <see cref="CinematicSkipTrigger"/> when the player confirms.
 /// The key group holds the move channel of the key input layers (<see cref="KeyLayer"/>, <see cref="SetCinematicKeyMode"/>).
-/// STILL-OPEN: the sub scene's own key table, the player's stop on entering it (vfunc_22 with the zero vector), the trigger voice lookup (FindTriggerVoice / GetSoundLength: <see cref="SoundLength"/> returns 0 until it is
-/// ported, so a talk is as long as its packet says and keeps no sound), the balloon text-key lookup of a raw BalloonTalk
-/// (GetTextFilter), the player action state reset of SkipCinematic (FUN_1409536d0) and the NotifyCutSceneCinematicSkip notice.
+/// The voices are the host's: <see cref="SoundLength"/> (FindTriggerVoice / GetSoundLength) sets how long a talk lasts and whether
+/// its voice plays, <see cref="PlayVoice"/> plays a talk's or a balloon's and <see cref="StopVoice"/> stops the talk's at its end.
+/// STILL-OPEN: the sub scene's own key table, the player's stop on entering it (vfunc_22 with the zero vector), the balloon text-key
+/// lookup of a raw BalloonTalk (GetTextFilter), the player action state reset of SkipCinematic (FUN_1409536d0) and the
+/// NotifyCutSceneCinematicSkip notice.
 /// </summary>
 public sealed class CutSceneCinematic
 {
@@ -76,12 +78,13 @@ public sealed class CutSceneCinematic
     public Func<string, string> Translate = s => s;
     /// <summary>The pane's clock in ms (GetTickCount64 of its Update).</summary>
     public Func<long> Clock = () => Environment.TickCount64;
-    /// <summary>FindTriggerVoice + GetSoundLength (FUN_141909880): the length in ms of the voice named by the sound key for
-    /// the local player's gender and job group, 0 when there is none.</summary>
+    /// <summary>FindTriggerVoice + GetSoundLength (FUN_141909880, uicutscenecinematic.cpp:622-636): the length in ms of the voice named
+    /// by the sound key for the local player's gender and job group, 0 when there is none (no local player, no voice, no tag).</summary>
     public Func<string, int> SoundLength = _ => 0;
-    /// <summary>The trigger voice of a talk or balloon line.</summary>
-    public Action<string> PlayVoice = _ => { };
-    public Action StopVoice = () => { };
+    /// <summary>CEffectService::PlayTriggerVoice of a talk or balloon line's sound key: the play's id (m_nVoice for a talk), 0 when nothing plays.</summary>
+    public Func<string, int> PlayVoice = _ => 0;
+    /// <summary>CEffectService::FUN_1411a6060 on the talk's voice id: the talk's end and ClearTalks stop it.</summary>
+    public Action<int> StopVoice = _ => { };
     /// <summary>The npc's name (FUN_141908750: npc id to its name).</summary>
     public Func<int, string> NpcName = _ => "";
     /// <summary>The talk's illustration path: the packet's name as a path (the client's wide form of it).</summary>
@@ -113,6 +116,7 @@ public sealed class CutSceneCinematic
     public CinematicPacket.Talk CurrentTalk { get; private set; }
     long talkEnd;
     string currentSound = "";
+    int talkVoice;      // m_nVoice
     bool skipped;
     string skipKey = "", skipLabel = "";
 
@@ -346,7 +350,15 @@ public sealed class CutSceneCinematic
         CurrentTalk = null;
         talkEnd = 0;
         currentSound = "";
-        StopVoice();
+        StopTalkVoice();
+    }
+
+    /// <summary>ClearTalks and the talk's end (uicutscenecinematic.cpp:365-369, :391-395): the talk's voice stops, m_nVoice = 0.</summary>
+    void StopTalkVoice()
+    {
+        if (talkVoice == 0) return;
+        StopVoice(talkVoice);
+        talkVoice = 0;
     }
 
     /// <summary>FUN_141908750 (the talk half of Update): the current line stays until its end, then the next one comes.</summary>
@@ -358,7 +370,7 @@ public sealed class CutSceneCinematic
             Pane?.HideScript();
             CurrentTalk = null;
             currentSound = "";
-            StopVoice();
+            StopTalkVoice();
         }
         if (Talks.Count == 0) return;
         var t = Talks[0];
@@ -375,7 +387,7 @@ public sealed class CutSceneCinematic
             if (PlayerName() is { } me) Pane?.SetScript(me, text, "", 0);
         }
         else Pane?.SetScript(NpcName(t.NpcId), text, IllustPath(t.Illustration), t.Flag);
-        if (currentSound.Length != 0) PlayVoice(currentSound);
+        if (currentSound.Length != 0) talkVoice = PlayVoice(currentSound);
     }
 
     // ---- balloons ---------------------------------------------------------------------------------------------------

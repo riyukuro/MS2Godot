@@ -45,6 +45,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     SystemSoundTable systemSounds;
     HitSoundTable hitSounds;
     EventSoundTable eventSounds;
+    TriggerVoiceTable triggerVoices;
     Ms2.Formats.World.EffectSkipTable effectSkip;
     Ms2.Formats.World.CooltimeTable cooltimes;
     float volumeOtherPc = Ms2.Formats.World.EffectSkipTable.VolumeOtherPcDefine;
@@ -268,6 +269,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             systemSounds = SystemSounds(packs);
             hitSounds = HitSounds(packs);
             eventSounds = EventSounds(packs);
+            triggerVoices = TriggerVoices(packs);
             effectSkip = EffectSkip(packs);
             cooltimes = Cooltimes(packs);
             try { volumeOtherPc = World.FieldContents.Constants(packs).Float("VolumeOtherPc", Ms2.Formats.World.EffectSkipTable.VolumeOtherPcDefine); }
@@ -471,6 +473,19 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         try { t = HitSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/hitsound.xml"))); }
         catch (Exception ex) { GD.PushWarning("audio: hitsound.xml: " + ex.Message); }
         hitSoundTables.AddOrUpdate(packs, t);
+        return t;
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, TriggerVoiceTable> triggerVoiceTables = new();
+
+    /// <summary>table/triggervoice.xml, parsed once per pack set (SoundPropertyMgr::LoadTriggerVoice, soundproperty.cpp:501, from the
+    /// same startup Load). Null when the table cannot be read (warned once): no trigger voice plays.</summary>
+    static TriggerVoiceTable TriggerVoices(PackSet packs)
+    {
+        if (triggerVoiceTables.TryGetValue(packs, out var t)) return t;
+        try { t = TriggerVoiceTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/triggervoice.xml"))); }
+        catch (Exception ex) { GD.PushWarning("audio: triggervoice.xml: " + ex.Message); }
+        triggerVoiceTables.AddOrUpdate(packs, t);
         return t;
     }
 
@@ -1214,14 +1229,57 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         return true;
     }
 
-    /// <summary>Play a trigger/programmer voice tag (MS2Sound_Voice8/9 in the configured voice language; CEffectService::PlayTriggerVoice).</summary>
-    public bool PlayVoiceTag(string tag)
+    /// <summary>
+    /// CEffectService::PlayTriggerVoice (@0x1411a5d80, effectservice.cpp:1420-1444): the trigger voice of the key (SoundPropertyMgr::FindTriggerVoice,
+    /// table/triggervoice.xml) gives the voice tag for the player's gender and job group (TriggerVoiceProperty::GetVoice); a tag the voice
+    /// banks have (CSoundService::HasTag) plays (MS2Sound_Voice8/9 in the configured voice language, through the event
+    /// "MS2Sound/Sound/Voice/ko" "1"). Returns the play's id for <see cref="StopTriggerVoice"/>, 0 when nothing plays (no key, no voice
+    /// for the player, no tag). STILL-OPEN: the client places the event at the local player (the transform's translate, :1437); here it
+    /// plays as a 2D sound.
+    /// </summary>
+    public int PlayTriggerVoice(string key, int gender, int jobGroup)
     {
-        var clip = library?.ResolveVoiceTag(tag);
-        if (clip == null || ui == null) return false;
-        ui.PlayClip(clip, keep: false);   // a voice line is long and mostly played once: decoded for this play, not kept
-        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: voice tag {tag} -> {clip.Name} ({library.LanguageName})");
-        return true;
+        string tag = triggerVoices?.Find(key)?.Voice(gender, jobGroup);
+        if (string.IsNullOrEmpty(tag) || library == null || !library.HasVoiceTag(tag)) return 0;
+        var clip = library.ResolveVoiceTag(tag);
+        if (clip == null || ui == null) return 0;
+        var player = ui.PlayClip(clip, keep: false);   // a voice line is long and mostly played once: decoded for this play, not kept
+        if (player == null) return 0;
+        // a play whose player has gone on to another sound has ended: forget it (FUN_1411a6060 finds no effect for it either)
+        foreach (var (id, p) in triggerVoicePlays)
+            if (!IsInstanceValid(p.Player) || p.Player.Stream != p.Stream || !p.Player.Playing) triggerVoicePlays.Remove(id);
+        int play = ++triggerVoiceIds;
+        triggerVoicePlays[play] = (player, player.Stream);
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: trigger voice {key} -> {tag} ({clip.Name}, {library.VoiceTagLength(tag)} ms, {library.LanguageName})");
+        return play;
+    }
+
+    readonly Dictionary<int, (AudioStreamPlayer Player, AudioStream Stream)> triggerVoicePlays = new();
+    int triggerVoiceIds;
+
+    /// <summary>CEffectService::FUN_1411a6060 (@0x1411a6060, effectservice.cpp:1448-1460) on a <see cref="PlayTriggerVoice"/> id: the voice
+    /// stops when it still plays on its player.</summary>
+    public void StopTriggerVoice(int play)
+    {
+        if (play == 0 || !triggerVoicePlays.Remove(play, out var p)) return;
+        if (IsInstanceValid(p.Player) && p.Player.Stream == p.Stream && p.Player.Playing)
+        {
+            p.Player.Stop();
+            if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: trigger voice {play} stopped");
+        }
+    }
+
+    /// <summary>
+    /// UICutSceneCinematic FUN_141909880 (uicutscenecinematic.cpp:622-636): FindTriggerVoice, GetVoice for the player's gender and job
+    /// group, then CSoundService::GetSoundLength of the tag; the length in ms, 0 when any step gives none (the client's -1 and a
+    /// missing voice both leave nSound 0).
+    /// </summary>
+    public int TriggerVoiceLength(string key, int gender, int jobGroup)
+    {
+        string tag = triggerVoices?.Find(key)?.Voice(gender, jobGroup);
+        if (string.IsNullOrEmpty(tag) || library == null) return 0;
+        int ms = library.VoiceTagLength(tag);
+        return ms == -1 ? 0 : ms;
     }
 
     /// <summary>CEffectService::PlaySystemSound @0x1411a5a60 (effectservice.cpp:1288): a UI sound by the client's key, on the

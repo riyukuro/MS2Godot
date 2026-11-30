@@ -360,6 +360,16 @@ public sealed class SoundLibrary
     /// </summary>
     public bool HasVoiceTag(string tag) => !string.IsNullOrEmpty(tag) && VoiceTags().ContainsKey(tag);
 
+    /// <summary>CSoundService::GetSoundLength (@0x1417b04d0, soundservice.cpp:870-877): the tag's sub sound length in ms (BuildTagTable's
+    /// getLength(FMOD_TIMEUNIT_MS), :783-784), or -1 for a tag the voice banks do not have. The length is the sample count over the
+    /// sample rate, in whole ms.</summary>
+    public int VoiceTagLength(string tag)
+    {
+        if (string.IsNullOrEmpty(tag) || !VoiceTags().TryGetValue(tag, out var hit)) return -1;
+        var s = hit.Sample;
+        return s.Frequency > 0 ? (int)(s.Samples * 1000 / s.Frequency) : 0;
+    }
+
     /// <summary>Resolves a trigger/programmer voice tag (e.g. from CEffectService::PlayTriggerVoice) in the current voice language.</summary>
     /// <summary>The sound plays through the event "MS2Sound/Sound/Voice/ko" "1" (CEffectService::PlayTriggerVoice,
     /// effectservice.cpp:1438), so it takes that event's category.</summary>

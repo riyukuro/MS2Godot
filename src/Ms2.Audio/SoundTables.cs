@@ -558,3 +558,73 @@ public sealed class LoginBgBgmTable
         return (map1Fallback.BgmId, map1Fallback.BgmParam, map1Fallback.BgmValue);
     }
 }
+
+/// <summary>
+/// table/triggervoice.xml (SoundPropertyMgr::LoadTriggerVoice @0x141793010, soundproperty.cpp:631-650, from the startup Load, :501):
+/// one TriggerVoiceProperty per voice key, the voice a trigger's cinematic line names by its "$key$" text.
+/// </summary>
+public sealed class TriggerVoiceTable
+{
+    /// <summary>TriggerVoiceProperty (soundproperty.cpp:357-428): byGender, byJob, defaultSound and Job10..Job110.</summary>
+    public sealed class Property
+    {
+        public bool ByGender, ByJob;
+        public readonly List<string> Sounds = new();
+        public readonly Dictionary<int, List<string>> JobSounds = new();
+
+        /// <summary>
+        /// TriggerVoiceProperty::GetVoice (@0x141791400, soundproperty.cpp:393-427): without byJob, a byGender voice needs exactly
+        /// two sounds, a gender of 2 or more has none, else the gender's sound or the first; with byJob, the job group's list
+        /// (none: false), a byGender list of exactly two, and the gender's entry when the list has it. Null when it gives none.
+        /// </summary>
+        public string Voice(int gender, int jobGroup)
+        {
+            if (!ByJob)
+            {
+                if (ByGender && Sounds.Count != 2) return null;
+                if ((uint)gender >= 2) return null;
+                if (Sounds.Count > gender) return Sounds[gender];
+                return Sounds.Count > 0 ? Sounds[0] : null;
+            }
+            if (!JobSounds.TryGetValue(jobGroup, out var names)) return null;
+            if (ByGender && names.Count != 2) return null;
+            if ((uint)gender >= 2) return null;
+            if (gender >= names.Count) return null;
+            return names[gender];
+        }
+    }
+
+    /// <summary>The job groups of TriggerVoiceProperty::Load's "Job%d" keys: DAT_142f67fe8[1..11] (soundproperty.cpp:374-376).</summary>
+    public static readonly int[] JobGroups = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
+
+    readonly Dictionary<string, Property> voices = new();
+
+    public int Count => voices.Count;
+    public IEnumerable<string> Keys => voices.Keys;
+
+    /// <summary>SoundPropertyMgr::FindTriggerVoice (@0x141793110, :697-706): the key's property (CAtlMap of CString, case kept), or null.</summary>
+    public Property Find(string key) => key != null && voices.TryGetValue(key, out var p) ? p : null;
+
+    /// <summary>Unk_SplitA (achievedata.cpp:491-512): CString::Tokenize over ",", so empty parts are dropped.</summary>
+    static List<string> Split(string s) => new((s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));
+
+    public static TriggerVoiceTable Parse(string xml)
+    {
+        var t = new TriggerVoiceTable();
+        var root = XDocument.Parse(xml.TrimStart('﻿')).Root;
+        if (root == null || root.Name.LocalName != "ms2") return t;
+        foreach (var e in root.Elements("voice"))
+        {
+            var p = new Property
+            {
+                ByGender = int.TryParse((string)e.Attribute("byGender"), out int g) && g != 0,
+                ByJob = int.TryParse((string)e.Attribute("byJob"), out int j) && j != 0,
+            };
+            p.Sounds.AddRange(Split((string)e.Attribute("defaultSound")));
+            foreach (int job in JobGroups)
+                if (e.Attribute($"Job{job}") is { } a) p.JobSounds[job] = Split(a.Value);     // XmlQuery fails only for a missing attribute
+            t.voices[(string)e.Attribute("key") ?? ""] = p;      // CAtlMap::SetAt: a later row of the same key wins
+        }
+        return t;
+    }
+}
