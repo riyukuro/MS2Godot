@@ -90,7 +90,7 @@ public class OwnMagicFillTests
         var r = Record("<attack point=\"Hit_01\" targetCount=\"5\">" + Box + "</attack>");
         var objects = new[] { Me(), Mob(7, 0, -150), Mob(9, 0, -100) };
         long n = 0;
-        var damage = SkillAttackFire.Fire(r, 0, Vector3.Zero, 0, 0, objects, () => 0, () => ++n, new List<HitCandidate>(), new List<int>());
+        var damage = SkillAttackFire.Fire(r, 0, Vector3.Zero, 0, objects, () => 0, () => ++n, new List<HitCandidate>(), new List<int>());
         Assert.That(damage.Targets.Select(t => t.TargetId), Is.EqualTo(new[] { 9, 7 }));
         var m = new OwnTagMagics();
         Assert.That(m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, damage.Targets, 1000, MagicPathTable.Empty, null), Is.EqualTo(2));

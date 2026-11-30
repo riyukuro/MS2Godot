@@ -1322,8 +1322,6 @@ public partial class HudScene
     /// <summary>
     /// StateSkill::FireAttacksAtPoint @0x1417f0f10: every attack in a row at the point fires (FUN_1417ecce0 through
     /// <see cref="SkillAttackFire.Fire"/>, the send through LiveSession.SendDamage), then the next attack's point.
-    /// STILL-OPEN: CSkillRecord::FUN_141759ad0's z offset (the motion's m_fAC / m_fB8 and the record's cooldown and aim are not
-    /// read) is 0.
     /// </summary>
     void FireOwnPoint(Player me)
     {
@@ -1343,7 +1341,7 @@ public partial class HudScene
         var live = Net.LiveSession.Instance;
         var pos = FillHitObjects(me);
         nextSerial ??= () => serialIds.Next(Net.LiveSession.Instance?.SelfObjectId ?? 0);
-        var req = SkillAttackFire.Fire(r, attack, pos, me.FacingRotZ, 0,
+        var req = SkillAttackFire.Fire(r, attack, pos, me.FacingRotZ,
             System.Runtime.InteropServices.CollectionsMarshal.AsSpan(hitObjects), crtRand, nextSerial, hitQueried, hitIds,
             (slotField?.PkMode ?? 0) != 0);
         if (req != null)

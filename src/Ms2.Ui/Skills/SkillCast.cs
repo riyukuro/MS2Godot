@@ -47,6 +47,20 @@ public sealed class CastRecord
     public float TargetDistance;
     /// <summary>m_bAE (request b3a), m_bAD (request b38).</summary>
     public bool Flag, HasSequence;
+
+    /// <summary>
+    /// CSkillRecord::FUN_141759ad0 @0x141759ad0 (skillrecord.cpp:258-272), the z offset StateSkill::PickAttackTargets gives
+    /// an attack's area (m_fZOffset, stateskill.cpp:2580): the motion's keyMove (m_fAC), or 0 with no motion, with the
+    /// motion's movedistance (m_fB8) set, with <see cref="TargetDistance"/> (+0x74) set, or with <see cref="Direction"/>
+    /// (m_ptDir, +0x5c) ZERO (DAT_143b01a60).
+    /// </summary>
+    public float AreaZOffset()
+    {
+        if (Level == null || Motion >= Level.Motions.Count) return 0f;
+        var mo = Level.Motions[Motion];
+        if (mo.MoveDistance != 0f || TargetDistance != 0f || Direction == Vector3.Zero) return 0f;
+        return mo.KeyMove;
+    }
     /// <summary>m_nA4: the key; m_n1b8: the item uid; m_nA8: the skill the default skill stands in for.</summary>
     public int Key;
     public long ItemUid;

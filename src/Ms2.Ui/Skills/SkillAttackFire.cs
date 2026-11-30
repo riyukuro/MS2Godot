@@ -63,7 +63,8 @@ public static class SkillAttackFire
     /// (GameObject::RotationToDirection of the record's rotation, gameobject.cpp:669), the area pick
     /// (StateSkill::PickAttackTargets @0x1417f3180 then FUN_1417e95a0, the caster at <paramref name="ownerPos"/> facing
     /// <paramref name="ownerRotZ"/>) and the mode 1 sub-mode 0 send with the record's cast id, position and send count.
-    /// <paramref name="zOffset"/> is CSkillRecord::FUN_141759ad0. Null when the attack is past the motion's end.
+    /// The area's z offset is the record's (CSkillRecord::FUN_141759ad0, PickAttackTargets stateskill.cpp:2580,
+    /// <see cref="CastRecord.AreaZOffset"/>). Null when the attack is past the motion's end.
     /// The area pick first queries the objects the caster may target (<see cref="SkillHit.Query"/>, kind applyTarget, npc
     /// kinds applyTargetIgnoreNpcRanks: FUN_1417e95a0, stateskill.cpp:1176-1185) into <paramref name="queried"/>; an attack
     /// whose range is no shape 1-4 has no collision (CSkillCollisionManager::GetCached @0x141754580), so PickAttackTargets
@@ -75,7 +76,7 @@ public static class SkillAttackFire
     /// SetTargetStartTicks and the record's attack ticks (m_mapC0) are not ported; the send is made whenever the caller is the
     /// own player (vfunc_108).
     /// </summary>
-    public static SkillDamageRequest Fire(CastRecord r, int attack, Vector3 ownerPos, float ownerRotZ, float zOffset,
+    public static SkillDamageRequest Fire(CastRecord r, int attack, Vector3 ownerPos, float ownerRotZ,
         ReadOnlySpan<HitCandidate> objects, Func<int> rand, Func<long> serial, List<HitCandidate> queried, List<int> hits,
         bool pkMode = false)
     {
@@ -94,7 +95,7 @@ public static class SkillAttackFire
             {
                 var rot = new Vector3(0, 0, ownerRotZ);
                 SkillHit.AreaPose(a, ownerPos, rot, out var pos, out var areaRot);
-                var shape = SkillHitShape.Pose(a.Range, zOffset, pos, areaRot);
+                var shape = SkillHitShape.Pose(a.Range, r.AreaZOffset(), pos, areaRot);
                 SkillHit.Query(objects, a.Range.ApplyTarget, a.Range.IgnoreNpcRanks, queried, pkMode);
                 SkillHit.Detect(shape, pos, areaRot, a.Direction, a.Range.IncludeCaster != 0, false,
                     System.Runtime.InteropServices.CollectionsMarshal.AsSpan(queried), rand, hits);

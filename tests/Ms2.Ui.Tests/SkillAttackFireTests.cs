@@ -15,10 +15,10 @@ namespace Ms2.Ui.Tests;
 /// </summary>
 public class SkillAttackFireTests
 {
-    static CastRecord Record(string attacks, float rotZ = 0)
+    static CastRecord Record(string attacks, float rotZ = 0, string motion = "")
     {
-        var doc = XDocument.Parse("<ms2><skill id=\"100\"><basic mainType=\"1\"/><level value=\"1\"><motion sequenceName=\"A\">"
-            + attacks + "</motion></level></skill></ms2>");
+        var doc = XDocument.Parse("<ms2><skill id=\"100\"><basic mainType=\"1\"/><level value=\"1\"><motion sequenceName=\"A\""
+            + motion + ">" + attacks + "</motion></level></skill></ms2>");
         var t = new SkillDataTable(() => new[] { doc }, (e, n, _) => e.Elements(n).ToList());
         var d = t.GetSkillData(100);
         return new CastRecord
@@ -59,7 +59,7 @@ public class SkillAttackFireTests
         var r = Record("<attack point=\"Hit_01\" targetCount=\"5\">" + Box + "</attack>", rotZ: 90);
         r.SendCount = 3;
         var ids = new SerialIds();
-        var req = SkillAttackFire.Fire(r, 0, Vector3.Zero, 90, 0, new[] { Owner, Mob(7, 150, 0), Mob(8, 0, -150), Mob(9, 100, 0) },
+        var req = SkillAttackFire.Fire(r, 0, Vector3.Zero, 90, new[] { Owner, Mob(7, 150, 0), Mob(8, 0, -150), Mob(9, 100, 0) },
             () => 0, () => ids.Next(42), new List<HitCandidate>(), new List<int>());
         Assert.That((req.CastId, req.Attack, req.Position, req.SendCount), Is.EqualTo((0x1122334455L, (byte)0, new Vector3(10, 20, 30), 3)));
         Assert.That(Vector3.Distance(req.Direction, new Vector3(1, 0, 0)), Is.LessThan(1e-5f), "rotation z 90 faces +x");
@@ -76,10 +76,10 @@ public class SkillAttackFireTests
     {
         var r = Record("<attack point=\"Hit_01\" targetCount=\"5\">" + Box + "<arrow nonTarget=\"1\"/></attack>");
         long n = 0;
-        var req = SkillAttackFire.Fire(r, 0, Vector3.Zero, 0, 0, new[] { Owner, Mob(8, 0, -150) }, () => 0, () => ++n,
+        var req = SkillAttackFire.Fire(r, 0, Vector3.Zero, 0, new[] { Owner, Mob(8, 0, -150) }, () => 0, () => ++n,
             new List<HitCandidate>(), new List<int>());
         Assert.That(req.Targets.Select(t => (t.Serial, t.TargetId)), Is.EqualTo(new[] { (1L, 0) }));
-        Assert.That(SkillAttackFire.Fire(r, 1, Vector3.Zero, 0, 0, default, () => 0, () => 0, new List<HitCandidate>(), new List<int>()), Is.Null);
+        Assert.That(SkillAttackFire.Fire(r, 1, Vector3.Zero, 0, default, () => 0, () => 0, new List<HitCandidate>(), new List<int>()), Is.Null);
     }
 
     /// <summary>
@@ -100,9 +100,37 @@ public class SkillAttackFireTests
         var boss = Mob(5, 100, -100); boss.NpcClass = 3;
         var mob = Mob(6, 0, -200);
         long n = 0;
-        var req = SkillAttackFire.Fire(r, 0, Vector3.Zero, 0, 0, new[] { Owner, player, friendly, dead, corpse, boss, mob },
+        var req = SkillAttackFire.Fire(r, 0, Vector3.Zero, 0, new[] { Owner, player, friendly, dead, corpse, boss, mob },
             () => 0, () => ++n, new List<HitCandidate>(), new List<int>());
         Assert.That(req.Targets.Select(t => t.TargetId).OrderBy(x => x), Is.EqualTo(new[] { 4, 6 }));
+    }
+
+    /// <summary>
+    /// The area's z offset (PickAttackTargets m_fZOffset, stateskill.cpp:2580) is the record's CSkillRecord::FUN_141759ad0
+    /// (skillrecord.cpp:258-272): the motion's keyMove lengthens a box by that much ahead of the caster, unless the motion has
+    /// a movedistance, the record an auto target distance (+0x74) or its aim (m_ptDir) is ZERO.
+    /// </summary>
+    [Test]
+    public void AKeyMoveMotionReachesAheadOfItsBox()
+    {
+        var far = Mob(8, 0, -280);
+        CastRecord Cast(string motion, float targetDistance, Vector3 dir)
+        {
+            var r = Record("<attack point=\"Hit_01\" targetCount=\"5\">" + Box + "</attack>", motion: motion);
+            r.TargetDistance = targetDistance;
+            r.Direction = dir;
+            return r;
+        }
+        int Hits(CastRecord r) => SkillAttackFire.Fire(r, 0, Vector3.Zero, 0, new[] { Owner, far }, () => 0, () => 1,
+            new List<HitCandidate>(), new List<int>()).Targets.Count;
+        var ahead = new Vector3(0, -1, 0);
+        var plain = Cast("", 0, ahead);
+        Assert.That((plain.AreaZOffset(), Hits(plain)), Is.EqualTo((0f, 0)), "the box alone stops short of it");
+        var keyMove = Cast(" keyMove=\"150\"", 0, ahead);
+        Assert.That((keyMove.AreaZOffset(), Hits(keyMove)), Is.EqualTo((150f, 1)), "keyMove reaches it");
+        Assert.That(Hits(Cast(" keyMove=\"150\" movedistance=\"300\"", 0, ahead)), Is.EqualTo(0), "a movedistance motion has none");
+        Assert.That(Hits(Cast(" keyMove=\"150\"", 120, ahead)), Is.EqualTo(0), "an auto targeted record has none");
+        Assert.That(Hits(Cast(" keyMove=\"150\"", 0, Vector3.Zero)), Is.EqualTo(0), "a ZERO aim has none");
     }
 
     /// <summary>
@@ -114,10 +142,10 @@ public class SkillAttackFireTests
     public void AnAttackWithoutACollisionSendsNoTarget()
     {
         var r = Record("<attack point=\"Hit_01\" targetCount=\"5\"/><attack point=\"Hit_01\" targetCount=\"5\">" + Box + "</attack>");
-        var req = SkillAttackFire.Fire(r, 0, Vector3.Zero, 0, 0, new[] { Owner, Mob(8, 0, -100) }, () => 0, () => 1,
+        var req = SkillAttackFire.Fire(r, 0, Vector3.Zero, 0, new[] { Owner, Mob(8, 0, -100) }, () => 0, () => 1,
             new List<HitCandidate>(), new List<int>());
         Assert.That((req.Targets.Count, r.AttackIndex), Is.EqualTo((0, 0)));
-        req = SkillAttackFire.Fire(r, 1, Vector3.Zero, 0, 0, new[] { Owner, Mob(8, 0, -100) }, () => 0, () => 1,
+        req = SkillAttackFire.Fire(r, 1, Vector3.Zero, 0, new[] { Owner, Mob(8, 0, -100) }, () => 0, () => 1,
             new List<HitCandidate>(), new List<int>());
         Assert.That((req.Targets.Count, r.AttackIndex), Is.EqualTo((1, 1)));
     }
