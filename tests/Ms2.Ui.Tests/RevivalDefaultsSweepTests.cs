@@ -62,7 +62,66 @@ public class RevivalDefaultsSweepTests
     static ushort LevelOf(XElement level, bool gms2) =>
         ushort.Parse(gms2 ? (string)level.Element("BasicProperty")?.Attribute("level") ?? "1" : (string)level.Attribute("level") ?? "1", CultureInfo.InvariantCulture);
 
-    static long Scaled(long cost, float cap, int perMille) => Math.Max(0, (long)(cost * (double)(1f - Math.Min(cap, perMille / 1000.0f))));
+    /// <summary>ScaleValue's rule (itemsocketsystemutil.cpp:2287-2292) written out here: double product, 0.000001 added, cast to 64 bits.</summary>
+    static long Scaled(long cost, float cap, int perMille) => Math.Max(0, (long)((double)cost * (double)(1f - Math.Min(cap, perMille / 1000.0f)) + 0.000001));
+
+    /// <summary>Every revival fee reduction (per mille) the data's buff levels carry, either fee.</summary>
+    static SortedSet<int> FeeRates(PackSet packs)
+    {
+        var names = packs.List("Xml").ToList();
+        bool gms2 = !names.Any(n => n.StartsWith("additional/", StringComparison.OrdinalIgnoreCase));
+        string folder = gms2 ? AdditionalTable.Gms2Folder : "additional/";
+        var rates = new SortedSet<int>();
+        foreach (var n in names.Where(n => n.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && n.IndexOf('/', folder.Length) < 0))
+        {
+            var text = PackXml.Text(packs.Read("Xml", n));
+            if (text.IndexOf("revival_fee", StringComparison.OrdinalIgnoreCase) < 0) continue;
+            var root = XDocument.Parse(text.TrimStart('\uFEFF')).Root!;
+            var rows = gms2 ? new[] { root } : root.Elements("additional").ToArray();
+            foreach (var row in rows)
+                foreach (var level in row.Elements("level"))
+                    foreach (int v in RawFees(level).Values)
+                        if (v > 0) rates.Add(v);
+        }
+        return rates;
+    }
+
+    /// <summary>The costs the dialog scales: CalcRevivalMerat at each debuff overlap and level, CalcRevivalMeso at each level for
+    /// both rules.</summary>
+    static IEnumerable<long> Costs()
+    {
+        for (int level = 1; level <= 100; level++)
+        {
+            for (int overlap = 0; overlap <= 20; overlap++) yield return RevivalDialogController.CalcMerat(level, overlap);
+            yield return RevivalDialogController.CalcMeso(level, 0, 0);
+            yield return RevivalDialogController.CalcMeso(level, 0, 1);
+        }
+    }
+
+    [Test, GameData]
+    public void EveryRevivalFeeRateScalesEveryCostAsScaleValue()
+    {
+        using var packs = Open(DataSets.Var);
+        var rates = FeeRates(packs);
+        Assert.That(rates, Is.Not.Empty);
+        var costs = Costs().Distinct().ToList();
+        int cases = 0, epsilonMatters = 0;
+        var problems = new List<string>();
+        foreach (int perMille in rates)
+            foreach (long cost in costs)
+            {
+                float factor = 1f - Math.Min(0.5f, perMille / 1000.0f);
+                long want = (long)((double)cost * (double)factor + 0.000001);
+                long plain = (long)((double)cost * (double)factor);
+                cases++;
+                if (want != plain) epsilonMatters++;
+                long got = RevivalDialogController.ScaleValue(cost, factor);
+                if (got != want) problems.Add($"{perMille} per mille of {cost}: {got}, the client's {want}");
+            }
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {rates.Count} fee rates x {costs.Count} costs = {cases} scaled costs, the epsilon decides {epsilonMatters}");
+        Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(40)));
+        Assert.That(epsilonMatters, Is.GreaterThan(0), "no cost in the data's rates is cut by the epsilon: the test cannot tell the two roundings apart");
+    }
 
     [Test, GameData]
     public void EveryRevivalFeeBuffScalesTheDialogsCostAsTheClient()

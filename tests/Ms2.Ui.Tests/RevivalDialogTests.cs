@@ -38,6 +38,19 @@ public class RevivalDialogTests
         }
     }
 
+    /// <summary>ScaleValue adds 0.000001 before the cast (itemsocketsystemutil.cpp:2287-2292): the float 1 - 0.3 is 0.69999999, so
+    /// 20 of it is 13.9999998 without the epsilon, and the client's cost is 14.</summary>
+    [Test]
+    public void ScaleValueAddsTheEpsilonBeforeTruncating()
+    {
+        Assert.That(RevivalDialogController.ScaleValue(20, 1f - 0.3f), Is.EqualTo(14));
+        Assert.That(RevivalDialogController.ScaleValue(20, 1f - 0.1f), Is.EqualTo(18));
+        Assert.That(RevivalDialogController.ScaleValue(40, 1f - 0.05f), Is.EqualTo(38));
+        Assert.That(RevivalDialogController.ScaleValue(10000, 1f - 0.1f), Is.EqualTo(8999), "a product 0.0002 short is more than the epsilon");
+        Assert.That(RevivalDialogController.ScaleValue(25, 0.5f), Is.EqualTo(12), "a value the epsilon does not move still truncates");
+        Assert.That(RevivalDialogController.ScaleValue(10000, 1f), Is.EqualTo(10000));
+    }
+
     [Test]
     public void FreeReviveAtTheReturnPointSendsMode0()
     {
@@ -304,8 +317,8 @@ public class RevivalDialogTests
 
         r.Rates[RevivalPaidInputs.MeratFeeAbility] = 0.3f;
         r.C.Refresh();
-        Assert.That(r.C.MeratCost, Is.EqualTo((long)(20 * (double)(1f - 0.3f))), "ScaleValue truncates: 13");
-        Assert.That(r.C.MeratCost, Is.EqualTo(13));
+        Assert.That(r.C.MeratCost, Is.EqualTo((long)(20 * (double)(1f - 0.3f) + 0.000001)), "ScaleValue adds 0.000001 before it truncates: 14, not 13");
+        Assert.That(r.C.MeratCost, Is.EqualTo(14));
 
         r.Rule = 1;
         r.C.Refresh();

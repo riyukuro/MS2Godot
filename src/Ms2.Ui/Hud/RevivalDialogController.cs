@@ -309,7 +309,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         bool hasCoupon = coupon && Env.HasCoupon();
         if (!hasCoupon && Env.Meso() < MesoCost)
         {
-            long cost = Scale(CalcMerat(Env.Level(), 0), 1f - Math.Min(Env.MeratRateCap(), Env.MeratAbilityRate()));
+            long cost = ScaleValue(CalcMerat(Env.Level(), 0), 1f - Math.Min(Env.MeratRateCap(), Env.MeratAbilityRate()));
             if (cost < 0) cost = 0;
             if (!MeratRevivalAllowed() || !Env.CanPayMerat(cost)) { Env.NoticeById(0x34); return; }
             ConfirmBox = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Key("s_msg_revival_meso_cannot_merat_msg_box"), cost), 1, SendMode1);
@@ -369,13 +369,16 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     /// <summary>CLua::CalcRevivalMeso(level, count, rule): 10000 when the rule is 1, else 10000 + 1000 * max(level - 10, 0).</summary>
     public static long CalcMeso(int level, int count, int rule) => rule == 1 ? 10000 : 10000 + 1000L * Math.Max(level - 10, 0);
 
-    static long Scale(long value, float factor) => (long)(value * (double)factor);
+    /// <summary>ScaleValue (@0x140632990, itemsocketsystemutil.cpp:2287-2292): the value times the rate in double, 0.000001 added
+    /// before the cast to a 64-bit integer, which truncates. The 1 - rate factor is a float, so a cost of 20 at a 30% reduction
+    /// is 13.9999998 before the epsilon and 14 after it.</summary>
+    public static long ScaleValue(long value, float factor) => (long)((double)value * (double)factor + 0.000001);
 
     /// <summary>RefreshMeratButton (@0x141abccb0): the cost, and on a change the death text, the button label and the open box text.</summary>
     void RefreshMeratButton()
     {
         if (!Env.HasPlayer()) return;
-        long cost = Scale(CalcMerat(Env.Level(), Env.RevivalOverlapCount()), 1f - Math.Min(Env.MeratRateCap(), Env.MeratAbilityRate()));
+        long cost = ScaleValue(CalcMerat(Env.Level(), Env.RevivalOverlapCount()), 1f - Math.Min(Env.MeratRateCap(), Env.MeratAbilityRate()));
         if (cost < 0) cost = 0;
         if (MeratCost == cost) return;
         SetDeathMessage();
@@ -394,7 +397,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         if (!Env.HasPlayer()) return;
         int count = Env.MesoRevivalRemaining();
         int rule = Env.MesoRevivalRule();
-        long cost = Scale(CalcMeso(Env.Level(), count, rule), 1f - Math.Min(Env.MesoRateCap(), Env.MesoAbilityRate()));
+        long cost = ScaleValue(CalcMeso(Env.Level(), count, rule), 1f - Math.Min(Env.MesoRateCap(), Env.MesoAbilityRate()));
         if (cost < 0) cost = 0;
         if (Env.FieldRevivesForFree(Env.FieldId())) cost = 0;
         SetDeathMessage();
