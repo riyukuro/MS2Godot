@@ -41,7 +41,7 @@ public sealed partial class InstanceUniformCensus : Node
             if (list.Count == 0) continue;
             blocks++;
             if (!g.IsVisibleInTree()) hidden++;
-            var names = list.Select(d => d["name"].AsString()).OrderBy(s => s, System.StringComparer.Ordinal).ToArray();
+            var names = list.Select(d => d["name"].AsString()).OrderBy(s => s, System.StringComparer.Ordinal).ToArray();   // perf-ok: env-gated diagnostic, one census per 1200 frames
             string shader = names.Contains("node_alpha") ? "character_lit" : names.Contains("ms2_light_off") ? "field_lit"
                 : names.Length == 1 && names[0] == "seq_alpha" ? "field_glow" : string.Join("+", names);
             byShader.TryGetValue(shader, out var c); byShader[shader] = c + 1;
@@ -50,8 +50,8 @@ public sealed partial class InstanceUniformCensus : Node
         }
         GD.Print($"iucensus {label}: geometry {geoms}, holding a block {blocks} ({hidden} hidden), buffer blocks "
             + $"{(int)ProjectSettings.GetSetting("rendering/limits/global_shader_variables/buffer_size") / 16}");
-        foreach (var kv in byShader.OrderByDescending(k => k.Value)) GD.Print($"  iucensus shader {kv.Key} {kv.Value}");
-        foreach (var kv in bySite.OrderByDescending(k => k.Value).Take(40)) GD.Print($"  iucensus site {kv.Value} {kv.Key}");
+        foreach (var kv in byShader.OrderByDescending(k => k.Value)) GD.Print($"  iucensus shader {kv.Key} {kv.Value}");   // perf-ok: env-gated diagnostic
+        foreach (var kv in bySite.OrderByDescending(k => k.Value).Take(40)) GD.Print($"  iucensus site {kv.Value} {kv.Key}");   // perf-ok: env-gated diagnostic
     }
 
     /// <summary>The creator: the nearest ancestor whose C# type is one of ours and its folded name, the parent's folded name, the
