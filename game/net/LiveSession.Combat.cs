@@ -2551,6 +2551,115 @@ public partial class LiveSession
                 await frames(120);
                 continue;
             }
+            // climbcast:<skill id>: casts from a ladder and a rope of the field, each the bottom segment of its stack nearest the pc
+            // with ground under it, reached by the GM coordinate warp and taken with the up key. StateLadder::vfunc_8 and
+            // StateRope::vfunc_8 poll the cast keys as the walk does (stateladder.cpp:246-248, statemanager.cpp:1342-1344), the
+            // started skill changes the state to 0x10 (MyPC::vfunc_102, mypc.cpp:1213-1216) and the old state lets go of the
+            // ladder or rope (stateladder.cpp:206-216, statemanager.cpp:1266-1275). On each: the skill's key pressed (the key route
+            // of a press), then taken again and the skill's quick slot clicked; each cast is sent and the pc is off the ladder or
+            // rope. Then taken again, left by the down key (or a jump) and the skill cast at once on the ground: sent.
+            // The skill goes onto a key bound quick slot first when no key gives it.
+            if (step.StartsWith("climbcast:"))
+            {
+                uint sid = uint.Parse(step[10..]);
+                var pc = live.player;
+                if (pc == null || !GodotObject.IsInstanceValid(pc)) continue;
+                int State() => live.OwnCurStateIdNow;
+                string At() => $"{FieldPortals.ToMs2(pc.GlobalPosition)}, state 0x{State():x}, move {pc.State}";
+                bool Cooling() => System.Text.RegularExpressions.Regex.IsMatch(hud.CooldownScripted(sid), @"(?<!not )shown \d");
+                static bool OnIt(Player p) => p.State is Player.MoveState.Ladder or Player.MoveState.Rope;
+                int dik = hud.SkillKeyScripted(sid);
+                if (dik == 0)
+                {
+                    bool open = hud.SkillBookOpenScripted();
+                    await until(() => hud.SkillBookTreeShown, 60 * 10); await frames(30);
+                    for (int s = 0; s < 8 && dik == 0; s++)
+                    {
+                        bool dropped = hud.SkillBookDragScripted(sid, s);
+                        await until(() => hud.QuickSlotOfSkill(sid) == s, 60 * 5); await frames(10);
+                        dik = hud.SkillKeyScripted(sid);
+                        GD.Print($"live: combat climbcast: window {(open ? "open" : "refused")}, {sid} dropped on quick slot {s}: {dropped}, key 0x{dik:x}");
+                    }
+                    for (int e = 0; e < 3 && hud.SkillBookShown; e++) { hud.EscScripted(); await frames(60); }
+                }
+                int slot = hud.QuickSlotOfSkill(sid);
+                GD.Print($"live: combat climbcast: skill {sid} on quick slot {slot}, key 0x{dik:x}, the bar shows {hud.QuickSlotShownSkill(slot)}");
+                Check($"climbcast: skill {sid} on a key bound quick slot ({slot}, key 0x{dik:x})", dik != 0 && slot >= 0);
+                // the bottom segments: no usable segment of the same kind under them within a span
+                var all = pc.Climbs.All.Where(c => c.Usable).ToList();
+                bool Bottom(Movement.Climbables.Climb c) => !all.Any(d => d != c && d.IsRope == c.IsRope && d.Base.Y < c.Base.Y - 1 &&
+                    d.Base.Y > c.Base.Y - Movement.MoveConfig.LadderSpan - 10 && new Vector2(d.Base.X - c.Base.X, d.Base.Z - c.Base.Z).Length() < 10);
+                async Task<bool> Take(Movement.Climbables.Climb c)
+                {
+                    var want = c.IsRope ? Player.MoveState.Rope : Player.MoveState.Ladder;
+                    hud.DriveScripted(Vector2.Zero, false); pc.JumpHeld = false;
+                    if (new Vector2(pc.GlobalPosition.X - c.Base.X, pc.GlobalPosition.Z - c.Base.Z).Length() > 30)
+                    {
+                        var m = FieldPortals.ToMs2(c.Base);
+                        hud.SubmitChatLine($"/coord {m.X:0} {m.Y:0} {m.Z + 30:0} -f");
+                        await until(() => new Vector2(pc.GlobalPosition.X - c.Base.X, pc.GlobalPosition.Z - c.Base.Z).Length() < 40, 60 * 4);
+                        await frames(60);
+                    }
+                    float feet = pc.GlobalPosition.Y;
+                    if (feet < c.Base.Y - 85 || feet > c.Base.Y + 60) { GD.Print($"live: combat climbcast: {c.Name} base {FieldPortals.ToMs2(c.Base)}: feet at {At()}, no ground under it"); return false; }
+                    await frames(2);
+                    hud.DriveScripted(new Vector2(0, 1), false);
+                    await until(() => pc.State == want, 20);
+                    if (pc.State != want) { hud.DriveScripted(Vector2.Zero, false); GD.Print($"live: combat climbcast: {c.Name} not taken, at {At()}"); return false; }
+                    await frames(15);     // the take, then a short climb step up with the key held (a short stack tops out)
+                    hud.DriveScripted(Vector2.Zero, false);
+                    await frames(20);
+                    if (pc.State != want) GD.Print($"live: combat climbcast: {c.Name} taken, then left at {At()}");
+                    return pc.State == want;
+                }
+                foreach (bool rope in new[] { false, true })
+                {
+                    string kind = rope ? "rope" : "ladder";
+                    int wantState = rope ? 9 : 8;
+                    var here = pc.GlobalPosition;
+                    var cands = all.Where(c => c.IsRope == rope && Bottom(c)).OrderBy(c => (c.Base - here).Length()).Take(8).ToList();
+                    Movement.Climbables.Climb on = null;
+                    foreach (var c in cands) if (await Take(c)) { on = c; break; }
+                    Check($"climbcast: a {kind} taken ({cands.Count} bottom segments tried in order, {all.Count(c => c.IsRope == rope)} usable), {(on == null ? "none" : $"{on.Name} at {FieldPortals.ToMs2(on.Base)}")}, at {At()}", on != null);
+                    if (on == null) continue;
+                    foreach (string route in new[] { "key", "slot" })
+                    {
+                        if (route == "slot" && !await Take(on)) { Check($"climbcast: the {kind} taken again", false); break; }
+                        await until(() => !Cooling(), 60 * 20);
+                        int st0 = State(), sent0 = live.CastsSent;
+                        Shot($"climbcast_{kind}_{route}_before.png");
+                        string how = route == "key" ? $"key press {hud.CastKeyScripted(dik)?.ToString() ?? "no skill"}" : $"slot click {hud.QuickSlotClickScripted(slot)}";
+                        await frames(2);
+                        int st1 = State(); var mv1 = pc.State; var at1 = At();
+                        await frames(13);
+                        Shot($"climbcast_{kind}_{route}.png");
+                        Check($"climbcast: on the {kind} (state 0x{st0:x}) the {how}: {live.CastsSent - sent0} sends, 2 frames later state 0x{st1:x}, move {mv1}, at {at1}: sent and off the {kind} as the client",
+                            st0 == wantState && live.CastsSent == sent0 + 1 && mv1 != (rope ? Player.MoveState.Rope : Player.MoveState.Ladder));
+                        await until(() => State() != 0x10, 60 * 6); await frames(30);
+                        hud.DriveScripted(new Vector2(1, 0), false); await frames(10); hud.DriveScripted(Vector2.Zero, false); await frames(20);
+                        GD.Print($"live: combat climbcast: after the {route} cast {At()}");
+                    }
+                    // taken again, left, then the cast at once on the ground
+                    if (!await Take(on)) { Check($"climbcast: the {kind} taken again to step off", false); continue; }
+                    hud.DriveScripted(new Vector2(0, -1), false);
+                    await until(() => !OnIt(pc), 60 * 4);
+                    hud.DriveScripted(Vector2.Zero, false);
+                    string leftBy = "down key";
+                    if (OnIt(pc)) { leftBy = "jump"; pc.JumpHeld = true; await frames(3); pc.JumpHeld = false; await until(() => !OnIt(pc), 60 * 2); }
+                    await until(() => pc.State is Player.MoveState.Idle or Player.MoveState.Walk, 60 * 3);
+                    await until(() => !Cooling(), 60 * 20);
+                    int off = State(), sent1 = live.CastsSent;
+                    string offAt = At();
+                    bool req = hud.CastSkillScripted(sid);
+                    await frames(15);
+                    Shot($"climbcast_{kind}_off.png");
+                    Check($"climbcast: off the {kind} by the {leftBy} (state 0x{off:x}, at {offAt}), the cast at once: {(req ? "not refused" : "refused")}, {live.CastsSent - sent1} sends",
+                        off != wantState && req && live.CastsSent == sent1 + 1);
+                    await until(() => State() != 0x10, 60 * 6); await frames(60);
+                }
+                hud.DriveEnd();
+                continue;
+            }
             // cast:<skill id>[:<frames to wait after>[:<frame>/<frame>...]]: the own cast, shots before, during and after;
             // more shots at the listed frames after the cast (each past 15 and before the wait's end). With
             // MS2_LIVE_FX_TRACE=1 and a frame list, the shot before and at 15 are left out and each effect the own skill

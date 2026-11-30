@@ -311,6 +311,30 @@ public partial class HudScene
         return true;
     }
 
+    /// <summary>The DIK key that gives skill <paramref name="skillId"/> (KeyTable GetSkillIdByKey, as <see cref="KeyRequest"/> reads
+    /// a press), 0 when no key gives it. The attack key is read as giving no skill: the sought skill sits on a quick slot.</summary>
+    public int SkillKeyScripted(uint skillId)
+    {
+        if (hudModel?.Keys is not { } keys) return 0;
+        var w = QuickSlotWorld();
+        for (int dik = 1; dik < 0xd4; dik++)
+            if (keys.GetSkillIdByKey(dik, w.HasPc, static () => 0, null, hudModel.ServerKeys) == (int)skillId) return dik;
+        return 0;
+    }
+
+    /// <summary>A press of the DIK key <paramref name="dik"/> through the cast key route (<see cref="CastKey"/>, MyPC::vfunc_104):
+    /// null when the key gives no skill, false when its quick slot item refused, true when it went to the request.</summary>
+    public bool? CastKeyScripted(int dik) => CastKey(dik);
+
+    /// <summary>The click on quick slot <paramref name="slot"/> (SkillSlot::vfunc_13, MainPlayerInfoController.UseSlot): a key
+    /// bound slot presses its key, else the slot's skill goes to the request. False without the bar.</summary>
+    public bool QuickSlotClickScripted(int slot)
+    {
+        if (playerInfo == null || slot < 0) return false;
+        playerInfo.UseSlot(slot);
+        return true;
+    }
+
     /// <summary>The quick slots' cooldown answer for skill <paramref name="skillId"/>: each slot holding it, whether the slot
     /// shows the skill's running cooldown (<see cref="Ms2.Ui.Skills.SkillSlotState.NotifyCooldownStart"/>, the check that runs
     /// the slot's onCooldownStart) with its time left and total; the same check without a slot when none holds it.</summary>
