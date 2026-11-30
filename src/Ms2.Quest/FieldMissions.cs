@@ -313,7 +313,8 @@ public sealed partial class ReservedWords
     readonly Dictionary<int, Dictionary<long, string>> tables = new();
 
     /// <summary>
-    /// One string file (LoadNames): every available key's name by id, "\n" written as backslash-n turned into a line
+    /// One string file (LoadNames, FUN_141814310 @0x141814310): every available key's name by id that has text (an empty row is not
+    /// kept, stringtable.cpp:1102, so it never hides a later language's text), "\n" written as backslash-n turned into a line
     /// break; a later key of the same id wins. With <paramref name="fillOnly"/> an id an earlier language had is kept.
     /// </summary>
     public void AddTable(int table, XDocument doc, Func<XElement, bool> available, bool fillOnly = false)
@@ -323,7 +324,9 @@ public sealed partial class ReservedWords
         foreach (var k in doc.Root?.Elements("key") ?? Enumerable.Empty<XElement>())
         {
             if (available != null && !available(k)) continue;
-            file[(uint)FieldMissions.Long((string)k.Attribute("id"))] = ((string)k.Attribute("name") ?? "").Replace("\\n", "\n");
+            string name = (string)k.Attribute("name");
+            if (string.IsNullOrEmpty(name)) continue;      // stringtable.cpp:1102: a row with no text is not kept
+            file[(uint)FieldMissions.Long((string)k.Attribute("id"))] = name.Replace("\\n", "\n");
         }
         foreach (var (id, s) in file) if (!fillOnly || !d.ContainsKey(id)) d[id] = s;
     }
@@ -339,7 +342,9 @@ public sealed partial class ReservedWords
         foreach (var k in Ms2.Formats.Text.XmlRows.Elements(xml, "key", rootChildren: true))
         {
             if (available != null && !available(k.GetAttribute("locale"), k.GetAttribute("feature"))) continue;
-            file[(uint)FieldMissions.Long(k.GetAttribute("id"))] = (k.GetAttribute("name") ?? "").Replace("\\n", "\n");
+            string name = k.GetAttribute("name");
+            if (string.IsNullOrEmpty(name)) continue;      // stringtable.cpp:1102: a row with no text is not kept
+            file[(uint)FieldMissions.Long(k.GetAttribute("id"))] = name.Replace("\\n", "\n");
         }
         foreach (var (id, s) in file) if (!fillOnly || !d.ContainsKey(id)) d[id] = s;
     }

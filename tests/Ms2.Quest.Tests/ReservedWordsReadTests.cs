@@ -63,6 +63,29 @@ public class ReservedWordsReadTests
         Assert.That(w.Get(ReservedWords.NpcName, 3), Is.EqualTo("kr only"), "no availability test without one");
     }
 
+    /// <summary>
+    /// A row with no text is not kept (stringtable.cpp:1102), so an empty row of the first language does not hide the text a later
+    /// language has for the id: the quest panel, tracker and journal get the npc's title from that later language.
+    /// </summary>
+    [Test]
+    public void AnEmptyRowOfTheFirstLanguageDoesNotHideALaterLanguagesText()
+    {
+        string first = "<ms2><key id='1' name=''/><key id='2' name='first'/><key id='3'/></ms2>";
+        string second = "<ms2><key id='1' name='later'/><key id='2' name='second'/><key id='3' name='also later'/></ms2>";
+        var dom = new ReservedWords(); var rows = new ReservedWords();
+        foreach (var f in new[] { first, second })
+        {
+            dom.AddTable(ReservedWords.NpcTitle, XDocument.Parse(f), null, true);
+            rows.AddTable(ReservedWords.NpcTitle, Encoding.UTF8.GetBytes(f), null, true);
+        }
+        foreach (var w in new[] { dom, rows })
+        {
+            Assert.That(w.Get(ReservedWords.NpcTitle, 1), Is.EqualTo("later"));
+            Assert.That(w.Get(ReservedWords.NpcTitle, 2), Is.EqualTo("first"));
+            Assert.That(w.Get(ReservedWords.NpcTitle, 3), Is.EqualTo("also later"));
+        }
+    }
+
     // ---- LoadBold's row files ---------------------------------------------------------------------------------------
 
     static bool Rows(byte[] xml, string row, Action<System.Xml.XmlReader> start, Action<System.Xml.XmlReader> env, Action end) =>
