@@ -727,6 +727,36 @@ public sealed class AdditionalBuffList
     }
 
     /// <summary>
+    /// FUN_140970bf0 @0x140970bf0 (additionalcli_2.cpp:616), m_motion.m_nSkillUseDisable as FUN_140972a00 (:1086-1088) sums it:
+    /// the OR of the &lt;Motion skillUseDisable&gt; masks (bit 1 &lt;&lt; skill main type) of the enabled, unsuspended effects.
+    /// PCBase::GetSkillUseDisableMask (pcbase.cpp:3461-3470) ORs the field's in; SkillSlot::IsDisabled greys a slot of such a
+    /// main type and the cast check gives 0x1e (skillslot.cpp:1370-1380, :3311-3325; <see cref="SlotWorld.BuffSkillMask"/>).
+    /// </summary>
+    public uint SkillUseDisableMask
+    {
+        get
+        {
+            uint mask = 0;
+            foreach (var b in map.Values)
+                if (b.Enabled != 0 && !b.Suspended) mask |= b.LevelData.SkillUseDisable;
+            return mask;
+        }
+    }
+
+    /// <summary>
+    /// IsSkillUseDisabled @0x140970a60 (additionalcli_2.cpp:575), m_motion.m_setSkillUseDisableIDs as FUN_140972a00 (:1089-1091)
+    /// joins it: the skill is in the &lt;Motion skillUseDisableIDs&gt; of an enabled, unsuspended effect. The slot greys and the
+    /// cast check gives 0x1f (<see cref="SlotWorld.SkillUseDisabled"/>).
+    /// </summary>
+    public bool IsSkillUseDisabled(uint skillId)
+    {
+        foreach (var b in map.Values)
+            if (b.Enabled != 0 && !b.Suspended && b.LevelData.SkillUseDisableIds is { } ids && Array.BinarySearch(ids, skillId) >= 0)
+                return true;
+        return false;
+    }
+
+    /// <summary>
     /// m_motion.m_nSuperArmor as FUN_140972a00 (additionalcli_2.cpp:1077-1080) sums it: the largest &lt;Motion superArmor&gt;
     /// of the enabled, unsuspended effects that <see cref="SuperArmorApplies"/> lets count in the field.
     /// </summary>

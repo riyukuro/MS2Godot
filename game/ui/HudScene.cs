@@ -4663,6 +4663,9 @@ public partial class HudScene : Node, IUiStageHost
         world.IsFeatureEnabled = hudModel.IsFeatureEnabled;
         world.RunningLevel = () => RunningOwnCast()?.Level;
         world.HasEffect = (id, level, count, compare) => ownBuffs?.Has(id, level, count, compare) == true;
+        // Unk_SsBuffs::FUN_140970bf0 and IsSkillUseDisabled (skillslot.cpp:1370-1380, :3311-3325): the own buffs' silence
+        world.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;
+        world.SkillUseDisabled = id => ownBuffs?.IsSkillUseDisabled(id) == true;
         SlotCooldowns(world);
         return world;
     }

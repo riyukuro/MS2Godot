@@ -57,6 +57,12 @@ public sealed class AdditionalLevelData
     /// sets the list's FUN_140970a00 from any enabled, unsuspended effect with it; MyPC::FUN_141525580 then refuses a glide skill
     /// (mypc.cpp:2472) and StateGlide::vfunc_3 leaves the glide (stateglide.cpp:183).</summary>
     public int NoFly;
+    /// <summary>&lt;Motion skillUseDisable skillUseDisableIDs&gt; (m_motion.m_nSkillUseDisable, m_setSkillUseDisableIDs,
+    /// additionalactionadditional.cpp:1114, :1116): a mask of skill main types (bit 1 &lt;&lt; mainType) and a set of skill ids
+    /// (XmlTokenList, distinct and ascending; null without the attribute) the effect forbids. FUN_140972a00
+    /// (additionalcli_2.cpp:1086-1091) ORs the masks and joins the sets of the enabled, unsuspended effects.</summary>
+    public uint SkillUseDisable;
+    public uint[] SkillUseDisableIds;
     /// <summary>&lt;Motion startEffect keepEffect stopEffect invokeEffect&gt; (m_motion.m_strStartEffect ... m_strInvokeEffect,
     /// additionalactionadditional.cpp:1095-1098): the effect xmls AdditionalCli plays on its owner (PlayStartEffect,
     /// PlayKeepEffect, PlayStopEffect, PlayInvokeEffect, additionalcli_1.cpp); empty for none.</summary>
@@ -193,6 +199,8 @@ public sealed class AdditionalLevelData
             lv.StunAnimation = (string)motion.Attribute("stunAnimation") ?? "";
             lv.ConfusionMove = Xml.Int(motion, "confusionMove");
             lv.NoFly = Xml.Int(motion, "noFly");
+            lv.SkillUseDisable = Xml.UInt(motion, "skillUseDisable");
+            lv.SkillUseDisableIds = TokenSet((string)motion.Attribute("skillUseDisableIDs"));
             lv.StartEffect = (string)motion.Attribute("startEffect") ?? "";
             lv.KeepEffect = (string)motion.Attribute("keepEffect") ?? "";
             lv.StopEffect = (string)motion.Attribute("stopEffect") ?? "";

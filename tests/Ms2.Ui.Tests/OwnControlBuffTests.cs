@@ -128,4 +128,79 @@ public class OwnControlBuffTests
         Assert.That(list.Find(1)?.LevelData?.NoFly, Is.EqualTo(1));
         Assert.That(list.NoFly, Is.True);
     }
+
+    // ---- skillUseDisable / skillUseDisableIDs ----
+
+    static SkillTables Skills(params string[] skills)
+    {
+        var doc = XDocument.Parse("<ms2>" + string.Concat(skills) + "</ms2>");
+        return new SkillTables(JobTable.Empty, new SkillDataTable(() => new[] { doc }, (e, name, _) => e.Elements(name).ToList()));
+    }
+
+    static string SkillRow(uint id, int mainType) =>
+        $"<skill id=\"{id}\"><basic mainType=\"{mainType}\"><ui icon=\"./icon/{id}.png\"/></basic><level value=\"1\"/></skill>";
+
+    /// <summary>The own quick slot world fed from the own list as the HUD feeds it (QuickSlotWorld): Unk_SsBuffs::FUN_140970bf0
+    /// and IsSkillUseDisabled.</summary>
+    static SlotWorld World(SkillTables t, AdditionalBuffList list) => new()
+    {
+        Tables = t, Jobs = new JobSystem(t), Level = 10, Hp = 100, Sp = 100, Ep = 100, Field = new SlotField(),
+        BuffSkillMask = list.SkillUseDisableMask, SkillUseDisabled = list.IsSkillUseDisabled,
+    };
+
+    [Test]
+    public void SilenceRefusesByMainTypeAndById()
+    {
+        var t = Skills(SkillRow(300, 2), SkillRow(301, 2), SkillRow(500, 5), SkillRow(501, 5));
+        var list = List(new AdditionalLevelData { Level = 1, SkillUseDisable = 1u << 2 },
+                        new AdditionalLevelData { Level = 1, SkillUseDisableIds = new uint[] { 501 } });
+        int Why(uint id) => CastGate.Condition(World(t, list), t.GetSkillData(id), id, 0);
+
+        Assert.That((Why(300), Why(500), Why(501)), Is.EqualTo((0, 0, 0)), "nothing held");
+        list.Add(Add(1, 1));
+        Assert.That(list.SkillUseDisableMask, Is.EqualTo(1u << 2));
+        Assert.That(Why(300), Is.EqualTo(0x1e), "main type 2 under mask 4 (skillslot.cpp:3311-3317)");
+        Assert.That(Why(301), Is.EqualTo(0x1e));
+        Assert.That(Why(500), Is.EqualTo(0), "main type 5 passes");
+        list.Add(Add(2, 2));
+        Assert.That((list.IsSkillUseDisabled(501), list.IsSkillUseDisabled(500)), Is.EqualTo((true, false)));
+        Assert.That(Why(501), Is.EqualTo(0x1f), "a listed id (skillslot.cpp:3318-3325)");
+        Assert.That(Why(500), Is.EqualTo(0));
+        // the quick slot greys (SkillSlot::IsDisabled, skillslot.cpp:1370-1380)
+        Assert.That(new SkillSlotState(World(t, list), 300, 0, 0).IsDisabled(30), Is.True);
+
+        list.Find(1).Suspended = true;
+        Assert.That((list.SkillUseDisableMask, Why(300)), Is.EqualTo((0u, 0)), "suspended (additionalcli_2.cpp:1065-1066)");
+        list.Find(1).Suspended = false;
+        list.Remove(1, 7);
+        list.Remove(2, 7);
+        Assert.That((Why(300), Why(501)), Is.EqualTo((0, 0)), "the removal");
+    }
+
+    [Test]
+    public void SilenceMasksAreOredAndIdSetsJoined()
+    {
+        var list = List(new AdditionalLevelData { Level = 1, SkillUseDisable = 4, SkillUseDisableIds = new uint[] { 7, 9 } },
+                        new AdditionalLevelData { Level = 1, SkillUseDisable = 0x38, SkillUseDisableIds = new uint[] { 8 } });
+        list.Add(Add(1, 1));
+        list.Add(Add(2, 2));
+        Assert.That(list.SkillUseDisableMask, Is.EqualTo(0x3cu), "additionalcli_2.cpp:1086-1088");
+        Assert.That(new uint[] { 6, 7, 8, 9, 10 }.Select(list.IsSkillUseDisabled), Is.EqualTo(new[] { false, true, true, true, false }));
+    }
+
+    /// <summary>60071071 is the recon's silence row (Motion skillUseDisable 4) and 90000322 a skillUseDisableIDs row, in both data
+    /// sets.</summary>
+    [Test]
+    [GameData]
+    public void TheSilenceRowsSilenceTheList()
+    {
+        var list = DataList(DataSets.Dir());
+        list.Add(Add(1, 60071071));
+        Assert.That(list.Find(1)?.LevelData?.SkillUseDisable, Is.EqualTo(4u));
+        Assert.That(list.SkillUseDisableMask, Is.EqualTo(4u));
+        list.Add(Add(2, 90000322));
+        var ids = list.Find(2)?.LevelData?.SkillUseDisableIds;
+        Assert.That(ids, Is.Not.Null.And.Not.Empty);
+        Assert.That(ids.All(list.IsSkillUseDisabled), Is.True);
+    }
 }
