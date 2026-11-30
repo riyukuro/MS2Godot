@@ -29,6 +29,7 @@ public sealed partial class ScreenMaskEffectNode : Node3D
     double clock;
     bool started;
     float shown = -1f;
+    double nextTrace;
 
     public ScreenMaskEffectNode(EffectScreenMaskParam param, PackSet packs)
     {
@@ -73,6 +74,7 @@ public sealed partial class ScreenMaskEffectNode : Node3D
         }
         bool running = effect.Tick(clock);
         float blend = effect.Blend;
+        if (Trace && clock >= nextTrace) { nextTrace = clock + 0.25; GD.Print($"screen mask blend {blend:0.00} at {clock - delay:0.00} s"); }
         if (blend != shown)
         {
             shown = blend;
