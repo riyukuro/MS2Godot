@@ -12,6 +12,7 @@ namespace Ms2.Formats.Tests;
 /// The effect level of detail (<see cref="EffectLod"/>): the Graphics option's effect step, the "Eff_LOD=n" user property that
 /// CNifEffect::FUN_14154cf20 (nifeffectparam.cpp:1231-1257) culls by, and the xml part attribute lodSkipLevel.
 /// </summary>
+[NonParallelizable]
 public class EffectLodTests
 {
     const string Archive = "Resource/Model/Effect";
