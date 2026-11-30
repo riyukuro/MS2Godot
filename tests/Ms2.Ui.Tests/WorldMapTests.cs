@@ -546,6 +546,7 @@ public class WorldMapTests
     /// <summary>TakeTaxi's on-foot branch (uiworldmapdialog.cpp:1407-1424) turns the player to the last station, z + 180, before
     /// the call; the rider's call after the dismount (mypc.cpp:3414-3419) does not turn. GitHub issue #62: before, nothing turned.</summary>
     [Test]
+    [GameData]
     public void OnFootTheCallTurnsToTheStationFirstAndARiderDoesNot()
     {
         var r = Rig(out _);

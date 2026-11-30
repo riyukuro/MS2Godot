@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// CAnimationManager::PlayAnimation (<see cref="SequenceResolve"/>) with its kf's own cycle; TakeTaxi turns the player to the
 /// station first (<see cref="TaxiStationAction.CallRotation"/>); FUN_141527160 gates the call (<see cref="OwnPcState.CanEnterCall"/>).
 /// </summary>
+[DataFixture]
 public class TaxiCallPoseTests
 {
     [Test]
@@ -29,14 +30,14 @@ public class TaxiCallPoseTests
     /// weapon prefix and set name falls back to it), and its kf's cycle is 0, a loop: it holds through phase 0x65 until
     /// PlayIdle. Before, the call played it once (StartInteractAnim(name, false)) and the body went back to idle after 2.33 s.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheCallPlaysObjectReactBHeldOnBothBodies(string variable)
+    [Test]
+    [GameData]
+    public void TheCallPlaysObjectReactBHeldOnBothBodies()
     {
         var nx = CoupleEmotionTableTests.NifXmlPath();
         if (nx == null) Assert.Ignore("no nif.xml");
         var spec = new NifSpec(nx);
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var all = packs.List(BodySequences.Archive).ToList();
         foreach (var body in new[] { "male", "female" })
         {
@@ -49,7 +50,7 @@ public class TaxiCallPoseTests
                 Assert.That(seq, Is.EqualTo(TaxiCallState.CallAnimation), $"{body} with '{prefix}'");
             }
             var kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(BodySequences.Archive, BodySequences.Entry(body, TaxiCallState.CallAnimation))));
-            TestContext.Progress.WriteLine($"{variable} {body}: {TaxiCallState.CallAnimation} cycle {kf.Cycle}");
+            TestContext.Progress.WriteLine($"{DataSets.Var} {body}: {TaxiCallState.CallAnimation} cycle {kf.Cycle}");
             Assert.That(kf.Cycle, Is.Zero, $"{body}: a loop");
             Assert.That(SequenceResolve.Holds(kf.Cycle), Is.True, $"{body}: held until the idle at the end of 0x65");
         }
@@ -61,14 +62,14 @@ public class TaxiCallPoseTests
     /// statecashcalldata.cpp:167: PlayAnimation(name, 1.0f, false, false)), held until PlayAnimationById(0) at the end (:312).
     /// Every kind on both bodies of both data sets: the bare sequence, and whether its kf holds.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheCashCallSequencesOnBothBodies(string variable)
+    [Test]
+    [GameData]
+    public void TheCashCallSequencesOnBothBodies()
     {
         var nx = CoupleEmotionTableTests.NifXmlPath();
         if (nx == null) Assert.Ignore("no nif.xml");
         var spec = new NifSpec(nx);
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         foreach (var body in new[] { "male", "female" })
             foreach (int kind in new[] { 1, 2, 3, 4, 5, 6 })
             {
@@ -76,7 +77,7 @@ public class TaxiCallPoseTests
                 var seq = SequenceResolve.Resolve(name, "", n => BodySequences.Exists(packs, body, n));
                 Assert.That(seq, Is.EqualTo(name), $"{body} kind {kind}: {name} is in the body");
                 var kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(BodySequences.Archive, BodySequences.Entry(body, name))));
-                TestContext.Progress.WriteLine($"{variable} {body} kind {kind}: {name} cycle {kf.Cycle}, held {SequenceResolve.Holds(kf.Cycle)}");
+                TestContext.Progress.WriteLine($"{DataSets.Var} {body} kind {kind}: {name} cycle {kf.Cycle}, held {SequenceResolve.Holds(kf.Cycle)}");
             }
     }
 

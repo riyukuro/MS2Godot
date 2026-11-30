@@ -11,17 +11,17 @@ namespace Ms2.Audio.Tests;
 /// channel volume of the taxi's honk Ride_Claxon (System/02100036, the car taxi's arrival effect) is 1 times its curve, and it
 /// does not start 720 or more away; a male npc voice (Voice/ko/Normal/Male/90140030) the same way within 834.
 /// </summary>
+[DataFixture]
 [NonParallelizable]
 public class EventStartDistanceTests
 {
     const string Honk = "MS2Sound/Sound/System/02100036", Voice = "MS2Sound/Sound/Voice/ko/Normal/Male/90140030";
 
-    static SoundLibrary Library(string variable)
+    static SoundLibrary Library()
     {
-        var d = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore($"{variable} is not set");
+        var d = DataSets.Dir();
         var soundDir = Path.Combine(d, "Sound");
-        if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {variable}");
+        if (!File.Exists(Path.Combine(soundDir, "MS2Sound.fev"))) Assert.Ignore($"no Sound/MS2Sound.fev under {DataSets.Var}");
         return new SoundLibrary(soundDir, AudioData.IsKr(AudioData.Packs(d)) ? 0 : 2);
     }
 
@@ -38,11 +38,11 @@ public class EventStartDistanceTests
         Heard(clip, distance, slider) / (1 - clip.Rolloff.OcclusionAt(distance));
 
     /// <summary>The probe's channel volumes of the honk (category volume 1). Before, the clip played at 0.19 of them, everywhere.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheTaxiHonkPlaysAtItsEventVolumeAndStartsWithin715(string variable)
+    [Test]
+    [GameData]
+    public void TheTaxiHonkPlaysAtItsEventVolumeAndStartsWithin715()
     {
-        var clip = Clip(Library(variable), Honk);
+        var clip = Clip(Library(), Honk);
         Assert.That(clip.Volume, Is.EqualTo(1f).Within(1e-4f), "the honk's own volume (the event's 1, the probe's channel volume at 0)");
         Assert.That(clip.StartsFrom, Is.EqualTo(0f).Within(1e-3f));
         Assert.That(clip.StartsTo, Is.EqualTo(0.19071f * 3750f).Within(0.5f), "the end of its start range: length 0.1907 of 0..3750");
@@ -53,13 +53,14 @@ public class EventStartDistanceTests
     }
 
     /// <summary>The category slider scales it as the client's EventCategory::setVolume does (<see cref="SoundMix.Gain"/>).</summary>
-    [TestCase("MS2_DATA", 0.56f)]
-    [TestCase("MS2_DATA", 0.25f)]
-    [TestCase("MS2_GMS2_DATA", 0.56f)]
-    [TestCase("MS2_GMS2_DATA", 1f)]
+    [DataCase("MS2_DATA", 0.56f)]
+    [DataCase("MS2_DATA", 0.25f)]
+    [DataCase("MS2_GMS2_DATA", 0.56f)]
+    [DataCase("MS2_GMS2_DATA", 1f)]
+    [GameData]
     public void TheHonkFollowsItsCategorySlider(string variable, float slider)
     {
-        var clip = Clip(Library(variable), Honk);
+        var clip = Clip(Library(), Honk);
         var mix = new SoundMix();
         mix.SetCategoryVolume(clip.Category, slider);
         Assert.That(clip.Category, Is.GreaterThanOrEqualTo(0), "the honk has a category slot");
@@ -67,11 +68,11 @@ public class EventStartDistanceTests
         Assert.That(Heard(clip, 1711f, mix.Gain(clip.Category)), Is.Zero, "the camera of the first report, 1711 away: FMOD starts nothing");
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void AnNpcVoicePlaysAtItsEventVolumeAndStartsWithin834(string variable)
+    [Test]
+    [GameData]
+    public void AnNpcVoicePlaysAtItsEventVolumeAndStartsWithin834()
     {
-        var clip = Clip(Library(variable), Voice);
+        var clip = Clip(Library(), Voice);
         // The event's volume is 1 (the probe's channel volume at 0); the clip carries its sub-category's 0.708 on top, which
         // FMOD puts on the category and not on the channel (the probe's audibility 0.5957 = 0.708 x 0.8414).
         Assert.That(clip.Volume, Is.EqualTo(0.708f).Within(0.001f), "the event's 1 times its sub-category's 0.708");
@@ -81,11 +82,11 @@ public class EventStartDistanceTests
     }
 
     /// <summary>A 2D event's distance parameter is never moved, and a simple event has none: they start anywhere.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TwoDAndSimpleEventsStartAnywhere(string variable)
+    [Test]
+    [GameData]
+    public void TwoDAndSimpleEventsStartAnywhere()
     {
-        var fev = Library(variable).Fev;
+        var fev = Library().Fev;
         int twoD = 0, simple = 0;
         foreach (var ev in fev.AllEvents)
         {
@@ -104,11 +105,11 @@ public class EventStartDistanceTests
     /// listener does (the probe: System/02100055 and Skill/Assassin/04400011), so its curve ends where its range does
     /// (<see cref="DistanceRolloff.PlaysTo"/>).
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryEventWithAStartDistance(string variable)
+    [Test]
+    [GameData]
+    public void EveryEventWithAStartDistance()
     {
-        var lib = Library(variable);
+        var lib = Library();
         var fev = lib.Fev;
         var byGroup = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
         int count = 0, loops = 0, startNotZero = 0;
@@ -132,7 +133,7 @@ public class EventStartDistanceTests
             if (!byGroup.TryGetValue(g, out var list)) byGroup[g] = list = new();
             list.Add($"{ev.Name} {from:F0}..{to:F0} of {ev.MaxDistance:F0} (was x{(to - from) / (ev.MaxDistance - ev.MinDistance):F3}){(ev.DefLoops[0] ? " loops" : "")}");
         }
-        TestContext.Progress.WriteLine($"{variable}: {count} events start only within a distance ({loops} loop, {startNotZero} start past their min)");
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {count} events start only within a distance ({loops} loop, {startNotZero} start past their min)");
         foreach (var (g, list) in byGroup)
             TestContext.Progress.WriteLine($"  {g}: {list.Count}: {string.Join("; ", list.Take(list.Count > 40 ? 6 : 40))}{(list.Count > 40 ? " ..." : "")}");
         Assert.That(byGroup.Values.SelectMany(l => l).Any(e => e.StartsWith("02100036 ", StringComparison.Ordinal)), Is.True, "the honk");

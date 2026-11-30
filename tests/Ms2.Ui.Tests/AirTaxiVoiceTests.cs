@@ -15,6 +15,7 @@ namespace Ms2.Ui.Tests;
 /// caster's gender and job voice, the same ids as the PC_AirTaxi_Call row. Before, the emotion's effect files were read and
 /// never played (<see cref="FaceEmotion.EffectHost"/>).
 /// </summary>
+[DataFixture]
 public class AirTaxiVoiceTests
 {
     const string AirTaxi = "AirTaxi_A", AirTaxiEffect = "CH/Emotion/Eff_AirTaxi.xml";
@@ -61,11 +62,11 @@ public class AirTaxiVoiceTests
     /// Both base faces of both data sets: the call's key plays the face's AirTaxi_A emotion with its effect file through the
     /// pc's effect host; the rest face that follows removes it and plays none; the same emotion again does not start over.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheAirTaxiKeyPlaysItsEmotionsEffectOnBothFaces(string variable)
+    [Test]
+    [GameData]
+    public void TheAirTaxiKeyPlaysItsEmotionsEffectOnBothFaces()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var table = new EmotionTable(packs, EmotionTable.Item);
         foreach (var (gender, body) in new[] { (0, "male"), (1, "female") })
         {
@@ -102,11 +103,11 @@ public class AirTaxiVoiceTests
     /// Eff_AirTaxi.xml on both data sets: the phone nif in the left hand, and per caster one voice: the own pc's gender's
     /// part only (onlyCasterMyPC: nothing for another pc), its job's event the same as the PC_AirTaxi_Call row for every job.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void TheEffectIsThePhoneAndTheCallersVoice(string variable)
+    [Test]
+    [GameData]
+    public void TheEffectIsThePhoneAndTheCallersVoice()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var parts = new EffectTable(packs).Get(AirTaxiEffect);
         Assert.That(parts, Is.Not.Null.And.Not.Empty, AirTaxiEffect);
         var nif = parts.Single(p => p.Type == "nif");
@@ -133,11 +134,11 @@ public class AirTaxiVoiceTests
     /// 90000069 / 91000067) have a face effect with a voice; the black market one (kind 4) a face effect without; kind 6 and
     /// the car taxi none.
     /// </summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryCallSequencesFaceEffects(string variable)
+    [Test]
+    [GameData]
+    public void EveryCallSequencesFaceEffects()
     {
-        using var packs = new PackSet(RcGap.Data(variable));
+        using var packs = new PackSet(DataSets.Dir());
         var table = new EmotionTable(packs, EmotionTable.Item);
         var effects = new EffectTable(packs);
         var withVoice = new SortedSet<string>(StringComparer.Ordinal);
@@ -155,7 +156,7 @@ public class AirTaxiVoiceTests
                     var voices = files.SelectMany(f => effects.Get(f) ?? new List<EffectPart>())
                         .Where(p => p.Type == "soundEvent" && !p.SkippedFor(new EffectOwner(EffectOwner.KindMyPc, gender, 1, false)))
                         .Select(p => p.SoundEventFor(1, false)).ToList();
-                    TestContext.Progress.WriteLine($"{variable} {body} {call}: {seq} {key} -> emotion {(data == null ? "none" : data.Name)}, effects [{string.Join(", ", files)}], voices [{string.Join(", ", voices)}]");
+                    TestContext.Progress.WriteLine($"{DataSets.Var} {body} {call}: {seq} {key} -> emotion {(data == null ? "none" : data.Name)}, effects [{string.Join(", ", files)}], voices [{string.Join(", ", voices)}]");
                     if (voices.Count != 0) withVoice.Add(seq);
                 }
             }
