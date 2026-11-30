@@ -166,7 +166,8 @@ public sealed class MailListController : UiController
 
     /// <summary>
     /// SetMailInfo (@0x1419e5a10): the movie's setMailInfo with the mail's view (an empty object when not found). The
-    /// system kinds' sender, title and content go through ReplaceObjectAndValueWords. Not ported: kind 0x70's "wedding"
+    /// system kinds' (100..0x70) sender, title and content go through ReplaceObjectAndValueWords; every other kind's three
+    /// texts are escaped, so only those system words can carry a link. Not ported: kind 0x70's "wedding"
     /// member (ReadTicketMail, STILL-OPEN) and the "token{n}" members without <see cref="PriceText"/>.
     /// </summary>
     public void SetMailInfo(long id)
@@ -182,6 +183,16 @@ public sealed class MailListController : UiController
                 sender = Texts.ReplaceObjectAndValueWords(sender);
                 title = Texts.ReplaceObjectAndValueWords(title);
                 content = Texts.ReplaceObjectAndValueWords(content);
+            }
+            else
+            {
+                // Any other kind (the player kinds 1..3, the ad mail) carries a player's text, shown as typed. The movie
+                // takes these fields as html, so markup in them would draw as a live link. The client escapes typed
+                // text the same way (texttohtml.cpp:708) and its opener checks no host (uicommon.cpp:704-710), so only
+                // the system words above may reach it.
+                sender = MessengerController.Escape(sender);
+                title = MessengerController.Escape(title);
+                content = MessengerController.Escape(content);
             }
             info.Add(("sender", sender));
             info.Add(("title", title));

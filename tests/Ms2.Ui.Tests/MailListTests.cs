@@ -223,6 +223,52 @@ public class MailListTests
         Assert.That(opened, Has.Count.EqualTo(1));
     }
 
+    /// <summary>A player's mail (kinds 1..3) is shown as typed: markup in its sender, title or body is plain text, so a
+    /// written link neither draws as a link nor opens anything on a click. The client hands the player's text to the movie
+    /// unprocessed, with no host check on the opener (uimaillistdialog.cpp:487-551, uicommon.cpp:704-710); the escape is the
+    /// one its chat input applies to typed text (texttohtml.cpp:708).</summary>
+    [TestCase((byte)1)]
+    [TestCase((byte)2)]
+    [TestCase((byte)3)]
+    public void APlayerMailLinkIsShownAsTextAndOpensNothing(byte kind)
+    {
+        const string markup = "<a href='event:externalWeb,https://other.example/'>label</a>";
+        var book = Book(M(kind, 5, 5));
+        var mail = book.Find(5);
+        mail.Content = markup;
+        mail.Title = markup;
+        mail.Sender = markup;
+        var (h, c, _) = Load(book);
+        var opened = new List<string>();
+        h.Model.OpenExternalWeb = opened.Add;
+        h.Model.OpenWebPage = opened.Add;
+        c.SetMailInfo(5);
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+        var field = FindText(h.Player.Root, "<a href", true);
+        Assert.That(field, Is.Not.Null, "the markup is shown literally");
+        Assert.That(field.Text, Does.Contain("label</a>"));
+        var box = field.getCharBoundaries(field.Text.IndexOf("label", StringComparison.Ordinal));
+        var (gx, gy) = field.LocalToGlobal(box.x + box.width / 2, box.y + box.height / 2);
+        h.Player.Click(gx, gy);
+        Assert.That(opened, Is.Empty, "a player's link opens no page");
+        // every text field the mail page shows holds the literal markup, never an active link
+        var all = new List<AsTextField>();
+        void Walk(AsDisplayObject o)
+        {
+            if (o is AsTextField t && t.Text.Contains("event:", StringComparison.Ordinal)) all.Add(t);
+            if (o is AsContainer cc) foreach (var k in cc.Children) Walk(k);
+        }
+        Walk(h.Player.Root);
+        Assert.That(all, Is.Not.Empty);
+        foreach (var t in all)
+        {
+            var b = t.getCharBoundaries(0);
+            var (x, y) = t.LocalToGlobal(b.x + b.width / 2, b.y + b.height / 2);
+            h.Player.Click(x, y);
+        }
+        Assert.That(opened, Is.Empty);
+    }
+
     /// <summary>The creation mail's address sits under a long body: the body is scrolled to it (the wheel over the field)
     /// and the click on the link where it is drawn opens it.</summary>
     [Test]
