@@ -45,7 +45,7 @@ public class RainDropsTests
     [Test, GameData]
     public void TheRainMapEffectsHaveTheRainFallTypes()
     {
-        using var packs = new PackSet(RcGap.Data("MS2_DATA"));
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
         var table = new EffectTable(packs);
         int FallType(string id) => table.Get(id)!.Last(p => p.Type == "weather").FallType;
         Assert.That(RainDropRule.Enabled(FallType("BG/weather/Eff_Rain.xml")), Is.True, "Eff_Rain (the Kerning interchange's)");
@@ -255,7 +255,7 @@ public class RainDropsTests
     [Test, GameData]
     public void TheKerningInterchangeDropsLandOnItsCubeTops()
     {
-        var packs = TestData.Packs(RcGap.Data("MS2_DATA"));
+        var packs = TestData.Packs(RcGap.Data(DataSets.Var));
         var map = FieldMap.Load(packs, new FlatLibrary(packs), "02000083_bf");
         var cubes = map.Entities.Where(RainCubeHeights.RaisesColumn).ToList();
         var h = RainCubeHeights.Build(map.Entities);
@@ -293,7 +293,7 @@ public class RainDropsTests
         var nx = CoupleEmotionTableTests.NifXmlPath();
         if (nx == null) Assert.Ignore("MS2_NIFXML is not set and external/nifxml is not checked out");
         var spec = new Ms2.Formats.Nif.NifSpec(nx);
-        var packs = TestData.Packs(RcGap.Data("MS2_DATA"));
+        var packs = TestData.Packs(RcGap.Data(DataSets.Var));
         var tables = new GameTables(packs, "en");
         const string archive = "Resource/Model/Effect", prefix = "./Data/" + archive + "/";
         string Entry(string path)
