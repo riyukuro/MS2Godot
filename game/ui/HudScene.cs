@@ -302,7 +302,7 @@ public partial class HudScene : Node, IUiStageHost
             liveSession.GuideKeysOf = null; liveSession.GuideKeyDownOf = null; if (liveSession.GuideHud == this) liveSession.GuideHud = null; if (liveSession.TargetBar == TargetBar) liveSession.TargetBar = null; }
         unwatchNotices?.Invoke();
         unwatchNotices = null;
-        if (liveHome != null) { liveHome.HomeInfoApplied -= OnHomeInfoApplied; liveHome.SaveSlotsUpdated -= OnSaveSlotsUpdated; UnbindCubeBill(liveHome); liveHome = null; }
+        if (liveHome != null) { liveHome.HomeOptions = null; liveHome.HomeInfoApplied -= OnHomeInfoApplied; liveHome.SaveSlotsUpdated -= OnSaveSlotsUpdated; UnbindCubeBill(liveHome); liveHome = null; }
         unwatchChat?.Invoke();
         unwatchChat = null;
         unwatchCommunityPopup?.Invoke();
@@ -1192,6 +1192,7 @@ public partial class HudScene : Node, IUiStageHost
             unwatchNotices = () => live.Notice -= onNotice;
             WireUserChat(live);
             liveHome = live;
+            live.HomeOptions = HomeOptionData;
             live.HomeInfoApplied += OnHomeInfoApplied;
             live.SaveSlotsUpdated += OnSaveSlotsUpdated;
             BindCubeBill(live);

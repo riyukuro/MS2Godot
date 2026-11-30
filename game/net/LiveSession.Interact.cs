@@ -338,13 +338,43 @@ public partial class LiveSession
     }
 
     /// <summary>ResponseCube 0x33 / 0x34 / 0x36 (scenestategame.cpp:10699-10743): an error shows its build notice; otherwise the home
-    /// setting's byte is set. STILL-OPEN: UgcHomeOptionData::ApplyBg / ApplyLight / ApplyCamera (the field's background, light and camera) are not ported.</summary>
+    /// setting's byte is set and its own apply runs (:10714 ApplyBg, :10727 ApplyLight, :10740 ApplyCamera, ugchomebgdata.cpp:166-172).</summary>
     void OnHomeOption(ResponseCubeHomeOption m)
     {
         if (m.Error != 0) { ShowBuildNotice(m.Error); return; }
-        if (m.Mode == ResponseCubeHomeOption.ModeBackground) CubeMap.SetBackground(m.Value);
-        else if (m.Mode == ResponseCubeHomeOption.ModeLight) CubeMap.SetLighting(m.Value);
-        else CubeMap.SetCamera(m.Value);
+        if (m.Mode == ResponseCubeHomeOption.ModeBackground) { CubeMap.SetBackground(m.Value); ApplyHomeSetting(m.Value, null, null); }
+        else if (m.Mode == ResponseCubeHomeOption.ModeLight) { CubeMap.SetLighting(m.Value); ApplyHomeSetting(null, m.Value, null); }
+        else { CubeMap.SetCamera(m.Value); ApplyHomeSetting(null, null, m.Value); }
+    }
+
+    /// <summary>UgcHomeOptionData's rows, by the document position the setting bytes key (the option dialog's data).</summary>
+    public Func<Ms2.Formats.World.UgcHomeOptionData> HomeOptions;
+
+    /// <summary>The home settings that came before the field was built (the LoadUgcMap's house info); they run when it is built.</summary>
+    (byte? Bg, byte? Light, byte? Camera)? pendingHomeSetting;
+
+    /// <summary>
+    /// Unk_UhSetting::Apply (@0x140b68f60, ugchomebgdata.cpp:274-279) runs the three, an option packet runs its own: ApplyBg swaps the
+    /// backdrop (<see cref="Field.ChangeBackground"/>), ApplyLight sets the ambient colour (<see cref="Ms2.Ui.Hud.IFieldLights.Ambient"/>),
+    /// ApplyCamera enters the home camera mode (<see cref="Field.ApplyHomeCamera"/>). Before the field is built they wait for it.
+    /// </summary>
+    void ApplyHomeSetting(byte? bg, byte? light, byte? camera)
+    {
+        if (triggerField == null || !GodotObject.IsInstanceValid(triggerField)) { pendingHomeSetting = (bg, light, camera); return; }
+        var data = HomeOptions?.Invoke();
+        if (data == null) return;
+        if (bg is byte b) ShowBackground(triggerField, data.GetBgPath(b));
+        if (light is byte l)
+        {
+            var (r, g, bl) = data.GetLightColor(l);
+            ((Ms2.Ui.Hud.IFieldLights)triggerField).Ambient = new System.Numerics.Vector3(r, g, bl);
+        }
+        if (camera is byte c)
+        {
+            var (ox, oy, oz) = data.GetCameraOffset(c);
+            var (ux, uy, uz) = data.GetCameraUp(c);
+            triggerField.ApplyHomeCamera(new System.Numerics.Vector3(ox, oy, oz), new System.Numerics.Vector3(ux, uy, uz));
+        }
     }
 
     /// <summary>The built field's cube map (its player's CubeGrid), or null before the field is built.</summary>
@@ -499,6 +529,7 @@ public partial class LiveSession
         // the client returns unless the world is loaded (state 4, :2174)
         if (m != null && fieldEntry.Loaded)
             FieldCubeCells()?.SetHome(m.Home?.Owner ?? 0, m.Home?.Area ?? 10, m.Home?.Height ?? 5, m.Home != null);
+        if (m?.Home is { } home && fieldEntry.Loaded) ApplyHomeSetting(home.Background, home.Lighting, home.Camera);   // :2241 Unk_UhSetting::Apply
         bool first = !fieldEntry.Answered;
         var answer = fieldEntry.LoadUgcMap(m, Send);
         GD.Print($"live: LoadUgcMap mode {m.Mode} map {m.MapId}{(m.Home != null ? ", with the house info" : "")}"

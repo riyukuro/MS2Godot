@@ -2072,6 +2072,7 @@ public partial class LiveSession : Node
         foreach (var body in pendingTriggers) ApplyTrigger(field, body);
         pendingTriggers.Clear();
         if (pendingBackground != null) { ShowBackground(field, pendingBackground); pendingBackground = null; }
+        if (pendingHomeSetting is { } home) { pendingHomeSetting = null; ApplyHomeSetting(home.Bg, home.Light, home.Camera); }
         regionSkills.Clear(); RegionSkillLog.Clear();
         HitEffects.Clear();
         var layer = remote = new RemoteLayer(field, builder, entry.Enter.CharacterId) { Feature8e = CodiFeature, ServerNow = () => ServerTime, HotTimes = HotTimes, ItemExists = id => ItemExists?.Invoke(id) ?? true, HitEffects = HitEffects, SightRange = () => FieldProperties.SightRange, NpcTalking = () => IsTalking(), OwnPosition = () => ClientPositionOf(player) };
@@ -2424,6 +2425,7 @@ public partial class LiveSession : Node
         ownStateExit.RecallCastingTimeMs = Constants()?.Int("RecallCastingTime", 5000) ?? 5000;
         player.SetBattleStance(SelfInBattle);
         player.ServerTick = () => game?.Session.ServerTick ?? 0;
+        player.CameraModeType = () => triggerField != null && IsInstanceValid(triggerField) ? triggerField.CameraModeId : 2;
         SyncDeadFlag();   // an own FieldAddUser with no health: the flag, no state (scenestategame.cpp:11185)
         player.InteractAnimEnded += () => reactState?.SequenceEnded();
         player.StateSyncOut += records => SendSync(records, false);

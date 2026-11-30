@@ -105,6 +105,8 @@ public partial class Player
     public event Action<System.Collections.Generic.List<(Ms2.Net.Packets.StateSync Record, int Tick)>> RideSyncOut;
     /// <summary>GetServerTick (live): stamps each record when it is queued (m_nAC = nTick, mypc.cpp:2332).</summary>
     public Func<int> ServerTick;
+    /// <summary>CameraMgr::GetModeType (camera.cpp:780-783), the sync record's Unknown1: 2 for the follow mode, 17 in the home mode.</summary>
+    public Func<int> CameraModeType;
     /// <summary>MyPC::SendStateChange (mypc.cpp:3655-3666): mode, argument and the feet position in field units (live only).</summary>
     public event Action<byte, byte, Vector3> StateChangeOut;
     /// <summary>The body entered another move state: its client state id (<see cref="StateId"/>). CStateManager::ChangeState
@@ -351,7 +353,7 @@ public partial class Player
     /// floats follow); Speed = m_pos48 = m_posBF4 = the camera mode's Euler rotation m_setting.m_18 in degrees as int16 (FUN_140afdd40 over the eye and look, ported in Ms2.Net CameraMath; cameramode.cpp:316-331,
     /// targetcameramode.cpp:302,872). It is refreshed with every record while CameraMgr::m_1b0 != 0, which is set at field camera setup (camera.cpp:803 via 1847) and cleared only at teardown (camera.cpp:855; mypc.cpp:2291, 1256),
     /// so it follows the camera; Unknown1 = m_n54 = CameraMgr::GetModeType() when the record is made (mypc.cpp:2331; ridee.cpp:947), 2 for the field's CTargetCameraMode (camera.cpp:780-783, 2020). 17 is CHomeCameraMode
-    /// (homecameramode.h:57), housing only (camera.cpp:1938-1941); Unknown1 must become 17 while the player is in a home (CHomeCameraMode) once live housing exists, we always send 2 now. Sniff check (kms2-sniffs, builds 2493-2549): Unknown1 = 17 appears only on map 62000000 (housing, builds 2495-2511 incl. the 2525 era files), every other map carries 2. Rotation2 = m_f58 = GetTargetYaw, x10; Unknown3 = m_fTime x1000 (the record's age, ms).
+    /// (homecameramode.h:57), housing only (camera.cpp:1938-1941); Unknown1 is <see cref="CameraModeType"/>, 17 once the home option's camera is applied (Field.ApplyHomeCamera); read when the record is flushed, not when it was queued. Sniff check (kms2-sniffs, builds 2493-2549): Unknown1 = 17 appears only on map 62000000 (housing, builds 2495-2511 incl. the 2525 era files), every other map carries 2. Rotation2 = m_f58 = GetTargetYaw, x10; Unknown3 = m_fTime x1000 (the record's age, ms).
     /// m_vel3c is the move buffer's input (MoveInputDir), sent as it is: the receiver rotates it by the record's camera.
     /// </summary>
     Ms2.Net.Packets.StateSync LiveRecord(SyncRecord q)
@@ -362,7 +364,7 @@ public partial class Player
             State = q.Skill ? (byte)Ms2.Net.Replay.ActorCast.SkillState : StateId(q.State), SubState = q.Sub,
             Position = new Ms2.Net.Packets.Vector3S((short)q.Pos.X, (short)q.Pos.Y, (short)q.Pos.Z),
             Rotation = (short)(q.BodyYaw * 10f), Rotation2 = (short)(q.Yaw * 10f), SyncNumber = q.Cell,
-            Speed = new Ms2.Net.Packets.Vector3S((short)q.CamEuler.X, (short)q.CamEuler.Y, (short)q.CamEuler.Z), /* camera field: see LiveRecord doc */ Unknown1 = 2,
+            Speed = new Ms2.Net.Packets.Vector3S((short)q.CamEuler.X, (short)q.CamEuler.Y, (short)q.CamEuler.Z), /* camera field: see LiveRecord doc */ Unknown1 = (byte)(CameraModeType?.Invoke() ?? 2),
             Unknown3 = (short)(q.Time * 1000f),   // WriteShortDivScaled(m_fTime, 1000), the record's age in ms (statesyncobject.cpp:126)
         };
         if (!q.Skill && q.State == MoveState.Hold)

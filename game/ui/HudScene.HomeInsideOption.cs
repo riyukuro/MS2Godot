@@ -15,6 +15,10 @@ public partial class HudScene
     MovieDialog homeInsideOptionMovie;
     UgcHomeOptionData ugcHomeOptions;
 
+    /// <summary>UgcHomeOptionData::GetInstance: the option rows, read once.</summary>
+    UgcHomeOptionData HomeOptionData() => ugcHomeOptions ??= new UgcHomeOptionData(assets.Packs,
+        id => hudModel.Tables.StringTableText(UgcHomeOptionData.NameTable, id), root => Ms2.Ui.FeatureElements.Collect(assets.Packs, root, "list", "id"));
+
     bool HomeInsideOptionOpen => homeInsideOptionMovie != null && homeInsideOption?.IsClosed == false;
 
     void ToggleHomeInsideOption()
@@ -34,9 +38,7 @@ public partial class HudScene
             homeInsideOptionMovie.QueueFree();
             homeInsideOptionMovie = null;
         }
-        ugcHomeOptions ??= new UgcHomeOptionData(assets.Packs, id => hudModel.Tables.StringTableText(UgcHomeOptionData.NameTable, id),
-            root => Ms2.Ui.FeatureElements.Collect(assets.Packs, root, "list", "id"));
-        var c = homeInsideOption = new HomeInsideOptionDialogController(new HomeInsideOptionHost(liveHome, ugcHomeOptions));
+        var c = homeInsideOption = new HomeInsideOptionDialogController(new HomeInsideOptionHost(liveHome, HomeOptionData()));
         var m = homeInsideOptionMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
