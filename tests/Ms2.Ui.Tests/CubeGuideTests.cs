@@ -10,6 +10,7 @@ namespace Ms2.Ui.Tests;
 /// SetGuideVisible :658-665, Update :1527-1640, FUN_1410aa6f0 :868-940, the slide's Unk_EaseOut fishingmanager.cpp:312-320;
 /// GitHub issue #70): when it is drawn, the cell it takes, the slide to a new cell, and the three assets in the data.
 /// </summary>
+[DataFixture]
 public class CubeGuideTests
 {
     sealed class Cells : ICubeCells
@@ -218,8 +219,9 @@ public class CubeGuideTests
 
     /// <summary>The whole list of guide assets: each commonResource key names an effect nif that is in the pack, and the
     /// build mark (the lift's) loads with a drawn mesh.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void EveryGuideAssetIsInTheDataAndTheBuildMarkLoads(string variable)
     {
         var packs = TestData.Packs(RcGap.Data(variable));
@@ -243,8 +245,9 @@ public class CubeGuideTests
     /// <summary>The whole list of carriable objects: every map's MS2Liftable entities by kind (ItemStackCount). The guide
     /// does not depend on the kind or the item (craft mode 2's asset is the build mark whatever is carried), so each kind's
     /// carry is drawn.</summary>
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void EveryCarriableKindDrawsTheGuide(string variable)
     {
         var packs = TestData.Packs(RcGap.Data(variable));

@@ -10,6 +10,7 @@ namespace Ms2.Quest.Tests;
 /// start check of an epic quest that requires either one is unknown, and the quest tracker (which needs a known "can start")
 /// never recommended it.
 /// </summary>
+[DataFixture]
 public class LiveQuestInputsTests
 {
     // the epic quests whose require reads the fame grade (the first five) or the sub job (the last), by the quest before them
@@ -27,8 +28,9 @@ public class LiveQuestInputsTests
             SubJobSource = subJob is int s ? () => s : null,
         };
 
-    [TestCase("MS2_DATA", "KR")]
-    [TestCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
     public void TheSixFameAndSubJobQuestsCanStartOnceTheirInputsAreKnown(string env, string region)
     {
         using var packs = new PackSet(RcGap.Data(env));

@@ -7,11 +7,12 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
-/// <summary>The cut scene movie pane over a usm (needs MS2_DATA): UICutSceneMovie::Play (@0x14190fef0, uicutscenemovie.cpp:377-389)
+/// <summary>The cut scene movie pane over a usm (needs the game data): UICutSceneMovie::Play (@0x14190fef0, uicutscenemovie.cpp:377-389)
 /// plays a usm in the pane's own movie (PlayUsm :392-404), and OnLoadComplete (:118-139) shows the skip window (m_exit) unless the
 /// path is the intro story. The key prompts and the system text layers are hidden at the same time (FUN_141adb7b0 :1789-1794), the pane's
 /// layer (0x21) is not among them.</summary>
 [NonParallelizable]
+[DataFixture]
 public class CutSceneMovieUsmPaneTests
 {
     static readonly Regex UsmMovie = new(@"<action\s+name=""PlaySceneMovie""[^>]*?fileName=[""'](?<f>[^""']*\.usm)[""']", RegexOptions.IgnoreCase);
@@ -20,6 +21,7 @@ public class CutSceneMovieUsmPaneTests
     static AsDisplayObject Child(CutSceneMovieController c, string name) => c.Host.Child(name) as AsDisplayObject;
 
     [Test]
+    [GameData]
     public void AUsmShowsTheSkipWindowOverTheVideoAndNoBlackBackdrop()
     {
         var (packs, src) = CutSceneMovieSwfTests.Open();
@@ -34,6 +36,7 @@ public class CutSceneMovieUsmPaneTests
     }
 
     [Test]
+    [GameData]
     public void TheIntroStoryHasNoSkipWindowAtLoad()
     {
         var (packs, src) = CutSceneMovieSwfTests.Open();
@@ -45,6 +48,7 @@ public class CutSceneMovieUsmPaneTests
     }
 
     [Test]
+    [GameData]
     public void TheSkipWindowShowsWhileTheGuideAndTheSystemTextLayersAreHidden()
     {
         var (packs, src) = CutSceneMovieSwfTests.Open();
@@ -62,6 +66,7 @@ public class CutSceneMovieUsmPaneTests
     /// does not read the freed pane's m_exit (gone, so never visible) but its own pane's, or the state's ExitShown without one
     /// (vfunc_13 :246-254 reads the pane's own m_exit).</summary>
     [Test]
+    [GameData]
     public void AFreedPaneNoLongerAnswersTheNextMoviesEsc()
     {
         var (packs, src) = CutSceneMovieSwfTests.Open();
@@ -82,6 +87,7 @@ public class CutSceneMovieUsmPaneTests
 
     /// <summary>Whole list: every usm the trigger scripts play shows the skip window, except the intro story.</summary>
     [Test]
+    [GameData]
     public void EveryTriggerUsmMovieShowsTheSkipWindow()
     {
         var (packs, src) = CutSceneMovieSwfTests.Open();

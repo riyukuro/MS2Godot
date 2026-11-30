@@ -12,14 +12,19 @@ namespace Ms2.Ui.Tests;
 /// The chat item links' preview: UIMessenger::vfunc_45 "itemPreview" (uimessenger.cpp:4643-4652) and
 /// UIGroupMessenger::vfunc_45 "itemPreview" (uigroupmessenger.cpp:625-634). Each looks the uid up in its browser's linked
 /// items and calls ItemPreviewMgr::OpenPreview(item, 0) only while ItemPreviewMgr::IsHudOn (itempreview.cpp:915: m_bHudOn);
-/// an unknown uid and the HUD off do nothing. Needs MS2_DATA for the item table and the movies.
+/// an unknown uid and the HUD off do nothing. Needs the game data for the item table and the movies.
 /// </summary>
+[DataFixture]
 public class ChatItemPreviewTests
 {
-    static PackSet packs;
-    static KeyTable keys;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static KeyTable keys { get => keysBySet.Value; set => keysBySet.Value = value; }
+    static readonly PerDataSet<KeyTable> keysBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     const long LinkUid = 77;
     const int LinkItemId = 11300001;
@@ -28,8 +33,7 @@ public class ChatItemPreviewTests
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
@@ -56,6 +60,7 @@ public class ChatItemPreviewTests
     static ChatItemLinks Links() => new(new[] { new EquipItem { Uid = LinkUid, Id = LinkItemId, Rarity = 1 } });
 
     [Test]
+    [GameData]
     public void AMessengerItemPreviewOpensTheLinkedItemOnlyWhileTheHudIsOn()
     {
         var m = Model();
@@ -96,6 +101,7 @@ public class ChatItemPreviewTests
     /// as a left click and the preview never opened from a click.
     /// </summary>
     [Test, NonParallelizable]   // the left click's createTooltip reads UiHost.Tooltips, which ChatLinkClickTests sets
+    [GameData]
     public void ARightClickOnAChatItemLinkAsksTheMessengerForThePreview()
     {
         var (c, h, _, _, _) = HudTests.ChatWindow();
@@ -137,6 +143,7 @@ public class ChatItemPreviewTests
     }
 
     [Test]
+    [GameData]
     public void AGroupMessengerItemPreviewOpensTheLinkedItemOnlyWhileTheHudIsOn()
     {
         var m = Model();

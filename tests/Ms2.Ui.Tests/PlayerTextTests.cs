@@ -10,23 +10,25 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>
 /// Text another player wrote is shown as typed in every html field: a modified client's markup in a motto, a memo, a title
-/// or a name never becomes a link or an event (needs MS2_DATA). The probe markup is a web link and an event link; a field
+/// or a name never becomes a link or an event (needs the game data). The probe markup is a web link and an event link; a field
 /// that drew either as a link, or opened a page, fails.
 /// </summary>
 [NonParallelizable]
+[DataFixture]
 public class PlayerTextTests
 {
     internal const string Markup = "<a href='event:externalWeb,https://other.example/x'>click</a>";
 
-    static PackSet packs;
-    static MovieSource src;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
 
     static PackSet Packs()
     {
         if (packs == null)
         {
-            var d = Environment.GetEnvironmentVariable("MS2_DATA");
-            if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+            var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
@@ -135,6 +137,7 @@ public class PlayerTextTests
 
     /// <summary>A chat line of another player that carries a web link: drawn as the typed text, and a click on it opens nothing.</summary>
     [TestCase(0)]
+    [GameData]
     public void ChatLineMarkupIsShownAsTextAndOpensNothing(int type)
     {
         var (c, h, m, _, _) = HudTests.ChatWindow();
@@ -155,6 +158,7 @@ public class PlayerTextTests
 
     /// <summary>The server's item link in a player's line stays a link: one click, one tooltip.</summary>
     [Test]
+    [GameData]
     public void ChatItemLinkOfAPlayerLineStillOpensItsTooltip()
     {
         var (c, h, _, _, _) = HudTests.ChatWindow();
@@ -175,6 +179,7 @@ public class PlayerTextTests
 
     /// <summary>A name with a quote and markup does not end the link's attribute, so it cannot add an event of its own.</summary>
     [Test]
+    [GameData]
     public void ChatNameCannotLeaveItsLinkAttribute()
     {
         var (c, h, m, _, _) = HudTests.ChatWindow();
@@ -194,6 +199,7 @@ public class PlayerTextTests
     }
 
     [Test]
+    [GameData]
     public void AMottoTooltipDrawsAsTyped()
     {
         Packs();
@@ -213,6 +219,7 @@ public class PlayerTextTests
     }
 
     [Test]
+    [GameData]
     public void AMinimapPlayerTooltipDrawsAsTyped()
     {
         var tables = new GameTables(Packs(), "en");

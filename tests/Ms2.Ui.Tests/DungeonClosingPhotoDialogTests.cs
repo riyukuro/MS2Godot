@@ -12,19 +12,22 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
-/// <summary>The dungeon closing photo (UIDungeonClosingPhotoDialog, uidungeonclosingphotodialog.cpp) on its movie (needs MS2_DATA): the members the
+/// <summary>The dungeon closing photo (UIDungeonClosingPhotoDialog, uidungeonclosingphotodialog.cpp) on its movie (needs the game data): the members the
 /// packet keeps, the 2000 ms banner before it opens, the layout of the clips, the texts, the add friend button and its request, the timers and the
 /// reward window that follows its close. No test asserts a language-specific string.</summary>
+[DataFixture]
 public class DungeonClosingPhotoDialogTests
 {
-    static PackSet packs;
-    static MovieSource src;
-    static GameTables tables;
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
 
     static GameTables Tables()
     {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
+        var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
         return tables ??= new GameTables(packs, "en");
@@ -155,6 +158,7 @@ public class DungeonClosingPhotoDialogTests
     // ---- OnClosingPhotoPacket ----
 
     [Test]
+    [GameData]
     public void ThePacketKeepsAtMostTenMembersAndSkipsOnesNotOnTheField()
     {
         var e = new Env();
@@ -169,6 +173,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void ARecordTextIsTheTypesKeyFormattedWithItsValueAndEmptyForNoneOrAnUnknownType()
     {
         var e = new Env();
@@ -193,6 +198,7 @@ public class DungeonClosingPhotoDialogTests
     // ---- the banner and when the photo opens ----
 
     [Test]
+    [GameData]
     public void AClearShowsTheBannerAndOpensThePhotoTwoSecondsLater()
     {
         var e = new Env();
@@ -212,6 +218,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void AFailShowsItsBannerWithoutASoundAndOpensTheSameWay()
     {
         var e = new Env();
@@ -223,6 +230,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void AnotherResultOrNoMassiveEventPaneOpensThePhotoAtOnce()
     {
         var e = new Env();
@@ -236,6 +244,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void ThePhotoDoesNotOpenAfterTheBannerWhenTheFieldChanged()
     {
         var e = new Env();
@@ -246,6 +255,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void NothingOpensWithoutALocalPlayer()
     {
         var e = new Env();
@@ -262,6 +272,7 @@ public class DungeonClosingPhotoDialogTests
     [TestCase(5)]
     [TestCase(7)]
     [TestCase(10)]
+    [GameData]
     public void EachMemberHasItsClipShownAtItsPlaceAndTheRestStayHidden(int n)
     {
         var e = Opened(n);
@@ -281,6 +292,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheMembersNamesJobsRanksAndRecordTextsAreFilled()
     {
         var e = Opened(2, rank: 3, type: 0, value: 77);
@@ -298,6 +310,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void ANegativeRankHidesTheRankClip()
     {
         var e = Opened(2, rank: -1);
@@ -307,6 +320,7 @@ public class DungeonClosingPhotoDialogTests
     // ---- the add friend button ----
 
     [Test]
+    [GameData]
     public void TheAddFriendButtonIsShownForOthersOnlyNotForSelfNorFriends()
     {
         var e = Opened(3, env => env.W.Buddies.Add(new BuddyInfo { Id = 9, CharacterId = 3, Name = "Member3" }));
@@ -316,6 +330,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheMoviesAddFriendCallSendsTheInviteAndDisablesTheButton()
     {
         var e = Opened(3);
@@ -328,6 +343,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void AddFriendDoesNothingForSelfAFriendOrASlotOutOfRange()
     {
         var e = Opened(3, env => env.W.Buddies.Add(new BuddyInfo { Id = 9, CharacterId = 3, Name = "Member3" }));
@@ -342,6 +358,7 @@ public class DungeonClosingPhotoDialogTests
 
     [TestCase(4, 5000)]
     [TestCase(5, 8000)]
+    [GameData]
     public void ThePhotoClosesByItsTimerFiveSecondsOrEightFromFiveMembers(int n, int ms)
     {
         var e = Opened(n);
@@ -359,6 +376,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheCloseOpensTheRewardWindowWhileTheFieldIsThePacketsAndNotAfterAMove()
     {
         var e = Opened(2);
@@ -373,6 +391,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheSceneLeaveClosesAnOpenPhoto()
     {
         var e = Opened(2);
@@ -386,6 +405,7 @@ public class DungeonClosingPhotoDialogTests
     // ---- the buddy answer ----
 
     [Test]
+    [GameData]
     public void ABuddyPacketIsAnsweredOnlyWhileThePhotoIsOpen()
     {
         var e = new Env();
@@ -400,6 +420,7 @@ public class DungeonClosingPhotoDialogTests
     }
 
     [Test]
+    [GameData]
     public void ABuddyPacketForAKnownBuddyNamesItsRequestOrBlock()
     {
         var e = new Env();

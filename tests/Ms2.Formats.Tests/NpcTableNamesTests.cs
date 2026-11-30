@@ -10,14 +10,15 @@ namespace Ms2.Formats.Tests;
 /// (locale, feature) or that have no text are not kept, a placeholder takes the next language's text, and an empty row of the
 /// first language does not hide a later language's text. The field name tags and the level up guide read these two fields.
 /// </summary>
+[DataFixture]
 public class NpcTableNamesTests
 {
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
-    public void EveryRowNameAndTitleIsTheStringTablesText(string env)
+    [Test]
+    [GameData]
+    public void EveryRowNameAndTitleIsTheStringTablesText()
     {
-        var dir = Environment.GetEnvironmentVariable(env);
-        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        var dir = DataSets.Dir();
+        string env = DataSets.Var;
         using var packs = new PackSet(dir);
         var strings = new GameStrings(packs, "en");
         var names = strings.Table("npcname", "name");

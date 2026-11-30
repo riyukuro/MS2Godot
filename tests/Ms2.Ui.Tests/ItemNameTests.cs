@@ -167,6 +167,7 @@ public class ItemNameTests
     /// <summary>The name fields draw html: what a player wrote into an item's name (a UGC look's name, a score's music title
     /// and notified name, a pet's name) is shown as typed, so a tag or link in it is not drawn; the table's own name stays.</summary>
     [Test]
+    [GameData]
     public void APlayersTextInAnItemNameIsShownAsTyped()
     {
         var t = Model().Tables;

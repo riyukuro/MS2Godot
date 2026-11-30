@@ -792,6 +792,7 @@ public class GuildDialogTests
 
     /// <summary>The giver and the receiver are players' names: markup in either is drawn as typed, the item keeps its colour.</summary>
     [Test]
+    [GameData]
     public void TheStorageHistoryShowsTheNamesAsTyped()
     {
         var b = InGuild();

@@ -255,6 +255,7 @@ public class DungeonRecordBookTests
     /// <summary>The quest rule's dungeonBeginner question (vfunc_o10_17, questmanager_2.cpp:532-535): 1 once the helper reward can be
     /// claimed, else 0; not known (null) while the book has no room table.</summary>
     [Test]
+    [GameData]
     public void TheQuestHelperRewardAnswerFollowsTheRecordsHelperClaim()
     {
         var t = Tables();

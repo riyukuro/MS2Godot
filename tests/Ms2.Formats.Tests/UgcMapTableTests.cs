@@ -7,6 +7,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>LoadUGCMap (ugcmapdata_2.cpp:225-300) and FUN_1408a06a0 (@0x1408a06a0, ugcmapdata_1.cpp:150-156).</summary>
+[DataFixture]
 public class UgcMapTableTests
 {
     static UgcMapTable Table(params (int Id, string Xml)[] maps)
@@ -77,10 +78,10 @@ public class UgcMapTableTests
     public void TheEntryIsTheEightDigitMapId() => Assert.That(UgcMapTable.EntryOf(2000001), Is.EqualTo("ugcmap/02000001.xml"));
 
     [Test]
+    [GameData]
     public void TheDataHasTheHomeMap()
     {
-        var data = System.Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data) || !System.IO.Directory.Exists(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         using var packs = new PackSet(data);
         var t = new UgcMapTable(packs);
         // the home field: one group, not admin-only

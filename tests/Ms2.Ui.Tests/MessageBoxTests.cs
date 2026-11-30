@@ -748,6 +748,7 @@ public class MessageBoxTests
 
     /// <summary>The names in an invite are another player's text: shown as typed, never as a link.</summary>
     [Test]
+    [GameData]
     public void APlayersMarkupInAPartyOrGuildInviteIsShownAsText()
     {
         const string Markup = "<a href='event:externalWeb,http://example.invalid/x'>click</a>";

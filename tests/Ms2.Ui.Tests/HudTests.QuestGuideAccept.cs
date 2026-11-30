@@ -26,6 +26,7 @@ public partial class HudTests
     [TestCase(true, "result tick")]
     [TestCase(false, "result tick")]
     [TestCase(false, "started tick result")]
+    [GameData]
     public void QuestGuideAcceptingTheRecommendedQuestLeavesOneRow(bool traced, string events)
     {
         // The movie's createEntity and removeEntity find an entity of the same id only in the page list, not in the top

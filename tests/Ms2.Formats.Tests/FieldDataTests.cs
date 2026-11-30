@@ -218,10 +218,10 @@ public class FieldDataTests
 
     /// <summary>m_nIndoorMask (fielddata.cpp:742-748): 1, or 1 &lt;&lt; the &lt;indoor&gt; type; every field of the data.</summary>
     [Test]
+    [GameData]
     public void IndoorMaskFollowsTheIndoorElement()
     {
-        var data = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var data = DataSets.Dir();
         var packs = new PackSet(data);
         int indoor = 0, outdoor = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))

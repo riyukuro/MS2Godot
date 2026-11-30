@@ -261,6 +261,7 @@ public class GroupMessengerTests
 
     /// <summary>Another member's line is shown as typed: its markup (a web link) is no live link, a server item link stays.</summary>
     [Test]
+    [GameData]
     public void AMembersMarkupInAGroupLineIsShownAsText()
     {
         var m = Model();

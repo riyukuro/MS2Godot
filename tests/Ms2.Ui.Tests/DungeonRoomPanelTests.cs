@@ -243,6 +243,7 @@ public class DungeonRoomPanelTests
         .Select(f => (Rt.ToString(e.Host.Get(f, "text")), Colors(Rt.ToString(e.Host.Get(f, "htmlText"))))).ToList();
 
     [Test]
+    [GameData]
     public void TimeLimitRangesAreTheHoursAndMinutesOfTheirDaySeconds()
     {
         // RefreshLimits (uidungeonroomdialog.cpp:727-737): each range is "{0:02d}:{1:02d}~{2:02d}:{3:02d} " of Unk_DayTime's hour
@@ -256,6 +257,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void AMinimumUserCountIsRedForAPlayerWithNoParty()
     {
         // RefreshLimits (uidungeonroomdialog.cpp:700-705): CPartyManager::GetMemberCount, the party's member list (partymanager.cpp:605),
@@ -268,6 +270,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheDayOfWeekLineListsTheSetDaysByTheirCommonNames()
     {
         // FormatDayOfWeekList (clientdatetimehelpers.cpp:195): days 1..7 of the set bits, GetDayOfWeekName (:169) common 0x55c..0x562
@@ -283,6 +286,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void ADayOfWeekCooldownTooltipNamesItsDay()
     {
         // GetRewardCooldownTooltip (@0x140e15130): cooldown type 1 is common 0x9b2 of GetDayOfWeekName(cooldownValue)
@@ -293,6 +297,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void AnOpenPeriodTagShowsItsDatesInWhiteOrTheClosedTextInRed()
     {
         // RefreshLimits (:757-768): GetPeriod found -> s_dungeonRoom_limit_open_period of the two dates (FUN_14083bab0 with "/") in
@@ -310,6 +315,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void AnUpcomingOpenDateShowsTheYearMonthDayHourTextInRed()
     {
         // RefreshLimits (:752-756): now before openPeriodDate -> s_dungeonRoom_limit_open_period_upcoming of FormatYearMonthDayHour
@@ -324,6 +330,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void AnAdditionalEffectLineIsTheLevelOneNameWithTheStringTableTooltip()
     {
         // RefreshLimits (:745-751): the colour is whether the player has the effect, the name FUN_141812290(id, 1, "name") and the
@@ -343,6 +350,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheBannerLoaderLoadsTheRoomsBannerIconUrl()
     {
         // ctor (:600-601): an ASLoader on m_dungeonBanner; Refresh (:629): FUN_140d011c0 loads GetIconUrl(dungeonBanner)
@@ -356,6 +364,7 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    [GameData]
     public void TheSeasonScoreIsTheRecordsTimedScoreWhileItHolds()
     {
         // RankPanel Refresh (:353-355): GetRoomScore68 as a short, FUN_140719b50 ("{0}") into seasonScore when it is not negative

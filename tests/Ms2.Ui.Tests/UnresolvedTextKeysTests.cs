@@ -10,16 +10,10 @@ namespace Ms2.Ui.Tests;
 /// "QUESTDESCRIPTION_&lt;id&gt;_NAME") reached the screen as that raw key. Every surface reads the shared lookups, so each list
 /// here holds no marker on either data set: a marker is filled from the next language that has real text, else it is no text.
 /// </summary>
-[TestFixture]
+[DataFixture]
 public class UnresolvedTextKeysTests
 {
     static readonly string[] Chain = { "en", "kr" };
-
-    static IEnumerable<TestCaseData> Sets()
-    {
-        yield return new TestCaseData("MS2_DATA");
-        yield return new TestCaseData("MS2_GMS2_DATA");
-    }
 
     static PackSet Open(string variable)
     {
@@ -41,7 +35,9 @@ public class UnresolvedTextKeysTests
         return null;
     }
 
-    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void NoStringTableHoldsAMarker(string variable)
     {
         using var packs = Open(variable);
@@ -67,7 +63,9 @@ public class UnresolvedTextKeysTests
         Assert.That(left, Is.Empty, string.Join("\n", left.Take(15)) + $"\n{left.Count} in all");
     }
 
-    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void NoNpcRowHoldsAMarker(string variable)
     {
         using var packs = Open(variable);
@@ -80,7 +78,9 @@ public class UnresolvedTextKeysTests
         Assert.That(left, Is.Empty, string.Join("\n", left.Take(15)) + $"\n{left.Count} in all");
     }
 
-    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void NoQuestTextHoldsAMarker(string variable)
     {
         using var packs = Open(variable);
@@ -99,7 +99,9 @@ public class UnresolvedTextKeysTests
 
     /// <summary>The quest panel, tracker and journal words ($npcName, $npcTitle, $map ... through Ms2.Quest's ReservedWords) hold
     /// no marker either: every id any language's table has reads as text or "".</summary>
-    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void NoQuestWordHoldsAMarker(string variable)
     {
         using var packs = Open(variable);

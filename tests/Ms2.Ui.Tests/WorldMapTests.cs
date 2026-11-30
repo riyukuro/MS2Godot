@@ -544,6 +544,7 @@ public class WorldMapTests
     }
 
     [Test]
+    [GameData]
     public void OnlyATaxiRideOffWithAFieldStartsTheCall()
     {
         var r = Rig(out _);

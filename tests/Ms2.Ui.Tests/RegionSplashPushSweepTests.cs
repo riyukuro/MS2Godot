@@ -16,16 +16,10 @@ namespace Ms2.Ui.Tests;
 /// own (mode 5). Each level's motion 0 attacks give an up push (a push with pushUpDistance), a side push (a push without
 /// one) or no push, and each lands on the own PC as that kind.
 /// </summary>
+[DataFixture]
 public class RegionSplashPushSweepTests
 {
     const int Self = 500, Region = 9, Owner = 77;
-
-    static string Data()
-    {
-        var d = Environment.GetEnvironmentVariable("MS2_DATA");
-        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) Assert.Ignore("MS2_DATA is not set");
-        return d;
-    }
 
     sealed class Body : IHitBody
     {
@@ -129,9 +123,10 @@ public class RegionSplashPushSweepTests
     }
 
     [Test]
+    [GameData]
     public void EveryRegionAndSplashSkillLandsAsItsPushKind()
     {
-        var packs = new PackSet(Data());
+        var packs = new PackSet(DataSets.Dir());
         var table = new GameTables(packs, "en").SkillDamage;
         var children = SplashChildren(packs);
         var flats = new FlatLibrary(packs);

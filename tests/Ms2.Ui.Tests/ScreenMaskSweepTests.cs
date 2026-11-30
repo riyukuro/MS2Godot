@@ -15,10 +15,12 @@ namespace Ms2.Ui.Tests;
 /// - each trigger SetOnetimeEffect that names such an effect finds it in the effect table; the uses are counted per effect,
 ///   and an effect turned on (enable=1) in a trigger file that never turns it off (enable=0, same id) is listed.
 /// </summary>
+[DataFixture]
 public class ScreenMaskSweepTests
 {
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void EveryScreenMaskPartRunsToTheFullMaskAndClears(string env)
     {
         using var packs = new PackSet(RcGap.Data(env));
@@ -143,8 +145,9 @@ public class ScreenMaskSweepTests
         return (s >= 0 ? path.Substring(s + 1) : path).ToLowerInvariant();
     }
 
-    [TestCase("MS2_DATA")]
-    [TestCase("MS2_GMS2_DATA")]
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void EveryTriggerOneTimeEffectFindsItsEffectAndAScreenMaskIsTurnedOff(string env)
     {
         using var packs = new PackSet(RcGap.Data(env));
