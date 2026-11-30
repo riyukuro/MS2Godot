@@ -767,6 +767,23 @@ public class GuildDialogTests
         Assert.That(Rt.ToBoolean(c.Host.Get(c.StoragePage, "visible")), Is.False);
     }
 
+    /// <summary>The giver and the receiver are players' names: markup in either is drawn as typed, the item keeps its colour.</summary>
+    [Test]
+    public void TheStorageHistoryShowsTheNamesAsTyped()
+    {
+        var b = InGuild();
+        long now = 1_700_000_000;
+        b.ServerTime = () => now;
+        var (c, text) = StoragePage(b);
+        c.ServerTime = () => now;
+        c.OpenCategoryPage("Storage");
+        b.Apply(new GuildMessage((byte)0x70) { StorageHistory = new[] {
+            Line("<a href='event:externalWeb,u'>a</a>", "<img src='x'>", 5, 2, 3, now - 100) } });
+        string line = text.Single();
+        Assert.That(line, Does.Not.Contain("<a ").And.Not.Contain("<img"));
+        Assert.That(line, Does.StartWith("s_guild_storage_history_gift|&lt;a href='event:externalWeb,u'&gt;a&lt;/a&gt;|<FONT color='#12'>1:5</FONT>|3|&lt;img src='x'&gt;|"));
+    }
+
     [Test]
     public void TheStorageHistoryDoesNothingWithoutThePage()
     {

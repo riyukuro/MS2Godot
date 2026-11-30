@@ -129,7 +129,7 @@ public class PlayerTextTests
         }
         Assert.That(PlayerText.Chat("<A HREF=\"event:itemTooltip,1\">[x]</A><a href='event:externalWeb,u'>go</a>"),
             Does.Contain("<A HREF=\"event:itemTooltip,1\">[x]</A>").And.Contain("&lt;a href='event:externalWeb,u'&gt;go&lt;/a&gt;"));
-        foreach (int t in new[] { 0, 1, 2, 3, 4, 7, 8, 0xb, 0xc, 0x10, 0x12, 0x14, 0x19 }) Assert.That(PlayerText.IsPlayerChatType(t), Is.True, "type " + t);
+        foreach (int t in new[] { 0, 1, 2, 3, 4, 7, 8, 0xb, 0xc, 0x10, 0x12, 0x14, 0x17, 0x19 }) Assert.That(PlayerText.IsPlayerChatType(t), Is.True, "type " + t);
         foreach (int t in new[] { 5, 6, 9, 10, 0xd, 0xe, 0xf, 0x11, 0x13, 0x16, 0x1a }) Assert.That(PlayerText.IsPlayerChatType(t), Is.False, "type " + t);
     }
 
@@ -242,5 +242,18 @@ public class PlayerTextTests
         foreach (var t in seen) Assert.That(t, Does.Not.Contain("<a ").And.Contain(item));
         Assert.That(notices, Is.Not.Empty);
         foreach (var n in notices) Assert.That(n, Does.Not.Contain("<a ").And.Not.Contain("<b>"));
+    }
+
+    /// <summary>The rock-paper-scissors line (0x17) is a player's text the server gives back to the whole field, and it shows
+    /// only in the speaker's balloon, an html field: a link or a picture in it is the typed text.</summary>
+    [Test]
+    public void TheRockPaperScissorsLineIsShownAsTypedInTheBalloon()
+    {
+        var seen = new List<string>();
+        var b = new MessengerBrowser { ChatBalloon = (n, t, type) => seen.Add(t) };
+        b.OnUserChat(Line(0x17, Markup + "<img src='x'>"));
+        Assert.That(seen, Has.Count.EqualTo(1));
+        Assert.That(seen[0], Does.Not.Contain("<a ").And.Not.Contain("<img"));
+        Assert.That(seen[0], Does.Contain("&lt;a href='event:externalWeb").And.Contain("&lt;img src='x'&gt;"));
     }
 }

@@ -450,7 +450,8 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
     /// <summary>UpdateStorageHistory (@0x1419729d0, uiguilddialog.cpp:2692): the history newest first, the lines of the last 7 days only
     /// (older ones skipped), each s_guild_storage_history_gift of the giver, the item (its name in its grade's colour), the count, the
     /// receiver and the date (s_common_date_month_min of the local year, month, day, hour, minute), joined by newlines, into
-    /// m_history.m_textArea as HTML. Nothing without the page.</summary>
+    /// m_history.m_textArea as HTML. The two names are players' text, shown as typed (<see cref="PlayerText.Escape"/>). Nothing
+    /// without the page.</summary>
     void UpdateStorageHistory()
     {
         if (storagePage == null) return;
@@ -464,7 +465,8 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
             var t = Ms2.Net.MsTime.LocalTm(h.Time);
             string date = ClientFormat.Format(CommonByKey("s_common_date_month_min"), t.Year, t.Month, t.Day, t.Hour, t.Minute);
             string item = "<FONT color='#" + ItemTextColor(h.Item.Rank).ToString("x", System.Globalization.CultureInfo.InvariantCulture) + "'>" + StringTableText(1, h.Item.ItemId) + "</FONT>";
-            string line = ClientFormat.Format(CommonByKey("s_guild_storage_history_gift"), h.From.Name, item, (uint)h.Item.Count, h.To.Name, date);
+            string line = ClientFormat.Format(CommonByKey("s_guild_storage_history_gift"), PlayerText.Escape(h.From.Name), item, (uint)h.Item.Count,
+                PlayerText.Escape(h.To.Name), date);
             if (sb.Length > 0) sb.Append('\n');
             sb.Append(line);
         }

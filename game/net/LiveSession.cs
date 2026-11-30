@@ -4365,7 +4365,7 @@ public partial class LiveSession : Node
                 }
                 else if (line == "@link")
                 {
-                    // "@link": the rawChat held item shift-clicked into the chat input from the inventory and sent
+                    // "@link": the first held item shift-clicked into the chat input from the inventory and sent
                     bool back = false, linked = false;
                     void Seen(Ms2.Net.Packets.ChatMessage m, Func<Ms2.Net.Packets.WeddingChatHall> _) => back = true;
                     void Links(Ms2.Net.Packets.ChatItemLinks l) => linked = true;

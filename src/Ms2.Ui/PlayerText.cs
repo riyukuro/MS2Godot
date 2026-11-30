@@ -66,8 +66,9 @@ public static class PlayerText
     }
 
     /// <summary>The chat types whose text another player wrote (ChatType: normal, the channel and whisper lines, party,
-    /// guild, world, channel, super, guild megaphone, club, wedding); the others (notices, system and announcements, the
-    /// event line) are the server's own text and keep their markup.</summary>
+    /// guild, world, channel, super, guild megaphone, club, the rock-paper-scissors line the server gives back to the field
+    /// (0x17, shown in the speaker's balloon), wedding); the others (notices, system and announcements, the event line) are
+    /// the server's own text and keep their markup.</summary>
     public static bool IsPlayerChatType(int type) =>
-        type is 0 or 1 or 2 or 3 or 4 or 7 or 8 or 0xb or 0xc or 0x10 or 0x12 or 0x14 or 0x19;
+        type is 0 or 1 or 2 or 3 or 4 or 7 or 8 or 0xb or 0xc or 0x10 or 0x12 or 0x14 or 0x17 or 0x19;
 }
