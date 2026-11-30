@@ -50,7 +50,11 @@ namespace Ms2Godot.Tests;
 ///   ahead for FUN_14165b500(1);
 /// - the same spot facing out over the edge: FUN_14165c090 finds no wall at +54 ahead of the target, so it fails;
 /// - in the middle of the cube: the rays outside the faces start inside it and hit nothing;
-/// - the same corner with a cube in the next cell down the edge (y-1): no edge there.
+/// - the same corner with a cube in the next cell down the edge (y-1): no edge there;
+/// - near its -X edge, facing +Y at an inner corner (a cube one up and one over at x-1, y+1): the -X face passes;
+/// - at an outer corner facing -X, a post ahead of the -X face's target only: the -Y face is tried first and its
+///   FUN_14165c090 fails, which ends the test (pc.cpp:3946-3947), so it fails; with a cube in the next cell down the -Y
+///   edge the -Y face is skipped and the -X face passes.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerLadderCheck : Node3D
@@ -276,6 +280,14 @@ public partial class PlayerLadderCheck : Node3D
 
     // the edge cases (MS2 cells of 150): a cube with nothing under it, its top 450 up, and a cube one up at x+1, y-1
     static readonly Vector3 EdgeAt = new(9000, 0, 300), EdgeStepAt = new(9600, 0, 300);
+    // the -X face cases: an inner corner (a cube one up at x-1, y+1); an outer corner with a post 140-150 out along -X, the
+    // same with a cube at y-1
+    static readonly Vector3 EdgeXAt = new(10200, 0, 300), EdgeOuterAt = new(10800, 0, 300), EdgeOuterStepAt = new(11400, 0, 300);
+
+    // a post (not a cube) at MS2 x -150..-140, y -70..-40, z 200..240 from a cube's bottom: ahead of the -X face's target
+    // (x -103, the climb ray at z 218) when facing -X, out of reach of the -Y face's (x -55, y -103)
+    void EdgePost(Vector3 ms2Bottom) =>
+        Box(new Vector3(ms2Bottom.X - 145, ms2Bottom.Z + 240, -(ms2Bottom.Y - 55)), new Vector3(10, 40, 30));
 
     void EdgeCube(Vector3 ms2Bottom)
     {
@@ -313,6 +325,21 @@ public partial class PlayerLadderCheck : Node3D
         Expect(!EdgeGate(EdgeAt + nearEdge, 0), "climb edge: facing out over the edge passes");
         Expect(!EdgeGate(EdgeAt + new Vector3(0, 0, MoveConfig.CubeSize), 90), "climb edge: the middle of the cube passes");
         Expect(!EdgeGate(EdgeStepAt + nearEdge, 90), "climb edge: a cube in the next cell down the edge passes");
+        // the -X face: 20 inside it, 30 toward y+1; rotZ 180 faces +Y, 270 faces -X
+        EdgeCube(EdgeXAt);
+        EdgeCube(EdgeXAt + new Vector3(-MoveConfig.CubeSize, MoveConfig.CubeSize, MoveConfig.CubeSize));
+        Expect(EdgeGate(EdgeXAt + new Vector3(-55, 30, MoveConfig.CubeSize), 180), "climb edge: the -X face inner corner facing +Y is refused");
+        Expect(!pc.ClimbTargetAhead, "climb edge: a wall ahead found at the -X face inner corner");
+        // the outer corner, 20 inside both faces
+        var corner = new Vector3(-55, -55, MoveConfig.CubeSize);
+        EdgeCube(EdgeOuterAt);
+        EdgePost(EdgeOuterAt);
+        Expect(!EdgeGate(EdgeOuterAt + corner, 270), "climb edge: the outer corner passes on the -X face after the -Y face failed its target test");
+        EdgeCube(EdgeOuterStepAt);
+        EdgeCube(EdgeOuterStepAt + new Vector3(0, -MoveConfig.CubeSize, 0));
+        EdgePost(EdgeOuterStepAt);
+        Expect(EdgeGate(EdgeOuterStepAt + corner, 270), "climb edge: the -X face with the -Y edge closed is refused");
+        Expect(!pc.ClimbTargetAhead, "climb edge: a wall ahead found at the -X face with the -Y edge closed");
     }
 
     void Run()
