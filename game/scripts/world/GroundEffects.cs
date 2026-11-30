@@ -45,6 +45,8 @@ public partial class GroundEffects : Node3D
         {
             if (part.TypeId == EffectSkipTable.TypeVibrate) { CameraShakes.Play(parts, part, EffectOwner.OfKind(CasterKind)); continue; }
             if (part.Type != "nif" || string.IsNullOrEmpty(part.FilePath)) continue;
+            // lodSkipLevel above the effect step: the part is not made (CNifEffect::vfunc_3, nifeffectparam.cpp:768-771)
+            if (Ms2.Formats.World.EffectLod.PartSkipped(part.LodSkipLevel, Ms2.Formats.World.EffectLod.Step)) continue;
             var sc = Scene(part.FilePath);
             if (sc == null) continue;
             float s = part.Scale <= 0 ? 1 : part.Scale;
@@ -52,7 +54,7 @@ public partial class GroundEffects : Node3D
             // a finished effect of the same scene, duration and lighting is played again (Restart) in place of a new one
             var bin = BinOf(sc, part.Duration, part.UseLighting);
             bool reuse = bin.Free.Count > 0;
-            var fx = reuse ? bin.Free.Pop() : new EffectInstance(sc, builder, part.Duration, seed++, part.UseLighting);
+            var fx = reuse ? bin.Free.Pop() : new EffectInstance(sc, builder, part.Duration, seed++, part.UseLighting, true, part.Duration <= 0);
             fx.Position = at; fx.Rotation = new Vector3(0, yawRadians, 0);
             fx.FileSpace = new Transform3D(new Basis(q).Scaled(new Vector3(s, s, s)), new Vector3(part.Translate[0], part.Translate[1], part.Translate[2]));
             if (reuse) fx.Restart(part.StartDelay);

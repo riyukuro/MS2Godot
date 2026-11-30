@@ -227,7 +227,9 @@ public sealed class GameOptionHost : IGameOptionDialogHost
         Field.Active?.ApplyShimmer(state);
     }
 
-    public void SetEffectStep(int step) { }                   // CEffectService: not ported
+    /// <summary>CEffectService::FUN_1411a8880(step) (effectservice.cpp:2151-2155): the effect step, clamped to 1..3. The effects
+    /// being made read it (<see cref="Ms2.Formats.World.EffectLod"/>), and a running one of duration 0 walks its Eff_LOD tags again.</summary>
+    public void SetEffectStep(int step) => Ms2.Formats.World.EffectLod.Set(step);
     /// <summary>FUN_14125e4b0: the world (root) viewport's multisampling at once (RendererSettings); the client's renderer
     /// takes it at its next start.</summary>
     public void SetMultisampling(GameOption.Graphic state, int fbMode) =>

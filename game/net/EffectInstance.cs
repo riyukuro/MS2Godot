@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Formats.Model;
+using Ms2.Formats.World;
 
 namespace Ms2Godot.Net;
 
@@ -102,6 +103,9 @@ public sealed partial class EffectInstance : Node3D
     // each node's hidden state on this frame (Hidden) and whether it is worked out yet; visDyn: a node has a vis track, so
     // the states are worked out again each frame (else once)
     readonly bool[] hidden, hidDone; readonly bool visDyn;
+    // the effect level of detail (EffectLod): the nodes the Eff_LOD walk culled (null for an effect without the walk or a scene
+    // with no tagged node), the step it last ran at, and whether it runs again when the step changes (a zero duration)
+    readonly bool[] lodCulled; readonly bool lodRecheck; int lodLevel;
     readonly bool needCam;               // a billboard node or a particle system reads the camera
     readonly bool needAxes;              // a system has NiPSAlignedQuadGenerator quads, or is a world-space mesh-particle system
     readonly bool anyWorld;              // a system with particles is a world-space one (KeepWorld)
@@ -744,7 +748,12 @@ void fragment() {
 
     /// <param name="useLighting">The part's &lt;attachInfo useLighting&gt; (EffectPart.UseLighting): false draws every block
     /// unlit (EffectMesh.PartLightForm).</param>
-    public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true)
+    /// <param name="effectLod">The effect is a CNifEffect (an effect part of type nif): its model's Eff_LOD tags cull the nodes
+    /// above the effect step (<see cref="EffectLod"/>) when it is made, and again when the step changes if its duration is still 0
+    /// after the nif's controller time was taken (CNifEffect::vfunc_3 :739-744, vfunc_9 :856-859). Map effects and the other scene
+    /// effects do not walk the tags.</param>
+    /// <param name="partDuration0">The part's own duration is 0 (<paramref name="duration"/> may be a stand-in for it).</param>
+    public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true, bool effectLod = false, bool partDuration0 = false)
     {
         this.scene = scene; this.mb = mb; this.useLighting = useLighting; rng = new Random(seed);
         // The client removes an effect once the game time passes start + duration (CEffect::vfunc_9, OnTick), with no tail
@@ -754,6 +763,7 @@ void fragment() {
         life = emitUntil;
         world = new Transform3D[scene.Nodes.Count]; done = new bool[scene.Nodes.Count];
         hidden = new bool[scene.Nodes.Count]; hidDone = new bool[scene.Nodes.Count]; visDyn = scene.Nodes.Any(n => n.Vis != null);
+        if (effectLod && scene.AnyLod) { lodCulled = new bool[scene.Nodes.Count]; lodRecheck = partDuration0 && scene.Duration <= 1e-6; ApplyLod(); }
         rest = new Transform3D[scene.Nodes.Count]; restBasis = new Basis[scene.Nodes.Count]; restScale = new float[scene.Nodes.Count];
         for (int i = 0; i < scene.Nodes.Count; i++)
         {
@@ -900,6 +910,7 @@ void fragment() {
     /// last shown, as after its reset controller (Advance, DrawClones).</summary>
     public void Restart(float delay)
     {
+        if (lodCulled != null) { Array.Clear(lodCulled); lodLevel = 0; ApplyLod(); }   // a new CNifEffect: the walk runs afresh
         t = 0; Finished = false; Delay = delay; ParticlesEmitted = 0; haveZg = false;
         worldX = new Vector3(1, 0, 0); worldZ = new Vector3(0, 0, 1);
         if (!shown) { z.Visible = true; shown = true; }
@@ -1369,9 +1380,24 @@ void fragment() {
         if (i < 0) return false;
         if (hidDone[i]) return hidden[i];
         var n = scene.Nodes[i];
-        bool h = (n.Vis != null ? !n.Vis.At(n.VisCtl.Local(t)) : n.Culled) || Hidden(n.Parent);
+        bool h = (n.Vis != null ? !n.Vis.At(n.VisCtl.Local(t)) : n.Culled || (lodCulled != null && lodCulled[i])) || Hidden(n.Parent);
         hidden[i] = h; hidDone[i] = true;
         return h;
+    }
+
+    /// <summary>CNifEffect::FUN_14154cf20 (nifeffectparam.cpp:1231-1257): at a step other than the one it last ran at, every node
+    /// tagged "Eff_LOD=n" with n above the step is culled. A culled node stays culled (nothing un-culls it: a step raised
+    /// later does not bring a part back); a node with a vis track takes the track's value each frame instead (Hidden).
+    /// Once when the effect is made, and again on a change of step for an effect of duration 0 (:856-859). No allocation.</summary>
+    void ApplyLod()
+    {
+        int level = EffectLod.Step;
+        if (level == lodLevel) return;
+        lodLevel = level;
+        var nodes = scene.Nodes;
+        for (int i = 0; i < nodes.Count; i++)
+            if (nodes[i].Lod > 0 && EffectLod.Culls(nodes[i].Lod, level)) lodCulled[i] = true;
+        Array.Clear(hidDone);
     }
 
     /// <summary>Whether a clone's master node k (a slot in MasterNodes, with its parent slots par) is hidden at the particle's
@@ -1383,7 +1409,7 @@ void fragment() {
         for (; k >= 0; k = par[k])
         {
             var n = scene.Nodes[nodes[k]];
-            if (n.Vis != null ? !n.Vis.At(n.VisCtl.Local(age)) : par[k] >= 0 && n.Culled) return true;
+            if (n.Vis != null ? !n.Vis.At(n.VisCtl.Local(age)) : par[k] >= 0 && (n.Culled || (lodCulled != null && lodCulled[nodes[k]]))) return true;
         }
         return false;
     }
@@ -1485,6 +1511,7 @@ void fragment() {
         }
         // a static node's world transform depends on neither the time nor the camera: it is kept from the first frame
         foreach (int i in dynNodes) done[i] = false;
+        if (lodRecheck && lodLevel != EffectLod.Step) ApplyLod();
         if (visDyn) Array.Clear(hidDone);
         long q1 = ProbeOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
 

@@ -82,7 +82,7 @@ public sealed partial class SwooshEffect : MeshInstance3D
 
     /// <summary>The graphic option's effect step (CEffectService m_unk_188, FUN_1411a8880 clamps it to 1..3; 3 from the service's
     /// constructor).</summary>
-    public static int EffectStep = 3;
+    public static int EffectStep => EffectLod.Step;
     /// <summary>The service's m_unk_128 (1 from its constructor): the frame rate lowers the step of kind 3 and 5 owners.</summary>
     public static bool TrailMode = true;
 

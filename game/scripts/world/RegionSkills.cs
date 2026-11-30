@@ -527,6 +527,8 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
                 continue;
             }
             if (part.Type != "nif" || string.IsNullOrEmpty(part.FilePath) || Scene(part.FilePath) is not { } sc) continue;
+            // lodSkipLevel above the effect step: the part is not made (CNifEffect::vfunc_3, nifeffectparam.cpp:768-771)
+            if (Ms2.Formats.World.EffectLod.PartSkipped(part.LodSkipLevel, Ms2.Formats.World.EffectLod.Step)) continue;
             var local = new Xform(new Vec3(part.Translate[0], part.Translate[1], part.Translate[2]),
                 DummyWorld.EulerXyz(part.Rotation[0], part.Rotation[1], part.Rotation[2]), part.Scale <= 0 ? 1 : part.Scale);
             float duration = part.Loop ? 1e7f : part.Duration;
@@ -534,7 +536,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             // client makes no part
             EffectAttach.Hung hung = default;
             if (actor != null && part.AttachKind != 0 && !EffectAttach.Hang(part, actor, out hung)) continue;
-            var fx = new EffectInstance(sc, builder, duration, seed++, part.UseLighting) { Name = "RegionSkill_" + seed, Delay = part.StartDelay };
+            var fx = new EffectInstance(sc, builder, duration, seed++, part.UseLighting, true, part.Duration <= 0) { Name = "RegionSkill_" + seed, Delay = part.StartDelay };
             if (actor != null && part.AttachKind == 0)
             {
                 // AttachToOwnerNode (nifeffectparam.cpp:1044): in the world at the actor's node, not following it
