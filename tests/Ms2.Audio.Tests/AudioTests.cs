@@ -166,6 +166,26 @@ public class AudioTests
     }
 
     [Test]
+    public void TaxiCallVoiceResolvesToAnEventForEveryGenderAndJob()
+    {
+        // StateTaxiCall::vfunc_4 (statetaxicalldata.cpp:232) plays s_strTaxiCall = "PC_Taxi_Call" through PlaySystemSound (GitHub
+        // issue #62): a voice row by gender and job in table/systemsound.xml.
+        SoundDir(); // skips without game data
+        var packs = new Ms2.Formats.Pack.PackSet(Environment.GetEnvironmentVariable("MS2_DATA"));
+        var table = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
+        var lib = new SoundLibrary(SoundDir());
+        Assert.That(table.Find("PC_Taxi_Call"), Is.Not.Null, "PC_Taxi_Call has no row in systemsound.xml");
+        foreach (int gender in new[] { 0, 1 })
+            foreach (int job in new[] { 1, 10 })
+            {
+                var path = table.Resolve("PC_Taxi_Call", gender, job);
+                Assert.That(path, Is.Not.Null, $"gender {gender} job {job}: no sound id");
+                Assert.That(lib.ResolveEventClips(path), Is.Not.Null.And.Not.Empty, $"gender {gender} job {job}: {path} has no clip");
+                TestContext.WriteLine($"PC_Taxi_Call gender {gender} job {job} -> {path}");
+            }
+    }
+
+    [Test]
     public void FootstepsResolveToCharacterEvents()
     {
         SoundDir(); // skips without game data

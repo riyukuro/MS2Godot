@@ -67,4 +67,22 @@ public class TaxiCallCastTests
         s.Tick(1.1);
         Assert.That(log, Is.EqualTo(new[] { "idle" }));
     }
+
+    [Test]
+    public void TheLocalCallPlaysTheTaxiVoiceAfterTheBar()
+    {
+        var log = new List<string>();
+        var s = new TaxiCallState { StartCasting = (t, ms) => log.Add("bar"), PlaySound = k => log.Add("sound " + k) };
+        s.Begin(true, 5, 3000, true);
+        Assert.That(log, Is.EqualTo(new[] { "bar", "sound PC_Taxi_Call" }));
+    }
+
+    [Test]
+    public void AnotherPlayersCallHasNoVoice()
+    {
+        var log = new List<string>();
+        var s = new TaxiCallState { PlaySound = k => log.Add(k) };
+        s.Begin(true, 5, 3000, false);
+        Assert.That(log, Is.Empty);
+    }
 }

@@ -14,7 +14,8 @@ namespace Ms2.Ui;
 /// 0x66 (m_strArrive) and 0x68 (m_strLeave): <see cref="EffectKeys"/> names them in CommonResource, <see cref="SpawnEffect"/> plays them.
 /// The animation Object_React_B plays at the start, the idle and (m_bSurprise = 0.9 &lt; FUN_140768090(), <see cref="Surprise"/>) the
 /// face suprise_A at the end of 0x65.
-/// STILL-OPEN: the s_strTaxiCall sound and the camera / cube
+/// The voice PC_Taxi_Call plays after the bar opens.
+/// STILL-OPEN: the camera / cube
 /// calls (vfunc_23, SendRequestCube) are not ported; the phase times, the effects, the send and the idle return are.
 /// </summary>
 public sealed class TaxiCallState
@@ -52,6 +53,10 @@ public sealed class TaxiCallState
     public Action PlayIdle;
     /// <summary>FUN_14166ef10("suprise_A", 1, 0, false) (vfunc_3, end of 0x65 when <see cref="Surprise"/>): the owner's face.</summary>
     public Action<string> PlayFace;
+    /// <summary>PlaySystemSound(s_strTaxiCall, "") (vfunc_4 :232): the system sound row, local player only, after the bar opens.</summary>
+    public Action<string> PlaySound;
+    /// <summary>s_strTaxiCall (statetaxicalldata.cpp:30), a system sound row of table/systemsound.xml (the pc's voice by gender and job).</summary>
+    public const string CallSound = "PC_Taxi_Call";
     /// <summary>The call animation's sequence name (vfunc_4 :227).</summary>
     public const string CallAnimation = "Object_React_B";
     /// <summary>The surprised face's name (vfunc_3).</summary>
@@ -80,7 +85,11 @@ public sealed class TaxiCallState
         end = durationMs;
         Finished = false;
         PlayAnimation?.Invoke(CallAnimation);                    // :227, before the local-only bar
-        if (local) StartCasting?.Invoke(CastText, durationMs);   // :228-231
+        if (local)
+        {
+            StartCasting?.Invoke(CastText, durationMs);          // :228-231
+            PlaySound?.Invoke(CallSound);                        // :232
+        }
     }
 
     /// <summary>Common string 0x64b, the bar's text; the host sets it (<c>MessageBoxData.Common(0x64b)</c>).</summary>
