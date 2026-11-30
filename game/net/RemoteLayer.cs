@@ -311,6 +311,8 @@ public sealed partial class RemoteLayer : Node3D
     /// <summary>The field's npcs, dead or not.</summary>
     public IEnumerable<World.FieldNpcs.Placed> Npcs => npcs.All;
     public bool NpcDead(int objectId) => npcs.IsDead(objectId);
+    /// <summary>An npc's level (the add packet's, else its row's); 0 without the npc.</summary>
+    public int NpcLevel(int objectId) => npcs.KillTarget(objectId, out _, out _, out _, out int level) ? level : 0;
 
     /// <summary>WorldService::FindObjectById then vfunc_18 / vfunc_20 on a shown player or an npc: its position in the client's
     /// z-up coordinates and its rotation z in degrees; null when neither is here.</summary>

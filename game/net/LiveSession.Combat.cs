@@ -2238,6 +2238,55 @@ public partial class LiveSession
                 if ((nflags & 0x40) != 0) { Ms2.Ui.Hud.MessageBoxQueue.Next(); await frames(10); }
                 continue;
             }
+            if (step.StartsWith("killcount:"))      // killcount:<mobs>[:<npc id>]: that many mobs (MS2_LIVE_COMBAT_MOB without an id) spawned beside the player, the own level moved to the first one's when it is under 50 and more than 5 levels off (calcKillCount's gap), then each faced and attacked in turn; checks: the kill counter shows a count of 3 or more with the movie up, then hides once 5 s pass with no kill
+            {
+                var a = step.Split(':');
+                int count = int.Parse(a[1]), mob = a.Length > 2 ? int.Parse(a[2]) : int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0"));
+                var kc = live.KillCount;
+                Check("the HUD has the kill counter", kc != null);
+                if (kc == null) continue;
+                Shot("killcount_before.png");
+                var mine = new System.Collections.Generic.List<FieldNpcs.Placed>();
+                void Mine(FieldNpcs.Placed n) => mine.Add(n);
+                live.NpcAdded += Mine;
+                for (int i = 0; i < count; i++) { hud.SubmitChatLine("/npc " + mob); await frames(15); }
+                await until(() => mine.Count >= count, 60 * 10); await frames(60);
+                live.NpcAdded -= Mine;
+                Check($"the mobs are in the field ({mine.Count} of {count})", mine.Count >= count);
+                int mobLevel = mine.Count > 0 ? live.remote?.NpcLevel(mine[0].ObjectId) ?? 0 : 0, own = live.Me.User?.Level ?? 0;
+                GD.Print($"live: combat {step}: mob level {mobLevel}, own level {own}");
+                if (mobLevel > 0 && mobLevel < Ms2.Ui.Hud.KillCount.AnyGapLevel && Math.Abs(own - mobLevel) > Ms2.Ui.Hud.KillCount.LevelGap)
+                {
+                    hud.SubmitChatLine("/player level " + mobLevel);
+                    await until(() => live.Me.User?.Level == mobLevel, 60 * 20); await frames(30);
+                    GD.Print($"live: combat {step}: own level now {live.Me.User?.Level}");
+                }
+                int deadBefore = kills, press = 0, maxShown = 0; bool shotShown = false;
+                for (; press < 60 && mine.Any(Alive) && !live.Me.Dead; press++)
+                {
+                    var target = mine.Where(Alive).OrderBy(x => live.player.GlobalPosition.DistanceSquaredTo(x.Position)).First();
+                    hud.FaceScripted(target.Position); await frames(8);
+                    hud.AttackScripted(); await frames(30);
+                    if (kc.Shown > maxShown) maxShown = kc.Shown;
+                    if (kc.Shown >= kc.MinShow && !shotShown)
+                    {
+                        await frames(20); shotShown = true;
+                        GD.Print($"live: combat {step}: the counter shows {kc.Shown} (combo {kc.Kill.Count}, grade {kc.Kill.CurrentGrade}, bonus {kc.Kill.CurrentBonusExpRate}) at {Time.GetTicksMsec()}");
+                        Shot("killcount_shown.png");
+                    }
+                }
+                await frames(30);
+                if (kc.Shown > maxShown) maxShown = kc.Shown;
+                GD.Print($"live: combat {step}: {kills - deadBefore} exp line(s), {press} press(es), combo {kc.Kill.Count}, shown {kc.Shown}, most shown {maxShown}");
+                if (!shotShown && kc.Shown > 0) Shot("killcount_shown.png");
+                Check($"the kill counter showed {maxShown} (at least {kc.MinShow})", maxShown >= kc.MinShow);
+                Shot("killcount_end.png");
+                await until(() => kc.Shown == 0, 60 * 10); await frames(90);
+                Check($"the kill counter hid once the combo window passed (shown {kc.Shown})", kc.Shown == 0);
+                Shot("killcount_hidden.png");
+                if (own > 0 && live.Me.User?.Level != own) { hud.SubmitChatLine("/player level " + own); await until(() => live.Me.User?.Level == own, 60 * 20); GD.Print($"live: combat {step}: own level back to {live.Me.User?.Level}"); }
+                continue;
+            }
             if (step.StartsWith("chat:"))      // one chat line, no comma in it
             {
                 GD.Print($"live: combat {step}: {(hud.SubmitChatLine(step[5..]) ? "sent" : "no chat window")}");
