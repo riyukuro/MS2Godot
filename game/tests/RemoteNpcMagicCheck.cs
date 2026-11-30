@@ -21,7 +21,8 @@ namespace Ms2Godot.Tests;
 ///   end point (CMagic::FUN_14145ddd0) and flies to the second target, its end effect too. The targets are near enough for
 ///   the bounce to start inside the cast's skill state (a link still waiting at the state's exit is cancelled with it);
 /// - a packet without bServer waits on the cast record until the motion's attack point key ("p0", the kfm's companion xml)
-///   fires it (StateSkill::TextKeyEvent), not at the state's exit.
+///   fires it (StateSkill::TextKeyEvent), not at the state's exit;
+/// - the cost of many npc magics at once (<see cref="Stress"/>), printed.
 /// The skill, npcs and keys are the data set's own. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteNpcMagicCheck : Node3D
@@ -193,7 +194,81 @@ public partial class RemoteNpcMagicCheck : Node3D
             Check(!F<bool>(r2, "Waiting") && inState && System.Math.Abs(fired - keyAt) < 0.25,
                 $"the waiting root started {fired:0.00} s into the cast (state {npcs.StateOf(Owner)}), not at its p0 key {keyAt:0.00} s");
         }
-        Done($"npc {OwnerNpc} skill {Skill} motion {Motion}: made {made}, end effects {allEnds}, root {start} -> {rootEnd}, link -> {linkEnd}, p0 at {keyAt:0.00} s of {duration:0.00}, fired {fired:0.00} s");
+        string perf = await Stress(from);
+        Done($"{perf}; npc {OwnerNpc} skill {Skill} motion {Motion}: made {made}, end effects {allEnds}, root {start} -> {rootEnd}, link -> {linkEnd}, p0 at {keyAt:0.00} s of {duration:0.00}, fired {fired:0.00} s");
+    }
+
+    /// <summary>
+    /// The cost of many npc magics at once (a boss room's worst case): <see cref="StressOwners"/> casting npcs, each with a
+    /// server packet of <see cref="StressRoots"/> roots of two bounce links on far targets, so every magic flies for
+    /// seconds. With the layer's own frame stopped (nothing else runs), its magic tick (TickRemoteMagics: the npc magics'
+    /// flights, their scene effects' poses) is timed and its managed allocation counted per call over
+    /// <see cref="StressFrames"/> frames after a warm-up, against the same with no magic.
+    /// </summary>
+    const int StressOwners = 16, StressRoots = 6, StressFrames = 120;
+
+    async System.Threading.Tasks.Task<string> Stress(System.Numerics.Vector3 from)
+    {
+        var tick = typeof(RemoteLayer).GetMethod("TickRemoteMagics", Private);
+        if (tick == null) return "no tick";
+        var call = (System.Action<uint>)System.Delegate.CreateDelegate(typeof(System.Action<uint>), layer, tick);
+        async System.Threading.Tasks.Task<(double Bytes, long MaxBytes, double Ms, double MaxMs, int Magics, double FrameMs, int Allocating)> Measure()
+        {
+            layer.SetProcess(false);
+            for (int i = 0; i < 30; i++) { call((uint)Time.GetTicksMsec()); await Frame(); }
+            long bytes = 0, maxBytes = 0; double ms = 0, maxMs = 0; int magics = 0, allocating = 0;
+            long f0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            for (int i = 0; i < StressFrames; i++)
+            {
+                uint now = (uint)Time.GetTicksMsec();
+                long b0 = System.GC.GetAllocatedBytesForCurrentThread();
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                call(now);
+                double t = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                long b = System.GC.GetAllocatedBytesForCurrentThread() - b0;
+                if (b > 0) allocating++;
+                bytes += b; maxBytes = System.Math.Max(maxBytes, b); ms += t; maxMs = System.Math.Max(maxMs, t);
+                await Frame();
+            }
+            double frameMs = System.Diagnostics.Stopwatch.GetElapsedTime(f0).TotalMilliseconds / StressFrames;
+            for (int o = 0; o < StressOwners; o++) magics += layer.NpcMagicCount(100 + o);
+            layer.SetProcess(true);
+            return ((double)bytes / StressFrames, maxBytes, ms / StressFrames, maxMs, magics, frameMs, allocating);
+        }
+        var idle = await Measure();
+        var far = new System.Numerics.Vector3(0, -3000, 0);
+        Add(A, TargetNpc, far);
+        Add(B, TargetNpc, far + new System.Numerics.Vector3(400, 0, 0));
+        for (int o = 0; o < StressOwners; o++)
+            Add(100 + o, OwnerNpc, new System.Numerics.Vector3(-750 + 100 * o, 0, 0));
+        await Frame();
+        await Frame();
+        for (int o = 0; o < StressOwners; o++)
+        {
+            int owner = 100 + o;
+            long uid = 900 + o;
+            layer.Tracker.Events.Enqueue(new SkillUsedEvent(0, new SkillUse(uid, 0, owner, Skill, 1, Motion, default,
+                new System.Numerics.Vector3(0, -1, 0), default, 1f, false, false, 0, null)));
+            var roots = new List<SkillDamageTarget>();
+            for (int r = 0; r < StressRoots; r++)
+                roots.Add(new(uid * 100 + r * 3, A, 0, new[] { new SkillDamageLink(uid * 100 + r * 3 + 1, B, 1, 1), new SkillDamageLink(uid * 100 + r * 3 + 2, A, 2, 2) }));
+            var p = new System.Numerics.Vector3(-750 + 100 * o, 0, 80);
+            layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, new SkillDamage
+            {
+                Mode = 0, OwnerId = owner, SkillId = Skill, Level = 1, CastUid = uid, Motion = Motion, AttackPoint = 0,
+                Position = new Vector3S((short)p.X, (short)p.Y, (short)p.Z), MagicDirection = new System.Numerics.Vector3(0, -1, 0),
+                FromServer = true, Projectiles = roots,
+            }));
+        }
+        await Frame();
+        await Frame();
+        var busy = await Measure();
+        GD.Print($"remote npc magic perf: idle {idle.Bytes:0} B/call (max {idle.MaxBytes}, {idle.Allocating} of {StressFrames} calls allocate), "
+            + $"{idle.Ms:0.000} ms (max {idle.MaxMs:0.000}), frame {idle.FrameMs:0.00} ms; {busy.Magics} npc magics of {StressOwners} owners: "
+            + $"{busy.Bytes:0} B/call (max {busy.MaxBytes}, {busy.Allocating} of {StressFrames} calls allocate), {busy.Ms:0.000} ms "
+            + $"(max {busy.MaxMs:0.000}), frame {busy.FrameMs:0.00} ms, scene effects shown {ScenesShown()}");
+        Check(busy.Magics >= StressOwners * StressRoots, $"the stress kept {busy.Magics} npc magics in flight");
+        return $"{busy.Magics} magics: {busy.Bytes:0} B/call, {busy.Ms:0.000} ms/call";
     }
 
     void Done(string head)
