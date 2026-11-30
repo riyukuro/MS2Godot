@@ -101,6 +101,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     float modeFov = Ms2.Formats.Options.CameraOptions.NoFieldFov;
     float camYaw;                         // Ctrl + left/right arrows turn the camera round the player
     readonly TargetCameraZoom zoom = new();   // CTargetCameraMode's distance, angle and passes
+    readonly HomeCameraMode homeCamera = new();   // CHomeCameraMode (mode 17), which replaces the follow mode on a home after ApplyHomeCamera
+    (System.Numerics.Vector3 Offset, System.Numerics.Vector3 Up)? homeCameraPending;   // ApplyHomeCamera before the player stands
+    bool homeCameraOn;
     public const float MinCameraDistance = TargetCameraZoom.Nearest; // CCameraMode default nearest zoom (m_58)
     string shotDir;
     // scripted steps: seconds, input (right, forward), walk, shot file at the end
@@ -1043,12 +1046,49 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     void UpdateCamera(double dt = 0)
     {
         if (player == null || !player.IsInsideTree()) return;   // a player that failed to build never entered the tree
+        if (homeCameraOn || homeCameraPending != null)
+        {
+            UpdateHomeCamera(dt);
+            return;
+        }
         var ms2yaw = Mathf.DegToRad(cam.HAngleDeg + 180f) + camYaw;
         CameraYaw = ms2yaw;
         var p = player.GlobalPosition;
         zoom.Update(new System.Numerics.Vector3(p.X, p.Y, p.Z), ms2yaw, (float)dt, zoomInput, this);
         zoomInput = 0;
         SetFogBias(zoom.Distance);
+        Shake();
+    }
+
+    /// <summary>The camera mode CameraMgr runs: 2, the follow mode, or 17 (0x11), the home mode, which
+    /// the fall-return report carries as its camera field (<see cref="HomeCameraMode.ModeId"/>).</summary>
+    public int CameraModeId => homeCameraOn ? HomeCameraMode.ModeId : 2;
+
+    /// <summary>
+    /// UgcHomeOptionData::ApplyCamera's mode switch (ugchomebgdata.cpp:166-172): CameraMgr::SetMode(0x11, 1), then the mode's
+    /// re-target (vfunc_10), which puts the zoom at the farthest distance and the eye in place at once. The offset and the up axis are
+    /// the option row's, in MS2 axes (<see cref="Ms2.Formats.World.UgcHomeOptionData.GetCameraOffset"/>). It runs at the next camera
+    /// update, with the player where it then is.
+    /// </summary>
+    public void ApplyHomeCamera(System.Numerics.Vector3 offset, System.Numerics.Vector3 up) => homeCameraPending = (offset, up);
+
+    /// <summary>CHomeCameraMode::vfunc_8: <see cref="HomeCameraMode.Update"/> with the field's shown camera, as the follow mode does.</summary>
+    void UpdateHomeCamera(double dt)
+    {
+        var p = player.GlobalPosition;
+        var target = new System.Numerics.Vector3(p.X, p.Y, p.Z);
+        if (homeCameraPending is { } pend)
+        {
+            homeCameraPending = null;
+            homeCamera.Setting = cam;
+            homeCamera.Enter(pend.Offset, pend.Up, target);
+            homeCameraOn = true;
+            shownCam = null;   // the mode's m_c0 is 0: the first shown camera is the placed one (homecameramode.cpp:166, :379)
+            camBlending = false;
+        }
+        homeCamera.Update(target, (float)dt, zoomInput, this);
+        zoomInput = 0;
+        SetFogBias(homeCamera.Distance);
         Shake();
     }
 
