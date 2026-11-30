@@ -228,4 +228,41 @@ public class FrameEventPoolTests
         Assert.That((a1.Items[0], a2.Items[0]), Is.EqualTo(("first", "second")));
         Assert.That(a1.Items.Count, Is.EqualTo(1), "a later call does not reach an array an earlier one made");
     }
+
+    [Test]
+    public void ANativeBodyStillGetsItsOwnArray()
+    {
+        // a method the movie declares native (no body) and a scaleform.gfx body the runtime replaces: either native may
+        // keep its argument array, so neither may get the reused one
+        var abc = new AbcFile
+        {
+            Ints = new int[1], Uints = new uint[1], Doubles = new double[1], Strings = new[] { "" },
+            Namespaces = new[] { new Namespace { Name = "*" } }, NsSets = new[] { Array.Empty<int>() },
+            Multinames = new[] { new Multiname { Kind = 0, Name = "*" } },
+            Methods = new[]
+            {
+                new MethodInfo { Index = 0, ParamCount = 1, ParamTypes = new[] { 0 } },
+                new MethodInfo { Index = 1, ParamCount = 1, ParamTypes = new[] { 0 },
+                    Body = new MethodBody { Method = 1, MaxStack = 1, LocalCount = 2, MaxScopeDepth = 1, Code = new byte[] { 0x47 } } },
+            },
+            Instances = Array.Empty<InstanceInfo>(), Classes = Array.Empty<ClassInfo>(), Scripts = Array.Empty<ScriptInfo>(),
+            Hash = "invoke1-native-test",
+        };
+        var rt = new Runtime();
+        Runtime.Current = rt;
+        var ctx = new AbcContext(rt, abc, "test");
+        var gfx = new AsClass { Runtime = rt, Name = "scaleform.gfx.Probe", LocalName = "Probe", Ns = Ns.Public };
+        var declared = (AbcMethod)ctx.Method(0, null, null);
+        var replaced = (AbcMethod)ctx.Method(1, null, gfx);
+        var kept = new List<object[]>();
+        foreach (var m in new[] { declared, replaced }) rt.Natives[m.Name] = new NativeMethod(m.Name, (_, a) => { kept.Add(a); return Rt.Undef; });
+        foreach (var m in new[] { declared, replaced })
+        {
+            var f = new AsPlainFunction(rt, m);
+            f.Call1(null, "first");
+            f.Call1(null, "second");   // the second call resolves the native once more, past the first-call path
+        }
+        Assert.That(kept.Select(a => a[0]), Is.EqualTo(new[] { "first", "second", "first", "second" }));
+        Assert.That(kept.Distinct().Count(), Is.EqualTo(4), "each call's array is the native's own");
+    }
 }
