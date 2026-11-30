@@ -1520,6 +1520,50 @@ public partial class LiveSession
                 await until(() => !talk.Open, 60 * 5);
                 continue;
             }
+            if (step == "talkskip")      // talkskip: a talk with the plain npc that has the most voiced pages, skipped quickly by the action key (every 4th frame); the voice and UI sound log lines of the run print, and the voices still sounding are counted
+            {
+                var sfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
+                var stalk = sfc?.Talk;
+                if (stalk == null || !GodotObject.IsInstanceValid(live.player)) { Check($"{step}: the field's talk", false); continue; }
+                await until(() => live.TalkNpcs.Any(x => x.Row.Kind == 0 && x.Root.Visible && Alive(x)), 60 * 30);
+                int VoicedPages(FieldNpcs.Placed n)
+                {
+                    var def = stalk.ScriptTable.Find(n.Row.Id);
+                    return def == null ? 0 : def.Scripts.Where(sc => sc.Kind != "monologue").Select(sc => sc.Contents.Count(c => !string.IsNullOrEmpty(c.VoiceId))).DefaultIfEmpty(0).Max();
+                }
+                var cands = live.TalkNpcs.Where(x => x.Row.Kind == 0 && x.Root.Visible && Alive(x)).OrderByDescending(VoicedPages).Take(8).ToList();
+                GD.Print($"live: combat {step}: field {live.FieldId}, candidates {string.Join(" ", cands.Select(x => $"{x.Row.Id}/{VoicedPages(x)}"))}");
+                FieldNpcs.Placed snpc = null;
+                foreach (var tn in cands)
+                {
+                    double yaw = tn.Root.Rotation.Y;
+                    var front = new Vector3((float)Math.Sin(yaw), 0, (float)Math.Cos(yaw));
+                    live.player.GlobalPosition = tn.Position + front * 100 + new Vector3(0, 20, 0);
+                    live.player.Velocity = Vector3.Zero;
+                    live.player.Face(-front);
+                    await frames(30);
+                    await until(() => sfc.CurrentAction == Ms2.Ui.ActionKeyTarget.Talk && stalk.TalkActionNpcId == tn.Row.Id, 30);
+                    if (sfc.CurrentAction != Ms2.Ui.ActionKeyTarget.Talk || stalk.TalkActionNpcId != tn.Row.Id) continue;
+                    sfc.ActivateCurrentAction();
+                    await until(() => stalk.Open, 60 * 5);
+                    if (stalk.Open) { snpc = tn; break; }
+                }
+                Check($"{step}: the voiced npc's talk opened (npc {snpc?.Row.Id}, {(snpc == null ? 0 : VoicedPages(snpc))} voiced pages, field {live.FieldId})", snpc != null);
+                if (snpc == null) continue;
+                await frames(40);
+                int presses = 0;
+                for (; presses < 12 && stalk.Open; presses++)
+                {
+                    GD.Print($"live: combat {step}: press {presses + 1}");
+                    stalk.ActionKey();
+                    await frames(4);
+                }
+                await frames(30);
+                GD.Print($"live: combat {step}: {presses} quick presses, talk open {stalk.Open}");
+                Shot("talkskip.png");
+                if (stalk.Open) { stalk.End(); await until(() => !stalk.Open, 60 * 5); }
+                continue;
+            }
             if (step == "talkkeys")      // talkkeys: a talk with a plain npc by the action key; during it the inventory key (I) and the skill key (K) are pressed: no window opens (the field scene's keys stand while the talk scene is the sub scene); once it ended the inventory key opens the bag and closes it again
             {
                 var kfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
