@@ -123,9 +123,19 @@ public sealed class DataCaseAttribute(params object[] arguments) : TestCaseAttri
     IEnumerable<TestMethod> ITestBuilder.BuildFrom(IMethodInfo method, Test suite)
     {
         var set = DataSets.Name;
-        if (set == null || Arguments.Length == 0 || Arguments[0] is not string v) return [];
+        // Built outside a data set's fixture: the test lacks [GameData] or its class lacks [DataFixture] (a marked test of a data
+        // fixture is built only inside a set). That used to build nothing, so the test silently never ran; now it is reported.
+        if (set == null) return [NotRunnable(method, suite, "a [DataCase] test needs [GameData] and a [DataFixture] class: it is built for no data set and would never run")];
+        if (Arguments.Length == 0 || Arguments[0] is not string v) return [NotRunnable(method, suite, "a [DataCase]'s first argument is the data set's variable (MS2_DATA, MS2_GMS2_DATA)")];
         bool own = DataSets.All.Any(s => s.Var == v) ? v == DataSets.VarOf(set) : set == DataSets.All[0].Name;
         return own ? BuildFrom(method, suite) : [];
+    }
+
+    TestMethod NotRunnable(IMethodInfo method, Test suite, string reason)
+    {
+        var parms = new TestCaseParameters(Arguments) { RunState = RunState.NotRunnable };
+        parms.Properties.Set(PropertyNames.SkipReason, reason);
+        return new NUnitTestCaseBuilder().BuildTestMethod(method, suite, parms);
     }
 }
 
