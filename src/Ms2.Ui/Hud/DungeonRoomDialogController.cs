@@ -255,6 +255,9 @@ public sealed class DungeonRoomDialogController : UiController
         if (message.Mode is 2 or 3 or 9 or 25) Refresh();
     }
 
+    /// <summary>OnNotifyEnterState (@0x1412b9820, uidungeonroomdialog.cpp:2212): NotifyDungeonEnterState (the enter state table changed) refreshes the window.</summary>
+    public void OnNotifyEnterState() => Refresh();
+
     /// <summary>OnRoomPacket (@0x1412b8d60, packet 0x1a): command 6 or 20 refreshes; command 7 with type 5 while no group is shown shows group 0.
     /// STILL-OPEN: FUN_141924630, the guard of the refresh, is not recovered (treated as true).</summary>
     public void OnRoomPacket(int cmd, int type)

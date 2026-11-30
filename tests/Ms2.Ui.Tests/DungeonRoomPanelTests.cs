@@ -390,6 +390,45 @@ public class DungeonRoomPanelTests
 
     [Test]
     [GameData]
+    public void AnEnterStatePacketRefreshesTheOpenWindowsMemberState()
+    {
+        // OnDungeonEnterStatePacket (notifydebugstate.cpp:244-254) stores the pairs and posts NotifyDungeonEnterState; the window's
+        // OnNotifyEnterState (uidungeonroomdialog.cpp:2212-2215) is Refresh: the member icon follows the new state
+        var room = Any();
+        var table = new DungeonEnterStates();
+        var e = Make(room, before: x => x.C.Hooks.ClearState = id => table.StateOf((int)id));
+        table.Changed += e.C.OnNotifyEnterState;
+        var members = Child(e, "m_partyMembers");
+        var icon = Child(e, "m_partyMember0", members);
+        string Frame() => Rt.ToString(e.Host.Get(icon, "currentLabel"));
+        Assert.That(Frame(), Is.EqualTo("green"), "no packet yet: state 0");
+
+        table.Apply(new[] { new DungeonEnterEntry((int)room.Id, 12) });
+        Assert.That(Frame(), Is.EqualTo("red"), "a level limit shows the red frame without reopening the window");
+        Assert.That(table.Known, Is.True);
+
+        table.Apply(new[] { new DungeonEnterEntry((int)room.Id, 1) });
+        Assert.That(Frame(), Is.EqualTo("blue"));
+    }
+
+    [Test]
+    public void TheEnterStateTableKeepsIdsAPacketDoesNotNameAndReadsZeroForUnknownOnes()
+    {
+        // m_states[key] = state per pair (notifydebugstate.cpp:249); GetDungeonEnterState (:257) returns 0 for an absent id
+        var t = new DungeonEnterStates();
+        Assert.That(t.Known, Is.False);
+        Assert.That(t.StateOf(7), Is.EqualTo(0));
+        int posts = 0; t.Changed += () => posts++;
+        t.Apply(new[] { new DungeonEnterEntry(7, 15), new DungeonEnterEntry(8, 1) });
+        t.Apply(new[] { new DungeonEnterEntry(8, 0) });
+        Assert.That(t.StateOf(7), Is.EqualTo(15));
+        Assert.That(t.StateOf(8), Is.EqualTo(0));
+        Assert.That(t.Known, Is.True);
+        Assert.That(posts, Is.EqualTo(2), "one NotifyDungeonEnterState per packet");
+    }
+
+    [Test]
+    [GameData]
     public void WithoutAClearStateTheMemberIconsStayHiddenAndTheBannerEmpty()
     {
         var e = Make(Any());

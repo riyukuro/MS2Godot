@@ -40,10 +40,13 @@ public partial class HudScene
         Action<int, int> roomPacket = (cmd, type) => { if (DungeonRoomOpen) dungeonRoom.OnRoomPacket(cmd, type); };
         // GameEventDungeonExtraRewardCli::OnStart and vfunc_6 (gameeventcli.cpp:737-752): the open window's RefreshReward
         Action extraReward = () => { if (DungeonRoomOpen) dungeonRoom.RefreshReward(); };
+        // NotifyDungeonEnterState, registered at uidungeonroomdialog.cpp:1904: the open window's OnNotifyEnterState (:2212)
+        Action enterState = () => { if (DungeonRoomOpen) dungeonRoom.OnNotifyEnterState(); };
         var book = partyBook;
         if (book != null) book.Applied += applied;
         if (live != null)
         {
+            live.DungeonEnterTable.Changed += enterState;
             live.DungeonExtraRewards.Changed += extraReward;
             live.DungeonRoomPacket += roomPacket;
             // PortalAction::OpenDungeonRoomDialog (@0x140956290): OpenDungeonOrRoom(portalId); no room, no dialog (s_msg_preparing)
@@ -61,6 +64,7 @@ public partial class HudScene
             if (live != null)
             {
                 live.DungeonRoomPacket -= roomPacket;
+                live.DungeonEnterTable.Changed -= enterState;
                 live.DungeonExtraRewards.Changed -= extraReward;
                 live.OpenDungeonRoomDialog = null; live.OpenDungeonRoomDialogWithMode = null;
                 live.OpenDungeonRoomDialogRoom = null; live.CloseDungeonRoomDialog = null;
