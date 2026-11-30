@@ -830,7 +830,7 @@ public partial class HudScene
             live?.OwnKept.Keep(r);   // :1214: the PC keeps the record (m_unk_8e8)
             // :1213-1216: a level with a sequence enters the skill state (vfunc_59(0x10), which also ends a taxi call in 0x65); the cooldown counts the old state's time off
             live?.TaxiSkillCast(true);
-            if (motion != null && !string.IsNullOrEmpty(motion.SequenceName) && me.PlaySkillSequence(motion.SequenceName, motion.SequenceSpeed,
+            if (motion != null && !string.IsNullOrEmpty(motion.SequenceName) && me.PlaySkillSequence(motion.SequenceName, SkillCast.MotionSpeedScale(r, OwnAttackSpeed()),
                     OwnCastMove((int)r.Skill.Id, r.Level.Level, r.Motion, r.Direction), r.Rotation.Z))
                 StartOwnAttacks(me, r);
             delay = elapsed;
@@ -951,10 +951,14 @@ public partial class HudScene
         ownChargingAttackKey = me.SkillSequenceKeyTime(ownSequence, "charging_attack");
         ownChargingComboKey = me.SkillSequenceKeyTime(ownSequence, "charging_combo");
         // :769: m_nStartTick (the enter's tick, :421) plus the key's time at the state's speed in ms (FUN_14028d260)
-        ownChargingComboTick = (uint)ownStateStartMs + (uint)(long)(ownChargingComboKey / SkillCast.MotionSpeedScale(r) * 1000.0f);
+        ownChargingComboTick = (uint)ownStateStartMs + (uint)(long)(ownChargingComboKey / SkillCast.MotionSpeedScale(r, OwnAttackSpeed()) * 1000.0f);
         ownKeyPos = -1;
         ownHoldWorld = null;
     }
+
+    /// <summary>The own PC's current attack speed for StateSkill::GetMotionSpeedScale (CalcPcAsiR of stat 0xd); 100, the
+    /// sequence speed as is, without a live session.</summary>
+    static long OwnAttackSpeed() => Ms2Godot.Net.LiveSession.Instance is { } live ? live.OwnAttackSpeed : 100;
 
     /// <summary>The own skill state (0x10) runs: the own cast's sequence still plays.</summary>
     bool OwnSkillStateRuns() => ownCast != null && player != null && (object)player.SkillSequence == ownSequence;
@@ -1191,7 +1195,7 @@ public partial class HudScene
     void OwnLoopEnd(Player me, uint now)
     {
         // fEventTime: the key's own time here (only its being non-zero is read, by the hold check)
-        if (!ownLoop.OnLoopEnd(ownLoopEndKey, ownLoopEndKey, SkillCast.MotionSpeedScale(ownCast), now)) return;
+        if (!ownLoop.OnLoopEnd(ownLoopEndKey, ownLoopEndKey, SkillCast.MotionSpeedScale(ownCast, OwnAttackSpeed()), now)) return;
         AimOwn(ownCast, true);
         float rad = Mathf.DegToRad(ownCast.Rotation.Z);   // MS2 forward (sin z, -cos z) is godot (sin z, 0, cos z)
         me.Face(new Vector3(Mathf.Sin(rad), 0, Mathf.Cos(rad)));

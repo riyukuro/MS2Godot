@@ -140,13 +140,15 @@ public static class SkillCast
 {
     /// <summary>
     /// StateSkill::GetMotionSpeedScale @0x1417ec0d0 (stateskill.cpp:1241): the record's motion's sequence speed through the
-    /// owner's vfunc_98 (CLua::CalcPcAsiR of stat 0xd, pcbase.cpp:2278); 1 without a record or motion.
-    /// STILL-OPEN: CalcPcAsiR and SkillMotionData::FUN_140808000's bypass are not ported; the sequence speed is used as is.
+    /// owner's vfunc_98 (CLua::CalcPcAsiR of its current attack speed <paramref name="attackSpeed"/>, stat 0xd, pcbase.cpp:2278),
+    /// the sequence speed as is for a move type 3 motion (<see cref="Ms2.Net.Replay.AttackSpeedRate"/>); 1 without a record
+    /// or motion.
     /// </summary>
-    public static float MotionSpeedScale(CastRecord r)
+    public static float MotionSpeedScale(CastRecord r, long attackSpeed)
     {
         if (r?.Level == null || r.Motion >= r.Level.Motions.Count) return 1f;
-        return r.Level.Motions[r.Motion].SequenceSpeed;
+        var m = r.Level.Motions[r.Motion];
+        return Ms2.Net.Replay.AttackSpeedRate.Motion(attackSpeed, m.SequenceSpeed, m.MoveType);
     }
 
     /// <summary>The attack key's action (CKeyTable::GetSkillIdByKey, keytable.cpp:1457).</summary>

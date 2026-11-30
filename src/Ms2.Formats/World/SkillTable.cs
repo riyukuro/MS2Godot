@@ -48,6 +48,9 @@ public sealed class SkillMotion
     /// </summary>
     public int MoveType;
     public float KeyMove, MoveDistance, MoveAngle;
+    /// <summary>"sequenceSpeed" (m_fSequenceSpeed, skillleveldata.cpp:1162; 1 without one, :1006): the speed
+    /// StateSkill::GetMotionSpeedScale scales by the owner's attack speed.</summary>
+    public float SequenceSpeed = 1f;
     public uint IgnoreCollisionGroups;
     /// <summary>
     /// The motion's other effect files and flags, as SkillMotionData::Load (@0x140808350, skillleveldata.cpp:1163-1175)
@@ -286,6 +289,7 @@ public sealed class SkillTable
                 if ((string)m.Attribute("weaponSequenceName") is { } weaponSeq) mo.WeaponSequenceName = weaponSeq;
                 mo.TagEffects = SkillMotion.ParseTagEffects((string)m.Attribute("strTagEffects"));
                 mo.MoveType = Int(m, "movetype");
+                if (m.Attribute("sequenceSpeed") != null) mo.SequenceSpeed = Float(m, "sequenceSpeed");
                 mo.KeyMove = Float(m, "keyMove");
                 mo.MoveDistance = Float(m, "movedistance");
                 mo.MoveAngle = Float(m, "moveangle");

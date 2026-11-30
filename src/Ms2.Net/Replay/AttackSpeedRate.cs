@@ -1,0 +1,31 @@
+namespace Ms2.Net.Replay;
+
+/// <summary>
+/// StateSkill::GetMotionSpeedScale @0x1417ec0d0 (stateskill.cpp:1241-1256): the speed a skill state plays its record's motion
+/// at. The owner's vfunc_98 of the motion's sequence speed (PCBase::vfunc_98 @0x1416718d0, pcbase.cpp:2278-2282: CLua::CalcPcAsiR
+/// of its current attack speed, stat 0xd of row 2, FUN_141670a00), except for a motion of move type 3
+/// (SkillMotionData::FUN_140808000, skillleveldata.cpp:1118-1121), which keeps its sequence speed as is.
+/// CLua::CalcPcAsiR (@0x140674420, luautil.cpp:492-509) hands the stat and the speed to the script as doubles and returns the
+/// result as a float; calc_pc_asiR of Data/lua/Precompiled.m2d luapack64.o (source lines 107-113) is
+/// clip_value(attackSpeed / 100, 0.1, 1.5) * speed (clip_value, lines 83-87: the low bound first, then the high one).
+/// </summary>
+public static class AttackSpeedRate
+{
+    /// <summary>The PCBase stat id of the attack speed (PC::vfunc_90's 0x23 block, pc.cpp:1653-1658).</summary>
+    public const int AttackSpeedStat = 0xd;
+    /// <summary>The motion move type GetMotionSpeedScale leaves at its sequence speed.</summary>
+    public const int RawSpeedMoveType = 3;
+
+    /// <summary>calc_pc_asiR.</summary>
+    public static float Pc(long attackSpeed, float sequenceSpeed)
+    {
+        double x = (double)attackSpeed / 100;
+        if (x < 0.1) x = 0.1;
+        if (1.5 < x) x = 1.5;
+        return (float)(x * sequenceSpeed);
+    }
+
+    /// <summary>GetMotionSpeedScale for a PC owner with a motion.</summary>
+    public static float Motion(long attackSpeed, float sequenceSpeed, int moveType) =>
+        moveType == RawSpeedMoveType ? sequenceSpeed : Pc(attackSpeed, sequenceSpeed);
+}

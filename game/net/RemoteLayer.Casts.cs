@@ -18,7 +18,8 @@ public sealed partial class RemoteLayer
 
     /// <summary>
     /// OnSkillUse @0x141717b40 (scenestategame.cpp:3297): the actor's new record of the uid and motion (CSkillRecord::Init,
-    /// FUN_141673b40 -> StateSkill::PlayCastStartEffect plays its motion at the record's speed).
+    /// FUN_141673b40 -> StateSkill::PlayCastStartEffect plays its motion; the packet's speed goes to the record's m_fSpeed, which
+    /// the state does not read for a user: <see cref="PlayCast"/>).
     /// The record's extra (an actor id and its node) is StateSkill's m_nB0 / m_strB8: the cast's end holds that actor
     /// (StateHold, 0x20) instead of going to StateIdle.
     /// With the actor found, CEffectService::SetTick(serial) (:3340) before the cast plays: the seed of its random parts' pick
@@ -30,14 +31,13 @@ public sealed partial class RemoteLayer
     {
         if (users.ContainsKey(u.ActorId) || u.ActorId == Tracker.SelfObjectId) Ms2.Formats.World.EffectRandom.Tick = unchecked((uint)u.Serial);
         if (users.TryGetValue(u.ActorId, out var r)) r.Cast.Use(u.CastUid, u.Motion);
-        PlayCast(u.ActorId, u.SkillId, u.Level, u.Motion, u.Speed, new System.Numerics.Vector3(u.Position.X, u.Position.Y, u.Position.Z), u.Rotation.Z,
+        PlayCast(u.ActorId, u.SkillId, u.Level, u.Motion, new System.Numerics.Vector3(u.Position.X, u.Position.Y, u.Position.Z), u.Rotation.Z,
             new System.Numerics.Vector3(u.Direction.X, u.Direction.Y, u.Direction.Z), u.HasExtra ? u.Extra : 0, u.HasExtra ? u.ExtraText ?? "" : "", u.CastUid);
     }
 
     /// <summary>
-    /// OnSkillSync @0x141718150 (:3361): another cast than the actor's running one is started as OnSkillUse starts it (serial 0,
-    /// the packet's speed); the running one takes the record rotation (m_kRot), PCBase::vfunc_22(move) and, in StateSkill,
-    /// FUN_1417ec630(A, B) (<see cref="RemotePcStates.SkillSync"/>).
+    /// OnSkillSync @0x141718150 (:3361): another cast than the actor's running one is started as OnSkillUse starts it (serial 0); the
+    /// running one takes the record rotation (m_kRot), PCBase::vfunc_22(move) and, in StateSkill, FUN_1417ec630(A, B) (<see cref="RemotePcStates.SkillSync"/>).
     /// STILL-OPEN: an npc's sync plays its sequence again even for the cast record it holds (<see cref="NpcLayer.BeginCast"/>).
     /// </summary>
     void OnSkillSync(SkillSync s)
@@ -53,7 +53,7 @@ public sealed partial class RemoteLayer
             }
         }
         else if (npcs.Info(s.ActorId) == null) return;
-        PlayCast(s.ActorId, s.SkillId, s.Level, s.Motion, s.Speed, new System.Numerics.Vector3(s.Position.X, s.Position.Y, s.Position.Z), s.Rotation.Z,
+        PlayCast(s.ActorId, s.SkillId, s.Level, s.Motion, new System.Numerics.Vector3(s.Position.X, s.Position.Y, s.Position.Z), s.Rotation.Z,
             new System.Numerics.Vector3(s.Direction.X, s.Direction.Y, s.Direction.Z), castUid: s.CastUid);
     }
 
@@ -82,7 +82,7 @@ public sealed partial class RemoteLayer
     /// A user's cast record of <paramref name="castUid"/> and the motion is the one its magics join
     /// (<see cref="Ms2.Ui.Hud.RemoteTagMagics.BeginCast"/>).
     /// </summary>
-    void PlayCast(int actorId, int skillId, int level, int motionIndex, float speed, System.Numerics.Vector3 pos, float rotZ,
+    void PlayCast(int actorId, int skillId, int level, int motionIndex, System.Numerics.Vector3 pos, float rotZ,
         System.Numerics.Vector3 dir, int holdId = 0, string holdNode = "", long castUid = 0)
     {
         skillMotions ??= Ms2.Formats.World.SkillTable.For(packs);
@@ -104,7 +104,12 @@ public sealed partial class RemoteLayer
                 // StateRide, takes each SkillSync of its running cast as a new one (OnSkillSync's GetCurStateId test,
                 // scenestategame.cpp:3379), and that one enters nothing
                 if (!remoteMagics.BeginCast(actorId, castUid, motionIndex)) return;
-                body.PlaySkill(seqKey, Math.Max(speed, 0.1f), skillId, skillMotions.ChargingSkill(skillId, level), pos, rotZ, holdId, holdNode,
+                // the sequence start (FUN_1417f0940, stateskill.cpp:2248): m_fSpeed is GetMotionSpeedScale of the owner, the
+                // user's own CalcPcAsiR of its current attack speed (the ridee's, which takes the rider's stats), not the
+                // packet's speed
+                float play = Ms2.Net.Replay.AttackSpeedRate.Motion(r.Pc.Stat(2, Ms2.Net.Replay.AttackSpeedRate.AttackSpeedStat),
+                    motion.SequenceSpeed, motion.MoveType);
+                body.PlaySkill(seqKey, play, skillId, skillMotions.ChargingSkill(skillId, level), pos, rotZ, holdId, holdNode,
                     motionIndex, skillMotions.MotionCount(skillId, level), motion.LoopCount, motion.AttackPoints, move, motion.TagEffects,
                     skillMotions.NotKeepEffect(skillId), EffectsOf(motion));
                 CastsPlayed++;

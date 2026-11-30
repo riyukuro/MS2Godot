@@ -337,7 +337,7 @@ public class SkillSequenceSweepTests
             o.Add("play:" + mo.SequenceName.ToLowerInvariant());
             cool.StartCast(r, kf, elapsed, clock);   // UseOwnRecord after the send (mypc.cpp:2627 FUN_141525ff0)
             // StartOwnAttacks: the loop fields, the repeats, the key times
-            float speed = SkillCast.MotionSpeedScale(r);
+            float speed = SkillCast.MotionSpeedScale(r, 100);
             loop.Reset();
             loop.StartSequence(mo.LoopCount);
             float loopStart = Key(kf, "loopstart"), loopEnd = Key(kf, "loopend"), chargingAttack = Key(kf, "charging_attack"),

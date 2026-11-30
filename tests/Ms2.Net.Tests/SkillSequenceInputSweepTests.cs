@@ -724,7 +724,7 @@ public class SkillSequenceInputSweepTests
             nextAnnounced = false;
             atEnd = false;
             pos = 0;
-            speed = SkillCast.MotionSpeedScale(r);
+            speed = SkillCast.MotionSpeedScale(r, 100);
             ownAttack = 0;
             ownStateStartMs = Clock;
             ownLoop.Reset();

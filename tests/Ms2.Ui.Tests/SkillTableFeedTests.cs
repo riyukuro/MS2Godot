@@ -116,7 +116,7 @@ public class SkillTableFeedTests
     }
 
     static string Text(IReadOnlyList<SkillLevelRow> levels) => string.Join(";", levels.Select(l => l.Level + ":" + string.Join(",", l.Motions.Select(m =>
-        string.Join("|", m.SequenceName, m.MotionEffect, string.Join("/", m.HitEffects), m.LoopCount, string.Join("/", m.AttackPoints), m.MoveType,
+        string.Join("|", m.SequenceName, m.SequenceSpeed, m.MotionEffect, string.Join("/", m.HitEffects), m.LoopCount, string.Join("/", m.AttackPoints), m.MoveType,
             m.KeyMove, m.MoveDistance, m.MoveAngle, m.IgnoreCollisionGroups, m.LoopEffect, m.SplashInvokeEffect, m.SplashEndEffect,
             m.SplashDurationCastEffect, m.IgnoreOptimalHideCastEffect, m.SplashCastEffectStartDelay, m.PushCylinder)))));
 }
