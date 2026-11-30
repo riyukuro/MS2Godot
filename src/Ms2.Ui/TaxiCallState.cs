@@ -47,7 +47,8 @@ public sealed class TaxiCallState
     public Action<string, int> StartCasting;
     /// <summary>The bar closed (vfunc_5 @0x1417fd600, FUN_1418e1390), the local player only, when the state is left.</summary>
     public Action CancelCasting;
-    /// <summary>PlayAnimation("Object_React_B", 1.0f, false, false) (vfunc_4 :227): the owner's call animation, once.</summary>
+    /// <summary>PlayAnimation("Object_React_B", 1.0f, false, false) (vfunc_4 :227): the owner's call animation, resolved and played
+    /// with its kf's own cycle (<see cref="SequenceResolve"/>); object_react_b loops (cycle 0) until <see cref="PlayIdle"/>.</summary>
     public Action<string> PlayAnimation;
     /// <summary>PlayAnimationById(0) (vfunc_3, end of 0x65): the owner's idle.</summary>
     public Action PlayIdle;

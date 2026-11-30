@@ -103,7 +103,12 @@ public partial class LiveSession
             StartCasting = (text, ms) => CastingBar?.StartCastingText(null, text ?? "", ms, showTime: false, activeBar: true, endText: ""),
             CancelCasting = () => CastingBar?.Cancel(),
             PlaySound = key => FieldAudio.Instance?.PlayUi(key),
-            PlayAnimation = name => { if (TaxiPlayerReady) player.StartInteractAnim(name, false); },
+            PlayAnimation = name =>
+            {
+                if (!TaxiPlayerReady) return;
+                var played = player.PlayStateAnimation(name);
+                if (LiveCheck) GD.Print($"live: taxi call animation {name} -> {played?.Key ?? "none"}{(played is { Holds: true } ? " (held to the idle)" : "")}, prefix '{player.WeaponPrefix}'");
+            },
             PlayIdle = () => { if (TaxiPlayerReady) player.StopInteractAnim(); },
             PlayFace = name => { if (TaxiPlayerReady) player.PlayFace(name, false); },
         };

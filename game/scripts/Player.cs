@@ -1235,6 +1235,25 @@ public partial class Player : CharacterBody3D
         PlaySequence(key, 1f, restart: true);
     }
 
+    /// <summary>
+    /// A state's PlayAnimation(name, 1.0f, false, false) (PCBase::PlayAnimation @0x14166dd20, CAnimationManager::PlayAnimation,
+    /// <see cref="Ms2.Ui.SequenceResolve"/>): the body's sequence with the weapon prefix first, else the bare name, played with
+    /// its kf's own cycle. A looped one holds until the state plays another (<see cref="StopInteractAnim"/>) or the move state
+    /// leaves idle. Null when the body lacks the name.
+    /// </summary>
+    public (string Key, bool Holds)? PlayStateAnimation(string name)
+    {
+        if (Anims == null || Anim == null) return null;
+        string seq = Ms2.Ui.SequenceResolve.Resolve(name, WeaponPrefix, n => Anims.Sequence(n, false) != null);
+        string key = seq == null ? null : Anims.SequenceOwnCycle(seq);
+        if (key == null) return null;
+        bool holds = !Anims.Kf.TryGetValue(key, out var kf) || Ms2.Ui.SequenceResolve.Holds(kf.Cycle);
+        interactAnim = key;
+        interactLoop = holds;
+        PlaySequence(key, 1f, restart: true);
+        return (key, holds);
+    }
+
     public void StopInteractAnim()
     {
         interactAnim = null;

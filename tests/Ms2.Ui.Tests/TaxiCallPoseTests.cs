@@ -1,0 +1,57 @@
+using Ms2.Formats.Model;
+using Ms2.Formats.Nif;
+using Ms2.Formats.Pack;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The car taxi call's pose (GitHub issue #62): StateTaxiCall::vfunc_4 (statetaxicalldata.cpp:202) plays Object_React_B through
+/// CAnimationManager::PlayAnimation (<see cref="SequenceResolve"/>) with its kf's own cycle.
+/// </summary>
+public class TaxiCallPoseTests
+{
+    [Test]
+    public void TheSequenceTakesThePrefixedNameFirstAndTheBareNameElse()
+    {
+        var bodies = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Object_React_B", "Sword_Object_React_B" };
+        Assert.That(SequenceResolve.Resolve("Object_React_B", "Sword_", bodies.Contains), Is.EqualTo("Sword_Object_React_B"));
+        Assert.That(SequenceResolve.Resolve("Object_React_B", "Bow_", bodies.Contains), Is.EqualTo("Object_React_B"), "no Bow_ one: the bare name");
+        Assert.That(SequenceResolve.Resolve("Object_React_B", "", bodies.Contains), Is.EqualTo("Object_React_B"));
+        Assert.That(SequenceResolve.Resolve("Object_React_Z", "Sword_", _ => false), Is.Null, "the bare name missing: nothing plays");
+        Assert.That(SequenceResolve.Resolve("Object_React_Z", "Sword_", n => n.StartsWith("Sword_")), Is.Null,
+            "the bare name is looked up first (animationmanager.cpp:248)");
+    }
+
+    /// <summary>
+    /// Both bodies of both data sets: the call's sequence is the bare object_react_b (no body has a prefixed one, so every
+    /// weapon prefix and set name falls back to it), and its kf's cycle is 0, a loop: it holds through phase 0x65 until
+    /// PlayIdle. Before, the call played it once (StartInteractAnim(name, false)) and the body went back to idle after 2.33 s.
+    /// </summary>
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void TheCallPlaysObjectReactBHeldOnBothBodies(string variable)
+    {
+        var nx = CoupleEmotionTableTests.NifXmlPath();
+        if (nx == null) Assert.Ignore("no nif.xml");
+        var spec = new NifSpec(nx);
+        using var packs = new PackSet(RcGap.Data(variable));
+        var all = packs.List(BodySequences.Archive).ToList();
+        foreach (var body in new[] { "male", "female" })
+        {
+            var variants = all.Where(e => e.StartsWith(body + "/", StringComparison.OrdinalIgnoreCase)
+                                          && e.EndsWith("object_react_b.kf", StringComparison.OrdinalIgnoreCase)).ToList();
+            Assert.That(variants, Is.EqualTo(new[] { BodySequences.Entry(body, TaxiCallState.CallAnimation) }), $"{body}: only the bare sequence");
+            foreach (var prefix in new[] { "", "Sword_", "LargeSword_", "Bow_", "Staff_", "Knuckle_" })
+            {
+                var seq = SequenceResolve.Resolve(TaxiCallState.CallAnimation, prefix, n => BodySequences.Exists(packs, body, n));
+                Assert.That(seq, Is.EqualTo(TaxiCallState.CallAnimation), $"{body} with '{prefix}'");
+            }
+            var kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(BodySequences.Archive, BodySequences.Entry(body, TaxiCallState.CallAnimation))));
+            TestContext.Progress.WriteLine($"{variable} {body}: {TaxiCallState.CallAnimation} cycle {kf.Cycle}");
+            Assert.That(kf.Cycle, Is.Zero, $"{body}: a loop");
+            Assert.That(SequenceResolve.Holds(kf.Cycle), Is.True, $"{body}: held until the idle at the end of 0x65");
+        }
+        Assert.That(SequenceResolve.Holds(2), Is.False, "a clamped one ends by itself");
+    }
+}
