@@ -1000,7 +1000,6 @@ public sealed class EffectScene
                 Lod = ModelData.EffLod(n, i),
             });
         }
-        sc.AnyLod = sc.Nodes.Exists(nd => nd.Lod > 0);
         foreach (var nd in sc.Nodes) nd.Parent = parent.TryGetValue(nd.Block, out var p) && sc.NodeOfBlock.TryGetValue(p, out var pn) ? pn : -1;
 
         var model = ModelData.Load(n, keepCulledSubtrees: true, keepMasterParticles: true);   // the nodes carry their own culling (EffectNode.Culled); ReadMasters marks the masters
@@ -1053,6 +1052,10 @@ public sealed class EffectScene
         }
         foreach (var s in systems.Values) sc.Systems.Add(s);
         foreach (var (blk, s) in systems) if (B[blk].Type == "NiPSMeshParticleSystem") sc.ReadMasters(n, blk, s, meshOf);
+        // the Eff_LOD walk (CNifEffect::FUN_14154cf20, nifeffectparam.cpp:1231-1257) goes down the scene graph from the root;
+        // a master particle hangs under no node, so it never meets a master's tag and the clones always draw
+        foreach (var s in sc.Systems) foreach (var g in s.MasterNodes) foreach (var nd in g) sc.Nodes[nd].Lod = 0;
+        sc.AnyLod = sc.Nodes.Exists(nd => nd.Lod > 0);
         sc.LendMissingMaps();
         foreach (var t in B.Select(b => b.Type).Distinct())
             if (t.StartsWith("NiPS", StringComparison.Ordinal) && !KnownPs.Contains(t) && !EmitterFloatCtlrs.ContainsKey(t)) sc.Unsupported.Add(t);

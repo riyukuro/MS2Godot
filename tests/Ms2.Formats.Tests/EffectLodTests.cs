@@ -131,10 +131,11 @@ public class EffectLodTests
             TestContext.Out.WriteLine($"{env}:   step {step}: {affected[step]} nifs lose a part; nodes {hidden[step].nodes}, meshes {hidden[step].meshes}, particle systems {hidden[step].systems}");
         foreach (var kv in samples) TestContext.Out.WriteLine($"{env}:   {kv.Key}: {kv.Value}");
         Assert.That(affected[3], Is.EqualTo(0), "step 3 hides nothing: no tag is above 3");
-        // restore (the client data with our patch package) and GMS2 differ by a few hundred files, so each is pinned
+        // restore (the client data with our patch package) and GMS2 differ by a few hundred files, so each is pinned; the tags
+        // under mesh-particle masters are not counted (AMasterParticleTagIsNeverMet)
         var want = env == "MS2_DATA"
-            ? "10480 loaded, 2014 tagged; 1x4568 2x3478 3x4177; step 1: 1755 nifs 15892 nodes 6929 meshes 1563 systems; step 2: 1471 nifs 9125 nodes 3327 meshes 1306 systems"
-            : "10183 loaded, 2003 tagged; 1x4533 2x3456 3x4159; step 1: 1745 nifs 15810 nodes 6900 meshes 1555 systems; step 2: 1465 nifs 9091 nodes 3314 meshes 1301 systems";
+            ? "10480 loaded, 2012 tagged; 1x4530 2x3466 3x4154; step 1: 1754 nifs 15822 nodes 6894 meshes 1563 systems; step 2: 1470 nifs 9079 nodes 3304 meshes 1306 systems"
+            : "10183 loaded, 2001 tagged; 1x4495 2x3444 3x4136; step 1: 1744 nifs 15740 nodes 6865 meshes 1555 systems; step 2: 1464 nifs 9045 nodes 3291 meshes 1301 systems";
         string got = $"{loaded} loaded, {tagged} tagged; {string.Join(" ", values.Select(v => $"{v.Key}x{v.Value}"))}; "
             + $"step 1: {affected[1]} nifs {hidden[1].nodes} nodes {hidden[1].meshes} meshes {hidden[1].systems} systems; "
             + $"step 2: {affected[2]} nifs {hidden[2].nodes} nodes {hidden[2].meshes} meshes {hidden[2].systems} systems";
@@ -155,6 +156,27 @@ public class EffectLodTests
         Assert.That(Hidden(sc, 1).meshes, Is.GreaterThan(0), "step 1");
         Assert.That(Hidden(sc, 2).meshes, Is.GreaterThan(0), "step 2");
         Assert.That(Hidden(sc, 3), Is.EqualTo((0, 0, 0)), "step 3 draws every part");
+    }
+
+    /// <summary>The walk goes down the scene graph from the root (Unk_NodeQueue); a mesh-particle system's master particles hang
+    /// under no node, so their tags are never met and every clone draws at every step. Ground divide tags 7 nodes under its
+    /// masters.</summary>
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void AMasterParticleTagIsNeverMet(string env)
+    {
+        var dir = Environment.GetEnvironmentVariable(env);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        using var packs = new PackSet(dir);
+        var nif = NifFile.Load(new NifSpec(NifEnv.NifXml()), packs.Read(Archive, "ch/skill/runeblader/eff_runeblader_grounddivide_cast_01_a.nif"));
+        var sc = EffectScene.Load(nif);
+        var masters = sc.Systems.SelectMany(s => s.MasterNodes).SelectMany(g => g).Distinct().ToList();
+        Assert.That(masters.Count(nd => ModelData.EffLod(nif, sc.Nodes[nd].Block) > 1), Is.EqualTo(7), "tags under the masters in the file");
+        Assert.That(masters.Select(nd => sc.Nodes[nd].Lod), Is.All.EqualTo(0), "no master node is culled");
+        for (int step = 1; step <= 3; step++)
+            foreach (var nd in masters)
+                for (int i = nd; i >= 0; i = sc.Nodes[i].Parent)
+                    Assert.That(EffectLod.Culls(sc.Nodes[i].Lod, step), Is.False, $"step {step}: master node {sc.Nodes[nd].Name}");
     }
 
     [TestCase("MS2_DATA")]
