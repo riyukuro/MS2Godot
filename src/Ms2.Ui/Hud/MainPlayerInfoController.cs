@@ -416,6 +416,8 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         var item = s.Item();
         if (item != null) d.Add(("itemGrade", item.Rarity));                    // FUN_1409adc90; the ugc tag needs the ugc block (not kept)
         string icon = s.IconName();
+        shownIcon[i] = icon;                                                    // m_strIcon = GetIconName() (:817)
+        cooling[i] = remain > 0f;                                               // m_bCooling (:860)
         if (s.Replacement() is { } r && r.Icon.Length != 0) icon = r.Icon;    // FUN_141761530: the replacement's own icon
         if (Model.IsFeatureEnabled(PetRankFeature))
         {
@@ -519,7 +521,11 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
 
     // ---- the slot refresh: queued flags flushed every 200 ms ----
 
-    public const int RefreshGray = 1, RefreshItemCount = 2, RefreshRecharge = 4;
+    public const int RefreshGray = 1, RefreshItemCount = 2, RefreshRecharge = 4, RefreshElement = 8;
+    /// <summary>The icon each slot last showed (SkillSlot m_strIcon), whether its element effect is cleared (m_bUsable, false
+    /// until the first clear) and whether it shows a cooldown (m_bCooling).</summary>
+    readonly string[] shownIcon = new string[SlotCount];
+    readonly bool[] elementCleared = new bool[SlotCount], cooling = new bool[SlotCount];
     /// <summary>The gray state, item count and recharge count each slot last showed (SkillSlot m_nDisabled, m_nItemCount,
     /// m_nRecharge).</summary>
     readonly (bool Gray, int ItemCount, int Recharge)[] shown = new (bool, int, int)[SlotCount];
@@ -527,8 +533,8 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
 
     /// <summary>FUN_1419f37f0 (uimainplayerinfo.cpp:1527): queue a refresh of every slot. The client queues
     /// <see cref="RefreshGray"/> on a level, HP, SP or EP change (vfunc_oa0_9/3/4/5, :713-763) and on a bag item added or removed
-    /// (vfunc_21/22, :839-849); gray | recharge on buff and cooldown changes. STILL-OPEN: flag 8 (SkillSlot::FUN_14175f510,
-    /// part of the buff list's 0xd) is not ported.</summary>
+    /// (vfunc_21/22, :839-849); gray | recharge on buff and cooldown changes, and the buff list's 0xd adds
+    /// <see cref="RefreshElement"/>.</summary>
     public void QueueSlotRefresh(int flags) => pendingRefresh |= flags;
 
     /// <summary>
@@ -553,7 +559,65 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
                 || ((flags & RefreshItemCount) != 0 && s.ItemCount(false) != was.ItemCount)
                 || ((flags & RefreshRecharge) != 0 && s.RechargeRemaining != was.Recharge);
             if (changed) Host.Push(SlotBag + "." + i);
+            if ((flags & RefreshElement) != 0 && slotObjects[i] is { } o) ElementRefresh(i, o, s);
         }
+    }
+
+    /// <summary>
+    /// SkillSlot::FUN_14175f510 @0x14175f510 (skillslot.cpp:964-1043), flag 8 of FUN_14175f280 (:959): the slot follows its
+    /// changeSkill replacement (<see cref="Skills.SkillSlotState.Replacement"/>). With one, the slot's setElementEffectV2(element,
+    /// icon, gray, true) shows the replacement's icon with its element effect (clearElementEffectV2 when the replacement's
+    /// disableChangeSkillIconEffect is set) and the cooldown key is the replacement's (the slot skill's with the flag). Without one,
+    /// a changed icon, or an element effect not cleared yet, gets clearElementEffectV2(icon, gray, true). The slot then shows the
+    /// cooldown of that key (NotifyCooldownStart: onCooldownStart), else, when something changed or it showed one, ends it
+    /// (NotifyCooldownEnd: onCooldownEnd). The AS methods set data.iconPath and redraw the icon (SkillSlot.setElementEffectV2,
+    /// uimainplayerinfo.gfx). Without a replacement the client reads the slot skill's icon (GetSkillIconName :1214), "" for a
+    /// slot with no skill, which would blank an item slot's icon; here the slot's own icon (GetIconName, what vfunc_8 shows) is
+    /// read, the same for a skill slot.
+    /// </summary>
+    void ElementRefresh(int i, object o, Skills.SkillSlotState s)
+    {
+        bool gray = s.IsDisabled(Hotkey(i));
+        bool changed = gray != shown[i].Gray;
+        shown[i].Gray = gray;
+        ulong key = s.SkillId;
+        var own = s.SkillId != 0 ? s.W.Tables.GetSkillData(s.SkillId) : null;
+        if (s.Replacement() is { } r)
+        {
+            changed = true;
+            string icon = r.Icon ?? "";
+            if (r.DisableChangeSkillIconEffect)
+            {
+                Host?.Invoke(o, "clearElementEffectV2", icon, gray, true);
+                elementCleared[i] = true;
+                if (own != null) key = own.CooldownKey;
+            }
+            else
+            {
+                Host?.Invoke(o, "setElementEffectV2", (double)(uint)r.Element, icon, gray, true);
+                elementCleared[i] = false;
+                key = r.CooldownKey;
+            }
+        }
+        else
+        {
+            string icon = s.IconName();
+            if (shownIcon[i] != icon) { shownIcon[i] = icon; changed = true; }
+            if (changed || !elementCleared[i])
+            {
+                Host?.Invoke(o, "clearElementEffectV2", icon, gray, true);
+                elementCleared[i] = true;
+            }
+            if (own != null) key = own.CooldownKey;
+        }
+        if (s.NotifyCooldownStart(key, out float remain, out float total))
+        {
+            Host?.Invoke(o, "onCooldownStart", (double)remain, (double)total);
+            cooling[i] = true;
+            return;
+        }
+        if ((changed || cooling[i]) && s.NotifyCooldownEnd(key)) Host?.Invoke(o, "onCooldownEnd");
+        cooling[i] = false;
     }
 
     /// <summary>
