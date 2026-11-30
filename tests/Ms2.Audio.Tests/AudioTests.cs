@@ -173,16 +173,30 @@ public class AudioTests
         SoundDir(); // skips without game data
         var packs = new Ms2.Formats.Pack.PackSet(Environment.GetEnvironmentVariable("MS2_DATA"));
         var table = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
-        var lib = new SoundLibrary(SoundDir());
-        Assert.That(table.Find("PC_Taxi_Call"), Is.Not.Null, "PC_Taxi_Call has no row in systemsound.xml");
-        foreach (int gender in new[] { 0, 1 })
-            foreach (int job in new[] { 1, 10 })
-            {
-                var path = table.Resolve("PC_Taxi_Call", gender, job);
-                Assert.That(path, Is.Not.Null, $"gender {gender} job {job}: no sound id");
-                Assert.That(lib.ResolveEventClips(path), Is.Not.Null.And.Not.Empty, $"gender {gender} job {job}: {path} has no clip");
-                TestContext.WriteLine($"PC_Taxi_Call gender {gender} job {job} -> {path}");
-            }
+        var row = table.Find("PC_Taxi_Call");
+        Assert.That(row, Is.Not.Null, "PC_Taxi_Call has no row in systemsound.xml");
+        Assert.That(row.JobSounds.Keys, Is.Not.Empty, "PC_Taxi_Call has no job sounds");
+        // every job group of the row, and the job sound off (the KR region's disableJobSound), in each voice language the data
+        // installs (GameOptions.Voice 0 Korean, 2 English; the GMS2 data has only the English voice banks). Every clip of the event
+        // is checked: a voice bank missing for the language gives clips without a sample (null), not an empty list.
+        int languages = 0;
+        foreach (int voice in new[] { 0, 2 })
+        {
+            var lib = new SoundLibrary(SoundDir(), voice);
+            if (!lib.HasBankForVoice("MS2Sound_Voice", voice)) continue;
+            languages++;
+            foreach (bool jobSoundOff in new[] { false, true })
+                foreach (int gender in new[] { 0, 1 })
+                    foreach (int job in row.JobSounds.Keys)
+                    {
+                        var path = table.Resolve("PC_Taxi_Call", gender, job, jobSoundOff);
+                        Assert.That(path, Is.Not.Null, $"gender {gender} job {job} off {jobSoundOff}: no sound id");
+                        var clips = lib.ResolveEventClips(path);
+                        Assert.That(clips, Is.Not.Null.And.Not.Empty.And.All.Not.Null, $"voice {voice} gender {gender} job {job} off {jobSoundOff}: {path} has no clip");
+                        TestContext.WriteLine($"PC_Taxi_Call voice {voice} gender {gender} job {job} off {jobSoundOff} -> {path} -> {clips[0].Name}");
+                    }
+        }
+        Assert.That(languages, Is.GreaterThan(0), "no voice bank for Korean or English");
     }
 
     [Test]
