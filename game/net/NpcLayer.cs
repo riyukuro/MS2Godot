@@ -31,6 +31,8 @@ public sealed class NpcLayer
         /// <summary>Each loaded sequence's text keys by sequence id, the kf's and the kfm's companion xml's
         /// (<see cref="KfCompanionKeys"/>) in time order: the attack points a cast fires at.</summary>
         public readonly Dictionary<int, List<(double time, string text)>> Keys = new();
+        /// <summary>Each loaded sequence's "loopstart" and "loopend" text keys (StateSkill's loop, below 0 none), by sequence id.</summary>
+        public readonly Dictionary<int, (float Start, float End)> LoopKeys = new();
         /// <summary>The kfm's Damg_C sequence id (the hit state's get-up), -1 for none, -2 until looked up.</summary>
         public int GetUpId = -2;
     }
@@ -89,6 +91,7 @@ public sealed class NpcLayer
         public long AttackSpeed;                  // the attack speed stat's current value (FUN_141670a00(0xd)): FieldAddNpc's, then the Stat packets'
         public string LastCastSequence;           // StateSkill m_strSequence: the last cast's sequence name (FUN_1417f0940 :2246)
         public float CastSpeed = 1f;              // StateSkill m_fSpeed: the cast's motion speed (GetMotionSpeedScale)
+        public readonly Ms2.Ui.Skills.NpcCastLoop CastLoop = new();   // StateSkill m_nRepeat and the loop keys of the cast sequence
         public bool Battle;                       // PCBase m_unk_160 (vfunc_65): the battle emotion, from the stance events
         public ShaderMaterial HpMat;                 // a replay's stand-in quad
         public Node3D HpBarNode;                     // that quad's node (CombatLayer.HpBar), kept so a buff scale moves it without a lookup
@@ -321,6 +324,9 @@ public sealed class NpcLayer
                     var keys = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, CompanionKeys(m));
                     m.Ends[seqId] = (Ms2.Net.Replay.SequenceEndClock.EndKey(keys), kf.Duration, kf.Cycle == 0);
                     m.Keys[seqId] = Ms2.Net.Replay.CastAttackKeys.SortByTime(keys);
+                    // StateSkill's loop keys, from the same joined keys: most looping npc cast motions keep theirs in the companion xml
+                    m.LoopKeys[seqId] = (Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopStartKey),
+                        Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopEndKey));
                     string n = seq.Name;
                     bool loops = n.StartsWith("Idle", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Walk", StringComparison.OrdinalIgnoreCase)
                               || n.StartsWith("Run", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) == false && n.Contains("Idle", StringComparison.OrdinalIgnoreCase);
@@ -1794,12 +1800,17 @@ public sealed class NpcLayer
     /// 9873 npc casts (KMS2) and 24 of 60587 (GMS2), so a zero there means "unset", not a turn to yaw 0.
     /// </summary>
     public bool BeginCast(int id, long castUid, int motionIndex, bool last, Ms2.Formats.World.SkillMotion motion, string anim,
-        float? rotZ = null)
+        float? rotZ = null, bool chargingSkill = false)
     {
         if (!inst.TryGetValue(id, out var i) || i.Dead || motion == null || string.IsNullOrEmpty(motion.SequenceName)) return false;
         if (i.Cast != null && i.CastUid == castUid && i.CastMotion == motionIndex) return false;
         i.Cast = motion; i.CastUid = castUid; i.CastMotion = motionIndex; i.CastSeq = anim != null ? i.Sequence : -1; i.CastLast = last; i.CastEnded = -1;
         i.State = 0x10;
+        // the motion's repeats and the cast sequence's loop keys from where it plays now
+        if (i.CastSeq >= 0 && i.Model.LoopKeys.TryGetValue(i.CastSeq, out var keys))
+            i.CastLoop.Begin(motion.LoopCount, chargingSkill, Now, (float)i.Player.CurrentAnimationPosition, (float)i.Player.SpeedScale,
+                keys.Start, keys.End);
+        else i.CastLoop.Begin(motion.LoopCount, chargingSkill);
         if (rotZ is float r)
         {
             float yaw = r == 0f ? i.TargetYaw : r;
@@ -1827,6 +1838,27 @@ public sealed class NpcLayer
     }
 
     /// <summary>
+    /// StateSkill's "loopstart" and "loopend" text keys on the cast sequence (<see cref="Ms2.Ui.Skills.NpcCastLoop"/>): a loopend
+    /// with a repeat left takes the sequence back to loopstart plus the charge tick, at the cast's speed, and the times its end
+    /// is read from (<see cref="Inst.PlayEnds"/>, <see cref="Inst.SeqEnd"/>) follow. Nothing once the sequence is over or another
+    /// sequence took the body.
+    /// </summary>
+    void CastLoopStep(Inst i)
+    {
+        if (i.CastEnded >= 0 || i.CastSeq < 0 || i.Sequence != i.CastSeq) return;
+        float to = i.CastLoop.Step(Now, (uint)(long)(Now * 1000.0));
+        if (to < 0f) return;
+        float speed = Math.Max((float)i.Player.SpeedScale, 0.01f);   // the cast's play speed (m_fSpeed)
+        if (i.Player.CurrentAnimation != i.Playing) i.Player.Play(i.Playing, 0);
+        i.Player.Seek(to, true);
+        i.Player.SpeedScale = speed;
+        i.PlayEnds = Now + Math.Max(i.Player.CurrentAnimationLength - to, 0) / speed;
+        i.SeqEnd = i.Model.Ends.TryGetValue(i.CastSeq, out var end)
+            ? Ms2.Net.Replay.SequenceEndClock.Start(Now - to / speed, end.EndKey, end.Duration, end.Loops, speed)
+            : Ms2.Net.Replay.SequenceEndClock.None;
+    }
+
+    /// <summary>
     /// StateSkill's own end for an npc (not the own pc, no rider), FUN_1417ee120 (stateskill.cpp:2885-2992):
     /// - it returns while the cast's sequence plays (!m_b48, :2889-2893); EndOfSequence (:1054-1070) sets m_b48 and keeps the
     ///   sequence's event time in m_fStartTime. Here the sequence is over when the time its Play kept has passed or another
@@ -1839,14 +1871,17 @@ public sealed class NpcLayer
     /// A cast whose sequence did not play here (a placeholder body without a model, or a model without the sequence) counts as
     /// over at its start, so those two rules end it. The client has no such case for a placeholder, and for a model without
     /// the sequence it waits for EndOfSequence; a bound of the port, so a push cylinder does not act without end.
-    /// STILL-OPEN: FUN_1417f0070's StateHold (0x20) for the record's extra (m_nB0) and a looping motion (m_nRepeat) are not
-    /// followed.
+    /// A repeat left (the motion's loopCount, 0x14 more for a charging skill; <see cref="CastLoopStep"/>) holds the sequence's end:
+    /// a motion whose sequence lacks the loop keys never uses them, and the state holds until another state's entry, as the
+    /// client's does.
+    /// STILL-OPEN: FUN_1417f0070's StateHold (0x20) for the record's extra (m_nB0) is not followed.
     /// </summary>
     void SkillEnd(Inst i)
     {
         if (i.CastEnded < 0)
         {
             if (i.CastSeq >= 0 && i.Sequence == i.CastSeq && Now < i.PlayEnds) return;
+            if (i.CastLoop.HoldsEnd) return;   // EndOfSequence returns while a repeat is left (:1056-1060)
             i.CastEnded = Now;
         }
         if (i.CastLast && i.Cast.DoesPlayIdleOnSkillEnd || Now > i.CastEnded + 5.0) i.State = 1;
@@ -1996,7 +2031,7 @@ public sealed class NpcLayer
             if (next != pos) i.Root.Position = next;
             if (!i.Placeholder) Turn(i, dt);
             if (i.EffectUi != null) PlaceEffectUi(i);
-            if (i.State == 0x10) SkillEnd(i);
+            if (i.State == 0x10) { CastLoopStep(i); SkillEnd(i); }
             else if (i.State == 0xd) HitStep(i, dt);
             if (i.Pet) PetReviveStep(i, nowMs);
             if (i.Stun != null)

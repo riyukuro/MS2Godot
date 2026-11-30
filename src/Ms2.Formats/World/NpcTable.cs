@@ -21,6 +21,9 @@ public sealed class NpcRow
     public float AniSpeed = 1f;              // <model anispeed>: CNpcData m_model.m_fAniSpeed, 1 when absent (Unk_NpcModel ctor)
     public float RotationSpeed;              // <model rotationSpeed>: CNpcData m_fRotationSpeed, the turn cap in degrees per second, 0 when absent
     public string[] IdleActions = Array.Empty<string>();
+    /// <summary>&lt;skill ids&gt; (CNpcData::LoadXml, npcdata.cpp:1564-1569, m_skill.m_aIds): the skills the npc casts; empty
+    /// without it.</summary>
+    public int[] SkillIds = Array.Empty<int>();
     public string[] MoveActions = Array.Empty<string>();
     public int Gender;
     public float CapsuleHeight = 150f;
@@ -269,6 +272,16 @@ public sealed class NpcTable
         LoadNames(new GameStrings(packs, language ?? "en"));
     }
 
+    /// <summary>A comma list of skill ids (XmlTokenList); the tokens that are not numbers are left out.</summary>
+    static int[] SkillIdList(string ids)
+    {
+        if (string.IsNullOrWhiteSpace(ids)) return Array.Empty<int>();
+        var list = new List<int>();
+        foreach (var t in ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (int.TryParse(t, out int v)) list.Add(v);
+        return list.ToArray();
+    }
+
     /// <summary>
     /// One &lt;npc id&gt; element of an npcdata file: its &lt;environment&gt; read into a row, with the default effect dummies
     /// merged with the npc's own; null without an id or an environment.
@@ -297,6 +310,7 @@ public sealed class NpcTable
             RegenEffect = (string)env.Attribute("regenEffect"),
             BossSoundDistance = Flt(env, "bossSoundDistance", 2000f), BossSoundEndDistance = Flt(env, "bossSoundEndDistance", 3000f),
             Kfm = (string)model?.Attribute("kfm"),
+            SkillIds = SkillIdList((string)env.Element("skill")?.Attribute("ids")),
             Scale = Flt(model, "scale", 1f),
             // CNpcData::LoadXml reads these four off <model> (npcdata.cpp:1524-1527, 0 when absent). GMS2's npc files keep them in
             // <shadow scale> and <speed rotation walk run> (no GMS2 file has them on <model>, no KMS row has those children; over the

@@ -17,7 +17,9 @@ namespace Ms2Godot.Tests;
 ///   motion's sequenceSpeed, at least 0.1; a motion of move type 3 plays at its sequence speed as is;
 /// - the same sequence cast again plays from its start (bNoBlend) rather than going on;
 /// - the level's last motion goes to idle at its end, unless it clears doesPlayIdleOnSkillEnd: then the state holds to the
-///   5 s check (FUN_1417ee120, stateskill.cpp:2951-2958, :2990).
+///   5 s check (FUN_1417ee120, stateskill.cpp:2951-2958, :2990);
+/// - a motion's loopCount on a sequence without the loop keys holds the sequence's end (EndOfSequence :1056-1060) until the
+///   next cast.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteNpcCastCheck : Node3D
@@ -131,7 +133,21 @@ public partial class RemoteNpcCastCheck : Node3D
         Check(idleHeld >= 0 && keptHeld >= 0 && Mathf.Abs(keptHeld - idleHeld - 5f) < 0.2f,
             $"the last motion held {idleHeld:0.00} s with doesPlayIdleOnSkillEnd and {keptHeld:0.00} s without: not 5 s apart");
 
-        Done($"npc {npcId} {seq}, same-sequence position {before:0.000} -> {after:0.000} s, last motion held {idleHeld:0.00} s, without idle on end {keptHeld:0.00} s");
+        // a last motion with a loopCount on a sequence without the loop keys: its repeats are never used, so the sequence's end
+        // is held and the state stays until another state's entry; the next cast takes over
+        row.Motions.Add(new SkillMotion { SequenceName = seq, LoopCount = 2 });
+        Cast(obj, 607, 5);
+        await Frame();
+        float r0 = npcs.Now;
+        while (npcs.Now - r0 < 2f && npcs.StateOf(obj) == 0x10) await Frame();
+        Check(npcs.StateOf(obj) == 0x10, $"a looping motion without loop keys left the skill state after {npcs.Now - r0:0.00} s");
+        row.Motions[5] = new SkillMotion { SequenceName = seq };
+        Cast(obj, 608, 5);
+        await Frame();
+        float nextHeld = await Held(obj);
+        Check(nextHeld >= 0 && Mathf.Abs(nextHeld - idleHeld) < 0.2f, $"the next cast after the held loop held {nextHeld:0.00} s, not {idleHeld:0.00} s");
+
+        Done($"npc {npcId} {seq}, same-sequence position {before:0.000} -> {after:0.000} s, last motion held {idleHeld:0.00} s, without idle on end {keptHeld:0.00} s, after a held loop {nextHeld:0.00} s");
     }
 
     /// <summary>How long the npc stays in the skill state (0x10) from now; -1 when not in it or over 20 s.</summary>

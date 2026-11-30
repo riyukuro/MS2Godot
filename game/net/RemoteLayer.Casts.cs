@@ -134,7 +134,8 @@ public sealed partial class RemoteLayer
                 // FUN_141673ce0 then vfunc_59(0x10): the record (its magics' too, FUN_141673bf0 finds it for a mode 0 of
                 // the npc) and the skill state the force zones read
                 npcMagics.BeginCast(actorId, castUid, motionIndex);
-                if (npcs.BeginCast(actorId, castUid, motionIndex, motionIndex + 1 >= skillMotions.MotionCount(skillId, level), motion, anim, rotZ))
+                if (npcs.BeginCast(actorId, castUid, motionIndex, motionIndex + 1 >= skillMotions.MotionCount(skillId, level), motion, anim, rotZ,
+                        skillMotions.ChargingSkill(skillId, level)))
                     NpcSkillEntered(actorId, n.root, kind, skillMotions.NotKeepEffect(skillId), EffectsOf(motion), anim != null,
                         motion.AttackPoints);
             }
