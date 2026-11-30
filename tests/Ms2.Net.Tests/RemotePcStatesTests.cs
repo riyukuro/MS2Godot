@@ -1399,6 +1399,26 @@ public class RemotePcStatesTests {
         Assert.That((taken, ignored), Is.EqualTo((own.Length, 256 - own.Length)));
     }
 
+    [Test] public void ARidingPcsSyncRecordGoesToItsRidee() {
+        // CStateManager::FUN_1417dc4c0 ends with pActor->vfunc_59(record state, data, sub, force) (statemanager.cpp:637),
+        // and PCBase::vfunc_59 (pcbase.cpp:1107-1110) hands it to the ridee of a PC in StateRide: a walk record queued for
+        // a riding PC walks the mount and leaves the rider seated; a record of an id the ridee did not register (3,
+        // ridee.cpp:365-374) changes neither
+        var rider = new RemotePcStates(new Body());
+        var ridee = new RemotePcStates(new Body(), ridee: true);
+        rider.Spawn(); ridee.Spawn();
+        rider.RideOn(ridee, 100, 100);
+        ridee.ChangeState(RemotePcStates.StateIdle);
+        rider.Push(Rec(2, 0x18, Vector3.Zero, new Vector2(0, 1), 0.05f));
+        rider.Update(1 / 60f);
+        Assert.That((rider.Cur, ridee.Cur), Is.EqualTo((RemotePcStates.StateRide, RemotePcStates.StateWalk)));
+        Assert.That(ridee.Sub, Is.EqualTo(0x18));
+        rider.Push(Rec(3, 0, Vector3.Zero, Vector2.Zero, 0.05f));
+        rider.Push(Rec(3, 0, Vector3.Zero, Vector2.Zero, 0.05f));
+        Run(rider, 0.1f);
+        Assert.That((rider.Cur, ridee.Cur), Is.EqualTo((RemotePcStates.StateRide, RemotePcStates.StateWalk)));
+    }
+
     [Test] public void ADeadPcStaysOutOfTheRideAndALivingOneGetsOff() {
         // FieldAddUser with no health and a ride: Ridee::vfunc_10's vfunc_59(0x21) is refused by PC::vfunc_124
         var rider = new RemotePcStates(new Body());

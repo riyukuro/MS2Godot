@@ -879,8 +879,11 @@ public sealed class RemotePcStates
         // StateCoupleEmotionData::vfunc_2 (@0x140b7fbe0, statecoupleemotion.cpp:190-205): the emotion (m_n64) and the
         // StateSyncObjectCoupleEmotion fields (requester, partner, animation, end angles, start)
         if (r.State == StateCoupleEmotion) { CoupleEmotion = r.SkillId; CoupleTail = r.SpecialTail; }
-        // PCBase::vfunc_59 (pcbase.cpp:1098-1112): ready (m_unk_b4) and not riding (state 0x21 hands it to the ridee)
-        ChangeState(r.State, r.Sub, force);
+        // pActor->vfunc_59 (statemanager.cpp:637) -> PCBase::vfunc_59 (pcbase.cpp:1098-1112), the PC taken as ready (m_unk_b4):
+        // in StateRide with a ridee (m_spB10) the record's state goes to the ridee's vfunc_59 and the rider keeps its own
+        // (the ridee's manager takes only the ids it registered, ridee.cpp:365-374)
+        if (Cur == StateRide && Ridee != null) Ridee.ChangeState(r.State, r.Sub, force);
+        else ChangeState(r.State, r.Sub, force);
     }
 
     /// <summary>CStateManager::IsPositionCorrectionAllowed (@0x1417dc070, statemanager.cpp:482-496).</summary>
