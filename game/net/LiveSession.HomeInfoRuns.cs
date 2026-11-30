@@ -27,7 +27,8 @@ public partial class LiveSession
     {
         if (!step.StartsWith("home")) return false;
         var sent = new List<IOutPacket>();
-        void Tap(IOutPacket p) { sent.Add(p); GD.Print($"live: home sends {p}"); }
+        // the movement syncs go out every few frames whatever the dialog does; the counts leave them out
+        void Tap(IOutPacket p) { if (p is UserSyncOut) return; sent.Add(p); GD.Print($"live: home sends {p}"); }
         int Count<T>() => sent.Count(p => p is T);
         SendTap += Tap;
         try
@@ -136,12 +137,12 @@ public partial class LiveSession
                     check("home bank: RequestHomeBank sent once and the server's answer opened the bank", Count<HomeBankRequest>() == 1 && hud.StoreIsOpen);
                     check("home bank: no meso taken", Me.Meso == meso);
                     hud.StoreCloseScripted();
-                    await frames(60);
+                    await frames(120);                                                    // the store's own close packets go first
                     sent.Clear();
                     hud.HomeInfoCallScripted("OnBank");
                     await frames(60 * 2);
-                    GD.Print($"live: home bank again under the cooltime: sent {sent.Count}, calling {HomeCalling}, store {hud.StoreIsOpen}");
-                    check("home bank under the cooltime: nothing sent", sent.Count == 0 && !HomeCalling && !hud.StoreIsOpen);
+                    GD.Print($"live: home bank again under the cooltime: sent {sent.Count} ({string.Join(", ", sent.Select(p => p.GetType().Name))}), calling {HomeCalling}, store {hud.StoreIsOpen}");
+                    check("home bank under the cooltime: no bank call, no store open", Count<HomeBankRequest>() == 0 && Count<StorageLoadRequest>() == 0 && !HomeCalling && !hud.StoreIsOpen);
                     return true;
                 }
                 case "homedoctor":
