@@ -35,8 +35,7 @@ public class OwnPcStateRidingTests
         Assert.That(RemotePcStates.RideeStates, Is.EquivalentTo(RideeState.Ids), "the remote ridee's manager uses the same set");
     }
 
-    /// <summary>rc-ridee item 5's list: the states the server or a buff gives a riding pc that its mount never takes, and the
-    /// ones it does.</summary>
+    /// <summary>The states the server or a buff gives a riding pc that its mount never takes, and the ones it does.</summary>
     [TestCase(8, false, TestName = "Ladder")]
     [TestCase(9, false, TestName = "Rope")]
     [TestCase(0x1d, false, TestName = "Climb")]

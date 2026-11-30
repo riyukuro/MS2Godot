@@ -12,7 +12,7 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/player_mount_state.tscn) of the states the own pc is given while riding. MyPC in StateRide
 /// hands every vfunc_59 to its ridee (PCBase::vfunc_59, pcbase.cpp:1107-1110), whose ChangeState takes only the ids Ridee
 /// registers (ridee.cpp:365-374, statemanager.cpp:295):
-/// - the hit 0xd, the death 0xc, the revival 0x18, the hold 0x20, the fall damage 0x1f, the dash 0x14 and the emotion 0xb
+/// - the hit 0xd (also forced), the death 0xc, the revival 0x18, the hold 0x20, the fall damage 0x1f and the dash 0x14
 ///   leave the mount (the one body) in its state, the rider on its riding pose and still mounted;
 /// - the trigger emotion 0x35 enters on the mount: a name the mount's kfm has plays on the mount (stateemotionidle.cpp:410-414
 ///   with m_pOwner the ridee) and the rider keeps StateRide's pose for 0x35 (rideAniPC); the list's end goes back to idle;
