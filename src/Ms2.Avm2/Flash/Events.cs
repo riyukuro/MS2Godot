@@ -264,8 +264,12 @@ public class AsTextEvent : AsEvent
 {
     [As] public const string LINK = "link", TEXT_INPUT = "textInput";
     [As] public string text { get; set; }
+    /// <summary>The mouse and the button of a link event (scaleform.gfx.TextEventEx's fields, which the client's VM has built
+    /// in: the movie's ABC declares the class without them). TooltipManager.showTooltipTextLinkEvent reads buttonIdx.</summary>
+    [As] public int mouseIdx { get; set; }
+    [As] public int buttonIdx { get; set; }
     [AsCtor] protected override void Ctor(object[] a) { base.Ctor(a); text = a.Length > 3 ? Rt.ToString(a[3]) : ""; }
-    protected override void CopyTo(AsEvent e) { if (e is AsTextEvent t) t.text = text; }
+    protected override void CopyTo(AsEvent e) { if (e is AsTextEvent t) { t.text = text; t.mouseIdx = mouseIdx; t.buttonIdx = buttonIdx; } }
 }
 
 [AsClass("flash.events.ErrorEvent", "flash.events.TextEvent")]

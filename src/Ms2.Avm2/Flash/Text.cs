@@ -808,6 +808,23 @@ public class AsTextField : AsInteractiveObject
     [As] public int getLineIndexOfChar(int c) => c < 0 || c >= Text.Length ? -1 : LineOfChar(Spans(), c);
     [As] public int getLineIndexAtPoint(double x, double y) => Math.Clamp((int)((y - 2) / TextMeasure.LineHeight(FontName, Size, Leading)), 0, numLines - 1);
     [As] public int getCharIndexAtPoint(double x, double y) => -1;
+
+    /// <summary>
+    /// The link a click at (<paramref name="x"/>, <paramref name="y"/>) in the field's coordinates hits, when it is an html
+    /// event link (an href "event:&lt;text&gt;", the link text a TextEvent.LINK carries): the text after "event:"; null when
+    /// the point is not on the chars of such a link. The char boxes are those of <see cref="getCharBoundaries"/>.
+    /// </summary>
+    public string EventLinkAt(double x, double y)
+    {
+        if (Formats is not { } f) return null;
+        for (int i = 0; i < f.Length && i < Text.Length; i++)
+        {
+            if (f[i].Url is not { } u || !u.StartsWith("event:", StringComparison.Ordinal)) continue;
+            var r = getCharBoundaries(i);
+            if (r != null && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) return u[6..];
+        }
+        return null;
+    }
     // DocView::GetCharBoundaries: the char's box in the field, on the line it is laid out on (the line's top is the lines
     // above it, each LineHeight + leading tall, below the 2 px gutter; its x the width of the line's text before it).
     [As] public AsRectangle getCharBoundaries(int i)

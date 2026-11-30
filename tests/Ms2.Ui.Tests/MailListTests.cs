@@ -188,4 +188,38 @@ public class MailListTests
         c.OnCallback("onRemove", new object[] { "0" });
         Assert.That(boxes, Has.Count.EqualTo(2), "no id: box 0x23d");
     }
+
+    static AsTextField FindText(AsDisplayObject o, string text)
+    {
+        if (o is AsTextField t && t.Text == text) return t;
+        if (o is AsContainer c) foreach (var k in c.Children) if (FindText(k, text) is { } r) return r;
+        return null;
+    }
+
+    /// <summary>A system mail whose body holds the externalWeb word shows the link in the mail page's text field, and a left
+    /// click on it fires the movie's TextEvent.LINK: TooltipManager.showTooltipTextLinkEvent asks getUserData
+    /// "externalWeb" with the address, which opens it in the external browser (UIObject::vfunc_45, uiobject.cpp:128).</summary>
+    [Test]
+    public void AClickOnTheMailBodyLinkOpensTheExternalAddress()
+    {
+        const string url = "http://host.example/guide/start";
+        var book = Book(M(101, 5, 5));
+        book.Find(5).Content = "$externalWeb:label," + url + ",1e90ff$";
+        var (h, c, _) = Load(book);
+        var opened = new List<string>();
+        h.Model.OpenExternalWeb = opened.Add;
+        var words = new ReservedWords(null, null);
+        book.Texts.ReplaceObjectAndValueWords = words.ReplaceObjectWords;
+        c.SetMailInfo(5);
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+        var field = FindText(h.Player.Root, "label");
+        Assert.That(field, Is.Not.Null, "the body's link text is in a text field");
+        var box = field.getCharBoundaries(0);
+        var (gx, gy) = field.LocalToGlobal(box.x + box.width / 2, box.y + box.height / 2);
+        h.Player.Click(gx, gy);
+        Assert.That(opened, Is.EqualTo(new[] { url }));
+        // a click beside the link text opens nothing
+        h.Player.Click(gx + 400, gy);
+        Assert.That(opened, Has.Count.EqualTo(1));
+    }
 }

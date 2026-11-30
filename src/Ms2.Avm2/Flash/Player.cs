@@ -1694,6 +1694,26 @@ namespace Ms2.Avm2.Flash
         }
 
         /// <summary>
+        /// A click on a text field's html event link: the field dispatches a TextEvent.LINK (scaleform.gfx.TextEventEx, whose
+        /// buttonIdx is the button, mouseIdx 0) whose text is the link's text after "event:" (the href "event:a,b" gives "a,b"),
+        /// the event the movie's TooltipManager.showTooltipTextLinkEvent reads. STILL-OPEN: the client's own hit test of a
+        /// link (GFx's TextField link handling) is not read; the char boxes of getCharBoundaries are used.
+        /// </summary>
+        void LinkClick(AsTextField field, int button)
+        {
+            if (!field.willTrigger("link")) return;
+            var (lx, ly) = field.GlobalToLocal(MouseX, MouseY);
+            if (field.EventLinkAt(lx, ly) is not { } text) return;
+            RT.Guard("link", () =>
+            {
+                var cls = RT.GetClass("scaleform.gfx.TextEventEx") ?? RT.GetClass("flash.events.TextEvent");
+                var e = (AsTextEvent)cls.Construct("link");
+                e.bubbles = false; e.cancelable = false; e.text = text; e.mouseIdx = 0; e.buttonIdx = button;
+                field.Dispatch(e);
+            });
+        }
+
+        /// <summary>
         /// A mouse move. covered: another movie's object is over the point. The client's dialogs share main.gfx's one stage,
         /// so its top-most entity there is that movie's object (GetTopMostEntity) and none of this movie's: what the mouse was
         /// over rolls out, and the move goes to the stage as it bubbles there. Here each movie has its own stage, and the
@@ -1896,6 +1916,7 @@ namespace Ms2.Avm2.Flash
                     bool dblClick = dci.Time != 0 && tm <= unchecked(dci.Time + (uint)DoubleClickMs) && dci.X == ax && dci.Y == ay;
                     if (dblClick && top.doubleClickEnabled) MouseEv(top, "doubleClick", button: button);
                     else if (top == pressed) MouseEv(top, "click", button: button);
+                    if (top == pressed && top is AsTextField field) LinkClick(field, button);
                     dci = (dblClick ? 0 : tm, ax, ay);
                 }
                 if (t != over) mouseInsideEntityLast = true;    // :7246, the top-most entity changed in this call
