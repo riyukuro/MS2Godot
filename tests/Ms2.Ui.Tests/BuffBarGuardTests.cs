@@ -502,4 +502,18 @@ public class BuffBarGuardTests
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 200; i++) b.C.UpdateEffects(); }), Is.LessThan(512), "200 frames of 6 ended effects");
         Assert.That(b.Rt0.Errors, Is.Empty);
     }
+
+    [Test]
+    [GameData]
+    public void TheOwnStripsFrameAllocatesNothingForEffectsWithoutARing()
+    {
+        // a keep-99 effect stays timed with frame 0x1e held and no remain text (ASEffect::Update aseffect.cpp:131-135): 200 frames
+        var keep99 = Levels().First(l => l.ShowIcon(true) && l.IsKeepCondition99 && l.IsBuff);
+        var b = new Bar();
+        for (int k = 11; k <= 16; k++) b.Add(k, keep99, 0, 0);
+        b.Run(30);
+        Assert.That(b.Buffs.Children.Count(i => b.Visible(i)), Is.EqualTo(6), "the keep-99 effects show");
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 200; i++) b.C.UpdateEffects(); }), Is.LessThan(512), "200 frames of 6 no-ring effects");
+        Assert.That(b.Rt0.Errors, Is.Empty);
+    }
 }

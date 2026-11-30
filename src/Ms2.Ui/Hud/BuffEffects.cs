@@ -125,9 +125,19 @@ public sealed class BuffEffect
         Host.Set(textField, "text", "");
     }
 
+    /// <summary>The frame the last gotoAndStop put the ring clip on (stopped there, so it holds), -1 before one.</summary>
+    int stoppedFrame = -1;
+
+    /// <summary>The ring clip to <paramref name="frame"/>: nothing when it was stopped there (a held frame, 0x1e of a no-ring
+    /// effect, costs no AS property read per frame), else gotoAndStop unless the clip is on it already.</summary>
     void GotoFrame(int frame)
     {
-        if ((int)Rt.ToNumber(Host.Get(cooldown, "currentFrame")) != frame) Host.Invoke(cooldown, "gotoAndStop", frame);
+        if (frame == stoppedFrame) return;
+        if ((int)Rt.ToNumber(Host.Get(cooldown, "currentFrame")) != frame)
+        {
+            Host.Invoke(cooldown, "gotoAndStop", frame);
+            stoppedFrame = frame;
+        }
     }
 
     /// <summary>IsOwnerAlive @0x1409b3840: false without a buff, when IsUpperTargetId(owner) is 1, or when
