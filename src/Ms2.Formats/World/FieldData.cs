@@ -84,6 +84,11 @@ public sealed class FieldData
     public string MapEffectId = "";
     /// <summary>&lt;property mapType&gt;: CFieldDataCli::m_nMapType (3 home, 5 dungeon, ... ; uisystemmenudialog.cpp:173).</summary>
     public int MapType;
+    /// <summary>CFieldData::m_nIndoorMask (vfunc_1 @0x140374530, fielddata.cpp:742-748): 1, or 1 &lt;&lt; &lt;indoor type&gt; when
+    /// the field has an &lt;indoor&gt; element. The build validator tests an item's install space against it.</summary>
+    public int IndoorMask = 1;
+    /// <summary>CFieldData::IsIndoor (@0x140375130, fielddata.cpp:757): mask 2 or 4.</summary>
+    public bool IsIndoor => IndoorMask is 2 or 4;
     /// <summary>&lt;property channelGroupID&gt;: the channel group whose name (string table 23, channelGroupName) prefixes the
     /// system menu's channel rows (UISystemMenuDialog::Notify, uisystemmenudialog.cpp:309-316).</summary>
     public int ChannelGroupId;
@@ -250,6 +255,7 @@ public sealed class FieldData
         o.AutoFindTaxiStation = QueryInt(ui, "autoFindTaxiStation", 1) != 0;
         o.ApplyCameraOption = QueryInt(ui, "applyCameraOption", 1) != 0;
         o.MapType = QueryInt(prop, "mapType", 0);
+        if (env.Element("indoor") is { } indoor) o.IndoorMask = 1 << QueryInt(indoor, "type", 0);
         o.Capacity = QueryInt(prop, "capacity", 0);
         o.PkMode = QueryInt(prop, "pkMode", 0); o.ContinentCode = QueryInt(prop, "continentCode", 0);
         o.RequireQuest = QueryInt(prop, "requireQuest", 0); o.TutorialType = QueryInt(prop, "tutorialType", 0);   // XmlGetTutorialType: XmlQuery int (fielddata.cpp:918)

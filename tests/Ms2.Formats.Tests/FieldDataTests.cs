@@ -214,4 +214,28 @@ public class FieldDataTests
         Assert.That(f, Is.Not.Null);
         Assert.That(bytes, Is.LessThan(16 * 1024));
     }
+
+    /// <summary>m_nIndoorMask (fielddata.cpp:742-748): 1, or 1 &lt;&lt; the &lt;indoor&gt; type; every field of the data.</summary>
+    [Test]
+    public void IndoorMaskFollowsTheIndoorElement()
+    {
+        var data = Environment.GetEnvironmentVariable("MS2_DATA");
+        if (string.IsNullOrEmpty(data)) Assert.Ignore("MS2_DATA not set");
+        var packs = new PackSet(data);
+        int indoor = 0, outdoor = 0;
+        foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
+        {
+            var env = fd.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null);
+            if (env?.Element("xblock")?.Attribute("name") == null) continue;
+            var f = FieldData.FindById(packs, (int)fd.Attribute("id"));
+            if (f == null || f.Id != (int)fd.Attribute("id")) continue;
+            var el = env.Element("indoor");
+            int want = el == null ? 1 : 1 << (int.TryParse((string)el.Attribute("type"), out var t) ? t : 0);
+            Assert.That(f.IndoorMask, Is.EqualTo(want), "field " + f.Id);
+            Assert.That(f.IsIndoor, Is.EqualTo(want is 2 or 4), "field " + f.Id);
+            if (f.IsIndoor) indoor++; else outdoor++;
+        }
+        Assert.That(indoor, Is.GreaterThan(0));
+        TestContext.WriteLine($"indoor {indoor}, other {outdoor}");
+    }
 }
