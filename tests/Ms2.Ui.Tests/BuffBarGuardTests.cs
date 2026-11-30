@@ -486,4 +486,20 @@ public class BuffBarGuardTests
         Assert.That(b.Text(icon, "m_textField"), Does.Not.Contain(t.Common("s_word_sec") ?? "\u0001"));
         Assert.That(b.Rt0.Errors, Is.Empty);
     }
+
+    [Test]
+    [GameData]
+    public void TheOwnStripsFrameWalkAllocatesNothingOnceItsEffectsSettled()
+    {
+        // ASEffectManager::Update (@0x1409b5610) runs every frame for the own strip (MainPlayerInfoController.UpdateEffects):
+        // six effects attached and ended (nothing timed), 200 frames
+        var ring = Ring();
+        var b = new Bar();
+        for (int k = 1; k <= 6; k++) b.Add(k, ring, 1000, 2000);
+        b.Server = 9000;
+        b.Run(30);                              // attached, past their end: every effect ended
+        Assert.That(b.Buffs.Children.Count(i => b.Visible(i)), Is.EqualTo(0), "all ended");
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 200; i++) b.C.UpdateEffects(); }), Is.LessThan(512), "200 frames of 6 ended effects");
+        Assert.That(b.Rt0.Errors, Is.Empty);
+    }
 }
