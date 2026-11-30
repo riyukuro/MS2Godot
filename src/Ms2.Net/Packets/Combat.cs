@@ -176,18 +176,21 @@ public sealed class SkillDamage {
 public sealed record NpcStat(int ObjectId, byte Flag, byte Stat, long[] Values, bool IsHealth) {
     public long Max => Values[0];
     public long Current => Values[2];
+    /// <summary>The attack speed (stat 0xd) rows the packet sets (CNpc::vfunc_90 :2269 for the three-row form, or the one-stat
+    /// form of stat 0xd): total, base, current; null when it sets none.</summary>
+    public long[] AttackSpeeds { get; init; }
     public static NpcStat Read(ByteReader r) {
         int id = r.ReadInt(); byte flag = r.ReadByte(); byte type = r.ReadByte();
         if (type == 1) {
             byte stat = r.ReadByte(); var v = new long[3];
             for (int i = 0; i < 3; i++) v[i] = stat == 4 ? r.ReadLong() : (uint) r.ReadInt();
             r.ExpectEnd("NpcStat");
-            return new NpcStat(id, flag, stat, v, stat == 4);
+            return new NpcStat(id, flag, stat, v, stat == 4) { AttackSpeeds = stat == 0xd ? v : null };
         } else {
-            var v = new long[3];
-            for (int i = 0; i < 3; i++) { v[i] = r.ReadLong(); r.ReadInt(); }
+            var v = new long[3]; var asp = new long[3];
+            for (int i = 0; i < 3; i++) { v[i] = r.ReadLong(); asp[i] = (uint) r.ReadInt(); }
             r.ExpectEnd("NpcStat");
-            return new NpcStat(id, flag, 4, v, true);
+            return new NpcStat(id, flag, 4, v, true) { AttackSpeeds = asp };
         }
     }
 }

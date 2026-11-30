@@ -8,6 +8,12 @@ namespace Ms2.Formats.World;
 public sealed class SkillMotion
 {
     public string SequenceName;          // e.g. Attack_01_A; the sequence of the actor's kfm / the player's kf
+    /// <summary>SkillMotionData::m_bDoesPlayIdleOnSkillEnd ("doesPlayIdleOnSkillEnd", XmlQuery, skillleveldata.cpp:1203; true
+    /// without it, :1017): an npc's StateSkill goes to idle when the level's last motion ended (stateskill.cpp:2951-2958).</summary>
+    public bool DoesPlayIdleOnSkillEnd = true;
+    /// <summary>SkillMotionData::m_nStartNoneBlendDelay ("startNoneBlendDelay", skillleveldata.cpp:1204): not 0 plays the
+    /// sequence forced from its start (StateSkill::FUN_1417f0940, stateskill.cpp:2240-2241).</summary>
+    public int StartNoneBlendDelay;
     public string MotionEffect;          // effect xml path (Xml pack effect/...), may be null
     /// <summary>
     /// SkillMotionData::m_mapTagEffects ("strTagEffects", skillleveldata.cpp:1180-1188): a text key of the motion's sequence to
@@ -101,6 +107,7 @@ public sealed class SkillTable
     readonly Dictionary<int, List<SkillLevelRow>> skills = new();
     readonly HashSet<int> charging = new();
     readonly HashSet<int> notKeepEffect = new();
+    readonly HashSet<int> immediateActive = new();
     readonly Dictionary<int, SkillStateMove> stateMoves = new();
     public int Count => skills.Count;
 
@@ -264,6 +271,8 @@ public sealed class SkillTable
         else stateMoves.Remove(id);
         if (stateAttr != null && Flag(stateAttr, "notKeepEffect")) notKeepEffect.Add(id);
         else notKeepEffect.Remove(id);
+        if (Int(basic?.Element("kinds"), "immediateActive") != 0) immediateActive.Add(id);
+        else immediateActive.Remove(id);
         var levels = new List<SkillLevelRow>();
         foreach (var l in levelRows != null ? levelRows(s, "level", "value") : s.Elements("level"))
         {
@@ -287,6 +296,8 @@ public sealed class SkillTable
                 if (int.TryParse((string)m.Attribute("holdWeapon"), out int hold)) mo.HoldWeapon = hold;
                 if (int.TryParse((string)m.Attribute("faceTarget"), out int face)) mo.FaceTarget = face;
                 if ((string)m.Attribute("weaponSequenceName") is { } weaponSeq) mo.WeaponSequenceName = weaponSeq;
+                mo.DoesPlayIdleOnSkillEnd = Query(m, "doesPlayIdleOnSkillEnd", mo.DoesPlayIdleOnSkillEnd);
+                if (int.TryParse((string)m.Attribute("startNoneBlendDelay"), out int noBlend)) mo.StartNoneBlendDelay = noBlend;
                 mo.TagEffects = SkillMotion.ParseTagEffects((string)m.Attribute("strTagEffects"));
                 mo.MoveType = Int(m, "movetype");
                 if (m.Attribute("sequenceSpeed") != null) mo.SequenceSpeed = Float(m, "sequenceSpeed");
@@ -343,12 +354,26 @@ public sealed class SkillTable
     /// effects stop at once when its skill state ends (StateSkill::vfunc_5 :518, vfunc_7 :580).</summary>
     public bool NotKeepEffect(int skillId) => notKeepEffect.Contains(skillId);
 
+    /// <summary>SkillData m_eImmediateActive (basic/kinds "immediateActive", XmlValue) is not 0: StateSkill::FUN_1417f0940 plays the
+    /// motion's sequence forced from its start (stateskill.cpp:2244-2245).</summary>
+    public bool ImmediateActive(int skillId) => immediateActive.Contains(skillId);
+
     /// <summary>The skill's <see cref="SkillStateMove"/>; all zero without the elements.</summary>
     public SkillStateMove StateMove(int skillId) => stateMoves.TryGetValue(skillId, out var m) ? m : default;
 
     static int Int(XElement e, string name) => e != null && int.TryParse((string)e.Attribute(name), out int v) ? v : 0;
     static float Float(XElement e, string name) =>
         e != null && float.TryParse((string)e.Attribute(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : 0f;
+
+    /// <summary>XmlQuery of a bool whose default is <paramref name="value"/>: QueryBoolAttribute sets true for a value that starts
+    /// with "true", "yes" or "1", false for "false", "no" or "0" (case-insensitive), and leaves the default otherwise.</summary>
+    public static bool Query(XElement e, string name, bool value)
+    {
+        if ((string)e.Attribute(name) is not { Length: > 0 } v) return value;
+        if (v.StartsWith("true", StringComparison.OrdinalIgnoreCase) || v.StartsWith("yes", StringComparison.OrdinalIgnoreCase) || v.StartsWith('1')) return true;
+        if (v.StartsWith("false", StringComparison.OrdinalIgnoreCase) || v.StartsWith("no", StringComparison.OrdinalIgnoreCase) || v.StartsWith('0')) return false;
+        return value;
+    }
 
     /// <summary>XmlQuery of a bool (tinyxmlhelper.cpp, @0x1408736d0): TiXmlElement::QueryBoolAttribute (tinyxml.cpp:620-645) sets
     /// true when the value starts with "true", "yes" or "1" (StringEqual, case-insensitive prefix); else the flag stays false.</summary>

@@ -1,0 +1,127 @@
+using System.Collections.Generic;
+using System.Reflection;
+using Godot;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Net.Replay;
+using Ms2Godot.Net;
+using SkillMotion = Ms2.Formats.World.SkillMotion;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/remote_npc_cast.tscn) of an npc's cast play through RemoteLayer, the way a field feeds it
+/// (StateSkill::FUN_1417f0940, stateskill.cpp:2206-2251):
+/// - the speed is CalcNpcAsiR of the npc's attack speed (stat 0xd, from the add's current row and a later Stat packet) and the
+///   motion's sequenceSpeed, at least 0.1; a motion of move type 3 plays at its sequence speed as is;
+/// - the same sequence cast again plays from its start (bNoBlend) rather than going on.
+/// Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class RemoteNpcCastCheck : Node3D
+{
+    const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
+    const int Skill = 99000002;
+    readonly List<string> fails = new();
+    void Check(bool ok, string what) { if (!ok) fails.Add(what); }
+
+    RemoteLayer layer;
+    NpcLayer npcs;
+
+    static bool OneShot(string n) => n.Length > 0 && !n.Contains("Idle", System.StringComparison.OrdinalIgnoreCase)
+        && !n.StartsWith("Walk", System.StringComparison.OrdinalIgnoreCase) && !n.StartsWith("Run", System.StringComparison.OrdinalIgnoreCase)
+        && !n.StartsWith("Dead", System.StringComparison.OrdinalIgnoreCase) && !n.Contains("Loop", System.StringComparison.OrdinalIgnoreCase);
+
+    public override void _Ready()
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        var field = new FieldStub(packs);
+        AddChild(field);
+        layer = new RemoteLayer(field, builder, 1);
+        npcs = (NpcLayer)typeof(RemoteLayer).GetField("npcs", Private).GetValue(layer);
+        _ = Run(packs);
+    }
+
+    async System.Threading.Tasks.Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+    void Add(int obj, int npcId, int attackSpeed)
+    {
+        var n = new FieldAddNpc { ObjectId = obj, NpcId = npcId };
+        for (int r = 0; r < 3; r++) n.Stats[r] = (1000, attackSpeed);
+        layer.Tracker.Events.Enqueue(new NpcAddedEvent(0, n));
+    }
+
+    void Cast(int obj, long uid, byte motion) => layer.Tracker.Events.Enqueue(new SkillUsedEvent(0,
+        new SkillUse(uid, 0, obj, Skill, 1, motion, default, new System.Numerics.Vector3(1, 0, 0), default, 1f, false, false, 0, null)));
+
+    float Position(int obj) => npcs.HoldInfo(obj, out _, out _, out var v) && v?.GetNodeOrNull<AnimationPlayer>("Model/AnimationPlayer") is { } p
+        ? (float)p.CurrentAnimationPosition : -1f;
+
+    async System.Threading.Tasks.Task Run(PackSet packs)
+    {
+        var table = new NpcTable(packs);
+        int obj = 0, npcId = 0; string seq = null;
+        foreach (int id in new[] { 21000001, 21000002, 21000003, 21000004, 21000005, 11000001, 11000002, 11000003 })
+        {
+            if (table.Find(id) == null) continue;
+            Add(++obj, id, 150);
+            await Frame();
+            string picked = null;
+            if (npcs.SequenceId(obj, n => OneShot(n) && (picked = n) != null) >= 0) { npcId = id; seq = picked; break; }
+        }
+        if (npcId == 0) { Done("no candidate npc with a one-shot sequence"); return; }
+
+        // the skill: motions of the npc's sequence at sequence speeds 1.2, 0.8, 1.2 with move type 3, and 1.2 again
+        var skills = new SkillTable();
+        var row = new SkillLevelRow { Level = 1 };
+        row.Motions.Add(new SkillMotion { SequenceName = seq, SequenceSpeed = 1.2f });
+        row.Motions.Add(new SkillMotion { SequenceName = seq, SequenceSpeed = 0.8f });
+        row.Motions.Add(new SkillMotion { SequenceName = seq, SequenceSpeed = 1.2f, MoveType = 3 });
+        row.Motions.Add(new SkillMotion { SequenceName = seq, SequenceSpeed = 0.5f });
+        ((Dictionary<int, List<SkillLevelRow>>)typeof(SkillTable).GetField("skills", Private).GetValue(skills))[Skill] = new() { row };
+        typeof(RemoteLayer).GetField("skillMotions", Private).SetValue(layer, skills);
+
+        // attack speed 150 from the add, sequence speed 1.2: max(150/100 * 1.2, 0.1)
+        Cast(obj, 601, 0);
+        await Frame();
+        float s = npcs.AnimSpeed(obj);
+        Check(s == AttackSpeedRate.Npc(150, 1.2f) && Mathf.Abs(s - 1.8f) < 1e-4f, $"attack speed 150, sequence speed 1.2 played at {s}, not 1.8");
+
+        // the same sequence again a while later: from its start
+        float t0 = npcs.Now;
+        while (npcs.Now - t0 < 0.3f) await Frame();
+        float before = Position(obj);
+        // a Stat packet's attack speed 250, sequence speed 0.8
+        layer.Tracker.Events.Enqueue(new NpcAttackSpeedEvent(0, obj, 250));
+        Cast(obj, 602, 1);
+        await Frame();
+        s = npcs.AnimSpeed(obj);
+        float after = Position(obj);
+        Check(Mathf.Abs(s - 2f) < 1e-4f, $"attack speed 250, sequence speed 0.8 played at {s}, not 2");
+        Check(before > 0.3f && after >= 0 && after < before - 0.2f, $"the same sequence cast again went on at {after:0.000} s (was {before:0.000} s), not from its start");
+
+        // move type 3: the sequence speed as is
+        Cast(obj, 603, 2);
+        await Frame();
+        s = npcs.AnimSpeed(obj);
+        Check(Mathf.Abs(s - 1.2f) < 1e-4f, $"a move type 3 motion at attack speed 250 played at {s}, not its sequence speed 1.2");
+
+        // attack speed 5: the floor 0.1
+        layer.Tracker.Events.Enqueue(new NpcAttackSpeedEvent(0, obj, 5));
+        Cast(obj, 604, 3);
+        await Frame();
+        s = npcs.AnimSpeed(obj);
+        Check(Mathf.Abs(s - 0.1f) < 1e-4f, $"attack speed 5, sequence speed 0.5 played at {s}, not the floor 0.1");
+
+        Done($"npc {npcId} {seq}, same-sequence position {before:0.000} -> {after:0.000} s");
+    }
+
+    void Done(string head)
+    {
+        GD.Print($"remote npc cast: {head}");
+        GD.Print(fails.Count == 0 ? "remote npc cast: ok" : "remote npc cast: FAIL");
+        foreach (var f in fails) GD.Print("  " + f);
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+}

@@ -1327,6 +1327,7 @@ public sealed partial class RemoteLayer : Node3D
                     npcs.SetHp(hp.ObjectId, hp.Current, hp.Max, hp.Base);
                     if (hp.Max > 0 && hp.Current <= 0) LiveSession.Instance?.InteractNpcs?.SetDead(hp.ObjectId, true);
                     break;
+                case NpcAttackSpeedEvent asp: npcs.SetAttackSpeed(asp.ObjectId, asp.Current); break;
                 case NpcStanceEvent st: npcs.Stance(st.ObjectId, st.Battle); break;
                 case NpcAddedEvent na:
                     npcs.Add(na); NpcsAdded++;

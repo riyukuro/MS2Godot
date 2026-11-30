@@ -129,7 +129,7 @@ public sealed partial class RemoteLayer
             if (npcs.IsDead(actorId)) return;
             if (!string.IsNullOrEmpty(motion.SequenceName))
             {
-                string anim = npcs.PlaySequence(actorId, motion.SequenceName);
+                string anim = npcs.PlayCastSequence(actorId, motion, skillMotions.ImmediateActive(skillId));
                 if (FxTrace) GD.Print($"fx: npc cast {actorId} skill {skillId} motion {motionIndex} {motion.SequenceName} -> {anim ?? "no anim"}, effect {motion.MotionEffect} at {Time.GetTicksMsec()}");
                 // FUN_141673ce0 then vfunc_59(0x10): the record (its magics' too, FUN_141673bf0 finds it for a mode 0 of
                 // the npc) and the skill state the force zones read

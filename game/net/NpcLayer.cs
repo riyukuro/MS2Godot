@@ -86,6 +86,9 @@ public sealed class NpcLayer
         /// npc would still be standing for that record (see <see cref="KillTarget"/>).</summary>
         public bool StatDeath;
         public long HpBase;                       // the HP stat's base max (FUN_141670a30(4)): the target bar's max and accumulated-damage unit
+        public long AttackSpeed;                  // the attack speed stat's current value (FUN_141670a00(0xd)): FieldAddNpc's, then the Stat packets'
+        public string LastCastSequence;           // StateSkill m_strSequence: the last cast's sequence name (FUN_1417f0940 :2246)
+        public float CastSpeed = 1f;              // StateSkill m_fSpeed: the cast's motion speed (GetMotionSpeedScale)
         public bool Battle;                       // PCBase m_unk_160 (vfunc_65): the battle emotion, from the stance events
         public ShaderMaterial HpMat;                 // a replay's stand-in quad
         public Node3D HpBarNode;                     // that quad's node (CombatLayer.HpBar), kept so a buff scale moves it without a lookup
@@ -418,6 +421,7 @@ public sealed class NpcLayer
             ReleaseOwnerEffect(i);
             AttachOwnerEffect(i);
         }
+        i.AttackSpeed = n.Stats[2].Spirit;         // CNpc::vfunc_90's second value of each row is stat 0xd
         i.RideOwner = n.BossValue;                 // OnFieldAddNpc (scenestategame.cpp:3574): FUN_141095290, 0 for a non-boss npc
         i.AccumDamage = n.AccumulatedDamage;       // :3577, FUN_141095240, 0 without the tag
         i.Life = lives[n.ObjectId] = lives.GetValueOrDefault(n.ObjectId, -1) + 1;
@@ -883,9 +887,7 @@ public sealed class NpcLayer
         return into.Count != 0;
     }
 
-    /// <summary>Plays a named kfm sequence (a skill's motion) on an npc.
-    /// STILL-OPEN: it plays at 1; the client's StateSkill plays the motion at its m_fSequenceSpeed through CalcNpcAsiR
-    /// (stateskill.cpp:1250-1252).
+    /// <summary>Plays a named kfm sequence on an npc at 1, without the cast's rules (<see cref="PlayCastSequence"/>).
     /// Returns the animation's name on the body, null when it did not play.</summary>
     public string PlaySequence(int id, string name)
     {
@@ -894,6 +896,34 @@ public sealed class NpcLayer
         if (seq == null) return null;
         Play(i, seq.Id);
         return i.Sequence == seq.Id ? i.Playing : null;
+    }
+
+    /// <summary>
+    /// StateSkill::FUN_1417f0940 (@0x1417f0940, stateskill.cpp:2206-2251)'s play of a cast's <paramref name="motion"/> on an npc:
+    /// at GetMotionSpeedScale (<see cref="Ms2.Net.Replay.AttackSpeedRate.NpcMotion"/>: CalcNpcAsiR of the npc's attack speed and
+    /// the motion's sequenceSpeed, or the sequence speed as is for move type 3), forced from its start (bNoBlend, PlayAnimation's
+    /// third argument) when it is the npc's last cast sequence again (m_strSequence, kept even when the body lacks it), the
+    /// motion has a startNoneBlendDelay, does not play idle on the skill's end, or the skill is immediateActive
+    /// (<paramref name="immediateActive"/>). Returns the animation's name on the body, null when it did not play.
+    /// STILL-OPEN: FUN_14166dbf0, the owner's name for the sequence, is taken as the name itself.
+    /// </summary>
+    public string PlayCastSequence(int id, Ms2.Formats.World.SkillMotion motion, bool immediateActive)
+    {
+        if (!inst.TryGetValue(id, out var i) || i.Model == null || i.Dead || motion == null) return null;
+        string name = motion.SequenceName;
+        bool force = name == i.LastCastSequence || motion.StartNoneBlendDelay != 0 || !motion.DoesPlayIdleOnSkillEnd || immediateActive;
+        i.CastSpeed = Ms2.Net.Replay.AttackSpeedRate.NpcMotion(i.AttackSpeed, motion.SequenceSpeed, motion.MoveType);
+        i.LastCastSequence = name;
+        var seq = i.Model.Kfm.ByName(name);
+        if (seq == null) return null;
+        Play(i, seq.Id, i.CastSpeed, force);
+        return i.Sequence == seq.Id ? i.Playing : null;
+    }
+
+    /// <summary>A Stat packet's attack speed (stat 0xd) for the npc <paramref name="id"/> (CNpc::vfunc_90's SetStat).</summary>
+    public void SetAttackSpeed(int id, long current)
+    {
+        if (inst.TryGetValue(id, out var i)) i.AttackSpeed = current;
     }
 
     /// <summary>PCBase::vfunc_112 on an npc (CNpc::vfunc_112 @0x141090740 returns early for a dead npc whose corpse is
