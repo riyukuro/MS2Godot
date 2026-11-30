@@ -208,6 +208,30 @@ public class SkillBookTreeTests
         for (int i = 0; i < 60 && !c.IsClosed; i++) h.Player.Tick();
         Assert.That((c.IsClosed, c.Simulator), Is.EqualTo((true, (SkillPointSimulator)null)));
     }
+    /// <summary>OnJob (scenestategame.cpp:7456-7513): modes 0, 2 and 7 close the open window (status 4); mode 1, the level-up book,
+    /// sends no status, so the window stays open and its job system takes the new book.</summary>
+    [Test, GameData]
+    public void JobModeOneKeepsTheWindowOpenAndRereadsTheBookWhileZeroTwoAndSevenClose()
+    {
+        var book = new SkillBook { Rank = 1, JobGroup = 50, Skills = new[] { new BookSkill(10500041, 3, false, true, false) } };
+        var (h, c, _) = Load();
+        c.OnSkillBookTree(NoTabs());
+        Assert.That(c.Jobs.FindSkill(10500041)?.Level ?? 0, Is.Not.EqualTo(3));
+        c.OnJob(1, book);
+        for (int i = 0; i < 10; i++) h.Player.Tick();
+        Assert.That(c.IsClosed, Is.False, "mode 1 sends no status event");
+        Assert.That(c.Simulator, Is.Not.Null);
+        Assert.That(c.Jobs.FindSkill(10500041)?.Level, Is.EqualTo(3), "the book of the level up is read");
+        foreach (int mode in new[] { 0, 2, 7 })
+        {
+            var (h2, c2, _) = Load();
+            c2.OnSkillBookTree(NoTabs());
+            c2.OnJob(mode, book);
+            for (int i = 0; i < 60 && !c2.IsClosed; i++) h2.Player.Tick();
+            Assert.That(c2.IsClosed, Is.True, "mode " + mode);
+        }
+    }
+
     /// <summary>
     /// A user click on the Save Skills button (m_applySkill). RefreshPoints (@0x140ecc2e0, :1485) disables it while the preview
     /// is unchanged; the CLIK Button's enabled setter then turns mouseEnabled and mouseChildren off, so the client's mouse

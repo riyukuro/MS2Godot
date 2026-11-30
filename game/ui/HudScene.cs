@@ -4805,13 +4805,8 @@ public partial class HudScene : Node, IUiStageHost
         if (live != null) c.Send = live.SendSkillBook;
         Action<Ms2.Net.Packets.SkillBookTreePacket> onTree = c.OnSkillBookTree;
         // the status events the open window listens to (UISkillBookTreeDialog vfunc_oa0_7 / 9 / 28): the local player's job
-        // packet modes 0, 1, 2 and 7 close it, a level change and the skill points refresh the shown preview
-        Action<int> onJob = mode =>
-        {
-            if (mode is 0 or 1 or 2 or 7) c.OnJobChanged();
-            // OnJob modes 9, 10 and 11 (scenestategame.cpp:7513): the job system takes the book, the open window refreshes
-            else if (mode is 9 or 10 or 11 && live?.SkillBook != null) { jobs.Read(live.SkillBook); c.RefreshSlotsIfShown(); }
-        };
+        // packet modes 0, 2 and 7 close it, mode 1 only re-reads the book, 9, 10 and 11 refresh it (OnJob, scenestategame.cpp:7456)
+        Action<int> onJob = mode => c.OnJob(mode, live?.SkillBook);
         Action onPoints = c.OnSkillPointsChanged;
         Action<Ms2.Ui.StatusEvent> onStatus = e => { if (e == Ms2.Ui.StatusEvent.Level) c.OnLevelChanged(hudModel.Player.Level); };
         hudModel.Changed += onStatus;

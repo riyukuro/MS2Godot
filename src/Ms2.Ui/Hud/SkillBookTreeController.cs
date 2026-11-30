@@ -324,9 +324,20 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
 
     // ---- status events (UIStatusEventDispatcher::NotifyStatusChanged, uistatuseventlistener.cpp:257) ----------------------
 
-    /// <summary>vfunc_oa0_7 @0x140ec7750 (:873), event 4 (OnJob modes 0, 1, 2 and 7 of the local player,
+    /// <summary>vfunc_oa0_7 @0x140ec7750 (:873), event 4 (OnJob modes 0, 2 and 7 of the local player,
     /// scenestategame.cpp:7463-7509): the window closes.</summary>
     public void OnJobChanged() => Close();
+
+    /// <summary>CSceneStateGame::OnJob @0x14171f8a0 (scenestategame.cpp:7456-7513) for the local player, after the packet's book
+    /// reached the session (<paramref name="book"/>): modes 0, 2 and 7 send status 4 (:7463, :7485, :7509), which closes the window;
+    /// mode 1, the level-up book, sends none (:7473), so the window stays open and its job system takes the new book; modes 9, 10
+    /// and 11 take the book and refresh an open window (FUN_140ec8220).</summary>
+    public void OnJob(int mode, SkillBook book)
+    {
+        if (mode is 0 or 2 or 7) OnJobChanged();
+        else if (mode == 1) { if (book != null) Jobs?.Read(book); }
+        else if (mode is 9 or 10 or 11 && book != null) { Jobs?.Read(book); RefreshSlotsIfShown(); }
+    }
 
     /// <summary>vfunc_oa0_9 @0x140ec76d0 (:879), event 6 (OnLevelUp, scenestategame.cpp:9563): the shown tab's preview takes the
     /// level, then RefreshJob and RefreshTree.</summary>
