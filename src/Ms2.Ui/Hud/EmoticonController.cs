@@ -104,9 +104,8 @@ public sealed class EmoticonController : UiController
     /// The sub scene (GFxSceneService GetSubSceneId, [this+0x2c]) is a cinematic one: GFxSceneService FUN_1422b9ea0 is 1 for
     /// 0x6200041 (UISceneGameCinematicCutScene) and 0x620007f (UISceneGameCinematicPlay), and Entity::vfunc_8 adds 0x6200031
     /// (the NPC talk scene, <see cref="MovieLayers.InTalk"/> for the host): only the status kind is shown.
-    /// STILL-OPEN: no cut scene or cinematic play sub scene is ported (SetSubScene 0x6200041 at interactobject.cpp:975,
-    /// guideaction.cpp:1162 and uicutscenecinematic.cpp:279; 0x620007f is the scene id of uiscenegamecinematicplay.cpp:32),
-    /// so the host gives the talk scene only.
+    /// The host gives the talk and the cut scene (<see cref="MovieLayers.InCutScene"/>).
+    /// STILL-OPEN: the cinematic play sub scene (0x620007f, uiscenegamecinematicplay.cpp:32) is not ported.
     /// </summary>
     public Func<bool> SceneHidesEmoticons = () => false;
     /// <summary>

@@ -192,7 +192,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
             // GetNpcMovieName (uiemoticon.cpp:125-126): IsOfficerNpc, then GetSymbolByOfficerNpc
             OfficerSymbol = k => tables.Fame.IsOfficerNpc(k) ? tables.Fame.GetSymbolByOfficerNpc(k) : null,
             ProgressiveLoading = ProgressiveLoading.Value,
-            SceneHidesEmoticons = () => MovieLayerHost.Layers.InTalk,     // the cut scene sub scenes are not ported
+            // uiemoticon.cpp:257: hidden in the cut scene sub scenes (FUN_1422b9ea0) and the talk (0x6200031)
+            SceneHidesEmoticons = () => MovieLayerHost.Layers.InTalk || MovieLayerHost.Layers.InCutScene,
         };
         if (HudScene.GateTickMs != null) controller.TickMs = HudScene.GateTickMs;
         try
@@ -211,7 +212,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
             DisplayMyBalloon = () => community.DisplayMyChatBalloon,
             DisplayOtherBalloon = () => community.DisplayOtherChatBalloon,
             ProgressiveLoading = ProgressiveLoading.Value,
-            SceneShowsBalloons = () => !MovieLayerHost.Layers.InTalk,     // the cut scene sub scenes are not ported
+            // uichatballoon.cpp:200: shown in the field scene (0x620001d) and the cut scene sub scenes (FUN_1422b9ea0)
+            SceneShowsBalloons = () => !MovieLayerHost.Layers.InTalk,
         };
         try
         {
@@ -238,7 +240,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
             IntervalMs = (uint)(constants.Float("MonologueInterval", 0) * 1000f),
             RandomMs = (uint)(constants.Float("MonologueRandom", 0) * 1000f),
             ShowTimeMs = (uint)(constants.Float("MonologueShowTime", 0) * 1000f),
-            InSubScene = () => MovieLayerHost.Layers.InTalk,     // the cut scene sub scenes are not ported
+            // CNpc::UpdateMonologue returns in the cut scene sub scenes (FUN_1422b9ea0); the talk is kept from before
+            InSubScene = () => MovieLayerHost.Layers.InTalk || MovieLayerHost.Layers.InCutScene,
             QuestState = m => byMonologue.TryGetValue(m, out var x) ? x.Actor.Quest.State : 4,     // m_questState, kept by RefreshQuestState
             TalkingObjectId = () => talk.TalkingNpc is { } t && npcs.TryGetValue(t, out var x) ? x.Actor.ObjectId : 0,
             Resolve = talk.ResolveText,
