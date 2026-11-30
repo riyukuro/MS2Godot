@@ -2936,6 +2936,215 @@ public partial class LiveSession
                 hud.DriveEnd();
                 continue;
             }
+            // climbedge[:<skill id>]: the climb skill (action 0x1d, 20000011 by default) cast on a cube edge to climb down with
+            // no wall ahead. MyPC::FUN_141527650 (mypc.cpp:1931-1972) lets it through on PC::FUN_14165b500(1) or (2); (2) is the
+            // edge test (pc.cpp:3884-3955). The cube tops near the pc are searched for a spot and facing where the edge test
+            // passes and the wall test does not; the pc is put there by the GM coordinate warp, turned, and the skill cast: sent.
+            // Then on the middle of the same cube top (neither test passes): refused, no send.
+            if (step.StartsWith("climbedge"))
+            {
+                uint sid = step.Length > 10 ? uint.Parse(step[10..]) : 20000011u;
+                var pc = live.player;
+                if (pc == null || !GodotObject.IsInstanceValid(pc) || pc.Cubes == null) continue;
+                string At() => $"{FieldPortals.ToMs2(pc.GlobalPosition)}, state 0x{live.OwnCurStateIdNow:x}, move {pc.State}";
+                const float cell = Movement.MoveConfig.CubeSize, half = cell / 2;
+                var home = Movement.CubeGrid.Ms2(pc.GlobalPosition);
+                (Vector3 Feet, float Rot, Vector3 Middle)? found = null;
+                int tried = 0;
+                var tops = pc.Cubes.All.Where(e => pc.Cubes.Neighbour(e.Key, 0, 0, 1) == null && pc.Cubes.Neighbour(e.Key, 0, 0, 2) == null)
+                    .Select(e => new Vector3(e.Value.X, e.Value.Y, e.Value.Z)).OrderBy(p => (p - home).LengthSquared()).Take(3000).ToList();
+                var keep = pc.GlobalPosition;
+                foreach (var b in tops)
+                {
+                    // 20 inside the -Y face and the -X face, at the middle and 30 to either side; each of the four facings
+                    foreach (var off in new[] { new Vector3(0, -half + 20, 0), new Vector3(30, -half + 20, 0), new Vector3(-30, -half + 20, 0),
+                                                new Vector3(-half + 20, 0, 0), new Vector3(-half + 20, 30, 0), new Vector3(-half + 20, -30, 0) })
+                    {
+                        var f = b + off + new Vector3(0, 0, cell);
+                        foreach (float rot in new[] { 0f, 90f, 180f, 270f })
+                        {
+                            tried++;
+                            pc.GlobalPosition = new Vector3(f.X, f.Z, -f.Y);
+                            pc.SetRotZ(rot);
+                            if (pc.ClimbDownEdge() && !pc.ClimbTargetAhead) { found = (f, rot, b + new Vector3(0, 0, cell)); break; }
+                        }
+                        if (found != null) break;
+                    }
+                    if (found != null) break;
+                    if (tried % 2400 == 0) { pc.GlobalPosition = keep; await frames(1); keep = pc.GlobalPosition; }
+                }
+                pc.GlobalPosition = keep;
+                Check($"climbedge: a cube edge to climb down with no wall ahead ({tops.Count} cube tops, {tried} spot/facings tried): {(found is { } q ? $"feet {q.Feet}, facing {q.Rot}" : "none")}", found != null);
+                if (found is not { } e0) continue;
+                async Task<(bool Req, int Sends, bool Edge, bool Wall, string At)> CastAt(Vector3 feet, float rot)
+                {
+                    hud.DriveScripted(Vector2.Zero, false);
+                    hud.SubmitChatLine($"/coord {feet.X:0} {feet.Y:0} {feet.Z + 5:0} -f");
+                    var g = new Vector3(feet.X, feet.Z, -feet.Y);
+                    await until(() => new Vector2(pc.GlobalPosition.X - g.X, pc.GlobalPosition.Z - g.Z).Length() < 5 && pc.State == Player.MoveState.Idle, 60 * 5);
+                    await frames(30);
+                    pc.SetRotZ(rot);
+                    await frames(2);
+                    bool edge = pc.ClimbDownEdge(), wall = pc.ClimbTargetAhead;
+                    string at = At();
+                    int sent0 = live.CastsSent;
+                    bool req = hud.CastSkillScripted(sid);
+                    await frames(15);
+                    return (req, live.CastsSent - sent0, edge, wall, at);
+                }
+                var r1 = await CastAt(e0.Feet, e0.Rot);
+                Shot("climbedge_edge.png");
+                Check($"climbedge: on the edge (edge test {r1.Edge}, wall test {r1.Wall}, at {r1.At}) skill {sid}: {(r1.Req ? "requested" : "no request")}, {r1.Sends} sends: passes as the client",
+                    r1.Edge && !r1.Wall && r1.Req && r1.Sends == 1);
+                await frames(120);
+                var r2 = await CastAt(e0.Middle, e0.Rot);
+                Shot("climbedge_middle.png");
+                Check($"climbedge: on the middle of the cube top (edge test {r2.Edge}, wall test {r2.Wall}, at {r2.At}) skill {sid}: {r2.Sends} sends: refused as the client",
+                    !r2.Edge && !r2.Wall && r2.Sends == 0);
+                hud.DriveEnd();
+                continue;
+            }
+            // climbwall:<skill id>: a sequence skill cast high on a cube climb wall: refused. FUN_141769b70 refuses one while
+            // PCBase::vfunc_99(0) holds (skillslot.cpp:3031-3033), the fall timer past 100 ms with the ground more than 30
+            // below (pcbase.cpp:2544-2556), and the climb's moves run that timer (StateClimb::MoveByPhase, state.cpp:1433-1491).
+            // The cubes near the pc are searched for a wall 6 cubes high at MS2 +Y or +X of an empty column with a floor (the
+            // directions PC::FUN_14165b500(1) casts along); the pc is put on that floor by the GM coordinate warp, runs and
+            // jumps into the wall, climbs up with the up key, and casts.
+            if (step.StartsWith("climbwall:"))
+            {
+                uint sid = uint.Parse(step[10..]);
+                var pc = live.player;
+                if (pc == null || !GodotObject.IsInstanceValid(pc) || pc.Cubes == null) continue;
+                string At() => $"{FieldPortals.ToMs2(pc.GlobalPosition)}, state 0x{live.OwnCurStateIdNow:x}, move {pc.State}";
+                const float cell = Movement.MoveConfig.CubeSize;
+                var cubes = pc.Cubes;
+                var home = Movement.CubeGrid.Ms2(pc.GlobalPosition);
+                bool Has((int X, int Y, int Z) k, int dx, int dy, int dz) => cubes.Neighbour(k, dx, dy, dz) != null;
+                var walls = new System.Collections.Generic.List<(Vector3 Floor, Vector3 Dir, float Rot)>();
+                // the columns between the camera and the pc's column (the camera's MS2 back direction, one cube) open up to 6 high,
+                // so the shots show the pc on the wall
+                var back = FieldPortals.ToMs2(pc.GlobalPosition) - FieldPortals.ToMs2(pc.GlobalPosition
+                    + new Vector3(-Mathf.Sin(pc.CameraYaw), 0, -Mathf.Cos(pc.CameraYaw)));
+                double backLen = Math.Sqrt(back.X * back.X + back.Y * back.Y);
+                int cx = Math.Abs(back.X) > backLen * 0.38 ? Math.Sign(back.X) : 0;
+                int cy = Math.Abs(back.Y) > backLen * 0.38 ? Math.Sign(back.Y) : 0;
+                var sideCells = new[] { (cx, 0), (0, cy), (cx, cy) }.Where(c => c != (0, 0)).Distinct().ToArray();
+                // the column at (dx, dy) of k: empty (open) or full (!open) from cube from to cube to above k
+                bool Open((int X, int Y, int Z) k, int dx, int dy, int from, int to, bool open = true)
+                {
+                    for (int z = from; z <= to; z++) if (Has(k, dx, dy, z) == open) return false;
+                    return true;
+                }
+                // the line from a point (MS2) to the camera, at the camera's present offset from the pc, crosses no cube
+                var cam = hud.GetViewport().GetCamera3D();
+                var camOff = cam != null ? cam.GlobalPosition - pc.GlobalPosition : Vector3.Zero;
+                GD.Print($"live: combat climbwall: camera offset {camOff:0} (Godot) at the search");
+                bool Seen(Vector3 ms2)
+                {
+                    var gp = new Vector3(ms2.X, ms2.Z, -ms2.Y);
+                    for (int i = 1; i <= 60; i++)
+                        if (cubes.CubeAt(gp + camOff * (i / 60f)) != null) return false;
+                    return true;
+                }
+                // the pc's feet, middle and head 40 short of the face, on the floor and where the 60 frames of up stop (about
+                // 600 above the floor, the wall's top 300 above the hands)
+                bool BodySeen(Vector3 near)
+                {
+                    foreach (float h in new[] { 0f, 600f })
+                        foreach (float b in new[] { 30f, 100f, 170f })
+                            if (!Seen(near + new Vector3(0, 0, h + b))) return false;
+                    return true;
+                }
+                foreach (var e in cubes.All.OrderBy(e => (new Vector3(e.Value.X, e.Value.Y, e.Value.Z) - home).LengthSquared()))
+                {
+                    var k = e.Key;
+                    if (!Open(k, 0, 0, 1, 5, false)) continue;
+                    // the wall at +Y (facing 180) or +X (facing 90) of the column the pc stands in
+                    foreach (var (dx, dy, rot) in new[] { (0, -1, 180f), (-1, 0, 90f) })
+                    {
+                        if (!Open(k, dx, dy, 0, 5) || !Has(k, dx, dy, -1)) continue;
+                        if (sideCells.Any(c => !Open(k, dx + c.Item1, dy + c.Item2, 0, 5))) continue;
+                        var fk = cubes.Neighbour(k, dx, dy, -1).Value;
+                        var fv = cubes.All.First(c => c.Key == fk).Value;
+                        var top = new Vector3(fv.X, fv.Y, fv.Z + cell);
+                        if (cam == null || !BodySeen(top + new Vector3(-dx, -dy, 0) * (cell / 2 - 40))) continue;
+                        walls.Add((top, new Vector3(-dx, -dy, 0), rot));
+                        break;
+                    }
+                    if (walls.Count >= 16) break;
+                }
+                // the first of them whose floor is not water (a sequence skill is held on water, stateskill.cpp:1813)
+                (Vector3 Floor, Vector3 Dir, float Rot)? wallAt = null;
+                var feet = Vector3.Zero;
+                foreach (var cand in walls)
+                {
+                    // 30 short of the face (the face is half a cube from the column's middle)
+                    feet = cand.Floor + cand.Dir * (cell / 2 - 30);
+                    hud.DriveScripted(Vector2.Zero, false); pc.JumpHeld = false;
+                    hud.SubmitChatLine($"/coord {feet.X:0} {feet.Y:0} {feet.Z + 5:0} -f");
+                    var g = new Vector3(feet.X, feet.Z, -feet.Y);
+                    await until(() => new Vector2(pc.GlobalPosition.X - g.X, pc.GlobalPosition.Z - g.Z).Length() < 5
+                        && pc.State is Player.MoveState.Idle or Player.MoveState.Swim, 60 * 5);
+                    await frames(30);
+                    if (pc.OnWater || pc.State == Player.MoveState.Swim || FieldPortals.ToMs2(pc.GlobalPosition).Z < feet.Z - 20) { GD.Print($"live: combat climbwall: floor top {cand.Floor} is water, next"); continue; }
+                    // the wall takes a climb (a fluid or prop column does not): PC::FUN_14165b500(1) from the foot, facing it
+                    pc.SetRotZ(cand.Rot);
+                    await frames(5);
+                    if (!pc.ClimbTargetAhead) { GD.Print($"live: combat climbwall: floor top {cand.Floor}, wall toward {cand.Dir}: no climb target ahead, next"); continue; }
+                    // the line to the camera again with the camera settled on this spot
+                    camOff = cam.GlobalPosition - pc.GlobalPosition;
+                    if (!BodySeen(cand.Floor + cand.Dir * (cell / 2 - 40)))
+                    { GD.Print($"live: combat climbwall: floor top {cand.Floor}: a cube on the line to the camera (offset {camOff:0}), next"); continue; }
+                    wallAt = cand;
+                    break;
+                }
+                Check($"climbwall: a cube wall 6 high with a floor before it, open toward the camera (columns {string.Join(" ", sideCells)}, no cube on the line from the pc to the camera at the foot and 600 up), floor not water, a climb target from the foot ({walls.Count} found): {(wallAt is { } w ? $"floor top {w.Floor}, wall toward {w.Dir}, facing {w.Rot}" : "none")}", wallAt != null);
+                if (wallAt is not { } wa) continue;
+                pc.SetRotZ(wa.Rot);
+                await frames(5);
+                var face = wa.Floor + wa.Dir * cell;
+                var faceG = new Vector3(face.X, feet.Z, -face.Y);
+                hud.DriveTowardScripted(faceG, false);
+                var input = pc.Input2;
+                GD.Print($"live: combat climbwall: spot feet {feet:0} facing {wa.Rot}, camera yaw {Mathf.RadToDeg(pc.CameraYaw):0.#}, move input toward the wall {input} (x right, y forward), at {At()}");
+                Shot("climbwall_base.png");
+                // the control: the same skill on the floor is sent, so the refusal on the wall is the wall's
+                hud.DriveScripted(Vector2.Zero, false);
+                int sentF = live.CastsSent;
+                bool reqF = hud.CastSkillScripted(sid);
+                await frames(15);
+                Check($"climbwall: skill {sid} on the floor before the wall: {(reqF ? "requested" : "no request")}, {live.CastsSent - sentF} sends (the control)", reqF && live.CastsSent - sentF == 1);
+                await until(() => !System.Text.RegularExpressions.Regex.IsMatch(hud.CooldownScripted(sid), @"(?<!not )shown \d") && pc.State == Player.MoveState.Idle, 60 * 15);
+                await frames(30);
+                pc.SetRotZ(wa.Rot);
+                await frames(2);
+                hud.DriveTowardScripted(faceG, false);
+                await frames(4);
+                pc.JumpHeld = true;
+                await frames(2);
+                pc.JumpHeld = false;
+                await until(() => { hud.DriveTowardScripted(faceG, false); return pc.State == Player.MoveState.Climb; }, 90);
+                bool took = pc.State == Player.MoveState.Climb;
+                Check($"climbwall: the jump into the wall takes it (move {pc.State}, at {At()})", took);
+                if (!took) { hud.DriveEnd(); continue; }
+                hud.DriveScripted(Vector2.Zero, false);
+                await frames(60);
+                hud.DriveScripted(new Vector2(0, 1), false);
+                await frames(60);
+                hud.DriveScripted(Vector2.Zero, false);
+                await frames(10);
+                bool high = pc.State == Player.MoveState.Climb && pc.SwingFalling;
+                string atHigh = At();
+                Shot("climbwall_high.png");
+                int sent0 = live.CastsSent;
+                bool req = hud.CastSkillScripted(sid);
+                await frames(15);
+                Shot("climbwall_cast.png");
+                Check($"climbwall: high on the wall (fall test {pc.SwingFalling}, at {atHigh}) skill {sid}: {(req ? "requested" : "no request")}, {live.CastsSent - sent0} sends, after it move {pc.State}: refused as the client",
+                    high && live.CastsSent == sent0 && pc.State == Player.MoveState.Climb);
+                hud.DriveEnd();
+                continue;
+            }
             // cast:<skill id>[:<frames to wait after>[:<frame>/<frame>...]]: the own cast, shots before, during and after;
             // more shots at the listed frames after the cast (each past 15 and before the wait's end). With
             // MS2_LIVE_FX_TRACE=1 and a frame list, the shot before and at 15 are left out and each effect the own skill
