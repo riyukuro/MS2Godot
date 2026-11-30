@@ -1703,6 +1703,59 @@ public partial class HudTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
+    /// <summary>
+    /// Another PC on the target bar (FUN_141b4c510, uiupperhpbar.cpp:291-341): GetEntity (:322) puts a PC in the boss slot; the
+    /// type text is string table 6 by its sub job (FUN_141b4d710, :412); timer is true (only a tag-4 npc has none, :305-308), so
+    /// the clip's disappear timer runs (UpperHPBarEntity.setHP: resetDisappearTimer when timer). A friendly heal is SkillDamage
+    /// mode 4 (OnHeal, scenestategame.cpp:5685-5718), which only calls vfunc_111: the record has no hit targets, so the bar's
+    /// feed (vfunc_112 per target) never runs. A dead PC shows 0 and keeps its bar (no death close) until it leaves the field.
+    /// </summary>
+    [Test, GameData]
+    public void UpperHpBarShowsAPlayerTarget()
+    {
+        const int self = 1, other = 2, pcId = 50;
+        var m = Model();
+        int subJob = Enumerable.Range(1, 999).First(j => !string.IsNullOrEmpty(m.Tables.JobNameOrEmpty(j)));
+        var c = new UpperHpBarController { LocalTargetId = self };
+        var h = Load(c, m);
+        var pc = c.Track(pcId);
+        pc.IsPc = true; pc.Name = "pc50"; pc.Level = 42; pc.SubJob = subJob; pc.Hp = 700; pc.MaxHp = 1000; pc.BaseMaxHp = 1000;
+        c.Damaged(pcId, other, self);
+        Assert.That(c.Shown, Is.EqualTo(0), "another player's hit does not bring the PC up");
+
+        // the own heal on the PC: mode 4 (target, owner, buff, three values, show) reads into no hit targets
+        var w = new Maple2.PacketLib.Tools.ByteWriter();
+        w.WriteByte(4); w.WriteInt(pcId); w.WriteInt(self); w.WriteInt(10010001); w.WriteInt(250); w.WriteInt(0); w.WriteInt(0); w.WriteByte(1);
+        var heal = SkillDamage.Read(new Maple2.PacketLib.Tools.ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()));
+        Assert.That((heal.Mode, heal.TargetId, heal.OwnerId, heal.Targets.Count), Is.EqualTo((4, pcId, self, 0)));
+        foreach (var t in heal.Targets) c.Damaged(t.TargetId, heal.OwnerId, self);
+        Assert.That(c.Shown, Is.EqualTo(0), "a friendly heal does not open the bar");
+
+        c.Damaged(pcId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(pcId), "the own hit on the PC");
+        var texts = AllTexts(h.Entity as AsDisplayObject);
+        TestContext.WriteLine(string.Join(" | ", texts));
+        Assert.That(texts, Has.Some.Contains("pc50"), "vfunc_77 the name");
+        Assert.That(texts, Has.Some.Contains("42"), "vfunc_79 the level");
+        Assert.That(texts, Has.Some.Contains("700"), "the hp");
+        Assert.That(texts, Has.Some.Contains(m.Tables.JobNameOrEmpty(subJob)), "string table 6 by the sub job");
+        var boss = h.Child("m_boss");
+        Assert.That(boss, Is.Not.Null, "the PC's clip is the boss slot's");
+        Assert.That(Rt.ToBoolean(h.Get(h.Get(boss, "m_disappearTimer"), "running")), Is.True, "timer: the movie's timer runs");
+
+        var mob = TrackedNpc(c, 31, 1);
+        c.Damaged(mob.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(pcId), "a normal npc does not replace the PC in the boss slot");
+
+        pc.Dead = true;
+        c.Process();
+        Assert.That(c.Shown, Is.EqualTo(pcId), "a dead PC keeps its bar");
+        Assert.That(AllTexts(h.Entity as AsDisplayObject), Has.None.Contains("700"), "GetHpBarValues: 0 when dead, not the hp left");
+        c.Untrack(pcId);
+        Assert.That(c.Shown, Is.EqualTo(0), "the PC left the field");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
     [Test, GameData]
     public void UpperHpBarTag4NpcShowsAtSpawnAndShowsNameLevelAndRace()
     {
