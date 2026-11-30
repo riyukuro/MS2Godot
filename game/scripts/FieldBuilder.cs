@@ -263,9 +263,15 @@ public sealed class FieldBuilder
     public Node3D Colliders { get; private set; }
     /// <summary>The field's static collider bodies, under <see cref="Colliders"/>.</summary>
     public FieldBodies Bodies { get; private set; }
+    /// <summary>The field's overlap copies and npc ground, under <see cref="Colliders"/> (world/FieldCubes adds to both).</summary>
+    public TwoSidedSpace TwoSided { get; private set; }
+    public NpcGroundSpace NpcGround { get; private set; }
+    /// <summary>The field's draws, under <see cref="World"/>.</summary>
+    public Node3D Visuals { get; private set; }
 
-    void AddTriggerDraw(FieldEntity e, MultiMesh mm, int index)
+    void AddTriggerDraw(FieldEntity e, MultiMesh mm, int index, in Transform3D xf)
     {
+        if (cubeOf.TryGetValue(e, out var cube)) cube.Draws.Add((mm, index, xf));
         if (reactableOf.TryGetValue(e, out var of))
         {
             if (!InteractReactableDraws.TryGetValue(of, out var twin)) InteractReactableDraws[of] = twin = new List<(MultiMesh, int)>();
@@ -297,9 +303,9 @@ public sealed class FieldBuilder
         list.Add((mm, index));
     }
 
-    void AddFadeDraw(FieldEntity e, MultiMesh mm, int index, ModelMesh mesh, Node3D parent, bool notReceiving, uint lightOff)
+    void AddFadeDraw(FieldEntity e, MultiMesh mm, int index, in Transform3D xf, ModelMesh mesh, Node3D parent, bool notReceiving, uint lightOff)
     {
-        AddTriggerDraw(e, mm, index);
+        AddTriggerDraw(e, mm, index, xf);
         if (reactableOf.TryGetValue(e, out var of))
         {
             // the client's entity is one with asset B, so BGTransparencyMgr fades it as it would the entity's own
@@ -338,7 +344,48 @@ public sealed class FieldBuilder
     /// <summary>The blended draws with the client's alpha key, for <see cref="AlphaSort"/>.</summary>
     public readonly List<AlphaSort.Entry> AlphaEntries = new();
 
-    sealed class ModelEntry
+    /// <summary>
+    /// Index the map's cube props for the house layer (world/FieldCubes): set before the build for a house field (CFieldData
+    /// m_nMapType 3). Each cell's first MS2CubeProp entity, the one FUN_1410c1330 keeps in f2b8 (Movement.CubeGrid.From
+    /// takes the same one), records its draws and collision shapes in <see cref="MapCubes"/>, so the cube at the cell can be
+    /// hidden with its collision without touching the batches or the shape order.
+    /// </summary>
+    public bool IndexCubes;
+
+    /// <summary>A map cube's static draws and shapes (<see cref="IndexCubes"/>).</summary>
+    public sealed class MapCube
+    {
+        public FieldEntity Entity;
+        /// <summary>Every instance of the entity's meshes (colour, alpha object, shadow caster, shimmer) with the transform the
+        /// build gave it (kept here: a MultiMesh's instance transform is not read back).</summary>
+        public readonly List<(MultiMesh Mm, int Index, Transform3D Xf)> Draws = new();
+        /// <summary>Its shapes on the field's bodies (a chunk's shape index).</summary>
+        public readonly List<(FieldBody Body, int Shape)> Shapes = new();
+        /// <summary>Its overlap copies in the TwoSidedSpace (group body, shape index).</summary>
+        public readonly List<(int Group, int Shape)> Overlaps = new();
+    }
+
+    /// <summary>The map cubes by cell key (Ms2.Ui.CubeCell.Key), with <see cref="IndexCubes"/>; empty otherwise.</summary>
+    public readonly Dictionary<int, MapCube> MapCubes = new();
+    readonly Dictionary<FieldEntity, MapCube> cubeOf = new();
+    readonly HashSet<(int, int, int)> cubeCells = new();
+
+    // the entity's MapCube when it is the first cube prop of its cell (Movement.CubeGrid.From / CubeCellMap.AddMapCube's rule)
+    MapCube IndexCube(FieldEntity e)
+    {
+        if (!IndexCubes || !e.HasMixin("MS2CubeProp")) return null;
+        var p = e.Position;
+        var cell = ((int)((float)p.X / Ms2.Ui.CubeCell.Size), (int)((float)p.Y / Ms2.Ui.CubeCell.Size), (int)((float)p.Z / Ms2.Ui.CubeCell.Size));
+        if (!cubeCells.Add(cell)) return null;
+        int key = Ms2.Ui.CubeCell.Key(cell.Item1, cell.Item2, cell.Item3);
+        if (MapCubes.ContainsKey(key)) return null;
+        var c = new MapCube { Entity = e };
+        MapCubes[key] = c;
+        cubeOf[e] = c;
+        return c;
+    }
+
+    internal sealed class ModelEntry
     {
         public ModelData Data;
         public List<(ModelMesh mesh, Transform3D local)> Meshes;
@@ -410,9 +457,15 @@ public sealed class FieldBuilder
     ModelEntry Model(string llid)
     {
         if (models.TryGetValue(llid, out var me)) return me;
-        me = null;
         var (archive, entry) = assets.Resolve(llid);
-        if (archive != null && packs.Exists(archive, entry))
+        return ModelAt(llid, archive, entry);
+    }
+
+    // the model of one pack entry, cached in models by key (an llid, or PlacedKey + the pack path)
+    ModelEntry ModelAt(string llid, string archive, string entry)
+    {
+        ModelEntry me = null;
+        if (archive != null && entry != null && packs.Exists(archive, entry))
         {
             // the process's model cache (NifCache): a model a field built before is not parsed again; this field holds
             // it (Lease) until it is freed
@@ -431,6 +484,35 @@ public sealed class FieldBuilder
         models[llid] = me;
         return me;
     }
+
+    const string PlacedKey = "placed:";
+
+    /// <summary>
+    /// The model a placed cube's entity draws (CubeMapInformationService::CreateCube, cubemapinformationservice_3.cpp:2655-2665):
+    /// with an install preset the preset entity's own NifAsset (<paramref name="e"/> is that entity), else the MS2CubeProp
+    /// entity CreateCube names "urn:gamebryo-scenegraph:" + the install asset's file stem (FUN_1410b77e0, :1674-1700), found
+    /// here as the item's carried model is: the asset's pack entry, else the pack's file of that name. Cached with the
+    /// field's models; null when it does not load.
+    /// </summary>
+    internal ModelEntry PlacedModel(FieldEntity e, string installAsset)
+    {
+        if (Ms2.Ui.FieldCollision.NifLlid(e) is { } llid) return Model(llid);
+        if (string.IsNullOrEmpty(installAsset) || Ms2.Ui.Items.ItemData.ModelPackEntry(installAsset) is not var (pack, file)) return null;
+        string key = PlacedKey + installAsset;
+        if (models.TryGetValue(key, out var me)) return me;
+        string entry = packs.Exists(pack, file.ToLowerInvariant()) ? file.ToLowerInvariant() : packs.FindByFileName(pack, System.IO.Path.GetFileName(file));
+        if (Array.IndexOf(builder.TextureArchives, pack) < 0) builder.TextureArchives = [.. builder.TextureArchives, pack];
+        return ModelAt(key, pack, entry);
+    }
+
+    /// <summary>The mesh the field's MultiMeshes draw for a model mesh (ModelBuilder.BuildMesh with the instance colour).</summary>
+    internal Mesh BuildFieldMesh(ModelMesh mesh) => builder.BuildMesh(mesh, skin: false, instanceColor: true);
+
+    /// <summary>The glow pass material of a model mesh, or null (ModelBuilder.GlowMaterial).</summary>
+    internal Material GlowOf(ModelMesh mesh) => builder.GlowMaterial(mesh, mesh.Uvs1 != null, -1f);
+
+    /// <summary>The instance colour the field draws an entity with (its MaterialColor).</summary>
+    internal static Color ColorOf(FieldEntity e) => InstanceColor(e);
 
     /// <summary>A field model as the field build uses it: its data, meshes at the file's pose, bounds, collision and
     /// its own controllers' animation (FieldProps). Shared by every field that uses the model (NifCache); read only.</summary>
@@ -566,7 +648,7 @@ public sealed class FieldBuilder
     // boxes of one size share one shape resource: a field has thousands of boxes of a few sizes, and every shape is a
     // wrapper the SDK tracks for the whole session; nothing changes a shape after it is built
     readonly System.Collections.Generic.Dictionary<Vector3, BoxShape3D> boxes = new();
-    BoxShape3D BoxOf(Vector3 size)
+    internal BoxShape3D BoxOf(Vector3 size)
     {
         if (!boxes.TryGetValue(size, out var b)) boxes[size] = b = new BoxShape3D { Size = size };
         return b;
@@ -598,6 +680,9 @@ public sealed class FieldBuilder
         var bodies = new FieldBodies { Name = "Bodies" };
         colliders.AddChild(bodies);
         Bodies = bodies;
+        TwoSided = twoSided;
+        NpcGround = npcGround;
+        Visuals = visuals;
 
         // key: the llid, plus the shell group and, for an own-group shell, the instancing batch (see ShellOf / BatchKey)
         var groups = new Dictionary<string, List<FieldEntity>>(StringComparer.OrdinalIgnoreCase);
@@ -665,6 +750,8 @@ public sealed class FieldBuilder
                     }
                     continue;
                 }
+
+                var cube = IndexCube(e);
 
                 // the npc ground (NpcGroundSpace) takes the server's collider for the entity: a fluid mesh none, a
                 // GeneratePhysX entity its box only (not its NIF's PhysX meshes; a GeneratePhysX entity with no Mesh, such
@@ -785,8 +872,14 @@ public sealed class FieldBuilder
                     // PropCollisionGroup (ecrPhysX PropService::SetCollisionGroup, PropService.cpp:1471-1499)
                     for (int i = 0; i < me.Collision.Count; i++)
                     {
-                        bodies.Add(Body(group), me.Collision[i], xf, tag);
-                        if (tc == null) twoSided.Add(me.Overlap[i], xf, group);
+                        var into = Body(group);
+                        cube?.Shapes.Add((into, into.ShapeCount));
+                        bodies.Add(into, me.Collision[i], xf, tag);
+                        if (tc == null)
+                        {
+                            int at = twoSided.Add(me.Overlap[i], xf, group);
+                            cube?.Overlaps.Add((group, at));
+                        }
                         else
                         {
                             if (tc.OverlapKey < 0) tc.OverlapKey = twoSided.AddOwn(disabled ? 0u : 1u << group);
@@ -811,7 +904,9 @@ public sealed class FieldBuilder
                     // skips. The entity keeps its own group for the hit report's tests (FUN_141675ed0 reads the property,
                     // pcbase.cpp:4335-4342): the tag's Kind
                     var box = generated ?? GeneratePhysXBox(e, out generatedAt);
-                    bodies.Add(Body(GeneratedBoxGroup), box, generatedAt, tag with { Kind = group });
+                    var into = Body(GeneratedBoxGroup);
+                    cube?.Shapes.Add((into, into.ShapeCount));
+                    bodies.Add(into, box, generatedAt, tag with { Kind = group });
                     Boxes++;
                 }
             }
@@ -879,9 +974,10 @@ public sealed class FieldBuilder
                     if (frozen) { ModelBuilder.Freeze(sm.Mesh, freezeAt); FrozenGroups++; }
                     for (int i = 0; i < ents.Count; i++)
                     {
-                        sm.SetInstanceTransform(i, ModelBuilder.ToGodot(ents[i].Transform) * local);
+                        var xf = ModelBuilder.ToGodot(ents[i].Transform) * local;
+                        sm.SetInstanceTransform(i, xf);
                         sm.SetInstanceColor(i, InstanceColor(ents[i]));
-                        AddTriggerDraw(ents[i], sm, i);
+                        AddTriggerDraw(ents[i], sm, i, xf);
                     }
                     visuals.AddChild(new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi++}_shimmer", Multimesh = sm, Layers = Field.ShimmerLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
                     ShimmerDraws++;
@@ -906,9 +1002,10 @@ public sealed class FieldBuilder
                         };
                         for (int i = 0; i < obj.Count; i++)
                         {
-                            om.SetInstanceTransform(i, ModelBuilder.ToGodot(obj[i].Transform) * local);
+                            var xf = ModelBuilder.ToGodot(obj[i].Transform) * local;
+                            om.SetInstanceTransform(i, xf);
                             om.SetInstanceColor(i, InstanceColor(obj[i]));
-                            AddFadeDraw(obj[i], om, i, mesh, visuals, noRecv, lightOff);
+                            AddFadeDraw(obj[i], om, i, xf, mesh, visuals, noRecv, lightOff);
                         }
                         var on = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi}_o{k}", Multimesh = om, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                         if (noRecv) { on.SetInstanceShaderParameter(ReceiveParam, 0f); NotReceivingDraws++; NotReceivingBlended++; }
@@ -947,9 +1044,10 @@ public sealed class FieldBuilder
                 }
                 for (int i = 0; i < ents.Count; i++)
                 {
-                    mm.SetInstanceTransform(i, ModelBuilder.ToGodot(ents[i].Transform) * local);
+                    var xf = ModelBuilder.ToGodot(ents[i].Transform) * local;
+                    mm.SetInstanceTransform(i, xf);
                     mm.SetInstanceColor(i, InstanceColor(ents[i]));
-                    AddFadeDraw(ents[i], mm, i, mesh, visuals, noRecv, lightOff);
+                    AddFadeDraw(ents[i], mm, i, xf, mesh, visuals, noRecv, lightOff);
                 }
                 // the sun's shadow: a MultiMesh is culled as a whole, and its box spans the field, so as one caster every copy is drawn
                 // again in every shadow cascade. The shadow casters are per-cell twins (tight boxes, culled per cascade); the visible
@@ -1078,9 +1176,10 @@ public sealed class FieldBuilder
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh, InstanceCount = list.Count };
             for (int i = 0; i < list.Count; i++)
             {
-                mm.SetInstanceTransform(i, ModelBuilder.ToGodot(list[i].Transform) * local);
+                var xf = ModelBuilder.ToGodot(list[i].Transform) * local;
+                mm.SetInstanceTransform(i, xf);
                 mm.SetInstanceColor(i, InstanceColor(list[i]));
-                AddTriggerDraw(list[i], mm, i);
+                AddTriggerDraw(list[i], mm, i, xf);
             }
             parent.AddChild(new MultiMeshInstance3D { Name = name + "_shadow", Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
             ShadowCasters++;

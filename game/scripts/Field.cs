@@ -218,6 +218,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         int taxiField = fd?.Id ?? 0;
         var taxis = World.TaxiStations.BeforeBuild(map, World.TaxiStations.IsOpen(packs, taxiField));
         await Budget();
+        fb.IndexCubes = fd?.MapType == Ms2.Ui.Hud.HomeMenuEntry.HomeMapType;   // a house's map cubes leave and come back with placed cubes and the area
         foreach (var _ in fb.BuildSteps(map)) await Budget();
         var fieldWorld = fb.World;
         AddChild(fieldWorld);
@@ -270,6 +271,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         await Budget();
         Movement.MoveProof.Effects = (packs, builder);   // the scripted run's fx step
         if (SpawnsLocalPlayer) SpawnPlayer(builder, map);
+        // the placed cubes and the house area (CubeMapInformationService f98 / f2b8): own nodes and bodies, beside the static build
+        if (player?.Cubes != null) AddChild(PlacedCubes = new World.FieldCubes(fb, player.Cubes.Cells, flats, Net.LiveSession.ItemDataOf));
         if (player != null) { Triggers.Bind(player.Climbs); player.ForceRegions = regionSkills.Objects; player.Platforms = Net.LiveSession.Instance?.Breakables ?? devBreakables; }   // FUN_141bc8420's zones
         if (player?.Platforms != null) AddChild(new World.MarkerStep { Markers = player.Platforms, Live = Net.LiveSession.Instance != null });   // the markers move before the player steps
         await Budget();
@@ -549,6 +552,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public PackSet Packs => packs;
     /// <summary>The field's cube map, the player's CubeGrid (null before the player is made).</summary>
     public Movement.CubeGrid Cubes => player?.Cubes;
+    /// <summary>The placed cubes' and the house area's layer (null without a local player).</summary>
+    public World.FieldCubes PlacedCubes { get; private set; }
 
     protected FieldAudio Audio;
     protected World.QuestGuide Quest;

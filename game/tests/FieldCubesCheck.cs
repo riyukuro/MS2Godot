@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using Godot;
+using Ms2.Formats.Pack;
+using Ms2.Formats.Model;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Ui;
+using Ms2Godot.World;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Check (res://tests/field_cubes.tscn) of the house's run-time cube layer (world/FieldCubes) on the house map
+/// (62000000_UGC, 625 floor cubes at z 0, x and y -24..0), built as Field builds a house (FieldBuilder.IndexCubes):
+/// a preset cube placed on the floor is drawn and a ground ray (groups 0x389) hits its body at its top; turned 90 degrees it
+/// is still hit and its node is turned; replaced by another preset it is hit; a NIF item gets its NIF shapes; removed, the
+/// ray falls to the floor under it. A placed cube at a floor key takes the floor cube's draws and shapes (a ray hits the
+/// placed body) and a remove without keep brings them back. The area rule (CubeCellMap.SetHome, area 10) turns the outer
+/// floor tiles off (a ray at (-24, -24) misses, its draws are folded) and keeps the inner ones, with three wall boxes;
+/// area 25 turns them back. Freed, no field body is left.
+/// MS2_CUBES_OFF: no FieldCubes layer (the failing-before shape: the cube map changes and nothing collides).
+/// MS2_CUBES_PERF=N: then a FrameProbe over the house, 0 cubes, then N placed cubes (LoadCubes as on entry), with the add
+/// and remove ms. Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when every check holds, else 1.
+/// </summary>
+public partial class FieldCubesCheck : Node3D
+{
+    const string MapName = "62000000_UGC";
+    // presets with generatePhysX (a 150 cube box) and a NIF asset without, in both data sets
+    const int Preset = 50100101, Preset2 = 50100151, NifItem = 50200701;
+    const uint GroundGroups = 0x389;
+    const float Top = 150f;   // a cube's top above its entity
+
+    readonly List<string> fails = new();
+    readonly RayQuery ray = RayQuery.CastRay();
+    readonly List<(string Name, Action Act, Action Verify)> steps = new();
+    PackSet packs;
+    FieldBuilder fb;
+    Node3D world;
+    Movement.CubeGrid grid;
+    CubeCellMap cells;
+    FieldCubes cubes;
+    int step = -1, wait;
+    bool off;
+    int perf;
+    FieldBody placedBody;
+    int perfPhase, perfFrames;
+    Stopwatch sw = new();
+
+    static int Key(int x, int y, int z) => CubeCell.Key(x, y, z);
+    static CubeItemInfo Item(int id) => new() { ItemId = id };
+    static bool Exists(int id) => true;
+
+    public override void _Ready()
+    {
+        off = System.Environment.GetEnvironmentVariable("MS2_CUBES_OFF") != null;
+        int.TryParse(System.Environment.GetEnvironmentVariable("MS2_CUBES_PERF"), out perf);
+        packs = PackSet.Shared(Settings.DataDir);
+        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        var flats = new FlatLibrary(packs);
+        var map = FieldMap.Load(packs, flats, MapName);
+        var t = Stopwatch.StartNew();
+        fb = new FieldBuilder(packs, AssetIndex.For(packs), builder) { IndexCubes = true };
+        foreach (var _ in fb.BuildSteps(map)) { }
+        double buildMs = t.Elapsed.TotalMilliseconds;
+        world = fb.World;
+        AddChild(world);
+        grid = Movement.CubeGrid.From(map);
+        cells = grid.Cells;
+        cells.InstallObjectOf = Net.LiveSession.InstallObjectOf;
+        if (!off) AddChild(cubes = new FieldCubes(fb, cells, flats, Net.LiveSession.ItemDataOf));
+        GD.Print($"field cubes: {MapName} build {buildMs:F0} ms, map cubes indexed {fb.MapCubes.Count}, f2b8 keys {cells.MapCellKeys.Count}{(off ? ", layer OFF" : "")}");
+        Steps();
+    }
+
+    void Steps()
+    {
+        int floor = Key(-3, -3, 0), outer = Key(-24, -24, 0), late = Key(-20, -20, 0);
+        int on = Key(-5, -5, 1), nif = Key(-8, -5, 1);
+        steps.Add(("index", () => { }, () =>
+        {
+            Expect(fb.MapCubes.Count == cells.MapCellKeys.Count, $"map cubes indexed {fb.MapCubes.Count}, f2b8 keys {cells.MapCellKeys.Count}");
+            ExpectTop(-5, -5, 0, null, "floor before any cube");
+        }));
+        steps.Add(("place", () => cells.Place(on, Item(Preset), Exists, 0), () =>
+        {
+            ExpectTop(-5, -5, 1, cubes?.BodyAt(on), "placed preset");
+            Expect(cubes?.NodeAt(on) is { Visible: true }, "placed preset has a visible node");
+            placedBody = cubes?.BodyAt(on);
+        }));
+        steps.Add(("rotate", () => cells.Rotate(on, 90), () =>
+        {
+            ExpectTop(-5, -5, 1, cubes?.BodyAt(on), "turned preset");
+            var b = cubes?.NodeAt(on)?.Transform.Basis ?? Basis.Identity;
+            Expect(Mathf.Abs(b.X.Y) > 0.99f, $"turned node basis x {b.X}");
+        }));
+        steps.Add(("nif", () => cells.Place(nif, Item(NifItem), Exists, 0), () =>
+        {
+            var body = cubes?.BodyAt(nif);
+            Expect(cubes?.NodeAt(nif) != null, "NIF item drawn");
+            Expect(body is { ShapeCount: > 0 }, $"NIF item shapes {body?.ShapeCount ?? 0}");
+            if (body != null) Expect((body.CollisionLayer & GroundGroups) != 0, $"NIF item layer {body.CollisionLayer}");
+        }));
+        steps.Add(("replace", () => cells.Replace(on, Item(Preset2), Exists, 0), () =>
+        {
+            ExpectTop(-5, -5, 1, cubes?.BodyAt(on), "replaced preset");
+            Expect(cubes?.NodeAt(on) != null, "replaced preset drawn");
+        }));
+        steps.Add(("remove", () => cells.RemoveCube(on, true), () =>
+        {
+            Expect(cubes?.BodyAt(on) == null && cubes?.NodeAt(on) == null, "removed cube has no body or node");
+            ExpectTop(-5, -5, 0, null, "floor after the remove (the ray misses the cube)");
+        }));
+        steps.Add(("floor replace", () => cells.Replace(floor, Item(Preset), Exists, 0), () =>
+        {
+            ExpectTop(-3, -3, 0, cubes?.BodyAt(floor), "placed cube at a floor key");
+            Expect(MapDrawn(floor) == false, "floor cube's draws folded");
+        }));
+        steps.Add(("floor restore", () => cells.RemoveCube(floor, false), () =>
+        {
+            Expect(cubes?.BodyAt(floor) == null, "no placed body after the restore");
+            ExpectTop(-3, -3, 0, null, "floor cube back");
+            Expect(MapDrawn(floor) == true, "floor cube's draws back");
+        }));
+        steps.Add(("shrink", () => cells.SetHome(1, 10, 5, true), () =>
+        {
+            Expect(Down(-24, -24) == null, "outer tile out of collision");
+            Expect(MapDrawn(outer) == false, "outer tile's draws folded");
+            ExpectTop(-1, -1, 0, null, "inner tile");
+            Expect(MapDrawn(Key(-1, -1, 0)) == true, "inner tile drawn");
+            Expect(cubes?.Walls is { ShapeCount: 3 }, $"walls {cubes?.Walls?.ShapeCount ?? 0}");
+        }));
+        steps.Add(("out-of-area place", () => cells.Replace(late, Item(Preset), Exists, 0), () =>
+        {
+            // FUN_1410d0e30: a cube made at an f2b8 key outside the area is not drawn, its collision stays
+            Expect(cubes?.NodeAt(late) is { Visible: false }, "out-of-area cube hidden");
+            ExpectTop(-20, -20, 0, cubes?.BodyAt(late), "out-of-area cube collides");
+        }));
+        steps.Add(("reapply", () => cells.ApplyArea(), () =>
+        {
+            Expect(Down(-20, -20) == null, "out-of-area cube out of collision after the next area rule");
+        }));
+        steps.Add(("grow", () => cells.SetHome(1, 25, 5, true), () =>
+        {
+            ExpectTop(-24, -24, 0, null, "outer tile back");
+            Expect(MapDrawn(outer) == true, "outer tile drawn again");
+            ExpectTop(-20, -20, 0, cubes?.BodyAt(late), "placed cube back in collision");
+            Expect(cubes?.NodeAt(late) is { Visible: true }, "placed cube drawn again");
+        }));
+        if (perf > 0) PerfSteps();
+    }
+
+    void PerfSteps()
+    {
+        steps.Add(("perf 0", () =>
+        {
+            var cam = new Camera3D { Far = 40000 };
+            AddChild(cam);
+            cam.LookAtFromPosition(new Vector3(-1800 + 2600, 3000, 1800 + 2600), new Vector3(-1800, 0, 1800));
+            cam.Current = true;
+            AddChild(new FrameProbe());
+            perfPhase = 1; perfFrames = 0;
+        }, () => { }));
+    }
+
+    void PerfAdd()
+    {
+        var list = new List<ResponseCubePlace>(perf);
+        for (int z = 1; z <= 8 && list.Count < perf; z++)
+            for (int x = -24; x <= 0 && list.Count < perf; x++)
+                for (int y = -24; y <= 0 && list.Count < perf; y++)
+                    list.Add(new ResponseCubePlace(0, 0, 0, Key(x, y, z), Item: Item((x + y) % 2 == 0 ? Preset : NifItem), Rotation: 90 * ((x - y) & 3)));
+        var load = new LoadCubes(0, list);
+        double objects0 = Performance.GetMonitor(Performance.Monitor.ObjectCount);
+        long bytes0 = GC.GetAllocatedBytesForCurrentThread();
+        sw.Restart();
+        int added = cells.Load(load, Exists);
+        double ms = sw.Elapsed.TotalMilliseconds;
+        GD.Print($"field cubes perf: LoadCubes {added} cubes in {ms:F1} ms ({ms * 1000 / Math.Max(1, added):F0} us/cube), "
+            + $"{(GC.GetAllocatedBytesForCurrentThread() - bytes0) / 1024} KB, objects +{Performance.GetMonitor(Performance.Monitor.ObjectCount) - objects0:F0}, "
+            + $"placed {cubes?.Count}, not drawn function {cubes?.FunctionCubes} no item {cubes?.NoItem} no model {cubes?.NoModel}, field bodies {FieldBodies.Live}");
+    }
+
+    void PerfRemove()
+    {
+        var keys = new List<int>(cells.PlacedKeys);
+        sw.Restart();
+        foreach (int k in keys) cells.RemoveCube(k, true);
+        double ms = sw.Elapsed.TotalMilliseconds;
+        GD.Print($"field cubes perf: removed {keys.Count} cubes in {ms:F1} ms ({ms * 1000 / Math.Max(1, keys.Count):F0} us/cube), placed {cubes?.Count}, field bodies {FieldBodies.Live}");
+    }
+
+    public override void _Process(double delta)
+    {
+        if (perfPhase > 0)
+        {
+            // FrameProbe prints its 120-frame windows after its 300-frame warm-up: two windows per phase
+            if (++perfFrames < 300 + 240 + 2) return;
+            perfFrames = 0;
+            GD.Print($"field cubes perf: draw calls {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):F0}, "
+                + $"objects drawn {Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame):F0}, nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount):F0}");
+            if (perfPhase == 1) { GD.Print("field cubes perf: --- above 0 placed, below the placed cubes ---"); PerfAdd(); perfPhase = 2; ResetProbe(); return; }
+            PerfRemove();
+            perfPhase = 0;
+            Finish();
+            return;
+        }
+        if (wait > 0) { wait--; return; }
+        if (step >= 0 && step < steps.Count)
+        {
+            try { steps[step].Verify(); }
+            catch (Exception e) { fails.Add($"{steps[step].Name}: {e.InnerException ?? e}"); }
+        }
+        step++;
+        if (step >= steps.Count) { if (perfPhase == 0) Finish(); return; }
+        GD.Print($"field cubes: step {steps[step].Name}");
+        try { steps[step].Act(); }
+        catch (Exception e) { fails.Add($"{steps[step].Name}: {e.InnerException ?? e}"); }
+        wait = 3;   // the bodies' changes are in the space from the next physics step
+    }
+
+    void ResetProbe()
+    {
+        for (int i = GetChildCount() - 1; i >= 0; i--)
+            if (GetChild(i) is FrameProbe p) { RemoveChild(p); p.Free(); }
+        AddChild(new FrameProbe());
+    }
+
+    RayQuery.Hit? Down(int x, int y)
+    {
+        // from below the home's ceiling (walls of height 5: its bottom at 1050), which the ground groups meet too
+        var at = FieldBuilder.ToGodotPoint(new Vec3(x * CubeCell.Size, y * CubeCell.Size, 0));
+        return ray.Nearest(GetWorld3D().DirectSpaceState, at + Vector3.Up * 1000, at + Vector3.Down * 1000, default, GroundGroups);
+    }
+
+    /// <summary>A down ray at the cell's centre hits the top of a cube in layer z (the given body when not null, else a body
+    /// that is not a placed cube's).</summary>
+    void ExpectTop(int x, int y, int z, FieldBody body, string what)
+    {
+        var h = Down(x, y);
+        float want = z * CubeCell.Size + Top;
+        if (h is not { } hit) { fails.Add($"{what}: no hit at ({x}, {y})"); return; }
+        var col = GodotObject.InstanceFromId(hit.ColliderId);
+        if (Mathf.Abs(hit.Position.Y - want) > 1f) fails.Add($"{what}: hit at height {hit.Position.Y:F1}, want {want}");
+        if (body != null && col != body) fails.Add($"{what}: hit {col} not the cube's body");
+        if (body == null && col is FieldBody f && cubes != null && IsPlacedBody(f)) fails.Add($"{what}: hit a placed cube's body");
+        GD.Print($"field cubes:   {what}: hit height {hit.Position.Y:F1} group {(col is FieldBody g ? g.Group : -1)} shape {hit.Shape}");
+    }
+
+    bool IsPlacedBody(FieldBody f)
+    {
+        foreach (int k in cells.PlacedKeys) if (cubes.BodyAt(k) == f) return true;
+        return false;
+    }
+
+    /// <summary>The map cube's first draw instance has a basis (drawn) or a folded one (hidden); null without draws.</summary>
+    // the map cube is indexed with draws and FieldCubes has not folded them (a MultiMesh instance is not read back headless)
+    bool? MapDrawn(int key)
+    {
+        if (!fb.MapCubes.TryGetValue(key, out var c) || c.Draws.Count == 0) return null;
+        return cubes?.MapDrawn(key) ?? true;
+    }
+
+    void Expect(bool ok, string what)
+    {
+        if (!ok) fails.Add(what);
+        else GD.Print($"field cubes:   ok {what}");
+    }
+
+    void Finish()
+    {
+        SetProcess(false);
+        int drawn = cubes?.Count ?? 0;
+        if (cubes != null) { RemoveChild(cubes); cubes.Free(); }
+        RemoveChild(world);
+        world.Free();
+        world = null;
+        ColliderGroups.Clear();
+        if (FieldBodies.Live != 0) fails.Add($"{FieldBodies.Live} field bodies left after the field was freed");
+        GD.Print($"field cubes: placed left {drawn}; {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+}

@@ -1,0 +1,327 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Ms2.Formats.Model;
+using Ms2.Formats.World;
+using Ms2.Ui;
+
+namespace Ms2Godot.World;
+
+/// <summary>
+/// The house's run-time cubes (CubeMapInformationService f98 / f2b8, cubemapinformationservice_3.cpp), drawn and collided
+/// from the field's <see cref="CubeCellMap"/>:
+/// <list type="bullet">
+/// <item>A placed cube (LoadCubes, ResponseCube place / remove / rotate / replace) gets a node and a body of its own,
+/// outside the static MultiMesh batches and FieldBodies chunks, so a change is O(1) and the static shape indices stay.
+/// CreateCube (:2599-2703) makes the install's preset entity when it has one, else an MS2CubeProp whose scene graph is the
+/// install asset (FUN_1410b77e0's "urn:gamebryo-scenegraph:" name), at the cell times 150 turned by the rotation about z
+/// at scale 1. FUN_1410d0e30 (:3715-3755) then sets GeneratePhysX and builds its box (install physXdimension, or
+/// FUN_1410c5570's GeneratePhysXDimension / 150 cube when that is zero) when the install's generatePhysX is set, sets
+/// MapAttribute from the install, and puts the entity's PhysX in the install's group (propCollisionGroup, 9 for 0) when
+/// that is 8 or 9; a cube made at a map cube's key outside the area is not drawn (its collision stays).</item>
+/// <item>A map cube (the field's own MS2CubeProp at an f2b8 key, FieldBuilder.MapCubes) leaves with its draws and shapes
+/// when a placed cube takes its key, and comes back when the remove without keep rebuilds it (FUN_1410be0c0).</item>
+/// <item>The area rule FUN_1410c3670 (:4733-4796): every f2b8 key's cube outside the area box loses its draw and its
+/// collision (group 5, which no query takes), the ones inside get both back; then the area's three walls are rebuilt
+/// (GenerateAreaPhysX 1, 0, 2: group 7 boxes).</item>
+/// </list>
+/// STILL-OPEN: function cubes (install objCode with a function cube: CFunctionCubeObject, the fitting doll and tree entities,
+/// MS2FunctionCubeKFM / NIF), installs whose model does not resolve, and the shimmer meshes of a placed cube are not drawn
+/// (<see cref="NotDrawn"/>); a placed cube is not in the camera fade (BGTransparencyMgr), the alpha sort (AlphaSort) or the
+/// trigger / fall-return lists; the turn is set at once, not CCubeMotionManager::AddRotate's 200 ms tween; CCloneCube is not
+/// made; the rebuilt map cube keeps its map rotation and shapes (the client's has no rotation and a 150 cube box); the area
+/// rule's group restore for a map cube with DisableCollision set in the map is not followed (its shapes are not built).
+/// </summary>
+public sealed partial class FieldCubes : Node
+{
+    /// <summary>The GeneratePhysX box's group (FieldBuilder.GeneratedBoxGroup, cubemapinformationservice_3.cpp:4343).</summary>
+    const int BoxGroup = 9;
+
+    readonly FieldBuilder fb;
+    readonly CubeCellMap cells;
+    readonly FlatLibrary flats;
+    readonly Func<int, Ms2.Ui.Items.ItemData> itemOf;
+    readonly Node3D parent;
+    readonly Dictionary<int, Placed> placed = new();
+    // the built mesh and glow material of a model mesh, shared by every placed cube that draws it
+    readonly Dictionary<ModelMesh, (Mesh Mesh, Material Glow)> meshes = new();
+    // the map cubes a placed cube took (FieldBuilder.MapCubes keys), and those the area rule turned off
+    readonly HashSet<int> mapTaken = new(), mapOut = new();
+    // the map cubes whose draws are folded (hidden)
+    readonly HashSet<int> folded = new();
+    FieldBody walls;
+    bool attached;
+
+    sealed class Placed
+    {
+        public FieldEntity Entity;
+        public Node3D Node;
+        public FieldBody Body;
+        public int Group;
+        public Rid Ground, Overlap;
+        public bool Colliding = true;
+    }
+
+    /// <summary>The placed cubes drawn or collided now.</summary>
+    public int Count => placed.Count;
+    /// <summary>Placed cubes not drawn, by cause: function cube, no item data, no model.</summary>
+    public int FunctionCubes, NoItem, NoModel;
+    /// <summary>The cubes' draw parent (under the field's World: MS2 axes).</summary>
+    public Node3D Root => parent;
+
+    static readonly Basis Zero = new(Vector3.Zero, Vector3.Zero, Vector3.Zero);
+
+    public FieldCubes(FieldBuilder fb, CubeCellMap cells, FlatLibrary flats, Func<int, Ms2.Ui.Items.ItemData> itemOf)
+    {
+        Name = "FieldCubes";
+        this.fb = fb; this.cells = cells; this.flats = flats; this.itemOf = itemOf;
+        parent = new Node3D { Name = "Cubes" };
+        fb.World.AddChild(parent);
+    }
+
+    public override void _EnterTree()
+    {
+        if (attached) return;
+        attached = true;
+        cells.Changed += OnChanged;
+        cells.AreaApplied += OnArea;
+        // what the map holds already (a LoadCubes or a LoadUgcMap before the field was ready)
+        foreach (int key in fb.MapCubes.Keys)
+            if (!cells.IsMapCubeAt(key)) SetMapCube(key, taken: true);
+        foreach (var (key, item) in PlacedItems()) Add(key, item, cells.TryRotation(key, out var r) ? r : 0f);
+        if (cells.Bounds != null) OnArea();
+    }
+
+    public override void _ExitTree()
+    {
+        if (!attached) return;
+        attached = false;
+        cells.Changed -= OnChanged;
+        cells.AreaApplied -= OnArea;
+    }
+
+    List<(int, Ms2.Net.Packets.CubeItemInfo)> PlacedItems()
+    {
+        var list = new List<(int, Ms2.Net.Packets.CubeItemInfo)>(cells.PlacedKeys.Count);
+        foreach (int key in cells.PlacedKeys)
+            if (!placed.ContainsKey(key) && cells.TryCubeItemAtKey(key, out var item) && item.ItemId != 0) list.Add((key, item));
+        return list;
+    }
+
+    void OnChanged(CubeChange c)
+    {
+        switch (c.Kind)
+        {
+            case CubeChangeKind.Placed: Add(c.Key, c.Item, c.Rotation); break;
+            case CubeChangeKind.Removed: Remove(c.Key); break;
+            case CubeChangeKind.Rotated:
+                // the same entity turns (FUN_1410c2840): an out-of-area cube stays hidden and out of collision
+                if (placed.TryGetValue(c.Key, out var was))
+                {
+                    bool shown = was.Node?.Visible ?? true, colliding = was.Colliding;
+                    Remove(c.Key);
+                    Add(c.Key, c.Item, c.Rotation);
+                    if (placed.TryGetValue(c.Key, out var now))
+                    {
+                        if (now.Node != null) now.Node.Visible = shown;
+                        SetColliding(now, colliding);
+                    }
+                }
+                break;
+            case CubeChangeKind.MapRemoved: SetMapCube(c.Key, taken: true); break;
+            case CubeChangeKind.MapRestored: SetMapCube(c.Key, taken: false); break;
+        }
+    }
+
+    /// <summary>The entity CreateCube makes for the item at the cell, with FUN_1410d0e30's properties; null for a function
+    /// cube or an item with no install model.</summary>
+    internal FieldEntity EntityOf(int key, int itemId, float rotation, out Ms2.Ui.Items.ItemData d)
+    {
+        d = itemOf(itemId);
+        if (d == null) { NoItem++; return null; }
+        // HasFunctionCube (:2619): the function cube entities are another path (CFunctionCubeObject), not drawn here
+        if (d.InstallObjCode != 0 && cells.InstallObjectOf?.Invoke(itemId) is { Object.Cube.Enabled: true }) { FunctionCubes++; return null; }
+        var (x, y, z) = CubeCell.Unpack(key);
+        var raw = new XEntity { Id = "cube" + key.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        FlatModel flat;
+        if (!string.IsNullOrEmpty(d.InstallPreset))
+        {
+            flat = flats.Get(d.InstallPreset);
+            raw.ModelName = d.InstallPreset;
+        }
+        else
+        {
+            flat = flats.Get("MS2CubeProp");
+            raw.ModelName = "MS2CubeProp";
+        }
+        if (flat == null) { NoModel++; return null; }
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        raw.Props["Position"] = string.Format(inv, "{0}, {1}, {2}", x * CubeCell.Size, y * CubeCell.Size, z * CubeCell.Size);
+        raw.Props["Rotation"] = string.Format(inv, "0, 0, {0}", rotation);
+        raw.Props["Scale"] = "1";
+        if (d.InstallGeneratePhysX != 0)
+        {
+            raw.Props["GeneratePhysX"] = "True";
+            var dim = d.InstallPhysXDimension;
+            if (dim != System.Numerics.Vector3.Zero) raw.Props["GeneratePhysXDimension"] = string.Format(inv, "{0}, {1}, {2}", dim.X, dim.Y, dim.Z);
+        }
+        if (!string.IsNullOrEmpty(d.InstallMapAttribute)) raw.Props["MapAttribute"] = d.InstallMapAttribute;
+        return new FieldEntity { Raw = raw, Flat = flat };
+    }
+
+    /// <summary>The group FUN_1410d0e30 puts the cube's PhysX in: the install's propCollisionGroup, 9 for 0 (fieldA8), when
+    /// that is 8 or 9; else the entity's own PropCollisionGroup.</summary>
+    internal static int GroupOf(Ms2.Ui.Items.ItemData d, FieldEntity e)
+    {
+        int a8 = d.InstallPropCollisionGroup == 0 ? 9 : d.InstallPropCollisionGroup;
+        return a8 is 8 or 9 ? a8 : (int)e.Number("PropCollisionGroup");
+    }
+
+    void Add(int key, Ms2.Net.Packets.CubeItemInfo item, float rotation)
+    {
+        if (item == null || placed.ContainsKey(key)) return;
+        var e = EntityOf(key, item.ItemId, rotation, out var d);
+        if (e == null) return;
+        var me = fb.PlacedModel(e, d.InstallAsset);
+        bool generate = d.InstallGeneratePhysX != 0;
+        if (me == null && !generate) { NoModel++; return; }
+        var p = new Placed { Entity = e, Group = GroupOf(d, e) };
+        var xf = ModelBuilder.ToGodot(e.Transform);
+        if (me != null) p.Node = Draw(e, me, xf);
+        if (p.Node != null && !cells.DrawsPlacedAt(key)) p.Node.Visible = false;
+
+        var tag = new ShapeTag(e.Get("MapAttribute") ?? "", p.Group);
+        var bodies = fb.Bodies;
+        if (generate)
+        {
+            var (c, dim, rotZ) = FieldCollision.GeneratedBox(e);
+            var at = new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad((float)rotZ)), new Vector3((float)c.X, (float)c.Y, (float)c.Z));
+            var box = fb.BoxOf(new Vector3((float)dim.X, (float)dim.Y, (float)dim.Z));
+            p.Body = bodies.Create(1u << p.Group, 0, p.Group);
+            bodies.Add(p.Body, box, at, tag);
+            p.Ground = fb.NpcGround.AddBody(box, at);
+        }
+        else if (me != null && me.Collision.Count > 0 && BreakableObjects.NifPhysX(e))
+        {
+            // the NIF's own PhysX meshes (PropService::AddPhysXPropToPropData), in the cube's group
+            p.Body = bodies.Create(GroupLayer(p.Group), p.Group == 0 ? 1u : 0u, p.Group);
+            p.Overlap = fb.TwoSided.AddBody(1u << p.Group);
+            for (int i = 0; i < me.Collision.Count; i++)
+            {
+                bodies.Add(p.Body, me.Collision[i], xf, tag);
+                fb.TwoSided.AddShape(p.Overlap, me.Overlap[i], xf);
+                if (i == 0) p.Ground = fb.NpcGround.AddBody(me.Collision[i], xf);
+                else fb.NpcGround.AddShape(p.Ground, me.Collision[i], xf);
+            }
+        }
+        placed[key] = p;
+    }
+
+    // group 5 (out) or the cube's own group (in): no query takes group 5, so out is no layer
+    void SetColliding(Placed p, bool on)
+    {
+        if (p.Colliding == on) return;
+        p.Colliding = on;
+        if (p.Body != null) p.Body.CollisionLayer = on ? GroupLayer(p.Group) : 0u;
+        if (p.Overlap.IsValid) fb.TwoSided.SetBodyLayer(p.Overlap, on ? 1u << p.Group : 0u);
+    }
+
+    // FieldBuilder's group bodies: group 0 on the StaticBody3D default layer 1, group n on bit n
+    static uint GroupLayer(int group) => group == 0 ? 1u : 1u << group;
+
+    Node3D Draw(FieldEntity e, FieldBuilder.ModelEntry me, Transform3D xf)
+    {
+        var node = new Node3D { Transform = xf };
+        var color = FieldBuilder.ColorOf(e);
+        bool shadows = fb.CastsShadows && e.CastsShadow;
+        int drawn = 0;
+        foreach (var (mesh, local) in me.Meshes)
+        {
+            if (mesh.Shimmer) continue;   // STILL-OPEN: the shimmer pass of a placed cube
+            if (!meshes.TryGetValue(mesh, out var built)) meshes[mesh] = built = (fb.BuildFieldMesh(mesh), fb.GlowOf(mesh));
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = built.Mesh, InstanceCount = 1 };
+            mm.SetInstanceTransform(0, local);
+            mm.SetInstanceColor(0, color);
+            // one copy: its box is the cube's own, so the colour draw casts the sun shadow itself (the static batches use
+            // per-cell twins only because a MultiMesh is culled as a whole)
+            bool casts = shadows && !mesh.AlphaBlendOn && !mesh.NoShadow;
+            node.AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = casts ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off });
+            if (built.Glow != null)
+                node.AddChild(new MultiMeshInstance3D { Multimesh = mm, Layers = GlowPass.Bit, MaterialOverride = built.Glow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            drawn++;
+        }
+        if (drawn == 0) { node.Free(); return null; }
+        parent.AddChild(node);
+        return node;
+    }
+
+    void Remove(int key)
+    {
+        if (!placed.Remove(key, out var p)) return;
+        if (p.Node != null) { parent.RemoveChild(p.Node); p.Node.QueueFree(); }
+        if (p.Body != null) fb.Bodies.Remove(p.Body);
+        if (p.Ground.IsValid) fb.NpcGround.RemoveBody(p.Ground);
+        if (p.Overlap.IsValid) fb.TwoSided.RemoveBody(p.Overlap);
+    }
+
+    // the map cube at the key: taken by a placed cube (or back), then shown with its collision unless either holds
+    void SetMapCube(int key, bool taken)
+    {
+        if (!fb.MapCubes.TryGetValue(key, out var c)) return;
+        if (taken) mapTaken.Add(key); else mapTaken.Remove(key);
+        // FUN_1410be0c0 makes a new entity: drawn and colliding until the next area rule
+        if (!taken) mapOut.Remove(key);
+        ShowMap(key, c);
+    }
+
+    void ShowMap(int key, FieldBuilder.MapCube c)
+    {
+        bool on = !mapTaken.Contains(key) && !mapOut.Contains(key);
+        // a folded instance keeps its origin and has a zero basis: drawn as nothing, its index and the batch stay
+        if (!(on ? folded.Remove(key) : folded.Add(key))) return;   // already so
+        foreach (var (mm, at, xf) in c.Draws) mm.SetInstanceTransform(at, on ? xf : new Transform3D(Zero, xf.Origin));
+        foreach (var (body, shape) in c.Shapes) body.SetShapeDisabled(shape, !on);
+        foreach (var (group, shape) in c.Overlaps) fb.TwoSided.SetShapeDisabled(group, shape, !on);
+    }
+
+    /// <summary>FUN_1410c3670's loop and walls, after <see cref="CubeCellMap.ApplyArea"/> set the box.</summary>
+    void OnArea()
+    {
+        foreach (int key in cells.MapCellKeys)
+        {
+            bool on = cells.ShowsMapCell(key);
+            if (placed.TryGetValue(key, out var p))
+            {
+                if (p.Node != null) p.Node.Visible = on;
+                SetColliding(p, on);
+            }
+            if (fb.MapCubes.TryGetValue(key, out var c))
+            {
+                bool was = mapOut.Contains(key);
+                if (on) mapOut.Remove(key); else mapOut.Add(key);
+                if (was == on) ShowMap(key, c);
+            }
+        }
+        BuildWalls();
+    }
+
+    void BuildWalls()
+    {
+        if (walls != null) { fb.Bodies.Remove(walls); walls = null; }
+        if (cells.Bounds is not { } b) return;
+        walls = fb.Bodies.Create(1u << HomeArea.WallGroup, 0, HomeArea.WallGroup);
+        foreach (var w in HomeArea.Walls(b, cells.Height))
+            fb.Bodies.Add(walls, fb.BoxOf(new Vector3(w.Size.X, w.Size.Y, w.Size.Z)),
+                new Transform3D(Basis.Identity, new Vector3(w.Centre.X, w.Centre.Y, w.Centre.Z)), new ShapeTag(null));
+    }
+
+    /// <summary>The placed cube's draw node at the key (tests), null without one.</summary>
+    /// <summary>For the scene check: the map cube at <paramref name="key"/> is drawn (its instances not folded).</summary>
+    public bool MapDrawn(int key) => !folded.Contains(key);
+
+    public Node3D NodeAt(int key) => placed.TryGetValue(key, out var p) ? p.Node : null;
+    /// <summary>The placed cube's body at the key (tests), null without one.</summary>
+    public FieldBody BodyAt(int key) => placed.TryGetValue(key, out var p) ? p.Body : null;
+    /// <summary>The area walls' body (tests), null before the rule.</summary>
+    public FieldBody Walls => walls;
+}
