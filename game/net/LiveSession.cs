@@ -3727,7 +3727,47 @@ public partial class LiveSession : Node
             DirAccess.MakeDirRecursiveAbsolute(dir);
             void Shot(string name) => flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, prefix + name));
             float Yaw() => (tree.CurrentScene as Ui.LobbyFieldScene)?.PreviewYawDegrees ?? float.NaN;
-            var at = new Vector2(500, 400);
+            // the sampled cursor-over-UI flag over a grid of points (FUN_1418de260 gates the press on it): the press goes
+            // to the open point nearest the middle, and a press at the flagged point nearest the middle must not turn
+            // the UI movie samples the viewport's mouse position (CUIService::FUN_141aec760), which a parsed event does not move:
+            // the pointer is warped as well
+            void Pointer(Vector2 at0) { Input.WarpMouse(at0); Input.ParseInputEvent(new InputEventMouseMotion { Position = at0, GlobalPosition = at0 }); }
+            var sz = flow.GetViewport().GetVisibleRect().Size;
+            Vector2? open = null, panel = null;
+            var grid = new System.Text.StringBuilder();
+            for (int gy = 1; gy < 8; gy++)
+            {
+                for (int gx = 1; gx < 10; gx++)
+                {
+                    var gp = new Vector2(sz.X * gx / 10f, sz.Y * gy / 8f);
+                    Pointer(gp);
+                    await Frames(8);
+                    bool over = Ui.As3View.AnyMouseOverUi(flow.GetViewport());
+                    grid.Append(over ? '#' : '.');
+                    var mid = sz / 2f;
+                    if (over) { if (panel == null || gp.DistanceTo(mid) < panel.Value.DistanceTo(mid)) panel = gp; }
+                    else if (open == null || gp.DistanceTo(mid) < open.Value.DistanceTo(mid)) open = gp;
+                }
+                grid.Append('\n');
+            }
+            GD.Print($"live: {prefix}cursor-over-UI flag grid ({sz.X}x{sz.Y}, # = set):\n{grid}live: {prefix}open point {open}, panel point {panel}");
+            if (panel is { } pp)
+            {
+                float y0 = Yaw();
+                Pointer(pp);
+                await Frames(8);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = pp, GlobalPosition = pp });
+                await Frames(2);
+                var pm = pp + new Vector2(100, 0);
+                Input.ParseInputEvent(new InputEventMouseMotion { Position = pm, GlobalPosition = pm, Relative = new Vector2(100, 0) });
+                await Frames(4);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = pm, GlobalPosition = pm });
+                await Frames(4);
+                GD.Print($"live: {prefix}press over the panel at {pp}, 100 px drag: yaw {y0:F2} -> {Yaw():F2}");
+            }
+            var at = open ?? new Vector2(500, 400);
+            Pointer(at);
+            await Frames(8);
             Shot("turn_000.png");
             GD.Print($"live: {prefix}turn start yaw {Yaw():F2}");
             Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
