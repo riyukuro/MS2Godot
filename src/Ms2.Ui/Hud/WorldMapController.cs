@@ -580,8 +580,14 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         StartTaxiCall?.Invoke(t.TaxiId);
         return true;
     }
-    /// <summary>Turn toward the station (yaw + 180), then vfunc_59(0x25, StateTaxiCallData(field)).</summary>
+    /// <summary>vfunc_59(0x25, StateTaxiCallData(field)): the call starts (the turn is <see cref="TurnForTaxiCall"/>'s).</summary>
     public Action<int> StartTaxiCall;
+    /// <summary>The player's rotation (vfunc_20), MS2 Euler degrees.</summary>
+    public Func<Ms2.Formats.Model.Vec3> PlayerRotation = () => default;
+    /// <summary>The field's stations' Rotation (property 0x68c7c29d), in the world service's order.</summary>
+    public Func<IReadOnlyList<Ms2.Formats.Model.Vec3>> StationRotations = () => Array.Empty<Ms2.Formats.Model.Vec3>();
+    /// <summary>SetRotationAndTargetYaw (pcbase.cpp:1448): the player faces the rotation's z at once, its target yaw too.</summary>
+    public Action<Ms2.Formats.Model.Vec3> TurnForTaxiCall;
     const int StateTaxiCall = 0x25, StateCashCall = CashCall.StateId;
 
     /// <summary>CFieldData::FUN_140374410 (fielddata.cpp:637): m_nMapType == 3.</summary>
@@ -642,6 +648,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         Close();                                                    // CloseDialog(0x4e42)
         if (PlayerRiding()) { RideOffForTaxi(fieldId); return; }
         if (!CanEnterState(StateTaxiCall)) return;
+        TurnForTaxiCall?.Invoke(TaxiStationAction.CallRotation(StationRotations(), PlayerRotation()));   // :1410-1421
         StartTaxiCall?.Invoke(fieldId);
     }
 

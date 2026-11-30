@@ -543,6 +543,32 @@ public class WorldMapTests
         Assert.That(r.Started, Is.EqualTo(new[] { (int)r.Near }));
     }
 
+    /// <summary>TakeTaxi's on-foot branch (uiworldmapdialog.cpp:1407-1424) turns the player to the last station, z + 180, before
+    /// the call; the rider's call after the dismount (mypc.cpp:3414-3419) does not turn. GitHub issue #62: before, nothing turned.</summary>
+    [Test]
+    public void OnFootTheCallTurnsToTheStationFirstAndARiderDoesNot()
+    {
+        var r = Rig(out _);
+        var order = new List<string>();
+        r.C.PlayerRotation = () => new Ms2.Formats.Model.Vec3(0, 0, 12);
+        r.C.StationRotations = () => new[] { new Ms2.Formats.Model.Vec3(0, 0, -45) };
+        r.C.TurnForTaxiCall = rot => order.Add($"turn {rot.Z}");
+        r.C.StartTaxiCall = f => order.Add($"call {f}");
+        r.C.OnCallback("OnTaxi", TaxiArgs(r.Near));
+        r.C.OnMessageBox(null, 0, "onTaxi");
+        Assert.That(order, Is.EqualTo(new[] { "turn 135", $"call {r.Near}" }), "-45 + 180, then the call");
+        order.Clear();
+        var d = Rig(out _);
+        d.C.PlayerRiding = () => true;
+        d.C.StationRotations = r.C.StationRotations;
+        d.C.TurnForTaxiCall = rot => order.Add($"turn {rot.Z}");
+        d.C.StartTaxiCall = f => order.Add($"call {f}");
+        d.C.OnCallback("OnTaxi", TaxiArgs(d.Near));
+        d.C.OnMessageBox(null, 0, "onTaxi");
+        Assert.That(d.C.AfterRideOff(new RideOffTaxi(0, (int)d.Near)), Is.True);
+        Assert.That(order, Is.EqualTo(new[] { $"call {d.Near}" }), "the rider's call does not turn");
+    }
+
     [Test]
     [GameData]
     public void OnlyATaxiRideOffWithAFieldStartsTheCall()

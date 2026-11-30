@@ -60,6 +60,33 @@ public sealed class TaxiStationAction
     public IReadOnlyList<Vec3> Stations => stations;
     /// <summary>The field's stations' Rotation (property 0x68c7c29d, Euler degrees), in the same order.</summary>
     public IReadOnlyList<Vec3> StationRotations => rotations;
+    /// <summary>
+    /// TakeTaxi's turn before the call (uiworldmapdialog.cpp:1410-1421, the on-foot branch only): kRot starts as the player's
+    /// rotation (vfunc_20); for each station of the field (WorldService::FUN_141bd0420(0x85359406)) kRot is overwritten with the
+    /// station's Rotation (property 0x68c7c29d), z + 180, every axis put in 0..359 by FUN_140291bc0 (NormalizeDegrees
+    /// @0x140291b70: the whole degrees, (int)f % 360, + 360 when negative). The last station wins; with none the player keeps its
+    /// own. SetRotationAndTargetYaw (pcbase.cpp:1448) takes kRot: the PC faces z and turns to nothing else. The yaw is the field
+    /// data's, not the server's. STILL-OPEN: the order of the world service's list in a field with two stations (ours: the
+    /// entities' order).
+    /// </summary>
+    public static Vec3 CallRotation(IReadOnlyList<Vec3> stationRotations, Vec3 current)
+    {
+        var r = current;
+        if (stationRotations != null)
+            foreach (var s in stationRotations)
+                r = new Vec3(NormalizeDegrees(s.X), NormalizeDegrees(s.Y), NormalizeDegrees((float)s.Z + 180f));
+        return r;
+    }
+
+    /// <summary>NormalizeDegrees (@0x140291b70, commonutil.cpp): int n = (int)f; n %= 360; if (n &lt; 0) n += 360.</summary>
+    public static float NormalizeDegrees(double f)
+    {
+        int n = (int)(float)f;
+        n %= 360;
+        if (n < 0) n += 360;
+        return n;
+    }
+
     /// <summary>DAT_143ab3098.Add(field), from CAutoFindTaxiStation (autofindtaxistation.cpp:298, :378).</summary>
     public void AddRequested(int field) => requested.Add(field);
 

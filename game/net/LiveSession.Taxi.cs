@@ -92,7 +92,7 @@ public partial class LiveSession
     /// the voice are <see cref="TaxiCallState"/>'s hooks.
     /// A mounted player's call goes through RideOffActionTaxi first (mypc.cpp:3414-3419, the world map's
     /// RideOffForTaxi, <see cref="TaxiAfterRideOff"/>).
-    /// STILL-OPEN: the turn toward the station (yaw + 180, SetRotationAndTargetYaw).
+    /// The on-foot branch turns the player first (<see cref="TurnForTaxiCall"/>).
     /// </summary>
     public void StartTaxiCall(int field, int level)
     {
@@ -120,6 +120,19 @@ public partial class LiveSession
         taxiCall.ArriveEffect = TaxiEffectPath(arrive);
         taxiCall.LeaveEffect = TaxiEffectPath(leave);
         taxiCall.SpawnEffect = SpawnTaxiEffect;
+    }
+
+    /// <summary>The player's rotation (PCBase::vfunc_20) for TakeTaxi's turn: the facing's z, MS2 degrees.</summary>
+    public Vec3 TaxiPlayerRotation => TaxiPlayerReady ? new Vec3(0, 0, player.FacingRotZ) : default;
+
+    /// <summary>TakeTaxi's SetRotationAndTargetYaw(kRot) (uiworldmapdialog.cpp:1421, pcbase.cpp:1448) before the call: the player
+    /// faces kRot.z at once (<see cref="TaxiStationAction.CallRotation"/>), on foot only.</summary>
+    public void TurnForTaxiCall(Vec3 rotation)
+    {
+        if (!TaxiPlayerReady) return;
+        float before = player.FacingRotZ;
+        player.FaceRotZ((float)rotation.Z);
+        if (LiveCheck) GD.Print($"live: taxi call yaw {before:0.0} -> {(float)rotation.Z:0} (facing {player.FacingRotZ:0.0}), {TaxiAction.StationRotations.Count} station(s), state {OwnCurStateIdNow}");
     }
 
     string TaxiEffectPath(string key)

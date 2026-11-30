@@ -7,7 +7,8 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>
 /// The car taxi call's pose (GitHub issue #62): StateTaxiCall::vfunc_4 (statetaxicalldata.cpp:202) plays Object_React_B through
-/// CAnimationManager::PlayAnimation (<see cref="SequenceResolve"/>) with its kf's own cycle.
+/// CAnimationManager::PlayAnimation (<see cref="SequenceResolve"/>) with its kf's own cycle; TakeTaxi turns the player to the
+/// station first (<see cref="TaxiStationAction.CallRotation"/>).
 /// </summary>
 public class TaxiCallPoseTests
 {
@@ -53,5 +54,18 @@ public class TaxiCallPoseTests
             Assert.That(SequenceResolve.Holds(kf.Cycle), Is.True, $"{body}: held until the idle at the end of 0x65");
         }
         Assert.That(SequenceResolve.Holds(2), Is.False, "a clamped one ends by itself");
+    }
+
+    [Test]
+    public void TheCallFacesTheLastStationTurnedHalfWayRound()
+    {
+        var me = new Vec3(0, 0, 37.5);
+        Assert.That(TaxiStationAction.CallRotation(new[] { new Vec3(0, 0, 90) }, me), Is.EqualTo(new Vec3(0, 0, 270)));
+        Assert.That(TaxiStationAction.CallRotation(new[] { new Vec3(0, 0, 270) }, me), Is.EqualTo(new Vec3(0, 0, 90)), "450 into 0..359");
+        Assert.That(TaxiStationAction.CallRotation(new[] { new Vec3(0, 0, -90.7) }, me), Is.EqualTo(new Vec3(0, 0, 89)), "89.3: the whole degrees");
+        Assert.That(TaxiStationAction.CallRotation(new[] { new Vec3(0, 0, -200.5) }, me), Is.EqualTo(new Vec3(0, 0, 340)), "-20.5 -> -20 -> 340");
+        Assert.That(TaxiStationAction.CallRotation(new[] { new Vec3(-10, 370, 180) }, me), Is.EqualTo(new Vec3(350, 10, 0)), "every axis normalized");
+        Assert.That(TaxiStationAction.CallRotation(new[] { new Vec3(0, 0, 0), new Vec3(0, 0, 45) }, me), Is.EqualTo(new Vec3(0, 0, 225)), "the last station wins");
+        Assert.That(TaxiStationAction.CallRotation(Array.Empty<Vec3>(), new Vec3(0, 0, 400)), Is.EqualTo(new Vec3(0, 0, 400)), "no station: the player's own, as it is");
     }
 }
