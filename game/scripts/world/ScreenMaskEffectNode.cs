@@ -20,6 +20,7 @@ public sealed partial class ScreenMaskEffectNode : Node3D
     /// <summary>The canvas layer of the mask.</summary>
     public const int Layer = 2;
     const string Archive = "Resource/Image";
+    static readonly bool Trace = System.Environment.GetEnvironmentVariable("MS2_LIVE_FX_TRACE") == "1";
     static readonly Dictionary<string, Texture2D> textures = new();
 
     readonly ScreenMaskEffect effect;
@@ -68,6 +69,7 @@ public sealed partial class ScreenMaskEffectNode : Node3D
             if (clock < delay) return;
             started = true;
             effect.Start(clock);
+            if (Trace) GD.Print($"screen mask on: texture {rect.Texture?.GetSize()}");
         }
         bool running = effect.Tick(clock);
         float blend = effect.Blend;
@@ -77,7 +79,11 @@ public sealed partial class ScreenMaskEffectNode : Node3D
             rect.SelfModulate = new Color(1f, 1f, 1f, blend);
             rect.Visible = blend > 0f;
         }
-        if (!running) QueueFree();
+        if (!running)
+        {
+            if (Trace) GD.Print("screen mask off");
+            QueueFree();
+        }
     }
 
     static Texture2D TextureOf(PackSet packs, string name)
