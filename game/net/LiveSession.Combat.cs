@@ -2489,6 +2489,87 @@ public partial class LiveSession
                 await frames(30);
                 continue;
             }
+            // facerest:<ride id>:<stun effect id>:<level>:<ms>: the own face's forced rests (StateIdle::vfunc_4's FUN_14166f8f0(0, 1),
+            // stateidle.cpp:190). Rides the row as rideraw does, drives and stops: the mount's stop rests nothing (the rider
+            // stays in StateRide); the ride off on the ground enters StateIdle and rests once. Then a jump and a raw stun buff
+            // in the air: StateStun plays "Stun", the body's land and idle inside it rest nothing, and the stun's own exit
+            // into StateIdle rests once.
+            if (step.StartsWith("facerest:"))
+            {
+                var c = step[9..].Split(':');
+                int rideId = int.Parse(c[0]); uint id = uint.Parse(c[1]); ushort lv = ushort.Parse(c[2]); uint ms = uint.Parse(c[3]);
+                var pc = live.OwnPlayer;
+                if (hud.ClearShotScripted()) GD.Print("live: combat level-up guide closed for the shots");
+                hud.SubmitChatLine("/debug packet " + live.OwnRideBytes(true, rideId, 0x7e000100 + (rideId & 0xff)));
+                await until(() => live.OwnRidee?.Id == rideId, 60 * 8);
+                await frames(60);
+                bool riding = live.OwnRidee?.Id == rideId;
+                int r0 = pc.FaceRests;
+                var at = pc.GlobalPosition;
+                hud.DriveTowardScripted(at + new Vector3(400, 0, 0), false);
+                await frames(60);
+                var moved = pc.GlobalPosition - at; moved.Y = 0;
+                hud.DriveEnd();
+                await frames(90);
+                var still = pc.GlobalPosition;
+                await frames(10);
+                var drift = pc.GlobalPosition - still; drift.Y = 0;
+                Shot("facerest-ride-stopped.png");
+                int stopRests = pc.FaceRests - r0;
+                GD.Print($"live: combat {step}: riding {riding}, moved {moved.Length():0.##}, drift after the stop {drift.Length():0.###}, rests {stopRests}, face {pc.FaceEmotion?.Current}");
+                Check($"facerest: the mount's run and stop rest the rider's face 0 times (rests {stopRests}, moved {moved.Length():0.##})",
+                    riding && moved.Length() > 0.5f && drift.Length() < 0.01f && stopRests == 0);
+                int r1 = pc.FaceRests;
+                hud.SubmitChatLine("/debug packet " + live.OwnRideBytes(false, rideId, 0));
+                await until(() => live.OwnRidee == null, 60 * 8);
+                await frames(30);
+                Check($"facerest: the ride off on the ground rests the face once (rests {pc.FaceRests - r1}, face {pc.FaceEmotion?.Current})",
+                    live.OwnRidee == null && pc.FaceRests - r1 == 1);
+                Shot("facerest-ride-off.png");
+                await frames(30);
+
+                const int key = 0x7e000002;
+                int before = live.BuffStunsEntered;
+                int r2 = pc.FaceRests;
+                static void KeyEv(Key k, bool down) => Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = down });
+                KeyEv(Key.C, true); await frames(2); KeyEv(Key.C, false);   // the jump first: the chat line below takes the keys
+                hud.SubmitChatLine("/debug packet " + live.OwnBuffBytes(0, key, id, lv, ms + 10000));
+                var bodyAtEntry = Player.MoveState.Idle;
+                await until(() => { if (live.BuffStunsEntered > before) return true; bodyAtEntry = pc.State; return false; }, 60 * 5);
+                bool entered = live.BuffStunsEntered > before;
+                bool inAir = bodyAtEntry is Player.MoveState.Jump or Player.MoveState.Fall;
+                int restsAtEntry = pc.FaceRests - r2;   // with the body in the air, nothing before the entry rests either
+                int rEntry = pc.FaceRests;
+                var bodies = new List<string>();
+                var faces = new List<string>();   // the stun sequences' emo_ text keys play their faces (PCBase::TextKeyEvent)
+                string lastFace = null;
+                bool stunFaceKept = true;
+                ulong f0 = Engine.GetProcessFrames();
+                bool shotTaken = false;
+                await until(() =>
+                {
+                    string b = pc.State.ToString();
+                    if (bodies.Count == 0 || bodies[^1] != b) bodies.Add(b);
+                    string f = pc.FaceEmotion?.Current;
+                    if (f != lastFace) { faces.Add($"{f}@{Engine.GetProcessFrames() - f0}"); lastFace = f; }
+                    if (f == pc.FaceEmotion?.Rest) stunFaceKept = false;
+                    if (!shotTaken && Engine.GetProcessFrames() - f0 >= (ulong)(ms * 60 / 2000)) { Shot("facerest-stun-mid.png"); shotTaken = true; }
+                    return Engine.GetProcessFrames() - f0 >= (ulong)(ms * 60 / 1000);
+                }, (int)(ms * 60 / 1000) + 60);
+                int stunRests = pc.FaceRests - rEntry;
+                bool held = live.Me.State == 0x12;
+                hud.SubmitChatLine("/debug packet " + live.OwnBuffBytes(1, key, 0, 0, 0));
+                await until(() => live.Me.State != 0x12, 60 * 8);
+                await frames(10);
+                int exitRests = pc.FaceRests - rEntry - stunRests;
+                Shot("facerest-stun-left.png");
+                GD.Print($"live: combat {step}: stun entered {entered} with the body in {bodyAtEntry}, held {held}, body [{string.Join(", ", bodies)}], rests at the entry {restsAtEntry}, during {stunRests}, at the exit {exitRests}, face kept {stunFaceKept} [{string.Join(", ", faces)}], now {pc.FaceEmotion?.Current}, state {live.Me.State}");
+                Check($"facerest: the face does not rest during the stun ({string.Join(", ", faces)}), through the body's {(bodies.Contains(nameof(Player.MoveState.Land)) ? "land and " : "")}idle inside it (rests {stunRests}, body [{string.Join(", ", bodies)}])",
+                    entered && held && stunRests == 0 && stunFaceKept && (!inAir || restsAtEntry == 0));
+                Check($"facerest: the stun's own exit rests the face once (rests {exitRests}, face {pc.FaceEmotion?.Current})",
+                    live.Me.State != 0x12 && exitRests == 1 && pc.FaceEmotion?.Current == pc.FaceEmotion?.Rest);
+                continue;
+            }
             if (step.StartsWith("awaken:"))      // awaken:<job code name>: the GM job change (Job mode 2), the effect on the PC and UIChangeJobEffect
             {
                 int effects0 = live.JobChangeEffects;
