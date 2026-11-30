@@ -71,6 +71,10 @@ public class DungeonClearMarkTests
             Assert.That(Offered(open, rec, mark), Is.EqualTo((cinematic, popup)), $"{d.Id}: without requireDungeonClear the mark does not matter");
         }
         TestContext.Out.WriteLine($"{env}: offered after the close: {offeredAfter} of {rows.Count}");
+        // every one of them has a remote kind (all cinematic in both sets), so each is offered once the result is closed: a list that
+        // offers none (a remote kind read as 0) would pass the per-quest checks above without this
+        Assert.That(rows, Is.Not.Empty, $"{env}: quests with requireDungeonClear");
+        Assert.That(offeredAfter, Is.EqualTo(rows.Count), $"{env}: every requireDungeonClear quest is offered after the close");
         // the epic quests of the main line that the retail data gives requireDungeonClear (the review's list)
         if (region == "KR") Assert.That(rows.Select(q => q.Id), Is.SupersetOf(new[] { 10003060, 10003061, 10003065 }));
     }
