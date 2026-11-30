@@ -153,8 +153,11 @@ public class SkillSequenceSweepTests
             uint id = todo.Pop();
             if (id == 0 || !ids.Add(id)) continue;
             if (t.Skills.Skills.GetSkillData(id) is not { } d) continue;
-            foreach (var lv in d.Levels) { todo.Push(lv.Combo.InputSkill); todo.Push(lv.Combo.OutputSkill); }   // the combo blocks a cast reads (per level on a GMS2 row)
-            foreach (var c in d.Change.ChangeSkillId) todo.Push(c);
+            foreach (var lv in d.Levels)   // the combo and changeSkill blocks a cast reads (per level on a GMS2 row)
+            {
+                todo.Push(lv.Combo.InputSkill); todo.Push(lv.Combo.OutputSkill);
+                foreach (var c in lv.Change.ChangeSkillId) todo.Push(c);
+            }
         }
         return ids;
     }

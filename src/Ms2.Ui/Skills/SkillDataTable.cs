@@ -24,6 +24,7 @@ public sealed class SkillLevelData
     public readonly List<SkillMotionData> Motions = new();
 
     SkillCombo combo;
+    SkillChange change;
     /// <summary>
     /// The combo block a cast of this level reads (the record's skill data's m_blockA4: CSkillRecord, StateSkill and
     /// CSkillSystem::FUN_141764be0 read it through the record's level data). A KMS row has one per skill, from &lt;basic&gt;
@@ -32,6 +33,14 @@ public sealed class SkillLevelData
     /// 11000029, 11000065). INFERRED for GMS2 from the data (the GMS2 exe's level reader is not in the decompiled source).
     /// </summary>
     public SkillCombo Combo { get => combo ?? Skill?.Combo ?? SkillCombo.None; set => combo = value; }
+    /// <summary>The changeSkill block a cast of this level reads (MyPC::FUN_141526c80 reads it from the level data's skill,
+    /// mypc.cpp:2633): the skill's &lt;basic&gt; one on a KMS row (<see cref="SkillData.Change"/>), the level's own on a GMS2 row,
+    /// as <see cref="Combo"/>. INFERRED for GMS2 likewise.
+    /// STILL-OPEN: the GMS2 block's changeSkillLevel (the swapped-in skill's level) is not read; the swap keeps the cast's
+    /// level as the KMS client does (FUN_141526c80, mypc.cpp:2633). In the GMS2 per-skill files 39 levels name another level
+    /// (e.g. 10300191 levels 2-10 name 1).</summary>
+    public SkillChange Change { get => change ?? Skill?.Change ?? EmptyChange; set => change = value; }
+    static readonly SkillChange EmptyChange = new();
 
     public float Cooldown => CooldownMs * 0.001f;
 
@@ -373,7 +382,8 @@ public sealed class SkillCombo
 /// <summary>A &lt;changeSkill&gt; block (Unk_SkillBlockB0::Load @0x1408034a0, skillleveldata.cpp:600): the effect checks and the
 /// skills they swap in, as comma lists. changeSkillCheckEffectCompareFunc (SkillCompareSign) is padded with 1 (equals) up to the
 /// id count; when the levels, overlap counts or compare signs do not match the id count in number, all five lists are emptied.
-/// The KMS client loads it from &lt;basic&gt; (skilloverlapcompare.cpp:875).</summary>
+/// The KMS client loads it from &lt;basic&gt; (skilloverlapcompare.cpp:875); the GMS2 per-skill files write one in every
+/// &lt;level&gt; (<see cref="SkillLevelData.Change"/>).</summary>
 public sealed class SkillChange
 {
     public readonly List<uint> CheckEffectId = new(), CheckEffectOverlapCount = new(), ChangeSkillId = new();
@@ -382,6 +392,8 @@ public sealed class SkillChange
     /// <summary>autoChange (Unk_SkillBlockB0 m_eAutoChange, skillleveldata.cpp:609): 1 / 2 the skill state's auto change
     /// (StateSkill::FUN_1417f0570); the lists' length check does not clear it.</summary>
     public int AutoChange;
+    /// <summary>The GMS2 &lt;changeSkill originSkillID&gt;; the KMS block has no such attribute (0). See <see cref="SkillData.OriginId"/>.</summary>
+    public uint OriginSkill;
 
     /// <summary>The ChangeSkillId at <paramref name="i"/>, 0 past the list's end.</summary>
     public uint ChangeSkillAt(int i) => i < ChangeSkillId.Count ? ChangeSkillId[i] : 0;
@@ -402,6 +414,7 @@ public sealed class SkillChange
             change.ChangeSkillId.AddRange(T(ch, "changeSkillID").Select(t => (uint)Xml.Atoi(t)));
             change.AutoChange = Xml.Int(ch, "autoChange");
             change.CheckEffectCompareFunc.AddRange(T(ch, "changeSkillCheckEffectCompareFunc").Select(Xml.Atoi));
+            change.OriginSkill = Xml.UInt(ch, "originSkillID");
         }
         while (change.CheckEffectCompareFunc.Count < change.CheckEffectId.Count) change.CheckEffectCompareFunc.Add(1);
         if (change.CheckEffectLevel.Count != change.CheckEffectId.Count || change.CheckEffectOverlapCount.Count != change.CheckEffectId.Count
@@ -426,7 +439,8 @@ public sealed class SkillData
     public ushort MaxLevelRaw;
     public readonly List<SkillWeapon> Weapons = new();
     public readonly SkillCondition Condition = new();
-    /// <summary>The &lt;basic&gt;&lt;changeSkill&gt; block (skilloverlapcompare.cpp:875).</summary>
+    /// <summary>The &lt;basic&gt;&lt;changeSkill&gt; block (skilloverlapcompare.cpp:875); empty on a GMS2 row, whose blocks are per
+    /// level (<see cref="SkillLevelData.Change"/>, which a cast reads).</summary>
     public SkillChange Change = new();
     /// <summary>&lt;ui disableChangeSkillIconEffect&gt;.</summary>
     public bool DisableChangeSkillIconEffect;
@@ -664,7 +678,10 @@ public sealed class SkillData
             // (Ms2.Formats.World.SkillTable.LevelBlock); a KMS row's levels keep the basic ones
             if (Ms2.Formats.World.SkillTable.BlockParent(e, l, "combo") is { } comboFrom && comboFrom != basic)
                 lv.Combo = SkillCombo.Load(comboFrom);
-            if (s.OriginIdRaw == 0 && s.Gms2OriginSkill == 0) s.Gms2OriginSkill = lv.Combo.OriginSkill;
+            if (Ms2.Formats.World.SkillTable.BlockParent(e, l, "changeSkill") is { } changeFrom && changeFrom != basic)
+                lv.Change = SkillChange.Load(changeFrom);
+            if (s.OriginIdRaw == 0 && s.Gms2OriginSkill == 0)
+                s.Gms2OriginSkill = lv.Change.OriginSkill != 0 ? lv.Change.OriginSkill : lv.Combo.OriginSkill;
             if (lv.Level < 1) return s;
             s.levels[lv.Level] = lv;
             s.MaxLevelRaw = Math.Max(s.MaxLevelRaw, lv.Level);
@@ -679,13 +696,15 @@ public sealed class SkillData
     public SkillLevelData GetLevelData(int level) => level is >= 0 and <= ushort.MaxValue && levels.TryGetValue((ushort)level, out var l) ? l : null;
     /// <summary>
     /// GetOriginId @0x1407e9b50 (:947): originID, else the id. A GMS2 per-skill file has no root originID; its levels write
-    /// &lt;combo comboOriginSkill&gt; (<see cref="Gms2OriginSkill"/>), which stands for it.
+    /// &lt;changeSkill originSkillID&gt; and &lt;combo comboOriginSkill&gt; (<see cref="Gms2OriginSkill"/>), which stand for it.
     /// </summary>
     public uint OriginId => OriginIdRaw != 0 ? OriginIdRaw : Gms2OriginSkill != 0 ? Gms2OriginSkill : Id;
     /// <summary>
-    /// A GMS2 row's origin: the first level read (file order) with a nonzero &lt;combo comboOriginSkill&gt;; 0 on a KMS row (or a
-    /// row with a root originID). INFERRED from the two data sets (the GMS2 exe's skill reader is not in the decompiled source):
-    /// of the GMS2 skills whose KMS row has an originID, 250 match it this way; no skill's levels name two different ones.
+    /// A GMS2 row's origin: the first level read (file order) with a nonzero &lt;changeSkill originSkillID&gt;, else
+    /// &lt;combo comboOriginSkill&gt;; 0 on a KMS row (or a row with a root originID). INFERRED from the two data sets (the GMS2 exe's
+    /// skill reader is not in the decompiled source): of the GMS2 skills whose KMS row has an originID, 257 match it this way
+    /// and 3 do not; taking comboOriginSkill first matches 250 (the 7 skills whose two attributes differ all follow
+    /// originSkillID). No skill's levels name two different nonzero origins; one (11000262) has it only in its first 7 levels.
     /// </summary>
     public uint Gms2OriginSkill;
     /// <summary>GetRechargeId @0x1407e9b90 (skilloverlapcompare.cpp:956): the origin id when the charges are shared, else the id.</summary>

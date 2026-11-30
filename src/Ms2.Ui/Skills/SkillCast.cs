@@ -192,7 +192,7 @@ public static class SkillCast
     {
         var lv = w.Tables.Skills.GetSkillLevelData(skillId, level);
         if (lv == null) return false;
-        var ch = lv.Skill.Change;
+        var ch = lv.Change;
         int n = ch.CheckEffectId.Count;
         if (n == 0) return false;
         var cast = w.RunningLevel()?.Combo;
@@ -394,7 +394,7 @@ public static class SkillCast
     /// </summary>
     public static bool AutoChangeVetoes(SlotWorld w, CastRecord running, CastRecord next, in SkillFollow.Window win)
     {
-        if (win.AutoChanged || running.Skill.Change.AutoChange == 0) return false;
+        if (win.AutoChanged || running.Level.Change.AutoChange == 0) return false;
         uint id = running.Skill.Id;
         ushort level = running.Level.Level;
         ChangeSkill(w, ref id, ref level);

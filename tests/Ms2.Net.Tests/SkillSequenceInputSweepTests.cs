@@ -1346,7 +1346,7 @@ public class SkillSequenceInputSweepTests
                 bool pcBody = level.Motions.All(m => string.IsNullOrEmpty(m.SequenceName) || bodies["male"].Has(m.SequenceName));
                 if (!pcBody && !isJob) continue;
                 if (level.Motions.Any(m => string.IsNullOrEmpty(m.SequenceName) || !bodies["male"].Has(m.SequenceName))) continue;
-                if (skill.Change.AutoChange != 0) { autoChange++; continue; }
+                if (level.Change.AutoChange != 0) { autoChange++; continue; }
                 levelsSwept++;
                 var outSkill = level.Combo.OutputSkill != 0 && level.Combo.OutputSkill != uid ? skills(level.Combo.OutputSkill) : null;
                 var outLevel = outSkill?.GetLevelData(level.Level) ?? outSkill?.GetLevelData(1);

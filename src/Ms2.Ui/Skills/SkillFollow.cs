@@ -234,8 +234,8 @@ public static class SkillFollow
     /// </summary>
     public static bool AutoChangeWanted(CastRecord running, int kind, in Window w)
     {
-        if (running?.Skill == null) return false;
-        int auto = running.Skill.Change.AutoChange;
+        if (running?.Level == null) return false;
+        int auto = running.Level.Change.AutoChange;
         if (kind != 0 && kind != auto) return false;
         return auto switch { 1 => w.AutoChangeOn, 2 => w.AutoChangeEnd, _ => false };
     }

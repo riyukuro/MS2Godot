@@ -266,7 +266,7 @@ public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long 
         if (!W.HasPc || SkillId == 0) return null;
         var lv = W.IsRiding ? W.Tables.Skills.GetSkillLevelData(SkillId, 1) : W.Jobs?.LevelData(SkillId);
         if (lv == null) return null;
-        var ch = lv.Skill.Change;
+        var ch = lv.Change;
         uint replace = 0;
         for (int i = 0; i < ch.CheckEffectId.Count; i++)
         {
