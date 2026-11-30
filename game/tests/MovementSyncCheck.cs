@@ -18,6 +18,11 @@ namespace Ms2Godot.Tests;
 ///   ends: two mask writes for the whole move, not two around each move and its slide.
 /// - Riding: the game tick makes the mount's records (scenestategame.cpp:1362-1368), which go out as RideSync
 ///   (StateRideeController::vfunc_0, state.cpp:537-562); the rider's own records wait for the ride off.
+/// - Pushed while riding: a force zone moving the mount in its own move sets the ridee's m_bDF8 (Ridee::vfunc_110,
+///   ridee.cpp:631-633; pcbase.cpp:1771-1775, 1820-1822), which forces a RideSync record on every frame it moves; a hit's
+///   push moves the mount with the rider's push control and then calls the rider's vfunc_110 (pcbase.cpp:3735-3741), MyPC's
+///   m_b15d5 (mypc.cpp:1052-1054), which the mount's record test does not read (ridee.cpp:924): no RideSync for it, and the
+///   flag waits for the rider's own records after the ride off (mypc.cpp:2308-2314).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class MovementSyncCheck : Node3D
@@ -128,6 +133,60 @@ public partial class MovementSyncCheck : Node3D
         Walk(new Vector2(0, 1));
         bool ok = rideOn > 0 && footOn == 0 && ride == rideOn && foot > 0;
         GD.Print($"movement sync check: riding sent {rideOn} RideSync and {footOn} UserSync record(s); on foot again {ride - rideOn} and {foot}: {(ok ? "OK" : "FAIL")}");
+        return ok;
+    }
+
+    // a zone, then a hit's push, on a bare mount standing still, counting the RideSync records of their frames
+    bool RidePush()
+    {
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var step = typeof(Player).GetMethod("Step", Private);
+        void Frames(int n) { for (int i = 0; i < n; i++) step.Invoke(runner, new object[] { 1.0 / 60 }); }
+        var held = typeof(Player).GetField("syncPushed", Private);
+        int ride = 0, foot = 0;
+        runner.RideSyncOut += list => ride += list.Count;
+        runner.StateSyncOut += list => foot += list.Count;
+        runner.RideOn(new Mount { Data = new Movement.RideData { Id = 1, RunSpeed = 5 }, Visual = new Node3D() });
+        Frames(60);
+        ride = 0;
+        Frames(30);
+        int idle = ride;
+        // a zone 200 behind the mount (field axes x, y, z up) pushing out at 300/s
+        var g = runner.GlobalPosition;
+        var regions = new Ms2.Formats.World.RegionSkillObjects();
+        regions.Add(new Ms2.Formats.World.RegionSkillObject
+        {
+            Id = 1, Points = new[] { new Ms2.Formats.Model.Vec3(g.X - 200, -g.Z, g.Y) },
+            Attr = new Ms2.Formats.World.SkillMotion { PushCylinder = new Ms2.Formats.World.PushCylinder(300, 0, 3000, 100, 350) },
+        });
+        runner.ForceRegions = regions;
+        ride = 0;
+        Frames(30);
+        int zone = ride;
+        float zoneMoved = runner.GlobalPosition.X - g.X;
+        bool zoneHeld = (bool)held.GetValue(runner);
+        runner.ForceRegions = null;
+        Frames(10);
+        // a hit's push along +x for 0.3 s
+        var p0 = runner.GlobalPosition;
+        runner.Push.Dir = new System.Numerics.Vector3(1, 0, 0);
+        runner.Push.Speed = 1f;
+        runner.Push.Duration = 0.3f;
+        runner.Push.SetCurve(0);
+        ride = 0;
+        Frames(18);
+        int push = ride;
+        float pushMoved = runner.GlobalPosition.X - p0.X;
+        bool pushHeld = (bool)held.GetValue(runner);
+        Frames(10);
+        foot = 0;
+        runner.RideOff();
+        Frames(1);
+        bool offHeld = (bool)held.GetValue(runner);
+        bool ok = idle == 0 && zoneMoved > 100f && zone >= 25 && !zoneHeld && pushMoved > 1f && push == 0 && pushHeld && foot > 0 && !offHeld;
+        GD.Print($"movement sync check: mount standing sent {idle} RideSync record(s) in 30 frames; a zone moved it {zoneMoved:0.#} with {zone}"
+                 + $" (rider's flag {zoneHeld}); a hit's push moved it {pushMoved:0.#} with {push} (rider's flag {pushHeld}); on foot"
+                 + $" {foot} UserSync record(s) in the first frame (flag {offHeld}): {(ok ? "OK" : "FAIL")}");
         return ok;
     }
 
@@ -691,6 +750,7 @@ public partial class MovementSyncCheck : Node3D
         bool cadence = WalkCadence();
         bool camMode = CameraModeAtMake();
         bool runX = RunX();
+        bool ridePush = RidePush();
         var floor = new StaticBody3D { Position = new Vector3(0, -50, 0) };
         floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(20000, 100, 20000) } });
         AddChild(floor);
@@ -701,7 +761,7 @@ public partial class MovementSyncCheck : Node3D
         bool meshLand = MeshLandings();
         bool oneSided = OneSidedMeshes();
         bool walls = OneSidedWalls(floor);
-        bool ok = dir && ride && cadence && camMode && runX && spawn && land && alloc && restAlloc && meshLand && oneSided && walls;
+        bool ok = dir && ride && cadence && camMode && runX && ridePush && spawn && land && alloc && restAlloc && meshLand && oneSided && walls;
         GetTree().Quit(ok ? 0 : 1);
     }
 }

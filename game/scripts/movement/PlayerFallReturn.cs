@@ -79,6 +79,7 @@ public partial class Player
     int hitFallReturn = -1;               // the hit report's entity when it is a fall-return cube (FieldBuilder.FallReturnMeta), else -1
     bool fallMarked;                      // MyPC m_b15d6: the below-the-box-floor sync was forced
     bool syncPushed;                      // MyPC m_b15d5: a push moved the PC, the next state-sync record is forced
+    bool ridePushed;                      // Ridee m_bDF8 (ridee.h:113): the mount's own move was pushed, its next record is forced
     SyncRecord current;                   // StatePcGuideObjectController m_spCurrent
     readonly System.Collections.Generic.List<SyncRecord> queued = new();   // m_records: the next packet's records
     double syncClock;
@@ -213,18 +214,20 @@ public partial class Player
             fallMarked = true;
             force = true;
         }
-        // the mount's test (Ridee::FUN_141706650, ridee.cpp:924) has no one-second and no target-yaw term. Its pushed flag
-        // m_bDF8 (Ridee::vfunc_110, ridee.cpp:633: the push control moved it, pcbase.cpp:1820-1822, 3738-3741) forces a record
-        // as MyPC's m_b15d5 does (MyPC::vfunc_110, mypc.cpp:1054); neither is modelled
+        // the mount's test (Ridee::FUN_141706650, ridee.cpp:924) has no one-second and no target-yaw term, and it reads its own
+        // pushed flag m_bDF8 (ridePushed), not MyPC's m_b15d5 (syncPushed); each test clears only
+        // its own (ridee.cpp:930, mypc.cpp:2314), so a hit's push while riding (m_b15d5 only) forces the rider's first record
+        // after the ride off
         bool onFoot = Mount == null;
         // the own cast's skill state is the state manager's current state while it plays (StateSkill, 0x10): its records name
         // it whatever move state the body had, and its vfunc_22 is m_bMoved (stateskill.cpp:596-601), the frame's motion or
         // controller step moved the body (FUN_1417edc20 :2859-2873; PCBase::vfunc_68's bMoved, pcbase.cpp:1863-1870)
         bool skillNow = SkillSequencePlaying();
-        if (!(force || syncPushed || current == null || State != current.State || skillNow != current.Skill || moveDir != current.Dir
+        if (!(force || (onFoot ? syncPushed : ridePushed) || current == null || State != current.State || skillNow != current.Skill || moveDir != current.Dir
               || onFoot && (syncClock - current.Made >= 1.0 || targetYawDeg != current.Yaw) || (skillNow ? skillMoved : StateVfunc22())))
             return;
-        syncPushed = false;
+        if (onFoot) syncPushed = false;
+        else ridePushed = false;
         bool flushAfter = false;
         if (current != null)
         {

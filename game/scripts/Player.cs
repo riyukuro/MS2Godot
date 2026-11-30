@@ -581,8 +581,9 @@ public partial class Player : CharacterBody3D
         }
         else wallHit = false;
         // PCBase::vfunc_53 (pcbase.cpp:3737-3741): the push moves the body after the state's update, in every state; a
-        // push that ran calls vfunc_110, MyPC's m_b15d5 (mypc.cpp:1054), which forces the next state-sync record
-        // STILL-OPEN: a mounted PC's push moves the ridee (pcbase.cpp:3736-3739); the ridee is not ported here
+        // push that ran calls vfunc_110, MyPC's m_b15d5 (mypc.cpp:1054), which forces the next state-sync record. A mounted
+        // PC's push moves the ridee (pcbase.cpp:3736-3739), here the one body, and still calls the rider's vfunc_110: the
+        // mount's records do not read m_b15d5 (ridee.cpp:924), so it waits for the rider's own after the ride off
         if (Push.Tick(dt, this)) syncPushed = true;
         // MyPC::vfunc_53 (mypc.cpp:2949-2951) sends the fall damage each frame once on the ground; StateHit holds it
         // until a lifting hit's arrive time (pcbase.cpp:4360)
@@ -874,7 +875,13 @@ public partial class Player : CharacterBody3D
         var firstHit = delta == Vector3.Zero ? nxHit : MoveStep(delta, dt, exclude);
         // StateSkill's m_bMoved = the motion controller's vfunc_5 | vfunc_68's bMoved (stateskill.cpp:2859-2865, pcbase.cpp:1863)
         if (skillCast) skillMoved = skillMotionMoved || GlobalPosition != before;
-        if (pushed && delta != Vector3.Zero) syncPushed = true;   // vfunc_68: a zone that acted, on a frame that moves, calls vfunc_110 (pcbase.cpp:1772-1775, 1820-1823)
+        // vfunc_68: a zone (or the ride's carry) that acted, on a frame that moves, calls vfunc_110 (pcbase.cpp:1772-1775,
+        // 1820-1823) of the body that moved: on a mount that is the ridee's own move, Ridee::vfunc_110's m_bDF8 (ridee.cpp:633)
+        if (pushed && delta != Vector3.Zero)
+        {
+            if (Mount != null) ridePushed = true;
+            else syncPushed = true;
+        }
 
         // m_unk_c68 is taken from the first move's flags, before the world box's slide (pcbase.cpp:1835-1840 vs 1844-1862)
         wallHit = (firstHit & NxController.Hit.Sides) != 0 && (firstHit & NxController.Hit.Down) == 0 && v.Y < 0;

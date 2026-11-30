@@ -418,7 +418,7 @@ public partial class Player
     void MountSyncBegin()
     {
         footCurrent = current; footQueued.Clear(); footQueued.AddRange(queued); footFallMarked = fallMarked;
-        current = null; queued.Clear(); fallMarked = false;
+        current = null; queued.Clear(); fallMarked = false; ridePushed = false;
     }
 
     /// <summary>The mount goes with its controller: its unsent records are dropped (~StateRideeController only runs the base
