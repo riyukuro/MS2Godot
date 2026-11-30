@@ -35,7 +35,7 @@ public class BirthdayWeddingBillboardPacketTests
     public void OpcodesMatchTheClientAndUpstreamTables()
     {
         // opcodes.h: RecvOp::BirthdayCard 0x111, RecvOp::WeddingBillboard 0x12A, SendOp::BirthdayCard 0xA6, SendOp::WeddingBillboard 0xBB;
-        // GMS2: opcodes-kms2.tsv confirms recv BirthdayCard 0x113, send BirthdayCard 0xA7, send WeddingBillboard 0xBD (recv WeddingBillboard 0x12C is by-model only)
+        // GMS2: opcodes-kms2.tsv confirms recv BirthdayCard 0x113, send BirthdayCard 0xA7, send WeddingBillboard 0xBD; recv WeddingBillboard 0x12C is upstream SendOp's row
         Assert.That((ushort)Inbound.BirthdayCard, Is.EqualTo(0x111));
         Assert.That((ushort)Inbound.WeddingBillboard, Is.EqualTo(0x12A));
         Assert.That((ushort)Outbound.BirthdayCard, Is.EqualTo(0xA6));
@@ -43,7 +43,7 @@ public class BirthdayWeddingBillboardPacketTests
         Assert.That(ProtocolProfile.Gms2.Number(Inbound.BirthdayCard), Is.EqualTo(0x113));
         Assert.That(ProtocolProfile.Gms2.Number(Outbound.BirthdayCard), Is.EqualTo(0xA7));
         Assert.That(ProtocolProfile.Gms2.Number(Outbound.WeddingBillboard), Is.EqualTo(0xBD));
-        Assert.That(() => ProtocolProfile.Gms2.Number(Inbound.WeddingBillboard), Throws.TypeOf<KeyNotFoundException>());
+        Assert.That(ProtocolProfile.Gms2.Number(Inbound.WeddingBillboard), Is.EqualTo(0x12C));
     }
 
     [Test]

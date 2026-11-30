@@ -212,7 +212,8 @@ static class Gms2Opcodes {
         [Inbound.BypassKey] = 0xE8,
         [Inbound.SyncWorld] = 0x111,        // the KMS2 0x10F + 2: 8 bytes, i64 server time (GMS2 recordings: 0x111 is always 8 bytes). Upstream SendOp names 0x112 SyncWorld; the recordings carry the 4-byte WorldTimeSync there
         [Inbound.WorldTimeSync] = 0x112,    // the KMS2 0x110 + 2: 4 bytes, i32 idle interval (GMS2 recordings: 120000 ms). Upstream SendOp has no row for it
-        [Inbound.BirthdayCard] = 0x113,     // opcodes-kms2.tsv (confirmed). WeddingBillboard has no verified GMS2 value (the tsv's 0x12C is by-model), so it stays unmapped
+        [Inbound.BirthdayCard] = 0x113,     // opcodes-kms2.tsv (confirmed)
+        [Inbound.WeddingBillboard] = 0x12C, // upstream SendOp WeddingBillboard; the KMS2 0x12A + 2 (opcodes-kms2.tsv by-model, inside the confirmed +2 band 0x11C..0x12B)
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
         [Outbound.ResponseVersion] = 0x01,
