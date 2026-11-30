@@ -5,7 +5,7 @@ using Ms2.Ui.Skills;
 namespace Ms2Godot.Net;
 
 // The own PC's reaction to the hits that land on it (PC::vfunc_33, pc.cpp:885): its push and its StateHit.
-public partial class LiveSession
+public partial class LiveSession : IOwnHitField
 {
     /// <summary>The own special ability 0x27 total (CEquipment::GetAbilityTotal, the push resistance level); set by the HUD
     /// that keeps the worn part and the own buffs.</summary>
@@ -33,10 +33,8 @@ public partial class LiveSession
     }
 
     /// <summary>
-    /// OnSkillDamage mode 1 (FUN_14171cdf0, scenestategame.cpp:5607) for the records on the own PC: each record goes to the
-    /// magic service and on to PC::vfunc_33 (<see cref="HitReaction.OnSkillHit"/>). The record's position is the packet's,
-    /// its direction the packet's direction only for an arrow record (FUN_14175acc0, SkillAttackData.ArrowRecord; otherwise FUN_14145e1a0 aims a
-    /// local copy and the record's stays zero) and its hit facing is the packet's direction short (Init's ptHit, :5624).
+    /// OnSkillDamage's records on the own PC (<see cref="OwnHitRecords"/>): each record goes to the magic service and on to
+    /// the PC's hit reaction. A mode 1 record that reaches the PC ends the auto-find first (PC::vfunc_33, pc.cpp:895-896).
     /// The ground of GetPush is a map type of 9 or 3; the buffs' super armor counts as on map type 9 for type 9.
     /// STILL-OPEN: the magic service's delivery time (FUN_14146b440) is taken as at once; an npc caster with property tag
     /// 0x11 moves the record's position to the aimed one (needs FUN_14145e1a0); the cast's own super armor
@@ -44,35 +42,19 @@ public partial class LiveSession
     /// </summary>
     void ReactToHits(SkillDamage d)
     {
-        if (d.Mode != 1 || player == null || remote == null) return;
-        SkillAttackDamage attack = null;
-        bool looked = false, arrowRecord = false;
+        if (player == null || remote == null) return;
         foreach (var t in d.Targets)
         {
             if (t.TargetId != selfObject) continue;
-            if (!looked)
-            {
-                attack = remote.AttackDamage(d.SkillId, d.Level, d.Motion, d.AttackPoint);
-                arrowRecord = remote.AttackData(d.SkillId, d.Level, d.Motion, d.AttackPoint)?.ArrowRecord ?? false;
-                looked = true;
-            }
-            if (attack == null) return;
-            autoFind?.CancelUnlessFound();   // PC::vfunc_33 (pc.cpp:895-896): a record on the own pc ends the auto-find
-            long total = 0;
-            foreach (var h in t.Hits) total += h.Damage;
+            if (!OwnHitRecords.TryRecord(d, t, this, out var record)) return;
+            if (d.Mode == 1) autoFind?.CancelUnlessFound();   // PC::vfunc_33 (pc.cpp:895-896): a record on the own pc ends the auto-find
+            long total = OwnHitRecords.Total(t);
             int mapType = HitMapType();
             bool ground = mapType is 9 or 3;
             uint armor = HitReaction.SuperArmor(player.ClientStateId, 0, OwnBuffSuperArmor(mapType == 9));
-            var recordDir = arrowRecord ? d.DirectionShort.ToVector3() : System.Numerics.Vector3.Zero;
-            (System.Numerics.Vector3, System.Numerics.Vector3)? attacker = null;
-            if (remote.PoseOf(d.OwnerId) is { } pose)
-            {
-                SkillHit.Axes(pose.RotZ, out var forward, out _);
-                attacker = (pose.Pos, forward);
-            }
             ownHitData.Clear();
-            var change = HitReaction.OnSkillHit(player, attack, total, armor, Invincible.Active, ground, OwnPushResistLevel(),
-                d.Position.ToVector3(), recordDir, d.DirectionShort.Z, attacker, ownHitData);
+            var change = OwnHitRecords.React(record, total, player, this, armor, Invincible.Active, ground, OwnPushResistLevel(),
+                ownHitData);
             if (change == HitReaction.Change.Hit) player.EnterHit(ownHitData, ownHitData.Duration > 0f);   // vfunc_59(0xd, data, 0, duration > 0), pc.cpp:943
             else if (change == HitReaction.Change.Idle) player.ReactIdle();
             else if (total < 0)
@@ -88,5 +70,18 @@ public partial class LiveSession
                 EndTalkOfOwnState();
             }
         }
+    }
+
+    SkillAttackDamage IOwnHitField.AttackDamage(int skillId, short level, int motion, int attack) =>
+        remote?.AttackDamage(skillId, level, motion, attack);
+
+    bool IOwnHitField.ArrowRecord(int skillId, short level, int motion, int attack) =>
+        remote?.AttackData(skillId, level, motion, attack)?.ArrowRecord ?? false;
+
+    (System.Numerics.Vector3 Pos, System.Numerics.Vector3 Forward)? IOwnHitField.Owner(int objectId)
+    {
+        if (remote?.PoseOf(objectId) is not { } pose) return null;
+        SkillHit.Axes(pose.RotZ, out var forward, out _);
+        return (pose.Pos, forward);
     }
 }
