@@ -99,6 +99,12 @@ public sealed class MovieLayers
     public void EnterTalk()
     {
         InTalk = true;
+        ShowTalkLayers();
+    }
+
+    /// <summary>The talk scene's layers over the hidden field (UISceneGamePlay::vfunc_49, then FUN_141ada6f0(0x6200031)).</summary>
+    void ShowTalkLayers()
+    {
         SetFieldLayersVisible(false);
         SetVisible(CommonDepth.SystemText, true);
         SetVisible(CommonDepth.Tooltip, true);
@@ -118,7 +124,9 @@ public sealed class MovieLayers
     {
         InTalk = false;
         SetVisible(CommonDepth.Emoticon, false);
-        if (!InCutScene) SetFieldLayersVisible(true);   // a cut scene entered over the talk still holds the field's layers hidden
+        // a cut scene entered over the talk still holds the field's layers hidden, and its own layer set (the talk's tooltip,
+        // screen mask and damage effect layers hidden again, FUN_141ada6f0(0x6200041) at uiservice.cpp:842-845)
+        if (InCutScene) ShowCutSceneLayers(); else SetFieldLayersVisible(true);
     }
 
     /// <summary>The cut scene cinematic sub scene (0x6200041) is the current sub scene: from <see cref="EnterCutScene"/> to
@@ -139,6 +147,11 @@ public sealed class MovieLayers
     {
         if (InCutScene) return;
         InCutScene = true;
+        ShowCutSceneLayers();
+    }
+
+    void ShowCutSceneLayers()
+    {
         SetFieldLayersVisible(false);
         SetVisible(CommonDepth.SystemText, true);
         SetVisible(CommonDepth.ChatBalloon, true);
@@ -153,6 +166,8 @@ public sealed class MovieLayers
     {
         if (!InCutScene) return;
         InCutScene = false;
-        if (!InTalk) SetFieldLayersVisible(true);
+        // a talk still open (a key mode packet does not end it here) gets its layers back: the cut scene hid its tooltip,
+        // screen mask, damage effect and emoticon layers
+        if (InTalk) ShowTalkLayers(); else SetFieldLayersVisible(true);
     }
 }

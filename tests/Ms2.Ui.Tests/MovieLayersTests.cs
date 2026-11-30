@@ -95,4 +95,28 @@ public class MovieLayersTests
         layers.LeaveTalk();
         Assert.That(layers.IsVisible(CommonDepth.HpBar), Is.True);
     }
+
+    [Test]
+    public void ATalkThatOutlivesTheCutSceneGetsItsOwnLayersBack()
+    {
+        var layers = new MovieLayers();
+        layers.EnterTalk();
+        layers.EnterCutScene();
+        layers.LeaveCutScene();
+        Assert.That(new[] { CommonDepth.Tooltip, CommonDepth.ScreenMask, CommonDepth.DamageEffect, CommonDepth.Emoticon }
+            .Select(layers.IsVisible), Is.All.True);
+        Assert.That(layers.IsVisible(CommonDepth.HpBar), Is.False);
+    }
+
+    [Test]
+    public void ATalkEndedInsideTheCutSceneLeavesOnlyTheCutScenesLayersShown()
+    {
+        var layers = new MovieLayers();
+        layers.EnterCutScene();
+        layers.EnterTalk();
+        layers.LeaveTalk();
+        Assert.That(new[] { CommonDepth.Tooltip, CommonDepth.ScreenMask, CommonDepth.DamageEffect, CommonDepth.Emoticon }
+            .Select(layers.IsVisible), Is.All.False);
+        Assert.That(new[] { CommonDepth.SystemText, CommonDepth.ChatBalloon }.Select(layers.IsVisible), Is.All.True);
+    }
 }
