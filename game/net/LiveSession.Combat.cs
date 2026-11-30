@@ -2173,6 +2173,50 @@ public partial class LiveSession
                 await frames(60);
                 continue;
             }
+            // castpair:<skill id>:<frames between>[:<frames after>]: the own cast twice, the second the given frames after the
+            // first; each own region hit send (1/1) is logged with MS2_LIVE_PACKETS=1, and the counts here
+            if (step.StartsWith("castpair:"))
+            {
+                var c = step[9..].Split(':');
+                uint sid = uint.Parse(c[0]);
+                int between = int.Parse(c[1]), after = c.Length > 2 ? int.Parse(c[2]) : 240;
+                int d0 = live.DamagesSent, h0 = live.HitsSent;
+                bool first = hud.CastSkillScripted(sid);
+                await frames(between);
+                int h1 = live.HitsSent;
+                bool second = hud.CastSkillScripted(sid);
+                await frames(after);
+                GD.Print($"live: combat {step}: first {(first ? "cast" : "refused")}, second {(second ? "cast" : "refused")}, " +
+                    $"1/0 sent {live.DamagesSent - d0}, 1/1 sent {h1 - h0} before the second cast and {live.HitsSent - h1} after");
+                continue;
+            }
+            // stunswing:<skill id>:<effect id>:<level>:<ms>: the own cast; at its first attack send (1/0) a raw OnBuff adds the stun
+            // effect; the region hit sends (1/1) counted after it, a second swing tried while stunned, then the effect removed
+            if (step.StartsWith("stunswing:"))
+            {
+                var c = step[10..].Split(':');
+                uint sid = uint.Parse(c[0]), id = uint.Parse(c[1]); ushort lv = ushort.Parse(c[2]); uint ms = uint.Parse(c[3]);
+                const int key = 0x7e000002;
+                int d0 = live.DamagesSent, h0 = live.HitsSent, stuns0 = live.BuffStunsEntered;
+                bool cast = hud.CastSkillScripted(sid);
+                await until(() => live.DamagesSent > d0, 60 * 3);
+                int h1 = live.HitsSent;
+                bool sent = hud.SubmitChatLine("/debug packet " + live.OwnBuffBytes(0, key, id, lv, ms + 10000));
+                await until(() => live.BuffStunsEntered > stuns0, 60 * 3);
+                int h2 = live.HitsSent;
+                bool stunned = live.OwnBuffList?.IsStunned ?? false;
+                await frames(60);
+                int d3 = live.DamagesSent;
+                bool again = hud.CastSkillScripted(sid);
+                await frames(120);
+                GD.Print($"live: combat {step}: {(cast ? "cast" : "refused")}, 1/0 sent {d3 - d0}, 1/1 sent {h1 - h0} before the stun, " +
+                    $"{h2 - h1} before it was seen, {live.HitsSent - h2} while stunned (stun sent {sent}, entered {live.BuffStunsEntered > stuns0}, " +
+                    $"latched {stunned}); the swing while stunned {(again ? "cast" : "refused")}, its 1/0 {live.DamagesSent - d3}");
+                hud.SubmitChatLine("/debug packet " + live.OwnBuffBytes(1, key, 0, 0, 0));
+                await until(() => live.Me.State != 0x12, 60 * 8);
+                await frames(60);
+                continue;
+            }
             if (step.StartsWith("buffstun:"))      // buffstun:<effect id>:<level>:<ms>: a raw OnBuff adding a stun effect to the own pc, then its removal
             {
                 var c = step[9..].Split(':');
