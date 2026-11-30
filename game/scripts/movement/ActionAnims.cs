@@ -210,20 +210,10 @@ public sealed class ActionAnims
         string xmlEntry = $"{bodyDir}/{bodyDir}.xml";
         if (packs.Exists(ModelBuilder.ModelArchive, xmlEntry))
         {
-            var kx = PackXml.Parse(packs.Read(ModelBuilder.ModelArchive, xmlEntry));
-            foreach (var el in kx.Root?.Elements() ?? Enumerable.Empty<XElement>())
-            {
-                if (aa.xmlKeys.ContainsKey(el.Name.LocalName)) continue;   // FirstChild (ms2animationservice.cpp:395)
-                List<(double, string)> list = null;
-                foreach (var k in el.Elements("key"))
-                {
-                    string text = (string)k.Attribute("text");
-                    if (string.IsNullOrEmpty(text)) continue;
-                    double.TryParse((string)k.Attribute("time"), NumberStyles.Float, CultureInfo.InvariantCulture, out double t);
-                    (list ??= new()).Add((t, text));
-                }
-                if (list != null) aa.xmlKeys[el.Name.LocalName] = list;
-            }
+            // FirstChild of each kf name (KfCompanionKeys.Parse, ms2animationservice.cpp:395); looked up by the
+            // library's lower-case keys, so a later name differing only by case adds nothing
+            foreach (var (name, list) in KfCompanionKeys.Parse(PackXml.Parse(packs.Read(ModelBuilder.ModelArchive, xmlEntry))))
+                aa.xmlKeys.TryAdd(name, list);
         }
         return aa;
     }

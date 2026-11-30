@@ -45,6 +45,17 @@ public class KfCompanionKeysTests
     }
 
     [Test]
+    public void AFirstElementWithoutKeysHidesALaterOneOfItsName()
+    {
+        // FUN_1414a90c0 takes pRoot->FirstChild(kAnim) and counts its keys: none there means none, whatever follows
+        var map = KfCompanionKeys.Parse(XDocument.Parse(
+            "<ms2><Attack_01_A /><Attack_01_A><key text=\"p0\" time=\"0.3\"/></Attack_01_A><Idle_A><key text=\"\" time=\"1\"/></Idle_A>"
+            + "<Idle_A><key text=\"end\" time=\"2\"/></Idle_A></ms2>"));
+        Assert.That(map.ContainsKey("Attack_01_A"), Is.False);
+        Assert.That(map.ContainsKey("Idle_A"), Is.False, "the first one's key had no text");
+    }
+
+    [Test]
     public void TheKfsKeysComeFirstThenTheXmlsOfTheKfsName()
     {
         var map = KfCompanionKeys.Parse(XDocument.Parse(Xml));

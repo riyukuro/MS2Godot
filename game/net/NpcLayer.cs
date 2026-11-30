@@ -300,8 +300,9 @@ public sealed class NpcLayer
                 {
                     var kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, entry)));
                     a = ModelBuilder.BuildAnimation(kf, m.Data);
-                    m.Ends[seqId] = (Ms2.Net.Replay.SequenceEndClock.EndKey(kf.TextKeys), kf.Duration, kf.Cycle == 0);
-                    m.Keys[seqId] = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, CompanionKeys(m));
+                    // the kf's keys with the kfm's companion xml's (NiTextKeyExtraData::LoadBinary): its "end" key may be there
+                    var keys = m.Keys[seqId] = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, CompanionKeys(m));
+                    m.Ends[seqId] = (Ms2.Net.Replay.SequenceEndClock.EndKey(keys), kf.Duration, kf.Cycle == 0);
                     string n = seq.Name;
                     bool loops = n.StartsWith("Idle", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Walk", StringComparison.OrdinalIgnoreCase)
                               || n.StartsWith("Run", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) == false && n.Contains("Idle", StringComparison.OrdinalIgnoreCase);

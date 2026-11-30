@@ -255,27 +255,13 @@ public sealed class Mount
 
     /// <summary>The companion xml's keys by kf name: under the &lt;ms2&gt; root, the first element of each name, matched
     /// case-sensitively as TinyXML's FirstChildElement does in FUN_1414a90c0 (ms2animationservice.cpp:349-405), the
-    /// reader the client installs (NiTextKeyExtraData::MS2SetTextKeyReader); keys without text skipped.</summary>
+    /// reader the client installs (NiTextKeyExtraData::MS2SetTextKeyReader); keys without text skipped
+    /// (<see cref="KfCompanionKeys.Parse"/>).</summary>
     Dictionary<string, List<(double, string)>> XmlKeys()
     {
-        string x = kfmEntry[..^4] + ".xml";
+        string x = KfCompanionKeys.XmlEntry(kfmEntry);
         if (XmlKeyCache.TryGetValue(x, out var map)) return map;
-        map = new Dictionary<string, List<(double, string)>>(StringComparer.Ordinal);
-        var root = packs.Exists(archive, x) ? PackXml.Parse(packs.Read(archive, x)).Root : null;
-        if (root?.Name.LocalName == "ms2")
-            foreach (var el in root.Elements())
-            {
-                if (map.ContainsKey(el.Name.LocalName)) continue;
-                List<(double, string)> list = null;
-                foreach (var k in el.Elements("key"))
-                {
-                    string text = (string)k.Attribute("text");
-                    if (string.IsNullOrEmpty(text)) continue;
-                    double.TryParse((string)k.Attribute("time"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double t);
-                    (list ??= new()).Add((t, text));
-                }
-                if (list != null) map[el.Name.LocalName] = list;
-            }
+        map = packs.Exists(archive, x) ? KfCompanionKeys.Parse(PackXml.Parse(packs.Read(archive, x))) : new(StringComparer.Ordinal);
         XmlKeyCache[x] = map;
         return map;
     }

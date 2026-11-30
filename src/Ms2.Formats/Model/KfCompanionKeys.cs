@@ -22,16 +22,18 @@ public static class KfCompanionKeys
         return (dot > kfmEntry.LastIndexOf('/') ? kfmEntry[..dot] : kfmEntry) + ".xml";
     }
 
-    /// <summary>The xml's keys by kf name (the first element of each name, by case); keys without text are skipped, as the
-    /// mount's reader does. Empty for a document without an &lt;ms2&gt; root.</summary>
+    /// <summary>The xml's keys by kf name (the first element of each name, by case: FirstChild, so a later element of the
+    /// name adds nothing even when the first has no keys); keys without text are skipped (no point or "end" key has an
+    /// empty text). Empty for a document without an &lt;ms2&gt; root.</summary>
     public static Dictionary<string, List<(double time, string text)>> Parse(XDocument doc)
     {
         var map = new Dictionary<string, List<(double time, string text)>>(StringComparer.Ordinal);
         var root = doc?.Root;
         if (root == null || root.Name.LocalName != "ms2") return map;
+        HashSet<string> seen = null;
         foreach (var el in root.Elements())
         {
-            if (map.ContainsKey(el.Name.LocalName)) continue;
+            if (!(seen ??= new(StringComparer.Ordinal)).Add(el.Name.LocalName)) continue;
             List<(double, string)> list = null;
             foreach (var k in el.Elements("key"))
             {
