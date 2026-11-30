@@ -60,6 +60,10 @@ public interface IRemotePc : ISkillMotionOwner
     /// <summary>The row's run speed m_unk_180.m_z (ridee.cpp:431) without GetRunSpeed's ability rate: sub 0x84 swims at it
     /// (stateswim.cpp:147-153); a PC's is its run speed.</summary>
     float RowRunSpeed { get; }
+    /// <summary>Ridee::GetRideSpeed (@0x1417070a0, ridee.cpp:1014-1025): the row's runXSpeed times 1 + the rider's
+    /// GetAbilityRate (0xae when the row's runSpeed nearly equals its runXSpeed, else 0xa5), in units/s: a ridee's walk sub
+    /// 0x17 speed (statewalk.cpp:124-149, 178-203). A PC's is its run speed.</summary>
+    float RunXSpeed { get; }
     /// <summary>PCBase::vfunc_96 (@0x141671680, pcbase.cpp:2269-2275): move-speed stat rate (CalcMsiR, 1 at base).</summary>
     float MoveSpeedRate { get; }
     /// <summary>PCBase::vfunc_97 (@0x141671720, pcbase.cpp:2504-2519): scale animation rate (m_fScaleA8 / m_fScaleAC, 1 when equal).</summary>
@@ -210,7 +214,7 @@ public sealed class RemotePcStates
 
     // action ids (ActionType, actioncontainer.cpp) the ported states play through vfunc_123
     public const int ActIdle = 0, ActBattleIdle = 1, ActJumpDown = 2, ActJumpLand = 3, ActJumpUp = 4, ActJumpFall = 5,
-        ActRun = 0x1c, ActWalk = 0x1d, ActTalkIdle = 0x2e, ActSpecialJumpUp = 0x2a, ActSpecialJumpDown = 0x2b,
+        ActRun = 0x1c, ActWalk = 0x1d, ActRunX = 0x1f, ActTalkIdle = 0x2e, ActSpecialJumpUp = 0x2a, ActSpecialJumpDown = 0x2b,
         ActWaterIdle = 0x30, ActWaterSwim = 0x31, ActHoldIdle = 0x3e,
         ActUgcCraftIdle = 0x36, ActCraftIdle = 0x37, ActCraftRun = 0x38, ActCraftWalk = 0x39, ActCraftJumpUp = 0x3a,
         ActCraftJumpDown = 0x3b, ActCraftJumpLand = 0x3c;
@@ -233,6 +237,7 @@ public sealed class RemotePcStates
 
     readonly IRemotePc pc;
     readonly bool[] registered;                   // the ids this manager registered (a PC's, or a Ridee's)
+    readonly bool isRidee;                        // the owner is a Ridee (GetClassID() == 0x6200045)
     readonly List<SyncRecord> requests = new();   // m_requests (std::list, oldest first)
     readonly int[] subs = new int[256];           // each State object's m_n10, kept across entries as the client's are
     readonly Random rng;
@@ -416,6 +421,7 @@ public sealed class RemotePcStates
     {
         pc = owner;
         registered = ridee ? RideeRegistered : Registered;
+        isRidee = ridee;
         rng = new Random(seed);
         Speed = owner.RunSpeed;                      // PCBase::vfunc_10: FUN_141671960(m_unk_180.m_z) (pcbase.cpp:916)
         TargetYaw = owner.RotationZ;                 // and SetTargetYaw(vfunc_20().z) (pcbase.cpp:915)
@@ -1588,13 +1594,15 @@ public sealed class RemotePcStates
         }
     }
 
-    /// <summary>StateWalk's speed by its sub (statewalk.cpp:171-204): 0x19 walk, 0x18 / 0x17 run, 0x1a 15 m/s.</summary>
+    /// <summary>StateWalk's speed by its sub (statewalk.cpp:171-204): 0x19 walk, 0x18 run (a ridee's GetRunSpeed), 0x17 the
+    /// run (a ridee's GetRideSpeed), 0x1a 15 m/s.</summary>
     void WalkSpeedBySub()
     {
         switch (subs[StateWalk])
         {
             case 0x19: Speed = pc.WalkSpeed; break;
-            case 0x18: case 0x17: Speed = pc.RunSpeed; break;
+            case 0x18: Speed = pc.RunSpeed; break;
+            case 0x17: Speed = isRidee ? pc.RunXSpeed : pc.RunSpeed; break;   // GetRideSpeed (statewalk.cpp:178-190)
             case 0x1a: Speed = 1500f; break;
         }
     }
@@ -1628,7 +1636,7 @@ public sealed class RemotePcStates
     /// falls; else the run (0x1c) or, at the walk sub or a walking gait, the walk (0x1d) sequence, restarting when vfunc_96
     /// (MoveSpeedRate) or vfunc_97 (ScaleAnimRate) changed; carrying a model in cube mode the craft run (0x38) and walk
     /// (0x39) instead (statewalk.cpp:344-353).
-    /// STILL-OPEN: the ride's 0x1f.
+    /// A ridee in the RunX sub (0x17) plays 0x1f, Ridee::vfunc_123's runXMotion (ridee.cpp:614-629).
     /// </summary>
     void WalkFrame()
     {
@@ -1638,6 +1646,7 @@ public sealed class RemotePcStates
         if (subs[StateWalk] == 0x19 && walkRun != 0) { walkRun = 0; NotifyWeaponKey(); }
         int key = walkRun == 0 ? ActWalk : ActRun;
         if (pc.CarriesGuide2) key = key == ActRun ? ActCraftRun : ActCraftWalk;
+        if (isRidee && subs[StateWalk] == 0x17) key = ActRunX;          // statewalk.cpp:355-356: the row's runXMotion
         bool changed = !(pc.MoveSpeedRate == walkSpeed1 && pc.ScaleAnimRate == walkSpeed2 && walkChanged == 0);
         if (!pc.IsAction(key) || changed)
         {

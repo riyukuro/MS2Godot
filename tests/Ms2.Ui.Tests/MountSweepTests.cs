@@ -124,6 +124,7 @@ public class MountSweepTests
                     if (actions.TryGetValue(type, out var seq)) t.Add("mount " + type, Has(seq), $"{id}:{seq}");
                 if (!string.IsNullOrEmpty(d.IdleXMotion)) t.Add("mount idleXMotion", Has(d.IdleXMotion), $"{id}:{d.IdleXMotion}");
                 if (!string.IsNullOrEmpty(d.RunXMotion)) t.Add("mount runXMotion", Has(d.RunXMotion), $"{id}:{d.RunXMotion}");
+                if (!string.IsNullOrEmpty(d.RunXMotion) && Has(d.RunXMotion)) t.Add("mount runXMotion resolved: runXSpeed > 0", d.RunXSpeed > 0, $"{id}:{d.RunXSpeed}");
                 var shared = kfm.Sequences.Where(q => pcNames.Contains(q.Name) && Has(q.Name)).Select(q => q.Name).ToList();
                 t.Add("follow npc: no pc sequence name in the mount kfm", shared.Count == 0, $"{id}:{string.Join("/", shared.Take(4))}");
             }
@@ -166,6 +167,15 @@ public class MountSweepTests
             Assert.That(t.Bad(check), Is.Zero, check);
         Assert.That(t.Checks["rider seat (node or dummy)"].bad.Select(b => b[..b.IndexOf(':')]), Is.SubsetOf(NoSeatInTheClient), "a seat the client finds");
         Assert.That(t.Checks["rider seat on a dummy"].ok, Is.GreaterThanOrEqualTo(31), "Eff_Head / Eff_UI seats");
+        // a ridee's walk sub 0x17 plays the row's runXMotion (Ridee::vfunc_123, ridee.cpp:614-629) and moves at runXSpeed; a name
+        // the kfm lacks plays nothing in the client either: the special-mode name Sp_Run_A, Run_A, and the client's default
+        // Attack_01_B of the rows with no runXMotion attribute. Rows with a runXMotion and no runXSpeed (the counted
+        // "runXSpeed > 0" check) stand still in RunX in the client too: GetRideSpeed is the row's runXSpeed times the rate.
+        if (env != "MS2_KMS2_DEV_DATA")
+        {
+            Assert.That(t.Checks["mount runXMotion"].bad.Select(b => b[(b.IndexOf(':') + 1)..]).Distinct(), Is.SubsetOf(new[] { "Sp_Run_A", "Run_A", "Attack_01_B" }), "runXMotion names the kfm lacks");
+            Assert.That(t.Checks["mount runXMotion"].ok, Is.GreaterThanOrEqualTo(300), "rows whose runXMotion resolves");
+        }
         Assert.That(t.Bad("follow npc: no pc sequence name in the mount kfm"), Is.GreaterThan(0), "mounts that play a followed npc's sequence");
     }
 

@@ -72,6 +72,7 @@ public class RemotePcStatesTests {
         public float WalkSpeed => 120f;
         public float RunSpeed => 350f;
         public float RowRunSpeed => 350f;
+        public float RunXSpeed => 520f;
         public float SwimSpeed => 350f;
         public bool WaterRunner { get; set; }
         public float MoveSpeedRate { get; set; } = 1f;
@@ -1417,6 +1418,27 @@ public class RemotePcStatesTests {
         rider.Push(Rec(3, 0, Vector3.Zero, Vector2.Zero, 0.05f));
         Run(rider, 0.1f);
         Assert.That((rider.Cur, ridee.Cur), Is.EqualTo((RemotePcStates.StateRide, RemotePcStates.StateWalk)));
+    }
+
+    [Test] public void ARideesRunXWalkMovesAtItsRideSpeedAndPlaysTheRowsRunXMotion() {
+        // StateWalk::vfunc_3 sub 0x17: a ridee's FUN_141671960(Ridee::GetRideSpeed) (statewalk.cpp:178-203), not the run speed
+        // of sub 0x18; StateWalk::vfunc_9 sub 0x17: key 0x1f (statewalk.cpp:355-356), Ridee::vfunc_123 the row's runXMotion
+        var b = new Body();
+        var sm = new RemotePcStates(b, ridee: true);
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.ChangeState(RemotePcStates.StateIdle);
+        var start = b.Position;
+        sm.Push(Rec(2, 0x17, start, new Vector2(0, 1), 0f));
+        Run(sm, 1f);
+        Assert.That((sm.Cur, sm.Sub), Is.EqualTo((RemotePcStates.StateWalk, 0x17)));
+        Assert.That((b.Position - start).Length(), Is.EqualTo(520f).Within(520f / 60f + 0.5f));
+        Assert.That(b.Current, Is.EqualTo(RemotePcStates.ActRunX));
+        Assert.That(b.Played, Does.Not.Contain(RemotePcStates.ActRun));
+        // the plain run (sub 0x18) is still GetRunSpeed's and the run sequence
+        sm.Push(Rec(2, 0x18, b.Position, new Vector2(0, 1), 0f));
+        var p0 = b.Position; Run(sm, 1f);
+        Assert.That((b.Position - p0).Length(), Is.EqualTo(350f).Within(350f / 60f + 0.5f));
+        Assert.That(b.Current, Is.EqualTo(RemotePcStates.ActRun));
     }
 
     [Test] public void ADeadPcStaysOutOfTheRideAndALivingOneGetsOff() {

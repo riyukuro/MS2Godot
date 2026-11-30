@@ -213,6 +213,7 @@ public class SkillSequenceSweepTests
         public float SwimSpeed => 350f;
         public bool WaterRunner => false;
         public float RowRunSpeed => 350f;
+        public float RunXSpeed => 350f;
         public float MoveSpeedRate => 1f;
         public float ScaleAnimRate => 1f;
         public float AnimSpeed { get; set; } = 1f;
