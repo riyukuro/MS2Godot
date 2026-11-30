@@ -356,17 +356,18 @@ public partial class LiveSession : Node
     /// <summary>The live run's raw OnBuff for the own pc, as <see cref="OwnUserStateBytes"/>: mode 0 adds effect
     /// <paramref name="id"/> at <paramref name="level"/> under <paramref name="key"/> for <paramref name="ms"/> from now
     /// (the owner header, then the state: start and end tick, id, level, overlap 1, enabled; a shield of 0), mode 1 removes
-    /// the key (the header only).</summary>
+    /// the key (the header only). With <paramref name="owner"/>, the buff sits on that object (an npc), the own pc its caster.</summary>
     /// <summary>The last OnBuff packet of the own pc (for the live run's report).</summary>
     internal BuffPacket LastOwnBuff;
 
-    internal string OwnBuffBytes(byte mode, int key, uint id, ushort level, uint ms)
+    internal string OwnBuffBytes(byte mode, int key, uint id, ushort level, uint ms, int owner = 0)
     {
+        if (owner == 0) owner = Me.ObjectId;
         var b = new List<byte>();
         void I32(uint v) { b.Add((byte)v); b.Add((byte)(v >> 8)); b.Add((byte)(v >> 16)); b.Add((byte)(v >> 24)); }
         ushort op = game.Profile.Number(Ms2.Net.Inbound.Buff);
         b.Add((byte)op); b.Add((byte)(op >> 8)); b.Add(mode);
-        I32(unchecked((uint)Me.ObjectId)); I32(unchecked((uint)key)); I32(unchecked((uint)Me.ObjectId));
+        I32(unchecked((uint)owner)); I32(unchecked((uint)key)); I32(unchecked((uint)Me.ObjectId));
         if (mode == 0)
         {
             uint now = unchecked((uint)game.Session.ServerTick);

@@ -1438,6 +1438,11 @@ public sealed class NpcLayer
     public int StunEntries { get; private set; }
     public int StunBlockedPlays { get; private set; }
     public int StunBlockedStates { get; private set; }
+    /// <summary>A live check's view of an npc: its state, the kfm name of the sequence it plays, its StateStun sub and where its
+    /// root stands; null when the field has none.</summary>
+    public (byte State, string Playing, int Sub, Godot.Vector3 At)? StunViewOf(int id) =>
+        inst.TryGetValue(id, out var i) ? (i.State, (i.Sequence < 0 ? null : i.Model?.Kfm.ById(i.Sequence)?.Name) ?? i.Playing, i.Stun?.Sub ?? 0,
+            i.Root != null && GodotObject.IsInstanceValid(i.Root) ? i.Root.GlobalPosition : default) : null;
 
     /// <summary>
     /// The stun buff's entry on an npc this frame (AdditionalCliList::FUN_1409713b0, additionalcli_2.cpp:829-831, from the npc

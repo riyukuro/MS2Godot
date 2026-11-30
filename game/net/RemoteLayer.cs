@@ -287,6 +287,10 @@ public sealed partial class RemoteLayer : Node3D
     public Node3D NpcBody(int objectId) => npcs.ModelOf(objectId)?.Body;
     /// <summary>An npc's id and hp pair by object id (<see cref="NpcLayer.HpOf"/>); null when the field has none.</summary>
     public (int NpcId, long Hp, long MaxHp)? NpcHp(int objectId) => npcs.HpOf(objectId);
+    /// <summary>An npc's state, sequence, StateStun sub and place by object id (<see cref="NpcLayer.StunViewOf"/>).</summary>
+    public (byte State, string Playing, int Sub, Godot.Vector3 At)? NpcStunView(int objectId) => npcs.StunViewOf(objectId);
+    /// <summary>The npcs' StateStun entries and the sync block sequences and states a stunned npc did not take.</summary>
+    public (int Entries, int Plays, int States) NpcStunCounts => (npcs.StunEntries, npcs.StunBlockedPlays, npcs.StunBlockedStates);
 
     /// <summary>OnExpUp's gain of an npc (<see cref="NpcLayer.AddExp"/>); false when there is no npc of the id.</summary>
     public bool AddNpcExp(int objectId, long exp) => npcs.AddExp(objectId, exp);

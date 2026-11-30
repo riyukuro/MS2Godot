@@ -2340,6 +2340,113 @@ public partial class LiveSession
                 await frames(60);
                 continue;
             }
+            // npcstun:<skill id>[+<skill id>][:<tries>]: a mob (MS2_LIVE_COMBAT_MOB) spawned, run to and the skill cast at it (with a
+            // second skill, that one cast at it a second later: the first's buff stuns the next hit's target) until the server's stun buff on it puts
+            // it in StateStun (at most tries casts, past the cooldown); its state, sequence and place are logged as
+            // they change, with a shot in the stun, until it leaves StateStun and 3 s after; the sync blocks it did not take counted.
+            // npcstun:raw:<effect id>:<ms>: the same mob hit once by the attack key, then a raw OnBuff (debug packet command) puts
+            // the stun effect on it for ms and removes it: the server does not know, so its blocks keep the mob's own moves and casts
+            if (step.StartsWith("npcstun:"))
+            {
+                var c = step[8..].Split(':');
+                bool raw = c[0] == "raw";
+                var pair = c[0].Split('+');
+                uint then = !raw && pair.Length > 1 ? uint.Parse(pair[1]) : 0;
+                uint sid = raw ? 0 : uint.Parse(pair[0]), rawEffect = raw ? uint.Parse(c[1]) : 0, rawMs = raw ? uint.Parse(c[2]) : 0;
+                int tries = raw ? 1 : c.Length > 1 ? int.Parse(c[1]) : 4;
+                const int rawKey = 0x7e000003;
+                bool rawRemoved = false;
+                int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), added = npcs;
+                for (int e = 0; e < 3 && hud.EscScripted(); e++) await frames(30);      // the windows a login opens, off the shots
+                hud.SubmitChatLine("/npc " + mob);
+                await until(() => npcs > added, 60 * 5); await frames(120);
+                var target = lastNpc;
+                bool Stunned() => live.NpcStunView(target.ObjectId)?.State == 0x12;
+                bool entered = false; int casts = 0;
+                for (; casts < tries && !entered; )
+                {
+                    if (!Alive(target))      // the last hit killed it: another one
+                    {
+                        added = npcs;
+                        hud.SubmitChatLine("/npc " + mob);
+                        await until(() => npcs > added, 60 * 5); await frames(120);
+                        if (!Alive(lastNpc)) break;
+                        target = lastNpc;
+                    }
+                    float dist = hud.FaceScripted(target.Position);
+                    for (int walk = 0; walk < 60 * 10 && dist > 120 && Alive(target); walk++) { dist = hud.DriveTowardScripted(target.Position, false); await frames(1); }
+                    hud.DriveEnd(); await frames(5);
+                    dist = hud.FaceScripted(target.Position);
+                    casts++;
+                    if (raw)
+                    {
+                        hud.AttackScripted(); await frames(90);
+                        bool sent = hud.SubmitChatLine("/debug packet " + live.OwnBuffBytes(0, rawKey, rawEffect, 1, rawMs + 10000, target.ObjectId));
+                        GD.Print($"live: combat {step}: the raw stun buff on npc {target.ObjectId} at distance {dist:F0}: {(sent ? "sent" : "no chat window")}");
+                    }
+                    else
+                    {
+                        bool cast = hud.CastSkillScripted(sid);
+                        GD.Print($"live: combat {step}: cast {casts} at distance {dist:F0}: {(cast ? "cast" : "refused")}");
+                        if (then != 0)
+                        {
+                            await frames(60);
+                            hud.FaceScripted(target.Position);
+                            GD.Print($"live: combat {step}: skill {then} after it: {(hud.CastSkillScripted(then) ? "cast" : "refused")}");
+                        }
+                    }
+                    await until(Stunned, 60 * 3);
+                    entered = Stunned();
+                    if (!entered && !raw) await frames(60 * 8);      // past the cooldown
+                }
+                var seen = new List<string>();
+                float moved = 0;
+                var b0 = live.NpcStunCounts;
+                int stunFrames = 0;
+                bool left = false;
+                if (entered && live.NpcStunView(target.ObjectId) is { } v0)
+                {
+                    var at = v0.At; ulong f0 = Engine.GetProcessFrames(); bool shot = false;
+                    string lastSeq = null; byte lastState = 0; ulong leftAt = 0;
+                    await until(() =>
+                    {
+                        if (live.NpcStunView(target.ObjectId) is not { } v) return true;
+                        ulong f = Engine.GetProcessFrames() - f0;
+                        if (v.State != lastState || v.Playing != lastSeq)
+                        {
+                            lastState = v.State; lastSeq = v.Playing;
+                            seen.Add($"0x{v.State:x}/{v.Playing}");
+                            var nc = live.NpcStunCounts;
+                            GD.Print($"live: combat {step}: frame {f}: npc {target.ObjectId} state 0x{v.State:x}, sub 0x{v.Sub:x}, sequence {v.Playing}, " +
+                                $"blocks not taken: sequences {nc.Plays - b0.Plays}, states {nc.States - b0.States}");
+                        }
+                        if (raw && !rawRemoved && f >= rawMs * 60 / 1000)
+                        {
+                            rawRemoved = true;
+                            hud.SubmitChatLine("/debug packet " + live.OwnBuffBytes(1, rawKey, 0, 0, 0, target.ObjectId));
+                            GD.Print($"live: combat {step}: frame {f}: the raw stun buff removed");
+                        }
+                        if (v.State == 0x12)
+                        {
+                            stunFrames++;
+                            var d = v.At - at; d.Y = 0;
+                            moved = Math.Max(moved, d.Length());
+                            if (!shot && f >= 15) { Shot($"npcstun-{mob}-in.png"); shot = true; }
+                        }
+                        else if (!left) { left = true; leftAt = f; }
+                        return left && f >= leftAt + 180;
+                    }, 60 * 15);
+                    Shot($"npcstun-{mob}-after.png");
+                }
+                var b1 = live.NpcStunCounts;
+                GD.Print($"live: combat {step}: mob {mob} object {target?.ObjectId}: {casts} cast(s), entered {entered}, {stunFrames} frame(s) in StateStun, " +
+                    $"moved {moved:0.##} while stunned, left {left}; sync blocks not taken while watched: sequences {b1.Plays - b0.Plays}, states {b1.States - b0.States}; " +
+                    $"seen [{string.Join(", ", seen)}]");
+                if (raw && entered && !rawRemoved) hud.SubmitChatLine("/debug packet " + live.OwnBuffBytes(1, rawKey, 0, 0, 0, target.ObjectId));
+                Check($"a mob stunned by {(raw ? $"a raw effect {rawEffect}" : $"skill {sid}")} enters StateStun, plays a stun sequence and leaves it when the stun ends",
+                    entered && left && seen.Any(s => s.StartsWith("0x12/", StringComparison.Ordinal) && Ms2.Net.Replay.StunState.IsSetSequence(s[5..])));
+                continue;
+            }
             if (step.StartsWith("buffstun:"))      // buffstun:<effect id>:<level>:<ms>: a raw OnBuff adding a stun effect to the own pc, then its removal
             {
                 var c = step[9..].Split(':');

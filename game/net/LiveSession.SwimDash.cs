@@ -146,6 +146,10 @@ public partial class LiveSession
         EndTalk();
     }
 
+    /// <summary>A live check's view of an npc's StateStun (<see cref="RemoteLayer.NpcStunView"/>); null when it is not here.</summary>
+    internal (byte State, string Playing, int Sub, Godot.Vector3 At)? NpcStunView(int objectId) => remote?.NpcStunView(objectId);
+    internal (int Entries, int Plays, int States) NpcStunCounts => remote?.NpcStunCounts ?? default;
+
     /// <summary>
     /// AdditionalCliList::FUN_1409713b0's checks (additionalcli_2.cpp:786-797) for the own pc: current health (Health of
     /// the Stat packet), the current state's vfunc_17 (0 in StateGrabTarget only) and PC::FUN_141660120's hold by a riding
