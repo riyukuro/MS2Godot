@@ -16,7 +16,7 @@ public class DebugInfoTests
         Engine = "4.7.2.stable.mono", Os = "Linux 7.3", Renderer = "NVIDIA RTX (forward_plus, vulkan)",
         WindowWidth = 1920, WindowHeight = 1080,
         DataSet = "KMS restore", PatchVersion = "2026.11.3",
-        Profile = "KMS", Host = "play.example.org:9000",
+        Profile = "KMS",
         InField = true, MapId = 2000062, MapName = "Henesys", Channel = 3,
         X = 1234.56f, Y = -78.04f, Z = 150f, FacingDeg = 270f,
         CameraYawDeg = 12.34f, CameraPitchDeg = 55f, CameraDistance = 640.5f, Fps = 143.96f,
@@ -24,6 +24,7 @@ public class DebugInfoTests
     };
 
     static string Text(DebugInfoReport r, params string[] secrets) => DebugInfoText.Build(r, secrets);
+    static string Text(DebugInfoReport r, string[] secrets, string[] servers) => DebugInfoText.Build(r, secrets, servers);
 
     static string Value(string text, string key)
     {
@@ -44,7 +45,7 @@ public class DebugInfoTests
         Assert.That(Value(t, "data"), Is.EqualTo("KMS restore"));
         Assert.That(Value(t, "patch"), Is.EqualTo("2026.11.3"));
         Assert.That(Value(t, "protocol"), Is.EqualTo("KMS"));
-        Assert.That(Value(t, "host"), Is.EqualTo("play.example.org:9000"));
+        Assert.That(Value(t, "host"), Is.Null, "the text names no server");
         Assert.That(Value(t, "map"), Is.EqualTo("2000062 Henesys"));
         Assert.That(Value(t, "channel"), Is.EqualTo("3"));
         Assert.That(Value(t, "position"), Is.EqualTo("1234.6, -78.0, 150.0"));
@@ -76,19 +77,76 @@ public class DebugInfoTests
     }
 
     [Test]
-    public void OfflineHasNoProtocolAndNoHost()
+    public void OfflineSaysProtocolOffline()
     {
-        var r = Sample(); r.Profile = null; r.Host = null;
+        var r = Sample(); r.Profile = null;
         string t = Text(r);
         Assert.That(Value(t, "protocol"), Is.EqualTo("offline"));
-        Assert.That(Value(t, "host"), Is.EqualTo("none"));
+        Assert.That(Value(t, "host"), Is.Null);
+    }
+
+    // the text is pasted into public issues: no server address in it, whatever the player typed or the server sent
+
+    [TestCase("play.example.org:9000")]
+    [TestCase("192.168.1.20:9000")]
+    [TestCase("203.0.113.7:9000")]
+    public void TheTextHasNoHostKeyWhateverTheServerAddressIs(string address)
+    {
+        var r = Sample();
+        r.Log = new[] { "live: login at " + address };
+        string t = Text(r, null, new[] { address });
+        Assert.That(Value(t, "host"), Is.Null);
+        Assert.That(t, Does.Not.Contain(address.Split(':')[0]));
+        Assert.That(Value(t, "protocol"), Is.EqualTo("KMS"), "online still says its protocol");
     }
 
     [Test]
-    public void TheHostIsExactlyWhatWasTyped()
+    public void LogLinesWithTheLoginHostAndTheGameServerKeepTheRestOfTheLine()
     {
-        var r = Sample(); r.Host = "My-Own-Host:1234";
-        Assert.That(Value(Text(r), "host"), Is.EqualTo("My-Own-Host:1234"));
+        var lines = DebugInfoText.FilterLog(new[]
+        {
+            "live: server list 2 server(s), login at Play.Example.org:20001",
+            "live: game entry connects to 198.51.100.9:21001",
+            "live: GameToGame to 10.1.2.3:21002 field 2000062 kind 1",
+            "live: login connect timed out (play.example.org:20001)",
+            "live: return connects to [2001:db8::5]:20001",
+            "play.example.org resolved; other.example.net did not",
+            "web host 203.0.113.7.",
+        }, servers: new[] { "play.example.org:20001", "198.51.100.9", "10.1.2.3", "2001:db8::5", "203.0.113.7" });
+        Assert.That(lines, Is.EqualTo(new[]
+        {
+            "live: server list 2 server(s), login at <server>",
+            "live: game entry connects to <server>",
+            "live: GameToGame to <server> field 2000062 kind 1",
+            "live: login connect timed out (<server>)",
+            "live: return connects to <server>",
+            "<server> resolved; other.example.net did not",
+            "web host <server>.",
+        }));
+    }
+
+    [Test]
+    public void ABuiltTextHidesTheServersInItsLogToo()
+    {
+        var r = Sample();
+        r.Log = new[] { "live: GameToGame connects to 198.51.100.9:21001 (attempt 1)" };
+        string t = Text(r, null, new[] { "198.51.100.9" });
+        Assert.That(t, Does.Contain("log:\nlive: GameToGame connects to <server> (attempt 1)\n"));
+    }
+
+    [Test]
+    public void ServerNamesMatchAsWholeWordsOnly()
+    {
+        var lines = DebugInfoText.FilterLog(new[] { "a.example.org b-a.example.org a.example.org.uk x.a.example.org 12:30:45" },
+            servers: new[] { "a.example.org" });
+        Assert.That(lines, Is.EqualTo(new[] { "<server> b-a.example.org a.example.org.uk x.a.example.org 12:30:45" }));
+    }
+
+    [Test]
+    public void WithoutServersTheLinesAreAsBefore()
+    {
+        Assert.That(DebugInfoText.FilterLog(new[] { "login at play.example.org:20001" }, servers: new string[] { null, "" }),
+            Is.EqualTo(new[] { "login at play.example.org:20001" }));
     }
 
     [Test]
@@ -346,38 +404,7 @@ public class DebugInfoTests
     public void TheBuildVersionSplitsIntoShaAndDirty(string version, string sha, bool dirty) =>
         Assert.That(DebugInfoText.SplitBuildVersion(version), Is.EqualTo((sha, dirty)));
 
-    // M3: a public address typed as the host, or printed in the log, does not reach a public issue
-
-    [TestCase("203.0.113.7:9000", "<public address>:9000")]
-    [TestCase("203.0.113.7", "<public address>")]
-    [TestCase("8.8.8.8:20001", "<public address>:20001")]
-    [TestCase("172.32.0.1:9000", "<public address>:9000")]
-    [TestCase("[2001:db8::1]:9000", "[<public address>]:9000")]
-    [TestCase("2606:4700:4700::1111", "<public address>")]
-    [TestCase("::ffff:203.0.113.7", "<public address>")]
-    public void APublicHostAddressIsMasked(string host, string shown)
-    {
-        var r = Sample(); r.Host = host;
-        Assert.That(Value(Text(r), "host"), Is.EqualTo(shown));
-    }
-
-    [TestCase("10.1.2.3:9000")]
-    [TestCase("172.16.0.5:9000")]
-    [TestCase("172.31.255.1")]
-    [TestCase("192.168.1.20:9000")]
-    [TestCase("127.0.0.1:9000")]
-    [TestCase("169.254.10.10")]
-    [TestCase("[::1]:9000")]
-    [TestCase("fe80::1")]
-    [TestCase("fd12:3456:789a::1")]
-    [TestCase("localhost:9000")]
-    [TestCase("play.example.org:9000")]
-    [TestCase("home.example.net")]
-    public void APrivateLoopbackOrNamedHostStaysAsTyped(string host)
-    {
-        var r = Sample(); r.Host = host;
-        Assert.That(Value(Text(r), "host"), Is.EqualTo(host));
-    }
+    // M3: a public address printed in the log does not reach a public issue
 
     [Test]
     public void PublicAddressesInLogLinesAreMasked()

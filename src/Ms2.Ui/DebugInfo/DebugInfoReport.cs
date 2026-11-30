@@ -5,7 +5,8 @@ namespace Ms2.Ui.DebugInfo;
 
 /// <summary>
 /// What the debug-info command copies for a bug report: the values the host reads from the running game, as plain data.
-/// A null or empty text shows as "unknown"; a null <see cref="Host"/> is an offline game.
+/// A null or empty text shows as "unknown"; a null <see cref="Profile"/> is an offline game. The report holds no server address: the
+/// text is pasted into public issues.
 /// </summary>
 public sealed class DebugInfoReport
 {
@@ -26,8 +27,6 @@ public sealed class DebugInfoReport
     // server
     /// <summary>The protocol profile of the game connection: "KMS" or "GMS2"; null offline.</summary>
     public string Profile;
-    /// <summary>The login address as the player typed it in the launcher's entry (or gave on the command line); null offline.</summary>
-    public string Host;
 
     // field
     public int MapId;
@@ -84,7 +83,8 @@ public static class DebugInfoText
 
     /// <summary>The text block, one "key: value" per line, then the log's last lines.</summary>
     /// <param name="secrets">Values (the account name) that must not appear in the log lines: a line holding one is dropped.</param>
-    public static string Build(DebugInfoReport r, IEnumerable<string> secrets = null)
+    /// <param name="servers">The addresses of the servers the game talked to (host names or addresses, with or without a port): each becomes <see cref="ServerMark"/> in the log lines.</param>
+    public static string Build(DebugInfoReport r, IEnumerable<string> secrets = null, IEnumerable<string> servers = null)
     {
         var sb = new StringBuilder(2048);
         string commit = string.IsNullOrEmpty(r.Commit) ? "unknown" : r.Commit + (r.Dirty ? " (modified)" : "");
@@ -96,7 +96,6 @@ public static class DebugInfoText
         Line(sb, "data", r.DataSet);
         Line(sb, "patch", string.IsNullOrEmpty(r.PatchVersion) ? "none" : r.PatchVersion);
         Line(sb, "protocol", string.IsNullOrEmpty(r.Profile) ? "offline" : r.Profile);
-        Line(sb, "host", string.IsNullOrEmpty(r.Host) ? "none" : MaskAddresses(r.Host));
         if (r.InField)
         {
             Line(sb, "map", string.IsNullOrEmpty(r.MapName) ? Num(r.MapId) : $"{r.MapId} {r.MapName}");
@@ -116,7 +115,7 @@ public static class DebugInfoText
             return sb.ToString();
         }
         sb.Append("log:\n");
-        foreach (var l in FilterLog(r.Log, secrets)) sb.Append(l).Append('\n');
+        foreach (var l in FilterLog(r.Log, secrets, servers: servers)) sb.Append(l).Append('\n');
         return sb.ToString();
     }
 
@@ -130,10 +129,12 @@ public static class DebugInfoText
     /// <summary>
     /// The newest <see cref="MaxLogLines"/> lines that are safe to paste, oldest first: a line that carries a credential
     /// (password, token, ticket, session key, an account name or one of <paramref name="secrets"/>, or a long hex key) is
-    /// dropped, an absolute path is cut to its last name, a public IP address becomes "<public address>", a line over <see cref="MaxLineLength"/> is cut.
+    /// dropped, an absolute path is cut to its last name, each of <paramref name="servers"/> (with the port after it) becomes
+    /// <see cref="ServerMark"/>, any other public IP address becomes "<public address>", a line over <see cref="MaxLineLength"/> is cut.
     /// </summary>
-    public static List<string> FilterLog(IEnumerable<string> lines, IEnumerable<string> secrets = null, int max = MaxLogLines)
+    public static List<string> FilterLog(IEnumerable<string> lines, IEnumerable<string> secrets = null, int max = MaxLogLines, IEnumerable<string> servers = null)
     {
+        var serverMask = ServerPattern(servers);
         var known = secrets?.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray() ?? Array.Empty<string>();
         var kept = new List<string>();
         if (lines == null) return kept;
@@ -144,6 +145,7 @@ public static class DebugInfoText
         {
             string line = all[i].TrimEnd('\r', '\n', ' ');
             if (string.IsNullOrWhiteSpace(line) || CarriesCredential(line, known)) continue;
+            if (serverMask != null) line = serverMask.Replace(line, ServerMark);
             line = Paths.Replace(line, m => "<path>/" + LastName(m.Value));
             line = MaskAddresses(line);
             line = line.Replace('\r', ' ').Replace('\n', ' ');
@@ -188,6 +190,34 @@ public static class DebugInfoText
         + @"|(?<!\w)[A-Za-z]:[\\/](?:" + Dir + ")*(?:" + Leaf + ")?"
         + @"|(?<![\w./:\\])/(?:" + Dir + ")+" + Leaf,
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>What replaces the address of a server the game talked to.</summary>
+    public const string ServerMark = "<server>";
+
+    /// <summary>
+    /// One pattern for all the server addresses: a host name or address as a whole word (case ignored), in brackets for an
+    /// IPv6 one, and the ":port" after it. An entry may carry its own port ("host:9000", "[::1]:9000"); only its host part counts.
+    /// Null when there is none.
+    /// </summary>
+    static System.Text.RegularExpressions.Regex ServerPattern(IEnumerable<string> servers)
+    {
+        var hosts = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in servers ?? Array.Empty<string>())
+        {
+            string h = raw?.Trim();
+            if (string.IsNullOrEmpty(h)) continue;
+            if (h[0] == '[') { int close = h.IndexOf(']'); if (close > 0) h = h[1..close]; }
+            else if (h.Count(c => c == ':') == 1) h = h[..h.IndexOf(':')];   // "host:port"; a bare IPv6 address has several colons
+            if (h.Length > 0) hosts.Add(h);
+        }
+        if (hosts.Count == 0) return null;
+        // longest first, so "play.example.org" wins over "play.example"
+        var alt = string.Join("|", hosts.OrderByDescending(h => h.Length).Select(h =>
+            h.Contains(':') ? @"\[" + System.Text.RegularExpressions.Regex.Escape(h) + @"\](?::\d{1,5})?|" + System.Text.RegularExpressions.Regex.Escape(h)
+                            : System.Text.RegularExpressions.Regex.Escape(h) + @"(?::\d{1,5})?"));
+        return new System.Text.RegularExpressions.Regex(@"(?<![\w.\-])(?:" + alt + @")(?![\w\-]|\.\w)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    }
 
     /// <summary>What replaces a public IP address in the report.</summary>
     public const string PublicAddress = "<public address>";

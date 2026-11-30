@@ -41,6 +41,7 @@ public partial class LiveSession
             Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(Ms2.Ui.FieldMoveError.Text(m.Error, Ms2.Ui.Hud.MessageBoxData.CommonByKey), 0, null, "");
             return;
         }
+        NoteServer(m.Address?.ToString());
         GD.Print($"live: GameToLogin to {m.Address}:{m.Port}");
         StopCombatEffects();   // the game scene state goes, and its WorldService's time scale with it; the blink ends on the own PC first
         LeaveCharacter();
@@ -60,6 +61,7 @@ public partial class LiveSession
         {
             // the packet's endpoint, as OnGameToLogin stores it (networkservice.cpp:928-937); the launch host only for 0.0.0.0
             string to = GameClient.HostOf(m.Address, host);
+            NoteServer(to);
             GD.Print($"live: return connects to {GameClient.EndpointText(to, m.Port)}");
             var (o, next) = await LoginClient.ReturnWithRetriesAsync(to, m.Port, m.Token, accountId, machine,
                 onMoveResult: () => Callable.From(() => { if (!exit.IsCancellationRequested) { Session.Characters = new(); Ms2.Ui.FieldMoveCover.Lower(); ReturnedToCharacterSelect?.Invoke(); } }).CallDeferred(),

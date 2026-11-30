@@ -1366,10 +1366,18 @@ public partial class LiveSession : Node
     /// <summary>The last ServerList and the login dialog's id and password (DAT_143ab29d8 / DAT_143ab2a28), kept for the server list's next connect.</summary>
     ServerList keptList;
     string keptUser, keptPassword;
-    string typedAddress;
 
-    /// <summary>The login address as it was given: the launcher entry's host and port, or --ip/--port; null before a login was tried.</summary>
-    public string LoginAddress => typedAddress;
+    // every server address this session used or was sent (login, the picked server's, the game servers moved to, the web host):
+    // the bug-report text shows none of them, also in the log lines that print them
+    readonly HashSet<string> serverAddresses = new(StringComparer.OrdinalIgnoreCase);
+
+    void NoteServer(string address) { if (!string.IsNullOrEmpty(address)) lock (serverAddresses) serverAddresses.Add(address); }
+
+    /// <summary>The server addresses this session has seen, for the bug report's log filter (<see cref="Ms2.Ui.DebugInfo.DebugInfoText.FilterLog"/>).</summary>
+    public IEnumerable<string> ServerAddresses()
+    {
+        lock (serverAddresses) return serverAddresses.ToArray();
+    }
 
     // every own character name this session has seen: a renamed or deleted character's old name is still in older log lines
     readonly HashSet<string> ownNames = new(StringComparer.OrdinalIgnoreCase);
@@ -1408,7 +1416,7 @@ public partial class LiveSession : Node
             if (args.HasAddress) { host = args.Host; port = args.Port; }
             else { host = launchHost; port = launchPort; }
             if (string.IsNullOrEmpty(host) || port <= 0) { GD.PushWarning("live: no login server"); return false; }
-            typedAddress = host + ":" + port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            NoteServer(host);
             string user = id, pass = password ?? "";
             string envAccount = System.Environment.GetEnvironmentVariable("MS2_LIVE_ACCOUNT");
             if (again)
@@ -1468,6 +1476,7 @@ public partial class LiveSession : Node
             if (addresses.Length == 0) { GD.PushWarning("live: the picked server has no address"); return false; }
             var (serverHost, serverPort) = addresses[System.Random.Shared.Next(addresses.Length)];
             if (configured) (serverHost, serverPort) = (host, (ushort)port);   // ConnectToConfiguredServer: the login address itself
+            NoteServer(serverHost);
             if (LiveCheck) GD.Print($"live: server list {list.Servers.Count} server(s), picked {choice.ServerId} channel {choice.Channel} of {choice.Channels.Count}, login at {GameClient.EndpointText(serverHost, serverPort)}");
             UseLogin(new TcpTransport());
             var o = await new LoginClient(login) { Ticket = ticket, MachineIdPath = machinePath, Channel = (short)choice.Channel }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
@@ -1484,6 +1493,7 @@ public partial class LiveSession : Node
             {
                 // FUN_1410268a0 / CSoapClient::FUN_14176fcf0: the download host and the upload base
                 ProfileImageService.Images.Host = ugc.Host;
+                NoteServer(ugc.Host);
                 ProfileImageService.Images.UploadBase = ugc.UploadBase;
                 GD.Print($"live: web host {ugc.Host}, uploads {(ugc.UploadBase.Length > 0 ? "on" : "off")}");
             }
@@ -1720,6 +1730,7 @@ public partial class LiveSession : Node
                 return new EnterResult(EnterEnd.Refused, go.Error, go);
             }
             leavingLogin = true;   // the login server ends this session now
+            NoteServer(GameClient.HostOf(go.Address, host));
             GD.Print($"live: game entry connects to {GameClient.EndpointText(GameClient.HostOf(go.Address, host), go.Port)}");
             try { (entry, game) = await GameClient.EnterAsync(go, accountId, machine, host, requestGlobalFactor: !Factors.Applied); }
             catch (System.Net.Sockets.SocketException e)

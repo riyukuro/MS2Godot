@@ -45,6 +45,7 @@ public partial class LiveSession
             Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(Ms2.Ui.FieldMoveError.Text(m.Error, Ms2.Ui.Hud.MessageBoxData.CommonByKey), 0, null, "");
             return;
         }
+        NoteServer(m.Address?.ToString());
         GD.Print($"live: GameToGame to {m.Address}:{m.Port} field {m.FieldId} kind {m.Kind}");
         // FUN_141bbc580: SetMyPC(0), the field's objects go; no input reaches the old field from now
         Ms2.Ui.FieldMoveCover.Raise();
@@ -86,6 +87,7 @@ public partial class LiveSession
     {
         string targetHost = GameClient.HostOf(m.Address, host);
         ushort targetPort = m.Port;
+        NoteServer(targetHost);
         bool restored = false;
         for (int attempt = 0; ; attempt++)
         {
@@ -131,6 +133,7 @@ public partial class LiveSession
                 // CSceneStateMove::OnUpdate (scenestatemove.cpp:95-110): kind 0x11 restores the saved server address once before giving up
                 if (savedAddress.TryRestore(m.Kind, ref restored, out targetHost, out targetPort))
                 {
+                    NoteServer(targetHost);
                     GD.Print($"live: GameToGame restores saved server address {GameClient.EndpointText(targetHost, targetPort)}");
                     attempt = -1;
                     continue;

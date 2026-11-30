@@ -146,7 +146,7 @@ Deeper subjects are on the [wiki](https://github.com/riyukuro/MS2Godot/wiki): [L
 
 ## Reporting bugs
 
-In the game press F12 (or type `/debuginfo` in the chat): the build, your data set, the server address you typed in the launcher, the map and your position, and the last log lines are copied to the clipboard, with passwords and tokens left out.
+In the game press F12 (or type `/debuginfo` in the chat): the build, your data set, the map and your position, and the last log lines are copied to the clipboard, with passwords, tokens and the server address left out.
 Paste the text into the issue next to your screenshot and a sentence on what went wrong.
 
 ## Licence

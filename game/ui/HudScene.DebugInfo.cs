@@ -31,7 +31,7 @@ public partial class HudScene
     internal void CopyDebugInfo()
     {
         string text;
-        try { text = DebugInfoText.Build(GatherDebugInfo(out var secrets), secrets); }
+        try { text = DebugInfoText.Build(GatherDebugInfo(out var secrets, out var servers), secrets, servers); }
         catch (System.Exception ex)
         {
             GD.PushWarning("debug info: " + ex.Message);
@@ -43,7 +43,7 @@ public partial class HudScene
         SystemText?.ShowMessage("Debug info copied to the clipboard. Paste it into the bug report.", SystemTextController.Info, 0);
     }
 
-    DebugInfoReport GatherDebugInfo(out System.Collections.Generic.IEnumerable<string> secrets)
+    DebugInfoReport GatherDebugInfo(out System.Collections.Generic.IEnumerable<string> secrets, out System.Collections.Generic.IEnumerable<string> servers)
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
         var (commit, dirty) = DebugInfoText.SplitBuildVersion(
@@ -62,7 +62,6 @@ public partial class HudScene
             DataSet = DebugInfoText.DataSetName(locale, patch != null),
             PatchVersion = patch,
             Profile = live == null ? null : live.GameProfile.IsGms2 ? "GMS2" : "KMS",
-            Host = live?.LoginAddress,
             Fps = (float)Engine.GetFramesPerSecond(),
             Log = DebugLogTail.Lines(),
             VerboseLog = Ms2Godot.Net.LiveSession.LogPackets || Ms2Godot.Net.LiveSession.LiveCheck,
@@ -81,6 +80,7 @@ public partial class HudScene
             r.CameraDistance = f.CameraDistance;
         }
         secrets = live?.LogSecrets() ?? System.Array.Empty<string>();
+        servers = live?.ServerAddresses() ?? System.Array.Empty<string>();
         return r;
     }
 
