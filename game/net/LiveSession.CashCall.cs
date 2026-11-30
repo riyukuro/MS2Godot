@@ -176,9 +176,13 @@ public partial class LiveSession
 
         public void CancelCasting() => s.CastingBar?.Cancel();
 
+        /// <summary>The state's sequence with its kf's own cycle (Player.PlayStateAnimation): every call kind's loops, held
+        /// until PlayIdle (statecashcalldata.cpp:167, :312).</summary>
         public void PlayAnimation(string name)
         {
-            if (Own) s.player.StartInteractAnim(name, false);
+            if (!Own) return;
+            var played = s.player.PlayStateAnimation(name);
+            if (LiveCheck) GD.Print($"live: cash call animation {name} -> {played?.Key ?? "none"}{(played is { Holds: true } ? " (held to the idle)" : "")}, prefix '{s.player.WeaponPrefix}'");
         }
 
         public void PlayIdle()

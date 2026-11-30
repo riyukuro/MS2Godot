@@ -56,6 +56,30 @@ public class TaxiCallPoseTests
         Assert.That(SequenceResolve.Holds(2), Is.False, "a clamped one ends by itself");
     }
 
+    /// <summary>
+    /// The air taxi and the other cash calls play GetEffectName's sequence the same way (StateCashCall::vfunc_4,
+    /// statecashcalldata.cpp:167: PlayAnimation(name, 1.0f, false, false)), held until PlayAnimationById(0) at the end (:312).
+    /// Every kind on both bodies of both data sets: the bare sequence, and whether its kf holds.
+    /// </summary>
+    [TestCase("MS2_DATA")]
+    [TestCase("MS2_GMS2_DATA")]
+    public void TheCashCallSequencesOnBothBodies(string variable)
+    {
+        var nx = CoupleEmotionTableTests.NifXmlPath();
+        if (nx == null) Assert.Ignore("no nif.xml");
+        var spec = new NifSpec(nx);
+        using var packs = new PackSet(RcGap.Data(variable));
+        foreach (var body in new[] { "male", "female" })
+            foreach (int kind in new[] { 1, 2, 3, 4, 5, 6 })
+            {
+                var name = CashCallState.AnimationName(kind);
+                var seq = SequenceResolve.Resolve(name, "", n => BodySequences.Exists(packs, body, n));
+                Assert.That(seq, Is.EqualTo(name), $"{body} kind {kind}: {name} is in the body");
+                var kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(BodySequences.Archive, BodySequences.Entry(body, name))));
+                TestContext.Progress.WriteLine($"{variable} {body} kind {kind}: {name} cycle {kf.Cycle}, held {SequenceResolve.Holds(kf.Cycle)}");
+            }
+    }
+
     [Test]
     public void TheCallFacesTheLastStationTurnedHalfWayRound()
     {
