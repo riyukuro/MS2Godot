@@ -401,7 +401,8 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     /// SkillSlot::vfunc_8 @0x14175e9e0 (skillslot.cpp:793): the slot object a bound quick slot holds, for the current page's
     /// entry (CKeyTable::GetQuickSlotEntry, keytable.cpp:1574; all zero = an empty slot). The state comes from
     /// <see cref="Skills.SkillSlotState"/>; the cooldown and recharge parts read the live session's cooldown table (<see cref="Skills.SkillCooltimes"/>),
-    /// 0 offline.
+    /// 0 offline. A bound slot then gets its element refresh (<see cref="ElementRefresh"/>, :869), so a slot rebuilt while a
+    /// changeSkill replacement is active shows the replacement's element effect at once.
     /// </summary>
     public override object GetBinding(string name)
     {
@@ -453,7 +454,11 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         d.Add(("cooldownMinStr", Model.Tables.Common("s_word_min") ?? ""));
         d.Add(("cooldownHourStr", Model.Tables.Common("s_word_hour") ?? ""));
         d.Add(("cooldownDayStr", Model.Tables.Common("s_word_day") ?? ""));
-        return Host.Obj(d.ToArray());
+        var data = Host.Obj(d.ToArray());
+        // :869: FUN_14175f510 after the slot data is built and before PushBinding hands it to the slot's setter; it returns early
+        // until vfunc_9 bound the slot root (:966), here the slot's AS object (OnBindData runs before the first push)
+        if (slotObjects[i] is { } o) ElementRefresh(i, o, s);
+        return data;
     }
 
     /// <summary>
