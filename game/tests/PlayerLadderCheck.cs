@@ -64,7 +64,8 @@ namespace Ms2Godot.Tests;
 ///   leaves the pc where it was, turned as it was, in the state it was;
 /// - on a two cube column on a floor: TakeDown moves down until ClimbDownTake ends, then Hang (state.cpp:1176-1177); the down
 ///   key climbs down until the ground is within 5 (DownLand, state.cpp:1350), whose end stands the pc on the floor
-///   (state.cpp:1180-1181).
+///   (state.cpp:1180-1181); with no key the hang timer started at the entry (state.cpp:1037) has run out, so the first
+///   Hang frame tests the wall 90 up, above the column's top, and the climb ends there (state.cpp:1480-1482).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerLadderCheck : Node3D
@@ -130,7 +131,7 @@ public partial class PlayerLadderCheck : Node3D
     public override void _Process(double delta)
     {
         if (++frames != 5) return;
-        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbCastWall(); ClimbEdge(); ClimbCastDown(); }
+        try { Run(); Rope(); Tops(); Casts(); ClimbWall(); ClimbCastWall(); ClimbEdge(); ClimbCastDown(); ClimbCastDownHang(); }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
         GD.Print($"player ladder: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
@@ -471,6 +472,30 @@ public partial class PlayerLadderCheck : Node3D
         Expect(seen.Contains("DownLand") && pc.State == Player.MoveState.Idle && pc.GlobalPosition.Y < 5f,
             $"climb cast down: {string.Join(" > ", seen)}, then {pc.State} at y {pc.GlobalPosition.Y:0.#}, want DownLand then Idle on the floor");
         GD.Print($"player ladder: climb cast down: {string.Join(" > ", seen)} > {pc.State}, snap at y {y0:0.#}, hang at y {yHang:0.#}, end at y {pc.GlobalPosition.Y:0.#}");
+    }
+
+    /// <summary>The same cast with no key after TakeDown: the hang timer started at the state's entry (state.cpp:1037) has
+    /// run out by then, so the first Hang frame tests the wall (:1480-1482); 90 over the hang feet is above the column's top,
+    /// the ray misses and the climb ends in Idle on that frame.</summary>
+    void ClimbCastDownHang()
+    {
+        pc.Input2 = Vector2.Zero;
+        var feet = EdgeDownAt + new Vector3(30, -55, 2 * MoveConfig.CubeSize);
+        var target = new Vector3(feet.X, EdgeDownAt.Y - 75 - 28, feet.Z - 91 + 105);
+        EdgeCast("climb cast down, no key", feet, 90, target, new Vector3(0, 1, 0));
+        if (pc.State != Player.MoveState.Climb) return;
+        int i = 0;
+        for (; i < 300 && pc.State == Player.MoveState.Climb && Csub == "TakeDown"; i++) Steps(1);
+        if (!(pc.State == Player.MoveState.Climb && Csub == "Hang"))
+        {
+            Expect(false, $"climb cast down, no key: after TakeDown ({i} frames) {pc.State}, want Climb Hang");
+            return;
+        }
+        int hang = 0;
+        for (; hang < 30 && pc.State == Player.MoveState.Climb; hang++) Steps(1);
+        Expect(hang == 1 && pc.State != Player.MoveState.Climb,
+            $"climb cast down, no key: the climb ended after {hang} Hang frames in {pc.State}, want 1 (the first Hang frame's wall test)");
+        Steps(120);
     }
 
     void Run()

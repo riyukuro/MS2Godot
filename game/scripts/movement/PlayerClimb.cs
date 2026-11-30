@@ -247,6 +247,9 @@ public partial class Player
     void ClimbMoveByPhase(float dt)
     {
         float v = MoveConfig.ClimbVelocityV * 100f, h = MoveConfig.ClimbVelocityH * 100f;
+        // m_timerHang is started at the state's entry (state.cpp:1037) and runs through every phase: a Hang reached after a
+        // TakeUp or TakeDown longer than 100 ms checks the wall on its first frame (:1480)
+        climbHangT += dt;
         switch (csub)
         {
             case ClimbSub.Up: ClimbUp(v, dt); break;
@@ -260,7 +263,6 @@ public partial class Player
             case ClimbSub.OverTop: ClimbMove((Vector3.Up * MoveConfig.ClimbOverUp + Forward * MoveConfig.ClimbOverFwd) * dt); break;
             case ClimbSub.TakeDown: ClimbMove(Vector3.Down * MoveConfig.ClimbOverUp * dt); break;
             case ClimbSub.Hang:
-                climbHangT += dt;
                 if (climbHangT >= MoveConfig.ClimbHangCheck)
                 {
                     climbHangT = 0;
