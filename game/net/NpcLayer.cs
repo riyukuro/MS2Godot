@@ -1174,6 +1174,10 @@ public sealed class NpcLayer
         return true;
     }
 
+    /// <summary>Whether the npc's head HP bar is active (CNpc::vfunc_66 makes it so on the battle emotion); null without an npc or
+    /// a head bar of that id.</summary>
+    public bool? HeadBarActive(int id) => inst.TryGetValue(id, out var i) && i.Bar != null ? i.Bar.Active : null;
+
     /// <summary>The owner effect an npc keeps (the name, the pc it sits on, the kept id); null when there is no npc of the id.</summary>
     public (string Effect, int Actor, int Kept)? OwnerEffectOf(int id) =>
         inst.TryGetValue(id, out var i) ? (i.OwnerEffect, i.OwnerActor, i.OwnerEffectId) : null;
