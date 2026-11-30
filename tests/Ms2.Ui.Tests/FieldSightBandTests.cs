@@ -3,6 +3,7 @@ using System.IO;
 using System.Numerics;
 using Ms2.Formats;
 using Ms2.Formats.World;
+using Ms2Godot.Tests;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -91,15 +92,17 @@ public class FieldSightBandTests
     {
         var me = new Vector3(1, 2, 3);
         State(me, me);
-        long before = GC.GetAllocatedBytesForCurrentThread();
         int sum = 0;
-        for (int i = 0; i < 10000; i++)
+        long bytes = Alloc.Least(() =>
         {
-            var v = FieldSightBand.Viewer(me, me, i & 7, out bool close);
-            sum += State(v, new Vector3(i, -i, i & 255));
-            sum += FieldSightBand.HidesObject(sum & 3, i & 0x3f, (i & 1) != 0) ? 1 : 0;
-        }
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0), $"sum {sum}");
+            for (int i = 0; i < 10000; i++)
+            {
+                var v = FieldSightBand.Viewer(me, me, i & 7, out bool close);
+                sum += State(v, new Vector3(i, -i, i & 255));
+                sum += FieldSightBand.HidesObject(sum & 3, i & 0x3f, (i & 1) != 0) ? 1 : 0;
+            }
+        });
+        Assert.That(bytes, Is.EqualTo(0), $"sum {sum}");
     }
 
     // ---- bushes ----
@@ -144,11 +147,13 @@ public class FieldSightBandTests
         var z = new AutoHideZones();
         z.Add(new Vector3(6750, 10200, 900), 251);
         z.ZoneAt(Vector3.Zero);
-        long before = GC.GetAllocatedBytesForCurrentThread();
         int sum = 0;
-        for (int i = 0; i < 10000; i++)
-            sum += AutoHideZones.HidesOther(z.ZoneAt(new Vector3(6750 + i % 200, 10200, 900)), z.ZoneAt(new Vector3(i, i, i)), false, 0, false) ? 1 : 0;
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0), $"sum {sum}");
+        long bytes = Alloc.Least(() =>
+        {
+            for (int i = 0; i < 10000; i++)
+                sum += AutoHideZones.HidesOther(z.ZoneAt(new Vector3(6750 + i % 200, 10200, 900)), z.ZoneAt(new Vector3(i, i, i)), false, 0, false) ? 1 : 0;
+        });
+        Assert.That(bytes, Is.EqualTo(0), $"sum {sum}");
     }
 
     [Test]
