@@ -95,6 +95,8 @@ public class LiveInteractObjectsTests
         public void OnObjectStateChanged(LiveInteractObject obj) => StateChanges.Add((obj.Name, obj.State));
         public readonly List<(string name, string effect)> StateEffects = new();
         public void OnStateEffectChanged(LiveInteractObject obj, string effect) => StateEffects.Add((obj.Name, effect));
+        public readonly List<(string name, bool on)> Highlights = new();
+        public void OnHighlightChanged(LiveInteractObject obj, bool on) => Highlights.Add((obj.Name, on));
         public readonly List<(string name, string effect)> RemoveEffects = new();
         public void OnObjectRemoveEffect(LiveInteractObject obj, string effect) => RemoveEffects.Add((obj.Name, effect));
         public readonly List<string> Removed = new();
@@ -529,6 +531,45 @@ public class LiveInteractObjectsTests
         Assert.That(live.Poll(new Vec3(990, 0, 0)), Is.False);
         Assert.That(live.PollBillBoard(new Vec3(990, 0, 0)), Is.True);
         Assert.That(live.Current, Is.SameAs(live.ByName("board")));
+    }
+
+    // InteractAction::vfunc_1 (actionkeyobject.cpp:1456-1478) and GatheringAction (:2485) call CInteractObject::SetVisible
+    // (interactobject.cpp:485-494) on every poll: the pick in range gets the entity's highlight, the one it replaced and one
+    // out of range lose it (SetEntityHighlight, util.cpp:1426-1435); the drawn side hears each change once
+    [Test]
+    public void TheActionKeysPickGainsAndLosesItsHighlightOnceAChange()
+    {
+        var host = new Host();
+        var tbl = MakeTable(
+            new InteractObjectRow { Id = 1, Type = 1, InteractionDistance = 200 },
+            new InteractObjectRow { Id = 2, Type = 6, InteractionDistance = 300 });
+        var live = new LiveInteractObjects(host, tbl);
+        live.Attach(new[]
+        {
+            XblockEntity("near", 1, new Vec3(10, 0, 0)),
+            XblockEntity("next", 1, new Vec3(400, 0, 0)),
+            XblockEntity("ore", 2, new Vec3(1000, 0, 0)),
+        });
+        live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeAllState, State = 1 });
+
+        Assert.That(live.Poll(new Vec3(0, 0, 0)), Is.True);
+        Assert.That(live.Poll(new Vec3(0, 0, 0)), Is.True);
+        Assert.That(host.Highlights, Is.EqualTo(new[] { ("near", true) }), "the pick in range, once");
+        Assert.That(live.ByName("near").Highlighted, Is.True);
+
+        host.Highlights.Clear();
+        Assert.That(live.Poll(new Vec3(390, 0, 0)), Is.True);
+        Assert.That(host.Highlights, Is.EqualTo(new[] { ("near", false), ("next", true) }), "the replaced pick loses it first");
+
+        host.Highlights.Clear();
+        Assert.That(live.Poll(new Vec3(5000, 0, 0)), Is.False);
+        Assert.That(host.Highlights, Is.EqualTo(new[] { ("next", false) }), "nothing in range");
+
+        host.Highlights.Clear();
+        Assert.That(live.Poll(new Vec3(1000, 0, 0)), Is.True);
+        Assert.That(live.Poll(new Vec3(5000, 0, 0)), Is.False);
+        Assert.That(host.Highlights, Is.EqualTo(new[] { ("ore", true), ("ore", false) }), "a gathering object in and out of range");
+        Assert.That(live.All.Count(o => o.Highlighted), Is.Zero);
     }
 
     // FUN_1417d25e0 (stateinteractdata.cpp:518-541): a row without reactAni plays nothing; "Object_React_A" is for no row

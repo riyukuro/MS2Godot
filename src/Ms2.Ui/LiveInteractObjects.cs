@@ -87,6 +87,9 @@ public interface IInteractHost
     /// <summary>ShowStateEffect / ClearStateEffect from <see cref="LiveInteractObjects.RefreshStateEffects"/>: the object's
     /// state effect is replaced by <paramref name="effect"/> (empty: removed). Only the effect; the asset and the box stay.</summary>
     void OnStateEffectChanged(LiveInteractObject obj, string effect) { }
+    /// <summary>CInteractObject::SetVisible (@0x1413fdca0, interactobject.cpp:485-494): the action key's pick gained or lost
+    /// its highlight, SetEntityHighlight(entity id, on, colour 1, false) (util.cpp:1426-1435). Called only on a change.</summary>
+    void OnHighlightChanged(LiveInteractObject obj, bool on) { }
     /// <summary>SSG_INTERACT_REMOVE's effect (scenestategame.cpp:6415-6426): CEffectService::InsertEffect, one-shot, at the
     /// object's position with no rotation, object kind 0, before the object is removed.</summary>
     void OnObjectRemoveEffect(LiveInteractObject obj, string effect) { }
@@ -1096,7 +1099,7 @@ public sealed class LiveInteractObjects : ICastingEventListener
             if (g.Kind != InteractObjectMessage.KindGathering) continue;
             float dist = Distance(playerPos, g.Position);
             bool inRange = dist < limit && !restricted && g.Row != null && IsReactable(g);
-            g.Highlighted = inRange;
+            SetVisible(g, inRange);
             if (!inRange) continue;
             gatherInRange.Add(g);
             if (dist < best) { best = dist; gatherPick = g; }
@@ -1118,15 +1121,26 @@ public sealed class LiveInteractObjects : ICastingEventListener
             obj = FindNearest(playerPos, skipDisabled: true);
             if (obj != null && !(CheckHomePrivilege(obj) && CheckArenaTeam(obj) && CheckQuestMask(obj))) obj = null;
         }
-        if (pick != null && pick != obj) pick.Highlighted = false;
+        if (pick != null && pick != obj) SetVisible(pick, false);
         if (obj == null) return false;
         bool accepts = billBoard
             ? obj.Kind == InteractObjectMessage.KindBillBoard
             : obj.Kind != InteractObjectMessage.KindGathering && obj.Kind != InteractObjectMessage.KindBillBoard;
         if (!accepts) return false;
-        obj.Highlighted = true;
+        SetVisible(obj, true);
         pick = obj;
         return true;
+    }
+
+    /// <summary>CInteractObject::SetVisible (@0x1413fdca0, interactobject.cpp:485-494): m_nVisible, and the entity's highlight
+    /// on or off (<see cref="IInteractHost.OnHighlightChanged"/>). The client sets the entity's outline colour again on every
+    /// poll; it is the same each time, so the host hears only a change. The client leaves an object without an entity alone
+    /// (:487-488); here the drawn side finds nothing to outline for it.</summary>
+    void SetVisible(LiveInteractObject o, bool on)
+    {
+        if (o.Highlighted == on) return;
+        o.Highlighted = on;
+        host.OnHighlightChanged(o, on);
     }
 
     // ---- Use & StateInteraction (0x19) -------------------------------------------------------------------------------

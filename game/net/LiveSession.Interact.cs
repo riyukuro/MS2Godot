@@ -30,6 +30,8 @@ public partial class LiveSession
     public Action<LiveInteractObject, string, bool> InteractEffect;
     /// <summary>The field's interact draws (World.FieldInteractDraws.StateEffect): a state effect a quest change shows or clears.</summary>
     public Action<LiveInteractObject, string> InteractStateEffect;
+    /// <summary>The action key's pick gained or lost its outline (CInteractObject::SetVisible, <see cref="IInteractHost.OnHighlightChanged"/>).</summary>
+    public Action<LiveInteractObject, bool> InteractHighlight;
     /// <summary>The HUD's dialogs by swf name (a UI interact object's message, CInteractUIObject::vfunc_2): open the one the
     /// name finds with the value, its ui class id or 0; whether one is closed; close one. Unset: nothing opens.</summary>
     public Func<string, string, int> InteractUiDialog;
@@ -1101,6 +1103,7 @@ public partial class LiveSession
         public void OnObjectRemoveEffect(LiveInteractObject obj, string effect) => s.InteractEffect?.Invoke(obj, effect, false);
 
         public void OnStateEffectChanged(LiveInteractObject obj, string effect) => s.InteractStateEffect?.Invoke(obj, effect);
+        public void OnHighlightChanged(LiveInteractObject obj, bool on) => s.InteractHighlight?.Invoke(obj, on);
 
         public int OnOpenUiDialog(string swf, string value)
         {
