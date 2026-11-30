@@ -150,6 +150,26 @@ public sealed class PartyNotices
         }
     }
 
+    /// <summary>DungeonRecord's expire date (DungeonRecordCli::GetExpire) of a room id, null for a room the room table lacks.</summary>
+    public Func<uint, long?> RoomExpire = _ => null;
+
+    /// <summary>
+    /// DungeonRecordManagerCli::OnError (@0x140b21310, dungeonrecordcli.cpp:323) codes 1-0x1E: the plain boxes by key, the formatted
+    /// boxes of 0x11/0x12 and 4, and the notice of 0x13. 6 (the purchase prompt) is not applied.
+    /// </summary>
+    public void OnRoomDungeonError(int code, int arg)
+    {
+        var n = DungeonRoomErrorNotice.Of(code, arg, k => Tables?.Common(k) ?? "", RoomExpire);
+        switch (n.Kind)
+        {
+            case RoomErrorKind.Box: ShowBox(MessageBoxQueue.Create(0, n.Text, null, "")); break;
+            case RoomErrorKind.CallbackBox:
+            case RoomErrorKind.DateBox: ShowBox(MessageBoxQueue.CreateWithCallback(n.Text, 0, null)); break;
+            case RoomErrorKind.Notice:
+            case RoomErrorKind.SystemNotice: Notice(n.Text); break;
+        }
+    }
+
     /// <summary>FUN_140d73ff0(key): a plain box of the common string by key.</summary>
     void Box(string key) => ShowBox(MessageBoxQueue.Create(0, Key(key), null, ""));
 

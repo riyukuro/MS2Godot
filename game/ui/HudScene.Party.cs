@@ -140,6 +140,12 @@ public partial class HudScene
         };
         Action<Ms2.Net.Packets.DungeonMatchError> matchError = notices.OnDungeonMatchError;
         if (live != null) live.DungeonMatchErrorReceived += matchError;    // OnDungeonMatchError (uidungeonhelper.cpp:333)
+        if (live != null)
+        {
+            // DungeonRecordManagerCli::OnError code 4: the record of the room the table names (GetRecord makes a zeroed one).
+            notices.RoomExpire = id => tables.DungeonRooms.GetRoom(id) is { } r ? live.DungeonRecords.GetRecord(r.Id).UnionCooldown : null;
+            live.RoomDungeonErrorReceived += notices.OnRoomDungeonError;
+        }
         if (live != null) live.ShadowExpeditionReceived += OnShadowExpedition;                // FieldGameScoreBoardCli::FUN_140f9c300 (uishadowexpeditionbossbar.cpp)
         if (live != null) live.DungeonWaitingReceived += OnDungeonWaiting;                  // UIDungeonLobby::OnRoomPacket (uidungeonlobby.cpp:68)
         if (live != null) live.DungeonRewardReceived += OnDungeonReward;                    // UIDungeonRewardDialog::OnPacket (uidungeonrewarddialog.cpp:386)
@@ -195,7 +201,7 @@ public partial class HudScene
             book.Opened -= opened; book.Closed -= closed; book.MemberAdded -= added; book.MemberRemoved -= removed;
             book.MemberUpdated -= updated; book.MembersRefreshed -= refreshed; book.ChiefChanged -= chief; book.Applied -= applied;
             book.VoteStarted -= voteStarted; book.VoteEnded -= voteEnded; book.Noted -= noted;
-            if (live != null) { live.PartyWindowOpen = () => false; live.DungeonMatchErrorReceived -= matchError; live.DungeonWaitingReceived -= OnDungeonWaiting; live.ShadowExpeditionReceived -= OnShadowExpedition; live.DungeonRewardReceived -= OnDungeonReward; live.DungeonRewardOpenRequested -= OnDungeonRewardOpenRequested; live.DungeonClosingPhotoReceived -= OnDungeonClosingPhoto; }
+            if (live != null) { live.PartyWindowOpen = () => false; live.DungeonMatchErrorReceived -= matchError; live.RoomDungeonErrorReceived -= notices.OnRoomDungeonError; live.DungeonWaitingReceived -= OnDungeonWaiting; live.ShadowExpeditionReceived -= OnShadowExpedition; live.DungeonRewardReceived -= OnDungeonReward; live.DungeonRewardOpenRequested -= OnDungeonRewardOpenRequested; live.DungeonClosingPhotoReceived -= OnDungeonClosingPhoto; }
             ChatLog.PartyLinks = null;
         };
         if (book.IsInParty) OpenParty();

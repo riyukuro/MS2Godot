@@ -6,10 +6,10 @@ namespace Ms2Godot.Net;
 /// <summary>
 /// The dungeon room records (0x1A, CSceneStateGame::OnRoomDungeon @0x141737360 -> DungeonRecordManagerCli::OnPacket @0x140b20be0,
 /// dungeonrecordcli.cpp:203). The record and rank reward tables and the boost state are kept as the client keeps them; the reward
-/// notices of kinds 1 to 3 and the three "united reward" errors (0x1F to 0x21) are shown as system notices.
-/// <para>STILL-OPEN: the closing photo dialog and the other errors are read and not applied
-/// (the errors go through the party manager's keyed notice, FUN_140d73ff0, whose body is not recovered); notice kind 4 formats a
-/// string table entry (FUN_141811980) not ported; the game menu's refresh after an added record has no caller.</para>
+/// notices of kinds 1 to 3 and the three "united reward" errors (0x1F to 0x21) are shown as system notices; the errors 1 to 0x1E
+/// go to <see cref="RoomDungeonErrorReceived"/>.
+/// <para>STILL-OPEN: error 6 (ShowLackExtraTicket, a purchase prompt with the cash shop) is read and not applied; notice kind 4
+/// formats a string table entry (FUN_141811980) not ported; the game menu's refresh after an added record has no caller.</para>
 /// </summary>
 public partial class LiveSession
 {
@@ -51,6 +51,9 @@ public partial class LiveSession
     /// <summary>The dungeon room window's OnRoomPacket (@0x1412b8d60) hears the 0x1A packet after the record manager applied it:
     /// (command, notice kind). The command is the client's number of the kind (AddRecord 6, RewardNotice 7, AddReward 20).</summary>
     public event Action<int, int> DungeonRoomPacket;
+
+    /// <summary>DungeonRecordManagerCli::OnError's codes 1-0x1E and their argument: the HUD shows the notice (<see cref="DungeonRoomErrorNotice"/>).</summary>
+    public event Action<int, int> RoomDungeonErrorReceived;
 
     /// <summary>OnDungeonMatchError (@0x140e146f0): the match error of the server's DungeonMatch packet.</summary>
     public event Action<Ms2.Net.Packets.DungeonMatchError> DungeonMatchErrorReceived;
@@ -104,6 +107,8 @@ public partial class LiveSession
             }
             case RoomDungeonKind.Error:
             {
+                // DungeonRecordManagerCli::OnError (dungeonrecordcli.cpp:323): 0x1F-0x21 are system notices, codes 1-0x1E boxes and
+                // notices the HUD shows (DungeonRoomErrorNotice); a code the switch does not list asserts there.
                 string key = m.Error switch
                 {
                     0x1F => "s_room_dungeon_error_used_reset_united_reward",
@@ -112,6 +117,7 @@ public partial class LiveSession
                     _ => null,
                 };
                 if (key != null) SystemNoticeSink?.Invoke(MessageBoxData.CommonByKey(key) ?? "");
+                else if (DungeonRoomErrorNotice.KindOf(m.Error) is not (RoomErrorKind.None or RoomErrorKind.Purchase)) RoomDungeonErrorReceived?.Invoke(m.Error, m.ErrorArg);
                 else ReadNotApplied("RoomDungeonError", m.Error);
                 break;
             }
