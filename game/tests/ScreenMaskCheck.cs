@@ -80,5 +80,55 @@ public partial class ScreenMaskCheck : Node
 
         // a remove of an id that was never added does nothing
         service.OneTime.Apply(7, false, "", service);
+
+        OneSlot(service);
+    }
+
+    /// <summary>The masks still on (not freed and not queued for it).</summary>
+    static List<ScreenMaskEffectNode> Live(Node service)
+    {
+        var list = new List<ScreenMaskEffectNode>();
+        foreach (var c in service.GetChildren())
+            if (c is ScreenMaskEffectNode m && IsInstanceValid(m) && !m.IsQueuedForDeletion()) list.Add(m);
+        return list;
+    }
+
+    /// <summary>
+    /// One mask at a time: ApplyEffect::AddEffect (applyeffect.cpp:237) keys its map by the post type, 0x12 for every mask, so
+    /// a trigger that leaves a looping mask on (id 3) and adds another (id 4) loses the first at once, and the screen is clear
+    /// once id 4 is removed and has faded out. The later remove of id 3 finds another effect in the slot and does nothing
+    /// (FUN_1409a3f80's type test, :297).
+    /// </summary>
+    void OneSlot(RegionSkills service)
+    {
+        const string Slow = "BG/Common/ScreenMask/Eff_CameraMasking_SlowFade.xml";   // fade start 3 s (log), fade end 3 s
+        if (!service.Has(Slow)) { fails.Add("no effect " + Slow); return; }
+        double t = 0;
+        void Step(double to) { while (t < to - 1e-9) { t += Frame; foreach (var m in Live(service)) m._Process(Frame); } }
+
+        service.OneTime.Apply(3, true, Fade, service);
+        var live = Live(service);
+        if (live.Count != 1) { fails.Add($"one add, {live.Count} masks on"); return; }
+        var first = live[0];
+        Step(1.0);
+        if (Rect(first).SelfModulate.A < 0.99f) fails.Add($"the first mask is not black at 1 s: {Rect(first).SelfModulate.A}");
+
+        service.OneTime.Apply(4, true, Slow, service);
+        live = Live(service);
+        if (live.Contains(first)) fails.Add("the first mask stays on beside the second: the client keeps one mask");
+        if (live.Count != 1) { fails.Add($"after the second add {live.Count} masks are on, not 1"); return; }
+        var second = live[0];
+        double added = t;
+        Step(added + 0.5);
+        float fadeIn = MathF.Log(10f * (0.5f / 3f) + 1f) / 2.397895f;   // FUN_141b6fe40 interpolator 2 at a sixth of the fade start
+        if (MathF.Abs(Rect(second).SelfModulate.A - fadeIn) > 0.02f) fails.Add($"0.5 s into the second mask alpha {Rect(second).SelfModulate.A}, not {fadeIn}");
+
+        Step(added + 4.5);   // past the fade start, held
+        service.OneTime.Apply(4, false, "", service);
+        Step(added + 7.7);   // the 3 s fade end and a little more
+        foreach (var m in Live(service))
+            if (Rect(m).Visible) fails.Add($"a mask still shows (alpha {Rect(m).SelfModulate.A}) after the last one on was removed");
+        service.OneTime.Apply(3, false, "", service);
+        if (Live(service).Count != 0) fails.Add($"{Live(service).Count} masks left after both removes");
     }
 }

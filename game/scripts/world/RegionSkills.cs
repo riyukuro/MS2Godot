@@ -41,6 +41,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
     // the sounds of each kept effect: stopped with it (CSoundEventEffect::vfunc_5), left to play on when it is released
     readonly Dictionary<int, List<(int Voice, bool DoNotStop)>> keptSounds = new();
     readonly HashSet<int> looping = new();   // kept effects with a part whose param loops (CEffect m_b2c, the "loop" attribute)
+    ScreenMaskEffectNode screenMask;         // the screen mask now in ApplyEffect's one slot for the post type 0x12
     // each kept effect's attach type 1 nif parts hung on its actor: the parts CNifEffect::vfunc_11 moves to the world on a
     // skill state's release (ReleaseFromState)
     readonly Dictionary<int, List<EffectInstance>> onNode = new();
@@ -535,6 +536,11 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
                 // the post effect's full-screen mask (CPostEffect::vfunc_3 type 0x12); a loop holds it until the effect is stopped
                 if (part.ScreenMask == null) continue;
                 var mask = new ScreenMaskEffectNode(part.ScreenMask, packs);
+                // one mask at a time: ApplyEffect::AddEffect (applyeffect.cpp:237) keys its map by the post type (0x12 for
+                // every mask), so a new mask drops the one before at once, held or fading, with no fade out; that one's
+                // later remove finds another effect in the slot and does nothing (FUN_1409a3f80's type test, :297)
+                if (IsInstanceValid(screenMask)) screenMask.QueueFree();
+                screenMask = mask;
                 AddChild(mask);
                 if (keep) nodes.Add(mask);
                 if (keep && part.Loop) looping.Add(handle);
