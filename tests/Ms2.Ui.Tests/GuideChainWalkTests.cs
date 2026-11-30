@@ -100,22 +100,12 @@ public class GuideChainWalkTests
         }
     }
 
-    // the job groups of the five weapon events' close conditions: the one-hand pick (210), knight (220), priest (230),
-    // thief (240), and a group none of 220-240 names
-    [TestCase(10)]
-    [TestCase(40)]
-    [TestCase(70)]
-    [TestCase(30)]
-    [TestCase(50)]
-    [GameData]
-    public void FreshRecordWalksToTheServerTriggerEvent(int job)
+    /// <summary>Walks the tutorial field's chain from the manager's current record: each update the open events' close
+    /// conditions are met as the player would meet them. The events in their first-open order, and the update steps at
+    /// which the tutorial item request and the server trigger event 251 were first sent (-1 never).</summary>
+    static (List<int> Opened, int ItemAt, int TriggerAt) Walk(TutorialWorld w, GuideManager g)
     {
-        var w = new TutorialWorld(job);
-        var g = new GuideManager(w);
-        g.Load(GuideTable.Load(Packs()));
-        g.ReceiveStates(new GuideRecordIn(Array.Empty<(int, int)>(), 0));
         g.QueueOccurrence(GuideOccurrence.FieldId, 52000065);
-
         var opened = new List<int>();
         int tutorialItemAt = -1, triggerAt = -1;
         for (int step = 0; step < 4000 && triggerAt < 0; step++)
@@ -134,9 +124,78 @@ public class GuideChainWalkTests
                 if (w.Sent[i] is GuideServerTriggerEvent { EventId: 251 }) triggerAt = step;
             }
         }
+        return (opened, tutorialItemAt, triggerAt);
+    }
+
+    // the job groups of the five weapon events' close conditions: the one-hand pick (210), knight (220), priest (230),
+    // thief (240), and a group none of 220-240 names
+    [TestCase(10)]
+    [TestCase(40)]
+    [TestCase(70)]
+    [TestCase(30)]
+    [TestCase(50)]
+    [GameData]
+    public void FreshRecordWalksToTheServerTriggerEvent(int job)
+    {
+        var w = new TutorialWorld(job);
+        var g = new GuideManager(w);
+        g.Load(GuideTable.Load(Packs()));
+        g.ReceiveStates(new GuideRecordIn(Array.Empty<(int, int)>(), 0));
+
+        var (opened, tutorialItemAt, triggerAt) = Walk(w, g);
         TestContext.Out.WriteLine($"job {job}: opened {string.Join(" ", opened)}; item at {tutorialItemAt}, 251 at {triggerAt}");
         Assert.That(tutorialItemAt, Is.GreaterThanOrEqualTo(0), "the tutorial item request was sent");
         Assert.That(triggerAt, Is.GreaterThan(tutorialItemAt), "the server trigger event 251 follows it");
         Assert.That(w.Sent.OfType<GuideServerTriggerEvent>().Count(), Is.EqualTo(1), "251 is sent once");
+    }
+
+    /// <summary>
+    /// A new character entered after another one in the same process: the first one's record held the finished tutorial
+    /// (save id 110 at step 150, the barrier step's event 250, as the server keeps it), or save id 1 (everything cleared).
+    /// UIServerListDialog::EnterGame (uiserverlistdialog.cpp:634) runs WorldService FUN_141bca1e0, whose
+    /// CGuideManager::ClearStates (worldservice_1.cpp:798) drops those steps, so the new character's empty record
+    /// (ReceiveStates keeps the steps it is not sent, @0x14138b280) starts the chain at its first step. Without the clear,
+    /// 250 counts as cleared and 251 goes out at once, which opens the barrier step (260) on the new character.
+    /// </summary>
+    // the four weapon branches (240 the Assassin, 220 the Knight, 230 the Priest, 210 the Wizard), then save id 1
+    [DataCase("MS2_DATA", 80, 110, 150)]
+    [DataCase("MS2_GMS2_DATA", 80, 110, 150)]
+    [DataCase("MS2_DATA", 10, 110, 150)]
+    [DataCase("MS2_GMS2_DATA", 10, 110, 150)]
+    [DataCase("MS2_DATA", 40, 110, 150)]
+    [DataCase("MS2_GMS2_DATA", 40, 110, 150)]
+    [DataCase("MS2_DATA", 30, 110, 150)]
+    [DataCase("MS2_GMS2_DATA", 30, 110, 150)]
+    [DataCase("MS2_DATA", 80, 1, 1)]
+    [DataCase("MS2_GMS2_DATA", 80, 1, 1)]
+    [GameData]
+    public void NextCharacterStartsTheTutorialFromItsOwnRecord(string set, int job, int saveId, int step)
+    {
+        var w = new TutorialWorld(job);
+        var g = new GuideManager(w);
+        g.Load(GuideTable.Load(Packs()));
+        var records = new BattleRecordManager();
+        // the first character: its record, and the individual meter running
+        g.ReceiveStates(new GuideRecordIn(new[] { (saveId, step), (147, 0) }, 0));
+        records.StartGroup(BattleRecordGroup.Individual);
+        Assert.That(g.IsCleared(250), "the first character's record clears the tutorial up to 250");
+
+        // back at character select, the next character's start: EnterGame's reset, then its own (empty) record
+        EnterGameReset.Apply(g, records);
+        g.ReceiveStates(new GuideRecordIn(Array.Empty<(int, int)>(), 0));
+        var kept = g.SavedSteps.ToList();
+        bool meterRuns = records.Group(BattleRecordGroup.Individual).Running;
+
+        var (opened, tutorialItemAt, triggerAt) = Walk(w, g);
+        TestContext.Out.WriteLine($"{set} job {job} after {saveId}:{step}: opened {string.Join(" ", opened)}; item at {tutorialItemAt}, 251 at {triggerAt}");
+        var table = g.Entities.Where(e => e.SaveId == 110 && e.SaveStep > 0).ToDictionary(e => e.Id, e => e.SaveStep);
+        int firstSaved = opened.FirstOrDefault(table.ContainsKey);
+        Assert.That(firstSaved, Is.Not.Zero, "a saved tutorial step opened");
+        Assert.That(table[firstSaved], Is.EqualTo(table.Values.Min()), "the first saved step opened is the chain's first");
+        Assert.That(tutorialItemAt, Is.GreaterThanOrEqualTo(0), "the tutorial item request was sent");
+        Assert.That(triggerAt, Is.GreaterThan(tutorialItemAt), "251 follows the walk, not the entry");
+        Assert.That(opened.IndexOf(250), Is.GreaterThan(opened.IndexOf(firstSaved)), "250 opens after the first step");
+        Assert.That(kept, Is.Empty, "no step of the first character is kept");
+        Assert.That(meterRuns, Is.False, "the individual meter's group is stopped");
     }
 }

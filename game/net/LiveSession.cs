@@ -1881,7 +1881,8 @@ public partial class LiveSession : Node
             if (from == null || from.IsClosed) return Dropped(from, null);
             LoginToGame go;
             short asked = BeginEnterGame();
-            gameStartPending = true;   // WorldService::FUN_141bca1e0, the same place in EnterGame (uiserverlistdialog.cpp:634)
+            gameStartPending = true;   // WorldService::FUN_141bca1e0, the same place in EnterGame (uiserverlistdialog.cpp:634): m_2b8,
+            Ms2.Ui.EnterGameReset.Apply(guide, BattleRecords);   // then the guide's saved steps and the individual meter's group (worldservice_1.cpp:798-799)
             var select = GameClient.SelectAsync(from, chosen.User.CharacterId, asked);
             RememberEnterGame(chosen.User.CharacterId, asked);   // EnterGame saves the character, server and channel options right after the request (uiserverlistdialog.cpp:641-649)
             try { go = await select; }
