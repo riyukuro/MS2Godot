@@ -15,7 +15,8 @@ namespace Ms2Godot.Net;
 /// (at most 5 s), then for a field change (at most 40 s); "@tostation" sends the GM coord line to 60 less on y than the field's
 /// first taxi station and waits 3 s; "@groundtaxi:&lt;field&gt;" asks the world map for the ground taxi to that field (the
 /// movie's onTaxi), then waits for a box (at most 5 s); "@taxicall" waits for the ground taxi call (at most 5 s), then for a
-/// field change (at most 40 s).
+/// field change (at most 40 s); "@ride:&lt;item&gt;" gets the ride item with the GM item line, uses it (the bag's use route) and
+/// waits for the mount (at most 15 s).
 /// </summary>
 public partial class LiveSession
 {
@@ -114,6 +115,19 @@ public partial class LiveSession
             await until(() => Instance == null || (Instance.FieldId ?? 0) != before, 60 * 40);
             GD.Print($"live: taxi call {n}: field {before} -> {Instance?.FieldId ?? 0}");
             await frames(240);
+            return true;
+        }
+        if (line.StartsWith("@ride:") && int.TryParse(line.AsSpan("@ride:".Length), out int rideItem))
+        {
+            if (Instance == null) return true;
+            bool sent = hud.SubmitChatLine($"/item {rideItem}");
+            await until(() => Instance == null || Instance.Items.All.Any(i => i.Id == rideItem), 60 * 5);
+            var held = Instance?.Items.All.FirstOrDefault(i => i.Id == rideItem);
+            GD.Print($"live: ride {n}: item {rideItem} {(sent ? "asked for" : "not asked for (no chat window)")}, {(held != null ? "in the bag" : "not in the bag")}");
+            if (held != null) Instance.UseRideeItem(held.Uid);
+            await until(() => Instance == null || Instance.player?.Mount != null, 60 * 15);
+            GD.Print($"live: ride {n}: {(Instance?.player?.Mount != null ? "mounted" : "not mounted")}");
+            await frames(120);
             return true;
         }
         if (line == "@boxyes")
