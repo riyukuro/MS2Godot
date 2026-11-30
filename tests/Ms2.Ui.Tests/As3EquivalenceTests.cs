@@ -2,6 +2,7 @@ using System.Text;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
+using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Ui.Hud;
@@ -362,5 +363,39 @@ public class As3EquivalenceTests
                               $"{noCode.Count} ran no AS code: {string.Join(", ", noCode)}");
         Assert.That(movies, Is.GreaterThan(0), "movies with code");
         Assert.That(failed, Is.Empty, string.Join("\n\n", failed.Take(5)));
+    }
+    /// <summary>
+    /// The home info dialog, its edit dialog and the visitors book open in the translated code, warmed up. Their controllers
+    /// have no per-frame code; what is left is the movies' own enterFrame listeners (the info panel's CLIK Tween.tick and its
+    /// timeline __setProp_handler, the edit dialog's one) and the player's new flash.events.Event for each listener's dispatch
+    /// (Player.Dispatch), measured at 552, 312 and 19 bytes per tick. Untraced. The bounds are per tick.
+    /// </summary>
+    [Test]
+    public void HomeInfoDialogsIdleAllocateOnlyTheFrameEvents()
+    {
+        var map = new CubeMapInfo();
+        map.Apply(new LoadUgcMap(2, 1, new UgcMapHome(42, "Home", "Welcome", 0, 4, 12, 0, 0, 0, 10, 5, 0, 0, 0,
+            Array.Empty<(bool, byte)>(), Array.Empty<UgcMapLayout>(), Array.Empty<UgcMapLayout>())));
+        var info = new HomeInfoDialogController(new HomeInfoDialogTests.Env { CubeMap = map }) { Str = k => k, Common = id => "c" + id.ToString("x"), ShowBox = _ => { } };
+        foreach (var (c, bound) in new (UiController, long)[]
+                 {
+                     (info, 600),
+                     (new HomeInfoEditDialogController { CubeMap = () => map, Language = () => 2, Common = id => "c" + id.ToString("x"), InfoDialog = () => info,
+                                                         Send = _ => { }, ShowBox = _ => { } }, 350),
+                     (new VisitorsBookDialogController { CubeMap = () => map }, 64),
+                 })
+        {
+            var (rt, p) = src.Open(c.Movie, r => { r.Budget = 20_000_000; r.FixedWallClock = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc); }, c.Libraries);
+            p.StageW = 1280; p.StageH = 720;
+            p.Translate = k => k.TrimStart('$');
+            var h = new UiHost(p, c, Model());
+            Assert.That(h.Load(), Is.True, c.Movie + " load: " + string.Join("; ", rt.Errors));
+            for (int i = 0; i < 240; i++) p.Tick();
+            const int ticks = 600;
+            long c0 = Interp.CompiledCalls;
+            long perTick = Alloc.Least(() => { for (int i = 0; i < ticks; i++) p.Tick(); }) / ticks;
+            TestContext.WriteLine($"{c.Movie} idle: {perTick} bytes per tick, {Interp.CompiledCalls - c0} translated calls");
+            Assert.That(perTick, Is.LessThanOrEqualTo(bound), c.Movie + ": bytes allocated per idle tick");
+        }
     }
 }
