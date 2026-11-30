@@ -240,6 +240,7 @@ public class DungeonRewardDialogTests
     /// (<see cref="DungeonRewardDialogController.Libraries"/>); without it createFont gives null and the boxes stay empty.
     /// </summary>
     [Test]
+    [GameData]
     public void TheRoundBoxesDrawTheirNumbersWithTheMassiveEventImageFont()
     {
         Info0(out var none);
@@ -285,6 +286,7 @@ public class DungeonRewardDialogTests
     /// open; vfunc_67 (:339-342) shows it again at the close while it still has a stage, and runs its HidePanel.
     /// </summary>
     [Test]
+    [GameData]
     public void TheMassiveEventPaneWithAStageIsHiddenWhileTheWindowIsOpenAndShownAtItsClose()
     {
         Info0(out var none);
@@ -305,6 +307,7 @@ public class DungeonRewardDialogTests
     /// and leaves the pane hidden; the pane's unload and reload at the move (FUN_141adad20, FUN_141ada6f0, vfunc_43) shows it again.
     /// </summary>
     [Test]
+    [GameData]
     public void AFieldMoveWithTheWindowOpenDoesNotLeaveTheMassiveEventPaneHidden()
     {
         Info0(out var none);
@@ -321,6 +324,7 @@ public class DungeonRewardDialogTests
     }
 
     [Test]
+    [GameData]
     public void TheMassiveEventPaneWithoutAStageIsLeftAlone()
     {
         Info0(out var none);
