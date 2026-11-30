@@ -72,6 +72,15 @@ public sealed class JobSystem
 
     public JobSystem(SkillTables tables) { t = tables ?? SkillTables.Empty; }
 
+    /// <summary>The local player's job system as JobSystemCli reads it: the model's features and the skill set the player holds
+    /// now (CSkillSystem::GetSkillSet), the book read. The skill tier options have no port yet, so <see cref="TierLevel"/> stays 0.</summary>
+    public static JobSystem ForPlayer(UiModel model, SkillBook book)
+    {
+        var jobs = new JobSystem(model.Tables.Skills) { IsFeatureEnabled = model.IsFeatureEnabled, SkillSet = () => model.SkillSets.Current };
+        jobs.Read(book);
+        return jobs;
+    }
+
     /// <summary>JobSystem::vfunc_7 @0x140638f10 (:274): rank, job group, the skills (a skill Init drops is not kept), then RecalcPoints.</summary>
     public void Read(int rank, int jobGroup, IEnumerable<BookSkill> list)
     {

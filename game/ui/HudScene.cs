@@ -4769,8 +4769,7 @@ public partial class HudScene : Node, IUiStageHost
         var tables = hudModel.Tables.Skills;
         var book = live != null ? live.SkillBook : UiFixture.NewCharacterSkillBook(tables.Jobs, hudModel.Player.SubJob / 10);
         if (book == null) { GD.Print("skill book: the live session has no skill book yet"); return; }
-        var jobs = new Ms2.Ui.Skills.JobSystem(tables) { IsFeatureEnabled = hudModel.IsFeatureEnabled };
-        jobs.Read(book);
+        var jobs = Ms2.Ui.Skills.JobSystem.ForPlayer(hudModel, book);   // with the held skill set (JobSystemCli::vfunc_1 / vfunc_2)
         var c = new Ms2.Ui.Hud.SkillBookTreeController
         {
             JobChange01 = hudModel.IsFeatureEnabled(0xca),

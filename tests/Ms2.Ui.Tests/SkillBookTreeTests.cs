@@ -1163,6 +1163,35 @@ public class SkillBookTreeTests
         Assert.That(c.Tabs.Select(t => t.Name), Is.EqualTo(new[] { "0123456789", "0123456789" }));
     }
 
+    /// <summary>JobSystemCli::vfunc_1 / vfunc_2 (jobsystemcli.cpp:58-121): a skill the player's held skill set carries is learnt at
+    /// the set's level, so a skill that needs it can be learnt. Arrow Barrage needs two skills the book here does not hold at the
+    /// level it asks. The window's job system is the one JobSystem.ForPlayer builds from the model's set list.</summary>
+    [Test]
+    [GameData]
+    public void ASkillTheHeldSetCarriesCountsForTheSkillsThatNeedIt()
+    {
+        var (h, c, _) = Load();
+        var model = c.Model;
+        var jobData = Tables().Skills.Jobs.GetJobData(50);
+        var row = jobData.FindSkill(10500021);
+        Assert.That(row.RequireSkillIds.Count, Is.GreaterThan(0));
+        model.Player.Level = 80;
+        var book = new SkillBook { Rank = 1, JobGroup = 50, Skills = jobData.Skills.Select(r => new BookSkill((int)r.SkillId, 1, false, r.IsLearn, false)).ToList() };
+        c.Jobs = JobSystem.ForPlayer(model, book);
+        var barrage = c.Jobs.FindSkill(10500021);
+        Assert.That(barrage, Is.Not.Null);
+        Assert.That(c.CanUpgrade(barrage, 1), Is.False, "the book holds the required skills below the asked level");
+        var table = SkillSetTable.Load(System.Xml.Linq.XDocument.Parse("<ms2><skillSet id=\"7\" skillIDs=\"" + string.Join(",", row.RequireSkillIds)
+            + "\" skillLevels=\"" + string.Join(",", row.RequireSkillIds.Select((_, i) => row.RequireSkillLevel(i))) + "\" /></ms2>"), _ => true);
+        model.SkillSets.Add(7, table);                                // a ride's set, held now
+        Assert.That(c.CanUpgrade(barrage, 1), Is.True);
+        var held = row.RequireSkillIds[0];
+        Assert.That(c.Jobs.IsLearned(held), Is.True);
+        Assert.That(c.Jobs.SkillLevel(held), Is.EqualTo(row.RequireSkillLevel(0)));
+        model.SkillSets.Remove(7, table);
+        Assert.That(c.CanUpgrade(barrage, 1), Is.False, "the set is gone");
+    }
+
     [Test]
     [GameData]
     public void RenameAndChangeTabAreRefusedWhileWaitingForTheServer()
