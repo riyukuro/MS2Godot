@@ -209,7 +209,7 @@ public partial class TriggerActorCheck : Node
             var node = root.GetNodeOrNull<GeometryInstance3D>(new NodePath(path.ToString().Split(':')[0]));
             if (node == null) { why.Add($"track {path} names no drawn mesh"); return null; }
             var mat = (node as MeshInstance3D)?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial;
-            if (mat?.Shader?.Code.Contains("instance uniform float seq_alpha") != true) { why.Add($"{node.Name}: its material has no seq_alpha"); return null; }
+            if (!ModelBuilder.HasInstanceParams(mat?.Shader)) { why.Add($"{node.Name}: its material has no seq_alpha"); return null; }
             // the value the player wrote to the mesh (and its glow twin, when it has one), not the track's
             var applied = node.GetInstanceShaderParameter("seq_alpha");
             if (applied.VariantType != Variant.Type.Float) { why.Add($"{node.Name}: the player wrote no seq_alpha ({applied.VariantType})"); return null; }

@@ -102,6 +102,8 @@ public partial class ChaosLightCheck : Node3D
             Check(F(mi, ShaderParam.ChaosOn) == 1f && F(mi, ShaderParam.ChaosBoost) == v.Boost && F(mi, ShaderParam.ChaosExponent) == v.Exponent
                 && F(mi, ShaderParam.ChaosDimmer) == v.Dimmer && c.VariantType == Variant.Type.Vector3 && c.AsVector3() == new Vector3(v.R, v.G, v.B),
                 $"bleed: {mi.Name} shows on {F(mi, ShaderParam.ChaosOn)} boost {F(mi, ShaderParam.ChaosBoost)}");
+            // the chaos values are instance uniforms of the character shader's INSTANCE_PARAMS form only
+            Check(mi.GetActiveMaterial(0) is ShaderMaterial am && ModelBuilder.HasInstanceParams(am.Shader), $"bleed: {mi.Name} does not draw in the instance form");
         }
         Check(twin.Visible && ChaosGlow(twin), $"bleed: the glow twin draws the chaos glow ({twin.Visible}, {ChaosGlow(twin)})");
         var madeTwin = bare?.GetNodeOrNull<MeshInstance3D>(bare.Name + "_chaosglow");

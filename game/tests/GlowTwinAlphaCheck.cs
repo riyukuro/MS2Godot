@@ -90,6 +90,9 @@ public partial class GlowTwinAlphaCheck : Node
                             string path = ModelBuilder.MeshNodePath(md, m), twinPath = path + ModelBuilder.GlowSuffix, tag = $"{archive}/{entry} {m.Name}";
                             int mine = TrackOf(anim, path), twin = TrackOf(anim, twinPath);
                             if (mine < 0) { fails.Add($"{tag}: no seq_alpha track on the mesh"); bad++; continue; }
+                            // the track lands only on a material that declares seq_alpha: the character shader's INSTANCE_PARAMS form
+                            if (model.GetNodeOrNull<MeshInstance3D>(path)?.Mesh?.SurfaceGetMaterial(0) is ShaderMaterial dm && ModelBuilder.IsCharacterShader(dm.Shader)
+                                && !ModelBuilder.HasInstanceParams(dm.Shader)) { fails.Add($"{tag}: the mesh's material has no seq_alpha"); bad++; }
                             // SetNodeAlpha leaves a material with an NiAlphaController alone, one a sequence drives included
                             if (model.GetNodeOrNull<MeshInstance3D>(path) is { } drawn && drawn.HasMeta(NodeFade.Meta)) { fails.Add($"{tag}: the node fade takes a mesh whose alpha a sequence drives"); bad++; }
                             if (m.Blend == BlendForm.Opaque) opaque++;
@@ -106,7 +109,7 @@ public partial class GlowTwinAlphaCheck : Node
                             if (lo < m.MaterialAlpha - 0.002) hides++;
                             if (node3d == null && builder.Texture(m.Textures["glow"]) == null) { noMap++; continue; }   // a glow map the data lacks: no twin
                             if (node3d == null) { fails.Add($"{tag}: the built model has no twin at {twinPath}"); bad++; }
-                            else if ((node3d.MaterialOverride as ShaderMaterial)?.Shader?.Code.Contains("instance uniform float seq_alpha") != true) { fails.Add($"{tag}: the twin's material has no seq_alpha"); bad++; }
+                            else if (!ModelBuilder.HasInstanceParams((node3d.MaterialOverride as ShaderMaterial)?.Shader)) { fails.Add($"{tag}: the twin's material has no seq_alpha"); bad++; }
                             else if (twin < 0) { fails.Add($"{tag}: the twin has no seq_alpha track (stored {m.MaterialAlpha:0.##}, sequence min {lo:0.##})"); bad++; }
                             else if (!SameKeys(anim, mine, twin)) { fails.Add($"{tag}: the twin's keys differ from the mesh's"); bad++; }
                         }

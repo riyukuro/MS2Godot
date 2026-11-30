@@ -13,6 +13,8 @@ namespace Ms2Godot.Tests;
 /// - ModelBuilder.Attached marks the character meshes without an alpha controller with their blended form;
 /// - a factor below 1 swaps an opaque mesh to the blended form (a material override) with a shadow-only twin in its place
 ///   and sets the node_alpha instance uniform; a blended mesh keeps its material and takes the factor;
+/// - the meshes draw in their shaders' form that declares no instance uniform until a fade (the opaque mesh's swapped form,
+///   the blended mesh's own material copied) puts them in the INSTANCE_PARAMS form; the alpha-controller mesh is built in it;
 /// - a mesh flagged 0x400 (IS_PARTICLE_SYSTEM) is not marked; a mesh without its own material takes the root's added one
 ///   (-1 times the factor, clamped to 0);
 /// - a hidden mesh is skipped unless forced, a shown mesh under a hidden node is not; 1 forced restores every mesh, hidden ones
@@ -68,7 +70,14 @@ public partial class NodeFadeCheck : Node
 
         Check(o.HasMeta(NodeFade.Meta) && o.GetMeta(NodeFade.Meta).As<Shader>() is { } os && os.Code.Contains("#define BLEND") && os.Code.Contains("blend_mix"),
             "the opaque mesh has no blend_mix form (no alpha property: SRCALPHA / INVSRCALPHA)");
-        Check(b.HasMeta(NodeFade.Meta) && b.GetMeta(NodeFade.Meta).As<Shader>() == ((ShaderMaterial)b.Mesh.SurfaceGetMaterial(0)).Shader, "the blended mesh's form is not its own shader");
+        var bMat = (ShaderMaterial)b.Mesh.SurfaceGetMaterial(0);
+        Check(b.HasMeta(NodeFade.Meta) && b.GetMeta(NodeFade.Meta).As<Shader>() == ModelBuilder.InstanceForm(bMat.Shader) && !b.HasMeta(NodeFade.Swap),
+            "the blended mesh's form is not its own shader's instance form, or it is swapped");
+        // an instance uniform takes a block of Godot's shader-parameter buffer for every instance whose materials declare it:
+        // a mesh that sets none draws in the form that declares none; the one a sequence's alpha can drive in the other
+        Check(!ModelBuilder.HasInstanceParams(oMat.Shader) && !ModelBuilder.HasInstanceParams(bMat.Shader), "an unfaded mesh's material declares instance uniforms");
+        Check(ModelBuilder.HasInstanceParams(((ShaderMaterial)a.Mesh.SurfaceGetMaterial(0)).Shader), "the alpha-controller mesh's material has no seq_alpha");
+        Check(o.GetMeta(NodeFade.Meta).As<Shader>() is { } of && ModelBuilder.HasInstanceParams(of), "the opaque mesh's fade form declares no node_alpha");
         Check(!a.HasMeta(NodeFade.Meta), "the alpha-controller mesh is marked (SetNodeAlpha skips its material)");
         Check(!skel.GetNode("psys").HasMeta(NodeFade.Meta), "the 0x400 mesh is marked (SetNodeAlpha skips it)");
         Check(bm.HasMeta(NodeFade.Inherit) && !o.HasMeta(NodeFade.Inherit), "the material-less mesh is not told from one with a material");
@@ -78,6 +87,8 @@ public partial class NodeFadeCheck : Node
         Check(o.MaterialOverride is ShaderMaterial ov && ov.Shader == o.GetMeta(NodeFade.Meta).As<Shader>() && ov != oMat, "the opaque mesh is not drawn in its blended form at 0.5");
         Check(Param(o) == 0.5f && Param(b) == 0.5f, $"node_alpha {Param(o)} / {Param(b)}, want 0.5");
         Check(b.MaterialOverride == null, "the blended mesh got an override");
+        Check(b.GetSurfaceOverrideMaterial(0) is ShaderMaterial bs && bs != bMat && bs.Shader == ModelBuilder.InstanceForm(bMat.Shader),
+            "the faded blended mesh does not draw a copy of its material in the instance form");
         var twin = o.GetNodeOrNull<MeshInstance3D>("node_fade_shadow");
         Check(twin != null && twin.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly && twin.MaterialOverride == oMat && twin.Mesh == o.Mesh
               && o.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off, "no opaque shadow twin of the faded mesh");
