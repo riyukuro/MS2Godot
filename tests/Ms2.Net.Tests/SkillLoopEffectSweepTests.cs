@@ -165,6 +165,8 @@ public class SkillLoopEffectSweepTests
                 {
                     // the first motion's keys are out: the owner leaves the state for the exit checked
                     if (exit == ExitKind.Dead) sm.SetDead(true);
+                    // the stun exit: the buff list keeps the stun (m_motion.m_nStun) from the frame it sends the owner to StateStun
+                    if (exit == ExitKind.Stun) sm.Stunned = static () => true;
                     sm.ChangeState(exit switch { ExitKind.Hit => RemotePcStates.StateHit, ExitKind.Stun => RemotePcStates.StateStun, _ => RemotePcStates.StateDead });
                     model.Exit(true);
                     return (string.Join(" ", calls.Out), string.Join(" ", model.Out));
