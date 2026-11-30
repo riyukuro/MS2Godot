@@ -161,6 +161,8 @@ public sealed class EffectPart
     public EffectAfterImageParam AfterImage;
     /// <summary>A chaoslight part's values and keys (<see cref="EffectChaosLightParam"/>); null for other parts.</summary>
     public EffectChaosLightParam ChaosLight;
+    /// <summary>A screenMasking part's values (<see cref="EffectScreenMaskParam"/>); null for other parts.</summary>
+    public EffectScreenMaskParam ScreenMask;
     /// <summary>A status part's category (statuseffectparam.cpp:101-105); null for other parts.</summary>
     public string StatusCategory;
     /// <summary>type="weather" fallType: the sky object WeatherEffect::vfunc_4 hands CEffectService::SetSkyObject
@@ -255,6 +257,7 @@ public sealed class EffectTable
                 p.VibrateDamping = F((string)e.Attribute("damping"), 1f);
                 p.VibrateDampingTime = F((string)e.Attribute("dampingTime"));
             }
+            else if (p.TypeId == EffectSkipTable.TypeScreenMasking) p.ScreenMask = EffectScreenMaskParam.Read(e);
             else if (p.TypeId == EffectSkipTable.TypeStatus) p.StatusCategory = (string)e.Attribute("category") ?? "";   // CStatusEffectParam::vfunc_1 @0x1418010a0
             if (e.Element("attachInfo") is { } a)
             {
