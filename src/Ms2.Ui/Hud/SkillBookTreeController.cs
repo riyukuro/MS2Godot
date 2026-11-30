@@ -166,7 +166,7 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
             tabId = p.TabId;
             foreach (var t in p.Tabs)
             {
-                string name = t.Name.Length == 0 ? Common("s_skillbook_tree_config_default_tab_name", tabs.Count + 1) : t.Name;
+                string name = t.Name.Length == 0 ? Common("s_skillbook_tree_config_default_tab_name", tabs.Count + 1) : LeftTen(t.Name);   // CSkillBookTreeTabConfig::Read @0x14026a860
                 var slots = new Dictionary<uint, uint>();
                 foreach (var (s, pts) in t.Slots) slots[(uint)s] = (uint)pts;
                 tabs.Add((t.Id, name, slots));
@@ -1065,6 +1065,11 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
         return true;
     }
 
+    /// <summary>The longest tab name a tab keeps: CString::Left(10) in CSkillBookTreeTabConfig::Write / Read (the server takes 64).</summary>
+    const int TabNameMax = 10;
+
+    static string LeftTen(string name) => name.Length > TabNameMax ? name.Substring(0, TabNameMax) : name;
+
     /// <summary>RequestTree @0x140ec9c20 (:1122), mode 1: with <paramref name="keep"/> 0 the tab (all with id 0) takes the used
     /// points of its preview for the rank; then the tabs are saved, the tab in use first.</summary>
     void SaveTree(long id, int keep, int rank)
@@ -1079,6 +1084,8 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
                 foreach (var (skill, pts) in s.GetUsedPoints(rank)) t.Slots[skill] = (uint)pts;
             }
         }
+        for (int i = 0; i < tabs.Count; i++)                      // CSkillBookTreeTabConfig::Write @0x14026a6e0 keeps the left ten characters
+            if (tabs[i].Name.Length > TabNameMax) tabs[i] = (tabs[i].Id, LeftTen(tabs[i].Name), tabs[i].Slots);
         TrySend(new SkillBookTreeSave(tabId, id, rank, tabs.Select(t =>
             new SkillTreeTab(t.Id, t.Name, t.Slots.Select(kv => ((int)kv.Key, (int)kv.Value)).ToList())).ToList()));
     }

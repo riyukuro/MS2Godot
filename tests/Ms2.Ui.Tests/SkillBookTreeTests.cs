@@ -1149,6 +1149,22 @@ public class SkillBookTreeTests
 
     [Test]
     [GameData]
+    public void ATabNameKeepsItsFirstTenCharactersWhenSavedAndWhenLoaded()
+    {
+        var (c, sent, _) = OpenForClose();
+        long tab = c.Tabs.First().Id;
+        c.OnSkillBookTree(new SkillBookTreePacket { Mode = 2, TabId = tab, Name = "ABCDEFGHIJK", Result = 0 });   // 11 characters
+        var save = (SkillBookTreeSave)sent.Single();
+        Assert.That(save.Tabs.Single(t => t.Id == tab).Name, Is.EqualTo("ABCDEFGHIJ"));
+        Assert.That(c.Tabs.Single(t => t.Id == tab).Name, Is.EqualTo("ABCDEFGHIJ"));
+        var exact = new SkillTreeTab(5, "0123456789", Array.Empty<(int, int)>());
+        var longer = new SkillTreeTab(6, "0123456789ABC", Array.Empty<(int, int)>());
+        c.OnSkillBookTree(SkillBookTreePacket.Read(new ByteReader(SkillBookTreePacket.WriteTabs(3, 5, new[] { exact, longer }))));
+        Assert.That(c.Tabs.Select(t => t.Name), Is.EqualTo(new[] { "0123456789", "0123456789" }));
+    }
+
+    [Test]
+    [GameData]
     public void RenameAndChangeTabAreRefusedWhileWaitingForTheServer()
     {
         var (c, sent, boxes) = OpenForClose();
