@@ -47,7 +47,7 @@ public sealed class DungeonRoomHooks
     public Func<int, string> AchieveName;
     /// <summary>DungeonMissionDataTable.GetMission(id): the mission's name and top score (GameTables.DungeonMissionInfo).</summary>
     public Func<uint, (string Name, int MaxScore)?> Mission;
-    /// <summary>CGameEventValueDungeonHelperBonus::GetBonus (RefreshFindHelper :841, > 0 shows m_dungeonHelpEvent;
+    /// <summary>CGameEventValueDungeonHelperBonus::GetBonus (RefreshFindHelper :841, (unsigned) > 0, so any bonus but 0 shows m_dungeonHelpEvent;
     /// <see cref="DungeonRoomEventValues.HelperBonus"/>).</summary>
     public Func<int> HelperBonus;
     /// <summary>The achievement dialog (UI 0x4e73, FUN_1418aa9b0(id)) and the VIP dialog (0x4f1b).</summary>
@@ -411,7 +411,7 @@ public sealed class DungeonRoomInfoPanel
     /// <summary>
     /// RefreshFindHelper (@0x1412b0110, :799): hides the helper widgets, shows the clear count of a single-round room, then, with
     /// feature 0x93: the find helper button and status for a beginner, the change-to-expert button, the helper coin info, and the find
-    /// member button of the helper room (1004); m_dungeonHelpEvent shows while <see cref="DungeonRoomHooks.HelperBonus"/> is above 0 (:841).
+    /// member button of the helper room (1004); m_dungeonHelpEvent shows while <see cref="DungeonRoomHooks.HelperBonus"/> is not 0 (:841, an unsigned test).
     /// </summary>
     void RefreshFindHelper()
     {
@@ -436,7 +436,7 @@ public sealed class DungeonRoomInfoPanel
         else
         {
             Show(helpCoinInfo, true);
-            Show(helpEvent, Hooks.HelperBonus?.Invoke() > 0);
+            Show(helpEvent, Hooks.HelperBonus?.Invoke() is int bonus && bonus != 0);   // (unsigned)GetBonus() > 0: any bonus but 0
         }
         var helperRoom = owner.Table.GetRoom1004();
         if (helperRoom == null) return;

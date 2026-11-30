@@ -589,6 +589,26 @@ public class DungeonRoomPanelTests
     }
 
     [Test]
+    public void TheHelpEventShowsForAnyNonZeroHelperBonus()
+    {
+        // RefreshFindHelper (uidungeonroomdialog.cpp:841): with the helper reward claimable, m_dungeonHelpEvent shows when
+        // (unsigned)GetBonus() > 0, so a negative sum shows it too and only 0 hides it
+        var room = Room(r => r.GroupType > 0 && r.DungeonHelperRequireClearCount > 0 && r.DungeonHelperRequireClearCount < 200, "a helper reward room");
+        int need = room.DungeonHelperRequireClearCount;
+        foreach (var (bonus, shown) in new[] { (5, true), (0, false), (-3, true) })
+        {
+            var e = Make(room, before: x =>
+            {
+                x.Model.Features.Add(0x93);
+                AddRecord(x, Rec(room.Id) with { TotalClears = need, Flags = 1 });
+                x.C.Hooks.HelperBonus = () => bonus;
+            });
+            Assert.That(Visible(e, Child(e, "m_helpCoinInfo")), Is.True, "the reward is claimable");
+            Assert.That(Visible(e, Child(e, "m_dungeonHelpEvent")), Is.EqualTo(shown), "bonus " + bonus);
+        }
+    }
+
+    [Test]
     public void FindHelperNeedsTheLeaderAndRoomInThePartyAndSendsItsRoom()
     {
         var room = Room(r => r.GroupType > 0 && r.MaxUserCount > 1, "a party room");
