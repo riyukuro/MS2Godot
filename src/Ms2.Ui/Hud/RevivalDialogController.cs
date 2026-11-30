@@ -99,7 +99,7 @@ public sealed class RevivalEnvironment
 /// coupon check box (m_coupon) pays with the revival coupon instead. Costs follow CLua::CalcRevivalMerat / CalcRevivalMeso
 /// (the client's precompiled Lua, read with luac): merat = 10 * overlap + 20, meso = 10000 when the rule flag is 1, else
 /// 10000 + 1000 * max(level - 10, 0), each scaled by one minus the ability rate (at most its constant ceiling).
-/// STILL-OPEN: ScaleValue's rounding (cut to a long here), the CN-build texts and platform checks, and the movie's own
+/// The scaling is ScaleValue's (<see cref="ScaleValue"/>). STILL-OPEN: the CN-build texts and platform checks, and the movie's own
 /// AS3 API (setData, setButtonLabel, the btn1 / btn2 labels), which is called as the client calls it.
 /// </summary>
 public sealed class RevivalDialogController : UiController, IMessageBoxListener, IMessageBoxTimerListener
