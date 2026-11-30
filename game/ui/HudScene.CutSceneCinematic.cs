@@ -70,11 +70,10 @@ public partial class HudScene
         cine.TextFilter = s => t.NpcAiStrings.GetString(s, text => t.ReservedWords.ReplaceValueWords(text, hudModel.HasLocalPlayer ? hudModel.Player.Name : null));
         cine.Clock = () => (long)Time.GetTicksMsec();
         // CEffectService::PlayTriggerVoice and FUN_141909880's length: the local player's gender and job group (PC::GetGender,
-        // GetJobGroupId); no local player gives no length (the talk keeps its packet duration) and the client's 0 / 1 for the play
-        cine.PlayVoice = key => Ms2Godot.FieldAudio.Instance?.PlayTriggerVoice(key, VoiceGender() ?? 0, hudModel.HasLocalPlayer ? hudModel.Player.JobGroup : 1) ?? 0;
+        // GetJobGroupId), both from VoiceSelf; no local player gives no length (the talk keeps its packet duration) and no voice
+        cine.PlayVoice = key => VoiceSelf() is { } me ? Ms2Godot.FieldAudio.Instance?.PlayTriggerVoice(key, me.Gender, me.JobGroup) ?? 0 : 0;
         cine.StopVoice = play => Ms2Godot.FieldAudio.Instance?.StopTriggerVoice(play);
-        cine.SoundLength = key => VoiceGender() is { } gender && hudModel.HasLocalPlayer
-            ? Ms2Godot.FieldAudio.Instance?.TriggerVoiceLength(key, gender, hudModel.Player.JobGroup) ?? 0 : 0;
+        cine.SoundLength = key => VoiceSelf() is { } me ? Ms2Godot.FieldAudio.Instance?.TriggerVoiceLength(key, me.Gender, me.JobGroup) ?? 0 : 0;
         cine.NpcName = id => t.NpcName(id);
         cine.PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : null;
         cine.SendTrigger = live.SendCinematicSkipTrigger;
@@ -88,8 +87,15 @@ public partial class HudScene
         if (cine.KeyMode) MovieLayerHost.Layers.EnterCutScene();   // the sub scene was entered before the wire
     }
 
-    /// <summary>PC::GetGender of the local player: the session's user block live, the HUD's player offline; null with no local player.</summary>
-    int? VoiceGender() => Ms2Godot.Net.LiveSession.Instance is { } live ? live.Me.User?.Gender : hudModel.HasLocalPlayer ? hudModel.Player.Gender : null;
+    /// <summary>
+    /// PC::GetGender and PC::GetJobGroupId of the local player, the one source of the trigger voice's play and length: live the
+    /// session's user block (its gender and JobCode, the job group 10 ... 110), offline the HUD's player; null with no local player.
+    /// The HUD model's player is not that source live: its gender and job group are the fixture's (UiModel.Player from
+    /// StubHudData.Player, Job 1), so a job voice (Job10 ... Job110) would find no sound.
+    /// </summary>
+    (int Gender, int JobGroup)? VoiceSelf() => Ms2Godot.Net.LiveSession.Instance is { } live
+        ? live.Me.User is { } u ? (u.Gender, u.JobCode) : null
+        : hudModel.HasLocalPlayer ? (hudModel.Player.Gender, hudModel.Player.JobGroup) : null;
 
     void CinematicUnwire()
     {
