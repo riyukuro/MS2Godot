@@ -101,6 +101,8 @@ public partial class LiveSession : Node
         // the MyPC block (statedead.cpp:155-167): the revive in place plays dead_Start_MyPC_PvP (CommonResource +0x278,
         // kept in m_nEffect), the normal death dead_Start_MyPC (+0x280)
         if (entering) PlayOwnCommonEffect(inPlace ? DeathEffectInPlaceKey : DeathEffectKey);
+        // the same block's last step (statedead.cpp:171-172): guide trigger 8 (DarkTombStone) when the revival is blocked
+        if (entering) guide?.OnOwnDeathEntered(OwnRevivalBlocked);
         // StateDead::vfunc_4's normal branch (statedead.cpp:143-145): PC::FUN_14165cac0 builds the tomb on entering
         if (entering && !inPlace && triggerField != null && IsInstanceValid(triggerField) && fieldBuilder != null)
         {

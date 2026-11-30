@@ -66,6 +66,17 @@ public class GuideHookTests
     }
 
     [Test]
+    public void OwnDeathRaisesDarkTombStoneOnlyWhenRevivalIsBlocked()
+    {
+        var w = new World();
+        var g = Make(w);
+        g.OnOwnDeathEntered(revivalBlocked: false);
+        Assert.That(g.CheckTrigger(GuideTrigger.DarkTombStone, null, null), Is.False);
+        g.OnOwnDeathEntered(revivalBlocked: true);
+        Assert.That(g.CheckTrigger(GuideTrigger.DarkTombStone, 0, 0), Is.True);
+    }
+
+    [Test]
     public void NoTriggerWhileACutScenePlays()
     {
         var w = new World { CutScene = true };

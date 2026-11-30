@@ -641,6 +641,13 @@ public sealed class GuideManager
     /// <summary>OnUseSkill (@0x14138ebd0).</summary>
     public void OnUseSkill(int skillId) => AddTrigger(GuideTrigger.UseSkill, skillId);
 
+    /// <summary>StateDead::vfunc_4's local-player block (@0x1417c2530, statedead.cpp:171-172): the DarkTombStone trigger when
+    /// the own player's revival is blocked (PC::IsRevivalBlocked, pc.cpp:2009) as the state is entered.</summary>
+    public void OnOwnDeathEntered(bool revivalBlocked)
+    {
+        if (revivalBlocked) AddTrigger(GuideTrigger.DarkTombStone, 0);
+    }
+
     /// <summary>OnChangeMyLevel (@0x14138ec10).</summary>
     public void OnChangeMyLevel() => QueueOccurrence(GuideOccurrence.MyPlayerLevel, 0);
 
