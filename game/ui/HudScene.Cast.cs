@@ -747,8 +747,9 @@ public partial class HudScene
     /// <summary>
     /// MyPC::FUN_141525580 @0x141525580 (mypc.cpp:2434), vfunc_102's first check (:1150): false refuses the use, and a mounted
     /// IsUnrideOnUse skill sends its ride off first (<see cref="Net.LiveSession.RideOffForSkill"/>) and is refused too.
-    /// The own pc is in none of the states the check refuses (0x2b, 0x2f, the busy hold 0x20). STILL-OPEN: the buffs' no-fly
-    /// (AdditionalCliList::FUN_140970a00) is not kept, and PC::FUN_14165f150 (m_n1050) is taken as set.
+    /// The own pc is in none of the states the check refuses (0x2b, 0x2f, the busy hold 0x20). The buffs' no-fly is
+    /// AdditionalCliList::FUN_140970a00 (<see cref="Ms2.Ui.Skills.AdditionalBuffList.NoFly"/>). STILL-OPEN: PC::FUN_14165f150
+    /// (m_n1050) is taken as set.
     /// </summary>
     bool OwnUseAllowed(Player me, Net.LiveSession live, CastRecord r)
     {
@@ -762,6 +763,7 @@ public partial class HudScene
         var w = ownUseCheck;
         w.Riding = me.Mount != null;
         w.OnWater = me.OnWater;
+        w.NoFly = ownBuffs?.NoFly == true;      // FUN_140970a00 (mypc.cpp:2472)
         var held = live?.HeldItem;
         w.HasHeldItem = held is { Held: true } && held.ItemId != 0;
         w.HeldItemSkill = w.HasHeldItem ? hudModel.Tables.Items.Get(held.ItemId)?.SkillId ?? 0 : 0;

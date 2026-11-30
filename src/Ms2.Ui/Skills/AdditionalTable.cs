@@ -53,6 +53,10 @@ public sealed class AdditionalLevelData
     /// (additionalcli_2.cpp:1094-1095) sets the list's FUN_140970a40 from any enabled, unsuspended effect with it, and the own
     /// player's move reads (Unk_PCMove, unit_141682f80.cpp:342-350, :417-418, :486-488) turn the move direction around.</summary>
     public int ConfusionMove;
+    /// <summary>&lt;Motion noFly&gt; (m_motion.m_nNoFly, additionalactionadditional.cpp:1111): FUN_140972a00 (additionalcli_2.cpp:1073-1074)
+    /// sets the list's FUN_140970a00 from any enabled, unsuspended effect with it; MyPC::FUN_141525580 then refuses a glide skill
+    /// (mypc.cpp:2472) and StateGlide::vfunc_3 leaves the glide (stateglide.cpp:183).</summary>
+    public int NoFly;
     /// <summary>&lt;Motion startEffect keepEffect stopEffect invokeEffect&gt; (m_motion.m_strStartEffect ... m_strInvokeEffect,
     /// additionalactionadditional.cpp:1095-1098): the effect xmls AdditionalCli plays on its owner (PlayStartEffect,
     /// PlayKeepEffect, PlayStopEffect, PlayInvokeEffect, additionalcli_1.cpp); empty for none.</summary>
@@ -188,6 +192,7 @@ public sealed class AdditionalLevelData
             lv.Stun = Xml.UInt(motion, "stun");
             lv.StunAnimation = (string)motion.Attribute("stunAnimation") ?? "";
             lv.ConfusionMove = Xml.Int(motion, "confusionMove");
+            lv.NoFly = Xml.Int(motion, "noFly");
             lv.StartEffect = (string)motion.Attribute("startEffect") ?? "";
             lv.KeepEffect = (string)motion.Attribute("keepEffect") ?? "";
             lv.StopEffect = (string)motion.Attribute("stopEffect") ?? "";

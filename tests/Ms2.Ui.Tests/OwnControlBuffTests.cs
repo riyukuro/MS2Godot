@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Xml.Linq;
 using Ms2.Net.Packets;
 using Ms2.Ui.Skills;
 using NUnit.Framework;
@@ -84,5 +85,47 @@ public class OwnControlBuffTests
         Assert.That(list.ConfusionMove, Is.True);
         list.Remove(1, 7);
         Assert.That(list.ConfusionMove, Is.False);
+    }
+
+    // ---- noFly ----
+
+    static CastRecord Skill(int mainType)
+    {
+        var d = SkillData.Load(XElement.Parse($"<skill id=\"{200 + mainType}\"><basic mainType=\"{mainType}\"/><level value=\"1\"/></skill>"),
+            (e, name, _) => e.Elements(name).ToList());
+        return new CastRecord { Skill = d, Level = d.GetLevelData(1), HasSequence = true, Key = 0x2c };
+    }
+
+    [Test]
+    public void NoFlyIsSummedAndRefusesOnlyTheGlide()
+    {
+        var list = List(new AdditionalLevelData { Level = 1, NoFly = 1 });
+        var glide = Skill(7);      // action kind 0x1e
+        var attack = Skill(0);
+        Assert.That(glide.Skill.ActionKind, Is.EqualTo(0x1e));
+        SkillUseCheck.Result Use(CastRecord r) => SkillUseCheck.Check(r, new UseCheckWorld { NoFly = list.NoFly }, out _);
+
+        Assert.That(Use(glide), Is.EqualTo(SkillUseCheck.Result.Ok), "no effect");
+        list.Add(Add(1, 1));
+        Assert.That(list.NoFly, Is.True);
+        Assert.That(Use(glide), Is.EqualTo(SkillUseCheck.Result.Refused), "MyPC::FUN_141525580 (mypc.cpp:2472)");
+        Assert.That(Use(attack), Is.EqualTo(SkillUseCheck.Result.Ok), "only the glide");
+        list.Find(1).Suspended = true;
+        Assert.That(list.NoFly, Is.False, "suspended (additionalcli_2.cpp:1065-1066)");
+        list.Find(1).Suspended = false;
+        list.Remove(1, 7);
+        Assert.That(list.NoFly, Is.False);
+        Assert.That(Use(glide), Is.EqualTo(SkillUseCheck.Result.Ok), "the removal gives the glide back");
+    }
+
+    /// <summary>50001401 is the recon's no-fly row (Motion noFly 1) in both data sets.</summary>
+    [Test]
+    [GameData]
+    public void TheNoFlyRowHoldsTheGlide()
+    {
+        var list = DataList(DataSets.Dir());
+        list.Add(Add(1, 50001401));
+        Assert.That(list.Find(1)?.LevelData?.NoFly, Is.EqualTo(1));
+        Assert.That(list.NoFly, Is.True);
     }
 }

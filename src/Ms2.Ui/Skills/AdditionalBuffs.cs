@@ -712,6 +712,21 @@ public sealed class AdditionalBuffList
     }
 
     /// <summary>
+    /// FUN_140970a00 @0x140970a00 (additionalcli_2.cpp:557), m_motion.m_nNoFly as FUN_140972a00 (:1073-1074) sums it: set when an
+    /// enabled, unsuspended effect's level has a nonzero &lt;Motion noFly&gt;. MyPC::FUN_141525580 refuses a glide skill (action
+    /// 0x1e) with it (mypc.cpp:2472, <see cref="UseCheckWorld.NoFly"/>).
+    /// </summary>
+    public bool NoFly
+    {
+        get
+        {
+            foreach (var b in map.Values)
+                if (b.Enabled != 0 && !b.Suspended && b.LevelData.NoFly != 0) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
     /// m_motion.m_nSuperArmor as FUN_140972a00 (additionalcli_2.cpp:1077-1080) sums it: the largest &lt;Motion superArmor&gt;
     /// of the enabled, unsuspended effects that <see cref="SuperArmorApplies"/> lets count in the field.
     /// </summary>
