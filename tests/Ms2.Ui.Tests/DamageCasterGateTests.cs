@@ -1,6 +1,7 @@
 using Ms2.Formats.Options;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
+using Ms2.Ui.Skills;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -77,5 +78,37 @@ public class DamageCasterGateTests
         Assert.That(list, Is.Empty, "the attacker is none: OnDotDamage returns");
         DamageNumbers.Records(d, list, id => id is 10 or 31, DamageNumbersTests.Damage);
         Assert.That(list, Is.EqualTo(new[] { new DamageNumber(31, 50, 1, 10) }));
+    }
+
+    sealed class Inserts : IBuffMotionEffects
+    {
+        public readonly List<string> Calls = new();
+        public int Keep(string effect, int ownerId, int casterId) => 0;
+        public void Insert(string effect, int ownerId, int casterId) => Calls.Add($"{effect} on {ownerId}");
+        public void Stop(int id) { }
+        public bool OwnerShown(int ownerId) => true;
+    }
+
+    /// <summary>FUN_14171d820 (scenestategame.cpp:5685-5697): a mode 4 packet plays the invoke effect of the owner's buff of the
+    /// packet's buff id, even with no numbers shown; nothing without the owner or for another mode or key.</summary>
+    [Test]
+    public void AModeFourPacketPlaysTheOwnersBuffInvokeEffect()
+    {
+        var fx = new Inserts();
+        var level = new AdditionalLevelData { Level = 1, InvokeEffect = "invoke.xml" };
+        var list = new AdditionalBuffList((id, lv) => id == 60016061 ? level : null) { Effects = fx };
+        list.Apply(new BuffPacket(BuffPacket.Add, 5, 2, 5, 0, new BuffState(0, 6000, 60016061, 1, 1, 1), 0));
+        var d = new SkillDamage { Mode = 4, OwnerId = 5, TargetId = 6, BuffId = 2, ShowValues = false };
+        Func<int, AdditionalBuffList> lists = id => id == 5 ? list : null;
+        DamageNumbers.InvokeBuff(d, id => id == 6, lists);
+        Assert.That(fx.Calls, Is.Empty, "the owner is none: the handler returns");
+        DamageNumbers.InvokeBuff(d, id => id is 5 or 6, lists);
+        Assert.That(fx.Calls, Is.EqualTo(new[] { "invoke.xml on 5" }), "numbers hidden, the effect plays");
+        fx.Calls.Clear();
+        d.BuffId = 3;
+        DamageNumbers.InvokeBuff(d, id => id is 5 or 6, lists);
+        d.BuffId = 2; d.Mode = 1;
+        DamageNumbers.InvokeBuff(d, id => id is 5 or 6, lists);
+        Assert.That(fx.Calls, Is.Empty, "another key, another mode");
     }
 }

@@ -146,6 +146,18 @@ public static class DamageNumbers
         damage?.Get(d.SkillId, d.Level, d.Motion, d.AttackPoint)?.HasDamage == true;
 
     /// <summary>
+    /// CSceneStateGame::FUN_14171d820 (@0x14171d820, scenestategame.cpp:5685-5697) before its numbers: a mode 4 packet whose owner
+    /// is an object of the field plays the invoke effect of the buff the packet names (AdditionalCliList::FUN_14096fc00 on the
+    /// owner's list, the key read as the packet's buff id), whether or not the numbers show. Nothing for any other mode or
+    /// without the owner (the handler returns).
+    /// </summary>
+    public static void InvokeBuff(SkillDamage d, System.Func<int, bool> isObject, System.Func<int, Ms2.Ui.Skills.AdditionalBuffList> buffsOf)
+    {
+        if (d.Mode != 4 || isObject == null || !isObject(d.OwnerId)) return;
+        buffsOf(d.OwnerId)?.PlayInvokeEffect(d.BuffId);
+    }
+
+    /// <summary>
     /// UIDamageText::FUN_141913bd0 (@0x141913bd0, uidamagetext.cpp:609): grade 4 never shows. The masks: 1 the own
     /// player, 2 a party member's PC, 4 another PC, 0 anything else (<paramref name="pcMask"/> gives 2, 4 or 0 for an id
     /// that is not the own player). A caster that is a pet stands for its owner (FindPetById, :623-625); one that is the
