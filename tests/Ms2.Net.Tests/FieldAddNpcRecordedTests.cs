@@ -73,6 +73,16 @@ public class FieldAddNpcRecordedTests {
         Assert.That(r.Available, Is.EqualTo(0));
     }
 
+    [Test] public void ABossLoadsThePacketsModelNameOverItsRowsKfm() {
+        // OnFieldAddNpc: the boss's name goes into m_strED8 before vfunc_124, which reads the row's kfm only while it is empty
+        var boss = FieldAddNpc.Read(new ByteReader(Gms2Boss), _ => new NpcLayout(true, false));
+        Assert.That(boss.ModelKfm("22000042_N_RowKfm"), Is.EqualTo("22000042_N_RobotHyperRaceWhite"));
+        var normal = FieldAddNpc.Read(new ByteReader(Gms2), _ => new NpcLayout(false, false));
+        Assert.That(normal.ModelKfm("99000039_N_RowKfm"), Is.EqualTo("99000039_N_RowKfm"), "no boss block: the row's kfm");
+        boss.BossModelName = "";
+        Assert.That(boss.ModelKfm("22000042_N_RowKfm"), Is.EqualTo("22000042_N_RowKfm"), "an empty name leaves m_strED8 empty: the row's kfm");
+    }
+
     [Test] public void KmsNpcReadsItsStats() {
         var r = new ByteReader(Kms);
         var n = FieldAddNpc.Read(r, _ => new NpcLayout(false, false));

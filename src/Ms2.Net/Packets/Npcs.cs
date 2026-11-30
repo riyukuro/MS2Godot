@@ -29,6 +29,11 @@ public sealed class FieldAddNpc {
     public int BossValue;
     public long AccumulatedDamage; public bool Flag;
 
+    /// <summary>The kfm the npc loads: OnFieldAddNpc puts a boss's model name into CNpc m_strED8 before CNpc::vfunc_124
+    /// (scenestategame.cpp:3545-3553), which takes the row's kfm only while m_strED8 is empty
+    /// (unit_14108e1e0_npcactorandvibrate.cpp:2090-2091). So a boss's non-empty name wins over the row's.</summary>
+    public string ModelKfm(string rowKfm) => string.IsNullOrEmpty(BossModelName) ? rowKfm : BossModelName;
+
     public static FieldAddNpc Read(ByteReader r, Func<int, NpcLayout> layoutOf) {
         var n = new FieldAddNpc { ObjectId = r.ReadInt(), NpcId = r.ReadInt(), Position = r.ReadVec3(), Rotation = r.ReadVec3() };
         var layout = layoutOf(n.NpcId);

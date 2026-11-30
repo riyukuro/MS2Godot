@@ -307,10 +307,11 @@ public sealed class NpcLayer
         var row = table.Find(n.NpcId);
         if (LiveSession.LiveCheck) Godot.GD.Print($"live: npc add object {n.ObjectId} npc {n.NpcId} row {(row == null ? "no" : "yes")}");
         if (row == null) { NoRow++; return; }
-        var model = ModelFor(row);
+        string kfm = n.ModelKfm(row.Kfm);           // a boss's model name from the packet over the row's kfm
+        var model = ModelFor(row, kfm);
         var root = new Node3D { Name = $"Npc{n.ObjectId}" };
         float scaleAc = e.Pet?.ScaleAc(row.Scale) ?? row.Scale;
-        var i = new Inst { Root = root, Model = model, Kfm = row.Kfm, NpcId = n.NpcId, Target = Placed(n.Position), TargetYaw = n.Rotation.Z, AniSpeed = row.AniSpeed * ScaleRate(1f, scaleAc), TurnCap = row.RotationSpeed, ScaleAc = scaleAc, Pet = e.Pet != null, PetOwner = e.Pet?.OwnerId ?? 0 };
+        var i = new Inst { Root = root, Model = model, Kfm = kfm, NpcId = n.NpcId, Target = Placed(n.Position), TargetYaw = n.Rotation.Z, AniSpeed = row.AniSpeed * ScaleRate(1f, scaleAc), TurnCap = row.RotationSpeed, ScaleAc = scaleAc, Pet = e.Pet != null, PetOwner = e.Pet?.OwnerId ?? 0 };
         i.DeadAction = row.RandomDeadDefaultAction(crtRand);
         i.Level = n.Level == 0 ? row.Level : (ushort)n.Level;
         if (model != null)
@@ -363,6 +364,14 @@ public sealed class NpcLayer
             i.HpMat.SetShaderParameter(ShaderParam.Fill, (float)n.Stats[2].Health / n.Stats[0].Health);
         }
         i.HpCur = n.Stats[2].Health; i.HpMax = n.Stats[0].Health; i.HpBase = n.Stats[1].Health;
+        if (row.IsBoss)
+        {
+            // OnFieldAddNpc (scenestategame.cpp:3564): CNpc::SetOwnerEffect with the boss block's effect; the new npc has no
+            // owner actor yet (m_nEC0 0), so AttachOwnerEffect keeps the name and attaches nothing until SetOwnerEffectActor
+            i.OwnerEffect = n.BossEffect ?? "";
+            ReleaseOwnerEffect(i);
+            AttachOwnerEffect(i);
+        }
         i.RideOwner = n.BossValue;                 // OnFieldAddNpc (scenestategame.cpp:3574): FUN_141095290, 0 for a non-boss npc
         i.AccumDamage = n.AccumulatedDamage;       // :3577, FUN_141095240, 0 without the tag
         i.Life = lives[n.ObjectId] = lives.GetValueOrDefault(n.ObjectId, -1) + 1;
