@@ -15,7 +15,13 @@ namespace Ms2Godot.Tests;
 /// OnSkillDamage mode 1 (scenestategame.cpp:5607) hands each record to PC::vfunc_33 (pc.cpp:885), which runs for every PC.
 /// - a record of an attack that pushes, of a total below 0, on a shown player starts its push and puts it in StateHit;
 /// - a record whose skill is not in the table (CDamageRecord::Init fails) changes nothing;
-/// - a dot's record (mode 3) of the same attack goes to vfunc_34, not this reaction: the player stays idle.
+/// - a dot's record (mode 3) of the same attack goes to vfunc_34 (pc.cpp:967-1006), which takes no push; its StateHit needs
+///   the caster's buff's hitImmuneBreak (CDotDamageRecord::vfunc_1, skillrecord.cpp:650), not read yet, so the player stays idle;
+/// - a splash record (OnSplashDamage, mode 6, scenestategame.cpp:5730) and a region record (OnRegionSkillDamage, mode 5,
+///   :7766) of an attack that pushes go to PC::vfunc_35 (pc.cpp:1010), which runs for every PC: the player is pushed and in
+///   StateHit;
+/// - a region record whose region skill object is not in the field (GetRegionSkillObject null: the handler returns) changes
+///   nothing.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteReactCheck : Node3D
@@ -44,7 +50,7 @@ public partial class RemoteReactCheck : Node3D
             u.Stats[0].Health = 100; u.Stats[2].Health = 100;
             return u;
         }
-        foreach (int id in new[] { 5, 6, 7 }) layer.Tracker.Events.Enqueue(new UserAddedEvent(0, User(id), false));
+        foreach (int id in new[] { 5, 6, 7, 8, 9, 10 }) layer.Tracker.Events.Enqueue(new UserAddedEvent(0, User(id), false));
         layer._Process(0);
     }
 
@@ -57,7 +63,7 @@ public partial class RemoteReactCheck : Node3D
         if (++frame < 60) { layer._Process(1f / 60f); return; }
         if (frame > 60) return;
         var packs = PackSet.Shared(Settings.DataDir);
-        foreach (int id in new[] { 5, 6, 7 })
+        foreach (int id in new[] { 5, 6, 7, 8, 9, 10 })
             Check(PcOf(layer, id)?.ClientStateId == RemotePcStates.StateIdle, $"player {id} did not land: state {PcOf(layer, id)?.ClientStateId}");
 
         // the first attack in the table that pushes away from the record's position (kind 1) with a lift off a ground field
@@ -72,6 +78,16 @@ public partial class RemoteReactCheck : Node3D
             if (skill != 0) break;
         }
         Check(skill != 0, "no pushing attack in the table");
+        // a splash or region record reads motion 0; a splash one attack 0 too (CSplashDamageRecord::Init's arguments)
+        int splashSkill = 0;
+        foreach (uint id in Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).SkillDamage.SkillIds)
+            if (layer.AttackDamage((int)id, 1, 0, 0) is { } d && d.GetPush(false) == 1 && d.PushDuration > 0f && d.PushDistance > 0f && d.PushUpDistance > 0f)
+            {
+                splashSkill = (int)id;
+                break;
+            }
+        Check(splashSkill != 0, "no pushing motion 0 attack 0 in the table");
+        layer.RegionSkillOf = rid => rid == 77 ? (splashSkill, (short)1) : null;
 
         SkillDamage Record(byte mode, int skillId, int target) => new()
         {
@@ -81,20 +97,39 @@ public partial class RemoteReactCheck : Node3D
         };
         layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, Record(1, skill, 5)));
         layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, Record(1, 999999999, 6)));
-        layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, Record(3, skill, 7)));
+        // OnDotDamage's record: the attacker, the object hit and its buff, one hit, no target list
+        layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, new SkillDamage
+        {
+            Mode = 3, OwnerId = 99, TargetId = 7, BuffId = 1, SkillId = skill, Level = 1, DotHit = new Hit(0, -10),
+        }));
+        SkillDamage Splash(byte mode, int region, int target) => new()
+        {
+            Mode = mode, OwnerId = mode == 5 ? 99 : 0, SkillId = splashSkill, Level = 1, RegionId = region,
+            Targets = { new HitTarget(target, new[] { new Hit(0, -10) }, new Vector3S(-200, 0, 0), new System.Numerics.Vector3(1, 0, 0)) },
+        };
+        layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, Splash(6, 0, 8)));
+        layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, Splash(5, 77, 9)));
+        layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, Splash(5, 78, 10)));
         // a frame with a delta: a tick of 0 moves the push by 0, which ends it (CPushControl::vfunc_1)
         layer._Process(1f / 60f);
         var p5 = PcOf(layer, 5); var p6 = PcOf(layer, 6); var p7 = PcOf(layer, 7);
-        Check(p5 != null && p6 != null && p7 != null, "a shown player has no body");
+        var p8 = PcOf(layer, 8); var p9 = PcOf(layer, 9); var p10 = PcOf(layer, 10);
+        Check(p5 != null && p6 != null && p7 != null && p8 != null && p9 != null && p10 != null, "a shown player has no body");
         Check(p5 is { ClientStateId: RemotePcStates.StateHit, Pushed: true },
             $"the pushing record left the player in state {p5?.ClientStateId}, pushed {p5?.Pushed}");
         Check(p6 is { ClientStateId: RemotePcStates.StateIdle, Pushed: false },
             $"a record of an unknown skill moved the player to state {p6?.ClientStateId}, pushed {p6?.Pushed}");
         Check(p7 is { ClientStateId: RemotePcStates.StateIdle, Pushed: false },
             $"a dot's record moved the player to state {p7?.ClientStateId}, pushed {p7?.Pushed}");
+        Check(p8 is { ClientStateId: RemotePcStates.StateHit, Pushed: true },
+            $"a pushing splash record left the player in state {p8?.ClientStateId}, pushed {p8?.Pushed}");
+        Check(p9 is { ClientStateId: RemotePcStates.StateHit, Pushed: true },
+            $"a pushing region record left the player in state {p9?.ClientStateId}, pushed {p9?.Pushed}");
+        Check(p10 is { ClientStateId: RemotePcStates.StateIdle, Pushed: false },
+            $"a region record without its region object moved the player to state {p10?.ClientStateId}, pushed {p10?.Pushed}");
 
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
-        GD.Print(fails.Count == 0 ? $"remote react: skill {skill}, ok" : $"remote react: {fails.Count} FAILED");
+        GD.Print(fails.Count == 0 ? $"remote react: skill {skill}, splash skill {splashSkill}, ok" : $"remote react: {fails.Count} FAILED");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 

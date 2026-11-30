@@ -1287,6 +1287,7 @@ public sealed partial class RemoteLayer : Node3D
                         : npcs.Contains(dmg.Damage.OwnerId) ? Ms2.Ui.Skills.HitOwner.Npc : Ms2.Ui.Skills.HitOwner.None;
                     bool ownerBoss = owner == Ms2.Ui.Skills.HitOwner.Npc && npcs.CasterKind(dmg.Damage.OwnerId) == Ms2.Audio.SoundMusicEffectState.CasterBoss;
                     if (dmg.Damage.Mode == 1) ReactToHits(dmg.Damage);
+                    else if (dmg.Damage.Mode is 5 or 6) ReactToSplashHits(dmg.Damage);   // PC::vfunc_35 (pc.cpp:1010)
                     if (dmg.Damage.Mode != 1 || Ms2.Ui.Hud.DamageNumbers.HasDamage(dmg.Damage, SkillDamage))
                     {
                         foreach (var t in dmg.Damage.Targets)
