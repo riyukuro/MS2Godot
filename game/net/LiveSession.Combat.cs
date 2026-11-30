@@ -2255,39 +2255,47 @@ public partial class LiveSession
                 Check($"the mobs are in the field ({mine.Count} of {count})", mine.Count >= count);
                 int mobLevel = mine.Count > 0 ? live.remote?.NpcLevel(mine[0].ObjectId) ?? 0 : 0, own = live.Me.User?.Level ?? 0;
                 GD.Print($"live: combat {step}: mob level {mobLevel}, own level {own}");
-                if (mobLevel > 0 && mobLevel < Ms2.Ui.Hud.KillCount.AnyGapLevel && Math.Abs(own - mobLevel) > Ms2.Ui.Hud.KillCount.LevelGap)
+                // the own level goes back in finally: a throw in the attack loop (the player node gone) would otherwise leave the
+                // character at the mob's level
+                try
                 {
-                    hud.SubmitChatLine("/player level " + mobLevel);
-                    await until(() => live.Me.User?.Level == mobLevel, 60 * 20); await frames(30);
-                    GD.Print($"live: combat {step}: own level now {live.Me.User?.Level}");
-                }
-                int deadBefore = kills, press = 0, maxShown = 0; bool shotShown = false;
-                for (; press < 60 && mine.Any(Alive) && !live.Me.Dead; press++)
-                {
-                    // the most hurt mob first, then the nearest: the kills land close together, inside calcKillCount's
-                    // 5 s window, also for a job that needs several hits per mob
-                    var target = mine.Where(Alive).OrderBy(x => live.remote?.NpcHp(x.ObjectId)?.Hp ?? long.MaxValue)
-                        .ThenBy(x => live.player.GlobalPosition.DistanceSquaredTo(x.Position)).First();
-                    hud.FaceScripted(target.Position); await frames(8);
-                    hud.AttackScripted(); await frames(30);
-                    if (kc.Shown > maxShown) maxShown = kc.Shown;
-                    if (kc.Shown >= kc.MinShow && !shotShown)
+                    if (mobLevel > 0 && mobLevel < Ms2.Ui.Hud.KillCount.AnyGapLevel && Math.Abs(own - mobLevel) > Ms2.Ui.Hud.KillCount.LevelGap)
                     {
-                        await frames(20); shotShown = true;
-                        GD.Print($"live: combat {step}: the counter shows {kc.Shown} (combo {kc.Kill.Count}, grade {kc.Kill.CurrentGrade}, bonus {kc.Kill.CurrentBonusExpRate}) at {Time.GetTicksMsec()}");
-                        Shot("killcount_shown.png");
+                        hud.SubmitChatLine("/player level " + mobLevel);
+                        await until(() => live.Me.User?.Level == mobLevel, 60 * 20); await frames(30);
+                        GD.Print($"live: combat {step}: own level now {live.Me.User?.Level}");
                     }
+                    int deadBefore = kills, press = 0, maxShown = 0; bool shotShown = false;
+                    for (; press < 60 && mine.Any(Alive) && !live.Me.Dead; press++)
+                    {
+                        // the most hurt mob first, then the nearest: the kills land close together, inside calcKillCount's
+                        // 5 s window, also for a job that needs several hits per mob
+                        var target = mine.Where(Alive).OrderBy(x => live.remote?.NpcHp(x.ObjectId)?.Hp ?? long.MaxValue)
+                            .ThenBy(x => live.player.GlobalPosition.DistanceSquaredTo(x.Position)).First();
+                        hud.FaceScripted(target.Position); await frames(8);
+                        hud.AttackScripted(); await frames(30);
+                        if (kc.Shown > maxShown) maxShown = kc.Shown;
+                        if (kc.Shown >= kc.MinShow && !shotShown)
+                        {
+                            await frames(20); shotShown = true;
+                            GD.Print($"live: combat {step}: the counter shows {kc.Shown} (combo {kc.Kill.Count}, grade {kc.Kill.CurrentGrade}, bonus {kc.Kill.CurrentBonusExpRate}) at {Time.GetTicksMsec()}");
+                            Shot("killcount_shown.png");
+                        }
+                    }
+                    await frames(30);
+                    if (kc.Shown > maxShown) maxShown = kc.Shown;
+                    GD.Print($"live: combat {step}: {kills - deadBefore} exp line(s), {press} press(es), combo {kc.Kill.Count}, shown {kc.Shown}, most shown {maxShown}");
+                    if (!shotShown && kc.Shown > 0) Shot("killcount_shown.png");
+                    Check($"the kill counter showed {maxShown} (at least {kc.MinShow})", maxShown >= kc.MinShow);
+                    Shot("killcount_end.png");
+                    await until(() => kc.Shown == 0, 60 * 10); await frames(90);
+                    Check($"the kill counter hid once the combo window passed (shown {kc.Shown})", kc.Shown == 0);
+                    Shot("killcount_hidden.png");
                 }
-                await frames(30);
-                if (kc.Shown > maxShown) maxShown = kc.Shown;
-                GD.Print($"live: combat {step}: {kills - deadBefore} exp line(s), {press} press(es), combo {kc.Kill.Count}, shown {kc.Shown}, most shown {maxShown}");
-                if (!shotShown && kc.Shown > 0) Shot("killcount_shown.png");
-                Check($"the kill counter showed {maxShown} (at least {kc.MinShow})", maxShown >= kc.MinShow);
-                Shot("killcount_end.png");
-                await until(() => kc.Shown == 0, 60 * 10); await frames(90);
-                Check($"the kill counter hid once the combo window passed (shown {kc.Shown})", kc.Shown == 0);
-                Shot("killcount_hidden.png");
-                if (own > 0 && live.Me.User?.Level != own) { hud.SubmitChatLine("/player level " + own); await until(() => live.Me.User?.Level == own, 60 * 20); GD.Print($"live: combat {step}: own level back to {live.Me.User?.Level}"); }
+                finally
+                {
+                    if (own > 0 && live.Me.User?.Level != own) { hud.SubmitChatLine("/player level " + own); await until(() => live.Me.User?.Level == own, 60 * 20); GD.Print($"live: combat {step}: own level back to {live.Me.User?.Level}"); }
+                }
                 continue;
             }
             if (step.StartsWith("chat:"))      // one chat line, no comma in it
