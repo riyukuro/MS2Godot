@@ -870,10 +870,12 @@ public partial class LiveSession
     int homeUgcMap, homeUgcGroup;
 
     Ms2.Formats.World.UgcMapTable ugcMaps;
-    /// <summary>The UGC map table (GetUGCMap's cache), made once; null when the packs do not open.</summary>
+    bool ugcMapsTried;
+    /// <summary>The UGC map table (GetUGCMap's cache), made once; null when the packs do not open (tried once, not per frame).</summary>
     Ms2.Formats.World.UgcMapTable UgcMaps()
     {
-        if (ugcMaps != null) return ugcMaps;
+        if (ugcMapsTried) return ugcMaps;
+        ugcMapsTried = true;
         try { ugcMaps = new Ms2.Formats.World.UgcMapTable(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir)); }
         catch (System.Exception e) { GD.Print($"live: UGC map table unavailable ({e.Message})"); }
         return ugcMaps;
