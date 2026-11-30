@@ -154,6 +154,8 @@ public partial class HudScene
             IsInParty = () => partyBook.IsInParty,
             EnterState = id => live?.DungeonEnterStateOf(id) ?? 0,
             RoomOf = id => live?.DungeonRoomOf?.Invoke(id),
+            AchieveName = id => live != null ? AchieveTextsFor(live.Achieves).Name(id) : "",
+            EffectName = id => tables.AdditionalDescription(id, 1, "name") ?? "",
             RecordOf = id => live?.DungeonRecordOf((uint)id),
             DungeonName = id => tables.FieldEnteranceName(id),
             Key = k => tables.Common(k) ?? "",

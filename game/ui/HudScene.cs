@@ -303,7 +303,7 @@ public partial class HudScene : Node, IUiStageHost
         CastingBar?.Hide();                 // leaving the game scene (FUN_141adad20, uiservice.cpp:884): vfunc_3
         KillCount?.Reset();                 // UIKillCount::vfunc_3 (@0x1419df1f0): nothing shown
         GuideEvent?.Hide();                 // UIGuideEvent::vfunc_3 (:877): the tips are dropped with the scene
-        if (Ms2Godot.Net.LiveSession.Instance is { } liveSession) { liveSession.GuidePane = null; liveSession.FindDialogOf = null; liveSession.SetVisibleUiOf = null; liveSession.DungeonRoomOf = null; liveSession.DungeonRecords.Rooms = null;
+        if (Ms2Godot.Net.LiveSession.Instance is { } liveSession) { liveSession.GuidePane = null; liveSession.FindDialogOf = null; liveSession.SetVisibleUiOf = null; liveSession.DungeonRoomOf = null; liveSession.LimitAchieveName = null; liveSession.LimitEffectName = null; liveSession.DungeonRecords.Rooms = null;
             liveSession.GuideKeysOf = null; liveSession.GuideKeyDownOf = null; if (liveSession.GuideHud == this) liveSession.GuideHud = null; if (liveSession.TargetBar == TargetBar) liveSession.TargetBar = null; if (liveSession.KillCount == KillCount) liveSession.KillCount = null; }
         unwatchNotices?.Invoke();
         unwatchNotices = null;
@@ -1082,6 +1082,8 @@ public partial class HudScene : Node, IUiStageHost
             // the room table read here at the field's HUD build, on the main thread: no parse on the packet path
             var rooms = dungeonRooms ??= DungeonRooms.Load(assets.Packs, e => Ms2.Ui.FeatureElements.IsAvailable(assets.Packs, e));
             live.DungeonRoomOf = rooms.GetRoom;
+            live.LimitAchieveName = id => AchieveTextsFor(live.Achieves).Name(id);                       // the enter limit notices (FieldEntrance result 2)
+            live.LimitEffectName = id => hudModel.Tables.AdditionalDescription(id, 1, "name") ?? "";
         }
     }
 

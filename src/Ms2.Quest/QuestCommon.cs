@@ -23,10 +23,12 @@ namespace Ms2.Quest;
 /// <param name="DefaultRevivalLimitCount">defaultRevivalLimitCount (m_defaultRevivalLimitCount, :431): the revives in the room, 0 = no limit.</param>
 /// <param name="DungeonHelperRequireClearCount">dungeonHelperRequireClearCount (m_dungeonHelperRequireClearCount, dungeonroom.cpp:432): the clears a
 /// helper needs before the helper reward can be claimed, 0 = the room has no helper reward (CanClaimHelperReward @0x140b223d0).</param>
+/// <param name="LimitAchieveId">limitAchieveID (m_limitAchieveID): the achievement an entry needs (enter limit 13's notice names it).</param>
+/// <param name="LimitAdditionalEffects">limitAdditionalEffects (m_limitAdditionalEffects): the effects an entry needs (enter limit 17's notice lists their names).</param>
 public sealed record DungeonRoom(int Id, int GroupType, int MaxUserCount, int[] FieldIds, int DungeonLevel = 0,
     int LimitPlayerLevel = 0, int IsTimeUp = 0, bool IsUseBossIcon = false, bool ChaosDamageMeter = false,
     bool LimitMesoRevival = false, bool LimitMeratRevival = false, int DefaultRevivalLimitCount = 0,
-    int DungeonHelperRequireClearCount = 0);
+    int DungeonHelperRequireClearCount = 0, int LimitAchieveId = 0, uint[] LimitAdditionalEffects = null);
 
 /// <summary>DungeonRoomTable::LoadRooms (dungeonroom.cpp:1055-1072): the rows of table/dungeonroom.xml by room id.</summary>
 public sealed class DungeonRooms
@@ -48,6 +50,14 @@ public sealed class DungeonRooms
     {
         long from = dungeonId * 1000L + 1, to = dungeonId * 1000L + 999;
         return rooms.Values.Where(r => r.Id >= from && r.Id <= to).OrderBy(r => r.Id).ToList();
+    }
+
+    static int XmlAtoi(string s)
+    {
+        s = s.Trim();
+        int i = 0; if (i < s.Length && s[i] is '-' or '+') i++;
+        int j = i; while (j < s.Length && char.IsAsciiDigit(s[j])) j++;
+        return j > i && long.TryParse(s.AsSpan(0, j), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long v) ? unchecked((int)v) : 0;
     }
 
     /// <param name="available">IsElementAvailable (QuestTable.Available): FUN_14028faa0 skips the rows that fail it.</param>
@@ -76,11 +86,16 @@ public sealed class DungeonRooms
             QuestTable.QueryBool(e, "limitMeratRevival", ref limitMerat);
             QuestTable.QueryUInt(e, "defaultRevivalLimitCount", ref revivals);
             QuestTable.QueryInt(e, "dungeonHelperRequireClearCount", ref helperRequire);   // dungeonroom.cpp:432
+            int limitAchieve = 0;
+            QuestTable.QueryInt(e, "limitAchieveID", ref limitAchieve);
+            var effects = new List<uint>();
+            foreach (var tok in ((string)e.Attribute("limitAdditionalEffects") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+                effects.Add(unchecked((uint)XmlAtoi(tok)));   // XmlTokenList of unsigned: a part without a number gives 0
             var fields = new List<int>();
             foreach (var tok in ((string)e.Attribute("fieldIDs") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
                 if (int.TryParse(tok.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int f)) fields.Add(f);
             t.rooms[id] = new DungeonRoom(id, group, max, fields.ToArray(), level, limitLevel, timeUp, bossIcon, chaosMeter,
-                limitMeso, limitMerat, revivals, helperRequire);
+                limitMeso, limitMerat, revivals, helperRequire, limitAchieve, effects.ToArray());
         }
         return t;
     }

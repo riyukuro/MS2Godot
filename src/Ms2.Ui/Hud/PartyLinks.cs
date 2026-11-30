@@ -24,6 +24,9 @@ public sealed class PartyLinks
     public Func<int, int> EnterState = _ => 0;
     /// <summary>DungeonRoomTable::GetRoom, for ShowEnterLimitMessage (<see cref="EnterLimitNotice"/>).</summary>
     public Func<int, DungeonRoom> RoomOf = _ => null;
+    /// <summary>The limit achievement's name (enter limit 13's notice) and the limit effect's level 1 name (17's).</summary>
+    public Func<int, string> AchieveName;
+    public Func<uint, string> EffectName;
     /// <summary>The dungeon room's name (CStringTable::FUN_141811980(0x14, room)).</summary>
     public Func<int, string> DungeonName = _ => "";
     /// <summary>GetStringByKey.</summary>
@@ -93,7 +96,7 @@ public sealed class PartyLinks
         int state = EnterState(roomId);
         if (state >= 10)
         {
-            string text = EnterLimitNotice.Text(state, RoomOf(roomId), Common, Key);
+            string text = EnterLimitNotice.Text(state, RoomOf(roomId), Common, Key, AchieveName, EffectName);
             if (!string.IsNullOrEmpty(text)) Notice(text);
             return;
         }

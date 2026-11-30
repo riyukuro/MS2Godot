@@ -294,7 +294,7 @@ public sealed class DungeonRoomDialogController : UiController
             15 => Common("s_field_limit_gearScore"),
             16 => Common("s_field_limit_clear_dungeon"),
             17 => ClientFormat.Format(Common("s_field_limit_additionalEffect"), string.Concat(room.LimitAdditionalEffects.Select(
-                id => "[" + (Model.Tables.StringTableText(0x4c, id) ?? "") + "] "))),
+                id => "[" + (Model.Tables.AdditionalDescription(id, 1, "name") ?? "") + "] "))),
             18 => Common("s_dungeon_enter_limit_recommend_weapon"),
             _ => null,
         };

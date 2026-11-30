@@ -27,9 +27,20 @@ public class EnterLimitNoticeTests {
         Assert.That(text, Is.EqualTo("level 55"));
     }
 
-    [Test] public void AchievementAndEffectReasonsAreNotBuiltYet() {
-        Assert.That(Text(13, Room), Is.Null);
-        Assert.That(Text(17, Room), Is.Null);
+    [Test] public void TheAchievementLimitNamesTheRoomsAchievement() {
+        // case 13 (uidungeonroomdialog.cpp:2240): common 0x99c with FUN_14093b970(m_limitAchieveID)
+        var room = Room with { LimitAchieveId = 40001 };
+        var text = EnterLimitNotice.Text(13, room, id => id == 0x99c ? "needs {0}" : "", Key, id => "ach" + id);
+        Assert.That(text, Is.EqualTo("needs ach40001"));
+        Assert.That(EnterLimitNotice.Text(13, room, id => id == 0x99c ? "needs {0}" : "", Key), Is.EqualTo("needs "), "no trophy texts: an empty name");
+    }
+
+    [Test] public void TheEffectLimitListsEachEffectsNameInBrackets() {
+        // case 17 (:2246-2257): "[name] " per limit effect, then s_field_limit_additionalEffect over the list
+        var room = Room with { LimitAdditionalEffects = new uint[] { 70000101, 70000102 } };
+        var text = EnterLimitNotice.Text(17, room, Common, k => k == "s_field_limit_additionalEffect" ? "effects: {0}" : "", effectName: id => "e" + id);
+        Assert.That(text, Is.EqualTo("effects: [e70000101] [e70000102] "));
+        Assert.That(EnterLimitNotice.Text(17, Room, Common, k => "effects: {0}!"), Is.EqualTo("effects: !"), "a room without limit effects");
     }
 
     [Test] public void OtherReasonsShowNothing() {

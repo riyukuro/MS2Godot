@@ -12,6 +12,12 @@ namespace Ms2Godot.Net;
 /// </summary>
 public partial class LiveSession
 {
+    /// <summary>FUN_14093b970 (the achievement's name) for the limit 13 notice; set by the HUD (the trophy texts).</summary>
+    public Func<int, string> LimitAchieveName;
+
+    /// <summary>FUN_141812290(id, 1, "name") (the additional effect's name) for the limit 17 notice; set by the HUD.</summary>
+    public Func<uint, string> LimitEffectName;
+
     /// <summary>CMyCharacter::m_states and its NotifyDungeonEnterState (<see cref="DungeonEnterStates.Changed"/>).</summary>
     public DungeonEnterStates DungeonEnterTable { get; } = new();
 
@@ -39,7 +45,8 @@ public partial class LiveSession
             case 2:
             {
                 if (DungeonRoomOf == null) { ReadNotApplied("FieldEntrance", 2); break; }
-                var text = EnterLimitNotice.Text(m.Type, DungeonRoomOf(m.Id), MessageBoxData.Common, k => MessageBoxData.CommonByKey(k) ?? "");
+                var text = EnterLimitNotice.Text(m.Type, DungeonRoomOf(m.Id), MessageBoxData.Common, k => MessageBoxData.CommonByKey(k) ?? "",
+                    LimitAchieveName, LimitEffectName);
                 if (text == null) ReadNotApplied("FieldEntrance", 2);
                 else if (text.Length != 0) SystemNoticeSink?.Invoke(text);
                 break;
