@@ -23,10 +23,10 @@ public sealed class CubeCraftState
     /// <summary>Unk_PCCubeCraft (ctor @0x1410a8550, cubecraft_2.cpp:282): the craft mode and the cube item.</summary>
     public sealed class Craft
     {
-        /// <summary>m_nMode (GetMode @0x1410a8a90).</summary>
-        public int Mode { get; }
-        /// <summary>m_spItem: the CubeItemInfo the craft was made with.</summary>
-        public CubeItemInfo Item { get; }
+        /// <summary>m_nMode (GetMode @0x1410a8a90); SetMode (@0x1410aa550, cubecraft_2.cpp:693) writes it.</summary>
+        public int Mode { get; internal set; }
+        /// <summary>m_spItem: the CubeItemInfo the craft was made with; SetCurrentItem (@0x1410aa5c0, :708) copies into it.</summary>
+        public CubeItemInfo Item { get; internal set; }
         /// <summary>FUN_1410a8ab0 (cubecraft_2.cpp:332): mode 2, the craft of a lifted cube.</summary>
         public bool HoldsLift => Mode == 2;
         /// <summary>m_ptCell: the corner of the cell the craft points at (GetCellPosition).</summary>
@@ -96,6 +96,7 @@ public sealed class CubeCraftState
         Current = null;
         Pending = null;
         ModelLoaded = false;
+        Guide = null;
         CraftChanged?.Invoke();
     }
 
@@ -171,11 +172,132 @@ public sealed class CubeCraftState
         {
             c.Lift = 0f;
             if (CubeMode != 1) c.Cell = CubeCell.Position(CubeCell.InFrontOf(o.Point, o.RotZ, c.Lift, 1));
+            else if (Guide != null) c.Cell = GuideCell(Guide);
         }
+        RebuildGuides(c);
+    }
+
+    /// <summary>Unk_PCCubeCraft::RebuildGuides (@0x1410a9cc0, cubecraft_2.cpp:398-531), as far as it is state: the guide
+    /// cube only for the local owner in craft modes 0, 1 and 2 (with its yaw), and the carried item model.</summary>
+    void RebuildGuides(Craft c)
+    {
+        var o = Owner;
+        bool local = o != null && o.IsLocal;
         c.HasGuide = local && c.Mode is 0 or 1 or 2;
         if (c.HasGuide) c.GuideYaw = GuideYawOf(o.TargetYaw);
         c.CarriesItemModel = CubeMode == 2 && c.Mode is 0 or 2 && c.Item != null;
     }
+
+    /// <summary>ResponseCube mode 0 for the pc's craft (CSceneStateGame::OnResponseCube, scenestategame.cpp:9876): the pc's
+    /// craft, when it is in cube mode, does SetMode (<c>m_nMode = n; RebuildGuides()</c>, cubecraft_2.cpp:693-697). No craft:
+    /// nothing.</summary>
+    public void SetCraftMode(int mode)
+    {
+        var c = Current;
+        if (c == null) return;
+        c.Mode = mode;
+        RebuildGuides(c);
+        CraftChanged?.Invoke();
+    }
+
+    /// <summary>ResponseCube mode 1 for the pc's craft: SetCurrentItem (@0x1410aa5c0, cubecraft_2.cpp:708-722) clears the
+    /// pending flag; a null item clears the craft's item; the same instance and item id change nothing; else the item is
+    /// copied and the guides rebuilt. Returns whether it was copied (the local pc then also selects it in the palette, :720-721).</summary>
+    public bool SetCraftItem(CubeItemInfo info)
+    {
+        var c = Current;
+        if (c == null) return false;
+        c.Item ??= new CubeItemInfo();
+        if (info == null)
+        {
+            c.Item = new CubeItemInfo();
+            return false;
+        }
+        if (c.Item.InstanceId == info.InstanceId && c.Item.ItemId == info.ItemId) return false;
+        c.Item = new CubeItemInfo { ItemId = info.ItemId, InstanceId = info.InstanceId, Count = info.Count, Look = info.Look };
+        RebuildGuides(c);
+        CraftChanged?.Invoke();
+        return true;
+    }
+
+    /// <summary>The pc's construction guide (PC::GetGuide(0), pc.cpp:2083-2102): CConstructionGuideObject, the free-flying
+    /// guide a cube mode 1 builder steers. Null while there is none.</summary>
+    public sealed class ConstructionGuide
+    {
+        /// <summary>The guide's object id (the packet's guide id).</summary>
+        public int Id;
+        public long OwnerUid;
+        /// <summary>vfunc_18: the guide's point.</summary>
+        public Vector3 Position;
+        /// <summary>vfunc_20: its rotation as the create packet gave it (FUN_1410a1ee0's vfunc_21(kDir)).</summary>
+        public Vector3 Direction;
+        /// <summary>m_nDc8: the item id the create packet carried.</summary>
+        public int ItemId;
+    }
+
+    /// <summary>PC::GetConstructionGuide (pc.cpp:2102).</summary>
+    public ConstructionGuide Guide { get; private set; }
+
+    /// <summary>The common string of the notice a remove gives the local builder (FUN_141275260(0xbb2, 1, 1),
+    /// scenestategame.cpp:12333).</summary>
+    public const int GuideEndedText = 0xbb2;
+
+    /// <summary>OnGuideObject mode 0, type 0 (scenestategame.cpp:12268-12274) through CConstructionGuideObject::FUN_1410a1ee0
+    /// (cubecraft_1.cpp:536-545): the owner's point with z + 50 replaces the packet's position, the packet's direction is
+    /// kept, the item id is stored; vfunc_127 (:762) then sets it as the pc's guide 0. The caller has found the owner (the
+    /// client drops the packet without one). A craft already running in cube mode 1 takes the guide's cell now.
+    /// STILL-OPEN: the model, god mode info, bird head, the guide camera focus.</summary>
+    public ConstructionGuide CreateGuide(int guideId, long ownerUid, Vector3 ownerPoint, Vector3 direction, int itemId)
+    {
+        var g = new ConstructionGuide
+        {
+            Id = guideId, OwnerUid = ownerUid, Position = new Vector3(ownerPoint.X, ownerPoint.Y, ownerPoint.Z + 50f),
+            Direction = direction, ItemId = itemId,
+        };
+        Guide = g;
+        return g;
+    }
+
+    /// <summary>What <see cref="RemoveGuide"/> asks the host to do.</summary>
+    public enum GuideRemoval
+    {
+        /// <summary>No such guide: the packet is dropped.</summary>
+        None,
+        /// <summary>The guide went (vfunc_128, cubecraft_1.cpp:771; PC::SetGuide(null, 0)).</summary>
+        Removed,
+        /// <summary>The guide went and the local builder has an active craft: MyPC::SendCraftModeOff and the
+        /// <see cref="GuideEndedText"/> notice (scenestategame.cpp:12330-12334).</summary>
+        SendCraftModeOff,
+    }
+
+    /// <summary>OnGuideObject mode 1 (scenestategame.cpp:12312-12337): the guide with that id goes; when the owner is the
+    /// local MyPC and it has an active craft (GetActiveCubeCraft), the caller sends CraftModeOff and shows the notice.</summary>
+    public GuideRemoval RemoveGuide(int guideId, bool ownerIsLocal, bool dead)
+    {
+        if (Guide == null || Guide.Id != guideId) return GuideRemoval.None;
+        Guide = null;
+        return ownerIsLocal && Active(dead) != null ? GuideRemoval.SendCraftModeOff : GuideRemoval.Removed;
+    }
+
+    /// <summary>OnGuideObject mode 2 (scenestategame.cpp:12341-12350, CGuideObject::vfunc_129 @0x1410a1830): the guide's state
+    /// records (StateFloat, state 0x24). Each record's point becomes the guide's point. STILL-OPEN: the record's rotation, and
+    /// the state manager's own handling.</summary>
+    public bool ApplyGuideSync(int guideId, System.Collections.Generic.IReadOnlyList<StateSync> records)
+    {
+        var g = Guide;
+        if (g == null || g.Id != guideId) return false;
+        for (int i = 0; i < records.Count; i++)
+        {
+            var p = records[i].Position;
+            g.Position = new Vector3(p.X, p.Y, p.Z);
+        }
+        return true;
+    }
+
+    /// <summary>FUN_1410b7ba0 with the guide's point and rotation, -200 and snap 0 (cubecraft_2.cpp:355-359, :1557-1561),
+    /// then GetCellPosition. The snap 0 leaves the rotation out of the cell.</summary>
+    static Vector3 GuideCell(ConstructionGuide g) =>
+        CubeCell.Position(CubeCell.InFrontOf(g.Position, g.Direction.Z, -200f, 0));
 
     /// <summary>FUN_1410aa6f0 (:922-925): the target yaw (PCBase::GetTargetYaw, m_f934) snapped up to 90 degrees,
     /// (float)(int)((z + 89) / 90) * 90 with no sign branch; then m_fYaw (0) added. The client keeps m_f934 in [0, 360)
@@ -200,10 +322,18 @@ public sealed class CubeCraftState
         var o = Owner;
         if (c == null || !c.HasGuide || o == null || !o.IsLocal) return;
         if (o.StateId == 0x10) return;
-        if (CubeMode == 1) return;
-        var front = CubeCell.InFrontOf(o.Point, o.RotZ, c.Lift, 1);
-        if (c.HoldsLift) front = FreeCell(front, o.Cubes);
-        var down = CubeCell.Position(front);
+        Vector3 down;
+        if (CubeMode == 1)
+        {
+            if (Guide == null) return;
+            down = GuideCell(Guide);
+        }
+        else
+        {
+            var front = CubeCell.InFrontOf(o.Point, o.RotZ, c.Lift, 1);
+            if (c.HoldsLift) front = FreeCell(front, o.Cubes);
+            down = CubeCell.Position(front);
+        }
         if (down == c.Cell) return;
         c.Cell = down;
         c.GuideYaw = GuideYawOf(o.TargetYaw);
@@ -420,8 +550,7 @@ public sealed class CubeCraftState
         send = null;
         var craft = Active(dead);
         if (craft == null) return PlacementStop.NoCraft;
-        const bool hasConstructionGuide = false;
-        if (CubeMode == 1 && !hasConstructionGuide) return PlacementStop.NoConstructionGuide;
+        if (CubeMode == 1 && Guide == null) return PlacementStop.NoConstructionGuide;
         if (craft.Mode == 1) return PlacementStop.BuildNotice;
         if (!craft.HasGuide) return PlacementStop.NoGuide;
         var item = craft.Item;
