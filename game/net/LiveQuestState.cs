@@ -89,7 +89,10 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     public int? FameGrade(int alliance) => FameGradeSource?.Invoke(alliance);
     public int? MasteryGrade(int type) => null;
     public int? DungeonRecord(uint dungeon) => null;
-    public int? DungeonEnterState(uint dungeon) => null;
+    /// <summary>vfunc_o10_16 (questmanager_2.cpp:527-530): CMyCharacter::GetDungeonEnterState(id), the table the FieldEntrance packet fills
+    /// (0 for a dungeon it does not name); null when no source is given. A quest's enterDungeon needs it under 10 (QuestRules).</summary>
+    public Func<uint, int?> DungeonEnterStateSource { get; init; }
+    public int? DungeonEnterState(uint dungeon) => DungeonEnterStateSource?.Invoke(dungeon);
     /// <summary>vfunc_o10_17 (questmanager_2.cpp:532-535): the record manager's CanClaimHelperReward, 1 or 0; null without the record
     /// book or its room table (DungeonRecordBook.HelperRewardFlag).</summary>
     public int? DungeonHelperReward(uint dungeon) => HelperRewardSource?.Invoke(dungeon);

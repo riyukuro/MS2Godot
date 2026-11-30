@@ -56,4 +56,38 @@ public class LiveQuestInputsTests
                 Assert.That(new QuestRules(table, State(book, table, job, fame ?? 9, 7)).CanStart(next), Is.False, $"{next} other sub job");
         }
     }
+
+    [GameData]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    public void AQuestWithAnEnterDungeonStartsOnlyWhileTheDungeonsEnterStateIsUnderTen(string env, string region)
+    {
+        // vfunc_o10_16 (questmanager_2.cpp:527-530) is GetDungeonEnterState; the require (QuestRules) passes below 10
+        using var packs = new PackSet(RcGap.Data(env));
+        var table = QuestTable.Load(packs, new[] { "en" }, region, _ => true);
+        var quests = table.Quests.Where(q => q.Require.EnterDungeon != 0).ToList();
+        Assert.That(quests, Is.Not.Empty, "the data has quests with an enterDungeon");
+        bool? Start(QuestData q, Func<uint, int?> source)
+        {
+            var st = new LiveQuestState(new QuestBook(), table, null, 1, 99, 2000001, null)
+            {
+                LevelSource = () => 99, JobSource = () => q.Require.Job.Length > 0 ? q.Require.Job[0] : 0, DungeonEnterStateSource = source,
+            };
+            return new QuestRules(table, st).CanStart((int)q.Id);
+        }
+        foreach (var q in quests)
+        {
+            Assert.That(Start(q, null), Is.Not.True, $"{q.Id} without a table is unknown or refused");
+            foreach (int limit in new[] { 10, 12, 15, 18 })
+                Assert.That(Start(q, _ => limit), Is.False, $"{q.Id} at limit {limit}");
+        }
+        // the quests the rest of the require lets through at state 0 or 1 start; with no source their start is unknown
+        var open = quests.Where(q => Start(q, _ => 0) == true).ToList();
+        Assert.That(open, Is.Not.Empty, "a quest starts once the table says rookie");
+        foreach (var q in open)
+        {
+            Assert.That(Start(q, null), Is.Null, $"{q.Id} unknown without the table");
+            Assert.That(Start(q, _ => 1), Is.True, $"{q.Id} veteran");
+        }
+    }
 }

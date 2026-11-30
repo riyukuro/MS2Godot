@@ -64,7 +64,7 @@ public partial class LiveSession
         {
             JobGroup = Me.User.JobCode, SubJobSource = () => Me.User?.Job,
             FameGradeSource = a => Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Fame.GetGradeByPoint(a, Fame.GetFamePoints(a)),
-            HelperRewardSource = DungeonRecords.HelperRewardFlag,
+            HelperRewardSource = DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = QuestDungeonEnterState,
         };
     }
 

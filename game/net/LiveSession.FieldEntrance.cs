@@ -18,6 +18,9 @@ public partial class LiveSession
     /// <summary>CMyCharacter::GetDungeonEnterState (@0x140d9f880): the stored state, 0 for an id no packet named.</summary>
     public int DungeonEnterStateOf(int dungeonId) => DungeonEnterTable.StateOf(dungeonId);
 
+    /// <summary>The quest rules' view of the table (CQuestManager::vfunc_o10_16, questmanager_2.cpp:527): the stored state of the dungeon, 0 when none was sent.</summary>
+    public int? QuestDungeonEnterState(uint dungeon) => DungeonEnterStateOf((int)dungeon);
+
     /// <summary>True once an enter state packet arrived; before it the table is not known (a server that never sends it).</summary>
     public bool DungeonEnterStatesKnown => DungeonEnterTable.Known;
 
