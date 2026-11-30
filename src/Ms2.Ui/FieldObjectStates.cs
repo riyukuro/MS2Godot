@@ -650,6 +650,34 @@ public sealed class LiftableObjects
         return null;
     }
 
+    /// <summary>The field's lifts (those bound to an entity), in no order: the host marks each one for the quest navigator.</summary>
+    public IReadOnlyCollection<Lift> All => lifts.Values;
+
+    /// <summary>A field lift was bound to its entity (CLiftableObject::BindEntity posts NotifyAddLiftable, liftableobject.cpp:212).</summary>
+    public Action<Lift> FieldLiftAdded;
+
+    /// <summary>
+    /// WorldService::FindNearestLiftableObject (@0x141bd51a0, worldservice_1.cpp:7505-7537): over the lifts in state 0 whose
+    /// item id (FUN_141447cc0, m_nA8) is in <paramref name="ids"/>, the one nearest the player in the xy plane
+    /// (GetPlanarDistance @0x140966ea0), with its position. The first of equal distances keeps. Null without an id or a hit.
+    /// A lift made by name has no entity here, so no position and no item id: it is never a hit (the client binds it to its
+    /// cube's entity; STILL-OPEN, see <see cref="LiftableObjects"/>).
+    /// </summary>
+    public (double X, double Y, double Z, float Dist)? FindNearest(HashSet<int> ids, double px, double py)
+    {
+        if (ids.Count == 0) return null;
+        (double, double, double, float)? best = null;
+        float bestDist = float.MaxValue;
+        foreach (var l in lifts.Values)
+        {
+            if (l.State != 0 || !l.HasEntity || !ids.Contains(l.ItemId)) continue;
+            float dx = (float)l.Position.X - (float)px, dy = (float)l.Position.Y - (float)py;
+            float d = MathF.Sqrt(dx * dx + dy * dy);
+            if (d < bestDist) { bestDist = d; best = (l.Position.X, l.Position.Y, l.Position.Z, d); }
+        }
+        return best;
+    }
+
     static void SetHighlight(Lift l, bool on)
     {
         if (!l.HasEntity) return;                            // liftableobject.cpp:350-351: no entity, nothing
@@ -709,6 +737,7 @@ public sealed class LiftableObjects
             l.Range = (float)e.Number("ActionDistance", 150);
             l.Position = e.Position;
             l.ItemId = (int)(uint)e.Number("ItemID");
+            FieldLiftAdded?.Invoke(l);
             n++;
         }
         Holding = false;

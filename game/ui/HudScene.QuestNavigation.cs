@@ -12,7 +12,7 @@ namespace Ms2Godot.Ui;
 /// the portal on the path. Both start when the field's contents are up (the client's NotifyCreateMyPC, the object notifies,
 /// NotifyCompleteMyPC), and each frame runs the navigator (FUN_140c99ee0) and then the movie (vfunc_15).
 /// <para>
-/// STILL-OPEN: no liftable is marked or traced (the field has no lift objects here); the beam effect is not drawn from the
+/// STILL-OPEN: the beam effect is not drawn from the
 /// navigator (the offline beam is <see cref="World.QuestGuide"/>); the tracked quest id is kept for the HUD's life only (the
 /// game option Etc m_n30 is not stored); an interact object counts as active (CInteractObject m_nState == 1) whatever its
 /// server state; an npc's anchor is its root raised by its model height, not its "Eff_UI" node.
@@ -55,6 +55,7 @@ public partial class HudScene
             PlayerPosition = QuestNavigationPlayer,
             NearestNpc = QuestNavigationNearestNpc,
             NearestInteract = QuestNavigationNearestInteract,
+            NearestLiftable = QuestNavigationNearestLiftable,
             Portals = () => questNavigationPortals,
             CanShowBeam = QuestBeamAllowed,
             LoadTracked = () => questNavigationTracked,
@@ -72,6 +73,8 @@ public partial class HudScene
             NpcAnchor = id => questNavigationNpcs.TryGetValue(id, out var n) ? NpcAnchorOf(n) : null,
             PropActive = name => questNavigationProps.ContainsKey(name) ? true : null,
             PropPosition = name => questNavigationProps.TryGetValue(name, out var e) ? new QuestNavigationController.Point((float)e.Position.X, (float)e.Position.Y, (float)e.Position.Z) : null,
+            LiftState = name => live?.Liftables.Find(name)?.State,
+            LiftPosition = name => live?.Liftables.Find(name) is { } l ? new QuestNavigationController.Point((float)l.Position.X, (float)l.Position.Y, (float)l.Position.Z) : null,
             PortalPosition = id => questNavigationPortalById.TryGetValue(id, out var p) ? new QuestNavigationController.Point((float)p.Position.X, (float)p.Position.Y, (float)p.Position.Z) : null,
             PortalShown = id => questNavigationPortalById.TryGetValue(id, out var p) && p.Visible,
             Project = ProjectQuestNavigation,
@@ -99,6 +102,11 @@ public partial class HudScene
             questNavigationProps[e.Name] = (rowId, e.Position);
             c.AddInteract(e.Name, rowId, MinimapIcons.InteractRowOf(assets.Packs, rowId).type);
         }
+        // OnAddLiftable: a marker for every lift bound to its field entity (NotifyAddLiftable at BindEntity); those attached
+        // before this open are listed here, the later ones come through FieldLiftAdded
+        if (live != null)
+            foreach (var l in live.Liftables.All)
+                if (l.HasEntity) c.AddLiftable(l.Name, l.ItemId);
         foreach (var p in fc.Portals.All)
         {
             questNavigationPortalById[p.Id] = p;
@@ -138,6 +146,8 @@ public partial class HudScene
             };
             live.NpcAdded += onNpcAdded;
             live.NpcRemoved += onNpcRemoved;
+            Action<Ms2.Ui.LiftableObjects.Lift> onLiftAdded = l => questNavigation?.AddLiftable(l.Name, l.ItemId);
+            live.Liftables.FieldLiftAdded += onLiftAdded;
             unwatchQuestNavigation = () =>
             {
                 live.Quests.Started -= onStarted;
@@ -145,6 +155,7 @@ public partial class HudScene
                 live.Quests.Changed -= onChanged;
                 live.NpcAdded -= onNpcAdded;
                 live.NpcRemoved -= onNpcRemoved;
+                live.Liftables.FieldLiftAdded -= onLiftAdded;
             };
         }
     }
@@ -297,6 +308,13 @@ public partial class HudScene
             if (d < bestDist) { bestDist = d; best = (p.X, p.Y, p.Z, d); }
         }
         return best;
+    }
+
+    /// <summary>WorldService::FindNearestLiftableObject over the quest's liftable ids: the closest lift still in state 0.</summary>
+    (double X, double Y, double Z, float Dist)? QuestNavigationNearestLiftable(HashSet<int> ids)
+    {
+        if (ids.Count == 0 || Ms2Godot.Net.LiveSession.Instance is not { } live || QuestNavigationPlayer() is not { } me) return null;
+        return live.Liftables.FindNearest(ids, me.X, me.Y);
     }
 
     /// <summary>The camera's projection for the markers: the stage point and the camera-pitch shift there.</summary>
