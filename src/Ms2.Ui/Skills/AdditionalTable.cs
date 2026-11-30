@@ -29,6 +29,10 @@ public sealed class AdditionalLevelData
     /// <summary>&lt;Basic disableRevivalHere&gt; (m_bDisableRevivalHere +0x6b, additionalactionadditional.cpp:1079):
     /// FUN_140972a00 (additionalcli_2.cpp:1100) sets the list's IsDisableRevivalHere from any enabled, unsuspended effect with it.</summary>
     public bool DisableRevivalHere;
+    /// <summary>&lt;Basic itemSlotDisable&gt; (m_nItemSlotDisable, additionalactionadditional.cpp:1086): an equip slot (the item's
+    /// CItem::FUN_140527a20 slot) whose item the effect turns off: FUN_140972a00 (additionalcli_2.cpp:1105-1106) keeps the last
+    /// enabled, unsuspended effect's as the list's, which IsItemSlotDisabled (:439-444) asks; 0 for none.</summary>
+    public uint ItemSlotDisable;
     /// <summary>&lt;Motion hide&gt; (m_motion.m_nHide, :1100): FUN_140972a00 (additionalcli_2.cpp:1072) sets the list's
     /// IsHidden from any enabled, unsuspended effect with it.</summary>
     public int Hide;
@@ -185,6 +189,7 @@ public sealed class AdditionalLevelData
             lv.PvpOnOff = Xml.Bool(basic, "pvpOnOff");
             lv.ForceApplyTarget = Xml.Int(basic, "forceApplyTarget");
             lv.DisableRevivalHere = Xml.Bool(basic, "disableRevivalHere");
+            lv.ItemSlotDisable = Xml.UInt(basic, "itemSlotDisable");
             lv.AttackPossibleSkillIds = TokenSet((string)basic.Attribute("attackPossibleSkillIDs"));
         }
         if ((e.Element("Condition") ?? e.Element("beginCondition")) is { } condition) lv.AllowBattleRidingState = Xml.Bool(condition, "allowBattleRidingState");

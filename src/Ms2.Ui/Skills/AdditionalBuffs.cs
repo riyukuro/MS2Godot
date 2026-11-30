@@ -757,6 +757,28 @@ public sealed class AdditionalBuffList
     }
 
     /// <summary>
+    /// m_nItemSlotDisable as FUN_140972a00 (additionalcli_2.cpp:1105-1106) sums it: the &lt;Basic itemSlotDisable&gt; of the last
+    /// enabled, unsuspended effect (in the map's walk) that has one, else 0.
+    /// STILL-OPEN: the client walks the CAtlMap's hash order; here it is the add order (they differ only with two such effects).
+    /// </summary>
+    public int ItemSlotDisable
+    {
+        get
+        {
+            int slot = 0;
+            foreach (var b in map.Values)
+                if (b.Enabled != 0 && !b.Suspended && b.LevelData.ItemSlotDisable != 0) slot = (int)b.LevelData.ItemSlotDisable;
+            return slot;
+        }
+    }
+
+    /// <summary>IsItemSlotDisabled @0x1409703d0 (additionalcli_2.cpp:439-444): never slot 0, else the slot is the list's
+    /// <see cref="ItemSlotDisable"/>. CEquipment::FUN_1411e76c0 leaves such an item's stats out (equipment.cpp:3005,
+    /// <see cref="Items.WornEquipment.Abilities"/>) and the cast check's weapon condition refuses a hand in it (skillslot.cpp:3285,
+    /// :3293, <see cref="SlotWorld.ItemSlotDisabled"/>).</summary>
+    public bool IsItemSlotDisabled(int slot) => slot != 0 && ItemSlotDisable == slot;
+
+    /// <summary>
     /// m_motion.m_nSuperArmor as FUN_140972a00 (additionalcli_2.cpp:1077-1080) sums it: the largest &lt;Motion superArmor&gt;
     /// of the enabled, unsuspended effects that <see cref="SuperArmorApplies"/> lets count in the field.
     /// </summary>

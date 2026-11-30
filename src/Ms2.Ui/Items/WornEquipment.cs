@@ -180,11 +180,14 @@ public sealed partial class WornEquipment
     /// wearer can use (PC::CanUseItem, <paramref name="canUse"/>) at its level (CItem::CanUseAtLevel, item.cpp:653,
     /// <see cref="ItemData.IsLevelAllowed"/>), except a suit (subtype 0x16) in PA and a two-handed weapon in LH: per special
     /// ability below 0xcf, CItemStatus::GetSpecialValue(k, 3, 5) (itemsocketsystemutil.cpp:1955), the five option groups
-    /// (CItemOption::SumSpecialValue, itemoptiondata_1.cpp:104) plus the limit break's special option. STILL-OPEN: the PvP
-    /// field values (FUN_14062ff70), slots a buff disables (IsItemSlotDisabled), the pet item; GetAbilityTotal's buff and
+    /// (CItemOption::SumSpecialValue, itemoptiondata_1.cpp:104) plus the limit break's special option. An item in the slot the
+    /// wearer's buffs disable (<paramref name="slotDisabled"/>: AdditionalCliList::IsItemSlotDisabled of CItem::FUN_140527a20,
+    /// equipment.cpp:3005; item.cpp:1278-1283: the worn hand of a one-handed weapon of subtype 0x1f / 0x22, else the model's first
+    /// slot group) adds nothing. STILL-OPEN: the PvP field values (FUN_14062ff70), the pet item; GetAbilityTotal's buff and
     /// game rule (hot time) terms are in <see cref="AbilityTotal(int, int, AdditionalBuffList, SpecialAbilityHotTimes, bool)"/>. Null when the record has no equipment lists.
     /// </summary>
-    public static Dictionary<int, int> Abilities(PcInfo record, ItemDataTable items, ItemModelTable models, Func<Item, bool> canUse)
+    public static Dictionary<int, int> Abilities(PcInfo record, ItemDataTable items, ItemModelTable models, Func<Item, bool> canUse,
+                                                 Func<int, bool> slotDisabled = null)
     {
         if (record?.Equips == null) return null;
         var sum = new Dictionary<int, int>();
@@ -197,6 +200,7 @@ public sealed partial class WornEquipment
         {
             var it = Hud.InventoryController.ToItem(e, items);
             if (it == null || (int)e.Slot == 0 || !canUse(it) || !it.Data.IsLevelAllowed(record.Level)) continue;
+            if (slotDisabled != null && slotDisabled(ItemSlot(it.Data, e.Slot, models))) continue;
             if ((e.Slot == EquipSlot.PA && it.Data.EquipSubtype == 0x16) || (e.Slot == EquipSlot.LH && IsTwoHanded(it.Data, models)))
                 continue;
             foreach (var g in e.Options.Special) foreach (var (k, v) in g) Add(k, v);
@@ -204,6 +208,11 @@ public sealed partial class WornEquipment
         }
         return sum;
     }
+
+    /// <summary>CItem::FUN_140527a20 @0x140527a20 (item.cpp:1278-1283): a one-handed weapon of subtype 0x1f / 0x22 worn in a hand
+    /// (m_68) gives that hand, any other item its model's first slot group (GetModelOrEmpty()->GetFirstGroupType, 0 without one).</summary>
+    public static int ItemSlot(ItemData d, EquipSlot worn, ItemModelTable models) =>
+        d.EquipSubtype is 0x1f or 0x22 && worn != 0 ? (int)worn : models.Get(d.ItemPreset)?.FirstSlotType ?? 0;
 
     /// <summary>
     /// CEquipment::GetAbilityTotal @0x1411e1160 (equipment.cpp:740): the worn items' <see cref="Abilities"/> of

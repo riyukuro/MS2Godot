@@ -52,7 +52,7 @@ public class AdditionalCacheTests
                     && n.IndexOf('/', AdditionalTable.Gms2Folder.Length) < 0 && n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
                     if (uint.TryParse(Path.GetFileNameWithoutExtension(n), out var id)) ids.Add(id);
             Assert.That(ids.Count, Is.GreaterThan(1000));
-            int category9 = 0, shields = 0, shieldUis = 0, levels = 0, balloons = 0, specials = 0, armors = 0, stuns = 0, overlaps = 0, keeps = 0, overlapKeeps = 0, dotSounds = 0, confusions = 0, noFlies = 0, silences = 0;
+            int category9 = 0, shields = 0, shieldUis = 0, levels = 0, balloons = 0, specials = 0, armors = 0, stuns = 0, overlaps = 0, keeps = 0, overlapKeeps = 0, dotSounds = 0, confusions = 0, noFlies = 0, silences = 0, slotDisables = 0;
             foreach (var id in ids.Append(0u).Append(99999999u))
             {
                 var a = xml.Additional.GetAdditional(id);
@@ -80,6 +80,8 @@ public class AdditionalCacheTests
                     if (la.NoFly != 0) noFlies++;
                     Assert.That((lb.SkillUseDisable, lb.SkillUseDisableIds), Is.EqualTo((la.SkillUseDisable, la.SkillUseDisableIds)), $"effect {id} level {lv} skill use disable");
                     if (la.SkillUseDisable != 0 || la.SkillUseDisableIds != null) silences++;
+                    Assert.That(lb.ItemSlotDisable, Is.EqualTo(la.ItemSlotDisable), $"effect {id} level {lv} item slot disable");
+                    if (la.ItemSlotDisable != 0) slotDisables++;
                     if (la.Stun != 0) stuns++;
                     if (la.MaxBuffCount != 1) overlaps++;
                     Assert.That((lb.SpecialEffectType, lb.SpecialEffectProbability, lb.SpecialEffectValues), Is.EqualTo((la.SpecialEffectType, la.SpecialEffectProbability, la.SpecialEffectValues)), $"effect {id} level {lv} special effect");
@@ -120,6 +122,8 @@ public class AdditionalCacheTests
             Assert.That(noFlies, Is.GreaterThan(0), "levels with noFly");
             TestContext.Progress.WriteLine($"additional cache: {silences} skill use disable levels");
             Assert.That(silences, Is.GreaterThan(0), "levels with skillUseDisable or skillUseDisableIDs");
+            TestContext.Progress.WriteLine($"additional cache: {slotDisables} item slot disable levels");
+            Assert.That(slotDisables, Is.GreaterThan(0), "levels with itemSlotDisable");
             Assert.That(overlaps, Is.GreaterThan(0), "levels with a max buff count");
             TestContext.Progress.WriteLine($"additional cache: {keeps} levels with a keep effect, {overlapKeeps} with overlap keep effects");
             Assert.That(keeps, Is.GreaterThan(1000), "levels with a keep effect");

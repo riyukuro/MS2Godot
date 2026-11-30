@@ -4438,6 +4438,9 @@ public partial class HudScene : Node, IUiStageHost
             ownBuffs.UpperTargetId = live.UpperTargetId;
             if (b == null) ownBuffs.ClearAll();
             else ownBuffs.Apply(b);
+            // AdditionalCliList::FUN_140972a00 refreshes the equipment after each sum (CEquipment::FUN_1411e7660,
+            // additionalcli_2.cpp:1111-1112): of the buffs' terms only the disabled item slot is in the kept worn sums
+            if (ownBuffs.ItemSlotDisable != ownWornSlotDisable) { RefreshOwnWorn(); SampleAbilityRate(); }
         };
         foreach (var b in live.TakeBuffs()) onBuff(b);
         live.BuffReceived += onBuff;
@@ -4492,6 +4495,8 @@ public partial class HudScene : Node, IUiStageHost
     /// again only when the equipment lists or the level change. STILL-OPEN: FUN_1411e76c0 also rebuilds when a worn item
     /// expires; an item expiring while worn keeps its part here until the next change.
     /// </summary>
+    int ownWornSlotDisable;     // the own buffs' itemSlotDisable the kept worn sums were taken with
+
     void RefreshOwnWorn()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
@@ -4502,7 +4507,10 @@ public partial class HudScene : Node, IUiStageHost
         ownWornLevel = live.Me.User?.Level ?? 0;
         var info = live.Me.ToPcInfo(now);
         Func<Ms2.Ui.Items.Item, bool> canUse = it => Ms2.Ui.Items.ItemLevels.Usable(it, now);
-        var worn = Ms2.Ui.Items.WornEquipment.Abilities(info, t.Items, t.ItemModels, canUse);
+        // an item in the slot the own buffs disable adds nothing (IsItemSlotDisabled, equipment.cpp:3005)
+        var buffs = ownBuffs;
+        ownWornSlotDisable = buffs?.ItemSlotDisable ?? 0;
+        var worn = Ms2.Ui.Items.WornEquipment.Abilities(info, t.Items, t.ItemModels, canUse, buffs != null ? buffs.IsItemSlotDisabled : null);
         ownWeaponMaterial = Ms2.Ui.Items.WornEquipment.Of(info, t.Items)?.WeaponMaterial(canUse) ?? 0;
         ownWornCooldown = worn != null && worn.TryGetValue(0x23, out int v) ? v : 0;
         ownWornPushResist = worn != null && worn.TryGetValue(0x27, out int r) ? r : 0;
@@ -4666,6 +4674,7 @@ public partial class HudScene : Node, IUiStageHost
         // Unk_SsBuffs::FUN_140970bf0 and IsSkillUseDisabled (skillslot.cpp:1370-1380, :3311-3325): the own buffs' silence
         world.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;
         world.SkillUseDisabled = id => ownBuffs?.IsSkillUseDisabled(id) == true;
+        world.ItemSlotDisabled = slot => ownBuffs?.IsItemSlotDisabled(slot) == true;   // Unk_SsBuffs::IsItemSlotDisabled (skillslot.cpp:3285, :3293)
         SlotCooldowns(world);
         return world;
     }

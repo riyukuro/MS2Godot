@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Xml.Linq;
 using Ms2.Net.Packets;
+using Ms2.Ui.Items;
 using Ms2.Ui.Skills;
 using NUnit.Framework;
 
@@ -202,5 +203,85 @@ public class OwnControlBuffTests
         var ids = list.Find(2)?.LevelData?.SkillUseDisableIds;
         Assert.That(ids, Is.Not.Null.And.Not.Empty);
         Assert.That(ids.All(list.IsSkillUseDisabled), Is.True);
+    }
+
+    // ---- itemSlotDisable ----
+
+    [Test]
+    public void TheLastItemSlotDisableIsTheListsAndSlotZeroIsNever()
+    {
+        var list = List(new AdditionalLevelData { Level = 1, ItemSlotDisable = 3 }, new AdditionalLevelData { Level = 1, ItemSlotDisable = 5 },
+                        new AdditionalLevelData { Level = 1 });
+        Assert.That((list.ItemSlotDisable, list.IsItemSlotDisabled(0)), Is.EqualTo((0, false)));
+        list.Add(Add(1, 1));
+        Assert.That((list.IsItemSlotDisabled(3), list.IsItemSlotDisabled(4), list.IsItemSlotDisabled(0)), Is.EqualTo((true, false, false)),
+            "IsItemSlotDisabled (additionalcli_2.cpp:439-444)");
+        list.Add(Add(2, 3));
+        Assert.That(list.ItemSlotDisable, Is.EqualTo(3), "an effect without one keeps the slot");
+        list.Add(Add(3, 2));
+        Assert.That(list.ItemSlotDisable, Is.EqualTo(5), "the last one with a slot (additionalcli_2.cpp:1105-1106)");
+        list.Find(3).Suspended = true;
+        Assert.That(list.ItemSlotDisable, Is.EqualTo(3), "suspended");
+        list.Remove(1, 7);
+        list.Remove(3, 7);
+        Assert.That(list.ItemSlotDisable, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ADisabledHandRefusesTheWeaponSkill()
+    {
+        var t = Skills("<skill id=\"100\"><basic mainType=\"1\"><condition><weapon lh=\"0\" rh=\"52\"/></condition></basic><level value=\"1\"/></skill>");
+        var list = List(new AdditionalLevelData { Level = 1, ItemSlotDisable = 5 }, new AdditionalLevelData { Level = 1, ItemSlotDisable = 4 });
+        SlotWorld W()
+        {
+            var w = World(t, list);
+            w.Weapon = (52, 0);
+            w.ItemSlotDisabled = list.IsItemSlotDisabled;
+            return w;
+        }
+        int Why() => CastGate.Condition(W(), t.GetSkillData(100), 100, 0);
+        Assert.That(Why(), Is.EqualTo(0));
+        list.Add(Add(1, 2));
+        Assert.That(Why(), Is.EqualTo(0), "the left hand is not the skill's");
+        list.Remove(1, 7);
+        list.Add(Add(2, 1));
+        Assert.That(Why(), Is.EqualTo(0x1c), "the right hand is disabled (skillslot.cpp:3285)");
+    }
+
+    /// <summary>90051242 (the PvP zone's Basic itemSlotDisable 3) and the worn abilities (CEquipment::FUN_1411e76c0,
+    /// equipment.cpp:3005): the item in the disabled slot adds nothing.</summary>
+    [Test]
+    [GameData]
+    public void TheDisabledSlotsItemAddsNoAbility()
+    {
+        var dir = DataSets.Dir();
+        var list = DataList(dir);
+        list.Add(Add(1, 90051242));
+        Assert.That(list.Find(1)?.LevelData?.ItemSlotDisable, Is.EqualTo(3u));
+        Assert.That((list.IsItemSlotDisabled(3), list.IsItemSlotDisabled(8)), Is.EqualTo((true, false)));
+
+        var t = new GameTables(TestData.Packs(dir), "en");
+        EquipItem E(int id, EquipSlot slot, int key, int value)
+        {
+            var e = new EquipItem { Id = id, Uid = id, Slot = slot, Rarity = 1 };
+            e.Options.Special[0][key] = value;
+            return e;
+        }
+        var robe = E(11400001, EquipSlot.CL, 0x5b, 3);
+        var oneHand = E(13100001, EquipSlot.LH, 0x10, 1);
+        var record = new PcInfo { Level = 100, Equips = new[] { robe, oneHand } };
+        Assert.That(WornEquipment.ItemSlot(t.Items.Get(11400001), EquipSlot.CL, t.ItemModels), Is.EqualTo((int)EquipSlot.CL), "the model's first slot group");
+        Assert.That((WornEquipment.ItemSlot(t.Items.Get(13100001), EquipSlot.LH, t.ItemModels), WornEquipment.ItemSlot(t.Items.Get(13100001), EquipSlot.RH, t.ItemModels)),
+            Is.EqualTo((4, 5)), "a subtype 0x1f weapon: the hand it is worn in (item.cpp:1280-1281)");
+        Assert.That(WornEquipment.Abilities(record, t.Items, t.ItemModels, _ => true, list.IsItemSlotDisabled),
+            Is.EqualTo(new Dictionary<int, int> { [0x5b] = 3, [0x10] = 1 }), "slot 3 holds neither");
+        var robeOff = List(new AdditionalLevelData { Level = 1, ItemSlotDisable = (uint)EquipSlot.CL });
+        robeOff.Add(Add(1, 1));
+        Assert.That(WornEquipment.Abilities(record, t.Items, t.ItemModels, _ => true, robeOff.IsItemSlotDisabled),
+            Is.EqualTo(new Dictionary<int, int> { [0x10] = 1 }), "the robe's slot disabled");
+        var leftOff = List(new AdditionalLevelData { Level = 1, ItemSlotDisable = 4 });
+        leftOff.Add(Add(1, 1));
+        Assert.That(WornEquipment.Abilities(record, t.Items, t.ItemModels, _ => true, leftOff.IsItemSlotDisabled),
+            Is.EqualTo(new Dictionary<int, int> { [0x5b] = 3 }), "the left hand disabled");
     }
 }
