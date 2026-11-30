@@ -1468,6 +1468,21 @@ public class RemotePcStatesTests {
         Assert.That((pcs.Cur, pb.Position), Is.EqualTo((RemotePcStates.StateIdle, before)));
     }
 
+    [Test] public void ARideeInTheSkillStateDropsAnotherSkillsAndAChargingSkillsRecords() {
+        // the ridee's branch of FUN_1417db550 applies a record only when neither the ridee nor the record is in StateSkill
+        // (statemanager.cpp:438): the PC branch's other-skill and charging-skill exceptions (:403-421) are not in it
+        var b = new Body();
+        var sm = new RemotePcStates(b, ridee: true);
+        sm.Spawn(); Run(sm, 0.5f);
+        sm.Cast(10200001, true, new Vector3(40, 0, 0), 0f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateSkill));
+        sm.Push(Rec(2, 0x18, new Vector3(300, 0, 0), new Vector2(0, 1), 0f, skill: 10200011));
+        sm.Update(1 / 60f);
+        sm.Push(Rec(RemotePcStates.StateJump, 0x21, new Vector3(300, 0, 0), Vector2.Zero, 0f));
+        sm.Update(1 / 60f);
+        Assert.That((sm.Cur, b.Position), Is.EqualTo((RemotePcStates.StateSkill, new Vector3(40, 0, 0))));
+    }
+
     [Test] public void ADeadPcStaysOutOfTheRideAndALivingOneGetsOff() {
         // FieldAddUser with no health and a ride: Ridee::vfunc_10's vfunc_59(0x21) is refused by PC::vfunc_124
         var rider = new RemotePcStates(new Body());

@@ -615,6 +615,7 @@ public sealed class RemotePcStates
     /// ridee, scenestategame.cpp:2472-2482, ridee.cpp:898-903).
     /// In StateSkill (statemanager.cpp:403-421) the record is applied only when it names another skill (m_n64 not 0 and
     /// not the cast's id) or when it is not a skill record and the cast's skill is a charging skill; else it is dropped.
+    /// The ridee's branch has no such exception (statemanager.cpp:438): a ridee in StateSkill drops every record.
     /// </summary>
     void Apply(SyncRecord r)
     {
@@ -622,7 +623,7 @@ public sealed class RemotePcStates
         CameraEuler = r.CameraEuler;                 // FUN_141678160(m_pos48)
         CameraMode = r.CameraMode;                   // FUN_1416781a0(m_n54)
         bool apply = Cur != StateSkill && r.State != StateSkill && (isRidee || r.State != StateLand);
-        if (!apply && Cur == StateSkill)
+        if (!apply && Cur == StateSkill && !isRidee)
         {
             if (r.SkillId != 0 && r.SkillId != SkillId) apply = true;
             if (r.State != StateSkill && ChargingSkill) apply = true;
