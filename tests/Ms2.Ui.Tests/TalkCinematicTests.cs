@@ -527,4 +527,96 @@ public class TalkCinematicTests
         Assert.That(c.Reward.Meso, Is.EqualTo(0), "and cleared the reward data (FUN_141b1dbd0)");
         Assert.That(rt.Errors, Is.Empty);
     }
+    // ---- the dialog's UI sounds (cinematiccomponent.cpp:45-47, uitalkcinematic.cpp:504) ----
+
+    const string NextKey = "cinematic_nextkey", GetItem = "cinematic_getItem";
+
+    /// <summary>CNextCinematicComponent::vfunc_2 (:437-448): a next plays s_nextKey, once per page.</summary>
+    [Test]
+    public void ANextOnAPlainPagePlaysTheNextKeySound()
+    {
+        var (_, c, _, rt) = Load(new() { Script = "Page one." }, 4);
+        var sounds = new List<string>();
+        c.PlaySystemSound += sounds.Add;
+        c.Key(TalkCinematicController.TalkKey.Next);
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(sounds, Is.EqualTo(new[] { NextKey }));
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>:443-444: with a talk reward on the page, s_getItem follows s_nextKey.</summary>
+    [Test]
+    public void ANextOnARewardPagePlaysTheGetItemSoundAfterTheNextKey()
+    {
+        var (_, c, p, rt) = Load(new() { Script = "Here you go.", OpenTalkReward = true }, 4, x => x.OnRewardMeso(500));
+        for (int i = 0; i < 120 && !c.IsTalkComplete; i++) p.Tick();      // the reward panel comes in after the typing
+        var sounds = new List<string>();
+        c.PlaySystemSound += sounds.Add;
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(sounds, Is.EqualTo(new[] { NextKey, GetItem }));
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>CCloseCinematicComponent::vfunc_2 (:466-478): Close plays s_getItem only with a reward, never s_nextKey.</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CloseOnTheLastPagePlaysOnlyTheGetItemSoundAndOnlyWithAReward(bool withReward)
+    {
+        var (_, c, p, rt) = Load(new() { Script = "The last page.", OpenTalkReward = withReward }, 3, x => { if (withReward) x.OnRewardMeso(500); });
+        for (int i = 0; i < 120 && !c.IsTalkComplete; i++) p.Tick();
+        var sounds = new List<string>();
+        c.PlaySystemSound += sounds.Add;
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(sounds, withReward ? Is.EqualTo(new[] { GetItem }) : Is.Empty);
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>CDistractorCinematicComponent::vfunc_2 (:497-507): choosing a choice plays s_nextKey, for the choice list (set 9)
+    /// and the pick talk (set 5).</summary>
+    [TestCase(9)]
+    [TestCase(5)]
+    public void ChoosingAChoicePlaysTheNextKeySound(int set)
+    {
+        var (_, c, _, rt) = Load(Choices(), set);
+        var sounds = new List<string>();
+        c.PlaySystemSound += sounds.Add;
+        c.Key(TalkCinematicController.TalkKey.Down);
+        Assert.That(sounds, Is.Empty, "moving the focus is silent (CCinematicComponent::vfunc_2 :275-290)");
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(sounds, Is.EqualTo(new[] { NextKey }));
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>UITalkCinematic::SkipTalk (uitalkcinematic.cpp:497-506): a next while the page still types skips the typing and plays
+    /// s_nextKey; the page is not advanced.</summary>
+    [Test]
+    public void SkippingTheTypingPlaysTheNextKeySoundWithoutAdvancing()
+    {
+        // the complete page's reward panel comes in after the typing, so the page is still typing right after the load
+        var (_, c, _, rt) = Load(new() { Script = "Well done.", QuestId = Quest }, 7, x =>
+        {
+            x.QuestOf = q => q == Quest ? new("A New Path", 10, "_epic") : null;
+            x.QuestRewardOf = q => q == Quest ? NewPathReward() : null;
+        });
+        Assert.That(c.IsTalkComplete, Is.False);
+        var sounds = new List<string>(); int done = 0;
+        c.PlaySystemSound += sounds.Add;
+        c.SendQuestComplete += (_, _, _) => done++;
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(sounds, Is.EqualTo(new[] { NextKey }));
+        Assert.That(done, Is.EqualTo(0), "the skip does not complete the quest");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>The quest components (:533, :604, :630) and the focus keys play nothing of their own.</summary>
+    [Test]
+    public void TheQuestPagesPlayNoSoundOfTheirOwn()
+    {
+        var (_, c, _, rt) = Load(new() { Script = "Will you help me?", QuestId = Quest }, 6);
+        var sounds = new List<string>();
+        c.PlaySystemSound += sounds.Add;
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(sounds, Is.Empty);
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }

@@ -167,7 +167,11 @@ public sealed class TalkCinematicController : UiController
     public event Action SendHomeDoctor;
     /// <summary>FUN_141275260(id, 1, 1): the common string <c>id</c> as a system notice (cinematiccomponent.cpp:1080, :1088).</summary>
     public event Action<int> SystemNotice;
-    /// <summary>PlaySystemSound(name, ""): the ResolvePenalty send's "PC_cure_deadPanelty" (cinematiccomponent.cpp:1085, s_deadPanelty :47).</summary>
+    /// <summary>s_nextKey (cinematiccomponent.cpp:45): SkipTalk, CNext and CDistractor play it.</summary>
+    public const string NextKeySound = "cinematic_nextkey";
+    /// <summary>s_getItem (cinematiccomponent.cpp:46): CNext and CClose play it when the page showed a talk reward (m_nReward).</summary>
+    public const string GetItemSound = "cinematic_getItem";
+    /// <summary>PlaySystemSound(name, ""): s_nextKey, s_getItem and the ResolvePenalty send's "PC_cure_deadPanelty" (cinematiccomponent.cpp:442-444, 472, 502, 1085, s_deadPanelty :47).</summary>
     public event Action<string> PlaySystemSound;
     /// <summary>PC::FUN_141661aa0, m_n10ec: the RevivalConfirm count, the deaths whose penalty is still on.</summary>
     public Func<int> RevivalConfirmCount = () => 0;
@@ -282,6 +286,7 @@ public sealed class TalkCinematicController : UiController
         if (!talkComplete && msg == 0x493e2)
         {
             Host.Invoke("onSkip");
+            PlaySystemSound?.Invoke(NextKeySound);       // SkipTalk (uitalkcinematic.cpp:504-505)
             return;
         }
         if (Host.Entity == null) return;
@@ -796,10 +801,12 @@ public sealed class TalkCinematicController : UiController
             {
                 case Kind.SelectableDistractor:
                 case Kind.SelectableTalk:
+                    owner.PlaySystemSound?.Invoke(NextKeySound);    // CDistractor (:502)
                     owner.Host.Invoke("onSelect");          // CDistractor (:497): SelectOption
                     break;
                 case Kind.Close:
-                    // :466: the reward sound; FUN_141b213c0 (the npc preview) is not a plain talk, so mode 2
+                    if (reward) owner.PlaySystemSound?.Invoke(GetItemSound);    // :472
+                    // :466: FUN_141b213c0 (the npc preview) is not a plain talk, so mode 2
                     owner.RequestNext(0);
                     break;
                 case Kind.QuestAccept:
@@ -851,6 +858,8 @@ public sealed class TalkCinematicController : UiController
                     owner.ResetTalk();
                     break;
                 default:
+                    owner.PlaySystemSound?.Invoke(NextKeySound);                // CNext (:442)
+                    if (reward) owner.PlaySystemSound?.Invoke(GetItemSound);    // :443-444
                     owner.RequestNext(0);                   // CNext (:437)
                     break;
             }
