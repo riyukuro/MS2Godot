@@ -1,0 +1,181 @@
+using System.Numerics;
+
+namespace Ms2.Formats.World;
+
+/// <summary>
+/// The home camera (CHomeCameraMode, camera mode 0x11, homecameramode.cpp), in Godot axes (y up; MS2 (x, y, z) is (x, z, -y)). It
+/// follows the player like the follow camera does, but its eye sits on a fixed side of the target: the home option's camera row gives
+/// the offset (<c>m_100</c>, @0x140b64ea0 reads CameraMgr +0xc8) and the up axis (<c>m_10c</c>, +0xd4). Only the zoom moves it.
+/// <para>With t = (distance - nearest) / (farthest - nearest) (FUN_140b66b10 @0x140b66b10, :472-482) the angle from the up axis goes
+/// from 90 (level) at the nearest zoom to acos(offset.z) at the farthest, and the offset's up component is its cosine
+/// (FUN_140b66730 @0x140b66730, :431-470). The look point is the player's position plus the height <see cref="HeightAt"/>
+/// (vfunc_27 @0x140b66690, :420-428). The eye is the look point plus distance * offset (FUN_140b66570 @0x140b66570, :403-410).</para>
+/// <para>The zoom coast is the follow camera's: a velocity (+ toward the target) decays by 0.9 each client frame (:238-239) and moves
+/// the eye along the line to the look point (:240-244) until it is under 5 (:261-265); a step is clamped to the nearest ..
+/// farthest + player height (:245-259) and a step that crosses the farthest zoom stops on it. The zoom action adds
+/// x * min(dt, 1/15) * 2000 within +-150 (:270-283). While the shown camera's near plane is blocked the velocity is -10 (:547-549) and the body
+/// repeats (:207, :310-311).</para>
+/// <para>STILL-OPEN: the turn and pitch of the camera action (:284-306) are fed by no input the home camera has (vfunc_9 @0x140b65e70
+/// only sets the zoom axis), so they are not ported; the scripted zoom target (m_5c / m_98) is never set (CCameraMode keeps -1,
+/// cameramode.cpp:298), so the :224-234 branch never runs; the saved distance (m_ac / g_143abb090) is never set (m_ac stays 0).</para>
+/// </summary>
+public sealed class HomeCameraMode
+{
+    /// <summary>The camera mode id: CameraMgr::SetMode(0x11, 1) (ugchomebgdata.cpp:171).</summary>
+    public const int ModeId = 0x11;
+    /// <summary>CCameraMode's default nearest zoom (m_58, cameramode.cpp:299).</summary>
+    public const float Nearest = TargetCameraZoom.Nearest;
+    /// <summary>The player's height, added to the farthest zoom (m_9c, :128).</summary>
+    public const float PlayerHeight = TargetCameraZoom.PlayerHeight;
+    /// <summary>vfunc_8's pass cap (nLoop = 100, :207).</summary>
+    public const int MaxPasses = 100;
+    /// <summary>The client's frame rate, on which the coast counts its frames.</summary>
+    public const float FrameRate = 60f;
+
+    /// <summary>The field's camera: Distance is the farthest zoom (m_54), the height offsets are m_60 (zoomed out) and m_64 (zoomed in);
+    /// the mode takes them from the previous mode (cameramode.cpp:285-291).</summary>
+    public FieldCamera Setting = new();
+    /// <summary>m_50: the eye's distance from the look point (in the ground plane for a Z up axis), Nearest .. farthest + PlayerHeight.</summary>
+    public float Distance;
+    /// <summary>m_94: the zoom velocity, + toward the look point.</summary>
+    public float Velocity;
+    /// <summary>m_bc: the shown camera's near plane was blocked on the last pass.</summary>
+    public bool Blocked;
+    /// <summary>m_78: the eye is moved by the velocity (and keeps its place) instead of following the player.</summary>
+    public bool Coasting;
+    /// <summary>m_c4's position: the placed eye.</summary>
+    public Vector3 PlacedEye { get; private set; }
+    /// <summary>m_88: the look point of the last pass.</summary>
+    public Vector3 Look { get; private set; }
+
+    Vector3 dir;           // m_100 in Godot axes: (x, up component, z); x and z are the option's, the up component follows the distance
+    Vector3 eyeOffset;     // m_7c: the eye's offset from the look point while it follows the player
+    float farAngle;        // m_4c: acos(offset.z), the angle from the up axis at the farthest zoom, radians
+    bool upIsMs2Y, upIsMs2Z;   // m_10c against efd::Point3::UNIT_Y / UNIT_Z
+    float frameAcc;        // 60 fps client frames not yet run
+
+    float Farthest => Setting.Distance + PlayerHeight;
+
+    /// <summary>
+    /// CHomeCameraMode::vfunc_6 (@0x140b64ea0, :138-177) and vfunc_24 (@0x140b661e0, :374-400) as ApplyCamera's SetMode(0x11, 1) and
+    /// vfunc_10 (@0x140b652c0, re-target) run them: the offset and the up axis are the option row's (MS2 axes), the zoom is at the farthest
+    /// distance, and the eye is placed at once. The caller's shown camera takes the placed one (m_c0 is 0, :166, :379; :551-555).
+    /// </summary>
+    public void Enter(Vector3 ms2Offset, Vector3 ms2Up, Vector3 target)
+    {
+        dir = new Vector3(ms2Offset.X, 0, -ms2Offset.Y);
+        farAngle = MathF.Acos(Math.Clamp(ms2Offset.Z, -1f, 1f));          // CCapRotationController::SafeAcos
+        upIsMs2Y = ms2Up == new Vector3(0, 1, 0);
+        upIsMs2Z = ms2Up == new Vector3(0, 0, 1);
+        Velocity = 0;
+        Coasting = false;
+        Blocked = false;
+        frameAcc = 0;
+        Distance = Setting.Distance;                                       // :380-382 m_50 = m_54 (m_ac is 0)
+        dir.Y = MathF.Cos(AngleAt(Distance));                              // :386-387
+        Look = target + new Vector3(0, HeightAt(Distance), 0);
+        eyeOffset = dir * Distance;
+        PlacedEye = Look + eyeOffset;
+    }
+
+    /// <summary>vfunc_27 (@0x140b66690, :420-428): the look point's height above the player at distance <paramref name="dist"/>.</summary>
+    public float HeightAt(float dist)
+    {
+        float range = Setting.Distance - Nearest;
+        return range > 0
+            ? Setting.ZoomInHeightOffset + (Setting.ZoomOutHeightOffset - Setting.ZoomInHeightOffset) * ((dist - Nearest) / range)
+            : Setting.ZoomInHeightOffset;
+    }
+
+    /// <summary>FUN_140b66b10 (@0x140b66b10, :472-482) with (nearest, distance, farthest, angle at the farthest, 90): the angle from the up
+    /// axis in radians, 90 degrees at the nearest zoom.</summary>
+    public float AngleAt(float dist)
+    {
+        float range = Setting.Distance - Nearest;
+        float t = range > 0 ? MathF.Min((dist - Nearest) / range, 1f) : 1f;
+        float deg = 90f + (farAngle * (180f / MathF.PI) - 90f) * t;
+        return deg * (MathF.PI / 180f);
+    }
+
+    /// <summary>The placed eye's offset from the look point.</summary>
+    public Vector3 Offset => PlacedEye - Look;
+
+    /// <summary>
+    /// One frame of vfunc_8 (@0x140b65310, :205-314): the look point, the zoom coast (once for each whole 60 fps client frame since the
+    /// last call), the zoom action and the shown camera; the body repeats, at most <see cref="MaxPasses"/> times, while the shown
+    /// camera is blocked. <paramref name="zoom"/> is the frame's zoom axis (+1 in, -1 out, 0 none: one wheel notch). Returns the passes.
+    /// </summary>
+    public int Update(Vector3 target, float dt, int zoom, ITargetCameraView view)
+    {
+        frameAcc += dt > 0 ? dt * FrameRate : 1f;
+        int passes = 0;
+        for (int i = 0; i < MaxPasses; i++)
+        {
+            passes++;
+            int steps = 1;
+            if (i == 0)
+            {
+                steps = (int)MathF.Floor(frameAcc + 1e-4f);
+                frameAcc = MathF.Max(frameAcc - steps, 0f);
+                if (steps > 8) steps = 8;                      // a long stall catches up in a few frames, not hundreds
+            }
+            Look = target + new Vector3(0, HeightAt(Distance), 0);
+            if (!Coasting) PlacedEye = Look + eyeOffset;       // :216-222
+            for (int s = 0; s < steps; s++)
+            {
+                if (s > 0) Look = target + new Vector3(0, HeightAt(Distance), 0);
+                CoastFrame();
+            }
+            if (i == 0 && zoom != 0)                           // :270-283, one notch as at a 1/60 s frame
+                Velocity = Math.Clamp(Velocity + zoom * (1f / FrameRate) * 2000f, -150f, 150f);
+            Blocked = view.Show(PlacedEye, Look, PlacedEye - Look, dt);   // vfunc_37 (@0x140b66bc0): m_bc = vfunc_38 (:547-549)
+            if (Blocked) Velocity = -10f;
+            else break;
+        }
+        return passes;
+    }
+
+    /// <summary>:236-265: one client frame of the zoom coast.</summary>
+    void CoastFrame()
+    {
+        if (MathF.Abs(Velocity) >= 5f)
+        {
+            Coasting = true;
+            if (!Blocked) Velocity *= 0.9f;
+            var toLook = Look - PlacedEye;
+            float len = toLook.Length();
+            var pos = len > 0 ? PlacedEye + toLook / len * Velocity : PlacedEye;
+            float far = Farthest;
+            if (Distance < Nearest || far < Distance)
+                Place(pos, !((Velocity > 0 && far < Distance) || (Velocity < 0 && Distance < Nearest)));
+            else Place(pos, true);
+        }
+        else if (Coasting)
+        {
+            Velocity = 0;
+            Coasting = false;
+            eyeOffset = dir * Distance;                        // FUN_140b66570 (:403-410)
+            PlacedEye = Look + eyeOffset;
+        }
+    }
+
+    /// <summary>FUN_140b66730 (@0x140b66730, :431-470): the distance becomes the eye's distance from the look point (in the ground plane
+    /// for a Z up axis, with the up component of the offset 1 for a Y up axis), clamped when asked; a step that crosses the farthest
+    /// zoom (m_54) stops on it. The eye is then placed at that distance.</summary>
+    void Place(Vector3 pos, bool clamp)
+    {
+        dir.Y = MathF.Cos(AngleAt(Distance));
+        if (upIsMs2Y) dir.Y = 1f;
+        else if (upIsMs2Z) pos.Y = Look.Y;
+        float prev = Distance;
+        Distance = (Look - pos).Length();
+        if (clamp) Distance = Math.Clamp(Distance, Nearest, Farthest);
+        if (Velocity < 0 && Distance > Setting.Distance && prev < Setting.Distance
+            || Velocity > 0 && prev > Setting.Distance && Distance < Setting.Distance)
+        {
+            Distance = Setting.Distance;
+            Velocity = 0;
+        }
+        PlacedEye = Look + dir * Distance;
+    }
+}

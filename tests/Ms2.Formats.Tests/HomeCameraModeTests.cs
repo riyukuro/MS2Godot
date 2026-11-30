@@ -1,0 +1,193 @@
+using System;
+using System.Numerics;
+using Ms2.Formats.World;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>CHomeCameraMode (homecameramode.cpp, camera mode 0x11): the placed eye, the zoom coast and the blocked view.</summary>
+public class HomeCameraModeTests
+{
+    sealed class View : ITargetCameraView
+    {
+        public int BlockedCalls;   // the next calls that report a blocked near plane
+        public int Shown;
+        public Vector3 Eye, Look;
+        public bool Show(Vector3 eye, Vector3 look, Vector3 offset, float dt)
+        {
+            Shown++;
+            Eye = eye; Look = look;
+            if (BlockedCalls <= 0) return false;
+            BlockedCalls--;
+            return true;
+        }
+    }
+
+    // the home options' first camera (offset (-0.707107, -0.707107, 0.866025), Z up) and the top-down one (0, 0, 1) with a Y up axis
+    static readonly Vector3 Iso = new(-0.707107f, -0.707107f, 0.866025f), UpZ = new(0, 0, 1), TopDown = new(0, 0, 1), UpY = new(0, 1, 0);
+    static readonly Vector3 Player = new(100, 20, -300);
+
+    static HomeCameraMode Make(Vector3 offset, Vector3 up)
+    {
+        var m = new HomeCameraMode { Setting = new FieldCamera { Distance = 1100f, ZoomInHeightOffset = 95f, ZoomOutHeightOffset = 60f } };
+        m.Enter(offset, up, Player);
+        return m;
+    }
+
+    [Test]
+    public void EnteringPlacesTheEyeAtTheFarthestZoomOnTheOptionsSide()
+    {
+        var m = Make(Iso, UpZ);
+        Assert.That(m.Distance, Is.EqualTo(1100f));
+        Assert.That(m.Look, Is.EqualTo(Player + new Vector3(0, 60, 0)));      // the zoomed out height offset
+        // MS2 (x, y, z) is Godot (x, z, -y): the offset's up component is its own z at the farthest zoom
+        var expect = m.Look + new Vector3(-0.707107f * 1100f, 0.866025f * 1100f, 0.707107f * 1100f);
+        Assert.That(Vector3.Distance(m.PlacedEye, expect), Is.LessThan(0.05f));
+        Assert.That(HomeCameraMode.ModeId, Is.EqualTo(17));
+    }
+
+    [Test]
+    public void TheAngleGoesFromLevelAtTheNearestZoomToTheOptionsAtTheFarthest()
+    {
+        var m = Make(Iso, UpZ);
+        Assert.That(m.AngleAt(HomeCameraMode.Nearest), Is.EqualTo(MathF.PI / 2).Within(1e-5f));
+        Assert.That(m.AngleAt(1100f), Is.EqualTo(MathF.Acos(0.866025f)).Within(1e-5f));
+        Assert.That(m.AngleAt(1300f), Is.EqualTo(m.AngleAt(1100f)), "capped past the farthest zoom");
+        Assert.That(m.HeightAt(HomeCameraMode.Nearest), Is.EqualTo(95f));
+        Assert.That(m.HeightAt(1100f), Is.EqualTo(60f));
+    }
+
+    [Test]
+    public void AZoomNotchCoastsTowardTheTargetAndStopsAtTheNearestZoom()
+    {
+        var m = Make(Iso, UpZ);
+        var v = new View();
+        m.Update(Player, 1f / 60, 1, v);
+        Assert.That(m.Velocity, Is.EqualTo(2000f / 60f).Within(0.01f), "the notch is added after the frame's coast");
+        m.Update(Player, 1f / 60, 0, v);
+        Assert.That(m.Velocity, Is.EqualTo(2000f / 60f * 0.9f).Within(0.01f), "then one decay a frame");
+        float prev = m.Distance;
+        Assert.That(prev, Is.LessThan(1100f));
+        for (int i = 0; i < 400; i++) m.Update(Player, 1f / 60, 1, v);
+        Assert.That(m.Distance, Is.EqualTo(HomeCameraMode.Nearest).Within(0.01f));
+        for (int i = 0; i < 200; i++) m.Update(Player, 1f / 60, 0, v);
+        Assert.That(m.Velocity, Is.EqualTo(0f), "the coast ends under 5");
+        Assert.That(m.Coasting, Is.False);
+        Assert.That(m.Distance, Is.EqualTo(HomeCameraMode.Nearest).Within(0.01f));
+    }
+
+    [Test]
+    public void TheVelocityStaysWithin150()
+    {
+        var m = Make(Iso, UpZ);
+        var v = new View();
+        for (int i = 0; i < 20; i++)
+        {
+            m.Update(Player, 1f / 60, -1, v);
+            Assert.That(m.Velocity, Is.GreaterThanOrEqualTo(-150f));
+        }
+        Assert.That(m.Distance, Is.GreaterThan(1100f).And.LessThanOrEqualTo(1100f + HomeCameraMode.PlayerHeight));
+    }
+
+    [Test]
+    public void AStepAcrossTheFarthestZoomStopsOnIt()
+    {
+        var m = Make(Iso, UpZ);
+        var v = new View();
+        for (int i = 0; i < 30; i++) m.Update(Player, 1f / 60, -1, v);       // out past the farthest zoom
+        Assert.That(m.Distance, Is.GreaterThan(1100f));
+        for (int i = 0; i < 300 && m.Distance > 1100f; i++) m.Update(Player, 1f / 60, 1, v);   // notches back toward the target
+        Assert.That(m.Distance, Is.EqualTo(1100f), "it stops on the farthest zoom, not past it");
+    }
+
+    [Test]
+    public void TheEyeFollowsThePlayerWhileNoZoomMoves()
+    {
+        var m = Make(Iso, UpZ);
+        var v = new View();
+        m.Update(Player, 1f / 60, 0, v);
+        var offset = v.Eye - v.Look;
+        m.Update(Player + new Vector3(50, 0, -70), 1f / 60, 0, v);
+        Assert.That(Vector3.Distance(v.Eye - v.Look, offset), Is.LessThan(1e-3f));
+        Assert.That(Vector3.Distance(v.Look, Player + new Vector3(50, 60, -70)), Is.LessThan(1e-3f));
+    }
+
+    [Test]
+    public void AZUpAxisZoomsInTheGroundPlane()
+    {
+        var m = Make(Iso, UpZ);
+        var v = new View();
+        for (int i = 0; i < 40; i++) m.Update(Player, 1f / 60, 1, v);
+        var d = m.PlacedEye - m.Look;
+        // the distance is the ground plane's (x and z in Godot axes), and the offset's xz part keeps its direction
+        Assert.That(MathF.Sqrt(d.X * d.X + d.Z * d.Z), Is.EqualTo(m.Distance).Within(0.5f));
+        Assert.That(d.X / d.Z, Is.EqualTo(-0.707107f / 0.707107f).Within(1e-3f));
+    }
+
+    [Test]
+    public void AYUpAxisPlacesTheEyeStraightAboveAtTheFullDistance()
+    {
+        var m = Make(TopDown, UpY);
+        var v = new View();
+        var d = m.PlacedEye - m.Look;
+        Assert.That(d.X, Is.EqualTo(0f).Within(1e-4f));
+        Assert.That(d.Z, Is.EqualTo(0f).Within(1e-4f));
+        Assert.That(d.Y, Is.EqualTo(1100f).Within(1e-3f));
+        for (int i = 0; i < 40; i++) m.Update(Player, 1f / 60, 1, v);
+        d = m.PlacedEye - m.Look;
+        Assert.That(d.Y, Is.EqualTo(m.Distance).Within(0.5f), "the distance is the full one, not the ground plane's");
+        Assert.That(m.Distance, Is.LessThan(1100f));
+    }
+
+    [Test]
+    public void ABlockedViewPushesTheEyeOutAndRepeatsTheBody()
+    {
+        var m = Make(Iso, UpZ);
+        var v = new View { BlockedCalls = 3 };
+        int passes = m.Update(Player, 1f / 60, 0, v);
+        Assert.That(passes, Is.EqualTo(4), "three blocked passes and the free one");
+        Assert.That(v.Shown, Is.EqualTo(4));
+        Assert.That(m.Blocked, Is.False);
+        Assert.That(m.Distance, Is.GreaterThan(1100f), "each blocked pass moves the eye away by 10");
+        Assert.That(m.Velocity, Is.EqualTo(-10f));
+    }
+
+    [Test]
+    public void AViewBlockedForeverStopsAtThePassCap()
+    {
+        var m = Make(Iso, UpZ);
+        var v = new View { BlockedCalls = int.MaxValue };
+        Assert.That(m.Update(Player, 1f / 60, 0, v), Is.EqualTo(HomeCameraMode.MaxPasses));
+        Assert.That(m.Distance, Is.LessThanOrEqualTo(1100f + HomeCameraMode.PlayerHeight));
+    }
+
+    [Test]
+    public void ReEnteringStartsAgainAtTheFarthestZoom()
+    {
+        var m = Make(Iso, UpZ);
+        var v = new View();
+        for (int i = 0; i < 40; i++) m.Update(Player, 1f / 60, 1, v);
+        Assert.That(m.Distance, Is.LessThan(1100f));
+        m.Enter(new Vector3(0, -1, 0.6f), UpZ, Player);
+        Assert.That(m.Distance, Is.EqualTo(1100f));
+        Assert.That(m.Velocity, Is.EqualTo(0f));
+        var d = m.PlacedEye - m.Look;
+        Assert.That(d.Z, Is.EqualTo(1100f).Within(1e-2f), "MS2 -y is Godot +z");
+        Assert.That(d.Y, Is.EqualTo(660f).Within(1e-2f));
+    }
+
+    [Test]
+    public void ATickAllocatesNothing()
+    {
+        var m = Make(Iso, UpZ);
+        var v = new View();
+        long Run()
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++) m.Update(Player, 1f / 60, i % 50 == 0 ? 1 : -(i % 7 == 0 ? 1 : 0), v);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        Run();    // the tier-up in Release allocates once (24 B), which is not a per-tick cost
+        Assert.That(Alloc.Least(Run), Is.EqualTo(0), "the least of up to 5 windows");
+    }
+}
