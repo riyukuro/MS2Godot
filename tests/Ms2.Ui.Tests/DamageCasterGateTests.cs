@@ -129,4 +129,16 @@ public class DamageCasterGateTests
         Assert.That(DamageNumbers.ShowsOwnText(on, new UiText(9, 4, 1), 8), Is.False, "not the own actor");
         Assert.That(DamageNumbers.ShowsOwnText(on, new UiText(9, 5, 1), 9), Is.False, "a type without a number");
     }
+
+    /// <summary>PCBase::FUN_141675150 (pcbase.cpp:2973-2984): a riding player anchors at its ridee's node, or at the actor
+    /// position when the ridee lacks it, never at its own model's node; a player on foot at its own node.</summary>
+    [Test]
+    public void ARidersNumberAnchorsAtTheRidee()
+    {
+        int? ridee = 7, own = 3, none = null;
+        Assert.That(DamageNumbers.Anchor(true, ridee, own, 1), Is.EqualTo(7), "the mount's node");
+        Assert.That(DamageNumbers.Anchor(true, none, own, 1), Is.EqualTo(1), "the mount lacks it: the position, not the rider's node");
+        Assert.That(DamageNumbers.Anchor(false, ridee, own, 1), Is.EqualTo(3), "on foot: its own node");
+        Assert.That(DamageNumbers.Anchor(false, none, none, 1), Is.EqualTo(1), "no node: the position");
+    }
 }

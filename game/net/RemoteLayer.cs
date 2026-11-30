@@ -987,7 +987,8 @@ public sealed partial class RemoteLayer : Node3D
                 : World.DummyAnchor.Point(dummies, node, model, md.RootName) ?? root.GlobalPosition;
             return new System.Numerics.Vector3(at.X, -at.Z, at.Y);
         };
-        r.Damage = new Ui.DamageTarget(root, () => World.DummyAnchor.Point(dummies, "Eff_Damage", model, md.RootName) ?? root.GlobalPosition, true);
+        r.Damage = new Ui.DamageTarget(root, () => Ms2.Ui.Hud.DamageNumbers.Anchor(r.Ridee != null, r.Ridee?.Mount?.EffectPoint("Eff_Damage"),   // a rider: its ridee's node
+            World.DummyAnchor.Point(dummies, "Eff_Damage", model, md.RootName), root.GlobalPosition), true);
         pc.States.DeadEntered = () => EnterDead(r);
         pc.States.Stunned = () => r.Buffs?.IsStunned ?? false;   // IsStunned at StateSkill::vfunc_5 (stateskill.cpp:517)
         pc.States.StunPaused = pc.SetStunPaused;                   // StateStun sub 0x41's FUN_14123d7a0("stun", 1 / 0)

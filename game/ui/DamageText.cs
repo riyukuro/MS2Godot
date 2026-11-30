@@ -455,7 +455,8 @@ public sealed partial class DamageText : CanvasLayer
             Vector3 At(string dummy)
             {
                 if (model == null || !IsInstanceValid(model)) model = p.Visual?.GetNodeOrNull<Node3D>(ModelPath);
-                return DummyAnchor.Point(dummies, dummy, model, p.RootName) ?? p.GlobalPosition;
+                // a mounted player: its ridee's node (FUN_141675150), never the rider model's
+                return Ms2.Ui.Hud.DamageNumbers.Anchor(p.Mount != null, p.Mount?.EffectPoint(dummy), DummyAnchor.Point(dummies, dummy, model, p.RootName), p.GlobalPosition);
             }
             self = new DamageTarget(p, () => At("Eff_Damage"), true, () => At("Eff_Body"));
         }

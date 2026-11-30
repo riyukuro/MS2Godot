@@ -299,6 +299,10 @@ public sealed class Mount
         return new Transform3D(ToGodot * r * ToClient, ToGodot * pos);
     }
 
+    /// <summary>The world point of one of the ridee's effect dummies (<see cref="RideData.EffectDummies"/>), as its node named so
+    /// in the client (Ridee through PCBase::FUN_141675150); null when the row has no such dummy.</summary>
+    public Vector3? EffectPoint(string name) => World.DummyAnchor.Point(Data.EffectDummies, name, model, md.RootName);
+
     /// <summary>
     /// m_spSeat, pRoot-&gt;GetObjectByName(rideBone) (ridee.cpp:500): a node of the model, else one of the effect dummies
     /// vfunc_12 has just attached (<see cref="RideData.EffectDummies"/>; 33 KMS rows seat the rider on Eff_Head or Eff_UI,

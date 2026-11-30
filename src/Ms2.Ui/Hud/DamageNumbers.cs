@@ -202,4 +202,11 @@ public static class DamageNumbers
     /// </summary>
     public static bool ShowsOwnText(GameOption.Battle o, Ms2.Net.Packets.UiText t, int selfId) =>
         t.Grade >= 0 && t.ObjectId == selfId && Shows(o, t.Grade, selfId, selfId, selfId, NoPlayers);
+
+    /// <summary>
+    /// The node a player's damage text anchors at (UIDamageText::GetAnchorPosition, uidamagetext.cpp:682-694, through
+    /// PCBase::FUN_141675150, pcbase.cpp:2973-2984): a riding player takes the node of its ridee only, never its own model's;
+    /// the node missing there leaves the actor's position (<paramref name="root"/>). Without a ridee the player's own node.
+    /// </summary>
+    public static T Anchor<T>(bool riding, T? ridee, T? own, T root) where T : struct => riding ? ridee ?? root : own ?? root;
 }
