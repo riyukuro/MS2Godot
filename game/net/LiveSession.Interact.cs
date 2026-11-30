@@ -422,7 +422,7 @@ public partial class LiveSession
     /// </summary>
     void ApplyHomeSetting(byte? bg, byte? light, byte? camera)
     {
-        if (triggerField == null || !GodotObject.IsInstanceValid(triggerField)) { pendingHomeSetting = (bg, light, camera); return; }
+        if (triggerField == null || !GodotObject.IsInstanceValid(triggerField)) { pendingHomeSetting = Ms2.Net.HomeSettingParts.Merge(pendingHomeSetting, bg, light, camera); return; }
         var data = HomeOptions?.Invoke();
         if (data == null) return;
         if (bg is byte b) ShowBackground(triggerField, data.GetBgPath(b));
