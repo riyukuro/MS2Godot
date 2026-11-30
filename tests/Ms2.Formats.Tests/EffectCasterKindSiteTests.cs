@@ -68,6 +68,8 @@ public class EffectCasterKindSiteTests
             "3: a user's skill state effects kept on it, tag, motion, loop and loop keep (stateskill.cpp:750-761, :844-860, :2358), past the sight test (:2790-2807)"),
         new("net/RemoteLayer.Casts.cs", "ReleaseKeptEffect(SpawnKeptEffect(fx, r.Visual,", "CasterOtherPc",
             "3: a user's skill state effects inserted on it, the motion effect of a level without a sequence (:1834), loop end (:2376) and end (:515-567)"),
+        new("net/RemoteLayer.cs", "int h = SpawnKeptEffect(file, visual,", "CasterOtherPc",
+            "3: an emotion's effect on another PC, kept until its face's next play or its teardown clears it (FUN_14166ef10, pcbase.cpp:3712-3720: FUN_1411a49c0 with the PC as the actor, GetObjectKind 3 by PCBase::vfunc_58, :1092)"),
         new("net/RemoteLayer.Magics.cs", "int h = SpawnKeptEffect(name, r.Visual,", "CasterOtherPc",
             "3: StateSwim's and StateIdle's kept swim effect (PC::GetSwimEffectName of that PC) started at another PC (SetActor) and kept, with no sight test (stateswim.cpp:330-334, stateidle.cpp:690-694)"),
         new("net/RemoteLayer.Magics.cs", "st.EventSound = key => FieldAudio.Instance?.PlayEventVoice(", "CasterOtherPc",

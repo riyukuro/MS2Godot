@@ -9,7 +9,8 @@ namespace Ms2Godot.Net;
 /// Another player's body, driven by its own state machine (<see cref="RemotePcStates"/>) as the client's remote PC is:
 /// its controller (GameObjectController::CreateController, the capsule and NxCharacter sweep of the local player,
 /// <see cref="NxController"/>) moves and collides, its hit report keeps the touched entity (water, ground material), and its
-/// animation's "run*" / "walk*" text keys play steps (PCBase::TextKeyEvent, pcbase.cpp:997-1008).
+/// animation's "run*" / "walk*" text keys play steps (PCBase::TextKeyEvent, pcbase.cpp:997-1008) and its "emo_" keys its face
+/// (RemotePcFace.cs).
 /// The moving platform carry of PCBase::vfunc_68 (pcbase.cpp:1797-1817) runs here as in the local player (<see cref="Ms2.Ui.PlatformCarry"/>): every PCBase rides.
 /// STILL-OPEN: the world box slide of PCBase::vfunc_68 (WorldService::FUN_141bd36f0), the pushes of WorldService::FUN_141bc8420 and the TRANSDEST hold frame of a KFM blend
 /// (the local player's PlaySequence) are not ported for remote PCs. A hit's StateHit, lift and push are (RemotePcHit).
@@ -31,7 +32,19 @@ public sealed partial class RemotePc : IRemotePc
 
     /// <summary>The job group (PC::GetJobGroupId) and battle stance (vfunc_65, m_unk_160) PlayEffects reads.</summary>
     public int JobGroup;
-    public bool BattleStance { get; set; }
+    /// <summary>The battle stance (vfunc_65, m_unk_160). A change is PCBase::SetEmotion's (pcbase.cpp:1268-1273): PC::vfunc_66
+    /// switches the face's rest face (<see cref="Ms2.Ui.FaceEmotion.SetBattle"/>).</summary>
+    public bool BattleStance
+    {
+        get => battleStance;
+        set
+        {
+            if (battleStance == value) return;
+            battleStance = value;
+            FaceEmotion?.SetBattle(value, FaceMs);
+        }
+    }
+    bool battleStance;
     /// <summary>In cube mode with the craft's carried model built (IsInCubeMode, HasGuide2): the craft walk, jump and land
     /// sequences.</summary>
     public bool CarriesGuide2 { get; set; }
@@ -113,6 +126,7 @@ public sealed partial class RemotePc : IRemotePc
     public void Tick(float dt)
     {
         gameTime += dt;
+        TickFace();                                   // the face first (FUN_14166f940, pcbase.cpp:3729)
         ProbeGround();
         States.Update(dt);
         Push.Tick(dt, this);
@@ -666,6 +680,7 @@ public sealed partial class RemotePc : IRemotePc
         {
             if (!Crossed(lastPos, pos, t, len)) continue;
             if (GroundEffectGate.StepKey(key, States.Cur, ClassPc)) PlayEffects(key);
+            FaceTextKey(key);                         // the emo_ keys of the target sequence (pcbase.cpp:1032-1039)
             if (cast) States.CastTextKey(key, (float)t);
         }
         if (seeked) { lastPos = FromStart; seeked = false; }
@@ -682,6 +697,7 @@ public sealed partial class RemotePc : IRemotePc
     public void Free()
     {
         States.SwimTubes.Free();                      // ~StateSwim, ~StateIdle: the kept swim effects stop
+        FreeFace();                                   // ~PCBase: ClearEffects (pcbase.cpp:830)
         Anim.AnimationFinished -= OnAnimationFinished;
         if (RideBox != null)
         {

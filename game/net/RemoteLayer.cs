@@ -377,10 +377,17 @@ public sealed partial class RemoteLayer : Node3D
     /// </summary>
     void Redress(Remote r, EquipSlot? force = null)
     {
+        int faceBefore = equip.FaceItem(r.Visual);
         equip.Reapply(r.Visual, LookOf(r), force);
         r.Weapons = EquipApplier.RigOf(r.Visual);
         RefreshWeapons(r);
+        if (equip.FaceItem(r.Visual) != faceBefore) SetRemoteFace(r);   // a new face item: its group (PC::vfunc_69)
     }
+
+    /// <summary>The PC's face emotion on its built model: PCBase::FUN_14166f380 with the group of PC::vfunc_69's face item
+    /// (<see cref="EmotionGroup"/>); not the own pc's, so its frames wait for their textures.</summary>
+    void SetRemoteFace(Remote r) =>
+        r.Pc.SetFace(new Ms2.Ui.FaceEmotion(new Look.FaceTexture(r.Visual, builder), own: false), EmotionGroup(equip.FaceItem(r.Visual), r.Gender));
 
     /// <summary>Another pc's weapon rig (null without one or without the pc).</summary>
     public EquipApplier.WeaponRig WeaponsOf(int objectId) => users.TryGetValue(objectId, out var r) ? r.Weapons : null;
@@ -954,6 +961,16 @@ public sealed partial class RemoteLayer : Node3D
         pc.States.Emotion = pc;
         pc.EmotionRowOf = EmotionRow;
         pc.EmotionGroupOf = () => EmotionGroup(equip.FaceItem(visual), r.Gender);
+        // the PC's face emotion (PCBase m_spD10 / m_sp638, RemotePcFace.cs) and its effects, kept on the PC with its object kind 3
+        // in this field's effect layer (FieldScopedEffects)
+        var faceFx = new Ms2.Ui.FieldScopedEffects(file =>
+        {
+            int h = SpawnKeptEffect(file, visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
+            if (LiveSession.LiveCheck) GD.Print($"live: other player {r.Name} face {pc.FaceEmotion?.Current} effect {file} -> {(h != 0 ? h.ToString() : "none")}");
+            return h;
+        }, StopKeptEffect, () => KeptEffectScope);
+        pc.FaceEffects = faceFx.Host;
+        SetRemoteFace(r);
         pc.NameTagOffset = v => tags.SetExtraOffset(root, v);
         pc.HpBarOffset = v => bars.SetExtraOffset(root, v);
         if (LiveSession.LiveCheck)

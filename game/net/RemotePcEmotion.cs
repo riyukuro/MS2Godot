@@ -8,9 +8,8 @@ namespace Ms2Godot.Net;
 /// <summary>
 /// Another PC's body side of StateEmotion / StateEmotionIdle (<see cref="RemotePcStates"/>, stateemotionidle.cpp:196-870):
 /// the skill row, the face item's emotion group (m_spD10, PC::vfunc_69's face item), the body's emotion sequences and the
-/// name tag offset. STILL-OPEN: another PC's face emotion (FUN_14166ef10 / FUN_14166f8f0): the port has no face emotion for
-/// other PCs (<see cref="Ms2.Ui.FaceEmotion"/>), so <see cref="Face"/> and <see cref="FaceRest"/> do nothing; the HP bar
-/// offset (m_f174), as another PC's HP bar is not drawn here.
+/// name tag offset. The face is the PC's own face emotion (<see cref="FaceEmotion"/>, RemotePcFace.cs).
+/// STILL-OPEN: the HP bar offset (m_f174), as another PC's HP bar is not drawn here.
 /// </summary>
 public sealed partial class RemotePc : IEmotionBody
 {
@@ -59,7 +58,9 @@ public sealed partial class RemotePc : IEmotionBody
         HpBarOffset?.Invoke(hpBar);
     }
 
-    public void Face(string anim) { }
+    /// <summary>FUN_14166ef10(anim, 1, 0, false) on this PC's face (<see cref="Ms2.Ui.FaceEmotion.Play"/>).</summary>
+    public void Face(string anim) => FaceEmotion?.Play(anim, false, FaceMs);
 
-    public void FaceRest() { }
+    /// <summary>FUN_14166f8f0(0, 1) on this PC's face (<see cref="Ms2.Ui.FaceEmotion.ToRest"/>).</summary>
+    public void FaceRest() => FaceEmotion?.ToRest(true, FaceMs);
 }
