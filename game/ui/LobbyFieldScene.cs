@@ -16,6 +16,9 @@ public partial class LobbyFieldScene : Field
     protected Vector3 spawnPos;
     protected Vector3 spawnFace = Vector3.Back;
     protected Node3D preview;
+
+    /// <summary>Live and scripted checks: the preview's yaw about the up axis in degrees (0 before a turn; NaN with no preview).</summary>
+    public float PreviewYawDegrees => preview == null ? float.NaN : Mathf.RadToDeg(preview.Rotation.Y);
     readonly PreviewTurn turn = new();
 
     protected override bool SpawnsLocalPlayer => false;

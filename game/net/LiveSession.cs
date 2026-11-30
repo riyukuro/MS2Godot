@@ -3716,6 +3716,34 @@ public partial class LiveSession : Node
         await Until(() => flow.Current == GameFlow.State.Lobby && tree.CurrentScene?.SceneFilePath == GameFlow.LobbyScene, 600); await Frames(30);
         GD.Print($"live: the character list took {Time.GetTicksMsec() - lobbyMs} ms, {Engine.GetProcessFrames() - lobbyFrames} frames");
         if (flow.Current != GameFlow.State.Lobby) { GD.PushWarning("live: no character list"); tree.Quit(1); return; }
+        // MS2_LIVE_TURN=<dir>: a right-button drag over the preview character through the viewport (GitHub issue #54), at the
+        // creation page (when MS2_LIVE_CREATE makes a character) and at the select screen: a shot before, 10 pixels a frame
+        // to the right with a shot at every 100 pixels, the release and a shot 30 frames after; the preview's yaw is printed
+        async Task TurnDrag(string dir, string prefix)
+        {
+            DirAccess.MakeDirRecursiveAbsolute(dir);
+            void Shot(string name) => flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, prefix + name));
+            float Yaw() => (tree.CurrentScene as Ui.LobbyFieldScene)?.PreviewYawDegrees ?? float.NaN;
+            var at = new Vector2(500, 400);
+            Shot("turn_000.png");
+            GD.Print($"live: {prefix}turn start yaw {Yaw():F2}");
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at, GlobalPosition = at });
+            await Frames(2);
+            for (int x = 10; x <= 460; x += 10)
+            {
+                var p = at + new Vector2(x, 0);
+                Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p, Relative = new Vector2(10, 0) });
+                await Frames(2);
+                if (x % 100 == 0) { Shot($"turn_{x:D3}.png"); GD.Print($"live: {prefix}turn {x} px yaw {Yaw():F2}"); }
+            }
+            var end = at + new Vector2(460, 0);
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = end, GlobalPosition = end });
+            await Frames(30);
+            Shot("turn_released.png");
+            GD.Print($"live: {prefix}turn released yaw {Yaw():F2}");
+        }
+        string turnShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_TURN");
         string newName = System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE");   // create this character first (slice 6), then enter with it
         if (!string.IsNullOrEmpty(newName))
         {
@@ -3730,6 +3758,7 @@ public partial class LiveSession : Node
             }
             Ms2Godot.Ui.Create.CharacterCreateScene.PickJobScripted();
             await Frames(10); await Until(() => Ms2Godot.Ui.Create.CharacterCreateScene.OnCreatePage, 600); await Frames(60);
+            if (!string.IsNullOrEmpty(turnShots)) await TurnDrag(turnShots, "create_");
             Ms2Godot.Ui.Create.CharacterCreateScene.ConfirmScripted(newName);
             await Until(() => flow.Current == GameFlow.State.Lobby && Session.List().Count > before, 600); await Frames(60);
             if (Session.List().Count <= before) { GD.PushWarning("live: create did not add a character"); tree.Quit(1); return; }
@@ -3770,29 +3799,10 @@ public partial class LiveSession : Node
             await Until(() => tree.CurrentScene is Ui.CharacterListScene { Controller: { Host.Entity: not null } d } && d.InputOn, 1800);
             if (tree.CurrentScene is Ui.CharacterListScene { Controller: { Host.Entity: not null } dl }) dialogRow = dl.ListIndex;
         }
-        // MS2_LIVE_TURN=<dir>: at the select screen, a right-button drag over the character through the viewport (GitHub issue #54):
-        // a shot before, 10 pixels a frame to the right with a shot at every 100 pixels, the release and a shot 30 frames after, then quit
-        if (System.Environment.GetEnvironmentVariable("MS2_LIVE_TURN") is { Length: > 0 } turnDir)
+        if (!string.IsNullOrEmpty(turnShots))
         {
             await Until(() => tree.CurrentScene is Ui.CharacterListScene { Controller: { Host.Entity: not null } d } && d.InputOn, 1800); await Frames(60);
-            DirAccess.MakeDirRecursiveAbsolute(turnDir);
-            void Shot(string name) => flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(turnDir, name));
-            var at = new Vector2(500, 400);
-            Shot("turn_000.png");
-            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
-            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at, GlobalPosition = at });
-            await Frames(2);
-            for (int x = 10; x <= 460; x += 10)
-            {
-                var p = at + new Vector2(x, 0);
-                Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p, Relative = new Vector2(10, 0) });
-                await Frames(2);
-                if (x % 100 == 0) Shot($"turn_{x:D3}.png");
-            }
-            var end = at + new Vector2(460, 0);
-            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = end, GlobalPosition = end });
-            await Frames(30);
-            Shot("turn_released.png");
+            await TurnDrag(turnShots, "select_");
             GD.Print("live: turn run done");
             tree.Quit(0); return;
         }
