@@ -59,6 +59,16 @@ public class StunGateTests
     }
 
     [Test]
+    public void TheMountsKeyGateIsNotTheRidersStunOrStateFlags()
+    {
+        // Ridee::UpdateRunEffects reads the ridee's own Unk_PCMove (ridee.cpp:719), whose FUN_141683ef0 asks its owner, the ridee
+        // (unit_141682f80.cpp:496-517): the rider's stun and state flags block the rider's keys, not the mount's run
+        InputBlock.OwnStunned = () => true;
+        InputBlock.OwnStateFlags = () => 1;
+        Assert.That((InputBlock.OwnKeysBlocked, InputBlock.RideeKeysBlocked), Is.EqualTo((true, InputBlock.Active)));
+    }
+
+    [Test]
     public void AnotherOwnersListKeepsItsStunOnlyWhileItsChecksPass()
     {
         // FUN_1409713b0 returns before its loop when the owner has no health or is in StateGrabTarget (:788-794): nothing kept

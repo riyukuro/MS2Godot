@@ -1464,6 +1464,18 @@ public class RemotePcStatesTests {
         Assert.That(dead.Cur, Is.EqualTo(RemotePcStates.StateIdle));
     }
 
+    [Test] public void BuffStunOnARidingPcChangesNeitherItNorItsMount() {
+        // PCBase::vfunc_59 (pcbase.cpp:1107-1110) hands the stun buff's vfunc_59(0x12, ...) to the ridee, whose manager registers
+        // no StateStun (ridee.cpp:365-374): ChangeState returns at its lookup (statemanager.cpp:295)
+        var rider = new RemotePcStates(new Body()) { Emotion = StunBody(), Stunned = static () => true };
+        var ridee = new RemotePcStates(new Body()) { Emotion = StunBody() };
+        rider.Spawn(); ridee.Spawn();
+        rider.RideOn(ridee, 100, 100);
+        ridee.ChangeState(RemotePcStates.StateWalk);
+        Assert.That(rider.BuffStun(1, StunState.SubPlain, "", 100, 100), Is.False);
+        Assert.That((rider.Cur, ridee.Cur), Is.EqualTo((RemotePcStates.StateRide, RemotePcStates.StateWalk)));
+    }
+
     [Test] public void StunnedFramesAllocateNothing() {
         // the stun buff enters each frame (FUN_1409713b0 runs from every list Update) and StateStun's frame reads the latch:
         // no allocation per frame per pc

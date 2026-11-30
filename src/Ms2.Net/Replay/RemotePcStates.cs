@@ -1060,16 +1060,18 @@ public sealed class RemotePcStates
     /// <summary>
     /// The stun buff's entry this frame (AdditionalCliList::FUN_1409713b0 @0x1409713b0, additionalcli_2.cpp:829-831, from
     /// AdditionalCliList::Update after the PC's state frame): the stun animation kept (:830), then
-    /// vfunc_59(0x12, StateStunData(stun), sub, 0) through PC::vfunc_59 (<see cref="Allows"/>, a riding PC's ridee takes it,
-    /// <see cref="ServerState"/>) and CStateManager::ChangeState (statemanager.cpp:291-316): a running StateStun only takes the
-    /// sub (State::vfunc_25 -> StateStun::vfunc_2); else the old state's exit, the sub, then StateStun::vfunc_4 with the stun
-    /// as the kind. Returns true when StateStun was entered now.
+    /// vfunc_59(0x12, StateStunData(stun), sub, 0) through PC::vfunc_59 (<see cref="Allows"/>) and CStateManager::ChangeState
+    /// (statemanager.cpp:291-316): a running StateStun only takes the sub (State::vfunc_25 -> StateStun::vfunc_2); else the old
+    /// state's exit, the sub, then StateStun::vfunc_4 with the stun as the kind. Returns true when StateStun was entered now.
+    /// A riding PC passes the state to its ridee (PCBase::vfunc_59, pcbase.cpp:1107-1110), whose manager has no StateStun
+    /// (Ridee's constructor registers 1, 2, 4, 5, 6, 0x10, 0x1b, 0x16, 0x35 and 0x46, ridee.cpp:365-374), so ChangeState
+    /// returns at its lookup (statemanager.cpp:295): neither the rider nor the mount changes state.
     /// </summary>
     public bool BuffStun(int stun, int sub, string animation, long hp, long hpMax)
     {
         StunAnimation = animation;
         if (!Allows(StateStun, hp, hpMax)) return false;
-        if (Cur == StateRide && Ridee != null) return Ridee.BuffStun(stun, sub, animation, hp, hpMax);
+        if (Cur == StateRide && Ridee != null) return false;
         bool running = Cur == StateStun;
         pendingStunKind = stun;
         ChangeState(StateStun, sub);
