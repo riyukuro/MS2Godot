@@ -1341,6 +1341,7 @@ public partial class HudScene
         if (ownHoldWorld == null) return ownHoldWorld = QuickSlotWorld();
         var p = hudModel.Player;
         ownHoldWorld.Level = p.Level; ownHoldWorld.Hp = p.HpCur; ownHoldWorld.Sp = p.SpCur; ownHoldWorld.Ep = p.EpCur;
+        ownHoldWorld.MaxHp = p.HpMax; ownHoldWorld.MaxSp = p.SpMax; ownHoldWorld.MaxEp = p.EpMax;
         ownHoldWorld.Meso = p.Mesos;
         SetSlotWorldRide(ownHoldWorld);
         return ownHoldWorld;

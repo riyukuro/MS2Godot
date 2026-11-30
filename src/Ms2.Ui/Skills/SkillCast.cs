@@ -598,9 +598,9 @@ public static class SkillCast
         foreach (var (id, lvl) in level.Additional)
         {
             if (w.AdditionalLevel(id, lvl) is not { } e) continue;
-            if (e.RecoveryHpValue != 0 || e.RecoveryHpRate != 0f) { if (w.MaxHp <= w.Hp) return 8; }
-            else if (e.RecoverySpValue != 0 || e.RecoverySpRate != 0f) { if (w.MaxSp <= w.Sp) return 9; }
-            else if (e.RecoveryEpValue != 0 || e.RecoveryEpRate != 0f) { if (w.MaxEp <= w.Ep) return 10; }
+            if (e.RecoversHp) { if (w.MaxHp <= w.Hp) return 8; }
+            else if (e.RecoversSp) { if (w.MaxSp <= w.Sp) return 9; }
+            else if (e.RecoversEp) { if (w.MaxEp <= w.Ep) return 10; }
         }
         return null;
     }

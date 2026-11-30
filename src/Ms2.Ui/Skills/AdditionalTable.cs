@@ -121,6 +121,10 @@ public sealed class AdditionalLevelData
     /// STILL-OPEN: showUIText, RecoveryRate and disableCriticalRecovery are not read (the server heals).</summary>
     public long RecoveryHpValue, RecoverySpValue, RecoveryEpValue;
     public float RecoveryHpRate, RecoverySpRate, RecoveryEpRate;
+    /// <summary>The pool tests of skillslot.cpp:3061-3076: a value or a rate set.</summary>
+    public bool RecoversHp => RecoveryHpValue != 0 || RecoveryHpRate != 0f;
+    public bool RecoversSp => RecoverySpValue != 0 || RecoverySpRate != 0f;
+    public bool RecoversEp => RecoveryEpValue != 0 || RecoveryEpRate != 0f;
 
     /// <summary>The shield test of AddBuffUI, RemoveBuffUI (additionalcli_2.cpp:1253, :1281) and AdditionalCli::UpdateShieldBar
     /// (additionalcli_1.cpp:589): a share of the target's max hp above 0 or an hp value above 0.</summary>

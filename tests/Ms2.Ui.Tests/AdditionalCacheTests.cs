@@ -85,6 +85,8 @@ public class AdditionalCacheTests
                     Assert.That((lb.StartEffect, lb.KeepEffect, lb.StopEffect, lb.InvokeEffect, lb.IgnoreOptimalHideStartEffect, lb.InvokeEvent),
                         Is.EqualTo((la.StartEffect, la.KeepEffect, la.StopEffect, la.InvokeEffect, la.IgnoreOptimalHideStartEffect, la.InvokeEvent)), $"effect {id} level {lv} motion effects");
                     Assert.That(lb.DotSoundMaterial, Is.EqualTo(la.DotSoundMaterial), $"effect {id} level {lv} dot sound material");
+                    Assert.That((lb.RecoveryHpValue, lb.RecoveryHpRate, lb.RecoverySpValue, lb.RecoverySpRate, lb.RecoveryEpValue, lb.RecoveryEpRate),
+                        Is.EqualTo((la.RecoveryHpValue, la.RecoveryHpRate, la.RecoverySpValue, la.RecoverySpRate, la.RecoveryEpValue, la.RecoveryEpRate)), $"effect {id} level {lv} recovery");
                     Assert.That((lb.ShieldHpValue, lb.ShieldHpByTargetMaxHp, lb.ShieldUiType, lb.ShieldUiTypeValue),
                         Is.EqualTo((la.ShieldHpValue, la.ShieldHpByTargetMaxHp, la.ShieldUiType, la.ShieldUiTypeValue)), $"effect {id} level {lv} shield");
                     Assert.That(lb.AttackPossibleSkillIds, Is.EqualTo(la.AttackPossibleSkillIds), $"effect {id} level {lv} attack possible skills");
