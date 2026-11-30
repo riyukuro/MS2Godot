@@ -1166,6 +1166,36 @@ public class SkillBookTreeTests
         Assert.That(sent.OfType<SkillBookTreeSave>().Count(), Is.EqualTo(1));   // RequestTree(shown, 0, 0)
     }
 
+    /// <summary>With no platform service the name box adds the tab itself: the rename box's name check, then AddPaidTab (a new tab
+    /// from no points spent, saved with RequestSkillBookTree mode 1, shown as the second tab).</summary>
+    [Test]
+    [GameData]
+    public void AddTabWithoutThePlatformServiceChecksTheNameAndAddsTheSecondTab()
+    {
+        var (c, sent, boxes) = OpenForClose();
+        c.OnSkillBookTree(SkillBookTreePacket.Read(new ByteReader(SkillBookTreePacket.WriteTabs(2, 0, Array.Empty<SkillTreeTab>()))));
+        var notices = new List<string>();
+        c.SystemNotice += notices.Add;
+        c.CheckEntryName = n => n == "bad" ? "no" : null;
+        string typed = "";
+        c.InputText = _ => typed;
+        Assert.That(c.Tabs.Count, Is.EqualTo(1));
+        Assert.That(c.OnCallback("onAddTab", Array.Empty<object>()), Is.True);
+        var box = boxes.Single();
+        typed = "a,bad";
+        sent.Clear();
+        Assert.That(box.Callback(0, box), Is.False, "a banned name keeps the box");
+        Assert.That((c.Tabs.Count, notices.ToArray()), Is.EqualTo((1, new[] { "no" })));
+        Assert.That(sent, Is.Empty);
+        typed = "a,Second";
+        Assert.That(box.Callback(0, box), Is.True);
+        Assert.That(c.Tabs.Count, Is.EqualTo(2));
+        Assert.That(c.Tabs[1].Name, Is.EqualTo("Second"));
+        Assert.That(c.Simulator, Is.Not.Null);
+        var save = sent.OfType<SkillBookTreeSave>().Single();
+        Assert.That(save.Tabs.Select(t => t.Name), Does.Contain("Second"));
+    }
+
     [Test]
     [GameData]
     public void PaidAddTabSendsMode4OnlyWithTheCouponOrTheMoneyAndWaits()

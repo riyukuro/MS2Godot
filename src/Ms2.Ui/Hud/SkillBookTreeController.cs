@@ -70,8 +70,9 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
     /// <summary>CBanTextChecker::CheckAutoDistributeEntryName: the notice text of a refused name, null when it passes.</summary>
     public Func<string, string> CheckEntryName = _ => null;
     /// <summary>The platform's Execute("AddTab", name, 0) (Unk_SkillService, command 0x4f2d): 1 when it took the tab. STILL-OPEN: the
-    /// platform service is not ported, so no tab is added here.</summary>
-    public Func<string, bool> PlatformAddTab = _ => false;
+    /// platform service is not ported. Left null, the tab is added as a free tab after the name check the rename box makes
+    /// (CheckAutoDistributeEntryName, a banned name shows its notice and keeps the box); a host that has the service sets it.</summary>
+    public Func<string, bool> PlatformAddTab;
     /// <summary>FindItemByTag(0x76) != null: the player holds a tab coupon. STILL-OPEN: not read from the bag here.</summary>
     public Func<bool> HasTabCoupon = () => false;
     /// <summary>The paid tab's price: the constant SkillBookTreeAddTabFeeMerat (+0x8bb8, 1000 unless the tables set it).</summary>
@@ -771,7 +772,7 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
     }
 
     /// <summary>OnAddTabConfirm @0x140ec8d30: a full tab list or an empty name keeps the box; the platform's AddTab command then adds
-    /// the tab (AddPaidTab).</summary>
+    /// the tab (AddPaidTab), here the name check and AddPaidTab when there is no platform service.</summary>
     bool OnAddTabConfirm(int result, MessageBoxData box)
     {
         if (result != 0) return true;
@@ -779,6 +780,11 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
         string text = InputText(box) ?? "";
         string name = text.Substring(text.IndexOf(',') + 1);
         if (name.Length == 0) return false;
+        if (PlatformAddTab == null)
+        {
+            if (CheckEntryName(name) is { } msg) { SystemNotice?.Invoke(msg); return false; }
+            return AddPaidTab(name);
+        }
         return !PlatformAddTab(name) || AddPaidTab(name);
     }
 
