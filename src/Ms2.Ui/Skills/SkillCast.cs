@@ -681,15 +681,33 @@ public static class SkillCast
     /// <summary>StateSwim's id (stateswim.cpp, vfunc_1).</summary>
     public const int SwimState = 0x1b;
 
+    /// <summary>StateClimb's id (state.cpp, vfunc_1), the climb skill's action kind.</summary>
+    public const int ClimbState = 0x1d;
+    /// <summary>StateGlide's id, the glide skill's action kind.</summary>
+    public const int GlideState = 0x1e;
+    /// <summary>StateHold's id, the hold skill's action kind.</summary>
+    public const int HoldState = 0x20;
+
     /// <summary>
     /// MyPC::FUN_141527650 (mypc.cpp:1931-1972), UseStateSkill's gate (stateskill.cpp:2005-2008, *pResult set before it) on
-    /// the own pc's current state (MyPC::GetCurStateId): kind 0x1c (the swim dash) only from StateSwim (:1946-1948). False is
-    /// the refusal, which shows stringcommon 0x53 with "system_notice_error_warningNotThisPlace" (:1962-1969,
-    /// <see cref="CastNotice"/> 15) and sends nothing, while vfunc_102 still starts the cooldown (*pResult 1, mypc.cpp:1230).
-    /// STILL-OPEN: kind 0x1d (FUN_14165b500 and m_nCheckClimb, :1937-1944), 0x1e (m_nCheckFly or the height
-    /// DAT_143ab2914 under 0x32, :1950-1956) and 0x20 (FindHoldTarget, :1958-1960) pass here.
+    /// the own pc and its field. False is the refusal, which shows stringcommon 0x53 with
+    /// "system_notice_error_warningNotThisPlace" and plays the system sound (:1962-1969, <see cref="CastNotice"/> 15) and sends
+    /// nothing, while vfunc_102 still starts the cooldown (*pResult 1, mypc.cpp:1230):
+    /// - 0x1d (climb): a cube wall ahead or a cube edge to climb down (PC::FUN_14165b500(1) / (2), :1936), and the field's
+    ///   checkClimb not 0 (:1940-1943);
+    /// - 0x1c (the swim dash): only from StateSwim (:1946-1948);
+    /// - 0x1e (glide): the field's checkFly, or an account GM level of 0x32 and up (DAT_143ab2914, :1950-1956);
+    /// - 0x20 (hold): a hold target in reach (PC::FindHoldTarget with range 0, the FindHoldTargetRange constant, :1958-1960;
+    ///   pc.cpp:2553-2558).
     /// </summary>
-    public static bool StateSkillAllowed(int kind, int curState) => kind != SwimDashState || curState == SwimState;
+    public static bool StateSkillAllowed(int kind, StateSkillGate g) => kind switch
+    {
+        ClimbState => g.ClimbTarget() && g.FieldCheckClimb,
+        SwimDashState => g.CurState == SwimState,
+        GlideState => g.FieldCheckFly || g.GmLevel >= 0x32,
+        HoldState => g.HoldTarget(),
+        _ => true,
+    };
 
     /// <summary>
     /// StateSkill::UseStateSkill @0x1417eb3a0 (stateskill.cpp:1999-2073)'s send, SendOp::StateSkill 0x21 mode 0: the record's
@@ -766,4 +784,21 @@ public sealed class ChargeSync
         rot = recordRotation; pos = ownerPosition; this.charging = charging; this.loop = loop;
         return true;
     }
+}
+
+/// <summary>
+/// What <see cref="SkillCast.StateSkillAllowed"/> reads of the own pc and its field: the current state (MyPC::GetCurStateId),
+/// the field data's checkClimb / checkFly (true / false with no field data: CFieldData's defaults, and the client skips the
+/// climb's field test and the glide's field pass without one), the account's GM level, and the two world tests, run only for
+/// their kind.
+/// </summary>
+public sealed class StateSkillGate
+{
+    public int CurState;
+    public bool FieldCheckClimb = true, FieldCheckFly;
+    public int GmLevel;
+    /// <summary>PC::FUN_14165b500(1) or (2): a cube wall ahead, or a cube edge under the feet to climb down.</summary>
+    public Func<bool> ClimbTarget = () => false;
+    /// <summary>PC::FindHoldTarget found an actor to hold.</summary>
+    public Func<bool> HoldTarget = () => false;
 }

@@ -116,12 +116,41 @@ public class SkillCastTests
     [Test]
     public void TheSwimDashGoesOnlyFromTheSwimState()
     {
-        Assert.That(SkillCast.StateSkillAllowed(0x1c, 0x1b), Is.True);
+        Assert.That(SkillCast.StateSkillAllowed(0x1c, new StateSkillGate { CurState = 0x1b }), Is.True);
         foreach (int state in new[] { 0x1c, 1, 2, 0x10, 6 })
-            Assert.That(SkillCast.StateSkillAllowed(0x1c, state), Is.False, $"state {state:x}");
-        Assert.That(SkillCast.StateSkillAllowed(0, 0x1b), Is.True, "no state skill");
+            Assert.That(SkillCast.StateSkillAllowed(0x1c, new StateSkillGate { CurState = state }), Is.False, $"state {state:x}");
+        Assert.That(SkillCast.StateSkillAllowed(0, new StateSkillGate { CurState = 0x1b }), Is.True, "no state skill");
         var n = CastNotice.Of(15);
         Assert.That((n.StringId, n.Sound), Is.EqualTo((0x53, CastNotice.NotThisPlaceSound)));
+    }
+
+    /// <summary>
+    /// MyPC::FUN_141527650's other kinds (mypc.cpp:1935-1960): the climb skill (0x1d) needs a cube wall ahead (FUN_14165b500)
+    /// and a field whose checkClimb is set; the glide (0x1e) a field with checkFly or a GM level of 0x32 and up; the hold
+    /// (0x20) a hold target in reach. Each refusal is the not-this-place notice; the world tests run only for their kind.
+    /// </summary>
+    [Test]
+    public void TheClimbGlideAndHoldSkillsNeedTheirPlace()
+    {
+        int climbAsked = 0, holdAsked = 0;
+        bool wall = false, target = false;
+        var g = new StateSkillGate { CurState = 1, ClimbTarget = () => { climbAsked++; return wall; }, HoldTarget = () => { holdAsked++; return target; } };
+        Assert.That(SkillCast.StateSkillAllowed(0x1d, g), Is.False, "climb: no wall ahead");
+        wall = true;
+        Assert.That(SkillCast.StateSkillAllowed(0x1d, g), Is.True, "climb: a wall ahead");
+        g.FieldCheckClimb = false;
+        Assert.That(SkillCast.StateSkillAllowed(0x1d, g), Is.False, "climb: the field forbids climbing");
+        Assert.That(SkillCast.StateSkillAllowed(0x1e, g), Is.False, "glide: no checkFly, a player");
+        g.FieldCheckFly = true;
+        Assert.That(SkillCast.StateSkillAllowed(0x1e, g), Is.True, "glide: checkFly");
+        g.FieldCheckFly = false;
+        g.GmLevel = 0x32;
+        Assert.That(SkillCast.StateSkillAllowed(0x1e, g), Is.True, "glide: GM level 0x32");
+        Assert.That(SkillCast.StateSkillAllowed(0x20, g), Is.False, "hold: nothing in reach");
+        target = true;
+        Assert.That(SkillCast.StateSkillAllowed(0x20, g), Is.True, "hold: a target in reach");
+        Assert.That((climbAsked, holdAsked), Is.EqualTo((3, 2)), "the world tests run only for their own kind");
+        Assert.That(SkillCast.StateSkillAllowed(0, g), Is.True, "no state skill");
     }
 
     /// <summary>
@@ -257,7 +286,6 @@ public class SkillCastTests
     const string ClimbSeq = "<skill id=\"604\"><basic mainType=\"13\"/><level value=\"1\"><motion sequenceName=\"Climb\"/></level></skill>";
     const string GlideSeq = "<skill id=\"606\"><basic mainType=\"7\"/><level value=\"1\"><motion sequenceName=\"Glide\"/></level></skill>";
     const string HoldSeq = "<skill id=\"605\"><basic mainType=\"12\"/><level value=\"1\"><motion sequenceName=\"Hold\"/></level></skill>";
-
 
     [Test]
     public void AStateSkillGoesAsTheStateSkillSendWithItsRecordedTick()

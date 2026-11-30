@@ -38,6 +38,8 @@ namespace Ms2Godot.Tests;
 ///   fall timer never starts: the pc stays where it let go until a move key moves it, then falls;
 /// - a cast after that, standing on the floor: it plays, and the pc stays on the floor.
 /// A cube wall (StateClimb, state 0x1d), on its own floor past the others:
+/// - standing before it facing it, PC::FUN_14165b500(1) finds the wall the climb skill's gate asks for (MyPC::FUN_141527650,
+///   mypc.cpp:1936); facing away, it finds none;
 /// - high on the wall: the climb's moves run the fall timer (GameObjectController::Move, gameobjectcontrollerphysxhelpers.cpp:
 ///   287-288; StateClimb::MoveByPhase, state.cpp:1433-1491), so PCBase::vfunc_99(0) (pcbase.cpp:2544-2556) holds and a sequence
 ///   skill is refused there (FUN_141769b70, skillslot.cpp:3031-3033);
@@ -240,6 +242,11 @@ public partial class PlayerLadderCheck : Node3D
         pc.Climbs = new Climbables();
         pc.Input2 = Vector2.Zero;
         pc.GlobalPosition = WallAt + new Vector3(0, 5, -40);
+        pc.SetRotZ(180);
+        Steps(30);
+        Expect(pc.ClimbTargetAhead, $"climb wall: none found facing the wall from {pc.GlobalPosition}");
+        pc.SetRotZ(0);
+        Expect(!pc.ClimbTargetAhead, "climb wall: one found facing away from the wall");
         pc.SetRotZ(180);
         // in the air before the wall, as a jump into it: the wall hit, then the snap and the climb
         pc.GlobalPosition = WallAt + new Vector3(0, 300, -40);

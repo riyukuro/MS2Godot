@@ -93,6 +93,10 @@ public partial class LiveSession : IHoldPcWorld
         return losRay.Nearest(player.GetWorld3D().DirectSpaceState, from, from + dir, player.GetRid(), MoveConfig.DownRayGroups) == null;
     }
 
+    /// <summary>PC::FindHoldTarget(range 0) as the hold skill's gate reads it (MyPC::FUN_141527650, mypc.cpp:1958-1960): range 0
+    /// is the FindHoldTargetRange constant (pc.cpp:2553-2558); true when any actor is found.</summary>
+    public bool HoldTargetInReach() => player != null && IsInstanceValid(player) && FindHoldTarget(HoldRange, out _) != 0;
+
     /// <summary>HoldPCAction::vfunc_1 for the action key poll.</summary>
     public bool PollHoldPc() => player != null && IsInstanceValid(player) && HoldPc.Poll(this, HoldRange);
 

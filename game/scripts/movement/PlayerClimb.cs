@@ -35,7 +35,18 @@ public partial class Player
     /// PC::FUN_14165b500(1): a ray 90 above the feet along +Y then +X (MS2 axes; +X first when the yaw is under 135)
     /// up to 58; its normal's reverse is cast again, and a cube there puts the feet 28 off the wall, facing it.
     /// </summary>
-    bool SnapToWall()
+    bool SnapToWall() => ClimbWallAhead(true);
+
+    /// <summary>
+    /// PC::FUN_14165b500(1) as MyPC::FUN_141527650's climb skill gate reads it (mypc.cpp:1936): a cube wall to climb ahead.
+    /// The client's test also snaps the feet onto the wall; this one does not, as the climb skill's state entry
+    /// (vfunc_59(0x1d) after the 0x21 send) is not ported for a cast skill.
+    /// STILL-OPEN: FUN_14165b500(2), a cube edge under the feet to climb down (pc.cpp:3884-3955), is not ported, so standing on
+    /// an edge with no wall ahead reads as nothing to climb.
+    /// </summary>
+    public bool ClimbTargetAhead => ClimbWallAhead(false);
+
+    bool ClimbWallAhead(bool snap)
     {
         if (Cubes == null) return false;
         var dirs = new[] { FieldBuilder.ToGodotPoint(new Ms2.Formats.Model.Vec3(0, 1, 0)), Vector3.Right };
@@ -49,6 +60,7 @@ public partial class Player
             var target = p2 + n2 * MoveConfig.ClimbSnapGap - new Vector3(0, MoveConfig.ClimbHigh, 0);
             // PC::FUN_14165c090: a wall ahead at +54 along the current facing, and room for the body
             if (Ray(target + new Vector3(0, MoveConfig.ClimbLow, 0), Forward, MoveConfig.ClimbRay, ClimbGroups) == null || Overlaps(target)) continue;
+            if (!snap) return true;
             GlobalPosition = target;
             FaceNow(-n2);
             return true;

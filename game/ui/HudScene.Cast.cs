@@ -126,6 +126,26 @@ public partial class HudScene
         if (Net.LiveSession.Instance is { } live && live.OwnCurStateIdNow is var s && s >= 0) return s;
         return player != null && IsInstanceValid(player) ? player.ClientStateId : 0;
     }
+    /// <summary>What MyPC::FUN_141527650 reads (<see cref="StateSkillGate"/>): the state, the field's climb / fly flags, the
+    /// GM level, and the climb wall and hold target tests on the own body. 0 B after the first call.</summary>
+    StateSkillGate OwnStateSkillGate(Player me, Net.LiveSession live)
+    {
+        var g = ownStateGate ??= new StateSkillGate();
+        g.CurState = OwnCurStateId();
+        g.FieldCheckClimb = slotField?.CheckClimb ?? true;
+        g.FieldCheckFly = slotField?.CheckFly ?? false;
+        g.GmLevel = ChatLog?.GmLevel() ?? 0;
+        ownGatePlayer = me;
+        ownGateLive = live;
+        g.ClimbTarget = ownGateClimb ??= () => ownGatePlayer != null && IsInstanceValid(ownGatePlayer) && ownGatePlayer.ClimbTargetAhead;
+        g.HoldTarget = ownGateHold ??= () => ownGateLive?.HoldTargetInReach() ?? false;
+        return g;
+    }
+    StateSkillGate ownStateGate;
+    Player ownGatePlayer;
+    Net.LiveSession ownGateLive;
+    Func<bool> ownGateClimb, ownGateHold;
+
     CastRecord framePress;                         // this frame's key press record (CastKey), for the state's end
     ulong framePressFrame = ulong.MaxValue;
 
@@ -773,7 +793,7 @@ public partial class HudScene
         // (:2007, its notice; *pResult is already 1, so the cooldown below still starts), then the state entered with the
         // cast's StateSkillData (vfunc_59, :2059) before the 0x21 send; it returns nStarted 0, so no first attack fires
         int kind = r.Skill.ActionKind;
-        bool stateRefused = kind != 0 && !SkillCast.StateSkillAllowed(kind, OwnCurStateId());
+        bool stateRefused = kind != 0 && !SkillCast.StateSkillAllowed(kind, OwnStateSkillGate(me, live));
         if (stateRefused) ShowCastRefusal(15);
         else if (kind == SkillCast.SwimDashState)
         {
