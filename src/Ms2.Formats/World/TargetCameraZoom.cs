@@ -168,12 +168,12 @@ public sealed class TargetCameraZoom
                 VelocityActive = false;
                 PlacedEye = eye;                               // vfunc_37
             }
-            // the zoom action (one frame per wheel step): m_84 += x * min(dt, 1/15) * 2000, within +-150. The impulse is
-            // the client's at a 1/60 s frame, per notch, so a notch zooms as far at any frame rate (the coast above
-            // counts 60 fps frames)
+            // the zoom action (targetcameramode.cpp:257-271): m_84 += x * |x| * clamp(fTime, 0, 1/15) * 2000, within +-150, the
+            // same push as the home camera's (HomeCameraMode.ZoomImpulse): the frame's own time, so a held key zooms as far
+            // a second at any frame rate (the coast above counts 60 fps frames)
             if (i == 0 && zoom != 0)
             {
-                Velocity = Math.Clamp(Velocity + zoom * (1f / FrameRate) * 2000f, -150f, 150f);
+                Velocity = Math.Clamp(Velocity + HomeCameraMode.ZoomImpulse(zoom, dt), -150f, 150f);
                 coastLeft = CoastFrames(Velocity);
                 coastDist = Distance;
                 coastPhase = 0;

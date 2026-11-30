@@ -85,4 +85,17 @@ public class TargetCameraZoomTests
         Assert.That(blocked, Is.GreaterThan(0), "the eye went through the obstacle");
         Assert.That(least, Is.EqualTo(z.Setting.Distance + TargetCameraZoom.PlayerHeight).Within(0.01f), "distance");
     }
+
+    [Test]
+    public void TheZoomPushScalesWithTheFramesTimeUpTo1Over15()
+    {
+        // targetcameramode.cpp:257-271: the push is x * |x| * clamp(fTime, 0, 1/15) * 2000, so a held key zooms as far a second at 144 Hz as at 60
+        foreach (var (dt, expect) in new[] { (1f / 60, 2000f / 60), (1f / 144, 2000f / 144), (1f / 30, 2000f / 30), (0.5f, 2000f / 15) })
+        {
+            var z = new TargetCameraZoom { Setting = new FieldCamera() };
+            z.Reset();
+            z.Update(new Vector3(0, 0, 0), Yaw, dt, 1, new View());
+            Assert.That(z.Velocity, Is.EqualTo(expect).Within(0.01f), $"one notch in a {dt} s frame");
+        }
+    }
 }
