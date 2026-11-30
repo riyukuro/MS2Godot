@@ -107,6 +107,7 @@ public sealed partial class NpcTalk
             {
                 FieldId = CurrentField, FieldExists = f => f == CurrentField, LocalPlayerAlive = true, HasFieldData = true,
                 DungeonClearMarked = (GetTree()?.CurrentScene as Ms2Godot.Ui.HudScene)?.DungeonClearMarked == true,    // CQuestManager::FUN_1416d0760
+                HomeConvenience = live?.OwnsHome == true,                                                              // FUN_1418fd280
             },
         };
         c.OpenRequested += OpenPopupMovie;

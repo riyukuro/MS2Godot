@@ -21,6 +21,9 @@ public partial class LiveSession
     /// <summary>The doctor's talk without an npc (NpcTalk sets it): npc id, a death penalty on, the script id; false when none opened.</summary>
     public Func<int, bool, int, bool> BeginHomeDoctorTalk;
 
+    /// <summary>FUN_1418fd280 (uicommon.cpp:353): the own account (DAT_143ab2820) owns the house the player is in (FUN_1410c3180).</summary>
+    public bool OwnsHome => accountId != 0 && CubeMap?.Owner == accountId;
+
     /// <summary>
     /// The facts of <see cref="HomeConvenient"/>. STILL-OPEN: FUN_141527160(0x36)'s own gates are taken as "no taxi, cash call or home
     /// call runs and no skill casts", as the cash call takes them.
@@ -31,7 +34,7 @@ public partial class LiveSession
         return new HomeConvenientFacts
         {
             StoreOpen = StoreDialogOpen?.Invoke() ?? false,
-            OwnsHome = accountId != 0 && CubeMap?.Owner == accountId,     // FUN_1418fd280: DAT_143ab2820 == FUN_1410c3180
+            OwnsHome = OwnsHome,                                           // FUN_1418fd280
             Dead = Me.Dead,
             Riding = has && player.Mount != null,
             CanEnter = has && !TaxiCalling && !CashCalling && !HomeCalling && player.SkillSequence == null,

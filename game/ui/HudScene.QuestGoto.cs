@@ -52,6 +52,7 @@ public partial class HudScene
     {
         var i = storyPollInputs;
         i.FieldId = xblockFieldId;
+        i.HomeConvenience = Ms2Godot.Net.LiveSession.Instance?.OwnsHome == true;     // FUN_1418fd280
         i.DungeonClearMarked = dungeonClear.Marked;
         return i;
     }
@@ -69,6 +70,7 @@ public partial class HudScene
         i.LocalPlayerAlive = true;
         i.HasFieldData = true;
         i.DungeonClearMarked = dungeonClear.Marked;
+        i.HomeConvenience = Ms2Godot.Net.LiveSession.Instance?.OwnsHome == true;     // FUN_1418fd280
         i.DirectQuestFindParty = Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, Ms2.Ui.FeatureTable.Names[0xdc - 1]);
         if (i.FieldExists == null || questInputsField != field) { questInputsField = field; i.FieldExists = f => f == field; }
         var live = Ms2Godot.Net.LiveSession.Instance;
