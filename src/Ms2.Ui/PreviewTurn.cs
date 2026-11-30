@@ -8,8 +8,10 @@ namespace Ms2.Ui;
 /// the drag (the angle stays, no snap back). The left button, the wheel and a vertical drag do nothing. The rotation z of a
 /// client entity is Godot's yaw about the up axis in the same direction (the model faces +Z at yaw 0), so a drag to the right
 /// turns the face toward the drag. A new preview starts at the spawn facing again (<see cref="Reset"/>).
-/// STILL-OPEN: the client's m_bEnable and CUIService gates (FUN_1418de260) are not modelled; the preview turns whenever it
-/// shows.
+/// The press is gated by the scene (LobbyFieldScene.TurnPressBlocked, FUN_1418de260 @0x1418de260: the UI movie's cursor-over-UI
+/// sample or a shown message box) and a double-click press starts no drag; this type only holds the angle.
+/// STILL-OPEN: the client's m_bEnable is not modelled (the preview turns whenever it shows), nor the early return of a release
+/// over the UI (vfunc_35 keeps the drag then).
 /// </summary>
 public sealed class PreviewTurn
 {

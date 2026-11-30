@@ -13,6 +13,10 @@ namespace Ms2Godot.Tests;
 /// - a second press keeps the angle the first drag left and turns from it;
 /// - a move left of the press point turns the other way, wrapping once below 0;
 /// - motion with no press, and a left-button drag, do not turn;
+/// - a right press while the UI holds the cursor (the sampled flag, a shown message box) starts no drag, and a move after it
+///   does not turn; a held drag goes on when the flag comes up mid-drag, and its release is not gated (FUN_1418de260 gates
+///   only the press, vfunc_36);
+/// - a quick second right press (WM_RBUTTONDBLCLK under the window class's CS_DBLCLKS) starts no drag;
 /// - a new preview faces the spawn point's way again.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -22,6 +26,8 @@ public partial class LobbyTurnCheck : Node
     partial class Probe : LobbyFieldScene
     {
         public override void _Ready() { }
+        public bool Blocked;
+        protected override bool TurnPressBlocked() => Blocked;
         public void Show() => ShowPreview(new Node3D(), null);
         public void Feed(InputEvent e) => TurnPreviewInput(e);
         public float YawDeg => preview == null ? float.NaN : Mathf.RadToDeg(preview.Rotation.Y);
@@ -71,6 +77,31 @@ public partial class LobbyTurnCheck : Node
         MoveTo(300);
         Expect(360f - 70.3125f, "drag left of the press point from 0 (wrap)");
         Press(MouseButton.Right, false, 300);
+
+        // the UI holds the cursor: no drag starts
+        p.Show();
+        p.Blocked = true;
+        Press(MouseButton.Right, true, 500); MoveTo(600);
+        Expect(0, "right press over the UI");
+        Press(MouseButton.Right, false, 600);
+        p.Blocked = false;
+        MoveTo(700);
+        Expect(0, "motion after a blocked press");
+        // a drag held when the flag comes up goes on, and its release ends it
+        Press(MouseButton.Right, true, 500);
+        p.Blocked = true;
+        MoveTo(600);
+        Expect(70.3125f, "held drag over the UI");
+        Press(MouseButton.Right, false, 600);
+        MoveTo(700);
+        Expect(70.3125f, "release over the UI ends the drag");
+        p.Blocked = false;
+        // a quick second press
+        p.Show();
+        p.Feed(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, DoubleClick = true, Position = new Vector2(500, 400) });
+        MoveTo(600);
+        Expect(0, "double-click press");
+        Press(MouseButton.Right, false, 600);
 
         foreach (var f in fails) GD.PrintErr("lobby turn: " + f);
         GD.Print(fails.Count == 0 ? "lobby turn: all hold" : $"lobby turn: {fails.Count} failed");

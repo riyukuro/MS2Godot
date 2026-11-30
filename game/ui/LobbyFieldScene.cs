@@ -110,6 +110,13 @@ public partial class LobbyFieldScene : Field
     }
 
     /// <summary>
+    /// UICameraEditDialog::FUN_1418de260 (@0x1418de260) for the lobby's dialog: CUIService::FUN_141adbd10 is the UI movie's
+    /// sampled cursor-over-UI flag (<see cref="As3View.AnyMouseOverUi"/>) or the UI block flag (m_n124), which a shown
+    /// message box stands for here (the create scene's _Input holds its keys the same way).
+    /// </summary>
+    protected virtual bool TurnPressBlocked() => MessageBoxLayer.Instance?.Shown == true || As3View.AnyMouseOverUi(GetViewport());
+
+    /// <summary>
     /// A right-button drag turns the preview about its vertical axis (<see cref="PreviewTurn"/>, UICameraEditDialog
     /// vfunc_36 / vfunc_38 / vfunc_35, uicameraeditdialog.cpp:334-429). Called from the scene's _Input, which sees the press
     /// over the dialog's window too, and leaves the event unhandled. Nothing runs per frame: only the mouse events of a drag
@@ -117,7 +124,14 @@ public partial class LobbyFieldScene : Field
     /// </summary>
     protected void TurnPreviewInput(InputEvent e)
     {
-        if (e is InputEventMouseButton b) turn.Button((int)b.ButtonIndex, b.Pressed, b.Position.X);
+        if (e is InputEventMouseButton b)
+        {
+            // only a press is gated (vfunc_36 returns on FUN_1418de260; a release or a move of a held drag is not, vfunc_35/38);
+            // the window class has CS_DBLCLKS (style 0xb, windowservice.cpp:912-937), so a quick second right press arrives as
+            // WM_RBUTTONDBLCLK, which is not the press slot (vfunc_37): it starts no drag
+            if (b.Pressed && (int)b.ButtonIndex == PreviewTurn.RightButton && (b.DoubleClick || TurnPressBlocked())) return;
+            turn.Button((int)b.ButtonIndex, b.Pressed, b.Position.X);
+        }
         else if (e is InputEventMouseMotion m && turn.Dragging)
         {
             turn.Move(m.Position.X);
