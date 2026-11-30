@@ -6,18 +6,18 @@ namespace Ms2.Ui.Tests;
 /// <summary>
 /// the skill visibility gap 2 — arrow@effect: GMS2 skill/10/10800001.xml (Assassin Lucky Seven) arrowProperty carries
 /// effect="CH/Skill/Assassin/Eff_Assassin_LuckySeven_Ball_01.xml"; SkillArrow.Load reads effectRemain/effectDestroy/
-/// effectInvoke only, and no play site uses an arrow effect. KMS skilldata/000.xml skill 1 keeps its nonTarget arrow.
+/// effectInvoke only, and no play site uses an arrow effect. Skill 1 keeps its nonTarget arrow on either data set.
 /// </summary>
 [DataFixture]
 public class RcSkillvisArrowEffectTests
 {
     [Test]
-    [GameData("kms")]
-    public void TheKmsArrowIsUnchanged()
+    [GameData]
+    public void TheSkillOneArrowIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());
         var arrow = new GameTables(packs, "en").Skills.GetSkillData(1).GetLevelData(1).Motions[0].Attacks[0].Arrow;
-        Assert.That(arrow.IsNonTargetOne, Is.True, "kms skill 1 <arrow nonTarget=\"1\">");
+        Assert.That(arrow.IsNonTargetOne, Is.True, "skill 1 <arrow nonTarget=\"1\">");
     }
 
     [Test]
