@@ -846,13 +846,18 @@ public partial class LiveSession
                 GD.Print($"live: combat pickup: bag {bag} -> {BagSum(live)}");
                 continue;
             }
-            if (step.StartsWith("talk:"))      // talk:<npc id>[:<pages>]: the own pc put in front of the field's npc of that id (no walk), the action key, then Next through the pages, the quest pages too (their accept and complete go out); the quest changes print as they come
+            if (step.StartsWith("talk:"))      // talk:<npc id | kind<k>>[:<pages>[:list]]: with list, the first page waits for the window's choice list (the movie loads first) and the choices are logged; the own pc put in front of the field's npc of that id (no walk), the action key, then Next through the pages, the quest pages too (their accept and complete go out); the quest changes print as they come
             {
                 var a = step.Split(':');
-                int id = int.Parse(a[1]), pages = a.Length > 2 ? int.Parse(a[2]) : 16;
+                // kind<k> in place of the id: the field's first shown npc of that npc kind (the id it found is used from here on)
+                int kindWanted = a[1].StartsWith("kind") ? int.Parse(a[1][4..]) : -1;
+                int id = kindWanted >= 0 ? 0 : int.Parse(a[1]), pages = a.Length > 2 ? int.Parse(a[2]) : 16;
+                bool waitList = a.Length > 3 && a[3] == "list";
                 var tfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
                 FieldNpcs.Placed n = null;
-                await until(() => (n = live.TalkNpcs.FirstOrDefault(x => x.Row.Id == id && Alive(x))) != null, 60 * 30);
+                await until(() => (n = live.TalkNpcs.FirstOrDefault(x => (kindWanted >= 0 ? x.Row.Kind == kindWanted && x.Root.Visible : x.Row.Id == id) && Alive(x))) != null, 60 * 30);
+                if (n != null) id = n.Row.Id;
+                else if (kindWanted >= 0) GD.Print($"live: combat {step}: the field's npcs (id:kind) {string.Join(" ", live.TalkNpcs.Where(x => x.Root.Visible).Select(x => $"{x.Row.Id}:{x.Row.Kind}"))}");
                 Check($"{step}: the npc in the field", n != null);
                 if (n == null || tfc?.Talk == null || live.player == null || !GodotObject.IsInstanceValid(live.player)) continue;
                 double yaw = n.Root.Rotation.Y;
@@ -894,6 +899,8 @@ public partial class LiveSession
                 if (tfc.Talk.Open && tfc.Talk.ContentAt(0) is { ScreenEffectMovie: { Length: > 0 } } first)
                     await FxShots(first, FxName(first, tfc.Talk.Page + 1));
                 Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_open.png");
+                if (waitList) await until(() => tfc.Talk.ShownChoices.Count > 0 || !tfc.Talk.Open, 60 * 20);
+                if (waitList) { await frames(30); Shot($"talk{id}_list.png"); }
                 for (int k = 0; k < pages && tfc.Talk.Open; k++)
                 {
                     GD.Print($"live: combat {step} page {k + 1}: script {tfc.Talk.ScriptId} page {tfc.Talk.Page + 1}, quest page {tfc.Talk.OnQuestPage}, choices [{string.Join(" | ", tfc.Talk.ShownChoices)}], shop window {hud.ShopWindowOpen}");
@@ -910,6 +917,7 @@ public partial class LiveSession
                     else await frames(90);
                     if (k == 0 && tfc.Talk.Open) Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_page2.png");   // the window drawn, its second page
                 }
+                if (waitList) await until(() => hud.ShopWindowOpen, 60 * 8);
                 GD.Print($"live: combat {step}: after the pages: talk open {tfc.Talk.Open}, shop window {hud.ShopWindowOpen}");
                 if (hud.ShopWindowOpen) Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_shop.png");
                 if (tfc.Talk.Open) { GD.Print($"live: combat {step}: still open after {pages} pages, ended"); tfc.Talk.End(); }
