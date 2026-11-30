@@ -46,6 +46,9 @@ public class StoryQuestTalkSweepTests
                                       (talk ? "the poll opens talk 300" : "no talk 300: the poll opens nothing"));
         }
         Assert.That(kind1, Is.Not.Empty, "the data has remote complete story quests");
+        // a script read that finds no talk 300 would make every row "opens nothing" and still agree with the poll
+        Assert.That(withTalk.Select(d => d.Id), Is.SupersetOf(new[] { 10003060, 10003061, 10003065 }),
+            "the dungeon clear quests of the main story have their completion talk");
 
         var fail = new List<string>();
         foreach (var d in kind1)
@@ -75,6 +78,12 @@ public class StoryQuestTalkSweepTests
                 live.FieldId = d.RemoteCompleteField + 1;
                 if (t.Poll(true) || begun.Count != 0) fail.Add($"{d.Id}: opened on another field");
                 live.FieldId = d.RemoteCompleteField;
+            }
+            if (d.RemoteCompleteField == 62000000)
+            {
+                live.HomeConvenience = false;                              // FUN_1418fd280: another account's house
+                if (t.Poll(true) || begun.Count != 0) fail.Add($"{d.Id}: opened outside the own home");
+                live.HomeConvenience = true;
             }
             if (t.Poll(false) || begun.Count != 0) fail.Add($"{d.Id}: opened outside the game scene");
 
