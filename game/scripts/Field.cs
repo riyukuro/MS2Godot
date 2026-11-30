@@ -1457,6 +1457,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (e is InputEventMouseButton mb && mb.Pressed)
         {
             if (Ui.As3View.AnyMouseOverUi(GetViewport())) return;   // the UI movie's sampled flag (FUN_1422aeed0(2)) holds the wheel from the game
+            // CameraMgr::FUN_140aea7f0 (camera.cpp:1912-1915) skips every mode's vfunc_9, where the camera reads the wheel, while a text field
+            // has the focus (FUN_14116d7a0(0xb)); a wheel turn keeps the focus (only a left press moves it), so it zooms nothing then
+            if (Ms2.Ui.InputBlock.TextFieldFocused()) return;
             // Unk_PCMove::IsActionKeyDown: wheel forward reads as zoom in (300008), back as zoom out (300009), for the one
             // frame whose mouse delta holds it; zoom in wins when both come in one frame
             if (mb.ButtonIndex == MouseButton.WheelUp) zoomInput = 1;
