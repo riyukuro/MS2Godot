@@ -12,6 +12,17 @@ public partial class HudScene
 {
     readonly QuestButtonInputs questInputs = new();
 
+    /// <summary>CQuestManager::m_field180: the result window was closed since the field faded in (<see cref="DungeonClearMark"/>).
+    /// The quest manager lives for the client's life, so the mark outlives a field move until its fade-in.</summary>
+    readonly DungeonClearMark dungeonClear = new();
+
+    /// <summary>CQuestManager::FUN_1416d0760, for the quest inputs the field's npc talk builds.</summary>
+    public bool DungeonClearMarked => dungeonClear.Marked;
+
+    /// <summary>The quest manager's part of UISceneGamePlay::vfunc_58 (@0x141aca570, uiscenegame.cpp:1163): FUN_1416ca670 clears the mark.
+    /// STILL-OPEN: the rest of FUN_1416ca670 (every story quest's m_78 = 1 and FUN_1416d3220, the auto start talks) is not ported.</summary>
+    public void QuestFieldFadeIn() => dungeonClear.ClearAtFieldFadeIn();
+
     /// <summary>
     /// The button rules' inputs, read when a button list is built or a button is pressed: this field, and from the live
     /// session the entry of the field (OnRequestFieldEnter, scenestategame.cpp:2341-2343: the service type, the field kind
@@ -24,6 +35,7 @@ public partial class HudScene
         i.FieldId = field;
         i.LocalPlayerAlive = true;
         i.HasFieldData = true;
+        i.DungeonClearMarked = dungeonClear.Marked;
         i.DirectQuestFindParty = Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, Ms2.Ui.FeatureTable.Names[0xdc - 1]);
         if (i.FieldExists == null || questInputsField != field) { questInputsField = field; i.FieldExists = f => f == field; }
         var live = Ms2Godot.Net.LiveSession.Instance;

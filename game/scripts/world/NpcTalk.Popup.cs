@@ -106,6 +106,7 @@ public sealed partial class NpcTalk
             Inputs = () => new QuestButtonInputs
             {
                 FieldId = CurrentField, FieldExists = f => f == CurrentField, LocalPlayerAlive = true, HasFieldData = true,
+                DungeonClearMarked = (GetTree()?.CurrentScene as Ms2Godot.Ui.HudScene)?.DungeonClearMarked == true,    // CQuestManager::FUN_1416d0760
             },
         };
         c.OpenRequested += OpenPopupMovie;

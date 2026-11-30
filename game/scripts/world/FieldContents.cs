@@ -379,6 +379,7 @@ public partial class FieldContents : Node3D
     {
         GD.Print("loading screen closed");
         Ms2.Ui.FieldMoveCover.Lower();      // NotifyFadeInComplete: the field takes input
+        (GetTree()?.CurrentScene as HudScene)?.QuestFieldFadeIn();   // UISceneGamePlay::vfunc_58's FUN_1416ca670: the dungeon clear mark cleared, before the notify
         talk?.OnFadeInComplete();       // UIPopupNpcTalkDialog's NotifyFadeInComplete
         (GetTree()?.CurrentScene as HudScene)?.FameNotify?.OnFadeInComplete();   // UIFameContentsNotify's
         (GetTree()?.CurrentScene as HudScene)?.PkZoneOnFadeIn();                // UISceneGamePlay::vfunc_58's pk zone notice

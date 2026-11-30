@@ -55,6 +55,7 @@ public partial class HudScene
             GetStage = () => Ms2Godot.Net.LiveSession.Instance?.Stage,
             NowMs = () => (long)Time.GetTicksMsec(),
             MassiveEvent = () => massiveEvent,          // FindMassiveEvent(0x4e4c)
+            MarkDungeonClear = dungeonClear.Mark,       // vfunc_67's CQuestManager::MarkField180
         };
     }
 
