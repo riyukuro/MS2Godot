@@ -270,13 +270,14 @@ void fragment() {
     }
 
     /// <summary>How long <see cref="PlayEffect(string, Godot.Vector3, Basis, int)"/> keeps an effect xml's nif parts: the
-    /// latest start delay plus duration (0.6 s without one, at most 3 s), 0 for no xml, hidden effects or no nif part.</summary>
+    /// latest start delay plus duration (0.6 s without one, at most 3 s), 0 for no xml, hidden effects or no nif part; a part
+    /// above the effect step (lodSkipLevel) is not made and does not count.</summary>
     public float EffectLength(string xmlPath)
     {
         if (!ShowEffects || string.IsNullOrEmpty(xmlPath) || effects.Get(xmlPath) is not { } parts) return 0;
         float end = 0;
         foreach (var part in parts)
-            if (part.Type == "nif" && !string.IsNullOrEmpty(part.FilePath))
+            if (part.Type == "nif" && !string.IsNullOrEmpty(part.FilePath) && !Ms2.Formats.World.EffectLod.PartSkipped(part.LodSkipLevel, Ms2.Formats.World.EffectLod.Step))
                 end = Mathf.Max(end, part.StartDelay + Mathf.Min(part.Duration > 0 ? part.Duration : 0.6f, 3f));
         return end;
     }
