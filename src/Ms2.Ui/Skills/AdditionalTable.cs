@@ -103,14 +103,14 @@ public sealed class AdditionalLevelData
     public bool IsHideCooltime;
     /// <summary>The effect the level belongs to (AdditionalLevelData(AdditionalData*)).</summary>
     public AdditionalData Parent;
-    /// <summary>&lt;Shield hpValue hpByTargetMaxHP uiType uiTypeValue&gt; (m_shield +0x2a0, ShieldProperty,
-    /// additionalactionadditional.h:451-471, read at additionalactionadditional.cpp:1326-1333): the shield's fixed hp, its share of
-    /// the target's max hp, the UI kind (m_eUIType, 0 none; nonzero makes it the list's shield, AdditionalCliList::Add
-    /// additionalcli_2.cpp:223) and the UI value (+0x2b0: the skill UILapenshardShieldBar binds, uiupperhpbar.cpp:336).</summary>
     /// <summary>&lt;Basic attackPossibleSkillIDs&gt; (m_setAttackPossibleSkillIDs +0x88, a std::set, read by XmlTokenList at
     /// additionalactionadditional.cpp:1082): the skills the effect lets the player use, in the set's order (ascending as
     /// unsigned); null without the attribute. UILapenshardShieldBar::OpenShieldBar names the first in its reward message.</summary>
     public uint[] AttackPossibleSkillIds;
+    /// <summary>&lt;Shield hpValue hpByTargetMaxHP uiType uiTypeValue&gt; (m_shield +0x2a0, ShieldProperty,
+    /// additionalactionadditional.h:451-471, read at additionalactionadditional.cpp:1326-1333): the shield's fixed hp, its share of
+    /// the target's max hp, the UI kind (m_eUIType, 0 none; nonzero makes it the list's shield, AdditionalCliList::Add
+    /// additionalcli_2.cpp:223) and the UI value (+0x2b0: the skill UILapenshardShieldBar binds, uiupperhpbar.cpp:336).</summary>
     public long ShieldHpValue;
     public float ShieldHpByTargetMaxHp;
     public int ShieldUiType;

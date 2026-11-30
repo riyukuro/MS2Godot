@@ -56,7 +56,7 @@ public partial class RemoteLayer
         if (objectId == Tracker.SelfObjectId)
         {
             if (LiveSession.Instance?.OwnPlayer is not { } p || !IsInstanceValid(p)) return null;
-            var dummies = Ms2.Formats.World.EffectDummyTable.Load(packs).Pc(p.Gender);
+            var dummies = Dummies().Pc(p.Gender);
             return new(p, () => World.DummyAnchor.Point(dummies, "Eff_UI", p.Visual?.GetNodeOrNull<Node3D>(ModelPath), p.RootName) ?? p.GlobalPosition,
                 true, null);
         }
@@ -66,6 +66,11 @@ public partial class RemoteLayer
     }
 
     static readonly NodePath ModelPath = "Model";
+
+    Ms2.Formats.World.EffectDummyTable dummyTable;
+    /// <summary>The effect dummy table, read once per layer: the own PC's balloon and shield bar ask for their target on every
+    /// balloon or shield change (a shield's value changes on each hit it takes).</summary>
+    Ms2.Formats.World.EffectDummyTable Dummies() => dummyTable ??= Ms2.Formats.World.EffectDummyTable.Load(packs);
 
     /// <summary>The list's shield bar (MyPC::vfunc_81 / PC::vfunc_81), read when a shield level is added, changed or removed.</summary>
     public static Func<IShieldBar> ShieldBarOf(int objectId) => () => LiveShieldBars.Live?.Of(objectId);
@@ -77,7 +82,7 @@ public partial class RemoteLayer
         if (objectId == Tracker.SelfObjectId)
         {
             if (LiveSession.Instance?.OwnPlayer is not { } p || !IsInstanceValid(p)) return null;
-            var dummies = Ms2.Formats.World.EffectDummyTable.Load(packs).Pc(p.Gender);
+            var dummies = Dummies().Pc(p.Gender);
             return new(p, () => World.DummyAnchor.Point(dummies, "Eff_UI", p.Visual?.GetNodeOrNull<Node3D>(ModelPath), p.RootName) ?? p.GlobalPosition,
                 0, () => p.DeadFlag, () => bars.PcHpBarHeight(null) + p.HpBarOffset + (p.Mount?.Data?.HpBarOffsetY ?? 0));
         }
