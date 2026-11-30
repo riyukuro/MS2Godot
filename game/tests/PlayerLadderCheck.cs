@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using Godot;
 using Ms2.Formats.Pack;
+using Ms2.Net.Replay;
 using Ms2Godot.Movement;
 
 namespace Ms2Godot.Tests;
@@ -27,6 +28,15 @@ namespace Ms2Godot.Tests;
 ///   top idle;
 /// - a cube whose top is at the ladder's top: the landing (0x2d, :414-416), the pc ends standing on it.
 /// "At the top": the up probe (feet + 90) has left the last segment, and the feet are at most one climb step past that point.
+/// A cast on a ladder or a rope: both states poll the cast keys through State::vfunc_8 (stateladder.cpp:246-248,
+/// statemanager.cpp:1342-1344), and a started skill with a sequence changes to the skill state (MyPC::vfunc_102,
+/// mypc.cpp:1213-1216), so the ladder / rope state's vfunc_5 lets go (stateladder.cpp:206-216, statemanager.cpp:1266-1275):
+/// - a sequence cast high on a ladder: the pc leaves it and falls to the floor under the skill (StateLadder::vfunc_5 also
+///   clears the hit report, :212-213);
+/// - the same on a rope taken from the floor: the pc leaves it, but StateRope::vfunc_5 keeps the hit report and the
+///   controller's down flag from the floor, so PCBase::vfunc_68 skips the controller step (pcbase.cpp:1778-1780) and the
+///   fall timer never starts: the pc stays where it let go until a move key moves it, then falls;
+/// - a cast after that, standing on the floor: it plays, and the pc stays on the floor.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerLadderCheck : Node3D
@@ -92,7 +102,7 @@ public partial class PlayerLadderCheck : Node3D
     public override void _Process(double delta)
     {
         if (++frames != 5) return;
-        try { Run(); Rope(); Tops(); }
+        try { Run(); Rope(); Tops(); Casts(); }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
         GD.Print($"player ladder: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
@@ -161,6 +171,50 @@ public partial class PlayerLadderCheck : Node3D
         float y3 = pc.GlobalPosition.Y;
         Expect(y3 < y2 - 1f, $"rope flag set again, down held: {pc.State}, moved {y3 - y2:0.##}");
         GD.Print($"player ladder: rope with nothing below, off {y2 - y1:0.##} moved, on again {y3 - y2:0.##} moved");
+    }
+
+    static readonly CastMove StandCast = new(0, 0, 0, 0, 0, false, false, default);
+
+    /// <summary>A sequence cast while held on <paramref name="what"/>: the pc leaves it and lands on the floor, at once or
+    /// (<paramref name="hangs"/>) only once a move key moves it.</summary>
+    void CastOff(string what, Player.MoveState held, bool hangs = false)
+    {
+        Expect(pc.State == held, $"{what}: holding it before the cast: {pc.State}, want {held}");
+        float y0 = pc.GlobalPosition.Y;
+        Expect(pc.PlaySkillSequence("attack_01_a", 1f, StandCast, 0f), $"{what}: attack_01_a did not play");
+        Expect(pc.State != held, $"{what}: still {pc.State} after the cast");
+        Steps(120);
+        if (hangs)
+        {
+            Expect(pc.State != held && Mathf.Abs(pc.GlobalPosition.Y - y0) < 1f, $"{what}: after the cast {pc.State} at y {pc.GlobalPosition.Y:0.#}, want still at {y0:0.#}");
+            pc.Input2 = new Vector2(1, 0);   // a side key: the up key takes the rope again
+            Steps(10);
+            pc.Input2 = Vector2.Zero;
+            Steps(120);
+        }
+        Expect(pc.State != held && pc.GlobalPosition.Y < 5f, $"{what}: after the cast {pc.State} at y {pc.GlobalPosition.Y:0.#}, want on the floor");
+        GD.Print($"player ladder: cast on the {what} at y {y0:0.#}, after it {pc.State} at y {pc.GlobalPosition.Y:0.#}");
+    }
+
+    void Casts()
+    {
+        Steps(60);
+        Take(OverFloor);
+        Steps(15);
+        pc.Input2 = new Vector2(0, 1);
+        Steps(10);
+        pc.Input2 = Vector2.Zero;
+        CastOff("ladder", Player.MoveState.Ladder);
+        TakeRope(OverFloor);
+        Steps(30);
+        CastOff("rope", Player.MoveState.Rope, hangs: true);
+        // stepped off: a cast on the floor plays and keeps the pc there
+        Steps(60);
+        var before = pc.State;
+        Expect(pc.PlaySkillSequence("attack_01_a", 1f, StandCast, 0f), "on the floor: attack_01_a did not play");
+        Steps(5);
+        Expect(pc.SkillSequence != null && pc.GlobalPosition.Y < 5f && pc.State is not (Player.MoveState.Ladder or Player.MoveState.Rope),
+            $"on the floor: cast from {before}, then {pc.State} at y {pc.GlobalPosition.Y:0.#} sequence {pc.SkillSequence}");
     }
 
     void Run()

@@ -31,6 +31,13 @@ public partial class Player : ISkillMotionOwner
         // vfunc_59(0x10) leaves StateEmotion / StateEmotionIdle with their vfunc_5 (the face and the name tag offsets); the
         // skill state's end then goes to StateIdle
         if (State is MoveState.Emotion or MoveState.EmotionIdle) Enter(MoveState.Idle);
+        // a cast on a ladder, a rope or a climb wall leaves it the same way: those states poll the cast keys through
+        // State::vfunc_8 (stateladder.cpp:246-248, statemanager.cpp:1342-1344, state.cpp:1084-1086), and a started skill
+        // with a sequence changes to the skill state (MyPC::vfunc_102, mypc.cpp:1213-1216; ChangeState, statemanager.cpp:
+        // 291-314, has no refusal), so the old state's vfunc_5 runs (stateladder.cpp:206-216, statemanager.cpp:1266-1275,
+        // state.cpp:1059-1064) and the body falls under the skill; its end goes to StateIdle (stateskill.cpp:428), never
+        // back onto the ladder
+        else if (State is MoveState.Ladder or MoveState.Rope or MoveState.Climb) Enter(MoveState.Idle);
         PlaySequence(key, speed, true);
         skillSequence = key;
         skillSpeed = speed;
