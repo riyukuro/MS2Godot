@@ -187,7 +187,7 @@ public sealed class NpcLayer
     /// StateDeadNPC::EndOfSequence (@0x1417c3140, statedead.cpp:291): the death sequence of an npc that holds exp
     /// (FUN_141094e20 > 0) ended; MyPC::FUN_1415294f0 (mypc.cpp:2858) sets the npc's exp and FlushDamageText (@0x141093910)
     /// shows it on the npc (FUN_141912a80 type 0) and zeroes it. The npc and its exp.
-    /// STILL-OPEN: FUN_1415294f0's CGetExp::AddEffect and CDPSMeterSystem::AddExp are not ported.
+    /// The exp orb (CGetExp::AddEffect) follows from this callback (ExpOrbLayer). STILL-OPEN: CDPSMeterSystem::AddExp is not ported.
     /// </summary>
     public Action<World.FieldNpcs.Placed, long> ExpShown;
 
@@ -1168,7 +1168,7 @@ public sealed class NpcLayer
     /// SetColorScale (util.cpp:717): the scale goes to the "ColorBoost" float of every render object under the actor, the
     /// character shader's color_boost here, in place of the nif's own value. The shadow-only twins draw no colour.
     /// </summary>
-    static void GatherBoostMaterials(Node n, List<ShaderMaterial> into)
+    internal static void GatherBoostMaterials(Node n, List<ShaderMaterial> into)
     {
         if (n is GeometryInstance3D g && g.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly)
         {

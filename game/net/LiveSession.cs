@@ -2248,7 +2248,8 @@ public partial class LiveSession : Node
         remote.SelfPassengers = OwnPassengers;
         remote.PetAdded = OnFieldPetAdded;
         remote.Numbered = (n, npc, pc) => DamageNumbered?.Invoke(n, npc, pc);
-        remote.NpcExpShown = (npc, exp) => NpcExpShown?.Invoke(npc, exp);
+        expOrbs = BuildExpOrbs(field);
+        remote.NpcExpShown = (npc, exp) => { StartExpOrb(npc, exp); NpcExpShown?.Invoke(npc, exp); };
         remote.NpcAdded = npc => NpcAdded?.Invoke(npc);
         remote.NpcRemoved = id => NpcRemoved?.Invoke(id);
         remote.UseEffectNifs(EffectNifs);
