@@ -1467,6 +1467,12 @@ public partial class FieldText : Node2D
             if (filters != null) node.ApplyFilters(filters, sy);
             built = key; hasBuilt = true; builtBox = box;
             version = -1;
+            // a click on a link is tested where this node drew the text (its wrap, its scroll), not on the runtime's own layout
+            tf.LinkRunHit = (x, y, begin, end) =>
+            {
+                if (node?.Label is not { } label || !IsInstanceValid(label) || !label.IsInsideTree() || !IsInsideTree()) return false;
+                return node.RangeHit(label.GetGlobalTransform().AffineInverse() * ToGlobal(new Vector2((float)x, (float)y)), begin, end);
+            };
         }
         else if (box.X != builtBox.X || box.Y != builtBox.Y || box.W != builtBox.W || box.H != builtBox.H)
         {

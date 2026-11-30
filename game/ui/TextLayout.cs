@@ -540,10 +540,23 @@ public partial class TextNode
     /// line's height plus its leading when that is not negative down, joined while the glyphs follow one another (the
     /// highlight colour is the same throughout). Shown lines only, without the glyphs past the visible characters.
     /// </summary>
-    public List<Rect2> SelectionRects()
+    public List<Rect2> SelectionRects() => HasSelection ? RangeRects(Selected) : new List<Rect2>();
+
+    /// <summary>True when label point <paramref name="p"/> (label pixels) is over the glyphs of the UTF-16 range [begin, end) of
+    /// the text as drawn: the same rectangles as <see cref="SelectionRects"/> for that range, so only shown lines count and a
+    /// scrolled field is hit where it is drawn.</summary>
+    public bool RangeHit(Vector2 p, int begin, int end)
+    {
+        foreach (var r in RangeRects(i => { int at = i < utf16.Count ? utf16[i] : LabelText.Length; return at >= begin && at < end; }))
+            if (r.HasPoint(p)) return true;
+        return false;
+    }
+
+    /// <summary>The rectangles of the shown glyphs <paramref name="inRange"/> accepts (by code point index), joined while they follow one another.</summary>
+    List<Rect2> RangeRects(Func<int, bool> inRange)
     {
         var res = new List<Rect2>();
-        if (!HasSelection || string.IsNullOrEmpty(LabelText)) return res;
+        if (string.IsNullOrEmpty(LabelText)) return res;
         sizeAt ??= SizeAt;
         foreach (var line in ShownLines())
         {
@@ -553,7 +566,7 @@ public partial class TextNode
             bool open = false;
             foreach (var g in line.Shaped)
             {
-                if (Hidden(g) || !Selected(g.Index))
+                if (Hidden(g) || !inRange(g.Index))
                 {
                     if (open) res.Add(new Rect2(x0, top, x1 - x0, h));
                     open = false;

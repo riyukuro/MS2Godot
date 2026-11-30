@@ -189,10 +189,10 @@ public class MailListTests
         Assert.That(boxes, Has.Count.EqualTo(2), "no id: box 0x23d");
     }
 
-    static AsTextField FindText(AsDisplayObject o, string text)
+    static AsTextField FindText(AsDisplayObject o, string text, bool contains = false)
     {
-        if (o is AsTextField t && t.Text == text) return t;
-        if (o is AsContainer c) foreach (var k in c.Children) if (FindText(k, text) is { } r) return r;
+        if (o is AsTextField t && (contains ? t.Text.Contains(text, StringComparison.Ordinal) : t.Text == text)) return t;
+        if (o is AsContainer c) foreach (var k in c.Children) if (FindText(k, text, contains) is { } r) return r;
         return null;
     }
 
@@ -221,5 +221,36 @@ public class MailListTests
         // a click beside the link text opens nothing
         h.Player.Click(gx + 400, gy);
         Assert.That(opened, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>The creation mail's address sits under a long body: the body is scrolled to it (the wheel over the field)
+    /// and the click on the link where it is drawn opens it.</summary>
+    [Test]
+    public void AClickOnAScrolledMailBodyLinkOpensTheExternalAddress()
+    {
+        const string url = "http://host.example/guide/start";
+        var book = Book(M(101, 5, 5));
+        book.Find(5).Content = string.Join("\n", Enumerable.Range(1, 30).Select(i => "line " + i)) + "\n$externalWeb:label," + url + ",1e90ff$\nend";
+        var (h, c, _) = Load(book);
+        var opened = new List<string>();
+        h.Model.OpenExternalWeb = opened.Add;
+        book.Texts.ReplaceObjectAndValueWords = new ReservedWords(null, null).ReplaceObjectWords;
+        c.SetMailInfo(5);
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+        var field = FindText(h.Player.Root, "label", true);
+        Assert.That(field, Is.Not.Null);
+        Assert.That(field.maxScrollV, Is.GreaterThan(1), "the body is taller than its field");
+        var (cx, cy) = field.LocalToGlobal(field.width / 2, field.height / 2);
+        h.Player.MouseMove(cx, cy);
+        for (int i = 0; i < 40; i++) h.Player.Wheel(-1);
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+        Assert.That(field.scrollV, Is.GreaterThan(1), "the wheel scrolled the field");
+        // where the link is drawn: its line relative to the first shown line
+        int at = field.text.IndexOf("label", StringComparison.Ordinal);
+        var box = field.getCharBoundaries(at);
+        var first = field.getCharBoundaries(field.getLineOffset(field.scrollV - 1));
+        var (gx, gy) = field.LocalToGlobal(box.x + box.width / 2, 2 + (box.y - first.y) + box.height / 2);
+        h.Player.Click(gx, gy);
+        Assert.That(opened, Is.EqualTo(new[] { url }));
     }
 }

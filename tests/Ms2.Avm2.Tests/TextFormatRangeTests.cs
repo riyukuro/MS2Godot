@@ -155,4 +155,19 @@ public class TextFormatRangeTests
         Assert.That(tf.EventLinkAt(cx, topY), Is.EqualTo("externalWeb,http://example.test/x"), "where it is drawn after the scroll");
         Assert.That(tf.EventLinkAt(cx, cy), Is.Null, "not at the old place");
     }
+
+    [Test]
+    public void AnEventLinkIsHitWhereTheViewDrewItsRun()
+    {
+        var tf = Field("");
+        tf.htmlText = "one <a href='event:externalWeb,http://example.test/a'>first</a> two <a href='event:webPage,http://example.test/b'>second</a>";
+        string t = tf.text;
+        int a = t.IndexOf("first", StringComparison.Ordinal), b = t.IndexOf("second", StringComparison.Ordinal);
+        var asked = new System.Collections.Generic.List<(int, int)>();
+        // the view draws the second link at (500, 500) whatever the runtime's own layout says
+        tf.LinkRunHit = (x, y, begin, end) => { asked.Add((begin, end)); return begin == b && x == 500 && y == 500; };
+        Assert.That(tf.EventLinkAt(500, 500), Is.EqualTo("webPage,http://example.test/b"));
+        Assert.That(asked, Is.EqualTo(new[] { (a, a + 5), (b, b + 6) }), "each run of one link is asked once, whole");
+        Assert.That(tf.EventLinkAt(1, 1), Is.Null, "the runtime's own boxes are not used when the view answers");
+    }
 }
