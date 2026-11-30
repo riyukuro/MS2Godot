@@ -1,0 +1,87 @@
+using Ms2.Net.Packets;
+using Ms2.Ui.Skills;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The readers of AdditionalCliList's stun (m_motion.m_nStun, FUN_1409709b0 @0x1409709b0 / IsStunned @0x1409709d0): the own
+/// pc's key reads and move gate (Unk_PCMove::FUN_141683ef0, unit_141682f80.cpp:509-511), and the stun every other owner's
+/// list keeps each frame (AdditionalCliList::Update's FUN_1409713b0, additionalcli_2.cpp:786-833), which their skill state's
+/// exit and their magics read.
+/// </summary>
+[NonParallelizable]   // sets a process-wide hook the product reads (InputBlock.OwnStunned)
+public class StunGateTests
+{
+    static readonly AdditionalLevelData Stun = new() { Level = 1, Stun = 2 };
+    static readonly AdditionalLevelData Plain = new() { Level = 1 };
+    static AdditionalLevelData Level(uint id, ushort level) => id switch { 1 => Stun, 2 => Plain, _ => null };
+
+    static BuffPacket Add(int key, uint id) => new(BuffPacket.Add, 5, key, 7, 0, new BuffState(0, 1000, id, 1, 1, 1), 0);
+
+    Func<bool> savedStunned;
+    Func<uint> savedFlags;
+
+    [SetUp]
+    public void SetUp()
+    {
+        savedStunned = InputBlock.OwnStunned;
+        savedFlags = InputBlock.OwnStateFlags;
+        InputBlock.OwnStateFlags = () => 0;
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        InputBlock.OwnStunned = savedStunned;
+        InputBlock.OwnStateFlags = savedFlags;
+    }
+
+    [Test]
+    public void AStunnedPcsKeysReadNothingUntilItsListSumsAgain()
+    {
+        // MyPC::FUN_141526730 reads the cast keys through Unk_PCMove::WasKeyPressed / IsKeyDown, which give nothing while
+        // FUN_141683ef0 finds the list's stun with m_ready 0 (unit_141682f80.cpp:509-511)
+        var list = new AdditionalBuffList(Level);
+        InputBlock.OwnStunned = () => list.IsStunned;
+        Assert.That(InputBlock.OwnKeysBlocked, Is.False, "no stun yet");
+        list.Add(Add(1, 1));
+        Assert.That(list.UpdateStun(true, true), Is.Not.Null, "the stun buff enters StateStun");
+        Assert.That(InputBlock.OwnKeysBlocked, Is.True, "the stunned pc's keys read nothing");
+        Assert.That(MoveGate.Passes(false, false, 0, list.IsStunned, 0), Is.False);
+
+        list.Remove(1, 7);
+        Assert.That(InputBlock.OwnKeysBlocked, Is.True, "the stun stays until the next Update");
+        list.UpdateStun(true, true);
+        Assert.That(InputBlock.OwnKeysBlocked, Is.False, "the removal's sum cleared it");
+        Assert.That(MoveGate.Passes(false, false, 0, list.IsStunned, 0), Is.True);
+    }
+
+    [Test]
+    public void AnotherOwnersListKeepsItsStunOnlyWhileItsChecksPass()
+    {
+        // FUN_1409713b0 returns before its loop when the owner has no health or is in StateGrabTarget (:788-794): nothing kept
+        var list = new AdditionalBuffList(Level);
+        list.Add(Add(1, 1));
+        Assert.That(list.UpdateStun(OwnStun.BuffMayEnter(0, 1, false), false), Is.Null, "no health");
+        Assert.That(list.UpdateStun(OwnStun.BuffMayEnter(100, OwnStun.StateGrabTarget, false), false), Is.Null, "StateGrabTarget");
+        Assert.That(list.IsStunned, Is.False);
+
+        // a living npc: the stun is kept (:829) and the entry is the plain set for stun 2 (an npc owner, :806-815)
+        var npc = list.UpdateStun(OwnStun.BuffMayEnter(100, 1, false), false);
+        Assert.That(npc, Is.Not.Null);
+        Assert.That(npc.Value.Stun, Is.EqualTo(2));
+        Assert.That(npc.Value.Sub, Is.EqualTo(OwnStun.SubPlain));
+        Assert.That(list.IsStunned, Is.True);
+
+        // another player lies down (0x3d); the kept stun survives a frame whose checks fail, as m_nStun is cleared only by a sum
+        var pc = new AdditionalBuffList(Level);
+        pc.Add(Add(1, 1));
+        Assert.That(pc.UpdateStun(true, true)?.Sub, Is.EqualTo(OwnStun.SubDown));
+        Assert.That(pc.UpdateStun(false, true), Is.Null);
+        Assert.That(pc.IsStunned, Is.True);
+        pc.Add(Add(2, 2));
+        pc.UpdateStun(false, true);
+        Assert.That(pc.IsStunned, Is.False, "the changed list's sum, with the checks failing, keeps nothing");
+    }
+}

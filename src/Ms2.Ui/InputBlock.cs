@@ -23,12 +23,20 @@ public static class InputBlock
     /// <summary>The own pc's PCBase m_unk_158 (AddStateFlags), 0 without a pc; the game sets it.</summary>
     public static Func<uint> OwnStateFlags = () => 0;
 
+    /// <summary>The own pc's AdditionalCliList stun (FUN_1409709b0, m_motion.m_nStun:
+    /// <see cref="Skills.AdditionalBuffList.IsStunned"/>), false without a pc; the game sets it.</summary>
+    public static Func<bool> OwnStunned = () => false;
+
     /// <summary>
     /// What Unk_PCMove::FUN_141683ef0 (@0x141683ef0) asks before every own key read (move, jump, casts, pickup, the attack key):
-    /// input held (<see cref="Active"/>) or PCBase::vfunc_63 is 0, a state flag held (the move channel of s_keyInput, flag
-    /// 0x20, <see cref="KeyInputLayers"/>; the auto find camera, 0x100).
+    /// input held (<see cref="Active"/>), PCBase::vfunc_63 is 0, a state flag held (the move channel of s_keyInput, flag
+    /// 0x20, <see cref="KeyInputLayers"/>; the auto find camera, 0x100), or, with m_ready 0, the pc's buffs stun it
+    /// (unit_141682f80.cpp:509-511, <see cref="OwnStunned"/>). The cast keys are read through it (Unk_PCMove::WasKeyPressed
+    /// @0x1416830b0 and IsKeyDown @0x141682f80 -> FUN_141684170 -> FUN_1416840c0 -> FUN_141683ef0, from
+    /// MyPC::FUN_141526730 mypc.cpp:1767-1808), so a stunned pc's keys cast nothing.
+    /// STILL-OPEN: the gate's dead and cube mode 1 terms are <see cref="MoveGate"/>'s only.
     /// </summary>
-    public static bool OwnKeysBlocked => Active || OwnStateFlags() != 0;
+    public static bool OwnKeysBlocked => Active || OwnStateFlags() != 0 || OwnStunned();
 
     /// <summary>
     /// CKeyTable::FUN_141431fc0 (@0x141431fc0, keytable.cpp:2620): m_nMode is not 0 (the attack channel of s_keyInput holds it at
