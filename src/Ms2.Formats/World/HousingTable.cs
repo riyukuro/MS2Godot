@@ -10,9 +10,9 @@ namespace Ms2.Formats.World;
 /// Xml.m2d : table/housing.xml, &lt;ms2&gt;&lt;housing id=...&gt; read by ItemHousing::LoadElement (@0x140548fe0,
 /// itemdatastruct.cpp:1473-1486), with each row's money type from the price table (CPriceTable::GetHousing @0x140738d40,
 /// pricetable.cpp:78-87).
-/// <para>Read are the attributes the cube lock check uses (filter, categoryIndex, trophyID, trophyLevel, interiorLevel,
-/// setItemID) and the price table's money type and price. Left out: categoryTag, doNotInstallBlueprint and the price
-/// table's ugcHousingBuy (ItemHousing hasPrice), which nothing ported reads.</para>
+/// <para>Read are the attributes the cube lock check and the build validator use (filter, categoryIndex, trophyID,
+/// trophyLevel, interiorLevel, setItemID, doNotInstallBlueprint) and the price table's money type, price and ugcHousingBuy
+/// (ItemHousing hasPrice). Left out: categoryTag, which nothing ported reads.</para>
 /// <para>Data without table/housing.xml that keeps one file per item (GMS2, <see cref="PerItemFiles"/>): the row is the
 /// &lt;housing&gt; of the environment the client picks (FeatureElements.SelectEnvironment) in the item's own file, read with
 /// the same attributes and defaults when the item is first asked for. INFERRED from the data (the GMS2 client's item reader
@@ -42,10 +42,16 @@ public sealed class HousingTable
         public ushort InteriorLevel { get; init; } = 1;
         /// <summary>"setItemID".</summary>
         public uint SetItemId { get; init; }
+        /// <summary>The price table's ugcHousingBuy (ItemHousing hasPrice, false without a price row; CPriceTable::GetHousing
+        /// @0x140738d40, pricetable.cpp:78-87).</summary>
+        public bool HasPrice { get; init; }
+        /// <summary>"doNotInstallBlueprint" (XmlQuery's bool, tinyxmlhelper.cpp:211-214; itemdatastruct.cpp:1486).</summary>
+        public bool DoNotInstallBlueprint { get; init; }
     }
 
-    /// <summary>One price table row (Unk_PriceHousing, pricetable.cpp:121-136).</summary>
-    public readonly record struct Price(long DefaultPrice, int MoneyType);
+    /// <summary>One price table row (Unk_PriceHousing, pricetable.cpp:121-136): ugcHousingDefaultPrice,
+    /// ugcHousingMoneyType and ugcHousingBuy.</summary>
+    public readonly record struct Price(long DefaultPrice, int MoneyType, bool Buy = false);
 
     readonly Dictionary<int, Row> rows = new();
     readonly Dictionary<uint, Price> prices = new();
@@ -113,6 +119,12 @@ public sealed class HousingTable
     /// <summary>CPriceTable::GetHousing's row for an id, null when the price table has none.</summary>
     public Price? PriceOf(uint id) => prices.TryGetValue(id, out var p) ? p : null;
 
+    /// <summary>CPriceTable::HasHousing (@0x140738dc0, pricetable.cpp:91-96): the price table has a row for the id.</summary>
+    public bool HasPriceRow(uint id) => prices.ContainsKey(id);
+
+    /// <summary>CPriceTable::IsHousingBuyable (@0x140738e00, pricetable.cpp:100-106): the id's price row has ugcHousingBuy.</summary>
+    public bool IsHousingBuyable(uint id) => prices.TryGetValue(id, out var p) && p.Buy;
+
     void Load(XDocument housing, IEnumerable<XDocument> priceFiles)
     {
         // CPriceTable::LoadHousing (@0x140738e60, :105-137): every <ms2><key>, CAtlMap::SetAt, so a later row wins
@@ -122,7 +134,8 @@ public sealed class HousingTable
             foreach (var e in root.Elements("key"))
             {
                 uint id = UInt(e, "id", 0);
-                prices[id] = new Price(Long(e, "ugcHousingDefaultPrice", 0), (int)UInt(e, "ugcHousingMoneyType", 1));
+                prices[id] = new Price(Long(e, "ugcHousingDefaultPrice", 0), (int)UInt(e, "ugcHousingMoneyType", 1),
+                    Bool(e, "ugcHousingBuy", false));
             }
         }
         if (housing?.Root is not { Name.LocalName: "ms2" } hroot) return;
@@ -149,6 +162,8 @@ public sealed class HousingTable
             MoneyType = p?.MoneyType ?? 1,
             Price = p?.DefaultPrice ?? 0,
             SetItemId = UInt(e, "setItemID", 0),
+            HasPrice = p?.Buy ?? false,
+            DoNotInstallBlueprint = Bool(e, "doNotInstallBlueprint", false),
         };
     }
 
@@ -156,6 +171,14 @@ public sealed class HousingTable
         int.TryParse((string)e.Attribute(a), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : keep;
     static uint UInt(XElement e, string a, uint keep) =>
         uint.TryParse((string)e.Attribute(a), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint v) ? v : keep;
+    /// <summary>TiXmlElement::QueryBoolAttribute (tinyxml.cpp): "true", "yes" or "1" is true, "false", "no" or "0" false,
+    /// any case; anything else keeps the value.</summary>
+    static bool Bool(XElement e, string a, bool keep) => ((string)e.Attribute(a))?.ToLowerInvariant() switch
+    {
+        "true" or "yes" or "1" => true,
+        "false" or "no" or "0" => false,
+        _ => keep,
+    };
     static long Long(XElement e, string a, long keep) =>
         long.TryParse((string)e.Attribute(a), NumberStyles.Integer, CultureInfo.InvariantCulture, out long v) ? v : keep;
 }

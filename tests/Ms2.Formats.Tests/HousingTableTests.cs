@@ -118,4 +118,17 @@ public class HousingTableTests
         Assert.That(t.Count, Is.EqualTo(rows));
         Assert.That(t.Get(int.MaxValue), Is.Null, "no file, no row");
     }
+
+    [Test]
+    public void BuyAndBlueprintAreRead()
+    {
+        // pricetable.cpp:78-106 (GetHousing, HasHousing, IsHousingBuyable), itemdatastruct.cpp:1486
+        var price = X("<ms2><key id=\"7\" ugcHousingBuy=\"1\"/><key id=\"8\" ugcHousingBuy=\"0\"/><key id=\"9\"/></ms2>");
+        var t = new HousingTable(X("<ms2><housing id=\"7\" doNotInstallBlueprint=\"true\"/><housing id=\"8\" doNotInstallBlueprint=\"0\"/><housing id=\"9\"/><housing id=\"10\" doNotInstallBlueprint=\"x\"/></ms2>"), price);
+        Assert.That((t.Get(7).HasPrice, t.Get(8).HasPrice, t.Get(9).HasPrice, t.Get(10).HasPrice), Is.EqualTo((true, false, false, false)));
+        Assert.That((t.Get(7).DoNotInstallBlueprint, t.Get(8).DoNotInstallBlueprint, t.Get(9).DoNotInstallBlueprint, t.Get(10).DoNotInstallBlueprint),
+            Is.EqualTo((true, false, false, false)));
+        Assert.That((t.HasPriceRow(7), t.HasPriceRow(9), t.HasPriceRow(10)), Is.EqualTo((true, true, false)));
+        Assert.That((t.IsHousingBuyable(7), t.IsHousingBuyable(8), t.IsHousingBuyable(9), t.IsHousingBuyable(10)), Is.EqualTo((true, false, false, false)));
+    }
 }
