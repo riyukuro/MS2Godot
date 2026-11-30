@@ -55,6 +55,15 @@ public sealed class QuestGuideController : UiController
     /// <summary>The tick in ms m_navigationTick reads.</summary>
     public Func<long> Clock = () => Environment.TickCount64;
 
+    /// <summary>GetServerTime (the recommended quest's completion-time limit, seconds).</summary>
+    public Func<long> ServerTime = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    /// <summary>PC::GetJobGroupId of the local player (a quest's require job list), null when not known.</summary>
+    public Func<int?> JobGroup = () => null;
+    /// <summary>CFieldMetaTable::GetNpcFields (@0x1406fb2a0): the fields an npc stands in.</summary>
+    public Func<int, IReadOnlyList<int>> NpcFields = _ => Array.Empty<int>();
+    /// <summary>GetQuestNavigationMap()->NearestMap (fields from the current field): the nearest of the fields, 0 when none.</summary>
+    public Func<int, IEnumerable<int>, int> NearestMap = (_, _) => 0;
+
     /// <summary>FUN_141275260(id, 1, 1): the system notice of a common string id (AddQuestEntity's 0x5f1, the tracker is full).</summary>
     public Action<int> Notice;
 
@@ -130,6 +139,7 @@ public sealed class QuestGuideController : UiController
             list.Add(QuestEntity(r));
         }
         recommendQuest = RecommendedQuest();
+        if (recommendQuest != 0 && RecommendedEntity(recommendQuest) is { } recommended) list.Add(recommended);
         Host.Invoke("buildAll", list);
     }
 
@@ -231,9 +241,8 @@ public sealed class QuestGuideController : UiController
 
     /// <summary>
     /// vfunc_15 (@0x141aaa450), each frame in the game scene (sub scene 0x620001d) with the movie up: the removals, the
-    /// recommendation, the additions, a queued rebuild, then every 240 ms (m_navigationTick.Check(0xf0)) the movie's
-    /// updateNavigation. RefreshRecommendedQuest is not ported (no recommended quest is picked here, see
-    /// <see cref="RecommendedQuest"/>): the dirty flag is only cleared.
+    /// recommendation (RefreshRecommendedQuest), the additions, a queued rebuild, then every 240 ms
+    /// (m_navigationTick.Check(0xf0)) the movie's updateNavigation.
     /// </summary>
     public void Tick()
     {
@@ -243,7 +252,11 @@ public sealed class QuestGuideController : UiController
             foreach (int id in removeQueue) RemoveQuestEntity(id);
             removeQueue.Clear();
         }
-        recommendDirty = false;
+        if (recommendDirty)
+        {
+            recommendDirty = false;
+            RefreshRecommendedQuest();
+        }
         if (addQueue.Count > 0)
         {
             foreach (int id in addQueue) AddQuestEntity(id);
@@ -316,7 +329,7 @@ public sealed class QuestGuideController : UiController
     int TrackingState(QuestRecord r) => Table.ForceRegist(r.Id) ? 1 : r.Tracking;
 
     /// <summary>FUN_141aad6b0 (uiquesteventlistener.cpp:1038): one tracked quest's entity.</summary>
-    Dictionary<string, object> QuestEntity(QuestRecord r)
+    internal Dictionary<string, object> QuestEntity(QuestRecord r)
     {
         var d = Table.Quest(r.Id);
         var o = new Dictionary<string, object>
@@ -423,15 +436,128 @@ public sealed class QuestGuideController : UiController
     }
 
     /// <summary>
-    /// FUN_141aae6d0 (uiquesteventlistener.cpp:1192): with feature 0xd0, none while any quest is in progress or none is
-    /// rewarded. The pick among the rewarded ones (FUN_141aa4980's time, GetNextQuestId) is not ported: none.
+    /// RefreshRecommendedQuest (@0x141aae5a0, uiquesteventlistener.cpp:1172): the recommended quest again; one picked is added
+    /// as an entity (and kept as m_nRecommendQuest), none picked removes the one listed before.
     /// </summary>
-    int RecommendedQuest()
+    void RefreshRecommendedQuest()
     {
-        if (!FeatureOn(0xd0)) return 0;
-        if (State.Records.Any(r => r.State == 1)) return 0;
-        if (!State.Records.Any(r => r.State == 2)) return 0;
+        if (!Loaded) return;
+        int id = RecommendedQuest();
+        if (id != 0)
+        {
+            if (RecommendedEntity(id) is not { } o) return;
+            Host.Invoke("addEntity", o);
+            recommendQuest = id;
+        }
+        else if (recommendQuest != 0)
+        {
+            RemoveQuestEntity(recommendQuest);
+            recommendQuest = 0;
+        }
+    }
+
+    /// <summary>
+    /// OnChangeMyLevel (@0x141aab760, uiquesteventlistener.cpp:692; registered :360): with the movie up and a recommended
+    /// quest listed, its entity again (the level line of its conditions), updateEntity.
+    /// </summary>
+    public void OnChangeMyLevel()
+    {
+        if (!Loaded || recommendQuest == 0) return;
+        if (RecommendedEntity(recommendQuest) is { } o) Host.Invoke("updateEntity", o);
+    }
+
+    /// <summary>
+    /// FUN_141aae6d0 (@0x141aae6d0, uiquesteventlistener.cpp:1192), the recommended quest: with feature 0xd0, none while an
+    /// epic quest (type 0) is in progress (state 1) or when none is rewarded (state 2); of the rewarded epic quests the one
+    /// completed last (FUN_141aa4980: m_completeTime) that is not after the server time + 20 s; the first of its following
+    /// quests (GetNextQuestId(id, 1): FUN_1416d3ed0, questmanager_2.cpp:2352) that is an epic quest, not locking, open to the
+    /// player's job and can be accepted now. 0 when there is none.
+    /// </summary>
+    internal int RecommendedQuest()
+    {
+        if (!FeatureOn(0xd0) || State == null) return 0;
+        bool any = false;
+        foreach (var r in State.Records)
+            if (r.State == 1 && Table.Quest(r.Id)?.Type == 0) return 0;
+        long limit = ServerTime() + 0x14, bestTime = 0;
+        int best = 0;
+        foreach (var r in State.Records)
+        {
+            if (r.State != 2 || Table.Quest(r.Id)?.Type != 0) continue;
+            any = true;
+            if (r.CompleteTime > limit) continue;
+            if (r.CompleteTime > bestTime) { bestTime = r.CompleteTime; best = r.Id; }
+        }
+        return any ? NextQuestId(best) : 0;
+    }
+
+    /// <summary>GetNextQuestId(id, 1) (@0x1416d2600) over GetFollowingQuests (@0x1416d26c0): the first following quest that
+    /// FUN_1416d3ed0 lets through with the acceptance check; 0 without data for the quest or a local player.</summary>
+    int NextQuestId(int id)
+    {
+        if (Table.Quest(id) is not { } d) return 0;
+        foreach (uint next in d.Following)
+            if (Table.Quest((int)next) is { } n && !n.Locking && n.Type == 0 && JobAllowed(n) && State.CanStart((int)next)) return (int)next;
         return 0;
+    }
+
+    /// <summary>FUN_1416d3ed0's job test: a quest with a require job list needs the player's job group in it
+    /// (FUN_1407474d0 = -1 refuses).</summary>
+    bool JobAllowed(QuestData d)
+    {
+        if (d.Require.Job.Length == 0) return true;
+        return JobGroup() is int job && Array.IndexOf(d.Require.Job, job) >= 0;
+    }
+
+    /// <summary>
+    /// FUN_141aae8d0 (@0x141aae8d0, uiquesteventlistener.cpp:1223): the recommended quest's entity: type 0, not satisfied, no
+    /// progress, the icon "able" when the quest can be accepted now (vfunc_1(id, 0)) else "init", the title, the chapter
+    /// name, accepted date 0, one condition (FUN_141aaedd0, "Find the npc in the map") and, below the quest's level, the
+    /// s_quest_condition_lack_level one. STILL-OPEN: "alliance" (GetAllianceSymbol needs the fame table, as in
+    /// <see cref="EntityTail"/>). Null without the quest's data.
+    /// </summary>
+    internal Dictionary<string, object> RecommendedEntity(int id)
+    {
+        if (Table.Quest(id) is not { } d) return null;
+        var conditions = new List<object>
+        {
+            new Dictionary<string, object> { ["text"] = BeginableText(d), ["satisfied"] = 0 },
+        };
+        if (State.PlayerLevel < d.Require.Level)
+            conditions.Add(new Dictionary<string, object>
+            {
+                ["text"] = ClientFormat.Format(Table.Common("s_quest_condition_lack_level") ?? "", d.Require.Level),
+                ["satisfied"] = 0,
+            });
+        return new Dictionary<string, object>
+        {
+            ["id"] = (uint)id,
+            ["type"] = 0,
+            ["repeat"] = d.Repeat != 0 ? 1 : 0,
+            ["satisfied"] = 0,
+            ["progress"] = 0,
+            ["icon"] = State.CanStart(id) ? "able" : "init",
+            ["title"] = NameWithLevel(id),
+            ["chapterName"] = ChapterName(id),
+            ["acceptedDate"] = 0.0,
+            ["conditions"] = conditions,
+        };
+    }
+
+    /// <summary>
+    /// FUN_141aaedd0 (@0x141aaedd0, uiquesteventlistener.cpp:1260): where the quest starts: the start npc's fields (one: it;
+    /// several: the nearest to the player); none gives s_quest_desc_beginable_invalid_field, the player's field
+    /// _current_field, else s_quest_desc_beginable with the field; the object words replaced.
+    /// </summary>
+    internal string BeginableText(QuestData d)
+    {
+        var fields = NpcFields(d.StartNpc);
+        int field = fields.Count == 1 ? fields[0] : fields.Count > 1 ? NearestMap(FieldId, fields) : 0;
+        uint npc = (uint)d.StartNpc;
+        string text = field == 0 ? ClientFormat.Format(Table.Common("s_quest_desc_beginable_invalid_field") ?? "", npc)
+            : field == FieldId ? ClientFormat.Format(Table.Common("s_quest_desc_beginable_current_field") ?? "", npc)
+            : ClientFormat.Format(Table.Common("s_quest_desc_beginable") ?? "", (uint)field, npc);
+        return Table.Words.ReplaceObjectWords(text);
     }
 
     /// <summary>

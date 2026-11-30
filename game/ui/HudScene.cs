@@ -2253,6 +2253,10 @@ public partial class HudScene : Node, IUiStageHost
             TraceQuest = r => questNavigator is { } n && n.PlayerPosition() != null ? n.TraceQuestTarget(r) : null,
             CameraHAngle = QuestGuideCameraHAngle,
             Clock = () => (long)Time.GetTicksMsec(),
+            ServerTime = () => Ms2Godot.Net.LiveSession.Instance?.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            JobGroup = () => Ms2Godot.Net.LiveSession.Instance?.Me.User?.JobCode,
+            NpcFields = npc => QuestCommon.NpcFields(meta, log.State, npc),
+            NearestMap = (current, maps) => QuestMapGraph.Shared(assets.Packs).Graph.NearestMap(current, maps),
         };
         questGuideSide.Notice = id => SystemNotice(Ms2.Formats.Text.CommonStringIds.Key(id) ?? "");
         var guideGoto = QuestGoto(() => log.State);
@@ -2301,8 +2305,12 @@ public partial class HudScene : Node, IUiStageHost
         quests.TrackingChanged += tracking;
         quests.ResultReceived += result;
         quests.Reloaded += reloaded;
+        // NotifyChangeMyLevel (UIQuestGuideDialog::OnChangeMyLevel, uiquesteventlistener.cpp:692): the status change of the level
+        Action<StatusEvent> level = e => { if (e == StatusEvent.Level) c.OnChangeMyLevel(); };
+        hudModel.Changed += level;
         unwatchQuestGuide = () =>
         {
+            hudModel.Changed -= level;
             quests.Started -= started;
             quests.ProgressUpdated -= progress;
             quests.Rewarded -= rewarded;
@@ -2410,6 +2418,11 @@ public partial class HudScene : Node, IUiStageHost
                 : live?.GameSession != null
                     ? new Ms2Godot.Net.LiveQuestState(live.Quests, questTable, live.GameSession, live.CharacterId, PlayerLevel,
                                                       live.FieldId, f => meta.ParentFields.TryGetValue(f, out int p) ? p : null)
+                    {
+                        // kept by the quest tracker across level-ups and job changes: asked again at each use
+                        LevelSource = () => PlayerLevel,
+                        JobSource = () => live.Me.User?.JobCode,
+                    }
                     : new NoQuestState(data.Player.Level);
             return new QuestLog(questTable, state) { Meta = fieldMeta, FieldCodes = fieldCodes };
         }
