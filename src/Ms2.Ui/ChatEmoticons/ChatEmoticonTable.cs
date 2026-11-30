@@ -66,6 +66,15 @@ public sealed class ChatEmoticonTable
         return GetEmoticon(ParseUInt(path)) is { } e && e.ImagePath.Length > 0 ? e.ImagePath : null;
     }
 
+    /// <summary>An image url as the movies build it ("img://icon:" + a path, or a plain path) as its path: the "img://&lt;host&gt;:"
+    /// prefix cut, slashes forward, no leading dots or slashes. The path of a custom upload starts with "custom/".</summary>
+    public static string ImageUrlPath(string url)
+    {
+        var p = url;
+        if (p.StartsWith("img://", StringComparison.OrdinalIgnoreCase)) { int c = p.IndexOf(':', 6); p = c >= 0 ? p[(c + 1)..] : p[6..]; }
+        return p.Replace('\\', '/').TrimStart('.', '/');
+    }
+
     /// <summary>A file path as the movies and tables give it ("./Data/Resource/Image/x/y.png", "x\\y.dds") as its
     /// Resource/Image entry ("x/y.png"), lower case.</summary>
     public static string ResourceImageEntry(string path)

@@ -757,9 +757,7 @@ public partial class As3View : Node2D
         if (assets.EmoticonImage(url) is { } emoticon) return emoticon;
         // GetProfileImagePath's "./Custom/Download/Profile/<file>": a downloaded profile picture (none until it is in)
         if (Ms2.Ui.ProfileImages.FileOfPath(url) is { } profile) return Net.ProfileImageService.Texture(profile);
-        var p = url;
-        if (p.StartsWith("img://", StringComparison.OrdinalIgnoreCase)) { int c = p.IndexOf(':', 6); p = c >= 0 ? p[(c + 1)..] : p[6..]; }
-        p = p.Replace('\\', '/').TrimStart('.', '/');
+        var p = Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ImageUrlPath(url);
         // the upload dialog's "./Custom/Thumbnail/<title>.png" (Common.getImgUrl: "img://icon:" + the path)
         if (p.StartsWith("custom/", StringComparison.OrdinalIgnoreCase)) return Net.UgcFileService.TextureOfPath(p);
         return assets.ImageFile(Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ResourceImageEntry(p));
