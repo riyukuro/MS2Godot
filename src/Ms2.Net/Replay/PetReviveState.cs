@@ -28,6 +28,35 @@ public sealed class PetReviveState
     /// <summary>vfunc_5: the state is left.</summary>
     public void Exit() => running = false;
 
+    /// <summary>Whether the pet is in the state as the port last saw it (<see cref="Sync"/>).</summary>
+    public bool Entered { get; private set; }
+
+    /// <summary>
+    /// The frame's check of the pet's current state id: entering the state starts the timer, leaving it resets the timer.
+    /// Returns whether the pet is in the state now.
+    /// </summary>
+    public bool Sync(bool inState, long nowMs)
+    {
+        if (inState != Entered)
+        {
+            Entered = inState;
+            if (inState) Enter(nowMs); else Exit();
+        }
+        return inState;
+    }
+
+    /// <summary>
+    /// The state change to another state at once (the client's ChangeState runs vfunc_5 in the call, OnTombstone's pet part,
+    /// scenestategame.cpp:9655-9659): a 0x30 control that follows in the same frame enters the state anew at the next
+    /// <see cref="Sync"/> and sends again, instead of being taken for the entry that is still on.
+    /// </summary>
+    public void LeaveNow()
+    {
+        if (!Entered) return;
+        Entered = false;
+        Exit();
+    }
+
     /// <summary>
     /// vfunc_3: true when the Revival mode 3 packet goes out now: the timer ran out (and is reset) while the owner is dead and not
     /// revival blocked. An expired timer is reset whether or not the packet goes out.

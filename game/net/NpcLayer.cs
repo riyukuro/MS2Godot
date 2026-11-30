@@ -89,7 +89,6 @@ public sealed class NpcLayer
         public int PetOwner;
         /// <summary>The pet's StateSummonRevive timer, and whether the state was entered (<see cref="PetReviveStep"/>).</summary>
         public readonly Ms2.Net.Replay.PetReviveState Revive = new();
-        public bool InRevive;
         /// <summary>StateSummonRevive::vfunc_9's sequences, found on its first frame: Tired_A's id (-1: none) and the IDLE action's
         /// (vfunc_123(0)'s names, FUN_14166de90's key 0 list).</summary>
         public int ReviveTiredSeq = -2;
@@ -1729,12 +1728,7 @@ public sealed class NpcLayer
     void PetReviveStep(Inst i, long nowMs)
     {
         bool in0x30 = i.State == Ms2.Net.Replay.PetReviveState.StateId && !i.Dead;
-        if (in0x30 != i.InRevive)
-        {
-            i.InRevive = in0x30;
-            if (in0x30) i.Revive.Enter(nowMs); else i.Revive.Exit();
-        }
-        if (!in0x30) return;
+        if (!i.Revive.Sync(in0x30, nowMs)) return;
         var (dead, blocked) = PetOwnerState(i.PetOwner);
         if (i.Revive.Update(nowMs, dead, blocked)) PetReviveSend(i.Talk.ObjectId);
         if (i.Model == null || i.Placeholder) return;
@@ -1770,7 +1764,11 @@ public sealed class NpcLayer
     {
         if (ownerObjectId == 0) return;
         foreach (var i in inst.Values)
-            if (i.Pet && i.PetOwner == ownerObjectId && !i.Dead) i.State = 1;
+            if (i.Pet && i.PetOwner == ownerObjectId && !i.Dead)
+            {
+                i.State = 1;
+                i.Revive.LeaveNow();   // ChangeState leaves the state in the call, so a 0x30 control in this frame enters it anew
+            }
     }
 
     public void Process(float dt)
