@@ -51,6 +51,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// running post-processing service and light service).</summary>
     public static Field Active { get; private set; }
     FieldData fieldData;
+    /// <summary>This field's fieldData row (WorldService GetFieldData); null when the xblock has none.</summary>
+    public FieldData Data => fieldData;
     Ms2Bloom bloom;
     GlowPass glow;
     OutlinePass outline;

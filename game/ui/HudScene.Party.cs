@@ -226,7 +226,7 @@ public partial class HudScene
         {
             Party = partyBook,
             SelfCharacterId = live?.CharacterId ?? PartyFixture.SelfCharacterId,
-            Field = SlotFieldData(),
+            CurrentField = () => Ms2Godot.Field.Active?.Data,   // the field of the moment, not the one the window opened in
             MapName = id => menuModel.Tables.MapName(id),
             LocalPlayerDead = () => live?.Me.Dead ?? false,   // PCBase::IsDead; offline: never dead
             GetStage = () => live?.Stage,

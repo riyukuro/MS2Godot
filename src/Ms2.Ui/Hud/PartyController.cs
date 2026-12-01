@@ -32,8 +32,11 @@ public sealed class PartyController : UiController
     public PartyBook Party = new();
     /// <summary>DAT_143ab2828: the own character id.</summary>
     public long SelfCharacterId;
-    /// <summary>The current field's data (GetFieldData); null when there is none.</summary>
-    public FieldData Field;
+    /// <summary>WorldService GetFieldData: the current field's data, read at each use as FillMemberObject reads it
+    /// (uipartydialog.cpp:1053), so a window opened in another field sees the field of the moment; null when there is none.</summary>
+    public Func<FieldData> CurrentField = () => null;
+    /// <summary>The field <see cref="CurrentField"/> gives; set, a fixed field.</summary>
+    public FieldData Field { get => CurrentField(); set => CurrentField = () => value; }
     /// <summary>The local player is dead (PCBase::IsDead, the live MyCharacter.Dead); unset: false.</summary>
     public Func<bool> LocalPlayerDead = () => false;
     /// <summary>GetMyCharacter()->GetStage() (CMyCharacter::GetStage): the dungeon stage the server's RoomStageDungeon packet made; null without one.</summary>

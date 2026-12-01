@@ -108,6 +108,22 @@ public class PartyObserveTests
         book.Find(3).User.MapInstanceId = 8;
         Assert.That(Mode(3), Is.EqualTo(0), "another instance");
     }
+
+    [Test]
+    public void TheObserveButtonReadsTheFieldOfTheMoment()
+    {
+        // FillMemberObject reads GetFieldData at each fill (:1053): a window opened in a town still shows the icon once the
+        // party is in a room field that checks party observe, and hides it again back in the town
+        var book = Book();
+        FieldData now = new FieldData();
+        var c = new PartyController { Party = book, SelfCharacterId = Self, CurrentField = () => now, LocalPlayerDead = () => true };
+        int Mode() => (int)c.MemberObject(book.Find(3), 0x100)["observeMode"];
+        Assert.That(Mode(), Is.EqualTo(0), "the town");
+        now = ObserveField();
+        Assert.That(Mode(), Is.EqualTo(1), "the room field");
+        now = null;
+        Assert.That(Mode(), Is.EqualTo(0), "no field");
+    }
 }
 
 /// <summary>Every dungeon room's play fields that set checkPartyObserve, on each data set: the party window's observe
