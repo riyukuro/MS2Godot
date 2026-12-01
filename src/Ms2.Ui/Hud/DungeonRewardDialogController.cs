@@ -20,8 +20,8 @@ namespace Ms2.Ui.Hud;
 /// the gauge, the rank and the mission labels (FUN_140e24060 @0x140e24060, CreateMissionLabels @0x140e25dc0) and the three clips sit at the places of FUN_140e24c50(true).
 /// The character: CreateAvatar (@0x140e25420) makes a copy of the local player (UIAvatarPC(local PC, false)) and LoadRenderTarget
 /// (@0x140e25540) has m_rewardAvatar load its "avatar" render target; the host draws it (<see cref="Avatar"/>, <see cref="AvatarReady"/>).
-/// STILL-OPEN: the win pose of vfunc_25 (@0x140e21dc0, UIAvatarPC::FUN_1418bc790(14, 85): the weapon stance, uiavatarbase.cpp:1437) is
-/// not ported, a won result shows the idle; CQuestManager::MarkField180 at close.
+/// The win pose of vfunc_25 (@0x140e21dc0, UIAvatarPC::FUN_1418bc790(14, 85): the waiting-select state, uiavatarbase.cpp:1354) is played by the
+/// host through <see cref="PlayWinPose"/>.
 /// </summary>
 public sealed class DungeonRewardDialogController : UiController
 {
@@ -486,11 +486,20 @@ public sealed class DungeonRewardDialogController : UiController
         string C(string key) => Tables.Common(key) ?? "";
         if (titleClip != null && Host.Child("m_name", titleClip) is { } name)
             Host.Set(name, "htmlText", C(Win ? "s_dungeon_reward_title_success" : "s_dungeon_reward_title_fail"));
-        if (time != null)
-            // STILL-OPEN: FUN_140cff310 (uidungeonrewarddialog.cpp:632,635) body is not recovered; the m_timeMovie of the KMS2, restore and GMS2
-            // movies holds m_title and textField but no m_clearTimeName, so this lookup finds nothing and writes nothing (which field the client fills is unknown).
-            SetText(Host.Child("m_clearTimeName", time), C(Win ? "s_dungeon_reward_clear_time" : "s_dungeon_reward_fail_time"));
+        SetClearTimeName(time, C(Win ? "s_dungeon_reward_clear_time" : "s_dungeon_reward_fail_time"));
         if (Party && leaveButton != null) Host.SetVisible(leaveButton, true);
+    }
+
+    /// <summary>
+    /// FUN_140cff310 (unit_140cff310_gfxutilwrappers.cpp:153) with the clip "m_timeMovie" and the name "m_clearTimeName": the display object named so in the
+    /// time movie gets the text as its htmlText; no time movie or no such child writes nothing (the movies of the KMS2, restore and GMS2 data
+    /// have none, so there the call is a no-op as in the client). True when the text was set.
+    /// </summary>
+    internal bool SetClearTimeName(object timeMovie, string text)
+    {
+        if (timeMovie is not AsDisplayObject movie || Host.FindNamed("m_clearTimeName", movie) is not { } node) return false;
+        Host.Set(node, "htmlText", text);
+        return true;
     }
 
     /// <summary>The guild reward block of FUN_140e22d70 and FUN_140e23690: shown with the fund and exp for a guild raid's room (the totals add the bonus), hidden for another.

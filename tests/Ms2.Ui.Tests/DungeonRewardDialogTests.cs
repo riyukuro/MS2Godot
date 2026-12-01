@@ -201,11 +201,31 @@ public class DungeonRewardDialogTests
             string want = Tables().Common(titleKey);
             Assert.That(want, Is.Not.Null.And.Not.Empty, titleKey);
             Assert.That(Plain(Rt.ToString(e.Host.Get(title, "htmlText"))), Does.Contain(Plain(want)), "title of a " + (win ? "win" : "loss"));
-            // The clear time name goes through FUN_140cff310 (uidungeonrewarddialog.cpp:632,635; its body is not recovered, see STILL-OPEN
-            // on the controller): only the two texts the client picks are checked to exist here.
+            // The clear time name goes through FUN_140cff310 (uidungeonrewarddialog.cpp:632,635): the texts the client picks exist.
             string nameKey = win ? "s_dungeon_reward_clear_time" : "s_dungeon_reward_fail_time";
             Assert.That(Tables().Common(nameKey), Is.Not.Null.And.Not.Empty, nameKey);
         }
+    }
+
+    [Test]
+    [GameData]
+    public void TheClearTimeNameIsTheHtmlTextOfTheTimeMoviesChildWhenItExists()
+    {
+        var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
+        Info0(out var none);
+        var e = Open(Result((int)room.Id, true, false, 90, 0, none.a, none.b, none.a, none.b));
+        var time = e.Host.Child("m_timeMovie", e.Host.Child("m_rewardAni") is { } ani ? e.Host.Child("m_rewardInfo", ani) : null);
+        Assert.That(time, Is.Not.Null);
+        // The movies of every data set have no m_clearTimeName in the time movie: the setter writes nothing (FUN_140cff310 returns when the find fails).
+        Assert.That(e.Host.FindNamed("m_clearTimeName", (AsDisplayObject)time), Is.Null, "no such child in the shipped movie");
+        Assert.That(e.C.SetClearTimeName(time, "x"), Is.False, "no child: nothing is set");
+        Assert.That(e.C.SetClearTimeName(null, "x"), Is.False, "no time movie: nothing is set");
+        // With the child present the text goes to its htmlText.
+        var field = e.Host.RT.Construct(e.Host.RT.GetClass("flash.text.TextField"), Array.Empty<object>());
+        e.Host.Set(field, "name", "m_clearTimeName");
+        e.Host.Invoke(time, "addChild", field);
+        Assert.That(e.C.SetClearTimeName(time, "Clear time"), Is.True);
+        Assert.That(Plain(Rt.ToString(e.Host.Get(field, "htmlText"))), Is.EqualTo("Clear time"));
     }
 
     static string Plain(string html) => System.Text.RegularExpressions.Regex.Replace(html ?? "", "<[^>]*>", "").Trim();
