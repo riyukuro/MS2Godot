@@ -29,4 +29,19 @@ public class NpcIgnoreTalkDistanceTests
         Assert.That(got, Is.Not.Empty, "the data has npcs with the tag");
         Assert.That(table.Rows.Any(r => r.HasTag("26")), Is.False, "no row lists the tag by number: the old HasTag(\"26\") never matched");
     }
+
+    /// <summary>The open talk's range check (UITalkManager::EndTalkIfNpcGone, uitalkcinematic.cpp:1624) reads the tag every
+    /// frame: the read allocates nothing.</summary>
+    [Test]
+    public void TheTagReadAllocatesNothing()
+    {
+        var row = new NpcRow { PropertyTags = new[] { "big_hp_bar", "Ignore_Talk_Distance" } };
+        var other = new NpcRow { PropertyTags = new[] { "big_hp_bar" } };
+        Assert.That(row.IgnoreTalkDistance, Is.True, "matched without case, as CompareNoCase");
+        Assert.That(other.IgnoreTalkDistance, Is.False);
+        bool any = false;
+        long Run() { long b = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < 1000; i++) any ^= row.IgnoreTalkDistance ^ other.IgnoreTalkDistance; return GC.GetAllocatedBytesForCurrentThread() - b; }
+        Run();
+        Assert.That(Alloc.Least(Run), Is.EqualTo(0));
+    }
 }

@@ -209,8 +209,14 @@ public sealed class NpcRow
     /// </summary>
     public bool HasTerrainBox => TerrainPhysx && CollisionShape == "box";
 
-    /// <summary>A property tag, matched as the client's tag parser does (CompareNoCase).</summary>
-    public bool HasTag(string tag) => PropertyTags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase));
+    /// <summary>A property tag, matched as the client's tag parser does (CompareNoCase). A plain loop: the open talk's range
+    /// check asks it every frame, and a capturing lambda would allocate each time.</summary>
+    public bool HasTag(string tag)
+    {
+        foreach (var t in PropertyTags)
+            if (t.Equals(tag, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
     /// <summary>Property tag 4: the target HP bar comes up at spawn and has no timer (UIUpperHpBar's boss form).</summary>
     public bool AlwaysDisplayUpperHpBar => HasTag("always_display_upper_hp_bar");
     /// <summary>Property tag 3: the target frame shows "?" for the level.</summary>
