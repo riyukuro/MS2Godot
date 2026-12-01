@@ -87,6 +87,13 @@ public sealed class QuestData
     public string GuideIcon = "";
     /// <summary>guide guideMinLevel / guideMaxLevel (m_338.m_levelRange, questdata.cpp:1454-1458; unsigned short, 0 when absent).</summary>
     public int GuideMinLevel, GuideMaxLevel;
+    /// <summary>
+    /// &lt;mentoringMission&gt; (m_358, questdata.cpp:1462-1467): openingDay (m_0, the day of the mentoring season a mission opens on),
+    /// mentoringSeason (m_4, the season it belongs to) and mentoringIcon (m_8, its row icon); 0, 0 and empty without the block. Read
+    /// for the mentoring mission list; nothing of the client reads them yet outside the quest data comparison.
+    /// </summary>
+    public int MentoringOpeningDay, MentoringSeason;
+    public string MentoringIcon = "";
     /// <summary>eventMission event (m_350, Parse_140217bd0): 1 levelup_package, 2 stamp, 3 timerun, 4 gallery.</summary>
     public int EventMission;
     /// <summary>The &lt;require&gt; block (m_require).</summary>
@@ -171,6 +178,11 @@ public sealed class CompleteReward
     /// (UIDailyMissionDialog, uidailymissiondialog.cpp:231); 0 when absent.
     /// </summary>
     public int MissionPoint;
+    /// <summary>
+    /// weddingExp (m_weddingExp, a 64 bit value, questdata.cpp:1422): the wedding exp a wedding mission gives, the "exp" column of
+    /// the wedding dialog's mission list and its tooltip (UIWeddingPageMission, uiweddingpage.cpp:414, :465); 0 when absent.
+    /// </summary>
+    public long WeddingExp;
     /// <summary>m_38 / m_40: the global exp and meso rates applied to the quest (FUN_14074ee30), 1 until the server sends them.</summary>
     public float ExpRate = 1, MesoRate = 1;
     /// <summary>relativeExp (m_3c): the exp type (Parse_14021af40), -1 when absent.</summary>
@@ -398,6 +410,12 @@ public sealed partial class QuestTable
             d.CompleteSound = (string)notify.Attribute("completeSoundKey") ?? "";
             if ((string)notify.Attribute("completeUiEffect") is { } effect) d.CompleteUiEffect = ParseCompleteUiEffect(effect);
         }
+        if (q.Element("mentoringMission") is { } mentoring)
+        {
+            d.MentoringIcon = (string)mentoring.Attribute("mentoringIcon") ?? "";
+            QueryInt(mentoring, "openingDay", ref d.MentoringOpeningDay);
+            QueryInt(mentoring, "mentoringSeason", ref d.MentoringSeason);
+        }
         var start = q.Element("start");
         if (start != null) QueryUInt(start, "npc", ref d.StartNpc);
         var complete = q.Element("complete");
@@ -469,6 +487,7 @@ public sealed partial class QuestTable
             QueryInt(reward, "rewardExpExtra", ref c.RewardExpExtra);
             if ((string)reward.Attribute("relativeExp") is { } relExp) c.RelativeExp = QuestRewards.ParseExpType(relExp);
             if ((string)reward.Attribute("relativeMeso") is { } relMeso) c.RelativeMeso = QuestRewards.ParseRewardContents(relMeso);
+            if ((string)reward.Attribute("weddingExp") is { } wedding && ScanInt(wedding, out long weddingExp)) c.WeddingExp = weddingExp;
             QueryInt(reward, "karma", ref c.Karma);
             QueryInt(reward, "lu", ref c.Lu);
             // the <v> rows QuestRewardItem::LoadXml (:895) takes: one whose feature is on, code, rank and count
