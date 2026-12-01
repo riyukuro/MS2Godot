@@ -98,4 +98,40 @@ public class DamageEffectStateTests
         long bytes = Alloc.Least(() => { for (int i = 0; i < 100; i++) { s.Hp(i % 2 == 0 ? 10 : 90, 100); s.SetAlpha(i); s.Advance(16); } });
         Assert.That(bytes, Is.EqualTo(0), "bytes over 100 frames");
     }
+
+    [Test]
+    public void TheSpectateHidesTheEffectAndStopsItsHpEventsUntilTheStop()
+    {
+        // FUN_141910660 (uidamageeffect.cpp:94-101): off the listeners, onHide, low 0
+        var s = Shown(100);
+        s.HideForObserving();
+        Assert.That(s.Listening, Is.False);
+        Assert.That(s.Tweening, Is.True, "onHide's tween");
+        s.Advance(DamageEffectState.TweenMs);
+        Assert.That(s.Visible, Is.False);
+        s.Hp(5, 100);
+        Assert.That(s.Visible, Is.False, "no HP events while watching");
+
+        // FUN_141910700 (:104-112): on the listeners, then the slot with the own HP: still low, so it shows again
+        s.ShowAfterObserving((5, 100));
+        Assert.That(s.Listening, Is.True);
+        Assert.That(s.Visible, Is.True);
+        s.Advance(DamageEffectState.TweenMs);
+        Assert.That(s.Alpha, Is.EqualTo(1).Within(1e-9));
+    }
+
+    [Test]
+    public void TheStopWithAFullHpOrNoLocalPlayerLeavesItHidden()
+    {
+        var s = Shown(100);
+        s.HideForObserving();
+        s.Advance(DamageEffectState.TweenMs);
+        s.ShowAfterObserving((100, 100));
+        Assert.That(s.Visible, Is.False);
+        s.HideForObserving();
+        s.ShowAfterObserving(null);
+        Assert.That(s.Listening, Is.True, "back on the listeners");
+        s.Hp(5, 100);
+        Assert.That(s.Visible, Is.True, "the next HP event shows it");
+    }
 }

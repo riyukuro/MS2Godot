@@ -30,6 +30,7 @@ public partial class HudScene
         observing.CloseDialog ??= CloseObserveDialog;
         observing.SetCameraTarget ??= SetObserveCameraTarget;
         observing.ClearCameraTarget ??= () => field?.ClearCameraTarget();
+        observing.DamageEffectShown ??= ObserveDamageEffect;
     }
 
     /// <summary>CameraMgr::SetTarget for the spectate: the watched pc's place, or the own player (null).</summary>
@@ -39,6 +40,13 @@ public partial class HudScene
         if (target == null) { field.SetCameraTarget(null, snap); return; }
         int id = target.ObjectId;
         field.SetCameraTarget(() => Ms2Godot.Net.LiveSession.Instance?.PcCameraPosition(id), snap);
+    }
+
+    /// <summary>UIDamageEffect FUN_141910660 / FUN_141910700; the show reads the local player's HP, as the HP events do.</summary>
+    void ObserveDamageEffect(bool shown)
+    {
+        if (!shown) damageEffect?.HideForObserving();
+        else damageEffect?.ShowAfterObserving(player != null && hudModel != null ? (hudModel.Player.HpCur, hudModel.Player.HpMax) : null);
     }
 
     /// <summary>MyPC's per-frame check (mypc.cpp:2982-2988): the watched pc's buff hide takes the camera target away and gives

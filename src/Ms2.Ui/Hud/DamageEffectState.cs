@@ -25,6 +25,9 @@ public sealed class DamageEffectState
     public double Alpha { get; private set; } = 1;
     /// <summary>A show or hide tween is running.</summary>
     public bool Tweening => tween != TweenKind.None;
+    /// <summary>On UIStatusEventDispatcher's listeners (FUN_141b0cd00 adds it, FUN_141b0cd90 takes it off): the HP events
+    /// reach <see cref="Hp"/> only then.</summary>
+    public bool Listening { get; private set; } = true;
 
     /// <summary>
     /// The movie's "init" (OnLoadComplete @0x141910980): the threshold (m_fLowHpPercent, the client constant
@@ -49,11 +52,38 @@ public sealed class DamageEffectState
         Alpha = MaxAlpha;
     }
 
+    /// <summary>The local player's HP event from UIStatusEventDispatcher: <see cref="HpSlot"/> while <see cref="Listening"/>.</summary>
+    public void Hp(long cur, long max)
+    {
+        if (Listening) HpSlot(cur, max);
+    }
+
+    /// <summary>
+    /// FUN_141910660 (@0x141910660, uidamageeffect.cpp:94-101), when the party spectate starts: off the status listeners, the
+    /// movie's "onHide" (the hide tween), and the low flag back to 0.
+    /// </summary>
+    public void HideForObserving()
+    {
+        Listening = false;
+        OnHide();
+        lowSent = false;
+    }
+
+    /// <summary>
+    /// FUN_141910700 (@0x141910700, uidamageeffect.cpp:104-112), when the party spectate stops: back on the status listeners,
+    /// then the HP slot with the local player's HP (stat 4's current and max); without a local player (null) only the first.
+    /// </summary>
+    public void ShowAfterObserving((long Cur, long Max)? hp)
+    {
+        Listening = true;
+        if (hp is { } h) HpSlot(h.Cur, h.Max);
+    }
+
     /// <summary>
     /// UIStatusEventListener slot 3 (vfunc_oa0_3 @0x1419107d0) with the local player's HP: percent = cur x 100 / max as
     /// unsigned values (100 for max 0); "changeHP"(percent) is sent when the low flag changed or while it is low.
     /// </summary>
-    public void Hp(long cur, long max)
+    void HpSlot(long cur, long max)
     {
         float percent = max == 0 ? 100.0f : (float)(uint)cur * 100.0f / (float)(uint)max;
         bool low = percent <= lowPercent;
