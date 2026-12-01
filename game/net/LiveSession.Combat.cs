@@ -173,7 +173,7 @@ public partial class LiveSession
             if (await live.TalkWalkStep(step, frames, until, Shot, Check)) continue;     // a talk with a walking npc (LiveSession.TalkWalk.cs)
             if (await live.HomeInfoStep(step, hud, frames, until, Shot, Check)) continue;     // the home info steps (LiveSession.HomeInfoRuns.cs)
             if (await live.LinkStep(step, hud, frames, until, Shot, Check)) continue;     // the text link clicks (LiveSession.LinkRuns.cs)
-            if (step.StartsWith("chat:"))      // chat:<line>: the line submitted through the chat window as a player types it (a GM account's server commands, e.g. "/kill all --mob"), then 2 s
+            if (step.StartsWith("chat:"))      // chat:<line>: the line submitted through the chat window as a player types it (a GM account's server commands, e.g. "/kill all mob": its bool options are bare names), then 2 s
             {
                 GD.Print($"live: combat {step}: {(hud.SubmitChatLine(step[5..]) ? "sent" : "no chat window")}");
                 await frames(120);
