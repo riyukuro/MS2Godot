@@ -879,6 +879,35 @@ public partial class HudTests
 
     [Test]
     [GameData]
+    public void TheMemberFrameNamesTheDungeonForChannelZero()
+    {
+        // FillMemberObject flag 0x80 (uipartydialog.cpp:1021-1049): a member in channel 0 (inside a dungeon) is named
+        // s_party_ch_dungeon, any other channel s_party_ch; "diff" when the channel differs, or the channel is 0 and the
+        // instance differs, or the channel is shared and the map differs. The shipped data holds an empty value for
+        // s_party_ch_dungeon (the retail row shows no channel name there), so the name is compared with the data's value.
+        var m = Model();
+        var book = PartyFixture.Book(2000062, m.Player);
+        var c = new PartyController { Party = book, SelfCharacterId = PartyFixture.SelfCharacterId };
+        var me = book.Find(PartyFixture.SelfCharacterId).User;
+        var other = book.Find(3).User;
+        Load(c, m);
+        string dungeon = m.Tables.Common("s_party_ch_dungeon");
+        Assert.That(m.Tables.Common("s_party_ch"), Is.Not.Empty, "the numbered channel text");
+        me.Channel = 0; me.MapInstanceId = 77;
+        other.Channel = 0; other.MapInstanceId = 77;
+        var row = c.MemberObject(book.Find(3), 0x80);
+        Assert.That(row["chName"], Is.EqualTo(dungeon));
+        Assert.That(row["ch"], Is.EqualTo(""), "the same dungeon instance");
+        other.MapInstanceId = 78;
+        Assert.That(c.MemberObject(book.Find(3), 0x80)["ch"], Is.EqualTo("diff"), "another instance");
+        me.Channel = 1;
+        Assert.That(c.MemberObject(book.Find(3), 0x80)["ch"], Is.EqualTo("diff"), "the own channel differs");
+        other.Channel = 2;
+        Assert.That(c.MemberObject(book.Find(3), 0x80)["chName"], Is.Not.EqualTo(dungeon), "a numbered channel is not the dungeon");
+    }
+
+    [Test]
+    [GameData]
     public void TheMemberFrameShowsOfflineSleepAndTombStates()
     {
         // FillMemberObject (:975): state 0 offline (tombType 0), 2 the sleep state (m_184), else 1; tombType from the HP flags
