@@ -1,0 +1,15 @@
+namespace Ms2Godot.Net;
+
+/// <summary>The other players the party window's spectate can watch (UIPartyDialog onCameraClick, uipartydialog.cpp:651-662).</summary>
+public partial class LiveSession
+{
+    /// <summary>WorldService::FUN_141bd1530: the pc of that character id now in the field, or null. The own pc is not among
+    /// the other players; the party window shows no camera icon on the own slot (FillMemberObject flag 0x100).</summary>
+    public Ms2.Ui.Hud.ObservedPc PcOfCharacter(long characterId)
+    {
+        if (remote == null) return null;
+        foreach (var pc in remote.Pcs)
+            if (pc.CharacterId == characterId) return new Ms2.Ui.Hud.ObservedPc(pc.ObjectId, pc.Name);
+        return null;
+    }
+}

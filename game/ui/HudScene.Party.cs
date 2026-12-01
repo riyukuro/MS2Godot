@@ -234,7 +234,7 @@ public partial class HudScene
         if (live?.GameSession is { } gs) c.ServerNow = () => gs.ServerTime;     // GetServerTime
         c.SlotMenuOpen = () => popupMenu != null && !popupMenu.IsClosed && popupMenu.InfoString == PopupMenuController.PartySlotInfo;
         c.MemberMenu += (x, y, id) => OpenPartySlotMenu(x, y, id);
-        c.ObserveMember += id => GD.Print($"party: observe {id}: StartObserving is not ported");
+        c.ObserveMember += ObserveMember;
         c.Recall += () => live?.RecallFromPartyWindow();
         c.Send = PartySend;
         c.ClubLimitReached = () => live?.Clubs.IsLimitReached ?? false;      // CClubClientManager::IsClubLimitReached (clubcli.cpp:577)
