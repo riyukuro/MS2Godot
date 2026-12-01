@@ -1816,6 +1816,7 @@ public partial class HudScene : Node, IUiStageHost
         worldLoadPending = false;
         ScreenMask();
         if (systemText == null && SystemText != null && systemTextSlot != null && IsInstanceValid(systemTextSlot)) LoadSystemText();
+        gameMenu?.UpdateHomeMenu();   // the game menu outlives the field: its home entry follows the new field (UpdateContractAndHomeMenu; the client reruns it on its UGC listener events, vfunc_ugc_5/6, uigamemenudialog.cpp:2222-2236)
         OpenHomeMenuOnEntry();
         OpenHomeInfoOnEntry();
     }
