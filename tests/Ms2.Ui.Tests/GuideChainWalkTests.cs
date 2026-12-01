@@ -198,4 +198,37 @@ public class GuideChainWalkTests
         Assert.That(kept, Is.Empty, "no step of the first character is kept");
         Assert.That(meterRuns, Is.False, "the individual meter's group is stopped");
     }
+
+    /// <summary>
+    /// The first character walks the tutorial in this session and sends 251; the next one, created and entered from the same
+    /// character select, walks it too. Besides the saved steps the manager keeps the events closed this session (IsCleared's
+    /// m_map90, @0x14138caa0), and 251 (isNoSave) is cleared only there; ClearStates drops both. Kept, the next character never
+    /// sends 251, and the field's trigger waits on it for good (52000065's state after the opening movie: WidgetCondition Guide
+    /// IsTriggerEvent 251), so no crystal comes, the barrier stays and no job portal opens.
+    /// </summary>
+    [DataCase("MS2_DATA", 80)]
+    [DataCase("MS2_GMS2_DATA", 80)]
+    [DataCase("MS2_DATA", 10)]
+    [DataCase("MS2_GMS2_DATA", 10)]
+    [GameData]
+    public void NextCharacterSendsTheServerTriggerEventAgain(string set, int job)
+    {
+        var w = new TutorialWorld(job);
+        var g = new GuideManager(w);
+        g.Load(GuideTable.Load(Packs()));
+        var records = new BattleRecordManager();
+        g.ReceiveStates(new GuideRecordIn(Array.Empty<(int, int)>(), 0));
+        var first = Walk(w, g);
+        Assert.That(first.TriggerAt, Is.GreaterThan(first.ItemAt), "the first character sends 251 after its walk");
+
+        // the next character: a new player in the same field, after EnterGame's reset and its own empty record
+        w.Sent.Clear(); w.Open.Clear(); w.Worn.Clear(); w.Position = new(-675, 525, 625);
+        EnterGameReset.Apply(g, records);
+        g.ReceiveStates(new GuideRecordIn(Array.Empty<(int, int)>(), 0));
+        var (opened, itemAt, triggerAt) = Walk(w, g);
+        TestContext.Out.WriteLine($"{set} job {job}: first {string.Join(" ", first.Opened)}; next {string.Join(" ", opened)}; item at {itemAt}, 251 at {triggerAt}");
+        Assert.That(itemAt, Is.GreaterThanOrEqualTo(0), "the next character's tutorial item request was sent");
+        Assert.That(triggerAt, Is.GreaterThan(itemAt), "the next character sends 251 after its own walk");
+        Assert.That(w.Sent.OfType<GuideServerTriggerEvent>().Count(e => e.EventId == 251), Is.EqualTo(1), "251 is sent once");
+    }
 }
