@@ -22,7 +22,9 @@ namespace Ms2.Net.Tests;
 /// <item>Hold: the cast's key held from the press; let go after loopCount + 2 rounds of a motion. A held key keeps a
 /// continue skill's loop (vfunc_8 :649-694), takes a charging skill through charging_combo (:946-957), and gives a record
 /// each frame (MyPC::vfunc_104 with bAuto, FUN_141526730 mypc.cpp:1767-1859) that may follow the running cast
-/// (FUN_1417eeb10 :2996, FUN_1417eed70 :3024, FUN_1417ef4a0 :3092) or cast at its end (FUN_1417ee120 :2893-2945).</item>
+/// (FUN_1417eeb10 :2996, FUN_1417eed70 :3024, FUN_1417ef4a0 :3092) or cast at its end (FUN_1417ee120 :2893-2945). Each record
+/// after the first lands on the running record's combo output (CreateSkillRecord, <see cref="Ctx.Created"/>), so a held
+/// charging key whose skill is its own combo input chains into the output at "charging_combo".</item>
 /// <item>Mash: the cast's key pressed every 6th frame (WasKeyPressed) and down for 3 frames, let go in between.</item>
 /// <item>Output: the skill's combo output skill (&lt;combo outputSkill&gt;) on another key, tapped the same way.</item>
 /// <item>Release: a continue or charging skill's key held until its first round, then let go (vfunc_8 :698-722).</item>
@@ -154,6 +156,26 @@ public class SkillSequenceInputSweepTests
         public Func<uint, SkillData> Skills;
         public bool Jc01;
         public bool IsOutput(uint id) => Level.Combo.IsOutputSkill(id);   // Unk_SkillBlockA4::IsOutputSkill
+
+        /// <summary>
+        /// CSkillSystem::CreateSkillRecord @0x141765570 (skillslot.cpp:2142-2162) for a sequence request made while the state's
+        /// record runs (every request after the first cast here): FUN_141764be0 (:2057) gives the running skill's combo output for
+        /// the requested skill (Unk_SkillBlockA4::GetOutputSkill), FUN_14176b7c0 that skill's highest level row at or below the
+        /// request's; none gives no record. So a held key of a skill whose combo input is itself asks for its output, which is
+        /// how a held charging key chains into the next stage at "charging_combo".
+        /// </summary>
+        public (SkillData Skill, SkillLevelData Level) Created(uint outputId, SkillData s, SkillLevelData l)
+        {
+            if (outputId == s.Id) return (s, l);
+            var d = Skills(outputId);
+            if (d == null) return (null, null);
+            for (int n = l.Level; n > 0; n--)
+                if (d.GetLevelData(n) is { } x) return (d, x);
+            return (null, null);
+        }
+
+        /// <summary>The row's name of the skill a request landed on: the swept skill, its combo output, else the id.</summary>
+        public string Who(SkillData s) => s.Id == Skill.Id ? "self" : s.Id == Out?.Id ? "out" : "swap" + s.Id;
     }
 
     /// <summary>What the own client run sent the other PC: its motion casts (OnSkillUse) and its mode 2 syncs, by frame.</summary>
@@ -291,8 +313,15 @@ public class SkillSequenceInputSweepTests
         }
         public Action<string> Trace;
 
-        Cand Self() => new(c.Skill, c.Level, "self");
-        Cand Output() => new(c.Out, c.OutLevel, "out");
+        Cand Self() => Created(c.Skill, c.Level);
+        Cand Output() => Created(c.Out, c.OutLevel);
+
+        /// <summary>The record a request of the key's skill gets (<see cref="Ctx.Created"/>, the running record's output).</summary>
+        Cand Created(SkillData s, SkillLevelData l)
+        {
+            var (d, lv) = c.Created(c.Level.Combo.Output(s.Id), s, l);
+            return d == null ? null : new(d, lv, c.Who(d));
+        }
         static bool PressOnly(SkillData s) => (s.IsItemKind || s.RechargeMaxCount != 0 || s.ImmediateActive != 0) && !s.KeyIsDown;
 
         /// <summary>MyPC::vfunc_104 -> FUN_141526730 with bAuto (mypc.cpp:1767-1859): a key just pressed, else a key down
@@ -657,6 +686,7 @@ public class SkillSequenceInputSweepTests
             cool = new SkillCooltimes(c.Skills);
             bound.Add(1);
             if (c.Out != null) bound.Add(2);
+            runningWorld.RunningLevel = () => ownCast?.Level;
             UseOwnRecord(new CastRecord { Skill = c.Skill, Level = c.Level, Motion = 0, CastId = castIds, Key = 1, Tick = (int)Clock, SendTick = (int)Clock }, null);
         }
 
@@ -666,11 +696,21 @@ public class SkillSequenceInputSweepTests
 
         // SkillCast's records carry the request's tick as their send tick (SkillCast.cs:362), which StartCast starts the
         // cooldown from
-        CastRecord Request(int dik) => new()
+        // the request's skill goes to the running record's combo output (SkillCast.CreateRecord: SlotWorld.OutputSkill with
+        // the HUD's RunningLevel, then its highest level); null when that skill has no level
+        CastRecord Request(int dik)
         {
-            Skill = SkillOf(dik), Level = dik == 1 ? c.Level : c.OutLevel, Motion = 0, CastId = ++castIds, Key = dik,
-            Tick = (int)Clock, SendTick = (int)Clock,
-        };
+            var s = SkillOf(dik);
+            var (d, lv) = c.Created(runningWorld.OutputSkill(s.Id), s, dik == 1 ? c.Level : c.OutLevel);
+            if (d == null) return null;
+            return new()
+            {
+                Skill = d, Level = lv, Motion = 0, CastId = ++castIds, Key = dik, Tick = (int)Clock, SendTick = (int)Clock,
+            };
+        }
+        readonly SlotWorld runningWorld = new();
+        CastRecord ownNextFromPoll;     // HudScene.ownNextFromPoll / ownNextPollSkill
+        SkillData ownNextPollSkill;
 
         void Stop(string token)
         {
@@ -713,7 +753,7 @@ public class SkillSequenceInputSweepTests
             return true;
         }
 
-        string Who(CastRecord r) => (object)r.Skill == c.Skill ? "self" : "out";
+        string Who(CastRecord r) => c.Who(r.Skill);
 
         /// <summary>HudScene.StartOwnAttacks.</summary>
         void StartOwnAttacks(CastRecord r)
@@ -778,6 +818,7 @@ public class SkillSequenceInputSweepTests
             framePress = null;
             if (dik == 0 || !StateRuns) return;
             var r = framePress = Request(dik);
+            if (r == null) return;
             if (ownEnded) ownNext = r;
             else OwnPress(r);
         }
@@ -803,8 +844,9 @@ public class SkillSequenceInputSweepTests
             int dik = PollKey();
             if (dik == 0) return;
             var s = SkillOf(dik);
-            if (ownNext != null && ownNext.Key == dik && (object)ownNext.Skill == s) return;
-            OwnPress(Request(dik));
+            if (ownNext != null && ownNext.Key == dik && ((object)ownNext.Skill == s || (ownNext == ownNextFromPoll && (object)ownNextPollSkill == s))) return;
+            var r = Request(dik);
+            if (r != null && OwnPress(r)) { ownNextFromPoll = r; ownNextPollSkill = s; }
         }
 
         /// <summary>HudScene.TryChainOwn (the auto change veto is not swept).</summary>
