@@ -40,6 +40,14 @@ public readonly record struct MagicEndEffect(string File, bool Along, Vector3 At
 /// </summary>
 public readonly record struct MagicSceneEffect(int Key, string File, Vector3 At, Vector3 AxisX, Vector3 AxisY, Vector3 AxisZ);
 
+/// <summary>
+/// A magic's target keep effect (CMagic m_nEffectId2, CMagic::FUN_141464b40, magicdata.cpp:2134-2155): the arrow's
+/// targetKeepEffect played on the magic's target <paramref name="TargetId"/> (the record's m_nCasterId, the request's actor)
+/// from the magic's start, for the owner's object kind, and stopped when the magic goes (the dtor, :409). <paramref name="Key"/>
+/// names the magic while it lives. A target not in the field when the magic starts gets none (FUN_141bd1200 is null).
+/// </summary>
+public readonly record struct MagicTargetKeepEffect(int Key, string File, int TargetId);
+
 public delegate bool MagicRayCast(Vector3 from, Vector3 dir, float length, out Vector3 hit);
 
 /// <summary>
@@ -192,6 +200,22 @@ public sealed class OwnTagMagics
         foreach (var m in live)
             if (m.SceneEffect) into.Add(new MagicSceneEffect(m.Key, MagicEffect(m.Attack), m.Current, m.SceneX, m.SceneY, m.SceneZ));
     }
+
+    /// <summary>Adds the target keep effect of each kept magic that has one (<see cref="MagicTargetKeepEffect"/>) to
+    /// <paramref name="into"/>: CMagic::Init plays it (FUN_141464b40, magicdata.cpp:707) on the record's target when the target
+    /// id is set, the attack row is there and its arrow is not nonTarget 1 (:2136-2145), and the dtor stops it (:409), so it
+    /// shows through every state, the destroy state too, until the magic is gone. The optimizer's hidden owners
+    /// (COptimizer::FUN_14161ce60, :2146) are not kept here: every owner shows it. Allocates nothing past the list's growth.</summary>
+    public void TargetKeepEffects(List<MagicTargetKeepEffect> into)
+    {
+        foreach (var m in live)
+            if (TargetKeepEffect(m) is { } file) into.Add(new MagicTargetKeepEffect(m.Key, file, m.TargetId));
+    }
+
+    /// <summary>The target keep effect file a magic plays on its target (<see cref="TargetKeepEffects"/>), null for none.</summary>
+    internal static string TargetKeepEffect(Magic m) =>
+        m.TargetId != 0 && m.Attack != null && !m.Attack.Arrow.IsNonTargetOne && m.Attack.Arrow.TargetKeepEffect.Length != 0
+            ? m.Attack.Arrow.TargetKeepEffect : null;
 
     /// <summary>SkillTargetRecord::GetArrowEffect, the effect CMagic's start shows on the magic's scene (magicdata.cpp:917): the
     /// attack's arrow effect. KMS gives it only for attackMethodType 1 (skillrecord.cpp:119); the GMS2 x64 client's

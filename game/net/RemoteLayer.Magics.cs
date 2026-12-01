@@ -31,6 +31,10 @@ public sealed partial class RemoteLayer
     // the scene effect takes its magic owner's object kind (CMagic, magicdata.cpp:927-931; MyPC 1, PCBase 3)
     readonly MagicSceneEffects remoteSceneEffects = new(Ms2.Audio.SoundMusicEffectState.CasterOtherPc),
         ownSceneEffects = new(Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+    readonly MagicTargetKeepEffects remoteTargetKeepEffects = new(Ms2.Audio.SoundMusicEffectState.CasterOtherPc),
+        ownTargetKeepEffects = new(Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+    /// <summary>The target keep effects shown now (own, other players'; for the checks).</summary>
+    public (int Own, int Remote) TargetKeepEffectsShown => (ownTargetKeepEffects.Count, remoteTargetKeepEffects.Count);
 
     /// <summary>
     /// The magics' scene effects in the field (CMagic m_nEffectId, <see cref="MagicSceneEffect"/>): a holder node per magic
@@ -81,6 +85,39 @@ public sealed partial class RemoteLayer
         {
             for (int i = 0; i < list.Count; i++) if (list[i].Key == key) return i;
             return -1;
+        }
+    }
+
+    /// <summary>
+    /// The magics' target keep effects (CMagic m_nEffectId2, <see cref="MagicTargetKeepEffect"/>): played on the target's node
+    /// by the effect service (FUN_1411a49c0 with the target as the request's actor: <see cref="World.RegionSkills.SpawnOn"/>)
+    /// the first frame the magic has one, stopped once the magic is gone (FUN_1411a6060, magicdata.cpp:409). A target not here
+    /// then gets none and is not tried again (FUN_141464b40 runs once, at CMagic::Init). 0 B per frame past the list's growth.
+    /// </summary>
+    sealed class MagicTargetKeepEffects(int casterKind)
+    {
+        public readonly List<MagicTargetKeepEffect> Now = new();
+        readonly List<(int Key, int Handle)> shown = new();
+        public int Count => shown.Count;
+
+        public void Sync(World.RegionSkills fx, RemoteLayer layer)
+        {
+            for (int i = shown.Count - 1; i >= 0; i--)
+            {
+                bool still = false;
+                foreach (var e in Now) if (e.Key == shown[i].Key) { still = true; break; }
+                if (still) continue;
+                if (shown[i].Handle != 0 && fx != null) fx.FadeOut(shown[i].Handle, 0);
+                shown.RemoveAt(i);
+            }
+            foreach (var e in Now)
+            {
+                bool known = false;
+                foreach (var (key, _) in shown) if (key == e.Key) { known = true; break; }
+                if (known || fx == null) continue;
+                shown.Add((e.Key, fx.SpawnOn(e.File, layer.NodeOf(e.TargetId), casterKind)));
+            }
+            Now.Clear();
         }
     }
 
@@ -163,6 +200,8 @@ public sealed partial class RemoteLayer
     {
         own.SceneEffects(ownSceneEffects.Now);
         if (ownSceneEffects.Now.Count != 0 || ownSceneEffects.Count != 0) ownSceneEffects.Sync(RegionFx);
+        own.TargetKeepEffects(ownTargetKeepEffects.Now);
+        if (ownTargetKeepEffects.Now.Count != 0 || ownTargetKeepEffects.Count != 0) ownTargetKeepEffects.Sync(RegionFx, this);
         own.RaySegments(ownRayEffects.Now);
         if (ownRayEffects.Now.Count != 0 || ownRayEffects.Count != 0) ownRayEffects.Sync(RegionFx);
     }
@@ -333,6 +372,8 @@ public sealed partial class RemoteLayer
         magicEndEffects.Clear();
         remoteMagics.SceneEffects(remoteSceneEffects.Now);
         if (remoteSceneEffects.Now.Count != 0 || remoteSceneEffects.Count != 0) remoteSceneEffects.Sync(RegionFx);
+        remoteMagics.TargetKeepEffects(remoteTargetKeepEffects.Now);
+        if (remoteTargetKeepEffects.Now.Count != 0 || remoteTargetKeepEffects.Count != 0) remoteTargetKeepEffects.Sync(RegionFx, this);
         remoteMagics.RaySegments(remoteRayEffects.Now);
         if (remoteRayEffects.Now.Count != 0 || remoteRayEffects.Count != 0) remoteRayEffects.Sync(RegionFx);
     }

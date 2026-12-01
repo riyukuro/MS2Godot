@@ -125,6 +125,18 @@ public sealed class RemoteTagMagics
         if (owners.TryGetValue(ownerId, out var o)) o.Magics.SceneEffects(into);
     }
 
+    /// <summary>Every owner's magics' target keep effects now (<see cref="OwnTagMagics.TargetKeepEffects"/>).</summary>
+    public void TargetKeepEffects(List<MagicTargetKeepEffect> into)
+    {
+        foreach (var o in owners.Values) o.Magics.TargetKeepEffects(into);
+    }
+
+    /// <summary>The target keep effects of <paramref name="ownerId"/>'s magics now (an owner's own object kind).</summary>
+    public void TargetKeepEffects(int ownerId, List<MagicTargetKeepEffect> into)
+    {
+        if (owners.TryGetValue(ownerId, out var o)) o.Magics.TargetKeepEffects(into);
+    }
+
     /// <summary>Every owner's id, with or without magics, into <paramref name="into"/> after clearing it.</summary>
     public void Owners(List<int> into)
     {

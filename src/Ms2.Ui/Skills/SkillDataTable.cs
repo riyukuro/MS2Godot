@@ -215,6 +215,10 @@ public sealed class SkillArrow
     /// <summary>"effectRemain" and "effectDestroy" (:115-116, row +0x148 and +0x150): the effect at the arrow's end, effectDestroy
     /// when its ray stopped it (magicdata.cpp:1071-1077).</summary>
     public string EffectRemain = "", EffectDestroy = "";
+    /// <summary>"targetKeepEffect" (:117, row +0x158): the effect CMagic::FUN_141464b40 (magicdata.cpp:2134-2155) plays on the
+    /// magic's target from the magic's start (CMagic::Init, :707) and keeps until the magic goes (its m_nEffectId2, stopped in the
+    /// dtor, :409), unless the arrow is nonTarget 1 (<see cref="Ms2.Ui.Hud.OwnTagMagics.TargetKeepEffects"/>).</summary>
+    public string TargetKeepEffect = "";
     /// <summary>"effectInvoke" (:118, row +0x160): the effect a piercing arrow's interval plays at its current point
     /// (CMagic::FUN_141466da0, magicdata.cpp:2389-2399).</summary>
     public string EffectInvoke = "";
@@ -247,6 +251,7 @@ public sealed class SkillArrow
         Effect = (string)a.Attribute("effect") ?? "";
         EffectRemain = (string)a.Attribute("effectRemain") ?? "";
         EffectDestroy = (string)a.Attribute("effectDestroy") ?? "";
+        TargetKeepEffect = (string)a.Attribute("targetKeepEffect") ?? "";
         EffectInvoke = (string)a.Attribute("effectInvoke") ?? "";
         RayType = Xml.Int(a, "rayType");
         EffectRay = (string)a.Attribute("effectRay") ?? "";

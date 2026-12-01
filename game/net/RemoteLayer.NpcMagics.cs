@@ -16,6 +16,8 @@ public sealed partial class RemoteLayer
     // the magics' scene and path segment effects by their owner's object kind (FUN_141bd19d0: CNpc::vfunc_58's 5 or 6 for a
     // boss, CPet::vfunc_58's 2 or 4, 0 without a PCBase owner; magicdata.cpp:927)
     readonly Dictionary<int, (MagicSceneEffects Scene, MagicRayEffects Rays)> npcMagicEffects = new();
+    // their target keep effects, by the owner's object kind too (FUN_141464b40's m_nObject, magicdata.cpp:2150)
+    readonly Dictionary<int, MagicTargetKeepEffects> npcTargetKeepEffects = new();
     /// <summary>The magics made for owners other than players (for the checks).</summary>
     public int NpcMagicsMade;
     /// <summary>The end effects played for owners other than players (for the checks).</summary>
@@ -74,6 +76,8 @@ public sealed partial class RemoteLayer
                 if (FxTrace)
                     foreach (var e in shown.Scene.Now) GD.Print($"fx: npc magic scene {e.File} of {id} at {e.At} at {Time.GetTicksMsec()}");
                 npcMagics.RaySegments(id, shown.Rays.Now);
+                if (!npcTargetKeepEffects.TryGetValue(kind, out var keep)) npcTargetKeepEffects[kind] = keep = new MagicTargetKeepEffects(kind);
+                npcMagics.TargetKeepEffects(id, keep.Now);
             }
             magicEndEffects.Clear();
         }
@@ -82,6 +86,8 @@ public sealed partial class RemoteLayer
             if (scene.Now.Count != 0 || scene.Count != 0) scene.Sync(RegionFx);
             if (rays.Now.Count != 0 || rays.Count != 0) rays.Sync(RegionFx);
         }
+        foreach (var keep in npcTargetKeepEffects.Values)
+            if (keep.Now.Count != 0 || keep.Count != 0) keep.Sync(RegionFx, this);
     }
 
     (MagicSceneEffects Scene, MagicRayEffects Rays) NpcMagicEffectsOf(int kind)
