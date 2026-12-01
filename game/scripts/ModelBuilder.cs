@@ -1329,15 +1329,24 @@ public sealed class ModelBuilder
         return Dds(archive, entry);
     }
 
+    /// <summary>The entry decoded by its content: a .dds, or a PNG (the restore data's Effect archive keeps 7 .png textures,
+    /// fxt_fire_4x2_blue.png among them, with no .dds of the same name; observed in the data, the engine's texture reader is
+    /// not in the decomp).</summary>
     Texture2D Dds(string archive, string entry) =>
         NifCache.Texture(packs, (archive + "/" + entry).ToLowerInvariant(), NifCache.CacheClass.DependTime, () =>
         {
             var img = new Image();
-            var err = img.LoadDdsFromBuffer(packs.Read(archive, entry));
+            var bytes = packs.Read(archive, entry);
+            var err = IsPng(bytes) ? img.LoadPngFromBuffer(bytes) : img.LoadDdsFromBuffer(bytes);
             if (err == Error.Ok) return ImageTexture.CreateFromImage(img);
             GD.PushWarning($"texture {entry}: {err}");
             return null;
         });
+
+    /// <summary>The PNG signature (89 50 4E 47 0D 0A 1A 0A) at the start of <paramref name="b"/>.</summary>
+    static bool IsPng(byte[] b) =>
+        b is { Length: >= 8 } && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 && b[4] == 0x0D && b[5] == 0x0A
+        && b[6] == 0x1A && b[7] == 0x0A;
 
     /// <summary>The node name <see cref="Build"/> gives mesh <paramref name="m"/>'s MeshInstance3D: its nif name with each
     /// character a node name cannot hold (. : @ / " %, the exporter's "Editable Poly@#3") made '_', as the engine's own
