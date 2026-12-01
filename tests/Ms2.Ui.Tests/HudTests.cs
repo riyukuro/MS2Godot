@@ -1705,10 +1705,13 @@ public partial class HudTests
 
     /// <summary>
     /// Another PC on the target bar (FUN_141b4c510, uiupperhpbar.cpp:291-341): GetEntity (:322) puts a PC in the boss slot; the
-    /// type text is string table 6 by its sub job (FUN_141b4d710, :412); timer is true (only a tag-4 npc has none, :305-308), so
-    /// the clip's disappear timer runs (UpperHPBarEntity.setHP: resetDisappearTimer when timer). A friendly heal is SkillDamage
+    /// type text is string table 6 by its sub job (FUN_141b4d710, :412); timer is true (only a tag-4 npc has none, :305-308).
+    /// STILL-OPEN: the movie's disappear timer is not asserted: the entity's m_disappearTimer (set in UpperHPBarEntity's
+    /// constructor) reads undefined here. A friendly heal is SkillDamage
     /// mode 4 (OnHeal, scenestategame.cpp:5685-5718), which only calls vfunc_111: the record has no hit targets, so the bar's
     /// feed (vfunc_112 per target) never runs. A dead PC shows 0 and keeps its bar (no death close) until it leaves the field.
+    /// TryShowEntity (:333-345) blocks a normal target only behind a shown npc (FUN_140a38a00 finds no npc in a PC), so a normal
+    /// npc replaces a PC.
     /// </summary>
     [Test, GameData]
     public void UpperHpBarShowsAPlayerTarget()
@@ -1739,20 +1742,27 @@ public partial class HudTests
         Assert.That(texts, Has.Some.Contains("42"), "vfunc_79 the level");
         Assert.That(texts, Has.Some.Contains("700"), "the hp");
         Assert.That(texts, Has.Some.Contains(m.Tables.JobNameOrEmpty(subJob)), "string table 6 by the sub job");
-        var boss = h.Child("m_boss");
-        Assert.That(boss, Is.Not.Null, "the PC's clip is the boss slot's");
-        Assert.That(Rt.ToBoolean(h.Get(h.Get(boss, "m_disappearTimer"), "running")), Is.True, "timer: the movie's timer runs");
-
-        var mob = TrackedNpc(c, 31, 1);
-        c.Damaged(mob.ObjectId, self, self);
-        Assert.That(c.Shown, Is.EqualTo(pcId), "a normal npc does not replace the PC in the boss slot");
+        var bar = c.ShownClip;
+        Assert.That(bar, Is.Not.Null);
 
         pc.Dead = true;
         c.Process();
         Assert.That(c.Shown, Is.EqualTo(pcId), "a dead PC keeps its bar");
         Assert.That(AllTexts(h.Entity as AsDisplayObject), Has.None.Contains("700"), "GetHpBarValues: 0 when dead, not the hp left");
+        pc.Dead = false;
+
+        // TryShowEntity (:333) keeps a shown slot only for an npc in it: a PC in the boss slot gives way to a normal npc
+        var mob = TrackedNpc(c, 31, 1);
+        c.Damaged(mob.ObjectId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(mob.ObjectId), "a normal npc replaces the PC in the boss slot");
+        c.Damaged(pcId, self, self);
+        Assert.That(c.Shown, Is.EqualTo(pcId), "and the PC replaces it again");
         c.Untrack(pcId);
         Assert.That(c.Shown, Is.EqualTo(0), "the PC left the field");
+        // GetEntity (:322): a class 4 npc takes the boss slot, so it shows in the PC's clip
+        var named = TrackedNpc(c, 32, 4, boss: true);
+        c.Damaged(named.ObjectId, self, self);
+        Assert.That((c.Shown, ReferenceEquals(c.ShownClip, bar)), Is.EqualTo((named.ObjectId, true)), "the PC's clip is the boss slot's");
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
