@@ -11,16 +11,16 @@ namespace Ms2.Ui;
 /// banner, the main player info's message feed, the chat lines and the notices through the members; the logic here
 /// has no scene in it. The quest sounds are <see cref="Hud.QuestSounds"/>'s, not played here.
 /// <list type="bullet">
-/// <item>mode 2 (accept): the accept reward items' toasts (ShowRewards 0); the story quest's chapter book and redirect notice are STILL-OPEN.</item>
+/// <item>mode 2 (accept): the accept reward items' toasts (ShowRewards 0); the story quest's chapter book (a prologue quest opens its page first, <see cref="Started"/>); the redirect notice is STILL-OPEN.</item>
 /// <item>mode 3 (progress): each changed counted condition's line in the message feed.</item>
-/// <item>mode 4 (complete): the exp, meso and choice item toasts (ShowRewards 1) and the story quest's UIMassiveEvent banner of its notify effect.</item>
+/// <item>mode 4 (complete): the story quest's UIMassiveEvent banner of its notify effect, then the chapter book's epilogue page (<see cref="Rewarded"/>), then the exp, meso and choice item toasts (ShowRewards 1).</item>
 /// <item>mode 6 (give up): nothing is shown (OnQuest :1058).</item>
 /// <item>mode 7 (expired): the expired notice.</item>
 /// <item>mode 0 (error): the message box or notice of the error code.</item>
 /// </list>
 /// STILL-OPEN: the event rates of CGameRule::GetQuestAdditionalRewardRate (our game event reader drops the QuestAdditionalReward
 /// event, so <see cref="AdditionalRate"/> and <see cref="AdditionalItemRate"/> stay 0), the
-/// chapter book's prologue and epilogue pages, the story quest's redirect notices, the
+/// story quest's redirect notices, the
 /// stamp event's toast, the wedding mission's exp toast, and the talk window's mode 0 reset after an error.
 /// </summary>
 public sealed class QuestNotices
@@ -120,7 +120,36 @@ public sealed class QuestNotices
     // ---- mode 2 and 4: ShowRewards -------------------------------------------------------------------------------------
 
     /// <summary>OnQuest mode 2 on a known quest: CQuest::DecodeStart (@0x1416c7960) calls ShowRewards(0) after the counts.</summary>
-    public void Started(int id) => ShowRewards(id, 0);
+    public void Started(int id)
+    {
+        // CStoryQuest::DecodeStart (stringtable.cpp:174-185): with feature 100 and a chapter whose prologue is this quest, the reward
+        // notify's toasts are blocked and the chapter book opens as that prologue, before the base class's ShowRewards(0)
+        if (Data(id) is { } d && IsStoryQuest(d.Type) && ChapterBookEnabled())
+        {
+            int bookId = chapterBooks.FindIdByPrologue(id);
+            if (bookId != 0) OpenChapterBook(bookId, false);
+        }
+        ShowRewards(id, 0);
+    }
+
+    /// <summary>CFeatureManager::IsFeatureEnabled(100): the chapter book (stringtable.cpp:178, :222).</summary>
+    public Func<bool> ChapterBookEnabled = () => true;
+    /// <summary>The chapter book table (Table/chapterBook.xml); the empty table opens nothing.</summary>
+    public Ms2.Formats.World.ChapterBookTable ChapterBooks { set => chapterBooks = value; }
+    Ms2.Formats.World.ChapterBookTable chapterBooks = new(Array.Empty<System.Xml.Linq.XElement>());
+    /// <summary>RewardNotify.BlockToasts, then UIChapterBook with the chapter book id as the prologue or the epilogue
+    /// (FUN_140e0a850 / FUN_140e0a890).</summary>
+    public Action<int, bool> OpenChapterBook = (_, _) => { };
+
+    /// <summary>
+    /// GetChapterBookIdByEpilogue (questmanager_2.cpp:1810): the first chapter whose epilogue is the quest and whose prologue quest is rewarded, else 0.
+    /// </summary>
+    public int ChapterBookByEpilogue(int id)
+    {
+        foreach (var b in chapterBooks.GetByEpilogue(id))
+            if (book.Get(b.Prologue) is { State: 2 }) return b.Id;
+        return 0;
+    }
 
     /// <summary>
     /// CQuest::ShowRewards (@0x1416c7310, questmanager_1.cpp:318-386). Without the local player or the quest's data nothing is
@@ -248,6 +277,9 @@ public sealed class QuestNotices
     {
         if (Data(id) is not { } d) return;
         if (IsStoryQuest(d.Type) && d.CompleteUiEffect != -1) Banner(d.CompleteUiEffect, BannerText(d), BannerDuration);
+        // CStoryQuest::Complete (stringtable.cpp:222-232): after the banner, with feature 100 and a rewarded prologue, the toasts block
+        // and the chapter book opens as the epilogue, before the base class's ShowRewards(1)
+        if (IsStoryQuest(d.Type) && ChapterBookEnabled() && ChapterBookByEpilogue(id) is var bookId and not 0) OpenChapterBook(bookId, true);
         // CDailyMission::Complete (@0x140d72c70, unit_140d72a60_questmissionclasses.cpp:130-135): a daily pick mission (guide
         // type 3 or 4) adds the chat line s_daily_mission_reward_mission_point with its complete reward's missionPoint, kind 7
         if (d.Type == 3 && d.GuideType is 3 or 4)

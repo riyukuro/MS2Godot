@@ -47,9 +47,10 @@ public partial class HudScene
             noticeRewarded = notices.Rewarded; noticeExpired = notices.Expired;
             noticeStarted = notices.Started; noticeRewards = id => notices.ShowRewards(id, 1);
             // ShowRewards runs inside DecodeStart / Complete, before the quest sound
-            live.Quests.Started += noticeStarted; live.Quests.Rewarded += noticeRewards;
+            // CStoryQuest::Complete: the banner and the chapter book's epilogue (which blocks the toasts) come before ShowRewards(1)
+            live.Quests.Started += noticeStarted; live.Quests.Rewarded += noticeRewarded; live.Quests.Rewarded += noticeRewards;
             noticeProgress = notices.ProgressDecoded; noticeError = code => notices.Error(code);
-            live.Quests.Rewarded += noticeRewarded; live.Quests.Expired += noticeExpired;
+            live.Quests.Expired += noticeExpired;
             live.Quests.ProgressDecoded += noticeProgress; live.Quests.ErrorReceived += noticeError;
         }
         // each sound follows the quest object's texts of the same packet (the banner, then PlayRewardSound)

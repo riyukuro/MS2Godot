@@ -403,6 +403,15 @@ public sealed class GameTables
     /// <summary>CStringTable::FUN_141811980(0x4f, id): string table 79 "stringChangeJobDesc", "" when unknown.</summary>
     public string ChangeJobDesc(int id) => Lazy(ref changeJobDescs, "stringchangejobdesc", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
     Dictionary<string, string> changeJobDescs;
+    /// <summary>CStringTable::FUN_141811980(0x39, id): string table 57 "stringChapterBookName", "" when unknown; the object words are replaced at load (stringtable.cpp:640-647).</summary>
+    public string ChapterBookName(int id) => Lazy(ref chapterBookNames, "stringchapterbookname", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) && n != null ? ReservedWords.ReplaceObjectWords(n) : "";
+    Dictionary<string, string> chapterBookNames;
+    /// <summary>CStringTable::FUN_141811980(0x3a, id): string table 58 "stringChapterBookDesc", "" when unknown, the object words replaced as for the name.</summary>
+    public string ChapterBookDesc(int id) => Lazy(ref chapterBookDescs, "stringchapterbookdesc", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) && n != null ? ReservedWords.ReplaceObjectWords(n) : "";
+    Dictionary<string, string> chapterBookDescs;
+    ChapterBookTable chapterBooks;
+    /// <summary>CChapterBookTable::GetInstance, read on first use (no rows without packs).</summary>
+    public ChapterBookTable ChapterBooks => chapterBooks ??= packs == null ? new ChapterBookTable(Array.Empty<System.Xml.Linq.XElement>()) : new ChapterBookTable(packs);
     public string Common(string key) => common(key);
     /// <summary>GetStringCommon (commonutil.cpp:860): the common string of the id (CommonString::RegisterIds keys); "" when
     /// the id or its key is unknown.</summary>

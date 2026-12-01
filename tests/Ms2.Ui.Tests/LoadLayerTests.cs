@@ -50,6 +50,7 @@ public class LoadLayerTests
         (typeof(InventoryController), CommonDepth.Dialog),                  // a UIDialog (uidialog.cpp:202)
         (typeof(CommunityPopupController), CommonDepth.Damage),             // a UIHeadUpDisplay (uiheadupdisplay.cpp:33)
         (typeof(ChangeJobEffectController), CommonDepth.Damage),            // a UIHeadUpDisplay (uichangejobeffect.h:14, uiheadupdisplay.cpp:33)
+        (typeof(ChapterBookController), CommonDepth.GuideEvent),            // uichapterbook.cpp:56 m_2c = 0x23
         (typeof(SceneLoginController), CommonDepth.Scene),                  // a UISceneEntity: its ctor sets 0xc (uisceneentity.cpp:31)
         (typeof(CharacterListController), CommonDepth.Dialog),              // UIDialogs (uidialog.cpp:202) the port runs without the dialog frame
         (typeof(CharacterCreateSelectController), CommonDepth.Dialog),
