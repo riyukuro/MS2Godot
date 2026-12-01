@@ -62,6 +62,9 @@ public struct DropLaunch
     /// SetState(1)'s values for a drop whose source was an npc when the drop was made (CDropItem::m_nNpcType, set by InitDrop from
     /// FindNpcById, dropitem.cpp:244-246; dropitem.cpp:441-451): the row's height and fireVelocity as they are, the base and the
     /// random range only when not 0. <see cref="Default"/> without the npc row.
+    /// STILL-OPEN: SetState(1)'s two other sources are not ported: on fields 80000004 and 80000007 the start values are the
+    /// moneyTreeDropHeight/Base/Random constants (an npc row still overrides them), and a drop of kind 0x21 without an npc takes
+    /// the height and distance of the interact object at its place when they are not 0 (dropitem.cpp:435-460).
     /// </summary>
     public static DropLaunch Of(NpcRow owner)
     {

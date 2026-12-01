@@ -77,12 +77,24 @@ public sealed partial class ExpOrbLayer : Node3D
 
     static Vector3 G(System.Numerics.Vector3 p) => new(p.X, p.Z, -p.Y);
 
+    /// <summary>
+    /// CExpEffectInfo::SetPosition (@0x141273590) and UpdateOrientation's SetRotate (getexp.cpp:195-219, @0x1412728f0): the node takes the orb's point and
+    /// the matrix whose columns are the orb's axes, so the effect's parts (the ball and its swoosh trail between two of its nodes) face
+    /// the flight. Client columns (c0, c1, c2) are the godot basis (G(c0), G(c2), G(-c1)). An orb with no flight direction (the npc
+    /// on the dummy) has zero axes in the client too; its node keeps the identity there, as a zero basis cannot be inverted here.
+    /// </summary>
+    static void Place(Node3D node, ExpOrb orb)
+    {
+        var basis = orb.Axis0 == System.Numerics.Vector3.Zero ? Basis.Identity : new Basis(G(orb.Axis0), G(orb.Axis2), G(-orb.Axis1));
+        node.Transform = new Transform3D(basis, G(orb.Position));
+    }
+
     void OnStarted(ExpOrb orb)
     {
         Started++;
         var node = spare.Count > 0 ? spare.Pop() : new Node3D { Name = "ExpOrb" };
         if (node.GetParent() == null) AddChild(node);
-        node.Position = G(orb.Position);
+        Place(node, orb);
         node.Visible = true;
         int kind = ObjectKind(orb.ObjectId);
         int effect = SpawnEffect(EffectPath(), node, kind == 0 ? 5 : kind);
@@ -120,7 +132,7 @@ public sealed partial class ExpOrbLayer : Node3D
             for (int i = 0; i < orbs.Live.Count; i++)
             {
                 var orb = orbs.Live[i];
-                if (orb.State == 0 && orb.Tag is OrbVisual v) v.Node.Position = G(orb.Position);
+                if (orb.State == 0 && orb.Tag is OrbVisual v) Place(v.Node, orb);
             }
         }
         // PCBase::vfunc_53 (pcbase.cpp:3733): UpdateBoosts, which writes the scale only when it changed

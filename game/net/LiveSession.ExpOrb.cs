@@ -7,6 +7,7 @@ namespace Ms2Godot.Net;
 public partial class LiveSession
 {
     ExpOrbLayer expOrbs;
+    static readonly NodePath ExpOrbModelPath = "Model";
 
     /// <summary>The field's exp orbs (for the live checks).</summary>
     public ExpOrbLayer ExpOrbs => expOrbs;
@@ -48,7 +49,7 @@ public partial class LiveSession
                 dummyGender = player.Gender;
                 dummies = EffectDummyTable.Load(ExpPacks).Pc(player.Gender);
             }
-            if (model == null || !IsInstanceValid(model)) model = player.Visual?.GetNodeOrNull<Node3D>("Model");
+            if (model == null || !IsInstanceValid(model)) model = player.Visual?.GetNodeOrNull<Node3D>(ExpOrbModelPath);
             var at = World.DummyAnchor.Point(dummies, constants.TargetDummy, model, player.RootName);
             if (at is { } g) return new System.Numerics.Vector3(g.X, -g.Z, g.Y);
             return ClientPositionOf(player);
@@ -62,6 +63,9 @@ public partial class LiveSession
             if (end > 0) layer.EndEffectsSpawned++;
             ReleaseKeptEffect(end);
         };
+        // GameObject::GetScale (m_fScaleA4): the buff scale's eased ratio times m_fScaleAC (1 for a PC), which OwnBody.SetScale writes
+        // to the visual's scale (pcbase.cpp:1067-1080)
+        layer.PlayerScale = () => player != null && IsInstanceValid(player) && player.Visual is { } v ? v.Scale.X : 1f;
         layer.PlayerVisual = () => player != null && IsInstanceValid(player) ? player.Visual : null;
         layer.MountVisual = () => player != null && IsInstanceValid(player) ? player.Mount?.Visual : null;
         field.AddChild(layer);
