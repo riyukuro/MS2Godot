@@ -18,6 +18,9 @@ public sealed class InventoryEquip
     public Func<InventoryView> View = () => null;
     /// <summary>The wearer's record (gender, job, level and the worn items), null when not known.</summary>
     public Func<PcInfo> Wearer = () => null;
+    /// <summary>The own player's GetItemRequirementError states (<see cref="ItemUse.InPcBang"/>, <see cref="ItemUse.IsVip"/>,
+    /// <see cref="ItemUse.WeddingInProgress"/>), read at each request; null: not checked.</summary>
+    public Func<ItemUse> PlayerItemUse = () => null;
     /// <summary>PCBase::IsDead of the local player.</summary>
     public Func<bool> LocalPlayerDead = () => false;
     /// <summary>ShowSystemNotice of a common string, by its key.</summary>
@@ -43,7 +46,9 @@ public sealed class InventoryEquip
     /// yes / no; 1. Its yes comes back as <see cref="ConfirmBindEquip"/>, which asks again with the skip. FUN_140a661e0 is
     /// always 1; then the send (ItemEquip 0x16 mode 0), with the layer mapped as FUN_1401fb870 (2 only with feature 142);
     /// 1. Nothing is put on here: the server's equip packets do.
-    /// STILL-OPEN: the PC bang, VIP and wedding requirements (their player states are not in the port), the music score part of
+    /// GetItemRequirementError's PC bang test (error 6, box 226) before the gender and its VIP and wedding tests (error 7, the
+    /// s_item_err_puton_vip box for both) after the level read <see cref="PlayerItemUse"/>'s states.
+    /// STILL-OPEN: the music score part of
     /// FUN_140528980, the rest of CanEquipItem (PC::vfunc_132 / CItem::FUN_140525e50 slot acceptance, the worn two-slot pair
     /// boxes 0xd2 / 0xd4 / 0xd6 / 0x43, s_item_err_codi_slot, the cube texture block), the warning sounds (s_warningLevel,
     /// s_warningGender, s_warningClass) and the item sound. Without the wearer's record the requirement checks are skipped (the
@@ -62,10 +67,15 @@ public sealed class InventoryEquip
         bool expired = item.ExpiryTime > 0 && item.ExpiryTime <= now;
         if (expired && !d.HasMaidId) { ShowCommonBox(InventoryController.ExpiredKey); return 0; }
         var record = Wearer();
+        var use = PlayerItemUse();
+        // GetItemRequirementError (:1594) error 6: FUN_140a65e30's box 226 (0xe2, :1646)
+        if (use != null && d.PCBang && !use.InPcBang) { ShowCommonBox(InventoryController.PcBangBoxId); return 0; }
         if (record != null && !d.IsGenderAllowed(record.Gender)) { ShowCommonBox(InventoryController.GenderKey); return 0; }
         if (record != null && !d.IsJobAllowed(record.JobGroup))
         { ShowCommonBox(d.Type == 1 ? InventoryController.EquipJobKey : InventoryController.DisabledJobKey); return 0; }
         if (record != null && !d.IsLevelAllowed(record.Level)) { ShowCommonBox(InventoryController.LowLevelKey); return 0; }
+        // :1598-1599 error 7, the VIP box for both (FUN_140a65e30 :1647)
+        if (use != null && (d.Vip && !use.IsVip || d.Wedding && !use.WeddingInProgress)) { ShowCommonBox(InventoryController.VipKey); return 0; }
         var models = model.Tables.ItemModels;
         var worn = WornEquipment.Of(record, model.Tables.Items) ?? WornEquipment.Of(new PcInfo { Equips = new List<EquipItem>() }, model.Tables.Items);
         bool CanUse(Item w) => ItemLevels.Usable(w, now) && (record?.CodiActive == true || !IsLayer2(w));
@@ -130,4 +140,5 @@ public sealed class InventoryEquip
     }
 
     void ShowCommonBox(string key) => ShowBox(MessageBoxQueue.Create(0, Model()?.Tables.Common(key) ?? "", null, ""));
+    void ShowCommonBox(int id) => ShowBox(MessageBoxQueue.Create(0, Model()?.Tables.Common(id) ?? "", null, ""));
 }

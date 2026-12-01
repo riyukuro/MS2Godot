@@ -220,7 +220,8 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
 
     /// <summary>
     /// UpdateButtonState @0x141999f60. bAutoPickup: level &gt;= 1 (the auto-loot button, m_itemOption). bOpenBank: PC bang or VIP
-    /// (FUN_141658f30 || IsVip); neither state is here, so 0. An open lock dialog turns bItemBreak off (m_1a4 3); an open break
+    /// (FUN_141658f30 || IsVip, uiinventorydialog.cpp:1146), the own player's states from <see cref="PlayerItemUse"/> (none: 0); the
+    /// premium club packet pushes the buttons again (scenestategame.cpp:8439-8441). An open lock dialog turns bItemBreak off (m_1a4 3); an open break
     /// dialog (1) or donation dialog (2) turns bItemLock off. The client's early return when none of the lock, break and
     /// extraction dialogs exists (uiinventorydialog.cpp:1152) never fires: CUIService::CreateAllDialogs (uiservice.cpp:2321, :2481,
     /// :2563, :2620-2621) registers every one of them at start, so the state is always pushed. Answering that test from this HUD's
@@ -229,7 +230,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// </summary>
     public void UpdateButtonState()
     {
-        bool bank = false;
+        bool bank = PlayerItemUse?.Invoke() is { } use && (use.InPcBang || use.IsVip);
         int itemBreak = 1, itemLock = 1;
         ButtonMode = 0;
         if (LockDialogOpen()) { ButtonMode = 3; itemBreak = 0; }
@@ -921,8 +922,8 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// 0x18, FUN_14053ce40) that passes FUN_14140dea0 asks first (<see cref="LearnEmotionBox"/>); an equipment item (type 1, :886) is put on as by the right click (FUN_1414056b0's layer) only while the
     /// shop dialog 0x4e3b is open, else nothing; type 0x13 does nothing; others pass FUN_14140dea0 and go to <see cref="UseItemSkill"/>.
     /// TryUseItem's use cooldown (FUN_141409060, box 0x55) is <see cref="CanUseItem"/>'s first check.
-    /// STILL-OPEN: the cube craft placement (MyPC FUN_141659690), the PC bang (0xe2), VIP, wedding and owner-bind (0xfe)
-    /// checks. Without the wearer's record the requirement checks are skipped.
+    /// The PC bang (0xe2), VIP, wedding and owner-bind (0xfe) checks of FUN_14140dea0 read <see cref="UsePc"/> (<see cref="UseChecks"/>).
+    /// STILL-OPEN: the cube craft placement (MyPC FUN_141659690). Without the wearer's record the requirement checks are skipped.
     /// </summary>
     void DoubleClick(int i)
     {
@@ -1203,8 +1204,10 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// <summary>
     /// Unk_Inventory::RequestUseItem (inventory.cpp:1201): a dead local player gets box 66
     /// (<see cref="MyInfoController.DeadKey"/>) unless the function is one of <see cref="NoStateCheckFunctions"/>;
-    /// FUN_140a65e30's GetItemUseError (expired without a maid id: box 225); then the use request with the argument and the
-    /// item's material sound.
+    /// FUN_140a65e30's GetItemUseError (expired without a maid id: box 225; a PC bang item outside one: box 226; a VIP item
+    /// without VIP or a wedding item outside a wedding: the s_item_err_puton_vip box, from <see cref="PlayerItemUse"/>'s states);
+    /// then the use request with the argument and the item's material sound. STILL-OPEN: GetItemRequirementError's gender, job
+    /// and level tests (errors 2, 3, 1) and the item test (error 10) are not run here.
     /// Returns whether it was sent. The exemption is for the item box handlers (<see cref="OwnUseFunctions"/> holds them),
     /// which reach this later with their own argument; plain uses never have those functions.
     /// </summary>
@@ -1213,6 +1216,13 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         if (!NoStateCheckFunctions.Contains(item.Data.FunctionName) && LocalPlayerDead()) { ShowCommonBox(MyInfoController.DeadKey); return false; }   // :1205-1211
         bool expired = item.ExpiryTime > 0 && item.ExpiryTime <= View.ServerTime();
         if (expired && !item.Data.HasMaidId) { ShowCommonBox(ExpiredKey); return false; }       // GetItemUseError 5 (an expired pet)
+        // GetItemRequirementError (:1594, :1598-1599): error 6 box 226 (0xe2), error 7 the VIP box for a VIP or a wedding item
+        if (PlayerItemUse?.Invoke() is { } use)
+        {
+            var d = item.Data;
+            if (d.PCBang && !use.InPcBang) { ShowCommonBox(PcBangBoxId); return false; }
+            if (d.Vip && !use.IsVip || d.Wedding && !use.WeddingInProgress) { ShowCommonBox(VipKey); return false; }
+        }
         View.RequestUse?.Invoke(item.Uid, argument);
         ItemSound?.Invoke(item);      // the material sound, inventory.cpp:1223
         return true;
@@ -1593,6 +1603,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     InventoryEquip Equip => equip ??= new InventoryEquip
     {
         Model = () => Model, View = () => View, Wearer = () => Wearer?.Invoke(), LocalPlayerDead = () => LocalPlayerDead(),
+        PlayerItemUse = () => PlayerItemUse?.Invoke(),
         SystemNotice = key => SystemNotice?.Invoke(key), ShowBox = box => ShowBox(box),
     };
     InventoryEquip equip;

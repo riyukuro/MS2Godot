@@ -2052,7 +2052,7 @@ public partial class LiveSession : Node
 
     /// <summary>
     /// OnPremiumClub (scenestategame.cpp:8426): mode 0 sets the premium end time of the player it names (own or shown), which the item use
-    /// checks (PC::IsVip). The client also refreshes the inventory button and a main-player-info flag, and modes 1 and 2 feed the VIP dialog's
+    /// checks (PC::IsVip), and refreshes the inventory buttons. The client also sets a main-player-info flag, and modes 1 and 2 feed the VIP dialog's
     /// claimed list; the dialog is not ported (STILL-OPEN), so those are read and logged once.
     /// </summary>
     void OnPremiumClub(Ms2.Net.Packets.PremiumClub m)
@@ -2060,6 +2060,7 @@ public partial class LiveSession : Node
         if (m.Kind != Ms2.Net.Packets.PremiumClubKind.Time || !m.HasPlayerId) { ReadNotApplied("PremiumClub", m.Mode); return; }
         if (m.PlayerId == selfObject) Me.PremiumTime = m.EndTime;
         else if (remote == null || !remote.SetPremiumTime(m.PlayerId, m.EndTime)) return;   // WorldService::FindPCById found no player: the client returns
+        InventoryButtonsDirty?.Invoke();   // :8439-8441 the inventory dialog (0x4e2d)'s UpdateButtonState (bOpenBank reads IsVip)
     }
 
     /// <summary>WeddingManager's proxy state (m_proxy.m_nState), what WeddingManager::IsInProgress reads (the item requirements).</summary>

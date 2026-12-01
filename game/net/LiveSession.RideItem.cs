@@ -71,9 +71,11 @@ public partial class LiveSession
     /// <summary>
     /// MyPC::UseRideeItem (@0x14152ba80, mypc.cpp:4627) for the item <paramref name="uid"/>: the facts as far as the port
     /// knows them, then <see cref="RideItemUse.Decide"/>.
-    /// STILL-OPEN: the kept mount action (m_spB00) is not kept here; CanUseItem's checks and box; FUN_1415271e0's water row
-    /// fields (m_n88, kind 1/2, event buff type 3), so in water it refuses; FUN_141bcb210's cube map flag 5 (a house's
-    /// permission) is taken as off; the PC bang, VIP, wedding and owner-bind refusals are never raised.
+    /// CanUseItem's PC bang, VIP, wedding and owner-bind tests read the own player's states (<see cref="PcItemUse"/>) and raise
+    /// the refusal notices.
+    /// STILL-OPEN: the kept mount action (m_spB00) is not kept here; CanUseItem's other checks (cooldown, level, job, gender)
+    /// and its own box; FUN_1415271e0's water row fields (m_n88, kind 1/2, event buff type 3), so in water it refuses;
+    /// FUN_141bcb210's cube map flag 5 (a house's permission) is taken as off.
     /// </summary>
     public void UseRideeItem(long uid)
     {
@@ -82,6 +84,16 @@ public partial class LiveSession
         var data = item != null ? ItemDataOf(item.Id) : null;
         int rideeId = data?.RideeId ?? 0;
         var mount = player.Mount;
+        // CanUseItem's PC bang, VIP, wedding and owner-bind tests and the refusal notices' (mypc.cpp:4655-4666): the own player's states
+        var pc = new PcItemUse.Pc
+        {
+            ServerTime = () => ServerTime, PcBangGrade = Me.User?.PcBangGrade ?? 0, PremiumTime = Me.PremiumTime,
+            Manager = Wedding, CharacterId = CharacterId,
+        };
+        bool pcBangRefused = data != null && !PcItemUse.PcBangOk(data, pc);
+        bool vipRefused = data != null && !PcItemUse.VipOk(data, pc);
+        bool weddingRefused = data != null && !PcItemUse.WeddingOk(data, pc);
+        bool bindRefused = item != null && !PcItemUse.OwnerBindOk(item, pc);
         var f = new RideItemFacts
         {
             RideeKnown = rideeId != 0 && RideeRow(rideeId) != null,
@@ -89,11 +101,12 @@ public partial class LiveSession
             CurrentRideeId = mount?.Data.Id ?? 0,
             Riding = mount != null,
             MountState = mount != null ? Player.StateId(player.State) : 0,
-            CanUseItem = item != null,
+            CanUseItem = item != null && !pcBangRefused && !vipRefused && !weddingRefused && !bindRefused,
             SkillUsable = !player.OnWater,
             StateAllows = LiveInteractObjects.StateAllowsInteraction(InteractPlayerStateId()),
             MapAllows = FieldUsesRidee(),
             Expired = item != null && item.ExpiryTime > 0 && item.ExpiryTime <= ServerTime,
+            PcBangRefused = pcBangRefused, VipRefused = vipRefused, WeddingRefused = weddingRefused, BindRefused = bindRefused,
         };
         switch (RideItemUse.Decide(f, out int noticeId, out string noticeKey))
         {
