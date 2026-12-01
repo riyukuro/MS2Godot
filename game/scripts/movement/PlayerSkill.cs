@@ -61,6 +61,11 @@ public partial class Player : ISkillMotionOwner
         // vfunc_59(0x10) leaves StateEmotion / StateEmotionIdle with their vfunc_5 (the face and the name tag offsets); the
         // skill state's end then goes to StateIdle
         if (State is MoveState.Emotion or MoveState.EmotionIdle) Enter(MoveState.Idle);
+        // a sequence that does start on a ladder, a rope or a climb wall leaves it: the cast keys there are refused before this
+        // (PollsSequenceSkills), but a bag item's skill asks with m_b38 from its row (Unk_Inventory::FUN_140a635f0,
+        // inventory.cpp:1393) and the own skill sync plays its motion; vfunc_59(0x10) (mypc.cpp:1213-1216) runs the old state's
+        // vfunc_5 (stateladder.cpp:206-216, statemanager.cpp:1266-1275, state.cpp:1059-1064) and the body falls under the skill
+        else if (InClimbState) Enter(MoveState.Idle);
         if (Mount != null) Mount.PlayCast(key, speed);
         else PlaySequence(key, speed, true);
         skillSequence = key;

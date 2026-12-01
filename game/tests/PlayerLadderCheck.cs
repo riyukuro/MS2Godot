@@ -32,6 +32,7 @@ namespace Ms2Godot.Tests;
 /// statemanager.cpp:1342-1344), which asks MyPC::vfunc_104(false, ...), and FUN_141769b70 (skillslot.cpp:3011-3012) refuses a skill
 /// with a sequence name for the request's m_b38 false: the pc stays held, nothing is sent (GitHub issue #36):
 /// - the ladder and the rope do not poll the sequence skills (<see cref="Player.PollsSequenceSkills"/>), and the pc holds on;
+/// - a bag item's skill is not refused there (inventory.cpp:1393): its sequence still lets go of the ladder (stateladder.cpp:206-216);
 /// - on the floor after that, the sequence skills are polled, a cast plays, and the pc stays on the floor.
 /// A cube wall (StateClimb, state 0x1d), on its own floor past the others:
 /// - standing before it facing it, PC::FUN_14165b500(1) finds the wall the climb skill's gate asks for (MyPC::FUN_141527650,
@@ -214,6 +215,20 @@ public partial class PlayerLadderCheck : Node3D
         GD.Print($"player ladder: cast refused on the {what} at y {at.Y:0.#}, still {pc.State}");
     }
 
+    /// <summary>A sequence that does start while held on <paramref name="what"/> (a bag item's skill asks with m_b38 from its
+    /// row, inventory.cpp:1393, so it is not refused): vfunc_59(0x10) (mypc.cpp:1213-1216) runs the old state's vfunc_5
+    /// (stateladder.cpp:206-216), and the pc lets go and lands on the floor under the skill.</summary>
+    void ItemCastLetsGo(string what, Player.MoveState held)
+    {
+        Expect(pc.State == held, $"{what}: holding it before the item cast: {pc.State}, want {held}");
+        float y0 = pc.GlobalPosition.Y;
+        Expect(pc.PlaySkillSequence("attack_01_a", 1f, StandCast, 0f), $"{what}: attack_01_a did not play");
+        Expect(pc.State != held, $"{what}: still {pc.State} after the item cast");
+        Steps(120);
+        Expect(pc.State != held && pc.GlobalPosition.Y < 5f, $"{what}: after the item cast {pc.State} at y {pc.GlobalPosition.Y:0.#}, want on the floor");
+        GD.Print($"player ladder: item cast on the {what} at y {y0:0.#}, after it {pc.State} at y {pc.GlobalPosition.Y:0.#}");
+    }
+
     void Casts()
     {
         Steps(60);
@@ -223,6 +238,7 @@ public partial class PlayerLadderCheck : Node3D
         Steps(10);
         pc.Input2 = Vector2.Zero;
         CastRefused("ladder", Player.MoveState.Ladder);
+        ItemCastLetsGo("ladder", Player.MoveState.Ladder);
         var rope = TakeRope(OverFloor);
         Steps(30);
         CastRefused("rope", Player.MoveState.Rope);
