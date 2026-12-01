@@ -317,6 +317,7 @@ public partial class HudScene
         // m_kFlyCast constant set (skillslot.cpp:3027-3029); its value is not recovered (CastWorld.FlyCast is 0)
         SkillCast.OwnFalling(castWorld, me.State == Player.MoveState.Jump, me.SwingFalling);
         castWorld.GameTime = Time.GetTicksMsec() / 1000.0;
+        if (Net.LiveSession.Instance != null) castWorld.KeyItemPresent = ownKeyItemPresent ??= OwnKeyItemPresent;
         // vfunc_100(rec, 1), skillslot.cpp:2178: the same-skill keep (pcbase.cpp:2575-2591), then the auto target from it
         castWorld.Aim = ownAutoTarget ??= rec => AimOwn(rec, true);
     }
@@ -603,6 +604,18 @@ public partial class HudScene
         SkillCast.Aim(r, new System.Numerics.Vector3(g.X, -g.Z, g.Y), player.FacingRotZ, new System.Numerics.Vector3(k.X, -k.Z, 0),
             ownCast, hudModel.IsFeatureEnabled(0xca), ownBuffs?.FixedZRotation ?? 0f);
         if (SkillCast.AutoTargetRuns(Net.LiveSession.Instance?.CameraModeId ?? 0)) AutoTargetOwn(r, turn);
+    }
+
+    Func<int, bool> ownKeyItemPresent;
+
+    /// <summary>The held key's quick slot item is in the bag (<see cref="SkillCast.KeyItemHeld"/>): Unk_Inventory::HasItemCount of
+    /// the item (<see cref="Net.LiveSession.Items"/>, any rarity). A key the quick slots do not hold gives false.</summary>
+    bool OwnKeyItemPresent(int key)
+    {
+        if (Net.LiveSession.Instance is not { } live) return true;
+        castSlotItemUid ??= i => playerInfo?.SlotItemUid(i) ?? 0;
+        castKeyItemUid ??= k => hudModel?.Keys?.GetQuickSlotItemUidByKey(k, playerInfo != null ? castSlotItemUid : null) ?? 0;
+        return SkillCast.KeyItemHeld(key, castKeyItemUid, uid => live.Items.Get(uid)?.Id ?? 0, id => live.Items.CountById(id, 0));
     }
 
     Action<CastRecord> ownAutoTarget;

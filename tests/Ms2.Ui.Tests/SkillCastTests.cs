@@ -297,6 +297,23 @@ public class SkillCastTests
         Assert.That(SkillCast.AutoTargetRuns(10), Is.False);
     }
 
+    /// <summary>An item skill pressed by a key whose quick slot item is gone from the bag gives no record (reason 1, silent).</summary>
+    [Test]
+    public void AKeyedItemSkillNeedsItsItemInTheBag()
+    {
+        const string Scroll = "<skill id=\"700\"><basic mainType=\"3\"/><level value=\"1\"/></skill>";
+        var w = World(Skills(Scroll));
+        int count = 0;
+        var c = new CastWorld { GameTime = 10, KeyItemPresent = key => SkillCast.KeyItemHeld(key, k => k == 77 ? 500 : 0, uid => 9000, id => id == 9000 ? count : 0) };
+        var level = w.Tables.Skills.GetSkillLevelData(700, 1);
+        var req = Req(700, false);
+        req.Key = 77;
+        Assert.That(SkillCast.Check(w, c, level, req), Is.EqualTo(1), "the stack is used up");
+        count = 1;
+        Assert.That(SkillCast.Check(w, c, level, req), Is.Not.EqualTo(1), "one left");
+        Assert.That(SkillCast.KeyItemHeld(5, _ => 0, _ => 9000, _ => 1), Is.False, "a key without a quick slot item");
+    }
+
     /// <summary>A skill press while the own player is dead (DeadUser set the flag) gives no record, so nothing is sent: FUN_14176a380
     /// refuses with 0xc on PCBase::IsDead. A world taken while alive is brought up to date at the request.</summary>
     [Test]
