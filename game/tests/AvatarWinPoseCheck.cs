@@ -15,6 +15,8 @@ namespace Ms2Godot.Tests;
 /// <item>before the pose the weapons are sheathed and no face is made;</item>
 /// <item>the pose puts the weapons in the hands, whatever the own combat state (there is none here), and plays Attack_Idle_A behind
 /// the held weapon prefix, looping;</item>
+/// <item>the closing photo's copy of another player (built from that player's look) takes the same pose: the client's source PC is not a
+/// ClonePC, so its avatar is m_nType 0 as well;</item>
 /// <item>the face rests on "defaultBattle" and keeps ticking without an emotion (_Process ticks the face on its own).</item>
 /// </list>
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Prints "avatar win pose: ok" and quits 0, else 1.
@@ -22,6 +24,7 @@ namespace Ms2Godot.Tests;
 public partial class AvatarWinPoseCheck : Node3D
 {
     AvatarView view;
+    AvatarView partyView;   // the closing photo's copy of another player: built from that player's look, not the own one
     readonly List<string> fails = new();
     int frames;
 
@@ -36,6 +39,14 @@ public partial class AvatarWinPoseCheck : Node3D
         AddChild(view);
         Expect(!view.WeaponsHeld, "before the pose the weapons are in the hands");
         Expect(view.FaceRest == "-", "before the pose a face is made");
+        // another player in the closing photo: a world player is a plain PC (not a ClonePC), so CreateAvatarFromPC gives m_nType 0
+        // there too (avatarpc.cpp:375-380) and the same waiting-select branch runs
+        var skin = new Ms2.Net.Packets.SkinColor(new Ms2.Net.Packets.Rgba(0xC8, 0xD2, 0xE6, 0xFF), new Ms2.Net.Packets.Rgba(0xC8, 0xD2, 0xE6, 0xFF));
+        var look = new Ms2Godot.Net.CharacterLook(2, "party", 1, 0, new List<Ms2.Net.Packets.EquipItem> { new() { Id = 13200220, Slot = Ms2.Net.Packets.EquipSlot.RH, Amount = 1 } }, skin);
+        partyView = AvatarView.Create(packs, Settings.NifXml, new Vector2I(256, 256), control, other: look);
+        if (partyView == null) { fails.Add("no party avatar view"); Finish(); return; }
+        AddChild(partyView);
+        Expect(!partyView.WeaponsHeld, "before the pose the party member's weapons are in the hands");
     }
 
     public override void _Process(double delta)
@@ -50,6 +61,10 @@ public partial class AvatarWinPoseCheck : Node3D
                 Expect(view.FaceRest == "defaultBattle", $"the face rests on '{view.FaceRest}', not defaultBattle");
                 string seq = view.PlayingSequence;
                 Expect(seq.EndsWith("attack_idle_a", StringComparison.Ordinal), $"the win pose plays '{seq}', not Attack_Idle_A");
+                partyView.PlayWinPose();
+                Expect(partyView.WeaponsHeld, "the party member's win pose did not put the weapons in the hands");
+                Expect(partyView.FaceRest == "defaultBattle", $"the party member's face rests on '{partyView.FaceRest}', not defaultBattle");
+                Expect(partyView.PlayingSequence.EndsWith("attack_idle_a", StringComparison.Ordinal), $"the party member's win pose plays '{partyView.PlayingSequence}'");
                 GD.Print($"avatar win pose: sequence {seq}, weapons held {view.WeaponsHeld}, face rest {view.FaceRest}");
             }
             catch (Exception e) { fails.Add(e.ToString()); }
@@ -58,6 +73,8 @@ public partial class AvatarWinPoseCheck : Node3D
         {
             Expect(view.FaceRest == "defaultBattle", $"after 20 frames the face rests on '{view.FaceRest}'");
             Expect(view.PlayingSequence.EndsWith("attack_idle_a", StringComparison.Ordinal), $"after 20 frames the pose is '{view.PlayingSequence}'");
+            Expect(partyView.FaceRest == "defaultBattle" && partyView.PlayingSequence.EndsWith("attack_idle_a", StringComparison.Ordinal),
+                $"after 20 frames the party member is '{partyView.FaceRest}' / '{partyView.PlayingSequence}'");
             Finish();
         }
     }
