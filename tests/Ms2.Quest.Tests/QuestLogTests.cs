@@ -30,13 +30,16 @@ public class QuestLogTests
         t.AddQuests(XDocument.Parse("<ms2>" +
             Q(100, 10, 0, 10) + Q(101, 10, 0, 12, require: "100") + Q(200, 20, 0, 1) +
             Q(300, 30, 1, 20, npc: 1) + Q(301, 30, 1, 20, @"repeatable=""2""", npc: 1) + Q(400, 40, 1, 25, npc: 2) +
+            Q(500, 50, 0, 10, @"property=""hidebeginablelist""") + Q(600, 60, 0, 10) + Q(601, 60, 0, 10, @"property=""hidebeginablelist""", require: "600") +
             "</ms2>"));
         t.BuildIndexes();
         t.AddChapters(XDocument.Parse(@"<ms2><chapter id=""10"" name=""Ch10"" /><chapter id=""20"" name=""Tut"" isTutorial=""1"" />
-            <chapter id=""30"" name=""Ch30"" isTutorial=""OK"" /><chapter id=""40"" name=""Ch40"" /></ms2>"));
+            <chapter id=""30"" name=""Ch30"" isTutorial=""OK"" /><chapter id=""40"" name=""Ch40"" /><chapter id=""50"" name=""Ch50"" />
+            <chapter id=""60"" name=""Ch60"" /></ms2>"));
         t.AddDescriptions(XDocument.Parse(@"<ms2><quest questID=""100"" name=""A"" /><quest questID=""101"" name=""B"" />
             <quest questID=""200"" name=""T"" /><quest questID=""300"" name=""W"" /><quest questID=""301"" name=""D"" />
-            <quest questID=""400"" name=""X"" /></ms2>"));
+            <quest questID=""400"" name=""X"" /><quest questID=""500"" name=""H"" /><quest questID=""600"" name=""P"" />
+            <quest questID=""601"" name=""N"" /></ms2>"));
         var common = new Dictionary<string, string>
         {
             ["s_quest_list_quest_name"] = "{0} (Lv. {1})", ["s_quest_list_level"] = "Level {0} - {1}",
@@ -129,6 +132,21 @@ public class QuestLogTests
         s.Add(100, 1);
         var ch = Log(s, 0, 0).Build().Nodes.Single();
         Assert.That(ch.Nodes.Select(n => n.Id), Is.EqualTo(new[] { 101u }));
+    }
+
+    // CollectRecommended (uiquestdialog.cpp:1675, :1701): property bit 1 (hidebeginablelist) keeps a quest out of the startable
+    // list, both a startable one and the one after a quest in progress
+    [Test]
+    public void StartableListSkipsAHideBeginableListQuest()
+    {
+        var s = new FakeState();
+        s.Startable.Add(500);
+        Assert.That(Log(s, 0, 0).Build().Nodes, Is.Empty, "startable but hidden");
+        s.Startable.Add(100);
+        Assert.That(Labels(Log(s, 0, 0).Build()), Is.EqualTo(new[] { "Ch10" }));
+        s = new FakeState();
+        s.Add(600, 1);
+        Assert.That(Log(s, 0, 0).Build().Nodes, Is.Empty, "the quest after the one in progress is hidden");
     }
 
     [Test]
