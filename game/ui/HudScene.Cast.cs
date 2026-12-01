@@ -199,14 +199,19 @@ public partial class HudScene
     /// <summary>The center notice and system sound of a refused cast (FUN_141769440: FUN_141275260(id, 1, 0) or
     /// ShowSystemNotice, and the sound), the texts and sounds of <see cref="CastNotice.Of"/>; a reason without a notice shows nothing. Shared by the own cast, the
     /// item cast and the compact pick.</summary>
-    void ShowCastRefusal(int why)
+    void ShowCastRefusal(int why) => ShowCastNotice(CastNotice.Of(why), why);
+
+    /// <summary>A refusal's notice: the text (and for the not-learnt skill, the sound) of <see cref="SkillCast.NoticeOf"/>.
+    /// <paramref name="preGate"/>: the two FUN_141764e30 notices are ShowSystemNotice(text, 1, 1) (the warning line and its chat line),
+    /// the reason notices the center line.</summary>
+    void ShowCastNotice(CastNotice.Notice n, int why = 0, bool preGate = false)
     {
-        var n = CastNotice.Of(why);
         if (!n.Shows) return;
-        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: refusal notice {why} shown");
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: refusal notice {why} {n.Key} shown");
         // FUN_141275260 / BlockFormat: the stringcommon text of the id; 29 and 32: GetStringCommonByKey
         string text = n.Key != null ? Ms2.Ui.Hud.MessageBoxData.CommonByKey(n.Key) : Ms2.Ui.Hud.MessageBoxData.Common(n.StringId);
-        if (!string.IsNullOrEmpty(text)) ShowSystemText(text);
+        if (preGate) SystemNoticeText(text);
+        else if (!string.IsNullOrEmpty(text)) ShowSystemText(text);
         if (n.Sound != null) FieldAudio.Instance?.PlayUi(n.Sound);
     }
 
@@ -288,7 +293,7 @@ public partial class HudScene
         if (res.Record is not { } r)
         {
             if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {skillId} refused, reason {res.Why}{(res.Notice != null ? " " + res.Notice : "")}");
-            if (SkillCast.ShowsRefusal(castWorld, res.Why)) ShowCastRefusal(res.Why);
+            ShowCastNotice(SkillCast.NoticeOf(castWorld, res), res.Why, res.Notice != null);
             return null;
         }
         return r;

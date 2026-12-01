@@ -306,13 +306,13 @@ public static class SkillCast
     public static Result Request(SlotWorld w, CastWorld c, CastRequest req, Func<int, int> normalAttack, Func<int, long> keyItemUid = null,
         Func<long, bool?> itemAtLevel = null)
     {
-        if (w.Jobs == null || !w.Jobs.IsLearned(req.SkillId)) return new(null, 0, "s_err_not_learn_skill");
+        if (w.Jobs == null || !w.Jobs.IsLearned(req.SkillId)) return new(null, 0, CastNotice.NotLearntKey);
         if (keyItemUid?.Invoke(req.Key) is long uid && uid != 0)
         {
             switch (itemAtLevel?.Invoke(uid))
             {
                 case null: return new(null, 0, null);
-                case false: return new(null, 0, "s_err_not_enough_level");
+                case false: return new(null, 0, CastNotice.NotEnoughLevelKey);
             }
             req.ItemUid = uid;
         }
@@ -673,6 +673,16 @@ public static class SkillCast
     /// <summary>FUN_141769440's call in CreateSkillRecord (skillslot.cpp:2166-2169): the refusal's notice shows only with
     /// m_nShowError set, and only for a reason <see cref="CastNotice.Of"/> lists.</summary>
     public static bool ShowsRefusal(CastWorld c, int why) => c.ShowError && CastNotice.Of(why).Shows;
+
+    /// <summary>What a refused <see cref="Request"/> shows: the pre-gate notice FUN_141764e30 gives (not learnt, key item above the
+    /// level: shown whatever m_nShowError says, skillslot.cpp:2086-2106), else the reason's notice (<see cref="ShowsRefusal"/>);
+    /// <see cref="CastNotice.Notice.Shows"/> false for nothing.</summary>
+    public static CastNotice.Notice NoticeOf(CastWorld c, Result res)
+    {
+        if (res.Record != null) return default;
+        if (res.Notice != null) return CastNotice.OfKey(res.Notice);
+        return ShowsRefusal(c, res.Why) ? CastNotice.Of(res.Why) : default;
+    }
 
     /// <summary>
     /// MyPC::vfunc_102 @0x141521fc0 (mypc.cpp:1152-1166), the first check of an own cast after FUN_141525580: the seconds left

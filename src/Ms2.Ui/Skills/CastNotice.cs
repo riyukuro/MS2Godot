@@ -16,6 +16,9 @@ public static class CastNotice
     public const string NotThisPlaceSound = "system_notice_error_warningNotThisPlace";  // DAT_143aea1d0
     public const string WeaponSound = "system_notice_error_warningWeapon";              // DAT_143aea1d8
     public const string NotThisTimeSound = "system_notice_error_warningNotThisTime";    // DAT_143aea1e0
+    public const string NotLearntSound = "notice_battle_failskill_incorect_weapon";     // DAT_143aea1b8
+    public const string NotLearntKey = "s_err_not_learn_skill";
+    public const string NotEnoughLevelKey = "s_err_not_enough_level";
 
     /// <summary>A refusal's notice: the stringcommon <see cref="StringId"/>, or the stringcommon <see cref="Key"/> when
     /// the client looks the text up by key, and the system <see cref="Sound"/> (null for none).</summary>
@@ -24,6 +27,15 @@ public static class CastNotice
         /// <summary>The reason shows something.</summary>
         public bool Shows => StringId != 0 || Key != null;
     }
+
+    /// <summary>The two notices CSkillSystem::FUN_141764e30 shows before any gate (skillslot.cpp:2086-2106): ShowSystemNotice of the
+    /// stringcommon text of the key; only the not-learnt one plays a sound. <see cref="Notice.Shows"/> false for any other key.</summary>
+    public static Notice OfKey(string key) => key switch
+    {
+        NotLearntKey => new(0, key, NotLearntSound),
+        NotEnoughLevelKey => new(0, key, null),
+        _ => default,
+    };
 
     /// <summary>The notice of <paramref name="why"/>, in the switch's order; <see cref="Notice.Shows"/> false for a reason the
     /// switch does not list.</summary>

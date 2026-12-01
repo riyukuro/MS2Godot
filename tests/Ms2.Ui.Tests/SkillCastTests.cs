@@ -521,6 +521,25 @@ public class SkillCastTests
         Assert.That(SkillCast.Request(w, c, Req(400, seq: false), _ => 0).Record, Is.Not.Null, "after the window");
     }
 
+    /// <summary>FUN_141764e30's two notices (skillslot.cpp:2086-2106) show whatever the world's show-error flag says; only the
+    /// not-learnt one plays a sound; a reason's notice still needs the flag.</summary>
+    [Test]
+    public void ThePreGateNoticesShowTheirTextAndSound()
+    {
+        var w = World(Skills(Attack));
+        var c = new CastWorld { ShowError = false };
+        w.Jobs = null;
+        var learnt = SkillCast.NoticeOf(c, SkillCast.Request(w, c, Req(100), _ => 100));
+        Assert.That(learnt, Is.EqualTo(new CastNotice.Notice(0, "s_err_not_learn_skill", "notice_battle_failskill_incorect_weapon")));
+        var w2 = World(Skills(Attack));
+        var level = SkillCast.NoticeOf(c, SkillCast.Request(w2, c, Req(100), _ => 100, _ => 0x55, _ => false));
+        Assert.That(level, Is.EqualTo(new CastNotice.Notice(0, "s_err_not_enough_level", null)));
+        Assert.That(SkillCast.NoticeOf(c, new SkillCast.Result(null, 0, null)).Shows, Is.False, "a missing item shows nothing");
+        Assert.That(SkillCast.NoticeOf(c, new SkillCast.Result(null, 7, null)).Shows, Is.False, "a reason's notice needs the flag");
+        c.ShowError = true;
+        Assert.That(SkillCast.NoticeOf(c, new SkillCast.Result(null, 7, null)), Is.EqualTo(CastNotice.Of(7)));
+    }
+
     [Test]
     public void ANotLearntSkillIsRefusedWithItsNotice()
     {
