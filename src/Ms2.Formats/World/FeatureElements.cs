@@ -102,7 +102,10 @@ public static class FeatureElements
     /// <summary>CFeatureManager::SelectFeatureElement: <paramref name="a"/> or <paramref name="b"/>.</summary>
     static XElement Fold(PackSet packs, XElement a, XElement b) => Fold(packs, a, b, Feature, Locale);
 
-    static T Fold<T>(PackSet packs, T a, T b, Func<T, string> featureOf, Func<T, string> localeOf)
+    /// <summary>CFeatureManager::SelectFeatureElement on rows a reader took from available elements (a streaming reader that
+    /// keeps only some attributes): <paramref name="a"/> (the kept one) or <paramref name="b"/>, by their feature and locale
+    /// attributes ("" when missing). Folding every available row in order gives FUN_14028f8d0's pick.</summary>
+    public static T Fold<T>(PackSet packs, T a, T b, Func<T, string> featureOf, Func<T, string> localeOf)
     {
         string fa = featureOf(a), fb = featureOf(b);
         if (fa != fb)

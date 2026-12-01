@@ -146,7 +146,8 @@ public sealed partial class ReservedWords
     /// set. <paramref name="available"/> is IsElementAvailable; <paramref name="parentField"/> is CFieldMetaTable::GetParentField
     /// (<see cref="FieldMeta.ParentFields"/>).
     /// Where a file has several available environments the client picks one (FUN_14028f8d0, SelectFeatureElement,
-    /// featuremanager.cpp:1049: the higher feature level, then the locale); here the last available one stands in for it.
+    /// featuremanager.cpp:1049: the higher feature level, then the locale): the npc rows fold them the same way
+    /// (<see cref="Ms2.Ui.FeatureElements.Fold"/>); for an item only whether one is available counts.
     /// </summary>
     public void LoadBold(PackSet packs, Func<string, string, bool> availableAttrs, IReadOnlyDictionary<int, int> parentField)
     {
@@ -182,7 +183,9 @@ public sealed partial class ReservedWords
         // STILL-OPEN: whether its find also tests the file's environments; every item file counts here.
         foreach (var i in Ms2.Formats.World.PerItemFiles.Index(entries).Keys) itemIds.Add(i);
 
-        // npcdata.cpp:1449: friendly of the picked environment (FindNpcData), the last available one. The GMS2 exe's npc
+        // npcdata.cpp:1449: friendly of the picked environment (FindNpcData; CNpcData::Load, npcdata.cpp:776, picks it with
+        // FUN_14028f8d0, NpcTable's pick). The GMS2 per-file rows already hold the picked environment alone (PerFileTable.Rows
+        // folds each file with FeatureElements.SelectEnvironment), so their single <environment> is the pick. The GMS2 exe's npc
         // reader (@0x1403fd8a0) takes the environment's <basic> (0x1403fddfa) and reads stringID, friendly (0x1403fde2c) and
         // the rest from it, where KMS reads them on the environment itself.
         npcFriendly = new();
@@ -195,17 +198,19 @@ public sealed partial class ReservedWords
         foreach (var entry in entries.Where(n => Under(n, "npcdata/")))
         {
             var rows = new List<(long Id, int Friendly)>();
-            string id = null, friendly = null;
-            bool picked = false;
+            string id = null;
+            (string Feature, string Locale, string Friendly)? kept = null;
             if (Rows(packs.Read(A, entry), "npc",
-                    r => { id = r.GetAttribute("id"); picked = false; },
+                    r => { id = r.GetAttribute("id"); kept = null; },
                     r =>
                     {
-                        if (!availableAttrs(r.GetAttribute("locale"), r.GetAttribute("feature"))) return;
-                        picked = true;
-                        friendly = r.GetAttribute("friendly");
+                        string locale = r.GetAttribute("locale"), feature = r.GetAttribute("feature");
+                        if (!availableAttrs(locale, feature)) return;
+                        (string Feature, string Locale, string Friendly) env = (feature ?? "", locale ?? "", r.GetAttribute("friendly"));
+                        // FUN_14028f8d0: SelectFeatureElement folds the available environments, not the last one
+                        kept = kept is { } k ? Ms2.Ui.FeatureElements.Fold(packs, k, env, e => e.Feature, e => e.Locale) : env;
                     },
-                    () => { if (picked) rows.Add((FieldMissions.Long(id), FieldMissions.Int(friendly))); }))
+                    () => { if (kept is { } k) rows.Add((FieldMissions.Long(id), FieldMissions.Int(k.Friendly))); }))
                 foreach (var (i, f) in rows) npcFriendly[i] = f;
         }
 

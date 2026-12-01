@@ -47,11 +47,12 @@ public sealed class RegionSpawnTable
     /// &lt;basic&gt; of its npc/&lt;aa&gt;/&lt;bb&gt;/&lt;id&gt;.xml environment. Those of an npc with a main or sub tag, in id order, each
     /// with its npcID. INFERRED from the data, the GMS2 client's reader is not in the restored source.
     /// </summary>
-    static IEnumerable<XElement> NpcFileRows(PackSet packs)
+    internal static IEnumerable<XElement> NpcFileRows(PackSet packs)
     {
         if (PerFileTable.Rows(packs, "npc/", "npc")?.Root is not { } root) yield break;
         foreach (var n in root.Elements("npc"))
         {
+            // the row holds the environment the client picks alone (PerFileTable.Rows: FeatureElements.SelectEnvironment)
             var env = n.Element("environment");
             if ((env?.Element("basic") ?? env) is not { } basic) continue;
             if (string.IsNullOrWhiteSpace((string)basic.Attribute("mainTags")) && string.IsNullOrWhiteSpace((string)basic.Attribute("subTags"))) continue;
