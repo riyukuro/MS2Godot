@@ -3459,12 +3459,11 @@ public partial class LiveSession
             }
             // climbcast:<skill id>: casts from a ladder and a rope of the field, each the bottom segment of its stack nearest the pc
             // with ground under it, reached by the GM coordinate warp and taken with the up key. StateLadder::vfunc_8 and
-            // StateRope::vfunc_8 poll the cast keys as the walk does (stateladder.cpp:246-248, statemanager.cpp:1342-1344), the
-            // started skill changes the state to 0x10 (MyPC::vfunc_102, mypc.cpp:1213-1216) and the old state lets go of the
-            // ladder or rope (stateladder.cpp:206-216, statemanager.cpp:1266-1275). On each: the skill's key pressed (the key route
-            // of a press), then taken again and the skill's quick slot clicked; each cast is sent and the pc is off the ladder or
-            // rope. Then taken again, left by the down key (or a jump) and the skill cast at once on the ground: sent.
-            // The skill goes onto a key bound quick slot first when no key gives it.
+            // StateRope::vfunc_8 call only State::vfunc_8 (stateladder.cpp:246-248, statemanager.cpp:1342-1344), which polls with
+            // m_b38 false (state.cpp:634-639), so FUN_141769b70 refuses the skill with a sequence (skillslot.cpp:3011-3012) with no
+            // notice, and the pc stays on the ladder or rope. On each: the skill's key pressed (the key route of a press), then the
+            // skill's quick slot clicked; neither sends a cast and the pc is still held. Then left by the down key (or a jump) and
+            // the skill cast at once on the ground: sent. The skill goes onto a key bound quick slot first when no key gives it.
             // chargekey:<skill id>:<frames>: the skill put on a key bound quick slot (dragged from the skill book when no key gives it),
             // then its key held down as a player holds it for that many frames and let go; the own cast printed every 10 frames,
             // shots before, while held and after (a charging skill's loop, its charging_combo with the key held, the release)
@@ -3614,7 +3613,7 @@ public partial class LiveSession
                     if (on == null) continue;
                     foreach (string route in new[] { "key", "slot" })
                     {
-                        if (route == "slot" && !await Take(on)) { Check($"climbcast: the {kind} taken again", false); break; }
+                        if (route == "slot" && State() != wantState && !await Take(on)) { Check($"climbcast: the {kind} taken again", false); break; }
                         await until(() => !Cooling(), 60 * 20);
                         int st0 = State(), sent0 = live.CastsSent;
                         Shot($"climbcast_{kind}_{route}_before.png");
@@ -3623,14 +3622,13 @@ public partial class LiveSession
                         int st1 = State(); var mv1 = pc.State; var at1 = At();
                         await frames(13);
                         Shot($"climbcast_{kind}_{route}.png");
-                        Check($"climbcast: on the {kind} (state 0x{st0:x}) the {how}: {live.CastsSent - sent0} sends, 2 frames later state 0x{st1:x}, move {mv1}, at {at1}: sent and off the {kind} as the client",
-                            st0 == wantState && live.CastsSent == sent0 + 1 && mv1 != (rope ? Player.MoveState.Rope : Player.MoveState.Ladder));
-                        await until(() => State() != 0x10, 60 * 6); await frames(30);
-                        hud.DriveScripted(new Vector2(1, 0), false); await frames(10); hud.DriveScripted(Vector2.Zero, false); await frames(20);
+                        int st2 = State(); var mv2 = pc.State;
+                        Check($"climbcast: on the {kind} (state 0x{st0:x}) the {how}: {live.CastsSent - sent0} sends, 2 frames later state 0x{st1:x}, move {mv1}, at {at1}, 15 frames later state 0x{st2:x}, move {mv2}: refused, still on the {kind} as the client",
+                            st0 == wantState && live.CastsSent == sent0 && st1 == wantState && st2 == wantState && mv1 == (rope ? Player.MoveState.Rope : Player.MoveState.Ladder) && mv2 == mv1);
                         GD.Print($"live: combat climbcast: after the {route} cast {At()}");
                     }
                     // taken again, left, then the cast at once on the ground
-                    if (!await Take(on)) { Check($"climbcast: the {kind} taken again to step off", false); continue; }
+                    if (State() != wantState && !await Take(on)) { Check($"climbcast: the {kind} taken again to step off", false); continue; }
                     hud.DriveScripted(new Vector2(0, -1), false);
                     await until(() => !OnIt(pc), 60 * 4);
                     hud.DriveScripted(Vector2.Zero, false);

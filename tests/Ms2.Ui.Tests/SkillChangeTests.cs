@@ -130,6 +130,29 @@ public class SkillChangeTests
     }
 
     [Test]
+    public void TheClimbStatesPollOnlyNonSequenceSkills()
+    {
+        // GitHub issue #36: the ladder, rope and climb wall ask with m_b38 false only (State::vfunc_8, state.cpp:634-639), so
+        // FUN_141769b70's first test (skillslot.cpp:3011-3012) refuses a skill with a sequence (reason 1, silent) and lets one without
+        var c = new CastWorld { GameTime = 100 };   // past the reuse window of a cast at 0, so reason 1 here is the sequence test only
+        foreach (var (id, sequence) in new[] { (21u, true), (22u, false) })
+        {
+            uint skill = id;
+            ushort level = 1;
+            SkillCast.OwnSkill(w, ref skill, ref level, out bool seq, pollsSequence: false);
+            Assert.That(seq, Is.False, $"skill {id}: m_b38 is false while climbing");
+            var req = new CastRequest(skill, level, 1, 0) { HasSequence = seq };
+            int why = SkillCast.Check(w, c, t.GetSkillData(skill).GetLevelData(level), req);
+            Assert.That(why == 1, Is.EqualTo(sequence), $"skill {id}: reason {why}");
+            skill = id;
+            SkillCast.OwnSkill(w, ref skill, ref level, out seq, pollsSequence: true);
+            req = new CastRequest(skill, level, 1, 0) { HasSequence = seq };
+            Assert.That(SkillCast.Check(w, c, t.GetSkillData(skill).GetLevelData(level), req), Is.Not.EqualTo(1), $"skill {id} off the wall");
+        }
+        Assert.That(SkillCast.ShowsRefusal(c, 1), Is.False, "reason 1 shows no notice");
+    }
+
+    [Test]
     public void TheRunningCastsComboSwapsBeforeTheEffects()
     {
         buffs.Add(Buff(3, 900, 1, 2));

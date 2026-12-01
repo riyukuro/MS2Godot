@@ -273,7 +273,7 @@ public partial class HudScene
         if (lv != null && heldKeys.HeldTooLong(d, key, (uint)Net.LiveSession.CastTick(),
                 (uint)slotConstants.Int("KeyIsDownSkill_MaxDurationTick", 30000))) return null;
         // mypc.cpp:1728: MyPC::FUN_141526c80, the changeSkill swap, before CSkillSystem::FUN_141764e30
-        if (SkillCast.OwnSkill(w, ref skillId, ref level, out bool hasSequence))
+        if (SkillCast.OwnSkill(w, ref skillId, ref level, out bool hasSequence, me.PollsSequenceSkills))
             if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {d.Id} level {lv.Level} changed to skill {skillId} level {level}");
         var req = OwnCastRequest(me, skillId, level, key);
         req.HasSequence = hasSequence;

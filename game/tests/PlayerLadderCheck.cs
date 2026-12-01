@@ -28,22 +28,18 @@ namespace Ms2Godot.Tests;
 ///   top idle;
 /// - a cube whose top is at the ladder's top: the landing (0x2d, :414-416), the pc ends standing on it.
 /// "At the top": the up probe (feet + 90) has left the last segment, and the feet are at most one climb step past that point.
-/// A cast on a ladder or a rope: both states poll the cast keys through State::vfunc_8 (stateladder.cpp:246-248,
-/// statemanager.cpp:1342-1344), and a started skill with a sequence changes to the skill state (MyPC::vfunc_102,
-/// mypc.cpp:1213-1216), so the ladder / rope state's vfunc_5 lets go (stateladder.cpp:206-216, statemanager.cpp:1266-1275):
-/// - a sequence cast high on a ladder: the pc leaves it and falls to the floor under the skill (StateLadder::vfunc_5 also
-///   clears the hit report, :212-213);
-/// - the same on a rope taken from the floor: the pc leaves it, but StateRope::vfunc_5 keeps the hit report and the
-///   controller's down flag from the floor, so PCBase::vfunc_68 skips the controller step (pcbase.cpp:1778-1780) and the
-///   fall timer never starts: the pc stays where it let go until a move key moves it, then falls;
-/// - a cast after that, standing on the floor: it plays, and the pc stays on the floor.
+/// A cast on a ladder or a rope: both states poll the cast keys through State::vfunc_8 only (stateladder.cpp:246-248,
+/// statemanager.cpp:1342-1344), which asks MyPC::vfunc_104(false, ...), and FUN_141769b70 (skillslot.cpp:3011-3012) refuses a skill
+/// with a sequence name for the request's m_b38 false: the pc stays held, nothing is sent (GitHub issue #36):
+/// - the ladder and the rope do not poll the sequence skills (<see cref="Player.PollsSequenceSkills"/>), and the pc holds on;
+/// - on the floor after that, the sequence skills are polled, a cast plays, and the pc stays on the floor.
 /// A cube wall (StateClimb, state 0x1d), on its own floor past the others:
 /// - standing before it facing it, PC::FUN_14165b500(1) finds the wall the climb skill's gate asks for (MyPC::FUN_141527650,
 ///   mypc.cpp:1936); facing away, it finds none;
 /// - high on the wall: the climb's moves run the fall timer (GameObjectController::Move, gameobjectcontrollerphysxhelpers.cpp:
 ///   287-288; StateClimb::MoveByPhase, state.cpp:1433-1491), so PCBase::vfunc_99(0) (pcbase.cpp:2544-2556) holds and a sequence
 ///   skill is refused there (FUN_141769b70, skillslot.cpp:3031-3033);
-/// - a sequence cast on the wall: the pc leaves it (StateClimb::vfunc_5, state.cpp:1059-1064) and lands on the floor.
+/// - a sequence cast on the wall is refused (state.cpp:1084-1086, :634-639): the pc stays on it.
 /// A cube edge to climb down (PC::FUN_14165b500(2), pc.cpp:3884-3955), a cube with nothing under it, the climb skill's gate
 /// (mypc.cpp:1936) asked on it:
 /// - near its -Y edge, facing +X at an inner corner (a cube one up and one over at x+1, y-1): the edge passes, with no wall
@@ -204,25 +200,18 @@ public partial class PlayerLadderCheck : Node3D
 
     static readonly CastMove StandCast = new(0, 0, 0, 0, 0, false, false, default);
 
-    /// <summary>A sequence cast while held on <paramref name="what"/>: the pc leaves it and lands on the floor, at once or
-    /// (<paramref name="hangs"/>) only once a move key moves it.</summary>
-    void CastOff(string what, Player.MoveState held, bool hangs = false)
+    /// <summary>The cast keys while held on <paramref name="what"/>: the state polls only the non-sequence skills (State::vfunc_8
+    /// asks with m_b38 false, stateladder.cpp:246-248, statemanager.cpp:1342-1344, state.cpp:1084-1086), so a skill with a sequence
+    /// is refused (FUN_141769b70, skillslot.cpp:3011-3012) and the pc stays where it is, held (GitHub issue #36). The refused
+    /// request never reaches PlaySkillSequence, so the pc holds through the frames after it.</summary>
+    void CastRefused(string what, Player.MoveState held)
     {
         Expect(pc.State == held, $"{what}: holding it before the cast: {pc.State}, want {held}");
-        float y0 = pc.GlobalPosition.Y;
-        Expect(pc.PlaySkillSequence("attack_01_a", 1f, StandCast, 0f), $"{what}: attack_01_a did not play");
-        Expect(pc.State != held, $"{what}: still {pc.State} after the cast");
+        Expect(!pc.PollsSequenceSkills, $"{what}: polls the sequence skills");
+        var at = pc.GlobalPosition;
         Steps(120);
-        if (hangs)
-        {
-            Expect(pc.State != held && Mathf.Abs(pc.GlobalPosition.Y - y0) < 1f, $"{what}: after the cast {pc.State} at y {pc.GlobalPosition.Y:0.#}, want still at {y0:0.#}");
-            pc.Input2 = new Vector2(1, 0);   // a side key: the up key takes the rope again
-            Steps(10);
-            pc.Input2 = Vector2.Zero;
-            Steps(120);
-        }
-        Expect(pc.State != held && pc.GlobalPosition.Y < 5f, $"{what}: after the cast {pc.State} at y {pc.GlobalPosition.Y:0.#}, want on the floor");
-        GD.Print($"player ladder: cast on the {what} at y {y0:0.#}, after it {pc.State} at y {pc.GlobalPosition.Y:0.#}");
+        Expect(pc.State == held && (pc.GlobalPosition - at).Length() < 1f, $"{what}: after the refused cast {pc.State} at y {pc.GlobalPosition.Y:0.#}, want still held at y {at.Y:0.#}");
+        GD.Print($"player ladder: cast refused on the {what} at y {at.Y:0.#}, still {pc.State}");
     }
 
     void Casts()
@@ -233,13 +222,15 @@ public partial class PlayerLadderCheck : Node3D
         pc.Input2 = new Vector2(0, 1);
         Steps(10);
         pc.Input2 = Vector2.Zero;
-        CastOff("ladder", Player.MoveState.Ladder);
-        TakeRope(OverFloor);
+        CastRefused("ladder", Player.MoveState.Ladder);
+        var rope = TakeRope(OverFloor);
         Steps(30);
-        CastOff("rope", Player.MoveState.Rope, hangs: true);
-        // stepped off: a cast on the floor plays and keeps the pc there
-        Steps(60);
+        CastRefused("rope", Player.MoveState.Rope);
+        // off the rope (its flag cleared), the pc falls to the floor: there the sequence skills are polled and a cast plays
+        rope.Usable = false;
+        Steps(120);
         var before = pc.State;
+        Expect(pc.PollsSequenceSkills, $"on the floor ({before}): the sequence skills are not polled");
         Expect(pc.PlaySkillSequence("attack_01_a", 1f, StandCast, 0f), "on the floor: attack_01_a did not play");
         Steps(5);
         Expect(pc.SkillSequence != null && pc.GlobalPosition.Y < 5f && pc.State is not (Player.MoveState.Ladder or Player.MoveState.Rope),
@@ -286,7 +277,7 @@ public partial class PlayerLadderCheck : Node3D
         float y0 = pc.GlobalPosition.Y;
         Expect(pc.State == Player.MoveState.Climb && y0 > 300, $"climb wall: after the climb up {pc.State} at y {y0:0.#}");
         Expect(pc.SwingFalling, $"climb wall: at y {y0:0.#} the fall test reads false");
-        CastOff("climb wall", Player.MoveState.Climb);
+        CastRefused("climb wall", Player.MoveState.Climb);
     }
 
     // the edge cases (MS2 cells of 150): a cube with nothing under it, its top 450 up, and a cube one up at x+1, y-1
@@ -327,10 +318,8 @@ public partial class PlayerLadderCheck : Node3D
     string Csub => csubField.GetValue(pc).ToString();
     Vector3 FacingMs2 => CubeGrid.Ms2((Vector3)forward.GetValue(pc));
 
-    /// <summary>The climb skill's state entry as the cast runs it once the gate passed (stateskill.cpp:2059); the climb
-    /// skill's cast path started no state before it, so a tree without it changes nothing here.</summary>
-    bool CastClimb() =>
-        typeof(Player).GetMethod("StartClimbSkill", BindingFlags.Instance | BindingFlags.Public) is { } m && (bool)m.Invoke(pc, null);
+    /// <summary>The climb skill's state entry as the cast runs it once the gate passed (stateskill.cpp:2059).</summary>
+    bool CastClimb() => pc.StartClimbSkill();
 
     /// <summary>The gate at <paramref name="ms2Feet"/>, turned <paramref name="rotZ"/>, from Idle; then the cast's entry.
     /// A pass (<paramref name="ms2Target"/> set) must snap the feet there facing <paramref name="ms2Facing"/> and start the

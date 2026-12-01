@@ -24,6 +24,18 @@ public partial class Player : ISkillMotionOwner
     public uint CastSuperArmor(bool mapType9) =>
         skillSequence != null && Mount == null && castSkill != null ? castSkill.CastSuperArmor(mapType9) : 0;
 
+    /// <summary>
+    /// Whether the move state polls the sequence skills of the cast keys. The ladder (StateLadder::vfunc_8, stateladder.cpp:246-248),
+    /// the rope (statemanager.cpp:1342-1344) and the climb wall (state.cpp:1084-1086) call only State::vfunc_8, which asks
+    /// MyPC::vfunc_104(false, ...): the request's m_b38 is false, and CSkillSystem::FUN_141769b70 (skillslot.cpp:3011-3012) refuses
+    /// every skill whose level has a sequence name with reason 1, silently; the pc stays on the ladder, the rope or the wall. The walking,
+    /// standing, jumping and swimming states also call State::FUN_1417b9460 (state.cpp:984-991), which asks with m_b38 true.
+    /// </summary>
+    public bool PollsSequenceSkills => !InClimbState;
+
+    /// <summary>The ladder, rope or climb wall state (ids 8, 9, 0x1d).</summary>
+    public bool InClimbState => State is MoveState.Ladder or MoveState.Rope or MoveState.Climb;
+
     /// <summary>The skill state's sub id (its m_n10, PCBase::FUN_14166cc80): StateSkill::vfunc_4 (stateskill.cpp:491-497)
     /// sets 0x3b for a cast attached to an actor (the record's m_nB0), else 0x3c when the skill's magic control is enabled,
     /// else 0. The own casts here are never attached (the attach id is not ported), so 0x3b does not come yet.</summary>
@@ -49,13 +61,6 @@ public partial class Player : ISkillMotionOwner
         // vfunc_59(0x10) leaves StateEmotion / StateEmotionIdle with their vfunc_5 (the face and the name tag offsets); the
         // skill state's end then goes to StateIdle
         if (State is MoveState.Emotion or MoveState.EmotionIdle) Enter(MoveState.Idle);
-        // a cast on a ladder, a rope or a climb wall leaves it the same way: those states poll the cast keys through
-        // State::vfunc_8 (stateladder.cpp:246-248, statemanager.cpp:1342-1344, state.cpp:1084-1086), and a started skill
-        // with a sequence changes to the skill state (MyPC::vfunc_102, mypc.cpp:1213-1216; ChangeState, statemanager.cpp:
-        // 291-314, has no refusal), so the old state's vfunc_5 runs (stateladder.cpp:206-216, statemanager.cpp:1266-1275,
-        // state.cpp:1059-1064) and the body falls under the skill; its end goes to StateIdle (stateskill.cpp:428), never
-        // back onto the ladder
-        else if (State is MoveState.Ladder or MoveState.Rope or MoveState.Climb) Enter(MoveState.Idle);
         if (Mount != null) Mount.PlayCast(key, speed);
         else PlaySequence(key, speed, true);
         skillSequence = key;

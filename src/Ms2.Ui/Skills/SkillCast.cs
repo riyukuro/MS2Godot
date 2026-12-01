@@ -225,11 +225,14 @@ public static class SkillCast
     /// level it lands on. The client's request keeps the ctor's true (Unk_InventorySkillRequest @0x141763fa0,
     /// skillslot.cpp:2894); the port takes the landed level's HasSequenceName (true when there is no row), which is the
     /// same for every sequence skill, so a swap from a skill with no sequence to one with a sequence casts.
+    /// <paramref name="pollsSequence"/>: false in a state that asks only with m_b38 false (the climb states), so m_b38 is false.
     /// </summary>
-    public static bool OwnSkill(SlotWorld w, ref uint skillId, ref ushort level, out bool hasSequence)
+    public static bool OwnSkill(SlotWorld w, ref uint skillId, ref ushort level, out bool hasSequence, bool pollsSequence = true)
     {
         bool changed = ChangeSkill(w, ref skillId, ref level);
-        hasSequence = w.Tables.Skills.GetSkillLevelData(skillId, level)?.HasSequenceName ?? true;
+        // the ladder, the rope and the climb wall poll with m_b38 false only (MyPC::vfunc_104(false, ...), state.cpp:634-639), so a
+        // skill whose level has a sequence name is refused by FUN_141769b70's first test (skillslot.cpp:3011-3012), silently
+        hasSequence = pollsSequence && (w.Tables.Skills.GetSkillLevelData(skillId, level)?.HasSequenceName ?? true);
         return changed;
     }
 
