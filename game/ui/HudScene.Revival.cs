@@ -8,8 +8,7 @@ namespace Ms2Godot.Ui;
 /// The death state's dialog: UIRevivalDialog (0x4e38, movie uirevivaldialog) is up while the own player is dead and goes
 /// when the player is alive again. Its sends go through the session (Revival 0x1F, RequestMoveField). The environment reads
 /// what the Godot client has (level, meso, the dead flag, the field's revival flags, the merat wallet, the own buffs and the
-/// constants, the dungeon room, RevivalWiring); the rest keeps the controller's defaults (STILL-OPEN: the meso revival rule,
-/// the equipment's cost reductions and the revival coupon).
+/// constants, the dungeon room, the game events' meso revival rule, the own ability rates and the revival coupon, RevivalWiring).
 /// </summary>
 public partial class HudScene
 {

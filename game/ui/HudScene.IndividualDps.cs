@@ -9,7 +9,7 @@ namespace Ms2Godot.Ui;
 /// manager. It opens from the options' Apply (CGameOptionInterface::vfunc_10, gameoptionstruct.cpp:367-375: OpenDialog while
 /// the individual meter is on, CloseDialog when it is not) and from the game scene's open list while the saved option has it
 /// on (uiservice.cpp:749); its own frame update closes it when the saved option stops holding.
-/// STILL-OPEN: the chaos meter (0x4f23, UIChaosDPSDialog) and its CDPSMeterSystem feed (DpsStat) are not ported.
+/// The chaos meter (0x4f23, UIChaosDPSDialog) is HudScene.ChaosDps.cs.
 /// </summary>
 public partial class HudScene
 {
