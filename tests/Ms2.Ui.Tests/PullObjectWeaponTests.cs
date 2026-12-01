@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -151,6 +152,47 @@ public class PullObjectWeaponTests
         m.AddMapCube((3, 1, 0), new Vector3(525, 225, 0), Weapon());
         Assert.That(m.WeaponKeys, Is.EqualTo(new[] { CubeCell.Key(1, 1, 0), CubeCell.Key(3, 1, 0) }));
     }
+
+    // ---- the lift's answer (OnResponseCube 0x11, scenestategame.cpp:10145-10167)
+
+    [Test]
+    public void TheMapsWeaponCubeIsTheOneAHoldAnswerNames()
+    {
+        var cell = Near(Pc);
+        var m = Map(cell, Close, Weapon());
+        var plain = new CubeCellMap();
+        plain.AddMapCube(CubeCell.Of(cell), Close, new CubeTraits { Kind = 4 });
+        Assert.That(m.IsWeaponCube(CubeCell.Key(cell)), Is.True);
+        Assert.That(m.IsWeaponCube(CubeCell.Key(cell) + 1), Is.False);
+        Assert.That(plain.IsWeaponCube(CubeCell.Key(cell)), Is.False);
+
+        // a hidden weapon cube (IsVisible unset) is still a weapon for the answer
+        Assert.That(Map(cell, Close, Weapon(pullable: false)).IsWeaponCube(CubeCell.Key(cell)), Is.True);
+
+        var held = new HeldItem();
+        var hold = new ResponseCubeHeldItem(ResponseCubeHeldItem.ModeHold, 0, 7, CubeCell.Key(cell), 15000001, 3);
+        Assert.That(held.ResponseCube(hold, 7, m.IsWeaponCube, true), Is.True);
+        Assert.That((held.Held, held.ItemId), Is.EqualTo((true, 15000001)));
+        var other = new HeldItem();
+        Assert.That(other.ResponseCube(hold, 7, plain.IsWeaponCube, true), Is.False);
+        Assert.That(other.Held, Is.False);
+    }
+
+    [Test]
+    public void ARefusedLiftHoldsNothingAndTheErrorIsTheBuildNotice()
+    {
+        // error 0x1a-style answers: no hold, and the notice is the error when the id is the local pc's
+        var refused = new ResponseCubeHeldItem(ResponseCubeHeldItem.ModeHold, 9, 7);
+        var held = new HeldItem();
+        Assert.That(held.ResponseCube(refused, 7, _ => true, true), Is.False);
+        Assert.That(held.Held, Is.False);
+        Assert.That(BuildNotice.OfHeldItemResponse(refused, 7), Is.EqualTo(9));
+        Assert.That(BuildNotice.OfHeldItemResponse(refused, 8), Is.EqualTo(0));
+    }
+
+    [TestCase(0x10, true), TestCase(0x1d, true), TestCase(0x1e, true), TestCase(0x20, true), TestCase(0x2f, true), TestCase(1, false), TestCase(0, false)]
+    public void TheRefusedStatesAreTheSetThePickAndTheSendShare(int state, bool refused) =>
+        Assert.That(PullObjectWeapon.RefusedState(state), Is.EqualTo(refused));
 
     // ---- the mouse pick (CMouseInteractWeaponObject::FindTarget, mouseinteract.cpp:674-700)
 

@@ -780,6 +780,7 @@ public partial class FieldContents : Node3D
             case Ms2.Ui.ActionKeyTarget.BillBoard: LiveInteractUse(playerMs2); break;
             case Ms2.Ui.ActionKeyTarget.Portal: LivePortalUse(); break;
             case Ms2.Ui.ActionKeyTarget.Lift: if (Ms2Godot.Net.LiveSession.Instance is { } lls) lls.UseLift(); break;
+            case Ms2.Ui.ActionKeyTarget.PullWeapon: if (Ms2Godot.Net.LiveSession.Instance is { } pws) pws.UseWeaponPull(); break;
             case Ms2.Ui.ActionKeyTarget.Reactor: if (!moving && Ms2Godot.Net.LiveSession.Instance is { } rls) rls.UseReactor(); break;
             case Ms2.Ui.ActionKeyTarget.HoldPc: if (Ms2Godot.Net.LiveSession.Instance is { } hps) hps.UseHoldPc(); break;
             case Ms2.Ui.ActionKeyTarget.Hold: if (Ms2Godot.Net.LiveSession.Instance is { } hos) hos.UseHold(); break;

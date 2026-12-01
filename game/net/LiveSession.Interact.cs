@@ -371,9 +371,10 @@ public partial class LiveSession
         }
         var m = ResponseCubeHeldItem.Read(p.Reader());
         if (m == null) return;
-        // the pc by id (:10165 / :10180): another pc's held item is its own; the cube weapon test is not ported (null)
-        if (m.Id == selfObject) HeldItem.ResponseCube(m, selfObject, null, ItemExists?.Invoke(m.ItemId) ?? true);
-        else remote?.ResponseCube(m, null);
+        // the pc by id (:10165 / :10180): another pc's held item is its own; the cube weapon test is the map's cube at the key
+        Func<int, bool> weaponAt = key => FieldCubeCells()?.IsWeaponCube(key) ?? false;
+        if (m.Id == selfObject) HeldItem.ResponseCube(m, selfObject, weaponAt, ItemExists?.Invoke(m.ItemId) ?? true);
+        else remote?.ResponseCube(m, weaponAt);
         int notice = BuildNotice.OfHeldItemResponse(m, selfObject);
         if (notice != 0) ShowBuildNotice(notice);
         if (LiveCheck) GD.Print($"live: ResponseCube 0x{m.Mode:x} error {m.Error} id {m.Id}");

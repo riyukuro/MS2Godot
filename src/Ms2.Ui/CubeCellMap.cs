@@ -332,6 +332,10 @@ public sealed class CubeCellMap : ICubeCells
         return true;
     }
 
+    /// <summary>GetCubeByKey's cube has a weapon (OnResponseCube 0x11, scenestategame.cpp:10149-10165): the map's own cube at the
+    /// key is an object weapon, visible or not.</summary>
+    public bool IsWeaponCube(int key) => IsMapCubeAt(key) && mapTraits.TryGetValue(key, out var t) && t.Weapon;
+
     /// <summary>The keys of the map's object weapon cubes (IsObjectWeapon), in the order the map gave them.</summary>
     public IReadOnlyList<int> WeaponKeys => weaponKeys;
     readonly List<int> weaponKeys = new();

@@ -81,6 +81,9 @@ public interface ICubeCells
 /// <summary>PullObjectWeaponAction (key 0xd, actionkeyobject.cpp:1809-1968) in the normal action map.</summary>
 public static class PullObjectWeapon
 {
+    /// <summary>The states PullObjectWeaponAction refuses in (FUN_140959eb0 :1815-1823 and vfunc_2 :1927-1935): 0x10, 0x1d, 0x1e, 0x20, 0x2f.</summary>
+    public static bool RefusedState(int stateId) => stateId is 0x10 or 0x1d or 0x1e or 0x20 or 0x2f;
+
     /// <summary>
     /// FUN_140959eb0 (@0x140959eb0, :1810-1880): the cube it picks, or -1. Not while the pc holds an item or stands in state
     /// 0x10, 0x1d, 0x1e, 0x20 or 0x2f; the cells are the two ahead (GetCellInFrontOfActor with 1, then 0) and the one below the
@@ -90,11 +93,7 @@ public static class PullObjectWeapon
     /// </summary>
     public static int Find(bool holdsItem, int stateId, Vector3 from, float rotZDegrees, ICubeCells cubes)
     {
-        if (cubes == null || holdsItem) return -1;
-        switch (stateId)
-        {
-            case 0x10: case 0x1d: case 0x1e: case 0x20: case 0x2f: return -1;
-        }
+        if (cubes == null || holdsItem || RefusedState(stateId)) return -1;
         var ahead = CubeCell.Position(CubeCell.InFrontOf(from, rotZDegrees, 0f, 1));
         var near = CubeCell.Position(CubeCell.InFrontOf(from, rotZDegrees, 0f, 0));
         for (int i = 0; i < 3; i++)

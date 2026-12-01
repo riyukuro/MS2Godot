@@ -33,6 +33,17 @@ public class CubePacketTests
     }
 
     [Test]
+    public void WeaponPullIsRequestCubeWithMode11AndTheCellKey()
+    {
+        // PullObjectWeaponAction::vfunc_2 (actionkeyobject.cpp:1944-1948): Encode1(0x11), Encode4(FUN_1408a03c0(cell))
+        var p = new WeaponPullRequest(0x030a05);
+        var w = new ByteWriter();
+        p.Write(w);
+        Assert.That(p.Op, Is.EqualTo(Outbound.RequestCube));
+        Assert.That(w.Buffer.AsSpan(0, w.Length).ToArray(), Is.EqualTo(new byte[] { 0x11, 0x05, 0x0a, 0x03, 0x00 }));
+    }
+
+    [Test]
     public void ResponseCubeMode12ReadsErrorThenId()
     {
         // OnResponseCube (scenestategame.cpp:9876) u8 mode; case 0x12 (:10176-10192): u8 error, i32 id

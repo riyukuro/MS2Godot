@@ -11,6 +11,20 @@ public sealed record HeldItemReleaseRequest : IOutPacket
     public void Write(ByteWriter w) => w.WriteByte(0x12);
 }
 
+/// <summary>PullObjectWeaponAction::vfunc_2 (@0x14095a730, actionkeyobject.cpp:1919-1950): RequestCube (0x37) with the u8 0x11
+/// and the cell key of the picked weapon cube (FUN_1408a03c0 of its cell). The server answers with ResponseCube 0x11 (the pc holds
+/// the item) or an error.</summary>
+public sealed record WeaponPullRequest(int CellKey) : IOutPacket
+{
+    public const byte Mode = 0x11;
+    public Outbound Op => Outbound.RequestCube;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        w.WriteInt(CellKey);
+    }
+}
+
 /// <summary>Unk_PCCubeCraft::ConfirmPlacement (@0x1410aad50, cubecraft_2.cpp:936-1063): RequestCube (0x37) with the u8
 /// mode, the cell key, the craft's CubeItemInfo (FUN_1408b39c0) and the yaw as a float. Mode <see cref="PlaceMode"/> for a
 /// free cell (:996-1002, the key FUN_1408a13d0), <see cref="ReplaceMode"/> for a cell holding another item (:1025-1030,
