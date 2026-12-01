@@ -7,6 +7,7 @@ using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Replay;
+using Ms2Godot.Movement;
 using Ms2Godot.Net;
 using Ms2Godot.World;
 using SkillMotion = Ms2.Formats.World.SkillMotion;
@@ -23,6 +24,8 @@ namespace Ms2Godot.Tests;
 ///   pushed from, 100 or more away) puts each back there (CStateManager::FUN_1417dbd00): the zone sets no push control, so
 ///   the correction is not skipped (statemanager.cpp:598-610).
 /// - A dead player (PCBase::IsDead) is not pushed.
+/// - A shown player on a mount (FieldAddUser's ride): the ridee is a PCBase (ridee.h:39) whose own vfunc_68 runs the zone, so
+///   the mount, and the rider on its seat, move straight away from the centre at the zone's speed.
 /// - The zone step a shown player runs in every move (RemotePc.ForcePush) allocates nothing.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -56,6 +59,25 @@ public partial class RemotePcForceCheck : Node3D
         Check(hook != null, "the layer has no region force zones for the shown players (RemoteLayer.ForceRegionsOf)");
         hook?.SetValue(layer, (System.Func<RegionSkillObjects>)(() => regions));
         layer.ForcedPc = static () => null;
+        // the mounted player: the first mount of the table with a seat, on the zone's far side
+        foreach (var e in packs.List("Xml"))
+        {
+            if (!e.StartsWith("riding/", System.StringComparison.OrdinalIgnoreCase)
+                || !int.TryParse(System.IO.Path.GetFileNameWithoutExtension(e), out int rideId)) continue;
+            try
+            {
+                var m = Mount.Load(packs, builder, rideId);
+                bool seat = m.SeatBone >= 0;
+                m.Visual.Free();
+                if (seat) { mountId = rideId; break; }
+            }
+            catch (System.Exception) { }
+        }
+        Check(mountId != 0, "no mount with a seat in the riding table");
+        var mu = new FieldAddUser { ObjectId = Mounted, Position = MountedStart, User = new UserBlock { Name = "r" + Mounted, CharacterId = 100 + Mounted, Gender = 1 } };
+        mu.Stats[0].Health = 100; mu.Stats[2].Health = 100;
+        mu.Ride = new RideOnAction(1, mountId, Mounted, false, 0, 0, 0, 0);
+        layer.Tracker.Events.Enqueue(new UserAddedEvent(0, mu, false));
         for (int i = 0; i < Ids.Length; i++)
         {
             int id = Ids[i];
@@ -70,6 +92,10 @@ public partial class RemotePcForceCheck : Node3D
     int frame, zoneEnd;
     float zoneTime;
     readonly System.Numerics.Vector3[] landed = new System.Numerics.Vector3[3], pushed = new System.Numerics.Vector3[3];
+    const int Mounted = 8;
+    static readonly System.Numerics.Vector3 MountedStart = new(0, 450, 0);
+    int mountId;
+    System.Numerics.Vector3 rideLanded, ridePushed;
 
     public override void _Process(double delta)
     {
@@ -80,6 +106,7 @@ public partial class RemotePcForceCheck : Node3D
         if (frame == 60)
         {
             for (int i = 0; i < Ids.Length; i++) landed[i] = PcOf(Ids[i])?.Position ?? default;
+            rideLanded = RideeOf(Mounted)?.Position ?? default;
             // the zone: a region skill object at the field's origin whose motion 0 pushes out at 300/s
             regions.Add(new RegionSkillObject { Id = 1, Points = new[] { new Vec3(0, 0, 0) }, Attr = new SkillMotion { PushCylinder = new PushCylinder(300, 0, 3000, 100, 350) } });
             zoneTime = (float)delta;
@@ -103,6 +130,7 @@ public partial class RemotePcForceCheck : Node3D
             zoneEnd = frame;
             regions.Clear();
             for (int i = 0; i < Ids.Length; i++) pushed[i] = PcOf(Ids[i])?.Position ?? default;
+            ridePushed = RideeOf(Mounted)?.Position ?? default;
             return;
         }
         if (frame == zoneEnd + 30)
@@ -137,6 +165,23 @@ public partial class RemotePcForceCheck : Node3D
             Check(System.Numerics.Vector3.Distance(back, landed[i]) < 2f, $"player {Ids[i]}'s idle record did not put it back: at {back}, record {landed[i]}");
         }
         Check(pushBytes == 0, $"1000 zone steps of a shown player allocated {pushBytes} bytes");
+        // the mount: its own move took the zone, and the rider sits on it
+        var ridee = RideeOf(Mounted);
+        Check(ridee != null, $"player {Mounted} has no mount (riding {mountId})");
+        if (ridee != null)
+        {
+            var away = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(rideLanded.X, rideLanded.Y, 0));
+            var move = ridePushed - rideLanded;
+            float along = System.Numerics.Vector3.Dot(move, away);
+            float side = (move - along * away).Length();
+            GD.Print($"remote pc force: mount {mountId} of player {Mounted} from {rideLanded} pushed {along:0.#} out ({side:0.#} aside)");
+            Check(System.Math.Abs(along - 300f * zoneTime) < 15f && side < 2f,
+                $"the mount of player {Mounted} was pushed {along:0.#} out and {side:0.#} aside in {zoneTime:0.00} s, not {300f * zoneTime:0.#} out");
+            var rider = PcOf(Mounted);
+            Check(rider != null && System.Numerics.Vector3.Distance(rider.Position, ridee.Position) < 1f,
+                $"the rider at {rider?.Position} is off its mount at {ridee.Position}");
+        }
+
         var dead = PcOf(7);
         Check(dead != null && dead.States.Dead, "player 7 was not added dead");
         Check(System.Numerics.Vector3.Distance(pushed[2], landed[2]) < 1f, $"the dead player was pushed from {landed[2]} to {pushed[2]}");
@@ -145,6 +190,15 @@ public partial class RemotePcForceCheck : Node3D
         GD.Print(fails.Count == 0 ? "remote pc force: ok" : $"remote pc force: {fails.Count} FAILED");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
         SetProcess(false);
+    }
+
+    /// <summary>A shown player's mount: the private Remote record's Ridee.</summary>
+    RemotePc RideeOf(int id)
+    {
+        var users = (IDictionary)typeof(RemoteLayer).GetField("users", Private).GetValue(layer);
+        if (!users.Contains(id)) return null;
+        var r = users[id];
+        return r == null ? null : (RemotePc)r.GetType().GetField("Ridee").GetValue(r);
     }
 
     /// <summary>A shown player's body: the private Remote record's Pc.</summary>
