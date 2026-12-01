@@ -220,6 +220,50 @@ public class QuestNavigationTests
 
     [Test]
     [GameData]
+    public void EveryLiftableQuestMarksItsLift()
+    {
+        // The HUD's lift wiring (WatchLifts) over the whole list of liftable quests: the field's lifts bound before the watch
+        // (the field was up before the navigation opened) and after it (FieldLiftAdded, NotifyAddLiftable at BindEntity) both
+        // get "liftable_{name}" markers; the navigator's target lift is on at alpha 100 (vfunc_5 @0x140e797b0) and goes off
+        // when it is lifted (GetState() != 0).
+        var c = World();
+        var h = Load(c);
+        int field = 0;
+        c.FieldId = () => field;
+        var table = QuestTable.Load(packs, new[] { "en" }, QuestLiftableTargetTests.Region, _ => true);
+        var meta = FieldMeta.Load(packs);
+        var map = new QuestNavigationMap(table, meta, QuestMapGraph.From(meta));
+        var quests = new SortedSet<int>();
+        int i = 0;
+        foreach (var t in QuestLiftableTargetTests.Targets(packs, table, meta))
+        {
+            field = t.FieldId;
+            var lifts = new LiftableObjects();
+            bool before = i++ % 2 == 0;
+            if (before) lifts.AttachField(t.Map.Entities);
+            var unwatch = c.WatchLifts(lifts);
+            if (!before) lifts.AttachField(t.Map.Entities);
+            foreach (var l in lifts.All)
+                Assert.That(c.Find("liftable_" + l.Name)?.Id, Is.EqualTo(l.ItemId), $"quest {t.QuestId}: lift {l.Name} (bound {(before ? "before" : "after")})");
+            var at = lifts.All.First(x => x.ItemId == t.Item).Position;
+            var nav = QuestLiftableTargetTests.Navigator(table, map, t, lifts, at);
+            c.Tick(nav.Result, nav.Context);
+            var target = lifts.All.First(x => x.ItemId == t.Item && x.Position.X == nav.Result.X && x.Position.Y == nav.Result.Y);
+            var m = c.Find("liftable_" + target.Name);
+            Assert.That((m.Shown, m.Alpha), Is.EqualTo((true, 100f)), $"quest {t.QuestId} field {t.FieldId}");
+            target.SetState(1);
+            c.Tick(nav.Result, nav.Context);
+            Assert.That(m.Shown, Is.False, $"quest {t.QuestId}: a lifted lift is not marked");
+            unwatch();
+            c.Unload();
+            quests.Add(t.QuestId);
+        }
+        Assert.That(quests, Is.EqualTo(QuestLiftableTargetTests.LiftableQuests));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
     public void RemoveNpcTakesItsClipOffAndUnloadClearsAll()
     {
         var c = World();

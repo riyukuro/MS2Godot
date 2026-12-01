@@ -243,6 +243,22 @@ public sealed class QuestNavigationController : UiController
         return Add(new Marker { Kind = Kind.Liftable, Key = "liftable_" + name, Name = name, Id = liftId });
     }
 
+    /// <summary>
+    /// The field's lifts for the markers: FindLiftByName answers <see cref="LiftState"/> and <see cref="LiftPosition"/>; every
+    /// lift already bound to its entity gets OnAddLiftable now and each later one when it binds (CLiftableObject::BindEntity
+    /// posts NotifyAddLiftable, liftableobject.cpp:212; <see cref="LiftableObjects.FieldLiftAdded"/>). Returns the unwatch.
+    /// </summary>
+    public Action WatchLifts(LiftableObjects lifts)
+    {
+        LiftState = name => lifts.Find(name)?.State;
+        LiftPosition = name => lifts.Find(name) is { } l ? new Point((float)l.Position.X, (float)l.Position.Y, (float)l.Position.Z) : null;
+        foreach (var l in lifts.All)
+            if (l.HasEntity) AddLiftable(l.Name, l.ItemId);
+        Action<LiftableObjects.Lift> added = l => AddLiftable(l.Name, l.ItemId);
+        lifts.FieldLiftAdded += added;
+        return () => lifts.FieldLiftAdded -= added;
+    }
+
     /// <summary>NotifyCompleteMyPC (FUN_140e7b640): the local player's marker set at "PcHud".</summary>
     public Marker CompleteMyPc() => Add(new Marker { Kind = Kind.Pc, Key = "PcHud" });
 

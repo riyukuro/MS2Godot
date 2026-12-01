@@ -83,8 +83,6 @@ public partial class HudScene
             NpcAnchor = id => questNavigationNpcs.TryGetValue(id, out var n) ? NpcAnchorOf(n) : null,
             PropActive = name => questNavigationProps.ContainsKey(name) ? true : null,
             PropPosition = name => questNavigationProps.TryGetValue(name, out var e) ? new QuestNavigationController.Point((float)e.Position.X, (float)e.Position.Y, (float)e.Position.Z) : null,
-            LiftState = name => live?.Liftables.Find(name)?.State,
-            LiftPosition = name => live?.Liftables.Find(name) is { } l ? new QuestNavigationController.Point((float)l.Position.X, (float)l.Position.Y, (float)l.Position.Z) : null,
             PortalPosition = id => questNavigationPortalById.TryGetValue(id, out var p) ? new QuestNavigationController.Point((float)p.Position.X, (float)p.Position.Y, (float)p.Position.Z) : null,
             PortalShown = id => questNavigationPortalById.TryGetValue(id, out var p) && p.Visible,
             Project = ProjectQuestNavigation,
@@ -113,10 +111,8 @@ public partial class HudScene
             c.AddInteract(e.Name, rowId, MinimapIcons.InteractRowOf(assets.Packs, rowId).type);
         }
         // OnAddLiftable: a marker for every lift bound to its field entity (NotifyAddLiftable at BindEntity); those attached
-        // before this open are listed here, the later ones come through FieldLiftAdded
-        if (live != null)
-            foreach (var l in live.Liftables.All)
-                if (l.HasEntity) c.AddLiftable(l.Name, l.ItemId);
+        // before this open now, the later ones as they bind; the lift state and position for the markers
+        Action unwatchLifts = live != null ? c.WatchLifts(live.Liftables) : null;
         foreach (var p in fc.Portals.All)
         {
             questNavigationPortalById[p.Id] = p;
@@ -156,8 +152,6 @@ public partial class HudScene
             };
             live.NpcAdded += onNpcAdded;
             live.NpcRemoved += onNpcRemoved;
-            Action<Ms2.Ui.LiftableObjects.Lift> onLiftAdded = l => questNavigation?.AddLiftable(l.Name, l.ItemId);
-            live.Liftables.FieldLiftAdded += onLiftAdded;
             unwatchQuestNavigation = () =>
             {
                 live.Quests.Started -= onStarted;
@@ -165,7 +159,7 @@ public partial class HudScene
                 live.Quests.Changed -= onChanged;
                 live.NpcAdded -= onNpcAdded;
                 live.NpcRemoved -= onNpcRemoved;
-                live.Liftables.FieldLiftAdded -= onLiftAdded;
+                unwatchLifts?.Invoke();
             };
         }
     }
@@ -288,7 +282,9 @@ public partial class HudScene
         return new QuestNavigationController.Point((float)p.X, (float)p.Y, (float)p.Z + n.Height);
     }
 
-    /// <summary>WorldService::FindNearestNpc over the quest's npc ids: the closest shown npc of the field.</summary>
+    /// <summary>WorldService::FindNearestNpcById over the quest's npc ids: the closest live npc of the field by the 3D distance
+    /// (GameObject +0xbc, FUN_14123daa0: (player - npc).Length(), gameobject.cpp:960-963), not the planar one of the other
+    /// searches. STILL-OPEN: the client measures from the mount when riding (worldservice_1.cpp:9679-9683).</summary>
     (double X, double Y, double Z, float Dist)? QuestNavigationNearestNpc(HashSet<int> ids)
     {
         if (ids.Count == 0 || QuestNavigationPlayer() is not { } me) return null;
@@ -304,20 +300,11 @@ public partial class HudScene
         return best;
     }
 
-    /// <summary>WorldService::FindNearestInteractObject over the quest's interact ids.</summary>
+    /// <summary>WorldService::FindNearestInteractObject over the quest's interact ids (planar, <see cref="QuestNavigationFinders"/>).</summary>
     (double X, double Y, double Z, float Dist)? QuestNavigationNearestInteract(HashSet<int> ids)
     {
         if (ids.Count == 0 || QuestNavigationPlayer() is not { } me) return null;
-        (double, double, double, float)? best = null;
-        float bestDist = float.MaxValue;
-        foreach (var e in questNavigationProps.Values)
-        {
-            if (!ids.Contains(e.RowId)) continue;
-            var p = e.Position;
-            float d = (float)QuestTrace.Distance(me, (p.X, p.Y, p.Z));
-            if (d < bestDist) { bestDist = d; best = (p.X, p.Y, p.Z, d); }
-        }
-        return best;
+        return QuestNavigationFinders.NearestInteract(questNavigationProps, ids, me.X, me.Y);
     }
 
     /// <summary>WorldService::FindNearestLiftableObject over the quest's liftable ids: the closest lift still in state 0.</summary>

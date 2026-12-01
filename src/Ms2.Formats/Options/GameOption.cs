@@ -833,7 +833,10 @@ public sealed class GameOption
         /// <summary>m_nTracingQuestID, reset 0: the quest the navigator traces.</summary>
         public uint TracingQuestId;
 
-        /// <summary>ReadGameOptionUInt (:3943): an attribute that is there is read as an unsigned number.</summary>
+        /// <summary>ReadGameOptionUInt (@0x1412639c0, gameoptionstruct.cpp:3942-3949): XmlGetAttr(unsigned) ->
+        /// QueryUnsignedAttribute (commonfiles/tinyxmlhelper.cpp:244, tinyxml.cpp:607-617): sscanf "%d" into an int that starts
+        /// at 0, stored as unsigned whenever the attribute is there. Read here with the _strtoui64 reader cut to 32 bits: the
+        /// same value for digits, a leading minus and text without digits (0).</summary>
         public void Load(XDocument d)
         {
             ulong v = TracingQuestId;
