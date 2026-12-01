@@ -19,7 +19,7 @@ namespace Ms2.Ui;
 /// <item>mode 0 (error): the message box or notice of the error code.</item>
 /// </list>
 /// STILL-OPEN: ShowRewards (CQuest::ShowRewards @0x1416c7310, the exp, meso and item toasts and the event bonus line), the
-/// chapter book's prologue and epilogue pages, the story quest's redirect notices, the daily mission's mission point line, the
+/// chapter book's prologue and epilogue pages, the story quest's redirect notices, the
 /// stamp event's toast, the wedding mission's exp toast, and the talk window's mode 0 reset after an error.
 /// </summary>
 public sealed class QuestNotices
@@ -138,15 +138,22 @@ public sealed class QuestNotices
     // ---- mode 4 ------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// CStoryQuest::Complete (@0x14180f2c0): the banner of the quest's notify effect with s_quest_complete_ui_effect and the
+    /// The quest's Complete: CStoryQuest::Complete (@0x14180f2c0): the banner of the quest's notify effect with s_quest_complete_ui_effect and the
     /// chapter's name, for 3000 ms and without a sound, when the quest has an effect (the reward sound is
-    /// <see cref="Hud.QuestSounds"/>'s).
+    /// <see cref="Hud.QuestSounds"/>'s); CDailyMission::Complete's mission point line.
     /// </summary>
     public void Rewarded(int id)
     {
         if (Data(id) is not { } d) return;
         if (IsStoryQuest(d.Type) && d.CompleteUiEffect != -1) Banner(d.CompleteUiEffect, BannerText(d), BannerDuration);
+        // CDailyMission::Complete (@0x140d72c70, unit_140d72a60_questmissionclasses.cpp:130-135): a daily pick mission (guide
+        // type 3 or 4) adds the chat line s_daily_mission_reward_mission_point with its complete reward's missionPoint, kind 7
+        if (d.Type == 3 && d.GuideType is 3 or 4)
+            Line(ClientFormat.Format(Common("s_daily_mission_reward_mission_point"), d.Complete.MissionPoint), MissionPointLine);
     }
+
+    /// <summary>The chat line kind of CDailyMission::Complete's mission point line (FUN_1412751b0(text, 7)).</summary>
+    public const int MissionPointLine = 7;
 
     /// <summary>The banner text: s_quest_complete_ui_effect with GetChapterName(chapterID).</summary>
     public string BannerText(QuestData d) =>

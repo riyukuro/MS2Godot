@@ -129,7 +129,7 @@ public class QuestNoticeTests
     public void EveryQuestStateShowsWhatTheClientShows(string variable, string region)
     {
         var table = Table(variable, region);
-        int bannerQuests = 0, quests = 0, progressLines = 0, expiredNotices = 0, silent = 0;
+        int bannerQuests = 0, quests = 0, progressLines = 0, expiredNotices = 0, silent = 0, missionPointLines = 0;
         var problems = new List<string>();
         foreach (var d in table.Quests)
         {
@@ -171,6 +171,7 @@ public class QuestNoticeTests
             else if (banner && r.Banners[0] != (d.CompleteUiEffect, r.Notices.BannerText(d), 3000)) problems.Add($"{d.Id} banner {r.Banners[0]}");
             var expected = new List<string>();
             if (banner) expected.Add("banner");
+            if (d.Type == 3 && d.GuideType is 3 or 4) { expected.Add("line " + QuestNotices.MissionPointLine); missionPointLines++; }   // CDailyMission::Complete
             if (!silentType) expected.Add("sound " + reward);   // the banner first, then the sound, as CStoryQuest::Complete / PlayRewardSound
             if (!r.Log.SequenceEqual(expected)) problems.Add($"{d.Id} complete: {string.Join("|", r.Log)}");
 
@@ -189,11 +190,34 @@ public class QuestNoticeTests
             r.Book.Apply(new QuestMessage.Abandon(d.Id));
             if (r.Log.Count != 0) problems.Add($"{d.Id} abandon: {string.Join("|", r.Log)}");
         }
-        TestContext.Out.WriteLine($"{variable}: {quests} quests, {bannerQuests} with a completion banner, {progressLines} progress lines, {expiredNotices} expired notices, {silent} silent types");
+        TestContext.Out.WriteLine($"{variable}: {quests} quests, {bannerQuests} with a completion banner, {progressLines} progress lines, {expiredNotices} expired notices, {silent} silent types, {missionPointLines} mission point lines");
         Assert.That(problems.Take(20), Is.Empty);
         Assert.That(quests, Is.GreaterThan(1000));
         Assert.That(bannerQuests, Is.EqualTo(table.Quests.Count(q => QuestNotices.IsStoryQuest(q.Type) && q.CompleteUiEffect != -1)));
         Assert.That(bannerQuests, Is.GreaterThan(0), "the data has quests with a completion effect");
+        Assert.That(missionPointLines, Is.GreaterThan(0), "the data has daily pick missions");
+    }
+
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
+    public void ADailyPickMissionsCompleteShowsItsMissionPoints(string variable, string region)
+    {
+        // CDailyMission::Complete (unit_140d72a60_questmissionclasses.cpp:130-135): guide type 3 or 4 adds
+        // s_daily_mission_reward_mission_point with the complete reward's missionPoint as a kind 7 chat line
+        var table = Table(variable, region);
+        var d = table.Quests.FirstOrDefault(q => q.Type == 3 && q.GuideType is 3 or 4 && q.Complete.MissionPoint > 0);
+        Assert.That(d, Is.Not.Null, "a daily pick mission with mission points");
+        var lines = new List<(string, int)>();
+        var r = new Rig(table);
+        r.Notices.Line = (s, k) => lines.Add((s, k));
+        r.Start(d.Id, new long[d.Conditions.Count]);
+        lines.Clear();
+        r.Complete(d.Id);
+        string expected = Ms2.Quest.ClientFormat.Format(table.Common("s_daily_mission_reward_mission_point") ?? "", d.Complete.MissionPoint);
+        Assert.That(lines, Is.EqualTo(new[] { (expected, 7) }));
+        Assert.That(expected, Does.Contain(d.Complete.MissionPoint.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            $"quest {d.Id}: the line carries its {d.Complete.MissionPoint} points");
     }
 
     [DataCase("MS2_DATA", "KR")]
