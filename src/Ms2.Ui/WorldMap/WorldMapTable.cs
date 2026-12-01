@@ -64,6 +64,7 @@ public sealed class WorldMapTable
     public readonly SortedDictionary<uint, SearchInfo> Search = new();
     readonly Dictionary<int, Field> fields = new();
     readonly Dictionary<int, int> representWorld = new();
+    readonly Dictionary<int, bool> hideOtherWorldQuest = new();
     /// <summary>m_78 (SelectFieldTile / SelectedField).</summary>
     public uint SelectedField;
 
@@ -96,7 +97,10 @@ public sealed class WorldMapTable
     void LoadContinents(PackSet packs)
     {
         foreach (var c in Xml(packs, "MapContinentTable.xml")?.Root?.Elements("continent") ?? Enumerable.Empty<XElement>())
+        {
             representWorld[Int(c, "id")] = Int(c, "representWorldmapContinent");
+            hideOtherWorldQuest[Int(c, "id")] = Int(c, "hideOtherWorldQuest") != 0;
+        }
     }
 
     /// <summary>CFieldData::vfunc_1 (fielddata.cpp:640-750) over the environment FUN_14028f8d0 picks.</summary>
@@ -131,6 +135,9 @@ public sealed class WorldMapTable
     }
 
     public Field FindField(uint id) => fields.TryGetValue((int)id, out var f) ? f : null;
+
+    /// <summary>CContinentInfo m_nHideOtherWorldQuest (continentregiontable.cpp:63): the continent's npc quests leave out the other continents' npcs.</summary>
+    public bool HideOtherWorldQuest(int continent) => hideOtherWorldQuest.TryGetValue(continent, out bool h) && h;
 
     /// <summary>WorldOfField (:915): the continent's world map continent, else the continent itself.</summary>
     public int WorldOfField(int continent) => representWorld.TryGetValue(continent, out int w) ? w : continent;

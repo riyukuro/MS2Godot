@@ -44,7 +44,8 @@ sealed class WorldMapQuestRig : IQuestContext, IQuestState
 
     public WorldMapQuests Quests(int fieldId = 2000001) => new()
     {
-        Table = Table, State = this, Meta = Meta, Map = Map, Common = id => Names.Common(id),
+        Table = Table, State = this, Rules = Rules, Marks = Marks, Meta = Meta, Map = Map, Masks = Masks,
+        Common = id => Names.Common(id), MapName = id => Names.MapName((int)id) ?? "", FieldId = fieldId,
     };
 
     public void Reset() => Book.Clear();

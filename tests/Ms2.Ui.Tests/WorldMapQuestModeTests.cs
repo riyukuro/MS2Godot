@@ -201,7 +201,7 @@ public class WorldMapQuestModeTests
         for (int i = 0; i < 400 && c.QueuedTiles > 0; i++) { c.Process(); p.Tick(); }
     }
 
-    static (UiHost, WorldMapController) Open(WorldMapQuestRig r, WorldMapQuests w, int mode)
+    internal static (UiHost, WorldMapController) Open(WorldMapQuestRig r, WorldMapQuests w, int mode)
     {
         var movies = TestData.Movies(r.Packs);
         var c = new WorldMapController { Table = r.Map, Meta = r.Meta, FieldId = 2000001, PlayerName = "Tester", PlayerLevel = r.Lv, JobGroupId = 50,

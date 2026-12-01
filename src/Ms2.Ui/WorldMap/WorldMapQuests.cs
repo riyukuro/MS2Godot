@@ -5,8 +5,10 @@ namespace Ms2.Ui.WorldMap;
 
 /// <summary>
 /// The quest lines of the world map (UIWorldMapDialog, uiworldmapdialog.cpp): the quest mode's tooltip lines per tile
-/// (AddQuestIcons @0x141b59d40 and AddQuestLine @0x141b58670, the AddtionalInfo m_28 list). The list sorts as
-/// WorldMapTooltipLess (worldmapmanager.cpp:296) and goes out as the quest, questType and questLevel arrays (FUN_141b5fb80 :2197).
+/// (AddQuestIcons @0x141b59d40 and AddQuestLine @0x141b58670, the AddtionalInfo m_28 list) and the npc quest lines every tile
+/// shows (FUN_141b58f80 @0x141b58f80 with CollectNpcQuests @0x141b5c7a0 and AddNpcQuestLine @0x141b58830, the IconInfo m_80
+/// list). Both lists sort as WorldMapTooltipLess (worldmapmanager.cpp:296) and go out as the quest, questType and
+/// questLevel arrays (FUN_141b5fb80 :2197, FUN_141b5e580 :2015).
 /// </summary>
 public sealed class WorldMapQuests
 {
@@ -14,20 +16,30 @@ public sealed class WorldMapQuests
     public readonly record struct Line(int QuestId, int Kind, string Text, int Level);
 
     public QuestTable Table;
-    /// <summary>CQuestManager: the records, the level and the npc field windows.</summary>
+    /// <summary>CQuestManager: the records, the level, CanStart (vfunc_1) and the npc field windows.</summary>
     public IQuestState State;
+    public QuestRules Rules;
+    public NpcQuestMarks Marks;
     public FieldMeta Meta;
     public WorldMapTable Map;
+    /// <summary>CQuestMaskTable::CheckNpc; null when the data has no masks (every npc passes).</summary>
+    public QuestMaskTable Masks;
+    public Func<int, QuestMaskTable.QuestStatus> MaskStatus = QuestMaskTable.NoQuests;
     /// <summary>The common string of a block id (GetStringCommon / BlockFormat's text).</summary>
     public Func<int, string> Common = _ => "";
+    /// <summary>CStringTable FUN_141811980(3, id): a map's name.</summary>
+    public Func<uint, string> MapName = _ => "";
     /// <summary>GetQuestName: the quest's name with the value words replaced (the table's, unless set).</summary>
     public Func<int, string> QuestName;
     string NameOf(int id) => QuestName != null ? QuestName(id) : Table.QuestName(id);
+    /// <summary>WorldService::GetFieldId: the field the dialog opens on (FUN_141b69690).</summary>
+    public int FieldId;
 
     /// <summary>The setting block m_display.m_18[0..2] (CGameOption etc: epic, world and others, repeatable) and [3] (displayProperQuest).</summary>
     public bool DisplayEpic = true, DisplayWorld = true, DisplayRepeat = true, DisplayProper;
 
     readonly Dictionary<uint, List<Line>> tileLines = new();
+    readonly Dictionary<uint, List<Line>> npcLines = new();
 
     /// <summary>DisplaySetting::FUN_141b95080 (worldmapmanager.cpp:327): the display filter shows a quest.</summary>
     public bool Shown(QuestData q, int playerLevel)
@@ -120,6 +132,102 @@ public sealed class WorldMapQuests
     /// <summary>The tile's quest lines in quest mode, sorted as WorldMapTooltipLess (FUN_141b5fb80).</summary>
     public IReadOnlyList<Line> TileLines(uint field) => Sorted(tileLines, field);
 
+    // ---- every mode: the npc quest lines of a tile ----
+
+    /// <summary>
+    /// FUN_141b58f80 (:1162): for every field with npcs (the field table's own, or the outdoor field of an indoor one) that
+    /// can be entered (FUN_140a55d20: enterAdminLevel 0) and is not another continent's when the continent hides them
+    /// (hideOtherWorldQuest), the quests of its npcs (CollectNpcQuests with the character's level + 1): each start the npc
+    /// can give (CanStart; kind 10 when the quest wants more level, else 6-9 by its type) and each completion (kind 1-4 by its
+    /// type when it can be completed, kind 5 when it is in progress here). The quest mask of the npc in its own field
+    /// and the HideWorldMap property (3) leave a quest out.
+    /// </summary>
+    public void BuildNpcLines(int playerLevel)
+    {
+        npcLines.Clear();
+        if (Meta == null || Rules == null || Marks == null) return;     // offline the character can accept nothing
+        int continent = Map.FindField((uint)FieldId)?.Continent ?? 0;
+        bool hideOther = Map.HideOtherWorldQuest(continent);
+        ushort level = (ushort)playerLevel;
+        foreach (var (npcField, npcs) in Meta.FieldNpcs)
+        {
+            uint parent = Meta.ParentFields.TryGetValue(npcField, out int p) ? (uint)p : 0;
+            uint field = parent != 0 ? parent : (uint)npcField;
+            if (Map.FindField(field) is not { } target) continue;
+            if (target.EnterAdminLevel > 0) continue;
+            if (hideOther && continent != target.Continent) continue;
+            CollectNpcQuests(npcs, level, 1, out var starts, out var completes);
+            foreach (var q in starts)
+            {
+                int npc = q.StartNpc;
+                if (!MaskPass(npcField, npc) || q.HasProperty(3)) continue;
+                if (Rules.CanStart(q.Id, npc) != true) continue;
+                int kind = (ushort)q.Require.Level > level ? 10 : ByKind(q, 6, 7, 8, 9);
+                AddNpcQuestLine(field, npcField, parent, kind, q.Id, q.Level, q.Type);
+            }
+            foreach (var q in completes)
+            {
+                int npc = q.CompleteNpc;
+                if (!MaskPass(npcField, npc) || q.HasProperty(3)) continue;
+                var r = State.Get(q.Id);
+                bool active = r is { State: 1, Expired: false };
+                if (active && r.Complete && (npc == 0 || q.CompleteNpc == npc))                     // FUN_140746ba0 == 0
+                    AddNpcQuestLine(field, npcField, parent, ByKind(q, 1, 2, 3, 4), q.Id, q.Level, q.Type);
+                else if (active && !r.Complete && q.CompleteNpc == npc)                             // FUN_140746850
+                    AddNpcQuestLine(field, npcField, parent, 5, q.Id, q.Level, q.Type);
+            }
+        }
+    }
+
+    bool MaskPass(int field, int npc) => Masks == null || Masks.CheckNpc(field, npc, MaskStatus);
+
+    /// <summary>
+    /// CollectNpcQuests (:1754): each npc's quests (GetQuestIdsByNpc) except those of a tutorial chapter (FUN_1416e8060), those
+    /// the display filter hides and those that want more than level + range; the npc's starts and completes, each quest once.
+    /// </summary>
+    void CollectNpcQuests(List<int> npcs, ushort level, int range, out List<QuestData> starts, out List<QuestData> completes)
+    {
+        var s = new SortedDictionary<int, QuestData>();
+        var c = new SortedDictionary<int, QuestData>();
+        foreach (int npc in npcs)
+            foreach (int id in Marks.Quests(npc))
+            {
+                var q = Table.Quest(id);
+                if (q == null || Table.IsTutorial(q.Chapter) || !Shown(q, level)) continue;
+                if ((ushort)q.Require.Level > level + range) continue;
+                if (q.StartNpc == npc) s[q.Id] = q;
+                if (q.CompleteNpc == npc) c[q.Id] = q;
+            }
+        starts = s.Values.ToList();
+        completes = c.Values.ToList();
+    }
+
+    /// <summary>
+    /// AddNpcQuestLine (:1085): one line per quest on a tile. The line is the kind's block (0x720 for the complete kinds 1-4,
+    /// 0x721 in progress, 0x722 the start kinds 6-9, 0x723 too high a level) of the quest type's tag (0x72a epic, 0x72b world),
+    /// the name and, for an indoor field's npc, " (the indoor field's name)".
+    /// </summary>
+    void AddNpcQuestLine(uint field, int npcField, uint parent, int kind, int questId, int level, int type)
+    {
+        if (!npcLines.TryGetValue(field, out var list)) npcLines[field] = list = new List<Line>();
+        if (list.Exists(l => l.QuestId == questId)) return;
+        string npc = parent > 0 ? " (" + MapName((uint)npcField) + ")" : "";
+        string state = type switch { 0 => Common(0x72a) ?? "", 1 => Common(0x72b) ?? "", _ => "" };
+        string name = NameOf(questId);
+        string text = kind switch
+        {
+            >= 1 and <= 4 => Fill(0x720, state, name, npc),
+            5 => Fill(0x721, state, name, npc),
+            >= 6 and <= 9 => Fill(0x722, state, name, npc),
+            10 => Fill(0x723, state, name, npc),
+            _ => "",
+        };
+        list.Add(new Line(questId, kind, text, level));
+    }
+
+    /// <summary>The tile's npc quest lines (IconInfo m_80), sorted as WorldMapTooltipLess (FUN_141b5e580).</summary>
+    public IReadOnlyList<Line> NpcLines(uint field) => Sorted(npcLines, field);
+
     /// <summary>WorldMapTooltipLess (worldmapmanager.cpp:296): the kind ascending, the level descending within a kind.
     /// The client's std::sort leaves equal entries in no defined order; here they stay in the order they were added.</summary>
     static IReadOnlyList<Line> Sorted(Dictionary<uint, List<Line>> lines, uint field) =>
@@ -129,7 +237,7 @@ public sealed class WorldMapQuests
     /// (5, 10), else 0x713.</summary>
     public string LevelLine(Line l) => Fill(l.Kind is 5 or 10 ? 0x714 : 0x713, (ushort)l.Level);
 
-    /// <summary>The quest, questType and questLevel members of a tile object (FUN_141b5fb80).</summary>
+    /// <summary>The quest, questType and questLevel members of a tile object (FUN_141b5fb80 / FUN_141b5e580).</summary>
     public void Members(IReadOnlyList<Line> lines, Dictionary<string, object> o)
     {
         o["quest"] = lines.Select(l => (object)l.Text).ToArray();

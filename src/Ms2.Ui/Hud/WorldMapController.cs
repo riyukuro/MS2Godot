@@ -76,12 +76,13 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     /// <summary>m_display.m_18[3] / [4]: the setting block's displayProperQuest / displayProperDungeon.</summary>
     public bool DisplayProperQuest, DisplayProperDungeon;
 
-    /// <summary>The quest lines (AddQuestIcons); null offline, where the character has no quests.</summary>
+    /// <summary>The quest lines (AddQuestIcons, FUN_141b58f80); null offline, where the character has no quests.</summary>
     public WorldMapQuests Quests;
 
     void BindQuestStrings()
     {
         Quests.Common = id => Model.Tables.Common(id);       // GetStringCommon of a block id
+        Quests.MapName = MapName;
     }
 
     /// <summary>AddQuestIcons (:1301) after ClearAddtionalInfos: the quest mode's lines of every tile.</summary>
@@ -91,6 +92,16 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         BindQuestStrings();
         Quests.DisplayProper = DisplayProperQuest;
         Quests.BuildTileLines(PlayerLevel);
+    }
+
+    /// <summary>FUN_141b58f80 (:1162): the npc quest lines every tile shows (IconInfo m_80).</summary>
+    void AddNpcQuestIcons()
+    {
+        if (Quests == null || !HasPlayer()) return;
+        BindQuestStrings();
+        Quests.DisplayProper = DisplayProperQuest;
+        Quests.FieldId = FieldId;
+        Quests.BuildNpcLines(PlayerLevel);
     }
 
     public int SelectedWorld => world;
@@ -276,8 +287,8 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     }
 
     /// <summary>
-    /// OnIconPacket (:884), packet 0x84 mode 0: the icons (LoadIconPacket), in quest mode its lines, the visited fields, then
-    /// the tiles. The npc quest and buddy icons are not ported.
+    /// OnIconPacket (:884), packet 0x84 mode 0: the icons (LoadIconPacket), in quest mode its lines, the visited fields, the
+    /// npc quest lines, then the tiles. The buddy icons are not ported.
     /// </summary>
     public void OnIconPacket()
     {
@@ -286,6 +297,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         partyIcons.Clear();
         if (mode == 2) AddQuestIcons();
         foreach (uint id in VisitedFields) visited.Add(id);     // FUN_141b58f00
+        AddNpcQuestIcons();
         AddDungeonIcons();
         AddPartyMemberIcons();
         SelectPendingField();
@@ -410,7 +422,8 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         TileMembers(t, o);
         // the icon parts (FUN_141b5e160 boss, e330 portals, e580 npc quests, e9e0 party, ec30 buddies): no icons offline
         o["portal"] = Array.Empty<object>(); o["portaltimes"] = Array.Empty<object>();
-        o["quest"] = Array.Empty<object>(); o["questType"] = Array.Empty<object>(); o["questLevel"] = Array.Empty<object>();
+        Quests?.Members(Quests.NpcLines(t.FieldId), o);     // FUN_141b5e580: the npc quest lines
+        if (Quests == null) { o["quest"] = Array.Empty<object>(); o["questType"] = Array.Empty<object>(); o["questLevel"] = Array.Empty<object>(); }
         PartyMembers(t.FieldId, o);
         o["buddy"] = Array.Empty<object>(); o["buddyChannel"] = Array.Empty<object>();
         TaxiMembers(t, o);
@@ -1226,6 +1239,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     void OnDisplaySettingsChanged()
     {
         dungeonIcons.Clear();       // ClearDungeonInfos
+        AddNpcQuestIcons();
         AddDungeonIcons();
         AddQuestIcons();
         BuildWorldTiles();

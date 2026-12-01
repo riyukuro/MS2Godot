@@ -2581,6 +2581,7 @@ public partial class HudScene : Node, IUiStageHost
     // ---- world map: uiworldmapdialog run by its own ActionScript, UIWorldMapDialog's C++ side as WorldMapController -----
 
     MovieDialog worldMap;
+    Ms2.Quest.NpcQuestMarks worldMapMarks;      // the npcs' quest lists over the quest table, built once
     Ms2.Ui.Hud.WorldMapController worldMapSide;     // kept between opens, as the client keeps the dialog (the island indices)
     static Ms2.Ui.WorldMap.WorldMapTable worldMapTable;    // WorldMapManager, read once
     static Ms2.Ui.WorldMap.FieldMissionTable fieldMissionTable;    // CFieldMissionTable, read once
@@ -2730,7 +2731,17 @@ public partial class HudScene : Node, IUiStageHost
         worldMapSide.PlayerLevel = PlayerLevel;
         var questLog = QuestLogSource();
         worldMapSide.Quests = questLog == null ? null
-            : new Ms2.Ui.WorldMap.WorldMapQuests { Table = questLog.Table, State = questLog.State, Meta = fieldMeta, Map = worldMapTable };
+            : new Ms2.Ui.WorldMap.WorldMapQuests
+            {
+                Table = questLog.Table, State = questLog.State, Meta = fieldMeta, Map = worldMapTable,
+                // FUN_141b58f80: the npcs' start and complete lines, the quest rules (live state only), the npc quest masks
+                Marks = worldMapMarks ??= new Ms2.Quest.NpcQuestMarks(questLog.Table), Masks = World.FieldContents.Masks(assets.Packs),
+                Rules = questLog.State is Ms2.Quest.IQuestContext ctx ? new Ms2.Quest.QuestRules(questLog.Table, ctx) : null,
+                MaskStatus = id => questLog.State.Get(id) is not { } r ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Absent
+                    : r.State == 2 ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Rewarded
+                    : r.State != 1 ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Absent
+                    : r.Complete ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Completed : Ms2.Formats.World.QuestMaskTable.QuestStatus.Active,
+            };
         // CQuestManager m_group and CountCompletedQuests80, read by UpdateFieldMission at the load
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
         {
