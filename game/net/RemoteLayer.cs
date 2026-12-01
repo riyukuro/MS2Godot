@@ -698,7 +698,7 @@ public sealed partial class RemoteLayer : Node3D
     /// (PC::FUN_140976c10, m_n1058: <see cref="RemoteInvincible"/>) and its equipment's push resistance
     /// (CEquipment::FUN_1411e0f90, equipment.cpp:705-718: the special ability 0x27 total of its worn items, buffs and hot times).
     /// STILL-OPEN: the magic service's delivery time (FUN_14146b440, FUN_14146bc80) is taken as at once; the record's invoke
-    /// effects, colour boost and hit sound (pc.cpp:891-893, :951-955, :1016, :1074-1079) are not played; an npc target's part
+    /// effects and hit sound (pc.cpp:891-893, :955, :1016, :1079) are not played (the colour flash is, <see cref="Ms2.Ui.Skills.PcHitFeedback"/>); an npc target's part
     /// anchor (property tag 0x1d, :7801-7817) only moves an npc's record, which no PC reaction reads.
     /// </summary>
     void ReactToHits(SkillDamage d)
@@ -711,11 +711,14 @@ public sealed partial class RemoteLayer : Node3D
             bool ground = mapType is 9 or 3;
             uint armor = SuperArmorOf(r, mapType == 9);
             remoteHitData.Clear();
-            var change = Ms2.Ui.Skills.OwnHitRecords.React(record, Ms2.Ui.Skills.OwnHitRecords.Total(t), r.Pc, this, armor,
+            long total = Ms2.Ui.Skills.OwnHitRecords.Total(t);
+            bool flashes = Ms2.Ui.Skills.PcHitFeedback.Flashes(record.Attack, total, r.Pc.ClientStateId, ground);   // the state before the change
+            var change = Ms2.Ui.Skills.OwnHitRecords.React(record, total, r.Pc, this, armor,
                 r.Invincible.Blink.Active, ground, AbilityTotal(r, 0x27), remoteHitData, out string grabNode);
             if (change == Ms2.Ui.Skills.HitReaction.Change.Hit) r.Pc.EnterHit(remoteHitData, remoteHitData.Duration > 0f);
             else if (change == Ms2.Ui.Skills.HitReaction.Change.Idle) r.Pc.ReactIdle();
             else if (change == Ms2.Ui.Skills.HitReaction.Change.Grab) r.Pc.States.Grab(record.OwnerId, grabNode);
+            if (flashes) r.Pc.HitFlash();   // AddColorBoost(0.7, 0.1, 0.1), pc.cpp:953-954, :1074-1075
         }
     }
 

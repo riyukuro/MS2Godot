@@ -1,0 +1,43 @@
+using System.Collections.Generic;
+using Godot;
+using Ms2.Ui.Skills;
+using Ms2Godot.Net;
+
+namespace Ms2Godot;
+
+/// <summary>
+/// A PC's colour flash on a hit: PCBase::AddColorBoost (@0x141673f70, pcbase.cpp:2947-2955) adds a CColorBoostData to the PC's
+/// m_colorBoost and to its ridee's, and PCBase::vfunc_53 (pcbase.cpp:3733) runs UpdateBoosts each frame, which writes the summed
+/// scale to the "ColorBoost" float of every render object under the actor (SetColorScale, util.cpp:717), the character shader's
+/// color_boost. The materials are gathered when a boost is added (the worn items change between hits) and let go when it ends.
+/// </summary>
+public sealed class PcColorBoost
+{
+    readonly ColorBoost boost = new();
+    readonly List<ShaderMaterial> materials = new();
+
+    /// <summary>The scale last written to the body (1 with no boost running).</summary>
+    public float Scale => boost.Scale;
+
+    /// <summary>The character-shader materials the scale is written to; empty with no boost running.</summary>
+    public IReadOnlyList<ShaderMaterial> Materials => materials;
+
+    /// <summary>The hit's flash (<see cref="PcHitFeedback"/>) at the game time <paramref name="now"/> on the body and its
+    /// ridee's (either may be null).</summary>
+    public void Hit(double now, Node3D body, Node3D ridee)
+    {
+        boost.Add((float)now, PcHitFeedback.BoostScale, PcHitFeedback.BoostDuration, PcHitFeedback.BoostAccumRatio);
+        materials.Clear();
+        if (body != null && GodotObject.IsInstanceValid(body)) NpcLayer.GatherBoostMaterials(body, materials);
+        if (ridee != null && GodotObject.IsInstanceValid(ridee)) NpcLayer.GatherBoostMaterials(ridee, materials);
+    }
+
+    /// <summary>UpdateBoosts: writes the scale when it changed; the last write (back to 1) lets the materials go.</summary>
+    public void Tick(double now)
+    {
+        if (boost.Count == 0 && materials.Count == 0) return;
+        if (!boost.Update((float)now)) return;
+        foreach (var m in materials) m.SetShaderParameter(ShaderParam.ColorBoost, boost.Scale);
+        if (boost.Count == 0) materials.Clear();
+    }
+}

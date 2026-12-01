@@ -584,6 +584,7 @@ public partial class Player : CharacterBody3D
             if (State == MoveState.Dash) DashAfterMove(before, dt);
         }
         else wallHit = false;
+        HitFlashTick();                // PCBase::vfunc_53's UpdateBoosts (pcbase.cpp:3733), after the states
         // PCBase::vfunc_53 (pcbase.cpp:3737-3741): the push moves the body after the state's update, in every state; a
         // push that ran calls vfunc_110, MyPC's m_b15d5 (mypc.cpp:1054), which forces the next state-sync record. A mounted
         // PC's push moves the ridee (pcbase.cpp:3736-3739), here the one body, and still calls the rider's vfunc_110: the

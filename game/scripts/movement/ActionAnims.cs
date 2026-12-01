@@ -81,6 +81,26 @@ public sealed class ActionAnims
 
     static readonly string NoSequence = new string('\0', 1);
 
+    /// <summary>
+    /// PCBase::vfunc_123(type) (pcbase.cpp:3494) for an action with several names (the HIT action's Damg_A and Damg_B):
+    /// PCActionGroupDefault::RandomName draws rand() % count (<see cref="Ms2.Ui.Skills.PcHitFeedback.RandomIndex"/>), and the
+    /// animation manager plays the drawn name with the weapon prefix first (<see cref="Name(Act, string)"/>'s rule). Null when the
+    /// body lacks the drawn sequence: the client then plays nothing. An action with one name is <see cref="Name(Act, string)"/>.
+    /// </summary>
+    public string RandomName(Act a, string prefix, Func<int> rand)
+    {
+        if (!lists.TryGetValue(a, out var list) || list.Length < 2) return Name(a, prefix);
+        int index = Ms2.Ui.Skills.PcHitFeedback.RandomIndex(list.Length, rand);
+        if (index <= 0) return Name(a, prefix);
+        prefix ??= "";
+        var key = (a, prefix, index);
+        if (!randomResolved.TryGetValue(key, out var name))
+            randomResolved[key] = name = ResolveName(list[index].ToLowerInvariant(), false, prefix) ?? NoSequence;
+        return ReferenceEquals(name, NoSequence) ? null : name;
+    }
+
+    readonly Dictionary<(Act, string, int), string> randomResolved = new();
+
     static readonly int ActCount = Enum.GetValues<Act>().Max(x => (int)x) + 1;
     readonly Dictionary<string, string[]> resolved = new(StringComparer.Ordinal);
 
@@ -93,10 +113,11 @@ public sealed class ActionAnims
         return key;
     }
 
-    string ResolveKey(Act a, string prefix)
+    string ResolveKey(Act a, string prefix) =>
+        names.TryGetValue(a, out var baseKey) ? ResolveName(baseKey, Looping.Contains(a), prefix) : null;
+
+    string ResolveName(string baseKey, bool loop, string prefix)
     {
-        if (!names.TryGetValue(a, out var baseKey)) return null;
-        bool loop = Looping.Contains(a);
         if (!string.IsNullOrEmpty(prefix))
         {
             string prefKey = prefix.ToLowerInvariant() + baseKey;

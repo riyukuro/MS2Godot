@@ -20,6 +20,12 @@ public sealed partial class RemotePc : IHitBody, IPushBody
     /// <summary>A running push: CStateManager::FUN_1417dc4c0 (statemanager.cpp:597) skips the record's correction.</summary>
     public bool Pushed => Push.Running;
 
+    /// <summary>PCBase m_colorBoost: the flash a hit adds (<see cref="HitFlash"/>).</summary>
+    readonly PcColorBoost flash = new();
+    /// <summary>The draw of the hit action's name (PCActionList::RandomIndex's rand()).</summary>
+    readonly Random hitRand = new();
+    Func<int> hitDraw;
+
     /// <summary>StateHit's fields (statehit.cpp:62-80), its end time and the sequence it picked.</summary>
     readonly StateHitTimeline hit = new();
     /// <summary>GameObjectController's lift, which StateHit starts on a lifting hit (statehit.cpp:88-92).</summary>
@@ -74,6 +80,16 @@ public sealed partial class RemotePc : IHitBody, IPushBody
 
     /// <summary>The current StateHit's data (a copy of what entered it).</summary>
     public StateHitData HitState => hit.Data;
+
+    /// <summary>PC::vfunc_33 / vfunc_35 (pc.cpp:953-954, :1074-1075): AddColorBoost on a hit of damage or push, on the body and its
+    /// ridee (<see cref="PcColorBoost"/>). <see cref="PcHitFeedback.Flashes"/> says when.</summary>
+    public void HitFlash() => flash.Hit(gameTime, Visual, Ridee?.Visual);
+
+    /// <summary>The colour flash now written to the body (1 with none).</summary>
+    public float HitFlashScale => flash.Scale;
+
+    /// <summary>The materials the flash writes to (empty with none running).</summary>
+    public System.Collections.Generic.IReadOnlyList<ShaderMaterial> HitFlashMaterials => flash.Materials;
     /// <summary>The key of the sequence StateHit plays; empty when the body has none.</summary>
     public string HitAnim => hitAnim;
     public bool Lifted => lift.Active;
@@ -104,7 +120,7 @@ public sealed partial class RemotePc : IHitBody, IPushBody
     /// lifting hit ends any lift and starts its own (EndLift, StartLift(duration, lift, owner z); a started lift ends the
     /// jump), then the sequence: Jump_FlyDamg_A with the lift, else the body's hit action, replaced by the data's animation
     /// when the body has it; it plays at the data's speed from its start. The body's hit action is vfunc_123(0x35), the
-    /// action table's HIT (Damg_A on both bodies).
+    /// action table's HIT (Damg_A or Damg_B, drawn at random).
     /// STILL-OPEN: the 70% timer (statehit.cpp:104) is not run.
     /// </summary>
     void OnHitEntered()
@@ -117,8 +133,13 @@ public sealed partial class RemotePc : IHitBody, IPushBody
             if (lift.Start(hit.Data.Duration, hit.Data.UpDistance, hit.OwnerZ)) jumping = false;
         }
         hasSequence ??= s => Anims?.Sequence(s, false) != null;
-        PlayHitSequence(hit.PickSequence(ActionKey((int)Act.Hit), hasSequence), true, hit.Speed);
+        hitDraw ??= () => hitRand.Next(0x8000);
+        PlayHitSequence(hit.PickSequence(HitActionKey(), hasSequence), true, hit.Speed);
     }
+
+    /// <summary>vfunc_123(0x35): the HIT action's name drawn at random (Damg_A or Damg_B) with the weapon prefix; a mount's is its
+    /// row's one hit sequence.</summary>
+    string HitActionKey() => Mount == null ? Anims?.RandomName(Act.Hit, WeaponPrefix, hitDraw) : ActionKey((int)Act.Hit);
 
     /// <summary>NiActorManager's play of the hit's sequence (PlayAnimation(name, speed, restart)): a body without it plays
     /// nothing and leaves the key empty.</summary>

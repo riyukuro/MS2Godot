@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Ms2.Ui.Skills;
 using Ms2Godot.Movement;
@@ -14,6 +15,11 @@ public partial class Player : IHitBody, IPushBody
     /// (StateIdle::vfunc_4, stateidle.cpp:187-189) or StateDead (statedead.cpp:150-153) resets it on the own PC.</summary>
     public PushControl Push { get; } = new();
 
+    /// <summary>PCBase m_colorBoost: the flash a hit adds (<see cref="HitFlash"/>), run by <see cref="HitFlashTick"/>.</summary>
+    readonly PcColorBoost flash = new();
+    /// <summary>The draw of the hit action's name (PCActionList::RandomIndex's rand()).</summary>
+    readonly Random hitRand = new();
+
     /// <summary>StateHit's fields (statehit.cpp:62-80), its end time and the sequence it picked.</summary>
     readonly StateHitTimeline hit = new();
     /// <summary>GameObjectController's lift, which StateHit starts on a lifting hit (statehit.cpp:88-92).</summary>
@@ -28,6 +34,7 @@ public partial class Player : IHitBody, IPushBody
     /// <summary>The previous move state, for GetPrevState (the push tick's StateHold test).</summary>
     MoveState prevState;
     Predicate<string> hasSequence;
+    Func<int> hitDraw;
 
     /// <summary>Client::Constants EscapeHitMethod* (constantsblocks.cpp:803-806), read once like StateHit::vfunc_8's
     /// statics (statehit.cpp:184-187); the field loads them from table/constants.xml.</summary>
@@ -61,6 +68,18 @@ public partial class Player : IHitBody, IPushBody
     /// <summary>The current StateHit's data (a copy of what entered it).</summary>
     public StateHitData HitState => hit.Data;
 
+    /// <summary>PC::vfunc_33 / vfunc_35 (pc.cpp:953-954, :1074-1075): AddColorBoost on a hit of damage or push, on the body and the
+    /// mount (<see cref="PcColorBoost"/>). <see cref="PcHitFeedback.Flashes"/> says when.</summary>
+    public void HitFlash() => flash.Hit(gameTime, Visual, Mount?.Visual);
+
+    /// <summary>The colour flash now written to the body (1 with none).</summary>
+    public float HitFlashScale => flash.Scale;
+
+    /// <summary>The materials the flash writes to (empty with none running).</summary>
+    public IReadOnlyList<ShaderMaterial> HitFlashMaterials => flash.Materials;
+
+    void HitFlashTick() => flash.Tick(gameTime);
+
     /// <summary>
     /// PC::vfunc_59(0xd, data) from the hit reaction (pc.cpp:943; vfunc_34's dot passes no data, :978) -> StateHit::vfunc_4
     /// (@0x1417ca370, statehit.cpp:62-110): the fields are cleared, then copied from the data with the body's z; a lifting
@@ -68,7 +87,7 @@ public partial class Player : IHitBody, IPushBody
     /// then the sequence: Jump_FlyDamg_A with the lift, else the body's hit action, replaced by the data's animation when
     /// the body has it; it plays at the data's speed from its start. The vfunc_59 leaves StateSkill (State::vfunc_5), so
     /// the own cast's sequence ends.
-    /// The body's hit action is vfunc_123(0x35), the action table's HIT (Damg_A on both bodies), with the weapon prefix.
+    /// The body's hit action is vfunc_123(0x35), the action table's HIT (Damg_A or Damg_B, drawn at random), with the weapon prefix.
     /// STILL-OPEN: the 70% timer (statehit.cpp:104, read by vfunc_36) is not run, as vfunc_36's callers are not ported.
     /// </summary>
     /// <param name="force">vfunc_59's bForce: vfunc_33 passes the data's duration above 0.</param>
@@ -87,7 +106,9 @@ public partial class Player : IHitBody, IPushBody
             if (lift.Start(hit.Data.Duration, hit.Data.UpDistance, hit.OwnerZ)) jumping = false;
         }
         hasSequence ??= s => Anims?.Sequence(s, false) != null;
-        string seq = hit.PickSequence(Anims?.Name(Act.Hit, WeaponPrefix), hasSequence);    // vfunc_123(0x35), HIT
+        // vfunc_123(0x35), HIT: the action's names are drawn at random (Damg_A or Damg_B)
+        hitDraw ??= () => hitRand.Next(0x8000);
+        string seq = hit.PickSequence(Anims?.RandomName(Act.Hit, WeaponPrefix, hitDraw), hasSequence);
         PlayHitSequence(seq, true, hit.Speed);
     }
 

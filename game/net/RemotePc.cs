@@ -130,6 +130,7 @@ public sealed partial class RemotePc : IRemotePc
         TickFace();                                   // the face first (FUN_14166f940, pcbase.cpp:3729)
         ProbeGround();
         States.Update(dt);
+        flash.Tick(gameTime);                         // UpdateBoosts (pcbase.cpp:3733)
         Push.Tick(dt, this);
         TextKeys();
         PoseRideBox();

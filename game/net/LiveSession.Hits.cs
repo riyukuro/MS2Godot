@@ -55,6 +55,7 @@ public partial class LiveSession : IOwnHitField
             bool ground = mapType is 9 or 3;
             uint armor = HitReaction.SuperArmor(player.ClientStateId, player.CastSuperArmor(mapType == 9), OwnBuffSuperArmor(mapType == 9));
             ownHitData.Clear();
+            bool flashes = PcHitFeedback.Flashes(record.Attack, total, player.ClientStateId, ground);   // the state before the change
             var change = OwnHitRecords.React(record, total, player, this, armor, Invincible.Active, ground, OwnPushResistLevel(),
                 ownHitData, out string grabNode);
             if (LiveCheck && (d.Mode != 1 || change == HitReaction.Change.Grab))
@@ -74,6 +75,7 @@ public partial class LiveSession : IOwnHitField
                 }
                 EndTalkOfOwnState();
             }
+            if (flashes) player.HitFlash();   // AddColorBoost(0.7, 0.1, 0.1), pc.cpp:953-954, :1074-1075
         }
     }
 
