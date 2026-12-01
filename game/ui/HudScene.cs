@@ -4489,14 +4489,13 @@ public partial class HudScene : Node, IUiStageHost
         _ => 0,
     };
     object ownWornEquips;
+    int ownWornSlotDisable;     // the own buffs' itemSlotDisable the kept worn sums were taken with
 
     /// <summary>
     /// The worn RH weapon's attackMaterial (the own magics' hit sounds) and the worn items' "skillCooldown" (0x23), push resistance (0x27), ride speed (0xae, 0xa5), swim speed (3) and revival fee reduction (0x42, 0xa4) parts of m_abilities (CEquipment::FUN_1411e76c0, equipment.cpp:2922), taken
     /// again only when the equipment lists or the level change. STILL-OPEN: FUN_1411e76c0 also rebuilds when a worn item
     /// expires; an item expiring while worn keeps its part here until the next change.
     /// </summary>
-    int ownWornSlotDisable;     // the own buffs' itemSlotDisable the kept worn sums were taken with
-
     void RefreshOwnWorn()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
@@ -4673,11 +4672,14 @@ public partial class HudScene : Node, IUiStageHost
         world.HasEffect = (id, level, count, compare) => ownBuffs?.Has(id, level, count, compare) == true;
         // Unk_SsBuffs::FUN_140970bf0 and IsSkillUseDisabled (skillslot.cpp:1370-1380, :3311-3325): the own buffs' silence
         world.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;
-        world.SkillUseDisabled = id => ownBuffs?.IsSkillUseDisabled(id) == true;
-        world.ItemSlotDisabled = slot => ownBuffs?.IsItemSlotDisabled(slot) == true;   // Unk_SsBuffs::IsItemSlotDisabled (skillslot.cpp:3285, :3293)
+        world.SkillUseDisabled = slotSkillUseDisabled ??= id => ownBuffs?.IsSkillUseDisabled(id) == true;
+        world.ItemSlotDisabled = slotItemSlotDisabled ??= slot => ownBuffs?.IsItemSlotDisabled(slot) == true;   // Unk_SsBuffs::IsItemSlotDisabled (skillslot.cpp:3285, :3293)
         SlotCooldowns(world);
         return world;
     }
+
+    Func<uint, bool> slotSkillUseDisabled;     // the slot worlds' own-buff checks, made once (they read ownBuffs at the call)
+    Func<int, bool> slotItemSlotDisabled;
 
     Ms2.Net.Packets.ItemBook offlineBook;     // the offline inventory's items
 
