@@ -79,6 +79,7 @@ public sealed class NpcLayer
         public long HpBase;                       // the HP stat's base max (FUN_141670a30(4)): the target bar's max and accumulated-damage unit
         public bool Battle;                       // PCBase m_unk_160 (vfunc_65): the battle emotion, from the stance events
         public ShaderMaterial HpMat;                 // a replay's stand-in quad
+        public Node3D HpBarNode;                     // that quad's node (CombatLayer.HpBar), kept so a buff scale moves it without a lookup
         public World.NpcHpBar Bar;                  // a live field's movie bar
         public World.FieldNpcs.Placed Talk;   // the npc as the talk finds it (WorldService::FindNpcById by object id)
         public Func<Godot.Vector3> Anchor;        // the Eff_UI point (vfunc_10), in world space
@@ -395,7 +396,7 @@ public sealed class NpcLayer
         }
         else if (Combat != null && n.Stats[0].Health > 0 && n.Stats[2].Health < n.Stats[0].Health)
         {
-            i.HpMat = Combat.HpBar(root, i.Height);
+            StandInBar(i);
             i.HpMat.SetShaderParameter(ShaderParam.Fill, (float)n.Stats[2].Health / n.Stats[0].Health);
         }
         i.HpCur = n.Stats[2].Health; i.HpMax = n.Stats[0].Health; i.HpBase = n.Stats[1].Health;
@@ -422,6 +423,13 @@ public sealed class NpcLayer
 
     static readonly NodePath ModelPath = "Model";
     static readonly NodePath HpBarPath = "HpBar";   // CombatLayer.HpBar's fallback bar under the root
+
+    /// <summary>A replay's stand-in hp bar over the npc (CombatLayer.HpBar) at its height; its node is kept for the buff scale.</summary>
+    void StandInBar(Inst i)
+    {
+        i.HpMat = Combat.HpBar(i.Root, i.Height);
+        i.HpBarNode = i.Root.GetNodeOrNull<Node3D>(HpBarPath);
+    }
 
     /// <summary>The npc's body of a model under its root: the row's dummies and scale, its animation player.</summary>
     void BuildBody(Inst i, Model model, NpcRow row)
@@ -1063,7 +1071,7 @@ public sealed class NpcLayer
         if (baseMax > 0) i.HpBase = baseMax;
         SyncTargetBar(id, i);
         if (i.Bar != null) i.Bar.Stat(cur, max);
-        else if (i.HpMat == null && Combat != null && cur < max && cur > 0) i.HpMat = Combat.HpBar(i.Root, i.Height);
+        else if (i.HpMat == null && Combat != null && cur < max && cur > 0) StandInBar(i);
         i.HpMat?.SetShaderParameter(ShaderParam.Fill, Mathf.Clamp((float)cur / max, 0f, 1f));
         // STILL-OPEN: the client's OnStat only fills the bar; its npc dies on FieldDeadNpc, the add packet's flag (Die)
         // or a hit record that finds the hp stat at 0 (Hit). Here a hit runs when its packet comes in, not when the cast's
@@ -1130,7 +1138,7 @@ public sealed class NpcLayer
         // :146, uipartydialog.cpp:2051, uiquestnavigation.cpp:299), so the height they read scales with it; the physics capsule does not
         i.Height = i.HeightBase * i.BuffRatio;
         if (i.Talk != null) i.Talk.Height = i.Height;
-        if (i.HpMat != null && i.Root.GetNodeOrNull<Node3D>(HpBarPath) is { } bar) bar.Position = new Godot.Vector3(0, i.Height + 55, 0);   // the fallback bar (CombatLayer.HpBar)
+        if (i.HpBarNode != null) i.HpBarNode.Position = new Godot.Vector3(0, i.Height + 55, 0);   // the fallback bar (CombatLayer.HpBar)
     }
 
     /// <summary>The npc body's scale ratio over its model scale (GetScale / GetScaleAC); 1 without an npc.</summary>
@@ -1312,7 +1320,7 @@ public sealed class NpcLayer
         var dead = show ? row?.SoundDead : null;
         if (!string.IsNullOrEmpty(dead)) FieldAudio.Instance?.PlayEventAt(dead, i.Root.GlobalPosition);
         BossGone(id, i);
-        if (i.HpMat != null) { i.Root.GetNodeOrNull("HpBar")?.QueueFree(); i.HpMat = null; }
+        if (i.HpMat != null) { i.HpBarNode?.QueueFree(); i.HpMat = null; i.HpBarNode = null; }
         if (i.Capsule != null) World.NpcPresence.SetGroup(i.Capsule, World.NpcPresence.DeadGroup);
         if (i.Model == null) return;
         var seq = row == null ? null : i.Model.Kfm.ByName(row.DeadSequence(show, i.DeadAction));
