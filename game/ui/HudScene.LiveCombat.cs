@@ -332,6 +332,15 @@ public partial class HudScene
     public bool CastKeyPressScripted(int dik) =>
         GodotKeyOfDik(dik) is { } g && CastKeys(new InputEventKey { Pressed = true, PhysicalKeycode = g });
 
+    /// <summary>The Godot key a player presses for DIK key <paramref name="dik"/>; null for a key with none.</summary>
+    public Key? GodotKeyScripted(int dik) => GodotKeyOfDik(dik);
+
+    /// <summary>The own skill state's cast as the live log prints it: the skill, its motion, the continue loop's flags and charge
+    /// tick, and whether the sequence's chain flag (m_b112) is up; "none" without a cast.</summary>
+    public string OwnCastScripted() => ownCast == null ? "none"
+        : $"skill {ownCast.Skill.Id} motion {ownCast.Motion} loop {ownLoop.Loop} in loop {ownLoop.InLoop} repeat {ownLoop.Repeat} "
+          + $"charge tick {ownLoop.ChargeTick} ended {ownWindow.Ended}";
+
     /// <summary>The own skill state runs (<see cref="OwnSkillStateRuns"/>).</summary>
     public bool OwnSkillStateRunsScripted => OwnSkillStateRuns();
 

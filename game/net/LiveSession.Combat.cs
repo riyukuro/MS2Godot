@@ -3388,6 +3388,90 @@ public partial class LiveSession
             // of a press), then taken again and the skill's quick slot clicked; each cast is sent and the pc is off the ladder or
             // rope. Then taken again, left by the down key (or a jump) and the skill cast at once on the ground: sent.
             // The skill goes onto a key bound quick slot first when no key gives it.
+            // chargekey:<skill id>:<frames>: the skill put on a key bound quick slot (dragged from the skill book when no key gives it),
+            // then its key held down as a player holds it for that many frames and let go; the own cast printed every 10 frames,
+            // shots before, while held and after (a charging skill's loop, its charging_combo with the key held, the release)
+            // boxclick:<skill id>: the skill on a key bound quick slot; a message box shown (its move layer puts state flag 0x20 on the
+            // own pc), the slot clicked (the click presses the slot's key); the box closed and the slot clicked again
+            if (step.StartsWith("chargekey:") || step.StartsWith("boxclick:"))
+            {
+                var c = step[(step.IndexOf(':') + 1)..].Split(':');
+                uint sid = uint.Parse(c[0]);
+                bool charge = step.StartsWith("chargekey:");
+                string tag = charge ? "chargekey" : "boxclick";
+                int dik = hud.SkillKeyScripted(sid);
+                if (dik == 0)
+                {
+                    hud.SkillBookOpenScripted();
+                    await until(() => hud.SkillBookTreeShown, 60 * 10); await frames(30);
+                    for (int s = 0; s < 8 && dik == 0; s++)
+                    {
+                        hud.SkillBookDragScripted(sid, s);
+                        await until(() => hud.QuickSlotOfSkill(sid) == s, 60 * 5); await frames(10);
+                        dik = hud.SkillKeyScripted(sid);
+                    }
+                    for (int e = 0; e < 3 && hud.SkillBookShown; e++) { hud.EscScripted(); await frames(60); }
+                }
+                int slot = hud.QuickSlotOfSkill(sid);
+                var key = dik != 0 ? hud.GodotKeyScripted(dik) : null;
+                GD.Print($"live: combat {tag}: skill {sid} on quick slot {slot}, key 0x{dik:x} ({key?.ToString() ?? "none"})");
+                Check($"{tag}: skill {sid} on a key bound quick slot", dik != 0 && slot >= 0 && key != null);
+                if (dik == 0 || slot < 0 || key is not { } k) continue;
+                bool Cooling() => System.Text.RegularExpressions.Regex.IsMatch(hud.CooldownScripted(sid), @"(?<!not )shown \d");
+                await until(() => !Cooling(), 60 * 20); await frames(30);
+                uint Flags() => live.player is { } pc && GodotObject.IsInstanceValid(pc) ? pc.StateFlags : 0;
+                if (charge)
+                {
+                    int hold = int.Parse(c[1]), sent0 = live.CastsSent;
+                    Shot($"chargekey_{sid}_before.png");
+                    Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true });
+                    for (int f = 0; f < hold; f++)
+                    {
+                        if (f % 10 == 0) GD.Print($"live: combat chargekey: held frame {f}: {hud.OwnCastScripted()}");
+                        if (f == hold / 2) Shot($"chargekey_{sid}_held.png");
+                        await frames(1);
+                    }
+                    GD.Print($"live: combat chargekey: let go after {hold} frames: {hud.OwnCastScripted()}");
+                    Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = false });
+                    for (int f = 0; f < 120; f++)
+                    {
+                        if (f % 10 == 0) GD.Print($"live: combat chargekey: released frame {f}: {hud.OwnCastScripted()}");
+                        if (f == 20) Shot($"chargekey_{sid}_released.png");
+                        await frames(1);
+                    }
+                    GD.Print($"live: combat chargekey: casts sent {live.CastsSent - sent0}");
+                    Shot($"chargekey_{sid}_after.png");
+                    await until(() => !hud.OwnSkillStateRunsScripted, 60 * 5); await frames(30);
+                    continue;
+                }
+                foreach (bool box in new[] { true, false })
+                {
+                    if (box)
+                    {
+                        Ms2.Ui.Hud.MessageBoxQueue.ShowWithCallback("boxclick", 0, (_, _) => true);
+                        await until(() => Ms2Godot.Ui.MessageBoxLayer.Instance?.Shown == true, 60 * 5); await frames(30);
+                    }
+                    await until(() => !Cooling(), 60 * 20); await frames(10);
+                    int sent0 = live.CastsSent;
+                    Shot($"boxclick_{sid}_{(box ? "box" : "nobox")}_before.png");
+                    bool clicked = hud.QuickSlotClickScripted(slot);
+                    await frames(4);
+                    bool runs = hud.OwnSkillStateRunsScripted;
+                    await frames(26);
+                    Shot($"boxclick_{sid}_{(box ? "box" : "nobox")}_after.png");
+                    GD.Print($"live: combat boxclick: {(box ? "message box shown" : "no box")}, state flags 0x{Flags():x}: slot {slot} clicked {clicked}, "
+                        + $"skill state {(runs ? "entered" : "not entered")}, casts sent {live.CastsSent - sent0}");
+                    Check($"boxclick: {(box ? "with the box the press is refused" : "without the box the press casts")}",
+                        box ? !runs && live.CastsSent == sent0 : runs && live.CastsSent > sent0);
+                    if (box)
+                    {
+                        Ms2Godot.Ui.MessageBoxLayer.Instance?.Click(0);
+                        await until(() => Ms2Godot.Ui.MessageBoxLayer.Instance?.Shown != true, 60 * 5); await frames(30);
+                    }
+                    await until(() => !hud.OwnSkillStateRunsScripted, 60 * 5); await frames(30);
+                }
+                continue;
+            }
             if (step.StartsWith("climbcast:"))
             {
                 uint sid = uint.Parse(step[10..]);
