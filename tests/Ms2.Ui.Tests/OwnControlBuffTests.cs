@@ -63,6 +63,23 @@ public class OwnControlBuffTests
     }
 
     [Test]
+    public void ConfusedCastAimsByTheTurnedInputOnce()
+    {
+        // FUN_141683900 (unit_141682f80.cpp:426-436): the keys, else m_dir while held, else the click move
+        var right = new Vector2(1, 0);
+        var heldTurned = new Vector2(-1, -1);    // the held diagonal, taken from the turned input of an up-right release
+        var click = new Vector2(0, 1);
+        Assert.That(ConfusionMove.AimInput(right, false, Vector2.Zero, click, true), Is.EqualTo(new Vector2(-1, 0)), "the keys, turned");
+        Assert.That(ConfusionMove.AimInput(Vector2.Zero, true, heldTurned, click, true), Is.EqualTo(heldTurned),
+            "the held diagonal is already the turned one: the move steps it, the cast aims it");
+        Assert.That(ConfusionMove.AimInput(Vector2.Zero, false, heldTurned, click, true), Is.EqualTo(new Vector2(0, -1)), "the click move, turned");
+        Assert.That(ConfusionMove.AimInput(Vector2.Zero, false, Vector2.Zero, Vector2.Zero, true), Is.EqualTo(Vector2.Zero), "no input");
+        Assert.That(ConfusionMove.AimInput(right, true, new Vector2(1, 1), click, false), Is.EqualTo(right), "keys before the hold");
+        Assert.That(ConfusionMove.AimInput(Vector2.Zero, true, new Vector2(1, 1), click, false), Is.EqualTo(new Vector2(1, 1)));
+        Assert.That(ConfusionMove.AimInput(Vector2.Zero, false, new Vector2(1, 1), click, false), Is.EqualTo(click));
+    }
+
+    [Test]
     public void ConfusedClickMoveGivesUpByTheMirroredPoint()
     {
         // SetClickPoint (mousecontroller.cpp:985-991): m_vDir = pos + (pos - down) on the ground plane

@@ -81,10 +81,10 @@ public partial class Player : ISkillMotionOwner
         // on this frame is held (m_moving) while its timer still runs at this frame's time, so the hold left after the
         // last step less the coming frame's delta (the last step's, as the frames are paced; the cast comes from an
         // input event, before the frame's step). A hold of last frame cleared by a released key reads 0 here.
-        if (keys == Vector2.Zero && diagHold - lastStepDt > 0) keys = diagDir;
-        if (keys == Vector2.Zero) keys = MouseInput;
-        if (Ms2.Ui.ConfusionMove.Own()) keys = -keys;
-        return WorldDir(keys);
+        // the held diagonal is the one the step took from the turned input (Ms2.Ui.ConfusionMove.AimInput)
+        var aim = Ms2.Ui.ConfusionMove.AimInput(new(keys.X, keys.Y), diagHold - lastStepDt > 0, new(diagDir.X, diagDir.Y),
+                                                new(MouseInput.X, MouseInput.Y), Ms2.Ui.ConfusionMove.Own());
+        return WorldDir(new Vector2(aim.X, aim.Y));
     }
 
     /// <summary>The own cast's skill state holds the walk, jump and click-move input: the state moves by its motion and, for a

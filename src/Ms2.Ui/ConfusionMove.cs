@@ -26,6 +26,17 @@ public static class ConfusionMove
     /// <summary>The move input (x right, y forward, camera relative) as Unk_PCMove gives it: turned around while confused.</summary>
     public static Vector2 Apply(Vector2 input, bool confused) => confused ? -input : input;
 
+    /// <summary>Unk_PCMove::FUN_141683900 (unit_141682f80.cpp:426-436), the input a cast aims by: the keys (GetMoveDirection,
+    /// turned while confused, :380-381), else the held diagonal <paramref name="heldDiagonal"/> while
+    /// <paramref name="diagonalHeld"/> (m_dir, turned once by UpdateMoveDirection, :486-488: here it is taken from the turned
+    /// input, so it is not turned again), else the click move (GetMoveDirection again, turned).</summary>
+    public static Vector2 AimInput(Vector2 keys, bool diagonalHeld, Vector2 heldDiagonal, Vector2 click, bool confused)
+    {
+        if (keys != Vector2.Zero) return Apply(keys, confused);
+        if (diagonalHeld && heldDiagonal != Vector2.Zero) return heldDiagonal;
+        return Apply(click, confused);
+    }
+
     /// <summary>CMouseController::SetClickPoint (@0x140ad4000, mousecontroller.cpp:985-991): m_vDir, the player's position plus
     /// the ground offset from the click point to the player (the click point mirrored through the player, on the ground
     /// plane). Plane coordinates: (x, y) of the client, (x, z) of Godot.</summary>
