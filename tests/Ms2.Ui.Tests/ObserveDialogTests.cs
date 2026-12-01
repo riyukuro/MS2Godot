@@ -31,6 +31,7 @@ public class PartyObservingTests
             OpenDialog = () => log.Add("open"),
             CloseDialog = () => log.Add("close"),
             SetCameraTarget = (t, snap) => log.Add($"camera {t?.Name ?? "own"} {(snap ? 1 : 0)}"),
+            ClearCameraTarget = () => log.Add("camera none"),
             DamageEffectShown = shown => log.Add(shown ? "damage shown" : "damage hidden"),
         };
         book.MemberUpdated += (m, f) => log.Add($"role {m.User.Name} {m.ObserveRole}");
@@ -86,6 +87,34 @@ public class PartyObservingTests
         Assert.That(o.Observed, Is.Null);
         Assert.That(o.Dialog.Name, Is.EqualTo(""));
         Assert.That(book.ObservedName, Is.EqualTo(""));
+    }
+
+    [Test]
+    public void AHiddenWatchedPcTakesTheCameraTargetAwayUntilItIsShown()
+    {
+        // mypc.cpp:2982-2988: hidden with a target -> SetTarget(0, 0); shown without one -> SetTarget(watched, 0); each once
+        var (o, log) = Make(Book());
+        o.Tick(true);
+        Assert.That(log, Is.Empty, "nothing is watched");
+        o.Start(new ObservedPc(77, "Archer"));
+        log.Clear();
+        o.Tick(false);
+        Assert.That(log, Is.Empty, "shown, with the target");
+        o.Tick(true);
+        o.Tick(true);
+        Assert.That(log, Is.EqualTo(new[] { "camera none" }));
+        Assert.That(o.CameraHasTarget, Is.False);
+        o.Tick(false);
+        o.Tick(false);
+        Assert.That(log, Is.EqualTo(new[] { "camera none", "camera Archer 0" }));
+        o.Tick(true);
+        log.Clear();
+        o.Stop();
+        Assert.That(log[0], Is.EqualTo("camera own 1"), "the stop puts the own pc back");
+        Assert.That(o.CameraHasTarget, Is.True);
+        log.Clear();
+        o.Tick(true);
+        Assert.That(log, Is.Empty, "stopped");
     }
 }
 

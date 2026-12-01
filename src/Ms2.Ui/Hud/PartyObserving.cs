@@ -29,6 +29,14 @@ public sealed class PartyObserving
     /// (the camera snaps back).</summary>
     public Action<ObservedPc, bool> SetCameraTarget;
 
+    /// <summary>CameraMgr::SetTarget(0, 0): the camera without a target, which holds where it is (CTargetCameraMode::vfunc_8
+    /// stops at a null target).</summary>
+    public Action ClearCameraTarget;
+
+    /// <summary>CameraMgr::FUN_140a38d60 is not null: the camera has a target. Start and Stop give it one; the hidden check
+    /// (<see cref="Tick"/>) takes it away and gives it back.</summary>
+    public bool CameraHasTarget { get; private set; } = true;
+
     /// <summary>The damage effect (0x4e3c): false is FUN_141910660 (hidden, its listener off), true FUN_141910700 (shown again
     /// with the own hp).</summary>
     public Action<bool> DamageEffectShown;
@@ -42,6 +50,7 @@ public sealed class PartyObserving
     {
         if (target == null) return;
         SetCameraTarget?.Invoke(target, false);
+        CameraHasTarget = true;
         DamageEffectShown?.Invoke(false);
         OpenDialog?.Invoke();
         Dialog.SetPlayerName(target.Name);
@@ -55,9 +64,28 @@ public sealed class PartyObserving
     {
         Observed = null;
         SetCameraTarget?.Invoke(null, true);
+        CameraHasTarget = true;
         DamageEffectShown?.Invoke(true);
         Dialog.SetPlayerName("");
         CloseDialog?.Invoke();
         Party?.ClearObservedMemberName();
+    }
+
+    /// <summary>MyPC's per-frame check while it watches (mypc.cpp:2982-2988): a watched pc that is hidden (PCBase::FUN_141674bc0,
+    /// its buffs' hide, AdditionalCliList::IsHidden) takes the camera's target away, SetTarget(0, 0); once it is shown again the
+    /// camera gets it back, SetTarget(watched, 0), without a snap. Nothing while nothing is watched.</summary>
+    public void Tick(bool observedHidden)
+    {
+        if (Observed == null) return;
+        if (observedHidden && CameraHasTarget)
+        {
+            ClearCameraTarget?.Invoke();
+            CameraHasTarget = false;
+        }
+        else if (!observedHidden && !CameraHasTarget)
+        {
+            SetCameraTarget?.Invoke(Observed, false);
+            CameraHasTarget = true;
+        }
     }
 }

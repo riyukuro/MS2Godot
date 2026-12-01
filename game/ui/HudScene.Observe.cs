@@ -28,6 +28,25 @@ public partial class HudScene
         observing.Party = partyBook;
         observing.OpenDialog ??= OpenObserveDialog;
         observing.CloseDialog ??= CloseObserveDialog;
+        observing.SetCameraTarget ??= SetObserveCameraTarget;
+        observing.ClearCameraTarget ??= () => field?.ClearCameraTarget();
+    }
+
+    /// <summary>CameraMgr::SetTarget for the spectate: the watched pc's place, or the own player (null).</summary>
+    void SetObserveCameraTarget(ObservedPc target, bool snap)
+    {
+        if (field == null) return;
+        if (target == null) { field.SetCameraTarget(null, snap); return; }
+        int id = target.ObjectId;
+        field.SetCameraTarget(() => Ms2Godot.Net.LiveSession.Instance?.PcCameraPosition(id), snap);
+    }
+
+    /// <summary>MyPC's per-frame check (mypc.cpp:2982-2988): the watched pc's buff hide takes the camera target away and gives
+    /// it back (<see cref="PartyObserving.Tick"/>).</summary>
+    void TickObserving()
+    {
+        if (observing.Observed is not { } watched) return;
+        observing.Tick(Ms2Godot.Net.LiveSession.Instance?.PcBuffHidden(watched.ObjectId) ?? false);
     }
 
     /// <summary>OpenDialog(0x4e8a): opens only a closed dialog; the movie loads and OnLoadComplete fills it from the kept fields.</summary>

@@ -12,4 +12,10 @@ public partial class LiveSession
             if (pc.CharacterId == characterId) return new Ms2.Ui.Hud.ObservedPc(pc.ObjectId, pc.Name);
         return null;
     }
+
+    /// <summary>The watched pc's place for the camera (<see cref="RemoteLayer.RootPositionOf"/>); null when it is gone.</summary>
+    public Godot.Vector3? PcCameraPosition(int objectId) => remote?.RootPositionOf(objectId);
+
+    /// <summary>The watched pc's buff hide (<see cref="RemoteLayer.UserBuffHidden"/>).</summary>
+    public bool PcBuffHidden(int objectId) => remote?.UserBuffHidden(objectId) ?? false;
 }

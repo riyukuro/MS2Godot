@@ -42,6 +42,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// at the camera target's position (CameraMgr::FUN_140a38d60, bosstargetcamera.cpp:438: the own PC) with the camera's
     /// forward and up; Godot's default listener is the camera itself, about 1500 units back.</summary>
     AudioListener3D listener;
+    /// <summary>CameraMgr m_pTarget when it is not the own pc: the watched pc's place (MyPC::StartObserving's SetTarget), null
+    /// for the own player. <see cref="cameraTargetNone"/> is SetTarget(0, 0).</summary>
+    Func<Vector3?> cameraTargetOther;
+    bool cameraTargetNone;
     FieldBackdrop backdrop;      // the sky picture, moved each frame as the client's background movie (FieldBackdrop)
     /// <summary>The field in the tree (the one the option dialog's HDR switch reaches, as the client's SetHdr reaches the
     /// running post-processing service and light service).</summary>
@@ -386,7 +390,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // feature 0x60 is FeatureTable.Names[0x5f], "MusicConcert" (CFieldData::FUN_1403756f0)
         if (Audio != null && packs != null)
             Audio.InMusicConcert = EffectPart.IsMusicConcert(hdrFieldId(fieldName), Ms2.Ui.LobbyFeatures.IsEnabledByName(packs, Ms2.Ui.FeatureTable.Names[0x60 - 1]));
-        if (Audio != null) Audio.Viewer = () => player != null && IsInstanceValid(player) && player.IsInsideTree() ? player.GlobalPosition : null;
+        if (Audio != null) Audio.Viewer = () => CameraTarget;
         if (player != null && Audio?.Footsteps is { } steps)
         {
             // the ground's effect files of a step or a landing: the sound parts play in FootstepSounds, the nif parts here
@@ -1076,9 +1080,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             UpdateHomeCamera(dt);
             return;
         }
+        if (CameraTarget is not { } p) return;   // vfunc_8 stops without a target: the camera holds where it is
         var ms2yaw = Mathf.DegToRad(cam.HAngleDeg + 180f) + camYaw;
         CameraYaw = ms2yaw;
-        var p = player.GlobalPosition;
         zoom.Update(new System.Numerics.Vector3(p.X, p.Y, p.Z), ms2yaw, (float)dt, ZoomAxis(), this);
         zoomInput = 0;
         SetFogBias(zoom.Distance);
@@ -1355,6 +1359,37 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         zoom.SetView(distance ?? zoom.Setting.Distance, null);
     }
 
+    /// <summary>
+    /// CameraMgr::FUN_140a38d60, the camera's target, where the follow camera looks, the listener stands and effects measure
+    /// their view distance from: the own player, or the watched pc while the party spectate runs; null without one (the own
+    /// player out of the tree, the watched pc gone or hidden).
+    /// </summary>
+    public Vector3? CameraTarget =>
+        cameraTargetNone ? null
+        : cameraTargetOther != null ? cameraTargetOther()
+        : player != null && IsInstanceValid(player) && player.IsInsideTree() ? player.GlobalPosition : null;
+
+    /// <summary>
+    /// CameraMgr::SetTarget (@0x140aeaf40, camera.cpp:882-900) for the follow mode: the target kept, then CTargetCameraMode::vfunc_24
+    /// (@0x14183b630, targetcameramode.cpp:363-389). With snap (n != 0) the zoom goes to the farthest distance, the yaw back to the
+    /// field's and the eye is placed at once (<see cref="World.ILocalCameraFollow.Retarget"/>); without it nothing more, and the
+    /// next passes ease the eye over to the new target. <paramref name="other"/> null is the own player.
+    /// STILL-OPEN: SetTarget's FUN_1416781a0 on the old and new pc (the mode's flag on the pc) is not ported. The local
+    /// trigger cameras (<see cref="Ms2.Ui.ILocalCameraTarget"/>) still follow and turn the own player.
+    /// </summary>
+    public void SetCameraTarget(Func<Vector3?> other, bool snap)
+    {
+        cameraTargetOther = other;
+        cameraTargetNone = false;
+        if (snap) ((World.ILocalCameraFollow)this).Retarget(null);
+    }
+
+    /// <summary>The camera's target is not the own player (the spectate's watched pc, or none).</summary>
+    public bool CameraOffOwnPlayer => cameraTargetNone || cameraTargetOther != null;
+
+    /// <summary>CameraMgr::SetTarget(0, 0): no target; the follow camera holds where it is and the listener stays.</summary>
+    public void ClearCameraTarget() => cameraTargetNone = true;
+
     System.Numerics.Vector3? Ms2.Ui.ILocalCameraTarget.Position =>
         player != null && player.IsInsideTree() ? ToMs2(player.GlobalPosition) : null;
     bool Ms2.Ui.ILocalCameraTarget.IsPc => true;
@@ -1545,7 +1580,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             }
             // the listener at the camera target, turned as the camera (soundservice.cpp:975-999); without a target the client
             // leaves the listener where it was
-            if (player.IsInsideTree()) listener.GlobalTransform = new Transform3D(camera.GlobalBasis, player.GlobalPosition);
+            if (CameraTarget is { } heard) listener.GlobalTransform = new Transform3D(camera.GlobalBasis, heard);
         }
         // GFxMovieBackground::vfunc_8 (gfxmoviebackground.cpp:486-513): resize and setCameraDistance run without a local player too
         backdrop?.Update(camera, player);
