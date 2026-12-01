@@ -208,7 +208,7 @@ public class EpProgressTests
     {
         var r = Entered();
         var layers = new MovieLayers();
-        r.C.InFieldScene = () => layers.InEpGaugeScene;
+        r.C.InFieldScene = () => layers.InFieldSubScene;
         r.Ep(80, 120);
         r.Frame(5);
         Assert.That(r.Visible, Is.True, "the field's sub scene");

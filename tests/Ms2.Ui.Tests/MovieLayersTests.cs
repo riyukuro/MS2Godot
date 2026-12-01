@@ -127,13 +127,13 @@ public class MovieLayersTests
     public void AnOtherSubSceneLeavesTheFieldsSceneForTheEpGaugeOnly(int subScene)
     {
         var layers = new MovieLayers();
-        Assert.That((layers.InEpGaugeScene, layers.OtherSubScene), Is.EqualTo((true, 0)));
+        Assert.That((layers.InFieldSubScene, layers.OtherSubScene), Is.EqualTo((true, 0)));
         layers.EnterSubScene(subScene);
-        Assert.That((layers.InEpGaugeScene, layers.InFieldScene), Is.EqualTo((false, true)), "no layer or key effect here");
+        Assert.That((layers.InFieldSubScene, layers.InFieldScene), Is.EqualTo((false, true)), "no layer or key effect here");
         layers.LeaveSubScene(SubSceneId.Talk);      // another scene's leave does not end it
-        Assert.That(layers.InEpGaugeScene, Is.False);
+        Assert.That(layers.InFieldSubScene, Is.False);
         layers.LeaveSubScene(subScene);
-        Assert.That(layers.InEpGaugeScene, Is.True);
+        Assert.That(layers.InFieldSubScene, Is.True);
     }
 
     [Test]
@@ -141,11 +141,11 @@ public class MovieLayersTests
     {
         var layers = new MovieLayers();
         layers.EnterTalk();
-        Assert.That(layers.InEpGaugeScene, Is.False);
+        Assert.That(layers.InFieldSubScene, Is.False);
         layers.LeaveTalk();
         layers.EnterCutScene();
-        Assert.That(layers.InEpGaugeScene, Is.False);
+        Assert.That(layers.InFieldSubScene, Is.False);
         layers.LeaveCutScene();
-        Assert.That(layers.InEpGaugeScene, Is.True);
+        Assert.That(layers.InFieldSubScene, Is.True);
     }
 }

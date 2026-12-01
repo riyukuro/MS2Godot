@@ -146,7 +146,7 @@ public sealed class MovieLayers
     /// <summary>
     /// The current sub scene when it is one of the others that leave the field's (0x620001d): <see cref="SubSceneId"/>'s beauty
     /// shop, UI hide key, mini games and 0x6200086; 0 when none. Set by <see cref="EnterSubScene"/>, cleared by <see cref="LeaveSubScene"/>.
-    /// These scenes change no layer here (the talk and the cut scene do); only the EP gauge reads them.
+    /// These scenes change no layer here (the talk and the cut scene do); only <see cref="InFieldSubScene"/> reads them.
     /// </summary>
     public int OtherSubScene { get; private set; }
 
@@ -157,10 +157,11 @@ public sealed class MovieLayers
     public void LeaveSubScene(int id) { if (OtherSubScene == id) OtherSubScene = 0; }
 
     /// <summary>
-    /// GetSubSceneId() == 0x620001d, the test UIEpProgress::vfunc_57 (@0x1419319a0, uiepprogress.cpp:110-125) hides the gauge on:
-    /// the talk and the cut scene as <see cref="InFieldScene"/>, and no <see cref="OtherSubScene"/>.
+    /// GetSubSceneId() == 0x620001d: the talk and the cut scene as <see cref="InFieldScene"/>, and no <see cref="OtherSubScene"/>.
+    /// UIEpProgress::vfunc_57 (@0x1419319a0, uiepprogress.cpp:110-125) hides the gauge outside it; CQuestManager::UpdateQuests
+    /// (questmanager_2.cpp:674-689) holds the remote accept walk until it.
     /// </summary>
-    public bool InEpGaugeScene => InFieldScene && OtherSubScene == 0;
+    public bool InFieldSubScene => InFieldScene && OtherSubScene == 0;
 
     /// <summary>
     /// The field gives way to the cut scene (0x6200041): UISceneGamePlay::vfunc_49 (@0x141aca0d0, uiscenegame.cpp:1067-1080;

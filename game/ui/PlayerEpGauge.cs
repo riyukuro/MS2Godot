@@ -86,10 +86,12 @@ public sealed partial class PlayerEpGauge : CanvasLayer
         {
             Enabled = () => GameOptions.Current.BattleOption.DisplayEpGauge,
             // GFxSceneService's sub scene: only the field's (0x620001d) shows it. The NPC talk, the cinematic key mode (0x6200041) and
-            // the beauty shop (0x620001f) are tracked here. STILL-OPEN: the sources of the UI hide key's 0x6200020 (uiscenegame.cpp:264),
-            // the mini games' 0x6200022 (uibluemarblegamedialog.cpp:192, uicardreversegamedialog.cpp:152) and 0x6200086
-            // (scenestategame.cpp:2361) are not ported, so nothing calls MovieLayers.EnterSubScene for them yet.
-            InFieldScene = () => MovieLayerHost.Layers.InEpGaugeScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
+            // the beauty shop (0x620001f) are tracked here. STILL-OPEN, nothing calls MovieLayers.EnterSubScene for: the UI hide key's
+            // 0x6200020 (UISceneGame::vfunc_13, uiscenegame.cpp:262-268, left Ctrl+T toggling with 0x620001d; there is no UI hide here
+            // at all, it would come with the game play scene's layer hide in HudScene.DialogKeys); the mini games' 0x6200022
+            // (uibluemarblegamedialog.cpp:192, uicardreversegamedialog.cpp:152, dialogs not ported); 0x6200086 (OnRequestFieldEnter,
+            // scenestategame.cpp:2361-2362, with DAT_143ab287c 0xd; its leave is not found yet).
+            InFieldScene = () => MovieLayerHost.Layers.InFieldSubScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
         };
         if (HudScene.GateTickMs != null) c.TickMs = HudScene.GateTickMs;
         try
