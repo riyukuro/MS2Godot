@@ -44,6 +44,8 @@ public class MoveSkillCheckTests
         Assert.That(c.Update(0.1f, 0, () => 99, () => false), Is.EqualTo(MoveSkillCheck.Result.OwnUseRefused), "refused on any frame, not only the tick");
         Assert.That(c.Update(0.1f, 0, () => 99, () => true), Is.EqualTo(MoveSkillCheck.Result.Continue));
         Assert.That(c.Update(0.1f, 0, () => 99, null), Is.EqualTo(MoveSkillCheck.Result.Continue), "a body that is not MyPC");
+        // not the own pc (FUN_1417b8560 false, statemanager.cpp:785-786): neither the EP nor the use check runs
+        Assert.That(c.Update(1f, 50, null, () => false), Is.EqualTo(MoveSkillCheck.Result.Continue), "a body that is not MyPC: no EP check");
         // the EP check comes first: a low EP is reported as that even when the use check would refuse too
         Assert.That(c.Update(1f, 50, () => 1, () => false), Is.EqualTo(MoveSkillCheck.Result.LowEp));
     }

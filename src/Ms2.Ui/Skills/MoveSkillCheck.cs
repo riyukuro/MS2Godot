@@ -18,16 +18,18 @@ public struct MoveSkillCheck
     public enum Result { Continue, LowEp, OwnUseRefused }
 
     /// <summary>
-    /// One frame. <paramref name="ownEp"/> is read only on the second's tick. <paramref name="ownUse"/> is the own pc's skill use
-    /// check (<see cref="OwnUse"/>), null for a pc that is not the player's own.
+    /// One frame. <paramref name="ownEp"/> is the own pc's EP, read only on the second's tick; null for a body that is not the
+    /// player's own (or a ridee without the own rider): State::FUN_1417b8560 (state.cpp:835) is false and the whole check passes
+    /// (statemanager.cpp:785-786). <paramref name="ownUse"/> is the own pc's skill use check (<see cref="OwnUse"/>); null skips it.
     /// </summary>
     public Result Update(float dt, long levelEp, Func<long> ownEp, Func<bool> ownUse)
     {
+        if (ownEp == null) return Result.Continue;
         tick += dt;
         if (tick >= 1f)
         {
             tick = 0;
-            if ((ownEp?.Invoke() ?? 0) < levelEp) return Result.LowEp;
+            if (ownEp() < levelEp) return Result.LowEp;
         }
         if (ownUse != null && !ownUse()) return Result.OwnUseRefused;
         return Result.Continue;

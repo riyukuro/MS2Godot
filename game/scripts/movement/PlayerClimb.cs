@@ -1,4 +1,6 @@
+using System;
 using Godot;
+using Ms2.Ui.Skills;
 using Ms2Godot.Movement;
 using Act = Ms2Godot.Movement.ActionAnims.Act;
 
@@ -18,6 +20,12 @@ public partial class Player
         Left = 0x5d, Right = 0x5e, OverTop = 0x5f, TakeUp = 0x60, TakeDown = 0x61, DownLand = 0x62,
     }
     ClimbSub csub;
+    /// <summary>The climb skill PCBase::FUN_1416788d0 casts (0x1312d0b, pcbase.cpp:4107).</summary>
+    public const int ClimbSkillId = 20000011;
+    int climbSkill = ClimbSkillId;   // StateMoveSkill m_spData->m_nSkill
+    long climbEp;                    // m_spRec->m_nEp (FUN_1417df430); 0 for the climb skill's level 1 in the data
+    Func<bool> ownClimbUsableFn;     // OwnClimbUsable once, so a frame allocates no delegate
+    bool OwnClimbUsable() => OwnSkillUse(climbSkill);
     bool climbAltUp, climbAltSide, climbUpLanded;
     float climbInputT, climbHangT;
     Vector2 climbInput;
@@ -26,6 +34,7 @@ public partial class Player
     bool TryClimb()
     {
         if (!CheckClimb || !wallHit || Mount != null || !SnapToWall()) return false;
+        climbSkill = ClimbSkillId; climbEp = 0;
         Enter(MoveState.Climb);
         ClimbEnter(ClimbSub.TakeUp);
         return true;
@@ -56,9 +65,10 @@ public partial class Player
     /// whole gate passed (the caller's <c>StateSkillAllowed</c>); a refused cast leaves the pc where it was.
     /// </summary>
     /// <returns>false (nothing changed) when neither test passes here.</returns>
-    public bool StartClimbSkill()
+    public bool StartClimbSkill(int skill = ClimbSkillId, long ep = 0)
     {
         if (!ClimbWallAhead(true) && !ClimbDownEdge(true)) return false;
+        climbSkill = skill; climbEp = ep;
         Enter(MoveState.Climb);
         ClimbEnter(ClimbWallAhead(true) ? ClimbSub.TakeUp : ClimbSub.TakeDown);
         return true;
@@ -156,6 +166,7 @@ public partial class Player
         climbInputT = 0;
         climbHangT = 0;
         climbUpLanded = false;
+        moveCheck.Init();   // StateMoveSkill::vfunc_4's m_tick.Init (statemanager.cpp:676)
     }
 
     /// <summary>
@@ -224,7 +235,14 @@ public partial class Player
             return;
         }
 
-        // vfunc_3: UpdatePhaseFromInput, MoveByPhase, FUN_1417bda60
+        // vfunc_3 (state.cpp:1068-1072): StateMoveSkill::FUN_1417df6a0 first (MoveSkillCheck: the EP each second, the own pc's
+        // skill use check each frame); a refusal goes to the fallback, StateIdle (m_nFallbackState 1, :1008), with no notice
+        if (moveCheck.Update(dt, climbEp, CurrentEpOrHud, OwnSkillUse == null ? null : ownClimbUsableFn ??= OwnClimbUsable) != MoveSkillCheck.Result.Continue)
+        {
+            Enter(MoveState.Idle);
+            return;
+        }
+        // then UpdatePhaseFromInput, MoveByPhase, FUN_1417bda60
         UpdateClimbPhase(input);
         ClimbMoveByPhase(dt);
         if (State != MoveState.Climb) return;

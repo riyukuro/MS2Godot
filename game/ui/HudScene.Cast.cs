@@ -42,6 +42,7 @@ public partial class HudScene
     double ownKeyPos = -1;
     Func<int, bool> ownSkillUse;                   // the move states' own use check, one delegate
     SlotWorld ownHoldWorld;                        // the hold check's cast test world, taken once per state
+    int? ownHoldFieldId;                           // the field ownHoldWorld was taken in
     static readonly SerialIds serialIds = new();   // GenerateSerialId's function static
     static readonly Random crtRandom = new();
     static readonly Func<int> crtRand = () => crtRandom.Next(0x8000);
@@ -817,9 +818,15 @@ public partial class HudScene
             me.SkillKeyHeld = ownSkillKeyHeld ??= OwnSkillKeyHeld;   // StateSwimDash::vfunc_36's IsSkillKeyDown
             me.SkillRefused = castRefusal ??= ShowCastRefusal;      // its vfunc_3's FUN_141769440(7)
             me.OwnSkillUse = ownSkillUse ??= id => MoveSkillCheck.OwnUse(OwnHoldWorld(), (uint)id);   // FUN_1417df6a0's FUN_141765b80
+            ownHoldWorld = null;                                    // the state's own world, taken on its first check
             me.StartSwimDash((int)r.Skill.Id, r.Level.Ep);
         }
-        else if (kind == SkillCast.ClimbState) me.StartClimbSkill();   // the gate's snap, then StateClimb TakeUp / TakeDown
+        else if (kind == SkillCast.ClimbState)
+        {
+            me.OwnSkillUse = ownSkillUse ??= id => MoveSkillCheck.OwnUse(OwnHoldWorld(), (uint)id);   // StateClimb::vfunc_3's FUN_1417df6a0
+            ownHoldWorld = null;
+            me.StartClimbSkill((int)r.Skill.Id, r.Level.Ep);   // the gate's snap, then StateClimb TakeUp / TakeDown
+        }
         bool sent = !waterHeld && !stateRefused && (live?.SendCast(r, hudModel.IsFeatureEnabled(174)) ?? false);
         SkillCast.Casted(castWorld, r);
         SampleAbilityRate();   // FUN_141766cc0 (skillslot.cpp:2350): DAT_143aea120, before the cooldown starts (mypc.cpp:2627)
@@ -1340,7 +1347,9 @@ public partial class HudScene
 
     SlotWorld OwnHoldWorld()
     {
-        if (ownHoldWorld == null) return ownHoldWorld = QuickSlotWorld();
+        // taken again in another field: a move state (the swim dash, a climb) can outlive the cast that took it
+        int? fieldId = Net.LiveSession.Instance?.FieldId;
+        if (ownHoldWorld == null || ownHoldFieldId != fieldId) { ownHoldFieldId = fieldId; return ownHoldWorld = QuickSlotWorld(); }
         var p = hudModel.Player;
         ownHoldWorld.Level = p.Level; ownHoldWorld.Hp = p.HpCur; ownHoldWorld.Sp = p.SpCur; ownHoldWorld.Ep = p.EpCur;
         ownHoldWorld.MaxHp = p.HpMax; ownHoldWorld.MaxSp = p.SpMax; ownHoldWorld.MaxEp = p.EpMax;
