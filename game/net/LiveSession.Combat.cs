@@ -860,7 +860,24 @@ public partial class LiveSession
                 await PressActionKey(frames);
                 await until(() => io.IsCasting || live.InteractSends > sends, 60 * 3);
                 bool started = io.IsCasting || live.InteractSends > sends;
-                await until(() => !io.IsCasting, 60 * 15);
+                // the body's animation is sampled every 15 frames while the bar runs: it must not fall back to the idle one before the end
+                // (GitHub issue #76); a shot at the first sample, then every 60 frames
+                int bar = 0, idleInBar = 0;
+                var anims = new System.Collections.Generic.List<string>();
+                while (io.IsCasting && bar < 60 * 15)
+                {
+                    await frames(15);
+                    bar += 15;
+                    string cur = live.player.CurrentAnim;
+                    if (io.IsCasting)
+                    {
+                        if (!anims.Contains(cur)) anims.Add(cur);
+                        if (cur != null && cur.StartsWith("Idle", StringComparison.OrdinalIgnoreCase)) idleInBar++;
+                        if (bar == 15 || bar % 60 == 0) Shot($"interact_{id}_bar{bar}.png");
+                    }
+                }
+                GD.Print($"live: combat {step}: the bar ran {bar} frames, animations {string.Join(" ", anims)}, idle samples {idleInBar}");
+                Check($"{step}: no idle animation while the bar runs ({idleInBar} idle samples of {bar / 15})", idleInBar == 0);
                 await frames(120);
                 Check($"{step}: the action key used it ({live.InteractSends - sends} send(s))", started);
                 LogInteract(step, o);
