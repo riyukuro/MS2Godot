@@ -61,6 +61,8 @@ public partial class HudScene
             PcBang = () => (session.Me.User?.PcBangGrade ?? 0) > 0,
             HotTimeTotal = all => session.HotTimes.Total(0x31, all),
             SaIgnoreLevel = () => hudModel.Tables.QuestRewardSaIgnoreLevel,
+            QuestProgressEnabled = () => hudModel.IsFeatureEnabled(0x6e),
+            SubScene = () => MovieLayerHost.Layers.InTalk ? SubSceneId.Talk : SubSceneId.Field,
             ChapterBookEnabled = () => hudModel.IsFeatureEnabled(100),
             ChapterBooks = hudModel.Tables.ChapterBooks,
             OpenChapterBook = ShowChapterBook,

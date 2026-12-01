@@ -11,16 +11,15 @@ namespace Ms2.Ui;
 /// banner, the main player info's message feed, the chat lines and the notices through the members; the logic here
 /// has no scene in it. The quest sounds are <see cref="Hud.QuestSounds"/>'s, not played here.
 /// <list type="bullet">
-/// <item>mode 2 (accept): the accept reward items' toasts (ShowRewards 0); the story quest's chapter book (a prologue quest opens its page first, <see cref="Started"/>); the redirect notice is STILL-OPEN.</item>
+/// <item>mode 2 (accept): the accept reward items' toasts (ShowRewards 0); the story quest's chapter book (a prologue quest opens its page first, <see cref="Started"/>); then the redirect notice of an accept that continues at the same npc (<see cref="RedirectsOnAccept"/>, in the talk's sub scene).</item>
 /// <item>mode 3 (progress): each changed counted condition's line in the message feed.</item>
-/// <item>mode 4 (complete): the story quest's UIMassiveEvent banner of its notify effect, then the chapter book's epilogue page (<see cref="Rewarded"/>), then the exp, meso and choice item toasts (ShowRewards 1).</item>
+/// <item>mode 4 (complete): the story quest's UIMassiveEvent banner of its notify effect, then the chapter book's epilogue page and the redirect notice (<see cref="Rewarded"/>), then the exp, meso and choice item toasts (ShowRewards 1).</item>
 /// <item>mode 6 (give up): nothing is shown (OnQuest :1058).</item>
 /// <item>mode 7 (expired): the expired notice.</item>
 /// <item>mode 0 (error): the message box or notice of the error code.</item>
 /// </list>
 /// STILL-OPEN: the event rates of CGameRule::GetQuestAdditionalRewardRate (our game event reader drops the QuestAdditionalReward
 /// event, so <see cref="AdditionalRate"/> and <see cref="AdditionalItemRate"/> stay 0), the
-/// story quest's redirect notices, the
 /// stamp event's toast, the wedding mission's exp toast, and the talk window's mode 0 reset after an error.
 /// </summary>
 public sealed class QuestNotices
@@ -129,8 +128,32 @@ public sealed class QuestNotices
             int bookId = chapterBooks.FindIdByPrologue(id);
             if (bookId != 0) OpenChapterBook(bookId, false);
         }
+        // stringtable.cpp:189-196: then the redirect notice of an accept that continues at the same npc
+        if (Data(id) is { } s && IsStoryQuest(s.Type) && RedirectsOnAccept(id) && SubScene() == SubSceneId.Talk)
+            Notice(ClientFormat.Format(Common("s_quest_redirect_accept"), table.QuestName(id)), RedirectNoticeKind);
         ShowRewards(id, 0);
     }
+
+    /// <summary>The kind of ShowSystemNotice(text, 3, 0) the redirect notices pass (stringtable.cpp:194, :238).</summary>
+    public const int RedirectNoticeKind = 3;
+    /// <summary>CFeatureManager::IsFeatureEnabled(0x6e) ("QuestProgress"): the redirects of FUN_14074b840 / FUN_14074b950.</summary>
+    public Func<bool> QuestProgressEnabled = () => true;
+    /// <summary>GFxSceneService::GetSubSceneId; the redirect notices show only in the talk's sub scene (0x6200031).</summary>
+    public Func<int> SubScene = () => SubSceneId.Field;
+
+    /// <summary>
+    /// FUN_14074b840 (questdata.cpp:1704): the quest has data with no conditions and its start npc is its complete npc, with feature
+    /// 0x6e on: accepting it leads straight on at that npc.
+    /// </summary>
+    public bool RedirectsOnAccept(int id) =>
+        QuestProgressEnabled() && Data(id) is { } d && d.Conditions.Count == 0 && d.StartNpc == d.CompleteNpc;
+
+    /// <summary>
+    /// FUN_14074b950 (questdata.cpp:1721): with feature 0x6e on, the quest has exactly one following quest, which has data and
+    /// starts at this quest's complete npc: completing it leads straight on to that quest.
+    /// </summary>
+    public bool RedirectsOnComplete(int id) =>
+        QuestProgressEnabled() && Data(id) is { Following.Count: 1 } d && Data((int)d.Following[0]) is { } next && next.StartNpc == d.CompleteNpc;
 
     /// <summary>CFeatureManager::IsFeatureEnabled(100): the chapter book (stringtable.cpp:178, :222).</summary>
     public Func<bool> ChapterBookEnabled = () => true;
@@ -280,6 +303,9 @@ public sealed class QuestNotices
         // CStoryQuest::Complete (stringtable.cpp:222-232): after the banner, with feature 100 and a rewarded prologue, the toasts block
         // and the chapter book opens as the epilogue, before the base class's ShowRewards(1)
         if (IsStoryQuest(d.Type) && ChapterBookEnabled() && ChapterBookByEpilogue(id) is var bookId and not 0) OpenChapterBook(bookId, true);
+        // stringtable.cpp:233-240: then the redirect notice of a complete that leads on to the quest at the same npc
+        if (IsStoryQuest(d.Type) && RedirectsOnComplete(id) && SubScene() == SubSceneId.Talk)
+            Notice(ClientFormat.Format(Common("s_quest_redirect_complete"), table.QuestName(id)), RedirectNoticeKind);
         // CDailyMission::Complete (@0x140d72c70, unit_140d72a60_questmissionclasses.cpp:130-135): a daily pick mission (guide
         // type 3 or 4) adds the chat line s_daily_mission_reward_mission_point with its complete reward's missionPoint, kind 7
         if (d.Type == 3 && d.GuideType is 3 or 4)
