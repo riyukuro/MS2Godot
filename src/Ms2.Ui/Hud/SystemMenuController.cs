@@ -87,7 +87,8 @@ public sealed class SystemMenuController : UiController, IMessageBoxListener, IM
     /// <summary>
     /// GetLeaveButtonText @0x141b146a0 from the common strings by key (the numeric ids are commonstringtable.cpp's): a home
     /// is 0xaaf s_room_exit_ugc_indoor outside the design (0xabb), blueprint (0xabc) and preview (0xabd) states; 8 and 14
-    /// format 0xab1 s_room_exit_massive_event with the dungeon name (null when there is none to give).
+    /// format 0xab1 s_room_exit_massive_event with the dungeon name (GetDungeonName, "" without one), by
+    /// <paramref name="format"/> when given, else ClientFormat over <paramref name="common"/>.
     /// </summary>
     public static string LeaveButtonText(int mapType, Func<string, string> common, int houseState = 0, string dungeonName = null,
         Func<string, object[], string> format = null) => mapType switch
@@ -101,7 +102,8 @@ public sealed class SystemMenuController : UiController, IMessageBoxListener, IM
         }),
         5 => common("s_room_exit_dungeon"),
         7 => common("s_room_exit_bonus"),
-        8 or 14 => dungeonName == null || format == null ? null : format("s_room_exit_massive_event", new object[] { dungeonName }),
+        8 or 14 => format != null ? format("s_room_exit_massive_event", new object[] { dungeonName ?? "" })
+            : ClientFormat.Format(common("s_room_exit_massive_event") ?? "", dungeonName ?? ""),
         9 => common("s_room_exit_pvp_zone"),
         13 => common("s_room_exit_arcade"),
         _ => common("s_room_exit_name_" + mapType.ToString(System.Globalization.CultureInfo.InvariantCulture)),

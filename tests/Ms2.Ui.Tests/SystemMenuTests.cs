@@ -134,6 +134,23 @@ public class SystemMenuTests
         Assert.That(Text(5, true), Is.Not.EqualTo(Text(5)), "a room with a revival limit has its own text");
     }
 
+    /// <summary>GetLeaveButtonText @0x141b146a0 (uisystemmenudialog.cpp:493-494): map types 8 and 14 format 0xab1 with the dungeon
+    /// name, so their entry has a label (the system menu's caller gives only the name).</summary>
+    [Test]
+    [GameData]
+    public void TheMassiveEventLeaveLabelTakesTheDungeonName()
+    {
+        Load();   // fills tables
+        string Common(string k) => tables.Common(k);
+        foreach (int type in new[] { 8, 14 })
+        {
+            string label = SystemMenuController.LeaveButtonText(type, Common, dungeonName: "NAME");
+            Assert.That(label, Is.Not.Null.And.Not.Empty, $"map type {type}: the entry has a label");
+            Assert.That(label, Is.EqualTo(Ms2.Quest.ClientFormat.Format(Common("s_room_exit_massive_event"), "NAME")), $"map type {type}");
+        }
+        Assert.That(SystemMenuController.LeaveButtonText(8, Common), Is.Not.Null, "no name formats with \"\" as the client's empty string");
+    }
+
     /// <summary>OnLeaveFieldClick: no field data, or the warning field, shows no box and sends nothing.</summary>
     [Test]
     [GameData]

@@ -560,7 +560,7 @@ public partial class HudScene : Node, IUiStageHost
     CanvasLayer systemMenuLayer;        // dialogs over the HUD (UIDialog m_e0: layer 4); no offset, MovieDialog places itself
     Func<string, string> commonStrings;
     Dictionary<string, string> channelGroupNames;
-    int? menuMapType; string menuGroup = "";
+    int? menuMapType, menuFieldId; string menuGroup = "";
     UiModel menuModel;
 
     /// <summary>OnSelectCharacter (@0x141b14600): SendRequestQuit; the game flow goes back to character select.</summary>
@@ -596,6 +596,7 @@ public partial class HudScene : Node, IUiStageHost
         FieldData fd = null;
         try { fd = FieldData.FindByXBlock(assets.Packs, xblock); } catch (Exception ex) { GD.PushWarning("system menu field data: " + ex.Message); }
         menuMapType = fd?.MapType;
+        menuFieldId = fd?.Id;
         menuGroup = fd != null && channelGroupNames.TryGetValue(fd.ChannelGroupId.ToString(), out var g) ? g : "";
     }
 
@@ -681,7 +682,7 @@ public partial class HudScene : Node, IUiStageHost
         var c = new SystemMenuController
         {
             MapType = menuMapType,
-            LeaveText = menuMapType is int t ? SystemMenuController.LeaveButtonText(t, commonStrings) : null,
+            LeaveText = menuMapType is int t ? SystemMenuController.LeaveButtonText(t, commonStrings, dungeonName: MenuDungeonName()) : null,
             ChannelWord = commonStrings("s_word_ch") ?? "",
             ChannelGroupName = menuGroup,
             CurrentChannel = LiveChannel(),
@@ -693,7 +694,7 @@ public partial class HudScene : Node, IUiStageHost
         c.GameExit += () => ShowGameExitBox(commonStrings);
         var live = Ms2Godot.Net.LiveSession.Instance;
         c.FieldId = () => live?.FieldId;
-        c.DungeonName = () => live?.FieldId is int fid ? menuModel.Tables.MapName(fid) ?? "" : "";           // FUN_141811980(3, field id)
+        c.DungeonName = MenuDungeonName;
         c.RoomHasRevivalLimit = () => live != null && live.DungeonRoomId != 0 && dungeonRooms?.GetRoom(live.DungeonRoomId) is { DefaultRevivalLimitCount: > 0 };
         c.LeaveBoxSeconds = () => (slotConstants ??= Ms2.Ui.FeatureElements.Constants(assets.Packs)).Int("RoomExitWaitSecond", 10);
         c.Send = p => live?.SendRevival(p);
@@ -710,6 +711,10 @@ public partial class HudScene : Node, IUiStageHost
         systemMenu = c; systemMenuMovie = m;
         systemMenuLayer.AddChild(m);
     }
+
+    /// <summary>GetDungeonName (@0x140cd7d20): string table 3 (the map names) by the current field id (the live field's, else
+    /// the field data's); "" without one.</summary>
+    string MenuDungeonName() => (Ms2Godot.Net.LiveSession.Instance?.FieldId ?? menuFieldId) is int fid ? menuModel?.Tables.MapName(fid) ?? "" : "";
 
     /// <summary>
     /// Esc in the field, FUN_1418fcb70 (uichatballoon.cpp:523-555), in its order as far as this HUD has its parts
