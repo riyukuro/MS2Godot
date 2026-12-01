@@ -16,7 +16,8 @@ namespace Ms2Godot.Tests;
 /// - the sync records in the grab carry state 0x2b, the grabber (Flag1) and the node (Flag.Animation);
 /// - SkillDamage mode 7 of another grabber does not let it go, its own grabber's does (StateIdle) with the entry direction
 ///   back;
-/// - a grabber that dies drops the pc into StateFall.
+/// - a grabber that dies drops the pc into StateFall;
+/// - a grab in the own cast ends the cast (vfunc_59(0x2b) leaves StateSkill) and plays STUN.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerGrabCheck : Node3D
@@ -66,7 +67,7 @@ public partial class PlayerGrabCheck : Node3D
     public override void _Process(double delta)
     {
         if (++frames != 5) return;
-        try { HoldAndRelease(); GrabberDies(); }
+        try { HoldAndRelease(); GrabberDies(); GrabEndsTheCast(); }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
         GD.Print($"player grab: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
@@ -129,5 +130,21 @@ public partial class PlayerGrabCheck : Node3D
         Expect(pc.State == Player.MoveState.Fall, $"the grabber died: {pc.State}, want Fall");
         Steps(120);
         Expect(pc.State != Player.MoveState.Grab && pc.State != Player.MoveState.Fall, $"after the fall: {pc.State}");
+    }
+
+    static readonly CastMove StandCast = new(0, 0, 0, 0, 0, false, false, default);
+
+    void GrabEndsTheCast()
+    {
+        target.Dead = false;
+        Expect(pc.PlaySkillSequence("attack_01_a", 1f, StandCast, 0f), "attack_01_a did not play");
+        Steps(2);
+        Expect(pc.ClientStateId == 0x10, $"cast: client state {pc.ClientStateId:x}");
+        pc.GrabOn(Grabber, Node);
+        Steps(2);
+        Expect(pc.SkillSequence == null && pc.ClientStateId == 0x2b, $"grab in a cast: sequence '{pc.SkillSequence}', client state {pc.ClientStateId:x}");
+        string stun = pc.Anims?.Name(ActionAnims.Act.Stun, pc.WeaponPrefix);
+        Expect(stun != null && pc.CurrentAnim == stun, $"grab in a cast: animation '{pc.CurrentAnim}', want '{stun}'");
+        Expect(pc.GrabRelease(Grabber), "grab in a cast: the release");
     }
 }

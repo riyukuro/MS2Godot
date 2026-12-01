@@ -34,6 +34,8 @@ public partial class Player
     {
         if (DeadFlag) return;                               // PC::vfunc_124 (pc.cpp:1199): only Dead / Revival
         if (RideeRefuses(0x2b)) return;                     // riding: FUN_1416538d0 does not grab (IsRiding)
+        CancelSkillSequence();                              // the vfunc_59 leaves StateSkill (State::vfunc_5): the own cast ends
+        StopInteractAnim();
         grabTargetId = grabberId;
         grabNode = node ?? "";
         Enter(MoveState.Grab);
