@@ -158,7 +158,7 @@ public class EffectCasterKindSiteTests
         // the exp orb (CExpEffectInfo::Create / Finish, getexp.cpp:227-470)
         new("net/LiveSession.ExpOrb.cs", "layer.SpawnEffect = (path, node, kind) => SpawnKeptEffect(path, node, kind)", "kind",
             "the npc's GetObjectKind (5 an npc, 6 a boss; ExpOrbLayer passes WorldService::FUN_141bd19d0 of the dead npc): EFFECT_GET_EXP flying from the npc (CExpEffectInfo::Create @0x141272f20)"),
-        new("net/LiveSession.ExpOrb.cs", "ReleaseKeptEffect(SpawnKeptEffect(endPath, player.Visual,", "CasterMyPc",
+        new("net/LiveSession.ExpOrb.cs", "int end = SpawnKeptEffect(endPath, player.Visual,", "CasterMyPc",
             "1: EFFECT_GET_EXP_END inserted on the own PC at the orb's arrival, owner kind 1 (CExpEffectInfo::Finish @0x141273680)"),
         // the buddy badge
         new("scripts/world/NpcEmoticons.cs", "e => s.SpawnKeptEffect(e, root, Ms2.Audio.SoundMusicEffectState.CasterSystem)", "Ms2.Audio.SoundMusicEffectState.CasterSystem",
