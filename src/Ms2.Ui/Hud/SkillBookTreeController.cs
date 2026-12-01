@@ -714,8 +714,7 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
                 return false;
             case "onApplySkill":
                 if (WaitServer) return false;
-                ApplySkill();
-                return true;
+                return ApplySkill();
             case "onResetSkill":
                 if (WaitServer) return false;
                 PromptReset();
@@ -991,9 +990,9 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
 
     /// <summary>The apply branch of vfunc_28 (:2118): CanApply, CheckApply(true), then with feature 0xca and a sub job of rank above 1 the rank box (OnApplyConfirm answers
     /// it), otherwise RequestTree, RequestJob for every rank and the notice s_msg_skillbook_apply_skill.</summary>
-    void ApplySkill()
+    bool ApplySkill()
     {
-        if (!CanApply() || CheckApply(true)) return;
+        if (!CanApply() || CheckApply(true)) return false;   // the callback answers 0 (:2122-2125)
         if (Feature(0xca) && Jobs != null)
         {
             int rank = JobTable.GetJobRank(Jobs.SubJob);
@@ -1006,11 +1005,12 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
                 box.SetCheckbox1(Common("s_msg_skillbook_skill_level_1"), JobLevel == 2);
                 box.Append(rank);
                 ShowBox(box);
-                return;
+                return true;
             }
         }
         SaveTree(shownTabId, 0, 0);
         if (RequestJob(false, false, 0)) ChatLine?.Invoke(Common("s_msg_skillbook_apply_skill"), 0x14);
+        return true;
     }
 
     /// <summary>OnApplyConfirm @0x140eca690 (:992): button 0 reads the rank from the two checkboxes (both: 0, the first: 1, the

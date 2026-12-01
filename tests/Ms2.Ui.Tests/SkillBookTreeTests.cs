@@ -1375,7 +1375,8 @@ public class SkillBookTreeTests
             foreach (var name in new[] { "onApplySkill", "onResetSkill", "onAutoDistribute", "onUseTab" })
             {
                 int before = boxes.Count;
-                Assert.That(c.OnCallback(name, Array.Empty<object>()), Is.True, name);
+                // vfunc_28 answers 0 for a held apply (:2122-2125), 1 for the others (they ignore CheckApply's answer)
+                Assert.That(c.OnCallback(name, Array.Empty<object>()), Is.EqualTo(name != "onApplySkill"), name);
                 Assert.That(boxes.Count, Is.EqualTo(before + 1), name);
                 Assert.That(boxes.Last().Msg, Is.EqualTo("7|w:s_word_skill"), name);
                 Assert.That(boxes.Last().Callback, Is.Null, name);        // a plain notice box
