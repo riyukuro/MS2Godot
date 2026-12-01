@@ -129,11 +129,11 @@ public class SkillSequenceInputSweepTests
 
     static bool NearlyZero(float f) => MathF.Abs(f) < 1e-06f;
 
-    /// <summary>StateSkill::ClampedElapsedAfter16ms @0x1417f1a10: the time past <paramref name="start"/> less 16 ms, at most 50.</summary>
     /// <summary>A cast start's carried charge tick in its token (AnimActivated's offset, stateskill.cpp:771): "+&lt;ms&gt;ms", none
     /// for 0.</summary>
     static string Carry(uint chargeTick) => chargeTick == 0 ? "" : "+" + chargeTick + "ms";
 
+    /// <summary>StateSkill::ClampedElapsedAfter16ms @0x1417f1a10: the time past <paramref name="start"/> less 16 ms, at most 50.</summary>
     static uint Clamped(uint now, uint start)
     {
         uint e = now > start ? now - start : 0;

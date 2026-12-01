@@ -1033,7 +1033,14 @@ public partial class HudScene
         ownKeysStopped = false;
         pollKeyDown ??= CastKeyDown;
         heldKeys.Release(pollKeyDown, OwnSkillStateRuns());
-        if (ownCast == null) return;
+        ownIdleMs = (uint)Time.GetTicksMsec();
+        if (ownCast == null)
+        {
+            // a skill state the server's sync started (OwnSkillSync, no record here) left for another state: vfunc_5
+            // (stateskill.cpp:564-565) clears the charge tick it kept, so a later cast from that state starts at 0
+            if (ownLoop.ChargeTick != 0 && player?.SkillSequence == null) ownLoop.LeaveSkillState();
+            return;
+        }
         if (player == null || (object)player.SkillSequence != ownSequence) { EndOwnState(); return; }   // cancelled
         if (ownEnded) { TickOwnEnded(); return; }
         double pos = player.SkillSequencePosition;
@@ -1053,6 +1060,7 @@ public partial class HudScene
 
     System.Action ownKeysBeforeMove;
     bool ownKeysStopped;   // a physics step's key read stopped the state's read this frame (OwnKeys' false)
+    uint ownIdleMs;        // the tick of the HUD's last idle frame (TickOwnAttacks), the one the AnimationPlayer last moved in
 
     /// <summary>
     /// The own cast's text keys read from the body's physics step before its skill motion moves
@@ -1116,8 +1124,10 @@ public partial class HudScene
         ownKeyPos = pos;
         uint now = (uint)Time.GetTicksMsec();   // GetTickCountMs2
         // the charge ticks' GetTickCountMs2 (:951, :1003, :1024) is the frame the sequence passed the key; this reads the keys
-        // up to where the AnimationPlayer moved it last frame (HudScene and the player run before it), so that frame's tick
-        uint keyNow = now - (uint)(GetProcessDeltaTime() * 1000.0);
+        // up to where the AnimationPlayer moved it in the last idle frame (HudScene and the player run before it), so that
+        // frame's tick: a physics step (OwnKeysBeforeMove) runs before this frame's idle pass and its process delta is still
+        // the last frame's, so it takes the last idle frame's stamp; the HUD's own read is now less this frame's delta
+        uint keyNow = Engine.IsInPhysicsFrame() && ownIdleMs != 0 ? ownIdleMs : now - (uint)(GetProcessDeltaTime() * 1000.0);
         bool charging = ownCast.Level.Combo.ChargingSkill;
         while (true)
         {
