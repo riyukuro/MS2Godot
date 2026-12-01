@@ -143,4 +143,42 @@ public class OwnCastWorldInputTests
         Assert.That(Use(new UseCheckWorld { StateId = SkillUseCheck.StatePlayInstrument }), Is.EqualTo(SkillUseCheck.Result.Refused));
         Assert.That(Use(new UseCheckWorld { HoldBusy = true }), Is.EqualTo(SkillUseCheck.Result.Refused), "FUN_141527960");
     }
+
+    static List<XElement> Rows(XElement x, string n, string _) => x.Elements(n).ToList();
+
+    /// <summary>A GMS2 skill keeps its condition SP as beginCondition/stat@sp; the KMS file's condition@sp stays first.</summary>
+    [Test]
+    public void AGms2ConditionTakesItsSpFromTheStatRow()
+    {
+        var e = XElement.Parse("<skill id=\"5\"><basic/><level value=\"1\"><beginCondition><stat sp=\"20\"/></beginCondition></level></skill>");
+        Assert.That(SkillData.Load(e, Rows, gms2Row: true).Condition.Sp, Is.EqualTo(20));
+        var kms = XElement.Parse("<skill id=\"5\"><basic><condition sp=\"7\"/></basic><level value=\"1\"/></skill>");
+        Assert.That(SkillData.Load(kms, Rows).Condition.Sp, Is.EqualTo(7));
+    }
+
+    /// <summary>Whole list: every skill whose condition holds an SP refuses with 0xb one point short and passes at it.</summary>
+    [Test]
+    [GameData]
+    public void EveryConditionSpRefusesOnePointShort()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = GameTables.Shared(packs, "en");
+        int skills = 0, wrong = 0;
+        foreach (var s in tables.Skills.Skills.Values)
+        {
+            if (s.Condition.Sp <= 0 || s.ActionKind == 0x1e) continue;
+            skills++;
+            var field = new SlotField { Id = 1, CheckFly = true, ShadowContinent = 1 };
+            var w = new SlotWorld { Field = field, Hp = 100, Sp = s.Condition.Sp - 1 };
+            var buffs = Hold(s.Condition.RequireEffect.Select(id => (id, new AdditionalLevelData { Level = 1 })).ToArray());
+            w.TakeBuffs(() => buffs);
+            int a = SkillCastGate(w, s);
+            w.Sp = s.Condition.Sp;
+            int b = SkillCastGate(w, s);
+            if (a != 0xb || b == 0xb) { wrong++; TestContext.Progress.WriteLine($"skill {s.Id}: sp {s.Condition.Sp}: short {a}, at {b}"); }
+        }
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {skills} condition sp skills; wrong {wrong}");
+        Assert.That(wrong, Is.EqualTo(0));
+        if (DataSets.Name == "gms2") Assert.That(tables.Skills.Skills.GetSkillLevelData(10300221, 1).Skill.Condition.Sp, Is.EqualTo(20));
+    }
 }

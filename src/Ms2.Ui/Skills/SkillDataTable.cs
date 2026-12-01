@@ -646,8 +646,7 @@ public sealed class SkillData
     /// decompiled source): in all 9915 GMS2 skill files no file has basic/condition, every level has a beginCondition, and the
     /// weapon rows and child lists are the same at every level of a skill; the flags are too except in two skills (50101304 and
     /// 50101315, allowBattleRidingState 1 at one level only).
-    /// STILL-OPEN: the per-level beginCondition of those two skills (the port keeps one condition per skill, as SkillCondition is),
-    /// and the KMS condition@sp, which has no beginCondition attribute (beginCondition/stat@sp is not read as it).
+    /// STILL-OPEN: the per-level beginCondition of those two skills (the port keeps one condition per skill, as SkillCondition is).
     /// </summary>
     static XElement Gms2Condition(List<XElement> levels, bool gms2Row) =>
         gms2Row ? levels.Select(l => l.Element("beginCondition")).FirstOrDefault(b => b != null) : null;
@@ -735,6 +734,8 @@ public sealed class SkillData
             c.AllowBattleRidingState = Xml.Bool(cond, "allowBattleRidingState");
             c.OnlyBattleRidingState = Xml.Bool(cond, "onlyBattleRidingState");
             c.Sp = Xml.Int(cond, "sp");
+            // the GMS2 per-skill files keep it as <beginCondition><stat sp>; the KMS attribute stays first
+            if (c.Sp == 0 && cond.Element("stat") is { } condStat) c.Sp = Xml.Int(condStat, "sp");
             c.DefaultRechargingCooldownTime = Xml.Float(cond, "defaultRechargingCooldownTime");
             foreach (var r in cond.Elements("requireEffect")) c.RequireEffect.Add(Xml.UInt(r, "code"));
             foreach (var r in cond.Elements("requireMapCodes")) c.RequireMapCodes.Add(Xml.UInt(r, "code"));
