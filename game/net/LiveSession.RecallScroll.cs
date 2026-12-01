@@ -30,6 +30,10 @@ public partial class LiveSession
     /// is not known, as the client's callers do on a null field data.</summary>
     public bool FieldHasLimitContent(uint mask) => CurrentFieldData()?.HasLimitContent(mask) ?? false;
 
+    /// <summary>The current field's &lt;ui fallDamage&gt; (CFieldDataCli::m_nFallDamage): PCBase::SendFallDamage sends nothing where
+    /// it is 0 (pcbase.cpp:4357); true when the field data is not known, as the client's null check.</summary>
+    public bool FieldFallDamage => CurrentFieldData()?.FallDamage ?? true;
+
     /// <summary>WorldService::GetFieldData is set: the current field's data is known.</summary>
     public bool FieldDataKnown => CurrentFieldData() != null;
 

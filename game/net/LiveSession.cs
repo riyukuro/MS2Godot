@@ -2621,7 +2621,7 @@ public partial class LiveSession : Node
         player.GrabLookup = (id, node) => remote?.FindGrabTarget(id, node) ?? default;
         WireRunX(player);
         player.HoldLeft += () => { if (game != null) Send(new RideLeaveRequest()); };   // MyPC::SendRequestRideMode4
-        player.FallDamageHeight += h => { if (game != null) Send(new StateFallDamageRequest(h)); };   // PCBase::SendFallDamage (pcbase.cpp:4350)
+        player.FallDamageHeight += h => { if (game != null && FieldFallDamage) Send(new StateFallDamageRequest(h)); };   // PCBase::SendFallDamage (pcbase.cpp:4350-4358)
         player.StateChangeOut += (mode, arg, pos) =>
         {
             if (game == null) return;
