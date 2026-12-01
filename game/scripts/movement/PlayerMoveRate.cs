@@ -18,7 +18,7 @@ public partial class Player
     public OwnMoveSpeed MoveSpeed = new();
 
     /// <summary>vfunc_96 at StateWalk::vfunc_4 / the last gait (m_fSpeed1, statewalk.cpp:103, :367).</summary>
-    float walkSpeedRate = 1f;
+    float walkSpeedRate = 1f, walkScaleRate = 1f;
 
     /// <summary>vfunc_95 of a base speed: the rate of the body that moves, and on water the own GetAbilityRate(3).</summary>
     float RatedSpeed(float speed) => MoveSpeed.Speed(speed, Mount != null, OnWater,

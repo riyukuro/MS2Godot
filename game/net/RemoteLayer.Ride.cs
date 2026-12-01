@@ -221,7 +221,7 @@ public sealed partial class RemoteLayer
         bool ground = ridee.OnGround;
         rider.Body.Position = ridee.Body.Position;
         rider.TakeHitReport(ridee);
-        riderVisual.Transform = Transform3D.Identity;
+        riderVisual.Transform = new Transform3D(Basis.FromScale(riderVisual.Scale), Vector3.Zero);   // the body keeps its (buff) scale
         rider.RotationZ = ridee.RotationZ;
         rider.States.TargetYaw = ridee.RotationZ;
         rider.StopJump();
@@ -258,7 +258,7 @@ public sealed partial class RemoteLayer
         ridee.Tick(dt);
         rider.Body.Position = ridee.Body.Position;
         rider.RotationZ = ridee.RotationZ;
-        riderVisual.GlobalTransform = ridee.Mount.Seat();
+        riderVisual.GlobalTransform = ridee.Mount.Seat().ScaledLocal(riderVisual.Scale);   // translation and rotation only (rideeinterpolator.cpp:94-95)
         var st = ridee.States;
         rider.PlaySequence(StateRideAnim.For(st.Cur, st.Sub, ridee.Mount.Data.Rider), ridee.AnimSpeed);
     }

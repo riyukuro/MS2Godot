@@ -648,7 +648,11 @@ public partial class Player : CharacterBody3D
         if (old != s) MoveStateEntered?.Invoke(StateId(s));
         // StateWalk::vfunc_4 0x17 (statewalk.cpp:116-117), StateLand::vfunc_4 0x87 (stateland.cpp:78-79) with the RunX flag
         walkRunX = s == MoveState.Walk && RunX;
-        if (s == MoveState.Walk) walkSpeedRate = MoveSpeed.PcRate;   // StateWalk::vfunc_4's m_fSpeed1 (statewalk.cpp:103)
+        if (s == MoveState.Walk)
+        {
+            walkSpeedRate = MoveSpeed.PcRate;   // StateWalk::vfunc_4's m_fSpeed1 (statewalk.cpp:103)
+            walkScaleRate = Ms2.Net.Replay.RemotePcStates.ScaleRate(BuffScaleA8, 1f);   // m_fSpeed2 (:104)
+        }
         landRunX = s == MoveState.Land && RunX;
         // StateIdle::vfunc_4 (stateidle.cpp:187-189) and StateDead::vfunc_4 (statedead.cpp:150-153) reset the own PC's push
         if (s is MoveState.Idle or MoveState.Dead) Push.Reset();
@@ -1312,11 +1316,16 @@ public partial class Player : CharacterBody3D
             {
                 // StateWalk::vfunc_9 + PC::vfunc_115: walk or run sequence and its rate by vfunc_95, played again when vfunc_96
                 // changed since the enter or the last gait (bChanged, statewalk.cpp:356-370)
-                float rate = ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.RunSpeed, MoveConfig.WalkSpeed, out bool run) * Ms2.Net.Replay.RemotePcStates.ScaleRate(BuffScaleA8, 1f);
-                bool rateChanged = MoveSpeed.PcRate != walkSpeedRate;
+                float scaleRate = Ms2.Net.Replay.RemotePcStates.ScaleRate(BuffScaleA8, 1f);   // vfunc_97
+                float rate = ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.RunSpeed, MoveConfig.WalkSpeed, out bool run) * scaleRate;
+                // bChanged tests vfunc_96 and vfunc_97 (statewalk.cpp:356)
+                bool rateChanged = MoveSpeed.PcRate != walkSpeedRate || scaleRate != walkScaleRate;
                 // statewalk.cpp:344-353: in cube mode with the carried model, CRAFT_RUN / CRAFT_WALK
                 if (PlayAct(Craft.Carries ? (run ? Act.CraftRun : Act.CraftWalk) : run ? Act.Run : Act.Walk, speed: rate, restart: rateChanged))
+                {
                     walkSpeedRate = MoveSpeed.PcRate;
+                    walkScaleRate = scaleRate;
+                }
                 break;
             }
             case MoveState.Swim:

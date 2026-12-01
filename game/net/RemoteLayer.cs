@@ -389,6 +389,7 @@ public sealed partial class RemoteLayer : Node3D
         r.Weapons = EquipApplier.RigOf(r.Visual);
         RefreshWeapons(r);
         if (equip.FaceItem(r.Visual) != faceBefore) SetRemoteFace(r);   // a new face item: its group (PC::vfunc_69)
+        r.Buffs?.ApplyAlphaBlending();   // PC::vfunc_127 / vfunc_128's FUN_141656710 (pc.cpp:1410, :1425): the new models take the buff alpha
     }
 
     /// <summary>The PC's face emotion on its built model: PCBase::FUN_14166f380 with the group of PC::vfunc_69's face item

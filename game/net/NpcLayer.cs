@@ -425,7 +425,7 @@ public sealed class NpcLayer
     {
         i.Visual = mb.Build(model.Data, i.Kfm);
         EffectAttach.SetDummies(i.Visual, row.EffectDummies);
-        i.Visual.Scale = new Godot.Vector3(i.ScaleAc, i.ScaleAc, i.ScaleAc);
+        i.Visual.Scale = Godot.Vector3.One * (i.ScaleAc * i.BuffRatio);   // a body made anew (a model swap) keeps the buff scale it had
         i.Player = i.Visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
         // the idle queued after a one-shot (Play) starts at speed 1, not the block's: the client's speed is per sequence, and
         // PlayAnimationById passes m_f938 (pcbase.cpp:1533), 1.0 from the PCBase ctor (:787) and never set for a CNpc
@@ -1118,7 +1118,7 @@ public sealed class NpcLayer
     /// </summary>
     public void SetBuffScale(int id, float a8, float dt)
     {
-        if (!inst.TryGetValue(id, out var i) || i.Visual == null) return;
+        if (!inst.TryGetValue(id, out var i) || i.Visual == null || i.Placeholder) return;
         if (a8 != i.BuffA8) { i.BuffA8 = a8; i.AniSpeed = i.RowAniSpeed * ScaleRate(a8, i.ScaleAc); }
         if (i.BuffRatio == a8) return;
         i.BuffRatio = Ms2.Ui.Skills.BuffScale.Ease(i.BuffRatio, a8, dt);

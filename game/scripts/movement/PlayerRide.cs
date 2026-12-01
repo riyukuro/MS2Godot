@@ -481,7 +481,8 @@ public partial class Player
         ResetRunX();
         MountSyncEnd();
         ReleaseRideBox();
-        Visual.Transform = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yawDeg)), Vector3.Zero);
+        // the body keeps its scale (a buff's, PC::vfunc_52), which the seat never changed
+        Visual.Transform = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yawDeg)).Scaled(Visual.Scale), Vector3.Zero);
         baseSpeed = MoveConfig.RunSpeed;
         // PCBase::vfunc_121 clears the jump, the controller velocity and the fall timer before the state change
         // (pcbase.cpp:3408)
@@ -735,6 +736,8 @@ public partial class Player
     void SeatOnMount()
     {
         if (Mount == null) return;
-        Visual.GlobalTransform = Mount.Seat();
+        // RideeInterpolator::Update sets the rider's translation and rotation only (rideeinterpolator.cpp:94-95): its scale (a
+        // buff's, PC::vfunc_52) stays
+        Visual.GlobalTransform = Mount.Seat().ScaledLocal(Visual.Scale);
     }
 }

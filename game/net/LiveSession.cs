@@ -524,7 +524,9 @@ public partial class LiveSession : Node
         public bool HiddenFromLocal => false;
         public void SetShadow(bool on) => FieldShadows.SetShadowEnabled(P, on);
         public void SetHideReason3(bool on) => P?.SetHideReason(RemoteLayer.BuffHideReason, on);
-        public void SetAlpha(float alpha) => NodeFade.Set(P, alpha, true);
+        // GameObject::vfunc_42 / PC::vfunc_42 (gameobject.cpp:885, pc.cpp:4546): the PC's own node and its equipment; the ridee is
+        // its own object and keeps its alpha
+        public void SetAlpha(float alpha) => NodeFade.Set(P?.Visual, alpha, true);
         public void SetListHidden(bool hidden) { if (P is { } p) p.BuffHidden = hidden; }
         public bool IsBattleRiding => P?.Mount?.Data.Type == Ms2.Ui.RideOff.TypeBattle;   // PCBase::IsBattleRiding (pcbase.cpp:3182-3187)
         float ratio = 1f;
@@ -933,7 +935,9 @@ public partial class LiveSession : Node
     /// vfunc_128 (mypc.cpp:4892-4915) for a put-on or put-off, the worn item's model update for an ItemUpdate read again.</summary>
     void RedressOwn(EquipSlot? force = null)
     {
-        if (player != null && GodotObject.IsInstanceValid(player)) Look.PlayerLook.Redress(player, OwnLook(), force);
+        if (player == null || !GodotObject.IsInstanceValid(player)) return;
+        Look.PlayerLook.Redress(player, OwnLook(), force);
+        OwnBuffList?.ApplyAlphaBlending();   // PC::vfunc_127 / vfunc_128's FUN_141656710 (pc.cpp:1410, :1425): the new models take the buff alpha
     }
 
     bool? codiFeature;
