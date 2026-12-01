@@ -88,6 +88,7 @@ public sealed class GameTables
         var k = FeatureElements.Constants(packs);
         AdventureLevelLvUpExp = (long)k.Float("AdventureLevelLvUpExp", AdventureLevelLvUpExp);
         AdventureLevelStartLevel = (int)k.Float("AdventureLevelStartLevel", AdventureLevelStartLevel);
+        QuestRewardSaIgnoreLevel = k.Int("QuestRewardSAIgnoreLevel", QuestRewardSaIgnoreLevel);
         BeautyStyleExpandSlotPrice = (long)k.Float("BeautyStyleExpandSlotPrice", BeautyStyleExpandSlotPrice);
         BeautyStyleExpandSlotCount1time = (int)k.Float("BeautyStyleExpandSlotCount1time", BeautyStyleExpandSlotCount1time);
         BeautyStyleDefaultSlotCount = (int)k.Float("BeautyStyleDefaultSlotCount", BeautyStyleDefaultSlotCount);
@@ -482,6 +483,9 @@ public sealed class GameTables
         return petEvolution.TryGetValue((ushort)itemLevel, out var g) && (uint)grade < g.Length ? g[grade] : 0;
     }
     public int AdventureLevelStartLevel = 50;
+    /// <summary>Client::Constants QuestRewardSAIgnoreLevel (+0x59c0, default 10: constantsblocks.cpp:991): the quest level from which the
+    /// exp toast adds the hot time bonus (CQuest::ShowRewards).</summary>
+    public int QuestRewardSaIgnoreLevel = QuestNotices.DefaultSaIgnoreLevel;
     /// <summary>Client::Constants BeautyStyleExpandSlotPrice (+0x64b8, default 790: GetExtendPrice), BeautyStyleExpandSlotCount1time
     /// (+0x6518, default 3: the slots one extend adds), BeautyStyleDefaultSlotCount (+0x6570, default 1) and BeautyStyleMaxSlotCount
     /// (+0x65c8, default 12: the extra slots on top of the default); clientconstants.h:428-431, constantsblocks.cpp:1023-1026.</summary>

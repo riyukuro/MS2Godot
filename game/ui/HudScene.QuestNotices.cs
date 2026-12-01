@@ -53,6 +53,17 @@ public partial class HudScene
                 if (live) GD.Print($"live: quest message box {text}");
             },
             CommonById = id => hudModel.Tables.Common(id),
+            HasLocalPlayer = () => session.Me.User != null,
+            HasRewardNotify = () => true,
+            PlayerLevel = () => session.Me.User?.Level ?? hudModel.Player.Level,
+            JobGroup = () => session.Me.User?.JobCode ?? 0,
+            ItemFitsJob = (itemId, job) => hudModel.Tables.Items.Get(itemId) is { } item && item.IsJobRecommended(job),
+            PcBang = () => (session.Me.User?.PcBangGrade ?? 0) > 0,
+            HotTimeTotal = all => session.HotTimes.Total(0x31, all),
+            SaIgnoreLevel = () => hudModel.Tables.QuestRewardSaIgnoreLevel,
+            ShowExpToast = (exp, bonus) => EnsureRewardNotify().ShowExp(exp, bonus),
+            ShowMoneyToast = (money, bonus) => EnsureRewardNotify().ShowMoney(money, bonus),
+            ShowItemToast = (itemId, count) => EnsureRewardNotify().ShowItemReward(itemId, count),
         };
         return n;
     }

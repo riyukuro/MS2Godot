@@ -11,14 +11,15 @@ namespace Ms2.Ui;
 /// banner, the main player info's message feed, the chat lines and the notices through the members; the logic here
 /// has no scene in it. The quest sounds are <see cref="Hud.QuestSounds"/>'s, not played here.
 /// <list type="bullet">
-/// <item>mode 2 (accept): the story quest's chapter book and redirect notice are STILL-OPEN.</item>
+/// <item>mode 2 (accept): the accept reward items' toasts (ShowRewards 0); the story quest's chapter book and redirect notice are STILL-OPEN.</item>
 /// <item>mode 3 (progress): each changed counted condition's line in the message feed.</item>
-/// <item>mode 4 (complete): the story quest's UIMassiveEvent banner of its notify effect.</item>
+/// <item>mode 4 (complete): the exp, meso and choice item toasts (ShowRewards 1) and the story quest's UIMassiveEvent banner of its notify effect.</item>
 /// <item>mode 6 (give up): nothing is shown (OnQuest :1058).</item>
 /// <item>mode 7 (expired): the expired notice.</item>
 /// <item>mode 0 (error): the message box or notice of the error code.</item>
 /// </list>
-/// STILL-OPEN: ShowRewards (CQuest::ShowRewards @0x1416c7310, the exp, meso and item toasts and the event bonus line), the
+/// STILL-OPEN: the event rates of CGameRule::GetQuestAdditionalRewardRate (our game event reader drops the QuestAdditionalReward
+/// event, so <see cref="AdditionalRate"/> and <see cref="AdditionalItemRate"/> stay 0), the
 /// chapter book's prologue and epilogue pages, the story quest's redirect notices, the
 /// stamp event's toast, the wedding mission's exp toast, and the talk window's mode 0 reset after an error.
 /// </summary>
@@ -62,6 +63,38 @@ public sealed class QuestNotices
     /// <summary>The name of the alliance quest ticket item (item tag 0xd1, CStringTable::FUN_141811980(1, id)), null when unknown.</summary>
     public Func<string> TicketItemName = () => null;
 
+    /// <summary>WorldService::GetLocalPlayer() is not null.</summary>
+    public Func<bool> HasLocalPlayer = () => true;
+    /// <summary>FindRewardNotify(0x4e5d) is not null.</summary>
+    public Func<bool> HasRewardNotify = () => true;
+    /// <summary>The local player's level (Unk_QuestRewardCalc::m_level).</summary>
+    public Func<int> PlayerLevel = () => 0;
+    /// <summary>The local player's job group (PC::GetJobGroupId).</summary>
+    public Func<int> JobGroup = () => 0;
+    /// <summary>FUN_140748050's item test: the item has data and its limit recommends the job group.</summary>
+    public Func<int, int, bool> ItemFitsJob = (_, _) => true;
+    /// <summary>CGameRule::FUN_1404774a0(0x31, pcBang): the quest exp hot time ability's per mille sum; the argument is the PC bang flag.</summary>
+    public Func<bool, int> HotTimeTotal = _ => 0;
+    /// <summary>The local player has a PC bang grade above 0 (PC::FUN_141658f30).</summary>
+    public Func<bool> PcBang = () => false;
+    /// <summary>CGameRule::GetQuestAdditionalRewardRate(type, subtype, index): the event rate in 1/10000, 0 without an event.</summary>
+    public Func<int, int, int, uint> AdditionalRate = (_, _, _) => 0;
+    /// <summary>CGameRule::GetQuestAdditionalRewardItemRate(type, subtype, itemId).</summary>
+    public Func<int, int, int, uint> AdditionalItemRate = (_, _, _) => 0;
+    /// <summary>UIRewardNotify::FUN_141abf230(exp, bonus) (@0x141abf230).</summary>
+    public Action<long, long> ShowExpToast = (_, _) => { };
+    /// <summary>UIRewardNotify::FUN_141abf450(money, bonus) (@0x141abf450).</summary>
+    public Action<long, long> ShowMoneyToast = (_, _) => { };
+    /// <summary>UIRewardNotify::FUN_141abf6e0(itemId, count) (@0x141abf6e0); the client passes the count where the toast takes its grade.</summary>
+    public Action<int, int> ShowItemToast = (_, _) => { };
+
+    /// <summary>Client::Constants QuestRewardSAIgnoreLevel (+0x59c0, default 10: constantsblocks.cpp:991).</summary>
+    public Func<int> SaIgnoreLevel = () => DefaultSaIgnoreLevel;
+    public const int DefaultSaIgnoreLevel = 10;
+
+    /// <summary>The event bonus chat line's id, common string s_quest_additional_reward_event.</summary>
+    public const string AdditionalRewardKey = "s_quest_additional_reward_event";
+
     string Common(string key) => table.Common(key) ?? "";
 
     /// <summary>The quest's data, null for a quest the table does not have (CreateQuestByType makes no object for it).</summary>
@@ -83,6 +116,75 @@ public sealed class QuestNotices
 
     /// <summary>IsConditionTypeCounted (@0x14029f3b0): types 3, 4, 0x49 and 0xad keep no count.</summary>
     public static bool IsConditionTypeCounted(int type) => type is not (3 or 4 or 0x49 or 0xad);
+
+    // ---- mode 2 and 4: ShowRewards -------------------------------------------------------------------------------------
+
+    /// <summary>OnQuest mode 2 on a known quest: CQuest::DecodeStart (@0x1416c7960) calls ShowRewards(0) after the counts.</summary>
+    public void Started(int id) => ShowRewards(id, 0);
+
+    /// <summary>
+    /// CQuest::ShowRewards (@0x1416c7310, questmanager_1.cpp:318-386). Without the local player or the quest's data nothing is
+    /// shown. The event bonus flag is set by any of the 8 rates of the quest's (type, repeat) key; the reward notify (when loaded)
+    /// gets the exp toast (exp times the hot time and event bonus, the bonus part only for a quest from the ignore level up), the
+    /// meso toast, then the complete choice items that fit the job group (reward 1) or the accept items (reward 0), each toast
+    /// with the item's event rate checked. A complete adds the chat line s_quest_additional_reward_event when the event flag is set.
+    /// On accept the exp and meso readers are disabled (FUN_140761ba0 / cc0 with 0) and read 0.
+    /// </summary>
+    public void ShowRewards(int id, int reward)
+    {
+        if (!HasLocalPlayer() || Data(id) is not { } d) return;
+        int type = d.Type, subtype = d.Repeat;
+        bool eventBonus = false;
+        for (int i = 0; i < 8; i++)
+            if (AdditionalRate(type, subtype, i) != 0) { eventBonus = true; break; }
+        if (HasRewardNotify())
+        {
+            bool useBonus = d.Level >= SaIgnoreLevel();
+            var ctx = new QuestRewards.Context(PlayerLevel(), 0);
+            long exp = reward != 0 ? table.Rewards.Exp(d, ctx) : 0;
+            if (exp != 0)
+            {
+                float multiplier = 0;
+                uint bonus = AdditionalRate(type, subtype, 0);
+                if (bonus != 0) multiplier = (float)bonus / 10000.0f;
+                long extra = 0;
+                if (useBonus)
+                {
+                    float rate = 1.0f + (float)HotTimeTotal(PcBang()) / 1000.0f;
+                    extra = (long)((float)exp * rate - (float)exp);
+                }
+                exp = (long)((float)exp * (1.0f + multiplier));
+                ShowExpToast(exp, extra);
+            }
+            long money = reward != 0 ? table.Rewards.Meso(d, ctx) : 0;
+            if (money != 0)
+            {
+                float multiplier = 0;
+                uint bonus = AdditionalRate(type, subtype, 1);
+                if (bonus != 0) multiplier = (float)bonus / 10000.0f;
+                money = (long)((float)money * (1.0f + multiplier));
+                ShowMoneyToast(money, 0);
+            }
+            if (reward != 0)
+            {
+                foreach (var item in d.Complete.ChoiceRewards)
+                {
+                    if (item.ItemId == 0 || !ItemFitsJob(item.ItemId, JobGroup())) continue;
+                    ShowItemToast(item.ItemId, item.Count);
+                    if (AdditionalItemRate(type, subtype, item.ItemId) != 0) eventBonus = true;
+                }
+            }
+            else
+            {
+                foreach (var item in d.AcceptRewards)
+                {
+                    ShowItemToast(item.ItemId, item.Count);
+                    if (AdditionalItemRate(type, subtype, item.ItemId) != 0) eventBonus = true;
+                }
+            }
+        }
+        if (eventBonus && reward != 0 && Common(AdditionalRewardKey) is { Length: > 0 } line) Line(line, SystemLine);
+    }
 
     // ---- mode 3 ------------------------------------------------------------------------------------------------------
 
