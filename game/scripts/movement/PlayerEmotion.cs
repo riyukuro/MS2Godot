@@ -51,8 +51,6 @@ public partial class Player
     public void EnterEmotion(SkillData row)
     {
         if (DeadFlag || RideeRefuses(0xb) || row == null) return;   // riding: the ridee has no 0xb (pcbase.cpp:1107-1110)
-        // StateSkill::FUN_1417eaa50 (stateskill.cpp:1892-1902) refuses an emotion in the ladder, rope and climb states (8, 9, 0x1d)
-        if (InClimbState) return;
         CancelSkillSequence();
         StopInteractAnim();
         Enter(MoveState.Emotion);
