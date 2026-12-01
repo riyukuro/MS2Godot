@@ -350,6 +350,7 @@ public sealed partial class RemoteLayer
         if (!remoteMagics.Any)
         {
             if (remoteSceneEffects.Count != 0) remoteSceneEffects.Sync(RegionFx);   // the last ones went
+            if (remoteTargetKeepEffects.Count != 0) remoteTargetKeepEffects.Sync(RegionFx, this);
             if (remoteRayEffects.Count != 0) remoteRayEffects.Sync(RegionFx);
             return;
         }

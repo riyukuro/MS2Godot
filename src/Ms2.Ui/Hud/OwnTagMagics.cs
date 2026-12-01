@@ -88,11 +88,11 @@ public readonly record struct MagicRaySegment(int Key, int Slot, string File, Ve
 /// When the own skill state ends, <see cref="CancelCaster"/> drops the cast's delay-0 magics that have not fired.
 /// Piercing arrows (bounceType 3 and 4) keep flying through their hits, forget them each piercing interval and send its
 /// splash (<see cref="SkillSplashRequest"/>); bounceType 4 then flies back to the owner (state 5) and ends there.
-/// STILL-OPEN: for an arrow record, the magic control flight (FUN_141464490 is m_n538, the skill's magicControl enable; with it
-/// FUN_14145ec50 runs FUN_1414607e0, which follows the cast's CSkillMagicControlGuide): reachable in the client, left out on
-/// purpose, as the port makes no magic for a skill with magicControl enable, so the branch is 0 for every magic made here; the bounce-off's effect for an owner other than the local player; the links of a record other than an arrow one,
-/// and another owner's magics other than arrow ones (<see cref="AddRemote"/>: their fill and registration do nothing for it,
-/// so they are not made),
+/// STILL-OPEN: the magic control flight (FUN_141464490 is m_n538, the skill's magicControl enable; with it FUN_14145ec50 runs
+/// FUN_1414607e0, which follows the cast's CSkillMagicControlGuide, and FUN_141463fb0 ends the magic 1 s after the guide is
+/// gone): reachable in the client; the port makes no arrow magic for a skill with magicControl enable, but a record that is
+/// not an arrow one of a skill with enable 1 is made and flies to its target as with enable 0; the bounce-off's effect for
+/// an owner other than the local player; the links of a record other than an arrow one,
 /// CFunctionCubeService::SetTagArea and MyPC::FUN_14152e0c0 after a fill are not
 /// ported.
 /// </summary>
@@ -913,7 +913,9 @@ public sealed class OwnTagMagics
 
     /// <summary>vfunc_37 (GameObject's zero; PCBase::vfunc_37, pcbase.cpp:958: vfunc_51's offset plus half the body box's
     /// height): an npc's turned collision offset (<see cref="DamageHitEffects.NpcExtent"/>, at its body box's facing), else
-    /// (0, 0, half the height).</summary>
+    /// (0, 0, half the height).
+    /// STILL-OPEN: vfunc_43's height (NpcExtent's) and a riding PC's ridee box (vfunc_26 of the ridee) are not taken: a
+    /// rider's half height is its own body box's.</summary>
     internal static Vector3 Extent(in HitCandidate o)
     {
         float half = (o.Body.MaxZ - o.Body.MinZ) * 0.5f;
