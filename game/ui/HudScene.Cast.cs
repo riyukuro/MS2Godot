@@ -39,6 +39,7 @@ public partial class HudScene
     // a charging skill's "charging_attack" / "charging_combo" times (-1 without) and m_nChargingComboTick (stateskill.cpp:769)
     float ownChargingAttackKey = -1, ownChargingComboKey = -1;
     uint ownChargingComboTick;
+    uint ownComboTick, ownSelfComboTick;           // m_nComboTick, m_nSelfComboTick (stateskill.cpp:767-768)
     double ownKeyPos = -1;
     Func<int, bool> ownSkillUse;                   // the move states' own use check, one delegate
     SlotWorld ownHoldWorld;                        // the hold check's cast test world, taken once per state
@@ -678,10 +679,13 @@ public partial class HudScene
         if (Time.GetTicksMsec() - ownEndMs > 5000 || (!OwnEndStep() && ownCast == running)) { player.CancelSkillSequence(); EndOwnState(); }
     }
 
+    /// <summary>The own skill state's exit to another state (vfunc_5, stateskill.cpp:515-565): its magics and tag effects end
+    /// and the charge tick is cleared (<see cref="SkillLoop.LeaveSkillState"/>).</summary>
     void EndOwnState()
     {
         CancelOwnMagics();
         EndOwnTagEffects();
+        ownLoop.LeaveSkillState();
         ownCast = null;
         ownNext = null;
         ownEnded = false;
@@ -982,10 +986,24 @@ public partial class HudScene
         ownLoopEndKey = me.SkillSequenceKeyTime(ownSequence, "loopend");
         ownChargingAttackKey = me.SkillSequenceKeyTime(ownSequence, "charging_attack");
         ownChargingComboKey = me.SkillSequenceKeyTime(ownSequence, "charging_combo");
-        // :769: m_nStartTick (the enter's tick, :421) plus the key's time at the state's speed in ms (FUN_14028d260)
-        ownChargingComboTick = (uint)ownStateStartMs + (uint)(long)(ownChargingComboKey / SkillCast.MotionSpeedScale(r, OwnAttackSpeed()) * 1000.0f);
+        // :767-769: m_nStartTick (the enter's tick, :421) plus the key's time at the state's speed in ms (FUN_14028d260)
+        float speed = SkillCast.MotionSpeedScale(r, OwnAttackSpeed());
+        ownComboTick = SkillLoop.KeyTick((uint)ownStateStartMs, me.SkillSequenceKeyTime(ownSequence, "combo"), speed);
+        ownSelfComboTick = SkillLoop.KeyTick((uint)ownStateStartMs, me.SkillSequenceKeyTime(ownSequence, "selfcombo"), speed);
+        ownChargingComboTick = SkillLoop.KeyTick((uint)ownStateStartMs, ownChargingComboKey, speed);
         ownKeyPos = -1;
         ownHoldWorld = null;
+        SeekOwnStart(me);
+    }
+
+    /// <summary>AnimActivated (stateskill.cpp:771-772): the state's sequence starts at the charge tick the last skill state
+    /// left (<see cref="SkillLoop.StartOffset"/>; 0 after an exit to another state). The keys before it come in the first
+    /// read (the read mark stays at the start).</summary>
+    void SeekOwnStart(Player me)
+    {
+        if (ownLoop.ChargeTick == 0) return;
+        me.SeekSkillSequence(ownLoop.StartOffset, false);
+        ownKeyPos = Ms2.Net.Replay.SkillMotion.KeysFromStart;
     }
 
     /// <summary>The own PC's current attack speed for StateSkill::GetMotionSpeedScale (CalcPcAsiR of stat 0xd); 100, the
@@ -1107,6 +1125,9 @@ public partial class HudScene
         double prev = ownKeyPos;
         ownKeyPos = pos;
         uint now = (uint)Time.GetTicksMsec();   // GetTickCountMs2
+        // the charge ticks' GetTickCountMs2 (:951, :1003, :1024) is the frame the sequence passed the key; this reads the keys
+        // up to where the AnimationPlayer moved it last frame (HudScene and the player run before it), so that frame's tick
+        uint keyNow = now - (uint)(GetProcessDeltaTime() * 1000.0);
         bool charging = ownCast.Level.Combo.ChargingSkill;
         while (true)
         {
@@ -1127,7 +1148,7 @@ public partial class HudScene
                 }
                 // :946-956: with the key held, m_b112 and m_bLoop on, then FUN_1417ef4a0 for the queued next cast
                 if (ownChargingComboKey == t
-                    && ownLoop.OnChargingCombo(charging, CastKeyDown(ownCast.Key), now, ownChargingComboTick, ref ownWindow)
+                    && ownLoop.OnChargingCombo(charging, CastKeyDown(ownCast.Key), keyNow, ownChargingComboTick, ref ownWindow)
                     && ownNext != null)
                 {
                     var running = ownCast;
@@ -1154,10 +1175,15 @@ public partial class HudScene
             {
                 var running = ownCast;
                 bool canChain = !(running.Level.Combo.ChargingSkill && (ownWindow.Ended || ownLoop.Repeat != 0));
-                if (ownComboKeys.Advance(ref ownWindow, prev, t, canChain) && ownNext != null)
+                if (ownComboKeys.Advance(ref ownWindow, prev, t, canChain, out var chainKey))
                 {
-                    TryChainOwn(running);
-                    if (ownCast != running) return false;   // the chained cast's state took over
+                    // :1003, :1024: the charge tick from the key's tick, then FUN_1417ef4a0
+                    ownLoop.OnComboKey(keyNow, chainKey == SkillFollow.ComboKey.SelfCombo ? ownSelfComboTick : ownComboTick);
+                    if (ownNext != null)
+                    {
+                        TryChainOwn(running);
+                        if (ownCast != running) return false;   // the chained cast's state took over
+                    }
                 }
             }
             prev = t;
@@ -1603,9 +1629,7 @@ public partial class HudScene
             if (uid != 0 && uid != ownCast.CastId) return;
             GD.Print($"cast: skill {ownCast.Skill.Id} cancelled by the server");
             player.CancelSkillSequence();
-            CancelOwnMagics();
-            EndOwnTagEffects();
-            ownCast = null;
+            EndOwnState();
         };
         Action<Ms2.Net.Packets.SkillSync> sync = OwnSkillSync;
         Action<Ms2.Net.Packets.SkillUse> use = OwnSkillUse;
@@ -1644,6 +1668,9 @@ public partial class HudScene
             float rotZ = player.FacingRotZ, rad = Mathf.DegToRad(rotZ);
             played = player.PlaySkillSequence(motion.SequenceName, MathF.Max(s.Speed, 0.1f),
                 OwnCastMove(s.SkillId, s.Level, s.Motion, new System.Numerics.Vector3(MathF.Sin(rad), -MathF.Cos(rad), 0)), rotZ);
+            // AnimActivated's offset (stateskill.cpp:771): the charge tick of a skill state this one follows, none otherwise
+            if (!running) ownLoop.LeaveSkillState();
+            if (played) SeekOwnStart(player);
         }
         // the motion effect on the player as the cast's state keeps it (AnimActivated, stateskill.cpp:750-761), or inserted on
         // it for a motion without a sequence (PlayCastStartEffect :1829-1838)

@@ -23,14 +23,20 @@ public sealed class SkillLoop
     public bool InLoop;
     /// <summary>m_fLoopStart / m_fLoopEnd: the text keys' times; m_fSpeed: the motion speed of the last round.</summary>
     public float LoopStart, LoopEnd, Speed = 1f;
-    /// <summary>m_n138: the tick of the last loopstart; m_n134: the loop's length in ms; m_nChargeTick: how far into the loop
-    /// the next round starts (the time the loopend came late, at most 50 ms).</summary>
+    /// <summary>m_n138: the tick of the last loopstart; m_n134: the loop's length in ms.</summary>
     public uint LoopStartTick;
-    public uint LoopMs, ChargeTick;
+    public uint LoopMs;
+    /// <summary>m_nChargeTick: how late the last loopend (past the loop's length), "charging_combo", "combo" or "selfcombo" key
+    /// (past its tick) came, less the first 16 ms and at most 50 (<see cref="ClampedElapsedAfter16ms"/>): the next round starts that far into the loop (:935), and the next skill state's
+    /// sequence that far in (<see cref="StartOffset"/>). 0 from the ctor (stateskill.cpp:341) and from an exit to another
+    /// state (<see cref="LeaveSkillState"/>); the enter (<see cref="Reset"/>) keeps it.</summary>
+    public uint ChargeTick;
 
     public SkillLoop() => Reset();
 
-    /// <summary>StateSkill::vfunc_4 (stateskill.cpp:395-420): the enter's loop fields.</summary>
+    /// <summary>StateSkill::vfunc_4 (stateskill.cpp:390-425): the enter's loop fields. m_nChargeTick is not among them: a
+    /// skill state entered from a skill state (a chained cast, the next motion's record, a queued cast) keeps the old
+    /// state's (<see cref="StartOffset"/>).</summary>
     public void Reset()
     {
         Active = true;
@@ -44,8 +50,30 @@ public sealed class SkillLoop
         Speed = 1f;
         LoopStartTick = 0;
         LoopMs = 0;
-        ChargeTick = 0;
     }
+
+    /// <summary>StateSkill::vfunc_5 (stateskill.cpp:564-565): an exit to any state but the skill state (0x10) clears
+    /// m_nChargeTick; an exit to the skill state keeps it for the next state's sequence.</summary>
+    public void LeaveSkillState() => ChargeTick = 0;
+
+    /// <summary>
+    /// AnimActivated (stateskill.cpp:771-772): the state's sequence starts at m_nChargeTick: SetOffset(begin +
+    /// FUN_14028d280(m_nChargeTick) / frequency), so its time runs from <see cref="ChargeTick"/> ms of the kf on (the loop
+    /// round's offset, :934-937, the same way), in kf seconds. The text keys before it are still thrown in its first update
+    /// (NiControllerSequence::ThrowAllTextKeys from 0).
+    /// </summary>
+    public double StartOffset => ChargeTick * 0.001;
+
+    /// <summary>AnimActivated (stateskill.cpp:766-769): m_nComboTick, m_nSelfComboTick and m_nChargingComboTick, the state's
+    /// start tick (m_nStartTick, vfunc_4 :421) plus the key's time at the state's speed in ms (FUN_141b6fe90 at m_fSpeed,
+    /// FUN_14028d260: seconds times 1000, truncated).</summary>
+    public static uint KeyTick(uint startTick, float keyTime, float speed) =>
+        startTick + (uint)(long)(keyTime / speed * 1000.0f);
+
+    /// <summary>TextKeyEvent "combo" when CanChainCombo (stateskill.cpp:1001-1003) and "selfcombo" (:1022-1024): the charge
+    /// tick the time past the key's tick (<paramref name="keyTick"/>, <see cref="KeyTick"/>), before FUN_1417ef4a0 and
+    /// whether or not a next cast is queued.</summary>
+    public void OnComboKey(uint now, uint keyTick) => ChargeTick = (uint)ClampedElapsedAfter16ms(now, keyTick);
 
     /// <summary>StateSkill::FUN_1417f0940 (stateskill.cpp:2226-2238), the motion's sequence start: m_nRepeat the motion's
     /// loopCount; another player's charging skill gets 0x14 more (<paramref name="otherChargingSkill"/>).</summary>
@@ -164,9 +192,8 @@ public sealed class SkillLoop
     /// True when it was taken: the caller then runs FUN_1417ef4a0 (:955), the chain to the queued next cast
     /// (<see cref="SkillFollow.ChainsNow"/>). From then on m_b112 holds the chain open as the sequence's end does: the "combo"
     /// key no longer chains (CanChainCombo :1725), the queued next cast goes on the per-frame chain (FUN_1417ee120 :2889-2891)
-    /// unless it is the same skill (:3138-3141), and the swing cancel may leave (FUN_1417ed7f0 :1541).
-    /// STILL-OPEN: the charge tick is not carried into the chained cast's sequence offset (AnimActivated :771, kept across a
-    /// skill-to-skill change, vfunc_5 :564-565); the combo and selfcombo chains (:1003, :1024) do not carry it either.
+    /// unless it is the same skill (:3138-3141), and the swing cancel may leave (FUN_1417ed7f0 :1541). The chained cast's
+    /// sequence starts at the charge tick (<see cref="StartOffset"/>).
     /// </summary>
     public bool OnChargingCombo(bool chargingSkill, bool keyHeld, uint now, uint comboTick, ref SkillFollow.Window w)
     {

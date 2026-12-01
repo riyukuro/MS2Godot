@@ -239,6 +239,55 @@ public class SkillLoopTests
     }
 
     [Test]
+    public void TheChargeTickOutlivesTheEnterAndOnlyAnExitToAnotherStateClearsIt()
+    {
+        // a 1 s loop whose loopend came 100 ms late leaves the charge tick at 50 (:912-913, ClampedElapsedAfter16ms)
+        var l = new SkillLoop();
+        l.OnLoopStart(0.5f, 1000);
+        l.Charging = true;
+        Assert.That(l.OnLoopEnd(1.5f, 1.5f, 1f, 2100), Is.True);
+        Assert.That(l.ChargeTick, Is.EqualTo(50u));
+        // the next skill state's enter (vfunc_4 :390-425) does not touch m_nChargeTick: AnimActivated (:771) starts its
+        // sequence 50 ms in
+        l.Reset();
+        Assert.That(l.ChargeTick, Is.EqualTo(50u));
+        Assert.That(l.StartOffset, Is.EqualTo(0.05).Within(1e-9));
+        // an exit to another state (vfunc_5 :564-565, n != 0x10) clears it: a later cast starts at 0
+        l.LeaveSkillState();
+        l.Reset();
+        Assert.That((l.ChargeTick, l.StartOffset), Is.EqualTo((0u, 0.0)));
+    }
+
+    [Test]
+    public void TheComboAndSelfcomboKeysSetTheChargeTickFromTheirOwnKeysTick()
+    {
+        // AnimActivated (:767-768): each key's tick is the state's start tick plus its time at the state's speed in ms
+        Assert.That(SkillLoop.KeyTick(1000, 0.3f, 1.1f), Is.EqualTo(1272u));
+        Assert.That(SkillLoop.KeyTick(1000, 0.6f, 1f), Is.EqualTo(1600u));
+        var keys = new SkillFollow.ComboKeys();
+        keys.Add(0.3f, SkillFollow.ComboKey.Combo);
+        keys.Add(0.6f, SkillFollow.ComboKey.SelfCombo);
+        var w = default(SkillFollow.Window);
+        var l = new SkillLoop();
+        // "combo" when CanChainCombo (:1003): read 36 ms after its tick, 20 past the first 16
+        Assert.That(keys.Advance(ref w, 0, 0.3, true, out var k), Is.True);
+        Assert.That(k, Is.EqualTo(SkillFollow.ComboKey.Combo));
+        l.OnComboKey(1272 + 36, 1272);
+        Assert.That(l.ChargeTick, Is.EqualTo(20u));
+        // a refused "combo" calls nothing (CanChainCombo false): no chain, the caller leaves the tick
+        var w2 = default(SkillFollow.Window);
+        Assert.That(keys.Advance(ref w2, 0, 0.3, false, out _), Is.False);
+        // "selfcombo" (:1024): its own tick, at most 50
+        Assert.That(keys.Advance(ref w, 0.3, 0.6, true, out k), Is.True);
+        Assert.That(k, Is.EqualTo(SkillFollow.ComboKey.SelfCombo));
+        l.OnComboKey(1600 + 200, 1600);
+        Assert.That(l.ChargeTick, Is.EqualTo(50u));
+        // a key read before its tick (the state started late) leaves 0
+        l.OnComboKey(1590, 1600);
+        Assert.That(l.ChargeTick, Is.EqualTo(0u));
+    }
+
+    [Test]
     public void TheLoopAllocatesNothing()
     {
         var l = new SkillLoop();
@@ -256,6 +305,10 @@ public class SkillLoopTests
                 l.OnAttackPoint(true);
                 l.OnChargingAttack(true);
                 l.Release(true, false, false, 0.75f, out _);
+                l.OnComboKey((uint)i + 40, SkillLoop.KeyTick((uint)i, 0.01f, 1f));
+                _ = l.StartOffset;
+                l.Reset();
+                l.LeaveSkillState();
                 l.Loop = false;
                 SkillLoop.NextTextKey(0.9, 1.6, 0.5, -1, 1.2, -1, 1.0);
             }

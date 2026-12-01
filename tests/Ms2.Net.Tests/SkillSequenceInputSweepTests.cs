@@ -130,6 +130,10 @@ public class SkillSequenceInputSweepTests
     static bool NearlyZero(float f) => MathF.Abs(f) < 1e-06f;
 
     /// <summary>StateSkill::ClampedElapsedAfter16ms @0x1417f1a10: the time past <paramref name="start"/> less 16 ms, at most 50.</summary>
+    /// <summary>A cast start's carried charge tick in its token (AnimActivated's offset, stateskill.cpp:771): "+&lt;ms&gt;ms", none
+    /// for 0.</summary>
+    static string Carry(uint chargeTick) => chargeTick == 0 ? "" : "+" + chargeTick + "ms";
+
     static uint Clamped(uint now, uint start)
     {
         uint e = now > start ? now - start : 0;
@@ -230,7 +234,7 @@ public class SkillSequenceInputSweepTests
         int repeat, attack;
         bool charging, loop, b117, a5, b111, b4a, b114, b115, b49, b116, b112, b48;
         float chargeTime, loopStart, loopStartKey, loopEndKey;
-        uint loopStartTick, chargeTick, stateStart, endTick, waitFrom, chargingComboTick;
+        uint loopStartTick, chargeTick, stateStart, endTick, waitFrom, chargingComboTick, comboTick, selfComboTick;
         Cand next, pressQueued;
         int chainType;
         bool roundQueued, nextAnnounced, sentAny, sentCharging, sentLoop;
@@ -274,9 +278,11 @@ public class SkillSequenceInputSweepTests
             LoopsInMotion = 0;
             kf = string.IsNullOrEmpty(mo.SequenceName) ? null : c.Body.Get(mo.SequenceName);
             if (kf == null) { Stop(string.IsNullOrEmpty(mo.SequenceName) ? "noseq" : "missing:" + mo.SequenceName); return; }
-            Out.Add("play:" + mo.SequenceName.ToLowerInvariant());
+            Out.Add("play:" + mo.SequenceName.ToLowerInvariant() + Carry(chargeTick));
             St.Starts.Add((frame, m));
-            pos = 0;
+            // AnimActivated (:771-772): the sequence starts at m_nChargeTick, which vfunc_4 keeps from the state this one
+            // follows (only an exit to another state clears it, vfunc_5 :564-565); its keys are thrown from 0
+            pos = chargeTick * 0.001;
             keyPos = KeysFromStart;
             atEnd = false;
             speed = Math.Max(mo.SequenceSpeed, 0.1f);
@@ -286,6 +292,8 @@ public class SkillSequenceInputSweepTests
             stateStart = Clock;
             float cc = Key(kf, "charging_combo");
             chargingComboTick = stateStart + (uint)(long)(cc / speed * 1000f);
+            comboTick = stateStart + (uint)(long)(Key(kf, "combo") / speed * 1000f);           // :767
+            selfComboTick = stateStart + (uint)(long)(Key(kf, "selfcombo") / speed * 1000f);   // :768
             cool.StartCast(rec, kf, elapsed, Clock);
             cool.OnRechargeSkillUsed(c.Skill, Clock);
         }
@@ -451,7 +459,7 @@ public class SkillSequenceInputSweepTests
             bool cooling = !cool.CanUseRechargeSkill(n.Skill, Clock) && cool.Remain(n.Skill.Id, false, Clock) * 1000f > FrameMs;
             St.Followed = true;
             FollowPos = keyPos;
-            Stop((cooling ? "queue:" : "follow:") + n.Who + (n.Level.HasSequenceName ? "" : ":noseq") + "@" + at);
+            Stop((cooling ? "queue:" : "follow:") + n.Who + (n.Level.HasSequenceName ? Carry(chargeTick) : ":noseq") + "@" + at);
         }
 
         void Update(Keys k)
@@ -613,6 +621,7 @@ public class SkillSequenceInputSweepTests
             {
                 if (!(b111 && (b112 || repeat != 0)))   // CanChainCombo (:1725)
                 {
+                    chargeTick = Clamped(Clock, comboTick);   // :1003
                     b49 = true;
                     b117 = false;
                     TryChain("combo");
@@ -624,6 +633,7 @@ public class SkillSequenceInputSweepTests
             else if (string.Equals(key, "endSelfInputcombo", StringComparison.OrdinalIgnoreCase)) b115 = true;
             else if (key == "selfcombo")
             {
+                chargeTick = Clamped(Clock, selfComboTick);   // :1024
                 b116 = true;
                 b117 = false;
                 TryChain("selfcombo");
@@ -673,7 +683,7 @@ public class SkillSequenceInputSweepTests
         readonly List<int> bound = new();
         int ownChainType, ownAttack;
         bool ownEnded, atEnd, nextAnnounced, pressedThisFrame;
-        uint ownEndMs, ownStateStartMs, waitFrom, ownChargingComboTick;
+        uint ownEndMs, ownStateStartMs, waitFrom, ownChargingComboTick, ownComboTick, ownSelfComboTick;
         KfAnimation kf;
         double pos, ownKeyPos, ownPointTime;
         float speed, ownLoopStartKey, ownLoopEndKey, ownChargingAttackKey, ownChargingComboKey;
@@ -736,7 +746,9 @@ public class SkillSequenceInputSweepTests
                     return true;
                 }
                 FollowPos = ownKeyPos;
-                Stop((wait ? "queue:" : "follow:") + Who(r) + (r.Level.HasSequenceName ? "" : ":noseq") + "@" + at);
+                // the cast's start (StartOwnAttacks: the enter's ownLoop.Reset, then SeekOwnStart's offset); the run stops
+                ownLoop.Reset();
+                Stop((wait ? "queue:" : "follow:") + Who(r) + (r.Level.HasSequenceName ? Carry(ownLoop.ChargeTick) : ":noseq") + "@" + at);
                 return true;
             }
             if (gate == CoolGate.Queued) { ownQueued = r; r.QueuedCharge = true; }
@@ -746,7 +758,7 @@ public class SkillSequenceInputSweepTests
             kf = string.IsNullOrEmpty(mo.SequenceName) ? null : c.Body.Get(mo.SequenceName);
             if (kf == null) { Stop(string.IsNullOrEmpty(mo.SequenceName) ? "noseq" : "missing:" + mo.SequenceName); return true; }
             if (r.Motion > 0 && Clock - waitFrom > 100) Out.Add("wait");
-            Out.Add("play:" + mo.SequenceName.ToLowerInvariant());
+            Out.Add("play:" + mo.SequenceName.ToLowerInvariant() + Carry(ownLoop.ChargeTick));
             StartOwnAttacks(r);
             cool.StartCast(r, kf, elapsed, Clock);
             cool.OnRechargeSkillUsed(r.Skill, Clock);
@@ -780,9 +792,13 @@ public class SkillSequenceInputSweepTests
             ownLoopEndKey = Key(kf, "loopend");
             ownChargingAttackKey = Key(kf, "charging_attack");
             ownChargingComboKey = Key(kf, "charging_combo");
-            ownChargingComboTick = ownStateStartMs + (uint)(long)(ownChargingComboKey / speed * 1000.0f);
+            ownComboTick = SkillLoop.KeyTick(ownStateStartMs, Key(kf, "combo"), speed);
+            ownSelfComboTick = SkillLoop.KeyTick(ownStateStartMs, Key(kf, "selfcombo"), speed);
+            ownChargingComboTick = SkillLoop.KeyTick(ownStateStartMs, ownChargingComboKey, speed);
             ownKeyPos = KeysFromStart;
             ownPointTime = PointTime();
+            // HudScene.SeekOwnStart
+            if (ownLoop.ChargeTick != 0) { pos = ownLoop.StartOffset; ownKeyPos = KeysFromStart; }
         }
 
         double PointTime() => SkillAttackFire.AttackAt(ownCast, ownAttack) is { Point.Length: > 0 } a ? Key(kf, a.Point) : -1;
@@ -963,7 +979,7 @@ public class SkillSequenceInputSweepTests
         {
             double prev = ownKeyPos;
             ownKeyPos = upTo;
-            uint now = Clock;
+            uint now = Clock, keyNow = Clock - (uint)FrameMs;   // HudScene.OwnKeys: the charge ticks from last frame's tick
             bool charging = ownCast.Level.Combo.ChargingSkill;
             while (true)
             {
@@ -975,7 +991,7 @@ public class SkillSequenceInputSweepTests
                 {
                     if (ownLoopStartKey == t) ownLoop.OnLoopStart(ownLoopStartKey, now);
                     if (ownChargingComboKey == t
-                        && ownLoop.OnChargingCombo(charging, keys.CastDown, now, ownChargingComboTick, ref ownWindow) && ownNext != null)
+                        && ownLoop.OnChargingCombo(charging, keys.CastDown, keyNow, ownChargingComboTick, ref ownWindow) && ownNext != null)
                     {
                         TryChainOwn(ownCast, "charging_combo");
                         if (Done) return false;
@@ -999,10 +1015,14 @@ public class SkillSequenceInputSweepTests
                 {
                     var running = ownCast;
                     bool canChain = !(running.Level.Combo.ChargingSkill && (ownWindow.Ended || ownLoop.Repeat != 0));
-                    if (ownComboKeys.Advance(ref ownWindow, prev, t, canChain) && ownNext != null)
+                    if (ownComboKeys.Advance(ref ownWindow, prev, t, canChain, out var chainKey))
                     {
-                        TryChainOwn(running, ComboName(t));
-                        if (Done) return false;
+                        ownLoop.OnComboKey(keyNow, chainKey == SkillFollow.ComboKey.SelfCombo ? ownSelfComboTick : ownComboTick);
+                        if (ownNext != null)
+                        {
+                            TryChainOwn(running, ComboName(t));
+                            if (Done) return false;
+                        }
                     }
                 }
                 prev = t;

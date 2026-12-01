@@ -118,20 +118,27 @@ public static class SkillFollow
         /// the "combo" key. True when a key that calls FUN_1417ef4a0 passed (an accepted "combo", :1006, or "selfcombo",
         /// :1027). 0 B.
         /// </summary>
-        public bool Advance(ref Window w, double prev, double pos, bool canChainCombo)
+        public bool Advance(ref Window w, double prev, double pos, bool canChainCombo) =>
+            Advance(ref w, prev, pos, canChainCombo, out _);
+
+        /// <summary><see cref="Advance(ref Window, double, double, bool)"/>; <paramref name="chainKey"/> is the last key that
+        /// called FUN_1417ef4a0 (<see cref="ComboKey.Combo"/> or <see cref="ComboKey.SelfCombo"/>), the one whose tick set
+        /// m_nChargeTick last (:1003, :1024, <see cref="SkillLoop.OnComboKey"/>).</summary>
+        public bool Advance(ref Window w, double prev, double pos, bool canChainCombo, out ComboKey chainKey)
         {
             bool chain = false;
+            chainKey = ComboKey.Combo;
             for (int i = 0; i < times.Count; i++)
             {
                 if (!Crossed(times[i], prev, pos)) continue;
                 switch (kinds[i])
                 {
-                    case ComboKey.Combo: if (canChainCombo) { w.Combo = true; chain = true; } break;
+                    case ComboKey.Combo: if (canChainCombo) { w.Combo = true; chain = true; chainKey = ComboKey.Combo; } break;
                     case ComboKey.InputCombo: w.InputCombo = true; break;
                     case ComboKey.EndInputCombo: w.InputCombo = false; break;
                     case ComboKey.SelfInput: w.SelfInputCombo = true; break;
                     case ComboKey.EndSelfInput: w.EndSelfInput = true; break;
-                    case ComboKey.SelfCombo: w.SelfCombo = true; chain = true; break;
+                    case ComboKey.SelfCombo: w.SelfCombo = true; chain = true; chainKey = ComboKey.SelfCombo; break;
                     case ComboKey.StartAutoChange: w.AutoChangeOn = true; w.AutoChangeEnd = false; break;
                     case ComboKey.EndAutoChange: w.AutoChangeOn = false; w.AutoChangeEnd = true; break;
                 }
