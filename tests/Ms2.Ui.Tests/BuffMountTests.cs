@@ -115,6 +115,24 @@ public class BuffMountTests
     }
 
     [Test]
+    public void AModifyWhileSuspendedPlaysTheStartEffectButNoKeepAndTheIconStaysOff()
+    {
+        // DecodeModifyPacket's FUN_14096c4c0 (additionalcli_1.cpp:260-265) does not test m_bSuspended, and Update returns at
+        // once for a suspended effect (:276-277): the start effect plays, the keep stays off until the dismount
+        var (list, fx, body, strip) = Make();
+        list.Apply(Add(10, 1));
+        list.UpdateEffects();
+        body.Riding = true;
+        list.UpdateEffects();
+        fx.Calls.Clear(); strip.Calls.Clear();
+        list.Apply(new BuffPacket(BuffPacket.Modify, 5, 10, 5, BuffPacket.ModifyState, new BuffState(0, 2000, 1, 1, 1, 1), null));
+        list.UpdateEffects();
+        Assert.That(fx.Calls, Is.EqualTo(new[] { "insert start.xml" }), "no keep effect while suspended");
+        Assert.That(list.Find(10).Suspended, Is.True);
+        Assert.That(strip.Calls, Is.EqualTo(new[] { "update 10 active False" }), "the icon stays off (IsActive false)");
+    }
+
+    [Test]
     public void ASuspendedOverlapEffectComesBackWithItsCount()
     {
         var (list, fx, body, _) = Make();
