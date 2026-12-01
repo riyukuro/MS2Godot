@@ -167,7 +167,10 @@ public sealed class NpcCastLoop
         }
         // the current attack's point (pAttack, read before the key's other tests; m_strPoint): a charging skill's m_bLoop
         // on, then FireAttacksAtPoint (:2272-2292) fires the attacks from it on while each has the same non-empty point
-        // (:980-988; move0 / move2 are a PC's)
+        // (:980-988). STILL-OPEN: the first "move0" / "move2" key takes the move branch before this test (:958-977; m_bMove0
+        // and m_bMove2 are set at every owner's entry, :422-423, and again by FUN_1417f1a90 at a next round), which times
+        // the record's move (CalcSkillDuration); not ported, the server moves an npc. No skill's attack point is named
+        // "move0" or "move2", so the walk's attacks are the same.
         if (points != null && attack < points.Count && points[attack].Length > 0 && string.Equals(text, points[attack], StringComparison.Ordinal))
         {
             Loop.OnAttackPoint(chargingSkill);
