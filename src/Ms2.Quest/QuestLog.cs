@@ -462,7 +462,7 @@ public sealed class QuestLog
                     if (seenChapters.Contains(chapter)) continue;
                     if (table.IsTutorial(d.Chapter)) continue;
                     if (!IsInCurrentTab(d.Id)) continue;
-                    if (d.HasProperty(1)) continue;
+                    if (d.HideBeginableList) continue;
                     Insert(d);
                     seenQuests.Add(d.Id);
                     seenChapters.Add(chapter);
@@ -480,7 +480,7 @@ public sealed class QuestLog
                         if (seenQuests.Contains(next.Id)) continue;
                         if (seenChapters.Contains(chapter)) continue;
                         if (!IsInCurrentTab(next.Id)) continue;
-                        if (next.HasProperty(1)) continue;
+                        if (next.HideBeginableList) continue;
                         Insert(next);
                         seenChapters.Add(chapter);
                         seenQuests.Add(next.Id);

@@ -145,6 +145,17 @@ public sealed class QuestData
 
     /// <summary>HasProperty (questdata.cpp).</summary>
     public bool HasProperty(int bit) => (Properties & (1 << bit)) != 0;
+
+    /// <summary>property bit 0 "special" (ParseProperty, questdata.cpp:2801): no client code tests it (HasProperty, :1575, is called with
+    /// bits 1 and 3 only); kept as the data holds it.</summary>
+    public bool Special => HasProperty(0);
+    /// <summary>property bit 1 "hidebeginablelist": the quest dialog's list of quests that can be begun skips it (uiquestdialog.cpp:1675, :1701).</summary>
+    public bool HideBeginableList => HasProperty(1);
+    /// <summary>property bit 2 "availablecompletionticket": no client code tests it (see <see cref="Special"/>); kept as the data holds it.</summary>
+    public bool AvailableCompletionTicket => HasProperty(2);
+    /// <summary>property bit 3 "HideWorldMap": the world map's npc quest lines skip the quest, both its start and its complete rows
+    /// (uiworldmapdialog.cpp:1210, :1232). The npc quest icons of the world map are not ported, so nothing tests it here yet.</summary>
+    public bool HideWorldMap => HasProperty(3);
 }
 
 /// <summary>
