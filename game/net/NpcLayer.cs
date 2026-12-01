@@ -893,18 +893,19 @@ public sealed class NpcLayer
     }
 
     /// <summary>WorldService::FindNearestNpc for the talk key's poll (<see cref="World.NpcTalk.NearerTalkNpc"/>) over the live
-    /// npcs that are not dead, without an allocation.</summary>
+    /// npcs, without an allocation. A dead npc still in the field is a candidate (the search never looks at death,
+    /// worldservice_1.cpp:6438-6480; <see cref="Ms2.Quest.TalkGate"/>).</summary>
     public World.FieldNpcs.Placed NearestTalkable(int friendly, Vector3 me, Vector3 face, float range, bool frontOnly)
     {
         World.FieldNpcs.Placed best = null;
         float bestD = float.MaxValue;
         foreach (var i in inst.Values)
-            if (!i.Dead && i.Talk != null) World.NpcTalk.NearerTalkNpc(i.Talk, friendly, me, face, range, frontOnly, ref best, ref bestD);
+            if (i.Talk != null) World.NpcTalk.NearerTalkNpc(i.Talk, friendly, me, face, range, frontOnly, ref best, ref bestD);
         return best;
     }
 
-    /// <summary>The live npcs that are not dead, for the talk.</summary>
-    public IEnumerable<World.FieldNpcs.Placed> Talkable => inst.Values.Where(x => !x.Dead && x.Talk != null).Select(x => x.Talk);
+    /// <summary>The live npcs, for the talk (a dead one included, <see cref="NearestTalkable"/>).</summary>
+    public IEnumerable<World.FieldNpcs.Placed> Talkable => inst.Values.Where(x => x.Talk != null).Select(x => x.Talk);
 
     /// <summary>The npc's object kind for its effects (CNpc::vfunc_58): 6 for a boss, else 5; a pet's CPet::vfunc_58, 2 when
     /// its owner is the local player (<see cref="SelfObjectId"/>), else 4; 0 for no such npc.</summary>

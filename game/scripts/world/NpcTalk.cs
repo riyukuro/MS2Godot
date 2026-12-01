@@ -521,6 +521,8 @@ public sealed partial class NpcTalk : Node
     {
         // UITalkManager::FUN_141b1fcf0 (uitalkcinematic.cpp:1403-1410): not while talking, nor before the talk interval
         if (window != null || npc == null || !TalkIntervalElapsed) return false;
+        // :1411-1415: only the idle, walk, emotion, emotion idle and ride states of the own pc (TalkGate); the sandbox has no state
+        if (live != null && !Ms2.Quest.TalkGate.StateAllows(live.OwnCurStateIdNow)) return false;
         if (live != null) return RequestLiveTalk(npc);
         var n = Scripts(packs).Find(npc.Row.Id);
         // Maple2's HandleTalk: the quests (flag 4), the talk script (flag 2), and with more than one of them and a select, flag 8
