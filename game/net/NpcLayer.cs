@@ -421,6 +421,7 @@ public sealed class NpcLayer
     }
 
     static readonly NodePath ModelPath = "Model";
+    static readonly NodePath HpBarPath = "HpBar";   // CombatLayer.HpBar's fallback bar under the root
 
     /// <summary>The npc's body of a model under its root: the row's dummies and scale, its animation player.</summary>
     void BuildBody(Inst i, Model model, NpcRow row)
@@ -1129,7 +1130,7 @@ public sealed class NpcLayer
         // :146, uipartydialog.cpp:2051, uiquestnavigation.cpp:299), so the height they read scales with it; the physics capsule does not
         i.Height = i.HeightBase * i.BuffRatio;
         if (i.Talk != null) i.Talk.Height = i.Height;
-        if (i.HpMat != null && i.Root.GetNodeOrNull<Node3D>("HpBar") is { } bar) bar.Position = new Godot.Vector3(0, i.Height + 55, 0);   // the fallback bar (CombatLayer.HpBar)
+        if (i.HpMat != null && i.Root.GetNodeOrNull<Node3D>(HpBarPath) is { } bar) bar.Position = new Godot.Vector3(0, i.Height + 55, 0);   // the fallback bar (CombatLayer.HpBar)
     }
 
     /// <summary>The npc body's scale ratio over its model scale (GetScale / GetScaleAC); 1 without an npc.</summary>
