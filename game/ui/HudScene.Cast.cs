@@ -477,7 +477,11 @@ public partial class HudScene
             ownPollWorld = QuickSlotWorld();
             ownPollHeld = ownPollWorld.Weapon is { } h ? weaponActions.FindAction(h.Right, h.Left) : null;
         }
-        else ownPollWorld.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;
+        else
+        {
+            ownPollWorld.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;
+            SlotWorldLive(ownPollWorld, Net.LiveSession.Instance);
+        }
         return ownPollWorld;
     }
 
@@ -1558,6 +1562,7 @@ public partial class HudScene
         ownHoldWorld.Meso = p.Mesos;
         ownHoldWorld.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;   // GetSkillUseDisableMask at each check (pcbase.cpp:3461)
         SetSlotWorldRide(ownHoldWorld);
+        SlotWorldLive(ownHoldWorld, Net.LiveSession.Instance);
         return ownHoldWorld;
     }
 

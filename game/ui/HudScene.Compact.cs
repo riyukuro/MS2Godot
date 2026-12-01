@@ -52,6 +52,7 @@ public partial class HudScene
         compactWorld.Meso = p.Mesos;
         compactWorld.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;   // GetSkillUseDisableMask at each check (pcbase.cpp:3461)
         SetSlotWorldRide(compactWorld);
+        SlotWorldLive(compactWorld, live);
         return compactWorld;
     }
 

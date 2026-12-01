@@ -4691,10 +4691,8 @@ public partial class HudScene : Node, IUiStageHost
         // FUN_14176a8c0 (skillslot.cpp:3190-3262): requireEffect and the blocked effect groups read the own buffs; the held object's
         // skill, the instance type (DAT_143ab287c), the lapenshard skill grades, the own pet and the map type 9 field
         world.TakeBuffs(() => ownBuffs);
-        world.HeldItemSkill = HeldItemSkillOf(live);
-        world.GameMode = live?.CurrentEntry?.InstanceType ?? 0;
+        SlotWorldLive(world, live);
         world.IsMapType9 = id => slotField != null && slotField.Id == id && slotField.MapType == 9;
-        world.PetNearby = live?.OwnPetInField == true;
         world.EmotionLevel = id => live?.Emotions.LevelOf((int)id) is { } lv ? (ushort)lv : null;
         world.LapenshardLevel = id => live != null && OwnLapenshardGrades(live).TryGetValue((int)id, out var g) ? g : (ushort)0;
         // Unk_SsBuffs::FUN_140970bf0 and IsSkillUseDisabled (skillslot.cpp:1370-1380, :3311-3325): the own buffs' silence
@@ -4703,6 +4701,16 @@ public partial class HudScene : Node, IUiStageHost
         world.ItemSlotDisabled = slotItemSlotDisabled ??= slot => ownBuffs?.IsItemSlotDisabled(slot) == true;   // Unk_SsBuffs::IsItemSlotDisabled (skillslot.cpp:3285, :3293)
         SlotCooldowns(world);
         return world;
+    }
+
+    /// <summary>The gate inputs of FUN_14176a8c0 that change without a field change: the held object's skill (0x21), the instance
+    /// type (DAT_143ab287c, 0x20) and the own pet in the field (0x1d). A world kept across checks (the compact tab's, the own
+    /// skill state's poll and hold) takes them again at each check, as the client reads them there. 0 B.</summary>
+    void SlotWorldLive(Ms2.Ui.Skills.SlotWorld world, Ms2Godot.Net.LiveSession live)
+    {
+        world.HeldItemSkill = HeldItemSkillOf(live);
+        world.GameMode = live?.CurrentEntry?.InstanceType ?? 0;
+        world.PetNearby = live?.OwnPetInField == true;
     }
 
     Func<uint, bool> slotSkillUseDisabled;     // the slot worlds' own-buff checks, made once (they read ownBuffs at the call)
