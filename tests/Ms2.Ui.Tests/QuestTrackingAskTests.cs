@@ -86,4 +86,27 @@ public class QuestTrackingAskTests
         Assert.That(stopped, Is.EqualTo(new[] { Plain }));
         Assert.That(notices, call == "onEntityOverflow" ? Is.EqualTo(new[] { 0x5f1 }) : Is.Empty);
     }
+
+    [TestCase("onClose")]
+    [TestCase("onEntityOverflow")]
+    public void TheTrackersCloseAndOverflowOfAQuestNotHeldDoNothing(string call)
+    {
+        // uiquesteventlistener.cpp:455-460 and :486-492: both run only when vfunc_o10_3 finds the quest; the overflow's
+        // notice 0x5f1 sits inside that test too
+        var c = new QuestGuideController { Table = Table(), State = State(1) };
+        var stopped = new List<int>();
+        var notices = new List<int>();
+        c.StopTracking += stopped.Add;
+        c.Notice = notices.Add;
+        c.OnCallback(call, new object[] { NotHeld });
+        Assert.That(stopped, Is.Empty);
+        Assert.That(notices, Is.Empty);
+    }
+
+    [Test]
+    public void AStoredTrackingValueOtherThanOneIsComparedAsTheClientsInt()
+    {
+        // RequestTrackingState: `GetTrackingState() == state` compares the int m_trackingState with the 0 or 1 it would send
+        Assert.That(QuestTrackingAsk.Sends(Table(), State(2), Plain, true), Is.True);
+    }
 }

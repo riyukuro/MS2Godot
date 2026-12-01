@@ -616,12 +616,14 @@ public sealed class QuestGuideController : UiController
                 }
                 return false;
             case "onClose":
-                // uiquesteventlistener.cpp:455-460 (UIQuestGuideDialog::vfunc_28): the entity's close button stops tracking its quest
-                if (args.Length > 0) StopTracking?.Invoke((int)Rt.ToInt32(args[0]));
+                // uiquesteventlistener.cpp:455-460 (UIQuestGuideDialog::vfunc_28): the entity's close button stops tracking its
+                // quest, when the quest manager holds it (vfunc_o10_3)
+                if (args.Length > 0 && State?.Get((int)Rt.ToInt32(args[0])) != null) StopTracking?.Invoke((int)Rt.ToInt32(args[0]));
                 return false;
             case "onEntityOverflow":
-                // :486-492: an entity that does not fit stops tracking its quest, with the notice 0x5f1
-                if (args.Length > 0)
+                // :486-492: an entity that does not fit stops tracking its quest, with the notice 0x5f1; both only when the
+                // quest manager holds the quest (vfunc_o10_3)
+                if (args.Length > 0 && State?.Get((int)Rt.ToInt32(args[0])) != null)
                 {
                     StopTracking?.Invoke((int)Rt.ToInt32(args[0]));
                     Notice?.Invoke(0x5f1);

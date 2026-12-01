@@ -63,12 +63,13 @@ public static class QuestTrackingAsk
 {
     /// <summary>
     /// Whether the ask is sent: the character holds the quest (vfunc_o10_3), the quest is not a forced one (FUN_14074b790, always
-    /// tracked) and the tracking state it would send differs from GetTrackingState.
+    /// tracked) and the tracking state it would send differs from GetTrackingState (an int compare of m_trackingState with
+    /// the 0 or 1 it sends).
     /// </summary>
     public static bool Sends(QuestTable table, IQuestState state, int questId, bool tracked)
     {
         if (state.Get(questId) is not { } r) return false;
         if (table.ForceRegist(questId)) return false;
-        return (r.Tracking != 0) != tracked;
+        return r.Tracking != (tracked ? 1 : 0);
     }
 }
