@@ -129,6 +129,24 @@ public partial class FieldCubesCheck : Node3D
             Expect(MapDrawn(floor) == true, "floor cube's draws back");
             Expect(GroundOff(floor, false), "floor cube's npc ground shapes back");
         }));
+        // FUN_1410caf20 / FUN_1410c9db0 (a lifted weapon cube, ResponseCube 0x11 / 0x1b): away, the cube's draws fold and a cube
+        // that is not ground leaves collision; at its tick both come back
+        int awayKey = Key(-2, -2, 0);
+        bool awayCollides = false;
+        steps.Add(("away", () => { awayCollides = cells.AwayCollides(awayKey); cells.SendAway(awayKey, 100, 0); }, () =>
+        {
+            Expect(cubes == null || cubes.MapAway(awayKey), "away cube marked");
+            Expect(MapDrawn(awayKey) == false, "away cube's draws folded");
+            Expect(cubes?.MapColliding(awayKey) == awayCollides, $"away cube collides {cubes?.MapColliding(awayKey)}, ground {awayCollides}");
+            Expect(!cells.HasCubeAtKey(awayKey), "away cube missed by HasCubeAtKey");
+        }));
+        steps.Add(("back", () => cells.TickAway(100), () =>
+        {
+            Expect(MapDrawn(awayKey) == true, "back cube drawn");
+            Expect(cubes?.MapColliding(awayKey) == true, "back cube collides");
+            ExpectTop(-2, -2, 0, null, "back cube's top");
+            Expect(cells.HasCubeAtKey(awayKey), "back cube found by HasCubeAtKey");
+        }));
         steps.Add(("shrink", () => cells.SetHome(1, 10, 5, true), () =>
         {
             Expect(Down(-24, -24) == null, "outer tile out of collision");
