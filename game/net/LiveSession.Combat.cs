@@ -5135,8 +5135,8 @@ public partial class LiveSession
                 {
                     // Each update every open guide event's close conditions are met the way a player meets them: the own pc put
                     // into the position cube (no walk: the climb steps need the wall), the named window opened or shut, the tutorial
-                    // weapon double clicked in the bag; a timeout is waited out. Each event is logged and shot when it opens, with
-                    // the guide's summary on screen.
+                    // weapon put on through the bag's equip action (the right click's RequestEquipItem); a timeout is waited out. Each
+                    // event is logged and shot when it opens, with the guide's summary on screen.
                     var g = live.Guide;
                     if (g == null) { Check("the guide runs", false); break; }
                     var seen = new List<int>();

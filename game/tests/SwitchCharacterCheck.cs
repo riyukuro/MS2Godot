@@ -89,9 +89,10 @@ public partial class SwitchCharacterDriver : Node
             Key(Godot.Key.Escape);
             if (GetTree().CurrentScene is HudScene hud)   // Esc asks the skip box (0x88c); its first button runs the skip
             {
-                await Until(() => hud.ShownBoxScripted() != null, 180);
+                string skipAsk = Ms2.Ui.Hud.MessageBoxData.Common(0x88c);
+                await Until(() => hud.ShownBoxScripted()?.Msg == skipAsk, 180);
                 await Frames(45);   // the box fades in
-                if (hud.ShownBoxScripted() is { } ask) hud.BagBoxAnswerScripted(ask, 0, ask.Extra ?? "");
+                if (hud.ShownBoxScripted() is { } ask && ask.Msg == skipAsk) hud.BagBoxAnswerScripted(ask, 0, ask.Extra ?? "");   // another box is left to its own run
             }
             await Until(() => !live.Movie.IsPlaying, 600);
             await Frames(60);
