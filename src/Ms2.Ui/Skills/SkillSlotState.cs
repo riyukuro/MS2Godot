@@ -81,6 +81,9 @@ public sealed class SlotWorld
     /// <summary>PC::GetWeaponAction (pc.cpp:2573): the hand kinds of the action <see cref="WeaponActionTable.HeldAction"/> picks
     /// (PC::UpdateWeaponAction); null when the table has no row for the hands.</summary>
     public (int Right, int Left)? Weapon;
+    /// <summary>PC::GetNormalAttackSkillId's right-hand item skill (pc.cpp:2885-2890): the layer 5 item of slot 5 (the held item),
+    /// else the layer 0 one, its CItemData::FUN_14053dc90 (ItemData.ObjectWeaponSkillId); 0 without one.</summary>
+    public int RightHandSkill;
     /// <summary>MyPC::GetLapenshardSkillLevel.</summary>
     public Func<uint, ushort> LapenshardLevel = _ => 0;
     /// <summary>MyPC::FUN_14152f860 @0x14152f860 (mypc.cpp:4254): the item id is in the equipped lapenshard map (m_map16f8).</summary>

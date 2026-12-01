@@ -4615,12 +4615,15 @@ public partial class HudScene : Node, IUiStageHost
         Action<Ms2.Net.Packets.KeyBinding> onBind = live.SendKeyTableBind;
         Action<int> onPageChanged = live.SendKeyTableSetPage;
         Action onSkillSet = playerInfo.ApplySkillSet;                            // CSkillSystem::ApplySkillSet after Add / Remove
+        // PC::FUN_14165f1f0 (pc.cpp:3447, :3457): MyPC holding or letting go an item queues FUN_1419f37f0(1), the gray state
+        Action onHeld = () => playerInfo.QueueSlotRefresh(Ms2.Ui.Hud.MainPlayerInfoController.RefreshGray);
         live.SkillBookChanged += onBook;
         live.Items.Changed += onBag;
         live.KeyTableChanged += onKeys;
         hudModel.Keys.KeyBindingChanged += onBind;
         playerInfo.QuickSlotPageChanged += onPageChanged;
         live.OwnSkillSetApplied += onSkillSet;
+        live.HeldItem.Changed += onHeld;
         live.OwnSkillSets.SaveKeySetting = playerInfo.SaveKeySetting;           // CKeyTable::SaveKeySetting of an open set
         unwatchQuickSlotState = () =>
         {
@@ -4632,6 +4635,7 @@ public partial class HudScene : Node, IUiStageHost
             keysSentHandler = null;
             playerInfo.QuickSlotPageChanged -= onPageChanged;
             live.OwnSkillSetApplied -= onSkillSet;
+            live.HeldItem.Changed -= onHeld;
             live.OwnSkillSets.SaveKeySetting = null;
         };
     }
@@ -4692,8 +4696,8 @@ public partial class HudScene : Node, IUiStageHost
         var p = hudModel.Player;
         // PC::GetWeaponAction: the action PC::UpdateWeaponAction (pc.cpp:2838) picks for the own hands, offline the fixture
         // character's. Its hands are the layer 5 item, else FUN_141655ee0(slot, 1), the layer 0 item for a PC with no clone;
-        // the equips here are layer 0.
-        // STILL-OPEN: no layer 5 hands, and the equips are FieldAddUser's (no ItemPutOn / ItemPutOff yet), so a weapon
+        // the equips here are layer 0, the held item layer 5.
+        // STILL-OPEN: the equips are FieldAddUser's (no ItemPutOn / ItemPutOff yet), so a weapon
         // change does not reach the slots.
         weaponActions ??= assets.Table("table/weaponaction.xml") is { } wa ? Ms2.Ui.Skills.WeaponActionTable.Load(wa) : Ms2.Ui.Skills.WeaponActionTable.Empty;
         var me = live != null ? live.Me : OfflineMe();
@@ -4712,8 +4716,13 @@ public partial class HudScene : Node, IUiStageHost
         world.SummonRideSkill = slotConstants.Int("SummonRideSkillID", world.SummonRideSkill);
         world.GlideItemSkill = slotConstants.Int("GlideItemSkillID", world.GlideItemSkill);
         world.SummonPetSkill = slotConstants.Int("SummonPetSkillID", world.SummonPetSkill);
-        world.Weapon = weaponActions.HeldAction(Hand(5), Hand(4), hudModel.Tables.Items.Get, world.CanUse) is { } action
+        // PC::UpdateWeaponAction (pc.cpp:2838) and GetNormalAttackSkillId (:2885-2888) take the layer 5 item first: the held item
+        // (FUN_14165f1f0's CItem, equipped through vfunc_127), in both hands
+        var heldEquip = live?.HeldItem.Equip;
+        var right = heldEquip ?? Hand(5);
+        world.Weapon = weaponActions.HeldAction(right, heldEquip ?? Hand(4), hudModel.Tables.Items.Get, world.CanUse) is { } action
             ? (action.RightHand, action.LeftHand) : null;
+        world.RightHandSkill = right != null ? hudModel.Tables.Items.Get(right.Id)?.ObjectWeaponSkillId ?? 0 : 0;
         // WorldService::FUN_141bdb660 -> CubeMapInformationService::FUN_1410c3cd0: the home's rows of the kind, for the own account and party
         if (live != null) world.CubeState = kind => live.CubeMap.PermissionApplies(kind, live.OwnAccountId, hudModel.HasLocalPlayer, live.Party.IsMemberByAccountId);
         world.IsFeatureEnabled = hudModel.IsFeatureEnabled;

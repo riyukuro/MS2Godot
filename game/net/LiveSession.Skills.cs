@@ -47,6 +47,11 @@ public partial class LiveSession
         return true;
     }
 
+    /// <summary>StateSkill::vfunc_5 / vfunc_7 (stateskill.cpp:548-555, :585-589) for the own pc: leaving the skill state of
+    /// <paramref name="skillId"/> lets the held item go and sends RequestCube 0x12 when <paramref name="heldSkill"/>, the held
+    /// item's skill, is that skill (<see cref="Ms2.Ui.HeldItem.LeaveSkill"/>).</summary>
+    public bool LeaveSkillHeldItem(int skillId, int heldSkill) => HeldItem.LeaveSkill(skillId, heldSkill, Send);
+
     /// <summary>A target id for the packet log, with what it is here: the own pc, another pc or an npc.</summary>
     string TargetTag(int id) => id == selfObject ? $"{id}(own)" : remote?.HasUser(id) == true ? $"{id}(pc)" : remote?.HasNpc(id) == true ? $"{id}(npc)" : $"{id}";
 

@@ -7,8 +7,8 @@ namespace Ms2.Ui;
 /// The item the local pc holds (PC::m_spItem1040, GetHeldItem), set and let go by PC::FUN_14165f1f0 (@0x14165f1f0,
 /// pc.cpp:3434-3460). While one is held the action key does nothing (Unk_ActionKeyManager::ActivateCurrentAction,
 /// actionkeyobject.cpp:619-620).
-/// STILL-OPEN: StateSkill (stateskill.cpp:483) lets the item go without a send when the skill has m_bReleaseObjectWeapon;
-/// the port has no skill state yet.
+/// The held item's skill (CItemData::FUN_14053dc90, ItemData.ObjectWeaponSkillId) is cast by the skill state, which lets the
+/// item go: <see cref="CastSent"/>, <see cref="EnterSkill"/> and <see cref="LeaveSkill"/>.
 /// STILL-OPEN: StateGlide, StateEmotion and StateTriggerEmotion have no port, so nothing calls <see cref="EnterState"/>
 /// with them yet; they are listed for when they come.
 /// Each other pc has its own (the game's RemoteLayer: AddUser, ResponseCube for its id).
@@ -19,22 +19,76 @@ public sealed class HeldItem
     /// <summary>The held item's id, 0 when none is held.</summary>
     public int ItemId { get; private set; }
     public bool Held { get; private set; }
+    /// <summary>PC::m_n1050 (FUN_14165f130 sets it, FUN_14165f150 reads it, pc.cpp:1923-1926): set when an item is held, cleared
+    /// when it is let go or its skill was sent (<see cref="CastSent"/>). The held item's skill is cast only while it is set
+    /// (CKeyTable::GetSkillIdByKey keytable.cpp:1466-1471, MyPC::FUN_141525580 mypc.cpp:2476-2477, FUN_14176a8c0
+    /// skillslot.cpp:3331-3332).</summary>
+    public bool CastFlag { get; private set; }
+    /// <summary>The held item as an equip of the right hand (the CItem FUN_14165f1f0 makes, Variant 5, on layer 5 through
+    /// vfunc_127), null when none is held. PC::UpdateWeaponAction and GetNormalAttackSkillId take it first for both hands.</summary>
+    public EquipItem Equip { get; private set; }
+    /// <summary>Raised when an item is held or let go: for MyPC FUN_14165f1f0 queues the quick slot refresh (FUN_1419f37f0(1),
+    /// pc.cpp:3447 and :3457).</summary>
+    public event Action Changed;
+
+    /// <summary>The held item's skill (CItemData::FUN_14053dc90, <see cref="Items.ItemData.ObjectWeaponSkillId"/>), 0 without
+    /// one or when its data is missing.</summary>
+    public int Skill(Func<int, Items.ItemData> item) => Held && ItemId != 0 ? item(ItemId)?.ObjectWeaponSkillId ?? 0 : 0;
+
+    /// <summary>The held item's skill while m_n1050 is set (<see cref="CastFlag"/>), else 0: what CKeyTable::GetSkillIdByKey
+    /// (keytable.cpp:1466-1471) and FUN_14176a8c0 (skillslot.cpp:3329-3336) compare.</summary>
+    public int CastSkill(Func<int, Items.ItemData> item) => CastFlag ? Skill(item) : 0;
 
     /// <summary>FUN_14165f1f0(itemId, 1) (:3436-3447): the item is made from the item data (CItem::FUN_140523c40); when that
-    /// fails nothing changes, else it becomes the held item.</summary>
+    /// fails nothing changes, else it becomes the held item, m_n1050 is set and the quick slots are refreshed.</summary>
     public bool Hold(int itemId, bool itemExists)
     {
         if (!itemExists) return false;
         ItemId = itemId;
         Held = true;
+        Equip = new EquipItem { Id = itemId, Slot = EquipSlot.RH, Amount = 1 };
+        CastFlag = true;
+        Changed?.Invoke();
         return true;
     }
 
-    /// <summary>FUN_14165f1f0(0, 0) (:3448-3458): the held item, if any, is let go.</summary>
+    /// <summary>FUN_14165f1f0(0, 0) (:3448-3458): the held item, if any, is let go, m_n1050 cleared and the quick slots
+    /// refreshed; without one nothing changes.</summary>
     public void Release()
     {
+        if (!Held) return;
         ItemId = 0;
         Held = false;
+        Equip = null;
+        CastFlag = false;
+        Changed?.Invoke();
+    }
+
+    /// <summary>StateSkill::FUN_1417ebc00 after the Skill send (stateskill.cpp:2114-2119): a main type 4 skill that is the held
+    /// item's (<paramref name="heldSkill"/>) clears m_n1050, so the item's skill is not cast twice. Returns whether it was cleared.</summary>
+    public bool CastSent(int mainType, int skillId, int heldSkill)
+    {
+        if (!Held || mainType != 4 || heldSkill != skillId) return false;
+        CastFlag = false;
+        return true;
+    }
+
+    /// <summary>StateSkill::vfunc_4 (stateskill.cpp:481-483): the own pc entering the skill state lets the held item go when the
+    /// skill has m_bReleaseObjectWeapon (SkillData.ReleaseObjectWeapon), without a send (FUN_14165f1f0(0, 0)).</summary>
+    public bool EnterSkill(bool releaseObjectWeapon)
+    {
+        if (!Held || !releaseObjectWeapon) return false;
+        Release();
+        return true;
+    }
+
+    /// <summary>StateSkill::vfunc_5 (stateskill.cpp:548-555) and vfunc_7 (:585-589), the own pc leaving the skill state of
+    /// <paramref name="skillId"/>: when the held item's skill (<paramref name="heldSkill"/>) is that skill, PC::SendRequestCube
+    /// lets it go and sends RequestCube 0x12.</summary>
+    public bool LeaveSkill(int skillId, int heldSkill, Action<IOutPacket> send)
+    {
+        if (!Held || heldSkill != skillId) return false;
+        return SendRequestCube(send);
     }
 
     /// <summary>PC::vfunc_12 (pc.cpp:853-855): the AddUser i32 (PC::FUN_14165f090 = m_n1038, scenestategame.cpp:11218) is

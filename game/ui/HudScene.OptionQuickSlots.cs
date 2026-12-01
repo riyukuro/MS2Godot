@@ -25,7 +25,7 @@ public partial class HudScene
             if (hud.hudModel?.Keys is not { } keys) return 0;
             hud.castKeyWorld = hud.QuickSlotWorld();
             hud.castKeyHeld = hud.castKeyWorld.Weapon is { } h ? hud.weaponActions.FindAction(h.Right, h.Left) : null;
-            return keys.GetSkillIdByKey(key, hud.castKeyWorld.HasPc, hud.CastAttackSkill, null, hud.hudModel.ServerKeys);
+            return keys.GetSkillIdByKey(key, hud.castKeyWorld.HasPc, hud.CastAttackSkill, hud.CastHeldItemSkill, hud.hudModel.ServerKeys);
         }
 
         public long ItemUidByKey(int key)

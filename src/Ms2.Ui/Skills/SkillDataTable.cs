@@ -508,6 +508,9 @@ public sealed class SkillData
 {
     public uint Id, OriginIdRaw;
     public int MainType, AttackType, RangeType, Element;
+    /// <summary>&lt;kinds releaseObjectWeapon&gt; (m_bReleaseObjectWeapon, skilloverlapcompare.cpp:847; the ctor's true, :670):
+    /// the own pc's skill state lets the held item go on entering (StateSkill::vfunc_4, stateskill.cpp:481-483).</summary>
+    public bool ReleaseObjectWeapon = true;
     public string Icon = "";
     /// <summary>m_nTooltip: the skill whose text the tooltip shows instead (ASTooltip::FUN_1409e1c50).</summary>
     public uint Tooltip;
@@ -697,6 +700,7 @@ public sealed class SkillData
             s.Continue = Xml.Bool(kinds, "continue");
             s.UnrideOnUseRaw = Xml.Bool(kinds, "unrideOnUse");
             s.DisableWater = Xml.Bool(kinds, "disableWater");
+            s.ReleaseObjectWeapon = Xml.GetBool(kinds, "releaseObjectWeapon", true);
             s.ImmediateActive = Xml.Int(kinds, "immediateActive");
             s.GroupIds = Xml.UInt(kinds, "groupIDs");
             s.OffsetNameTag = Xml.Int(kinds, "offsetNameTag");

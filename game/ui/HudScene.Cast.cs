@@ -103,7 +103,7 @@ public partial class HudScene
         int id = QuickSlotEdit.KeyItemSkill(castKeyWorld, keys.GetQuickSlotItemUidByKey(dik, playerInfo != null ? castSlotItemUid : null), out bool refused);
         if (refused) return 1;
         castKeyHeld = castKeyWorld.Weapon is { } h ? weaponActions.FindAction(h.Right, h.Left) : null;
-        if (id == 0) id = keys.GetSkillIdByKey(dik, castKeyWorld.HasPc, CastAttackSkill, null, slots);
+        if (id == 0) id = keys.GetSkillIdByKey(dik, castKeyWorld.HasPc, CastAttackSkill, CastHeldItemSkill, slots);
         if (id == 0) return 0;
         // mypc.cpp:1682-1685: the compact pick comes first, and with one the key pick is not asked (the request's key is 0);
         // inside the skill state the pick runs with m_nCastAllowed 1 (stateskill.cpp:638-639), so a cooling tab skill is picked
@@ -116,13 +116,18 @@ public partial class HudScene
     /// while a lifted object is carried the keys cast nothing.</summary>
     static bool CubeModeHoldsPick() => Net.LiveSession.Instance is { } live && live.CubeCraft.HoldsSkillPick;
 
-    // STILL-OPEN: the right-hand item's own skill (an action whose normalAttack is 0) is not read; 0 here
     // keytable.cpp:1460 reads MyPC::GetCurStateId at the pick (StateSwim 0x1b / StateSwimDash 0x1c give the swim dash skill)
     Func<int> CastAttackSkill => castAttackSkill ??= () =>
     {
         castWorld.StateId = OwnCurStateId();
-        return (int)SkillCast.AttackKeySkill(castKeyWorld, castWorld, castKeyHeld, weaponActions, 0);
+        return (int)SkillCast.AttackKeySkill(castKeyWorld, castWorld, castKeyHeld, weaponActions, castKeyWorld.RightHandSkill);
     };
+
+    /// <summary>GetSkillIdByKey's 0x493e2 key (keytable.cpp:1466-1471): with m_n1050 set and an item held, the held item's skill
+    /// (FUN_14053dc90); else null, and the key reads its own slot.</summary>
+    Func<int?> CastHeldItemSkill => castHeldItemSkill ??= () =>
+        Net.LiveSession.Instance is { HeldItem: { Held: true, CastFlag: true } } live ? HeldObjectSkill(live) : null;
+    Func<int?> castHeldItemSkill;
 
     /// <summary>MyPC::GetCurStateId: the live session's (<see cref="Net.LiveSession.OwnCurStateIdNow"/>), offline the body's
     /// <see cref="Player.ClientStateId"/>; 0 without a player. 0 B.</summary>
@@ -288,7 +293,7 @@ public partial class HudScene
         castSlotItemUid ??= i => playerInfo?.SlotItemUid(i) ?? 0;
         castKeyItemUid ??= k => hudModel?.Keys?.GetQuickSlotItemUidByKey(k, playerInfo != null ? castSlotItemUid : null) ?? 0;
         castItemAtLevel ??= uid => Net.LiveSession.Instance?.ItemAtOwnLevel(uid);
-        var res = SkillCast.Request(w, castWorld, req, _ => SkillCast.NormalAttackSkillId(held, weaponActions, 0),
+        var res = SkillCast.Request(w, castWorld, req, _ => SkillCast.NormalAttackSkillId(held, weaponActions, w.RightHandSkill),
             key != 0 ? castKeyItemUid : null, castItemAtLevel);
         if (res.Record is not { } r)
         {
@@ -509,7 +514,7 @@ public partial class HudScene
         if (hudModel?.Keys is not { } keys || ownPollWorld == null) return null;
         castKeyWorld = ownPollWorld;
         castKeyHeld = ownPollHeld;
-        int id = keys.GetSkillIdByKey(dik, ownPollWorld.HasPc, CastAttackSkill, null, hudModel.ServerKeys);
+        int id = keys.GetSkillIdByKey(dik, ownPollWorld.HasPc, CastAttackSkill, CastHeldItemSkill, hudModel.ServerKeys);
         return id == 0 ? null : ownPollWorld.Tables.GetSkillData((uint)id);
     }
 
@@ -712,6 +717,7 @@ public partial class HudScene
     /// and the charge tick is cleared (<see cref="SkillLoop.LeaveSkillState"/>).</summary>
     void EndOwnState()
     {
+        LeaveOwnHeldItem(ownCast);
         CancelOwnMagics();
         EndOwnTagEffects();
         StopOwnPause();                            // vfunc_5's StopPause (stateskill.cpp:512)
@@ -719,6 +725,14 @@ public partial class HudScene
         ownCast = null;
         ownNext = null;
         ownEnded = false;
+    }
+
+    /// <summary>StateSkill's exits vfunc_5 and vfunc_7 (stateskill.cpp:548-555, :585-589): leaving the state of the held item's
+    /// skill lets the item go and sends RequestCube 0x12 (PC::SendRequestCube).</summary>
+    void LeaveOwnHeldItem(CastRecord r)
+    {
+        if (r?.Skill != null && Net.LiveSession.Instance is { HeldItem.Held: true } live)
+            live.LeaveSkillHeldItem((int)r.Skill.Id, HeldObjectSkill(live));
     }
 
     /// <summary>StateSkill's exits vfunc_5 and vfunc_7 (stateskill.cpp:520, :582): CMagicService::RemoveCasterModels(m_nCastId, 0, 0),
@@ -778,9 +792,12 @@ public partial class HudScene
         Net.LiveSession.Instance?.ReleaseKeptEffect(KeepOwnEffect(fx));
     };
 
-    /// <summary>The skill of the held object (FUN_14165f150 and the item's FUN_14053dc90), 0 without one.</summary>
-    int HeldItemSkillOf(Net.LiveSession live) =>
-        live?.HeldItem is { Held: true, ItemId: not 0 } held ? hudModel.Tables.Items.Get(held.ItemId)?.SkillId ?? 0 : 0;
+    /// <summary>The skill FUN_14176a8c0 compares (skillslot.cpp:3329-3336): the held item's (FUN_14053dc90) while m_n1050 is
+    /// set (FUN_14165f150), else 0.</summary>
+    int HeldItemSkillOf(Net.LiveSession live) => live?.HeldItem.CastSkill(hudModel.Tables.Items.Get) ?? 0;
+
+    /// <summary>The held item's skill (CItemData::FUN_14053dc90, ItemData.ObjectWeaponSkillId), 0 without one.</summary>
+    int HeldObjectSkill(Net.LiveSession live) => live?.HeldItem.Skill(hudModel.Tables.Items.Get) ?? 0;
 
     Dictionary<int, ushort> lapenshardGrades;
     int lapenshardGradesStamp = -1;
@@ -803,8 +820,8 @@ public partial class HudScene
     /// MyPC::FUN_141525580 @0x141525580 (mypc.cpp:2434), vfunc_102's first check (:1150): false refuses the use, and a mounted
     /// IsUnrideOnUse skill sends its ride off first (<see cref="Net.LiveSession.RideOffForSkill"/>) and is refused too.
     /// The states it refuses (0x2b, 0x2f) come from <see cref="OwnCurStateId"/>, the busy hold 0x20 from <see cref="Net.LiveSession.OwnHoldsRidee"/>. The buffs' no-fly is
-    /// AdditionalCliList::FUN_140970a00 (<see cref="Ms2.Ui.Skills.AdditionalBuffList.NoFly"/>). STILL-OPEN: PC::FUN_14165f150
-    /// (m_n1050) is taken as set.
+    /// AdditionalCliList::FUN_140970a00 (<see cref="Ms2.Ui.Skills.AdditionalBuffList.NoFly"/>). PC::FUN_14165f150 (m_n1050) is
+    /// <see cref="Ms2.Ui.HeldItem.CastFlag"/>.
     /// </summary>
     bool OwnUseAllowed(Player me, Net.LiveSession live, CastRecord r)
     {
@@ -822,8 +839,9 @@ public partial class HudScene
         w.OnWater = me.OnWater;
         w.NoFly = ownBuffs?.NoFly == true;      // FUN_140970a00 (mypc.cpp:2472)
         var held = live?.HeldItem;
+        w.HeldFlag = held?.CastFlag == true;
         w.HasHeldItem = held is { Held: true } && held.ItemId != 0;
-        w.HeldItemSkill = HeldItemSkillOf(live);
+        w.HeldItemSkill = HeldObjectSkill(live);
         switch (SkillUseCheck.Check(r, w, out var rideOff))
         {
             case SkillUseCheck.Result.Refused:
@@ -931,6 +949,8 @@ public partial class HudScene
             me.StartClimbSkill((int)r.Skill.Id, r.Level.Ep);   // the gate's snap, then StateClimb TakeUp / TakeDown
         }
         bool sent = !waterHeld && !stateRefused && (live?.SendCast(r, hudModel.IsFeatureEnabled(174)) ?? false);
+        // FUN_1417ebc00 after the send (stateskill.cpp:2114-2119): the held item's main type 4 skill clears m_n1050
+        if (sent) live.HeldItem.CastSent(r.Skill.MainType, (int)r.Skill.Id, HeldObjectSkill(live));
         SkillCast.Casted(castWorld, r);
         SampleAbilityRate();   // FUN_141766cc0 (skillslot.cpp:2350): DAT_143aea120, before the cooldown starts (mypc.cpp:2627)
         float delay = 0f;
@@ -1034,10 +1054,13 @@ public partial class HudScene
     /// <summary>StateSkill's attack count at the start of the own cast's motion: attack 0, its point's text key.</summary>
     void StartOwnAttacks(Player me, CastRecord r)
     {
-        CancelOwnMagics();                         // the running skill state's exit
+        LeaveOwnHeldItem(ownCast);                 // the running skill state's exit
+        CancelOwnMagics();
         EndOwnTagEffects();
         StopOwnPause();                            // the motion's start (FUN_1417f0940 :2225)
         ownCast = r;
+        // vfunc_4 (stateskill.cpp:481-483): a releaseObjectWeapon skill lets the held item go, without a send
+        Net.LiveSession.Instance?.HeldItem.EnterSkill(r.Skill.ReleaseObjectWeapon);
         ownQueued = null;                          // StateSkill::vfunc_4 (stateskill.cpp:416)
         ownChainType = 0;                          // :412
         ownNext = null;                            // the enter clears m_spNext and the combo flags (:403-412)

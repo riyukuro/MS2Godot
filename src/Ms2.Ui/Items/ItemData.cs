@@ -71,6 +71,10 @@ public sealed class ItemData
     public int SkillId;
     /// <summary>ItemSkill skillLevel (:877), GetSkillLevel (itemdata.cpp:1128).</summary>
     public int SkillLevel;
+    /// <summary>CItemData::FUN_14053dc90 @0x14053dc90 (itemdata.cpp:1142-1150): an object weapon's skill, param1 of a type 1
+    /// item whose subtype is 0x50..0x53 (the weapon cubes' items, groups 180..183), else 0. The held item's skill
+    /// (CKeyTable::GetSkillIdByKey, PC::GetNormalAttackSkillId, the main type 4 use checks).</summary>
+    public int ObjectWeaponSkillId => Type == 1 && Subtype is >= 0x50 and <= 0x53 ? Param1 : 0;
     /// <summary>&lt;basic stringTag&gt;: the tag name, which CItemData::Load maps through CItemDataTable::GetTagByName (itemdatatable.cpp:578,
     /// a case-insensitive name match of the AddItemTag list) to stringTag.</summary>
     public string StringTag = "";
@@ -236,6 +240,10 @@ public sealed class ItemData
             {
                 if (d.Type == 9 && env.Element("ride") is { } ride) Int(ride, "rideMonster", ref d.Param1);
                 else if (d.Type == 0xb && env.Element("pet") is { } pet) Int(pet, "petID", ref d.Param1);
+                // INFERRED: the same for an object weapon (type 1, groups 180..183): the GMS2 file names its skill in
+                // <objectWeaponSkill skillID>, and of the 101 items KMS also has, all 101 carry KMS's param1 there
+                // (ObjectWeaponSkillId; ObjectWeaponItemTests walks them)
+                else if (d.Type == 1 && env.Element("objectWeaponSkill") is { } ow) Int(ow, "skillID", ref d.Param1);
             }
         }
         if (env.Element("limit") is { } l)
