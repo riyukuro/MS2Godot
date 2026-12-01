@@ -66,8 +66,8 @@ public partial class LiveSession
         // GameObject::GetScale (m_fScaleA4): the buff scale's eased ratio times m_fScaleAC (1 for a PC), which OwnBody.SetScale writes
         // to the visual's scale (pcbase.cpp:1067-1080)
         layer.PlayerScale = () => player != null && IsInstanceValid(player) && player.Visual is { } v ? v.Scale.X : 1f;
-        layer.PlayerVisual = () => player != null && IsInstanceValid(player) ? player.Visual : null;
-        layer.MountVisual = () => player != null && IsInstanceValid(player) ? player.Mount?.Visual : null;
+        layer.AddPlayerBoost = (scale, duration, ratio) => { if (player != null && IsInstanceValid(player)) player.AddColorBoost(scale, duration, ratio); };
+        layer.PlayerBoostScale = () => player != null && IsInstanceValid(player) ? player.HitFlashScale : 1f;
         field.AddChild(layer);
         field.TreeExiting += () => { if (expOrbs == layer) expOrbs = null; };
         return layer;

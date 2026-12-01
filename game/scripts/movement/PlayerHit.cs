@@ -72,7 +72,12 @@ public partial class Player : IHitBody, IPushBody
     /// mount (<see cref="PcColorBoost"/>). <see cref="PcHitFeedback.Flashes"/> says when.</summary>
     public void HitFlash() => flash.Hit(gameTime, Visual, Mount?.Visual);
 
-    /// <summary>The colour flash now written to the body (1 with none).</summary>
+    /// <summary>PCBase::AddColorBoost (pcbase.cpp:2947-2955) for another source than a hit (the exp orb's arrival, getexp.cpp:377):
+    /// the same m_colorBoost as the hit's flash, on the body and the mount.</summary>
+    public void AddColorBoost(float scale, float duration, float accumRatio) =>
+        flash.Add(gameTime, scale, duration, accumRatio, Visual, Mount?.Visual);
+
+    /// <summary>The colour boost now written to the body, the hits' and the exp orbs' (1 with none).</summary>
     public float HitFlashScale => flash.Scale;
 
     /// <summary>The materials the flash writes to (empty with none running).</summary>

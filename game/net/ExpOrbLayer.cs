@@ -7,7 +7,8 @@ namespace Ms2Godot.Net;
 /// The exp orbs of a live field (CGetExp, getexp.cpp): an npc's death sequence ends with its exp (<see cref="Add"/>), and
 /// CH/Common/Eff_Exp.xml (the commonResource EFFECT_GET_EXP) flies from the npc to the player's dummy along <see cref="ExpOrbs"/>' curve.
 /// On arrival the orb's effect stops at once, EFFECT_GET_EXP_END plays once on the player and the player's colour boost starts
-/// (CExpEffectInfo::Finish, @0x141273680). One node per orb comes from a pool and moves each frame without allocating.
+/// (CExpEffectInfo::Finish, @0x141273680): added to the player's own boost (<see cref="AddPlayerBoost"/>, PCBase m_colorBoost), which
+/// the hits' flash adds to as well, so the two sum as in the client instead of each writing its own scale. One node per orb comes from a pool and moves each frame without allocating.
 /// The orb is a visual only: nothing here grants exp.
 /// </summary>
 public sealed partial class ExpOrbLayer : Node3D
@@ -21,10 +22,6 @@ public sealed partial class ExpOrbLayer : Node3D
     readonly ExpOrbs orbs;
     readonly ExpOrbConstants constants;
     readonly Stack<Node3D> spare = new();
-    readonly Ms2.Ui.Skills.ColorBoost boost = new();
-    readonly List<ShaderMaterial> boostMaterials = new();
-    float clock;
-    bool gather;
 
     /// <summary>The orb's effect path (commonResource EFFECT_GET_EXP); empty when the data has none (no orb is shown).</summary>
     public Func<string> EffectPath = () => "";
@@ -40,13 +37,15 @@ public sealed partial class ExpOrbLayer : Node3D
     public Func<float> PlayerScale = () => 1f;
     /// <summary>The arrival's EFFECT_GET_EXP_END on the player (InsertEffect, owner kind 1).</summary>
     public Action PlayEnd = () => { };
-    /// <summary>The player's models the colour boost writes to (the player's own and the ridee's); either may be null.</summary>
-    public Func<Node3D> PlayerVisual = () => null, MountVisual = () => null;
+    /// <summary>PCBase::AddColorBoost(scale, duration, accumRatio) on the player (and its ridee), getexp.cpp:377.</summary>
+    public Action<float, float, float> AddPlayerBoost = (_, _, _) => { };
+    /// <summary>The player's colour-boost scale now (1 without one running).</summary>
+    public Func<float> PlayerBoostScale = () => 1f;
 
     /// <summary>The orbs on their way (for the checks).</summary>
     public IReadOnlyList<ExpOrb> Live => orbs.Live;
-    /// <summary>The player's colour-boost scale the arrivals set (1 without one running).</summary>
-    public float BoostScale => boost.Scale;
+    /// <summary>The player's colour-boost scale, the arrivals' and the hits' (1 without one running).</summary>
+    public float BoostScale => PlayerBoostScale();
     /// <summary>Orbs started and arrived over the layer's life (for the checks).</summary>
     public int Started { get; private set; }
     public int Arrivals { get; private set; }
@@ -111,8 +110,7 @@ public sealed partial class ExpOrbLayer : Node3D
             orb.Tag = null;
         }
         // Finish: the colour boost on the player (and the ridee), then the end effect on the player
-        boost.Add(clock, constants.BoostScale, constants.BoostDuration, constants.BoostAccumRatio);
-        gather = true;
+        AddPlayerBoost(constants.BoostScale, constants.BoostDuration, constants.BoostAccumRatio);
         PlayEnd();
     }
 
@@ -125,7 +123,6 @@ public sealed partial class ExpOrbLayer : Node3D
     public override void _Process(double delta)
     {
         float dt = (float)delta;
-        clock += dt;
         if (orbs.Live.Count > 0 && Target() is { } target)
         {
             orbs.Update(dt, target, PlayerScale());
@@ -135,21 +132,8 @@ public sealed partial class ExpOrbLayer : Node3D
                 if (orb.State == 0 && orb.Tag is OrbVisual v) Place(v.Node, orb);
             }
         }
-        // PCBase::vfunc_53 (pcbase.cpp:3733): UpdateBoosts, which writes the scale only when it changed
-        if (boost.Count > 0 && boost.Update(clock)) WriteBoost();
-        if (orbs.Live.Count == 0 && boost.Count == 0) SetProcess(false);
-    }
-
-    void WriteBoost()
-    {
-        if (gather)
-        {
-            gather = false;
-            boostMaterials.Clear();
-            if (PlayerVisual() is { } p && IsInstanceValid(p)) NpcLayer.GatherBoostMaterials(p, boostMaterials);
-            if (MountVisual() is { } m && IsInstanceValid(m)) NpcLayer.GatherBoostMaterials(m, boostMaterials);
-        }
-        foreach (var m in boostMaterials) m.SetShaderParameter(ShaderParam.ColorBoost, boost.Scale);
+        // the boost runs in the player's own UpdateBoosts (PCBase::vfunc_53, pcbase.cpp:3733)
+        if (orbs.Live.Count == 0) SetProcess(false);
     }
 
     public override void _ExitTree()

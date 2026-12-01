@@ -24,9 +24,15 @@ public sealed class PcColorBoost
 
     /// <summary>The hit's flash (<see cref="PcHitFeedback"/>) at the game time <paramref name="now"/> on the body and its
     /// ridee's (either may be null).</summary>
-    public void Hit(double now, Node3D body, Node3D ridee)
+    public void Hit(double now, Node3D body, Node3D ridee) =>
+        Add(now, PcHitFeedback.BoostScale, PcHitFeedback.BoostDuration, PcHitFeedback.BoostAccumRatio, body, ridee);
+
+    /// <summary>PCBase::AddColorBoost(scale, duration, accumRatio) at the game time <paramref name="now"/>: every boost of the PC
+    /// (a hit's, an exp orb's arrival, getexp.cpp:377) goes to the one m_colorBoost, so they sum instead of overwriting each
+    /// other's write.</summary>
+    public void Add(double now, float scale, float duration, float accumRatio, Node3D body, Node3D ridee)
     {
-        boost.Add((float)now, PcHitFeedback.BoostScale, PcHitFeedback.BoostDuration, PcHitFeedback.BoostAccumRatio);
+        boost.Add((float)now, scale, duration, accumRatio);
         materials.Clear();
         if (body != null && GodotObject.IsInstanceValid(body)) NpcLayer.GatherBoostMaterials(body, materials);
         if (ridee != null && GodotObject.IsInstanceValid(ridee)) NpcLayer.GatherBoostMaterials(ridee, materials);
