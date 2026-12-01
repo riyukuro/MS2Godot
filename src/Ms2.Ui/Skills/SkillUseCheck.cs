@@ -83,7 +83,7 @@ public static class SkillUseCheck
         if (d.IsEmotion && !w.EmotionLearned(r.Level.Skill?.Id ?? d.Id, r.Level.Level)) return Result.Refused;
         if (w.OnWater && d.DisableWater) return Result.Refused;
         if (w.ContentShutdown36 && d.MainType is 17 or 18 or 19) return Result.ShutdownRefused;
-        if (r.ItemUid > 0)
+        if (r.ItemUid != 0)       // FUN_1417599c0 is unsigned: nItemUid > 0 is any uid but 0 (:2500)
         {
             int itemId = w.ItemIdOfUid(r.ItemUid);
             if (itemId != 0 && w.SkillItemShutdown(itemId)) return Result.ShutdownRefused;

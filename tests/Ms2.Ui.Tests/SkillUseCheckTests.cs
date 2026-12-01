@@ -147,6 +147,15 @@ public class SkillUseCheckTests
         Assert.That(SkillUseCheck.Check(Record(Attack), w, out _), Is.EqualTo(SkillUseCheck.Result.Ok));
     }
 
+    /// <summary>mypc.cpp:2499-2500: the record's uid is unsigned, so a uid with the top bit set is looked up as well.</summary>
+    [Test]
+    public void AUidWithTheTopBitSetIsLookedUp()
+    {
+        var r = Record(Attack, itemUid: unchecked((long)0x8000000000000077UL));
+        var w = new UseCheckWorld { ItemIdOfUid = uid => uid == r.ItemUid ? 5001 : 0, SkillItemShutdown = id => id == 5001 };
+        Assert.That(SkillUseCheck.Check(r, w, out _), Is.EqualTo(SkillUseCheck.Result.ShutdownRefused));
+    }
+
     /// <summary>mypc.cpp:2494: the content shutdown 0x36 refuses the skills of the main types 17-19 only.</summary>
     [TestCase(16, SkillUseCheck.Result.Ok)]
     [TestCase(17, SkillUseCheck.Result.ShutdownRefused)]

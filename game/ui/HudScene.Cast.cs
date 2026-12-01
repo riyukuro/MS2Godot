@@ -757,8 +757,8 @@ public partial class HudScene
                 if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {r.Skill.Id} refused");
                 return false;
             case SkillUseCheck.Result.ShutdownRefused:
-                // FUN_141275260(0x2f7, 1, 1) (mypc.cpp:2496, :2508)
-                ShowSystemText(Ms2.Ui.Hud.MessageBoxData.Common(SkillUseCheck.ShutdownNotice));
+                // FUN_141275260(0x2f7, 1, 1) (mypc.cpp:2496, :2508): ShowSystemNotice(text, 1, 1), the warning line and its chat line
+                SystemNoticeText(Ms2.Ui.Hud.MessageBoxData.Common(SkillUseCheck.ShutdownNotice));
                 return false;
             case SkillUseCheck.Result.RideOff:
                 live?.RideOffForSkill(rideOff);

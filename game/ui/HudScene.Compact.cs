@@ -31,7 +31,7 @@ public partial class HudScene
     }
 
     /// <summary>The pick's world (<see cref="QuickSlotWorld"/>) kept while the live book, the sub job and the field stay, with
-    /// the level, hp, sp, ep, meso and ride read again each call (the cast check, FUN_14176a380). 0 B while kept.</summary>
+    /// the level, hp, sp, ep and their maxima, meso and ride read again each call (the cast check, FUN_14176a380). 0 B while kept.</summary>
     SlotWorld CompactWorld()
     {
         var live = Net.LiveSession.Instance;
@@ -47,6 +47,7 @@ public partial class HudScene
         }
         var p = hudModel.Player;
         compactWorld.Level = p.Level; compactWorld.Hp = p.HpCur; compactWorld.Sp = p.SpCur; compactWorld.Ep = p.EpCur;
+        compactWorld.MaxHp = p.HpMax; compactWorld.MaxSp = p.SpMax; compactWorld.MaxEp = p.EpMax;   // the full-pool refusal (FUN_141769b70)
         compactWorld.Meso = p.Mesos;
         SetSlotWorldRide(compactWorld);
         return compactWorld;

@@ -49,5 +49,17 @@ public class PotionRecoverySweepTests
         TestContext.Out.WriteLine($"{variable}: item skills {items}, with additional effects {withList}, refusing at full hp {hp}, sp {sp}, ep {ep}");
         Assert.That(firstWrong, Is.Null);
         Assert.That(hp, Is.GreaterThan(0), "the data has potions that heal hp");
+
+        // an anchor that does not mirror the walk above: item 20000004 casts 90000010, whose one effect heals hpRate 0.5 in both
+        // data sets (additional 90000010's Recovery / RecoveryProperty): refused with 8 at a full hp only
+        var potion = tables.Items.Get(20000004);
+        Assert.That(potion?.SkillId, Is.EqualTo(90000010));
+        var pl = tables.Skills.Skills.GetSkillLevelData(90000010, 1);
+        Assert.That(pl.Additional.Count > 0 && tables.Additional.GetLevel(pl.Additional[0].Id, pl.Additional[0].Level)?.RecoveryHpRate == 0.5f, Is.True);
+        var at = new SlotWorld { Tables = tables.Skills, Level = 10, Field = new SlotField(), AdditionalLevel = tables.Additional.GetLevel,
+            MaxHp = 100, Hp = 100, MaxSp = 100, Sp = 100, MaxEp = 100, Ep = 100 };
+        Assert.That(SkillCast.RecoveryFull(at, pl), Is.EqualTo(8));
+        at.Hp = 99;
+        Assert.That(SkillCast.RecoveryFull(at, pl), Is.Null, "a full sp and ep do not refuse an hp potion");
     }
 }
