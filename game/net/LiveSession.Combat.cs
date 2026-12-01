@@ -436,6 +436,16 @@ public partial class LiveSession
                 GD.Print($"live: combat rolloff: {FieldAudio.Instance?.DescribeRolloff() ?? "no field audio"}");
                 continue;
             }
+            if (step.StartsWith("star:"))      // star:<quest id>:<0|1>: the quest log's star clicked off or on (onRegister, the tracking packet), then until the server's echo
+            {
+                var parts = step[5..].Split(':');
+                int id = int.Parse(parts[0]);
+                bool on = parts[1] == "1";
+                Check($"quest {id} star {(on ? "on" : "off")} was asked", hud.QuestStarScripted(id, on));
+                await until(() => live.Quests.Get(id) is { } q && q.Tracked == on, 60 * 10); await frames(30);
+                Check($"quest {id} tracked {live.Quests.Get(id)?.Tracked} (wanted {on})", live.Quests.Get(id) is { } t && t.Tracked == on);
+                continue;
+            }
             if (step.StartsWith("giveup:"))      // giveup:<quest id>: the quest log's give-up as its message box sends it (Quest 6, uiquestdialog.cpp:1813 and :1826), then until the server's answer
             {
                 int id = int.Parse(step[7..]);

@@ -337,4 +337,23 @@ public partial class HudScene
         field ??= FindField(this);
         return (p.X / u, p.Y / u, PlayerNameTag.PitchShift(field, godot));
     }
+
+    /// <summary>
+    /// CQuest::RequestTrackingState (questmanager_1.cpp:215): the tracking packet of a quest the character holds, sent only when the
+    /// state changes and the quest is not a forced one. The server keeps it on the quest, so the next login tracks the same quests.
+    /// </summary>
+    void RequestQuestTracking(Ms2.Quest.IQuestState state, int questId, bool tracked)
+    {
+        if (state == null || questTable == null || !Ms2.Quest.QuestTrackingAsk.Sends(questTable, state, questId, tracked)) return;
+        Ms2Godot.Net.LiveSession.Instance?.SendTalk(new Ms2.Net.Packets.QuestTrackingRequest(questId, tracked));
+    }
+
+    /// <summary>Scripted runs: the quest log's star of a quest clicked on or off (the movie's onRegister).</summary>
+    public bool QuestStarScripted(int questId, bool tracked)
+    {
+        if (questLogSide?.Log == null) OpenQuestLogIgnoringGuide();
+        if (questLogSide == null) return false;
+        questLogSide.OnCallback("onRegister", new object[] { (uint)questId, tracked });
+        return true;
+    }
 }

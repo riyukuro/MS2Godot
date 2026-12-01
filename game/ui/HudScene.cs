@@ -2324,6 +2324,7 @@ public partial class HudScene : Node, IUiStageHost
         questGuideSide.Notice = id => SystemNotice(Ms2.Formats.Text.CommonStringIds.Key(id) ?? "");
         var guideGoto = QuestGoto(() => log.State);
         questGuideSide.Goto += (name, id) => guideGoto.Handle(name, id);
+        questGuideSide.StopTracking += id => RequestQuestTracking(questGuideSide.State, id, false);
         var model = NewModel();
         questGuide = new MovieDialog(assets, questGuideSide, model, ScreenMode.PixelSize(GetWindow()));
         ui.AddChild(questGuide);
@@ -2431,6 +2432,7 @@ public partial class HudScene : Node, IUiStageHost
             };
             if (questShot != null) (questLogSide.OpenTab, questLogSide.OpenSubTab) = (questShot[0], questShot[1]);
             questLogSide.Unloaded += () => { questLog?.Host.Unload(); questLog?.QueueFree(); questLog = null; };
+            questLogSide.RegisterQuest += (id, on) => RequestQuestTracking(questLogSide.Log?.State, id, on);
             questLogSide.SendGiveUp += id => Ms2Godot.Net.LiveSession.Instance?.SendTalk(new Ms2.Net.Packets.QuestAbandonRequest(id));
             var logGoto = QuestGoto(() => log.State);
             questLogSide.Goto += (name, id) => logGoto.Handle(name, id);

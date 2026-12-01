@@ -137,6 +137,8 @@ public class Gms2OutboundRewriteTests {
         Assert.That(Bytes(new QuestSkyFortressRequest()), Is.EqualTo(new byte[] { 0xE }));
         Assert.That(Bytes(new QuestDispatchYesRequest(5, 3)), Is.EqualTo(new byte[] { 0x14, 5, 0, 0, 0, 3, 0 }));
         Assert.That(Bytes(new QuestGotoNpcRequest(9)), Is.EqualTo(new byte[] { 0xC, 9, 0, 0, 0 }));
+        Assert.That(Bytes(new QuestTrackingRequest(9, true)), Is.EqualTo(new byte[] { 9, 9, 0, 0, 0, 1 }));
+        Assert.That(Bytes(new QuestTrackingRequest(9, false)), Is.EqualTo(new byte[] { 9, 9, 0, 0, 0, 0 }));
         Assert.That(Bytes(new QuestGotoDungeonRequest(9)), Is.EqualTo(new byte[] { 0xD, 9, 0, 0, 0 }));
     }
     [Test] public void RequestItemPickupRewritesByteForByte() => All(0x1C, r => { int id = r.ReadInt(); return new RequestItemPickup(id, r.ReadBool() ? r.ReadInt() : 0); });

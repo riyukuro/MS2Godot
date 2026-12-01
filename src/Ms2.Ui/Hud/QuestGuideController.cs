@@ -583,6 +583,8 @@ public sealed class QuestGuideController : UiController
     /// onClickPartyFind and onClickPartyFindCancel with the quest id. <see cref="QuestGotoRequests.Handle"/> sends them.
     /// </summary>
     public event Action<string, int> Goto;
+    /// <summary>onClose / onEntityOverflow: CQuest::RequestTrackingState(0) of the quest (the tracking packet).</summary>
+    public event Action<int> StopTracking;
 
     /// <summary>vfunc_28 (uiquesteventlistener.cpp:456): the movie's calls.</summary>
     public override bool OnCallback(string name, object[] args)
@@ -613,7 +615,19 @@ public sealed class QuestGuideController : UiController
                     if (changed && Loaded) Host.Invoke("setTracingEntity", (uint)id, trace);
                 }
                 return false;
-            case "onClose": case "onEntityOverflow": case "onLinkQuestDialog": case "onLinkFieldMission":
+            case "onClose":
+                // uiquesteventlistener.cpp:455-460 (UIQuestGuideDialog::vfunc_28): the entity's close button stops tracking its quest
+                if (args.Length > 0) StopTracking?.Invoke((int)Rt.ToInt32(args[0]));
+                return false;
+            case "onEntityOverflow":
+                // :486-492: an entity that does not fit stops tracking its quest, with the notice 0x5f1
+                if (args.Length > 0)
+                {
+                    StopTracking?.Invoke((int)Rt.ToInt32(args[0]));
+                    Notice?.Invoke(0x5f1);
+                }
+                return false;
+            case "onLinkQuestDialog": case "onLinkFieldMission":
                 return false;       // the dialogs they open are not here
         }
         return false;

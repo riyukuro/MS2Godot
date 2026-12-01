@@ -57,3 +57,18 @@ public sealed class NoQuestState : IQuestState
     public long CharacterId => 0;
     public bool NpcFieldOpen(int npcId, int fieldId) => false;
 }
+
+/// <summary>CQuest::RequestTrackingState (@0x1416c6bf0, questmanager_1.cpp:215): which tracking asks go out.</summary>
+public static class QuestTrackingAsk
+{
+    /// <summary>
+    /// Whether the ask is sent: the character holds the quest (vfunc_o10_3), the quest is not a forced one (FUN_14074b790, always
+    /// tracked) and the tracking state it would send differs from GetTrackingState.
+    /// </summary>
+    public static bool Sends(QuestTable table, IQuestState state, int questId, bool tracked)
+    {
+        if (state.Get(questId) is not { } r) return false;
+        if (table.ForceRegist(questId)) return false;
+        return (r.Tracking != 0) != tracked;
+    }
+}

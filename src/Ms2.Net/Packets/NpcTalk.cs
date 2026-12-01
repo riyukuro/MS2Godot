@@ -258,6 +258,13 @@ public sealed record QuestAbandonRequest(int QuestId) : IOutPacket {
     public void Write(ByteWriter w) { w.WriteByte(6); w.WriteInt(QuestId); }
 }
 
+/// <summary>Outbound 0x29 mode 9 (CQuest::RequestTrackingState @0x1416c6bf0, questmanager_1.cpp:215): u8 9, i32 quest, u8 the state (1 tracked, 0 not).
+/// The quest log's star, the tracker's close button and its overflow all send it; the server keeps it on the quest and echoes it.</summary>
+public sealed record QuestTrackingRequest(int QuestId, bool Tracked) : IOutPacket {
+    public Outbound Op => Outbound.Quest;
+    public void Write(ByteWriter w) { w.WriteByte(9); w.WriteInt(QuestId); w.WriteByte((byte)(Tracked ? 1 : 0)); }
+}
+
 /// <summary>Outbound 0x29 mode 8 (CQuestManager::FUN_1416d3250 @0x1416d3250, questmanager_2.cpp:2206): u8 8, i32 count, count x i32 quest id.
 /// The auto-start and map quests of the field that can start. The client never sends an empty list (questmanager_2.cpp:2205 sends only when the count is > 0): a caller skips that case.</summary>
 public sealed record QuestAutoStartRequest(IReadOnlyList<int> QuestIds) : IOutPacket {
