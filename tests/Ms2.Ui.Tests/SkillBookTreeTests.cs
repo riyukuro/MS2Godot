@@ -1358,6 +1358,7 @@ public class SkillBookTreeTests
     // auto distribute back with a notice box; the close then leaves at once. Display only: the window sends nothing.
     [Test]
     [GameData]
+    [NonParallelizable]                                                 // it swaps MessageBoxData.CommonByKey, a process-wide hook
     public void ABusyPlatformHoldsEveryApplyBackWithTheNoticeAndSendsNothing()
     {
         var (c, sent, boxes) = OpenForClose();
