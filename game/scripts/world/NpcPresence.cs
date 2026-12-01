@@ -171,6 +171,9 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
         foreach (var n in npcs)
         {
             if (!n.Row.CapsuleIgnore) AddBody(n);
+            // CNpc::BuildCollision ends with NxTerrainPhsyx (:1688) whatever the capsule ignore; the terrain actor stays where
+            // the npc was made (an actor, not a child of the model)
+            if (TerrainBody(n.Row, n.Root.Position, n.Body?.Rotation.Y ?? 0) is { } box) n.Root.GetParent()?.AddChild(box);
             if (n.Row.Nametag && movie != null && !string.IsNullOrEmpty(n.Row.Name)) AddTag(n, movie, TagColor(constants, n.Row, false));
         }
         // the bars after the tags: which of the two the client draws on top is not known (both are separate movies)
@@ -188,8 +191,6 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
     {
         n.Root.AddChild(CapsuleBody(n.Row, NpcGroup));
         Bodies++;
-        // the terrain actor stays where the npc was made (an actor, not a child of the model)
-        if (TerrainBody(n.Row, n.Root.Position, n.Body?.Rotation.Y ?? 0) is { } box) n.Root.GetParent()?.AddChild(box);
     }
 
     /// <summary>The PhysX group CNpc::vfunc_126 (@0x1410916a0) gives the npc's controller: 4 for a live npc

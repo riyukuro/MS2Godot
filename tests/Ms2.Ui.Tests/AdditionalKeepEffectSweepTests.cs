@@ -43,7 +43,7 @@ public class AdditionalKeepEffectSweepTests
     public void EveryLevelsCoolDownTimeDecidesTheContinuousKeepEffect()
     {
         var packs = TestData.Packs(DataSets.Dir());
-        int rows = 0, levels = 0, keep = 0, held = 0, coolDown = 0, coolDownOnly = 0;
+        int rows = 0, levels = 0, keep = 0, held = 0, coolDown = 0, coolDownOnly = 0, keep99 = 0;
         var wrong = new List<string>();
         foreach (var row in Rows(packs))
         {
@@ -73,12 +73,20 @@ public class AdditionalKeepEffectSweepTests
                 if (keepEffect.Length > 0 && !hasDuration && cool > 0f) coolDownOnly++;
                 if (lv.IsKeepCondition99) buff.Enabled = 1;
                 if (buff.IsOwnContinuousKeepEffect != want) wrong.Add($"{at}: continuous {buff.IsOwnContinuousKeepEffect}, want {want}");
+                if (lv.IsKeepCondition99)
+                {
+                    // a disabled keep condition 99 level is never the continuous one (additionalcli_1.cpp:602)
+                    buff.Enabled = 0;
+                    if (buff.IsOwnContinuousKeepEffect) wrong.Add($"{at}: continuous while its keep condition 99 is disabled");
+                    buff.Enabled = 1;
+                    if (want) keep99++;
+                }
                 // another caster's effect is never the own continuous one
                 buff.CasterId = 6;
                 if (buff.IsOwnContinuousKeepEffect) wrong.Add($"{at}: continuous for another caster");
             }
         }
-        TestContext.Progress.WriteLine($"keep effects ({DataSets.Name}): {rows} effects, {levels} levels, {held} held, keep effect {keep}, coolDownTime {coolDown}, cool down alone decides {coolDownOnly}; wrong {wrong.Count}");
+        TestContext.Progress.WriteLine($"keep effects ({DataSets.Name}): {rows} effects, {levels} levels, {held} held, keep effect {keep}, coolDownTime {coolDown}, cool down alone decides {coolDownOnly}, keep condition 99 continuous when enabled {keep99}; wrong {wrong.Count}");
         Assert.That(wrong, Is.Empty, string.Join("\n", wrong.Take(40)));
         Assert.That(rows, Is.GreaterThan(1000));
         Assert.That(coolDown, Is.GreaterThan(0), "the data has cool down times");

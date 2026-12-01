@@ -363,7 +363,7 @@ public sealed class NpcLayer
         // OnFieldAddNpc for a present object id: WorldService::OnObjectCreated only SetAt's the id maps over the old
         // object (@0x141718cf0); here the old npc is freed, so its id is dropped first like OnFieldRemoveNpc's
         // NotifyRemoveNpc, or a marker keyed by it outlives the npc
-        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); ReleaseOwnerEffect(old); StopKeepEffect(old); BossGone(n.ObjectId, old); TargetBar?.Invoke()?.Untrack(n.ObjectId); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Root.QueueFree(); }
+        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); ReleaseOwnerEffect(old); StopKeepEffect(old); ReleaseTerrainBox(old); BossGone(n.ObjectId, old); TargetBar?.Invoke()?.Untrack(n.ObjectId); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Root.QueueFree(); }
         var row = table.Find(n.NpcId);
         if (LiveSession.LiveCheck) Godot.GD.Print($"live: npc add object {n.ObjectId} npc {n.NpcId} row {(row == null ? "no" : "yes")}");
         if (row == null) { NoRow++; return; }
@@ -1353,7 +1353,6 @@ public sealed class NpcLayer
         if (!string.IsNullOrEmpty(row.CreateEffect)) InsertOn(row.CreateEffect, actor, kind);
     }
 
-    /// <summary>CEffectService::FUN_1411a6060 on m_nE54 (:518-519, :2020-2023): the npc's keep effect stops at once.</summary>
     /// <summary>CNpc::FUN_141099ab0 (unit_14108e1e0_npcactorandvibrate.cpp:2335): releases the terrain_physx box actor.</summary>
     static void ReleaseTerrainBox(Inst i)
     {
@@ -1361,6 +1360,7 @@ public sealed class NpcLayer
         i.TerrainBox = null;
     }
 
+    /// <summary>CEffectService::FUN_1411a6060 on m_nE54 (:518-519, :2020-2023): the npc's keep effect stops at once.</summary>
     void StopKeepEffect(Inst i)
     {
         if (i.KeepEffectId != 0) StopKept(i.KeepEffectId);
