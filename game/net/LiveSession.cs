@@ -3596,9 +3596,11 @@ public partial class LiveSession : Node
                     SelfDamaged?.Invoke(total);
                 ReactToHits(d);   // PC::vfunc_33 and vfunc_35 on the own PC (LiveSession.Hits.cs)
                 // CSceneStateGame::FUN_14171e860 (scenestategame.cpp:7127-7143), mode 7: the own pc lets go of the grabber
-                if (d.Mode == 7 && d.Released != null && d.Released.Contains(selfObject) && player != null && player.GrabRelease(d.TargetId)
-                    && LiveCheck)
-                    GD.Print($"live: grab released by {d.TargetId}");
+                if (d.Mode == 7 && d.Released != null && d.Released.Contains(selfObject) && player != null)
+                {
+                    bool released = player.GrabRelease(d.TargetId);
+                    if (LiveCheck) GD.Print($"live: mode 7 of {d.TargetId} names the own player: {(released ? "grab released" : "not held by it")}");
+                }
                 // PCBase::vfunc_113 (RecordDamage) at the end of the hit object's vfunc_33/34/35, for every record
                 BattleRecords.Record(d, objectInField ??= ObjectInField, objectInField, isRegionSkill ??= regionSkills.ContainsKey);
             }
