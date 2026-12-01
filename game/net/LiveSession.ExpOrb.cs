@@ -58,7 +58,9 @@ public partial class LiveSession
             if (player == null || !IsInstanceValid(player) || player.Visual == null) return;
             endPath ??= CommonEffect(GetExpEndEffectKey);
             if (endPath.Length == 0) return;
-            ReleaseKeptEffect(SpawnKeptEffect(endPath, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc));
+            int end = SpawnKeptEffect(endPath, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+            if (end > 0) layer.EndEffectsSpawned++;
+            ReleaseKeptEffect(end);
         };
         layer.PlayerVisual = () => player != null && IsInstanceValid(player) ? player.Visual : null;
         layer.MountVisual = () => player != null && IsInstanceValid(player) ? player.Mount?.Visual : null;

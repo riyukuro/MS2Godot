@@ -50,6 +50,9 @@ public sealed partial class ExpOrbLayer : Node3D
     /// <summary>Orbs started and arrived over the layer's life (for the checks).</summary>
     public int Started { get; private set; }
     public int Arrivals { get; private set; }
+    /// <summary>Orbs whose effect spawned, and the end effects that spawned on the player (for the checks).</summary>
+    public int EffectsSpawned { get; private set; }
+    public int EndEffectsSpawned { get; set; }
 
     public ExpOrbLayer(ExpOrbConstants constants)
     {
@@ -82,7 +85,9 @@ public sealed partial class ExpOrbLayer : Node3D
         node.Position = G(orb.Position);
         node.Visible = true;
         int kind = ObjectKind(orb.ObjectId);
-        orb.Tag = new OrbVisual { Node = node, Effect = SpawnEffect(EffectPath(), node, kind == 0 ? 5 : kind) };
+        int effect = SpawnEffect(EffectPath(), node, kind == 0 ? 5 : kind);
+        if (effect > 0) EffectsSpawned++;
+        orb.Tag = new OrbVisual { Node = node, Effect = effect };
     }
 
     void OnArrived(ExpOrb orb)

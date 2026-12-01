@@ -1818,9 +1818,10 @@ public partial class LiveSession
                 Engine.TimeScale = 1.0;
                 live.NpcExpShown -= OnExp;
                 live.DropAdded -= OnDrop;
-                GD.Print($"live: combat {step}: orbs started {orbLayer.Started - startedBefore}, arrived {orbLayer.Arrivals - arrivalsBefore}, left {orbLayer.Live.Count}, boost scale after {orbLayer.BoostScale}; drops {dropIds.Count}, peak height {string.Join(" ", peak.Values.Select(v => v.ToString("F1")))}");
+                GD.Print($"live: combat {step}: orbs started {orbLayer.Started - startedBefore}, arrived {orbLayer.Arrivals - arrivalsBefore}, left {orbLayer.Live.Count}, boost scale after {orbLayer.BoostScale}; orb effects {orbLayer.EffectsSpawned}, end effects {orbLayer.EndEffectsSpawned} ({orbLayer.EffectPath()}); drops {dropIds.Count}, peak height {string.Join(" ", peak.Values.Select(v => v.ToString("F1")))}");
                 Check($"{step}: one orb started and arrived", orbLayer.Started - startedBefore == 1 && orbLayer.Arrivals - arrivalsBefore == 1);
                 Check($"{step}: the orb is gone after it arrived", orbLayer.Live.Count == 0);
+                Check($"{step}: the orb's effect and the end effect spawned", orbLayer.EffectsSpawned > 0 && orbLayer.EndEffectsSpawned > 0);
                 continue;
             }
             if (step.StartsWith("kill:"))      // kill:<npc id>[:<count>]: the field's server npcs of that id, nearest first, each walked to, faced and attacked until it dies (up to MS2_LIVE_COMBAT_PRESSES presses each; the step ends when the own pc dies)
