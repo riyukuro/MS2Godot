@@ -198,8 +198,9 @@ public sealed class FieldTracker {
             case Ms2.Net.Inbound.SkillDamage: {
                 var d = SkillDamage.Read(p.Reader(), Profile);
                 // mode 0 (CSceneStateGame::FUN_14171c1d0, scenestategame.cpp:5511) names no hit targets, only the magics'
-                // records: its owner's magics are made from it, whoever the owner is
-                if (d.Raw == null && (d.Targets.Count > 0 || d.Mode is 0 or 4)) Events.Enqueue(new SkillDamageEvent(Time, d));
+                // records: its owner's magics are made from it, whoever the owner is; mode 7 (GrabRelease, FUN_14171e860,
+                // scenestategame.cpp:7127-7143) names only the grabber and the PCs it lets go
+                if (d.Raw == null && (d.Targets.Count > 0 || d.Mode is 0 or 4 or 7)) Events.Enqueue(new SkillDamageEvent(Time, d));
                 break;
             }
             case Ms2.Net.Inbound.Stat: {

@@ -330,6 +330,18 @@ public class FieldTrackerTests {
     }
 
     [Test]
+    public void AGrabReleasePacketWithNoTargetsIsQueued() {
+        // mode 7 (FUN_14171e860, scenestategame.cpp:7127-7143) names the grabber and the PCs it lets go, no hit targets
+        var w = new ByteWriter();
+        w.WriteByte(7); w.WriteInt(50000277); w.WriteInt(2); w.WriteInt(11); w.WriteInt(12);
+        var t = new FieldTracker();
+        t.Inbound(Packet(Inbound.SkillDamage, Bytes(w)));
+        var e = t.Events.Single() as SkillDamageEvent;
+        Assert.That((e?.Damage.Mode, e?.Damage.TargetId), Is.EqualTo(((byte?) 7, (int?) 50000277)));
+        Assert.That(e?.Damage.Released, Is.EqualTo(new[] { 11, 12 }));
+    }
+
+    [Test]
     public void ARecoveryDamagePacketWithNoTargetsIsQueued() {
         // mode 4 (FUN_14171d820) names no hit targets, only the owner its numbers go on
         var w = new ByteWriter();
