@@ -50,7 +50,7 @@ public partial class LiveSession
 
     /// <summary>The rider's EP the move states read: stat 10's current value (<see cref="Ms2.Ui.Skills.RiderEp.Current"/>), the HUD's
     /// copy only before the first Stat.</summary>
-    long OwnStatEp() => Ms2.Ui.Skills.RiderEp.Current(Me.Stats0[PlayerStat.Stamina], Me.Stats2[PlayerStat.Stamina], Ms2Godot.Ui.StubHudData.Instance.EpCurrent);
+    long OwnStatEp() => Ms2.Ui.Skills.RiderEp.Of(Me, Ms2Godot.Ui.StubHudData.Instance.EpCurrent);
 
     /// <summary>Ridee::UpdateRunEffects' inputs for the own mount: the attack key, the rider's EP (stat 10), the field's
     /// useEPSkill, the ride effects at the pc (InsertEffect with the ridee as actor), and the no-EP notice

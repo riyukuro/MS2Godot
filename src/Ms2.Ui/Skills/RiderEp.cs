@@ -1,3 +1,5 @@
+using Ms2.Net.Packets;
+
 namespace Ms2.Ui.Skills;
 
 /// <summary>The own pc's EP as the move states and the mount's dash read it (PCBase::FUN_141670a00(10), statemanager.cpp:788).</summary>
@@ -9,4 +11,7 @@ public static class RiderEp
     /// total is 0) only the HUD's copy exists.
     /// </summary>
     public static long Current(long total, long current, long hud) => total > 0 ? current : hud;
+
+    /// <summary><see cref="Current(long, long, long)"/> of the own character's decoded stat 10 (m_aStats0 / m_aStats2).</summary>
+    public static long Of(MyCharacter me, long hud) => Current(me.Stats0[PlayerStat.Stamina], me.Stats2[PlayerStat.Stamina], hud);
 }
