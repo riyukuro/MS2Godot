@@ -224,16 +224,19 @@ public sealed class SkillMotion
     }
 
     /// <summary>
-    /// CMotionController::vfunc_5 (@0x141488080): m_fSpeed is the record's step (keyMove, or movedistance when set); the
-    /// direction is the record's m_kStart without a movedistance, else the record rotation's forward
-    /// (GameObject::RotationToDirection) turned by moveangle about Z and, for a positive angle, tilted by it about
-    /// forward x Z.
+    /// CMotionController::vfunc_5 (@0x141488080, motioncontroller.cpp:111-160): m_fSpeed is the record's step
+    /// (FUN_141759b60, skillrecord.cpp:281-283: keyMove, or movedistance when set, and the record's target distance +0x74 over
+    /// both when set); the direction is the record's m_kStart when both movedistance and the target distance are 0, else the
+    /// record rotation's forward (GameObject::RotationToDirection) turned by moveangle about Z and, for a positive angle,
+    /// tilted by it about forward x Z.
     /// STILL-OPEN: IsDashModel's equipment speed (FUN_1411e0f50) and the FUN_141489940 == 10 euler base are not ported.
     /// </summary>
     void MotionBase(float dt)
     {
-        speed = RecordStep(dt, NearlyEqual(Move.MoveDistance, 0f) ? Move.KeyMove : Move.MoveDistance);
-        dir = Unit(NearlyEqual(Move.MoveDistance, 0f) ? Move.Direction : TiltedForward());
+        float rate = NearlyEqual(Move.MoveDistance, 0f) ? Move.KeyMove : Move.MoveDistance;
+        if (!NearlyEqual(Move.TargetDistance, 0f)) rate = Move.TargetDistance;
+        speed = RecordStep(dt, rate);
+        dir = Unit(NearlyEqual(Move.MoveDistance, 0f) && NearlyEqual(Move.TargetDistance, 0f) ? Move.Direction : TiltedForward());
     }
 
     /// <summary>The tilted base direction of CMotionController::vfunc_5 and CArcMotionController::vfunc_2: efd's

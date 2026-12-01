@@ -12,17 +12,19 @@ public partial class HudScene
     Ms2.Formats.World.SkillTable castMotions;      // the motion effects, the table the replayed casts read
 
     /// <summary>What the own skill state's motion controller reads (the remote casts' CastMove, RemoteLayer.Casts): the motion's
-    /// movetype, keyMove, movedistance, moveangle and ignoreCollisionGroups, the skill's stateAttr, and the record's m_kStart
-    /// (<paramref name="dir"/>, MS2 axes). Zero motion data without the motion row.</summary>
-    Ms2.Net.Replay.CastMove OwnCastMove(int skillId, int level, int motionIndex, System.Numerics.Vector3 dir)
+    /// movetype, keyMove, movedistance, moveangle and ignoreCollisionGroups, the skill's stateAttr, the record's m_kStart
+    /// (<paramref name="dir"/>, MS2 axes) and its target distance (+0x74, <paramref name="targetDistance"/>: the auto target's,
+    /// the step's rate over movedistance when set, CSkillRecord::FUN_141759b60, skillrecord.cpp:281-283). Zero motion data
+    /// without the motion row.</summary>
+    Ms2.Net.Replay.CastMove OwnCastMove(int skillId, int level, int motionIndex, System.Numerics.Vector3 dir, float targetDistance = 0)
     {
         castMotions ??= Ms2.Formats.World.SkillTable.For(assets.Packs);
         var st = castMotions.StateMove(skillId);
         var m = castMotions.Motion(skillId, level, motionIndex);
         return m == null
-            ? new Ms2.Net.Replay.CastMove(0, 0, 0, 0, st.MoveType, st.MovingInMovekey, st.MagicControl, dir)
+            ? new Ms2.Net.Replay.CastMove(0, 0, 0, 0, st.MoveType, st.MovingInMovekey, st.MagicControl, dir, TargetDistance: targetDistance)
             : new Ms2.Net.Replay.CastMove(m.MoveType, m.KeyMove, m.MoveDistance, m.MoveAngle, st.MoveType, st.MovingInMovekey, st.MagicControl, dir,
-                m.IgnoreCollisionGroups);
+                m.IgnoreCollisionGroups, targetDistance);
     }
     // StateSkill's record and m_nAttack for the own cast whose sequence plays, the sequence, and the next point's text key time
     CastRecord ownCast;
@@ -869,7 +871,7 @@ public partial class HudScene
             // :1213-1216: a level with a sequence enters the skill state (vfunc_59(0x10), which also ends a taxi call in 0x65); the cooldown counts the old state's time off
             live?.TaxiSkillCast(true);
             if (motion != null && !string.IsNullOrEmpty(motion.SequenceName) && me.PlaySkillSequence(motion.SequenceName, SkillCast.MotionSpeedScale(r, OwnAttackSpeed()),
-                    OwnCastMove((int)r.Skill.Id, r.Level.Level, r.Motion, r.Direction), r.Rotation.Z, r.Skill))
+                    OwnCastMove((int)r.Skill.Id, r.Level.Level, r.Motion, r.Direction, r.TargetDistance), r.Rotation.Z, r.Skill))
                 StartOwnAttacks(me, r);
             delay = elapsed;
         }
