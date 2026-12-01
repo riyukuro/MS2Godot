@@ -2666,6 +2666,7 @@ public partial class LiveSession : Node
         CubeCraft.Update();          // MyPC::vfunc_53 (mypc.cpp:2969-2970): the craft's Update while in cube mode
         TickCubeGuideMark();
         Portals?.Tick((uint)game.Session.ServerTick);
+        FieldCubeCells()?.TickAway(game.Session.ServerTick);   // CubeMapInformationService::OnTick's FUN_1410c9db0 (:4852)
         TickQuestAutoStart();   // CQuestManager::UpdateQuests (questmanager_2.cpp:694-696)
         TickCombatEffects();
         IdleTimer.CheckIdleTimeout();   // WorldService's update, among the sub-system updates (worldservice_1.cpp:9824)

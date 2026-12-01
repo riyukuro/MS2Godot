@@ -285,7 +285,8 @@ public partial class LiveSession
     /// The home info dialog's modes 0x15 / 0x1d / 0x19 / 0x1c / 0x38 / 0x39 / 0x3a / 0x3b fill the cube map service and raise
     /// <see cref="HomeInfoRefreshed"/>.
     /// Mode 0x11 looks the answer's cube key up in the field's cube map (IsWeaponCube); 0x11 and 0x12 go to the own or a remote
-    /// pc's held item.
+    /// pc's held item, and a 0x11 hold sends the weapon cube away until its tick (CubeCellMap.SendAway), as 0x1b does for each
+    /// cube it lists.
     /// STILL-OPEN: the other modes.</summary>
     void OnResponseCube(Ms2.Net.Wire.RawPacket p)
     {
@@ -371,12 +372,27 @@ public partial class LiveSession
             case ResponseCubeBill.ModeCube: Bill.OnBill(ResponseCubeBill.Read(r, ResponseCubeBill.ModeCube)); return;
             case ResponseCubeBill.ModeBlueprint: Bill.OnBill(ResponseCubeBill.Read(r, ResponseCubeBill.ModeBlueprint)); return;
         }
+        if (mode == ResponseCubeAwayCubes.Mode)
+        {
+            // :10195-10206: each listed cube GetCubeByKey finds goes away until its tick
+            var listed = ResponseCubeAwayCubes.Read(p.Reader());
+            var away = FieldCubeCells();
+            if (listed == null || away == null) return;
+            int tick = game.Session.ServerTick;
+            foreach (var (key, respawn) in listed.Cubes) away.SendAway(key, respawn, tick);
+            if (LiveCheck) GD.Print($"live: ResponseCube 0x1b {listed.Cubes.Count} cube(s) away");
+            return;
+        }
         var m = ResponseCubeHeldItem.Read(p.Reader());
         if (m == null) return;
         // the pc by id (:10165 / :10180): another pc's held item is its own; the cube weapon test is the map's cube at the key
-        Func<int, bool> weaponAt = key => FieldCubeCells()?.IsWeaponCube(key) ?? false;
+        var cells = FieldCubeCells();
+        Func<int, bool> weaponAt = key => cells?.IsWeaponCube(key) ?? false;
         if (m.Id == selfObject) HeldItem.ResponseCube(m, selfObject, weaponAt, ItemExists?.Invoke(m.ItemId) ?? true);
         else remote?.ResponseCube(m, weaponAt);
+        // :10153-10158: the weapon cube goes away until the answer's tick for any pc's hold (the client does it before the pc
+        // lookup; here after the hold, whose cube lookup an away cube would miss)
+        cells?.AwayOnHold(m, game.Session.ServerTick);
         int notice = BuildNotice.OfHeldItemResponse(m, selfObject);
         if (notice != 0) ShowBuildNotice(notice);
         if (LiveCheck) GD.Print($"live: ResponseCube 0x{m.Mode:x} error {m.Error} id {m.Id}");

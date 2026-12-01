@@ -44,6 +44,25 @@ public class CubePacketTests
     }
 
     [Test]
+    public void ResponseCubeMode1bReadsTheAwayCubesKeysAndTicks()
+    {
+        // OnResponseCube 0x1b (scenestategame.cpp:10195-10206): i32 count, then i32 cube key and i32 tick per cube
+        var m = ResponseCubeAwayCubes.Read(Reader(w =>
+        {
+            w.WriteByte(0x1b); w.WriteInt(2);
+            w.WriteInt(0x020a01); w.WriteInt(123456);
+            w.WriteInt(0x030b02); w.WriteInt(-5);
+        }));
+        Assert.That(m, Is.Not.Null);
+        Assert.That(m.Cubes, Is.EqualTo(new[] { (0x020a01, 123456), (0x030b02, -5) }));
+        Assert.That(ResponseCubeAwayCubes.Read(Reader(w => { w.WriteByte(0x1b); w.WriteInt(0); }))!.Cubes, Is.Empty);
+        // a count past the body (or a negative one, read unsigned) is refused, not allocated
+        Assert.That(ResponseCubeAwayCubes.Read(Reader(w => { w.WriteByte(0x1b); w.WriteInt(3); w.WriteInt(1); w.WriteInt(2); })), Is.Null);
+        Assert.That(ResponseCubeAwayCubes.Read(Reader(w => { w.WriteByte(0x1b); w.WriteInt(-1); })), Is.Null);
+        Assert.That(ResponseCubeAwayCubes.Read(Reader(w => { w.WriteByte(0x11); w.WriteInt(0); })), Is.Null);
+    }
+
+    [Test]
     public void ResponseCubeMode12ReadsErrorThenId()
     {
         // OnResponseCube (scenestategame.cpp:9876) u8 mode; case 0x12 (:10176-10192): u8 error, i32 id

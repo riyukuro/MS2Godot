@@ -134,6 +134,28 @@ public sealed record ResponseCubeHeldItem(byte Mode, byte Error, int Id, int Cub
 }
 
 /// <summary>
+/// ResponseCube 0x1b (CSceneStateGame::OnResponseCube, scenestategame.cpp:10195-10206): i32 count, then per cube i32 its cell
+/// key and i32 the server tick it comes back at; each cube GetCubeByKey finds goes away until then
+/// (CubeMapInformationService::FUN_1410caf20). The count is read as unsigned (:10198); null when the body is short.
+/// </summary>
+public sealed record ResponseCubeAwayCubes(IReadOnlyList<(int Key, int RespawnTick)> Cubes)
+{
+    public const byte Mode = 0x1b;
+
+    public static ResponseCubeAwayCubes Read(ByteReader r)
+    {
+        if (r.ReadByte() != Mode) return null;
+        uint count = unchecked((uint)r.ReadInt());
+        // each entry is 8 bytes: a count past the body is a broken packet, not a list to allocate
+        if (count > (uint)(r.Available / 8)) return null;
+        var cubes = new List<(int, int)>((int)count);
+        for (uint i = 0; i < count; i++) cubes.Add((r.ReadInt(), r.ReadInt()));
+        r.ExpectEnd("ResponseCube 0x1b");
+        return new ResponseCubeAwayCubes(cubes);
+    }
+}
+
+/// <summary>
 /// ResponseCube 0x14 (CSceneStateGame::OnResponseCube, scenestategame.cpp:10199-10203), the home's map info:
 /// UserUGCMapInfo::FUN_1408b4220 (@0x1408b4220, ugcmapoptions.cpp:291) reads i32 the owner's object id (+0x18), i32 the plot id
 /// (+0x1c), i32 (+0x20), i32 (+0x24), the unicode string (+0x28), i64 (+0x30, 0 = no home), i64 (+0x38), u8 the result

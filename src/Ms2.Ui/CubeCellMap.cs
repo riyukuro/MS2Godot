@@ -327,8 +327,8 @@ public sealed class CubeCellMap : ICubeCells
     {
         position = default;
         range = 0f;
-        if (!IsMapCubeAt(key) || !mapTraits.TryGetValue(key, out var t) || t.Placed || t.Group != 0) return false;
-        if (!t.Weapon || !t.Pullable || !mapCells.TryGetValue(key, out var c)) return false;
+        if (!IsMapCubeAt(key) || away.ContainsKey(key) || !mapTraits.TryGetValue(key, out var t) || t.Placed || t.Group != 0) return false;
+        if (!t.Weapon || !IsVisible(key, t) || !mapCells.TryGetValue(key, out var c)) return false;
         position = new Vector3(c.Cell.X * CubeCell.Size, c.Cell.Y * CubeCell.Size, c.Cell.Z * CubeCell.Size);
         range = t.ActiveDistance;
         return true;
@@ -340,8 +340,11 @@ public sealed class CubeCellMap : ICubeCells
     public bool PullSends(int key) => mapTraits.TryGetValue(key, out var t) && t.WeaponItemCode;
 
     /// <summary>GetCubeByKey's cube has a weapon (OnResponseCube 0x11, scenestategame.cpp:10149-10165): the map's own cube at the
-    /// key is an object weapon, visible or not.</summary>
-    public bool IsWeaponCube(int key) => IsMapCubeAt(key) && mapTraits.TryGetValue(key, out var t) && t.Weapon;
+    /// key is an object weapon, visible or not, and not away (GetCubeByKey misses an away cube, :621-622).</summary>
+    public bool IsWeaponCube(int key) => IsMapCubeAt(key) && !away.ContainsKey(key) && mapTraits.TryGetValue(key, out var t) && t.Weapon;
+
+    /// <summary>The cube entity's IsVisible (0xa0b6b179): the one the away or the return set, else the entity's own.</summary>
+    public bool IsVisible(int key, CubeTraits t) => visibleSet.TryGetValue(key, out var v) ? v : t.Pullable;
 
     /// <summary>The keys of the map's object weapon cubes (IsObjectWeapon), in the order the map gave them.</summary>
     public IReadOnlyList<int> WeaponKeys => weaponKeys;
@@ -457,11 +460,77 @@ public sealed class CubeCellMap : ICubeCells
     /// map prop's (the client's ray hits one entity; the lookups here go by cell).</summary>
     public Vector3 EntityPosition((int X, int Y, int Z) cell) => mapEntities.TryGetValue(cell, out var p) ? p : cubeEntities[cell];
 
-    /// <summary>HasCubeAtKey (@0x1410b7ed0, :480-487): a cube is at the key.</summary>
-    public bool HasCubeAtKey(int key) => cubes.ContainsKey(key);
+    /// <summary>HasCubeAtKey (@0x1410b7ed0, :480-487): a cube is at the key and not away (f1f8, <see cref="SendAway"/>).</summary>
+    public bool HasCubeAtKey(int key) => cubes.ContainsKey(key) && !away.ContainsKey(key);
 
-    /// <summary>GetCubeByKey (@0x1410b8b00, :617-624)->item.</summary>
-    public bool TryCubeItemAtKey(int key, out CubeItemInfo item) => cubes.TryGetValue(key, out item);
+    /// <summary>GetCubeByKey (@0x1410b8b00, :617-624)->item: none while the cube is away (f1f8, :621-622).</summary>
+    public bool TryCubeItemAtKey(int key, out CubeItemInfo item)
+    {
+        if (away.ContainsKey(key)) { item = null; return false; }
+        return cubes.TryGetValue(key, out item);
+    }
+
+    // f1f8: the cubes sent away until their respawn tick (Unk_CMISCubeTimer: a Timer started on the server tick), and the
+    // IsVisible (0xa0b6b179) the away and the return set on the cube's entity
+    readonly Dictionary<int, (int Start, uint Period)> away = new();
+    readonly Dictionary<int, bool> visibleSet = new();
+    readonly List<int> back = new();
+
+    /// <summary>The cube at the key is away (in f1f8): GetCubeByKey and HasCubeAtKey do not see it.</summary>
+    public bool IsAway(int key) => away.ContainsKey(key);
+
+    /// <summary>The cubes away now.</summary>
+    public int AwayCount => away.Count;
+
+    /// <summary>
+    /// FUN_1410caf20 (@0x1410caf20, cubemapinformationservice_3.cpp:3135-3160), for the cube GetCubeByKey found at the key
+    /// (ResponseCube 0x11 for a weapon cube, scenestategame.cpp:10156-10158; 0x1b for each listed cube, :10195-10204): nothing
+    /// when it is away already; else its instance and IsVisible go off, a Timer of <paramref name="respawnTick"/> minus the
+    /// server tick starts (Timer::Start's unsigned period: 0 never expires, a tick already past is a period of ~49 days), and a
+    /// cube whose field44 is not ground (1) leaves collision (group 5). <see cref="Changed"/> raises
+    /// <see cref="CubeChangeKind.Away"/>. False when nothing changed.
+    /// STILL-OPEN: the saved 0x2a7fd9f4 / Transparency (0x9004569a) values are not modelled (the away does not change them).
+    /// </summary>
+    public bool SendAway(int key, int respawnTick, int serverTick)
+    {
+        if (!cubes.TryGetValue(key, out var item) || away.ContainsKey(key)) return false;
+        away[key] = (serverTick, unchecked((uint)(respawnTick - serverTick)));
+        visibleSet[key] = false;
+        Changed?.Invoke(new CubeChange(CubeChangeKind.Away, key, item, 0f));
+        return true;
+    }
+
+    /// <summary>
+    /// FUN_1410c9db0 (@0x1410c9db0, :3639-3676) in CubeMapInformationService::OnTick (:4852): every away cube whose Timer
+    /// expired (a period and elapsed &gt;= period, timer.cpp:167-172) comes back: its instance and IsVisible go on and a non-ground
+    /// cube takes its PropCollisionGroup again; <see cref="Changed"/> raises <see cref="CubeChangeKind.Back"/>. Returns how many
+    /// came back. 0 B per call.
+    /// STILL-OPEN: a ground cube's return effect (the common resource's m_strCubeEffect, :3652-3658) is not played.
+    /// </summary>
+    public int TickAway(int serverTick)
+    {
+        if (away.Count == 0) return 0;
+        back.Clear();
+        foreach (var (key, t) in away)
+            if (t.Period != 0 && unchecked((uint)(serverTick - t.Start)) >= t.Period) back.Add(key);
+        for (int i = 0; i < back.Count; i++)
+        {
+            int key = back[i];
+            away.Remove(key);
+            visibleSet[key] = true;
+            if (cubes.TryGetValue(key, out var item)) Changed?.Invoke(new CubeChange(CubeChangeKind.Back, key, item, 0f));
+        }
+        return back.Count;
+    }
+
+    /// <summary>OnResponseCube 0x11 with error 0 (scenestategame.cpp:10153-10158): the answer's cube, when GetCubeByKey finds it
+    /// and it has a weapon, goes away until the answer's value (the respawn tick), whichever pc lifted it. Run after the pc's
+    /// hold, which looks the same cube up. True when it went away.</summary>
+    public bool AwayOnHold(ResponseCubeHeldItem m, int serverTick) =>
+        m is { Mode: ResponseCubeHeldItem.ModeHold, Error: 0 } && IsWeaponCube(m.CubeKey) && SendAway(m.CubeKey, m.Value, serverTick);
+
+    /// <summary>The cube keeps its collision while away: its field44 is ground (1), FUN_1410caf20 :3154 / FUN_1410c9db0 :3666.</summary>
+    public bool AwayCollides(int key) => traits.TryGetValue(key, out var t) && t.Kind == 1;
 
     /// <summary>
     /// CSceneStateGame::OnResponseCube 0xa and 0xf with error 0 (scenestategame.cpp:9984-10011, :10102-10121): the answer's
@@ -665,6 +734,10 @@ public enum CubeChangeKind : byte
     MapRemoved,
     /// <summary>The map's own cube came back (FUN_1410c2610 / FUN_1410be0c0).</summary>
     MapRestored,
+    /// <summary>A cube went away until its respawn (FUN_1410caf20): undrawn, out of collision unless it is a ground cube.</summary>
+    Away,
+    /// <summary>An away cube came back (FUN_1410c9db0): drawn and colliding again.</summary>
+    Back,
 }
 
 /// <summary>A cube change: the key, the cube's item (the shared cleared item for a map cube) and, for a place or a turn, the

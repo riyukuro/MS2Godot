@@ -28,6 +28,10 @@ namespace Ms2Godot.World;
 /// <item>The area rule FUN_1410c3670 (:4733-4796): every f2b8 key's cube outside the area box loses its draw and its
 /// collision (group 5, which no query takes), the ones inside get both back; then the area's three walls are rebuilt
 /// (GenerateAreaPhysX 1, 0, 2: group 7 boxes).</item>
+/// <item>A map cube sent away (FUN_1410caf20, cubemapinformationservice_3.cpp:3135-3160: a lifted weapon cube, ResponseCube 0x11
+/// and 0x1b) loses its draw and, unless it is a ground cube, its collision until it comes back (FUN_1410c9db0, :3639-3676).
+/// The map cubes FieldBuilder indexes are a house's and every field's object weapon cubes; another cube a 0x1b lists on a
+/// field that is not a house is only away in the cube map (not undrawn).</item>
 /// </list>
 /// The layer lives as long as the field node: a field's world is built once, added once and freed when the field is left (it is
 /// never re-parented), so a tree exit is the field's end. The run-time bodies in the NpcGroundSpace and TwoSidedSpace go with the
@@ -58,6 +62,8 @@ public sealed partial class FieldCubes : Node
     readonly HashSet<int> mapUndrawn = new();
     // the map cubes whose draws are folded (hidden), and those whose shapes are disabled
     readonly HashSet<int> folded = new(), shapesOff = new();
+    // the map cubes away until their respawn (FUN_1410caf20), and those of them out of collision too (not ground cubes)
+    readonly HashSet<int> mapAway = new(), awayOff = new();
     // the map cubes the client rebuilt (FUN_1410be0c0): their own shapes stay off, the 150 box of the new entity collides instead
     readonly Dictionary<int, FieldBody> rebuilt = new();
     // the map cubes whose own world shapes are off (taken, outside the area, or replaced by the rebuilt box)
@@ -144,6 +150,8 @@ public sealed partial class FieldCubes : Node
                 break;
             case CubeChangeKind.MapRemoved: SetMapCube(c.Key, taken: true); break;
             case CubeChangeKind.MapRestored: SetMapCube(c.Key, taken: false); break;
+            case CubeChangeKind.Away: SetAway(c.Key, true); break;
+            case CubeChangeKind.Back: SetAway(c.Key, false); break;
         }
     }
 
@@ -323,10 +331,29 @@ public sealed partial class FieldCubes : Node
         if (rebuilt.Remove(key, out var b)) fb.Bodies.Remove(b);
     }
 
+    // FUN_1410caf20 / FUN_1410c9db0 (cubemapinformationservice_3.cpp:3135-3160, :3639-3676) on a map cube: away, its instance and
+    // IsVisible are off and a cube that is not ground leaves collision (group 5); back, both return (its PropCollisionGroup)
+    void SetAway(int key, bool isAway)
+    {
+        if (!fb.MapCubes.TryGetValue(key, out var c)) return;
+        if (isAway)
+        {
+            mapAway.Add(key);
+            if (!cells.AwayCollides(key)) awayOff.Add(key);
+        }
+        else
+        {
+            mapAway.Remove(key);
+            awayOff.Remove(key);
+        }
+        ShowMap(key, c);
+    }
+
     void ShowMap(int key, FieldBuilder.MapCube c)
     {
-        bool on = !mapTaken.Contains(key) && !mapOut.Contains(key);
-        bool draw = on && !mapUndrawn.Contains(key);
+        bool present = !mapTaken.Contains(key) && !mapOut.Contains(key);
+        bool on = present && !awayOff.Contains(key);
+        bool draw = present && !mapUndrawn.Contains(key) && !mapAway.Contains(key);
         // a folded instance keeps its origin and has a zero basis: drawn as nothing, its index and the batch stay
         if (draw ? folded.Remove(key) : folded.Add(key))
             foreach (var (mm, at, xf) in c.Draws) mm.SetInstanceTransform(at, draw ? xf : new Transform3D(Zero, xf.Origin));
@@ -375,6 +402,8 @@ public sealed partial class FieldCubes : Node
                 new Transform3D(Basis.Identity, new Vector3(w.Centre.X, w.Centre.Y, w.Centre.Z)), new ShapeTag(null));
     }
 
+    /// <summary>For the scene check: the map cube at <paramref name="key"/> is away (<see cref="CubeChangeKind.Away"/>).</summary>
+    public bool MapAway(int key) => mapAway.Contains(key);
     /// <summary>For the scene check: the map cube at <paramref name="key"/> is drawn (its instances not folded).</summary>
     public bool MapDrawn(int key) => !folded.Contains(key);
     /// <summary>For the scene check: the map cube at <paramref name="key"/> collides (its shapes not disabled).</summary>

@@ -227,6 +227,103 @@ public class PullObjectWeaponTests
         Assert.That(BuildNotice.OfHeldItemResponse(refused, 8), Is.EqualTo(0));
     }
 
+    // ---- the lifted cube's away and return (FUN_1410caf20 / FUN_1410c9db0, cubemapinformationservice_3.cpp:3135-3160, :3639-3676)
+
+    [Test]
+    public void AHoldAnswerSendsTheWeaponCubeAwayUntilItsTickAndItComesBack()
+    {
+        var cell = Near(Pc);
+        int key = CubeCell.Key(cell);
+        var m = Map(cell, cell, Weapon());
+        var changes = new List<CubeChange>();
+        m.Changed += changes.Add;
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, m), Is.EqualTo(key));
+
+        // server tick 1000, the answer's value (respawn tick) 6000: any pc's hold
+        var hold = new ResponseCubeHeldItem(ResponseCubeHeldItem.ModeHold, 0, 99, key, 15000001, 6000);
+        Assert.That(m.AwayOnHold(hold, 1000), Is.True);
+        Assert.That(changes, Is.EqualTo(new[] { new CubeChange(CubeChangeKind.Away, key, changes[0].Item, 0f) }));
+        // away: the key and the mouse refuse it, GetCubeByKey and HasCubeAtKey miss it, a second answer changes nothing
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, m), Is.EqualTo(-1));
+        Assert.That(MouseInteract.FindWeapon(m, new Vec3(cell.X, cell.Y - 5000, cell.Z + 75), new Vec3(0, 1, 0), out _), Is.EqualTo(-1));
+        Assert.That((m.IsAway(key), m.HasCubeAtKey(key), m.TryCubeItemAtKey(key, out _), m.IsWeaponCube(key)), Is.EqualTo((true, false, false, false)));
+        Assert.That(m.AwayOnHold(hold, 1500), Is.False);
+        Assert.That(m.SendAway(key, 9000, 1500), Is.False);
+
+        // the Timer: elapsed >= period (timer.cpp:167-172)
+        Assert.That(m.TickAway(5999), Is.EqualTo(0));
+        Assert.That(m.IsAway(key), Is.True);
+        Assert.That(m.TickAway(6000), Is.EqualTo(1));
+        Assert.That(changes[^1].Kind, Is.EqualTo(CubeChangeKind.Back));
+        Assert.That((m.IsAway(key), m.HasCubeAtKey(key), m.IsWeaponCube(key)), Is.EqualTo((false, true, true)));
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, m), Is.EqualTo(key));
+        Assert.That(MouseInteract.FindWeapon(m, new Vec3(cell.X, cell.Y - 5000, cell.Z + 75), new Vec3(0, 1, 0), out _), Is.EqualTo(key));
+        Assert.That(m.TickAway(7000), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void AnErrorOrARefusedOrAPlainCubeAnswerSendsNothingAway()
+    {
+        var cell = Near(Pc);
+        int key = CubeCell.Key(cell);
+        var m = Map(cell, cell, Weapon());
+        Assert.That(m.AwayOnHold(new ResponseCubeHeldItem(ResponseCubeHeldItem.ModeHold, 9, 7), 0), Is.False);
+        Assert.That(m.AwayOnHold(new ResponseCubeHeldItem(ResponseCubeHeldItem.ModeRelease, 0, 7), 0), Is.False);
+        Assert.That(m.AwayOnHold(new ResponseCubeHeldItem(ResponseCubeHeldItem.ModeHold, 0, 7, key + 1, 1, 100), 0), Is.False);
+        var plain = new CubeCellMap();
+        plain.AddMapCube(CubeCell.Of(cell), cell, new CubeTraits { Kind = 4 });
+        Assert.That(plain.AwayOnHold(new ResponseCubeHeldItem(ResponseCubeHeldItem.ModeHold, 0, 7, key, 1, 100), 0), Is.False);
+        Assert.That(m.IsAway(key) || plain.IsAway(key), Is.False);
+        // 0x1b sends any cube away (GetCubeByKey only, :10201-10203)
+        Assert.That(plain.SendAway(key, 100, 0), Is.True);
+        Assert.That(plain.SendAway(key + 1, 100, 0), Is.False);
+    }
+
+    [Test]
+    public void APeriodOfZeroNeverEndsAndATickAlreadyPastIsALongPeriod()
+    {
+        // Timer::Start(unsigned) and IsExpired's m_nPeriod == 0 (timer.cpp:39-46, :167-172)
+        var cell = Near(Pc);
+        int key = CubeCell.Key(cell);
+        var m = Map(cell, cell, Weapon());
+        Assert.That(m.SendAway(key, 500, 500), Is.True);
+        Assert.That(m.TickAway(500 + 1_000_000), Is.EqualTo(0));
+        var n = Map(cell, cell, Weapon());
+        Assert.That(n.SendAway(key, 400, 500), Is.True);
+        Assert.That(n.TickAway(600), Is.EqualTo(0));
+        Assert.That(n.TickAway(500 + 3_600_000), Is.EqualTo(0));
+        Assert.That(n.TickAway(unchecked(500 - 100)), Is.EqualTo(1));   // the unsigned period ran out after the tick wrapped
+    }
+
+    [Test]
+    public void AGroundCubeKeepsItsCollisionWhileAway()
+    {
+        // FUN_1410caf20 :3154 and FUN_1410c9db0 :3666: field44 1 (ground) keeps its collision group
+        var cell = Near(Pc);
+        int key = CubeCell.Key(cell);
+        var ground = Weapon();
+        ground.Kind = 1;
+        Assert.That(Map(cell, cell, ground).AwayCollides(key), Is.True);
+        var obj = Weapon();
+        obj.Kind = 4;
+        Assert.That(Map(cell, cell, obj).AwayCollides(key), Is.False);
+    }
+
+    [Test]
+    public void TheAwayTickAllocatesNothing()
+    {
+        var m = new CubeCellMap();
+        for (int i = 0; i < 20; i++) m.AddMapCube((i, 1, 0), new Vector3(i * 150f, 150f, 0f), Weapon());
+        for (int i = 0; i < 20; i++) m.SendAway(CubeCell.Key(i, 1, 0), 1000 + i * 10, 0);
+        m.TickAway(1);
+        m.TickAway(1005);   // the first back, warms the list
+        long before = System.GC.GetAllocatedBytesForCurrentThread();
+        for (int t = 1006; t < 1300; t++) m.TickAway(t);
+        Assert.That(System.GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(m.AwayCount, Is.Zero);
+        Assert.That(m.TickAway(5000), Is.Zero);
+    }
+
     [TestCase(0x10, true), TestCase(0x1d, true), TestCase(0x1e, true), TestCase(0x20, true), TestCase(0x2f, true), TestCase(1, false), TestCase(0, false)]
     public void TheRefusedStatesAreTheSetThePickAndTheSendShare(int state, bool refused) =>
         Assert.That(PullObjectWeapon.RefusedState(state), Is.EqualTo(refused));

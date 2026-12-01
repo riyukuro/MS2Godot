@@ -108,8 +108,8 @@ public sealed class HeldItem
     /// map's weapons are not known, so nothing is held.</item>
     /// <item>0x12, error 0 (:10179-10186): the pc's held item is let go.</item>
     /// </list>
-    /// STILL-OPEN: the cube weapon's value (m_n1c, CubeMapInformationService::FUN_1410caf20) and the cube map's weapon
-    /// components have no port (the Liftable side).
+    /// The cube's away until the answer's tick (CubeMapInformationService::FUN_1410caf20) is CubeCellMap.AwayOnHold.
+    /// STILL-OPEN: the cube weapon's value (m_n1c) and the cube map's weapon components have no port (the Liftable side).
     /// </summary>
     public bool ResponseCube(ResponseCubeHeldItem m, int pcId, Func<int, bool> cubeHasWeapon, bool itemExists)
     {

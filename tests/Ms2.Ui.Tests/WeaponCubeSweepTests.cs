@@ -90,6 +90,13 @@ public class WeaponCubeSweepTests
                     bool reach = Vector3.Distance(corner, high) <= range;
                     if (!reach) refusedByRange++;
                     Assert.That(PullObjectWeapon.Find(false, 1, high, 0f, alone), Is.EqualTo(reach ? key : -1), $"{name} cube {key:x}: its range from the cell's far point");
+                    // lifted: away until the answer's tick, refused by the key and the mouse; back at the tick, picked again
+                    var hold = new Ms2.Net.Packets.ResponseCubeHeldItem(Ms2.Net.Packets.ResponseCubeHeldItem.ModeHold, 0, 1, key, 1, 30000);
+                    Assert.That(alone.AwayOnHold(hold, 0), Is.True, $"{name} cube {key:x}: a hold sends it away");
+                    Assert.That(PullObjectWeapon.Find(false, 1, from, 0f, alone), Is.EqualTo(-1), $"{name} cube {key:x}: away");
+                    Assert.That(MouseInteract.FindWeapon(alone, new Vec3(corner.X, corner.Y - 5000, corner.Z + 75), new Vec3(0, 1, 0), out _), Is.EqualTo(-1), $"{name} cube {key:x}: away from the mouse");
+                    Assert.That(alone.TickAway(30000), Is.EqualTo(1), $"{name} cube {key:x}: back at its tick");
+                    if (inRange) Assert.That(PullObjectWeapon.Find(false, 1, from, 0f, alone), Is.EqualTo(key), $"{name} cube {key:x}: picked again");
                 }
             }
         }
