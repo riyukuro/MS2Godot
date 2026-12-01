@@ -39,6 +39,9 @@ public sealed class EffectPart
     public bool OnlyCasterMyPC, OnlyTargetMyPC;
     /// <summary>ignoreOptimize (CEffectParam::m_bIgnoreOptimize): the part is made for an owner the optimizer hides too.</summary>
     public bool IgnoreOptimize;
+    /// <summary>effectObjectKfmName (CNifEffectParam::m_strEffectObjectKfm, nifeffectparam.cpp:373): the kfm actor a nif part makes as an
+    /// effect object on the target's actor beside its nif (CNifEffect::vfunc_4, nifeffectparam.cpp:685-691); empty for no object.</summary>
+    public string EffectObjectKfm = "";
     /// <summary>offSkip (CEffectParam::vfunc_1, effectservice.cpp:649-662, m_bOffSkip +0x31): CreateEffect @0x14119eae0
     /// (effectservice.cpp:318-345), CNifEffect::vfunc_3 (nifeffectparam.cpp:763) and EffectSkipMgr::ShouldSkipByView make no
     /// view test for the part.</summary>
@@ -233,6 +236,7 @@ public sealed class EffectTable
             p.OnlyCasterMyPC = B((string)e.Attribute("onlyCasterMyPC"), false);
             p.OnlyTargetMyPC = B((string)e.Attribute("onlyTargetMyPC"), false);
             p.IgnoreOptimize = B((string)e.Attribute("ignoreOptimize"), false);
+            if (string.Equals(p.Type, "nif", StringComparison.OrdinalIgnoreCase)) p.EffectObjectKfm = ((string)e.Attribute("effectObjectKfmName") ?? "").Trim();
             p.OffSkip = B((string)e.Attribute("offSkip"), false);
             p.LodSkipLevel = I((string)e.Attribute("lodSkipLevel"), 0);
             if (string.Equals(p.Type, "soundEvent", StringComparison.Ordinal)) p.ForceHearDistance = F((string)e.Attribute("forceHearDistance"), 0f);
