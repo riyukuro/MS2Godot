@@ -497,8 +497,8 @@ public sealed partial class RemoteLayer
     /// player's party id, guild name and buff list are the range filter's (a party or guild heal of another player's magic; a
     /// buff filter reads the target's list, basecollision.cpp:327-336). The local player's ground point (PCBase::FUN_141678710)
     /// is its height over the ground below it; the other players' and the npcs' are not known (zero: their position).
-    /// STILL-OPEN: the local player's buff state (pvp, hidden, invincible), its hp pair (the range's stat sort) and its state
-    /// id are not fed here.</summary>
+    /// Its hp pair, buff list's hidden / invincible / pvp on/off / forceApplyTarget, state id and death are its own
+    /// (<see cref="Ms2.Ui.Skills.SkillHit.OwnPcStats"/>), as the other players' are theirs.</summary>
     void FillMagicObjects()
     {
         magicObjects.Clear();
@@ -507,9 +507,12 @@ public sealed partial class RemoteLayer
         var live = LiveSession.Instance;
         var own = live?.OwnPvp ?? default;   // PC::vfunc_116 and HasPvPPoint of the own CPvPInfo
         float above = OwnGroundDistance();
-        magicObjects.Add(new HitCandidate { Id = Tracker.SelfObjectId, Position = pos, Body = SkillHit.PlayerBody(pos, magicPlayer.FacingRotZ),
-            Ground = above == float.MaxValue ? default : pos - new System.Numerics.Vector3(0, 0, above), Kind = HitKind.Pc, Team = own.PcTeam, PvPPoint = own.HasPoint, Hp = 1, PartyId = live?.Party?.PartyId ?? 0,
-            GuildName = live?.Me.GuildName, Buffs = live?.OwnBuffList });
+        var me = new HitCandidate { Id = Tracker.SelfObjectId, Position = pos, Body = SkillHit.PlayerBody(pos, magicPlayer.FacingRotZ),
+            Ground = above == float.MaxValue ? default : pos - new System.Numerics.Vector3(0, 0, above), Kind = HitKind.Pc, Team = own.PcTeam, PvPPoint = own.HasPoint,
+            PartyId = live?.Party?.PartyId ?? 0, GuildName = live?.Me.GuildName };
+        var stat = Ms2Godot.Ui.StubHudData.Instance.Player;   // the own Stat's hp pair (LiveSession.ApplyStat)
+        SkillHit.OwnPcStats(ref me, stat.HpCurrent, stat.HpMax, live?.OwnBuffList, live?.OwnCurStateIdNow ?? 0, live?.Me.Dead ?? false);
+        magicObjects.Add(me);
     }
 
     /// <summary>The local player's position in client space into <see cref="magicPlayerPos"/>; null without a local player.</summary>

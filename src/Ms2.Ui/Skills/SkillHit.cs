@@ -913,6 +913,26 @@ public static class SkillHit
         }
     }
 
+    /// <summary>
+    /// The own PC's stats as another's magic's pick reads them: WorldService's list holds the MyPC object itself, so the
+    /// filter and the sort read its own hp pair (FUN_141670a00(4) / FUN_141670a30(4): <see cref="FilterTarget"/>'s hp test,
+    /// <see cref="StatSort"/>'s ratio), its buff list (the range's buff filter; IsHidden, the invincible kind, pvp on/off and
+    /// forceApplyTarget: basecollision.cpp:792, :797-805), its current state id (the arrow fill's state filter) and its death,
+    /// as <see cref="HitCandidate"/>s of the other players carry theirs.
+    /// </summary>
+    public static void OwnPcStats(ref HitCandidate own, long hp, long hpMax, AdditionalBuffList buffs, int stateId, bool dead)
+    {
+        own.Hp = hp;
+        own.HpMax = hpMax;
+        own.Buffs = buffs;
+        own.Hidden = buffs?.IsHidden ?? false;
+        own.Invincible = buffs?.Invincible ?? 0;
+        own.PvpOnOff = buffs?.IsPvpOnOff ?? false;
+        own.ForceApplyTarget = buffs?.ForceApplyTarget ?? 0;
+        own.StateId = stateId;
+        own.Dead = dead;
+    }
+
     /// <summary>The body box of a player (PC::SetDefaultBoundingBox, pc.cpp:2776): size (70, 35, 150), add (0, 35, 0).</summary>
     public static HitBox PlayerBody(Vector3 pos, float rotZDegrees) =>
         HitBox.Pose(new Vector3(70, 35, 150), new Vector3(0, 35, 0), pos, new Vector3(0, 0, rotZDegrees));
