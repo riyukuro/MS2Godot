@@ -273,16 +273,17 @@ public sealed class NpcTable
     public NpcTable(PackSet packs, EffectDummyTable effectDummies, string language = null)
     {
         var dummies = effectDummies?.Default ?? Array.Empty<EffectDummy>();
+        Func<XElement, XElement> pick = n => Ms2.Ui.FeatureElements.SelectEnvironment(packs, n);
         var files = packs.List("Xml").Where(n => n.StartsWith("npcdata/", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).ToList();
         if (PerFileTable.Choose(files.Count > 0, () => null, () => PerFileTable.Rows(packs, "npc/", "npc")) is { } perFile)      // GMS2: npc/<aa>/<bb>/<id>.xml
             foreach (var n in perFile.Root.Elements("npc"))
-                if (ParseRow(n, dummies) is { } row) rows[row.Id] = row;
+                if (ParseRow(n, dummies, pick) is { } row) rows[row.Id] = row;
         foreach (var entry in files)
         {
             XDocument x;
             try { x = PackXml.Parse(packs.Read("Xml", entry)); } catch { continue; }
             foreach (var n in x.Descendants("npc"))
-                if (ParseRow(n, dummies) is { } row) rows[row.Id] = row;
+                if (ParseRow(n, dummies, pick) is { } row) rows[row.Id] = row;
         }
         LoadNames(new GameStrings(packs, language ?? "en"));
     }
@@ -301,10 +302,17 @@ public sealed class NpcTable
     /// One &lt;npc id&gt; element of an npcdata file: its &lt;environment&gt; read into a row, with the default effect dummies
     /// merged with the npc's own; null without an id or an environment.
     /// </summary>
-    public static NpcRow ParseRow(XElement n, IReadOnlyList<EffectDummy> defaultDummies)
+    public static NpcRow ParseRow(XElement n, IReadOnlyList<EffectDummy> defaultDummies) => ParseRow(n, defaultDummies, null);
+
+    /// <summary>
+    /// <see cref="ParseRow(XElement, IReadOnlyList{EffectDummy})"/> with the client's environment pick: the npc file's several
+    /// &lt;environment locale feature&gt; rows are folded by FUN_14028f8d0 (CNpcData::Load, npcdata.cpp:776), the client's locale
+    /// and enabled features only, not the first row. <paramref name="pickEnvironment"/> null takes the first &lt;environment&gt;.
+    /// </summary>
+    public static NpcRow ParseRow(XElement n, IReadOnlyList<EffectDummy> defaultDummies, Func<XElement, XElement> pickEnvironment)
     {
         if (!int.TryParse((string)n.Attribute("id"), out int id)) return null;
-        var env = n.Element("environment");
+        var env = pickEnvironment != null ? pickEnvironment(n) : n.Element("environment");
         if (env == null) return null;
         // the recorded GMS2 data keeps the npc's basic attributes (friendly, class, hpBar, defenceMaterial, level, portrait ...) in a child
         // <basic>; the npcdata rows carry them on <environment>. The environment's own attributes win. The row element may be in a
