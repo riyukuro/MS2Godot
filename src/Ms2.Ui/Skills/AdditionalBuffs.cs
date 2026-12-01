@@ -71,6 +71,16 @@ public sealed class AdditionalBuff
     /// <summary>IsActive @0x14096d7a0: not suspended, and for keep condition 99 the enabled flag.</summary>
     public bool IsActive => !Suspended && (!LevelData.IsKeepCondition99 || Enabled != 0);
 
+    /// <summary>FUN_14096d6b0 (additionalcli_1.cpp:598): the keep effect is the own cast's to play: a level, not a hidden
+    /// disabled keep condition 99, cast by the owner, with a keep effect, and neither a cool down time nor a duration.
+    /// Callers (not ported): clonepc.cpp:639, uimyinfodialog.cpp:679.</summary>
+    public bool IsOwnContinuousKeepEffect =>
+        LevelData != null
+        && !(Enabled == 0 && LevelData.IsKeepCondition99)
+        && OwnerId == CasterId
+        && !string.IsNullOrEmpty(LevelData.KeepEffect)
+        && !(LevelData.CoolDownTime > 0f || LevelData.DurationTick > 0);
+
     internal void ApplyState(BuffState s)
     {
         StartTick = s.StartTick;

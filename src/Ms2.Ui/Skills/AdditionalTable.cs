@@ -14,6 +14,8 @@ public sealed class AdditionalLevelData
     /// <summary>&lt;Basic durationTick keepCondition&gt;.</summary>
     public uint DurationTick;
     public int KeepCondition;
+    /// <summary>&lt;Basic coolDownTime&gt; (m_fCoolDownTime, additionalactionadditional.cpp:1069; 0 without it).</summary>
+    public float CoolDownTime;
     /// <summary>&lt;Basic maxBuffCount&gt; (m_nMaxBuffCount, additionalactionadditional.cpp:1063; 1 without it, :854): the
     /// overlap cap AdditionalCustomCli's ctor (additionalcli_1.cpp:710) clamps its count to.</summary>
     public uint MaxBuffCount = 1;
@@ -187,6 +189,7 @@ public sealed class AdditionalLevelData
         {
             lv.DurationTick = Xml.UInt(basic, "durationTick");
             lv.KeepCondition = Xml.Int(basic, "keepCondition");
+            lv.CoolDownTime = Xml.Float(basic, "coolDownTime");
             if (basic.Attribute("maxBuffCount") != null) lv.MaxBuffCount = Xml.UInt(basic, "maxBuffCount");
             lv.EventBuffType = Xml.UInt(basic, "eventBuffType");
             lv.InvokeEvent = Xml.Int(basic, "invokeEvent");
