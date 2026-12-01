@@ -458,7 +458,9 @@ public partial class HudScene
 
     bool pollRefusedNoRecord;                      // the refused poll made no record (vfunc_104 null: the auto change goes)
 
-    /// <summary>The poll's world for the keys' skills (QuickSlotWorld), taken once per state.</summary>
+    /// <summary>The poll's world for the keys' skills (QuickSlotWorld), taken once per state. The buffs' skill mask is read
+    /// again each call: SkillSlot::IsDisabled asks PCBase::GetSkillUseDisableMask (pcbase.cpp:3461-3470) at every check, so a
+    /// silence that comes while no skill state runs holds the polled keys at once.</summary>
     SlotWorld OwnPollWorld()
     {
         if (ownPollWorld == null)
@@ -466,6 +468,7 @@ public partial class HudScene
             ownPollWorld = QuickSlotWorld();
             ownPollHeld = ownPollWorld.Weapon is { } h ? weaponActions.FindAction(h.Right, h.Left) : null;
         }
+        else ownPollWorld.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;
         return ownPollWorld;
     }
 
@@ -1360,7 +1363,7 @@ public partial class HudScene
     static bool OwnKeyDown(Key g) => !Ms2.Ui.InputBlock.OwnKeysBlocked && Input.IsPhysicalKeyPressed(g);
 
     /// <summary>The hold check's world: the quick slots' one, taken once per state, with the player's level, hp, sp, ep and
-    /// meso read again each call (the cost check, FUN_14176a380).</summary>
+    /// meso (the cost check, FUN_14176a380) and the buffs' skill mask read again each call.</summary>
     /// <summary>
     /// PCBase::vfunc_103 @0x1416738c0 (pcbase.cpp:2703): the last used record unless CSkillRecord::FUN_141759e40 says it is
     /// done (its motion is past the level's motions).
@@ -1378,6 +1381,7 @@ public partial class HudScene
         ownHoldWorld.Level = p.Level; ownHoldWorld.Hp = p.HpCur; ownHoldWorld.Sp = p.SpCur; ownHoldWorld.Ep = p.EpCur;
         ownHoldWorld.MaxHp = p.HpMax; ownHoldWorld.MaxSp = p.SpMax; ownHoldWorld.MaxEp = p.EpMax;
         ownHoldWorld.Meso = p.Mesos;
+        ownHoldWorld.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;   // GetSkillUseDisableMask at each check (pcbase.cpp:3461)
         SetSlotWorldRide(ownHoldWorld);
         return ownHoldWorld;
     }
