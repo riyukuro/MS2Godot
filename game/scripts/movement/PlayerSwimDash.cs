@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Ms2.Ui.Skills;
 using Ms2Godot.Movement;
 using Act = Ms2Godot.Movement.ActionAnims.Act;
 
@@ -9,15 +10,18 @@ namespace Ms2Godot;
 /// StateSwimDash (state 0x1c, stateswimdash.cpp:242, a StateMoveSkill with fallback StateSwim 0x1b): the own pc's swim sprint,
 /// which StateSkill::UseStateSkill (stateskill.cpp:2059) enters with the cast's StateSkillData when the attack key in
 /// water gives the swim dash skill (CKeyTable::GetSkillIdByKey, keytable.cpp:1460). <see cref="StartSwimDash"/> is that entry.
-/// STILL-OPEN: CSkillSystem::FUN_141765b80 (skillslot.cpp:2200-2216, the skill's own use check each frame of
-/// StateMoveSkill::FUN_1417df6a0) is not ported; the chair and bed keys (stateswimdash.cpp:143-150, TryUseChairOrBed) are not
+/// The state's check each frame is <see cref="MoveSkillCheck"/>
+/// (StateMoveSkill::FUN_1417df6a0, statemanager.cpp:782-803). STILL-OPEN: the chair and bed keys (stateswimdash.cpp:143-150, TryUseChairOrBed) are not
 /// read here. The speed is vfunc_95's (<see cref="RatedSpeed"/>).
 /// </summary>
 public partial class Player
 {
     int swimDashSkill;        // StateMoveSkill m_spData->m_nSkill
     long swimDashEp;          // m_spRec->m_nEp, the level's EP (FUN_1417df430)
-    float swimDashTick;       // m_tick, Check(1000)
+    MoveSkillCheck moveCheck; // m_tick and FUN_1417df6a0
+    static readonly Func<long> hudEp = () => Ui.StubHudData.Instance.EpCurrent;
+    Func<long> CurrentEpOrHud => CurrentEp ?? hudEp;
+    Func<bool> ownSkillUsableFn;   // OwnSkillUsable once, so a frame allocates no delegate
 
     /// <summary>CKeyTable::IsSkillKeyDown of a skill id (StateSwimDash::vfunc_36, stateswimdash.cpp:199-208), the HUD's key
     /// table; null reads none.</summary>
@@ -25,6 +29,10 @@ public partial class Player
     /// <summary>CSkillSystem::FUN_141769440 with a reason (stateswimdash.cpp:116: 7, the EP notice 0x48 and its sound), the
     /// HUD's notice; null shows none.</summary>
     public Action<int> SkillRefused;
+    /// <summary>CSkillSystem::FUN_141765b80 (<see cref="MoveSkillCheck.OwnUse"/>) of the dash skill, the HUD's; null for a body that
+    /// is not the player's own (the client asks only MyPC).</summary>
+    public Func<int, bool> OwnSkillUse;
+    bool OwnSkillUsable() => OwnSkillUse(swimDashSkill);
     /// <summary>StateSwimDash::FUN_1417fbec0 (stateswimdash.cpp:221-233): the dash effect (PC::GetSwimEffectName(0x32)) started,
     /// the last one stopped first.</summary>
     public event Action SwimDashEffectStart;
@@ -41,7 +49,7 @@ public partial class Player
         Enter(MoveState.SwimDash);
         swimDashSkill = skill;
         swimDashEp = ep;
-        swimDashTick = 0;
+        moveCheck.Init();
         SwimDashEffectStart?.Invoke();
         HeldStateEntered?.Invoke(Ms2.Ui.HeldItemState.SwimDash);
     }
@@ -74,18 +82,14 @@ public partial class Player
         }
         else { Enter(MoveState.Idle); return true; }                                                        // :160-162
         if (State != MoveState.SwimDash) return true;
-        // StateMoveSkill::FUN_1417df6a0 (statemanager.cpp:782-803): each second the EP (stat 10) under the level's EP goes to
-        // the fallback, and vfunc_3 shows reason 7 (stateswimdash.cpp:114-118)
-        swimDashTick += dt;
-        if (swimDashTick >= 1f)
+        // StateMoveSkill::FUN_1417df6a0 (statemanager.cpp:782-803, MoveSkillCheck): each second the EP (stat 10) under the level's EP
+        // goes to the fallback, and vfunc_3 shows reason 7 (stateswimdash.cpp:114-118); the own pc's skill use check does too
+        var check = moveCheck.Update(dt, swimDashEp, CurrentEpOrHud, OwnSkillUse == null ? null : ownSkillUsableFn ??= OwnSkillUsable);
+        if (check != MoveSkillCheck.Result.Continue)
         {
-            swimDashTick = 0;
-            if ((CurrentEp?.Invoke() ?? Ui.StubHudData.Instance.EpCurrent) < swimDashEp)
-            {
-                Enter(MoveState.Swim);
-                SkillRefused?.Invoke(7);
-                return true;
-            }
+            Enter(MoveState.Swim);
+            SkillRefused?.Invoke(7);
+            return true;
         }
         // vfunc_3: the move at the speed the owner has now (vfunc_95), then the dash speed set (Client::Constants
         // SwimDashSpeed, m/s), so the first frame moves at the swim speed

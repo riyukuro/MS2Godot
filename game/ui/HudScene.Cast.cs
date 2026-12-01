@@ -40,6 +40,7 @@ public partial class HudScene
     float ownChargingAttackKey = -1, ownChargingComboKey = -1;
     uint ownChargingComboTick;
     double ownKeyPos = -1;
+    Func<int, bool> ownSkillUse;                   // the move states' own use check, one delegate
     SlotWorld ownHoldWorld;                        // the hold check's cast test world, taken once per state
     static readonly SerialIds serialIds = new();   // GenerateSerialId's function static
     static readonly Random crtRandom = new();
@@ -815,6 +816,7 @@ public partial class HudScene
         {
             me.SkillKeyHeld = ownSkillKeyHeld ??= OwnSkillKeyHeld;   // StateSwimDash::vfunc_36's IsSkillKeyDown
             me.SkillRefused = castRefusal ??= ShowCastRefusal;      // its vfunc_3's FUN_141769440(7)
+            me.OwnSkillUse = ownSkillUse ??= id => MoveSkillCheck.OwnUse(OwnHoldWorld(), (uint)id);   // FUN_1417df6a0's FUN_141765b80
             me.StartSwimDash((int)r.Skill.Id, r.Level.Ep);
         }
         else if (kind == SkillCast.ClimbState) me.StartClimbSkill();   // the gate's snap, then StateClimb TakeUp / TakeDown

@@ -20,7 +20,7 @@ namespace Ms2Godot.Tests;
 ///   (vfunc_5, :102-108);
 /// - no move input goes to StateIdle (:155-157); off the water StateIdle (:160-162);
 /// - the EP under the level's EP at the one second check goes to StateSwim with refusal 7 (FUN_1417df6a0,
-///   statemanager.cpp:782-803; :114-118);
+///   statemanager.cpp:782-803; :114-118), and so does the skill's own use check refusing, on any frame;
 /// - the server's mode 6 refusal of 0x1c goes to StateIdle (scenestategame.cpp:3440-3447, statemanager.cpp:682-685);
 /// - a frame of the dash allocates nothing.
 /// Quits with 0 when all hold, else 1.
@@ -36,6 +36,7 @@ public partial class SwimDashCheck : Node3D
     int frames;
     bool attackHeld, skillKeyHeld;
     long ep = 100;
+    bool ownUse = true;
     const float Dt = 1f / 60;
     const int SwimDashSkill = 20000001;
     static readonly Vector3 Water = new(0, 0, 0), Land = new(0, 0, 20000);
@@ -63,6 +64,7 @@ public partial class SwimDashCheck : Node3D
         pc.SkillKeyHeld = id => skillKeyHeld && id == SwimDashSkill;
         pc.SkillRefused = why => events.Add($"refused {why}");
         pc.CurrentEp = () => ep;
+        pc.OwnSkillUse = id => ownUse && id == SwimDashSkill;
         pc.SwimDashEffectStart += () => events.Add("effect start");
         pc.SwimDashEffectStop += () => events.Add("effect stop");
         step = typeof(Player).GetMethod("Step", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -195,6 +197,17 @@ public partial class SwimDashCheck : Node3D
         Where("low EP");
         Expect(pc.ClientStateId == 0x1b && events.Contains("refused 7"), $"low EP: state {pc.ClientStateId:x}, events {string.Join(", ", events)}");
         ep = 100;
+
+        // the skill's own use check (FUN_141765b80) refusing: the next frame, not only the second's tick
+        Swim();
+        Dash();
+        Steps(0.2f);
+        Expect(pc.ClientStateId == 0x1c, $"the use check passing: state {pc.ClientStateId:x}");
+        ownUse = false;
+        Steps(Dt * 2);
+        Where("own use refused");
+        Expect(pc.ClientStateId == 0x1b && events.Contains("refused 7"), $"own use refused: state {pc.ClientStateId:x}, events {string.Join(", ", events)}");
+        ownUse = true;
 
         // the server's refusal of the dash (OnSkillUseFailed mode 6 with state 0x1c): StateIdle, the effect stopped; a
         // refusal of another state, or one after the dash ended, changes nothing
