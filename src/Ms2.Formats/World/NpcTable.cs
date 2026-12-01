@@ -185,6 +185,9 @@ public sealed class NpcRow
     public bool BigHpBar => HasTag("big_hp_bar");
     /// <summary>Property tag 2: the head hp bar is shown from spawn.</summary>
     public bool AlwaysDisplayHpBar => HasTag("always_display_hp_bar");
+    /// <summary>CNpcData::HasPropertyTag(0x1a) "ignore_talk_distance" (npcdata.cpp:1381): CNpc::IsInTalkRange is always true.</summary>
+    public bool IgnoreTalkDistance => HasTag("ignore_talk_distance");
+
     /// <summary>A property tag, matched as the client's tag parser does (CompareNoCase).</summary>
     public bool HasTag(string tag) => PropertyTags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase));
     /// <summary>Property tag 4: the target HP bar comes up at spawn and has no timer (UIUpperHpBar's boss form).</summary>

@@ -1141,7 +1141,7 @@ public sealed partial class NpcTalk : Node
         float distance = now != null ? (now.Position - player.GlobalPosition).Length() : 0;
         // the npc may still be walking to the server's talk block (a walk block before it does not stop it): its walk is not the pc leaving (NpcTalkRange.Floor)
         float rangeFloor = now != null ? rangeWindow.Observe((long)Time.GetTicksMsec(), ToNumerics(now.Position)) : rangeWindow.Floor;
-        bool inRange = now != null && Ms2.Net.Replay.NpcTalkRange.InRange(now.Row.HasTag("26"), distance, limit, now.Row.CapsuleRadius, rangeFloor);
+        bool inRange = now != null && Ms2.Net.Replay.NpcTalkRange.InRange(now.Row.IgnoreTalkDistance, distance, limit, now.Row.CapsuleRadius, rangeFloor);
         bool restricted = inRange && Ms2.Ui.Guide.GuideManager.Current?.IsRestricted(Ms2.Ui.Guide.GuideLimit.ActionTalk) == true;
         if (inRange && !restricted) return;
         GD.Print($"talk: npc {npc.Row.Id} (object {npc.ObjectId}) {(now == null ? "is gone" : restricted ? "is held by the guide" : "is out of talk range")}, the talk ends");
