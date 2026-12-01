@@ -20,6 +20,8 @@ public sealed class LapenshardData
     readonly List<LapenshardMessage> log = new();
 
     public int Count => worn.Count;
+    /// <summary>Counts the packets that changed the worn table; a cache of what is read from it is taken again when it moves.</summary>
+    public int Version { get; private set; }
     /// <summary>MyPC::GetLapenshardItemId: the item worn in the slot, 0 for none.</summary>
     public int GetItemId(int slot) => worn.TryGetValue(slot, out var id) ? id : 0;
 
@@ -65,9 +67,28 @@ public sealed class LapenshardData
         return (slots, counts);
     }
 
+    /// <summary>MyPC::UpdateLapenshardGrades (@0x14152fa20, mypc.cpp:4294): over the worn ids (the count table), those whose
+    /// CItemLapenshardData mask is 1 (red) and whose item row exists give the item's skill id its highest skill level;
+    /// MyPC::GetLapenshardSkillLevel (:4335) reads it. STILL-OPEN: it reads 0 while CContentShutdown 0x5b is set, which this
+    /// client does not keep.</summary>
+    /// <param name="mask">The lapenshard row's mask of an item id, null without a row.</param>
+    /// <param name="skill">The item row's (skill id, skill level), null without a row.</param>
+    public Dictionary<int, ushort> SkillGrades(Func<int, bool> hasRow, Func<int, uint?> mask, Func<int, (int Skill, int Level)?> skill)
+    {
+        var grades = new Dictionary<int, ushort>();
+        foreach (var id in Replay(hasRow).Counts.Keys)
+        {
+            if (mask(id) != 1 || skill(id) is not { } s) continue;
+            grades.TryGetValue(s.Skill, out var grade);
+            grades[s.Skill] = (ushort)Math.Max(s.Level, grade);
+        }
+        return grades;
+    }
+
     /// <summary>Whether <paramref name="m"/> changed the worn table (modes 0 to 2).</summary>
     public bool Apply(LapenshardMessage m)
     {
+        Version++;
         switch (m)
         {
             case LapenshardMessage.Worn w:

@@ -32,6 +32,10 @@ public partial class LiveSession
     /// <summary>The own pc's last made pet: its object id and CPet m_nPetId (SetPetId, scenestategame.cpp:9697).</summary>
     (int ObjectId, int PetId) ownFieldPet;
 
+    /// <summary>WorldService::FindPetByKind (worldservice_1.cpp:6555) with the own object id: the own pet is in the field.
+    /// STILL-OPEN: the client also skips a pet whose FUN_140f4a450 value is above its FUN_140b11020 one (a range).</summary>
+    public bool OwnPetInField => Me.PetObjectId != 0 && (remote?.HasNpc(Me.PetObjectId) ?? false);
+
     /// <summary>
     /// UIGameMenuDialog::RefreshMenu's pet part (uigamemenudialog.cpp:1513-1518): the local pc's pet object (FUN_141676a10, the
     /// m_unk_b70 object) gives (its row's m_nType == 1, CPetManager::GetAuto); null without the object. A pet whose row is not in

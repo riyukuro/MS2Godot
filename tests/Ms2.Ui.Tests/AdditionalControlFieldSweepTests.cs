@@ -22,7 +22,7 @@ public class AdditionalControlFieldSweepTests
     /// <summary>The stun values FUN_1409713b0 / StateStun::vfunc_4 give a sub of their own (statestun.cpp:77-113).</summary>
     static readonly uint[] KnownStuns = { 1, 2, 3, 4, 5, 6, 7, 8, 99 };
 
-    static IEnumerable<XElement> Rows(Ms2.Formats.Pack.PackSet packs)
+    internal static IEnumerable<XElement> Rows(Ms2.Formats.Pack.PackSet packs)
     {
         var names = packs.List("Xml");
         bool kms = false;

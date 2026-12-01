@@ -22,6 +22,9 @@ public sealed class AdditionalLevelData
     /// <summary>&lt;Basic eventBuffType&gt; (m_nEventBuffType, :1053): 3 marks the adventure level's current ability
     /// (CAdventureLevelTableHelper::FindCurrent).</summary>
     public uint EventBuffType;
+    /// <summary>&lt;Basic group&gt; (m_nGroup, additionalactionadditional.cpp:1052; GetGroup :907): the effect group
+    /// AdditionalCliList::HasEnabledInGroup (additionalcli_2.cpp:1056) asks; 0 without it.</summary>
+    public int Group;
     /// <summary>&lt;Basic pvpOnOff&gt; (m_bPvpOnOff +0x64, :1066): AdditionalCliList::FUN_140972a00 (additionalcli_2.cpp:1081)
     /// sets the list's pvp on/off from any enabled, unsuspended effect with it.</summary>
     public bool PvpOnOff;
@@ -200,6 +203,7 @@ public sealed class AdditionalLevelData
             lv.CoolDownTime = Xml.Float(basic, "coolDownTime");
             if (basic.Attribute("maxBuffCount") != null) lv.MaxBuffCount = Xml.UInt(basic, "maxBuffCount");
             lv.EventBuffType = Xml.UInt(basic, "eventBuffType");
+            lv.Group = Xml.Int(basic, "group");
             lv.InvokeEvent = Xml.Int(basic, "invokeEvent");
             lv.PvpOnOff = Xml.Bool(basic, "pvpOnOff");
             lv.ForceApplyTarget = Xml.Int(basic, "forceApplyTarget");

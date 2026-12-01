@@ -4685,6 +4685,15 @@ public partial class HudScene : Node, IUiStageHost
         world.IsFeatureEnabled = hudModel.IsFeatureEnabled;
         world.RunningLevel = () => RunningOwnCast()?.Level;
         world.HasEffect = (id, level, count, compare) => ownBuffs?.Has(id, level, count, compare) == true;
+        // FUN_14176a8c0 (skillslot.cpp:3190-3262): requireEffect and the blocked effect groups read the own buffs; the held object's
+        // skill, the instance type (DAT_143ab287c), the lapenshard skill grades, the own pet and the map type 9 field
+        world.TakeBuffs(() => ownBuffs);
+        world.HeldItemSkill = HeldItemSkillOf(live);
+        world.GameMode = live?.CurrentEntry?.InstanceType ?? 0;
+        world.IsMapType9 = id => slotField != null && slotField.Id == id && slotField.MapType == 9;
+        world.PetNearby = live?.OwnPetInField == true;
+        world.EmotionLevel = id => live?.Emotions.LevelOf((int)id) is { } lv ? (ushort)lv : null;
+        world.LapenshardLevel = id => live != null && OwnLapenshardGrades(live).TryGetValue((int)id, out var g) ? g : (ushort)0;
         // Unk_SsBuffs::FUN_140970bf0 and IsSkillUseDisabled (skillslot.cpp:1370-1380, :3311-3325): the own buffs' silence
         world.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;
         world.SkillUseDisabled = slotSkillUseDisabled ??= id => ownBuffs?.IsSkillUseDisabled(id) == true;

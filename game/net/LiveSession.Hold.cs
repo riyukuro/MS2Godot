@@ -26,6 +26,19 @@ public partial class LiveSession : IHoldWorld
     /// <summary>The own skill state's sub id (<see cref="Player.SkillSubState"/>); 0 in another state.</summary>
     int IHoldWorld.HoldSubState => OwnCurStateIdNow == HoldAction.StateSkill ? player.SkillSubState : 0;
 
+    /// <summary>StateHold's FUN_1417cd060 (MyPC::FUN_141527960, mypc.cpp:1996): the own pc is in the hold and the held actor is
+    /// another player that has a ridee (<see cref="Player.HoldTargetId"/>). The skill use check refuses it.</summary>
+    public bool OwnHoldsRidee
+    {
+        get
+        {
+            if (player == null || !IsInstanceValid(player)) return false;
+            int id = player.HoldTargetId;
+            return id != 0 && id != selfObject && remote != null
+                && remote.HoldPcInfo(id, out bool hasRidee, out _, out _, out _, out _, out _, out _) && hasRidee;
+        }
+    }
+
     /// <summary>FindPCById: another player here, or the own pc.</summary>
     bool IHoldWorld.IsPc(int objectId) =>
         objectId == selfObject || remote != null && remote.HoldPcInfo(objectId, out _, out _, out _, out _, out _, out _, out _);

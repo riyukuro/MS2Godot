@@ -347,6 +347,15 @@ public sealed class AdditionalBuffList
         return false;
     }
 
+    /// <summary>AdditionalCliList::HasEnabledInGroup @0x1409702d0 (additionalcli_2.cpp:1056): an enabled effect whose level data
+    /// has the group (&lt;Basic group&gt;).</summary>
+    public bool HasEnabledInGroup(int group)
+    {
+        foreach (var b in map.Values)
+            if (b.Enabled != 0 && b.LevelData != null && b.LevelData.Group == group) return true;
+        return false;
+    }
+
     /// <summary>AdditionalCliList::HasEnabledWithEventBuffType (additionalcli_2.cpp:407): an enabled effect whose level data has
     /// the event buff type.</summary>
     public bool HasEnabledWithEventBuffType(int type)

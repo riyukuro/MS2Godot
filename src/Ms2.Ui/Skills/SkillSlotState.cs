@@ -98,6 +98,16 @@ public sealed class SlotWorld
     public int GameMode;
 
     /// <summary>
+    /// The two buff reads of FUN_14176a8c0 (skillslot.cpp:3190-3198, :3253-3255): requireEffect asks HasEnabledWithId, the blocked
+    /// effect groups HasEnabledInGroup, both of the own buffs read when asked (the list is replaced with the field).
+    /// </summary>
+    public void TakeBuffs(Func<AdditionalBuffList> buffs)
+    {
+        HasEnabledEffect = id => buffs()?.HasEnabledWithId(id) == true;
+        HasEnabledEffectGroup = group => buffs()?.HasEnabledInGroup(group) == true;
+    }
+
+    /// <summary>
     /// PC::CanUseItem (pc.cpp:4683) over what an inventory record carries: an expired item that is not a pet (FUN_140528980 :1717),
     /// a PC bang item outside a PC bang, a VIP item without VIP, a wedding item without a wedding. The client skips the last
     /// three for an item with flag 1 (CItem::HasFlags(1), item.cpp:1003), which only MarkPreviewItem (customize.cpp:210) sets on

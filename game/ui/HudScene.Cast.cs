@@ -758,13 +758,31 @@ public partial class HudScene
         Net.LiveSession.Instance?.ReleaseKeptEffect(KeepOwnEffect(fx));
     };
 
+    /// <summary>The skill of the held object (FUN_14165f150 and the item's FUN_14053dc90), 0 without one.</summary>
+    int HeldItemSkillOf(Net.LiveSession live) =>
+        live?.HeldItem is { Held: true, ItemId: not 0 } held ? hudModel.Tables.Items.Get(held.ItemId)?.SkillId ?? 0 : 0;
+
+    Dictionary<int, ushort> lapenshardGrades;
+    int lapenshardGradesStamp = -1;
+
+    /// <summary>MyPC's lapenshard skill grades (m_map1740), made again when a lapenshard packet came.</summary>
+    Dictionary<int, ushort> OwnLapenshardGrades(Net.LiveSession live)
+    {
+        if (lapenshardGrades != null && lapenshardGradesStamp == live.Lapenshards.Version) return lapenshardGrades;
+        var items = hudModel.Tables.Items;
+        var rows = hudModel.Tables.Lapenshards;
+        lapenshardGradesStamp = live.Lapenshards.Version;
+        return lapenshardGrades = live.Lapenshards.SkillGrades(id => rows.Get(id) != null, rows.Mask,
+            id => items.Get(id) is { } d ? (d.SkillId, d.SkillLevel) : null);
+    }
+
     // MyPC::FUN_141525580's view of the own pc, made once; its delegates read the live session and the buff list
     UseCheckWorld ownUseCheck;
 
     /// <summary>
     /// MyPC::FUN_141525580 @0x141525580 (mypc.cpp:2434), vfunc_102's first check (:1150): false refuses the use, and a mounted
     /// IsUnrideOnUse skill sends its ride off first (<see cref="Net.LiveSession.RideOffForSkill"/>) and is refused too.
-    /// The own pc is in none of the states the check refuses (0x2b, 0x2f, the busy hold 0x20). The buffs' no-fly is
+    /// The states it refuses (0x2b, 0x2f) come from <see cref="OwnCurStateId"/>, the busy hold 0x20 from <see cref="Net.LiveSession.OwnHoldsRidee"/>. The buffs' no-fly is
     /// AdditionalCliList::FUN_140970a00 (<see cref="Ms2.Ui.Skills.AdditionalBuffList.NoFly"/>). STILL-OPEN: PC::FUN_14165f150
     /// (m_n1050) is taken as set.
     /// </summary>
@@ -778,12 +796,14 @@ public partial class HudScene
             SkillItemShutdown = id => Net.LiveSession.Instance?.ShutdownItems.IsSkillShutdown(id) == true,
         };
         var w = ownUseCheck;
+        w.StateId = OwnCurStateId();
+        w.HoldBusy = live?.OwnHoldsRidee == true;
         w.Riding = me.Mount != null;
         w.OnWater = me.OnWater;
         w.NoFly = ownBuffs?.NoFly == true;      // FUN_140970a00 (mypc.cpp:2472)
         var held = live?.HeldItem;
         w.HasHeldItem = held is { Held: true } && held.ItemId != 0;
-        w.HeldItemSkill = w.HasHeldItem ? hudModel.Tables.Items.Get(held.ItemId)?.SkillId ?? 0 : 0;
+        w.HeldItemSkill = HeldItemSkillOf(live);
         switch (SkillUseCheck.Check(r, w, out var rideOff))
         {
             case SkillUseCheck.Result.Refused:

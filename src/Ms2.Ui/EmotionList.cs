@@ -87,6 +87,15 @@ public sealed class EmotionList
         return false;
     }
 
+    /// <summary>CSkillSystem::FUN_14176ba90 (skillslot.cpp:3371): the level of the first emotion of the id, valid or not; null
+    /// without one.</summary>
+    public ushort? LevelOf(int id)
+    {
+        for (int i = 0; i < emotions.Count; i++)
+            if (emotions[i].Id == id) return emotions[i].Level;
+        return null;
+    }
+
     /// <summary>CSkillSystem::GetValidEmotions (@0x1417691a0, skillslot.cpp:2832): the emotions valid now, in list order.</summary>
     public void GetValid(long now, List<Emotion> output)
     {
