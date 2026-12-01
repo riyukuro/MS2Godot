@@ -30,11 +30,13 @@ public class RegionSplashPushSweepTests
         public PushControl Push { get; } = new();
         public Vector3 FieldPosition { get; set; } = new(100, 0, 0);
         public bool Riding => false;
+        public int HoldTargetId => 0;
     }
 
     sealed class Field(SkillDamageTable table, int skill, short level) : IOwnHitField
     {
         public string NearestGrabNode(int ownerId, Vector3 pos) => null;
+        public bool HolderRidesWithEventBuff2(int holderId) => false;
         public SkillAttackDamage AttackDamage(int skillId, short lv, int motion, int attack) => table.Get(skillId, lv, motion, attack);
         public bool ArrowRecord(int skillId, short lv, int motion, int attack) => false;
         public (Vector3 Pos, Vector3 Forward)? Owner(int objectId) => objectId != 0 ? (new Vector3(0, -100, 0), Vector3.UnitY) : null;

@@ -24,12 +24,15 @@ public class GrabStartTests
         public PushControl Push { get; } = new();
         public Vector3 FieldPosition { get; set; } = new(10, 20, 30);
         public bool Riding { get; set; }
+        public int HoldTargetId { get; set; }
     }
 
     sealed class Field(SkillDamageTable table = null) : IOwnHitField
     {
         public SkillAttackDamage Damage;
         public string Node = "Head01";                          // null: the grabber is gone, dead, stunned or has no grab nodes
+        public int RidingHolder;                                // the holder that rides with event buff type 2
+        public bool HolderRidesWithEventBuff2(int holderId) => holderId != 0 && holderId == RidingHolder;
         public readonly List<(int Owner, Vector3 Pos)> NodeAsked = new();
         public SkillAttackDamage AttackDamage(int skillId, short level, int motion, int attack) =>
             table != null ? table.Get(skillId, level, motion, attack) : Damage;
@@ -121,6 +124,27 @@ public class GrabStartTests
         // the super armor holds the reaction (nPush 0): FUN_1416538d0 is not reached
         Assert.That(React(Mode1(), body, field, data, out node, armor: 3), Is.EqualTo(HitReaction.Change.None));
         Assert.That(node, Is.Null);
+    }
+
+    [Test]
+    public void APcHeldByARidingPcIsNeitherGrabbedNorHit()
+    {
+        // PC::FUN_141660120 (pc.cpp:2967-2988): in StateHold (0x20) with a holder that rides and has an enabled event buff
+        // of type 2, FUN_1416538d0 returns 0 (pc.cpp:2826-2827) and vfunc_33 then has bReact false (:914-915): no grab
+        // and no StateHit
+        const int Holder = 900;
+        var data = new StateHitData();
+        var held = new Body { ClientStateId = HitReaction.StateHold, HoldTargetId = Holder };
+        var field = new Field { Damage = Grab(), RidingHolder = Holder };
+        Assert.That(React(Mode1(), held, field, data, out string node), Is.EqualTo(HitReaction.Change.None));
+        Assert.That((node, field.NodeAsked.Count), Is.EqualTo(((string)null, 0)));
+        field.Damage = Grab(type: 0);
+        Assert.That(React(Mode1(), held, field, data, out node), Is.EqualTo(HitReaction.Change.None), "a plain push hit");
+        // a holder that does not ride with the buff: the grab goes on, and a plain hit is a StateHit
+        field = new Field { Damage = Grab(), RidingHolder = Holder + 1 };
+        Assert.That(React(Mode1(), held, field, data, out node), Is.EqualTo(HitReaction.Change.Grab));
+        field.Damage = Grab(type: 0);
+        Assert.That(React(Mode1(), held, field, data, out node), Is.EqualTo(HitReaction.Change.Hit));
     }
 
     /// <summary>The whole list of grabbing (grabTargetType 1) and releasing (2) attacks of the data, as a mode 1 hit on a

@@ -21,6 +21,7 @@ public class HitReactionTests
         public PushControl Push { get; } = new();
         public Vector3 FieldPosition { get; set; }
         public bool Riding { get; set; }
+        public int HoldTargetId => 0;
     }
 
     static SkillAttackDamage Attack(int push = 0, float distance = 0f, int priority = 0, int hitImmuneBreak = 0) => new()

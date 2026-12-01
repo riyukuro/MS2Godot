@@ -49,6 +49,9 @@ public sealed partial class RemotePc : IHitBody, IPushBody
     /// <summary>PCBase::IsRiding: m_spB10, the ridee this PC rides.</summary>
     public bool Riding => States.Ridee != null;
 
+    /// <summary>StateHold::FUN_1417cd0d0 in StateHold: the holder's object id, else 0.</summary>
+    public int HoldTargetId => States.Cur == RemotePcStates.StateHold ? States.HoldTargetId : 0;
+
     /// <summary>
     /// State::vfunc_14 (m_n14, state.cpp:569) of the current state: StateSkill's is whether the push runs with a speed
     /// above 0 (stateskill.cpp:1300); StateIdle's is 0 on water (stateidle.cpp:493); StateWalk and StateHit keep 1,

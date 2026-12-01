@@ -21,6 +21,10 @@ public interface IOwnHitField
     /// nearest world translation). Null when any of it fails.
     /// </summary>
     string NearestGrabNode(int ownerId, Vector3 pos);
+    /// <summary>PC::FUN_141660120's holder test (pc.cpp:2973-2987): the actor of <paramref name="holderId"/>
+    /// (FUN_141bd1200) is a PC that rides a mount (GetRidee) and whose buffs have an enabled effect of event buff type 2
+    /// (HasEnabledWithEventBuffType(2), <see cref="Ms2.Net.Replay.StunState.HeldByRidingPc"/>).</summary>
+    bool HolderRidesWithEventBuff2(int holderId);
 }
 
 /// <summary>The damage record the client builds for one target of an OnSkillDamage packet that lands on the own PC.</summary>
@@ -97,18 +101,25 @@ public static class OwnHitRecords
     /// <summary>The reaction of the PC (<paramref name="body"/>) to <paramref name="record"/>: PC::vfunc_35 for a
     /// splash record, else PC::vfunc_33. For <see cref="HitReaction.Change.Grab"/>, <paramref name="grabNode"/> is the
     /// grabber's node (StateDataGrabTarget's m_strNode) and the record's owner the grabber (m_nTarget).
-    /// STILL-OPEN: being held by a ridee (FUN_141660120) is taken as false.</summary>
+    /// Being held by a riding PC (PC::FUN_141660120, @0x141660120, pc.cpp:2967-2988) is <see cref="HeldByRidingPc"/>.</summary>
     public static HitReaction.Change React(in OwnHitRecord record, long total, IHitBody body, IOwnHitField field, uint armor,
         bool invincible, bool ground, int resistLevel, StateHitData data, out string grabNode)
     {
-        grabNode = HitReaction.GrabGates(record.Attack, body.ClientStateId, body.Riding, false)
+        bool held = HeldByRidingPc(body, field);
+        grabNode = HitReaction.GrabGates(record.Attack, body.ClientStateId, body.Riding, held)
             ? field.NearestGrabNode(record.OwnerId, body.FieldPosition) : null;
         var change = record.Splash
             ? HitReaction.OnSplashHit(body, record.Attack, total, armor, invincible, ground, resistLevel, record.Pos,
-                record.Dir, field.Owner(record.OwnerId), data, grabNode)
+                record.Dir, field.Owner(record.OwnerId), data, grabNode, held)
             : HitReaction.OnSkillHit(body, record.Attack, total, armor, invincible, ground, resistLevel, record.Pos,
-                record.Dir, record.HitRotZ, field.Owner(record.OwnerId), data, grabNode);
+                record.Dir, record.HitRotZ, field.Owner(record.OwnerId), data, grabNode, held);
         if (change != HitReaction.Change.Grab) grabNode = null;
         return change;
     }
+
+    /// <summary>PC::FUN_141660120 (@0x141660120, pc.cpp:2967-2988): the PC is in StateHold (0x20) and its holder
+    /// (StateHold::FUN_1417cd0d0, the hold data's target) is a riding PC with an enabled event buff of type 2.</summary>
+    public static bool HeldByRidingPc(IHitBody body, IOwnHitField field) =>
+        body.ClientStateId == HitReaction.StateHold && body.HoldTargetId != 0
+        && field.HolderRidesWithEventBuff2(body.HoldTargetId);
 }

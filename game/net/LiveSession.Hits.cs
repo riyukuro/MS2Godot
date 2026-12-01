@@ -85,6 +85,8 @@ public partial class LiveSession : IOwnHitField
 
     string IOwnHitField.NearestGrabNode(int ownerId, System.Numerics.Vector3 pos) => remote?.NearestGrabNode(ownerId, pos);
 
+    bool IOwnHitField.HolderRidesWithEventBuff2(int holderId) => remote?.HolderOf(holderId, 2) is (true, true, true);
+
     bool IOwnHitField.ArrowRecord(int skillId, short level, int motion, int attack) =>
         remote?.AttackData(skillId, level, motion, attack)?.ArrowRecord ?? false;
 

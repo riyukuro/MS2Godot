@@ -24,11 +24,13 @@ public class RegionSplashHitTests
         public PushControl Push { get; } = new();
         public Vector3 FieldPosition { get; set; }
         public bool Riding => false;
+        public int HoldTargetId => 0;
     }
 
     sealed class Field : IOwnHitField
     {
         public string NearestGrabNode(int ownerId, Vector3 pos) => null;
+        public bool HolderRidesWithEventBuff2(int holderId) => false;
         public SkillAttackDamage Damage;
         public readonly List<(int Skill, short Level, int Motion, int Attack)> Asked = new();
         public readonly Dictionary<int, (int Skill, short Level)> Regions = new() { [Region] = (SpringSkill, 3) };
