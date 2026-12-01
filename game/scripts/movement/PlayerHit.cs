@@ -37,6 +37,9 @@ public partial class Player : IHitBody, IPushBody
     /// body, else the move state's id.</summary>
     public int ClientStateId => skillSequence != null ? HitReaction.StateSkill : StateId(State);
 
+    /// <summary>PCBase::IsRiding: the own PC rides a mount.</summary>
+    public bool Riding => Mount != null;
+
     /// <summary>
     /// State::vfunc_14 (m_n14, 1 from State's ctor, state.cpp:569) of the current state: StateSkill's is whether the push
     /// runs with a speed above 0 (stateskill.cpp:1300); StateIdle's is 0 on water (m_n10 7, stateidle.cpp:493); StateWalk

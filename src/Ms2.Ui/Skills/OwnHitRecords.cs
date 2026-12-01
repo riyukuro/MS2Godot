@@ -14,6 +14,13 @@ public interface IOwnHitField
     (Vector3 Pos, Vector3 Forward)? Owner(int objectId);
     /// <summary>The region skill object's skill and level (GetRegionSkillObject), when the field holds it.</summary>
     (int Skill, short Level)? RegionSkill(int regionId);
+    /// <summary>
+    /// PC::FUN_1416538d0's grabber (pc.cpp:2795-2826): the owner (FUN_141bd1200) when it is in the field, not dead
+    /// (IsDead) and not stunned (FUN_1409709b0), and has grab nodes (HasGrabNodes); then its grab node nearest to
+    /// <paramref name="pos"/> (PCBase::FindNearestGrabNode, pcbase.cpp:3126-3141: m_unk_bb8 in key order, the strictly
+    /// nearest world translation). Null when any of it fails.
+    /// </summary>
+    string NearestGrabNode(int ownerId, Vector3 pos);
 }
 
 /// <summary>The damage record the client builds for one target of an OnSkillDamage packet that lands on the own PC.</summary>
@@ -87,13 +94,21 @@ public static class OwnHitRecords
         return false;
     }
 
-    /// <summary>The reaction of the own PC (<paramref name="body"/>) to <paramref name="record"/>: PC::vfunc_35 for a
-    /// splash record, else PC::vfunc_33.</summary>
+    /// <summary>The reaction of the PC (<paramref name="body"/>) to <paramref name="record"/>: PC::vfunc_35 for a
+    /// splash record, else PC::vfunc_33. For <see cref="HitReaction.Change.Grab"/>, <paramref name="grabNode"/> is the
+    /// grabber's node (StateDataGrabTarget's m_strNode) and the record's owner the grabber (m_nTarget).
+    /// STILL-OPEN: being held by a ridee (FUN_141660120) is taken as false.</summary>
     public static HitReaction.Change React(in OwnHitRecord record, long total, IHitBody body, IOwnHitField field, uint armor,
-        bool invincible, bool ground, int resistLevel, StateHitData data) =>
-        record.Splash
+        bool invincible, bool ground, int resistLevel, StateHitData data, out string grabNode)
+    {
+        grabNode = HitReaction.GrabGates(record.Attack, body.ClientStateId, body.Riding, false)
+            ? field.NearestGrabNode(record.OwnerId, body.FieldPosition) : null;
+        var change = record.Splash
             ? HitReaction.OnSplashHit(body, record.Attack, total, armor, invincible, ground, resistLevel, record.Pos,
-                record.Dir, field.Owner(record.OwnerId), data)
+                record.Dir, field.Owner(record.OwnerId), data, grabNode)
             : HitReaction.OnSkillHit(body, record.Attack, total, armor, invincible, ground, resistLevel, record.Pos,
-                record.Dir, record.HitRotZ, field.Owner(record.OwnerId), data);
+                record.Dir, record.HitRotZ, field.Owner(record.OwnerId), data, grabNode);
+        if (change != HitReaction.Change.Grab) grabNode = null;
+        return change;
+    }
 }

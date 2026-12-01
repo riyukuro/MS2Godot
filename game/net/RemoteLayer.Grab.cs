@@ -31,8 +31,23 @@ public sealed partial class RemoteLayer
     /// </summary>
     public HoldTarget FindGrabTarget(int id, string node)
     {
+        var t = Grabber(id, out var visual);
+        if (t.Kind == HoldKind.None) return t;
+        if (string.IsNullOrEmpty(node) || !GrabNodeNames.Contains(node)) return t;
+        if (GrabSkeleton(visual) is not { } sk) return t;
+        var key = (sk.GetInstanceId(), node);
+        if (!holdBones.TryGetValue(key, out int bone)) holdBones[key] = bone = sk.FindBone(node);
+        if (bone < 0) return t;
+        SetNode(ref t, sk.GlobalTransform * sk.GetBoneGlobalPose(bone), null);
+        return t;
+    }
+
+    /// <summary>WorldService::FUN_141bd1200's actor of <paramref name="id"/> (the field's users, the own pc, the npcs), its
+    /// IsDead and its buff list's stun (FUN_1409709b0), with its body; Kind None when there is none.</summary>
+    HoldTarget Grabber(int id, out Node3D visual)
+    {
         var t = default(HoldTarget);
-        Node3D visual;
+        visual = null;
         if (users.TryGetValue(id, out var r))
         {
             t.Kind = HoldKind.Pc; visual = r.Visual;
@@ -50,14 +65,52 @@ public sealed partial class RemoteLayer
             t.Kind = HoldKind.Npc; t.NpcId = npcId; t.Dead = dead;
             t.Stunned = NpcBuffStunned(id);
         }
-        else return t;
-        if (string.IsNullOrEmpty(node) || !GrabNodeNames.Contains(node)) return t;
-        if (visual == null || !IsInstanceValid(visual) || visual.GetNodeOrNull<Skeleton3D>(HoldSkeletonPath) is not { } sk) return t;
-        var key = (sk.GetInstanceId(), node);
-        if (!holdBones.TryGetValue(key, out int bone)) holdBones[key] = bone = sk.FindBone(node);
-        if (bone < 0) return t;
-        SetNode(ref t, sk.GlobalTransform * sk.GetBoneGlobalPose(bone), null);
         return t;
+    }
+
+    static Skeleton3D GrabSkeleton(Node3D visual) =>
+        visual != null && IsInstanceValid(visual) ? visual.GetNodeOrNull<Skeleton3D>(HoldSkeletonPath) : null;
+
+    /// <summary>Each skeleton's grab nodes (m_unk_bb8): its bones named in <see cref="GrabNodeNames"/>, in the map's
+    /// ordinal key order; built once per skeleton.</summary>
+    readonly Dictionary<ulong, (string Name, int Bone)[]> grabBones = new();
+
+    /// <summary>
+    /// PC::FUN_1416538d0's grabber tests and node search (@0x1416538d0, pc.cpp:2796-2822): the record's owner
+    /// <paramref name="ownerId"/> gone, dead (IsDead), stunned (FUN_1409709b0) or without grab nodes (HasGrabNodes,
+    /// pcbase.cpp:3145-3148) gives null; else PCBase::FindNearestGrabNode (@0x141675cd0, pcbase.cpp:3126-3141), the node of
+    /// m_unk_bb8 whose world translate is nearest to <paramref name="pos"/> (the PC's vfunc_18, MS2 axes), the first in key
+    /// order on a tie (strict &lt;). FindNearestGrabNode does not read the category it is given, so each category of the
+    /// attack finds the same node.
+    /// </summary>
+    public string NearestGrabNode(int ownerId, System.Numerics.Vector3 pos)
+    {
+        var t = Grabber(ownerId, out var visual);
+        if (t.Kind == HoldKind.None || t.Dead || t.Stunned) return null;
+        if (GrabSkeleton(visual) is not { } sk) return null;
+        ulong key = sk.GetInstanceId();
+        if (!grabBones.TryGetValue(key, out var bones)) grabBones[key] = bones = GrabBonesOf(sk);
+        if (bones.Length == 0) return null;
+        var world = ToClient * sk.GlobalTransform;
+        var p = new Vector3(pos.X, pos.Y, pos.Z);
+        string nearest = null;
+        float best = float.MaxValue;
+        foreach (var (name, bone) in bones)
+        {
+            float d = (world * sk.GetBoneGlobalPose(bone).Origin - p).Length();
+            if (d < best) { best = d; nearest = name; }
+        }
+        return nearest;
+    }
+
+    static (string Name, int Bone)[] GrabBonesOf(Skeleton3D sk)
+    {
+        var list = new List<(string Name, int Bone)>();
+        int n = sk.GetBoneCount();
+        for (int i = 0; i < n; i++)
+            if (sk.GetBoneName(i) is { } name && GrabNodeNames.Contains(name)) list.Add((name, i));
+        list.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
+        return list.ToArray();
     }
 
     /// <summary>

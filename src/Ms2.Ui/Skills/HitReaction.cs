@@ -296,8 +296,20 @@ public static class HitReaction
         return kind;
     }
 
-    /// <summary>What a hit changes the own PC's state to.</summary>
-    public enum Change { None, Hit, Idle }
+    /// <summary>What a hit changes the PC's state to: StateGrabTarget (0x2b) for <see cref="Grab"/>.</summary>
+    public enum Change { None, Hit, Idle, Grab }
+
+    /// <summary>
+    /// PC::FUN_1416538d0 (@0x1416538d0, pc.cpp:2786-2835), the PC's own gates of a grab: the attack grabs
+    /// (grabTargetType 1), the PC is not in StateGrabTarget already, the attack names a grab node category (the loop over
+    /// m_arrGrabNodeCategory finds no node without one), the PC is not riding (PCBase::IsRiding) and is not held by a
+    /// ridee (FUN_141660120). The grabber's gates and its nearest node are the field's
+    /// (<see cref="IOwnHitField.NearestGrabNode"/>); with a node found the PC enters StateGrabTarget held by the record's
+    /// owner on that node.
+    /// </summary>
+    public static bool GrabGates(SkillAttackDamage attack, int state, bool riding, bool held) =>
+        attack != null && attack.GrabTargetType == 1 && state != StateGrabTarget && attack.GrabNodeCategory.Count > 0
+        && !riding && !held;
 
     /// <summary>
     /// PC::vfunc_33 (pc.cpp:897-952) and vfunc_35 (:1020-1064), the state change: the reaction holds unless the super armor
@@ -311,8 +323,9 @@ public static class HitReaction
     /// </summary>
     /// <param name="hitDuration">The current StateHit's HasHitDuration (statehit.cpp:239: its duration is not about 0).</param>
     /// <param name="hitPriority">The current StateHit's GetPushPriority (:245).</param>
-    /// <param name="grabbed">PC::FUN_1416538d0 (pc.cpp:2791) started a grab: only for grabTargetType 1 and an attacker with
-    /// grab nodes. STILL-OPEN: no actor has grab nodes here, so the callers pass false.</param>
+    /// <param name="grabbed">PC::FUN_1416538d0 (pc.cpp:2791) starts a grab (<see cref="GrabGates"/> and a node of the
+    /// grabber): when the reaction still holds there, the PC enters StateGrabTarget and nothing else changes its state
+    /// (<see cref="Change.Grab"/>).</param>
     /// <param name="splash">vfunc_35: state 0x2f does not go to StateIdle.</param>
     public static Change Decide(SkillAttackDamage attack, long totalDamage, int state, bool stateTakesHits, bool hitDuration,
         int hitPriority, bool armorHolds, bool grabbed, bool held, bool ground, int resistLevel, bool splash, StateHitData data)
@@ -328,7 +341,7 @@ public static class HitReaction
         {
             if (state == StateHit && hitDuration && attack.PushPriorityHitImmune != 0 && hitPriority >= attack.PushPriority)
                 react = false;
-            if (react) react = !grabbed;
+            if (react && grabbed) return Change.Grab;   // vfunc_59(0x2b): no StateHit, and state 0x2f is left already
             if (react) react = !held;
         }
         if (!(totalDamage < 0 || push)) return Change.None;
@@ -357,18 +370,18 @@ public static class HitReaction
     /// scale of 1, <see cref="PushGate"/> then <see cref="PushControl.Start"/>), so that StateSkill's vfunc_14 sees it, then
     /// the state change (<see cref="Decide"/>) with the super armor's test for the reaction (nPush 0). Returns the change
     /// the caller makes (StateHit with <paramref name="data"/>, or StateIdle).
-    /// STILL-OPEN: the grab (FUN_1416538d0) and being held by a ridee (FUN_141660120) pass false: no actor here has grab
-    /// nodes and state 0x20 is not ported.
+    /// STILL-OPEN: being held by a ridee (FUN_141660120) passes false.
     /// </summary>
     /// <param name="armor">GetSuperArmor of the own buffs and, in StateSkill, the cast (<see cref="SuperArmor"/>).</param>
     /// <param name="recordPos">The record's m_ptPos (mode 1: the packet's position).</param>
     /// <param name="recordDir">The record's m_ptDir (mode 1: the packet's direction for attackMethodType 1, else zero).</param>
     /// <param name="hitRotZ">The record's m_ptHit z (mode 1: the packet's direction short).</param>
+    /// <param name="grabNode">The grabber's node when FUN_1416538d0's gates hold (<see cref="GrabGates"/>), else null.</param>
     public static Change OnSkillHit(IHitBody body, SkillAttackDamage attack, long totalDamage, uint armor, bool invincible,
         bool ground, int resistLevel, Vector3 recordPos, Vector3 recordDir, float hitRotZ,
-        (Vector3 Pos, Vector3 Forward)? attacker, StateHitData data) =>
+        (Vector3 Pos, Vector3 Forward)? attacker, StateHitData data, string grabNode = null) =>
         OnRecord(body, attack, totalDamage, armor, invincible, ground, resistLevel, recordPos, recordDir, hitRotZ, attacker,
-            false, data);
+            false, data, grabNode);
 
     /// <summary>
     /// PC::vfunc_35 (@0x141652e20, pc.cpp:1010) for one region (OnSkillDamage mode 5, OnRegionSkillDamage) or splash (mode 6,
@@ -379,7 +392,7 @@ public static class HitReaction
     /// (:1065-1069 tests only bPush). The record's m_ptHit is the CDamageRecord ctor's zero, because
     /// CSplashDamageRecord::Init (skillrecord.cpp:677) sets only m_ptPos and m_ptDir, so a push of kind 6 runs along the
     /// zero rotation. The auto-find cancel of vfunc_33 (pc.cpp:895-896) is not in vfunc_35.
-    /// STILL-OPEN, as in <see cref="OnSkillHit"/>: the grab and being held pass false.
+    /// STILL-OPEN, as in <see cref="OnSkillHit"/>: being held passes false.
     /// </summary>
     /// <param name="recordPos">m_ptPos: the target's short position from the packet (Init's ptPos).</param>
     /// <param name="recordDir">m_ptDir: the target's float direction from the packet (Init's ptDir).</param>
@@ -387,13 +400,13 @@ public static class HitReaction
     /// packet's owner; mode 6 gives 0, so it has no attacker.</param>
     public static Change OnSplashHit(IHitBody body, SkillAttackDamage attack, long totalDamage, uint armor, bool invincible,
         bool ground, int resistLevel, Vector3 recordPos, Vector3 recordDir, (Vector3 Pos, Vector3 Forward)? attacker,
-        StateHitData data) =>
+        StateHitData data, string grabNode = null) =>
         OnRecord(body, attack, totalDamage, armor, invincible, ground, resistLevel, recordPos, recordDir, 0f, attacker, true,
-            data);
+            data, grabNode);
 
     static Change OnRecord(IHitBody body, SkillAttackDamage attack, long totalDamage, uint armor, bool invincible,
         bool ground, int resistLevel, Vector3 recordPos, Vector3 recordDir, float hitRotZ,
-        (Vector3 Pos, Vector3 Forward)? attacker, bool splash, StateHitData data)
+        (Vector3 Pos, Vector3 Forward)? attacker, bool splash, StateHitData data, string grabNode)
     {
         if (attack == null) return Change.None;   // the record's Init failed: no record reaches the PC
         int kind = PushGate(attack, totalDamage, body.ClientStateId, false,
@@ -401,7 +414,7 @@ public static class HitReaction
         if (kind != 0)
             body.Push.Start(attack, kind, body.FieldPosition, recordPos, ref recordDir, hitRotZ, attacker, resistLevel);
         return Decide(attack, totalDamage, body.ClientStateId, body.StateTakesHits, body.HitHasDuration, body.HitPushPriority,
-            SuperArmorHolds(attack, armor, ground, false, invincible), false, false, ground, resistLevel, splash, data);
+            SuperArmorHolds(attack, armor, ground, false, invincible), grabNode != null, false, ground, resistLevel, splash, data);
     }
 
     /// <summary>
@@ -429,4 +442,6 @@ public interface IHitBody
     PushControl Push { get; }
     /// <summary>vfunc_18: the position in the field's z-up coordinates.</summary>
     Vector3 FieldPosition { get; }
+    /// <summary>PCBase::IsRiding: the PC is on a mount.</summary>
+    bool Riding { get; }
 }

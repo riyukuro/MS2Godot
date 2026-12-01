@@ -19,4 +19,6 @@ public sealed partial class RemoteLayer : IOwnHitField
     }
 
     (int Skill, short Level)? IOwnHitField.RegionSkill(int regionId) => RegionSkillOf?.Invoke(regionId);
+
+    string IOwnHitField.NearestGrabNode(int ownerId, System.Numerics.Vector3 pos) => NearestGrabNode(ownerId, pos);
 }

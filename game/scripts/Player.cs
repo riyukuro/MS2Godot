@@ -17,7 +17,7 @@ public partial class Player : CharacterBody3D
     public const string Group = "player";
     public Player() { AddToGroup(Group); }
 
-    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash }
+    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab }
 
     public Node3D Visual;                 // the character root (faces +Z)
     /// <summary>The body's gender (0 male, 1 female) and its model root node name, for the player's effect dummies.</summary>
@@ -543,6 +543,10 @@ public partial class Player : CharacterBody3D
                 HoldUpdate(dir, hasInput, jumpPressed);
                 break;
 
+            case MoveState.Grab:
+                GrabUpdate();
+                break;
+
             case MoveState.FallDamage:
                 FallDamageUpdate(hasInput);
                 break;
@@ -572,7 +576,7 @@ public partial class Player : CharacterBody3D
 
         // the couple state places the body itself (SyncWithPartner) and stands still otherwise; the follow npc state stands where its npc is
         if (State is not (MoveState.Ladder or MoveState.Rope or MoveState.Climb or MoveState.Revival or MoveState.Hold or MoveState.TriggerEmotion or MoveState.CoupleEmotion
-                          or MoveState.TriggerFollowNpc))
+                          or MoveState.TriggerFollowNpc or MoveState.Grab))
         {
             if (hasInput && State != MoveState.Dash) targetYawDeg = Mathf.RadToDeg(Mathf.Atan2(dir.X, dir.Z));
             var before = GlobalPosition;
@@ -635,6 +639,7 @@ public partial class Player : CharacterBody3D
         if (old == MoveState.Dash && s != MoveState.Dash) DashExit();
         if (old == MoveState.SwimDash && s != MoveState.SwimDash) SwimDashExit();
         if (old == MoveState.Hold && s != MoveState.Hold) HoldExit();
+        if (old == MoveState.Grab && s != MoveState.Grab) GrabExit();
         if (old is MoveState.Ladder or MoveState.Climb) StopJump();                // StateLadder / StateClimb::vfunc_5
         if (old == MoveState.Hit) LeaveHit();
         if (old == MoveState.TriggerEmotion) TriggerEmotionExit();   // ChangeState runs vfunc_5 also when 0x35 is entered again
@@ -1393,6 +1398,9 @@ public partial class Player : CharacterBody3D
                 break;
             case MoveState.Hold:
                 HoldAnimation();
+                break;
+            case MoveState.Grab:
+                GrabAnimation();
                 break;
         }
     }

@@ -2615,6 +2615,7 @@ public partial class LiveSession : Node
         player.EmotionBoreChance = Constants()?.Int("EmotionBoreAnimProbability", 100) ?? 100;
         player.MoveStateEntered += BodyStateEntered;     // ChangeState: the body's own state replaces the server's
         player.HoldLookup = (id, node) => remote?.FindHoldTarget(selfObject, id, node) ?? default;
+        player.GrabLookup = (id, node) => remote?.FindGrabTarget(id, node) ?? default;
         WireRunX(player);
         player.HoldLeft += () => { if (game != null) Send(new RideLeaveRequest()); };   // MyPC::SendRequestRideMode4
         player.FallDamageHeight += h => { if (game != null) Send(new StateFallDamageRequest(h)); };   // PCBase::SendFallDamage (pcbase.cpp:4350)
@@ -3594,6 +3595,10 @@ public partial class LiveSession : Node
                              id => remote?.Tracker.HasObject(id) ?? (id == selfObject), regionSkills.ContainsKey))
                     SelfDamaged?.Invoke(total);
                 ReactToHits(d);   // PC::vfunc_33 and vfunc_35 on the own PC (LiveSession.Hits.cs)
+                // CSceneStateGame::FUN_14171e860 (scenestategame.cpp:7127-7143), mode 7: the own pc lets go of the grabber
+                if (d.Mode == 7 && d.Released != null && d.Released.Contains(selfObject) && player != null && player.GrabRelease(d.TargetId)
+                    && LiveCheck)
+                    GD.Print($"live: grab released by {d.TargetId}");
                 // PCBase::vfunc_113 (RecordDamage) at the end of the hit object's vfunc_33/34/35, for every record
                 BattleRecords.Record(d, objectInField ??= ObjectInField, objectInField, isRegionSkill ??= regionSkills.ContainsKey);
             }

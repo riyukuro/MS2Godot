@@ -23,10 +23,12 @@ public class RegionSplashHitTests
         public int HitPushPriority { get; set; }
         public PushControl Push { get; } = new();
         public Vector3 FieldPosition { get; set; }
+        public bool Riding => false;
     }
 
     sealed class Field : IOwnHitField
     {
+        public string NearestGrabNode(int ownerId, Vector3 pos) => null;
         public SkillAttackDamage Damage;
         public readonly List<(int Skill, short Level, int Motion, int Attack)> Asked = new();
         public readonly Dictionary<int, (int Skill, short Level)> Regions = new() { [Region] = (SpringSkill, 3) };
@@ -76,7 +78,7 @@ public class RegionSplashHitTests
             if (t.TargetId != Self) continue;
             if (!OwnHitRecords.TryRecord(d, t, field, out var record)) return HitReaction.Change.None;
             data.Clear();
-            change = OwnHitRecords.React(record, OwnHitRecords.Total(t), body, field, armor, false, ground, 0, data);
+            change = OwnHitRecords.React(record, OwnHitRecords.Total(t), body, field, armor, false, ground, 0, data, out _);
         }
         return change;
     }

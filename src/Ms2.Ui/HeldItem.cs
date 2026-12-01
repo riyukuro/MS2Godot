@@ -66,6 +66,7 @@ public sealed class HeldItem
         HeldItemState.SwimDash => SendRequestCube(send),        // StateSwimDash::vfunc_4 (stateswimdash.cpp:96-98), after its fallback too
         HeldItemState.Talk => SendRequestCube(send),            // StateTalk::vfunc_4 (statetalk.cpp:124-126)
         HeldItemState.TriggerFollowNpc => SendRequestCube(send), // StateTriggerFollowNpc::vfunc_4 (stateemotionidle.cpp:502-505), before its data test
+        HeldItemState.Grab => SendRequestCube(send),            // StateGrabTarget::vfunc_4 with its data (statedatagrabtarget.cpp:95-100)
         _ => false,
     };
 
@@ -131,4 +132,4 @@ public sealed class HeldItem
 }
 
 /// <summary>The local pc's states whose vfunc_4 calls PC::SendRequestCube (see <see cref="HeldItem.EnterState"/>).</summary>
-public enum HeldItemState { Other, Ride, Rope, Climb, Ladder, Dead, Glide, Emotion, TriggerEmotion, Hold, Summon, Recall, AutoInteraction, TreeWatering, SwimDash, Talk, TriggerFollowNpc }
+public enum HeldItemState { Other, Ride, Rope, Climb, Ladder, Dead, Glide, Emotion, TriggerEmotion, Hold, Summon, Recall, AutoInteraction, TreeWatering, SwimDash, Talk, TriggerFollowNpc, Grab }

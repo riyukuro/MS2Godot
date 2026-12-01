@@ -1305,6 +1305,19 @@ public sealed class RemotePcStates
     }
 
     /// <summary>
+    /// PC::FUN_1416538d0 (@0x1416538d0, pc.cpp:2786-2835) past its gates: vfunc_59(0x2b, StateDataGrabTarget{m_nTarget =
+    /// <paramref name="grabberId"/>, m_strNode = <paramref name="node"/>}) unforced, a hit grabbing this PC.
+    /// </summary>
+    public void Grab(int grabberId, string node)
+    {
+        pendingGrab = true;
+        pendingGrabId = grabberId;
+        pendingGrabNode = node ?? "";
+        ChangeState(StateGrabTarget);
+        pendingGrab = false;
+    }
+
+    /// <summary>
     /// CSceneStateGame::FUN_14171e860 (@0x14171e860, scenestategame.cpp:7127-7143), SkillDamage mode 7 (GrabRelease) for
     /// this PC: in StateGrabTarget held by <paramref name="grabberId"/> (StateGrabTarget::FUN_141024a30, m_nTarget ==
     /// the id), vfunc_59(1): StateIdle. True when it let go.

@@ -1261,6 +1261,30 @@ public class RemotePcStatesTests {
         Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateFall));
     }
 
+    [Test] public void GrabHitHoldsThePcOnTheGrabbersNode() {
+        // PC::FUN_1416538d0 on another PC: vfunc_59(0x2b, StateDataGrabTarget{the record's owner, the nearest node}) from a
+        // hit, as the record's entry does; the grab then runs StateGrabTarget::vfunc_3 and lets go on mode 7
+        var b = new Body { Grab = NpcNode() };
+        var sm = new RemotePcStates(b);
+        var shadow = new List<bool>();
+        sm.ShadowVisible = shadow.Add;
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        sm.Grab(4242, "Head01");
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateGrabTarget));
+        Assert.That((sm.GrabTargetId, sm.GrabNode), Is.EqualTo((4242, "Head01")));
+        Run(sm, 0.1f);
+        Assert.That(b.GrabAsked, Is.EqualTo((4242, "Head01")));
+        Assert.That(b.Position, Is.EqualTo(new Vector3(100, 200, 300)));
+        Assert.That(b.Current, Is.EqualTo(RemotePcStates.ActStun));
+        Assert.That(shadow, Is.EqualTo(new[] { false }));
+        Assert.That(sm.Release(4242), Is.True);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+        // a later entry without the hit's data (the state machine's own 0x2b) goes to StateIdle: the data went with the hit
+        sm.ChangeState(RemotePcStates.StateGrabTarget);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+    }
+
     [Test] public void GrabWithoutTheNodeLeavesThePc() {
         // vfunc_3: FUN_1416758a0 finds no node of that name: no vfunc_21, vfunc_19 or PlayAnimationById
         var b = new Body { Grab = NpcNode() };

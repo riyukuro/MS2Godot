@@ -20,6 +20,7 @@ public class HitReactionTests
         public int HitPushPriority { get; set; }
         public PushControl Push { get; } = new();
         public Vector3 FieldPosition { get; set; }
+        public bool Riding { get; set; }
     }
 
     static SkillAttackDamage Attack(int push = 0, float distance = 0f, int priority = 0, int hitImmuneBreak = 0) => new()
@@ -180,9 +181,13 @@ public class HitReactionTests
             Is.EqualTo(HitReaction.Change.None));
         Assert.That(HitReaction.Decide(a, -5, HitReaction.StateIdle, true, false, 0, true, false, false, false, 0, false, data),
             Is.EqualTo(HitReaction.Change.None));
-        // grabbed or held: no reaction
+        // grabbed: StateGrabTarget and no StateHit; with the armor holding the grab gate is not reached; held: no reaction
         Assert.That(HitReaction.Decide(a, -5, HitReaction.StateIdle, true, false, 0, false, true, false, false, 0, false, data),
+            Is.EqualTo(HitReaction.Change.Grab));
+        Assert.That(HitReaction.Decide(a, -5, HitReaction.StateIdle, true, false, 0, true, true, false, false, 0, false, data),
             Is.EqualTo(HitReaction.Change.None));
+        Assert.That(HitReaction.Decide(a, 0, HitReaction.State2f, true, false, 0, false, true, false, false, 0, false, data),
+            Is.EqualTo(HitReaction.Change.Grab), "a grab of no damage still grabs; state 0x2f is left by it");
         Assert.That(HitReaction.Decide(a, -5, HitReaction.StateIdle, true, false, 0, false, false, true, false, 0, false, data),
             Is.EqualTo(HitReaction.Change.None));
     }

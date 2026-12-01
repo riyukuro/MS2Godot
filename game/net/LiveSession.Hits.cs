@@ -56,11 +56,12 @@ public partial class LiveSession : IOwnHitField
             uint armor = HitReaction.SuperArmor(player.ClientStateId, player.CastSuperArmor(mapType == 9), OwnBuffSuperArmor(mapType == 9));
             ownHitData.Clear();
             var change = OwnHitRecords.React(record, total, player, this, armor, Invincible.Active, ground, OwnPushResistLevel(),
-                ownHitData);
-            if (LiveCheck && d.Mode != 1)
-                Godot.GD.Print($"live: mode {d.Mode} hit on the own player: {change}, push {player.Push.Running}, up {ownHitData.UpDistance}");
+                ownHitData, out string grabNode);
+            if (LiveCheck && (d.Mode != 1 || change == HitReaction.Change.Grab))
+                Godot.GD.Print($"live: mode {d.Mode} hit on the own player: {change}, push {player.Push.Running}, up {ownHitData.UpDistance}, grab {record.OwnerId} {grabNode}");
             if (change == HitReaction.Change.Hit) player.EnterHit(ownHitData, ownHitData.Duration > 0f);   // vfunc_59(0xd, data, 0, duration > 0), pc.cpp:943
             else if (change == HitReaction.Change.Idle) player.ReactIdle();
+            else if (change == HitReaction.Change.Grab) player.GrabOn(record.OwnerId, grabNode);   // PC::FUN_1416538d0's vfunc_59(0x2b)
             else if (total < 0)
             {
                 // pc.cpp:952: the state kept takes vfunc_6; StateSummon, StateRecall and StateTreeWatering enter StateIdle
@@ -81,6 +82,8 @@ public partial class LiveSession : IOwnHitField
 
     (int Skill, short Level)? IOwnHitField.RegionSkill(int regionId) =>
         regionSkills.TryGetValue(regionId, out var s) ? s : null;
+
+    string IOwnHitField.NearestGrabNode(int ownerId, System.Numerics.Vector3 pos) => remote?.NearestGrabNode(ownerId, pos);
 
     bool IOwnHitField.ArrowRecord(int skillId, short level, int motion, int attack) =>
         remote?.AttackData(skillId, level, motion, attack)?.ArrowRecord ?? false;

@@ -29,10 +29,12 @@ public class RegionSplashPushSweepTests
         public int HitPushPriority { get; set; }
         public PushControl Push { get; } = new();
         public Vector3 FieldPosition { get; set; } = new(100, 0, 0);
+        public bool Riding => false;
     }
 
     sealed class Field(SkillDamageTable table, int skill, short level) : IOwnHitField
     {
+        public string NearestGrabNode(int ownerId, Vector3 pos) => null;
         public SkillAttackDamage AttackDamage(int skillId, short lv, int motion, int attack) => table.Get(skillId, lv, motion, attack);
         public bool ArrowRecord(int skillId, short lv, int motion, int attack) => false;
         public (Vector3 Pos, Vector3 Forward)? Owner(int objectId) => objectId != 0 ? (new Vector3(0, -100, 0), Vector3.UnitY) : null;
@@ -108,7 +110,7 @@ public class RegionSplashPushSweepTests
             var data = new StateHitData();
             string id = $"{where} skill {skill} level {level} attack {a} (mode {mode})";
             if (!OwnHitRecords.TryRecord(d, target, field, out var record)) { c.Wrong.Add($"{id}: no record"); continue; }
-            var change = OwnHitRecords.React(record, OwnHitRecords.Total(target), body, field, 0, false, false, 0, data);
+            var change = OwnHitRecords.React(record, OwnHitRecords.Total(target), body, field, 0, false, false, 0, data, out _);
             int push = attack.GetPush(false);
             bool up = push != 0 && !HitReaction.NearlyZero(attack.PushUpDistance);
             if (push == 0) c.None++;

@@ -712,9 +712,10 @@ public sealed partial class RemoteLayer : Node3D
             uint armor = SuperArmorOf(r, mapType == 9);
             remoteHitData.Clear();
             var change = Ms2.Ui.Skills.OwnHitRecords.React(record, Ms2.Ui.Skills.OwnHitRecords.Total(t), r.Pc, this, armor,
-                r.Invincible.Blink.Active, ground, AbilityTotal(r, 0x27), remoteHitData);
+                r.Invincible.Blink.Active, ground, AbilityTotal(r, 0x27), remoteHitData, out string grabNode);
             if (change == Ms2.Ui.Skills.HitReaction.Change.Hit) r.Pc.EnterHit(remoteHitData, remoteHitData.Duration > 0f);
             else if (change == Ms2.Ui.Skills.HitReaction.Change.Idle) r.Pc.ReactIdle();
+            else if (change == Ms2.Ui.Skills.HitReaction.Change.Grab) r.Pc.States.Grab(record.OwnerId, grabNode);
         }
     }
 

@@ -269,5 +269,5 @@ public sealed partial class RemoteLayer
     internal static readonly Transform3D ToClient = new(new Basis(new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, -1, 0)), Vector3.Zero);
 
     /// <summary>The field is freed: its skeletons' hold points are dropped (the next field's are found again).</summary>
-    public override void _ExitTree() => holdPoints.Clear();
+    public override void _ExitTree() { holdPoints.Clear(); grabBones.Clear(); }
 }

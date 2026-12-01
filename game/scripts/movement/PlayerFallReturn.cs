@@ -59,6 +59,7 @@ public partial class Player
         public byte CamMode;                         // m_n54: CameraMgr::GetModeType when the record is made (mypc.cpp:2331)
         public bool Skill;                           // made in the own cast's skill state (0x10, PlayerSkill)
         public int HoldId; public string HoldNode;   // StateHoldData::vfunc_1: m_n90 and m_str98
+        public int GrabId; public string GrabNode;   // StateDataGrabTarget::vfunc_1: m_n64 and m_str70
         public int Emotion;                          // StateEmotionData / StateEmotionIdleData::vfunc_1: m_n64
         public byte[] CoupleTail; public int CoupleAni;   // StateSyncObjectCoupleEmotion's fields (statesyncobject.cpp:294-302)
         public double Made; public float Time; public bool Sent; public int Cell = int.MaxValue;
@@ -122,7 +123,7 @@ public partial class Player
     {
         MoveState.Idle => 1, MoveState.Walk => 2, MoveState.Land => 4, MoveState.Fall => 5, MoveState.Jump => 6,
         MoveState.Ladder => 8, MoveState.Rope => 9, MoveState.Dead => 0xc, MoveState.Hit => 0xd, MoveState.Revival => 0x18, MoveState.Dash => 20, MoveState.Swim => 27, MoveState.SwimDash => 0x1c, MoveState.Climb => 29, MoveState.Hold => 0x20, MoveState.FallDamage => 0x1f, MoveState.TriggerEmotion => 0x35,
-        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, _ => 1,
+        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, _ => 1,
     };
 
     /// <summary>The state's own sub id (FUN_14166cc80, mypc.cpp:2323): Walk 0x18 (statewalk.cpp:86; the gamepad 0x19 is not modelled), Swim 0x84,
@@ -253,6 +254,9 @@ public partial class Player
             // State::vfunc_26 after the fields above (mypc.cpp:2333-2334): StateHoldData::vfunc_1 (stateholddata.cpp:113-127)
             // adds the target and node, and with the held PC's ridee its feet z replaces the position's
             rec.HoldId = 0; rec.HoldNode = null;
+            rec.GrabId = 0; rec.GrabNode = null;
+            // StateDataGrabTarget::vfunc_1 (statedatagrabtarget.cpp:54-59): m_n64 the grabber, m_str70 its node
+            if (!skillNow && State == MoveState.Grab) { rec.GrabId = grabTargetId; rec.GrabNode = grabNode; }
             // StateSkill takes no state data (PlayCastStartEffect's vfunc_59(0x10, NULL, 0, 1), State::vfunc_4 / vfunc_26,
             // state.cpp:600-602, 760-764): no skill id or level in its records; the 0x3b state's held actor is not ported
             rec.Emotion = skillNow ? 0 : EmotionId;   // StateEmotionData::vfunc_1 (stateemotionidle.cpp:181-185), StateEmotionIdleData's the same (:631-635)
@@ -285,6 +289,8 @@ public partial class Player
     {
         switch (State)
         {
+            case MoveState.Grab:
+                return true;                     // StateGrabTarget::vfunc_22 (statedatagrabtarget.cpp:157-161)
             case MoveState.Walk:
                 return !WalkRecordByAge || current == null || (syncClock - current.Made) * 1000.0 >= TrafficLimitMs;
             case MoveState.Emotion:
@@ -379,6 +385,12 @@ public partial class Player
             rec.Flags = Ms2.Net.Packets.StateSync.Flag.Flag1 | Ms2.Net.Packets.StateSync.Flag.Flag3;
             rec.Flag1Value = HoldSkillId; rec.Flag3Value = 1;
             if (q.HoldId != 0) { rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Flag6; rec.Flag6Value = q.HoldId; rec.Flag6Text = q.HoldNode ?? ""; }
+        }
+        if (!q.Skill && q.State == MoveState.Grab)
+        {
+            // FUN_140836250 sets bit 0 for a non-zero m_n64 and the animation bit for a non-empty m_str70
+            if (q.GrabId != 0) { rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Flag1; rec.Flag1Value = q.GrabId; }
+            if (!string.IsNullOrEmpty(q.GrabNode)) { rec.Flags |= Ms2.Net.Packets.StateSync.Flag.Animation; rec.AnimationName = q.GrabNode; }
         }
         if (q.CoupleTail != null) rec.SpecialTail = q.CoupleTail;
         if (q.Emotion != 0)
