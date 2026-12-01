@@ -65,6 +65,10 @@ public partial class BuffScaleCheck : Node3D
         Check(nlist != null && npcBody != null, "the npc or its list is missing");
         if (pc == null || plist == null || nlist == null || npcBody == null) { Done(); return; }
         float npcBase = npcBody.Scale.X;
+        // the hp bar, the talk balloon and the quest arrow hang on the Eff_UI node under the scaled body (uihudentity.cpp:42, :146,
+        // uipartydialog.cpp:2051, uiquestnavigation.cpp:299), so the height they read is the model's over the buff ratio
+        float npcHeight = npcs.Info(9)?.height ?? 0;
+        Check(npcHeight > 0 && Mathf.IsEqualApprox(npcs.Placed(9).Height, npcHeight), $"the npc's height {npcHeight} before any buff, the placed one {npcs.Placed(9).Height}");
 
         Check(Mathf.IsEqualApprox(visual.Scale.X, 1f) && pc.ScaleA8 == 1f, "the player is not at scale 1 before any buff");
         for (int i = 0; i < 3; i++) layer._Process(0.016f);
@@ -82,7 +86,10 @@ public partial class BuffScaleCheck : Node3D
         float expect = BuffScale.Ease(1f, target, step);
         Check(Mathf.IsEqualApprox(visual.Scale.X, expect), $"after {step}s the player's scale {visual.Scale.X}, expected {expect}");
         Check(Mathf.IsEqualApprox(npcs.BuffRatioOf(9), expect), $"after {step}s the npc's ratio {npcs.BuffRatioOf(9)}, expected {expect}");
+        Check(Mathf.IsEqualApprox(npcs.Info(9)?.height ?? 0, npcHeight * expect), $"after {step}s the npc's height {npcs.Info(9)?.height}, expected {npcHeight * expect}");
         for (int i = 0; i < 100; i++) layer._Process(0.05f);
+        Check(Mathf.IsEqualApprox(npcs.Info(9)?.height ?? 0, npcHeight * target), $"the npc's height held at {npcs.Info(9)?.height}, expected {npcHeight * target}");
+        Check(Mathf.IsEqualApprox(npcs.Placed(9).Height, npcHeight * target), $"the npc's placed (quest arrow, talk) height {npcs.Placed(9).Height}, expected {npcHeight * target}");
         Check(Mathf.IsEqualApprox(visual.Scale.X, target), $"the player's scale held at {visual.Scale.X}, expected {target}");
         Check(Mathf.IsEqualApprox(npcBody.Scale.X, npcBase * target), $"the npc's scale {npcBody.Scale.X}, expected {npcBase * target}");
 
@@ -95,6 +102,7 @@ public partial class BuffScaleCheck : Node3D
         for (int i = 0; i < 100; i++) layer._Process(0.05f);
         Check(Mathf.IsEqualApprox(visual.Scale.X, 1f), $"the removal left the player's scale {visual.Scale.X}");
         Check(Mathf.IsEqualApprox(npcBody.Scale.X, npcBase), $"the removal left the npc's scale {npcBody.Scale.X}, expected {npcBase}");
+        Check(Mathf.IsEqualApprox(npcs.Info(9)?.height ?? 0, npcHeight) && Mathf.IsEqualApprox(npcs.Placed(9).Height, npcHeight), $"the removal left the npc's height {npcs.Info(9)?.height}, expected {npcHeight}");
         Check(held <= none + 8000, $"1000 frames with a held scale allocated {held} B, {none} B without the effect");   // the first frames of an effect warm up a few KB
         GD.Print($"buff scale: id {small} -> {target}; frame bytes held {held}, without {none}");
         Done();

@@ -67,7 +67,8 @@ public sealed class NpcLayer
         public NpcRow BossRow;                    // a boss's row (CNpcData::IsBoss), whose distances drive the field's boss music; null otherwise
         public string DeadAction;                 // m_strED0: the death sequence picked at spawn (CNpc init, :539)
         public long Exp;                          // m_nE60: the exp the own PC got for this npc, shown when its death sequence ends
-        public float Height = 150;
+        public float Height = 150;                // the top of the body over the root: HeightBase over the buff's scale ratio
+        public float HeightBase = 150;            // the row's capsule height over the model scale, before the buff
         public long HpCur, HpMax;                 // the npc's stat pair (FieldAddNpc, then the Stat packets)
         /// <summary>CNpc::vfunc_78 (@0x14108fdc0, unit_14108e1e0_npcactorandvibrate.cpp:675): FieldAddNpc's level (m_nE58,
         /// FUN_14174a580, scenestategame.cpp:3562) as an unsigned short, the row's level when that is 0.</summary>
@@ -362,7 +363,8 @@ public sealed class NpcLayer
             root.AddChild(i.Visual);
         }
         i.VisualBase = i.Visual.Position;
-        i.Height = row.CapsuleHeight * i.ScaleAc;
+        i.HeightBase = row.CapsuleHeight * i.ScaleAc;
+        i.Height = i.HeightBase * i.BuffRatio;
         // CNpc's load makes the controller (FUN_141670d50, unit_14108e1e0_npcactorandvibrate.cpp:2101); the spawn's
         // vfunc_126(m_unk_15c == 0, 0) (:541) puts it in group 4, or 5 with the row's capsule ignore. The PC's sweep
         // (0x399) stops at group 4 unless the move leaves it out (a skill motion's ignoreCollisionGroups).
@@ -1123,6 +1125,11 @@ public sealed class NpcLayer
         if (i.BuffRatio == a8) return;
         i.BuffRatio = Ms2.Ui.Skills.BuffScale.Ease(i.BuffRatio, a8, dt);
         i.Visual.Scale = Godot.Vector3.One * (i.ScaleAc * i.BuffRatio);
+        // the hp bar, the buff and chat balloons and the quest arrow hang on the Eff_UI node under the scaled body (uihudentity.cpp:42,
+        // :146, uipartydialog.cpp:2051, uiquestnavigation.cpp:299), so the height they read scales with it; the physics capsule does not
+        i.Height = i.HeightBase * i.BuffRatio;
+        if (i.Talk != null) i.Talk.Height = i.Height;
+        if (i.HpMat != null && i.Root.GetNodeOrNull<Node3D>("HpBar") is { } bar) bar.Position = new Godot.Vector3(0, i.Height + 55, 0);   // the fallback bar (CombatLayer.HpBar)
     }
 
     /// <summary>The npc body's scale ratio over its model scale (GetScale / GetScaleAC); 1 without an npc.</summary>
