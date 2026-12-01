@@ -21,14 +21,10 @@ public class EnterLimitRoomDataTests
     {
         packs ??= new PackSet(DataSets.Dir());
         tables ??= new GameTables(packs, "en");
-        var rooms = DungeonRooms.Load(packs, e => FeatureElements.IsAvailable(packs, e));
         int withAchieve = 0, withEffects = 0;
         foreach (var data in tables.DungeonRooms.RoomList)
         {
-            var room = rooms.GetRoom((int)data.Id);
-            if (room == null) continue;   // a row the quest table's availability filter drops
-            Assert.That(room.LimitAchieveId, Is.EqualTo(data.LimitAchieveId), "achievement of room " + data.Id);
-            Assert.That(room.LimitAdditionalEffects ?? Array.Empty<uint>(), Is.EqualTo(data.LimitAdditionalEffects), "effects of room " + data.Id);
+            var room = data;
             if (data.LimitAchieveId != 0)
             {
                 withAchieve++;

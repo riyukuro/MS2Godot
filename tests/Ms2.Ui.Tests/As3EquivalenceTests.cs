@@ -215,8 +215,8 @@ public class As3EquivalenceTests
     static readonly PerDataSet<WorldMapTable> wmtBySet = new();
     static Ms2.Formats.World.NpcTable npcs { get => npcsBySet.Value; set => npcsBySet.Value = value; }
     static readonly PerDataSet<Ms2.Formats.World.NpcTable> npcsBySet = new();
-    static DungeonRooms rooms { get => roomsBySet.Value; set => roomsBySet.Value = value; }
-    static readonly PerDataSet<DungeonRooms> roomsBySet = new();
+    static Ms2.Formats.World.DungeonRoomTable rooms { get => roomsBySet.Value; set => roomsBySet.Value = value; }
+    static readonly PerDataSet<Ms2.Formats.World.DungeonRoomTable> roomsBySet = new();
 
     sealed record Dlg(string Name, Func<UiController> Make, Action<UiController> Pre = null, Action<UiController> Post = null);
 
@@ -235,7 +235,7 @@ public class As3EquivalenceTests
             if (meta == null)
             {
                 meta = FieldMeta.Load(packs); npcs = new Ms2.Formats.World.NpcTable(packs);
-                rooms = DungeonRooms.Load(packs, e => FeatureElements.IsAvailable(packs, e));
+                rooms = new Ms2.Formats.World.DungeonRoomTable(packs, FeatureElements.Constants(packs));
                 wmt = WorldMapTable.Load(packs, tables.MapName, id => meta.ParentFields.TryGetValue(id, out int p) ? p : null);
             }
             return new WorldMapController { Table = wmt, Meta = meta, FieldId = 2000001, PlayerName = "Fixture", PlayerLevel = 21, JobGroupId = 10, VisitedFields = new[] { 2000001u }, Npcs = npcs, Rooms = rooms };

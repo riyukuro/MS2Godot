@@ -46,7 +46,7 @@ ItemBook Book()
     b.Apply(new ItemMessage.LoadTab(3, new[] { new EquipItem { Id = 30000001, Uid = 3, InventorySlot = 0, Amount = 7 } }));
     return b;
 }
-FieldMeta meta = null; WorldMapTable wmt = null; Ms2.Formats.World.NpcTable npcs = null; DungeonRooms rooms = null;
+FieldMeta meta = null; WorldMapTable wmt = null; Ms2.Formats.World.NpcTable npcs = null; Ms2.Formats.World.DungeonRoomTable rooms = null;
 var dialogs = new List<Dlg>
 {
     new Dlg("inventory", () => new InventoryController { View = new InventoryView(Book()) }, null, null),
@@ -62,7 +62,7 @@ var dialogs = new List<Dlg>
         if (meta == null)
         {
             meta = FieldMeta.Load(packs); npcs = new Ms2.Formats.World.NpcTable(packs);
-            rooms = DungeonRooms.Load(packs, e => FeatureElements.IsAvailable(packs, e));
+            rooms = new Ms2.Formats.World.DungeonRoomTable(packs, FeatureElements.Constants(packs));
             wmt = WorldMapTable.Load(packs, tables.MapName, id => meta.ParentFields.TryGetValue(id, out int p) ? p : null);
         }
         return new WorldMapController { Table = wmt, Meta = meta, FieldId = 2000001, PlayerName = "Tester", PlayerLevel = 1, JobGroupId = 50, VisitedFields = new[] { 2000001u }, Npcs = npcs, Rooms = rooms };

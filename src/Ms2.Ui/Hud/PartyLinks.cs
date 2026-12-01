@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using Ms2.Formats.Options;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -23,7 +24,7 @@ public sealed class PartyLinks
     /// <summary>CMyCharacter::GetDungeonEnterState (@0x140d9f880).</summary>
     public Func<int, int> EnterState = _ => 0;
     /// <summary>DungeonRoomTable::GetRoom, for ShowEnterLimitMessage (<see cref="EnterLimitNotice"/>).</summary>
-    public Func<int, DungeonRoom> RoomOf = _ => null;
+    public Func<int, DungeonRoomData> RoomOf = _ => null;
     /// <summary>The limit achievement's name (enter limit 13's notice) and the limit effect's level 1 name (17's).</summary>
     public Func<int, string> AchieveName;
     public Func<uint, string> EffectName;
@@ -76,7 +77,7 @@ public sealed class PartyLinks
     /// <summary>DungeonRecordManagerCli::CanClaimHelperReward (@0x140b223d0): a room with no row, or one whose helper clear count is 0,
     /// has no helper reward; else the record (a new zeroed one when the player has none, so its clears are 0) needs at least that many
     /// clears (Get5c @0x140b20820, the record's i32 after the extra counts: TotalClears) and flag bit 0 (TestFlag(0) @0x14031b940).</summary>
-    public static bool CanClaimHelperReward(DungeonRoomRecord record, DungeonRoom room)
+    public static bool CanClaimHelperReward(DungeonRoomRecord record, DungeonRoomData room)
     {
         if (room == null || room.DungeonHelperRequireClearCount == 0) return false;
         int clears = record?.TotalClears ?? 0;

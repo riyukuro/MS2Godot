@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using System.Globalization;
 using Ms2.Avm2;
 using Ms2.Net.Packets;
@@ -471,7 +472,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     /// DisplaySetting::FUN_141b95270 (worldmapmanager.cpp:351): with "display proper dungeons" on (m_18[4]) only a room
     /// whose limitPlayerLevel suits the player's level.
     /// </summary>
-    bool DungeonShown(DungeonRoom room) => !DisplayProperDungeon || LevelInRange(room.LimitPlayerLevel, PlayerLevel);
+    bool DungeonShown(DungeonRoomData room) => !DisplayProperDungeon || LevelInRange(room.LimitPlayerLevel, PlayerLevel);
 
     /// <summary>IsDungeonLevelInRange (dungeonroom.cpp:751), the arguments as FUN_141b95270 passes them.</summary>
     static bool LevelInRange(int level, int dungeonLevel) =>
@@ -955,7 +956,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     /// <summary>NpcDataTableCli (npcdata/*.xml, NpcDataCli::LoadXml): the npcs the search and the field panel list.</summary>
     public Ms2.Formats.World.NpcTable Npcs;
     /// <summary>DungeonRoomTable: the rooms behind a field's dungeon (portalType 8) portals.</summary>
-    public DungeonRooms Rooms;
+    public DungeonRoomTable Rooms;
     /// <summary>
     /// CFieldMetaTable::FUN_1406fbb50 for an (npc, field) pair with a time window (FieldMeta.TimedNpcFields): the server
     /// time is inside it. Offline it is shut, as the quest log's state has it (NoQuestState).
@@ -998,9 +999,9 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
 
     /// <summary>A dungeon row: "[{0}] {1}" of the group's name (FUN_140e14b70: TranslateEnumDungeonGroup,
     /// translateenum.cpp:50) and the room's (string table 0x14), the raid icon for group 2.</summary>
-    Dictionary<string, object> DungeonItem(DungeonRoom room, uint fieldId) => new()
+    Dictionary<string, object> DungeonItem(DungeonRoomData room, uint fieldId) => new()
     {
-        ["text"] = Fill("[{0}] {1}", GroupName(room.GroupType), Model.Tables.FieldEnteranceName(room.Id) ?? ""),
+        ["text"] = Fill("[{0}] {1}", GroupName(room.GroupType), Model.Tables.FieldEnteranceName((int)room.Id) ?? ""),
         ["id"] = fieldId,
         ["icon"] = room.GroupType == 2 ? "dungeon_raid" : "dungeon",
         ["iconData"] = (uint)room.Id,
@@ -1107,7 +1108,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
                 if (Table.FindTile((uint)field) == null) continue;
                 foreach (int portal in Meta.PortalType8[field])
                     foreach (var room in Rooms.GetRooms(portal))
-                        if (Has(Model.Tables.FieldEnteranceName(room.Id) ?? "")) dungeons.Add(DungeonItem(room, (uint)field));
+                        if (Has(Model.Tables.FieldEnteranceName((int)room.Id) ?? "")) dungeons.Add(DungeonItem(room, (uint)field));
             }
         var monsters = new List<object>(); var bosses = new List<object>(); var elites = new List<object>();
         var npcs = new List<object>(); var gates = new List<object>();

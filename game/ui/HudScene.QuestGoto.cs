@@ -105,7 +105,7 @@ public partial class HudScene
         State = state,
         Inputs = QuestInputs,
         Meta = () => fieldMeta ??= QuestMapGraph.SharedMeta(assets.Packs),
-        Rooms = () => dungeonRooms ??= DungeonRooms.Load(assets.Packs, e => Ms2.Ui.FeatureElements.IsAvailable(assets.Packs, e)),
+        Rooms = () => hudModel.Tables.DungeonRooms,
         Send = SendQuestRequest,
         StartPopupQuestTalk = q => World.NpcTalk.Current?.StartPopupQuestTalk(q),
         StoryTalk = id => storyTalks?.Button(id) == true,

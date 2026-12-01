@@ -32,8 +32,8 @@ public class QuestGotoTests
 
     static byte[] Bytes(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
 
-    static DungeonRooms Rooms(int group = 1) => DungeonRooms.Parse(System.Xml.Linq.XDocument.Parse(
-        $@"<ms2><dungeonRoom dungeonRoomID=""7"" groupType=""{group}"" fieldIDs=""50,51"" maxUserCount=""4"" /></ms2>"), _ => true);
+    static Ms2.Formats.World.DungeonRoomTable Rooms(int group = 1) => new(f => f == "DungeonRoom.xml"
+        ? System.Xml.Linq.XElement.Parse($@"<ms2><dungeonRoom dungeonRoomID=""7"" groupType=""{group}"" fieldIDs=""50,51"" maxUserCount=""4"" /></ms2>") : null, null, null, null);
 
     static (QuestGotoRequests Goto, States State, List<IOutPacket> Sent, QuestButtonInputs Live) Rig(QuestData d)
     {
@@ -286,7 +286,7 @@ public class QuestGotoDataSweepTests
         var quests = QuestTable.Load(packs, strings.Languages, locale, _ => true);
         var tables = new GameTables(packs, "en");
         var meta = FieldMeta.Load(packs);
-        var rooms = DungeonRooms.Load(packs, e => FeatureElements.IsAvailable(packs, e));
+        var rooms = new Ms2.Formats.World.DungeonRoomTable(packs, FeatureElements.Constants(packs));
         var st = new States();
         var sent = new List<IOutPacket>();
         var live = new QuestButtonInputs { FieldExists = _ => true, LocalPlayerAlive = true, HasFieldData = true };
@@ -390,16 +390,16 @@ public class QuestGotoDataSweepTests
                 {
                     bool want = roomOk && kind switch { 1 => state == 1 && !complete, 2 => complete, 3 => state == 1, _ => false };
                     Reset(2000062);
-                    if (room != null && Array.IndexOf(room.FieldIds, 2000062) >= 0) break;
+                    if (room != null && room.FieldIds.Contains(2000062u)) break;
                     st.Rec = R(id, state, complete);
                     Expect(id, "gotoDungeon", g.GotoDungeon, typeof(QuestGotoDungeonRequest), want, $"state {kind}, record {state}/{complete}");
                 }
                 if (kind is >= 1 and <= 3 && roomOk)
                 {
                     st.Rec = kind == 2 ? R(id, 1, true) : R(id, 1, false);
-                    if (room != null && room.FieldIds.Length > 0)
+                    if (room != null && room.FieldIds.Count > 0)
                     {
-                        Reset(room.FieldIds[0]);
+                        Reset((int)room.FieldIds[0]);
                         Expect(id, "gotoDungeon", g.GotoDungeon, typeof(QuestGotoDungeonRequest), false, $"in the room's field {room.FieldIds[0]} (:279)");
                     }
                     // FUN_140930b70 is asked only with a room (questmanager_1.cpp:251)

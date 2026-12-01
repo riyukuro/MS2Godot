@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using Ms2.Formats.Pack;
 using NUnit.Framework;
 
@@ -10,8 +11,10 @@ public class QuestCommonTests
 
     static QuestButtonInputs Live(int field) => new() { FieldId = field, FieldExists = _ => true };
 
-    static DungeonRooms Rooms() => DungeonRooms.Parse(System.Xml.Linq.XDocument.Parse(
-        @"<ms2><dungeonRoom dungeonRoomID=""7"" groupType=""1"" fieldIDs=""50,51"" maxUserCount=""4"" /></ms2>"), _ => true);
+    static DungeonRoomTable Table(string xml) => new(f => f == "DungeonRoom.xml" ? System.Xml.Linq.XElement.Parse(xml) : null, null, null, null);
+
+    static DungeonRoomTable Rooms() => Table(
+        @"<ms2><dungeonRoom dungeonRoomID=""7"" groupType=""1"" fieldIDs=""50,51"" maxUserCount=""4"" /></ms2>");
 
     static List<string> Run(QuestData d, QuestRecord r, QuestButtonInputs live, IQuestState st = null) =>
         QuestCommon.Buttons(d, r, live, FieldMeta.Parse("<ms2/>"), st ?? new NoQuestState(1), Rooms());
@@ -19,25 +22,25 @@ public class QuestCommonTests
     [Test]
     public void TheRoomTableIsFoundLocaleFirstAndAbsentIsNull()
     {
-        Assert.That(DungeonRooms.EntryOf(e => e == "table/na/dungeonroom.xml"), Is.EqualTo("table/na/dungeonroom.xml"), "GMS2 data");
-        Assert.That(DungeonRooms.EntryOf(e => e == "table/dungeonroom.xml"), Is.EqualTo("table/dungeonroom.xml"));
-        Assert.That(DungeonRooms.EntryOf(e => e == "table/dungeonroom.xml" || e == "table/kr/dungeonroom.xml"), Is.EqualTo("table/kr/dungeonroom.xml"), "locale folder wins");
-        Assert.That(DungeonRooms.EntryOf(_ => false), Is.Null, "LoadRooms returns after Clear() when the file is missing");
+        Assert.That(TablePath.Resolve(e => e == "table/na/dungeonroom.xml", "dungeonroom.xml"), Is.EqualTo("table/na/dungeonroom.xml"), "GMS2 data");
+        Assert.That(TablePath.Resolve(e => e == "table/dungeonroom.xml", "dungeonroom.xml"), Is.EqualTo("table/dungeonroom.xml"));
+        Assert.That(TablePath.Resolve(e => e == "table/dungeonroom.xml" || e == "table/kr/dungeonroom.xml", "dungeonroom.xml"), Is.EqualTo("table/kr/dungeonroom.xml"), "locale folder wins");
+        Assert.That(TablePath.Resolve(_ => false, "dungeonroom.xml"), Is.Null, "LoadRooms returns after Clear() when the file is missing");
     }
 
     [Test]
     public void TheRoomRowKeepsChaosDamageMeter()
     {
-        var t = DungeonRooms.Parse(System.Xml.Linq.XDocument.Parse(
-            @"<ms2><dungeonRoom dungeonRoomID=""7"" groupType=""2"" chaosDamageMeter=""1"" /><dungeonRoom dungeonRoomID=""8"" /></ms2>"), _ => true);
+        var t = Table(
+            @"<ms2><dungeonRoom dungeonRoomID=""7"" groupType=""2"" chaosDamageMeter=""1"" /><dungeonRoom dungeonRoomID=""8"" /></ms2>");
         Assert.That((t.GetRoom(7).ChaosDamageMeter, t.GetRoom(8).ChaosDamageMeter), Is.EqualTo((true, false)), "default false (dungeonroom.cpp:429)");
     }
 
     [Test]
     public void TheRoomRowKeepsTheHelperRequireClearCount()
     {
-        var t = DungeonRooms.Parse(System.Xml.Linq.XDocument.Parse(
-            @"<ms2><dungeonRoom dungeonRoomID=""7"" dungeonHelperRequireClearCount=""5"" /><dungeonRoom dungeonRoomID=""8"" /></ms2>"), _ => true);
+        var t = Table(
+            @"<ms2><dungeonRoom dungeonRoomID=""7"" dungeonHelperRequireClearCount=""5"" /><dungeonRoom dungeonRoomID=""8"" /></ms2>");
         Assert.That((t.GetRoom(7).DungeonHelperRequireClearCount, t.GetRoom(8).DungeonHelperRequireClearCount), Is.EqualTo((5, 0)),
             "dungeonHelperRequireClearCount (dungeonroom.cpp:432), 0 when the row has none");
     }
@@ -100,7 +103,7 @@ public class QuestCommonTests
         var data = DataSets.Dir();
         var packs = new PackSet(data);
         var t = QuestTable.Load(packs, new[] { "en" }, "KR", _ => true);
-        var rooms = DungeonRooms.Load(packs, t.Available);
+        var rooms = new DungeonRoomTable(packs, null);
         var meta = FieldMeta.Load(packs);
         foreach (int id in new[] { 40002710, 40002700 })
         {

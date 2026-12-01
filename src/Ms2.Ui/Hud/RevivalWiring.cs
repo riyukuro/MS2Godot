@@ -18,7 +18,7 @@ namespace Ms2.Ui.Hud;
 /// <param name="RoomId">DAT_143ab2884: the dungeon room id of the field (0 outside a dungeon).</param>
 /// <param name="RoomOf">DungeonRoomTable::GetRoom (null for an unknown id).</param>
 /// <param name="RoomLimitFeature">CFeatureManager::IsFeatureEnabled(0x5d), DungeonLimitMesoRevival (featuremanager.cpp:316).</param>
-public sealed record RevivalRoomInputs(Func<int> RoomId, Func<int, DungeonRoom> RoomOf, Func<bool> RoomLimitFeature);
+public sealed record RevivalRoomInputs(Func<int> RoomId, Func<int, DungeonRoomData> RoomOf, Func<bool> RoomLimitFeature);
 /// <param name="Merat">DAT_143ab2978 (FUN_1409304d0): the merat of the four wallet kinds summed.</param>
 /// <param name="Buffs">FUN_1416749a0(): the own player's additional effects.</param>
 /// <param name="Constants">The client constants (Constants +0x51d8, +0x8cc0, +0x90f8, +0xa278, +0xcfe0).</param>
@@ -90,7 +90,7 @@ public static class RevivalWiring
             if (id != lastId)
             {
                 lastId = id;
-                last = inputs.RoomOf(id) is { } r ? new RevivalRoom(r.LimitMesoRevival, r.LimitMeratRevival, r.DefaultRevivalLimitCount) : null;
+                last = inputs.RoomOf(id) is { } r ? new RevivalRoom(r.LimitMesoRevival, r.LimitMeratRevival, (int)r.DefaultRevivalLimitCount) : null;
             }
             return last;
         };

@@ -284,21 +284,9 @@ public sealed class DungeonRoomDialogController : UiController
     /// </summary>
     public void ShowEnterLimitMessage(uint roomId, int reason)
     {
-        var room = Table.GetRoom(roomId);
-        if (room == null) { NoticeText(Model.Tables.Common(0x99a) ?? ""); return; }
-        string text = reason switch
-        {
-            12 => ClientFormat.Format(Model.Tables.Common(0x99b) ?? "", (int)room.LimitPlayerLevel),
-            13 => ClientFormat.Format(Model.Tables.Common(0x99c) ?? "", Hooks.AchieveName?.Invoke(room.LimitAchieveId) ?? ""),
-            14 => Common("s_field_limit_disable_vip"),
-            15 => Common("s_field_limit_gearScore"),
-            16 => Common("s_field_limit_clear_dungeon"),
-            17 => ClientFormat.Format(Common("s_field_limit_additionalEffect"), string.Concat(room.LimitAdditionalEffects.Select(
-                id => "[" + (Model.Tables.AdditionalDescription(id, 1, "name") ?? "") + "] "))),
-            18 => Common("s_dungeon_enter_limit_recommend_weapon"),
-            _ => null,
-        };
-        if (text != null) NoticeText(text);
+        string text = EnterLimitNotice.Text(reason, Table.GetRoom(roomId), id => Model.Tables.Common(id) ?? "", Common,
+            Hooks.AchieveName, id => Model.Tables.AdditionalDescription(id, 1, "name") ?? "");
+        if (text.Length != 0) NoticeText(text);
     }
 
     // ---- refresh ----

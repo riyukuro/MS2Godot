@@ -2,104 +2,10 @@ using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2.Formats.Text;
 
 namespace Ms2.Quest;
-
-/// <summary>
-/// One row of table/dungeonroom.xml (DungeonRoom::Load @0x14031d350, dungeonroom.cpp:372-404): the attributes the quest
-/// dialog reads.
-/// </summary>
-/// <param name="Id">dungeonRoomID (m_dungeonRoomID).</param>
-/// <param name="GroupType">groupType (m_groupType, dungeonroom.cpp:378), read as the number the file holds.</param>
-/// <param name="MaxUserCount">maxUserCount (m_maxUserCount, :404).</param>
-/// <param name="FieldIds">fieldIDs (m_fieldIDs, :399), a token list.</param>
-/// <param name="DungeonLevel">dungeonLevel (m_dungeonLevel, :376).</param>
-/// <param name="LimitPlayerLevel">limitPlayerLevel (m_limitPlayerLevel, :407).</param>
-/// <param name="IsTimeUp">isTimeUp (m_isTimeUp, :418).</param>
-/// <param name="IsUseBossIcon">isUseBossIcon (m_isUseBossIcon, :419).</param>
-/// <param name="LimitMesoRevival">limitMesoRevival (m_limitMesoRevival, :411): no meso revive in the room (with feature 0x5d).</param>
-/// <param name="LimitMeratRevival">limitMeratRevival (m_limitMeratRevival, :412): no merat revive in the room.</param>
-/// <param name="DefaultRevivalLimitCount">defaultRevivalLimitCount (m_defaultRevivalLimitCount, :431): the revives in the room, 0 = no limit.</param>
-/// <param name="DungeonHelperRequireClearCount">dungeonHelperRequireClearCount (m_dungeonHelperRequireClearCount, dungeonroom.cpp:432): the clears a
-/// helper needs before the helper reward can be claimed, 0 = the room has no helper reward (CanClaimHelperReward @0x140b223d0).</param>
-/// <param name="LimitAchieveId">limitAchieveID (m_limitAchieveID): the achievement an entry needs (enter limit 13's notice names it).</param>
-/// <param name="LimitAdditionalEffects">limitAdditionalEffects (m_limitAdditionalEffects): the effects an entry needs (enter limit 17's notice lists their names).</param>
-public sealed record DungeonRoom(int Id, int GroupType, int MaxUserCount, int[] FieldIds, int DungeonLevel = 0,
-    int LimitPlayerLevel = 0, int IsTimeUp = 0, bool IsUseBossIcon = false, bool ChaosDamageMeter = false,
-    bool LimitMesoRevival = false, bool LimitMeratRevival = false, int DefaultRevivalLimitCount = 0,
-    int DungeonHelperRequireClearCount = 0, int LimitAchieveId = 0, uint[] LimitAdditionalEffects = null);
-
-/// <summary>DungeonRoomTable::LoadRooms (dungeonroom.cpp:1055-1072): the rows of table/dungeonroom.xml by room id.</summary>
-public sealed class DungeonRooms
-{
-    public const string Archive = "Xml";
-    public const string File = "dungeonroom.xml";
-
-    /// <summary>GetXmlPath("Table", "DungeonRoom.xml") (dungeonroom.cpp:1058): the locale folder first, then the plain path; null when the data has none.</summary>
-    public static string EntryOf(Func<string, bool> exists) => TablePath.Resolve(exists, File);
-
-    readonly Dictionary<int, DungeonRoom> rooms = new();
-
-    /// <summary>DungeonRoomTable::GetRoom: null when there is no such room.</summary>
-    public DungeonRoom GetRoom(int id) => rooms.TryGetValue(id, out var r) ? r : null;
-
-    /// <summary>DungeonRoomTable::GetRooms (dungeonroom.cpp:1253): the dungeon's rooms, ids dungeon * 1000 + 1 .. + 999
-    /// (MakeDungeonRoomId), ascending (std::map).</summary>
-    public List<DungeonRoom> GetRooms(int dungeonId)
-    {
-        long from = dungeonId * 1000L + 1, to = dungeonId * 1000L + 999;
-        return rooms.Values.Where(r => r.Id >= from && r.Id <= to).OrderBy(r => r.Id).ToList();
-    }
-
-    static int XmlAtoi(string s)
-    {
-        s = s.Trim();
-        int i = 0; if (i < s.Length && s[i] is '-' or '+') i++;
-        int j = i; while (j < s.Length && char.IsAsciiDigit(s[j])) j++;
-        return j > i && long.TryParse(s.AsSpan(0, j), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long v) ? unchecked((int)v) : 0;
-    }
-
-    /// <param name="available">IsElementAvailable (QuestTable.Available): FUN_14028faa0 skips the rows that fail it.</param>
-    /// <remarks>No file: LoadXmlFile fails and LoadRooms returns after Clear() (dungeonroom.cpp:1056-1060), so the table is empty.</remarks>
-    public static DungeonRooms Load(PackSet packs, Func<XElement, bool> available) =>
-        EntryOf(e => packs.Exists(Archive, e)) is { } entry ? Parse(PackXml.Parse(packs.Read(Archive, entry)), available) : new DungeonRooms();
-
-    /// <summary>A later row of the same id replaces an earlier one (m_rooms[id] = room, :1068).</summary>
-    public static DungeonRooms Parse(XDocument doc, Func<XElement, bool> available)
-    {
-        var t = new DungeonRooms();
-        foreach (var e in doc.Root?.Elements("dungeonRoom") ?? Enumerable.Empty<XElement>())
-        {
-            if (!available(e)) continue;
-            int id = 0, group = 0, max = 0, level = 0, limitLevel = 0, timeUp = 0, revivals = 0, helperRequire = 0;
-            bool bossIcon = false, chaosMeter = false, limitMeso = false, limitMerat = false;
-            QuestTable.QueryUInt(e, "dungeonRoomID", ref id);
-            QuestTable.QueryInt(e, "groupType", ref group);
-            QuestTable.QueryUInt(e, "maxUserCount", ref max);
-            QuestTable.QueryUInt(e, "dungeonLevel", ref level);
-            QuestTable.QueryUInt(e, "limitPlayerLevel", ref limitLevel);
-            QuestTable.QueryInt(e, "isTimeUp", ref timeUp);
-            QuestTable.QueryBool(e, "isUseBossIcon", ref bossIcon);
-            QuestTable.QueryBool(e, "chaosDamageMeter", ref chaosMeter);   // m_chaosDamageMeter (dungeonroom.cpp:429)
-            QuestTable.QueryBool(e, "limitMesoRevival", ref limitMeso);
-            QuestTable.QueryBool(e, "limitMeratRevival", ref limitMerat);
-            QuestTable.QueryUInt(e, "defaultRevivalLimitCount", ref revivals);
-            QuestTable.QueryInt(e, "dungeonHelperRequireClearCount", ref helperRequire);   // dungeonroom.cpp:432
-            int limitAchieve = 0;
-            QuestTable.QueryInt(e, "limitAchieveID", ref limitAchieve);
-            var effects = new List<uint>();
-            foreach (var tok in ((string)e.Attribute("limitAdditionalEffects") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
-                effects.Add(unchecked((uint)XmlAtoi(tok)));   // XmlTokenList of unsigned: a part without a number gives 0
-            var fields = new List<int>();
-            foreach (var tok in ((string)e.Attribute("fieldIDs") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
-                if (int.TryParse(tok.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int f)) fields.Add(f);
-            t.rooms[id] = new DungeonRoom(id, group, max, fields.ToArray(), level, limitLevel, timeUp, bossIcon, chaosMeter,
-                limitMeso, limitMerat, revivals, helperRequire, limitAchieve, effects.ToArray());
-        }
-        return t;
-    }
-}
 
 /// <summary>
 /// What the quest buttons read from the live client (the globals the field-enter packet sets, the world and the local
@@ -196,7 +102,7 @@ public static class QuestCommon
     /// CQuest::FUN_1407443e0 (questmanager_1.cpp:245-253) over CQuestCommon::FUN_1407443e0 (pvpinfo.cpp:263-300): the
     /// "gotoDungeon" button.
     /// </summary>
-    public static bool GotoDungeon(QuestData d, QuestRecord r, int field, QuestButtonInputs live, DungeonRooms rooms)
+    public static bool GotoDungeon(QuestData d, QuestRecord r, int field, QuestButtonInputs live, DungeonRoomTable rooms)
     {
         if (!live.FieldExists(field)) return false;
         int kind = d.GotoDungeonState, roomId = d.GotoDungeonRoom, fieldId = d.GotoDungeonField;
@@ -205,7 +111,7 @@ public static class QuestCommon
         {
             var room = rooms.GetRoom(roomId);
             if (room == null) return false;                                 // :277
-            if (Array.IndexOf(room.FieldIds, field) >= 0) return false;     // already in one of its fields, :279
+            if (room.FieldIds.Contains(unchecked((uint)field))) return false;     // already in one of its fields, :279
         }
         bool ok = kind switch
         {
@@ -291,7 +197,7 @@ public static class QuestCommon
     /// CQuest::HasMultiUserRoom (questmanager_1.cpp:231-241): feature DirectQuestFindParty, the gotoDungeon button, and a
     /// room with more than one user.
     /// </summary>
-    public static bool HasMultiUserRoom(QuestData d, QuestRecord r, int field, QuestButtonInputs live, DungeonRooms rooms)
+    public static bool HasMultiUserRoom(QuestData d, QuestRecord r, int field, QuestButtonInputs live, DungeonRoomTable rooms)
     {
         if (!live.DirectQuestFindParty) return false;
         if (!GotoDungeon(d, r, field, live, rooms)) return false;
@@ -307,7 +213,7 @@ public static class QuestCommon
     /// record, or the party branch returns early because the room is missing (:1506-1510); the array is set
     /// (possibly empty) otherwise.
     /// </summary>
-    public static List<string> Buttons(QuestData d, QuestRecord r, QuestButtonInputs live, FieldMeta meta, IQuestState state, DungeonRooms rooms)
+    public static List<string> Buttons(QuestData d, QuestRecord r, QuestButtonInputs live, FieldMeta meta, IQuestState state, DungeonRoomTable rooms)
     {
         if (d == null || r == null) return null;                            // :1485-1491
         int field = live.FieldId;

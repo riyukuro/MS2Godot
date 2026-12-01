@@ -52,7 +52,7 @@ public class PartyLinksTests
             SelfName = () => self,
             IsInParty = () => rec.InParty,
             EnterState = _ => rec.State,
-            RoomOf = id => rec.NoRoom ? null : new DungeonRoom(id, 0, 4, new[] { 1 }, LimitPlayerLevel: 40, DungeonHelperRequireClearCount: rec.HelperRequire),
+            RoomOf = id => rec.NoRoom ? null : new Ms2.Formats.World.DungeonRoomData { Id = (uint)id, MaxUserCount = 4, LimitPlayerLevel = 40, DungeonHelperRequireClearCount = rec.HelperRequire },
             RecordOf = _ => rec.Record,
             DungeonName = id => "dungeon" + id,
             Key = k => t.Common(k) ?? "",
@@ -179,7 +179,7 @@ public class PartyLinksTests
     [Test]
     public void TheHelperRewardNeedsTheRoomsClearCountAndFlagBitZero()
     {
-        DungeonRoom Row(int require) => new(1, 0, 4, new[] { 1 }, DungeonHelperRequireClearCount: require);
+        Ms2.Formats.World.DungeonRoomData Row(int require) => new() { Id = 1, MaxUserCount = 4, DungeonHelperRequireClearCount = require };
         Assert.Multiple(() =>
         {
             Assert.That(PartyLinks.CanClaimHelperReward(Record(5, 1), null), Is.False, "no room row");

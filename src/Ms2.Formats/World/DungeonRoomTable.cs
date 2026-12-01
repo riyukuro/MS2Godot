@@ -216,6 +216,8 @@ public sealed class DungeonRoomTable
     public IReadOnlyList<DungeonRoomData> RoomList => roomList;
     /// <summary>GetRoom: the room of an id, null when none.</summary>
     public DungeonRoomData GetRoom(uint id) => rooms.TryGetValue(id, out var r) ? r : null;
+    /// <summary>GetRoom of a signed id the callers hold (a negative one reads as the unsigned id it wraps to, as the client's call does).</summary>
+    public DungeonRoomData GetRoom(int id) => GetRoom(unchecked((uint)id));
     public DungeonRoomData GetRoom1003() => GetRoom(1003);
     public DungeonRoomData GetRoom1004() => GetRoom(1004);
     public DungeonRoomData GetRoom1007() => GetRoom(1007);
@@ -226,6 +228,9 @@ public sealed class DungeonRoomTable
         uint from = DungeonRoomData.MakeRoomId(dungeonId, 1), to = DungeonRoomData.MakeRoomId(dungeonId, 999);
         return rooms.Where(kv => kv.Key >= from && kv.Key <= to).Select(kv => kv.Value);
     }
+
+    /// <summary>GetRooms of a dungeon as a list, by id (the quest dialog and the world map walk it).</summary>
+    public List<DungeonRoomData> GetRooms(int dungeonId) => GetRoomsOfDungeon(unchecked((uint)dungeonId)).ToList();
 
     /// <summary>GetFirstRoom (@0x140320870): GetRoomIndices of the dungeon (the rooms of ids MakeDungeonRoomId(d,1)..(d,999), in id order), then the room of
     /// the first index; null when the dungeon has none.</summary>

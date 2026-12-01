@@ -212,7 +212,7 @@ public partial class LiveSession : Node
     /// <summary>DAT_143ab2884: the dungeon room id of the field entered (0 outside a dungeon).</summary>
     public int DungeonRoomId => dungeonRoomId;
     /// <summary>DungeonRoomTable::GetRoom over the HUD's room table; null before the HUD sets it or without the row.</summary>
-    public Func<int, Ms2.Quest.DungeonRoom> DungeonRoomOf;
+    public Func<int, Ms2.Formats.World.DungeonRoomData> DungeonRoomOf;
 
     /// <summary>CubeMapInformationService::FUN_1410d0310: the cube map's values and the home option rows go together (<see cref="Ms2.Ui.HomeOptionRows.ResetService"/>).</summary>
     void ResetCubeService() => HomeRows.ResetService(fieldEntry.CubeMap);

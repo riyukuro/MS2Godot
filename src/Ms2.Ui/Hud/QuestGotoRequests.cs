@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Quest;
@@ -17,7 +18,7 @@ public sealed class QuestGotoRequests
     public Func<IQuestState> State = () => null;
     public Func<QuestButtonInputs> Inputs = () => new QuestButtonInputs();
     public Func<FieldMeta> Meta = () => null;
-    public Func<DungeonRooms> Rooms = () => new DungeonRooms();
+    public Func<DungeonRoomTable> Rooms = () => new DungeonRoomTable(_ => null, null, null, null);
     public Action<IOutPacket> Send = _ => { };
     /// <summary>UIPopupNpcTalkDialog(0x4f4d)::StartQuestTalk(quest), the remote complete talk.</summary>
     public Action<int> StartPopupQuestTalk = _ => { };

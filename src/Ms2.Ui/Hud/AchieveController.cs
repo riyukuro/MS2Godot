@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -44,7 +45,7 @@ public sealed class AchieveController : UiController
     /// <summary>CQuestManagerCommon::IsQuestRewarded.</summary>
     public Func<long, bool> QuestRewarded = _ => false;
     /// <summary>DungeonRoomTable::GetRoom (condition type 0xc5).</summary>
-    public Func<long, DungeonRoom> Room = _ => null;
+    public Func<long, DungeonRoomData> Room = _ => null;
     /// <summary>The game event tests of CAchieve::CheckRequire / CanRewardRequire. STILL-OPEN: no game events.</summary>
     public Func<string, bool> EventEnabled = _ => false;
     public Func<long, bool> EventFound = _ => false;

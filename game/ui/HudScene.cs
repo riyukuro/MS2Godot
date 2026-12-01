@@ -87,7 +87,7 @@ public partial class HudScene : Node, IUiStageHost
     int arrowShot;                          // --uigen-arrow 170|200|60540|210|10011|10012052: the shot points that table arrow (the rows' event ids)
     string dragShot;                        // --uigen-drag FROM>TO: both windows open, then a mouse drag from one slot binding to another (FROM "worn": the first worn equip slot)
     Vector2 dragFrom, dragTo;
-    static DungeonRooms dungeonRooms;
+    Ms2.Formats.World.DungeonRoomTable dungeonRooms => hudModel?.Tables?.DungeonRooms;     // the one room table (DungeonRoomTable::GetInstance), shared with the dungeon dialogs
     bool damageShot;                        // --damageshot: hits, exp, meso and a quest item's gain on the own player
     bool questFixture;                      // --questlog-fixture: the shot's quest log lists made-up quest state (QuestShotState)
 
@@ -1080,7 +1080,7 @@ public partial class HudScene : Node, IUiStageHost
             live.GuideKeyDownOf = GuideKeyDown;
             live.GuideHud = this;                              // the guide's tab, menu and home reads over this HUD
             // the room table read here at the field's HUD build, on the main thread: no parse on the packet path
-            var rooms = dungeonRooms ??= DungeonRooms.Load(assets.Packs, e => Ms2.Ui.FeatureElements.IsAvailable(assets.Packs, e));
+            var rooms = hudModel.Tables.DungeonRooms;
             live.DungeonRoomOf = rooms.GetRoom;
             live.LimitAchieveName = id => AchieveTextsFor(live.Achieves).Name(id);                       // the enter limit notices (FieldEntrance result 2)
             live.LimitEffectName = id => hudModel.Tables.AdditionalDescription(id, 1, "name") ?? "";
@@ -2306,7 +2306,7 @@ public partial class HudScene : Node, IUiStageHost
             Missions = fieldMissions,
             ParentField = f => meta.ParentFields.TryGetValue(f, out int p) ? p : null,
             FieldId = xblockFieldId,
-            GotoButtons = (d, q) => QuestCommon.Buttons(d, q, QuestInputs(), meta, log.State, dungeonRooms ??= DungeonRooms.Load(assets.Packs, questTable.Available)),
+            GotoButtons = (d, q) => QuestCommon.Buttons(d, q, QuestInputs(), meta, log.State, hudModel.Tables.DungeonRooms),
             FeatureOn = id => id >= 1 && id <= Ms2.Ui.FeatureTable.Names.Length && Ms2.Ui.LobbyFeatures.IsEnabledByName(assets.Packs, Ms2.Ui.FeatureTable.Names[id - 1]),
             PageCount = (int)constants.Float("QuestGuidePageCount", 4),
             MaxCount = (int)constants.Float("QuestGuideMaxCount", 40),
@@ -2427,7 +2427,7 @@ public partial class HudScene : Node, IUiStageHost
                     LocalTm = Ms2.Net.MsTime.LocalTm,
                     Map = QuestMapGraph.Shared(assets.Packs).Graph,
                     // the player is alive in this field; live, the field entry and the party search (QuestInputs)
-                    Buttons = (d, q) => QuestCommon.Buttons(d, q, QuestInputs(), fieldMeta, log.State, dungeonRooms ??= DungeonRooms.Load(assets.Packs, questTable.Available)),
+                    Buttons = (d, q) => QuestCommon.Buttons(d, q, QuestInputs(), fieldMeta, log.State, hudModel.Tables.DungeonRooms),
                 },
             };
             if (questShot != null) (questLogSide.OpenTab, questLogSide.OpenSubTab) = (questShot[0], questShot[1]);
@@ -2708,7 +2708,7 @@ public partial class HudScene : Node, IUiStageHost
                 JobGroupId = Ms2Godot.Net.LiveSession.Active ? hudModel.Player.JobGroup : data.Player.Job <= 1 ? 10 : (data.Player.Job / 10 + 1) * 10,
                 VisitedFields = VisitedFieldIds(),
                 Npcs = World.FieldContents.Npcs(assets.Packs),
-                Rooms = dungeonRooms ??= DungeonRooms.Load(assets.Packs, e => Ms2.Ui.FeatureElements.IsAvailable(assets.Packs, e)),
+                Rooms = hudModel.Tables.DungeonRooms,
                 Missions = fieldMissions,       // the quest tracker's, read when the HUD starts
                 MissionRewards = fieldMissionTable ??= Ms2.Ui.WorldMap.FieldMissionTable.Load(assets.Packs),
             };

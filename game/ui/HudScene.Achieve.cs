@@ -173,7 +173,7 @@ public partial class HudScene
                 LocalPlayerDead = () => live?.Me.Dead ?? false,
                 QuestName = id => questTable?.QuestName((int)id) ?? "",
                 QuestRewarded = id => live?.Quests.Get((int)id)?.State == 2,
-                Room = id => (dungeonRooms ??= DungeonRooms.Load(assets.Packs, questTable != null ? questTable.Available : _ => true)).GetRoom((int)id),
+                Room = id => hudModel.Tables.DungeonRooms.GetRoom((int)id),
                 Colors = (palette, sn) => hudModel.Tables.ColorPalettes.BySN((int)palette, (int)sn),
                 ItemCollected = id => live != null && live.CollectionGrades.ContainsKey((uint)id),   // DAT_143ab30e0.Lookup(id) != 0: the one-key CAtlMap::Lookup returns the pair, so a present id, any grade
                 Send = packet =>

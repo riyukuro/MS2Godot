@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using Ms2.Quest;
 
 namespace Ms2.Ui.Hud;
@@ -16,7 +17,7 @@ public static class EnterLimitNotice
     /// <param name="commonByKey">GetStringByKey(key).</param>
     /// <param name="achieveName">FUN_14093b970(achievement id): the achievement's name (empty where no trophy texts are read).</param>
     /// <param name="effectName">FUN_141812290(effect id, 1, "name"): the additional effect's level 1 name.</param>
-    public static string Text(int reason, DungeonRoom room, Func<int, string> common, Func<string, string> commonByKey,
+    public static string Text(int reason, DungeonRoomData room, Func<int, string> common, Func<string, string> commonByKey,
                               Func<int, string> achieveName = null, Func<uint, string> effectName = null)
     {
         if (room == null) return common(0x99a);

@@ -163,12 +163,12 @@ public class RevivalDataSweepTests
     public void EveryDungeonRoomGivesTheClientsRevivalLimits()
     {
         using var packs = Packs(DataSets.Var);
-        var entry = DungeonRooms.EntryOf(e => packs.Exists(DungeonRooms.Archive, e));
+        var entry = TablePath.Resolve(packs, "DungeonRoom.xml");
         if (entry == null) Assert.Ignore($"{DataSets.Var}: no dungeonroom.xml");
         bool Available(XElement e) => FeatureElements.IsAvailable(packs, e);
-        var rooms = DungeonRooms.Load(packs, Available);
+        var rooms = new Ms2.Formats.World.DungeonRoomTable(packs, FeatureElements.Constants(packs));
         var want = new Dictionary<int, ClientRoom>();
-        foreach (var e in PackXml.Parse(packs.Read(DungeonRooms.Archive, entry)).Root!.Elements("dungeonRoom"))
+        foreach (var e in PackXml.Parse(packs.Read("Xml", entry)).Root!.Elements("dungeonRoom"))
         {
             if (!Available(e)) continue;
             int id = 0; bool meso = false, merat = false; uint n = 0;
@@ -187,7 +187,7 @@ public class RevivalDataSweepTests
         {
             var row = rooms.GetRoom(id);
             if (row == null) { problems.Add($"room {id}: not loaded"); continue; }
-            if ((row.LimitMesoRevival, row.LimitMeratRevival, (uint)row.DefaultRevivalLimitCount) != (w.LimitMeso, w.LimitMerat, w.Revivals))
+            if ((row.LimitMesoRevival, row.LimitMeratRevival, row.DefaultRevivalLimitCount) != (w.LimitMeso, w.LimitMerat, w.Revivals))
                 problems.Add($"room {id}: limits {(row.LimitMesoRevival, row.LimitMeratRevival, row.DefaultRevivalLimitCount)}, the client reads {w}");
             if (w.Revivals > 0) limited++;
             if (w.LimitMeso) noMeso++;

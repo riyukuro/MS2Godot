@@ -56,8 +56,8 @@ public class WorldMapTests
     static readonly PerDataSet<FieldMeta> metaBySet = new();
     static Ms2.Formats.World.NpcTable npcs { get => npcsBySet.Value; set => npcsBySet.Value = value; }
     static readonly PerDataSet<Ms2.Formats.World.NpcTable> npcsBySet = new();
-    static Ms2.Quest.DungeonRooms rooms { get => roomsBySet.Value; set => roomsBySet.Value = value; }
-    static readonly PerDataSet<Ms2.Quest.DungeonRooms> roomsBySet = new();
+    static Ms2.Formats.World.DungeonRoomTable rooms { get => roomsBySet.Value; set => roomsBySet.Value = value; }
+    static readonly PerDataSet<Ms2.Formats.World.DungeonRoomTable> roomsBySet = new();
 
     static PackSet Packs()
     {
@@ -68,7 +68,7 @@ public class WorldMapTests
             src = TestData.Movies(packs);
             meta = FieldMeta.Load(packs);
             npcs = new Ms2.Formats.World.NpcTable(packs);
-            rooms = Ms2.Quest.DungeonRooms.Load(packs, e => FeatureElements.IsAvailable(packs, e));
+            rooms = new Ms2.Formats.World.DungeonRoomTable(packs, FeatureElements.Constants(packs));
             var names = new GameTables(packs, "en");
             table = WorldMapTable.Load(packs, names.MapName, id => meta.ParentFields.TryGetValue(id, out int p) ? p : null);
         }
