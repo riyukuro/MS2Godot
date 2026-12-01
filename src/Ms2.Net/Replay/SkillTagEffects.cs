@@ -43,6 +43,10 @@ public static class SkillTagEffects
     public static bool IsEventSoundKey(string key) =>
         key != null && key.Contains("EventSound", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>StateSkill::TextKeyEvent's pause key (stateskill.cpp:1046-1047, kTextKey == "pauseEvent", case sensitive):
+    /// StartPause at the key's time (Unk_SkillPauseEvent).</summary>
+    public static bool IsPauseEventKey(string key) => string.Equals(key, "pauseEvent", StringComparison.Ordinal);
+
     /// <summary>
     /// The effect files of one skill motion that StateSkill plays on the caster besides the tag effects (SkillMotionData::Load,
     /// skillleveldata.cpp:1166-1172; GetMotionEffect's kinds 2, 3 and 4, :886-901): <see cref="Motion"/> "motionEffect",
@@ -197,7 +201,8 @@ public static class SkillTagEffects
         readonly List<(double time, string key, string path)> list = new();
 
         /// <summary>The keys of <paramref name="textKeys"/> (time order) that <paramref name="tags"/> names, and each
-        /// EventSound key (<see cref="IsEventSoundKey"/>) and loop keep key (<see cref="LoopKeepKey"/>) with no path, after
+        /// EventSound key (<see cref="IsEventSoundKey"/>), loop keep key (<see cref="LoopKeepKey"/>) and pause key
+        /// (<see cref="IsPauseEventKey"/>) with no path, after
         /// the key's tag effect as TextKeyEvent takes them (:792-841, :1039-1045); none for null keys.</summary>
         public void Set(List<(double time, string text)> textKeys, IReadOnlyDictionary<string, string> tags)
         {
@@ -207,7 +212,7 @@ public static class SkillTagEffects
             {
                 if (k == null) continue;
                 if (tags != null && tags.TryGetValue(k, out var path)) list.Add((t, k, path));
-                if (IsEventSoundKey(k) || LoopKeepKey(k) != 0) list.Add((t, k, null));
+                if (IsEventSoundKey(k) || LoopKeepKey(k) != 0 || IsPauseEventKey(k)) list.Add((t, k, null));
             }
         }
 

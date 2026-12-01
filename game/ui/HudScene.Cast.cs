@@ -689,6 +689,7 @@ public partial class HudScene
     {
         CancelOwnMagics();
         EndOwnTagEffects();
+        StopOwnPause();                            // vfunc_5's StopPause (stateskill.cpp:512)
         ownLoop.LeaveSkillState();
         ownCast = null;
         ownNext = null;
@@ -958,6 +959,7 @@ public partial class HudScene
     {
         CancelOwnMagics();                         // the running skill state's exit
         EndOwnTagEffects();
+        StopOwnPause();                            // the motion's start (FUN_1417f0940 :2225)
         ownCast = r;
         ownQueued = null;                          // StateSkill::vfunc_4 (stateskill.cpp:416)
         ownChainType = 0;                          // :412
@@ -1215,6 +1217,13 @@ public partial class HudScene
                 else ownTagIds.EndLoopKeep(ownFx.LoopEnd, StopOwnEffect, InsertOwnEffect);
                 continue;
             }
+            if (path == null && Ms2.Net.Replay.SkillTagEffects.IsPauseEventKey(key))
+            {
+                // :1046-1047: StartPause at the key's time
+                if (ownPause.Start(Net.CameraShakes.Now, OwnPauseFps, out var shakeAt)) OwnPauseShake(shakeAt);
+                player.SetSkillPaused(ownPause.Paused);
+                continue;
+            }
             if (path == null)
             {
                 // :834-836: the voice is played only for a PC owner (DynamicCast<PC>); riding, the state's owner is the mount
@@ -1241,6 +1250,53 @@ public partial class HudScene
     /// state 0xd) or the skill has notKeepEffect, else released; then the motion's end effect inserted on the player and the
     /// loop keep effect stopped.
     /// </summary>
+    /// <summary>The own skill state's hit pause (StateSkill m_pause, <see cref="SkillPauseEvent"/>): armed by the own hits'
+    /// tag (<see cref="ArmOwnPause"/>), started by the sequence's "pauseEvent" key (<see cref="OwnTagEffects"/>), run each
+    /// frame (<see cref="TickOwnPause"/>), stopped with the state's exit and each motion start (<see cref="StopOwnPause"/>).</summary>
+    readonly SkillPauseEvent ownPause = new();
+    int ownPauseHoldsMotion = -1;   // feature 0xca (JobChange_01), read once
+
+    static float OwnPauseFps => (float)Engine.GetFramesPerSecond();   // StartPause's / UpdatePause's CMainSystem fps
+
+    /// <summary>
+    /// SkillTargetRecord::FUN_1417591b0 (skillrecord.cpp:143-157) as the own tag's hit callback (TagRecord.Hit): with the
+    /// player in the skill state, StateSkill::ArmPauseFromTag (stateskill.cpp:1311-1317), which skips an arrow record
+    /// (SkillLevelData::FUN_1408043f0, checked when the callback is made in <see cref="FireOwnAttack"/>), arms the pause
+    /// with the tag's skill level's attack at <paramref name="point"/> (ArmPause :219-233).
+    /// </summary>
+    void ArmOwnPause(SkillLevelData level, string point)
+    {
+        if (ownCast == null || player == null) return;
+        if (ownPause.Arm(level, point, OwnPauseFps, out var shakeAt)) OwnPauseShake(shakeAt);
+        player.SetSkillPaused(ownPause.Paused);
+    }
+
+    /// <summary>StartPause's camera shake (:249-256): added when the field camera is set (FUN_140a18070, a field's camera)
+    /// and on (FUN_140aed0f0, <see cref="Ms2.Formats.World.CameraEffects.Add"/>'s test).</summary>
+    void OwnPauseShake(double at)
+    {
+        if (Field.Active == null || ownPause.Attack is not { } a) return;
+        Net.CameraShakes.Effects.Add(SkillPauseEvent.Shake(a.Pause, at), Net.CameraShakes.Option);
+    }
+
+    /// <summary>StateSkill::vfunc_3's UpdatePause (stateskill.cpp:624) and FUN_1417edc20's hold (:2846-2853): with feature
+    /// 0xca the running pause also holds the skill's motion move.</summary>
+    void TickOwnPause()
+    {
+        if (player == null) return;
+        if (ownPause.Update(Net.CameraShakes.Now, OwnPauseFps)) player.SetSkillPaused(false);
+        bool running = ownPause.IsRunning;
+        if (running && ownPauseHoldsMotion < 0) ownPauseHoldsMotion = GameOptions.FeatureEnabled(0xca) ? 1 : 0;
+        player.SkillPauseHoldsMotion = running && ownPauseHoldsMotion == 1;
+    }
+
+    void StopOwnPause()
+    {
+        ownPause.Stop();
+        player?.SetSkillPaused(false);
+        if (player != null) player.SkillPauseHoldsMotion = false;
+    }
+
     void EndOwnTagEffects()
     {
         var fx = ownFx;
@@ -1445,8 +1501,13 @@ public partial class HudScene
         {
             ownNodePosition ??= OwnNodePosition;
             ownRayCast ??= MagicRayCast;
-            ownTagMagics.Add(r.Skill, SkillAttackFire.AttackAt(r, attack), r, req.Targets, (int)Time.GetTicksMsec(),
-                hudModel.Tables.MagicPaths, ownNodePosition, null, new TagIdentity(r.CastId, (int)r.Skill.Id,
+            var at = SkillAttackFire.AttackAt(r, attack);
+            // FUN_1417591b0's ArmPauseFromTag, made only for a tag whose level has a pause at the point (no arrow record)
+            var lv = r.Level;
+            string point = at.Point;
+            Action arm = at.ArrowRecord || SkillPauseEvent.FindAttack(lv, point) == null ? null : () => ArmOwnPause(lv, point);
+            ownTagMagics.Add(r.Skill, at, r, req.Targets, (int)Time.GetTicksMsec(),
+                hudModel.Tables.MagicPaths, ownNodePosition, arm, new TagIdentity(r.CastId, (int)r.Skill.Id,
                     (short)(r.Level?.Level ?? 0), r.Motion, (byte)attack), live?.SelfObjectId ?? 0, pos, ownRayCast,
                 System.Runtime.InteropServices.CollectionsMarshal.AsSpan(hitObjects));
         }
@@ -1661,6 +1722,7 @@ public partial class HudScene
         if (OfferOwnRecord(s.SkillId, s.Level, s.CastUid, s.Motion) == false) return;
         CancelOwnMagics();
         EndOwnTagEffects();   // the running state's exit (vfunc_5 :515-524)
+        StopOwnPause();       // :512
         ownCast = null;
         castMotions ??= Ms2.Formats.World.SkillTable.For(assets.Packs);
         var motion = castMotions.Motion(s.SkillId, s.Level, s.Motion);

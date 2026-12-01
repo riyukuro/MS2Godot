@@ -126,7 +126,8 @@ public partial class Player : ISkillMotionOwner
     /// moveType 2 / 3 skill with move time left, <paramref name="rawInput"/> (the held move or click input, as the walk
     /// state reads it) at the owner's speed. Zero without a playing cast or with magicControl (m_n10 0x3c).
     /// STILL-OPEN: the client hands the two moves to vfunc_68 one after the other (each with its gravity step and
-    /// collision); here they are one sweep. The hit pause (feature 0xca) is not ported.</summary>
+    /// collision); here they are one sweep. With feature 0xca the running hit pause holds the move
+    /// (<see cref="SkillPauseHoldsMotion"/>, FUN_1417edc20 :2846-2853).</summary>
     Vector3 SkillMotionMove(Vector2 rawInput, float dt)
     {
         skillMotionMoved = false;
@@ -140,7 +141,7 @@ public partial class Player : ISkillMotionOwner
             if (!SkillSequencePlaying()) return Vector3.Zero;
         }
         SkillMotionKeys();
-        if (skillMotion.NoMove) return Vector3.Zero;
+        if (skillMotion.NoMove || SkillPauseHoldsMotion) return Vector3.Zero;
         bool input = skillMotion.TakesInput;
         var dir = WorldDir(rawInput);
         skillMotionMoved = skillMotion.Step(this, dt, Ms2N(dir));
@@ -162,6 +163,32 @@ public partial class Player : ISkillMotionOwner
         double pos = SkillSequencePosition;
         if (pos < 0 || SkillSequenceKeys(skillSequence) is not { } keys) return;
         skillMotion.ReadKeys(this, keys, pos);
+    }
+
+    /// <summary>FUN_1417edc20 (stateskill.cpp:2846-2853): with feature 0xca and the skill state's hit pause running, the
+    /// motion does not move (set by the HUD each frame).</summary>
+    public bool SkillPauseHoldsMotion;
+
+    AnimationPlayer skillPausedAnim;   // the cast's AnimationPlayer held by the hit pause
+    float skillPausedScale;            // its speed scale before
+
+    /// <summary>The owner's "skill" pause key (GameObject::FUN_14123d7a0("skill", 1), gameobject.cpp:902-910) the hit pause
+    /// (Unk_SkillPauseEvent) sets and clears: the cast's sequence holds its frame. Its speed scale goes to 0 rather than
+    /// AnimationPlayer.Pause, so the sequence still counts as playing (<see cref="SkillSequenceRuns"/>).</summary>
+    public void SetSkillPaused(bool paused)
+    {
+        if (paused == (skillPausedAnim != null)) return;
+        if (paused)
+        {
+            var a = CastAnim;
+            if (a == null) return;
+            skillPausedAnim = a;
+            skillPausedScale = a.SpeedScale;
+            a.SpeedScale = 0f;
+            return;
+        }
+        if (IsInstanceValid(skillPausedAnim)) skillPausedAnim.SpeedScale = skillPausedScale;
+        skillPausedAnim = null;
     }
 
     /// <summary>The AnimationPlayer the skill state's sequence runs on: the mount's while riding (the ridee's StateSkill),

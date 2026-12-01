@@ -322,6 +322,10 @@ public sealed class SkillAttackData
     public int AttackMaterial;
     public readonly SkillRange Range = new();
     public readonly SkillArrow Arrow = new();
+    /// <summary>The attack's &lt;pause&gt; (SkillPause m_pause, read by SkillPause::Load @0x1407e10c0,
+    /// skillattackdata.cpp:423-433, from the attack element's first &lt;pause&gt; child): the own caster's hit pause and its
+    /// camera shake (<see cref="SkillPauseEvent"/>).</summary>
+    public SkillPause Pause;
 
     internal static SkillAttackData Load(XElement e, bool gms2Row = false)
     {
@@ -330,8 +334,25 @@ public sealed class SkillAttackData
         if (e.Element("damage") is { } damage) { a.StateHitIgnore = Xml.Int(damage, "stateHitIgnore"); a.EffectHit = (string)damage.Attribute("effectHit") ?? ""; a.AttackMaterial = Xml.Int(damage, "attackMaterial"); }
         a.Range.LoadElement(e);
         a.Arrow.Load(e);
+        a.Pause = SkillPause.Load(e);
         return a;
     }
+}
+
+/// <summary>
+/// An attack's &lt;pause pauseDuration pauseShakeDuration pauseAmp&gt; (SkillPause::Load @0x1407e10c0, skillattackdata.cpp:423-433;
+/// the ctor :405 zeroes all three and XmlGetAttr leaves an absent attribute alone).
+/// </summary>
+public readonly record struct SkillPause(float Duration, float ShakeDuration, float Amp)
+{
+    /// <summary>SkillAttackData::HasPause @0x1407e19c0 (skillattackdata.cpp:547-555): a positive duration or shake duration.</summary>
+    public bool Has => Duration > 0f || ShakeDuration > 0f;
+
+    /// <summary>SkillPause::GetShakeRate @0x1407e1170 (:443-448): 1 / the shake duration when positive, else 1.</summary>
+    public float ShakeRate => ShakeDuration > 0f ? 1f / ShakeDuration : 1f;
+
+    internal static SkillPause Load(XElement attack) =>
+        attack.Element("pause") is { } p ? new(Xml.Float(p, "pauseDuration"), Xml.Float(p, "pauseShakeDuration"), Xml.Float(p, "pauseAmp")) : default;
 }
 
 /// <summary>A &lt;condition&gt;&lt;weapon lh rh&gt; of a skill (SkillCondition::Load @0x1407e6f20, skilloverlapcompare.cpp:554).</summary>

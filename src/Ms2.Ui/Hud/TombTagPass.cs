@@ -15,8 +15,8 @@ public sealed class TagRecord
     public TagIdentity Id;
     public readonly HashSet<ulong> Entered = new();
     /// <summary>SkillTargetRecord::FUN_1417591b0 (skillrecord.cpp:143), run after a hit: an owner that is MyPC in the skill
-    /// state (0x10) arms that state's pause from the tag. STILL-OPEN: StateSkill's ArmPauseFromTag is not ported, so the
-    /// caller gets the call and does nothing yet.</summary>
+    /// state (0x10) arms that state's pause from the tag (StateSkill::ArmPauseFromTag, stateskill.cpp:1311-1317; the HUD's
+    /// own tags set it, Ms2.Ui.Skills.SkillPauseEvent); null for a tag that cannot arm one.</summary>
     public Action Hit;
 }
 

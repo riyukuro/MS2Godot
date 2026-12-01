@@ -112,8 +112,8 @@ public sealed class SkillTable
     public int Count => skills.Count;
 
     /// <summary>A per-skill file's text in the shape the skilldata rows have: the recorded GMS2 data holds a motion's attributes in a child
-    /// &lt;motionProperty&gt; and names an attack's children rangeProperty, arrowProperty and damageProperty (skilldata: attributes on &lt;motion&gt;,
-    /// &lt;range&gt;, &lt;arrow&gt;, &lt;damage&gt;); the attribute names are the same. Not mapped, and so read as 0 / none: the cooldown
+    /// &lt;motionProperty&gt; and names an attack's children rangeProperty, arrowProperty, damageProperty and pauseProperty (skilldata: attributes on
+    /// &lt;motion&gt;, &lt;range&gt;, &lt;arrow&gt;, &lt;damage&gt;, &lt;pause&gt;); the attribute names are the same. Not mapped, and so read as 0 / none: the cooldown
     /// (level/beginCondition@cooldownTime, skilldata level@cooldown) and the weapon condition (level/beginCondition/weapon, skilldata basic/condition/weapon),
     /// which have no recording to check the mapping against. The per-skill files also write &lt;magicControl&gt; in every &lt;level&gt;
     /// and never in &lt;basic&gt; (skilldata: basic/magicControl, one per skill, the skill's m_block150 that StateSkill::vfunc_4 tests,
@@ -139,6 +139,7 @@ public sealed class SkillTable
                 case "rangeProperty": e.Name = "range"; break;
                 case "arrowProperty": e.Name = "arrow"; break;
                 case "damageProperty": e.Name = "damage"; break;
+                case "pauseProperty": e.Name = "pause"; break;
                 case "motion":
                     // the motion's own attributes win; the property child's attributes and children move up onto the motion
                     foreach (var mp in e.Elements("motionProperty").ToList())

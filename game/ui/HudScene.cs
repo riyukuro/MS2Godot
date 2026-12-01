@@ -5008,6 +5008,7 @@ public partial class HudScene : Node, IUiStageHost
         rewardNotify?.Update();                               // UIRewardNotify::vfunc_15: the held toasts
         gameMenu?.Update();                                   // UIGameMenuDialog::vfunc_15: a dirty menu refreshed
         TickOwnQueued();                                      // StateSkill::FUN_1417f11d0: the queued press
+        TickOwnPause();                                       // StateSkill::vfunc_3's UpdatePause (stateskill.cpp:624)
         TickOwnAttacks();                                     // StateSkill::TextKeyEvent: the own cast's attack points
         TickOwnSync();                                        // StateSkill::SendChargeState: the mode 2 sync
         TickOwnTagMagics();                                   // CMagic::FUN_14145de80: the own magics' tag areas
