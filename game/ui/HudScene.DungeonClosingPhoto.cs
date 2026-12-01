@@ -106,13 +106,13 @@ public partial class HudScene
         return true;
     }
 
-    /// <summary>The entry's copy takes the win pose (a member's copy is not in battle stance).</summary>
+    /// <summary>The entry's copy takes the win pose (weapons held and the battle face, whatever the member's own combat state).</summary>
     void PlayClosingPhotoWinPose(ClosingEntry e)
     {
         var entries = closingPhotoWindow?.Entries;
         if (entries == null) return;
         for (int i = 0; i < entries.Count; i++)
-            if (entries[i] == e && closingPhotoViews.TryGetValue(i, out var view)) { view.PlayWinPose(false); return; }
+            if (entries[i] == e && closingPhotoViews.TryGetValue(i, out var view)) { view.PlayWinPose(); return; }
     }
 
     /// <summary>The entry index of an "img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt;/&lt;index&gt;" url (the clip's loadRenderTarget argument).</summary>

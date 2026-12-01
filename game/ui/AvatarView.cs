@@ -1,6 +1,7 @@
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Skills;
@@ -59,6 +60,13 @@ public sealed partial class AvatarView : Node
     double clock;                      // the view's own ms clock for the face
     double keyPos = KeysFromStart;
     const double KeysFromStart = -2;
+
+    /// <summary>Whether the copy's weapons sit in its hands now (the weapon rig's state); false without a weapon.</summary>
+    public bool WeaponsHeld => Ms2Godot.Net.EquipApplier.RigOf(copy)?.WeaponsHeld ?? false;
+    /// <summary>The face's rest expression ("default", "defaultBattle"), "-" before a face is made.</summary>
+    public string FaceRest => face?.Rest ?? "-";
+    /// <summary>The sequence key the body plays now, "-" before one played.</summary>
+    public string PlayingSequence => playing ?? "-";
 
     /// <summary>The render target the movie shows.</summary>
     public Texture2D Image => view?.GetTexture();
@@ -135,7 +143,7 @@ public sealed partial class AvatarView : Node
         builder = ModelBuilder.Ui(packs, nifXml);
         (var visual, anim, md, bodyDir) = Look.PlayerLook.Build(builder, packs, dress, otherLook);
         copy = visual;
-        emotion = null; anims = null; face = null; playing = null;
+        emotion = null; anims = null; face = null; faceGroup = null; playing = null;
         view.AddChild(copy);
         if (anim.HasAnimation("idle")) anim.Play("idle");     // Idle_A
         PortraitView.OwnLights(copy, PortraitView.ModelViewLightDir);
@@ -251,10 +259,7 @@ public sealed partial class AvatarView : Node
         if (emotion == null)
         {
             anims ??= Movement.ActionAnims.Body(packs, builder, md, anim, bodyDir);
-            var (f, group) = Look.FaceTexture.For(copy, builder, packs, bodyDir == "male" ? 0 : 1);
-            face = f;
-            face?.SetBattle(false, Ms);
-            face?.SetGroup(group, Ms);
+            var group = EnsureFace(false);
             emotion = new PreviewEmotion
             {
                 Animation = (n, k) => EmotionCast.Animation(group, n, k),
@@ -267,19 +272,37 @@ public sealed partial class AvatarView : Node
         emotion.Enter(row);
     }
 
+    EmotionGroup faceGroup;
+
+    /// <summary>The face item's emotion part, made at the first use (the emotion's or the win pose's): the rest face of the stance
+    /// (PCBase::SetEmotion, FaceEmotion.SetBattle). A face made before keeps its own state. Returns the emotion group.</summary>
+    EmotionGroup EnsureFace(bool inBattle)
+    {
+        if (face != null) return faceGroup;
+        var (f, group) = Look.FaceTexture.For(copy, builder, packs, bodyDir == "male" ? 0 : 1);
+        face = f;
+        faceGroup = group;
+        face?.SetBattle(inBattle, Ms);
+        face?.SetGroup(group, Ms);
+        return group;
+    }
+
     /// <summary>
-    /// The win pose, UIAvatarPC::FUN_1418bc790(14, 85) on a window avatar (uiavatarbase.cpp:1354, FUN_1418bca60 state 0xe :1438-1457):
-    /// the state change puts the weapons in the hands when <paramref name="inBattle"/> (the clone's battle stance), then the sequence
-    /// <see cref="WeaponStance.WinPose"/> names plays once, as PlayAnimation(name, 1, false, false). STILL-OPEN: SetEmotion(1) on the
-    /// face, and the clone's battle stance (the caller's guess).
+    /// The win pose, UIAvatarPC::FUN_1418bc790(14, 85) on a window avatar whose AvatarPC has m_nType 0 (UIAvatarPC(pc, false),
+    /// avatarpc.cpp:379; the reward window and the closing photo): StateWaitingSelect::vfunc_2(0x55) (@0x1417ff6c0,
+    /// statewaitingselect.cpp:126-131), whatever the own combat state: SetEmotion(1) puts the weapons in the hands (the state allows
+    /// them, vfunc_15 :227-232) and the face in its battle rest, UpdateWeaponAction, PlayAnimationById(1) plays Attack_Idle_A behind
+    /// the held weapon prefix (<see cref="WeaponStance.WinPose"/>), with the kf's own cycle.
     /// </summary>
-    public void PlayWinPose(bool inBattle)
+    public void PlayWinPose()
     {
         if (copy == null || anim == null) return;
         var rig = Ms2Godot.Net.EquipApplier.RigOf(copy);
-        rig?.SetState(inBattle, true);
+        rig?.SetState(true, true);
         anims ??= Movement.ActionAnims.Body(packs, builder, md, anim, bodyDir);
-        string held = rig != null && Ms2.Ui.Items.WeaponStance.HoldsWeapons(inBattle, true, rig.RightHand) ? rig.Prefix : "";
+        EnsureFace(true);
+        face?.SetBattle(true, Ms);
+        string held = rig != null && Ms2.Ui.Items.WeaponStance.HoldsWeapons(true, true, rig.RightHand) ? rig.Prefix : "";
         if (Ms2.Ui.Items.WeaponStance.WinPose(held, n => anims.Sequence(n, false) != null) is { } pose) PlaySequence(pose, false);
     }
 
@@ -314,10 +337,10 @@ public sealed partial class AvatarView : Node
     public override void _Process(double delta)
     {
         if (camera != null && zoom.Update((float)delta)) Place();
-        if (emotion == null) return;
+        if (emotion == null && face == null) return;
         clock += delta * 1000;
         face?.Tick(Ms);                // the face before the states, as PCBase::vfunc_53
-        emotion.Tick(delta);
+        emotion?.Tick(delta);
         FaceKeys();
     }
 

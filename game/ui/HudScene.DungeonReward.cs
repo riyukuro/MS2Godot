@@ -52,7 +52,7 @@ public partial class HudScene
             },
             HasLocalPlayer = () => hudModel.HasLocalPlayer,
             PlayEmotion = row => dungeonRewardView?.PlayEmotion(row),
-            PlayWinPose = () => dungeonRewardView?.PlayWinPose(live?.SelfInBattle ?? false),
+            PlayWinPose = () => dungeonRewardView?.PlayWinPose(),
             SystemSound = key => FieldAudio.Instance?.PlayUi(key),
             GetStage = () => Ms2Godot.Net.LiveSession.Instance?.Stage,
             NowMs = () => (long)Time.GetTicksMsec(),

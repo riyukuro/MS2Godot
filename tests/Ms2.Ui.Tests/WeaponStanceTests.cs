@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Xml.Linq;
+using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
 using Ms2.Net.Packets;
 using Ms2.Ui.Items;
@@ -368,33 +369,55 @@ public class WeaponStanceTests
         AssertVec(asset.DummyFor(0, "Weapon_Hand_R_Point").Translation, 0, 0, 0, "male has no entry on the hand node");
     }
 
-    /// <summary>FUN_1418bca60 state 0xe (uiavatarbase.cpp:1438-1457): without a held prefix the "Sword" sequence; with one, the prefix
-    /// without its last character, behind the actor's own prefix when that sequence exists (CAnimationManager::PlayAnimation).</summary>
+    /// <summary>
+    /// The win pose of a window avatar with an AvatarPC of m_nType 0 (UIAvatarPC(pc, false), avatarpc.cpp:379): FUN_1418bc790(14, 85)
+    /// takes StateWaitingSelect::vfunc_2(0x55) (statewaitingselect.cpp:126-131), PlayAnimationById(1) = Attack_Idle_A, behind the
+    /// held weapon prefix when that sequence exists (CAnimationManager::PlayAnimation, animationmanager.cpp:238-265), not the
+    /// m_nType 1 preview's prefix-less "Sword" (FUN_1418bca60 :1438-1457).
+    /// </summary>
     [Test]
-    public void TheWinPoseIsTheHeldPrefixWithoutItsLastCharacterOrSword()
+    public void TheWinPoseIsTheBattleIdleBehindTheHeldPrefix()
     {
-        Assert.That(WeaponStance.WinPose("", _ => true), Is.EqualTo("Sword"));
-        Assert.That(WeaponStance.WinPose(null, _ => true), Is.EqualTo("Sword"));
-        Assert.That(WeaponStance.WinPose("Bow_", _ => true), Is.EqualTo("Bow_Bow"), "the prefix in front of the name when the sequence exists");
-        Assert.That(WeaponStance.WinPose("Bow_", n => n == "Bow"), Is.EqualTo("Bow"), "the plain name when it does not");
-        Assert.That(WeaponStance.WinPose("Bow_", n => n == "Bow_Bow"), Is.Null, "PlayAnimation plays nothing when the plain name has no sequence (animationmanager.cpp:240)");
-        Assert.That(WeaponStance.WinPose("", _ => false), Is.Null, "no Sword sequence: nothing");
+        Assert.That(WeaponStance.BattleIdleSequence, Is.EqualTo("Attack_Idle_A"));
+        Assert.That(WeaponStance.WinPose("", _ => true), Is.EqualTo("Attack_Idle_A"), "unarmed: the bare sequence, not Sword");
+        Assert.That(WeaponStance.WinPose(null, _ => true), Is.EqualTo("Attack_Idle_A"));
+        Assert.That(WeaponStance.WinPose("Bow_", _ => true), Is.EqualTo("Bow_Attack_Idle_A"), "the prefix in front of the name when the sequence exists");
+        Assert.That(WeaponStance.WinPose("Bow_", n => n == "Attack_Idle_A"), Is.EqualTo("Attack_Idle_A"), "the plain name when it does not");
+        Assert.That(WeaponStance.WinPose("Bow_", n => n == "Bow_Attack_Idle_A"), Is.Null, "PlayAnimation plays nothing when the plain name has no sequence (animationmanager.cpp:240)");
+        Assert.That(WeaponStance.WinPose("", _ => false), Is.Null, "no sequence: nothing");
     }
 
-    /// <summary>Every weaponAction row's prefix names a pose: the name the win pose takes from it is not empty.</summary>
+    /// <summary>
+    /// Every weaponAction row's prefix (every weapon pair of every job) against the body's own sequences, male and female: the bare
+    /// Attack_Idle_A exists, and the pose is the prefixed one where the body has it, else the bare one. Counts are printed.
+    /// </summary>
     [Test, GameData]
-    public void EveryWeaponActionPrefixGivesAWinPoseName()
+    public void EveryWeaponActionPrefixResolvesTheWinPoseOnBothBodies()
     {
         LoadPacks();
+        var prefixes = new SortedSet<string>(StringComparer.Ordinal) { "" };
         int rows = 0;
         foreach (var rh in Enumerable.Range(0, 64))
             foreach (var lh in Enumerable.Range(0, 64))
-                if (actions.FindAction(rh, lh) is { } a && a.Prefix.Length > 0)
+                if (actions.FindAction(rh, lh) is { } a)
                 {
                     rows++;
-                    Assert.That(WeaponStance.WinPose(a.Prefix, n => n.Length > 0), Is.Not.Null.And.Not.Empty, $"rh {rh} lh {lh} prefix {a.Prefix}");
+                    prefixes.Add(a.Prefix ?? "");
                 }
-        TestContext.WriteLine("weapon actions with a prefix: " + rows);
         Assert.That(rows, Is.GreaterThan(0));
+        foreach (var body in new[] { "male", "female" })
+        {
+            Assert.That(BodySequences.Exists(packs, body, WeaponStance.BattleIdleSequence), Is.True, $"{body}: the bare Attack_Idle_A");
+            int own = 0;
+            foreach (var prefix in prefixes)
+            {
+                string pose = WeaponStance.WinPose(prefix, n => BodySequences.Exists(packs, body, n));
+                bool hasOwn = prefix.Length > 0 && BodySequences.Exists(packs, body, prefix + WeaponStance.BattleIdleSequence);
+                Assert.That(pose, Is.EqualTo(hasOwn ? prefix + WeaponStance.BattleIdleSequence : WeaponStance.BattleIdleSequence), $"{body} prefix '{prefix}'");
+                Assert.That(BodySequences.Exists(packs, body, pose), Is.True, $"{body} prefix '{prefix}': the pose '{pose}' is a clip of the body");
+                if (hasOwn) own++;
+            }
+            TestContext.Progress.WriteLine($"{DataSets.Var} {body}: {rows} weapon actions, {prefixes.Count} prefixes, {own} with their own Attack_Idle_A");
+        }
     }
 }

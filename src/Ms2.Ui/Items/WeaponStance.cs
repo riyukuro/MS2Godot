@@ -84,25 +84,20 @@ public sealed class WeaponStance
     /// </summary>
     public string ActionPrefix => WeaponsHeld && Action != null ? Action.Prefix : "";
 
-    /// <summary>The sequence a window avatar plays without a held weapon prefix (UIAvatarPC::FUN_1418bca60, uiavatarbase.cpp:1442-1447).</summary>
-    public const string WinPoseDefault = "Sword";
+    /// <summary>Action key 1 (BATTLE_IDLE) of table/pcactiondata.xml, group 0: the sequence PCBase::PlayAnimationById(1) plays.</summary>
+    public const string BattleIdleSequence = "Attack_Idle_A";
 
     /// <summary>
-    /// The sequence of the win pose, UIAvatarPC::FUN_1418bca60 state 0xe (@0x1418bca60, uiavatarbase.cpp:1438-1457) with
-    /// CAnimationManager::PlayAnimation (@0x14099e1a0, animationmanager.cpp:238-265): the name is the held weapon prefix without its
-    /// last character ("Sword" when there is no prefix), and the actor's own prefix goes in front of it when that sequence exists.
-    /// PlayAnimation returns first, playing nothing, when the plain name has no sequence (:240-243): null then.
+    /// The sequence of the win pose of a window avatar whose AvatarPC has m_nType 0 (UIAvatarPC(pc, false), avatarpc.cpp:379):
+    /// UIAvatarPC::FUN_1418bc790(14, 85) (@0x1418bc790, uiavatarbase.cpp:1354-1373) leaves the m_nType 1 preview branch
+    /// (FUN_1418bca60) and takes StateWaitingSelect::vfunc_2(0x55) (@0x1417ff6c0, statewaitingselect.cpp:126-131): SetEmotion(1),
+    /// UpdateWeaponAction, PlayAnimationById(1) = PlayAnimation("Attack_Idle_A", ...) with CAnimationManager::PlayAnimation's
+    /// lookup (@0x14099e1a0, animationmanager.cpp:238-265, <see cref="SequenceResolve.Resolve"/>): nothing when the body lacks the
+    /// bare name, else the held weapon prefix in front of it when that sequence exists.
     /// <paramref name="heldPrefix"/> is PC::vfunc_60's answer (the weapon action's prefix while the weapons are held, else "").
     /// </summary>
-    public static string WinPose(string heldPrefix, Func<string, bool> hasSequence)
-    {
-        heldPrefix ??= "";
-        string name = heldPrefix.Length == 0 ? WinPoseDefault : heldPrefix.Substring(0, heldPrefix.Length - 1);
-        if (hasSequence != null && !hasSequence(name)) return null;
-        if (heldPrefix.Length == 0) return name;
-        string candidate = heldPrefix + name;
-        return hasSequence == null || hasSequence(candidate) ? candidate : name;
-    }
+    public static string WinPose(string heldPrefix, Func<string, bool> hasSequence) =>
+        SequenceResolve.Resolve(BattleIdleSequence, heldPrefix, hasSequence);
 
     /// <summary>
     /// StateIdle::PlayStandAnimation (@0x1417ce6f0, client/ms2/stateidle.cpp:518-531): action key 1 (BATTLE_IDLE -&gt;
