@@ -4778,6 +4778,7 @@ public partial class HudScene : Node, IUiStageHost
             IsQuestRewarded = id => live?.Quests.Get((int)id)?.State == 2,
             TabPrice = () => (uint)Ms2.Ui.FeatureElements.Constants(assets.Packs).Int("SkillBookTreeAddTabFeeMerat", 1000),
             CanPayTab = price => hudModel.Player.Merats >= price,
+            HasTabCoupon = () => BagHasUsableTag(SkillTabCouponTag),
             CheckEntryName = name => CommunityChecker().CheckAutoDistributeEntryName(name, out var msg) != 0 ? msg : null,
             FieldLimitsSkillSet = () => live?.FieldHasLimitContent(0x10) ?? false,   // uiskillbookautodistributedialog.cpp:625
         };
@@ -4801,6 +4802,7 @@ public partial class HudScene : Node, IUiStageHost
         c.Sound += key => FieldAudio.Instance?.PlayUi(key);
         c.ChatLine += (text, kind) => ChatLog.AddSystemLine(text, kind);
         c.SystemNotice += SystemNoticeText;
+        c.PaymentShort += OpenSkillTabPayment;
         if (live != null) c.Send = live.SendSkillBook;
         Action<Ms2.Net.Packets.SkillBookTreePacket> onTree = c.OnSkillBookTree;
         // the status events the open window listens to (UISkillBookTreeDialog vfunc_oa0_7 / 9 / 28): the local player's job

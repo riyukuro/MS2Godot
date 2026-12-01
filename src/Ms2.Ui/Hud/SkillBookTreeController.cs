@@ -73,15 +73,22 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
     /// platform service is not ported. Left null, the tab is added as a free tab after the name check the rename box makes
     /// (CheckAutoDistributeEntryName, a banned name shows its notice and keeps the box); a host that has the service sets it.</summary>
     public Func<string, bool> PlatformAddTab;
-    /// <summary>FindItemByTag(0x76) != null: the player holds a tab coupon. STILL-OPEN: not read from the bag here.</summary>
+    /// <summary>FindItemByTag(0x76) != null (the item tag SkillBookTreeAddTabCoupon): the player holds a usable tab coupon. The host
+    /// reads the bag; the window only shows the coupon checkbox and sends whether it was ticked, the server takes the coupon.</summary>
     public Func<bool> HasTabCoupon = () => false;
+    /// <summary>Unk_SkillService::State() == 1 (CheckApply @0x140ecd6d0 :634): the platform is busy with a request. STILL-OPEN: the
+    /// platform service is not ported, so the host leaves it false and no apply is ever held back by it.</summary>
+    public Func<bool> PlatformBusy = () => false;
+    /// <summary>The number the busy notice carries: the client constant at +0x6aa8 of the constants block (its name is not recovered).
+    /// STILL-OPEN: the notice is only reachable with <see cref="PlatformBusy"/>.</summary>
+    public Func<int> PlatformBusyValue = () => 0;
     /// <summary>The paid tab's price: the constant SkillBookTreeAddTabFeeMerat (+0x8bb8, 1000 unless the tables set it).</summary>
     public Func<uint> TabPrice = () => 1000;
     /// <summary>The platform's HasMoney / HasMeret(price). STILL-OPEN: the platform service is not ported; the host answers with the
     /// merat balance.</summary>
     public Func<uint, bool> CanPayTab = _ => false;
-    /// <summary>CUIService FUN_141add1f0: the platform's payment box when the merat is short.</summary>
-    /// <summary>The platform merat payment box (FUN_141add1f0) for a short balance. STILL-OPEN: no listener is wired in the host, so a short balance closes the box without feedback.</summary>
+    /// <summary>The platform merat payment box (CUIService FUN_141add1f0) for a short balance: raised instead of the AddPaid request,
+    /// so nothing is sent. The host opens the purchase dialog; where it is not ported it only logs.</summary>
     public event Action PaymentShort;
     /// <summary>PlaySystemSound(key).</summary>
     public event Action<string> Sound;
@@ -854,11 +861,12 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
         return true;
     }
 
-    /// <summary>PromptChangeTab @0x140ec9fd0 (:1165): CanApply, then (CheckApply(true), the platform state, is 0 here; STILL-OPEN: its
-    /// notice) the shown tab's name in a type 1 box s_skillbook_tree_config_change_tab.</summary>
+    /// <summary>PromptChangeTab @0x140ec9fd0 (:1165): CanApply, CheckApply(true), then the shown tab's name in a type 1 box
+    /// s_skillbook_tree_config_change_tab.</summary>
     void PromptChangeTab()
     {
         if (!CanApply()) return;
+        if (CheckApply(true)) return;
         if (FindTab(shownTabId) is not { } tab) return;
         ShowBox(MessageBoxQueue.CreateWithCallback(Common("s_skillbook_tree_config_change_tab", tab.Name), 1, OnApplyTabConfirm));
     }
@@ -892,11 +900,12 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
         return true;
     }
 
-    /// <summary>vfunc_71 @0x140ec7420 (:907): with a changed preview in any tab the close is asked (CheckApply(false) is the
-    /// platform state, 0 here; STILL-OPEN: its direct-close branch) and true is returned; nothing changed: false.</summary>
+    /// <summary>vfunc_71 @0x140ec7420 (:907): with a changed preview in any tab the close is asked and true is returned, but with
+    /// the platform busy (CheckApply(false), no notice) the window closes at once, nothing saved; nothing changed: false.</summary>
     bool CloseGuard()
     {
         if (!simulators.Values.Any(s => s.IsChanged())) return false;
+        if (CheckApply(false)) { Close(); return true; }
         ShowBox(MessageBoxQueue.CreateWithCallback(Common("s_msg_skillbook_close_apply_msg"), 1, OnCloseConfirm));
         return true;
     }
@@ -925,12 +934,11 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
     /// page), the skill put on the first free quick slot of the page (<see cref="MainPlayerInfoController.AddSkillFromBook"/>).</summary>
     public Action<int> RegisterShortcut;
 
-    /// <summary>ApplyAutoDistribute @0x140eca230 (:1318): CanApply (CheckApply, the platform state, is 0 here; STILL-OPEN: its notice
-    /// box), the presets of the player's job group (none: nothing), then the dialog with the ones for the sub job. STILL-OPEN: the
+    /// <summary>ApplyAutoDistribute @0x140eca230 (:1318): CanApply, CheckApply(true), the presets of the player's job group (none: nothing), then the dialog with the ones for the sub job. STILL-OPEN: the
     /// dialog's vfunc_55 test (meaning not recovered) that the client runs before it fills the dialog's names.</summary>
     void ApplyAutoDistribute()
     {
-        if (!CanApply() || Jobs == null) return;
+        if (!CanApply() || CheckApply(true) || Jobs == null) return;
         if (!AutoTable.HasPresets(Jobs.JobGroupId)) return;   // the client returns only on an empty list for the job group
         OpenAutoDistribute?.Invoke(AutoTable.For(Jobs.JobGroupId, Jobs.SubJob) ?? new List<AutoDistributePreset>());
     }
@@ -968,12 +976,26 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
         return true;
     }
 
-    /// <summary>The apply branch of vfunc_28 (:2118): CanApply, then (CheckApply @0x140ecd6d0 :634, the platform state, which is
-    /// 0 here; STILL-OPEN: its notice box) with feature 0xca and a sub job of rank above 1 the rank box (OnApplyConfirm answers
+    /// <summary>CheckApply @0x140ecd6d0 (:632): the platform state is busy (1): with bNotify the notice, FUN_14028dee0(0x688, the
+    /// constant at +0x6aa8, BlockFormat(0x5c0)) = s_system_property_protection_time with the number and the word s_word_skill, in a
+    /// plain box; true holds the caller back. Display only: the window sends nothing either way.</summary>
+    bool CheckApply(bool notify)
+    {
+        if (!PlatformBusy()) return false;
+        if (notify) ShowBox(MessageBoxQueue.Create(0, BusyNoticeText(), null, ""));
+        return true;
+    }
+
+    string BusyNoticeText()
+    {
+        return Ms2.Quest.ClientFormat.Format(MessageBoxData.Common(0x688), PlatformBusyValue(), MessageBoxData.Common(0x5c0));
+    }
+
+    /// <summary>The apply branch of vfunc_28 (:2118): CanApply, CheckApply(true), then with feature 0xca and a sub job of rank above 1 the rank box (OnApplyConfirm answers
     /// it), otherwise RequestTree, RequestJob for every rank and the notice s_msg_skillbook_apply_skill.</summary>
     void ApplySkill()
     {
-        if (!CanApply()) return;
+        if (!CanApply() || CheckApply(true)) return;
         if (Feature(0xca) && Jobs != null)
         {
             int rank = JobTable.GetJobRank(Jobs.SubJob);
@@ -1012,13 +1034,13 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
         return true;
     }
 
-    /// <summary>PromptReset @0x140ec9610 (:1235): CanApply, then only with pending changes (CheckApply @0x140ecd6d0 is the platform
-    /// state, 0 here; STILL-OPEN: its notice box). With feature 0xca the box carries the sub job rank; a rank above 0 adds the two
+    /// <summary>PromptReset @0x140ec9610 (:1235): CanApply, then only with pending changes, then CheckApply(true). With feature 0xca the box carries the sub job rank; a rank above 0 adds the two
     /// rank checkboxes. OnResetConfirm answers it.</summary>
     void PromptReset()
     {
         if (!CanApply()) return;
         if (!HasPendingChanges()) return;
+        if (CheckApply(true)) return;
         MessageBoxData box;
         if (Feature(0xca))
         {

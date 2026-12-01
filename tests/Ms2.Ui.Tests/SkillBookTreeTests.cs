@@ -1338,4 +1338,81 @@ public class SkillBookTreeTests
         Assert.That(notices.Count, Is.EqualTo(1));
         Assert.That(c.JobLevel, Is.EqualTo(rank));
     }
+
+    // CheckApply @0x140ecd6d0 (uiskillbookautodistributedialog.cpp:634): the platform state 1 holds apply, reset, change-tab and
+    // auto distribute back with a notice box; the close then leaves at once. Display only: the window sends nothing.
+    [Test]
+    [GameData]
+    public void ABusyPlatformHoldsEveryApplyBackWithTheNoticeAndSendsNothing()
+    {
+        var (c, sent, boxes) = OpenForClose();
+        c.AutoTable = PresetTable(c.Jobs.JobGroupId);
+        c.OnCallback("onSkillPointUp", new object[] { 10500041u });
+        bool opened = false;
+        c.OpenAutoDistribute = _ => opened = true;
+        c.PlatformBusy = () => true;
+        c.PlatformBusyValue = () => 7;
+        var texts = MessageBoxData.CommonByKey;
+        MessageBoxData.CommonByKey = k => k == "s_system_property_protection_time" ? "{0}|{1}" : "w:" + k;   // the number, then the word s_word_skill
+        try
+        {
+            foreach (var name in new[] { "onApplySkill", "onResetSkill", "onAutoDistribute", "onUseTab" })
+            {
+                int before = boxes.Count;
+                Assert.That(c.OnCallback(name, Array.Empty<object>()), Is.True, name);
+                Assert.That(boxes.Count, Is.EqualTo(before + 1), name);
+                Assert.That(boxes.Last().Msg, Is.EqualTo("7|w:s_word_skill"), name);
+                Assert.That(boxes.Last().Callback, Is.Null, name);        // a plain notice box
+            }
+        }
+        finally { MessageBoxData.CommonByKey = texts; }
+        Assert.That(opened, Is.False);
+        Assert.That(sent, Is.Empty);
+        Assert.That(c.WaitServer, Is.False);
+        Assert.That(c.Simulator.IsChanged(), Is.True);                // the preview is untouched
+        // the platform free again: the same press goes on to its own box
+        c.PlatformBusy = () => false;
+        int n = boxes.Count;
+        c.OnCallback("onApplySkill", Array.Empty<object>());
+        Assert.That(sent.OfType<SkillBookTreeSave>().Count(), Is.EqualTo(1));
+        Assert.That(boxes.Count, Is.EqualTo(n));
+    }
+
+    [Test]
+    [GameData]
+    public void ABusyPlatformClosesTheWindowAtOnceWithoutAskingOrSaving()
+    {
+        var (c, sent, boxes) = OpenForClose();
+        c.OnCallback("onSkillPointUp", new object[] { 10500041u });
+        c.PlatformBusy = () => true;
+        c.RequestClose();
+        Assert.That(boxes, Is.Empty);
+        Assert.That(sent.OfType<SkillBookTreeSave>(), Is.Empty);
+        Assert.That(sent.OfType<JobSkillsRequest>(), Is.Empty);
+        Assert.That(sent.OfType<JobCloseRequest>().Count(), Is.EqualTo(1));   // only the window's own close message
+        Assert.That(c.Simulator, Is.Null);                                     // closed: the previews are dropped
+    }
+
+    [Test]
+    [GameData]
+    public void TheTabCouponIsTheItemTagWithId0x76()
+    {
+        Assert.That(Ms2.Ui.Items.ItemTags.ByName("SkillBookTreeAddTabCoupon"), Is.EqualTo(0x76));
+    }
+
+    [Test]
+    [GameData]
+    public void ATabCouponTickedAndHeldSendsTheCouponFlagWithoutThePaymentBox()
+    {
+        var (c, sent, boxes) = OpenForClose();
+        int shorts = 0;
+        c.PaymentShort += () => shorts++;
+        c.HasTabCoupon = () => true;
+        c.CheckboxChecked = (b, n) => true;
+        c.OnCallback("onAddTab", Array.Empty<object>());
+        boxes.Last().Callback(0, boxes.Last());
+        Assert.That(shorts, Is.EqualTo(0));
+        Assert.That(sent.OfType<SkillBookTreeAddPaid>().Single().Coupon, Is.True);
+        Assert.That(c.WaitServer, Is.True);
+    }
 }
