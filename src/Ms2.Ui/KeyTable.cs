@@ -476,6 +476,18 @@ public sealed class KeyTable : IKeyTable
         return slotItemUid(index);
     }
 
+    /// <summary>
+    /// GetQuickSlotItemIdByKey @0x14142dfb0 (:1562): the item id the quick slot the key is bound to holds (SkillSlot::GetItemId,
+    /// its own m_nItemId), whether or not the bag still has that item; 0 when the key is no quick slot key or there is no main
+    /// player info (<paramref name="slotItemId"/> null).
+    /// </summary>
+    public int GetQuickSlotItemIdByKey(int key, Func<int, int> slotItemId)
+    {
+        int index = FindQuickSlotIndexByKey(key);
+        if (index < 0 || slotItemId == null) return 0;
+        return slotItemId(index);
+    }
+
     /// <summary>GetKeyName (:1339): the key's name; "" for no key. (Game pad keys build an icon string with feature 0xb5;
     /// they never carry a DefaultKey binding here.)</summary>
     public string GetKeyName(int key) => byId.TryGetValue(key, out var k) ? k.Name : "";

@@ -304,14 +304,26 @@ public class SkillCastTests
         const string Scroll = "<skill id=\"700\"><basic mainType=\"3\"/><level value=\"1\"/></skill>";
         var w = World(Skills(Scroll));
         int count = 0;
-        var c = new CastWorld { GameTime = 10, KeyItemPresent = key => SkillCast.KeyItemHeld(key, k => k == 77 ? 500 : 0, uid => 9000, id => id == 9000 ? count : 0) };
+        var c = new CastWorld { GameTime = 10, KeyItemPresent = key => SkillCast.KeyItemHeld(key, k => k == 77 ? 9000 : 0, id => id == 9000 ? count : 0) };
         var level = w.Tables.Skills.GetSkillLevelData(700, 1);
         var req = Req(700, false);
         req.Key = 77;
         Assert.That(SkillCast.Check(w, c, level, req), Is.EqualTo(1), "the stack is used up");
         count = 1;
         Assert.That(SkillCast.Check(w, c, level, req), Is.Not.EqualTo(1), "one left");
-        Assert.That(SkillCast.KeyItemHeld(5, _ => 0, _ => 9000, _ => 1), Is.False, "a key without a quick slot item");
+        Assert.That(SkillCast.KeyItemHeld(5, _ => 0, _ => 1), Is.False, "a key without a quick slot item");
+    }
+
+    /// <summary>The key's item is the quick slot's own item id (GetQuickSlotItemIdByKey, keytable.cpp:1562), counted over the bag:
+    /// another stack of that id keeps the skill castable after the slot's own stack (its uid) is used up, and no stack of it refuses.</summary>
+    [Test]
+    public void AKeyedItemSkillCountsTheSlotsItemIdNotTheItemOfItsUid()
+    {
+        var bag = new Dictionary<long, int> { [600] = 9000 };     // uid -> item id: the slot's uid 500 is gone, uid 600 is the same item
+        int Count(int id) => bag.Values.Count(v => v == id);
+        Assert.That(SkillCast.KeyItemHeld(77, k => k == 77 ? 9000 : 0, Count), Is.True, "another stack of the slot's item id");
+        bag.Clear();
+        Assert.That(SkillCast.KeyItemHeld(77, k => k == 77 ? 9000 : 0, Count), Is.False, "no stack of it left");
     }
 
     /// <summary>A skill press while the own player is dead (DeadUser set the flag) gives no record, so nothing is sent: FUN_14176a380

@@ -607,15 +607,18 @@ public partial class HudScene
     }
 
     Func<int, bool> ownKeyItemPresent;
+    Func<int, int> castSlotItemId, castKeyItemId, ownItemCount;
 
     /// <summary>The held key's quick slot item is in the bag (<see cref="SkillCast.KeyItemHeld"/>): Unk_Inventory::HasItemCount of
-    /// the item (<see cref="Net.LiveSession.Items"/>, any rarity). A key the quick slots do not hold gives false.</summary>
+    /// the slot's own item id (CKeyTable::GetQuickSlotItemIdByKey, keytable.cpp:1562) in <see cref="Net.LiveSession.Items"/>, any
+    /// rarity. A key the quick slots do not hold gives false. The delegates are made once.</summary>
     bool OwnKeyItemPresent(int key)
     {
-        if (Net.LiveSession.Instance is not { } live) return true;
-        castSlotItemUid ??= i => playerInfo?.SlotItemUid(i) ?? 0;
-        castKeyItemUid ??= k => hudModel?.Keys?.GetQuickSlotItemUidByKey(k, playerInfo != null ? castSlotItemUid : null) ?? 0;
-        return SkillCast.KeyItemHeld(key, castKeyItemUid, uid => live.Items.Get(uid)?.Id ?? 0, id => live.Items.CountById(id, 0));
+        if (Net.LiveSession.Instance == null) return true;
+        castSlotItemId ??= i => playerInfo?.ShownEntry(i).ItemId ?? 0;
+        castKeyItemId ??= k => hudModel?.Keys?.GetQuickSlotItemIdByKey(k, playerInfo != null ? castSlotItemId : null) ?? 0;
+        ownItemCount ??= id => Net.LiveSession.Instance?.Items.CountById(id, 0) ?? 0;
+        return SkillCast.KeyItemHeld(key, castKeyItemId, ownItemCount);
     }
 
     Action<CastRecord> ownAutoTarget;

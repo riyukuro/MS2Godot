@@ -294,22 +294,20 @@ public static class SkillCast
     /// <summary>The result of a request: the record, or the reason (0 with no record: a refusal the client shows no code for).</summary>
     public readonly record struct Result(CastRecord Record, int Why, string Notice);
 
-    /// <summary>The own player's PCBase::IsDead for FUN_14176a380's 0xc (<see cref="CastGate.Why"/>): the dead flag of DeadUser and
-    /// FieldAddUser, not the body's state. A world taken once per state is brought up to date at each request.</summary>
     /// <summary>
     /// FUN_141769b70's item test (skillslot.cpp:3055-3059): HasItemCount(GetQuickSlotItemIdByKey(key), 1) is not 0. The key's quick
-    /// slot item uid, its item id and the count of that id (any rarity) come from the caller; a key with no item counts 0.
+    /// slot item id is the slot's own m_nItemId (CKeyTable::GetQuickSlotItemIdByKey, keytable.cpp:1562, SkillSlot::GetItemId), not
+    /// the id of the item its uid finds; the count of that id (any rarity) comes from the caller. A key with no item id counts 0.
     /// </summary>
-    public static bool KeyItemHeld(int key, Func<int, long> keyItemUid, Func<long, int> itemIdOf, Func<int, int> countOf)
-    {
-        long uid = keyItemUid(key);
-        return uid != 0 && itemIdOf(uid) is var id && id != 0 && countOf(id) >= 1;
-    }
+    public static bool KeyItemHeld(int key, Func<int, int> keyItemId, Func<int, int> countOf) =>
+        keyItemId(key) is var id && id != 0 && countOf(id) >= 1;
 
     /// <summary>PCBase::vfunc_100 (pcbase.cpp:2598-2599): the auto target (vfunc_101) is skipped in the camera modes 10 and 9
     /// (the third and first person cameras, whose aim is the camera's).</summary>
     public static bool AutoTargetRuns(int cameraMode) => cameraMode is not (9 or 10);
 
+    /// <summary>The own player's PCBase::IsDead for FUN_14176a380's 0xc (<see cref="CastGate.Why"/>): the dead flag of DeadUser and
+    /// FieldAddUser, not the body's state. A world taken once per state is brought up to date at each request.</summary>
     public static void OwnDead(SlotWorld w, MyCharacter me) => w.IsDead = me?.Dead ?? false;
 
     /// <summary>
