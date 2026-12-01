@@ -36,11 +36,18 @@ public sealed class QuestScriptTable
                 }
             }
         }
+        // FUN_1408559b0 (talkscript.cpp:803-815): the load filter of the choices, with every file in
+        foreach (var (_, talks) in quests)
+            foreach (var sc in talks.Values)
+                foreach (var c in sc.Contents) c.DropUnreachableChoices(talks.ContainsKey);
     }
 
     /// <summary>FindQuestTalk (talkscript.cpp:510): the quest's script of that id, null when it has none.</summary>
     public NpcScriptTable.Script Find(int questId, int scriptId) =>
         quests.TryGetValue(questId, out var t) && t.TryGetValue(scriptId, out var s) ? s : null;
+
+    /// <summary>The ids of the quests that have talk scripts.</summary>
+    public IEnumerable<int> QuestIds() => quests.Keys;
 
     /// <summary>The quest's script ids, in order (what the server's GetFirstStateScript picks from).</summary>
     public IEnumerable<int> ScriptIds(int questId) => quests.TryGetValue(questId, out var t) ? t.Keys.OrderBy(k => k) : Enumerable.Empty<int>();

@@ -55,6 +55,14 @@ public sealed class NpcScriptTable
             foreach (var d in c.Elements("distractor")) ct.Distractors.Add(((string)d.Attribute("text"), Ints(d, "goto")));
             return ct;
         }
+
+        /// <summary>
+        /// CCinematicContent::vfunc_3 / vfunc_4 (scriptcontent.cpp:300-360), which FUN_1408559b0 (talkscript.cpp:786) runs on every content once
+        /// all the script files are loaded: a choice whose goto lists scripts, none of which the owner (the npc's, or the quest's) has,
+        /// is removed. A choice with no goto stays.
+        /// </summary>
+        public void DropUnreachableChoices(Func<int, bool> scriptExists) =>
+            Distractors.RemoveAll(d => d.Goto.Length > 0 && !d.Goto.Any(scriptExists));
     }
 
     public sealed class Script
@@ -117,6 +125,14 @@ public sealed class NpcScriptTable
                 try { x = GameStrings.Parse(packs.Read("Xml", entry)); } catch { continue; }
                 if (x.Root != null) AddNpc(packs, id, x.Root, available);
             }
+        // FUN_1408559b0: the load filter of the choices, with every file in
+        foreach (var npc in npcs.Values)
+        {
+            // GetNpcTalks holds the select, script and job elements; the monologues are s_npcAlt's
+            var own = new HashSet<int>(npc.Scripts.Where(sc => sc.Kind != "monologue").Select(sc => sc.Id));
+            foreach (var sc in npc.Scripts)
+                foreach (var c in sc.Contents) c.DropUnreachableChoices(own.Contains);
+        }
         // the $script:N$ words: npc scripts' text in scriptnpc*.xml, quest scripts' (QuestScriptTable) in scriptquest_*.xml,
         // one id space (the ids are unique stamps, e.g. 0831180104000004 for quest 90000000's complete talk)
         foreach (var prefix in new[] { "scriptnpc", "scriptquest" })
