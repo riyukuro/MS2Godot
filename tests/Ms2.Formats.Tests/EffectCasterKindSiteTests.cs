@@ -89,6 +89,8 @@ public class EffectCasterKindSiteTests
             "the npc's, NpcLayer.CasterKind: its motion effect kept on it (AnimActivated, stateskill.cpp:750-761)"),
         new("net/RemoteLayer.cs", "SpawnKept = (fx, pc, kind) => SpawnKeptEffect(fx, pc, kind)", "kind",
             "6: NpcLayer.OwnerEffectKind, an npc's owner effect (NpcNotice mode 1) kept on its owner pc with m_nObject 6 (CNpc::AttachOwnerEffect @0x141095050, unit_14108e1e0_npcactorandvibrate.cpp:1579-1592)"),
+        new("net/RemoteLayer.cs", "InsertOn = (fx, actor, kind) => ReleaseKeptEffect(SpawnKeptEffect(fx, actor, kind)", "kind",
+            "NpcLayer: an npc row's createEffect inserted on its body as it comes in, m_nObject 6 for a boss, else 5 (CNpc::vfunc_10, unit_14108e1e0_npcactorandvibrate.cpp:545-560)"),
         new("net/RemoteLayer.Casts.cs", "ReleaseKeptEffect(SpawnKeptEffect(fx, insertNpcRoot,", "insertNpcKind",
             "the npc's, NpcLayer.CasterKind: its end effect inserted at the state's exit (stateskill.cpp:515-567), its loop end effect at the \"endLoopKeepEffect\" key (PlayLoopEndEffect :2376-2388)"),
         new("net/RemoteLayer.Casts.cs", "keepNpcEffect ??= fx => SpawnKeptEffect(fx, insertNpcRoot,", "insertNpcKind",
