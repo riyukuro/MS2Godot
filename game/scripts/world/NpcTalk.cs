@@ -975,6 +975,7 @@ public sealed partial class NpcTalk : Node
         if (page >= script.Contents.Count)
         {
             GD.Print($"talk: type {flags} script {scriptId} page {page}: past the script's {script.Contents.Count} page(s), nothing shown");
+            side?.OnServerPagePastEnd();       // FUN_141b204d0 (:1561): ShowCurrentPage counts as shown, nothing is pending
             return;
         }
         if (side == null)

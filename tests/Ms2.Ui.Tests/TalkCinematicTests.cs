@@ -649,6 +649,24 @@ public class TalkCinematicTests
         Assert.That(toasts, Is.EqualTo(new[] { 20000451, 20000451 }));
     }
 
+    /// <summary>A server page past the script's end shows nothing, but the request is answered (FUN_141b204d0 :1561 clears m_nPending):
+    /// the progress page's Next (which has no once-per-page flag) sends again instead of staying dead.</summary>
+    [Test]
+    [GameData]
+    public void APagePastTheScriptEndClearsThePendingRequest()
+    {
+        var (_, c, _, rt) = Load(new() { Script = "Not done yet?", QuestId = Quest }, 8, x => x.QuestOf = q => q == Quest ? new("A New Path", 10, "_epic") : null);
+        int sends = 0;
+        c.SendNext += _ => sends++;
+        c.Key(TalkCinematicController.TalkKey.Next);
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(sends, Is.EqualTo(1), "one request until the answer");
+        c.OnServerPagePastEnd();
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(sends, Is.EqualTo(2), "the answer cleared the pending request");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     // ---- the dialog's UI sounds (cinematiccomponent.cpp:45-47, uitalkcinematic.cpp:504) ----
 
     const string NextKey = "cinematic_nextkey", GetItem = "cinematic_getItem";

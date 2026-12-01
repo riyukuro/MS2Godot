@@ -472,6 +472,16 @@ public sealed class TalkCinematicController : UiController
         return ShowCurrent();
     }
 
+    /// <summary>
+    /// The server's page is past the script's end: ShowCurrentPage (:1636) shows nothing and returns 1, so FUN_141b204d0 (:1561) still
+    /// clears m_nPending and tells the npc's emoticon; the window keeps its page and its Next works again.
+    /// </summary>
+    public void OnServerPagePastEnd()
+    {
+        pending = false;
+        PageShown?.Invoke();
+    }
+
     /// <summary>The server's mode 0 (:1030): the talk is over (ResetTalk).</summary>
     public void OnServerEnd()
     {
