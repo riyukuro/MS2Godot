@@ -63,7 +63,8 @@ public interface ITriggerSounds
 /// (:724-726), which needs the dialog's trigger marks first (AddTrigger @0x141a3e4e0, uiminimapentity.cpp:2818-2843: an
 /// entity with an icon property 0x6814a50e gets a "triggerobject" mark keyed by its id; our minimap has none yet); the actor sequence's blend (PlayAnimation's 1.0f and false go to the client's own
 /// NiActorManager::SetTargetAnimation, whose body is not in the recomp); a hidden cube's object weapon (IsObjectWeapon; PullObjectWeaponAction::FUN_140959eb0 takes only a cube whose IsVisible is set,
-/// actionkeyobject.cpp:1873-1875; not ported here); the sound Effect kind (<see cref="ApplySound"/>); the camera parts listed at <see cref="TriggerCamera"/>; a trigger mesh drawn as an animated prop (FieldProps); a hidden
+/// actionkeyobject.cpp:1873-1875; the pull and the mouse pick read the cube's own property, CubeCellMap.TryPullableWeapon, not a trigger's
+/// runtime change of it); the sound Effect kind (<see cref="ApplySound"/>); the camera parts listed at <see cref="TriggerCamera"/>; a trigger mesh drawn as an animated prop (FieldProps); a hidden
 /// mesh that BGTransparencyMgr fades back in (FieldFade restores its transform).
 /// </summary>
 public sealed class FieldTriggers

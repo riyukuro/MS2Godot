@@ -16,8 +16,9 @@ public partial class LiveSession
     public int ActionKeyCode(ActionKeyTarget target) => target switch
     {
         ActionKeyTarget.Interact => InteractObjects is { IsGatheringCurrent: true } ? 4
-            : holdPolled ? 6 : taxiPolled ? 8 : npcPolled ? 0x11 : 0x12,
+            : holdPolled ? 6 : taxiPolled ? 8 : pullPolled ? 0xd : npcPolled ? 0x11 : 0x12,
         ActionKeyTarget.Hold => 6,
+        ActionKeyTarget.PullWeapon => 0xd,
         ActionKeyTarget.PutDownLiftable => 0xc,
         ActionKeyTarget.Portal => 0x13,
         ActionKeyTarget.Talk => 0x14,
@@ -48,6 +49,7 @@ public partial class LiveSession
                     npcCaption = ActionCaption.Interact(CaptionTables().Common(0x634) ?? "", npc.Row?.Name ?? "");
                 }
                 return npcCaption;
+            case 0xd: return CaptionTables().Common(0x63c) ?? "";           // PullObjectWeaponAction::vfunc_6 (@0x14095a940, :1960)
             case 0xc: return CaptionTables().Common(0x63d) ?? "";           // PutDownLiftableAction::vfunc_6 (@0x14095add0, :2017)
             case 8: return CaptionTables().Common(0x64a) ?? "";            // TaxiStationAction::vfunc_6 (@0x14095bfb0, :824)
             case 0x12: return InteractObjects?.ActionPickCaption(billBoard: false) ?? "";

@@ -87,6 +87,28 @@ public static class MouseInteract
         return NpcMousePick.RayHitsSphere(ToNum(origin), ToNum(dir), ToNum(basePoint + new Vec3(0, 0, half)), (float)half);
     }
 
+    /// <summary>
+    /// CMouseInteractWeaponObject::FindTarget (@0x140a7b040, mouseinteract.cpp:674-700): the first of the map's object weapon
+    /// cubes (FUN_1410d59c0's list, in the map's order) that is visible (IsVisible), not placed by a player and in no group, whose
+    /// <see cref="WeaponPickSize"/> sphere the ray hits. The mouse pick has no range of its own: the action key's current action
+    /// decides (vfunc_3). Returns the cube's cell key and world position, or -1.
+    /// </summary>
+    public static int FindWeapon(CubeCellMap cells, Vec3 origin, Vec3 dir, out Vec3 position)
+    {
+        position = default;
+        if (cells == null) return -1;
+        var keys = cells.WeaponKeys;
+        for (int i = 0; i < keys.Count; i++)
+        {
+            if (!cells.TryPullableWeapon(keys[i], out var at, out _)) continue;
+            var p = new Vec3(at.X, at.Y, at.Z);
+            if (!HitsStanding(origin, dir, p, WeaponPickSize)) continue;
+            position = p;
+            return keys[i];
+        }
+        return -1;
+    }
+
     static System.Numerics.Vector3 ToNum(Vec3 v) => new((float)v.X, (float)v.Y, (float)v.Z);
 
     /// <summary>
@@ -208,6 +230,7 @@ public static class MouseInteract
         MousePick.Taxi => t.Common("s_mouse_interact_taxi") ?? "",
         MousePick.UgcBanner => t.Common("s_mouse_interact_ugcbanner") ?? "",
         MousePick.TalkCancel => t.Common("s_mouse_interact_talk_end") ?? "",
+        MousePick.WeaponObject => t.Common(0x63c) ?? "",      // CMouseInteractWeaponObject::vfunc_1 (mouseinteract.cpp:639): GetStringCommon(0x63c)
         _ => "",
     };
 }

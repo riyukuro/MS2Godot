@@ -245,7 +245,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         AddChild(Breakables.Fader);
         Vibrates = new World.FieldVibrateDraws(Net.LiveSession.Instance?.Vibrates, fb.VibrateMeshDraws, fb.VibrateFadeDraws, fb.VibrateColliders);
         AddChild(Vibrates.Fader);
-        Interacts = new World.FieldInteractDraws(fb.InteractMeshDraws, fb.Colliders, fb.InteractReactableDraws, fb.InteractColliders) { Fade = Fade, OutlineParent = fb.Visuals, Player = () => player };
+        Interacts = new World.FieldInteractDraws(fb.InteractMeshDraws, fb.Colliders, fb.InteractReactableDraws, fb.InteractColliders) { Fade = Fade, OutlineParent = fb.Visuals, Player = () => player, CubeDraws = key => fb.MapCubes.TryGetValue(key, out var c) ? c.Draws : null };
         Interacts.UseProps(contents.Props, fb.DrawnElsewhere, fb.ReactableElsewhere);   // the animated ones, built with the contents
         Fade.UseProps(contents.Props, fb.DrawnElsewhere, fb.ReactableElsewhere);       // BGTransparencyMgr fades those too
         Fade.Warm();   // the draws' fade passes built behind the loading screen, not in the first fade's frame
@@ -318,6 +318,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             lsInteract.InteractEffect = Interacts.Effect;
             lsInteract.InteractStateEffect = Interacts.StateEffect;
             lsInteract.InteractHighlight = Interacts.Highlight;
+            lsInteract.WeaponHighlight = Interacts.HighlightCube;
         }
         devBreakables?.AttachField(map.Entities);
         DevBreakableStates();

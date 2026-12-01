@@ -54,6 +54,10 @@ public sealed class CubeGrid : global::Ms2.Ui.ICubeCells
     /// <summary>GetCubeByKey (@0x1410b8b00)->item on <see cref="Cells"/>.</summary>
     public bool TryCubeItemAtKey(int key, out global::Ms2.Net.Packets.CubeItemInfo item) => Cells.TryCubeItemAtKey(key, out item);
 
+    /// <summary>The pullable object weapon cube at the key (PullObjectWeaponAction's per-cube tests) on <see cref="Cells"/>.</summary>
+    public bool TryPullableWeapon(int key, out System.Numerics.Vector3 position, out float range) =>
+        Cells.TryPullableWeapon(key, out position, out range);
+
     /// <summary>The cube's entity position (MS2 axes).</summary>
     public Vector3 Position((int X, int Y, int Z) key)
     {

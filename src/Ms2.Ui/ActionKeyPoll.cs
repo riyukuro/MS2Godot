@@ -24,6 +24,9 @@ public enum ActionKeyTarget
     /// <summary>HoldAction (6, actionkeyobject.cpp:2196-2295), in the normal map only: hold on to an npc with hold nodes, or
     /// let go. Polled inside the interact part, after gathering (4) and before the taxi (8).</summary>
     Hold,
+    /// <summary>PullObjectWeaponAction (0xd, actionkeyobject.cpp:1809-1968), in the normal map only: pull the object weapon cube
+    /// in front off its cell. Polled inside the interact part, after the taxi (8) and before the interact npc (0x11).</summary>
+    PullWeapon,
 }
 
 /// <summary>

@@ -9,6 +9,9 @@ public static class CubeCell
     /// <summary>The cube edge.</summary>
     public const float Size = 150f;
 
+    /// <summary>ObjectWeaponActiveDistance's default when the entity does not set it (actionkeyobject.cpp:1861).</summary>
+    public const float WeaponDefaultDistance = 150f;
+
     /// <summary>FUN_1408a1430 (@0x1408a1430, ugcmapdata_1.cpp:275-279): each axis divided by 150 and truncated.</summary>
     public static (int X, int Y, int Z) Of(Vector3 p) => ((int)(p.X / Size), (int)(p.Y / Size), (int)(p.Z / Size));
 
@@ -58,12 +61,51 @@ public interface ICubeCells
 {
     bool HasCubeAtKey(int key);
 
+    /// <summary>The pullable object weapon cube at the key (its world position and active distance); false for any other.</summary>
+    bool TryPullableWeapon(int key, out Vector3 position, out float range)
+    {
+        position = default;
+        range = 0f;
+        return false;
+    }
+
     /// <summary>GetCubeByKey (@0x1410b8b00, cubemapinformationservice_3.cpp:617-624)->item: the item of the cube at the key.
     /// False when the map does not know it (the caller's branch on it stays STILL-OPEN).</summary>
     bool TryCubeItemAtKey(int key, out Ms2.Net.Packets.CubeItemInfo item)
     {
         item = null;
         return false;
+    }
+}
+
+/// <summary>PullObjectWeaponAction (key 0xd, actionkeyobject.cpp:1809-1968) in the normal action map.</summary>
+public static class PullObjectWeapon
+{
+    /// <summary>
+    /// FUN_140959eb0 (@0x140959eb0, :1810-1880): the cube it picks, or -1. Not while the pc holds an item or stands in state
+    /// 0x10, 0x1d, 0x1e, 0x20 or 0x2f; the cells are the two ahead (GetCellInFrontOfActor with 1, then 0) and the one below the
+    /// nearer (z - 150), the first whose cube is a pullable weapon (CubeCellMap.TryPullableWeapon) within its range of
+    /// <paramref name="from"/> (the ridee's when riding, PCBase::FUN_1416767d0) is the pick. <paramref name="rotZDegrees"/> is the
+    /// ridee's when riding. The pc's own position, not the cell's, measures the distance.
+    /// </summary>
+    public static int Find(bool holdsItem, int stateId, Vector3 from, float rotZDegrees, ICubeCells cubes)
+    {
+        if (cubes == null || holdsItem) return -1;
+        switch (stateId)
+        {
+            case 0x10: case 0x1d: case 0x1e: case 0x20: case 0x2f: return -1;
+        }
+        var ahead = CubeCell.Position(CubeCell.InFrontOf(from, rotZDegrees, 0f, 1));
+        var near = CubeCell.Position(CubeCell.InFrontOf(from, rotZDegrees, 0f, 0));
+        for (int i = 0; i < 3; i++)
+        {
+            var cell = i == 0 ? ahead : i == 1 ? near : new Vector3(near.X, near.Y, near.Z - CubeCell.Size);
+            int key = CubeCell.Key(cell);
+            if (!cubes.TryPullableWeapon(key, out var at, out var range)) continue;
+            if (Vector3.Distance(at, from) > range) continue;
+            return key;
+        }
+        return -1;
     }
 }
 

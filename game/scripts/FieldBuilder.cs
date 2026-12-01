@@ -375,7 +375,8 @@ public sealed class FieldBuilder
     // the entity's MapCube when it is the first cube prop of its cell (Movement.CubeGrid.From / CubeCellMap.AddMapCube's rule)
     MapCube IndexCube(FieldEntity e)
     {
-        if (!IndexCubes || !e.HasMixin("MS2CubeProp")) return null;
+        // a house indexes every map cube; any field indexes its object weapon cubes (the pull's highlight copies their draws)
+        if (!e.HasMixin("MS2CubeProp") || !(IndexCubes || e.Bool("IsObjectWeapon"))) return null;
         var p = e.Position;
         var cell = ((int)((float)p.X / Ms2.Ui.CubeCell.Size), (int)((float)p.Y / Ms2.Ui.CubeCell.Size), (int)((float)p.Z / Ms2.Ui.CubeCell.Size));
         if (!cubeCells.Add(cell)) return null;

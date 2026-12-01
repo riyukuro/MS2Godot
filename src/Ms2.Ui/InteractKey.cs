@@ -92,14 +92,22 @@ public static class InteractKey
     /// <summary>As the other overload, with HoldAction (key 6) polled between gathering (4) and the taxi (8);
     /// <paramref name="hold"/> is its vfunc_1 and runs only when gathering doesn't apply.</summary>
     public static bool Poll(LiveInteractObjects objects, LiveInteractNpc npcs, Vec3 at, Vec3 npcAt, System.Func<bool> hold,
-                            System.Func<bool> taxi, out bool npc, out bool onHold, out bool onTaxi)
+                            System.Func<bool> taxi, out bool npc, out bool onHold, out bool onTaxi) =>
+        Poll(objects, npcs, at, npcAt, hold, taxi, null, out npc, out onHold, out onTaxi, out _);
+
+    /// <summary>As the other overload, with PullObjectWeaponAction (key 0xd) polled between the taxi (8) and the interact npc
+    /// (0x11); <paramref name="pull"/> is its vfunc_1 and runs only when gathering, hold and taxi don't apply.</summary>
+    public static bool Poll(LiveInteractObjects objects, LiveInteractNpc npcs, Vec3 at, Vec3 npcAt, System.Func<bool> hold,
+                            System.Func<bool> taxi, System.Func<bool> pull, out bool npc, out bool onHold, out bool onTaxi, out bool onPull)
     {
         npc = false;
         onHold = false;
         onTaxi = false;
+        onPull = false;
         if (objects != null && objects.PollGatheringAction(at)) return true;
         if (hold != null && hold()) { onHold = true; return true; }
         if (taxi != null && taxi()) { onTaxi = true; return true; }
+        if (pull != null && pull()) { onPull = true; return true; }
         if (npcs != null && npcs.Poll(npcAt)) { npc = true; return true; }
         return objects != null && objects.PollInteractAction(at);
     }

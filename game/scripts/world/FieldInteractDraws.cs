@@ -61,6 +61,7 @@ public sealed class FieldInteractDraws
     Node3D spawnParent;
     readonly Dictionary<LiveInteractObject, FieldNpcs.TriggerActor> spawnedActors = new();   // the mode 9 objects' actors
     readonly Dictionary<LiveInteractObject, List<Node>> outlined = new();   // the highlighted objects' outline copies
+    readonly Dictionary<int, List<Node>> outlinedCubes = new();             // the highlighted map weapon cubes' (cell key)
     readonly List<Node> playerOutline = new();                              // the local player's, in black
     static StandardMaterial3D outlineColour, outlineBlack;
 
@@ -70,6 +71,8 @@ public sealed class FieldInteractDraws
     public Node3D OutlineParent { get; set; }
     /// <summary>The local player's node, whose meshes the outline mask draws in black.</summary>
     public Func<Node> Player { get; set; }
+    /// <summary>A map cube's instances (FieldBuilder.MapCube.Draws) by cell key; null for none.</summary>
+    public Func<int, IReadOnlyList<(MultiMesh Mm, int Index, Transform3D Xf)>> CubeDraws { get; set; }
 
     /// <summary>The outline copies drawn now (the player's included); none while nothing is highlighted.</summary>
     public int OutlineCopies
@@ -78,6 +81,7 @@ public sealed class FieldInteractDraws
         {
             int n = playerOutline.Count;
             foreach (var l in outlined.Values) n += l.Count;
+            foreach (var l in outlinedCubes.Values) n += l.Count;
             return n;
         }
     }
@@ -173,6 +177,8 @@ public sealed class FieldInteractDraws
         spawnedActors.Clear();
         foreach (var l in outlined.Values) Free(l);
         outlined.Clear();
+        foreach (var l in outlinedCubes.Values) Free(l);
+        outlinedCubes.Clear();
         UpdateOutline();
         model = null;
     }
@@ -289,6 +295,33 @@ public sealed class FieldInteractDraws
         UpdateOutline();
     }
 
+    /// <summary>
+    /// SetEntityHighlight(entity id, on, 1, false) (util.cpp:1426-1435) on a map object weapon cube (PullObjectWeaponAction::vfunc_1,
+    /// actionkeyobject.cpp:1892-1910): the cube's drawn instances get the same outline copies as <see cref="Highlight"/>. Built
+    /// only on a change; nothing runs per frame.
+    /// </summary>
+    public void HighlightCube(int key, bool on)
+    {
+        if (outlinedCubes.Remove(key, out var old)) Free(old);
+        if (on)
+        {
+            var copies = new List<Node>();
+            if (Outline != null && CubeDraws?.Invoke(key) is { } draws)
+            {
+                outlineColour ??= OutlineMaterial(new Color(0, 1, 0));
+                if (OutlineParent != null && GodotObject.IsInstanceValid(OutlineParent))
+                    foreach (var (mm, _, xf) in draws)
+                    {
+                        var copy = new MeshInstance3D { Name = "Outline", Mesh = mm.Mesh, Transform = xf, Layers = OutlinePass.Bit, MaterialOverride = outlineColour, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                        OutlineParent.AddChild(copy);
+                        copies.Add(copy);
+                    }
+            }
+            outlinedCubes[key] = copies;
+        }
+        UpdateOutline();
+    }
+
     void BuildOutline(LiveInteractObject o, List<Node> copies)
     {
         if (o.Entity == null || Outline == null) return;
@@ -356,6 +389,7 @@ public sealed class FieldInteractDraws
     {
         bool any = false;
         foreach (var l in outlined.Values) if (l.Count > 0) { any = true; break; }
+        if (!any) foreach (var l in outlinedCubes.Values) if (l.Count > 0) { any = true; break; }
         if (any && playerOutline.Count == 0)
         {
             outlineBlack ??= OutlineMaterial(new Color(0, 0, 0));

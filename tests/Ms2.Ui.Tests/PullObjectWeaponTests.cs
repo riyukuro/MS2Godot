@@ -1,0 +1,206 @@
+using System.Collections.Generic;
+using System.Numerics;
+using Ms2.Formats.Model;
+using Ms2.Formats.Pack;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// PullObjectWeaponAction (action key 0xd, actionkeyobject.cpp:1810-1880) and CMouseInteractWeaponObject::FindTarget
+/// (mouseinteract.cpp:674-700): which weapon cubes the key and the mouse pick, the range, the visible flag and the refused states.
+/// </summary>
+[DataFixture]
+public class PullObjectWeaponTests
+{
+    static readonly Vector3 Pc = new(1010f, 1010f, 0f);
+
+    static CubeTraits Weapon(float range = CubeCell.WeaponDefaultDistance, bool pullable = true, int group = 0) =>
+        new() { Weapon = true, Pullable = pullable, ActiveDistance = range, Group = group };
+
+    /// <summary>A map cube in the cell of <paramref name="cell"/> (a cell corner), its entity at <paramref name="at"/>.</summary>
+    static CubeCellMap Map(Vector3 cell, Vector3 at, CubeTraits t)
+    {
+        var m = new CubeCellMap();
+        Assert.That(m.AddMapCube(CubeCell.Of(cell), at, t), Is.True);
+        return m;
+    }
+
+    static Vector3 Near(Vector3 from) => CubeCell.Position(CubeCell.InFrontOf(from, 0f, 0f, 0));
+    static Vector3 Ahead(Vector3 from) => CubeCell.Position(CubeCell.InFrontOf(from, 0f, 0f, 1));
+    static Vector3 Centre(Vector3 cell) => cell + new Vector3(75f, 75f, 0f);
+    /// <summary>An entity position 40 away from the actor (the cube's own position, not its cell's, measures the range).</summary>
+    static readonly Vector3 Close = Pc + new Vector3(40f, 0f, 0f);
+
+    [Test]
+    public void AWeaponCubeInTheCellNearTheActorWithinTheDefaultRangeIsPicked()
+    {
+        var cell = Near(Pc);
+        var m = Map(cell, Close, Weapon());
+        Assert.That(Vector3.Distance(Close, Pc), Is.LessThan(CubeCell.WeaponDefaultDistance));
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, m), Is.EqualTo(CubeCell.Key(cell)));
+    }
+
+    [Test]
+    public void AWeaponCubeInTheCellAheadIsPickedBeforeTheNearOne()
+    {
+        var near = Near(Pc);
+        var ahead = Ahead(Pc);
+        Assert.That(ahead, Is.Not.EqualTo(near));
+        var m = new CubeCellMap();
+        m.AddMapCube(CubeCell.Of(near), Centre(near), Weapon());
+        m.AddMapCube(CubeCell.Of(ahead), Centre(ahead), Weapon(300f));
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, m), Is.EqualTo(CubeCell.Key(ahead)));
+    }
+
+    [Test]
+    public void TheCellBelowTheNearOneIsSearchedLast()
+    {
+        var from = new Vector3(1010f, 1010f, 50f);
+        var near = Near(from);
+        var below = new Vector3(near.X, near.Y, near.Z - CubeCell.Size);
+        var m = Map(below, Centre(below), Weapon(300f));
+        Assert.That(PullObjectWeapon.Find(false, 1, from, 0f, m), Is.EqualTo(CubeCell.Key(below)));
+    }
+
+    [Test]
+    public void ACubeBeyondItsActiveDistanceIsRefusedAndOneWithinItIsAccepted()
+    {
+        var cell = Near(Pc);
+        float away = Vector3.Distance(Close, Pc);
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, Map(cell, Close, Weapon(away - 1f))), Is.EqualTo(-1));
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, Map(cell, Close, Weapon(away + 1f))), Is.EqualTo(CubeCell.Key(cell)));
+    }
+
+    [Test]
+    public void ACubeFarFromTheActorIsRefusedByTheDefaultRange()
+    {
+        var cell = Near(Pc);
+        var far = Close + new Vector3(0f, 0f, 400f);
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, Map(cell, far, Weapon())), Is.EqualTo(-1));
+    }
+
+    [Test]
+    public void AHiddenCubeANonWeaponAndAGroupedCubeAreRefused()
+    {
+        var cell = Near(Pc);
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, Map(cell, Close, Weapon(pullable: false))), Is.EqualTo(-1));
+        var plain = Weapon();
+        plain.Weapon = false;
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, Map(cell, Close, plain)), Is.EqualTo(-1));
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, Map(cell, Close, Weapon(group: 3))), Is.EqualTo(-1));
+    }
+
+    [Test]
+    public void ACubeAPlayerPlacedIsNotAWeaponTarget()
+    {
+        var cell = Near(Pc);
+        var m = new CubeCellMap();
+        var t = Weapon();
+        t.Placed = true;
+        m.AddMapCube(CubeCell.Key(cell), t);   // a cube with no map entity of its own
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, m), Is.EqualTo(-1));
+    }
+
+    [Test]
+    public void AHeldItemRefusesThePull()
+    {
+        var cell = Near(Pc);
+        var m = Map(cell, Close, Weapon());
+        Assert.That(PullObjectWeapon.Find(true, 1, Pc, 0f, m), Is.EqualTo(-1));
+    }
+
+    [TestCase(0x10), TestCase(0x1d), TestCase(0x1e), TestCase(0x20), TestCase(0x2f)]
+    public void TheRefusedStatesRefuseThePull(int state)
+    {
+        var cell = Near(Pc);
+        var m = Map(cell, Close, Weapon());
+        Assert.That(PullObjectWeapon.Find(false, state, Pc, 0f, m), Is.EqualTo(-1));
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, m), Is.EqualTo(CubeCell.Key(cell)));
+    }
+
+    [Test]
+    public void NoCubesRefuse()
+    {
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, null), Is.EqualTo(-1));
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, new CubeCellMap()), Is.EqualTo(-1));
+    }
+
+    [Test]
+    public void TheTraitsReadTheWeaponPropertiesAndTheRangeDefaultsTo150()
+    {
+        string Get(Dictionary<string, string> d, string k) => d.TryGetValue(k, out var v) ? v : null;
+        var empty = new Dictionary<string, string>();
+        var plain = CubeCellMap.MapTraits(k => Get(empty, k));
+        Assert.That((plain.Weapon, plain.Pullable, plain.ActiveDistance), Is.EqualTo((false, false, 150f)));
+
+        var d = new Dictionary<string, string> { ["IsObjectWeapon"] = "True", ["IsVisible"] = "True", ["ObjectWeaponActiveDistance"] = "225.5" };
+        var t = CubeCellMap.MapTraits(k => Get(d, k));
+        Assert.That((t.Weapon, t.Pullable, t.ActiveDistance), Is.EqualTo((true, true, 225.5f)));
+
+        d["IsVisible"] = "False";
+        Assert.That(CubeCellMap.MapTraits(k => Get(d, k)).Pullable, Is.False);
+    }
+
+    [Test]
+    public void TheWeaponKeysListTheWeaponCubesInTheMapsOrder()
+    {
+        var m = new CubeCellMap();
+        m.AddMapCube((1, 1, 0), new Vector3(225, 225, 0), Weapon());
+        m.AddMapCube((2, 1, 0), new Vector3(375, 225, 0), new CubeTraits { Kind = 4 });
+        m.AddMapCube((3, 1, 0), new Vector3(525, 225, 0), Weapon());
+        Assert.That(m.WeaponKeys, Is.EqualTo(new[] { CubeCell.Key(1, 1, 0), CubeCell.Key(3, 1, 0) }));
+    }
+
+    // ---- the mouse pick (CMouseInteractWeaponObject::FindTarget, mouseinteract.cpp:674-700)
+
+    [Test]
+    public void TheMousePickHitsAVisibleWeaponCubeSphereAndHasNoRange()
+    {
+        var m = new CubeCellMap();
+        m.AddMapCube((6, 6, 0), new Vector3(975f, 975f, 0f), Weapon());
+        // a ray along +y through the sphere centre (z + 75) from far away: no range test
+        int key = MouseInteract.FindWeapon(m, new Vec3(975, -5000, 75), new Vec3(0, 1, 0), out var at);
+        Assert.That(key, Is.EqualTo(CubeCell.Key(6, 6, 0)));
+        Assert.That(at, Is.EqualTo(new Vec3(975, 975, 0)));
+        // beside the sphere: misses
+        Assert.That(MouseInteract.FindWeapon(m, new Vec3(1500, -5000, 75), new Vec3(0, 1, 0), out _), Is.EqualTo(-1));
+    }
+
+    [Test]
+    public void TheMousePickSkipsAHiddenOrGroupedWeaponCube()
+    {
+        var m = new CubeCellMap();
+        m.AddMapCube((6, 6, 0), new Vector3(975f, 975f, 0f), Weapon(pullable: false));
+        m.AddMapCube((6, 7, 0), new Vector3(975f, 1125f, 0f), Weapon(group: 2));
+        Assert.That(MouseInteract.FindWeapon(m, new Vec3(975, -5000, 75), new Vec3(0, 1, 0), out _), Is.EqualTo(-1));
+        Assert.That(MouseInteract.FindWeapon(null, new Vec3(975, -5000, 75), new Vec3(0, 1, 0), out _), Is.EqualTo(-1));
+    }
+
+    [Test, GameData]
+    public void TheHintAndCaptionReadCommonString0x63c()
+    {
+        var t = GameTables.Shared(new PackSet(DataSets.Dir()), "en");
+        Assert.That(t.Common(0x63c), Is.Not.Null.And.Not.Empty);
+        Assert.That(MouseInteract.FixedHint(t, MousePick.WeaponObject), Is.EqualTo(t.Common(0x63c)));
+    }
+
+    // ---- the action key's order (normal map: gather 4, hold 6, taxi 8, pull 0xd, npc 0x11, interact 0x12)
+
+    [Test]
+    public void ThePullPollRunsAfterTheTaxiAndBeforeTheNpc()
+    {
+        bool polled = InteractKey.Poll(null, null, default, default, () => false, () => false, () => true,
+            out bool npc, out bool onHold, out bool onTaxi, out bool onPull);
+        Assert.That((polled, npc, onHold, onTaxi, onPull), Is.EqualTo((true, false, false, false, true)));
+
+        InteractKey.Poll(null, null, default, default, () => false, () => true, () => true, out _, out onHold, out onTaxi, out onPull);
+        Assert.That((onHold, onTaxi, onPull), Is.EqualTo((false, true, false)));
+
+        InteractKey.Poll(null, null, default, default, () => true, () => true, () => true, out _, out onHold, out onTaxi, out onPull);
+        Assert.That((onHold, onTaxi, onPull), Is.EqualTo((true, false, false)));
+
+        Assert.That(InteractKey.Poll(null, null, default, default, () => false, () => false, () => false, out _, out _, out _, out onPull), Is.False);
+        Assert.That(onPull, Is.False);
+    }
+}

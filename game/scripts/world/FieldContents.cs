@@ -718,6 +718,9 @@ public partial class FieldContents : Node3D
                     // the hold (6) is polled inside the interact part, between gathering (4) and the taxi (8)
                     if (onInteract && Ms2Godot.Net.LiveSession.Instance is { HoldPolled: true })
                         polled = Ms2.Ui.ActionKeyTarget.Hold;
+                    // PullObjectWeaponAction (0xd) sits after the taxi (8) and before the interact npc (0x11)
+                    else if (onInteract && Ms2Godot.Net.LiveSession.Instance is { PullPolled: true })
+                        polled = Ms2.Ui.ActionKeyTarget.PullWeapon;
                     actionKeys.Offer(polled, acceptPortal ??= LivePortalAccept);
                 }
                 // the current action changed: the old one's vfunc_3 (actionkeyobject.cpp:577); a portal's closes the dungeon room dialog
@@ -815,7 +818,7 @@ public partial class FieldContents : Node3D
         if (offline || player == null || moving || Ms2Godot.Net.LiveSession.Instance is not { } ls) return false;
         var ridee = player.Mount?.Visual;
         var npcAt = ridee != null && IsInstanceValid(ridee) ? FieldPortals.ToMs2(ridee.GlobalPosition) : at;
-        return ls.PollInteract(at, npcAt);
+        return ls.PollInteract(at, npcAt, player.FacingRotZ, player.Cubes);
     }
 
     /// <summary>Live: the lift poll from the player's point, or the ridee's when riding (PCBase::FUN_1416767d0,

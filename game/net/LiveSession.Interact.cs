@@ -115,6 +115,7 @@ public partial class LiveSession
         npcPolled = false;
         taxiPolled = false;
         holdPolled = false;
+        ClearPullWeapon();
         TaxiAction.Attach(null);
         AutoFindFieldLeave();   // FUN_1409f1de0 and the OnceCallbackTimer's Clear (worldservice_1.cpp:9988-9989)
         var packs = PackSet.Shared(Settings.DataDir);
@@ -827,12 +828,21 @@ public partial class LiveSession
 
     /// <summary>As <see cref="PollInteract(Vec3)"/>, with the npc search from <paramref name="npcAt"/> (the ridee's
     /// position when riding, WorldService::FindNearestNpc via worldservice_1.cpp:9679-9682).</summary>
-    public bool PollInteract(Vec3 at, Vec3 npcAt)
+    public bool PollInteract(Vec3 at, Vec3 npcAt) => PollInteract(at, npcAt, 0f, null);
+
+    /// <summary>As the other overload, with PullObjectWeaponAction's (key 0xd) cell search from <paramref name="at"/> and the facing
+    /// <paramref name="rotZDegrees"/> (the ridee's when riding) over <paramref name="cubes"/>; null cubes: no pull.</summary>
+    public bool PollInteract(Vec3 at, Vec3 npcAt, float rotZDegrees, ICubeCells cubes)
     {
         taxiAt = at;
+        pullFrom = new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z);
+        pullRotZ = rotZDegrees;
+        pullCubes = cubes;
         taxiPoll ??= PollTaxi;
         holdPoll ??= PollHold;
-        return InteractKey.Poll(InteractObjects, InteractNpcs, at, npcAt, holdPoll, taxiPoll, out npcPolled, out holdPolled, out taxiPolled);
+        pullPoll ??= PollPullWeapon;
+        return InteractKey.Poll(InteractObjects, InteractNpcs, at, npcAt, holdPoll, taxiPoll, pullPoll, out npcPolled, out holdPolled,
+            out taxiPolled, out pullPolled);
     }
 
     /// <summary>The billboard action's poll (key 0x18, after the portal; 0 B/frame).</summary>

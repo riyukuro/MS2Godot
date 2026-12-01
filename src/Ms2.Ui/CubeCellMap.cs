@@ -97,6 +97,7 @@ public sealed class CubeCellMap : ICubeCells
             entityCells[key] = (cell, true);
             mapCells[key] = (cell, position);
             mapTraits[key] = traits[key];
+            if (t.Weapon) weaponKeys.Add(key);
         }
         return true;
     }
@@ -119,6 +120,9 @@ public sealed class CubeCellMap : ICubeCells
             CannotStackAttach = BoolOf(get("InstallCannotStackAttach")) ? 1 : 0,
             ObjCode = IntOf(get("InstallObjCode")),
             Wall = BoolOf(get("InstallWall")) ? 1 : 0,
+            Weapon = BoolOf(get("IsObjectWeapon")),
+            Pullable = BoolOf(get("IsVisible")),
+            ActiveDistance = FloatOf(get("ObjectWeaponActiveDistance"), CubeCell.WeaponDefaultDistance),
         };
         // XmlSplit(typeText, types, ","): each token through atoi
         if (get("InstallStackable") is { } list)
@@ -126,6 +130,9 @@ public sealed class CubeCellMap : ICubeCells
                 t.Stackable |= FunctionCubes.ObjCodeOf(IntOf(s));
         return t;
     }
+
+    static float FloatOf(string s, float fallback) =>
+        float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : fallback;
 
     static int IntOf(string s)
     {
@@ -307,6 +314,27 @@ public sealed class CubeCellMap : ICubeCells
         (cell, position) = c;
         return found;
     }
+
+    /// <summary>
+    /// The pullable object weapon cube at the key (PullObjectWeaponAction::FUN_140959eb0's per-cube tests, actionkeyobject.cpp
+    /// :1850-1872): the map's own cube there (an entity, not placed by a player: field48 0) with IsObjectWeapon and IsVisible, no
+    /// group (field50 0). <paramref name="position"/> is the cube's world position and <paramref name="range"/> its
+    /// ObjectWeaponActiveDistance. field78 and the entity-id owner prop are not modelled (STILL-OPEN).
+    /// </summary>
+    public bool TryPullableWeapon(int key, out Vector3 position, out float range)
+    {
+        position = default;
+        range = 0f;
+        if (!IsMapCubeAt(key) || !mapTraits.TryGetValue(key, out var t) || t.Placed || t.Group != 0) return false;
+        if (!t.Weapon || !t.Pullable || !mapCells.TryGetValue(key, out var c)) return false;
+        position = c.Position;
+        range = t.ActiveDistance;
+        return true;
+    }
+
+    /// <summary>The keys of the map's object weapon cubes (IsObjectWeapon), in the order the map gave them.</summary>
+    public IReadOnlyList<int> WeaponKeys => weaponKeys;
+    readonly List<int> weaponKeys = new();
 
     /// <summary>The key holds the map's own cube (cleared item, FUN_1410c1330 or FUN_1410be0c0), not a placed one.</summary>
     public bool IsMapCubeAt(int key) => cubes.TryGetValue(key, out var item) && ReferenceEquals(item, MapCubeItem);
@@ -651,4 +679,8 @@ public struct CubeTraits
     public int CubeProp;
     public float Rotation;
     public int House;
+    /// <summary>The entity's IsObjectWeapon (0x9ea356ad), IsVisible (0xa0b6b179) and ObjectWeaponActiveDistance
+    /// (0x2f9d016f, 150 when unset): what PullObjectWeaponAction's pick reads (actionkeyobject.cpp:1850-1865).</summary>
+    public bool Weapon, Pullable;
+    public float ActiveDistance;
 }

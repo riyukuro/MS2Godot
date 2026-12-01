@@ -14,9 +14,10 @@ namespace Ms2Godot.Movement;
 /// action runs (vfunc_4, ActivateCurrentAction): the talk, the taxi, the portal or the object, as the action key would. A
 /// click during the npc talk ends it (SendNpcTalkMode0). The kept pick is cleared by the next click or once it runs
 /// (FUN_140ad40b0), not when the walk ends.
-/// STILL-OPEN: the ugc banner pick is walked to but never runs (RegistUgcAction, action key 0x10, is not ported); the weapon
-/// object pick (CubeMapInformationService's weapon cubes, PullObjectWeaponAction 0xd) is not ported; holding (action 6) and the
-/// held npc's hint (s_mouse_interact_hold).
+/// The weapon object pick (CMouseInteractWeaponObject, <see cref="Ms2.Ui.MouseInteract.FindWeapon"/>) runs PullObjectWeaponAction
+/// (0xd) once it is the action key's current action with the kept cube.
+/// STILL-OPEN: the ugc banner pick is walked to but never runs (RegistUgcAction, action key 0x10, is not ported); holding
+/// (action 6) and the held npc's hint (s_mouse_interact_hold).
 /// Every 100 ms the same picks under the mouse, within MouseInteractLimitDistance of the player, set the cursor movie's
 /// interact cursor and the pick's hint beside it (UpdateHover, GetCursorKind, <see cref="Ui.MouseCursorLayer"/>).
 /// </summary>
@@ -41,6 +42,7 @@ public partial class MouseMove : Node
     int pickPortalTarget;                 // CMouseInteractPortal m_nPortalId (the portal's target map, FUN_14169d280)
     string pickObject;                    // CMouseInteractObject m_strObjectId
     int pickObjectAction;                 // CMouseInteractObject m_nAction
+    int pickWeaponKey = -1;               // CMouseInteractWeaponObject m_qwObjectId (the cube's cell key)
     readonly bool interact = Ms2Godot.GameOptions.FeatureEnabled(0xe2);
     /// <summary>The last pick a click kept and the last that ran (logged; the scripted live runs read them).</summary>
     public static Ms2.Ui.MousePick LastKept, LastRan;
@@ -330,6 +332,7 @@ public partial class MouseMove : Node
         {
             if (!Hit(p, from, normal, o, d, ls, out point, out var target)) continue;
             pick = p;
+            if (ReferenceEquals(target, WeaponTarget)) pickWeaponKey = hitWeaponKey;    // CMouseInteractWeaponObject::vfunc_2 (m_qwObjectId)
             switch (target)
             {
                 case Ms2.Ui.LivePortal portal: pickPortalTarget = portal.TargetMap; break;
@@ -384,10 +387,24 @@ public partial class MouseMove : Node
                 point = npc.Position;
                 target = npc;
                 return true;
+            case Ms2.Ui.MousePick.WeaponObject:
+                // CMouseInteractWeaponObject::vfunc_2 (mouseinteract.cpp:652-661): the cube's world position is the pick point
+                {
+                    int key = Ms2.Ui.MouseInteract.FindWeapon(player.Cubes?.Cells, o, d, out var at);
+                    if (key < 0) return false;
+                    point = FieldBuilder.ToGodotPoint(at);
+                    hitWeaponKey = key;
+                    target = WeaponTarget;
+                    return true;
+                }
             default:
-                return false;                   // the weapon object pick is not ported
+                return false;
         }
     }
+
+    // the weapon pick's hit target (no allocation per hover); the cube's cell key is hitWeaponKey
+    static readonly object WeaponTarget = new();
+    int hitWeaponKey = -1;
 
     /// <summary>
     /// GetCursorKind @0x140ad2ac0 (unit_140ad1860_mousecontroller.cpp:636-664): the picks in order under the mouse; a hit whose
@@ -495,6 +512,11 @@ public partial class MouseMove : Node
                 if (fc == null || ls == null || fc.CurrentAction != Ms2.Ui.ActionKeyTarget.Portal
                     || ls.PortalAction.Current is not { } current || current.TargetMap != pickPortalTarget) return false;
                 break;
+            case Ms2.Ui.MousePick.WeaponObject:
+                // CMouseInteractWeaponObject::vfunc_3 (:664-673): the current action is PullObjectWeaponAction (0xd) and its picked
+                // cube is the kept one
+                if (fc == null || ls == null || fc.CurrentAction != Ms2.Ui.ActionKeyTarget.PullWeapon || ls.PullKey != pickWeaponKey) return false;
+                break;
             case Ms2.Ui.MousePick.Object:
                 if (fc == null || ls?.InteractObjects is not { } objects || !ObjectIsCurrent(fc, ls, objects)) return false;
                 break;
@@ -542,6 +564,7 @@ public partial class MouseMove : Node
         pickPortalTarget = 0;
         pickObject = null;
         pickObjectAction = 0;
+        pickWeaponKey = -1;
     }
 
     void Stop()
