@@ -76,9 +76,9 @@ public partial class LiveSession
             return true;
         }
         public void CancelCasting() => s.CastingBar?.Cancel();
-        public void PlayPlayerAnim(string animName)
+        public void PlayPlayerAnim(string animName, bool holds)
         {
-            if (HasPlayer) s.player.StartInteractAnim(animName, false);
+            if (HasPlayer) s.player.StartInteractAnim(animName, holds);
         }
         public void StopPlayerAnim()
         {

@@ -145,7 +145,7 @@ public partial class LiveSession
 
         public void PlayAnimation(string name)
         {
-            if (Own) s.player.StartInteractAnim(name, false);
+            if (Own) s.player.StartInteractAnim(name, true);
         }
 
         public void PlayIdle()

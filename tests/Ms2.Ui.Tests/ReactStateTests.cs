@@ -17,6 +17,7 @@ public class ReactStateTests
         public bool HasBar = true;
         public readonly List<IOutPacket> Sent = new();
         public readonly List<string> Anims = new();
+        public readonly List<bool> AnimHolds = new();
         public CastingParam Cast;
         public ICastingEventListener Listener;
         public int Cancels, Stops;
@@ -29,7 +30,7 @@ public class ReactStateTests
             return true;
         }
         public void CancelCasting() => Cancels++;
-        public void PlayPlayerAnim(string animName) => Anims.Add(animName);
+        public void PlayPlayerAnim(string animName, bool holds) { Anims.Add(animName); AnimHolds.Add(holds); }
         public void StopPlayerAnim() => Stops++;
         public string CommonByKey(string key) => "T:" + key;
     }
@@ -66,6 +67,7 @@ public class ReactStateTests
         Assert.That(st.Active, Is.True);
         Assert.That(st.CurStateId(1), Is.EqualTo(0x3d));
         Assert.That(host.Anims, Has.Count.EqualTo(1));
+        Assert.That(host.AnimHolds, Is.EqualTo(new[] { true }), "the 0x9f react cast holds its animation until the bar ends (GitHub issue #76)");
         Assert.That(host.Anims[0], Is.AnyOf("R_A", "R_B"));
         Assert.That(st.Anim, Is.EqualTo(host.Anims[0]), "the pick is kept in m_strAnim");
         Assert.That(host.Listener, Is.SameAs(st));
@@ -168,6 +170,7 @@ public class ReactStateTests
         var (st, host, _, r) = Start();
         Assert.That(st.Begin(ReactState.KindCreate, r.Data, "gone"), Is.True);
         Assert.That(host.Anims, Is.EqualTo(new[] { "C_A" }));
+        Assert.That(host.AnimHolds, Is.EqualTo(new[] { false }), "0x9e plays its sequence once");
         Assert.That(host.Listener, Is.Null, "no cast for 0x9e");
         st.Tick(Vector3.Zero, false);
         Assert.That(st.Active, Is.True);

@@ -19,7 +19,7 @@ public interface IReactStateHost
     /// <summary>GetCastingBar(0x4e72)->FUN_1418e1390 (statereact.cpp:203-206).</summary>
     void CancelCasting();
     /// <summary>PCBase::PlayAnimation(name, 1.0f, false, false) (statereact.cpp:334, 352).</summary>
-    void PlayPlayerAnim(string animName);
+    void PlayPlayerAnim(string animName, bool holds);
     /// <summary>The state is left: the played animation no longer holds the body.</summary>
     void StopPlayerAnim();
     /// <summary>GetStringCommonByKey.</summary>
@@ -84,7 +84,7 @@ public sealed class ReactState : ICastingEventListener
             if (list != null && list.Count > 0) pick = list[Rng.Next(list.Count)];
         }
         Anim = pick;
-        if (pick.Length > 0) host.PlayPlayerAnim(pick);
+        if (pick.Length > 0) host.PlayPlayerAnim(pick, stateKind == KindReact);
         if (stateKind != KindReact) return true;
         if (!host.HasPlayer) return true;   // the state stays (statereact.cpp:153-154)
         Held?.SendRequestCube(host.Send);

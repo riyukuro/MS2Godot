@@ -1261,14 +1261,21 @@ public partial class Player : CharacterBody3D
     /// on it (statereact.cpp:263-275).</summary>
     public event System.Action InteractAnimEnded;
 
-    /// <summary>StateInteraction::FUN_1417d25e0 / vfunc_4 0x8b / 0x8c: plays a gather/use motion from the body's sequences.</summary>
+    /// <summary>
+    /// StateInteraction::FUN_1417d25e0 / vfunc_4: plays a gather/use motion from the body's sequences. <paramref name="loop"/>
+    /// false plays it once to its end (0x8b / 0x8c, whose EndOfSequence leaves the state). True is a casting-bar state's
+    /// motion (0x8a, StateInteractionNpc, StateRecall, StateSummon, StateHomeConvenient, StateReact 0x9f): the kf's own cycle,
+    /// and a clamped one holds its last key too, because those states' EndOfSequence does nothing while the bar runs
+    /// (stateinteractdata.cpp:412-426); it holds until <see cref="StopInteractAnim"/> or the move state leaves idle.
+    /// </summary>
     public void StartInteractAnim(string animName, bool loop)
     {
         if (string.IsNullOrEmpty(animName) || Anims == null || Anim == null) return;
-        string key = Anims.Sequence(animName, loop);
+        if (loop) { PlayStateAnimation(animName, holdsAtEnd: true); return; }
+        string key = Anims.SequenceOnce(animName);
         if (key == null) return;
         interactAnim = key;
-        interactLoop = loop;
+        interactLoop = false;
         PlaySequence(key, 1f, restart: true);
     }
 
@@ -1278,13 +1285,13 @@ public partial class Player : CharacterBody3D
     /// its kf's own cycle. A looped one holds until the state plays another (<see cref="StopInteractAnim"/>) or the move state
     /// leaves idle. Null when the body lacks the name.
     /// </summary>
-    public (string Key, bool Holds)? PlayStateAnimation(string name)
+    public (string Key, bool Holds)? PlayStateAnimation(string name, bool holdsAtEnd = false)
     {
         if (Anims == null || Anim == null) return null;
         string seq = Ms2.Ui.SequenceResolve.Resolve(name, WeaponPrefix, n => Anims.Sequence(n, false) != null);
         string key = seq == null ? null : Anims.SequenceOwnCycle(seq);
         if (key == null) return null;
-        bool holds = !Anims.Kf.TryGetValue(key, out var kf) || Ms2.Ui.SequenceResolve.Holds(kf.Cycle);
+        bool holds = holdsAtEnd || !Anims.Kf.TryGetValue(key, out var kf) || Ms2.Ui.SequenceResolve.Holds(kf.Cycle);
         interactAnim = key;
         interactLoop = holds;
         PlaySequence(key, 1f, restart: true);

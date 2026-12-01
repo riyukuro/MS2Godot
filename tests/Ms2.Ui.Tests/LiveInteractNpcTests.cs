@@ -23,6 +23,7 @@ public class LiveInteractNpcTests
         public int PlayerStateId { get => StateFn != null ? StateFn() : state; set => state = value; }
         public readonly List<IOutPacket> Sent = new();
         public readonly List<string> Anims = new();
+        public readonly List<bool> AnimHolds = new();
         public int Casts, Cancels, AnimStops, LastDuration;
         public bool LastShowBar;
         public ICastingEventListener Listener;
@@ -34,7 +35,7 @@ public class LiveInteractNpcTests
         public bool StartCasting(ICastingEventListener listener, int durationMs, bool showBar)
         { Casts++; Listener = listener; LastDuration = durationMs; LastShowBar = showBar; return !NoBar; }
         public void CancelCasting() => Cancels++;
-        public void PlayPlayerAnim(string animName, bool loop) => Anims.Add(animName);
+        public void PlayPlayerAnim(string animName, bool loop) { Anims.Add(animName); AnimHolds.Add(loop); }
         public void StopPlayerInteractAnim() => AnimStops++;
     }
 
@@ -142,6 +143,7 @@ public class LiveInteractNpcTests
         live.Add(7, Row(anim: "Interaction_Hold_A", castMs: 2500, showBar: false), talkable: true, new Vec3(100, 0, 0));
         Assert.That(live.Poll(Origin), Is.True);
         Assert.That(live.Use(), Is.True);
+        Assert.That(host.AnimHolds, Is.EqualTo(new[] { true }), "the anim holds until the bar ends (GitHub issue #76)");
         Assert.That(host.Anims, Is.EqualTo(new[] { "Interaction_Hold_A" }));
         Assert.That(host.LastDuration, Is.EqualTo(2500));
         Assert.That(host.LastShowBar, Is.False);
@@ -185,6 +187,7 @@ public class LiveInteractNpcTests
         live.Poll(Origin);
         live.Use();
         Assert.That(host.Anims, Is.EqualTo(new[] { "Object_React_A" }));
+        Assert.That(host.AnimHolds, Is.EqualTo(new[] { true }));
         Assert.That(host.LastShowBar, Is.True);
     }
 

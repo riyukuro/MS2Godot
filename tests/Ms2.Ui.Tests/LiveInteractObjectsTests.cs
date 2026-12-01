@@ -304,8 +304,8 @@ public class LiveInteractObjectsTests
         Assert.That(live.IsCasting, Is.True);
         Assert.That(host.CastCaption, Is.EqualTo("action:300"));
         Assert.That(host.CastDurationMs, Is.EqualTo(1500));
-        // StateInteraction plays the react animation once (loop false)
-        Assert.That(host.Anims, Is.EqualTo(new[] { ("Object_React_B", false) }));
+        // StateInteraction 0x8a plays the react animation on the KF's own cycle and holds it until the bar ends (GitHub issue #76)
+        Assert.That(host.Anims, Is.EqualTo(new[] { ("Object_React_B", true) }));
         Assert.That(host.Sent.Single(), Is.InstanceOf<InteractObjectStartRequest>());
         Assert.That(((InteractObjectStartRequest)host.Sent[0]).Names, Is.EqualTo(new[] { "lever-1" }));
 

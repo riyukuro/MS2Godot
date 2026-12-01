@@ -255,7 +255,7 @@ public sealed class RecallCast : ICastingEventListener
         target = scrollOrNoScroll;
         active = true;
         finished = false;
-        host.PlayPlayerAnim(Animation, false);
+        host.PlayPlayerAnim(Animation, true);
         endMs = 0;
         if (!host.StartCasting(this, label ?? "", castMs)) endMs = host.NowMs + castMs;
     }

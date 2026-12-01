@@ -1220,7 +1220,7 @@ public sealed class LiveInteractObjects : ICastingEventListener
     {
         CancelCast();
         var row = obj.Row;
-        if (row.ReactAnis.Length > 0) host.PlayPlayerAnim(row.ReactAnis[rng.Next(row.ReactAnis.Length)], loop: false);
+        if (row.ReactAnis.Length > 0) host.PlayPlayerAnim(row.ReactAnis[rng.Next(row.ReactAnis.Length)], loop: true);
         Held?.SendRequestCube(host.Send);     // GetHeldItem, then PC::SendRequestCube (stateinteractdata.cpp:264-265)
 
         var target = FindNearest(playerPos, skipDisabled: true);

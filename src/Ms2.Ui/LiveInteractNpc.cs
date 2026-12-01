@@ -213,7 +213,7 @@ public sealed class LiveInteractNpc : ICastingEventListener
         castingActive = true;
         castingFinished = false;
         string anim = string.IsNullOrEmpty(npc.Row.InteractCastingAnimation) ? DefaultCastingAnimation : npc.Row.InteractCastingAnimation;
-        host.PlayPlayerAnim(anim, false);
+        host.PlayPlayerAnim(anim, true);
         Held?.SendRequestCube(host.Send);     // GetHeldItem, then PC::SendRequestCube (stateinteractdata.cpp:604-605)
         castEndMs = 0;
         if (!host.StartCasting(this, npc.Row.InteractCastingTime, npc.Row.InteractShowCastingBar))

@@ -145,6 +145,7 @@ public class RecallChecksTests
         public readonly List<IOutPacket> Sent = new();
         public readonly List<long> Used = new();
         public string Text, Anim;
+        public bool AnimHolds;
         public int Ms, Cancels;
         public ICastingEventListener Listener;
         public bool HasPlayer => Has;
@@ -156,7 +157,7 @@ public class RecallChecksTests
         }
         public void CancelCasting() => Cancels++;
         public long NowMs => Now;
-        public void PlayPlayerAnim(string animName, bool loop) => Anim = animName;
+        public void PlayPlayerAnim(string animName, bool loop) { Anim = animName; AnimHolds = loop; }
         public void StopPlayerInteractAnim() => Anim = null;
         public bool UseItem(long uid) { Used.Add(uid); return true; }
     }
@@ -167,6 +168,7 @@ public class RecallChecksTests
         var h = new Host();
         var s = new RecallCast(h);
         s.Start(0x77, 5000, "Recalling");
+        Assert.That(h.AnimHolds, Is.True, "the cast anim holds until the bar ends (GitHub issue #76)");
         Assert.That((h.Text, h.Ms, h.Anim, s.IsCasting, s.Target), Is.EqualTo(("Recalling", 5000, "Object_React_A", true, 0x77L)));
         Assert.That(s.Tick(false), Is.False);
         h.Listener.OnCastingFinished();

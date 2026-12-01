@@ -18,6 +18,51 @@ public class InteractObjectsDataTests
     static bool IsInteract(FieldEntity e) =>
         string.Equals(e.ModelName, "MS2InteractObject", StringComparison.OrdinalIgnoreCase) || e.HasMixin("MS2InteractObject");
 
+    /// <summary>GitHub issue #76, the whole list: every interact row's reactAni (the cast animation StateInteraction 0x8a plays
+    /// with the row's reactTime bar) is a sequence both pc bodies have, so the hold has a clip to hold. Its kf cycle (0 loop, 1
+    /// back and forth, 2 clamp) is counted: a clamped clip is the case the old once-only play ended early on; the cast holds
+    /// every cycle until the bar ends or is cancelled.</summary>
+    [Test]
+    [GameData]
+    public void EveryTimedInteractRowsReactAnimationsExistOnBothBodies()
+    {
+        using var packs = Packs();
+        var table = InteractObjectTable.Shared(packs);
+        var nx = CoupleEmotionTableTests.NifXmlPath();
+        var spec = nx == null ? null : new Ms2.Formats.Nif.NifSpec(nx);
+        var cycles = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var missing = new SortedSet<string>(StringComparer.Ordinal);
+        var checkedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int rows = 0, timed = 0, anims = 0;
+        foreach (var row in table.Rows.OrderBy(r => r.Id))
+        {
+            rows++;
+            if (row.ReactTimeMs == 0 && row.ReactAnis.Length == 0) continue;
+            timed++;
+            foreach (var name in row.ReactAnis)
+            {
+                if (string.IsNullOrEmpty(name) || !checkedNames.Add(name)) continue;
+                anims++;
+                foreach (var body in new[] { "male", "female" })
+                {
+                    if (!Ms2.Formats.Model.BodySequences.Exists(packs, body, name)) { missing.Add($"{body}/{name} (row {row.Id})"); continue; }
+                    if (spec == null || body != "male") continue;
+                    var kf = Ms2.Formats.Model.KfAnimation.Load(Ms2.Formats.Nif.NifFile.Load(spec,
+                        packs.Read(Ms2.Formats.Model.BodySequences.Archive, Ms2.Formats.Model.BodySequences.Entry(body, name))));
+                    string key = $"cycle {kf.Cycle}";
+                    Assert.That(kf.Cycle, Is.InRange(0, 2), name);
+                    cycles[key] = cycles.GetValueOrDefault(key) + 1;
+                }
+            }
+        }
+        TestContext.WriteLine($"{rows} interact rows, {timed} with a react time or reactAni, {anims} distinct reactAnis; male kf cycles: "
+            + $"{(spec == null ? "no nif.xml" : string.Join(", ", cycles.Select(x => $"{x.Key}: {x.Value}")))}; "
+            + $"missing on a body: {(missing.Count == 0 ? "none" : string.Join(", ", missing))}");
+        Assert.That(anims, Is.GreaterThan(0));
+        // row 10000159's Axe_Attack_01_A is no body sequence (the client's lookup finds nothing and plays nothing): listed, not failed
+        Assert.That(missing.Where(m => !m.Contains("/Axe_Attack_01_A ")), Is.Empty);
+    }
+
     /// <summary>Every map: each interact entity with a row registers under its lowercase id, with the row's kind; a mesh-kind
     /// object (mesh, gathering, bill board, watch tower) takes its assets by its model (CInteractMeshObject::vfunc_1): an
     /// MS2InteractMesh NifAsset / reactableAssetName, an MS2InteractActor InitialSequence / reactableSequenceName. The other

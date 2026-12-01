@@ -74,6 +74,7 @@ public sealed class InteractObjectTable
     public InteractObjectTable(Dictionary<int, InteractObjectRow> rows) => this.rows = rows;
 
     public int Count => rows.Count;
+    public IEnumerable<InteractObjectRow> Rows => rows.Values;
     public InteractObjectRow Get(int id) => rows.TryGetValue(id, out var r) ? r : null;
 
     /// <summary>Shared table for a PackSet (loaded once from table/interactobject.xml and table/interactobject_mastery.xml).</summary>

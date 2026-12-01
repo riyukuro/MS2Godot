@@ -263,6 +263,15 @@ public sealed class ActionAnims
         return key;
     }
 
+    /// <summary>A sequence played once to its end (no loop), whatever mode an earlier caller left on the body's one clip.
+    /// Null when the body has none.</summary>
+    public string SequenceOnce(string seq)
+    {
+        string key = Sequence(seq, false);
+        if (key != null) lib.GetAnimation(key).LoopMode = Animation.LoopModeEnum.None;
+        return key;
+    }
+
     /// <summary>Time of a text key ("begin", "end", ...) in a sequence, or -1.</summary>
     public float TextKey(string anim, string text)
     {

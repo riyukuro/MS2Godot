@@ -103,6 +103,7 @@ public class RideSummonTests
         public long Now;
         public readonly List<IOutPacket> Sent = new();
         public string Text, Anim;
+        public bool AnimHolds;
         public int Ms, Cancels, PetOn;
         public ICastingEventListener Listener;
         public bool HasPlayer { get; set; } = true;
@@ -114,7 +115,7 @@ public class RideSummonTests
         }
         public void CancelCasting() => Cancels++;
         public long NowMs => Now;
-        public void PlayPlayerAnim(string animName, bool loop) => Anim = animName;
+        public void PlayPlayerAnim(string animName, bool loop) { Anim = animName; AnimHolds = loop; }
         public void StopPlayerInteractAnim() => Anim = null;
         public SummonItemKind SummonItem(long itemUid, out bool rowFound, out int rideeId)
         {
@@ -136,6 +137,7 @@ public class RideSummonTests
         var h = new Host();
         var s = new SummonCast(h);
         s.Start(0x1234, false, null);
+        Assert.That(h.AnimHolds, Is.True, "the cast anim holds until the bar ends (GitHub issue #76)");
         Assert.That((h.Text, h.Ms, h.Anim), Is.EqualTo(("s650", 1500, "Object_React_A")));
         Assert.That((s.Kind, h.PetOn), Is.EqualTo((0x82, 0)));
         Assert.That(s.ItemUid, Is.EqualTo(0x1234));

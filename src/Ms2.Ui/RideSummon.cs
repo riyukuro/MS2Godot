@@ -205,8 +205,8 @@ public sealed class SummonCast : ICastingEventListener
         held?.SendRequestCube(host.Send);
         endMs = 0;
         if (!host.StartCasting(this, host.CommonString(label) ?? "", duration)) endMs = host.NowMs + duration;
-        if (kind == RideKind) host.PlayPlayerAnim(RideAnimation, false);
-        else if (kind == PetKind) host.PlayPlayerAnim(PetAnimation, false);
+        if (kind == RideKind) host.PlayPlayerAnim(RideAnimation, true);
+        else if (kind == PetKind) host.PlayPlayerAnim(PetAnimation, true);
     }
 
     /// <summary>OnCastingFinished (@0x1417f81e0): m_n48 = 1.</summary>
