@@ -5,9 +5,9 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>
 /// G13 — job learn level (D8): GMS2 table/job.xml job code 001 has &lt;learn level="2"&gt; 10000001/10000011/10000041 and
-/// &lt;learn level="1"&gt; 20000001/20000011; JobTable sets LearnLevel but IsLearn only for level 1 and leaves JobLevel at the
-/// sub-job inference. The proven mapping is JobLevel = level - 1, IsLearn = level &lt;= 2. KMS job 1 keeps jobLevel=1,
-/// isLearn=1 for 10000001.
+/// &lt;learn level="1"&gt; 20000001/20000011; JobTable sets LearnLevel and IsLearn for every learn row (every KMS isLearn=1 skill
+/// is a GMS2 learn row, job 1's level 2 block included) but leaves JobLevel at the sub-job inference. The proven mapping is
+/// JobLevel = level - 1. KMS job 1 keeps jobLevel=1, isLearn=1 for 10000001.
 /// </summary>
 [DataFixture]
 public class RcG13JobLearnLevelTests
@@ -25,7 +25,7 @@ public class RcG13JobLearnLevelTests
     }
 
     [Test]
-    [Ignore("G13: JobTable.LoadGms2 does not map learn level to JobLevel/IsLearn yet")]
+    [Ignore("G13: JobTable.LoadGms2 does not map learn level to JobLevel yet")]
     [GameData("gms2")]
     public void TheGms2JobMapsItsLearnLevels()
     {
