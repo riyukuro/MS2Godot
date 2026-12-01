@@ -22,6 +22,7 @@ public class WeaponCubeSweepTests
         var packs = new PackSet(DataSets.Dir());
         var flats = new FlatLibrary(packs);
         int maps = 0, unreadable = 0, mapsWith = 0, weapons = 0, shadowed = 0, grouped = 0, hidden = 0, ranged = 0, picked = 0, outOfReach = 0;
+        int offGrid = 0, refusedByRange = 0, noItemCode = 0;
         float minRange = float.MaxValue, maxRange = 0;
         foreach (var entry in packs.List(XBlock.Archive).Where(n => n.StartsWith("xblock/") && n.EndsWith(".xblock")).OrderBy(n => n, StringComparer.Ordinal))
         {
@@ -52,6 +53,11 @@ public class WeaponCubeSweepTests
             foreach (var (key, at, t) in cubes)
             {
                 weapons++;
+                // Cube::GetWorldPosition (ugcmapoptions.cpp:530-534): the cell times 150, what the key's range and the mouse's
+                // sphere use (actionkeyobject.cpp:1876, mouseinteract.cpp:690)
+                var corner = CubeCell.Position(at);
+                if (at != corner) offGrid++;
+                if (!cells.PullSends(key)) noItemCode++;
                 if (t.Group != 0) grouped++;
                 if (!t.Pullable) hidden++;
                 if (t.ActiveDistance != CubeCell.WeaponDefaultDistance) ranged++;
@@ -60,43 +66,68 @@ public class WeaponCubeSweepTests
                 Assert.That(t.ActiveDistance, Is.GreaterThan(0f), $"{name} cube {key:x}: an active distance");
                 bool pullable = t.Pullable && t.Group == 0;
                 Assert.That(cells.TryPullableWeapon(key, out var pos, out var range), Is.EqualTo(pullable), $"{name} cube {key:x}");
+                if (pullable) Assert.That(pos, Is.EqualTo(CubeCell.Position(at)), $"{name} cube {key:x}: the cell's corner");
                 Assert.That(cells.IsWeaponCube(key), Is.True, $"{name} cube {key:x}: a hold answer names it");
 
                 // the mouse picks it by its sphere from outside, whatever the range; a hidden or grouped cube by no ray
-                int hit = MouseInteract.FindWeapon(cells, new Vec3(at.X, at.Y - 5000, at.Z + 75), new Vec3(0, 1, 0), out _);
+                int hit = MouseInteract.FindWeapon(cells, new Vec3(corner.X, corner.Y - 5000, corner.Z + 75), new Vec3(0, 1, 0), out _);
                 if (pullable) Assert.That(hit, Is.Not.EqualTo(-1), $"{name} cube {key:x}: the mouse pick");
                 else Assert.That(hit, Is.Not.EqualTo(key), $"{name} cube {key:x}: refused by the mouse pick");
 
-                // the key from the cell the pc's near cell is (a pc 75 short of the cube in x and y): picked when it is in
-                // range, never when the cube is hidden; a cube at a negative x or y lies in the cell the client's own cell
-                // search (which goes one cell down there) does not name, so only the others are stood at
-                if (at.X < 0 || at.Y < 0) { outOfReach++; continue; }
+                // the key from points whose near cell (GetCellInFrontOfActor with 0, CubeCell.InFrontOf, which goes one cell
+                // down at a negative x or y) is the cube's: from the one nearest the cube's corner it is picked when in range,
+                // never when hidden or while an item is held; from the farthest it is picked only when its range reaches
                 var alone = new CubeCellMap();
                 alone.AddMapCube(CubeCell.Of(at), at, t);
-                var from = new Vector3(at.X - 75f, at.Y - 75f, at.Z);
-                if (from.X < 0 || from.Y < 0) { outOfReach++; continue; }
+                if (!Stands(CubeCell.Of(at), corner, out var from, out var high)) { outOfReach++; continue; }
                 int found = PullObjectWeapon.Find(false, 1, from, 0f, alone);
-                bool inRange = Vector3.Distance(at, from) <= range;
+                bool inRange = Vector3.Distance(corner, from) <= range;
                 if (pullable && inRange) { Assert.That(found, Is.EqualTo(key), $"{name} cube {key:x}: the key picks it"); picked++; }
                 else Assert.That(found, Is.EqualTo(-1), $"{name} cube {key:x}: refused");
                 Assert.That(PullObjectWeapon.Find(true, 1, from, 0f, alone), Is.EqualTo(-1), $"{name} cube {key:x}: refused while an item is held");
                 if (pullable)
                 {
-                    // out of range: the pc a full range and more away along z, the cube's cell still the near one (the cell's
-                    // z is the cube's, so the same pc position shifted up leaves it); no pick
-                    var far = new Vector3(from.X, from.Y, from.Z + range + CubeCell.Size);
-                    Assert.That(PullObjectWeapon.Find(false, 1, far, 0f, alone), Is.EqualTo(-1), $"{name} cube {key:x}: out of range");
+                    bool reach = Vector3.Distance(corner, high) <= range;
+                    if (!reach) refusedByRange++;
+                    Assert.That(PullObjectWeapon.Find(false, 1, high, 0f, alone), Is.EqualTo(reach ? key : -1), $"{name} cube {key:x}: its range from the cell's far point");
                 }
             }
         }
         TestContext.Out.WriteLine($"{DataSets.Name}: {maps} maps ({unreadable} unreadable), {mapsWith} with weapon cubes, {weapons} weapon cubes " +
             $"({hidden} hidden, {grouped} grouped, {ranged} with their own range {minRange}..{maxRange}, {shadowed} lost to an earlier cube of their cell), " +
-            $"{picked} picked by the key, {outOfReach} not stood at");
+            $"{picked} picked by the key, {refusedByRange} refused by their range from the cell's far point, {outOfReach} not stood at, " +
+            $"{offGrid} off their cell's corner, {noItemCode} without ObjectWeaponItemCode");
         Assert.That(weapons, Is.GreaterThan(0), "the data has weapon cubes");
+        // every weapon cube's model carries ObjectWeaponItemCode (flat default "0"), so the client sends the lift for each
+        Assert.That(noItemCode, Is.EqualTo(0), "weapon cubes without ObjectWeaponItemCode");
+        Assert.That(refusedByRange, Is.GreaterThan(0), "the range refuses some cubes from the cell's far point");
+        Assert.That(outOfReach, Is.EqualTo(0), "cubes with no point whose near cell is theirs");
         // the counts the data holds today (a changed number is a data change to look at, not a failure of the pick)
         var (wantMaps, wantCubes) = DataSets.Name == "gms2" ? (282, 8472) : (287, 8507);
         Assert.That((mapsWith, weapons), Is.EqualTo((wantMaps, wantCubes)), "maps with weapon cubes, weapon cubes");
         Assert.That(maxRange, Is.EqualTo(900f), "the largest active distance");
         Assert.That(minRange, Is.EqualTo(75f), "the smallest active distance");
+    }
+
+    static readonly float[] Offsets = { -149f, -75f, -74f, 0f, 74f, 75f, 149f };
+    static readonly float[] Heights = { -149f, -1f, 0f, 1f, 149f };
+
+    /// <summary>Of the points around <paramref name="corner"/> whose near cell (CubeCell.InFrontOf with snap 0) is
+    /// <paramref name="cell"/>, the nearest to the corner and the farthest from it; false when none is.</summary>
+    static bool Stands((int X, int Y, int Z) cell, Vector3 corner, out Vector3 nearest, out Vector3 farthest)
+    {
+        nearest = farthest = default;
+        float best = float.MaxValue, worst = -1f;
+        foreach (var dx in Offsets)
+            foreach (var dy in Offsets)
+                foreach (var dz in Heights)
+                {
+                    var p = corner + new Vector3(dx, dy, dz);
+                    if (CubeCell.Of(CubeCell.InFrontOf(p, 0f, 0f, 0)) != cell) continue;
+                    float d = Vector3.Distance(p, corner);
+                    if (d < best) { best = d; nearest = p; }
+                    if (d > worst) { worst = d; farthest = p; }
+                }
+        return worst >= 0f;
     }
 }

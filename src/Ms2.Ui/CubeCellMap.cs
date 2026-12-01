@@ -123,6 +123,7 @@ public sealed class CubeCellMap : ICubeCells
             Weapon = BoolOf(get("IsObjectWeapon")),
             Pullable = BoolOf(get("IsVisible")),
             ActiveDistance = FloatOf(get("ObjectWeaponActiveDistance"), CubeCell.WeaponDefaultDistance),
+            WeaponItemCode = get("ObjectWeaponItemCode") != null,
         };
         // XmlSplit(typeText, types, ","): each token through atoi
         if (get("InstallStackable") is { } list)
@@ -318,8 +319,9 @@ public sealed class CubeCellMap : ICubeCells
     /// <summary>
     /// The pullable object weapon cube at the key (PullObjectWeaponAction::FUN_140959eb0's per-cube tests, actionkeyobject.cpp
     /// :1850-1872): the map's own cube there (an entity, not placed by a player: field48 0) with IsObjectWeapon and IsVisible, no
-    /// group (field50 0). <paramref name="position"/> is the cube's world position and <paramref name="range"/> its
-    /// ObjectWeaponActiveDistance. field78 and the entity-id owner prop are not modelled (STILL-OPEN).
+    /// group (field50 0). <paramref name="position"/> is Cube::GetWorldPosition (@0x1408b5370, ugcmapoptions.cpp:530-534):
+    /// FUN_1408a15b0 of the cube's cell, each axis the cell times 150, not the entity's own position; <paramref name="range"/>
+    /// is its ObjectWeaponActiveDistance. STILL-OPEN: field78 is not modelled (only the Cube constructor writes it in the source).
     /// </summary>
     public bool TryPullableWeapon(int key, out Vector3 position, out float range)
     {
@@ -327,10 +329,15 @@ public sealed class CubeCellMap : ICubeCells
         range = 0f;
         if (!IsMapCubeAt(key) || !mapTraits.TryGetValue(key, out var t) || t.Placed || t.Group != 0) return false;
         if (!t.Weapon || !t.Pullable || !mapCells.TryGetValue(key, out var c)) return false;
-        position = c.Position;
+        position = new Vector3(c.Cell.X * CubeCell.Size, c.Cell.Y * CubeCell.Size, c.Cell.Z * CubeCell.Size);
         range = t.ActiveDistance;
         return true;
     }
+
+    /// <summary>PullObjectWeaponAction::vfunc_2's send gate (@0x14095a730, actionkeyobject.cpp:1936-1949): the cube's
+    /// ObjectWeaponItemCode (0xe52a2848) is found (PropertyResult_OK) or not empty, which with the flat default means the
+    /// entity's model has the property at all.</summary>
+    public bool PullSends(int key) => mapTraits.TryGetValue(key, out var t) && t.WeaponItemCode;
 
     /// <summary>GetCubeByKey's cube has a weapon (OnResponseCube 0x11, scenestategame.cpp:10149-10165): the map's own cube at the
     /// key is an object weapon, visible or not.</summary>
@@ -687,4 +694,7 @@ public struct CubeTraits
     /// (0x2f9d016f, 150 when unset): what PullObjectWeaponAction's pick reads (actionkeyobject.cpp:1850-1865).</summary>
     public bool Weapon, Pullable;
     public float ActiveDistance;
+    /// <summary>The entity has ObjectWeaponItemCode (0xe52a2848, a String the cube flats default to "0"): PullObjectWeaponAction
+    /// sends the lift only then (actionkeyobject.cpp:1938-1939).</summary>
+    public bool WeaponItemCode;
 }

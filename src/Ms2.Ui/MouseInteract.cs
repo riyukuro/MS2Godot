@@ -91,7 +91,8 @@ public static class MouseInteract
     /// CMouseInteractWeaponObject::FindTarget (@0x140a7b040, mouseinteract.cpp:674-700): the first of the map's object weapon
     /// cubes (FUN_1410d59c0's list, in the map's order) that is visible (IsVisible), not placed by a player and in no group, whose
     /// <see cref="WeaponPickSize"/> sphere the ray hits. The mouse pick has no range of its own: the action key's current action
-    /// decides (vfunc_3). Returns the cube's cell key and world position, or -1.
+    /// decides (vfunc_3). Returns the cube's cell key and its GetWorldPosition (the cell times 150, the sphere's base and the
+    /// pick point, :641 / :652), or -1.
     /// </summary>
     public static int FindWeapon(CubeCellMap cells, Vec3 origin, Vec3 dir, out Vec3 position)
     {

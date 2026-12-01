@@ -30,7 +30,8 @@ public class PullObjectWeaponTests
     static Vector3 Near(Vector3 from) => CubeCell.Position(CubeCell.InFrontOf(from, 0f, 0f, 0));
     static Vector3 Ahead(Vector3 from) => CubeCell.Position(CubeCell.InFrontOf(from, 0f, 0f, 1));
     static Vector3 Centre(Vector3 cell) => cell + new Vector3(75f, 75f, 0f);
-    /// <summary>An entity position 40 away from the actor (the cube's own position, not its cell's, measures the range).</summary>
+    /// <summary>An entity position 40 away from the actor; the range is measured from the cube's cell (Cube::GetWorldPosition,
+    /// the cell times 150), not from here.</summary>
     static readonly Vector3 Close = Pc + new Vector3(40f, 0f, 0f);
 
     [Test]
@@ -67,18 +68,54 @@ public class PullObjectWeaponTests
     [Test]
     public void ACubeBeyondItsActiveDistanceIsRefusedAndOneWithinItIsAccepted()
     {
+        // the distance runs from the cell's corner (Cube::GetWorldPosition, ugcmapoptions.cpp:530-534; actionkeyobject.cpp:1876)
         var cell = Near(Pc);
-        float away = Vector3.Distance(Close, Pc);
+        float away = Vector3.Distance(cell, Pc);
+        Assert.That(away, Is.Not.EqualTo(Vector3.Distance(Close, Pc)).Within(1f));
         Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, Map(cell, Close, Weapon(away - 1f))), Is.EqualTo(-1));
         Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, Map(cell, Close, Weapon(away + 1f))), Is.EqualTo(CubeCell.Key(cell)));
     }
 
     [Test]
+    public void TheRangeIsMeasuredFromTheCubesCellNotItsEntityPosition()
+    {
+        // the entity stands 400 above its cell's corner (off its cell's grid point); the cell is near the actor, so it is picked
+        var cell = Near(Pc);
+        var high = cell + new Vector3(10f, 10f, 140f);
+        Assert.That(CubeCell.Of(high), Is.EqualTo(CubeCell.Of(cell)));
+        Assert.That(Vector3.Distance(high, Pc), Is.GreaterThan(CubeCell.WeaponDefaultDistance));
+        Assert.That(Vector3.Distance(cell, Pc), Is.LessThan(CubeCell.WeaponDefaultDistance));
+        var m = Map(cell, high, Weapon());
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, m), Is.EqualTo(CubeCell.Key(cell)));
+        Assert.That(m.TryPullableWeapon(CubeCell.Key(cell), out var at, out _), Is.True);
+        Assert.That(at, Is.EqualTo(cell));
+    }
+
+    [Test]
     public void ACubeFarFromTheActorIsRefusedByTheDefaultRange()
     {
+        // the actor 149 up in its cell: the near cell's corner is 40, 40, -149 away (159 > 150)
+        var from = new Vector3(1010f, 1010f, 149f);
+        var cell = Near(from);
+        Assert.That(Vector3.Distance(cell, from), Is.GreaterThan(CubeCell.WeaponDefaultDistance));
+        Assert.That(PullObjectWeapon.Find(false, 1, from, 0f, Map(cell, Centre(cell), Weapon())), Is.EqualTo(-1));
+        Assert.That(PullObjectWeapon.Find(false, 1, from, 0f, Map(cell, Centre(cell), Weapon(160f))), Is.EqualTo(CubeCell.Key(cell)));
+    }
+
+    [Test]
+    public void ThePullIsSentOnlyForACubeWithTheItemCodeProperty()
+    {
+        // vfunc_2 (actionkeyobject.cpp:1936-1949): ObjectWeaponItemCode (0xe52a2848) found, whatever its value
+        string Get(Dictionary<string, string> d, string k) => d.TryGetValue(k, out var v) ? v : null;
+        var with = new Dictionary<string, string> { ["IsObjectWeapon"] = "True", ["IsVisible"] = "True", ["ObjectWeaponItemCode"] = "0" };
+        var without = new Dictionary<string, string> { ["IsObjectWeapon"] = "True", ["IsVisible"] = "True" };
+        var empty = new Dictionary<string, string>(with) { ["ObjectWeaponItemCode"] = "" };
         var cell = Near(Pc);
-        var far = Close + new Vector3(0f, 0f, 400f);
-        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, Map(cell, far, Weapon())), Is.EqualTo(-1));
+        int key = CubeCell.Key(cell);
+        Assert.That(Map(cell, cell, CubeCellMap.MapTraits(k => Get(with, k))).PullSends(key), Is.True);
+        Assert.That(Map(cell, cell, CubeCellMap.MapTraits(k => Get(empty, k))).PullSends(key), Is.True);
+        Assert.That(Map(cell, cell, CubeCellMap.MapTraits(k => Get(without, k))).PullSends(key), Is.False);
+        Assert.That(new CubeCellMap().PullSends(key), Is.False);
     }
 
     [Test]
@@ -201,10 +238,13 @@ public class PullObjectWeaponTests
     {
         var m = new CubeCellMap();
         m.AddMapCube((6, 6, 0), new Vector3(975f, 975f, 0f), Weapon());
-        // a ray along +y through the sphere centre (z + 75) from far away: no range test
-        int key = MouseInteract.FindWeapon(m, new Vec3(975, -5000, 75), new Vec3(0, 1, 0), out var at);
+        // a ray along +y through the sphere centre (the cell's corner 900, 900, 0 plus 75 up, mouseinteract.cpp:690-694) from far
+        // away: no range test; the pick point is the cell's corner (GetWorldPosition), not the entity's position
+        int key = MouseInteract.FindWeapon(m, new Vec3(900, -5000, 75), new Vec3(0, 1, 0), out var at);
         Assert.That(key, Is.EqualTo(CubeCell.Key(6, 6, 0)));
-        Assert.That(at, Is.EqualTo(new Vec3(975, 975, 0)));
+        Assert.That(at, Is.EqualTo(new Vec3(900, 900, 0)));
+        // through the entity's position but 74 above the sphere's top: the sphere is the cell's, so it misses
+        Assert.That(MouseInteract.FindWeapon(m, new Vec3(975, -5000, 224), new Vec3(0, 1, 0), out _), Is.EqualTo(-1));
         // beside the sphere: misses
         Assert.That(MouseInteract.FindWeapon(m, new Vec3(1500, -5000, 75), new Vec3(0, 1, 0), out _), Is.EqualTo(-1));
     }
@@ -215,8 +255,8 @@ public class PullObjectWeaponTests
         var m = new CubeCellMap();
         m.AddMapCube((6, 6, 0), new Vector3(975f, 975f, 0f), Weapon(pullable: false));
         m.AddMapCube((6, 7, 0), new Vector3(975f, 1125f, 0f), Weapon(group: 2));
-        Assert.That(MouseInteract.FindWeapon(m, new Vec3(975, -5000, 75), new Vec3(0, 1, 0), out _), Is.EqualTo(-1));
-        Assert.That(MouseInteract.FindWeapon(null, new Vec3(975, -5000, 75), new Vec3(0, 1, 0), out _), Is.EqualTo(-1));
+        Assert.That(MouseInteract.FindWeapon(m, new Vec3(900, -5000, 75), new Vec3(0, 1, 0), out _), Is.EqualTo(-1));
+        Assert.That(MouseInteract.FindWeapon(null, new Vec3(900, -5000, 75), new Vec3(0, 1, 0), out _), Is.EqualTo(-1));
     }
 
     [Test, GameData]

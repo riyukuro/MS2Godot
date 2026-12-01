@@ -69,6 +69,9 @@ public interface ICubeCells
         return false;
     }
 
+    /// <summary>The pull's send gate on the cube at the key (<see cref="CubeCellMap.PullSends"/>); false for any other.</summary>
+    bool PullSends(int key) => false;
+
     /// <summary>GetCubeByKey (@0x1410b8b00, cubemapinformationservice_3.cpp:617-624)->item: the item of the cube at the key.
     /// False when the map does not know it (the caller's branch on it stays STILL-OPEN).</summary>
     bool TryCubeItemAtKey(int key, out Ms2.Net.Packets.CubeItemInfo item)
@@ -89,7 +92,7 @@ public static class PullObjectWeapon
     /// 0x10, 0x1d, 0x1e, 0x20 or 0x2f; the cells are the two ahead (GetCellInFrontOfActor with 1, then 0) and the one below the
     /// nearer (z - 150), the first whose cube is a pullable weapon (CubeCellMap.TryPullableWeapon) within its range of
     /// <paramref name="from"/> (the ridee's when riding, PCBase::FUN_1416767d0) is the pick. <paramref name="rotZDegrees"/> is the
-    /// ridee's when riding. The pc's own position, not the cell's, measures the distance.
+    /// ridee's when riding. The distance runs from the cube's GetWorldPosition (its cell times 150) to <paramref name="from"/>.
     /// </summary>
     public static int Find(bool holdsItem, int stateId, Vector3 from, float rotZDegrees, ICubeCells cubes)
     {

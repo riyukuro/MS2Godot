@@ -58,6 +58,9 @@ public sealed class CubeGrid : global::Ms2.Ui.ICubeCells
     public bool TryPullableWeapon(int key, out System.Numerics.Vector3 position, out float range) =>
         Cells.TryPullableWeapon(key, out position, out range);
 
+    /// <summary>The pull's send gate (<see cref="global::Ms2.Ui.CubeCellMap.PullSends"/>) on <see cref="Cells"/>.</summary>
+    public bool PullSends(int key) => Cells.PullSends(key);
+
     /// <summary>The cube's entity position (MS2 axes).</summary>
     public Vector3 Position((int X, int Y, int Z) key)
     {

@@ -284,7 +284,9 @@ public partial class LiveSession
     /// The home info mode 0x14 fills <see cref="Home"/>; the row modes 0x2a / 0x2b fill <see cref="HomeRows"/>.
     /// The home info dialog's modes 0x15 / 0x1d / 0x19 / 0x1c / 0x38 / 0x39 / 0x3a / 0x3b fill the cube map service and raise
     /// <see cref="HomeInfoRefreshed"/>.
-    /// STILL-OPEN: the other modes; the cube map's weapon lookup for mode 0x11, so a 0x11 holds nothing yet.</summary>
+    /// Mode 0x11 looks the answer's cube key up in the field's cube map (IsWeaponCube); 0x11 and 0x12 go to the own or a remote
+    /// pc's held item.
+    /// STILL-OPEN: the other modes.</summary>
     void OnResponseCube(Ms2.Net.Wire.RawPacket p)
     {
         var r = p.Reader();
@@ -831,12 +833,14 @@ public partial class LiveSession
     /// position when riding, WorldService::FindNearestNpc via worldservice_1.cpp:9679-9682).</summary>
     public bool PollInteract(Vec3 at, Vec3 npcAt) => PollInteract(at, npcAt, 0f, null);
 
-    /// <summary>As the other overload, with PullObjectWeaponAction's (key 0xd) cell search from <paramref name="at"/> and the facing
-    /// <paramref name="rotZDegrees"/> (the ridee's when riding) over <paramref name="cubes"/>; null cubes: no pull.</summary>
+    /// <summary>As the other overload, with PullObjectWeaponAction's (key 0xd) cell search and range from <paramref name="npcAt"/>
+    /// (the ridee's point when riding: FUN_140959eb0 runs GetCellInFrontOfActor on the ridee and measures from
+    /// PCBase::FUN_1416767d0, actionkeyobject.cpp:1834-1838, :1876) and the facing <paramref name="rotZDegrees"/> (the ridee's
+    /// when riding) over <paramref name="cubes"/>; null cubes: no pull.</summary>
     public bool PollInteract(Vec3 at, Vec3 npcAt, float rotZDegrees, ICubeCells cubes)
     {
         taxiAt = at;
-        pullFrom = new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z);
+        pullFrom = new System.Numerics.Vector3((float)npcAt.X, (float)npcAt.Y, (float)npcAt.Z);
         pullRotZ = rotZDegrees;
         pullCubes = cubes;
         taxiPoll ??= PollTaxi;

@@ -56,16 +56,17 @@ public partial class LiveSession
 
     /// <summary>
     /// The action key on the polled pull (PullObjectWeaponAction::vfunc_2 @0x14095a730, :1919-1950): nothing while an item is held
-    /// or in the states the pick refuses; a rider first rides off (SendRequestRideMode1(0): a battle or object mount refuses it,
-    /// and the pull is not sent); then RequestCube 0x11 with the picked cube's cell key. The server answers ResponseCube 0x11 (the
-    /// pc holds the item, <see cref="OnResponseCube"/>) or an error, which the build notice shows.
-    /// STILL-OPEN: the cube's owner property (0xe52a2848) gates the send in the client (sent only when its lookup is 0 or the
-    /// string is not empty); the port has no such property, so the pull is sent for every picked cube.
+    /// or in the states the pick refuses; nothing unless the cube's ObjectWeaponItemCode (0xe52a2848) is found or not empty
+    /// (<see cref="ICubeCells.PullSends"/>; every weapon cube flat carries it); a rider first rides off (SendRequestRideMode1(0):
+    /// a battle or object mount refuses it, and the pull is not sent); then RequestCube 0x11 with the picked cube's cell key. The
+    /// server answers ResponseCube 0x11 (the pc holds the item, <see cref="OnResponseCube"/>) or an error, which the build notice
+    /// shows.
     /// </summary>
     public void UseWeaponPull()
     {
         if (pullKey < 0 || HeldItem.Held) return;
         if (PullObjectWeapon.RefusedState(OwnCurStateIdNow)) return;
+        if (pullCubes == null || !pullCubes.PullSends(pullKey)) return;
         bool riding = player != null && IsInstanceValid(player) && player.Mount != null;
         if (riding && !RideOffForLift()) return;
         GD.Print($"live: RequestCube pull weapon cell 0x{pullKey:x}");
