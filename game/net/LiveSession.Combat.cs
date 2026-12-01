@@ -840,7 +840,7 @@ public partial class LiveSession
             if (step == "quests")      // the quest records not yet rewarded, the talkable npcs and the server npcs of the field
             {
                 foreach (var q in live.Quests.All.Where(q => q.State != 2).OrderBy(q => q.Id))
-                    GD.Print($"live: combat quests: {q.Id} state {q.State} progress [{string.Join(" ", q.Progress ?? System.Array.Empty<long>())}]");
+                    GD.Print($"live: combat quests: {q.Id} state {q.State} tracked {q.Tracked} progress [{string.Join(" ", q.Progress ?? System.Array.Empty<long>())}]");
                 GD.Print($"live: combat quests: field {live.FieldId}, talk npcs {string.Join(" ", live.TalkNpcs.Select(x => x.Row.Id).Distinct().OrderBy(x => x))}, server npcs {string.Join(" ", serverNpcs.Where(Alive).Select(x => x.Row.Id).Distinct().OrderBy(x => x))}, interact objects {string.Join(" ", live.InteractObjects?.All.Select(x => $"{x.RowId}/{x.State}").Distinct() ?? Enumerable.Empty<string>())}");
                 continue;
             }
