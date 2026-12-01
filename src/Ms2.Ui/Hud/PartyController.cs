@@ -279,15 +279,16 @@ public sealed class PartyController : UiController
         return o;
     }
 
-    /// <summary>FillMemberObject's flag 0x100 (:1048): the member's role when the own PC is dead in a split field that checks
-    /// party observe and the member is in the same channel, map and instance; else 0. The role is not fed (0).</summary>
+    /// <summary>FillMemberObject's flag 0x100 (uipartydialog.cpp:1048-1075): the member's role (1 the camera icon, 2 the watched
+    /// member) when the own PC is dead in a split field that checks party observe and the member is in the same channel, map
+    /// and instance; else 0.</summary>
     int ObserveMode(PartyMember m)
     {
         if (Party.Find(SelfCharacterId) is not { } mine || m.CharacterId == SelfCharacterId || !LocalPlayerDead()) return 0;
         if (Field == null || !Field.GlobalSplit || !Field.CheckPartyObserve) return 0;
         var me = mine.User; var u = m.User;
         if (u.Channel != me.Channel || u.MapId != me.MapId || u.MapInstanceId != me.MapInstanceId) return 0;
-        return 0;   // pMember->role: STILL-OPEN, set only by CPartyManager::SetLeaderByName (partymanager.cpp:681, role 1 / 2) from MyPC::StartObserving (mypc.cpp:3698), the observe camera, which is not ported; no party packet carries it
+        return m.ObserveRole;   // pMember->role (:1072)
     }
 
     /// <summary>ASPartyVotePage::OnInit @0x141a73a70 (:310) on m_partyVote: the page hidden, its yes / no buttons' clicks.</summary>

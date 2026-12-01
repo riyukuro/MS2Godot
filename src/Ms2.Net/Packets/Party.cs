@@ -381,6 +381,9 @@ public sealed class PartyMember {
     public bool Leader;         // SetLeader
     public int ReadyState;      // SetReadyState: the ready check's 1 waiting, 2 ready, 3 not ready (0 none)
     public int Index;           // SetIndex
+    /// <summary>role (partymember.cpp:18, default 1; SetRole @0x141637b10): the party window's observe button, 1 the camera icon,
+    /// 2 the member the own camera watches. Set only by <see cref="PartyBook.SetObservedMemberName"/>.</summary>
+    public int ObserveRole = 1;
     /// <summary>counters (CPartyMember, partymember.cpp:81 SetCounters): the member's room id to enter state map, from modes 2, 9 and 0xe.</summary>
     public IReadOnlyDictionary<int, int> Counters = PartyMessage.NoCounters;
     /// <summary>Unk_LockedIntMap::Get (@0x140268570): the value of a key, 0 without it.</summary>
@@ -490,7 +493,27 @@ public sealed partial class PartyBook {
     public BattleRecordManager BattleRecords { get; set; }
 
     /// <summary>ClearParty (:425), with ClearVote; ClearPartyGroups (:430).</summary>
-    void Clear() { members.Clear(); BattleRecords?.ClearPartyGroups(); PartyId = 0; LeaderId = 0; SurvivalSquadRegistered = false; SearchBits = 0; Vote = null; }
+    void Clear() { members.Clear(); BattleRecords?.ClearPartyGroups(); PartyId = 0; ObservedName = ""; LeaderId = 0; SurvivalSquadRegistered = false; SearchBits = 0; Vote = null; }
+
+    /// <summary>leaderName (partymanager.h:131): the name of the member the own camera watches, "" for none. Cleared by
+    /// ClearParty (:432).</summary>
+    public string ObservedName { get; private set; } = "";
+
+    /// <summary>SetLeaderByName @0x14162b560 (partymanager.cpp:681), the observed member's name: nothing when it is the same
+    /// name; else the old name's member goes back to role 1 and the new name's member gets role 2, each with
+    /// UpdateMember(member, 0x100) (gated by the host on the window, as FindPartyDialog(0x4e45) is), then the name is kept.
+    /// Members are found by FindMemberByName (case ignored).</summary>
+    public void SetObservedMemberName(string name)
+    {
+        name ??= "";
+        if (ObservedName == name) return;
+        if (FindByName(ObservedName) is { } old) { old.ObserveRole = 1; MemberUpdated?.Invoke(old, 0x100); }
+        if (FindByName(name) is { } now) { now.ObserveRole = 2; MemberUpdated?.Invoke(now, 0x100); }
+        ObservedName = name;
+    }
+
+    /// <summary>ClearLeaderName @0x14162b740 (:705): SetLeaderByName("").</summary>
+    public void ClearObservedMemberName() => SetObservedMemberName("");
 
     /// <summary>ClearPartyAndRecruitment (@0x14162a480, partymanager.cpp:441): ClearParty, then ClearRecruitmentAndResetSearchUI;
     /// the game UI scene's leave calls it (UISceneGame::vfunc_49, uiscenegame.cpp:212).</summary>

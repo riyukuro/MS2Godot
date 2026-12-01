@@ -1,0 +1,158 @@
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The party window's observe button (UIPartyDialog::FillMemberObject flag 0x100, uipartydialog.cpp:1048-1075) and the
+/// observed member's role (CPartyManager::SetLeaderByName, partymanager.cpp:681-706).
+/// </summary>
+public class PartyObserveTests
+{
+    const long Self = 2;
+
+    static PartyUser User(long id, string name, int map = 2000177, ushort channel = 0, int instance = 7) =>
+        new() { AccountId = id + 100, CharacterId = id, Name = name, Level = 50, Job = 100, Hp = 100, MaxHp = 100, MapId = map, Channel = channel, MapInstanceId = instance };
+
+    static PartyBook Book()
+    {
+        var book = new PartyBook();
+        book.Apply(new PartyInfo(false, 1, Self, new[]
+        {
+            new PartyInfoMember(false, User(Self, "Own")),
+            new PartyInfoMember(false, User(3, "Archer")),
+            new PartyInfoMember(false, User(4, "Priest")),
+            new PartyInfoMember(false, User(5, "Elsewhere", map: 2000001, channel: 1, instance: 0)),
+        }, false, 0), Self, true);
+        return book;
+    }
+
+    static FieldData ObserveField(bool split = true) => new() { GlobalSplit = split, CheckPartyObserve = true };
+
+    [Test]
+    public void AMemberStartsWithTheCameraIconRole()
+    {
+        // CPartyMember::CPartyMember (partymember.cpp:18): role(1)
+        var book = Book();
+        Assert.That(book.Members.Select(m => m.ObserveRole), Is.All.EqualTo(1));
+        Assert.That(book.ObservedName, Is.EqualTo(""));
+    }
+
+    [Test]
+    public void SettingTheObservedNameSwapsTheRolesInTheClientsOrder()
+    {
+        // SetLeaderByName (:681): the same name does nothing; the old member to 1, the new to 2, each UpdateMember(0x100)
+        var book = Book();
+        var seen = new List<(string, int, int)>();
+        book.MemberUpdated += (m, f) => seen.Add((m.User.Name, m.ObserveRole, f));
+        book.SetObservedMemberName("Archer");
+        Assert.That(seen, Is.EqualTo(new[] { ("Archer", 2, 0x100) }));
+        Assert.That(book.ObservedName, Is.EqualTo("Archer"));
+        seen.Clear();
+        book.SetObservedMemberName("Archer");
+        Assert.That(seen, Is.Empty, "the same name");
+        book.SetObservedMemberName("priest");       // FindMemberByName ignores case (CompareNoCase)
+        Assert.That(seen, Is.EqualTo(new[] { ("Archer", 1, 0x100), ("Priest", 2, 0x100) }));
+        seen.Clear();
+        book.ClearObservedMemberName();             // ClearLeaderName (:705): SetLeaderByName("")
+        Assert.That(seen, Is.EqualTo(new[] { ("Priest", 1, 0x100) }));
+        Assert.That(book.ObservedName, Is.EqualTo(""));
+        Assert.That(book.Members.Select(m => m.ObserveRole), Is.All.EqualTo(1));
+    }
+
+    [Test]
+    public void ANameWithNoMemberIsStillKept()
+    {
+        // SetLeaderByName keeps the name whether or not a member has it (:700)
+        var book = Book();
+        book.SetObservedMemberName("Stranger");
+        Assert.That(book.ObservedName, Is.EqualTo("Stranger"));
+        Assert.That(book.Members.Select(m => m.ObserveRole), Is.All.EqualTo(1));
+    }
+
+    [Test]
+    public void ClearingThePartyDropsTheObservedName()
+    {
+        // ClearParty (:432): leaderName = ""
+        var book = Book();
+        book.SetObservedMemberName("Archer");
+        book.Apply(new PartyDisband(), Self, true);
+        Assert.That(book.ObservedName, Is.EqualTo(""));
+    }
+
+    [Test]
+    public void TheObserveButtonShowsTheRoleOnlyWhenTheClientsChecksPass()
+    {
+        // FillMemberObject flag 0x100 (:1050-1073): the own member, alive, no split, no checkPartyObserve, another channel,
+        // map or instance: 0; else the member's role
+        var book = Book();
+        bool dead = true;
+        var c = new PartyController { Party = book, SelfCharacterId = Self, Field = ObserveField(), LocalPlayerDead = () => dead };
+        int Mode(long id) => (int)c.MemberObject(book.Find(id), 0x100)["observeMode"];
+        Assert.That(Mode(3), Is.EqualTo(1), "the camera icon");
+        Assert.That(Mode(Self), Is.EqualTo(0), "the own member");
+        Assert.That(Mode(5), Is.EqualTo(0), "another channel and map");
+        book.SetObservedMemberName("Archer");
+        Assert.That((Mode(3), Mode(4)), Is.EqualTo((2, 1)), "the watched member");
+        dead = false;
+        Assert.That(Mode(3), Is.EqualTo(0), "alive");
+        dead = true;
+        c.Field = ObserveField(split: false);
+        Assert.That(Mode(3), Is.EqualTo(0), "no globalSplit");
+        c.Field = new FieldData { GlobalSplit = true };
+        Assert.That(Mode(3), Is.EqualTo(0), "no checkPartyObserve");
+        c.Field = ObserveField();
+        book.Find(3).User.MapInstanceId = 8;
+        Assert.That(Mode(3), Is.EqualTo(0), "another instance");
+    }
+}
+
+/// <summary>Every dungeon room's play fields that set checkPartyObserve, on each data set: the party window's observe
+/// button over each such field (FillMemberObject flag 0x100, uipartydialog.cpp:1048-1075).</summary>
+[DataFixture]
+public class PartyObserveRoomsDataTests
+{
+    [Test, GameData]
+    public void EveryRoomFieldThatChecksPartyObserveShowsTheCameraIconOnlyWithGlobalSplit()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var rooms = new DungeonRoomTable(packs, new ClientConstants(Array.Empty<KeyValuePair<string, string>>()));
+        var fields = new Dictionary<uint, FieldData>();
+        FieldData Of(uint id) => fields.TryGetValue(id, out var f) ? f : fields[id] = FieldData.FindById(packs, (int)id);
+
+        var book = new PartyBook();
+        book.Apply(new PartyInfo(false, 1, 2, new[]
+        {
+            new PartyInfoMember(false, new PartyUser { CharacterId = 2, Name = "Own", MapId = 1, MapInstanceId = 1 }),
+            new PartyInfoMember(false, new PartyUser { CharacterId = 3, Name = "Other", MapId = 1, MapInstanceId = 1 }),
+        }, false, 0), 2, true);
+        var c = new PartyController { Party = book, SelfCharacterId = 2, LocalPlayerDead = () => true };
+
+        var observeRooms = new List<uint>();
+        var noSplit = new List<string>();
+        var problems = new List<string>();
+        int lobbies = 0;
+        foreach (var room in rooms.RoomList.OrderBy(r => r.Id))
+        {
+            bool any = false;
+            foreach (uint id in room.FieldIds.Distinct())
+            {
+                if (Of(id) is not { CheckPartyObserve: true } f) continue;
+                c.Field = f;
+                int mode = (int)c.MemberObject(book.Find(3), 0x100)["observeMode"];
+                int want = f.GlobalSplit ? 1 : 0;
+                if (mode != want) problems.Add($"room {room.Id} field {id}: observeMode {mode}, want {want}");
+                if (f.GlobalSplit) any = true; else noSplit.Add($"room {room.Id} field {id}");
+            }
+            if (room.LobbyFieldId != 0 && Of(room.LobbyFieldId) is { CheckPartyObserve: true }) lobbies++;
+            if (any) observeRooms.Add(room.Id);
+        }
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {rooms.RoomCount} rooms, {observeRooms.Count} with a checkPartyObserve + globalSplit play field" +
+            $" ({string.Join(" ", observeRooms)}); checkPartyObserve without globalSplit: {(noSplit.Count == 0 ? "none" : string.Join(", ", noSplit))}; lobbies with it: {lobbies}");
+        Assert.That(observeRooms, Is.Not.Empty, "the data has rooms that allow party observe");
+        Assert.That(problems, Is.Empty, string.Join("\n", problems));
+    }
+}
