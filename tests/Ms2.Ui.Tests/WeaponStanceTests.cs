@@ -377,6 +377,8 @@ public class WeaponStanceTests
         Assert.That(WeaponStance.WinPose(null, _ => true), Is.EqualTo("Sword"));
         Assert.That(WeaponStance.WinPose("Bow_", _ => true), Is.EqualTo("Bow_Bow"), "the prefix in front of the name when the sequence exists");
         Assert.That(WeaponStance.WinPose("Bow_", n => n == "Bow"), Is.EqualTo("Bow"), "the plain name when it does not");
+        Assert.That(WeaponStance.WinPose("Bow_", n => n == "Bow_Bow"), Is.Null, "PlayAnimation plays nothing when the plain name has no sequence (animationmanager.cpp:240)");
+        Assert.That(WeaponStance.WinPose("", _ => false), Is.Null, "no Sword sequence: nothing");
     }
 
     /// <summary>Every weaponAction row's prefix names a pose: the name the win pose takes from it is not empty.</summary>
@@ -390,7 +392,7 @@ public class WeaponStanceTests
                 if (actions.FindAction(rh, lh) is { } a && a.Prefix.Length > 0)
                 {
                     rows++;
-                    Assert.That(WeaponStance.WinPose(a.Prefix, _ => false), Is.Not.Empty, $"rh {rh} lh {lh} prefix {a.Prefix}");
+                    Assert.That(WeaponStance.WinPose(a.Prefix, n => n.Length > 0), Is.Not.Null.And.Not.Empty, $"rh {rh} lh {lh} prefix {a.Prefix}");
                 }
         TestContext.WriteLine("weapon actions with a prefix: " + rows);
         Assert.That(rows, Is.GreaterThan(0));

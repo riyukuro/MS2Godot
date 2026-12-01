@@ -89,14 +89,16 @@ public sealed class WeaponStance
 
     /// <summary>
     /// The sequence of the win pose, UIAvatarPC::FUN_1418bca60 state 0xe (@0x1418bca60, uiavatarbase.cpp:1438-1457) with
-    /// CAnimationManager::PlayAnimation (@0x14099e1a0, animationmanager.cpp:248-265): the name is the held weapon prefix without its
+    /// CAnimationManager::PlayAnimation (@0x14099e1a0, animationmanager.cpp:238-265): the name is the held weapon prefix without its
     /// last character ("Sword" when there is no prefix), and the actor's own prefix goes in front of it when that sequence exists.
+    /// PlayAnimation returns first, playing nothing, when the plain name has no sequence (:240-243): null then.
     /// <paramref name="heldPrefix"/> is PC::vfunc_60's answer (the weapon action's prefix while the weapons are held, else "").
     /// </summary>
     public static string WinPose(string heldPrefix, Func<string, bool> hasSequence)
     {
         heldPrefix ??= "";
         string name = heldPrefix.Length == 0 ? WinPoseDefault : heldPrefix.Substring(0, heldPrefix.Length - 1);
+        if (hasSequence != null && !hasSequence(name)) return null;
         if (heldPrefix.Length == 0) return name;
         string candidate = heldPrefix + name;
         return hasSequence == null || hasSequence(candidate) ? candidate : name;

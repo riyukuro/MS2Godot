@@ -280,7 +280,7 @@ public sealed partial class AvatarView : Node
         rig?.SetState(inBattle, true);
         anims ??= Movement.ActionAnims.Body(packs, builder, md, anim, bodyDir);
         string held = rig != null && Ms2.Ui.Items.WeaponStance.HoldsWeapons(inBattle, true, rig.RightHand) ? rig.Prefix : "";
-        PlaySequence(Ms2.Ui.Items.WeaponStance.WinPose(held, n => anims.Sequence(n, false) != null), false);
+        if (Ms2.Ui.Items.WeaponStance.WinPose(held, n => anims.Sequence(n, false) != null) is { } pose) PlaySequence(pose, false);
     }
 
     /// <summary>PCBase::PlayAnimation(name, 1, bForce, false) on the avatar: the kf's own cycle, from its start; without bForce
