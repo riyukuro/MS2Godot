@@ -40,7 +40,8 @@ public sealed class EffectPart
     /// <summary>ignoreOptimize (CEffectParam::m_bIgnoreOptimize): the part is made for an owner the optimizer hides too.</summary>
     public bool IgnoreOptimize;
     /// <summary>effectObjectKfmName (CNifEffectParam::m_strEffectObjectKfm, nifeffectparam.cpp:373): the kfm actor a nif part makes as an
-    /// effect object on the target's actor beside its nif (CNifEffect::vfunc_4, nifeffectparam.cpp:685-691); empty for no object.</summary>
+    /// effect object on the target's actor beside its nif (CNifEffect::vfunc_4, nifeffectparam.cpp:685-691); empty for no object.
+    /// STILL-OPEN: read only; no effect object is made from it yet (one part in both data sets, Vision Torrent's keep).</summary>
     public string EffectObjectKfm = "";
     /// <summary>offSkip (CEffectParam::vfunc_1, effectservice.cpp:649-662, m_bOffSkip +0x31): CreateEffect @0x14119eae0
     /// (effectservice.cpp:318-345), CNifEffect::vfunc_3 (nifeffectparam.cpp:763) and EffectSkipMgr::ShouldSkipByView make no

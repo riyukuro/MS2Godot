@@ -177,4 +177,23 @@ public class BuffAlphaTests
         list.UpdateBody();
         Assert.That(body.Tag, Is.EqualTo(new[] { true, false }));
     }
+
+    [Test]
+    public void TheShadowIsSetOnlyWhenItChangesAndAgainAfterTheOwnerWasDead()
+    {
+        // vfunc_31 each frame in the client (additionalcli_2.cpp:513-516); the port calls the body only on a change, and anew
+        // after the dead frames that skipped it (the death and the revival set the shadow themselves)
+        var (list, body) = List(new Body { IsLocalPlayer = true });
+        for (int i = 0; i < 5; i++) list.UpdateBody();
+        Assert.That(body.Calls, Is.EqualTo(new[] { "shadow True" }), "one call for five frames with nothing changed");
+        list.Apply(Add(1, 3));
+        for (int i = 0; i < 3; i++) list.UpdateBody();
+        Assert.That(body.Calls.Count(c => c == "shadow False"), Is.EqualTo(1));
+        body.IsDead = true;
+        list.UpdateBody();
+        body.IsDead = false;
+        body.Calls.Clear();
+        list.UpdateBody();
+        Assert.That(body.Calls, Is.EqualTo(new[] { "shadow False" }), "given again after the dead frames");
+    }
 }

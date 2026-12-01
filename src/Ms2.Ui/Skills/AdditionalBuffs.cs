@@ -210,8 +210,12 @@ public interface IBuffMotionEffects
     void Stop(int id);
     /// <summary>FUN_141b6efc0 of the owner's entity: the owner has a scene node.</summary>
     bool OwnerShown(int ownerId);
-    /// <summary>The object's GameObject::vfunc_25 (+0x40, set by PC::vfunc_24 from the optimizer and the hide options): true for an
-    /// object the optimizer hides. STILL-OPEN: the port has no source for it, so the default is false for every object.</summary>
+    /// <summary>The object's GameObject::vfunc_25 (m_unk_40): true for a PC the "optimalHide" game option hides. FUN_14125ef90
+    /// (gameoptionstruct.cpp:2360-2380) gives COptimizer the option's flags (1, |2 showParty, |4 showGuild, |8 showCustom; 0 with
+    /// the option off), ApplyFlagsToPlayer (optimizer.cpp:795-836) passes them to every other PC, its ridee, world object and
+    /// fishing guide (never the own PC), and PC::vfunc_24 (pc.cpp:2708-2735) sets 1 unless the flags are 0, the optimizer is on and
+    /// not suppressed, or the PC is a shown party or guild member; every other object keeps 0 (GameObject::vfunc_24 does nothing).
+    /// The port does not apply the option yet, so it is false for every object, as the client is with the option off.</summary>
     bool OptimalHidden(int objectId) => false;
     /// <summary><see cref="Keep(string,int,int)"/> for a target whose m_b31 (the level's IgnoreOptimalHideStartEffect) is
     /// <paramref name="ownerHidden"/> false while the optimizer hides the owner: <paramref name="ownerHidden"/> true means
@@ -230,7 +234,8 @@ public interface IBuffMotionEffects
 /// suspension is ported (m_bSuspended, <see cref="IBuffBody.IsBattleRiding"/>); FUN_14096db40's immediateActiveRequireSkill disable is not; the optimal hide
 /// (<see cref="IBuffMotionEffects.OptimalHidden"/>: PlayStartEffect and PlayInvokeEffect skip a hidden caster, every effect is
 /// refused its parts without ignoreOptimize for a hidden owner unless the level's IgnoreOptimalHideStartEffect is set) is wired
-/// through the service, which has no source for the hidden state yet, so nothing is skipped in the game.
+/// through the service; the hidden state is the "optimalHide" game option's, which the port does not apply yet, so nothing is
+/// skipped in the game (the client's state with the option off).
 /// Kept as the client has them: a keep effect that never spawns (its xml missing, every part refused, the owner not shown) is
 /// tried again each frame, an overlap keep's start row inserted again with each try (AdditionalCli::Update,
 /// additionalcli_1.cpp:269); a keep is not culled by the view (m_b30), so a far owner is not such a case. A Modify of a key not
@@ -589,6 +594,9 @@ public sealed class AdditionalBuffList
     /// <summary>m_fAlpha (FUN_140972770): the alpha last applied to the owner's body, 1 for none.</summary>
     float alpha = 1f;
     bool listHidden;
+    /// <summary>The shadow state last given to <see cref="IBuffBody.SetShadow"/>, null when not known (none given yet, or a dead
+    /// owner's frames skipped it and its death or revival set the shadow itself).</summary>
+    bool? shadowOn;
     /// <summary>GetAlpha @0x140970700.</summary>
     public float Alpha => alpha;
 
@@ -632,7 +640,9 @@ public sealed class AdditionalBuffList
         float a = SumAlphaBlending;
         var body = Body;
         if (!NearlyEqual(a, 1f) && body != null && body.IsPc && !body.IsLocalPlayer && IsHidden && body.HiddenFromLocal) a = 0f;
-        body?.SetShadow(!NearlyEqual(a, 0f));
+        // vfunc_31 each frame in the client; here only on a change of it (a node lookup per owner and frame otherwise)
+        bool shadow = !NearlyEqual(a, 0f);
+        if (body != null && shadowOn != shadow) { shadowOn = shadow; body.SetShadow(shadow); }
         return a;
     }
 
@@ -659,7 +669,7 @@ public sealed class AdditionalBuffList
         body.SetScale(GetScaleMultiplier(), dt);   // PCBase::vfunc_52 (pcbase.cpp:1065): m_fScaleA8 from the list, every frame
         bool hidden = IsHidden;
         if (hidden != listHidden) { listHidden = hidden; body.SetListHidden(hidden); }
-        if (body.IsDead && (OwnerIsMyPc || body.IsPc)) return;
+        if (body.IsDead && (OwnerIsMyPc || body.IsPc)) { shadowOn = null; return; }
         float a = ComputeAlphaBlending();
         if (a == alpha) return;
         alpha = a;
