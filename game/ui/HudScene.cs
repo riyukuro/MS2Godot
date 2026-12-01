@@ -3471,6 +3471,8 @@ public partial class HudScene : Node, IUiStageHost
             EmotionLearned = session == null ? null
                 : (id, level) => session.Emotions.IsLearned(id, (ushort)level, session.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds()),
         };
+        // the PC bang, VIP and wedding requirements (inventory.cpp:1590) read the own player's states (offline: none)
+        if (session != null) itemUse.FeedPlayerStates(() => session.Me.User?.PcBangGrade ?? 0, () => session.Me.PremiumTime, () => session.Wedding.IsInProgress);
         (hudModel.ItemSlotSources ??= new()).UsableState = itemUse.UsableState;
         hudModel.ItemSlotSources.SkillCooldown = BagItemCooldown;
         WatchLivePlayer(hudModel);
