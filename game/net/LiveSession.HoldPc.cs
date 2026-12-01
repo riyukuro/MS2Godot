@@ -30,9 +30,11 @@ public partial class LiveSession : IHoldPcWorld
 
     bool IHoldPcWorld.HoldPcUsable => selfObject > 0 && player != null && IsInstanceValid(player) && !player.DeadFlag && MoveGatePasses();
 
-    /// <summary>GetCurStateId as far as it is known here: StateHold 0x20, riding 0x21, a state the server set, else 1.</summary>
+    /// <summary>GetCurStateId as far as it is known here: StateHold 0x20, StateGrabTarget 0x2b, riding 0x21, a state the
+    /// server set, else 1.</summary>
     int IHoldPcWorld.HoldPcState =>
         player.State == Player.MoveState.Hold ? HoldPcAction.StateHold
+        : player.State == Player.MoveState.Grab ? HoldPcAction.StateRefused
         : player.Mount != null ? 0x21
         : Me.State is not (0 or 1 or 2) ? Me.State : 1;
 
