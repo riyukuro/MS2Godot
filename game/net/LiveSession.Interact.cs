@@ -997,6 +997,14 @@ public partial class LiveSession
 
     Func<bool> rideOffForLift;
 
+    /// <summary>MyPC::vfunc_121's case 2 (mypc.cpp:3402-3412): a ride off answered with a RideOffActionInteract starts the timed
+    /// interact the dismount was for.</summary>
+    void InteractAfterRideOff(RideOffAction action)
+    {
+        if (action is RideOffInteract i && InteractObjects != null && player != null && IsInstanceValid(player))
+            InteractObjects.EnterAfterRideOff(i.Id, i.Name, FieldPortals.ToMs2(player.GlobalPosition));
+    }
+
     /// <summary>SendRequestRideMode1(0) before a lift: true when it was sent or there was nothing to ride off.</summary>
     bool RideOffForLift()
     {
@@ -1189,6 +1197,14 @@ public partial class LiveSession
         public ushort Channel => (ushort)(s.entry?.Enter?.Channel ?? 0);
         public long NowMs => (long)Time.GetTicksMsec();
         public bool PlayerRiding => s.player != null && IsInstanceValid(s.player) && s.player.Mount != null;
+        public bool RideOffForInteract(int rowId, string name)
+        {
+            var ride = s.player?.Mount?.Data;
+            var outcome = RideOff.Request(true, ride != null, ride?.Type ?? 0, ride?.EnableRideOffUI ?? false, 0, false,
+                new RideOffSkillRequest(new RideOffInteract(0, rowId, name)), s.Send);
+            if (outcome == RideOff.Outcome.CantRide) s.SystemNoticeSink?.Invoke(MessageBoxData.Common(RideOff.CantRideNoticeId));
+            return outcome == RideOff.Outcome.Sent;
+        }
         public int LocalObjectId => s.selfObject;
         public bool ItemExists(int itemId) => s.ItemExists?.Invoke(itemId) ?? true;
 

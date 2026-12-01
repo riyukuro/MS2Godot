@@ -540,6 +540,7 @@ public partial class InteractDrawsCheck : Node
         public long NowMs => 0;
         public int PlayerStateId => 1;
         public bool PlayerRiding => false;
+        public bool RideOffForInteract(int rowId, string name) => false;
         public int LocalObjectId => -1;
         public bool ItemExists(int itemId) => true;
         public bool IsInteractObjectShutdown(int fieldId, int rowId) => false;

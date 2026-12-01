@@ -30,6 +30,8 @@ public class LiveInteractObjectsTests
         public int FlushCalls;
         public void FlushPlayerState() => FlushCalls++;
         public bool PlayerRiding { get; set; }
+        public readonly List<(int rowId, string name)> RideOffInteracts = new();
+        public bool RideOffForInteract(int rowId, string name) { RideOffInteracts.Add((rowId, name)); return true; }
         public int LocalObjectId { get; set; } = 1234;
         public readonly HashSet<int> MissingItems = new();
         public bool ItemExists(int itemId) => !MissingItems.Contains(itemId);
@@ -281,6 +283,35 @@ public class LiveInteractObjectsTests
         Assert.That(live.Poll(new Vec3(100, 0, 0)), Is.True);
         Assert.That(live.Use(new Vec3(100, 0, 0)), Is.True);
         Assert.That(((InteractObjectCompleteRequest)host.Sent.Single()).Names, Is.EqualTo(new[] { "EventCreate_1907448" }));
+    }
+
+    [Test]
+    public void MountedTimedInteractRidesOffFirstAndEntersTheCastWhenTheServerAnswers()
+    {
+        // actionkeyobject.cpp:1572-1590 + mypc.cpp:3402-3412: the mounted player gets off, then the ResponseRide starts the interaction
+        var host = new Host { PlayerRiding = true };
+        var tbl = MakeTable(new InteractObjectRow
+        {
+            Id = 300, Type = InteractObjectMessage.KindMesh, InteractionDistance = 200, ReactTimeMs = 1500,
+            ReactAnis = new[] { "Object_React_B" },
+        });
+        var live = new LiveInteractObjects(host, tbl);
+        live.Attach(new[] { XblockEntity("lever-1", 300, new Vec3(0, 0, 0)) });
+        live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeState, Name = "lever-1", State = 1, Kind = 1 });
+        Assert.That(live.Poll(new Vec3(10, 0, 0)), Is.True);
+        Assert.That(live.Use(new Vec3(10, 0, 0)), Is.True);
+        Assert.That(host.RideOffInteracts, Is.EqualTo(new[] { (300, "lever-1") }));
+        Assert.That(live.IsCasting, Is.False, "nothing starts before the ride-off answer");
+        Assert.That(host.Sent, Is.Empty);
+        Assert.That(host.Anims, Is.Empty);
+
+        host.PlayerRiding = false;
+        Assert.That(live.EnterAfterRideOff(300, "lever-1", new Vec3(10, 0, 0)), Is.True);
+        Assert.That(live.IsCasting, Is.True);
+        Assert.That(host.Anims, Is.EqualTo(new[] { ("Object_React_B", true) }));
+        Assert.That(host.Sent.Single(), Is.InstanceOf<InteractObjectStartRequest>());
+        Assert.That(live.EnterAfterRideOff(0, "lever-1", new Vec3(10, 0, 0)), Is.False, "row id 0 starts nothing");
+        Assert.That(live.EnterAfterRideOff(300, "gone", new Vec3(10, 0, 0)), Is.False, "an unknown name starts nothing");
     }
 
     [Test]

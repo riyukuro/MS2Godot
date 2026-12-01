@@ -109,7 +109,7 @@ public partial class LiveSession
             case OwnRide.Step.RideOff when own:
                 // MyPC::vfunc_121: RemoveSkillSet of the ridee's skillSetId (OwnSkillSetOff), PC::vfunc_121, NotifyStatusChanged(0xc, 0),
                 // then the action's switch: Hold 7 boards the nearest mount (HoldAfterRideOff), CoupleEmotion 0x13 asks the couple
-                // emotion (CoupleAfterRideOff). STILL-OPEN: the other cases (UseSkill's cast, Interact's state 0x19, TakeLR's
+                // emotion (CoupleAfterRideOff). STILL-OPEN: the other cases (UseSkill's cast, TakeLR's
                 // chair, Recall ...); a react ride-off reads null (no case 20 in ReadRideOffAction, rideonaction.cpp:159), so
                 // it is a plain ride off.
                 bool wasRiding = player.Mount != null;
@@ -122,6 +122,7 @@ public partial class LiveSession
                 // the vfunc_25 test before the effects.
                 if (wasRiding) { PlayOwnCommonEffect(RideOffEffectKey); PlayOwnEffect(skillEffect); OwnPassengers.Clear(); }   // and ClearPassengers
                 if (r.RideOff?.Type == RideOffHoldRequest.ActionType) HoldAfterRideOff();
+                InteractAfterRideOff(r.RideOff); // case 2 (mypc.cpp:3402-3412)
                 RecallAfterRideOff(r.RideOff);   // case 8 (mypc.cpp:3467-3472)
                 if (r.RideOff != null) TaxiAfterRideOff?.Invoke(r.RideOff);   // case 3 (mypc.cpp:3414-3419)
                 CashCallAfterRideOff(r.RideOff); // case 4 (mypc.cpp:3420-3425)

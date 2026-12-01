@@ -25,6 +25,9 @@ public interface IInteractHost
     int PlayerStateId { get; }
     /// <summary>MyPC::GetRidee() != null (actionkeyobject.cpp:1576).</summary>
     bool PlayerRiding { get; }
+    /// <summary>SendRequestRideMode1(RideOffActionInteract(0) with the object's row id and name) (actionkeyobject.cpp:1577-1581):
+    /// a battle or object mount refuses with the s_action_cant_ride notice. True when the request was sent.</summary>
+    bool RideOffForInteract(int rowId, string name);
     /// <summary>The local pc's object id (the own FieldAddUser object), -1 before it is added.</summary>
     int LocalObjectId { get; }
     /// <summary>CItem::FUN_140523c40(itemId, 1, 0) succeeds: the item id is in the item data (pc.cpp:3439).</summary>
@@ -1199,11 +1202,18 @@ public sealed class LiveInteractObjects : ICastingEventListener
 
         // timed interact (:1574-1590): only from a state StateInteraction can follow
         if (!StateAllowsInteraction(host.PlayerStateId)) return false;
-        if (host.PlayerRiding)
-        {
-            host.StillOpen($"InteractObject '{obj.Name}': RideOffActionInteract dismount-before-interact not ported");
-            return false;
-        }
+        if (host.PlayerRiding) return host.RideOffForInteract(obj.RowId, obj.Name);   // the answer enters the state (EnterAfterRideOff)
+        EnterInteraction(obj, playerPos);
+        return true;
+    }
+
+    /// <summary>MyPC::vfunc_121 case 2 (mypc.cpp:3402-3412): the ride off answered with a RideOffActionInteract that has an object
+    /// row id enters StateInteraction 0x8a with that row id and name. The object may be gone by then: nothing starts.</summary>
+    public bool EnterAfterRideOff(int rowId, string name, Vec3 playerPos)
+    {
+        if (rowId == 0 || !host.HasPlayer) return false;
+        var obj = ByName(name);
+        if (obj == null || obj.Row == null) return false;
         EnterInteraction(obj, playerPos);
         return true;
     }
