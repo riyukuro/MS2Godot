@@ -627,6 +627,8 @@ public partial class HudScene
         var pos = new System.Numerics.Vector3(g.X, -g.Z, g.Y);
         var own = OwnPcRelation(live);
         own.Position = pos; own.Body = SkillHit.PlayerBody(pos, me.FacingRotZ); own.IsOwner = true; own.Hp = 1;
+        // PCBase::FUN_141678710: the ground point under the player, zero with no ground below
+        own.Ground = me.GroundDistance == float.MaxValue ? default : pos - new System.Numerics.Vector3(0, 0, me.GroundDistance);
         own.Hidden = ownBuffs?.IsHidden ?? false;
         own.StateId = live?.OwnCurStateId(OwnSkillStateRuns()) ?? 0; own.Invincible = ownBuffs?.Invincible ?? 0;
         hitObjects.Add(own);

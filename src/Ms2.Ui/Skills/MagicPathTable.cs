@@ -38,6 +38,10 @@ public sealed record MagicPathMove(float DelayTime, float SpawnTime, float LifeT
     /// <summary>"traceTargetDuration" (m_fTraceTargetDuration), seconds: past it (from the state tick, state 2 on) the magic no
     /// longer follows its target entity (CMagic::UpdateTargetPosition, magicdata.cpp:1459); 0 follows it always.</summary>
     public float TraceTargetDuration { get; init; }
+    /// <summary>"traceTargetOffsetPos" (XmlGetBool, m_nTraceTargetOffsetPos, magicdata.cpp:351): on a cube path attack, a
+    /// target without collision parts is followed at its position plus extent instead of its ground point
+    /// (CMagic::UpdateTargetPosition, magicdata.cpp:1468-1478).</summary>
+    public bool TraceTargetOffsetPos { get; init; }
     /// <summary>"piercingAttackInterval" (m_nPiercingAttackInterval, unsigned), milliseconds: how often a piercing arrow
     /// (bounceType 3 and 4) forgets the targets it pierced (CMagic::FUN_141466da0); 0 never.</summary>
     public uint PiercingAttackInterval { get; init; }
@@ -53,8 +57,6 @@ public sealed record MagicPathMove(float DelayTime, float SpawnTime, float LifeT
 /// The magic paths (LoadMagicPath @0x14145c4d0, magicdata.cpp:302): ./data/xml/table/magicPath.xml, each &lt;type id&gt; a list of
 /// its &lt;move&gt; rows; a repeated id replaces the earlier list (SetAt). The default id 0 is then set to one row of zeros, so an
 /// attack without a magicPathID still gets a magic. Read on first use (FUN_14145c300 reloads a dirty cache).
-/// STILL-OPEN: traceTargetOffsetPos is not read: UpdateTargetPosition uses it for a target without collision parts, which the
-/// port's body box stand-in never is (reachable in the client, not here).
 /// </summary>
 public sealed class MagicPathTable
 {
@@ -82,6 +84,7 @@ public sealed class MagicPathTable
                     IgnorePhysxTestInitPosition = Xml.GetBool(m, "ignorePhysxTestInitPosition", false),
                     ExplosionByDestroy = Xml.GetBool(m, "explosionByDestroy", true),
                     TraceTargetDuration = Xml.Float(m, "traceTargetDuration"),
+                    TraceTargetOffsetPos = Xml.GetBool(m, "traceTargetOffsetPos", false),
                     PiercingAttackInterval = Xml.UInt(m, "piercingAttackInterval"),
                     PiercingAttackMaxTargetCount = Xml.Int(m, "piercingAttackMaxTargetCount"),
                     LookAtType = Xml.Int(m, "lookAtType"),

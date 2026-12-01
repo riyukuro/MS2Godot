@@ -473,6 +473,12 @@ public struct HitCandidate
     /// <summary>An npc bound to an owner (CNpc m_nF20, NpcRide mode 1): CNpc::vfunc_51's offset is then the owner's position
     /// minus the npc's, unturned (unit_14108e1e0_npcactorandvibrate.cpp:2217-2222); null when not bound or the owner is not here.</summary>
     public Vector3? BoundOffset;
+    /// <summary>vfunc_27's collision parts are there: an npc with &lt;nodeCollisions&gt; rows (CNpc::BuildCollision's m_arrE68);
+    /// a magic's target point is then its nearest part (CMagic::FUN_141467100), else its position plus extent.</summary>
+    public bool Parts;
+    /// <summary>PCBase::FUN_141678710 (m_pos9ac): the ground point under the object (PCBase::vfunc_93's downward ray), zero
+    /// with no ground or when not known.</summary>
+    public Vector3 Ground;
 }
 
 /// <summary>The area pick of a skill attack and the target records the damage send carries.</summary>

@@ -458,14 +458,12 @@ public sealed class OwnTagMagics
     /// <summary>
     /// CMagic::UpdateTargetPosition (magicdata.cpp:1459) at the start of each flight: the target entity (GetTargetEntity) is the
     /// owner in state 5, else the record's target (m_nCasterId) when not 0; it is followed unless traceTargetDuration is set and
-    /// ran out since the state tick (state 2 on). The followed target's point is the collision part centre nearest the current
-    /// point (FUN_141467100), its z at most the start's z plus the attack range's height and add z (and controlEndOffsetValue's
-    /// z when a control value is set); the remaining time then the current-to-target length over vel. Then
-    /// <see cref="Frame"/>. Returns whether there is a target entity.
-    /// STILL-OPEN: the object's body box centre stands in for its nearest collision part (FUN_141467100), and the row's
-    /// m_n34 branch (traceTargetOffsetPos, PCBase::FUN_141678710) and the position plus extent fallback, both for a target
-    /// without collision parts, are not ported. They are reachable in the client; here every object has a body box centre, so
-    /// neither can run (unreachable because of the stand-in, not shown dead).
+    /// ran out since the state tick (state 2 on). The followed target's point (magicdata.cpp:1468-1486) is the collision part
+    /// centre nearest the current point (<see cref="PartPoint"/>) for a target with parts. Without parts, an attack with a
+    /// cube path (cubeMagicPathID) takes the position plus extent with traceTargetOffsetPos, else the target's ground point
+    /// (PCBase::FUN_141678710), its position when that is zero; any other attack takes the position plus extent
+    /// (<see cref="Extent"/>). The remaining time is then the current-to-target length over vel. Then <see cref="Frame"/>.
+    /// Returns whether there is a target entity.
     /// </summary>
     static bool UpdateTarget(Magic m, int nowMs, ReadOnlySpan<HitCandidate> objects)
     {
@@ -476,12 +474,10 @@ public sealed class OwnTagMagics
             && (uint)(m.StateTick + MagicPathTable.Ms(d.TraceTargetDuration)) < (uint)nowMs);
         if (self >= 0 && track)
         {
-            var p = objects[self].Body.Center;
-            var range = m.Attack.Range;
-            float cap = m.StartPoint.Z + range.Height + range.Add.Z;
-            if (d.Control0 != Vector3.Zero || d.Control1 != Vector3.Zero || d.ControlEnd != Vector3.Zero) cap += d.ControlEnd.Z;
-            if (p.Z > cap) p.Z = cap;
-            m.Target = p;
+            ref readonly var o = ref objects[self];
+            if (o.Parts) m.Target = PartPoint(m, o);
+            else if (m.Attack.CubeMagicPathId == 0 || d.TraceTargetOffsetPos) m.Target = o.Position + Extent(o);
+            else m.Target = o.Ground != Vector3.Zero ? o.Ground : o.Position;
             m.Remain = m.Velocity != 0f ? (m.Target - m.Current).Length() / m.Velocity : 0f;
         }
         Frame(m);
@@ -891,14 +887,28 @@ public sealed class OwnTagMagics
         else rayPoints.Add(m.Target);
     }
 
+    /// <summary>A path segment's point on a target (magicdata.cpp:1270-1273): its nearest collision part
+    /// (<see cref="PartPoint"/>), else its position plus extent (<see cref="Extent"/>).</summary>
+    static Vector3 RayHitPoint(Magic m, in HitCandidate o) => o.Parts ? PartPoint(m, o) : o.Position + Extent(o);
+
+    /// <summary>vfunc_37 (GameObject's zero; PCBase::vfunc_37, pcbase.cpp:958: vfunc_51's offset plus half the body box's
+    /// height): an npc's turned collision offset (<see cref="DamageHitEffects.NpcExtent"/>, at its body box's facing), else
+    /// (0, 0, half the height).</summary>
+    internal static Vector3 Extent(in HitCandidate o)
+    {
+        float half = (o.Body.MaxZ - o.Body.MinZ) * 0.5f;
+        if (o.Kind != HitKind.Npc) return new Vector3(0, 0, half);
+        float rotZ = MathF.Atan2(o.Body.AxisX.Y, o.Body.AxisX.X) * (180f / MathF.PI);
+        return DamageHitEffects.NpcExtent(o.CollisionOffset, rotZ, half, o.BoundOffset);
+    }
+
     /// <summary>
-    /// CMagic::FUN_141467100 @0x141467100 (magicdata.cpp:2420) on a target: its collision part centre nearest the current
-    /// point, its z at most the start's z plus the attack range's height and add z (and controlEndOffsetValue's z with a
-    /// control value set), as <see cref="UpdateTarget"/>'s.
-    /// STILL-OPEN: the object's body box centre stands in for its nearest collision part (as in <see cref="UpdateTarget"/>), so
-    /// the position plus extent fallback (no parts, magicdata.cpp:1273) cannot run.
+    /// CMagic::FUN_141467100 @0x141467100 (magicdata.cpp:2420) on a target with collision parts: its part centre nearest the
+    /// current point, its z at most the start's z plus the attack range's height and add z (and controlEndOffsetValue's z with
+    /// a control value set).
+    /// STILL-OPEN: the object's body box centre stands in for its nearest collision part (the npc's &lt;nodeCollisions&gt; boxes).
     /// </summary>
-    static Vector3 RayHitPoint(Magic m, in HitCandidate o)
+    static Vector3 PartPoint(Magic m, in HitCandidate o)
     {
         var p = o.Body.Center;
         var d = m.Row;

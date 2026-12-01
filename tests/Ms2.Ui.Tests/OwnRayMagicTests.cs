@@ -64,7 +64,8 @@ public class OwnRayMagicTests
         return into;
     }
 
-    static Vector3 HitPoint(in HitCandidate o) => o.Body.Center;
+    // magicdata.cpp:1270-1273: an object without collision parts is hit at its position plus extent
+    static Vector3 HitPoint(in HitCandidate o) => o.Position + OwnTagMagics.Extent(o);
 
     [Test]
     public void TheAttacksThatLayRaySegments()

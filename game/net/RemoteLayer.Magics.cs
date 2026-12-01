@@ -454,7 +454,8 @@ public sealed partial class RemoteLayer
 
     /// <summary>The field's players and npcs and the local player last, in client space; no one is the owner yet. The local
     /// player's party id, guild name and buff list are the range filter's (a party or guild heal of another player's magic; a
-    /// buff filter reads the target's list, basecollision.cpp:327-336).
+    /// buff filter reads the target's list, basecollision.cpp:327-336). The local player's ground point (PCBase::FUN_141678710)
+    /// is its height over the ground below it; the other players' and the npcs' are not known (zero: their position).
     /// STILL-OPEN: the local player's buff state (pvp, hidden, invincible), its hp pair (the range's stat sort) and its state
     /// id are not fed here.</summary>
     void FillMagicObjects()
@@ -464,8 +465,9 @@ public sealed partial class RemoteLayer
         if (UpdateMagicPlayerPos() is not System.Numerics.Vector3 pos) return;
         var live = LiveSession.Instance;
         var own = live?.OwnPvp ?? default;   // PC::vfunc_116 and HasPvPPoint of the own CPvPInfo
+        float above = OwnGroundDistance();
         magicObjects.Add(new HitCandidate { Id = Tracker.SelfObjectId, Position = pos, Body = SkillHit.PlayerBody(pos, magicPlayer.FacingRotZ),
-            Kind = HitKind.Pc, Team = own.PcTeam, PvPPoint = own.HasPoint, Hp = 1, PartyId = live?.Party?.PartyId ?? 0,
+            Ground = above == float.MaxValue ? default : pos - new System.Numerics.Vector3(0, 0, above), Kind = HitKind.Pc, Team = own.PcTeam, PvPPoint = own.HasPoint, Hp = 1, PartyId = live?.Party?.PartyId ?? 0,
             GuildName = live?.Me.GuildName, Buffs = live?.OwnBuffList });
     }
 
