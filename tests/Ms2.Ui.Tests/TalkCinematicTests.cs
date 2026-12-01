@@ -667,6 +667,104 @@ public class TalkCinematicTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    // ---- the remaining page components (uitalkcinematic.cpp:700-722, cinematiccomponent.cpp) ----
+
+    static string ButtonLabel(UiHost h, string slot) => Rt.ToString(h.Get(h.Get(h.Get(Script(h), "m_buttons"), slot), "label"));
+
+    /// <summary>Button set 1 is CEmptyCinematicComponent (:722): every message is swallowed (cinematiccomponent.cpp:1253), so neither the next
+    /// key nor Esc sends anything and the talk stays open; the page has no button.</summary>
+    [Test]
+    [GameData]
+    public void AnEmptyPageSwallowsEveryKey()
+    {
+        var (_, c, _, rt) = Load(new() { Script = "..." }, 1);
+        int sends = 0; bool ended = false;
+        c.SendNext += _ => sends++;
+        c.SendEnd += () => ended = true;
+        Assert.That(c.Talking, Is.True, "set 1 is a component, not the unknown-set end");
+        c.Key(TalkCinematicController.TalkKey.Next);
+        c.Key(TalkCinematicController.TalkKey.End);
+        Assert.That(sends, Is.EqualTo(0));
+        Assert.That(ended, Is.False);
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>Button set 10 is CSelectableBeautyCinematicComponent (:714), which forwards its list and its pick to the distractor class
+    /// (cinematiccomponent.cpp:769-773): the three choices show and the focused one is sent with mode 2.</summary>
+    [Test]
+    [GameData]
+    public void ASelectableBeautyPageListsAndPicksLikeTheDistractorPage()
+    {
+        var (h, c, _, rt) = Load(Choices(), 10);
+        int picked = -1;
+        c.SendNext += i => picked = i;
+        Assert.That(c.Talking, Is.True);
+        Assert.That(Rt.ToString(h.Get(h.FindNamed("distractor2"), "label")), Is.EqualTo("Hey there. I'm new in town."));
+        c.Key(TalkCinematicController.TalkKey.Down);
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(picked, Is.EqualTo(1));
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>Button set 19 is CCustomSelectableDistractorCinematicComponent (:711): the list of the distractor page, but a pick sends
+    /// NpcTalk mode 0xB with the talk npc and the choice (cinematiccomponent.cpp:752-759) and no mode 2.</summary>
+    [Test]
+    [GameData]
+    public void ACustomSelectablePageSendsTheCustomPick()
+    {
+        var (h, c, _, rt) = Load(Choices(), 19);
+        var picks = new List<(int, int)>(); int next = -1;
+        c.SendCustomSelect += (npc, pick) => picks.Add((npc, pick));
+        c.SendNext += i => next = i;
+        Assert.That(Rt.ToString(h.Get(h.FindNamed("distractor1"), "label")), Is.EqualTo("What happened to the empress's celebration?"));
+        c.Key(TalkCinematicController.TalkKey.Down);
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(picks, Is.EqualTo(new[] { (Guard, 1) }));
+        Assert.That(next, Is.EqualTo(-1), "no mode 2");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>Button set 17 is CRouletteSkipCinematicComponent (:721): CClose with the 0x66d button (cinematiccomponent.cpp:1241-1245).</summary>
+    [Test]
+    [GameData]
+    public void ARouletteSkipPageClosesLikeAClosePageWithItsOwnButton()
+    {
+        var (h, c, _, rt) = Load(new() { Script = "Skip the spin?" }, 17);
+        int next = -1;
+        c.SendNext += i => next = i;
+        Assert.That(c.Talking, Is.True);
+        string skip = new GameTables(Packs(), "en").Common("s_roulette_talk_skip");
+        Assert.That(skip, Is.Not.Empty);
+        Assert.That(ButtonLabel(h, "m_next"), Is.EqualTo(skip.Split('|')[0]));
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(next, Is.EqualTo(0), "CClose::vfunc_2: mode 2 with 0");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>Button set 15 is CSellUGCMapCinematicComponent (:719): the 0x66b button; a next with a home toggles the sell dialog, without
+    /// one shows the 0x6bf notice, and mode 2 follows in both cases (cinematiccomponent.cpp:1180-1195).</summary>
+    [Test]
+    [GameData]
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ASellUgcMapPageOpensTheDialogOrNoticesNoHome(bool noHome)
+    {
+        var (h, c, _, rt) = Load(new() { Script = "Selling a map?" }, 15, x => x.HasNoHome = () => noHome);
+        int next = -1, dialogs = 0; var notices = new List<int>();
+        c.SendNext += i => next = i;
+        c.ToggleSellUgcMapDialog += () => dialogs++;
+        c.SystemNotice += notices.Add;
+        Assert.That(c.Talking, Is.True);
+        string accept = new GameTables(Packs(), "en").Common("s_sell_ugc_map_accept");
+        Assert.That(accept, Is.Not.Empty);
+        Assert.That(ButtonLabel(h, "m_next"), Is.EqualTo(accept.Split('|')[0]));
+        c.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That(dialogs, Is.EqualTo(noHome ? 0 : 1));
+        Assert.That(notices, Is.EqualTo(noHome ? new[] { 0x6bf } : System.Array.Empty<int>()));
+        Assert.That(next, Is.EqualTo(0));
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     // ---- the dialog's UI sounds (cinematiccomponent.cpp:45-47, uitalkcinematic.cpp:504) ----
 
     const string NextKey = "cinematic_nextkey", GetItem = "cinematic_getItem";

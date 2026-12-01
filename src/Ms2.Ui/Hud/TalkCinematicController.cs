@@ -220,6 +220,18 @@ public sealed class TalkCinematicController : UiController
     /// the client's own price check; then ResetTalk.
     /// </summary>
     public event Action SendHomeDoctor;
+    /// <summary>
+    /// CCustomSelectableDistractorCinematicComponent::vfunc_1 (cinematiccomponent.cpp:752-759): NpcTalk mode 0xB with the talk npc and the
+    /// choice. Unlike the plain choice list it sends no mode 2 and sets no pending request.
+    /// </summary>
+    public event Action<int, int> SendCustomSelect;
+    /// <summary>
+    /// CSellUGCMapCinematicComponent::vfunc_2 (cinematiccomponent.cpp:1180-1195): a player with no home gets the 0x6bf notice, else the
+    /// sell-ugc-map dialog (0x4e82) toggles; then mode 2. True when the player has no home.
+    /// </summary>
+    public Func<bool> HasNoHome = () => false;
+    /// <summary>The sell-ugc-map dialog (0x4e82) of CSellUGCMapCinematicComponent (:1190); no listener until the dialog is ported.</summary>
+    public event Action ToggleSellUgcMapDialog;
     /// <summary>FUN_141275260(id, 1, 1): the common string <c>id</c> as a system notice (cinematiccomponent.cpp:1080, :1088).</summary>
     public event Action<int> SystemNotice;
     /// <summary>s_nextKey (cinematiccomponent.cpp:45): SkipTalk, CNext and CDistractor play it.</summary>
@@ -534,8 +546,10 @@ public sealed class TalkCinematicController : UiController
 
     /// <summary>
     /// CreateComponent (:700): 6 CQuestAccept, 7 CQuestComplete, 8 CQuestProgress, 4 CNext, 3 CClose, 9
-    /// CSelectableDistractor, 5 CSelectableTalk, 13 CPaneltyResolve (uitalkcinematic.cpp:716), 14 CTakeBoat (:718), 18 CHomeDoctor (:717) here; any other set (job, beauty, ugc sign, roulette ...) is not ported,
-    /// and an unknown one ends the talk (SendNpcTalkMode0).
+    /// CSelectableDistractor, 5 CSelectableTalk, 13 CPaneltyResolve (uitalkcinematic.cpp:716), 14 CTakeBoat (:718), 18 CHomeDoctor (:717),
+    /// 1 CEmpty (:722), 10 CSelectableBeauty (:714, the distractor list), 17 CRouletteSkip (:721, CClose with its own button),
+    /// 19 CCustomSelectableDistractor (:711) and 15 CSellUGCMap (:719) here. Not ported: 11 CChangeJob and 12 CUgcSign (their dialogs and the
+    /// cube service), 16 CRoulette (the roulette dialog) and 2 CStop; those, like an unknown set, end the talk (SendNpcTalkMode0).
     /// </summary>
     Component CreateComponent(int set)
     {
@@ -551,6 +565,11 @@ public sealed class TalkCinematicController : UiController
             case 14: return new Component(this, Component.Kind.TakeBoat);
             case 13: return new Component(this, Component.Kind.ResolvePenalty);
             case 18: return new Component(this, Component.Kind.HomeDoctor);    // uitalkcinematic.cpp:717
+            case 1: return new Component(this, Component.Kind.Empty);           // :722
+            case 10: return new Component(this, Component.Kind.SelectableDistractor);   // :714, CSelectableBeauty forwards all to the distractor (cinematiccomponent.cpp:769-773)
+            case 17: return new Component(this, Component.Kind.RouletteSkip);   // :721
+            case 19: return new Component(this, Component.Kind.CustomSelectable);   // :711
+            case 15: return new Component(this, Component.Kind.SellUgcMap);     // :719
         }
         EndTalk();
         return null;
@@ -783,7 +802,7 @@ public sealed class TalkCinematicController : UiController
 
     sealed class Component
     {
-        public enum Kind { Next, Close, SelectableDistractor, SelectableTalk, QuestAccept, QuestComplete, QuestProgress, TakeBoat, ResolvePenalty, HomeDoctor }
+        public enum Kind { Next, Close, SelectableDistractor, SelectableTalk, QuestAccept, QuestComplete, QuestProgress, TakeBoat, ResolvePenalty, HomeDoctor, Empty, RouletteSkip, CustomSelectable, SellUgcMap }
         readonly TalkCinematicController owner;
         readonly Kind kind;
         bool started;            // m_nStarted
@@ -830,6 +849,15 @@ public sealed class TalkCinematicController : UiController
                 case Kind.HomeDoctor:           // CHomeDoctorCinematicComponent::vfunc_5 (:1137), the same 0x66a
                     h.Set(page, "button", owner.Button("s_resolve_panelty_accept"));
                     break;
+                case Kind.Empty:                // CEmpty::vfunc_5 (:1257) is the base alone: no button
+                    break;
+                case Kind.RouletteSkip:         // :1241, CClose's page with 0x66d s_roulette_talk_skip
+                    reward = owner.FillTalkReward(page);
+                    h.Set(page, "button", owner.Button("s_roulette_talk_skip"));
+                    break;
+                case Kind.SellUgcMap:           // :1199, 0x66b
+                    h.Set(page, "button", owner.Button("s_sell_ugc_map_accept"));
+                    break;
                 case Kind.QuestAccept:          // :557, 0x5d3
                     h.Set(page, "button", owner.Button("s_quest_talk_accept"));
                     break;
@@ -841,6 +869,7 @@ public sealed class TalkCinematicController : UiController
                     h.Set(page, "button", owner.Button("s_quest_talk_progress"));
                     break;
                 case Kind.SelectableDistractor:
+                case Kind.CustomSelectable:     // inherits CSelectableDistractor::vfunc_5 (:725)
                 {
                     var list = new List<object>();
                     bool anyGoto = false;
@@ -863,6 +892,7 @@ public sealed class TalkCinematicController : UiController
         /// </summary>
         public void Message(int msg)
         {
+            if (kind == Kind.Empty) return;     // CEmpty::vfunc_2 (:1253): returns 1 for every message, so not even Esc ends the talk
             if (kind == Kind.QuestProgress)
             {
                 // CQuestProgressCinematicComponent::vfunc_2 (:604) skips the base: nothing once started (it never sets the
@@ -886,11 +916,20 @@ public sealed class TalkCinematicController : UiController
             switch (kind)
             {
                 case Kind.SelectableDistractor:
+                case Kind.CustomSelectable:
                 case Kind.SelectableTalk:
                     owner.PlaySystemSound?.Invoke(NextKeySound);    // CDistractor (:502)
                     owner.Host.Invoke("onSelect");          // CDistractor (:497): SelectOption
                     break;
+                case Kind.SellUgcMap:
+                    // CSellUGCMapCinematicComponent::vfunc_2 (:1180-1195), after the base: no home shows the 0x6bf notice, else the
+                    // dialog 0x4e82 toggles; mode 2 follows either way.
+                    if (owner.HasNoHome()) owner.SystemNotice?.Invoke(0x6bf);
+                    else owner.ToggleSellUgcMapDialog?.Invoke();
+                    owner.RequestNext(0);
+                    break;
                 case Kind.Close:
+                case Kind.RouletteSkip:         // inherits CClose::vfunc_2
                     if (reward) owner.PlaySystemSound?.Invoke(GetItemSound);    // :472
                     // :466: FUN_141b213c0 (the npc preview) is not a plain talk, so mode 2
                     owner.RequestNext(0);
@@ -955,6 +994,7 @@ public sealed class TalkCinematicController : UiController
         public void Select(int index)
         {
             if (kind is Kind.SelectableDistractor or Kind.SelectableTalk) owner.RequestNext(index);   // :722, :781
+            else if (kind == Kind.CustomSelectable) owner.SendCustomSelect?.Invoke(owner.TalkNpcId, index);   // :754-758
         }
     }
 }
