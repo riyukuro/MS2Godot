@@ -144,6 +144,19 @@ public sealed class NpcRow
     public string Name;                      // from string/en/npcname.xml (or kr), null when absent
     public bool HpBar;                           // environment hpBar (NpcDataCli, default false): the npc has a head hp bar
     public int Level = 1;                        // environment level (CNpcData m_nLevel, 1 when absent)
+    /// <summary>The environment's rankIcon (CNpcData m_strRankIcon, npcdata.cpp:1462, a string; empty when absent). No reader of
+    /// m_strRankIcon is in the recovered client source.</summary>
+    public string RankIcon = "";
+    /// <summary>The environment's checkCameraDistance and extraCameraDistance (CNpcData m_fCheckCameraDistance / m_fExtraCameraDistance,
+    /// npcdata.cpp:1468-1469, floats; 0 when absent, the ctor's :652). No reader is in the recovered client source.</summary>
+    public float CheckCameraDistance, ExtraCameraDistance;
+    /// <summary>The environment's bossNotify (CNpcData m_bBossNotify, npcdata.cpp:1491, false when absent): CSceneStateGame::OnWorldShareInfo
+    /// (scenestategame.cpp:9766) drops a special npc's world share info unless it is set. STILL-OPEN: the rest of that handler (the
+    /// world map tile, the option status and UIWorldShareInfoEventDispatcher) is not ported.</summary>
+    public bool BossNotify;
+    /// <summary>The model's offset (CNpcData m_model.m_vOffset, npcdata.cpp:1523, a point; zero when absent): the only reader in the
+    /// recovered source is CubeSpawnObject::vfunc_9 (cubespawnobject.cpp:329), a housing pet's spawn point, which is not ported.</summary>
+    public System.Numerics.Vector3 ModelOffset;
     /// <summary>The environment's emotionID (CNpcData m_nEmotionId, CNpcData::LoadXml npcdata.cpp:1492, XmlGetAttr's int; 0 when
     /// absent, the ctor's :653).</summary>
     public int EmotionId;
@@ -402,6 +415,11 @@ public sealed class NpcTable
         }
         row.TalkAni = EffectDummy.Bool(env, "talkAni", true);
         row.EmotionId = Int(env, "emotionID");
+        row.RankIcon = (string)env.Attribute("rankIcon") ?? "";
+        row.CheckCameraDistance = Flt(env, "checkCameraDistance", 0f);
+        row.ExtraCameraDistance = Flt(env, "extraCameraDistance", 0f);
+        row.BossNotify = EffectDummy.Bool(env, "bossNotify", false);
+        row.ModelOffset = Vec(model, "offset");
         row.NpcAttackGroup = Int(env, "npcAttackGroup");
         row.NpcDefenseGroup = Int(env, "npcDefenseGroup");
         row.HitImmune = Int(env, "hitImmune");
