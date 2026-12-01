@@ -526,6 +526,7 @@ public sealed partial class RemoteLayer : Node3D
             RideNodeOf = RideNodeOf,
             ActorPosOf = ActorPosOf,
             SelfObjectId = () => Tracker.SelfObjectId,
+            CastKeySink = this,
         };
         npcTable = table;
         combat = new CombatLayer(packs, mb, new EffectTable(packs), this);

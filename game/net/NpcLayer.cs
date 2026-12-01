@@ -1968,9 +1968,12 @@ public sealed class NpcLayer
         i.Cast = motion; i.CastUid = castUid; i.CastMotion = motionIndex; i.CastSeq = anim != null ? i.Sequence : -1; i.CastLast = last; i.CastEnded = -1;
         i.State = 0x10;
         // the motion's repeats and the cast sequence's loop keys from where it plays now
+        // and its text keys through TextKeyEvent for the motion's tag, loop and loop keep effects (CastKeySink)
         if (i.CastSeq >= 0 && i.Model.LoopKeys.TryGetValue(i.CastSeq, out var keys))
             i.CastLoop.Begin(motion.LoopCount, chargingSkill, Now, (float)i.Player.CurrentAnimationPosition, (float)i.Player.SpeedScale,
-                keys.Start, keys.End);
+                keys.Start, keys.End, i.Model.Keys.GetValueOrDefault(i.CastSeq),
+                i.Model.Ends.TryGetValue(i.CastSeq, out var seqEnd) ? seqEnd.Duration : double.PositiveInfinity, motion.TagEffects,
+                CastKeySink, id);
         else i.CastLoop.Begin(motion.LoopCount, chargingSkill);
         if (rotZ is float r)
         {
@@ -1998,11 +2001,16 @@ public sealed class NpcLayer
         }
     }
 
+    /// <summary>The effects an npc's cast sequence's text keys start and stop (<see cref="Ms2.Ui.Skills.NpcCastLoop.IKeys"/>),
+    /// handed each cast at its entry (<see cref="BeginCast"/>); null plays none.</summary>
+    public Ms2.Ui.Skills.NpcCastLoop.IKeys CastKeySink { get; init; }
+
     /// <summary>
     /// StateSkill's "loopstart" and "loopend" text keys on the cast sequence (<see cref="Ms2.Ui.Skills.NpcCastLoop"/>): a loopend
     /// with a repeat left takes the sequence back to loopstart plus the charge tick, at the cast's speed, and the times its end
     /// is read from (<see cref="Inst.PlayEnds"/>, <see cref="Inst.SeqEnd"/>) follow. Nothing once the sequence is over or another
-    /// sequence took the body.
+    /// sequence took the body. Every other key the sequence passes goes through the cast's TextKeyEvent too (its effects to
+    /// <see cref="CastKeySink"/>).
     /// </summary>
     void CastLoopStep(Inst i)
     {

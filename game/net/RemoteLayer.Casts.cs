@@ -10,7 +10,7 @@ namespace Ms2Godot.Net;
 
 // The other actors' casts from the field's skill packets, played live: the cast's motion sequence on the body and its motion
 // effect through the CombatLayer (the replay's OnSkillUse, ReplayField.cs).
-public sealed partial class RemoteLayer
+public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
 {
     Ms2.Formats.World.SkillTable skillMotions;
     readonly Dictionary<(byte, string), (Godot.Animation an, string name)> skillAnims = new();
@@ -138,8 +138,8 @@ public sealed partial class RemoteLayer
                 npcMagics.BeginCast(actorId, castUid, motionIndex);
                 if (npcs.BeginCast(actorId, castUid, motionIndex, motionIndex + 1 >= skillMotions.MotionCount(skillId, level), motion, anim, rotZ,
                         skillMotions.ChargingSkill(skillId, level)))
-                    NpcSkillEntered(actorId, n.root, kind, skillMotions.NotKeepEffect(skillId), EffectsOf(motion), anim != null,
-                        motion.AttackPoints, kind != Ms2.Audio.SoundMusicEffectState.CasterBoss && NpcCastSuperArmor(skillId) != 0);
+                    NpcSkillEntered(actorId, n.root, kind, skillMotions.NotKeepEffect(skillId), EffectsOf(motion), motion.TagEffects,
+                        anim != null, motion.AttackPoints, kind != Ms2.Audio.SoundMusicEffectState.CasterBoss && NpcCastSuperArmor(skillId) != 0);
             }
             else if (!string.IsNullOrEmpty(motion.MotionEffect))
                 ReleaseKeptEffect(SpawnKeptEffect(motion.MotionEffect, n.root, kind));   // :1829-1838
@@ -207,6 +207,8 @@ public sealed partial class RemoteLayer
     {
         public readonly SkillTagEffects.Handles Ids = new();
         public SkillTagEffects.MotionEffects Fx;
+        /// <summary>The motion's tag effects (m_mapTagEffects), null for none.</summary>
+        public IReadOnlyDictionary<string, string> Tags;
         public bool NotKeepEffect;
         public Node3D Root;
         public int Kind;
@@ -220,6 +222,7 @@ public sealed partial class RemoteLayer
     readonly Dictionary<int, NpcSkillEffects> npcSkillEffects = new();
     Action<int> stopKept, releaseKept;
     Action<string> insertNpcEffect;
+    Func<string, int> keepNpcEffect;
     Node3D insertNpcRoot;
     int insertNpcKind;
 
@@ -231,19 +234,20 @@ public sealed partial class RemoteLayer
     /// The entry's record is the one its magics join (<see cref="Ms2.Ui.Hud.RemoteTagMagics.SkillEntered"/>), and the played
     /// sequence's text keys at the motion's attack <paramref name="points"/> fire its attacks (<see cref="CastAttackKeys"/>,
     /// FireAttacksAtPoint, <see cref="TickNpcSkillEffects"/>); a sequence the body lacks throws no key, so its attacks wait
-    /// for the state's exit as in the client.
+    /// for the state's exit as in the client. The sequence's keys play the motion's tag effects <paramref name="tags"/> and its
+    /// loop and loop keep effects on the npc as the body throws them (<see cref="Ms2.Ui.Skills.NpcCastLoop.IKeys"/>).
     /// <paramref name="superArmor"/>: the state's entry (vfunc_4, stateskill.cpp:489-490) of a non-boss npc
     /// (CNpcData::IsBoss) whose record has a super armor (CSkillRecord::GetSuperArmor, <see cref="NpcCastSuperArmor"/>)
     /// keeps the common resource's NPC_SuperArmor effect on it (PlaySuperArmorEffect @0x1417f4d20, :1669-1677: kind 0, at the
     /// actor, no sight test) until the state is left (<see cref="EndNpcSkill"/>).
     /// </summary>
-    void NpcSkillEntered(int id, Node3D root, int kind, bool notKeepEffect, SkillTagEffects.MotionEffects fx, bool activated,
-        IReadOnlyList<string> points, bool superArmor = false)
+    void NpcSkillEntered(int id, Node3D root, int kind, bool notKeepEffect, SkillTagEffects.MotionEffects fx,
+        IReadOnlyDictionary<string, string> tags, bool activated, IReadOnlyList<string> points, bool superArmor = false)
     {
         if (npcSkillEffects.TryGetValue(id, out var e)) EndNpcSkill(id, e, 0x10);
         else npcSkillEffects[id] = e = new NpcSkillEffects();
         npcMagics.SkillEntered(id);
-        e.Fx = fx; e.NotKeepEffect = notKeepEffect; e.Root = root; e.Kind = kind;
+        e.Fx = fx; e.Tags = tags; e.NotKeepEffect = notKeepEffect; e.Root = root; e.Kind = kind;
         e.FireNext = 0;
         e.FireFrom = Time.GetTicksMsec();
         if (activated && npcs.CastKeys(id, out var keys, out double duration)) CastAttackKeys.Schedule(keys, points, duration, e.Fire);
@@ -267,16 +271,13 @@ public sealed partial class RemoteLayer
     /// (<see cref="SkillTagEffects.ExitStops"/>), else it is released; then the end effect is inserted on the npc
     /// (<see cref="SkillTagEffects.Handles.End"/>); then StopSuperArmorEffect (@0x1417f4dc0, :566) stops the NPC_SuperArmor
     /// effect at once.
-    /// STILL-OPEN: an npc's sequence keys are not walked here, so its loop and loop keep effects (and the tag effects) are
-    /// not played.
     /// </summary>
     void EndNpcSkill(int id, NpcSkillEffects e, byte next)
     {
         // RemoveCasterModels of the record's cast and the waiting models' ticks (:524-532)
         npcMagics.SkillExited(id, (int)Time.GetTicksMsec());
-        stopKept ??= StopKeptEffect;
+        NpcEffectDelegates();
         releaseKept ??= ReleaseStateEffect;
-        insertNpcEffect ??= fx => ReleaseKeptEffect(SpawnKeptEffect(fx, insertNpcRoot, insertNpcKind));
         bool gone = e.Root == null || !GodotObject.IsInstanceValid(e.Root);
         insertNpcRoot = gone ? null : e.Root; insertNpcKind = e.Kind;
         e.Ids.End(gone || SkillTagEffects.ExitStops(npcs.IsDead(id), npcBuffs.TryGetValue(id, out var l) && l.IsStunned, next,
@@ -284,6 +285,55 @@ public sealed partial class RemoteLayer
             gone ? null : e.Fx.End, insertNpcEffect);
         insertNpcRoot = null;
         if (e.SuperArmor != 0) { StopKeptEffect(e.SuperArmor); e.SuperArmor = 0; }
+    }
+
+    // TextKeyEvent's effects for an npc's cast sequence's keys (NpcLayer's NpcCastLoop walks them): each plays at the npc's
+    // root at its object kind (5, a boss 6) with no sight test (FUN_1417f4bc0 tests object kind 3 only), kept by the
+    // state's record (m_map138, m_n88, the loop keep slot) for the state's exit (EndNpcSkill). A key of an npc whose state
+    // record is gone plays nothing.
+    void Ms2.Ui.Skills.NpcCastLoop.IKeys.TagEffect(int owner, string key)
+    {
+        if (!NpcKeyEffects(owner, out var e) || e.Tags == null || !e.Tags.TryGetValue(key, out var fx)) return;
+        e.Ids.Set(key, SpawnKeptEffect(fx, e.Root, e.Kind));
+        if (FxTrace) GD.Print($"fx: npc {owner} tag {key} {fx} at {Time.GetTicksMsec()}");
+    }
+
+    void Ms2.Ui.Skills.NpcCastLoop.IKeys.LoopEffect(int owner, bool start)
+    {
+        if (!NpcKeyEffects(owner, out var e)) return;
+        BindNpcEffects(e);
+        if (start) e.Ids.LoopStart(e.Fx.Loop, keepNpcEffect, stopKept);   // :846-859
+        else e.Ids.LoopEnd(stopKept);   // :867-873
+        insertNpcRoot = null;
+        if (FxTrace) GD.Print($"fx: npc {owner} loop effect {(start ? "start " + e.Fx.Loop : "end")} at {Time.GetTicksMsec()}");
+    }
+
+    void Ms2.Ui.Skills.NpcCastLoop.IKeys.LoopKeep(int owner, int key)
+    {
+        if (!NpcKeyEffects(owner, out var e)) return;
+        BindNpcEffects(e);
+        if (key == 1) e.Ids.StartLoopKeep(e.Fx.LoopKeep, keepNpcEffect);   // StartLoopEffect
+        else e.Ids.EndLoopKeep(e.Fx.LoopEnd, stopKept, insertNpcEffect);   // StopLoopEffect, PlayLoopEndEffect
+        insertNpcRoot = null;
+        if (FxTrace) GD.Print($"fx: npc {owner} loop keep {(key == 1 ? "start " + e.Fx.LoopKeep : "end " + e.Fx.LoopEnd)} at {Time.GetTicksMsec()}");
+    }
+
+    bool NpcKeyEffects(int owner, out NpcSkillEffects e) =>
+        npcSkillEffects.TryGetValue(owner, out e) && e.Root != null && GodotObject.IsInstanceValid(e.Root);
+
+    // the npc a key's effects play on, with the cached delegates (no allocation per key)
+    void BindNpcEffects(NpcSkillEffects e)
+    {
+        NpcEffectDelegates();
+        insertNpcRoot = e.Root; insertNpcKind = e.Kind;
+    }
+
+    // the npc state's effect delegates, made once: they play on insertNpcRoot at insertNpcKind, set by the caller
+    void NpcEffectDelegates()
+    {
+        stopKept ??= StopKeptEffect;
+        keepNpcEffect ??= fx => SpawnKeptEffect(fx, insertNpcRoot, insertNpcKind);
+        insertNpcEffect ??= fx => ReleaseKeptEffect(SpawnKeptEffect(fx, insertNpcRoot, insertNpcKind));
     }
 
     /// <summary>Each frame: an npc still in its skill state fires the attacks whose keys its sequence passed

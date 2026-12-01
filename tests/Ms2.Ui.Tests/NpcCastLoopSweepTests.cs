@@ -18,7 +18,6 @@ namespace Ms2.Ui.Tests;
 [DataFixture]
 public class NpcCastLoopSweepTests
 {
-    const string Npc = "Resource/Model/Npc";
     const double Dt = 1.0 / 60;
 
     [Test, GameData]
@@ -27,13 +26,7 @@ public class NpcCastLoopSweepTests
         var packs = TestData.Packs(DataSets.Dir());
         var skills = SkillTable.For(packs);
         var npcs = NpcTable.For(packs);
-        var spec = new NifSpec(NifXml());
-        var kfms = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var e in packs.List(Npc))
-            if (e.EndsWith(".kfm", StringComparison.OrdinalIgnoreCase)) kfms.TryAdd(Path.GetFileNameWithoutExtension(e), e);
-        var kfmCache = new Dictionary<string, KfmFile>(StringComparer.OrdinalIgnoreCase);
-        var kfCache = new Dictionary<string, KfAnimation>(StringComparer.Ordinal);
-        var xmlCache = new Dictionary<string, Dictionary<string, List<(double time, string text)>>>(StringComparer.OrdinalIgnoreCase);
+        var bodies = new NpcCastSequences(packs);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         int npcsWithSkills = 0, looping = 0, charging = 0, noBody = 0, noSequence = 0, keyed = 0, noKeys = 0;
         var bad = new List<string>();
@@ -52,29 +45,12 @@ public class NpcCastLoopSweepTests
                         if (!seen.Add($"{row.Kfm}|{m.SequenceName}|{m.LoopCount}|{chargingSkill}|{m.SequenceSpeed}|{m.MoveType}")) continue;
                         looping++;
                         if (chargingSkill) charging++;
-                        if (!kfms.TryGetValue(row.Kfm, out var kfmEntry)) { noBody++; continue; }
-                        if (!kfmCache.TryGetValue(kfmEntry, out var kfm))
-                        {
-                            try { kfm = KfmFile.Load(packs.Read(Npc, kfmEntry)); } catch (InvalidDataException) { kfm = null; }
-                            kfmCache[kfmEntry] = kfm;
-                        }
-                        var seq = kfm?.ByName(m.SequenceName);
-                        string kfEntry = seq == null ? null : $"{kfmEntry[..kfmEntry.LastIndexOf('/')]}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
-                        if (kfEntry == null || !packs.Exists(Npc, kfEntry)) { noSequence++; continue; }
-                        if (!kfCache.TryGetValue(kfEntry, out var kf)) kfCache[kfEntry] = kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(Npc, kfEntry)));
-                        // the kf's keys with the kfm's companion xml's, as the body loads them: most loop keys are in the xml
-                        if (!xmlCache.TryGetValue(kfmEntry, out var xml))
-                        {
-                            string x = KfCompanionKeys.XmlEntry(kfmEntry);
-                            xmlCache[kfmEntry] = xml = packs.Exists(Npc, x) ? KfCompanionKeys.Parse(PackXml.Parse(packs.Read(Npc, x))) : null;
-                        }
-                        var keys = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, xml);
-                        float ls = NpcCastLoop.KeyTime(keys, NpcCastLoop.LoopStartKey), le = NpcCastLoop.KeyTime(keys, NpcCastLoop.LoopEndKey);
+                        var found = bodies.Get(row.Kfm, m.SequenceName, out _, out _, out double endKey, out float ls, out float le);
+                        if (found == NpcCastSequences.Found.NoBody) { noBody++; continue; }
+                        if (found == NpcCastSequences.Found.NoSequence) { noSequence++; continue; }
                         if (ls < 0 || le < 0 || le <= ls) { noKeys++; continue; }
                         keyed++;
                         float speed = AttackSpeedRate.NpcMotion(100, m.SequenceSpeed, m.MoveType);
-                        double endKey = SequenceEndClock.EndKey(keys);
-                        if (endKey < 0 || endKey > kf.Duration + 1e-4) endKey = kf.Duration;
                         int want = m.LoopCount + (chargingSkill ? 0x14 : 0);
                         var (end, rounds) = Run(m.LoopCount, chargingSkill, speed, ls, le, endKey);
                         double wantEnd = (endKey + want * (le - ls)) / speed;
@@ -106,16 +82,5 @@ public class NpcCastLoopSweepTests
             if ((now - seqStart) * speed >= endKey && !loop.HoldsEnd) return (now, rounds);
         }
         return (-1, rounds);
-    }
-
-    /// <summary>MS2_NIFXML, else the tree's external/nifxml.</summary>
-    static string NifXml()
-    {
-        var nx = Environment.GetEnvironmentVariable("MS2_NIFXML");
-        if (string.IsNullOrEmpty(nx))
-            for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
-                if (File.Exists(Path.Combine(d.FullName, "MS2Godot.sln"))) { nx = Path.Combine(d.FullName, "external", "nifxml", "nif.xml"); break; }
-        if (string.IsNullOrEmpty(nx) || !File.Exists(nx)) Assert.Ignore("MS2_NIFXML is not set and external/nifxml is not checked out");
-        return nx;
     }
 }

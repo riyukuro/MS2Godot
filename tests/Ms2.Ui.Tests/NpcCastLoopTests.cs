@@ -118,4 +118,66 @@ public class NpcCastLoopTests
         Assert.That(NpcCastLoop.KeyTime(keys, NpcCastLoop.LoopEndKey), Is.EqualTo(0.6f).Within(1e-6));
         Assert.That(NpcCastLoop.KeyTime(keys, "charging_attack"), Is.EqualTo(-1f));
     }
+
+    /// <summary>The effects a walk hands out, in order ("tag:key", "loop:start", "loop:end", "keep:1", "keep:2").</summary>
+    sealed class Rec : NpcCastLoop.IKeys
+    {
+        public readonly List<string> Got = new();
+        public void TagEffect(int owner, string key) => Got.Add($"{owner} tag:{key}");
+        public void LoopEffect(int owner, bool start) => Got.Add($"{owner} loop:{(start ? "start" : "end")}");
+        public void LoopKeep(int owner, int key) => Got.Add($"{owner} keep:{key}");
+    }
+
+    static readonly List<(double time, string text)> Seq = new()
+    {
+        (0.1, "fx_a"), (0.2, "loopstart"), (0.25, "startLoopKeepEffect"), (0.3, "fx_b"), (0.35, "endLoopKeepEffect"),
+        (0.4, "loopend"), (0.5, "fx_c"), (0.6, "end"),
+    };
+    static readonly Dictionary<string, string> Tags = new(StringComparer.Ordinal) { ["fx_a"] = "a.xml", ["fx_b"] = "b.xml", ["fx_c"] = "c.xml" };
+
+    static List<string> Walk(int loopCount, float position, double duration, float speed = 1f)
+    {
+        var rec = new Rec();
+        var l = new NpcCastLoop();
+        l.Begin(loopCount, false, 0, position, speed, NpcCastLoop.KeyTime(Seq, "loopstart"), NpcCastLoop.KeyTime(Seq, "loopend"),
+            Seq, duration, Tags, rec, 7);
+        Run(l, speed, 0.6f);
+        return rec.Got;
+    }
+
+    [Test] public void TheKeysPlayTheTagLoopAndLoopKeepEffectsInOrder()
+    {
+        Assert.That(Walk(0, 0f, 1.0), Is.EqualTo(new[]
+        {
+            "7 tag:fx_a", "7 loop:start", "7 keep:1", "7 tag:fx_b", "7 keep:2", "7 loop:end", "7 tag:fx_c",
+        }));
+    }
+
+    [Test] public void ANextRoundPlaysOnlyTheLoopsTagEffectsAgain()
+    {
+        // a next round throws the keys from 0 again (inside the loop: a tag key before loopstart plays nothing), and
+        // the loop effect starts again at each loopstart (m_bLoop stays off for an npc that does not charge)
+        var round = new[] { "7 loop:start", "7 keep:1", "7 tag:fx_b", "7 keep:2", "7 loop:end" };
+        var want = new List<string> { "7 tag:fx_a" };
+        for (int r = 0; r < 3; r++) want.AddRange(round);
+        want.Add("7 tag:fx_c");
+        Assert.That(Walk(2, 0f, 1.0), Is.EqualTo(want));
+    }
+
+    [Test] public void TheSpeedDoesNotChangeTheKeys() =>
+        Assert.That(Walk(1, 0f, 1.0, 1.7f), Is.EqualTo(Walk(1, 0f, 1.0, 1f)));
+
+    [Test] public void NoKeyPastTheSequencesDurationPlays() =>
+        Assert.That(Walk(0, 0f, 0.45), Does.Not.Contain("7 tag:fx_c"));
+
+    [Test] public void ASequencePlayedFromLaterPlaysOnlyTheKeysAfterIt() =>
+        Assert.That(Walk(0, 0.32f, 1.0), Is.EqualTo(new[] { "7 keep:2", "7 loop:end", "7 tag:fx_c" }));
+
+    [Test] public void NoSinkOrNoKeysStillLoops()
+    {
+        var l = new NpcCastLoop();
+        l.Begin(1, false, 0, 0f, 1f, 0.2f, 0.4f, Seq, 1.0, Tags, null, 7);
+        var (_, rounds) = Run(l, 1f, 0.6f);
+        Assert.That(rounds, Is.EqualTo(1));
+    }
 }

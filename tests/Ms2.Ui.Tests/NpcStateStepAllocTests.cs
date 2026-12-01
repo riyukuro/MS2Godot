@@ -6,7 +6,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>
 /// The per-frame steps of the npc states NpcLayer runs each frame for every npc in them: the hit timeline (StateHitNPC's
-/// height and end), the spawn and removal fades, the skill state's loop keys and the regen state allocate nothing per frame
+/// height and end), the spawn and removal fades, the skill state's loop keys (and the walk of all its keys) and the regen state allocate nothing per frame
 /// once warmed up.
 /// </summary>
 public class NpcStateStepAllocTests
@@ -14,9 +14,25 @@ public class NpcStateStepAllocTests
     const int Npcs = 100, Frames = 600;
     const double Dt = 1.0 / 60;
 
+    static readonly List<(double time, string text)> Keys = new()
+    {
+        (0.1, "fx_a"), (0.2, "loopstart"), (0.25, "startLoopKeepEffect"), (0.3, "fx_b"), (0.35, "endLoopKeepEffect"),
+        (0.6, "loopend"), (0.7, "fx_c"), (0.8, "end"),
+    };
+    static readonly Dictionary<string, string> Tags = new(StringComparer.Ordinal) { ["fx_a"] = "a.xml", ["fx_b"] = "b.xml", ["fx_c"] = "c.xml" };
+
+    sealed class Counter : NpcCastLoop.IKeys
+    {
+        public int N;
+        public void TagEffect(int owner, string key) => N++;
+        public void LoopEffect(int owner, bool start) => N++;
+        public void LoopKeep(int owner, int key) => N++;
+    }
+
     [Test]
     public void TheNpcStateStepsAllocateNothingPerFrame()
     {
+        var counter = new Counter();
         var hits = new NpcHitState[Npcs];
         var fades = new AlphaFade[Npcs];
         var loops = new NpcCastLoop[Npcs];
@@ -28,7 +44,9 @@ public class NpcStateStepAllocTests
             hits[k].Enter(new NpcHitData(0.1f, 0.5f, 100f, k % 2 == 0), 0f, 0f);
             fades[k] = k % 2 == 0 ? AlphaFade.In(0) : AlphaFade.Out(0);
             loops[k] = new NpcCastLoop();
-            loops[k].Begin(3, false, 0, 0f, 1f, 0.2f, 0.6f);
+            // half with the sequence's keys walked through a sink (the tag, loop and loop keep effects)
+            if (k % 2 == 0) loops[k].Begin(3, false, 0, 0f, 1f, 0.2f, 0.6f);
+            else loops[k].Begin(3, false, 0, 0f, 1f, 0.2f, 0.6f, Keys, 1.0, Tags, counter, k);
             regens[k] = new NpcRegenState();
             regens[k].Enter(1000 + k, true, 0);
         }
@@ -46,10 +64,12 @@ public class NpcStateStepAllocTests
             }
         }
         for (int f = 0; f < 60; f++) Frame(f * Dt);       // warm-up (the JIT's first calls)
+        int keysBefore = counter.N;
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int f = 60; f < 60 + Frames; f++) Frame(f * Dt);
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        TestContext.WriteLine($"npc state steps: {Npcs} npcs x {Frames} frames, {bytes} bytes ({sink})");
+        TestContext.WriteLine($"npc state steps: {Npcs} npcs x {Frames} frames, {bytes} bytes ({sink}, {counter.N} key effects)");
+        Assert.That(counter.N, Is.GreaterThan(keysBefore), "the walked casts played keys in the measured frames");
         Assert.That(bytes, Is.Zero);
     }
 }
