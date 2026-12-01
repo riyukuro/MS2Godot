@@ -76,6 +76,17 @@ public sealed class QuestData
     /// <summary>guide guideType (m_338.m_value, Parse_140217a00 commonenum.cpp:187): 1 level, 2 level_boost, 3
     /// daily_pick_once, 4 daily_pick_repeat, 5 mission_point, 0 none.</summary>
     public int GuideType;
+    /// <summary>
+    /// guide guideGroup (m_338.m_4, FUN_1407524b0 over Parse_140217ad0 commonenum.cpp:199): the daily mission tab a quest of guide
+    /// type 3 / 4 sits in (UIDailyMissionDialog, uidailymissiondialog.cpp:264, :357, :581-673): levelup 0, community 1, special 2,
+    /// specup 3, farmmeso 4, farmingredient 5; 6 when the attribute is absent, empty or any other text (CQuestData::Grade
+    /// constructor, questdata.cpp:1484).
+    /// </summary>
+    public int GuideGroup = 6;
+    /// <summary>guide guideIcon (m_338.m_8, questdata.cpp:1453): the row icon name of the daily mission list (uidailymissiondialog.cpp:483).</summary>
+    public string GuideIcon = "";
+    /// <summary>guide guideMinLevel / guideMaxLevel (m_338.m_levelRange, questdata.cpp:1454-1458; unsigned short, 0 when absent).</summary>
+    public int GuideMinLevel, GuideMaxLevel;
     /// <summary>eventMission event (m_350, Parse_140217bd0): 1 levelup_package, 2 stamp, 3 timerun, 4 gallery.</summary>
     public int EventMission;
     /// <summary>The &lt;require&gt; block (m_require).</summary>
@@ -155,6 +166,11 @@ public sealed class QuestRequire
 public sealed class CompleteReward
 {
     public int Money, Karma, Lu, Exp, GuildFund, GuildExp, GuildCoin, MenteeCoin, UseMainFamePoint, RewardExpExtra;
+    /// <summary>
+    /// missionPoint (m_missionPoint, questdata.cpp:1417): the daily mission points a quest gives, the number on its row tooltip
+    /// (UIDailyMissionDialog, uidailymissiondialog.cpp:231); 0 when absent.
+    /// </summary>
+    public int MissionPoint;
     /// <summary>m_38 / m_40: the global exp and meso rates applied to the quest (FUN_14074ee30), 1 until the server sends them.</summary>
     public float ExpRate = 1, MesoRate = 1;
     /// <summary>relativeExp (m_3c): the exp type (Parse_14021af40), -1 when absent.</summary>
@@ -367,7 +383,14 @@ public sealed partial class QuestTable
         var require = q.Element("require");
         if (require != null) LoadRequire(require, d);
         if (q.Element("progressMap") is { } progressMap) d.Fields = Split((string)progressMap.Attribute("progressMap"));
-        if (q.Element("guide") is { } guide) d.GuideType = ParseGuideType((string)guide.Attribute("guideType"));
+        if (q.Element("guide") is { } guide)
+        {
+            d.GuideType = ParseGuideType((string)guide.Attribute("guideType"));
+            if (guide.Attribute("guideGroup") != null) d.GuideGroup = ParseGuideGroup((string)guide.Attribute("guideGroup"));
+            d.GuideIcon = (string)guide.Attribute("guideIcon") ?? "";
+            QueryUShort(guide, "guideMinLevel", ref d.GuideMinLevel);
+            QueryUShort(guide, "guideMaxLevel", ref d.GuideMaxLevel);
+        }
         if (q.Element("eventMission") is { } eventMission) d.EventMission = ParseEventMission((string)eventMission.Attribute("event"));
         if (q.Element("notify") is { } notify)
         {
@@ -441,6 +464,7 @@ public sealed partial class QuestTable
             QueryInt(reward, "guildExp", ref c.GuildExp);
             QueryInt(reward, "guildCoin", ref c.GuildCoin);
             QueryInt(reward, "menteeCoin", ref c.MenteeCoin);
+            QueryInt(reward, "missionPoint", ref c.MissionPoint);
             QueryInt(reward, "useMainFamePoint", ref c.UseMainFamePoint);
             QueryInt(reward, "rewardExpExtra", ref c.RewardExpExtra);
             if ((string)reward.Attribute("relativeExp") is { } relExp) c.RelativeExp = QuestRewards.ParseExpType(relExp);
@@ -578,6 +602,12 @@ public sealed partial class QuestTable
     static int ParseGuideType(string s) => (s ?? "").ToLowerInvariant() switch
     {
         "level" => 1, "level_boost" => 2, "mission_point" => 5, "daily_pick_once" => 3, "daily_pick_repeat" => 4, _ => 0,
+    };
+
+    /// <summary>Parse_140217ad0 (commonenum.cpp:199), case-insensitive: the daily mission group, 6 for an empty or any other text.</summary>
+    public static int ParseGuideGroup(string s) => (s ?? "").ToLowerInvariant() switch
+    {
+        "levelup" => 0, "community" => 1, "special" => 2, "specup" => 3, "farmmeso" => 4, "farmingredient" => 5, _ => 6,
     };
 
     /// <summary>Parse_140217bd0 (commonenum.cpp): the event mission kind.</summary>
