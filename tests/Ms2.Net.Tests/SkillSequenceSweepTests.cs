@@ -223,6 +223,7 @@ public class SkillSequenceSweepTests
         public float CastKeyTime(string key) => Kf != null ? Key(Kf, key) : -1f;
         public bool LedgeAhead(Vector3 dir, float dist, float height, float up) => false;
         public void StopJump() { }
+        public void ClearHits() { }
         public void StartJump(float height, Vector3 dir, float speed) { }
         public void SetVelocity(Vector3 v) { }
         public void Move(Vector3 move, float dt, bool keepDrift, bool noVelocity, uint exclude) => Position += move;
@@ -249,6 +250,7 @@ public class SkillSequenceSweepTests
         public bool BattleStance => false;
         public bool CarriesGuide2 => false;
         public HoldTarget FindHoldTarget(int id, string node) => default;
+        public HoldTarget FindGrabTarget(int id, string node) => default;
         public bool PlaySequence(string name, float rate) => true;
         /// <summary>RemotePc.SeekCast: the sequence from <paramref name="time"/>; the next frame throws its keys from 0.</summary>
         public void SeekCast(float time)

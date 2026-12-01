@@ -37,9 +37,9 @@ public sealed class SkillDamage {
     // order, the buff (BuffId), three values read as u32 and whether they show; the numbers go on OwnerId's object
     // (vfunc_111 on pOwner with TargetId as its other id)
     public long Value1, Value2, Value3; public bool ShowValues;
-    // mode 7 (FUN_14171e860 @0x14171e860, :7128): the grabbed actor (TargetId) and the PCs to release from it.
-    // STILL-OPEN: the release itself (a PC in state 0x2b whose StateGrabTarget holds TargetId, FUN_141024a30,
-    // statedatagrabtarget.cpp:169, goes to state 1); there is no grab state here, so nothing is done
+    // mode 7 (FUN_14171e860 @0x14171e860, :7128, GrabRelease): the grabber (TargetId) and the PCs to release from it; each
+    // PC in state 0x2b whose StateGrabTarget holds TargetId (FUN_141024a30, statedatagrabtarget.cpp:170) goes to state 1
+    // (RemotePcStates.Release)
     public List<int> Released;
     // mode 8 (FUN_14171e9a0 @0x14171e9a0, :7149): the tag (CastUid), create or destroy, and when created the skill, level,
     // owner and caster. STILL-OPEN: the CMagicModel create by the tag (SkillTargetRecord::Init, start tick by the owner's

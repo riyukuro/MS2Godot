@@ -23,6 +23,10 @@ public interface IRemotePc : ISkillMotionOwner
     int FallTimeMs { get; }
     /// <summary>GameObjectController::StopJump and StartJump(height, direction, speed).</summary>
     void StopJump();
+    /// <summary>GameObjectControllerHitReport::FUN_140cfaf30 (@0x140cfaf30, gameobjectcontrollerhitreport.cpp:88-92: the
+    /// touched entity and the hit flag cleared) then GameObjectController::ClearCollisionFlags (the last move's collision
+    /// flags): until the next move the body touches nothing, so it is not on the ground.</summary>
+    void ClearHits();
     void StartJump(float height, Vector3 dir, float speed);
     /// <summary>GameObjectController::SetKVelocity (units/s).</summary>
     void SetVelocity(Vector3 v);
@@ -88,6 +92,11 @@ public interface IRemotePc : ISkillMotionOwner
     /// <summary>What StateHold reads of the held actor: WorldService::FUN_141bd1200(<paramref name="id"/>) and, on it,
     /// FUN_1416757c0(<paramref name="node"/>) (the node by name in its model).</summary>
     HoldTarget FindHoldTarget(int id, string node);
+    /// <summary>What StateGrabTarget::vfunc_3 (@0x141024680, statedatagrabtarget.cpp:118-144) reads of the grabber:
+    /// WorldService::FUN_141bd1200(<paramref name="id"/>), its IsDead, its buffs' FUN_1409709b0 (m_motion.m_nStun,
+    /// <see cref="HoldTarget.Stunned"/>) and PCBase::FUN_1416758a0(<paramref name="node"/>) (pcbase.cpp:3006: the node by
+    /// name in m_unk_bb8, the grab nodes "Head00".."Hold_Point29" of FUN_141675980, pcbase.cpp:3075-3121).</summary>
+    HoldTarget FindGrabTarget(int id, string node);
     /// <summary>PlayAnimation(name, rate, false, false): a sequence by its name; nothing when the sequence is playing or the
     /// body has no such sequence (false).</summary>
     bool PlaySequence(string name, float rate);
@@ -136,6 +145,9 @@ public struct HoldTarget
     public int NpcId;
     /// <summary>IsDead.</summary>
     public bool Dead;
+    /// <summary>AdditionalCliList::FUN_1409709b0 of the actor's buffs (m_motion.m_nStun, additionalcli_2.cpp:543): read by
+    /// <see cref="IRemotePc.FindGrabTarget"/> only.</summary>
+    public bool Stunned;
     /// <summary>The actor has the node.</summary>
     public bool HasNode;
     /// <summary>The node's world translation, MS2 axes.</summary>
@@ -174,11 +186,12 @@ public struct HoldTarget
 /// runs for MyPC only (mypc.cpp:2966), so a remote PC changes state by its records and by its own vfunc_9 tests.
 /// Ported states: StateIdle (1), StateWalk (2), StateLand (4), StateFall (5), StateJump (6), StateSwim (0x1b), and StateSkill
 /// (0x10) as far as the queue and the next state go (<see cref="Cast"/>, <see cref="CastSequenceEnded"/>, <see cref="EndSkill"/>), StateHold (0x20, on
-/// the held actor's node: <see cref="Hold"/>), and StateEmotion (0xb) and StateEmotionIdle (0xf) on <see cref="Emotion"/>.
+/// the held actor's node: <see cref="Hold"/>), StateGrabTarget (0x2b, on the grabber's node: <see cref="Release"/>), and
+/// StateEmotion (0xb) and StateEmotionIdle (0xf) on <see cref="Emotion"/>.
 /// STILL-OPEN: every other registered state (pc.cpp:668-721: crawl, ladder, rope, dash, climb, glide, swim
 /// dash, ...) changes the id here and runs no update of its own; the records still place the PC (FUN_1417dbd00 snaps for
-/// those states at once). A record's StateData (FUN_1417dc9a0 / vfunc_27, read by its vfunc_2) is read for StateHold and the
-/// two emotion states only. The push
+/// those states at once). A record's StateData (FUN_1417dc9a0 / vfunc_27, read by its vfunc_2) is read for StateHold,
+/// StateGrabTarget and the two emotion states only. The push
 /// control (m_pushControl, statemanager.cpp:591), the marker the sender stood on (m_str88, FUN_1417dc4c0
 /// statemanager.cpp:606-620), the cube cell (FUN_141678300) and the fixed Z rotation of PCBase::vfunc_21
 /// (AdditionalCliList::TryGetFixedZRotation) are not ported. FUN_141676b70 (m_unk_b80, the ride/stunt idle and walk subs
@@ -190,7 +203,7 @@ public sealed class RemotePcStates
 {
     public const int StateNone = 0, StateIdle = 1, StateWalk = 2, StateLand = 4, StateFall = 5, StateJump = 6,
         StateSkill = 0x10, StateHold = 0x20, StateRide = 0x21, StateSwim = 0x1b, StateDead = 0xc, StateHit = 0xd,
-        StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a;
+        StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a, StateGrabTarget = 0x2b;
 
     /// <summary>The last StateCoupleEmotion record's emotion (m_n64) and its raw StateSyncObjectCoupleEmotion fields
     /// (Ms2.Ui's CoupleEmotionState.ReadTail reads them); kept until the next such record.</summary>
@@ -218,7 +231,7 @@ public sealed class RemotePcStates
     // action ids (ActionType, actioncontainer.cpp) the ported states play through vfunc_123
     public const int ActIdle = 0, ActBattleIdle = 1, ActJumpDown = 2, ActJumpLand = 3, ActJumpUp = 4, ActJumpFall = 5,
         ActRun = 0x1c, ActWalk = 0x1d, ActRunX = 0x1f, ActTalkIdle = 0x2e, ActSpecialJumpUp = 0x2a, ActSpecialJumpDown = 0x2b,
-        ActWaterIdle = 0x30, ActWaterSwim = 0x31, ActHoldIdle = 0x3e,
+        ActWaterIdle = 0x30, ActWaterSwim = 0x31, ActHoldIdle = 0x3e, ActStun = 0x28,
         ActUgcCraftIdle = 0x36, ActCraftIdle = 0x37, ActCraftRun = 0x38, ActCraftWalk = 0x39, ActCraftJumpUp = 0x3a,
         ActCraftJumpDown = 0x3b, ActCraftJumpLand = 0x3c;
 
@@ -406,6 +419,11 @@ public sealed class RemotePcStates
     public string HoldNode { get; private set; } = "";
     // the data the next entry of StateHold takes (vfunc_59's pData), and StateHold::m_kDir (the rotation before the hold)
     int pendingHoldId; string pendingHoldNode = ""; float holdDir;
+    /// <summary>StateGrabTarget's StateDataGrabTarget (m_spGrab): m_nTarget and m_strNode, the grabber and its node.</summary>
+    public int GrabTargetId { get; private set; }
+    public string GrabNode { get; private set; } = "";
+    // the record's StateDataGrabTarget the next entry takes, and StateGrabTarget::m_kDir (the rotation before the grab)
+    bool pendingGrab; int pendingGrabId; string pendingGrabNode = ""; float grabDir;
     /// <summary>StateCoupleEmotion's m_posSaved (vfunc_4 @0x140b808a0, statecoupleemotion.cpp:428; EndOfSequence :647): kept
     /// over the state's exits, as the client's state object keeps it.</summary>
     float coupleSavedRotZ;
@@ -904,6 +922,8 @@ public sealed class RemotePcStates
         bool force = Cur == r.State && StateForces(r);
         // FUN_1417dc9a0 (vfunc_27) then StateData::vfunc_2: StateHoldData::vfunc_2 (@0x1417cbaf0) reads m_n90 / m_str98
         if (r.State == StateHold) { pendingHoldId = r.HoldTargetId; pendingHoldNode = r.HoldNode; }
+        // StateDataGrabTarget::vfunc_2 (@0x141024300): m_nTarget = m_n64, m_strNode = m_str70
+        if (r.State == StateGrabTarget) { pendingGrab = true; pendingGrabId = r.SkillId; pendingGrabNode = r.GrabNode; }
         // StateEmotionData::vfunc_2 (@0x1417c3850) / StateEmotionIdleData::vfunc_2 (@0x1417c5bb0): m_nEmotion = m_n64
         if (r.State is StateEmotion or StateEmotionIdle) pendingEmotion = r.SkillId;
         // StateCoupleEmotionData::vfunc_2 (@0x140b7fbe0, statecoupleemotion.cpp:190-205): the emotion (m_n64) and the
@@ -914,6 +934,7 @@ public sealed class RemotePcStates
         // (the ridee's manager takes only the ids it registered, ridee.cpp:365-374)
         if (Cur == StateRide && Ridee != null) Ridee.ChangeState(r.State, r.Sub, force);
         else ChangeState(r.State, r.Sub, force);
+        pendingGrab = false;                         // the record's StateData goes with the vfunc_59 call that made it
     }
 
     /// <summary>CStateManager::IsPositionCorrectionAllowed (@0x1417dc070, statemanager.cpp:482-496).</summary>
@@ -1239,6 +1260,62 @@ public sealed class RemotePcStates
         if (!pc.IsAction(ActHoldIdle)) pc.PlayAction(ActHoldIdle, pc.AnimSpeed, false);
     }
 
+    // ---- StateGrabTarget ---------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// StateGrabTarget::vfunc_4 (@0x141024430, statedatagrabtarget.cpp:83-106) past State::vfunc_4 (State::vfunc_10 sets
+    /// m_f938 = 1f): no StateDataGrabTarget goes to StateIdle (vfunc_59(1)); else StopJump, the shadow off (vfunc_31(false)),
+    /// the position and rotation kept (m_kPos, m_kDir), then the hit report reset and the collision flags cleared
+    /// (<see cref="IRemotePc.ClearHits"/>): a release in the air falls instead of landing at once. The held item's
+    /// SendRequestCube is MyPC's (FUN_1417b84b0).
+    /// </summary>
+    void GrabEnter()
+    {
+        pc.AnimSpeed = 1f;
+        if (!pendingGrab) { ChangeState(StateIdle); return; }
+        pendingGrab = false;
+        GrabTargetId = pendingGrabId;
+        GrabNode = pendingGrabNode;
+        pc.StopJump();
+        ShadowVisible?.Invoke(false);
+        grabDir = pc.RotationZ;
+        pc.ClearHits();
+    }
+
+    /// <summary>
+    /// StateGrabTarget::vfunc_3 (@0x141024680, statedatagrabtarget.cpp:118-144): a grabber that is gone, dead or stunned
+    /// (FUN_1409709b0) drops the PC into StateFall (vfunc_59(5)); with its node found the PC is turned by the node's world
+    /// rotation (ToEulerAnglesXYZ times -57.2957764 through vfunc_21, only when the angles are unique), put on the node's
+    /// world translation (vfunc_19) and plays STUN (0x28, PlayAnimationById: FUN_1416713c0's rate, no restart); without the
+    /// node it stays as it is. No vfunc_68 runs: no gravity, no turn. vfunc_8 (no input) is empty.
+    /// STILL-OPEN: the x / y angles of vfunc_21 (the body keeps only its Z rotation), as in <see cref="HoldMove"/>.
+    /// </summary>
+    void GrabMove()
+    {
+        var t = pc.FindGrabTarget(GrabTargetId, GrabNode);
+        if (t.Kind == HoldKind.None || t.Dead || t.Stunned)
+        {
+            ChangeState(StateFall);
+            return;
+        }
+        if (!t.HasNode) return;
+        if (EulerZ(t.NodeRow0, out float z)) pc.RotationZ = z * -57.2957764f;
+        pc.Position = t.NodePosition;
+        if (!pc.IsAction(ActStun)) pc.PlayAction(ActStun, pc.AnimSpeed, false);
+    }
+
+    /// <summary>
+    /// CSceneStateGame::FUN_14171e860 (@0x14171e860, scenestategame.cpp:7127-7143), SkillDamage mode 7 (GrabRelease) for
+    /// this PC: in StateGrabTarget held by <paramref name="grabberId"/> (StateGrabTarget::FUN_141024a30, m_nTarget ==
+    /// the id), vfunc_59(1): StateIdle. True when it let go.
+    /// </summary>
+    public bool Release(int grabberId)
+    {
+        if (Cur != StateGrabTarget || GrabTargetId != grabberId) return false;
+        ChangeState(StateIdle);
+        return true;
+    }
+
     // ---- the states ------------------------------------------------------------------------------------------------
 
     void Enter(int s)
@@ -1264,6 +1341,9 @@ public sealed class RemotePcStates
                 break;
             case StateHold:
                 HoldEnter();
+                break;
+            case StateGrabTarget:
+                GrabEnter();
                 break;
             case StateStun:
                 // StateStun::vfunc_4 (statestun.cpp:77-113) after ChangeState's vfunc_2(sub): the kind from the data, the
@@ -1416,6 +1496,13 @@ public sealed class RemotePcStates
                 pc.StopJump();
                 pc.RotationZ = holdDir;
                 break;
+            case StateGrabTarget:
+                // StateGrabTarget::vfunc_5 (@0x1410245e0, statedatagrabtarget.cpp:109-115): StopJump, the shadow back on,
+                // vfunc_21(m_kDir)
+                pc.StopJump();
+                ShadowVisible?.Invoke(true);
+                pc.RotationZ = grabDir;
+                break;
         }
     }
 
@@ -1473,6 +1560,9 @@ public sealed class RemotePcStates
                 break;
             case StateHold:
                 HoldMove();
+                break;
+            case StateGrabTarget:
+                GrabMove();
                 break;
             case StateHit:
                 MoveBy(Vector3.Zero, dt);                     // StateHit::vfunc_3: vfunc_68(ZERO)

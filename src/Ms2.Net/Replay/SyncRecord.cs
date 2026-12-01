@@ -36,6 +36,9 @@ public sealed class SyncRecord
     public float Time;
     /// <summary>m_n64 (+0x64, optional bit 0): the skill id of a skill state.</summary>
     public int SkillId;
+    /// <summary>m_str70 (+0x70, optional bit 3, StateSync.AnimationName on both profiles): StateDataGrabTarget's m_strNode
+    /// (vfunc_2 @0x141024300, statedatagrabtarget.cpp:62-68), the grabber's node; its m_nTarget is <see cref="SkillId"/>.</summary>
+    public string GrabNode = "";
     /// <summary>m_str88 (+0x88, optional bit 4) and m_pos78: the object the sender stood on and the offset from it.</summary>
     public string MarkerName = "";
     public Vector3 MarkerOffset;
@@ -70,6 +73,7 @@ public sealed class SyncRecord
             SpecialTail = s.SpecialTail ?? Array.Empty<byte>(),
         };
         if (s.Flags.HasFlag(StateSync.Flag.Flag1)) r.SkillId = s.Flag1Value;
+        if (s.Flags.HasFlag(StateSync.Flag.Animation)) r.GrabNode = s.AnimationName ?? "";
         if (profile.IsGms2)
         {
             if (s.Flags.HasFlag(StateSync.Flag.Flag2)) { r.MarkerName = s.Flag5Text ?? ""; r.MarkerOffset = s.Flag5Vec; }

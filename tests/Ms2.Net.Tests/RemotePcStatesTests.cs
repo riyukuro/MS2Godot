@@ -29,6 +29,7 @@ public class RemotePcStatesTests {
         public int FallTimeMs => (int) (fallTime * 1000f);
         Vector3 kVel;
         public void StopJump() { Jumping = false; fallTime = 0; fallRunning = false; }
+        public void ClearHits() { OnGround = false; hitWater = false; }
         public void StartJump(float height, Vector3 dir, float speed) { v0 = MathF.Sqrt(2f * 2f * height * -Gravity); jumpT = 0; jumpH = 0; Jumping = true; kVel = dir * speed; }
         public void SetVelocity(Vector3 v) => kVel = v;
         public readonly List<(Vector3 move, uint exclude)> Moves = new();   // each vfunc_68 with its nFlags
@@ -90,6 +91,9 @@ public class RemotePcStatesTests {
         public HoldTarget Hold;
         public (int id, string node) HoldAsked;
         public HoldTarget FindHoldTarget(int id, string node) { HoldAsked = (id, node); return Hold; }
+        public HoldTarget Grab;
+        public (int id, string node) GrabAsked;
+        public HoldTarget FindGrabTarget(int id, string node) { GrabAsked = (id, node); return Grab; }
         public readonly List<string> Sequences = new();
         public bool PlaySequence(string name, float rate) { if (Sequences.Count == 0 || Sequences[^1] != name) Sequences.Add(name); Current = -1; return true; }
         public readonly Dictionary<string, float> CastKeys = new();
@@ -105,7 +109,7 @@ public class RemotePcStatesTests {
     // the default field camera's Euler rotation (CameraMathTests: hangle 45, vangle 30), its flat view direction (1, 1)/sqrt 2
     static readonly Vector3 Cam = new(90, 45, -40);
 
-    static SyncRecord Rec(int state, int sub, Vector3 pos, Vector2 move, float timeS, float yaw = 0, Vector3? cam = null, int skill = 0, int hold = 0, string holdNode = null, byte[] tail = null) {
+    static SyncRecord Rec(int state, int sub, Vector3 pos, Vector2 move, float timeS, float yaw = 0, Vector3? cam = null, int skill = 0, int hold = 0, string holdNode = null, byte[] tail = null, string anim = null) {
         var s = new StateSync {
             State = (byte) state, SubState = (byte) sub, Position = new Vector3S((short) pos.X, (short) pos.Y, (short) pos.Z),
             Rotation = (short) (yaw * 10), Rotation2 = (short) (yaw * 10), Unknown1 = 2, Unknown3 = (short) (timeS * 1000), SyncNumber = 0x7fffffff,
@@ -113,6 +117,7 @@ public class RemotePcStatesTests {
         if (skill != 0) { s.Flags |= StateSync.Flag.Flag1; s.Flag1Value = skill; }   // m_n64, optional bit 0
         if (hold != 0) { s.Flags |= StateSync.Flag.Flag6; s.Flag6Value = hold; s.Flag6Text = holdNode; }   // m_n90 / m_str98, optional bit 5
         if (tail != null) s.SpecialTail = tail;                                                            // a special state's fields
+        if (anim != null) { s.Flags |= StateSync.Flag.Animation; s.AnimationName = anim; }                 // m_str70, optional bit 3
         var c = cam ?? Cam;
         s.Speed = new Vector3S((short) c.X, (short) c.Y, (short) c.Z);
         int ax = move.X == -1 ? 0 : move.X == 0 ? 1 : move.X == 1 ? 2 : -1, ay = move.Y == -1 ? 0 : move.Y == 0 ? 1 : move.Y == 1 ? 2 : -1;
@@ -1192,6 +1197,92 @@ public class RemotePcStatesTests {
         Run(sm, 0.1f);
         Assert.That(b.RotationZ, Is.EqualTo(12f).Within(1e-4));
         Assert.That(b.Position, Is.EqualTo(new Vector3(100, 200, 300)));
+    }
+
+    // a PC landed and idle, then a StateGrabTarget record (0x2b) held by 4242 at its "RHand00" node (m_n64, m_str70)
+    static RemotePcStates Grabbed(Body b, string node = "RHand00") {
+        var sm = new RemotePcStates(b);
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        b.RotationZ = 12f;
+        sm.Push(Rec(RemotePcStates.StateGrabTarget, 0, b.Position, Vector2.Zero, 0.05f, yaw: 12f, skill: 4242, anim: node));
+        sm.Update(1 / 60f);
+        return sm;
+    }
+
+    [Test] public void GrabRecordHoldsThePcOnTheGrabbersNode() {
+        // StateDataGrabTarget::vfunc_2 (@0x141024300): m_nTarget = m_n64, m_strNode = m_str70; StateGrabTarget::vfunc_3
+        // (@0x141024680): the PC turned by -z degrees of the node's ToEulerAnglesXYZ, put on its translation, STUN (0x28)
+        // through PlayAnimationById (no restart)
+        var b = new Body { Grab = NpcNode() };
+        var sm = new RemotePcStates(b);
+        var shadow = new List<bool>();
+        sm.ShadowVisible = shadow.Add;
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        b.RotationZ = 12f;
+        sm.Push(Rec(RemotePcStates.StateGrabTarget, 0, b.Position, Vector2.Zero, 0.05f, yaw: 12f, skill: 4242, anim: "RHand00"));
+        Run(sm, 0.1f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateGrabTarget));
+        Assert.That((sm.GrabTargetId, sm.GrabNode), Is.EqualTo((4242, "RHand00")));
+        Assert.That(b.GrabAsked, Is.EqualTo((4242, "RHand00")));
+        Assert.That(b.Position, Is.EqualTo(new Vector3(100, 200, 300)));
+        Assert.That(b.RotationZ, Is.EqualTo(30f).Within(1e-3));
+        Assert.That(b.Current, Is.EqualTo(RemotePcStates.ActStun));
+        Assert.That(b.Played.FindAll(a => a == RemotePcStates.ActStun), Has.Count.EqualTo(1));
+        Assert.That(b.PlayLog.FindAll(p => p.action == RemotePcStates.ActStun).TrueForAll(p => !p.restart), Is.True);
+        Assert.That(shadow, Is.EqualTo(new[] { false }));                 // vfunc_4: vfunc_31(false)
+        // the node moves: the PC follows it, no gravity
+        b.Grab.NodePosition = new Vector3(150, 200, 320);
+        Run(sm, 1 / 60f);
+        Assert.That(b.Position, Is.EqualTo(new Vector3(150, 200, 320)));
+        // FUN_14171e860: a release from another grabber is not this one's (FUN_141024a30); its own goes to StateIdle and
+        // vfunc_5 turns the shadow on and the rotation back (m_kDir)
+        Assert.That(sm.Release(999), Is.False);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateGrabTarget));
+        Assert.That(sm.Release(4242), Is.True);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+        Assert.That(shadow, Is.EqualTo(new[] { false, true }));
+        Assert.That(b.RotationZ, Is.EqualTo(12f).Within(1e-3));
+        Assert.That(sm.Release(4242), Is.False);                          // not in 0x2b any more
+    }
+
+    [TestCase("gone"), TestCase("dead"), TestCase("stunned")]
+    public void GrabberGoneDeadOrStunnedDropsThePc(string why) {
+        // StateGrabTarget::vfunc_3: FUN_141bd1200 finds no grabber, IsDead, or FUN_1409709b0 (m_nStun) -> vfunc_59(5)
+        var b = new Body { Grab = NpcNode() };
+        var sm = Grabbed(b);
+        Run(sm, 0.05f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateGrabTarget));
+        if (why == "gone") b.Grab = default;
+        else if (why == "dead") b.Grab.Dead = true;
+        else b.Grab.Stunned = true;
+        sm.Update(1 / 60f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateFall));
+    }
+
+    [Test] public void GrabWithoutTheNodeLeavesThePc() {
+        // vfunc_3: FUN_1416758a0 finds no node of that name: no vfunc_21, vfunc_19 or PlayAnimationById
+        var b = new Body { Grab = NpcNode() };
+        b.Grab.HasNode = false;
+        var sm = Grabbed(b, "Bip01 Spine");
+        var at = b.Position;
+        Run(sm, 0.1f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateGrabTarget));
+        Assert.That(b.Position, Is.EqualTo(at));
+        Assert.That(b.Current, Is.Not.EqualTo(RemotePcStates.ActStun));
+    }
+
+    [TestCase(false), TestCase(true)]
+    public void GrabRecordReadsTheGrabberAndNode(bool gms2) {
+        // m_n64 (bit 0) and m_str70 (bit 3) on both wire layouts (StateSync.Read / ReadGms2)
+        var s = new StateSync { State = RemotePcStates.StateGrabTarget, Animation = 9, Flags = StateSync.Flag.Flag1 | StateSync.Flag.Animation,
+            Flag1Value = 2100013, AnimationName = "Head01", SyncNumber = 1 };
+        var w = new ByteWriter();
+        if (gms2) s.WriteGms2(w); else s.Write(w);
+        var r = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
+        var rec = SyncRecord.From(gms2 ? StateSync.ReadGms2(r) : StateSync.Read(r));
+        Assert.That((rec.State, rec.SkillId, rec.GrabNode), Is.EqualTo((RemotePcStates.StateGrabTarget, 2100013, "Head01")));
     }
 
     static HoldTarget PcSeat(bool seat = true) => new HoldTarget {

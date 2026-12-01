@@ -21,7 +21,7 @@ public sealed class ActionAnims
         LadderLUp = 13, LadderRUp = 14, LadderUpLand = 15, LadderUpTake = 16,
         ClimbIdle = 17, ClimbLUp = 18, ClimbLCenter = 19, ClimbLDown = 20, ClimbRUp = 21, ClimbRCenter = 22,
         ClimbRDown = 23, ClimbUpLand = 24, ClimbUpTake = 25, ClimbDownLand = 26, ClimbDownTake = 27,
-        Run = 28, Walk = 29, PoleUp = 34, PoleDown = 35, PoleIdle = 36, PoleTurn = 37, PoleTake = 38, SpecialJumpUp = 42, SpecialJumpDown = 43,
+        Run = 28, Walk = 29, PoleUp = 34, PoleDown = 35, PoleIdle = 36, PoleTurn = 37, PoleTake = 38, Stun = 40, SpecialJumpUp = 42, SpecialJumpDown = 43,
         TalkUp = 45, TalkIdle = 46, ListenIdle = 47,
         WaterIdle = 48, WaterSwim = 49, WaterDash = 50, Revival = 51, Dead = 52, Hit = 53,
         UgcCraftIdle = 54, CraftIdle = 55, CraftRun = 56, CraftWalk = 57, CraftJumpUp = 58, CraftJumpDown = 59, CraftJumpLand = 60,
@@ -84,7 +84,16 @@ public sealed class ActionAnims
     static readonly int ActCount = Enum.GetValues<Act>().Max(x => (int)x) + 1;
     readonly Dictionary<string, string[]> resolved = new(StringComparer.Ordinal);
 
+    // STUN is StateGrabTarget's PlayAnimationById(0x28) (statedatagrabtarget.cpp:142, PlayAnimation(name, rate, false,
+    // false)), the sequence StateStun plays by its name: both with the kf's own cycle, not the Looping flag
     string Resolve(Act a, string prefix)
+    {
+        string key = ResolveKey(a, prefix);
+        if (key != null && a == Act.Stun) SetOwnCycle(key);
+        return key;
+    }
+
+    string ResolveKey(Act a, string prefix)
     {
         if (!names.TryGetValue(a, out var baseKey)) return null;
         bool loop = Looping.Contains(a);
@@ -177,8 +186,8 @@ public sealed class ActionAnims
             if (id >= TypeNames.Length || !table.TryGetValue(TypeNames[id], out var list) || list[0].Length == 0) continue;
             aa.lists[a] = list;
             string key = list[0].ToLowerInvariant();
-            // loaded on demand (battle stance, NameAt, the cube mode's carry and build motions)
-            if (a is Act.BattleIdle or Act.ModePvpDead or Act.ModePvpWin or (>= Act.UgcCraftIdle and <= Act.CraftJumpLand)) { aa.names[a] = key; continue; }
+            // loaded on demand (battle stance, NameAt, the cube mode's carry and build motions, the grabbed body's STUN)
+            if (a is Act.BattleIdle or Act.Stun or Act.ModePvpDead or Act.ModePvpWin or (>= Act.UgcCraftIdle and <= Act.CraftJumpLand)) { aa.names[a] = key; continue; }
             if (!lib.HasAnimation(key))
             {
                 KfAnimation kf;
@@ -257,10 +266,16 @@ public sealed class ActionAnims
     {
         string key = Sequence(seq, false);
         if (key == null) return null;
+        SetOwnCycle(key);
+        return key;
+    }
+
+    void SetOwnCycle(string key)
+    {
+        if (lib == null || !lib.HasAnimation(key)) return;
         Kf.TryGetValue(key, out var kf);
         lib.GetAnimation(key).LoopMode = kf == null || kf.Cycle == 0 ? Animation.LoopModeEnum.Linear
             : kf.Cycle == 1 ? Animation.LoopModeEnum.Pingpong : Animation.LoopModeEnum.None;
-        return key;
     }
 
     /// <summary>A sequence played once to its end (no loop), whatever mode an earlier caller left on the body's one clip.

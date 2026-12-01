@@ -400,6 +400,14 @@ public sealed partial class RemotePc : IRemotePc
         ground.Entity = tag.Ground;
     }
 
+    /// <summary>GameObjectControllerHitReport::FUN_140cfaf30 (gameobjectcontrollerhitreport.cpp:88-92) and
+    /// GameObjectController::ClearCollisionFlags: no touched entity and no collision flags until the next move.</summary>
+    public void ClearHits()
+    {
+        hitOwner = 0; hitSub = -1; hitGroup = -1; hitBreakable = null;
+        nxHit = default;
+    }
+
     /// <summary>PCBase::vfunc_121's report copy (pcbase.cpp:3364-3366): the ridee's touched entity, when it has one, goes
     /// into the rider's report.</summary>
     public void TakeHitReport(RemotePc ridee)
@@ -654,6 +662,9 @@ public sealed partial class RemotePc : IRemotePc
     /// <summary>The held actor's lookup (RemoteLayer: FUN_141bd1200 and FUN_1416757c0 over the field's users and npcs).</summary>
     public Func<int, string, HoldTarget> HoldLookup;
     public HoldTarget FindHoldTarget(int id, string node) => HoldLookup?.Invoke(id, node) ?? default;
+    /// <summary>The layer's grabber lookup (RemoteLayer.FindGrabTarget) for StateGrabTarget.</summary>
+    public Func<int, string, HoldTarget> GrabLookup;
+    public HoldTarget FindGrabTarget(int id, string node) => GrabLookup?.Invoke(id, node) ?? default;
 
     public float Gait(float speed, float run, float walk, out bool isRun) => ActionAnims.GaitRate(speed, run, walk, out isRun) * ScaleAnimRate;
 
