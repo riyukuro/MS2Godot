@@ -293,6 +293,10 @@ public static class SkillCast
 
     /// <summary>The own player's PCBase::IsDead for FUN_14176a380's 0xc (<see cref="CastGate.Why"/>): the dead flag of DeadUser and
     /// FieldAddUser, not the body's state. A world taken once per state is brought up to date at each request.</summary>
+    /// <summary>PCBase::vfunc_100 (pcbase.cpp:2598-2599): the auto target (vfunc_101) is skipped in the camera modes 10 and 9
+    /// (the third and first person cameras, whose aim is the camera's).</summary>
+    public static bool AutoTargetRuns(int cameraMode) => cameraMode is not (9 or 10);
+
     public static void OwnDead(SlotWorld w, MyCharacter me) => w.IsDead = me?.Dead ?? false;
 
     /// <summary>

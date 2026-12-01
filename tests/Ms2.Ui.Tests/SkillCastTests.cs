@@ -287,6 +287,16 @@ public class SkillCastTests
         Assert.That(c.Falling, Is.False, "the jump state");
     }
 
+    /// <summary>vfunc_100 skips the auto target in the camera modes 9 and 10 only (pcbase.cpp:2598-2599).</summary>
+    [Test]
+    public void TheAutoTargetIsSkippedInTheCameraModes9And10()
+    {
+        foreach (int mode in new[] { 0, 1, 2, 6, 8, 11, 17 })
+            Assert.That(SkillCast.AutoTargetRuns(mode), Is.True, $"mode {mode}");
+        Assert.That(SkillCast.AutoTargetRuns(9), Is.False);
+        Assert.That(SkillCast.AutoTargetRuns(10), Is.False);
+    }
+
     /// <summary>A skill press while the own player is dead (DeadUser set the flag) gives no record, so nothing is sent: FUN_14176a380
     /// refuses with 0xc on PCBase::IsDead. A world taken while alive is brought up to date at the request.</summary>
     [Test]
