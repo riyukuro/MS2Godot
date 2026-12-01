@@ -28,10 +28,14 @@ namespace Ms2Godot.World;
 /// <item>The area rule FUN_1410c3670 (:4733-4796): every f2b8 key's cube outside the area box loses its draw and its
 /// collision (group 5, which no query takes), the ones inside get both back; then the area's three walls are rebuilt
 /// (GenerateAreaPhysX 1, 0, 2: group 7 boxes).</item>
-/// <item>A map cube sent away (FUN_1410caf20, cubemapinformationservice_3.cpp:3135-3160: a lifted weapon cube, ResponseCube 0x11
-/// and 0x1b) loses its draw and, unless it is a ground cube, its collision until it comes back (FUN_1410c9db0, :3639-3676).
-/// The map cubes FieldBuilder indexes are a house's and every field's object weapon cubes; another cube a 0x1b lists on a
-/// field that is not a house is only away in the cube map (not undrawn).</item>
+/// <item>A cube sent away (FUN_1410caf20, cubemapinformationservice_3.cpp:3135-3160: a lifted weapon cube, ResponseCube 0x11
+/// and 0x1b), a placed one or a map one, loses its draw and, unless it is a ground cube, its collision until it comes back
+/// (FUN_1410c9db0, :3639-3676), when a ground cube plays the common resource's regenerate_Cube effect at its entity
+/// (<see cref="Bind"/>). A cube away before the layer attached is hidden when it does. The map cubes FieldBuilder indexes
+/// are a house's and every field's object weapon cubes.
+/// STILL-OPEN: a cube that is neither placed nor indexed (a map cube that is not a weapon, on a field that is not a house)
+/// is away only in the cube map: no server we run lists one (the lift and the away list name weapon cubes), and indexing
+/// every cube of every field for it would be a load and memory cost on each field.</item>
 /// </list>
 /// The layer lives as long as the field node: a field's world is built once, added once and freed when the field is left (it is
 /// never re-parented), so a tree exit is the field's end. The run-time bodies in the NpcGroundSpace and TwoSidedSpace go with the
@@ -70,6 +74,9 @@ public sealed partial class FieldCubes : Node
     readonly HashSet<int> ownOff = new();
     FieldBody walls;
     bool attached;
+    // the field's effect service and the common resource's regenerate_Cube effect (Bind)
+    IRegionSkillEffects effects;
+    string regenerateEffect;
 
     sealed class Placed
     {
@@ -78,7 +85,9 @@ public sealed partial class FieldCubes : Node
         public FieldBody Body;
         public int Group;
         public Rid Ground, Overlap;
-        public bool Colliding = true;
+        // the area rule's draw and collision (FUN_1410c3670, DrawsPlacedAt), the away (FUN_1410caf20: undrawn, and out of
+        // collision unless ground), and the layer the body is on now
+        public bool Shown = true, Colliding = true, Away, AwayOff, LayerOn = true;
     }
 
     /// <summary>The placed cubes drawn or collided now.</summary>
@@ -98,6 +107,14 @@ public sealed partial class FieldCubes : Node
         fb.World.AddChild(parent);
     }
 
+    /// <summary>The field's effect service and the common resource's regenerate_Cube effect path
+    /// (<see cref="CubeCellMap.RegenerateEffectKey"/>), for a ground cube's return; without them none plays.</summary>
+    public void Bind(IRegionSkillEffects service, string regenerate)
+    {
+        effects = service;
+        regenerateEffect = regenerate;
+    }
+
     public override void _EnterTree()
     {
         if (attached) return;
@@ -109,6 +126,8 @@ public sealed partial class FieldCubes : Node
             if (!cells.IsMapCubeAt(key)) SetMapCube(key, taken: true);
         foreach (var (key, item) in PlacedItems()) Add(key, item, cells.TryRotation(key, out var r) ? r : 0f);
         if (cells.Bounds != null) OnArea();
+        // the cubes a 0x11 or a 0x1b sent away before the field was ready
+        foreach (int key in cells.AwayKeys) SetAway(key, true);
     }
 
     // the field's end (see the class summary): the spaces free their run-time bodies themselves, nothing is rebuilt on a re-entry
@@ -138,13 +157,14 @@ public sealed partial class FieldCubes : Node
                 // the same entity turns (FUN_1410c2840): an out-of-area cube stays hidden and out of collision
                 if (placed.TryGetValue(c.Key, out var was))
                 {
-                    bool shown = was.Node?.Visible ?? true, colliding = was.Colliding;
+                    bool shown = was.Shown, colliding = was.Colliding;
                     Remove(c.Key);
                     Add(c.Key, c.Item, c.Rotation);
                     if (placed.TryGetValue(c.Key, out var now))
                     {
-                        if (now.Node != null) now.Node.Visible = shown;
-                        SetColliding(now, colliding);
+                        now.Shown = shown;
+                        now.Colliding = colliding;
+                        ApplyPlaced(now);
                     }
                 }
                 break;
@@ -152,6 +172,7 @@ public sealed partial class FieldCubes : Node
             case CubeChangeKind.MapRestored: SetMapCube(c.Key, taken: false); break;
             case CubeChangeKind.Away: SetAway(c.Key, true); break;
             case CubeChangeKind.Back: SetAway(c.Key, false); break;
+            case CubeChangeKind.Regenerate: Regenerate(c.Key); break;
         }
     }
 
@@ -210,7 +231,7 @@ public sealed partial class FieldCubes : Node
         var p = new Placed { Entity = e, Group = GroupOf(d, e) };
         var xf = ModelBuilder.ToGodot(e.Transform);
         if (me != null) p.Node = Draw(e, me, xf);
-        if (p.Node != null && !cells.DrawsPlacedAt(key)) p.Node.Visible = false;
+        p.Shown = cells.DrawsPlacedAt(key);
 
         var tag = new ShapeTag(e.Get("MapAttribute") ?? "", p.Group);
         var bodies = fb.Bodies;
@@ -236,14 +257,21 @@ public sealed partial class FieldCubes : Node
                 else fb.NpcGround.AddShape(p.Ground, me.Collision[i], xf);
             }
         }
+        // a cube away already (sent away before the layer attached)
+        p.Away = cells.IsAway(key);
+        p.AwayOff = p.Away && !cells.AwayCollides(key);
+        ApplyPlaced(p);
         placed[key] = p;
     }
 
-    // group 5 (out) or the cube's own group (in): no query takes group 5, so out is no layer
-    void SetColliding(Placed p, bool on)
+    // drawn when the area shows it and it is not away; in collision when the area keeps it and the away does not take it:
+    // group 5 (out) or the cube's own group (in), no query takes group 5, so out is no layer
+    void ApplyPlaced(Placed p)
     {
-        if (p.Colliding == on) return;
-        p.Colliding = on;
+        if (p.Node != null) p.Node.Visible = p.Shown && !p.Away;
+        bool on = p.Colliding && !p.AwayOff;
+        if (p.LayerOn == on) return;
+        p.LayerOn = on;
         if (p.Body != null) p.Body.CollisionLayer = on ? GroupLayer(p.Group) : 0u;
         if (p.Overlap.IsValid) fb.TwoSided.SetBodyLayer(p.Overlap, on ? 1u << p.Group : 0u);
     }
@@ -291,6 +319,9 @@ public sealed partial class FieldCubes : Node
     {
         if (!fb.MapCubes.TryGetValue(key, out var c)) return;
         if (taken) mapTaken.Add(key); else mapTaken.Remove(key);
+        // the away went with the cube that left (CubeCellMap drops it); a rebuilt cube is a new entity, not away
+        mapAway.Remove(key);
+        awayOff.Remove(key);
         // FUN_1410be0c0 makes a new entity, colliding until the next area rule; FUN_1410d0e30 (:3741-3753) leaves it
         // undrawn (instancing off, IsVisible false) when IsCellInBounds fails, its collision kept
         mapUndrawn.Remove(key);
@@ -331,11 +362,20 @@ public sealed partial class FieldCubes : Node
         if (rebuilt.Remove(key, out var b)) fb.Bodies.Remove(b);
     }
 
-    // FUN_1410caf20 / FUN_1410c9db0 (cubemapinformationservice_3.cpp:3135-3160, :3639-3676) on a map cube: away, its instance and
-    // IsVisible are off and a cube that is not ground leaves collision (group 5); back, both return (its PropCollisionGroup)
+    // FUN_1410caf20 / FUN_1410c9db0 (cubemapinformationservice_3.cpp:3135-3160, :3639-3676) on the cube at the key, the placed
+    // one or the map one: away, its instance and IsVisible are off and a cube that is not ground leaves collision (group 5);
+    // back, both return (its PropCollisionGroup)
     void SetAway(int key, bool isAway)
     {
+        if (placed.TryGetValue(key, out var p))
+        {
+            p.Away = isAway;
+            p.AwayOff = isAway && !cells.AwayCollides(key);
+            ApplyPlaced(p);
+            return;
+        }
         if (!fb.MapCubes.TryGetValue(key, out var c)) return;
+        if (isAway && !cells.IsMapCubeAt(key)) return;   // a placed cube the layer does not draw holds the key
         if (isAway)
         {
             mapAway.Add(key);
@@ -370,6 +410,15 @@ public sealed partial class FieldCubes : Node
         }
     }
 
+    // FUN_1410c9db0 (:3652-3658): a ground cube's return plays m_strCubeEffect at its entity's scene node, object kind 7
+    void Regenerate(int key)
+    {
+        if (effects == null || string.IsNullOrEmpty(regenerateEffect)) return;
+        var e = placed.TryGetValue(key, out var p) ? p.Entity : fb.MapCubes.TryGetValue(key, out var c) ? c.Entity : null;
+        if (e == null) return;
+        effects.Insert(regenerateEffect, e.Transform, false, 0, Ms2.Audio.SoundMusicEffectState.CasterBackground);
+    }
+
     /// <summary>FUN_1410c3670's loop and walls, after <see cref="CubeCellMap.ApplyArea"/> set the box.</summary>
     void OnArea()
     {
@@ -378,8 +427,9 @@ public sealed partial class FieldCubes : Node
             bool on = cells.ShowsMapCell(key);
             if (placed.TryGetValue(key, out var p))
             {
-                if (p.Node != null) p.Node.Visible = on;
-                SetColliding(p, on);
+                p.Shown = on;
+                p.Colliding = on;
+                ApplyPlaced(p);
             }
             if (fb.MapCubes.TryGetValue(key, out var c))
             {
@@ -414,6 +464,9 @@ public sealed partial class FieldCubes : Node
     /// <summary>For the scene check: the map cube's own shapes at <paramref name="key"/> collide (not taken, not outside the
     /// area, not replaced by the rebuilt box).</summary>
     public bool MapOwnColliding(int key) => !ownOff.Contains(key);
+
+    /// <summary>For the scene check: the placed cube at <paramref name="key"/> is in collision (null: no placed cube).</summary>
+    public bool? PlacedColliding(int key) => placed.TryGetValue(key, out var p) ? p.LayerOn : null;
 
     /// <summary>The placed cube's draw node at the key (tests), null without one.</summary>
     public Node3D NodeAt(int key) => placed.TryGetValue(key, out var p) ? p.Node : null;

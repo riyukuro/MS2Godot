@@ -470,11 +470,29 @@ public sealed class CubeCellMap : ICubeCells
         return cubes.TryGetValue(key, out item);
     }
 
-    // f1f8: the cubes sent away until their respawn tick (Unk_CMISCubeTimer: a Timer started on the server tick), and the
-    // IsVisible (0xa0b6b179) the away and the return set on the cube's entity
-    readonly Dictionary<int, (int Start, uint Period)> away = new();
-    readonly Dictionary<int, bool> visibleSet = new();
+    // f1f8: the cubes sent away until their respawn tick (Unk_CMISCubeTimer: a Timer started on the server tick, with the
+    // entity's IsStatic and Transparency read at the hide, m_bFlagA / m_bFlagB; null: the entity's own value then)
+    readonly Dictionary<int, (int Start, uint Period, bool? Static, bool? Transparency)> away = new();
+    // the run-time IsVisible (0xa0b6b179), IsStatic (0x2a7fd9f4) and Transparency (0x9004569a) set on a cube's entity
+    // (SetCachedBoolProperty); a key without a row has its entity's own value. They go with the cube's entity
+    readonly Dictionary<int, bool> visibleSet = new(), staticSet = new(), transparencySet = new();
     readonly List<int> back = new();
+
+    /// <summary>The IsStatic (0x2a7fd9f4) set on the cube's entity at run time; null: the entity's own value.</summary>
+    public bool? StaticSet(int key) => staticSet.TryGetValue(key, out var v) ? v : null;
+    /// <summary>The Transparency (0x9004569a) set on the cube's entity at run time; null: the entity's own value.</summary>
+    public bool? TransparencySet(int key) => transparencySet.TryGetValue(key, out var v) ? v : null;
+    /// <summary>SetCachedBoolProperty(0x2a7fd9f4) on the cube's entity: nothing without a cube at the key.
+    /// STILL-OPEN: the client's other writers on a cube (the set item and house effects, :2949 and :5125, an alpha animation,
+    /// the hardware instancing) are not ported to call it, and no port layer reads it yet.</summary>
+    public void SetStatic(int key, bool value) { if (cubes.ContainsKey(key)) staticSet[key] = value; }
+    /// <summary>SetCachedBoolProperty(0x9004569a) on the cube's entity: nothing without a cube at the key.
+    /// STILL-OPEN: the vibrate objects' writer (entityvibrator.cpp:170, :263, :586) is not ported to call it, and the camera
+    /// fade (world/FieldFade) takes its targets from the map's Transparency at the build, not from this.</summary>
+    public void SetTransparency(int key, bool value) { if (cubes.ContainsKey(key)) transparencySet[key] = value; }
+
+    /// <summary>The keys away now (in f1f8), for a layer that attaches after a 0x11 or a 0x1b.</summary>
+    public Dictionary<int, (int Start, uint Period, bool? Static, bool? Transparency)>.KeyCollection AwayKeys => away.Keys;
 
     /// <summary>The cube at the key is away (in f1f8): GetCubeByKey and HasCubeAtKey do not see it.</summary>
     public bool IsAway(int key) => away.ContainsKey(key);
@@ -488,13 +506,13 @@ public sealed class CubeCellMap : ICubeCells
     /// when it is away already; else its instance and IsVisible go off, a Timer of <paramref name="respawnTick"/> minus the
     /// server tick starts (Timer::Start's unsigned period: 0 never expires, a tick already past is a period of ~49 days), and a
     /// cube whose field44 is not ground (1) leaves collision (group 5). <see cref="Changed"/> raises
-    /// <see cref="CubeChangeKind.Away"/>. False when nothing changed.
-    /// STILL-OPEN: the saved 0x2a7fd9f4 / Transparency (0x9004569a) values are not modelled (the away does not change them).
+    /// <see cref="CubeChangeKind.Away"/>. The entity's IsStatic and Transparency at the hide are kept for the return
+    /// (:3151-3152). False when nothing changed.
     /// </summary>
     public bool SendAway(int key, int respawnTick, int serverTick)
     {
         if (!cubes.TryGetValue(key, out var item) || away.ContainsKey(key)) return false;
-        away[key] = (serverTick, unchecked((uint)(respawnTick - serverTick)));
+        away[key] = (serverTick, unchecked((uint)(respawnTick - serverTick)), StaticSet(key), TransparencySet(key));
         visibleSet[key] = false;
         Changed?.Invoke(new CubeChange(CubeChangeKind.Away, key, item, 0f));
         return true;
@@ -502,10 +520,11 @@ public sealed class CubeCellMap : ICubeCells
 
     /// <summary>
     /// FUN_1410c9db0 (@0x1410c9db0, :3639-3676) in CubeMapInformationService::OnTick (:4852): every away cube whose Timer
-    /// expired (a period and elapsed &gt;= period, timer.cpp:167-172) comes back: its instance and IsVisible go on and a non-ground
-    /// cube takes its PropCollisionGroup again; <see cref="Changed"/> raises <see cref="CubeChangeKind.Back"/>. Returns how many
-    /// came back. 0 B per call.
-    /// STILL-OPEN: a ground cube's return effect (the common resource's m_strCubeEffect, :3652-3658) is not played.
+    /// expired (a period and elapsed &gt;= period, timer.cpp:167-172) comes back in the client's order: Transparency and IsStatic
+    /// take the values kept at the hide (:3648-3649); a ground cube (field44 1) plays the common resource's m_strCubeEffect
+    /// (regenerate_Cube, <see cref="RegenerateEffectKey"/>) at its entity, object kind 7 (<see cref="CubeChangeKind.Regenerate"/>,
+    /// :3652-3658); its instance and IsVisible go on and a non-ground cube takes its PropCollisionGroup again
+    /// (<see cref="CubeChangeKind.Back"/>). Returns how many came back. 0 B per call.
     /// </summary>
     public int TickAway(int serverTick)
     {
@@ -516,12 +535,26 @@ public sealed class CubeCellMap : ICubeCells
         for (int i = 0; i < back.Count; i++)
         {
             int key = back[i];
-            away.Remove(key);
+            away.Remove(key, out var was);
+            Restore(transparencySet, key, was.Transparency);
+            Restore(staticSet, key, was.Static);
             visibleSet[key] = true;
-            if (cubes.TryGetValue(key, out var item)) Changed?.Invoke(new CubeChange(CubeChangeKind.Back, key, item, 0f));
+            if (!cubes.TryGetValue(key, out var item)) continue;
+            if (traits.TryGetValue(key, out var t) && t.Kind == 1) Changed?.Invoke(new CubeChange(CubeChangeKind.Regenerate, key, item, 0f));
+            Changed?.Invoke(new CubeChange(CubeChangeKind.Back, key, item, 0f));
         }
         return back.Count;
     }
+
+    static void Restore(Dictionary<int, bool> set, int key, bool? value)
+    {
+        if (value is { } v) set[key] = v;
+        else set.Remove(key);
+    }
+
+    /// <summary>The commonResource key of m_strCubeEffect (CommonResource +0x308, commonresource.cpp:175): the effect a ground
+    /// cube plays when it comes back.</summary>
+    public const string RegenerateEffectKey = "regenerate_Cube";
 
     /// <summary>OnResponseCube 0x11 with error 0 (scenestategame.cpp:10153-10158): the answer's cube, when GetCubeByKey finds it
     /// and it has a weapon, goes away until the answer's value (the respawn tick), whichever pc lifted it. Run after the pc's
@@ -562,14 +595,14 @@ public sealed class CubeCellMap : ICubeCells
 
     /// <summary>
     /// FUN_1410c4e20 (@0x1410c4e20, :2750-2777), ResponseCube 0xf with error 0: nothing without an item or without a cube
-    /// at the cell (GetCubeAtPoint; the client logs "Not Exist ReplaceCube"); else the cube is removed (FUN_1410c1910 with
+    /// at the cell (GetCubeAtPoint, which is GetCubeByKey and so misses an away cube; the client logs "Not Exist ReplaceCube"); else the cube is removed (FUN_1410c1910 with
     /// 1, :5190-5216: f98 erase, with its entity) and, when the item data table has the new item, CreateCube adds it. True when a cube was
     /// added. The new cube keeps the old one's group and floor (spCube->field50 / 54, :2768) and takes the answer's house.
     /// </summary>
     public bool Replace(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation = 0, int house = 0)
     {
         if (item == null) return false;
-        if (!traits.TryGetValue(key, out var old)) return false;
+        if (!traits.TryGetValue(key, out var old) || away.ContainsKey(key)) return false;
         Remove(key);
         if (!itemExists(item.ItemId)) return false;
         return Create(key, item, itemExists, rotation, old.Group, old.Floor, house);
@@ -676,6 +709,11 @@ public sealed class CubeCellMap : ICubeCells
         if (item.ItemId != 0 && InstallObjectOf?.Invoke(item.ItemId) is { Object.Cube.Enabled: true } o)
             Functions.Remove(o.Subtype, key);
         if (entityCells.Remove(key, out var e)) (e.Map ? mapEntities : cubeEntities).Remove(e.Cell);
+        // the entity goes, and with it the props set on it. The client keeps the cube's f1f8 timer (FUN_1410c1910 does not
+        // touch it): at its end FUN_1410c9db0 reads f98[key] (:3646), a null cube or the next cube made at the key, and until
+        // then GetCubeByKey and HasCubeAtKey miss that next cube. Ours drops the timer with the cube (a client fault, not kept)
+        away.Remove(key);
+        visibleSet.Remove(key); staticSet.Remove(key); transparencySet.Remove(key);
         bool map = ReferenceEquals(item, MapCubeItem);
         if (!map) rotations.Remove(key);
         Changed?.Invoke(new CubeChange(map ? CubeChangeKind.MapRemoved : CubeChangeKind.Removed, key, item, 0));
@@ -738,6 +776,9 @@ public enum CubeChangeKind : byte
     Away,
     /// <summary>An away cube came back (FUN_1410c9db0): drawn and colliding again.</summary>
     Back,
+    /// <summary>An away ground cube comes back (FUN_1410c9db0, :3652-3658): the common resource's regenerate_Cube effect plays at
+    /// its entity; raised just before its <see cref="Back"/>.</summary>
+    Regenerate,
 }
 
 /// <summary>A cube change: the key, the cube's item (the shared cleared item for a map cube) and, for a place or a turn, the

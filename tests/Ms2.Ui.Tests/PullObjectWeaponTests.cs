@@ -324,6 +324,111 @@ public class PullObjectWeaponTests
         Assert.That(m.TickAway(5000), Is.Zero);
     }
 
+    [Test]
+    public void AGroundCubesReturnPlaysTheRegenerateEffectBeforeItsBack()
+    {
+        // FUN_1410c9db0 :3652-3658: field44 1 plays m_strCubeEffect, then the instance and IsVisible go on
+        var cell = Near(Pc);
+        int key = CubeCell.Key(cell);
+        foreach (var (kind, want) in new[] { (1, new[] { CubeChangeKind.Away, CubeChangeKind.Regenerate, CubeChangeKind.Back }),
+                                             (4, new[] { CubeChangeKind.Away, CubeChangeKind.Back }) })
+        {
+            var t = Weapon();
+            t.Kind = kind;
+            var m = Map(cell, cell, t);
+            var kinds = new List<CubeChangeKind>();
+            m.Changed += c => { kinds.Add(c.Kind); Assert.That(c.Key, Is.EqualTo(key)); };
+            m.SendAway(key, 100, 0);
+            m.TickAway(100);
+            Assert.That(kinds, Is.EqualTo(want), $"field44 {kind}");
+        }
+    }
+
+    /// <summary>The effect m_strCubeEffect names (commonResource regenerate_Cube) is an effect the data has, on both sets.</summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void TheRegenerateEffectIsInTheData(string variable)
+    {
+        var packs = TestData.Packs(RcGap.Data(variable));
+        string path = GameTables.Shared(packs, "en").CommonResource(CubeCellMap.RegenerateEffectKey);
+        Assert.That(path, Is.Not.Null.And.Not.Empty);
+        Assert.That(new Ms2.Formats.World.EffectTable(packs).Get(path), Is.Not.Null, path);
+        TestContext.Out.WriteLine($"{variable} {CubeCellMap.RegenerateEffectKey}: {path}");
+    }
+
+    [Test]
+    public void TheReturnPutsBackTheIsStaticAndTransparencyTheHideRead()
+    {
+        // FUN_1410caf20 :3151-3152 reads them into the timer; FUN_1410c9db0 :3648-3649 sets them back
+        var cell = Near(Pc);
+        int key = CubeCell.Key(cell);
+        var m = Map(cell, cell, Weapon());
+        m.SetStatic(key, true);
+        m.SetTransparency(key, false);
+        m.SendAway(key, 100, 0);
+        m.SetStatic(key, false);
+        m.SetTransparency(key, true);
+        m.TickAway(100);
+        Assert.That((m.StaticSet(key), m.TransparencySet(key)), Is.EqualTo(((bool?)true, (bool?)false)));
+        // the entity's own values at the hide: a change while away is undone back to them
+        var n = Map(cell, cell, Weapon());
+        n.SendAway(key, 100, 0);
+        n.SetStatic(key, true);
+        n.SetTransparency(key, false);
+        n.TickAway(100);
+        Assert.That((n.StaticSet(key), n.TransparencySet(key)), Is.EqualTo(((bool?)null, (bool?)null)));
+        // nothing without a cube
+        n.SetStatic(key + 1, true);
+        Assert.That(n.StaticSet(key + 1), Is.Null);
+    }
+
+    [Test]
+    public void ARemovedCubeTakesItsAwayWithIt()
+    {
+        var cell = Near(Pc);
+        int key = CubeCell.Key(cell);
+        var t = Weapon();
+        t.Kind = 1;
+        // a kept remove: the cube and its timer go; the end of the timer brings nothing back
+        var m = Map(cell, cell, t);
+        m.SendAway(key, 100, 0);
+        m.SetStatic(key, true);
+        Assert.That(m.AwayKeys, Is.EquivalentTo(new[] { key }));
+        Assert.That(m.RemoveCube(key, keep: true), Is.True);
+        var kinds = new List<CubeChangeKind>();
+        m.Changed += c => kinds.Add(c.Kind);
+        Assert.That((m.IsAway(key), m.AwayCount, m.StaticSet(key)), Is.EqualTo((false, 0, (bool?)null)));
+        Assert.That(m.TickAway(100), Is.Zero);
+        Assert.That(kinds, Is.Empty);
+        // a remove without keep rebuilds the map cube (FUN_1410c2610): a new entity, seen and pullable at once, not away
+        var n = Map(cell, cell, t);
+        n.SendAway(key, 100, 0);
+        Assert.That(n.RemoveCube(key, keep: false), Is.True);
+        Assert.That((n.IsAway(key), n.HasCubeAtKey(key), n.IsWeaponCube(key)), Is.EqualTo((false, true, true)));
+        Assert.That(PullObjectWeapon.Find(false, 1, Pc, 0f, n), Is.EqualTo(key));
+        n.Changed += c => kinds.Add(c.Kind);
+        Assert.That(n.TickAway(100), Is.Zero);
+        Assert.That(kinds, Is.Empty);
+        // and it can go away again
+        Assert.That(n.SendAway(key, 300, 200), Is.True);
+    }
+
+    [Test]
+    public void AnAwayCubeIsNotReplaced()
+    {
+        // FUN_1410c4e20 finds the cube with GetCubeAtPoint, GetCubeByKey, which misses an away cube (:2756, :621-622)
+        var cell = Near(Pc);
+        int key = CubeCell.Key(cell);
+        var m = Map(cell, cell, Weapon());
+        var item = new CubeItemInfo { ItemId = 50200001 };
+        m.SendAway(key, 100, 0);
+        Assert.That(m.Replace(key, item, _ => true), Is.False);
+        Assert.That(m.IsAway(key), Is.True);
+        m.TickAway(100);
+        Assert.That(m.Replace(key, item, _ => true), Is.True);
+    }
+
     [TestCase(0x10, true), TestCase(0x1d, true), TestCase(0x1e, true), TestCase(0x20, true), TestCase(0x2f, true), TestCase(1, false), TestCase(0, false)]
     public void TheRefusedStatesAreTheSetThePickAndTheSendShare(int state, bool refused) =>
         Assert.That(PullObjectWeapon.RefusedState(state), Is.EqualTo(refused));

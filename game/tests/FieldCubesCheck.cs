@@ -36,6 +36,18 @@ public partial class FieldCubesCheck : Node3D
     readonly RayQuery ray = RayQuery.CastRay();
     readonly List<(string Name, Action Act, Action Verify)> steps = new();
     PackSet packs;
+    readonly Recorder fx = new();
+    string regenerate;
+
+    /// <summary>The field's effect service as FieldCubes calls it: the one-shot effects it inserts.</summary>
+    sealed class Recorder : IRegionSkillEffects
+    {
+        public readonly List<(string Effect, Xform At)> Inserted = new();
+        public bool Has(string effect) => true;
+        public int Spawn(string effect, Xform at, bool always, int randomIndex) => 0;
+        public void Insert(string effect, Xform at, bool always, int randomIndex) => Inserted.Add((effect, at));
+        public void FadeOut(int handle, float seconds) { }
+    }
     FieldBuilder fb;
     Node3D world;
     Movement.CubeGrid grid;
@@ -70,6 +82,8 @@ public partial class FieldCubesCheck : Node3D
         cells = grid.Cells;
         cells.InstallObjectOf = Net.LiveSession.InstallObjectOf;
         if (!off) AddChild(cubes = new FieldCubes(fb, cells, flats, Net.LiveSession.ItemDataOf));
+        regenerate = GameTables.Shared(packs, "en").CommonResource(CubeCellMap.RegenerateEffectKey);
+        cubes?.Bind(fx, regenerate);
         GD.Print($"field cubes: {MapName} build {buildMs:F0} ms, map cubes indexed {fb.MapCubes.Count}, f2b8 keys {cells.MapCellKeys.Count}{(off ? ", layer OFF" : "")}");
         Steps();
     }
@@ -146,7 +160,53 @@ public partial class FieldCubesCheck : Node3D
             Expect(cubes?.MapColliding(awayKey) == true, "back cube collides");
             ExpectTop(-2, -2, 0, null, "back cube's top");
             Expect(cells.HasCubeAtKey(awayKey), "back cube found by HasCubeAtKey");
+            // FUN_1410c9db0 :3652-3658: a ground cube's return plays regenerate_Cube at its entity
+            var want = fb.MapCubes[awayKey].Entity.Transform;
+            Expect(!string.IsNullOrEmpty(regenerate), $"regenerate_Cube effect {regenerate}");
+            Expect(fx.Inserted.Count == (awayCollides ? 1 : 0) && (!awayCollides || (fx.Inserted[0].Effect == regenerate && fx.Inserted[0].At.T.Equals(want.T))),
+                $"return effect {fx.Inserted.Count}: {(fx.Inserted.Count > 0 ? fx.Inserted[0].Effect : "none")}");
         }));
+        // a placed cube goes away too: its node hidden and, unless ground, its body out of collision; back, both return
+        int placedKey = Key(-6, -6, 1);
+        bool placedCollides = false;
+        steps.Add(("placed", () => cells.Place(placedKey, Item(Preset), Exists, 0), () => ExpectTop(-6, -6, 1, cubes?.BodyAt(placedKey), "placed cube to send away")));
+        steps.Add(("placed away", () => { placedCollides = cells.AwayCollides(placedKey); cells.SendAway(placedKey, 300, 200); }, () =>
+        {
+            Expect(cubes?.NodeAt(placedKey) is { Visible: false }, "away placed cube hidden");
+            Expect(cubes?.PlacedColliding(placedKey) == placedCollides, $"away placed cube collides {cubes?.PlacedColliding(placedKey)}, ground {placedCollides}");
+            if (!placedCollides) ExpectTop(-6, -6, 0, null, "the floor under the away placed cube");
+        }));
+        steps.Add(("placed back", () => cells.TickAway(300), () =>
+        {
+            Expect(cubes?.NodeAt(placedKey) is { Visible: true }, "back placed cube drawn");
+            Expect(cubes?.PlacedColliding(placedKey) == true, "back placed cube collides");
+            ExpectTop(-6, -6, 1, cubes?.BodyAt(placedKey), "back placed cube's top");
+        }));
+        // a remove takes the away with the cube: the rebuilt map cube is a new entity, drawn and colliding
+        steps.Add(("placed remove away", () => { cells.SendAway(placedKey, 500, 400); cells.RemoveCube(placedKey, true); }, () =>
+        {
+            Expect(cubes?.NodeAt(placedKey) == null && !cells.IsAway(placedKey), "removed away placed cube gone with its away");
+        }));
+        int againKey = Key(-1, -2, 0);
+        steps.Add(("map remove away", () => { cells.SendAway(againKey, 500, 400); cells.RemoveCube(againKey, false); }, () =>
+        {
+            Expect(cubes == null || !cubes.MapAway(againKey), "rebuilt map cube not away");
+            Expect(MapDrawn(againKey) == true, "rebuilt map cube drawn");
+            Expect(cubes?.MapColliding(againKey) == true, "rebuilt map cube collides");
+        }));
+        // a 0x1b before the layer attaches (the field still loading): the cube is hidden when it does
+        int lateKey = Key(-4, -4, 0);
+        steps.Add(("away before attach", () =>
+        {
+            if (cubes != null) RemoveChild(cubes);
+            cells.SendAway(lateKey, 700, 600);
+            if (cubes != null) AddChild(cubes);
+        }, () =>
+        {
+            Expect(cubes == null || cubes.MapAway(lateKey), "cube away before the attach marked");
+            Expect(MapDrawn(lateKey) == false, "cube away before the attach not drawn");
+        }));
+        steps.Add(("back after attach", () => cells.TickAway(700), () => Expect(MapDrawn(lateKey) == true, "cube away before the attach drawn again")));
         steps.Add(("shrink", () => cells.SetHome(1, 10, 5, true), () =>
         {
             Expect(Down(-24, -24) == null, "outer tile out of collision");

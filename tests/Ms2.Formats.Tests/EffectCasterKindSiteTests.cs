@@ -132,6 +132,8 @@ public class EffectCasterKindSiteTests
         // world objects (7)
         new("scripts/world/FieldVibrateDraws.cs", "effects.Insert(path, entry.Entity.Transform,", "CasterBackground",
             "7: a vibrate object's effect, the request's kind set to 7 (CEntityVibrator, entityvibrator.cpp:190, :213)"),
+        new("scripts/world/FieldCubes.cs", "effects.Insert(regenerateEffect, e.Transform,", "CasterBackground",
+            "7: a ground cube's return effect, m_nObject 7 (FUN_1410c9db0, cubemapinformationservice_3.cpp:3654-3656)"),
         // interact objects
         new("scripts/world/FieldInteractDraws.cs", "effects.Insert(effect, new Xform(o.Position, Xform.Identity.R, 1), false, 0)",
             "RegionSkills.Insert: CasterSystem", "0: an interact object's remove effect, a one-shot at its position (scenestategame.cpp:6415-6426)"),
