@@ -416,6 +416,18 @@ public class DungeonControlCenterTests
 
     [Test]
     [GameData]
+    public void ThePartySearchButtonFollowsTheFieldType()
+    {
+        bool blocked = true;
+        var e = Make(c => c.PartySearchBlocked = () => blocked);
+        Assert.That(Flag(e, "m_partySearch", "m_dungeonFindComponent", "enabled"), Is.False, "field type 2 disables the party search button");
+        blocked = false;
+        e.C.OnPartyApplied(new PartyLeave(5, false));
+        Assert.That(Flag(e, "m_partySearch", "m_dungeonFindComponent", "enabled"), Is.True);
+    }
+
+    [Test]
+    [GameData]
     public void TheWeeklyRewardTextsComeFromTheRecordAndTheNextStep()
     {
         var e = Make();

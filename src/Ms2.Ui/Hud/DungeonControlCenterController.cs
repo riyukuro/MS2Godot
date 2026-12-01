@@ -15,9 +15,8 @@ namespace Ms2.Ui.Hud;
 /// find component (match, party search, setting) and the weekly reward component. The bookmarks (m_bookmarks) are the room ids the find
 /// button matches for; they persist in the dialog's settings file as the attribute "dungeon".
 /// STILL-OPEN: the weekly reward preview (RewardContentsTable::GetReward of the next united weekly step: the first item's binding, the meso and
-/// the exp, <see cref="WeeklyRewardPreview"/>) has no table here, so those three members stay unset; FUN_140930b40 (the account session test,
-/// <see cref="SessionBlocksDungeon"/>) and DAT_143ab2878 (<see cref="PartySearchBlocked"/>) have no feed and read false; the local player's gear
-/// score (a hook, FUN_14152ea50).
+/// the exp, <see cref="WeeklyRewardPreview"/>) has no table here, so those three members stay unset; the local player's gear
+/// score is a hook (FUN_14152ea50).
 /// </summary>
 public sealed class DungeonControlCenterController : UiController
 {
@@ -65,9 +64,9 @@ public sealed class DungeonControlCenterController : UiController
     public Func<uint, int?> ClearState = _ => null;
     /// <summary>GetMemberClearCount of a party member (counters.Get(room)).</summary>
     public Func<long, uint, int?> MemberClearState = (_, _) => null;
-    /// <summary>FUN_140930b40: the account session state that hides the dungeon features. STILL-OPEN: no feed, false.</summary>
+    /// <summary>FUN_140930b40: the account session state that hides the dungeon features (the field entry is a dungeon).</summary>
     public Func<bool> SessionBlocksDungeon = () => false;
-    /// <summary>DAT_143ab2878 == 2: the state that disables the party search button. STILL-OPEN: no feed, false.</summary>
+    /// <summary>DAT_143ab2878 == 2: the state that disables the party search button.</summary>
     public Func<bool> PartySearchBlocked = () => false;
     /// <summary>CFeatureManager::IsFeatureEnabled; the model's after the load.</summary>
     public Func<int, bool> IsFeatureEnabled;

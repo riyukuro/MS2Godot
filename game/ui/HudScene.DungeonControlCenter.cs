@@ -10,8 +10,7 @@ namespace Ms2Godot.Ui;
 /// (FUN_14193d5e0, uigamemenudialog.cpp:2213) and the key action 400018 (keytable.cpp:806-808) toggle it while feature 0xf9 is on,
 /// else UIDungeonSearchDialog (0x4f1c). Its find component sends the Party match request and cancel, its tiles open the room window,
 /// its lobby buttons send RoomDungeon, its 0x53 and 0x1a handlers are fed from the party book and the session.
-/// STILL-OPEN: the search dialog 0x4f1c, the setting dialog 0x4f86 and the detail popup 0x4f85 are not in this HUD (the buttons log
-/// and open nothing); the account session state (FUN_140930b40) and DAT_143ab2878 have no feed.
+/// STILL-OPEN: the search dialog 0x4f1c and the detail popup 0x4f85 are not in this HUD (the buttons log and open nothing).
 /// </summary>
 public partial class HudScene
 {
@@ -77,6 +76,8 @@ public partial class HudScene
             ClearState = id => live?.DungeonEnterStateOf((int)id),                              // CMyCharacter::GetDungeonEnterState
             MemberClearState = (member, id) => live?.Party.Find(member)?.Counter((int)id),      // CPartyMember::counters.Get
             ServerTime = () => live?.ServerTime ?? System.DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            SessionBlocksDungeon = () => live?.InDungeonField == true,                          // FUN_140930b40
+            PartySearchBlocked = () => live?.PartySearchBlocked == true,                        // DAT_143ab2878 == 2
             TogglePartySearch = TogglePartySearch,
             OpenSetting = OpenDungeonSearchSetting,
             TogglePopupDetail = () => GD.Print("dungeon finder: dialog 0x4f85 is not in this HUD"),

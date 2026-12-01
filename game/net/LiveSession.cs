@@ -651,7 +651,9 @@ public partial class LiveSession : Node
     /// <summary>FUN_140930b40 (unit_14092f420_accountsessionstate.cpp:784-791): the field the server sent the character to is a dungeon
     /// (its field type, DAT_143ab2878, is 2 or its instance type, DAT_143ab287c, is 8; OnRequestFieldEnter keeps both,
     /// scenestategame.cpp:2341-2342). The dungeon room window's enter buttons are shut there. A refused entry keeps the field.</summary>
-    public bool InDungeonField => entry?.Field is { } f && (f.FieldType == 2 || f.InstanceType == 8);
+    public bool InDungeonField => entry?.Field is { SessionBlocksDungeon: true };
+    /// <summary>DAT_143ab2878 == 2: the field type that disables the dungeon finder's party search button (uidungeoncategory.cpp:526).</summary>
+    public bool PartySearchBlocked => entry?.Field is { PartySearchBlocked: true };
     /// <summary>The item inventory from the ItemInventory packets (OnItemInventory); live only.</summary>
     public readonly ItemBook Items = new();
     /// <summary>The bank (CStore, DAT_143ab2d80): the StorageInventory packets (0x22) applied as CStore::Dispatch does.</summary>

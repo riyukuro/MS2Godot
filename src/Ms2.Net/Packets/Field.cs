@@ -18,6 +18,13 @@ public sealed record RequestFieldEnter(byte Error, int MapId, byte FieldType, by
         var p = new RequestFieldEnter(0, r.ReadInt(), r.ReadByte(), r.ReadByte(), r.ReadInt(), r.ReadInt(), r.ReadVec3(), r.ReadVec3(), r.ReadInt());
         r.ExpectEnd("RequestFieldEnter"); return p;
     }
+
+    /// <summary>FUN_140930b40 (unit_14092f420_accountsessionstate.cpp:785): the entry's field type (DAT_143ab2878) is 2 or its
+    /// instance type (DAT_143ab287c) is 8; the dungeon finder's match button and the room window's enter buttons are shut there.</summary>
+    public bool SessionBlocksDungeon => FieldType == 2 || InstanceType == 8;
+
+    /// <summary>DAT_143ab2878 == 2 (uidungeoncategory.cpp:526): the field type that disables the finder's party search button.</summary>
+    public bool PartySearchBlocked => FieldType == 2;
 }
 
 /// <summary>
