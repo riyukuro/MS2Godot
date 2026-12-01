@@ -11,6 +11,11 @@ namespace Ms2.Formats.Tests;
 [DataFixture]
 public class FieldRuleFlagsTests
 {
+    /// <summary>XmlGetAttr of an int is QueryIntAttribute (sscanf "%d", tinyxmlhelper.cpp:151): a value with a leading number reads
+    /// that number ("0x1" is 0), a value without one keeps the default 1.</summary>
+    static bool Flag(string s) =>
+        s == null || System.Text.RegularExpressions.Regex.Match(s, @"^\s*[+-]?\d+") is not { Success: true } m || long.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture) != 0;
+
     /// <summary>Every field reads fallDamage as the number of its default environment's &lt;ui&gt; (1 where absent or not a number).</summary>
     [Test, GameData]
     public void EveryFieldReadsItsFallDamage()
@@ -25,7 +30,7 @@ public class FieldRuleFlagsTests
             fields++;
             var ui = FieldData.DefaultEnvironment(fd).Element("ui");
             var s = (string)ui?.Attribute("fallDamage");
-            bool want = s == null || !int.TryParse(s.Trim(), out int n) || n != 0;
+            bool want = Flag(s);
             if (!want) off++;
             if (f.FallDamage != want) wrong.Add($"{f.Id} fallDamage=\"{s}\": FallDamage {f.FallDamage}, want {want}");
         }
@@ -50,7 +55,7 @@ public class FieldRuleFlagsTests
             fields++;
             var env = FieldData.DefaultEnvironment(fd);
             var s = (string)(env.Element("property") ?? fd.Element("property"))?.Attribute("homeReturnable");
-            bool want = s == null || !int.TryParse(s.Trim(), out int n) || n != 0;
+            bool want = Flag(s);
             if (!want) off++;
             if (f.HomeReturnable != want) wrong.Add($"{f.Id} homeReturnable=\"{s}\": HomeReturnable {f.HomeReturnable}, want {want}");
         }
