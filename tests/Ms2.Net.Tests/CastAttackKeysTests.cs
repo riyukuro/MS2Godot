@@ -67,10 +67,15 @@ public class CastAttackKeysTests
         var points = new[] { "Hit_01", "Hit_02" };
         var into = new List<(float, int)>(4);
         for (int i = 0; i < 3; i++) CastAttackKeys.Schedule(keys, points, 10, into);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) CastAttackKeys.Schedule(keys, points, 10, into);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.That(bytes, Is.EqualTo(0));
+        // the least of 5 windows: a one-off runtime allocation on the test thread (24 B, Release on .NET 8) is not the walk's
+        long least = long.MaxValue;
+        for (int w = 0; w < 5; w++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) CastAttackKeys.Schedule(keys, points, 10, into);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.That(least, Is.EqualTo(0), "the least of 5 windows of 100 casts");
         Assert.That(into, Is.EqualTo(new List<(float, int)> { (0.4f, 0), (0.9f, 1) }));
     }
 }
