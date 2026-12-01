@@ -21,12 +21,15 @@ namespace Ms2Godot.Tests;
 ///   :7766) of an attack that pushes go to PC::vfunc_35 (pc.cpp:1010), which runs for every PC: the player is pushed and in
 ///   StateHit;
 /// - a region record whose region skill object is not in the field (GetRegionSkillObject null: the handler returns) changes
-///   nothing.
+///   nothing;
+/// - vfunc_35 reads the PC's own super armor and invincible time as vfunc_33 does: a splash record on a player with a
+///   superArmor 3 buff and a region record on an invincible one push neither.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteReactCheck : Node3D
 {
     const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
+    const int ArmorBuff = 70000118;          // <MotionProperty superArmor="3">, no stun (both data sets)
     readonly List<string> fails = new();
     void Check(bool ok, string what) { if (!ok) fails.Add(what); }
 
@@ -50,7 +53,7 @@ public partial class RemoteReactCheck : Node3D
             u.Stats[0].Health = 100; u.Stats[2].Health = 100;
             return u;
         }
-        foreach (int id in new[] { 5, 6, 7, 8, 9, 10 }) layer.Tracker.Events.Enqueue(new UserAddedEvent(0, User(id), false));
+        foreach (int id in new[] { 5, 6, 7, 8, 9, 10, 11, 12 }) layer.Tracker.Events.Enqueue(new UserAddedEvent(0, User(id), false));
         layer._Process(0);
     }
 
@@ -63,7 +66,7 @@ public partial class RemoteReactCheck : Node3D
         if (++frame < 60) { layer._Process(1f / 60f); return; }
         if (frame > 60) return;
         var packs = PackSet.Shared(Settings.DataDir);
-        foreach (int id in new[] { 5, 6, 7, 8, 9, 10 })
+        foreach (int id in new[] { 5, 6, 7, 8, 9, 10, 11, 12 })
             Check(PcOf(layer, id)?.ClientStateId == RemotePcStates.StateIdle, $"player {id} did not land: state {PcOf(layer, id)?.ClientStateId}");
 
         // the first attack in the table that pushes away from the record's position (kind 1) with a lift off a ground field
@@ -78,10 +81,12 @@ public partial class RemoteReactCheck : Node3D
             if (skill != 0) break;
         }
         Check(skill != 0, "no pushing attack in the table");
-        // a splash or region record reads motion 0; a splash one attack 0 too (CSplashDamageRecord::Init's arguments)
+        // a splash or region record reads motion 0; a splash one attack 0 too (CSplashDamageRecord::Init's arguments); one
+        // without superArmorBreak, so that a super armor stops it
         int splashSkill = 0;
         foreach (uint id in Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).SkillDamage.SkillIds)
-            if (layer.AttackDamage((int)id, 1, 0, 0) is { } d && d.GetPush(false) == 1 && d.PushDuration > 0f && d.PushDistance > 0f && d.PushUpDistance > 0f)
+            if (layer.AttackDamage((int)id, 1, 0, 0) is { } d && d.GetPush(false) == 1 && d.PushDuration > 0f && d.PushDistance > 0f && d.PushUpDistance > 0f
+                && d.SuperArmorBreak == 0)
             {
                 splashSkill = (int)id;
                 break;
@@ -110,11 +115,19 @@ public partial class RemoteReactCheck : Node3D
         layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, Splash(6, 0, 8)));
         layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, Splash(5, 77, 9)));
         layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, Splash(5, 78, 10)));
+        // vfunc_35 reads the PC's own state as vfunc_33 does: a superArmor 3 buff (FUN_140970c10) and the invincible time
+        // (FUN_1416538d0) keep the splash record from pushing
+        layer.BuffsOf(11).Apply(new BuffPacket(BuffPacket.Add, 11, 1, 11, 0, new BuffState(0, 1_000_000, ArmorBuff, 1, 1, 1), 0));
+        Check(layer.BuffsOf(11).SuperArmor(false) == 3, $"buff {ArmorBuff} gives armor {layer.BuffsOf(11).SuperArmor(false)}, not 3");
+        layer.InvincibleOf(12).Blink.Start(60_000, 100000004, (uint)Time.GetTicksMsec());
+        layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, Splash(6, 0, 11)));
+        layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, Splash(5, 77, 12)));
         // a frame with a delta: a tick of 0 moves the push by 0, which ends it (CPushControl::vfunc_1)
         layer._Process(1f / 60f);
         var p5 = PcOf(layer, 5); var p6 = PcOf(layer, 6); var p7 = PcOf(layer, 7);
-        var p8 = PcOf(layer, 8); var p9 = PcOf(layer, 9); var p10 = PcOf(layer, 10);
-        Check(p5 != null && p6 != null && p7 != null && p8 != null && p9 != null && p10 != null, "a shown player has no body");
+        var p8 = PcOf(layer, 8); var p9 = PcOf(layer, 9); var p10 = PcOf(layer, 10); var p11 = PcOf(layer, 11); var p12 = PcOf(layer, 12);
+        Check(p5 != null && p6 != null && p7 != null && p8 != null && p9 != null && p10 != null && p11 != null && p12 != null,
+            "a shown player has no body");
         Check(p5 is { ClientStateId: RemotePcStates.StateHit, Pushed: true },
             $"the pushing record left the player in state {p5?.ClientStateId}, pushed {p5?.Pushed}");
         Check(p6 is { ClientStateId: RemotePcStates.StateIdle, Pushed: false },
@@ -127,6 +140,10 @@ public partial class RemoteReactCheck : Node3D
             $"a pushing region record left the player in state {p9?.ClientStateId}, pushed {p9?.Pushed}");
         Check(p10 is { ClientStateId: RemotePcStates.StateIdle, Pushed: false },
             $"a region record without its region object moved the player to state {p10?.ClientStateId}, pushed {p10?.Pushed}");
+        Check(p11 is { ClientStateId: RemotePcStates.StateIdle, Pushed: false },
+            $"a splash record on a player with a superArmor 3 buff left it in state {p11?.ClientStateId}, pushed {p11?.Pushed}");
+        Check(p12 is { ClientStateId: RemotePcStates.StateIdle, Pushed: false },
+            $"a region record on an invincible player left it in state {p12?.ClientStateId}, pushed {p12?.Pushed}");
 
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
         GD.Print(fails.Count == 0 ? $"remote react: skill {skill}, splash skill {splashSkill}, ok" : $"remote react: {fails.Count} FAILED");

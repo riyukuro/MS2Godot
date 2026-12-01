@@ -683,47 +683,34 @@ public sealed partial class RemoteLayer : Node3D
     }
 
     /// <summary>
-    /// OnSkillDamage mode 1 (FUN_14171cdf0, scenestategame.cpp:5607) for the records on the other PCs shown here: PC::vfunc_33
-    /// (@0x141652080, pc.cpp:885) runs for every PC, so each record on one goes through
-    /// <see cref="Ms2.Ui.Skills.HitReaction.OnSkillHit"/> on its body as LiveSession's does on the own PC (the record's
-    /// position and direction, the hit facing, the owner's pose, the ground of a map type of 9 or 3), then StateHit with the
-    /// data (vfunc_59(0xd, data, 0, duration > 0), pc.cpp:943) or StateIdle (pc.cpp:946-950). The record needs the attack
-    /// (CDamageRecord::Init); the hits' count and HasDamage do not gate it.
-    /// The PC's own state goes in as the client's does for every PC: its super armor (<see cref="SuperArmorOf"/>), its
-    /// invincible time (PC::FUN_140976c10, m_n1058: <see cref="RemoteInvincible"/>) and its equipment's push resistance
+    /// OnSkillDamage mode 1 (FUN_14171cdf0, scenestategame.cpp:5607), mode 5 (OnRegionSkillDamage, :7766-7821) and mode 6
+    /// (OnSplashDamage, :5730-5753) for the records on the other PCs shown here: PC::vfunc_33 (@0x141652080, pc.cpp:885) and
+    /// PC::vfunc_35 (@0x141652e20, pc.cpp:1010-1088) run for every PC, so each record on one is built and taken as the own
+    /// one's (<see cref="Ms2.Ui.Skills.OwnHitRecords.TryRecord"/>, <see cref="Ms2.Ui.Skills.OwnHitRecords.React"/>: the
+    /// record's position and direction, the hit facing, the owner's pose, the ground of a map type of 9 or 3), then StateHit
+    /// with the data (vfunc_59(0xd, data, 0, duration > 0), pc.cpp:943, :1059) or StateIdle (pc.cpp:946-950). The record
+    /// needs the attack (CDamageRecord::Init; CSplashDamageRecord::Init, skillrecord.cpp:677-694; a mode 5 record also its
+    /// region skill object): a record that fails ends the handler for the packet's other targets (:5745, :7788). The hits'
+    /// count and HasDamage do not gate it.
+    /// Both reactions read the PC's own state the same way: its super armor (<see cref="SuperArmorOf"/>), its invincible time
+    /// (PC::FUN_140976c10, m_n1058: <see cref="RemoteInvincible"/>) and its equipment's push resistance
     /// (CEquipment::FUN_1411e0f90, equipment.cpp:705-718: the special ability 0x27 total of its worn items, buffs and hot times).
-    /// STILL-OPEN: the magic service's delivery time (FUN_14146b440) is taken as at once; the record's invoke effects, colour
-    /// boost and hit sound (pc.cpp:891-893, :951-955) are not played.
+    /// STILL-OPEN: the magic service's delivery time (FUN_14146b440, FUN_14146bc80) is taken as at once; the record's invoke
+    /// effects, colour boost and hit sound (pc.cpp:891-893, :951-955, :1016, :1074-1079) are not played; an npc target's part
+    /// anchor (property tag 0x1d, :7801-7817) only moves an npc's record, which no PC reaction reads.
     /// </summary>
     void ReactToHits(SkillDamage d)
     {
-        Ms2.Ui.Skills.SkillAttackDamage attack = null;
-        bool looked = false, arrowRecord = false;
         foreach (var t in d.Targets)
         {
             if (!users.TryGetValue(t.TargetId, out var r) || r.Pc == null) continue;
-            if (!looked)
-            {
-                attack = AttackDamage(d.SkillId, d.Level, d.Motion, d.AttackPoint);
-                arrowRecord = AttackData(d.SkillId, d.Level, d.Motion, d.AttackPoint)?.ArrowRecord ?? false;
-                looked = true;
-            }
-            if (attack == null) return;
-            long total = 0;
-            foreach (var h in t.Hits) total += h.Damage;
+            if (!Ms2.Ui.Skills.OwnHitRecords.TryRecord(d, t, this, out var record)) return;
             int mapType = HitMapType();
             bool ground = mapType is 9 or 3;
             uint armor = SuperArmorOf(r, mapType == 9);
-            var recordDir = arrowRecord ? d.DirectionShort.ToVector3() : System.Numerics.Vector3.Zero;
-            (System.Numerics.Vector3, System.Numerics.Vector3)? attacker = null;
-            if (PoseOf(d.OwnerId) is { } pose)
-            {
-                Ms2.Ui.Skills.SkillHit.Axes(pose.RotZ, out var forward, out _);
-                attacker = (pose.Pos, forward);
-            }
             remoteHitData.Clear();
-            var change = Ms2.Ui.Skills.HitReaction.OnSkillHit(r.Pc, attack, total, armor, r.Invincible.Blink.Active, ground, AbilityTotal(r, 0x27),
-                d.Position.ToVector3(), recordDir, d.DirectionShort.Z, attacker, remoteHitData);
+            var change = Ms2.Ui.Skills.OwnHitRecords.React(record, Ms2.Ui.Skills.OwnHitRecords.Total(t), r.Pc, this, armor,
+                r.Invincible.Blink.Active, ground, AbilityTotal(r, 0x27), remoteHitData);
             if (change == Ms2.Ui.Skills.HitReaction.Change.Hit) r.Pc.EnterHit(remoteHitData, remoteHitData.Duration > 0f);
             else if (change == Ms2.Ui.Skills.HitReaction.Change.Idle) r.Pc.ReactIdle();
         }
@@ -1286,8 +1273,7 @@ public sealed partial class RemoteLayer : Node3D
                     var owner = byLocal || users.ContainsKey(dmg.Damage.OwnerId) ? Ms2.Ui.Skills.HitOwner.Pc
                         : npcs.Contains(dmg.Damage.OwnerId) ? Ms2.Ui.Skills.HitOwner.Npc : Ms2.Ui.Skills.HitOwner.None;
                     bool ownerBoss = owner == Ms2.Ui.Skills.HitOwner.Npc && npcs.CasterKind(dmg.Damage.OwnerId) == Ms2.Audio.SoundMusicEffectState.CasterBoss;
-                    if (dmg.Damage.Mode == 1) ReactToHits(dmg.Damage);
-                    else if (dmg.Damage.Mode is 5 or 6) ReactToSplashHits(dmg.Damage);   // PC::vfunc_35 (pc.cpp:1010)
+                    if (dmg.Damage.Mode is 1 or 5 or 6) ReactToHits(dmg.Damage);   // PC::vfunc_33 (pc.cpp:885), vfunc_35 (pc.cpp:1010)
                     if (dmg.Damage.Mode != 1 || Ms2.Ui.Hud.DamageNumbers.HasDamage(dmg.Damage, SkillDamage))
                     {
                         foreach (var t in dmg.Damage.Targets)
