@@ -505,7 +505,7 @@ public sealed partial class NpcTalk : Node
     string PlayerIllustName()
     {
         if (!GameOptions.FeatureEnabled(0x96) || GameOptions.Current?.StatusOption?.DisplayPcIllust != true) return "";
-        int job = live != null ? live.Me.User?.JobCode ?? 0 : StubHudData.Instance.Player.Job;
+        int job = live != null ? live.Me.User?.JobCode ?? 0 : StubHudData.Instance.Player.JobCode;     // the job group, as PlayerStateLive reads it
         int gender = live != null ? live.Me.User?.Gender ?? 0 : player?.Gender ?? 0;
         return $"{job}_{(gender == 1 ? "f" : "m")}";
     }
@@ -610,7 +610,7 @@ public sealed partial class NpcTalk : Node
             side.SendQuestProgress += q => live.SendTalk(new QuestProgressRequest(q));
             side.SendTakeBoat += _ => live.SendTalk(new TakeBoatRequest(obj));
             side.SendHomeDoctor += () => live.SendTalk(new HomeDoctorRequest());
-            side.SendCustomSelect += (_, pick) => live.SendTalk(new NpcTalkDistractorRequest(obj, pick));
+            side.SendCustomSelect += pick => live.SendTalk(new NpcTalkDistractorRequest(obj, pick));
             side.HasNoHome = () => live.Home.HasNoHome;
             // CPaneltyResolveCinematicComponent::vfunc_2's reads: the RevivalConfirm count, level, meso and the field's shadow continent
             side.SendResolvePenalty += _ => live.SendTalk(new ResolvePenaltyRequest(obj));
@@ -637,7 +637,7 @@ public sealed partial class NpcTalk : Node
             side.SendTakeBoat += _ => GD.Print("talk: TakeBoat not sent (offline)");
             side.SendResolvePenalty += _ => GD.Print("talk: ResolvePenalty not sent (offline)");
             side.SendHomeDoctor += () => GD.Print("talk: RequestHomeDoctor not sent (offline)");
-            side.SendCustomSelect += (_, pick) => GD.Print($"talk: custom choice {pick} not sent (offline)");
+            side.SendCustomSelect += pick => GD.Print($"talk: custom choice {pick} not sent (offline)");
             side.SystemNotice += id => GD.Print($"talk: system notice {tables.Common(id)}");
         }
         side.SendNext += _ => subMode = 0;              // SendNpcTalkMode2 (uitalkcinematic.cpp:1675)

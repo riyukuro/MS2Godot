@@ -26,8 +26,9 @@ public class ScriptChoiceLoadFilterTests
         Assert.That(c.Distractors.Select(d => d.Text), Is.EqualTo(new[] { "none", "one", "list" }));
     }
 
-    /// <summary>Every choice of every npc script has a goto naming a script of its npc, or none at all; every choice of a quest script
-    /// names a script of its quest. Prints how many pages the data has.</summary>
+    /// <summary>Every choice of every npc &lt;script&gt; has a goto naming a &lt;script&gt; of its npc, or none at all; every choice of a quest
+    /// script names a script of its quest. The &lt;select&gt; and &lt;job&gt; pages are not filtered (FUN_1408559b0 walks s_npcTalks only):
+    /// their choices are counted apart. Prints the counts.</summary>
     [Test, GameData]
     public void EveryChoiceOfTheLoadedTablesNamesAScriptItCanReach()
     {
@@ -35,20 +36,28 @@ public class ScriptChoiceLoadFilterTests
         var npcs = new NpcScriptTable(packs, new GameStrings(packs, "en"), e => FeatureElements.IsAvailable(packs, e));
         var quests = new QuestScriptTable(packs, (e, c, k) => FeatureElements.Collect(packs, e, c, k));
         var bad = new List<string>();
-        int choices = 0, withGoto = 0;
+        int choices = 0, withGoto = 0, unfiltered = 0, unfilteredDead = 0;
         foreach (var npc in npcs.AllNpcs())
         {
-            var own = npc.Scripts.Where(s => s.Kind != "monologue").Select(s => s.Id).ToHashSet();
+            // s_npcTalks: the <script> elements only; a <select> / <job> page is neither filtered nor a goto target
+            var own = npc.Scripts.Where(NpcScriptTable.InNpcTalks).Select(s => s.Id).ToHashSet();
             foreach (var s in npc.Scripts)
                 foreach (var c in s.Contents)
                     foreach (var d in c.Distractors)
                     {
+                        if (!NpcScriptTable.InNpcTalks(s))
+                        {
+                            unfiltered++;
+                            if (d.Goto.Length > 0 && !d.Goto.Any(own.Contains)) unfilteredDead++;
+                            continue;
+                        }
                         choices++;
                         if (d.Goto.Length == 0) continue;
                         withGoto++;
                         if (!d.Goto.Any(own.Contains)) bad.Add($"npc {npc.Id} script {s.Id}: goto {string.Join(",", d.Goto)}");
                     }
         }
+        TestContext.WriteLine($"{DataSets.Var}: {unfiltered} choices on select / job / monologue pages (not filtered), {unfilteredDead} of them name no script");
         foreach (var q in quests.QuestIds())
         {
             var ids = quests.ScriptIds(q).ToHashSet();

@@ -713,13 +713,13 @@ public class TalkCinematicTests
     public void ACustomSelectablePageSendsTheCustomPick()
     {
         var (h, c, _, rt) = Load(Choices(), 19);
-        var picks = new List<(int, int)>(); int next = -1;
-        c.SendCustomSelect += (npc, pick) => picks.Add((npc, pick));
+        var picks = new List<int>(); int next = -1;
+        c.SendCustomSelect += picks.Add;
         c.SendNext += i => next = i;
         Assert.That(Rt.ToString(h.Get(h.FindNamed("distractor1"), "label")), Is.EqualTo("What happened to the empress's celebration?"));
         c.Key(TalkCinematicController.TalkKey.Down);
         c.Key(TalkCinematicController.TalkKey.Next);
-        Assert.That(picks, Is.EqualTo(new[] { (Guard, 1) }));
+        Assert.That(picks, Is.EqualTo(new[] { 1 }));
         Assert.That(next, Is.EqualTo(-1), "no mode 2");
         Assert.That(rt.Errors, Is.Empty);
     }

@@ -53,7 +53,7 @@ public class GotoConditionTalkTests
     }
 
     /// <summary>Whole list: every npc script with a gotoConditionTalkID reads its list, its last page shows Next, and the list names a
-    /// script of the npc or none. Prints the counts.</summary>
+    /// script of the npc or none; following the first listed script never comes back round. Prints the counts.</summary>
     [Test, GameData]
     public void EveryNpcScriptWithAGotoListReadsItAndShowsNextOnItsLastPage()
     {
@@ -61,6 +61,7 @@ public class GotoConditionTalkTests
         var npcs = new NpcScriptTable(packs, new GameStrings(packs, "en"), e => FeatureElements.IsAvailable(packs, e));
         int scripts = 0, ids = 0, follows = 0, deadEnds = 0;
         var bad = new List<string>();
+        var loops = new List<string>();
         foreach (var npc in npcs.AllNpcs())
             foreach (var s in npc.Scripts)
             {
@@ -72,9 +73,15 @@ public class GotoConditionTalkTests
                 if (s.Contents[last].ButtonSet == 0 && s.Contents[last].Distractors.Count == 0 && s.ButtonSet(last, 2, 0) != 4)
                     bad.Add($"npc {npc.Id} script {s.Id}: last page set {s.ButtonSet(last, 2, 0)}");
                 if (s.GotoConditionTarget(npc) != null) follows++; else deadEnds++;
+                // the offline follow from this script: a chain that comes back to a script already passed is a loop
+                var seen = new HashSet<int> { s.Id };
+                for (var t = s.GotoConditionTarget(npc); t != null; t = t.GotoConditionTarget(npc))
+                    if (!seen.Add(t.Id)) { loops.Add($"npc {npc.Id} script {s.Id} -> {string.Join(" -> ", seen)} -> {t.Id}"); break; }
             }
-        TestContext.Out.WriteLine($"{scripts} npc scripts with gotoConditionTalkID ({ids} ids): {follows} follow a script the npc has, {deadEnds} name none");
+        TestContext.Out.WriteLine($"{scripts} npc scripts with gotoConditionTalkID ({ids} ids): {follows} follow a script the npc has, {deadEnds} name none, {loops.Count} come back round");
+        foreach (var l in loops.Take(20)) TestContext.Out.WriteLine(l);
         Assert.That(scripts, Is.GreaterThanOrEqualTo(0));
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(10)));
+        Assert.That(loops, Is.Empty, "the offline follow never comes back to a script it passed");
     }
 }

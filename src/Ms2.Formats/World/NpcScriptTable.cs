@@ -59,7 +59,9 @@ public sealed class NpcScriptTable
         /// <summary>
         /// CCinematicContent::vfunc_3 / vfunc_4 (scriptcontent.cpp:300-360), which FUN_1408559b0 (talkscript.cpp:786) runs on every content once
         /// all the script files are loaded: a choice whose goto lists scripts, none of which the owner (the npc's, or the quest's) has,
-        /// is removed. A choice with no goto stays.
+        /// is removed. A choice with no goto stays. The client keeps the addresses of the array slots to remove and removes them one by one,
+        /// so with two or more dead choices on one page a later address can name a shifted (live) choice or none; no page of either data
+        /// set has two (the whole-list test), and this removes exactly the dead ones.
         /// </summary>
         public void DropUnreachableChoices(Func<int, bool> scriptExists) =>
             Distractors.RemoveAll(d => d.Goto.Length > 0 && !d.Goto.Any(scriptExists));
@@ -85,9 +87,10 @@ public sealed class NpcScriptTable
         /// <summary>GetTalkButtonSet's isLast (talkscript.cpp:872-874): the last page, and no gotoConditionTalkID after it.</summary>
         public bool IsLastPage(int page) => page == Contents.Count - 1 && GotoConditionTalkIds.Length == 0;
 
-        /// <summary>The Maple2 server NpcScriptManager.GetButton (and GetTalkButtonSet, talkscript.cpp:866-909): the page's own set, 9 with
+        /// <summary>The Maple2 server NpcScriptManager.GetButton, the offline stand-in for the server's set: the page's own set, 9 with
         /// choices, 4 while pages or a gotoConditionTalkID follow, then on the last page 5 for a select talk (flag 8), 6 / 8 / 7 for a
-        /// quest's 100 / 200 / 300 script, else 3.</summary>
+        /// quest's 100 / 200 / 300 script, else 3. Only the last-page test is the client's GetTalkButtonSet (talkscript.cpp:875-877);
+        /// that function's own order (flag 8 first, :878) is not this one.</summary>
         public int ButtonSet(int page, int flags, int questId)
         {
             var c = Contents[page];
@@ -150,13 +153,14 @@ public sealed class NpcScriptTable
                 try { x = GameStrings.Parse(packs.Read("Xml", entry)); } catch { continue; }
                 if (x.Root != null) AddNpc(packs, id, x.Root, available);
             }
-        // FUN_1408559b0: the load filter of the choices, with every file in
+        // FUN_1408559b0 (talkscript.cpp:788-802): the load filter of the choices, with every file in. It walks s_npcTalks only, and
+        // FUN_140856820 looks a goto up there too: so only the pages of the <script> elements are filtered, and only they are targets
         foreach (var npc in npcs.Values)
         {
-            // GetNpcTalks holds the select, script and job elements; the monologues are s_npcAlt's
-            var own = new HashSet<int>(npc.Scripts.Where(sc => sc.Kind != "monologue").Select(sc => sc.Id));
+            var own = new HashSet<int>(npc.Scripts.Where(InNpcTalks).Select(sc => sc.Id));
             foreach (var sc in npc.Scripts)
-                foreach (var c in sc.Contents) c.DropUnreachableChoices(own.Contains);
+                if (InNpcTalks(sc))
+                    foreach (var c in sc.Contents) c.DropUnreachableChoices(own.Contains);
         }
         // the $script:N$ words: npc scripts' text in scriptnpc*.xml, quest scripts' (QuestScriptTable) in scriptquest_*.xml,
         // one id space (the ids are unique stamps, e.g. 0831180104000004 for quest 90000000's complete talk)
@@ -197,6 +201,12 @@ public sealed class NpcScriptTable
         // s_npcAlt.SetAt per <npc>, when it has any (talkscript.cpp:714): a later file's npc replaces the list
         if (alt.Count > 0) monologues[id] = alt;
     }
+
+    /// <summary>
+    /// Whether the client's LoadNpcTalks puts the script in s_npcTalks (GetNpcTalks, talkscript.cpp:694-714): a &lt;script&gt; element, except
+    /// a randomPick one with no page. The &lt;select&gt; and &lt;job&gt; elements go to s_pick (:735-759) and the monologues to s_npcAlt (:731).
+    /// </summary>
+    public static bool InNpcTalks(Script s) => s.Kind == "script" && !(s.RandomPick && s.Contents.Count == 0);
 
     static int Int(XElement e, string a) => int.TryParse((string)e.Attribute(a), out int v) ? v : 0;
 

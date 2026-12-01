@@ -197,7 +197,7 @@ public sealed record NpcTalkModifyRequest(short Type) : IOutPacket {
     public void Write(ByteWriter w) { w.WriteByte(4); w.WriteShort(Type); }
 }
 
-/// <summary>Outbound 0x22 mode 0xB (CCustomSelectableDistractorCinematicComponent::vfunc_1 @0x14107fb30, cinematiccomponent.cpp:754): u8 0xB, i32 the talk npc's id, i32 the selection.</summary>
+/// <summary>Outbound 0x22 mode 0xB (CCustomSelectableDistractorCinematicComponent::vfunc_1 @0x14107fb30, cinematiccomponent.cpp:754): u8 0xB, i32 the talk npc's object id (UITalkManager::GetNpcId), i32 the selection.</summary>
 public sealed record NpcTalkDistractorRequest(int NpcId, int Select) : IOutPacket {
     public Outbound Op => Outbound.NpcTalk;
     public void Write(ByteWriter w) { w.WriteByte(0xB); w.WriteInt(NpcId); w.WriteInt(Select); }

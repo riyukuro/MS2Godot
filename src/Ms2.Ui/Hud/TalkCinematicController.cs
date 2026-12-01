@@ -221,10 +221,11 @@ public sealed class TalkCinematicController : UiController
     /// </summary>
     public event Action SendHomeDoctor;
     /// <summary>
-    /// CCustomSelectableDistractorCinematicComponent::vfunc_1 (cinematiccomponent.cpp:752-759): NpcTalk mode 0xB with the talk npc and the
-    /// choice. Unlike the plain choice list it sends no mode 2 and sets no pending request.
+    /// CCustomSelectableDistractorCinematicComponent::vfunc_1 (cinematiccomponent.cpp:752-759): NpcTalk mode 0xB with the choice; the sender
+    /// writes the talk npc's object id before it (UITalkManager::GetNpcId, uitalkcinematic.cpp:1757, not the npc table id). Unlike the
+    /// plain choice list it sends no mode 2 and sets no pending request.
     /// </summary>
-    public event Action<int, int> SendCustomSelect;
+    public event Action<int> SendCustomSelect;
     /// <summary>
     /// CSellUGCMapCinematicComponent::vfunc_2 (cinematiccomponent.cpp:1180-1195): a player with no home gets the 0x6bf notice, else the
     /// sell-ugc-map dialog (0x4e82) toggles; then mode 2. True when the player has no home.
@@ -994,7 +995,7 @@ public sealed class TalkCinematicController : UiController
         public void Select(int index)
         {
             if (kind is Kind.SelectableDistractor or Kind.SelectableTalk) owner.RequestNext(index);   // :722, :781
-            else if (kind == Kind.CustomSelectable) owner.SendCustomSelect?.Invoke(owner.TalkNpcId, index);   // :754-758
+            else if (kind == Kind.CustomSelectable) owner.SendCustomSelect?.Invoke(index);   // :754-758
         }
     }
 }
