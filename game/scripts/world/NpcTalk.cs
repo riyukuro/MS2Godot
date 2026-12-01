@@ -512,16 +512,7 @@ public sealed partial class NpcTalk : Node
 
     /// <summary>The Maple2 server NpcScriptManager.GetButton: the page's own set, 9 with choices, 4 with pages after it; on the last page 5
     /// for a select talk, 6 / 8 / 7 for a quest's 100 / 200 / 300 script, else 3.</summary>
-    int ButtonsOf(int i)
-    {
-        var c = script.Contents[i];
-        if (c.ButtonSet != 0) return c.ButtonSet;
-        if (c.Distractors.Count > 0) return 9;
-        if (i + 1 < script.Contents.Count) return 4;
-        if ((flags & 8) != 0) return 5;
-        if (questId != 0) return (script.Id / 100) switch { 1 => 6, 2 => 8, 3 => 7, _ => 3 };
-        return 3;
-    }
+    int ButtonsOf(int i) => script.ButtonSet(i, flags, questId);
 
     /// <summary>A neutral page for an npc whose only talk is its function (a shop, a storage ...), which the sandbox does not open.</summary>
     static NpcScriptTable.Script Neutral() => new() { Kind = "script", Contents = { new NpcScriptTable.Content { Text = "..." } } };
@@ -1034,6 +1025,7 @@ public sealed partial class NpcTalk : Node
             page = 0;
         }
         else if (page + 1 < script.Contents.Count) page++;
+        else if (script.GotoConditionTarget(Scripts(packs).Find(talking.Row.Id)) is { } next) { script = next; page = 0; }
         else { side.OnServerEnd(); return; }
         ServerPage();
     }

@@ -78,6 +78,31 @@ public sealed class NpcScriptTable
         /// </summary>
         public int PopupState = 9, PopupProp = 100;
         public List<Content> Contents = new();
+        /// <summary>m_gotoConditionTalkIds (talkscript.cpp:699-702): the comma list of an npc &lt;script&gt;'s gotoConditionTalkID, the scripts the
+        /// client moves on to when a condition of its own holds after the last page; empty on every other script.</summary>
+        public int[] GotoConditionTalkIds = Array.Empty<int>();
+
+        /// <summary>GetTalkButtonSet's isLast (talkscript.cpp:872-874): the last page, and no gotoConditionTalkID after it.</summary>
+        public bool IsLastPage(int page) => page == Contents.Count - 1 && GotoConditionTalkIds.Length == 0;
+
+        /// <summary>The Maple2 server NpcScriptManager.GetButton (and GetTalkButtonSet, talkscript.cpp:866-909): the page's own set, 9 with
+        /// choices, 4 while pages or a gotoConditionTalkID follow, then on the last page 5 for a select talk (flag 8), 6 / 8 / 7 for a
+        /// quest's 100 / 200 / 300 script, else 3.</summary>
+        public int ButtonSet(int page, int flags, int questId)
+        {
+            var c = Contents[page];
+            if (c.ButtonSet != 0) return c.ButtonSet;
+            if (c.Distractors.Count > 0) return 9;
+            if (!IsLastPage(page)) return 4;
+            if ((flags & 8) != 0) return 5;
+            if (questId != 0) return (Id / 100) switch { 1 => 6, 2 => 8, 3 => 7, _ => 3 };
+            return 3;
+        }
+
+        /// <summary>The script the talk moves on to after its last page through gotoConditionTalkID: no condition table exists offline, so
+        /// the first listed script the npc has (with a page), null when there is none.</summary>
+        public Script GotoConditionTarget(Npc npc) =>
+            GotoConditionTalkIds.Select(id => npc?.ById(id)).FirstOrDefault(t => t != null && t.Contents.Count > 0);
     }
 
     public sealed class Npc
@@ -158,6 +183,7 @@ public sealed class NpcScriptTable
             bool mono = s.Name.LocalName == "monologue";
             if (mono ? available != null && !available(s) : s.Name.LocalName is "select" or "script" or "job" && !kept.Contains(s)) continue;
             var sc = new Script { Kind = s.Name.LocalName, Id = Int(s, "id"), RandomPick = Int(s, "randomPick") != 0 };
+            if (s.Name.LocalName == "script") sc.GotoConditionTalkIds = Ints(s, "gotoConditionTalkID");
             if (mono)
             {
                 // FUN_140859320: QueryIntAttribute only when the attribute is there
