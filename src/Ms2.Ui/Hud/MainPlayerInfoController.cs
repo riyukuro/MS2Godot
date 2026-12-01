@@ -32,6 +32,12 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     /// decomp's data); the exp bar's 21.</summary>
     public int BottomBarHeight = 21;
 
+    /// <summary>m_nEP[0], the EP the last setEP started from. The client seeds it (and m_nHP, m_nSP and the totals) from the local
+    /// player in OnLoadInit (uimainplayerinfo.cpp:479-484), before the movie's own init; here it is seeded at the end of
+    /// <see cref="OnLoadComplete"/>. KNOWN APPROXIMATION: UiHost.Load runs the init and the complete step in one call and the
+    /// status events are subscribed only after it, so no EP event can fall between the two points and the seed is the same value;
+    /// there is no separate load-init hook to move it to. Also unlike the client, which writes m_nEP only while m_playerInfo
+    /// exists and skips a setEP when both values are unchanged, this is updated on every EP event (the model notifies only on a change).</summary>
     long prevEp;
 
     /// <summary>DAT_1439f8cd0: the adventure level bar's height, the second bottom bar (feature 0xbd).</summary>
