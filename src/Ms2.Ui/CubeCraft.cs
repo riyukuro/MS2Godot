@@ -625,7 +625,8 @@ public sealed class CubeCraftState
     /// <see cref="SnappedYaw"/> (this branch does not normalize, :1021-1030); the same item gives <see cref="PlacementStop.SameItemHeld"/>
     /// in craft mode 2, else build notice 0x35. Every other stop leaves <paramref name="send"/> null and sends nothing.
     /// <para>Cube mode 1 stops at the first check until the server's construction guide (the pc's guide slot 0,
-    /// <see cref="Guide"/>) exists. STILL-OPEN: that guide's own yaw plus the item's staticAngle (:981-985) is the other source of the rotation.</para>
+    /// <see cref="Guide"/>) exists, and then takes its rotation from that guide's own yaw (vfunc_20's z) plus the item's
+    /// install staticAngle (:981-985, :1010-1014) in place of the craft guide's, see <see cref="ModeOneYaw"/>.</para>
     /// The caller shows a notice stop's build notice (<see cref="NoticeOf"/>, ShowBuildNotice).
     /// </summary>
     public PlacementStop ConfirmPlacement(bool dead, Func<int, ItemData> itemData, out IOutPacket send)
@@ -654,10 +655,10 @@ public sealed class CubeCraftState
             if (!cubes.TryCubeItemAtKey(key, out var inCell) || inCell == null) return PlacementStop.CubeInCellOpen;
             if (inCell.ItemId == item.ItemId && inCell.IsSameItem(item))
                 return craft.Mode == 2 ? PlacementStop.SameItemHeld : PlacementStop.SameItem;
-            send = new CubePlaceRequest(key, CopyOf(item), SnappedYaw(craft.GuideYaw), CubePlaceRequest.ReplaceMode);
+            send = new CubePlaceRequest(key, CopyOf(item), CubeMode == 1 ? ModeOneYaw(Guide.Direction.Z, data.InstallStaticAngle) : SnappedYaw(craft.GuideYaw), CubePlaceRequest.ReplaceMode);
             return PlacementStop.Send;
         }
-        send = new CubePlaceRequest(key, CopyOf(item), PlacementYaw(craft.GuideYaw));
+        send = new CubePlaceRequest(key, CopyOf(item), CubeMode == 1 ? NormalizeDegrees(ModeOneYaw(Guide.Direction.Z, data.InstallStaticAngle)) : PlacementYaw(craft.GuideYaw));
         return PlacementStop.Send;
     }
 
@@ -924,11 +925,17 @@ public sealed class CubeCraftState
     public static float SnappedYaw(float guideYaw)
     {
         float a = guideYaw * -0.017453292f;
-        float z = MathF.Atan2(MathF.Sin(a), MathF.Cos(a)) * -57.295776f;
-        if ((double)z < 0.0) z = (float)(int)((z - 89f) / 90f) * 90f;
-        else z = (float)(int)((z + 89f) / 90f) * 90f;
-        return z;
+        return Snap90(MathF.Atan2(MathF.Sin(a), MathF.Cos(a)) * -57.295776f);
     }
+
+    /// <summary>The 90-degree snap away from 0 by the angle's sign (the compare in double), cubecraft_2.cpp:998-1003, :1027-1032.</summary>
+    static float Snap90(float z)
+        => (double)z < 0.0 ? (float)(int)((z - 89f) / 90f) * 90f : (float)(int)((z + 89f) / 90f) * 90f;
+
+    /// <summary>The yaw ConfirmPlacement sends in cube mode 1 (cubecraft_2.cpp:981-985, :1010-1014): the construction guide's own
+    /// rotation z (Unk_C2Lift vfunc_20) plus the placed item's ItemInstallData staticAngle, snapped to 90 degrees (the free-cell
+    /// send then runs NormalizeDegrees, the replace send does not). No matrix read back, unlike <see cref="SnappedYaw"/>.</summary>
+    public static float ModeOneYaw(float constructionGuideYaw, float staticAngle) => Snap90(constructionGuideYaw + staticAngle);
 
     /// <summary>NormalizeDegrees (@0x140291b70, commonfiles/commonutil.cpp:1518-1525): truncated to an int, % 360, a
     /// negative one plus 360.</summary>

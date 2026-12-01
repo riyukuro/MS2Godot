@@ -139,6 +139,15 @@ public sealed class ItemData
     /// actor (GeneratePhysX with physXdimension when it is not zero, else the model's size), and propCollisionGroup 0 means
     /// group 9.</summary>
     public int InstallGeneratePhysX, InstallCubeProp, InstallPropCollisionGroup;
+    /// <summary>ItemInstallData animatable (itemdatastruct.cpp:1310, int): handed to the placed cube's entity as its object property
+    /// (CreateCube, cubemapinformationservice_3.cpp:2618, :2639-2666) and kept as the cube's fieldB0 (ugcmapdata_1.cpp:141), which
+    /// plays the model's "On" animation when the cube's entity is made (:5680). PARSE-ONLY here: the placed cube's entity and its
+    /// animation are not made by the Godot side.</summary>
+    public int InstallAnimatable;
+    /// <summary>The &lt;install indoor&gt; attribute the data files carry: KMS ItemInstallData::Load (itemdatastruct.cpp:1290-1317)
+    /// does not read it and no other client code names it for items (the "indoor" of fielddata.cpp:743 and tableexporter.cpp:977 is
+    /// the map's own). DATA-ONLY: kept so a data check sees it; nothing uses it (the GMS2 exe is packed, unread).</summary>
+    public int InstallIndoor;
     /// <summary>ItemInstallData physXdimension ("x,y,z", FUN_14028f060): the box GeneratePhysX builds; zero when absent.</summary>
     public System.Numerics.Vector3 InstallPhysXDimension;
     /// <summary>ItemInstallData mapAttribute (itemdatastruct.cpp:1309), the cube's map attribute text.</summary>
@@ -299,6 +308,8 @@ public sealed class ItemData
             Guide.GuideXml.Float(inst, "staticAngle", ref d.InstallStaticAngle);
             Int(inst, "generatePhysX", ref d.InstallGeneratePhysX);
             Int(inst, "cubeProp", ref d.InstallCubeProp);
+            Int(inst, "animatable", ref d.InstallAnimatable);
+            Int(inst, "indoor", ref d.InstallIndoor);
             Int(inst, "propCollisionGroup", ref d.InstallPropCollisionGroup);
             d.InstallMapAttribute = (string)inst.Attribute("mapAttribute");
             d.InstallPhysXDimension = Skills.MagicPathTable.Point3((string)inst.Attribute("physXdimension"));

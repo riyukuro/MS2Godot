@@ -393,7 +393,7 @@ public sealed class CubeCellMap : ICubeCells
         {
             var cell = (k.X + dx, k.Y + dy, k.Z + dz);
             if (mapEntities.TryGetValue(cell, out var c) && Holds(c, ms2Point, h)) return cell;
-            if (cubeEntities.TryGetValue(cell, out c) && Holds(c, ms2Point, h)) return cell;
+            if (cubeEntities.TryGetValue(cell, out c) && IsProp(cell) && Holds(c, ms2Point, h)) return cell;
         }
         return null;
     }
@@ -401,12 +401,18 @@ public sealed class CubeCellMap : ICubeCells
     static bool Holds(Vector3 c, Vector3 p, float h)
         => MathF.Abs(p.X - c.X) <= h && MathF.Abs(p.Y - c.Y) <= h && p.Z >= c.Z && p.Z <= c.Z + CubeCell.Size;
 
-    /// <summary>FUN_1410b9080: the cube at a cell offset (x, y, z signed bytes) from another, or null.</summary>
+    /// <summary>FUN_1410b9080: the cube at a cell offset (x, y, z signed bytes) from another, or null; a placed cube only with its
+    /// item's cubeProp (:675-678).</summary>
     public (int X, int Y, int Z)? Neighbour((int X, int Y, int Z) cell, int dx, int dy, int dz)
     {
         var n = (cell.X + dx, cell.Y + dy, cell.Z + dz);
-        return mapEntities.ContainsKey(n) || cubeEntities.ContainsKey(n) ? n : null;
+        return mapEntities.ContainsKey(n) || cubeEntities.ContainsKey(n) && IsProp(n) ? n : null;
     }
+
+    /// <summary>A placed cube answers the entity, neighbour and ray lookups only with its item's install cubeProp (the cube's field70,
+    /// <see cref="CubeTraits.CubeProp"/>).</summary>
+    bool IsProp((int X, int Y, int Z) cell)
+        => traits.TryGetValue(CubeCell.Key(cell.X, cell.Y, cell.Z), out var t) && t.CubeProp != 0;
 
     /// <summary>The cube's entity position (MS2 axes). STILL-OPEN: a cell with both a map prop and a created cube gives the
     /// map prop's (the client's ray hits one entity; the lookups here go by cell).</summary>
@@ -588,6 +594,7 @@ public sealed class CubeCellMap : ICubeCells
             t.CannotStackAttach = d.InstallCannotStackAttach;
             t.Wall = d.InstallWall;
             t.ObjCode = d.InstallObjCode;
+            t.CubeProp = d.InstallCubeProp;
         }
         traits[key] = t;
         if (house != 0)
@@ -638,6 +645,10 @@ public struct CubeTraits
     public int Group, Floor;
     public int Placeable, Stackable, Attachable, Unchangeable, Wall, CannotStackAttach;
     public int ObjCode;
+    /// <summary>The cube's field70, the placed item's install cubeProp (CreateCube, cubemapinformationservice_3.cpp:2694;
+    /// FUN_1408a0480, ugcmapdata_1.cpp:137): GetCubeByEntity (:690), FUN_1410b9080 (:675) and GetCubeByRaycast (:721) return only a cube
+    /// with it non-zero. A map cube's is 1 for its MS2CubeProp props (:4047, :4176), not kept here.</summary>
+    public int CubeProp;
     public float Rotation;
     public int House;
 }

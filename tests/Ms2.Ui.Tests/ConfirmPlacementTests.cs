@@ -518,4 +518,41 @@ public class ConfirmPlacementTests
         Assert.That(Craft(2, 0, new Owner()).OnRemoveAnswer(new ResponseCubeRemove(5, 9), 9, false), Is.EqualTo(CubeCraftState.PlaceAnswer.BuildNotice));
         Assert.That(new CubeCraftState().OnRemoveAnswer(new ResponseCubeRemove(0, 9, 1), 9, false), Is.EqualTo(CubeCraftState.PlaceAnswer.Removed), "the sound without a craft");
     }
+
+    static CubeCraftState ModeOne(float guideYaw, int craftMode = 2)
+    {
+        var c = Craft(1, craftMode, new Owner());
+        c.CreateGuide(1, 5, new Vector3(1000f, 2000f, 300f), new Vector3(0, 0, guideYaw), ItemId);
+        return c;
+    }
+
+    [TestCase(0f, 0f, 0f, 0f)]
+    [TestCase(0f, 90f, 90f, 90f)]
+    [TestCase(0f, -90f, 270f, -90f)]
+    [TestCase(80f, 10f, 90f, 90f)]       // 90 (snapped by (z + 89) / 90)
+    [TestCase(45f, 45f, 90f, 90f)]
+    [TestCase(180f, 90f, 270f, 270f)]    // 270 stays 270 (the free send normalizes, the replace send does not)
+    public void CubeModeOneSendsTheConstructionGuideYawPlusTheStaticAngle(float guideYaw, float staticAngle, float free, float replace)
+    {
+        var data = new ItemData { InstallStaticAngle = staticAngle };
+        var c = ModeOne(guideYaw);
+        Assert.That(Confirm(c, out var s), Is.EqualTo(CubeCraftState.PlacementStop.Send));
+        Assert.That(Confirm(c, out s, data), Is.EqualTo(CubeCraftState.PlacementStop.Send));
+        Assert.That(s.Yaw, Is.EqualTo(free), "free cell");
+        var owner = (Owner)c.Owner;
+        var key = CubeCell.Key(c.Current.Cell);
+        owner.Cells.Keys.Add(key);
+        owner.Cells.Items[key] = new CubeItemInfo { ItemId = ItemId + 1, InstanceId = 3, Count = 1 };
+        Assert.That(Confirm(c, out s, data), Is.EqualTo(CubeCraftState.PlacementStop.Send));
+        Assert.That((s.Mode, s.Yaw), Is.EqualTo((CubePlaceRequest.ReplaceMode, replace)), "cell holding another item");
+    }
+
+    [Test]
+    public void OutsideCubeModeOneTheStaticAngleIsNotAdded()
+    {
+        var c = Craft(2, 2, new Owner());
+        Assert.That(Confirm(c, out var s0, new ItemData()), Is.EqualTo(CubeCraftState.PlacementStop.Send));
+        Assert.That(Confirm(c, out var s1, new ItemData { InstallStaticAngle = 90f }), Is.EqualTo(CubeCraftState.PlacementStop.Send));
+        Assert.That(s1.Yaw, Is.EqualTo(s0.Yaw));
+    }
 }

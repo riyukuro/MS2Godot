@@ -147,12 +147,15 @@ public class CubeCellMapTests
         Assert.That(m.Apply(null, Exists), Is.False);
     }
 
+    /// <summary>A placed cube answers the climb lookups only with its item's cubeProp (cube field70, cubemapinformationservice_3.cpp:675-690, :721).</summary>
+    static Items.ItemData Prop(int id) => new() { Id = id, InstallCubeProp = 1 };
+
     [Test]
     public void APlacedCubeIsFoundByTheClimbLookups()
     {
         // CreateCube's entity at ptCell (FUN_1408a15b0, ugcmapdata_1.cpp:293-297; cubemapinformationservice_3.cpp:2608-2609):
         // the cell times 150; its box is 150 x 150 around that and 150 up
-        var m = new CubeCellMap();
+        var m = new CubeCellMap { ItemDataOf = Prop };
         Assert.That(m.Place(CubeCell.Key(2, -1, 1), Item(Known), Exists), Is.True);
         Assert.That(m.EntityPosition((2, -1, 1)), Is.EqualTo(new Vector3(300, -150, 150)));
         Assert.That(m.CubeAt(new Vector3(300 + 74, -150 - 74, 150 + 10)), Is.EqualTo(((int, int, int)?)(2, -1, 1)));
@@ -163,7 +166,7 @@ public class CubeCellMapTests
     [Test]
     public void TheNeighbourLookupSeesMapAndPlacedCubes()
     {
-        var m = new CubeCellMap();
+        var m = new CubeCellMap { ItemDataOf = Prop };
         Assert.That(m.AddMapCube((0, 0, 0), new Vector3(0, 0, 0)), Is.True);
         Assert.That(m.AddMapCube((0, 0, 0), new Vector3(10, 0, 0)), Is.False);
         Assert.That(m.HasCubeAtKey(CubeCell.Key(0, 0, 0)), Is.True);
