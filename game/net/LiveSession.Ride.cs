@@ -48,13 +48,17 @@ public partial class LiveSession
     public const int RunXNoEpNoticeId = 0x48;
     public const string RunXNoEpSound = "system_notice_error_ep";
 
+    /// <summary>The rider's EP the move states read: stat 10's current value (<see cref="Ms2.Ui.Skills.RiderEp.Current"/>), the HUD's
+    /// copy only before the first Stat.</summary>
+    long OwnStatEp() => Ms2.Ui.Skills.RiderEp.Current(Me.Stats0[PlayerStat.Stamina], Me.Stats2[PlayerStat.Stamina], Ms2Godot.Ui.StubHudData.Instance.EpCurrent);
+
     /// <summary>Ridee::UpdateRunEffects' inputs for the own mount: the attack key, the rider's EP (stat 10), the field's
     /// useEPSkill, the ride effects at the pc (InsertEffect with the ridee as actor), and the no-EP notice
     /// (FUN_141275260(0x48, 1, 0), then PlaySystemSound).</summary>
     void WireRunX(Player p)
     {
         p.AttackKeyDown = () => AttackKeyHeld;   // the level; each reader asks its owner's gate
-        p.CurrentEp = () => Ms2Godot.Ui.StubHudData.Instance.EpCurrent;
+        p.CurrentEp = OwnStatEp;
         p.FieldUsesEp = FieldUsesEp;
         p.RideAbilityRate = type => OwnAbilityRate(type);
         p.RiderEventBuff = type => OwnEventBuff(type);
