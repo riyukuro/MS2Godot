@@ -222,6 +222,12 @@ public partial class HudScene
         };
     }
 
+    /// <summary>
+    /// A clicked quick slot without a key (SkillSlot::vfunc_13, skillslot.cpp:423-445): FUN_14092f4e0 (unit_14092f420_accountsessionstate.cpp
+    /// :314) -> MyPC::FUN_141525480 (mypc.cpp:2379) -> vfunc_102. No key read is made, so Unk_PCMove::FUN_141683ef0 (vfunc_63,
+    /// the stun) is not asked: a held state flag does not refuse it; vfunc_102's FUN_141525580 (states 0x2b / 0x2f, the
+    /// 0x20 state's FUN_1417cd060, mypc.cpp:2434-2443) does (<see cref="OwnUseAllowed"/>).
+    /// </summary>
     void ClickedSlotSkill(uint skillId)
     {
         var w = QuickSlotWorld();
@@ -388,8 +394,9 @@ public partial class HudScene
     /// MyPC::vfunc_104 with bAuto (mypc.cpp:1668), so a key held down (<see cref="PollOwnKey"/>) gives a record each frame as
     /// a press would (<see cref="OwnPress"/>): holding the attack key queues the basic attack again at each window, and it
     /// chains at "selfcombo" or the end. A press this frame went its way already (<see cref="CastKeys"/>). The same key and
-    /// skill as the queued next cast, or one refused in the same window, is not asked again, so a held key costs 0 B/frame
-    /// (the client makes a record per frame; the outcome is the same).
+    /// skill as the queued next cast (or as the key's skill the poll queued it for, when the request went to the running
+    /// record's combo output: a held charging key), or one refused in the same window, is not asked again, so a held key
+    /// costs 0 B/frame (the client makes a record per frame; the outcome is the same).
     /// </summary>
     void PollOwnPress()
     {
@@ -410,7 +417,9 @@ public partial class HudScene
         if (dik == 0) { OwnAutoPress(); return; }
         var s = OwnKeySkill(dik);
         if (s == null) { OwnAutoPress(); return; }
-        if (ownNext != null && ownNext.Key == dik && (object)ownNext.Skill == s) return;
+        // the request lands on the running record's combo output (CreateSkillRecord's FUN_141764be0), so the queued record of a
+        // held charging key is another skill than the key's: the key's skill it was polled for is kept beside it
+        if (ownNext != null && ownNext.Key == dik && ((object)ownNext.Skill == s || (ownNext == ownNextFromPoll && (object)ownNextPollSkill == s))) return;
         var w = OwnPressWindow();
         if (PollRefused(dik, s, w)) { if (pollRefusedNoRecord) OwnAutoPress(); return; }
         KeyRequest(dik, out var r);
@@ -422,7 +431,10 @@ public partial class HudScene
             return;
         }
         if (!OwnSkillStateRuns() || !OwnPress(r, false)) RefusePoll(dik, s, w);
+        else { ownNextFromPoll = r; ownNextPollSkill = s; }
     }
+    CastRecord ownNextFromPoll;                     // the last record the poll queued (m_spNext then) and its key's skill
+    SkillData ownNextPollSkill;
 
     readonly HeldKeyPoll heldKeys = new();          // MyPC m_map17c0, m_n15ec / m_n15f0
     readonly System.Collections.Generic.List<int> boundKeys = new();
