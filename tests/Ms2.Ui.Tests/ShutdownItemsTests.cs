@@ -8,6 +8,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>The ShutdownSkillItem / ShutdownFunctionItem game events (GameEventManagerCli Add, Remove, Update, Clear) as the item
 /// shutdown the cast check reads (mypc.cpp:2499-2511).</summary>
 [DataFixture]
+[NonParallelizable]   // walks every item of GameTables.Shared, whose lazy per-item rows (ItemDataTable) are not safe across threads
 public class ShutdownItemsTests
 {
     static GameEventMessage Events(byte kind, params ShutdownItemEvent[] e) =>

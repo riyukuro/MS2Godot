@@ -9,6 +9,7 @@ namespace Ms2.Ui.Tests;
 /// (additionalactionadditional.cpp:1257-1268), and the full-pool refusal gives 8 / 9 / 10 for it once its pool is full.
 /// </summary>
 [DataFixture]
+[NonParallelizable]   // walks every item of GameTables.Shared, whose lazy per-item rows (ItemDataTable) are not safe across threads
 public class PotionRecoverySweepTests
 {
     [GameData]
