@@ -231,7 +231,9 @@ public class SkillLevelBlockTests
                     bad.Add($"{id} level {lv.Level} changeSkill: file [{string.Join(",", wantChange.ChangeSkillId)}] auto {wantChange.AutoChange}, "
                         + $"read [{string.Join(",", lv.Change.ChangeSkillId)}] auto {lv.Change.AutoChange}");
                 var targetFile = Ms2.Formats.World.SkillTable.BlockParent(e, l, "autoTargeting")?.Element("autoTargeting") ?? new XElement("autoTargeting");
-                var wantTarget = (Xml.Float(targetFile, "autoTargetingMaxDegree"), Xml.Float(targetFile, "autoTargetingMaxDistance"),
+                // an absent block or max degree is the ctor's 210 (skillleveldata.cpp:532-538)
+                float wantDegree = targetFile.Attribute("autoTargetingMaxDegree") != null ? Xml.Float(targetFile, "autoTargetingMaxDegree") : 210f;
+                var wantTarget = (wantDegree, Xml.Float(targetFile, "autoTargetingMaxDistance"),
                     Xml.Float(targetFile, "autoTargetingMaxHeight"), Xml.Int(targetFile, "autoTargetUseMove"));
                 var gotTarget = (lv.AutoTarget.MaxDegree, lv.AutoTarget.MaxDistance, lv.AutoTarget.MaxHeight, lv.AutoTarget.UseMove);
                 if (wantTarget != gotTarget) bad.Add($"{id} level {lv.Level} autoTargeting: file {wantTarget}, read {gotTarget}");

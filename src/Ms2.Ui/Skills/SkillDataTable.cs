@@ -392,24 +392,26 @@ public sealed class SkillCombo
 
 /// <summary>
 /// An &lt;autoTargeting&gt; block (Unk_SkillBlock160::Load @0x140803140, skillleveldata.cpp:551): autoTargetingMaxDegree,
-/// autoTargetingMaxDistance, autoTargetingMaxHeight and autoTargetUseMove; all 0 without one. The KMS client loads it from
+/// autoTargetingMaxDistance, autoTargetingMaxHeight and autoTargetUseMove. An absent block or attribute keeps the ctor's value
+/// (Unk_SkillBlock160::Unk_SkillBlock160 @0x140803070, skillleveldata.cpp:532-538; XmlGetAttr leaves it alone): max degree 210,
+/// the rest 0. The KMS client loads it from
 /// &lt;basic&gt; (skilloverlapcompare.cpp:877); the GMS2 per-skill files write it in every &lt;level&gt; instead
 /// (<see cref="SkillLevelData.AutoTarget"/>).
 /// </summary>
 public sealed class SkillAutoTargeting
 {
-    public float MaxDegree { get; init; }
+    public float MaxDegree { get; init; } = 210f;
     public float MaxDistance { get; init; }
     public float MaxHeight { get; init; }
     public int UseMove { get; init; }
 
-    /// <summary>No &lt;autoTargeting&gt;: every field 0.</summary>
+    /// <summary>No &lt;autoTargeting&gt;: the ctor's values (max degree 210, the rest 0).</summary>
     public static readonly SkillAutoTargeting None = new();
 
     /// <summary>Unk_SkillBlock160::Load on <paramref name="parent"/>'s first &lt;autoTargeting&gt; child; null without one.</summary>
     public static SkillAutoTargeting Load(XElement parent) => parent?.Element("autoTargeting") is not { } at ? null : new SkillAutoTargeting
     {
-        MaxDegree = Xml.Float(at, "autoTargetingMaxDegree"),
+        MaxDegree = at.Attribute("autoTargetingMaxDegree") != null ? Xml.Float(at, "autoTargetingMaxDegree") : 210f,
         MaxDistance = Xml.Float(at, "autoTargetingMaxDistance"),
         MaxHeight = Xml.Float(at, "autoTargetingMaxHeight"),
         UseMove = Xml.Int(at, "autoTargetUseMove"),
@@ -498,8 +500,10 @@ public sealed class SkillData
     /// <summary>&lt;stateAttr ignoreReduceCooldown&gt; (m_bIgnoreReduceCooldown +0x81, skilloverlapcompare.cpp:868): the own
     /// cast's cooldown keeps out the cooldown-reduce stats (FUN_1417664e0, skillslot.cpp:2288).</summary>
     public bool IgnoreReduceCooldown;
-    /// <summary>&lt;stateAttr autoTargeting autoTargetingType moveType keyIsDown useDefaultSkill useDefaultSkillID&gt; (:858-864).</summary>
-    public int AutoTargeting, MoveType;
+    /// <summary>&lt;stateAttr autoTargeting autoTargetingType moveType keyIsDown useDefaultSkill useDefaultSkillID&gt; (:858-864).
+    /// XmlGetAttr keeps the ctor's value for an absent attribute: autoTargeting is 1 (m_nAutoTargeting, SkillData::SkillData
+    /// @0x1407e83a0, skilloverlapcompare.cpp:673), the rest 0.</summary>
+    public int AutoTargeting = 1, MoveType;
     /// <summary>&lt;kinds jump&gt; (:841): the skill cast instead while jumping up or falling (GetCastSkillId).</summary>
     public uint Jump;
     /// <summary>&lt;kinds continue&gt; (:842), m_bContinue.</summary>
@@ -662,7 +666,7 @@ public sealed class SkillData
             s.CooldownGroupId = Xml.UInt(state, "cooldownGroupID");
             s.RechargeShareOrigin = Xml.Bool(state, "rechargeShareOrigin");
             s.IgnoreReduceCooldown = Xml.Bool(state, "ignoreReduceCooldown");
-            s.AutoTargeting = Xml.Int(state, "autoTargeting");
+            if (state.Attribute("autoTargeting") != null) s.AutoTargeting = Xml.Int(state, "autoTargeting");
             s.AutoTargetingType = Xml.UInt(state, "autoTargetingType");
             s.MoveType = Xml.Int(state, "moveType");
             s.KeyIsDown = Xml.Bool(state, "keyIsDown");

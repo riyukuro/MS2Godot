@@ -150,6 +150,56 @@ public class AutoTargetTests
         Assert.That(Run(near, 90, downed, A), Is.EqualTo((true, 95f, 95f)), "a downed PC (dead, hp left) is in the same bucket");
     }
 
+    /// <summary>
+    /// A row with no stateAttr autoTargeting / autoTargetingType and no &lt;autoTargeting&gt; keeps the ctors' values
+    /// (SkillData::SkillData @0x1407e83a0, skilloverlapcompare.cpp:673: autoTargeting 1, type 0; Unk_SkillBlock160 @0x140803070,
+    /// skillleveldata.cpp:532-538: max degree 210, distance and height 0): on, the most ahead, 105 degrees each side of the
+    /// record's rotation, the attack range's distance as the radius, 150 high. autoTargeting="0" turns it off.
+    /// </summary>
+    [Test]
+    public void ARowWithoutAutoTargetingAttributesTakesTheClientsDefaults()
+    {
+        const string Box = "<range rangeType=\"box\" distance=\"200\" width=\"100\" height=\"100\" applyTarget=\"1\"/>";
+        CastRecord Bare(float rotZ, string stateAttr = "")
+        {
+            var doc = XDocument.Parse("<ms2><skill id=\"100\"><basic mainType=\"1\"><stateAttr " + stateAttr + "/></basic><level value=\"1\">"
+                + "<motion sequenceName=\"A\"><attack point=\"Hit_01\">" + Box + "</attack></motion></level></skill></ms2>");
+            var t = new SkillDataTable(() => new[] { doc }, (e, n, _) => e.Elements(n).ToList());
+            var d = t.GetSkillData(100);
+            return new CastRecord { Skill = d, Level = d.GetLevelData(1), Rotation = new Vector3(0, 0, rotZ) };
+        }
+        var r = Bare(90);
+        var at = r.Level.AutoTarget;
+        Assert.That((r.Skill.AutoTargeting, r.Skill.AutoTargetingType, at.MaxDegree, at.MaxDistance, at.MaxHeight, at.UseMove),
+            Is.EqualTo((1, 0u, 210f, 0f, 0f, 0)));
+        // a block without autoTargetingMaxDegree keeps the ctor's 210 too (XmlGetAttr)
+        var block = Record("autoTargeting=\"1\"", "autoTargetingMaxDistance=\"400\"", Cylinder, 90).Level.AutoTarget;
+        Assert.That((block.MaxDegree, block.MaxDistance), Is.EqualTo((210f, 400f)));
+        // two mobs: straight ahead at 150 and 45 degrees off at 100; type 0 takes the more ahead one
+        float q = MathF.Sqrt(0.5f) * 100f;
+        var straight = Mob(11, 150, 0);
+        var off45 = Mob(12, q, -q);
+        Assert.That(Run(r, 90, straight, off45), Is.EqualTo((true, 90f, 90f)), "type 0: the more ahead one");
+        // the cone: 105 degrees each side of the record's rotation 90
+        foreach (var (deg, inCone) in new[] { (100f, true), (110f, false) })
+        {
+            float a = (90f + deg) * MathF.PI / 180f;
+            var m = Mob(13, 150 * MathF.Sin(a), -150 * MathF.Cos(a));
+            r.Rotation = new Vector3(0, 0, 90);
+            Assert.That(Run(r, 90, m).Item1, Is.EqualTo(inCone), $"{deg} degrees off");
+        }
+        // the radius is the box's distance 200 (a body 70 to each side): one at 180 is in, at 300 out
+        r.Rotation = new Vector3(0, 0, 90);
+        Assert.That(Run(r, 90, Mob(14, 180, 0)).Item1, Is.True, "inside distance 200");
+        Assert.That(Run(r, 90, Mob(15, 300, 0)).Item1, Is.False, "outside distance 200");
+        // 150 high from the owner's feet
+        Assert.That(Run(r, 90, Mob(16, 150, 0, 140)).Item1, Is.True, "a body from 140");
+        Assert.That(Run(r, 90, Mob(17, 150, 0, 160)).Item1, Is.False, "a body from 160");
+        var off = Bare(90, "autoTargeting=\"0\"");
+        Assert.That(off.Skill.AutoTargeting, Is.EqualTo(0));
+        Assert.That(Run(off, 90, straight), Is.EqualTo((false, 0f, 90f)), "autoTargeting=\"0\" is off");
+    }
+
     [Test]
     public void TheYawIsCutToAWholeDegreeInZeroTo360()
     {
