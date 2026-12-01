@@ -44,4 +44,37 @@ static class ItemSweep
         foreach (int id in ids) if (table.Get(id) is { } d) all.Add(d);
         return all;
     }
+
+    /// <summary>Every item's selected &lt;environment&gt; element as the file holds it (the raw attributes the loader reads), by id:
+    /// KMS itemdata/NNN.xml items (the first of a repeated id, as the loader keeps it) or the GMS2 per-item entries.</summary>
+    public static SortedDictionary<int, XElement> Environments(PackSet packs)
+    {
+        var names = packs.List("Xml");
+        var all = new SortedDictionary<int, XElement>();
+        bool kms = false;
+        foreach (var name in names)
+        {
+            string n = name.Replace('\\', '/');
+            if (!n.StartsWith("itemdata/", StringComparison.OrdinalIgnoreCase) || !n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) continue;
+            kms = true;
+            using var r = Ms2.Formats.Text.XmlRows.Open(packs.Read("Xml", n));
+            r.MoveToContent();
+            if (r.IsEmptyElement) continue;
+            r.Read();
+            while (r.NodeType != System.Xml.XmlNodeType.EndElement && !r.EOF)
+            {
+                if (r.NodeType != System.Xml.XmlNodeType.Element) { r.Read(); continue; }
+                if (r.LocalName != "item" || r.NamespaceURI.Length != 0) { r.Skip(); continue; }
+                var e = (XElement)XNode.ReadFrom(r);
+                if (int.TryParse((string)e.Attribute("id"), out int id) && Ms2.Ui.FeatureElements.SelectEnvironment(packs, e) is { } env)
+                    all.TryAdd(id, env);
+            }
+        }
+        if (!kms)
+            foreach (var (id, entry) in Ms2.Formats.World.PerItemFiles.Index(names))
+                if (Ms2.Formats.World.GameStrings.Parse(packs.Read("Xml", entry))?.Root is { } root
+                    && Ms2.Ui.FeatureElements.SelectEnvironment(packs, root) is { } env)
+                    all[id] = env;
+        return all;
+    }
 }

@@ -17,6 +17,11 @@ public sealed class ItemData
     // ItemProperty::Load (itemdatastruct.cpp:1122)
     /// <summary>ItemProperty doNotPreview: non-zero keeps the item out of the preview (IsPreviewable).</summary>
     public int DoNotPreview;
+    /// <summary>ItemProperty blackMarketCategory (itemdatastruct.cpp:1130 read, :1171 written, :1233 compared): the market
+    /// category text ("150_equip", "6", "110_skin"; the GMS2 files carry only the id group). PARSE-ONLY: the client's one
+    /// reader is the table exporter (tableexporter.cpp:543, FUN_1401bd070 at blackmarketitemoption.cpp:299, which writes the
+    /// ms2_market SQL rows); the black market page filters by GetBlackMarketSearchable names, not by this text.</summary>
+    public string BlackMarketCategory = "";
     public uint SlotMax = 1;                                   // ctor default 1 (:1115), capped at 99999
     public string SlotIcon = "", Category = "";
     /// <summary>ItemProperty movie (itemdatastruct.cpp:1132): the tooltip's preview movie.</summary>
@@ -198,6 +203,7 @@ public sealed class ItemData
             Int(p, "param1", ref d.Param1);
             Int(p, "param2", ref d.Param2);
             Int(p, "doNotPreview", ref d.DoNotPreview);         // ItemProperty::Load (itemdatastruct.cpp:1127)
+            d.BlackMarketCategory = (string)p.Attribute("blackMarketCategory") ?? "";
             Int(p, "survival", ref d.Survival);                 // GMS2 only (Gms2InventoryTabOf)
             Int(p, "skin", ref d.Skin);                         // GMS2 only (Gms2InventoryTabOf)
             d.PieceTag = ((string)p.Attribute("functionTags") ?? "").Split(',').Contains("piece");
