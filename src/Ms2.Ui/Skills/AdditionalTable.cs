@@ -80,6 +80,14 @@ public sealed class AdditionalLevelData
     /// <summary>&lt;Condition allowBattleRidingState&gt; (m_bAllowBattleRidingState, LoadCondition @0x1401757f0): the effect stays on a battle mount
     /// (AdditionalCli::Update suspends it otherwise).</summary>
     public bool AllowBattleRidingState;
+    /// <summary>&lt;Basic immediateActiveRequireSkill&gt; (m_bImmediateActiveRequireSkill +0x6c,
+    /// additionalactionadditional.cpp:1085): on the own player AdditionalCli::FUN_14096db40 (additionalcli_1.cpp:674) disables
+    /// the effect once the player is not using one of <see cref="UsedSkillIds"/>.</summary>
+    public bool ImmediateActiveRequireSkill;
+    /// <summary>&lt;Condition usedSkillIDs&gt; (m_setUsedSkillIDs, LoadCondition, XmlTokenList at
+    /// additionalactionadditional.cpp:1591): the skills, distinct and ascending; null without the attribute. The GMS2 files
+    /// list them as &lt;beginCondition&gt;&lt;requireSkillCodes code&gt; children instead.</summary>
+    public uint[] UsedSkillIds;
     /// <summary>&lt;Motion IgnoreOptimalHideStartEffect&gt; (m_motion.m_bIgnoreOptimalHideStartEffect, :1099): every one of the
     /// effects above is inserted with it (the query's m_b31).</summary>
     public bool IgnoreOptimalHideStartEffect;
@@ -198,8 +206,18 @@ public sealed class AdditionalLevelData
             lv.DisableRevivalHere = Xml.Bool(basic, "disableRevivalHere");
             lv.ItemSlotDisable = Xml.UInt(basic, "itemSlotDisable");
             lv.AttackPossibleSkillIds = TokenSet((string)basic.Attribute("attackPossibleSkillIDs"));
+            lv.ImmediateActiveRequireSkill = Xml.Bool(basic, "immediateActiveRequireSkill");
         }
-        if ((e.Element("Condition") ?? e.Element("beginCondition")) is { } condition) lv.AllowBattleRidingState = Xml.Bool(condition, "allowBattleRidingState");
+        if (e.Element("Condition") is { } condition)
+        {
+            lv.AllowBattleRidingState = Xml.Bool(condition, "allowBattleRidingState");
+            lv.UsedSkillIds = TokenSet((string)condition.Attribute("usedSkillIDs"));
+        }
+        else if (e.Element("beginCondition") is { } gms2Condition)
+        {
+            lv.AllowBattleRidingState = Xml.Bool(gms2Condition, "allowBattleRidingState");
+            lv.UsedSkillIds = Gms2RequireSkills(gms2Condition);
+        }
         if (e.Element("Motion") is { } motion)
         {
             lv.Hide = Xml.Int(motion, "hide");
@@ -308,6 +326,16 @@ public sealed class AdditionalLevelData
         var a = new uint[set.Count];
         set.CopyTo(a);
         return a;
+    }
+
+    /// <summary>The GMS2 form of usedSkillIDs: the codes of &lt;beginCondition&gt;'s &lt;requireSkillCodes code&gt; children as one
+    /// set; null without any.</summary>
+    static uint[] Gms2RequireSkills(XElement condition)
+    {
+        string joined = null;
+        foreach (var c in condition.Elements("requireSkillCodes"))
+            if ((string)c.Attribute("code") is { Length: > 0 } code) joined = joined == null ? code : joined + "," + code;
+        return TokenSet(joined);
     }
 
     static float[] TokenFloats(string s)

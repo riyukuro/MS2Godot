@@ -4408,6 +4408,8 @@ public partial class HudScene : Node, IUiStageHost
         ownBuffs.OwnerDead = () => live.OwnPlayer is { } own && IsInstanceValid(own) && own.DeadFlag;
         ownBuffs.Effects = live.BuffEffects;    // the start, keep, stop and invoke effects on the own PC
         ownBuffs.Body = live.OwnBuffBody;       // its alpha, hide reason 3 and name tag
+        // PCBase::GetCurrentSkillId (pcbase.cpp:2934): the own cast's skill while the state is StateSkill, else 0
+        ownBuffs.CurrentSkillId = () => OwnCurStateId() == OwnPcState.StateSkill && ownCast?.Skill is { } cs ? cs.Id : 0u;
         live.OwnBuffList = ownBuffs;
         var buffs = ownBuffs;
         live.Cooltimes.GroupReduceRate = g => buffs.ReduceSkillGroupCooltime(g);   // FUN_1417664e0, skillslot.cpp:2279

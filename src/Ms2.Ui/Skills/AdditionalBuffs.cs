@@ -27,6 +27,13 @@ public sealed class AdditionalBuff
     /// <summary>m_bSuspended: set by <see cref="AdditionalBuffList.UpdateEffects"/> while the owner rides a battle mount and the level
     /// does not allow it (AdditionalCli::Update, additionalcli_1.cpp:269-296).</summary>
     public bool Suspended;
+    /// <summary>Disabled by <see cref="AdditionalBuffList.UpdateEffects"/>'s FUN_14096db40 step since the list's last sum: that
+    /// step does not set m_bDirty (additionalcli_1.cpp:674-698), so the client's sums (FUN_140972a00) keep the effect until the
+    /// next change sums again (<see cref="AdditionalBuffList.SumIfDirty"/> clears it).</summary>
+    public bool HeldInSums;
+    /// <summary>The effect counts in FUN_140972a00's sums (additionalcli_2.cpp:1058-1110): enabled (or <see cref="HeldInSums"/>)
+    /// and not suspended.</summary>
+    public bool Summed => (Enabled != 0 || HeldInSums) && !Suspended;
     /// <summary>m_spLevel (SkillDataTableCli::FUN_140aafef0 of the id and level).</summary>
     public AdditionalLevelData LevelData;
     /// <summary>m_nKeepEffect: the kept keep effect's id, 0 for none.</summary>
@@ -241,7 +248,7 @@ public interface IBuffMotionEffects
 /// FieldAddNpc lists fill it. Ported: the buff strip parts and the motion effects (<see cref="Effects"/>, run each frame by
 /// <see cref="UpdateEffects"/>); the costume sets, tail effects, skill sets, guild buffs and the shield bar are not.
 /// STILL-OPEN in the effects: a portrait PC's list (IsPortraitOwner) is never made here; AdditionalCli::Update's battle riding
-/// suspension is ported (m_bSuspended, <see cref="IBuffBody.IsBattleRiding"/>); FUN_14096db40's immediateActiveRequireSkill disable is not; the optimal hide
+/// suspension is ported (m_bSuspended, <see cref="IBuffBody.IsBattleRiding"/>); FUN_14096db40's immediateActiveRequireSkill disable is ported (<see cref="CurrentSkillId"/>); the optimal hide
 /// (<see cref="IBuffMotionEffects.OptimalHidden"/>: PlayStartEffect and PlayInvokeEffect skip a hidden caster, every effect is
 /// refused its parts without ignoreOptimize for a hidden owner unless the level's IgnoreOptimalHideStartEffect is set) is wired
 /// through the service; the hidden state is the "optimalHide" game option's, which the port does not apply yet, so nothing is
@@ -397,17 +404,18 @@ public sealed class AdditionalBuffList
     /// IsPvpOnOff @additionalcli_2.cpp:563, m_bPvpOnOff as AdditionalCliList::FUN_140972a00 (:1059-1082) sums it: set when an
     /// effect is enabled (m_bEnabled, the state's flag), not suspended and its level has pvpOnOff. The client sums on the
     /// list's Update only when m_bDirty is set (additionalcli_2.cpp:450); this reads the held effects at the call. That gives
-    /// the same set only while every change goes through SetDirty. STILL-OPEN: the battle-riding suspension
-    /// (additionalcli_1.cpp:276-285) and FUN_14096db40 (additionalcli_2.cpp:687, :694) do not set it, so the client's sums
-    /// (this one, <see cref="ForceApplyTarget"/>, <see cref="IsHidden"/>) stay stale until the next buff packet; neither is
-    /// ported, so they agree today.
+    /// the same set only while every change goes through SetDirty. FUN_14096db40 (additionalcli_1.cpp:687, :694) does not set
+    /// it: its disabled effect stays in the sums until the next one (<see cref="AdditionalBuff.HeldInSums"/>). STILL-OPEN: the
+    /// battle-riding suspension (additionalcli_1.cpp:276-285) does not set it either, so the client's sums (this one,
+    /// <see cref="ForceApplyTarget"/>, <see cref="IsHidden"/>) keep a suspended effect until the next buff packet; this drops it
+    /// at once.
     /// </summary>
     public bool IsPvpOnOff
     {
         get
         {
             foreach (var b in map.Values)
-                if (b.Enabled != 0 && !b.Suspended && b.LevelData.PvpOnOff) return true;
+                if (b.Summed && b.LevelData.PvpOnOff) return true;
             return false;
         }
     }
@@ -419,7 +427,7 @@ public sealed class AdditionalBuffList
         get
         {
             foreach (var b in map.Values)
-                if (b.Enabled != 0 && !b.Suspended && b.LevelData.DisableRevivalHere) return true;
+                if (b.Summed && b.LevelData.DisableRevivalHere) return true;
             return false;
         }
     }
@@ -503,7 +511,7 @@ public sealed class AdditionalBuffList
     {
         int sum = 0;
         foreach (var b in map.Values)
-            if (b.Enabled != 0 && !b.Suspended && b.LevelData?.SpecialAbilities is { } sa && sa.TryGetValue(type, out int v))
+            if (b.Summed && b.LevelData?.SpecialAbilities is { } sa && sa.TryGetValue(type, out int v))
                 sum += v * b.OverlapCount;
         return sum;
     }
@@ -519,7 +527,7 @@ public sealed class AdditionalBuffList
         {
             int kind = 0;
             foreach (var b in map.Values)
-                if (b.Enabled != 0 && !b.Suspended && b.LevelData.Invincible != 0) kind = b.LevelData.Invincible;
+                if (b.Summed && b.LevelData.Invincible != 0) kind = b.LevelData.Invincible;
             return kind;
         }
     }
@@ -536,7 +544,7 @@ public sealed class AdditionalBuffList
         {
             float z = 0f;
             foreach (var b in map.Values)
-                if (b.Enabled != 0 && !b.Suspended && b.LevelData is { FixedZRotation: > 0f } l) z = l.FixedZRotation;
+                if (b.Summed && b.LevelData is { FixedZRotation: > 0f } l) z = l.FixedZRotation;
             return z;
         }
     }
@@ -551,7 +559,7 @@ public sealed class AdditionalBuffList
         {
             int bits = 0;
             foreach (var b in map.Values)
-                if (b.Enabled != 0 && !b.Suspended) bits |= b.LevelData.ForceApplyTarget;
+                if (b.Summed) bits |= b.LevelData.ForceApplyTarget;
             return bits;
         }
     }
@@ -594,7 +602,12 @@ public sealed class AdditionalBuffList
         if (!dirty) return;
         dirty = false;
         stun = 0;
+        foreach (var b in map.Values) b.HeldInSums = false;
     }
+
+    /// <summary>PCBase::GetCurrentSkillId @pcbase.cpp:2934 of the own player for <see cref="UpdateEffects"/>' FUN_14096db40 step:
+    /// the skill of its StateSkill while its state is 0x10, else 0; null = not wired (the step is skipped).</summary>
+    public Func<uint> CurrentSkillId;
 
     /// <summary>FUN_1409713b0 (additionalcli_2.cpp:829): the stun of the effect that enters StateStun (<see cref="StunEntry"/>
     /// once the owner's checks pass) is kept as the list's.</summary>
@@ -640,7 +653,7 @@ public sealed class AdditionalBuffList
         {
             float a = 1f;
             foreach (var b in map.Values)
-                if (b.Enabled != 0 && !b.Suspended && !NearlyEqual(b.LevelData.AlphaBlending, 1f)) a = b.LevelData.AlphaBlending;
+                if (b.Summed && !NearlyEqual(b.LevelData.AlphaBlending, 1f)) a = b.LevelData.AlphaBlending;
             return a;
         }
     }
@@ -717,7 +730,7 @@ public sealed class AdditionalBuffList
         get
         {
             foreach (var b in map.Values)
-                if (b.Enabled != 0 && !b.Suspended && b.LevelData.Hide != 0) return true;
+                if (b.Summed && b.LevelData.Hide != 0) return true;
             return false;
         }
     }
@@ -733,7 +746,7 @@ public sealed class AdditionalBuffList
         get
         {
             foreach (var b in map.Values)
-                if (b.Enabled != 0 && !b.Suspended && b.LevelData.ConfusionMove != 0) return true;
+                if (b.Summed && b.LevelData.ConfusionMove != 0) return true;
             return false;
         }
     }
@@ -748,7 +761,7 @@ public sealed class AdditionalBuffList
         get
         {
             foreach (var b in map.Values)
-                if (b.Enabled != 0 && !b.Suspended && b.LevelData.NoFly != 0) return true;
+                if (b.Summed && b.LevelData.NoFly != 0) return true;
             return false;
         }
     }
@@ -765,7 +778,7 @@ public sealed class AdditionalBuffList
         {
             uint mask = 0;
             foreach (var b in map.Values)
-                if (b.Enabled != 0 && !b.Suspended) mask |= b.LevelData.SkillUseDisable;
+                if (b.Summed) mask |= b.LevelData.SkillUseDisable;
             return mask;
         }
     }
@@ -778,7 +791,7 @@ public sealed class AdditionalBuffList
     public bool IsSkillUseDisabled(uint skillId)
     {
         foreach (var b in map.Values)
-            if (b.Enabled != 0 && !b.Suspended && b.LevelData.SkillUseDisableIds is { } ids && Array.BinarySearch(ids, skillId) >= 0)
+            if (b.Summed && b.LevelData.SkillUseDisableIds is { } ids && Array.BinarySearch(ids, skillId) >= 0)
                 return true;
         return false;
     }
@@ -794,7 +807,7 @@ public sealed class AdditionalBuffList
         {
             int slot = 0;
             foreach (var b in map.Values)
-                if (b.Enabled != 0 && !b.Suspended && b.LevelData.ItemSlotDisable != 0) slot = (int)b.LevelData.ItemSlotDisable;
+                if (b.Summed && b.LevelData.ItemSlotDisable != 0) slot = (int)b.LevelData.ItemSlotDisable;
             return slot;
         }
     }
@@ -815,7 +828,7 @@ public sealed class AdditionalBuffList
         uint v = 0;
         foreach (var b in map.Values)
         {
-            if (b.Enabled == 0 || b.Suspended) continue;
+            if (!b.Summed) continue;
             uint armor = b.LevelData.SuperArmor;
             if (SuperArmorApplies(armor, b.LevelData.SuperArmorApplyFieldType, mapType9) && armor > v) v = armor;
         }
@@ -980,6 +993,7 @@ public sealed class AdditionalBuffList
         bool battleRiding = Body?.IsBattleRiding == true;
         foreach (var b in map.Values)
         {
+            DisableWithoutRequiredSkill(b);
             if (b.Enabled == 0 && b.LevelData.IsKeepCondition99) continue;
             if (battleRiding && !b.LevelData.AllowBattleRidingState)
             {
@@ -1000,6 +1014,23 @@ public sealed class AdditionalBuffList
             if (b.LevelData.HasOverlapKeepEffect) PlayOverlapEffects(b);
             else PlayKeepEffect(b);
         }
+    }
+
+    /// <summary>
+    /// AdditionalCli::FUN_14096db40 @0x14096db40 (additionalcli_1.cpp:674-698), the first step of AdditionalCli::Update (:269):
+    /// on the own player's list an enabled effect whose level has immediateActiveRequireSkill and usedSkillIDs is disabled once
+    /// the player is not in StateSkill (GetCurStateId != 16) or its skill is not one of them; a disabled keep condition 99
+    /// effect stops its effects (StopEffects of its caster). m_bDirty is not set: the sums keep it (<see cref="AdditionalBuff.HeldInSums"/>).
+    /// </summary>
+    void DisableWithoutRequiredSkill(AdditionalBuff b)
+    {
+        if (b.Enabled == 0 || !OwnerIsMyPc || CurrentSkillId == null) return;
+        var lv = b.LevelData;
+        if (lv == null || !lv.ImmediateActiveRequireSkill || lv.UsedSkillIds is not { Length: > 0 } used) return;
+        if (Array.BinarySearch(used, CurrentSkillId()) >= 0) return;
+        b.Enabled = 0;
+        b.HeldInSums = true;
+        if (lv.IsKeepCondition99) StopEffects(b, b.CasterId);
     }
 
     /// <summary>PlayInvokeEffectsByEvent @0x14096fb20: the invoke effect of each enabled effect whose level's invoke event is

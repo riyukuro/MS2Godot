@@ -15,7 +15,7 @@ namespace Ms2.Ui.Skills;
 public sealed class AdditionalCache
 {
     /// <summary>The format and parse version: bump it with any change to what the build writes or how the XML is read.</summary>
-    public const int Version = 28;     // 2: the levels' EventBuffType; 3: PvpOnOff; 4: ForceApplyTarget, Hide; 5: SpecialEffect; 6: InvokeEffect; 7: SpecialAbility; 8: DisableRevivalHere; 9: Invincible, SuperArmor, SuperArmorApplyFieldType; 10: the GMS2 additionaleffect/ files; 11: the GMS2 koradditionaldescription files; 12: the GMS2 special abilities; 13: MaxBuffCount, Stun, StunAnimation; 14: the motion effects, InvokeEvent, OverlapKeep; 15: DotSoundMaterial; 16: IconBalloonOnOff; 17: Category; 18: the Shield; 19: AttackPossibleSkillIds; 20: the Recovery rows; 21: AlphaBlending; 22: Scale; 23: AllowBattleRidingState; 24: ConfusionMove; 25: NoFly; 26: SkillUseDisable, SkillUseDisableIds; 27: ItemSlotDisable; 28: FixedZRotation
+    public const int Version = 29;     // 2: the levels' EventBuffType; 3: PvpOnOff; 4: ForceApplyTarget, Hide; 5: SpecialEffect; 6: InvokeEffect; 7: SpecialAbility; 8: DisableRevivalHere; 9: Invincible, SuperArmor, SuperArmorApplyFieldType; 10: the GMS2 additionaleffect/ files; 11: the GMS2 koradditionaldescription files; 12: the GMS2 special abilities; 13: MaxBuffCount, Stun, StunAnimation; 14: the motion effects, InvokeEvent, OverlapKeep; 15: DotSoundMaterial; 16: IconBalloonOnOff; 17: Category; 18: the Shield; 19: AttackPossibleSkillIds; 20: the Recovery rows; 21: AlphaBlending; 22: Scale; 23: AllowBattleRidingState; 24: ConfusionMove; 25: NoFly; 26: SkillUseDisable, SkillUseDisableIds; 27: ItemSlotDisable; 28: FixedZRotation; 29: ImmediateActiveRequireSkill, UsedSkillIds
     const uint Magic = 0x4441324D;     // "M2AD"
     const uint EndMagic = 0x444E4541;  // "AEND"
 
@@ -176,6 +176,9 @@ public sealed class AdditionalCache
             w.Write(l.OverlapKeep != null);
             if (l.OverlapKeep != null) { WriteRows(w, l.OverlapKeep.Start); WriteRows(w, l.OverlapKeep.Keep); WriteRows(w, l.OverlapKeep.End); }
             w.Write(l.FixedZRotation);
+            w.Write(l.ImmediateActiveRequireSkill);
+            w.Write(l.UsedSkillIds?.Length ?? -1);
+            if (l.UsedSkillIds != null) foreach (var v in l.UsedSkillIds) w.Write(v);
         }
     }
 
@@ -342,6 +345,8 @@ public sealed class AdditionalCache
             }
             if (r.ReadBoolean()) l.OverlapKeep = new OverlapKeepEffects(ReadRows(r), ReadRows(r), ReadRows(r));
             l.FixedZRotation = r.ReadSingle();
+            l.ImmediateActiveRequireSkill = r.ReadBoolean();
+            l.UsedSkillIds = ReadUInts(r);
             d.Levels.Add(l);
         }
         return d;
