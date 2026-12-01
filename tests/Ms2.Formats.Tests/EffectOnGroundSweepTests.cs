@@ -1,0 +1,83 @@
+using System.Xml.Linq;
+using Ms2.Formats.Pack;
+using Ms2.Formats.Text;
+using Ms2.Formats.World;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>
+/// Every effect xml's parts with an "attachInfo" (CNifEffectParam reads "onGround" there, nifeffectparam.cpp:393, default
+/// false at :353; no other param reads it, so a non-nif part's value is counted and dropped): each nif part's
+/// <see cref="EffectPart.OnGround"/> is the element's own onGround value, counted by attach type
+/// (the Godot client snaps type 0 parts, whose root is the world; the client's per-frame snap on types 1-4 is listed, not
+/// played). The rise above the hit (effectservice.cpp:971-983) is 1, and 51 on a PropCollisionGroup 8 entity.
+/// </summary>
+[DataFixture]
+public class EffectOnGroundSweepTests
+{
+    [Test]
+    public void TheRiseAboveTheHitIsOneAndFiftyOneOnGroupEight()
+    {
+        Assert.That(EffectOnGround.RayUp, Is.EqualTo(60f));
+        for (int g = 0; g < 32; g++)
+            Assert.That(EffectOnGround.Lift(g), Is.EqualTo(g == 8 ? 51f : 1f), $"group {g}");
+    }
+
+    [Test, GameData]
+    public void EveryPartsOnGroundIsItsAttachInfosValue()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        int xmls = 0, unread = 0, parts = 0, withInfo = 0, rawOn = 0, rawOff = 0, notNif = 0;
+        var onByKind = new int[5];
+        var onByType = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var values = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var examples = new List<string>();
+        var bad = new List<string>();
+        foreach (var entry in packs.List("Xml").Where(e => e.StartsWith("effect/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal)).OrderBy(e => e, StringComparer.Ordinal))
+        {
+            XDocument x;
+            List<EffectPart> list;
+            try { x = PackXml.Parse(packs.Read("Xml", entry)); list = EffectTable.Parse(x); }
+            catch { unread++; continue; }
+            xmls++;
+            // the oracle: the raw onGround values of the xml's attachInfo elements, in document order
+            var raw = new List<bool>();
+            foreach (var a in x.Descendants("attachInfo"))
+            {
+                string v = (string)a.Attribute("onGround");
+                if (v == null) { raw.Add(false); continue; }
+                values[v] = values.GetValueOrDefault(v) + 1;
+                bool on = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase);
+                if (!on && v != "0" && !v.Equals("false", StringComparison.OrdinalIgnoreCase)) bad.Add($"{entry}: onGround \"{v}\"");
+                if (on) rawOn++; else rawOff++;
+                if (on && EffectSkipTable.ParseEffectType((string)a.Parent?.Attribute("type")) != EffectSkipTable.TypeNif) { notNif++; on = false; }
+                raw.Add(on);
+            }
+            var parsed = new List<bool>();
+            foreach (var p in list)
+            {
+                parts++;
+                if (p.AttachType == null && p.ParentNode == null && !p.AttachToNode && !p.OnGround) continue;
+                withInfo++;
+                if (!p.OnGround) continue;
+                if (p.TypeId != EffectSkipTable.TypeNif) bad.Add($"{entry}: a {p.Type} part on the ground");
+                onByKind[p.AttachKind]++;
+                onByType[p.Type ?? "?"] = onByType.GetValueOrDefault(p.Type ?? "?") + 1;
+                if (examples.Count < 8 && p.AttachKind == 0) examples.Add($"{entry} {p.Type} {p.AttachType ?? "-"}");
+            }
+            int wantOn = raw.Count(b => b), gotOn = list.Count(p => p.OnGround);
+            if (wantOn != gotOn) bad.Add($"{entry}: {gotOn} parts on the ground, the xml has {wantOn}");
+        }
+        TestContext.WriteLine($"{DataSets.Var}: effect xmls {xmls} (unreadable {unread}); parts {parts}, with attach info {withInfo}; " +
+            $"onGround on {rawOn} / off {rawOff}, on a part that is not a nif (dropped) {notNif}; on the ground by attach type 0..4: {string.Join(" ", onByKind)} " +
+            $"(type 0 snapped, 1-4 listed); by part type: {string.Join(", ", onByType.Select(kv => $"{kv.Key} {kv.Value}"))}; " +
+            $"values {string.Join(", ", values.Select(kv => $"\"{kv.Key}\" {kv.Value}"))}; failing {bad.Count}");
+        foreach (var e in examples) TestContext.WriteLine("  e.g. " + e);
+        foreach (var b in bad.Take(40)) TestContext.WriteLine("  BAD " + b);
+        Assert.That(xmls, Is.GreaterThan(1000), "effect xmls read");
+        Assert.That(rawOn, Is.GreaterThan(0), "parts with onGround");
+        Assert.That(onByKind[0], Is.GreaterThan(0), "type 0 parts on the ground");
+        Assert.That(bad, Is.Empty);
+    }
+}

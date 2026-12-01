@@ -566,6 +566,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
                 // AttachToOwnerNode (nifeffectparam.cpp:1044): in the world at the actor's node, not following it
                 fx.FileSpace = ModelBuilder.ToGodot(at.Compose(local));
                 fx.Transform = GlobalTransform.AffineInverse() * CombatLayer.ActorPlace(part, actor);
+                if (part.OnGround) fx.Transform = EffectGround.OnGround(fx.Transform, this, FieldBuilder.ToGodotPoint(at.Compose(local).T));
                 AddChild(fx);
             }
             else if (actor != null)
@@ -582,6 +583,9 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             else
             {
                 fx.FileSpace = ModelBuilder.ToGodot(at.Compose(local));
+                // onGround on a root in the world (EffectNode::UpdateWorldData, effectservice.cpp:971-983): on the ground
+                // below it (EffectGround); a root on an actor's node (types 1-4) is not snapped
+                if (part.OnGround && part.AttachKind == 0) fx.Transform = EffectGround.OnGround(fx.Transform, this, FieldBuilder.ToGodotPoint(at.Compose(local).T));
                 AddChild(fx);
             }
             if (keep) nodes.Add(fx);

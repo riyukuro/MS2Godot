@@ -129,7 +129,7 @@ void fragment() {
     /// Sound and light parts play at its place now.
     /// These are inserts, kept by no id, so no release reaches them: vfunc_11 (:946), which leaves a type 1 part in the world
     /// on a skill state's release, is RegionSkills.ReleaseFromState's.
-    /// STILL-OPEN: onGround is not applied to type 0 parts (EffectNode::UpdateWorldData, effectservice.cpp:971).
+    /// A type 0 part with onGround starts on the ground below its root (<see cref="EffectGround"/>).
     /// </summary>
     public void PlayEffectOn(string xmlPath, Node3D actor, int casterKind)
     {
@@ -208,6 +208,8 @@ void fragment() {
             if (FxTrace && actor != null)
                 GD.Print($"fx: part {part.AttachKind} {part.FilePath} [{part.ParentNode}] starts at {actor.GlobalTransform.AffineInverse() * (host.GlobalTransform * place).Origin} on the actor");
             var ownAt = own ? G(part.Translate[0], part.Translate[1], part.Translate[2]) : Godot.Vector3.Zero;
+            // onGround on a root in the world (EffectNode::UpdateWorldData, effectservice.cpp:971-983): on the ground below it
+            if (part.OnGround && part.AttachKind == 0) place = EffectGround.OnGround(place, host, ownAt);
             // CNifEffect::vfunc_3 (nifeffectparam.cpp:757-766): the part's root at its world place, row 1 at the part's
             // viewDistance for the effect's kind; out of view, the part is not made. No caller here sets the target's
             // no-cull flag (m_b30: AdditionalCli's keep effects and the kind 0 area effects only).

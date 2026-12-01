@@ -122,6 +122,13 @@ public sealed class EffectPart
     /// </summary>
     public bool UseLighting = true;
     /// <summary>
+    /// A nif part's &lt;attachInfo onGround&gt; (false when absent, nifeffectparam.cpp:353, :393; no other param reads it, so a
+    /// sound part's is ignored): CNifEffect::vfunc_3 sets it on the part's
+    /// root (SetOnGround, :715), and EffectNode::UpdateWorldData (effectservice.cpp:971-983) puts the root's world translate
+    /// on the ground below it (<see cref="EffectOnGround"/>).
+    /// </summary>
+    public bool OnGround;
+    /// <summary>
     /// m_nAttachType: ParseAttachType of attachType (nifeffectparam.cpp:275: Node 1, Mesh 2, WeaponL 3, WeaponR 4, else 0,
     /// CompareNoCase), set to 1 by attachToNode="true" (:398). CNifEffect::vfunc_3 switches on it (:717): 0 puts the part
     /// under the world effect root (AttachToOwnerNode), the others under a node of the actor.
@@ -276,6 +283,7 @@ public sealed class EffectTable
                 p.AttachToNode = B((string)a.Attribute("attachToNode"), false);
                 p.ApplyNodeTransform = B((string)a.Attribute("applyNodeTransform"), false);
                 p.UseLighting = B((string)a.Attribute("useLighting"), true);
+                p.OnGround = p.TypeId == EffectSkipTable.TypeNif && B((string)a.Attribute("onGround"), false);   // only CNifEffectParam reads it
             }
             if (e.Element("applyNodeTransform") is { } an)
             {
