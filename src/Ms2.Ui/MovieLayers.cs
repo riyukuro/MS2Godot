@@ -18,6 +18,13 @@ public static class CommonDepth
         MouseCursor = 39, Matinee = 40, ClearScreen = 41, Max = 42;
 }
 
+/// <summary>GFxSceneService sub scene ids (GetSubSceneId) the HUD tells apart.</summary>
+public static class SubSceneId
+{
+    public const int Field = 0x620001d, BeautyShop = 0x620001f, UiHidden = 0x6200020, MiniGame = 0x6200022, Talk = 0x6200031,
+        CutScene = 0x6200041, InstanceEntry = 0x6200086;
+}
+
 /// <summary>
 /// Which of the <see cref="CommonDepth"/> layers are drawn. CUIService::SetMovieLayerVisible (0x141add1b0) calls
 /// GFxManager::SetMoviesLayerVisible (gfxmanager.cpp:402), which has every movie's MovieClipLoader run setVisibleLayer:
@@ -135,6 +142,25 @@ public sealed class MovieLayers
 
     /// <summary>Neither the talk nor the cut scene is current: the field's scene (0x620001d) owns the shortcut keys.</summary>
     public bool InFieldScene => !InTalk && !InCutScene;
+
+    /// <summary>
+    /// The current sub scene when it is one of the others that leave the field's (0x620001d): <see cref="SubSceneId"/>'s beauty
+    /// shop, UI hide key, mini games and 0x6200086; 0 when none. Set by <see cref="EnterSubScene"/>, cleared by <see cref="LeaveSubScene"/>.
+    /// These scenes change no layer here (the talk and the cut scene do); only the EP gauge reads them.
+    /// </summary>
+    public int OtherSubScene { get; private set; }
+
+    /// <summary>GFxSceneService::SetSubScene(<paramref name="id"/>) for one of the sub scenes that has no layer effect here.</summary>
+    public void EnterSubScene(int id) => OtherSubScene = id;
+
+    /// <summary>The sub scene <paramref name="id"/> is left for the field's: nothing when another sub scene replaced it meanwhile.</summary>
+    public void LeaveSubScene(int id) { if (OtherSubScene == id) OtherSubScene = 0; }
+
+    /// <summary>
+    /// GetSubSceneId() == 0x620001d, the test UIEpProgress::vfunc_57 (@0x1419319a0, uiepprogress.cpp:110-125) hides the gauge on:
+    /// the talk and the cut scene as <see cref="InFieldScene"/>, and no <see cref="OtherSubScene"/>.
+    /// </summary>
+    public bool InEpGaugeScene => InFieldScene && OtherSubScene == 0;
 
     /// <summary>
     /// The field gives way to the cut scene (0x6200041): UISceneGamePlay::vfunc_49 (@0x141aca0d0, uiscenegame.cpp:1067-1080;

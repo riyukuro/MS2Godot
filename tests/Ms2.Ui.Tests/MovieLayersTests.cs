@@ -119,4 +119,33 @@ public class MovieLayersTests
             .Select(layers.IsVisible), Is.All.False);
         Assert.That(new[] { CommonDepth.SystemText, CommonDepth.ChatBalloon }.Select(layers.IsVisible), Is.All.True);
     }
+
+    [TestCase(SubSceneId.BeautyShop)]
+    [TestCase(SubSceneId.UiHidden)]
+    [TestCase(SubSceneId.MiniGame)]
+    [TestCase(SubSceneId.InstanceEntry)]
+    public void AnOtherSubSceneLeavesTheFieldsSceneForTheEpGaugeOnly(int subScene)
+    {
+        var layers = new MovieLayers();
+        Assert.That((layers.InEpGaugeScene, layers.OtherSubScene), Is.EqualTo((true, 0)));
+        layers.EnterSubScene(subScene);
+        Assert.That((layers.InEpGaugeScene, layers.InFieldScene), Is.EqualTo((false, true)), "no layer or key effect here");
+        layers.LeaveSubScene(SubSceneId.Talk);      // another scene's leave does not end it
+        Assert.That(layers.InEpGaugeScene, Is.False);
+        layers.LeaveSubScene(subScene);
+        Assert.That(layers.InEpGaugeScene, Is.True);
+    }
+
+    [Test]
+    public void TheTalkAndTheCutSceneStillLeaveTheEpGaugeScene()
+    {
+        var layers = new MovieLayers();
+        layers.EnterTalk();
+        Assert.That(layers.InEpGaugeScene, Is.False);
+        layers.LeaveTalk();
+        layers.EnterCutScene();
+        Assert.That(layers.InEpGaugeScene, Is.False);
+        layers.LeaveCutScene();
+        Assert.That(layers.InEpGaugeScene, Is.True);
+    }
 }

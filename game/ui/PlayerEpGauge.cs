@@ -85,11 +85,11 @@ public sealed partial class PlayerEpGauge : CanvasLayer
         var c = new EpProgressController
         {
             Enabled = () => GameOptions.Current.BattleOption.DisplayEpGauge,
-            // GFxSceneService's sub scene: an NPC talk (0x6200031) or the cinematic key mode (0x6200041) is not the field's.
-            // STILL-OPEN: the other sub scenes that hide it in the client (the beauty shop 0x620001f, keytable.cpp:765; the mini
-            // games 0x6200022, uibluemarblegamedialog.cpp:192; the UI hide key's 0x6200020, uiscenegame.cpp:264; 0x6200086,
-            // scenestategame.cpp:2361) have no sub scene state here yet (the live guide world's SubSceneId is always 0).
-            InFieldScene = () => MovieLayerHost.Layers.InFieldScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
+            // GFxSceneService's sub scene: only the field's (0x620001d) shows it. The NPC talk, the cinematic key mode (0x6200041) and
+            // the beauty shop (0x620001f) are tracked here. STILL-OPEN: the sources of the UI hide key's 0x6200020 (uiscenegame.cpp:264),
+            // the mini games' 0x6200022 (uibluemarblegamedialog.cpp:192, uicardreversegamedialog.cpp:152) and 0x6200086
+            // (scenestategame.cpp:2361) are not ported, so nothing calls MovieLayers.EnterSubScene for them yet.
+            InFieldScene = () => MovieLayerHost.Layers.InEpGaugeScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
         };
         if (HudScene.GateTickMs != null) c.TickMs = HudScene.GateTickMs;
         try

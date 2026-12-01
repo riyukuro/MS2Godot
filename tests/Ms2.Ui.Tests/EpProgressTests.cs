@@ -195,6 +195,32 @@ public class EpProgressTests
         Assert.That(r.Visible, Is.False, "another sub scene");
     }
 
+    /// <summary>
+    /// UIEpProgress::vfunc_57 (uiepprogress.cpp:110-125) hides the gauge for every sub scene but the field's: each of the beauty
+    /// shop, the UI hide key, the mini games and 0x6200086 hides it while current and shows it again once left.
+    /// </summary>
+    [TestCase(SubSceneId.BeautyShop)]
+    [TestCase(SubSceneId.UiHidden)]
+    [TestCase(SubSceneId.MiniGame)]
+    [TestCase(SubSceneId.InstanceEntry)]
+    [GameData]
+    public void EachOtherSubSceneHidesItAndLeavingItShowsItAgain(int subScene)
+    {
+        var r = Entered();
+        var layers = new MovieLayers();
+        r.C.InFieldScene = () => layers.InEpGaugeScene;
+        r.Ep(80, 120);
+        r.Frame(5);
+        Assert.That(r.Visible, Is.True, "the field's sub scene");
+        layers.EnterSubScene(subScene);
+        r.Frame();
+        Assert.That(r.Visible, Is.False, "sub scene 0x" + subScene.ToString("x"));
+        layers.LeaveSubScene(subScene);
+        r.Ep(60, 120);                   // started again in mode 0 by the drop
+        r.Frame();
+        Assert.That(r.Visible, Is.True, "back in the field's sub scene");
+    }
+
     [Test, GameData]
     public void AnEpBallPickupShowsItWithoutADrop()
     {

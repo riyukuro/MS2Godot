@@ -35,7 +35,13 @@ public partial class HudScene
     {
         if (unwatchBeauty != null || Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         beautyFlow.CreateController = () => CreateBeauty(live);
-        beautyFlow.Show = ShowBeauty;
+        beautyFlow.Show = c =>
+        {
+            // SendBeauty's SetSubScene(0x620001f) (scenestategame.cpp:8714); the shop's leaving returns to the field's scene
+            MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+            c.Closed += () => MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+            ShowBeauty(c);
+        };
         beautyFlow.Log = m => GD.Print(m);
         beautyFlow.CreateCustomize = () => CreateBeautyCustomize(live);
         beautyFlow.SendOpenRequest = uid => live.SendBeauty(new BeautyOpenRequest(uid));   // SendBeauty (scenestategame.cpp:8714)
@@ -78,6 +84,7 @@ public partial class HudScene
             live.Me.OwnItemPutOn -= OnOwnPutOn;
             live.BeautyPacketReceived -= OnBeautyPacket;
             beautyFlow.Shutdown();
+            MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             beautyStyleFlow.Shutdown();
             itemColoringFlow.Shutdown();
             beautyTalk = null;
