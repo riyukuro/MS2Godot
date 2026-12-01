@@ -634,6 +634,10 @@ public sealed partial class RemoteLayer : Node3D
     public Func<int, (int Skill, short Level)?> RegionSkillOf;
 
     Ms2.Ui.Skills.SkillDamageTable SkillDamage => skillDamage ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).SkillDamage;
+    Ms2.Ui.Skills.SkillDataTable skillRows;
+    /// <summary>The skill rows (SkillDataTableCli), kept after the first read: the per-hit super armor reads them with no
+    /// allocation (GameTables.Shared makes its factory closure on every call).</summary>
+    Ms2.Ui.Skills.SkillDataTable SkillRows => skillRows ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Skills.Skills;
     static readonly Ms2.Formats.Options.GameOption.Battle defaultBattle = new();
     /// <summary>CDamageRecord::GetAttackData then m_damage (<see cref="Ms2.Ui.Skills.SkillDamageTable.Get"/>); null when none.</summary>
     public Ms2.Ui.Skills.SkillAttackDamage AttackDamage(int skillId, int level, int motion, int attack) =>
@@ -672,8 +676,7 @@ public sealed partial class RemoteLayer : Node3D
     {
         uint cast = 0;
         if (r.Pc.ClientStateId == RemotePcStates.StateSkill && r.Pc.States.SkillId != 0)
-            cast = Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Skills.Skills
-                .GetSkillData((uint)r.Pc.States.SkillId)?.CastSuperArmor(mapType9) ?? 0;
+            cast = SkillRows.GetSkillData((uint)r.Pc.States.SkillId)?.CastSuperArmor(mapType9) ?? 0;
         return Ms2.Ui.Skills.HitReaction.SuperArmor(r.Pc.ClientStateId, cast, r.Buffs.SuperArmor(mapType9));
     }
 

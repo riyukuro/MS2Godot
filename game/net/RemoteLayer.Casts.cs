@@ -250,14 +250,15 @@ public sealed partial class RemoteLayer
         else e.Fire.Clear();
         if (activated && !string.IsNullOrEmpty(fx.Motion))
             e.Ids.Motion = SpawnKeptEffect(fx.Motion, root, kind);
-        if (superArmor && Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).CommonResource("NPC_SuperArmor") is { Length: > 0 } armorFx)
+        if (superArmor && (npcSuperArmorFx ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).CommonResource("NPC_SuperArmor") ?? "") is { Length: > 0 } armorFx)
             e.SuperArmor = SpawnKeptEffect(armorFx, root, Ms2.Audio.SoundMusicEffectState.CasterSystem);
     }
 
     /// <summary>CSkillRecord::GetSuperArmor (skillrecord.cpp:410-415) of an npc's cast of <paramref name="skillId"/>: the skill
     /// row's stateAttr armor when it counts in the field (map type 9 or not), else 0; 0 for an unknown skill.</summary>
-    uint NpcCastSuperArmor(int skillId) =>
-        Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Skills.Skills.GetSkillData((uint)skillId)?.CastSuperArmor(HitMapType() == 9) ?? 0;
+    uint NpcCastSuperArmor(int skillId) => SkillRows.GetSkillData((uint)skillId)?.CastSuperArmor(HitMapType() == 9) ?? 0;
+
+    string npcSuperArmorFx;   // CommonResource m_strNpcSuperArmor, read on the first armored cast ("" for none)
 
     /// <summary>
     /// StateSkill::vfunc_5 (stateskill.cpp:515-567) for an npc leaving the state for <paramref name="next"/>: the motion

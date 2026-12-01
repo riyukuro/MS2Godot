@@ -200,6 +200,10 @@ public partial class SuperArmorCheck : Node3D
         await Frame();
         Check(npcs.StateOf(boss.Obj) == 0x10 && NpcArmorHandle(boss.Obj) is 0 or -2,
             $"boss {boss.Id} casting {ArmoredSkill}: state {npcs.StateOf(boss.Obj)}, armor handle {NpcArmorHandle(boss.Obj)}");
+        // the npc removed mid-cast (despawn, field leave): its state is left, so the effect does not outlive it
+        layer.Tracker.Events.Enqueue(new NpcRemovedEvent(0, mob.Obj, false));
+        for (int i = 0; i < 5 && h2 > 0 && kept.Contains(h2); i++) await Frame();
+        Check(h2 <= 0 || !kept.Contains(h2), $"npc {mob.Id}'s NPC_SuperArmor effect {h2} is still kept after the npc was removed mid-cast");
         GD.Print($"super armor: npc {mob.Id} ({mob.Seq}) keeps {armorFx} for {ArmoredSkill} and drops it on exit, none for {PlainSkill}; boss {boss.Id} none");
         Done();
     }
