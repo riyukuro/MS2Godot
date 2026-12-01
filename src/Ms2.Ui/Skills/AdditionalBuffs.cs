@@ -474,8 +474,11 @@ public sealed class AdditionalBuffList
     /// when their count is over 0 or their rate over epsilon (InvokeEffectOption::Accumulate @0x140267220). Returns the count
     /// (GetCount) and the rate (GetAmount) in <paramref name="amount"/>.
     /// STILL-OPEN: the client collects only when the equipment refreshes (CEquipment::FUN_1411e7320, equipment.cpp:3054), so
-    /// its stats can lag the buffs; this reads the held effects at the call. The effect options (effectID / effectGroupID,
-    /// FUN_14081d8e0) have no reader here.
+    /// its stats can lag the buffs; this reads the held effects at the call. The effect options (effectID / effectGroupID with
+    /// the effects whose first level's &lt;Basic groupIDs&gt; is that group, SkillDataTableCli::GetAdditionalGroup,
+    /// skilldatatablecli.cpp:333, :370-381; types of FUN_14081d8e0) go to CEquipment::m_effectStats, which only
+    /// CDPSMeterSystem reads (type 5, a dot record's rate, dpsmetersystem.cpp:1145); that meter is not ported, so they have
+    /// no reader here.
     /// </summary>
     public int SkillInvokeOption(int type, uint skillId, uint skillGroupId, out float amount)
     {
