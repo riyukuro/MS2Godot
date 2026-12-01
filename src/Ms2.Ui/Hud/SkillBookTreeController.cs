@@ -76,16 +76,19 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
     /// <summary>FindItemByTag(0x76) != null (the item tag SkillBookTreeAddTabCoupon): the player holds a usable tab coupon. The host
     /// reads the bag; the window only shows the coupon checkbox and sends whether it was ticked, the server takes the coupon.</summary>
     public Func<bool> HasTabCoupon = () => false;
-    /// <summary>Unk_SkillService::State() == 1 (CheckApply @0x140ecd6d0 :634): the platform is busy with a request. STILL-OPEN: the
-    /// platform service is not ported, so the host leaves it false and no apply is ever held back by it.</summary>
+    /// <summary>The platform's State() == 1 (slot +0x120, CheckApply @0x140ecd6d0 :634): busy with a request. The KMS platform keeps
+    /// CClientPlatformBase::vfunc_36 @0x140c75ba0 (ms2clientplatformbase.cpp:309), which returns 0, so the host leaves it false;
+    /// only the Tencent platform answers from a player value.</summary>
     public Func<bool> PlatformBusy = () => false;
     /// <summary>The number the busy notice carries: the client constant at +0x6aa8 of the constants block (its name is not recovered).
-    /// STILL-OPEN: the notice is only reachable with <see cref="PlatformBusy"/>.</summary>
+    /// STILL-OPEN: the value; the notice is only reachable with <see cref="PlatformBusy"/>.</summary>
     public Func<int> PlatformBusyValue = () => 0;
     /// <summary>The paid tab's price: the constant SkillBookTreeAddTabFeeMerat (+0x8bb8, 1000 unless the tables set it).</summary>
     public Func<uint> TabPrice = () => 1000;
-    /// <summary>The platform's HasMoney / HasMeret(price). STILL-OPEN: the platform service is not ported; the host answers with the
-    /// merat balance.</summary>
+    /// <summary>OnAddTabPayConfirm's HasMoney(price) || HasMeret(price) (slots +0x148 / +0x140). On the KMS platform HasMeret is
+    /// CClientPlatformBase::vfunc_40 @0x140c75bf0: GetMeratBalance() (DAT_143ab2978, the four merat wallet kinds summed) covers the
+    /// price; the host answers with that sum. STILL-OPEN: HasMoney (vfunc_41 @0x140c75c80, the red merat for an admin level of
+    /// 52 and up with the feature) is not read, the port has no admin level.</summary>
     public Func<uint, bool> CanPayTab = _ => false;
     /// <summary>The platform merat payment box (CUIService FUN_141add1f0) for a short balance: raised instead of the AddPaid request,
     /// so nothing is sent. The host opens the purchase dialog; where it is not ported it only logs.</summary>

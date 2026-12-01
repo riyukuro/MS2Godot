@@ -1271,13 +1271,23 @@ public class SkillBookTreeTests
         c.Button += buttons.Add;
         c.OnCallback("onAddTab", Array.Empty<object>());
         var box = boxes.Last();
+        int shorts = 0;
+        c.PaymentShort += () => shorts++;
+        uint asked = 0;
+        c.CanPayTab = price => { asked = price; return false; };
         c.CheckboxChecked = (b, n) => false;
-        Assert.That(box.Callback(0, box), Is.True);                   // no coupon, cannot pay
-        Assert.That(sent.OfType<SkillBookTreeAddPaid>(), Is.Empty);
-        Assert.That(c.WaitServer, Is.False);
+        int tabs = c.Tabs.Count;
+        Assert.That(box.Callback(0, box), Is.True);                   // no coupon, cannot pay: the payment box, nothing sent
+        Assert.That((shorts, asked, sent.Count, c.WaitServer, c.Tabs.Count), Is.EqualTo((1, c.TabPrice(), 0, false, tabs)));
+        c.CheckboxChecked = (b, n) => true;                           // ticked, but no usable coupon in the bag
+        c.HasTabCoupon = () => false;
+        Assert.That(box.Callback(0, box), Is.True);
+        Assert.That((shorts, sent.Count, c.WaitServer, c.Tabs.Count), Is.EqualTo((2, 0, false, tabs)));
+        c.CheckboxChecked = (b, n) => false;
         c.CanPayTab = _ => true;
         Assert.That(box.Callback(0, box), Is.True);
         Assert.That(sent.OfType<SkillBookTreeAddPaid>().Single().Coupon, Is.False);
+        Assert.That((shorts, c.Tabs.Count), Is.EqualTo((2, tabs)));   // no tab until the server answers
         Assert.That(c.WaitServer, Is.True);
         // the server's mode 4 answer: max tabs, the success notice, one more tab, and the wait is over
         var notices = new List<string>();
