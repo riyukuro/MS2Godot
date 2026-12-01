@@ -110,8 +110,13 @@ public class WeaponCubeSweepTests
         Assert.That(refusedByRange, Is.GreaterThan(0), "the range refuses some cubes from the cell's far point");
         Assert.That(outOfReach, Is.EqualTo(0), "cubes with no point whose near cell is theirs");
         // the counts the data holds today (a changed number is a data change to look at, not a failure of the pick)
-        var (wantMaps, wantCubes) = DataSets.Name == "gms2" ? (282, 8472) : (287, 8507);
-        Assert.That((mapsWith, weapons), Is.EqualTo((wantMaps, wantCubes)), "maps with weapon cubes, weapon cubes");
+        // kms: the dev client's own data has 286 maps with weapon cubes, the restored data one more; the cubes are the same 8507
+        if (DataSets.Name == "gms2") Assert.That((mapsWith, weapons), Is.EqualTo((282, 8472)), "maps with weapon cubes, weapon cubes");
+        else
+        {
+            Assert.That(mapsWith, Is.EqualTo(286).Or.EqualTo(287), "maps with weapon cubes");
+            Assert.That(weapons, Is.EqualTo(8507), "weapon cubes");
+        }
         Assert.That(maxRange, Is.EqualTo(900f), "the largest active distance");
         Assert.That(minRange, Is.EqualTo(75f), "the smallest active distance");
     }
