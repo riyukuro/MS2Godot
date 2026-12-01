@@ -447,9 +447,14 @@ public static class SkillCast
     /// still faces the old way (the skill state's enter then turns the body to it, Player.PlaySkillSequence).
     /// STILL-OPEN: with no key held the client's m_k5c is CalcMoveDirection's ZERO; the port keeps the facing's forward
     /// there (the server reads the Skill packet's direction, and no retail capture shows a zero one).
-    /// TryGetFixedZRotation (the additional effect that fixes the rotation, :2824) is not ported.
+    /// Last, AdditionalCliList::TryGetFixedZRotation (:2823; additionalcli_2.cpp:686-691) overwrites the rotation's z with the
+    /// owner's buff list's fixed z rotation <paramref name="fixedZRotation"/> (<see cref="AdditionalBuffList.FixedZRotation"/>)
+    /// when it is not 0; the direction (the move keys' CalcMoveDirection) stays.
+    /// STILL-OPEN: the same rotation also fixes the body's own turns (PCBase::vfunc_21, pcbase.cpp:930-936) and the ridee's
+    /// (ridee.cpp:580); neither is ported, so with no move key the direction here is the unfixed facing's forward.
     /// </summary>
-    public static void Aim(CastRecord r, Vector3 position, float rotZ, Vector3 moveDir, CastRecord running, bool feature0xca)
+    public static void Aim(CastRecord r, Vector3 position, float rotZ, Vector3 moveDir, CastRecord running, bool feature0xca,
+        float fixedZRotation = 0f)
     {
         r.Position = position;
         var d = r.Skill;
@@ -463,6 +468,7 @@ public static class SkillCast
         rotZ = AimRotZ(rotZ, moveDir);
         float rad = rotZ * (MathF.PI / 180f);
         r.Direction = new Vector3(MathF.Sin(rad), -MathF.Cos(rad), 0);
+        if (fixedZRotation != 0f) rotZ = fixedZRotation;
         r.Rotation = new Vector3(0, 0, rotZ);
     }
 

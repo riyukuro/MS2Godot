@@ -67,6 +67,10 @@ public sealed class AdditionalLevelData
     /// (additionalcli_2.cpp:1086-1091) ORs the masks and joins the sets of the enabled, unsuspended effects.</summary>
     public uint SkillUseDisable;
     public uint[] SkillUseDisableIds;
+    /// <summary>&lt;Motion fixedZRotation&gt; (m_motion.m_fFixedZRotation +0xc0, additionalactionadditional.cpp:1115; GMS2's
+    /// MotionProperty, which also writes useFixedZRotation="1", an attribute the KMS reader does not read): the yaw in degrees
+    /// FUN_140972a00 (additionalcli_2.cpp:1098-1099) takes as the list's fixed z rotation when it is above 0; 0 for none.</summary>
+    public float FixedZRotation;
     /// <summary>&lt;Motion startEffect keepEffect stopEffect invokeEffect&gt; (m_motion.m_strStartEffect ... m_strInvokeEffect,
     /// additionalactionadditional.cpp:1095-1098): the effect xmls AdditionalCli plays on its owner (PlayStartEffect,
     /// PlayKeepEffect, PlayStopEffect, PlayInvokeEffect, additionalcli_1.cpp); empty for none.</summary>
@@ -206,6 +210,7 @@ public sealed class AdditionalLevelData
             lv.NoFly = Xml.Int(motion, "noFly");
             lv.SkillUseDisable = Xml.UInt(motion, "skillUseDisable");
             lv.SkillUseDisableIds = TokenSet((string)motion.Attribute("skillUseDisableIDs"));
+            lv.FixedZRotation = Xml.Float(motion, "fixedZRotation");
             lv.StartEffect = (string)motion.Attribute("startEffect") ?? "";
             lv.KeepEffect = (string)motion.Attribute("keepEffect") ?? "";
             lv.StopEffect = (string)motion.Attribute("stopEffect") ?? "";

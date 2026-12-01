@@ -515,6 +515,23 @@ public sealed class AdditionalBuffList
     }
 
     /// <summary>
+    /// m_motion.m_fFixedZRotation as FUN_140972a00 (additionalcli_2.cpp:1098-1099) sums it: the last enabled, unsuspended
+    /// effect whose level's fixedZRotation is above 0 sets it; 0 for none. TryGetFixedZRotation @0x140970eb0
+    /// (additionalcli_2.cpp:686-691) gives it only when it is not 0 (<see cref="SkillCast.Aim(CastRecord, System.Numerics.Vector3, float, System.Numerics.Vector3, CastRecord, bool, float)"/>).
+    /// STILL-OPEN: the client walks the CAtlMap's hash order; here it is the add order (they differ only with two such effects).
+    /// </summary>
+    public float FixedZRotation
+    {
+        get
+        {
+            float z = 0f;
+            foreach (var b in map.Values)
+                if (b.Enabled != 0 && !b.Suspended && b.LevelData is { FixedZRotation: > 0f } l) z = l.FixedZRotation;
+            return z;
+        }
+    }
+
+    /// <summary>
     /// GetForceApplyTarget @0x140970b10 (additionalcli_2.cpp:593), m_nForceApplyTarget as FUN_140972a00 (:1096) sums it: the OR
     /// of the levels' forceApplyTarget over the enabled, unsuspended effects.
     /// </summary>

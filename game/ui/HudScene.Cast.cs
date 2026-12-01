@@ -594,7 +594,7 @@ public partial class HudScene
         var g = player.GlobalPosition;
         var k = player.CastAimDirection();      // the move keys held now (FUN_141683900), godot axes
         SkillCast.Aim(r, new System.Numerics.Vector3(g.X, -g.Z, g.Y), player.FacingRotZ, new System.Numerics.Vector3(k.X, -k.Z, 0),
-            ownCast, hudModel.IsFeatureEnabled(0xca));
+            ownCast, hudModel.IsFeatureEnabled(0xca), ownBuffs?.FixedZRotation ?? 0f);
         AutoTargetOwn(r, turn);
     }
 
