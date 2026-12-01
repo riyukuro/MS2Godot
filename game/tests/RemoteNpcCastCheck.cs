@@ -157,7 +157,32 @@ public partial class RemoteNpcCastCheck : Node3D
         float nextHeld = await Held(obj);
         Check(nextHeld >= 0 && Mathf.Abs(nextHeld - idleHeld) < 0.2f, $"the next cast after the held loop held {nextHeld:0.00} s, not {idleHeld:0.00} s");
 
-        Done($"npc {npcId} {seq}, same-sequence position {before:0.000} -> {after:0.000} s, last motion held {idleHeld:0.00} s, without idle on end {keptHeld:0.00} s, after a held loop {nextHeld:0.00} s");
+        // a body whose loop keys are only in the kfm's companion xml (21000021 Attack_01_B: loopstart 0.02, loopend 0.38, in
+        // both data sets): a loopCount 2 motion plays its two repeats and ends, 2 x 0.36 s after the same motion without them
+        float loopExtra = -1f;
+        const int LoopNpc = 21000021;
+        if (table.Find(LoopNpc) == null) Check(false, $"npc {LoopNpc} is not in the table");
+        else
+        {
+            int lobj = ++obj;
+            Add(lobj, LoopNpc, 100);
+            await Frame();
+            Check(npcs.SequenceId(lobj, "Attack_01_B") >= 0, $"npc {LoopNpc} has no Attack_01_B sequence");
+            row.Motions.Clear();
+            row.Motions.Add(new SkillMotion { SequenceName = "Attack_01_B" });
+            Cast(lobj, 611, 0);
+            await Frame();
+            float plain = await Held(lobj);
+            row.Motions[0] = new SkillMotion { SequenceName = "Attack_01_B", LoopCount = 2 };
+            Cast(lobj, 612, 0);
+            await Frame();
+            float looped = await Held(lobj);
+            loopExtra = plain >= 0 && looped >= 0 ? looped - plain : -1f;
+            Check(plain >= 0 && looped >= 0 && Mathf.Abs(loopExtra - 0.72f) < 0.2f,
+                $"npc {LoopNpc} Attack_01_B held {plain:0.00} s plain and {looped:0.00} s with loopCount 2: not 0.72 s more");
+        }
+
+        Done($"npc {npcId} {seq}, same-sequence position {before:0.000} -> {after:0.000} s, last motion held {idleHeld:0.00} s, without idle on end {keptHeld:0.00} s, after a held loop {nextHeld:0.00} s, companion-xml loop {loopExtra:0.00} s more");
     }
 
     /// <summary>How long the npc stays in the skill state (0x10) from now; -1 when not in it or over 20 s.</summary>
