@@ -56,6 +56,7 @@ public sealed class NpcLayer
         public string OwnerEffect = "";           // m_strEC8: the owner effect (NpcNotice mode 1)
         public int OwnerActor, OwnerEffectId;     // m_nEC0: the pc the effect sits on (a boss block's owner actor); m_nEC4: the kept effect
         public Node3D OwnerNode;                  // the pc node the kept effect hangs on
+        public int KeepEffectId;                  // m_nE54: the row's keep effect, kept from CNpc::vfunc_10 until death or removal
         public Node3D ModelNode;                  // the body's Model node (the hp bar's Eff_UI anchor), null on a placeholder
         public StaticBody3D Capsule;              // m_unk_150: the controller capsule, group 4 alive, 5 dead or capsule-ignored
         public string Kfm;                        // m_strED8: the kfm the actor loads (the row's, or NpcNotice mode 2's)
@@ -361,7 +362,7 @@ public sealed class NpcLayer
         // OnFieldAddNpc for a present object id: WorldService::OnObjectCreated only SetAt's the id maps over the old
         // object (@0x141718cf0); here the old npc is freed, so its id is dropped first like OnFieldRemoveNpc's
         // NotifyRemoveNpc, or a marker keyed by it outlives the npc
-        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); ReleaseOwnerEffect(old); BossGone(n.ObjectId, old); TargetBar?.Invoke()?.Untrack(n.ObjectId); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Root.QueueFree(); }
+        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); ReleaseOwnerEffect(old); StopKeepEffect(old); BossGone(n.ObjectId, old); TargetBar?.Invoke()?.Untrack(n.ObjectId); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Root.QueueFree(); }
         var row = table.Find(n.NpcId);
         if (LiveSession.LiveCheck) Godot.GD.Print($"live: npc add object {n.ObjectId} npc {n.NpcId} row {(row == null ? "no" : "yes")}");
         if (row == null) { NoRow++; return; }
@@ -443,6 +444,8 @@ public sealed class NpcLayer
         Spawned++;
         Added?.Invoke(i.Talk);
         TrackForTargetBar(n.ObjectId, i, row);
+        // CNpc::vfunc_10 at OnObjectCreated, after the packet's vfunc_125(0): a hidden (dead) npc gets neither row effect
+        if (!n.Hidden) StartRowEffects(i, row);
         if (n.Hidden) Die(n.ObjectId, false);      // OnFieldAddNpc (scenestategame.cpp:3556-3558): vfunc_125(0)
         TargetBar?.Invoke()?.Spawned(n.ObjectId);  // CNpc init (unit_14108e1e0_npcactorandvibrate.cpp:578-580): a living tag-4 npc's bar
     }
@@ -530,6 +533,12 @@ public sealed class NpcLayer
         else FieldShadows.Character(i.Root, i.Visual, FieldShadows.NpcKind(row), row.ShadowScale, 1f);
         if (i.Talk != null) i.Talk.Body = i.Visual;
         if (i.EffectUi != null) { i.EffectUi.GetParent()?.RemoveChild(i.EffectUi); i.Visual.AddChild(i.EffectUi); i.EffectUiAt = default; }
+        if (i.KeepEffectId != 0 && row != null)
+        {
+            // the client's kept effect names the actor by object id, so it stays on the new actor; here it hung on the old body
+            StopKeepEffect(i);
+            i.KeepEffectId = SpawnKept(row.KeepEffect, i.Visual, row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc);
+        }
         if (Tags != null) { Tags.AddNpc(i.Root, i.Visual, row); if (i.Dead) Tags.Died(i.Root); }
         var seq = (playing != null ? model.Kfm.ByName(playing) : null) ?? model.Kfm.ByName("Idle_A");
         if (seq != null) Play(i, seq.Id);
@@ -563,6 +572,7 @@ public sealed class NpcLayer
         if (dead) { Die(id, true); return; }
         if (!inst.Remove(id, out var i)) return;
         ReleaseOwnerEffect(i);                      // CNpc::~CNpc (:519-521)
+        StopKeepEffect(i);                          // CNpc::~CNpc (:518-519): m_nE54
         BossGone(id, i);                            // CNpc::vfunc_14 (:613): RemoveCombatBgmTracker
         TargetBar?.Invoke()?.Untrack(id);           // UIUpperHpBar::vfunc_o70_2 (uiupperhpbar.cpp:221): the shown npc's bar goes
         Removed?.Invoke(id);
@@ -1076,8 +1086,8 @@ public sealed class NpcLayer
     /// CNpc::FUN_141098fb0 (@0x141098fb0, :2006): a non-empty effect of the row (deadEffect for 0, damageEffect for 1) goes to
     /// InsertEffect with the npc as its actor and object kind 6 for a boss, else 5 (which only the soundMusic parts test).
     /// Played once at the npc's place and facing through the combat layer.
-    /// STILL-OPEN: the effect is not attached to the actor (it stays where it started), and the dead kind's removal of the
-    /// npc's kept effect (m_nE54, FUN_1411a6060) is not ported.
+    /// The dead kind's stop of the npc's kept effect (m_nE54, FUN_1411a6060) is <see cref="StopKeepEffect"/>, at the caller.
+    /// STILL-OPEN: the effect is not attached to the actor (it stays where it started).
     /// </summary>
     void PlayNpcEffect(Inst i, NpcRow row, string effect)
     {
@@ -1318,6 +1328,33 @@ public sealed class NpcLayer
     public Func<string, Node3D, int, int> SpawnKept = (_, _, _) => 0;
     /// <summary>CEffectService::FUN_1411a6060: a kept effect stops at once.</summary>
     public Action<int> StopKept = _ => { };
+    /// <summary>CEffectService::InsertEffect with an actor target: a one shot effect on the actor (its own life, no id kept).</summary>
+    public Action<string, Node3D, int> InsertOn = (_, _, _) => { };
+
+    /// <summary>
+    /// CNpc::vfunc_10 (@0x14108f0a0, unit_14108e1e0_npcactorandvibrate.cpp:545-560) for a living npc: the row's keepEffect
+    /// (<see cref="NpcRow.KeepEffect"/>) kept on the npc (FUN_1411a49c0, m_nE54), then its createEffect
+    /// (<see cref="NpcRow.CreateEffect"/>) once (InsertEffect), both with the npc as the actor and object kind 6 for a boss,
+    /// else 5. The keep effect stops when the npc dies with its dead effect (<see cref="Die"/>) or goes (<see cref="Remove"/>).
+    /// </summary>
+    void StartRowEffects(Inst i, NpcRow row)
+    {
+        var actor = i.Visual != null && GodotObject.IsInstanceValid(i.Visual) ? i.Visual : i.Root;
+        if (actor == null) return;
+        int kind = row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc;
+        if (!string.IsNullOrEmpty(row.KeepEffect)) i.KeepEffectId = SpawnKept(row.KeepEffect, actor, kind);
+        if (!string.IsNullOrEmpty(row.CreateEffect)) InsertOn(row.CreateEffect, actor, kind);
+    }
+
+    /// <summary>CEffectService::FUN_1411a6060 on m_nE54 (:518-519, :2020-2023): the npc's keep effect stops at once.</summary>
+    void StopKeepEffect(Inst i)
+    {
+        if (i.KeepEffectId != 0) StopKept(i.KeepEffectId);
+        i.KeepEffectId = 0;
+    }
+
+    /// <summary>The npc's keep effect id (m_nE54), 0 when none is kept (for the checks).</summary>
+    public int KeepEffectOf(int id) => inst.TryGetValue(id, out var i) ? i.KeepEffectId : 0;
     /// <summary>The NoticeMessage object kind AttachOwnerEffect passes (m_nObject = 6, the boss npc's kind).</summary>
     public const int OwnerEffectKind = 6;
 
@@ -1444,7 +1481,7 @@ public sealed class NpcLayer
         Tags?.Died(i.Root);
         if (i.Bar != null) { i.Bar.Dead = true; Bars?.Remove(i.Root); }      // vfunc_8: a dead npc's bar drops for good; its entry and clip go back to the pool
         var row = table.Find(i.NpcId);
-        if (show) PlayNpcEffect(i, row, row?.DeadEffect);
+        if (show) { PlayNpcEffect(i, row, row?.DeadEffect); StopKeepEffect(i); }   // FUN_141098fb0(0): the dead effect, then m_nE54 stops
         var dead = show ? row?.SoundDead : null;
         if (!string.IsNullOrEmpty(dead)) FieldAudio.Instance?.PlayEventAt(dead, i.Root.GlobalPosition);
         BossGone(id, i);

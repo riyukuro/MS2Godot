@@ -129,6 +129,11 @@ public sealed class NpcRow
     /// <summary>The environment's deadEffect and damageEffect (NpcDataCli::LoadXml, npcdatacli.cpp:176-177; null when absent):
     /// the effect xml CNpc::FUN_141098fb0 plays on the npc when it dies with its sound (0) or takes a hit below 0 (1).</summary>
     public string DeadEffect, DamageEffect;
+    /// <summary>The environment's createEffect and keepEffect (NpcDataCli m_strCreateEffect +0x568 / m_strKeepEffect +0x570,
+    /// npcdatacli.cpp:178-179; null when absent): CNpc::vfunc_10 (unit_14108e1e0_npcactorandvibrate.cpp:545-560) plays both on a
+    /// living npc as it comes in, the create effect once (InsertEffect) and the keep effect kept (m_nE54) until the npc dies
+    /// with its dead effect (FUN_141098fb0(0), :2020-2023) or goes (the dtor, :518-519).</summary>
+    public string CreateEffect, KeepEffect;
     /// <summary>The environment's regenEffect (NpcDataCli m_strRegenEffect +0x550, npcdatacli.cpp:175; null when absent): the effect
     /// xml StateSpawn plays at the npc's place when the spawn state shows it (statespawn.cpp:114-127).</summary>
     public string RegenEffect;
@@ -318,6 +323,7 @@ public sealed class NpcTable
             PropertyTags = ((string)env.Attribute("propertyTags") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             SoundStart = (string)env.Attribute("npcSoundStart"), SoundEnd = (string)env.Attribute("npcSoundEnd"), SoundDead = (string)env.Attribute("npcSoundDead"),
             DeadEffect = (string)env.Attribute("deadEffect"), DamageEffect = (string)env.Attribute("damageEffect"),
+            CreateEffect = (string)env.Attribute("createEffect"), KeepEffect = (string)env.Attribute("keepEffect"),
             RegenEffect = (string)env.Attribute("regenEffect"),
             DropHeight = Flt(env.Element("dropiteminfo"), "dropHeight", 0f), DropDistanceBase = Flt(env.Element("dropiteminfo"), "dropDistanceBase", 50f),
             DropDistanceRandom = (int)Flt(env.Element("dropiteminfo"), "dropDistanceRandom", 100f), FireVelocity = Flt(env.Element("dropiteminfo"), "fireVelocity", 100f),

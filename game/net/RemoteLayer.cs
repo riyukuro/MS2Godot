@@ -523,6 +523,7 @@ public sealed partial class RemoteLayer : Node3D
                 : users.TryGetValue(id, out var r) ? r.Visual : null,
             SpawnKept = (fx, pc, kind) => SpawnKeptEffect(fx, pc, kind),
             StopKept = StopKeptEffect,
+            InsertOn = (fx, actor, kind) => ReleaseKeptEffect(SpawnKeptEffect(fx, actor, kind)),
             RideNodeOf = RideNodeOf,
             ActorPosOf = ActorPosOf,
             SelfObjectId = () => Tracker.SelfObjectId,
