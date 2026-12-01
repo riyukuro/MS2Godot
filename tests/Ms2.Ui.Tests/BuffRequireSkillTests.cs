@@ -136,9 +136,12 @@ public class BuffRequireSkillTests
     [GameData]
     public void EveryRequireSkillLevelIsReadWithRealSkills()
     {
-        var table = GameTables.NewAdditionalTable(TestData.Packs(DataSets.Dir()));
+        var packs = TestData.Packs(DataSets.Dir());
+        var table = GameTables.NewAdditionalTable(packs);
+        var skills = new GameTables(packs, "en").Skills;
         int flagged = 0, tested = 0, kc99 = 0;
         var ids = new SortedSet<uint>();
+        var notSkills = new List<string>();
         foreach (var d in table.LoadAll())
             foreach (var l in d.Levels)
             {
@@ -149,8 +152,12 @@ public class BuffRequireSkillTests
                 if (l.UsedSkillIds is not { Length: > 0 }) continue;
                 tested++;
                 if (l.IsKeepCondition99) kc99++;
+                // every used skill of a flagged level is a skill of the data: a misread id would disable the effect always
+                foreach (var s in l.UsedSkillIds)
+                    if (skills.GetSkillData(s) == null) notSkills.Add($"{d.Id} level {l.Level}: {s}");
             }
         TestContext.Out.WriteLine($"immediateActiveRequireSkill: {ids.Count} ids, {flagged} levels, {tested} with used skills ({kc99} keep condition 99): {string.Join(",", ids)}");
+        Assert.That(notSkills, Is.Empty, string.Join("\n", notSkills.Take(30)));
         Assert.That(flagged, Is.GreaterThanOrEqualTo(26), "the job effects with the flag");
         Assert.That(tested, Is.GreaterThan(0));
         var row = table.GetLevel(10300221, 1);

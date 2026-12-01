@@ -163,12 +163,12 @@ public class Gms2SkillDataTests {
                 if (mp.Count > 0) withProp++; else if (m.HasAttributes) attrOnly++;
                 if (mp.Count > 0 && !m.HasAttributes) bare++;
             }
-            foreach (var x in d.Descendants().Where(x => x.Name.LocalName is "rangeProperty" or "arrowProperty" or "damageProperty" or "motionProperty")) {
+            foreach (var x in d.Descendants().Where(x => x.Name.LocalName is "rangeProperty" or "arrowProperty" or "damageProperty" or "pauseProperty" or "motionProperty")) {
                 if (x.HasElements || x.Nodes().Any()) pairedProp++; else selfClosing++;
                 if (x.Name.LocalName == "motionProperty" && x.Parent?.Name.LocalName != "motion") strayMp++;
             }
             Ms2.Formats.World.SkillTable.ToSkillRows(d);
-            left += d.Descendants().Count(x => x.Name.LocalName is "rangeProperty" or "arrowProperty" or "damageProperty" or "motionProperty");
+            left += d.Descendants().Count(x => x.Name.LocalName is "rangeProperty" or "arrowProperty" or "damageProperty" or "pauseProperty" or "motionProperty");
         }
         TestContext.Out.WriteLine($"files {files} motions {motions} motionProperty-child {withProp} (bare motion {bare}) attributes-only {attrOnly} property elements empty {selfClosing} with content {pairedProp} motionProperty outside a motion {strayMp} left after mapping {left}");
         Assert.That(strayMp, Is.Zero);
