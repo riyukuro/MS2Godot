@@ -14,7 +14,9 @@ namespace Ms2.Ui.Skills;
 /// Begun with the sequence's text keys, every key the sequence passes goes through TextKeyEvent (@0x1417e7660, stateskill.cpp:778-1045) in time order, the
 /// parts an npc's state has: the motion's tag effects first (:786-833, <see cref="SkillTagEffects.Plays"/>; the record's
 /// m_n9c stays 0 for an npc), then "loopstart" (the record's loop effect, :844-859, outside m_bLoop), "loopend" (:867-873),
-/// "charging_attack" (:990-997) and the loop keep keys (:1039-1045), each effect handed to <see cref="IKeys"/>.
+/// the current attack's point (:980-988: FireAttacksAtPoint fires it and the next ones of the same point; a next round fires
+/// them again from the first, m_nAttack 0 at :926), "charging_attack" (:990-997) and the loop keep keys (:1039-1045), each
+/// effect and attack handed to <see cref="IKeys"/>. The attacks follow the cast's speed as its keys do.
 /// "EventSound" keys (:834-841) are a PC's only.
 /// </summary>
 public sealed class NpcCastLoop
@@ -26,11 +28,13 @@ public sealed class NpcCastLoop
     double start;     // the clock time the sequence was at 0
     double thrown;    // the sequence time keys are thrown up to; just below 0 after an activation
     // the sequence's text keys in time order and its duration (none past it is thrown), the next one to throw, the motion's
-    // tag effects, the sink and the owner's object id
+    // tag effects and its attacks' points, the current attack (m_nAttack), the sink and the owner's object id
     IReadOnlyList<(double time, string text)> keys;
     double duration;
     int next;
     IReadOnlyDictionary<string, string> tags;
+    IReadOnlyList<string> points;
+    int attack;
     bool chargingSkill;
     IKeys sink;
     int owner;
@@ -47,6 +51,9 @@ public sealed class NpcCastLoop
         void LoopEffect(int owner, bool start);
         /// <summary>"startLoopKeepEffect" (1) or "endLoopKeepEffect" (2) (<see cref="SkillTagEffects.LoopKeepKey"/>).</summary>
         void LoopKeep(int owner, int key);
+        /// <summary>FireCurrentAttack (stateskill.cpp:2255-2266) of the motion's attack <paramref name="attack"/> (its index), from
+        /// FireAttacksAtPoint at the key of its point.</summary>
+        void Attack(int owner, int attack);
     }
 
     const double FromStart = -1e-9;
@@ -55,15 +62,15 @@ public sealed class NpcCastLoop
     /// cast sequence at <paramref name="position"/> seconds (0 when it was played from its start, which throws its keys from 0)
     /// at <paramref name="now"/>, played at <paramref name="seqSpeed"/>, with its loop keys' times (below 0: none).</summary>
     public void Begin(int loopCount, bool chargingSkill, double now, float position, float seqSpeed, float loopStart, float loopEnd) =>
-        Begin(loopCount, chargingSkill, now, position, seqSpeed, loopStart, loopEnd, null, 0, null, null, 0);
+        Begin(loopCount, chargingSkill, now, position, seqSpeed, loopStart, loopEnd, null, 0, null, null, null, 0);
 
     /// <summary>The entry as above with the sequence's text keys <paramref name="seqKeys"/> (in time order, none past
-    /// <paramref name="seqDuration"/> thrown), the motion's tag effects <paramref name="tagEffects"/> and the sink
-    /// <paramref name="keySink"/> that plays the effects for <paramref name="ownerId"/>. A sequence played from a later
-    /// position has thrown its keys before it already.</summary>
+    /// <paramref name="seqDuration"/> thrown), the motion's tag effects <paramref name="tagEffects"/>, its attacks' points
+    /// <paramref name="attackPoints"/> (in order) and the sink <paramref name="keySink"/> that plays the effects and fires the
+    /// attacks for <paramref name="ownerId"/>. A sequence played from a later position has thrown its keys before it already.</summary>
     public void Begin(int loopCount, bool chargingSkill, double now, float position, float seqSpeed, float loopStart, float loopEnd,
         IReadOnlyList<(double time, string text)> seqKeys, double seqDuration, IReadOnlyDictionary<string, string> tagEffects,
-        IKeys keySink, int ownerId)
+        IReadOnlyList<string> attackPoints, IKeys keySink, int ownerId)
     {
         Loop.Reset();
         Loop.StartSequence(loopCount, chargingSkill);
@@ -75,6 +82,8 @@ public sealed class NpcCastLoop
         keys = seqKeys;
         duration = seqDuration;
         tags = tagEffects;
+        points = attackPoints;
+        attack = 0;
         this.chargingSkill = chargingSkill;
         sink = keySink;
         owner = ownerId;
@@ -91,6 +100,7 @@ public sealed class NpcCastLoop
         loopStartKey = loopEndKey = chargingAttackKey = -1f;
         keys = null;
         tags = null;
+        points = null;
         sink = null;
     }
 
@@ -155,6 +165,17 @@ public sealed class NpcCastLoop
             round = NextRound(now, nextSpeed);
             return true;
         }
+        // the current attack's point (pAttack, read before the key's other tests; m_strPoint): a charging skill's m_bLoop
+        // on, then FireAttacksAtPoint (:2272-2292) fires the attacks from it on while each has the same non-empty point
+        // (:980-988; move0 / move2 are a PC's)
+        if (points != null && attack < points.Count && points[attack].Length > 0 && string.Equals(text, points[attack], StringComparison.Ordinal))
+        {
+            Loop.OnAttackPoint(chargingSkill);
+            string point = points[attack];
+            // the index moves on with no sink too (a ?. call would skip its argument's increment)
+            for (; attack < points.Count && string.Equals(points[attack], point, StringComparison.Ordinal); attack++) sink?.Attack(owner, attack);
+            return false;
+        }
         if (text == ChargingAttackKey) { Loop.OnChargingAttack(chargingSkill); return false; }
         int keep = SkillTagEffects.LoopKeepKey(text);
         if (keep != 0) sink?.LoopKeep(owner, keep);
@@ -169,6 +190,7 @@ public sealed class NpcCastLoop
         start = now - target / speed;
         thrown = FromStart;
         next = 0;
+        attack = 0;   // m_nAttack (:926): the round fires its attacks again
         return target;
     }
 

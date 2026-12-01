@@ -29,6 +29,7 @@ public class NpcCastKeyEffectSweepTests
         public void TagEffect(int owner, string key) => Tags[key] = Tags.GetValueOrDefault(key) + 1;
         public void LoopEffect(int owner, bool start) { if (start) LoopStarts++; else LoopEnds++; }
         public void LoopKeep(int owner, int key) { if (key == 1) KeepStarts++; else KeepEnds++; }
+        public void Attack(int owner, int attack) { }
     }
 
     [Test, GameData]
@@ -68,7 +69,7 @@ public class NpcCastKeyEffectSweepTests
                     float speed = AttackSpeedRate.NpcMotion(100, m.SequenceSpeed, m.MoveType);
                     var rec = new Rec();
                     var loop = new NpcCastLoop();
-                    loop.Begin(m.LoopCount, chargingSkill, 0, 0f, speed, ls, le, keys, endKey, m.TagEffects, rec, 1);
+                    loop.Begin(m.LoopCount, chargingSkill, 0, 0f, speed, ls, le, keys, endKey, m.TagEffects, m.AttackPoints, rec, 1);
                     bool open = ls < 0 || le < 0 || le <= ls;
                     int rounds = Run(loop, speed, endKey, open);
                     if (open && loop.HoldsEnd) held++;

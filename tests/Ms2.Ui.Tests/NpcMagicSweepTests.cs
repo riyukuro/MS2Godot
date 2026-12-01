@@ -26,7 +26,7 @@ namespace Ms2.Ui.Tests;
 /// make its magics; its causes carry a "magicPathID 0" note, as the server sends no mode 0 for it.
 /// Then, for each npc that has a skill whose magics are made (magicPathID not 0), whether its model has the motion's
 /// sequence and the sequence's keys (the kf's and its kfm's companion xml's, <see cref="KfCompanionKeys"/>) the attack's
-/// point key (<see cref="CastAttackKeys"/>: the attack fires there, else at the skill state's exit). Prints the counts per
+/// point key (<see cref="Ms2.Ui.Skills.NpcCastLoop"/>: the attack fires there, else at the skill state's exit). Prints the counts per
 /// cause; fails when a made / not made result disagrees with its cause.
 /// </summary>
 [DataFixture]

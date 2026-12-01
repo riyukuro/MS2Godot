@@ -126,6 +126,7 @@ public class NpcCastLoopTests
         public void TagEffect(int owner, string key) => Got.Add($"{owner} tag:{key}");
         public void LoopEffect(int owner, bool start) => Got.Add($"{owner} loop:{(start ? "start" : "end")}");
         public void LoopKeep(int owner, int key) => Got.Add($"{owner} keep:{key}");
+        public void Attack(int owner, int attack) => Got.Add($"{owner} attack:{attack}");
     }
 
     static readonly List<(double time, string text)> Seq = new()
@@ -140,7 +141,7 @@ public class NpcCastLoopTests
         var rec = new Rec();
         var l = new NpcCastLoop();
         l.Begin(loopCount, false, 0, position, speed, NpcCastLoop.KeyTime(Seq, "loopstart"), NpcCastLoop.KeyTime(Seq, "loopend"),
-            Seq, duration, Tags, rec, 7);
+            Seq, duration, Tags, null, rec, 7);
         Run(l, speed, 0.6f);
         return rec.Got;
     }
@@ -176,8 +177,117 @@ public class NpcCastLoopTests
     [Test] public void NoSinkOrNoKeysStillLoops()
     {
         var l = new NpcCastLoop();
-        l.Begin(1, false, 0, 0f, 1f, 0.2f, 0.4f, Seq, 1.0, Tags, null, 7);
+        l.Begin(1, false, 0, 0f, 1f, 0.2f, 0.4f, Seq, 1.0, Tags, new[] { "fx_b" }, null, 7);
         var (_, rounds) = Run(l, 1f, 0.6f);
         Assert.That(rounds, Is.EqualTo(1));
+    }
+
+    /// <summary>The attacks a walk fires and the clock time of each (the frame that passes its point's key).</summary>
+    sealed class Shots : NpcCastLoop.IKeys
+    {
+        public double Now;
+        public readonly List<(int attack, double at)> Fired = new();
+        public void TagEffect(int owner, string key) { }
+        public void LoopEffect(int owner, bool start) { }
+        public void LoopKeep(int owner, int key) { }
+        public void Attack(int owner, int attack) => Fired.Add((attack, Now));
+    }
+
+    static List<(int attack, double at)> Fire(List<(double, string)> keys, string[] points, float speed = 1f, int loopCount = 0,
+        double duration = 10, bool chargingSkill = false, NpcCastLoop l = null)
+    {
+        var shots = new Shots();
+        l ??= new NpcCastLoop();
+        l.Begin(loopCount, chargingSkill, 0, 0f, speed, NpcCastLoop.KeyTime(keys, "loopstart"), NpcCastLoop.KeyTime(keys, "loopend"),
+            keys, duration, null, points, shots, 3);
+        double seqStart = 0;
+        float endKey = (float)keys[^1].Item1;
+        for (double now = Dt; now < 60; now += Dt)
+        {
+            shots.Now = now;
+            float to = l.Step(now, (uint)(long)(now * 1000));
+            if (to >= 0) { seqStart = now - to / speed; continue; }
+            if ((now - seqStart) * speed >= endKey && !l.HoldsEnd) break;
+        }
+        return shots.Fired;
+    }
+
+    static int[] Attacks(List<(int attack, double at)> fired) => fired.Select(f => f.attack).ToArray();
+
+    [Test] public void EachAttackFiresAtItsPointsKeyInTurn()
+    {
+        var keys = new List<(double, string)> { (0, "start"), (0.4, "Hit_01"), (0.9, "Hit_02"), (1.5, "end") };
+        var fired = Fire(keys, new[] { "Hit_01", "Hit_02" });
+        Assert.That(Attacks(fired), Is.EqualTo(new[] { 0, 1 }));
+        Assert.That(fired[0].at, Is.InRange(0.4, 0.4 + Dt));
+        Assert.That(fired[1].at, Is.InRange(0.9, 0.9 + Dt));
+    }
+
+    [Test] public void TheAttacksFollowTheCastsSpeed()
+    {
+        // a cast at 1.2 (a sequenceSpeed 1.2 motion, or the attack speed) reaches each point at its key time / 1.2
+        var keys = new List<(double, string)> { (0, "start"), (0.4, "Hit_01"), (0.9, "Hit_02"), (1.5, "end") };
+        foreach (float speed in new[] { 0.5f, 1.2f, 2f })
+        {
+            var fired = Fire(keys, new[] { "Hit_01", "Hit_02" }, speed);
+            Assert.That(Attacks(fired), Is.EqualTo(new[] { 0, 1 }), $"speed {speed}");
+            Assert.That(fired[0].at, Is.InRange(0.4 / speed - 1e-6, 0.4 / speed + Dt), $"speed {speed}");
+            Assert.That(fired[1].at, Is.InRange(0.9 / speed - 1e-6, 0.9 / speed + Dt), $"speed {speed}");
+        }
+    }
+
+    [Test] public void AttacksOfOnePointFireTogether()
+    {
+        var keys = new List<(double, string)> { (0.3, "Hit_01"), (0.8, "Hit_02"), (1, "end") };
+        var fired = Fire(keys, new[] { "Hit_01", "Hit_01", "Hit_02" });
+        Assert.That(Attacks(fired), Is.EqualTo(new[] { 0, 1, 2 }));
+        Assert.That(fired[1].at, Is.EqualTo(fired[0].at));
+    }
+
+    [Test] public void AKeyOfALaterAttackDoesNotFireItBeforeTheCurrentOne()
+    {
+        // m_nAttack stays at 0 until its own point's key: the earlier Hit_02 is not the current attack's
+        var keys = new List<(double, string)> { (0.2, "Hit_02"), (0.5, "Hit_01"), (0.7, "Hit_02"), (1, "end") };
+        var fired = Fire(keys, new[] { "Hit_01", "Hit_02" });
+        Assert.That(Attacks(fired), Is.EqualTo(new[] { 0, 1 }));
+        Assert.That(fired[1].at, Is.InRange(0.7, 0.7 + Dt));
+    }
+
+    [Test] public void AnEmptyPointOrAMissingKeyStopsTheRest()
+    {
+        var keys = new List<(double, string)> { (0.2, "Hit_01"), (0.5, "Hit_02"), (1, "end") };
+        Assert.That(Fire(keys, new[] { "", "Hit_01" }), Is.Empty, "FireCurrentAttack returns for an empty point");
+        Assert.That(Fire(keys, new[] { "Hit_09", "Hit_01" }), Is.Empty, "no key of the current point");
+    }
+
+    [Test] public void NoKeyPastTheDurationFires()
+    {
+        var keys = new List<(double, string)> { (0.4, "Hit_01"), (0.9, "Hit_02"), (1, "end") };
+        Assert.That(Attacks(Fire(keys, new[] { "Hit_01", "Hit_02" }, duration: 0.5)), Is.EqualTo(new[] { 0 }),
+            "a CLAMP sequence throws no key past its duration");
+    }
+
+    [Test] public void ANextRoundFiresTheAttacksAgain()
+    {
+        // loopend with a repeat left sets m_nAttack back to 0 (stateskill.cpp:926) and the keys are thrown from 0 again; the
+        // last round passes loopend without a repeat, so the attack after it fires
+        var keys = new List<(double, string)>
+        {
+            (0.1, "Hit_a"), (0.2, "loopstart"), (0.3, "Hit_b"), (0.4, "loopend"), (0.5, "Hit_c"), (0.6, "end"),
+        };
+        Assert.That(Attacks(Fire(keys, new[] { "Hit_a", "Hit_b", "Hit_c" }, loopCount: 2)),
+            Is.EqualTo(new[] { 0, 1, 0, 1, 0, 1, 2 }));
+    }
+
+    [Test] public void AChargingSkillsAttackFiresWithItsRepeatsLeft()
+    {
+        // the attack's point sets m_bLoop only for a charging skill (m_b111) with no repeat left (:981-982); an npc's has 0x14
+        var keys = new List<(double, string)> { (0.2, "Hit_01"), (0.5, "end") };
+        var l = new NpcCastLoop();
+        Assert.That(Attacks(Fire(keys, new[] { "Hit_01" }, chargingSkill: true, l: l)), Is.EqualTo(new[] { 0 }));
+        Assert.That(l.Loop.Loop, Is.False, "a charging skill's npc cast has its 0x14 repeats left (m_nRepeat not 0)");
+        var plain = new NpcCastLoop();
+        Assert.That(Attacks(Fire(keys, new[] { "Hit_01" }, l: plain)), Is.EqualTo(new[] { 0 }));
+        Assert.That(plain.Loop.Loop, Is.False, "not a charging skill");
     }
 }

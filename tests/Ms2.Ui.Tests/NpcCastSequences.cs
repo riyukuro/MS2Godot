@@ -57,9 +57,10 @@ sealed class NpcCastSequences
         keys = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, xml);
         endKey = SequenceEndClock.EndKey(keys);
         if (endKey < 0 || endKey > kf.Duration + 1e-4) endKey = kf.Duration;
+        // in time order, then the loop keys from the sorted keys, as NpcLayer loads them
+        keys = CastAttackKeys.SortByTime(keys);
         loopStart = Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopStartKey);
         loopEnd = Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopEndKey);
-        keys = CastAttackKeys.SortByTime(keys);
         return Found.Keys;
     }
 

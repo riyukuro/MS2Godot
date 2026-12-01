@@ -1285,19 +1285,6 @@ public sealed class NpcLayer
     /// <summary>The npc body's scale ratio over its model scale (GetScale / GetScaleAC); 1 without an npc.</summary>
     public float BuffRatioOf(int id) => inst.TryGetValue(id, out var i) ? i.BuffRatio : 1f;
 
-    /// <summary>
-    /// The text keys and the kf duration of the sequence the npc's running cast record played (<see cref="BeginCast"/>), for
-    /// StateSkill's attack points; false without a cast whose sequence played on the body.
-    /// </summary>
-    public bool CastKeys(int id, out List<(double time, string text)> keys, out double duration)
-    {
-        keys = null; duration = 0;
-        if (!inst.TryGetValue(id, out var i) || i.Cast == null || i.CastSeq < 0 || i.Model == null) return false;
-        if (!i.Model.Keys.TryGetValue(i.CastSeq, out keys)) return false;
-        duration = i.Model.Ends.TryGetValue(i.CastSeq, out var e) ? e.Duration : double.PositiveInfinity;
-        return true;
-    }
-
     /// <summary>The npc's vf36_GetNodePosition in client space (z up): its row's effect dummy of that name under the body
     /// (the Eff_UI anchor's way), else the root's position; null when there is no npc of the id.</summary>
     public System.Numerics.Vector3? NodePosition(int id, string node)
@@ -1968,12 +1955,12 @@ public sealed class NpcLayer
         i.Cast = motion; i.CastUid = castUid; i.CastMotion = motionIndex; i.CastSeq = anim != null ? i.Sequence : -1; i.CastLast = last; i.CastEnded = -1;
         i.State = 0x10;
         // the motion's repeats and the cast sequence's loop keys from where it plays now
-        // and its text keys through TextKeyEvent for the motion's tag, loop and loop keep effects (CastKeySink)
+        // and its text keys through TextKeyEvent for the motion's tag, loop and loop keep effects and its attacks (CastKeySink)
         if (i.CastSeq >= 0 && i.Model.LoopKeys.TryGetValue(i.CastSeq, out var keys))
             i.CastLoop.Begin(motion.LoopCount, chargingSkill, Now, (float)i.Player.CurrentAnimationPosition, (float)i.Player.SpeedScale,
                 keys.Start, keys.End, i.Model.Keys.GetValueOrDefault(i.CastSeq),
                 i.Model.Ends.TryGetValue(i.CastSeq, out var seqEnd) ? seqEnd.Duration : double.PositiveInfinity, motion.TagEffects,
-                CastKeySink, id);
+                motion.AttackPoints, CastKeySink, id);
         else i.CastLoop.Begin(motion.LoopCount, chargingSkill);
         if (rotZ is float r)
         {
