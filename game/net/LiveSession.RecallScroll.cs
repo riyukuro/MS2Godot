@@ -34,6 +34,12 @@ public partial class LiveSession
     /// it is 0 (pcbase.cpp:4357); true when the field data is not known, as the client's null check.</summary>
     public bool FieldFallDamage => CurrentFieldData()?.FallDamage ?? true;
 
+    /// <summary>The game menu's home button state for the current field (UIGameMenuDialog::UpdateContractAndHomeMenu): the home map of
+    /// another account's home enables it, else the field's homeReturnable (true while the field data is not known).</summary>
+    public bool HomeReturnShown(Func<int, bool> fieldIsHome)
+        => Ms2.Ui.HomeOptionRows.HomeReturnShown(FieldId is int id && fieldIsHome(id), CubeMap.PlotMode == 1, CubeMap.Owner, OwnAccountId,
+            CurrentFieldData()?.HomeReturnable ?? true);
+
     /// <summary>WorldService::GetFieldData is set: the current field's data is known.</summary>
     public bool FieldDataKnown => CurrentFieldData() != null;
 

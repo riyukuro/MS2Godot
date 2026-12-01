@@ -35,4 +35,29 @@ public class FieldRuleFlagsTests
         Assert.That(off, Is.GreaterThan(0), "some field turns fall damage off");
         Assert.That(wrong, Is.Empty);
     }
+
+    /// <summary>Every field reads homeReturnable as the number of its default environment's &lt;property&gt; (1 where absent or not a number).</summary>
+    [Test, GameData]
+    public void EveryFieldReadsItsHomeReturnable()
+    {
+        using var packs = new PackSet(RcGap.Data(DataSets.Var));
+        int fields = 0, off = 0;
+        var wrong = new List<string>();
+        foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
+        {
+            var f = FieldData.FromEntry(fd);
+            if (f == null) continue;
+            fields++;
+            var env = FieldData.DefaultEnvironment(fd);
+            var s = (string)(env.Element("property") ?? fd.Element("property"))?.Attribute("homeReturnable");
+            bool want = s == null || !int.TryParse(s.Trim(), out int n) || n != 0;
+            if (!want) off++;
+            if (f.HomeReturnable != want) wrong.Add($"{f.Id} homeReturnable=\"{s}\": HomeReturnable {f.HomeReturnable}, want {want}");
+        }
+        TestContext.Out.WriteLine($"{DataSets.Var}: {fields} fields, {off} with homeReturnable 0");
+        foreach (var w in wrong.Take(20)) TestContext.Out.WriteLine(w);
+        Assert.That(fields, Is.GreaterThan(1000));
+        Assert.That(off, Is.GreaterThan(0), "some field forbids the home return");
+        Assert.That(wrong, Is.Empty);
+    }
 }

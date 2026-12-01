@@ -3704,6 +3704,7 @@ public partial class HudScene : Node, IUiStageHost
         };
         c.SetNotifyRedCircle7Flag(agreementReminder);
         c.ToggleDialog += GameMenuToggle;
+        c.HomeReturnShown = () => Ms2Godot.Net.LiveSession.Instance?.HomeReturnShown(id => HomeOptionHost.FieldIsHome(assets.Packs, id)) ?? true;
         c.OwnPetInfo = () => Ms2Godot.Net.LiveSession.Instance?.OwnPetMenuInfo();   // uigamemenudialog.cpp:1513-1518
         c.TogglePetAuto = () => Ms2Godot.Net.LiveSession.Instance?.TogglePetAuto() ?? 0;   // OnPetAttack: SendRequestPet
         c.MenuAction += GameMenuAction;

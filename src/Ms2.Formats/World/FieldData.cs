@@ -62,6 +62,9 @@ public sealed class FieldData
     /// <summary>&lt;ui fallDamage&gt; (CFieldDataCli m_nFallDamage, fielddatacli.cpp:227; default 1): where it is 0
     /// PCBase::SendFallDamage sends no StateFallDamage (pcbase.cpp:4357).</summary>
     public bool FallDamage = true;
+    /// <summary>&lt;property homeReturnable&gt; (CFieldData m_nHomeReturnable, fielddata.cpp:546,680; default 1): the game menu's home
+    /// button is enabled in a field where it is not 0 (UIGameMenuDialog::UpdateContractAndHomeMenu, uigamemenudialog.cpp:1173).</summary>
+    public bool HomeReturnable = true;
     /// <summary>&lt;ui autoFindTaxiStation&gt; (CFieldData m_nAutoFindTaxiStation +0xb8, default 1, fielddata.cpp:549; read at
     /// fielddatacli.cpp:237): CAutoFindTaxiStation::StartAutoFind runs only where it is not 0.</summary>
     public bool AutoFindTaxiStation = true;
@@ -249,6 +252,7 @@ public sealed class FieldData
         var ui = env.Element("ui");
         o.CheckClimb = QueryInt(prop, "checkClimb", 1) != 0;
         o.CheckFly = QueryInt(prop, "checkFly", 0) != 0;
+        o.HomeReturnable = QueryInt(prop, "homeReturnable", 1) != 0;
         if ((string)prop?.Attribute("skillUseDisable") is { } sud)
             foreach (var t in sud.Split(',', StringSplitOptions.RemoveEmptyEntries))
                 if (int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bit)) o.SkillUseDisableMask |= 1u << bit;

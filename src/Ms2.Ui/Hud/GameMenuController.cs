@@ -124,10 +124,21 @@ public sealed class GameMenuController : UiController
         SetNotifyRedCircle(7, redCircleOption);
         UpdateAdventureBarCount();
         UpdateCharacterAbilityNotify();
+        UpdateHomeMenu();                                // UpdateContractAndHomeMenu (uigamemenudialog.cpp:1510)
         UpdateQuestMenu();                               // uigamemenudialog.cpp:1511
         if (OwnPetInfo?.Invoke() is { } pet) InitPetInfo(true, pet.AttackType, pet.Auto);   // uigamemenudialog.cpp:1513-1518
         RideVisibility();                                // FUN_141939ec0 (uigamemenudialog.cpp:1519)
     }
+
+    /// <summary>UpdateContractAndHomeMenu's home part (uigamemenudialog.cpp:1162-1175): SetMenuEnable(0x16) from
+    /// <see cref="HomeReturnShown"/>. The contract part (initContract) is the movie's default here.</summary>
+    public void UpdateHomeMenu()
+    {
+        if (HomeReturnShown != null) SetMenuEnable(0x16, HomeReturnShown());
+    }
+
+    /// <summary>The home button's state (<see cref="HomeOptionRows.HomeReturnShown"/> of the current field); null keeps the movie's default.</summary>
+    public Func<bool> HomeReturnShown;
 
     /// <summary>RefreshMenu's pet part (uigamemenudialog.cpp:1513-1518): with the local pc's pet object (FUN_141676a10), its
     /// row's m_nType == 1 and CPetManager::GetAuto; null without a pet.</summary>

@@ -40,6 +40,14 @@ public sealed class HomeOptionRows
     /// (CFieldData::FUN_140374410, m_nMapType 3), the service's f330 is not 1 (FUN_1410c35c0), and the service's owner
     /// (FUN_1410c3180) is the local account (DAT_143ab2820). Checked in that order.
     /// </summary>
+    /// <summary>
+    /// UIGameMenuDialog::UpdateContractAndHomeMenu's home button (@0x141937ed0, uigamemenudialog.cpp:1158-1175; the click re-asks the same,
+    /// FUN_14193b750, :1841-1849): enabled in a home map whose f330 is not 1 and whose owner is not the local account (visiting another
+    /// account's home); anywhere else the field's homeReturnable.
+    /// </summary>
+    public static bool HomeReturnShown(bool fieldIsHome, bool f330IsOne, long serviceOwner, long ownAccount, bool homeReturnable)
+        => fieldIsHome && !f330IsOne && serviceOwner != ownAccount ? true : homeReturnable;
+
     public static bool CanChange(bool fieldIsHome, bool f330IsOne, long serviceOwner, long ownAccount)
     {
         if (!fieldIsHome) return false;
