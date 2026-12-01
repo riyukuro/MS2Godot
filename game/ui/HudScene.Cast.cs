@@ -1221,7 +1221,7 @@ public partial class HudScene
             {
                 // :1046-1047: StartPause at the key's time
                 if (ownPause.Start(Net.CameraShakes.Now, OwnPauseFps, out var shakeAt)) OwnPauseShake(shakeAt);
-                player.SetSkillPaused(ownPause.Paused);
+                SyncOwnPause();
                 continue;
             }
             if (path == null)
@@ -1260,15 +1260,30 @@ public partial class HudScene
 
     /// <summary>
     /// SkillTargetRecord::FUN_1417591b0 (skillrecord.cpp:143-157) as the own tag's hit callback (TagRecord.Hit): with the
-    /// player in the skill state, StateSkill::ArmPauseFromTag (stateskill.cpp:1311-1317), which skips an arrow record
-    /// (SkillLevelData::FUN_1408043f0, checked when the callback is made in <see cref="FireOwnAttack"/>), arms the pause
-    /// with the tag's skill level's attack at <paramref name="point"/> (ArmPause :219-233).
+    /// player in the skill state (MyPC GetCurStateId == 0x10, :150-151), StateSkill::ArmPauseFromTag (stateskill.cpp:1311-1317),
+    /// which skips an arrow record (SkillLevelData::FUN_1408043f0, checked when the callback is made in
+    /// <see cref="FireOwnAttack"/>), arms the pause with the tag's skill level's attack at <paramref name="point"/>
+    /// (ArmPause :219-233). Riding, GetCurStateId is the PC's own manager's StateRide (0x21, pcbase.cpp:1117-1120; the cast runs
+    /// in the mount's state), so a riding cast never arms one.
     /// </summary>
     void ArmOwnPause(SkillLevelData level, string point)
     {
-        if (ownCast == null || player == null) return;
+        if (ownCast == null || player == null || player.Mount != null || OwnCurStateId() != Ms2.Ui.OwnPcState.StateSkill) return;
         if (ownPause.Arm(level, point, OwnPauseFps, out var shakeAt)) OwnPauseShake(shakeAt);
+        SyncOwnPause();
+    }
+
+    /// <summary>The owner's "skill" pause key (<see cref="Player.SetSkillPaused"/>) and feature 0xca's motion hold
+    /// (<see cref="Player.SkillPauseHoldsMotion"/>) from the pause as it is now: set where the pause starts, so the
+    /// physics steps that follow in the frame hold too (the client throws the frame's keys before FUN_1417edc20 tests
+    /// IsPauseRunning, pcbase.cpp:3730-3732, stateskill.cpp:2846-2848).</summary>
+    void SyncOwnPause()
+    {
+        if (player == null) return;
         player.SetSkillPaused(ownPause.Paused);
+        bool running = ownPause.IsRunning;
+        if (running && ownPauseHoldsMotion < 0) ownPauseHoldsMotion = GameOptions.FeatureEnabled(0xca) ? 1 : 0;
+        player.SkillPauseHoldsMotion = running && ownPauseHoldsMotion == 1;
     }
 
     /// <summary>StartPause's camera shake (:249-256): added when the field camera is set (FUN_140a18070, a field's camera)
@@ -1284,17 +1299,18 @@ public partial class HudScene
     void TickOwnPause()
     {
         if (player == null) return;
-        if (ownPause.Update(Net.CameraShakes.Now, OwnPauseFps)) player.SetSkillPaused(false);
-        bool running = ownPause.IsRunning;
-        if (running && ownPauseHoldsMotion < 0) ownPauseHoldsMotion = GameOptions.FeatureEnabled(0xca) ? 1 : 0;
-        player.SkillPauseHoldsMotion = running && ownPauseHoldsMotion == 1;
+        ownPause.Update(Net.CameraShakes.Now, OwnPauseFps);
+        SyncOwnPause();
     }
 
+    /// <summary>Unk_SkillPauseEvent::StopPause from the state's exit (:512) and its motion's start (:2225). AnimActivated's
+    /// stop (:749) comes when the motion's sequence becomes the actor's target: here the sequence plays at once in the
+    /// motion's start (<see cref="Player.PlaySkillSequence"/> before <see cref="StartOwnAttacks"/>, and in
+    /// <see cref="OwnSkillSync"/>), so that stop is this one.</summary>
     void StopOwnPause()
     {
         ownPause.Stop();
-        player?.SetSkillPaused(false);
-        if (player != null) player.SkillPauseHoldsMotion = false;
+        SyncOwnPause();
     }
 
     void EndOwnTagEffects()

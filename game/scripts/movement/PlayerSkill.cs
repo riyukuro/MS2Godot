@@ -166,7 +166,7 @@ public partial class Player : ISkillMotionOwner
     }
 
     /// <summary>FUN_1417edc20 (stateskill.cpp:2846-2853): with feature 0xca and the skill state's hit pause running, the
-    /// motion does not move (set by the HUD each frame).</summary>
+    /// motion does not move (set by the HUD where the pause starts or stops and each frame).</summary>
     public bool SkillPauseHoldsMotion;
 
     AnimationPlayer skillPausedAnim;   // the cast's AnimationPlayer held by the hit pause
