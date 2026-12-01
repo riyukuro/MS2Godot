@@ -1400,6 +1400,10 @@ public partial class LiveSession : Node
     /// layer starts empty.</summary>
     public event Action<RemoteLayer.ShownPc> FieldPcShown;
     public event Action<int> FieldPcLeft;
+    /// <summary>Another pc's ~PC ran, by name (<see cref="RemoteLayer.PcDestroyed"/>).</summary>
+    public event Action<string> FieldPcDestroyed;
+    /// <summary>OnRevival of the own actor runs MyPC::StopObserving (scenestategame.cpp:7399-7402), after its vfunc_59(0x18).</summary>
+    public event Action OwnRevivalStopsObserving;
     /// <summary>The remote layer's tomb tag pass (the own magics register their areas into it), null before the field is built.</summary>
     public Ms2.Ui.Hud.TombTagPass TombTags => remote?.TombTags;
     static readonly Ms2.Formats.Options.GameOption.Battle ownTextBattle = new();   // the defaults, while no options file is loaded
@@ -2267,6 +2271,7 @@ public partial class LiveSession : Node
         remote.OwnLevel = () => Me.User?.Level ?? 0;
         remote.PcShown += pc => FieldPcShown?.Invoke(pc);
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
+        remote.PcDestroyed += name => FieldPcDestroyed?.Invoke(name);
         var kinds = Kinds();
         var dropLayer = drops = new DropLayer(field, builder, entry.Enter.CharacterId, kinds.Known,
             id => kinds.ExtraOf(id) is { } x && x.HasFlag(ItemExtra.Pet), kinds.IconPath);
@@ -3273,6 +3278,7 @@ public partial class LiveSession : Node
                 bool revived = Me.Revive(v.ObjectId, v.Flag);
                 // MyPC's vfunc_59(0x18) (scenestategame.cpp:7400), run for the own actor whatever the flag: StateRevival on the body
                 if (v.ObjectId == selfObject && player != null && IsInstanceValid(player)) { SyncDeadFlag(); player.EnterRevival(); }
+                if (v.ObjectId == selfObject) OwnRevivalStopsObserving?.Invoke();   // MyPC::StopObserving (scenestategame.cpp:7402)
                 if (revived)
                 {
                     GD.Print("live: own player revived");

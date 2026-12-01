@@ -23,8 +23,21 @@ public partial class HudScene
         observing.Start(target);
     }
 
+    Ms2Godot.Net.LiveSession observeLive;
+    Action unwatchObserveLive;
+
     void WireObserving()
     {
+        if (Ms2Godot.Net.LiveSession.Instance is { } live && live != observeLive)
+        {
+            unwatchObserveLive?.Invoke();
+            observeLive = live;
+            Action<string> destroyed = name => { if (player != null) observing.PcDestroyed(name); };   // ~PC: GetLocalPlayer
+            Action revived = () => { if (player != null) observing.Stop(); };
+            live.FieldPcDestroyed += destroyed;
+            live.OwnRevivalStopsObserving += revived;
+            unwatchObserveLive = () => { live.FieldPcDestroyed -= destroyed; live.OwnRevivalStopsObserving -= revived; };
+        }
         observing.Party = partyBook;
         observing.OpenDialog ??= OpenObserveDialog;
         observing.CloseDialog ??= CloseObserveDialog;

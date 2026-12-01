@@ -9,6 +9,10 @@ public sealed record ObservedPc(int ObjectId, string Name);
 /// The local player's spectate: MyPC m_pObserved with StartObserving (@0x14152a4a0, mypc.cpp:3678-3702) and StopObserving
 /// (@0x14152a960, :3705-3729). The party window's camera icon starts it (UIPartyDialog onCameraClick, uipartydialog.cpp:651-662);
 /// a second click on another member switches, the same StartObserving again. No packet is sent either way.
+/// <para>What stops it (every StopObserving caller of the party spectate): Esc in the observe dialog (uiobservedialog.cpp:73),
+/// the own revival (CSceneStateGame::OnRevival, scenestategame.cpp:7402) and the watched pc's ~PC (<see cref="PcDestroyed"/>).
+/// The own death, the watched member's death, a leave or kick, the party's disband and a dungeon's clear or fail call none
+/// of them, so the spectate goes on (a disband only clears the party's observed name, ClearParty partymanager.cpp:432).</para>
 /// <para>STILL-OPEN: the PvP pieces are not ported: UIPvPObserverDialog 0x4e96's trigger reset (FUN_141863460(0)) in both,
 /// and UIPvPGuildTeamDialog::ClearObservedPlayer at the stop. WorldService m_ae0 (FUN_141bdb5a0: 1 at the start, 0 at the stop)
 /// picks the distance the actor updaters measure from (GameObject::vfunc_54, MS2ActorUpdater::FUN_1414a85d0); the port has
@@ -69,6 +73,13 @@ public sealed class PartyObserving
         Dialog.SetPlayerName("");
         CloseDialog?.Invoke();
         Party?.ClearObservedMemberName();
+    }
+
+    /// <summary>~PC of another pc (pc.cpp:769-776), run with a local player: when the observe dialog's kept name is not empty
+    /// and equals that pc's name (CString ==, case kept), StopObserving.</summary>
+    public void PcDestroyed(string name)
+    {
+        if (Dialog.Name.Length > 0 && Dialog.Name == name) Stop();
     }
 
     /// <summary>MyPC's per-frame check while it watches (mypc.cpp:2982-2988): a watched pc that is hidden (PCBase::FUN_141674bc0,

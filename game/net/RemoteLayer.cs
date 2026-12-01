@@ -136,6 +136,8 @@ public sealed partial class RemoteLayer : Node3D
     public event Action<ShownPc> PcShown;
     /// <summary>A pc left (FieldRemoveUser), by object id: UIMinimapDialog::vfunc_4's RemoveProxy.</summary>
     public event Action<int> PcLeft;
+    /// <summary>A pc's ~PC ran (a replaced or leaving pc), with its name (vfunc_77): the observe dialog's check (pc.cpp:769-776).</summary>
+    public event Action<string> PcDestroyed;
     /// <summary>The pcs spawned now, for a minimap built after them.</summary>
     public IEnumerable<ShownPc> ShownPcs => users.Values.Select(Shown);
     ShownPc Shown(Remote r) => r.Shown ??= new ShownPc(r.ObjectId, r.CharacterId, r.Name ?? "", r.Motto ?? "", r.Picture ?? "",
@@ -1182,7 +1184,7 @@ public sealed partial class RemoteLayer : Node3D
                     if (add.User.User.CharacterId == selfCharacter) break;
                     // a replaced or leaving PC: ~PC frees its kept invincible effect m_n1060 (pc.cpp:764-768)
                     if (users.Remove(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
-                    if (old != null) { TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); }
+                    if (old != null) { TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); PcDestroyed?.Invoke(old.Name ?? ""); }
                     var added = users[add.User.ObjectId] = Spawn(add.User); UsersSpawned++; ArmCodi();
                     TargetBar()?.Track(added.ObjectId);
                     SyncTargetBar(added, add.User.Stats[1].Health);
@@ -1208,6 +1210,7 @@ public sealed partial class RemoteLayer : Node3D
                         tags.Remove(gone.Root); bars.Remove(gone.Root); gone.Death.Free(); FreeRidee(gone); gone.Pc.Free();
                         TargetBar()?.Untrack(gone.ObjectId);      // UIUpperHpBar::vfunc_o70_2: the shown PC's bar goes
                         PcLeft?.Invoke(gone.ObjectId);
+                        PcDestroyed?.Invoke(gone.Name ?? "");
                         if (LiveSession.LiveCheck) GD.Print($"live: other player {gone.Name} (object {rem.ObjectId}) left");
                     }
                     break;

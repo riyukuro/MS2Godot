@@ -116,6 +116,38 @@ public class PartyObservingTests
         o.Tick(true);
         Assert.That(log, Is.Empty, "stopped");
     }
+
+    [Test]
+    public void TheWatchedPcsDestructionStopsItByTheExactName()
+    {
+        // ~PC (pc.cpp:769-776): StopObserving when the dialog's name equals the gone pc's name, case kept; an empty name never
+        var (o, log) = Make(Book());
+        o.PcDestroyed("");
+        Assert.That(log, Is.Empty, "nothing watched: the empty name matches nothing");
+        o.Start(new ObservedPc(77, "Archer"));
+        log.Clear();
+        o.PcDestroyed("Priest");
+        o.PcDestroyed("archer");
+        Assert.That((log.Count, o.Observed?.Name), Is.EqualTo((0, "Archer")), "another pc, or the name in another case");
+        o.PcDestroyed("Archer");
+        Assert.That(log, Is.EqualTo(new[] { "camera own 1", "damage shown", "close", "role Archer 1" }));
+        Assert.That(o.Observed, Is.Null);
+    }
+
+    [Test]
+    public void ADisbandKeepsTheSpectateGoing()
+    {
+        // no StopObserving in ClearParty (partymanager.cpp:425-435): only the party's observed name goes
+        var book = Book();
+        var (o, log) = Make(book);
+        o.Start(new ObservedPc(77, "Archer"));
+        log.Clear();
+        book.ClearPartyAndRecruitment();
+        Assert.That((o.Observed?.Name, o.Dialog.Name, book.ObservedName), Is.EqualTo(("Archer", "Archer", "")));
+        Assert.That(log, Does.Not.Contain("close"));
+        o.Stop();
+        Assert.That(o.Observed, Is.Null, "the later stop still runs");
+    }
 }
 
 /// <summary>UIObserveDialog (uiobservedialog.cpp) on its movie (needs the game data): the name it shows, the keys it holds and
