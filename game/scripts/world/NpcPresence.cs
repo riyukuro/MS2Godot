@@ -188,6 +188,8 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
     {
         n.Root.AddChild(CapsuleBody(n.Row, NpcGroup));
         Bodies++;
+        // the terrain actor stays where the npc was made (an actor, not a child of the model)
+        if (TerrainBody(n.Row, n.Root.Position, n.Body?.Rotation.Y ?? 0) is { } box) n.Root.GetParent()?.AddChild(box);
     }
 
     /// <summary>The PhysX group CNpc::vfunc_126 (@0x1410916a0) gives the npc's controller: 4 for a live npc
@@ -207,6 +209,27 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
         SetGroup(body, group);
         body.SetMeta(Movement.MoveConfig.ControllerMeta, true);
         body.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = radius, Height = height }, Position = new Vector3(0, height / 2, 0) });
+        return body;
+    }
+
+    /// <summary>The terrain group the client's terrain actors take (CNpc::NxTerrainPhsyx, setGroup(0) at
+    /// unit_14108e1e0_npcactorandvibrate.cpp:2327).</summary>
+    public const int TerrainGroup = 0;
+
+    /// <summary>
+    /// CNpc::NxTerrainPhsyx (unit_14108e1e0_npcactorandvibrate.cpp:2293): for a row with <see cref="NpcRow.HasTerrainBox"/> a box of
+    /// the row's collision width, depth and height (half extents dimension * 0.01 * 0.5 in metres) standing on <paramref name="feet"/>
+    /// (the pose's z is lifted by the half height), turned by the facing <paramref name="yawRadians"/> about the up axis, in the
+    /// terrain group 0 so the pc stops at it. Null for any other row. Client x, y, z are our x, -z, y: width runs along x, depth
+    /// along the other floor axis and height up.
+    /// </summary>
+    public static StaticBody3D TerrainBody(NpcRow row, Vector3 feet, float yawRadians)
+    {
+        if (row == null || !row.HasTerrainBox) return null;
+        float width = Math.Max(0, row.CollisionWidth), depth = Math.Max(0, row.CollisionDepth), height = Math.Max(0, row.CollisionHeight);
+        var body = new StaticBody3D { Name = "TerrainBox", CollisionMask = 0, Transform = new Transform3D(new Basis(Vector3.Up, yawRadians), feet + new Vector3(0, height / 2, 0)) };
+        SetGroup(body, TerrainGroup);
+        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(width, height, depth) } });
         return body;
     }
 

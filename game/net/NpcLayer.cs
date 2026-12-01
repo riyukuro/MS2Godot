@@ -58,6 +58,7 @@ public sealed class NpcLayer
         public Node3D OwnerNode;                  // the pc node the kept effect hangs on
         public int KeepEffectId;                  // m_nE54: the row's keep effect, kept from CNpc::vfunc_10 until death or removal
         public Node3D ModelNode;                  // the body's Model node (the hp bar's Eff_UI anchor), null on a placeholder
+        public StaticBody3D TerrainBox;           // CNpc m_pD68: the terrain_physx body box, released at the death and the removal
         public StaticBody3D Capsule;              // m_unk_150: the controller capsule, group 4 alive, 5 dead or capsule-ignored
         public string Kfm;                        // m_strED8: the kfm the actor loads (the row's, or NpcNotice mode 2's)
         public int RideOwner;                     // m_nF20: the actor the npc rides on (NpcRide mode 1, a boss's FieldAddNpc), 0 for none
@@ -405,6 +406,8 @@ public sealed class NpcLayer
         i.QuestMasked = QuestMasks?.Invoke() is { } qm && qm.HasMask(n.NpcId);
         UpdateQuestVisibility(i);
         if (!i.Placeholder) i.Visual.Rotation = new Godot.Vector3(0, Mathf.DegToRad(i.TargetYaw), 0);
+        // CNpc::BuildCollision ends with NxTerrainPhsyx (:1688): the spawn's pose, in the field beside the npc
+        if (World.NpcPresence.TerrainBody(row, i.Target, Mathf.DegToRad(i.TargetYaw)) is { } terrain) { i.TerrainBox = terrain; parent.AddChild(terrain); }
         // CNpc::vfunc_12 (unit_14108e1e0_npcactorandvibrate.cpp:593-597): the spawn fade unless the row turns it off
         if (!i.Placeholder && Ms2.Net.Replay.NpcSpawnFade.Fades(row.SpawnAlphaAnimation)) StartFade(i, Ms2.Net.Replay.AlphaFade.In(Now));
         i.Talk = new World.FieldNpcs.Placed { Row = row, Root = root, Body = i.Visual, Height = i.Height, ObjectId = n.ObjectId };
@@ -582,6 +585,7 @@ public sealed class NpcLayer
         if (!i.Placeholder && row != null && Ms2.Net.Replay.NpcSpawnFade.Fades(row.SpawnAlphaAnimation)) StartFade(i, Ms2.Net.Replay.AlphaFade.Out(Now));
         if (!i.Placeholder) FieldShadows.CastersOff(i.Visual);   // FUN_1410932c0(false)
         if (i.Capsule != null && GodotObject.IsInstanceValid(i.Capsule)) { i.Root.RemoveChild(i.Capsule); i.Capsule.QueueFree(); }
+        ReleaseTerrainBox(i);                       // CNpc::vfunc_14 (:617): FUN_141099ab0
         i.Root.Name = RemovedName;                  // a new npc of the id takes its name
         i.RemovedAt = Now;
         leaving.Add(i);
@@ -1350,6 +1354,13 @@ public sealed class NpcLayer
     }
 
     /// <summary>CEffectService::FUN_1411a6060 on m_nE54 (:518-519, :2020-2023): the npc's keep effect stops at once.</summary>
+    /// <summary>CNpc::FUN_141099ab0 (unit_14108e1e0_npcactorandvibrate.cpp:2335): releases the terrain_physx box actor.</summary>
+    static void ReleaseTerrainBox(Inst i)
+    {
+        if (i.TerrainBox != null && GodotObject.IsInstanceValid(i.TerrainBox)) { i.TerrainBox.GetParent()?.RemoveChild(i.TerrainBox); i.TerrainBox.QueueFree(); }
+        i.TerrainBox = null;
+    }
+
     void StopKeepEffect(Inst i)
     {
         if (i.KeepEffectId != 0) StopKept(i.KeepEffectId);
@@ -1490,6 +1501,7 @@ public sealed class NpcLayer
         BossGone(id, i);
         if (i.HpMat != null) { i.HpBarNode?.QueueFree(); i.HpMat = null; i.HpBarNode = null; }
         if (i.Capsule != null) World.NpcPresence.SetGroup(i.Capsule, World.NpcPresence.DeadGroup);
+        ReleaseTerrainBox(i);                       // CNpc::vfunc_125 (:2126): FUN_141099ab0
         if (i.Model == null) return;
         var seq = row == null ? null : i.Model.Kfm.ByName(row.DeadSequence(show, i.DeadAction));
         var a = seq == null ? null : Anim(i.Model, seq.Id);

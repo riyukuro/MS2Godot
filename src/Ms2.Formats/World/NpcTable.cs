@@ -188,6 +188,14 @@ public sealed class NpcRow
     /// <summary>CNpcData::HasPropertyTag(0x1a) "ignore_talk_distance" (npcdata.cpp:1381): CNpc::IsInTalkRange is always true.</summary>
     public bool IgnoreTalkDistance => HasTag("ignore_talk_distance");
 
+    /// <summary>CNpcData::HasPropertyTag(0x13) "terrain_physx" (npcdata.cpp:1367).</summary>
+    public bool TerrainPhysx => HasTag("terrain_physx");
+    /// <summary>
+    /// CNpc::NxTerrainPhsyx (unit_14108e1e0_npcactorandvibrate.cpp:2293) makes a terrain-group body box for an npc with
+    /// <see cref="TerrainPhysx"/> and a "box" collision shape, and for no other npc.
+    /// </summary>
+    public bool HasTerrainBox => TerrainPhysx && CollisionShape == "box";
+
     /// <summary>A property tag, matched as the client's tag parser does (CompareNoCase).</summary>
     public bool HasTag(string tag) => PropertyTags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase));
     /// <summary>Property tag 4: the target HP bar comes up at spawn and has no timer (UIUpperHpBar's boss form).</summary>
