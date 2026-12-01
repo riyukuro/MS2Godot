@@ -238,7 +238,6 @@ public partial class PlayerLadderCheck : Node3D
         Steps(10);
         pc.Input2 = Vector2.Zero;
         CastRefused("ladder", Player.MoveState.Ladder);
-        ItemCastLetsGo("ladder", Player.MoveState.Ladder);
         var rope = TakeRope(OverFloor);
         Steps(30);
         CastRefused("rope", Player.MoveState.Rope);
@@ -251,6 +250,14 @@ public partial class PlayerLadderCheck : Node3D
         Steps(5);
         Expect(pc.SkillSequence != null && pc.GlobalPosition.Y < 5f && pc.State is not (Player.MoveState.Ladder or Player.MoveState.Rope),
             $"on the floor: cast from {before}, then {pc.State} at y {pc.GlobalPosition.Y:0.#} sequence {pc.SkillSequence}");
+        // the ladder taken again once that cast ended: a bag item's sequence still lets go of it
+        Steps(120);
+        Take(OverFloor);
+        Steps(15);
+        pc.Input2 = new Vector2(0, 1);
+        Steps(10);
+        pc.Input2 = Vector2.Zero;
+        ItemCastLetsGo("ladder", Player.MoveState.Ladder);
     }
 
     // the wall: a column of cubes whose face is at z -75 (MS2 +Y of the pc, where FUN_14165b500(1) casts first), on a floor
