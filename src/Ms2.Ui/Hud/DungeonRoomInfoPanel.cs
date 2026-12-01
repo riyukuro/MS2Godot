@@ -1098,6 +1098,7 @@ public sealed class DungeonRoomInfoPanel
         /// <summary>
         /// ASItemSlot::SetItem (@0x1409ba5d0) then UpdateSlotData (@0x1409ba460): an ASSlot of the item id at the rank (SetItemById, no
         /// count) sent as "setSlotData"; an id without data sends the slot only when the id is 0, as an empty slot (SetItemID(0)).
+        /// STILL-OPEN: the slot's item tooltip (the ASItemSlot ctor's SetTooltipFunction(OnGetTooltip), @0x1409ba310) is not hooked.
         /// </summary>
         void SetItem(int i, int itemId, int rank)
         {
