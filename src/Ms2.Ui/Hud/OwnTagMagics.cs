@@ -74,8 +74,9 @@ public readonly record struct MagicRaySegment(int Key, int Slot, string File, Ve
 /// Its end (CMagic::FUN_14145f570) plays the end effects and sends the cube splash, as an arrow's end does.
 /// An attackMethodType 1 magic (an arrow record) flies instead (<see cref="TickArrow"/>): it does nothing before start + delay,
 /// then each tick in state 2 runs the flight (FUN_14145ec50), the arrow fill (FUN_141465b30: the box swept from the last point to
-/// the current one, its hits sent), the registration of that box every tick, and the end check (FUN_141463fb0), which drops
-/// the magic once the flight ended (and moveEndHoldDuration passed).
+/// the current one, its hits sent), the registration of that box every tick, and the end check (FUN_141463fb0), which ends
+/// the magic once the flight ended (and moveEndHoldDuration passed). Every magic then stays in its destroy state (state 3) for
+/// the row's destroyTime, its scene effect still shown, before it goes.
 /// When the own skill state ends, <see cref="CancelCaster"/> drops the cast's delay-0 magics that have not fired.
 /// Piercing arrows (bounceType 3 and 4) keep flying through their hits, forget them each piercing interval and send its
 /// splash (<see cref="SkillSplashRequest"/>); bounceType 4 then flies back to the owner (state 5) and ends there.
@@ -184,9 +185,8 @@ public sealed class OwnTagMagics
 
     /// <summary>Adds the scene effect of each magic that shows one now (<see cref="MagicSceneEffect"/>) to
     /// <paramref name="into"/>. Allocates nothing past the list's growth.
-    /// STILL-OPEN: the client keeps the effect through the destroy state (state 3 for destroyTime, FUN_141460640 at state 4);
-    /// here the magic, and so its effect, goes at state 3 (a path segment magic's is held through it, <see cref="TickTag"/>).
-    /// The path segment effects are <see cref="RaySegments"/>.</summary>
+    /// The effect shows from the start (state 1) through the destroy state (state 3 for the row's destroyTime) and stops at
+    /// state 4 (FUN_141460640, magicdata.cpp:1367-1376), when the magic goes (<see cref="Ended"/>). The path segment effects are <see cref="RaySegments"/>.</summary>
     public void SceneEffects(List<MagicSceneEffect> into)
     {
         foreach (var m in live)
@@ -651,7 +651,7 @@ public sealed class OwnTagMagics
     /// area into <paramref name="pass"/> (when not null), and ticks on to its end (<see cref="TickTag"/>). <paramref name="records"/> are the
     /// cast records the owner keeps (PCBase m_unk_8e8): each fill finds its cast's by the cast id (PCBase::FUN_141673e10,
     /// magicdata.cpp:1805), so an earlier cast's magic still skips what its point group hit. Returns the number registered.
-    /// An arrow magic ticks by <see cref="TickArrow"/> (no lead: it starts at start + delay) and stays until its flight ends;
+    /// An arrow magic ticks by <see cref="TickArrow"/> (no lead: it starts at start + delay); every magic stays to its destroy end;
     /// <paramref name="rayCast"/> is its flight's ray and <paramref name="splashes"/> gets its piercing intervals' splashes.
     /// </summary>
     public int Tick(int nowMs, int leadMs, in MagicOwner owner, ReadOnlySpan<HitCandidate> objects, KeptCastRecords records,
@@ -679,7 +679,7 @@ public sealed class OwnTagMagics
 
     /// <summary>
     /// CMagic::FUN_14145de80 @0x14145de80 (magicdata.cpp:755) for a record that is not an arrow one (SkillTargetRecord::FUN_141759090
-    /// 0). True when it ended (dropped).
+    /// 0). True when it goes (state 4).
     /// <list type="bullet">
     /// <item>Before start + delay: the region fill and the registration once due (FUN_141461bd0, FUN_141462490, :763-766;
     /// <see cref="FillOnce"/>).</item>
@@ -693,8 +693,9 @@ public sealed class OwnTagMagics
     /// owner, the splash (<see cref="SkillSplashRequest"/>, Skill 1/2, :1154-1165). An attack without a magicPathID takes id 0,
     /// which LoadMagicPath sets to a default row (no explosionByDestroy, :370-375), so its magic explodes by its fill.</item>
     /// <item>A magic whose attack lays path segment effects (<see cref="SkillAttackData.RaySegments"/>) runs them first every
-    /// tick from its start tick on (<see cref="TickRay"/>, :760), and after its end stays in state 3 for the row's destroyTime
-    /// (:799-804), its segments still followed, then goes (state 4: FUN_141460640 stops them, :1367). A root waiting for its
+    /// tick from its start tick on (<see cref="TickRay"/>, :760), its segments still followed in state 3.</item>
+    /// <item>After its end every magic stays in state 3 for the row's destroyTime (:799-804), its scene effect still shown,
+    /// then goes (state 4: FUN_141460640 stops the effects, :1367). A root waiting for its
     /// start tick (m_nStartTick 0, :758) does nothing.</item>
     /// </list>
     /// </summary>
@@ -704,10 +705,8 @@ public sealed class OwnTagMagics
     {
         if (m.Waiting) return m.Abandoned;
         if (m.RaySlots != null)
-        {
             TickRay(m, nowMs, leadMs, owner, objects, rand, pkMode, endEffects);
-            if (m.State == 3) return Destroyed(m, nowMs);
-        }
+        if (m.State == 3) return Destroyed(m, nowMs);
         var own = records?.Find(m.CastId);   // FUN_141673e10 (magicdata.cpp:1805)
         int begin = m.Start + m.Delay;
         if ((uint)begin > (uint)nowMs)
@@ -755,24 +754,23 @@ public sealed class OwnTagMagics
         return false;
     }
 
-    /// <summary>State 3 after a record's end (m_nStateTick the end's time, magicdata.cpp:787, :2236): a magic without path
-    /// segment effects goes at once (here the destroy state shows nothing); a path segment one stays until
-    /// <see cref="Destroyed"/>. True when it goes.</summary>
+    /// <summary>State 3 after a magic's end (m_nStateTick the end's time, magicdata.cpp:787, :2236): the magic stays, its
+    /// scene effect and path segments still shown, until <see cref="Destroyed"/>. True when it goes.</summary>
     static bool Ended(Magic m, int nowMs)
     {
-        if (m.RaySlots == null) return true;
         m.State = 3;
         m.StateTick = nowMs;
         return Destroyed(m, nowMs);
     }
 
     /// <summary>The state 3 test (magicdata.cpp:799-804): once destroyTime passed since the state tick, state 4 and
-    /// FUN_141460640 stops the segment effects; the model then goes. True when it goes.</summary>
+    /// FUN_141460640 stops the scene effect (m_nEffectId) and the segment effects; the model then goes. True when it goes.</summary>
     static bool Destroyed(Magic m, int nowMs)
     {
         if ((uint)(m.StateTick + MagicPathTable.Ms(m.Row.DestroyTime)) > (uint)nowMs) return false;
         m.State = 4;
-        StopRays(m, 0);
+        m.SceneEffect = false;
+        if (m.RaySlots != null) StopRays(m, 0);
         return true;
     }
 
@@ -960,7 +958,7 @@ public sealed class OwnTagMagics
     /// <summary>
     /// CMagic::FUN_14145de80 @0x14145de80 (magicdata.cpp:755) for an arrow record: nothing before start + delay; state 0 to 1
     /// (the state tick start + delay), 1 to 2 once spawnTime passed (the state tick moves by it), both in the same tick; in
-    /// state 2 a lifeTime that ran out ends it (state 3, <see cref="End"/>: dropped), else the flight
+    /// state 2 a lifeTime that ran out ends it (state 3, <see cref="End"/>, then <see cref="Ended"/>), else the flight
     /// (<see cref="Fly"/>), the arrow fill (FUN_141461bd0 then <see cref="ArrowFill"/>), the registration of its box
     /// (FUN_141462490) and the end check (FUN_141463fb0). The turn back of bounceType 4 (state 5, FUN_141460700) ticks the
     /// same way. m_nLastTick is the tick's time at the end. True when dropped.
@@ -974,6 +972,8 @@ public sealed class OwnTagMagics
             if (m.Abandoned && m.Linked != null) m.Linked.Abandoned = true;
             return m.Abandoned;
         }
+        // the destroy state (magicdata.cpp:799-804): nothing but the destroyTime test
+        if (m.State == 3) return Destroyed(m, nowMs);
         int begin = m.Start + m.Delay;
         if ((uint)nowMs < (uint)begin) return false;
         if (m.LastTick == 0) m.LastTick = nowMs;
@@ -1000,7 +1000,7 @@ public sealed class OwnTagMagics
             if (m.Life != 0 && (uint)(m.StateTick + m.Life) <= (uint)nowMs)
             {
                 End(m, owner, splashes, endEffects, lifeEnd: true, nowMs, objects);
-                return true;
+                return Ended(m, nowMs);
             }
             Fly(m, nowMs, objects, rayCast);
             if (!m.Filled)
@@ -1016,7 +1016,7 @@ public sealed class OwnTagMagics
             if (m.Remain <= 0f)
             {
                 // FUN_141463fb0: moveEndHoldDuration once, then bounceType 4 turns back unless it bounced off (state 5, the
-                // hold not set again, so the turn back ends at its arrival), else the end (state 3, FUN_14145f570: dropped)
+                // hold not set again, so the turn back ends at its arrival), else the end (state 3, FUN_14145f570)
                 int hold = m.Row.MoveEndHoldDuration;
                 if (m.HoldUntil == 0 && hold > 0) m.HoldUntil = nowMs + hold;
                 else if ((uint)m.HoldUntil < (uint)nowMs)
@@ -1024,7 +1024,7 @@ public sealed class OwnTagMagics
                     if (m.State != 2 || m.Attack.Arrow.BounceType != 4 || m.Invincible == 2)
                     {
                         End(m, owner, splashes, endEffects, lifeEnd: false, nowMs, objects);
-                        return true;
+                        return Ended(m, nowMs);
                     }
                     m.StateTick = nowMs;
                     m.State = 5;
