@@ -236,11 +236,13 @@ public sealed class CutSceneCinematic
     /// <summary>SetCinematicKeyMode (@0x141908040, uicutscenecinematic.cpp:273-285): on ends an open npc talk first
     /// (SendNpcTalkMode0), then SetSubScene(0x6200041); off is SetSubScene(0x620001d). The KeyMode, Opening and Intro packets
     /// and the Shift+Esc end come here (:228, :586, :771, :785); the telescope and the guide's camera sequence call
-    /// GFxSceneService::SetSubScene themselves (<see cref="SetSubScene"/>), which ends no talk.</summary>
+    /// GFxSceneService::SetSubScene themselves (<see cref="SetSubScene"/>), which ends no talk. SetSubScene to the sub scene in
+    /// force does nothing (@0x1422b9fd0, gfxsceneservice.cpp:127-128), so a second off leaves the pane's state alone: its vfunc_3
+    /// runs once, as the sub scene is left.</summary>
     void SetCinematicKeyMode(bool on)
     {
         if (on && Talking()) EndTalk();
-        ChangeSubScene(on);
+        if (on != KeyMode) ChangeSubScene(on);
     }
 
     /// <summary>GFxSceneService::SetSubScene(0x6200041 / 0x620001d): the sub scene change holds or gives back the
@@ -381,9 +383,12 @@ public sealed class CutSceneCinematic
         talkVoice = 0;
     }
 
-    /// <summary>FUN_141908750 (the talk half of Update): the current line stays until its end, then the next one comes.</summary>
+    /// <summary>FUN_141908750 (the talk half of Update): the current line stays until its end, then the next one comes. Nothing
+    /// moves without the movie's entity (m_30, uicutscenecinematic.cpp:384): out of the sub scene the pane is unloaded, and the
+    /// lines wait for its next load (CUIService FUN_141aec760 calls Update every frame either way; the balloons do not wait).</summary>
     void UpdateTalks(long now)
     {
+        if (Pane is not { Loaded: true }) return;
         if (CurrentTalk != null)
         {
             if (now < talkEnd) return;

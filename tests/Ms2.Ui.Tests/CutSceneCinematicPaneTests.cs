@@ -285,4 +285,40 @@ public class CutSceneCinematicPaneTests
         r.C.Replay();
         Assert.That(r.Pane.Calls, Is.EqualTo(new[] { "setOpening open True", "setSkip True $s_cutscene_skip_key $s_cutscene_skip_scene True" }));
     }
+
+    /// <summary>FUN_141908750 returns without the movie's entity (uicutscenecinematic.cpp:384): a line queued while the pane is
+    /// unloaded (out of the sub scene, or before the movie's load completes) neither shows nor plays its voice nor times out;
+    /// it comes once the movie is there. CUIService FUN_141aec760 still runs Update, so the balloons go on.</summary>
+    [Test]
+    public void TalksWaitForTheMoviesEntity()
+    {
+        var r = new Rig();
+        r.Pane.Loaded = false;
+        r.C.SoundLength = _ => 3000;
+        r.Send(w => { w.WriteByte(6); w.WriteInt(5); w.WriteString(""); w.WriteUnicodeString("$talk_key$"); w.WriteInt(1000); w.WriteByte(0); });
+        r.Now += 5000; r.C.Update(r.Now);
+        Assert.That((r.C.CurrentTalk, r.C.Talks.Count, r.Pane.Calls.Count, r.Voices), Is.EqualTo(((CinematicPacket.Talk)null, 1, 0, 0)),
+            "no line taken without the entity");
+        r.Pane.Loaded = true;
+        r.C.Update(r.Now);
+        Assert.That(r.Pane.Calls, Is.EqualTo(new[] { "setScript npc5|T:talk_keyT:|ill:|0" }), "the line comes with the movie");
+        Assert.That(r.Events, Is.EqualTo(new[] { "voice talk_key" }), "and its voice");
+    }
+
+    /// <summary>SetCinematicKeyMode(false) out of the sub scene is SetSubScene to the one in force, which does nothing
+    /// (@0x1422b9fd0, gfxsceneservice.cpp:127-128): the pane's vfunc_3 does not run again, so a cinematic started and a state 2
+    /// skip set after the leave stay for the next sub scene's load to replay (OnLoadComplete @0x141907720).</summary>
+    [Test]
+    public void ASecondKeyModeOffLeavesThePanesStateAlone()
+    {
+        var r = new Rig();
+        r.Send(w => { w.WriteByte(1); w.WriteBool(true); });
+        r.Send(w => { w.WriteByte(1); w.WriteBool(false); });
+        r.Send(w => { w.WriteByte(3); w.WriteInt(3); w.WriteUnicodeString("t"); w.WriteUnicodeString(""); });
+        r.Send(w => { w.WriteByte(4); w.WriteByte(2); w.WriteString(""); });
+        r.Events.Clear();
+        r.Send(w => { w.WriteByte(1); w.WriteBool(false); });
+        Assert.That(r.Events, Is.Empty, "no sub scene change");
+        Assert.That((r.C.Mode, r.C.Id, r.C.SkipState), Is.EqualTo((1, 3, 2)), "the state set after the leave stays");
+    }
 }
