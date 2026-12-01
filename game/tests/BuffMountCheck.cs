@@ -17,7 +17,8 @@ namespace Ms2Godot.Tests;
 /// - on a battle mount the effect without allowBattleRidingState is suspended (m_bSuspended), one that allows it is not; the scale
 ///   walk tests only m_bEnabled, so the suspended effect's scale holds;
 /// - on a mount of another type nothing is suspended;
-/// - dismounting lifts the suspension.
+/// - dismounting lifts the suspension;
+/// - the body keeps the buff's scale on the seat and after the dismount.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class BuffMountCheck : Node3D
@@ -71,6 +72,7 @@ public partial class BuffMountCheck : Node3D
         var users = (IDictionary)typeof(RemoteLayer).GetField("users", Private).GetValue(layer);
         var r = users[5];
         var pc = (RemotePc)r.GetType().GetField("Pc").GetValue(r);
+        var visual = (Node3D)r.GetType().GetField("Visual").GetValue(r);
         var list = layer.BuffsOf(5);
         Check(pc != null && list != null, "the player or its list is missing");
         if (pc == null || list == null) { Done(); return; }
@@ -80,12 +82,18 @@ public partial class BuffMountCheck : Node3D
         list.Apply(Add(2, allowed));
         layer._Process(0.016f);
         Check(pc.ScaleA8 == target, $"on foot the scale target {pc.ScaleA8}, expected {target}");
+        // the body's own scale: RideeInterpolator sets the rider's translation and rotation only (rideeinterpolator.cpp:94-95)
+        void Settle() { for (int i = 0; i < 40; i++) layer._Process(0.05f); }
+        Settle();
+        Check(Mathf.IsEqualApprox(visual.Scale.X, target), $"on foot the body's scale {visual.Scale.X}, expected {target}");
 
         layer.OnRide(new ResponseRide(0, 5, new RideOnAction(0, otherId, 5005, false, 0, 0, 0, 0), null, 0, 0, 0, 0, false));
         layer._Process(0.016f);
         Check(pc.Ridee != null, "the normal mount was not made");
         Check(pc.ScaleA8 == target, $"on a normal mount the scale target {pc.ScaleA8}, expected {target}");
         Check(list.Find(1)?.Suspended == false, "the effect was suspended on a normal mount");
+        Settle();
+        Check(Mathf.IsEqualApprox(visual.Scale.X, target), $"on the seat the body's scale {visual.Scale.X}, expected {target}");
         layer.OnRide(new ResponseRide(1, 5, null, new RideOffAction(0, 0), 0, 0, 0, 0, false));
         layer._Process(0.016f);
 
@@ -100,6 +108,8 @@ public partial class BuffMountCheck : Node3D
         layer._Process(0.016f);
         Check(list.Find(1)?.Suspended == false, "the effect stayed suspended after the dismount");
         Check(pc.ScaleA8 == target, $"after the dismount the scale target {pc.ScaleA8}, expected {target}");
+        Settle();
+        Check(Mathf.IsEqualApprox(visual.Scale.X, target), $"after the dismount the body's scale {visual.Scale.X}, expected {target}");
         GD.Print($"buff mount: scale id {scaled} -> {target}, kept id {allowed}, battle mount {battleId}, normal mount {otherId}");
         Done();
     }
