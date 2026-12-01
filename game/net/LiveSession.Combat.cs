@@ -1063,6 +1063,7 @@ public partial class LiveSession
                         await FxShots(fx, fxName);
                     }
                     else await frames(90);
+                    if (tfc.Talk.Open) Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_k{k + 1}.png");   // each page as it stands, for the pages' speakers and reward block
                     if (k == 0 && tfc.Talk.Open) Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_page2.png");   // the window drawn, its second page
                 }
                 if (waitList) await until(() => hud.ShopWindowOpen, 60 * 8);
