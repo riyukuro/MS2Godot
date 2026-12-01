@@ -1083,19 +1083,9 @@ public partial class HudScene
         var r = ownCast;
         var held = me.SwingHeld;
         var pressed = me.TakeSwingPressed();
-        var i = new SwingInput
-        {
-            CanAct = Ms2.Ui.InputBlock.OwnCanAct,                                // vfunc_63 (:1515)
-            Falling = me.SwingFalling,
-            Held = new System.Numerics.Vector2(held.X, held.Y),
-            Pressed = new System.Numerics.Vector2(pressed.X, pressed.Y),
-            KeyIsDown = Player.CancelSwingKeyIsDown != 0,
-            JumpPressed = me.TakeSwingJumpPressed(),
-            ContinueKeyHeld = r.Skill.Continue && CastKeyDown(r.Key),           // :1533-1538
-            Charging = ownQueued != null,                                        // m_spCharge (:1539)
-            ExitKeyHeld = CastKeyDown(ownNext != null ? ownNext.Key : r.Key),    // :1543-1547
-            MagicControl = r.Skill.MagicControlEnable != 0,                      // m_n10 0x3c (vfunc_4 :496-497)
-        };
+        var i = SwingInput.Own(r, ownNext, ownQueued != null, me.SwingFalling, new System.Numerics.Vector2(held.X, held.Y),
+            new System.Numerics.Vector2(pressed.X, pressed.Y), Player.CancelSwingKeyIsDown != 0, me.TakeSwingJumpPressed(),
+            pollKeyDown ??= CastKeyDown);
         var exit = ownSwing.Step(ownWindow, i);
         if (exit == SwingExit.None) return false;
         Net.LiveSession.Instance?.SendSkillStop(r.CastId);

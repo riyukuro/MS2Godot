@@ -65,4 +65,30 @@ public class CanActGateTests
         flags = 0;
         Assert.That(c.Step(window, In(Vector2.Zero)), Is.EqualTo(SwingExit.Walk), "the flag gone: the kept move leaves");
     }
+
+    [Test]
+    public void TheOwnSkillStatesSwingInputAsksTheOwnPcsStateFlags()
+    {
+        // the HUD's frame of FUN_1417ed7f0 (SwingInput.Own): vfunc_63 (:1515) from the own pc's flags, the continue key
+        // (:1533-1538) and the exit key, the next cast's or else the running record's (:1543-1547)
+        var running = new CastRecord { Skill = new SkillData { Id = 10200001, Continue = true }, Key = 1 };
+        var next = new CastRecord { Skill = new SkillData { Id = 10200011 }, Key = 2 };
+        bool down1 = true, down2 = false;
+        Func<int, bool> keyDown = k => k == 1 ? down1 : k == 2 && down2;
+        SwingInput Own(CastRecord n) => SwingInput.Own(running, n, false, false, new Vector2(0, 1), Vector2.Zero, true, false, keyDown);
+        var i = Own(null);
+        Assert.That((i.CanAct, i.ContinueKeyHeld, i.ExitKeyHeld, i.Held), Is.EqualTo((true, true, true, new Vector2(0, 1))));
+        Assert.That(Own(next).ExitKeyHeld, Is.False, "the next cast's key is up");
+        flags = KeyInputLayers.MoveStateFlag;
+        Assert.That(Own(null).CanAct, Is.False, "the move layer's flag 0x20");
+        flags = AutoFindTaxiStation.StateFlag;
+        Assert.That(Own(null).CanAct, Is.False, "the auto find camera's flag");
+        // with a flag held the HUD's frame keeps the attack: the window's move is not kept and no exit comes
+        var c = default(SkillSwingCancel);
+        down1 = false;
+        Assert.That(c.Step(new SkillFollow.Window { InputCombo = true, Combo = true }, Own(null)), Is.EqualTo(SwingExit.None));
+        Assert.That(c.Push, Is.EqualTo(Vector2.Zero));
+        flags = 0;
+        Assert.That(c.Step(new SkillFollow.Window { InputCombo = true, Combo = true }, Own(null)), Is.EqualTo(SwingExit.Walk));
+    }
 }

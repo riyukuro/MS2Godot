@@ -36,6 +36,29 @@ public struct SwingInput
     public bool ExitKeyHeld;
     /// <summary>The state's m_n10 is 0x3c (the skill's magicControl enable, vfunc_4 :496-497): no exit (:1549).</summary>
     public bool MagicControl;
+
+    /// <summary>
+    /// The own skill state's frame for FUN_1417ed7f0 (:1510-1549): vfunc_63 of the own pc (:1515,
+    /// <see cref="InputBlock.OwnCanAct"/>), the body's reads (<paramref name="falling"/>, the <paramref name="held"/> and
+    /// <paramref name="pressed"/> move input, the CancelSwing_KeyIsDown constant <paramref name="keyIsDown"/>, the jump press),
+    /// the running record's continue key (:1533-1538), a queued charge record (<paramref name="chargeQueued"/>, m_spCharge
+    /// :1539), the next cast's key, else the running record's (:1543-1547), and the skill's magicControl (m_n10 0x3c, vfunc_4
+    /// :496-497). <paramref name="keyDown"/> tells whether a record's key (m_nA4) is down.
+    /// </summary>
+    public static SwingInput Own(CastRecord running, CastRecord next, bool chargeQueued, bool falling, Vector2 held, Vector2 pressed,
+        bool keyIsDown, bool jumpPressed, Func<int, bool> keyDown) => new()
+    {
+        CanAct = InputBlock.OwnCanAct,
+        Falling = falling,
+        Held = held,
+        Pressed = pressed,
+        KeyIsDown = keyIsDown,
+        JumpPressed = jumpPressed,
+        ContinueKeyHeld = running.Skill.Continue && keyDown(running.Key),
+        Charging = chargeQueued,
+        ExitKeyHeld = keyDown(next != null ? next.Key : running.Key),
+        MagicControl = running.Skill.MagicControlEnable != 0,
+    };
 }
 
 /// <summary>
