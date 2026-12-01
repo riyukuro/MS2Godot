@@ -58,6 +58,8 @@ public sealed partial class RemoteLayer : Node3D
         /// <summary>The PC's level (FieldAddUser's, then LevelUp's) and its worn items' special abilities (CEquipment
         /// m_abilities), taken again after an equipment or level change; null until asked.</summary>
         public short Level; public Dictionary<int, int> WornAbilities;
+        /// <summary>The buffs' itemSlotDisable <see cref="WornAbilities"/> was taken with.</summary>
+        public int WornSlotDisable;
         /// <summary>The PC's adventure level (vfunc_141: the user block's m_530, then OnPrestige kind 2's vfunc_140).</summary>
         public int AdventureLevel;
         /// <summary>The user block's job code (PC::GetSubJob), the popup menu header's job icon.</summary>

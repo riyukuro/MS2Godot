@@ -111,15 +111,20 @@ public sealed partial class RemoteLayer
     /// <see cref="Ms2.Ui.Items.WornEquipment.Abilities"/> of its level and worn items, usable at the server time), its
     /// buffs' and the hot time sum (with the PC bang events for a PC bang grade above 0), over 1000. The set items' term is
     /// 0, as for the own (see the STILL-OPEN at <see cref="Ms2.Ui.Items.WornEquipment.AbilityTotal(int, int, Ms2.Ui.Skills.AdditionalBuffList, Ms2.Ui.SpecialAbilityHotTimes, bool)"/>).
+    /// An item in the slot its buffs disable adds nothing (IsItemSlotDisabled, equipment.cpp:3005); the worn part is taken
+    /// again when that slot changes (the sum's equipment refresh, additionalcli_2.cpp:1111-1112).
     /// </summary>
     float RiderAbilityRate(Remote r, int type)
     {
-        if (r.WornAbilities == null)
+        int slotDisable = r.Buffs?.ItemSlotDisable ?? 0;
+        if (r.WornAbilities == null || r.WornSlotDisable != slotDisable)
         {
             var t = Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage);
             long now = ServerNow();
+            r.WornSlotDisable = slotDisable;
             r.WornAbilities = Ms2.Ui.Items.WornEquipment.Abilities(new Ms2.Net.Packets.PcInfo { Level = (ushort)r.Level, Equips = r.Equips },
-                t.Items, t.ItemModels, it => Ms2.Ui.Items.ItemLevels.Usable(it, now)) ?? new Dictionary<int, int>();
+                t.Items, t.ItemModels, it => Ms2.Ui.Items.ItemLevels.Usable(it, now), r.Buffs != null ? r.Buffs.IsItemSlotDisabled : null)
+                ?? new Dictionary<int, int>();
         }
         int worn = r.WornAbilities.TryGetValue(type, out int v) ? v : 0;
         return Ms2.Ui.Items.WornEquipment.AbilityRate(Ms2.Ui.Items.WornEquipment.AbilityTotal(worn, type, r.Buffs, HotTimes, r.PcBangGrade > 0));
