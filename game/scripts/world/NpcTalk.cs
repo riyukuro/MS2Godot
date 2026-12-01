@@ -171,6 +171,7 @@ public sealed partial class NpcTalk : Node
         talkVoice?.StopAll();                // a field change: the talk's voice goes with it
         liveTalking = null;                  // a field left with the talk open: the talk state goes with it
         if (window != null) { window = null; MovieLayerHost.Layers.LeaveTalk(); }   // a field left with the talk open
+        if (popup != null) popupCarry = popup.Snapshot();    // the client's dialog stays open across the field move
         ClosePopupMovie();
         if (live == null) return;
         live.NpcTalkReceived -= OnLiveTalk;

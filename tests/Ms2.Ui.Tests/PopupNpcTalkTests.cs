@@ -160,6 +160,43 @@ public class PopupNpcTalkTests
 
     [Test]
     [GameData]
+    public void AFieldMoveKeepsTheTalkOnItsQuestAndLine()
+    {
+        var book = new Book();
+        var c = New(book);
+        Assert.That(c.Snapshot(), Is.Null, "nothing open: nothing to keep");
+        c.StartQuestTalk(Second);
+        Assert.That(c.Snapshot(), Is.EqualTo((Second, 0)), "opening: the movie is still loading");
+        var (h, _, _) = Load(c);
+        int count = scripts.Find(Second, 100).Contents.Count;
+        Assert.That(count, Is.GreaterThan(1));
+        c.OnCallback("onClickNext", Array.Empty<object>());
+        string shown = Text(h, "m_script", "htmlText");
+        var kept = c.Snapshot();
+        Assert.That(kept, Is.EqualTo((Second, 1)));
+
+        // the next field's dialog (a new controller: the old field's node is gone) takes the talk over on the same line
+        var next = New(book);
+        int opened = 0;
+        next.OpenRequested += () => opened++;
+        Assert.That(next.Resume(kept.Value.Quest, kept.Value.Line), Is.True);
+        Assert.That(opened, Is.EqualTo(1));
+        Assert.That(next.Quest, Is.EqualTo(Second));
+        Assert.That(next.LineIndex, Is.EqualTo(1));
+        var (h2, _, _) = Load(next);
+        Assert.That(Text(h2, "m_script", "htmlText"), Is.EqualTo(shown), "the same line");
+        Assert.That(next.Snapshot(), Is.EqualTo((Second, 1)));
+
+        next.Close();
+        Assert.That(next.Snapshot(), Is.Null, "a closed dialog keeps nothing");
+        Assert.That(next.Resume(987654321, 0), Is.False, "a quest without a talk opens nothing");
+        var far = New(book);
+        Assert.That(far.Resume(Second, 99), Is.True);
+        Assert.That(far.LineIndex, Is.EqualTo(count - 1), "a line past the end clamps to the last");
+    }
+
+    [Test]
+    [GameData]
     public void TheFadeInOpensTheFirstActiveFieldQuestOnce()
     {
         var book = new Book();

@@ -154,6 +154,26 @@ public sealed class PopupNpcTalkController : UiController
         else ShowCurrentLine();
     }
 
+    /// <summary>The talk the dialog shows (quest, line index), null when it is closed or has no talk: what the host keeps
+    /// across a field move, where the client's one dialog stays open (<see cref="Resume"/>).</summary>
+    public (int Quest, int Line)? Snapshot() => quest != 0 && script != null && (opening || loaded && !IsClosed) ? (quest, line) : null;
+
+    /// <summary>The dialog of a new field takes the talk of the one the player left: the same quest on the same line, as the
+    /// client's session dialog (UIService keeps it) still shows it. A quest whose talk is gone, or a line past the end,
+    /// opens nothing / the last line; false when nothing opened.</summary>
+    public bool Resume(int q, int lineIndex)
+    {
+        if (!FeatureEnabled(FameContentsFeature)) return false;
+        var lines = FindQuestTalk(q, IsComplete(q) ? 300 : 100);
+        if (lines == null) return false;
+        script = lines;
+        quest = q;
+        line = Math.Clamp(lineIndex, 0, lines.Count - 1);
+        if (!loaded) Open();
+        else ShowCurrentLine();
+        return true;
+    }
+
     /// <summary>
     /// UIDialog::FUN_141924680 (uidialog.cpp:445): vfunc_65 opens only a closed dialog (vfunc_55, uidialog.cpp:487) and marks
     /// it open (m_68 0), so a second call while it loads does nothing. STILL-OPEN: the vfunc_58 local player test and
