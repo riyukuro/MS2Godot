@@ -1,3 +1,4 @@
+using System.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2.Quest;
@@ -43,5 +44,19 @@ public class EnterLimitRoomDataTests
             }
         }
         TestContext.Out.WriteLine($"rooms with a limit achievement: {withAchieve}, with limit effects: {withEffects}");
+    }
+
+    [Test]
+    [GameData]
+    public void EveryReasonTheServerSendsShowsAText()
+    {
+        packs ??= new PackSet(DataSets.Dir());
+        tables ??= new GameTables(packs, "en");
+        var room = tables.DungeonRooms.RoomList.First();
+        foreach (int reason in new[] { 12, 13, 14, 15, 16, 17, 18 })
+        {
+            var text = EnterLimitNotice.Text(reason, room, id => tables.Common(id) ?? "", k => tables.Common(k) ?? "", id => "<a>", id => "<e>");
+            Assert.That(text, Is.Not.Null.And.Not.Empty, "the notice of enter limit " + reason);
+        }
     }
 }
