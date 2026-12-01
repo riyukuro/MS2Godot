@@ -184,6 +184,57 @@ public sealed class QuestBook {
     /// <summary>Quest table lookup (null row = quest not in the table). Without it the count packets only replace the count sets.</summary>
     public Func<int, QuestInfoRow?> QuestInfo { get; set; }
 
+    /// <summary>One condition of a quest as the recount reads it: CConditionCommonData m_nType, m_nGoal, the first value of m_code
+    /// (GetFirstValue) and all of its ids.</summary>
+    public readonly record struct ConditionRow(int Type, long Goal, long FirstCode, IReadOnlyList<long> Ids);
+    /// <summary>The quest's conditions in order (null = quest not in the table); the progress counts are indexed the same way.
+    /// Without it the book keeps every server count, as before.</summary>
+    public Func<int, IReadOnlyList<ConditionRow>> ConditionsOf { get; set; }
+
+    /// <summary>IsConditionTypeCounted (@0x14029f3b0): item_exist (3), item_inven (4), meso_donation (0x49) and equip_exist (0xad)
+    /// are counted by the client from its own item, meso and worn item state, never by the server.</summary>
+    public static bool IsConditionTypeCounted(int type) => type is not (3 or 4 or 0x49 or 0xad);
+
+    /// <summary>After a recount raised a condition's count with <c>silent</c> 0 (UpdateQuestProgress, questmanager_2.cpp:1418-1425):
+    /// CQuest::ShowProgress for the quest id and condition index, the progress or complete sound, the guide trigger 0x1d.</summary>
+    public event Action<int, int> ProgressRecounted;
+
+    /// <summary>
+    /// CQuestManager::UpdateQuestProgress (@0x1416cef90, questmanager_2.cpp:1377-1429). For each quest in state 1 and each of its
+    /// conditions of an uncounted type (<see cref="IsConditionTypeCounted"/>): <paramref name="have"/> is the client's own count
+    /// (inventory item count, meso balance, worn item ids). When it differs from the held count the count becomes it, unless the
+    /// condition is already complete and the count would rise (:1412); each change is UIQuestEventListener slot 3
+    /// (<see cref="Changed"/>, <see cref="ProgressUpdated"/>), and with <paramref name="silent"/> false a rise also raises
+    /// <see cref="ProgressRecounted"/>. Returns whether any count changed.
+    /// </summary>
+    public bool Recount(Func<ConditionRow, long> have, bool silent) {
+        if (ConditionsOf == null || have == null) return false;
+        bool any = false;
+        foreach (var q in quests.Values.ToList()) {
+            if (q.State != 1 || q.Progress == null || ConditionsOf(q.Id) is not { } conds) continue;
+            for (int i = 0; i < conds.Count && i < q.Progress.Length; i++) {
+                var c = conds[i];
+                if (IsConditionTypeCounted(c.Type)) continue;
+                long now = have(c), held = q.Progress[i];
+                if (held == now) continue;
+                if (held >= c.Goal && now > held) continue;   // IsConditionComplete and a rise (:1412)
+                q.Progress[i] = now; any = true;
+                Changed?.Invoke(q.Id); ProgressUpdated?.Invoke(q.Id);
+                if (!silent && now > held) ProgressRecounted?.Invoke(q.Id, i);
+            }
+        }
+        return any;
+    }
+
+    /// <summary>CQuest::DecodeProgress (@0x1416c7a60) stores a server count only for a counted condition type; the others keep what
+    /// the client counted itself. <paramref name="held"/> is the quest's counts before the packet.</summary>
+    long[] KeepUncounted(int id, long[] held, long[] sent) {
+        if (ConditionsOf == null || held == null || ConditionsOf(id) is not { } conds) return sent;
+        for (int i = 0; i < conds.Count && i < sent.Length && i < held.Length; i++)
+            if (!IsConditionTypeCounted(conds[i].Type)) sent[i] = held[i];
+        return sent;
+    }
+
     public void Apply(QuestMessage m) {
         switch (m) {
             case QuestMessage.Reset x: quests.Clear(); pinned.Clear(); Group = x.Group; RefreshCount = x.RefreshCount; Changed?.Invoke(0); break;
@@ -198,7 +249,7 @@ public sealed class QuestBook {
             case QuestMessage.Update x:
                 if (quests.TryGetValue(x.Id, out var u)) {
                     var before = u.Progress.ToArray();
-                    u.State = 1; u.Progress = x.Progress.ToArray();
+                    u.State = 1; u.Progress = KeepUncounted(x.Id, before, x.Progress.ToArray());
                     ProgressDecoded?.Invoke(x.Id, before);
                     Changed?.Invoke(x.Id); ProgressUpdated?.Invoke(x.Id);
                 }   // an unknown id returns early in OnQuest

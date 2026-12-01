@@ -19,10 +19,9 @@ namespace Ms2Godot.World;
 /// A field move frees the field's NpcTalk node and its popup; the client's one dialog stays open across it, so the quest and
 /// line it showed are kept (<see cref="popupCarry"/>) and the next field's popup resumes them when the loading screen fades
 /// in, before the fade-in's own quest search (which, as in the client, may start another talk over it).
-/// STILL-OPEN: CQuestManager::UpdateQuestProgress (questmanager_2.cpp:1377, its listener dispatch at :1416), the client's
-/// local recount of the condition types the server does not count (IsConditionTypeCounted == 0: 3, 4, 0x49, 0xad), is not
-/// ported, so a field quest made complete by that recount alone never reaches slot 3 here; when it is ported it should
-/// raise the quest book's ProgressUpdated.
+/// CQuestManager::UpdateQuestProgress (questmanager_2.cpp:1377, its listener dispatch at :1416), the client's local recount of the
+/// condition types the server does not count (3, 4, 0x49, 0xad), runs in the live session (LiveSession.QuestRecount.cs) and
+/// raises the quest book's ProgressUpdated, which the popup's slot 3 reads; its own STILL-OPEN items are listed there.
 /// STILL-OPEN: the talk key is Space (FieldContents' key handling), while the labels show the key table's binding of the
 /// talk action 0x493e2; a rebound talk key shows in the label but does not work.
 /// </summary>

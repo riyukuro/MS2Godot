@@ -250,6 +250,7 @@ public partial class LiveSession : Node
         // the own put-on of the auto-equip's pending item and the own take-off's exclusion (OnItemPutOn :3125, MyPC::vfunc_128)
         Me.OwnItemPutOn += OwnPutOnAutoEquip;
         Me.OwnItemTakenOff += ExcludeOwnTakenOff;
+        Me.EquipChanged += MarkQuestItemsDirty;   // the item events' put on / off (CQuestManager vfunc_21, vfunc_22)
         // the server's state change (a death included) leaves the running interaction, react or ride summon state
         Me.StateEntered += st => InteractKey.LeaveForServerState(st, InteractObjects, InteractNpcs, reactState, summonCast);
         Me.StateEntered += LeaveRecallForServerState;
@@ -1911,6 +1912,7 @@ public partial class LiveSession : Node
             NoteGameEndpoint(GameClient.HostOf(go.Address, host), go.Port);
             AttachGameReconnect(game);
             Quests.QuestInfo = QuestTable();
+            WireQuestRecount();
             ItemReader.SlotOf ??= ItemSlotTable();
             ItemReader.ExtraOf ??= id => { try { return Kinds().ExtraOf(id); } catch (Exception e) { GD.Print($"live: item kinds unavailable ({e.Message})"); return null; } };
             ItemReader.UgcMode ??= () => ProfileImageService.Images.Mode;      // CUgcManager::GetMode, set by UgcSetMode
@@ -2669,6 +2671,7 @@ public partial class LiveSession : Node
         TickCubeGuideMark();
         Portals?.Tick((uint)game.Session.ServerTick);
         FieldCubeCells()?.TickAway(game.Session.ServerTick);   // CubeMapInformationService::OnTick's FUN_1410c9db0 (:4852)
+        TickQuestRecount();     // CQuestManager::UpdateQuests (questmanager_2.cpp:690-692)
         TickQuestAutoStart();   // CQuestManager::UpdateQuests (questmanager_2.cpp:694-696)
         TickCombatEffects();
         IdleTimer.CheckIdleTimeout();   // WorldService's update, among the sub-system updates (worldservice_1.cpp:9824)
@@ -2706,6 +2709,7 @@ public partial class LiveSession : Node
                     // NotifyCompleteMyPC: CQuestManager FUN_1416ca7a0 (questmanager_2.cpp:749) once the own PC is in (MyPC::vfunc_10,
                     // mypc.cpp:1004); the field answer comes before it, when the level every start check reads is not known yet
                     MarkQuestAvailableDirty();
+                    RecountQuestProgress(true);   // MyPC::vfunc_10 (mypc.cpp:1006): UpdateQuestProgress(1)
                     // a new MyPC holds nothing; PC::vfunc_12 (pc.cpp:853-855) holds the AddUser i32 (scenestategame.cpp:11218)
                     HeldItem.Release();
                     HeldItem.AddUser(u.HeldObject, ItemExists?.Invoke(u.HeldObject) ?? true);
@@ -2859,6 +2863,7 @@ public partial class LiveSession : Node
             {
                 var m = MesoUpdate.Read(p.Reader());
                 long delta = Me.Apply(m);
+                MarkQuestItemsDirty();   // OnMeso (scenestategame.cpp:7021)
                 if (delta > 0 && selfObject > 0) BattleRecords.RecordMeso(CharacterId, delta);   // :7016, with a local player
                 if (LiveCheck) GD.Print($"live: meso {m.Balance} ({delta:+#;-#;0}, kind {m.Kind})");
                 MesoChanged?.Invoke(delta, m.Kind);
@@ -3016,6 +3021,7 @@ public partial class LiveSession : Node
                 bool known = GuideQuests.KnownBefore(Quests, q);   // RemoveQuest's early return on an unknown quest
                 bool had = q is QuestMessage.Complete done && Quests.Get(done.Id) != null;   // mode 4's vfunc_o10_3 lookup
                 Quests.Apply(q);
+                RecountAfterQuestMessage(q);
                 GuideOnQuest(q, known);
                 QuestReceived?.Invoke(q, had);
                 if (LiveCheck) GD.Print($"live: quest {q.GetType().Name} ({Quests.All.Count} quests)");

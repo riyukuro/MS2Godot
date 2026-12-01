@@ -1,0 +1,97 @@
+using System.Linq;
+using Ms2.Net.Packets;
+
+namespace Ms2Godot.Net;
+
+/// <summary>
+/// CQuestManager::UpdateQuestProgress (@0x1416cef90, questmanager_2.cpp:1377-1429): the server counts no quest condition of the
+/// types item_exist (3), item_inven (4), meso_donation (0x49) and equip_exist (0xad); the client counts them from its own
+/// inventory, meso balance and worn items (<see cref="QuestBook.Recount"/>), and CQuest::DecodeProgress keeps those counts when the
+/// server sends progress (<see cref="QuestBook"/> Apply).
+/// <para>
+/// The recount runs with silent 0 from UpdateQuests (:690-692) once m_itemsDirty is set (MarkItemsDirty: the item events 2, 3, 4,
+/// 21 and 22 :628-666, OnMeso scenestategame.cpp:7021, a started quest :1016), and with silent 1 right after the quest list (mode
+/// 0x16, :995), the pinned list (mode 0x17, :986) and the own pc's load (MyPC::vfunc_10, mypc.cpp:1006).
+/// </para>
+/// <para>
+/// STILL-OPEN: the inventory count skips the items the player cannot use (CanUseItem, inventory.cpp:798) and the worn count the
+/// items FUN_140529620 rejects (questmanager_2.cpp:2320); neither test is ported. The sub scene 0x620001b early return (:1382)
+/// is not either. A silent 0 rise shows no progress line, sound or guide trigger yet: <see cref="QuestBook.ProgressRecounted"/>
+/// carries it for the notice layer.
+/// </para>
+/// </summary>
+public partial class LiveSession
+{
+    bool questItemsDirty;
+    bool questRecountWired;
+
+    /// <summary>CQuestManager::MarkItemsDirty (:623).</summary>
+    void MarkQuestItemsDirty() => questItemsDirty = true;
+
+    /// <summary>Gives the quest book the conditions it recounts and watches the item and quest start events (once).</summary>
+    void WireQuestRecount()
+    {
+        if (questRecountWired) return;
+        questRecountWired = true;
+        Quests.ConditionsOf = ConditionsOfQuest;
+        Items.Changed += _ => questItemsDirty = true;
+        Quests.Started += _ => questItemsDirty = true;
+    }
+
+    /// <summary>The quest's conditions as the recount reads them; null when the quest data is unavailable.</summary>
+    static IReadOnlyList<QuestBook.ConditionRow> ConditionsOfQuest(int id)
+    {
+        try
+        {
+            var d = Ms2Godot.World.NpcTalk.ClientQuests(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir)).Quest(id);
+            if (d == null) return null;
+            var rows = new QuestBook.ConditionRow[d.Conditions.Count];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var c = d.Conditions[i];
+                rows[i] = new QuestBook.ConditionRow(c.Type, c.Goal, c.Code.FirstValue, c.Code.IdCount > 0 ? c.Code.Ids : System.Array.Empty<long>());
+            }
+            return rows;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>The client's own count of a condition (:1391-1409): the inventory count of the first code (types 3, 4), the meso
+    /// balance (0x49), or how many of the ids are worn (0xad, FUN_1416d3af0).</summary>
+    long QuestHave(QuestBook.ConditionRow c)
+    {
+        switch (c.Type)
+        {
+            case 3: case 4: return Items.CountById((int)c.FirstCode, 0);
+            case 0x49: return Me.Meso;
+            case 0xad:
+                if (Me.User == null) return 0;
+                var found = new System.Collections.Generic.HashSet<long>();
+                foreach (var list in new[] { Me.Equips, Me.Outfit2 })
+                    if (list != null) foreach (var e in list) if (c.Ids.Contains(e.Id)) found.Add(e.Id);
+                return found.Count;
+            default: return 0;
+        }
+    }
+
+    /// <summary>UpdateQuestProgress(silent): nothing without the own pc (:1380).</summary>
+    void RecountQuestProgress(bool silent)
+    {
+        if (Me.User == null) return;
+        Quests.Recount(QuestHave, silent);
+    }
+
+    /// <summary>The quest list and the pinned list recount silently right after they are read (:995, :986).</summary>
+    void RecountAfterQuestMessage(QuestMessage q)
+    {
+        if (q is QuestMessage.Load or QuestMessage.Pinned) RecountQuestProgress(true);
+    }
+
+    /// <summary>UpdateQuests' m_itemsDirty part (:690-692).</summary>
+    void TickQuestRecount()
+    {
+        if (!questItemsDirty) return;
+        questItemsDirty = false;
+        RecountQuestProgress(false);
+    }
+}
