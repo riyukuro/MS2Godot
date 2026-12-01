@@ -275,12 +275,10 @@ public sealed class OwnTagMagics
     /// else it waits (start tick 0) for SetTargetStartTicks (<see cref="SetStart"/>); a link waits for the end of the one
     /// before it, as an own link does. With the owner's record for the cast (spCast), each root's model joins its list:
     /// <paramref name="pending"/> gets (the attack index, the magic), the magic null when the root has none.
-    /// Only an arrow record (attackMethodType 1) of a skill without magic control, or a record whose attack lays path segment
-    /// effects (<see cref="SkillAttackData.RaySegments"/>, magic control enable not 2, as <see cref="Add"/>), makes a magic
-    /// here: the fill and the registration of any other do nothing for an owner other than the local player.
-    /// Returns the number kept.
-    /// STILL-OPEN: another owner's magics that are neither kind are not made, so their end effects (FUN_14145f570's
-    /// effectRemain) do not play for that owner.
+    /// Every record with a path row makes a magic, as <see cref="Add"/>: an arrow record (attackMethodType 1) of a skill
+    /// without magic control, any other of a skill whose magic control enable is not 2. For an owner other than the local
+    /// player the fill and the registration do nothing (no send, no area), but the magic flies, shows its scene effect and
+    /// path segments and ends, its end effects (FUN_14145f570's effectRemain) played. Returns the number kept.
     /// </summary>
     internal int AddRemote(SkillData skill, SkillAttackData attack, long castId, byte attackIndex, Vector3 start, Vector3 dir,
         IReadOnlyList<SkillDamageTarget> tags, bool server, int nowMs, MagicPathTable paths, int ownerId, MagicRayCast rayCast,
@@ -289,12 +287,12 @@ public sealed class OwnTagMagics
         if (tags == null) return 0;
         int control = skill?.MagicControlEnable ?? 0;
         bool arrow = attack != null && paths != null && attack.ArrowRecord && control == 0;
-        bool ray = attack != null && paths != null && !attack.ArrowRecord && attack.RaySegments && control != 2;
+        bool tag = attack != null && paths != null && !attack.ArrowRecord && control != 2;
         int n = 0;
         foreach (var t in tags)
         {
             Magic m = null;
-            var d = arrow || ray ? paths.Get(attack.MagicPathId, t.Hit) : null;
+            var d = arrow || tag ? paths.Get(attack.MagicPathId, t.Hit) : null;
             if (d != null)
             {
                 m = Make(attack, d, castId, 0, attackIndex, start, t.Serial, t.TargetId, t.Hit, server ? nowMs : 0, dir, null, null, default);

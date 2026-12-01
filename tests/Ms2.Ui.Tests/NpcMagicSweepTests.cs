@@ -20,8 +20,9 @@ namespace Ms2.Ui.Tests;
 /// made (<see cref="RemoteTagMagics.OnDamage"/>), and why not, by cause:
 /// - a magicPathID without a magicpath row (CMagicModel::Init fails, magicdata.cpp:2614);
 /// - an arrow record with magicControl (only a magicControl 0 arrow is flown for another owner);
-/// - neither an arrow record nor path segments (attackMethodType 0 / 3 ...): another owner's such magics have nothing to fly
-///   (their fill and registration are the local owner's only), so none is made.
+/// - any other record with magicControl 2 (CMagic::Init makes none).
+/// Any other record (attackMethodType 0 / 3 ...) is made as well: it flies and ends for another owner, its end effects played,
+/// while its fill and registration are the local owner's only.
 /// An attack without a magicPathID takes the table's built-in type 0 row (<see cref="MagicPathTable"/>), so a packet would
 /// make its magics; its causes carry a "magicPathID 0" note, as the server sends no mode 0 for it.
 /// Then, for each npc that has a skill whose magics are made (magicPathID not 0), whether its model has the motion's
@@ -85,7 +86,7 @@ public class NpcMagicSweepTests
         int control = skill.MagicControlEnable;
         if (a.ArrowRecord) return control == 0 ? "chain: arrow" + zero : "no chain: arrow record with magicControl" + zero;
         if (a.RaySegments) return control != 2 ? "chain: path segments" + zero : "no chain: path segments with magicControl 2" + zero;
-        return "no chain: neither an arrow record nor path segments" + zero;
+        return control != 2 ? "chain: region" + zero : "no chain: region with magicControl 2" + zero;
     }
 
     static readonly HitCandidate[] Objects =
