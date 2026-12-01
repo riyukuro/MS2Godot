@@ -43,6 +43,37 @@ public partial class LiveSession
         };
     }
 
+    /// <summary>CUIService::IsDialogOpen(0x4e97), the black market dialog (the HUD sets it).</summary>
+    public Func<bool> BlackMarketDialogOpen;
+
+    /// <summary>
+    /// The cash call items' checks (CallMedic, CallBlackMarket, OpenBank: <see cref="CashCallItems"/>) with the own pc's and the field's
+    /// facts; a refusal shows its common string. Returns true when a check refused.
+    /// STILL-OPEN: a passed check does nothing here (StateCashCall kinds 4 to 6 and their ride off are not ported), so the item is
+    /// raised as unported by the caller; FUN_141527160(0x2a)'s own gates are taken as "no taxi or cash call runs", as the taxi's are.
+    /// </summary>
+    public bool CashCallItemRefused(string function)
+    {
+        var field = CurrentFieldData();
+        bool has = TaxiPlayerReady;
+        var f = new CashCallItemFacts
+        {
+            HasPlayer = has,
+            Dead = Me.Dead,
+            Riding = has && player.Mount != null,
+            StateId = OwnCurStateId(OwnSkillStateRunsOf?.Invoke() ?? false),
+            PenaltyCount = Me.RevivalConfirmCount,
+            MedicAllowed = field == null || !field.CashCallMedicProhibit,
+            MarketAllowed = field == null || !field.CashCallMarketProhibit,
+            DialogOpen = function == "CallBlackMarket" ? BlackMarketDialogOpen?.Invoke() ?? false : StoreDialogOpen?.Invoke() ?? false,
+            CanEnterCashCall = !TaxiCalling && !CashCalling,
+        };
+        if (!CashCallItems.Check(function, f, out var outcome, out int notice) || outcome != CashCallItems.Outcome.Refused) return false;
+        if (LiveCheck) GD.Print($"live: cash call item {function} refused, notice 0x{notice:x}");
+        if (notice != 0) CommonBoxSink?.Invoke(notice);
+        return true;
+    }
+
     /// <summary>CFeatureManager::IsFeatureEnabled for the cash call (the HUD sets it).</summary>
     public Func<int, bool> CashCallFeature;
 

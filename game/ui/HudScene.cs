@@ -4374,6 +4374,7 @@ public partial class HudScene : Node, IUiStageHost
         c.SelectBoxOpen = () => SelectItemBoxOpen;
         c.OpenMultiBox = OpenItemMultiOpen;
         c.RecallGuild = item => Ms2Godot.Net.LiveSession.Instance?.RecallGuild(item.Uid) ?? false;   // RecallGuild @0x140d226b0
+        c.CashCallRefused = function => Ms2Godot.Net.LiveSession.Instance?.CashCallItemRefused(function) ?? false;   // CallMedic, CallBlackMarket, OpenBank
         c.CallAirTaxi = () => { if (!WorldMapOpen) OpenWorldMap(); };   // CallAirTaxi @0x140d24e10: the world map 0x4e42 opens when closed
         c.LockSlotDropped = (uid, mine) => itemLock?.DroppedOnInventory(uid, mine);
         c.LockDialogOpen = () => ItemLockOpen;                       // UpdateButtonState: pLock->vfunc_55() == 0
