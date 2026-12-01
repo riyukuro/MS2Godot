@@ -269,6 +269,24 @@ public class SkillCastTests
         Assert.That(SkillCast.Check(w, c, w.Tables.Skills.GetSkillLevelData(100, 1), Req(100)), Is.Not.EqualTo(1), "an attack near the ground");
     }
 
+    /// <summary>
+    /// vfunc_99(0) is the fall timer past 100 ms, not the fall move state: a sequence skill pressed in the first 100 ms of a
+    /// fall casts, one pressed later is refused, and the jump state does not read as falling.
+    /// </summary>
+    [Test]
+    public void ASequenceSkillCastsInTheFirstHundredMillisecondsOfAFall()
+    {
+        var w = World(Skills(Attack));
+        var c = new CastWorld();
+        int Press() => SkillCast.Check(w, c, w.Tables.Skills.GetSkillLevelData(100, 1), Req(100));
+        SkillCast.OwnFalling(c, false, false);       // the fall state at 50 ms: the timer is not past 100
+        Assert.That(Press(), Is.Not.EqualTo(1), "50 ms into the fall");
+        SkillCast.OwnFalling(c, false, true);        // at 150 ms
+        Assert.That(Press(), Is.EqualTo(1), "150 ms into the fall");
+        SkillCast.OwnFalling(c, true, true);
+        Assert.That(c.Falling, Is.False, "the jump state");
+    }
+
     /// <summary>A skill press while the own player is dead (DeadUser set the flag) gives no record, so nothing is sent: FUN_14176a380
     /// refuses with 0xc on PCBase::IsDead. A world taken while alive is brought up to date at the request.</summary>
     [Test]

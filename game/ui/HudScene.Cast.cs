@@ -315,7 +315,7 @@ public partial class HudScene
         // STILL-OPEN: the jump state keeps reading the fall state only. The client's timer runs through the jump, but the
         // recordings hold sequence casts 500-900 ms into GMS2 jumps, which FUN_141769b70 lets through only with the
         // m_kFlyCast constant set (skillslot.cpp:3027-3029); its value is not recovered (CastWorld.FlyCast is 0)
-        castWorld.Falling = me.State == Player.MoveState.Fall || me.State != Player.MoveState.Jump && me.SwingFalling;
+        SkillCast.OwnFalling(castWorld, me.State == Player.MoveState.Jump, me.SwingFalling);
         castWorld.GameTime = Time.GetTicksMsec() / 1000.0;
         // vfunc_100(rec, 1), skillslot.cpp:2178: the same-skill keep (pcbase.cpp:2575-2591), then the auto target from it
         castWorld.Aim = ownAutoTarget ??= rec => AimOwn(rec, true);

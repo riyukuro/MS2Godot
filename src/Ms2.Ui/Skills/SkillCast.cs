@@ -296,6 +296,13 @@ public static class SkillCast
     public static void OwnDead(SlotWorld w, MyCharacter me) => w.IsDead = me?.Dead ?? false;
 
     /// <summary>
+    /// PCBase::vfunc_99(0) (pcbase.cpp:2544-2556) for the cast gate: the fall timer is past 100 ms (and the body more than 30
+    /// above the ground, not grounded) in any state, so the first 100 ms of a fall still cast. The jump state keeps reading as
+    /// not falling (STILL-OPEN: FUN_141769b70's m_kFlyCast, skillslot.cpp:3027-3029, is unrecovered).
+    /// </summary>
+    public static void OwnFalling(CastWorld c, bool jumpState, bool fallTimerPast100) => c.Falling = !jumpState && fallTimerPast100;
+
+    /// <summary>
     /// CSkillSystem::FUN_141764e30 @0x141764e30 (skillslot.cpp:2084): not learnt → notice s_err_not_learn_skill; the key's quick
     /// slot item (<paramref name="keyItemUid"/>, GetQuickSlotItemUidByKey): no such item (<paramref name="itemAtLevel"/> null)
     /// gives nothing, CanUseAtLevel false the notice s_err_not_enough_level, else the request carries the item's uid (m_n40);
