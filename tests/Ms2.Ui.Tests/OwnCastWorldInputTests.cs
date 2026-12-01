@@ -181,4 +181,55 @@ public class OwnCastWorldInputTests
         Assert.That(wrong, Is.EqualTo(0));
         if (DataSets.Name == "gms2") Assert.That(tables.Skills.Skills.GetSkillLevelData(10300221, 1).Skill.Condition.Sp, Is.EqualTo(20));
     }
+
+    /// <summary>Whole list: an item kind skill without an item uid is refused, any other goes on; with an item that binds on use and
+    /// is not bound the bind box asks first (the skill id appended), its yes (the record switched off) and a pet or bound item go on,
+    /// a missing item refuses; the box's yes reaches the cast with the box's item and skill.</summary>
+    [Test]
+    [GameData]
+    public void AnItemSkillNeedsItsItemAndAsksFirstWhenTheItemBindsOnUse()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = GameTables.Shared(packs, "en");
+        int itemKind = 0, wrong = 0;
+        foreach (var s in tables.Skills.Skills.Values)
+        {
+            var none = new CastRecord { Skill = s };
+            if (ItemSkillBind.Check(none, _ => null) != (s.IsItemKind ? ItemSkillBind.Step.Refused : ItemSkillBind.Step.Go)) wrong++;
+            if (s.IsItemKind) itemKind++;
+        }
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {itemKind} item kind skills; wrong {wrong}");
+        Assert.That(wrong, Is.EqualTo(0));
+
+        int plain = Enumerable.Range(20000000, 2000).First(id => tables.Items.Get(id) is { IsPetItem: false });
+        var item = Ms2.Ui.Items.Item.Create(tables.Items, plain, 1);
+        item.Uid = 9;
+        var skill = tables.Skills.Skills.Values.First(x => x.IsItemKind);
+        var r = new CastRecord { Skill = skill, ItemUid = 9 };
+        Func<long, Ms2.Ui.Items.Item> find = uid => uid == 9 ? item : null;
+        Assert.That(ItemSkillBind.Check(r, find), Is.EqualTo(ItemSkillBind.Step.Go), "no binding rule");
+        item.Record = new EquipItem { Id = plain, Uid = 9, Transfer = { Rule = 8 } };
+        Assert.That(ItemSkillBind.Check(r, find), Is.EqualTo(ItemSkillBind.Step.Ask), "binds on use, not bound");
+        Assert.That(ItemSkillBind.Check(new CastRecord { Skill = skill, ItemUid = 8 }, find), Is.EqualTo(ItemSkillBind.Step.Refused), "item gone");
+        r.NoBindCheck = true;
+        Assert.That(ItemSkillBind.Check(r, find), Is.EqualTo(ItemSkillBind.Step.Go), "the yes's record is not asked again");
+        r.NoBindCheck = false;
+        item.Record.Transfer.HasBinding = true;
+        Assert.That(ItemSkillBind.Check(r, find), Is.EqualTo(ItemSkillBind.Step.Go), "already bound");
+
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        model.Player.Name = "Tester";
+        var box = ItemSkillBind.Box(model, item, skill.Id);
+        Assert.That((box.Type, box.Extra, box.ItemUid, box.Args.Single()), Is.EqualTo((0x11, "useBindItemSkill", 9L, skill.Id.ToString())));
+        var calls = new List<(long, uint)>();
+        var boxes = new Ms2.Ui.Hud.MessageBoxController { UseBindItemSkill = (uid, id) => { calls.Add((uid, id)); return true; }, data = box };
+        Assert.That(boxes.HandlePlainTag(1, ItemSkillBind.Tag), Is.True, "no: nothing cast");
+        Assert.That(calls, Is.Empty);
+        Assert.That(boxes.HandlePlainTag(0, ItemSkillBind.Tag), Is.True);
+        Assert.That(calls, Is.EqualTo(new[] { (9L, skill.Id) }), "yes: the box's item and skill");
+        boxes.UseBindItemSkill = (_, _) => false;
+        Assert.That(boxes.HandlePlainTag(0, ItemSkillBind.Tag), Is.False, "no record: the handler's 0");
+        boxes.data = null;
+        Assert.That(boxes.HandlePlainTag(0, ItemSkillBind.Tag), Is.True, "no box record: 1");
+    }
 }

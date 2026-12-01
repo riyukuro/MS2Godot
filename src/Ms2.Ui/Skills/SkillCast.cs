@@ -64,6 +64,9 @@ public sealed class CastRecord
     /// <summary>m_nA4: the key; m_n1b8: the item uid; m_nA8: the skill the default skill stands in for.</summary>
     public int Key;
     public long ItemUid;
+    /// <summary>m_bNoBindCheck / m_bItemSkill (+0xac): the bind-on-use box's yes made the record, so vfunc_102 does not ask again
+    /// (<see cref="ItemSkillBind"/>).</summary>
+    public bool NoBindCheck;
     public uint Origin;
     /// <summary>m_nSendCount: counted up only by CSkillRecord::SendSkill (the sync send, skillrecord.cpp:441); 0 for a new
     /// cast, sent with every damage send.</summary>

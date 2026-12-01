@@ -262,6 +262,9 @@ public sealed class MessageBoxController : UiController
     /// <summary>HandleUseBindFuncItemButton's yes (uimessagebox.cpp:1868): the box's item uid used again with bConfirmed
     /// (UseItem(item, 1)); false when the inventory no longer has the item. Null: the item is not found.</summary>
     public Func<long, bool> UseBindFuncItem;
+    /// <summary>HandleUseBindItemSkillButton's yes (uimessagebox.cpp:1836): the box's item uid and skill id; false when the item,
+    /// the skill's level 1 row or the record is missing, else MyPC::vfunc_102's result. Null: no local player (0).</summary>
+    public Func<long, uint, bool> UseBindItemSkill;
     /// <summary>HandleLearnEmotionButton's OK: the box's item uid (the local player test, FindItemByUid and
     /// Unk_Inventory::SendEmotion, <see cref="InventoryController.ConfirmLearnEmotion"/>).</summary>
     public Action<long> LearnEmotion;
@@ -583,6 +586,8 @@ public sealed class MessageBoxController : UiController
             return HandleUseBindFuncItemButton(button);
         if (tag == "useBindEquipItem")
             return HandleUseBindEquipItemButton(button);
+        if (tag == Ms2.Ui.Skills.ItemSkillBind.Tag)                        // s_143af3d08 (uimessagebox.cpp:1048-1052)
+            return HandleUseBindItemSkillButton(button);
         if (tag == CharNameChange.ConfirmTag)          // s_143af3ca8 (:988)
             return HandleConfirmChangeCharNameButton(button);
         if (tag == "useBindGemEquipItem")
@@ -916,6 +921,15 @@ public sealed class MessageBoxController : UiController
     {
         if (data == null) return true;
         if (button == 0 && !(UseBindFuncItem?.Invoke(data.ItemUid) ?? false)) return false;
+        return true;
+    }
+
+    /// <summary>HandleUseBindItemSkillButton @0x1419fdbe0 (uimessagebox.cpp:1836): no record, 1; the yes finds the item and
+    /// casts the box's skill from it (<see cref="UseBindItemSkill"/>), its result (0 with no item, level row or record); 1.</summary>
+    bool HandleUseBindItemSkillButton(int button)
+    {
+        if (data == null) return true;
+        if (button == 0 && !(UseBindItemSkill?.Invoke(data.ItemUid, data.ArgUInt(0, 0)) ?? false)) return false;
         return true;
     }
 

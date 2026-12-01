@@ -255,7 +255,7 @@ public partial class HudScene
     /// the cooldown gate (<see cref="SkillCast.CooldownGate"/>), the mode 0 send, FUN_141766cc0's reuse record, the record's
     /// motion on the own body, the cast's cooldown (FUN_141525ff0) and the charge use (OnRechargeSkillUsed), then the motion
     /// effect.
-    /// STILL-OPEN, not fired here: the item kind and quick slot item checks with the binding confirm (:1167-1193);
+    /// STILL-OPEN, not fired here: the pet inventory lookup of a storage item record (:1173, m_bStorageItem, which nothing sets);
     /// NotifyUseSKill and the DPS meter (:1206, :1210); a level with a sequence while riding, and a level without one's
     /// ridee FUN_141706650 / FUN_141524a80 (:1220-1224); its StateSkill::FireFirstAttack (:1225) is
     /// <see cref="FireOwnAttack"/>.
@@ -834,6 +834,30 @@ public partial class HudScene
         return true;
     }
 
+    /// <summary>FindItemByUid over the global inventory (g_143ab2a90): the bag item of the uid, null when it is not there.</summary>
+    Ms2.Ui.Items.Item OwnItemByUid(long uid) =>
+        Net.LiveSession.Instance?.Inventory?.FindByUid(uid) is { } e ? Ms2.Ui.Hud.InventoryController.ToItem(e, hudModel.Tables.Items) : null;
+
+    /// <summary>
+    /// UIMessageBox::HandleUseBindItemSkillButton's yes (uimessagebox.cpp:1836-1865): the item (none: 0), the skill's level 1 row
+    /// (none: 0), CreateSkillRecord of a request for it at level 1 with the sequence flag of that row and the item uid (no
+    /// skill swap), its bind check switched off (m_bItemSkill shares +0xac with m_bNoBindCheck), then MyPC::vfunc_102.
+    /// </summary>
+    bool UseBindItemSkill(long uid, uint skillId)
+    {
+        if (GetTree().GetFirstNodeInGroup(Player.Group) is not Player me) return false;
+        if (OwnItemByUid(uid) is not { } item) return false;
+        var w = QuickSlotWorld();
+        if (w.Tables.Skills.GetSkillLevelData(skillId, 1) is not { } row) return false;
+        var req = OwnCastRequest(me, skillId, 1, 0);
+        req.HasSequence = row.HasSequenceName;
+        req.ItemUid = item.Uid;
+        FillCastWorld(w, me, false);
+        if (SkillCast.CreateRecord(w, castWorld, req).Record is not { } r) return false;
+        r.NoBindCheck = true;
+        return UseOwnRecord(me, r);
+    }
+
     Func<int, bool> ownSkillKeyHeld;   // the swim dash's key and notice hooks, made once
     Action<int> castRefusal;
 
@@ -862,6 +886,14 @@ public partial class HudScene
                 if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"cast: skill {r.Skill.Id} cooling, {(gate == CoolGate.Queued ? "queued" : "refused")}");
                 return gate == CoolGate.Queued;
             }
+        }
+        // :1168-1193: an item kind skill needs its item; an item that binds on use asks first (the yes casts it again, unchecked)
+        switch (ItemSkillBind.Check(r, OwnItemByUid))
+        {
+            case ItemSkillBind.Step.Refused: return false;
+            case ItemSkillBind.Step.Ask:
+                Ms2.Ui.Hud.MessageBoxQueue.Show(ItemSkillBind.Box(hudModel, OwnItemByUid(r.ItemUid), r.Skill.Id));
+                return true;
         }
         // :1197-1203: the running skill state's elapsed time (StateSkill m_nElapsed, FUN_14028d280: ms to seconds)
         float elapsed = OwnSkillStateRuns() ? (Time.GetTicksMsec() - ownStateStartMs) * 0.001f : 0f;

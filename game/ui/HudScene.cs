@@ -4159,6 +4159,8 @@ public partial class HudScene : Node, IUiStageHost
             : inventory?.ConfirmBindEquip(uid, slot, mode);
         Action<long, int> equipAnswered = (uid, result) => Ms2Godot.Net.LiveSession.Instance?.AutoEquip.OnBindEquipAnswered(uid, result);
         Func<long, int, bool> gem = (uid, slot) => myInfo?.ConfirmBindGemEquip(uid, slot) ?? false;
+        Func<long, uint, bool> useBindItemSkill = UseBindItemSkill;
+        boxes.UseBindItemSkill = useBindItemSkill;
         boxes.UseBindFuncItem = use; boxes.UseBindEquipItem = equip; boxes.UseBindGemEquipItem = gem; boxes.BindEquipAnswered = equipAnswered;
         Func<int, long, long, bool> bindPet = ItemRemakeScrollBindPet;     // HandleRemakeOptionScrollBindPetButton
         boxes.RemakeOptionScrollBindPet = bindPet;
@@ -4196,6 +4198,7 @@ public partial class HudScene : Node, IUiStageHost
         unbindBoxAnswers = () =>
         {
             if (boxes.UseBindFuncItem == use) boxes.UseBindFuncItem = null;
+            if (boxes.UseBindItemSkill == useBindItemSkill) boxes.UseBindItemSkill = null;
             if (boxes.UseGuildNameItem == useGuildName) boxes.UseGuildNameItem = null;
             if (boxes.UseCharNameItem == useCharName) boxes.UseCharNameItem = null;
             if (boxes.CheckGuildName == checkGuildName) boxes.CheckGuildName = null;
