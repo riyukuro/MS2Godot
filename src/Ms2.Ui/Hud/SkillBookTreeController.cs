@@ -69,10 +69,10 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
     public Func<MessageBoxData, string> InputText = box => MessageBoxQueue.Layer?.InputText(box) ?? "";
     /// <summary>CBanTextChecker::CheckAutoDistributeEntryName: the notice text of a refused name, null when it passes.</summary>
     public Func<string, string> CheckEntryName = _ => null;
-    /// <summary>The platform's Execute("AddTab", name, 0) (Unk_SkillService, command 0x4f2d): 1 when it took the tab. STILL-OPEN: the
-    /// platform service is not ported. Left null, the tab is added as a free tab after the name check the rename box makes
-    /// (CheckAutoDistributeEntryName, a banned name shows its notice and keeps the box); a host that has the service sets it.</summary>
-    public Func<string, bool> PlatformAddTab;
+    /// <summary>The platform's Execute("AddTab", name, 0) (IClientPlatform slot +0x128, command 0x4f2d): 1 when it took the tab. The
+    /// KMS platform (CClientPlatformNexonKorea) keeps CClientPlatformBase::vfunc_37 @0x140c75bb0 (ms2clientplatformbase.cpp:311),
+    /// which returns 1, so the tab is always added; only the Tencent platform has its own.</summary>
+    public Func<string, bool> PlatformAddTab = _ => true;
     /// <summary>FindItemByTag(0x76) != null (the item tag SkillBookTreeAddTabCoupon): the player holds a usable tab coupon. The host
     /// reads the bag; the window only shows the coupon checkbox and sends whether it was ticked, the server takes the coupon.</summary>
     public Func<bool> HasTabCoupon = () => false;
@@ -782,7 +782,7 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
     }
 
     /// <summary>OnAddTabConfirm @0x140ec8d30: a full tab list or an empty name keeps the box; the platform's AddTab command then adds
-    /// the tab (AddPaidTab), here the name check and AddPaidTab when there is no platform service.</summary>
+    /// the tab (AddPaidTab). The client makes no name check here (the rename box does, OnRenameConfirm).</summary>
     bool OnAddTabConfirm(int result, MessageBoxData box)
     {
         if (result != 0) return true;
@@ -790,11 +790,6 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
         string text = InputText(box) ?? "";
         string name = text.Substring(text.IndexOf(',') + 1);
         if (name.Length == 0) return false;
-        if (PlatformAddTab == null)
-        {
-            if (CheckEntryName(name) is { } msg) { SystemNotice?.Invoke(msg); return false; }
-            return AddPaidTab(name);
-        }
         return !PlatformAddTab(name) || AddPaidTab(name);
     }
 
