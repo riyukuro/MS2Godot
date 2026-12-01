@@ -817,6 +817,38 @@ public class DungeonRoomPanelTests
         TestContext.Out.WriteLine($"season rank rewards {rooms.Count}, slots {slots}, with item data {withItem}");
     }
 
+    /// <summary>The ASItemSlot ctor (@0x1409ba310) hooks OnGetTooltip (vfunc_25 @0x1409ba800) on each season rank slot: the hover
+    /// (the slot's getTooltip) asks for the item tooltip of the slot's own item id at its rank; an id without data gives none.</summary>
+    [Test]
+    [GameData]
+    public void EachSeasonRewardSlotsHoverShowsItsItemsTooltip()
+    {
+        var rooms = Rooms().RoomList.Where(r => r.GroupType > 0 && r.SeasonRankRewardId != 0 && Rooms().GetRankReward(r.SeasonRankRewardId) is { MaxRank: > 0 })
+            .GroupBy(r => r.SeasonRankRewardId).Select(g => g.First()).ToList();
+        if (rooms.Count == 0) Assert.Ignore("no room with a season rank reward");
+        int tips = 0;
+        foreach (var room in rooms)
+        {
+            var reward = Rooms().GetRankReward(room.SeasonRankRewardId);
+            var e = Make(room, before: x => x.Model.Features.Add(0x71));
+            var panel = Sub(e, "m_subPanel4");
+            for (int i = 0; i < Math.Min(5, reward.MaxRank); i++)
+            {
+                var slot = Child(e, "m_slot", Child(e, "m_seasonRankReward" + i, panel));
+                int id = (int)reward.GetItemId(i + 1);
+                var tip = e.Host.Invoke(slot, "getTooltip");                                    // what the tooltip manager asks on hover
+                string what = $"reward {room.SeasonRankRewardId} rank {i + 1} item {id}";
+                if (e.Model.Tables.Items.Get(id) == null) { Assert.That(Rt.IsNullish(tip), Is.True, what + ": no data, no tooltip"); continue; }
+                Assert.That(Rt.IsNullish(tip), Is.False, what + ": the hover has a tooltip");
+                Assert.That(Rt.ToString(e.Host.Get(tip, "itemName")), Is.EqualTo(e.Model.Tables.ItemName(id)), what + ": its item");
+                Assert.That(Rt.ToInt32(e.Host.Get(tip, "itemGrade")), Is.EqualTo(Ms2.Ui.Items.ItemTooltip.ItemRank(e.Model.Tables.Items, id)), what + ": its rank");
+                tips++;
+            }
+        }
+        Assert.That(tips, Is.GreaterThan(0), "at least one slot's hover has an item tooltip");
+        TestContext.Out.WriteLine($"season rank rewards {rooms.Count}, slot tooltips {tips}");
+    }
+
     // ---- the enter limit message ----
 
     [Test]

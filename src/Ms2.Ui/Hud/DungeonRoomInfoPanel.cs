@@ -1078,6 +1078,8 @@ public sealed class DungeonRoomInfoPanel
     {
         readonly DungeonRoomInfoPanel p;
         readonly object[] rewards = new object[5], ranks = new object[5], slots = new object[5];
+        /// <summary>Each slot's ASItemSlot m_itemId and m_rarity (set by <see cref="SetItem"/>, read by its tooltip).</summary>
+        readonly int[] itemIds = new int[5], rarities = new int[5];
         readonly bool built;
 
         public SeasonRankReward(DungeonRoomInfoPanel p, object panel)
@@ -1092,16 +1094,42 @@ public sealed class DungeonRoomInfoPanel
                 ranks[i] = p.Host.Child("m_seasonRank" + i, panel);
                 if (ranks[i] == null) p.Host.RT.NoteMissing($"dungeon room panel: m_seasonRank{i} (162)");
                 if (rewards[i] != null) slots[i] = p.Host.Child("m_slot", rewards[i]);   // ASItemSlot(GetChildByName("m_slot"), 2)
+                if (slots[i] != null) HookTooltip(i);
             }
+        }
+
+        /// <summary>
+        /// The ASItemSlot ctor (@0x1409ba310): SetTooltipFunction (@0x1409ba980, the slot's "setTooltipFunction" with OnGetTooltip)
+        /// then FUN_1422c6380(slot, 2), the tooltip manager's registerMouseEvent.
+        /// </summary>
+        void HookTooltip(int i)
+        {
+            var host = p.Host;
+            host.Invoke(slots[i], "setTooltipFunction", new AsPlainFunction(host.RT, new NativeMethod("getTooltip", (_, _) => host.ToAs(Tooltip(i)))));
+            if (host.RT.GetClass("scaleform.ms2.manager.TooltipManager") is { } tm) host.Invoke(tm, "registerMouseEvent", slots[i]);
+        }
+
+        /// <summary>
+        /// ASItemSlot::OnGetTooltip (@0x1409baa20) -> vfunc_25 (@0x1409ba800): nothing for item id 0; a new item of the slot's id and
+        /// rarity (FUN_14052b130(id, rarity, 0)) in ASTooltip(local player, 0x20, 2) filled by FUN_1409e0d40; null when either
+        /// gives nothing. The slot never turns its preview on here (FUN_1409ba6d0 is not called), so no SetEnablePreview.
+        /// </summary>
+        AsTooltip Tooltip(int i)
+        {
+            if (itemIds[i] == 0) return null;
+            if (Item.Create(p.Model.Tables.Items, itemIds[i], rarities[i]) is not { } item) return null;
+            var host = p.Host;
+            var tip = new ItemTooltip(p.Model, 0x20) { Localize = k => host?.Player.Translate?.Invoke(k) ?? k };
+            return tip.Fill(item) ? tip.Data : null;
         }
 
         /// <summary>
         /// ASItemSlot::SetItem (@0x1409ba5d0) then UpdateSlotData (@0x1409ba460): an ASSlot of the item id at the rank (SetItemById, no
         /// count) sent as "setSlotData"; an id without data sends the slot only when the id is 0, as an empty slot (SetItemID(0)).
-        /// STILL-OPEN: the slot's item tooltip (the ASItemSlot ctor's SetTooltipFunction(OnGetTooltip), @0x1409ba310) is not hooked.
         /// </summary>
         void SetItem(int i, int itemId, int rank)
         {
+            itemIds[i] = itemId; rarities[i] = rank;
             if (slots[i] == null) return;
             var data = new List<(string, object)>();
             if (!ItemSlot.BuildById(data, itemId, rank, 0, p.Model, p.Model.ItemSlotSources))
