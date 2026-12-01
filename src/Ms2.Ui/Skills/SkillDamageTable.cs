@@ -7,8 +7,8 @@ namespace Ms2.Ui.Skills;
 /// The &lt;damage&gt; of a skill attack (SkillDamage::Load @0x1407e01c0, commonfiles/skillattackdata.cpp:251, called from
 /// SkillAttackData::Load :574 as m_damage): the damage and push attributes. A missing attribute keeps the ctor's value
 /// (:175: count 1, pushprob 1, hitSpeedRate 1, damagedVibrateRatio 1, the rest 0); an attack without &lt;damage&gt; keeps
-/// them all. Also the attack element's own hitImmuneBreak, attackMethodType and grabTargetType (SkillAttackData::Load
-/// :582-595, 0 from the ctor :498-503), which the hit reaction reads with the push. STILL-OPEN, not read yet:
+/// them all. Also the attack element's own hitImmuneBreak, attackMethodType, grabTargetType and grabNodeCategory (SkillAttackData::Load
+/// :582-596, 0 from the ctor :498-503), which the hit reaction reads with the push. STILL-OPEN, not read yet:
 /// IgnoreOptimalHideDamageHitEffect / RemainEffect, isConstDamageValue, constDamageByTargetSP and damageEventDisable.
 /// </summary>
 public sealed class SkillAttackDamage
@@ -59,6 +59,11 @@ public sealed class SkillAttackDamage
     public int AttackMethodType { get; internal set; }
     /// <summary>The attack's "grabTargetType" (SkillGrabTargetType :595).</summary>
     public int GrabTargetType { get; internal set; }
+    /// <summary>The attack's "grabNodeCategory" (m_arrGrabNodeCategory :596, XmlTokenList: split at ','), empty without it.
+    /// PC::FUN_1416538d0 (pc.cpp:2786-2832) asks PCBase::FindNearestGrabNode once per entry, and that call ignores the
+    /// category (PCBase::FindNearestGrabNode @0x141675cd0, pcbase.cpp:3126: the category argument is unused): the nearest grab node of the grabber wins whatever the entry,
+    /// so an empty list is no grab and any entry grabs at the nearest node.</summary>
+    public IReadOnlyList<string> GrabNodeCategory { get; internal set; } = [];
 
     /// <summary>
     /// SkillDamage::GetPush @0x1407e0f90 (skillattackdata.cpp:393): no push on a ground field (map type 9 or 3,
@@ -80,12 +85,14 @@ public sealed class SkillAttackDamage
     internal static SkillAttackDamage Read(XmlReader r, AttributeValues values, Shared shared)
     {
         int methodType = 0, hitImmuneBreak = 0, grabType = 0;
+        string grabNodes = "";
         while (r.MoveToNextAttribute())
             switch (r.LocalName)
             {
                 case "attackMethodType": methodType = (int)Atoll(values.Of(r)); break;
                 case "hitImmuneBreak": hitImmuneBreak = (int)Atoll(values.Of(r)); break;
                 case "grabTargetType": grabType = (int)Atoll(values.Of(r)); break;
+                case "grabNodeCategory": grabNodes = values.String(r); break;
             }
         r.MoveToElement();
         bool damage = false;
@@ -103,10 +110,12 @@ public sealed class SkillAttackDamage
                 if (d.PushEaseType < 0 || d.PushEaseType > 2) d.PushEaseType = 0;
             }
         }
-        if (!damage && hitImmuneBreak == 0 && methodType == 0 && grabType == 0) return None;
+        if (!damage && hitImmuneBreak == 0 && methodType == 0 && grabType == 0 && grabNodes.Length == 0) return None;
         d.HitImmuneBreak = hitImmuneBreak;
         d.AttackMethodType = methodType;
         d.GrabTargetType = grabType;
+        // XmlTokenList: the tokens between the commas (47 grabbing attacks on the data, one token each; split only when set)
+        if (grabNodes.Length != 0) d.GrabNodeCategory = grabNodes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return shared.Get();
     }
 
@@ -141,7 +150,8 @@ public sealed class SkillAttackDamage
             && a.PushAnimation == b.PushAnimation && a.StateHitIgnore == b.StateHitIgnore && a.StateHitOnly == b.StateHitOnly
             && a.SuperArmorBreak == b.SuperArmorBreak && a.AttackMaterial == b.AttackMaterial
             && a.InvokeEffectDisable == b.InvokeEffectDisable && a.HitImmuneBreak == b.HitImmuneBreak
-            && a.AttackMethodType == b.AttackMethodType && a.GrabTargetType == b.GrabTargetType;
+            && a.AttackMethodType == b.AttackMethodType && a.GrabTargetType == b.GrabTargetType
+            && a.GrabNodeCategory.SequenceEqual(b.GrabNodeCategory);
 
         public int GetHashCode(SkillAttackDamage a) =>
             HashCode.Combine(a.Value, a.Rate, a.Count, a.Push, a.PushDistance, a.EffectHit, a.HitSpeedRate, a.PushProb);
@@ -155,7 +165,7 @@ public sealed class SkillAttackDamage
         Push = 0; PushDistance = 0f; PushDuration = 0f; PushProb = 1f; PushEaseType = 0; PushApplyField = 0; PushUpDistance = 0f;
         PushDown = 0; PushFall = 0; PushPriority = 0; PushPriorityHitImmune = 0; PushAnimation = "";
         StateHitIgnore = 0; StateHitOnly = 0; SuperArmorBreak = 0; AttackMaterial = 0; InvokeEffectDisable = 0;
-        HitImmuneBreak = 0; AttackMethodType = 0; GrabTargetType = 0;
+        HitImmuneBreak = 0; AttackMethodType = 0; GrabTargetType = 0; GrabNodeCategory = [];
     }
 
     // XmlGetAttr: a missing attribute leaves the value; only the attributes read here take their value

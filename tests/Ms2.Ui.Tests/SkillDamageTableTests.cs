@@ -118,7 +118,7 @@ public class SkillDamageTableTests
         var writable = t.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Where(f => !f.IsInitOnly).Select(f => f.Name)
             .Concat(t.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Where(p => p.SetMethod is { IsPublic: true }).Select(p => p.Name));
         Assert.That(writable, Is.Empty);
-        Assert.That(t.GetProperties().Count(p => p.CanWrite), Is.EqualTo(31), "the attributes read");
+        Assert.That(t.GetProperties().Count(p => p.CanWrite), Is.EqualTo(32), "the attributes read");
     }
 
     [Test]
@@ -202,6 +202,22 @@ public class SkillDamageTableTests
         Assert.That(b, Is.Not.SameAs(SkillAttackDamage.None));
         Assert.That((b.HitImmuneBreak, b.Count, b.PushProb, b.HasDamage), Is.EqualTo((7, 1, 1f, false)));
         Assert.That(t.Get(5, 1, 0, 2), Is.SameAs(SkillAttackDamage.None));
+    }
+
+    [Test]
+    public void TheGrabNodeCategoryIsATokenListOnTheAttack()
+    {
+        // SkillAttackData::Load :596: XmlTokenList(pElem, "grabNodeCategory"), split at ','; the list alone keeps the attack,
+        // and two attacks that differ only in it are two objects
+        var t = Table(@"<ms2><skill id=""5""><basic/><level value=""1""><motion>
+            <attack grabTargetType=""1"" grabNodeCategory=""Head,RHand01""/><attack grabNodeCategory=""Body""/>
+            <attack grabTargetType=""1"" grabNodeCategory=""Head""/><attack grabTargetType=""1""/></motion></level></skill></ms2>");
+        Assert.That(t.Get(5, 1, 0, 0).GrabNodeCategory, Is.EqualTo(new[] { "Head", "RHand01" }));
+        Assert.That(t.Get(5, 1, 0, 1), Is.Not.SameAs(SkillAttackDamage.None));
+        Assert.That((t.Get(5, 1, 0, 1).GrabNodeCategory, t.Get(5, 1, 0, 1).GrabTargetType), Is.EqualTo((new[] { "Body" }, 0)));
+        Assert.That(t.Get(5, 1, 0, 2).GrabNodeCategory, Is.EqualTo(new[] { "Head" }));
+        Assert.That(t.Get(5, 1, 0, 3).GrabNodeCategory, Is.Empty);
+        Assert.That(t.Get(5, 1, 0, 2), Is.Not.SameAs(t.Get(5, 1, 0, 3)));
     }
 
     [Test]
@@ -316,5 +332,52 @@ public class SkillDamageTableTests
         Assert.That((skills, attacks, damaging), Is.Not.EqualTo((0, 0, 0)));
         Assert.That(damaging, Is.GreaterThan(0).And.LessThan(attacks));
         TestContext.Progress.WriteLine($"{skills} skills, {attacks} attacks, {damaging} with damage");
+    }
+
+    /// <summary>The whole list of grabbing attacks (grabTargetType 1, PC::FUN_1416538d0, pc.cpp:2786-2832): each names a grab
+    /// node category, since an empty list grabs nothing; each entry is a part of the grabber's grab node map (FUN_141675980:
+    /// Head, Body, Back, RHand, LHand, RFoot, LFoot, Tail or Hold_Point with an optional two-digit index); and the proof
+    /// skills (Alvanos 40600128 motion 1, Venom Spirit 40600306 motion 1) grab with theirs. Type 2 attacks (the push that
+    /// frees a grabbed player) are counted with them.</summary>
+    [GameData]
+    [DataCase("MS2_DATA", "grab 47: Body 8, Body02 5, Head 9, Head00 1, Head01 1, LHand 6, RHand 15, RHand01 2; release 44")]
+    [DataCase("MS2_GMS2_DATA", "grab 47: Body 8, Body02 5, Head 9, Head00 1, Head01 1, LHand 6, RHand 15, RHand01 2; release 44")]
+    public void EveryGrabAttackNamesAGrabNodeCategory(string variable, string expected)
+    {
+        var tables = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
+        var part = new System.Text.RegularExpressions.Regex("^(Head|Body|Back|RHand|LHand|RFoot|LFoot|Tail|Hold_Point)([0-9]{2})?$");
+        var categories = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        int grabs = 0, releases = 0;
+        var bad = new List<string>();
+        foreach (var id in tables.SkillDamage.SkillIds)
+        {
+            var s = tables.Skills.GetSkillData(id);
+            for (int level = 0; level <= s.MaxLevelRaw + 1; level++)
+            {
+                var lv = s.GetLevelData(level);
+                if (lv == null) continue;
+                for (int m = 0; m < lv.Motions.Count; m++)
+                    for (int a = 0; a < lv.Motions[m].Attacks.Count; a++)
+                    {
+                        var dmg = tables.SkillDamage.Get((int)id, level, m, a);
+                        if (dmg.GrabTargetType == 2) releases++;
+                        if (dmg.GrabTargetType != 1) continue;
+                        grabs++;
+                        string at = $"skill {id} level {level} motion {m} attack {a}";
+                        if (dmg.GrabNodeCategory.Count == 0) bad.Add($"{at}: no category");
+                        foreach (var c in dmg.GrabNodeCategory)
+                        {
+                            if (!part.IsMatch(c)) bad.Add($"{at}: {c}");
+                            categories[c] = categories.GetValueOrDefault(c) + 1;
+                        }
+                    }
+            }
+        }
+        string got = $"grab {grabs}: {string.Join(", ", categories.Select(kv => $"{kv.Key} {kv.Value}"))}; release {releases}";
+        TestContext.Out.WriteLine($"{variable} {got}");
+        Assert.That(bad, Is.Empty);
+        Assert.That(got, Is.EqualTo(expected));
+        Assert.That(tables.SkillDamage.Get(40600128, 1, 1, 0).GrabNodeCategory, Is.EqualTo(new[] { "Head" }));
+        Assert.That(tables.SkillDamage.Get(40600306, 1, 1, 0).GrabNodeCategory, Is.EqualTo(new[] { "RHand" }));
     }
 }
