@@ -105,14 +105,15 @@ public static class PlayerLook
     /// the alpha blending and the model refresh. Here the body <see cref="Build"/> dressed is rebuilt in the changed slots
     /// (EquipApplier.Reapply, as RemoteLayer does for the other players; <paramref name="force"/> also rebuilds that slot),
     /// the player takes the rebuilt weapon rig, and a changed face item gives the face its new emotion group (the face item
-    /// test of PC::vfunc_69, pc.cpp:3096-3101). False when this body was not built here.
+    /// test of PC::vfunc_69, pc.cpp:3096-3101). <paramref name="held"/> is the held item worn on layer 5 (HeldItem.WornEquip,
+    /// PC::vfunc_127 from FUN_14165f1f0). False when this body was not built here.
     /// </summary>
-    public static bool Redress(Player player, IEnumerable<EquipItem> items, EquipSlot? force = null)
+    public static bool Redress(Player player, IEnumerable<EquipItem> items, EquipSlot? force = null, EquipItem held = null)
     {
         var visual = player?.Visual;
         if (visual == null || !GodotObject.IsInstanceValid(visual) || items == null || !dressers.TryGetValue(visual, out var d)) return false;
         int faceBefore = d.Equip.FaceItem(visual);
-        if (!d.Equip.Reapply(visual, items, force)) return false;
+        if (!d.Equip.Reapply(visual, items, force, held)) return false;
         player.SetWeapons(EquipApplier.RigOf(visual));
         int face = d.Equip.FaceItem(visual);
         if (face != faceBefore)

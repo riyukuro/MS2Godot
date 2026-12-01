@@ -131,14 +131,23 @@ public sealed class EquipApplier
         return byId.GetValueOrDefault(id);
     }
 
+    /// <summary>An asset's nif by its path (ModelPart::Load, itemdatastruct.cpp:287-303, loads the name as written): the Model
+    /// pack of the folder after Data/Resource/Model/, the item one for a bare name. The lift items of the 180 and 181 groups
+    /// (18000002's hammer, 18100005's train) name models of the Map pack.</summary>
     ModelData Nif(string xmlPath)
     {
-        const string prefix = "Data/Resource/Model/Item/";
-        string entry = xmlPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? xmlPath[prefix.Length..] : xmlPath;
+        const string root = "Data/Resource/Model/";
+        string archive = ItemArchive, entry = xmlPath.Replace('\\', '/');
+        if (entry.StartsWith(root, StringComparison.OrdinalIgnoreCase) && entry.IndexOf('/', root.Length) is int slash and > 0)
+        {
+            archive = "Resource/Model/" + entry[root.Length..slash];
+            entry = entry[(slash + 1)..];
+        }
         entry = entry.ToLowerInvariant();
-        if (nifs.TryGetValue(entry, out var md)) return md;
-        md = packs.Exists(ItemArchive, entry) ? mb.LoadModel(ItemArchive, entry) : null;
-        return nifs[entry] = md;
+        string key = archive == ItemArchive ? entry : archive + "/" + entry;
+        if (nifs.TryGetValue(key, out var md)) return md;
+        md = packs.Exists(archive, entry) ? mb.LoadModel(archive, entry) : null;
+        return nifs[key] = md;
     }
 
     /// <summary>
@@ -272,6 +281,9 @@ public sealed class EquipApplier
         public readonly Dictionary<EquipSlot, Part> Parts = new();
         public Dictionary<EquipSlot, WornEquips.SlotKey> Keys = new();
         public CapPlacement Cap;
+        /// <summary>The held item worn on layer 5 (HeldItem.WornEquip), null without one, and the worn right and left hand
+        /// types under it (PC::FUN_141655ee0), which PC::FUN_141658150 still reads for the left hand.</summary>
+        public EquipItem Held; public int WornRhSubtype, WornLhSubtype;
     }
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node3D, BuiltLook> looks = new();
 
@@ -283,13 +295,15 @@ public sealed class EquipApplier
     public int FaceItem(Node3D visual) =>
         looks.TryGetValue(visual, out var l) && l.Parts.TryGetValue(EquipSlot.FA, out var p) && p.Meshes.Count > 0 ? p.Item.Id : 0;
 
-    public void Apply(Node3D visual, ModelData body, int gender, IEnumerable<EquipItem> items, Rgba? skinColor = null, Rgba? skinShade = null)
+    public void Apply(Node3D visual, ModelData body, int gender, IEnumerable<EquipItem> items, Rgba? skinColor = null, Rgba? skinShade = null,
+        EquipItem held = null)
     {
         var skel = visual.GetNode<Skeleton3D>("Model/" + ModelBuilder.SkeletonName);
         var bodyNodes = skel.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>().ToList();
         var look = new BuiltLook { Skel = skel, Body = body, Gender = gender, Skin = skinColor, Shade = skinShade, BodyNodes = bodyNodes,
             BodyShown = bodyNodes.ToDictionary(n => n, n => n.Visible) };
         looks.AddOrUpdate(visual, look);
+        items = WithHeld(look, items, held);
         Skin(look, bodyNodes);       // the body takes the skin colour pair too (every mesh drawn with the skin material)
         var list = Visible(items);
         foreach (var item in list) AddPart(look, item);
@@ -307,9 +321,10 @@ public sealed class EquipApplier
     /// is not rebuilt, and the hidden body and item meshes are worked out again from the parts that remain.
     /// Returns the number of slots rebuilt; false when the character was not applied by this applier.
     /// </summary>
-    public bool Reapply(Node3D visual, IEnumerable<EquipItem> items, EquipSlot? force = null)
+    public bool Reapply(Node3D visual, IEnumerable<EquipItem> items, EquipSlot? force = null, EquipItem held = null)
     {
         if (!looks.TryGetValue(visual, out var look) || !GodotObject.IsInstanceValid(visual)) return false;
+        items = WithHeld(look, items, held);
         var list = Visible(items);
         var now = WornEquips.Shown(list);
         var slots = WornEquips.Changed(look.Keys, now);
@@ -535,6 +550,26 @@ public sealed class EquipApplier
         return true;
     }
 
+    /// <summary>The worn items with the held item on layer 5 on top (WornEquips.WithHeld, PC::vfunc_127): its RH entry is
+    /// the one drawn (with every group of its model), the worn left hand item stays. Keeps the held item and the worn hand
+    /// types: PC::FUN_141655ee0 (pc.cpp) takes the hand's item of layer 0, else 1, else 2, the first listed here (the gear
+    /// is listed by layer, the outfits after it); an empty left hand holds the right hand item whose model has an LH
+    /// group (CEquipment::FUN_1411ec190 stores it in every slot of its groups).</summary>
+    IEnumerable<EquipItem> WithHeld(BuiltLook look, IEnumerable<EquipItem> items, EquipItem held)
+    {
+        look.Held = held;
+        look.WornRhSubtype = look.WornLhSubtype = 0;
+        if (held == null) return items;
+        var rh = items.FirstOrDefault(i => i.Slot == EquipSlot.RH);
+        var lh = items.FirstOrDefault(i => i.Slot == EquipSlot.LH);
+        look.WornRhSubtype = rh != null ? WeaponSubtype(rh.Id) : 0;
+        look.WornLhSubtype = lh != null ? WeaponSubtype(lh.Id) : rh != null && ModelHasLh(rh.Id) ? look.WornRhSubtype : 0;
+        return WornEquips.WithHeld(items, held);
+    }
+
+    bool ModelHasLh(int id) => FindItem(id)?.Element("slots")?.Elements("slot")
+        .Any(s => string.Equals((string)s.Attribute("name"), "LH", StringComparison.OrdinalIgnoreCase)) == true;
+
     /// <summary>The weapon rig of the parts that are worn: the RH / LH subtypes, the LH link of a two-handed RH model (FUN_1411ec190), every part's hooks.</summary>
     void SaveRig(Node3D visual, BuiltLook look)
     {
@@ -543,9 +578,15 @@ public sealed class EquipApplier
         int rhSubtype = rh?.Subtype ?? 0, lhSubtype = lh?.Subtype ?? 0;
         bool linkedLh = false;
         if (lhSubtype == 0 && rh != null && rh.LinksLh) { lhSubtype = rhSubtype; linkedLh = true; }
+        // the held item: FUN_14165f1f0's CItem sits in both hands at layer 5 (FUN_1411ec190 stores every group of its model, RH
+        // and the empty LH, at the item's layer), so PC::UpdateWeaponAction (pc.cpp:2838-2874) finds spRight == spLeft and
+        // counts the left 0: FindAction(80..83, 0), the ObjectWeapon_TypeA..D_ row. PC::FUN_141658150 (pc.cpp:3962-4033) takes
+        // nRightType and nLeftType from FUN_141655ee0, the worn hand items, for the left hand's IsAllowed.
+        bool held = look.Held != null && rh != null && ReferenceEquals(rh.Item, look.Held);
+        if (held) linkedLh = true;
         var bindings = new List<WeaponBinding>();
         foreach (var part in look.Parts.Values) bindings.AddRange(part.Bindings);
-        SaveWeaponRig(visual, bindings, rhSubtype, lhSubtype, linkedLh);
+        SaveWeaponRig(visual, bindings, rhSubtype, lhSubtype, linkedLh, held ? (look.WornRhSubtype, look.WornLhSubtype) : null);
     }
 
     /// <summary>The nodes under the skeleton a part's meshes belong to (a skinned mesh itself, a rigid one's attach node, a kfm's).</summary>
@@ -1029,7 +1070,7 @@ public sealed class EquipApplier
         }
     }
 
-    void SaveWeaponRig(Node3D visual, List<WeaponBinding> bindings, int rhSubtype, int lhSubtype, bool linkedLh)
+    void SaveWeaponRig(Node3D visual, List<WeaponBinding> bindings, int rhSubtype, int lhSubtype, bool linkedLh, (int Rh, int Lh)? worn)
     {
         rigs.Remove(visual);
         if (bindings.Count == 0) return;
@@ -1037,7 +1078,7 @@ public sealed class EquipApplier
         // item or when IsAllowed rejects the pair; then FindAction(right, left)
         int left = linkedLh || !WeaponActions.IsAllowed(rhSubtype, lhSubtype) ? 0 : lhSubtype;
         var wa = WeaponActions.FindAction(rhSubtype, left) ?? WeaponActions.FindAction(0, 0);
-        rigs.Add(visual, new WeaponRig(bindings.ToArray(), WeaponActions, wa, rhSubtype, lhSubtype));
+        rigs.Add(visual, new WeaponRig(bindings.ToArray(), WeaponActions, wa, rhSubtype, lhSubtype, worn));
     }
 
     /// <summary>
@@ -1051,18 +1092,22 @@ public sealed class EquipApplier
         readonly WeaponBinding[] bindings;
         readonly Ms2.Ui.Skills.WeaponActionTable table;
         readonly int rhSubtype, lhSubtype;
+        // the worn hand types while an item is held (PC::FUN_141658150 with the held item in both hands), else null
+        readonly (int Rh, int Lh)? worn;
         public readonly string Prefix;
         public readonly int RightHand;
         // fields, not properties: the game assembly runs under the JIT (it is not precompiled), and each accessor is a
         // method compiled on the first walk. Only SetState writes them.
         public bool InBattle, WeaponsHeld, StateAllowsWeapons = true;
 
-        internal WeaponRig(WeaponBinding[] bindings, Ms2.Ui.Skills.WeaponActionTable table, Ms2.Ui.Skills.WeaponAction action, int rhSubtype, int lhSubtype)
+        internal WeaponRig(WeaponBinding[] bindings, Ms2.Ui.Skills.WeaponActionTable table, Ms2.Ui.Skills.WeaponAction action, int rhSubtype, int lhSubtype,
+            (int Rh, int Lh)? worn)
         {
             this.bindings = bindings;
             this.table = table;
             this.rhSubtype = rhSubtype;
             this.lhSubtype = lhSubtype;
+            this.worn = worn;
             Prefix = action?.Prefix ?? "";
             RightHand = action?.RightHand ?? 0;
         }
@@ -1102,14 +1147,17 @@ public sealed class EquipApplier
 
         void Apply(bool primary)
         {
-            // PC::FUN_141658150 (@0x141658150, pc.cpp:3996): without a right-hand weapon, bPrimary is forced to 0
+            // PC::FUN_141658150 (@0x141658150, pc.cpp:3996): without a right-hand weapon, bPrimary is forced to 0. Its hands
+            // are FUN_1411e1860(5 / 4, 6, 1), the top layer's item whatever it shows: a held item is both, so the worn left hand
+            // item is not moved, and the held item's LH group models take IsAllowed of the worn types (FUN_141655ee0)
             if (rhSubtype == 0) primary = false;
             for (int i = 0; i < bindings.Length; i++)
             {
                 var b = bindings[i];
+                if (worn != null && b.ItemSlot == EquipSlot.LH) continue;
                 if (!GodotObject.IsInstanceValid(b.Attach) || !GodotObject.IsInstanceValid(b.Mesh)) continue;
                 bool toHand = Ms2.Ui.Items.WeaponStance.UsesHandNode(primary, b.EffectiveSlot == EquipSlot.LH, b.HasWorldDummy,
-                    b.EffectiveSlot != EquipSlot.LH || table.IsAllowed(rhSubtype, b.Subtype));
+                    b.EffectiveSlot != EquipSlot.LH || (worn is { } w ? table.IsAllowed(w.Rh, w.Lh) : table.IsAllowed(rhSubtype, b.Subtype)));
                 string bone = toHand ? b.HeldBone : b.SheathedBone;
                 if (b.Attach.BoneName != bone) b.Attach.BoneName = bone;
                 b.Mesh.Transform = toHand ? b.HeldTransform : b.SheathedTransform;

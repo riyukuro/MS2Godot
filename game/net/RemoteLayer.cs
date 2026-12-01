@@ -424,7 +424,7 @@ public sealed partial class RemoteLayer : Node3D
     void Redress(Remote r, EquipSlot? force = null)
     {
         int faceBefore = equip.FaceItem(r.Visual);
-        equip.Reapply(r.Visual, LookOf(r), force);
+        equip.Reapply(r.Visual, LookOf(r), force, r.Held.WornEquip(LiveSession.WornLayer));
         r.Weapons = EquipApplier.RigOf(r.Visual);
         RefreshWeapons(r);
         if (equip.FaceItem(r.Visual) != faceBefore) SetRemoteFace(r);   // a new face item: its group (PC::vfunc_69)
@@ -485,8 +485,7 @@ public sealed partial class RemoteLayer : Node3D
     /// <summary>
     /// OnResponseCube's held-item modes for another pc (scenestategame.cpp:10145-10190): 0x11 holds the item when the cube
     /// has its weapon, 0x12 lets it go (<see cref="Ms2.Ui.HeldItem.ResponseCube"/>); errors are the local pc's notice only.
-    /// False when no pc took it.
-    /// STILL-OPEN: the held item's model (AvatarPC::vfunc_127, AddItemAndPreloadModels).
+    /// False when no pc took it. The held item's model follows through HeldItem.Changed (<see cref="Redress"/>).
     /// </summary>
     public bool ResponseCube(Ms2.Net.Packets.ResponseCubeHeldItem m, Func<int, bool> cubeHasWeapon)
     {
@@ -1033,6 +1032,9 @@ public sealed partial class RemoteLayer : Node3D
         r.Weapons = EquipApplier.RigOf(visual);
         r.Pc.States.WeaponKeyChanged = () => RefreshWeapons(r);
         RefreshWeapons(r);
+        // FUN_14165f1f0's vfunc_127 / vfunc_128 (pc.cpp:3443, :3453): the held item's model on layer 5 and its weapon action
+        r.Held.Changed += () => Redress(r);
+        if (r.Held.Held) Redress(r);
         var dummies = Ms2.Formats.World.EffectDummyTable.Load(packs).Pc(u.User.Gender);
         EffectAttach.SetDummies(visual, dummies, md.RootName);
         var model = visual.GetNodeOrNull<Node3D>("Model");

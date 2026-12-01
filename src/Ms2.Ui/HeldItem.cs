@@ -12,7 +12,7 @@ namespace Ms2.Ui;
 /// STILL-OPEN: StateGlide, StateEmotion and StateTriggerEmotion have no port, so nothing calls <see cref="EnterState"/>
 /// with them yet; they are listed for when they come.
 /// Each other pc has its own (the game's RemoteLayer: AddUser, ResponseCube for its id).
-/// STILL-OPEN: the held item's model (AvatarPC::vfunc_127, AddItemAndPreloadModels), for any pc.
+/// The held item's model is worn on layer 5 by any pc (PC::vfunc_127, <see cref="WornEquip"/>, the game's EquipApplier).
 /// </summary>
 public sealed class HeldItem
 {
@@ -27,6 +27,11 @@ public sealed class HeldItem
     /// <summary>The held item as an equip of the right hand (the CItem FUN_14165f1f0 makes, Variant 5, on layer 5 through
     /// vfunc_127), null when none is held. PC::UpdateWeaponAction and GetNormalAttackSkillId take it first for both hands.</summary>
     public EquipItem Equip { get; private set; }
+    /// <summary>The held item as worn by PC::vfunc_127 (pc.cpp:1399-1412): only an item with a model preset
+    /// (<paramref name="wornLayer"/> not null) goes into the equipment, on layer 5 (FUN_14165f1f0 gives it Variant 5,
+    /// CEquipment::FUN_1411ec190 puts its groups in their slots at that layer); null when none is held or it has no model.</summary>
+    public EquipItem WornEquip(Func<int, int?> wornLayer) => Held && wornLayer(ItemId) != null ? Equip : null;
+
     /// <summary>Raised when an item is held or let go: for MyPC FUN_14165f1f0 queues the quick slot refresh (FUN_1419f37f0(1),
     /// pc.cpp:3447 and :3457).</summary>
     public event Action Changed;

@@ -12,7 +12,8 @@ namespace Ms2.Ui.Tests;
 /// <summary>
 /// The object weapons (the items a weapon cube puts in the hand, groups 180..183): the skill of the held item
 /// (CItemData::FUN_14053dc90, itemdata.cpp:1142-1150), its cast flag (PC::m_n1050) and the skill state's release
-/// (StateSkill vfunc_4 / vfunc_5 / vfunc_7, FUN_1417ebc00), and every object weapon item of the data.
+/// (StateSkill vfunc_4 / vfunc_5 / vfunc_7, FUN_1417ebc00), the held item worn on layer 5 (PC::vfunc_127), and every object
+/// weapon item of the data.
 /// </summary>
 [DataFixture]
 public class ObjectWeaponItemTests
@@ -119,6 +120,36 @@ public class ObjectWeaponItemTests
     }
 
     [Test]
+    public void TheHeldItemIsWornOnlyWithAModelPreset()
+    {
+        var h = new HeldItem();
+        Func<int, int?> withModel = _ => 0, noModel = _ => null;
+        Assert.That(h.WornEquip(withModel), Is.Null, "nothing held");
+        h.Hold(18100005, true);
+        Assert.That(h.WornEquip(withModel), Is.SameAs(h.Equip), "PC::vfunc_127 wears an item with a model preset");
+        Assert.That(h.WornEquip(noModel), Is.Null, "and nothing without one");
+        h.Release();
+        Assert.That(h.WornEquip(withModel), Is.Null);
+    }
+
+    [Test]
+    public void TheHeldItemCoversTheRightHandAndKeepsTheLeft()
+    {
+        var sword = new EquipItem { Id = 13200001, Uid = 1, Slot = EquipSlot.RH };
+        var shield = new EquipItem { Id = 14000001, Uid = 2, Slot = EquipSlot.LH };
+        var cap = new EquipItem { Id = 11300000, Uid = 3, Slot = EquipSlot.CP };
+        var look = new[] { sword, shield, cap };
+        Assert.That(WornEquips.WithHeld(look, null), Is.EqualTo(look), "nothing held: the look as it is");
+        var h = new HeldItem();
+        h.Hold(18100005, true);
+        var shown = WornEquips.Shown(WornEquips.WithHeld(look, h.Equip));
+        Assert.That(shown[EquipSlot.RH].Id, Is.EqualTo(18100005), "FUN_1411e2e40: layer 5 is the top of the right hand");
+        Assert.That(shown[EquipSlot.LH].Id, Is.EqualTo(14000001), "its LH group is not shown: the worn left hand stays");
+        Assert.That(shown[EquipSlot.CP].Id, Is.EqualTo(11300000));
+        Assert.That(WornEquips.Changed(WornEquips.Shown(look), shown), Is.EqualTo(new[] { EquipSlot.RH }), "only the right hand is rebuilt");
+    }
+
+    [Test]
     public void ReleaseObjectWeaponDefaultsToOn()
     {
         var doc = XDocument.Parse("<ms2>"
@@ -152,7 +183,15 @@ public class ObjectWeaponItemTests
         bool gms2 = DataSets.Name == "gms2";
         var ids = ObjectWeaponIds(packs);
         Assert.That(ids, Has.Count.EqualTo(gms2 ? 114 : 101));
+        var models = tables.ItemModels;
+        int rhSlot = ItemModelTable.SlotType("RH"), lhSlot = ItemModelTable.SlotType("LH");
         var noSkill = new List<int>();
+        var noModel = new List<int>();
+        var notRh = new List<string>();
+        var noNif = new List<int>();
+        var lhNif = new List<int>();
+        var notInPack = new List<string>();
+        var mapPack = new List<int>();
         var unknownSkill = new List<int>();
         var gated = new List<int>();
         int keeps = 0;
@@ -168,6 +207,25 @@ public class ObjectWeaponItemTests
             var held = actions.HeldAction(equip, equip, items.Get, _ => true);
             Assert.That(held, Is.Not.Null, $"{id}: a weapon action row");
             Assert.That(held.Prefix, Is.EqualTo($"ObjectWeapon_Type{(char)('A' + kind - 80)}_"), $"{id}: the stance prefix");
+            // PC::vfunc_127 wears it (a model preset); FUN_1411ec190 shows its first group, the right hand's, and the hands of
+            // PC::FUN_141658150 draw every group (an LH group's nif goes to the left hand when the worn hands allow it)
+            Assert.That(d.ItemPreset, Is.Not.EqualTo(0), $"{id}: a model preset");
+            Assert.That(items.WornLayer(id), Is.Not.Null, $"{id}: worn by vfunc_127");
+            if (models.Get(d.ItemPreset) is not { } model) noModel.Add(id);
+            else if (model.FirstSlotType != rhSlot) notRh.Add($"{id}:{model.FirstSlotType}");
+            else
+            {
+                var nifs = models.GetAssets(d.ItemPreset).Where(a => a.Name.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (nifs.Count == 0) noNif.Add(id);
+                else if (!nifs.Any(a => a.SlotType == rhSlot)) { if (nifs.All(a => a.SlotType == lhSlot)) lhNif.Add(id); else notRh.Add($"{id}:nif"); }
+                // the nif is in the Model pack its path names (EquipApplier.Nif): Data/Resource/Model/<pack>/<entry>
+                foreach (var a in nifs)
+                {
+                    var parts = a.Name.Replace('\\', '/').Split('/', 5);
+                    if (parts.Length < 5 || !packs.Exists($"Resource/Model/{parts[3]}", parts[4].ToLowerInvariant())) notInPack.Add($"{id}:{a.Name}");
+                    else if (parts[3] != "Item") mapPack.Add(id);
+                }
+            }
             int skill = d.ObjectWeaponSkillId;
             if (skill == 0) { noSkill.Add(id); continue; }
             // PC::GetNormalAttackSkillId: the row's normalAttack is 0, so the attack key casts the item's skill
@@ -177,11 +235,21 @@ public class ObjectWeaponItemTests
             if (!s.ReleaseObjectWeapon) keeps++;
         }
         TestContext.Progress.WriteLine($"{DataSets.Name}: {ids.Count} object weapons, behind an off feature [{string.Join(' ', gated)}], no skill [{string.Join(' ', noSkill)}], "
-            + $"skill not in the data [{string.Join(' ', unknownSkill)}], {keeps} skills keep the item on cast");
+            + $"skill not in the data [{string.Join(' ', unknownSkill)}], {keeps} skills keep the item on cast, "
+            + $"no model [{string.Join(' ', noModel)}], first group not RH [{string.Join(' ', notRh)}], no nif [{string.Join(' ', noNif)}], nif in the LH group only [{string.Join(' ', lhNif)}], "
+            + $"nif not in its pack [{string.Join(' ', notInPack)}], nif in another pack than Item [{string.Join(' ', mapPack.Distinct())}]");
         Assert.That(gated, Is.EqualTo(gms2 ? new[] { 18000101, 18100101, 18100102, 18100103 } : Array.Empty<int>()), "GMS2 items behind an off feature");
         // GMS2 has four items the KMS data lacks with no objectWeaponSkill; the KMS item 18000016's skill 99901010 has no row
         Assert.That(noSkill, Is.EqualTo(gms2 ? new[] { 18000001, 18100001, 18100002, 18100003 } : Array.Empty<int>()));
         Assert.That(unknownSkill, Is.EqualTo(gms2 ? Array.Empty<int>() : new[] { 18000016 }));
+        // GMS2 18100073's preset has no item model: nothing is drawn while it is held
+        Assert.That(noModel, Is.EqualTo(gms2 ? new[] { 18100073 } : Array.Empty<int>()), "object weapons without an item model");
+        Assert.That(notRh, Is.Empty, "a first group other than RH");
+        Assert.That(noNif, Is.Empty, "a model without a nif");
+        Assert.That(notInPack, Is.Empty, "a nif not in the pack its path names");
+        Assert.That(mapPack, Is.Not.Empty, "the lift items' map models (a pack other than Item)");
+        // the flamethrowers and watering cans: the RH group draws nothing, the nif is the LH group's
+        Assert.That(lhNif, Is.EqualTo(new[] { 18300001, 18300002, 18300003, 18300004 }), "nif in the LH group only");
         Assert.That(keeps, Is.EqualTo(22), "releaseObjectWeapon 0: the 180 and 183 groups and two of 181");
     }
 }

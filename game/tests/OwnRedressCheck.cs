@@ -18,6 +18,9 @@ namespace Ms2Godot.Tests;
 /// <item>the cap taken off leaves no node of it, and the body is the starting look again;</item>
 /// <item>the player takes the rebuilt weapon rig (the one EquipApplier keeps for the body), and in the battle stance the
 /// weapons stay in the hands across the change;</item>
+/// <item>an object weapon held (HeldItem.WornEquip, PC::vfunc_127 from FUN_14165f1f0 on layer 5) hangs its model in the
+/// right hand in place of the worn weapon, keeps the worn left hand item, and gives the ObjectWeapon_Type?_ prefix in the
+/// battle stance (UpdateWeaponAction with the item in both hands); let go, the body is the starting look again;</item>
 /// <item>a body PlayerLook did not build is not touched (false).</item>
 /// </list>
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1.
@@ -78,10 +81,41 @@ public partial class OwnRedressCheck : Node3D
         if (Describe(visual) != startLook) fails.Add($"put off: not the starting look\n    want: {startLook}\n    got:  {Describe(visual)}");
         if (!pc.WeaponsHeld) fails.Add("put off: the weapons left the hands in the battle stance");
 
+        await Held(fails, pc, visual, start, startLook, HeldIds.FirstOrDefault(i => LiveSession.WornLayer(i) != null));
+        await Held(fails, pc, visual, start, startLook, Flamethrower);
+
         var other = builder.Build(md, "Other");     // Player.Create parents it
         var stranger = Player.Create(other, other.GetNode<AnimationPlayer>("Model/AnimationPlayer"), new Movement.NxController.FaceGrids());
         if (Look.PlayerLook.Redress(stranger, worn)) fails.Add("a body PlayerLook did not dress was redressed");
         stranger.Free();
+    }
+
+    // the KMS and GMS2 181 group's first lift item (a weapon cube's train, model ca_liftup_train_A01); the flamethrower,
+    // whose only nif is in its model's LH group
+    static readonly int[] HeldIds = { 18100005, 18100004, 18000002 };
+    const int Flamethrower = 18300001;
+
+    async System.Threading.Tasks.Task Held(List<string> fails, Player pc, Node3D visual, List<EquipItem> start, string startLook, int id)
+    {
+        var held = new Ms2.Ui.HeldItem();
+        if (id == 0 || !held.Hold(id, true) || held.WornEquip(LiveSession.WornLayer) is not { } worn) { fails.Add($"hold {id}: no object weapon with a model"); return; }
+        var rh = start.LastOrDefault(i => i.Slot == EquipSlot.RH);
+        var lh = start.LastOrDefault(i => i.Slot == EquipSlot.LH);
+        if (!Look.PlayerLook.Redress(pc, start, held: worn)) fails.Add("hold: Redress returned false");
+        await Settle();
+        if (!Nodes(visual).Any(n => n.StartsWith($"eq{id}_"))) fails.Add($"hold: no eq{id} node under the skeleton ({Describe(visual)})");
+        if (rh != null && Nodes(visual).Any(n => n.StartsWith($"eq{rh.Id}_"))) fails.Add($"hold: the worn right hand {rh.Id} still hangs");
+        if (lh != null && !Nodes(visual).Any(n => n.StartsWith($"eq{lh.Id}_"))) fails.Add($"hold: the worn left hand {lh.Id} is gone");
+        string want = $"ObjectWeapon_Type{(char)('A' + id / 100000 - 180)}_";
+        if (pc.Weapons != EquipApplier.RigOf(visual)) fails.Add("hold: the player keeps the old weapon rig");
+        if (pc.Weapons?.Prefix != want) fails.Add($"hold: prefix '{pc.Weapons?.Prefix}', want {want}");
+        if (!pc.WeaponsHeld || pc.Weapons?.ActivePrefix != want) fails.Add($"hold: battle stance active prefix '{pc.Weapons?.ActivePrefix}'");
+        held.Release();
+        if (!Look.PlayerLook.Redress(pc, start, held: held.WornEquip(LiveSession.WornLayer))) fails.Add("let go: Redress returned false");
+        await Settle();
+        if (Nodes(visual).Any(n => n.StartsWith($"eq{id}_"))) fails.Add($"let go: an eq{id} node is still under the skeleton");
+        if (Describe(visual) != startLook) fails.Add($"let go: not the starting look\n    want: {startLook}\n    got:  {Describe(visual)}");
+        if (pc.Weapons?.Prefix == want) fails.Add("let go: the ObjectWeapon prefix stays");
     }
 
     static void SameAsFresh(List<string> fails, ModelBuilder builder, PackSet packs, Ms2.Formats.Model.ModelData md, int gender,

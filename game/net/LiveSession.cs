@@ -230,6 +230,7 @@ public partial class LiveSession : Node
         Movie = new Ms2.Ui.Hud.CutSceneMovie(Send) { SoundFade = Ms2Godot.FieldAudio.CutSceneSoundFade, Layers = Ms2Godot.Ui.MovieLayerHost.Layers, AutoFindPause = () => AutoFind.Pause(), AutoFindResume = () => autoFind?.Resume() };
         fieldEntry.CubeServiceCleared += ResetCubeService;   // FUN_1410b76a0 at each field teardown (worldservice_1.cpp:10015)
         Party.BattleRecords = BattleRecords;
+        HeldItem.Changed += () => RedressOwn();   // FUN_14165f1f0: vfunc_127 / vfunc_128 put the held item on or take it off (pc.cpp:3443, :3453)
         Cinematic.Talking = () => IsTalking();   // SetCinematicKeyMode on: UITalkManager::GetTalking, then SendNpcTalkMode0
         Cinematic.EndTalk = EndTalk;
         FieldProperties.UserTagSymbolApplied += () => remote?.RefreshFieldSymbols();   // FieldPropertyUserTagSymbolCli::vfunc_4
@@ -935,11 +936,12 @@ public partial class LiveSession : Node
     }
 
     /// <summary>The own body follows a change of its worn items (<see cref="Look.PlayerLook.Redress"/>): MyPC::vfunc_127 /
-    /// vfunc_128 (mypc.cpp:4892-4915) for a put-on or put-off, the worn item's model update for an ItemUpdate read again.</summary>
+    /// vfunc_128 (mypc.cpp:4892-4915) for a put-on or put-off, the worn item's model update for an ItemUpdate read again, and
+    /// the held item on layer 5 (FUN_14165f1f0's vfunc_127 / vfunc_128, pc.cpp:3434-3460) when one is held or let go.</summary>
     void RedressOwn(EquipSlot? force = null)
     {
         if (player == null || !GodotObject.IsInstanceValid(player)) return;
-        Look.PlayerLook.Redress(player, OwnLook(), force);
+        Look.PlayerLook.Redress(player, OwnLook(), force, HeldItem.WornEquip(WornLayer));
         OwnBuffList?.ApplyAlphaBlending();   // PC::vfunc_127 / vfunc_128's FUN_141656710 (pc.cpp:1410, :1425): the new models take the buff alpha
     }
 
@@ -2594,6 +2596,7 @@ public partial class LiveSession : Node
         if (FieldProperties.HidesMyPC) OnHideMyPC(true);
         if (FieldProperties.LocksMyPC) OnLockMyPC(true);   // likewise kind 4
         InitOwnSkillSets();      // the new MyPC's CSkillSystem::Init
+        if (HeldItem.Held) RedressOwn();   // the AddUser hold (PC::vfunc_12, pc.cpp:853-855) can come before the body is dressed
         player.Live = true;
         player.WalkRecordByAge = game?.Profile.IsGms2 ?? false;   // the recorded GMS2 client's walk cadence, see Player.WalkRecordByAge
         player.TaxiHold = TaxiHoldsMove;

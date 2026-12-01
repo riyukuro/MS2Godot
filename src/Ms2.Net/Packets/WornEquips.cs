@@ -58,6 +58,13 @@ public static class WornEquips
     public static IEnumerable<EquipItem> Look(IReadOnlyList<EquipItem> equips, IReadOnlyList<EquipItem> outfit2, bool outfitShown = true) =>
         outfitShown ? (equips ?? Array.Empty<EquipItem>()).Concat(outfit2 ?? Array.Empty<EquipItem>()) : (equips ?? Array.Empty<EquipItem>());
 
+    /// <summary>The look with the held item (HeldItem.WornEquip, layer 5) on top: CEquipment::FUN_1411e2e40
+    /// (equipment.cpp:970-985) draws per slot the item of the top layer, from 5 down, that is shown, so the held item's
+    /// first group (RH, the only one FUN_1411ec190 shows, equipment.cpp:2174-2196) replaces the worn right hand item
+    /// while the worn left hand item stays. Without a held item the look is unchanged.</summary>
+    public static IEnumerable<EquipItem> WithHeld(IEnumerable<EquipItem> look, EquipItem held) =>
+        held == null ? look : look.Append(held);
+
     /// <summary>CEquipmentSlotLayerInfo::IsActive after SetLayerPeriod (FUN_1411df910, equipment.cpp:401-459): the layer is
     /// off when feature 0x8e is on (FUN_1411df7d0) and the period never started (start 0) or has ended (end above 0 and the
     /// server time reached it) - FUN_1411df700. The period is read from FieldAddUser (scenestategame.cpp:11245-11248) and
