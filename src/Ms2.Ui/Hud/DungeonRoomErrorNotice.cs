@@ -15,7 +15,8 @@ public enum RoomErrorKind
     CallbackBox,
     /// <summary>ShowMessageBox(text, 0, 0, ""): the box of a formatted text with the record's expire date.</summary>
     DateBox,
-    /// <summary>FUN_1412752d0(key, 1): a notice line with its sound.</summary>
+    /// <summary>FUN_1412752d0(key, 1): a notice by string key. STILL-OPEN: its body (and what the 1 changes) is not recovered; the
+    /// host shows it as the system notice line, as the other ports of FUN_1412752d0 do.</summary>
     Notice,
     /// <summary>ShowSystemNotice(text, 1, 1).</summary>
     SystemNotice,

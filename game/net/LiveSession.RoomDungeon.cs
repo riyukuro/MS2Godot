@@ -117,7 +117,8 @@ public partial class LiveSession
                     _ => null,
                 };
                 if (key != null) SystemNoticeSink?.Invoke(MessageBoxData.CommonByKey(key) ?? "");
-                else if (DungeonRoomErrorNotice.KindOf(m.Error) is not (RoomErrorKind.None or RoomErrorKind.Purchase)) RoomDungeonErrorReceived?.Invoke(m.Error, m.ErrorArg);
+                else if (DungeonRoomErrorNotice.KindOf(m.Error) is not (RoomErrorKind.None or RoomErrorKind.Purchase) && RoomDungeonErrorReceived is { } shown)
+                    shown(m.Error, m.ErrorArg);   // no HUD listening: logged as not applied below
                 else ReadNotApplied("RoomDungeonError", m.Error);
                 break;
             }

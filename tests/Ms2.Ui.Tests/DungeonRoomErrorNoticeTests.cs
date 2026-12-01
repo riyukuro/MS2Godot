@@ -137,12 +137,13 @@ public class DungeonRoomErrorNoticeTests
     [TestCase(1, "box")]
     [TestCase(0x11, "box")]
     [TestCase(0x13, "notice")]
+    [TestCase(4, "box")]
     [TestCase(6, "")]
     [GameData]
     public void ThePartyNoticesRouteEachKind(int code, string where)
     {
         var shown = new List<string>(); var notices = new List<string>();
-        var n = new PartyNotices { Tables = Tables(), ShowBox = b => shown.Add(b.Msg), Notice = notices.Add };
+        var n = new PartyNotices { Tables = Tables(), ShowBox = b => shown.Add(b.Msg), Notice = notices.Add, RoomExpire = _ => 1_700_000_000 };
         n.OnRoomDungeonError(code, 3);
         Assert.That(shown.Count, Is.EqualTo(where == "box" ? 1 : 0));
         Assert.That(notices.Count, Is.EqualTo(where == "notice" ? 1 : 0));

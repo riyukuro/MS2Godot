@@ -906,6 +906,23 @@ public class DungeonRoomPanelTests
 
     [Test]
     [GameData]
+    public void TheEffectLimitMessageNamesEachEffectByItsLevelOneName()
+    {
+        // case 17 (uidungeonroomdialog.cpp:2246-2257): "[FUN_141812290(id, 1, "name")] " per limit effect, not the tooltip table (0x4c)
+        var limited = Room(r => r.LimitAdditionalEffects.Count > 0, "limit effects");
+        var e = Make(Any());
+        e.C.ShowEnterLimitMessage(limited.Id, 17);
+        Assert.That(e.NoticeTexts, Has.Count.EqualTo(1));
+        foreach (uint id in limited.LimitAdditionalEffects)
+        {
+            string name = Tables().AdditionalDescription(id, 1, "name");
+            Assert.That(name, Is.Not.Null.And.Not.Empty, "the level 1 name of effect " + id);
+            Assert.That(e.NoticeTexts[0], Does.Contain("[" + name + "] "), "effect " + id);
+        }
+    }
+
+    [Test]
+    [GameData]
     public void ARoomPacket53RefreshesOnlyForItsCommands()
     {
         var room = Room(r => r.GroupType > 0 && r.IsUseRandomMatch && Ms2.Quest.QuestCommon.ClubBuffTypeOf(r.GroupType) > 0, "a random match room of a searchable group");

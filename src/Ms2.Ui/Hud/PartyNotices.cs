@@ -155,16 +155,16 @@ public sealed class PartyNotices
 
     /// <summary>
     /// DungeonRecordManagerCli::OnError (@0x140b21310, dungeonrecordcli.cpp:323) codes 1-0x1E: the plain boxes by key, the formatted
-    /// boxes of 0x11/0x12 and 4, and the notice of 0x13. 6 (the purchase prompt) is not applied.
+    /// boxes of 0x11/0x12 and 4, and the notice of 0x13 (FUN_1412752d0(key, 1), shown as the system notice line). 6 (the purchase prompt) is not applied.
     /// </summary>
     public void OnRoomDungeonError(int code, int arg)
     {
         var n = DungeonRoomErrorNotice.Of(code, arg, k => Tables?.Common(k) ?? "", RoomExpire);
         switch (n.Kind)
         {
-            case RoomErrorKind.Box: ShowBox(MessageBoxQueue.Create(0, n.Text, null, "")); break;
-            case RoomErrorKind.CallbackBox:
-            case RoomErrorKind.DateBox: ShowBox(MessageBoxQueue.CreateWithCallback(n.Text, 0, null)); break;
+            case RoomErrorKind.Box:
+            case RoomErrorKind.DateBox: ShowBox(MessageBoxQueue.Create(0, n.Text, null, "")); break;   // FUN_140d73ff0(key); ShowMessageBox(text, 0, 0, L"") (:346)
+            case RoomErrorKind.CallbackBox: ShowBox(MessageBoxQueue.CreateWithCallback(n.Text, 0, null)); break;
             case RoomErrorKind.Notice:
             case RoomErrorKind.SystemNotice: Notice(n.Text); break;
         }
