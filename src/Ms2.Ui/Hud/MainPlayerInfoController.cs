@@ -553,7 +553,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     /// (:640): SkillSlotBag::RefreshAllSlots (skillslot.cpp:1590) gives each slot SkillSlot::FUN_14175f280 (:912) with the queued
     /// flags, and a slot whose gray state, item count or recharge count changed is updated. The client passes only the
     /// changed members to the slot's updateData; here the slot's whole vfunc_8 object is pushed again (its other members
-    /// read the same state).
+    /// read the same state), and as vfunc_8 ends with FUN_14175f510 (:869) the push stands for flag 8's call too.
     /// </summary>
     public void FlushSlotRefresh()
     {
@@ -570,7 +570,8 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
                 || ((flags & RefreshItemCount) != 0 && s.ItemCount(false) != was.ItemCount)
                 || ((flags & RefreshRecharge) != 0 && s.RechargeRemaining != was.Recharge);
             if (changed) Host.Push(SlotBag + "." + i);
-            if ((flags & RefreshElement) != 0 && slotObjects[i] is { } o) ElementRefresh(i, o, s);
+            // flag 8 runs FUN_14175f510 once (:959); a pushed slot already ran it in its vfunc_8 build (GetBinding, :869)
+            else if ((flags & RefreshElement) != 0 && slotObjects[i] is { } o) ElementRefresh(i, o, s);
         }
     }
 
