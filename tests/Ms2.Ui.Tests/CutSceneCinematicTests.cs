@@ -74,7 +74,9 @@ public class CutSceneCinematicTests
     }
 
     /// <summary>The job intro's last state turns the key group on and starts cinematic 3, then moves the player to another field
-    /// with no key mode off: the field's unload leaves the cinematic sub scene, so the key group (and the pane with it) goes off.</summary>
+    /// with no key mode off: the field's unload leaves the cinematic sub scene, so the key group (and the pane with it) goes off. The
+    /// pane's vfunc_3 (@0x141907630) empties the id and the text on the way out and its movie's unload sets the mode 0 (vfunc_26
+    /// @0x141907b20), so the next sub scene replays nothing.</summary>
     [Test]
     public void TheFieldsUnloadTurnsTheKeyGroupOff()
     {
@@ -86,7 +88,7 @@ public class CutSceneCinematicTests
         c.FieldUnloaded();
         Assert.That(c.KeyMode, Is.False);
         Assert.That(changes, Is.EqualTo(new[] { true, false }));
-        Assert.That((c.Mode, c.Id, c.IsShowing), Is.EqualTo((1, 3, true)), "the client keeps the mode, id and text");
+        Assert.That((c.Mode, c.Id, c.Text, c.IsShowing), Is.EqualTo((0, 0, "", false)), "the pane's leave empties the mode, id and text");
         c.FieldUnloaded();
         Assert.That(changes, Has.Count.EqualTo(2), "out of the sub scene already: no change");
     }
@@ -102,8 +104,7 @@ public class CutSceneCinematicTests
         c.Apply(CinematicPacket.Read(R(w => { w.WriteByte(3); w.WriteInt(3); w.WriteUnicodeString(""); w.WriteUnicodeString(""); })));
         Assert.That(c.KeyEscape(false, false), Is.True, "the pane is shown: it takes Esc");
         c.FieldUnloaded();
-        Assert.That(c.Mode, Is.EqualTo(1));
-        Assert.That((c.KeyEscape(false, false), c.KeyEscape(true, true)), Is.EqualTo((false, false)), "the pane hidden with the key group: Esc goes on");
-        Assert.That((sent, c.IsShowing), Is.EqualTo((0, true)), "nothing sent, nothing closed");
+        Assert.That((c.KeyEscape(false, false), c.KeyEscape(true, true)), Is.EqualTo((false, false)), "the pane gone with the key group: Esc goes on");
+        Assert.That(sent, Is.EqualTo(0), "nothing sent");
     }
 }

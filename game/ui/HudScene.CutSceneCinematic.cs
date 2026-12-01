@@ -28,7 +28,7 @@ public partial class HudScene
         }
         var cine = cinematicLive?.Cinematic;
         if (cine == null) return;
-        // the first packet, or the cinematic sub scene entered without one (the telescope): CUIService FUN_141add040(0x4e52)
+        // the cinematic sub scene, by a packet or without one (the telescope): CUIService FUN_141add040(0x4e52), the pane's LoadSwf
         if (cinematicPane == null && cine.Wanted && uiRoot != null) OpenCinematicPane(cine);
         if (cine.Packets > 0) cine.Update();
     }
@@ -49,12 +49,22 @@ public partial class HudScene
         uiRoot.AddChild(cinematicMovie);
     }
 
-    /// <summary>The pane is a dialog of the cinematic sub scene 0x6200041: entering it shows the dialog (UISceneGameCinematicCutScene
-    /// vfunc_48 -> CUIService::FUN_141ada6f0, uiservice.cpp:846), leaving it hides it (vfunc_49 -> FUN_141adad20, :904). The key
-    /// group's change (SetCinematicKeyMode, the KeyMode packet, an opening or intro, a field's unload) is that sub scene change.</summary>
+    /// <summary>The pane is a dialog of the cinematic sub scene 0x6200041: entering it loads the movie (UISceneGameCinematicCutScene
+    /// vfunc_48 -> CUIService::FUN_141ada6f0, uiservice.cpp:846, the pane's vfunc_2 LoadSwf), leaving it unloads it (vfunc_49 ->
+    /// FUN_141adad20, :904, the pane's vfunc_3 -> FUN_1422dc080). The key group's change (SetCinematicKeyMode, the KeyMode packet,
+    /// an opening or intro, a field's unload) is that sub scene change. The next entry makes a new pane (<see cref="CinematicTick"/>),
+    /// so nothing the movie drew (a fade background held at its last frame) is left over it.</summary>
     void CinematicSubScene(bool on)
     {
         if (cinematicMovie != null) cinematicMovie.Visible = on;
+        if (!on) UnloadCinematicPane();
+    }
+
+    void UnloadCinematicPane()
+    {
+        if (cinematicMovie != null) { cinematicMovie.Host.Unload(); cinematicMovie.QueueFree(); cinematicMovie = null; }
+        if (cinematicLive?.Cinematic is { } cine && ReferenceEquals(cine.Pane, cinematicPane)) cine.Pane = null;
+        cinematicPane = null;
     }
 
     void CinematicWire(Ms2Godot.Net.LiveSession live, CutSceneCinematic cine)

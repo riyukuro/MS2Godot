@@ -219,8 +219,9 @@ public sealed class CutSceneCinematic
     /// <summary>The cinematic sub scene (UISceneGameCinematicCutScene).</summary>
     public const int CinematicSubScene = 0x6200041;
 
-    /// <summary>The pane is wanted: a Cinematic packet came, or the cinematic sub scene was entered without one.</summary>
-    public bool Wanted => Packets > 0 || KeyMode;
+    /// <summary>The pane's movie is wanted: it is loaded only in the cinematic sub scene (vfunc_2 @0x1419075c0 loads it as the
+    /// sub scene is entered, uiservice.cpp:846; vfunc_3 unloads it as it is left, :904). Out of it the packets keep the state only.</summary>
+    public bool Wanted => KeyMode;
 
     /// <summary>The key layer of the cinematic sub scene (UISceneGameCinematicCutScene::vfunc_65, 0x4e58): its vfunc_48
     /// (@0x141ac9520, uiscenegame.cpp:774-786) takes the move channel for it, FUN_141901390(0, 0x4e58), and its vfunc_49
@@ -249,15 +250,31 @@ public sealed class CutSceneCinematic
     void ChangeSubScene(bool on)
     {
         KeyMode = on;
-        if (!on) BoxOverCutScene(false);      // the skip box is no longer drawn over the sub scene's hidden layers
+        if (!on) { BoxOverCutScene(false); LeaveSubScene(); }      // the skip box is no longer drawn over the sub scene's hidden layers
         KeyInput.Move(!on, KeyLayer);
         if (on) Layers?.EnterCutScene(); else Layers?.LeaveCutScene();   // GitHub issue #61: the HUD hides in the sub scene
         KeyModeChanged?.Invoke(on);
     }
 
+    /// <summary>
+    /// The pane leaves with the sub scene: CUIService::FUN_141adad20(0x6200041) (uiservice.cpp:902-904) calls FUN_141add0b0(0x4e52),
+    /// the pane's vfunc_3 (@0x141907630, uicutscenecinematic.cpp:152-167): the skip state, key, label and message are emptied
+    /// unless the state is 1 (a scene skip stays for the next load's replay), the cinematic id, the opening flag and the text are
+    /// emptied, not skipped, and the movie unloads (FUN_1422dc080 -> UISwfEntity::Unload -> vfunc_26 @0x141907b20, :204-205: the
+    /// mode 0). The next sub scene loads the movie anew (vfunc_2 @0x1419075c0, LoadSwf), whose OnLoadComplete then replays no
+    /// mode: a fade, cut or opening background of this one does not come back over the next one.
+    /// </summary>
+    void LeaveSubScene()
+    {
+        if (SkipState != 1) { SkipState = 0; skipKey = ""; skipLabel = ""; SkipMessage = ""; }
+        Id = 0; IsOpening = false; Text = ""; skipped = false;
+        Mode = 0;
+        IsShowing = false;
+    }
+
     /// <summary>The field's unload in the cinematic sub scene: WorldService::FUN_141bbc580 calls the scene's vfunc_54
     /// (worldservice_1.cpp:10119), which UISceneGameCinematicCutScene answers with SetSubScene(0x620001d) (uiscenegame.cpp:804):
-    /// the key group goes off, and the pane with it. The mode, id and text stay, as the client keeps them.</summary>
+    /// the key group goes off, and the pane with it (<see cref="LeaveSubScene"/>).</summary>
     public void FieldUnloaded()
     {
         if (KeyMode) ChangeSubScene(false);

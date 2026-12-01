@@ -69,6 +69,64 @@ public class CutSceneCinematicMovieTests
         Assert.That(rt.Errors, Is.Empty, "the movie took the calls");
     }
 
+    /// <summary>
+    /// The tutorial field's opening (cinematic UI 1 then 4: the key group on and the fade background, cinematic 4) ends with the key
+    /// group off and a close; the job field's next cut scene turns the key group on again with no background of its own (cinematic
+    /// UI 1 only). The client unloads the pane's movie as the sub scene is left (vfunc_3 @0x141907630 -> FUN_1422dc080, the mode 0
+    /// by vfunc_26) and loads it anew as the next one is entered (vfunc_2 @0x1419075c0), so that cut scene draws the field, not the
+    /// fade held at its last frame. Here the pane is made the way the HUD makes it: only while <see cref="CutSceneCinematic.Wanted"/>.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void NextCutSceneDrawsNoFadeOfTheLastOne()
+    {
+        if (packs == null)
+        {
+            var d = DataSets.Dir();
+            packs = TestData.Packs(d);
+            src = TestData.Movies(packs);
+        }
+        long now = 1000;
+        var state = new CutSceneCinematic { Clock = () => now, PlayerName = () => "me", NpcName = id => "npc" + id };
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        (UiHost Host, Player Player)? pane = null;
+        int Backgrounds(UiHost h) => System.Convert.ToInt32(h.Get(h.Child("m_bgLayer"), "numChildren"));
+        void Frame()
+        {
+            // the HUD's pane: made while the sub scene is current, gone when it is left
+            if (state.Wanted && pane == null)
+            {
+                var c = new CutSceneCinematicController(state);
+                var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
+                p.StageW = 1280; p.StageH = 720;
+                var host = new UiHost(p, c, model);
+                Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+                pane = (host, p);
+            }
+            else if (!state.Wanted && pane is { } gone) { gone.Host.Unload(); state.Pane = null; pane = null; }
+            pane?.Player.Tick();
+        }
+        void Frames(int n) { for (int i = 0; i < n; i++) Frame(); }
+
+        Send(state, w => { w.WriteByte(1); w.WriteBool(true); });
+        Frames(10);
+        int bare = Backgrounds(pane!.Value.Host);
+        Send(state, w => { w.WriteByte(3); w.WriteInt(4); w.WriteUnicodeString(""); w.WriteUnicodeString(""); });
+        Frames(30);
+        Assert.That(Backgrounds(pane!.Value.Host), Is.EqualTo(bare + 1), "cinematic 4 puts the fade background up");
+        Send(state, w => { w.WriteByte(1); w.WriteBool(false); });
+        Send(state, w => { w.WriteByte(2); });
+        Frames(10);
+        Assert.That(state.Wanted, Is.False, "the pane's movie goes with the sub scene");
+        state.FieldUnloaded();
+        Frames(10);
+
+        Send(state, w => { w.WriteByte(1); w.WriteBool(true); });
+        Frames(30);
+        Assert.That(state.Mode, Is.EqualTo(0), "the next sub scene's pane replays no mode");
+        Assert.That(Backgrounds(pane!.Value.Host), Is.EqualTo(bare), "the next cut scene draws no fade of the last one");
+    }
+
     /// <summary>Layout hands the movie the client size and the viewport factor (setStageSize), and the movie fills the stage with it:
     /// the pane must be given the factor (a 1280 window has a 1835 wide stage), else the movie lays out in a stage one factor too small.</summary>
     [Test]
