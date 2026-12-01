@@ -160,6 +160,75 @@ public class ObjectWeaponItemTests
         Assert.That(t.GetSkillData(99900901).ReleaseObjectWeapon, Is.False);
     }
 
+    /// <summary>The raid's crystal throw (map 02020098_bf, Interaction_fragment_A02_ cubes, item 18100077, skill 99901033): the
+    /// throw's skill state lets the crystal go on enter (StateSkill vfunc_4, stateskill.cpp:481-483) with no send, so the pull key
+    /// picks the next crystal right after the throw (PullObjectWeaponAction refuses only while an item is held).</summary>
+    [Test]
+    [GameData]
+    public void TheRaidCrystalThrowLetsTheCrystalGoAndTheNextIsPickedRightAway()
+    {
+        const int crystal = 18100077, throwSkill = 99901033;
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = new GameTables(packs, "en");
+        var items = tables.Items;
+        Assert.That(items.Get(crystal)?.ObjectWeaponSkillId, Is.EqualTo(throwSkill), "the crystal's skill");
+        var skill = tables.Skills.GetSkillData((uint)throwSkill);
+        Assert.That(skill, Is.Not.Null, "the throw's skill row");
+        Assert.That(skill.ReleaseObjectWeapon, Is.True, "the throw lets the crystal go");
+
+        var map = FieldMap.Load(packs, new FlatLibrary(packs), "02020098_bf");
+        var cells = new CubeCellMap();
+        var crystals = new List<(int Key, System.Numerics.Vector3 Corner)>();
+        foreach (var e in map.Entities)
+        {
+            if (!e.HasMixin("MS2CubeProp")) continue;
+            var at = new System.Numerics.Vector3((float)e.Position.X, (float)e.Position.Y, (float)e.Position.Z);
+            var t = CubeCellMap.MapTraits(e.Get);
+            var cell = CubeCell.Of(at);
+            if (cells.AddMapCube(cell, at, t) && t.Weapon && e.Get("ObjectWeaponItemCode") == crystal.ToString())
+                crystals.Add((CubeCell.Key(cell.X, cell.Y, cell.Z), CubeCell.Position(at)));
+        }
+        TestContext.Progress.WriteLine($"{DataSets.Name}: 02020098_bf has {crystals.Count} crystal cubes");
+        Assert.That(crystals, Has.Count.EqualTo(20), "the map's crystals");
+
+        var (first, second) = (crystals[0], crystals[1]);
+        var atFirst = StandAt(cells, first.Key, first.Corner);
+        var atSecond = StandAt(cells, second.Key, second.Corner);
+        var sent = new List<IOutPacket>();
+        var h = new HeldItem();
+        Assert.That(PullObjectWeapon.Find(h.Held, 1, atFirst, 0f, cells), Is.EqualTo(first.Key), "the first crystal is picked");
+        var hold = new ResponseCubeHeldItem(ResponseCubeHeldItem.ModeHold, 0, 1, first.Key, crystal, 61000);
+        Assert.That(h.ResponseCube(hold, 1, cells.IsWeaponCube, items.Get(crystal) != null), Is.True, "the hold answer");
+        cells.AwayOnHold(hold, 0);
+        Assert.That(h.Held, Is.True);
+        Assert.That(PullObjectWeapon.Find(h.Held, 1, atSecond, 0f, cells), Is.EqualTo(-1), "no second crystal while one is held");
+
+        // the throw: the item's skill on the key, sent (m_n1050 cleared), its skill state entered
+        int held = h.Skill(items.Get);
+        Assert.That(h.CastSkill(items.Get), Is.EqualTo(throwSkill), "the key casts the throw");
+        h.CastSent(skill.MainType, throwSkill, held);
+        Assert.That(h.EnterSkill(skill.ReleaseObjectWeapon), Is.True, "entering the throw lets the crystal go");
+        Assert.That(h.Held, Is.False);
+        Assert.That(PullObjectWeapon.Find(h.Held, 1, atSecond, 0f, cells), Is.EqualTo(second.Key), "the next crystal right after the throw");
+        Assert.That(h.LeaveSkill(throwSkill, held, sent.Add), Is.False, "leaving the throw has nothing to let go");
+        Assert.That(sent, Is.Empty, "no RequestCube 0x12: the server lets go on the cast");
+    }
+
+    /// <summary>A point near <paramref name="corner"/> from which the pull key picks <paramref name="key"/> (nothing held).</summary>
+    static System.Numerics.Vector3 StandAt(CubeCellMap cells, int key, System.Numerics.Vector3 corner)
+    {
+        float[] d = { 0f, 1f, -1f, 74f, -74f };
+        foreach (var dz in new[] { 0f, 1f, 149f, -1f })
+            foreach (var dx in d)
+                foreach (var dy in d)
+                {
+                    var p = corner + new System.Numerics.Vector3(dx, dy, dz);
+                    if (PullObjectWeapon.Find(false, 1, p, 0f, cells) == key) return p;
+                }
+        Assert.Fail($"no point picks cube {key:x}");
+        return corner;
+    }
+
     /// <summary>Every object weapon item id of the data: the KMS itemdata/180..183.xml rows, the GMS2 item/1/8x/ files.</summary>
     static List<int> ObjectWeaponIds(PackSet packs)
     {
