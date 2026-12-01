@@ -85,7 +85,7 @@ public sealed class RevivalEnvironment
     /// <summary>CUIService FUN_141add1f0 (uirevivaldialog.cpp:455): the merat is short, the platform opens its payment.</summary>
     public Action PaymentShort = () => { };
     /// <summary>FUN_14151f200: show the next queued message box.</summary>
-    public Action NextBox = () => { };
+    public Action NextBox = MessageBoxQueue.Next;
     /// <summary>FUN_140d73c60(box).</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
     /// <summary>A box's tag change on the shown box (ShowOrReplaceByTag).</summary>

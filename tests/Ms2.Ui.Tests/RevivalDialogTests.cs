@@ -9,6 +9,17 @@ namespace Ms2.Ui.Tests;
 /// <summary>UIRevivalDialog: the buttons' sends (SendOp Revival 0x1F), the paid mode and the costs.</summary>
 public class RevivalDialogTests
 {
+    /// <summary>FUN_14151f200 (the "leaveInField" answer 0 and SendRevivalMode0, uirevivaldialog.cpp): the environment's default
+    /// shows the next queued box, as every other dialog's; the game wiring sets no other.</summary>
+    [Test]
+    public void TheNextBoxDefaultIsTheQueuesNext()
+    {
+        Assert.That(new RevivalEnvironment().NextBox, Is.EqualTo((Action)MessageBoxQueue.Next));
+        var r = new Rig();
+        r.C.OnMessageBox(null, 0, "leaveInField");
+        Assert.That(r.Nexts, Is.EqualTo(1));
+    }
+
     internal static byte[] Bytes(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
 
     sealed class Rig
@@ -16,6 +27,7 @@ public class RevivalDialogTests
         public readonly List<string> Sent = new();
         public readonly List<string> Notices = new();
         public readonly List<MessageBoxData> Boxes = new();
+        public int Nexts;
         public readonly RevivalDialogController C = new();
         public Rig(RevivalField field = null)
         {
@@ -28,6 +40,7 @@ public class RevivalDialogTests
             e.NoticeById = id => Notices.Add($"id {id:x}");
             e.Notice = t => Notices.Add(t);
             e.ShowBox = Boxes.Add;
+            e.NextBox = () => Nexts++;
             e.ReplaceBox = _ => { };
             e.Level = () => 30;
             e.MeratAbilityRate = () => 0f;
