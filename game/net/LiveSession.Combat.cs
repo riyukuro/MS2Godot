@@ -1619,13 +1619,14 @@ public partial class LiveSession
                             GD.Print($"live: combat {step}: mob-attack {staySkill} {(hud.SubmitChatLine($"/mob-attack {staySkill} -o {hn.ObjectId}") ? "sent" : "no chat window")}");
                         }
                         var me = live.player;
+                        if (me == null || !GodotObject.IsInstanceValid(me) || !GodotObject.IsInstanceValid(hn.Root)) { left ??= $"{half * 0.5:0.0}s (the pc or the npc is gone)"; break; }
                         GD.Print($"live: combat {step}: {half * 0.5:0.0}s: state {me.State} target {me.HoldTargetId} at {FieldPortals.ToMs2(me.GlobalPosition)}, " +
                                  $"npc at {FieldPortals.ToMs2(hn.Position)} hp {live.NpcHp(hn.ObjectId)?.Hp}, {me.GlobalPosition.DistanceTo(hn.Position):0} from it");
                         if (left == null && me.State != Player.MoveState.Hold) { left = $"{half * 0.5:0.0}s ({me.State})"; Shot($"hold_{nid}_left.png"); }
                         if (half % 4 == 0) Shot($"hold_{nid}_{half / 2:000}s.png");
                     }
                     GD.Print($"live: combat {step}: after {staySecs} s held: {(left == null ? "still in the hold" : "left the hold at " + left)}");
-                    if (live.player.State != Player.MoveState.Hold) continue;
+                    if (live.player == null || !GodotObject.IsInstanceValid(live.player) || live.player.State != Player.MoveState.Hold) continue;
                 }
                 await frames(10);
                 string capEnd = live.HoldCaption(ht);
@@ -2258,21 +2259,22 @@ public partial class LiveSession
                 Shot($"rideitem_{itemId}_off.png");
                 continue;
             }
-            if (step.StartsWith("npcnotice:"))      // npcnotice:<announce|popup>[:<key>:<ms>]: a raw NpcNotice the server's debug packet command sends (no AI of the server's data sends one); what the HUD showed, with a shot
+            if (step.StartsWith("npcnotice:"))      // npcnotice:<announce|popup>[:<key>[:<ms>]]: a raw NpcNotice the server's debug packet command sends (no AI of the server's data sends one); what the HUD showed, with a shot
             {
                 var c = step[10..].Split(':');
                 bool popup = c[0] == "popup";
                 string before = hud.LastNpcNoticeShown;
                 // the texts and illustration of npc AI nodes in the server data (AI_BullArmorRed's announce, AI_Conder_FR_Lv1's sidePopup),
-                // or the given AI string key and duration (a boss's own announce)
-                bool sent = hud.SubmitChatLine("/debug packet " + (c.Length > 2
-                    ? live.NpcNoticeBytes((byte)(popup ? 3 : 0), c[1], int.Parse(c[2]), popup ? "Conder_smile" : "")
+                // or the given AI string key (with or without its $ marks) and duration, 6 s when none is given (a boss's own announce)
+                string key = c.Length > 1 ? (c[1].StartsWith('$') ? c[1] : $"${c[1]}$") : null;
+                bool sent = hud.SubmitChatLine("/debug packet " + (key != null
+                    ? live.NpcNoticeBytes((byte)(popup ? 3 : 0), key, c.Length > 2 ? int.Parse(c[2]) : 6000, popup ? "Conder_smile" : "")
                     : popup ? live.NpcNoticeBytes(3, "$AI__AI_CONDER_FR_LV1__0$", 4000, "Conder_smile")
                             : live.NpcNoticeBytes(0, "$BullArmorRed_DashAttack$", 10000)));
                 await until(() => hud.LastNpcNoticeShown != before, 60 * 5);
                 await frames(30);
                 Check($"npcnotice {step[10..]}: {hud.LastNpcNoticeShown} (sent {sent})", hud.LastNpcNoticeShown != before);
-                Shot($"npcnotice_{c[0]}{(c.Length > 2 ? "_" + c[1].Trim('$') : "")}.png");
+                Shot($"npcnotice_{c[0]}{(key != null ? "_" + key.Trim('$') : "")}.png");
                 continue;
             }
             if (step.StartsWith("npcride:"))      // npcride:<owner npc>:<rider npc>: two spawned npcs and raw NpcRide packets (debug packet command; neither server sends one): the rider bound to the owner's Ride_A node, mode 0's damage, mode 2's end, then the own pc as the owner (no Ride_A: the rider is not moved)
