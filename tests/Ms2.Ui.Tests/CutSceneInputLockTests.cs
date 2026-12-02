@@ -12,8 +12,13 @@ public class CutSceneInputLockTests
 {
     uint flags;
 
+    // One fixture instance serves every test of the class, so the own pc's state flags start from zero in each test.
     [SetUp]
-    public void Hook() => KeyInput.Shared.LocalPcFlag = block => { if (block) flags |= KeyInputLayers.MoveStateFlag; else flags &= ~KeyInputLayers.MoveStateFlag; };
+    public void Hook()
+    {
+        flags = 0;
+        KeyInput.Shared.LocalPcFlag = block => { if (block) flags |= KeyInputLayers.MoveStateFlag; else flags &= ~KeyInputLayers.MoveStateFlag; };
+    }
 
     static bool Held => KeyInput.Shared.MoveHeld;
 
