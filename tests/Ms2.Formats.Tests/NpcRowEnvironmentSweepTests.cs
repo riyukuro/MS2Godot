@@ -18,7 +18,7 @@ namespace Ms2.Formats.Tests;
 public class NpcRowEnvironmentSweepTests
 {
     /// <summary>The npc elements of the data in table order (id, the element holding the environments).</summary>
-    static IEnumerable<(int Id, XElement Npc)> Npcs(PackSet packs)
+    internal static IEnumerable<(int Id, XElement Npc)> Npcs(PackSet packs)
     {
         foreach (var entry in packs.List("Xml").Where(e => (e.StartsWith("npcdata/", StringComparison.OrdinalIgnoreCase) || e.StartsWith("npc/", StringComparison.OrdinalIgnoreCase))
                      && e.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))

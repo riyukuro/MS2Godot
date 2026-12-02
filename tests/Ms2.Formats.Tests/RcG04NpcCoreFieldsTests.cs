@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using NUnit.Framework;
@@ -41,19 +42,48 @@ public class RcG04NpcCoreFieldsTests
     }
 
     // the talk look: GMS2's <lookattarget> and the KMS row's environment attributes give the same values
+    // The two flags are the picked environment's (CNpcData::Load, npcdata.cpp:776, FUN_14028f8d0; CNpcData::LoadXml,
+    // npcdata.cpp:1496-1497, XmlGetAttr's bool, true when absent). An npc whose environments are all of another locale or a
+    // disabled feature (the feature="Develop" npcs) has no row at all, so the number of rows with a flag off follows the
+    // pick, not a fixed count. GMS2's files keep the flags on <lookattarget>; the environment's own attribute wins.
     [DataCase("MS2_GMS2_DATA")]
     [DataCase("MS2_DATA")]
+    [DataCase("MS2_KMS2_DEV_DATA")]
     [GameData]
     public void TheNpcReadsItsTalkLook(string data)
     {
-        using var packs = new PackSet(DataSets.Dir());
+        using var packs = new PackSet(DataSets.DirOf(data));
         var t = new NpcTable(packs);
         var r = t.Find(22000052);
         Assert.That(r, Is.Not.Null, "npc 22000052");
         Assert.That((r.LookAtMyPcWhenTalking, r.UseTalkMotion), Is.EqualTo((false, true)), "lookAtMyPCWhenTalking 0, useTalkMotion 1");
-        // KMS2_DEV 7,333 of 10,793 rows turn it off, GMS2 6,922 of 10,193
-        Assert.That(t.Rows.Count(n => !n.LookAtMyPcWhenTalking), Is.GreaterThan(6000));
-        Assert.That(t.Rows.Count(n => !n.UseTalkMotion), Is.GreaterThan(500));
+        // the oracle: the raw npc xmls, the last file holding an available environment wins the id
+        var wanted = new Dictionary<int, (bool Look, bool Motion)>();
+        foreach (var (id, n) in NpcRowEnvironmentSweepTests.Npcs(packs))
+        {
+            if (Ms2.Ui.FeatureElements.SelectEnvironment(packs, n) is not { } env) continue;
+            var look = env.Element("lookattarget");
+            wanted[id] = (Flag(env, look, "lookAtMyPCWhenTalking"), Flag(env, look, "useTalkMotion"));
+        }
+        var failed = new List<string>();
+        foreach (var (id, w) in wanted)
+        {
+            var row = t.Find(id);
+            if (row == null) failed.Add($"{id}: no row");
+            else if ((row.LookAtMyPcWhenTalking, row.UseTalkMotion) != w) failed.Add($"{id}: ({row.LookAtMyPcWhenTalking}, {row.UseTalkMotion}) want {w}");
+        }
+        TestContext.Out.WriteLine($"{data}: {wanted.Count} npcs with an environment, {t.Rows.Count()} rows, {wanted.Count(p => !p.Value.Look)} look off, " +
+            $"{wanted.Count(p => !p.Value.Motion)} talk motion off, {failed.Count} fail");
+        Assert.That(t.Rows.Count(), Is.EqualTo(wanted.Count), "a row for every npc that has an available environment, and no other");
+        Assert.That(failed, Is.Empty, string.Join("\n", failed.Take(20)));
+        Assert.That(wanted.Count(p => !p.Value.Look), Is.GreaterThan(4000), "the data turns the look off for thousands of npcs");
+        Assert.That(wanted.Count(p => !p.Value.Motion), Is.GreaterThan(400));
+    }
+
+    static bool Flag(XElement env, XElement look, string name)
+    {
+        string v = (string)env.Attribute(name) ?? (string)look?.Attribute(name);
+        return v == null || v.ToLowerInvariant() is "true" or "yes" or "1";
     }
 
     // the spawn effect: environment regenEffect, which StateSpawn plays when the spawn state shows the npc (statespawn.cpp:114-127)
