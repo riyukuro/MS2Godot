@@ -18,7 +18,7 @@ namespace Ms2.Ui.Hud;
 /// <remarks>
 /// STILL-OPEN: HasNoHome (mypc.cpp:2075) needs the character's UGC map info (m_sp1618), which the HUD is not fed, so
 /// <see cref="HasNoHome"/> answers as the client without it (no home); the model house dialog 0x4f3f it then opens is
-/// not in the HUD. FUN_140930b70 (QuestCommon) reads DAT_143ab2878/287c, which nothing feeds here (0: allowed). The
+/// not in the HUD. The
 /// status listener's vfunc_12 and which status events reach vfunc_oa0_9 are not traced; the HUD calls
 /// <see cref="MarkDirty"/> on a level change and a quest record change.
 /// </remarks>
@@ -44,10 +44,33 @@ public sealed class LearningQuestController : UiController
     public Func<int> PlayerLevel = () => 0;
     /// <summary>WorldService::GetFieldId.</summary>
     public Func<int> FieldId = () => 0;
-    /// <summary>GFxSceneService::GetSubSceneId is 0x620001d (the field scene).</summary>
+    /// <summary>GFxSceneService::GetSubSceneId is 0x620001d (the field scene): not the talk, a cut scene, the cinematic key mode
+    /// or one of the other sub scenes. The host feeds it (the default is for a test).</summary>
     public Func<bool> InFieldScene = () => true;
-    /// <summary>FUN_140930b70 (QuestCommon.Field930b70): the field lets the guide open.</summary>
-    public Func<bool> FieldAllows = () => true;
+    /// <summary>
+    /// The field entry's two bytes (OnRequestFieldEnter, scenestategame.cpp:2341-2342): the field type (DAT_143ab2878) and the
+    /// instance type (DAT_143ab287c). The statics are 0 before any entry, so the default (an offline client) allows the guide.
+    /// </summary>
+    public Func<(int FieldType, int InstanceType)> FieldEntry = () => (0, 0);
+
+    /// <summary>
+    /// FUN_140930b70 (unit_14092f420_accountsessionstate.cpp:794, @0x140930b70): false for field type 2 and for any instance
+    /// type but 0 (a dungeon, raid, arena or other instance field: 7 and 8 and 0xd and 0xf are among those the client names,
+    /// scenestategame.cpp:2360, skillslot.cpp:3324, itemfunctiondispatch.cpp:1834), true for every other entry.
+    /// </summary>
+    public static bool EntryAllows(int fieldType, int instanceType) => fieldType != 2 && instanceType == 0;
+
+    /// <summary>FUN_140930b70 over the current <see cref="FieldEntry"/>: the field lets the guide open.</summary>
+    public bool FieldAllows()
+    {
+        var (fieldType, instanceType) = FieldEntry();
+        return EntryAllows(fieldType, instanceType);
+    }
+
+    /// <summary>The ctor (@0x140ea0850) clears m_80: the dialog's settings file is neither read nor written (UIDialog's
+    /// vfunc_4 / vfunc_5 return at once, uidialog.cpp:263, :281), so it always opens at the movie's own alignment.</summary>
+    public override void SaveTransform() { }
+    public override void LoadTransform() { }
     /// <summary>The GetStatusChar flag (status/displayLearningQuestV2): set, no learning quest opens by itself.</summary>
     public Func<bool> AutoOpenOff = () => false;
     /// <summary>The local player's HasNoHome (see the remarks).</summary>

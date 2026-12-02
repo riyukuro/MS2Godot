@@ -2986,6 +2986,10 @@ public partial class HudScene : Node, IUiStageHost
             HasLocalPlayer = () => true,
             PlayerLevel = () => hudModel.Player.Level,
             FieldId = () => live?.FieldId ?? xblockFieldId,
+            // GetSubSceneId() == 0x620001d, as the EP gauge reads it (PlayerEpGauge.cs)
+            InFieldScene = () => MovieLayerHost.Layers.InFieldSubScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
+            // DAT_143ab2878 / DAT_143ab287c, the last RequestFieldEnter (the quest buttons read them the same way)
+            FieldEntry = () => Ms2Godot.Net.LiveSession.Instance?.CurrentEntry is { } e ? (e.FieldType, e.InstanceType) : (0, 0),
             AutoOpenOff = () => GameOptions.LearningQuest.Value || learningAutoOpenOff,
             CharacterFile = folders == null ? null : System.IO.Path.Combine(folders.Value.Character, "learningQuestCharacter.xml"),
             AccountFile = folders == null ? null : System.IO.Path.Combine(folders.Value.Account, "learningQuestAccount.xml"),
