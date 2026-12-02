@@ -202,14 +202,19 @@ public sealed class EffectTable
     readonly Dictionary<string, List<EffectPart>> cache = new(StringComparer.OrdinalIgnoreCase);
     public EffectTable(PackSet packs) { this.packs = packs; }
 
-    /// <summary>The effect of one xml path. The client trims the path before it opens the file (EffectDataManager::LoadEffectData
+    /// <summary>The characters CString::TrimRight cuts (isspace in the C locale).</summary>
+    static readonly char[] CStringBlanks = { ' ', '\t', '\n', '\v', '\f', '\r' };
+
+    /// <summary>The effect of one xml path. The client trims the file path before it opens the file (EffectDataManager::LoadEffectData
     /// @0x14119fc50, effectservice.cpp:594-629: TrimLeft and TrimRight after GetEffectData @0x14119f870, :556-577, has made it
-    /// lower case with forward slashes), so a path the data writes with a blank at either end names the same file.</summary>
+    /// lower case with forward slashes). It trims the whole path GetXmlPath built ("./Data/Xml/Effect/" + the path,
+    /// unit_14071a5b0_datapathbuilders.cpp:19-24), so only the blanks at the end go: a path the data writes with a trailing
+    /// blank names the same file, one with a leading blank keeps it and opens nothing.</summary>
     public List<EffectPart> Get(string xmlPath)
     {
         if (string.IsNullOrEmpty(xmlPath)) return null;
         if (cache.TryGetValue(xmlPath, out var l)) return l;
-        string entry = "effect/" + xmlPath.Replace('\\', '/').ToLowerInvariant().Trim();
+        string entry = "effect/" + xmlPath.Replace('\\', '/').ToLowerInvariant().TrimEnd(CStringBlanks);
         List<EffectPart> parts = null;
         if (packs.Exists("Xml", entry))
         {
