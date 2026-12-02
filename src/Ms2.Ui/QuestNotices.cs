@@ -11,7 +11,7 @@ namespace Ms2.Ui;
 /// banner, the main player info's message feed, the chat lines and the notices through the members; the logic here
 /// has no scene in it. The quest sounds are <see cref="Hud.QuestSounds"/>'s, not played here.
 /// <list type="bullet">
-/// <item>mode 2 (accept): the accept reward items' toasts (ShowRewards 0); the story quest's chapter book (a prologue quest opens its page first, <see cref="Started"/>); then the redirect notice of an accept that continues at the same npc (<see cref="RedirectsOnAccept"/>, in the talk's sub scene).</item>
+/// <item>mode 2 (accept): the story quest's chapter book (a prologue quest opens its page, <see cref="Started"/>), then the redirect notice of an accept that continues at the same npc (<see cref="RedirectsOnAccept"/>, in the talk's sub scene), then the accept reward items' toasts (ShowRewards 0).</item>
 /// <item>mode 3 (progress): each changed counted condition's line in the message feed.</item>
 /// <item>mode 4 (complete): the story quest's UIMassiveEvent banner of its notify effect, then the chapter book's epilogue page and the redirect notice (<see cref="Rewarded"/>), then the exp, meso and choice item toasts (ShowRewards 1).</item>
 /// <item>mode 6 (give up): nothing is shown (OnQuest :1058).</item>
@@ -68,6 +68,9 @@ public sealed class QuestNotices
     public Func<bool> HasRewardNotify = () => true;
     /// <summary>The local player's level (Unk_QuestRewardCalc::m_level).</summary>
     public Func<int> PlayerLevel = () => 0;
+    /// <summary>CGuildManager::GetNpcLevel(6) (Unk_QuestRewardCalc::m_guildNpcLevel, questmasktable.cpp:847): the guild quest
+    /// reward factor's npc level, 0 without a guild.</summary>
+    public Func<int> GuildNpcLevel = () => 0;
     /// <summary>The local player's job group (PC::GetJobGroupId).</summary>
     public Func<int> JobGroup = () => 0;
     /// <summary>FUN_140748050's item test: the item has data and its limit recommends the job group.</summary>
@@ -192,7 +195,7 @@ public sealed class QuestNotices
         if (HasRewardNotify())
         {
             bool useBonus = d.Level >= SaIgnoreLevel();
-            var ctx = new QuestRewards.Context(PlayerLevel(), 0);
+            var ctx = new QuestRewards.Context(PlayerLevel(), GuildNpcLevel());
             long exp = reward != 0 ? table.Rewards.Exp(d, ctx) : 0;
             if (exp != 0)
             {
@@ -294,7 +297,8 @@ public sealed class QuestNotices
     /// <summary>
     /// The quest's Complete: CStoryQuest::Complete (@0x14180f2c0): the banner of the quest's notify effect with s_quest_complete_ui_effect and the
     /// chapter's name, for 3000 ms and without a sound, when the quest has an effect (the reward sound is
-    /// <see cref="Hud.QuestSounds"/>'s); CDailyMission::Complete's mission point line.
+    /// <see cref="Hud.QuestSounds"/>'s), the chapter book's epilogue and the redirect notice; then CQuest::Complete's
+    /// <see cref="ShowRewards"/>(1); then CDailyMission::Complete's mission point line.
     /// </summary>
     public void Rewarded(int id)
     {
@@ -306,6 +310,9 @@ public sealed class QuestNotices
         // stringtable.cpp:233-240: then the redirect notice of a complete that leads on to the quest at the same npc
         if (IsStoryQuest(d.Type) && RedirectsOnComplete(id) && SubScene() == SubSceneId.Talk)
             Notice(ClientFormat.Format(Common("s_quest_redirect_complete"), table.QuestName(id)), RedirectNoticeKind);
+        // CQuest::Complete (@0x1416c7bd0, questmanager_1.cpp:420-426), which every kind's Complete calls first (CDailyMission's
+        // line below comes after it): ShowRewards(1)
+        ShowRewards(id, 1);
         // CDailyMission::Complete (@0x140d72c70, unit_140d72a60_questmissionclasses.cpp:130-135): a daily pick mission (guide
         // type 3 or 4) adds the chat line s_daily_mission_reward_mission_point with its complete reward's missionPoint, kind 7
         if (d.Type == 3 && d.GuideType is 3 or 4)

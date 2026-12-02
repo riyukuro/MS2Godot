@@ -39,16 +39,15 @@ public partial class HudScene
         live.Quests.ExplorationRewarded += exploration;
         // the quest object's own texts (CQuest::DecodeProgress / Complete / ShowExpired, ShowQuestErrorMessage)
         var notices = questNotices = QuestNoticesFor(live);
-        Action<int> noticeRewarded = null, noticeExpired = null, noticeStarted = null, noticeRewards = null;
+        Action<int> noticeRewarded = null, noticeExpired = null, noticeStarted = null;
         Action<int, long[]> noticeProgress = null;
         Action<int> noticeError = null;
         if (notices != null)
         {
             noticeRewarded = notices.Rewarded; noticeExpired = notices.Expired;
-            noticeStarted = notices.Started; noticeRewards = id => notices.ShowRewards(id, 1);
-            // ShowRewards runs inside DecodeStart / Complete, before the quest sound
-            // CStoryQuest::Complete: the banner and the chapter book's epilogue (which blocks the toasts) come before ShowRewards(1)
-            live.Quests.Started += noticeStarted; live.Quests.Rewarded += noticeRewarded; live.Quests.Rewarded += noticeRewards;
+            noticeStarted = notices.Started;
+            // ShowRewards runs inside DecodeStart / Complete (Started / Rewarded call it in the client's place), before the quest sound
+            live.Quests.Started += noticeStarted; live.Quests.Rewarded += noticeRewarded;
             noticeProgress = notices.ProgressDecoded; noticeError = code => notices.Error(code);
             live.Quests.Expired += noticeExpired;
             live.Quests.ProgressDecoded += noticeProgress; live.Quests.ErrorReceived += noticeError;
@@ -78,7 +77,7 @@ public partial class HudScene
             if (notices != null)
             {
                 live.Quests.Rewarded -= noticeRewarded; live.Quests.Expired -= noticeExpired;
-                live.Quests.Started -= noticeStarted; live.Quests.Rewarded -= noticeRewards;
+                live.Quests.Started -= noticeStarted;
                 live.Quests.ProgressDecoded -= noticeProgress; live.Quests.ErrorReceived -= noticeError;
             }
             questNotices = null;

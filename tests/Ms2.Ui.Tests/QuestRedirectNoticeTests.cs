@@ -46,7 +46,6 @@ public class QuestRedirectNoticeTests
             Notices = n;
             Book.Started += n.Started;
             Book.Rewarded += n.Rewarded;
-            Book.Rewarded += id => n.ShowRewards(id, 1);
         }
         public readonly QuestNotices Notices;
         public void Start(int id, int goals) => Book.Apply(new QuestMessage.Start(id, 1, false, new long[goals]));

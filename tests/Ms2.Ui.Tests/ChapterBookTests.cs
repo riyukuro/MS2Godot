@@ -59,10 +59,9 @@ public class ChapterBookTests
                 ShowItemToast = (i, c) => Log.Add("item"),
                 PlayerLevel = () => 50,
             };
-            // the dispatcher's order (HudScene.QuestEvents): the story quest's own texts, then the base class's rewards
+            // as HudScene.QuestEvents: Started and Rewarded run the story quest's texts, then the base class's ShowRewards
             Book.Started += Notices.Started;
             Book.Rewarded += Notices.Rewarded;
-            Book.Rewarded += id => Notices.ShowRewards(id, 1);
         }
         public void Start(int id, int goals = 0) => Book.Apply(new QuestMessage.Start(id, 1, false, new long[goals]));
         public void Complete(int id) => Book.Apply(new QuestMessage.Complete(id, 1, 2));
@@ -227,6 +226,30 @@ public class ChapterBookTests
             if (rt.Errors.Count > 0) bad.Add($"{b.Id}: epilogue errors {string.Join("; ", rt.Errors)}");
         }
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
+    }
+
+    /// <summary>The prologue page closes itself: setPrologue(name, 5000) (uichapterbook.cpp OnLoadComplete) leaves the page up for
+    /// its time, then the movie calls onHide, which hides it and lets the reward notify's toasts through (vfunc_28). Without that
+    /// call the toasts that BlockToasts held back would never show.</summary>
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
+    public void TheProloguePageHidesItselfAfterItsTime(string variable, string region)
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = new GameTables(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var nc = new RewardNotifyController { ItemOf = tables.Items.Get, Block = true };
+        var book = WithQuests(tables.ChapterBooks).First();
+        var (h, c, p, rt) = Open(packs, model, book.Id, 0, () => nc);
+        int hidden = 0;
+        c.Hidden += () => hidden++;
+        double ms = 10 * 1000.0 / p.FrameRate;                  // the ticks Open ran
+        while (hidden == 0 && ms < 30_000) { p.Tick(); ms += 1000.0 / p.FrameRate; }
+        Assert.That(hidden, Is.EqualTo(1), $"onHide by 30 s; errors: {string.Join("; ", rt.Errors)}");
+        Assert.That(ms, Is.GreaterThanOrEqualTo(ChapterBookController.PrologueMilliseconds), "not before the page's time");
+        Assert.That(nc.Block, Is.False, "the toasts are let through");
+        Assert.That(rt.Errors, Is.Empty);
     }
 
     /// <summary>The movie's onHide: the epilogue's rewards go to the reward notify and the chat (kind 0x14), both ids reset, the

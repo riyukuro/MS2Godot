@@ -56,6 +56,7 @@ public partial class HudScene
             HasLocalPlayer = () => session.Me.User != null,
             HasRewardNotify = () => true,
             PlayerLevel = () => session.Me.User?.Level ?? hudModel.Player.Level,
+            GuildNpcLevel = () => session.Guilds.NpcLevel(6),
             JobGroup = () => session.Me.User?.JobCode ?? 0,
             ItemFitsJob = (itemId, job) => hudModel.Tables.Items.Get(itemId) is { } item && item.IsJobRecommended(job),
             PcBang = () => (session.Me.User?.PcBangGrade ?? 0) > 0,
