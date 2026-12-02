@@ -2,6 +2,7 @@ using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
 using Ms2.Net.Packets;
+using Ms2.Quest;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -180,6 +181,67 @@ public class FameDataTests
         }
         Assert.That(lines, Is.EqualTo(fame.Logs.Count(l => c.Tabs.Contains(l.Alliance))), "every log entry on its alliance's tab");
         Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// Every field quest (type 8) and alliance quest (type 9) of the quest table through OnQuest, with the table's type and alliance as
+    /// the game wires them: an alliance quest's start queues its alliance's opening banner (CAllianceQuest::DecodeStart), the complete
+    /// of a known quest of either type its ending banner (CFieldQuest / CAllianceQuest::Complete), a complete of an unknown one none;
+    /// each banner names an alliance with its name and message. Quests of the other types queue nothing.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void EveryFieldAndAllianceQuestQueuesItsAlliancesBanners()
+    {
+        Model();
+        var quests = QuestTable.Load(packs, new[] { "en" }, Ms2.Ui.LobbyFeatures.LocaleOf(packs), f => Ms2.Ui.LobbyFeatures.IsEnabled(packs, f));
+        var book = new FameBook();
+        var problems = new List<string>();
+        int field = 0, alliance = 0, others = 0;
+        var alliances = new SortedSet<int>();
+        FameContentsNotifyController Controller() => new()
+        {
+            Fame = Texts(book),
+            QuestType = id => quests.Quest((int)id)?.Type,
+            QuestAlliance = id => quests.Quest((int)id)?.Alliance,
+            LoadMovie = () => { },
+        };
+        foreach (var q in quests.Quests.OrderBy(q => q.Id))
+        {
+            var start = new QuestMessage.Start(q.Id, 1, false, Array.Empty<long>());
+            var complete = new QuestMessage.Complete(q.Id, 1, 2);
+            var c = Controller();
+            c.OnQuest(start, false);
+            c.OnQuest(complete, false);
+            var unknown = c.Pending.ToList();
+            c.OnQuest(complete, true);
+            var got = c.Pending.ToList();
+            if (q.Type is not (8 or 9))
+            {
+                others++;
+                if (got.Count != 0) problems.Add($"{q.Id} (type {q.Type}): a banner");
+                continue;
+            }
+            if (q.Type == 8) field++; else alliance++;
+            var want = new List<(int, bool)>();
+            if (q.Type == 9) want.Add((q.Alliance, true));
+            if (!unknown.SequenceEqual(want)) problems.Add($"{q.Id} (type {q.Type}): before the complete {string.Join(",", unknown)}");
+            want.Add((q.Alliance, false));
+            if (!got.SequenceEqual(want)) problems.Add($"{q.Id} (type {q.Type}): {string.Join(",", got)} != {string.Join(",", want)}");
+            if (q.Alliance is < 1 or > 9) { problems.Add($"{q.Id} (type {q.Type}): alliance {q.Alliance}"); continue; }
+            alliances.Add(q.Alliance);
+        }
+        foreach (int a in alliances)
+            foreach (bool opening in new[] { true, false })
+            {
+                var n = Controller().Notice(a, opening);
+                string msg = (string)n["msg"];
+                if (FameTable.AllianceName(a).Length == 0 || msg.Length == 0 || msg.Contains('{'))
+                    problems.Add($"alliance {a} {(opening ? "opening" : "ending")}: {n["alliance"]} \"{msg}\"");
+            }
+        TestContext.Progress.WriteLine($"field quests {field}, alliance quests {alliance}, others {others}, alliances {string.Join(",", alliances)}");
+        Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(20)));
+        Assert.That(field + alliance, Is.GreaterThan(0), "the data has field or alliance quests");
     }
 
     /// <summary>
