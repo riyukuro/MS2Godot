@@ -25,14 +25,17 @@ public class LoadingImageMovieSweepTests
         return null;
     }
 
+    /// <summary>The expectations follow the data read (KMS or GMS2 tables), not the fixture's variable: a GMS2 run points both at GMS2.</summary>
     [Test]
     [GameData]
-    [DataCase("MS2_DATA", 18, "Common/Common_Opening.usm", false)]
-    [DataCase("MS2_GMS2_DATA", 18, "Common/MS2IntroStory.usm", true)]
-    public void EveryFieldEnterMovieResolvesAndDecodes(string variable, int rows, string startMapMovie, bool startMapOnce)
+    public void EveryFieldEnterMovieResolvesAndDecodes()
     {
         var data = DataSets.Dir();
+        string variable = DataSets.Var;
         using var packs = new PackSet(data);
+        bool kms = TablePath.Region(e => packs.Exists("Xml", e)) == "kr";
+        const int rows = 18;
+        var (startMapMovie, startMapOnce) = kms ? ("Common/Common_Opening.usm", false) : ("Common/MS2IntroStory.usm", true);
         var table = new LoadingImageTable(packs, Ms2.Ui.LobbyFeatures.LocaleOf(packs));
         var movies = table.Movies().ToList();
         foreach (var m in movies) TestContext.Out.WriteLine($"{variable}: {m.Map} from {m.Index}: {m.File}{(m.OneTime ? " (once)" : "")}");
