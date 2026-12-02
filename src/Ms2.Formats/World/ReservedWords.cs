@@ -334,9 +334,11 @@ public sealed class ReservedWords
         return title.Length != 0 ? $"{title} {name}" : name;
     }
 
-    /// <summary>CStringTable::FUN_141811980: the string with the numeric id in the named table, empty when missing.</summary>
+    /// <summary>CStringTable::FUN_141811980: the string with the numeric id in the named table, empty when missing. The tables
+    /// several surfaces read (<see cref="GameStrings.SharedNames"/>) are the data set's shared rows.</summary>
     public string Lookup(string table, int id)
     {
+        if (GameStrings.SharedNames.Contains(table)) return text.SharedIds(table).GetValueOrDefault(id, "");
         if (!tables.TryGetValue(table, out var t))
         {
             t = new Dictionary<int, string>();

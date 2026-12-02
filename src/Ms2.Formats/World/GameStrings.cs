@@ -53,6 +53,8 @@ public sealed class GameStrings
     /// </summary>
     public Dictionary<string, string> Table(string name, string valueAttr, string idAttr = "id")
     {
+        var set = sets.GetValue(packs, _ => new SetTables());
+        lock (set) set.Reads[name] = set.Reads.GetValueOrDefault(name) + 1;
         var d = new Dictionary<string, string>(StringComparer.Ordinal);
         bool gated = IsClientTable(name) || string.Equals(name, "stringcommon", StringComparison.OrdinalIgnoreCase);
         bool skipEmpty = IsClientTable(name) && !string.Equals(name, "racename", StringComparison.OrdinalIgnoreCase);
@@ -83,6 +85,86 @@ public sealed class GameStrings
         // a marker no language has a real text for is no text: the id is "" for every surface, never the raw key
         foreach (var id in d.Where(kv => IsUntranslated(kv.Value)).Select(kv => kv.Key).ToList()) d.Remove(id);
         return d;
+    }
+
+    /// <summary>
+    /// The tables more than one surface reads by id: the npc names and titles (string tables 2 and 19: the npc table's row names,
+    /// the name tags, the mouse hover text, the reserved words $npc, $npcName, $npcTitle) and the map names (table 3: the map
+    /// window, the minimap, the lobby's last position, $map, the portal hover text). Each is read once per data set and
+    /// language order and every reader gets the same rows (<see cref="Shared"/>), as the client's one CStringTable holds them.
+    /// </summary>
+    public static readonly IReadOnlySet<string> SharedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "npcname", "npctitle", "mapname" };
+
+    /// <summary>The per data set state: the shared tables (by language order and table) and the count of table reads.</summary>
+    sealed class SetTables
+    {
+        public readonly Dictionary<string, IReadOnlyDictionary<string, string>> Rows = new(StringComparer.Ordinal);
+        public readonly Dictionary<string, IReadOnlyDictionary<int, string>> Ids = new(StringComparer.Ordinal);
+        public readonly Dictionary<string, int> Reads = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, SetTables> sets = new();
+
+    string SharedKey(string name) => string.Join(",", Languages) + "|" + name.ToLowerInvariant();
+
+    /// <summary>
+    /// The table's "name" rows as <see cref="Table"/> reads them, read once per data set and language order and then shared by
+    /// every reader (one of <see cref="SharedNames"/>). Nothing may change the rows.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Shared(string name)
+    {
+        var set = sets.GetValue(packs, _ => new SetTables());
+        string key = SharedKey(name);
+        lock (set)
+        {
+            if (!set.Rows.TryGetValue(key, out var rows)) set.Rows[key] = rows = Table(name, "name");
+            return rows;
+        }
+    }
+
+    /// <summary>
+    /// The shared rows of the table: the ones already shared, else <paramref name="rows"/> (the same table read before, e.g. from
+    /// the per-install cache), which are shared from now on and must not change.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Adopt(string name, Dictionary<string, string> rows)
+    {
+        var set = sets.GetValue(packs, _ => new SetTables());
+        string key = SharedKey(name);
+        lock (set)
+        {
+            if (set.Rows.TryGetValue(key, out var had)) return had;
+            set.Rows[key] = rows;
+            return rows;
+        }
+    }
+
+    /// <summary>
+    /// The shared rows by numeric id (CStringTable::FUN_141811980's key): the ids that parse as an int, the first of two that
+    /// parse to the same number kept, a null text as "". Built once from <see cref="Shared"/>.
+    /// </summary>
+    public IReadOnlyDictionary<int, string> SharedIds(string name)
+    {
+        var set = sets.GetValue(packs, _ => new SetTables());
+        string key = SharedKey(name);
+        lock (set)
+            if (set.Ids.TryGetValue(key, out var had)) return had;
+        var rows = Shared(name);
+        var t = new Dictionary<int, string>(rows.Count);
+        foreach (var (k, v) in rows)
+            if (int.TryParse(k, out int n)) t.TryAdd(n, v ?? "");
+        lock (set)
+        {
+            if (set.Ids.TryGetValue(key, out var had)) return had;
+            set.Ids[key] = t;
+            return t;
+        }
+    }
+
+    /// <summary>How many times the data set's string/&lt;lang&gt;/&lt;name&gt;.xml table was read (<see cref="Table"/> calls).</summary>
+    public static int Reads(PackSet packs, string name)
+    {
+        if (!sets.TryGetValue(packs, out var set)) return 0;
+        lock (set) return set.Reads.GetValueOrDefault(name);
     }
 
     HashSet<string> clientTables;

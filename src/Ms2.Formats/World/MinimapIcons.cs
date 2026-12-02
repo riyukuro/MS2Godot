@@ -21,7 +21,7 @@ public sealed class MinimapIcons
     readonly IReadOnlyDictionary<int, List<int>> fieldNpcs;
     readonly HashSet<int> indoor = new();
     readonly ICollection<int> taxiFields;
-    readonly Dictionary<string, string> mapNames, functionNames;
+    readonly IReadOnlyDictionary<string, string> mapNames, functionNames;
     readonly NpcTable npcs;
 
     /// <summary>GetNpcMovieName: the icon of an npc function kind (UIEmoticon's npc movie names).</summary>
@@ -43,7 +43,7 @@ public sealed class MinimapIcons
         this.npcs = npcs;
         this.fieldNpcs = fieldNpcs;
         this.taxiFields = taxiFields;
-        mapNames = text.Table("mapname", "name");
+        mapNames = text.Shared("mapname");
         functionNames = text.Table("npcfunctionname", "name");
         // CFieldData: <indoor type="1|2"/> makes a field indoor (mask 2 or 4)
         if (FieldData.Exists(packs))
@@ -60,7 +60,7 @@ public sealed class MinimapIcons
 
     public string MapName(int fieldId) => Lookup(mapNames, fieldId);
 
-    static string Lookup(Dictionary<string, string> d, int id) =>
+    static string Lookup(IReadOnlyDictionary<string, string> d, int id) =>
         d.TryGetValue(id.ToString(), out var s) || d.TryGetValue(id.ToString("D8"), out s) ? s : null;
 
     /// <summary>UIMinimapEntity::GetNpcIcon ("empty" when the npc is not on the minimap).</summary>

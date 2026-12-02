@@ -483,8 +483,8 @@ public sealed class NpcTable
     /// </summary>
     void LoadNames(GameStrings strings)
     {
-        var names = strings.Table("npcname", "name");
-        var titles = strings.Table("npctitle", "name");
+        var names = strings.Shared("npcname");
+        var titles = strings.Shared("npctitle");
         foreach (var (id, row) in rows)
         {
             string key = id.ToString(CultureInfo.InvariantCulture);

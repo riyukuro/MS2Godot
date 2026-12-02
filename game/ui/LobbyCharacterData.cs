@@ -17,14 +17,14 @@ public sealed class LobbyCharacterData
     /// </summary>
     public readonly string NoProfile;
 
-    readonly Dictionary<string, string> mapNames, jobNames;
+    readonly IReadOnlyDictionary<string, string> mapNames, jobNames;
     readonly Func<string, string> common;
     readonly Dictionary<int, int> enterReturn = new();
 
     public LobbyCharacterData(PackSet packs, string lang = null)
     {
         var strings = new GameStrings(packs, lang ?? GameOptions.StringLanguage);
-        mapNames = strings.Table("mapname", "name");     // CStringTable 3 (table/string.xml mapName)
+        mapNames = strings.Shared("mapname");            // CStringTable 3 (table/string.xml mapName)
         jobNames = strings.Table("jobname", "name");     // CStringTable 6 (jobName)
         common = strings.Common();
         var res = Xml(packs, "table/commonresource.xml");
@@ -45,7 +45,7 @@ public sealed class LobbyCharacterData
         : null;
 
     /// <summary>CStringTable::FUN_141811980: the text of an id, empty when the table has none (the map table keys are 8 digits).</summary>
-    static string Lookup(Dictionary<string, string> table, int id)
+    static string Lookup(IReadOnlyDictionary<string, string> table, int id)
         => table.TryGetValue(id.ToString("D8", CultureInfo.InvariantCulture), out var s) || table.TryGetValue(id.ToString(CultureInfo.InvariantCulture), out s) ? s ?? "" : "";
 
     /// <summary>

@@ -14,7 +14,7 @@ public sealed class GameTables
 {
     readonly Dictionary<int, long> nextExp = new();
     readonly Dictionary<string, string> jobNames = new();
-    readonly Dictionary<string, string> mapNames = new();
+    readonly IReadOnlyDictionary<string, string> mapNames = new Dictionary<string, string>();
     readonly Dictionary<string, string> mapTileDescs = new(), npcFunctionNames = new(), interactNames = new(), fieldEnterances = new(), raceNames = new();
     readonly Func<string, string> common = _ => null;
     readonly Dictionary<string, string> titleNames = new(), itemNames = new();
@@ -67,7 +67,7 @@ public sealed class GameTables
         equipmentSellRates = r.EquipmentSellRates;
         nextExp = r.NextExp;
         jobNames = r.JobNames;
-        mapNames = r.MapNames;
+        mapNames = s.Adopt("mapname", r.MapNames);   // the data set's one map name table (GameStrings.Shared)
         mapTileDescs = r.MapTileDescs;
         commonResource = r.CommonResource;
         npcFunctionNames = r.NpcFunctionNames;
@@ -249,7 +249,7 @@ public sealed class GameTables
                 if (int.TryParse((string)e.Attribute("level"), out var lv) && long.TryParse((string)e.Attribute("value"), out var v))
                     r.NextExp.TryAdd(lv, v);
         r.JobNames = s.Table("jobname", "name");
-        r.MapNames = s.Table("mapname", "name");
+        r.MapNames = new(s.Shared("mapname"));
         r.MapTileDescs = s.Table("maptiledesc", "name");
         // CommonResource::LoadMembers (commonresource.cpp:91): Table/commonResource.xml, each member <KEY value="..."/>
         if (packs.Exists("Xml", "table/commonresource.xml"))
@@ -1031,12 +1031,14 @@ public sealed class GameTables
     Dictionary<string, string> nametagSymbolTitles;
 
     /// <summary>CStringTable::FUN_141811980(2, id): the npc name (string table 2, npcname.xml), "" when unknown.</summary>
-    public string NpcName(int id) => Lazy(ref npcNames, "npcname", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
+    public string NpcName(int id) => (npcNames ??= SharedOrEmpty("npcname")).TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
     /// <summary>CStringTable::FUN_141811980(0x13, id): the npc title (string table 0x13, npctitle.xml), "" when unknown.</summary>
-    public string NpcTitle(int id) => Lazy(ref npcTitles, "npctitle", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
+    public string NpcTitle(int id) => (npcTitles ??= SharedOrEmpty("npctitle")).TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
     /// <summary>FUN_1401aa6a0 (arcademaindata.cpp:62): "&lt;title&gt; &lt;name&gt;", or the name alone when the npc has no title.</summary>
     public string NpcNameWithTitle(int id) => NpcTitle(id) is { Length: > 0 } t ? t + " " + NpcName(id) : NpcName(id);
-    Dictionary<string, string> npcNames, npcTitles;
+    IReadOnlyDictionary<string, string> npcNames, npcTitles;
+
+    IReadOnlyDictionary<string, string> SharedOrEmpty(string table) => strings?.Shared(table) ?? new Dictionary<string, string>();
     /// <summary>CStringTable::FUN_141811980(0x47, id): the quest dispatch box text (string table 71 QuestDispatchScript,
     /// questdispatchscript.xml), "" when unknown.</summary>
     public string QuestDispatchScript(int id) => Lazy(ref questDispatchScripts, "questdispatchscript", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
