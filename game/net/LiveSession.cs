@@ -1364,6 +1364,9 @@ public partial class LiveSession : Node
     public event Action<int> TalkUiOpen, TalkUiClose;
     public void RaiseTalkUiOpen(int dialogId) => TalkUiOpen?.Invoke(dialogId);
     public void RaiseTalkUiClose(int dialogId) => TalkUiClose?.Invoke(dialogId);
+    Ms2.Ui.Hud.TalkUiGate talkUi;
+    /// <summary>UITalkManager's talk ui checks (uitalkcinematic.cpp:1419-1426): the dialog's can-open test and the shop's close; the HUD fills the state hooks.</summary>
+    public Ms2.Ui.Hud.TalkUiGate TalkUi => talkUi ??= new Ms2.Ui.Hud.TalkUiGate { CloseDialog = RaiseTalkUiClose };
     /// <summary>NpcTalk mode 3 sub 4 (FUN_141b1eb90): open the named dialog with its argument.</summary>
     public event Action<string, string> TalkDialogOpen;
     /// <summary>The object id of the npc the open talk is with (0 when none): the enchant dialog's step reports carry it.</summary>

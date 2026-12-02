@@ -36,12 +36,14 @@ public partial class HudScene
         live.HomeBankOpened += onBank;
         live.StoreDialogOpen = () => StoreOpen;
         live.BlackMarketDialogOpen = () => BlackMarketOpen;
+        BindTalkUiGate(live);
         unbindHomeInfo = () =>
         {
             live.HomeInfoRefreshed -= onRefresh;
             live.HomeBankOpened -= onBank;
             live.StoreDialogOpen = null;
             live.BlackMarketDialogOpen = null;
+            UnbindTalkUiGate(live);
         };
     }
 

@@ -68,6 +68,17 @@ public partial class ShopTalkEndDriver : Node
         return !shop.IsClosed && shop.ShopView != null;
     }
 
+    /// <summary>The shop dialog open with no talk running: a system shop (m_nSortKind above 0; a npc shop closes once the talk is over).</summary>
+    async Task<bool> OpenShopOutsideTalk()
+    {
+        shop.OnShopPacket(ShopPacket.Read(new Maple2.PacketLib.Tools.ByteReader(ShopPacket.WriteInfo(new ShopInfo
+            { NpcId = 11000004, ShopId = 106, ProductCount = 0, TabShopId = 5, ResetEnable = false, HideReset = true, Icon = "" }))));
+        shop.SortKind = 1;
+        typeof(HudScene).GetMethod("OpenLiveShop", Private)!.Invoke(hud, null);
+        await Frames(60);
+        return !shop.IsClosed && shop.ShopView != null;
+    }
+
     async Task Run()
     {
         talk = new NpcTalk(null, new List<FieldNpcs.Placed>(), null, null, session);
@@ -93,6 +104,20 @@ public partial class ShopTalkEndDriver : Node
         talk.LiveTalkingForCheck = null;                // the talk ends away from the dialog (the npc left range): the shop closes by itself
         await Frames(60);
         if (!shop.IsClosed) { Finish(false, "the shop stayed open after the talk ended"); return; }
+
+        // 2b. a talk start closes an open shop dialog first (uitalkcinematic.cpp:1425-1426) and a running talk ends the start before (:1403-1404)
+        var shopNpc = new FieldNpcs.Placed { Row = new NpcRow { Id = 11000004, Kind = 1 }, Root = new Node3D(), ObjectId = 50000170 };
+        talk.LiveTalkingForCheck = null;
+        await ToSignal(GetTree().CreateTimer(3.2), SceneTreeTimer.SignalName.Timeout);     // the earlier talk request's 3 s wait and the talk interval
+        if (!await OpenShopOutsideTalk()) { Finish(false, "the shop did not open without a talk"); return; }
+        talk.LiveTalkingForCheck = npc;
+        if (talk.Start(shopNpc)) { Finish(false, "a talk start was accepted while a talk is running"); return; }
+        if (shop.IsClosed) { Finish(false, "a refused talk start (a talk running) closed the shop"); return; }
+        talk.LiveTalkingForCheck = null;
+        if (!talk.Start(shopNpc)) { Finish(false, "the talk start to a shop npc was refused with the shop open"); return; }
+        await Frames(60);
+        if (!shop.IsClosed) { Finish(false, "the shop stayed open when the talk to a shop npc started"); return; }
+        talk.LiveTalkingForCheck = null;
 
         // 2. an answer with no header waits for it; the talk ending drops the wait
         talk.LiveTalkingForCheck = npc;

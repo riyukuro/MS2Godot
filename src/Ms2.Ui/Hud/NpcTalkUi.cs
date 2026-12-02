@@ -10,7 +10,7 @@ namespace Ms2.Ui.Hud;
 public static class NpcTalkUi
 {
     /// <summary>The dialogs of <see cref="UiIdOf"/> besides the shop and the bank.</summary>
-    public const int RepairId = 0x4e4a, BlackMarketId = 0x4e97, BirthdayId = 0x4f55, FameId = 0x4f50;
+    public const int MailSendId = 0x4e4a, BlackMarketId = 0x4e97, BirthdayId = 0x4f55, FameId = 0x4f50;
 
     /// <summary>
     /// CNpc::GetTalkUiId (@0x141094170, unit_14108e1e0_npcactorandvibrate.cpp:1327) of the npc's type (its kind): 1 the
@@ -19,7 +19,7 @@ public static class NpcTalkUi
     /// </summary>
     public static int UiIdOf(int npcKind, Func<int, bool> isOfficerNpc) => npcKind switch
     {
-        3 => RepairId,
+        3 => MailSendId,
         2 => StoreDialogController.UiId,
         1 => Shop.ShopController.UiId,
         0x56 => BlackMarketId,

@@ -521,14 +521,14 @@ public sealed partial class NpcTalk : Node
 
     public bool Start(FieldNpcs.Placed npc)
     {
-        // UITalkManager::FUN_141b1fcf0 (uitalkcinematic.cpp:1403-1410): not while talking, nor before the talk interval
-        if (window != null || npc == null || !TalkIntervalElapsed) return false;
+        // UITalkManager::FUN_141b1fcf0 (uitalkcinematic.cpp:1403-1410): not while talking (a talk ui open from a talk is a talk too), nor before the talk interval
+        if (window != null || npc == null || !TalkIntervalElapsed || (live != null && liveTalking != null)) return false;
         // :1411-1415: only the idle, walk, emotion, emotion idle and ride states of the own pc (TalkGate); the sandbox has no state
         if (live != null && !Ms2.Quest.TalkGate.StateAllows(live.OwnCurStateIdNow)) return false;
+        // :1419-1426 the npc's talk ui: its dialog's vfunc_73 may refuse the talk (a notice or a box says why), the shop dialog 0x4e3b is closed
+        if (live != null && !live.TalkUi.Start(TalkUiOf(npc))) return false;
         // :1427 CUIService::FUN_141adc170: the message box queue is dropped and every shown box closes (FUN_14151f460(1));
-        // :1430-1431 a mouse controller with a mode is reset to idle (its running move ends). STILL-OPEN: the npc's talk ui
-        // checks before them (GetTalkUiId's dialog vfunc_73, :1419-1424; the shop dialog 0x4e3b closed, :1425-1426) and the
-        // kind 0x23 worn gem check (FUN_141b218b0, :1879-1910) are not ported.
+        // :1430-1431 a mouse controller with a mode is reset to idle (its running move ends).
         Ms2.Ui.Hud.MessageBoxQueue.Clear(1);
         // :1432 FUN_141b218b0: the mirror npc (kind 0x23) needs a worn cap whose model allows a transform, else a notice refuses the talk
         if (live != null && CapCheckRefuses(npc)) return false;
