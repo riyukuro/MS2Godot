@@ -31,11 +31,10 @@ public class MagicTargetKeepEffectTests
 
     static readonly HitCandidate[] Objects = { Me, Mob };
     static readonly MagicOwner Owner = new(Vector3.Zero, 0, false, false, false);
-    static readonly List<MagicTargetKeepEffect> keep = new();
-
+    // a list per call: the fixture's plain and data builds run in parallel, a shared list was cleared under the other's read
     static List<MagicTargetKeepEffect> Keep(OwnTagMagics m)
     {
-        keep.Clear();
+        var keep = new List<MagicTargetKeepEffect>();
         m.TargetKeepEffects(keep);
         return keep;
     }

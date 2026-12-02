@@ -86,18 +86,17 @@ public class QuestMaskStatusTests
         return true;
     }
 
-    static readonly Dictionary<string, (QuestTable Quests, QuestMaskTable Masks)> loaded = new();
+    // one slot per data set (each set runs only its own case), dropped with the fixture: a plain static kept both sets' tables
+    // for the rest of the run
+    static readonly PerDataSet<(QuestTable Quests, QuestMaskTable Masks)> loaded = new();
 
     static (QuestTable Quests, QuestMaskTable Masks) Load(string env, string locale)
     {
         var dir = DataSets.Dir();
-        lock (loaded)
-        {
-            if (loaded.TryGetValue(env, out var d)) return d;
-            var packs = TestData.Packs(dir);
-            var strings = new GameStrings(packs, "en");
-            return loaded[env] = (QuestTable.Load(packs, strings.Languages, locale, _ => true), new QuestMaskTable(packs));
-        }
+        if (loaded.Value.Quests != null) return loaded.Value;
+        var packs = TestData.Packs(dir);
+        var strings = new GameStrings(packs, "en");
+        return loaded.Value = (QuestTable.Load(packs, strings.Languages, locale, _ => true), new QuestMaskTable(packs));
     }
 
     /// <summary>

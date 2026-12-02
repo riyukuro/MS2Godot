@@ -23,11 +23,13 @@ public class AttendGiftDialogTests
     static readonly PerDataSet<(PackSet, MovieSource)> dataBySet = new();
 
     // The tables of each data set, built on first use and shared by this fixture's tests (nothing changes a GameTables after it
-    // is built; the two data sets' fixtures may run at once, hence the lock): 160 opens of the window read the same rows.
-    static readonly Dictionary<PackSet, GameTables> tables = new();
+    // is built): 160 opens of the window read the same rows. A slot per data set (the two sets' fixtures run at once), dropped
+    // with the fixture; a plain static kept both sets' tables for the rest of the run.
+    static readonly PerDataSet<(PackSet Packs, GameTables Tables)> tables = new();
     static GameTables Tables(PackSet packs)
     {
-        lock (tables) return tables.TryGetValue(packs, out var t) ? t : tables[packs] = new GameTables(packs, "en");
+        if (tables.Value.Packs != packs) tables.Value = (packs, new GameTables(packs, "en"));
+        return tables.Value.Tables;
     }
 
     /// <summary>The running data set's packs and movies, read once per set.</summary>

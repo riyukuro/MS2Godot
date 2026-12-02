@@ -35,15 +35,17 @@ public class NpcQuestVisibilityTests
         Assert.That((v.HasMask(11003469), v.Shows(11003469)), Is.EqualTo((false, true)));
     }
 
-    static readonly Dictionary<string, (QuestTable Quests, QuestMaskTable Masks)> loaded = new();
+    // one slot per data set (each set runs only its own case): the kms and gms2 builds run in parallel, and the fixture's end
+    // drops the tables
+    static readonly PerDataSet<(QuestTable Quests, QuestMaskTable Masks)> loaded = new();
 
     static (QuestTable Quests, QuestMaskTable Masks) Load(string env, string locale)
     {
         var dir = DataSets.Dir();
-        if (loaded.TryGetValue(env, out var d)) return d;
+        if (loaded.Value.Quests != null) return loaded.Value;
         var packs = TestData.Packs(dir);
         var strings = new GameStrings(packs, "en");
-        return loaded[env] = (QuestTable.Load(packs, strings.Languages, locale, _ => true), new QuestMaskTable(packs));
+        return loaded.Value = (QuestTable.Load(packs, strings.Languages, locale, _ => true), new QuestMaskTable(packs));
     }
 
     /// <summary>

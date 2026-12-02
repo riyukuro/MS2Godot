@@ -17,18 +17,20 @@ namespace Ms2.Ui.Tests;
 [DataFixture]
 public class InteractQuestMaskGoalTests
 {
-    static readonly Dictionary<string, (QuestTable Quests, Dictionary<int, InteractObjectRow> Objects)> loaded = new();
+    // one slot per data set (each set runs only its own case): the kms and gms2 builds run in parallel, and the fixture's end
+    // drops the tables
+    static readonly PerDataSet<(QuestTable Quests, Dictionary<int, InteractObjectRow> Objects)> loaded = new();
 
     static (QuestTable Quests, Dictionary<int, InteractObjectRow> Objects) Load(string env, string locale)
     {
         var dir = DataSets.Dir();
-        if (loaded.TryGetValue(env, out var d)) return d;
+        if (loaded.Value.Quests != null) return loaded.Value;
         var packs = TestData.Packs(dir);
         var strings = new GameStrings(packs, "en");
         var rows = new Dictionary<int, InteractObjectRow>();
         foreach (var entry in new[] { "table/interactobject.xml", "table/interactobject_mastery.xml" })
             if (packs.Exists("Xml", entry)) InteractObjectTable.Parse(packs.Read("Xml", entry), rows);
-        return loaded[env] = (QuestTable.Load(packs, strings.Languages, locale, _ => true), rows);
+        return loaded.Value = (QuestTable.Load(packs, strings.Languages, locale, _ => true), rows);
     }
 
     static QuestRecord Taken(QuestData d, long count) => new() { Id = d.Id, State = 1, Progress = d.Conditions.Select(_ => count).ToArray() };

@@ -54,20 +54,19 @@ public class NpcTalkableTests
 
     sealed record Data(string Name, QuestTable Quests, NpcTable Npcs, NpcScriptTable Scripts, QuestScriptTable QuestScripts);
 
-    static readonly Dictionary<string, Data> loaded = new();
+    // one slot per data set (each set runs only its own case), dropped with the fixture: a plain static kept both sets' pack
+    // set and tables for the rest of the run
+    static readonly PerDataSet<Data> loaded = new();
 
     static Data Load(string env, string locale)
     {
         var dir = DataSets.Dir();
-        lock (loaded)
-        {
-            if (loaded.TryGetValue(env, out var d)) return d;
-            var packs = new PackSet(dir);
-            var strings = new GameStrings(packs, "en");
-            return loaded[env] = new Data(env, QuestTable.Load(packs, strings.Languages, locale, _ => true), new NpcTable(packs),
-                new NpcScriptTable(packs, strings, e => FeatureElements.IsAvailable(packs, e)),
-                new QuestScriptTable(packs, (p, c, k) => FeatureElements.Collect(packs, p, c, k)));
-        }
+        if (loaded.Value is { } d) return d;
+        var packs = TestData.Packs(dir);
+        var strings = new GameStrings(packs, "en");
+        return loaded.Value = new Data(env, QuestTable.Load(packs, strings.Languages, locale, _ => true), new NpcTable(packs),
+            new NpcScriptTable(packs, strings, e => FeatureElements.IsAvailable(packs, e)),
+            new QuestScriptTable(packs, (p, c, k) => FeatureElements.Collect(packs, p, c, k)));
     }
 
     static bool HasTalk(Data d, NpcQuestMarks marks, int npc, Ctx ctx) =>
