@@ -164,7 +164,8 @@ public class SkillPauseEventTests
     /// <summary>
     /// Every skill attack of the data with a pause reads it: each raw attack's first child carrying a pause attribute (the
     /// element names are listed: skilldata's &lt;pause&gt; and whatever the GMS2 per-skill files name it) against the level's
-    /// read attack at the same motion and attack index, with the counts of attacks, skills and those with a shake.
+    /// read attack at the same motion and attack index, with the counts of attacks, skills and those with a shake; and the
+    /// hit of each one that is not an arrow record arms a pause (<see cref="SkillPauseEvent.FindAttack"/> at its point).
     /// </summary>
     [Test, GameData]
     public void EveryAttackPauseIsRead()
@@ -183,7 +184,7 @@ public class SkillPauseEventTests
                 if (uint.TryParse((string)e.Attribute("id"), out var id)) raw[id] = e;
         }
         Assert.That(raw.Count, Is.GreaterThan(5000));
-        int attacks = 0, withDuration = 0, withShake = 0, noPauseRows = 0;
+        int attacks = 0, withDuration = 0, withShake = 0, noPauseRows = 0, arrows = 0;
         var skills = new HashSet<uint>();
         var bad = new List<string>();
         foreach (var (id, e) in raw)
@@ -211,8 +212,13 @@ public class SkillPauseEventTests
                             bad.Add($"{id} level {(string)l.Attribute("value")} motion {m} attack {i}: not read");
                             continue;
                         }
-                        var got = lv.Motions[m].Attacks[i].Pause;
+                        var read = lv.Motions[m].Attacks[i];
+                        var got = read.Pause;
                         if (got != want) bad.Add($"{id} level {(string)l.Attribute("value")} motion {m} attack {i}: {got} != {want} ({p.Name})");
+                        // the hit arms it (ArmPauseFromTag, stateskill.cpp:1311-1317) unless the record is an arrow one
+                        if (read.ArrowRecord) arrows++;
+                        else if (SkillPauseEvent.FindAttack(lv, read.Point)?.Pause.Has != true)
+                            bad.Add($"{id} level {(string)l.Attribute("value")} motion {m} attack {i}: its hit at {read.Point} arms nothing");
                         attacks++;
                         skills.Add(id);
                         if (want.Duration > 0) withDuration++;
@@ -222,7 +228,7 @@ public class SkillPauseEventTests
             }
         }
         TestContext.Progress.WriteLine($"attack pause ({DataSets.Name}): {attacks} level attacks in {skills.Count} skills, {withDuration} with a duration, "
-            + $"{withShake} with a shake, {noPauseRows} rows of zeros; elements: {string.Join(", ", elementNames)}");
+            + $"{withShake} with a shake, {noPauseRows} rows of zeros, {arrows} on an arrow record (never armed); elements: {string.Join(", ", elementNames)}");
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(30)));
         Assert.That(attacks, Is.GreaterThan(0));
     }
