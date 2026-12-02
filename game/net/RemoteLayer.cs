@@ -1027,6 +1027,7 @@ public sealed partial class RemoteLayer : Node3D
             StanceBar = StanceBarLive, StanceUpperTargetId = UpperTargetLive,
         };
         r.Death.BuffsDisableRevival = () => r.Buffs.IsDisableRevivalHere;
+        EffectOwners.Register(r.Buffs, r.Pc?.Body, r.Visual);   // an effect on this PC reads its sound pitch (EffectOwners.Of)
         r.Death.Revival.Apply(u);   // OnAddUser (scenestategame.cpp:11280-11281): the confirm end tick and count, the flag
         // OnAddUser (scenestategame.cpp:11189-11192): the new PC's PC::vfunc_135 before its model, after the dead flag (a dead
         // pc gets no mode); its StateFall is the spawn's own. PC::vfunc_12 (pc.cpp:844-855) on the model: the waiting craft is

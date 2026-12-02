@@ -66,6 +66,20 @@ public class VoicePitchSiteTests
         Assert.That(body, Does.Match(@"PlayEventVoice\([^;]*, rate\)"), "PlayEffectSound plays at no rate");
     }
 
+    /// <summary>
+    /// Another PC's effect voices are pitched by that PC's own buff list: the remote layer registers the list of every PC it
+    /// spawns (AddUserBuffs), and EffectOwners.Of reads the registered list of the effect's actor.
+    /// </summary>
+    [Test]
+    public void AnotherPcsEffectSoundPartTakesItsPitchFromItsBuffs()
+    {
+        var game = GameDir();
+        var owners = Code(File.ReadAllText(Path.Combine(game, "net", "EffectOwners.cs")));
+        Assert.That(owners, Does.Match(@"remoteBuffs\.TryGetValue\(actor, out var \w+\) \? \w+\.SoundPitch"), "EffectOwners.Of reads no registered PC's pitch");
+        var remote = Code(File.ReadAllText(Path.Combine(game, "net", "RemoteLayer.cs")));
+        Assert.That(remote, Does.Match(@"EffectOwners\.Register\(r\.Buffs,"), "the remote layer registers no PC's buff list");
+    }
+
     /// <summary>The call's code text from the line start through its closing parenthesis, comments and string contents
     /// dropped, and its top-level argument count.</summary>
     static (string Code, int Args) Arguments(string text, int open)
