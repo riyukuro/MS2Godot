@@ -3468,6 +3468,7 @@ public partial class LiveSession
                         $"hit {live.HitsSent - h0} splash {live.SplashesSent - s0} seq [{string.Join(' ', seqs)}] fx {fx - fx0} " +
                         $"numbers {hitCount.GetValueOrDefault(target) - n0} sp {sp0}->{spLow} ep {ep0}->{epLow} buffs +{buffs - b0}/-{buffEnds - be0}/~{buffUpdates - bu0} [{string.Join(' ', buffIds)}] " +
                         $"failed {live.SkillUseFailures - f0} kill {kills - k0} mob {(target == null ? "none" : Alive(target) ? "alive" : "gone")} cd {cdEarly} (at 10 frames), end {hud.CooldownScripted(sid)} after {Time.GetTicksMsec() - castMs} ms tgt {tgt} numbers on any npc {numbers - nAny0}");
+                    if (kills > k0 && target != null) goneNpcs.Add(target.ObjectId);     // a killed mob's corpse stays a while: the next skill gets a new one
                 }
                 Ui.HudScene.OwnEffectKept -= Fx;
                 live.BuffReceived -= Buff;
