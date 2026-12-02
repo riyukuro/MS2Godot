@@ -308,6 +308,7 @@ public partial class EffectDummyNode3D : Node3D
     readonly Transform3D local;
     readonly bool world, localScale;
     int idle;
+    bool asleep;
 
     public EffectDummyNode3D(Node3D parent, Node3D model, Transform3D local, bool world, bool localScale)
     {
@@ -323,7 +324,7 @@ public partial class EffectDummyNode3D : Node3D
     public override void _Process(double delta)
     {
         // the caller adds the part right after Hang, so an empty frame or two is a dummy whose parts have gone
-        if (GetChildCount() == 0 && ++idle >= 2) { SetProcess(false); return; }
+        if (GetChildCount() == 0 && ++idle >= 2) { SetProcess(false); asleep = true; return; }
         if (GetChildCount() > 0) idle = 0;
         Follow();
     }
@@ -332,8 +333,17 @@ public partial class EffectDummyNode3D : Node3D
     public void Wake()
     {
         idle = 0;
+        asleep = false;
         SetProcess(true);
         Follow();
+    }
+
+    /// <summary>Keeps the dummy following while a sound follows it (a sound is no child): each frame it only resets the idle
+    /// count, and wakes the dummy (<see cref="Wake"/>) only when it had stopped.</summary>
+    public void Hold()
+    {
+        idle = 0;
+        if (asleep) Wake();
     }
 
     void Follow()

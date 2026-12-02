@@ -1392,7 +1392,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             if (n == null) continue;
             if (IsInstanceValid(n) && n.IsInsideTree() && IsInstanceValid(voices3d[i]))
             {
-                if (n is Ms2Godot.Net.EffectDummyNode3D dummy) dummy.Wake();   // a dummy follows its parent only while something hangs on it
+                if (n is Ms2Godot.Net.EffectDummyNode3D dummy) dummy.Hold();   // a dummy follows its parent only while something hangs on it
                 var at = n.GlobalPosition + followOffset3d[i];
                 voices3d[i].GlobalPosition = at;
                 gains3d.Move(i, ToNumerics(at));
@@ -1453,8 +1453,12 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         string ev = part.SoundEventFor(owner.JobCode, GameOptions.SoundFlag.DisableJobSound);
         if (string.IsNullOrEmpty(ev)) return 0;
         float rate = owner.SoundPitch == 0 || pitchSounds == null ? 1f : PitchSoundTable.Factor(pitchSounds.ForVoice(owner.SoundPitch, part.SoundGroup));
+        var follow = part.AttachToNode ? Ms2Godot.Net.EffectAttach.SoundParent(actor, part.ParentNode) : null;
+        // applyNodeTransform (:524-526): the root's local is kXform under the named node, and an effect played on a node has
+        // no world transform of its own (Unk_EffectTarget::m_pXform, effectparam.h:37), so the sound starts at that node
+        if (follow != null && follow != actor && part.ApplyNodeTransform) at = follow.GlobalPosition;
         return PlayEventVoice(part.SoundGroup == null ? ev : part.SoundGroup + "/" + ev, at, part.SoundStartDelayFor(owner.JobCode),
-            1, part.AttachToNode ? Ms2Godot.Net.EffectAttach.SoundParent(actor, part.ParentNode) : null, rate);
+            1, follow, rate);
     }
 
     /// <summary>
@@ -1494,6 +1498,14 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         }), 0f, 1f, seconds);
     }
 
+    /// <summary>A one-shot voice played out: no more volume sets for it, and it follows its node no longer (a followed effect
+    /// dummy may sleep again).</summary>
+    void Played(int slot)
+    {
+        if (followed3d[slot] != null) { followed3d[slot] = null; following3d--; }
+        gains3d.Clear(slot);
+    }
+
     void StopVoice(int slot)
     {
         if (followed3d[slot] != null) { followed3d[slot] = null; following3d--; }
@@ -1505,7 +1517,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// Play a sound event at a world position (effect soundEvent parts, npc sounds). <paramref name="path"/> is the event name or
     /// "group/name"; <paramref name="delay"/> seconds later, at <paramref name="volume"/> times the event's own volume
     /// (CreateSoundEventEffectParam's volume). Attenuation follows the event's 3D distances. With <paramref name="follow"/> the
-    /// sound keeps its offset from that node until the node leaves the tree or the voice is reused.
+    /// sound keeps its offset from that node until the node leaves the tree, the sound plays out or the voice is reused.
     /// </summary>
     public bool PlayEventAt(string path, Vector3 position, float delay = 0, float volume = 1, Node3D follow = null) =>
         PlayEventVoice(path, position, delay, volume, follow) != 0;
@@ -1550,7 +1562,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         {
             v = voices3d[slot] = new AudioStreamPlayer3D { MaxDistance = 3000, UnitSize = 300 };
             int s = slot;
-            v.Finished += () => gains3d.Clear(s);   // a one-shot played out: no more volume sets for it
+            v.Finished += () => Played(s);
             AddChild(v);
             made3d++;
             Live3dPlayers++;

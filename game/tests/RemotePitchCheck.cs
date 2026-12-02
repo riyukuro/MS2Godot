@@ -12,12 +12,16 @@ namespace Ms2Godot.Tests;
 /// (PCBase::GetSoundPitch through NoticeMessage::GetObjectCode, noticemessageaccessors.cpp:47-53): a node registered with a buff list
 /// of a held soundPitch effect gives <see cref="EffectOwners.Of"/> that pitch for the node, an unregistered node and a place give 0,
 /// and a sound part's parent without a model (no skeleton, no dummies) is the actor itself
-/// (<see cref="EffectAttach.SoundParent"/>, soundeventmgr.cpp:514-534). Quits with 0 when it holds, else 1.
+/// (<see cref="EffectAttach.SoundParent"/>, soundeventmgr.cpp:514-534). An effect dummy with nothing on it stops following
+/// after two frames unless a sound holds it (<see cref="EffectDummyNode3D.Hold"/>), and a hold wakes a stopped one.
+/// Quits with 0 when it holds, else 1.
 /// </summary>
 public partial class RemotePitchCheck : Node
 {
     readonly List<string> fails = new();
     int frames;
+    Node3D owner;
+    EffectDummyNode3D held, loose;
 
     public override void _Ready()
     {
@@ -50,13 +54,34 @@ public partial class RemotePitchCheck : Node
         Expect("sound parent, no name", EffectAttach.SoundParent(body, "") == body, true);
         Expect("sound parent, no actor", EffectAttach.SoundParent(null, "Scene Root") == null, true);
         body.Free(); visual.Free(); other.Free();
+        owner = new Node3D();
+        AddChild(owner);
+        held = new EffectDummyNode3D(owner, owner, Transform3D.Identity, false, false);
+        loose = new EffectDummyNode3D(owner, owner, Transform3D.Identity, false, false);
+        owner.AddChild(held); owner.AddChild(loose);
     }
 
     public override void _Process(double delta)
     {
-        if (++frames < 3) return;
+        if (held == null) { if (++frames >= 3) Finish(); return; }
+        held.Hold();   // as FieldAudio.FollowVoices does for a playing sound that follows it
+        if (++frames == 5)
+        {
+            Expect("a dummy a sound holds still follows", held.IsProcessing(), true);
+            Expect("a dummy nothing holds stopped", loose.IsProcessing(), false);
+            loose.Hold();
+            Expect("a hold wakes a stopped dummy", loose.IsProcessing(), true);
+        }
+        if (frames < 6) return;
+        owner.Free();
+        Finish();
+    }
+
+    void Finish()
+    {
         foreach (var f in fails) GD.PrintErr("remote pitch: FAIL " + f);
         GD.Print(fails.Count == 0 ? "remote pitch: ok" : "remote pitch: FAILED");
+        SetProcess(false);
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 }

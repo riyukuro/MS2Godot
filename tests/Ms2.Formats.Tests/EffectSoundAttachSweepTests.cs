@@ -32,14 +32,14 @@ public class EffectSoundAttachSweepTests
         var dummyNames = table.Pc(0).Select(d => d.Name).Intersect(table.Pc(1).Select(d => d.Name)).ToHashSet(StringComparer.Ordinal);
         Assert.That(dummyNames, Does.Contain("Eff_Body_World"));
 
-        int soundParts = 0, attached = 0, withNodeTransform = 0;
+        int soundParts = 0, attached = 0, withNodeTransform = 0, rootNodeTransform = 0, unread = 0;
         var on = new Dictionary<EffectHang, int>();
         var named = new Dictionary<string, int>(StringComparer.Ordinal);
         var elsewhere = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var entry in packs.List("Xml").Where(e => e.StartsWith("effect/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal)).OrderBy(e => e, StringComparer.Ordinal))
         {
             List<EffectPart> list;
-            try { list = EffectTable.Parse(PackXml.Parse(packs.Read("Xml", entry))); } catch { continue; }
+            try { list = EffectTable.Parse(PackXml.Parse(packs.Read("Xml", entry))); } catch { unread++; continue; }
             foreach (var p in list)
             {
                 if (p.TypeId != EffectSkipTable.TypeSoundEvent) continue;
@@ -58,11 +58,12 @@ public class EffectSoundAttachSweepTests
                     named[$"{follows} [{name}]"] = named.GetValueOrDefault($"{follows} [{name}]") + 1;
                     if (p.ApplyNodeTransform) withNodeTransform++;
                 }
+                else if (p.ApplyNodeTransform) rootNodeTransform++;
             }
         }
         TestContext.Out.WriteLine($"{DataSets.Var}: {soundParts} sound parts, {attached} attachToNode; they follow: "
             + string.Join(", ", on.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}"))
-            + $"; named nodes ({withNodeTransform} with applyNodeTransform): " + string.Join(", ", named.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key} {kv.Value}")));
+            + $"; unread xmls {unread}; root followers with applyNodeTransform {rootNodeTransform}; named nodes ({withNodeTransform} with applyNodeTransform): " + string.Join(", ", named.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key} {kv.Value}")));
 
         TestContext.Out.WriteLine($"{DataSets.Var}: attached sound parts that name no node of a PC and no scene root: " + string.Join(", ", elsewhere.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"[{kv.Key}] {kv.Value}")));
         Assert.That(attached, Is.GreaterThan(8000), "attachToNode sound parts");

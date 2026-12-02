@@ -98,6 +98,28 @@ public class VoicePitchSiteTests
         Assert.That(attach, Does.Contain("EffectAttachRule.WhereSound("), "SoundParent applies no tested rule");
     }
 
+    /// <summary>
+    /// A followed effect dummy is held only while its sound plays: a one-shot that played out ends its follow (no node is moved
+    /// or kept awake for a finished sound), FollowVoices holds a dummy without placing it again each frame, and a sound part
+    /// with applyNodeTransform starts at the node it follows (soundeventmgr.cpp:524-526).
+    /// </summary>
+    [Test]
+    public void AFollowedSoundHoldsItsNodeOnlyWhilePlaying()
+    {
+        var audio = Code(File.ReadAllText(Path.Combine(GameDir(), "audio", "FieldAudio.cs")));
+        Assert.That(audio, Does.Match(@"\.Finished \+= \(\) => Played\(\w+\)"), "a voice's end does not end its follow");
+        int at = audio.IndexOf("void Played(int slot)", StringComparison.Ordinal);
+        Assert.That(at, Is.GreaterThanOrEqualTo(0), "Played not found");
+        var played = audio[at..audio.IndexOf("\n    }\n", at, StringComparison.Ordinal)];
+        Assert.That(played, Does.Contain("followed3d[slot] = null; following3d--;"), "a played-out voice keeps following");
+        at = audio.IndexOf("void FollowVoices()", StringComparison.Ordinal);
+        var follow = audio[at..audio.IndexOf("\n    }\n", at, StringComparison.Ordinal)];
+        Assert.That(follow, Does.Contain(".Hold()").And.Not.Contain(".Wake()"), "FollowVoices places a dummy again each frame");
+        at = audio.IndexOf("int PlayEffectSound(", StringComparison.Ordinal);
+        var body = audio[at..audio.IndexOf("\n    }\n", at, StringComparison.Ordinal)];
+        Assert.That(body, Does.Match(@"part\.ApplyNodeTransform\) at = follow\.GlobalPosition"), "an applyNodeTransform sound does not start at its node");
+    }
+
     /// <summary>The call's code text from the line start through its closing parenthesis, comments and string contents
     /// dropped, and its top-level argument count.</summary>
     static (string Code, int Args) Arguments(string text, int open)
