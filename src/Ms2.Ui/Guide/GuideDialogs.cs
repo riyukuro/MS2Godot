@@ -67,7 +67,10 @@ public sealed class GuideClosedDialog : GuideDialog
 
 public static class GuideDialogLookup
 {
-    static readonly Dictionary<string, GuideClosedDialog> closed = new(StringComparer.OrdinalIgnoreCase);
+    // one stand-in per registered name, made once and only read afterwards: lookups from several threads (parallel test
+    // cases) share it with no lock, and the game's guide tick pays a plain table read
+    static readonly Dictionary<string, GuideClosedDialog> closed =
+        RegisteredDialogs.Names.ToDictionary(n => n, n => new GuideClosedDialog(n), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The open dialog of the name, else a closed stand-in when the client registers the name (<see cref="RegisteredDialogs"/>:
@@ -77,9 +80,8 @@ public static class GuideDialogLookup
     public static GuideDialog Resolve(string name, Func<string, GuideDialog> open)
     {
         var d = open(name);
-        if (d != null || !RegisteredDialogs.Contains(name)) return d;
-        if (!closed.TryGetValue(name, out var c)) closed[name] = c = new GuideClosedDialog(name);
-        return c;
+        if (d != null || name == null) return d;
+        return closed.TryGetValue(name, out var c) ? c : null;
     }
 }
 

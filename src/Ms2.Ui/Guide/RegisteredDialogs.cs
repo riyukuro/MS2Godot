@@ -317,4 +317,7 @@ public static class RegisteredDialogs
     };
 
     public static bool Contains(string typeName) => typeName != null && names.Contains(typeName);
+
+    /// <summary>Every registered name, as the registry spells it.</summary>
+    public static IReadOnlyCollection<string> Names => names;
 }

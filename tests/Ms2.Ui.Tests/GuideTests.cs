@@ -437,6 +437,47 @@ public class GuideTests
     }
 
     /// <summary>The closed-dialog answer is one kept stand-in per name: a guide tick's lookup allocates nothing.</summary>
+    /// <summary>
+    /// Lookups of closed dialogs from several threads at once (the kms and gms2 builds of a fixture run in parallel) each get the
+    /// one stand-in of the name and never write the shared table: a table filled on first lookup lost or doubled entries here.
+    /// </summary>
+    [Test]
+    public void ClosedDialogLookupsFromParallelCasesShareOneStandIn()
+    {
+        Func<string, GuideDialog> none = _ => null;
+        var names = RegisteredDialogs.Names.ToArray();
+        const int threads = 8;
+        var got = new GuideDialog[threads][];
+        var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        using var start = new Barrier(threads);
+        var workers = Enumerable.Range(0, threads).Select(t => new Thread(() =>
+        {
+            var mine = got[t] = new GuideDialog[names.Length];
+            start.SignalAndWait();
+            try
+            {
+                // half the threads ask in another order and spelling, so first lookups of a name overlap
+                for (int i = 0; i < names.Length; i++)
+                {
+                    int k = t % 2 == 0 ? i : names.Length - 1 - i;
+                    mine[k] = GuideDialogLookup.Resolve(t % 2 == 0 ? names[k] : names[k].ToLowerInvariant(), none);
+                }
+            }
+            catch (Exception e) { errors.Enqueue(e); }
+        })).ToList();
+        workers.ForEach(w => w.Start());
+        workers.ForEach(w => w.Join());
+        Assert.That(errors, Is.Empty);
+        for (int k = 0; k < names.Length; k++)
+        {
+            Assert.That(got[0][k], Is.Not.Null, names[k]);
+            Assert.That(got[0][k].Hidden, Is.True, names[k]);
+            for (int t = 1; t < threads; t++)
+                Assert.That(got[t][k], Is.SameAs(got[0][k]), $"{names[k]} thread {t}");
+            Assert.That(GuideDialogLookup.Resolve(names[k], none), Is.SameAs(got[0][k]), names[k]);
+        }
+    }
+
     [Test]
     public void ClosedDialogLookupAllocatesNothing()
     {
