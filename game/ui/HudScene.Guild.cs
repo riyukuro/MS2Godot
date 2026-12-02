@@ -210,14 +210,18 @@ public partial class HudScene
         uiRoot.AddChild(guildHouseUpgradeMovie);
     }
 
-    /// <summary>The guild flag tooltip (UIGuildFlagTooltip 0x4ea8, uiguildflagtooltip.cpp), loaded hidden with the field HUD
-    /// (uiservice.cpp:815) and kept across relayouts; the action key's interact pick shows and hides it.</summary>
+    /// <summary>The guild flag tooltip (UIGuildFlagTooltip 0x4ea8, uiguildflagtooltip.cpp); the action key's interact pick shows
+    /// and hides it. The client loads it hidden with the field HUD (uiservice.cpp:815); here its movie loads hidden at the first
+    /// pick that would show it, and again after a failed place unloaded it (vfunc_3), where the client shows nothing more until the
+    /// field HUD loads again.</summary>
     public GuildFlagTooltipController GuildFlagTooltip { get; private set; }
     MovieDialog guildFlagTooltip;
+    Control guildFlagTooltipParent;
     Ms2.Formats.World.RankingArenaDataTable arenaGrades;
 
     void GuildFlagTooltipPane(Control ui)
     {
+        guildFlagTooltipParent = ui;
         GuildFlagTooltip = new GuildFlagTooltipController
         {
             FindProp = name => Ms2Godot.Net.LiveSession.Instance?.InteractObjects?.ByName(name),
@@ -225,12 +229,29 @@ public partial class HudScene
             ArenaGrade = rating => (arenaGrades ??= new Ms2.Formats.World.RankingArenaDataTable(assets.Packs)).GetGradeOfRating(rating).Id,
             Project = ProjectActionTarget,
         };
-        guildFlagTooltip = new MovieDialog(assets, GuildFlagTooltip, NewModel(), ScreenMode.PixelSize(GetWindow()));
-        ui.AddChild(guildFlagTooltip);
+        GuildFlagTooltip.UnloadRequested += UnloadGuildFlagTooltip;
+    }
+
+    void UnloadGuildFlagTooltip()
+    {
+        if (guildFlagTooltip == null) return;
+        guildFlagTooltip.Host.Unload();
+        guildFlagTooltip.QueueFree();
+        guildFlagTooltip = null;
     }
 
     void HideGuildFlagTooltip() => GuildFlagTooltip?.HideTooltip();
-    void ShowGuildFlagTooltip(string name) => GuildFlagTooltip?.ShowTooltip(name);
+
+    void ShowGuildFlagTooltip(string name)
+    {
+        if (GuildFlagTooltip is not { } c) return;
+        if (guildFlagTooltip == null && c.WouldShow(name) && guildFlagTooltipParent is { } ui && IsInstanceValid(ui))
+        {
+            guildFlagTooltip = new MovieDialog(assets, c, NewModel(), ScreenMode.PixelSize(GetWindow()));
+            ui.AddChild(guildFlagTooltip);
+        }
+        c.ShowTooltip(name);
+    }
 
     /// <summary>The scripted live run's guild house upgrade toggle (the house page's upgrade popup button).</summary>
     public void ToggleGuildHouseUpgradeScripted() => ToggleGuildHouseUpgrade();

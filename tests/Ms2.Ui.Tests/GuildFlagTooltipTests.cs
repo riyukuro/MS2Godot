@@ -120,6 +120,7 @@ public class GuildFlagTooltipTests
         var (c, _) = Open(new() { ["none"] = Flag("none", 0), ["lever"] = mesh, ["blank"] = blank });
         foreach (var n in new[] { "none", "lever", "blank", "missing" })
         {
+            Assert.That(c.WouldShow(n), Is.False, n + ": no movie load for it");
             c.ShowTooltip(n);
             Assert.That(c.Showing, Is.False, n);
             Assert.That(c.ObjectName, Is.EqualTo(n), n);
@@ -146,23 +147,29 @@ public class GuildFlagTooltipTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
-    /// <summary>vfunc_15 (@0x1412c3f70): a shown tooltip whose object is gone or off the screen side is taken down (hidden,
-    /// state cleared); the movie stays loaded, so a later pick shows again.</summary>
+    /// <summary>vfunc_15 (@0x1412c3f70): a shown tooltip whose object is gone or off the screen side is taken down (vfunc_3:
+    /// hidden, state cleared, the movie unloaded); the next pick that would show loads it again.</summary>
     [Test, GameData]
-    public void AFailedPlaceTakesTheTooltipDown()
+    public void AFailedPlaceTakesTheTooltipDownAndUnloadsIt()
     {
         var props = new Dictionary<string, LiveInteractObject> { ["a"] = Flag("a", 4) };
         var (c, _) = Open(props);
+        int unloads = 0;
+        c.UnloadRequested += () => unloads++;
         c.ShowTooltip("a");
-        props.Remove("a");
         c.Process();
-        Assert.That((c.Showing, c.ObjectName, Visible(c)), Is.EqualTo((false, "", false)));
+        Assert.That(unloads, Is.EqualTo(0), "placed");
+        props.Remove("a");
+        Assert.That(c.WouldShow("a"), Is.False, "showing");
+        c.Process();
+        Assert.That((c.Showing, c.ObjectName, Visible(c), unloads), Is.EqualTo((false, "", false, 1)));
         props["a"] = Flag("a", 4);
+        Assert.That(c.WouldShow("a"), Is.True, "the next pick loads the movie again");
         c.ShowTooltip("a");
         Assert.That((c.Showing, Visible(c)), Is.EqualTo((true, true)));
         c.Project = _ => null;
         c.Process();
-        Assert.That(c.Showing, Is.False, "behind the camera");
+        Assert.That((c.Showing, unloads), Is.EqualTo((false, 2)), "behind the camera");
     }
 
     /// <summary>Every interact object row with a displayURL on each data set: a display image (kind 5) with a type the tooltip

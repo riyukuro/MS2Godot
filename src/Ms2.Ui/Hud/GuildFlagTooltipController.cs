@@ -5,11 +5,12 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// UIGuildFlagTooltip (client/ms2/uiguildflagtooltip.cpp, UI id 0x4ea8, type name "GuildFlagTooltip", movie uiguildflagtooltip):
-/// the ranking caption over a display image (a guild flag or a ranking board, CInteractDisplayImage) the action key picks. It is
-/// loaded with the field HUD (the game scene's list, uiservice.cpp:815) hidden (the constructor clears m_58) on the action guide
-/// layer (m_2c = 9). The action key's interact pick (InteractAction::vfunc_1, actionkeyobject.cpp:1456-1478) calls
-/// <see cref="HideTooltip"/> when the pick changes and <see cref="ShowTooltip"/> with the new pick; the movie's OnEndHide ends a
-/// hide; the frame (<see cref="Process"/>) keeps the shown tooltip over its object.
+/// the ranking caption over a display image (a guild flag or a ranking board, CInteractDisplayImage) the action key picks. The
+/// client loads it with the field HUD (the game scene's list, uiservice.cpp:815) hidden (the constructor clears m_58) on the action
+/// guide layer (m_2c = 9); here the host loads it hidden the first time a pick would show it (<see cref="WouldShow"/>), so a field
+/// without a captioned display image pays no load. The action key's interact pick (InteractAction::vfunc_1,
+/// actionkeyobject.cpp:1456-1478) calls <see cref="HideTooltip"/> when the pick changes and <see cref="ShowTooltip"/> with the new
+/// pick; the movie's OnEndHide ends a hide; the frame (<see cref="Process"/>) keeps the shown tooltip over its object.
 /// </summary>
 public sealed class GuildFlagTooltipController : UiController
 {
@@ -38,6 +39,9 @@ public sealed class GuildFlagTooltipController : UiController
 
     bool showing;          // m_70
     string objectName = "";   // m_78
+
+    /// <summary>vfunc_3's FUN_1422dc080 (hide, then UISwfEntity::Unload): the host drops the movie.</summary>
+    public event Action UnloadRequested;
 
     /// <summary>m_70: the tooltip shows (from its show to OnEndHide).</summary>
     public bool Showing => showing;
@@ -77,6 +81,11 @@ public sealed class GuildFlagTooltipController : UiController
         PlaceEntity();
     }
 
+    /// <summary>ShowTooltip's checks without the movie: none shows yet and the object of the name is a display image with a
+    /// caption. The host loads the movie only then.</summary>
+    public bool WouldShow(string name) =>
+        !showing && FindProp(name ?? "") is { Display: { } image } obj && !string.IsNullOrEmpty(image.DisplayName(obj.DisplayUrlType));
+
     void Show(string method, params object[] args)
     {
         LastShow = (method, args);
@@ -109,15 +118,16 @@ public sealed class GuildFlagTooltipController : UiController
     }
 
     /// <summary>
-    /// vfunc_3 (@0x1412c3f30): m_70 and m_78 cleared, then FUN_1422dc080 (hidden and unloaded). Here the entity is hidden and the
-    /// movie stays loaded: the client's unload leaves no entity, so its later ShowTooltip calls show nothing until the field HUD
-    /// loads again; the movie kept, the next pick shows its tooltip.
+    /// vfunc_3 (@0x1412c3f30): m_70 and m_78 cleared, then FUN_1422dc080: hidden (vfunc_4) and unloaded
+    /// (<see cref="UnloadRequested"/>). The client's unload leaves no entity, so its later ShowTooltip calls show nothing until the
+    /// field HUD loads again; here the host loads the movie again at the next pick that would show (<see cref="WouldShow"/>).
     /// </summary>
     void TakeDown()
     {
         showing = false;
         objectName = "";
         if (Host?.Entity != null) Host.SetVisible(Host.Entity, false);
+        UnloadRequested?.Invoke();
     }
 
     /// <summary>
