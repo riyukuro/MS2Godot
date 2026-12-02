@@ -557,9 +557,10 @@ public sealed class EquipApplier
     /// group (CEquipment::FUN_1411ec190 stores it in every slot of its groups).</summary>
     IEnumerable<EquipItem> WithHeld(BuiltLook look, IEnumerable<EquipItem> items, EquipItem held)
     {
-        look.Held = held;
+        // a preset without an item model (GMS2 18100073) has no group, so FUN_1411ec190 puts it in no slot: the worn look stays
+        look.Held = held != null && FindItem(held.Id)?.Element("slots")?.Elements("slot").Any() == true ? held : null;
         look.WornRhSubtype = look.WornLhSubtype = 0;
-        if (held == null) return items;
+        if (look.Held == null) return items;
         var rh = items.FirstOrDefault(i => i.Slot == EquipSlot.RH);
         var lh = items.FirstOrDefault(i => i.Slot == EquipSlot.LH);
         look.WornRhSubtype = rh != null ? WeaponSubtype(rh.Id) : 0;

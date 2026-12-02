@@ -794,10 +794,14 @@ public partial class HudScene
 
     /// <summary>The skill FUN_14176a8c0 compares (skillslot.cpp:3329-3336): the held item's (FUN_14053dc90) while m_n1050 is
     /// set (FUN_14165f150), else 0.</summary>
-    int HeldItemSkillOf(Net.LiveSession live) => live?.HeldItem.CastSkill(hudModel.Tables.Items.Get) ?? 0;
+    int HeldItemSkillOf(Net.LiveSession live) => live?.HeldItem.CastSkill(HeldItemData) ?? 0;
+
+    // the item rows the held item's skill reads, made once: the slot worlds take the held skill at each check (SlotWorldLive)
+    Func<int, Ms2.Ui.Items.ItemData> HeldItemData => heldItemData ??= id => hudModel.Tables.Items.Get(id);
+    Func<int, Ms2.Ui.Items.ItemData> heldItemData;
 
     /// <summary>The held item's skill (CItemData::FUN_14053dc90, ItemData.ObjectWeaponSkillId), 0 without one.</summary>
-    int HeldObjectSkill(Net.LiveSession live) => live?.HeldItem.Skill(hudModel.Tables.Items.Get) ?? 0;
+    int HeldObjectSkill(Net.LiveSession live) => live?.HeldItem.Skill(HeldItemData) ?? 0;
 
     Dictionary<int, ushort> lapenshardGrades;
     int lapenshardGradesStamp = -1;

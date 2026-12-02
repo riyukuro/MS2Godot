@@ -4615,8 +4615,14 @@ public partial class HudScene : Node, IUiStageHost
         Action<Ms2.Net.Packets.KeyBinding> onBind = live.SendKeyTableBind;
         Action<int> onPageChanged = live.SendKeyTableSetPage;
         Action onSkillSet = playerInfo.ApplySkillSet;                            // CSkillSystem::ApplySkillSet after Add / Remove
-        // PC::FUN_14165f1f0 (pc.cpp:3447, :3457): MyPC holding or letting go an item queues FUN_1419f37f0(1), the gray state
-        Action onHeld = () => playerInfo.QueueSlotRefresh(Ms2.Ui.Hud.MainPlayerInfoController.RefreshGray);
+        // PC::FUN_14165f1f0 (pc.cpp:3447, :3457): MyPC holding or letting go an item queues FUN_1419f37f0(1), the gray state.
+        // vfunc_127 / vfunc_128 change the layer 5 hands, so PC::UpdateWeaponAction and GetNormalAttackSkillId answer for the
+        // new hands at once: the kept slot worlds (the compact tab's, the own state's poll and hold) are taken again
+        Action onHeld = () =>
+        {
+            playerInfo.QueueSlotRefresh(Ms2.Ui.Hud.MainPlayerInfoController.RefreshGray);
+            compactWorld = null; ownPollWorld = null; ownHoldWorld = null;
+        };
         live.SkillBookChanged += onBook;
         live.Items.Changed += onBag;
         live.KeyTableChanged += onKeys;
@@ -4717,10 +4723,13 @@ public partial class HudScene : Node, IUiStageHost
         world.GlideItemSkill = slotConstants.Int("GlideItemSkillID", world.GlideItemSkill);
         world.SummonPetSkill = slotConstants.Int("SummonPetSkillID", world.SummonPetSkill);
         // PC::UpdateWeaponAction (pc.cpp:2838) and GetNormalAttackSkillId (:2885-2888) take the layer 5 item first: the held item
-        // (FUN_14165f1f0's CItem, equipped through vfunc_127), in both hands
+        // (FUN_14165f1f0's CItem, equipped through vfunc_127), in the hands its model has a group for (CEquipment::FUN_1411ec190,
+        // equipment.cpp:2174-2196): a preset without an item model fills no hand and the worn weapons stay
         var heldEquip = live?.HeldItem.Equip;
-        var right = heldEquip ?? Hand(5);
-        world.Weapon = weaponActions.HeldAction(right, heldEquip ?? Hand(4), hudModel.Tables.Items.Get, world.CanUse) is { } action
+        var heldModel = heldEquip != null ? hudModel.Tables.ItemModels.ForItem(hudModel.Tables.Items.Get(heldEquip.Id)) : null;
+        var right = heldModel?.HasSlotType(5) == true ? heldEquip : Hand(5);
+        var left = heldModel?.HasSlotType(4) == true ? heldEquip : Hand(4);
+        world.Weapon = weaponActions.HeldAction(right, left, hudModel.Tables.Items.Get, world.CanUse) is { } action
             ? (action.RightHand, action.LeftHand) : null;
         world.RightHandSkill = right != null ? hudModel.Tables.Items.Get(right.Id)?.ObjectWeaponSkillId ?? 0 : 0;
         // WorldService::FUN_141bdb660 -> CubeMapInformationService::FUN_1410c3cd0: the home's rows of the kind, for the own account and party
