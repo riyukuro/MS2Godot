@@ -93,6 +93,12 @@ public interface IInteractHost
     /// <summary>CInteractObject::SetVisible (@0x1413fdca0, interactobject.cpp:485-494): the action key's pick gained or lost
     /// its highlight, SetEntityHighlight(entity id, on, colour 1, false) (util.cpp:1426-1435). Called only on a change.</summary>
     void OnHighlightChanged(LiveInteractObject obj, bool on) { }
+    /// <summary>UIGuildFlagTooltip::HideTooltip (Unk_GetUI(0x4ea8)) in InteractAction::vfunc_1 (@0x140958120,
+    /// actionkeyobject.cpp:1460-1464): the previous pick is no longer the one found, before it loses its highlight.</summary>
+    void HideFlagTooltip() { }
+    /// <summary>UIGuildFlagTooltip::ShowTooltip(name) in InteractAction::vfunc_1 (actionkeyobject.cpp:1467-1472): the pick
+    /// <paramref name="name"/> (the object's GetName), after it gained its highlight.</summary>
+    void ShowFlagTooltip(string name) { }
     /// <summary>SSG_INTERACT_REMOVE's effect (scenestategame.cpp:6415-6426): CEffectService::InsertEffect, one-shot, at the
     /// object's position with no rotation, object kind 0, before the object is removed.</summary>
     void OnObjectRemoveEffect(LiveInteractObject obj, string effect) { }
@@ -190,6 +196,11 @@ public sealed class LiveInteractObject
     public FieldEntity TelescopeEntity;
     /// <summary>The object's NotifyCutSceneCinematicSkip registration (interactobject.cpp:985), null when not registered.</summary>
     internal Action TelescopeSkip;
+    InteractDisplayImage display;
+    /// <summary>A display image's (kind 5, CInteractDisplayImage) ranking fields; null for the other kinds.</summary>
+    public InteractDisplayImage Display => Kind == InteractObjectMessage.KindDisplayImage ? display ??= new InteractDisplayImage() : null;
+    /// <summary>The row's displayURL type (m_spRow->m_displayUrl.m_nType), 0 without a row.</summary>
+    public int DisplayUrlType => Row?.DisplayUrlType ?? 0;
 }
 
 /// <summary>
@@ -1113,7 +1124,8 @@ public sealed class LiveInteractObjects : ICastingEventListener
     /// <summary>
     /// InteractAction::vfunc_1 (@0x140958120, actionkeyobject.cpp:1456-1478) with FindUsableInteractObject (@0x140958e70,
     /// :1480-1498): the nearest reactable object (FUN_141bc6090(pos, 1)) that passes the home, arena and quest checks. The
-    /// previous pick loses its highlight when it changes; a pick of the wrong kind (vfunc_13: InteractAction rejects 6 and
+    /// previous pick hides the guild flag tooltip and loses its highlight when it changes, a new pick gains it and asks the
+    /// tooltip to show (<see cref="IInteractHost.ShowFlagTooltip"/>); a pick of the wrong kind (vfunc_13: InteractAction rejects 6 and
     /// 8, the billboard action takes only 8) makes the action not apply.
     /// </summary>
     bool PollAction(Vec3 playerPos, ref LiveInteractObject pick, bool billBoard)
@@ -1124,7 +1136,11 @@ public sealed class LiveInteractObjects : ICastingEventListener
             obj = FindNearest(playerPos, skipDisabled: true);
             if (obj != null && !(CheckHomePrivilege(obj) && CheckArenaTeam(obj) && CheckQuestMask(obj))) obj = null;
         }
-        if (pick != null && pick != obj) SetVisible(pick, false);
+        if (pick != null && pick != obj)
+        {
+            host.HideFlagTooltip();
+            SetVisible(pick, false);
+        }
         if (obj == null) return false;
         bool accepts = billBoard
             ? obj.Kind == InteractObjectMessage.KindBillBoard
@@ -1132,6 +1148,7 @@ public sealed class LiveInteractObjects : ICastingEventListener
         if (!accepts) return false;
         SetVisible(obj, true);
         pick = obj;
+        host.ShowFlagTooltip(obj.Name);
         return true;
     }
 

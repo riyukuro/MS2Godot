@@ -204,6 +204,28 @@ public partial class HudScene
         uiRoot.AddChild(guildHouseUpgradeMovie);
     }
 
+    /// <summary>The guild flag tooltip (UIGuildFlagTooltip 0x4ea8, uiguildflagtooltip.cpp), loaded hidden with the field HUD
+    /// (uiservice.cpp:815) and kept across relayouts; the action key's interact pick shows and hides it.</summary>
+    public GuildFlagTooltipController GuildFlagTooltip { get; private set; }
+    MovieDialog guildFlagTooltip;
+    Ms2.Formats.World.RankingArenaDataTable arenaGrades;
+
+    void GuildFlagTooltipPane(Control ui)
+    {
+        GuildFlagTooltip = new GuildFlagTooltipController
+        {
+            FindProp = name => Ms2Godot.Net.LiveSession.Instance?.InteractObjects?.ByName(name),
+            SeasonRank = score => GuildState().GetSeason().GetRankForScore(score),
+            ArenaGrade = rating => (arenaGrades ??= new Ms2.Formats.World.RankingArenaDataTable(assets.Packs)).GetGradeOfRating(rating).Id,
+            Project = ProjectActionTarget,
+        };
+        guildFlagTooltip = new MovieDialog(assets, GuildFlagTooltip, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        ui.AddChild(guildFlagTooltip);
+    }
+
+    void HideGuildFlagTooltip() => GuildFlagTooltip?.HideTooltip();
+    void ShowGuildFlagTooltip(string name) => GuildFlagTooltip?.ShowTooltip(name);
+
     /// <summary>The scripted live run's guild house upgrade toggle (the house page's upgrade popup button).</summary>
     public void ToggleGuildHouseUpgradeScripted() => ToggleGuildHouseUpgrade();
 

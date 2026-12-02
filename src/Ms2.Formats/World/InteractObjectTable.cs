@@ -27,6 +27,11 @@ public sealed class InteractObjectRow
     // <ui>
     public string UiSwf = "", UiValue = "";
 
+    // <displayURL> (m_displayUrl, interactobjectdata.cpp:368-372): the display image's indirect url and its kind (1 guild
+    // trophy, 2 character trophy, 3 guild score, 4 character build point, 5 character score; CInteractDisplayImage reads it).
+    public string DisplayIndirectUrl = "";
+    public int DisplayUrlType;
+
     // <gathering>
     public int GatheringRecipeId;
 
@@ -130,6 +135,10 @@ public sealed class InteractObjectTable
                             case "ui":
                                 row.UiSwf = sub.GetAttribute("swf") ?? "";
                                 row.UiValue = sub.GetAttribute("value") ?? "";
+                                break;
+                            case "displayURL":
+                                row.DisplayIndirectUrl = sub.GetAttribute("indirectURL") ?? "";
+                                row.DisplayUrlType = Int(sub.GetAttribute("type"));
                                 break;
                             case "gathering":
                                 row.GatheringRecipeId = Int(sub.GetAttribute("receipeID"));

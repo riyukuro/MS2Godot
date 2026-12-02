@@ -100,6 +100,9 @@ public class LiveInteractObjectsTests
         public void OnStateEffectChanged(LiveInteractObject obj, string effect) => StateEffects.Add((obj.Name, effect));
         public readonly List<(string name, bool on)> Highlights = new();
         public void OnHighlightChanged(LiveInteractObject obj, bool on) => Highlights.Add((obj.Name, on));
+        public List<string> FlagTooltip;   // set to record the flag tooltip calls (unset: the zero-allocation polls)
+        public void HideFlagTooltip() => FlagTooltip?.Add("hide");
+        public void ShowFlagTooltip(string name) => FlagTooltip?.Add("show " + name);
         public readonly List<(string name, string effect)> RemoveEffects = new();
         public void OnObjectRemoveEffect(LiveInteractObject obj, string effect) => RemoveEffects.Add((obj.Name, effect));
         public readonly List<string> Removed = new();
@@ -568,6 +571,45 @@ public class LiveInteractObjectsTests
     // InteractAction::vfunc_1 (actionkeyobject.cpp:1456-1478) and GatheringAction (:2485) call CInteractObject::SetVisible
     // (interactobject.cpp:485-494) on every poll: the pick in range gets the entity's highlight, the one it replaced and one
     // out of range lose it (SetEntityHighlight, util.cpp:1426-1435); the drawn side hears each change once
+    // InteractAction::vfunc_1 (@0x140958120, actionkeyobject.cpp:1456-1478): a changed pick first hides the guild flag tooltip
+    // (UIGuildFlagTooltip::HideTooltip), every poll that keeps or takes a pick asks it to show that pick's name (ShowTooltip,
+    // which ignores the ask while one shows); a rejected kind and nothing in range ask no show
+    [Test]
+    public void TheActionKeysPickHidesAndShowsTheGuildFlagTooltip()
+    {
+        var host = new Host { FlagTooltip = new() };
+        var tbl = MakeTable(
+            new InteractObjectRow { Id = 1, Type = InteractObjectMessage.KindDisplayImage, InteractionDistance = 200 },
+            new InteractObjectRow { Id = 2, Type = 1, InteractionDistance = 200 },
+            new InteractObjectRow { Id = 3, Type = 6, InteractionDistance = 300 });
+        var live = new LiveInteractObjects(host, tbl);
+        live.Attach(new[]
+        {
+            XblockEntity("flag", 1, new Vec3(10, 0, 0)),
+            XblockEntity("lever", 2, new Vec3(400, 0, 0)),
+            XblockEntity("ore", 3, new Vec3(1000, 0, 0)),
+        });
+        live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeAllState, State = 1 });
+
+        Assert.That(live.PollInteractAction(new Vec3(0, 0, 0)), Is.True);
+        Assert.That(live.PollInteractAction(new Vec3(0, 0, 0)), Is.True);
+        Assert.That(host.FlagTooltip, Is.EqualTo(new[] { "show flag", "show flag" }), "each poll asks for its pick");
+        Assert.That(live.ByName("flag").Display, Is.Not.Null, "a display image has its ranking fields");
+        Assert.That(live.ByName("lever").Display, Is.Null);
+
+        host.FlagTooltip.Clear();
+        Assert.That(live.PollInteractAction(new Vec3(390, 0, 0)), Is.True);
+        Assert.That(host.FlagTooltip, Is.EqualTo(new[] { "hide", "show lever" }), "the changed pick hides first");
+
+        host.FlagTooltip.Clear();
+        Assert.That(live.PollInteractAction(new Vec3(5000, 0, 0)), Is.False);
+        Assert.That(host.FlagTooltip, Is.EqualTo(new[] { "hide" }), "nothing in range");
+
+        host.FlagTooltip.Clear();
+        Assert.That(live.PollInteractAction(new Vec3(1000, 0, 0)), Is.False);
+        Assert.That(host.FlagTooltip, Is.EqualTo(new[] { "hide" }), "a gathering object is not the interact action's: no show; the kept old pick name (m_strObjectId) differs, so it hides again");
+    }
+
     [Test]
     public void TheActionKeysPickGainsAndLosesItsHighlightOnceAChange()
     {

@@ -164,6 +164,8 @@ public partial class HudScene : Node, IUiStageHost
             livePortals.InteractUiDialog = OpenInteractDialog;
             livePortals.InteractUiDialogClosed = InteractDialogClosed;
             livePortals.InteractUiDialogClose = CloseInteractDialog;
+            livePortals.InteractFlagTooltipHide = HideGuildFlagTooltip;
+            livePortals.InteractFlagTooltipShow = ShowGuildFlagTooltip;
             livePortals.ReactorRewardSink = (id, grade) => EnsureRewardNotify()?.ShowItemReward(id, grade);
             livePortals.PickupRewardSink = (id, grade) => EnsureRewardNotify()?.ShowPickedItem(id, grade);
             livePortals.TalkRewardSink = (id, grade) => EnsureRewardNotify()?.ShowPickedItem(id, grade);
@@ -238,6 +240,11 @@ public partial class HudScene : Node, IUiStageHost
                 livePortals.InteractUiDialog = null;
                 livePortals.InteractUiDialogClosed = null;
                 livePortals.InteractUiDialogClose = null;
+            }
+            if (livePortals.InteractFlagTooltipHide == (Action)HideGuildFlagTooltip)
+            {
+                livePortals.InteractFlagTooltipHide = null;
+                livePortals.InteractFlagTooltipShow = null;
             }
         }
         unwatchDamage?.Invoke();
@@ -500,6 +507,7 @@ public partial class HudScene : Node, IUiStageHost
         LapenshardShieldBarPane();      // under the target bar, fed by its hits
         KillCounter(uiRoot);
         ActionTooltipPane(uiRoot, constants);
+        GuildFlagTooltipPane(uiRoot);
         SystemTextLines(uiRoot);
         FameContentsNotify(uiRoot);
         CastingGauge(uiRoot);
@@ -5148,6 +5156,7 @@ public partial class HudScene : Node, IUiStageHost
         TargetBar?.Process();
         LapenshardShieldBarTick();           // UILapenshardShieldBar::vfunc_15
         KillCount?.Process();                // UIKillCount::vfunc_15: hidden once the combo's window passed
+        GuildFlagTooltip?.Process();          // UIGuildFlagTooltip::vfunc_15: kept over its object, else taken down
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry
         mastery?.Process(Godot.Time.GetTicksMsec());

@@ -1,0 +1,244 @@
+using System.Diagnostics;
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Model;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>UIGuildFlagTooltip (uiguildflagtooltip.cpp) on its movie (needs MS2_DATA): the show by the display image's
+/// displayURL type, the hide and its OnEndHide, the place over the object, and the data the types read (every displayURL row of
+/// the interact tables, the arena grades of pvpRankingDuelMode.xml).</summary>
+[DataFixture]
+public class GuildFlagTooltipTests
+{
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static readonly PerDataSet<GameTables> tablesBySet = new();
+
+    static void Setup()
+    {
+        var d = DataSets.Dir();
+        packs ??= TestData.Packs(d);
+        src ??= TestData.Movies(packs);
+        tables ??= new GameTables(packs, "en");
+    }
+
+    static LiveInteractObject Flag(string name, int type)
+    {
+        var o = new LiveInteractObject
+        {
+            Name = name,
+            Kind = InteractObjectMessage.KindDisplayImage,
+            Position = new Vec3(100, 200, 300),
+            Row = new InteractObjectRow { Id = 1, Type = InteractObjectMessage.KindDisplayImage, DisplayUrlType = type },
+        };
+        var d = o.Display;
+        d.GuildName = "Guild"; d.GuildRank = 3; d.GuildTrophy = 1200; d.GuildScore = 4500;
+        d.CharName = "Char"; d.CharRank = 7; d.CharTrophy = 800; d.CharBuildPoint = 950; d.CharScore = 2100;
+        return o;
+    }
+
+    static (GuildFlagTooltipController C, Runtime Rt) Open(Dictionary<string, LiveInteractObject> props, MovieSource from = null)
+    {
+        Setup();
+        var c = new GuildFlagTooltipController
+        {
+            FindProp = n => props.TryGetValue(n, out var o) ? o : null,
+            SeasonRank = score => score / 1000,
+            ArenaGrade = rating => rating / 300,
+            Project = at => ((float)at.X, (float)at.Y),
+        };
+        var (rt, p) = (from ?? src).Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
+        p.StageW = 1920; p.StageH = 1080;
+        var h = new UiHost(p, c, new UiModel(tables));
+        Assert.That(h.Load(), Is.True, c.Movie + " load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 3; i++) p.Tick();
+        return (c, rt);
+    }
+
+    static bool Visible(GuildFlagTooltipController c) => Rt.ToBoolean(c.Host.Get(c.Host.Entity, "visible"));
+
+    /// <summary>The load: hidden (the constructor's m_58 = 0), nothing shown, no runtime error.</summary>
+    [Test, GameData]
+    public void TheTooltipLoadsHidden()
+    {
+        var (c, rt) = Open(new());
+        Assert.That(rt.Errors, Is.Empty);
+        Assert.That(Visible(c), Is.False);
+        Assert.That(c.Showing, Is.False);
+    }
+
+    /// <summary>ShowTooltip (@0x1412c4050) for each displayURL type: 1 and 2 show(caption, score, rank) with the guild's and the
+    /// character's trophy, 3 showPvp with the guild score and its season grade, 4 showBuilder with the build points, 5 showPvp
+    /// with the character's score and its arena grade; the entity shows, placed half its size left and up of the projected
+    /// point 150 above the object, and the movie raises no error.</summary>
+    [Test, GameData]
+    public void EachDisplayTypeCallsItsShowWithCaptionScoreAndRank()
+    {
+        var want = new Dictionary<int, (string, object[])>
+        {
+            [1] = ("show", new object[] { "Guild", 1200, 3 }),
+            [2] = ("show", new object[] { "Char", 800, 7 }),
+            [3] = ("showPvp", new object[] { "Guild", 4500, 3, 4 }),
+            [4] = ("showBuilder", new object[] { "Char", 950, 7 }),
+            [5] = ("showPvp", new object[] { "Char", 2100, 7, 7 }),
+        };
+        foreach (var (type, (method, args)) in want)
+        {
+            var (c, rt) = Open(new() { ["flag"] = Flag("flag", type) });
+            c.ShowTooltip("flag");
+            c.Host.Player.Tick();
+            Assert.That(c.Showing, Is.True, $"type {type}");
+            Assert.That(c.LastShow.Method, Is.EqualTo(method), $"type {type}");
+            Assert.That(c.LastShow.Args, Is.EqualTo(args), $"type {type}");
+            Assert.That(Visible(c), Is.True, $"type {type}");
+            float w = (float)Math.Ceiling(Rt.ToNumber(c.Host.Get(c.Host.Entity, "width")));
+            float h = (float)Math.Ceiling(Rt.ToNumber(c.Host.Get(c.Host.Entity, "height")));
+            c.Process();
+            Assert.That(c.Place, Is.EqualTo((100 - w * 0.5f, 200 - h * 0.5f)), $"type {type} place");
+            Assert.That(rt.Errors, Is.Empty, $"type {type}");
+        }
+    }
+
+    /// <summary>No caption (a type that is none of 1..5, or no answer yet) and an object that is not a display image show
+    /// nothing; the name is still kept (m_78 is set before the checks).</summary>
+    [Test, GameData]
+    public void NoCaptionOrNoDisplayImageShowsNothing()
+    {
+        var mesh = new LiveInteractObject { Name = "lever", Kind = InteractObjectMessage.KindMesh, Row = new InteractObjectRow { Id = 2, Type = 1 } };
+        var blank = Flag("blank", 2);
+        blank.Display.CharName = "";
+        var (c, _) = Open(new() { ["none"] = Flag("none", 0), ["lever"] = mesh, ["blank"] = blank });
+        foreach (var n in new[] { "none", "lever", "blank", "missing" })
+        {
+            c.ShowTooltip(n);
+            Assert.That(c.Showing, Is.False, n);
+            Assert.That(c.ObjectName, Is.EqualTo(n), n);
+        }
+        Assert.That(c.LastShow.Method, Is.Null);
+        Assert.That(Visible(c), Is.False);
+    }
+
+    /// <summary>A show while one shows is ignored (m_70); HideTooltip runs the movie's hide, whose end calls OnEndHide, which
+    /// clears the state so the next pick shows.</summary>
+    [Test, GameData]
+    public void AShowWaitsForTheHidesEnd()
+    {
+        var (c, rt) = Open(new() { ["a"] = Flag("a", 1), ["b"] = Flag("b", 2) });
+        c.ShowTooltip("a");
+        c.ShowTooltip("b");
+        Assert.That(c.ObjectName, Is.EqualTo("a"), "the second show is ignored");
+        c.HideTooltip();
+        for (int i = 0; i < 120 && c.Showing; i++) c.Host.Player.Tick();
+        Assert.That(c.Showing, Is.False, "the movie's hide ends in OnEndHide");
+        Assert.That(c.ObjectName, Is.Empty);
+        c.ShowTooltip("b");
+        Assert.That(c.LastShow.Args, Is.EqualTo(new object[] { "Char", 800, 7 }));
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>vfunc_15 (@0x1412c3f70): a shown tooltip whose object is gone or off the screen side is taken down (hidden,
+    /// state cleared); the movie stays loaded, so a later pick shows again.</summary>
+    [Test, GameData]
+    public void AFailedPlaceTakesTheTooltipDown()
+    {
+        var props = new Dictionary<string, LiveInteractObject> { ["a"] = Flag("a", 4) };
+        var (c, _) = Open(props);
+        c.ShowTooltip("a");
+        props.Remove("a");
+        c.Process();
+        Assert.That((c.Showing, c.ObjectName, Visible(c)), Is.EqualTo((false, "", false)));
+        props["a"] = Flag("a", 4);
+        c.ShowTooltip("a");
+        Assert.That((c.Showing, Visible(c)), Is.EqualTo((true, true)));
+        c.Project = _ => null;
+        c.Process();
+        Assert.That(c.Showing, Is.False, "behind the camera");
+    }
+
+    /// <summary>Every interact object row with a displayURL on each data set: a display image (kind 5) with a type the tooltip
+    /// knows (1..5) and an indirect url; type 5 reads the arena grades, which load all seven.</summary>
+    [Test, GameData]
+    public void EveryDisplayUrlRowHasAKnownTypeAndTheArenaGradesLoad()
+    {
+        Setup();
+        var tbl = InteractObjectTable.Load(packs);
+        var rows = tbl.Rows.Where(r => r.DisplayUrlType != 0 || r.DisplayIndirectUrl.Length > 0).ToList();
+        var bad = rows.Where(r => r.Type != InteractObjectMessage.KindDisplayImage || r.DisplayUrlType is < 1 or > 5)
+            .Select(r => $"{r.Id} kind {r.Type} type {r.DisplayUrlType}").ToList();
+        var images = tbl.Rows.Count(r => r.Type == InteractObjectMessage.KindDisplayImage);
+        var types = rows.GroupBy(r => r.DisplayUrlType).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}");
+        TestContext.Out.WriteLine($"{DataSets.Name}: {images} display images, {rows.Count} with displayURL ({string.Join(" ", types)})");
+        Assert.That(rows, Is.Not.Empty, "the display images have displayURL rows");
+        Assert.That(bad, Is.Empty);
+        var arena = new RankingArenaDataTable(packs);
+        if (rows.Any(r => r.DisplayUrlType == 5)) Assert.That(arena.Loaded, Is.True, RankingArenaDataTable.File);
+        if (!arena.Loaded) return;
+        for (int g = 1; g < 8; g++)
+        {
+            var row = arena.GetGrade(g);
+            Assert.That(row.Id, Is.EqualTo(g));
+            Assert.That(arena.GetGradeOfRating(row.GradeRating).Id, Is.EqualTo(g), $"grade {g} at its own rating");
+            if (g > 1) Assert.That(arena.GetGradeOfRating(row.GradeRating - 1).Id, Is.EqualTo(g - 1), $"just under grade {g}");
+        }
+        Assert.That(arena.GetGradeOfRating(int.MinValue).Id, Is.EqualTo(1));
+        Assert.That(arena.GetGradeOfRating(int.MaxValue).Id, Is.EqualTo(7));
+    }
+
+    /// <summary>GetGradeOfRating (@0x140769000) on a table: the first grade above the rating less one, grade 1 at the bottom,
+    /// grade 7 at the top; a table without every grade is not loaded.</summary>
+    [Test]
+    public void ArenaGradeOfRating()
+    {
+        string Xml(int n) => "<ms2>" + string.Concat(Enumerable.Range(1, n).Select(g => $"<gradeInfo grade=\"{g}\" gradeRating=\"{(g - 1) * 100}\"/>")) + "</ms2>";
+        var t = new RankingArenaDataTable(System.Xml.Linq.XDocument.Parse(Xml(7)));
+        Assert.That(t.Loaded, Is.True);
+        Assert.That(new[] { -5, 0, 99, 100, 350, 600, 9999 }.Select(r => t.GetGradeOfRating(r).Id), Is.EqualTo(new[] { 1, 1, 1, 2, 4, 7, 7 }));
+        Assert.That(t.GetGrade(9).Id, Is.EqualTo(1));
+        Assert.That(new RankingArenaDataTable(System.Xml.Linq.XDocument.Parse(Xml(6))).Loaded, Is.False);
+    }
+
+    /// <summary>FUN_141400800: the indirect url's XML answer read by type.</summary>
+    [Test]
+    public void TheIndirectAnswerFillsTheFieldsOfItsType()
+    {
+        var d = new InteractDisplayImage();
+        d.ApplyXml(3, "<guild name=\"G\" rank=\"2\" trophy=\"30\" score=\"40\"/>");
+        Assert.That((d.DisplayName(3), d.Rank(3), d.DisplayScore(1), d.DisplayScore(3)), Is.EqualTo(("G", 2, 30, 40)));
+        d.ApplyXml(4, "<x name=\"C\" build_point=\"9\" rank=\"5\"/>");
+        Assert.That((d.DisplayName(4), d.DisplayScore(4), d.Rank(4)), Is.EqualTo(("C", 9, 5)));
+        d.ApplyXml(5, "not xml <");
+        Assert.That(d.DisplayName(5), Is.EqualTo("C"), "unparsed text changes nothing");
+        Assert.That(d.DisplayName(6), Is.Empty);
+    }
+
+    /// <summary>The open cost on each data set: cold (a new movie source), first in the session, repeat.</summary>
+    [Test, GameData]
+    public void OpenCostThreeCases()
+    {
+        Setup();
+        var sw = Stopwatch.StartNew();
+        long a0 = GC.GetAllocatedBytesForCurrentThread();
+        var k = packs;
+        Open(new(), new MovieSource(n => k.FindByFileName("Resource/Gfx", n + ".gfx") is { } e ? k.Read("Resource/Gfx", e) : null));
+        var cold = (sw.Elapsed.TotalMilliseconds, GC.GetAllocatedBytesForCurrentThread() - a0);
+        sw.Restart(); a0 = GC.GetAllocatedBytesForCurrentThread();
+        Open(new());
+        var first = (sw.Elapsed.TotalMilliseconds, GC.GetAllocatedBytesForCurrentThread() - a0);
+        sw.Restart(); a0 = GC.GetAllocatedBytesForCurrentThread();
+        Open(new());
+        var repeat = (sw.Elapsed.TotalMilliseconds, GC.GetAllocatedBytesForCurrentThread() - a0);
+        TestContext.Out.WriteLine($"{DataSets.Name} open: cold {cold.Item1:F1} ms {cold.Item2 / 1024} KB, first in session {first.Item1:F1} ms "
+            + $"{first.Item2 / 1024} KB, repeat {repeat.Item1:F1} ms {repeat.Item2 / 1024} KB");
+        Assert.That(repeat.Item1, Is.LessThan(2000));
+    }
+}
