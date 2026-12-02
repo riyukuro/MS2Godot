@@ -83,10 +83,16 @@ public class MessageBoxTests
         return (h, c);
     }
 
+    Func<string, string> commonByKeyBefore;
+
+    [SetUp]
+    public void KeepCommonByKey() => commonByKeyBefore = MessageBoxData.CommonByKey;
+
     [TearDown]
     [GameData]
     public void Drop()
     {
+        MessageBoxData.CommonByKey = commonByKeyBefore;
         foreach (var e in errors ?? Array.Empty<object>()) TestContext.WriteLine("  error: " + e);
         MessageBoxQueue.Clear(0);
         MessageBoxQueue.Layer = null;

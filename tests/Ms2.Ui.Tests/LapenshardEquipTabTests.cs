@@ -149,18 +149,22 @@ public class LapenshardEquipTabTests
         void Count(string m) { if (m.EndsWith("LapenshardEquipSlot/handleMousePress", StringComparison.Ordinal)) presses++; }
         int before = h.RT.Errors.Count;
         var ms = new List<double>(); var bytes = new List<long>();
-        for (int r = 0; r < 25; r++)
+        try
         {
-            p.MouseMove(x, y);
-            if (r == 5) Interp.OnCall += Count;
-            long a0 = GC.GetAllocatedBytesForCurrentThread(); long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            p.MouseButton(true);
-            long t1 = System.Diagnostics.Stopwatch.GetTimestamp(); long a1 = GC.GetAllocatedBytesForCurrentThread();
-            if (r == 5) Interp.OnCall -= Count;
-            p.MouseButton(false);
-            for (int i = 0; i < 2; i++) p.Tick();
-            if (r >= 5) { ms.Add((t1 - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency); bytes.Add(a1 - a0); }
+            for (int r = 0; r < 25; r++)
+            {
+                p.MouseMove(x, y);
+                if (r == 5) Interp.OnCall += Count;
+                long a0 = GC.GetAllocatedBytesForCurrentThread(); long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                p.MouseButton(true);
+                long t1 = System.Diagnostics.Stopwatch.GetTimestamp(); long a1 = GC.GetAllocatedBytesForCurrentThread();
+                if (r == 5) Interp.OnCall -= Count;
+                p.MouseButton(false);
+                for (int i = 0; i < 2; i++) p.Tick();
+                if (r >= 5) { ms.Add((t1 - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency); bytes.Add(a1 - a0); }
+            }
         }
+        finally { Interp.OnCall -= Count; }      // a press that throws leaves no hook on the shared interpreter
         TestContext.WriteLine($"PRESS lapenshard equip slot: handleMousePress calls {presses}; ms avg {ms.Average():F3} max {ms.Max():F3}; bytes avg {bytes.Average():F0} max {bytes.Max()}");
         Assert.That(presses, Is.EqualTo(1), "one press run, no re-dispatch");
         Assert.That(h.RT.Errors.Skip(before), Is.Empty);
