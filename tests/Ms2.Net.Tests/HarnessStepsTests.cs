@@ -191,16 +191,75 @@ public class HarnessStepsTests
     }
 
     [Test]
-    public void KillStepParsesAnIdOrAny()
+    public void KillStepParsesAnIdAnyOrBoss()
     {
-        Assert.That(HarnessSteps.Kill("kill:24000409"), Is.EqualTo((24000409, 1)));
-        Assert.That(HarnessSteps.Kill("kill:24000409:3"), Is.EqualTo((24000409, 3)));
-        Assert.That(HarnessSteps.Kill("kill:any"), Is.EqualTo((0, 1)));      // any attackable npc: the step used to throw on "any" before its try and ended the run in silence
-        Assert.That(HarnessSteps.Kill("kill:any:2"), Is.EqualTo((0, 2)));
-        Assert.That(HarnessSteps.Kill("kill:boss"), Is.Null);
+        var K = HarnessSteps.KillPick.Id;
+        Assert.That(HarnessSteps.Kill("kill:24000409"), Is.EqualTo(new HarnessSteps.KillStep(K, 24000409, 1)));
+        Assert.That(HarnessSteps.Kill("kill:24000409:3"), Is.EqualTo(new HarnessSteps.KillStep(K, 24000409, 3)));
+        // any attackable npc: the step used to throw on "any" before its try and ended the run in silence
+        Assert.That(HarnessSteps.Kill("kill:any"), Is.EqualTo(new HarnessSteps.KillStep(HarnessSteps.KillPick.Any, 0, 1)));
+        Assert.That(HarnessSteps.Kill("kill:any:2"), Is.EqualTo(new HarnessSteps.KillStep(HarnessSteps.KillPick.Any, 0, 2)));
+        Assert.That(HarnessSteps.Kill("kill:boss"), Is.EqualTo(new HarnessSteps.KillStep(HarnessSteps.KillPick.Boss, 0, 1)));
+        Assert.That(HarnessSteps.Kill("kill:boss:2"), Is.EqualTo(new HarnessSteps.KillStep(HarnessSteps.KillPick.Boss, 0, 2)));
         Assert.That(HarnessSteps.Kill("kill:1:0"), Is.Null);
+        Assert.That(HarnessSteps.Kill("kill:0"), Is.Null);
+        Assert.That(HarnessSteps.Kill("kill:-5"), Is.Null);
+        Assert.That(HarnessSteps.Kill("kill:x"), Is.Null);
+        Assert.That(HarnessSteps.Kill("kill:"), Is.Null);
+        Assert.That(HarnessSteps.Kill("kill:1:2:3"), Is.Null);
         Assert.That(HarnessSteps.Kill("killcount:3"), Is.Null);
     }
+
+    sealed record Npc(int Row, bool Attackable, bool Boss, float Dist);
+
+    static Npc Pick(string step, params Npc[] npcs) =>
+        HarnessSteps.KillTarget(HarnessSteps.Kill(step).Value, npcs, n => n.Row, n => n.Attackable, n => n.Boss, n => n.Dist);
+
+    [Test]
+    public void KillAnyTakesTheNearestNonBossBeforeABoss()
+    {
+        var boss = new Npc(23500005, true, true, 100);
+        var far = new Npc(23000001, true, false, 900);
+        var near = new Npc(23000002, true, false, 400);
+        var talk = new Npc(11000001, false, false, 10);
+        // the boss stands nearest, but a first fight goes to a wave mob: the nearest attackable non-boss
+        Assert.That(Pick("kill:any", boss, far, near, talk), Is.SameAs(near));
+        Assert.That(Pick("kill:any", near, far, boss), Is.SameAs(near));
+        // only the boss is left: any takes it
+        Assert.That(Pick("kill:any", talk, boss), Is.SameAs(boss));
+        // nothing attackable: none
+        Assert.That(Pick("kill:any", talk), Is.Null);
+    }
+
+    [Test]
+    public void KillBossAndKillIdStillReachTheBoss()
+    {
+        var boss = new Npc(23500005, true, true, 900);
+        var boss2 = new Npc(23500006, true, true, 300);
+        var mob = new Npc(23000002, true, false, 100);
+        var talk = new Npc(11000001, false, false, 10);
+        Assert.That(Pick("kill:boss", mob, boss, boss2, talk), Is.SameAs(boss2));
+        Assert.That(Pick("kill:boss", mob, talk), Is.Null);
+        Assert.That(Pick("kill:23500005", mob, boss, boss2), Is.SameAs(boss));
+        // an id names the row, attackable or not (a talk npc of that id is still the one asked for)
+        Assert.That(Pick("kill:11000001", mob, talk), Is.SameAs(talk));
+    }
+
+    [Test]
+    public void BoxAllStepParses()
+    {
+        Assert.That(HarnessSteps.BoxAll("box:all"), Is.EqualTo(4));
+        Assert.That(HarnessSteps.BoxAll("box:all:10"), Is.EqualTo(10));
+        Assert.That(HarnessSteps.BoxAll("box:all:0"), Is.Null);
+        Assert.That(HarnessSteps.BoxAll("box:all:x"), Is.Null);
+        Assert.That(HarnessSteps.BoxAll("box:all:1:2"), Is.Null);
+        Assert.That(HarnessSteps.BoxAll("box:allx"), Is.Null);
+        Assert.That(HarnessSteps.BoxAll("box:3"), Is.Null);
+    }
+
+    [TestCase("mobsx")]
+    [TestCase("skipscenes")]
+    public void ALongerWordIsNoMovesStep(string step) => Assert.That(HarnessSteps.RunsAmongMoves(step), Is.False);
 
     [Test]
     public void SkipSceneStepParses()
@@ -251,5 +310,6 @@ public class HarnessStepsTests
         Assert.That(HarnessSteps.Mobs("mobs:x"), Is.Null);
         Assert.That(HarnessSteps.Mobs("mobs:1:2:3"), Is.Null);
         Assert.That(HarnessSteps.Mobs("mobsx"), Is.Null);
+        Assert.That(HarnessSteps.Mobs("mobloot:1"), Is.Null);
     }
 }

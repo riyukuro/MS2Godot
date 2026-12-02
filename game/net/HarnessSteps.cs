@@ -17,11 +17,20 @@ public static class HarnessSteps
     /// act on the field the player stands in. "combat:a,b" runs any combat steps in a row.</summary>
     static readonly string[] AmongMoves =
     {
-        "combat:", "place:", "interact:", "reactable:", "telescope:", "sysshop:", "displayimage:", "trigger:", "learningauto:", "skipscene", "mobs",
+        "combat:", "place:", "interact:", "reactable:", "telescope:", "sysshop:", "displayimage:", "trigger:", "learningauto:",
     };
 
+    /// <summary>The combat steps among the moves that are a bare word or the word with ":" arguments (a longer word is another step).</summary>
+    static readonly string[] AmongMovesWords = { "skipscene", "mobs" };
+
     /// <summary>The step is a combat-grammar step the moves run through the combat step runner.</summary>
-    public static bool RunsAmongMoves(string step) => AmongMoves.Any(p => step.StartsWith(p, StringComparison.Ordinal)) || EquipWithOptions(step);
+    public static bool RunsAmongMoves(string step) => AmongMoves.Any(p => step.StartsWith(p, StringComparison.Ordinal))
+        || AmongMovesWords.Any(w => IsWord(step, w)) || EquipWithOptions(step);
+
+    /// <summary>The step is <paramref name="word"/> alone or <paramref name="word"/> followed by ":" and its arguments.</summary>
+    static bool IsWord(string step, string word) => step.StartsWith(word, StringComparison.Ordinal) && (step.Length == word.Length || step[word.Length] == ':');
+
+    static bool Num(string s, out int v) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
 
     /// <summary>"equip:id:copies:options" (the combat grammar's equip with item command options) is the combat step among the moves
     /// too. The moves' own "equip:id[:slot]" (a bag item put on by slot) keeps its form: its second part is a slot, the combat
@@ -149,38 +158,75 @@ public static class HarnessSteps
     /// then lists them. Null when the step is not this one or a part is bad.</summary>
     public static (int Secs, int Min)? Mobs(string step)
     {
-        if (step != "mobs" && !step.StartsWith("mobs:", StringComparison.Ordinal)) return null;
+        if (!IsWord(step, "mobs")) return null;
         var p = step.Split(':');
         if (p.Length > 3) return null;
         int secs = 20, min = 1;
-        if (p.Length > 1 && (!int.TryParse(p[1], out secs) || secs < 0)) return null;
-        if (p.Length > 2 && (!int.TryParse(p[2], out min) || min < 0)) return null;
+        if (p.Length > 1 && (!Num(p[1], out secs) || secs < 0)) return null;
+        if (p.Length > 2 && (!Num(p[2], out min) || min < 0)) return null;
         return (secs, min);
     }
 
-    /// <summary>"kill:&lt;npc id|any&gt;[:count]": the npc row id to kill (0 for "any": the nearest attackable npc) and how many (default 1).
-    /// Null when the id is neither a number nor "any" or the count is not a positive number.</summary>
-    public static (int Id, int Count)? Kill(string step)
+    /// <summary>Which npcs a kill step takes: one npc row id, any attackable npc (a non-boss first), or an attackable boss.</summary>
+    public enum KillPick { Id, Any, Boss }
+
+    /// <summary>A parsed kill step: what it takes (<see cref="Id"/> is the row id for <see cref="KillPick.Id"/>, 0 otherwise) and how many.</summary>
+    public readonly record struct KillStep(KillPick Pick, int Id, int Count);
+
+    /// <summary>"kill:&lt;npc id|any|boss&gt;[:count]": the npcs to kill and how many (default 1). "any" takes the nearest attackable npc
+    /// that is no boss and a boss only when no other is left, so a first fight is not with the room's boss; "boss" takes an attackable
+    /// boss only. Null when the target is not a positive id, "any" or "boss", the count is not a positive number, or a part is left over.</summary>
+    public static KillStep? Kill(string step)
     {
         if (!step.StartsWith("kill:", StringComparison.Ordinal)) return null;
         var p = step.Split(':');
-        int id = 0;
-        if (p[1] != "any" && !int.TryParse(p[1], out id)) return null;
-        int count = 1;
-        if (p.Length > 2 && (!int.TryParse(p[2], out count) || count < 1)) return null;
-        return (id, count);
+        if (p.Length > 3) return null;
+        int id = 0, count = 1;
+        var pick = p[1] switch { "any" => KillPick.Any, "boss" => KillPick.Boss, _ => KillPick.Id };
+        if (pick == KillPick.Id && (!Num(p[1], out id) || id < 1)) return null;
+        if (p.Length > 2 && (!Num(p[2], out count) || count < 1)) return null;
+        return new KillStep(pick, id, count);
+    }
+
+    /// <summary>The npc a kill step goes for among the alive <paramref name="npcs"/>: those the step takes (<see cref="Kill"/>), the
+    /// non-bosses first for "any" (by the npc row's boss flag, NpcRow.IsBoss = CNpcData::IsBoss), then the nearest. Null when none fits.</summary>
+    public static T KillTarget<T>(KillStep k, System.Collections.Generic.IEnumerable<T> npcs, Func<T, int> rowId, Func<T, bool> attackable,
+        Func<T, bool> boss, Func<T, float> distanceSquared) where T : class
+    {
+        T best = null; bool bestBoss = false; float bestD = 0;
+        foreach (var n in npcs)
+        {
+            bool takes = k.Pick switch { KillPick.Id => rowId(n) == k.Id, KillPick.Boss => attackable(n) && boss(n), _ => attackable(n) };
+            if (!takes) continue;
+            bool b = k.Pick == KillPick.Any && boss(n);
+            float d = distanceSquared(n);
+            if (best == null || (bestBoss && !b) || (bestBoss == b && d < bestD)) { best = n; bestBoss = b; bestD = d; }
+        }
+        return best;
+    }
+
+    /// <summary>"box:all[:secs per box]": how long to wait in each trigger box for an attackable npc (default 4). Null when the step
+    /// is not this one or the wait is not a positive number.</summary>
+    public static int? BoxAll(string step)
+    {
+        if (!IsWord(step, "box:all")) return null;
+        var p = step.Split(':');
+        if (p.Length > 3) return null;
+        int secs = 4;
+        if (p.Length > 2 && (!Num(p[2], out secs) || secs < 1)) return null;
+        return secs;
     }
 
     /// <summary>"skipscene[:chapters[:wait seconds]]": the most cut scene chapters to skip (default 12) and how long to wait for the next
     /// one to start after an answered box (default 8). Null when a part is not a positive number.</summary>
     public static (int Chapters, int WaitSecs)? SkipScene(string step)
     {
-        if (step != "skipscene" && !step.StartsWith("skipscene:", StringComparison.Ordinal)) return null;
+        if (!IsWord(step, "skipscene")) return null;
         var p = step.Split(':');
         int chapters = 12, wait = 8;
         if (p.Length > 3) return null;
-        if (p.Length > 1 && (!int.TryParse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out chapters) || chapters < 1)) return null;
-        if (p.Length > 2 && (!int.TryParse(p[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out wait) || wait < 1)) return null;
+        if (p.Length > 1 && (!Num(p[1], out chapters) || chapters < 1)) return null;
+        if (p.Length > 2 && (!Num(p[2], out wait) || wait < 1)) return null;
         return (chapters, wait);
     }
 
