@@ -3392,6 +3392,9 @@ public partial class LiveSession
                         var preps = prep[..star].Split(',').Select(uint.Parse).ToArray();
                         int most = int.Parse(prep[(star + 1)..eq]);
                         uint need = uint.Parse(prep[(eq + 1)..]);
+                        // an effect left from an earlier skill that ends within 3 s would be gone by the cast: it is waited out and prepped again
+                        if (live.OwnBuffList?.Buffs.FirstOrDefault(b => b.Enabled != 0 && b.Id == need) is { } left && left.EndTick - live.OwnBuffList.ServerTick() < 3000)
+                            await until(() => live.OwnBuffList?.HasEnabledWithId(need) != true, 60 * 5);
                         int n = 0, killsAtCast = kills;
                         for (; n < most && live.OwnBuffList?.HasEnabledWithId(need) != true; n++)
                         {
