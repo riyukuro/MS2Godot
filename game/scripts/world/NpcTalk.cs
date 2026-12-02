@@ -518,12 +518,20 @@ public sealed partial class NpcTalk : Node
     /// <summary>A neutral page for an npc whose only talk is its function (a shop, a storage ...), which the sandbox does not open.</summary>
     static NpcScriptTable.Script Neutral() => new() { Kind = "script", Contents = { new NpcScriptTable.Content { Text = "..." } } };
 
+    static readonly NodePath MouseMovePath = "MouseMove";
+
     public bool Start(FieldNpcs.Placed npc)
     {
         // UITalkManager::FUN_141b1fcf0 (uitalkcinematic.cpp:1403-1410): not while talking, nor before the talk interval
         if (window != null || npc == null || !TalkIntervalElapsed) return false;
         // :1411-1415: only the idle, walk, emotion, emotion idle and ride states of the own pc (TalkGate); the sandbox has no state
         if (live != null && !Ms2.Quest.TalkGate.StateAllows(live.OwnCurStateIdNow)) return false;
+        // :1427 CUIService::FUN_141adc170: the message box queue is dropped and every shown box closes (FUN_14151f460(1));
+        // :1430-1431 a mouse controller with a mode is reset to idle (its running move ends). STILL-OPEN: the npc's talk ui
+        // checks before them (GetTalkUiId's dialog vfunc_73, :1419-1424; the shop dialog 0x4e3b closed, :1425-1426) and the
+        // kind 0x23 worn gem check (FUN_141b218b0, :1879-1910) are not ported.
+        Ms2.Ui.Hud.MessageBoxQueue.Clear(1);
+        if (player != null && IsInstanceValid(player)) player.GetParent()?.GetNodeOrNull<Movement.MouseMove>(MouseMovePath)?.ResetToIdle();
         if (live != null) return RequestLiveTalk(npc);
         var n = Scripts(packs).Find(npc.Row.Id);
         // Maple2's HandleTalk: the quests (flag 4), the talk script (flag 2), and with more than one of them and a select, flag 8

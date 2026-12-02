@@ -102,8 +102,15 @@ public partial class MouseMove : Node
     public override void _Notification(int what)
     {
         if (what != NotificationWMMouseExit) return;
-        gate.Reset();
         if (Moving) GD.Print("mouse: the cursor left the window, the move stops");
+        ResetToIdle();
+    }
+
+    /// <summary>CMouseController::ResetToIdle (@0x140ad22d0): the running move ends (FUN_140ad2070) and m_nMode is 1 (the
+    /// release gate's taken press is dropped). The talk start runs it too (uitalkcinematic.cpp:1430-1431).</summary>
+    public void ResetToIdle()
+    {
+        gate.Reset();
         Stop();
     }
 
