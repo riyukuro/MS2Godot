@@ -164,9 +164,13 @@ public partial class LiveSession
         FieldNpcs.Placed clickNpc = null;         // mclick:hold and mclick:npc's npc
         FieldNpcs.Placed talkAgainNpc = null;     // talkagain's npc, mclick:npc's
         var serverNpcs = new System.Collections.Generic.List<FieldNpcs.Placed>();
-        live.NpcAdded += npc => { npcs++; lastNpc = npc; serverNpcs.Add(npc); };
+        Action<FieldNpcs.Placed> onNpcAdded = npc => { npcs++; lastNpc = npc; serverNpcs.Add(npc); };
+        live.NpcAdded += onNpcAdded;
         var goneNpcs = new System.Collections.Generic.HashSet<int>();     // object ids removed by the server or counted dead by the kill step
-        live.NpcRemoved += id => goneNpcs.Add(id);
+        Action<int> onNpcRemoved = id => goneNpcs.Add(id);
+        live.NpcRemoved += onNpcRemoved;
+        try      // the steps below keep their indent: the run's own npc handlers come off again when it ends, however it ends
+        {
         int questProgress = 0;
         live.Quests.ProgressUpdated += id => questProgress++;
         // what holds the own player's move (Player.Step's gates), for a log line
@@ -6210,6 +6214,12 @@ public partial class LiveSession
                 }
                 default: GD.Print($"live: combat: unknown step {step}"); break;
             }
+        }
+        }
+        finally
+        {
+            live.NpcAdded -= onNpcAdded;
+            live.NpcRemoved -= onNpcRemoved;
         }
     }
 }
