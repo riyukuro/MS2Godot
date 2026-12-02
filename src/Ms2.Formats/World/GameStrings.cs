@@ -54,7 +54,7 @@ public sealed class GameStrings
     public Dictionary<string, string> Table(string name, string valueAttr, string idAttr = "id")
     {
         var set = sets.GetValue(packs, _ => new SetTables());
-        lock (set) set.Reads[name] = set.Reads.GetValueOrDefault(name) + 1;
+        lock (set.Reads) set.Reads[name] = set.Reads.GetValueOrDefault(name) + 1;   // its own lock: a shared table's read holds the gate of that table only
         var d = new Dictionary<string, string>(StringComparer.Ordinal);
         bool gated = IsClientTable(name) || string.Equals(name, "stringcommon", StringComparison.OrdinalIgnoreCase);
         bool skipEmpty = IsClientTable(name) && !string.Equals(name, "racename", StringComparison.OrdinalIgnoreCase);
@@ -95,11 +95,14 @@ public sealed class GameStrings
     /// </summary>
     public static readonly IReadOnlySet<string> SharedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "npcname", "npctitle", "mapname" };
 
-    /// <summary>The per data set state: the shared tables (by language order and table) and the count of table reads.</summary>
+    /// <summary>The per data set state: the shared tables (by language order and table) and the count of table reads.
+    /// Rows and Ids are guarded by the set itself, held only to look up or store; a table's first read holds its own gate
+    /// (<see cref="Gates"/>), so a second reader of that table waits for it and the readers of other tables do not.</summary>
     sealed class SetTables
     {
         public readonly Dictionary<string, IReadOnlyDictionary<string, string>> Rows = new(StringComparer.Ordinal);
         public readonly Dictionary<string, IReadOnlyDictionary<int, string>> Ids = new(StringComparer.Ordinal);
+        public readonly Dictionary<string, object> Gates = new(StringComparer.Ordinal);
         public readonly Dictionary<string, int> Reads = new(StringComparer.OrdinalIgnoreCase);
     }
 
@@ -115,10 +118,23 @@ public sealed class GameStrings
     {
         var set = sets.GetValue(packs, _ => new SetTables());
         string key = SharedKey(name);
+        object gate;
         lock (set)
         {
-            if (!set.Rows.TryGetValue(key, out var rows)) set.Rows[key] = rows = Table(name, "name");
-            return rows;
+            if (set.Rows.TryGetValue(key, out var had)) return had;
+            if (!set.Gates.TryGetValue(key, out gate)) set.Gates[key] = gate = new object();
+        }
+        lock (gate)
+        {
+            lock (set)
+                if (set.Rows.TryGetValue(key, out var had)) return had;   // read by the reader this one waited for
+            var rows = Table(name, "name");
+            lock (set)
+            {
+                if (set.Rows.TryGetValue(key, out var had)) return had;   // adopted meanwhile (Adopt takes no gate)
+                set.Rows[key] = rows;
+                return rows;
+            }
         }
     }
 
@@ -164,7 +180,7 @@ public sealed class GameStrings
     public static int Reads(PackSet packs, string name)
     {
         if (!sets.TryGetValue(packs, out var set)) return 0;
-        lock (set) return set.Reads.GetValueOrDefault(name);
+        lock (set.Reads) return set.Reads.GetValueOrDefault(name);
     }
 
     HashSet<string> clientTables;

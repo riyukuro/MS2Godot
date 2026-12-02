@@ -38,6 +38,47 @@ public class SharedNameTablesTests
         foreach (var n in Names) Assert.That(GameStrings.Reads(packs, n), Is.EqualTo(1), n);
     }
 
+    /// <summary>
+    /// First reads on several threads at once (the field's npc prefetch is a worker's): each table is read once and every
+    /// thread gets its rows object, while reads of the other shared table and of an unshared one go on beside it.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void ConcurrentFirstReadsShareOneRead()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        string[] names = { "npcname", "mapname", "npctitle", "itemname" };
+        const int threads = 8;
+        var got = new IReadOnlyDictionary<string, string>[threads];
+        var failed = new Exception[threads];
+        using var start = new Barrier(threads);
+        var run = Enumerable.Range(0, threads).Select(i => new Thread(() =>
+        {
+            try
+            {
+                start.SignalAndWait();
+                var strings = new GameStrings(packs, "en");
+                string n = names[i % names.Length];
+                got[i] = GameStrings.SharedNames.Contains(n) ? strings.Shared(n) : strings.Table(n, "name");
+            }
+            catch (Exception e) { failed[i] = e; }
+        })).ToList();
+        run.ForEach(t => t.Start());
+        run.ForEach(t => t.Join());
+        Assert.That(failed.Where(e => e != null), Is.Empty);
+        for (int i = 0; i < names.Length; i++)
+        {
+            var n = names[i];
+            Assert.That(got[i], Is.Not.Null.And.Not.Empty, n);
+            if (GameStrings.SharedNames.Contains(n))
+            {
+                Assert.That(got[i + names.Length], Is.SameAs(got[i]), n + ": one rows object");
+                Assert.That(GameStrings.Reads(packs, n), Is.EqualTo(1), n);
+            }
+            else Assert.That(GameStrings.Reads(packs, n), Is.EqualTo(2), n + ": an unshared table is read by each reader");
+        }
+    }
+
     [Test]
     [GameData]
     public void SharedRowsAreTheTableRows()
