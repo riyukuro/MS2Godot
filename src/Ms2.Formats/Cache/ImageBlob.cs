@@ -54,6 +54,33 @@ public static class ImageBlob
     /// <summary>The image of a body; throws InvalidDataException on a body that does not decode to its stated length.</summary>
     public static (Kind kind, int w, int h, byte[] bytes) Read(ReadOnlySpan<byte> body)
     {
+        var (kind, w, h, len) = Header(body);
+        var bytes = new byte[len];
+        Decode(body, bytes);
+        return (kind, w, h, bytes);
+    }
+
+    /// <summary>
+    /// <see cref="Read(ReadOnlySpan{byte})"/> into <paramref name="bytes"/>, whose first <c>len</c> bytes are then the image's;
+    /// a buffer too small is replaced by one of <see cref="CacheFile.BufferLength"/> (a kept buffer decodes image after image
+    /// with no new array).
+    /// </summary>
+    public static (Kind kind, int w, int h, int len) Read(ReadOnlySpan<byte> body, ref byte[] bytes)
+    {
+        var head = Header(body);
+        if (bytes == null || bytes.Length < head.len) bytes = new byte[CacheFile.BufferLength(head.len)];
+        Decode(body, bytes.AsSpan(0, head.len));
+        return head;
+    }
+
+    static void Decode(ReadOnlySpan<byte> body, Span<byte> bytes)
+    {
+        if (bytes.Length > 0 && LZ4Codec.Decode(body.Slice(Head), bytes) != bytes.Length) throw new InvalidDataException("the LZ4 block does not decode to its length");
+    }
+
+    /// <summary>The header of a body (what it holds, its size and decoded length); throws InvalidDataException on one no image has.</summary>
+    static (Kind kind, int w, int h, int len) Header(ReadOnlySpan<byte> body)
+    {
         if (body.Length < Head) throw new InvalidDataException("short image body");
         var kind = (Kind)body[0];
         if (kind != Kind.Rgba && kind != Kind.File) throw new InvalidDataException($"image kind {body[0]}");
@@ -62,8 +89,6 @@ public static class ImageBlob
         // a damaged header can't ask for more than the block can hold, or a side no image has
         if (len < 0 || w < 0 || h < 0 || w > MaxSide || h > MaxSide || (long)len > (long)(body.Length - Head) * MaxRatio
             || kind == Kind.Rgba && (long)w * h * 4 != len) throw new InvalidDataException($"image {w}x{h} of {len} bytes");
-        var bytes = new byte[len];
-        if (len > 0 && LZ4Codec.Decode(body.Slice(Head), bytes) != len) throw new InvalidDataException("the LZ4 block does not decode to its length");
-        return (kind, w, h, bytes);
+        return (kind, w, h, len);
     }
 }

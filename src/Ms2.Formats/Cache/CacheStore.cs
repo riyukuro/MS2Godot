@@ -85,6 +85,10 @@ public sealed class CacheStore
 
     public byte[] Read(string piece, string key) => CacheFile.Read(PathOf(piece, key), key);
 
+    /// <summary><see cref="Read(string, string)"/> into a reused buffer (<see cref="CacheFile.Read(string, string, ref byte[])"/>):
+    /// the body's length, -1 when there is none.</summary>
+    public int Read(string piece, string key, ref byte[] buffer) => CacheFile.Read(PathOf(piece, key), key, ref buffer);
+
     /// <summary>Removes the piece's file of the key (a file whose body can't be read though its checksum held), so the
     /// next build or load makes it again.</summary>
     public void Remove(string piece, string key)

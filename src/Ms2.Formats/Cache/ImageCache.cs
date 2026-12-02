@@ -42,6 +42,68 @@ public static class ImageCache
     }
 
     /// <summary>
+    /// The read buffers of <see cref="Read(CacheStore, string, string, Buffers, out int, out double, out string)"/>: the body
+    /// and the image's bytes, kept from one image to the next. <see cref="Take"/> gives the spare set (a new one when another
+    /// reader has it), <see cref="Return"/> keeps it as the spare, held weakly: a session's atlas opens reuse two buffers,
+    /// and a collection after them frees them (the shared ArrayPool would keep them per thread for the rest of the process).
+    /// </summary>
+    public sealed class Buffers
+    {
+        internal byte[] Body, Bytes;
+
+        /// <summary>The bytes the two buffers hold.</summary>
+        public long Length => (Body?.LongLength ?? 0) + (Bytes?.LongLength ?? 0);
+
+        static readonly WeakReference<Buffers> spare = new(null);
+
+        public static Buffers Take()
+        {
+            lock (spare)
+            {
+                if (!spare.TryGetTarget(out var b)) return new Buffers();
+                spare.SetTarget(null);
+                return b;
+            }
+        }
+
+        public static void Return(Buffers b)
+        {
+            if (b == null) return;
+            lock (spare) spare.SetTarget(b);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Read(CacheStore, string, string, out int, out double, out string)"/> into <paramref name="buffers"/>: the
+    /// image's bytes are the first <c>len</c> of <c>bytes</c>, valid until the buffers read again or go back (no array per image).
+    /// </summary>
+    public static (ImageBlob.Kind kind, int w, int h, ArraySegment<byte> bytes)? Read(CacheStore store, string piece, string key, Buffers buffers,
+        out int size, out double readMs, out string diff)
+    {
+        size = 0;
+        diff = null;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            int n = store.Read(piece, key, ref buffers.Body);
+            readMs = sw.Elapsed.TotalMilliseconds;
+            if (n >= 0)
+            {
+                size = n;
+                var (kind, w, h, len) = ImageBlob.Read(buffers.Body.AsSpan(0, n), ref buffers.Bytes);
+                return (kind, w, h, new ArraySegment<byte>(buffers.Bytes, 0, len));
+            }
+        }
+        catch (Exception e) { readMs = sw.Elapsed.TotalMilliseconds; diff = "unreadable: " + e.GetType().Name + ": " + e.Message; }
+        if (File.Exists(store.PathOf(piece, key)))
+        {
+            diff ??= "damaged";
+            store.Remove(piece, key);
+        }
+        return null;
+    }
+
+    /// <summary>
     /// The first difference of a decoded body and the archive file it was made from, or null: the pixels (or the file) are
     /// compared directly, with no encode and no second decode.
     /// </summary>

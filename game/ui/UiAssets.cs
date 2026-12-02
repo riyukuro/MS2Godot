@@ -244,7 +244,9 @@ public sealed class UiAssets
             try
             {
                 var entry = Packs.FindByFileName("Resource/Gfx", file);
-                if (entry != null && AtlasCache.Load(Packs, entry) is { } img) tex = ImageTexture.CreateFromImage(img);
+                // the texture holds its own copy: the image's pixels are let go now, not at a later collection
+                if (entry != null && AtlasCache.Load(Packs, entry) is { } img)
+                    using (img) tex = ImageTexture.CreateFromImage(img);
             }
             catch (Exception e) { GD.PushWarning($"UI atlas {file}: {e.Message}"); }
             if (tex == null) GD.PushWarning($"UI atlas {file} not available");

@@ -71,20 +71,36 @@ public static class AtlasCache
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var piece = Piece(entry);
         var key = CacheStore.Key(piece, s.Config, Build);
-        var cached = ImageCache.Read(s.Store, piece, key, out int size, out double readMs, out string diff);
-        double decodeMs = sw.Elapsed.TotalMilliseconds - readMs;
-        if (cached is { } c && mode != "check")
+        (ImageBlob.Kind kind, int w, int h, byte[] bytes)? cached = null;
+        string diff;
+        if (mode != "check")
         {
-            Image img = null;
-            try { img = ToImage(c); }
-            catch (Exception e) { diff = "unreadable: " + e.GetType().Name + ": " + e.Message; }
-            if (img != null)
+            // the body and the pixels are read into the reused buffers (ImageCache.Buffers) and the image copies the pixels
+            // out of them: no array of the body or of the pixels per atlas
+            var buffers = ImageCache.Buffers.Take();
+            try
             {
-                if (PerfLog.On) PerfLog.Print($"atlas {entry}: cache {size / 1048576.0:F1} MB read {readMs:F1} decode {decodeMs:F1} image {sw.Elapsed.TotalMilliseconds - readMs - decodeMs:F1} ms");
-                return img;
+                var pooled = ImageCache.Read(s.Store, piece, key, buffers, out int size, out double readMs, out diff);
+                double decodeMs = sw.Elapsed.TotalMilliseconds - readMs;
+                if (pooled is { } c)
+                {
+                    Image img = null;
+                    try
+                    {
+                        img = c.kind == ImageBlob.Kind.Rgba ? Image.CreateFromData(c.w, c.h, false, Image.Format.Rgba8, c.bytes.AsSpan())
+                            : DdsLoader.Load(c.bytes.ToArray());
+                    }
+                    catch (Exception e) { diff = "unreadable: " + e.GetType().Name + ": " + e.Message; }
+                    if (img != null)
+                    {
+                        if (PerfLog.On) PerfLog.Print($"atlas {entry}: cache {size / 1048576.0:F1} MB read {readMs:F1} decode {decodeMs:F1} image {sw.Elapsed.TotalMilliseconds - readMs - decodeMs:F1} ms");
+                        return img;
+                    }
+                }
             }
-            cached = null;
+            finally { ImageCache.Buffers.Return(buffers); }
         }
+        else cached = ImageCache.Read(s.Store, piece, key, out _, out _, out diff);
         sw.Restart();
         var dds = packs.Read("Resource/Gfx", entry);
         if (cached is { } k)

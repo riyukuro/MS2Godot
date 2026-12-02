@@ -65,6 +65,32 @@ public static class CacheFile
         catch (UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>
+    /// <see cref="Read(string, string)"/> into <paramref name="buffer"/>: the body's length (its bytes are the buffer's first),
+    /// or -1 when the file is not whole or not built for <paramref name="key"/>. A buffer too small for the body is replaced by
+    /// one of <see cref="BufferLength"/>, so a caller that keeps its buffer reads body after body with no new array.
+    /// </summary>
+    public static int Read(string path, string key, ref byte[] buffer)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan);
+            if (Head(fs, key) is not { } h) return -1;
+            if (buffer == null || buffer.Length < h.len) buffer = new byte[BufferLength(h.len)];
+            var body = buffer.AsSpan(0, h.len);
+            fs.ReadExactly(body);
+            return Crc32C(body) == h.crc ? h.len : -1;
+        }
+        catch (IOException) { return -1; }
+        catch (UnauthorizedAccessException) { return -1; }
+    }
+
+    /// <summary>The length of a reused buffer for <paramref name="len"/> bytes: whole MiB above 1 MiB (a little larger body
+    /// than the last one fits), else a power of two.</summary>
+    public static int BufferLength(int len) =>
+        len <= 1 << 20 ? (int)Math.Max(4096, System.Numerics.BitOperations.RoundUpToPowerOf2((uint)len))
+                       : (int)Math.Min(Array.MaxLength, ((long)len + (1 << 20) - 1) & ~((1L << 20) - 1));
+
     /// <summary>The file at <paramref name="path"/> is whole (its body matches its checksum) and built for <paramref name="key"/>.</summary>
     public static bool IsWhole(string path, string key) => Read(path, key) != null;
 
