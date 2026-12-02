@@ -107,6 +107,11 @@ public class AsEventDispatcher : AsObject
         return false;
     }
 
+    /// <summary>The most calls of one object's listeners for one event type that may run inside one another.</summary>
+    public const int MaxNestedFires = 2;
+    [ThreadStatic] static List<(AsEventDispatcher, string, bool)> firingList;
+    static List<(AsEventDispatcher, string, bool)> firing => firingList ??= new();
+
     /// <summary>Calls this object's listeners of <paramref name="e"/>'s type. An AS3 exception from a listener is output and
     /// ignored and the rest of the listeners are skipped (EventDispatcher::DispatchSingleEvent, sfr_as3_09.cpp:
     /// OutputAndIgnoreException, rv = false, break); false then, and the dispatch stops. dispatchEvent itself does not throw it.</summary>
@@ -114,11 +119,24 @@ public class AsEventDispatcher : AsObject
     {
         var map = useCapture ? capture : bubble;
         if (map == null || !map.TryGetValue(e.type, out var l) || l.Count == 0) return true;
+        // a listener that dispatches its own event type on the same object again (SkillSlot.handleMousePress re-dispatches a
+        // bubbling MOUSE_DOWN that bubbles back to itself) recurses until the VM's 128 frame limit throws Error #1023 in a
+        // listener, output and ignored here; every level costs a dispatch and the error's stack. This object's nested calls
+        // of the type are counted and the call that would be the MaxNestedFires + 1th throws the same error at once: the
+        // listener that overflowed is output and ignored and the dispatch ends the same way, in a few frames instead of 128.
+        int nested = 0;
+        foreach (var (o, t, c) in firing) if (ReferenceEquals(o, this) && c == useCapture && string.Equals(t, e.type, StringComparison.Ordinal)) nested++;
+        if (nested >= MaxNestedFires)
+        {
+            RT.OutputError("listener", e.type, RT.MakeError("Error", "Error #1023: Stack overflow occurred.", 1023));
+            return false;
+        }
         e.CurrentTarget = target ?? this;
         // the listeners as they are now, in a pooled copy (one added or removed by a listener does not change this dispatch)
         int n = l.Count;
         var ls = System.Buffers.ArrayPool<Listener>.Shared.Rent(n);
         for (int i = 0; i < n; i++) ls[i] = l[i];   // per element: a bulk copy card-marks the whole range of the pooled (old) array
+        firing.Add((this, e.type, useCapture));
         try
         {
             for (int i = 0; i < n; i++)
@@ -128,7 +146,7 @@ public class AsEventDispatcher : AsObject
                 catch (AsThrow t) { RT.OutputError("listener", e.type, t); return false; }
             }
         }
-        finally { Array.Clear(ls, 0, n); System.Buffers.ArrayPool<Listener>.Shared.Return(ls); }
+        finally { firing.RemoveAt(firing.Count - 1); Array.Clear(ls, 0, n); System.Buffers.ArrayPool<Listener>.Shared.Return(ls); }
         return true;
     }
 

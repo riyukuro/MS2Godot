@@ -76,7 +76,7 @@ public class SkillBookTreeTests
 
     static (UiHost, SkillBookTreeController, int Requests) Load() => Load(Packs(), src);
 
-    static (UiHost, SkillBookTreeController, int Requests) Load(PackSet packs, MovieSource src)
+    static (UiHost, SkillBookTreeController, int Requests) Load(PackSet packs, MovieSource src, bool? jobChange01 = null)
     {
         var model = new UiModel(Tables()) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         model.Player.Level = 1;
@@ -84,7 +84,7 @@ public class SkillBookTreeTests
         var jobs = new JobSystem(t);
         // a new archer's book: the skills learnt with the rank learnt at level 1
         jobs.Read(1, 50, t.Jobs.GetJobData(50).Skills.Select(r => new BookSkill((int)r.SkillId, 1, false, r.IsLearn, false)));
-        var c = new SkillBookTreeController { JobChange01 = model.IsFeatureEnabled(0xca), Jobs = jobs };
+        var c = new SkillBookTreeController { JobChange01 = jobChange01 ?? model.IsFeatureEnabled(0xca), Jobs = jobs };
         c.SkillTooltip = (d, id, lv) => new AsTooltip { ["tooltip"] = "export_common_tooltip_kindsSkill", ["skillID"] = id, ["level"] = lv };
         int requests = 0;
         c.RequestTree += () => requests++;
@@ -819,14 +819,18 @@ public class SkillBookTreeTests
     }
     /// <summary>A press, move and release on a learnt skill's slot (the user's drag out of the book). SkillSlot.handleMousePress
     /// re-dispatches a bubbling MOUSE_DOWN on its own m_slot, which bubbles back to the skill slot's MOUSE_DOWN listeners and
-    /// so runs handleMousePress again: the movie recurses until the VM refuses the 129th call frame (VM::AddFrame,
-    /// as3_callframe.h: Error #1023), and the listener that threw is output and ignored by the dispatch
-    /// (EventDispatcher::DispatchSingleEvent, sfr_as3_09.cpp), so the press returns and the drag still starts.</summary>
-    [Test]
+    /// so runs handleMousePress again: in the client the movie recurses until the VM refuses the 129th call frame
+    /// (VM::AddFrame, as3_callframe.h: Error #1023) and the listener that threw is output and ignored by the dispatch
+    /// (EventDispatcher::DispatchSingleEvent, sfr_as3_09.cpp), so the press returns and the drag still starts. Our dispatch
+    /// throws that same error once one object's listeners of one type run MaxNestedFires deep inside each other: the same one
+    /// error, the same listener marked and the same drag, for a few frames' cost instead of 128 (both movies of the window).</summary>
+    [TestCase(true)]
+    [TestCase(false)]
     [GameData]
-    public void DraggingALearntSkillOutRecursesToTheFrameLimitAndStillStartsTheDrag()
+    public void DraggingALearntSkillOutRecursesToTheFrameLimitAndStillStartsTheDrag(bool jobChange01)
     {
-        var (h, c, _) = Load();
+        var (h, c, _) = Load(Packs(), src, jobChange01);
+        Assert.That(c.Movie, Is.EqualTo(jobChange01 ? "uiskillbooktreedialog_jobchange01" : "uiskillbooktreedialog"));
         c.OnSkillBookTree(NoTabs());
         var p = h.Player;
         var tree = h.Child("m_treeSkills");
@@ -850,7 +854,7 @@ public class SkillBookTreeTests
         TestContext.WriteLine($"SkillSlot.handleMousePress calls: {presses}");
         Assert.That(errors.Count(e => e.Contains("#1023")), Is.EqualTo(1), "one stack overflow error, output and ignored");
         Assert.That(errors, Has.Count.EqualTo(1));
-        Assert.That(presses, Is.InRange(120, 128), "the recursion stops at the 128 frame limit");
+        Assert.That(presses, Is.EqualTo(Ms2.Avm2.Flash.AsEventDispatcher.MaxNestedFires), "the runtime ends the recursion at its nested dispatch limit");
 
         // the skill slot whose MOUSE_DOWN listener threw is marked (Dispatch: Mask_ExecutionAborted on the bubble phase's
         // object) and its own timeline no longer advances: the press's state tween stays on the label's first frame
@@ -876,6 +880,36 @@ public class SkillBookTreeTests
         p.MouseMove(b.X + b.W + 300, y);
         p.MouseButton(false);
         Assert.That(h.RT.Errors.Skip(before + 1), Is.Empty);
+    }
+
+    /// <summary>Our cost of one press on a learnt skill's slot (measured before the cut: 8.6-11.8 ms and 2.17 MB per press with
+    /// the full 128 frames): under 64 KB allocated, the time printed.</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    [GameData]
+    public void APressOnALearntSkillsSlotAllocatesLittle(bool jobChange01)
+    {
+        var (h, c, _) = Load(Packs(), src, jobChange01);
+        c.OnSkillBookTree(NoTabs());
+        var p = h.Player;
+        var tree = h.Child("m_treeSkills");
+        int n = (int)Rt.ToNumber(h.Get(tree, "numChildren"));
+        var skill = Enumerable.Range(0, n).Select(i => h.Invoke(tree, "getChildAt", i)).Single(s => (uint)Rt.ToNumber(h.Get(s, "m_skillID")) == 10500001);
+        var b = ((AsDisplayObject)h.Get(h.Get(skill, "m_skillSlot"), "m_slot")).GetBounds(null);
+        double x = b.X + b.W / 2, y = b.Y + b.H / 2;
+        var ms = new List<double>(); var bytes = new List<long>();
+        for (int r = 0; r < 25; r++)
+        {
+            p.MouseMove(x, y);
+            long a0 = GC.GetAllocatedBytesForCurrentThread(); long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            p.MouseButton(true);
+            long t1 = System.Diagnostics.Stopwatch.GetTimestamp(); long a1 = GC.GetAllocatedBytesForCurrentThread();
+            p.MouseButton(false);
+            for (int i = 0; i < 2; i++) p.Tick();
+            if (r >= 5) { ms.Add((t1 - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency); bytes.Add(a1 - a0); }
+        }
+        TestContext.WriteLine($"PRESS {(jobChange01 ? "jobchange01" : "plain")}: ms avg {ms.Average():F3} max {ms.Max():F3}; bytes avg {bytes.Average():F0} max {bytes.Max()}");
+        Assert.That(bytes.Max(), Is.LessThan(64 * 1024), "bytes allocated by one press");
     }
 
     /// <summary>The frame (1-based) of <paramref name="label"/> on <paramref name="mc"/>'s timeline (currentLabels).</summary>
