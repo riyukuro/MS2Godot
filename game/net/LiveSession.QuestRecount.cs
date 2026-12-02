@@ -19,8 +19,8 @@ namespace Ms2Godot.Net;
 /// (FUN_140529620, questmanager_2.cpp:2320, <see cref="QuestBook.WornCount"/>). The sub scene 0x620001b early return (:1381) is
 /// the character select scene, where no own pc is in a field: the own pc test covers it (UpdateQuests runs from the MyPC's
 /// own update, mypc.cpp:2977, so a dirty flag waits for the pc).
-/// STILL-OPEN: a silent 0 rise shows no progress line, sound or guide trigger 0x1d yet: <see cref="QuestBook.ProgressRecounted"/>
-/// carries it for the notice layer.
+/// A silent 0 rise raises <see cref="QuestBook.ProgressRecounted"/>: the HUD shows the progress line, plays the sound and adds the
+/// guide trigger 0x1d (<see cref="Ms2.Ui.QuestRecountShow"/>, :1418-1425).
 /// </para>
 /// </summary>
 public partial class LiveSession

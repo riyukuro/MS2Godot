@@ -257,6 +257,16 @@ public sealed class QuestNotices
     }
 
     /// <summary>
+    /// CQuestManager::UpdateQuestProgress (@0x1416cef90, questmanager_2.cpp:1418-1421): a recount with silent 0 that raised a
+    /// condition's count (<see cref="QuestBook.ProgressRecounted"/>) shows that condition's progress, quest->ShowProgress(i). The
+    /// sound and the guide trigger that follow are <see cref="QuestRecountShow"/>'s.
+    /// </summary>
+    public void Recounted(int id, int index)
+    {
+        if (Data(id) is { } d) ShowProgress(d, index);
+    }
+
+    /// <summary>
     /// CQuest::ShowProgress (@0x1416c6ec0) and its overrides: the condition's text (the mission summary for a guide or wedding
     /// quest), its tags stripped, the first line to the main player info's message feed. CDailyMission adds a chat line once the
     /// quest is complete; CEventMission shows only the level package notice.

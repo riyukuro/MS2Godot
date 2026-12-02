@@ -62,8 +62,11 @@ public partial class HudScene
         live.Quests.Removed += removed;
         live.Quests.TrackingChanged += tracking;
         live.Quests.ResultReceived += result;
+        // UpdateQuestProgress's rise (questmanager_2.cpp:1418-1425): the progress text, the sound, the guide trigger 0x1d
+        var unwatchRecount = Ms2.Ui.QuestRecountShow.Watch(live.Quests, notices, sounds, () => live.Guide);
         unwatchQuestEvents = () =>
         {
+            unwatchRecount();
             live.Quests.Started -= startSound;
             live.Quests.ProgressUpdated -= progressSound;
             live.Quests.Rewarded -= rewardSound;

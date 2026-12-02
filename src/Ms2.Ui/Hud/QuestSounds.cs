@@ -19,8 +19,8 @@ namespace Ms2.Ui.Hud;
 /// CQuestManager::CreateQuestByType (questmanager_2.cpp:803-827) makes a CDailyMission for quest type 3 and a CEventMission
 /// for type 5, whose three sounds are empty (questmissionclasses.cpp:116-120, :209-213). A quest without data is never
 /// made (CQuest::Init, :1010), so it plays nothing.
-/// STILL-OPEN: CQuestManager::UpdateQuestProgress's own count recheck (questmanager_2.cpp:1411-1424) plays the same
-/// progress sound when an item count rises; ours does not run that recheck.
+/// CQuestManager::UpdateQuestProgress's own recount (questmanager_2.cpp:1418-1425) plays its sound itself:
+/// <see cref="Recounted"/>.
 /// </summary>
 public sealed class QuestSounds
 {
@@ -44,6 +44,18 @@ public sealed class QuestSounds
     public void Progress(int id)
     {
         if (Sounding(id) is not { } d) return;
+        var r = Record(id);
+        UiSound.Play(r != null && QuestRules.IsComplete(d, r.State, r.Progress) ? Completed : Progressed);
+    }
+
+    /// <summary>
+    /// UpdateQuestProgress's rise (questmanager_2.cpp:1420-1423): PlaySystemSound(quest->IsComplete() ? s_completeSound
+    /// "quest_complete" : s_progressSound "quest_progress") straight from the manager, not the quest class's
+    /// PlayProgressSound, so the daily and event missions (types 3, 5) sound here too.
+    /// </summary>
+    public void Recounted(int id)
+    {
+        if (Data(id) is not { } d) return;
         var r = Record(id);
         UiSound.Play(r != null && QuestRules.IsComplete(d, r.State, r.Progress) ? Completed : Progressed);
     }

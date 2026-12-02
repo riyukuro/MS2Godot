@@ -20,6 +20,16 @@ public static class GuideQuests
     };
 
     /// <summary>
+    /// UpdateQuestProgress's rise (questmanager_2.cpp:1424): AddTrigger(0x1d, quest id, the condition's new count). Unlike the
+    /// mode 3 packet's trigger (GetProgress(0)) the sub value is the recounted condition's own count.
+    /// </summary>
+    public static void OnRecount(GuideManager g, QuestBook quests, int id, int index)
+    {
+        if (g == null || quests.Get(id) is not { } r || (uint)index >= (uint)r.Progress.Length) return;
+        g.AddTrigger(GuideTrigger.QuestProgress, id, (int)r.Progress[index]);
+    }
+
+    /// <summary>
     /// The raises of the packet, with the field's portal lookup for the summon portal (the client's handler keeps
     /// WorldService's registry: FUN_141bc2800, worldservice_1.cpp:4003).
     /// </summary>
