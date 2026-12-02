@@ -538,13 +538,13 @@ public class GuideEventTests
         Assert.That(Shown(70000), Is.False, "an overlapping balloon waits");
         var first = Box(10553);
         Assert.That(first.X, Is.GreaterThanOrEqualTo(0));
-        Assert.That(first.X + first.W, Is.LessThanOrEqualTo(sw + 0.01), "the balloon at the edge is kept on the screen");
+        var firstArrow = (AsDisplayObject)h.Get(Clip(10553), "m_arrow");
+        Assert.That(first.X + first.W - sw, Is.LessThanOrEqualTo(firstArrow.width / 2 + 0.01),
+            "kept on the screen as far as its arrow can still point at the button (the arrow at the body's end)");
         Assert.That(Rt.ToBoolean(h.Invoke(h.Entity, "hasGuideArrow")), Is.True);
 
         // the arrow still points at the button: its place in the balloon moved back by the shift
-        var arrow = h.Get(Clip(10553), "m_arrow");
-        double tip = first.X + Rt.ToNumber(h.Get(arrow, "x")) + Rt.ToNumber(h.Get(arrow, "width")) / 2;
-        Assert.That(tip, Is.EqualTo(sw - 30 - 2).Within(3), "the arrow's middle stays at the button");
+        double tipOff = TipPoint(h, (AsDisplayObject)Clip(10553), 2).X - (sw - 30);
 
         // the shown one closes (its event's condition): the next id shows, and it is kept on the screen too
         c.ReleaseArrow(10553);
@@ -562,6 +562,8 @@ public class GuideEventTests
         var lone = Box(60);
         Assert.That(Shown(60), Is.True);
         Assert.That(lone.X + lone.W / 2, Is.EqualTo(400).Within(4), "centered over its target (the movie's own 3 px)");
+        Assert.That(tipOff, Is.EqualTo(TipPoint(h, (AsDisplayObject)Clip(60), 2).X - 400).Within(0.5),
+            "the arrow at the edge pointed at its button as the movie's own place does");
     }
 
     /// <summary>The text balloon's clip in the movie (the child of the arrow panel whose id it is), null once removed.</summary>
@@ -663,6 +665,138 @@ public class GuideEventTests
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
         Assert.That(Alloc.Least(Window), Is.LessThan(512), "1000 frames of four balloons, one shifted and two waiting");
+    }
+
+    /// <summary>Where a text balloon's arrow points, in the panel's space (the point of its arrow's bounds on the
+    /// pointing side: an up arrow's top middle, a right arrow's right middle, a down arrow's bottom middle, a left
+    /// arrow's left middle).</summary>
+    static (double X, double Y) TipPoint(UiHost h, AsDisplayObject clip, int direction)
+    {
+        var r = ((AsDisplayObject)h.Get(clip, "m_arrow")).GetBounds(clip.Parent);
+        return direction switch
+        {
+            0 => (r.X + r.W / 2, r.Y),
+            1 => (r.X + r.W, r.Y + r.H / 2),
+            2 => (r.X + r.W / 2, r.Y + r.H),
+            _ => (r.X, r.Y + r.H / 2),
+        };
+    }
+
+    /// <summary>A balloon at a target next to the screen's edge on its own side goes to the target's other side (the
+    /// movie builds it with the mirrored direction): it fits there, and its arrow points at the target exactly as a
+    /// balloon built with that direction does (a reference one at the screen's middle).</summary>
+    [TestCase(2, 900, 20, TestName = "ABalloonAboveATargetAtTheTopGoesBelowIt")]
+    [TestCase(0, 900, -20, TestName = "ABalloonBelowATargetAtTheBottomGoesAboveIt")]
+    [TestCase(1, 20, 500, TestName = "ABalloonLeftOfATargetAtTheLeftGoesRightOfIt")]
+    [TestCase(3, -20, 500, TestName = "ABalloonRightOfATargetAtTheRightGoesLeftOfIt")]
+    [GameData]
+    public void ABalloonWithNoRoomOnItsSideGoesToTheTargetsOtherSide(int direction, double x, double y)
+    {
+        Model();
+        var c = new GuideEventController { Strings = GuideStrings.Parse(packs, "en") };
+        var h = Load(c);
+        c.ProjectWorld = o => (o.X, o.Y);
+        double sw = h.ClientStageW, sh = h.ClientStageH;
+        if (x < 0) x += sw;      // negative: from the right or bottom edge
+        if (y < 0) y += sh;
+        int mirrored = GuideBalloonLayout.Mirror(direction);
+        c.AddArrow(new GuideArrow(60, new System.Numerics.Vector3((float)x, (float)y, 0), direction, 1, 5));
+        c.AddArrow(new GuideArrow(61, new System.Numerics.Vector3(960, 540, 0), mirrored, 1, 5));     // the reference
+        for (int i = 0; i < 3; i++) c.Process();
+        var b = BalloonClip(h, 60);
+        var r = BalloonClip(h, 61);
+        Assert.That(b.visible && r.visible, Is.True);
+        var box = b.GetBounds(b.Parent);
+        TestContext.WriteLine($"balloon x {box.X:0.#} y {box.Y:0.#} w {box.W:0.#} h {box.H:0.#} (screen {sw}x{sh})");
+        Assert.That(box.X, Is.GreaterThanOrEqualTo(-0.01), "on the screen");
+        Assert.That(box.Y, Is.GreaterThanOrEqualTo(-0.01), "on the screen");
+        Assert.That(box.X + box.W, Is.LessThanOrEqualTo(sw + 0.01), "on the screen");
+        Assert.That(box.Y + box.H, Is.LessThanOrEqualTo(sh + 0.01), "on the screen");
+        var tip = TipPoint(h, b, mirrored);
+        var refTip = TipPoint(h, r, mirrored);
+        Assert.That(tip.X - x, Is.EqualTo(refTip.X - 960).Within(0.5), "the arrow points at the target from the other side");
+        Assert.That(tip.Y - y, Is.EqualTo(refTip.Y - 540).Within(0.5), "the arrow points at the target from the other side");
+    }
+
+    [Test]
+    [GameData]
+    public void AFlippedBalloonGoesBackWhenItsOwnSideHasRoomAndDoesNotFlipEveryFrame()
+    {
+        Model();
+        var c = new GuideEventController { Strings = GuideStrings.Parse(packs, "en") };
+        var h = Load(c);
+        double dy = 0;
+        c.ProjectWorld = o => (o.X, o.Y + dy);
+        c.AddArrow(new GuideArrow(60, new System.Numerics.Vector3(900, 20, 0), 2, 1, 5));
+        c.AddArrow(new GuideArrow(61, new System.Numerics.Vector3(400, 300, 0), 2, 1, 5));     // the reference, own side
+        c.Process();
+        var b = BalloonClip(h, 60);
+        Assert.That(b.GetBounds(b.Parent).Y, Is.GreaterThanOrEqualTo(20 - 0.5), "below its target at the top");
+        for (int i = 0; i < 5; i++) c.Process();
+        Assert.That(BalloonClip(h, 60), Is.SameAs(b), "built once, not again every frame");
+
+        double ownOff = BalloonClip(h, 61).GetBounds(BalloonClip(h, 61).Parent).Y - 300;     // the own side's top, from the target (the reference's)
+        dy = 2 - 20 - ownOff;           // own side's top at y 2: inside the screen but not by the margin -> stays below
+        c.Process();
+        Assert.That(BalloonClip(h, 60), Is.SameAs(b), "stays on the other side near the edge");
+        dy = 400;                       // room above: back to its own side
+        c.Process();
+        var back = BalloonClip(h, 60);
+        var r = BalloonClip(h, 61);
+        Assert.That(back, Is.Not.SameAs(b), "built again with its own direction");
+        var tip = TipPoint(h, back, 2);
+        var refTip = TipPoint(h, r, 2);
+        Assert.That(tip.X - 900, Is.EqualTo(refTip.X - 400).Within(0.5));
+        Assert.That(tip.Y - 420, Is.EqualTo(refTip.Y - 700).Within(0.5), "above its target, as the movie places it");
+    }
+
+    [Test]
+    [GameData]
+    public void ABalloonAtACornerKeepsItsArrowOnTheTarget()
+    {
+        Model();
+        var c = new GuideEventController { Strings = GuideStrings.Parse(packs, "en") };
+        var h = Load(c);
+        c.ProjectWorld = o => (o.X, o.Y);
+        c.AddArrow(new GuideArrow(60, new System.Numerics.Vector3(5, 20, 0), 2, 1, 5));         // top left corner
+        c.AddArrow(new GuideArrow(61, new System.Numerics.Vector3(960, 540, 0), 0, 1, 5));      // the reference
+        c.Process();
+        var b = BalloonClip(h, 60);
+        var r = BalloonClip(h, 61);
+        TestContext.WriteLine($"balloon x {b.x:0.#} y {b.y:0.#} w {b.width:0.#} h {b.height:0.#}");
+        Assert.That(b.GetBounds(b.Parent).Y, Is.GreaterThanOrEqualTo(20 - 0.5), "below the target");
+        Assert.That(b.x, Is.GreaterThan(r.x - 960 + 5 + 1), "slid right from the movie's place");
+        var tip = TipPoint(h, b, 0);
+        var refTip = TipPoint(h, r, 0);
+        Assert.That(tip.Y - 20, Is.EqualTo(refTip.Y - 540).Within(0.5), "the arrow's tip is at the target");
+        Assert.That(tip.X - 5, Is.EqualTo(refTip.X - 960).Within(0.5), "the arrow's tip is at the target");
+    }
+
+    [Test]
+    [GameData]
+    public void AFrameOfTheArrowsAllocatesNothing()
+    {
+        Model();
+        var c = new GuideEventController { Strings = GuideStrings.Parse(packs, "en") };
+        var h = Load(c);
+        c.ProjectWorld = o => (o.X, o.Y);
+        uint now = 1000;
+        c.NowMs = () => now;
+        double sw = h.ClientStageW, sh = h.ClientStageH;
+        foreach (int id in new[] { 10553, 70000, 10740 })
+            c.AddArrow(new GuideArrow(id, new System.Numerics.Vector3((float)sw - 30 - (id == 70000 ? 60 : id == 10740 ? 120 : 0), (float)sh - 80, 0), 2, 1, 5));
+        c.AddArrow(new GuideArrow(60, new System.Numerics.Vector3(400, 300, 0), 2, 1, 5));
+        c.AddArrow(new GuideArrow(61, new System.Numerics.Vector3(900, 20, 0), 2, 1, 5));     // flipped below its target
+        c.AddArrow(new GuideArrow(62, new System.Numerics.Vector3(1200, 600, 0), 2, 1, 0));   // an arrow without text
+        c.Process();                // the movie builds and places them; the clips are found once
+        c.Process();
+        long Window()
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++) { now += 16; c.Process(); }
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        Assert.That(Alloc.Least(Window), Is.LessThan(512), "1000 frames of six arrows: pushed, arranged, the arrow sound checked");
     }
 
     [Test]

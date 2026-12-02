@@ -106,7 +106,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         if (arrowSoundTick != 0 && NowMs() - arrowSoundTick < 300) return;
         arrowSoundTick = NowMs();
         bool playing = loopEffect != 0;
-        bool wanted = Rt.ToBoolean(Host.Invoke(Host.Entity, "hasGuideArrow"));     // m_hasArrow->InvokeSelf
+        bool wanted = HasGuideArrow();     // m_hasArrow->InvokeSelf
         if (playing == wanted) return;
         if (playing)
         {
@@ -306,7 +306,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
             return;
         }
         var a = arrows[arrow.EntityId] = arrow is GuideDialogArrow dialog ? new PaneDialogArrow(this, dialog) : new PaneWorldArrow(this, arrow);
-        var info = Host.Obj(
+        var info = a.Info = Host.Obj(
             ("id", (uint)a.Id),
             ("align", (uint)arrow.Align),
             ("direction", (uint)arrow.Direction),
@@ -332,20 +332,35 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         }
     }
 
+    /// <summary>The movie's hasGuideArrow: an arrow of its map is visible. Read from the clips found for the pane's arrows
+    /// (the movie's map holds the same ids); the movie's call while one of them is not found.</summary>
+    bool HasGuideArrow()
+    {
+        bool any = false;
+        foreach (var a in arrows.Values)
+        {
+            var clip = ClipOf(a);
+            if (clip == null) return Rt.ToBoolean(Host.Invoke(Host.Entity, "hasGuideArrow"));
+            any |= clip.visible;
+        }
+        return any;
+    }
+
     readonly HashSet<int> balloonsShown = new();   // the text balloons showing now (GuideBalloonLayout.ChooseShown keeps them first)
     readonly HashSet<int> balloonsChosen = new();  // this frame's choice (scratch, reused)
     readonly List<(int Id, BalloonBox Box)> balloonBoxes = new();   // this frame's balloons (scratch, reused)
 
     /// <summary>
     /// DEVIATION from the client (it has no clamp and no queue: uiguideeventarrow.cpp:519-600, guideentity_1b.cpp:350-440;
-    /// see <see cref="GuideBalloonLayout"/>): after the movie placed the text balloons of this frame (updateArrow), each
-    /// one is shifted onto the screen by its drawn size and its arrow moved back along the balloon's edge, inside the
-    /// body, so the tip stays on the target where the body is long enough (a shift across the arrow's own direction,
-    /// a target at the screen's edge the balloon has no room past, moves the tip with the balloon). Of the balloons that
-    /// would overlap only one shows (the lowest event id; one already showing keeps its place). A balloon whose target
-    /// is off the screen is left where the movie put it and out of the choice. A hidden balloon stays an arrow of its
-    /// event, so the event closes on its own condition. Per frame it reads and writes the display objects' own
-    /// properties, found once per arrow, and allocates nothing.
+    /// see <see cref="GuideBalloonLayout"/>): after the movie's update placed the text balloons of this frame, each one is
+    /// kept on the screen with its arrow's tip on the target. Along the arrow's edge the balloon slides and the arrow moves
+    /// back inside the body by the same amount (as far as the arrow reaches); across it, a balloon whose own side has no
+    /// room goes to the target's other side (the movie builds it again with the mirrored direction, so the movie's own
+    /// direction and align rules place it), and back once its own side has room. Of the balloons that would overlap only
+    /// one shows (the lowest event id; one already showing keeps its place). A balloon whose target is off the screen is
+    /// left where the movie put it and out of the choice. A hidden balloon stays an arrow of its event, so the event closes
+    /// on its own condition. Per frame it reads and writes the display objects' own properties, found once per arrow, and
+    /// allocates nothing (a flip builds the balloon again, once).
     /// </summary>
     internal void ArrangeBalloons()
     {
@@ -354,22 +369,37 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         foreach (var a in arrows.Values)
         {
             if (a.Arrow.TextId <= 0) continue;
-            var clip = BalloonOf(a);
-            if (clip == null || !clip.visible) continue;
+            var clip = ClipOf(a);
+            if (clip == null || a.Tip == null || !clip.visible) continue;
             if (a.TargetX < 0 || a.TargetX > sw || a.TargetY < 0 || a.TargetY > sh)
             {
-                if (a.ArrowBase != null) KeepArrowOnTarget(a, 0, 0);   // the movie's own place again
+                SetTip(a, a.Direction is 0 or 2, 0);     // the movie's own place
                 continue;
             }
-            var box = new BalloonBox(clip.x, clip.y, clip.width, clip.height);
-            var (dx, dy) = GuideBalloonLayout.KeepOnScreen(box, sw, sh);
-            if (dx != 0 || dy != 0 || a.ArrowBase != null)
+            var box = new BalloonBox(clip.x + a.BoundsDX, clip.y + a.BoundsDY, clip.width, clip.height);
+            bool edgeX = a.Direction is 0 or 2;      // an up or down arrow sits on the balloon's top or bottom edge
+            if (!a.Flipped)
             {
-                clip.x = box.X + dx;
-                clip.y = box.Y + dy;
-                KeepArrowOnTarget(a, dx, dy);
-                box = box with { X = box.X + dx, Y = box.Y + dy };
+                a.OwnOff = edgeX ? box.Y - a.TargetY : box.X - a.TargetX;
+                a.OwnLen = edgeX ? box.H : box.W;
             }
+            if (GuideBalloonLayout.ShouldFlip(a.Flipped, edgeX ? box.Y : box.X, edgeX ? box.H : box.W,
+                    edgeX ? a.TargetY : a.TargetX, a.OwnOff, a.OwnLen, edgeX ? sh : sw))
+            {
+                Flip(a);
+                clip = ClipOf(a);
+                if (clip == null || a.Tip == null || !clip.visible) continue;
+                box = new BalloonBox(clip.x + a.BoundsDX, clip.y + a.BoundsDY, clip.width, clip.height);
+            }
+            double shift = GuideBalloonLayout.ShiftKeepingTip(
+                edgeX ? GuideBalloonLayout.ShiftIn(box.X, box.W, sw) : GuideBalloonLayout.ShiftIn(box.Y, box.H, sh),
+                edgeX ? a.TipX0 : a.TipY0, edgeX ? a.BodyW : a.BodyH, edgeX ? a.TipW : a.TipH);
+            if (shift != 0)
+            {
+                if (edgeX) { clip.x += shift; box = box with { X = box.X + shift }; }
+                else { clip.y += shift; box = box with { Y = box.Y + shift }; }
+            }
+            SetTip(a, edgeX, shift);
             balloonBoxes.Add((a.Id, box));
         }
         GuideBalloonLayout.ChooseShown(balloonBoxes, balloonsShown, balloonsChosen);
@@ -382,16 +412,37 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         }
     }
 
-    /// <summary>The movie's clip of a text arrow (the child of the arrow panel whose id it is, addTextArrow; the panel,
-    /// GuideEvent.m_arrowPanel, is a protected field: the entity's one unnamed child container), its body and its arrow
-    /// (GuideTextArrow.m_arrow; the body is the child before it in <c>instance</c>, GuideTextArrow.setData). Found once
-    /// per arrow and movie; found again when the movie entity changed or the clip left its panel.</summary>
-    Ms2.Avm2.Flash.AsDisplayObject BalloonOf(PaneArrow a)
+    /// <summary>The balloon moved by <paramref name="shift"/> along its arrow's edge: the arrow moves back by it from the
+    /// place the movie gave it (setData; the movie never moves it again), so its tip stays on the target.</summary>
+    static void SetTip(PaneArrow a, bool edgeX, double shift)
+    {
+        if (a.Tip == null) return;
+        if (edgeX) { double v = a.TipX0 - shift; if (a.Tip.x != v) a.Tip.x = v; }
+        else { double v = a.TipY0 - shift; if (a.Tip.y != v) a.Tip.y = v; }
+    }
+
+    /// <summary>The balloon goes to its target's other side: the movie removes it and builds it again from the same
+    /// info with the mirrored direction (addTextArrow, the align kept), then this frame's place is pushed to it.</summary>
+    void Flip(PaneArrow a)
+    {
+        a.Flipped = !a.Flipped;
+        Host.Invoke("removeArrow", (uint)a.Id);
+        a.Info.SetDynamic("direction", (uint)a.Direction);
+        Host.Invoke("addTextArrow", a.Info);
+        a.Push();
+    }
+
+    /// <summary>The movie's clip of an arrow (the child of the arrow panel whose id it is, addArrow / addTextArrow; the
+    /// panel, GuideEvent.m_arrowPanel, is a protected field: the entity's one unnamed child container), with a text
+    /// arrow's body and arrow (GuideTextArrow.m_arrow; the body is the child before it in <c>instance</c>,
+    /// GuideTextArrow.setData) and the places the movie gave them. Found once per arrow and clip; found again when the
+    /// movie entity changed or the clip left its panel (removed, or built again by a flip).</summary>
+    Ms2.Avm2.Flash.AsDisplayObject ClipOf(PaneArrow a)
     {
         var root = Host.Entity;
         if (a.Clip != null && ReferenceEquals(a.ClipRoot, root) && a.Clip.Parent != null) return a.Clip;
         a.Clip = a.Body = a.Tip = null;
-        a.ArrowBase = null;
+        a.OffsetKnown = false;
         a.ClipRoot = root;
         if (root is not Ms2.Avm2.Flash.AsContainer entity) return null;
         Ms2.Avm2.Flash.AsContainer panel = null;
@@ -402,28 +453,26 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         foreach (var k in panel.Children)
             if (Rt.ToNumber(Host.Get(k, "id")) == a.Id) { clip = k; break; }
         if (clip == null) return null;
+        if (Host.Get(clip, "m_offsetX") is { } ox && Host.Get(clip, "m_offsetY") is { } oy && !Rt.IsNullish(ox) && !Rt.IsNullish(oy))
+        {
+            a.OffX = Rt.ToNumber(ox);
+            a.OffY = Rt.ToNumber(oy);
+            a.OffsetKnown = !double.IsNaN(a.OffX) && !double.IsNaN(a.OffY);
+        }
         if (Host.Get(clip, "instance") is Ms2.Avm2.Flash.AsContainer inst && inst.Children.Count >= 2
             && Host.Get(clip, "m_arrow") is Ms2.Avm2.Flash.AsDisplayObject tip)
         {
+            var body = inst.Children[inst.Children.Count - 2];
             a.Tip = tip;
-            a.Body = inst.Children[inst.Children.Count - 2];
+            a.Body = body;
+            a.TipX0 = tip.x; a.TipY0 = tip.y; a.TipW = tip.width; a.TipH = tip.height;
+            a.BodyW = body.width; a.BodyH = body.height;
         }
+        // the balloon's drawn box starts before the clip's origin by its arrow (an up or left arrow)
+        var r = clip.GetBounds(clip.Parent);
+        a.BoundsDX = r.IsEmpty ? 0 : r.X - clip.x;
+        a.BoundsDY = r.IsEmpty ? 0 : r.Y - clip.y;
         return a.Clip = clip;
-    }
-
-    /// <summary>The balloon moved by (dx, dy): its arrow moves back along the balloon's edge it points from (a
-    /// vertical arrow slides along x, a horizontal one along y), inside the body, so it still points at the target.</summary>
-    static void KeepArrowOnTarget(PaneArrow a, double dx, double dy)
-    {
-        var tip = a.Tip;
-        var body = a.Body;
-        if (tip == null || body == null) return;
-        bool alongX = a.Arrow.Direction is 0 or 2;
-        // the movie never moves the arrow again after setData, so its own place is kept to start every frame from
-        a.ArrowBase ??= alongX ? tip.x : tip.y;
-        double p = GuideBalloonLayout.ArrowAfterShift(a.ArrowBase.Value, alongX ? dx : dy,
-            alongX ? body.width : body.height, alongX ? tip.width : tip.height);
-        if (alongX) tip.x = p; else tip.y = p;
     }
 
     /// <summary>ReleaseArrow (@0x14195a0c0): the use count drops, and at zero the movie removes the arrow.</summary>
@@ -560,29 +609,63 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     {
         public readonly GuideArrow Arrow;
         public int UseCount = 1;
-        /// <summary>The balloon's arrow place along its body as the movie set it, once a shift moved it.</summary>
-        public double? ArrowBase;
-        /// <summary>The text balloon's clip, body and arrow in the movie (<see cref="BalloonOf"/>), and the movie
+        /// <summary>The info the movie built the arrow from (addArrow / addTextArrow); a flip builds it again from it.</summary>
+        public AsObject Info;
+        /// <summary>The arrow's clip in the movie, a text balloon's body and arrow (<see cref="ClipOf"/>), and the movie
         /// entity they were found under.</summary>
         public Ms2.Avm2.Flash.AsDisplayObject Clip, Body, Tip;
         public object ClipRoot;
-        /// <summary>The target place last pushed to the movie (the screen place updateArrow draws at).</summary>
+        /// <summary>The clip's offset from its target (GuideArrow.m_offsetX / m_offsetY, fixed by setData), read once.</summary>
+        public double OffX, OffY;
+        public bool OffsetKnown;
+        /// <summary>The balloon's arrow place in the balloon as setData left it, and the arrow's and body's sizes.</summary>
+        public double TipX0, TipY0, TipW, TipH, BodyW, BodyH;
+        /// <summary>The clip's drawn box from its origin (an up or left arrow is drawn before it).</summary>
+        public double BoundsDX, BoundsDY;
+        /// <summary>The target place last pushed (the screen place the movie's update draws at).</summary>
         public double TargetX = -1, TargetY = -1;
+        /// <summary>The balloon is on its target's other side (built with the mirrored direction); OwnOff / OwnLen are its
+        /// own side's span along the pointing axis, from the target, as last seen there.</summary>
+        public bool Flipped;
+        public double OwnOff, OwnLen;
+        /// <summary>The direction the movie built the arrow with.</summary>
+        public int Direction => Flipped ? GuideBalloonLayout.Mirror(Arrow.Direction) : Arrow.Direction;
         protected readonly GuideEventController Pane;
         protected PaneArrow(GuideEventController pane, GuideArrow arrow) { Pane = pane; Arrow = arrow; }
         public int Id => Arrow.EntityId;
         /// <summary>vfunc_2: the arrow's place on the screen, null while it does not resolve.</summary>
         public abstract (double X, double Y)? Position();
+        /// <summary>The movie's updateArrow / hideArrow, done on the found clip itself (GuideArrow.update: visible, then
+        /// the target plus the offset; hideArrow: hidden) so a frame allocates nothing; the movie's calls while the clip
+        /// is not found.</summary>
         public void Push()
         {
             if (!Pane.Loaded) return;
+            var clip = Pane.ClipOf(this);
+            bool own = clip != null && OffsetKnown;
             if (Position() is not { } p)
             {
-                Pane.Host.Invoke("hideArrow", (uint)Id);
+                if (!own) Pane.Host.Invoke("hideArrow", (uint)Id);
+                else if (clip.visible) clip.visible = false;
                 return;
             }
             TargetX = p.X; TargetY = p.Y;
-            Pane.Host.Invoke("updateArrow", Pane.Host.Obj(("id", (uint)Id), ("x", p.X), ("y", p.Y)));
+            if (!own)
+            {
+                Pane.Host.Invoke("updateArrow", Pane.Host.Obj(("id", (uint)Id), ("x", p.X), ("y", p.Y)));
+                if (clip != null && clip.Parent != null)
+                {
+                    // the offsets are protected fields of the movie's arrow: the update just placed the clip at the
+                    // target plus them
+                    OffX = clip.x - p.X;
+                    OffY = clip.y - p.Y;
+                    OffsetKnown = true;
+                }
+                return;
+            }
+            clip.visible = true;
+            clip.x = p.X + OffX;
+            clip.y = p.Y + OffY;
         }
     }
 

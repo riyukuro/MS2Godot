@@ -16,8 +16,9 @@ public readonly record struct BalloonBox(double X, double Y, double W, double H)
 /// (guideentity_1b.cpp:350-440) hand every open event its arrow at once, and the movie (GuideTextArrow.setData,
 /// GuideArrow.calcTargetPos) places each one at its target with no screen clamp and no queue. A character whose guide
 /// record is empty (a level set by a GM) opens the menu buttons' "mouse over" events together, so the client's own
-/// rule draws them over each other and past the screen's right edge. We keep every balloon fully on the screen and
-/// show one of the balloons that would overlap; the open and close rules of the events stay the client's, so a
+/// rule draws them over each other and past the screen's edges. We keep the balloons on the screen (sliding along
+/// the arrow's edge, and to the target's other side where its own side has no room; the arrow's tip stays on the
+/// target) and show one of the balloons that would overlap; the open and close rules of the events stay the client's, so a
 /// hidden balloon still closes (and clears its event) on its own condition.
 /// </summary>
 public static class GuideBalloonLayout
@@ -33,19 +34,40 @@ public static class GuideBalloonLayout
         return 0;
     }
 
-    /// <summary>The (dx, dy) that keeps the whole box on a screen of the given size.</summary>
-    public static (double Dx, double Dy) KeepOnScreen(BalloonBox box, double screenW, double screenH) =>
-        (ShiftIn(box.X, box.W, screenW), ShiftIn(box.Y, box.H, screenH));
-
     /// <summary>
-    /// Where the balloon's arrow sits along the balloon's body after the whole balloon moved by <paramref name="shift"/>:
-    /// the arrow moves back by the shift so its tip stays on the target, as far as the body's span lets it
-    /// (the body spans [0, bodyLen] in the balloon, the arrow is arrowLen long).
+    /// The shift along the balloon's arrow edge, cut so the arrow can still move back by it inside the body and keep its
+    /// tip on the target (the body spans [0, bodyLen] in the balloon, the arrow sits at arrowPos and is arrowLen long):
+    /// a target nearer the screen's edge than the arrow can reach leaves that much of the balloon past the edge.
+    /// The arrow's place after the shift is arrowPos - the returned shift.
     /// </summary>
-    public static double ArrowAfterShift(double arrowPos, double shift, double bodyLen, double arrowLen)
+    public static double ShiftKeepingTip(double shift, double arrowPos, double bodyLen, double arrowLen)
     {
         double max = Math.Max(0, bodyLen - arrowLen);
-        return Math.Clamp(arrowPos - shift, 0, max);
+        return Math.Clamp(shift, Math.Min(0, arrowPos - max), Math.Max(0, arrowPos));
+    }
+
+    /// <summary>The direction on the target's other side: up and down (0, 2), right and left (1, 3) swap.</summary>
+    public static int Mirror(int direction) => direction switch { 0 => 2, 2 => 0, 1 => 3, 3 => 1, _ => direction };
+
+    /// <summary>The span [pos, pos + size] lies inside [margin, screen - margin] (a screen not known yet fits all).</summary>
+    public static bool Fits(double pos, double size, double screen, double margin = 0) =>
+        screen <= 0 || (pos >= margin && pos + size <= screen - margin);
+
+    /// <summary>How far the balloon's own side must fit again before a flipped balloon goes back to it, so a target
+    /// moving along the edge does not flip it every frame.</summary>
+    public const double FlipBackMargin = 8;
+
+    /// <summary>
+    /// Whether the balloon goes to its target's other side this frame, along its pointing axis (the axis its arrow points
+    /// along: y for an up or down arrow). The balloon spans [pos, pos + len] there now, around target. A balloon on its
+    /// own side flips when it does not fit and its mirror image about the target does; a flipped one goes back once its
+    /// own side (ownOff from the target, ownLen long, as last seen there) fits with <see cref="FlipBackMargin"/>.
+    /// Neither side fitting keeps the side it has: the tip stays on the target and part of the balloon is past the edge.
+    /// </summary>
+    public static bool ShouldFlip(bool flipped, double pos, double len, double target, double ownOff, double ownLen, double screen)
+    {
+        if (flipped) return Fits(target + ownOff, ownLen, screen, FlipBackMargin);
+        return !Fits(pos, len, screen) && Fits(2 * target - pos - len, len, screen);
     }
 
     /// <summary>
