@@ -1337,7 +1337,9 @@ public sealed class ModelBuilder
         {
             var img = new Image();
             var bytes = packs.Read(archive, entry);
-            var err = IsPng(bytes) ? img.LoadPngFromBuffer(bytes) : img.LoadDdsFromBuffer(bytes);
+            // a header Godot's reader refuses yet the client's takes (an unflagged linear size: textures/effect/none002.dds)
+            // goes over with that field cleared
+            var err = IsPng(bytes) ? img.LoadPngFromBuffer(bytes) : img.LoadDdsFromBuffer(Ms2.Formats.Pixels.DdsPixels.ForGodotReader(bytes));
             if (err == Error.Ok) return ImageTexture.CreateFromImage(img);
             GD.PushWarning($"texture {entry}: {err}");
             return null;
