@@ -16,7 +16,7 @@ public partial class LiveSession
 
     /// <summary>
     /// The facts of <see cref="CashCall.Start"/> as far as the port knows them.
-    /// STILL-OPEN: FUN_141527160(0x2a)'s own gates (taken as "no taxi or cash call runs", as the taxi's are); a FreeAirTaxi game event
+    /// FUN_141527160(0x2a) is <see cref="OwnPcState.CanEnterCall"/> on the own state. STILL-OPEN: a FreeAirTaxi game event
     /// (CGameRule::AddFreeAirTaxiEvent, gameevent.cpp:1065) is read but not kept, so no free air taxi runs; GetMeratBalance and the JP
     /// region (not this data's).
     /// </summary>
@@ -25,13 +25,14 @@ public partial class LiveSession
         long now = ServerTime;
         var items = BagItemsByTag(now);
         bool has = TaxiPlayerReady;
+        int state = OwnCurStateId(OwnSkillStateRunsOf?.Invoke() ?? false);
         return new CashCallFacts
         {
             HasPlayer = has,
             Dead = Me.Dead,
             Riding = has && player.Mount != null,
-            StateId = OwnCurStateId(OwnSkillStateRunsOf?.Invoke() ?? false),
-            CanEnterCashCall = !TaxiCalling && !CashCalling,
+            StateId = state,
+            CanEnterCashCall = OwnPcState.CanEnterCall(CashCall.StateId, state, OwnCurSubStateNow),   // MyPC::FUN_141527160(0x2a), mypc.cpp:1873-1882
             Visited = Ms2Godot.Ui.StubHudData.Instance.VisitedFields.Contains(field),
             Vip = Me.PremiumTime > now,                  // PC::IsVip (pc.cpp:2209); m_n1198 is the fitting doll's
             VipAirTaxiFeature = CashCallFeature?.Invoke(CashCall.VipAirTaxiFeature) ?? false,
@@ -49,24 +50,26 @@ public partial class LiveSession
     /// <summary>
     /// The cash call items' checks (CallMedic, CallBlackMarket, OpenBank: <see cref="CashCallItems"/>) with the own pc's and the field's
     /// facts; a refusal shows its common string. Returns true when a check refused.
+    /// FUN_141527160(0x2a) is <see cref="OwnPcState.CanEnterCall"/> on the own state (idle, emotion, ride or couple emotion only).
     /// STILL-OPEN: a passed check does nothing here (StateCashCall kinds 4 to 6 and their ride off are not ported), so the item is
-    /// raised as unported by the caller; FUN_141527160(0x2a)'s own gates are taken as "no taxi or cash call runs", as the taxi's are.
+    /// raised as unported by the caller.
     /// </summary>
     public bool CashCallItemRefused(string function)
     {
         var field = CurrentFieldData();
         bool has = TaxiPlayerReady;
+        int state = OwnCurStateId(OwnSkillStateRunsOf?.Invoke() ?? false);
         var f = new CashCallItemFacts
         {
             HasPlayer = has,
             Dead = Me.Dead,
             Riding = has && player.Mount != null,
-            StateId = OwnCurStateId(OwnSkillStateRunsOf?.Invoke() ?? false),
+            StateId = state,
             PenaltyCount = Me.RevivalConfirmCount,
             MedicAllowed = field == null || !field.CashCallMedicProhibit,
             MarketAllowed = field == null || !field.CashCallMarketProhibit,
             DialogOpen = function == "CallBlackMarket" ? BlackMarketDialogOpen?.Invoke() ?? false : StoreDialogOpen?.Invoke() ?? false,
-            CanEnterCashCall = !TaxiCalling && !CashCalling,
+            CanEnterCashCall = OwnPcState.CanEnterCall(CashCall.StateId, state, OwnCurSubStateNow),   // MyPC::FUN_141527160(0x2a), mypc.cpp:1873-1882
         };
         if (!CashCallItems.Check(function, f, out var outcome, out int notice) || outcome != CashCallItems.Outcome.Refused) return false;
         if (LiveCheck) GD.Print($"live: cash call item {function} refused, notice 0x{notice:x}");
