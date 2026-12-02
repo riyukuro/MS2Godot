@@ -94,6 +94,7 @@ public sealed partial class RemoteLayer
         var key = (sk.GetInstanceId(), node);
         if (!holdBones.TryGetValue(key, out int bone)) holdBones[key] = bone = sk.FindBone(node);
         if (bone < 0) return t;
+        World.OffscreenAnimation.SettleSkeleton(sk);
         SetNode(ref t, sk.GlobalTransform * sk.GetBoneGlobalPose(bone), model);
         return t;
     }
@@ -216,7 +217,9 @@ public sealed partial class RemoteLayer
         if (visual == null || !IsInstanceValid(visual) || visual.GetNodeOrNull<Skeleton3D>(NpcHoldSkeletonPath) is not { } sk) return null;
         var key = (sk.GetInstanceId(), RideNode);
         if (!holdBones.TryGetValue(key, out int bone)) holdBones[key] = bone = sk.FindBone(RideNode);
-        return bone < 0 ? null : (sk.GlobalTransform * sk.GetBoneGlobalPose(bone)).Origin;
+        if (bone < 0) return null;
+        World.OffscreenAnimation.SettleSkeleton(sk);
+        return (sk.GlobalTransform * sk.GetBoneGlobalPose(bone)).Origin;
     }
 
     /// <summary>WorldService::FindNpcById and PCBase::vfunc_117 (@0x1416752a0, pcbase.cpp:2747: m_unk_b88 not empty) for an

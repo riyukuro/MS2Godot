@@ -35,7 +35,7 @@ public partial class NpcGateCheck : Node3D
     OffscreenAnimation gate;
     Camera3D cam;
     string attack, oneShotName;
-    int phase, frame, poseFrames;
+    int phase, frame, poseFrames, deadClears = -1;
     float phaseAt;
 
     public override void _Ready()
@@ -106,11 +106,16 @@ public partial class NpcGateCheck : Node3D
                 oneShotName = npcs.PlaySequence(Subject, attack);
                 string twin = npcs.PlaySequence(Twin, attack);
                 if (oneShotName == null || oneShotName != twin) fails.Add($"the one-shot {attack} did not play ({oneShotName}, {twin})");
+                // a second death of the same model plays the clip the first dead one holds: its player's caches stay
+                deadClears = 0;
+                Player(npcs, DeadOne).CachesCleared += () => deadClears++;
+                npcs.Die(Spare, true);
                 phase = 3; phaseAt = t;
                 break;
             case 4 when t >= phaseAt + 0.5f:
                 // an effect placed at the stopped mob's bones reads the pose it would show now
                 Expect(Subject, true, "stopped again before the effect's read");
+                if (deadClears != 0) fails.Add($"a second death cleared the first dead one's caches {deadClears} times");
                 BoneFrames();
                 Same("the stopped mob after an effect's read");
                 phase = 5; phaseAt = t;

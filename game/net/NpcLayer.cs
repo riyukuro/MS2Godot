@@ -804,6 +804,14 @@ public sealed class NpcLayer
         return gate ??= GateOf();
     }
 
+    /// <summary>The gate's reach for <paramref name="seqId"/> now that the player holds <paramref name="a"/>; a sequence whose
+    /// reach was not taken (its clip was built before the gate was there) keeps the player seen everywhere.</summary>
+    void Widen(Inst i, int seqId, Godot.Animation a)
+    {
+        if (gate == null) return;
+        gate.Widen(i.Player, i.Model.Reach.TryGetValue(seqId, out float reach) ? reach : float.PositiveInfinity, a);
+    }
+
     /// <summary>Before the npc's player is read: the time it owes while stopped off screen is paid first.</summary>
     AnimationPlayer Settle(Inst i)
     {
@@ -859,7 +867,7 @@ public sealed class NpcLayer
         if (again) i.Player.Seek(0, true);
         i.Player.SpeedScale = speed;
         i.PlayedAt = Now; i.PlaySpeed = speed;
-        if (gate != null && i.Model.Reach.TryGetValue(seqId, out float reach)) gate.Widen(i.Player, reach, a);
+        Widen(i, seqId, a);
         i.Playing = name; i.Sequence = seqId; SequencesPlayed++;
         // kept once per play, so the skill state's end (SkillEnd) reads no animation state each frame; from the player's
         // position, since a Play of the animation already playing goes on from where it is rather than from its start
@@ -871,7 +879,13 @@ public sealed class NpcLayer
             if (idle != null && idle.Id != seqId)
             {
                 var ia = Anim(i.Model, idle.Id);
-                if (ia != null) { string iname = $"s{idle.Id}"; if (!lib.HasAnimation(iname)) lib.AddAnimation(iname, ia); i.Player.Queue(iname); }
+                if (ia != null)
+                {
+                    string iname = $"s{idle.Id}";
+                    if (!lib.HasAnimation(iname)) lib.AddAnimation(iname, ia);
+                    i.Player.Queue(iname);
+                    Widen(i, idle.Id, ia);   // the queued idle plays with no Play call of its own
+                }
             }
         }
     }
@@ -1570,7 +1584,7 @@ public sealed class NpcLayer
         var seq = row == null ? null : i.Model.Kfm.ByName(row.DeadSequence(show, i.DeadAction));
         var a = seq == null ? null : Anim(i.Model, seq.Id);
         if (a == null) { NoDeathSequence++; return; }
-        a.LoopMode = Godot.Animation.LoopModeEnum.None;
+        Movement.ActionAnims.SetLoopMode(a, Godot.Animation.LoopModeEnum.None);   // the clip is shared: a same-value write clears every player's caches
         string name = $"s{seq.Id}";
         Wake(i);
         var lib = i.Player.GetAnimationLibrary("");

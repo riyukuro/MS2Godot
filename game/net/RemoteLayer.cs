@@ -566,7 +566,7 @@ public sealed partial class RemoteLayer : Node3D
             ActorPosOf = ActorPosOf,
             SelfObjectId = () => Tracker.SelfObjectId,
             CastKeySink = this,
-            GateOf = () => field.GetNodeOrNull<World.FieldContents>("FieldContents")?.Animations,
+            GateOf = () => field.GetNodeOrNull<World.FieldContents>(FieldContentsPath)?.Animations,
         };
         npcTable = table;
         combat = new CombatLayer(packs, mb, new EffectTable(packs), this);
@@ -1163,6 +1163,7 @@ public sealed partial class RemoteLayer : Node3D
     /// <summary>The field's RegionSkills node, the effect service the kept actor effects go through.</summary>
     World.RegionSkills RegionFx => GetParent()?.GetNodeOrNull<World.RegionSkills>(RegionSkillsName);
     static readonly NodePath RegionSkillsName = "RegionSkills";
+    static readonly NodePath FieldContentsPath = "FieldContents";
 
     /// <summary>The Job packet's mode 2 (scenestategame.cpp:7476-7481): the common resource's changeJobs effect
     /// (m_strChangeJobs, CH/Common/EFF_ChangeJobs.xml) on the PC (SetActor), its object kind GetObjectKind: the local

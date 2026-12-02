@@ -39,8 +39,8 @@ public sealed partial class RemotePc : IEmotionBody
         var a = Anim.GetAnimation(key);
         Anims.Kf.TryGetValue(key, out var kf);
         bool loop = kf == null || kf.Cycle == 0;
-        a.LoopMode = loop ? Godot.Animation.LoopModeEnum.Linear
-            : kf.Cycle == 1 ? Godot.Animation.LoopModeEnum.Pingpong : Godot.Animation.LoopModeEnum.None;
+        Movement.ActionAnims.SetLoopMode(a, loop ? Godot.Animation.LoopModeEnum.Linear
+            : kf.Cycle == 1 ? Godot.Animation.LoopModeEnum.Pingpong : Godot.Animation.LoopModeEnum.None);
         bool same = key == currentName;
         Anim.Play(key, Blend(key));
         Anim.SpeedScale = 1f;
