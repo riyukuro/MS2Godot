@@ -118,15 +118,21 @@ public sealed class CutSceneMovieController : UiController
 
     /// <summary>The usm player's subtitle changed (VideoProviderNetStream::SendSubtitle @0x140025990 runs the NetStream's client onSubtitle with
     /// the cue's text, "" when it ends): the pane's VideoPlayer takes it into its m_subtitle field, through the movie's string table.
-    /// False while the movie has not loaded (the caller sends it again).</summary>
+    /// False while the movie has not loaded (the caller sends it again).
+    /// Deviation from the client: a cue whose key the loaded string tables lack clears the field. The client's translator leaves such a
+    /// field with the key itself (FontTranslator::Translate @0x1422f9d10), so a data set missing a movie's captions (the GMS2 tables
+    /// have no KiliansTruth_caption keys) showed the raw keys over the movie.</summary>
     public bool Subtitle(string text)
     {
         if (!Loaded || Host.Child("m_videoPlayer") is not { } player) return false;
         var client = Host.Get(Host.Invoke(player, "getNetStream"), "client");
         if (Rt.IsNullish(client)) return false;
-        Host.Invoke(client, "onSubtitle", text);
+        Host.Invoke(client, "onSubtitle", Translates(text) ? text : "");
         return true;
     }
+
+    /// <summary>The cue text is a key of the loaded string tables (an empty text, a cue's end, passes as it is).</summary>
+    bool Translates(string key) => key.Length == 0 || Host.Player.Translate?.Invoke(key) != null;
 
     /// <summary>vfunc_53 (:112-114): hide on the movie, when it has loaded.</summary>
     public void Stop()

@@ -55,6 +55,7 @@ public class UsmSubtitleListTests
         TestContext.Out.WriteLine($"{DataSets.Var}: {movies} movies, {withCues.Count} with subtitles, {cues} cues, {bad.Count} bad, untranslated in [{string.Join(", ", untranslated)}]");
         Assert.That(withCues, Is.SupersetOf(Both.Concat(kms ? KmsOnly : Gms2Only)));
         Assert.That(bad, Is.Empty);
-        Assert.That(untranslated, Is.EqualTo(kms ? Array.Empty<string>() : new[] { "kilianstruth.usm" }), "movies with a cue key the string tables lack");
+        // a key the tables lack shows nothing (CutSceneMovieController.Subtitle): these movies play without those lines
+        Assert.That(untranslated, Is.EqualTo(kms ? Array.Empty<string>() : new[] { "kilianstruth.usm" }), "movies with a cue key the string tables lack (shown without those lines)");
     }
 }

@@ -91,6 +91,27 @@ public class CutSceneMovieUsmPaneTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    /// <summary>A cue whose key the loaded string tables lack shows nothing, not the key (a deviation from the client, which shows the key:
+    /// the GMS2 tables have no KiliansTruth_caption keys, so its trigger movie showed raw keys over the picture). A translated cue still shows.</summary>
+    [Test]
+    [GameData]
+    public void ASubtitleCueWithoutATranslationShowsNothing()
+    {
+        var (packs, src) = CutSceneMovieSwfTests.Open();
+        var (c, state, rt, p, sent) = CutSceneMovieSwfTests.Pane(src, packs, s => s.Start("common/KiliansTruth.usm", 5));
+        var table = new Dictionary<string, string> { ["KiliansTruth_caption1"] = "first line" };
+        p.Translate = k => table.TryGetValue(k, out var t) ? t : null;
+        c.Play(state.Path);
+        for (int i = 0; i < 10; i++) p.Tick();
+        var field = c.Host.Get(c.Host.Child("m_videoPlayer"), "m_subtitle") as AsTextField;
+        Assert.That(field, Is.Not.Null);
+        Assert.That(c.Subtitle("KiliansTruth_caption1"), Is.True);
+        Assert.That(field.text, Does.Contain("first line"), "a key the table has shows its caption");
+        Assert.That(c.Subtitle("KiliansTruth_caption2"), Is.True);
+        Assert.That(field.text, Is.Empty, "a key the table lacks clears the field instead of showing the key");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     /// <summary>The HUD frees a pane per movie and the state lives on: after the first movie's pane is gone, the next movie's Esc
     /// does not read the freed pane's m_exit (gone, so never visible) but its own pane's, or the state's ExitShown without one
     /// (vfunc_13 :246-254 reads the pane's own m_exit).</summary>
