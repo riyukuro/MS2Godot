@@ -197,6 +197,58 @@ public partial class TriggerCameraCheck : Node
 
         Eased();
         ModeFive();
+        MinimapActors();
+    }
+
+    /// <summary>The minimap's trigger mark calls (triggeractioncli.cpp:702-704, :724-726): an actor event of a Load packet (the
+    /// field's entry state, before the minimap is made) calls the minimap with the entity following, and the object keeps its
+    /// IsVisible for the mark's later build (AddTrigger reads it); an Update event changes it again; a mesh event of a Load
+    /// packet skips its fade, so the minimap is not called for it.</summary>
+    void MinimapActors()
+    {
+        foreach (int field in new[] { FieldC, FieldA, FieldB })
+        {
+            var fd = FieldData.FindById(packs, field);
+            if (fd == null) continue;
+            var map = FieldMap.Load(packs, new FlatLibrary(packs), fd.XBlock);
+            var actor = map.Entities.FirstOrDefault(e => TriggerObjects.KindOf(e.HasMixin) == TriggerObjectKind.Actor);
+            var mesh = map.Entities.FirstOrDefault(e => TriggerObjects.KindOf(e.HasMixin) == TriggerObjectKind.Mesh);
+            if (actor == null) continue;
+            var t = new FieldTriggers(map.Entities, new Dictionary<FieldEntity, List<(MultiMesh, int)>>());
+            var calls = new List<(int, bool, bool)>();
+            t.MinimapVisible += (id, on, follows) => calls.Add((id, on, follows));
+            int a = (int)actor.Number("TriggerObjectID");
+            if (t.ActorShown(a) != null) fails.Add($"actor {a}: an event before any came");
+
+            using (var ms = new MemoryStream())
+            using (var w = new BinaryWriter(ms))
+            {
+                w.Write(TriggerObjects.Load);
+                w.Write(mesh != null ? 2 : 1);
+                w.Write(a); w.Write((byte)0); w.Write((short)0);               // actor: bool show, empty animation
+                if (mesh != null)
+                {
+                    w.Write((int)mesh.Number("TriggerObjectID"));
+                    w.Write((byte)0); w.Write((byte)1); w.Write(0); w.Write((short)0); w.Write(1f);   // mesh: show, flag, fade, model, scale
+                }
+                t.Apply(new Maple2.PacketLib.Tools.ByteReader(ms.ToArray()));
+            }
+            if (!calls.SequenceEqual(new[] { (a, false, true) })) fails.Add($"load packet minimap calls [{string.Join(" ", calls)}] (want only ({a}, False, True))");
+            if (t.ActorShown(a) != false) fails.Add($"actor {a}: shown {t.ActorShown(a)} after the load packet hid it (want False)");
+
+            using (var ms = new MemoryStream())
+            using (var w = new BinaryWriter(ms))
+            {
+                w.Write(TriggerObjects.Update);
+                w.Write(a); w.Write((byte)1); w.Write((short)0);
+                t.Apply(new Maple2.PacketLib.Tools.ByteReader(ms.ToArray()));
+            }
+            if (calls.Count != 2 || calls[1] != (a, true, true)) fails.Add($"update packet minimap calls [{string.Join(" ", calls)}]");
+            if (t.ActorShown(a) != true) fails.Add($"actor {a}: shown {t.ActorShown(a)} after the update showed it (want True)");
+            notes.Add($"minimap actor {a} on {field}{(mesh != null ? $", mesh {(int)mesh.Number("TriggerObjectID")}" : "")}");
+            return;
+        }
+        fails.Add("no trigger actor on the checked fields");
     }
 
     /// <summary>Mode 5: TriggerObjectCamera::vfunc_3 and vfunc_4 (triggeractioncli.cpp:858-998) for the objects naming a file.

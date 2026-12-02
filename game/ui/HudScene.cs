@@ -252,6 +252,8 @@ public partial class HudScene : Node, IUiStageHost
         UnwatchPvp();
         unwatchMinimapPing?.Invoke();
         unwatchMinimapPing = null;
+        unwatchMinimapTriggers?.Invoke();
+        unwatchMinimapTriggers = null;
         UnwatchQuestEvents();
         UnwatchQuestDispatch();
         MassiveEventUnwatch();
@@ -1621,10 +1623,13 @@ public partial class HudScene : Node, IUiStageHost
             Place(MinimapIcons.Taxi(data.FoundTaxis.Contains(fc.FieldId), PlayerLevel >= bestLevel), taxi.Position, taxi: true);
         }
         // BuildTriggers (before BuildMapObjects): the trigger meshes and actors with an icon, shown and hidden by their events
+        // (an actor's IsVisible as its events left it, read at the build)
+        var fieldTriggers = FindField(this)?.Triggers;
         foreach (var t in MinimapIcons.TriggerMarks(fc.Map?.Entities ?? Enumerable.Empty<FieldEntity>()))
         {
             var at = t.Position;
-            marks.Add(new() { Entity = t.Entity, Position = () => at, IsTrigger = true, TriggerId = t.Id });
+            var entity = fieldTriggers?.ActorShown(t.Id) is bool shown ? t.Entity with { Visible = shown } : t.Entity;
+            marks.Add(new() { Entity = entity, Position = () => at, IsTrigger = true, TriggerId = t.Id });
         }
         WatchMinimapTriggers(c);
         foreach (var e in fc.Map?.Entities.Where(e => IsModel(e, "MS2Minimap")) ?? Enumerable.Empty<FieldEntity>())
@@ -1782,6 +1787,8 @@ public partial class HudScene : Node, IUiStageHost
         MinimapDepthLayer(minimap?.Host.Controller.LoadLayer ?? 0);   // a held large map is let go with its field
         if (minimap != null) { minimap.Host.Unload(); minimap.GetParent()?.RemoveChild(minimap); minimap.QueueFree(); }
         minimap = null; minimapSide = null;
+        unwatchMinimapTriggers?.Invoke();           // the trigger marks go with the minimap
+        unwatchMinimapTriggers = null;
         slotField = null; slotFieldId = null;       // the quick slots' field facts (FieldData of the field)
         communityFieldId = null;
         if (questGuideSide != null)

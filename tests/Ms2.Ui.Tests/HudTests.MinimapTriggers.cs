@@ -54,7 +54,8 @@ public partial class HudTests
         c.SetTriggerVisible(7, false, houseField: true);
         Assert.That(c.TriggerMarkShown(7), Is.True, "a house field does nothing (FUN_1418fd2f0)");
         c.SetTriggerVisible(99, true, houseField: false);       // an id with no mark: nothing
-        Assert.That(c.Marks.First(m => m.TriggerId == 7).Entity.Visible, Is.True, "an actor event leaves the entity's IsVisible as the next build reads it");
+        Assert.That(c.Marks.First(m => m.TriggerId == 7).Entity.Visible, Is.False,
+            "an actor event sets the entity's IsVisible (FUN_140b60e10) even in a house field, as the next build reads it");
         Assert.That(c.Marks.First(m => m.TriggerId == 10).Entity.Visible, Is.True, "a mesh event does not set IsVisible");
         Assert.That(h.RT.Errors, Is.Empty);
     }

@@ -100,6 +100,13 @@ public sealed class FieldTriggers
     /// </summary>
     public event Action<int, bool, bool> MinimapVisible;
 
+    readonly Dictionary<int, bool> actorShown = new();
+
+    /// <summary>The last actor event's show bool for the object (FUN_140b60e10 sets the entity's IsVisible, triggeractioncli.cpp:720);
+    /// null when no actor event came. The minimap's AddTrigger reads IsVisible when it builds the mark (uiminimapentity.cpp:2818-2843),
+    /// so an actor event that came before the minimap was made still shows in its mark.</summary>
+    public bool? ActorShown(int id) => actorShown.TryGetValue(id, out bool v) ? v : null;
+
     /// <summary>The node that runs the fades, in the tree with the field (null when built without fade draws).</summary>
     public readonly TriggerFade Fader;
 
@@ -245,6 +252,7 @@ public sealed class FieldTriggers
             if (ev.Kind == TriggerObjectKind.Sound) { if (ApplySound(ev)) n++; continue; }
             if (ev.Kind == TriggerObjectKind.Actor)
             {
+                actorShown[ev.Id] = ev.Show;
                 MinimapVisible?.Invoke(ev.Id, ev.Show, true);      // FindMinimapDialog(0x4e29)->SetTriggerVisible(m_nId, bOn), :724-726
                 if (!actors.TryGetValue(ev.Id, out var a)) continue;
                 a.Visible = ev.Show;            // FUN_140b60e10(entity, bOn), triggeractioncli.cpp:720
