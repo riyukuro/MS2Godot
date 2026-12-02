@@ -5438,14 +5438,19 @@ public partial class LiveSession
                 {
                     int weapon = int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0"));
                     GD.Print($"live: combat weapon item: {(hud.SubmitChatLine($"/item {weapon}") ? "sent" : "no chat window")}");
-                    await until(() => live.Items.All.Any(e => e.Id == weapon), 60 * 10); await frames(60);
-                    Check("the weapon is in the bag", live.Items.All.Any(e => e.Id == weapon));
-                    GD.Print($"live: combat equip: {(hud.EquipScripted(weapon) || EquipDirect(weapon, false) ? "sent" : "not sent")}");
-                    await frames(30);
-                    if (hud.ShownBoxScripted() is { Extra: Ms2.Ui.Hud.InventoryController.BindOnEquipBox } bind)      // a bind-on-equip item asks first (inventory.cpp:1245)
-                        GD.Print($"live: combat equip bind box \"{bind.Msg}\" yes: {(hud.BagBoxAnswerScripted(bind, 0, bind.Extra) ? "answered" : "no box")}");
-                    await until(() => live.Me.Equips?.Any(e => e.Id == weapon) == true, 60 * 10); await frames(60);
-                    Check("the weapon is worn", live.Me.Equips?.Any(e => e.Id == weapon) == true);
+                    bool worn() => live.Me.Equips?.Any(e => e.Id == weapon) == true;
+                    await until(() => worn() || live.Items.All.Any(e => e.Id == weapon), 60 * 10); await frames(60);
+                    if (worn()) GD.Print("live: combat equip: the weapon was worn already (put on when it was given)");     // the server can wear a given item at once
+                    else
+                    {
+                        Check("the weapon is in the bag", live.Items.All.Any(e => e.Id == weapon));
+                        GD.Print($"live: combat equip: {(hud.EquipScripted(weapon) || EquipDirect(weapon, false) ? "sent" : "not sent")}");
+                        await frames(30);
+                        if (hud.ShownBoxScripted() is { Extra: Ms2.Ui.Hud.InventoryController.BindOnEquipBox } bind)      // a bind-on-equip item asks first (inventory.cpp:1245)
+                            GD.Print($"live: combat equip bind box \"{bind.Msg}\" yes: {(hud.BagBoxAnswerScripted(bind, 0, bind.Extra) ? "answered" : "no box")}");
+                    }
+                    await until(worn, 60 * 10); await frames(60);
+                    Check("the weapon is worn", worn());
                     Shot("equipped.png");
                     break;
                 }
