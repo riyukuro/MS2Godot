@@ -127,8 +127,10 @@ public class EffectCasterKindSiteTests
         new("scripts/world/FieldTriggers.cs", "effects.Spawn(e.Get(\"XmlFilePath\")", "RegionSkills.Spawn: CasterSystem",
             "0: a trigger's shown effect (triggeractioncli.cpp:804)"),
         new("net/ReactorLayer.cs", "Fx?.Spawn(effect,", "RegionSkills.Spawn: CasterSystem", "0: a reactor's effect (reactor.cpp:287)"),
-        new("scripts/world/LiftTargetMarkers.cs", "effects.Spawn(LiftableTargetBoxes.MarkerEffect,", "RegionSkills.Spawn: CasterSystem",
+        new("scripts/world/LiftTargetMarkers.cs", "effects.Spawn(b.Effect,", "RegionSkills.Spawn: CasterSystem",
             "0: the lift target's marker (liftabletarget.cpp:147)"),
+        new("scripts/world/FieldLiftables.cs", "effects.Spawn(questEffect,", "RegionSkills.Spawn: CasterSystem",
+            "0: a lift's quest effect (liftableobject.cpp:242-263)"),
         // world objects (7)
         new("scripts/world/FieldVibrateDraws.cs", "effects.Insert(path, entry.Entity.Transform,", "CasterBackground",
             "7: a vibrate object's effect, the request's kind set to 7 (CEntityVibrator, entityvibrator.cpp:190, :213)"),

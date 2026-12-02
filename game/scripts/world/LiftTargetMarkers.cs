@@ -8,7 +8,7 @@ namespace Ms2Godot.World;
 /// <summary>
 /// The drawn side of the lift target boxes' markers (CLiftableTarget CreateEffect / DestroyEffect, liftabletarget.cpp:
 /// 137-160): a box <see cref="LiftableTargetBoxes.RefreshMarkers"/> marks plays <see cref="LiftableTargetBoxes.MarkerEffect"/>
-/// as a kept effect through the field's effect service (CEffectService FUN_1411a49c0) at
+/// (a target guide plays its own effect xml) as a kept effect through the field's effect service (CEffectService FUN_1411a49c0) at
 /// <see cref="LiftableTargetBoxes.MarkerAt"/>; an unmarked one removes it (FUN_1411a6060). The effects go with the field.
 /// </summary>
 public sealed class LiftTargetMarkers
@@ -24,6 +24,8 @@ public sealed class LiftTargetMarkers
         if (boxes == null || effects == null) return;
         boxes.MarkerSet += OnMarker;
         foreach (var b in boxes.All)
+            if (b.Marked) OnMarker(b, true);
+        foreach (var b in boxes.Guides)
             if (b.Marked) OnMarker(b, true);
     }
 
@@ -41,11 +43,11 @@ public sealed class LiftTargetMarkers
         if (handles.Remove(b, out int h) && h != 0) effects.FadeOut(h, 0);
         if (!on)
         {
-            GD.Print($"live: lift target {b.Id} marker off");
+            GD.Print($"live: lift target {(b.Guide ? "guide" : "box")} {b.Id} marker off");
             return;
         }
-        int spawned = effects.Spawn(LiftableTargetBoxes.MarkerEffect, LiftableTargetBoxes.MarkerAt(b), false, 0);
+        int spawned = effects.Spawn(b.Effect, LiftableTargetBoxes.MarkerAt(b), false, 0);
         if (spawned != 0) handles[b] = spawned;
-        GD.Print($"live: lift target {b.Id} marker {(spawned != 0 ? "on" : "not spawned")}");
+        GD.Print($"live: lift target {(b.Guide ? "guide" : "box")} {b.Id} marker {(spawned != 0 ? "on" : "not spawned")}");
     }
 }

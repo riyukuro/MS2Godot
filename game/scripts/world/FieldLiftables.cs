@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Ms2.Formats.Model;
 using Ms2.Formats.World;
 using Ms2.Ui;
 
@@ -14,6 +15,9 @@ namespace Ms2Godot.World;
 /// a list that no longer names it, scenestategame.cpp:11973-11991) is hidden at once (<see cref="LiftableObjects.Removed"/>).
 /// Each lift entity's instances (drawn and shadow-only, FieldBuilder.LiftableMeshDraws) form one
 /// <see cref="TriggerFade.Target"/> in a <see cref="TriggerFade"/> of its own. Nothing runs per frame unless a fade does.
+/// The quest effect (<see cref="LiftableObjects.QuestEffectSet"/>, SetEffectEnabled @0x141447910, liftableobject.cpp:242-263) plays
+/// CommonResource EFFECT_LIFTABLE_QUEST_EFFECT (+0x350) as a kept effect through the field's effect service, at the lift
+/// entity's place, while <see cref="LiftableObjects.UpdateConditions"/> keeps it on (<see cref="Bind"/>).
 /// STILL-OPEN: SetState's collision groups (9 when active, 5 when lifted, :298-304) and the entity's shadow, which the
 /// fade drops with the instances here; a lift bound to a placed cube's entity (cubemapinformationservice_3.cpp:5689-5694),
 /// as the placed cubes have no entity here; a lift whose model is drawn as an animated prop (world/FieldProps, counted in
@@ -58,6 +62,34 @@ public sealed class FieldLiftables
         if (lifts == null) return;
         lifts.ActiveSet -= OnActive;
         lifts.Removed -= OnRemoved;
+        lifts.QuestEffectSet -= OnQuestEffect;
+    }
+
+    IRegionSkillEffects effects;
+    string questEffect;
+    readonly Dictionary<string, int> questHandles = new(System.StringComparer.Ordinal);
+
+    /// <summary>The field's effect service and CommonResource's EFFECT_LIFTABLE_QUEST_EFFECT: the quest effects that run play
+    /// now, and later ones follow <see cref="LiftableObjects.QuestEffectSet"/>.</summary>
+    public void Bind(IRegionSkillEffects service, string effectXml)
+    {
+        if (lifts == null || service == null || string.IsNullOrEmpty(effectXml)) return;
+        effects = service;
+        questEffect = effectXml;
+        lifts.QuestEffectSet += OnQuestEffect;
+        foreach (var l in lifts.All)
+            if (l.EffectOn) OnQuestEffect(l.Name, true);
+    }
+
+    void OnQuestEffect(string name, bool on)
+    {
+        if (questHandles.Remove(name, out int h) && h != 0) effects.FadeOut(h, 0);
+        if (!on) { GD.Print($"live: lift {name} quest effect off"); return; }
+        var l = lifts.Find(name);
+        if (l == null) return;
+        int spawned = effects.Spawn(questEffect, new Xform(l.Position, DummyWorld.EulerXyz(0, 0, 0), 1), false, 0);
+        if (spawned != 0) questHandles[name] = spawned;
+        GD.Print($"live: lift {name} quest effect {(spawned != 0 ? "on" : "not spawned")}");
     }
 
     /// <summary>Whether the lift's entity is drawn (null: no drawn instances).</summary>

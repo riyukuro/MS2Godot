@@ -164,7 +164,7 @@ public partial class LiveSession
             foreach (var e in entities)
                 if (e.HasMixin(Ms2.Ui.MouseInteract.UgcBannerMixin)) UgcBanners.Add(e.Position);
         AutoFindStationsAttached();
-        GD.Print($"live: interact objects attached to xblock {xblock}{(same ? "" : $" (different xblock: no entities)")}: {InteractObjects.All.Count} registered, {Breakables.Count} breakables, {Liftables.Count} lifts, {LiftTargets.Count} lift targets, {Vibrates.Count} vibrate objects");
+        GD.Print($"live: interact objects attached to xblock {xblock}{(same ? "" : $" (different xblock: no entities)")}: {InteractObjects.All.Count} registered, {Breakables.Count} breakables, {Liftables.Count} lifts, {LiftTargets.Count} lift targets, {LiftTargets.Guides.Count} target guides, {Vibrates.Count} vibrate objects");
     }
 
     void OnInteractObject(InteractObjectMessage m)
@@ -218,11 +218,11 @@ public partial class LiveSession
     }
 
     /// <summary>WorldService::FUN_141bd3920 (worldservice_1.cpp:7117-7131) at the end of a craft start or stop
-    /// (cubecraft_2.cpp:416), the own pc's or another's: each lift target box's marker by the own pc's cube mode and craft
+    /// (cubecraft_2.cpp:416), the own pc's or another's: each lift target box's and target guide's marker by the own pc's cube mode and craft
     /// item (<see cref="Ms2.Ui.LiftableTargetBoxes.RefreshMarkers"/>).</summary>
     internal void RefreshLiftMarkers()
     {
-        if (LiftTargets.Count == 0) return;
+        if (LiftTargets.Count == 0 && LiftTargets.Guides.Count == 0) return;
         var packs = Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir);
         LiftTargets.RefreshMarkers(CubeCraft.InCubeMode, CubeCraft.Current?.Item?.ItemId ?? 0, Quests.All,
             id => World.NpcTalk.ClientQuests(packs).Quest(id));

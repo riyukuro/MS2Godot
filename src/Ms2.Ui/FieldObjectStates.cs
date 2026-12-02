@@ -525,8 +525,10 @@ public sealed class BreakableObjects
 /// entity (cubemapinformationservice_3.cpp:5689-5694, name "objCode_cellKey"); the placed cubes have no entity here
 /// (STILL-OPEN), so that lift keeps none.</para>
 /// <para>The host draws <see cref="ActiveSet"/> and <see cref="Removed"/> (world/FieldLiftables).</para>
-/// STILL-OPEN: the quest masks (ParseQuestMask, liftableobject.cpp:105), UpdateConditions (:356), the collision groups and
-/// the cube cell clear of a removed field lift (CubeMapInformationService::FUN_1410c4b50(cell, 0)) have no port.
+/// <para>The quest masks (ParseQuestMask) arrive in the Liftable packet's four strings; UpdateConditions runs at BindEntity, at
+/// every SetState of a lift with an entity, and for all lifts when a quest changed (<see cref="UpdateLiftConditions"/>).</para>
+/// STILL-OPEN: the collision groups and the cube cell clear of a removed field lift
+/// (CubeMapInformationService::FUN_1410c4b50(cell, 0)) have no port.
 /// </summary>
 public sealed class LiftableObjects
 {
@@ -547,6 +549,21 @@ public sealed class LiftableObjects
         public string QuestB { get; internal set; }
         public string QuestC { get; internal set; }
         public string QuestD { get; internal set; }
+        /// <summary>m_maskA, ParseQuestMask(A, B): the lift is enabled while the player's quests pass it (UpdateConditions).
+        /// A mask never set is empty and passes.</summary>
+        public QuestMaskTable.Mask MaskA { get; private set; } = new();
+        /// <summary>m_maskB, ParseQuestMask(C, D): the quest effect runs only while the player's quests pass it.</summary>
+        public QuestMaskTable.Mask MaskB { get; private set; } = new();
+        /// <summary>m_nEffect != 0: the quest effect (CommonResource EFFECT_LIFTABLE_QUEST_EFFECT, +0x350) runs on the entity.</summary>
+        public bool EffectOn { get; internal set; }
+
+        /// <summary>FUN_1414477f0(a, b) and FUN_141447850(c, d): parse both masks (ParseQuestMask @0x140764310).</summary>
+        internal void SetQuestMasks(string a, string b, string c, string d)
+        {
+            QuestA = a; QuestB = b; QuestC = c; QuestD = d;
+            MaskA = QuestMaskTable.FromEntity(a, b);
+            MaskB = QuestMaskTable.FromEntity(c, d);
+        }
         /// <summary>m_bC2 (FUN_141447aa0); the ctor sets it (liftableobject.cpp:121).</summary>
         public bool Flag { get; internal set; } = true;
         /// <summary>A field lift has an entity; a mode 3 lift has none.</summary>
@@ -721,8 +738,7 @@ public sealed class LiftableObjects
     /// <summary>The field load's lifts (worldservice_1.cpp:6771-6786): each MS2Liftable entity with a DataFileID becomes
     /// Init(entity, false, kind) (liftableobject.cpp:167-210) and SetAt replaces a lift of its name; then the held updates
     /// run. Returns the field's lift count.
-    /// STILL-OPEN: the shadow flag (0xd89e9b12), the rotation, the quest conditions (UpdateConditions) and NotifyAddLiftable
-    /// have no port.</summary>
+    /// STILL-OPEN: the shadow flag (0xd89e9b12), the rotation and NotifyAddLiftable have no port.</summary>
     public int AttachField(IReadOnlyList<FieldEntity> entities)
     {
         int n = 0;
@@ -737,6 +753,7 @@ public sealed class LiftableObjects
             l.Range = (float)e.Number("ActionDistance", 150);
             l.Position = e.Position;
             l.ItemId = (int)(uint)e.Number("ItemID");
+            UpdateConditions(l);                             // BindEntity's last step, before NotifyAddLiftable (:211-212)
             FieldLiftAdded?.Invoke(l);
             n++;
         }
@@ -755,7 +772,12 @@ public sealed class LiftableObjects
         gone.Clear();
         foreach (var (name, l) in lifts)
             if (l.HasEntity) gone.Add(name);
-        foreach (var name in gone) lifts.Remove(name);
+        foreach (var name in gone)
+        {
+            // the destructor frees a running quest effect (~CLiftableObject, liftableobject.cpp:135)
+            if (lifts[name].EffectOn) { lifts[name].EffectOn = false; QuestEffectSet?.Invoke(name, false); }
+            lifts.Remove(name);
+        }
         orderStale = true;
     }
 
@@ -771,12 +793,11 @@ public sealed class LiftableObjects
                 {
                     listed.Add(e.Name);
                     if (!lifts.TryGetValue(e.Name, out var l)) continue;
-                    l.QuestA = e.QuestA; l.QuestB = e.QuestB;
-                    l.QuestC = e.QuestC; l.QuestD = e.QuestD;
+                    l.SetQuestMasks(e.QuestA, e.QuestB, e.QuestC, e.QuestD);
                     l.Kind = e.Kind;
                     l.Enabled = e.Enabled;
                     l.Flag = e.Flag;
-                    if (l.SetState(e.State)) ActiveSet?.Invoke(l.Name, l.Active);
+                    StateSet(l, e.State);
                 }
                 // :11973-11991: the field lift entities whose name the list doesn't hold are removed
                 gone.Clear();
@@ -790,17 +811,14 @@ public sealed class LiftableObjects
                 if (!lifts.TryGetValue(e.Name, out var l)) break;
                 l.Kind = e.Kind;
                 l.Enabled = e.Enabled;
-                if (l.SetState(e.State)) ActiveSet?.Invoke(l.Name, l.Active);
+                StateSet(l, e.State);
                 break;
             }
             case LiftableUpdate.ModeAdd:
             {
                 var e = u.Entries[0];
-                var l = new Lift
-                {
-                    Name = e.Name, Kind = e.Kind, QuestA = e.QuestA, QuestB = e.QuestB, QuestC = e.QuestC, QuestD = e.QuestD,
-                    Flag = e.Flag,
-                };
+                var l = new Lift { Name = e.Name, Kind = e.Kind, Flag = e.Flag };
+                l.SetQuestMasks(e.QuestA, e.QuestB, e.QuestC, e.QuestD);
                 l.SetState(0);
                 lifts[e.Name] = l;
                 orderStale = true;
@@ -812,9 +830,49 @@ public sealed class LiftableObjects
         }
     }
 
+    /// <summary>SetState (@0x141447b00): the state, SetActive's callback, then UpdateConditions (:309) for a lift with an entity.</summary>
+    void StateSet(Lift l, int state)
+    {
+        if (l.SetState(state)) ActiveSet?.Invoke(l.Name, l.Active);
+        if (l.HasEntity) UpdateConditions(l);
+    }
+
+    /// <summary>The player's standing in a quest, for the masks (QuestMaskStatus.Of on the live quest records); no quests when unset.</summary>
+    public Func<int, QuestMaskTable.QuestStatus> QuestStatus = QuestMaskTable.NoQuests;
+
+    /// <summary>The quest effect of a field lift went on or off (SetEffectEnabled @0x141447910, liftableobject.cpp:242-263): the
+    /// lift's name and the flag. The host draws CommonResource EFFECT_LIFTABLE_QUEST_EFFECT on the entity.</summary>
+    public Action<string, bool> QuestEffectSet;
+
+    /// <summary>CLiftableObject::UpdateConditions (@0x141447de0, liftableobject.cpp:356-368): the lift is enabled while maskA
+    /// passes; the quest effect runs while the flag, maskB and CanLift all hold (it needs an entity).</summary>
+    public void UpdateConditions(Lift l)
+    {
+        l.Enabled = QuestMaskTable.Check(l.MaskA, QuestStatus);
+        bool on = l.Flag && QuestMaskTable.Check(l.MaskB, QuestStatus) && l.CanLift;
+        if (!l.HasEntity || on == l.EffectOn) return;
+        l.EffectOn = on;
+        QuestEffectSet?.Invoke(l.Name, on);
+    }
+
+    /// <summary>WorldService::UpdateLiftConditions (@0x141bd3a40, worldservice_1.cpp:7138): UpdateConditions of every lift, in
+    /// name order (m_510). The world update runs it when a quest changed (m_978, set by CQuestManager::OnQuest and a progress change).</summary>
+    public void UpdateLiftConditions()
+    {
+        if (orderStale)
+        {
+            ordered.Clear();
+            foreach (var l in lifts.Values) ordered.Add(l);
+            ordered.Sort(ByName);
+            orderStale = false;
+        }
+        for (int i = 0; i < ordered.Count; i++) UpdateConditions(ordered[i]);
+    }
+
     void Destroy(string name)
     {
         if (name == null || !lifts.TryGetValue(name, out var l) || !l.HasEntity) return;
+        if (l.EffectOn) { l.EffectOn = false; QuestEffectSet?.Invoke(name, false); }
         lifts.Remove(name);
         orderStale = true;
         Removed?.Invoke(name);
@@ -869,7 +927,11 @@ public static class FieldEnter
 /// <para>Each box's marker (<see cref="RefreshMarkers"/>): CLiftableTarget::FUN_1414483e0 for every box, run by
 /// WorldService::FUN_141bd3920 (worldservice_1.cpp:7117-7131) at the end of every craft start or stop
 /// (Unk_PCCubeCraft::FUN_1410a8af0, cubecraft_2.cpp:416), any pc's.</para>
-/// STILL-OPEN: the target guides (model 0x14e880f6, m_570) have no port.
+/// <para>The target guides (WorldService m_570, worldservice_1.cpp:6805-6818) are the same marks for the entities of model
+/// 0x14e880f6 (net hash of "MS2LiftableTargetGuide"): CLiftableTargetGuide::vfunc_1 (@0x1414489c0, liftabletarget.cpp:
+/// 169-180) adds the string property 0x86adffcf ("effectXml") to the box's three, a guide without it is dropped, and the
+/// marker effect is that string (vfunc_2 @0x141448b00) instead of the box effect. FUN_141bd3920 refreshes the boxes, then
+/// the guides, with the same quest rule; the guides are in <see cref="Guides"/>.</para>
 /// </summary>
 public sealed class LiftableTargetBoxes
 {
@@ -884,6 +946,10 @@ public sealed class LiftableTargetBoxes
         public FieldEntity Entity { get; internal set; }
         /// <summary>m_nFx != 0: the box's marker effect runs.</summary>
         public bool Marked { get; internal set; }
+        /// <summary>The marker effect xml (vfunc_2): <see cref="MarkerEffect"/> for a box, a guide's own "effectXml".</summary>
+        public string Effect { get; internal set; } = MarkerEffect;
+        /// <summary>A target guide (CLiftableTargetGuide) rather than a box.</summary>
+        public bool Guide { get; internal set; }
     }
 
     /// <summary>CLiftableTargetBox::vfunc_2 (liftabletarget.cpp:162-165): CommonResource +0x348,
@@ -903,7 +969,13 @@ public sealed class LiftableTargetBoxes
     /// </summary>
     public void RefreshMarkers(bool inCubeMode, int craftItemId, IEnumerable<QuestRecord> quests, Func<int, Ms2.Quest.QuestData> quest)
     {
-        foreach (var b in boxes)
+        Refresh(boxes, inCubeMode, craftItemId, quests, quest);
+        Refresh(guides, inCubeMode, craftItemId, quests, quest);
+    }
+
+    void Refresh(List<Box> list, bool inCubeMode, int craftItemId, IEnumerable<QuestRecord> quests, Func<int, Ms2.Quest.QuestData> quest)
+    {
+        foreach (var b in list)
         {
             bool on = inCubeMode && QuestWants(b.Id, craftItemId, quests, quest);
             if (on == b.Marked) continue;
@@ -937,41 +1009,56 @@ public sealed class LiftableTargetBoxes
         new(b.Position + new Vec3(0, 0, 1), DummyWorld.EulerXyz(b.Rotation.X, b.Rotation.Y, b.Rotation.Z), 1);
 
     public const string Model = "MS2LiftableTargetBox";
+    /// <summary>The target guide's model (0x14e880f6).</summary>
+    public const string GuideModel = "MS2LiftableTargetGuide";
     public const string IdProperty = "liftableTarget";
+    /// <summary>The guide's effect xml property (0x86adffcf).</summary>
+    public const string GuideEffectProperty = "effectXml";
 
     readonly List<Box> boxes = new();
+    readonly List<Box> guides = new();
+
+    /// <summary>The field's target guides in the map's order (m_570, same ordering as the boxes).</summary>
+    public IReadOnlyList<Box> Guides => guides;
 
     /// <summary>GetLiftableTargetBoxes: the boxes in the map's order.</summary>
     public IReadOnlyList<Box> All => boxes;
     public int Count => boxes.Count;
 
-    /// <summary>The field load's boxes (worldservice_1.cpp:6788-6801). Returns the box count.</summary>
+    /// <summary>The field load's boxes (worldservice_1.cpp:6788-6801) and target guides (:6805-6818). Returns the box count;
+    /// the guides are in <see cref="Guides"/>.</summary>
     public int AttachField(IReadOnlyList<FieldEntity> entities)
     {
         boxes.Clear();
+        guides.Clear();
         for (int i = 0; entities != null && i < entities.Count; i++)
         {
             var e = entities[i];
-            if (!e.HasMixin(Model)) continue;
-            // Init: each GetPropertyValue that fails returns 0 (liftabletarget.cpp:89-94)
+            bool guide = e.HasMixin(GuideModel);
+            if (!guide && !e.HasMixin(Model)) continue;
+            // Init: each GetPropertyValue that fails returns 0 (liftabletarget.cpp:89-94); the guide's own effect name
+            // follows (:173-176)
             if (!e.Has("Position") || !e.Has("Rotation") || !e.Has(IdProperty)) continue;
-            Insert(new Box { Id = (int)e.Number(IdProperty), Position = e.Position, Rotation = e.Vector("Rotation"), Entity = e });
+            if (guide && !e.Has(GuideEffectProperty)) continue;
+            var b = new Box { Id = (int)e.Number(IdProperty), Position = e.Position, Rotation = e.Vector("Rotation"), Entity = e };
+            if (guide) { b.Guide = true; b.Effect = e.Get(GuideEffectProperty); Insert(guides, b); }
+            else Insert(boxes, b);
         }
         return boxes.Count;
     }
 
     /// <summary>CRBMultiMap::Insert: before the first box whose id is not below the new one.</summary>
-    internal void Insert(Box b)
+    static void Insert(List<Box> list, Box b)
     {
-        int lo = 0, hi = boxes.Count;
+        int lo = 0, hi = list.Count;
         while (lo < hi)
         {
             int mid = (lo + hi) >> 1;
-            if (boxes[mid].Id < b.Id) lo = mid + 1; else hi = mid;
+            if (list[mid].Id < b.Id) lo = mid + 1; else hi = mid;
         }
-        boxes.Insert(lo, b);
+        list.Insert(lo, b);
     }
 
-    /// <summary>The field reset empties the map (worldservice_1.cpp:10062).</summary>
-    public void Clear() => boxes.Clear();
+    /// <summary>The field reset empties the maps (worldservice_1.cpp:10062-10063).</summary>
+    public void Clear() { boxes.Clear(); guides.Clear(); }
 }

@@ -139,7 +139,7 @@ public class FieldObjectStatesTests
             var lift = l.Find(e.Raw.Id.ToLowerInvariant());
             Assert.That(lift, Is.Not.Null);
             Assert.That((lift.Kind, lift.Enabled, lift.State, lift.Flag, lift.HasEntity),
-                Is.EqualTo(((int)e.Number("ItemStackCount"), false, 0, true, true)));
+                Is.EqualTo(((int)e.Number("ItemStackCount"), true, 0, true, true)));   // BindEntity ends in UpdateConditions: the empty mask A passes (:211)
             Assert.That(lift.Range, Is.EqualTo(e.Has("ActionDistance") ? (float)e.Number("ActionDistance") : 150f));
             Assert.That(lift.Range, Is.GreaterThan(0f));
             Assert.That(lift.Position, Is.EqualTo(e.Position));
@@ -764,5 +764,45 @@ public class FieldObjectStatesTests
         // CConditionParam::Matches: ranges hold both ends, then the ids
         var p = Ms2.Quest.ConditionParam.Parse("10-20, 30");
         Assert.That(new[] { 9L, 10, 20, 21, 30, 31 }.Select(p.Matches), Is.EqualTo(new[] { false, true, true, false, true, false }));
+    }
+
+    static FieldEntity TargetGuide(string id, string target, string effect, string pos = "0, 0, 0", string rot = "0, 0, 0")
+    {
+        var raw = new XEntity { Id = id, ModelName = "MS2LiftableTargetGuide", Name = id };
+        if (pos != null) raw.Props["Position"] = pos;
+        if (rot != null) raw.Props["Rotation"] = rot;
+        if (target != null) raw.Props["liftableTarget"] = target;
+        if (effect != null) raw.Props["effectXml"] = effect;
+        return new FieldEntity { Raw = raw, Flat = new FlatModel { Name = "MS2LiftableTargetGuide" } };
+    }
+
+    [Test]
+    public void ATargetGuideNeedsItsEffectAndIsMarkedWithItUnderTheBoxesRule()
+    {
+        // CLiftableTargetGuide::vfunc_1 (@0x1414489c0, liftabletarget.cpp:169-180): the box's three properties and the string
+        // 0x86adffcf; vfunc_2 (@0x141448b00) is that string; FUN_141bd3920 runs the boxes, then the guides
+        var t = new LiftableTargetBoxes();
+        var list = new List<FieldEntity>
+        {
+            TargetGuide("g1", "404", "BG/Common/Eff_co_targetBoxGuide.xml", "10, 20, 30"), TargetGuide("noeffect", "404", null),
+            TargetBox("b1", "404"), TargetGuide("g0", "3", "Other.xml"), TargetGuide("nopos", "404", "x.xml", pos: null),
+        };
+        Assert.That(t.AttachField(list), Is.EqualTo(1), "the return value is the box count");
+        Assert.That(t.Guides.Select(g => g.Entity.Raw.Id), Is.EqualTo(new[] { "g0", "g1" }), "ordered by id like the boxes");
+        Assert.That(t.Guides.Select(g => g.Effect), Is.EqualTo(new[] { "Other.xml", "BG/Common/Eff_co_targetBoxGuide.xml" }));
+        Assert.That(t.All.Single().Effect, Is.EqualTo(LiftableTargetBoxes.MarkerEffect));
+        Assert.That(t.All.Single().Guide, Is.False);
+
+        var data = new Ms2.Quest.QuestData { Id = 7 };
+        data.Conditions.Add(new Ms2.Quest.QuestCondition { Type = 0x9c, Goal = 1, Target = Ms2.Quest.ConditionParam.Parse("404"), Code = Ms2.Quest.ConditionParam.Parse("30000856") });
+        var open = new QuestRecord { Id = 7, State = 1, Progress = new long[] { 0 } };
+        var log = new List<(string, string, bool)>();
+        t.MarkerSet = (b, on) => log.Add((b.Entity.Raw.Id, b.Effect, on));
+        t.RefreshMarkers(true, 30000856, new[] { open }, _ => data);
+        Assert.That(log, Is.EqualTo(new[] { ("b1", LiftableTargetBoxes.MarkerEffect, true), ("g1", "BG/Common/Eff_co_targetBoxGuide.xml", true) }));
+        t.RefreshMarkers(false, 30000856, new[] { open }, _ => data);
+        Assert.That(log.Skip(2), Is.EqualTo(new[] { ("b1", LiftableTargetBoxes.MarkerEffect, false), ("g1", "BG/Common/Eff_co_targetBoxGuide.xml", false) }));
+        t.Clear();
+        Assert.That((t.Count, t.Guides.Count), Is.EqualTo((0, 0)));
     }
 }
