@@ -1,0 +1,142 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using Ms2.Net.Packets;
+using Ms2Godot.World;
+
+namespace Ms2Godot.Net;
+
+/// <summary>
+/// The live harness's own steps (MS2_LIVE_COMBAT_STEP, or among the field moves of MS2_LIVE_MOVES, see <see cref="HarnessSteps"/>).
+/// Each runs a path the game itself has; no step changes how the game behaves.
+/// place:x y z  the GM chat command /coord x y z --force: the server answers with the move-by-portal packet the client applies
+///              for a server placed move; checks: the server's move came and the player stands at the point (a relative part,
+///              ~ or ~N, is not checked).
+/// sysshop:N[:close]  the game menu's system shop entry, ToggleShopTab(N) (SystemShopRequest 0x65); the second form is the same tab
+///              asked again, which the client closes; checks: the shop window is open / closed.
+/// displayimage:[name=]xml  the nearest display image interact object (of that name) is given the ranking answer xml (a comma or
+///              pipe in it written %2C, %7C), the player is put at it and the action key pick shows the guild flag tooltip;
+///              checks: the object, the tooltip shows.
+/// trigger:camera:id:on | trigger:cameras:id;id:end | trigger:actor:id:show[:anim]  a Trigger packet of the field's trigger
+///              object (id, or first of the kind) built as the server sends it and given to the packet handler (OnTrigger);
+///              logs the camera effect state and the minimap trigger mark; checks: the event was applied.
+/// </summary>
+public partial class LiveSession
+{
+    internal async Task<bool> HarnessStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
+        Action<string> shot, Action<string, bool> check)
+    {
+        if (step.StartsWith("place:", StringComparison.Ordinal)) { await PlaceStep(step, hud, frames, until, shot, check); return true; }
+        if (step.StartsWith("sysshop:", StringComparison.Ordinal)) { await SysShopStep(step, hud, frames, until, shot, check); return true; }
+        if (step.StartsWith("displayimage:", StringComparison.Ordinal)) { await DisplayImageStep(step, hud, frames, until, shot, check); return true; }
+        if (step.StartsWith("trigger:", StringComparison.Ordinal)) { await TriggerStep(step, hud, frames, until, shot, check); return true; }
+        return false;
+    }
+
+    async Task PlaceStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
+        Action<string> shot, Action<string, bool> check)
+    {
+        string arg = step["place:".Length..];
+        string line = HarnessSteps.PlaceLine(arg);
+        check($"{step}: the step is three map coordinates", line != null);
+        if (line == null) return;
+        await until(() => player != null && GodotObject.IsInstanceValid(player), 60 * 20);
+        int moves = ServerMoves;
+        var from = FieldPortals.ToMs2(player.GlobalPosition);
+        bool sent = hud.SubmitChatLine(line);
+        GD.Print($"live: place: {line} {(sent ? "sent" : "no chat window")} from ({from.X:F0}, {from.Y:F0}, {from.Z:F0})");
+        await until(() => ServerMoves > moves, 60 * 10);
+        await frames(20);
+        var at = FieldPortals.ToMs2(player.GlobalPosition);
+        GD.Print($"live: place: the player at ({at.X:F0}, {at.Y:F0}, {at.Z:F0}), server moves {ServerMoves - moves}");
+        check($"{step}: the server's move came ({line})", ServerMoves > moves);
+        if (HarnessSteps.PlacePoint(arg) is { } p)
+            check($"{step}: the player stands at the point (off {Math.Sqrt(Math.Pow(at.X - p.X, 2) + Math.Pow(at.Y - p.Y, 2)):F0} sideways)",
+                Math.Abs(at.X - p.X) < 100 && Math.Abs(at.Y - p.Y) < 100);
+        shot($"place_{arg.Replace(' ', '_').Replace(':', '_')}.png");
+    }
+
+    async Task SysShopStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
+        Action<string> shot, Action<string, bool> check)
+    {
+        var parsed = HarnessSteps.SysShop(step["sysshop:".Length..]);
+        check($"{step}: the step is a shop tab", parsed != null);
+        if (parsed is not { } t) return;
+        int rc = hud.SystemShopToggleScripted(t.Tab);
+        GD.Print($"live: sysshop {t.Tab}: ToggleShopTab returned {rc}, window open {hud.ShopWindowOpen}");
+        if (!t.Close)
+        {
+            check($"{step}: the tab is asked for (ToggleShopTab 1)", rc == 1);
+            await until(() => hud.ShopWindowOpen, 60 * 10);
+            await frames(30);
+            check($"{step}: the shop window is open", hud.ShopWindowOpen);
+            shot($"sysshop_{t.Tab}_open.png");
+        }
+        else
+        {
+            check($"{step}: the same tab closes the shop (ToggleShopTab 0)", rc == 0);
+            await until(() => !hud.ShopWindowOpen, 60 * 5);
+            await frames(30);
+            check($"{step}: the shop window is closed", !hud.ShopWindowOpen);
+            shot($"sysshop_{t.Tab}_closed.png");
+        }
+    }
+
+    async Task DisplayImageStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
+        Action<string> shot, Action<string, bool> check)
+    {
+        var parsed = HarnessSteps.DisplayImage(step["displayimage:".Length..]);
+        check($"{step}: the step is xml, or name=xml", parsed != null);
+        if (parsed is not { } d) return;
+        var io = InteractObjects;
+        Ms2.Ui.LiveInteractObject o = null;
+        await until(() => player != null && GodotObject.IsInstanceValid(player) && (o = io?.All
+            .Where(x => x.Kind == InteractObjectMessage.KindDisplayImage && (d.Name == "" || x.Name == d.Name))
+            .OrderBy(x => FieldBuilder.ToGodotPoint(x.Position).DistanceSquaredTo(player.GlobalPosition)).FirstOrDefault()) != null, 60 * 20);
+        check($"{step}: a display image object in the field ({o?.Name}, url type {o?.DisplayUrlType})", o != null);
+        if (o == null) return;
+        int type = o.DisplayUrlType;
+        o.Display.ApplyXml(type, d.Xml);
+        GD.Print($"live: displayimage {o.Name} type {type}: caption '{o.Display.DisplayName(type)}', rank {o.Display.Rank(type)}, score {o.Display.DisplayScore(type)}");
+        player.GlobalPosition = FieldBuilder.ToGodotPoint(o.Position) + new Vector3(0, 5, 0);
+        player.Velocity = Vector3.Zero;
+        await until(() => hud.GuildFlagTooltip?.Showing == true, 60 * 6);
+        await frames(30);
+        bool showing = hud.GuildFlagTooltip?.Showing == true;
+        GD.Print($"live: displayimage {o.Name}: tooltip showing {showing}, last show {hud.GuildFlagTooltip?.LastShow.Method} {string.Join(", ", hud.GuildFlagTooltip?.LastShow.Args ?? Array.Empty<object>())}");
+        check($"{step}: the guild flag tooltip shows (object {o.Name})", showing);
+        shot($"displayimage_{o.Name}.png");
+    }
+
+    async Task TriggerStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
+        Action<string> shot, Action<string, bool> check)
+    {
+        string arg = step["trigger:".Length..];
+        await until(() => triggerField != null && GodotObject.IsInstanceValid(triggerField) && triggerField.Triggers != null, 60 * 30);
+        var triggers = triggerField?.Triggers;
+        check($"{step}: the field holds trigger objects ({triggers?.Count})", triggers != null);
+        if (triggers == null) return;
+        int First(string kind) => (kind == "actor" ? triggers.IdsOf(TriggerObjectKind.Actor) : triggers.IdsOf(TriggerObjectKind.Camera)).DefaultIfEmpty(-1).First();
+        var body = HarnessSteps.TriggerBody(arg, First);
+        check($"{step}: the step names a known kind and id", body != null);
+        if (body == null) return;
+        var before = triggers.CameraEffects;
+        int applied = TriggerEventsApplied;
+        var inCamera = before == null ? "no camera" : $"dof {before.DofOn} flag-remembered {before.Remembered}";
+        GD.Print($"live: trigger {arg}: camera before: {inCamera}, applied so far {applied}");
+        OnTrigger(body);                         // the packet handler the server's Trigger packet reaches
+        await frames(60);
+        var after = triggers.CameraEffects;
+        GD.Print($"live: trigger {arg}: applied {TriggerEventsApplied - applied}, camera steps {triggers.CameraSteps.Count}, " +
+                 $"dof {after?.DofOn} near {after?.DofNear} far {after?.DofFar} fadeout {after?.DofFadeOut} remembered {after?.Remembered}");
+        var parts = arg.Split(':');
+        if (parts[0] == "actor")
+        {
+            int id = parts[1] == "first" ? First("actor") : int.Parse(parts[1]);
+            GD.Print($"live: trigger {arg}: minimap mark of {id}: {(hud.MinimapTriggerMarkScripted(id)?.ToString() ?? "no mark")}");
+        }
+        check($"{step}: the packet handler applied the event", TriggerEventsApplied > applied);
+        shot($"trigger_{arg.Replace(':', '_').Replace(';', '-')}.png");
+    }
+}

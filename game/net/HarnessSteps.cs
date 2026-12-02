@@ -1,0 +1,132 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace Ms2Godot.Net;
+
+/// <summary>
+/// The live harness's step grammar that needs no engine: which steps may stand among the field moves of MS2_LIVE_MOVES, how
+/// the arguments of the harness steps (place, sysshop, displayimage, trigger) parse, and the body of the Trigger packet a
+/// trigger step feeds to the packet handler. Kept apart from LiveSession so the unit tests can link it.
+/// </summary>
+public static class HarnessSteps
+{
+    /// <summary>The combat steps (MS2_LIVE_COMBAT_STEP, comma separated) that also run among the pipe separated moves: the ones that
+    /// act on the field the player stands in. "combat:a,b" runs any combat steps in a row.</summary>
+    static readonly string[] AmongMoves =
+    {
+        "combat:", "place:", "interact:", "reactable:", "telescope:", "sysshop:", "displayimage:", "trigger:", "learningauto:",
+    };
+
+    /// <summary>The step is a combat-grammar step the moves run through the combat step runner.</summary>
+    public static bool RunsAmongMoves(string step) => AmongMoves.Any(p => step.StartsWith(p, StringComparison.Ordinal));
+
+    /// <summary>The comma separated combat steps of a moves step ("combat:a,b" gives "a,b"; a bare step is its own list).</summary>
+    public static string CombatSteps(string step) => step.StartsWith("combat:", StringComparison.Ordinal) ? step[7..] : step;
+
+    /// <summary>An argument written for a comma or pipe separated list: "%2C", "%7C" and "%25" stand for a comma, a pipe and a percent sign.</summary>
+    public static string Decode(string s) => s.Replace("%2C", ",", StringComparison.Ordinal).Replace("%7C", "|", StringComparison.Ordinal).Replace("%25", "%", StringComparison.Ordinal);
+
+    /// <summary>
+    /// "place:x y z" (map points, the server's axes; a part may be ~ or ~N for a step from the present one): the GM chat line that
+    /// moves the player there, "/coord x y z --force". The server answers it with the move-by-portal packet the client applies
+    /// for any server placed move. Null when the argument is not three numbers.
+    /// </summary>
+    public static string PlaceLine(string arg)
+    {
+        var p = arg.Split(new[] { ' ', ',', ':' }, StringSplitOptions.RemoveEmptyEntries);
+        if (p.Length != 3 || !p.All(IsCoord)) return null;
+        return $"/coord {p[0]} {p[1]} {p[2]} --force";
+    }
+
+    static bool IsCoord(string s)
+    {
+        if (s.StartsWith('~')) return s.Length == 1 || float.TryParse(s[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+        return float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+    }
+
+    /// <summary>The map point of a "place:" argument with no relative part; null for a relative or a malformed one.</summary>
+    public static (float X, float Y, float Z)? PlacePoint(string arg)
+    {
+        var p = arg.Split(new[] { ' ', ',', ':' }, StringSplitOptions.RemoveEmptyEntries);
+        if (p.Length != 3 || p.Any(s => s.StartsWith('~'))) return null;
+        if (!p.All(IsCoord)) return null;
+        float F(string s) => float.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
+        return (F(p[0]), F(p[1]), F(p[2]));
+    }
+
+    /// <summary>"sysshop:N" or "sysshop:N:close": the shop tab N (1-9 or more, the client's ToggleShopTab argument); the second form
+    /// is the same tab asked once more, which the client answers by closing the shop. Null when the tab is not a number.</summary>
+    public static (int Tab, bool Close)? SysShop(string arg)
+    {
+        var p = arg.Split(':');
+        if (!int.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int tab) || tab < 0) return null;
+        if (p.Length == 1) return (tab, false);
+        return p.Length == 2 && p[1] == "close" ? (tab, true) : null;
+    }
+
+    /// <summary>"displayimage:xml" or "displayimage:name=xml": the xml of the ranking answer (an element with the name, rank, trophy,
+    /// score and build_point attributes); a comma or pipe inside it is written %2C or %7C. The name part picks the object by its name.</summary>
+    public static (string Name, string Xml)? DisplayImage(string arg)
+    {
+        if (string.IsNullOrWhiteSpace(arg)) return null;
+        string name = "";
+        int lt = arg.IndexOf('<');
+        if (lt > 0)
+        {
+            string head = arg[..lt];
+            if (!head.EndsWith('=')) return null;
+            name = head[..^1];
+        }
+        else if (lt < 0) return null;
+        return (name, Decode(arg[lt..]));
+    }
+
+    /// <summary>The trigger step's kinds and what each takes after the id: camera:id:on, cameras:id;id:end, actor:id:show[:anim].</summary>
+    public static readonly string[] TriggerKinds = { "camera", "cameras", "actor" };
+
+    /// <summary>
+    /// "trigger:kind:id:args": the Trigger packet body (the packet's type byte and its events, no opcode) for the kind. The id is
+    /// a number, or "first" which the caller resolves to the first trigger object of that kind the field holds. The type is 3
+    /// (an object update) for camera and actor, 5 (the camera object list) for cameras; both types are numbered alike in the
+    /// KMS and the GMS2 data. Null when the step does not parse.
+    /// </summary>
+    public static byte[] TriggerBody(string arg, Func<string, int> firstOf)
+    {
+        var p = arg.Split(':');
+        if (p.Length < 2 || !TriggerKinds.Contains(p[0])) return null;
+        var ms = new MemoryStream();
+        var w = new BinaryWriter(ms, Encoding.Unicode);
+        bool on() => p.Length > 2 && p[2] != "0";
+        int Id(string s) => s == "first" ? firstOf(p[0] == "cameras" ? "camera" : p[0]) : int.Parse(s, CultureInfo.InvariantCulture);
+        try
+        {
+            switch (p[0])
+            {
+                case "camera":
+                    w.Write((byte)3); w.Write(Id(p[1])); w.Write((byte)(on() ? 1 : 0));
+                    break;
+                case "cameras":
+                {
+                    var ids = p[1].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(Id).ToArray();
+                    w.Write((byte)5); w.Write((byte)ids.Length);
+                    foreach (int i in ids) w.Write(i);
+                    w.Write((byte)(on() ? 1 : 0));
+                    break;
+                }
+                case "actor":
+                {
+                    string anim = p.Length > 3 ? p[3] : "";
+                    w.Write((byte)3); w.Write(Id(p[1])); w.Write((byte)(on() ? 1 : 0));
+                    w.Write((ushort)anim.Length);
+                    foreach (char c in anim) w.Write((ushort)c);
+                    break;
+                }
+            }
+        }
+        catch (FormatException) { return null; }
+        return ms.ToArray();
+    }
+}

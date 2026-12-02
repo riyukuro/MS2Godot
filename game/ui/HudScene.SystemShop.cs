@@ -25,4 +25,7 @@ public partial class HudScene
             live.SendShop, key => FieldAudio.Instance?.PlayUi(key),
             () => !GuideRefusesOpen("ShopDialog"));
     }
+
+    /// <summary>The live harness's route into the game menu's system shop entry: <see cref="ToggleShopTab"/> on the tab (1 sent, 0 closed or refused).</summary>
+    public int SystemShopToggleScripted(int tab) => ToggleShopTab(tab);
 }

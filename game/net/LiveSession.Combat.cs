@@ -32,6 +32,9 @@ public partial class LiveSession
     /// walkto:x y z[/x y z...] runs through map points in turn; jumpto:x y z runs to a point a level up, jumping on the way; faceto:x y z turns the player to a map point; aimcell:x y z
     /// tries the four sides of a target box's cell until the craft's cell is it, with the wheel for a box a level off the ground; scan:x0 y0 x1 y1 cell
     /// logs the ground level under each cell (negative levels as a, b, ...); keys:N presses the action key N times.
+    /// place:x y z, sysshop:N[:close], displayimage:[name=]xml and trigger:kind:id:args are in <see cref="HarnessSteps"/> and
+    /// LiveSession.HarnessRuns.cs. Every step of this list also runs among the moves of MS2_LIVE_MOVES as "combat:a,b", and
+    /// place:, interact:, reactable:, telescope:, sysshop:, displayimage:, trigger: and learningauto: alone (after dungeon: or portal:).
     /// </summary>
     static int cubeEditKey = -1, cubeEditItem;
     static float cubeEditRotation;
@@ -50,9 +53,9 @@ public partial class LiveSession
         await frames(2);
     }
 
-    public static async Task CombatRun(GameFlow flow, Func<int, Task> frames, Func<Func<bool>, int, Task> until)
+    public static async Task CombatRun(GameFlow flow, Func<int, Task> frames, Func<Func<bool>, int, Task> until, string stepsOverride = null)
     {
-        string steps = System.Environment.GetEnvironmentVariable("MS2_LIVE_COMBAT_STEP");
+        string steps = stepsOverride ?? System.Environment.GetEnvironmentVariable("MS2_LIVE_COMBAT_STEP");
         string shots = System.Environment.GetEnvironmentVariable("MS2_LIVE_COMBAT_SHOTS");
         if (string.IsNullOrEmpty(steps) || flow.GetTree().CurrentScene is not Ui.HudScene hud || Instance is not { } live) return;
         if (!string.IsNullOrEmpty(shots)) DirAccess.MakeDirRecursiveAbsolute(shots);
@@ -159,7 +162,7 @@ public partial class LiveSession
         bool Alive(FieldNpcs.Placed n) => n?.Root != null && GodotObject.IsInstanceValid(n.Root) && !goneNpcs.Contains(n.ObjectId);
         live.Quests.Changed += id => { var q = live.Quests.Get(id); GD.Print($"live: combat quest {id} state {q?.State} progress [{string.Join(" ", q?.Progress ?? System.Array.Empty<long>())}]"); };
         live.MesoChanged += (delta, kind) => mesoDelta += delta;
-        await frames(240);
+        if (stepsOverride == null) await frames(240);     // the settle after the field entry; the moves' own combat steps come after a move that waited
         int camShots = 0, partySteps = 0;
         var walkAnchor = default(Ms2.Formats.Model.Vec3);
         foreach (var step in steps.Split(','))
@@ -175,6 +178,7 @@ public partial class LiveSession
             if (await live.TalkFarStep(step, frames, until, Shot, Check)) continue;     // a talk the pc walks far from (LiveSession.TalkFar.cs)
             if (await live.HomeInfoStep(step, hud, frames, until, Shot, Check)) continue;     // the home info steps (LiveSession.HomeInfoRuns.cs)
             if (await live.LinkStep(step, hud, frames, until, Shot, Check)) continue;     // the text link clicks (LiveSession.LinkRuns.cs)
+            if (await live.HarnessStep(step, hud, frames, until, Shot, Check)) continue;     // place, sysshop, displayimage, trigger (LiveSession.HarnessRuns.cs)
             if (step.StartsWith("warp:"))
             {
                 int entered = 0; void Entered(int map, long ms) => entered++;

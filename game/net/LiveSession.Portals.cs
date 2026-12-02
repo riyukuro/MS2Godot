@@ -25,6 +25,8 @@ public partial class LiveSession
     public Action<string> SystemNoticeSink;
     /// <summary>The RequestMoveField / RoomDungeon packets the portal action sent (a scripted run counts them).</summary>
     public int PortalSends { get; private set; }
+    /// <summary>The server-placed moves of the own player so far (UserMoveByPortal of the own object: a portal, a GM coord move, a fall return).</summary>
+    public int ServerMoves { get; private set; }
 
     /// <summary>The current field's live npc quest masks (CNpc::UpdateQuestVisibility's table and quest standing), null
     /// before the first field entry.</summary>

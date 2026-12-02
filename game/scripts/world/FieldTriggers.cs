@@ -203,6 +203,12 @@ public sealed class FieldTriggers
     /// <summary>The kind of the object with this id, or null when the field holds none.</summary>
     public TriggerObjectKind? KindOf(int id) => kinds.TryGetValue(id, out var k) ? k : null;
 
+    /// <summary>The ids of the trigger objects of <paramref name="kind"/> the field holds, lowest first (a live harness step names one).</summary>
+    public IEnumerable<int> IdsOf(TriggerObjectKind kind) => kinds.Where(p => p.Value == kind).Select(p => p.Key).OrderBy(i => i);
+
+    /// <summary>The camera effect state (depth of field, effect flag, remembered setting) of the bound trigger camera; null before one is bound.</summary>
+    public Ms2.Ui.CameraEffectState CameraEffects => camera?.Effects;
+
     /// <summary>The number of trigger objects the field holds (CTriggerService::m_mapObjects' count).</summary>
     public int Count => kinds.Count;
 

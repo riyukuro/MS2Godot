@@ -11,6 +11,7 @@
     <PackageReference Include="NUnit" Version="3.14.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
     <Compile Include="../../game/net/AssetGender.cs" Link="game/AssetGender.cs" />
+    <Compile Include="../../game/net/HarnessSteps.cs" Link="game/HarnessSteps.cs" />
     <Compile Include="../../game/net/ItemKinds.cs" Link="game/ItemKinds.cs" />
     <Compile Include="../../game/net/ItemModelSlots.cs" Link="game/ItemModelSlots.cs" />
     <Compile Include="../../game/scripts/movement/RideData.cs" Link="game/RideData.cs" />

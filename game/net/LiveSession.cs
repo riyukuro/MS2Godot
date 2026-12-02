@@ -2227,10 +2227,14 @@ public partial class LiveSession : Node
         catch (Exception e) { GD.PushWarning($"live: Trigger type 0x{type:x}: {e.Message}"); return true; }
     }
 
+    /// <summary>The object events the trigger packets applied so far (the live harness's trigger step reads it).</summary>
+    internal static int TriggerEventsApplied;
+
     static void ApplyTrigger(Field field, byte[] body)
     {
         if (field.Triggers == null) return;
         int n = field.Triggers.Apply(new Maple2.PacketLib.Tools.ByteReader(body));
+        TriggerEventsApplied += n;
         if (n > 0 && LiveCheck) GD.Print($"live: Trigger applied {n} object event(s)");
     }
 
@@ -2962,7 +2966,7 @@ public partial class LiveSession : Node
             {
                 var m = UserMoveByPortal.Read(p.Reader());
                 if (LiveCheck) GD.Print($"live: MoveByPortal object {m.ObjectId} pos {m.Position} rot {m.Rotation} portal {m.IsPortal}");
-                if (m.ObjectId == selfObject) player?.ServerMoveByPortal(new Vector3(m.Position.X, m.Position.Y, m.Position.Z), m.Rotation.Z, m.IsPortal);
+                if (m.ObjectId == selfObject) { ServerMoves++; player?.ServerMoveByPortal(new Vector3(m.Position.X, m.Position.Y, m.Position.Z), m.Rotation.Z, m.IsPortal); }
             }
             else if (game.Is(p, Inbound.NpcTalk))
             {
@@ -5073,7 +5077,9 @@ public partial class LiveSession : Node
         // before and after each move as move_<n>_before.png / move_<n>_after.png. With MS2_LIVE_MOVE_PROBE=1 each move's
         // loading screen gets input: the move key (Up) held and the inventory key (I) pressed under it, and the frames in
         // which any of it reached the player or the HUD are counted (Ms2.Ui.FieldMoveCover); once the cover is down the
-        // held key must move the player, which shows the injected key works.
+        // held key must move the player, which shows the injected key works. "combat:<steps>" (comma separated) and the field steps
+        // place:, interact:, reactable:, telescope:, sysshop:, displayimage:, trigger:, learningauto: run the combat grammar's step
+        // among the moves (HarnessSteps.RunsAmongMoves), after the field the earlier move entered.
         bool probeInput = System.Environment.GetEnvironmentVariable("MS2_LIVE_MOVE_PROBE") == "1";
         string moves = System.Environment.GetEnvironmentVariable("MS2_LIVE_MOVES");
         if (!string.IsNullOrEmpty(moves) && Instance is { } live)
@@ -5133,6 +5139,12 @@ public partial class LiveSession : Node
                     live.SendParty(new Ms2.Net.Packets.RoomDungeonPortalRequest());
                     GD.Print($"live: move {n}: room field entry sent");
                     sent = true;
+                }
+                else if (HarnessSteps.RunsAmongMoves(step))
+                {
+                    // the combat grammar's object steps among the moves ("combat:a,b", or place:, interact:, sysshop:, displayimage:, trigger:
+                    // and the other field steps alone): the field the last move entered, so interact and the like follow dungeon: or portal:
+                    await CombatRun(flow, Frames, async (c, max) => await Until(c, max), HarnessSteps.CombatSteps(step));
                 }
                 else if (step.StartsWith("chat:"))
                 {
