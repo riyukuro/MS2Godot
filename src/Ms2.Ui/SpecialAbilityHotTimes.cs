@@ -24,6 +24,10 @@ public sealed class SpecialAbilityHotTimes
     /// <summary>The number of hot time events held (CGameRule m_38).</summary>
     public int Count => events.Count;
 
+    /// <summary>A change counter for readers that keep a <see cref="Total"/>: it moves on every rebuild of the sums (an
+    /// <see cref="Apply"/> that changed the events, and <see cref="Clear"/>). Not a client field.</summary>
+    public int Version { get; private set; }
+
     /// <summary>
     /// GameEventSAHotTime::vfunc_2 @0x1403bba50 (gameevent.cpp:671-688): the ids (FUN_140274fc0, commonstruct_wc.cpp:189:
     /// the "," tokens, empty ones skipped, each through _wtoi) and the values (ParseFloatList, commonutil.cpp:1676: each
@@ -95,6 +99,7 @@ public sealed class SpecialAbilityHotTimes
     /// <summary>CGameRule::FUN_14047f9d0 @0x14047f9d0 (gamerule.cpp:2897): the sums over the held events.</summary>
     void Rebuild()
     {
+        Version = unchecked(Version + 1);
         normal.Clear();
         pcBang.Clear();
         foreach (var (pc, rates) in events.Values)

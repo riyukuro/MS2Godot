@@ -90,10 +90,21 @@ public sealed class SkillTierOptionManager
     /// </summary>
     public bool Update(SkillTierOptionTable table, Func<int, int> abilityTotal, int jobGroup)
     {
+        Span<int> totals = stackalloc int[AbilityCount];
+        for (int i = 0; i < totals.Length; i++) totals[i] = abilityTotal(SkillTierOptionTable.FirstAbility + i);
+        return Update(table, totals, jobGroup);
+    }
+
+    /// <summary>The number of tier abilities (0x4d-0x5a).</summary>
+    public const int AbilityCount = SkillTierOptionTable.LastAbility - SkillTierOptionTable.FirstAbility + 1;
+
+    /// <summary><see cref="Update(SkillTierOptionTable, Func{int, int}, int)"/> over the totals already read, by ability - 0x4d.</summary>
+    public bool Update(SkillTierOptionTable table, ReadOnlySpan<int> totals, int jobGroup)
+    {
         bool changed = false;
         for (int sa = SkillTierOptionTable.FirstAbility; sa <= SkillTierOptionTable.LastAbility; sa++)
         {
-            ushort level = (ushort)abilityTotal(sa);
+            ushort level = (ushort)totals[sa - SkillTierOptionTable.FirstAbility];
             tierLevels.TryGetValue(sa, out ushort old);
             tierLevels[sa] = level;
             if (old == level) continue;
@@ -105,13 +116,73 @@ public sealed class SkillTierOptionManager
         return changed;
     }
 
+    /// <summary>How many times <see cref="Clear"/> ran (not a client field): a reader that skips an unchanged
+    /// <see cref="Update(SkillTierOptionTable, ReadOnlySpan{int}, int)"/> updates again after a clear.</summary>
+    public int Clears { get; private set; }
+
     /// <summary>GetSkillLevel @0x14080baf0: the skill's tier level, 0 when none.</summary>
     public ushort GetSkillLevel(uint skillId) => skillLevels.TryGetValue(skillId, out var v) ? v : (ushort)0;
 
     /// <summary>Clear @0x14080bb80 (the own job change, CSceneStateGame::OnJob mode 2, scenestategame.cpp:7481).</summary>
     public void Clear()
     {
+        Clears = unchecked(Clears + 1);
         skillLevels.Clear();
         tierLevels.Clear();
+    }
+}
+
+/// <summary>
+/// PC::Update's CSkillTierOptionManager::Update (pc.cpp:4469-4473) as the own HUD runs it each frame, with the totals read
+/// only when an input changed. Not a client type: the client reads the 14 totals every frame. The inputs are the worn part
+/// of each tier ability (compared by value), the own buffs (<see cref="AdditionalBuffList.Changes"/>), the hot time sums
+/// (<see cref="SpecialAbilityHotTimes.Version"/>), the PC bang flag, the job group, the manager's
+/// <see cref="SkillTierOptionManager.Clears"/> and the objects themselves. With the same inputs the totals are the same,
+/// so the skipped update would have changed nothing. A read takes the buffs' sums in one walk
+/// (<see cref="AdditionalBuffList.SpecialAbilities"/>). No allocation.
+/// </summary>
+public sealed class SkillTierTick
+{
+    const int First = SkillTierOptionTable.FirstAbility;
+    readonly int[] totals = new int[SkillTierOptionManager.AbilityCount];
+    readonly int[] worn = new int[SkillTierOptionManager.AbilityCount];
+    bool valid, pcBang;
+    int buffChanges, hotVersion, jobGroup, clears;
+    SkillTierOptionManager manager;
+    SkillTierOptionTable table;
+    Items.ItemOptionTables options;
+    AdditionalBuffList buffs;
+    SpecialAbilityHotTimes hotTimes;
+
+    /// <summary>How many ticks read the totals (the rest were skipped).</summary>
+    public int Reads { get; private set; }
+
+    /// <summary>
+    /// The update for this frame: per tier ability 0 unless it is a plain number (IsSpecialNumber, PC::FUN_141662980), else
+    /// CEquipment::GetAbilityTotal (equipment.cpp:740-746) of the kept worn part (<paramref name="wornTiers"/>, by
+    /// ability - 0x4d), the buffs' sum and the hot time sum (with the PC bang events when <paramref name="pcBang"/>).
+    /// True when a tier level changed (the caller sends status 0xe).
+    /// </summary>
+    public bool Tick(SkillTierOptionManager manager, SkillTierOptionTable table, Items.ItemOptionTables options,
+        ReadOnlySpan<int> wornTiers, AdditionalBuffList buffs, SpecialAbilityHotTimes hotTimes, bool pcBang, int jobGroup)
+    {
+        int bc = buffs?.Changes ?? 0, hv = hotTimes?.Version ?? 0, cl = manager.Clears;
+        if (valid && bc == buffChanges && hv == hotVersion && cl == clears && pcBang == this.pcBang && jobGroup == this.jobGroup
+            && ReferenceEquals(manager, this.manager) && ReferenceEquals(table, this.table) && ReferenceEquals(options, this.options)
+            && ReferenceEquals(buffs, this.buffs) && ReferenceEquals(hotTimes, this.hotTimes) && wornTiers.SequenceEqual(worn))
+            return false;
+        valid = true;
+        buffChanges = bc; hotVersion = hv; clears = cl; this.pcBang = pcBang; this.jobGroup = jobGroup;
+        this.manager = manager; this.table = table; this.options = options; this.buffs = buffs; this.hotTimes = hotTimes;
+        wornTiers.CopyTo(worn);
+        Reads++;
+        if (buffs != null) buffs.SpecialAbilities(First, totals);
+        else Array.Clear(totals);
+        for (int i = 0; i < totals.Length; i++)
+        {
+            int sa = First + i;
+            totals[i] = options == null || !options.IsSpecialNumber(sa) ? 0 : worn[i] + totals[i] + (hotTimes?.Total(sa, pcBang) ?? 0);
+        }
+        return manager.Update(table, totals, jobGroup);
     }
 }

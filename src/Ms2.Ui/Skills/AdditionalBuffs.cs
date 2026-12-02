@@ -16,8 +16,12 @@ public sealed class AdditionalBuff
     /// <summary>ApplyState @0x14096c2e0: the start and end server ticks, id, level, overlap count and enabled flag.</summary>
     public uint StartTick, EndTick, Id;
     public ushort Level;
-    public int OverlapCount;
-    public byte Enabled;
+    /// <summary>m_nOverlapCount. A sum input: a change bumps the list's <see cref="AdditionalBuffList.Changes"/>.</summary>
+    public int OverlapCount { get => overlapCount; set { if (overlapCount != value) { overlapCount = value; list.Bump(); } } }
+    /// <summary>m_bEnabled. A sum input: a change bumps the list's <see cref="AdditionalBuffList.Changes"/>.</summary>
+    public byte Enabled { get => enabled; set { if (enabled != value) { enabled = value; list.Bump(); } } }
+    int overlapCount;
+    byte enabled;
     /// <summary>m_nShieldValue.</summary>
     public long Shield;
     /// <summary>m_nShieldMax: the add's value (FUN_14096be10 SetShieldMax, additionalcli_1.cpp:141); a modify keeps it.</summary>
@@ -25,17 +29,20 @@ public sealed class AdditionalBuff
     /// <summary>m_b40: brought by the field entry's list (DecodeListPacket, additionalcli_2.cpp:730), not added by an OnBuff.</summary>
     public bool FromList;
     /// <summary>m_bSuspended: set by <see cref="AdditionalBuffList.UpdateEffects"/> while the owner rides a battle mount and the level
-    /// does not allow it (AdditionalCli::Update, additionalcli_1.cpp:269-296).</summary>
-    public bool Suspended;
+    /// does not allow it (AdditionalCli::Update, additionalcli_1.cpp:269-296). A sum input (bumps the list's changes).</summary>
+    public bool Suspended { get => suspended; set { if (suspended != value) { suspended = value; list.Bump(); } } }
+    bool suspended;
     /// <summary>Disabled by <see cref="AdditionalBuffList.UpdateEffects"/>'s FUN_14096db40 step since the list's last sum: that
     /// step does not set m_bDirty (additionalcli_1.cpp:674-698), so the client's sums (FUN_140972a00) keep the effect until the
-    /// next change sums again (<see cref="AdditionalBuffList.SumIfDirty"/> clears it).</summary>
-    public bool HeldInSums;
+    /// next change sums again (<see cref="AdditionalBuffList.SumIfDirty"/> clears it). A sum input (bumps the list's changes).</summary>
+    public bool HeldInSums { get => heldInSums; set { if (heldInSums != value) { heldInSums = value; list.Bump(); } } }
+    bool heldInSums;
     /// <summary>The effect counts in FUN_140972a00's sums (additionalcli_2.cpp:1058-1110): enabled (or <see cref="HeldInSums"/>)
     /// and not suspended.</summary>
     public bool Summed => (Enabled != 0 || HeldInSums) && !Suspended;
-    /// <summary>m_spLevel (SkillDataTableCli::FUN_140aafef0 of the id and level).</summary>
-    public AdditionalLevelData LevelData;
+    /// <summary>m_spLevel (SkillDataTableCli::FUN_140aafef0 of the id and level). A sum input (bumps the list's changes).</summary>
+    public AdditionalLevelData LevelData { get => levelData; set { if (levelData != value) { levelData = value; list.Bump(); } } }
+    AdditionalLevelData levelData;
     /// <summary>m_nKeepEffect: the kept keep effect's id, 0 for none.</summary>
     public int KeepEffect { get; internal set; }
     readonly AdditionalBuffList list;
@@ -276,8 +283,21 @@ public interface IBuffMotionEffects
 /// </summary>
 public sealed class AdditionalBuffList
 {
-    /// <summary>m_map, a CAtlMap by key. STILL-OPEN: ClearAll walks the CAtlMap's hash order; here it is the add order.</summary>
+    /// <summary>m_map, a CAtlMap by key. STILL-OPEN: ClearAll walks the CAtlMap's hash order; here it is the add order.
+    /// Every change of its entries bumps <see cref="Changes"/> (Add, Remove, ClearAll).</summary>
     readonly Dictionary<int, AdditionalBuff> map = new();
+
+    /// <summary>
+    /// A change counter for readers that keep a result of the sums (<see cref="SpecialAbility"/>,
+    /// <see cref="SpecialAbilities"/>): it moves whenever an effect joins or leaves the map, or an effect's
+    /// <see cref="AdditionalBuff.Enabled"/>, <see cref="AdditionalBuff.HeldInSums"/>, <see cref="AdditionalBuff.Suspended"/>,
+    /// <see cref="AdditionalBuff.OverlapCount"/> or <see cref="AdditionalBuff.LevelData"/> changes (their setters bump it). Not
+    /// a client field: the client sums on m_bDirty, but the local flips in <see cref="UpdateEffects"/> do not set it and these
+    /// sums are read live (see <see cref="SumIfDirty"/>). An unchanged counter means every sum reads the same.
+    /// </summary>
+    public int Changes { get; private set; }
+
+    internal void Bump() => Changes = unchecked(Changes + 1);
     readonly Func<uint, ushort, AdditionalLevelData> levelOf;
 
     /// <summary>GetServerTick.</summary>
@@ -553,6 +573,21 @@ public sealed class AdditionalBuffList
             if (b.Summed && b.LevelData?.SpecialAbilities is { } sa && sa.TryGetValue(type, out int v))
                 sum += v * b.OverlapCount;
         return sum;
+    }
+
+    /// <summary>
+    /// <see cref="SpecialAbility"/> of every type from <paramref name="first"/> to <paramref name="first"/> +
+    /// <paramref name="sums"/>.Length - 1 in one walk over the held effects: the same sums, by type - first. No allocation.
+    /// </summary>
+    public void SpecialAbilities(int first, Span<int> sums)
+    {
+        sums.Clear();
+        foreach (var b in map.Values)
+        {
+            if (!b.Summed || b.LevelData?.SpecialAbilities is not { } sa) continue;
+            foreach (var (type, v) in sa)
+                if ((uint)(type - first) < (uint)sums.Length) sums[type - first] += v * b.OverlapCount;
+        }
     }
 
     /// <summary>
@@ -974,6 +1009,7 @@ public sealed class AdditionalBuffList
         b.LevelData = levelOf(b.Id, b.Level);
         if (!b.IsValid || map.ContainsKey(b.Key)) return false;
         map[b.Key] = b;
+        Bump();
         if (OwnerIsMyPc) StartStance(b);
         StartIfNotListed(b);
         AddBuffUI(b);
@@ -990,6 +1026,7 @@ public sealed class AdditionalBuffList
         if (!map.TryGetValue(key, out var b)) return;
         StopEffects(b, casterId);
         map.Remove(key);
+        Bump();
         RemoveBuffUI(b);
         Strip?.QueueSlotRefresh(0xd);
         if (b.LevelData.ShieldUiType != 0 && ShieldBuff == b) ShieldBuff = null;     // (:269-273), after RemoveBuffUI
@@ -1081,6 +1118,7 @@ public sealed class AdditionalBuffList
             RemoveBuffUI(b);
         }
         map.Clear();
+        Bump();
         ShieldBuff = null;      // (:470)
         dirty = true;   // SetDirty (:471)
     }

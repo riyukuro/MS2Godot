@@ -4599,7 +4599,7 @@ public partial class HudScene : Node, IUiStageHost
 
     /// <summary>The kept worn part of the 14 skill tier abilities (0x4d-0x5a), by ability - 0x4d.</summary>
     readonly int[] ownWornTiers = new int[Ms2.Ui.Skills.SkillTierOptionTable.LastAbility - Ms2.Ui.Skills.SkillTierOptionTable.FirstAbility + 1];
-    Func<int, int> ownTierTotal;
+    readonly Ms2.Ui.Skills.SkillTierTick skillTierTick = new();
 
     /// <summary>
     /// PC::Update's CSkillTierOptionManager::Update (pc.cpp:4469-4473), each frame: the own tier abilities' totals
@@ -4608,15 +4608,11 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     void TickSkillTiers()
     {
-        if (ownBuffs == null || Ms2Godot.Net.LiveSession.Instance == null) return;
-        ownTierTotal ??= sa =>
-        {
-            var live = Ms2Godot.Net.LiveSession.Instance;
-            if (live == null || !hudModel.Tables.ItemOptions.IsSpecialNumber(sa)) return 0;
-            return Ms2.Ui.Items.WornEquipment.AbilityTotal(ownWornTiers[sa - Ms2.Ui.Skills.SkillTierOptionTable.FirstAbility], sa,
-                ownBuffs, live.HotTimes, (live.Me.User?.PcBangGrade ?? 0) > 0);
-        };
-        if (hudModel.SkillTiers.Update(hudModel.Tables.SkillTiers, ownTierTotal, hudModel.Player.JobGroup))
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        if (ownBuffs == null || live == null) return;
+        // the totals are read again only when an input changed (Ms2.Ui.Skills.SkillTierTick)
+        if (skillTierTick.Tick(hudModel.SkillTiers, hudModel.Tables.SkillTiers, hudModel.Tables.ItemOptions, ownWornTiers, ownBuffs,
+                live.HotTimes, (live.Me.User?.PcBangGrade ?? 0) > 0, hudModel.Player.JobGroup))
             hudModel.Notify(Ms2.Ui.StatusEvent.SkillTier);
     }
 
