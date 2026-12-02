@@ -55,8 +55,28 @@ public sealed class SlotWorld
     public Func<int, bool> IsFeatureEnabled = _ => false;
     /// <summary>CSkillSystem::FUN_14176ba90: the level of an emotion the player has, null without it.</summary>
     public Func<uint, ushort?> EmotionLevel = _ => null;
-    /// <summary>FUN_14176b960 with no sp rate: the sp cost of a skill.</summary>
+    /// <summary>FUN_14176b960 (skillslot.cpp:3359): the sp cost of a skill; until <see cref="TakeBuffs"/> wires the own buffs
+    /// (<see cref="SpCostOf"/>), the base cost.</summary>
     public Func<uint, long, long> SpCost = (_, sp) => sp;
+
+    /// <summary>
+    /// CSkillSystem::FUN_14176b960 @0x14176b960 (skillslot.cpp:3359-3367), the sp cost of skill <paramref name="skillId"/> (in
+    /// group <paramref name="skillGroupId"/>) whose base cost is <paramref name="sp"/>, which Cost (:3120) and Condition (:3262)
+    /// compare with the sp held: the rate is minus the own buffs' summed &lt;Consume spRate&gt; (<see cref="AdditionalBuffList.SpRate"/>)
+    /// plus the rate of the skill option 0x3eb (PC::FUN_1416628b0, CEquipment::FUN_1411e1250), the flat part its count
+    /// (PC::FUN_1416628f0, CEquipment::FUN_1411e13e0; <see cref="AdditionalBuffList.SkillInvokeOption"/>); the cost is
+    /// (float)(sp - flat) - (float)sp * rate, cut to an integer and never below 0. No owner (m_pOwner 0) costs 0.
+    /// </summary>
+    public static long SpCostOf(AdditionalBuffList buffs, bool hasOwner, uint skillId, uint skillGroupId, long sp)
+    {
+        if (!hasOwner) return 0;
+        float rate = -1.0f * (buffs?.SpRate ?? 0f);
+        float optionRate = 0f;
+        int flat = buffs?.SkillInvokeOption(0x3eb, skillId, skillGroupId, out optionRate) ?? 0;
+        rate += optionRate;
+        long cost = (long)((float)(sp - flat) - (float)sp * rate);
+        return cost < 0 ? 0 : cost;
+    }
 
     /// <summary>Unk_SsBuffs::FUN_140970020(id, level, overlap, compare): an effect at that level whose overlap passes the compare
     /// sign is on (<see cref="AdditionalBuffList.Has"/>).</summary>
@@ -108,6 +128,7 @@ public sealed class SlotWorld
     {
         HasEnabledEffect = id => buffs()?.HasEnabledWithId(id) == true;
         HasEnabledEffectGroup = group => buffs()?.HasEnabledInGroup(group) == true;
+        SpCost = (id, sp) => SpCostOf(buffs(), HasPc, id, Tables?.GetSkillData(id)?.GroupIds ?? 0, sp);
     }
 
     /// <summary>

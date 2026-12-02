@@ -150,6 +150,14 @@ public sealed class AdditionalLevelData
     /// additionalactionadditional.h:255): IsVisibleItemOption @0x140175300, whether an item that carries the effect lists it in
     /// its tooltip.</summary>
     public bool VisibleItemOption = true;
+    /// <summary>&lt;UI infinitySP&gt; (m_ui.m_bInfinitySP, additionalactionadditional.cpp:1324; IsInfinitySP @0x1401752e0): while an
+    /// effect of the level is held, the own SP bar shows its infinity mark (AdditionalCliList::UpdateInfinitySP).</summary>
+    public bool InfinitySp;
+    /// <summary>&lt;Consume spRate spConsumeChangeHpRate&gt; (m_consume, additionalactionadditional.cpp:1297-1302): the level's
+    /// share of the owner's skill SP cost rate (CSkillSystem::FUN_14176b960) and of the rate that makes HP changes refresh the
+    /// slots (UIMainPlayerInfo::vfunc_oa0_3). Its hpRate is summed by the client too but read nowhere
+    /// (ApplyConsumeRate @0x140970f00 has no callers), so it is not kept.</summary>
+    public float ConsumeSpRate, ConsumeSpChangeHpRate;
     /// <summary>The effect the level belongs to (AdditionalLevelData(AdditionalData*)).</summary>
     public AdditionalData Parent;
     /// <summary>&lt;Basic attackPossibleSkillIDs&gt; (m_setAttackPossibleSkillIDs +0x88, a std::set, read by XmlTokenList at
@@ -294,6 +302,12 @@ public sealed class AdditionalLevelData
             lv.Priority = Xml.Int(ui, "priority");
             lv.VisibleItemOption = Xml.GetBool(ui, "visibleItemOption", true);     // XmlGetAttr(bool&): QueryBoolAttribute, kept when missing
             lv.Icon = (string)ui.Attribute("icon") ?? "";
+            lv.InfinitySp = Xml.Bool(ui, "infinitySP");
+        }
+        if (e.Element("Consume") is { } consume)
+        {
+            lv.ConsumeSpRate = Xml.Float(consume, "spRate");
+            lv.ConsumeSpChangeHpRate = Xml.Float(consume, "spConsumeChangeHpRate");
         }
         return lv;
     }
@@ -544,6 +558,15 @@ public sealed class AdditionalTable
     /// OffensiveProperty / DefensiveProperty) become the KMS &lt;SpecialAbility&gt; list: see <see cref="Gms2SpecialAbilities"/>.
     /// STILL-OPEN: the GMS2 exe is not decompiled, so how it reads these files is not seen.
     /// </summary>
+    /// <summary>
+    /// The GMS2 InvokeEffectProperty type of the KMS skill option 1003 (the sp cost, CSkillSystem::FUN_14176b960 skillslot.cpp:3359).
+    /// INFERRED: every effect level with an &lt;InvokeEffect types="1003"&gt; in the KMS data is type 56 in its GMS2 file (25 of 25
+    /// pairs, the same skill ids and rates) and no other KMS type is 56 there, so FromGms2 writes 56 as 1003. The other GMS2 types
+    /// are kept: 1 holds both 1001 and 1002 and 3 both 3 and 4 in the pairing, so they have no single KMS type.
+    /// STILL-OPEN: the GMS2 cooldown options (KMS 1001/1002, GMS2 1) are not read on the GMS2 data.
+    /// </summary>
+    internal const string Gms2SpCostOptionType = "56";
+
     internal static XElement FromGms2(uint id, XElement root)
     {
         var levels = new List<XElement>();
@@ -560,6 +583,8 @@ public sealed class AdditionalTable
                     e.SetAttributeValue("values", string.Join(",", values.Split(',').Select(v =>
                         double.TryParse(v.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double f) && f == Math.Floor(f)
                             ? ((long)f).ToString(CultureInfo.InvariantCulture) : v.Trim())));
+                if (n == "InvokeEffect" && (string)e.Attribute("types") is { Length: > 0 } types)
+                    e.SetAttributeValue("types", string.Join(",", types.Split(',').Select(t => t.Trim() == Gms2SpCostOptionType ? "1003" : t.Trim())));
                 lv.Add(e);
             }
             if (Gms2SpecialAbilities.FromLevel(l) is { } sa) lv.Add(sa);

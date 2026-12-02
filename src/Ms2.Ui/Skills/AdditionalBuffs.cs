@@ -556,6 +556,53 @@ public sealed class AdditionalBuffList
     }
 
     /// <summary>
+    /// GetSpRate @0x140970fd0 (additionalcli_2.cpp:715), m_consume.m_fSpRate as FUN_140972a00 (:1112) sums it: over the enabled,
+    /// unsuspended effects with a level (FUN_14096d050), each level's &lt;Consume spRate&gt; times the overlap count. The skill SP
+    /// cost (<see cref="SlotWorld.SpCostOf"/>) takes it.
+    /// </summary>
+    public float SpRate
+    {
+        get
+        {
+            float sum = 0f;
+            foreach (var b in map.Values)
+                if (b.Summed && b.LevelData is { } l) sum += l.ConsumeSpRate * (float)b.OverlapCount;
+            return sum;
+        }
+    }
+
+    /// <summary>
+    /// GetSpConsumeChangeHpRate @0x140970fb0 (additionalcli_2.cpp:709), m_consume.m_fSpConsumeChangeHpRate as FUN_140972a00
+    /// (:1113-1114) sums it, like <see cref="SpRate"/>. Its one reader is UIMainPlayerInfo::vfunc_oa0_3 (uimainplayerinfo.cpp:733):
+    /// an HP change refreshes the slots only while it is not nearly 0.
+    /// </summary>
+    public float SpConsumeChangeHpRate
+    {
+        get
+        {
+            float sum = 0f;
+            foreach (var b in map.Values)
+                if (b.Summed && b.LevelData is { } l) sum += l.ConsumeSpChangeHpRate * (float)b.OverlapCount;
+            return sum;
+        }
+    }
+
+    /// <summary>
+    /// IsInfinitySP @0x140970d70 (additionalcli_2.cpp:663), m_bInfinitySP as FUN_140972a00 (:1092-1093) sums it, like
+    /// <see cref="IsPvpOnOff"/>: an enabled, unsuspended effect whose level has &lt;UI infinitySP&gt;. UpdateInfinitySP shows it on
+    /// the own SP bar (<see cref="Hud.MainPlayerInfoController.UpdateInfinitySp"/>).
+    /// </summary>
+    public bool IsInfinitySp
+    {
+        get
+        {
+            foreach (var b in map.Values)
+                if (b.Summed && b.LevelData.InfinitySp) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
     /// GetInvincible @additionalcli_2.cpp:587, m_nInvincible as FUN_140972a00 (:1075) sums it: the last enabled, unsuspended
     /// effect (in the map's walk) whose level's invincible is not 0 gives it, else 0.
     /// STILL-OPEN: the client walks the CAtlMap's hash order; here it is the add order (they differ only with two such effects).
