@@ -20,7 +20,11 @@ public class CutSceneHudHideTests
 
     /// <summary>The key group is shared state: a test that ends in the sub scene gives the move channel back.</summary>
     [TearDown]
-    public void Unlock() => made?.SetSubScene(0x620001d);
+    public void Unlock()
+    {
+        made?.SetSubScene(0x620001d);
+        made = null;     // one fixture instance serves every test: the next test starts with no pane of this one's
+    }
 
     [Test]
     public void TheTelescopesSubSceneHidesTheHudAndLeavingItShowsIt()

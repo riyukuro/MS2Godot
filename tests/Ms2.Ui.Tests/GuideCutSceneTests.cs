@@ -26,8 +26,14 @@ public class GuideCutSceneTests
 
     World made;
 
+    // One fixture instance serves every test of the class: the pane is dropped here, so a test that makes none does not
+    // tear down the previous test's pane.
     [TearDown]
-    public void Unlock() => made?.Pane.SetSubScene(0x620001d);
+    public void Unlock()
+    {
+        made?.Pane.SetSubScene(0x620001d);
+        made = null;
+    }
 
     (World w, GuideManager g, SequenceCameraAction a) Step(int useCutScene = 1)
     {
