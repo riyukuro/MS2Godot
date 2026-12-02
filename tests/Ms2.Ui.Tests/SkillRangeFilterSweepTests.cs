@@ -92,9 +92,12 @@ public class SkillRangeFilterSweepTests
         return t;
     }
 
-    static Tally Sweep(string variable, bool gms2)
+    static Tally Sweep(string variable)
     {
-        var t = Count(RcGap.Data(variable));
+        string dir = RcGap.Data(variable);
+        // by the data read, not the fixture's variable: a GMS2 run points both variables at GMS2
+        bool gms2 = !UiDataRows.IsKr(TestData.Packs(dir));
+        var t = Count(dir);
         TestContext.WriteLine($"{variable}: {t.Files} files, {t.Ranges} attack ranges");
         foreach (var (name, n) in t.Attributes)
             TestContext.WriteLine($"  {name}: {n} ({(Read.TryGetValue(name, out var why) ? why : gms2 && Gms2Only.TryGetValue(name, out why) ? why : "NOT READ by the loader")})");
@@ -113,5 +116,5 @@ public class SkillRangeFilterSweepTests
     }
 
     [Test, GameData]
-    public void EveryRangeAttributeIsRead() => Sweep(DataSets.Var, gms2: DataSets.Name == "gms2");
+    public void EveryRangeAttributeIsRead() => Sweep(DataSets.Var);
 }

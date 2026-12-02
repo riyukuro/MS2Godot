@@ -86,7 +86,7 @@ public class TalkCapCheckTests
                 if (!e.Elements("slots").Elements("slot").Any(s => (string)s.Attribute("name") == "CP")) continue;
                 int id = ItemData.Atoi((string)e.Attribute("id") ?? "0");
                 capModels.Add(id);
-                if (RawFlag(e, DataSets.Name == "gms2")) flagged.Add(id);
+                if (RawFlag(e, !UiDataRows.IsKr(packs))) flagged.Add(id);
             }
         }
         int items = 0, passing = 0, refused = 0;
