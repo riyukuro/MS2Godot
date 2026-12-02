@@ -3389,12 +3389,14 @@ public partial class LiveSession
                     float dist = Alive(target) ? hud.FaceScripted(target.Position) : -1;
                     for (int walk = 0; walk < 60 * 15 && dist > near && Alive(target); walk++) { dist = hud.DriveTowardScripted(target.Position, false); await frames(1); }
                     hud.DriveEnd();
+                    uint needId = 0;
                     if (prep != null)
                     {
                         int star = prep.IndexOf('*'), eq = prep.IndexOf('=');
                         var preps = prep[..star].Split(',').Select(uint.Parse).ToArray();
                         int most = int.Parse(prep[(star + 1)..eq]);
                         uint need = uint.Parse(prep[(eq + 1)..]);
+                        needId = need;
                         // an effect left from an earlier skill that ends within 3 s would be gone by the cast: it is waited out and prepped again
                         if (live.OwnBuffList?.Buffs.FirstOrDefault(b => b.Enabled != 0 && b.Id == need) is { } left && left.EndTick - live.OwnBuffList.ServerTick() < 3000)
                             await until(() => live.OwnBuffList?.HasEnabledWithId(need) != true, 60 * 5);
@@ -3445,6 +3447,10 @@ public partial class LiveSession
                         sp0 = stats.SpCurrent; spLow = sp0;
                         cast = hud.CastSkillScripted(sid);
                     }
+                    // a refused cast's required effect as the own list holds it then: gone, or kept but not enabled
+                    if (!cast && needId != 0)
+                        GD.Print($"live: sweep {sid}: refused with effect {needId} " + (live.OwnBuffList?.Buffs.FirstOrDefault(b => b.Id == needId) is { } nb
+                            ? $"kept, enabled {nb.Enabled}, level {nb.Level}, ends in {(long)nb.EndTick - live.OwnBuffList.ServerTick()} ms" : "not kept"));
                     // the target's hit candidate as the cast's pick saw it (the npc nearest the mob's node): why a cast in reach sends no hit
                     string tgt = "none";
                     if (Alive(target))
