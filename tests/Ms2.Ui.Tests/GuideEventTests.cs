@@ -502,6 +502,68 @@ public class GuideEventTests
         Assert.That(Panel().Children, Is.Empty);
     }
 
+    /// <summary>
+    /// DEVIATION from the client (no clamp, no queue: uiguideeventarrow.cpp:519-600, guideentity_1b.cpp:350-440): the
+    /// menu buttons' "mouse over" balloons (events 10553, 10740, 70000: text 5, arrow down, centered) all open for a
+    /// character with an empty guide record. The screen's right edge cut the rightmost one and the three lay over each
+    /// other; now each one is kept on the screen and one of the overlapping ones shows, the lowest event id first.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void TextBalloonsStayOnTheScreenAndOverlappingOnesShowOneAtATime()
+    {
+        Model();
+        var c = new GuideEventController { Strings = GuideStrings.Parse(packs, "en") };
+        var h = Load(c);
+        c.ProjectWorld = o => (o.X, o.Y);
+        double sw = h.ClientStageW, sh = h.ClientStageH;
+        object Clip(int id) => ((AsContainer)((AsContainer)h.Entity).Children.First(k => string.IsNullOrEmpty(k.InstanceName))).Children.First(k => Rt.ToNumber(h.Get(k, "id")) == id);
+        bool Shown(int id) => Rt.ToBoolean(h.Get(Clip(id), "visible"));
+        (double X, double Y, double W, double H) Box(int id) => (Rt.ToNumber(h.Get(Clip(id), "x")), Rt.ToNumber(h.Get(Clip(id), "y")),
+            Rt.ToNumber(h.Get(Clip(id), "width")), Rt.ToNumber(h.Get(Clip(id), "height")));
+
+        // the three buttons at the screen's right edge, 60 px apart
+        c.AddArrow(new GuideArrow(10553, new System.Numerics.Vector3((float)sw - 30, (float)sh - 80, 0), 2, 1, 5));
+        c.AddArrow(new GuideArrow(70000, new System.Numerics.Vector3((float)sw - 90, (float)sh - 80, 0), 2, 1, 5));
+        c.AddArrow(new GuideArrow(10740, new System.Numerics.Vector3((float)sw - 150, (float)sh - 80, 0), 2, 1, 5));
+        c.Process();
+        foreach (int id in new[] { 10553, 10740, 70000 })
+        {
+            var b = Box(id);
+            TestContext.WriteLine($"{id}: visible {Shown(id)} x {b.X:0.#} y {b.Y:0.#} w {b.W:0.#} h {b.H:0.#} (screen {sw}x{sh})");
+        }
+        Assert.That(Box(10553).W, Is.GreaterThan(100), "the balloon is wide enough to overlap its neighbours");
+        Assert.That(Shown(10553), Is.True, "the lowest event id shows");
+        Assert.That(Shown(10740), Is.False, "an overlapping balloon waits");
+        Assert.That(Shown(70000), Is.False, "an overlapping balloon waits");
+        var first = Box(10553);
+        Assert.That(first.X, Is.GreaterThanOrEqualTo(0));
+        Assert.That(first.X + first.W, Is.LessThanOrEqualTo(sw + 0.01), "the balloon at the edge is kept on the screen");
+        Assert.That(Rt.ToBoolean(h.Invoke(h.Entity, "hasGuideArrow")), Is.True);
+
+        // the arrow still points at the button: its place in the balloon moved back by the shift
+        var arrow = h.Get(Clip(10553), "m_arrow");
+        double tip = first.X + Rt.ToNumber(h.Get(arrow, "x")) + Rt.ToNumber(h.Get(arrow, "width")) / 2;
+        Assert.That(tip, Is.EqualTo(sw - 30 - 2).Within(3), "the arrow's middle stays at the button");
+
+        // the shown one closes (its event's condition): the next id shows, and it is kept on the screen too
+        c.ReleaseArrow(10553);
+        c.Process();
+        Assert.That(Shown(10740), Is.True, "the next id shows when the shown one closes");
+        Assert.That(Shown(70000), Is.False, "it overlaps the one now shown");
+        c.Process();
+        Assert.That(Shown(10740), Is.True, "a showing balloon keeps showing");
+
+        // a balloon that fits and overlaps nothing is left where the movie put it
+        c.ReleaseArrow(10740);
+        c.ReleaseArrow(70000);
+        c.AddArrow(new GuideArrow(60, new System.Numerics.Vector3(400, 300, 0), 2, 1, 5));
+        c.Process();
+        var lone = Box(60);
+        Assert.That(Shown(60), Is.True);
+        Assert.That(lone.X + lone.W / 2, Is.EqualTo(400).Within(4), "centered over its target (the movie's own 3 px)");
+    }
+
     [Test]
     [GameData]
     public void AGameMenuArrowPointsAtTheMovedInventoryButton()
