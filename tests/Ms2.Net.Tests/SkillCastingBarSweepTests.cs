@@ -70,12 +70,15 @@ public class SkillCastingBarSweepTests
         var spec = new NifSpec(NifXml());
         using var packs = new PackSet(data);
         var tables = Ms2.Ui.GameTables.Shared(packs, "en");
+        // GetStringCommonByKey (FUN_1418e0ad0's text, StartCastingBar's caption): the data's common strings
+        var common = new Ms2.Formats.World.GameStrings(packs, "en").Common();
         var raw = RawRows(packs);
         var bodies = Bodies.ToDictionary(b => b, b => new BodyKfs(packs, spec, b));
         var bad = new List<string>();
         var log = new StringBuilder();
         int levels = 0, bars = 0, pinned = 0;
         Assert.That(raw.Count, Is.GreaterThanOrEqualTo(atLeast), "the data has casting bar skills");
+        Assert.That(common("s_action_skill_cating_progress"), Is.Not.Empty, "StartCastingBar's caption string");
         foreach (var (id, rawParam) in raw.OrderBy(p => p.Key))
         {
             var skill = tables.Skills.Skills.GetSkillData(id);
@@ -115,7 +118,7 @@ public class SkillCastingBarSweepTests
                         if (!cb.Due(clock)) { bad.Add($"{id} lv{level.Level} {body}: not due after its tick"); break; }
                         cb.Start(bar, skill, 77, "caption", k => "common:" + k);
                         if (!ReferenceEquals(bar.Listener, cb) || !bar.IsCasting) bad.Add($"{id} lv{level.Level} {body}: the bar did not start");
-                        shown = SkillCastingBar.Param(shownMs, "caption", skill.ParamCastingBar, k => "common:" + k);
+                        shown = SkillCastingBar.Param(shownMs, "caption", skill.ParamCastingBar, common);
                         shownAt = mi;
                         keys = $"{m.SequenceName} x{speed} loops {m.LoopCount} len {kf.Duration:0.####} cs {Key(kf, "casting_start"):0.####} ce {Key(kf, "casting_end"):0.####}"
                             + $" sa {Key(kf, "startAutoChangeSkill"):0.####} ea {Key(kf, "endAutoChangeSkill"):0.####} ls {Key(kf, "loopstart"):0.####} le {Key(kf, "loopend"):0.####}";
@@ -127,8 +130,10 @@ public class SkillCastingBarSweepTests
                     }
                     if (shownAt < 0) { bad.Add($"{id} lv{level.Level} {body}: no motion shows the bar ({sig})"); continue; }
                     bars++;
-                    if (skill.ParamCastingBar is { } pv && pv.TryGetValue("text", out var t) && shown.Text != "common:" + t)
-                        bad.Add($"{id} lv{level.Level} {body}: caption {shown.Text}");
+                    // a param text is a common string key the data has (an empty caption otherwise)
+                    if (skill.ParamCastingBar is { } pv && pv.TryGetValue("text", out var t) && t.Length != 0
+                        && (string.IsNullOrEmpty(shown.Text) || shown.Text != common(t)))
+                        bad.Add($"{id} lv{level.Level} {body}: caption key {t} gives '{shown.Text}'");
                     log.AppendLine($"{id}\tlv{level.Level}\t{body}\tmotion {shownAt}\tstart {startMs}\tduration {shownMs}\t{shown.Str18}/{shown.Str20}/{shown.Start}/{shown.N10}\t{shown.Text}\t{keys}");
                     if (pins.TryGetValue((variable, id, body), out var pin) && ++pinned > 0 && (startMs, shownMs) != pin)
                         bad.Add($"{id} lv{level.Level} {body}: start {startMs} duration {shownMs}, pinned {pin}");

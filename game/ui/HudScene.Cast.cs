@@ -1128,11 +1128,12 @@ public partial class HudScene
         // a tick kept past a motion that timed no bar stays due with no duration (StartCastingBar returns at once): no caption
         int duration = ownCastingBar.CastDuration;
         if (duration == 0 || !ownCastingBar.Due((long)Time.GetTicksMsec())) return;
-        var bar = OwnCastingBar;
+        // StartCastingBar returns without the bar (:2487-2489) and the tick stays due: no caption built each frame then
+        if (OwnCastingBar is not { } bar) return;
         string caption = Ms2.Quest.ClientFormat.Format(MessageBoxData.CommonByKey("s_action_skill_cating_progress"),
             hudModel.Tables.SkillName(ownCast.Skill.Id));
         ownCastingBar.Start(bar, ownCast.Skill, ownCast.CastId, caption, MessageBoxData.CommonByKey);
-        if (Ms2Godot.Net.LiveSession.LiveCheck && bar != null)
+        if (Ms2Godot.Net.LiveSession.LiveCheck)
             GD.Print($"cast: skill {ownCast.Skill.Id} casting bar {duration} ms shown");
     }
 
