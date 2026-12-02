@@ -70,6 +70,41 @@ public class DdsGodotHeaderTests
         Assert.That(DdsPixels.ForGodotReader(none), Is.SameAs(none));
     }
 
+    /// <summary>Every Godot DDS load in game/ hands its bytes over through ForGodotReader: a load that skips it refuses the
+    /// same files the model loader takes (the shadow, backdrop and UI pictures read Resource/Image, which has such headers
+    /// too).</summary>
+    [Test]
+    public void EveryGodotDdsLoadGoesThroughTheHeaderFix()
+    {
+        const string call = "LoadDdsFromBuffer(";
+        var game = GameDir();
+        var bare = new List<string>();
+        int loads = 0;
+        foreach (var path in Directory.EnumerateFiles(game, "*.cs", SearchOption.AllDirectories))
+        {
+            var lines = File.ReadAllLines(path);
+            for (int i = 0; i < lines.Length; i++)
+                for (int at = lines[i].IndexOf(call, StringComparison.Ordinal); at >= 0; at = lines[i].IndexOf(call, at + 1, StringComparison.Ordinal))
+                {
+                    loads++;
+                    var arg = lines[i].AsSpan(at + call.Length).TrimStart();
+                    if (!arg.StartsWith("Ms2.Formats.Pixels.DdsPixels.ForGodotReader(") && !arg.StartsWith("DdsPixels.ForGodotReader("))
+                        bare.Add($"{Path.GetRelativePath(game, path)}:{i + 1}");
+                }
+        }
+        Assert.That(loads, Is.GreaterThan(0), "no DDS load found: the scan lost its call");
+        Assert.That(bare, Is.Empty);
+    }
+
+    static string GameDir()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "src", "Ms2.Formats")) && File.Exists(Path.Combine(d.FullName, "game", "project.godot")))
+                return Path.Combine(d.FullName, "game");
+        Assert.Ignore("source tree not found");
+        return null!;
+    }
+
     [Test]
     [GameData]
     public void EveryModelTextureHeaderIsOneGodotTakes()

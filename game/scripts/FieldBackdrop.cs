@@ -61,7 +61,7 @@ public sealed class FieldBackdrop
         if (!packs.Exists(Archive, entry)) { GD.PushWarning($"backdrop {entry} not found"); return null; }
         var img = new Image();
         var bytes = packs.Read(Archive, entry);
-        var err = entry.EndsWith(".png", StringComparison.Ordinal) ? img.LoadPngFromBuffer(bytes) : img.LoadDdsFromBuffer(bytes);
+        var err = entry.EndsWith(".png", StringComparison.Ordinal) ? img.LoadPngFromBuffer(bytes) : img.LoadDdsFromBuffer(Ms2.Formats.Pixels.DdsPixels.ForGodotReader(bytes));
         if (err != Error.Ok) return null;
         var layer = new CanvasLayer { Name = "Backdrop", Layer = Layer };
         var rect = new TextureRect
