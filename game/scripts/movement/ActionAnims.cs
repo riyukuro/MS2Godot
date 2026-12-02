@@ -295,8 +295,18 @@ public sealed class ActionAnims
     {
         if (lib == null || !lib.HasAnimation(key)) return;
         Kf.TryGetValue(key, out var kf);
-        lib.GetAnimation(key).LoopMode = kf == null || kf.Cycle == 0 ? Animation.LoopModeEnum.Linear
-            : kf.Cycle == 1 ? Animation.LoopModeEnum.Pingpong : Animation.LoopModeEnum.None;
+        SetLoopMode(lib.GetAnimation(key), kf == null || kf.Cycle == 0 ? Animation.LoopModeEnum.Linear
+            : kf.Cycle == 1 ? Animation.LoopModeEnum.Pingpong : Animation.LoopModeEnum.None);
+    }
+
+    /// <summary>
+    /// Sets a clip's loop mode only when it differs. Every write of Animation.loop_mode emits the clip's changed signal, even
+    /// with the same value; the library passes it on and every player using the library drops its track caches, which it then
+    /// rebuilds over all of its clips on its next process. A play that sets the mode the clip already has changes nothing else.
+    /// </summary>
+    public static void SetLoopMode(Animation clip, Animation.LoopModeEnum mode)
+    {
+        if (clip.LoopMode != mode) clip.LoopMode = mode;
     }
 
     /// <summary>A sequence played once to its end (no loop), whatever mode an earlier caller left on the body's one clip.
@@ -304,7 +314,7 @@ public sealed class ActionAnims
     public string SequenceOnce(string seq)
     {
         string key = Sequence(seq, false);
-        if (key != null) lib.GetAnimation(key).LoopMode = Animation.LoopModeEnum.None;
+        if (key != null) SetLoopMode(lib.GetAnimation(key), Animation.LoopModeEnum.None);
         return key;
     }
 

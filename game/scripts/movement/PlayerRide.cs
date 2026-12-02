@@ -162,8 +162,8 @@ public sealed class Mount
         var key = SequenceKey(seq, false);
         if (key == null) return false;
         int cycle = Cycles.TryGetValue(kfmEntry + "/" + key, out int c) ? c : 0;
-        Anim.GetAnimationLibrary("").GetAnimation(key).LoopMode = cycle == 0 ? Godot.Animation.LoopModeEnum.Linear
-            : cycle == 1 ? Godot.Animation.LoopModeEnum.Pingpong : Godot.Animation.LoopModeEnum.None;
+        ActionAnims.SetLoopMode(Anim.GetAnimationLibrary("").GetAnimation(key), cycle == 0 ? Godot.Animation.LoopModeEnum.Linear
+            : cycle == 1 ? Godot.Animation.LoopModeEnum.Pingpong : Godot.Animation.LoopModeEnum.None);
         if (key == Current) return true;
         Anim.Play(key, 0.15);
         Current = key;

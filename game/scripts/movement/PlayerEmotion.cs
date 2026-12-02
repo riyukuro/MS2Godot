@@ -103,8 +103,8 @@ public partial class Player
         if (!force && key == CurrentAnim) return;
         var a = Anim.GetAnimation(key);
         bool clamp = Anims.Kf.TryGetValue(key, out var kf) && kf.Cycle == 2;
-        a.LoopMode = kf == null || kf.Cycle == 0 ? Animation.LoopModeEnum.Linear
-            : kf.Cycle == 1 ? Animation.LoopModeEnum.Pingpong : Animation.LoopModeEnum.None;
+        Movement.ActionAnims.SetLoopMode(a, kf == null || kf.Cycle == 0 ? Animation.LoopModeEnum.Linear
+            : kf.Cycle == 1 ? Animation.LoopModeEnum.Pingpong : Animation.LoopModeEnum.None);
         PlaySequence(key, 1f, restart: true);
         bool loop = kf == null || kf.Cycle == 0;
         emotionLeft = clamp || loop ? a.Length + Math.Max(blendHold, 0f) : -1;
