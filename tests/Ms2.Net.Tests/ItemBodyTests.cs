@@ -74,6 +74,24 @@ public class ItemBodyTests {
         Assert.That((it.BindingId, it.BindingName), Is.EqualTo((0L, "")));
     }
 
+    /// <summary>A transparency gem (type 1) keeps its ten hidden flags (CGemTransparency::vfunc_3, itemgem.cpp:256-261): PCGemEquip::IsSlotHidden(0),
+    /// the cap's, is the first. Before, the ten bytes were read and dropped.</summary>
+    [Test] public void ATransparencyGemKeepsItsHiddenFlags() {
+        var w = new ByteWriter(); w.WriteByte(0); w.WriteInt(1); w.WriteInt(70200001); w.WriteLong(961); w.WriteInt(2); w.WriteByte(5);
+        var full = new ByteWriter(); Body(full, false);
+        var body = full.Buffer.AsSpan(0, full.Length).ToArray();
+        w.WriteBytes(body[..143]);
+        w.WriteBool(true); w.WriteByte(1); w.WriteInt(70200003);
+        for (int i = 0; i < 10; i++) w.WriteByte((byte)(i is 0 or 3 ? 1 : 0));
+        w.WriteBytes(body[143..]);
+        var r = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
+        var on = BadgeEquipMessage.Read(r);
+        Assert.That(r.ReadInt(), Is.EqualTo(-12345), "the whole gem is read");
+        Assert.That(on.Item.GemType, Is.EqualTo((byte)1));
+        Assert.That(on.Item.GemHidden, Is.EqualTo(new[] { true, false, false, true, false, false, false, false, false, false }));
+        Assert.That(on.Item.Clone().GemHidden, Is.EqualTo(on.Item.GemHidden));
+    }
+
     /// <summary>Inbound 0x7F (OnBadgeEquip, scenestategame.cpp:11006): mode 0 the gem put on with its slot and gem block,
     /// mode 1 the object and gem type taken out, mode 4 the error.</summary>
     [Test] public void TheBadgeEquipModesReadWhatTheClientReads() {

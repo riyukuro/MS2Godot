@@ -101,8 +101,13 @@ public sealed class ItemModelTable
     /// :1049), and MultiColor is more than one default (flag11). SlotTypes are the groups' types in order: ModelGroup::Load
     /// (0x140544cf0) reads "name" through ReadSlotAttr and Parse_14021bdc0 (SlotType); a missing name keeps 0.
     /// </summary>
-    public sealed record Model(bool ColorEnabled, int Palette, IReadOnlyList<int> DefaultColors, IReadOnlyList<int> SlotTypes)
+    public sealed record Model(bool ColorEnabled, int Palette, IReadOnlyList<int> DefaultColors, IReadOnlyList<int> SlotTypes,
+        bool Scale = false, bool Rotation = false, bool Translation = false)
     {
+        /// <summary>ItemModelHead::FUN_1405471d0 (itemdatastruct.cpp:1030-1034): any of the customize flags scale, rotation or
+        /// translation (the cap transform the mirror editor offers); the talk with a mirror npc needs it of the worn cap.</summary>
+        public bool CapEditable => Scale || Rotation || Translation;
+
         /// <summary>ItemModelData::GetFirstGroupType (itemdatastruct.cpp:2079): 0 without groups.</summary>
         public int FirstSlotType => SlotTypes.Count > 0 ? SlotTypes[0] : 0;
 
@@ -125,16 +130,28 @@ public sealed class ItemModelTable
     /// <summary>ItemModelHead::Load (@0x140546a90, itemdatastruct.cpp:930-950) of a &lt;customize&gt; element (none: no dye).</summary>
     public static Model HeadOf(XElement customize, IReadOnlyList<int> slotTypes)
     {
-        bool color = false; int palette = 0; var ids = new List<int>();
+        bool color = false, scale = false, rotation = false, translation = false; int palette = 0; var ids = new List<int>();
         if (customize != null)
         {
             ItemData.Bool(customize, "color", ref color);
+            ItemData.Bool(customize, "scale", ref scale);
+            ItemData.Bool(customize, "rotation", ref rotation);
+            ItemData.Bool(customize, "translation", ref translation);
+            // GMS2 presets spell the cap's transform per part: <customize><CP scale xrotation yrotation zrotation/></customize> (no
+            // translation there). Read from the data; the GMS2 exe's reader is not read.
+            if (customize.Element("CP") is { } cp)
+            {
+                bool cpScale = false, x = false, y = false, z = false;
+                ItemData.Bool(cp, "scale", ref cpScale); ItemData.Bool(cp, "xrotation", ref x);
+                ItemData.Bool(cp, "yrotation", ref y); ItemData.Bool(cp, "zrotation", ref z);
+                scale |= cpScale; rotation |= x || y || z;
+            }
             palette = ItemData.Atoi((string)customize.Attribute("colorPalette") ?? "0");
             ids = ((string)customize.Attribute("defaultColorIndex") ?? "-1").Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(ItemData.Atoi).ToList();
             if (palette == 0) color = false;
         }
-        return new Model(color, palette, ids, slotTypes);
+        return new Model(color, palette, ids, slotTypes, scale, rotation, translation);
     }
 
     /// <summary>

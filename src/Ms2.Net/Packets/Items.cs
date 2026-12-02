@@ -30,6 +30,9 @@ public sealed class EquipItem {
     public int GemId;
     /// <summary>A pet skin gem's pet id (CGemPetSkin m_nPetId, the type 11 gem's i32); 0 for another gem or none.</summary>
     public int GemPetId;
+    /// <summary>A transparency gem's ten hidden flags (CGemTransparency::m_aHidden, itemgem.cpp:260-290; PCGemEquip::IsSlotHidden
+    /// reads one by slot index, 0 the cap); empty for another gem or none.</summary>
+    public bool[] GemHidden = Array.Empty<bool>();
     /// <summary>Inventory records only: the bag slot (the record's i16 after the uid).</summary>
     public short InventorySlot;
     /// <summary>CItem m_60, m_88, m_9c, m_a0 (the stream's ints and longs after the times, item.cpp:2658-2664).
@@ -180,6 +183,13 @@ public static class ItemReader {
     public static Func<int, bool> Known;
 
     /// <summary>UgcItemLook (CUgcItemLook::Read, ugcdef.cpp:1551): i64 id, file name, item name, u8, i32, i64 account, i64 character, author, i64 creation time, url, u8.</summary>
+    /// <summary>CGemTransparency's ten hidden flags (one byte each, CGemTransparency::m_aHidden).</summary>
+    static bool[] ReadGemHidden(ByteReader r) {
+        var hidden = new bool[10];
+        for (int i = 0; i < hidden.Length; i++) hidden[i] = r.ReadBool();
+        return hidden;
+    }
+
     public static UgcLook ReadUgcLook(ByteReader r) {
         var look = new UgcLook { Uid = r.ReadLong() };
         look.FileName = r.ReadUnicodeString(); look.ItemName = r.ReadUnicodeString(); look.Flag30 = r.ReadByte();
@@ -522,7 +532,7 @@ public static class ItemReader {
             // upstream ItemBadge.WriteTo: u8 1, u8 BadgeType, the item id as a string; Transparency: 10 bools; PetSkin: i32 pet id
             r.ReadByte(); it.GemType = r.ReadByte();
             int.TryParse(r.ReadUnicodeString(), out it.GemId);
-            if (it.GemType == 1) { for (int i = 0; i < 10; i++) r.ReadBool(); }
+            if (it.GemType == 1) it.GemHidden = ReadGemHidden(r);
             else if (it.GemType == 11) it.GemPetId = r.ReadInt();
         } else if ((extra & ItemExtra.Gem) != 0) {
             // CItemGem::vfunc_4 0x1405a7920: bool has; u8 type, i32 gem id, then the gem (type 1 transparency: 10 bytes, type 11 pet skin: i32)
@@ -530,7 +540,7 @@ public static class ItemReader {
                 byte type = r.ReadByte();
                 it.GemType = type;
                 it.GemId = r.ReadInt();
-                if (type == 1) { for (int i = 0; i < 10; i++) r.ReadByte(); }
+                if (type == 1) it.GemHidden = ReadGemHidden(r);
                 else if (type == 11) it.GemPetId = r.ReadInt();
             }
         }

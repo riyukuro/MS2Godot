@@ -530,6 +530,8 @@ public sealed partial class NpcTalk : Node
         // checks before them (GetTalkUiId's dialog vfunc_73, :1419-1424; the shop dialog 0x4e3b closed, :1425-1426) and the
         // kind 0x23 worn gem check (FUN_141b218b0, :1879-1910) are not ported.
         Ms2.Ui.Hud.MessageBoxQueue.Clear(1);
+        // :1432 FUN_141b218b0: the mirror npc (kind 0x23) needs a worn cap whose model allows a transform, else a notice refuses the talk
+        if (live != null && CapCheckRefuses(npc)) return false;
         if (player != null && IsInstanceValid(player)) player.GetParent()?.GetNodeOrNull<Movement.MouseMove>(MouseMovePath)?.ResetToIdle();
         if (live != null) return RequestLiveTalk(npc);
         var n = Scripts(packs).Find(npc.Row.Id);
@@ -552,6 +554,24 @@ public sealed partial class NpcTalk : Node
         if (script == null || script.Contents.Count == 0) { script = Neutral(); questId = 0; }
         page = 0;
         OpenWindow(npc, ButtonsOf(0), (flags & 4) != 0 ? talkQuests : Enumerable.Empty<int>());
+        return true;
+    }
+
+    /// <summary>
+    /// UITalkManager::FUN_141b218b0 (uitalkcinematic.cpp:1879-1910) for the own player: <see cref="Ms2.Ui.Hud.TalkCapCheck"/> of the
+    /// npc's kind, the worn cap (PC::FUN_141655e10(6)) and the worn transparency gem's slot 0 flag (PCGemEquip::IsSlotHidden). A refusal
+    /// shows its common string as a system notice (FUN_141275260(id, 1, 1)) and returns true.
+    /// </summary>
+    bool CapCheckRefuses(FieldNpcs.Placed npc)
+    {
+        if (npc.Row.Kind != Ms2.Ui.Hud.TalkCapCheck.MirrorKind) return false;
+        var t = GameTables.Shared(packs, GameOptions.StringLanguage);
+        long now = live.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var cap = Ms2.Ui.Items.WornEquipment.Of(live.Me.ToPcInfo(now), t.Items)?.TopUsable((int)Ms2.Net.Packets.EquipSlot.CP, it => Ms2.Ui.Items.ItemLevels.Usable(it, now));
+        bool hidden = live.Me.Gems?.FirstOrDefault(g => g.GemType == 1)?.GemHidden is { Length: > 0 } h && h[0];
+        int id = Ms2.Ui.Hud.TalkCapCheck.Notice(npc.Row.Kind, cap, t.ItemModels, hidden);
+        if (id == 0) return false;
+        if (Ms2.Formats.Text.CommonStringIds.Key(id) is { } key && t.Common(key) is { Length: > 0 } text) live.SystemNoticeSink?.Invoke(text);
         return true;
     }
 
