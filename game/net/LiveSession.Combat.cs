@@ -160,11 +160,12 @@ public partial class LiveSession
         live.Quests.Changed += id => { var q = live.Quests.Get(id); GD.Print($"live: combat quest {id} state {q?.State} progress [{string.Join(" ", q?.Progress ?? System.Array.Empty<long>())}]"); };
         live.MesoChanged += (delta, kind) => mesoDelta += delta;
         await frames(240);
-        int camShots = 0;
+        int camShots = 0, partySteps = 0;
         var walkAnchor = default(Ms2.Formats.Model.Vec3);
         foreach (var step in steps.Split(','))
         {
             GD.Print($"live: combat step {step}");
+            if (await live.PartyWatchStep(step, hud, frames, until, shots, ++partySteps)) continue;     // party up and watch another player (LiveSession.PartyWatch.cs)
             if (await live.CommunityStep(step, hud, frames, until, Shot, Check)) continue;     // the friend and community steps (LiveSession.CommunityRuns.cs)
             if (await live.PvpStep(step, hud, frames, until, Shot, Check)) continue;     // the field PvP steps (LiveSession.PvpRuns.cs)
             if (await live.PetStep(step, hud, frames, until, Shot, Check)) continue;     // the own pet steps (LiveSession.PetRuns.cs)
@@ -1549,9 +1550,12 @@ public partial class LiveSession
                 Check($"{step}: the tooltip is back after the gathering", tip.ShownAction == 4 || live.ActionKeyCode(tfc.CurrentAction) != 4);
                 continue;
             }
-            if (step.StartsWith("hold:"))      // hold:<npc id>: spawns the npc, checks it has hold nodes (PCBase::vfunc_117), puts the own pc beside it until the action key's current action is the hold (6) with its caption, then the key holds on (StateHold 0x20 on that npc, the let-go caption) and the key again lets go
+            if (step.StartsWith("hold:"))      // hold:<npc id>[:<s>[:<skill id>]]: spawns the npc, checks it has hold nodes (PCBase::vfunc_117), puts the own pc beside it until the action key's current action is the hold (6) with its caption, then the key holds on (StateHold 0x20 on that npc, the let-go caption) and the key again lets go; with <s> the hold is kept that long first (the own state, target and distance each half second, a shot each 2 s), and with a skill id the npc is made to cast it (the server's mob-attack GM command) a second in
             {
-                int nid = int.Parse(step[5..]);
+                var holdParts = step[5..].Split(':');
+                int nid = int.Parse(holdParts[0]);
+                int staySecs = holdParts.Length > 1 && int.TryParse(holdParts[1], out int hs) ? hs : 0;
+                string staySkill = holdParts.Length > 2 ? holdParts[2] : null;
                 var hfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
                 if (hfc == null || !GodotObject.IsInstanceValid(live.player)) { Check($"{step}: the field", false); continue; }
                 int added = npcs;
@@ -1601,6 +1605,28 @@ public partial class LiveSession
                 Check($"{step}: the key holds on to the npc (state {live.player.State}, target {live.player.HoldTargetId}, {live.player.GlobalPosition.DistanceTo(hn.Position):0} from it)",
                     live.player.State == Player.MoveState.Hold && live.player.HoldTargetId == hn.ObjectId);
                 Shot($"hold_{nid}.png");
+                if (staySecs > 0 && live.player.State == Player.MoveState.Hold)
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    bool cast = staySkill == null;
+                    string left = null;
+                    for (int half = 1; half <= staySecs * 2; half++)
+                    {
+                        while (clock.ElapsedMilliseconds < half * 500) await frames(1);
+                        if (!cast && half >= 2)
+                        {
+                            cast = true;
+                            GD.Print($"live: combat {step}: mob-attack {staySkill} {(hud.SubmitChatLine($"/mob-attack {staySkill} -o {hn.ObjectId}") ? "sent" : "no chat window")}");
+                        }
+                        var me = live.player;
+                        GD.Print($"live: combat {step}: {half * 0.5:0.0}s: state {me.State} target {me.HoldTargetId} at {FieldPortals.ToMs2(me.GlobalPosition)}, " +
+                                 $"npc at {FieldPortals.ToMs2(hn.Position)} hp {live.NpcHp(hn.ObjectId)?.Hp}, {me.GlobalPosition.DistanceTo(hn.Position):0} from it");
+                        if (left == null && me.State != Player.MoveState.Hold) { left = $"{half * 0.5:0.0}s ({me.State})"; Shot($"hold_{nid}_left.png"); }
+                        if (half % 4 == 0) Shot($"hold_{nid}_{half / 2:000}s.png");
+                    }
+                    GD.Print($"live: combat {step}: after {staySecs} s held: {(left == null ? "still in the hold" : "left the hold at " + left)}");
+                    if (live.player.State != Player.MoveState.Hold) continue;
+                }
                 await frames(10);
                 string capEnd = live.HoldCaption(ht);
                 GD.Print($"live: combat {step}: in the hold: action {hfc.CurrentAction}, caption \"{capEnd}\"");
@@ -2232,17 +2258,21 @@ public partial class LiveSession
                 Shot($"rideitem_{itemId}_off.png");
                 continue;
             }
-            if (step.StartsWith("npcnotice:"))      // npcnotice:<announce|popup>: a raw NpcNotice the server's debug packet command sends (no AI of the server's data sends one); what the HUD showed, with a shot
+            if (step.StartsWith("npcnotice:"))      // npcnotice:<announce|popup>[:<key>:<ms>]: a raw NpcNotice the server's debug packet command sends (no AI of the server's data sends one); what the HUD showed, with a shot
             {
-                bool popup = step[10..] == "popup";
+                var c = step[10..].Split(':');
+                bool popup = c[0] == "popup";
                 string before = hud.LastNpcNoticeShown;
-                // the texts and illustration of npc AI nodes in the server data (AI_BullArmorRed's announce, AI_Conder_FR_Lv1's sidePopup)
-                bool sent = hud.SubmitChatLine("/debug packet " + (popup ? live.NpcNoticeBytes(3, "$AI__AI_CONDER_FR_LV1__0$", 4000, "Conder_smile")
-                                                                         : live.NpcNoticeBytes(0, "$BullArmorRed_DashAttack$", 10000)));
+                // the texts and illustration of npc AI nodes in the server data (AI_BullArmorRed's announce, AI_Conder_FR_Lv1's sidePopup),
+                // or the given AI string key and duration (a boss's own announce)
+                bool sent = hud.SubmitChatLine("/debug packet " + (c.Length > 2
+                    ? live.NpcNoticeBytes((byte)(popup ? 3 : 0), c[1], int.Parse(c[2]), popup ? "Conder_smile" : "")
+                    : popup ? live.NpcNoticeBytes(3, "$AI__AI_CONDER_FR_LV1__0$", 4000, "Conder_smile")
+                            : live.NpcNoticeBytes(0, "$BullArmorRed_DashAttack$", 10000)));
                 await until(() => hud.LastNpcNoticeShown != before, 60 * 5);
                 await frames(30);
                 Check($"npcnotice {step[10..]}: {hud.LastNpcNoticeShown} (sent {sent})", hud.LastNpcNoticeShown != before);
-                Shot($"npcnotice_{step[10..]}.png");
+                Shot($"npcnotice_{c[0]}{(c.Length > 2 ? "_" + c[1].Trim('$') : "")}.png");
                 continue;
             }
             if (step.StartsWith("npcride:"))      // npcride:<owner npc>:<rider npc>: two spawned npcs and raw NpcRide packets (debug packet command; neither server sends one): the rider bound to the owner's Ride_A node, mode 0's damage, mode 2's end, then the own pc as the owner (no Ride_A: the rider is not moved)
