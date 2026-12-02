@@ -1402,40 +1402,44 @@ public sealed class ModelBuilder
             var rest = anyBad ? ToGodot(md.Bones[bone].Rest) : Transform3D.Identity;
             if (ch.T != null)
             {
-                int tr = anim.AddTrack(Animation.TrackType.Position3D);
-                anim.TrackSetPath(tr, path);
+                var vals = new Vector3[nfr];
                 for (int f = 0; f < nfr; f++)
                 {
-                    double t = kf.Duration * f / (nfr - 1);
-                    var v = ch.T(t);
-                    anim.PositionTrackInsertKey(tr, t, bad[f] ? rest.Origin : new Vector3((float)v.X, (float)v.Y, (float)v.Z));
+                    var v = ch.T(kf.Duration * f / (nfr - 1));
+                    vals[f] = bad[f] ? rest.Origin : new Vector3((float)v.X, (float)v.Y, (float)v.Z);
                 }
+                int keys = Same(vals) ? 1 : nfr;
+                int tr = anim.AddTrack(Animation.TrackType.Position3D);
+                anim.TrackSetPath(tr, path);
+                for (int f = 0; f < keys; f++) anim.PositionTrackInsertKey(tr, kf.Duration * f / (nfr - 1), vals[f]);
             }
             if (ch.R != null)
             {
-                int tr = anim.AddTrack(Animation.TrackType.Rotation3D);
-                anim.TrackSetPath(tr, path);
-                Quaternion? prev = null;
+                var vals = new Quaternion[nfr];
                 for (int f = 0; f < nfr; f++)
                 {
-                    double t = kf.Duration * f / (nfr - 1);
-                    var q = bad[f] ? rest.Basis.Orthonormalized().GetRotationQuaternion() : ToGodot(ch.R(t));
-                    if (prev is Quaternion p && p.Dot(q) < 0) q = -q;
-                    prev = q;
-                    anim.RotationTrackInsertKey(tr, t, q);
+                    var q = bad[f] ? rest.Basis.Orthonormalized().GetRotationQuaternion() : ToGodot(ch.R(kf.Duration * f / (nfr - 1)));
+                    if (f > 0 && vals[f - 1].Dot(q) < 0) q = -q;
+                    vals[f] = q;
                 }
+                int keys = Same(vals) ? 1 : nfr;
+                int tr = anim.AddTrack(Animation.TrackType.Rotation3D);
+                anim.TrackSetPath(tr, path);
+                for (int f = 0; f < keys; f++) anim.RotationTrackInsertKey(tr, kf.Duration * f / (nfr - 1), vals[f]);
             }
             if (ch.S != null || anyBad)
             {
-                int tr = anim.AddTrack(Animation.TrackType.Scale3D);
-                anim.TrackSetPath(tr, path);
                 float restS = (float)md.Bones[bone].Rest.S;
+                var vals = new Vector3[nfr];
                 for (int f = 0; f < nfr; f++)
                 {
-                    double t = kf.Duration * f / (nfr - 1);
-                    float s = bad[f] ? 0f : ch.S != null ? (float)ch.S(t) : restS;
-                    anim.ScaleTrackInsertKey(tr, t, new Vector3(s, s, s));
+                    float s = bad[f] ? 0f : ch.S != null ? (float)ch.S(kf.Duration * f / (nfr - 1)) : restS;
+                    vals[f] = new Vector3(s, s, s);
                 }
+                int keys = Same(vals) ? 1 : nfr;
+                int tr = anim.AddTrack(Animation.TrackType.Scale3D);
+                anim.TrackSetPath(tr, path);
+                for (int f = 0; f < keys; f++) anim.ScaleTrackInsertKey(tr, kf.Duration * f / (nfr - 1), vals[f]);
             }
         }
         foreach (var (node, alpha) in kf.MaterialAlpha)
@@ -1464,5 +1468,13 @@ public sealed class ModelBuilder
                 }
             }
         return anim;
+    }
+
+    /// <summary>Every frame's sample bit-equal to the first: the track then holds one key, which the mixer samples as that
+    /// value at every time, so the pose is the same and the per-frame key search over a whole clip of copies is gone.</summary>
+    static bool Same<T>(T[] vals) where T : struct, IEquatable<T>
+    {
+        for (int f = 1; f < vals.Length; f++) if (!vals[f].Equals(vals[0])) return false;
+        return true;
     }
 }
