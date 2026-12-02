@@ -32,5 +32,11 @@ public class BuffPacketTests {
             Is.EqualTo("add owner 7 key 900 caster 8 id 10200034 level 1 stacks 1 enabled 0"));
         Assert.That(new BuffPacket(BuffPacket.Remove, 7, 900, 8, 0, null, null).Describe(), Is.EqualTo("remove owner 7 key 900 caster 8"));
         Assert.That(new BuffPacket(BuffPacket.Modify, 7, 900, 8, 2, null, 12).Describe(), Is.EqualTo("modify owner 7 key 900 caster 8 flags 2 shield 12"));
+        // a modify with its state (the common line in a run), a zero shield left out, a list entry marked, an unknown mode by number
+        Assert.That(new BuffPacket(BuffPacket.Modify, 7, 900, 8, 3, new BuffState(1000, 61000, 10200031, 2, 1, 1), 0).Describe(),
+            Is.EqualTo("modify owner 7 key 900 caster 8 flags 3 id 10200031 level 2 stacks 1 enabled 1"));
+        Assert.That((BuffPacket.FromAdd(new Buff(7, 900, 8, 1000, 61000, 10500111, 1, 3, 1, 0)) with { FromList = true }).Describe(),
+            Is.EqualTo("add owner 7 key 900 caster 8 id 10500111 level 1 stacks 3 enabled 1 (list)"));
+        Assert.That(new BuffPacket(9, 7, 900, 8, 0, null, null).Describe(), Is.EqualTo("mode 9 owner 7 key 900 caster 8"));
     }
 }
