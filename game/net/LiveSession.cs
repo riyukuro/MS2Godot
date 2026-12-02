@@ -3624,7 +3624,7 @@ public partial class LiveSession : Node
                 if (d.Mode == 5 && d.Raw == null)
                 {
                     var hit = FieldEffects?.PlayHit(d.RegionId);
-                    if (LiveCheck) GD.Print($"live: region {d.RegionId} damage, {d.Targets.Count} target(s), hit effect {hit ?? "no field"}");
+                    if (LiveCheck) GD.Print($"live: region {d.RegionId} damage, {d.Targets.Count} target(s) [{string.Join(' ', d.Targets.Select(t => $"{t.TargetId}:{t.Hits.Length}"))}] owner {d.OwnerId} attack {d.AttackPoint}, hit effect {hit ?? "no field"}");
                 }
                 // mode 3's caster test is PCBase (players, npcs and pets; the tracker keeps the first two, and a pet
                 // is a PCBase in the client, so a pet's DoT on the own player cancels there but not here yet)

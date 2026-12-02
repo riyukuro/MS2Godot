@@ -707,6 +707,11 @@ public partial class LiveSession
                 Check($"trophy {id}'s reward is taken ({hud.AchieveStateScripted(id)})", (live.Achieves.Find(id)?.StartGrade ?? -1) != before);
                 continue;
             }
+            if (step.StartsWith("esc:"))      // esc:N: Esc pressed N times, a third of a second apart (the windows a level up opens)
+            {
+                for (int i = int.Parse(step[4..]); i > 0; i--) { hud.Escape(); await frames(20); }
+                continue;
+            }
             if (step.StartsWith("keys:"))      // keys:N: the action key pressed N times, a second apart (a talk's Next pages)
             {
                 for (int i = int.Parse(step[5..]); i > 0; i--) { await PressActionKey(frames); await frames(60); }
@@ -3330,6 +3335,8 @@ public partial class LiveSession
             {
                 int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0"));
                 int watch = int.Parse(Env("MS2_LIVE_SWEEP_FRAMES", "150"));
+                // the own pc walks in until the mob is this near (melee skills reach less than the default)
+                float near = float.Parse(Env("MS2_LIVE_SWEEP_NEAR", "200"), System.Globalization.CultureInfo.InvariantCulture);
                 int fx = 0, buffs = 0, buffEnds = 0, buffUpdates = 0;
                 // the ids the cast's window added (a field's recovery region adds its own again and again, so the ids, not a count)
                 var buffIds = new System.Collections.Generic.List<uint>();
@@ -3348,9 +3355,14 @@ public partial class LiveSession
                 {
                     // <skill id>@<distance>: the own pc put that far from the mob on the line to it before the cast (a rush's mob
                     // further than its move start)
-                    int at = entry.IndexOf('@');
-                    uint sid = uint.Parse(at < 0 ? entry : entry[..at]);
-                    float away = at < 0 ? 0 : float.Parse(entry[(at + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+                    // <skill id>^<prep id>[,<prep id>...]*<casts>=<effect id>: a skill whose condition's requireEffect needs an
+                    // own effect first: the prep skills cast in turn, at most <casts> times, until the effect is on and enabled
+                    string spec = entry, prep = null;
+                    int hat = entry.IndexOf('^');
+                    if (hat >= 0) { spec = entry[..hat]; prep = entry[(hat + 1)..]; }
+                    int at = spec.IndexOf('@');
+                    uint sid = uint.Parse(at < 0 ? spec : spec[..at]);
+                    float away = at < 0 ? 0 : float.Parse(spec[(at + 1)..], System.Globalization.CultureInfo.InvariantCulture);
                     if (!Alive(target))
                     {
                         int added = npcs;
@@ -3359,11 +3371,41 @@ public partial class LiveSession
                         target = npcs > added ? lastNpc : null;
                     }
                     float dist = Alive(target) ? hud.FaceScripted(target.Position) : -1;
-                    for (int walk = 0; walk < 60 * 15 && dist > 200 && Alive(target); walk++) { dist = hud.DriveTowardScripted(target.Position, false); await frames(1); }
+                    for (int walk = 0; walk < 60 * 15 && dist > near && Alive(target); walk++) { dist = hud.DriveTowardScripted(target.Position, false); await frames(1); }
                     hud.DriveEnd();
+                    if (prep != null)
+                    {
+                        int star = prep.IndexOf('*'), eq = prep.IndexOf('=');
+                        var preps = prep[..star].Split(',').Select(uint.Parse).ToArray();
+                        int most = int.Parse(prep[(star + 1)..eq]);
+                        uint need = uint.Parse(prep[(eq + 1)..]);
+                        int n = 0;
+                        for (; n < most && live.OwnBuffList?.HasEnabledWithId(need) != true; n++)
+                        {
+                            await until(() => string.IsNullOrEmpty(live.player?.SkillSequence), 60 * 4);
+                            await until(() => stats.SpCurrent >= stats.SpMax, 60 * 6);
+                            if (Alive(target)) hud.FaceScripted(target.Position);
+                            hud.CastSkillScripted(preps[n % preps.Length]);
+                            await frames(30);
+                        }
+                        await frames(20);
+                        GD.Print($"live: sweep {sid}: prep {n} casts, effect {need} {(live.OwnBuffList?.HasEnabledWithId(need) == true ? "on" : "off")}");
+                    }
                     await until(() => string.IsNullOrEmpty(live.player?.SkillSequence), 60 * 4);
                     await until(() => stats.SpCurrent >= stats.SpMax, 60 * 6);
                     await frames(10);
+                    // a mob a damage over time killed during the waits: another one, walked to again
+                    if (!Alive(target))
+                    {
+                        int added = npcs;
+                        hud.SubmitChatLine("/npc " + mob);
+                        await until(() => npcs > added, 60 * 5); await frames(90);
+                        target = npcs > added ? lastNpc : null;
+                        dist = Alive(target) ? hud.FaceScripted(target.Position) : -1;
+                        for (int walk = 0; walk < 60 * 15 && dist > near && Alive(target); walk++) { dist = hud.DriveTowardScripted(target.Position, false); await frames(1); }
+                        hud.DriveEnd();
+                        await frames(10);
+                    }
                     if (away > 0 && Alive(target))
                     {
                         // Godot and MS2 units are the same scale (FieldPortals.ToMs2 only swaps the axes); y is up
@@ -3373,10 +3415,35 @@ public partial class LiveSession
                     }
                     if (Alive(target)) dist = hud.FaceScripted(target.Position);
                     int sp0 = stats.SpCurrent, ep0 = stats.EpCurrent, c0 = live.CastsSent, d0 = live.DamagesSent, h0 = live.HitsSent,
-                        s0 = live.SplashesSent, f0 = live.SkillUseFailures, n0 = hitCount.GetValueOrDefault(target), k0 = kills, fx0 = fx, b0 = buffs, be0 = buffEnds, bu0 = buffUpdates;
+                        s0 = live.SplashesSent, f0 = live.SkillUseFailures, n0 = hitCount.GetValueOrDefault(target), nAny0 = numbers, k0 = kills, fx0 = fx, b0 = buffs, be0 = buffEnds, bu0 = buffUpdates;
                     int spLow = sp0, epLow = ep0;
                     buffIds.Clear();
                     bool cast = hud.CastSkillScripted(sid);
+                    if (!cast && (live.OwnBuffList?.IsSkillUseDisabled(sid) ?? false))
+                    {
+                        // an own buff's skillUseDisableIDs holds the skill (0x1f): the cast again once that buff is gone
+                        ulong waitFrom = Time.GetTicksMsec();
+                        while (live.OwnBuffList.IsSkillUseDisabled(sid) && Time.GetTicksMsec() - waitFrom < 60000) await frames(10);
+                        GD.Print($"live: sweep {sid}: disabled by an own buff, cast again after {Time.GetTicksMsec() - waitFrom} ms");
+                        await until(() => stats.SpCurrent >= stats.SpMax, 60 * 6);
+                        if (Alive(target)) dist = hud.FaceScripted(target.Position);
+                        sp0 = stats.SpCurrent; spLow = sp0;
+                        cast = hud.CastSkillScripted(sid);
+                    }
+                    // the target's hit candidate as the cast's pick saw it (the npc nearest the mob's node): why a cast in reach sends no hit
+                    string tgt = "none";
+                    if (Alive(target))
+                    {
+                        var cands = new System.Collections.Generic.List<Ms2.Ui.Skills.HitCandidate>();
+                        live.HitCandidates(cands);
+                        var g = target.Position; var tp = new System.Numerics.Vector3(g.X, -g.Z, g.Y);
+                        var me = live.player.GlobalPosition;
+                        float best = float.MaxValue; Ms2.Ui.Skills.HitCandidate c = default;
+                        foreach (var h in cands)
+                            if (h.Kind == Ms2.Ui.Skills.HitKind.Npc && System.Numerics.Vector3.DistanceSquared(h.Position, tp) < best) { best = System.Numerics.Vector3.DistanceSquared(h.Position, tp); c = h; }
+                        tgt = best == float.MaxValue ? $"no candidate of {cands.Count}"
+                            : $"{c.Id} off {MathF.Sqrt(best):F0} hp {c.Hp} hidden {c.Hidden} dead {c.Dead} team {c.Team} state {c.StateId} inv {c.Invincible} dz {c.Position.Z - me.Y:F0}";
+                    }
                     var seqs = new System.Collections.Generic.List<string>();
                     string cdEarly = null; ulong castMs = Time.GetTicksMsec();
                     for (int frame = 0; frame < watch; frame++)
@@ -3391,7 +3458,7 @@ public partial class LiveSession
                     GD.Print($"live: sweep {sid}: {(cast ? "cast" : "refused")} dist {dist:F0} sent {live.CastsSent - c0} dmg {live.DamagesSent - d0} " +
                         $"hit {live.HitsSent - h0} splash {live.SplashesSent - s0} seq [{string.Join(' ', seqs)}] fx {fx - fx0} " +
                         $"numbers {hitCount.GetValueOrDefault(target) - n0} sp {sp0}->{spLow} ep {ep0}->{epLow} buffs +{buffs - b0}/-{buffEnds - be0}/~{buffUpdates - bu0} [{string.Join(' ', buffIds)}] " +
-                        $"failed {live.SkillUseFailures - f0} kill {kills - k0} mob {(target == null ? "none" : Alive(target) ? "alive" : "gone")} cd {cdEarly} (at 10 frames), end {hud.CooldownScripted(sid)} after {Time.GetTicksMsec() - castMs} ms");
+                        $"failed {live.SkillUseFailures - f0} kill {kills - k0} mob {(target == null ? "none" : Alive(target) ? "alive" : "gone")} cd {cdEarly} (at 10 frames), end {hud.CooldownScripted(sid)} after {Time.GetTicksMsec() - castMs} ms tgt {tgt} numbers on any npc {numbers - nAny0}");
                 }
                 Ui.HudScene.OwnEffectKept -= Fx;
                 live.BuffReceived -= Buff;
