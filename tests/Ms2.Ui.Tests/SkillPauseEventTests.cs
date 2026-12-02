@@ -184,7 +184,7 @@ public class SkillPauseEventTests
                 if (uint.TryParse((string)e.Attribute("id"), out var id)) raw[id] = e;
         }
         Assert.That(raw.Count, Is.GreaterThan(5000));
-        int attacks = 0, withDuration = 0, withShake = 0, noPauseRows = 0, arrows = 0;
+        int attacks = 0, withDuration = 0, withShake = 0, noPauseRows = 0, arrows = 0, armed = 0, sharedPoint = 0;
         var skills = new HashSet<uint>();
         var bad = new List<string>();
         foreach (var (id, e) in raw)
@@ -215,10 +215,21 @@ public class SkillPauseEventTests
                         var read = lv.Motions[m].Attacks[i];
                         var got = read.Pause;
                         if (got != want) bad.Add($"{id} level {(string)l.Attribute("value")} motion {m} attack {i}: {got} != {want} ({p.Name})");
-                        // the hit arms it (ArmPauseFromTag, stateskill.cpp:1311-1317) unless the record is an arrow one
-                        if (read.ArrowRecord) arrows++;
-                        else if (SkillPauseEvent.FindAttack(lv, read.Point)?.Pause.Has != true)
-                            bad.Add($"{id} level {(string)l.Attribute("value")} motion {m} attack {i}: its hit at {read.Point} arms nothing");
+                        // the hit arms it (ArmPauseFromTag, stateskill.cpp:1311-1317) unless the record is an arrow one: the attack
+                        // the cast fires at this motion and index (the tag's point), then a fresh pause armed from that point
+                        var at = SkillAttackFire.AttackAt(new CastRecord { Level = lv, Motion = (byte)m }, i);
+                        if (!ReferenceEquals(at, read))
+                            bad.Add($"{id} level {(string)l.Attribute("value")} motion {m} attack {i}: the cast fires another attack");
+                        else if (at.ArrowRecord) arrows++;
+                        else
+                        {
+                            var pause = new SkillPauseEvent();
+                            pause.Arm(lv, at.Point, 60f, out _);
+                            if (pause.Attack?.Pause.Has != true)
+                                bad.Add($"{id} level {(string)l.Attribute("value")} motion {m} attack {i}: its hit at {at.Point} arms nothing");
+                            else if (!ReferenceEquals(pause.Attack, at)) sharedPoint++;     // an earlier attack at the same point arms (FindAttack's first)
+                            armed++;
+                        }
                         attacks++;
                         skills.Add(id);
                         if (want.Duration > 0) withDuration++;
@@ -228,9 +239,10 @@ public class SkillPauseEventTests
             }
         }
         TestContext.Progress.WriteLine($"attack pause ({DataSets.Name}): {attacks} level attacks in {skills.Count} skills, {withDuration} with a duration, "
-            + $"{withShake} with a shake, {noPauseRows} rows of zeros, {arrows} on an arrow record (never armed); elements: {string.Join(", ", elementNames)}");
+            + $"{withShake} with a shake, {noPauseRows} rows of zeros, {arrows} on an arrow record (never armed), {armed} armed by their hit ({sharedPoint} by an earlier attack at the same point); elements: {string.Join(", ", elementNames)}");
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(30)));
         Assert.That(attacks, Is.GreaterThan(0));
+        Assert.That(armed, Is.GreaterThan(0));
     }
 
     static readonly System.Text.RegularExpressions.Regex PauseElement = new(@"<(\w+)[^<>]*\bpause(?:Duration|ShakeDuration|Amp)\s*=");
