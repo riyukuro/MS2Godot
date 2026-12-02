@@ -125,6 +125,9 @@ public sealed class ItemMergeOptionTable
     /// equip subtype when the material's subtype is 1, else 0; the key is (GetMergeOptionId = param1, part). GMS2 data
     /// (see the class notes): a subtype 21 material is keyed as a subtype 1 one and a subtype 22 one in the material
     /// table, both by the material's own id, as they have no param1.</summary>
+    /// <summary>Every slot's options, the base table's then the material table's (for the data checks).</summary>
+    internal IEnumerable<Option> AllOptions => data.Values.Concat(materials.Values).SelectMany(o => o);
+
     public IReadOnlyList<Option> Find(ItemData item, ItemData material)
     {
         if (material == null || material.Type != 0x13) return null;

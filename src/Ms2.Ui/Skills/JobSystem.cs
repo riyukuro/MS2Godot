@@ -46,7 +46,8 @@ public sealed class JobSkill
 /// The local player's JobSystem (guess/jobsystem.cpp) as JobSystemCli (client/ms2/jobsystemcli.cpp) reads it: the rank, the
 /// job and the skills of the Job / FieldAddUser stream (JobSystem::vfunc_7 @0x140638f10). The skill set (CSkillSystem::GetSkillSet),
 /// the skill tier options (CSkillTierOptionManager, PC::GetSkillTree) and the lapenshard levels have no feed here; they are
-/// the hooks <see cref="SkillSet"/>, <see cref="TierLevel"/>, <see cref="LapenshardLevel"/> (null / 0 = none).
+/// the hooks <see cref="SkillSet"/>, <see cref="TierLevel"/>, <see cref="LapenshardLevel"/> (null / 0 = none);
+/// <see cref="ForPlayer"/> sets the first two from the model.
 /// </summary>
 public sealed class JobSystem
 {
@@ -73,10 +74,13 @@ public sealed class JobSystem
     public JobSystem(SkillTables tables) { t = tables ?? SkillTables.Empty; }
 
     /// <summary>The local player's job system as JobSystemCli reads it: the model's features and the skill set the player holds
-    /// now (CSkillSystem::GetSkillSet), the book read. The skill tier options have no port yet, so <see cref="TierLevel"/> stays 0.</summary>
+    /// now (CSkillSystem::GetSkillSet), the own skill tier levels (<see cref="UiModel.SkillTiers"/>), the book read.</summary>
     public static JobSystem ForPlayer(UiModel model, SkillBook book)
     {
-        var jobs = new JobSystem(model.Tables.Skills) { IsFeatureEnabled = model.IsFeatureEnabled, SkillSet = () => model.SkillSets.Current };
+        var jobs = new JobSystem(model.Tables.Skills)
+        {
+            IsFeatureEnabled = model.IsFeatureEnabled, SkillSet = () => model.SkillSets.Current, TierLevel = model.SkillTiers.GetSkillLevel,
+        };
         jobs.Read(book);
         return jobs;
     }

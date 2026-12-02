@@ -164,6 +164,8 @@ public sealed class ItemOptionTables
     public bool IsStatRate(int stat) => (uint)stat < 0x23 && Stats()[stat]?.ValueType == 2;
     /// <summary>GetStatValueText (stat.cpp): the stat's value format text, "" when none.</summary>
     public string StatValueText(int stat) => (uint)stat < 0x23 ? Stats()[stat]?.ValueText ?? "" : "";
+    /// <summary>FUN_14081dc50 (specialability.cpp:460): the special ability's valueType is 1 (a plain number).</summary>
+    public bool IsSpecialNumber(int special) => (uint)special < 0xcf && Specials()[special]?.ValueType == 1;
     /// <summary>FUN_14081dcd0 (specialability.cpp): the special ability's valueType is 2 (a rate, in tenths).</summary>
     public bool IsSpecialRate(int special) => (uint)special < 0xcf && Specials()[special]?.ValueType == 2;
     /// <summary>The special ability's value format text (SpecialAbilityInfo, valueStringID), "" when none.</summary>

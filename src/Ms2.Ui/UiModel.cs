@@ -20,6 +20,7 @@ public enum StatusEvent
     Merat = 11,     // the merat balance
     Riding = 0xc,   // the own ride on (1) or off (0): MyPC::vfunc_120 / vfunc_121 (mypc.cpp:3317, :3365), listener vfunc_oa0_20
     RedMerat = 13,  // the red merat balance (OnMeretUse's NotifyStatusChanged(0xd), scenestategame.cpp:7089)
+    SkillTier = 0xe,        // the own skill tier levels changed (CSkillTierOptionManager::Update in PC::Update, pc.cpp:4469-4473)
     TokenMoney = 0x14,      // NotifyChangedTokenMoney (OnCurrencyToken, scenestategame.cpp:7114)
     AdventureLevel = 0x11,  // Prestige kind 2 for the player (listener vfunc_oa0_30)
     AdventureExp = 0x12,    // Prestige kind 1 (vfunc_oa0_31)
@@ -112,6 +113,8 @@ public sealed class UiModel
     /// <summary>The own skill system's skill sets (CSkillSystem m_lstSkillSets / m_spSkillSet): a mount's skillSetID while it
     /// is ridden.</summary>
     public Skills.SkillSetList SkillSets = new();
+    /// <summary>The own PC's CSkillTierOptionManager (PC m_spSkillTier1110): the skill levels its item tier options give.</summary>
+    public readonly Skills.SkillTierOptionManager SkillTiers = new();
     /// <summary>The client's feature switches (CFeatureManager::IsFeatureEnabled id) the HUD code tests.</summary>
     public readonly HashSet<int> Features = new() { Feature.SearchTooltip, Feature.InputMode, Feature.GamePad };
     /// <summary>The server clock the upper HUD shows (GetServerTime); null = local time.</summary>

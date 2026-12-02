@@ -6,8 +6,7 @@ namespace Ms2.Ui.Items;
 /// <summary>
 /// The Change Attributes option texts (commonfiles/itemremakescrolldata.cpp, Unk_RemakeStat) and the high-roll text of its
 /// confirm box (FUN_1409e4950, astooltip.cpp:5272).
-/// STILL-OPEN: a pet's group 2 names (CItemOption::FUN_1405cb900, not ported): a pet gives no rows here, so its count is 0; and a
-/// skill level-up tier special (0x4d-0x5a, FUN_140630ea0): its value text is empty, the row is still counted.
+/// STILL-OPEN: a pet's group 2 names (CItemOption::FUN_1405cb900, not ported): a pet gives no rows here, so its count is 0.
 /// </summary>
 public sealed partial class ItemTooltip
 {
@@ -65,7 +64,7 @@ public sealed partial class ItemTooltip
                 special = o.FindSpecialByName(name);                     // FUN_14081d260
                 if (special == 0) continue;
                 if (!specials.TryGetValue(special, out v)) continue;
-                value = SpecialValue(special, v) ?? "";                  // FUN_140631830; STILL-OPEN for 0x4d-0x5a
+                value = SpecialValue(special, v, item.Data) ?? "";       // FUN_140631830
                 rate = o.IsSpecialRate(special);                         // FUN_14081dcd0
                 stat = -1;
             }
@@ -130,7 +129,7 @@ public sealed partial class ItemTooltip
             int special = o.FindSpecialByName(name);
             if (special == 0 || !options.Special[2].TryGetValue(special, out int sv)) continue;
             if (o.IsHighRoll(item.Data, -1, special, sv)) best = true;
-            text.Append(RandomOptionRow(item, 2, -1, special, sv, SpecialValue(special, sv) ?? ""));   // STILL-OPEN for 0x4d-0x5a
+            text.Append(RandomOptionRow(item, 2, -1, special, sv, SpecialValue(special, sv, item.Data) ?? ""));
         }
         return text.Length == 0 ? "" : ClientFormat.Format(Common("s_tooltip_itemoption_kinds_random_nohead"), text.ToString());
     }

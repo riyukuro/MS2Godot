@@ -374,7 +374,7 @@ public sealed class SkillBookTreeController : UiController, IDragSlotOwner
     }
 
     /// <summary>vfunc_oa0_21 @0x140ec7830 (:899), event 0xe (the skill tier options changed, PC::vfunc_53 pc.cpp:4474): RefreshJob
-    /// and RefreshTree. Nothing feeds the tier options yet, so nothing calls it.</summary>
+    /// and RefreshTree. The HUD calls it on <see cref="StatusEvent.SkillTier"/>.</summary>
     public void OnSkillTierChanged()
     {
         if (sim == null) return;

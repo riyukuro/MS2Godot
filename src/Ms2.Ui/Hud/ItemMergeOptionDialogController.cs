@@ -526,10 +526,13 @@ public sealed class ItemMergeOptionDialogController : UiController
     string SpecialValue(int sp, int v) => Model.Tables.ItemOptions.IsSpecialRate(sp) ? RatePercent(v / 1000.0f) : v.ToString(CultureInfo.InvariantCulture);
 
     string StatOptionText(int stat, int value) => (Model.Tables.StatName(stat) + " " + StatValue(stat, value)).Trim();
-    string SpecialOptionText(int sp, int value) => (Model.Tables.SpecialAbilityName(sp) + " " + SpecialValue(sp, value)).Trim();
+    /// <summary>A skill level-up tier (IsSkillLevelUpTier) shows GetSATypeName alone (FUN_1419d1490, uiitemmergeoptiondialog.cpp:880;
+    /// GetCurrentOption, :1116).</summary>
+    internal string SpecialOptionText(int sp, int value) => Ms2.Ui.Skills.SkillTierOptionTable.IsTierAbility(sp) ? Model.Tables.SpecialAbilityName(sp)
+        : (Model.Tables.SpecialAbilityName(sp) + " " + SpecialValue(sp, value)).Trim();
 
     /// <summary>GetCurrentOption: the item's first valued group 4 stat, else its first valued special; "" without one.</summary>
-    string CurrentOptionText(Item item)
+    internal string CurrentOptionText(Item item)
     {
         var o = item?.Record?.Options;
         if (o == null || Model == null) return "";

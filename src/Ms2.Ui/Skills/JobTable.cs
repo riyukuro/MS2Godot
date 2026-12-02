@@ -272,6 +272,15 @@ public sealed class JobTable
 
     /// <summary>GetSubJob1 @0x140644bb0 (:391).</summary>
     public int GetSubJob1(int jobGroup) => GetJobData(jobGroup)?.SubJob1 ?? 0;
+
+    /// <summary>GetJobGroupBySkill @0x1406449c0 (jobtable.cpp:358): the first job group in id order whose job has the skill (HasSkill, a
+    /// sub skill counts), else 0.</summary>
+    public int GetJobGroupBySkill(uint skillId)
+    {
+        foreach (var (id, j) in jobs)
+            if (j.HasSkill(skillId)) return id;
+        return 0;
+    }
 }
 
 /// <summary>The attribute reads the skill tables use (XmlGetAttr / XmlTokenList: a missing attribute leaves the default).</summary>
@@ -305,7 +314,7 @@ static class Xml
     /// <summary>A 64-bit attribute (XmlGetAttr of an __int64, _atoi64).</summary>
     public static long Long(XElement e, string name) => Atoll((string)e.Attribute(name));
 
-    static long Atoll(string s)
+    public static long Atoll(string s)
     {
         if (string.IsNullOrEmpty(s)) return 0;
         int i = 0;

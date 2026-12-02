@@ -77,7 +77,7 @@ public sealed partial class ItemTooltip
                 uint color = n <= equipped ? 0xd205u : 0x505050u;
                 var options = new StringBuilder();
                 foreach (var (k, v) in part.Stats) options.Append(CommonF("s_tooltip_itemoption_setitem_stat_row", color, StatValue(k, v)));
-                foreach (var (k, v) in part.Specials) options.Append(CommonF("s_tooltip_itemoption_setitem_stat_row", color, SpecialValue(k, v)));
+                foreach (var (k, v) in part.Specials) options.Append(CommonF("s_tooltip_itemoption_setitem_stat_row", color, SpecialValue(k, v, item.Data)));
                 foreach (var (id, level) in part.Effects)
                 {
                     if (id == 0) continue;

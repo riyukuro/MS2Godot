@@ -30,7 +30,7 @@ public sealed partial class ItemTooltip
         foreach (int special in AtlMapOrder(specials.Keys))
         {
             int v = specials[special];
-            string line = MergeMark(slot, o => o.Special == special, v, SpecialValue(special, v) ?? "");
+            string line = MergeMark(slot, o => o.Special == special, v, SpecialValue(special, v, item.Data) ?? "");
             text.Append(RandomOptionRow(item, 4, -1, special, v, line));
         }
         string s = text.ToString().TrimEnd();

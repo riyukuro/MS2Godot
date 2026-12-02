@@ -1170,6 +1170,12 @@ public sealed class GameTables
         : new Ms2.Ui.Items.ItemMergeOptionTable(Xml(TablePath.Resolve(packs, "itemmergeoptionbase.xml") ?? "table/itemmergeoptionbase.xml"),
             (p, c, k) => FeatureElements.Collect(packs, p, c, k), ItemOptions.FindStatByName, ItemOptions.FindSpecialByName,
             TablePath.Resolve(packs, Ms2.Ui.Items.ItemMergeOptionTable.MaterialFile) is { } material ? Xml(material) : null);
+    Ms2.Ui.Skills.SkillTierOptionTable skillTiers;
+    /// <summary>The item skill level-up tiers (LoadItemOptionSkillTier @0x14080bc00: GetXmlPath("Table",
+    /// "itemOptionSkillTier.xml"), the locale folder first), read on first use.</summary>
+    public Ms2.Ui.Skills.SkillTierOptionTable SkillTiers => skillTiers ??= packs == null ? Ms2.Ui.Skills.SkillTierOptionTable.Empty
+        : new Ms2.Ui.Skills.SkillTierOptionTable(Xml(TablePath.Resolve(packs, "itemoptionskilltier.xml") ?? "table/itemoptionskilltier.xml"),
+            e => FeatureElements.IsAvailable(packs, e), Skills.Jobs);
     Dictionary<int, Ms2.Ui.Items.ItemRemakeScrollData> remakeScrolls;
     /// <summary>CItemRemakeScrollTable::GetData (itemremakescrolldata.cpp:200): Load (@0x140615700, :148) reads
     /// Table/itemRemakeScroll.xml's &lt;remakeScroll&gt; rows whose feature is on (IsElementFeatureEnabled), id not 0: minLv and

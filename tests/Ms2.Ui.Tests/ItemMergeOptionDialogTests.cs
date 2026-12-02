@@ -431,4 +431,23 @@ public class ItemMergeOptionDialogTests
         r.C.Close();
         Assert.That((r.C.ItemUid, r.C.MaterialUid, r.C.Phase, closed), Is.EqualTo((0L, 0L, 0, 1)));
     }
+
+    /// <summary>A skill level-up tier shows GetSATypeName alone: the merge result (FUN_1419d1490, uiitemmergeoptiondialog.cpp:880)
+    /// and the current option (GetCurrentOption, :1116).</summary>
+    [GameData]
+    [Test]
+    public void ASkillTierOptionShowsItsNameAlone()
+    {
+        var r = new Rig();
+        var t = r.Model.Tables;
+        for (int sa = 0x4d; sa <= 0x5a; sa++)
+        {
+            Assert.That(t.SpecialAbilityName(sa), Is.Not.Empty, $"{sa:x}");
+            Assert.That(r.C.SpecialOptionText(sa, 3), Is.EqualTo(t.SpecialAbilityName(sa)), $"{sa:x}");
+        }
+        Assert.That(r.C.SpecialOptionText(0x5b, 3), Is.Not.EqualTo(t.SpecialAbilityName(0x5b)), "a plain special keeps its value");
+        var it = r.Add(1, merged: false, worn: true);
+        it.Record.Options.Special[4][0x50] = 2;
+        Assert.That(r.C.CurrentOptionText(it), Is.EqualTo(t.SpecialAbilityName(0x50)));
+    }
 }

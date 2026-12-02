@@ -10,8 +10,8 @@ namespace Ms2.Ui.Items;
 /// The item data's additional effects (&lt;AdditionalEffect id level&gt;) are rows of the constant kind, and count in the compact
 /// block (<see cref="VisibleAdditionalEffectNames"/>).
 /// STILL-OPEN, left out (no "itemStatus" member): pets (the pet table, FUN_1405cb900 and the pet exp gauge are not
-/// ported), merge items (subtype 2, FUN_1409cb7b0), a skill level-up tier special option (0x4d-0x5a, FUN_140630ea0), and
-/// the compact block of an item whose socket max count comes from Lua (no socketDataId).
+/// ported), merge items (subtype 2, FUN_1409cb7b0), and the compact block of an item whose socket max count comes from Lua
+/// (no socketDataId).
 /// </summary>
 public sealed partial class ItemTooltip
 {
@@ -77,14 +77,52 @@ public sealed partial class ItemTooltip
     }
 
     /// <summary>FUN_140631830 (itemsocketsystemutil.cpp:2227): a special value in its value text; a rate special
-    /// (FUN_14081dcd0) in tenths. Null for a skill level-up tier (IsSkillLevelUpTier, 0x4d-0x5a: FUN_140630ea0 is not
-    /// ported).</summary>
-    string SpecialValue(int special, int value)
+    /// (FUN_14081dcd0) in tenths; a skill level-up tier (IsSkillLevelUpTier, 0x4d-0x5a) its job lines
+    /// (<see cref="SkillTierText"/>) for the item data.</summary>
+    string SpecialValue(int special, int value, ItemData data)
     {
         var o = Tables.ItemOptions;
         if (o.IsSpecialRate(special)) return ClientFormat.Format(o.SpecialValueText(special), value / 10.0f);
-        if (special >= 0x4d && special <= 0x5a) return null;
+        if (Skills.SkillTierOptionTable.IsTierAbility(special)) return SkillTierText(special, value, data);
         return ClientFormat.Format(o.SpecialValueText(special), value);
+    }
+
+    /// <summary>DAT_142cf60e0: the job group ids FUN_140222be0 walks (each kept when the server offers it, FUN_1402226b0).</summary>
+    static readonly int[] TierJobs = { 1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
+
+    /// <summary>
+    /// FUN_140630ea0 (itemsocketsystemutil.cpp:2143): "" without a local player. Per job group the server offers (FUN_140222be0)
+    /// that the item data allows (IsJobAllowed; no data = every job) and that has skills of the tier (FUN_14080c370): the
+    /// first line starts with the ability's name (GetSATypeName), each line then a newline, "   -" and s_item_opt_sa_skill_levelup_tier_v
+    /// with the job's name (string table 6 of GetSubJob1), its skill names (table 4) joined by ", " (FUN_1406334d0 strips the
+    /// leading comma, the space stays) and the value as an unsigned short; the player's own job group's line in
+    /// s_item_opt_sa_skill_levelup_tier_v_active.
+    /// </summary>
+    internal string SkillTierText(int special, int value, ItemData data)
+    {
+        if (!model.HasLocalPlayer) return "";
+        var result = new StringBuilder();
+        var skills = new List<uint>();
+        uint tier = Skills.SkillTierOptionTable.TierOf(special);
+        foreach (int job in TierJobs)
+        {
+            if (!JobOffered(job)) continue;
+            bool mine = model.Player.JobGroup == job;
+            if (data != null && !data.IsJobAllowed(job)) continue;
+            skills.Clear();
+            Tables.SkillTiers.SkillsOf(tier, job, skills);
+            if (skills.Count == 0) continue;
+            string jobName = Tables.JobNameOrEmpty(Tables.Skills.Jobs.GetSubJob1(job));
+            var list = new StringBuilder();
+            foreach (uint s in skills) list.Append(", ").Append(Tables.SkillName(s));
+            if (list.Length > 0 && list[0] == ',') list.Remove(0, 1);
+            if (list.Length > 0 && list[^1] == ',') list.Remove(list.Length - 1, 1);
+            if (result.Length == 0) result.Append(Tables.SpecialAbilityName(special));
+            string line = (result.Length != 0 ? "\n   -" : "") + CommonF("s_item_opt_sa_skill_levelup_tier_v", jobName, list.ToString(), (ushort)value);
+            if (mine) line = CommonF("s_item_opt_sa_skill_levelup_tier_v_active", line);
+            result.Append(line);
+        }
+        return result.ToString();
     }
 
     /// <summary>
@@ -153,8 +191,7 @@ public sealed partial class ItemTooltip
                 int special = o.FindSpecialByName(name);
                 if (special == 0) continue;
                 if (!specials.TryGetValue(special, out int sv)) continue;
-                var value = SpecialValue(special, sv);
-                if (value == null) return;                  // STILL-OPEN: FUN_140630ea0
+                var value = SpecialValue(special, sv, d);
                 kinds[i].Append(RandomOptionRow(item, i, -1, special, sv, value));
             }
         }
@@ -210,9 +247,7 @@ public sealed partial class ItemTooltip
                 rows.Append(StatusRow(s == 0x1c || s == 0x1b || s == 0x14 ? EnchantStatText(item, s, v) : StatValue(s, v)));
             foreach (var (s, v) in limit.Special.OrderBy(p => p.Key))
             {
-                var value = SpecialValue(s, v);
-                if (value == null) return;                  // STILL-OPEN: FUN_140630ea0
-                rows.Append(StatusRow(value));
+                rows.Append(StatusRow(SpecialValue(s, v, d)));
             }
             if (rows.Length != 0)
             {

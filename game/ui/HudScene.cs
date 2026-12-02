@@ -4533,6 +4533,10 @@ public partial class HudScene : Node, IUiStageHost
         live.Me.EquipChanged += onEquip;
         live.Me.Changed += onMe;
         live.Me.PutOnOrOff += onPutOnOrOff;
+        // CSceneStateGame::OnJob mode 2 clears the PC's skill tier levels (scenestategame.cpp:7481); the next frame's update
+        // takes them again for the new job group
+        Action<int> onJobTiers = mode => { if (mode == 2) hudModel.SkillTiers.Clear(); };
+        live.SkillBookChanged += onJobTiers;
         RefreshOwnWorn();
         SampleAbilityRate();
         // the hit reaction's CEquipment::GetAbilityTotal(0x27) (FUN_1411e0f90, equipment.cpp:705) and the buffs' part of
@@ -4577,6 +4581,7 @@ public partial class HudScene : Node, IUiStageHost
             live.Me.EquipChanged -= onEquip;
             live.Me.Changed -= onMe;
             live.Me.PutOnOrOff -= onPutOnOrOff;
+            live.SkillBookChanged -= onJobTiers;
             live.OwnPushResistLevel = () => 0;
             live.OwnBuffSuperArmor = _ => 0;
             live.OwnBuffStun = () => null;
@@ -4590,6 +4595,29 @@ public partial class HudScene : Node, IUiStageHost
             if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"live: own buff list cleared by the HUD teardown, {buffs.Buffs.Count} held");
             buffs.ClearAll();
         };
+    }
+
+    /// <summary>The kept worn part of the 14 skill tier abilities (0x4d-0x5a), by ability - 0x4d.</summary>
+    readonly int[] ownWornTiers = new int[Ms2.Ui.Skills.SkillTierOptionTable.LastAbility - Ms2.Ui.Skills.SkillTierOptionTable.FirstAbility + 1];
+    Func<int, int> ownTierTotal;
+
+    /// <summary>
+    /// PC::Update's CSkillTierOptionManager::Update (pc.cpp:4469-4473), each frame: the own tier abilities' totals
+    /// (PC::FUN_141662980: CEquipment::GetAbilityTotal of a plain-number ability) give the skill tier levels; a change sends
+    /// status 0xe (MyPC), which the open skill book takes (<see cref="Ms2.Ui.Hud.SkillBookTreeController.OnSkillTierChanged"/>).
+    /// </summary>
+    void TickSkillTiers()
+    {
+        if (ownBuffs == null || Ms2Godot.Net.LiveSession.Instance == null) return;
+        ownTierTotal ??= sa =>
+        {
+            var live = Ms2Godot.Net.LiveSession.Instance;
+            if (live == null || !hudModel.Tables.ItemOptions.IsSpecialNumber(sa)) return 0;
+            return Ms2.Ui.Items.WornEquipment.AbilityTotal(ownWornTiers[sa - Ms2.Ui.Skills.SkillTierOptionTable.FirstAbility], sa,
+                ownBuffs, live.HotTimes, (live.Me.User?.PcBangGrade ?? 0) > 0);
+        };
+        if (hudModel.SkillTiers.Update(hudModel.Tables.SkillTiers, ownTierTotal, hudModel.Player.JobGroup))
+            hudModel.Notify(Ms2.Ui.StatusEvent.SkillTier);
     }
 
     int ownWornCooldown, ownWornPushResist, ownWornRideSameSpeed, ownWornRideSpeed, ownWornSwimSpeed, ownWornMeratFee, ownWornMesoFee, ownWornLevel, ownWeaponMaterial;
@@ -4634,6 +4662,8 @@ public partial class HudScene : Node, IUiStageHost
         ownWornSwimSpeed = worn != null && worn.TryGetValue(Ms2.Net.Replay.OwnMoveSpeed.SwimSpeedAbility, out int sw) ? sw : 0;
         ownWornMeratFee = worn != null && worn.TryGetValue(RevivalPaidInputs.MeratFeeAbility, out int mf) ? mf : 0;
         ownWornMesoFee = worn != null && worn.TryGetValue(RevivalPaidInputs.MesoFeeAbility, out int sf) ? sf : 0;
+        for (int i = 0; i < ownWornTiers.Length; i++)
+            ownWornTiers[i] = worn != null && worn.TryGetValue(Ms2.Ui.Skills.SkillTierOptionTable.FirstAbility + i, out int tv) ? tv : 0;
     }
 
     /// <summary>
@@ -4731,7 +4761,10 @@ public partial class HudScene : Node, IUiStageHost
         object book = live != null ? live.SkillBook : (object)hudModel.Player.SubJob;
         if (slotJobs == null || !Equals(slotJobsBook, book))
         {
-            slotJobs = new Ms2.Ui.Skills.JobSystem(tables) { IsFeatureEnabled = hudModel.IsFeatureEnabled, SkillSet = () => hudModel.SkillSets.Current };
+            slotJobs = new Ms2.Ui.Skills.JobSystem(tables)
+            {
+                IsFeatureEnabled = hudModel.IsFeatureEnabled, SkillSet = () => hudModel.SkillSets.Current, TierLevel = hudModel.SkillTiers.GetSkillLevel,
+            };
             slotJobs.Read(live != null ? live.SkillBook : UiFixture.NewCharacterSkillBook(tables.Jobs, hudModel.Player.SubJob / 10));
             slotJobsBook = book;
         }
@@ -4955,7 +4988,11 @@ public partial class HudScene : Node, IUiStageHost
         // packet modes 0, 2 and 7 close it, mode 1 only re-reads the book, 9, 10 and 11 refresh it (OnJob, scenestategame.cpp:7456)
         Action<int> onJob = mode => c.OnJob(mode, live?.SkillBook);
         Action onPoints = c.OnSkillPointsChanged;
-        Action<Ms2.Ui.StatusEvent> onStatus = e => { if (e == Ms2.Ui.StatusEvent.Level) c.OnLevelChanged(hudModel.Player.Level); };
+        Action<Ms2.Ui.StatusEvent> onStatus = e =>
+        {
+            if (e == Ms2.Ui.StatusEvent.Level) c.OnLevelChanged(hudModel.Player.Level);
+            else if (e == Ms2.Ui.StatusEvent.SkillTier) c.OnSkillTierChanged();   // vfunc_oa0_21 (uiskillbookautodistributedialog.cpp:899)
+        };
         hudModel.Changed += onStatus;
         if (live != null)
         {
@@ -5154,6 +5191,7 @@ public partial class HudScene : Node, IUiStageHost
         TickOwnTagMagics();                                   // CMagic::FUN_14145de80: the own magics' tag areas
         Net.LiveSession.Instance?.SyncOwnMagicEffects(ownTagMagics);   // CMagic m_nEffectId: their scene effects
         TickCooltimes();                                      // CSkillSystem::Update: the cooldowns
+        TickSkillTiers();                                     // PC::Update's CSkillTierOptionManager::Update: status 0xe
         ownBuffs?.UpdateEffects();                            // AdditionalCliList::UpdateEffects: the own buffs' keep effects
         playerInfo?.UpdateInfinitySp();                       // AdditionalCliList::Update's UpdateInfinitySP: the SP bar's infinity mark
         TickCompact();                                        // CSkillSystem::Update's compact lists, State::vfunc_8's pick
