@@ -1030,7 +1030,7 @@ public sealed class EquipApplier
             // the same target again is not restarted (CEquipItem::PlayAnimation passes bForce false)
             if (seq == null || seq == Playing) return;
             var (s, kf) = names[seq];
-            var lib = Player.GetAnimationLibrary("");
+            var lib = Player.GetAnimationLibrary(DefaultLibrary);
             if (!lib.HasAnimation(seq))
             {
                 try { kf ??= load(s); }
@@ -1408,7 +1408,7 @@ public sealed class EquipApplier
             string kfEntry = kfDir + System.IO.Path.GetFileName(s.KfPath.Replace('\\', '/')).ToLowerInvariant();
             return packs.Exists(ItemArchive, kfEntry) ? KfAnimation.Load(Ms2.Formats.Nif.NifFile.Load(mb.Spec, packs.Read(ItemArchive, kfEntry))) : null;
         }
-        var player = root.GetNode<AnimationPlayer>("Model/AnimationPlayer");
+        var player = root.GetNode<AnimationPlayer>(ModelPlayerPath);
         var follow = new KfmFollow(player, kfmSeqs, md, LoadKf, $"item {item.Id}");
         if (kfmSeqs.ByName(Ms2.Ui.SequenceResolve.IdleSequence) is { } idle)
         {
@@ -1418,7 +1418,7 @@ public sealed class EquipApplier
                 {
                     var anim = ModelBuilder.BuildAnimation(kf, md);
                     anim.LoopMode = Animation.LoopModeEnum.Linear;
-                    player.GetAnimationLibrary("").AddAnimation(Ms2.Ui.SequenceResolve.IdleSequence, anim);
+                    player.GetAnimationLibrary(DefaultLibrary).AddAnimation(Ms2.Ui.SequenceResolve.IdleSequence, anim);
                     player.Play(Ms2.Ui.SequenceResolve.IdleSequence);
                     follow.Playing = Ms2.Ui.SequenceResolve.IdleSequence; follow.PlayingId = idle.Id;
                 }
@@ -1438,6 +1438,9 @@ public sealed class EquipApplier
 
     /// <summary>The marker a worn item's self node carries: the node's name in the item file (<see cref="SelfNodes"/>).</summary>
     public static readonly StringName ItemNodeMeta = "item_node";
+    /// <summary>The AnimationPlayer's default library; made once (a string argument makes a StringName per call).</summary>
+    static readonly StringName DefaultLibrary = "";
+    static readonly NodePath ModelPlayerPath = "Model/AnimationPlayer";
 
     /// <summary>
     /// The item's self nodes that are not meshes (CP of a cap whose meshes hang under it), each an empty node under the attach

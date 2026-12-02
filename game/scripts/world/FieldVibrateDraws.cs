@@ -174,8 +174,8 @@ public sealed class FieldVibrateDraws
         float spaceGravity = (float)PhysicsServer3D.AreaGetParam(space, PhysicsServer3D.AreaParameter.Gravity);
         if (spaceGravity > 0) PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.GravityScale, -d.Gravity / spaceGravity);
         var c = d.Centre;
-        PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.Transform,
-            new Transform3D(new Basis(Vector3.Up, d.TurnZ), new Vector3(c.X, c.Z, -c.Y)));
+        using (var start = Variant.From(new Transform3D(new Basis(Vector3.Up, d.TurnZ), new Vector3(c.X, c.Z, -c.Y))))     // a Transform3D Variant holds native memory
+            PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.Transform, start);
         PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.LinearVelocity, new Vector3(d.Velocity.X, d.Velocity.Z, -d.Velocity.Y));
         PhysicsServer3D.BodySetSpace(body, space);
         debris[entry] = (body, shape);
@@ -185,7 +185,8 @@ public sealed class FieldVibrateDraws
     FieldVibrates.DebrisPose? OnDebrisRead(FieldVibrates.Entry entry)
     {
         if (!debris.TryGetValue(entry, out var b)) return null;
-        var xf = PhysicsServer3D.BodyGetState(b.Body, PhysicsServer3D.BodyState.Transform).AsTransform3D();
+        Transform3D xf;
+        using (var state = PhysicsServer3D.BodyGetState(b.Body, PhysicsServer3D.BodyState.Transform)) xf = state.AsTransform3D();     // read every tick while it flies: the Variant's native Transform3D freed at once
         var v = PhysicsServer3D.BodyGetState(b.Body, PhysicsServer3D.BodyState.LinearVelocity).AsVector3();
         var w = PhysicsServer3D.BodyGetState(b.Body, PhysicsServer3D.BodyState.AngularVelocity).AsVector3();
         var q = xf.Basis.GetRotationQuaternion();
