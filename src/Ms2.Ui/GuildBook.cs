@@ -495,6 +495,34 @@ public sealed class GuildBook
         return true;
     }
 
+    /// <summary>CGuildManager::FUN_1413ba080 (@0x1413ba080, guildmanager.cpp:857-877): open a guild event. In a guild with the event's
+    /// row: a guild made less than a day ago gives s_guild_err_cannot_open_event_create_date; without the member right 0x400 the notice
+    /// of common 0x415; the guild's custom event must exist and not be open (IsActive); else the send of mode 0x63 with the id.
+    /// STILL-OPEN: GetCreateTime is read as the guild info's create time (the field the guild packet carries).</summary>
+    public bool OpenEvent(int id)
+    {
+        if (!InGuild) return false;
+        if (Events?.Get(id) == null) return false;
+        if ((Info?.CreateTime ?? 0) + 86400 > ServerTime()) return NoticeKey("s_guild_err_cannot_open_event_create_date");
+        if (!HasMemberPermission(PlayerName() ?? "", 0x400)) { NoticeId(0x415); return false; }
+        if (CustomEvent(id) is not { } custom || IsEventActive(custom)) return false;
+        Send(new GuildEventOpenRequest(id));
+        return true;
+    }
+
+    /// <summary>CGuildManager::SendGuildMode100 (@0x1413ba310, guildmanager.cpp:882-897): join an open guild event. In a guild with the
+    /// event's row and an open custom event: standing in the event's map (DAT_143ab2870, the current map, against the row's mapCode)
+    /// gives the notice of common 0x27b; else the send of mode 0x64 with the id.</summary>
+    public bool JoinEvent(int id)
+    {
+        if (!InGuild) return false;
+        if (Events?.Get(id) is not { } ev) return false;
+        if (CustomEvent(id) is not { } custom || !IsEventActive(custom)) return false;
+        if (FieldId() is int field && field == ev.MapCode) { NoticeId(0x27b); return false; }
+        Send(new GuildEventJoinRequest(id));
+        return true;
+    }
+
     bool NoticeKey(string key) { Notice?.Invoke(CommonByKey(key), 1, true); return false; }
 
     /// <summary>CFeatureManager::IsFeatureEnabled, for the house sends (feature 0x5b); off when unset.</summary>

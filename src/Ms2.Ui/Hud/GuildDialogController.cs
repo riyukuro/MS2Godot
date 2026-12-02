@@ -1647,6 +1647,12 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
             case "onclickenterhouse":
                 Book.EnterHouse();                              // :675: CGuildManager::FUN_1413ba4b0
                 return true;
+            case "oneventopen":
+                if (args.Length > 0) Book.OpenEvent(Int(0));    // :1164: CGuildManager::FUN_1413ba080(PopInt)
+                return false;                   // the client's chain ends without a return 1
+            case "oneventjoin":
+                if (args.Length > 0) Book.JoinEvent(Int(0));    // :1173: SendGuildMode100(PopInt)
+                return false;
             case "openupgradepopup":
                 UpgradePopupRequested?.Invoke();                // :1182: CUIService::ToggleDialog(0x4f2e)
                 return true;

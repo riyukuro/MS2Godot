@@ -541,6 +541,58 @@ public class GuildDialogTests
         Assert.That(Rt.ToBoolean(c.Host.Get(goods, "canUpgrade")), Is.True);
     }
 
+    /// <summary>onEventOpen (uiguilddialog.cpp:1164) and onEventJoin (:1173) pop the event id into the open (mode 0x63) and the join
+    /// (mode 0x64) sends; both end the client's chain without a return 1.</summary>
+    [Test]
+    public void TheEventCallbacksOpenAndJoinTheEventOfTheId()
+    {
+        var sent = new List<IOutPacket>();
+        var b = InGuild();
+        b.Send = sent.Add;
+        b.ServerTime = () => 200_000;
+        b.Info.CreateTime = 0;
+        b.Info.CustomEvents.Add((1, 100));
+        b.Info.CustomEvents.Add((2, 199_990));
+        b.Events = new Ms2.Formats.World.GuildEventTable(System.Xml.Linq.XDocument.Parse(EventXml));
+        var c = new GuildDialogController(b);
+        Assert.That(c.OnCallback("onEventOpen", new object[] { 1.0 }), Is.False);
+        Assert.That(c.OnCallback("onEventJoin", new object[] { 2.0 }), Is.False);
+        Assert.That(c.OnCallback("onEventJoin", Array.Empty<object>()), Is.False);
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new GuildEventOpenRequest(1), new GuildEventJoinRequest(2) }));
+    }
+
+    /// <summary>Every guild event of the data (guildevent.xml): its open sends mode 0x63 with its id when closed, its join mode 0x64
+    /// when open and the player stands outside its map, and none in its map.</summary>
+    [Test]
+    [GameData]
+    public void EveryDataEventOpensAndJoinsByItsId()
+    {
+        var d = DataSets.Dir();
+        packs ??= TestData.Packs(d);
+        var events = new Ms2.Formats.World.GuildEventTable(packs);
+        Assert.That(events.Count, Is.GreaterThan(0), DataSets.Name);
+        int checkedEvents = 0;
+        foreach (int id in events.Ids())
+        {
+            var sent = new List<IOutPacket>();
+            var b = InGuild();
+            b.Send = sent.Add;
+            b.Events = events;
+            b.ServerTime = () => 200_000;
+            b.Info.CustomEvents.Add((id, 100));
+            Assert.That(b.OpenEvent(id), Is.True, $"{DataSets.Name} {id}");
+            b.Info.CustomEvents.Clear();
+            b.Info.CustomEvents.Add((id, 199_990));
+            b.FieldId = () => events.Get(id).MapCode;
+            Assert.That(b.JoinEvent(id), Is.False, $"{DataSets.Name} {id} in its map");
+            b.FieldId = () => null;
+            Assert.That(b.JoinEvent(id), Is.True, $"{DataSets.Name} {id}");
+            Assert.That(sent, Is.EqualTo(new IOutPacket[] { new GuildEventOpenRequest(id), new GuildEventJoinRequest(id) }));
+            checkedEvents++;
+        }
+        TestContext.Out.WriteLine($"{DataSets.Name}: {checkedEvents} guild events");
+    }
+
     /// <summary>OnClickEnterHouse (uiguilddialog.cpp:675) runs the house enter, OpenUpgradePopup (:1182) asks for the upgrade dialog,
     /// OnUpgradeNpc (:1187) opens the npc's yes / no box (the first-level text at level 0), whose yes alone sends the upgrade; no box
     /// past the top level.</summary>

@@ -257,3 +257,17 @@ public sealed record GuildNpcUpgradeRequest(int Kind) : IProfileOutPacket {
     public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
     public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(GuildModes.Send(0x72, profile)); w.WriteInt(Kind); }
 }
+
+/// <summary>CGuildManager::FUN_1413ba080 (@0x1413ba080, guildmanager.cpp:857): open a guild event (u8 0x63, i32 the event id).</summary>
+public sealed record GuildEventOpenRequest(int EventId) : IProfileOutPacket {
+    public Outbound Op => Outbound.Guild;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(GuildModes.Send(0x63, profile)); w.WriteInt(EventId); }
+}
+
+/// <summary>CGuildManager::SendGuildMode100 (@0x1413ba310, guildmanager.cpp:882): join an open guild event (u8 0x64, i32 the event id).</summary>
+public sealed record GuildEventJoinRequest(int EventId) : IProfileOutPacket {
+    public Outbound Op => Outbound.Guild;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(GuildModes.Send(0x64, profile)); w.WriteInt(EventId); }
+}

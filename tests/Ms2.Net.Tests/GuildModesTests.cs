@@ -58,6 +58,8 @@ public class GuildModesTests {
         (new GuildHouseThemeRequest(2), 0x66, 99),
         (new GuildHouseEnterRequest(), 0x67, 100),
         (new GuildNpcUpgradeRequest(1), 0x72, 111),
+        (new GuildEventOpenRequest(1), 0x63, 96),
+        (new GuildEventJoinRequest(1), 0x64, 97),
     };
 
     [Test]
@@ -75,7 +77,7 @@ public class GuildModesTests {
             Assert.That(w.Buffer.AsSpan(0, w.Length).ToArray(), Is.EqualTo(k), name + " plain write");
             checkedSends++;
         }
-        Assert.That(checkedSends, Is.EqualTo(34));
+        Assert.That(checkedSends, Is.EqualTo(36));
     }
 
     /// <summary>The guild house sends' bodies (guildmanager.cpp): the enter has none (:932), the upgrade and the theme change
@@ -86,6 +88,14 @@ public class GuildModesTests {
         Assert.That(Wire(new GuildHouseUpgradeRequest(3), Kms), Is.EqualTo(new byte[] { 0x65, 3, 0, 0, 0 }));
         Assert.That(Wire(new GuildHouseThemeRequest(2), Gms), Is.EqualTo(new byte[] { 99, 2, 0, 0, 0 }));
         Assert.That(Wire(new GuildNpcUpgradeRequest(4), Gms), Is.EqualTo(new byte[] { 111, 4, 0, 0, 0 }));
+    }
+
+    [Test]
+    public void TheEventSendsCarryTheEventId() {
+        Assert.That(Wire(new GuildEventOpenRequest(5), Kms), Is.EqualTo(new byte[] { 0x63, 5, 0, 0, 0 }));
+        Assert.That(Wire(new GuildEventJoinRequest(5), Kms), Is.EqualTo(new byte[] { 0x64, 5, 0, 0, 0 }));
+        Assert.That(Wire(new GuildEventOpenRequest(5), Gms), Is.EqualTo(new byte[] { 96, 5, 0, 0, 0 }));
+        Assert.That(Wire(new GuildEventJoinRequest(5), Gms), Is.EqualTo(new byte[] { 97, 5, 0, 0, 0 }));
     }
 
     [Test]

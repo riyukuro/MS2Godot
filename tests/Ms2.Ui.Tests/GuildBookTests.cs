@@ -579,6 +579,57 @@ public class GuildBookTests {
         Assert.That(notices, Has.Count.EqualTo(1));
     }
 
+    const string EventXml = "<ms2><guildEvent id=\"1\" mapCode=\"2000001\" imagePath=\"a.png\"/><guildEvent id=\"2\" mapCode=\"2000002\" imagePath=\"b.png\"/></ms2>";
+
+    static GuildBook EventBook(List<IOutPacket> sent, List<string> notices) {
+        var b = InGuild(sent, new List<string>());
+        b.Notice += (t, _, _) => notices.Add(t);
+        b.Events = new GuildEventTable(System.Xml.Linq.XDocument.Parse(EventXml));
+        b.ServerTime = () => 200_000;
+        b.Info.CreateTime = 100_000;
+        b.Info.CustomEvents.Add((1, 100));          // closed
+        b.Info.CustomEvents.Add((2, 199_990));      // open: 199990 + 30 > 200000
+        return b;
+    }
+
+    /// <summary>FUN_1413ba080 (guildmanager.cpp:857): the row, the guild's first day, the right 0x400 and a closed custom event, in
+    /// that order, before the send of mode 0x63.</summary>
+    [Test]
+    public void OpenEventChecksTheGuildAgeTheRightAndTheStateBeforeTheSend() {
+        var sent = new List<IOutPacket>(); var notices = new List<string>();
+        var b = EventBook(sent, notices);
+        Assert.That(b.OpenEvent(9), Is.False, "no row");
+        Assert.That(b.OpenEvent(2), Is.False, "already open");
+        Assert.That((sent.Count, notices.Count), Is.EqualTo((0, 0)));
+        Assert.That(b.OpenEvent(1), Is.True);
+        Assert.That(sent.Single(), Is.EqualTo(new GuildEventOpenRequest(1)));
+        sent.Clear();
+        b.PlayerName = () => "bo";                  // a member without 0x400
+        Assert.That(b.OpenEvent(1), Is.False);
+        Assert.That(notices, Is.EqualTo(new[] { "c415" }));
+        b.Info.CreateTime = 200_000 - 86_399;       // made less than a day ago: the key, ahead of the right
+        Assert.That(b.OpenEvent(1), Is.False);
+        Assert.That(notices.Last(), Is.EqualTo("s_guild_err_cannot_open_event_create_date"));
+        Assert.That(sent, Is.Empty);
+    }
+
+    /// <summary>SendGuildMode100 (guildmanager.cpp:882): the row, an open custom event, and not standing in the event's map before the
+    /// send of mode 0x64.</summary>
+    [Test]
+    public void JoinEventNeedsAnOpenEventAndAnotherMapBeforeTheSend() {
+        var sent = new List<IOutPacket>(); var notices = new List<string>();
+        var b = EventBook(sent, notices);
+        Assert.That(b.JoinEvent(9), Is.False, "no row");
+        Assert.That(b.JoinEvent(1), Is.False, "not open");
+        Assert.That((sent.Count, notices.Count), Is.EqualTo((0, 0)));
+        b.FieldId = () => 2000002;
+        Assert.That(b.JoinEvent(2), Is.False);
+        Assert.That(notices, Is.EqualTo(new[] { "c27b" }));
+        b.FieldId = () => 2000000;
+        Assert.That(b.JoinEvent(2), Is.True);
+        Assert.That(sent.Single(), Is.EqualTo(new GuildEventJoinRequest(2)));
+    }
+
     [Test]
     public void VsGameRegisterAsksForTheRightAndTheStateBeforeTheSend() {
         var sent = new List<IOutPacket>(); var notices = new List<string>(); var boxes = new List<string>();
