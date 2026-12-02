@@ -1,4 +1,4 @@
-using System.Linq;
+using Godot;
 using Ms2.Net.Packets;
 
 namespace Ms2Godot.Net;
@@ -14,9 +14,12 @@ namespace Ms2Godot.Net;
 /// 0x16, :995), the pinned list (mode 0x17, :986) and the own pc's load (MyPC::vfunc_10, mypc.cpp:1006).
 /// </para>
 /// <para>
-/// STILL-OPEN: the inventory count skips the items the player cannot use (CanUseItem, inventory.cpp:798) and the worn count the
-/// items FUN_140529620 rejects (questmanager_2.cpp:2320); neither test is ported. The sub scene 0x620001b early return (:1382)
-/// is not either. A silent 0 rise shows no progress line, sound or guide trigger yet: <see cref="QuestBook.ProgressRecounted"/>
+/// The inventory count skips the items the player cannot use (FUN_140a5f180's CanUseItem, inventory.cpp:798, as far as
+/// <see cref="Ms2.Ui.Items.InventoryCount.CanUse"/> ports it) and the worn count the items whose CItem m_d4 is set
+/// (FUN_140529620, questmanager_2.cpp:2320, <see cref="QuestBook.WornCount"/>). The sub scene 0x620001b early return (:1381) is
+/// the character select scene, where no own pc is in a field: the own pc test covers it (UpdateQuests runs from the MyPC's
+/// own update, mypc.cpp:2977, so a dirty flag waits for the pc).
+/// STILL-OPEN: a silent 0 rise shows no progress line, sound or guide trigger 0x1d yet: <see cref="QuestBook.ProgressRecounted"/>
 /// carries it for the notice layer.
 /// </para>
 /// </summary>
@@ -38,46 +41,51 @@ public partial class LiveSession
         Quests.Started += _ => questItemsDirty = true;
     }
 
+    /// <summary>Each quest's condition rows, built once from the static quest data (a recount reads every active quest's).</summary>
+    static readonly System.Collections.Generic.Dictionary<int, QuestBook.ConditionRow[]> conditionRows = new();
+
     /// <summary>The quest's conditions as the recount reads them; null when the quest data is unavailable.</summary>
     static IReadOnlyList<QuestBook.ConditionRow> ConditionsOfQuest(int id)
     {
+        if (conditionRows.TryGetValue(id, out var known)) return known;
         try
         {
             var d = Ms2Godot.World.NpcTalk.ClientQuests(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir)).Quest(id);
-            if (d == null) return null;
-            var rows = new QuestBook.ConditionRow[d.Conditions.Count];
-            for (int i = 0; i < rows.Length; i++)
+            QuestBook.ConditionRow[] rows = null;
+            if (d != null)
             {
-                var c = d.Conditions[i];
-                rows[i] = new QuestBook.ConditionRow(c.Type, c.Goal, c.Code.FirstValue, c.Code.IdCount > 0 ? c.Code.Ids : System.Array.Empty<long>());
+                rows = new QuestBook.ConditionRow[d.Conditions.Count];
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    var c = d.Conditions[i];
+                    rows[i] = new QuestBook.ConditionRow(c.Type, c.Goal, c.Code.FirstValue, c.Code.IdCount > 0 ? c.Code.Ids : System.Array.Empty<long>());
+                }
             }
+            conditionRows[id] = rows;
             return rows;
         }
-        catch { return null; }
+        catch (System.Exception e) { GD.Print($"live: quest data unavailable ({e.Message})"); return null; }
     }
 
-    /// <summary>The client's own count of a condition (:1391-1409): the inventory count of the first code (types 3, 4), the meso
-    /// balance (0x49), or how many of the ids are worn (0xad, FUN_1416d3af0).</summary>
+    /// <summary>The client's own count of a condition (:1391-1409): the usable inventory count of the first code (types 3, 4,
+    /// FUN_140a5f180 with rarity 0), the meso balance (0x49), or how many of the ids are worn (0xad, FUN_1416d3af0).</summary>
     long QuestHave(QuestBook.ConditionRow c)
     {
         switch (c.Type)
         {
-            case 3: case 4: return Items.CountById((int)c.FirstCode, 0);
+            case 3: case 4:
+                if (ItemDataOf(0) == null && itemData == null) return 0;    // FUN_14053f870: no item data, no count
+                return Ms2.Ui.Items.InventoryCount.ById(Items.All, itemData, (int)c.FirstCode, 0, CharacterId, ServerTime);
             case 0x49: return Me.Meso;
-            case 0xad:
-                if (Me.User == null) return 0;
-                var found = new System.Collections.Generic.HashSet<long>();
-                foreach (var list in new[] { Me.Equips, Me.Outfit2 })
-                    if (list != null) foreach (var e in list) if (c.Ids.Contains(e.Id)) found.Add(e.Id);
-                return found.Count;
+            case 0xad: return QuestBook.WornCount(c.Ids, Me.Equips, Me.Outfit2);
             default: return 0;
         }
     }
 
-    /// <summary>UpdateQuestProgress(silent): nothing without the own pc (:1380).</summary>
+    /// <summary>UpdateQuestProgress(silent): nothing without the own pc in the field (GetLocalPlayer, :1379-1380).</summary>
     void RecountQuestProgress(bool silent)
     {
-        if (Me.User == null) return;
+        if (selfObject < 0) return;
         Quests.Recount(QuestHave, silent);
     }
 
@@ -87,10 +95,11 @@ public partial class LiveSession
         if (q is QuestMessage.Load or QuestMessage.Pinned) RecountQuestProgress(true);
     }
 
-    /// <summary>UpdateQuests' m_itemsDirty part (:690-692).</summary>
+    /// <summary>UpdateQuests' m_itemsDirty part (:690-692). UpdateQuests runs in the MyPC's update (mypc.cpp:2977), so the flag
+    /// stays set while no own pc is in the field.</summary>
     void TickQuestRecount()
     {
-        if (!questItemsDirty) return;
+        if (!questItemsDirty || selfObject < 0) return;
         questItemsDirty = false;
         RecountQuestProgress(false);
     }

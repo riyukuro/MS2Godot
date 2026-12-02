@@ -195,6 +195,33 @@ public sealed class QuestBook {
     /// are counted by the client from its own item, meso and worn item state, never by the server.</summary>
     public static bool IsConditionTypeCounted(int type) => type is not (3 or 4 or 0x49 or 0xad);
 
+    /// <summary>CQuestManager::FUN_1416d3af0 (@0x1416d3af0, questmanager_2.cpp:2308-2327), equip_exist's count: the distinct item ids
+    /// of <paramref name="ids"/> among the worn items (CEquipment::CollectShownItems, every layer: the gear and the outfit layer),
+    /// skipping an item whose CItem m_d4 is set (FUN_140529620, <see cref="EquipItem.HeaderFlagD4"/>). No allocation.</summary>
+    public static int WornCount(IReadOnlyList<long> ids, IReadOnlyList<EquipItem> gear, IReadOnlyList<EquipItem> outfit) {
+        if (ids == null || ids.Count == 0) return 0;
+        int n = 0, total = (gear?.Count ?? 0) + (outfit?.Count ?? 0);
+        for (int i = 0; i < total; i++) {
+            var e = WornAt(gear, outfit, i);
+            if (e == null || e.HeaderFlagD4 || !HasId(ids, e.Id)) continue;
+            bool seen = false;
+            for (int j = 0; j < i && !seen; j++)
+                seen = WornAt(gear, outfit, j) is { HeaderFlagD4: false } o && o.Id == e.Id;
+            if (!seen) n++;
+        }
+        return n;
+    }
+
+    static EquipItem WornAt(IReadOnlyList<EquipItem> gear, IReadOnlyList<EquipItem> outfit, int i) {
+        int g = gear?.Count ?? 0;
+        return i < g ? gear[i] : outfit[i - g];
+    }
+
+    static bool HasId(IReadOnlyList<long> ids, long id) {
+        for (int i = 0; i < ids.Count; i++) if (ids[i] == id) return true;
+        return false;
+    }
+
     /// <summary>After a recount raised a condition's count with <c>silent</c> 0 (UpdateQuestProgress, questmanager_2.cpp:1418-1425):
     /// CQuest::ShowProgress for the quest id and condition index, the progress or complete sound, the guide trigger 0x1d.</summary>
     public event Action<int, int> ProgressRecounted;

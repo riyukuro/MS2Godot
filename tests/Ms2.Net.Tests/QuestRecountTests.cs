@@ -103,4 +103,30 @@ public class QuestRecountTests
         Assert.That(book.Get(7).Progress, Is.EqualTo(new long[] { 2, 3 }));
         Assert.That(book.Recount(_ => 9, silent: false), Is.False);
     }
+
+    static EquipItem Worn(int id, bool d4 = false) => new() { Id = id, HeaderFlagD4 = d4 };
+
+    [Test]
+    public void TheWornCountIsTheDistinctIdsWornOnEveryLayerWithoutTheFlaggedItems()
+    {
+        var ids = new long[] { 10, 20, 40 };
+        var gear = new List<EquipItem> { Worn(10), Worn(10), Worn(30), Worn(20, d4: true) };
+        Assert.That(QuestBook.WornCount(ids, gear, null), Is.EqualTo(1), "10 once; 20 has m_d4 set (FUN_140529620); 30 is not asked");
+        var outfit = new List<EquipItem> { Worn(20), Worn(40, d4: true) };
+        Assert.That(QuestBook.WornCount(ids, gear, outfit), Is.EqualTo(2), "the outfit layer's 20 counts (CollectShownItems: every layer)");
+        Assert.That(QuestBook.WornCount(Array.Empty<long>(), gear, outfit), Is.Zero);
+        Assert.That(QuestBook.WornCount(ids, null, null), Is.Zero);
+    }
+
+    [Test]
+    public void TheWornCountAllocatesNothing()
+    {
+        var ids = new long[] { 10, 20 };
+        var gear = new List<EquipItem> { Worn(10), Worn(30), Worn(20) };
+        var outfit = new List<EquipItem> { Worn(20) };
+        QuestBook.WornCount(ids, gear, outfit);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) QuestBook.WornCount(ids, gear, outfit);
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+    }
 }
