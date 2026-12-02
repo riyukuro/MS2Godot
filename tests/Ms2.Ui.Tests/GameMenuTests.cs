@@ -295,6 +295,14 @@ public partial class GameMenuTests
     public void TheSystemShopEntryIsInNoMenuSetSoTheMenuNeverShowsIt()
     {
         const int PssbShop = 59;
+        // The raw table first: no menu or child of any menu set names PssbShop, whatever its locale or feature, so no
+        // feature or locale switch can bring the entry in (LoadXml @0x140cf6ef0 reads only these elements).
+        var raw = GameStrings.Parse(Packs().Read("Xml", "table/gamemenu.xml"));
+        var named = raw.Descendants().Where(e => e.Name.LocalName is "menu" or "child")
+            .Where(e => string.Equals((string)e.Attribute("id"), "PssbShop", StringComparison.OrdinalIgnoreCase))
+            .Select(e => e.ToString(System.Xml.Linq.SaveOptions.DisableFormatting)).ToList();
+        Assert.That(raw.Descendants().Count(e => e.Name.LocalName == "menu"), Is.GreaterThan(0), "the table has menus");
+        Assert.That(named, Is.Empty, "no gamemenu.xml element names PssbShop");
         var t = GameMenuTable.Load(Packs(), FeatureOn);
         Assert.That(t.Find(PssbShop)?.Action, Is.EqualTo(GameMenuActions.ToggleSystemShop), "the definition is registered");
         for (int set = 0; set < 4; set++)
