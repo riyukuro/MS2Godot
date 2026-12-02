@@ -286,6 +286,25 @@ public class GuideEventTests
         Assert.That(sounds.Count, Is.EqualTo(6), "the tip after the scene shows at once");
     }
 
+    /// <summary>A text tip sits at the movie's own place, GuideTextTip.alignment: bottom centre of the stage, its bottom edge a fifth of
+    /// the stage height above the bottom (the "Join a guild." tip over the guild dialog is that tip), whatever dialog is open.</summary>
+    [Test]
+    [GameData]
+    public void ATextTipSitsAtTheBottomCentreAFifthUp()
+    {
+        Model();
+        var c = new GuideEventController { Strings = GuideStrings.Parse(packs, "en") };
+        var h = Load(c);
+        c.QueueOrShowTextTip(10591, 10591);
+        var tip = h.Get(h.Entity, "guideTextTip") as Ms2.Avm2.Flash.AsDisplayObject;
+        Assert.That(tip, Is.Not.Null);
+        double x = Rt.ToNumber(h.Get(tip, "x")), y = Rt.ToNumber(h.Get(tip, "y")), w = Rt.ToNumber(h.Get(tip, "width")), ht = Rt.ToNumber(h.Get(tip, "height"));
+        double sw = h.ClientStageW, sh = h.ClientStageH;
+        TestContext.WriteLine($"tip x {x} y {y} w {w} h {ht} stage {sw}x{sh}");
+        Assert.That(x + w / 2, Is.EqualTo(sw / 2 - 21).Within(40), "centred across the stage (its offset -21)");
+        Assert.That(y + ht, Is.EqualTo(sh - sh * 0.2).Within(40), "the bottom edge a fifth of the stage height above the bottom");
+    }
+
     [Test]
     [GameData]
     public void InventoryAndSkillArrowsResolveTheirKinds()
