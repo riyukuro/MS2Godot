@@ -352,7 +352,9 @@ public sealed partial class ReservedWords
     /// <summary>
     /// CStringTable::Load (@0x141810f70, stringtable.cpp:640) runs ReplaceObjectWords on every table's rows, so an item or npc
     /// name that holds a word ("$npcName:40000022$'s Satchel") reads replaced wherever a quest text takes it. The rows with a "$"
-    /// are replaced in place, once, after the tables are read; a row that names itself is read as it stands (the scan would not end).
+    /// are replaced in place, once, after the tables are read. While a row is replaced it reads as empty, so a row that names
+    /// itself gets an empty text for that word instead of a scan that never ends (the client's scan would not end on such a row;
+    /// the data has none).
     /// </summary>
     public void ResolveTables()
     {
@@ -361,8 +363,7 @@ public sealed partial class ReservedWords
             {
                 string had = d[id];
                 d[id] = "";
-                string now = ReplaceObjectWords(had);
-                d[id] = now.Contains('$') && now == had ? had : now;
+                d[id] = ReplaceObjectWords(had);
             }
     }
 

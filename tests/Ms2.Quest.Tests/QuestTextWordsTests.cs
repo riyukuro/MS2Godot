@@ -41,6 +41,15 @@ public class QuestTextWordsTests
     }
 
     [Test]
+    public void ARowNamingItselfEndsWithThatWordEmpty()
+    {
+        var w = new ReservedWords();
+        w.AddTable(ReservedWords.ItemName, XDocument.Parse(@"<ms2><key id=""7"" name=""Box of $item:7$"" /></ms2>"), null);
+        w.ResolveTables();
+        Assert.That(w.Get(ReservedWords.ItemName, 7), Is.EqualTo("Box of "));
+    }
+
+    [Test]
     public void AnItemNameHoldingAWordReadsReplaced()
     {
         Assert.That(Table().ConditionText(1, 0, null), Is.EqualTo("I[Cavan's Satchel]"));

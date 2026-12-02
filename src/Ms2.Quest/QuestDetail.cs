@@ -94,11 +94,13 @@ public static class QuestDetail
     }
 
     /// <summary>
-    /// QuestStory (:1068), the story of a quest that can begin: a quest that can be accepted now names its start npc (none:
-    /// the title), with the field nearest the player of the npc's fields (else remoteAccept's requireField):
-    /// s_quest_desc_beginable_invalid_field without one, _current_field when it is the player's, else s_quest_desc_beginable
-    /// with the field; bold words replaced. Otherwise s_quest_desc_require with the required quests' titles ", " joined,
-    /// then the selectable ones joined with s_quest_desc_require_or.
+    /// QuestStory (UIQuestDialog::QuestStory @0x141a9d690, uiquestdialog.cpp:1068), the story of a quest that can begin: a
+    /// quest that can be accepted now names its start npc (none: the title), with the field nearest the player of the npc's
+    /// fields (else remoteAccept's requireField): s_quest_desc_beginable_invalid_field without one, _current_field when it is
+    /// the player's, else s_quest_desc_beginable with the field; bold words replaced (ReplaceBoldWords, uiquestdialog.cpp:1090;
+    /// the quest guide's start text, UIQuestGuideDialog FUN_141aaedd0, is another text and takes the object words). Otherwise
+    /// s_quest_desc_require with the required quests' titles ", " joined, then the selectable ones joined with
+    /// s_quest_desc_require_or.
     /// </summary>
     public static string QuestStory(QuestLog log, QuestData d, QuestDetailContext ctx)
     {
