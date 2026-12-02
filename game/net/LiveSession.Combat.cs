@@ -3392,18 +3392,22 @@ public partial class LiveSession
                         var preps = prep[..star].Split(',').Select(uint.Parse).ToArray();
                         int most = int.Parse(prep[(star + 1)..eq]);
                         uint need = uint.Parse(prep[(eq + 1)..]);
-                        int n = 0;
+                        int n = 0, killsAtCast = kills;
                         for (; n < most && live.OwnBuffList?.HasEnabledWithId(need) != true; n++)
                         {
                             await until(() => string.IsNullOrEmpty(live.player?.SkillSequence), 60 * 4);
                             await until(() => stats.SpCurrent >= stats.SpMax, 60 * 6);
-                            // a prep whose effect comes from a hit (a stack per arrow that lands) needs a live mob every cast
+                            // a prep whose effect comes from a hit (a stack per arrow that lands) needs a live mob every cast;
+                            // a killed one's corpse stays a while, so a kill since the last cast drops it
+                            if (kills > killsAtCast && target != null) goneNpcs.Add(target.ObjectId);
                             if (!Alive(target)) await NewTarget();
                             if (Alive(target)) hud.FaceScripted(target.Position);
+                            killsAtCast = kills;
                             hud.CastSkillScripted(preps[n % preps.Length]);
                             await frames(30);
                         }
                         await frames(20);
+                        if (kills > killsAtCast && target != null) goneNpcs.Add(target.ObjectId);     // the skill itself goes at a live mob
                         GD.Print($"live: sweep {sid}: prep {n} casts, effect {need} {(live.OwnBuffList?.HasEnabledWithId(need) == true ? "on" : "off")}");
                     }
                     await until(() => string.IsNullOrEmpty(live.player?.SkillSequence), 60 * 4);
