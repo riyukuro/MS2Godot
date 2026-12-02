@@ -160,6 +160,22 @@ public sealed partial class EffectInstance : Node3D
     /// <summary>Whether the root is snapped each step (<see cref="SetOnGround"/>).</summary>
     public bool OnGround => onGround;
 
+    /// <summary>
+    /// Moves the effect under <paramref name="parent"/> with its world placement kept, as CNifEffect::vfunc_11 takes an attach
+    /// type 1 part off its node (@0x14154b1b0, nifeffectparam.cpp:946-967): a new node at the node's world transform holds
+    /// the root, whose local placement and onGround stay. An onGround root's unsnapped placement (<see cref="SetOnGround"/>)
+    /// goes into the new parent's frame too, so its snap goes on from the same world place, not from the old node's offset.
+    /// </summary>
+    public void MoveUnder(Node3D parent)
+    {
+        var toNew = parent.GlobalTransform.AffineInverse();
+        if (onGround && GetParent() is Node3D old) { groundPlace = toNew * old.GlobalTransform * groundPlace; groundSet = false; }
+        var world = GlobalTransform;
+        GetParent()?.RemoveChild(this);
+        Transform = toNew * world;   // set before it enters the tree again, so its _EnterTree reads the world basis it keeps
+        parent.AddChild(this);
+    }
+
     void SnapToGround()
     {
         if (groundHost is not { } host) return;

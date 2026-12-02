@@ -339,13 +339,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
         if (onNode.Remove(handle, out var parts))
             foreach (var fx in parts)
                 if (IsInstanceValid(fx) && !fx.Finished && fx.IsInsideTree() && fx.GetParent() is { } host && host != this)
-                {
-                    // the place set before it enters the tree again, so its _EnterTree reads the world basis it keeps
-                    var world = fx.GlobalTransform;
-                    host.RemoveChild(fx);
-                    fx.Transform = GlobalTransform.AffineInverse() * world;
-                    AddChild(fx);
-                }
+                    fx.MoveUnder(this);   // its world place kept; an onGround root's snap goes on from there
         kept.Remove(handle);
         keptSounds.Remove(handle);
     }

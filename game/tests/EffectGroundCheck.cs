@@ -16,7 +16,10 @@ namespace Ms2Godot.Tests;
 /// <item>a root in the world (type 0) over a place where a platform appears later rises onto it;</item>
 /// <item>a root over a group 8 collider sits 51 above it; a collider of a group outside the down ray's (group 1) is passed
 /// through to the floor below;</item>
-/// <item>a root over nothing keeps its placement; a root without onGround is not moved.</item>
+/// <item>a root over nothing keeps its placement; a root without onGround is not moved;</item>
+/// <item>a root on a node taken off it into the world (EffectInstance.MoveUnder, CNifEffect::vfunc_11) stays where it was
+/// when its old node moves on, its snap going on from its world place (before, its node offset was read in the new
+/// parent's frame).</item>
 /// </list>
 /// Before the per-step snap only a type 0 root was snapped, once at its start: the moving and the late-platform roots fail.
 /// Quits with 0 when all hold, else 1.
@@ -59,10 +62,11 @@ public partial class EffectGroundCheck : Node3D
         return fx;
     }
 
-    Node3D mover, turned;
-    EffectInstance onMover, withFile, late, raised, through, miss, off;
+    Node3D mover, turned, carrier;
+    EffectInstance onMover, withFile, late, raised, through, miss, off, released;
     Node3D lateHost;
     int frame;
+    Vector3 releasedAt;
 
     public override void _Ready()
     {
@@ -80,6 +84,10 @@ public partial class EffectGroundCheck : Node3D
         turned = new Node3D { Name = "Turned", Position = new Vector3(-20, 100, 50) };
         AddChild(turned);
         withFile = Fx(turned, Transform3D.Identity, new Vector3(30, 0, 0), true);
+        // a node carrying a root that is taken off it into the world later (a released type 1 part)
+        carrier = new Node3D { Name = "Carrier", Position = new Vector3(-120, 100, 60), Rotation = new Vector3(0, 0.4f, 0) };
+        AddChild(carrier);
+        released = Fx(carrier, new Transform3D(Basis.Identity, new Vector3(0, 0, 20)), Vector3.Zero, true);
         // world roots (type 0): above the floor at x -300 where a platform comes later, over the group 8 box, over nothing,
         // and one without onGround
         lateHost = new Node3D { Name = "World" };
@@ -97,6 +105,8 @@ public partial class EffectGroundCheck : Node3D
     {
         frame++;
         if (frame == 10) mover.Position = new Vector3(50, 100, 0);            // onto the step
+        if (frame == 12) released.MoveUnder(lateHost);                        // off its node, into the world
+        if (frame == 14) carrier.Position = new Vector3(50, 100, 0);          // its old node goes on, onto the step
         if (frame == 20) lateHost.AddChild(Box(new Vector3(-300, 10, 100), new Vector3(50, 20, 50)));   // a platform, top y 20
     }
 
@@ -120,10 +130,13 @@ public partial class EffectGroundCheck : Node3D
             Expect("root over a group 1 collider", RootOf(through), new Vector3(-250, 1, -100));
             Expect("root over nothing", RootOf(miss), new Vector3(-600, 50, 0));
             Expect("root without onGround", RootOf(off), new Vector3(-150, 50, 0));
+            releasedAt = RootOf(released);
+            Expect("root on the carrier", releasedAt, new Vector3(-120, 0, 60) + new Basis(Vector3.Up, 0.4f) * new Vector3(0, 1, 20));
         }
         if (frame == 16)
         {
             Expect("moving root on the step", RootOf(onMover), new Vector3(50, 41, 0));
+            Expect("root taken off its node", RootOf(released), releasedAt);
             if (!onMover.GlobalBasis.IsEqualApprox(mover.GlobalBasis)) fails.Add($"moving root basis on the step {onMover.GlobalBasis}");
         }
         if (frame == 30)
