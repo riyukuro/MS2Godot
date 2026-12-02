@@ -166,7 +166,7 @@ public sealed class ItemData
     public int OriginOrItemId => OriginId != 0 ? OriginId : Id;
     /// <summary>ItemAdditionalEffect::Load (itemdatastruct.cpp:1687): the &lt;AdditionalEffect id&gt; list (XmlSplit ",").</summary>
     public readonly List<string> AdditionalEffectIds = new();
-    /// <summary>ItemAdditionalEffect::Load (itemdatastruct.cpp:1693): the &lt;AdditionalEffect level&gt; list (XmlSplit ",", each
+    /// <summary>ItemAdditionalEffect::Load (itemdatastruct.cpp:1694-1695): the &lt;AdditionalEffect level&gt; list (XmlSplit ",", each
     /// token atoi into an unsigned short, XmlConvert @0x140177cf0), one per id (the client indexes it by the id's index).</summary>
     public readonly List<ushort> AdditionalEffectLevels = new();
     /// <summary>CItemData::HasAdditionalEffect (itemdata.cpp:1424): the id list is not empty.</summary>

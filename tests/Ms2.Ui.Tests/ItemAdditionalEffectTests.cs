@@ -186,7 +186,8 @@ public class ItemAdditionalEffectTests
                 int total = (t.ItemOptions.PickCount(d, r.Rarity) ?? 0) + shown.Count;
                 if (total > 0)
                 {
-                    Assert.That((string)c, Does.Contain(ClientFormat.Format(t.Common("s_maid_recipe_item_option"), total)), $"item {id}");
+                    // the whole white run, so a count of 1 cannot match 12
+                    Assert.That((string)c, Does.Contain("'>" + ClientFormat.Format(t.Common("s_maid_recipe_item_option"), total) + "</font>"), $"item {id}");
                     compact++;
                 }
             }
@@ -227,7 +228,7 @@ public class ItemAdditionalEffectTests
         Assert.That(named.Id, Is.Not.Null);
         string extra = ClientFormat.Format(t.Common("s_tooltip_itemoption_socket_additional"), named.Name);
 
-        int gems = 0, unnamed = 0;
+        int gems = 0, unnamed = 0, joined = 0, bare = 0;
         foreach (int id in ItemsWithEffects())
         {
             if (id / 1000000 != 40) continue;   // the socket gems
@@ -245,10 +246,14 @@ public class ItemAdditionalEffectTests
             gd.AdditionalEffectIds.RemoveAt(gd.AdditionalEffectIds.Count - 1);
             gd.AdditionalEffectLevels.RemoveAt(gd.AdditionalEffectLevels.Count - 1);
             Assert.That(after, Is.Not.EqualTo(before), $"gem {id}");
-            Assert.That(after, Does.Contain("\n" + extra).Or.Contain(named.Name), $"gem {id}");
+            // :1664-1670: the option text gains the effect on its own line, or is the effect when the gem has no option text
+            string option = new ItemTooltip(m, 0x200).GemOptionText(gd);
+            if (option.Length == 0) { Assert.That(after, Does.Contain(named.Name).And.Not.Contain(extra), $"gem {id}"); bare++; }
+            else { Assert.That(after, Does.Contain(option + "\n" + extra), $"gem {id}"); joined++; }
         }
-        TestContext.Out.WriteLine($"gems with effects {gems}, unnamed {unnamed}, added effect {named.Id} level {named.Level}");
+        TestContext.Out.WriteLine($"gems with effects {gems}, unnamed {unnamed}, added effect {named.Id} level {named.Level}, after option text {joined}, alone {bare}");
         Assert.That(gems, Is.GreaterThan(0));
+        Assert.That(joined, Is.GreaterThan(0));
         Assert.That(unnamed, Is.EqualTo(gems));
     }
 }

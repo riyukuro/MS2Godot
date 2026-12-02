@@ -86,7 +86,7 @@ public sealed partial class ItemTooltip
     /// (CItemOptionTable::CreateOption, a gem's constant options) and FUN_14062b020 gives the first group 0 stat's value
     /// text (FUN_140631600), else the first special's (FUN_140631830), else nothing. The maps are CAtlMaps of small int
     /// keys, so the first is the lowest key.</summary>
-    string GemOptionText(ItemData gd)
+    internal string GemOptionText(ItemData gd)
     {
         if (Tables.ItemOptions.ConstantOptions(gd, gd.Rank) is not { } c) return "";
         if (c.Stat.Count != 0) return StatValue(c.Stat.Keys.Min(), c.Stat[c.Stat.Keys.Min()]);
