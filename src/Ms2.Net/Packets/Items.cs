@@ -182,7 +182,6 @@ public static class ItemReader {
     /// </summary>
     public static Func<int, bool> Known;
 
-    /// <summary>UgcItemLook (CUgcItemLook::Read, ugcdef.cpp:1551): i64 id, file name, item name, u8, i32, i64 account, i64 character, author, i64 creation time, url, u8.</summary>
     /// <summary>CGemTransparency's ten hidden flags (one byte each, CGemTransparency::m_aHidden).</summary>
     static bool[] ReadGemHidden(ByteReader r) {
         var hidden = new bool[10];
@@ -190,6 +189,7 @@ public static class ItemReader {
         return hidden;
     }
 
+    /// <summary>UgcItemLook (CUgcItemLook::Read, ugcdef.cpp:1551): i64 id, file name, item name, u8, i32, i64 account, i64 character, author, i64 creation time, url, u8.</summary>
     public static UgcLook ReadUgcLook(ByteReader r) {
         var look = new UgcLook { Uid = r.ReadLong() };
         look.FileName = r.ReadUnicodeString(); look.ItemName = r.ReadUnicodeString(); look.Flag30 = r.ReadByte();

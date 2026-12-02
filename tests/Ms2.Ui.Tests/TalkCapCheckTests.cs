@@ -59,16 +59,15 @@ public class TalkCapCheckTests
             Assert.That(t.Common(CommonStringIds.Key(id)), Is.Not.Null.And.Not.Empty, $"notice 0x{id:x}");
     }
 
-    /// <summary>The flag as the raw data spells it: KMS the &lt;customize&gt; attributes, GMS2 the &lt;CP&gt; child.</summary>
-    static bool RawFlag(XElement model)
+    /// <summary>The flag as the raw data spells it. KMS: the client's reader, the first &lt;customize&gt;'s scale, rotation and
+    /// translation attributes (ItemModelHead::Load, itemdatastruct.cpp:933-947), so a model that only has the GMS2 form fails the
+    /// sweep there; GMS2: those or its &lt;CP&gt; child.</summary>
+    static bool RawFlag(XElement model, bool gms2)
     {
         bool On(XElement e, string a) => ((string)e.Attribute(a))?.ToLowerInvariant() is "1" or "true";
-        foreach (var c in model.Elements("customize"))
-        {
-            if (On(c, "scale") || On(c, "rotation") || On(c, "translation")) return true;
-            if (c.Element("CP") is { } cp && (On(cp, "scale") || On(cp, "xrotation") || On(cp, "yrotation") || On(cp, "zrotation"))) return true;
-        }
-        return false;
+        if (model.Element("customize") is not { } c) return false;
+        if (On(c, "scale") || On(c, "rotation") || On(c, "translation")) return true;
+        return gms2 && c.Element("CP") is { } cp && (On(cp, "scale") || On(cp, "xrotation") || On(cp, "yrotation") || On(cp, "zrotation"));
     }
 
     /// <summary>Whole list: every item with a cap model (slot CP) on the data set, worn in slot 6 with no gem: the talk goes on exactly
@@ -91,7 +90,7 @@ public class TalkCapCheckTests
                 if (!e.Elements("slots").Elements("slot").Any(s => (string)s.Attribute("name") == "CP")) continue;
                 int id = ItemData.Atoi((string)e.Attribute("id") ?? "0");
                 capModels.Add(id);
-                if (RawFlag(e)) flagged.Add(id);
+                if (RawFlag(e, DataSets.Name == "gms2")) flagged.Add(id);
             }
         }
         int items = 0, passing = 0, refused = 0;

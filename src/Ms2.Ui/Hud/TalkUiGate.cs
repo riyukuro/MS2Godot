@@ -20,7 +20,10 @@ public sealed class TalkUiGate
     /// <summary>The key of the black market's notice for a dead player (GetStringCommonByKey, uiblackmarketdialog.cpp:160).</summary>
     public const string DeadKey = "s_blackmarket_error_not_useable_by_dead";
 
-    /// <summary>The dialog's GetTypeName (what UIDialog::vfunc_73's IsDialogLimited looks the dialog up by); null for an id with no talk dialog.</summary>
+    /// <summary>The dialog's GetTypeName (what UIDialog::vfunc_73's IsDialogLimited looks the dialog up by; uishopdialog.cpp:608,
+    /// uistatuseventlistener.cpp:486, uimaillistdialog.cpp:1370, uiblackmarketdialog.cpp:117, uibirthdaycarddialog.cpp:65,
+    /// unit_140bf60f0_uialliancequestdialog.cpp:257); null for an id with no talk dialog. The shop, mail send, birthday card and
+    /// alliance quest dialogs keep UIDialog's vfunc_73 and vfunc_75 in their vftables (0x141925040, 0x141925120).</summary>
     public static string TypeNameOf(int uiId) => uiId switch
     {
         Shop.ShopController.UiId => "ShopDialog",

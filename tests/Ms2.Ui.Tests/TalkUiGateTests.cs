@@ -126,6 +126,8 @@ public class TalkUiGateTests
         var rows = NpcTable.For(packs).Rows.ToList();
         var perId = new SortedDictionary<int, int>();
         var wrong = new List<string>();
+        // with nothing shut down, limited, open or dead, the gate refuses no npc of the data (a quest, shop or bank npc still talks)
+        var idle = new TalkUiGate { DialogLimited = _ => false };
         foreach (var row in rows)
         {
             int want = Oracle(row.Kind, tables.Fame.IsOfficerNpc);
@@ -133,10 +135,13 @@ public class TalkUiGateTests
             perId[got] = perId.GetValueOrDefault(got) + 1;
             if (want != got) wrong.Add($"npc {row.Id} kind {row.Kind}: want 0x{want:x}, got 0x{got:x}");
             if (got != 0 && TalkUiGate.TypeNameOf(got) == null) wrong.Add($"npc {row.Id}: no type name for 0x{got:x}");
+            if (!idle.Start(got)) wrong.Add($"npc {row.Id}: refused by an idle gate");
         }
         TestContext.WriteLine($"{rows.Count} npcs: " + string.Join(", ", perId.Select(p => $"0x{p.Key:x} x{p.Value}")));
         Assert.That(wrong, Is.Empty);
         Assert.That(perId.Keys, Does.Contain(0x4e3b), "the data has shop npcs");
+        Assert.That(perId.Keys, Does.Contain(0x4e47), "the data has bank npcs");
+        Assert.That(perId.Keys, Does.Contain(0), "the data has npcs without a talk ui");
         Assert.That(rows, Is.Not.Empty);
     }
 

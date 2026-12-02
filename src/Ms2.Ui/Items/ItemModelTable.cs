@@ -138,7 +138,8 @@ public sealed class ItemModelTable
             ItemData.Bool(customize, "rotation", ref rotation);
             ItemData.Bool(customize, "translation", ref translation);
             // GMS2 presets spell the cap's transform per part: <customize><CP scale xrotation yrotation zrotation/></customize> (no
-            // translation there). Read from the data; the GMS2 exe's reader is not read.
+            // translation there); no KMS model has that child (TalkCapCheckTests' sweep reads the KMS sets as the client does).
+            // STILL-OPEN: taken from the GMS2 data; the GMS2 exe is packed, so its reader of the part element is not read.
             if (customize.Element("CP") is { } cp)
             {
                 bool cpScale = false, x = false, y = false, z = false;
