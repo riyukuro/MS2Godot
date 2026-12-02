@@ -63,6 +63,10 @@ public sealed partial class MinimapController : UiController
         public bool Moves;
         /// <summary>The field's taxi station (BuildTaxi's UIMinimapEntityTaxi, m_taxi).</summary>
         public bool IsTaxi;
+        /// <summary>A trigger object's mark (AddTrigger, uiminimapentity.cpp:2818): <see cref="TriggerId"/> is its id, the key of
+        /// m_triggers that SetTriggerVisible looks up.</summary>
+        public bool IsTrigger;
+        public int TriggerId;
         /// <summary>The proxy has a portal (CProxyGameObject::HasPortal): <see cref="PortalType"/> and <see cref="PortalId"/> are its CPortal's
         /// m_nType and m_nId.</summary>
         public bool HasPortal;
@@ -101,6 +105,37 @@ public sealed partial class MinimapController : UiController
     {
         if (m == null || !Model.IsFeatureEnabled(DungeonRoomFeature)) return;
         if (m.HasPortal && m.PortalType == 8) OpenDungeonOrRoomDialog?.Invoke((uint)m.PortalId);
+    }
+
+    /// <summary>
+    /// UIMinimapDialog::SetTriggerVisible (@0x141a39d40, uiminimapentity.cpp:1868-1878), from a trigger actor event
+    /// (TriggerObjectActor::vfunc_2, triggeractioncli.cpp:724-726) and a trigger mesh event whose fade started (:702-704):
+    /// nothing in a house field (FUN_1418fd2f0, the map type 3), before the mark's entity is made, or for an id with no mark;
+    /// else the entity's clip is shown or hidden (vfunc_3). The id map keeps the last mark of an id (CAtlMap::SetAt).
+    /// <paramref name="entityFollows"/>: the event also set the entity's IsVisible (an actor's FUN_140b60e10), which the
+    /// next BuildEntities reads back (AddTrigger); a mesh event does not, so a rebuild starts from the entity's own value.
+    /// </summary>
+    public void SetTriggerVisible(int id, bool visible, bool houseField, bool entityFollows = true)
+    {
+        if (houseField) return;
+        for (int i = Marks.Count - 1; i >= 0; i--)
+        {
+            var m = Marks[i];
+            if (!m.IsTrigger || m.TriggerId != id) continue;
+            if (entityFollows) m.Entity = m.Entity with { Visible = visible };
+            if (m.Clip == null || Host?.Entity == null) return;
+            Show(m.Clip, visible);
+            m.Visible = visible;
+            return;
+        }
+    }
+
+    /// <summary>Whether the trigger mark of <paramref name="id"/> shows on the movie; null without such a mark or before its entity is made.</summary>
+    public bool? TriggerMarkShown(int id)
+    {
+        for (int i = Marks.Count - 1; i >= 0; i--)
+            if (Marks[i].IsTrigger && Marks[i].TriggerId == id) return Marks[i].Clip is { } c ? ClipVisible(c) : null;
+        return null;
     }
 
     /// <summary>The marks in BuildEntities' order: non-portal proxies, the portals, then the taxi, named and map objects.</summary>

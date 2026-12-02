@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
 
 namespace Ms2.Formats.World;
@@ -159,6 +160,34 @@ public sealed class MinimapIcons
         var icon = (iconFrame ?? "").ToLowerInvariant();
         return new Entity(icon, icon, "interact", null, true, false);
     }
+
+    /// <summary>A trigger object's mark: its id (property 0x6c37a861, TriggerObjectID), the entity and the point.</summary>
+    public sealed record TriggerMark(int Id, Entity Entity, Vec3 Position);
+
+    /// <summary>
+    /// AddTrigger (@0x141a3e4e0, uiminimapentity.cpp:2818-2843): an entity with a non-empty icon property (0x6814a50e,
+    /// MinimapIconFrame) gets the entity "triggerobject", layer "triggerobject", state = the icon as written (not lower-cased),
+    /// no label, visible = its IsVisible (0xa0b6b179, false when unset), kept by its id. BuildTriggers (:2851-2878) walks the
+    /// world's MS2TriggerMesh objects (tag 0x74b363a7) and then its MS2TriggerActor objects (0x4714f9ea); no other kind is
+    /// marked. A later entity of the same id replaces the earlier in the dialog's id map (CAtlMap::SetAt), so a caller looks
+    /// the mark up by the last of an id.
+    /// </summary>
+    public static Entity TriggerObject(string iconFrame, bool visible) => new("triggerobject", iconFrame, "triggerobject", null, visible, false);
+
+    /// <summary>The marks BuildTriggers makes for these world entities, in its order (meshes, then actors).</summary>
+    public static List<TriggerMark> TriggerMarks(IEnumerable<FieldEntity> entities)
+    {
+        var all = entities as IReadOnlyCollection<FieldEntity> ?? entities.ToList();
+        var marks = new List<TriggerMark>();
+        foreach (var model in TriggerMarkModels)
+            foreach (var e in all)
+                if (e.HasMixin(model) && e.Get("MinimapIconFrame") is { Length: > 0 } icon)
+                    marks.Add(new TriggerMark((int)e.Number("TriggerObjectID"), TriggerObject(icon, e.Bool("IsVisible")), e.Position));
+        return marks;
+    }
+
+    /// <summary>BuildTriggers' two world lists: MS2TriggerMesh (0x74b363a7) then MS2TriggerActor (0x4714f9ea).</summary>
+    public static readonly string[] TriggerMarkModels = { "MS2TriggerMesh", "MS2TriggerActor" };
 
     /// <summary>CPortal::FUN_14169c5f0: the portal icon by type (the dungeon room's boss and time-up variants are not read).</summary>
     public static string PortalIcon(int portalType) => portalType switch { 4 => "event_portal", 8 => "dungeon", _ => "portal" };

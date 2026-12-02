@@ -1620,8 +1620,31 @@ public partial class HudScene : Node, IUiStageHost
             int bestLevel = (int)Ms2.Ui.FeatureElements.Constants(assets.Packs).Float("TaxiCallBestDriverLevel", 25);
             Place(MinimapIcons.Taxi(data.FoundTaxis.Contains(fc.FieldId), PlayerLevel >= bestLevel), taxi.Position, taxi: true);
         }
+        // BuildTriggers (before BuildMapObjects): the trigger meshes and actors with an icon, shown and hidden by their events
+        foreach (var t in MinimapIcons.TriggerMarks(fc.Map?.Entities ?? Enumerable.Empty<FieldEntity>()))
+        {
+            var at = t.Position;
+            marks.Add(new() { Entity = t.Entity, Position = () => at, IsTrigger = true, TriggerId = t.Id });
+        }
+        WatchMinimapTriggers(c);
         foreach (var e in fc.Map?.Entities.Where(e => IsModel(e, "MS2Minimap")) ?? Enumerable.Empty<FieldEntity>())
             Place(MinimapIcons.MapObject(e.Get("MinimapIconFrame")), e.Position);
+    }
+
+    Action unwatchMinimapTriggers;
+
+    /// <summary>
+    /// The trigger events' SetTriggerVisible (triggeractioncli.cpp:702-704, :724-726): each actor event and each mesh event whose
+    /// fade started shows or hides the mark of that trigger object (a house field has no such marks, FUN_1418fd2f0).
+    /// </summary>
+    void WatchMinimapTriggers(Ms2.Ui.Hud.MinimapController c)
+    {
+        unwatchMinimapTriggers?.Invoke();
+        unwatchMinimapTriggers = null;
+        if (FindField(this)?.Triggers is not { } triggers) return;
+        Action<int, bool, bool> on = (id, visible, entityFollows) => c.SetTriggerVisible(id, visible, CurrentFieldMapType() == 3, entityFollows);
+        triggers.MinimapVisible += on;
+        unwatchMinimapTriggers = () => triggers.MinimapVisible -= on;
     }
 
     Action unwatchMinimapPortals;

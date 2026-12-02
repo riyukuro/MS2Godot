@@ -51,6 +51,9 @@ public interface ITriggerSounds
 /// (<see cref="QueueCameraSteps"/>); the steps drive the field's camera manager, bound with <see cref="Bind(TriggerCamera)"/>.
 /// An effect event starts or removes the entity's effect through the field's effect service (<see cref="ApplyEffect"/>),
 /// bound with <see cref="Bind(IRegionSkillEffects)"/>; the effects go with the field, as the object's dtor removes its handle.
+/// A mesh event whose fade started (:702-704) and each actor event (:724-726) call UIMinimapDialog::SetTriggerVisible:
+/// <see cref="MinimapVisible"/>, answered by the minimap's trigger marks (AddTrigger @0x141a3e4e0, uiminimapentity.cpp:2818-2843:
+/// <see cref="Ms2.Formats.World.MinimapIcons.TriggerMarks"/>).
 /// The fade (FadeEntity, Fade tenths of a second) runs in <see cref="TriggerFade"/>; a mesh without drawn instances to
 /// fade switches at once. The collision switch does not wait for it. A mesh or rope / ladder event whose fade starts plays
 /// the entity's show or hide effect (<see cref="InsertShowHideEffect"/>).
@@ -59,9 +62,7 @@ public interface ITriggerSounds
 /// scale 0x2d7cad2d); both servers send an empty name, so no live packet reaches it; whether the server's npc ground drops a hidden mesh
 /// (NpcGroundSpace keeps it; the client casts no npc ground: OnFieldAddNpc @0x141718cf0, scenestategame.cpp:3533-3584,
 /// and CNpc::ApplySyncBlock, npcactorandvibrate.cpp:913,965, place an npc at the packet's position + 4 z, so the
-/// server decides); the minimap mark of a mesh event (UIMinimapDialog::SetTriggerVisible, :702-704) and an actor event's
-/// (:724-726), which needs the dialog's trigger marks first (AddTrigger @0x141a3e4e0, uiminimapentity.cpp:2818-2843: an
-/// entity with an icon property 0x6814a50e gets a "triggerobject" mark keyed by its id; our minimap has none yet); the actor sequence's blend (PlayAnimation's 1.0f and false go to the client's own
+/// server decides); the actor sequence's blend (PlayAnimation's 1.0f and false go to the client's own
 /// NiActorManager::SetTargetAnimation, whose body is not in the recomp); a hidden cube's object weapon (IsObjectWeapon; PullObjectWeaponAction::FUN_140959eb0 takes only a cube whose IsVisible is set,
 /// actionkeyobject.cpp:1873-1875; the pull and the mouse pick read the cube's own property, CubeCellMap.TryPullableWeapon, not a trigger's
 /// runtime change of it); the sound Effect kind (<see cref="ApplySound"/>); the camera parts listed at <see cref="TriggerCamera"/>; a trigger mesh drawn as an animated prop (FieldProps); a hidden
@@ -90,6 +91,12 @@ public sealed class FieldTriggers
         /// <summary>Plays the sequence of that name; false (nothing changes) when the actor has none.</summary>
         bool PlayAnimation(string sequence);
     }
+
+    /// <summary>
+    /// UIMinimapDialog::SetTriggerVisible's call (triggeractioncli.cpp:702-704 for a mesh, :724-726 for an actor): the object's id,
+    /// the event's show bool and whether the event also set the entity's IsVisible (an actor's). The minimap mark answers it.
+    /// </summary>
+    public event Action<int, bool, bool> MinimapVisible;
 
     /// <summary>The node that runs the fades, in the tree with the field (null when built without fade draws).</summary>
     public readonly TriggerFade Fader;
@@ -235,6 +242,7 @@ public sealed class FieldTriggers
             if (ev.Kind == TriggerObjectKind.Sound) { if (ApplySound(ev)) n++; continue; }
             if (ev.Kind == TriggerObjectKind.Actor)
             {
+                MinimapVisible?.Invoke(ev.Id, ev.Show, true);      // FindMinimapDialog(0x4e29)->SetTriggerVisible(m_nId, bOn), :724-726
                 if (!actors.TryGetValue(ev.Id, out var a)) continue;
                 a.Visible = ev.Show;            // FUN_140b60e10(entity, bOn), triggeractioncli.cpp:720
                 a.PlayAnimation(ev.Text);       // PlayAnimation(id, strAnim, 1.0f, false), :721-723
@@ -262,7 +270,11 @@ public sealed class FieldTriggers
             // FUN_140b60e40(entity, bShow), triggeractioncli.cpp:679 (rope: :746): after the fade and model swap
             bool collides = colliders.TryGetValue(ev.Id, out var tc);
             if (collides) tc.SetGroup(ev.Show ? tc.Group : HiddenGroup);
-            if (faded && !ev.SkipFx) InsertShowHideEffect(ev);
+            if (faded && !ev.SkipFx)
+            {
+                InsertShowHideEffect(ev);
+                if (ev.Kind == TriggerObjectKind.Mesh) MinimapVisible?.Invoke(ev.Id, ev.Show, false);      // :702-704
+            }
             if (drawn || collides || climbable) n++;
         }
         return n;
