@@ -106,8 +106,9 @@ public class CashCallItemsTests
     public void EveryFieldOfTheDataDecidesTheCallsByItsFlags()
     {
         using var packs = new PackSet(DataSets.Dir());
-        int fields = 0, medic = 0, market = 0, taxiDep = 0, taxiDest = 0;
+        int fields = 0, taxiDep = 0, taxiDest = 0;
         var wrong = new List<string>();
+        var medicIds = new List<int>(); var marketIds = new List<int>();
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
             var f = FieldData.FromEntry(fd);
@@ -119,16 +120,18 @@ public class CashCallItemsTests
             var (mo, mn) = Medic(facts);
             var (ko, kn) = Market(facts);
             var (bo, bn) = Bank(facts);
-            if (f.CashCallMedicProhibit) { medic++; if ((mo, mn) != (CashCallItems.Outcome.Refused, 0x94)) wrong.Add($"{f.Id} medic {mo} {mn}"); }
+            if (f.CashCallMedicProhibit) { medicIds.Add(f.Id); if ((mo, mn) != (CashCallItems.Outcome.Refused, 0x94)) wrong.Add($"{f.Id} medic {mo} {mn}"); }
             else if (mo != CashCallItems.Outcome.Call) wrong.Add($"{f.Id} medic {mo} {mn} on an allowing field");
-            if (f.CashCallMarketProhibit) { market++; if ((ko, kn) != (CashCallItems.Outcome.Refused, 0x99)) wrong.Add($"{f.Id} market {ko} {kn}"); }
+            if (f.CashCallMarketProhibit) { marketIds.Add(f.Id); if ((ko, kn) != (CashCallItems.Outcome.Refused, 0x99)) wrong.Add($"{f.Id} market {ko} {kn}"); }
             else if (ko != CashCallItems.Outcome.Call) wrong.Add($"{f.Id} market {ko} {kn} on an allowing field");
             if ((bo, bn) != (CashCallItems.Outcome.Call, 0)) wrong.Add($"{f.Id} bank {bo} {bn}");
             if (f.CashTaxiNotDeparture) taxiDep++;
             if (f.CashTaxiNotDestination) taxiDest++;
         }
-        TestContext.Out.WriteLine($"{DataSets.Var}: {fields} fields; medic prohibited {medic}, market prohibited {market}, taxi not departure {taxiDep}, not destination {taxiDest}");
-        foreach (var w in wrong.Take(20)) TestContext.Out.WriteLine(w);
+        TestContext.Out.WriteLine($"{DataSets.Var}: {fields} fields; medic prohibited {medicIds.Count}, market prohibited {marketIds.Count}, taxi not departure {taxiDep}, not destination {taxiDest}");
+        TestContext.Out.WriteLine("medic prohibited: " + string.Join(" ", medicIds));
+        TestContext.Out.WriteLine("market prohibited: " + string.Join(" ", marketIds));
+        foreach (var w in wrong) TestContext.Out.WriteLine(w);
         Assert.That(fields, Is.GreaterThan(1000));
         Assert.That(wrong, Is.Empty);
     }
