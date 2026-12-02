@@ -3351,6 +3351,9 @@ public partial class LiveSession
                 live.BuffReceived += Buff;
                 var stats = Ms2Godot.Ui.StubHudData.Instance;
                 FieldNpcs.Placed target = null;
+                // a killed mob's corpse stays a while: it is dropped once a kill is counted since <since> or the npc shows dead
+                // (the kill's exp can come after the npc's death)
+                void DropDead(int since) { if (target != null && (kills > since || live.NpcDead(target.ObjectId))) goneNpcs.Add(target.ObjectId); }
                 // another mob spawned and walked to (the last one died), its distance after the walk (-1 when none came)
                 async System.Threading.Tasks.Task<float> NewTarget()
                 {
@@ -3400,9 +3403,8 @@ public partial class LiveSession
                         {
                             await until(() => string.IsNullOrEmpty(live.player?.SkillSequence), 60 * 4);
                             await until(() => stats.SpCurrent >= stats.SpMax, 60 * 6);
-                            // a prep whose effect comes from a hit (a stack per arrow that lands) needs a live mob every cast;
-                            // a killed one's corpse stays a while, so a kill since the last cast drops it
-                            if (kills > killsAtCast && target != null) goneNpcs.Add(target.ObjectId);
+                            // a prep whose effect comes from a hit (a stack per arrow that lands) needs a live mob every cast
+                            DropDead(killsAtCast);
                             if (!Alive(target)) await NewTarget();
                             if (Alive(target)) hud.FaceScripted(target.Position);
                             killsAtCast = kills;
@@ -3410,13 +3412,14 @@ public partial class LiveSession
                             await frames(30);
                         }
                         await frames(20);
-                        if (kills > killsAtCast && target != null) goneNpcs.Add(target.ObjectId);     // the skill itself goes at a live mob
+                        DropDead(killsAtCast);     // the skill itself goes at a live mob
                         GD.Print($"live: sweep {sid}: prep {n} casts, effect {need} {(live.OwnBuffList?.HasEnabledWithId(need) == true ? "on" : "off")}");
                     }
                     await until(() => string.IsNullOrEmpty(live.player?.SkillSequence), 60 * 4);
                     await until(() => stats.SpCurrent >= stats.SpMax, 60 * 6);
                     await frames(10);
                     // a mob a damage over time killed during the waits: another one, walked to again
+                    DropDead(int.MaxValue);
                     if (!Alive(target)) dist = await NewTarget();
                     if (away > 0 && Alive(target))
                     {
@@ -3471,7 +3474,7 @@ public partial class LiveSession
                         $"hit {live.HitsSent - h0} splash {live.SplashesSent - s0} seq [{string.Join(' ', seqs)}] fx {fx - fx0} " +
                         $"numbers {hitCount.GetValueOrDefault(target) - n0} sp {sp0}->{spLow} ep {ep0}->{epLow} buffs +{buffs - b0}/-{buffEnds - be0}/~{buffUpdates - bu0} [{string.Join(' ', buffIds)}] " +
                         $"failed {live.SkillUseFailures - f0} kill {kills - k0} mob {(target == null ? "none" : Alive(target) ? "alive" : "gone")} cd {cdEarly} (at 10 frames), end {hud.CooldownScripted(sid)} after {Time.GetTicksMsec() - castMs} ms tgt {tgt} numbers on any npc {numbers - nAny0}");
-                    if (kills > k0 && target != null) goneNpcs.Add(target.ObjectId);     // a killed mob's corpse stays a while: the next skill gets a new one
+                    DropDead(k0);     // the next skill gets a live mob
                 }
                 Ui.HudScene.OwnEffectKept -= Fx;
                 live.BuffReceived -= Buff;
