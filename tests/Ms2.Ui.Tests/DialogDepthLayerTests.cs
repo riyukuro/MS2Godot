@@ -89,6 +89,7 @@ public class DialogDepthLayerTests
         [typeof(BeautyStyleDialogController)] = 0xc,        // uibeautyshopstyledialog.cpp:782
         [typeof(ItemColoringDialogController)] = 0xc,       // uiitemcoloringdialog.cpp:253
         [typeof(ItemTreasureMapDialogController)] = 0xc,    // uiitemtreasuremapdialog.cpp:89
+        [typeof(JobChangeDialogController)] = 0xc,          // uijobchangedialog.cpp:113
         [typeof(ItemMergeOptionDialogController)] = 0x1b,   // uiitemmergeoptiondialog.cpp:317
         [typeof(ItemEnchantDialogController)] = 0x1b,       // UIItemModifyDialogBase, uiitemenchantdialog.cpp:332
         [typeof(ItemRemakeOptionDialogController)] = 0x1b,  // UIItemModifyDialogBase, uiitemenchantdialog.cpp:332
