@@ -100,6 +100,27 @@ public class JobChangeDialogTests
         Assert.That(t.Rt.Errors, Is.Empty);
     }
 
+    /// <summary>OnMessage (cinematiccomponent.cpp:984-1002) in its order: the box first, Job mode 2, SendNpcTalkMode0, then
+    /// CloseDialog(0x4e7c); a second yes on the same box (a double click) finds the component gone and sends nothing.</summary>
+    [Test]
+    [GameData]
+    public void TheYesSendsOnceInTheClientsOrder()
+    {
+        var t = LoadTalk();
+        var order = new List<string>();
+        t.C.NextBox = () => order.Add("box");
+        t.C.SendJobChange += () => order.Add("job");
+        t.C.SendEnd += () => order.Add("end");
+        t.C.CloseJobChangeDialog += () => order.Add("close");
+        t.C.Key(TalkCinematicController.TalkKey.Next);
+        var box = t.Box;
+        box.InvokeCallback(0, box);
+        Assert.That(order.Take(4), Is.EqualTo(new[] { "box", "job", "end", "close" }));
+        box.InvokeCallback(0, box);
+        t.C.Key(TalkCinematicController.TalkKey.Next);
+        Assert.That((t.Sent, t.Ended), Is.EqualTo((1, 1)), "one Job mode 2 and one talk end");
+    }
+
     [Test]
     [GameData]
     public void AHardJobAsksTheDifficultyBoxAndNoSendsNothing()
