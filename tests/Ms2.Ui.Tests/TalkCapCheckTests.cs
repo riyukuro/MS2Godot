@@ -49,10 +49,8 @@ public class TalkCapCheckTests
         Assert.That(CommonStringIds.Key(TalkCapCheck.NoCap), Is.EqualTo("s_mirror_err_not_equip_cp"));
     }
 
-    [Test] [GameData("kms")] public void EveryMirrorNoticeHasATextOnKmsData() => NoticeTexts();
-    [Test] [GameData("gms2")] public void EveryMirrorNoticeHasATextOnGms2Data() => NoticeTexts();
-
-    static void NoticeTexts()
+    [Test, GameData]
+    public void EveryMirrorNoticeHasAText()
     {
         var t = new GameTables(TestData.Packs(DataSets.Dir()), "en");
         foreach (int id in new[] { TalkCapCheck.NotEditable, TalkCapCheck.HiddenByGem, TalkCapCheck.NoCap })
@@ -72,10 +70,8 @@ public class TalkCapCheckTests
 
     /// <summary>Whole list: every item with a cap model (slot CP) on the data set, worn in slot 6 with no gem: the talk goes on exactly
     /// for the models the raw data flags (and for no other), else the notice is 0x82, or 0x83 under a transparency gem's slot 0 flag.</summary>
-    [Test] [GameData("kms")] public void EveryCapItemGetsTheClientsAnswerOnKmsData() => Sweep();
-    [Test] [GameData("gms2")] public void EveryCapItemGetsTheClientsAnswerOnGms2Data() => Sweep();
-
-    static void Sweep()
+    [Test, GameData]
+    public void EveryCapItemGetsTheClientsAnswer()
     {
         var packs = TestData.Packs(DataSets.Dir());
         var t = new GameTables(packs, "en");

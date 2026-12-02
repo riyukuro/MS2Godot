@@ -119,7 +119,8 @@ public class TalkUiGateTests
         }
     }
 
-    void EveryNpcTypeMapsToTheClientsUiId()
+    [Test, GameData]
+    public void EveryNpcTypeMapsToTheClientsUiId()
     {
         var packs = TestData.Packs(DataSets.Dir());
         var tables = new GameTables(packs, "en");
@@ -145,10 +146,8 @@ public class TalkUiGateTests
         Assert.That(rows, Is.Not.Empty);
     }
 
-    [Test, GameData("kms")] public void EveryNpcTypeMapsToTheClientsUiId_Kms() => EveryNpcTypeMapsToTheClientsUiId();
-    [Test, GameData("gms2")] public void EveryNpcTypeMapsToTheClientsUiId_Gms2() => EveryNpcTypeMapsToTheClientsUiId();
-
-    void TheRefusalTextsExist()
+    [Test, GameData]
+    public void TheRefusalTextsExist()
     {
         var tables = new GameTables(TestData.Packs(DataSets.Dir()), "en");
         foreach (string key in new[] { CommonStringIds.Key(0x2f7), CommonStringIds.Key(TalkUiGate.StoreOpenBox), TalkUiGate.DeadKey, GuideManager.DialogLimitNotice })
@@ -157,7 +156,4 @@ public class TalkUiGateTests
             Assert.That(tables.Common(key), Is.Not.Null.And.Not.Empty, key);
         }
     }
-
-    [Test, GameData("kms")] public void TheRefusalTextsExist_Kms() => TheRefusalTextsExist();
-    [Test, GameData("gms2")] public void TheRefusalTextsExist_Gms2() => TheRefusalTextsExist();
 }
