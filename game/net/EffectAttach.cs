@@ -144,6 +144,7 @@ public static class EffectAttach
         var model = sk?.GetParentOrNull<Node3D>();
         if (model == null) return null;
         if (string.IsNullOrEmpty(name)) return model.GlobalTransform;
+        World.OffscreenAnimation.SettleSkeleton(sk);   // an unseen stopped model: the pose it would show now
         if (sk.FindBone(name) is int b and >= 0) return BoneWorld(sk, b);
         if (DummiesOf(model) is { } rows && EffectDummyTable.Find(rows.Rows, name) != null
             && DummyWorld.Find(rows.Rows, name, ToClient(model.GlobalTransform), rows.RootName,

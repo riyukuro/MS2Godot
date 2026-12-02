@@ -22,6 +22,7 @@ public sealed class NpcLayer
         public ModelData Data; public KfmFile Kfm; public string Folder; public NpcRow Row;
         public string KfmEntry;                   // the kfm's pack entry (its companion xml's name, KfCompanionKeys)
         public readonly Dictionary<int, Godot.Animation> Anims = new();
+        public readonly Dictionary<int, float> Reach = new();   // the off-screen gate's reach under each sequence (OffscreenAnimation.Reach)
         /// <summary>The sequence ids that hold their last frame when over rather than going on to Idle_A (a clamped talk
         /// sequence, NpcTalkFacing.TalkRun).</summary>
         public readonly HashSet<int> HoldsLast = new();
@@ -145,6 +146,11 @@ public sealed class NpcLayer
         public bool CastLast;                     // CSkillRecord::FUN_141759e40: the record's motion is the level's last
         public double CastEnded = -1;             // StateSkill m_fStartTime once the sequence ended (EndOfSequence); -1 while it plays
         public double PlayEnds;                   // the layer time the sequence Play last started is over; +inf for a looping one
+        public double PlayedAt;                   // the layer time the player last started or sought a sequence, at PlaySpeed
+        public float PlaySpeed = 1f;
+        public Skeleton3D Skel;                   // the body's skeleton, and its child count when built (the gate's MayStop)
+        public int SkelChildren;
+        public Func<bool> MayStop;                // made once per npc: MayStop(this)
         public Node3D EffectUi;                   // PCBase m_spC40: the trigger's effect nif on the Eff_UI node (FUN_141678ad0)
         public TriggerEffectNif EffectUiOf;       // its packet entry (scale, z rotation)
         public Transform3D EffectUiAt;            // the model's global transform it was placed for
@@ -324,6 +330,7 @@ public sealed class NpcLayer
                 {
                     var kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, entry)));
                     a = ModelBuilder.BuildAnimation(kf, m.Data);
+                    if (Gate() is { } g) m.Reach[seqId] = g.ReachOf(m.Data, kf);
                     // the kf's keys with the kfm's companion xml's (NiTextKeyExtraData::LoadBinary): its "end" key may be there,
                     // the first one in that order; then in time order once, as the sequence throws them, so a cast walks them
                     // without sorting
@@ -476,6 +483,13 @@ public sealed class NpcLayer
         player.AnimationChanged += (_, _) => player.SpeedScale = 1f;
         i.Root.AddChild(i.Visual);
         i.ModelNode = i.Visual.GetNodeOrNull<Node3D>(ModelPath);
+        if (Gate() is { } gate && i.ModelNode != null)
+        {
+            i.Skel = i.Visual.GetNodeOrNull<Skeleton3D>(HoldSkeletonPath);
+            i.SkelChildren = i.Skel?.GetChildCount() ?? 0;
+            i.MayStop ??= () => MayStop(i);
+            gate.AddLive(i.Player, i.ModelNode, gate.ReachOf(model.Data, null), i.MayStop);
+        }
         // PCBase::vfunc_10 (pcbase.cpp:919) from CNpc::vfunc_10 (unit_14108e1e0_npcactorandvibrate.cpp:526): the face's group is
         // the Npc library's group of the row's emotion id. An npc is no MyPC, so its frames wait for their textures
         // (CTextureAnimation state 1). A rebuilt body (NpcNotice mode 2) gets a new face on the new body.
@@ -780,6 +794,50 @@ public sealed class NpcLayer
         i.EffectUi.Transform = i.Visual.GlobalTransform.AffineInverse() * world;
     }
 
+    /// <summary>The field's off-screen animation gate (<see cref="World.OffscreenAnimation"/>), null without one: a live npc's
+    /// player stops while it cannot be seen and <see cref="MayStop"/> holds.</summary>
+    public Func<World.OffscreenAnimation> GateOf = () => null;
+    World.OffscreenAnimation gate;
+    World.OffscreenAnimation Gate()
+    {
+        if (gate != null && !GodotObject.IsInstanceValid(gate)) gate = null;
+        return gate ??= GateOf();
+    }
+
+    /// <summary>Before the npc's player is read: the time it owes while stopped off screen is paid first.</summary>
+    AnimationPlayer Settle(Inst i)
+    {
+        if (gate != null && i.Player != null) gate.Settle(i.Player);
+        return i.Player;
+    }
+
+    /// <summary>Before the npc's player plays, seeks, pauses or resumes: it pays what it owes and runs from this frame.</summary>
+    void Wake(Inst i)
+    {
+        if (gate != null && i.Player != null) gate.Wake(i.Player);
+    }
+
+    /// <summary>How long after a start or seek the gate leaves a player running, in its own time: past the 0.12 s cross-fade
+    /// of a play (and a queued sequence's start) with room to spare.</summary>
+    const double FadeSettle = 0.25;
+
+    /// <summary>
+    /// Whether only the drawn pose depends on the npc's player clock until the next play, seek or read (each settles it):
+    /// - playing (a stopped player costs nothing, and its next Play starts a frame later than a running one's);
+    /// - alive (a death sequence's finish shows its exp), not stun-paused, not in a cast's loop (its steps seek the player);
+    /// - on a looping sequence past its cross-fade, or past a one-shot's end and the start of the idle it queued, so nothing
+    ///   is queued and no AnimationChanged comes;
+    /// - nothing hung on a bone since the body was built (an effect on a bone or dummy follows the pose).
+    /// </summary>
+    bool MayStop(Inst i)
+    {
+        if (i.Dead || i.StunPaused || i.PlaySpeed <= 0 || i.Player == null || !i.Player.IsPlaying()) return false;
+        if (i.CastEnded < 0 && i.CastSeq >= 0 && i.Sequence == i.CastSeq) return false;
+        double settled = double.IsPositiveInfinity(i.PlayEnds) ? i.PlayedAt + FadeSettle / i.PlaySpeed : i.PlayEnds + FadeSettle;
+        if (Now < settled) return false;
+        return i.Skel == null || i.Skel.GetChildCount() == i.SkelChildren;
+    }
+
     /// <summary>CAnimationManager::PlayAnimation (animationmanager.cpp:238-290): <paramref name="force"/> (bForce) plays the sequence
     /// from its start even when it is the one playing; without it a Play of the playing sequence goes on where it is. A start
     /// times the sequence's "end" key from now by its kf's own cycle (<see cref="Inst.SeqEnd"/>), whatever state played it:
@@ -793,12 +851,15 @@ public sealed class NpcLayer
             i.SeqEnd = i.Model.Ends.TryGetValue(seqId, out var end)
                 ? Ms2.Net.Replay.SequenceEndClock.Start(Now, end.EndKey, end.Duration, end.Loops, Math.Max(speed, 0.01f))
                 : Ms2.Net.Replay.SequenceEndClock.None;
+        Wake(i);
         var lib = i.Player.GetAnimationLibrary("");
         if (!lib.HasAnimation(name)) lib.AddAnimation(name, a);
         bool again = force && i.Player.CurrentAnimation == name;
         i.Player.Play(name, 0.12);
         if (again) i.Player.Seek(0, true);
         i.Player.SpeedScale = speed;
+        i.PlayedAt = Now; i.PlaySpeed = speed;
+        if (gate != null && i.Model.Reach.TryGetValue(seqId, out float reach)) gate.Widen(i.Player, reach, a);
         i.Playing = name; i.Sequence = seqId; SequencesPlayed++;
         // kept once per play, so the skill state's end (SkillEnd) reads no animation state each frame; from the player's
         // position, since a Play of the animation already playing goes on from where it is rather than from its start
@@ -943,6 +1004,7 @@ public sealed class NpcLayer
         foreach (var (objectId, i) in inst)
         {
             if (i.Dead || i.Placeholder || i.Visual == null || !GodotObject.IsInstanceValid(i.Visual)) continue;
+            Settle(i);
             float d = RemoteLayer.NearestHoldNode(i.Visual.GetNodeOrNull<Skeleton3D>(HoldSkeletonPath), null, from, out string n);
             if (d > maxDist || !RemoteLayer.Nearer(d, objectId, best, id)) continue;
             best = d;
@@ -977,6 +1039,7 @@ public sealed class NpcLayer
         if (i.Placeholder || i.Visual == null || !GodotObject.IsInstanceValid(i.Visual)) return false;
         var sk = i.Visual.GetNodeOrNull<Skeleton3D>(HoldSkeletonPath);
         if (sk == null || !sk.IsInsideTree()) return false;
+        Settle(i);
         if (i.AnchorBones == null)
         {
             i.AnchorBones = new int[rows.Length];
@@ -1263,13 +1326,13 @@ public sealed class NpcLayer
         inst.TryGetValue(id, out var i) ? i.Model?.Kfm.Sequences.FirstOrDefault(q => pick(q.Name))?.Id ?? -1 : -1;
 
     /// <summary>The animation the npc's player is on (a queued one once it started), null when the npc or its model is missing.</summary>
-    public string CurrentAnimation(int id) => inst.TryGetValue(id, out var i) && i.Player != null ? i.Player.CurrentAnimation : null;
+    public string CurrentAnimation(int id) => inst.TryGetValue(id, out var i) && i.Player != null ? Settle(i).CurrentAnimation : null;
 
     /// <summary>The npc's state and the name of the sequence its player is on (a live check's log line); (0, null) without the npc.</summary>
     public (byte State, string Sequence) Motion(int id)
     {
         if (!inst.TryGetValue(id, out var i)) return (0, null);
-        string cur = i.Player?.CurrentAnimation;
+        string cur = i.Player == null ? null : Settle(i).CurrentAnimation;
         if (cur is { Length: > 1 } && cur[0] == 's' && int.TryParse(cur.AsSpan(1), out int sid))
             cur = i.Model?.Kfm.ById(sid)?.Name ?? cur;
         return (i.State, cur);
@@ -1509,6 +1572,7 @@ public sealed class NpcLayer
         if (a == null) { NoDeathSequence++; return; }
         a.LoopMode = Godot.Animation.LoopModeEnum.None;
         string name = $"s{seq.Id}";
+        Wake(i);
         var lib = i.Player.GetAnimationLibrary("");
         if (!lib.HasAnimation(name)) lib.AddAnimation(name, a);
         i.Player.Play(name, 0.1);
@@ -1869,6 +1933,7 @@ public sealed class NpcLayer
         bool paused = i.State == 0x12 && s.Paused;
         if (paused == i.StunPaused || i.Player == null) return;
         i.StunPaused = paused;
+        Wake(i);
         if (paused) i.Player.Pause();
         else i.Player.Play();
     }
@@ -2009,6 +2074,7 @@ public sealed class NpcLayer
         i.State = 0x10;
         // the motion's repeats and the cast sequence's loop keys from where it plays now
         // and its text keys through TextKeyEvent for the motion's tag, loop and loop keep effects and its attacks (CastKeySink)
+        Wake(i);
         if (i.CastSeq >= 0 && i.Model.LoopKeys.TryGetValue(i.CastSeq, out var keys))
             i.CastLoop.Begin(motion.LoopCount, chargingSkill, Now, (float)i.Player.CurrentAnimationPosition, (float)i.Player.SpeedScale,
                 keys.Start, keys.End, i.Model.Keys.GetValueOrDefault(i.CastSeq),
@@ -2061,9 +2127,11 @@ public sealed class NpcLayer
         if (to < 0f) return;
         float speed = i.CastLoop.Speed;   // m_fSpeed
         i.CastSpeed = speed;
+        Wake(i);
         if (i.Player.CurrentAnimation != i.Playing) i.Player.Play(i.Playing, 0);
         i.Player.Seek(to, true);
         i.Player.SpeedScale = speed;
+        i.PlayedAt = Now; i.PlaySpeed = speed;
         i.PlayEnds = Now + Math.Max(i.Player.CurrentAnimationLength - to, 0) / speed;
         i.SeqEnd = i.Model.Ends.TryGetValue(i.CastSeq, out var end)
             ? Ms2.Net.Replay.SequenceEndClock.Start(Now - to / speed, end.EndKey, end.Duration, end.Loops, speed)

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Godot;
 using Ms2.Formats.Model;
 
@@ -8,8 +9,10 @@ namespace Ms2Godot.World;
 /// it can be seen again, so every drawn frame shows the pose continuous playback gives. Covers the bodies FieldNpcs places
 /// (stand-in npcs, mobs, actors, trigger/interact/breakable actors) and FieldProps' animated props. Their sequences have only
 /// transform tracks: no text keys, method tracks or finished signals are read from them, so nothing but the pose depends on
-/// their playback. Live npcs (NpcLayer), reactors and remote players are not registered: their text keys and finished
-/// signals drive sound and gameplay.
+/// their playback. Live npcs (NpcLayer) are registered with a test of their own (<see cref="AddLive"/>): their text keys and
+/// finished signals drive sound and gameplay, so they stop only while that test holds (a looping sequence with nothing queued,
+/// past its cross-fade, alive, nothing hung on a bone) and NpcLayer settles them before it plays, seeks or reads them.
+/// Reactors and remote players are not registered.
 ///
 /// "Can be seen" is conservative:
 /// - a sphere around the model that holds every vertex at every pose of its sequence (<see cref="Reach"/>), not the rest pose;
@@ -34,10 +37,14 @@ public sealed partial class OffscreenAnimation : Node
         public bool Paused;
         public bool Started;   // a sequence started while stopped: its first frame takes no time (see Played)
         public double Owed;
+        public Func<bool> MayStop;   // a live npc's: false keeps it running whether seen or not
     }
 
     readonly List<Entry> entries = new();
     readonly Dictionary<AnimationPlayer, Entry> byPlayer = new();
+    // the gate each registered player is in, for reads that hold only the skeleton (SettleSkeleton)
+    static readonly ConditionalWeakTable<AnimationPlayer, OffscreenAnimation> gateOf = new();
+    static readonly NodePath PlayerPath = "AnimationPlayer";
 
     /// <summary>The field's sun; its shadow keeps casters on screen moving while it casts.</summary>
     public DirectionalLight3D Sun;
@@ -70,6 +77,20 @@ public sealed partial class OffscreenAnimation : Node
         var e = new Entry { Player = player, Space = space, Parent = player.GetParent(), Reach = reach * 1.1f + Margin, Casts = Casts(space) };
         entries.Add(e);
         byPlayer[player] = e;
+        gateOf.AddOrUpdate(player, this);
+        Count = entries.Count;
+    }
+
+    /// <summary>Registers a live npc's player, which may hold sequences with signal listeners and text keys: it stops only while
+    /// unseen and <paramref name="mayStop"/> says its pose is the only thing its clock drives until the next play, seek or read,
+    /// each of which <see cref="Settle"/>s it first.</summary>
+    public void AddLive(AnimationPlayer player, Node3D space, float reach, Func<bool> mayStop)
+    {
+        if (player == null || space == null || mayStop == null || byPlayer.ContainsKey(player)) return;
+        var e = new Entry { Player = player, Space = space, Parent = player.GetParent(), Reach = reach * 1.1f + Margin, Casts = Casts(space), MayStop = mayStop };
+        entries.Add(e);
+        byPlayer[player] = e;
+        gateOf.AddOrUpdate(player, this);
         Count = entries.Count;
     }
 
@@ -84,6 +105,7 @@ public sealed partial class OffscreenAnimation : Node
             player.ProcessMode = ProcessModeEnum.Inherit;
             entries.Remove(e);
             byPlayer.Remove(player);
+            gateOf.Remove(player);
             Count = entries.Count;
             return;
         }
@@ -154,6 +176,27 @@ public sealed partial class OffscreenAnimation : Node
         }
     }
 
+    /// <summary>Before a one-time read of <paramref name="sk"/>'s bones (an effect placed at a bone's frame once): settles the
+    /// model's player beside it when a gate holds it, so the read sees the pose continuous playback would have reached.</summary>
+    public static void SettleSkeleton(Skeleton3D sk)
+    {
+        if (sk?.GetParent()?.GetNodeOrNull<AnimationPlayer>(PlayerPath) is { } p && gateOf.TryGetValue(p, out var g)) g.Settle(p);
+    }
+
+    /// <summary>Before a live npc's player plays or seeks (<see cref="AddLive"/>): pays the time it owes and lets it run again
+    /// from this frame, so it takes a new sequence's start frame itself, as a running player does. Its MayStop holds it
+    /// running past the change; the next pass stops it again only once that test allows.</summary>
+    public void Wake(AnimationPlayer player)
+    {
+        if (player == null || !byPlayer.TryGetValue(player, out var e)) return;
+        Settle(player);
+        if (!e.Paused) return;
+        e.Paused = false;
+        e.Started = false;
+        e.Player.ProcessMode = ProcessModeEnum.Inherit;
+        PausedCount--;
+    }
+
     /// <summary>After a stopped player starts a sequence without seeking (Play alone): the player's first frame of a newly
     /// started sequence takes no time, so the next frame it would have run is not owed. A Seek with update spends that first
     /// frame at once, so it needs no call. The change is taken to come before the players run in the frame, as the live
@@ -197,6 +240,7 @@ public sealed partial class OffscreenAnimation : Node
             {
                 byPlayer.Remove(e.Player);
                 entries.RemoveAt(i);
+                gateOf.Remove(e.Player);
                 Count = entries.Count;
                 continue;
             }
@@ -206,7 +250,7 @@ public sealed partial class OffscreenAnimation : Node
                 if (e.Started) e.Started = false;   // the frame a started sequence would have spent at its start
                 else e.Owed += delta;
             }
-            bool seen = !haveView || Seen(e, shadows, dir);
+            bool seen = !haveView || (e.MayStop != null && !e.MayStop()) || Seen(e, shadows, dir);
             if (seen && e.Paused)
             {
                 e.Paused = false;
