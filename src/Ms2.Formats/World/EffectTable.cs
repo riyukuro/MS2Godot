@@ -202,11 +202,14 @@ public sealed class EffectTable
     readonly Dictionary<string, List<EffectPart>> cache = new(StringComparer.OrdinalIgnoreCase);
     public EffectTable(PackSet packs) { this.packs = packs; }
 
+    /// <summary>The effect of one xml path. The client trims the path before it opens the file (EffectDataManager::LoadEffectData
+    /// @0x14119fc50, effectservice.cpp:594-629: TrimLeft and TrimRight after GetEffectData @0x14119f870, :556-577, has made it
+    /// lower case with forward slashes), so a path the data writes with a blank at either end names the same file.</summary>
     public List<EffectPart> Get(string xmlPath)
     {
         if (string.IsNullOrEmpty(xmlPath)) return null;
         if (cache.TryGetValue(xmlPath, out var l)) return l;
-        string entry = "effect/" + xmlPath.Replace('\\', '/').ToLowerInvariant();
+        string entry = "effect/" + xmlPath.Replace('\\', '/').ToLowerInvariant().Trim();
         List<EffectPart> parts = null;
         if (packs.Exists("Xml", entry))
         {
