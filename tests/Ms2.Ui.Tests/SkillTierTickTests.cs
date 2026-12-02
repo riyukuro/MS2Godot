@@ -246,6 +246,12 @@ public class SkillTierTickTests
             .Where(m => m is FieldInfo or PropertyInfo).Select(m => m.Name).OrderBy(n => n).ToList();
         Assert.That(members, Is.EquivalentTo(SumInputs.Concat(NotSumInputs)),
             "a new AdditionalBuff member: list it; when FUN_140972a00's sums read it, make it a property that bumps the list");
+        // the non-public state too: the setters' backing fields and the list; a new private field read by the sums has to be
+        // listed here as well (compiler-made backing fields of auto properties are the public members above)
+        var hidden = typeof(AdditionalBuff).GetMembers(BindingFlags.NonPublic | BindingFlags.Instance)
+            .Where(m => m is FieldInfo or PropertyInfo && !m.Name.Contains('<')).Select(m => m.Name).OrderBy(n => n).ToList();
+        Assert.That(hidden, Is.EquivalentTo(new[] { "overlapCount", "enabled", "suspended", "heldInSums", "levelData", "list" }),
+            "a new non-public AdditionalBuff member: when FUN_140972a00's sums read it, its writers bump the list");
         foreach (string name in SumInputs)
         {
             var p = typeof(AdditionalBuff).GetProperty(name);
@@ -282,7 +288,9 @@ public class SkillTierTickTests
     [Test]
     public void EveryWriterOfTheHeldEffectsAndTheBackingFieldsIsKnown()
     {
-        var lines = Source("src", "Ms2.Ui", "Skills", "AdditionalBuffs.cs").Split('\n');
+        // code only: a "Bump();" in a comment does not count
+        var lines = Source("src", "Ms2.Ui", "Skills", "AdditionalBuffs.cs").Split('\n')
+            .Select(l => l.IndexOf("//", StringComparison.Ordinal) is int c and >= 0 ? l[..c] : l).ToArray();
         // the held effects (m_mapAdditional): the field stays private, its writers are Add, Remove and ClearAll, each bumps
         var map = typeof(AdditionalBuffList).GetField("map", BindingFlags.NonPublic | BindingFlags.Instance);
         Assert.That(map, Is.Not.Null.And.Property("IsPrivate").True);
@@ -290,7 +298,7 @@ public class SkillTierTickTests
         var writers = new List<string>();
         for (int i = 0; i < lines.Length; i++)
         {
-            if (!writer.IsMatch(lines[i]) || lines[i].TrimStart().StartsWith("//")) continue;
+            if (!writer.IsMatch(lines[i])) continue;
             writers.Add(lines[i].Trim());
             bool bumped = lines.Skip(i).Take(3).Any(l => l.Contains("Bump();"));
             Assert.That(bumped, Is.True, $"line {i + 1}: a write to the held effects without Bump(): {lines[i].Trim()}");
