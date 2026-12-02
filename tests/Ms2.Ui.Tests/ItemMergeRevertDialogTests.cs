@@ -193,6 +193,29 @@ public class ItemMergeRevertDialogTests
         Assert.That(r.C.Picked, Is.Null);
     }
 
+    [GameData]
+    [Test]
+    public void ATierOptionShowsItsTierText()
+    {
+        // GetMergeOptionDescription(item, 1) (uiitemmergerevertdialog.cpp:198 -> itemmergeoptiontable.cpp:608): a tier
+        // ability's row is the tooltip's tier text (FUN_140631830 -> FUN_140630ea0), not "name value"
+        var r = new Rig();
+        r.Model.Player.JobGroup = 10;
+        foreach (int f in new[] { 0xe7, 8, 0x12, 0x25 }) r.Model.Features.Add(f);   // every job group offered (FUN_1402226b0)
+        var (_, item) = r.Pair();
+        ((EquipItem)item.Record).Options.Special[4][0x4e] = 2;
+        r.C.UseFromInventory(item);
+        Assert.That(r.C.Picked, Is.SameAs(item));
+        var tip = new ItemTooltip(r.Model, 0);
+        string tier = tip.SkillTierText(0x4e, 2, item.Data);
+        Assert.That(tier, Is.Not.Empty, "the tier text of tier 2 for the item's jobs");
+        string want = Ms2.Formats.World.ReservedWords.StripTags(
+            Ms2.Quest.ClientFormat.Format("{0}{1}", "s_tooltip_itemoption_kinds_merge", tip.MergeOptionDescription(item)));
+        Assert.That(r.C.OptionText, Is.EqualTo(want));
+        Assert.That(r.C.OptionText, Does.Contain(Ms2.Formats.World.ReservedWords.StripTags(tier)));
+        Assert.That(r.C.OptionText, Does.Not.Contain(r.Model.Tables.SpecialAbilityName(0x4e) + " 2"), "not the name and value");
+    }
+
     [Test]
     public void MergeKindOfSubtypes()
     {

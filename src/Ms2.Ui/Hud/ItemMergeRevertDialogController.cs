@@ -15,7 +15,7 @@ namespace Ms2.Ui.Hud;
 /// <see cref="CheckItem"/>, and onOk sends ItemMerge mode 6 (scroll uid, item uid). The server's mode 6 answer
 /// (<see cref="ShowReverted"/>) is a notice and the close.
 /// <para>STILL-OPEN: the revert price (CLua::CalcItemMergeRevertMeso is a game Lua function: <see cref="RevertMeso"/> is the
-/// host's), the exact text of GetMergeOptionDescription (here every merged option on its own line), CItemData::FUN_14053d460's
+/// host's), CItemData::FUN_14053d460's
 /// type 0x17 branch, the notice kind 3 look, the slot's drag-out (FUN_1422aeed0 unrecovered), the inventory slot redraws.</para>
 /// </summary>
 public sealed class ItemMergeRevertDialogController : UiController, IDragSlotOwner
@@ -127,27 +127,19 @@ public sealed class ItemMergeRevertDialogController : UiController, IDragSlotOwn
         Picked = item;
         if (Host?.Entity == null || closing || Model == null) return;
         Host.Push(TypeName);
-        string text = Ms2.Formats.World.ReservedWords.StripTags(ClientFormat.Format("{0}{1}", T("s_tooltip_itemoption_kinds_merge"), OptionDescription(item)));
+        string text = OptionText = Ms2.Formats.World.ReservedWords.StripTags(ClientFormat.Format("{0}{1}", T("s_tooltip_itemoption_kinds_merge"), OptionDescription(item)));
         Host.Invoke(Host.Entity, "setData", Host.Obj(
             ("isReady", 0), ("binding", TypeName), ("name", ItemName(item)), ("optionStr", text),
             ("enabled", CheckItem(item) == CheckOk), ("itemGUID", item.Uid.ToString(CultureInfo.InvariantCulture)),
             ("price", RevertMeso(item.Rarity, item.Data.EquipSubtype))));
     }
 
-    /// <summary>GetMergeOptionDescription(item, 1): the merged (group 4) options, one per line.</summary>
-    string OptionDescription(Item item)
-    {
-        var o = item.Record?.Options;
-        if (o == null) return "";
-        var lines = new List<string>();
-        foreach (var (stat, v) in o.Stat[4]) lines.Add((Model.Tables.StatName(stat) + " " + StatValue(stat, v)).Trim());
-        foreach (var (sp, v) in o.Special[4]) lines.Add((Model.Tables.SpecialAbilityName(sp) + " " + SpecialValue(sp, v)).Trim());
-        return string.Join("\n", lines);
-    }
+    /// <summary>The optionStr last given to the movie's setData.</summary>
+    internal string OptionText { get; private set; }
 
-    static string Percent(float rate) => ClientFormat.Format("{0:0.1f}", rate * 100.0f) + "%";
-    string StatValue(int stat, int v) => Model.Tables.ItemOptions.IsStatRate(stat) ? Percent(v / 1000.0f) : v.ToString(CultureInfo.InvariantCulture);
-    string SpecialValue(int sp, int v) => Model.Tables.ItemOptions.IsSpecialRate(sp) ? Percent(v / 1000.0f) : v.ToString(CultureInfo.InvariantCulture);
+    /// <summary>GetMergeOptionDescription(item, 1) (uiitemmergerevertdialog.cpp:198, itemmergeoptiontable.cpp:608): the
+    /// tooltip's port, <see cref="ItemTooltip.MergeOptionDescription"/>.</summary>
+    string OptionDescription(Item item) => new ItemTooltip(Model, 0).MergeOptionDescription(item);
 
     // ---- the movie's commands and the answer -------------------------------------------------------------------------
 
