@@ -120,7 +120,54 @@ public sealed partial class EffectInstance : Node3D
     public int ParticlesEmitted;
     public float Delay;                  // seconds before it starts (the effect xml's startDelay)
     /// <summary>Placement in file space (Z up): translate, rotate, scale from the effect xml.</summary>
-    public Transform3D FileSpace { set => z.Transform = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 2), Vector3.Zero) * value; }
+    public Transform3D FileSpace
+    {
+        set { var zt = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 2), Vector3.Zero) * value; z.Transform = zt; rootAt = zt.Origin; }
+    }
+    Vector3 rootAt;                      // the effect root's point in this node's frame (z's origin), kept for the onGround snap
+
+    /// <summary>
+    /// CEffectNode::SetOnGround (effectservice.cpp:1008), which CNifEffect sets from the part's onGround
+    /// (nifeffectparam.cpp:715), and its use in CEffectNode::UpdateWorldData (@0x1411a3720, effectservice.cpp:941-988): each
+    /// frame, after the parent's transform and the root's movement, the root's world translate is cast 60 straight down and
+    /// set to the hit plus the lift (<see cref="EffectGround.OnGround"/>); rotation and scale are kept, and a miss keeps the
+    /// unsnapped translate. Here every step of the effect (<see cref="Tick"/>) snaps the root from <paramref name="place"/>,
+    /// the placement in its parent the caller would set without the snap, so a root on a moving node (a bone, an actor's
+    /// node or dummy, a weapon) or one whose ground changes follows the ground. The step runs after the hosts that copy
+    /// their parent's world (SeparateNode3D, EffectDummyNode3D at 1000). Set it after <see cref="FileSpace"/>; the
+    /// transform is assigned only when the snapped placement changes.
+    /// </summary>
+    public void SetOnGround(bool on, Transform3D place)
+    {
+        onGround = on; groundPlace = place; groundSet = false;
+        ProcessPriority = on ? OnGroundPriority : 0;
+    }
+
+    /// <summary><see cref="SetOnGround"/> on, and the snap at the start (for the view test and the first frame) under
+    /// <paramref name="host"/>, the parent it joins next. Set <see cref="FileSpace"/> first.</summary>
+    public void PlaceOnGround(Transform3D place, Node3D host)
+    {
+        SetOnGround(true, place);
+        Transform = groundLast = EffectGround.OnGround(place, host, rootAt); groundSet = true;
+    }
+
+    /// <summary>After the hosts that follow their parent's world (priority 1000).</summary>
+    public const int OnGroundPriority = 1001;
+    bool onGround, groundSet;
+    Transform3D groundPlace, groundLast;
+    Node3D groundHost;                   // the parent, taken on entering the tree
+
+    /// <summary>Whether the root is snapped each step (<see cref="SetOnGround"/>).</summary>
+    public bool OnGround => onGround;
+
+    void SnapToGround()
+    {
+        if (groundHost is not { } host) return;
+        var t = EffectGround.OnGround(groundPlace, host, rootAt);
+        if (groundSet && t == groundLast) return;
+        groundLast = t; groundSet = true;
+        Transform = t;
+    }
 
     static readonly Dictionary<string, Shader> partShaders = new();
     static readonly Dictionary<string, Shader> meshShaders = new();
@@ -1257,12 +1304,14 @@ void fragment() {
         if (Finished) return;
         if (Delay > 0) { Delay -= (float)delta; if (shown) { z.Visible = false; shown = false; } return; }
         if (!shown) { z.Visible = true; shown = true; }
+        if (onGround) SnapToGround();
         Advance((float)delta);
     }
 
     public override void _EnterTree()
     {
         inTree = true;
+        groundHost = GetParent() as Node3D;
         // the mesh and particle shaders' culled side for the world the effect is placed in (RenderModes): checked on entering the tree,
         // as the placement is set after construction. Only here: every caller sets Transform and FileSpace before AddChild,
         // and the scene's own node keys scale by one float, so the sign cannot change later. A caller that turns a placed
@@ -1293,7 +1342,7 @@ void fragment() {
             if (!ps.Def.MeshParticles && ps.Def.Material.Mesh.Cull != FaceCull.None) ps.Mat.Shader = PartShader(ps.Def, mirrored);
     }
     bool mirrored;
-    public override void _ExitTree() => inTree = false;
+    public override void _ExitTree() { inTree = false; groundHost = null; }
 
     // the frame's camera, fetched once per frame for all effects (one viewport holds them); its position is still read
     // per effect, as the camera may move between two effects' _Process

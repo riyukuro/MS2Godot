@@ -565,14 +565,21 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             {
                 // AttachToOwnerNode (nifeffectparam.cpp:1044): in the world at the actor's node, not following it
                 fx.FileSpace = ModelBuilder.ToGodot(at.Compose(local));
-                fx.Transform = GlobalTransform.AffineInverse() * CombatLayer.ActorPlace(part, actor);
-                if (part.OnGround) fx.Transform = EffectGround.OnGround(fx.Transform, this, FieldBuilder.ToGodotPoint(at.Compose(local).T));
+                var place = GlobalTransform.AffineInverse() * CombatLayer.ActorPlace(part, actor);
+                fx.Transform = place;
+                if (part.OnGround) { fx.Transform = EffectGround.OnGround(place, this, FieldBuilder.ToGodotPoint(at.Compose(local).T)); fx.SetOnGround(true, place); }
                 AddChild(fx);
             }
             else if (actor != null)
             {
                 fx.FileSpace = hung.OwnTransform ? ModelBuilder.ToGodot(at.Compose(local)) : Transform3D.Identity;
                 fx.Transform = hung.Place;
+                // onGround on a root on the actor's node: snapped on each step as the node moves (EffectInstance.SetOnGround)
+                if (part.OnGround)
+                {
+                    fx.Transform = EffectGround.OnGround(hung.Place, hung.Host, hung.OwnTransform ? FieldBuilder.ToGodotPoint(at.Compose(local).T) : Vector3.Zero);
+                    fx.SetOnGround(true, hung.Place);
+                }
                 hung.Host.AddChild(fx);
                 if (keep && part.AttachKind == 1 && !part.Loop)
                 {
@@ -583,9 +590,13 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             else
             {
                 fx.FileSpace = ModelBuilder.ToGodot(at.Compose(local));
-                // onGround on a root in the world (EffectNode::UpdateWorldData, effectservice.cpp:971-983): on the ground
-                // below it (EffectGround); a root on an actor's node (types 1-4) is not snapped
-                if (part.OnGround && part.AttachKind == 0) fx.Transform = EffectGround.OnGround(fx.Transform, this, FieldBuilder.ToGodotPoint(at.Compose(local).T));
+                // onGround (EffectNode::UpdateWorldData, effectservice.cpp:971-983): on the ground below it (EffectGround), at the
+                // start and on each step, whatever its attach type (CNifEffect sets it on every root, nifeffectparam.cpp:715)
+                if (part.OnGround)
+                {
+                    fx.Transform = EffectGround.OnGround(Transform3D.Identity, this, FieldBuilder.ToGodotPoint(at.Compose(local).T));
+                    fx.SetOnGround(true, Transform3D.Identity);
+                }
                 AddChild(fx);
             }
             if (keep) nodes.Add(fx);

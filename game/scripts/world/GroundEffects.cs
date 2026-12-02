@@ -57,6 +57,10 @@ public partial class GroundEffects : Node3D
             var fx = reuse ? bin.Free.Pop() : new EffectInstance(sc, builder, part.Duration, seed++, part.UseLighting, true, part.Duration <= 0);
             fx.Position = at; fx.Rotation = new Vector3(0, yawRadians, 0);
             fx.FileSpace = new Transform3D(new Basis(q).Scaled(new Vector3(s, s, s)), new Vector3(part.Translate[0], part.Translate[1], part.Translate[2]));
+            // onGround (EffectNode::UpdateWorldData, effectservice.cpp:971-983): the root on the ground below it, at the start
+            // and on each step; a kept effect played again for a part without it stops snapping
+            if (part.OnGround) fx.PlaceOnGround(fx.Transform, this);
+            else if (reuse) fx.SetOnGround(false, default);
             if (reuse) fx.Restart(part.StartDelay);
             else { fx.Delay = part.StartDelay; fx.Release = bin.Release; Built++; }
             AddChild(fx);

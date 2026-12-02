@@ -19,7 +19,8 @@ public sealed class CombatLayer
     readonly ModelBuilder mb; readonly PackSet packs; readonly EffectTable effects; readonly Node3D parent;
     readonly Dictionary<string, (ModelData md, bool particles)> models = new(StringComparer.OrdinalIgnoreCase);
     readonly List<(Label3D label, float age)> numbers = new();
-    readonly List<(Node3D node, float born, float start, float end, List<StandardMaterial3D> mats)> live = new();
+    // the mesh stand-ins; an onGround one keeps its unsnapped placement (basePlace) and root point (fileAt) for its snap
+    readonly List<(Node3D node, float born, float start, float end, List<StandardMaterial3D> mats, bool onGround, Transform3D basePlace, Godot.Vector3 fileAt)> live = new();
     readonly Shader barShader;
     readonly Dictionary<string, EffectScene> scenes = new(StringComparer.OrdinalIgnoreCase);
     public bool Particles = true;
@@ -208,8 +209,11 @@ void fragment() {
             if (FxTrace && actor != null)
                 GD.Print($"fx: part {part.AttachKind} {part.FilePath} [{part.ParentNode}] starts at {actor.GlobalTransform.AffineInverse() * (host.GlobalTransform * place).Origin} on the actor");
             var ownAt = own ? G(part.Translate[0], part.Translate[1], part.Translate[2]) : Godot.Vector3.Zero;
-            // onGround on a root in the world (EffectNode::UpdateWorldData, effectservice.cpp:971-983): on the ground below it
-            if (part.OnGround && part.AttachKind == 0) place = EffectGround.OnGround(place, host, ownAt);
+            // onGround (EffectNode::UpdateWorldData, effectservice.cpp:971-983): the root on the ground below it, whatever it
+            // hangs on, here for the view test below (the root's Update runs before it, nifeffectparam.cpp:740-746) and again
+            // on every step from the unsnapped placement (EffectInstance.SetOnGround)
+            var basePlace = place;
+            if (part.OnGround) place = EffectGround.OnGround(place, host, ownAt);
             // CNifEffect::vfunc_3 (nifeffectparam.cpp:757-766): the part's root at its world place, row 1 at the part's
             // viewDistance for the effect's kind; out of view, the part is not made. No caller here sets the target's
             // no-cull flag (m_b30: AdditionalCli's keep effects and the kind 0 area effects only).
@@ -220,7 +224,7 @@ void fragment() {
                     || part.RandomParent >= 0 && Skip.RandomOutOfView(parts[part.RandomParent], casterKind, spot, eye))
                 { PartsOutOfView++; continue; }
             }
-            if (Particles && TryScene(part, place, host, own)) continue;
+            if (Particles && TryScene(part, place, basePlace, host, own)) continue;
             var e = Effect(part.FilePath);
             if (e == null) { EffectsNoNif++; MissingEffects.Add(part.FilePath); continue; }
             if (e.Value.particles) { EffectsWithParticles++; ParticleEffects.Add(part.FilePath); }
@@ -244,7 +248,7 @@ void fragment() {
                     c.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; c.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
                     mi.SetSurfaceOverrideMaterial(0, c); mats.Add(c);
                 }
-            live.Add((holder, 0f, part.StartDelay, part.StartDelay + Mathf.Min(dur, 3f), mats));
+            live.Add((holder, 0f, part.StartDelay, part.StartDelay + Mathf.Min(dur, 3f), mats, part.OnGround, basePlace, ownAt));
             EffectsSpawned++;
         }
     }
@@ -348,8 +352,9 @@ void fragment() {
         EffectAttach.FrameOf(actor, name) is { } w ? w * EffectAttach.YUp : actor.GlobalTransform;
 
     /// <summary>Plays an effect part through the scene runtime (particles and controllers) at <paramref name="place"/> under
-    /// <paramref name="host"/>; false when the nif could not be read as a scene.</summary>
-    bool TryScene(EffectPart part, Transform3D place, Node3D host, bool own)
+    /// <paramref name="host"/>; false when the nif could not be read as a scene. An onGround part's root snaps on each step from
+    /// <paramref name="basePlace"/>, the placement before the snap.</summary>
+    bool TryScene(EffectPart part, Transform3D place, Transform3D basePlace, Node3D host, bool own)
     {
         var sc = Scene(part.FilePath);
         if (sc == null) return false;
@@ -358,6 +363,7 @@ void fragment() {
         float s = part.Scale <= 0 ? 1 : part.Scale;
         var q = new Godot.Quaternion(Godot.Vector3.Back, Mathf.DegToRad(part.Rotation[2])) * new Godot.Quaternion(Godot.Vector3.Up, Mathf.DegToRad(part.Rotation[1])) * new Godot.Quaternion(Godot.Vector3.Right, Mathf.DegToRad(part.Rotation[0]));
         inst.FileSpace = own ? new Transform3D(new Basis(q).Scaled(new Godot.Vector3(s, s, s)), new Godot.Vector3(part.Translate[0], part.Translate[1], part.Translate[2])) : Transform3D.Identity;
+        if (part.OnGround) inst.SetOnGround(true, basePlace);
         host.AddChild(inst);
         SceneEffects++; EffectsSpawned++;
         if (sc.Systems.Count > 0) { ParticleSystemsRun += sc.Systems.Count; EffectsWithParticles++; ParticleEffects.Add(part.FilePath); }
@@ -383,13 +389,14 @@ void fragment() {
         }
         for (int i = live.Count - 1; i >= 0; i--)
         {
-            var (n, born, start, end, mats) = live[i];
+            var (n, born, start, end, mats, onGround, basePlace, fileAt) = live[i];
             if (!GodotObject.IsInstanceValid(n)) { live.RemoveAt(i); continue; }   // its actor went and took it
             born += dt;
             if (born >= start) n.Visible = true;
+            if (onGround && n.GetParent() is Node3D host) n.Transform = EffectGround.OnGround(basePlace, host, fileAt);
             float a = Mathf.Clamp(1f - (born - start) / Mathf.Max(end - start, 0.05f), 0f, 1f) * 0.85f;
             foreach (var m in mats) m.AlbedoColor = new Color(m.AlbedoColor, a);
-            if (born >= end) { n.QueueFree(); live.RemoveAt(i); } else live[i] = (n, born, start, end, mats);
+            if (born >= end) { n.QueueFree(); live.RemoveAt(i); } else live[i] = (n, born, start, end, mats, onGround, basePlace, fileAt);
         }
     }
 }

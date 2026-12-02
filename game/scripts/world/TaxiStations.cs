@@ -164,6 +164,8 @@ public partial class TaxiStations : Node3D
             float duration = part.Loop ? 1e7f : part.Duration;
             var fx = new EffectInstance(sc, builder, duration, seed++, part.UseLighting, true, part.Duration <= 0) { Name = (keep ? "TaxiDefault_" : "TaxiReveal_") + seed, Position = at, Delay = part.StartDelay };
             fx.FileSpace = new Transform3D(new Basis(q).Scaled(new Vector3(s, s, s)), new Vector3(part.Translate[0], part.Translate[1], part.Translate[2]));
+            // onGround (EffectNode::UpdateWorldData, effectservice.cpp:971-983): the root on the ground below it
+            if (part.OnGround) fx.PlaceOnGround(fx.Transform, this);
             AddChild(fx);
             if (keep) running.Add(fx);
             Played++;

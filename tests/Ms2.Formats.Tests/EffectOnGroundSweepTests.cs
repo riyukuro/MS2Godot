@@ -9,9 +9,11 @@ namespace Ms2.Formats.Tests;
 /// <summary>
 /// Every effect xml's parts with an "attachInfo" (CNifEffectParam reads "onGround" there, nifeffectparam.cpp:393, default
 /// false at :353; no other param reads it, so a non-nif part's value is counted and dropped): each nif part's
-/// <see cref="EffectPart.OnGround"/> is the element's own onGround value, counted by attach type
-/// (the Godot client snaps type 0 parts, whose root is the world; the client's per-frame snap on types 1-4 is listed, not
-/// played). The rise above the hit (effectservice.cpp:971-983) is 1, and 51 on a PropCollisionGroup 8 entity.
+/// <see cref="EffectPart.OnGround"/> is the element's own onGround value, counted by attach type. The client sets onGround on
+/// the part's root whatever its attach type (nifeffectparam.cpp:715, before the attach switch at :717-731) and snaps it each
+/// frame (EffectNode::UpdateWorldData, effectservice.cpp:941-988), so every one of them is snapped on each step here
+/// (EffectInstance.SetOnGround), on an actor's node (types 1-4) as on the world root (type 0). The rise above the hit
+/// (effectservice.cpp:971-983) is 1, and 51 on a PropCollisionGroup 8 entity.
 /// </summary>
 [DataFixture]
 public class EffectOnGroundSweepTests
@@ -30,6 +32,12 @@ public class EffectOnGroundSweepTests
         using var packs = new PackSet(DataSets.Dir());
         int xmls = 0, unread = 0, parts = 0, withInfo = 0, rawOn = 0, rawOff = 0, notNif = 0;
         var onByKind = new int[5];
+        // per attach type: the parts whose root follows its node's translate (update translate, so it moves with the node),
+        // the effect folders and a few examples with their node
+        var follows = new int[5];
+        var dirsByKind = new SortedDictionary<string, int>[5];
+        for (int k = 0; k < 5; k++) dirsByKind[k] = new(StringComparer.Ordinal);
+        var attached = new List<string>();
         var onByType = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var values = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var examples = new List<string>();
@@ -63,6 +71,11 @@ public class EffectOnGroundSweepTests
                 if (!p.OnGround) continue;
                 if (p.TypeId != EffectSkipTable.TypeNif) bad.Add($"{entry}: a {p.Type} part on the ground");
                 onByKind[p.AttachKind]++;
+                if (p.UpdateTranslate) follows[p.AttachKind]++;
+                string dir = entry.Split('/') is { Length: > 2 } seg ? seg[1] : "-";
+                dirsByKind[p.AttachKind][dir] = dirsByKind[p.AttachKind].GetValueOrDefault(dir) + 1;
+                if (p.AttachKind != 0 && attached.Count < 100)
+                    attached.Add($"{entry} type {p.AttachKind} node {p.ParentNode ?? "-"} {p.FilePath} delay {p.StartDelay} duration {p.Duration}{(p.Loop ? " loop" : "")}");
                 onByType[p.Type ?? "?"] = onByType.GetValueOrDefault(p.Type ?? "?") + 1;
                 if (examples.Count < 8 && p.AttachKind == 0) examples.Add($"{entry} {p.Type} {p.AttachType ?? "-"}");
             }
@@ -71,13 +84,17 @@ public class EffectOnGroundSweepTests
         }
         TestContext.WriteLine($"{DataSets.Var}: effect xmls {xmls} (unreadable {unread}); parts {parts}, with attach info {withInfo}; " +
             $"onGround on {rawOn} / off {rawOff}, on a part that is not a nif (dropped) {notNif}; on the ground by attach type 0..4: {string.Join(" ", onByKind)} " +
-            $"(type 0 snapped, 1-4 listed); by part type: {string.Join(", ", onByType.Select(kv => $"{kv.Key} {kv.Value}"))}; " +
+            $"(every type snapped on each step); by part type: {string.Join(", ", onByType.Select(kv => $"{kv.Key} {kv.Value}"))}; " +
             $"values {string.Join(", ", values.Select(kv => $"\"{kv.Key}\" {kv.Value}"))}; failing {bad.Count}");
         foreach (var e in examples) TestContext.WriteLine("  e.g. " + e);
+        for (int k = 0; k < 5; k++)
+            TestContext.WriteLine($"  type {k}: {onByKind[k]} on the ground, {follows[k]} following the node's translate; folders {string.Join(", ", dirsByKind[k].Select(kv => $"{kv.Key} {kv.Value}"))}");
+        foreach (var e in attached) TestContext.WriteLine("  attached " + e);
         foreach (var b in bad.Take(40)) TestContext.WriteLine("  BAD " + b);
         Assert.That(xmls, Is.GreaterThan(1000), "effect xmls read");
         Assert.That(rawOn, Is.GreaterThan(0), "parts with onGround");
         Assert.That(onByKind[0], Is.GreaterThan(0), "type 0 parts on the ground");
+        Assert.That(onByKind.Skip(1).Sum(), Is.GreaterThan(0), "parts on an actor's node on the ground");
         Assert.That(bad, Is.Empty);
     }
 }
