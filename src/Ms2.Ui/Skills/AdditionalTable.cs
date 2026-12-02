@@ -146,6 +146,10 @@ public sealed class AdditionalLevelData
     public bool IconBalloonOnOff;
     public int Priority;
     public bool IsHideCooltime;
+    /// <summary>&lt;UI visibleItemOption&gt; (m_bVisibleItemOption, additionalactionadditional.cpp:1324, true by default: UIProperty::Clear,
+    /// additionalactionadditional.h:255): IsVisibleItemOption @0x140175300, whether an item that carries the effect lists it in
+    /// its tooltip.</summary>
+    public bool VisibleItemOption = true;
     /// <summary>The effect the level belongs to (AdditionalLevelData(AdditionalData*)).</summary>
     public AdditionalData Parent;
     /// <summary>&lt;Basic attackPossibleSkillIDs&gt; (m_setAttackPossibleSkillIDs +0x88, a std::set, read by XmlTokenList at
@@ -288,6 +292,7 @@ public sealed class AdditionalLevelData
             lv.IconBalloonOnOff = Xml.Bool(ui, "iconBalloonOnOff");
             lv.IsHideCooltime = Xml.Bool(ui, "isHideCooltime");
             lv.Priority = Xml.Int(ui, "priority");
+            lv.VisibleItemOption = Xml.GetBool(ui, "visibleItemOption", true);     // XmlGetAttr(bool&): QueryBoolAttribute, kept when missing
             lv.Icon = (string)ui.Attribute("icon") ?? "";
         }
         return lv;

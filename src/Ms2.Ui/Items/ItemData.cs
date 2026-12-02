@@ -166,6 +166,11 @@ public sealed class ItemData
     public int OriginOrItemId => OriginId != 0 ? OriginId : Id;
     /// <summary>ItemAdditionalEffect::Load (itemdatastruct.cpp:1687): the &lt;AdditionalEffect id&gt; list (XmlSplit ",").</summary>
     public readonly List<string> AdditionalEffectIds = new();
+    /// <summary>ItemAdditionalEffect::Load (itemdatastruct.cpp:1693): the &lt;AdditionalEffect level&gt; list (XmlSplit ",", each
+    /// token atoi into an unsigned short, XmlConvert @0x140177cf0), one per id (the client indexes it by the id's index).</summary>
+    public readonly List<ushort> AdditionalEffectLevels = new();
+    /// <summary>CItemData::HasAdditionalEffect (itemdata.cpp:1424): the id list is not empty.</summary>
+    public bool HasAdditionalEffect => AdditionalEffectIds.Count > 0;
     /// <summary>
     /// GMS2 item files only: &lt;option randomMakeType optionLevelFactor&gt; (-1 and 0 where the file has none, as every KMS file),
     /// and, where it has a randomMakeType, the variation table of the item's slots (<see cref="VariationTableOf"/>; else empty). Read for the random option's range
@@ -286,7 +291,11 @@ public sealed class ItemData
             Int(opt, "optionLevelFactor", ref d.OptionLevelFactor);
         }
         if (env.Element("AdditionalEffect") is { } ae)
+        {
             d.AdditionalEffectIds.AddRange(((string)ae.Attribute("id") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));
+            foreach (var lv in ((string)ae.Attribute("level") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+                d.AdditionalEffectLevels.Add((ushort)Atoi(lv));
+        }
         if (env.Element("skill") is { } sk) { Int(sk, "skillID", ref d.SkillId); Int(sk, "skillLevel", ref d.SkillLevel); }
         if (env.Element("function") is { } f)
         {

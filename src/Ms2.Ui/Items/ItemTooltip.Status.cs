@@ -7,11 +7,11 @@ namespace Ms2.Ui.Items;
 /// The tooltip's "itemStatus" member (client/ms2/astooltip.cpp): the dispatcher FUN_1409c7fc0 (:305), the option block
 /// FUN_1409c9170 (:1102) and the compact count block FUN_1409cc090 (:1494). The texts are the unit statics
 /// FUN_1409e5480 (:644) loads.
+/// The item data's additional effects (&lt;AdditionalEffect id level&gt;) are rows of the constant kind, and count in the compact
+/// block (<see cref="VisibleAdditionalEffectNames"/>).
 /// STILL-OPEN, left out (no "itemStatus" member): pets (the pet table, FUN_1405cb900 and the pet exp gauge are not
-/// ported), merge items (subtype 2, FUN_1409cb7b0), the additional-effect rows of a data that has them
-/// (SkillDataTableCli::FUN_140aafef0, IsVisibleItemOption and GetBuffName; the data's options, enchant and unlimited
-/// blocks are still shown), a skill level-up tier special option (0x4d-0x5a, FUN_140630ea0), and the compact block of
-/// an item whose socket max count comes from Lua (no socketDataId).
+/// ported), merge items (subtype 2, FUN_1409cb7b0), a skill level-up tier special option (0x4d-0x5a, FUN_140630ea0), and
+/// the compact block of an item whose socket max count comes from Lua (no socketDataId).
 /// </summary>
 public sealed partial class ItemTooltip
 {
@@ -158,7 +158,8 @@ public sealed partial class ItemTooltip
                 kinds[i].Append(RandomOptionRow(item, i, -1, special, sv, value));
             }
         }
-        // Flag 0x10000 adds a row only for a pet; FUN_140526390's additional effect rows are left out above.
+        // Flag 0x10000 adds a row only for a pet, and pets returned above.
+        foreach (var name in VisibleAdditionalEffectNames(d)) kinds[0].Append(StatusRow(name));   // :1266-1281
         string separator = Common("s_tooltip_itemoption_kinds_space");   // 0xbf5
         var text = new StringBuilder();
         for (int k = 0; k < 5; k++)
@@ -223,15 +224,42 @@ public sealed partial class ItemTooltip
     }
 
     /// <summary>
+    /// The additional effect rows of an item data, as FUN_1409c9170 (:1266), FUN_1409cc090 (:1526) and SetItemSocket (:1652)
+    /// build them: per id in order with the level at the same index, the effect's level (SkillDataTableCli::FUN_140aafef0
+    /// @0x140aafef0: GetAdditional, then AdditionalData::GetLevel) when it has one and it is shown on items
+    /// (IsVisibleItemOption @0x140175300), and its name (GetBuffName @0x1406319f0, CStringTable::FUN_141812290 "name") when
+    /// not empty. The item gate CItem::FUN_140526390 (item.cpp:1812; also a socket gem or a special ability) only decides
+    /// whether this loop runs over the data's own list, so an item without one has no rows either way.
+    /// </summary>
+    List<string> VisibleAdditionalEffectNames(ItemData d)
+    {
+        var names = new List<string>();
+        if (!d.HasAdditionalEffect) return names;
+        for (int j = 0; j < d.AdditionalEffectIds.Count; j++)
+        {
+            // the client reads levels[j] unchecked; every KMS2 and GMS2 item has one level per id (ItemAdditionalEffectSweep)
+            if (j >= d.AdditionalEffectLevels.Count) break;
+            uint id = (uint)ItemData.Atoi(d.AdditionalEffectIds[j]);
+            ushort level = d.AdditionalEffectLevels[j];
+            var lv = Tables.Additional.GetLevel(id, level);
+            if (lv == null || !lv.VisibleItemOption) continue;
+            string name = Tables.AdditionalDescription(id, level, "name");
+            if (string.IsNullOrEmpty(name)) continue;
+            names.Add(name);
+        }
+        return names;
+    }
+
+    /// <summary>
     /// FUN_1409cc090 (:1494), "itemStatus" in the compact tooltip: the option count (the kind 0 options, less the ones
     /// the data has (2 for stats 0x1b / 0x1c, else 1; the last such key wins), plus the random option pick count
-    /// CItem::FUN_14052a060) as s_maid_recipe_item_option (0x7a8), and the socket max count
+    /// CItem::FUN_14052a060, plus the shown additional effects) as s_maid_recipe_item_option (0x7a8), and the socket max count
     /// (s_itemsocketsystem_socket_maxcount) unless flag 0x4000 is set, each in white.
     /// </summary>
     void SetItemStatusCount(Item item)
     {
         var d = item.Data;
-        if (d.IsPetItem || d.AdditionalEffectIds.Count > 0) return;   // STILL-OPEN, see the class comment
+        if (d.IsPetItem) return;                            // STILL-OPEN, see the class comment
         var rec = item.Record;
         var stats = rec?.Options.Stat[0] ?? new Dictionary<int, int>();
         int specials = rec?.Options.Special[0].Count ?? 0;
@@ -239,7 +267,8 @@ public sealed partial class ItemTooltip
         foreach (int s in AtlMapOrder(stats.Keys))
             if (d.HasStat(s)) skip = s == 0x1b || s == 0x1c ? 2 : 1;
         int picks = Tables.ItemOptions.PickCount(d, item.Rarity) ?? 0;
-        uint total = (uint)(stats.Count + specials - skip + picks);
+        int additional = VisibleAdditionalEffectNames(d).Count;                 // :1526-1541
+        uint total = (uint)(stats.Count + specials - skip + picks + additional);
         const string white = "<font color='#ffffff'>{0}</font>";
         var text = new StringBuilder();
         if (total >= 1) text.Append(ClientFormat.Format(white, ClientFormat.Format(Common("s_maid_recipe_item_option"), total)));

@@ -14,8 +14,9 @@ public sealed partial class ItemTooltip
     /// text (FUN_1409e6120 with ", ") in s_tooltip_itemoption_socket_transfer, and for a non-pet its icon name (GetGemStoneName)
     /// and lock text (FUN_14062b310); then a pet with rows gets s_tooltip_itemoption_socket_by_pet, any other item the lock rows
     /// and s_tooltip_itemoption_socket. A made item's socket is empty (CItem::FUN_140523c40 makes a new CItemSocket).
-    /// STILL-OPEN: a gem's additional effect lines (SkillDataTableCli::FUN_140aafef0, IsVisibleItemOption), a compact
-    /// socket whose max count comes from Lua (no socketDataId), and a gem whose rank comes from Lua.
+    /// A gem with additional effects (:1652-1672) adds each shown one (<see cref="VisibleAdditionalEffectNames"/>) to its option
+    /// text: as the text when it is empty, else on a new line in s_tooltip_itemoption_socket_additional.
+    /// STILL-OPEN: a compact socket whose max count comes from Lua (no socketDataId), and a gem whose rank comes from Lua.
     /// </summary>
     void SetItemSocket(Item item)
     {
@@ -56,6 +57,8 @@ public sealed partial class ItemTooltip
                 continue;
             }
             string option = GemOptionText(gd);
+            foreach (var effect in VisibleAdditionalEffectNames(gd))
+                option = option.Length == 0 ? effect : option + "\n" + CommonF("s_tooltip_itemoption_socket_additional", effect);
             bool personal = !ItemTradeRules.GemLocked(gem, now) && gd.ShopSell;                         // IsGemShopSellable
             bool tradeable = !ItemTradeRules.GemBound(gem) && !ItemTradeRules.GemLocked(gem, now)
                 && (ItemTradeRules.ComputeRule(gd.TransferType) & 4) != 0;                              // IsGemTradeable

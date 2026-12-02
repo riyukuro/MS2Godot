@@ -68,8 +68,8 @@ public class AdditionalCacheTests
                     Assert.That(lb == null, Is.EqualTo(la == null), $"effect {id} level {lv}");
                     if (la == null) break;
                     levels++;
-                    Assert.That((lb.Level, lb.StringParam, lb.DurationTick, lb.KeepCondition, lb.IconOnOff, lb.Icon, lb.Priority, lb.IsHideCooltime, lb.EventBuffType, lb.PvpOnOff, lb.DisableRevivalHere, lb.ForceApplyTarget, lb.Hide, lb.Invincible, lb.Parent == b),
-                        Is.EqualTo((la.Level, la.StringParam, la.DurationTick, la.KeepCondition, la.IconOnOff, la.Icon, la.Priority, la.IsHideCooltime, la.EventBuffType, la.PvpOnOff, la.DisableRevivalHere, la.ForceApplyTarget, la.Hide, la.Invincible, true)), $"effect {id} level {lv}");
+                    Assert.That((lb.Level, lb.StringParam, lb.DurationTick, lb.KeepCondition, lb.IconOnOff, lb.Icon, lb.Priority, lb.IsHideCooltime, lb.EventBuffType, lb.PvpOnOff, lb.DisableRevivalHere, lb.ForceApplyTarget, lb.Hide, lb.Invincible, lb.VisibleItemOption, lb.Parent == b),
+                        Is.EqualTo((la.Level, la.StringParam, la.DurationTick, la.KeepCondition, la.IconOnOff, la.Icon, la.Priority, la.IsHideCooltime, la.EventBuffType, la.PvpOnOff, la.DisableRevivalHere, la.ForceApplyTarget, la.Hide, la.Invincible, la.VisibleItemOption, true)), $"effect {id} level {lv}");
                     Assert.That((lb.SuperArmor, lb.SuperArmorApplyFieldType), Is.EqualTo((la.SuperArmor, la.SuperArmorApplyFieldType)), $"effect {id} level {lv} super armor");
                     if (la.SuperArmor != 0) armors++;
                     Assert.That(lb.IconBalloonOnOff, Is.EqualTo(la.IconBalloonOnOff), $"effect {id} level {lv} icon balloon");
