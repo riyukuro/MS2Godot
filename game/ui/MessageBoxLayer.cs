@@ -138,6 +138,10 @@ public partial class MessageBoxLayer : CanvasLayer
 
     public bool Shown => controller?.IsIdle == false;
 
+    /// <summary>The shown box's clip (the movie's box the script holds, which carries m_button0..2 as properties and sits under no name in
+    /// the display list); null while no box shows. The harness's uiclick path starts here for this movie.</summary>
+    public Ms2.Avm2.Flash.AsDisplayObject BoxClip => Shown && movie?.Host != null && controller.MovieBox() as Ms2.Avm2.Flash.AsDisplayObject is { } d ? d : null;
+
     /// <summary>A box is shown and its movie is drawn (its layer visible).</summary>
     public bool Drawn => Shown && view != null && view.IsVisibleInTree();
 

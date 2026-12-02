@@ -159,11 +159,48 @@ public partial class HudScene
             if (!movie.IsVisibleInTree()) continue;
             shown.Add(movie.Host.Id);
             if (at != null || !movie.Host.Id.Contains(movieId) || movie.Host.Entity is not Ms2.Avm2.Flash.AsDisplayObject o) continue;
-            foreach (var n in path.Split('.'))
-                if ((o = Descendant(movie.Host, o, n)) == null) break;
+            var names = path.Split('.');
+            // the message box movie's controls hang under the clip its controller holds, not under the movie's root: a path
+            // may name that clip first (msgbox1.m_button0) or go straight to its control (m_button0)
+            if (movie == MessageBoxLayer.LayerMovie && MessageBoxLayer.Instance?.BoxClip is { } box)
+            {
+                o = box;
+                if (names.Length > 1 && names[0].StartsWith("msgbox")) names = names[1..];
+            }
+            foreach (var n in names)
+            {
+                var next = Descendant(movie.Host, o, n);
+                // a clip the movie's script holds in a property (the message box's m_button0 under the box clip) is no child of the
+                // display list by that name: the property is the path's next part
+                if (next == null && movie.Host.Get(o, n) is Ms2.Avm2.Flash.AsDisplayObject prop) next = prop;
+                if (next == null)
+                {
+                    shown.Add($"[no {n} under {Ms2.Avm2.Rt.ToString(movie.Host.Get(o, "name"))}: {string.Join(" ", NamesBelow(movie.Host, o, 2))}]");
+                    o = null; break;
+                }
+                o = next;
+            }
             if (o != null) at = WindowPoint(movie, o);
         }
         return (at, string.Join(" ", shown));
+    }
+
+    /// <summary>The names of the display objects below <paramref name="o"/> down to <paramref name="depth"/> levels, as a dotted tree for the log.</summary>
+    static System.Collections.Generic.List<string> NamesBelow(Ms2.Ui.UiHost h, Ms2.Avm2.Flash.AsDisplayObject o, int depth)
+    {
+        var names = new System.Collections.Generic.List<string>();
+        void Walk(Ms2.Avm2.Flash.AsDisplayObject d, string prefix, int left)
+        {
+            if (d is not Ms2.Avm2.Flash.AsContainer c || left == 0 || names.Count > 60) return;
+            foreach (var k in c.Children)
+            {
+                string name = prefix + Ms2.Avm2.Rt.ToString(h.Get(k, "name"));
+                names.Add(name);
+                Walk(k, name + ".", left - 1);
+            }
+        }
+        Walk(o, "", depth);
+        return names;
     }
 
     /// <summary>Harness: a mouse move (<paramref name="press"/> null), press or release at a window point, through Godot's input.</summary>
