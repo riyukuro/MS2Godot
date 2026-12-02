@@ -158,8 +158,10 @@ public partial class LiveSession
         long mesoDelta = 0, lockUid = 0;
         int lockId = 0;
         var hitCount = new System.Collections.Generic.Dictionary<FieldNpcs.Placed, int>();
-        live.DamageNumbered += (n, npc, pc) => { if (npc != null) { numbers++; hitCount[npc] = hitCount.GetValueOrDefault(npc) + 1; } };
-        live.NpcExpShown += (npc, exp) => kills++;
+        Action<Ms2.Ui.Hud.DamageNumber, FieldNpcs.Placed, Ui.DamageTarget> onDamageNumbered = (n, npc, pc) => { if (npc != null) { numbers++; hitCount[npc] = hitCount.GetValueOrDefault(npc) + 1; } };
+        live.DamageNumbered += onDamageNumbered;
+        Action<FieldNpcs.Placed, long> onNpcExpShown = (npc, exp) => kills++;
+        live.NpcExpShown += onNpcExpShown;
         FieldNpcs.Placed lastNpc = null;
         FieldNpcs.Placed clickNpc = null;         // mclick:hold and mclick:npc's npc
         FieldNpcs.Placed talkAgainNpc = null;     // talkagain's npc, mclick:npc's
@@ -169,10 +171,12 @@ public partial class LiveSession
         var goneNpcs = new System.Collections.Generic.HashSet<int>();     // object ids removed by the server or counted dead by the kill step
         Action<int> onNpcRemoved = id => goneNpcs.Add(id);
         live.NpcRemoved += onNpcRemoved;
-        try      // the steps below keep their indent: the run's own npc handlers come off again when it ends, however it ends
-        {
         int questProgress = 0;
-        live.Quests.ProgressUpdated += id => questProgress++;
+        Action<int> onQuestProgress = id => questProgress++;
+        Action<long, int> onMesoChanged = (delta, kind) => mesoDelta += delta;
+        try      // the steps below keep their indent: the run's own handlers come off again when it ends, however it ends
+        {
+        live.Quests.ProgressUpdated += onQuestProgress;
         // what holds the own player's move (Player.Step's gates), for a log line
         static string MoveHolds(Player p) => p == null ? "no player" :
             $"state {p.State}, script driven {p.ScriptDriven}, server state hold {p.ServerStateHold?.Invoke() == true}, dead hold {p.DeathHoldsMove}, " +
@@ -191,7 +195,7 @@ public partial class LiveSession
         bool Alive(FieldNpcs.Placed n) => n?.Root != null && GodotObject.IsInstanceValid(n.Root) && !goneNpcs.Contains(n.ObjectId);
         if (!live.combatQuestLogged) live.Quests.Changed += id => { var q = live.Quests.Get(id); GD.Print($"live: combat quest {id} state {q?.State} progress [{string.Join(" ", q?.Progress ?? System.Array.Empty<long>())}]"); };
         live.combatQuestLogged = true;     // the quest log line once, though the moves run the combat steps more than once
-        live.MesoChanged += (delta, kind) => mesoDelta += delta;
+        live.MesoChanged += onMesoChanged;
         if (stepsOverride == null) await frames(240);     // the settle after the field entry; the moves' own combat steps come after a move that waited
         int camShots = 0, partySteps = 0;
         var walkAnchor = default(Ms2.Formats.Model.Vec3);
@@ -6218,8 +6222,12 @@ public partial class LiveSession
         }
         finally
         {
+            live.DamageNumbered -= onDamageNumbered;
+            live.NpcExpShown -= onNpcExpShown;
             live.NpcAdded -= onNpcAdded;
             live.NpcRemoved -= onNpcRemoved;
+            live.Quests.ProgressUpdated -= onQuestProgress;
+            live.MesoChanged -= onMesoChanged;
         }
     }
 }
