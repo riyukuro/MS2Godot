@@ -564,6 +564,107 @@ public class GuideEventTests
         Assert.That(lone.X + lone.W / 2, Is.EqualTo(400).Within(4), "centered over its target (the movie's own 3 px)");
     }
 
+    /// <summary>The text balloon's clip in the movie (the child of the arrow panel whose id it is), null once removed.</summary>
+    static AsDisplayObject BalloonClip(UiHost h, int id) =>
+        ((AsContainer)((AsContainer)h.Entity).Children.First(k => string.IsNullOrEmpty(k.InstanceName))).Children.FirstOrDefault(k => Rt.ToNumber(h.Get(k, "id")) == id);
+
+    [Test]
+    [GameData]
+    public void AHiddenBalloonClosingLeavesTheShownOneAndTheWaitingOnesAlone()
+    {
+        Model();
+        var c = new GuideEventController { Strings = GuideStrings.Parse(packs, "en") };
+        var h = Load(c);
+        c.ProjectWorld = o => (o.X, o.Y);
+        double sw = h.ClientStageW, sh = h.ClientStageH;
+        foreach (int id in new[] { 10553, 70000, 10740 })
+            c.AddArrow(new GuideArrow(id, new System.Numerics.Vector3((float)sw - 30 - (id == 70000 ? 60 : id == 10740 ? 120 : 0), (float)sh - 80, 0), 2, 1, 5));
+        c.Process();
+        var shown = BalloonClip(h, 10553);
+        double x = shown.x, ax = Rt.ToNumber(h.Get(h.Get(shown, "m_arrow"), "x"));
+        Assert.That(shown.visible, Is.True);
+
+        c.ReleaseArrow(10740);      // a hidden balloon's event closes on its own condition
+        c.Process();
+        Assert.That(BalloonClip(h, 10740), Is.Null, "the movie removed it");
+        Assert.That(shown.visible, Is.True, "the shown balloon keeps showing");
+        Assert.That(shown.x, Is.EqualTo(x), "and keeps its place");
+        Assert.That(Rt.ToNumber(h.Get(h.Get(shown, "m_arrow"), "x")), Is.EqualTo(ax), "and its arrow's place");
+        Assert.That(BalloonClip(h, 70000).visible, Is.False, "the other one still waits");
+    }
+
+    [Test]
+    [GameData]
+    public void ABalloonFollowsTheScreenSizeAndDoesNotDrift()
+    {
+        Model();
+        var c = new GuideEventController { Strings = GuideStrings.Parse(packs, "en") };
+        var h = Load(c);
+        c.ProjectWorld = o => (o.X, o.Y);
+        double sw = h.ClientStageW, sh = h.ClientStageH;
+        c.AddArrow(new GuideArrow(60, new System.Numerics.Vector3(1700, (float)sh - 80, 0), 2, 1, 5));
+        c.Process();
+        var b = BalloonClip(h, 60);
+        var arrow = (AsDisplayObject)h.Get(b, "m_arrow");
+        double x0 = b.x, a0 = arrow.x, w = b.width;
+        Assert.That(x0 + w, Is.LessThan(sw), "it fits at the full width: the movie's own place");
+        double Tip() => b.x + arrow.x + arrow.width / 2;
+        double tip0 = Tip();
+
+        // a narrower window: the balloon is kept on it and its arrow still at the target, the same every frame
+        h.ClientStageW = 1750;
+        for (int i = 0; i < 5; i++) c.Process();
+        Assert.That(b.x + b.width, Is.LessThanOrEqualTo(1750 + 0.01), "kept on the narrower screen");
+        Assert.That(Tip(), Is.EqualTo(tip0).Within(0.01), "the arrow stays at the target");
+        double x1 = b.x;
+        c.Process();
+        Assert.That(b.x, Is.EqualTo(x1), "no drift");
+
+        // the window back at full width: the movie's own place again, arrow included
+        h.ClientStageW = sw;
+        c.Process();
+        Assert.That(b.x, Is.EqualTo(x0));
+        Assert.That(arrow.x, Is.EqualTo(a0));
+    }
+
+    [Test]
+    [GameData]
+    public void ABalloonWhoseTargetIsOffTheScreenIsLeftToTheMovieAndHidesNoOther()
+    {
+        Model();
+        var c = new GuideEventController { Strings = GuideStrings.Parse(packs, "en") };
+        var h = Load(c);
+        c.ProjectWorld = o => (o.X, o.Y);
+        c.AddArrow(new GuideArrow(5, new System.Numerics.Vector3(-300, 500, 0), 2, 1, 5));     // a world target behind the screen's left edge
+        c.AddArrow(new GuideArrow(60, new System.Numerics.Vector3(200, 500, 0), 2, 1, 5));
+        c.Process();
+        var off = BalloonClip(h, 5);
+        Assert.That(off.x + off.width / 2, Is.EqualTo(-300).Within(4), "not pulled onto the screen pointing at nothing");
+        Assert.That(BalloonClip(h, 60).visible, Is.True, "and it does not hide the balloon of an on-screen target");
+    }
+
+    [Test]
+    [GameData]
+    public void ArrangingTheBalloonsAllocatesNothingPerFrame()
+    {
+        Model();
+        var c = new GuideEventController { Strings = GuideStrings.Parse(packs, "en") };
+        var h = Load(c);
+        c.ProjectWorld = o => (o.X, o.Y);
+        double sw = h.ClientStageW, sh = h.ClientStageH;
+        foreach (int id in new[] { 10553, 70000, 10740 })
+            c.AddArrow(new GuideArrow(id, new System.Numerics.Vector3((float)sw - 30 - (id == 70000 ? 60 : id == 10740 ? 120 : 0), (float)sh - 80, 0), 2, 1, 5));
+        c.AddArrow(new GuideArrow(60, new System.Numerics.Vector3(400, 300, 0), 2, 1, 5));
+        c.Process();                // the movie places them; the balloons are found once
+        long Window()
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++) c.ArrangeBalloons();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        Assert.That(Alloc.Least(Window), Is.LessThan(512), "1000 frames of four balloons, one shifted and two waiting");
+    }
+
     [Test]
     [GameData]
     public void AGameMenuArrowPointsAtTheMovedInventoryButton()

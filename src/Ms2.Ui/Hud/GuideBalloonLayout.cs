@@ -50,19 +50,40 @@ public static class GuideBalloonLayout
 
     /// <summary>
     /// The balloons to show: the ones already showing keep their place first, then the rest by event id; a balloon
-    /// that overlaps one already chosen waits (queue by id) until that one is gone.
+    /// that overlaps one already chosen waits (queue by id) until that one is gone. Every frame without allocation:
+    /// <paramref name="candidates"/> is sorted in place into that order and <paramref name="chosen"/> is refilled.
     /// </summary>
+    public static void ChooseShown(List<(int Id, BalloonBox Box)> candidates, HashSet<int> showing, HashSet<int> chosen)
+    {
+        chosen.Clear();
+        for (int i = 1; i < candidates.Count; i++)      // insertion sort: a handful of balloons, no comparer allocation
+        {
+            var c = candidates[i];
+            int j = i - 1;
+            while (j >= 0 && Before(c, candidates[j], showing)) { candidates[j + 1] = candidates[j]; j--; }
+            candidates[j + 1] = c;
+        }
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            var c = candidates[i];
+            bool free = true;
+            for (int j = 0; j < i && free; j++)
+                if (chosen.Contains(candidates[j].Id) && c.Box.Overlaps(candidates[j].Box)) free = false;
+            if (free) chosen.Add(c.Id);
+        }
+    }
+
+    /// <summary>The same choice into new collections (the tests' form).</summary>
     public static HashSet<int> ChooseShown(IReadOnlyList<(int Id, BalloonBox Box)> candidates, ISet<int> showing)
     {
-        var order = candidates.OrderBy(c => showing.Contains(c.Id) ? 0 : 1).ThenBy(c => c.Id).ToList();
-        var chosen = new List<(int Id, BalloonBox Box)>();
-        foreach (var c in order)
-        {
-            bool free = true;
-            foreach (var o in chosen)
-                if (c.Box.Overlaps(o.Box)) { free = false; break; }
-            if (free) chosen.Add(c);
-        }
-        return chosen.Select(c => c.Id).ToHashSet();
+        var chosen = new HashSet<int>();
+        ChooseShown(new List<(int, BalloonBox)>(candidates), new HashSet<int>(showing), chosen);
+        return chosen;
+    }
+
+    static bool Before((int Id, BalloonBox Box) a, (int Id, BalloonBox Box) b, HashSet<int> showing)
+    {
+        bool sa = showing.Contains(a.Id), sb = showing.Contains(b.Id);
+        return sa != sb ? sa : a.Id < b.Id;
     }
 }
