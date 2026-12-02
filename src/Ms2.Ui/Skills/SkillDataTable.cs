@@ -522,6 +522,11 @@ public sealed class SkillData
     public SkillChange Change = new();
     /// <summary>&lt;ui disableChangeSkillIconEffect&gt;.</summary>
     public bool DisableChangeSkillIconEffect;
+    /// <summary>&lt;ui showCastingBar paramCastingBar&gt; (m_bShowCastingBar, m_spParamCastingBar, skilloverlapcompare.cpp:833-834):
+    /// the own cast shows the casting bar (<see cref="SkillCastingBar"/>), with the escaped &lt;v .../&gt; attributes it
+    /// sets on the bar's param (CXmlData::ParseValues; null without them).</summary>
+    public bool ShowCastingBar;
+    public Dictionary<string, string> ParamCastingBar;
     /// <summary>&lt;stateAttr rechargeMaxCount cooldownGroupID&gt;.</summary>
     public uint RechargeMaxCount, CooldownGroupId;
     /// <summary>&lt;stateAttr rechargeShareOrigin&gt; (skilloverlapcompare.cpp:870): the charges are kept under the origin skill.</summary>
@@ -691,6 +696,8 @@ public sealed class SkillData
             s.AttackType = Xml.Int(ui, "attackType");
             s.Tooltip = Xml.UInt(ui, "tooltip");
             s.DisableChangeSkillIconEffect = Xml.Bool(ui, "disableChangeSkillIconEffect");
+            s.ShowCastingBar = Xml.Bool(ui, "showCastingBar");
+            s.ParamCastingBar = AdditionalLevelData.ParseValues((string)ui.Attribute("paramCastingBar"));
         }
         if (basic.Element("kinds") is { } kinds)
         {

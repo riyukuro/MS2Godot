@@ -532,6 +532,7 @@ public partial class HudScene
         ownNext = null;
         AimOwn(r, false);                          // :3170 vfunc_100(m_spNext, 0)
         r.HasSequence = r.Level.HasSequenceName;   // :3172-3174, m_bAD from its level
+        ownCastingBar.Stop(OwnCastingBar, true);   // :3179 StopCastingBar(true): the bar set full
         UseOwnRecord(player, r);
     }
 
@@ -721,6 +722,7 @@ public partial class HudScene
         CancelOwnMagics();
         EndOwnTagEffects();
         StopOwnPause();                            // vfunc_5's StopPause (stateskill.cpp:512)
+        ownCastingBar.Stop(OwnCastingBar, false);  // :570
         ownLoop.LeaveSkillState();
         ownCast = null;
         ownNext = null;
@@ -1062,6 +1064,7 @@ public partial class HudScene
         CancelOwnMagics();
         EndOwnTagEffects();
         StopOwnPause();                            // the motion's start (FUN_1417f0940 :2225)
+        ownCastingBar.Stop(OwnCastingBar, false);  // vfunc_5's StopCastingBar (stateskill.cpp:570)
         ownCast = r;
         // vfunc_4 (stateskill.cpp:481-483): a releaseObjectWeapon skill lets the held item go, without a send
         Net.LiveSession.Instance?.HeldItem.EnterSkill(r.Skill.ReleaseObjectWeapon);
@@ -1104,6 +1107,33 @@ public partial class HudScene
         ownKeyPos = -1;
         ownHoldWorld = null;
         SeekOwnStart(me);
+        // the end of AnimActivated (:773): FUN_1417f2150 times the casting bar of a showCastingBar skill
+        ownCastingBar.Activated(OwnCastingBar, r.CastId, r.Skill, ownSequence != null, (long)ownStateStartMs, speed,
+            motion?.LoopCount ?? 0, ownKeyTimeFn ??= OwnKeyTime, (float)ownSequenceLength);
+        if (Ms2Godot.Net.LiveSession.LiveCheck && ownCastingBar.CastDuration != 0)
+            GD.Print($"cast: skill {r.Skill.Id} casting bar timed at +{ownCastingBar.CastEnd - (long)ownStateStartMs} ms for {ownCastingBar.CastDuration} ms");
+    }
+
+    /// <summary>The own skill state's casting bar (FUN_1417f2150, StartCastingBar, StopCastingBar); one per own pc, as
+    /// StateSkill's m_nCastId lives across casts.</summary>
+    readonly SkillCastingBar ownCastingBar = new();
+    Func<string, float> ownKeyTimeFn;
+    float OwnKeyTime(string text) => player?.SkillSequenceKeyTime(ownSequence, text) ?? -1f;
+    static CastingBarController OwnCastingBar => Ms2Godot.Net.LiveSession.Instance?.CastingBar;
+
+    /// <summary>StateSkill::vfunc_3's end (stateskill.cpp:626-628): StartCastingBar once the bar's tick has passed, with the
+    /// caption FUN_14028dfa0("s_action_skill_cating_progress", the skill's name from string table 4).</summary>
+    void TickOwnCastingBar()
+    {
+        // a tick kept past a motion that timed no bar stays due with no duration (StartCastingBar returns at once): no caption
+        int duration = ownCastingBar.CastDuration;
+        if (duration == 0 || !ownCastingBar.Due((long)Time.GetTicksMsec())) return;
+        var bar = OwnCastingBar;
+        string caption = Ms2.Quest.ClientFormat.Format(MessageBoxData.CommonByKey("s_action_skill_cating_progress"),
+            hudModel.Tables.SkillName(ownCast.Skill.Id));
+        ownCastingBar.Start(bar, ownCast.Skill, ownCast.CastId, caption, MessageBoxData.CommonByKey);
+        if (Ms2Godot.Net.LiveSession.LiveCheck && bar != null)
+            GD.Print($"cast: skill {ownCast.Skill.Id} casting bar {duration} ms shown");
     }
 
     /// <summary>AnimActivated (stateskill.cpp:771-772): the state's sequence starts at the charge tick the last skill state
@@ -1152,6 +1182,7 @@ public partial class HudScene
             return;
         }
         if (player == null || (object)player.SkillSequence != ownSequence) { EndOwnState(); return; }   // cancelled
+        TickOwnCastingBar();
         if (ownEnded) { TickOwnEnded(); return; }
         double pos = player.SkillSequencePosition;
         if (pos < 0) return;
@@ -1601,7 +1632,11 @@ public partial class HudScene
     {
         if (ownCast.QueuedCharge) return;   // FireAttacksAtPoint :2276: a queued record fires nothing
         int n = SkillAttackFire.AttacksAtPoint(ownCast, ownAttack);
-        for (int i = 0; i < n; i++) FireOwnAttack(me, ownCast, ownAttack++);
+        for (int i = 0; i < n; i++)
+        {
+            FireOwnAttack(me, ownCast, ownAttack++);
+            ownCastingBar.Stop(OwnCastingBar, false);   // FireCurrentAttack's StopCastingBar (stateskill.cpp:2267)
+        }
         ownPointTime = OwnPointTime(me);
     }
 
