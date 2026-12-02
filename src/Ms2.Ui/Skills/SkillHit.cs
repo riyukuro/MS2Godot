@@ -468,6 +468,8 @@ public struct HitCandidate
     public int DefenceMaterial;
     /// <summary>An npc's CNpcData::IsBoss (CNpc::vfunc_58 is then 6, else 5).</summary>
     public bool Boss;
+    /// <summary>An npc with property tag 0x11 (<see cref="Ms2.Formats.World.NpcRow.FixedBigMonster"/>).</summary>
+    public bool FixedBig;
     /// <summary>An npc's collision widthOffset, depthOffset and heightOffset (CNpc::vfunc_51), unturned.</summary>
     public Vector3 CollisionOffset;
     /// <summary>An npc bound to an owner (CNpc m_nF20, NpcRide mode 1): CNpc::vfunc_51's offset is then the owner's position

@@ -6,8 +6,9 @@ using Ms2.Ui.Skills;
 namespace Ms2.Ui.Hud;
 
 /// <summary>One number a damage record asks UIDamageText for: PCBase::vfunc_111's arguments (the target, the absolute value,
-/// the hit's type as the grade, the record's owner as the caster).</summary>
-public readonly record struct DamageNumber(int TargetId, long Value, int Grade, int CasterId);
+/// the hit's type as the grade, the record's owner as the caster) and the record's hit point <paramref name="HitPos"/> in client
+/// space (m_kPos, kHitPos): zero for none (the target's Eff_Damage anchor), the aimed point for a tag 0x11 npc.</summary>
+public readonly record struct DamageNumber(int TargetId, long Value, int Grade, int CasterId, System.Numerics.Vector3 HitPos = default);
 
 /// <summary>
 /// What UIDamageText's show test asks the field about an actor that is not a player (the world's FindPetById, the npc data):
@@ -59,7 +60,9 @@ public static class DamageNumbers
     /// unit_14108e1e0_npcactorandvibrate.cpp:1841) runs FUN_141671c20 and CNpc::vfunc_34 (@0x141098390, :1913)
     /// OnDotDamageRecord, as PC::vfunc_33 / vfunc_34 do.
     /// (Main type 0x12's miss effect when it has none is <see cref="TamingMisses"/>.)
-    /// STILL-OPEN: the tag 0x11 hit point, and the magic service's delivery of the hit (FUN_14146b440, only with a
+    /// The hit point of a tag 0x11 npc (<paramref name="hitPoints"/>, <see cref="DamageHitEffects.Records"/>'s) is the numbers'
+    /// <see cref="DamageNumber.HitPos"/> (scenestategame.cpp:5645; FUN_141911e90 takes a non-zero point over the anchor).
+    /// STILL-OPEN: the magic service's delivery of the hit (FUN_14146b440, only with a
     /// caster object; the numbers are made when the packet comes); mode 0 gives none (mode 3 is the dot number).
     /// <para>Modes 5 and 6 (OnRegionSkillDamage @0x14171dc40, scenestategame.cpp:7766-7823; OnSplashDamage @0x14171e440,
     /// :5730-5755): per target a CSplashDamageRecord (Init @0x14175b1c0, skillrecord.cpp:677) that the magic service hands to
@@ -82,7 +85,7 @@ public static class DamageNumbers
     /// </summary>
     public static void Records(SkillDamage d, List<DamageNumber> into, System.Func<int, bool> isObject, SkillDamageTable damage,
         System.Func<int, System.Numerics.Vector3?> targetPosition = null, FieldSight sight = default,
-        System.Func<int, (int Skill, short Level)?> regionSkill = null)
+        System.Func<int, (int Skill, short Level)?> regionSkill = null, Dictionary<int, System.Numerics.Vector3> hitPoints = null)
     {
         if (d.Mode is 5 or 6)
         {
@@ -129,10 +132,12 @@ public static class DamageNumbers
         foreach (var t in d.Targets)
         {
             if (targetPosition?.Invoke(t.TargetId) is System.Numerics.Vector3 at && sight.IsOutside(at)) continue;
+            System.Numerics.Vector3 hit = default;
+            hitPoints?.TryGetValue(t.TargetId, out hit);
             foreach (var h in t.Hits)
             {
                 int type = h.Flag == 8 ? 3 : h.Flag;
-                into.Add(new DamageNumber(t.TargetId, h.Damage < 0 ? -h.Damage : h.Damage, type, d.OwnerId));
+                into.Add(new DamageNumber(t.TargetId, h.Damage < 0 ? -h.Damage : h.Damage, type, d.OwnerId, hit));
             }
         }
     }

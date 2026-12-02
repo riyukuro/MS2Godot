@@ -32,7 +32,7 @@ public partial class HudScene
             // on another target; the font shows only once loaded (DamageText.Spawn)
             int gem = DamageTextNames.GemShows(n.Grade, targetMe) ? World.NpcEmoticons.Live?.WornGemId(n.CasterId, 2) ?? 0 : 0;
             if (targetMe) damageText.OnPlayer(n.Value, n.Grade);
-            else if (npc != null) damageText.OnNpc(npc, n.Value, n.Grade, casterMe, gem, mySummon);
+            else if (npc != null) damageText.OnNpc(npc, n.Value, n.Grade, casterMe, gem, mySummon, n.HitPos);
             else if (pc != null) damageText.OnPc(pc, n.Value, n.Grade, casterMe, gem, TargetUser(live, n.TargetId, n.CasterId, casterMe), mySummon);
         };
         Action<int> font = id => damageText?.LoadDamageFont(id);

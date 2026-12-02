@@ -8,9 +8,10 @@ namespace Ms2.Ui.Hud;
 /// An object of the field as the damage's hit effect reads it, in client space: its position (vf18), its rotation z in degrees
 /// (vf20, GameObject::GetForwardDirection), its extent (PCBase::vfunc_37 @0x14166bcc0, pcbase.cpp:958: vfunc_51's offset plus
 /// half its box collision's height in z, CBoxCollision::vfunc_6 m_ptBox.z; see <see cref="DamageHitEffects.NpcExtent"/>) and
-/// its kind (WorldService::GetObjectKind, vfunc_58; <see cref="DamageHitEffects.KindOf"/>).
+/// its kind (WorldService::GetObjectKind, vfunc_58; <see cref="DamageHitEffects.KindOf"/>); <paramref name="FixedBig"/> is an
+/// npc's property tag 0x11 (fixed_big_monster).
 /// </summary>
-public readonly record struct DamageHitObject(Vector3 Position, float RotZ, Vector3 Extent, int Kind);
+public readonly record struct DamageHitObject(Vector3 Position, float RotZ, Vector3 Extent, int Kind, bool FixedBig = false);
 
 /// <summary>
 /// One effect the damage's hit inserts (CEffectService::InsertEffect from CMagicService::FUN_14146b440): the file at
@@ -44,7 +45,7 @@ public delegate bool DamageHitAnchors(int id, List<Vector3> into);
 /// With an owner of a kind other than 1 and a point outside the field's sight range (<paramref name="sight"/>,
 /// IsOutsideSightRange), FUN_14146c990 returns (false, false) before the throttle: neither effect plays.
 /// STILL-OPEN: FUN_14146c990's optimizer hide of the owner (FUN_14161ce60), IsUpdateEnabled's check (taken as on), the effects' IgnoreOptimalHide flags;
-/// the npc owner's property tag 0x11 (the record's hit point and the aim's attach); the shut-down branch (0x73 on).
+/// the shut-down branch (0x73 on).
 /// </summary>
 public static class DamageHitEffects
 {
@@ -56,7 +57,8 @@ public static class DamageHitEffects
     /// FUN_14109ace0 reads. Returns the number added.
     /// </summary>
     public static int Records(SkillDamage d, SkillAttackDamage damage, bool arrowRecord, int direction, float moveDistance, DamageHitFind find,
-        HitEffectThrottle throttle, uint nowMs, Func<int> rand, List<DamageHitEffect> into, FieldSight sight = default)
+        HitEffectThrottle throttle, uint nowMs, Func<int> rand, List<DamageHitEffect> into, FieldSight sight = default,
+        Dictionary<int, Vector3> hitPoints = null)
     {
         if (d.Mode != 1 || damage == null || d.Targets == null) return 0;
         int n = into.Count;
@@ -70,6 +72,8 @@ public static class DamageHitEffects
             bool hasOwner = find(d.OwnerId, out var owner);
             if (!arrowRecord)
                 Aim(target, hasOwner, owner, direction, moveDistance, rand, ref pos, ref dir);
+            // scenestategame.cpp:5645: a hit npc with tag 0x11 keeps the aimed point as the record's m_kPos (its damage number's point)
+            if (target.FixedBig && hitPoints != null) hitPoints[t.TargetId] = pos;
             // FUN_14146b440: the record keeps every hit (AddDamage); none, nothing
             if (t.Hits == null || t.Hits.Length == 0) continue;
             // FUN_14146c990 null-tests only the hit object; the kind is FUN_141bd19d0(owner), 0 without one
@@ -162,11 +166,24 @@ public static class DamageHitEffects
     /// when movedistance is not 0, else the owner's forward, unit; 4 the same negated; 2 -((target - owner) x up), unit; 1
     /// (target - owner) x up, unit; else the owner's forward. Then the target's vf38_Trace (GameObject::vfunc_38, a pick of
     /// its own model along the direction within 2000) moves the point onto its model; without a hit it stays.
-    /// STILL-OPEN: the pick (the point stays above the target's position) and the npc caster's tag 0x11 attach branch.
+    /// An npc hit object with property tag 0x11 (<see cref="DamageHitObject.FixedBig"/>, bAttach) starts at the packet's point
+    /// instead (the incoming <paramref name="pos"/>): with the owner the direction is the owner's forward, unit, and the point
+    /// goes up by the owner's extent z times 1 + FUN_14109ace0() * 0.2, then vf38_Trace with range 0 returns its start, so the
+    /// point also goes 100 along the direction (:896-899); without the owner the point stays the packet's.
+    /// STILL-OPEN: the pick (the point stays above the target's position).
     /// </summary>
     internal static void Aim(in DamageHitObject target, bool hasOwner, in DamageHitObject owner, int direction, float moveDistance,
         Func<int> rand, ref Vector3 pos, ref Vector3 dir)
     {
+        if (target.FixedBig)
+        {
+            if (!hasOwner) return;
+            SkillHit.Axes(owner.RotZ, out var fwd, out _);
+            dir = SkillHit.Unitize(fwd);
+            pos += new Vector3(0, 0, owner.Extent.Z * (1f + (-1f + 2f * rand() / 32767f) * 0.2f));
+            pos += dir * 100f;
+            return;
+        }
         pos = target.Position + target.Extent;
         if (!hasOwner) return;
         float height = MathF.Min(target.Extent.Z, owner.Extent.Z);

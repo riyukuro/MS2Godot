@@ -851,7 +851,7 @@ public sealed class NpcLayer
                 Id = id, Position = p,
                 Body = Ms2.Ui.Skills.SkillHit.NpcBody(row.CollisionWidth, row.CollisionDepth, row.CollisionHeight, p, i.TargetYaw),
                 Kind = Ms2.Ui.Skills.HitKind.Npc, Team = row.Friendly, Hp = i.Dead ? 0 : i.HpCur, HpMax = i.HpMax, NpcClass = row.Class,
-                CorpseHit = i.Dead && row.CorpseHitAble, Dead = i.Dead, DefenceMaterial = row.DefenceMaterial, Boss = row.IsBoss,
+                CorpseHit = i.Dead && row.CorpseHitAble, Dead = i.Dead, DefenceMaterial = row.DefenceMaterial, Boss = row.IsBoss, FixedBig = row.FixedBigMonster,
                 CollisionOffset = new System.Numerics.Vector3(row.CollisionWidthOffset, row.CollisionDepthOffset, row.CollisionHeightOffset),
                 BoundOffset = i.RideOwner != 0 && ActorPosOf(i.RideOwner) is { } owner ? owner - p : null,
                 Parts = row.NodeCollisions.Length != 0,

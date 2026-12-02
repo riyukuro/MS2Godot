@@ -219,6 +219,12 @@ public sealed class NpcRow
     }
     /// <summary>Property tag 4: the target HP bar comes up at spawn and has no timer (UIUpperHpBar's boss form).</summary>
     public bool AlwaysDisplayUpperHpBar => HasTag("always_display_upper_hp_bar");
+    /// <summary>
+    /// Property tag 0x11 "fixed_big_monster" (CNpcData::HasPropertyTag(0x11)): a hit on this npc keeps the packet's hit point
+    /// (FUN_14145e1a0's attach branch, magicdata.cpp:866) and the damage number appears there (CDamageRecord m_kPos,
+    /// scenestategame.cpp:5645; UIDamageText::FUN_141911e90 uses a non-zero point over the Eff_Damage anchor).
+    /// </summary>
+    public bool FixedBigMonster => HasTag("fixed_big_monster");
     /// <summary>Property tag 3: the target frame shows "?" for the level.</summary>
     public bool HideHpBarLevel => HasTag("hide_hpbar_level");
     /// <summary>CNpc::vfunc_79, the level on the target frame: 0 (shown as "?") with <see cref="HideHpBarLevel"/>, else the level.</summary>

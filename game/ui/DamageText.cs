@@ -413,10 +413,14 @@ public sealed partial class DamageText : CanvasLayer
     /// <summary>A number on an npc; <paramref name="casterMe"/> when the local player dealt it.</summary>
     /// <para><paramref name="gem"/> the caster's gem font id when it shows (<see cref="DamageTextNames.GemShows"/>), 0 for none.</para>
     /// <para><paramref name="mySummon"/> the caster is a pet of the local player (FUN_141911e90's bMySummon): the other-damage scale and alpha skip it.</para>
-    public void OnNpc(FieldNpcs.Placed n, long value, int grade, bool casterMe = true, int gem = 0, bool mySummon = false)
+    /// <para><paramref name="hitPos"/> the record's hit point in client space (kHitPos, a tag 0x11 npc's aimed point); zero for the anchor.</para>
+    public void OnNpc(FieldNpcs.Placed n, long value, int grade, bool casterMe = true, int gem = 0, bool mySummon = false,
+        System.Numerics.Vector3 hitPos = default)
     {
         if (!Ready() || n?.Root == null) return;
-        Spawn(NpcTarget(n), value, grade, casterMe, gem, true, mySummon);
+        // a non-zero kHitPos replaces the Eff_Damage anchor (FUN_141911e90); client space (x, y, z up) to the scene's (x, z, -y)
+        Vector3? at = hitPos == default ? null : new Vector3(hitPos.X, hitPos.Z, -hitPos.Y);
+        Spawn(NpcTarget(n), value, grade, casterMe, gem, true, mySummon, at);
     }
 
     /// <summary>CNpc::FlushDamageText (@0x141093910): an npc's exp at the end of its death sequence, FUN_141912a80 type 0 on
@@ -509,10 +513,10 @@ public sealed partial class DamageText : CanvasLayer
     /// (@0x1419175c0): recover grades go to the followers, the others to the normals, the own numbers appended
     /// (bAppend = myDamage), the clip hidden until its first placement.
     /// </summary>
-    void Spawn(DamageTarget t, long value, int grade, bool casterMe, int gem, bool user, bool mySummon = false)
+    void Spawn(DamageTarget t, long value, int grade, bool casterMe, int gem, bool user, bool mySummon = false, Vector3? hitAt = null)
     {
         if (!WithinShowDistance(t)) return;
-        var pos = t.Point();
+        var pos = hitAt ?? t.Point();
         if (camera.IsPositionBehind(pos)) return;       // world -> screen failed: nothing is created
         bool targetMe = t == self;
         bool mine = targetMe || casterMe;

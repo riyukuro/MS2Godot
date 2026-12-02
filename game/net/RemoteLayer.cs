@@ -777,13 +777,16 @@ public sealed partial class RemoteLayer : Node3D
         isObject ??= Tracker.HasObject;
         UpdateMagicPlayerPos();
         targetPosition ??= TargetPosition;
-        Ms2.Ui.Hud.DamageNumbers.Records(d, numbers, isObject, SkillDamage, targetPosition, MagicSight(), RegionSkillOf);
+        Ms2.Ui.Hud.DamageNumbers.Records(d, numbers, isObject, SkillDamage, targetPosition, MagicSight(), RegionSkillOf, damageHitPoints);
         var o = GameOptions.Current?.BattleOption ?? defaultBattle;
         var actors = DamageActorsOf();
         foreach (var n in numbers)
             if (Ms2.Ui.Hud.DamageNumbers.Shows(o, n.Grade, n.TargetId, n.CasterId, Tracker.SelfObjectId, pcMask, actors))
                 Numbered(n, npcs.Placed(n.TargetId), users.TryGetValue(n.TargetId, out var r) ? r.Damage : null);
     }
+
+    /// <summary>The aimed hit points of the last mode 1 packet's tag 0x11 npcs, client space (<see cref="OnDamageHitEffects"/>).</summary>
+    readonly Dictionary<int, System.Numerics.Vector3> damageHitPoints = new();
 
     Func<int, System.Numerics.Vector3?> targetPosition;
     Func<int, Ms2.Ui.Skills.AdditionalBuffList> buffsOf;
@@ -1373,9 +1376,10 @@ public sealed partial class RemoteLayer : Node3D
                         dotHit.HitTick = Math.Max(1u, (uint)Time.GetTicksMsec());
                     // mode 4 plays the owner's buff's invoke effect before its numbers (FUN_14171d820, scenestategame.cpp:5697)
                     Ms2.Ui.Hud.DamageNumbers.InvokeBuff(dmg.Damage, isObject ??= Tracker.HasObject, buffsOf ??= BuffsOf);
+                    // the hit effects aim first: a tag 0x11 npc's aimed point is its record's number point (FUN_14171cdf0)
+                    OnDamageHitEffects(dmg.Damage);
                     if (Numbered != null) ShowNumbers(dmg.Damage);
                     PlayTamingMisses(dmg.Damage);
-                    OnDamageHitEffects(dmg.Damage);
                     OnRemoteMagics(dmg.Damage);
                     break;
                 case UserBuffEvent ub:
