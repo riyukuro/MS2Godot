@@ -69,7 +69,14 @@ public class JobSkillTreeSweepTests
         {
             if (string.IsNullOrEmpty(file)) return;
             var parts = effects.Get(file);
-            if (parts == null) { causes.Add($"data:fx-xml-missing:{slot}:{file}"); return; }
+            if (parts == null)
+            {
+                // EffectTable.Get answers null for a file the pack lacks and for one it holds but cannot parse: only the first
+                // is a gap of the data set, the second is the port's (the same entry name Get opens)
+                string entry = "effect/" + file.Replace('\\', '/').ToLowerInvariant().TrimEnd(' ', '\t', '\n', '\v', '\f', '\r');
+                causes.Add(packs.Exists("Xml", entry) ? $"fx-xml-unreadable:{slot}:{file}" : $"data:fx-xml-missing:{slot}:{file}");
+                return;
+            }
             foreach (var p in parts)
                 if (p.TypeId == EffectSkipTable.TypeNif && !string.IsNullOrEmpty(p.FilePath) && NifCause(p.FilePath) is { } nc)
                     causes.Add(nc.StartsWith("data:") ? $"data:fx-{nc[5..]}:{slot}:{file}>{p.FilePath}" : $"fx-{nc}:{slot}:{file}>{p.FilePath}");
