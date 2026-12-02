@@ -16,7 +16,8 @@ namespace Ms2Godot.Net;
 /// first taxi station and waits 3 s; "@groundtaxi:&lt;field&gt;" asks the world map for the ground taxi to that field (the
 /// movie's onTaxi), then waits for a box (at most 5 s); "@taxicall" waits for the ground taxi call (at most 5 s), then for a
 /// field change (at most 40 s); "@ride:&lt;item&gt;" gets the ride item with the GM item line, uses it (the bag's use route) and
-/// waits for the mount (at most 15 s).
+/// waits for the mount (at most 15 s); "@callitem:&lt;item&gt;" gets a medic, black market or bank call item with the GM item
+/// line, double clicks it in the bag and logs the box that answers (at most 3 s) and the player's state.
 /// </summary>
 public partial class LiveSession
 {
@@ -128,6 +129,23 @@ public partial class LiveSession
             await until(() => Instance == null || Instance.player?.Mount != null, 60 * 15);
             GD.Print($"live: ride {n}: {(Instance?.player?.Mount != null ? "mounted" : "not mounted")}");
             await frames(120);
+            return true;
+        }
+        if (line.StartsWith("@callitem:") && int.TryParse(line.AsSpan("@callitem:".Length), out int callItem))
+        {
+            if (Instance == null) return true;
+            bool sent = hud.SubmitChatLine($"/item {callItem}");
+            await until(() => Instance == null || Instance.Items.All.Any(i => i.Id == callItem), 60 * 5);
+            long uid = 0;
+            for (int i = 0; i < 300 && (uid = hud.UseItemScripted(callItem)) <= 0; i++)
+            {
+                if (i % 30 == 0) GD.Print($"live: call item {n}: try {i}: {hud.UseItemWhy}");
+                await frames(uid < 0 ? 10 : 60);
+            }
+            GD.Print($"live: call item {n}: {callItem} {(sent ? "asked for" : "not asked for (no chat window)")}, {(uid > 0 ? $"double clicked ({uid})" : "not in the bag")}: {hud.UseItemWhy}");
+            await until(() => Ui.MessageBoxLayer.Instance?.Shown == true, 60 * 3);
+            GD.Print($"live: call item {n}: box {(Ui.MessageBoxLayer.Instance?.Shown == true ? "shown" : "not shown")}, field {Instance?.FieldId ?? 0}, cash call {(Instance?.CashCalling == true ? "runs" : "not running")}");
+            await frames(60);
             return true;
         }
         if (line == "@boxyes")
