@@ -227,7 +227,7 @@ public sealed partial class RemoteLayer
         HookSkillState(r, st, r.Pc, r.Visual);
         // PlayEventVoice for the other PC: its gender and job group, not the local player (the table's rows for it)
         st.EventSound = key => FieldAudio.Instance?.PlayEventVoice(Ms2.Audio.EventSoundTable.TextKeyType(key), r.Gender,
-            r.Pc.JobGroup, false, Ms2.Audio.SoundMusicEffectState.CasterOtherPc, r.Visual.GlobalPosition, npcs.Viewer?.Invoke());   // GetObjectKind 3 (effectservice.cpp:1381)
+            r.Pc.JobGroup, false, Ms2.Audio.SoundMusicEffectState.CasterOtherPc, r.Visual.GlobalPosition, npcs.Viewer?.Invoke(), r.Buffs?.SoundPitch ?? 0);   // GetObjectKind 3 (effectservice.cpp:1381)
         // StateSwim's and StateIdle's kept swim effects, for any PC (FUN_1417b8370): PC::GetSwimEffectName of that PC (its
         // swim gem, else its gender's tube) at it (SetActor), with no sight test (stateswim.cpp:330-334, stateidle.cpp:690-694)
         st.SwimTubes.Start = a => SpawnSwimEffect(r, a);

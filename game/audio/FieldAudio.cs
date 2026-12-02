@@ -45,6 +45,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     SystemSoundTable systemSounds;
     HitSoundTable hitSounds;
     EventSoundTable eventSounds;
+    PitchSoundTable pitchSounds;
     TriggerVoiceTable triggerVoices;
     Ms2.Formats.World.EffectSkipTable effectSkip;
     Ms2.Formats.World.CooltimeTable cooltimes;
@@ -269,6 +270,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             systemSounds = SystemSounds(packs);
             hitSounds = HitSounds(packs);
             eventSounds = EventSounds(packs);
+            pitchSounds = PitchSounds(packs);
             triggerVoices = TriggerVoices(packs);
             effectSkip = EffectSkip(packs);
             cooltimes = Cooltimes(packs);
@@ -502,6 +504,19 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         return t;
     }
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, PitchSoundTable> pitchSoundTables = new();
+
+    /// <summary>table/pitchsound.xml, parsed once per pack set (SoundPropertyMgr::LoadPitchSound, soundproperty.cpp:565, from the
+    /// same startup Load). Null when the table cannot be read (warned once): no voice is pitched.</summary>
+    static PitchSoundTable PitchSounds(PackSet packs)
+    {
+        if (pitchSoundTables.TryGetValue(packs, out var t)) return t;
+        try { t = PitchSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/pitchsound.xml"))); }
+        catch (Exception ex) { GD.PushWarning("audio: pitchsound.xml: " + ex.Message); }
+        pitchSoundTables.AddOrUpdate(packs, t);
+        return t;
+    }
+
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Ms2.Formats.World.EffectSkipTable> effectSkipTables = new();
 
     /// <summary>Table/effectOption.xml for the graphic quality (EffectSkipMgr::LoadOption, effectskipmgr.cpp:181), read once per
@@ -571,11 +586,13 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// is off with the KR region and the character option's disableJobSound, IsJobSoundDisabled @0x141260470), played through
     /// FUN_1411a5110 at <paramref name="position"/> (the PC's vfunc_18) at volume 1 with the object kind's checks. Returns the
     /// event path asked for, null when the table gives none.
-    /// STILL-OPEN: the PC's sound pitch (PCBase::GetSoundPitch, m_unk_118; <see cref="Ms2.Ui.Skills.AdditionalBuffList.SoundPitch"/>) is FUN_1411a5110's last
-    /// argument, the sound effect's object code (SetObjectCode), which the voice event's start looks up in Table/pitchSound.xml
-    /// (SoundPropertyMgr::FindPitch) for the voice's pitch; that table is not read here, so it is not passed.
+    /// <paramref name="soundPitch"/> is the PC's sound pitch (PCBase::GetSoundPitch, <see cref="Ms2.Ui.Skills.AdditionalBuffList.SoundPitch"/>),
+    /// FUN_1411a5110's last argument, the sound effect's object code (SetObjectCode): the voice event's start looks it up in
+    /// Table/pitchSound.xml (SoundPropertyMgr::FindPitch, soundeventmgr.cpp:476-480) when the event's group holds
+    /// "ms2sound/sound/voice", and the event is started with that pitch and unit (FUN_14177b3d0 :939-967, Event::setPitch;
+    /// <see cref="PitchSoundTable.Factor"/>). 0, or an id the table lacks, plays the voice as recorded.
     /// </summary>
-    public string PlayEventVoice(int type, int gender, int jobGroup, bool localPlayer, int objectKind, Vector3 position, Vector3? viewer)
+    public string PlayEventVoice(int type, int gender, int jobGroup, bool localPlayer, int objectKind, Vector3 position, Vector3? viewer, int soundPitch = 0)
     {
         bool off = (GameOptions.Current?.StatusOption?.RegionKr ?? false) && GameOptions.SoundFlag.DisableJobSound;
         var path = eventSounds?.VoicePath(type, gender, jobGroup, localPlayer, objectKind, off);
@@ -583,8 +600,10 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         var status = GameOptions.Current?.StatusOption;
         float v = Ms2.Formats.World.EffectSkipTable.SoundEventVolume(effectSkip, objectKind, ToNumerics(position), viewer is { } e ? ToNumerics(e) : null,
             1f, volumeOtherPc, status?.DisplayShowOnlyMyPet ?? false, status?.DisplayHideMyPet ?? false);
-        bool played = v >= 0 && PlayEventAt(path, position, 0, v);
-        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: event voice {type} -> {path} played {played}");
+        float rate = soundPitch == 0 || pitchSounds == null ? 1f
+            : PitchSoundTable.Factor(pitchSounds.ForVoice(soundPitch, path.Substring(0, Math.Max(path.LastIndexOf('/'), 0))));
+        bool played = v >= 0 && PlayEventVoice(path, position, 0, v, null, rate) != 0;
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: event voice {type} -> {path} pitch id {soundPitch} rate {rate:F4} played {played}");
         return path;
     }
 
@@ -1414,7 +1433,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// (<see cref="Ms2.Formats.World.EffectSkipTable.SoundEventOutOfView"/>). With attachToNode the sound's root hangs under the owner's node (:514-534) and
     /// vfunc_9 (:577-583) moves the sound to the root's world place each frame, so it follows <paramref name="actor"/> from
     /// where it started; without it, or without an actor, it stays at <paramref name="at"/>.
-    /// STILL-OPEN: the voice pitch of SoundPropertyMgr::FindPitch (:483-485) is not applied; an attached sound follows the
+    /// An effect part's sound has object code 0 (no FindPitch, :479), so it plays unpitched. STILL-OPEN: an attached sound follows the
     /// actor's root, not the named parentNode.
     /// </summary>
     public int PlayEffectSound(EffectPart part, EffectOwner owner, Vector3 at, Node3D actor = null)
@@ -1489,15 +1508,17 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         PlayEventVoice(path, position, delay, volume, follow) != 0;
 
     /// <summary><see cref="PlayEventAt"/>, returning the sound's voice for <see cref="StopEffectSound"/> (0 when nothing plays).</summary>
-    public int PlayEventVoice(string path, Vector3 position, float delay, float volume, Node3D follow)
+    public int PlayEventVoice(string path, Vector3 position, float delay, float volume, Node3D follow, float rate = 1f)
     {
         var clip = library?.ResolveEvent(path);
-        return clip == null ? 0 : PlayClipVoice(clip, position, delay, volume, follow, keep: true);
+        return clip == null ? 0 : PlayClipVoice(clip, position, delay, volume, follow, keep: true, rate);
     }
 
     /// <summary><see cref="PlayEventVoice"/> of an event clip already resolved. With <paramref name="keep"/> the decoded wave is kept
-    /// for the next play of that clip; without it (a voice line) it is decoded for this play only.</summary>
-    int PlayClipVoice(SoundClip clip, Vector3 position, float delay, float volume, Node3D follow, bool keep)
+    /// for the next play of that clip; without it (a voice line) it is decoded for this play only. <paramref name="rate"/> is the
+    /// event's pitch as a playback-rate factor (<see cref="PitchSoundTable.Factor"/>): the wave plays that much faster and so
+    /// ends that much sooner.</summary>
+    int PlayClipVoice(SoundClip clip, Vector3 position, float delay, float volume, Node3D follow, bool keep, float rate = 1f)
     {
         var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
         if (!keep || !decoded.TryGetValue(key, out var sound))
@@ -1511,7 +1532,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         // the event's instance is taken as the effect is made, so it is held through the start delay too
         var ev = clip.Event;
         float audibility = Audibility(clip, clip.Volume * volume, position);
-        double length = clip.Seconds > 0 ? clip.Seconds : wav.GetLength();
+        double length = (clip.Seconds > 0 ? clip.Seconds : wav.GetLength()) / rate;
         bool loopsFull = clip.Loops && voiceSlots.Looping >= voiceSlots.MaxLooping;
         int ticket = voiceSlots.Start(ev, ev?.MaxPlaybacks ?? 0, ev?.MaxPlaybacksBehavior ?? 0, ev?.Priority ?? 0, audibility,
             audioClock, audioClock + delay + length, out bool stolen, clip.Loops);
@@ -1536,6 +1557,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         fadeOutMs3d[slot] = ev?.FadeOut ?? 0;
         if (follow != null) { followOffset3d[slot] = position - follow.GlobalPosition; following3d++; }
         v.Stream = wav;
+        v.PitchScale = rate;   // a reused voice is set back to 1 by the next sound
         v.GlobalPosition = position;
         v.Bus = SoundBuses.Of(clip.Category);
         if (Ms2Godot.Net.LiveSession.LiveCheck) LogGain("3d", clip, clip.Volume * volume, v.Bus);

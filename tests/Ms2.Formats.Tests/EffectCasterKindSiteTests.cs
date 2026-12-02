@@ -192,7 +192,7 @@ public class EffectCasterKindSiteTests
             "1: otherPC_Kill, its actor the owner, the own PC (PC::FUN_141653740, pc.cpp:1173)"),
         new("net/RemoteLayer.CombatSounds.cs", "CasterOtherPc, o.Visual.GlobalPosition", "Ms2.Audio.SoundMusicEffectState.CasterOtherPc",
             "3: otherPC_Kill, its actor the owner, another PC; the rows are onlyCasterMyPC, so the client plays none (effectservice.cpp:1371)"),
-        new("net/NpcLayer.cs", "CasterMyPc, player, player)", "Ms2.Audio.SoundMusicEffectState.CasterMyPc",
+        new("net/NpcLayer.cs", "CasterMyPc, player, player, live.OwnBuffList", "Ms2.Audio.SoundMusicEffectState.CasterMyPc",
             "1: Boss_Kill / Boss_EndKill, played for the own PC (CNpc::vfunc_33, unit_14108e1e0_npcactorandvibrate.cpp:1889-1902)"),
         // the npc talk page voice: CEffectService::PlayVoiceAt plays it with kind 0 (effectservice.cpp:1316); the string
         // overload has no kind, the same as PlayEventAt

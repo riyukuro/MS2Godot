@@ -1151,7 +1151,7 @@ public sealed class NpcLayer
         if (LiveSession.LiveCheck) GD.Print($"audio: boss death voice {id}: type {type}, hit by the own PC {bossHits.Contains(id)}");
         if (type != 0)
             FieldAudio.Instance?.PlayEventVoice(type, live.Me.User.Gender, live.Me.User.JobCode, true,
-                Ms2.Audio.SoundMusicEffectState.CasterMyPc, player, player);
+                Ms2.Audio.SoundMusicEffectState.CasterMyPc, player, player, live.OwnBuffList?.SoundPitch ?? 0);
     }
 
     /// <summary>The own player's place, FUN_1411a5110's view distance origin for the hit sound; none when null.</summary>

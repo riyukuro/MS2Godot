@@ -256,7 +256,7 @@ public sealed class EventSoundTable
     }
 
     /// <summary>QueryIntAttribute (sscanf "%d"): the leading signed digits after white space; 0 (the default) without them.</summary>
-    static int Query(XElement e, string name)
+    internal static int Query(XElement e, string name)
     {
         if ((string)e.Attribute(name) is not { } s) return 0;
         int i = 0;
@@ -627,4 +627,92 @@ public sealed class TriggerVoiceTable
         }
         return t;
     }
+}
+
+/// <summary>
+/// table/pitchSound.xml as SoundPropertyMgr::LoadPitchSound (@0x141792570, soundproperty.cpp:565, from the startup Load, :485-486)
+/// stores it: every element after the first &lt;pitchSound&gt; (the loop takes each next sibling element, whatever its name) sets
+/// m_pitches[id] to its "pitch" (float) and "pitchUnit" (int), each 0 without a number (XmlGetAttr: QueryIntAttribute and
+/// QueryFloatAttribute leave the default), a later row of an id replacing an earlier one. A document whose root is not
+/// &lt;ms2&gt; gives no rows. SoundPropertyMgr::FindPitch (@0x141793340, :724) is <see cref="Find"/>.
+/// </summary>
+public sealed class PitchSoundTable
+{
+    /// <summary>Unk_SoundPitch (soundproperty.h:106): the pitch and its FMOD_EVENT_PITCHUNITS.</summary>
+    public readonly record struct Pitch(float Value, int Units);
+
+    /// <summary>FMOD_EVENT_PITCHUNITS: RAW is 0, which CSoundEventMgr::FUN_14177b3d0 (soundeventmgr.cpp:965) never hands to
+    /// Event::setPitch.</summary>
+    public const int Raw = 0, Octaves = 1, Semitones = 2, Tones = 3;
+
+    readonly Dictionary<int, Pitch> map = new();
+
+    public int Count => map.Count;
+
+    public IEnumerable<KeyValuePair<int, Pitch>> Rows => map;
+
+    public static PitchSoundTable Parse(string xml)
+    {
+        var t = new PitchSoundTable();
+        var root = XDocument.Parse(xml.TrimStart('\uFEFF')).Root;
+        if (root == null || root.Name.LocalName != "ms2") return t;
+        bool started = false;
+        foreach (var e in root.Elements())
+        {
+            if (!started && e.Name.LocalName != "pitchSound") continue;
+            started = true;
+            t.map[EventSoundTable.Query(e, "id")] = new Pitch(Float(e, "pitch"), EventSoundTable.Query(e, "pitchUnit"));
+        }
+        return t;
+    }
+
+    /// <summary>QueryFloatAttribute (sscanf "%f"): the leading number after white space; 0 (the default) without one.</summary>
+    static float Float(XElement e, string name)
+    {
+        if ((string)e.Attribute(name) is not { } s) return 0;
+        int i = 0, n = s.Length;
+        while (i < n && char.IsWhiteSpace(s[i])) i++;
+        int start = i;
+        if (i < n && (s[i] == '-' || s[i] == '+')) i++;
+        int digits = 0;
+        while (i < n && s[i] >= '0' && s[i] <= '9') { i++; digits++; }
+        if (i < n && s[i] == '.') { i++; while (i < n && s[i] >= '0' && s[i] <= '9') { i++; digits++; } }
+        if (digits == 0) return 0;
+        if (i < n && (s[i] == 'e' || s[i] == 'E'))
+        {
+            int j = i + 1;
+            if (j < n && (s[j] == '-' || s[j] == '+')) j++;
+            int ed = j;
+            while (j < n && s[j] >= '0' && s[j] <= '9') j++;
+            if (j > ed) i = j;
+        }
+        return float.TryParse(s.AsSpan(start, i - start), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : 0;
+    }
+
+    /// <summary>SoundPropertyMgr::FindPitch: the row of an object id, false without one (the caller's record then stays
+    /// the default, 0 in RAW units).</summary>
+    public bool Find(int id, out Pitch pitch) => map.TryGetValue(id, out pitch);
+
+    /// <summary>
+    /// The pitch CSoundEventEffect::vfunc_3 (soundeventmgr.cpp:483-487) hands to CSoundEventMgr::FUN_14177b3d0 for an effect whose
+    /// target carries <paramref name="objectCode"/> and whose event group is <paramref name="group"/>: FindPitch only for a
+    /// nonzero object code and a group containing "ms2sound/sound/voice" (CString::Find, case-sensitive; the group is lower-cased
+    /// by CreateSoundEventEffectParam's caller). Without a row, the default record (0, RAW).
+    /// </summary>
+    public Pitch ForVoice(int objectCode, string group) =>
+        objectCode != 0 && group != null && group.Contains("ms2sound/sound/voice", StringComparison.Ordinal) && map.TryGetValue(objectCode, out var p)
+            ? p : default;
+
+    /// <summary>
+    /// The playback-rate factor of Event::setPitch(value, units) as FUN_14177b3d0 calls it (:965-966): none (1) for RAW units,
+    /// which it skips, else 2^value for octaves, 2^(value/12) for semitones, 2^(value/6) for tones. Any other units value is
+    /// not an FMOD_EVENT_PITCHUNITS; FMOD refuses it and the sound plays unchanged.
+    /// </summary>
+    public static float Factor(Pitch p) => p.Units switch
+    {
+        Octaves => MathF.Pow(2f, p.Value),
+        Semitones => MathF.Pow(2f, p.Value / 12f),
+        Tones => MathF.Pow(2f, p.Value / 6f),
+        _ => 1f,
+    };
 }

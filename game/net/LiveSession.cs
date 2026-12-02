@@ -3351,7 +3351,7 @@ public partial class LiveSession : Node
                         && player != null && IsInstanceValid(player))
                         FieldAudio.Instance?.PlayEventVoice(Ms2.Audio.EventSoundTable.MyPcResurrection, Me.User.Gender, Me.User.JobCode, true,
                             Ms2.Audio.SoundMusicEffectState.CasterMyPc,
-                            player.GlobalPosition, player.GlobalPosition);
+                            player.GlobalPosition, player.GlobalPosition, OwnBuffList?.SoundPitch ?? 0);
                     Tomb.Hit(t.Kind, t.Value);
                 }
                 // OnTombstone's bPet (scenestategame.cpp:9655-9659): the pc's pet goes to state 1, out of StateSummonRevive

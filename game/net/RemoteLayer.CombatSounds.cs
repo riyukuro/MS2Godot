@@ -67,10 +67,10 @@ public partial class RemoteLayer
         var (type, actor) = CombatVoice.PcDeathVoice(ownerKind, targetKind);
         if (LiveSession.LiveCheck) GD.Print($"audio: pc death voice {t.TargetId} owner kind {ownerKind} target kind {targetKind}: type {type} for {actor}");
         if (actor == VoiceActor.Target && self)
-            audio.PlayEventVoice(type, live.Me.User.Gender, live.Me.User.JobCode, true, Ms2.Audio.SoundMusicEffectState.CasterMyPc, body.GlobalPosition, ViewerPosition);
+            audio.PlayEventVoice(type, live.Me.User.Gender, live.Me.User.JobCode, true, Ms2.Audio.SoundMusicEffectState.CasterMyPc, body.GlobalPosition, ViewerPosition, live.OwnBuffList?.SoundPitch ?? 0);
         else if (actor == VoiceActor.Owner && byLocal && live?.OwnPlayer is { } me && IsInstanceValid(me))
-            audio.PlayEventVoice(type, live.Me.User.Gender, live.Me.User.JobCode, true, Ms2.Audio.SoundMusicEffectState.CasterMyPc, me.GlobalPosition, ViewerPosition);
+            audio.PlayEventVoice(type, live.Me.User.Gender, live.Me.User.JobCode, true, Ms2.Audio.SoundMusicEffectState.CasterMyPc, me.GlobalPosition, ViewerPosition, live.OwnBuffList?.SoundPitch ?? 0);
         else if (actor == VoiceActor.Owner && users.TryGetValue(d.OwnerId, out var o) && o.Visual != null && IsInstanceValid(o.Visual))
-            audio.PlayEventVoice(type, o.Gender, o.Pc.JobGroup, false, Ms2.Audio.SoundMusicEffectState.CasterOtherPc, o.Visual.GlobalPosition, ViewerPosition);
+            audio.PlayEventVoice(type, o.Gender, o.Pc.JobGroup, false, Ms2.Audio.SoundMusicEffectState.CasterOtherPc, o.Visual.GlobalPosition, ViewerPosition, o.Buffs?.SoundPitch ?? 0);
     }
 }
