@@ -2475,6 +2475,15 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     static QuestTable questTable;           // the quest log's tables, read when the log first lists (QuestDataTable, CQuestUIData)
+
+    /// <summary>
+    /// The session's quest tables (<see cref="questTable"/>), read once for every dialog that asks (the quest log, the
+    /// achievements, mail, fame, mastery, the fishing book, the side popups): from the per-install cache
+    /// (<see cref="DataCache.Quests"/>), so the first of them to open does not parse the quest XML.
+    /// </summary>
+    QuestTable SessionQuestTable() =>
+        questTable ??= DataCache.Quests(assets.Packs, new DataCache.QuestConfig
+        { Languages = new GameStrings(assets.Packs, assets.Language).Languages, Locale = data.Locale, FeaturesOff = data.FeaturesOff });
     static Dictionary<int, (int Continent, int Region)> fieldCodes;
 
     /// <summary>
@@ -2489,8 +2498,7 @@ public partial class HudScene : Node, IUiStageHost
             var perf = PerfLog.On && questTable == null ? new PerfLog.Steps("quest tables") : null;
             fieldMeta ??= QuestMapGraph.SharedMeta(assets.Packs);
             perf?.Step("field-meta");
-            questTable ??= DataCache.Quests(assets.Packs, new DataCache.QuestConfig
-            { Languages = new GameStrings(assets.Packs, assets.Language).Languages, Locale = data.Locale, FeaturesOff = data.FeaturesOff });
+            SessionQuestTable();
             perf?.Step("quest-table");
             perf?.Done();
             fieldCodes ??= QuestTable.FieldCodes(FieldData.Document(assets.Packs), questTable.Available);   // the session's parsed table

@@ -45,7 +45,7 @@ public partial class HudScene
         if (mailTexts == null)
         {
             var langs = new GameStrings(assets.Packs, assets.Language).Languages;
-            var words = (questTable ??= QuestTable.Load(assets.Packs, langs, data.Locale, f => !data.FeaturesOff.Contains(f))).Words;
+            var words = SessionQuestTable().Words;
             var reserved = hudModel.Tables.ReservedWords;
             // the quest table's words ($quest, $item, $npc...) then the name-based table's: the second one holds the words
             // the first has no table for ($skill, $job, $masteryRecipe, $script...) and the links

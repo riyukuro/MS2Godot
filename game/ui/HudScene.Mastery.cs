@@ -27,9 +27,7 @@ public partial class HudScene
     /// <summary>The server clock (GetServerTime), the item expiry test's now.</summary>
     long MasteryNow() => Ms2Godot.Net.LiveSession.Instance?.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-    Ms2.Quest.QuestTable MasteryQuestTable() =>
-        questTable ??= Ms2.Quest.QuestTable.Load(assets.Packs, new Ms2.Formats.World.GameStrings(assets.Packs, assets.Language).Languages,
-                                                 data.Locale, f => !data.FeaturesOff.Contains(f));
+    Ms2.Quest.QuestTable MasteryQuestTable() => SessionQuestTable();
 
     /// <summary>
     /// The dialog's C++ side and its listeners: the item changes (a tab-1 ingredient redoes the list), the Mastery packets

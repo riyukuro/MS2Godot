@@ -29,8 +29,7 @@ public partial class HudScene
         var c = fishingBook = new FishingBookController { Data = live?.FishingBook ?? offlineFishingBook };
         c.HasTitleId = id => live != null && live.Me.Titles.Contains(id);
         c.AchieveCompleted = id => live?.Achieves.Find(id)?.IsCompleted == true;
-        c.ReplaceBoldWords = s => (questTable ??= QuestTable.Load(assets.Packs, new GameStrings(assets.Packs, assets.Language).Languages,
-            data.Locale, f => !data.FeaturesOff.Contains(f))).Words.ReplaceBoldWords(s);
+        c.ReplaceBoldWords = s => SessionQuestTable().Words.ReplaceBoldWords(s);
         c.MapExists = id => hudModel.Tables.MapName((int)id) != null;
         c.PlaySound += key => FieldAudio.Instance?.PlayUi(key);
         c.Unloaded += () =>

@@ -82,8 +82,7 @@ public partial class HudScene
     /// <summary>CReservedWordTable::ReplaceObjectAndValueWords over the quest table's object words and the local player's name.</summary>
     Func<string, string> SidePopupWords()
     {
-        var langs = new Ms2.Formats.World.GameStrings(assets.Packs, assets.Language).Languages;
-        var words = (questTable ??= QuestTable.Load(assets.Packs, langs, data.Locale, f => !data.FeaturesOff.Contains(f))).Words;
+        var words = SessionQuestTable().Words;
         var reserved = hudModel.Tables.ReservedWords;
         return t => reserved.ReplaceValueWords(words.ReplaceObjectWords(t), hudModel.HasLocalPlayer ? hudModel.Player.Name : null);
     }

@@ -40,8 +40,7 @@ public partial class HudScene
         CommonByKey = hudModel.Tables.Common,
     };
 
-    QuestTable FameQuests() => questTable ??= QuestTable.Load(assets.Packs, new GameStrings(assets.Packs, assets.Language).Languages,
-                                                               data.Locale, f => !data.FeaturesOff.Contains(f));
+    QuestTable FameQuests() => SessionQuestTable();
 
     static bool FameQuestRewarded(long id) => Ms2Godot.Net.LiveSession.Instance?.Quests.Get((int)id)?.State == 2;   // CQuestManager::IsQuestRewarded
 

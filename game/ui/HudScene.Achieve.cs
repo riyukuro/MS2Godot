@@ -136,8 +136,7 @@ public partial class HudScene
     {
         if (achieveTexts == null)
         {
-            var words = (questTable ??= QuestTable.Load(assets.Packs, new GameStrings(assets.Packs, assets.Language).Languages, data.Locale,
-                                                        f => !data.FeaturesOff.Contains(f))).Words;   // the quest log's tables
+            var words = SessionQuestTable().Words;   // the quest log's tables
             achieveTexts = AchieveTexts.Load(assets.Packs, new GameStrings(assets.Packs, assets.Language).Languages,
                                              words.ReplaceObjectWords, words.ReplaceBoldWords);
         }

@@ -30,9 +30,7 @@ public partial class HudScene
             key => hudModel.Tables.Common(key));
 
     /// <summary>The quest tables for the dialog's disabled text (GetQuestData, GetQuestName, GetChapterName).</summary>
-    QuestTable AbilityQuestTable() =>
-        questTable ??= QuestTable.Load(assets.Packs, new GameStrings(assets.Packs, assets.Language).Languages, data.Locale,
-            f => !data.FeaturesOff.Contains(f));
+    QuestTable AbilityQuestTable() => SessionQuestTable();
 
     /// <summary>
     /// The dialog's C++ side and its listeners, at the HUD's build: the level change (NotifyChangeMyLevel, the dialog's
