@@ -43,11 +43,11 @@ public class MagicDestroyStateTests
         return -1;
     }
 
-    static readonly List<MagicSceneEffect> scene = new();
-
+    // a list per call: the two data sets' cases run on parallel threads (and in a GMS2 run both read the same data in step), so
+    // a list shared between them let one case's Clear empty the other's before it counted
     static bool Shows(OwnTagMagics m)
     {
-        scene.Clear();
+        var scene = new List<MagicSceneEffect>();
         m.SceneEffects(scene);
         return scene.Count != 0;
     }
