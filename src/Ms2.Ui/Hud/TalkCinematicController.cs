@@ -294,6 +294,9 @@ public sealed class TalkCinematicController : UiController
     Component component;         // m_spComponent
 
     public bool IsLoaded => loaded;
+
+    /// <summary>OnLoadComplete's end (uitalkcinematic.cpp:276-279): m_nLoaded set and the page shown, then OpenPendingDialogs.</summary>
+    public event Action LoadComplete;
     public bool IsTalkComplete => talkComplete;
 
     /// <summary>
@@ -323,7 +326,8 @@ public sealed class TalkCinematicController : UiController
         {
             case "onloadcomplete":
                 loaded = true;
-                ShowCurrent();                  // UITalkManager FUN_141b204d0; OpenPendingDialogs has none here
+                ShowCurrent();                  // UITalkManager FUN_141b204d0
+                LoadComplete?.Invoke();         // then OpenPendingDialogs (:276-279)
                 return true;
             case "onclosecomplete":
                 CloseComplete?.Invoke();

@@ -18,20 +18,6 @@ public partial class HudScene
 
     bool JobChangeOpen => jobChange != null && !jobChange.IsClosed;
 
-    /// <summary>
-    /// FUN_141b1eb90's "JobChangeDialog" (no case, uitalkcinematic.cpp:1121-1131): the job is atoi of the argument; a job the job
-    /// table has no row for opens nothing; else the dialog's job is set and it opens (OpenOrQueueDialog: an open one keeps its
-    /// movie, with the new job). True when it was this dialog's name.
-    /// </summary>
-    bool JobChangeTalk(string dialog, string argument)
-    {
-        if (!string.Equals(dialog, JobChangeDialogController.TypeNameOf, StringComparison.OrdinalIgnoreCase)) return false;
-        if (!JobChangeDialogController.TryOpen(hudModel.Tables.Skills.Jobs, argument, out int job)) return true;
-        if (JobChangeOpen) { jobChange.Job = job; return true; }
-        OpenJobChangeDialog(job);
-        return true;
-    }
-
     void OpenJobChangeDialog(int job)
     {
         var live = Ms2Godot.Net.LiveSession.Instance;

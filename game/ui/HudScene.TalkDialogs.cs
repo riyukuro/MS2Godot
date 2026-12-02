@@ -1,0 +1,88 @@
+using Godot;
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// The talk's open-dialog actions on the HUD (UITalkManager::FUN_141b1eb90, uitalkcinematic.cpp:1121-1260). The session's
+/// <see cref="TalkDialogQueue"/> runs the client's order: the action's own state first (the job, the enchant mode, the treasure
+/// map argument), then OpenOrQueueDialog, which opens the dialog with the talk window loaded and lists it until the window's
+/// load completes otherwise. This file is the HUD's end of it: which dialogs it has, what each action sets, and the open.
+/// </summary>
+public partial class HudScene
+{
+    /// <summary>The talk's open-dialog action: the beauty actions go to the talk window's own scene, every other one through the queue.</summary>
+    void OnTalkDialogOpen(string dialog, string argument)
+    {
+        if (beautyTalk != null && beautyTalk.Run(dialog, argument)) return;   // BeautyShopDialog / BeautyStyleDialog (uitalkcinematic.cpp:1186-1193): not queued
+        Ms2Godot.Net.LiveSession.Instance?.TalkDialogs.Dispatch(dialog, argument);
+    }
+
+    void BindTalkDialogs(Ms2Godot.Net.LiveSession live)
+    {
+        var queue = live.TalkDialogs;
+        queue.Resolves = TalkDialogIsHere;
+        queue.Prepare = PrepareTalkDialog;
+        queue.Open = OpenTalkDialog;
+        live.TalkDialogOpen -= OnTalkDialogOpen;
+        live.TalkDialogOpen += OnTalkDialogOpen;
+    }
+
+    void UnbindTalkDialogs(Ms2Godot.Net.LiveSession live)
+    {
+        var queue = live.TalkDialogs;
+        queue.Resolves = null;
+        queue.Prepare = null;
+        queue.Open = null;          // the queued dialogs stay listed for the next HUD's first talk load
+        live.TalkDialogOpen -= OnTalkDialogOpen;
+    }
+
+    /// <summary>Unk_GaGetUIByName: the dialogs this HUD has that a talk action opens.</summary>
+    static bool TalkDialogIsHere(string dialog) =>
+        string.Equals(dialog, JobChangeDialogController.TypeNameOf, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(dialog, ItemEnchantDialogController.Bag, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(dialog, ItemRemakeOptionDialogController.Bag, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// What the action does to its dialog before OpenOrQueueDialog: JobChangeDialog sets the job (a job the job table has no row
+    /// for ends the action, :1123-1127) on the dialog whether it is open, closing or closed; ItemEnchantDialog gives its mode by
+    /// name (:1194); ItemTreasureMapDialog gives the open one its argument (:1222).
+    /// </summary>
+    bool PrepareTalkDialog(string dialog, string argument)
+    {
+        if (string.Equals(dialog, JobChangeDialogController.TypeNameOf, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!JobChangeDialogController.TryOpen(hudModel.Tables.Skills.Jobs, argument, out int job)) return false;
+            if (jobChange != null) jobChange.Job = job;
+        }
+        else if (string.Equals(dialog, ItemEnchantDialogController.Bag, StringComparison.OrdinalIgnoreCase))
+        {
+            if (Ms2Godot.Net.LiveSession.Instance is not { } live) return false;
+            if (!ItemEnchantOpen) live.EnchantBook.SetModeByName(argument);
+        }
+        else if (string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            if (TreasureMapOpen) treasureMap.SetFree(argument);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// CUIService::OpenDialog of a dialog a talk action named (FUN_141924680 -> UIDialog::vfunc_65): it opens only a dialog that
+    /// is closed, so one that is open, or still closing (m_c0 1 until OnEndClose), is left as it is.
+    /// </summary>
+    void OpenTalkDialog(string dialog, string argument)
+    {
+        if (string.Equals(dialog, JobChangeDialogController.TypeNameOf, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!JobChangeOpen && JobChangeDialogController.TryOpen(hudModel.Tables.Skills.Jobs, argument, out int job)) OpenJobChangeDialog(job);
+        }
+        else if (string.Equals(dialog, ItemEnchantDialogController.Bag, StringComparison.OrdinalIgnoreCase)) OpenItemEnchant();
+        else if (string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!TreasureMapOpen) OpenTreasureMapDialog(argument);
+        }
+        else if (string.Equals(dialog, ItemRemakeOptionDialogController.Bag, StringComparison.OrdinalIgnoreCase)) OpenItemRemake();
+    }
+}

@@ -17,20 +17,6 @@ public partial class HudScene
 
     bool ItemEnchantOpen => itemEnchant != null && !itemEnchant.IsClosed;
 
-    /// <summary>The talk's open-dialog action: the mode by name, then the window.</summary>
-    void OnTalkDialogOpen(string dialog, string argument)
-    {
-        if (beautyTalk != null && beautyTalk.Run(dialog, argument)) return;   // BeautyShopDialog / BeautyStyleDialog (uitalkcinematic.cpp:1190)
-        if (JobChangeTalk(dialog, argument)) return;                            // JobChangeDialog (uitalkcinematic.cpp:1121)
-        if (TreasureMapTalk(dialog, argument)) return;                          // ItemTreasureMapDialog (uitalkcinematic.cpp:1221)
-        if (ItemRemakeTalk(dialog)) return;                                     // ItemRemakeOptionDialog
-        if (!string.Equals(dialog, ItemEnchantDialogController.Bag, StringComparison.OrdinalIgnoreCase)) return;
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
-        if (ItemEnchantOpen) return;
-        live.EnchantBook.SetModeByName(argument);
-        OpenItemEnchant();
-    }
-
     void OpenItemEnchant()
     {
         if (ItemEnchantOpen) return;

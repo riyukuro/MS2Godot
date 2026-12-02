@@ -696,6 +696,14 @@ public sealed partial class NpcTalk : Node
         // the page's voice (ShowPage :430, PlayVoiceAt at the talk npc) is TalkVoice's, which stops it as the talk moves on
         side.PlaySystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound, through the UI sound player (and the live check's request log)
         side.CloseComplete += () => CallDeferred(nameof(Teardown));
+        if (live != null)
+        {
+            // FindTalkCinematic(0x4e40)->GetLoaded for OpenOrQueueDialog, and OpenPendingDialogs at the end of OnLoadComplete
+            var talkSide = side;
+            talkLoadedHook = () => side == talkSide && talkSide.IsLoaded;
+            live.TalkDialogs.TalkLoaded = talkLoadedHook;
+            side.LoadComplete += live.TalkDialogs.OpenPending;
+        }
         layer = new CanvasLayer { Layer = 20, Name = "TalkCinematic" };
         AddChild(layer);
         MovieLayerHost.Layers.EnterTalk();             // the field's scene gives way to the talk scene (0x6200031)
@@ -1101,10 +1109,14 @@ public sealed partial class NpcTalk : Node
         if (!string.IsNullOrEmpty(path)) FieldAudio.Instance?.PlayEventAt(path, at);
     }
 
+    Func<bool> talkLoadedHook;
+
     void Teardown()
     {
         talkVoice?.StopAll();
         if (window == null) return;
+        if (talkLoadedHook != null && live != null && live.TalkDialogs.TalkLoaded == talkLoadedHook) live.TalkDialogs.TalkLoaded = null;
+        talkLoadedHook = null;
         interval.TalkEnded(NowMs);                     // ResetTalk: m_nLastTick = GetTickCountMs2() (uitalkcinematic.cpp:1536)
         window.Host.Unload();
         layer?.QueueFree();

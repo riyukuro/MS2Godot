@@ -14,8 +14,9 @@ public partial class HudScene
     /// packet of a select carries no NPC.</summary>
     public bool EnchantOpenScripted(string mode)
     {
-        OnTalkDialogOpen(ItemEnchantDialogController.Bag, mode);
-        if (!ItemEnchantOpen) OpenItemEnchant();
+        // a live check's own open (no talk window behind it, so no queue): the mode by name, then the window
+        if (!ItemEnchantOpen && Ms2Godot.Net.LiveSession.Instance is { } live) live.EnchantBook.SetModeByName(mode);
+        OpenItemEnchant();
         return ItemEnchantOpen;
     }
 

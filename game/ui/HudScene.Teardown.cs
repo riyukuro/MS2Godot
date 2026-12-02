@@ -17,7 +17,7 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live != null && itemBoxAnswer != null) live.ItemBoxResulted -= itemBoxAnswer;
         itemBoxAnswer = null;
-        if (live != null) live.TalkDialogOpen -= OnTalkDialogOpen;
+        if (live != null) UnbindTalkDialogs(live);
         unwatchMastery?.Invoke();
         unwatchMastery = null;
         unwatchOwnSkill?.Invoke();

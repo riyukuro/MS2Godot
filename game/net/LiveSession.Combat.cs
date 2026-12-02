@@ -4436,6 +4436,7 @@ public partial class LiveSession
                         long n0 = Count(id);
                         long uid = live.Items.All.First(e => e.Id == id).Uid;
                         live.RaiseTalkDialogOpen(Ms2.Ui.Hud.ItemTreasureMapDialogController.Name, free ? Ms2.Ui.Hud.ItemTreasureMapDialogController.FreeArgument : "");
+                        live.TalkDialogs.OpenPending();     // no talk window here: the load that flushes the queue is this check's
                         await until(() => hud.TreasureMapScripted() != null, 60 * 5); await frames(90);
                         var tm = hud.TreasureMapScripted();
                         GD.Print($"live: combat treasure map {id} (uid {uid}, {n0} held): state {tm?.State} free {tm?.Free} maps [{string.Join(",", tm?.Maps ?? new())}]");

@@ -18,16 +18,6 @@ public partial class HudScene
 
     bool TreasureMapOpen => treasureMap != null && !treasureMap.IsClosed;
 
-    /// <summary>The talk's "ItemTreasureMapDialog" (no case): the free flag from the argument, then the dialog; true when it was
-    /// this dialog's name.</summary>
-    bool TreasureMapTalk(string dialog, string argument)
-    {
-        if (!string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase)) return false;
-        if (TreasureMapOpen) { treasureMap.SetFree(argument); return true; }   // OpenOrQueueDialog keeps an open dialog
-        OpenTreasureMapDialog(argument);
-        return true;
-    }
-
     void OpenTreasureMapDialog(string argument)
     {
         var live = Ms2Godot.Net.LiveSession.Instance;

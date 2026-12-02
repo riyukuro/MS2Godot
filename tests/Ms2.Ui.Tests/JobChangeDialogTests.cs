@@ -53,7 +53,8 @@ public class JobChangeDialogTests
         public Runtime Rt;
         public MessageBoxData Box;
         public bool Busy, Hard;
-        public int Sent, Ended, Closed, Nexts;
+        public int Sent, Ended, Closed, Nexts, LoadCompletes;
+        public bool LoadedAtEvent;
         public readonly List<int> Clears = new();
     }
 
@@ -76,6 +77,7 @@ public class JobChangeDialogTests
         c.SendJobChange += () => t.Sent++;
         c.SendEnd += () => t.Ended++;
         c.CloseJobChangeDialog += () => t.Closed++;
+        c.LoadComplete += () => { t.LoadCompletes++; t.LoadedAtEvent = c.IsLoaded; };
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         t.Rt = rt;
         p.StageW = 1280; p.StageH = 720;
@@ -83,6 +85,18 @@ public class JobChangeDialogTests
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 60 && !c.IsLoaded; i++) p.Tick();
         return t;
+    }
+
+    /// <summary>The talk window's OnLoadComplete (uitalkcinematic.cpp:276-279) sets m_nLoaded, shows the page and then calls
+    /// OpenPendingDialogs: the controller's event fires once, with the window loaded.</summary>
+    [Test]
+    [GameData]
+    public void TheTalkWindowsLoadCompleteFiresOnceAfterItIsLoaded()
+    {
+        var t = LoadTalk();
+        Assert.That(t.C.IsLoaded, Is.True);
+        Assert.That(t.LoadCompletes, Is.EqualTo(1));
+        Assert.That(t.LoadedAtEvent, Is.True, "m_nLoaded is set before OpenPendingDialogs");
     }
 
     [Test]

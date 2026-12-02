@@ -21,14 +21,6 @@ public partial class HudScene
 
     bool ItemRemakeOpen => itemRemake != null && !itemRemake.IsClosed;
 
-    /// <summary>The talk's open-dialog action for "ItemRemakeOptionDialog" (UITalkManager::FUN_141b1eb90).</summary>
-    bool ItemRemakeTalk(string dialog)
-    {
-        if (!string.Equals(dialog, ItemRemakeOptionDialogController.Bag, StringComparison.OrdinalIgnoreCase)) return false;
-        OpenItemRemake();
-        return true;
-    }
-
     void OpenItemRemake()
     {
         if (ItemRemakeOpen) return;
