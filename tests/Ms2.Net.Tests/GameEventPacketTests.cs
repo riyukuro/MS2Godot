@@ -252,6 +252,27 @@ public class GameEventPacketTests
     }
 
     [Test]
+    public void QuestAdditionalRewardEventsKeepTheirKeyRatesAndItemRows()
+    {
+        // GameEventQuestAdditionalReward::vfunc_4 (gameevent.cpp:3170-3177): id, u16 type, u16 subtype, then the context
+        // (gameeventcontext.cpp:984-995): 8 x u32 rates, u32 n, n x (item id, rate)
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(1); w.WriteInt(2);
+            w.WriteUnicodeString("QuestAdditionalReward"); w.WriteInt(70); w.WriteShort(11); w.WriteShort(2);
+            for (int i = 0; i < 8; i++) w.WriteInt(1000 * (i + 1));
+            w.WriteInt(2); w.WriteInt(20300001); w.WriteInt(5); w.WriteInt(20300002); w.WriteInt(7);
+            w.WriteUnicodeString("MasteryReduce"); w.WriteInt(50); w.WriteInt(20000);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        var e = m.QuestAdditionalRewardEvents.Single();
+        Assert.That((e.Id, e.Type, e.Subtype), Is.EqualTo((70, 11, 2)));
+        Assert.That(e.Rates, Is.EqualTo(new uint[] { 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000 }));
+        Assert.That(e.ItemRates, Is.EqualTo(new[] { (20300001u, 5u), (20300002u, 7u) }));
+        Assert.That(m.MasteryReduceEvents, Is.EqualTo(new[] { new MasteryReduceEvent(50, 20000) }), "the next entry is read after it");
+    }
+
+    [Test]
     public void ShutdownItemEventsKeepTheirIdsAndKind()
     {
         // CShutdownEventFunctionItem / CShutdownEventKeyCountMapUInt (gameevent.cpp:4385, :4466): id, i32 n, n x item id

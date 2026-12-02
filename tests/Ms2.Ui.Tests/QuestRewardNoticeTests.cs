@@ -1,3 +1,4 @@
+using Maple2.PacketLib.Tools;
 using Ms2.Net.Packets;
 using Ms2.Quest;
 using NUnit.Framework;
@@ -186,6 +187,48 @@ public class QuestRewardNoticeTests
             i.Start(item); i.Log.Clear(); i.Complete(item.Id);
             Assert.That(i.Log.Last(), Does.StartWith($"line {QuestNotices.SystemLine} "));
         }
+    }
+
+    /// <summary>Every (type, repeat) key of the quest tables, through the game event: a QuestAdditionalReward packet raises the exp toast
+    /// of a quest of that key (GetQuestAdditionalRewardRate index 0) and adds the bonus line, and leaves a quest of another key alone.</summary>
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
+    public void AGameEventsRatesReachTheToastsOfEveryQuestKey(string variable, string region)
+    {
+        var table = Table(region);
+        var ctx = new QuestRewards.Context(50, 0);
+        var problems = new List<string>();
+        int keys = 0, checkedKeys = 0;
+        foreach (var group in table.Quests.GroupBy(q => (q.Type, q.Repeat)))
+        {
+            keys++;
+            var d = group.FirstOrDefault(q => !MissionLine(q) && table.Rewards.Exp(q, ctx) != 0);
+            if (d == null) continue;
+            checkedKeys++;
+            var w = new ByteWriter();
+            w.WriteByte(1); w.WriteInt(1);
+            w.WriteUnicodeString("QuestAdditionalReward"); w.WriteInt(1); w.WriteShort((short)d.Type); w.WriteShort((short)d.Repeat);
+            for (int i = 0; i < 8; i++) w.WriteInt(i == 0 ? 5000 : 0);
+            w.WriteInt(0);
+            var m = GameEventMessage.Read(new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()));
+            var store = new QuestAdditionalRewards();
+            store.Apply(m);
+            var r = new Rig(table);
+            r.Notices.AdditionalRate = store.Rate;
+            r.Start(d); r.Log.Clear(); r.Complete(d.Id);
+            long exp = table.Rewards.Exp(d, ctx);
+            string want = $"exp {(long)((float)exp * 1.5f)} 0";
+            if (!r.Log.Contains(want)) problems.Add($"type {d.Type} repeat {d.Repeat}: quest {d.Id} lacks '{want}': {string.Join(" | ", r.Log)}");
+            if (r.Log.Count == 0 || !r.Log.Last().StartsWith($"line {QuestNotices.SystemLine} ")) problems.Add($"type {d.Type} repeat {d.Repeat}: quest {d.Id} has no bonus line");
+            var other = new Rig(table);
+            other.Notices.AdditionalRate = (t, s, i) => store.Rate(t, s + 1000, i);
+            other.Start(d); other.Log.Clear(); other.Complete(d.Id);
+            if (!other.Log.Contains($"exp {exp} 0") && other.Log.Any(l => l.StartsWith("exp "))) problems.Add($"type {d.Type} repeat {d.Repeat}: another key changed the toast");
+        }
+        TestContext.Out.WriteLine($"quest keys {keys}, checked {checkedKeys}, problems {problems.Count}");
+        Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(20)));
+        Assert.That(checkedKeys, Is.GreaterThan(3));
     }
 
     [DataCase("MS2_DATA", "KR")]

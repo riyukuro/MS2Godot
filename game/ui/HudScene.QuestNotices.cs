@@ -53,6 +53,8 @@ public partial class HudScene
                 if (live) GD.Print($"live: quest message box {text}");
             },
             CommonById = id => hudModel.Tables.Common(id),
+            AdditionalRate = session.QuestRewards.Rate,
+            AdditionalItemRate = session.QuestRewards.ItemRate,
             HasLocalPlayer = () => session.Me.User != null,
             HasRewardNotify = () => true,
             PlayerLevel = () => session.Me.User?.Level ?? hudModel.Player.Level,

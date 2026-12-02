@@ -18,9 +18,8 @@ namespace Ms2.Ui;
 /// <item>mode 7 (expired): the expired notice.</item>
 /// <item>mode 0 (error): the message box or notice of the error code.</item>
 /// </list>
-/// STILL-OPEN: the event rates of CGameRule::GetQuestAdditionalRewardRate (our game event reader drops the QuestAdditionalReward
-/// event, so <see cref="AdditionalRate"/> and <see cref="AdditionalItemRate"/> stay 0), the
-/// stamp event's toast, the wedding mission's exp toast, and the talk window's mode 0 reset after an error.
+/// The event rates of CGameRule::GetQuestAdditionalRewardRate are <see cref="QuestAdditionalRewards"/>' (the QuestAdditionalReward game event).
+/// STILL-OPEN: the stamp event's toast, the wedding mission's exp toast, and the talk window's mode 0 reset after an error.
 /// </summary>
 public sealed class QuestNotices
 {

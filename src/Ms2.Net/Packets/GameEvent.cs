@@ -28,6 +28,12 @@ public sealed record MesoRevivalEvent(int Id, bool Flag);
 /// (true, :4466): the event id, then the item ids it shuts down (i32 count, count x i32; a set, so a repeated id counts once).</summary>
 public sealed record ShutdownItemEvent(int Id, bool Skill, IReadOnlyList<int> ItemIds);
 
+/// <summary>One GameEventQuestAdditionalReward (commonfiles/gameevent.cpp:3121-3177): the event id, the quest type and subtype it applies to
+/// (two u16, vfunc_4 :3170-3177), then QuestAdditionalRewardContext::Read (gameeventcontext.cpp:984): the eight rates (exp, meso, guild fund,
+/// guild exp, guild coin, lu, karma, mentee coin; 1/10000) and the item rows (item id, rate). OnStart (:3152) hands them to
+/// CGameRule::SetQuestAdditionalReward; vfunc_6 (:3156) removes the (type, subtype) key.</summary>
+public sealed record QuestAdditionalRewardEvent(int Id, int Type, int Subtype, IReadOnlyList<uint> Rates, IReadOnlyList<(uint ItemId, uint Rate)> ItemRates);
+
 /// <summary>One GameEventMasteryReduce (commonfiles/gameevent.cpp:3571-3613): the event id and the rate m_d0 (vfunc_4 :3610-3614)
 /// OnStart (:3594) sets on CGameEventValueMasteryReduce (SetRate); vfunc_6 (:3598) sets it to 0.</summary>
 public sealed record MasteryReduceEvent(int Id, int Rate);
@@ -130,6 +136,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
     public IReadOnlyList<object> DungeonRoomEvents { get; init; } = Array.Empty<object>();
     /// <summary>The ShutdownFunctionItem and ShutdownSkillItem events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<ShutdownItemEvent> ShutdownItemEvents { get; init; } = Array.Empty<ShutdownItemEvent>();
+    /// <summary>The QuestAdditionalReward events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<QuestAdditionalRewardEvent> QuestAdditionalRewardEvents { get; init; } = Array.Empty<QuestAdditionalRewardEvent>();
     /// <summary>The AttendGift events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<AttendGiftEvent> AttendGiftEvents { get; init; } = Array.Empty<AttendGiftEvent>();
 
@@ -149,6 +157,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var attendGifts = new List<AttendGiftEvent>();
         var dungeonRoom = new List<object>();
         var shutdownItems = new List<ShutdownItemEvent>();
+        var questRewards = new List<QuestAdditionalRewardEvent>();
         bool truncated = false;
         switch (kind)
         {
@@ -160,7 +169,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (int i = 0; i < n; i++)
                 {
                     string name = r.ReadUnicodeString();
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         break;
@@ -178,7 +187,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         if (!truncated) r.ExpectEnd("GameEvent");
         return new GameEventMessage(kind, shutdowns, removed, truncated) { HotTimes = hotTimes, SaleEvents = saleEvents, ConstructionEvents = construction, BeautySaleEvents = beautySales,
             ReactorEvents = reactors, MesoRevivalEvents = mesoRevivals, MasteryReduceEvents = masteryReduces,
-            DungeonExtraRewardEvents = extraRewards, AttendGiftEvents = attendGifts, DungeonRoomEvents = dungeonRoom, ShutdownItemEvents = shutdownItems };
+            DungeonExtraRewardEvents = extraRewards, AttendGiftEvents = attendGifts, DungeonRoomEvents = dungeonRoom, ShutdownItemEvents = shutdownItems,
+            QuestAdditionalRewardEvents = questRewards };
     }
 
     /// <summary>
@@ -193,7 +203,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<ReactorEvent> reactors = null, List<MesoRevivalEvent> mesoRevivals = null,
                                   List<MasteryReduceEvent> masteryReduces = null, List<DungeonExtraRewardEvent> extraRewards = null,
                                   List<AttendGiftEvent> attendGifts = null, List<object> dungeonRoom = null,
-                                  List<ShutdownItemEvent> shutdownItems = null)
+                                  List<ShutdownItemEvent> shutdownItems = null, List<QuestAdditionalRewardEvent> questRewards = null)
     {
         switch (name)
         {
@@ -447,12 +457,16 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 construction?.Add(new MassiveConstructionEvent(id, fields, channel, accounts));
                 return true;
             }
-            case "QuestAdditionalReward":     // :3170: id, i16, i16, QuestAdditionalRewardContext::Read
+            case "QuestAdditionalReward":     // :3170: id, u16 type, u16 subtype, QuestAdditionalRewardContext::Read
             {
-                r.ReadInt(); r.ReadShort(); r.ReadShort();
-                for (int i = 0; i < 8; i++) r.ReadInt();
+                int id = r.ReadInt();
+                int type = (ushort)r.ReadShort(), subtype = (ushort)r.ReadShort();
+                var rates = new uint[8];
+                for (int i = 0; i < rates.Length; i++) rates[i] = (uint)r.ReadInt();
                 uint n = (uint)r.ReadInt();
-                for (uint i = 0; i < n; i++) { r.ReadInt(); r.ReadInt(); }
+                var items = new List<(uint, uint)>((int)Math.Min(n, 4096u));
+                for (uint i = 0; i < n; i++) { uint item = (uint)r.ReadInt(); items.Add((item, (uint)r.ReadInt())); }
+                questRewards?.Add(new QuestAdditionalRewardEvent(id, type, subtype, rates, items));
                 return true;
             }
             case "ConstructShowItem":   // :3754-3766: id, I (m_d0), W (m_d8), i16 (m_e0), u16 n x I

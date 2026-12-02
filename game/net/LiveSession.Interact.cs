@@ -96,6 +96,8 @@ public partial class LiveSession
 
     /// <summary>The game event list's ShutdownFunctionItem / ShutdownSkillItem item ids (Ms2.Ui.ShutdownItems).</summary>
     public readonly Ms2.Ui.ShutdownItems ShutdownItems = new();
+    /// <summary>The game event list's QuestAdditionalReward rates (Ms2.Ui.QuestAdditionalRewards), read by the quest reward toasts.</summary>
+    public readonly Ms2.Ui.QuestAdditionalRewards QuestRewards = new();
     /// <summary>The running attend gift events and the character's started-event times (UIAttendGiftDialog's data).</summary>
     public readonly Ms2.Ui.AttendEvents Attend = new();
     /// <summary>The GameEventUserValue packet's two tables (DAT_143ab2fc0, DAT_143ab3010) and their listeners.</summary>
@@ -829,6 +831,7 @@ public partial class LiveSession
         MesoRevivals.Apply(m);
         MasteryReduce.Apply(m);
         ShutdownItems.Apply(m);
+        QuestRewards.Apply(m);
         DungeonExtraRewards.Apply(m);
         DungeonRoomEvents.Apply(m);
         Attend.Apply(m);

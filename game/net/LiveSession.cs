@@ -1969,6 +1969,7 @@ public partial class LiveSession : Node
         MesoRevivals.Clear();
         MasteryReduce.Clear();
         ShutdownItems.Clear();
+        QuestRewards.Clear();
         DungeonExtraRewards.Clear();
         DungeonRoomEvents.Clear();
         Attend.Clear();
