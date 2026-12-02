@@ -3351,6 +3351,19 @@ public partial class LiveSession
                 live.BuffReceived += Buff;
                 var stats = Ms2Godot.Ui.StubHudData.Instance;
                 FieldNpcs.Placed target = null;
+                // another mob spawned and walked to (the last one died), its distance after the walk (-1 when none came)
+                async System.Threading.Tasks.Task<float> NewTarget()
+                {
+                    int added = npcs;
+                    hud.SubmitChatLine("/npc " + mob);
+                    await until(() => npcs > added, 60 * 5); await frames(90);
+                    target = npcs > added ? lastNpc : null;
+                    float d = Alive(target) ? hud.FaceScripted(target.Position) : -1;
+                    for (int walk = 0; walk < 60 * 15 && d > near && Alive(target); walk++) { d = hud.DriveTowardScripted(target.Position, false); await frames(1); }
+                    hud.DriveEnd();
+                    await frames(10);
+                    return d;
+                }
                 foreach (string entry in step[6..].Split('/'))
                 {
                     // <skill id>@<distance>: the own pc put that far from the mob on the line to it before the cast (a rush's mob
@@ -3384,6 +3397,8 @@ public partial class LiveSession
                         {
                             await until(() => string.IsNullOrEmpty(live.player?.SkillSequence), 60 * 4);
                             await until(() => stats.SpCurrent >= stats.SpMax, 60 * 6);
+                            // a prep whose effect comes from a hit (a stack per arrow that lands) needs a live mob every cast
+                            if (!Alive(target)) await NewTarget();
                             if (Alive(target)) hud.FaceScripted(target.Position);
                             hud.CastSkillScripted(preps[n % preps.Length]);
                             await frames(30);
@@ -3395,17 +3410,7 @@ public partial class LiveSession
                     await until(() => stats.SpCurrent >= stats.SpMax, 60 * 6);
                     await frames(10);
                     // a mob a damage over time killed during the waits: another one, walked to again
-                    if (!Alive(target))
-                    {
-                        int added = npcs;
-                        hud.SubmitChatLine("/npc " + mob);
-                        await until(() => npcs > added, 60 * 5); await frames(90);
-                        target = npcs > added ? lastNpc : null;
-                        dist = Alive(target) ? hud.FaceScripted(target.Position) : -1;
-                        for (int walk = 0; walk < 60 * 15 && dist > near && Alive(target); walk++) { dist = hud.DriveTowardScripted(target.Position, false); await frames(1); }
-                        hud.DriveEnd();
-                        await frames(10);
-                    }
+                    if (!Alive(target)) dist = await NewTarget();
                     if (away > 0 && Alive(target))
                     {
                         // Godot and MS2 units are the same scale (FieldPortals.ToMs2 only swaps the axes); y is up
