@@ -62,6 +62,35 @@ public class CutSceneMovieUsmPaneTests
         Assert.That(Child(c, "m_exit")?.IsVisible, Is.True);
     }
 
+    /// <summary>The usm player's subtitle goes to the pane's VideoPlayer the way the client's NetStream does (SendSubtitle @0x140025990 runs the
+    /// client object's onSubtitle with the cue's text): the VideoPlayer puts the movie string table's caption into its m_subtitle field, and an
+    /// empty text (a cue's end) clears it. The GMS2 opening movie's cues are keys of the usm subtitle table (the data set's english captions).</summary>
+    [Test]
+    [GameData]
+    public void ASubtitleCueFillsThePanesSubtitleField()
+    {
+        var (packs, src) = CutSceneMovieSwfTests.Open();
+        var (c, state, rt, p, sent) = CutSceneMovieSwfTests.Pane(src, packs, s => s.Start("common/Common_Opening.usm", 5));
+        var table = Ms2.Formats.World.GameStrings.FlashTable(packs, "en", LobbyFeatures.LocaleOf(packs));
+        p.Translate = k => table.TryGetValue(k, out var t) ? t : null;
+        c.Play(state.Path);
+        for (int i = 0; i < 10; i++) p.Tick();
+        var player = c.Host.Child("m_videoPlayer");
+        var field = c.Host.Get(player, "m_subtitle") as AsTextField;
+        Assert.That(field, Is.Not.Null, "the pane gives its VideoPlayer the subtitle text field");
+        Assert.That(c.Subtitle("Common_Opening_caption1"), Is.True);
+        string shown = field.text;
+        TestContext.Out.WriteLine("caption 1: " + shown);
+        Assert.That(shown, Is.Not.Empty);
+        Assert.That(table.TryGetValue("Common_Opening_caption1", out var caption1), Is.True, "the usm subtitle keys are in the string table");
+        Assert.That(shown, Does.Contain(caption1.Trim()), "the key is turned into the caption by the string table");
+        Assert.That(c.Subtitle("Common_Opening_caption2"), Is.True);
+        Assert.That(field.text, Is.Not.EqualTo(shown), "the next cue replaces the text");
+        Assert.That(c.Subtitle(""), Is.True);
+        Assert.That(field.text, Is.Empty, "a cue's end clears the text");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     /// <summary>The HUD frees a pane per movie and the state lives on: after the first movie's pane is gone, the next movie's Esc
     /// does not read the freed pane's m_exit (gone, so never visible) but its own pane's, or the state's ExitShown without one
     /// (vfunc_13 :246-254 reads the pane's own m_exit).</summary>

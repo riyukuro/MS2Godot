@@ -20,6 +20,7 @@ public partial class HudScene
     ColorRect cutSceneBack;
     VideoPlayerNode cutSceneVideo;
     string cutScenePath;
+    string cutSceneSubtitle = "";
 
     /// <summary>Harness: the usm layer is up.</summary>
     public bool CutSceneVideoShown => cutSceneLayer?.Visible == true;
@@ -32,6 +33,7 @@ public partial class HudScene
         if (path != cutScenePath)
         {
             cutScenePath = path;
+            cutSceneSubtitle = "";
             cutSceneVideo?.Stop();
             if (cutSceneLayer != null) cutSceneLayer.Visible = false;
             if (Ms2.Ui.Hud.CutSceneMovie.IsUsm(path))
@@ -51,6 +53,9 @@ public partial class HudScene
         var fit = v == null ? size : new Vector2(v.Width * scale, v.Height * scale);   // the whole picture, centred on black
         cutSceneVideo.Size = fit;
         cutSceneVideo.Position = (size - fit) / 2;
+        // the player's subtitle goes to the pane's VideoPlayer on a change (SendSubtitle @0x140025990), once the pane's movie has loaded
+        string subtitle = cutSceneVideo.Subtitle;
+        if (subtitle != cutSceneSubtitle && cutSceneSwfPane?.Subtitle(subtitle) == true) cutSceneSubtitle = subtitle;
         return true;
     }
 

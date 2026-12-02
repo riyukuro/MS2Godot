@@ -116,6 +116,18 @@ public sealed class CutSceneMovieController : UiController
         if (Host.Child("m_bg") is { } bg) Host.SetVisible(bg, false);
     }
 
+    /// <summary>The usm player's subtitle changed (VideoProviderNetStream::SendSubtitle @0x140025990 runs the NetStream's client onSubtitle with
+    /// the cue's text, "" when it ends): the pane's VideoPlayer takes it into its m_subtitle field, through the movie's string table.
+    /// False while the movie has not loaded (the caller sends it again).</summary>
+    public bool Subtitle(string text)
+    {
+        if (!Loaded || Host.Child("m_videoPlayer") is not { } player) return false;
+        var client = Host.Get(Host.Invoke(player, "getNetStream"), "client");
+        if (Rt.IsNullish(client)) return false;
+        Host.Invoke(client, "onSubtitle", text);
+        return true;
+    }
+
     /// <summary>vfunc_53 (:112-114): hide on the movie, when it has loaded.</summary>
     public void Stop()
     {

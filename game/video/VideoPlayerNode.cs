@@ -65,6 +65,9 @@ public partial class VideoPlayerNode : Node2D
     public bool Playing => playback != null && !playback.Finished;
     /// <summary>Seconds since the movie started (keeps counting across loops).</summary>
     public double Time => clock;
+    /// <summary>The subtitle text now (a key of the usm subtitle table) on the movie's first subtitle channel, "" between cues and for a movie
+    /// without subtitles. The movies' VideoPlayer selects track 1 (<c>subtitleTrack = 1</c>, the client's channel is the track minus one, @0x140028700).</summary>
+    public string Subtitle => Video?.File.SubtitleAt(0, clock) ?? "";
     /// <summary>The movie name last passed to <see cref="Play(PackSet, string, bool)"/>.</summary>
     public string MovieName { get; private set; }
 
