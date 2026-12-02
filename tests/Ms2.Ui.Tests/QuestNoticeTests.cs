@@ -149,7 +149,7 @@ public class QuestNoticeTests
             var counts = new long[d.Conditions.Count];
             int counted = 0;
             for (int i = 0; i < counts.Length; i++)
-                if (QuestNotices.IsConditionTypeCounted(d.Conditions[i].Type)) { counts[i] = 1; counted++; }
+                if (QuestBook.IsConditionTypeCounted(d.Conditions[i].Type)) { counts[i] = 1; counted++; }
             r.Update(d.Id, counts);
             if (r.Log.Count(l => l.StartsWith("sound ")) != (silentType ? 0 : 1)) problems.Add($"{d.Id} progress sounds: {string.Join("|", r.Log)}");
             int feeds = r.Log.Count(l => l.StartsWith("feed "));

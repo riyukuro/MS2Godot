@@ -116,9 +116,6 @@ public sealed class QuestNotices
         return true;
     }
 
-    /// <summary>IsConditionTypeCounted (@0x14029f3b0): types 3, 4, 0x49 and 0xad keep no count.</summary>
-    public static bool IsConditionTypeCounted(int type) => type is not (3 or 4 or 0x49 or 0xad);
-
     // ---- mode 2 and 4: ShowRewards -------------------------------------------------------------------------------------
 
     /// <summary>OnQuest mode 2 on a known quest: CQuest::DecodeStart (@0x1416c7960) calls ShowRewards(0) after the counts.</summary>
@@ -253,7 +250,7 @@ public sealed class QuestNotices
         int count = Math.Min(rec.Progress.Length, d.Conditions.Count);
         for (int i = 0; i < count; i++)
         {
-            if (!IsConditionTypeCounted(d.Conditions[i].Type)) continue;
+            if (!QuestBook.IsConditionTypeCounted(d.Conditions[i].Type)) continue;
             long was = i < before.Length ? before[i] : 0;
             if (rec.Progress[i] != was) ShowProgress(d, i);
         }
