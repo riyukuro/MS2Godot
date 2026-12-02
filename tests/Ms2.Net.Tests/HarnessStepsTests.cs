@@ -82,6 +82,25 @@ public class HarnessStepsTests
         Assert.That(HarnessSteps.DisplayImage("junk<r/>"), Is.Null);
     }
 
+    [Test]
+    public void DisplayImageNameCanPickTheDisplayType()
+    {
+        Assert.That(HarnessSteps.DisplayType("type1"), Is.EqualTo(1));
+        Assert.That(HarnessSteps.DisplayType("type5"), Is.EqualTo(5));
+        Assert.That(HarnessSteps.DisplayType("type6"), Is.Null);
+        Assert.That(HarnessSteps.DisplayType("type"), Is.Null);
+        Assert.That(HarnessSteps.DisplayType("Flag01"), Is.Null);
+        Assert.That(HarnessSteps.DisplayImage("type1=<r name=\"G\"/>")!.Value.Name, Is.EqualTo("type1"));
+    }
+
+    [Test]
+    public void EquipStepItemLineCarriesTheOptions()
+    {
+        Assert.That(HarnessSteps.ItemLine(15400293, ""), Is.EqualTo("/item 15400293"));
+        Assert.That(HarnessSteps.ItemLine(15400293, "--limit-break 30"), Is.EqualTo("/item 15400293 --limit-break 30"));
+        Assert.That(HarnessSteps.ItemLine(1, " --enchant 15 "), Is.EqualTo("/item 1 --enchant 15"));
+    }
+
     static TriggerObjectKind? KindOf(int id) => id switch { 7 => TriggerObjectKind.Camera, 8 => TriggerObjectKind.Actor, _ => null };
 
     [Test]

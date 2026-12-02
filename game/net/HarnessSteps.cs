@@ -84,6 +84,13 @@ public static class HarnessSteps
         return (name, Decode(arg[lt..]));
     }
 
+    /// <summary>The GM item line of an equip step: "/item id" and the options of the step's third part, as written ("--limit-break 30").</summary>
+    public static string ItemLine(int id, string options) => string.IsNullOrWhiteSpace(options) ? $"/item {id}" : $"/item {id} {options.Trim()}";
+
+    /// <summary>The name part "type1" to "type5" of a displayimage step picks the objects of that display type (1 and 3 a guild's flag, 2, 4 and 5 a character's) instead of one object by name.</summary>
+    public static int? DisplayType(string name) =>
+        name.StartsWith("type", StringComparison.Ordinal) && name.Length == 5 && name[4] is >= '1' and <= '5' ? name[4] - '0' : null;
+
     /// <summary>The trigger step's kinds and what each takes after the id: camera:id:on, cameras:id;id:end, actor:id:show[:anim].</summary>
     public static readonly string[] TriggerKinds = { "camera", "cameras", "actor" };
 

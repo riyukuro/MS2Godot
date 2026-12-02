@@ -47,9 +47,12 @@ public partial class LiveSession
         bool sent = hud.SubmitChatLine(line);
         GD.Print($"live: place: {line} {(sent ? "sent" : "no chat window")} from ({from.X:F0}, {from.Y:F0}, {from.Z:F0})");
         await until(() => ServerMoves > moves, 60 * 10);
-        await frames(20);
+        await frames(2);
+        var put = FieldPortals.ToMs2(player.GlobalPosition);
+        GD.Print($"live: place: just after the server's move the player is at ({put.X:F0}, {put.Y:F0}, {put.Z:F0}), {put.Z - from.Z:+0;-0;0} high from where it stood");
+        await frames(60);
         var at = FieldPortals.ToMs2(player.GlobalPosition);
-        GD.Print($"live: place: the player at ({at.X:F0}, {at.Y:F0}, {at.Z:F0}), server moves {ServerMoves - moves}");
+        GD.Print($"live: place: a second later the player is at ({at.X:F0}, {at.Y:F0}, {at.Z:F0}), server moves {ServerMoves - moves}");
         check($"{step}: the server's move came ({line})", ServerMoves > moves);
         if (HarnessSteps.PlacePoint(arg) is { } p)
             check($"{step}: the player stands at the point (off {Math.Sqrt(Math.Pow(at.X - p.X, 2) + Math.Pow(at.Y - p.Y, 2)):F0} sideways)",
@@ -92,7 +95,7 @@ public partial class LiveSession
         var io = InteractObjects;
         Ms2.Ui.LiveInteractObject o = null;
         await until(() => player != null && GodotObject.IsInstanceValid(player) && (o = io?.All
-            .Where(x => x.Kind == InteractObjectMessage.KindDisplayImage && (d.Name == "" || x.Name == d.Name))
+            .Where(x => x.Kind == InteractObjectMessage.KindDisplayImage && (d.Name == "" || x.Name == d.Name || (HarnessSteps.DisplayType(d.Name) is { } want && x.DisplayUrlType == want)))
             .OrderBy(x => FieldBuilder.ToGodotPoint(x.Position).DistanceSquaredTo(player.GlobalPosition)).FirstOrDefault()) != null, 60 * 20);
         check($"{step}: a display image object in the field ({o?.Name}, url type {o?.DisplayUrlType})", o != null);
         if (o == null) return;

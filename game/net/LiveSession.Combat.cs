@@ -3993,15 +3993,17 @@ public partial class LiveSession
                 if (onKeep) Ui.HudScene.OwnEffectKept -= Kept;
                 continue;
             }
-            // equip:<item id>[:2]: the item made by the GM item command and put on through the bag's equip action (as equip, with
-            // the id in the step instead of MS2_LIVE_COMBAT_WEAPON); :2 a second copy for the other hand (as equip2)
+            // equip:<item id>[:2[:<item command options>]]: the item made by the GM item command and put on through the bag's equip action (as equip, with
+            // the id in the step instead of MS2_LIVE_COMBAT_WEAPON); :2 a second copy for the other hand (as equip2); the options are
+            // added to the item command as written, e.g. "equip:15400293:1:--limit-break 30" for a worn item at limit break level 30
             if (step.StartsWith("equip:"))
             {
                 var eq = step[6..].Split(':');
                 int item = int.Parse(eq[0]), copies = eq.Length > 1 ? int.Parse(eq[1]) : 1;
+                string itemLine = HarnessSteps.ItemLine(item, eq.Length > 2 ? eq[2] : "");
                 int Worn() => live.Me.Equips?.Count(e => e.Id == item) ?? 0;
                 int had = live.Items.All.Count(e => e.Id == item);
-                GD.Print($"live: combat {step}: item {(hud.SubmitChatLine($"/item {item}") ? "sent" : "no chat window")}");
+                GD.Print($"live: combat {step}: item {(hud.SubmitChatLine(itemLine) ? "sent" : "no chat window")}");
                 await until(() => live.Items.All.Count(e => e.Id == item) > had, 60 * 10); await frames(60);
                 Check($"{item} is in the bag", live.Items.All.Any(e => e.Id == item));
                 GD.Print($"live: combat {step}: {(hud.EquipScripted(item, copies > 1) || EquipDirect(item, copies > 1) ? "sent" : "not sent")}");
