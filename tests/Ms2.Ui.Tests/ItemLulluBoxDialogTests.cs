@@ -80,6 +80,7 @@ public class ItemLulluBoxDialogTests
         public readonly List<string> Notices = new();
         public readonly List<MessageBoxData> Shown = new();
         public readonly List<string> Sounds = new();
+        public readonly List<int> ShopTabs = new();
 
         public Rig(int itemId)
         {
@@ -95,6 +96,7 @@ public class ItemLulluBoxDialogTests
             C.Self = () => (10, 0);
             C.Mesos = () => Meso;
             C.PlaySound = Sounds.Add;
+            C.ToggleShopTab = ShopTabs.Add;
             C.NoticeText += Notices.Add;
             C.ShowBox = Shown.Add;
             C.SetBoxItemId(itemId);
@@ -250,5 +252,41 @@ public class ItemLulluBoxDialogTests
         Assert.That(r.C.CanOpen(), Is.EqualTo(0));
         r.C.OnSelectMode(0);
         Assert.That(r.Uses, Is.EqualTo(new[] { "single" }), "no autoPay on the simple box");
+    }
+
+    /// <summary>The style shop button (m_openStyleShop) is the second caller of ToggleShopTab(9), the system shop kind 9, besides
+    /// the game menu's pssbshop entry. The client binds it only for an OpenItemBoxLulluSimple item (OnLoadComplete,
+    /// uiitemlulluboxdialog.cpp:196-200), when the item's styleShopButton is on (default on) and the movie has the button
+    /// (InitSimpleBox, :394-403; OnOpenStyleShop :329-332). Every Lullu item of the data, opened over the real movie, with the
+    /// button clicked: the shop tab is asked for exactly when that rule holds. On the KMS data no Lullu item is a simple box (the
+    /// four are OpenItemBoxLullu), so no KMS player can send kind 9 this way; GMS2 has one simple box that shows it.</summary>
+    [Test]
+    [GameData]
+    public void OnlyASimpleBoxWithItsStyleShopButtonOnAsksForTheStyleShop()
+    {
+        Packs();
+        var t = new GameTables(packs, "en");
+        int items = 0, shown = 0;
+        var bad = new List<string>();
+        foreach (int id in ItemFunctionSweepTests.ItemIds(packs))
+        {
+            if (t.Items.Get(id) is not { } d || !IsLullu(d)) continue;
+            items++;
+            var r = new Rig(id);
+            var button = r.Host.Child("m_openStyleShop");
+            bool on = !d.HasFunctionXmlKey("styleShopButton")
+                || d.FunctionXmlString("styleShopButton") is { Length: > 0 } v && v.IndexOfAny("1oOtT".ToCharArray()) >= 0;
+            bool expected = d.FunctionName == ItemLulluBoxDialogController.SimpleFunction && on && button != null;
+            if (button != null)
+                r.Host.Player.Call(button, "dispatchEvent", new object[] { r.Host.RT.GetClass("flash.events.Event").Construct("buttonClick", false, false) });
+            var want = expected ? new[] { ItemLulluBoxDialogController.StyleShopTab } : Array.Empty<int>();
+            TestContext.Out.WriteLine($"  {id} {d.FunctionName} styleShopButton={(d.HasFunctionXmlKey("styleShopButton") ? d.FunctionXmlString("styleShopButton") : "-")} button={button != null}: tabs [{string.Join(",", r.ShopTabs)}]");
+            if (expected) shown++;
+            if (!r.ShopTabs.SequenceEqual(want)) bad.Add($"{id}: asked for [{string.Join(",", r.ShopTabs)}], expected [{string.Join(",", want)}]");
+        }
+        TestContext.Out.WriteLine($"Lullu items: {items}, {shown} with the style shop button");
+        if (items == 0) Assert.Ignore("no Lullu box item in this data");
+        Assert.That(bad, Is.Empty);
+        if (DataSets.Name == "kms") Assert.That(shown, Is.Zero, "no KMS Lullu item opens the style shop (system shop kind 9)");
     }
 }
