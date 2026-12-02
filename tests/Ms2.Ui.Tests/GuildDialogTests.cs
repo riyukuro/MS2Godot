@@ -1202,4 +1202,54 @@ public class GuildDialogTests
         b.Apply(new GuildMessage((byte) 0x21) { Name = "Ma" });
         Assert.That((marks.Count, rows.Count, built), Is.EqualTo((0, 0, 0)), "closed: nothing");
     }
+    /// <summary>OnSend (uiguilddialog.cpp:753) on each data set's movie: m_guildMail's m_title and m_content texts (FUN_141974ed0,
+    /// :3022) decide the sendMail box, its yes reads them again (OnSendMail, :3044) into the mail send (mode 0x47) and the movie's
+    /// closeSendMailPopup runs without an error; an empty body is the notice of common 0x244.</summary>
+    [Test]
+    [GameData]
+    public void TheMailPopupsTextsAreSentAfterTheYes()
+    {
+        var sent = new List<IOutPacket>(); var notices = new List<string>();
+        var b = InGuild();
+        b.Send = sent.Add;
+        b.Notice += (t, _, _) => notices.Add(t);
+        var c = Load(b);
+        var boxes = new List<MessageBoxData>();
+        c.ShowBox = boxes.Add;
+        Assert.That(c.Host.Child("m_guildMail"), Is.Null, DataSets.Name + " the popup is made on its first open");
+        c.Host.Invoke("onClickSendMail", new object[] { null });   // the dialog's send mail button
+        var mail = c.Host.Child("m_guildMail");
+        Assert.That(mail, Is.Not.Null, DataSets.Name + " m_guildMail");
+        var title = c.Host.Child("m_title", mail);
+        var body = c.Host.Child("m_content", mail);
+        Assert.That(title, Is.Not.Null, DataSets.Name + " m_title");
+        Assert.That(body, Is.Not.Null, DataSets.Name + " m_content");
+        c.Host.Set(title, "text", "Hi");
+        Assert.That(c.OnCallback("OnSend", Array.Empty<object>()), Is.True);
+        Assert.That((boxes.Count, notices.Count), Is.EqualTo((0, 1)), DataSets.Name + " no body");
+        c.Host.Set(body, "text", "all of you");
+        c.OnCallback("OnSend", Array.Empty<object>());
+        Assert.That(boxes.Single().Extra, Is.EqualTo("sendMail"), DataSets.Name);
+        Assert.That(sent, Is.Empty);
+        int errors = c.Host.RT.Errors.Count;
+        c.OnMessageBox(null, 0, "sendMail");
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new GuildMailRequest("Hi", "all of you") }), DataSets.Name);
+        Assert.That(c.Host.RT.Errors.Skip(errors), Is.Empty, DataSets.Name + " closeSendMailPopup");
+    }
+    [Test]
+    [GameData]
+    public void TheChampionshipBoxAnswersSendTheirPvpModes()
+    {
+        var sent = new List<IOutPacket>(); var notices = new List<string>();
+        var b = GuildPvpMailTests.Book(sent, notices);
+        var c = Load(b);
+        c.OnMessageBox(null, 1, "unregistPvP");
+        c.OnMessageBox(null, 1, "checkChampionGuild,1");
+        Assert.That(sent, Is.Empty, DataSets.Name + " no");
+        c.OnMessageBox(null, 0, "unregistPvP");
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new PvpRequest(2) }), DataSets.Name + " unregistPvP yes: SendPVPMode2");
+        sent.Clear();
+        c.OnMessageBox(null, 0, "checkChampionGuild,1");
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new PvpRequest(4) }), DataSets.Name + " checkChampionGuild yes: SendPVPMode4");
+    }
 }

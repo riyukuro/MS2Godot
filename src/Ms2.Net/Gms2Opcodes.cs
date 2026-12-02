@@ -315,6 +315,7 @@ static class Gms2Opcodes {
         [Outbound.Achieve] = 0x47,
         [Outbound.Mail] = 0x2D,
         [Outbound.BlackMarket] = 0x60,
+        [Outbound.Pvp] = 0x62,                   // the GMS2 client's OnRegistPVP (@0x140d68645) builds COutPacket(0x62)
         [Outbound.Guild] = 0x4C,
         [Outbound.GroupChat] = 0x4D,
         [Outbound.RequestHomeBank] = 0x4E,

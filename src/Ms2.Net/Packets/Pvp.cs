@@ -1,4 +1,5 @@
 using Maple2.PacketLib.Tools;
+using Ms2.Net.Wire;
 
 namespace Ms2.Net.Packets;
 
@@ -74,4 +75,15 @@ public sealed record PlayerKillNotice(byte Mode, string Killer, string Victim, S
         r.ExpectEnd("PlayerKillNotice");
         return m;
     }
+}
+
+/// <summary>
+/// The guild championship's Pvp send (SendOp::Pvp, a u8 mode and no body): 1 registers the guild (UIGuildDialog OnRegistPVP,
+/// uiguilddialog.cpp:996-1052), 2 takes the registration back (the unregistPvP box's yes, :599-604), 3 joins the guild's match
+/// (CGuildManager::SendPVPMode3 @0x1413bc050, guildmanager.cpp:1179) and 4 joins as the champion guild (SendPVPMode4
+/// @0x1413bc190, :1204, the checkChampionGuild box's yes).
+/// </summary>
+public sealed record PvpRequest(byte Mode) : IOutPacket {
+    public Outbound Op => Outbound.Pvp;
+    public void Write(ByteWriter w) => w.WriteByte(Mode);
 }

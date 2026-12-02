@@ -60,6 +60,7 @@ public class GuildModesTests {
         (new GuildNpcUpgradeRequest(1), 0x72, 111),
         (new GuildEventOpenRequest(1), 0x63, 96),
         (new GuildEventJoinRequest(1), 0x64, 97),
+        (new GuildMailRequest("t", "b"), 0x47, 69),
     };
 
     [Test]
@@ -77,7 +78,7 @@ public class GuildModesTests {
             Assert.That(w.Buffer.AsSpan(0, w.Length).ToArray(), Is.EqualTo(k), name + " plain write");
             checkedSends++;
         }
-        Assert.That(checkedSends, Is.EqualTo(36));
+        Assert.That(checkedSends, Is.EqualTo(37));
     }
 
     /// <summary>The guild house sends' bodies (guildmanager.cpp): the enter has none (:932), the upgrade and the theme change
@@ -96,6 +97,26 @@ public class GuildModesTests {
         Assert.That(Wire(new GuildEventJoinRequest(5), Kms), Is.EqualTo(new byte[] { 0x64, 5, 0, 0, 0 }));
         Assert.That(Wire(new GuildEventOpenRequest(5), Gms), Is.EqualTo(new byte[] { 96, 5, 0, 0, 0 }));
         Assert.That(Wire(new GuildEventJoinRequest(5), Gms), Is.EqualTo(new byte[] { 97, 5, 0, 0, 0 }));
+    }
+
+    /// <summary>SendGuildMail (guildmanager.cpp:1109-1140): mode 0x47, the title, the body.</summary>
+    [Test]
+    public void TheMailSendCarriesTheTitleThenTheBody() {
+        var w = new ByteWriter(); w.WriteByte(69); w.WriteUnicodeString("Hi"); w.WriteUnicodeString("all");
+        Assert.That(Wire(new GuildMailRequest("Hi", "all"), Gms), Is.EqualTo(w.Buffer.AsSpan(0, w.Length).ToArray()));
+    }
+
+    /// <summary>The championship sends (SendOp::Pvp, a mode byte: 1 register, 2 unregister, 3 SendPVPMode3, 4 SendPVPMode4) go
+    /// out as KMS 0x61 (commonfiles/opcodes.h) and GMS2 0x62 (its OnRegistPVP builds COutPacket(0x62)).</summary>
+    [Test]
+    public void ThePvpSendIsTheModeByteOnItsRegionsOpcode() {
+        foreach (byte mode in new byte[] { 1, 2, 3, 4 }) {
+            var p = new PvpRequest(mode);
+            Assert.That(p.Op, Is.EqualTo(Outbound.Pvp));
+            Assert.That(Wire(p, Kms), Is.EqualTo(new[] { mode }));
+        }
+        Assert.That(Kms.Number(Outbound.Pvp), Is.EqualTo(0x61));
+        Assert.That(Gms.Number(Outbound.Pvp), Is.EqualTo(0x62));
     }
 
     [Test]

@@ -42,4 +42,18 @@ public class EtcOptionTests
         new GameOption.Etc().Save(bare);
         Assert.That((string)bare.Root.Element("etc").Attribute("tracingQuestID"), Is.EqualTo("0"));
     }
+    /// <summary>m_bInformGuildArenaMatching: reset true (FUN_141261780), read and written as "etc"/"informGuildArenaMatching"
+    /// (LoadGameOptionEtc / SaveGameOptionEtc); the guild dialog's championship check box sets it (OnChangedInformArenaMatching).</summary>
+    [Test]
+    public void TheGuildArenaMatchingFlagResetsOnAndRoundTrips()
+    {
+        Assert.That(Loaded("<ms2/>").InformGuildArenaMatching, Is.True);
+        Assert.That(Loaded("<ms2><etc informGuildArenaMatching=\"false\"/></ms2>").InformGuildArenaMatching, Is.False);
+        Assert.That(Loaded("<ms2><etc informGuildArenaMatching=\"junk\"/></ms2>").InformGuildArenaMatching, Is.True, "neither word keeps the value");
+        var d = XDocument.Parse("<ms2><etc displayEpicQuest=\"false\"/></ms2>");
+        new GameOption.Etc { InformGuildArenaMatching = false }.Save(d);
+        Assert.That((string)d.Root.Element("etc").Attribute("informGuildArenaMatching"), Is.EqualTo("false"));
+        Assert.That(Loaded(d.ToString()).InformGuildArenaMatching, Is.False);
+        Assert.That((string)d.Root.Element("etc").Attribute("displayEpicQuest"), Is.EqualTo("false"));
+    }
 }

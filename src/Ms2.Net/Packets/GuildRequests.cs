@@ -271,3 +271,10 @@ public sealed record GuildEventJoinRequest(int EventId) : IProfileOutPacket {
     public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
     public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(GuildModes.Send(0x64, profile)); w.WriteInt(EventId); }
 }
+
+/// <summary>CGuildManager::SendGuildMail (@0x1413bbc10, guildmanager.cpp:1109): a mail to the guild (u8 0x47, the title, the body).</summary>
+public sealed record GuildMailRequest(string Title, string Body) : IProfileOutPacket {
+    public Outbound Op => Outbound.Guild;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(GuildModes.Send(0x47, profile)); w.WriteUnicodeString(Title); w.WriteUnicodeString(Body); }
+}

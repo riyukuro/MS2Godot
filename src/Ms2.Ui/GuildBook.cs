@@ -495,6 +495,52 @@ public sealed class GuildBook
         return true;
     }
 
+    /// <summary>CGuildManager m_targetGuildId: the guild the championship sets against this one (SetTargetGuild @0x1413bc1f0,
+    /// SetTargetGuildAndNotify @0x1413bc250). STILL-OPEN: the packet that sets it is not ported, so it stays 0 unless a caller sets it.</summary>
+    public long TargetGuildId { get; set; }
+
+    /// <summary>Unk_GuildSeason::FUN_1404c6160 (@0x1404c6160, commonfiles/guilddef_1.cpp:148): the season's begin is before now and its end after.</summary>
+    public bool SeasonRunning()
+    {
+        var s = GetSeason();
+        long now = ServerTime();
+        return s.Begin < now && s.End > now;
+    }
+
+    /// <summary>A guild championship send (SendOp::Pvp with the mode): 1 register, 2 unregister (the dialog's unregistPvP box),
+    /// 4 SendPVPMode4 (@0x1413bc190, guildmanager.cpp:1204, the checkChampionGuild box).</summary>
+    public void SendPvp(byte mode) => Send(new PvpRequest(mode));
+
+    /// <summary>SendPVPMode3 (@0x1413bc050, guildmanager.cpp:1179): join the guild's championship match. A PvP state other than 2 is
+    /// the notice of common 0x3c5, a target guild other than this one 0x3c7; no local player sends nothing, a dead one gives the
+    /// notice of common 0x279; else the Pvp send of mode 3.</summary>
+    public bool JoinPvp()
+    {
+        if (PvpState != 2) { ShowNotice(Common(0x3c5)); return false; }
+        if (GuildId != TargetGuildId) { ShowNotice(Common(0x3c7)); return false; }
+        if (LocalPlayer() is not { } pc) return false;
+        if (pc.Dead) { NoticeId(0x279); return false; }
+        SendPvp(3);
+        return true;
+    }
+
+    /// <summary>CBanTextChecker::CheckMailTitleText: null when a mail title passes, else the message. The client skips the check
+    /// without a checker; so does a null here.</summary>
+    public Func<string, string> CheckMailTitle;
+
+    /// <summary>SendGuildMail (@0x1413bbc10, guildmanager.cpp:1109-1140): a title over 100 characters, a body over 2000, or an empty
+    /// one is the notice of common 0x244; a title or body the ban check refuses is its message; without the mail right (0x80) the
+    /// notice of common 0x415; else the send of mode 0x47 with the title and the body.</summary>
+    public bool SendMail(string title, string body)
+    {
+        title ??= ""; body ??= "";
+        if (title.Length > 100 || body.Length > 2000 || body.Length < 1 || title.Length < 1) { NoticeId(0x244); return false; }
+        if ((CheckMailTitle?.Invoke(title) ?? CheckContent?.Invoke(body)) is { } refused) { ShowNotice(refused); return false; }
+        if (!HasMemberPermission(PlayerName() ?? "", 0x80)) { NoticeId(0x415); return false; }
+        Send(new GuildMailRequest(title, body));
+        return true;
+    }
+
     /// <summary>CGuildManager::FUN_1413ba080 (@0x1413ba080, guildmanager.cpp:857-877): open a guild event. In a guild with the event's
     /// row: a guild made less than a day ago gives s_guild_err_cannot_open_event_create_date; without the member right 0x400 the notice
     /// of common 0x415; the guild's custom event must exist and not be open (IsActive); else the send of mode 0x63 with the id.
@@ -1598,7 +1644,7 @@ public sealed class GuildBook
     public void ShowNotice(string text) => Notice?.Invoke(text, 1, true);
 
     /// <summary>FUN_141275260 (@0x141275260): the notice of a common string, none when the string is empty.</summary>
-    void NoticeId(int id)
+    public void NoticeId(int id)
     {
         string text = Common(id);
         if (text.Length > 0) Notice?.Invoke(text, 1, true);

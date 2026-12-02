@@ -535,8 +535,13 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
     /// <summary>CGameRule::IsGuildChampionshipOpen (@0x14047e880), the flag GameEventGuildChampionship::OnStart (@0x1403c6a10, gameevent.cpp:3109) sets
     /// when feature 0x110 is on and vfunc_6 (@0x1403c6a50) clears. STILL-OPEN: the game event that raises it is not ported, so the host leaves it false.</summary>
     public Func<bool> GuildChampionshipOpen = () => false;
-    /// <summary>The game option's etc flag m_n00 (SetInformArena). STILL-OPEN: the option is not in the host.</summary>
+    /// <summary>The game option's etc flag m_n00 (CGameOption::GetEtc, the championship page's SetInformArena).</summary>
     public Func<bool> InformArena = () => false;
+    /// <summary>OnChangedInformArenaMatching (:1073): the etc flag m_n00 set, then CGameOption::SaveCharacterSettings.</summary>
+    public Action<bool> SetInformArena = _ => { };
+    /// <summary>Unk_GdConfig m_flags.Get(CContentShutdown 0x19): the championship content is shut down (notice 0x2f7).
+    /// STILL-OPEN: there is no content shutdown store, so the host leaves it false.</summary>
+    public Func<bool> PvpShutdown = () => false;
     /// <summary>CGuildManager::GetTargetGuildName (the guild the championship is set against, UpdateBelongGuildText). STILL-OPEN: the target
     /// guild (SetTargetGuildAndNotify, @0x1413bc250) is not ported, so the host leaves it empty.</summary>
     public Func<string> TargetGuildName = () => "";
@@ -1666,6 +1671,28 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
             case "onupgradenpc":
                 if (args.Length > 0) NpcUpgradeBox(Int(0));     // :1187
                 return true;
+            case "onsend":
+                // :753: FUN_141974ed0 (:3022, the movie with a title and a body in m_guildMail) asks sendMail with the box of
+                // BlockFormat(0x238), else the notice of common 0x244
+                if (MailText() is { Title.Length: > 0, Body.Length: > 0 }) ShowBox(MessageBoxQueue.Create(1, Common(0x238), this, "sendMail"));
+                else Book.NoticeId(0x244);
+                return true;
+            case "onregistpvp":
+                RegistPvp();
+                return true;
+            case "onunregistpvp":
+                // :1054: without the championship right (0x100) the box of common 0x3f2, else unregistPvP with the box of BlockFormat(0x3f1)
+                if (!Book.HasMemberPermission(Book.PlayerName() ?? "", 0x100)) ShowBox(MessageBoxQueue.Create(0, Common(0x3f2), null, ""));
+                else ShowBox(MessageBoxQueue.Create(1, Common(0x3f1), this, "unregistPvP"));
+                return true;
+            case "onjoinpvp":
+                // :1065: no target guild asks to take the championship (ShowChampionGuildConfirm), else SendPVPMode3
+                if (Book.TargetGuildId == 0) ShowChampionGuildConfirm();
+                else Book.JoinPvp();
+                return true;
+            case "onchangedinformarenamatching":
+                if (args.Length > 0) SetInformArena(Rt.ToBoolean(args[0]));   // :1073: PopBool into the etc option, saved
+                return true;
             case "onclickinvitemember":
             {
                 // :666: CreateMessageBox(5, BlockFormat(0x3da), "addMember"), SetInput(2, "", 0, 0, 0)
@@ -1844,6 +1871,53 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
         ShowBox(box);
     }
 
+    /// <summary>FUN_141974ed0 (@0x141974ed0, :3022) and OnSendMail's read: m_guildMail's m_title and m_content texts; null without
+    /// the movie.</summary>
+    (string Title, string Body)? MailText()
+    {
+        if (NoMovie) return null;
+        string title = "", body = "";
+        if (Host.Child("m_guildMail") is { } mail)
+        {
+            if (Host.Child("m_title", mail) is { } t) title = Rt.ToString(Host.Get(t, "text")) ?? "";
+            if (Host.Child("m_content", mail) is { } c) body = Rt.ToString(Host.Get(c, "text")) ?? "";
+        }
+        return (title, body);
+    }
+
+    /// <summary>OnSendMail (@0x1419751e0, :3044): the mail's title and body to SendGuildMail; sent, the movie's closeSendMailPopup.</summary>
+    void SendMail()
+    {
+        if (MailText() is not { } mail) return;
+        if (Book.SendMail(mail.Title, mail.Body)) Host.Invoke(Host.Entity, "closeSendMailPopup");
+    }
+
+    /// <summary>
+    /// OnRegistPVP (:996): no running season is the box of common 0x3f3, a closed championship 0x3f4, no championship right (0x100)
+    /// 0x3f2, the content shut down (0x19) the notice of common 0x2f7; else the Pvp send of mode 1. The client counts the members at
+    /// or over the championship level and then overwrites the count with 10, so its "fewer than 3" box (BlockFormat 0x3ec) never
+    /// shows; the GMS2 client keeps the count. The debug-mode send (CInputKeyHandler::IsDebugMode) is left out.
+    /// </summary>
+    void RegistPvp()
+    {
+        if (!Book.SeasonRunning()) { ShowBox(MessageBoxQueue.Create(0, Common(0x3f3), null, "")); return; }
+        if (!GuildChampionshipOpen()) { ShowBox(MessageBoxQueue.Create(0, Common(0x3f4), null, "")); return; }
+        if (!Book.HasMemberPermission(Book.PlayerName() ?? "", 0x100)) { ShowBox(MessageBoxQueue.Create(0, Common(0x3f2), null, "")); return; }
+        if (PvpShutdown()) { Book.NoticeId(0x2f7); return; }
+        Book.SendPvp(1);
+    }
+
+    /// <summary>ShowChampionGuildConfirm (@0x141974930, :2878): FormatStringId(0x3fa, the season's name, the guild's name) in a type
+    /// 0x1f box tagged checkChampionGuild, button preset 2, check box common 0x9d0 set, no agreement.</summary>
+    void ShowChampionGuildConfirm()
+    {
+        var box = MessageBoxQueue.Create(0x1f, ClientFormat.Format(Common(0x3fa), Book.GetSeason().Name ?? "", Book.GuildName), this, "checkChampionGuild");
+        box.SetButtonPreset(2);
+        box.SetCheckbox0(Common(0x9d0), true);
+        box.SetAgreement(false);
+        ShowBox(box);
+    }
+
     /// <summary>OnMessage (:560): a box's answer. The client closes the box (FUN_14151f200) unless an answer of 0
     /// with a one-part tag (which closes it first) or a two-part tag whose handler says to keep it; here the box closes
     /// through MessageBoxQueue.Next and the listener says it used the answer.</summary>
@@ -1862,7 +1936,8 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
                 else if (tag.StartsWith("leaveGuild", StringComparison.Ordinal)) Book.Leave();       // SendGuildMode7
                 else if (tag.StartsWith("expelMember", StringComparison.Ordinal)) { Book.Expel(expelTarget); expelTarget = ""; }      // SendGuildMode8(m_strDesc)
                 else if (tag.StartsWith("changeMaster", StringComparison.Ordinal)) { Book.ChangeMaster(masterTarget); masterTarget = ""; }   // SendGuildMode63(m_strName)
-                // sendMail (OnSendMail), unregistPvP (Pvp mode 2): STILL-OPEN
+                else if (tag.StartsWith("sendMail", StringComparison.Ordinal)) SendMail();                 // OnSendMail
+                else if (tag.StartsWith("unregistPvP", StringComparison.Ordinal)) Book.SendPvp(2);       // SendOp::Pvp u8 2
             }
             else
             {
@@ -1872,7 +1947,7 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
                 else if (tag.StartsWith("addMember", StringComparison.Ordinal)) close = arg.Length > 0 && Book.Invite(arg);           // OnAddMember @0x1419755a0
                 else if (tag.StartsWith("changeNotify", StringComparison.Ordinal)) close = arg.Length > 0 && Book.SendText(1, arg);   // OnChangeNotify @0x141974df0
                 else if (tag.StartsWith("changeMemo", StringComparison.Ordinal)) close = Book.SetMemo(arg);                           // OnChangeMemo @0x141974e70
-                // checkChampionGuild (SendPVPMode4): STILL-OPEN
+                else if (tag.StartsWith("checkChampionGuild", StringComparison.Ordinal)) { Book.SendPvp(4); close = true; }   // SendPVPMode4
             }
         }
         if (close) MessageBoxQueue.Next();

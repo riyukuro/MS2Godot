@@ -824,12 +824,15 @@ public sealed class GameOption
 
     /// <summary>
     /// The character file's "etc" block (Unk_GsEtc, CGameOption m_etc): reset FUN_141261780 (gameoptionstruct.cpp:3250-3262), load
-    /// LoadGameOptionEtc @0x141261810 (:3268), save SaveGameOptionEtc @0x1412619e0 (:3287). Only the tracked quest is modelled
-    /// (tracingQuestID, m_nTracingQuestID: CQuestNavigator reads it in OnCreateMyPC and SelectQuest writes it,
+    /// LoadGameOptionEtc @0x141261810 (:3268), save SaveGameOptionEtc @0x1412619e0 (:3287). Only the guild championship flag
+    /// (informGuildArenaMatching) and the tracked quest are modelled (tracingQuestID, m_nTracingQuestID: CQuestNavigator reads it in OnCreateMyPC and SelectQuest writes it,
     /// questnavigator.cpp:247-258, :290-299); the other keys of the block stay as read from the file.
     /// </summary>
     public sealed class Etc
     {
+        /// <summary>m_bInformGuildArenaMatching, reset true (FUN_141261780, gameoptionstruct.cpp:3250): the guild dialog's
+        /// championship page check box (UIGuildDialog SetInformArena, OnChangedInformArenaMatching uiguilddialog.cpp:1073).</summary>
+        public bool InformGuildArenaMatching = true;
         /// <summary>m_nTracingQuestID, reset 0: the quest the navigator traces.</summary>
         public uint TracingQuestId;
 
@@ -839,12 +842,18 @@ public sealed class GameOption
         /// same value for digits, a leading minus and text without digits (0).</summary>
         public void Load(XDocument d)
         {
+            Xml.ReadBool(d, "etc", "informGuildArenaMatching", ref InformGuildArenaMatching);   // LoadGameOptionEtc :3268
             ulong v = TracingQuestId;
             Xml.ReadUInt64(d, "etc", "tracingQuestID", ref v);
             TracingQuestId = unchecked((uint)v);
         }
 
-        public void Save(XDocument d) => Xml.WriteString(d, "etc", "tracingQuestID", TracingQuestId.ToString(CultureInfo.InvariantCulture));
+        /// <summary>SaveGameOptionEtc (@0x1412619e0): the guild championship flag first, then the traced quest.</summary>
+        public void Save(XDocument d)
+        {
+            Xml.WriteBool(d, "etc", "informGuildArenaMatching", InformGuildArenaMatching);
+            Xml.WriteString(d, "etc", "tracingQuestID", TracingQuestId.ToString(CultureInfo.InvariantCulture));
+        }
     }
 
     /// <summary>Language (Unk_LgState): reset FUN_14125f0c0 gameoptionstruct.cpp:2466-2490 (language and voice = the region

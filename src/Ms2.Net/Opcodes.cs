@@ -319,6 +319,7 @@ public enum Outbound : ushort {
     Achieve = 0x46,
     Mail = 0x2D,            // SendOp Mail (commonfiles/opcodes.h): the mail dialogs' sends
     BlackMarket = 0x5F,     // SendOp BlackMarket (commonfiles/opcodes.h): CBlackMarketMan::SendBlackMarketMode*
+    Pvp = 0x61,             // SendOp Pvp (commonfiles/opcodes.h): the guild championship (UIGuildDialog OnRegistPVP, its unregistPvP box, CGuildManager::SendPVPMode3/4)
     Guild = 0x4B,           // SendOp Guild (commonfiles/opcodes.h): the guild dialog's sends
     GroupChat = 0x4C,       // SendOp GroupChat (commonfiles/opcodes.h): CGroupChatManager's sends
     RequestHomeBank = 0x4D,   // SendOp RequestHomeBank (commonfiles/opcodes.h:382): StateHomeConvenient::Finish (statehomeconvenient.cpp)

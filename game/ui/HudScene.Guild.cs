@@ -64,6 +64,7 @@ public partial class HudScene
         book.CheckName = name => checker.CheckGuildName(name, t.GuildNameLengthMin, t.GuildNameLengthMax, out var msg) == 0 ? null : msg ?? "";
         book.CheckGradeName = name => checker.CheckGuildGradeName(name, regionNa: false, out var msg) == 0 ? null : msg ?? "";
         book.CheckContent = text => checker.CheckContentText(text, out var msg) == 0 ? null : msg ?? "";
+        book.CheckMailTitle = title => checker.CheckMailTitleText(title, out var msg) == 0 ? null : msg ?? "";   // SendGuildMail's ban check
         // CheckName (uihelpers.cpp:873): FUN_140225210(name, message, 0), the long form
         book.BannedName = name => checker.CheckCharacterName(name, out _, shortForm: false) != 0;
         book.BannedWord = text => checker.CheckGuildNoticeText(text, out _) != 0;
@@ -166,6 +167,8 @@ public partial class HudScene
                 ImagePath = (id, code) => Ms2Godot.Net.ProfileImageService.Images.Path(id, code, true),
                 AccumExp = level => t.GuildAccumExp.TryGetValue(level, out var v) ? v : 0,
                 MaxLevel = () => t.GuildAccumExp.Count == 0 ? 0 : t.GuildAccumExp.Keys.Last(),
+                InformArena = () => GameOptions.Etc.InformGuildArenaMatching,   // CGameOption::GetEtc m_bInformGuildArenaMatching
+                SetInformArena = on => { GameOptions.Etc.InformGuildArenaMatching = on; GameOptions.SaveCharacterSettings(); },   // :1073
             };
             c.MemberPopupRequested += (x, y, member) => EnsurePopupMenu().OpenForGuildMember(x, y, member);   // PopUpMenuFromGuildMember
             c.RequestPopupRequested += (x, y, id, name) =>   // OnAcceptGuildMemeberPopupMenu: FUN_141a7f090 on the 0x4e39 menu
