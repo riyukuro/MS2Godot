@@ -287,6 +287,6 @@ public class ItemLulluBoxDialogTests
         TestContext.Out.WriteLine($"Lullu items: {items}, {shown} with the style shop button");
         if (items == 0) Assert.Ignore("no Lullu box item in this data");
         Assert.That(bad, Is.Empty);
-        if (DataSets.Name == "kms") Assert.That(shown, Is.Zero, "no KMS Lullu item opens the style shop (system shop kind 9)");
+        if (UiDataRows.IsKr(packs)) Assert.That(shown, Is.Zero, "no KMS Lullu item opens the style shop (system shop kind 9)");
     }
 }
