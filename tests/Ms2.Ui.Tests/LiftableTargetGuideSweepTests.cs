@@ -74,14 +74,15 @@ public class LiftableTargetGuideSweepTests
         using var packs = new PackSet(DataSets.Dir());
         var flats = new FlatLibrary(packs);
         var ids = new Dictionary<int, (int Boxes, int Guides)>();
+        var fieldsOf = new Dictionary<int, SortedSet<string>>();
         foreach (var entry in packs.List(XBlock.Archive).Where(e => e.StartsWith("xblock/") && e.EndsWith(".xblock")))
         {
             XBlock xb;
             try { xb = XBlock.Parse(packs.Read(XBlock.Archive, entry)); } catch (Exception) { continue; }
             var t = new LiftableTargetBoxes();
             t.AttachField(xb.Entities.Select(en => new FieldEntity { Raw = en, Flat = flats.Get(en.ModelName) }).Where(fe => fe.Flat != null).ToList());
-            foreach (var b in t.All) ids[b.Id] = (ids.GetValueOrDefault(b.Id).Boxes + 1, ids.GetValueOrDefault(b.Id).Guides);
-            foreach (var g in t.Guides) ids[g.Id] = (ids.GetValueOrDefault(g.Id).Boxes, ids.GetValueOrDefault(g.Id).Guides + 1);
+            foreach (var b in t.All) { ids[b.Id] = (ids.GetValueOrDefault(b.Id).Boxes + 1, ids.GetValueOrDefault(b.Id).Guides); if (!fieldsOf.TryGetValue(b.Id, out var fs)) fieldsOf[b.Id] = fs = new(); fs.Add(entry); }
+            foreach (var g in t.Guides) { ids[g.Id] = (ids.GetValueOrDefault(g.Id).Boxes, ids.GetValueOrDefault(g.Id).Guides + 1); if (!fieldsOf.TryGetValue(g.Id, out var fs)) fieldsOf[g.Id] = fs = new(); fs.Add(entry); }
         }
         var table = QuestTable.Load(packs, new[] { "en" }, region, _ => true);
         int quests = 0, single = 0, onGuide = 0, onBox = 0, none = 0;
@@ -118,7 +119,7 @@ public class LiftableTargetGuideSweepTests
             var c = d.Conditions.FirstOrDefault(c => c.Type == LiftableTargetBoxes.ItemMoveCondition);
             Assert.That(c, Is.Not.Null, $"quest {id}: no item_move condition");
             var hit = ids.Where(k => c.Target.Matches(k.Key)).ToList();
-            TestContext.Progress.WriteLine($"{DataSets.Var}: quest {id} target {c.Target}: {string.Join(" ", hit.Select(h => $"id {h.Key} boxes {h.Value.Boxes} guides {h.Value.Guides}"))}");
+            TestContext.Progress.WriteLine($"{DataSets.Var}: quest {id} target {c.Target}: {string.Join(" ", hit.Select(h => $"id {h.Key} boxes {h.Value.Boxes} guides {h.Value.Guides} in {string.Join(",", fieldsOf[h.Key])}"))}");
             Assert.That(hit, Is.Not.Empty, $"quest {id}: no box or guide of any field has its target");
         }
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(60)));
