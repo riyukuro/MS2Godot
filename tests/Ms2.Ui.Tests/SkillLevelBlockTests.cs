@@ -296,7 +296,9 @@ public class SkillLevelBlockTests
     [GameData("kms")]
     public void AKmsSkillsLevelsShareTheBasicBlock()
     {
-        using var packs = new PackSet(DataSets.Dir());
+        // the KMS skill table's form (one block per skill): GMS2 data is the per-level form, which the test above covers, so a run
+        // whose MS2_DATA is GMS2 data takes MS2_KMS_DATA or is inconclusive
+        using var packs = new PackSet(RcGap.KmsData());
         var t = GameTables.Shared(packs, "en").Skills.Skills;
         foreach (uint id in new uint[] { 200001, 10200252, 10500101 })
         {
