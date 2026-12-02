@@ -285,4 +285,21 @@ public partial class GameMenuTests
         Assert.That(early.Update(), Is.False, "no dirty mark: the menu is not built again");
         Assert.That(early.Listed, Does.Not.Contain(54));
     }
+
+    /// <summary>The pssbshop entry (id 59, ToggleShopTab(9), uigamemenudialog.cpp:2209) is registered (RegisterDefs,
+    /// gameeventmanagercli.cpp:990) but no menu set of table/gamemenu.xml lists PssbShop, and the dialog adds only the
+    /// set's items (FUN_14193a140 walks GetTopItems and their children, uigamemenudialog.cpp:1590-1633). So the client never
+    /// shows it on this data, and neither does ours.</summary>
+    [Test]
+    [GameData]
+    public void TheSystemShopEntryIsInNoMenuSetSoTheMenuNeverShowsIt()
+    {
+        const int PssbShop = 59;
+        var t = GameMenuTable.Load(Packs(), FeatureOn);
+        Assert.That(t.Find(PssbShop)?.Action, Is.EqualTo(GameMenuActions.ToggleSystemShop), "the definition is registered");
+        for (int set = 0; set < 4; set++)
+            Assert.That(t.TopItems(set).Where(i => i.HasId(PssbShop)), Is.Empty, $"menu set {set} lists no PssbShop item");
+        var (_, c) = Load();
+        Assert.That(c.Listed, Is.Not.Empty.And.Not.Contain(PssbShop), "the built menu has no system shop entry");
+    }
 }
