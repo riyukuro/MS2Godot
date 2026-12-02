@@ -32,6 +32,13 @@ public partial class AvatarWinPoseCheck : Node3D
 
     public override void _Ready()
     {
+        // a throw in the set up (no data folder, a missing archive) is a failure and quits, so an unattended run never hangs
+        try { SetUp(); }
+        catch (Exception e) { fails.Add("set up: " + e); Finish(); }
+    }
+
+    void SetUp()
+    {
         var packs = PackSet.Shared(Settings.DataDir);
         var control = new AvatarControl(new AvatarRotateLimit(0, 360), 0, 0, AvatarControl.PlayerStartZ);
         view = AvatarView.Create(packs, Settings.NifXml, new Vector2I(256, 256), control);
@@ -51,7 +58,7 @@ public partial class AvatarWinPoseCheck : Node3D
 
     public override void _Process(double delta)
     {
-        if (view == null) return;
+        if (view == null || partyView == null) return;
         if (++frames == 3)
         {
             try
