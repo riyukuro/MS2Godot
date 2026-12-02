@@ -1558,6 +1558,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         if (follow != null) { followOffset3d[slot] = position - follow.GlobalPosition; following3d++; }
         v.Stream = wav;
         v.PitchScale = rate;   // a reused voice is set back to 1 by the next sound
+        LastPitchScale = v.PitchScale;
         v.GlobalPosition = position;
         v.Bus = SoundBuses.Of(clip.Category);
         if (Ms2Godot.Net.LiveSession.LiveCheck) LogGain("3d", clip, clip.Volume * volume, v.Bus);
@@ -1569,6 +1570,9 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         PositionalPlayed++;
         return ticket;
     }
+
+    /// <summary>The playback rate the last event sound's voice was set to (the scene check of the voice pitch reads it).</summary>
+    public float LastPitchScale { get; set; } = 1f;
 
     /// <summary>The sound of <paramref name="voice"/> (<see cref="PlayEventVoice"/>'s return) still holds its voice and plays.</summary>
     public bool VoicePlaying(int voice) =>
