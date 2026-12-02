@@ -71,7 +71,11 @@ public sealed class CastingBarController : UiController
 
     bool Expired => period != 0 && NowMs() - start >= period;
 
-    /// <summary>vfunc_3 (@0x1418e1150): hiding drops the cast without calling the caster.</summary>
+    /// <summary>UIHeadUpDisplay::vfunc_3 (uiheadupdisplay.cpp:64, FUN_1422dc080): the host unloads the movie.</summary>
+    public Action UnloadMovie;
+
+    /// <summary>vfunc_3 (@0x1418e1150, uicameraeditdialog.cpp:924-934): hiding drops the cast without calling the caster, then
+    /// UIHeadUpDisplay::vfunc_3 (m_68 0 and the movie unloaded).</summary>
     public void Hide()
     {
         ReleaseWidgets();
@@ -80,6 +84,7 @@ public sealed class CastingBarController : UiController
         end = "";
         finished = false;
         period = 0;
+        UnloadMovie?.Invoke();
     }
 
     /// <summary>vfunc_28 (@0x1418e11f0): "OnCastingComplete".</summary>

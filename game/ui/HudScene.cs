@@ -1036,9 +1036,20 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     void CastingGauge(Control ui)
     {
-        CastingBar = new Ms2.Ui.Hud.CastingBarController();
+        CastingBar = new Ms2.Ui.Hud.CastingBarController { UnloadMovie = UnloadCastingBar };
         castingBar = new MovieDialog(assets, CastingBar, NewModel(), ScreenMode.PixelSize(GetWindow()));
         ui.AddChild(castingBar);
+    }
+
+    /// <summary>UIHeadUpDisplay::vfunc_3 of the cast gauge (FUN_1422dc080): its movie unloads when the game scene is left; the
+    /// controller stays, so a later cast finds no movie and shows nothing.</summary>
+    void UnloadCastingBar()
+    {
+        if (castingBar == null) return;
+        var m = castingBar;
+        castingBar = null;
+        m.Host.Unload();
+        m.QueueFree();          // no RemoveChild: it runs from _ExitTree, while the HUD's children are leaving
     }
 
     /// <summary>

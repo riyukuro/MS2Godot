@@ -4465,6 +4465,28 @@ public partial class HudTests
         Assert.That(c.Listener, Is.Null);
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    /// <summary>UICastingBar::vfunc_3 (uicameraeditdialog.cpp:924-934) ends in UIHeadUpDisplay::vfunc_3 (uiheadupdisplay.cpp:64,
+    /// FUN_1422dc080): hiding the gauge unloads its movie, once per hide, whether or not a cast ran.</summary>
+    [Test]
+    [GameData]
+    public void HidingTheCastGaugeUnloadsItsMovie()
+    {
+        long now = 0;
+        var c = new CastingBarController { NowMs = () => now };
+        int unloads = 0;
+        c.UnloadMovie = () => unloads++;
+        var h = Load(c, Model());
+        c.StartCastingText(new Caster(), "Cast", 5000, false, true, "");
+        Assert.That(unloads, Is.Zero, "a running cast leaves the movie loaded");
+        c.Hide();
+        Assert.That(unloads, Is.EqualTo(1), "vfunc_3 unloads the movie");
+        Assert.That(c.IsCasting, Is.False);
+        c.Hide();
+        Assert.That(unloads, Is.EqualTo(2), "each hide runs UIHeadUpDisplay::vfunc_3 (the host guards a second unload)");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
     /// <summary>
     /// UIActionTooltip (0x4e5c) on its movie: the refresh shows the current action's key and caption (the entity's show),
     /// the frame hides it while the action is busy (gathering in StateInteraction 0x19), without a target it sits at the
