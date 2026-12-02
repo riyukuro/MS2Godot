@@ -19,6 +19,9 @@ public class HarnessStepsTests
     [TestCase("reactable:5")]
     [TestCase("telescope:1")]
     [TestCase("learningauto:off")]
+    [TestCase("skipscene")]
+    [TestCase("mobs:30:2")]
+    [TestCase("skipscene:4:6")]
     [TestCase("equip:15400293:1:--limit-break 80")]
     public void ObjectStepsRunAmongMoves(string step) => Assert.That(HarnessSteps.RunsAmongMoves(step), Is.True);
 
@@ -185,5 +188,56 @@ public class HarnessStepsTests
         Assert.That(HarnessSteps.TriggerBody("camera", _ => 0), Is.Null);
         Assert.That(HarnessSteps.TriggerBody("door:1:1", _ => 0), Is.Null);
         Assert.That(HarnessSteps.TriggerBody("camera:x:1", _ => 0), Is.Null);
+    }
+
+    [Test]
+    public void SkipSceneStepParses()
+    {
+        Assert.That(HarnessSteps.SkipScene("skipscene"), Is.EqualTo((12, 8)));
+        Assert.That(HarnessSteps.SkipScene("skipscene:3"), Is.EqualTo((3, 8)));
+        Assert.That(HarnessSteps.SkipScene("skipscene:3:20"), Is.EqualTo((3, 20)));
+        Assert.That(HarnessSteps.SkipScene("skipscene:0"), Is.Null);
+        Assert.That(HarnessSteps.SkipScene("skipscene:x"), Is.Null);
+        Assert.That(HarnessSteps.SkipScene("skipscene:1:2:3"), Is.Null);
+        Assert.That(HarnessSteps.SkipScene("skipsceneX"), Is.Null);
+        Assert.That(HarnessSteps.SkipScene("esc:1"), Is.Null);
+    }
+
+    static HarnessSteps.KillFacts Facts(bool died = false, bool field = false, bool pcDead = false, int presses = 20, int casts = 20, int disabled = 0,
+        int invuln = 0, int far = 0, int numbers = 0, long hp0 = 1000, long hp1 = 1000, bool timeout = false) =>
+        new(died, field, pcDead, presses, casts, disabled, invuln, far, numbers, hp0, hp1, timeout);
+
+    [Test]
+    public void KillWhyNamesTheCauseOfAnAliveTarget()
+    {
+        Assert.That(HarnessSteps.KillWhy(Facts(died: true)), Is.EqualTo("died"));
+        Assert.That(HarnessSteps.KillWhy(Facts(field: true)), Does.Contain("field changed"));
+        Assert.That(HarnessSteps.KillWhy(Facts(pcDead: true)), Does.Contain("pc disabled"));
+        Assert.That(HarnessSteps.KillWhy(Facts(casts: 0, disabled: 5)), Does.Contain("pc disabled: stunned, knocked down or dead for 5 of 20"));
+        Assert.That(HarnessSteps.KillWhy(Facts(casts: 0)), Does.Contain("no cast went out"));
+        Assert.That(HarnessSteps.KillWhy(Facts(invuln: 12)), Does.Contain("boss invulnerable").And.Contain("12 of them"));
+        Assert.That(HarnessSteps.KillWhy(Facts(far: 8)), Does.Contain("out of reach"));
+        Assert.That(HarnessSteps.KillWhy(Facts()), Does.Contain("no damage number"));
+        Assert.That(HarnessSteps.KillWhy(Facts(numbers: 30, hp0: 1000, hp1: 1000)), Does.Contain("hp did not fall"));
+        Assert.That(HarnessSteps.KillWhy(Facts(numbers: 30, hp0: 1000, hp1: 400)), Does.Contain("press limit").And.Contain("hp 1000 to 400"));
+        Assert.That(HarnessSteps.KillWhy(Facts(numbers: 30, hp0: 1000, hp1: 400, timeout: true)), Does.Contain("time limit"));
+    }
+
+    [Test]
+    public void KillWhyPutsThePcBeforeTheTarget()
+    {
+        // a stunned pc whose target is also invulnerable is the pc's cause first: nothing was cast at all
+        Assert.That(HarnessSteps.KillWhy(Facts(casts: 0, disabled: 3, invuln: 3)), Does.StartWith("pc disabled"));
+    }
+
+    [Test]
+    public void MobsStepParses()
+    {
+        Assert.That(HarnessSteps.Mobs("mobs"), Is.EqualTo((20, 1)));
+        Assert.That(HarnessSteps.Mobs("mobs:45"), Is.EqualTo((45, 1)));
+        Assert.That(HarnessSteps.Mobs("mobs:45:3"), Is.EqualTo((45, 3)));
+        Assert.That(HarnessSteps.Mobs("mobs:x"), Is.Null);
+        Assert.That(HarnessSteps.Mobs("mobs:1:2:3"), Is.Null);
+        Assert.That(HarnessSteps.Mobs("mobsx"), Is.Null);
     }
 }

@@ -17,7 +17,7 @@ public static class HarnessSteps
     /// act on the field the player stands in. "combat:a,b" runs any combat steps in a row.</summary>
     static readonly string[] AmongMoves =
     {
-        "combat:", "place:", "interact:", "reactable:", "telescope:", "sysshop:", "displayimage:", "trigger:", "learningauto:",
+        "combat:", "place:", "interact:", "reactable:", "telescope:", "sysshop:", "displayimage:", "trigger:", "learningauto:", "skipscene", "mobs",
     };
 
     /// <summary>The step is a combat-grammar step the moves run through the combat step runner.</summary>
@@ -144,4 +144,53 @@ public static class HarnessSteps
 
     /// <summary>The on/off part of a trigger step: 1, on, show or end; 0, off or hide. Another word is not a trigger step.</summary>
     static bool? OnWord(string s) => s switch { "1" or "on" or "show" or "end" => true, "0" or "off" or "hide" => false, _ => null };
+
+    /// <summary>"mobs[:secs[:min]]": waits up to <c>secs</c> (default 20) for at least <c>min</c> (default 1) live npcs on the field,
+    /// then lists them. Null when the step is not this one or a part is bad.</summary>
+    public static (int Secs, int Min)? Mobs(string step)
+    {
+        if (step != "mobs" && !step.StartsWith("mobs:", StringComparison.Ordinal)) return null;
+        var p = step.Split(':');
+        if (p.Length > 3) return null;
+        int secs = 20, min = 1;
+        if (p.Length > 1 && (!int.TryParse(p[1], out secs) || secs < 0)) return null;
+        if (p.Length > 2 && (!int.TryParse(p[2], out min) || min < 0)) return null;
+        return (secs, min);
+    }
+
+    /// <summary>"skipscene[:chapters[:wait seconds]]": the most cut scene chapters to skip (default 12) and how long to wait for the next
+    /// one to start after an answered box (default 8). Null when a part is not a positive number.</summary>
+    public static (int Chapters, int WaitSecs)? SkipScene(string step)
+    {
+        if (step != "skipscene" && !step.StartsWith("skipscene:", StringComparison.Ordinal)) return null;
+        var p = step.Split(':');
+        int chapters = 12, wait = 8;
+        if (p.Length > 3) return null;
+        if (p.Length > 1 && (!int.TryParse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out chapters) || chapters < 1)) return null;
+        if (p.Length > 2 && (!int.TryParse(p[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out wait) || wait < 1)) return null;
+        return (chapters, wait);
+    }
+
+    /// <summary>What a kill step saw of one target over its presses.</summary>
+    public readonly record struct KillFacts(
+        bool Died, bool FieldChanged, bool PcDead, int Presses, int Casts, int DisabledPresses, int InvulnerablePresses,
+        int FarPresses, int Numbers, long HpFirst, long HpLast, bool TimedOut);
+
+    /// <summary>The reason a kill step gives when its target did not die: the first cause that holds, from the pc's own state to the
+    /// target's, so a boss that cannot be hurt is not blamed on the press count.</summary>
+    public static string KillWhy(KillFacts f)
+    {
+        if (f.Died) return "died";
+        if (f.FieldChanged) return "the field changed before it died";
+        if (f.PcDead) return "pc disabled: the own pc died";
+        if (f.Presses > 0 && f.Casts == 0)
+            return f.DisabledPresses > 0 ? $"pc disabled: stunned, knocked down or dead for {f.DisabledPresses} of {f.Presses} presses, no cast went out"
+                : $"no cast went out in {f.Presses} presses (key unbound, cooldown or a skill still running)";
+        if (f.Numbers == 0 && f.InvulnerablePresses > 0) return $"boss invulnerable: no damage number in {f.Presses} presses, {f.InvulnerablePresses} of them with its invincible flag set";
+        if (f.Numbers == 0 && f.FarPresses > 0) return $"out of reach: no damage number, {f.FarPresses} of {f.Presses} presses from beyond reach";
+        if (f.Numbers == 0) return $"no damage number in {f.Presses} presses (casts {f.Casts}): the casts missed or the target is not hit";
+        string hp = f.HpFirst > 0 ? $", hp {f.HpFirst} to {f.HpLast}" : "";
+        return f.HpLast >= f.HpFirst && f.HpFirst > 0 ? $"boss not hurt: {f.Numbers} numbers but hp did not fall{hp} (shield or heal)"
+            : $"{(f.TimedOut ? "time" : "press")} limit reached with the target alive{hp}, {f.Numbers} numbers";
+    }
 }

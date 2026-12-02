@@ -159,6 +159,8 @@ public partial class LiveSession
         static string MoveHolds(Player p) => p == null ? "no player" :
             $"state {p.State}, script driven {p.ScriptDriven}, server state hold {p.ServerStateHold?.Invoke() == true}, dead hold {p.DeathHoldsMove}, " +
             $"guide hold {Movement.MoveInput.GuideHoldsMove()}, input block {Ms2.Ui.InputBlock.Active}, move cover {Ms2.Ui.FieldMoveCover.Up}, taxi hook set {p.TaxiHold != null}";
+        // the field's server npcs: the ones added while this run listened plus the ones the field already had (a field entered by an earlier move run raised NpcAdded before this run subscribed)
+        System.Collections.Generic.IEnumerable<FieldNpcs.Placed> FieldServerNpcs() => serverNpcs.Concat(live.LiveNpcs).Distinct();
         bool Alive(FieldNpcs.Placed n) => n?.Root != null && GodotObject.IsInstanceValid(n.Root) && !goneNpcs.Contains(n.ObjectId);
         if (!live.combatQuestLogged) live.Quests.Changed += id => { var q = live.Quests.Get(id); GD.Print($"live: combat quest {id} state {q?.State} progress [{string.Join(" ", q?.Progress ?? System.Array.Empty<long>())}]"); };
         live.combatQuestLogged = true;     // the quest log line once, though the moves run the combat steps more than once
@@ -382,6 +384,21 @@ public partial class LiveSession
                         Math.Abs(stayed - Math.Max(talk.Duration, voice)) < 250);
                 }
                 Check($"cinetalk: {lines} talk line(s) came", lines > 0);
+                continue;
+            }
+            if (HarnessSteps.Mobs(step) is var (mobSecs, mobMin))      // mobs[:secs[:min]]: until min npcs live on the field (a trigger box's spawn), then each one listed with its class, hp, boss flag and distance
+            {
+                int Live() { var l = new System.Collections.Generic.List<Ms2.Ui.Skills.HitCandidate>(); live.HitCandidates(l); return l.Count(x => x.Kind == Ms2.Ui.Skills.HitKind.Npc && x.Hp > 0); }
+                await until(() => Live() >= mobMin, 60 * mobSecs);
+                var all = new System.Collections.Generic.List<Ms2.Ui.Skills.HitCandidate>();
+                live.HitCandidates(all);
+                var meAt = ClientPositionOf(live.player) ?? System.Numerics.Vector3.Zero;
+                foreach (var c in all.Where(x => x.Kind == Ms2.Ui.Skills.HitKind.Npc))
+                    GD.Print($"live: combat {step}: npc id {FieldServerNpcs().FirstOrDefault(x => x.ObjectId == c.Id)?.Row.Id.ToString() ?? "?"} (alive {FieldServerNpcs().Any(x => x.ObjectId == c.Id && Alive(x))}) class {c.NpcClass} object {c.Id} hp {c.Hp}/{c.HpMax} hidden {c.Hidden} {System.Numerics.Vector2.Distance(new(c.Position.X, c.Position.Y), new(meAt.X, meAt.Y)):0} away");
+                int n = Live();
+                GD.Print($"live: combat {step}: {n} live npc(s) on field {live.FieldId}");
+                Check($"{step}: {n} live npc(s) (wanted {mobMin} within {mobSecs} s; a room's first wave comes when the pc stands in its trigger box: box:<id>)", n >= mobMin);
+                Shot("mobs.png");
                 continue;
             }
             if (step == "sighthides")      // the field's sight band, then each hit candidate's ground distance from the own pc, its hidden state and whether the target lock's query takes it
@@ -707,6 +724,51 @@ public partial class LiveSession
                 Check($"trophy {id}'s reward is taken ({hud.AchieveStateScripted(id)})", (live.Achieves.Find(id)?.StartGrade ?? -1) != before);
                 continue;
             }
+            if (HarnessSteps.SkipScene(step) is var (maxChapters, nextWait))      // skipscene[:chapters[:wait secs]]: every cut scene chapter skipped as a player does: Esc, the box that asks, its Yes clicked; until none plays
+            {
+                var cine = live.Cinematic;
+                bool Playing() => cine.KeyMode || cine.IsShowing || live.Movie.IsPlaying;
+                int skipped = 0; bool clickWorks = true;
+                for (int chapter = 0; chapter < maxChapters; chapter++)
+                {
+                    // the next chapter starts a moment after the answer: wait for it up to the limit, then the scene is over
+                    await until(Playing, 60 * (chapter == 0 ? Math.Max(nextWait, 5) : nextWait));
+                    if (!Playing()) break;
+                    GD.Print($"live: combat {step}: chapter {chapter + 1} plays (cinematic key mode {cine.KeyMode} mode {cine.Mode} id {cine.Id} skip state {cine.SkipState}, movie {live.Movie.IsPlaying})");
+                    // a box needs the scene's skip prompt up and fades in over a few seconds: Esc again every 3 s until one is shown, a click earlier is lost
+                    for (int tries = 0; tries < 6 && hud.ShownBoxScripted() == null; tries++)
+                    {
+                        hud.Escape();
+                        await until(() => hud.ShownBoxScripted() != null, 60 * 3);
+                    }
+                    var ask = hud.ShownBoxScripted();
+                    if (ask == null) { Check($"{step}: chapter {chapter + 1} asked the skip box", false); break; }
+                    await frames(60);      // the box fades in; its button takes a click only when it is drawn
+                    GD.Print($"live: combat {step}: box \"{ask.Msg}\" answered Yes ({(clickWorks ? "click" : "callback")})");
+                    bool wasMovie = live.Movie.IsPlaying; int sends = live.Movie.Sends;
+                    if (clickWorks) Ms2Godot.Ui.MessageBoxLayer.Instance?.Click(0);
+                    else hud.BagBoxAnswerScripted(ask, 0, ask.Extra ?? "");
+                    await until(() => hud.ShownBoxScripted() == null, 60 * 3);
+                    if (hud.ShownBoxScripted() != null) { GD.Print($"live: combat {step}: the click left the box up, answered through its callback"); hud.BagBoxAnswerScripted(hud.ShownBoxScripted(), 0, ask.Extra ?? ""); await frames(30); }
+                    if (wasMovie)
+                    {
+                        // a cut scene movie stops when the server answers the stop request the Yes sends; none sent = the click did not run the box's answer
+                        await frames(30);
+                        if (live.Movie.Sends == sends && live.Movie.IsPlaying && clickWorks)
+                        {
+                            GD.Print($"live: combat {step}: the click sent no stop request, the next chapter answers through the box's callback");
+                            clickWorks = false;
+                        }
+                        await until(() => !live.Movie.IsPlaying, 60 * 15);
+                    }
+                    skipped++;
+                    await frames(30);
+                }
+                GD.Print($"live: combat {step}: {skipped} chapter(s) skipped, a scene plays now: {Playing()}");
+                Check($"{step}: {skipped} chapter(s) skipped and no cut scene plays", !Playing());
+                Shot("skipscene_done.png");
+                continue;
+            }
             if (step.StartsWith("esc:"))      // esc:N: Esc pressed N times, a third of a second apart (the windows a level up opens)
             {
                 for (int i = int.Parse(step[4..]); i > 0; i--) { hud.Escape(); await frames(20); }
@@ -853,7 +915,7 @@ public partial class LiveSession
             {
                 foreach (var q in live.Quests.All.Where(q => q.State != 2).OrderBy(q => q.Id))
                     GD.Print($"live: combat quests: {q.Id} state {q.State} tracked {q.Tracked} progress [{string.Join(" ", q.Progress ?? System.Array.Empty<long>())}]");
-                GD.Print($"live: combat quests: field {live.FieldId}, talk npcs {string.Join(" ", live.TalkNpcs.Select(x => x.Row.Id).Distinct().OrderBy(x => x))}, server npcs {string.Join(" ", serverNpcs.Where(Alive).Select(x => x.Row.Id).Distinct().OrderBy(x => x))}, interact objects {string.Join(" ", live.InteractObjects?.All.Select(x => $"{x.RowId}/{x.State}").Distinct() ?? Enumerable.Empty<string>())}");
+                GD.Print($"live: combat quests: field {live.FieldId}, talk npcs {string.Join(" ", live.TalkNpcs.Select(x => x.Row.Id).Distinct().OrderBy(x => x))}, server npcs {string.Join(" ", FieldServerNpcs().Where(Alive).Select(x => x.Row.Id).Distinct().OrderBy(x => x))}, interact objects {string.Join(" ", live.InteractObjects?.All.Select(x => $"{x.RowId}/{x.State}").Distinct() ?? Enumerable.Empty<string>())}");
                 continue;
             }
             if (step.StartsWith("interact:"))      // interact:<interact id>: the own pc put at the nearest field interact object of that id (no walk), then the action key; the cast and its end are waited for
@@ -1894,12 +1956,13 @@ public partial class LiveSession
             {
                 var a = step.Split(':');
                 int id = int.Parse(a[1]), count = a.Length > 2 ? int.Parse(a[2]) : 1, need = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "20")), dead = 0;
+                string failWhy = null;
                 int? field = live.FieldId;
                 for (int i = 0; i < count && live.FieldId == field; i++)
                 {
                     FieldNpcs.Placed target = null;
-                    await until(() => (target = serverNpcs.Where(x => x.Row.Id == id && Alive(x)).OrderBy(x => live.player.GlobalPosition.DistanceSquaredTo(x.Position)).FirstOrDefault()) != null, 60 * 30);
-                    if (target == null) break;
+                    await until(() => (target = FieldServerNpcs().Where(x => x.Row.Id == id && Alive(x)).OrderBy(x => live.player.GlobalPosition.DistanceSquaredTo(x.Position)).FirstOrDefault()) != null, 60 * 30);
+                    if (target == null) { failWhy = $"no npc {id} on the field within 30 s (not spawned yet, or already dead); alive npc ids: {string.Join(' ', FieldServerNpcs().Where(Alive).GroupBy(x => x.Row.Id).Select(g => $"{g.Key}x{g.Count()}"))}; ever added: {string.Join(' ', FieldServerNpcs().Where(x => x.Row.Id == id).Select(x => $"{x.ObjectId}(root {x.Root != null}, gone {goneNpcs.Contains(x.ObjectId)})"))}"; break; }
                     float dist = hud.FaceScripted(target.Position);
                     for (int walk = 0; walk < 60 * 25 && dist > 200 && Alive(target); walk++)
                     {
@@ -1915,29 +1978,65 @@ public partial class LiveSession
                         live.player.Velocity = Vector3.Zero;
                         await frames(90);
                         dist = hud.FaceScripted(target.Position);
-                        GD.Print($"live: combat {step}: the walk was blocked, put {dist:F0} from the npc");
+                        GD.Print($"live: combat {step}: the walk was blocked, put {dist:F0} from the npc (pc {live.player.GlobalPosition}, npc {target.Position})");
                     }
-                    int before = kills, progressBefore = questProgress, press = 0;
-                    // a dead pc's press is refused by the client's own cast gate (hp < 1), so pressing on would only pad the count
-                    for (; press < need && Alive(target) && kills == before && questProgress == progressBefore && live.FieldId == field && !live.Me.Dead; press++)
+                    int before = kills, progressBefore = questProgress, press = 0, casts = 0, disabled = 0, invuln = 0, far = 0, numbers0 = hitCount.GetValueOrDefault(target);
+                    // the target's hp and invincible flag as the hit pick sees them (the id is its object id)
+                    (long Hp, bool Invincible) Probe()
                     {
-                        dist = hud.FaceScripted(target.Position);
-                        await frames(20);
-                        hud.AttackScripted();
-                        await frames(90);
+                        var cands = new System.Collections.Generic.List<Ms2.Ui.Skills.HitCandidate>();
+                        live.HitCandidates(cands);
+                        foreach (var h in cands) if (h.Kind == Ms2.Ui.Skills.HitKind.Npc && h.Id == target.ObjectId) return (h.Hp, h.Invincible != 0 || (h.Buffs?.Invincible ?? 0) != 0);
+                        return (-1, false);
                     }
+                    bool PcDisabled() => live.Me.Dead || (live.OwnBuffList?.IsStunned ?? false);
+                    // a boss takes many more presses than a mob (MS2_LIVE_COMBAT_PRESSES sets either) and a time limit ends a press run
+                    // that no hit moves (MS2_LIVE_KILL_SECS, 240)
+                    int cap = Env("MS2_LIVE_COMBAT_PRESSES", "") != "" ? need : (target.Row?.IsBoss == true ? Math.Max(need, 150) : need);
+                    int limitFrames = 60 * int.Parse(Env("MS2_LIVE_KILL_SECS", "240"));
+                    long hpFirst = Probe().Hp, hpLast = hpFirst;
+                    int frameBudget = limitFrames; bool timedOut = false;
+                    var lastNpcAt = target.Position;
+                    // a dead pc's press is refused by the client's own cast gate (hp < 1), so pressing on would only pad the count
+                    for (; press < cap && Alive(target) && kills == before && questProgress == progressBefore && live.FieldId == field && !live.Me.Dead; press++)
+                    {
+                        if (frameBudget <= 0) { timedOut = true; break; }
+                        if (PcDisabled()) { disabled++; await until(() => !PcDisabled(), 60 * 5); frameBudget -= 60; }     // stunned or knocked: wait it out rather than pad the count
+                        if (!Alive(target)) break;      // it died while the pc waited out a stun
+                        lastNpcAt = target.Position;
+                        dist = hud.FaceScripted(lastNpcAt);
+                        if (dist > 300 && Alive(target) && Env("MS2_LIVE_WALK_ONLY", "0") != "1")      // the boss moved off: walk to it again
+                        {
+                            far++;
+                            for (int walk = 0; walk < 60 * 4 && dist > 200 && Alive(target); walk++) { dist = hud.FaceScripted(lastNpcAt = target.Position); hud.DriveScripted(new Vector2(0, 1), false); await frames(1); frameBudget--; }
+                            hud.DriveEnd();
+                        }
+                        var pr = Probe(); if (pr.Invincible) invuln++; if (pr.Hp >= 0) hpLast = pr.Hp;
+                        await frames(20);
+                        if (hud.AttackScripted()) casts++;
+                        await frames(90);
+                        frameBudget -= 110;
+                    }
+                    // a dead npc's root is freed: its position is read while it stands (a freed node throws on the read)
+                    var npcAt = Alive(target) ? target.Position : lastNpcAt;
+                    GD.Print($"live: combat {step}: press loop ended after {press} press(es): alive {Alive(target)}, kills {kills - before}, quest progress {questProgress - progressBefore}, field changed {live.FieldId != field}, pc dead {live.Me.Dead}, time out {timedOut}");
                     await frames(60 * 3);
+                    GD.Print($"live: combat {step}: waited after the loop");
                     bool died = kills > before || questProgress > progressBefore || !Alive(target);
                     if (died) goneNpcs.Add(target.ObjectId);     // a corpse stays a while: the next pick skips it
-                    GD.Print($"live: combat {step}: npc {i + 1} at distance {dist:F0}, {press} press(es), {hitCount.GetValueOrDefault(target)} number(s) on it, died {died}, own hp {live.Me.Dead switch { true => "dead", _ => "alive" }}");
+                    hpLast = Probe().Hp is var lastHp and >= 0 ? lastHp : hpLast;
+                    int numbersOn = hitCount.GetValueOrDefault(target);
+                    string why = HarnessSteps.KillWhy(new HarnessSteps.KillFacts(died, live.FieldId != field, live.Me.Dead, press, casts, disabled, invuln, far, numbersOn - numbers0, hpFirst, hpLast, timedOut));
+                    GD.Print($"live: combat {step}: pc at {live.player.GlobalPosition}, npc at {npcAt} (height apart {live.player.GlobalPosition.Y - npcAt.Y:F0}); npc {i + 1} at distance {dist:F0}, {press} press(es), {casts} cast(s), {numbersOn} number(s) on it, died {died}, own hp {live.Me.Dead switch { true => "dead", _ => "alive" }}: {why}");
                     if (died) dead++;
+                    else failWhy = why;
                     if (live.Me.Dead)      // the step ends with the pc; the step list revives it (revive) or ends
                     {
                         GD.Print($"live: combat {step}: own pc dead after npc {i + 1}, step ended");
                         break;
                     }
                 }
-                Check($"{step}: {dead} of {count} died", dead == count);
+                Check($"{step}: {dead} of {count} died{(dead == count || failWhy == null ? "" : $": {failWhy}")}", dead == count);
                 continue;
             }
             if (step.StartsWith("box:"))      // box:<id>: the own pc put at the trigger box's centre (no walk; the position goes out with the next sync)
