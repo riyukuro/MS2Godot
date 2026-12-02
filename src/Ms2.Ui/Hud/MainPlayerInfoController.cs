@@ -63,7 +63,10 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     public override void OnLoadComplete()
     {
         InitEffects();
-        if (Model.HasLocalPlayer) SetInfinity(!(OwnBuffs?.IsInfinitySp ?? false), true);   // uimainplayerinfo.cpp:499, after the effects
+        // uimainplayerinfo.cpp:499 forces SetInfinity in OnLoadInit, before m_playerInfo is fetched (:512), so there it changes
+        // nothing and a buff held at load shows no mark until it changes. Here PlayerInfo already exists: the forced call shows the
+        // held state at load (a deliberate fix of that edge).
+        if (Model.HasLocalPlayer) SetInfinity(!(OwnBuffs?.IsInfinitySp ?? false), true);
         base.OnLoadComplete();
         slotMode = 0;                                   // m_nSlotMode = 0 (uimainplayerinfo.cpp:511)
         ChangeSkillSlot(SlotExpand ? 1 : 0);

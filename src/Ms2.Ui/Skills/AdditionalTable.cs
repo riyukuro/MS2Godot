@@ -545,6 +545,18 @@ public sealed class AdditionalTable
     internal static bool IsGms2File(string name) => name.StartsWith(Gms2Folder, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The GMS2 InvokeEffectProperty type of the KMS skill option 1003 (the sp cost, CSkillSystem::FUN_14176b960 skillslot.cpp:3359).
+    /// The GMS2 server names type 56 ReduceSpiritCost and charges max(0, (1 - rate) * sp - value) at the cast, the same sum of the
+    /// option's value and rate that the client reads for 1003. In the data, every effect level with an &lt;InvokeEffect types="1003"&gt;
+    /// in the KMS data is type 56 in its GMS2 file (25 of 25 pairs, the same skill ids, values and rates) and no other KMS type is
+    /// 56 there, so FromGms2 writes 56 as 1003. The other GMS2 types are kept: 1 holds both 1001 (rate rows) and 1002 (value rows)
+    /// in the pairing and 3 is an effect option (KMS 3 and 4), so they have no single KMS type.
+    /// STILL-OPEN: the GMS2 cooldown options (KMS 1001/1002, GMS2 1) are not read on the GMS2 data; the GMS2 server does not apply
+    /// type 1, so a client-side cooldown cut there would need a live check first.
+    /// </summary>
+    internal const string Gms2SpCostOptionType = "56";
+
+    /// <summary>
     /// A GMS2 additionaleffect/&lt;id&gt;.xml root as the KMS &lt;additional&gt; row that <see cref="AdditionalData.Load"/> reads. The file
     /// has no row: the id is the file name, and each &lt;level&gt; holds the KMS level's children named with a "Property" suffix
     /// (BasicProperty, MotionProperty, UIProperty, DefensiveProperty, InvokeEffectProperty, SpecialEffectProperty, ...), so the
@@ -558,15 +570,6 @@ public sealed class AdditionalTable
     /// OffensiveProperty / DefensiveProperty) become the KMS &lt;SpecialAbility&gt; list: see <see cref="Gms2SpecialAbilities"/>.
     /// STILL-OPEN: the GMS2 exe is not decompiled, so how it reads these files is not seen.
     /// </summary>
-    /// <summary>
-    /// The GMS2 InvokeEffectProperty type of the KMS skill option 1003 (the sp cost, CSkillSystem::FUN_14176b960 skillslot.cpp:3359).
-    /// INFERRED: every effect level with an &lt;InvokeEffect types="1003"&gt; in the KMS data is type 56 in its GMS2 file (25 of 25
-    /// pairs, the same skill ids and rates) and no other KMS type is 56 there, so FromGms2 writes 56 as 1003. The other GMS2 types
-    /// are kept: 1 holds both 1001 and 1002 and 3 both 3 and 4 in the pairing, so they have no single KMS type.
-    /// STILL-OPEN: the GMS2 cooldown options (KMS 1001/1002, GMS2 1) are not read on the GMS2 data.
-    /// </summary>
-    internal const string Gms2SpCostOptionType = "56";
-
     internal static XElement FromGms2(uint id, XElement root)
     {
         var levels = new List<XElement>();
