@@ -5155,6 +5155,7 @@ public partial class HudScene : Node, IUiStageHost
         Net.LiveSession.Instance?.SyncOwnMagicEffects(ownTagMagics);   // CMagic m_nEffectId: their scene effects
         TickCooltimes();                                      // CSkillSystem::Update: the cooldowns
         ownBuffs?.UpdateEffects();                            // AdditionalCliList::UpdateEffects: the own buffs' keep effects
+        playerInfo?.UpdateInfinitySp();                       // AdditionalCliList::Update's UpdateInfinitySP: the SP bar's infinity mark
         TickCompact();                                        // CSkillSystem::Update's compact lists, State::vfunc_8's pick
         TickCameraZoomKeys();                                 // CTargetCameraMode / CHomeCameraMode::vfunc_9: the zoom actions held
         TickItemPreviewHud();                                 // UISceneGamePlay::vfunc_15: ItemPreviewMgr::SetHudMode from the itemPreview key

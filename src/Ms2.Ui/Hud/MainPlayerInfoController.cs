@@ -63,6 +63,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     public override void OnLoadComplete()
     {
         InitEffects();
+        if (Model.HasLocalPlayer) SetInfinity(!(OwnBuffs?.IsInfinitySp ?? false), true);   // uimainplayerinfo.cpp:499, after the effects
         base.OnLoadComplete();
         slotMode = 0;                                   // m_nSlotMode = 0 (uimainplayerinfo.cpp:511)
         ChangeSkillSlot(SlotExpand ? 1 : 0);
@@ -228,6 +229,31 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         else RemoveCustomBuffEffect(RevivalPenaltyBuffId);
     }
 
+    /// <summary>m_bInfinity: the infinity mark is hidden (SetInfinity's first argument), null before the first call.</summary>
+    bool? infinityHidden;
+
+    /// <summary>
+    /// SetInfinity @0x1419f13b0 (uimainplayerinfo.cpp:973): unchanged and not forced, nothing; nothing either while the mount
+    /// portrait shows a ridee (m_ridee) or without m_playerInfo; else the state is kept and m_playerInfo plays onHideInfinity
+    /// (<paramref name="hide"/>) or onShowInfinity.
+    /// </summary>
+    public void SetInfinity(bool hide, bool force)
+    {
+        if (infinityHidden == hide && !force) return;
+        if (AvatarRidee != null) return;
+        if (PlayerInfo is not { } pi) return;
+        infinityHidden = hide;
+        Host.Invoke(pi, hide ? "onHideInfinity" : "onShowInfinity");
+    }
+
+    /// <summary>AdditionalCliList::UpdateInfinitySP @0x1409734b0 (additionalcli_2.cpp:1150), the last step of the own list's
+    /// Update each frame: SetInfinity(not <see cref="Skills.AdditionalBuffList.IsInfinitySp"/>, not forced).</summary>
+    public void UpdateInfinitySp()
+    {
+        if (OwnBuffs == null) return;
+        SetInfinity(!OwnBuffs.IsInfinitySp, false);
+    }
+
     /// <summary>The effect part of vfunc_15 @0x1419ef820, every frame with a local player: m_effectManager-&gt;Update().</summary>
     public void UpdateEffects()
     {
@@ -349,7 +375,10 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
             case StatusEvent.Level: Host.Invoke(pi, "setLevel", (uint)Pc.Level); break;
             case StatusEvent.Riding: OnRiding(Pc.Riding); break;
         }
-        if (e is StatusEvent.Hp or StatusEvent.Sp or StatusEvent.Ep or StatusEvent.Level) QueueSlotRefresh(RefreshGray);     // :717-763
+        // :717-763; an HP change refreshes only while the own buffs' spConsumeChangeHpRate is not nearly 0 (vfunc_oa0_3, :733)
+        if (e is StatusEvent.Sp or StatusEvent.Ep or StatusEvent.Level
+            || (e is StatusEvent.Hp && Model.HasLocalPlayer && MathF.Abs(OwnBuffs?.SpConsumeChangeHpRate ?? 0f) > 1e-6f))
+            QueueSlotRefresh(RefreshGray);
     }
 
     /// <summary>UIMainPlayerInfo::GetSlotName (uimainplayerinfo.cpp:1074, :1424): the slot bag "SlotInfo.skill.0", 0x19 slots
@@ -547,6 +576,8 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     /// (vfunc_21/22, :839-849); gray | recharge on buff and cooldown changes, and the buff list's 0xd adds
     /// <see cref="RefreshElement"/>.</summary>
     public void QueueSlotRefresh(int flags) => pendingRefresh |= flags;
+    /// <summary>The refresh flags queued for the next frame.</summary>
+    internal int PendingSlotRefresh => pendingRefresh;
 
     /// <summary>
     /// UIMainPlayerInfo::FUN_1419f3590 (uimainplayerinfo.cpp:1476), which the panel's vfunc_15 runs when its 200 ms timer fires
