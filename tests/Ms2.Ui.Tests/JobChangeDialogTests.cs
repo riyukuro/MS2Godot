@@ -254,4 +254,31 @@ public class JobChangeDialogTests
         Assert.That(JobChangeDialogController.TryOpen(jobs, "", out job), Is.False);
         Assert.That(job, Is.Zero, "atoi of nothing");
     }
+
+    /// <summary>
+    /// A second JobChangeDialog action while the dialog closes. FUN_141b1eb90 (uitalkcinematic.cpp:1121) sets the job on the
+    /// dialog and queues the open, but UIDialog::vfunc_65 opens only a dialog that is closed (vfunc_55: m_68 and m_c0 2,
+    /// uidialog.cpp:487), and the close tween holds m_c0 at 1 until OnEndClose (uidialog.cpp:893). So the dialog is not reopened
+    /// during the tween (the host's open test, <see cref="UiController.IsClosed"/>, stays false), the closing dialog keeps the
+    /// job it was given, and only after the end of the close does the open take.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void ASecondJobChangeDuringTheCloseTweenDoesNotReopenButKeepsItsJob()
+    {
+        var tb = Tables();
+        var jobs = tb.JobPreviews.PreviewJobs.Where(j => tb.Skills.Jobs.GetJobData(j) != null).Take(2).ToList();
+        Assert.That(jobs, Has.Count.EqualTo(2));
+        var (c, h, rt) = LoadDialog(jobs[0]);
+        Assert.That(c.IsClosed, Is.False, "open after its load");
+        c.Close();
+        Assert.That(c.IsClosed, Is.False, "the close tween runs: m_c0 is 1, not closed (vfunc_55)");
+        c.Job = jobs[1];                                                          // the second action sets the job first
+        Assert.That(c.IsClosed, Is.False, "and the queued open finds the dialog still closing: no reopen");
+        Assert.That(c.Job, Is.EqualTo(jobs[1]), "the closing dialog keeps the job");
+        for (int i = 0; i < 600 && !c.IsClosed; i++) h.Player.Tick();
+        Assert.That(c.IsClosed, Is.True, "OnEndClose ends the tween (m_c0 2): a later open takes");
+        Assert.That(c.Job, Is.EqualTo(jobs[1]));
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }
