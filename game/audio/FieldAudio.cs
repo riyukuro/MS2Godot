@@ -1433,8 +1433,9 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// (<see cref="Ms2.Formats.World.EffectSkipTable.SoundEventOutOfView"/>). With attachToNode the sound's root hangs under the owner's node (:514-534) and
     /// vfunc_9 (:577-583) moves the sound to the root's world place each frame, so it follows <paramref name="actor"/> from
     /// where it started; without it, or without an actor, it stays at <paramref name="at"/>.
-    /// An effect part's sound has object code 0 (no FindPitch, :479), so it plays unpitched. STILL-OPEN: an attached sound follows the
-    /// actor's root, not the named parentNode.
+    /// The part's object code is the bound owner's sound pitch (NoticeMessage::GetObjectCode, :483; <see cref="EffectOwner.SoundPitch"/>),
+    /// so a voice group's sound plays at that row's pitch (<see cref="PitchSoundTable.ForVoice"/>). STILL-OPEN: an attached sound
+    /// follows the actor's root, not the named parentNode.
     /// </summary>
     public int PlayEffectSound(EffectPart part, EffectOwner owner, Vector3 at, Node3D actor = null)
     {
@@ -1450,8 +1451,9 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         if (part.CooltimeId != 0 && cooltimes?.Use(part.CooltimeId, System.Environment.TickCount64) == false) { EffectSoundsCooling++; return 0; }
         string ev = part.SoundEventFor(owner.JobCode, GameOptions.SoundFlag.DisableJobSound);
         if (string.IsNullOrEmpty(ev)) return 0;
+        float rate = owner.SoundPitch == 0 || pitchSounds == null ? 1f : PitchSoundTable.Factor(pitchSounds.ForVoice(owner.SoundPitch, part.SoundGroup));
         return PlayEventVoice(part.SoundGroup == null ? ev : part.SoundGroup + "/" + ev, at, part.SoundStartDelayFor(owner.JobCode),
-            1, part.AttachToNode ? actor : null);
+            1, part.AttachToNode ? actor : null, rate);
     }
 
     /// <summary>
@@ -1572,7 +1574,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     }
 
     /// <summary>The playback rate the last event sound's voice was set to (the scene check of the voice pitch reads it).</summary>
-    public float LastPitchScale { get; set; } = 1f;
+    public float LastPitchScale { get; internal set; } = 1f;
 
     /// <summary>The sound of <paramref name="voice"/> (<see cref="PlayEventVoice"/>'s return) still holds its voice and plays.</summary>
     public bool VoicePlaying(int voice) =>

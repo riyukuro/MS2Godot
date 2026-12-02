@@ -48,6 +48,8 @@ public class PitchSoundTableTests
         var t = PitchSoundTable.Parse(Xml);
         Assert.That(t.ForVoice(10, "ms2sound/sound/voice/male"), Is.EqualTo(new PitchSoundTable.Pitch(1f, 1)));
         Assert.That(t.ForVoice(10, "x/ms2sound/sound/voice"), Is.EqualTo(new PitchSoundTable.Pitch(1f, 1)), "CString::Find: anywhere in the group");
+        Assert.That(t.ForVoice(10, "MS2Sound/Sound/Voice/ko/Normal/Male"), Is.EqualTo(new PitchSoundTable.Pitch(1f, 1)),
+            "an effect xml's group as written: the effect param lowers it first (soundeventmgr.cpp:283-289)");
         Assert.That(t.ForVoice(0, "ms2sound/sound/voice/male"), Is.EqualTo(default(PitchSoundTable.Pitch)), "object code 0 asks nothing");
         Assert.That(t.ForVoice(10, "ms2sound/sound/item"), Is.EqualTo(default(PitchSoundTable.Pitch)), "another group asks nothing");
         Assert.That(t.ForVoice(10, null), Is.EqualTo(default(PitchSoundTable.Pitch)));
@@ -78,5 +80,12 @@ public class PitchSoundTableTests
         foreach (var (id, row) in last.OrderBy(kv => kv.Key))
             TestContext.Out.WriteLine($"  id {id} pitch {row.Pitch} unit {row.Unit}");
         Assert.That(t.Count, Is.EqualTo(last.Count));
+        foreach (var (id, row) in last)
+        {
+            Assert.That(t.Find(id, out var p), Is.True, $"id {id}");
+            var want = new PitchSoundTable.Pitch(row.Pitch == null ? 0f : float.Parse(row.Pitch, CultureInfo.InvariantCulture),
+                row.Unit == null ? 0 : int.Parse(row.Unit, CultureInfo.InvariantCulture));
+            Assert.That(p, Is.EqualTo(want), $"id {id}");
+        }
     }
 }

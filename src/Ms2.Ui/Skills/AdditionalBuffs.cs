@@ -928,7 +928,7 @@ public sealed class AdditionalBuffList
     /// sound effect's object code (SetObjectCode). The sound event's start (soundeventmgr.cpp:483-487) reads it back
     /// (NoticeMessage::GetObjectCode @0x140a53090) and, for a group under ms2sound/sound/voice, looks it up as an id of
     /// Table/pitchSound.xml (SoundPropertyMgr::FindPitch, soundproperty.cpp:724; LoadPitchSound @0x141792570, attributes id,
-    /// pitch and pitchUnit), so it picks the voice's pitch. STILL-OPEN: the pitchSound table and that voice pitch are not here.
+    /// pitch and pitchUnit), so it picks the voice's pitch (PitchSoundTable in Ms2.Audio; FieldAudio plays the voice at that rate).
     /// </summary>
     public int SoundPitch
     {

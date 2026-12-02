@@ -12,7 +12,7 @@ namespace Ms2.Formats.Tests;
 /// </summary>
 public class VoicePitchSiteTests
 {
-    static readonly Regex Call = new(@"\b\w+\??\.PlayEventVoice\(\s*(?!voice,|path,)", RegexOptions.Compiled);
+    static readonly Regex Call = new(@"\b\w+\??\.PlayEventVoice\(", RegexOptions.Compiled);
 
     [Test]
     public void EveryPcVoiceSitePassesThePcsSoundPitch()
@@ -29,13 +29,16 @@ public class VoicePitchSiteTests
             {
                 int lineStart = text.LastIndexOf('\n', m.Index) + 1;
                 if (text[lineStart..m.Index].TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
-                var body = Statement(text, lineStart, m.Index);
-                if (body.Contains("PlayEventVoice(voice,", StringComparison.Ordinal)) continue;   // the string overload (npc talk page voice)
+                var (code, args) = Arguments(text, m.Index + m.Length - 1);
+                // the typed overload (type, gender, job, localPlayer, objectKind, position, viewer[, soundPitch]) has 7 or 8
+                // arguments; the string overload (path, position, delay, volume, follow[, rate]) at most 6
+                if (args < 7) continue;
                 sites++;
                 int line = text[..m.Index].Count(c => c == '\n') + 1;
-                bool own = body.Contains("CasterMyPc", StringComparison.Ordinal);
+                // own or other PC: the line's text before the call counts too (a lambda's receiver), comments excluded
+                bool own = code.Contains("CasterMyPc", StringComparison.Ordinal) || code.Contains(", true,", StringComparison.Ordinal);
                 string want = own ? "OwnBuffList?.SoundPitch" : "Buffs?.SoundPitch";
-                if (!body.Contains(want, StringComparison.Ordinal)) problems.Add($"game/{rel}:{line}: passes no {want}");
+                if (args != 8 || !code.Contains(want, StringComparison.Ordinal)) problems.Add($"game/{rel}:{line}: passes no {want}");
             }
         }
         TestContext.Out.WriteLine($"{sites} pc voice sites");
@@ -43,10 +46,35 @@ public class VoicePitchSiteTests
         Assert.That(problems, Is.Empty, string.Join("\n", problems));
     }
 
-    static string Statement(string text, int lineStart, int at)
+    /// <summary>
+    /// An effect's sound part takes the owner's sound pitch as its object code (NoticeMessage::GetObjectCode,
+    /// unit_140a52ef0_noticemessageaccessors.cpp:47-53), so the own PC's effect voices are pitched too: EffectOwners.Of hands the
+    /// own PC's pitch on, and FieldAudio.PlayEffectSound plays the part at the owner's row.
+    /// </summary>
+    [Test]
+    public void AnEffectSoundPartIsPlayedAtItsOwnersPitch()
     {
-        int open = text.IndexOf('(', at);
-        int depth = 0;
+        var game = GameDir();
+        var owners = Code(File.ReadAllText(Path.Combine(game, "net", "EffectOwners.cs")));
+        Assert.That(owners, Does.Contain("OwnBuffList?.SoundPitch"), "EffectOwners.Of passes no own PC sound pitch");
+        var audio = Code(File.ReadAllText(Path.Combine(game, "audio", "FieldAudio.cs")));
+        int at = audio.IndexOf("int PlayEffectSound(", StringComparison.Ordinal);
+        Assert.That(at, Is.GreaterThanOrEqualTo(0), "PlayEffectSound not found");
+        int end = audio.IndexOf("\n    }\n", at, StringComparison.Ordinal);
+        var body = audio[at..end];
+        Assert.That(body, Does.Contain("ForVoice(owner.SoundPitch"), "PlayEffectSound looks up no pitch for the owner");
+        Assert.That(body, Does.Match(@"PlayEventVoice\([^;]*, rate\)"), "PlayEffectSound plays at no rate");
+    }
+
+    /// <summary>The call's code text from the line start through its closing parenthesis, comments and string contents
+    /// dropped, and its top-level argument count.</summary>
+    static (string Code, int Args) Arguments(string text, int open)
+    {
+        int lineStart = text.LastIndexOf('\n', open) + 1;
+        var code = Code(text[lineStart..open]);
+        var sb = new System.Text.StringBuilder(code);
+        int depth = 0, args = 0;
+        bool any = false;
         for (int i = open; i < text.Length; i++)
         {
             char c = text[i];
@@ -54,12 +82,39 @@ public class VoicePitchSiteTests
             if (c == '"' || c == '\'')
             {
                 for (i++; i < text.Length && text[i] != c; i++) if (text[i] == '\\') i++;
+                sb.Append(c).Append(c);
+                any |= depth == 1;
                 continue;
             }
-            if (c == '(') depth++;
-            else if (c == ')' && --depth == 0) return text[lineStart..(i + 1)];
+            sb.Append(c);
+            if (c == '(' || c == '[' || c == '{') depth++;
+            else if (c == ')' || c == ']' || c == '}')
+            {
+                if (--depth == 0) return (sb.ToString(), any ? args + 1 : 0);
+            }
+            else if (c == ',' && depth == 1) args++;
+            else if (depth == 1 && !char.IsWhiteSpace(c)) any = true;
         }
-        return text[lineStart..];
+        return (sb.ToString(), 0);
+    }
+
+    /// <summary><paramref name="text"/> with // comments and string or char contents dropped.</summary>
+    static string Code(string text)
+    {
+        var sb = new System.Text.StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '/') { int n = text.IndexOf('\n', i); if (n < 0) break; i = n - 1; continue; }
+            if (c == '"' || c == '\'')
+            {
+                for (i++; i < text.Length && text[i] != c; i++) if (text[i] == '\\') i++;
+                sb.Append(c).Append(c);
+                continue;
+            }
+            sb.Append(c);
+        }
+        return sb.ToString();
     }
 
     static string GameDir()

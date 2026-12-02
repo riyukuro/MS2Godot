@@ -696,11 +696,12 @@ public sealed class PitchSoundTable
     /// <summary>
     /// The pitch CSoundEventEffect::vfunc_3 (soundeventmgr.cpp:483-487) hands to CSoundEventMgr::FUN_14177b3d0 for an effect whose
     /// target carries <paramref name="objectCode"/> and whose event group is <paramref name="group"/>: FindPitch only for a
-    /// nonzero object code and a group containing "ms2sound/sound/voice" (CString::Find, case-sensitive; the group is lower-cased
-    /// by CreateSoundEventEffectParam's caller). Without a row, the default record (0, RAW).
+    /// nonzero object code and a group containing "ms2sound/sound/voice" (CString::Find, case-sensitive, on the group the effect
+    /// param lowered, soundeventmgr.cpp:283-289; an effect xml's group as written, e.g. "MS2Sound/Sound/Voice/...", so here the
+    /// test ignores case). Without a row, the default record (0, RAW).
     /// </summary>
     public Pitch ForVoice(int objectCode, string group) =>
-        objectCode != 0 && group != null && group.Contains("ms2sound/sound/voice", StringComparison.Ordinal) && map.TryGetValue(objectCode, out var p)
+        objectCode != 0 && group != null && group.Contains("ms2sound/sound/voice", StringComparison.OrdinalIgnoreCase) && map.TryGetValue(objectCode, out var p)
             ? p : default;
 
     /// <summary>

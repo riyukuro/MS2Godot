@@ -8,9 +8,11 @@ namespace Ms2.Formats.World;
 /// <summary>
 /// The owner an effect is made for, as CEffectParam::vfunc_7 reads it from the effect target (NoticeMessage): the object
 /// kind (Unk_EffectTarget m_nKind; 1 = the own PC), GetOwnerGender (0 male, 1 female; -1 when not known here),
-/// GetOwnerJobCode (0 when not known) and IsMyPC of the target.
+/// GetOwnerJobCode (0 when not known) and IsMyPC of the target. <paramref name="SoundPitch"/> is the owner's object code a sound
+/// part reads (NoticeMessage::GetObjectCode @0x140a53090, unit_140a52ef0_noticemessageaccessors.cpp:47-53: the bound owner's
+/// GetSoundPitch), 0 when not known.
 /// </summary>
-public readonly record struct EffectOwner(int Kind, int Gender, int JobCode, bool TargetIsMyPc, bool OptimalHidden = false)
+public readonly record struct EffectOwner(int Kind, int Gender, int JobCode, bool TargetIsMyPc, bool OptimalHidden = false, int SoundPitch = 0)
 {
     /// <summary>The own PC's object kind (WorldService::GetObjectKind).</summary>
     public const int KindMyPc = 1;
