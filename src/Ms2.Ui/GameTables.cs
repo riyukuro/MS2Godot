@@ -173,6 +173,7 @@ public sealed class GameTables
         Ms2.Formats.World.SkillTable.SetSource(packs, FedRows(Skills.Skills, motionRows));
         additionalCache = packs.DataDir is { } dataDir ? Ms2.Ui.Skills.AdditionalCache.Open(AdditionalCacheOf(dataDir)) : null;
         Additional = NewAdditionalTable(packs, additionalCache);
+        Stances = Ms2.Ui.Skills.StanceTable.Parse(Xml("table/stance.xml"));    // StanceTable::Load @0x140829730 (ms2.cpp:1812)
         foreach (var key in ChatTextColors.Keys.ToList()) ChatTextColors[key] = Rgb(k.Color(key, Unpack(ChatTextColors[key])));
         Mentoring = r.Mentoring;
         MentoringShowIcon = r.Mentoring.ShowIcon;
@@ -665,6 +666,8 @@ public sealed class GameTables
     /// <summary>additional/*.xml (SkillDataTableCli GetAdditional / FUN_140aafef0); empty without data.</summary>
     public readonly Skills.AdditionalTable Additional = Ms2.Ui.Skills.AdditionalTable.Empty;
     readonly Ms2.Ui.Skills.AdditionalCache additionalCache;
+    /// <summary>Table/stance.xml (StanceTable, stanceleveldata.cpp:137); empty without the file (the GMS2 data has none).</summary>
+    public readonly Skills.StanceTable Stances = Ms2.Ui.Skills.StanceTable.Empty;
 
     /// <summary>The per-install <see cref="Ms2.Ui.Skills.AdditionalCache"/> file of a data folder (the game sets it: user://uigen/KEY/...);
     /// null = none, the additional tables parse their XML on first use.</summary>

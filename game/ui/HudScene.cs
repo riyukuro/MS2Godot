@@ -302,6 +302,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchGemErrors?.Invoke();
         unwatchGemErrors = null;
         CastingBar?.Hide();                 // leaving the game scene (FUN_141adad20, uiservice.cpp:884): vfunc_3
+        StanceBar?.Hide();                  // (uiservice.cpp:898): UIStanceBar::vfunc_3
         KillCount?.Reset();                 // UIKillCount::vfunc_3 (@0x1419df1f0): nothing shown
         GuideEvent?.Hide();                 // UIGuideEvent::vfunc_3 (:877): the tips are dropped with the scene
         if (Ms2Godot.Net.LiveSession.Instance is { } liveSession) { liveSession.GuidePane = null; liveSession.FindDialogOf = null; liveSession.SetVisibleUiOf = null; liveSession.DungeonRoomOf = null; liveSession.LimitAchieveName = null; liveSession.LimitEffectName = null; liveSession.DungeonRecords.Rooms = null;
@@ -502,6 +503,7 @@ public partial class HudScene : Node, IUiStageHost
         SystemTextLines(uiRoot);
         FameContentsNotify(uiRoot);
         CastingGauge(uiRoot);
+        StanceGauge(uiRoot);
         GuideEventPane(uiRoot);
         ReconnectNotifySlot(uiRoot);
         Chat(uiRoot);
@@ -4443,6 +4445,8 @@ public partial class HudScene : Node, IUiStageHost
         ownBuffs.OwnerIsMyPc = true;
         ownBuffs.Balloon = () => Ms2Godot.Net.LiveBuffBalloons.Live?.Of(live.SelfObjectId);   // PC::vfunc_84 of the own PC
         ownBuffs.ShieldBar = () => Ms2Godot.Net.LiveShieldBars.Live?.Of(live.SelfObjectId);   // MyPC::vfunc_81
+        ownBuffs.Stances = hudModel.Tables.Stances;
+        ownBuffs.StanceBar = () => StanceBar;   // Unk_AcFindUI(20378)
         ownBuffs.OwnerDead = () => live.OwnPlayer is { } own && IsInstanceValid(own) && own.DeadFlag;
         ownBuffs.Effects = live.BuffEffects;    // the start, keep, stop and invoke effects on the own PC
         ownBuffs.Body = live.OwnBuffBody;       // its alpha, hide reason 3 and name tag

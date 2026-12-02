@@ -145,6 +145,21 @@ public interface IDuelBuffPanel
     void RemoveBuffEffect(int key);
 }
 
+/// <summary>UIStanceBar (0x4f9a, unit_140ba2180_uistancesbar.cpp) as the own effects drive it (additionalcli_1.cpp:245-257,
+/// :299-310, :472-497).</summary>
+public interface IStanceBar
+{
+    /// <summary>StartStance @0x140ba2390 with Unk_AcStanceInfo: <paramref name="remain"/> the ticks left (m_b, at most the
+    /// duration), <paramref name="duration"/> the level's durationTick (m_a).</summary>
+    void StartStance(uint remain, uint duration);
+    /// <summary>StopStance @0x140ba2400.</summary>
+    void StopStance();
+    /// <summary>UpdateTime @0x140ba2420: the ticks left.</summary>
+    void UpdateTime(uint remain);
+    /// <summary>UpdateStep @0x140ba2490: the stance level's step.</summary>
+    void UpdateStep(int step);
+}
+
 /// <summary>The owner's shield bar (PCBase vfunc_81, UIShieldBar::Entity, uishieldbar.cpp).</summary>
 public interface IShieldBar
 {
@@ -293,6 +308,10 @@ public sealed class AdditionalBuffList
     public Func<bool> OwnerDead;
     /// <summary>Unk_AcFindUI(0x4f73): the lapenshard shield bar, null when there is none.</summary>
     public Func<ILapenshardShieldBar> LapenshardBar;
+    /// <summary>Unk_AcFindUI(20378): the stance bar, null when none is loaded.</summary>
+    public Func<IStanceBar> StanceBar;
+    /// <summary>TSingleton&lt;StanceTable&gt;: AdditionalData's m_b48 (HasStance) and m_b49 (HasHitCountStance) and the hit count rows.</summary>
+    public StanceTable Stances = StanceTable.Empty;
     /// <summary>GetShield (@0x140972690): m_spShield, the last added effect whose shield has a uiType; cleared when it goes.</summary>
     public AdditionalBuff ShieldBuff { get; private set; }
 
@@ -868,8 +887,8 @@ public sealed class AdditionalBuffList
     }
 
     /// <summary>Mode 0: AdditionalCli::FUN_14096be10 (owner, state, value, then the level), then AdditionalCliList::Add
-    /// @0x14096f070: nothing for an invalid effect or a key already held; else kept, FUN_14096c4c0 (the start effect),
-    /// AddBuffUI, and FUN_1419f37f0(0xd).</summary>
+    /// @0x14096f070: nothing for an invalid effect or a key already held; else kept, for the own PC the stance start
+    /// (FUN_14096c3f0, additionalcli_2.cpp:195-196), FUN_14096c4c0 (the start effect), AddBuffUI, and FUN_1419f37f0(0xd).</summary>
     public bool Add(BuffPacket p)
     {
         var b = new AdditionalBuff(this) { OwnerId = p.OwnerObjectId, Key = p.Key, CasterId = p.CasterObjectId };
@@ -880,6 +899,7 @@ public sealed class AdditionalBuffList
         b.LevelData = levelOf(b.Id, b.Level);
         if (!b.IsValid || map.ContainsKey(b.Key)) return false;
         map[b.Key] = b;
+        if (OwnerIsMyPc) StartStance(b);
         StartIfNotListed(b);
         AddBuffUI(b);
         if (OwnerIsMyPc) OwnEffectAdded?.Invoke((int) b.Id, b.Level);   // CGuildManager FUN_1413bce40 (additionalcli_2.cpp:216)
@@ -928,7 +948,13 @@ public sealed class AdditionalBuffList
             byte wasEnabled = b.Enabled;
             b.LevelData = level;
             bool countChanged = b.OverlapCount != s.OverlapCount;
+            bool timeChanged = b.EndTick != s.EndTick;
             b.ApplyState(s);
+            if (IsUpperTargetId(b.CasterId))    // bMe (additionalcli_1.cpp:174-181), before the enabled check
+            {
+                if (timeChanged) UpdateStanceBarTime(b);
+                if (countChanged) UpdateStanceBarLevel(b);
+            }
             if (wasEnabled != b.Enabled)
             {
                 if (level.IsKeepCondition99)
@@ -1125,11 +1151,38 @@ public sealed class AdditionalBuffList
         Effects.Insert(b.LevelData.InvokeEffect, b.OwnerId, b.CasterId, OwnerHidden(b));
     }
 
-    /// <summary>StopEffects @0x14096c650: RemoveKeepEffect, then the stop effect with <paramref name="casterId"/>.</summary>
+    /// <summary>StopEffects @0x14096c650: RemoveKeepEffect, then the stop effect with <paramref name="casterId"/>; an effect the own
+    /// PC cast (IsUpperTargetId of its own caster, not the argument) that is a stance stops the stance bar (:302-309).</summary>
     void StopEffects(AdditionalBuff b, int casterId)
     {
         RemoveKeepEffect(b);
         PlayStopEffect(b, casterId);
+        if (IsUpperTargetId(b.CasterId) && Stances.HasStance(b.Id)) StanceBar?.Invoke()?.StopStance();
+    }
+
+    /// <summary>FUN_14096c3f0 (additionalcli_1.cpp:245-257): a stance effect starts the stance bar with its level's durationTick
+    /// and the ticks left, at most that.</summary>
+    void StartStance(AdditionalBuff b)
+    {
+        if (b.LevelData == null || !Stances.HasStance(b.Id)) return;
+        uint duration = b.LevelData.DurationTick;
+        StanceBar?.Invoke()?.StartStance(Math.Min(b.RemainTicks, duration), duration);
+    }
+
+    /// <summary>UpdateStanceBarTime @0x14096d0c0 (additionalcli_1.cpp:473): a stance effect hands the bar its ticks left.</summary>
+    void UpdateStanceBarTime(AdditionalBuff b)
+    {
+        if (!Stances.HasStance(b.Id)) return;
+        StanceBar?.Invoke()?.UpdateTime(b.RemainTicks);
+    }
+
+    /// <summary>UpdateStanceBarLevel @0x14096d130 (additionalcli_1.cpp:483): a hit count effect's overlap count picks its stance
+    /// row's level, whose number is the bar's step.</summary>
+    void UpdateStanceBarLevel(AdditionalBuff b)
+    {
+        if (!Stances.HasHitCountStance(b.Id)) return;
+        if (Stances.HitCountStance(b.Id)?.LevelData(unchecked((uint)b.OverlapCount)) is not { } level) return;
+        StanceBar?.Invoke()?.UpdateStep((int)level.Level);
     }
 
     /// <summary>RestartKeepEffect @0x14096c740: the overlap effects with an overlap keep effect, else the keep effect anew.</summary>
