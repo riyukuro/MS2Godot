@@ -35,6 +35,44 @@ public class AtlasReadBuffersTests
 
     static string Piece(string n) => "atlas-" + Path.GetFileName(n).ToLowerInvariant();
 
+    /// <summary>
+    /// The spare buffers outlive the young collections between two atlas opens (only a full collection may free them), a
+    /// returned set is emptied, and a reader that takes them while another has them gets none.
+    /// </summary>
+    [Test]
+    public void SpareBuffersOutliveYoungCollections()
+    {
+        var (body, bytes) = ReturnPair();
+        GC.Collect(0, GCCollectionMode.Forced, blocking: true);
+        GC.Collect(1, GCCollectionMode.Forced, blocking: true);
+        var b = ImageCache.Buffers.Take();
+        var other = ImageCache.Buffers.Take();
+        try
+        {
+            Assert.That(ReferenceEquals(b.Body, body), Is.True, "the body buffer is the spare");
+            Assert.That(ReferenceEquals(b.Bytes, bytes), Is.True, "the pixel buffer is the spare");
+            Assert.That(other.Body is null && other.Bytes is null, Is.True, "a second reader gets none");
+        }
+        finally
+        {
+            ImageCache.Buffers.Return(other);
+            ImageCache.Buffers.Return(b);
+        }
+    }
+
+    // the set is taken and returned here, so nothing but the spare holds it once this returns
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static (byte[] body, byte[] bytes) ReturnPair()
+    {
+        var b = ImageCache.Buffers.Take();
+        b.Body = new byte[4 << 20];
+        b.Bytes = new byte[16 << 20];
+        var pair = (b.Body, b.Bytes);
+        ImageCache.Buffers.Return(b);
+        Assert.That(b.Length, Is.Zero, "a returned set is emptied");
+        return pair;
+    }
+
     [Test]
     [GameData]
     public void ChapterBookAtlasesReadTheSamePixelsIntoReusedBuffers()

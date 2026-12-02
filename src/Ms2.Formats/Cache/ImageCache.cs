@@ -43,9 +43,13 @@ public static class ImageCache
 
     /// <summary>
     /// The read buffers of <see cref="Read(CacheStore, string, string, Buffers, out int, out double, out string)"/>: the body
-    /// and the image's bytes, kept from one image to the next. <see cref="Take"/> gives the spare set (a new one when another
-    /// reader has it), <see cref="Return"/> keeps it as the spare, held weakly: a session's atlas opens reuse two buffers,
-    /// and a collection after them frees them (the shared ArrayPool would keep them per thread for the rest of the process).
+    /// and the image's bytes, kept from one image to the next. <see cref="Take"/> gives the spare arrays (none when another
+    /// reader has them), <see cref="Return"/> keeps them as the spare, held weakly: a session's atlas opens reuse two buffers,
+    /// and a full collection after them frees them (the shared ArrayPool would keep them per thread for the rest of the
+    /// process). The arrays themselves are held weakly, not the small set object: an atlas-sized array lives on the large
+    /// object heap, which only a full collection frees, so the spare outlives the many young collections between two opens,
+    /// where a weakly held set object would be lost at the first one and its arrays left unused until a full collection.
+    /// A returned set is emptied, so nothing reads the arrays through it once another reader may have them.
     /// </summary>
     public sealed class Buffers
     {
@@ -54,22 +58,42 @@ public static class ImageCache
         /// <summary>The bytes the two buffers hold.</summary>
         public long Length => (Body?.LongLength ?? 0) + (Bytes?.LongLength ?? 0);
 
-        static readonly WeakReference<Buffers> spare = new(null);
+        static readonly object gate = new();
+        static readonly WeakReference<byte[]> spareBody = new(null), spareBytes = new(null);
 
         public static Buffers Take()
         {
-            lock (spare)
+            var b = new Buffers();
+            lock (gate)
             {
-                if (!spare.TryGetTarget(out var b)) return new Buffers();
-                spare.SetTarget(null);
-                return b;
+                b.Body = TakeSpare(spareBody);
+                b.Bytes = TakeSpare(spareBytes);
             }
+            return b;
         }
 
         public static void Return(Buffers b)
         {
             if (b == null) return;
-            lock (spare) spare.SetTarget(b);
+            lock (gate)
+            {
+                KeepLarger(spareBody, b.Body);
+                KeepLarger(spareBytes, b.Bytes);
+            }
+            b.Body = b.Bytes = null;
+        }
+
+        static byte[] TakeSpare(WeakReference<byte[]> spare)
+        {
+            if (!spare.TryGetTarget(out var a)) return null;
+            spare.SetTarget(null);
+            return a;
+        }
+
+        // two readers at once: the larger of their arrays stays the spare
+        static void KeepLarger(WeakReference<byte[]> spare, byte[] a)
+        {
+            if (a != null && (!spare.TryGetTarget(out var had) || had.Length < a.Length)) spare.SetTarget(a);
         }
     }
 
