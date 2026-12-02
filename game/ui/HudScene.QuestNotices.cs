@@ -27,6 +27,7 @@ public partial class HudScene
         {
             LevelSource = () => session.Me.User?.Level ?? hudModel.Player.Level,
             JobSource = () => session.Me.User?.JobCode,
+            StampSource = session.HasStamp,
         })
         {
             Banner = (type, text, ms) =>

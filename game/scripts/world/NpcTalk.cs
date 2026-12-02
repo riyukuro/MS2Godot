@@ -216,6 +216,7 @@ public sealed partial class NpcTalk : Node
         SubJobSource = () => live.Me.User?.Job,
         FameGradeSource = a => GameTables.Shared(packs, GameOptions.StringLanguage).Fame.GetGradeByPoint(a, live.Fame.GetFamePoints(a)),
         HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState,
+        StampSource = live.HasStamp,
     };
 
     /// <summary>The record's state: 0 none, 1 started, 2 rewarded.</summary>

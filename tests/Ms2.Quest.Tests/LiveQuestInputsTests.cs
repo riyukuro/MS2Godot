@@ -90,4 +90,36 @@ public class LiveQuestInputsTests
             Assert.That(Start(q, _ => 1), Is.True, $"{q.Id} veteran");
         }
     }
+
+    [GameData]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    public void AStampEventMissionIsRefusedWithoutItsStamp(string env, string region)
+    {
+        // questmanager_2.cpp:570-575: a type 5 quest with eventMission 2 asks GetStampEvent; no event or no stamp of the quest refuses it
+        using var packs = new PackSet(RcGap.Data(env));
+        var table = QuestTable.Load(packs, new[] { "en" }, region, _ => true);
+        var quests = table.Quests.Where(q => q.Type == 5 && q.EventMission == 2).ToList();
+        Assert.That(quests, Is.Not.Empty, "the data has stamp event missions");
+        bool? Start(QuestData q, Func<int, bool> stamp)
+        {
+            var st = new LiveQuestState(new QuestBook(), table, null, 1, Math.Max(1, q.Require.Level), 2000001, null)
+            {
+                JobSource = () => q.Require.Job.Length > 0 ? q.Require.Job[0] : 0, StampSource = stamp,
+            };
+            return new QuestRules(table, st).CanStart((int)q.Id);
+        }
+        // no stamp event (or one without the quest's stamp) refuses every one; with no session source the answer is unknown, and with
+        // the quest's stamp the start goes on to the rest of the require (the term tag, which this state does not know yet)
+        foreach (var q in quests)
+        {
+            Assert.That(Start(q, _ => false), Is.False, $"{q.Id} with no stamp event");
+            Assert.That(Start(q, id => id == q.Id + 1), Is.False, $"{q.Id} with another quest's stamp");
+        }
+        var asked = quests.Where(q => Start(q, null) == null).ToList();
+        Assert.That(asked, Is.Not.Empty, "the rest of the require leaves the stamp to decide");
+        foreach (var q in asked)
+            Assert.That(Start(q, id => id == q.Id), Is.Not.False, $"{q.Id} with its stamp");
+        TestContext.Out.WriteLine($"{env}: {quests.Count} stamp event missions, {asked.Count} left to the stamp");
+    }
 }

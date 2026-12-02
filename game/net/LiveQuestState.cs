@@ -100,7 +100,12 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     public bool? Vip => null;
     public bool? HasEquipment(uint[] items) => null;
     public (bool Known, TermTag Tag) TermTag(string name) => (false, null);
-    public bool? HasStamp(int questId) => null;
+    /// <summary>The stamp check of a type 5 quest with eventMission 2 (questmanager_2.cpp:570-575): GetStampEvent(DAT_143ab2fc0), no event
+    /// gives 0, else StampEventContext::HasStamp(questId). The session's answer (LiveSession.HasStamp), given as a function so the quest
+    /// tests that build this file need no UI assembly.</summary>
+    public Func<int, bool> StampSource { get; init; }
+    /// <summary>Null when no stamp source is given.</summary>
+    public bool? HasStamp(int questId) => StampSource?.Invoke(questId);
     public int? FieldId { get; }
     public int? ParentField(int field) => parentField?.Invoke(field);
     /// <summary>OnQuest 0x1f / 0x20 put an id in the daily or weekly counts with the value 1.</summary>

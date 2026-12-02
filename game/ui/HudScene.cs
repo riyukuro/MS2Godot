@@ -2507,6 +2507,7 @@ public partial class HudScene : Node, IUiStageHost
                         JobSource = () => live.Me.User?.JobCode,
                         SubJobSource = () => live.Me.User?.Job,
                         FameGradeSource = a => FameGradeNow(a),
+                        StampSource = live.HasStamp,
                     }
                     : new NoQuestState(data.Player.Level);
             return new QuestLog(questTable, state) { Meta = fieldMeta, FieldCodes = fieldCodes };
@@ -2526,7 +2527,8 @@ public partial class HudScene : Node, IUiStageHost
         hudModel.Quests = questTable;
         var state = new Ms2Godot.Net.LiveQuestState(live.Quests, questTable, live.GameSession, live.CharacterId, PlayerLevel,
                                                     live.FieldId, null)
-        { JobGroup = live.Me.User?.JobCode, SubJobSource = () => live.Me.User?.Job, FameGradeSource = a => FameGradeNow(a), HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState };
+        { JobGroup = live.Me.User?.JobCode, SubJobSource = () => live.Me.User?.Job, FameGradeSource = a => FameGradeNow(a), HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState,
+          StampSource = live.HasStamp };
         return Ms2.Ui.Items.ItemTooltip.QuestItemLinks(questTable, state, item);
     }
 

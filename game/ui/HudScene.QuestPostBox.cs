@@ -29,7 +29,8 @@ public partial class HudScene
             var meta = fieldMeta ??= QuestMapGraph.SharedMeta(assets.Packs);
             var state = new Ms2Godot.Net.LiveQuestState(live.Quests, table, live.GameSession, live.CharacterId, live.Me.User.Level, field,
                                                         f => meta.ParentFields.TryGetValue(f, out int p) ? p : null)
-            { JobGroup = live.Me.User.JobCode, SubJobSource = () => live.Me.User?.Job, FameGradeSource = FameGradeNow, HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState };
+            { JobGroup = live.Me.User.JobCode, SubJobSource = () => live.Me.User?.Job, FameGradeSource = FameGradeNow, HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState,
+              StampSource = live.HasStamp };
             return new QuestRules(table, state).PostboxQuests();
         }
         catch (System.Exception e) { GD.PushWarning($"quest postbox: list skipped ({e.Message})"); return System.Array.Empty<int>(); }

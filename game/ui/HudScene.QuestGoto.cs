@@ -206,7 +206,7 @@ public partial class HudScene
             },
             State = () => state ??= new Ms2Godot.Net.LiveQuestState(live.Quests, World.NpcTalk.ClientQuests(assets.Packs), live.GameSession, live.CharacterId,
                                                                     PlayerLevel, live.FieldId, null)
-            { LevelSource = () => PlayerLevel, JobSource = () => live.Me.User?.JobCode, SubJobSource = () => live.Me.User?.Job },
+            { LevelSource = () => PlayerLevel, JobSource = () => live.Me.User?.JobCode, SubJobSource = () => live.Me.User?.Job, StampSource = live.HasStamp },
             Inputs = StoryPollInputs,
             HasTalk = (quest, step) => World.NpcTalk.HasQuestTalk(assets.Packs, quest, step),
             // the talk window is NpcTalk's; a refusal (a talk is open, no window) still spends m_78, as FUN_140d73970 does

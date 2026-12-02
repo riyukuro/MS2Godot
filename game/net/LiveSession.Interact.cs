@@ -105,6 +105,9 @@ public partial class LiveSession
     /// list 0's flag.</summary>
     public Ms2.Net.Packets.StampEventEvent StampEvent() =>
         StampEvents.Get(stampFlag ??= key => UserValues.GetBool(0, key, 0, false));
+    /// <summary>CQuestManager's stamp check (questmanager_2.cpp:572-574): false without a stamp event, else whether one of its stamps
+    /// is the quest's (StampEventContext::HasStamp).</summary>
+    public bool HasStamp(int questId) => StampEvent() is { } e && Ms2.Ui.StampEvents.HasStamp(e, questId);
     /// <summary>The running attend gift events and the character's started-event times (UIAttendGiftDialog's data).</summary>
     public readonly Ms2.Ui.AttendEvents Attend = new();
     /// <summary>The GameEventUserValue packet's two tables (DAT_143ab2fc0, DAT_143ab3010) and their listeners.</summary>
