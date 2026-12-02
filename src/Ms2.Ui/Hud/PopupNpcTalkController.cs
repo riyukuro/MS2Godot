@@ -154,27 +154,6 @@ public sealed class PopupNpcTalkController : UiController
         else ShowCurrentLine();
     }
 
-    /// <summary>The talk a dialog shows: its quest (m_184), line (m_180) and script (m_188).</summary>
-    public readonly record struct Talk(int Quest, int Line, IReadOnlyList<Line> Script);
-
-    /// <summary>The talk the dialog shows, null when it is closed or has no talk: what the host keeps across a field move,
-    /// where the client's one dialog stays open (<see cref="Resume"/>).</summary>
-    public Talk? Snapshot() => quest != 0 && script != null && (opening || loaded && !IsClosed) ? new Talk(quest, line, script) : null;
-
-    /// <summary>The dialog of a new field takes the talk of the one the player left: the same script on the same line, as the
-    /// client's one dialog (UIService keeps it) still shows it; nothing is looked up again (m_188 is kept as it is, so a quest
-    /// completed meanwhile still shows the script it showed). False when there is no talk.</summary>
-    public bool Resume(Talk talk)
-    {
-        if (talk.Quest == 0 || talk.Script == null || talk.Script.Count == 0) return false;
-        script = talk.Script;
-        quest = talk.Quest;
-        line = Math.Clamp(talk.Line, 0, talk.Script.Count - 1);
-        if (!loaded) Open();
-        else ShowCurrentLine();
-        return true;
-    }
-
     /// <summary>
     /// UIDialog::FUN_141924680 (uidialog.cpp:445): vfunc_65 opens only a closed dialog (vfunc_55, uidialog.cpp:487) and marks
     /// it open (m_68 0), so a second call while it loads does nothing. STILL-OPEN: the vfunc_58 local player test and

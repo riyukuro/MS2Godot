@@ -16,11 +16,11 @@ namespace Ms2Godot.World;
 /// cleared when the character changes (NotifyChangeMyPC). Offline, the sandbox plays the server: an accepted quest starts
 /// (slot 1) and the complete marks it rewarded. FIXTURE: --popup-talk QUEST opens the popup on the quest's talk offline,
 /// as StartQuestTalk does.
-/// A field move frees the field's NpcTalk node and its popup; the client's one dialog stays open across it, so the quest and
-/// line it showed are kept with its script (<see cref="popupCarry"/>) and the next field's popup resumes them when the loading
-/// screen fades in, before the fade-in's own quest search (which, as in the client, may start another talk over it).
-/// STILL-OPEN: whether the client's dialog shows over the loading screen itself (the field's node, and so the popup, is
-/// built only under it here) is not checked against the client.
+/// A field move frees the field's NpcTalk node and its popup, as the client closes its dialog: the old field's unload
+/// (UISceneGamePlay::vfunc_56 @0x141aca500, uiscenegame.cpp:1150, CUIService::FUN_141ada610(0x620001d)) runs
+/// CloseClosableDialogs (uiservice.cpp:1496-1510), which closes every open dialog without flag 2 (only UIDPSDialog sets it),
+/// and the play scene's reopen list (FUN_141ad9e50, uiservice.cpp:714-790) has no 0x4f4d. The next field's fade-in opens
+/// only a field quest not opened before (m_198).
 /// CQuestManager::UpdateQuestProgress (questmanager_2.cpp:1377, its listener dispatch at :1416), the client's local recount of the
 /// condition types the server does not count (3, 4, 0x49, 0xad), runs in the live session (LiveSession.QuestRecount.cs) and
 /// raises the quest book's ProgressUpdated, which the popup's slot 3 reads; its own STILL-OPEN items are listed there.
@@ -38,7 +38,6 @@ public sealed partial class NpcTalk
     static KeyTable popupKeys;                         // the key setting and defaultkey tables, parsed once
     static readonly HashSet<int> popupOpened = new();    // m_198, for the character below
     static long popupOpenedFor;
-    static PopupNpcTalkController.Talk? popupCarry;     // the open talk of the field just left
     static Dictionary<int, List<int>> fieldQuests;     // QuestDataTable m_240
 
     public PopupNpcTalkController Popup => popup;
@@ -66,13 +65,13 @@ public sealed partial class NpcTalk
 
     // NotifyChangeMyPC (FUN_140e771b0): ClearOpenedQuests. Live, EnterGame posts it for a character other than the saved one;
     // the check below covers the sandbox, which enters no game.
-    static NpcTalk() => Ms2.Ui.NotifyChangeMyPc.Posted += () => { popupOpened.Clear(); popupCarry = null; };
+    static NpcTalk() => Ms2.Ui.NotifyChangeMyPc.Posted += () => popupOpened.Clear();
 
     /// <summary>NotifyChangeMyPC: ClearOpenedQuests.</summary>
     void ClearOpenedOnCharacterChange()
     {
         long character = live?.CharacterId ?? StubHudData.Instance.Player.CharacterId;
-        if (character != popupOpenedFor) { popupOpened.Clear(); popupCarry = null; popupOpenedFor = character; }
+        if (character != popupOpenedFor) { popupOpened.Clear(); popupOpenedFor = character; }
     }
 
     /// <summary>The popup's UI model, built only when a talk is about to open (StartQuestTalk's feature check, the movie);
@@ -144,11 +143,6 @@ public sealed partial class NpcTalk
     public void OnFadeInComplete()
     {
         ClearOpenedOnCharacterChange();
-        if (popupCarry is { } carried)     // the dialog of the field before is still open
-        {
-            popupCarry = null;
-            PopupDialog().Resume(carried);
-        }
         // FUN_140e770a0 opens nothing unless m_240 has an active field quest of the field not in m_198: nothing is built
         if (FieldQuestsOf(CurrentField).Any(q => QuestContext.Get(q)?.IsActive == true && !popupOpened.Contains(q)))
             PopupDialog().OnFadeInComplete();
