@@ -166,32 +166,36 @@ public class PopupNpcTalkTests
         var c = New(book);
         Assert.That(c.Snapshot(), Is.Null, "nothing open: nothing to keep");
         c.StartQuestTalk(Second);
-        Assert.That(c.Snapshot(), Is.EqualTo((Second, 0)), "opening: the movie is still loading");
+        Assert.That(c.Snapshot() is { Quest: Second, Line: 0 }, "opening: the movie is still loading");
         var (h, _, _) = Load(c);
         int count = scripts.Find(Second, 100).Contents.Count;
         Assert.That(count, Is.GreaterThan(1));
         c.OnCallback("onClickNext", Array.Empty<object>());
         string shown = Text(h, "m_script", "htmlText");
         var kept = c.Snapshot();
-        Assert.That(kept, Is.EqualTo((Second, 1)));
+        Assert.That(kept is { Quest: Second, Line: 1 }, Is.True);
 
+        // the quest is complete by the time the next field is in: the client's dialog still holds the script it showed (m_188),
+        // it does not look the talk up again (the 300 script has 1 line)
+        book.Start(Second, true);
+        Assert.That(scripts.Find(Second, 300).Contents.Count, Is.LessThan(count));
         // the next field's dialog (a new controller: the old field's node is gone) takes the talk over on the same line
         var next = New(book);
         int opened = 0;
         next.OpenRequested += () => opened++;
-        Assert.That(next.Resume(kept.Value.Quest, kept.Value.Line), Is.True);
+        Assert.That(next.Resume(kept.Value), Is.True);
         Assert.That(opened, Is.EqualTo(1));
         Assert.That(next.Quest, Is.EqualTo(Second));
         Assert.That(next.LineIndex, Is.EqualTo(1));
         var (h2, _, _) = Load(next);
-        Assert.That(Text(h2, "m_script", "htmlText"), Is.EqualTo(shown), "the same line");
-        Assert.That(next.Snapshot(), Is.EqualTo((Second, 1)));
+        Assert.That(Text(h2, "m_script", "htmlText"), Is.EqualTo(shown), "the same line of the same script");
+        Assert.That(next.Snapshot() is { Quest: Second, Line: 1 }, Is.True);
 
         next.Close();
         Assert.That(next.Snapshot(), Is.Null, "a closed dialog keeps nothing");
-        Assert.That(next.Resume(987654321, 0), Is.False, "a quest without a talk opens nothing");
+        Assert.That(next.Resume(default), Is.False, "no talk opens nothing");
         var far = New(book);
-        Assert.That(far.Resume(Second, 99), Is.True);
+        Assert.That(far.Resume(kept.Value with { Line = 99 }), Is.True);
         Assert.That(far.LineIndex, Is.EqualTo(count - 1), "a line past the end clamps to the last");
     }
 

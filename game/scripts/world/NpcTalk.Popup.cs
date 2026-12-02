@@ -17,8 +17,10 @@ namespace Ms2Godot.World;
 /// (slot 1) and the complete marks it rewarded. FIXTURE: --popup-talk QUEST opens the popup on the quest's talk offline,
 /// as StartQuestTalk does.
 /// A field move frees the field's NpcTalk node and its popup; the client's one dialog stays open across it, so the quest and
-/// line it showed are kept (<see cref="popupCarry"/>) and the next field's popup resumes them when the loading screen fades
-/// in, before the fade-in's own quest search (which, as in the client, may start another talk over it).
+/// line it showed are kept with its script (<see cref="popupCarry"/>) and the next field's popup resumes them when the loading
+/// screen fades in, before the fade-in's own quest search (which, as in the client, may start another talk over it).
+/// STILL-OPEN: whether the client's dialog shows over the loading screen itself (the field's node, and so the popup, is
+/// built only under it here) is not checked against the client.
 /// CQuestManager::UpdateQuestProgress (questmanager_2.cpp:1377, its listener dispatch at :1416), the client's local recount of the
 /// condition types the server does not count (3, 4, 0x49, 0xad), runs in the live session (LiveSession.QuestRecount.cs) and
 /// raises the quest book's ProgressUpdated, which the popup's slot 3 reads; its own STILL-OPEN items are listed there.
@@ -36,7 +38,7 @@ public sealed partial class NpcTalk
     static KeyTable popupKeys;                         // the key setting and defaultkey tables, parsed once
     static readonly HashSet<int> popupOpened = new();    // m_198, for the character below
     static long popupOpenedFor;
-    static (int Quest, int Line)? popupCarry;          // the open talk of the field just left
+    static PopupNpcTalkController.Talk? popupCarry;     // the open talk of the field just left
     static Dictionary<int, List<int>> fieldQuests;     // QuestDataTable m_240
 
     public PopupNpcTalkController Popup => popup;
@@ -145,7 +147,7 @@ public sealed partial class NpcTalk
         if (popupCarry is { } carried)     // the dialog of the field before is still open
         {
             popupCarry = null;
-            PopupDialog().Resume(carried.Quest, carried.Line);
+            PopupDialog().Resume(carried);
         }
         // FUN_140e770a0 opens nothing unless m_240 has an active field quest of the field not in m_198: nothing is built
         if (FieldQuestsOf(CurrentField).Any(q => QuestContext.Get(q)?.IsActive == true && !popupOpened.Contains(q)))

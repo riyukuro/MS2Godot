@@ -154,21 +154,22 @@ public sealed class PopupNpcTalkController : UiController
         else ShowCurrentLine();
     }
 
-    /// <summary>The talk the dialog shows (quest, line index), null when it is closed or has no talk: what the host keeps
-    /// across a field move, where the client's one dialog stays open (<see cref="Resume"/>).</summary>
-    public (int Quest, int Line)? Snapshot() => quest != 0 && script != null && (opening || loaded && !IsClosed) ? (quest, line) : null;
+    /// <summary>The talk a dialog shows: its quest (m_184), line (m_180) and script (m_188).</summary>
+    public readonly record struct Talk(int Quest, int Line, IReadOnlyList<Line> Script);
 
-    /// <summary>The dialog of a new field takes the talk of the one the player left: the same quest on the same line, as the
-    /// client's session dialog (UIService keeps it) still shows it. A quest whose talk is gone, or a line past the end,
-    /// opens nothing / the last line; false when nothing opened.</summary>
-    public bool Resume(int q, int lineIndex)
+    /// <summary>The talk the dialog shows, null when it is closed or has no talk: what the host keeps across a field move,
+    /// where the client's one dialog stays open (<see cref="Resume"/>).</summary>
+    public Talk? Snapshot() => quest != 0 && script != null && (opening || loaded && !IsClosed) ? new Talk(quest, line, script) : null;
+
+    /// <summary>The dialog of a new field takes the talk of the one the player left: the same script on the same line, as the
+    /// client's one dialog (UIService keeps it) still shows it; nothing is looked up again (m_188 is kept as it is, so a quest
+    /// completed meanwhile still shows the script it showed). False when there is no talk.</summary>
+    public bool Resume(Talk talk)
     {
-        if (!FeatureEnabled(FameContentsFeature)) return false;
-        var lines = FindQuestTalk(q, IsComplete(q) ? 300 : 100);
-        if (lines == null) return false;
-        script = lines;
-        quest = q;
-        line = Math.Clamp(lineIndex, 0, lines.Count - 1);
+        if (talk.Quest == 0 || talk.Script == null || talk.Script.Count == 0) return false;
+        script = talk.Script;
+        quest = talk.Quest;
+        line = Math.Clamp(talk.Line, 0, talk.Script.Count - 1);
         if (!loaded) Open();
         else ShowCurrentLine();
         return true;
