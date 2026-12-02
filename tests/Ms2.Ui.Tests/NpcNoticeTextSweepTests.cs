@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using NUnit.Framework;
 
@@ -18,7 +17,7 @@ public class NpcNoticeTextSweepTests
     [Test, GameData]
     public void EveryNpcAiStringReadsAsTheClientsLookup()
     {
-        var packs = new PackSet(DataSets.Dir());
+        var packs = TestData.Packs(DataSets.Dir());
         var tables = new GameTables(packs, DataSets.Var == "MS2_DATA" ? "kr" : "en");
         string path = new[] { "kr", "en" }.Select(l => $"string/{l}/stringnpcai.xml").FirstOrDefault(p => packs.Exists("Xml", p));
         Assert.That(path, Is.Not.Null, DataSets.Var);
@@ -45,6 +44,7 @@ public class NpcNoticeTextSweepTests
             $"{notice} boss keys; {again} change on a second replacement; {missing.Count} the lookup cannot read");
         Assert.That(ids.Count, Is.GreaterThan(0));
         Assert.That(missing, Is.Empty);
+        Assert.That(again, Is.Zero, "the system text and the chat line replace the words again: a second pass must change nothing");
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
     }
 
@@ -52,7 +52,7 @@ public class NpcNoticeTextSweepTests
     [Test, GameData]
     public void LookupKeepsPlainTextAndFlagsAnUnknownKey()
     {
-        var tables = new GameTables(new PackSet(DataSets.Dir()), DataSets.Var == "MS2_DATA" ? "kr" : "en");
+        var tables = new GameTables(TestData.Packs(DataSets.Dir()), DataSets.Var == "MS2_DATA" ? "kr" : "en");
         var group = tables.NpcAiStrings;
         Assert.That(tables.ServerText(group, "plain line", "Kim"), Is.EqualTo("plain line"));
         Assert.That(tables.ServerText(group, "$NoSuchKey$", "Kim"), Is.EqualTo("NO KEY : $NoSuchKey$"));
