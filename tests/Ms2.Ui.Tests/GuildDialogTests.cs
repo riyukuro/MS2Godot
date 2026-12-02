@@ -541,6 +541,50 @@ public class GuildDialogTests
         Assert.That(Rt.ToBoolean(c.Host.Get(goods, "canUpgrade")), Is.True);
     }
 
+    /// <summary>OnClickEnterHouse (uiguilddialog.cpp:675) runs the house enter, OpenUpgradePopup (:1182) asks for the upgrade dialog,
+    /// OnUpgradeNpc (:1187) opens the npc's yes / no box (the first-level text at level 0), whose yes alone sends the upgrade; no box
+    /// past the top level.</summary>
+    [Test]
+    public void TheHouseCallbacksEnterAskTheUpgradeDialogAndBoxTheNpcUpgrade()
+    {
+        var sent = new List<IOutPacket>();
+        var b = InGuild();
+        b.Send = sent.Add;
+        b.LevelByExp = _ => 5;
+        b.Info.Fund = 1000;
+        b.LocalPlayer = () => (false, false);
+        b.Houses = new Ms2.Formats.World.GuildHouseTable(System.Xml.Linq.XDocument.Parse("<ms2><guildHouse level=\"1\" theme=\"1\" fieldID=\"80000001\"/></ms2>"));
+        b.Npcs = new Ms2.Formats.World.GuildNpcTable(System.Xml.Linq.XDocument.Parse(
+            "<ms2><npc type=\"goods\" level=\"1\" upgradeCost=\"10\" stringKey=\"7\"/><npc type=\"goods\" level=\"2\" upgradeCost=\"1200\" stringKey=\"7\"/></ms2>"));
+        var c = new GuildDialogController(b) { CommonByKey = k => k + "{0}{1}{2}", StringTableText = (t, k) => $"{t}:{k}", GroupText = n => n.ToString() };
+        var boxes = new List<MessageBoxData>();
+        c.ShowBox = boxes.Add;
+        int upgrade = 0;
+        c.UpgradePopupRequested += () => upgrade++;
+
+        Assert.That(c.OnCallback("onClickEnterHouse", Array.Empty<object>()), Is.True);
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new GuildHouseEnterRequest() }));
+        Assert.That(c.OnCallback("openUpgradePopup", Array.Empty<object>()), Is.True);
+        Assert.That(upgrade, Is.EqualTo(1));
+
+        sent.Clear();
+        Assert.That(c.OnCallback("onUpgradeNpc", new object[] { 2.0 }), Is.True);
+        Assert.That(boxes.Single().Msg, Is.EqualTo("s_guild_ui_house_npc_upgrade_popup_first63:7{1}{2}"));
+        boxes.Single().InvokeCallback(1, null);
+        Assert.That(sent, Is.Empty, "no sends nothing");
+        boxes.Single().InvokeCallback(0, null);
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new GuildNpcUpgradeRequest(2) }));
+
+        b.Info.Npcs.Add((2, 1));
+        boxes.Clear();
+        c.OnCallback("onUpgradeNpc", new object[] { 2.0 });
+        Assert.That(boxes.Single().Msg, Is.EqualTo("s_guild_ui_house_npc_upgrade_popup120063:72"));
+        b.Info.Npcs[0] = (2, 2);
+        boxes.Clear();
+        c.OnCallback("onUpgradeNpc", new object[] { 2.0 });
+        Assert.That(boxes, Is.Empty, "the top level has no next row");
+    }
+
     [Test]
     public void TheMemberPopupCallbackRaisesTheMemberFoundByName()
     {

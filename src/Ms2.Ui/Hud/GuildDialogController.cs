@@ -133,6 +133,10 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
     /// <summary>OnSearchGuildMasterPopupMenu: the popup 0x4e39 at (x, y) for the master's name (Unk_PopupMenuInfo(x, y, 3,
     /// 0x3f3fe), SetGuildInfo from FindSearchResultByName). STILL-OPEN.</summary>
     public event Action<float, float, string> PopupRequested;
+
+    /// <summary>OpenUpgradePopup (uiguilddialog.cpp:1182): CUIService::ToggleDialog(0x4f2e), the guild house upgrade dialog
+    /// (<see cref="GuildHouseUpgradeDialogController"/>).</summary>
+    public event Action UpgradePopupRequested;
     /// <summary>OnGuildMemberPopupMenu (:811): a member's right click, the popup 0x4e39 at (x, y) for the member found by
     /// name (UIPopUpMenu::PopUpMenuFromGuildMember, <see cref="PopupMenuController.OpenForGuildMember"/>).</summary>
     public event Action<float, float, GuildMember> MemberPopupRequested;
@@ -1640,6 +1644,15 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
             case "onclickattend":
                 Book.Attend();                                  // :714: SendGuildMode15
                 return true;
+            case "onclickenterhouse":
+                Book.EnterHouse();                              // :675: CGuildManager::FUN_1413ba4b0
+                return true;
+            case "openupgradepopup":
+                UpgradePopupRequested?.Invoke();                // :1182: CUIService::ToggleDialog(0x4f2e)
+                return true;
+            case "onupgradenpc":
+                if (args.Length > 0) NpcUpgradeBox(Int(0));     // :1187
+                return true;
             case "onclickinvitemember":
             {
                 // :666: CreateMessageBox(5, BlockFormat(0x3da), "addMember"), SetInput(2, "", 0, 0, 0)
@@ -1797,6 +1810,24 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
         var box = MessageBoxQueue.Create(1, msg, null, "");
         box.Append(id);
         box.Callback = (n, b) => { if (n == 0) Book.UpgradeSkill(b.ArgInt(0, 0)); return true; };
+        ShowBox(box);
+    }
+
+    /// <summary>OnUpgradeNpc (uiguilddialog.cpp:1187-1206): the next level's npc row must exist; a yes / no box (FUN_140d73f20(text, 1))
+    /// of s_guild_ui_house_npc_upgrade_popup with the row's cost (FUN_1409404f0), its name (string table 0x3f) and the next level, or at
+    /// level 0 of s_guild_ui_house_npc_upgrade_popup_first with the name. Yes (OnUpgradeNpcConfirm @0x141974c90) is
+    /// <see cref="GuildBook.UpgradeNpc"/> of the kind kept in the box.</summary>
+    void NpcUpgradeBox(int kind)
+    {
+        int level = Book.NpcLevel(kind);
+        if (Book.Npcs?.Get(kind, level + 1) is not { } npc) return;
+        string name = StringTableText(0x3f, npc.StringKey);
+        string msg = level == 0
+            ? ClientFormat.Format(CommonByKey("s_guild_ui_house_npc_upgrade_popup_first"), name)
+            : ClientFormat.Format(CommonByKey("s_guild_ui_house_npc_upgrade_popup"), GroupText(npc.UpgradeCost), name, level + 1);
+        var box = MessageBoxQueue.Create(1, msg, null, "");
+        box.Append(kind);
+        box.Callback = (n, b) => { if (n == 0) Book.UpgradeNpc(b.ArgInt(0, 0)); return true; };
         ShowBox(box);
     }
 

@@ -497,6 +497,104 @@ public sealed class GuildBook
 
     bool NoticeKey(string key) { Notice?.Invoke(CommonByKey(key), 1, true); return false; }
 
+    /// <summary>CFeatureManager::IsFeatureEnabled, for the house sends (feature 0x5b); off when unset.</summary>
+    public Func<int, bool> FeatureEnabled = _ => false;
+
+    /// <summary>The guild house feature (0x5b) that FUN_1413ba820 and FUN_1413babf0 check first.</summary>
+    public const int HouseFeature = 0x5b;
+
+    /// <summary>The local player for the house move (WorldService::GetLocalPlayer): null without one, else PCBase::IsDead and
+    /// PCBase::vfunc_65 (the battle stance).</summary>
+    public Func<(bool Dead, bool Battle)?> LocalPlayer = () => null;
+
+    /// <summary>WorldService::GetFieldId: the current field, null when none is loaded.</summary>
+    public Func<int?> FieldId = () => null;
+
+    /// <summary>The current field's homeReturnable (CFieldData m_nHomeReturnable +0x5c, fielddata.h:56; default 1).</summary>
+    public Func<bool> FieldHomeReturnable = () => true;
+
+    /// <summary>CubeMapInformationService is up and FUN_1410d2f10 holds (the current field is a home field).</summary>
+    public Func<bool> InHomeField = () => false;
+
+    /// <summary>CGuildManager::FUN_1413ba4b0 (@0x1413ba4b0, guildmanager.cpp:902-934): move to the guild house. In a guild with a
+    /// local player: dead gives the notice of common 0x279, the battle stance 0x27a; the house of the guild's level and theme must
+    /// exist; standing in its field, or in a field that is not homeReturnable and not a home field, gives s_common_cant_move_from_here;
+    /// else the send of mode 0x67.</summary>
+    public bool EnterHouse()
+    {
+        if (!InGuild) return false;
+        if (LocalPlayer() is not { } pc) return false;
+        if (pc.Dead) { NoticeId(0x279); return false; }
+        if (pc.Battle) { NoticeId(0x27a); return false; }
+        if (Houses?.Get(HouseLevel, HouseTheme) is not { } house) return false;
+        if (FieldId() is int field && (uint)field == house.FieldId) return NoticeKey("s_common_cant_move_from_here");
+        if (!FieldHomeReturnable() && !InHomeField()) return NoticeKey("s_common_cant_move_from_here");
+        Send(new GuildHouseEnterRequest());
+        return true;
+    }
+
+    /// <summary>CGuildManager::FUN_1413ba820 (@0x1413ba820, guildmanager.cpp:938-965): upgrade the house to a level and theme. With
+    /// feature 0x5b and in a guild: the level must be the next one (s_guild_err_need_pre_house_level), the row must exist, the master
+    /// only (common 0x416), the guild level must reach the row's upgradeReqGuildLevel (s_guild_err_need_guild_level with it) and the
+    /// fund its upgradeCost (s_guild_err_not_enough_guild_fund); else the send of mode 0x65 with the theme.
+    /// STILL-OPEN: SendPacketThrottled's 1000 ms delay (key 0x65).</summary>
+    public bool UpgradeHouse(int level, int theme)
+    {
+        if (!FeatureEnabled(HouseFeature) || !InGuild) return false;
+        int nextLevel = HouseLevel + 1;
+        if (level != nextLevel) return NoticeKey("s_guild_err_need_pre_house_level");
+        if (Houses?.Get(nextLevel, theme) is not { } house) return false;
+        if (PlayerName() is not { } me || !IsMaster(me)) { Notice?.Invoke(Common(0x416), 1, true); return false; }
+        if (house.UpgradeReqGuildLevel > GuildLevel)
+        {
+            Notice?.Invoke(ClientFormat.Format(CommonByKey("s_guild_err_need_guild_level"), house.UpgradeReqGuildLevel), 1, true);
+            return false;
+        }
+        if (house.UpgradeCost > Info.Fund) return NoticeKey("s_guild_err_not_enough_guild_fund");
+        Send(new GuildHouseUpgradeRequest(theme));
+        return true;
+    }
+
+    /// <summary>CGuildManager::FUN_1413babf0 (@0x1413babf0, guildmanager.cpp:969-993): change the house theme at the current level.
+    /// With feature 0x5b and in a guild: the row must exist, the master only (common 0x416), the theme must differ
+    /// (s_guild_err_same_guild_house_theme), the fund must reach the row's rethemeCost; else the send of mode 0x66 with the theme.
+    /// STILL-OPEN: SendPacketThrottled's 1000 ms delay (key 0x66).</summary>
+    public bool ChangeHouseTheme(int theme)
+    {
+        if (!FeatureEnabled(HouseFeature) || !InGuild) return false;
+        if (Houses?.Get(HouseLevel, theme) is not { } house) return false;
+        if (PlayerName() is not { } me || !IsMaster(me)) { Notice?.Invoke(Common(0x416), 1, true); return false; }
+        if (HouseTheme == theme) return NoticeKey("s_guild_err_same_guild_house_theme");
+        if (house.RethemeCost > Info.Fund) return NoticeKey("s_guild_err_not_enough_guild_fund");
+        Send(new GuildHouseThemeRequest(theme));
+        return true;
+    }
+
+    /// <summary>CGuildManager::FUN_1413bb000 (@0x1413bb000, guildmanager.cpp:1012-1042): upgrade a guild npc. In a guild: the next
+    /// level's row must exist (s_guild_err_max_level), the master only (common 0x416), the guild level and then the house level must
+    /// reach the row's (both s_guild_err_need_guild_level with the row's value, as the client shows), the fund its upgradeCost; else
+    /// the send of mode 0x72 with the kind. STILL-OPEN: SendPacketThrottled's 1000 ms delay (key 0x72).</summary>
+    public bool UpgradeNpc(int kind)
+    {
+        if (!InGuild) return false;
+        int nextLevel = NpcLevel(kind) + 1;
+        if (Npcs?.Get(kind, nextLevel) is not { } npc) return NoticeKey("s_guild_err_max_level");
+        if (PlayerName() is not { } me || !IsMaster(me)) { Notice?.Invoke(Common(0x416), 1, true); return false; }
+        if (npc.RequireGuildLevel > GuildLevel)
+        {
+            Notice?.Invoke(ClientFormat.Format(CommonByKey("s_guild_err_need_guild_level"), npc.RequireGuildLevel), 1, true);
+            return false;
+        }
+        if (npc.RequireHouseLevel > HouseLevel)
+        {
+            Notice?.Invoke(ClientFormat.Format(CommonByKey("s_guild_err_need_guild_level"), npc.RequireHouseLevel), 1, true);
+            return false;
+        }
+        if (npc.UpgradeCost > Info.Fund) return NoticeKey("s_guild_err_not_enough_guild_fund");
+        Send(new GuildNpcUpgradeRequest(kind));
+        return true;
+    }
+
     /// <summary>FUN_1413b8fe0 (@0x1413b8fe0, guildmanager.cpp:743): use a guild skill. A non-master gets common 0x416; the guild
     /// level, the fund (the event fund for an event skill), the record and IsUsable follow. STILL-OPEN: the "recall" skill's member
     /// count box (0xb5c) and CCashCallManager::CanRecall are not ported, so the recall skill is refused without a send.</summary>

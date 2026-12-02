@@ -54,6 +54,10 @@ public class GuildModesTests {
         (new GuildDonateRequest(1), 0x71, 110),
         (new GuildVsGameRegisterRequest(), 0x73, 112),
         (new GuildVsGameUnregisterRequest(), 0x74, 113),
+        (new GuildHouseUpgradeRequest(2), 0x65, 98),
+        (new GuildHouseThemeRequest(2), 0x66, 99),
+        (new GuildHouseEnterRequest(), 0x67, 100),
+        (new GuildNpcUpgradeRequest(1), 0x72, 111),
     };
 
     [Test]
@@ -71,7 +75,17 @@ public class GuildModesTests {
             Assert.That(w.Buffer.AsSpan(0, w.Length).ToArray(), Is.EqualTo(k), name + " plain write");
             checkedSends++;
         }
-        Assert.That(checkedSends, Is.EqualTo(30));
+        Assert.That(checkedSends, Is.EqualTo(34));
+    }
+
+    /// <summary>The guild house sends' bodies (guildmanager.cpp): the enter has none (:932), the upgrade and the theme change
+    /// the theme as an int (:962, :990), the npc upgrade the npc kind as an int (:1039).</summary>
+    [Test]
+    public void TheHouseSendsCarryTheirBodies() {
+        Assert.That(Wire(new GuildHouseEnterRequest(), Kms), Is.EqualTo(new byte[] { 0x67 }));
+        Assert.That(Wire(new GuildHouseUpgradeRequest(3), Kms), Is.EqualTo(new byte[] { 0x65, 3, 0, 0, 0 }));
+        Assert.That(Wire(new GuildHouseThemeRequest(2), Gms), Is.EqualTo(new byte[] { 99, 2, 0, 0, 0 }));
+        Assert.That(Wire(new GuildNpcUpgradeRequest(4), Gms), Is.EqualTo(new byte[] { 111, 4, 0, 0, 0 }));
     }
 
     [Test]

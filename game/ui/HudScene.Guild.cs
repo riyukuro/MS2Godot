@@ -21,6 +21,10 @@ public partial class HudScene
 
     bool GuildOpen => guild != null && !guild.IsClosed;
 
+    GuildHouseUpgradeDialogController guildHouseUpgrade;   // UIGuildHouseUpgradeDialog's C++ side, kept between opens
+    MovieDialog guildHouseUpgradeMovie;
+    bool GuildHouseUpgradeOpen => guildHouseUpgrade != null && !guildHouseUpgrade.IsClosed;
+
     /// <summary>CUIService::ToggleDialog(0x4e4f): open when closed, else vfunc_67.</summary>
     void ToggleGuild()
     {
@@ -63,6 +67,14 @@ public partial class HudScene
         // CheckName (uihelpers.cpp:873): FUN_140225210(name, message, 0), the long form
         book.BannedName = name => checker.CheckCharacterName(name, out _, shortForm: false) != 0;
         book.BannedWord = text => checker.CheckGuildNoticeText(text, out _) != 0;
+        book.FeatureEnabled = hudModel.IsFeatureEnabled;
+        // The guild house enter's checks (CGuildManager::FUN_1413ba4b0): the own pc (dead, battle stance), the field and its
+        // m_nHomeReturnable, and whether the field is a home (map type 3).
+        book.LocalPlayer = () => Ms2Godot.Net.LiveSession.Instance is { } s && hudModel.HasLocalPlayer ? (s.Me.Dead, s.SelfInBattle) : null;
+        book.FieldId = () => Ms2Godot.Net.LiveSession.Instance?.FieldId;
+        book.FieldHomeReturnable = () => Ms2Godot.Net.LiveSession.Instance?.FieldId is int id
+            ? Ms2.Formats.World.FieldData.FindById(assets.Packs, id)?.HomeReturnable ?? true : true;
+        book.InHomeField = () => Ms2Godot.Net.LiveSession.Instance?.FieldId is int id && HomeOptionHost.FieldIsHome(assets.Packs, id);
         return book;
     }
 
@@ -159,6 +171,7 @@ public partial class HudScene
             c.RankingRequested += category => GD.Print($"guild: the ranking dialog (0x4f24, category {category}) is not in this HUD");
             c.RankPageRequested += WebBrowser.Navigate;
             c.PopupRequested += (x, y, name) => GD.Print($"guild: master popup for {name} (0x4e39 is not in this HUD)");
+            c.UpgradePopupRequested += ToggleGuildHouseUpgrade;   // openUpgradePopup: CUIService::ToggleDialog(0x4f2e)
             c.Unloaded += () => { guildMovie?.Host.Unload(); guildMovie?.QueueFree(); guildMovie = null; };
             guild = c;
         }
@@ -166,6 +179,36 @@ public partial class HudScene
         GD.Print($"guild: load={guildMovie.Loaded} (in guild {book.InGuild})");
         uiRoot.AddChild(guildMovie);
     }
+
+    /// <summary>CUIService::ToggleDialog(0x4f2e): the guild house upgrade dialog, open when closed, else vfunc_67.</summary>
+    void ToggleGuildHouseUpgrade()
+    {
+        if (GuildHouseUpgradeOpen) { guildHouseUpgrade.Close(); return; }
+        if (GuideRefusesOpen(GuildHouseUpgradeDialogController.Name)) return;
+        if (guildHouseUpgradeMovie != null) { guildHouseUpgradeMovie.Host.Unload(); guildHouseUpgradeMovie.QueueFree(); guildHouseUpgradeMovie = null; }
+        var book = GuildState();
+        if (guildHouseUpgrade == null || guildHouseUpgrade.Book != book)
+        {
+            var t = hudModel.Tables;
+            var c = new GuildHouseUpgradeDialogController(book)
+            {
+                CommonByKey = key => t.Common(key) ?? "",
+                StringTableText = t.StringTableText,
+                PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : null,
+            };
+            c.Unloaded += () => { guildHouseUpgradeMovie?.Host.Unload(); guildHouseUpgradeMovie?.QueueFree(); guildHouseUpgradeMovie = null; };
+            guildHouseUpgrade = c;
+        }
+        guildHouseUpgradeMovie = new MovieDialog(assets, guildHouseUpgrade, hudModel, ScreenMode.PixelSize(GetWindow()));
+        GD.Print($"guild house upgrade: load={guildHouseUpgradeMovie.Loaded}, level {guildHouseUpgrade.Level} theme {guildHouseUpgrade.Theme}");
+        uiRoot.AddChild(guildHouseUpgradeMovie);
+    }
+
+    /// <summary>The scripted live run's guild house upgrade toggle (the house page's upgrade popup button).</summary>
+    public void ToggleGuildHouseUpgradeScripted() => ToggleGuildHouseUpgrade();
+
+    /// <summary>The scripted live run's guild house upgrade dialog, while it is up.</summary>
+    public GuildHouseUpgradeDialogController GuildHouseUpgradeDialog => GuildHouseUpgradeOpen ? guildHouseUpgrade : null;
 
     /// <summary>The scripted live run's guild dialog: opened as the menu's Guild entry does (CUIService::ToggleDialog
     /// (0x4e4f)); false when it was already up.</summary>

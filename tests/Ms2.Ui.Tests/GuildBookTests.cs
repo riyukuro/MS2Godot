@@ -1283,4 +1283,114 @@ public class GuildBookTests {
         TestContext.Out.WriteLine($"outside a guild: {outside} B over {N} calls");
         Assert.That((inGuild, outside, r.Calls.Count), Is.EqualTo((0L, 0L, 0)));
     }
+
+    /// <summary>A guild book with two house levels (level 1 themes 1-2 on field 80000001/80000002, level 2 theme 1 needing guild level
+    /// 3 and 500 fund) and the equip npc's levels 1-3 (level 2 needs guild level 4, level 3 house level 2).</summary>
+    static GuildBook HouseBook(List<IOutPacket> sent, List<string> notices) {
+        var b = InGuild(sent, new List<string>());
+        b.Notice += (t, _, _) => notices.Add(t);
+        b.FeatureEnabled = id => id == GuildBook.HouseFeature;
+        b.LevelByExp = exp => exp / 100;
+        b.Houses = new GuildHouseTable(System.Xml.Linq.XDocument.Parse(
+            "<ms2><guildHouse level=\"1\" theme=\"1\" rethemeCost=\"100\" fieldID=\"80000001\"/>" +
+            "<guildHouse level=\"1\" theme=\"2\" rethemeCost=\"100\" fieldID=\"80000002\"/>" +
+            "<guildHouse level=\"2\" theme=\"1\" upgradeCost=\"500\" upgradeReqGuildLevel=\"3\" rethemeCost=\"200\" fieldID=\"80000003\"/></ms2>"));
+        b.Npcs = new GuildNpcTable(System.Xml.Linq.XDocument.Parse(
+            "<ms2><npc type=\"equip\" level=\"1\" upgradeCost=\"10\" requireGuildLevel=\"1\" requireHouseLevel=\"1\"/>" +
+            "<npc type=\"equip\" level=\"2\" upgradeCost=\"300\" requireGuildLevel=\"4\" requireHouseLevel=\"1\"/>" +
+            "<npc type=\"equip\" level=\"3\" upgradeCost=\"300\" requireGuildLevel=\"1\" requireHouseLevel=\"2\"/></ms2>"));
+        b.Info.Exp = 500; b.Info.Fund = 1000;
+        return b;
+    }
+
+    [Test]
+    public void EnterHouseRefusesTheDeadTheFightingAndTheHouseFieldBeforeTheSend() {
+        var sent = new List<IOutPacket>(); var notices = new List<string>();
+        var b = HouseBook(sent, notices);
+        Assert.That(b.EnterHouse(), Is.False);                                   // no local player
+        b.LocalPlayer = () => (true, false);
+        Assert.That(b.EnterHouse(), Is.False);
+        b.LocalPlayer = () => (false, true);
+        Assert.That(b.EnterHouse(), Is.False);
+        b.LocalPlayer = () => (false, false);
+        b.FieldId = () => 80000001;                                              // already in the house (level 1 theme 1)
+        Assert.That(b.EnterHouse(), Is.False);
+        b.FieldId = () => 2000001;
+        b.FieldHomeReturnable = () => false;
+        Assert.That(b.EnterHouse(), Is.False);
+        b.InHomeField = () => true;                                              // a home field may always leave
+        Assert.That(b.EnterHouse(), Is.True);
+        Assert.That(notices, Is.EqualTo(new[] { "c279", "c27a", "s_common_cant_move_from_here", "s_common_cant_move_from_here" }));
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new GuildHouseEnterRequest() }));
+        b.Info.HouseTheme = 2;                                                   // the field follows the guild's house
+        b.FieldId = () => 80000001;
+        Assert.That(b.EnterHouse(), Is.True);
+    }
+
+    [Test]
+    public void UpgradeHouseAsksTheNextLevelTheMasterTheGuildLevelAndTheFund() {
+        var sent = new List<IOutPacket>(); var notices = new List<string>();
+        var b = HouseBook(sent, notices);
+        Assert.That(b.UpgradeHouse(3, 1), Is.False);                             // not the next level
+        Assert.That(b.UpgradeHouse(2, 2), Is.False);                             // no such row: no notice
+        b.PlayerName = () => "bo";
+        Assert.That(b.UpgradeHouse(2, 1), Is.False);
+        b.PlayerName = () => "Ma";
+        b.Info.Exp = 200;
+        Assert.That(b.UpgradeHouse(2, 1), Is.False);
+        b.Info.Exp = 300; b.Info.Fund = 499;
+        Assert.That(b.UpgradeHouse(2, 1), Is.False);
+        b.Info.Fund = 500;
+        b.FeatureEnabled = _ => false;
+        Assert.That(b.UpgradeHouse(2, 1), Is.False);                             // the guild house feature off: nothing
+        b.FeatureEnabled = id => id == GuildBook.HouseFeature;
+        Assert.That(b.UpgradeHouse(2, 1), Is.True);
+        Assert.That(notices, Is.EqualTo(new[] { "s_guild_err_need_pre_house_level", "c416", "s_guild_err_need_guild_level",
+            "s_guild_err_not_enough_guild_fund" }));
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new GuildHouseUpgradeRequest(1) }));
+    }
+
+    [Test]
+    public void ChangeHouseThemeAsksTheMasterAnotherThemeAndTheFund() {
+        var sent = new List<IOutPacket>(); var notices = new List<string>();
+        var b = HouseBook(sent, notices);
+        Assert.That(b.ChangeHouseTheme(3), Is.False);                            // no row of the current level
+        b.PlayerName = () => "bo";
+        Assert.That(b.ChangeHouseTheme(2), Is.False);
+        b.PlayerName = () => "Ma";
+        Assert.That(b.ChangeHouseTheme(1), Is.False);
+        b.Info.Fund = 99;
+        Assert.That(b.ChangeHouseTheme(2), Is.False);
+        b.Info.Fund = 100;
+        Assert.That(b.ChangeHouseTheme(2), Is.True);
+        Assert.That(notices, Is.EqualTo(new[] { "c416", "s_guild_err_same_guild_house_theme", "s_guild_err_not_enough_guild_fund" }));
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new GuildHouseThemeRequest(2) }));
+    }
+
+    [Test]
+    public void UpgradeNpcAsksTheNextLevelTheMasterBothLevelsAndTheFund() {
+        var sent = new List<IOutPacket>(); var notices = new List<string>();
+        var b = HouseBook(sent, notices);
+        Assert.That(b.UpgradeNpc(2), Is.False);                                  // goods has no rows: max level
+        b.PlayerName = () => "bo";
+        Assert.That(b.UpgradeNpc(1), Is.False);
+        b.PlayerName = () => "Ma";
+        Assert.That(b.UpgradeNpc(1), Is.True);                                   // level 0 to 1
+        b.Info.Npcs.Add((1, 1));
+        b.Info.Exp = 300;
+        Assert.That(b.UpgradeNpc(1), Is.False);                                  // level 2 needs guild level 4
+        b.Info.Exp = 400; b.Info.Fund = 299;
+        Assert.That(b.UpgradeNpc(1), Is.False);
+        b.Info.Fund = 1000;
+        Assert.That(b.UpgradeNpc(1), Is.True);
+        b.Info.Npcs[0] = (1, 2);
+        Assert.That(b.UpgradeNpc(1), Is.False);                                  // level 3 needs house level 2
+        b.Info.HouseLevel = 2;
+        Assert.That(b.UpgradeNpc(1), Is.True);
+        b.Info.Npcs[0] = (1, 3);
+        Assert.That(b.UpgradeNpc(1), Is.False);
+        Assert.That(notices, Is.EqualTo(new[] { "s_guild_err_max_level", "c416", "s_guild_err_need_guild_level",
+            "s_guild_err_not_enough_guild_fund", "s_guild_err_need_guild_level", "s_guild_err_max_level" }));
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new GuildNpcUpgradeRequest(1), new GuildNpcUpgradeRequest(1), new GuildNpcUpgradeRequest(1) }));
+    }
 }

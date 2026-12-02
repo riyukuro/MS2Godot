@@ -229,3 +229,31 @@ public sealed record GuildPvpSeasonHistoryRequest : IProfileOutPacket {
     public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
     public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(GuildModes.Send(0x4b, profile)); }
 }
+
+/// <summary>CGuildManager::FUN_1413ba4b0 (@0x1413ba4b0, guildmanager.cpp:932): move to the guild house (u8 0x67).</summary>
+public sealed record GuildHouseEnterRequest : IProfileOutPacket {
+    public Outbound Op => Outbound.Guild;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) => w.WriteByte(GuildModes.Send(0x67, profile));
+}
+
+/// <summary>CGuildManager::FUN_1413ba820 (@0x1413ba820, guildmanager.cpp:962): upgrade the guild house (u8 0x65, i32 the theme).</summary>
+public sealed record GuildHouseUpgradeRequest(int Theme) : IProfileOutPacket {
+    public Outbound Op => Outbound.Guild;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(GuildModes.Send(0x65, profile)); w.WriteInt(Theme); }
+}
+
+/// <summary>CGuildManager::FUN_1413babf0 (@0x1413babf0, guildmanager.cpp:990): change the guild house theme (u8 0x66, i32 the theme).</summary>
+public sealed record GuildHouseThemeRequest(int Theme) : IProfileOutPacket {
+    public Outbound Op => Outbound.Guild;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(GuildModes.Send(0x66, profile)); w.WriteInt(Theme); }
+}
+
+/// <summary>CGuildManager::FUN_1413bb000 (@0x1413bb000, guildmanager.cpp:1039): upgrade a guild npc (u8 0x72, i32 the kind).</summary>
+public sealed record GuildNpcUpgradeRequest(int Kind) : IProfileOutPacket {
+    public Outbound Op => Outbound.Guild;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) { w.WriteByte(GuildModes.Send(0x72, profile)); w.WriteInt(Kind); }
+}
