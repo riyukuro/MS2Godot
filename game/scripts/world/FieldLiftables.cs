@@ -87,7 +87,12 @@ public sealed class FieldLiftables
         if (!on) { GD.Print($"live: lift {name} quest effect off"); return; }
         var l = lifts.Find(name);
         if (l == null) return;
-        int spawned = effects.Spawn(questEffect, new Xform(l.Position, DummyWorld.EulerXyz(0, 0, 0), 1), false, 0);
+        // The client attaches the effect to the entity's node (SetEffectEnabled @0x141447910 -> FUN_141b6efc0), so it takes
+        // the entity's rotation and scale as well as its position.
+        var rot = l.Entity?.RotationDeg ?? default;
+        float scale = l.Entity != null ? (float)l.Entity.Scale : 1;
+        int spawned = effects.Spawn(questEffect, new Xform(l.Position,
+            DummyWorld.EulerXyz(rot.X, rot.Y, rot.Z), scale <= 0 ? 1 : scale), false, 0);
         if (spawned != 0) questHandles[name] = spawned;
         GD.Print($"live: lift {name} quest effect {(spawned != 0 ? "on" : "not spawned")}");
     }

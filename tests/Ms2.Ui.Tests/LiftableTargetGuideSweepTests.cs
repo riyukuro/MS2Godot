@@ -24,7 +24,7 @@ public class LiftableTargetGuideSweepTests
         using var packs = new PackSet(DataSets.Dir());
         var flats = new FlatLibrary(packs);
         var effects = new EffectTable(packs);
-        int fields = 0, withGuides = 0, guides = 0, dropped = 0, boxes = 0, noEffectFile = 0;
+        int fields = 0, withGuides = 0, guides = 0, dropped = 0, boxes = 0, noEffectFile = 0, both = 0;
         var problems = new List<string>();
         var effectNames = new SortedDictionary<string, int>();
         foreach (var entry in packs.List(XBlock.Archive).Where(e => e.StartsWith("xblock/") && e.EndsWith(".xblock")))
@@ -33,6 +33,9 @@ public class LiftableTargetGuideSweepTests
             try { xb = XBlock.Parse(packs.Read(XBlock.Archive, entry)); } catch (Exception) { continue; }
             var list = xb.Entities.Select(en => new FieldEntity { Raw = en, Flat = flats.Get(en.ModelName) }).Where(fe => fe.Flat != null).ToList();
             fields++;
+            // AttachField puts an entity of both models with the guides only: that holds while no entity is both (the client's
+            // two tag lists would hold it twice)
+            both += list.Count(e => e.HasMixin("MS2LiftableTargetGuide") && e.HasMixin("MS2LiftableTargetBox"));
 
             // the independent derivation: the client's own conditions, in the load order, then ATL's stable id order
             var want = new List<(int Id, FieldEntity E)>();
@@ -62,6 +65,7 @@ public class LiftableTargetGuideSweepTests
         TestContext.Progress.WriteLine($"{DataSets.Var}: {fields} fields, {withGuides} with target guides, {guides} guides kept, {dropped} dropped for a missing property, " +
             $"{boxes} boxes; effects {string.Join(" ", effectNames.Select(k => $"{k.Key}={k.Value}"))}; {noEffectFile} effects not in the pack; {problems.Count} differences");
         Assert.That(guides, Is.GreaterThan(0));
+        Assert.That(both, Is.Zero, "entities that are both a target box and a target guide");
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(60)));
     }
 
