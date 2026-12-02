@@ -542,6 +542,12 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
     /// <summary>Unk_GdConfig m_flags.Get(CContentShutdown 0x19): the championship content is shut down (notice 0x2f7).
     /// STILL-OPEN: there is no content shutdown store, so the host leaves it false.</summary>
     public Func<bool> PvpShutdown = () => false;
+    /// <summary>OnRegistPVP keeps its member count: the GMS2 client (@0x140d68645) does, the KMS exe overwrites it with 10
+    /// (uiguilddialog.cpp:1040). The host sets it from the session's protocol profile.</summary>
+    public Func<bool> RegistCountsMembers = () => false;
+    /// <summary>CFeatureManager::FUN_14036dc60 (@0x14036dc60, featuremanager.cpp:980; the GMS2 exe's @0x14029a9a0 too): the
+    /// member level the championship registration counts.</summary>
+    public const int ChampionshipLevel = 0x32;
     /// <summary>CGuildManager::GetTargetGuildName (the guild the championship is set against, UpdateBelongGuildText). STILL-OPEN: the target
     /// guild (SetTargetGuildAndNotify, @0x1413bc250) is not ported, so the host leaves it empty.</summary>
     public Func<string> TargetGuildName = () => "";
@@ -1894,9 +1900,10 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
 
     /// <summary>
     /// OnRegistPVP (:996): no running season is the box of common 0x3f3, a closed championship 0x3f4, no championship right (0x100)
-    /// 0x3f2, the content shut down (0x19) the notice of common 0x2f7; else the Pvp send of mode 1. The client counts the members at
-    /// or over the championship level and then overwrites the count with 10, so its "fewer than 3" box (BlockFormat 0x3ec) never
-    /// shows; the GMS2 client keeps the count. The debug-mode send (CInputKeyHandler::IsDebugMode) is left out.
+    /// 0x3f2, the content shut down (0x19) the notice of common 0x2f7; then the members online (f158 0) at or over the championship
+    /// level (<see cref="ChampionshipLevel"/>) are counted: 3 or more is the Pvp send of mode 1, fewer the box of
+    /// BlockFormat(0x3ec, the level). The KMS exe overwrites the count with 10 (:1040), so its box never shows; the GMS2 client
+    /// (@0x140d68645, <see cref="RegistCountsMembers"/>) keeps the count. The debug-mode send (CInputKeyHandler::IsDebugMode) is left out.
     /// </summary>
     void RegistPvp()
     {
@@ -1904,7 +1911,12 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
         if (!GuildChampionshipOpen()) { ShowBox(MessageBoxQueue.Create(0, Common(0x3f4), null, "")); return; }
         if (!Book.HasMemberPermission(Book.PlayerName() ?? "", 0x100)) { ShowBox(MessageBoxQueue.Create(0, Common(0x3f2), null, "")); return; }
         if (PvpShutdown()) { Book.NoticeId(0x2f7); return; }
-        Book.SendPvp(1);
+        int count = 0;
+        foreach (var m in Book.Members)
+            if (m != null && m.Offline == 0 && (ushort)m.Level >= ChampionshipLevel) count++;
+        if (!RegistCountsMembers()) count = 10;                // the KMS exe's overwrite
+        if (count >= 3) Book.SendPvp(1);
+        else ShowBox(MessageBoxQueue.Create(0, ClientFormat.Format(Common(0x3ec), ChampionshipLevel), null, ""));
     }
 
     /// <summary>ShowChampionGuildConfirm (@0x141974930, :2878): FormatStringId(0x3fa, the season's name, the guild's name) in a type

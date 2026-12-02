@@ -113,6 +113,29 @@ public class GuildPvpMailTests
         Assert.That(boxes, Has.Count.EqualTo(3));
     }
 
+    /// <summary>The GMS2 OnRegistPVP (@0x140d68645) keeps the member count the KMS exe overwrites with 10: fewer than 3 members
+    /// online at level 50 (FUN_14036dc60) or over is the box of BlockFormat(0x3ec, 50) and no send.</summary>
+    [Test]
+    public void TheGms2RegistCountsTheOnlineMembersAtTheChampionshipLevel()
+    {
+        var sent = new List<IOutPacket>(); var notices = new List<string>();
+        var b = Book(sent, notices);
+        b.Common = id => id == 0x3ec ? "level {0}" : $"c{id:x}";
+        var c = new GuildDialogController(b) { PlayerName = () => "Ma", Common = b.Common, GuildChampionshipOpen = () => true, RegistCountsMembers = () => true };
+        var boxes = new List<MessageBoxData>();
+        c.ShowBox = boxes.Add;
+        foreach (var m in b.Info.Members) { m.Offline = 0; m.Level = 50; }
+        b.Info.Members.Add(new GuildMember { Mode = 3, Grade = 1, Name = "Cy", CharId = 14, Level = 50, Offline = 1 });   // offline
+        b.Info.Members.Add(new GuildMember { Mode = 3, Grade = 1, Name = "Di", CharId = 15, Level = 49, Offline = 0 });   // under 50
+        c.OnCallback("OnRegistPVP", Array.Empty<object>());
+        Assert.That(boxes.Select(x => (x.Type, x.Msg)), Is.EqualTo(new[] { (0, "level 50") }));
+        Assert.That(sent, Is.Empty);
+        b.Info.Members.Add(new GuildMember { Mode = 3, Grade = 1, Name = "Ed", CharId = 16, Level = 60, Offline = 0 });
+        c.OnCallback("OnRegistPVP", Array.Empty<object>());
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new PvpRequest(1) }), "three online at 50 or over");
+        Assert.That(boxes, Has.Count.EqualTo(1));
+    }
+
     [Test]
     public void UnregistPvpAsksFirst()
     {
