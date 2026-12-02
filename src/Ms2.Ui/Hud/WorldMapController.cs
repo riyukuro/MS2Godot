@@ -79,6 +79,17 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     /// <summary>The quest lines (AddQuestIcons, FUN_141b58f80); null offline, where the character has no quests.</summary>
     public WorldMapQuests Quests;
 
+    /// <summary>
+    /// CGameOption etc m_b20 / m_b21 / m_b22 (displayEpicQuest, displayWorldQuestV2, displayRepeatQuest), which the quest log's
+    /// onOkSetting writes: m_display.m_18[0..2], read at the load (vfunc_54 :466) and by OnDisplaySettingsChanged (:1648).
+    /// </summary>
+    public Func<(bool Epic, bool World, bool Repeat)> QuestDisplayOptions = () => (true, true, true);
+
+    void ReadQuestDisplayOptions()
+    {
+        if (Quests != null) (Quests.DisplayEpic, Quests.DisplayWorld, Quests.DisplayRepeat) = QuestDisplayOptions();
+    }
+
     void BindQuestStrings()
     {
         Quests.Common = id => Model.Tables.Common(id);       // GetStringCommon of a block id
@@ -100,7 +111,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         if (Quests == null || !HasPlayer()) return;
         BindQuestStrings();
         Quests.DisplayProper = DisplayProperQuest;
-        Quests.FieldId = FieldId;
+        Quests.FieldId = field;         // m_nField (FUN_141b69690), GetFieldToShow's field
         Quests.BuildNpcLines(PlayerLevel);
     }
 
@@ -129,6 +140,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         Host.Invoke("setTooltipFunctionBossIcon", bossTooltip);
         Host.Invoke("initializeIsland", (uint)JobGroupId, Host.Obj(("karkarIsland", Model.IsFeatureEnabled(3))));
         for (int i = 0; i < 2; i++) Host.Invoke("setCachedIslandIndexByWorld", (uint)i, (uint)islandIndex[i]);
+        ReadQuestDisplayOptions();      // vfunc_54: the display setting block
         field = GetFieldToShow();
         if (Table.FindField((uint)field) is not { } f) return;
         world = Table.WorldOfField(f.Continent);
@@ -1235,9 +1247,20 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         Host.Invoke("setInitalPos", tile.X, tile.Y, tile.Z, tile.Size);
     }
 
-    /// <summary>OnDisplaySettingsChanged (:1648): the icons are rebuilt (none here) and the world again.</summary>
+    /// <summary>
+    /// The quest log's onOkSetting (uiquestdialog.cpp:443) with the world map open (FUN_141924630): OnDisplaySettingsChanged
+    /// with the new display options.
+    /// </summary>
+    public void DisplaySettingsChanged()
+    {
+        if (Host?.Entity == null || IsClosed) return;
+        OnDisplaySettingsChanged();
+    }
+
+    /// <summary>OnDisplaySettingsChanged (:1648): the display options again, the icons rebuilt and the world again.</summary>
     void OnDisplaySettingsChanged()
     {
+        ReadQuestDisplayOptions();
         dungeonIcons.Clear();       // ClearDungeonInfos
         AddNpcQuestIcons();
         AddDungeonIcons();

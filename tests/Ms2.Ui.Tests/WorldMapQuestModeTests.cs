@@ -19,7 +19,8 @@ public class WorldMapQuestModeTests
 {
     const string Kms = "MS2_DATA", Gms2 = "MS2_GMS2_DATA";
 
-    static WorldMapQuestRig Rig(string env) => WorldMapQuestRig.For(env, env == Kms ? "KR" : "NA");
+    static readonly PerDataSet<WorldMapQuestRig> rigs = new();
+    static WorldMapQuestRig Rig(string env) => WorldMapQuestRig.For(rigs, env);
 
     static uint Parent(WorldMapQuestRig r, uint f) => r.Meta.ParentFields.TryGetValue((int)f, out int p) ? (uint)p : f;
 
@@ -201,12 +202,14 @@ public class WorldMapQuestModeTests
         for (int i = 0; i < 400 && c.QueuedTiles > 0; i++) { c.Process(); p.Tick(); }
     }
 
-    internal static (UiHost, WorldMapController) Open(WorldMapQuestRig r, WorldMapQuests w, int mode)
+    internal static (UiHost, WorldMapController) Open(WorldMapQuestRig r, WorldMapQuests w, int mode, int fieldId = 2000001,
+        Func<(bool, bool, bool)> displayOptions = null)
     {
         var movies = TestData.Movies(r.Packs);
-        var c = new WorldMapController { Table = r.Map, Meta = r.Meta, FieldId = 2000001, PlayerName = "Tester", PlayerLevel = r.Lv, JobGroupId = 50,
+        var c = new WorldMapController { Table = r.Map, Meta = r.Meta, FieldId = fieldId, PlayerName = "Tester", PlayerLevel = r.Lv, JobGroupId = 50,
                                          VisitedFields = new uint[] { 2000001 }, Npcs = new NpcTable(r.Packs), Rooms = new DungeonRoomTable(r.Packs, FeatureElements.Constants(r.Packs)),
                                          Quests = w, HasPlayer = () => true };
+        if (displayOptions != null) c.QuestDisplayOptions = displayOptions;
         var (rt, p) = movies.Open(c.Movie, b => b.Budget = 200_000_000);
         p.StageW = 1280; p.StageH = 720;
         var h = new UiHost(p, c, new UiModel(r.Names) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(r.Packs, f) });
@@ -249,6 +252,36 @@ public class WorldMapQuestModeTests
         c.OnCallback("OnRadioBtn", new object[] { 2 });
         Assert.That(c.AdditionalObject(tile).ContainsKey("quest"), Is.False, "the quest is gone: no line");
         Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// The quest log's display options (CGameOption etc displayEpicQuest / displayWorldQuestV2 / displayRepeatQuest) are the
+    /// world map's m_display.m_18[0..2]: read at the load (vfunc_54 :466) and again when the quest log's onOkSetting calls
+    /// OnDisplaySettingsChanged (:1648) on the open map.
+    /// </summary>
+    [DataCase(Kms)]
+    [DataCase(Gms2)]
+    [GameData]
+    public void TheQuestLogsDisplayOptionsReachTheMapAtTheLoadAndWhenTheyChange(string env)
+    {
+        var r = Rig(env);
+        uint tria = 2000001;
+        int world = r.Map.FindTile(tria).World;
+        var quest = r.Table.Quests.OrderBy(q => q.Id).First(q => q.Type == 0 && q.Fields.Any(f => r.Map.FindTile(Parent(r, f)) is { } t && t.World == world));
+        var tile = r.Map.FindTile(quest.Fields.Select(f => Parent(r, f)).First(f => r.Map.FindTile(f) is { } t && t.World == world));
+        r.Reset(); r.Start(quest.Id);
+        var options = (Epic: false, World: true, Repeat: true);
+        var w = r.Quests();
+        var (h, c) = Open(r, w, 2, displayOptions: () => options);
+        Assert.That(c.AdditionalObject(tile).ContainsKey("quest"), Is.False, "epic quests off in the quest log: no line");
+        options = (true, true, true);
+        c.DisplaySettingsChanged();
+        Assert.That(((object[])c.AdditionalObject(tile)["quest"]).Cast<string>(), Does.Contain(r.Table.QuestName(quest.Id)), "turned on again");
+        options = (false, true, true);
+        c.DisplaySettingsChanged();
+        Assert.That(c.AdditionalObject(tile).ContainsKey("quest"), Is.False, "turned off while open");
+        Assert.That(h.RT.Errors, Is.Empty);
+        r.Reset();
     }
 }
 

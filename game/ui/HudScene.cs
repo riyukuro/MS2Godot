@@ -2435,6 +2435,8 @@ public partial class HudScene : Node, IUiStageHost
             questLogSide.Unloaded += () => { questLog?.Host.Unload(); questLog?.QueueFree(); questLog = null; };
             questLogSide.RegisterQuest += (id, on) => RequestQuestTracking(questLogSide.Log?.State, id, on);
             questLogSide.SendGiveUp += id => Ms2Godot.Net.LiveSession.Instance?.SendTalk(new Ms2.Net.Packets.QuestAbandonRequest(id));
+            // onOkSetting: an open world map takes the new display options (OnDisplaySettingsChanged)
+            questLogSide.SettingsChanged += () => { if (WorldMapOpen) worldMapSide.DisplaySettingsChanged(); };
             var logGoto = QuestGoto(() => log.State);
             questLogSide.Goto += (name, id) => logGoto.Handle(name, id);
         }
@@ -2581,7 +2583,7 @@ public partial class HudScene : Node, IUiStageHost
     // ---- world map: uiworldmapdialog run by its own ActionScript, UIWorldMapDialog's C++ side as WorldMapController -----
 
     MovieDialog worldMap;
-    Ms2.Quest.NpcQuestMarks worldMapMarks;      // the npcs' quest lists over the quest table, built once
+    Ms2.Ui.WorldMap.WorldMapQuests worldMapQuests;      // the quest lines; its npc field table is read once, the character's state each open
     Ms2.Ui.Hud.WorldMapController worldMapSide;     // kept between opens, as the client keeps the dialog (the island indices)
     static Ms2.Ui.WorldMap.WorldMapTable worldMapTable;    // WorldMapManager, read once
     static Ms2.Ui.WorldMap.FieldMissionTable fieldMissionTable;    // CFieldMissionTable, read once
@@ -2716,6 +2718,8 @@ public partial class HudScene : Node, IUiStageHost
             };
             WireTaxi(worldMapSide);
             WireWorldMapDungeons(worldMapSide);
+            // CGameOption etc displayEpicQuest / displayWorldQuestV2 / displayRepeatQuest: the quest log's settings
+            worldMapSide.QuestDisplayOptions = () => questLogSide is { } q ? (q.DisplayEpic, q.DisplayWorld, q.DisplayRepeat) : (true, true, true);
             worldMapSide.Unloaded += () => { worldMap?.Host.Unload(); worldMap?.QueueFree(); worldMap = null; };
         }
         // DAT_143ab3078, the found-taxi list the taxi tiles read (FUN_141b5ee80)
@@ -2730,18 +2734,25 @@ public partial class HudScene : Node, IUiStageHost
         // read. GetLocalPlayer is WireTaxi's HasPlayer: offline there is no player, so no lines.
         worldMapSide.PlayerLevel = PlayerLevel;
         var questLog = QuestLogSource();
-        worldMapSide.Quests = questLog == null ? null
-            : new Ms2.Ui.WorldMap.WorldMapQuests
-            {
-                Table = questLog.Table, State = questLog.State, Meta = fieldMeta, Map = worldMapTable,
-                // FUN_141b58f80: the npcs' start and complete lines, the quest rules (live state only), the npc quest masks
-                Marks = worldMapMarks ??= new Ms2.Quest.NpcQuestMarks(questLog.Table), Masks = World.FieldContents.Masks(assets.Packs),
-                Rules = questLog.State is Ms2.Quest.IQuestContext ctx ? new Ms2.Quest.QuestRules(questLog.Table, ctx) : null,
-                MaskStatus = id => questLog.State.Get(id) is not { } r ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Absent
-                    : r.State == 2 ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Rewarded
-                    : r.State != 1 ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Absent
-                    : r.Complete ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Completed : Ms2.Formats.World.QuestMaskTable.QuestStatus.Active,
-            };
+        if (questLog == null) worldMapSide.Quests = null;
+        else
+        {
+            // FUN_141b58f80: the npcs' start and complete lines, the quest rules (live state only), the npc quest masks
+            if (worldMapQuests == null || worldMapQuests.Table != questLog.Table)
+                worldMapQuests = new Ms2.Ui.WorldMap.WorldMapQuests
+                {
+                    Table = questLog.Table, Meta = fieldMeta, Map = worldMapTable, Marks = new Ms2.Quest.NpcQuestMarks(questLog.Table),
+                    Masks = World.FieldContents.Masks(assets.Packs),
+                };
+            var state = questLog.State;
+            worldMapQuests.State = state;
+            worldMapQuests.Rules = state is Ms2.Quest.IQuestContext ctx ? new Ms2.Quest.QuestRules(questLog.Table, ctx) : null;
+            worldMapQuests.MaskStatus = id => state.Get(id) is not { } r ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Absent
+                : r.State == 2 ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Rewarded
+                : r.State != 1 ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Absent
+                : r.Complete ? Ms2.Formats.World.QuestMaskTable.QuestStatus.Completed : Ms2.Formats.World.QuestMaskTable.QuestStatus.Active;
+            worldMapSide.Quests = worldMapQuests;
+        }
         // CQuestManager m_group and CountCompletedQuests80, read by UpdateFieldMission at the load
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
         {

@@ -18,14 +18,10 @@ sealed class WorldMapQuestRig : IQuestContext, IQuestState
     public readonly QuestMaskTable Masks;
     public readonly Dictionary<int, QuestRecord> Book = new();
 
-    static readonly Dictionary<string, WorldMapQuestRig> loaded = new();
-
-    /// <summary>One rig per data set (the tables take a while to read).</summary>
-    public static WorldMapQuestRig For(string env, string locale)
-    {
-        lock (loaded)
-            return loaded.TryGetValue(env, out var r) ? r : loaded[env] = new WorldMapQuestRig(locale);
-    }
+    /// <summary>The rig of the data set under test, kept in the fixture's <see cref="PerDataSet{T}"/> slot (the tables take a
+    /// while to read; the fixture's end drops them).</summary>
+    public static WorldMapQuestRig For(PerDataSet<WorldMapQuestRig> slot, string env) =>
+        slot.Value ??= new WorldMapQuestRig(env == "MS2_DATA" ? "KR" : "NA");
 
     WorldMapQuestRig(string locale)
     {

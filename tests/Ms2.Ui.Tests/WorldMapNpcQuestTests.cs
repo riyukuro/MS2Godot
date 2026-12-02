@@ -19,7 +19,8 @@ public class WorldMapNpcQuestTests
     const string Kms = "MS2_DATA", Gms2 = "MS2_GMS2_DATA";
     const int FieldId = 2000001;
 
-    static WorldMapQuestRig Rig(string env) => WorldMapQuestRig.For(env, env == Kms ? "KR" : "NA");
+    static readonly PerDataSet<WorldMapQuestRig> rigs = new();
+    static WorldMapQuestRig Rig(string env) => WorldMapQuestRig.For(rigs, env);
 
     static uint Tile(WorldMapQuestRig r, int npcField) => r.Meta.ParentFields.TryGetValue(npcField, out int p) ? (uint)p : (uint)npcField;
 
@@ -220,5 +221,124 @@ public class WorldMapNpcQuestTests
         }
         Assert.That(h.RT.Errors, Is.Empty);
         r.Reset();
+    }
+
+    /// <summary>
+    /// Kind 10 (block 0x723, the quest wants more level) is never reached, in the client either: CollectNpcQuests lets a quest
+    /// one level above the character through (nRange 1), but vfunc_1 (@0x1416c9e10) asks vfunc_o10_21 and CanAcceptQuest
+    /// (@0x140745820), which refuses a level under the required one, so such a quest gets no start line.
+    /// </summary>
+    [DataCase(Kms)]
+    [DataCase(Gms2)]
+    [GameData]
+    public void AQuestAboveTheCharactersLevelHasNoStartLine(string env)
+    {
+        var r = Rig(env);
+        int candidates = 0, above = 0;
+        try
+        {
+            foreach (int level in new[] { 10, 30, 50 })
+            {
+                r.Reset(); r.Lv = level;
+                var w = r.Quests();
+                w.BuildNpcLines(level);
+                candidates += r.Table.Quests.Count(q => q.StartNpc > 0 && (ushort)q.Require.Level == level + 1);
+                above += r.Meta.FieldNpcs.Keys.Select(f => Tile(r, f)).Distinct().Sum(t => w.NpcLines(t)
+                    .Count(l => l.Kind == 10 || l.Kind >= 6 && (ushort)r.Table.Quest(l.QuestId).Require.Level > level));
+            }
+        }
+        finally { r.Reset(); r.Lv = 99; }
+        Assert.That(candidates, Is.GreaterThan(0), "quests one level above exist");
+        Assert.That(above, Is.Zero);
+    }
+
+    /// <summary>FUN_141b58f80 (:1167): when the dialog's field is not in the field table (CFieldDataCli::Find fails) nothing is listed.</summary>
+    [DataCase(Kms)]
+    [DataCase(Gms2)]
+    [GameData]
+    public void NoNpcLinesWhenTheDialogsFieldIsNotInTheFieldTable(string env)
+    {
+        var r = Rig(env);
+        r.Reset(); r.Lv = 99;
+        var tiles = r.Meta.FieldNpcs.Keys.Select(f => Tile(r, f)).Distinct().ToList();
+        var known = r.Quests();
+        known.BuildNpcLines(99);
+        Assert.That(tiles.Sum(t => known.NpcLines(t).Count), Is.GreaterThan(0));
+        const int nowhere = 999_999_999;
+        Assert.That(r.Map.FindField(nowhere), Is.Null);
+        var lost = r.Quests(nowhere);
+        lost.BuildNpcLines(99);
+        Assert.That(tiles.Sum(t => lost.NpcLines(t).Count), Is.Zero);
+    }
+
+    /// <summary>
+    /// Without the quest rules (a state that is not the live quest manager) vfunc_1 cannot be asked, so no start line is added;
+    /// the completion lines (FUN_140746ba0 / FUN_140746850) read only the records and stay.
+    /// </summary>
+    [DataCase(Kms)]
+    [DataCase(Gms2)]
+    [GameData]
+    public void WithoutTheQuestRulesTheCompletionLinesStayAndNoStartLineIsAdded(string env)
+    {
+        var r = Rig(env);
+        try
+        {
+            r.Reset(); r.Lv = 99;
+            var q = r.Table.Quests.First(q => q.CompleteNpc > 0 && Passes(r, q, 99, false) && Places(r, q.CompleteNpc, 0, false).Any());
+            r.Start(q.Id, complete: true);
+            var w = r.Quests();
+            w.Rules = null;
+            w.BuildNpcLines(99);
+            var lines = r.Meta.FieldNpcs.Keys.Select(f => Tile(r, f)).Distinct().SelectMany(t => w.NpcLines(t)).ToList();
+            Assert.That(lines.Where(l => l.Kind >= 6), Is.Empty, "no start line");
+            var (tile, _) = Places(r, q.CompleteNpc, 0, false).First();
+            Assert.That(w.NpcLines(tile).Any(l => l.QuestId == q.Id && l.Kind == WorldMapQuests.ByKind(q, 1, 2, 3, 4)), Is.True, "the completion line");
+        }
+        finally { r.Reset(); }
+    }
+
+    /// <summary>
+    /// The npc lines take the dialog's field m_nField (FUN_141b69690 returns this+0x17c, set from GetFieldToShow at the load),
+    /// not the world's field: an indoor field without a tile shows its outdoor field.
+    /// </summary>
+    [DataCase(Kms)]
+    [DataCase(Gms2)]
+    [GameData]
+    public void TheNpcLinesReadTheFieldTheDialogShows(string env)
+    {
+        var r = Rig(env);
+        r.Reset(); r.Lv = 99;
+        var (indoor, outdoor) = r.Meta.ParentFields.OrderBy(kv => kv.Key)
+            .Select(kv => (kv.Key, kv.Value)).First(p => r.Map.FindTile((uint)p.Key) == null && r.Map.FindTile((uint)p.Value) != null);
+        var w = r.Quests();
+        var (h, c) = WorldMapQuestModeTests.Open(r, w, 0, fieldId: indoor);
+        Assert.That(w.FieldId, Is.EqualTo(outdoor), $"indoor {indoor}");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// The data-only part of the npc lines (the fields, their tiles and the npcs' quests) is read once: a second build for
+    /// the same character allocates a small part of what the first one did and gives the same lines.
+    /// </summary>
+    [DataCase(Kms)]
+    [DataCase(Gms2)]
+    [GameData]
+    public void ARepeatBuildReadsTheTablesOnce(string env)
+    {
+        var r = Rig(env);
+        r.Reset(); r.Lv = 60;
+        var w = r.Quests();
+        var tiles = r.Meta.FieldNpcs.Keys.Select(f => Tile(r, f)).Distinct().ToList();
+        w.BuildNpcLines(60);
+        var first = tiles.SelectMany(t => w.NpcLines(t).Select(l => (t, l))).ToList();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        w.BuildNpcLines(60);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        var second = tiles.SelectMany(t => w.NpcLines(t).Select(l => (t, l))).ToList();
+        r.Reset(); r.Lv = 99;
+        TestContext.WriteLine($"{env}: {first.Count} lines, repeat build {bytes / 1024} KB");
+        Assert.That(second, Is.EqualTo(first));
+        // a build that reads the tables again allocates 1.7 MB (GMS2) to 4.6 MB (KMS); the character's checks (vfunc_1 once a quest) ~0.4 MB
+        Assert.That(bytes, Is.LessThan(1024 * 1024));
     }
 }

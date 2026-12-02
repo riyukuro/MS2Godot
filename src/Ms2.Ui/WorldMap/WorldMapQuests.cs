@@ -135,71 +135,110 @@ public sealed class WorldMapQuests
     // ---- every mode: the npc quest lines of a tile ----
 
     /// <summary>
-    /// FUN_141b58f80 (:1162): for every field with npcs (the field table's own, or the outdoor field of an indoor one) that
-    /// can be entered (FUN_140a55d20: enterAdminLevel 0) and is not another continent's when the continent hides them
-    /// (hideOtherWorldQuest), the quests of its npcs (CollectNpcQuests with the character's level + 1): each start the npc
-    /// can give (CanStart; kind 10 when the quest wants more level, else 6-9 by its type) and each completion (kind 1-4 by its
-    /// type when it can be completed, kind 5 when it is in progress here). The quest mask of the npc in its own field
-    /// and the HideWorldMap property (3) leave a quest out.
+    /// FUN_141b58f80 (:1162): with the dialog's field (m_nField, FUN_141b69690) in the field table, for every field with npcs
+    /// (m_fieldNpcs in its hash map order; the field table's own, or the outdoor field of an indoor one) that can be entered
+    /// (FUN_140a55d20: enterAdminLevel 0) and is not another continent's when the continent hides them (hideOtherWorldQuest),
+    /// the quests of its npcs (CollectNpcQuests with the character's level + 1): each start the npc can give (CQuestManager
+    /// vfunc_1, kind 6-9 by its type) and each completion (kind 1-4 by its type when it can be completed, kind 5 when it is in
+    /// progress). The quest mask of the npc in its own field and the HideWorldMap property (3) leave a quest out.
+    /// Kind 10 (the quest wants more level, block 0x723) is in the client's branch but never reached there either: vfunc_1
+    /// (@0x1416c9e10) goes through vfunc_o10_21 to CanAcceptQuest (@0x140745820), which refuses a level under the quest's
+    /// required level, so only a quest the character can start gets past it.
+    /// Without the quest rules (no live quest state) CanStart is not known and no start line is added.
+    /// The data-only part (which npc fields, their tiles, the npcs' quests past the tutorial and property filters) is read
+    /// once per tables (<see cref="NpcFieldTable"/>); each build only runs the character's checks.
     /// </summary>
     public void BuildNpcLines(int playerLevel)
     {
         npcLines.Clear();
-        if (Meta == null || Rules == null || Marks == null) return;     // offline the character can accept nothing
-        int continent = Map.FindField((uint)FieldId)?.Continent ?? 0;
+        if (Meta == null || Marks == null || Map == null) return;
+        if (Map.FindField((uint)FieldId) is not { } here) return;      // CFieldDataCli::Find(m_nField) fails: nothing
+        int continent = here.Continent;
         bool hideOther = Map.HideOtherWorldQuest(continent);
         ushort level = (ushort)playerLevel;
-        foreach (var (npcField, npcs) in Meta.FieldNpcs)
+        canStart.Clear();
+        foreach (var e in NpcFieldTable())
         {
-            uint parent = Meta.ParentFields.TryGetValue(npcField, out int p) ? (uint)p : 0;
-            uint field = parent != 0 ? parent : (uint)npcField;
-            if (Map.FindField(field) is not { } target) continue;
-            if (target.EnterAdminLevel > 0) continue;
-            if (hideOther && continent != target.Continent) continue;
-            CollectNpcQuests(npcs, level, 1, out var starts, out var completes);
-            foreach (var q in starts)
+            if (hideOther && continent != e.Continent) continue;
+            foreach (var q in e.Starts)
             {
+                if (!Collected(q, level)) continue;
                 int npc = q.StartNpc;
-                if (!MaskPass(npcField, npc) || q.HasProperty(3)) continue;
-                if (Rules.CanStart(q.Id, npc) != true) continue;
+                if (!MaskPass(e.NpcField, npc)) continue;
+                if (!CanStart(q, npc)) continue;
                 int kind = (ushort)q.Require.Level > level ? 10 : ByKind(q, 6, 7, 8, 9);
-                AddNpcQuestLine(field, npcField, parent, kind, q.Id, q.Level, q.Type);
+                AddNpcQuestLine(e.Field, e.NpcField, e.Parent, kind, q.Id, q.Level, q.Type);
             }
-            foreach (var q in completes)
+            foreach (var q in e.Completes)
             {
+                if (!Collected(q, level)) continue;
                 int npc = q.CompleteNpc;
-                if (!MaskPass(npcField, npc) || q.HasProperty(3)) continue;
+                if (!MaskPass(e.NpcField, npc)) continue;
                 var r = State.Get(q.Id);
                 bool active = r is { State: 1, Expired: false };
                 if (active && r.Complete && (npc == 0 || q.CompleteNpc == npc))                     // FUN_140746ba0 == 0
-                    AddNpcQuestLine(field, npcField, parent, ByKind(q, 1, 2, 3, 4), q.Id, q.Level, q.Type);
+                    AddNpcQuestLine(e.Field, e.NpcField, e.Parent, ByKind(q, 1, 2, 3, 4), q.Id, q.Level, q.Type);
                 else if (active && !r.Complete && q.CompleteNpc == npc)                             // FUN_140746850
-                    AddNpcQuestLine(field, npcField, parent, 5, q.Id, q.Level, q.Type);
+                    AddNpcQuestLine(e.Field, e.NpcField, e.Parent, 5, q.Id, q.Level, q.Type);
             }
         }
     }
 
     bool MaskPass(int field, int npc) => Masks == null || Masks.CheckNpc(field, npc, MaskStatus);
 
-    /// <summary>
-    /// CollectNpcQuests (:1754): each npc's quests (GetQuestIdsByNpc) except those of a tutorial chapter (FUN_1416e8060), those
-    /// the display filter hides and those that want more than level + range; the npc's starts and completes, each quest once.
-    /// </summary>
-    void CollectNpcQuests(List<int> npcs, ushort level, int range, out List<QuestData> starts, out List<QuestData> completes)
+    /// <summary>CollectNpcQuests's character checks: the display filter and at most level + 1 (nRange) of required level.</summary>
+    bool Collected(QuestData q, ushort level) => Shown(q, level) && (ushort)q.Require.Level <= level + 1;
+
+    /// <summary>vfunc_1(quest, its start npc) != 0; the answer is the same for every field in one build, so it is asked once a
+    /// quest per build.</summary>
+    bool CanStart(QuestData q, int npc)
     {
-        var s = new SortedDictionary<int, QuestData>();
-        var c = new SortedDictionary<int, QuestData>();
-        foreach (int npc in npcs)
-            foreach (int id in Marks.Quests(npc))
-            {
-                var q = Table.Quest(id);
-                if (q == null || Table.IsTutorial(q.Chapter) || !Shown(q, level)) continue;
-                if ((ushort)q.Require.Level > level + range) continue;
-                if (q.StartNpc == npc) s[q.Id] = q;
-                if (q.CompleteNpc == npc) c[q.Id] = q;
-            }
-        starts = s.Values.ToList();
-        completes = c.Values.ToList();
+        if (Rules == null) return false;
+        if (!canStart.TryGetValue(q.Id, out bool can)) canStart[q.Id] = can = Rules.CanStart(q.Id, npc) == true;
+        return can;
+    }
+
+    readonly Dictionary<int, bool> canStart = new();
+
+    /// <summary>One field with npcs: the tile its lines go on, its outdoor field (0 when it is outdoor) and its npcs' quests
+    /// (CollectNpcQuests's starts and completes, each once, before the character's checks).</summary>
+    sealed record NpcFieldQuests(int NpcField, uint Field, uint Parent, int Continent, QuestData[] Starts, QuestData[] Completes);
+
+    List<NpcFieldQuests> npcFieldTable;
+    (QuestTable, FieldMeta, WorldMapTable, NpcQuestMarks) npcFieldTableOf;
+
+    /// <summary>
+    /// The data-only part of FUN_141b58f80 and CollectNpcQuests (:1754), read once for the tables it was built from: the fields
+    /// of m_fieldNpcs in CAtlMap order (<see cref="FieldMeta.AtlMapOrder(IEnumerable{int})"/>) whose tile the field table has
+    /// and that need no admin level; per field each npc's quests (GetQuestIdsByNpc) that the npc starts or completes, without
+    /// a tutorial chapter's (FUN_1416e8060) and the HideWorldMap property (3) ones, each quest once per list.
+    /// </summary>
+    List<NpcFieldQuests> NpcFieldTable()
+    {
+        var key = (Table, Meta, Map, Marks);
+        if (npcFieldTable != null && npcFieldTableOf == key) return npcFieldTable;
+        var list = new List<NpcFieldQuests>();
+        var starts = new List<QuestData>(); var completes = new List<QuestData>();
+        var seenStart = new HashSet<int>(); var seenComplete = new HashSet<int>();
+        foreach (int npcField in FieldMeta.AtlMapOrder(Meta.FieldNpcs.Keys))
+        {
+            uint parent = Meta.ParentFields.TryGetValue(npcField, out int p) ? (uint)p : 0;
+            uint field = parent != 0 ? parent : (uint)npcField;
+            if (Map.FindField(field) is not { } target || target.EnterAdminLevel > 0) continue;
+            starts.Clear(); completes.Clear(); seenStart.Clear(); seenComplete.Clear();
+            foreach (int npc in Meta.FieldNpcs[npcField])
+                foreach (int id in Marks.Quests(npc))
+                {
+                    var q = Table.Quest(id);
+                    if (q == null || Table.IsTutorial(q.Chapter) || q.HasProperty(3)) continue;
+                    if (q.StartNpc == npc && seenStart.Add(q.Id)) starts.Add(q);
+                    if (q.CompleteNpc == npc && seenComplete.Add(q.Id)) completes.Add(q);
+                }
+            if (starts.Count + completes.Count == 0) continue;
+            list.Add(new NpcFieldQuests(npcField, field, parent, target.Continent, starts.ToArray(), completes.ToArray()));
+        }
+        npcFieldTableOf = key;
+        return npcFieldTable = list;
     }
 
     /// <summary>
