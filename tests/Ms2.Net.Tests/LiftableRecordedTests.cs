@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Maple2.PacketLib.Tools;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Ui;
 using NUnit.Framework;
@@ -95,9 +96,13 @@ public class LiftableRecordedTests
         Assert.That(fieldLift.Kind, Is.EqualTo(1));
 
         lifts.Apply(disableField);
-        Assert.That(fieldLift.Enabled, Is.False);
+        // Mode 2 runs SetLiftEnabled(false) and then SetState (scenestategame.cpp:12005-12007); with an entity SetState ends in
+        // UpdateConditions (liftableobject.cpp:309), which sets the enable from mask A again (:356-361): an empty mask
+        // passes. The kind 0 and state 3 still stop the lift (CanLift, :155-164).
+        Assert.That(fieldLift.Enabled, Is.True);
         Assert.That(fieldLift.Kind, Is.EqualTo(0));
         Assert.That(fieldLift.State, Is.EqualTo(3));
+        Assert.That(fieldLift.CanLift, Is.False);
 
         var rem = DecodeAll(KmsMode4RemoveField);
         Assert.That(rem.Mode, Is.EqualTo(LiftableUpdate.ModeRemove));
@@ -120,7 +125,9 @@ public class LiftableRecordedTests
         const string addedName = "4_389148";
         const string fieldName = "4f9e2ed67a664bf39b7c7ed7b227f2ed";
 
+        // The listed field lift's mask A is quest 90000453 in mode 1 (taken, not complete): the player holds it here.
         var lifts = new LiftableObjects();
+        lifts.QuestStatus = id => id == 90000453 ? QuestMaskTable.QuestStatus.Active : QuestMaskTable.QuestStatus.Absent;
         var activeEvents = new List<(string Name, bool Active)>();
         var removed = new List<string>();
         lifts.ActiveSet += (name, active) => activeEvents.Add((name, active));
@@ -155,9 +162,21 @@ public class LiftableRecordedTests
         Assert.That(activeEvents, Is.EqualTo(new[] { (fieldName, true) }));
         Assert.That(removed, Is.EqualTo(new[] { "gms2_extra_lift" }));
 
+        // The enable the server sent does not stick: UpdateConditions (liftableobject.cpp:356-361) sets it from mask A, so
+        // without the quest the same list leaves the lift disabled.
+        lifts.QuestStatus = QuestMaskTable.NoQuests;
+        lifts.UpdateLiftConditions();
+        Assert.That(fieldLift.Enabled, Is.False);
+        Assert.That(fieldLift.CanLift, Is.False);
+        lifts.QuestStatus = id => id == 90000453 ? QuestMaskTable.QuestStatus.Active : QuestMaskTable.QuestStatus.Absent;
+        lifts.UpdateLiftConditions();
+        Assert.That(fieldLift.Enabled, Is.True);
+
         var disable = DecodeAll(Gms2Mode2DisableField);
         lifts.Apply(disable);
-        Assert.That(fieldLift.Enabled, Is.False);
+        // SetLiftEnabled(false), then SetState -> UpdateConditions sets mask A's answer again (scenestategame.cpp:12005-12007,
+        // liftableobject.cpp:309, :356-361); kind 0 and state 3 stop the lift.
+        Assert.That(fieldLift.Enabled, Is.True);
         Assert.That(fieldLift.Kind, Is.EqualTo(0));
         Assert.That(fieldLift.State, Is.EqualTo(3));
         Assert.That(fieldLift.CanLift, Is.False);
