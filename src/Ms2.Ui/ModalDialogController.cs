@@ -11,7 +11,7 @@ namespace Ms2.Ui;
 public abstract class ModalDialogController : UiController
 {
     /// <summary>DAT_143af4400 (SetModalDialogId, @0x141a55650): the type id of the modal dialog shown, 0 for none.</summary>
-    public static int ModalDialogId { get; private set; }
+    public static int ModalDialogId { get => KeyInput.Shared.ModalDialogId; private set => KeyInput.Shared.ModalDialogId = value; }
 
     /// <summary>IsModalDialogShown (@0x141a55620).</summary>
     public static bool IsModalDialogShown => ModalDialogId != 0;

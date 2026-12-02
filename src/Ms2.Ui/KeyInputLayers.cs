@@ -45,6 +45,9 @@ public sealed class KeyInputLayers
     /// game sets it to its own pc's AddStateFlags / RemoveStateFlags; none without one (the client's pPC null).</summary>
     public Action<bool> LocalPcFlag = _ => { };
 
+    /// <summary>The type id of the modal dialog shown, 0 for none (<see cref="ModalDialogController.ModalDialogId"/>). It lives with the layers so a scoped set of layers starts with none.</summary>
+    public int ModalDialogId;
+
     /// <summary>FUN_141900ed0 (@0x141900ed0): the count up or down (not below 0); 0 while it holds, nDefault (1) once free.</summary>
     static int Count(bool release, ref int count, int nDefault)
     {
