@@ -88,6 +88,19 @@ public class QuestRecountTests
     }
 
     [Test]
+    public void TheServersProgressPastTheConditionListOrTheCountsChangesNothingThere()
+    {
+        // two conditions, three held counts: index 2 has no condition (DecodeProgress :409), so it keeps its count
+        var book = Book(out _, 0, 0);
+        book.Get(100).Progress = new long[] { 0, 0, 7 };
+        book.Apply(new QuestMessage.Update(100, new long[] { 4, 9, 5, 6 }));
+        Assert.That(book.Get(100).Progress, Is.EqualTo(new long[] { 4, 0, 7 }),
+            "the kill count is the server's; the held item, the index without a condition and the one past the counts (SetProgress) keep theirs");
+        book.Apply(new QuestMessage.Update(100, Array.Empty<long>()));
+        Assert.That(book.Get(100).Progress, Is.EqualTo(new long[] { 4, 0, 7 }), "a packet with fewer counts leaves the rest");
+    }
+
+    [Test]
     public void TheQuestStartKeepsTheServersCounts()
     {
         var book = Book(out _, 1, 2);

@@ -253,13 +253,17 @@ public sealed class QuestBook {
         return any;
     }
 
-    /// <summary>CQuest::DecodeProgress (@0x1416c7a60) stores a server count only for a counted condition type; the others keep what
-    /// the client counted itself. <paramref name="held"/> is the quest's counts before the packet.</summary>
+    /// <summary>CQuest::DecodeProgress (@0x1416c7a60, questmanager_1.cpp:403-417): each sent count is stored only when its index has a
+    /// condition (:409) of a counted type (:410), through SetProgress, which ignores an index past the quest's counts (:151-155).
+    /// So the quest keeps its count array: the uncounted conditions keep what the client counted itself, an index past the
+    /// condition list or past the array keeps its count, and a shorter packet leaves the rest as they were.
+    /// <paramref name="held"/> is the quest's counts before the packet. Without the condition table the sent counts are taken.</summary>
     long[] KeepUncounted(int id, long[] held, long[] sent) {
         if (ConditionsOf == null || held == null || ConditionsOf(id) is not { } conds) return sent;
-        for (int i = 0; i < conds.Count && i < sent.Length && i < held.Length; i++)
-            if (!IsConditionTypeCounted(conds[i].Type)) sent[i] = held[i];
-        return sent;
+        var kept = (long[])held.Clone();
+        for (int i = 0; i < sent.Length && i < conds.Count && i < kept.Length; i++)
+            if (IsConditionTypeCounted(conds[i].Type)) kept[i] = sent[i];
+        return kept;
     }
 
     public void Apply(QuestMessage m) {
