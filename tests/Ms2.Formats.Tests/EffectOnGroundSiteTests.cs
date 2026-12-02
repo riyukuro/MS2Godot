@@ -37,7 +37,7 @@ public class EffectOnGroundSiteTests
         {
             var rel = Path.GetRelativePath(game, path).Replace(Path.DirectorySeparatorChar, '/');
             if (rel.StartsWith("tests/", StringComparison.Ordinal) || rel.StartsWith(".godot/", StringComparison.Ordinal) || rel.Contains("/obj/") || rel.StartsWith("obj/", StringComparison.Ordinal)) continue;
-            var text = File.ReadAllText(path);
+            var text = Code(File.ReadAllText(path));
             int n = 0;
             for (int i = text.IndexOf("new EffectInstance(", StringComparison.Ordinal); i >= 0; i = text.IndexOf("new EffectInstance(", i + 1, StringComparison.Ordinal)) n++;
             if (n > 0) found[rel] = n;
@@ -50,7 +50,7 @@ public class EffectOnGroundSiteTests
         {
             if (!found.ContainsKey(site.File)) { bad.Add($"{site.File}: in the table, no site"); continue; }
             if (!site.XmlPart) continue;
-            var text = File.ReadAllText(Path.Combine(game, site.File));
+            var text = Code(File.ReadAllText(Path.Combine(game, site.File)));
             if (!text.Contains("part.OnGround", StringComparison.Ordinal)
                 || !(text.Contains(".SetOnGround(true", StringComparison.Ordinal) || text.Contains(".PlaceOnGround(", StringComparison.Ordinal)))
                 bad.Add($"{site.File}: plays effect xml parts and does not set their onGround on the instance");
@@ -59,6 +59,40 @@ public class EffectOnGroundSiteTests
         foreach (var b in bad) TestContext.WriteLine("  BAD " + b);
         Assert.That(bad, Is.Empty);
     }
+
+    /// <summary>The source without its comments and the text of its string and char literals (each replaced by a space), so
+    /// a call named in a comment or a log line does not count as the call.</summary>
+    internal static string Code(string src)
+    {
+        var sb = new System.Text.StringBuilder(src.Length);
+        for (int i = 0; i < src.Length; i++)
+        {
+            char c = src[i], d = i + 1 < src.Length ? src[i + 1] : '\0';
+            if (c == '/' && d == '/') { while (i < src.Length && src[i] != '\n') i++; sb.Append('\n'); continue; }
+            if (c == '/' && d == '*') { i = src.IndexOf("*/", i + 2, StringComparison.Ordinal); if (i < 0) break; i++; sb.Append(' '); continue; }
+            if (c == '"' || c == '\'')
+            {
+                // a verbatim string (@"..." or $@"...") ends at a lone quote, "" inside it is a quote; a regular one or a char
+                // literal at its unescaped closing quote
+                bool verbatim = c == '"' && i > 0 && (src[i - 1] == '@' || i > 1 && src[i - 1] == '$' && src[i - 2] == '@');
+                for (i++; i < src.Length; i++)
+                {
+                    if (verbatim) { if (src[i] == '"') { if (i + 1 < src.Length && src[i + 1] == '"') { i++; continue; } break; } }
+                    else if (src[i] == '\\') i++;
+                    else if (src[i] == c || src[i] == '\n') break;
+                }
+                sb.Append(' ');
+                continue;
+            }
+            sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    [TestCase("x.SetOnGround(true, p); // part.OnGround", "x.SetOnGround(true, p); \n")]
+    [TestCase("a /* part.OnGround */ b \"part.OnGround\" c '\\'' d", "a   b   c   d")]
+    [TestCase("GD.Print(@\"x \"\" .PlaceOnGround(\"); y", "GD.Print(@ ); y")]
+    public void CodeDropsCommentsAndLiterals(string src, string want) => Assert.That(Code(src), Is.EqualTo(want));
 
     static string GameDir()
     {

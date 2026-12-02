@@ -97,4 +97,43 @@ public class EffectOnGroundSweepTests
         Assert.That(onByKind.Skip(1).Sum(), Is.GreaterThan(0), "parts on an actor's node on the ground");
         Assert.That(bad, Is.Empty);
     }
+
+    /// <summary>
+    /// An item's characterIdle effect (ItemEffect::Load, itemdatastruct.cpp:1609-1625) is played by EquipApplier as a plain
+    /// model nif (EffectNif.Build), which has no onGround snap. That holds only while no nif part of any item's idle effect has
+    /// onGround: every item row's characterIdle on the data set, its nif parts counted, the ones on the ground listed. One on
+    /// the ground fails here until the idle effect path snaps it (EffectInstance.SetOnGround).
+    /// </summary>
+    [Test, GameData]
+    public void NoItemIdleEffectPartIsOnTheGround()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var table = new EffectTable(packs);
+        var idle = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);   // characterIdle value -> items
+        foreach (var entry in packs.List("Xml").Where(e => (e.StartsWith("itemdata/", StringComparison.Ordinal) || e.StartsWith("item/", StringComparison.Ordinal)) && e.EndsWith(".xml", StringComparison.Ordinal)))
+        {
+            XDocument x;
+            try { x = PackXml.Parse(packs.Read("Xml", entry)); } catch (System.Xml.XmlException) { continue; }
+            var rows = entry.StartsWith("item/", StringComparison.Ordinal) ? new[] { x.Root } : x.Root?.Elements("item") ?? Enumerable.Empty<XElement>();
+            foreach (var e in rows)
+                if ((string)e?.Descendants("effect").FirstOrDefault()?.Attribute("characterIdle") is { Length: > 0 } fx)
+                    idle[fx] = idle.GetValueOrDefault(fx) + 1;
+        }
+        int items = idle.Values.Sum(), xmls = 0, missing = 0, nif = 0;
+        var onGround = new List<string>();
+        foreach (var (xml, n) in idle)
+        {
+            if (table.Get(xml) is not { } parts) { missing++; continue; }
+            xmls++;
+            foreach (var p in parts.Where(p => p.TypeId == EffectSkipTable.TypeNif))
+            {
+                nif++;
+                if (p.OnGround) onGround.Add($"{xml} ({n} items) type {p.AttachKind} node {p.ParentNode ?? "-"} {p.FilePath}");
+            }
+        }
+        TestContext.WriteLine($"{DataSets.Var}: items with a characterIdle effect {items}, effect xmls {idle.Count} ({xmls} read, {missing} not found); nif parts {nif}, on the ground {onGround.Count}");
+        foreach (var o in onGround.Take(40)) TestContext.WriteLine("  on the ground: " + o);
+        Assert.That(xmls, Is.GreaterThan(0), "item idle effect xmls read");
+        Assert.That(onGround, Is.Empty);
+    }
 }
