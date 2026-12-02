@@ -29,6 +29,11 @@ public sealed record SkillCancelledEvent(double Time, int ActorId, long CastUid)
 /// <summary>OnSkillSync (0x3E, scenestategame.cpp:3361): an actor's cast started or updated (<see cref="ActorCast.Sync"/>).</summary>
 public sealed record SkillSyncedEvent(double Time, SkillSync Sync) : ReplayEvent(Time);
 public sealed record SkillDamageEvent(double Time, SkillDamage Damage) : ReplayEvent(Time);
+/// <summary>OnRegionSkill mode 1 (@0x141720e50, scenestategame.cpp:7740-7742): the region skill object of the id leaves the
+/// field (WorldService::RemoveRegionSkillObject). The client handles it in the packet switch after every SkillDamage that came
+/// before it (scenestategame.cpp:1528, :1537), so a region's last damage (mode 5, OnRegionSkillDamage :7766, whose record
+/// takes the object's skill and level) still finds the object; queued here behind those damage events.</summary>
+public sealed record RegionSkillRemovedEvent(double Time, int RegionId) : ReplayEvent(Time);
 /// <summary>An npc's HP stat (OnStat, CNpc::vfunc_90): the current, the total max and the base max (FUN_141670a30(4)).</summary>
 public sealed record NpcHpEvent(double Time, int ObjectId, long Current, long Max, long Base = 0) : ReplayEvent(Time);
 /// <summary>An npc's current attack speed (stat 0xd) from a Stat packet (CNpc::vfunc_90), which its casts' speed reads.</summary>
@@ -195,6 +200,9 @@ public sealed class FieldTracker {
             case Ms2.Net.Inbound.SkillUse: Events.Enqueue(new SkillUsedEvent(Time, SkillUse.Read(p.Reader()))); break;
             case Ms2.Net.Inbound.SkillSync: Events.Enqueue(new SkillSyncedEvent(Time, SkillSync.Read(p.Reader()))); break;
             case Ms2.Net.Inbound.SkillCancel: { var c = SkillCancel.Read(p.Reader()); Events.Enqueue(new SkillCancelledEvent(Time, c.ActorId, c.CastUid)); break; }
+            case Ms2.Net.Inbound.RegionSkill:
+                if (RegionSkillMessage.Read(p.Reader()) is RegionSkillMessage.Remove gone) Events.Enqueue(new RegionSkillRemovedEvent(Time, gone.Id));
+                break;
             case Ms2.Net.Inbound.SkillDamage: {
                 var d = SkillDamage.Read(p.Reader(), Profile);
                 // mode 0 (CSceneStateGame::FUN_14171c1d0, scenestategame.cpp:5511) names no hit targets, only the magics'

@@ -351,4 +351,30 @@ public class FieldTrackerTests {
         var e = t.Events.Single() as SkillDamageEvent;
         Assert.That((e?.Damage.Mode, e?.Damage.OwnerId, e?.Damage.Value1), Is.EqualTo(((byte?) 4, (int?) 77, (long?) 120)));
     }
+    /// <summary>
+    /// A region's last damage and its removal often come in one burst (the server sends the damage, then mode 1). The client
+    /// runs both in its packet switch in that order (scenestategame.cpp:1528, :1537), so OnRegionSkillDamage (:7766) still
+    /// finds the region skill object whose skill and level its record takes; OnRegionSkill mode 1 (@0x141720e50, :7740-7742)
+    /// then removes it. The tracker queues the removal behind the damage, so the drain sees the same order.
+    /// </summary>
+    [Test]
+    public void ARegionsRemovalIsQueuedBehindItsDamage() {
+        var add = new ByteWriter();
+        add.WriteByte(0); add.WriteInt(50000144); add.WriteInt(10000001); add.WriteInt(0); add.WriteByte(1);
+        add.WriteFloat(3600); add.WriteFloat(-7050); add.WriteFloat(2700); add.WriteInt(10600052); add.WriteShort(4); add.WriteFloat(0); add.WriteFloat(0);
+        var hit = new ByteWriter();
+        hit.WriteByte(5); hit.WriteLong(0x77); hit.WriteInt(10000001); hit.WriteInt(50000144); hit.WriteByte(0); hit.WriteByte(1);
+        hit.WriteInt(50000143); hit.WriteByte(1); hit.WriteShort(0); hit.WriteShort(0); hit.WriteShort(0);
+        hit.WriteFloat(0); hit.WriteFloat(1); hit.WriteFloat(0); hit.WriteByte(1); hit.WriteLong(31);
+        var remove = new ByteWriter();
+        remove.WriteByte(1); remove.WriteInt(50000144);
+        var t = new FieldTracker();
+        t.Inbound(Packet(Inbound.RegionSkill, Bytes(add)));
+        t.Inbound(Packet(Inbound.SkillDamage, Bytes(hit)));
+        t.Inbound(Packet(Inbound.RegionSkill, Bytes(remove)));
+        var events = t.Events.ToArray();
+        Assert.That(events.Select(e => e.GetType().Name), Is.EqualTo(new[] { "SkillDamageEvent", "RegionSkillRemovedEvent" }));
+        Assert.That(((SkillDamageEvent) events[0]).Damage.RegionId, Is.EqualTo(50000144));
+        Assert.That(events[1] is RegionSkillRemovedEvent { RegionId: 50000144 }, Is.True);
+    }
 }

@@ -674,6 +674,9 @@ public sealed partial class RemoteLayer : Node3D
 
     /// <summary>The skill and level of a region skill object of the field by its id (OnRegionSkill mode 0); null for none.</summary>
     public Func<int, (int Skill, short Level)?> RegionSkillOf;
+    /// <summary>A region skill object leaves the field (OnRegionSkill mode 1), run when the drain reaches its
+    /// <see cref="RegionSkillRemovedEvent"/>: the damage queued before it has taken the object's skill and level by then.</summary>
+    public Action<int> RegionSkillRemoved;
 
     Ms2.Ui.Skills.SkillDamageTable SkillDamage => skillDamage ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).SkillDamage;
     Ms2.Ui.Skills.SkillDataTable skillRows;
@@ -1311,6 +1314,7 @@ public sealed partial class RemoteLayer : Node3D
                     // while CPet::vfunc_127 holds): the field's pets have no object here, and vfunc_127 is not recovered.
                     if (users.TryGetValue(tb.ObjectId, out var tu)) tu.Death.Hit(tb.Kind, tb.Value, tb.Hitter, World.FieldContents.Constants(packs), ViewerPosition, HitSoundRand);
                     break;
+                case RegionSkillRemovedEvent regionGone: RegionSkillRemoved?.Invoke(regionGone.RegionId); break;
                 case SkillDamageEvent dmg:
                     // FUN_141671c20 (pcbase.cpp:3922) calls vfunc_112 whenever the target has an entry, a miss (type 2) too
                     // (AddDamage keeps every pair, skillrecord.cpp:554) and whatever the total, when the packet's attack

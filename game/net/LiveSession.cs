@@ -2281,6 +2281,7 @@ public partial class LiveSession : Node
         remote.NpcRemoved = id => NpcRemoved?.Invoke(id);
         remote.UseEffectNifs(EffectNifs);
         remote.RegionSkillOf = id => regionSkills.TryGetValue(id, out var s) ? s : null;
+        remote.RegionSkillRemoved = id => regionSkills.Remove(id);
         remote.Viewer = () => player != null && IsInstanceValid(player) ? player.GlobalPosition : null;
         remote.BattleStanceChanged = (id, on) => BattleStanceChanged?.Invoke(id, on);
         remote.TargetBarOf = () => TargetBar;
@@ -3518,7 +3519,9 @@ public partial class LiveSession : Node
                 // it, mode 2 stops its loop effects. The ids serve mode 5's damage; the field's RegionSkills node draws the effects.
                 var m = Ms2.Net.Packets.RegionSkillMessage.Read(p.Reader());
                 if (m is Ms2.Net.Packets.RegionSkillMessage.Add add) regionSkills[m.Id] = (add.SkillId, add.Level);
-                else if (m is Ms2.Net.Packets.RegionSkillMessage.Remove) regionSkills.Remove(m.Id);
+                // mode 1 leaves the id to the remote layer's drain (RegionSkillRemovedEvent), behind the damage packets that came
+                // before it (the client's packet switch runs them in order); with no remote layer it goes now
+                else if (m is Ms2.Net.Packets.RegionSkillMessage.Remove && remote == null) regionSkills.Remove(m.Id);
                 if (m != null) { RegionSkillLog.Add(m); RegionSkillReceived?.Invoke(m); }
                 if (!LiveCheck) { }
                 else if (m is Ms2.Net.Packets.RegionSkillMessage.Add ra) GD.Print($"live: region {ra.Id} add, skill {ra.SkillId} level {ra.Level}, owner {ra.OwnerId}, {ra.Points.Length} point(s), first {(ra.Points.Length > 0 ? ra.Points[0] : default)}");
