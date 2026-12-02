@@ -36,8 +36,7 @@ public partial class HudScene
         var tables = hudModel.Tables.Skills;
         var book = live != null ? live.SkillBook : Ms2.Ui.UiFixture.NewCharacterSkillBook(tables.Jobs, hudModel.Player.SubJob / 10);
         if (book == null) { GD.Print("skill compact: the live session has no skill book yet"); return; }
-        var jobs = new Ms2.Ui.Skills.JobSystem(tables) { IsFeatureEnabled = hudModel.IsFeatureEnabled };
-        jobs.Read(book);
+        var jobs = Ms2.Ui.Skills.JobSystem.ForPlayer(hudModel, book);   // with the skill set and the tier levels (JobSystemCli::vfunc_1 / vfunc_2)
         var c = new Ms2.Ui.Hud.SkillCompactControlController { Jobs = jobs };
         // ASTooltip(pPlayer, 0x10, 2) + FUN_1409e1b80(id, 0) -> FUN_1409e1c50(id, level, 0)
         var tipPlayer = SkillTooltipPlayer(jobs);

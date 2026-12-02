@@ -90,7 +90,7 @@ public sealed partial class ItemTooltip
     {
         if (Tables.ItemOptions.ConstantOptions(gd, gd.Rank) is not { } c) return "";
         if (c.Stat.Count != 0) return StatValue(c.Stat.Keys.Min(), c.Stat[c.Stat.Keys.Min()]);
-        if (c.Special.Count != 0) return SpecialValue(c.Special.Keys.Min(), c.Special[c.Special.Keys.Min()], null) ?? "";
+        if (c.Special.Count != 0) return SpecialValue(c.Special.Keys.Min(), c.Special[c.Special.Keys.Min()], null);
         return "";
     }
 

@@ -64,7 +64,7 @@ public sealed partial class ItemTooltip
                 special = o.FindSpecialByName(name);                     // FUN_14081d260
                 if (special == 0) continue;
                 if (!specials.TryGetValue(special, out v)) continue;
-                value = SpecialValue(special, v, item.Data) ?? "";       // FUN_140631830
+                value = SpecialValue(special, v, item.Data);       // FUN_140631830
                 rate = o.IsSpecialRate(special);                         // FUN_14081dcd0
                 stat = -1;
             }
@@ -129,7 +129,7 @@ public sealed partial class ItemTooltip
             int special = o.FindSpecialByName(name);
             if (special == 0 || !options.Special[2].TryGetValue(special, out int sv)) continue;
             if (o.IsHighRoll(item.Data, -1, special, sv)) best = true;
-            text.Append(RandomOptionRow(item, 2, -1, special, sv, SpecialValue(special, sv, item.Data) ?? ""));
+            text.Append(RandomOptionRow(item, 2, -1, special, sv, SpecialValue(special, sv, item.Data)));
         }
         return text.Length == 0 ? "" : ClientFormat.Format(Common("s_tooltip_itemoption_kinds_random_nohead"), text.ToString());
     }
