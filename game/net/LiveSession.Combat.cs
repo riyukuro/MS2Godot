@@ -160,7 +160,8 @@ public partial class LiveSession
             $"state {p.State}, script driven {p.ScriptDriven}, server state hold {p.ServerStateHold?.Invoke() == true}, dead hold {p.DeathHoldsMove}, " +
             $"guide hold {Movement.MoveInput.GuideHoldsMove()}, input block {Ms2.Ui.InputBlock.Active}, move cover {Ms2.Ui.FieldMoveCover.Up}, taxi hook set {p.TaxiHold != null}";
         bool Alive(FieldNpcs.Placed n) => n?.Root != null && GodotObject.IsInstanceValid(n.Root) && !goneNpcs.Contains(n.ObjectId);
-        live.Quests.Changed += id => { var q = live.Quests.Get(id); GD.Print($"live: combat quest {id} state {q?.State} progress [{string.Join(" ", q?.Progress ?? System.Array.Empty<long>())}]"); };
+        if (!live.combatQuestLogged) live.Quests.Changed += id => { var q = live.Quests.Get(id); GD.Print($"live: combat quest {id} state {q?.State} progress [{string.Join(" ", q?.Progress ?? System.Array.Empty<long>())}]"); };
+        live.combatQuestLogged = true;     // the quest log line once, though the moves run the combat steps more than once
         live.MesoChanged += (delta, kind) => mesoDelta += delta;
         if (stepsOverride == null) await frames(240);     // the settle after the field entry; the moves' own combat steps come after a move that waited
         int camShots = 0, partySteps = 0;

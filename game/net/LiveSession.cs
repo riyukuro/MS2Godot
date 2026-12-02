@@ -5156,7 +5156,8 @@ public partial class LiveSession : Node
                 else if (step.StartsWith("equip:"))
                 {
                     // "equip:<itemId>:<slot>": the bag item of that id put on (the equip request, slot 5 the right hand), for a character
-                    // whose gear score a dungeon room asks for; the server's equip packet is what dresses it
+                    // whose gear score a dungeon room asks for; the server's equip packet is what dresses it. The combat grammar's
+                    // "equip:<id>:<copies>:<item options>" is taken by the branch above (HarnessSteps.RunsAmongMoves)
                     var parts = step[6..].Split(':');
                     int equipId = int.Parse(parts[0]);
                     var worn = live.Items.All.FirstOrDefault(i => i.Id == equipId);

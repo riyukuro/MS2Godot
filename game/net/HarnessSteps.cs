@@ -21,7 +21,12 @@ public static class HarnessSteps
     };
 
     /// <summary>The step is a combat-grammar step the moves run through the combat step runner.</summary>
-    public static bool RunsAmongMoves(string step) => AmongMoves.Any(p => step.StartsWith(p, StringComparison.Ordinal));
+    public static bool RunsAmongMoves(string step) => AmongMoves.Any(p => step.StartsWith(p, StringComparison.Ordinal)) || EquipWithOptions(step);
+
+    /// <summary>"equip:id:copies:options" (the combat grammar's equip with item command options) is the combat step among the moves
+    /// too. The moves' own "equip:id[:slot]" (a bag item put on by slot) keeps its form: its second part is a slot, the combat
+    /// grammar's a copy count, so only the form with options, which the slot form never had, is told apart.</summary>
+    static bool EquipWithOptions(string step) => step.StartsWith("equip:", StringComparison.Ordinal) && step.Split(':').Length > 3;
 
     /// <summary>The comma separated combat steps of a moves step ("combat:a,b" gives "a,b"; a bare step is its own list).</summary>
     public static string CombatSteps(string step) => step.StartsWith("combat:", StringComparison.Ordinal) ? step[7..] : step;
@@ -91,7 +96,7 @@ public static class HarnessSteps
     public static int? DisplayType(string name) =>
         name.StartsWith("type", StringComparison.Ordinal) && name.Length == 5 && name[4] is >= '1' and <= '5' ? name[4] - '0' : null;
 
-    /// <summary>The trigger step's kinds and what each takes after the id: camera:id:on, cameras:id;id:end, actor:id:show[:anim].</summary>
+    /// <summary>The trigger step's kinds and what each takes after the id: camera:id:on|off, cameras:id;id:end (or 1/0), actor:id:show|hide[:anim].</summary>
     public static readonly string[] TriggerKinds = { "camera", "cameras", "actor" };
 
     /// <summary>
@@ -103,10 +108,10 @@ public static class HarnessSteps
     public static byte[] TriggerBody(string arg, Func<string, int> firstOf)
     {
         var p = arg.Split(':');
-        if (p.Length < 2 || !TriggerKinds.Contains(p[0])) return null;
+        if (p.Length < 3 || !TriggerKinds.Contains(p[0]) || OnWord(p[2]) is not bool isOn) return null;
         var ms = new MemoryStream();
         var w = new BinaryWriter(ms, Encoding.Unicode);
-        bool on() => p.Length > 2 && p[2] != "0";
+        bool on() => isOn;
         int Id(string s) => s == "first" ? firstOf(p[0] == "cameras" ? "camera" : p[0]) : int.Parse(s, CultureInfo.InvariantCulture);
         try
         {
@@ -133,7 +138,10 @@ public static class HarnessSteps
                 }
             }
         }
-        catch (FormatException) { return null; }
+        catch (Exception e) when (e is FormatException or OverflowException) { return null; }
         return ms.ToArray();
     }
+
+    /// <summary>The on/off part of a trigger step: 1, on, show or end; 0, off or hide. Another word is not a trigger step.</summary>
+    static bool? OnWord(string s) => s switch { "1" or "on" or "show" or "end" => true, "0" or "off" or "hide" => false, _ => null };
 }

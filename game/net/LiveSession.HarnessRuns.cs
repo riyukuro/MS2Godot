@@ -18,12 +18,15 @@ namespace Ms2Godot.Net;
 /// displayimage:[name=]xml  the nearest display image interact object (of that name) is given the ranking answer xml (a comma or
 ///              pipe in it written %2C, %7C), the player is put at it and the action key pick shows the guild flag tooltip;
 ///              checks: the object, the tooltip shows.
-/// trigger:camera:id:on | trigger:cameras:id;id:end | trigger:actor:id:show[:anim]  a Trigger packet of the field's trigger
+/// trigger:camera:id:on|off | trigger:cameras:id;id:end | trigger:actor:id:show|hide[:anim]  a Trigger packet of the field's trigger
 ///              object (id, or first of the kind) built as the server sends it and given to the packet handler (OnTrigger);
 ///              logs the camera effect state and the minimap trigger mark; checks: the event was applied.
 /// </summary>
 public partial class LiveSession
 {
+    /// <summary>The combat steps' quest log handler is on (CombatRun runs once per combat step list among the moves).</summary>
+    bool combatQuestLogged;
+
     internal async Task<bool> HarnessStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
         Action<string> shot, Action<string, bool> check)
     {

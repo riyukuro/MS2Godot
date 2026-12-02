@@ -19,6 +19,7 @@ public class HarnessStepsTests
     [TestCase("reactable:5")]
     [TestCase("telescope:1")]
     [TestCase("learningauto:off")]
+    [TestCase("equip:15400293:1:--limit-break 80")]
     public void ObjectStepsRunAmongMoves(string step) => Assert.That(HarnessSteps.RunsAmongMoves(step), Is.True);
 
     [TestCase("warp:2000062")]
@@ -27,6 +28,8 @@ public class HarnessStepsTests
     [TestCase("chat:/kill all")]
     [TestCase("~5")]
     [TestCase("mark:a")]
+    [TestCase("equip:15400293")]
+    [TestCase("equip:15400293:5")]
     public void FieldMovesAreNotCombatSteps(string step) => Assert.That(HarnessSteps.RunsAmongMoves(step), Is.False);
 
     [Test]
@@ -145,9 +148,40 @@ public class HarnessStepsTests
         Assert.That(end, Is.True);
     }
 
+    [TestCase("camera:7:off", (byte)0)]
+    [TestCase("camera:7:on", (byte)1)]
+    [TestCase("camera:7:0", (byte)0)]
+    public void CameraTriggerOnOffWords(string step, byte flag) =>
+        Assert.That(TriggerObjects.Read(new ByteReader(HarnessSteps.TriggerBody(step, _ => 0)), KindOf)[0].Flag, Is.EqualTo(flag));
+
+    [Test]
+    public void ActorHideWordHides()
+    {
+        Assert.That(TriggerObjects.Read(new ByteReader(HarnessSteps.TriggerBody("actor:8:hide", _ => 0)), KindOf)[0].Show, Is.False);
+        Assert.That(TriggerObjects.Read(new ByteReader(HarnessSteps.TriggerBody("actor:8:show", _ => 0)), KindOf)[0].Show, Is.True);
+        var (_, end) = TriggerObjects.ReadCameraObjects(SkipType(HarnessSteps.TriggerBody("cameras:7:end", _ => 0)));
+        Assert.That(end, Is.True);
+    }
+
+    static ByteReader SkipType(byte[] body) { var r = new ByteReader(body); r.ReadByte(); return r; }
+
+    [Test]
+    public void EscapesAndRelativePartsParse()
+    {
+        Assert.That(HarnessSteps.Decode("a%7Cb%2Cc%25d"), Is.EqualTo("a|b,c%d"));
+        Assert.That(HarnessSteps.Decode("%252C"), Is.EqualTo("%2C"));
+        Assert.That(HarnessSteps.PlaceLine("~5 ~-2.5 ~"), Is.EqualTo("/coord ~5 ~-2.5 ~ --force"));
+        Assert.That(HarnessSteps.PlaceLine("~x 0 0"), Is.Null);
+        Assert.That(HarnessSteps.PlacePoint("~5 0 0"), Is.Null);
+    }
+
     [Test]
     public void BadTriggerStepsParseToNull()
     {
+        Assert.That(HarnessSteps.TriggerBody("camera:7", _ => 0), Is.Null);
+        Assert.That(HarnessSteps.TriggerBody("camera:7:maybe", _ => 0), Is.Null);
+        Assert.That(HarnessSteps.TriggerBody("camera:99999999999:1", _ => 0), Is.Null);
+        Assert.That(HarnessSteps.TriggerBody("cameras:7;99999999999:end", _ => 0), Is.Null);
         Assert.That(HarnessSteps.TriggerBody("camera", _ => 0), Is.Null);
         Assert.That(HarnessSteps.TriggerBody("door:1:1", _ => 0), Is.Null);
         Assert.That(HarnessSteps.TriggerBody("camera:x:1", _ => 0), Is.Null);
