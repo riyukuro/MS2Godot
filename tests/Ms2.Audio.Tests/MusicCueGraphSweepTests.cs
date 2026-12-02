@@ -1,4 +1,3 @@
-using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using NUnit.Framework;
 
@@ -9,8 +8,9 @@ namespace Ms2.Audio.Tests;
 /// (MusicIntermission) to 0 or 10 in turn (CSoundEventMgr::OnMusicCallback @0x14177caf0, soundeventmgr.cpp:1369-1386) and the
 /// segment's first matching end link picks the next one. A cue made of a main and a bridge segment (cue 80: 166 -> 168 when
 /// the parameter is 10, 168 -> 166 when it is 0) therefore alternates between the two for as long as it plays; that is the
-/// cue's authored loop, not a repeated cue request. The sweep checks that every cue's link targets exist in its own theme
-/// and that no cue reaches a segment with no matching link while its loop runs, and every field's BGM trigger sound object
+/// cue's authored loop, not a repeated cue request. The sweep checks that every cue's link targets exist and that every
+/// cue plays and then either keeps looping for its first segment starts or ends where a segment has no matching link (an
+/// authored end, counted), that cue 80 walks 166, 168, 166, ..., and that every field's BGM trigger sound object
 /// (MS2TriggerSound with SoundType BGM) names a cue the project holds.
 /// </summary>
 [NonParallelizable]
@@ -71,13 +71,26 @@ public class MusicCueGraphSweepTests
         Assert.That(loops + ends, Is.EqualTo(cues));
     }
 
+    [Test] [GameData("kms")] public void KmsCue80AlternatesMainAndBridge() => MainAndBridge();
+    [Test] [GameData("gms2")] public void Gms2Cue80AlternatesMainAndBridge() => MainAndBridge();
+
+    /// <summary>Cue 80 starts on its main segment 166, the toggle to 10 links it to the bridge 168, the toggle back to 0
+    /// links the bridge to 166 again, for every segment start of the walk.</summary>
+    static void MainAndBridge()
+    {
+        var (path, ended) = Walk(Library().Fev, 80);
+        TestContext.Progress.WriteLine($"cue 80: {string.Join(" ", path)}");
+        Assert.That(ended, Is.False, "cue 80 ended");
+        Assert.That(path, Is.EqualTo(Enumerable.Range(0, Steps).Select(i => i % 2 == 0 ? 166 : 168)));
+    }
+
     [Test] [GameData("kms")] public void KmsEveryFieldBgmTriggerObjectNamesACue() => TriggerObjects();
     [Test] [GameData("gms2")] public void Gms2EveryFieldBgmTriggerObjectNamesACue() => TriggerObjects();
 
     static void TriggerObjects()
     {
         var fev = Library().Fev;
-        using var packs = new PackSet(DataSets.Dir());
+        var packs = AudioData.Packs(DataSets.Dir());
         var flats = new FlatLibrary(packs);
         int fields = 0, objects = 0, withCue = 0;
         var bad = new List<string>();
