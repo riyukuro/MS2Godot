@@ -75,6 +75,14 @@ public partial class HudScene
             FieldMissionReward = round => (fieldMissionTable ??= Ms2.Ui.WorldMap.FieldMissionTable.Load(assets.Packs)).GetReward(round),
             ShowSkillPointToast = (points, subJob) => EnsureRewardNotify().ShowSkillPoint(points, subJob),
             ShowStatPointToast = points => EnsureRewardNotify().ShowStatPoint(points),
+            StampOf = questId =>
+            {
+                // GetStampEvent's attend flag: FUN_140482280(key, false), the event user value list 0
+                if (session.StampEvents.Get(key => session.UserValues.GetBool(0, key, 0, false)) is not { } e) return null;
+                int flag = Ms2.Ui.StampEvents.GetStampFlag(e, questId);
+                return flag == -1 ? null : (flag != 0, e.Tag);
+            },
+            ShowStampToast = (msg, special, tag) => EnsureRewardNotify().ShowStamp(msg, special, tag),
         };
         return n;
     }

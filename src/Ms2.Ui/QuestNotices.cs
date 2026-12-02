@@ -19,7 +19,7 @@ namespace Ms2.Ui;
 /// <item>mode 0 (error): the message box or notice of the error code.</item>
 /// </list>
 /// The event rates of CGameRule::GetQuestAdditionalRewardRate are <see cref="QuestAdditionalRewards"/>' (the QuestAdditionalReward game event).
-/// STILL-OPEN: the stamp event's toast, the wedding mission's exp toast, and the talk window's mode 0 reset after an error.
+/// STILL-OPEN: the wedding mission's exp toast, and the talk window's mode 0 reset after an error.
 /// </summary>
 public sealed class QuestNotices
 {
@@ -95,6 +95,12 @@ public sealed class QuestNotices
     public Action<int, int> ShowSkillPointToast = (_, _) => { };
     /// <summary>UIRewardNotify::FUN_141ac1b50(points) (@0x141ac1b50): the stat point toast.</summary>
     public Action<int> ShowStatPointToast = _ => { };
+
+    /// <summary>GetStampEvent's context and GetStampFlag(questId): the quest's special flag and the event's tag, null when there is no stamp event
+    /// or it has no stamp for the quest (-1).</summary>
+    public Func<int, (bool Special, string Tag)?> StampOf = _ => null;
+    /// <summary>UIRewardNotify::ShowStampNotice(text, special, tag) (@0x141ac1730).</summary>
+    public Action<string, int, string> ShowStampToast = (_, _, _) => { };
 
     /// <summary>Client::Constants QuestRewardSAIgnoreLevel (+0x59c0, default 10: constantsblocks.cpp:991).</summary>
     public Func<int> SaIgnoreLevel = () => DefaultSaIgnoreLevel;
@@ -333,6 +339,18 @@ public sealed class QuestNotices
         // CFieldMission::Complete (@0x140d72df0, unit_140d72a60_questmissionclasses.cpp:145-167): after CQuest::Complete, the round of the
         // field missions completed so far (CountCompletedQuests80) may pay stat or skill points
         if (d.Type == 4) FieldMissionPoints();
+        // CEventMission::Complete (@0x140d73190, :185-198): a stamp event mission (m_78 == 2) shows the stamp notice
+        if (d.Type == 5 && d.EventMission == 2) StampNotice(id);
+    }
+
+    /// <summary>
+    /// The stamp notice of CEventMission::Complete: nothing without a stamp event that has a stamp for the quest (GetStampFlag -1) or without
+    /// the reward notify; else ShowStampNotice(s_stampevent_quest_complete with the quest's name, whether the stamp is special, the event's tag).
+    /// </summary>
+    void StampNotice(int id)
+    {
+        if (StampOf(id) is not { } stamp || !HasRewardNotify()) return;
+        ShowStampToast(ClientFormat.Format(Common("s_stampevent_quest_complete"), table.QuestName(id)), stamp.Special ? 1 : 0, stamp.Tag);
     }
 
     /// <summary>

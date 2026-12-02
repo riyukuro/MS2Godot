@@ -29,6 +29,7 @@ public class QuestRewardNoticeTests
         public readonly QuestBook Book = new();
         public readonly QuestNotices Notices;
         public readonly List<string> Log = new();
+        public readonly Dictionary<int, (bool Special, string Tag)?> Stamps = new();
         public Rig(QuestTable table)
         {
             var state = new State();
@@ -44,6 +45,8 @@ public class QuestRewardNoticeTests
                 ShowItemToast = (i, c) => Log.Add($"item {i} {c}"),
                 ShowSkillPointToast = (p, j) => Log.Add($"skillpoint {p} {j}"),
                 ShowStatPointToast = p => Log.Add($"statpoint {p}"),
+                StampOf = id => Stamps.TryGetValue(id, out var st) ? st : null,
+                ShowStampToast = (m, special, tag) => Log.Add($"stamp {special} {tag} {m}"),
             };
             // as HudScene.QuestEvents: ShowRewards(0) inside Started, ShowRewards(1) inside Rewarded
             Book.Started += Notices.Started;
@@ -316,6 +319,66 @@ public class QuestRewardNoticeTests
         again.Notices.FieldMissionReward = rounds.GetReward;
         again.Start(missions[0]); again.Log.Clear(); again.Complete(missions[0].Id);
         Assert.That(again.Log.Any(l => l.StartsWith("skillpoint") || l.Contains(one)), Is.False, "no reward notify, no toast");
+    }
+
+    /// <summary>CEventMission::Complete (@0x140d73190): an event mission of kind 2 (m_78) shows the stamp notice after CQuest::Complete when
+    /// the stamp event has a stamp for it, with the special flag and tag of the event; kinds 0 and 1 and the other quest types show none.
+    /// Every event mission quest of the data, with and without a stamp.</summary>
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
+    public void EveryStampEventMissionShowsItsStampNotice(string variable, string region)
+    {
+        var table = Table(region);
+        string template = table.Common("s_stampevent_quest_complete");
+        Assert.That(template, Is.Not.Null.And.Not.Empty, "the text of the notice is in the data");
+        var problems = new List<string>();
+        int stamp = 0, other = 0, special = 0;
+        var events = table.Quests.Where(q => q.Type == 5).OrderBy(q => q.Id).ToList();
+        foreach (var d in events)
+        {
+            var r = new Rig(table);
+            r.Book.QuestInfo = id => table.Quest(id) is { } q ? new QuestBook.QuestInfoRow(q.Type, q.Repeat, 0) : null;
+            bool isSpecial = d.Id % 2 == 0;
+            r.Stamps[d.Id] = (isSpecial, "tag" + d.Id);
+            r.Start(d); r.Log.Clear(); r.Complete(d.Id);
+            var got = r.Log.Where(l => l.StartsWith("stamp ")).ToList();
+            if (d.EventMission == 2)
+            {
+                string want = $"stamp {(isSpecial ? 1 : 0)} tag{d.Id} {ClientFormat.Format(template, table.QuestName(d.Id))}";
+                if (got.Count != 1 || got[0] != want) problems.Add($"{d.Id}: {string.Join(" | ", got)} != {want}");
+                if (r.Log.Last() != want) problems.Add($"{d.Id}: the stamp notice is not after the reward toasts");
+                stamp++; if (isSpecial) special++;
+                // no stamp event for the quest (GetStampFlag -1): no notice
+                var none = new Rig(table);
+                none.Book.QuestInfo = r.Book.QuestInfo;
+                none.Start(d); none.Log.Clear(); none.Complete(d.Id);
+                if (none.Log.Any(l => l.StartsWith("stamp "))) problems.Add($"{d.Id}: a stamp notice without a stamp");
+                // no reward notify window: no notice
+                var off = new Rig(table);
+                off.Book.QuestInfo = r.Book.QuestInfo;
+                off.Notices.HasRewardNotify = () => false;
+                off.Stamps[d.Id] = (true, "x");
+                off.Start(d); off.Log.Clear(); off.Complete(d.Id);
+                if (off.Log.Any(l => l.StartsWith("stamp "))) problems.Add($"{d.Id}: a stamp notice without the reward notify");
+            }
+            else
+            {
+                other++;
+                if (got.Count != 0) problems.Add($"{d.Id} (event mission {d.EventMission}): a stamp notice");
+            }
+        }
+        // the other quest types never show it, even with a stamp row for the id
+        foreach (var d in table.Quests.Where(q => q.Type != 5).Take(2000))
+        {
+            var r = new Rig(table);
+            r.Book.QuestInfo = id => table.Quest(id) is { } q ? new QuestBook.QuestInfoRow(q.Type, q.Repeat, 0) : null;
+            r.Stamps[d.Id] = (true, "x");
+            r.Start(d); r.Log.Clear(); r.Complete(d.Id);
+            if (r.Log.Any(l => l.StartsWith("stamp "))) problems.Add($"{d.Id} (type {d.Type}): a stamp notice");
+        }
+        TestContext.Out.WriteLine($"event missions {events.Count}: stamp kind {stamp} (special {special}), other kinds {other}");
+        Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(20)));
     }
 
     [DataCase("MS2_DATA", "KR")]
