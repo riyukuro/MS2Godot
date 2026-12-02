@@ -76,17 +76,29 @@ public class RcG04NpcCoreFieldsTests
             $"{wanted.Count(p => !p.Value.Motion)} talk motion off, {failed.Count} fail");
         Assert.That(t.Rows.Count(), Is.EqualTo(wanted.Count), "a row for every npc that has an available environment, and no other");
         Assert.That(failed, Is.Empty, string.Join("\n", failed.Take(20)));
-        Assert.That(wanted.Count(p => !p.Value.Look), Is.GreaterThan(4000), "the data turns the look off for thousands of npcs");
-        Assert.That(wanted.Count(p => !p.Value.Motion), Is.GreaterThan(400));
+        // not a vacuous oracle: the data turns each flag off somewhere (npc 22000052 above turns the look off)
+        Assert.That(wanted.Count(p => !p.Value.Motion), Is.GreaterThan(0), "some npc turns the talk motion off");
     }
 
-    static bool Flag(XElement env, XElement look, string name)
-    {
-        string v = (string)env.Attribute(name) ?? (string)look?.Attribute(name);
-        return v == null || v.ToLowerInvariant() is "true" or "yes" or "1";
-    }
+    /// <summary>The picked environment's attribute, the GMS2 &lt;basic&gt; child's when it has none (NpcTable.ParseRow merges it).</summary>
+    static string EnvAttr(XElement env, string name) => (string)env.Attribute(name) ?? (string)env.Element("basic")?.Attribute(name);
 
-    // the spawn effect: environment regenEffect, which StateSpawn plays when the spawn state shows the npc (statespawn.cpp:114-127)
+    /// <summary>XmlGetAttr's bool (TiXmlElement::QueryBoolAttribute): true / yes / 1 and false / no / 0 in any case, anything else
+    /// leaves the value; null when the attribute is absent or unreadable.</summary>
+    static bool? QueryBool(string v) =>
+        v == null ? null
+        : v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase) || v == "1" ? true
+        : v.Equals("false", StringComparison.OrdinalIgnoreCase) || v.Equals("no", StringComparison.OrdinalIgnoreCase) || v == "0" ? false
+        : null;
+
+    /// <summary>A talk flag: the environment's own, else GMS2's &lt;lookattarget&gt;, else true (the CNpcData default).</summary>
+    static bool Flag(XElement env, XElement look, string name) =>
+        QueryBool(EnvAttr(env, name)) ?? QueryBool((string)look?.Attribute(name)) ?? true;
+
+    // the spawn effect: environment regenEffect, which StateSpawn plays when the spawn state shows the npc (statespawn.cpp:114-127).
+    // NpcDataCli reads it off the picked environment (npcdatacli.cpp:175; CNpcData::Load, npcdata.cpp:776, FUN_14028f8d0), so an npc
+    // whose environments are all of another locale or a disabled feature has no row and no effect: the number of rows with one
+    // follows the pick, not a fixed count. Every row is checked against its npc xml (GMS2: the environment's own attribute, else its <basic>).
     [DataCase("MS2_GMS2_DATA")]
     [DataCase("MS2_DATA")]
     [DataCase("MS2_KMS2_DEV_DATA")]
@@ -96,15 +108,27 @@ public class RcG04NpcCoreFieldsTests
         using var packs = new PackSet(DataSets.DirOf(data));
         var t = new NpcTable(packs);
         Assert.That(t.Find(22000052)?.RegenEffect, Is.EqualTo("BG/Common/Eff_Test_Regen.xml"));
+        // the oracle: the raw npc xmls, the last file holding an available environment wins the id
+        var wanted = new Dictionary<int, string>();
+        foreach (var (id, n) in NpcRowEnvironmentSweepTests.Npcs(packs))
+            if (Ms2.Ui.FeatureElements.SelectEnvironment(packs, n) is { } env) wanted[id] = EnvAttr(env, "regenEffect");
+        var failed = new List<string>();
+        foreach (var (id, w) in wanted)
+        {
+            var row = t.Find(id);
+            if (row == null) failed.Add($"{id}: no row");
+            else if (row.RegenEffect != w) failed.Add($"{id}: {row.RegenEffect ?? "none"} want {w ?? "none"}");
+        }
         var with = t.Rows.Where(n => !string.IsNullOrEmpty(n.RegenEffect)).ToList();
         var paths = with.GroupBy(n => n.RegenEffect, System.StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).ToList();
         var effects = new EffectTable(packs);
         var missing = paths.Where(g => effects.Get(g.Key) == null).Select(g => $"{g.Key} ({g.Count()})").ToList();
-        TestContext.Out.WriteLine($"{data}: {t.Rows.Count()} rows, {with.Count} with a regenEffect, {paths.Count} paths, {missing.Count} without an effect xml: " +
+        TestContext.Out.WriteLine($"{data}: {wanted.Count} npcs with an environment, {t.Rows.Count()} rows, {with.Count} with a regenEffect, {paths.Count} paths, " +
+            $"{failed.Count} fail, {missing.Count} without an effect xml: " +
             string.Join(", ", paths.Take(12).Select(g => $"{g.Key} {g.Count()}")) + (missing.Count > 0 ? "; missing: " + string.Join(", ", missing) : ""));
-        // KMS2 4,789 of 10,795 rows (BG/Common/Eff_Test_Regen.xml 4,509), KMS2_DEV 4,788 of 10,793, GMS2 4,373 of 10,193
-        Assert.That(with.Count, Is.GreaterThan(4000));
-        Assert.That(missing, Is.Empty);
+        Assert.That(t.Rows.Count(), Is.EqualTo(wanted.Count), "a row for every npc that has an available environment, and no other");
+        Assert.That(failed, Is.Empty, string.Join("\n", failed.Take(20)));
+        Assert.That(missing, Is.Empty, "every regenEffect names an effect xml");
     }
 
     // CNpcData::LoadXml (@0x1406cae60, npcdata.cpp:1448-1563): the groups, hitImmune, rotationDisabled and talkAni off the
