@@ -1971,15 +1971,16 @@ public partial class LiveSession
             if (step.StartsWith("box:all", StringComparison.Ordinal) && (step.Length == 7 || step[7] == ':'))      // box:all[:secs per box]: the own pc put in each trigger box of the field in id order (a room's waves start from a box) until an attackable npc is on the field; the box that started it is logged
             {
                 if (HarnessSteps.BoxAll(step) is not int per) { Check($"{step}: box:all[:secs per box]", false); continue; }
-                var bt = triggerFieldOf(live)?.Triggers; int first = -1, visited = 0;
+                var bt = triggerFieldOf(live)?.Triggers; int first = -1, visited = 0; int? boxField = live.FieldId;
                 foreach (int bid in bt?.BoxIds ?? System.Array.Empty<int>())
                 {
                     if (bt.BoxCenter(bid) is not { } bc || live.player == null || !GodotObject.IsInstanceValid(live.player)) continue;
                     live.player.GlobalPosition = FieldBuilder.ToGodotPoint(bc) + new Vector3(0, 5, 0); live.player.Velocity = Vector3.Zero; visited++;
-                    await until(() => FieldServerNpcs().Any(x => HitNpc(x.ObjectId) && Alive(x)), 60 * per);
+                    await until(() => live.FieldId != boxField || FieldServerNpcs().Any(x => HitNpc(x.ObjectId) && Alive(x)), 60 * per);
+                    if (live.FieldId != boxField) break;      // the box moved the pc to another field: its npcs are no wave of this room, the rest are the old field's points
                     if (FieldServerNpcs().Any(x => HitNpc(x.ObjectId) && Alive(x))) { first = bid; break; }
                 }
-                Check($"{step}: an attackable npc on the field after {visited} box(es) (the box that started it: {first}; boxes {string.Join(' ', bt?.BoxIds ?? System.Array.Empty<int>())})", first >= 0);
+                Check($"{step}: an attackable npc on the field after {visited} box(es){(live.FieldId != boxField ? $", the field changed to {live.FieldId}" : "")} (the box that started it: {first}; boxes {string.Join(' ', bt?.BoxIds ?? System.Array.Empty<int>())})", first >= 0);
                 continue;
             }
             if (step.StartsWith("kill:"))      // kill:<npc id>[:<count>]: the field's server npcs of that id, nearest first, each walked to, faced and attacked until it dies (up to MS2_LIVE_COMBAT_PRESSES presses each; the step ends when the own pc dies)
