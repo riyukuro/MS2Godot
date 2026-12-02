@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Ms2.Formats.World;
 using Ms2.Quest;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
@@ -43,18 +44,36 @@ public class LearningQuestGateTests
         return c;
     }
 
+    /// <summary>
+    /// One rule, two readers: for every field type / instance type pair the guide (its open from the game menu) and the quest's
+    /// dungeon button (CQuest's FUN_140930b70 check, questmanager_1.cpp:251) agree, and exactly the 255 pairs of instance type
+    /// 0 without field type 2 pass (unit_14092f420_accountsessionstate.cpp:797-800).
+    /// </summary>
     [Test]
-    public void TheEntryRuleIsNotFieldType2AndInstanceType0ForEveryPair()
+    public void TheGuideAndTheQuestDungeonButtonShareTheEntryRuleForEveryPair()
     {
-        int allowed = 0;
-        for (int ft = 0; ft < 256; ft++)
-            for (int it = 0; it < 256; it++)
+        var c = Guide(out _);
+        var quest = new QuestData { DisableGiveup = true, GotoDungeonState = 1, GotoDungeonRoom = 7 };
+        var rec = new QuestRecord(100, 1, 0, 0, 0, false, false);
+        var rooms = new DungeonRoomTable(f => f == "DungeonRoom.xml"
+            ? XElement.Parse(@"<ms2><dungeonRoom dungeonRoomID=""7"" groupType=""1"" fieldIDs=""50"" /></ms2>") : null, null, null, null);
+        var meta = FieldMeta.Parse("<ms2/>");
+        var live = new QuestButtonInputs { FieldId = 10, FieldExists = _ => true };
+        int ft = 0, it = 0, allowed = 0;
+        c.FieldEntry = () => (ft, it);
+        for (ft = 0; ft < 256; ft++)
+            for (it = 0; it < 256; it++)
             {
-                bool want = ft != 2 && it == 0;
-                Assert.That(LearningQuestController.EntryAllows(ft, it), Is.EqualTo(want), $"field type {ft}, instance type {it}");
-                if (want) allowed++;
+                live.ServiceType = ft;
+                live.FieldKind = it;
+                bool button = QuestCommon.Buttons(quest, rec, live, meta, new NoQuestState(1), rooms).Contains("gotoDungeon");
+                bool guide = c.PickFirst(false);
+                Assert.That(guide, Is.EqualTo(button), $"field type {ft}, instance type {it}");
+                if (!guide) continue;
+                allowed++;
+                Assert.That(ft != 2 && it == 0, Is.True, $"field type {ft}, instance type {it} opens");
             }
-        Assert.That(allowed, Is.EqualTo(255), "every field type but 2 with instance type 0");
+        Assert.That(allowed, Is.EqualTo(255), "every field type but 2, with instance type 0");
     }
 
     /// <summary>The field entries the client names: the instance types 7 (skillslot.cpp:3324), 8 (FUN_140930b40), 0xd (the
@@ -111,13 +130,5 @@ public class LearningQuestGateTests
         Assert.That(c.PickFirst(true), Is.False);
         Assert.That(c.PickFirst(false), Is.True);
         Assert.That(log, Is.EqualTo(new[] { "open" }));
-    }
-
-    /// <summary>The ctor clears m_80 (uilearningquestdialog.cpp:113): no settings file, so no host is asked for one.</summary>
-    [Test]
-    public void TheGuideReadsAndWritesNoPlaceFile()
-    {
-        var c = Guide(out _);
-        Assert.DoesNotThrow(() => { c.SaveTransform(); c.LoadTransform(); });
     }
 }

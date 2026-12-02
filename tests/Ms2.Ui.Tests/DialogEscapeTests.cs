@@ -79,6 +79,41 @@ public class DialogEscapeTests
         Assert.That(menu.IsClosed, Is.False);
     }
 
+    sealed class RecordingFolder : ICharacterFolder
+    {
+        public readonly List<string> Calls = new();
+        public string Read(string file) { Calls.Add("read " + file); return null; }
+        public void Write(string file, string text) => Calls.Add("write " + file);
+    }
+
+    /// <summary>The guide's ctor clears m_80 (uilearningquestdialog.cpp:114): UIDialog's vfunc_5 and vfunc_4 return at once
+    /// (uidialog.cpp:281, :263), so its load and its close neither read nor write a settings file; the quest log beside it does.</summary>
+    [Test]
+    [GameData]
+    public void TheGuideKeepsNoSettingsFile()
+    {
+        var m = Model();
+        var guide = new LearningQuestController();
+        var folder = new RecordingFolder();
+        var (rt, p) = src.Open(guide.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        var h = new UiHost(p, guide, m) { Folder = folder, ClientStageW = 1280, ClientStageH = 720 };
+        Assert.That(h.Load(), Is.True, guide.Movie + " load: " + string.Join("; ", rt.Errors));
+        Settle(guide);
+        guide.Close();
+        Settle(guide);
+        Assert.That(guide.IsClosed, Is.True);
+        Assert.That(folder.Calls, Is.Empty, "no settings file read on load or written on close");
+
+        var log = new QuestDialogController();
+        var logFolder = new RecordingFolder();
+        var (rt2, p2) = src.Open(log.Movie, r => r.Budget = 20_000_000);
+        p2.StageW = 1280; p2.StageH = 720;
+        var h2 = new UiHost(p2, log, m) { Folder = logFolder, ClientStageW = 1280, ClientStageH = 720 };
+        Assert.That(h2.Load(), Is.True, log.Movie + " load: " + string.Join("; ", rt2.Errors));
+        Assert.That(logFolder.Calls, Has.Some.StartsWith("read "), "the same host reads a dialog's settings file when m_80 is set");
+    }
+
     /// <summary>The fame point board takes Esc through the same walk, in its turn: a dialog opened over it closes first.</summary>
     [Test]
     [GameData]

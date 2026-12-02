@@ -64,6 +64,14 @@ public class QuestCommonTests
         Assert.That(Run(d, Rec(1, false), Live(50)), Is.Empty);              // already in a field of the room
         var live = Live(10); live.ServiceType = 2;
         Assert.That(Run(d, Rec(1, false), live), Is.Empty);                  // FUN_140930b70
+        foreach (int kind in new[] { 7, 8, 0xd, 0xf, 1, 255 })
+        {
+            var room = Live(10); room.FieldKind = kind;                      // an instance field (DAT_143ab287c != 0)
+            Assert.That(Run(d, Rec(1, false), room), Is.Empty, $"instance type {kind}");
+            Assert.That(QuestCommon.FieldEntryAllows(0, kind), Is.False, $"instance type {kind}");
+        }
+        foreach (int type in new[] { 0, 1, 3, 255 })
+            Assert.That(QuestCommon.FieldEntryAllows(type, 0), Is.True, $"field type {type}, instance type 0");
         var party = Live(10); party.DirectQuestFindParty = true;
         Assert.That(Run(d, Rec(1, false), party), Is.EqualTo(new[] { "gotoDungeon", "partyFind" }));
         party.IsMatchSearching = t => t == QuestCommon.ClubBuffTypeOf(1);

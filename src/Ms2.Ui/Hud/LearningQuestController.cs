@@ -18,8 +18,7 @@ namespace Ms2.Ui.Hud;
 /// <remarks>
 /// STILL-OPEN: HasNoHome (mypc.cpp:2075) needs the character's UGC map info (m_sp1618), which the HUD is not fed, so
 /// <see cref="HasNoHome"/> answers as the client without it (no home); the model house dialog 0x4f3f it then opens is
-/// not in the HUD. The
-/// status listener's vfunc_12 and which status events reach vfunc_oa0_9 are not traced; the HUD calls
+/// not in the HUD. The status listener's vfunc_12 and which status events reach vfunc_oa0_9 are not traced; the HUD calls
 /// <see cref="MarkDirty"/> on a level change and a quest record change.
 /// </remarks>
 public sealed class LearningQuestController : UiController
@@ -53,18 +52,12 @@ public sealed class LearningQuestController : UiController
     /// </summary>
     public Func<(int FieldType, int InstanceType)> FieldEntry = () => (0, 0);
 
-    /// <summary>
-    /// FUN_140930b70 (unit_14092f420_accountsessionstate.cpp:794, @0x140930b70): false for field type 2 and for any instance
-    /// type but 0 (a dungeon, raid, arena or other instance field: 7 and 8 and 0xd and 0xf are among those the client names,
-    /// scenestategame.cpp:2360, skillslot.cpp:3324, itemfunctiondispatch.cpp:1834), true for every other entry.
-    /// </summary>
-    public static bool EntryAllows(int fieldType, int instanceType) => fieldType != 2 && instanceType == 0;
-
-    /// <summary>FUN_140930b70 over the current <see cref="FieldEntry"/>: the field lets the guide open.</summary>
+    /// <summary>FUN_140930b70 over the current <see cref="FieldEntry"/> (<see cref="QuestCommon.FieldEntryAllows"/>, the rule the
+    /// quest buttons share): the field lets the guide open.</summary>
     public bool FieldAllows()
     {
         var (fieldType, instanceType) = FieldEntry();
-        return EntryAllows(fieldType, instanceType);
+        return QuestCommon.FieldEntryAllows(fieldType, instanceType);
     }
 
     /// <summary>The ctor (@0x140ea0850) clears m_80: the dialog's settings file is neither read nor written (UIDialog's

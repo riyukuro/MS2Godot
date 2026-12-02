@@ -126,8 +126,17 @@ public static class QuestCommon
         return true;
     }
 
-    /// <summary>FUN_140930b70 (unit_14092f420_accountsessionstate.cpp:794): not service type 2 and field kind 0.</summary>
-    static bool Field930b70(QuestButtonInputs live) => live.ServiceType != 2 && live.FieldKind == 0;
+    /// <summary>
+    /// FUN_140930b70 (@0x140930b70, unit_14092f420_accountsessionstate.cpp:794-801) over the last field entry's two bytes
+    /// (CSceneStateGame::OnRequestFieldEnter, scenestategame.cpp:2341-2342): false for field type 2 (DAT_143ab2878) and for
+    /// any instance type but 0 (DAT_143ab287c; the client names 7, 8, 0xd and 0xf among them: skillslot.cpp:3324, FUN_140930b40,
+    /// scenestategame.cpp:2360, itemfunctiondispatch.cpp:1834), true otherwise; both 0 before any entry. The one rule for every
+    /// reader: the quest's dungeon button here and the learning quest guide's open check (uilearningquestdialog.cpp:323).
+    /// </summary>
+    public static bool FieldEntryAllows(int fieldType, int instanceType) => fieldType != 2 && instanceType == 0;
+
+    /// <summary><see cref="FieldEntryAllows"/> over the inputs' copy of the entry bytes.</summary>
+    static bool Field930b70(QuestButtonInputs live) => FieldEntryAllows(live.ServiceType, live.FieldKind);
 
     /// <summary>
     /// CQuest::FUN_140744670 (questmanager_1.cpp:257-260) over CQuestCommon::FUN_140744670 (questdata.cpp:222-240): the
