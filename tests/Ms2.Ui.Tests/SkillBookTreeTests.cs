@@ -22,6 +22,34 @@ public class SkillBookTreeTests
     static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
     static readonly PerDataSet<GameTables> tablesBySet = new();
 
+    // every movie a test opens: an AS3 error in any of them fails the test (TearDown), except the one the client's own movie
+    // raises on a press of a learnt skill's slot (see DraggingALearntSkillOutRecursesToTheFrameLimitAndStillStartsTheDrag)
+    [ThreadStatic] static List<Runtime> opened;
+
+    [SetUp]
+    public void ForgetOpenedMovies() => opened = new List<Runtime>();
+
+    [TearDown]
+    public void NoUnexpectedAs3Errors()
+    {
+        var all = (opened ?? new List<Runtime>()).SelectMany(r => r.Errors).ToList();
+        opened = null;
+        var unexpected = all.Where(e => !IsSlotPressOverflow(e)).ToList();
+        Assert.That(unexpected, Is.Empty, "AS3 errors during the test");
+    }
+
+    /// <summary>Error #1023 raised on the slot press recursion: the skill slot's handleMousePress re-dispatches a bubbling
+    /// MOUSE_DOWN on its own slot, so the call chain is the SkillSlot press listener repeated up to the VM's frame limit.</summary>
+    static bool IsSlotPressOverflow(string error) =>
+        error.Contains("Error #1023") && error.Contains("SkillSlot/handleMousePress < scaleform.ms2.controls.dialog.SkillBookTree.SkillSlot/handleMousePress");
+
+    static (Runtime Rt, Ms2.Avm2.Flash.Player Player) OpenMovie(MovieSource movies, string key, Action<Runtime> setup)
+    {
+        var r = movies.Open(key, setup);
+        opened?.Add(r.Rt);
+        return r;
+    }
+
     static Func<Ms2.Net.Wire.IOutPacket, bool> Sink(List<Ms2.Net.Wire.IOutPacket> sent) => pk => { sent.Add(pk); return true; };
 
     static PackSet Packs()
@@ -60,7 +88,7 @@ public class SkillBookTreeTests
         c.SkillTooltip = (d, id, lv) => new AsTooltip { ["tooltip"] = "export_common_tooltip_kindsSkill", ["skillID"] = id, ["level"] = lv };
         int requests = 0;
         c.RequestTree += () => requests++;
-        var (rt, p) = src.Open(c.Movie, r => r.Budget = 40_000_000);
+        var (rt, p) = OpenMovie(src, c.Movie, r => r.Budget = 40_000_000);
         p.StageW = 1280; p.StageH = 720;
         var h = new UiHost(p, c, model);
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
@@ -79,7 +107,7 @@ public class SkillBookTreeTests
         var bar = new MainPlayerInfoController();
         var sent = new List<Ms2.Net.Wire.IOutPacket>();
         bar.Send = sent.Add;
-        var (rt, p) = src.Open(bar.Movie, r => r.Budget = 20_000_000);
+        var (rt, p) = OpenMovie(src, bar.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         var h = new UiHost(p, bar, m);
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
@@ -488,7 +516,7 @@ public class SkillBookTreeTests
         var applied = new List<int>();
         var boxes = new List<MessageBoxData>();
         var c = new SkillBookAutoDistributeController { Presets = presets, ApplyDistribute = applied.Add, ShowBox = boxes.Add };
-        var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
+        var (rt, p) = OpenMovie(src, c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         var h = new UiHost(p, c, model);
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
@@ -765,7 +793,7 @@ public class SkillBookTreeTests
         var bar = new MainPlayerInfoController();
         var sent = new List<Ms2.Net.Wire.IOutPacket>();
         bar.Send = sent.Add;
-        var (rt, p) = src.Open(bar.Movie, r => r.Budget = 20_000_000);
+        var (rt, p) = OpenMovie(src, bar.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         var h = new UiHost(p, bar, m);
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
