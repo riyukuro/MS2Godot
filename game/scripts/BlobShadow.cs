@@ -142,6 +142,14 @@ public partial class BlobShadow : MeshInstance3D
         var basis = new Basis(x, n, x.Cross(n)).Scaled(Vector3.One * radius * fade);
         // + 10: the client lifts by 3 on a depth buffer with its bias; Godot z-fights at the camera distance without more
         GlobalTransform = new Transform3D(basis, p + n * (lift + 10f));
-        mat.SetShaderParameter(StrengthParam, Strength * fade);
+        // written only when it changes: every write queues the material's uniform buffer rebuild for the frame, and a
+        // walking owner on flat ground keeps the same value
+        float strength = Strength * fade;
+        if (strength != shownStrength) { shownStrength = strength; mat.SetShaderParameter(StrengthParam, strength); StrengthWrites++; }
     }
+
+    float shownStrength = float.NaN;
+
+    /// <summary>Strength writes since start, every shadow (tests).</summary>
+    public static long StrengthWrites;
 }
