@@ -62,9 +62,10 @@ public static class EffectAttach
         var model = sk?.GetParentOrNull<Node3D>();
         string name = part.ParentNode ?? "";
         int kind = part.AttachKind;
-        int bone = kind == 1 && sk != null && name.Length > 0 ? sk.FindBone(name) : -1;
-        var rows = kind == 1 && bone < 0 && model != null && name.Length > 0 ? DummiesOf(model) : null;
-        var dummy = rows != null ? EffectDummyTable.Find(rows.Rows, name) : null;
+        int bone = -1;
+        Dummies rows = null;
+        EffectDummy dummy = null;
+        if (kind == 1) Named(sk, model, name, out bone, out rows, out dummy);
         bool pc = kind >= 2 && IsPc(actor);
         Node3D mesh = kind == 2 && pc && sk != null && name.Length > 0 ? ItemMesh(sk, name) : null;
         Skeleton3D itemSk = null;
@@ -130,6 +131,35 @@ public static class EffectAttach
         }
         hung = new Hung(host, place, own, on, node);
         return true;
+    }
+
+    /// <summary>GetObjectByName(<paramref name="name"/>) over the actor's model (nifeffectparam.cpp:1079-1112, soundeventmgr.cpp:518):
+    /// a bone of its skeleton, else one of its effect dummies; neither when the name is empty or names the model root
+    /// or a node the model has none of. The one lookup the nif parts and the sound parts share.</summary>
+    static void Named(Skeleton3D sk, Node3D model, string name, out int bone, out Dummies rows, out EffectDummy dummy)
+    {
+        bone = sk != null && name.Length > 0 ? sk.FindBone(name) : -1;
+        rows = bone < 0 && model != null && name.Length > 0 ? DummiesOf(model) : null;
+        dummy = rows != null ? EffectDummyTable.Find(rows.Rows, name) : null;
+    }
+
+    /// <summary>
+    /// The node a sound part with attachToNode follows (CSoundEventEffect::vfunc_3, soundeventmgr.cpp:514-534): the node the
+    /// part's parentNode names under the actor (<see cref="Named"/>: a bone's attachment or an effect dummy, which is kept
+    /// moving while a sound follows it), else the actor itself (the model root's name, no such node, or no model).
+    /// </summary>
+    internal static Node3D SoundParent(Node3D actor, string parentNode)
+    {
+        if (actor == null || string.IsNullOrEmpty(parentNode) || !actor.IsInsideTree()) return actor;
+        var sk = SkeletonOf(actor);
+        var model = sk?.GetParentOrNull<Node3D>();
+        Named(sk, model, parentNode, out int bone, out var rows, out var dummy);
+        switch (EffectAttachRule.WhereSound(bone >= 0, dummy != null))
+        {
+            case EffectHang.Bone: return BoneNode(sk, bone);
+            case EffectHang.Dummy when DummyNode(sk, model, rows, dummy, 0) is { } d: d.Wake(); return d;
+            default: return actor;   // the owner's own node; a dummy whose parent is missing is not attached
+        }
     }
 
     /// <summary>

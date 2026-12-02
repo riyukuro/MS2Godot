@@ -80,6 +80,24 @@ public class VoicePitchSiteTests
         Assert.That(remote, Does.Match(@"EffectOwners\.Register\(r\.Buffs,"), "the remote layer registers no PC's buff list");
     }
 
+    /// <summary>
+    /// An attached sound part follows the node its parentNode names (CSoundEventEffect::vfunc_3, soundeventmgr.cpp:514-534),
+    /// found by the lookup EffectAttach hangs nif parts by, not the actor's root.
+    /// </summary>
+    [Test]
+    public void AnAttachedSoundPartFollowsItsNamedNode()
+    {
+        var game = GameDir();
+        var audio = Code(File.ReadAllText(Path.Combine(game, "audio", "FieldAudio.cs")));
+        int at = audio.IndexOf("int PlayEffectSound(", StringComparison.Ordinal);
+        Assert.That(at, Is.GreaterThanOrEqualTo(0), "PlayEffectSound not found");
+        var body = audio[at..audio.IndexOf("\n    }\n", at, StringComparison.Ordinal)];
+        Assert.That(body, Does.Contain("EffectAttach.SoundParent(actor, part.ParentNode)"), "PlayEffectSound follows no named node");
+        var attach = Code(File.ReadAllText(Path.Combine(game, "net", "EffectAttach.cs")));
+        Assert.That(Regex.Matches(attach, @"\bNamed\(").Count, Is.GreaterThanOrEqualTo(3), "Hang and SoundParent do not share one lookup (declaration + 2 calls)");
+        Assert.That(attach, Does.Contain("EffectAttachRule.WhereSound("), "SoundParent applies no tested rule");
+    }
+
     /// <summary>The call's code text from the line start through its closing parenthesis, comments and string contents
     /// dropped, and its top-level argument count.</summary>
     static (string Code, int Args) Arguments(string text, int open)

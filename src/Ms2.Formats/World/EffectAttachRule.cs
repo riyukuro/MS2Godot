@@ -64,6 +64,14 @@ public static class EffectAttachRule
             _ => EffectHang.World,
         };
 
+    /// <summary>What a soundEvent part with attachToNode follows (CSoundEventEffect::vfunc_3 @0x141776760, soundeventmgr.cpp:514-534):
+    /// GetObjectByName(parentNode) over the owner's node, kept when it is a NiNode, else the owner's own node
+    /// (<see cref="EffectHang.ModelRoot"/> here: the actor's root, for the model root's name, an empty name or a name the model
+    /// has no node of). The bones and the dummies are looked up as <see cref="Where"/> does for type 1, but without a model
+    /// the sound still follows the owner.</summary>
+    public static EffectHang WhereSound(bool parentIsBone, bool parentIsDummy) =>
+        parentIsBone ? EffectHang.Bone : parentIsDummy ? EffectHang.Dummy : EffectHang.ModelRoot;
+
     /// <summary>FUN_14154c580 (:1160-1165): the part's root hangs from a SeparateNode (SeparateNode::UpdateWorldData
     /// @0x1417514f0: identity, then the target world's translate / rotation / scale per update bit) when the update bits are
     /// not all set.</summary>

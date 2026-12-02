@@ -1392,6 +1392,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             if (n == null) continue;
             if (IsInstanceValid(n) && n.IsInsideTree() && IsInstanceValid(voices3d[i]))
             {
+                if (n is Ms2Godot.Net.EffectDummyNode3D dummy) dummy.Wake();   // a dummy follows its parent only while something hangs on it
                 var at = n.GlobalPosition + followOffset3d[i];
                 voices3d[i].GlobalPosition = at;
                 gains3d.Move(i, ToNumerics(at));
@@ -1434,8 +1435,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// vfunc_9 (:577-583) moves the sound to the root's world place each frame, so it follows <paramref name="actor"/> from
     /// where it started; without it, or without an actor, it stays at <paramref name="at"/>.
     /// The part's object code is the bound owner's sound pitch (NoticeMessage::GetObjectCode, :483; <see cref="EffectOwner.SoundPitch"/>),
-    /// so a voice group's sound plays at that row's pitch (<see cref="PitchSoundTable.ForVoice"/>). STILL-OPEN: an attached sound
-    /// follows the actor's root, not the named parentNode.
+    /// so a voice group's sound plays at that row's pitch (<see cref="PitchSoundTable.ForVoice"/>). An attached sound follows the
+    /// node the part's parentNode names under the actor, the actor itself when none (<see cref="Ms2Godot.Net.EffectAttach.SoundParent"/>).
     /// </summary>
     public int PlayEffectSound(EffectPart part, EffectOwner owner, Vector3 at, Node3D actor = null)
     {
@@ -1453,7 +1454,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         if (string.IsNullOrEmpty(ev)) return 0;
         float rate = owner.SoundPitch == 0 || pitchSounds == null ? 1f : PitchSoundTable.Factor(pitchSounds.ForVoice(owner.SoundPitch, part.SoundGroup));
         return PlayEventVoice(part.SoundGroup == null ? ev : part.SoundGroup + "/" + ev, at, part.SoundStartDelayFor(owner.JobCode),
-            1, part.AttachToNode ? actor : null, rate);
+            1, part.AttachToNode ? Ms2Godot.Net.EffectAttach.SoundParent(actor, part.ParentNode) : null, rate);
     }
 
     /// <summary>
