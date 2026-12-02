@@ -168,6 +168,8 @@ public partial class HudScene
                 MaxLevel = () => t.GuildAccumExp.Count == 0 ? 0 : t.GuildAccumExp.Keys.Last(),
             };
             c.MemberPopupRequested += (x, y, member) => EnsurePopupMenu().OpenForGuildMember(x, y, member);   // PopUpMenuFromGuildMember
+            c.RequestPopupRequested += (x, y, id, name) =>   // OnAcceptGuildMemeberPopupMenu: FUN_141a7f090 on the 0x4e39 menu
+                EnsurePopupMenu().OpenForGuildRequest(x, y, id, name, hudModel.HasLocalPlayer ? hudModel.Player : null);
             c.RankingRequested += category => GD.Print($"guild: the ranking dialog (0x4f24, category {category}) is not in this HUD");
             c.RankPageRequested += WebBrowser.Navigate;
             c.PopupRequested += (x, y, name) => GD.Print($"guild: master popup for {name} (0x4e39 is not in this HUD)");

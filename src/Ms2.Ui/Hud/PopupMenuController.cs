@@ -70,6 +70,9 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// <summary>OnGuildMemberPopupMenu's Unk_PopupMenuInfo (uiguilddialog.cpp:823): mode 3, flags 0x63de (the party slot's
     /// without trade), type 1, an empty info string.</summary>
     public const int GuildMemberFlags = 0x63de;
+    /// <summary>UIGuildDialog::OnAcceptGuildMemeberPopupMenu's Unk_PopupMenuInfo (uiguilddialog.cpp:1392): mode 3, flags 0x3f3fe,
+    /// type 0, an empty info string.</summary>
+    public const int GuildRequestFlags = 0x3f3fe;
     /// <summary>FUN_141a8ab90's Unk_PopupMenuInfo for a PC clicked in the field (uipartydialog.cpp:3776): mode 1 (placed beside
     /// the PC on screen), flags 0x3f3fe, type 1, an empty info string; PopUpMenu's own type 10.</summary>
     public const int FieldPcMode = 1, FieldPcFlags = 0x3f3fe, FieldPcType = 1;
@@ -271,6 +274,21 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if (Buddies.FindBuddy(0, proxy.CharacterId, proxy.Name) is { } buddy) BuddyId = buddy.Id;
         int kind = proxy.CharacterId == SelfCharacterId ? 1 : 2;
         if (!Open(t, flags, kind)) ResetState();
+    }
+
+    /// <summary>
+    /// UIGuildDialog::OnAcceptGuildMemeberPopupMenu (uiguilddialog.cpp:1379-1398), the right click on a join request at the movie
+    /// position (x, y): FUN_141a7f090 (@0x141a7f090, uipartydialog.cpp:2102) with the info (mode 3, <see cref="GuildRequestFlags"/>,
+    /// type 0, ""): ClosePopup; no local player, nothing; ApplyMenuInfo; OpenFromCharName with the name and the character id.
+    /// The account (FindMemberByCharacterId's data.f00), the menu type 0xd (m_110) and CopyOwnGuild's guild (m_138, m_140, m_148)
+    /// only feed CUserReportData, which this menu does not send.
+    /// </summary>
+    public void OpenForGuildRequest(float x, float y, long characterId, string name, PlayerState self)
+    {
+        ClosePopup();
+        if (self == null) return;
+        ApplyMenuInfo(PartySlotMode, 0, "");
+        if (!OpenFromCharName(x, y, 0, characterId, name, GuildRequestFlags)) ResetState();
     }
 
     /// <summary>OpenFromCharName (:2537) through FUN_141a834e0 (:2686) with nMode 2 and nDir 1: the header is the name only (no

@@ -140,6 +140,9 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
     /// <summary>OnGuildMemberPopupMenu (:811): a member's right click, the popup 0x4e39 at (x, y) for the member found by
     /// name (UIPopUpMenu::PopUpMenuFromGuildMember, <see cref="PopupMenuController.OpenForGuildMember"/>).</summary>
     public event Action<float, float, GuildMember> MemberPopupRequested;
+    /// <summary>OnAcceptGuildMemeberPopupMenu (:1379): the join request list's right click at the movie position, the character id
+    /// (ParseUInt64W of the id text) and the name, for the 0x4e39 menu's FUN_141a7f090.</summary>
+    public event Action<float, float, long, string> RequestPopupRequested;
     /// <summary>IsFeatureEnabled(0x3f): the rank buttons open the ranking dialog 0x4f24.</summary>
     public const int RankingDialogFeature = 0x3f;
     /// <summary>IsFeatureEnabled(0x3b): without the dialog, the rank buttons open a maview page.</summary>
@@ -1599,6 +1602,10 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
             case "onguildmemberpopupmenu":
                 // :811: x, y, the name; FindMemberByName, then PopUpMenuFromGuildMember on the 0x4e39 menu
                 if (args.Length > 2 && Book.FindMemberByName(Str(2)) is { } clicked) MemberPopupRequested?.Invoke(Float(0), Float(1), clicked);
+                return true;
+            case "onacceptguildmemeberpopupmenu":
+                // :1379: x, y, ParseUInt64W(the id text), the name; FindPopupMenu(0x4e39), CopyOwnGuild, FUN_141a7f090(info, name, id, account, 0xd, 1)
+                if (args.Length > 0) RequestPopupRequested?.Invoke(Float(0), Float(1), unchecked((long)ReservedWords.ParseUInt64(Str(2))), Str(3));
                 return true;
             case "onsearchguildmasterpopupmenu":
                 if (args.Length > 0) PopupRequested?.Invoke(Float(0), Float(1), Str(2));
