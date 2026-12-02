@@ -925,7 +925,10 @@ public sealed class AdditionalBuffList
     /// m_motion.m_nSoundPitch as FUN_140972a00 (additionalcli_2.cpp:1083-1085) sums it: the last nonzero &lt;Motion soundPitch&gt; of
     /// the enabled, unsuspended effects, 0 with none. UpdateSoundPitch (:1129) hands it to the PC (SetSoundPitch); the only reader,
     /// CEffectService::PlayEventVoice (effectservice.cpp:1388), passes it as FUN_1411a5110's last argument, which that call stores as the
-    /// sound effect's object code (SetObjectCode), not as a pitch. STILL-OPEN: no reader of a sound effect's object code is known.
+    /// sound effect's object code (SetObjectCode). The sound event's start (soundeventmgr.cpp:483-487) reads it back
+    /// (NoticeMessage::GetObjectCode @0x140a53090) and, for a group under ms2sound/sound/voice, looks it up as an id of
+    /// Table/pitchSound.xml (SoundPropertyMgr::FindPitch, soundproperty.cpp:724; LoadPitchSound @0x141792570, attributes id,
+    /// pitch and pitchUnit), so it picks the voice's pitch. STILL-OPEN: the pitchSound table and that voice pitch are not here.
     /// </summary>
     public int SoundPitch
     {

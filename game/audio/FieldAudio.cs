@@ -572,7 +572,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// FUN_1411a5110 at <paramref name="position"/> (the PC's vfunc_18) at volume 1 with the object kind's checks. Returns the
     /// event path asked for, null when the table gives none.
     /// STILL-OPEN: the PC's sound pitch (PCBase::GetSoundPitch, m_unk_118; <see cref="Ms2.Ui.Skills.AdditionalBuffList.SoundPitch"/>) is FUN_1411a5110's last
-    /// argument, the sound effect's object code (SetObjectCode); nothing here reads an object code, so it is not passed.
+    /// argument, the sound effect's object code (SetObjectCode), which the voice event's start looks up in Table/pitchSound.xml
+    /// (SoundPropertyMgr::FindPitch) for the voice's pitch; that table is not read here, so it is not passed.
     /// </summary>
     public string PlayEventVoice(int type, int gender, int jobGroup, bool localPlayer, int objectKind, Vector3 position, Vector3? viewer)
     {

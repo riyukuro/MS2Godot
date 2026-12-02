@@ -168,9 +168,11 @@ public static class DamageHitEffects
     /// its own model along the direction within 2000) moves the point onto its model; without a hit it stays.
     /// An npc hit object with property tag 0x11 (<see cref="DamageHitObject.FixedBig"/>, bAttach) starts at the packet's point
     /// instead (the incoming <paramref name="pos"/>): with the owner the direction is the owner's forward, unit, and the point
-    /// goes up by the owner's extent z times 1 + FUN_14109ace0() * 0.2, then vf38_Trace with range 0 returns its start, so the
-    /// point also goes 100 along the direction (:896-899); without the owner the point stays the packet's.
-    /// STILL-OPEN: the pick (the point stays above the target's position).
+    /// goes up by the owner's extent z times 1 + FUN_14109ace0() * 0.2, then vf38_Trace runs with range 0: every pick hit fails
+    /// its distance check but the best point starts as the first hit, so a hit returns that point; only without a hit does the
+    /// trace return its start, and then the point goes 100 along the direction (:896-899). Here the point always takes that
+    /// no-hit path; without the owner the point stays the packet's.
+    /// STILL-OPEN: the pick (the point stays above the target's position; a fixed big monster's point skips the first pick hit).
     /// </summary>
     internal static void Aim(in DamageHitObject target, bool hasOwner, in DamageHitObject owner, int direction, float moveDistance,
         Func<int> rand, ref Vector3 pos, ref Vector3 dir)

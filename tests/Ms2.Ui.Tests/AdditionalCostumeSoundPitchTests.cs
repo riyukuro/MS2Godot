@@ -42,7 +42,7 @@ public class AdditionalCostumeSoundPitchTests
     public void EveryLevelsCostumeSetAndSoundPitchAreTheDatas()
     {
         var packs = TestData.Packs(DataSets.Dir());
-        int levels = 0, costume = 0, pitch = 0;
+        int levels = 0, costume = 0, pitch = 0, heldPitch = 0;
         var wrong = new List<string>();
         foreach (var row in Rows(packs))
         {
@@ -62,12 +62,15 @@ public class AdditionalCostumeSoundPitchTests
                 // the held effect gives the list's pitch (the only effect held, so its own)
                 var list = new AdditionalBuffList((_, _) => lv);
                 list.Add(new BuffPacket(BuffPacket.Add, 5, 1, 5, 0, new BuffState(0, 1000, d.Id, lv.Level, 1, 1), 0));
-                if (list.Find(1) is { Summed: true } && list.SoundPitch != sound) wrong.Add($"{at}: list pitch {list.SoundPitch}, data {sound}");
+                if (list.Find(1) is not { Summed: true }) continue;
+                if (sound != 0) heldPitch++;
+                if (list.SoundPitch != sound) wrong.Add($"{at}: list pitch {list.SoundPitch}, data {sound}");
             }
         }
-        TestContext.Progress.WriteLine($"costume set and sound pitch ({DataSets.Name}): {levels} levels, costumeSetID on {costume}, soundPitch on {pitch}");
+        TestContext.Progress.WriteLine($"costume set and sound pitch ({DataSets.Name}): {levels} levels, costumeSetID on {costume}, soundPitch on {pitch} ({heldPitch} held in the sums)");
         Assert.That(wrong, Is.Empty, string.Join("\n", wrong.Take(40)));
         Assert.That(levels, Is.GreaterThan(1000));
+        if (pitch > 0) Assert.That(heldPitch, Is.GreaterThan(0), "no level with a soundPitch was held in the list's sums");
     }
 
     [Test]
