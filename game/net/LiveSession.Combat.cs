@@ -55,6 +55,12 @@ public partial class LiveSession
 
     public static async Task CombatRun(GameFlow flow, Func<int, Task> frames, Func<Func<bool>, int, Task> until, string stepsOverride = null)
     {
+        try { await CombatRunSteps(flow, frames, until, stepsOverride); }
+        catch (Exception ex) { GD.Print($"live: combat steps ended by {ex.GetType().Name}: {ex}"); throw; }      // a step that throws ended the whole run without a word
+    }
+
+    static async Task CombatRunSteps(GameFlow flow, Func<int, Task> frames, Func<Func<bool>, int, Task> until, string stepsOverride)
+    {
         string steps = stepsOverride ?? System.Environment.GetEnvironmentVariable("MS2_LIVE_COMBAT_STEP");
         string shots = System.Environment.GetEnvironmentVariable("MS2_LIVE_COMBAT_SHOTS");
         if (string.IsNullOrEmpty(steps) || flow.GetTree().CurrentScene is not Ui.HudScene hud || Instance is not { } live) return;
@@ -161,6 +167,15 @@ public partial class LiveSession
             $"guide hold {Movement.MoveInput.GuideHoldsMove()}, input block {Ms2.Ui.InputBlock.Active}, move cover {Ms2.Ui.FieldMoveCover.Up}, taxi hook set {p.TaxiHold != null}";
         // the field's server npcs: the ones added while this run listened plus the ones the field already had (a field entered by an earlier move run raised NpcAdded before this run subscribed)
         System.Collections.Generic.IEnumerable<FieldNpcs.Placed> FieldServerNpcs() => serverNpcs.Concat(live.LiveNpcs).Distinct();
+        // an npc the hit pick offers (an attackable one: not a talk npc or a rescue object)
+        var hitIds = new System.Collections.Generic.HashSet<int>(); ulong hitIdsAt = ulong.MaxValue;
+        // the object ids of the npcs the hit pick sees (attackable ones), read once per frame: a per-npc read made the target pick quadratic and stalled the step in a field with many npcs
+        bool HitNpc(int objectId)
+        {
+            ulong now = Engine.GetProcessFrames();
+            if (hitIdsAt != now) { var hc = new System.Collections.Generic.List<Ms2.Ui.Skills.HitCandidate>(); live.HitCandidates(hc); hitIds.Clear(); foreach (var h in hc) if (h.Kind == Ms2.Ui.Skills.HitKind.Npc) hitIds.Add(h.Id); hitIdsAt = now; }
+            return hitIds.Contains(objectId);
+        }
         bool Alive(FieldNpcs.Placed n) => n?.Root != null && GodotObject.IsInstanceValid(n.Root) && !goneNpcs.Contains(n.ObjectId);
         if (!live.combatQuestLogged) live.Quests.Changed += id => { var q = live.Quests.Get(id); GD.Print($"live: combat quest {id} state {q?.State} progress [{string.Join(" ", q?.Progress ?? System.Array.Empty<long>())}]"); };
         live.combatQuestLogged = true;     // the quest log line once, though the moves run the combat steps more than once
@@ -321,7 +336,7 @@ public partial class LiveSession
             if (step.StartsWith("bagwait:"))      // bagwait:<item id>[:<count>]: until the server has put the item in the bag (no item command of our own)
             {
                 var a = step.Split(':');
-                int id = int.Parse(a[1]), count = a.Length > 2 ? int.Parse(a[2]) : 1;
+                int id = a[1] == "any" ? 0 : int.Parse(a[1]), count = a.Length > 2 ? int.Parse(a[2]) : 1;
                 int Has() => (int)live.Items.All.Where(e => e.Id == id).Sum(e => Math.Max(1L, (long)e.Amount)) + (live.Me.Equips?.Count(e => e.Id == id) ?? 0);
                 await until(() => Has() >= count, 60 * 30);
                 Check($"the server put item {id} in the bag ({Has()} of {count})", Has() >= count);
@@ -1952,17 +1967,32 @@ public partial class LiveSession
                 Check($"{step}: the orb's effect and the end effect spawned", orbLayer.EffectsSpawned > 0 && orbLayer.EndEffectsSpawned > 0);
                 continue;
             }
+            if (step.StartsWith("box:all"))      // box:all[:secs per box]: the own pc put in each trigger box of the field in id order (a room's waves start from a box) until an attackable npc is on the field; the box that started it is logged
+            {
+                var bt = triggerFieldOf(live)?.Triggers; int per = step.Split(':').Length > 2 ? int.Parse(step.Split(':')[2]) : 4; int first = -1, visited = 0;
+                foreach (int bid in bt?.BoxIds ?? System.Array.Empty<int>())
+                {
+                    if (bt.BoxCenter(bid) is not { } bc || live.player == null || !GodotObject.IsInstanceValid(live.player)) continue;
+                    live.player.GlobalPosition = FieldBuilder.ToGodotPoint(bc) + new Vector3(0, 5, 0); live.player.Velocity = Vector3.Zero; visited++;
+                    await until(() => FieldServerNpcs().Any(x => HitNpc(x.ObjectId) && Alive(x)), 60 * per);
+                    if (FieldServerNpcs().Any(x => HitNpc(x.ObjectId) && Alive(x))) { first = bid; break; }
+                }
+                Check($"{step}: an attackable npc on the field after {visited} box(es) (the box that started it: {first}; boxes {string.Join(' ', bt?.BoxIds ?? System.Array.Empty<int>())})", first >= 0);
+                continue;
+            }
             if (step.StartsWith("kill:"))      // kill:<npc id>[:<count>]: the field's server npcs of that id, nearest first, each walked to, faced and attacked until it dies (up to MS2_LIVE_COMBAT_PRESSES presses each; the step ends when the own pc dies)
             {
-                var a = step.Split(':');
-                int id = int.Parse(a[1]), count = a.Length > 2 ? int.Parse(a[2]) : 1, need = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "20")), dead = 0;
+                if (HarnessSteps.Kill(step) is not var (id, count)) { Check($"{step}: kill:<npc id|any>[:count]", false); continue; }
+                int need = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "20")), dead = 0;
                 string failWhy = null;
                 int? field = live.FieldId;
                 for (int i = 0; i < count && live.FieldId == field; i++)
+                try {      // an exception in the step (a boss root freed while it is read) would end the whole run without a word: it is logged and the step fails
                 {
                     FieldNpcs.Placed target = null;
-                    await until(() => (target = FieldServerNpcs().Where(x => x.Row.Id == id && Alive(x)).OrderBy(x => live.player.GlobalPosition.DistanceSquaredTo(x.Position)).FirstOrDefault()) != null, 60 * 30);
+                    await until(() => (target = FieldServerNpcs().Where(x => (id == 0 ? HitNpc(x.ObjectId) : x.Row.Id == id) && Alive(x)).OrderBy(x => live.player.GlobalPosition.DistanceSquaredTo(x.Position)).FirstOrDefault()) != null, 60 * 30);
                     if (target == null) { failWhy = $"no npc {id} on the field within 30 s (not spawned yet, or already dead); alive npc ids: {string.Join(' ', FieldServerNpcs().Where(Alive).GroupBy(x => x.Row.Id).Select(g => $"{g.Key}x{g.Count()}"))}; ever added: {string.Join(' ', FieldServerNpcs().Where(x => x.Row.Id == id).Select(x => $"{x.ObjectId}(root {x.Root != null}, gone {goneNpcs.Contains(x.ObjectId)})"))}"; break; }
+                    GD.Print($"live: combat {step}: target npc {target.ObjectId} (row {target.Row.Id}) at {target.Position}, pc at {live.player.GlobalPosition}");
                     float dist = hud.FaceScripted(target.Position);
                     for (int walk = 0; walk < 60 * 25 && dist > 200 && Alive(target); walk++)
                     {
@@ -1995,16 +2025,27 @@ public partial class LiveSession
                     int cap = Env("MS2_LIVE_COMBAT_PRESSES", "") != "" ? need : (target.Row?.IsBoss == true ? Math.Max(need, 150) : need);
                     int limitFrames = 60 * int.Parse(Env("MS2_LIVE_KILL_SECS", "240"));
                     long hpFirst = Probe().Hp, hpLast = hpFirst;
-                    int frameBudget = limitFrames; bool timedOut = false;
-                    var lastNpcAt = target.Position;
+                    int frameBudget = limitFrames; bool timedOut = false; var killClock = System.Diagnostics.Stopwatch.StartNew(); int killSecs = int.Parse(Env("MS2_LIVE_KILL_SECS", "240"));      // wall clock too: a run at a few frames a second would take minutes of real time for the frame count
+                    var lastNpcAt = target.Position; int reput = 0;
                     // a dead pc's press is refused by the client's own cast gate (hp < 1), so pressing on would only pad the count
                     for (; press < cap && Alive(target) && kills == before && questProgress == progressBefore && live.FieldId == field && !live.Me.Dead; press++)
                     {
-                        if (frameBudget <= 0) { timedOut = true; break; }
+                        if (frameBudget <= 0 || killClock.Elapsed.TotalSeconds > killSecs) { timedOut = true; break; }
+                        if (press % 5 == 0) GD.Print($"live: combat {step}: press {press}: {killClock.Elapsed.TotalSeconds:F0} s, npc hp {Probe().Hp}, pc dead {live.Me.Dead}, casts {casts}");
                         if (PcDisabled()) { disabled++; await until(() => !PcDisabled(), 60 * 5); frameBudget -= 60; }     // stunned or knocked: wait it out rather than pad the count
                         if (!Alive(target)) break;      // it died while the pc waited out a stun
                         lastNpcAt = target.Position;
                         dist = hud.FaceScripted(lastNpcAt);
+                        if (Math.Abs(live.player.GlobalPosition.Y - lastNpcAt.Y) > 150 && reput < 4 && Alive(target) && Env("MS2_LIVE_WALK_ONLY", "0") != "1")
+                        {      // the pc fell to another floor than the boss's: put it beside the boss again at the boss's own height
+                            reput++;
+                            var aw = live.player.GlobalPosition - lastNpcAt; aw.Y = 0;
+                            live.player.GlobalPosition = lastNpcAt + (aw.LengthSquared() > 1e-6f ? aw.Normalized() : Vector3.Forward) * 150 + new Vector3(0, 20, 0);
+                            live.player.Velocity = Vector3.Zero;
+                            await frames(60); frameBudget -= 60;
+                            dist = hud.FaceScripted(lastNpcAt = target.Position);
+                            GD.Print($"live: combat {step}: the pc stood {live.player.GlobalPosition.Y - lastNpcAt.Y:F0} off the boss's height, put again beside it ({reput}): pc {live.player.GlobalPosition}, npc {lastNpcAt}");
+                        }
                         if (dist > 300 && Alive(target) && Env("MS2_LIVE_WALK_ONLY", "0") != "1")      // the boss moved off: walk to it again
                         {
                             far++;
@@ -2036,6 +2077,7 @@ public partial class LiveSession
                         break;
                     }
                 }
+                } catch (Exception ex) { failWhy = $"the step threw {ex.GetType().Name}: {ex.Message}"; GD.Print($"live: combat {step}: {ex}"); break; }
                 Check($"{step}: {dead} of {count} died{(dead == count || failWhy == null ? "" : $": {failWhy}")}", dead == count);
                 continue;
             }

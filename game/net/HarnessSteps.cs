@@ -158,6 +158,19 @@ public static class HarnessSteps
         return (secs, min);
     }
 
+    /// <summary>"kill:&lt;npc id|any&gt;[:count]": the npc row id to kill (0 for "any": the nearest attackable npc) and how many (default 1).
+    /// Null when the id is neither a number nor "any" or the count is not a positive number.</summary>
+    public static (int Id, int Count)? Kill(string step)
+    {
+        if (!step.StartsWith("kill:", StringComparison.Ordinal)) return null;
+        var p = step.Split(':');
+        int id = 0;
+        if (p[1] != "any" && !int.TryParse(p[1], out id)) return null;
+        int count = 1;
+        if (p.Length > 2 && (!int.TryParse(p[2], out count) || count < 1)) return null;
+        return (id, count);
+    }
+
     /// <summary>"skipscene[:chapters[:wait seconds]]": the most cut scene chapters to skip (default 12) and how long to wait for the next
     /// one to start after an answered box (default 8). Null when a part is not a positive number.</summary>
     public static (int Chapters, int WaitSecs)? SkipScene(string step)

@@ -191,6 +191,18 @@ public class HarnessStepsTests
     }
 
     [Test]
+    public void KillStepParsesAnIdOrAny()
+    {
+        Assert.That(HarnessSteps.Kill("kill:24000409"), Is.EqualTo((24000409, 1)));
+        Assert.That(HarnessSteps.Kill("kill:24000409:3"), Is.EqualTo((24000409, 3)));
+        Assert.That(HarnessSteps.Kill("kill:any"), Is.EqualTo((0, 1)));      // any attackable npc: the step used to throw on "any" before its try and ended the run in silence
+        Assert.That(HarnessSteps.Kill("kill:any:2"), Is.EqualTo((0, 2)));
+        Assert.That(HarnessSteps.Kill("kill:boss"), Is.Null);
+        Assert.That(HarnessSteps.Kill("kill:1:0"), Is.Null);
+        Assert.That(HarnessSteps.Kill("killcount:3"), Is.Null);
+    }
+
+    [Test]
     public void SkipSceneStepParses()
     {
         Assert.That(HarnessSteps.SkipScene("skipscene"), Is.EqualTo((12, 8)));

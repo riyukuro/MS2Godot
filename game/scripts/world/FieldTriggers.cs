@@ -142,6 +142,8 @@ public sealed class FieldTriggers
 
     /// <summary>The centre of the field's trigger box of that id (the server's box conditions; scripted runs stand in it).</summary>
     public Vec3? BoxCenter(int id) => boxes.TryGetValue(id, out var c) ? c : null;
+    /// <summary>The ids of the field's trigger boxes, lowest first (a scripted run visits them to start a room's waves).</summary>
+    public System.Collections.Generic.IReadOnlyList<int> BoxIds => boxes.Keys.OrderBy(k => k).ToArray();
 
     /// <summary>CTriggerService::ObjectContains (@0x141863100, triggerservice.cpp:784-792): the trigger object of that id
     /// (m_mapObjects) holds the point, which only a trigger box does (TriggerObject::Contains, triggeractioncli.cpp:400-427:
