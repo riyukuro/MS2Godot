@@ -98,4 +98,39 @@ public class QuestTextWordsSweepTests
         Assert.That(texts, Is.GreaterThan(0));
         Assert.That(left, Is.Empty, string.Join("\n", left));
     }
+
+    /// <summary>
+    /// The client keeps every available row with text of these tables as it stands (LoadNames, FUN_141814310,
+    /// stringtable.cpp:1076-1106: no marker test) and reads only its own kr folder, which holds no localisation marker in them.
+    /// The other folders do (the KMS2 en skill names hold over a thousand "SKILLNAME_&lt;id&gt;_NAME:[F]Develop"): those rows
+    /// read as the next language's text or as none, the rule GameStrings.Table and AddTable follow, never the marker.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void TheWordTablesNeverReadAMarker([Values("en", "kr")] string language)
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        if (!packs.Exists("Xml", $"string/{language}/stringcommon.xml")) Assert.Ignore($"no {language} strings");
+        var w = new ReservedWords();
+        w.AddGameStringTables(packs, new[] { language });
+        var entries = packs.List("Xml").ToList();
+        int markers = 0;
+        var read = new List<string>();
+        foreach (var (table, file) in ReservedWords.GameStringTables)
+        {
+            string main = $"string/{language}/{file}.xml", part = $"string/{language}/{file}_";
+            foreach (var e in entries.Where(e => string.Equals(e, main, StringComparison.OrdinalIgnoreCase)
+                                              || e.StartsWith(part, StringComparison.OrdinalIgnoreCase) && char.IsDigit(e[part.Length])))
+                foreach (var k in System.Xml.Linq.XDocument.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", e)).TrimStart('\uFEFF')).Root!.Elements("key"))
+                {
+                    if (!Ms2.Formats.World.GameStrings.IsUntranslated((string)k.Attribute("name"))) continue;
+                    markers++;
+                    string now = w.Get(table, FieldMissions.Long((string)k.Attribute("id")));
+                    if (Ms2.Formats.World.GameStrings.IsUntranslated(now) && read.Count < 20) read.Add($"{file} {(string)k.Attribute("id")}: {now}");
+                }
+        }
+        TestContext.Out.WriteLine($"{language}: {markers} marker rows in the word tables");
+        if (language == "kr") Assert.That(markers, Is.Zero, "the client's own folder holds a marker: it would show it");
+        Assert.That(read, Is.Empty, string.Join("\n", read));
+    }
 }

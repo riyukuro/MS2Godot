@@ -337,7 +337,13 @@ public sealed partial class ReservedWords
         (MasteryRecipeName, "stringmasteryreceipename"), (MasteryRecipeNamePlural, "stringmasteryreceipenameplural"),
     };
 
-    /// <summary>Reads <see cref="GameStringTables"/> into this table (the rows of the preferred language first, as GameStrings.Table gives them).</summary>
+    /// <summary>
+    /// Reads <see cref="GameStringTables"/> into this table (the rows of the preferred language first, as GameStrings.Table gives
+    /// them). The client keeps every available row with text as it stands (LoadNames, FUN_141814310, stringtable.cpp:1076-1106)
+    /// from its kr folder, which holds no localisation marker in these tables; a marker row of another folder reads as the next
+    /// language's text or none (GameStrings.Table drops it), the rule
+    /// <see cref="AddTable(int, XDocument, Func{XElement, bool}, bool)"/> keeps.
+    /// </summary>
     public void AddGameStringTables(Ms2.Formats.Pack.PackSet packs, string[] languages)
     {
         var strings = new Ms2.Formats.World.GameStrings(packs, languages);
