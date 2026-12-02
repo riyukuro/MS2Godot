@@ -75,6 +75,12 @@ public partial class RemoteLayer
     /// <summary>The list's shield bar (MyPC::vfunc_81 / PC::vfunc_81), read when a shield level is added, changed or removed.</summary>
     public static Func<IShieldBar> ShieldBarOf(int objectId) => () => LiveShieldBars.Live?.Of(objectId);
 
+    /// <summary>Unk_AcFindUI(20378) for another owner's list: the HUD's stance gauge, which a modify or stop of an effect the own
+    /// PC cast moves or stops on any list (additionalcli_1.cpp:174-181, :302-309).</summary>
+    static IStanceBar StanceBarLive() => LiveSession.Instance?.StanceBar;
+    /// <summary>g_upperTargetId for another owner's list's stance hooks.</summary>
+    static int UpperTargetLive() => LiveSession.Instance?.UpperTargetId ?? 0;
+
     /// <summary>The shield layer's player of an object id: the local player or another player (an npc has no shield bar).
     /// Its height is PCBase::FUN_141670390: OffsetPcHpbar, m_f174 and the mount's hpBarOffsetY.</summary>
     LiveShieldBars.Target? ShieldTarget(int objectId)
@@ -114,6 +120,8 @@ public partial class RemoteLayer
             OwnerIsNpc = true, OwnerIsBoss = npcs.RowOf(n.ObjectId)?.IsBoss == true, UpperBar = TargetBar, DuelBar = () => DuelBarOf?.Invoke(),
             LapenshardBar = () => TargetBar()?.Lapenshard,
             Body = new NpcBuffBody(this, n.ObjectId),
+            Stances = stances ??= Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Stances,
+            StanceBar = StanceBarLive, StanceUpperTargetId = UpperTargetLive,
         };
         foreach (var b in n.Buffs) list.Apply(Ms2.Net.Packets.BuffPacket.FromAdd(b) with { FromList = true });
         npcBuffs[n.ObjectId] = list;

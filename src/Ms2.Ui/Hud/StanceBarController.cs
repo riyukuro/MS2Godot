@@ -39,11 +39,15 @@ public sealed class StanceBarController : UiController, IStanceBar
 
     object Root => Host?.Entity;    // m_30
 
-    /// <summary>vfunc_3 (@0x140ba22e0): the state reset, then UIHeadUpDisplay's hide.</summary>
+    /// <summary>UIHeadUpDisplay::vfunc_3 (uiheadupdisplay.cpp:64, FUN_1422dc080): the host unloads the movie.</summary>
+    public Action UnloadMovie;
+
+    /// <summary>vfunc_3 (@0x140ba22e0): the state reset, then UIHeadUpDisplay::vfunc_3 (m_68 0 and the movie unloaded).</summary>
     public void Hide()
     {
         stopped = false;
         step = 1;
+        UnloadMovie?.Invoke();
     }
 
     /// <summary>StartStance (@0x140ba2390) -> FUN_140ba2520: the state reset, then startStance(m_b, m_a).</summary>

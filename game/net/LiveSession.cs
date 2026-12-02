@@ -714,6 +714,9 @@ public partial class LiveSession : Node
     /// <summary>The HUD's target HP bar (UIUpperHpBar 0x4e3d); the field's npcs and players feed it on add, remove, HP and
     /// damage records. Null without a HUD.</summary>
     public Ms2.Ui.Hud.UpperHpBarController TargetBar;
+    /// <summary>The HUD's stance gauge (UIStanceBar 0x4f9a, Unk_AcFindUI(20378)); every buff list of the field feeds it for an
+    /// effect the own PC cast. Null without a HUD or without the movie.</summary>
+    public Ms2.Ui.Skills.IStanceBar StanceBar;
     /// <summary>The HUD's kill counter (UIKillCount 0x4e51); the own PC's hit records feed it. Null without a HUD.</summary>
     public Ms2.Ui.Hud.KillCountController KillCount;
     /// <summary>The HUD's npc duel bar (UINpcDuelHPBarDialog 0x4f62); the npcs' buff lists feed its effect clip. Null without

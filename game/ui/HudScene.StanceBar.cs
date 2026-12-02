@@ -19,8 +19,20 @@ public partial class HudScene
     void StanceGauge(Control ui)
     {
         if (assets.Movies.Movie("uistancebar") == null) return;
-        StanceBar = new StanceBarController();
+        StanceBar = new StanceBarController { UnloadMovie = UnloadStanceBar };
         stanceBar = new MovieDialog(assets, StanceBar, NewModel(), ScreenMode.PixelSize(GetWindow()));
         ui.AddChild(stanceBar);
+        if (Ms2Godot.Net.LiveSession.Instance is { } live) live.StanceBar = StanceBar;   // the field's other buff lists feed it
+    }
+
+    /// <summary>UIHeadUpDisplay::vfunc_3 of the gauge (FUN_1422dc080): its movie unloads; the controller stays, so a later
+    /// stance call finds no movie and does nothing.</summary>
+    void UnloadStanceBar()
+    {
+        if (stanceBar == null) return;
+        var m = stanceBar;
+        stanceBar = null;
+        m.Host.Unload();
+        m.QueueFree();          // no RemoveChild: it runs from _ExitTree, while the HUD's children are leaving
     }
 }

@@ -112,6 +112,37 @@ public partial class HudTests
         Assert.That(bar.Calls, Is.Empty, "another PC's stance: no start (IsOwnerMyPC) and its caster is not the own PC");
     }
 
+    /// <summary>
+    /// The modify and stop hooks run on every AdditionalCliList (DecodeModifyPacket's bMe, additionalcli_1.cpp:174-181, and
+    /// StopEffects, :302-309): another owner's list (its UpperTargetId 0, the session's id handed through StanceUpperTargetId)
+    /// moves and stops the gauge for an effect the own PC cast, never for one another actor cast, and never starts it.
+    /// </summary>
+    [Test]
+    public void AnotherOwnersListMovesAndStopsTheStanceBarForTheOwnCast()
+    {
+        var bar = new StanceRecorder();
+        uint now = 10000;
+        var other = new AdditionalBuffList(StanceLevel)
+        {
+            ServerTick = () => now, Stances = StanceRows(), StanceBar = () => bar, StanceUpperTargetId = () => 1,
+        };
+        other.Apply(StanceAdd(1, StanceEffect, now, now + 30000));
+        other.Apply(StanceAdd(2, HitCountEffect, now, now + 30000));
+        Assert.That(bar.Calls, Is.Empty, "the add's start is the own list's alone (IsOwnerMyPC)");
+        other.Apply(StanceModify(1, StanceEffect, now, now + 20000, 1));
+        other.Apply(StanceModify(2, HitCountEffect, now, now + 30000, 20));
+        Assert.That(bar.Calls, Is.EqualTo(new[] { "time 20000", "step 2" }), "bMe: the own PC cast it");
+        other.Apply(StanceModify(1, StanceEffect, now, now + 10000, 1, caster: 5));
+        Assert.That(bar.Calls, Has.Count.EqualTo(2), "another caster moves nothing");
+        other.Apply(StanceRemove(2));
+        other.Apply(StanceAdd(3, StanceEffect, now, now + 30000, caster: 5));
+        other.Apply(StanceRemove(3, caster: 5));
+        Assert.That(bar.Calls, Has.Count.EqualTo(2), "a hit count effect's stop, and another caster's stance stop, stop nothing");
+        other.Apply(StanceAdd(4, StanceEffect, now, now + 30000, caster: 1));
+        other.Apply(StanceRemove(4));
+        Assert.That(bar.Calls[^1], Is.EqualTo("stop"), "the own cast stance stops the gauge from another owner's list");
+    }
+
     /// <summary>Whole list: every Table/stance.xml row of the data set. Its stance effect and its hit count effect exist, its
     /// damage and finish skills exist, the own add of the stance effect starts the gauge with that effect's durationTick, and
     /// every level's hit count gives that level's step. The GMS2 data ships neither the table nor the movie: no row, no gauge.</summary>
@@ -193,7 +224,10 @@ public partial class HudTests
         Assert.That(root.currentLabel, Is.Not.EqualTo("hide"), "the movie runs again (shown behind the controller's back)");
         c.StopStance();
         Assert.That(root.currentLabel, Is.Not.EqualTo("hide"), "m_84: the second stop does not reach the movie");
+        int unloads = 0;
+        c.UnloadMovie = () => unloads++;
         c.Hide();
         Assert.That((c.Stopped, c.Step), Is.EqualTo((false, 1)));
+        Assert.That(unloads, Is.EqualTo(1), "UIHeadUpDisplay::vfunc_3: the movie unloads");
     }
 }

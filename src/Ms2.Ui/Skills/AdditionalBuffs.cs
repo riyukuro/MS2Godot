@@ -308,8 +308,13 @@ public sealed class AdditionalBuffList
     public Func<bool> OwnerDead;
     /// <summary>Unk_AcFindUI(0x4f73): the lapenshard shield bar, null when there is none.</summary>
     public Func<ILapenshardShieldBar> LapenshardBar;
-    /// <summary>Unk_AcFindUI(20378): the stance bar, null when none is loaded.</summary>
+    /// <summary>Unk_AcFindUI(20378): the stance bar, null when none is loaded. Every list of the field has it: the add's start is
+    /// the own list's (IsOwnerMyPC), the modify and stop hooks run on any list for an effect the own PC cast (bMe).</summary>
     public Func<IStanceBar> StanceBar;
+    /// <summary>g_upperTargetId as the stance hooks read it (bMe, additionalcli_1.cpp:174-181, :302-309); null reads
+    /// <see cref="UpperTargetId"/>. The field's other lists keep UpperTargetId 0 (their icon rules read it), so they hand the
+    /// session's id here.</summary>
+    public Func<int> StanceUpperTargetId;
     /// <summary>TSingleton&lt;StanceTable&gt;: AdditionalData's m_b48 (HasStance) and m_b49 (HasHitCountStance) and the hit count rows.</summary>
     public StanceTable Stances = StanceTable.Empty;
     /// <summary>GetShield (@0x140972690): m_spShield, the last added effect whose shield has a uiType; cleared when it goes.</summary>
@@ -427,6 +432,9 @@ public sealed class AdditionalBuffList
 
     /// <summary>IsUpperTargetId @0x140930110 (unit_14092f420_accountsessionstate.cpp:523): <c>g_upperTargetId == nValue</c>.</summary>
     public bool IsUpperTargetId(int objectId) => UpperTargetId == objectId;
+
+    /// <summary>bMe of the stance hooks: IsUpperTargetId with <see cref="StanceUpperTargetId"/> when the list has one.</summary>
+    bool IsStanceCasterMe(int casterId) => (StanceUpperTargetId?.Invoke() ?? UpperTargetId) == casterId;
 
     /// <summary>
     /// IsPvpOnOff @additionalcli_2.cpp:563, m_bPvpOnOff as AdditionalCliList::FUN_140972a00 (:1059-1082) sums it: set when an
@@ -950,7 +958,7 @@ public sealed class AdditionalBuffList
             bool countChanged = b.OverlapCount != s.OverlapCount;
             bool timeChanged = b.EndTick != s.EndTick;
             b.ApplyState(s);
-            if (IsUpperTargetId(b.CasterId))    // bMe (additionalcli_1.cpp:174-181), before the enabled check
+            if (StanceBar != null && IsStanceCasterMe(b.CasterId))    // bMe (additionalcli_1.cpp:174-181), before the enabled check
             {
                 if (timeChanged) UpdateStanceBarTime(b);
                 if (countChanged) UpdateStanceBarLevel(b);
@@ -1157,7 +1165,7 @@ public sealed class AdditionalBuffList
     {
         RemoveKeepEffect(b);
         PlayStopEffect(b, casterId);
-        if (IsUpperTargetId(b.CasterId) && Stances.HasStance(b.Id)) StanceBar?.Invoke()?.StopStance();
+        if (StanceBar != null && IsStanceCasterMe(b.CasterId) && Stances.HasStance(b.Id)) StanceBar()?.StopStance();
     }
 
     /// <summary>FUN_14096c3f0 (additionalcli_1.cpp:245-257): a stance effect starts the stance bar with its level's durationTick

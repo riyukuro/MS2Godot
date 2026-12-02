@@ -113,6 +113,8 @@ public sealed partial class RemoteLayer : Node3D
     readonly long selfCharacter;
     /// <summary>SkillDataTableCli::FUN_140aafef0, the remote PCs' buff levels.</summary>
     Func<uint, ushort, Ms2.Ui.Skills.AdditionalLevelData> levelOf;
+    /// <summary>TSingleton&lt;StanceTable&gt;, the remote PCs' and npcs' stance hooks.</summary>
+    Ms2.Ui.Skills.StanceTable stances;
     public readonly FieldTracker Tracker = new();
     public int UsersSpawned, NpcsAdded;
     public int UserCount => users.Count;
@@ -1014,6 +1016,8 @@ public sealed partial class RemoteLayer : Node3D
             Effects = BuffEffects, ServerTick = BuffTick, Balloon = BalloonOf(r.ObjectId),
             ShieldBar = ShieldBarOf(r.ObjectId), OwnerDead = () => r.Pc?.States.Dead ?? false,
             Body = new PcBuffBody(this, r),
+            Stances = stances ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Stances,
+            StanceBar = StanceBarLive, StanceUpperTargetId = UpperTargetLive,
         };
         r.Death.BuffsDisableRevival = () => r.Buffs.IsDisableRevivalHere;
         r.Death.Revival.Apply(u);   // OnAddUser (scenestategame.cpp:11280-11281): the confirm end tick and count, the flag
