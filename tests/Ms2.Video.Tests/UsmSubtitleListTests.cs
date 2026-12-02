@@ -1,0 +1,60 @@
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Video.Usm;
+using NUnit.Framework;
+
+namespace Ms2.Video.Tests;
+
+/// <summary>Every movie of the movie archives, read through the shared demux: which carry a subtitle stream, and whether each cue is one
+/// the cut scene pane can show (channel 0, the channel the player selects; an end after its start; a key the Flash translator knows,
+/// NiGFxLocalizeManager::LoadStringTables @0x1422eb940 loading usmSubtitleText.xml). One known gap: the GMS2 data plays
+/// KiliansTruth.usm (trigger 52000199, PlaySceneMovie) but its string tables have no KiliansTruth_caption keys, so the client's
+/// translator leaves each cue's key as the text (FontTranslator::Translate @0x1422f9d10) and ours does the same.</summary>
+[DataFixture]
+public class UsmSubtitleListTests
+{
+    static readonly string[] Archives = { "Resource/Movie/Common", "Resource/Movie/Item", "Resource/Movie/Emotion" };
+
+    static readonly string[] Both = { "customize_intro.usm", "kilianstruth.usm", "lapenta_frontier.usm" };
+    static readonly string[] KmsOnly = { "skyfortress_intro.usm" };
+    static readonly string[] Gms2Only =
+    {
+        "na/common_opening.usm", "na/jobintro_assassin.usm", "na/jobintro_berserker.usm", "na/jobintro_heavygunner.usm", "na/jobintro_knight.usm",
+        "na/jobintro_priest.usm", "na/jobintro_ranger.usm", "na/jobintro_thief.usm", "na/jobintro_wizard.usm", "na/runeblader_intro.usm",
+        "na/skyfortress_intro.usm",
+    };
+
+    [Test]
+    [GameData]
+    public void EveryMovieSubtitleIsOnTheShownChannelAndTranslates()
+    {
+        var data = DataSets.Dir();
+        if (!File.Exists(Path.Combine(data, "Resource/Movie/Common.m2d"))) Assert.Ignore($"{DataSets.Var}: no movie archives");
+        using var packs = new PackSet(data);
+        bool kms = TablePath.Region(e => packs.Exists("Xml", e)) == "kr";
+        var table = GameStrings.FlashTable(packs, kms ? "kr" : "en", Ms2.Ui.LobbyFeatures.LocaleOf(packs));
+        var withCues = new List<string>();
+        var bad = new List<string>();
+        var untranslated = new SortedSet<string>(StringComparer.Ordinal);
+        int movies = 0, cues = 0;
+        foreach (var archive in Archives)
+        foreach (var name in packs.List(archive).Where(n => n.EndsWith(".usm", StringComparison.OrdinalIgnoreCase)).OrderBy(n => n, StringComparer.Ordinal))
+        {
+            movies++;
+            var usm = UsmFile.Read(packs.Read(archive, name));
+            if (usm.Subtitles.Count == 0) continue;
+            withCues.Add(name.ToLowerInvariant());
+            foreach (var c in usm.Subtitles)
+            {
+                cues++;
+                if (c.Channel != 0 || !(c.End > c.Start)) bad.Add($"{name}: {c}");
+                if (!table.ContainsKey(c.Text)) untranslated.Add(name.ToLowerInvariant());
+            }
+            TestContext.Out.WriteLine($"{name}: {usm.Subtitles.Count} cues");
+        }
+        TestContext.Out.WriteLine($"{DataSets.Var}: {movies} movies, {withCues.Count} with subtitles, {cues} cues, {bad.Count} bad, untranslated in [{string.Join(", ", untranslated)}]");
+        Assert.That(withCues, Is.SupersetOf(Both.Concat(kms ? KmsOnly : Gms2Only)));
+        Assert.That(bad, Is.Empty);
+        Assert.That(untranslated, Is.EqualTo(kms ? Array.Empty<string>() : new[] { "kilianstruth.usm" }), "movies with a cue key the string tables lack");
+    }
+}

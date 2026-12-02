@@ -78,13 +78,19 @@ public class GuildDialogTipTests
         var (w, g) = Character(table);
         Assert.That(g.FindEntity(10591), Is.Not.Null, "the data's event");
         Assert.That(g.IsCleared(10591), Is.False);
+        Assert.That(g.StateChanged, Is.False, "nothing to send before the open");
         Open(w, g, true);
         Assert.That(w.Tip.Tips.Where(t => t.Id == 10591).ToList(), Is.EqualTo(new[] { (10591, 10591) }), "the tip text 10591 shows once");
         Assert.That(g.IsCleared(10591), Is.True, "forceClear finishes the event at once");
+        // MyPC::SendFunctionCube (mypc.cpp:2835) sends GuideRecord only when GetStateChanged is set: the live session's
+        // SendGuideStates at the next portal move or quit checks the same flag
+        Assert.That(g.StateChanged, Is.True, "the cleared step is marked for the next GuideRecord send");
         Assert.That(g.SendStates().Steps.Select(s => s.SaveId), Does.Contain(10591), "its save id goes to the server");
+        Assert.That(g.StateChanged, Is.False, "sent once");
         Open(w, g, false);
         Open(w, g, true);
         Assert.That(GuildTips(w), Is.EqualTo(1), "a second open of the dialog shows no second tip");
+        Assert.That(g.StateChanged, Is.False, "and nothing new to send");
     }
 
     [Test]

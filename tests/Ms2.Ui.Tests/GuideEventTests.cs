@@ -301,8 +301,10 @@ public class GuideEventTests
         double x = Rt.ToNumber(h.Get(tip, "x")), y = Rt.ToNumber(h.Get(tip, "y")), w = Rt.ToNumber(h.Get(tip, "width")), ht = Rt.ToNumber(h.Get(tip, "height"));
         double sw = h.ClientStageW, sh = h.ClientStageH;
         TestContext.WriteLine($"tip x {x} y {y} w {w} h {ht} stage {sw}x{sh}");
-        Assert.That(x + w / 2, Is.EqualTo(sw / 2 - 21).Within(40), "centred across the stage (its offset -21)");
-        Assert.That(y + ht, Is.EqualTo(sh - sh * 0.2).Within(40), "the bottom edge a fifth of the stage height above the bottom");
+        // GuideTextTip.alignment: Align.alignment(this, ALIGN_BOTTOMCENTER, -21, -stage.stageHeight * 0.2, stage), whose offsets are
+        // int parameters; Align.computePosition's bottom centre is x = (stageWidth - width) * 0.5 + dx, y = stageHeight - height + dy
+        Assert.That(x, Is.EqualTo((sw - w) * 0.5 - 21).Within(0.05), "centred across the stage (its offset -21)");
+        Assert.That(y, Is.EqualTo(sh - ht + (int)(-sh * 0.2)).Within(0.05), "the bottom edge a fifth of the stage height above the bottom");
     }
 
     [Test]

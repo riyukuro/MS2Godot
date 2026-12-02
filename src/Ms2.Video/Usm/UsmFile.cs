@@ -11,10 +11,12 @@ namespace Ms2.Video.Usm;
 /// end, 3 seek table), [8..11] frame time, [12..15] frame rate base.
 /// </para>
 /// <para>
-/// A subtitle chunk (@SBT) holds one cue per data chunk: i32 reserved, i32 time unit (ticks per second), i32 start, i32 duration
-/// (both in ticks), i32 byte length, then the text, a key of the client's usm subtitle table, NUL padded. The client's player
-/// shows the cue of its selected channel from its start to its end (CriMvEasyPlayer::GetSubtitleOnTime @0x140022610) and hands
-/// the text to the movie's onSubtitle; the movie's string table turns the key into the caption.
+/// A subtitle chunk (@SBT) holds one cue per data chunk: i32 channel, i32 time unit (ticks per second), i32 start, i32 duration
+/// (both in ticks), i32 byte length, then the text, a key of the client's usm subtitle table, NUL padded (CriMvSubtitleInfo as
+/// analyzeSubtitleInfo @0x140036f40 reads it; the player picks a channel's cues by that first field, FUN_140036b80, not by the
+/// chunk header's channel). The client's player takes the channel's cues one after another in file order and shows each from
+/// its start to its end (CriMvEasyPlayer::GetSubtitleOnTime @0x140022610), handing the text to the movie's onSubtitle; the
+/// movie's string table turns the key into the caption.
 /// </para>
 /// </summary>
 public sealed class UsmFile
@@ -76,7 +78,7 @@ public sealed class UsmFile
             }
             if (sig == SigSubtitle)
             {
-                if (type == ChunkType.Data && TryCue(data.AsSpan(start, length), channel) is { } cue) usm.Subtitles.Add(cue);
+                if (type == ChunkType.Data && TryCue(data.AsSpan(start, length)) is { } cue) usm.Subtitles.Add(cue);
                 continue;
             }
             if (sig != SigVideo && sig != SigAudio) { usm.UnknownChunks++; continue; }
@@ -106,20 +108,29 @@ public sealed class UsmFile
         return usm;
     }
 
-    /// <summary>The text of the channel's cue at a time (seconds), "" when none shows: the cue that started last and has not ended.
-    /// The client's player sends the changed text to the movie, "" included, when a cue ends.</summary>
+    /// <summary>The text of the channel's cue at a time (seconds), "" when none shows. The client's player keeps one cue: it shows
+    /// it while the time is in [start, end), and only once that cue is over does it take the channel's next cue in file order,
+    /// as soon as the time has reached that cue's start (GetSubtitleOnTime @0x140022610). So a cue that starts while an earlier
+    /// one still runs waits for it to end, and one whose end has passed by then is never shown (the client shows it for a single
+    /// frame). The client's SendSubtitle sends the changed text to the movie, "" included, when a cue ends.</summary>
     public string SubtitleAt(int channel, double seconds)
     {
-        string text = "";
-        double started = double.NegativeInfinity;
+        double free = double.NegativeInfinity;   // when the cue before is over and the player takes the next one
         foreach (var c in Subtitles)
-            if (c.Channel == channel && seconds >= c.Start && seconds < c.End && c.Start >= started) { text = c.Text; started = c.Start; }
-        return text;
+        {
+            if (c.Channel != channel) continue;
+            double from = Math.Max(c.Start, free);
+            if (seconds < from) return "";
+            if (seconds < c.End) return c.Text;
+            free = Math.Max(from, c.End);
+        }
+        return "";
     }
 
-    static Cue? TryCue(ReadOnlySpan<byte> p, int channel)
+    static Cue? TryCue(ReadOnlySpan<byte> p)
     {
         if (p.Length < 20) return null;
+        int channel = BinaryPrimitives.ReadInt32LittleEndian(p);
         int unit = BinaryPrimitives.ReadInt32LittleEndian(p[4..]);
         int start = BinaryPrimitives.ReadInt32LittleEndian(p[8..]);
         int duration = BinaryPrimitives.ReadInt32LittleEndian(p[12..]);
