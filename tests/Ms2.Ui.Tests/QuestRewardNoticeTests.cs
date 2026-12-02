@@ -42,6 +42,8 @@ public class QuestRewardNoticeTests
                 ShowExpToast = (e, b) => Log.Add($"exp {e} {b}"),
                 ShowMoneyToast = (m, b) => Log.Add($"money {m} {b}"),
                 ShowItemToast = (i, c) => Log.Add($"item {i} {c}"),
+                ShowSkillPointToast = (p, j) => Log.Add($"skillpoint {p} {j}"),
+                ShowStatPointToast = p => Log.Add($"statpoint {p}"),
             };
             // as HudScene.QuestEvents: ShowRewards(0) inside Started, ShowRewards(1) inside Rewarded
             Book.Started += Notices.Started;
@@ -229,6 +231,91 @@ public class QuestRewardNoticeTests
         TestContext.Out.WriteLine($"quest keys {keys}, checked {checkedKeys}, problems {problems.Count}");
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(20)));
         Assert.That(checkedKeys, Is.GreaterThan(3));
+    }
+
+    /// <summary>CFieldMission::Complete (@0x140d72df0): the field missions completed so far (CountCompletedQuests80) pick the round of
+    /// CFieldMissionTable; a skill point round shows the skill point toast and its line, a stat point round the stat point toast and its
+    /// line, after the exp, meso and item toasts. Every field mission quest of the data, completed one after the other.</summary>
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
+    public void EveryFieldMissionCompleteShowsItsRoundsPointToast(string variable, string region)
+    {
+        var table = Table(region);
+        var rounds = Ms2.Ui.WorldMap.FieldMissionTable.Load(TestData.Packs(DataSets.Dir()));
+        var missions = table.Quests.Where(q => q.Type == 4).OrderBy(q => q.Id).ToList();
+        var r = new Rig(table);
+        r.Book.QuestInfo = id => table.Quest(id) is { } q ? new QuestBook.QuestInfoRow(q.Type, q.Repeat, 0) : null;
+        r.Notices.FieldMissionReward = rounds.GetReward;
+        var problems = new List<string>();
+        int skill = 0, skillSub = 0, stat = 0, plain = 0, n = 0;
+        foreach (var d in missions)
+        {
+            n++;
+            r.Start(d); r.Log.Clear(); r.Complete(d.Id);
+            var want = new List<string>();
+            var row = rounds.GetReward(n);
+            string text = null;
+            if (row is { Type: 3 })
+            {
+                want.Add($"skillpoint {row.Value} {row.SubJobLevel}");
+                text = ClientFormat.Format(table.Common(row.SubJobLevel == 2 ? "s_reward_notify_skill_point_sub_1" : "s_reward_notify_skill_point") ?? "", row.Value);
+                if (row.SubJobLevel == 2) skillSub++; else skill++;
+            }
+            else if (row is { Type: 2 })
+            {
+                want.Add($"statpoint {row.Value}");
+                text = ClientFormat.Format(table.Common("s_reward_notify_stat_point") ?? "", row.Value);
+                stat++;
+            }
+            else plain++;
+            if (text != null) want.Add($"line {QuestNotices.SystemLine} {text}");
+            // the exp, meso and item toasts of ShowRewards(1) come first, the point toast is last
+            var tail = r.Log.Skip(Math.Max(0, r.Log.Count - want.Count)).ToList();
+            if (!tail.SequenceEqual(want)) problems.Add($"mission {n} ({d.Id}): {string.Join(" | ", r.Log)} != ..{string.Join(" | ", want)}");
+            if (want.Count == 0 && r.Log.Any(l => l.StartsWith("skillpoint") || l.StartsWith("statpoint"))) problems.Add($"mission {n} ({d.Id}): a point toast without a point round");
+        }
+        TestContext.Out.WriteLine($"field missions {missions.Count}, rounds {rounds.Rewards.Count}, skill {skill}, sub skill {skillSub}, stat {stat}, other {plain}");
+        Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(20)));
+        Assert.That(skill + skillSub + stat, Is.GreaterThan(0), "the data has a point round among the field missions");
+    }
+
+    /// <summary>The data's field mission rounds are stat point rounds only; the skill point rounds (a sub job level 0 and 1 row) are
+    /// read from a table of the same shape: sub job level 1 is the client's sub job 2 and has its own text.</summary>
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
+    public void ASkillPointRoundShowsItsToastAndTheTextOfItsSubJob(string variable, string region)
+    {
+        var table = Table(region);
+        var rounds = Ms2.Ui.WorldMap.FieldMissionTable.Parse(System.Xml.Linq.XDocument.Parse(
+            "<ms2><round mission=\"1\" type=\"skillpoint\" value=\"3\"/><round mission=\"2\" type=\"skillpoint\" value=\"5\" subJobLevel=\"1\"/>"
+            + "<round mission=\"3\" type=\"item\" value=\"20000001,1,2\"/></ms2>"));
+        var missions = table.Quests.Where(q => q.Type == 4).OrderBy(q => q.Id).Take(4).ToList();
+        var r = new Rig(table);
+        r.Book.QuestInfo = id => table.Quest(id) is { } q ? new QuestBook.QuestInfoRow(q.Type, q.Repeat, 0) : null;
+        r.Notices.FieldMissionReward = rounds.GetReward;
+        var seen = new List<string>();
+        foreach (var d in missions)
+        {
+            r.Start(d); r.Log.Clear(); r.Complete(d.Id);
+            seen.Add(string.Join("|", r.Log.Where(l => l.StartsWith("skillpoint") || l.StartsWith("statpoint") || l.StartsWith("line"))));
+        }
+        string one = ClientFormat.Format(table.Common("s_reward_notify_skill_point") ?? "", 3);
+        string two = ClientFormat.Format(table.Common("s_reward_notify_skill_point_sub_1") ?? "", 5);
+        Assert.That(seen[0], Does.Contain($"skillpoint 3 1|line {QuestNotices.SystemLine} {one}"));
+        Assert.That(seen[1], Does.Contain($"skillpoint 5 2|line {QuestNotices.SystemLine} {two}"));
+        Assert.That(seen[2], Does.Not.Contain("point"), "an item round shows no point toast (mode 0x1a shows it)");
+        Assert.That(seen[3], Does.Not.Contain("point"), "no round, no toast");
+        Assert.That(one, Is.Not.EqualTo(two));
+        r.Notices.HasRewardNotify = () => false;
+        r.Log.Clear();
+        var again = new Rig(table) { };
+        again.Notices.HasRewardNotify = () => false;
+        again.Book.QuestInfo = r.Book.QuestInfo;
+        again.Notices.FieldMissionReward = rounds.GetReward;
+        again.Start(missions[0]); again.Log.Clear(); again.Complete(missions[0].Id);
+        Assert.That(again.Log.Any(l => l.StartsWith("skillpoint") || l.Contains(one)), Is.False, "no reward notify, no toast");
     }
 
     [DataCase("MS2_DATA", "KR")]

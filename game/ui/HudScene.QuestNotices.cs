@@ -72,6 +72,9 @@ public partial class HudScene
             ShowExpToast = (exp, bonus) => EnsureRewardNotify().ShowExp(exp, bonus),
             ShowMoneyToast = (money, bonus) => EnsureRewardNotify().ShowMoney(money, bonus),
             ShowItemToast = (itemId, count) => EnsureRewardNotify().ShowItemReward(itemId, count),
+            FieldMissionReward = round => (fieldMissionTable ??= Ms2.Ui.WorldMap.FieldMissionTable.Load(assets.Packs)).GetReward(round),
+            ShowSkillPointToast = (points, subJob) => EnsureRewardNotify().ShowSkillPoint(points, subJob),
+            ShowStatPointToast = points => EnsureRewardNotify().ShowStatPoint(points),
         };
         return n;
     }

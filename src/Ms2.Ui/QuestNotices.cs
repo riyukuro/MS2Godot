@@ -89,6 +89,13 @@ public sealed class QuestNotices
     /// <summary>UIRewardNotify::FUN_141abf6e0(itemId, count) (@0x141abf6e0); the client passes the count where the toast takes its grade.</summary>
     public Action<int, int> ShowItemToast = (_, _) => { };
 
+    /// <summary>CFieldMissionTable::GetReward(round) (fieldmissiontable.cpp:136): the exploration reward of a round, null for none.</summary>
+    public Func<int, Ms2.Ui.WorldMap.FieldMissionTable.Reward> FieldMissionReward = _ => null;
+    /// <summary>UIRewardNotify::FUN_141ac1950(points, subJob) (@0x141ac1950): the skill point toast.</summary>
+    public Action<int, int> ShowSkillPointToast = (_, _) => { };
+    /// <summary>UIRewardNotify::FUN_141ac1b50(points) (@0x141ac1b50): the stat point toast.</summary>
+    public Action<int> ShowStatPointToast = _ => { };
+
     /// <summary>Client::Constants QuestRewardSAIgnoreLevel (+0x59c0, default 10: constantsblocks.cpp:991).</summary>
     public Func<int> SaIgnoreLevel = () => DefaultSaIgnoreLevel;
     public const int DefaultSaIgnoreLevel = 10;
@@ -323,6 +330,31 @@ public sealed class QuestNotices
         // type 3 or 4) adds the chat line s_daily_mission_reward_mission_point with its complete reward's missionPoint, kind 7
         if (d.Type == 3 && d.GuideType is 3 or 4)
             Line(ClientFormat.Format(Common("s_daily_mission_reward_mission_point"), d.Complete.MissionPoint), MissionPointLine);
+        // CFieldMission::Complete (@0x140d72df0, unit_140d72a60_questmissionclasses.cpp:145-167): after CQuest::Complete, the round of the
+        // field missions completed so far (CountCompletedQuests80) may pay stat or skill points
+        if (d.Type == 4) FieldMissionPoints();
+    }
+
+    /// <summary>
+    /// The point toast of CFieldMission::Complete: nothing without the round's reward or the reward notify; a skill point round (3)
+    /// shows the skill point toast of its value and sub job and the chat line s_reward_notify_skill_point (s_reward_notify_skill_point_sub_1
+    /// for sub job 2), a stat point round (2) the stat point toast and the line s_reward_notify_stat_point. An item round shows
+    /// nothing here (OnQuest mode 0x1a shows it).
+    /// </summary>
+    void FieldMissionPoints()
+    {
+        if (FieldMissionReward(book.CompletedFieldMissions()) is not { } row || !HasRewardNotify()) return;
+        switch (row.Type)
+        {
+            case 3:
+                ShowSkillPointToast(row.Value, row.SubJobLevel);
+                Line(ClientFormat.Format(Common(row.SubJobLevel == 2 ? "s_reward_notify_skill_point_sub_1" : "s_reward_notify_skill_point"), row.Value), SystemLine);
+                break;
+            case 2:
+                ShowStatPointToast(row.Value);
+                Line(ClientFormat.Format(Common("s_reward_notify_stat_point"), row.Value), SystemLine);
+                break;
+        }
     }
 
     /// <summary>The chat line kind of CDailyMission::Complete's mission point line (FUN_1412751b0(text, 7)).</summary>
