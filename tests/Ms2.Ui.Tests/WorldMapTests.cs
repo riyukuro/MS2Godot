@@ -16,6 +16,14 @@ namespace Ms2.Ui.Tests;
 [DataFixture]
 public class WorldMapTests
 {
+    Func<string, string> commonByKeyBefore;
+
+    [SetUp]
+    public void KeepCommonByKey() => commonByKeyBefore = MessageBoxData.CommonByKey;
+
+    [TearDown]
+    public void GiveBackCommonByKey() => MessageBoxData.CommonByKey = commonByKeyBefore;
+
     static WorldMapTable.Tile T(int type, int x, int y, int z, int size = 1) => new() { TileType = type, X = x, Y = y, Z = z, Size = size };
 
     [Test]
