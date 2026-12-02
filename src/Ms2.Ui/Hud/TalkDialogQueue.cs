@@ -26,7 +26,7 @@ public sealed record TalkAction(string Name, TalkActionRoute Route, string Dialo
 /// <summary>
 /// UITalkManager's queue of dialogs the talk actions open (m_openedDialogs, +0xb8). OpenOrQueueDialog (@0x141b21ae0,
 /// uitalkcinematic.cpp:1931) finds the dialog by name (none: nothing), then opens it through CUIService::OpenDialog when the talk
-/// window (0x4e40) exists and is loaded (m_nLoaded) and adds it to the list otherwise. OpenPendingDialogs (@0x141b21a30, :1917)
+/// window (0x4e40) exists and is loaded (m_nLoaded) and adds it to the list otherwise. OpenPendingDialogs (@0x141b21a30, :1920)
 /// opens every listed dialog in the order added and empties the list; the talk window's OnLoadComplete calls it
 /// (:276-279, after m_nLoaded is set and the first page shown). A dialog named twice is listed twice and opened twice, and
 /// nothing else empties the list: the manager is a singleton, so a talk that ends or a field that changes leaves it as it is.

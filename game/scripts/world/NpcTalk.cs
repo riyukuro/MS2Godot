@@ -180,6 +180,7 @@ public sealed partial class NpcTalk : Node
         if (window != null) { window = null; MovieLayerHost.Layers.LeaveTalk(); }   // a field left with the talk open
         ClosePopupMovie();
         if (live == null) return;
+        ReleaseTalkLoaded();                 // the field's talk window is gone: OpenOrQueueDialog lists again (FindTalkCinematic none)
         live.NpcTalkReceived -= OnLiveTalk;
         live.TalkEnded -= OnTalkEndedByUi;
         live.IsTalking = () => false;
@@ -1111,12 +1112,19 @@ public sealed partial class NpcTalk : Node
 
     Func<bool> talkLoadedHook;
 
+    /// <summary>The talk window no longer answers OpenOrQueueDialog's GetLoaded (UITalkCinematic::vfunc_3 sets m_nLoaded 0,
+    /// uitalkcinematic.cpp:202): the session's queue lists the next action's dialog until a window loads again.</summary>
+    void ReleaseTalkLoaded()
+    {
+        if (talkLoadedHook != null && live != null && live.TalkDialogs.TalkLoaded == talkLoadedHook) live.TalkDialogs.TalkLoaded = null;
+        talkLoadedHook = null;
+    }
+
     void Teardown()
     {
         talkVoice?.StopAll();
         if (window == null) return;
-        if (talkLoadedHook != null && live != null && live.TalkDialogs.TalkLoaded == talkLoadedHook) live.TalkDialogs.TalkLoaded = null;
-        talkLoadedHook = null;
+        ReleaseTalkLoaded();
         interval.TalkEnded(NowMs);                     // ResetTalk: m_nLastTick = GetTickCountMs2() (uitalkcinematic.cpp:1536)
         window.Host.Unload();
         layer?.QueueFree();

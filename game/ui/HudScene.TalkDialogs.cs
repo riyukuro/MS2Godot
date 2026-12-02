@@ -31,10 +31,11 @@ public partial class HudScene
     void UnbindTalkDialogs(Ms2Godot.Net.LiveSession live)
     {
         var queue = live.TalkDialogs;
+        live.TalkDialogOpen -= OnTalkDialogOpen;
+        if (queue.Open?.Target != this) return;     // a later HUD has bound its own hooks already
         queue.Resolves = null;
         queue.Prepare = null;
         queue.Open = null;          // the queued dialogs stay listed for the next HUD's first talk load
-        live.TalkDialogOpen -= OnTalkDialogOpen;
     }
 
     /// <summary>Unk_GaGetUIByName: the dialogs this HUD has that a talk action opens.</summary>
@@ -47,7 +48,7 @@ public partial class HudScene
     /// <summary>
     /// What the action does to its dialog before OpenOrQueueDialog: JobChangeDialog sets the job (a job the job table has no row
     /// for ends the action, :1123-1127) on the dialog whether it is open, closing or closed; ItemEnchantDialog gives its mode by
-    /// name (:1194); ItemTreasureMapDialog gives the open one its argument (:1222).
+    /// name, open or not (:1194-1198); ItemTreasureMapDialog gives the open one its argument (:1222).
     /// </summary>
     bool PrepareTalkDialog(string dialog, string argument)
     {
@@ -58,8 +59,8 @@ public partial class HudScene
         }
         else if (string.Equals(dialog, ItemEnchantDialogController.Bag, StringComparison.OrdinalIgnoreCase))
         {
-            if (Ms2Godot.Net.LiveSession.Instance is not { } live) return false;
-            if (!ItemEnchantOpen) live.EnchantBook.SetModeByName(argument);
+            // GetItemEnchantDialog(0x4e92)->SetModeByName (:1196-1198): the dialog's mode is set whether it is open or not
+            Ms2Godot.Net.LiveSession.Instance?.EnchantBook.SetModeByName(argument);
         }
         else if (string.Equals(dialog, ItemTreasureMapDialogController.Name, StringComparison.OrdinalIgnoreCase))
         {
