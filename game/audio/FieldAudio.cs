@@ -571,7 +571,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// is off with the KR region and the character option's disableJobSound, IsJobSoundDisabled @0x141260470), played through
     /// FUN_1411a5110 at <paramref name="position"/> (the PC's vfunc_18) at volume 1 with the object kind's checks. Returns the
     /// event path asked for, null when the table gives none.
-    /// STILL-OPEN: the PC's sound pitch (PCBase::GetSoundPitch, m_unk_118) passed as the last argument is not applied.
+    /// STILL-OPEN: the PC's sound pitch (PCBase::GetSoundPitch, m_unk_118; <see cref="Ms2.Ui.Skills.AdditionalBuffList.SoundPitch"/>) is FUN_1411a5110's last
+    /// argument, the sound effect's object code (SetObjectCode); nothing here reads an object code, so it is not passed.
     /// </summary>
     public string PlayEventVoice(int type, int gender, int jobGroup, bool localPlayer, int objectKind, Vector3 position, Vector3? viewer)
     {

@@ -14,6 +14,12 @@ public sealed class AdditionalLevelData
     /// <summary>&lt;Basic durationTick keepCondition&gt;.</summary>
     public uint DurationTick;
     public int KeepCondition;
+    /// <summary>&lt;Basic costumeSetID&gt; (m_nCostumeSetID, additionalactionadditional.cpp:1077; 0 without it): the costume set a PC
+    /// wears while the effect is on (AdditionalCliList::OnAdded, additionalcli_2.cpp:203). STILL-OPEN: the costume set table is not recovered.</summary>
+    public uint CostumeSetId;
+    /// <summary>&lt;Motion soundPitch&gt; (m_motion.m_nSoundPitch, additionalactionadditional.cpp:1106; 0 without it): see
+    /// <see cref="AdditionalBuffList.SoundPitch"/>.</summary>
+    public int SoundPitch;
     /// <summary>&lt;Basic coolDownTime&gt; (m_fCoolDownTime, additionalactionadditional.cpp:1069; 0 without it).</summary>
     public float CoolDownTime;
     /// <summary>&lt;Basic maxBuffCount&gt; (m_nMaxBuffCount, additionalactionadditional.cpp:1063; 1 without it, :854): the
@@ -213,6 +219,7 @@ public sealed class AdditionalLevelData
             lv.DurationTick = Xml.UInt(basic, "durationTick");
             lv.KeepCondition = Xml.Int(basic, "keepCondition");
             lv.CoolDownTime = Xml.Float(basic, "coolDownTime");
+            lv.CostumeSetId = Xml.UInt(basic, "costumeSetID");
             if (basic.Attribute("maxBuffCount") != null) lv.MaxBuffCount = Xml.UInt(basic, "maxBuffCount");
             lv.EventBuffType = Xml.UInt(basic, "eventBuffType");
             lv.Group = Xml.Int(basic, "group");
@@ -241,6 +248,7 @@ public sealed class AdditionalLevelData
             if (motion.Attribute("alphaBlending") != null) lv.AlphaBlending = Xml.Float(motion, "alphaBlending");
             lv.SuperArmor = Xml.UInt(motion, "superArmor");
             lv.SuperArmorApplyFieldType = Xml.Int(motion, "superArmorApplyFieldType");
+            lv.SoundPitch = Xml.Int(motion, "soundPitch");
             lv.Stun = Xml.UInt(motion, "stun");
             lv.StunAnimation = (string)motion.Attribute("stunAnimation") ?? "";
             lv.ConfusionMove = Xml.Int(motion, "confusionMove");

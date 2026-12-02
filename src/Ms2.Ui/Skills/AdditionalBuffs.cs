@@ -921,6 +921,23 @@ public sealed class AdditionalBuffList
         return v;
     }
 
+    /// <summary>
+    /// m_motion.m_nSoundPitch as FUN_140972a00 (additionalcli_2.cpp:1083-1085) sums it: the last nonzero &lt;Motion soundPitch&gt; of
+    /// the enabled, unsuspended effects, 0 with none. UpdateSoundPitch (:1129) hands it to the PC (SetSoundPitch); the only reader,
+    /// CEffectService::PlayEventVoice (effectservice.cpp:1388), passes it as FUN_1411a5110's last argument, which that call stores as the
+    /// sound effect's object code (SetObjectCode), not as a pitch. STILL-OPEN: no reader of a sound effect's object code is known.
+    /// </summary>
+    public int SoundPitch
+    {
+        get
+        {
+            int v = 0;
+            foreach (var b in map.Values)
+                if (b.Summed && b.LevelData.SoundPitch != 0) v = b.LevelData.SoundPitch;
+            return v;
+        }
+    }
+
     /// <summary>AdditionalCliList::FUN_1409726e0 @0x1409726e0 (additionalcli_2.cpp:1008): no armor never counts, field type 0
     /// counts everywhere, else type 2 counts only on map type 9 and the others only off it.</summary>
     public static bool SuperArmorApplies(uint armor, int applyFieldType, bool mapType9)
