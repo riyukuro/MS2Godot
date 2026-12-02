@@ -31,6 +31,16 @@ public class LapenshardEquipTabTests
     /// <summary>Table items of a kind: a worn id without a table row never reaches the client's tables (EquipLapenshard).</summary>
     static int[] Ids(int mask) => new GameTables(Packs(), "en") is var t ? t.Lapenshards.ItemIds().Where(i => t.Lapenshards.Mask(i) == (uint)mask).OrderBy(i => i).Take(3).ToArray() : null;
 
+    [ThreadStatic] static List<Runtime> opened;
+    [SetUp] public void ForgetOpenedMovies() => opened = new List<Runtime>();
+    /// <summary>An AS3 error in any movie a test opened fails it (the movies run without errors on this data).</summary>
+    [TearDown]
+    public void NoAs3Errors()
+    {
+        var all = (opened ?? new()).SelectMany(r => r.Errors).ToList(); opened = null;
+        Assert.That(all, Is.Empty, "AS3 errors during the test");
+    }
+
     static (UiHost, LapenshardSystemController, List<IOutPacket> sent, List<string> boxes) Load(bool battle = false, bool fieldLimit = false)
     {
         var model = new UiModel(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
@@ -47,6 +57,7 @@ public class LapenshardEquipTabTests
         };
         c.AddTab(new LapenshardEquipTabPage());
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 40_000_000);
+        opened?.Add(rt);
         p.StageW = 1280; p.StageH = 720;
         var h = new UiHost(p, c, model);
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
@@ -118,5 +129,41 @@ public class LapenshardEquipTabTests
         c.OnPacket(new LapenshardMessage.Equipped(2, Ids(1)[1]));
         var slot = h.Get(((LapenshardEquipTabPage)c.Page).Root, "m_equipSlot2");
         Assert.That(Rt.ToBoolean(h.Get(slot, "m_equip")), Is.True);
+    }
+
+    /// <summary>A press on a worn lapenshard slot. LapenshardEquipSlot.handleMousePress only calls its base (unlike the skill
+    /// window's SkillSlot it does not re-dispatch the press), so a press runs the listeners once, raises no AS3 error and stays
+    /// under 64 KB allocated.</summary>
+    [Test]
+    [GameData]
+    public void PressingAWornSlotRunsOnceWithoutAnErrorAndAllocatesLittle()
+    {
+        var (h, c, _, _) = Load();
+        var p = h.Player;
+        var root = ((LapenshardEquipTabPage)c.Page).Root;
+        var slot = (AsDisplayObject)h.Get(root, "m_equipSlot1");
+        Assert.That(Rt.ToBoolean(h.Get(slot, "m_equip")), Is.True, "slot 1 holds a lapenshard");
+        var b = ((AsDisplayObject)h.Get(slot, "m_slot")).GetBounds(null);
+        double x = b.X + b.W / 2, y = b.Y + b.H / 2;
+        int presses = 0;
+        void Count(string m) { if (m.EndsWith("LapenshardEquipSlot/handleMousePress", StringComparison.Ordinal)) presses++; }
+        int before = h.RT.Errors.Count;
+        var ms = new List<double>(); var bytes = new List<long>();
+        for (int r = 0; r < 25; r++)
+        {
+            p.MouseMove(x, y);
+            if (r == 5) Interp.OnCall += Count;
+            long a0 = GC.GetAllocatedBytesForCurrentThread(); long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            p.MouseButton(true);
+            long t1 = System.Diagnostics.Stopwatch.GetTimestamp(); long a1 = GC.GetAllocatedBytesForCurrentThread();
+            if (r == 5) Interp.OnCall -= Count;
+            p.MouseButton(false);
+            for (int i = 0; i < 2; i++) p.Tick();
+            if (r >= 5) { ms.Add((t1 - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency); bytes.Add(a1 - a0); }
+        }
+        TestContext.WriteLine($"PRESS lapenshard equip slot: handleMousePress calls {presses}; ms avg {ms.Average():F3} max {ms.Max():F3}; bytes avg {bytes.Average():F0} max {bytes.Max()}");
+        Assert.That(presses, Is.EqualTo(1), "one press run, no re-dispatch");
+        Assert.That(h.RT.Errors.Skip(before), Is.Empty);
+        Assert.That(bytes.Max(), Is.LessThan(64 * 1024), "bytes allocated by one press");
     }
 }
