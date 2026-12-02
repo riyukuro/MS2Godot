@@ -77,10 +77,12 @@ public interface ILocalCameraFollow
 /// CFlyByCameraMode, flybycameramode.cpp) between them. A mode keeps the setting it last applied, and a new one starts
 /// from the previous one's (CCameraMode::FUN_140afdaa0, cameramode.cpp:277-292).
 /// <see cref="Shown"/> is what the camera shows while the mode is not the follow one.
-/// STILL-OPEN: the action camera (mode 5, CActionCameraMode with a camera path row) and the other modes; the depth of
-/// field (FUN_140af0b70, FUN_140af99d0 / FUN_140af9950 apply near and far to the DoF post effect), the orthographic
-/// projection, the camera effect state and FUN_140af1a90 / FUN_140af7be0; the remembered setting (RememberSetting,
-/// m_248) and what reads it; the PC's FUN_1416781a0 on a mode change; the fly-by's mid-point helper FUN_14121f910.
+/// The action camera (mode 5, CActionCameraMode) runs without a camera path scene (<see cref="ActionFrame"/>); the effect state is
+/// <see cref="Effects"/>.
+/// STILL-OPEN: a camera path scene (FUN_140aefb20) and the other modes; the depth of
+/// field's drawing (the state is kept, FUN_1411780e0 gives the DoF post effect its near and far; the port has no such
+/// effect), the orthographic projection, what reads the effects flag (m_244, FUN_140aed0f0: the camera effects of a scene);
+/// the PC's FUN_1416781a0 on a mode change; the fly-by's mid-point helper FUN_14121f910.
 /// The local camera mode (0x10, CLocalTargetCameraMode) runs over the field's local camera setups (<see cref="Setups"/>):
 /// the trigger's LocalCamera packet enters and leaves an Operate 2 setup (<see cref="EnterLocal"/>), and each frame the
 /// auto check enters an Operate 1 or 3 setup the player stands in (<see cref="AutoCheck"/>).
@@ -118,6 +120,13 @@ public sealed class TriggerCamera
     /// <summary>The running local mode while the mode is <see cref="LocalTarget"/>.</summary>
     public Ms2.Ui.LocalTargetCamera Local => mode == LocalTarget ? local : null;
 
+    /// <summary>The effect state the camera trigger objects drive: the depth of field request, the effects flag, the
+    /// remembered setting's flag and the end interpolation (<see cref="Ms2.Ui.CameraEffectState"/>).</summary>
+    public readonly Ms2.Ui.CameraEffectState Effects = new();
+    /// <summary>The camera manager's shake queue and effects flag (m_244), the game's one by default.</summary>
+    public Ms2.Formats.World.CameraEffects Shakes = Ms2Godot.Net.CameraShakes.Effects;
+    CameraSetting saved;        // m_savedSetting (RememberSetting)
+
     /// <summary>The trigger service's FUN_1418631a0 (RunNextCameraStep), which Update calls after a pending mode.</summary>
     public System.Action RunNextCameraStep;
 
@@ -154,6 +163,27 @@ public sealed class TriggerCamera
     /// <summary>SetPendingMode (camera.h:280): m_nPendingMode = <paramref name="n"/>; the next <see cref="Update"/> sets it.</summary>
     public void SetPendingMode(int n) => pendingMode = n;
 
+    /// <summary>RememberSetting (@0x140aed180, camera.cpp:1304-1308): m_248 = 1 and m_savedSetting = the setting.</summary>
+    public void RememberSetting(in CameraSetting s)
+    {
+        Effects.Remember();
+        saved = s;
+    }
+
+    /// <summary>
+    /// CameraMgr::FUN_140af1a90 (@0x140af1a90, camera.cpp:1658-1684), stopping the camera effects: the effect state is reset
+    /// (the end interpolation back to 0), the shake queue is emptied and, with a remembered setting, the current mode takes it (fov, near, far, rotation,
+    /// position, ortho).
+    /// STILL-OPEN: the camera path scene and its effect list (none is ported); the follow mode taking the remembered setting
+    /// (only the lock and action modes, which keep their own setting here, do).
+    /// </summary>
+    public void StopEffects()
+    {
+        Effects.StopEffects();
+        Shakes.Clear();
+        if (Effects.Remembered && mode is Lock or Action) modeSetting = saved;
+    }
+
     /// <summary>FUN_140aed720 (camera.h:264): m_setting = setting.</summary>
     public void SetSetting(in CameraSetting s) => setting = s;
 
@@ -180,7 +210,7 @@ public sealed class TriggerCamera
     /// </summary>
     public void SetMode(int nMode, bool keep)
     {
-        if (nMode is not (Target or Lock or LocalTarget)) return;
+        if (nMode is not (Target or Lock or Action or LocalTarget)) return;
         if ((flyBy || mode == FlyBy) && (nMode == LocalTarget || mode == LocalTarget)) return;   // STILL-OPEN: no fly-by with the local mode
         if (nMode == LocalTarget && mode == LocalTarget && !starting) return;   // STILL-OPEN: the local mode again with no setup (class summary)
         pendingMode = 0;
@@ -214,6 +244,7 @@ public sealed class TriggerCamera
             mode = Target;
             setting = target.Setting;
             local = null;
+            Effects.FollowModeSet(setting.DofNear, setting.DofFar);
             return;
         }
         if (nMode == LocalTarget)
@@ -227,7 +258,7 @@ public sealed class TriggerCamera
             return;
         }
         local = null;
-        mode = Lock;
+        mode = nMode == Action ? Action : Lock;
         modeSetting = setting;
     }
 
@@ -243,11 +274,32 @@ public sealed class TriggerCamera
             RunNextCameraStep?.Invoke();
         }
         if (mode == FlyBy) FlyFrame(dt);
+        else if (mode == Action) ActionFrame();
         else if (mode == LocalTarget)
         {
             local.Frame(dt, zoom, localTarget);
             if (local.PendingMode != 0) { pendingMode = local.PendingMode; local.PendingMode = 0; }
         }
+    }
+
+    /// <summary>
+    /// CActionCameraMode::vfunc_8 (@0x140945060, actioncameramode.cpp:60-97) over a camera path scene that has run out
+    /// (m_fMaxTime 0, the state a mode 5 object whose camera file is missing is in; the data has no such file): the frame ends
+    /// the mode. With an end interpolation time (m_20) a fly-by (kind 0, linear) from the mode's setting to the follow mode's
+    /// is set, then the follow mode is the pending mode and the effects stop (the next <see cref="Update"/> sets the mode and
+    /// runs the next camera step).
+    /// STILL-OPEN: a scene with a duration (the camera nif's animation and fov controllers, FUN_140aefb20); the owner's fov
+    /// taking the effect's m_fFOV at the end; the stay-locked end (pending mode 4).
+    /// </summary>
+    void ActionFrame()
+    {
+        if (Effects.EndInterpolation != 0f)
+        {
+            var fb = new CameraFlyBy { Kind = 0, Duration = Effects.EndInterpolation, From = modeSetting, To = target.Setting };
+            SetFlyBy(fb, 1, 1f);
+        }
+        pendingMode = Target;
+        StopEffects();
     }
 
     /// <summary>FUN_140aed0d0 / m_24c: the local cameras are on (the field property kind 10 turns them off).</summary>

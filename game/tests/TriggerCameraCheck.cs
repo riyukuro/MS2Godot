@@ -22,6 +22,10 @@ namespace Ms2Godot.Tests;
 ///   one runs when its pending mode is set; the single id 0 goes back to the follow mode.
 ///   A path without its end stays in the lock mode until the camera reset (FUN_141863460), which drops the queue and goes
 ///   back at once or by a fly-by.
+/// - 84000006: the camera objects with an XmlFilePath (mode 5, a file the data does not hold): the start asks for the depth of
+///   field, turns the effect flag by EnableCameraEffect and sets the action mode; its first frame ends it (a scene without
+///   duration), the follow mode becoming the pending mode, through a fly-by of EndInterpolationTime when that is not 0; the
+///   end brings the flag back, drops the remembered setting and hands the depth of field back.
 /// - 52000067: objects 8010 (StartInterpolator 2) and 8006 (StartInterpolator 3) ease by the log and exp curves
 ///   (FUN_141b6fdb0), while the rotation goes by the linear ratio (FUN_140afdec0).
 /// Also the setting's Godot transform for rotation (90, 0, 0) (looking along MS2 +x with +z up) and the rotation
@@ -29,7 +33,7 @@ namespace Ms2Godot.Tests;
 /// </summary>
 public partial class TriggerCameraCheck : Node
 {
-    const int FieldA = 63000041, FieldB = 52000067;
+    const int FieldA = 63000041, FieldB = 52000067, FieldC = 84000006;
 
     sealed class Follow : ITargetCamera
     {
@@ -192,6 +196,93 @@ public partial class TriggerCameraCheck : Node
         notes.Add($"8014 half fov {half}, landed {landed.Fov}");
 
         Eased();
+        ModeFive();
+    }
+
+    /// <summary>Mode 5: TriggerObjectCamera::vfunc_3 and vfunc_4 (triggeractioncli.cpp:858-998) for the objects naming a file.
+    /// Each object runs twice: its end queued with its start (it runs when the action mode is set, the camera is not in the
+    /// follow mode, so the depth of field is handed back and the follow mode's next SetMode ends it), and its end after the action frame already went back to the
+    /// follow mode (vfunc_4 does nothing but the flag and the remembered setting then, the depth of field stays on).</summary>
+    void ModeFive()
+    {
+        var (t, c, objs) = Field(FieldC);
+        c.Shakes = new CameraEffects();
+        var withFile = objs.Where(o => !string.IsNullOrEmpty(o.Value.Get("XmlFilePath"))).OrderBy(o => o.Key).ToList();
+        if (withFile.Count == 0) { fails.Add($"no mode 5 camera object on {FieldC}"); return; }
+        foreach (var (id, e) in withFile)
+        {
+            var set = FieldTriggers.CameraSettingOf(e);
+            float speed = (float)e.Number("StartInterpolationTime", 0), end = (float)e.Number("EndInterpolationTime", 0);
+            bool flag = e.Bool("EnableCameraEffect", true), fixedAfter = e.Bool("FixedLocationAfterEffect");
+            string w = $"mode 5 object {id}";
+            if (speed == 0f) { fails.Add($"{w}: no start fly-by (the check expects one)"); continue; }
+            for (int run = 0; run < 2; run++)
+            {
+                bool early = run == 0;
+                string r = $"{w} {(early ? "ended during the fly-by" : "ended after its frame")}";
+                t.Apply(Steps(false, 0));
+                c.Update(0.01f);
+                c.Update(0.01f);
+                bool wasOn = c.Effects.DofOn;
+                if (early) t.Apply(Steps(true, id));
+                else t.Apply(Event(TriggerObjects.Update, id, true));
+                if (!c.Effects.DofOn) fails.Add($"{r}: no depth of field asked");
+                if (!wasOn)
+                {
+                    Near($"{r}: dof near", c.Effects.DofNear, set.DofNear);
+                    Near($"{r}: dof far", c.Effects.DofFar, set.DofFar);
+                }
+                if (c.Shakes.EnableCameraEffect != flag) fails.Add($"{r}: effects flag {c.Shakes.EnableCameraEffect} (want {flag})");
+                if (c.Effects.Remembered != fixedAfter) fails.Add($"{r}: remembered {c.Effects.Remembered} (want {fixedAfter})");
+                Mode($"{r}: start", c, TriggerCamera.FlyBy);
+                if (c.FlyByMode != TriggerCamera.Action) fails.Add($"{r}: flies to mode {c.FlyByMode}");
+                Near($"{r}: end interpolation kept for the end", c.Effects.EndInterpolation, end);
+                if (early)
+                {
+                    // the queued end waits for the fly-by; it runs when the action mode is set, before that mode's first frame
+                    c.Update(speed + 0.1f);
+                    c.Update(0.01f);
+                    if (!c.Shakes.EnableCameraEffect) fails.Add($"{r}: effects flag still off");
+                    if (c.Effects.Remembered) fails.Add($"{r}: setting still remembered");
+                    if (!c.Effects.DofFadeOut) fails.Add($"{r}: depth of field not handed back");
+                    if (end == 0f)
+                    {
+                        Mode($"{r}: back at once", c, TriggerCamera.Target);
+                        if (!c.Effects.DofOn) fails.Add($"{r}: the fade resolved before it was asked for (the client sets the mode first)");
+                    }
+                    else
+                    {
+                        Mode($"{r}: flying back", c, TriggerCamera.FlyBy);
+                        c.Update(end + 0.1f);
+                        c.Update(0.01f);
+                        Mode($"{r}: back", c, TriggerCamera.Target);
+                        if (c.Effects.DofOn) fails.Add($"{r}: depth of field on after the follow mode");
+                    }
+                    continue;
+                }
+                c.Update(speed + 0.1f);
+                if (c.PendingMode != TriggerCamera.Action) fails.Add($"{r}: fly-by over, pending {c.PendingMode} (want the action mode)");
+                c.Update(0.01f);
+                Near($"{r}: end interpolation stopped by the first frame", c.Effects.EndInterpolation, 0f);
+                if (c.PendingMode != TriggerCamera.Target) fails.Add($"{r}: first frame leaves pending {c.PendingMode} (want the follow mode)");
+                c.Update(0.01f);
+                if (end == 0f) Mode($"{r}: after its frame", c, TriggerCamera.Target);
+                else
+                {
+                    Mode($"{r}: after its frame, end {end} s", c, TriggerCamera.FlyBy);
+                    if (c.FlyByMode != TriggerCamera.Target) fails.Add($"{r}: flies to mode {c.FlyByMode}");
+                    c.Update(end + 0.1f);
+                    c.Update(0.01f);
+                }
+                Mode($"{r}: back", c, TriggerCamera.Target);
+                t.Apply(Event(TriggerObjects.Load, id, false));
+                if (!c.Shakes.EnableCameraEffect) fails.Add($"{r}: effects flag still off");
+                if (c.Effects.Remembered) fails.Add($"{r}: setting still remembered");
+                Mode($"{r}: still the follow mode", c, TriggerCamera.Target);
+                if (!c.Effects.DofOn) fails.Add($"{r}: depth of field handed back though the camera was already in the follow mode");
+            }
+            notes.Add($"{id}: start {speed} s end {end} s flag {flag} remembered {fixedAfter}");
+        }
     }
 
     void Eased()

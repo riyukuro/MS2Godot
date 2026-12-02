@@ -1,6 +1,7 @@
 using Godot;
 using Maple2.PacketLib.Tools;
 using Ms2.Formats.Model;
+using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2Godot.Movement;
@@ -81,6 +82,7 @@ public sealed class FieldTriggers
     readonly Dictionary<int, int> soundHandles = new();
     ITriggerSounds sounds;
     TriggerCamera camera;
+    PackSet cameraPacks;        // the data the camera objects' action camera files are read from
     readonly LinkedList<(int Id, bool Start)> cameraSteps = new();   // m_listCamera
 
     /// <summary>A drawn trigger actor: its entity, whether it is drawn (IsVisible) and the sequence it plays.</summary>
@@ -162,9 +164,10 @@ public sealed class FieldTriggers
 
     /// <summary>Binds the field's camera manager (CameraMgr), which the camera objects' steps drive; its pending mode runs
     /// the next step.</summary>
-    public void Bind(TriggerCamera c)
+    public void Bind(TriggerCamera c, PackSet packs = null)
     {
         camera = c;
+        cameraPacks = packs;
         c.RunNextCameraStep = RunNextCameraStep;
     }
 
@@ -408,23 +411,32 @@ public sealed class FieldTriggers
     }
 
     /// <summary>
-    /// TriggerObjectCamera::vfunc_3 (@0x140de7e00, triggeractioncli.cpp:858-953), the step's start. With a
-    /// StartInterpolationTime the camera flies from the current setting to the object's, eased by StartInterpolator
-    /// (MakeFlyBy, then SetFlyBy with that kind); without one m_setting takes the object's setting, each rotation axis above
-    /// 180 less 360. Then the lock mode is set (SetMode(4, 0)); without a fly-by it starts at once and the next step runs.
-    /// STILL-OPEN: an object with an XmlFilePath (mode 5, the action camera: its camera path row and NIF camera; none is
-    /// ported, so it does nothing); the depth of field (FUN_140af0b70), FUN_140af1a90 and FUN_140af7be0(EnableCameraEffect),
-    /// RememberSetting with FixedLocationAfterEffect, the camera effect state's EndInterpolationTime and SendNpcTalkMode0.
+    /// TriggerObjectCamera::vfunc_3 (@0x140de7e00, triggeractioncli.cpp:858-953), the step's start. The depth of field is
+    /// asked for with the object's near and far (FUN_140af0b70(1, ..), kept when it is already on), the camera effects stop
+    /// (FUN_140af1a90), the effects flag takes EnableCameraEffect (FUN_140af7be0, true when unset) and, with
+    /// FixedLocationAfterEffect, the setting is remembered. An XmlFilePath makes the step mode 5 (the action camera) with the
+    /// camera file's data; no path, mode 4 (the lock mode). With a StartInterpolationTime the camera flies from the current
+    /// setting to the object's, eased by StartInterpolator (MakeFlyBy, then SetFlyBy with that kind); without one m_setting
+    /// takes the object's setting, each rotation axis above 180 less 360. The effect state's end interpolation time takes
+    /// EndInterpolationTime. Then the mode is set (SetMode(mode, 0)).
+    /// Only the lock mode without a fly-by starts at once and runs the next step; the action camera's next step comes when its
+    /// pending mode is set (<see cref="TriggerCamera"/>).
+    /// STILL-OPEN: the camera path scene of a mode 5 file that is in the data (CActionCameraData::Get, its nif camera's
+    /// position and rotation when there is no fly-by, FUN_140aefb20's animation and the data's InterpolationTime taking the
+    /// end interpolation; no object of the data names a file the pack holds) and SendNpcTalkMode0.
     /// </summary>
     void CameraStart(FieldEntity e)
     {
-        // the client sets the action camera (mode 5) here and does not run the next step itself (triggeractioncli.cpp:
-        // 949-951); with mode 5 not ported the steps queued after such an object wait until the next camera packet
-        // clears the queue
-        if (!string.IsNullOrEmpty(e.Get("XmlFilePath"))) return;
         var set = CameraSettingOf(e);
         int kind = (int)(uint)e.Number("StartInterpolator", 1);
         float speed = (float)e.Number("StartInterpolationTime", 0);
+        float dur = (float)e.Number("EndInterpolationTime", 0);
+        string path = e.Get("XmlFilePath") ?? "";
+        camera.Effects.Dof(true, set.DofNear, set.DofFar);
+        camera.StopEffects();
+        camera.Shakes.EnableCameraEffect = e.Bool("EnableCameraEffect", true);
+        if (e.Bool("FixedLocationAfterEffect")) camera.RememberSetting(set);
+        int mode = path.Length == 0 ? TriggerCamera.Lock : TriggerCamera.Action;
         if (speed != 0f)
         {
             var fb = camera.MakeFlyBy(speed, set);
@@ -438,22 +450,30 @@ public sealed class FieldTriggers
             if (set.Rotation.Z > 180f) set.Rotation.Z -= 360f;
             camera.SetSetting(set);
         }
-        camera.SetMode(TriggerCamera.Lock, false);
-        if (Mathf.IsZeroApprox(speed)) RunNextCameraStep();
+        camera.Effects.EndInterpolation = dur;
+        camera.SetMode(mode, false);
+        if (mode == TriggerCamera.Lock && Mathf.IsZeroApprox(speed)) RunNextCameraStep();
     }
 
     /// <summary>
-    /// TriggerObjectCamera::vfunc_4 (@0x140de86b0, triggeractioncli.cpp:955-998), the step's end: unless the follow mode is
-    /// current, with an EndInterpolationTime the camera flies from the current setting (not orthographic) to the follow
-    /// mode's fov, near, far and rotation, eased by EndInterpolator, ending at the follow mode's position (SetMode(2, 1));
-    /// without one the follow mode starts at once.
-    /// STILL-OPEN: FUN_140af7be0(1), FUN_140aed1c0 and the depth of field (FUN_140af0b70(0, ...)); the action camera path
-    /// row's interpolation time.
+    /// TriggerObjectCamera::vfunc_4 (@0x140de86b0, triggeractioncli.cpp:955-998), the step's end: the effects flag is true
+    /// again and the remembered setting is dropped (FUN_140af7be0(1), FUN_140aed1c0). Unless the follow mode is current, with
+    /// an EndInterpolationTime (the camera file's InterpolationTime when it has one, not -1) the camera flies from the
+    /// current setting (not orthographic) to the follow mode's fov, near, far and rotation, eased by EndInterpolator, ending
+    /// at the follow mode's position (SetMode(2, 1)); without one the follow mode starts at once. Then the depth of field is
+    /// handed back (FUN_140af0b70(0, ..)).
     /// </summary>
     void CameraEnd(FieldEntity e)
     {
+        camera.Shakes.EnableCameraEffect = true;
+        camera.Effects.Forget();
         if (camera.ModeType == TriggerCamera.Target) return;
-        FlyToFollow((float)e.Number("EndInterpolationTime", 0), (int)(uint)e.Number("EndInterpolator", 1));
+        float dur = (float)e.Number("EndInterpolationTime", 0);
+        var data = cameraPacks == null ? null : Ms2.Formats.World.ActionCameraData.Get(cameraPacks, e.Get("XmlFilePath") ?? "");
+        if (data != null && data.InterpolationTime != -1f) dur = data.InterpolationTime;
+        FlyToFollow(dur, (int)(uint)e.Number("EndInterpolator", 1));
+        var now = camera.Current;
+        camera.Effects.Dof(false, now.DofNear, now.DofFar);
     }
 
     /// <summary>

@@ -381,7 +381,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         listener.MakeCurrent();
         if (player != null) { UpdateCamera(); AttachMovementOptions(builder); }
         TriggerCamera = new World.TriggerCamera(this);
-        Triggers.Bind(TriggerCamera);   // the camera trigger objects' steps
+        Triggers.Bind(TriggerCamera, packs);   // the camera trigger objects' steps
         // WorldService::FUN_141bbd640 (worldservice_1.cpp:10223-10253): the field's local cameras into CameraMgr
         TriggerCamera.Setups.AddRange(Ms2.Ui.LocalCameraSetup.All(map.Entities));
         TriggerCamera.Bind(this, this);
