@@ -107,8 +107,11 @@ public class AsEventDispatcher : AsObject
         return false;
     }
 
-    /// <summary>The most calls of one object's listeners for one event type that may run inside one another.</summary>
-    public const int MaxNestedFires = 2;
+    /// <summary>The most calls of one object's listeners for one event type that may run inside one another. A chain that
+    /// ends by itself goes 2 deep in the movies we run (a text input's formatter setting the text it was sent: TextInputMeso,
+    /// TextInputToken; a button's select); 4 leaves room for a chain one or two steps longer, and an endless one (the skill
+    /// slot's MOUSE_DOWN re-dispatch) still stops some 30 times sooner than the client's 128 frames.</summary>
+    public const int MaxNestedFires = 4;
     [ThreadStatic] static List<(AsEventDispatcher, string, bool)> firingList;
     static List<(AsEventDispatcher, string, bool)> firing => firingList ??= new();
 
