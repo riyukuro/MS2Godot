@@ -41,7 +41,7 @@ public partial class HudScene
         if (Net.LiveSession.Instance is { } live)
         {
             Action<Ms2.Net.Packets.TriggerSidePopup> on = p => sidePopup.ShowPopup(new SidePopupTalkParam(p.Kind, p.Name, p.Icon,
-                p.NpcOrDuration, p.Sound, p.Script, hudModel.Tables.TriggerStrings.GetString(p.Text)));
+                p.NpcOrDuration, p.Sound, p.Script, hudModel.Tables.ServerText(hudModel.Tables.TriggerStrings, p.Text, hudModel.HasLocalPlayer ? hudModel.Player.Name : null)));
             live.SidePopupReceived += on;
             Action<Ms2.Net.Packets.NpcNotice> notice = NpcNotice;
             live.NpcNoticeReceived += notice;
@@ -60,14 +60,14 @@ public partial class HudScene
         var strings = hudModel.Tables.NpcAiStrings;
         if (n.Mode == Ms2.Net.Packets.NpcNotice.Announce)
         {
-            string text = strings.GetString(n.Text);
+            string text = hudModel.Tables.ServerText(strings, n.Text, hudModel.HasLocalPlayer ? hudModel.Player.Name : null);
             SystemText?.ShowTimedMessage(text, SystemTextController.AiWarning, n.Duration);
             ChatLog.AddSystemLine(text, TalkKind.SystemNotice);
             LastNpcNoticeShown = $"announce '{text}' for {n.Duration} ms";
         }
         else if (n.Mode == Ms2.Net.Packets.NpcNotice.SidePopup && sidePopup != null)
         {
-            string text = strings.GetString(n.Text);
+            string text = hudModel.Tables.ServerText(strings, n.Text, hudModel.HasLocalPlayer ? hudModel.Player.Name : null);
             sidePopup.ShowPopup(new SidePopupTalkParam(n.Kind, n.Name, n.Icon, n.NpcId, n.Sound, n.Script, text));
             LastNpcNoticeShown = $"side popup {n.Kind} illustration '{n.Icon}' '{text}'";
         }

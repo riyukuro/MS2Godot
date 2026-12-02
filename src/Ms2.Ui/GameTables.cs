@@ -430,6 +430,11 @@ public sealed class GameTables
     /// <summary>CServerString m_npcAi: string/&lt;language&gt;/stringnpcai.xml, read on first use.</summary>
     public Hud.ServerStringGroup NpcAiStrings => npcAiStrings ??= packs == null ? Hud.ServerStringGroup.Empty
         : Hud.ServerStringGroup.Load(packs, strings.Languages, "stringnpcai.xml", e => FeatureElements.IsAvailable(packs, e), ReservedWords.ReplaceObjectWords);
+    /// <summary>CServerStringGroup::GetString (@0x14087ede0) as the client calls it: the key's text with ReplaceValueWords
+    /// (CReservedWordTable, the local player's name) applied inside the lookup, as the npc notice (OnNpcNotice,
+    /// scenestategame.cpp:9148-9213) and the trigger notices read their text.</summary>
+    public string ServerText(Hud.ServerStringGroup group, string key, string playerName) =>
+        group.GetString(key, t => ReservedWords.ReplaceValueWords(t, playerName));
     Hud.UserCommands userCommands;
     /// <summary>CUserCommandCli: Table/chatCommand.xml with string table 0x38 (string/&lt;language&gt;/stringchatcommand.xml
     /// "name"), read on first use.</summary>
