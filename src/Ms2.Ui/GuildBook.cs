@@ -571,6 +571,22 @@ public sealed class GuildBook
 
     bool NoticeKey(string key) { Notice?.Invoke(CommonByKey(key), 1, true); return false; }
 
+    /// <summary>GetTickCountMs2: the clock of <see cref="SendThrottled"/>.</summary>
+    public Func<uint> TickMs = () => unchecked((uint)Environment.TickCount);
+    readonly Dictionary<int, uint> throttle = new();   // g_packetThrottle (0x143ab0ab0): key to the earliest tick of the next send
+
+    /// <summary>SendPacketThrottled (@0x1407105c0, commonfiles/packet.cpp:238-251): a key whose next tick is still ahead sends
+    /// nothing; else its next tick becomes now + the delay and the packet goes. The client keys the map by (opcode, key); every
+    /// throttled send here is SendOp::Guild, so the key alone is enough.</summary>
+    bool SendThrottled(IOutPacket packet, int key, int delay)
+    {
+        uint now = TickMs();
+        if (throttle.TryGetValue(key, out uint next) && next > now) return false;
+        throttle[key] = unchecked(now + (uint)delay);
+        Send(packet);
+        return true;
+    }
+
     /// <summary>CFeatureManager::IsFeatureEnabled, for the house sends (feature 0x5b); off when unset.</summary>
     public Func<int, bool> FeatureEnabled = _ => false;
 
@@ -610,8 +626,8 @@ public sealed class GuildBook
     /// <summary>CGuildManager::FUN_1413ba820 (@0x1413ba820, guildmanager.cpp:938-965): upgrade the house to a level and theme. With
     /// feature 0x5b and in a guild: the level must be the next one (s_guild_err_need_pre_house_level), the row must exist, the master
     /// only (common 0x416), the guild level must reach the row's upgradeReqGuildLevel (s_guild_err_need_guild_level with it) and the
-    /// fund its upgradeCost (s_guild_err_not_enough_guild_fund); else the send of mode 0x65 with the theme.
-    /// STILL-OPEN: SendPacketThrottled's 1000 ms delay (key 0x65).</summary>
+    /// fund its upgradeCost (s_guild_err_not_enough_guild_fund); else the send of mode 0x65 with the theme, throttled
+    /// (SendPacketThrottled key 0x65, 1000 ms: a second yes within a second sends nothing).</summary>
     public bool UpgradeHouse(int level, int theme)
     {
         if (!FeatureEnabled(HouseFeature) || !InGuild) return false;
@@ -625,14 +641,13 @@ public sealed class GuildBook
             return false;
         }
         if (house.UpgradeCost > Info.Fund) return NoticeKey("s_guild_err_not_enough_guild_fund");
-        Send(new GuildHouseUpgradeRequest(theme));
-        return true;
+        return SendThrottled(new GuildHouseUpgradeRequest(theme), 0x65, 1000);
     }
 
     /// <summary>CGuildManager::FUN_1413babf0 (@0x1413babf0, guildmanager.cpp:969-993): change the house theme at the current level.
     /// With feature 0x5b and in a guild: the row must exist, the master only (common 0x416), the theme must differ
-    /// (s_guild_err_same_guild_house_theme), the fund must reach the row's rethemeCost; else the send of mode 0x66 with the theme.
-    /// STILL-OPEN: SendPacketThrottled's 1000 ms delay (key 0x66).</summary>
+    /// (s_guild_err_same_guild_house_theme), the fund must reach the row's rethemeCost; else the send of mode 0x66 with the theme,
+    /// throttled (SendPacketThrottled key 0x66, 1000 ms).</summary>
     public bool ChangeHouseTheme(int theme)
     {
         if (!FeatureEnabled(HouseFeature) || !InGuild) return false;
@@ -640,14 +655,13 @@ public sealed class GuildBook
         if (PlayerName() is not { } me || !IsMaster(me)) { Notice?.Invoke(Common(0x416), 1, true); return false; }
         if (HouseTheme == theme) return NoticeKey("s_guild_err_same_guild_house_theme");
         if (house.RethemeCost > Info.Fund) return NoticeKey("s_guild_err_not_enough_guild_fund");
-        Send(new GuildHouseThemeRequest(theme));
-        return true;
+        return SendThrottled(new GuildHouseThemeRequest(theme), 0x66, 1000);
     }
 
     /// <summary>CGuildManager::FUN_1413bb000 (@0x1413bb000, guildmanager.cpp:1012-1042): upgrade a guild npc. In a guild: the next
     /// level's row must exist (s_guild_err_max_level), the master only (common 0x416), the guild level and then the house level must
     /// reach the row's (both s_guild_err_need_guild_level with the row's value, as the client shows), the fund its upgradeCost; else
-    /// the send of mode 0x72 with the kind. STILL-OPEN: SendPacketThrottled's 1000 ms delay (key 0x72).</summary>
+    /// the send of mode 0x72 with the kind, throttled (SendPacketThrottled key 0x72, 1000 ms).</summary>
     public bool UpgradeNpc(int kind)
     {
         if (!InGuild) return false;
@@ -665,8 +679,7 @@ public sealed class GuildBook
             return false;
         }
         if (npc.UpgradeCost > Info.Fund) return NoticeKey("s_guild_err_not_enough_guild_fund");
-        Send(new GuildNpcUpgradeRequest(kind));
-        return true;
+        return SendThrottled(new GuildNpcUpgradeRequest(kind), 0x72, 1000);
     }
 
     /// <summary>FUN_1413b8fe0 (@0x1413b8fe0, guildmanager.cpp:743): use a guild skill. A non-master gets common 0x416; the guild

@@ -1351,7 +1351,32 @@ public class GuildBookTests {
             "<npc type=\"equip\" level=\"2\" upgradeCost=\"300\" requireGuildLevel=\"4\" requireHouseLevel=\"1\"/>" +
             "<npc type=\"equip\" level=\"3\" upgradeCost=\"300\" requireGuildLevel=\"1\" requireHouseLevel=\"2\"/></ms2>"));
         b.Info.Exp = 500; b.Info.Fund = 1000;
+        uint tick = 0;
+        b.TickMs = () => tick += 1000;                                           // each check a second later: no throttle
         return b;
+    }
+
+    /// <summary>SendPacketThrottled (commonfiles/packet.cpp:238): the house upgrade (key 0x65), the theme change (0x66) and the npc
+    /// upgrade (0x72) send once per key within 1000 ms; a second yes inside the window sends nothing, the keys do not block each other.</summary>
+    [Test]
+    public void TheHouseAndNpcSendsAreThrottledASecondPerKey() {
+        var sent = new List<IOutPacket>(); var notices = new List<string>();
+        var b = HouseBook(sent, notices);
+        b.Info.Exp = 300;
+        uint now = 5000;
+        b.TickMs = () => now;
+        Assert.That(b.UpgradeHouse(2, 1), Is.True);
+        Assert.That(b.UpgradeHouse(2, 1), Is.False, "the second yes in the same second");
+        Assert.That(b.ChangeHouseTheme(2), Is.True, "another key");
+        Assert.That(b.UpgradeNpc(1), Is.True);
+        Assert.That(b.UpgradeNpc(1), Is.False);
+        now = 5999;
+        Assert.That(b.UpgradeHouse(2, 1), Is.False);
+        now = 6000;
+        Assert.That(b.UpgradeHouse(2, 1), Is.True, "the window passed");
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new GuildHouseUpgradeRequest(1), new GuildHouseThemeRequest(2), new GuildNpcUpgradeRequest(1),
+            new GuildHouseUpgradeRequest(1) }));
+        Assert.That(notices, Is.Empty);
     }
 
     [Test]
