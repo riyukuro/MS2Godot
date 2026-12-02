@@ -13,6 +13,7 @@ public partial class HudScene
         CloseGachaBoxMovie();
         CloseLulluBoxMovie();
         CloseTreasureMapMovie();
+        CloseJobChangeMovie();
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live != null && itemBoxAnswer != null) live.ItemBoxResulted -= itemBoxAnswer;
         itemBoxAnswer = null;

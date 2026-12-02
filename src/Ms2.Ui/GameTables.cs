@@ -669,6 +669,24 @@ public sealed class GameTables
     /// <summary>Table/stance.xml (StanceTable, stanceleveldata.cpp:137); empty without the file (the GMS2 data has none).</summary>
     public readonly Skills.StanceTable Stances = Ms2.Ui.Skills.StanceTable.Empty;
 
+    Skills.JobPreviewTable jobPreviews;
+    /// <summary>
+    /// UIJobChangeDialog::LoadTables (@0x1419db600): Table/jobPreview.xml and korJobDescription.xml of the string folder
+    /// (FUN_14071ae20; with several string languages the first whose file is there, as <see cref="DynamicActionReserved"/>),
+    /// read on the first ask.
+    /// </summary>
+    public Skills.JobPreviewTable JobPreviews => jobPreviews ??= LoadJobPreviews();
+
+    Skills.JobPreviewTable LoadJobPreviews()
+    {
+        if (packs == null) return Ms2.Ui.Skills.JobPreviewTable.Empty;
+        XDocument Xml(string path) => packs.Exists("Xml", path) ? GameStrings.Parse(packs.Read("Xml", path)) : null;
+        XDocument desc = null;
+        foreach (var lang in strings?.Languages ?? Array.Empty<string>())
+            if ((desc = Xml($"string/{lang}/korjobdescription.xml")) != null) break;
+        return Ms2.Ui.Skills.JobPreviewTable.Parse(Xml("table/jobpreview.xml"), desc);
+    }
+
     /// <summary>The per-install <see cref="Ms2.Ui.Skills.AdditionalCache"/> file of a data folder (the game sets it: user://uigen/KEY/...);
     /// null = none, the additional tables parse their XML on first use.</summary>
     public static Func<string, string> AdditionalCacheOf = _ => null;

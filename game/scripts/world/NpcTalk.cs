@@ -147,6 +147,13 @@ public sealed partial class NpcTalk : Node
     /// <summary>The field's talk in the tree (the mouse controller's npc pick reads it).</summary>
     public static NpcTalk Current { get; private set; }
 
+    /// <summary>UIJobChangeDialog::IsHardJob of the open job change dialog (FindJobChangeDialog, cinematiccomponent.cpp:946), set by
+    /// the HUD that opens it; false without the dialog.</summary>
+    public Func<bool> JobChangeHard = () => false;
+
+    /// <summary>The talk window's GetLowerCutGlobalY (uitalkcinematic.cpp:731): -1 without the window.</summary>
+    public int LowerCutGlobalY => side?.GetLowerCutGlobalY() ?? -1;
+
     public override void _EnterTree()
     {
         Current = this;
@@ -639,6 +646,8 @@ public sealed partial class NpcTalk : Node
             side.SendQuestRedirect += (q, kind) => live.SendTalk(new NpcTalkQuestRedirectRequest(q, kind));
             side.SendQuestProgress += q => live.SendTalk(new QuestProgressRequest(q));
             side.SendTakeBoat += _ => live.SendTalk(new TakeBoatRequest(obj));
+            side.SendJobChange += () => live.SendTalk(new JobAdvanceRequest(obj));
+            side.CloseJobChangeDialog += () => live.RaiseTalkUiClose(JobChangeDialogController.UiId);   // CloseDialog(0x4e7c)
             side.SendHomeDoctor += () => live.SendTalk(new HomeDoctorRequest());
             side.SendCustomSelect += pick => live.SendTalk(new NpcTalkDistractorRequest(obj, pick));
             side.HasNoHome = () => live.Home.HasNoHome;
@@ -665,11 +674,13 @@ public sealed partial class NpcTalk : Node
             side.SendQuestProgress += q => GD.Print($"talk: quest {q} progress (Quest mode 0x12; the Maple2 server does not handle it)");
             side.SendEnd += () => { };                      // NpcTalk mode 0: nothing to tell offline
             side.SendTakeBoat += _ => GD.Print("talk: TakeBoat not sent (offline)");
+            side.SendJobChange += () => GD.Print("talk: job change not sent (offline)");
             side.SendResolvePenalty += _ => GD.Print("talk: ResolvePenalty not sent (offline)");
             side.SendHomeDoctor += () => GD.Print("talk: RequestHomeDoctor not sent (offline)");
             side.SendCustomSelect += pick => GD.Print($"talk: custom choice {pick} not sent (offline)");
             side.SystemNotice += id => GD.Print($"talk: system notice {tables.Common(id)}");
         }
+        side.JobChangeHard = () => JobChangeHard();
         side.SendNext += _ => subMode = 0;              // SendNpcTalkMode2 (uitalkcinematic.cpp:1675)
         // UITalkManager::GetTalkNpc (uitalkcinematic.cpp:1778) is FindNpcById each time; ShowPage's voice (:467) and the page's
         // emoticon (:1559-1563) need that npc and do nothing when it has left

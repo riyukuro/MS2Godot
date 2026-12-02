@@ -178,3 +178,11 @@ public sealed record JobSkillLearnRequest(int Job, long ItemUid, int SkillId, us
     public Outbound Op => Outbound.Job;
     public void Write(ByteWriter w) { w.WriteByte(7); w.WriteInt(Job); w.WriteLong(ItemUid); w.WriteInt(SkillId); w.WriteShort((short)Level); }
 }
+
+/// <summary>Outbound 0x25 (SendOp::Job) mode 2, the job change: CChangeJobComponent::OnMessage @0x141080780
+/// (cinematiccomponent.cpp:984-1002), the yes of the talk's job change confirm box: u8 2, then WriteNpcId, the talk npc's field
+/// object id (UITalkManager::GetNpcId) as i32.</summary>
+public sealed record JobAdvanceRequest(int NpcObjectId) : IOutPacket {
+    public Outbound Op => Outbound.Job;
+    public void Write(ByteWriter w) { w.WriteByte(2); w.WriteInt(NpcObjectId); }
+}

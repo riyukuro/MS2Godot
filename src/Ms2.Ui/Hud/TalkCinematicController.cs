@@ -233,6 +233,23 @@ public sealed class TalkCinematicController : UiController
     public Func<bool> HasNoHome = () => false;
     /// <summary>The sell-ugc-map dialog (0x4e82) of CSellUGCMapCinematicComponent (:1190); no listener until the dialog is ported.</summary>
     public event Action ToggleSellUgcMapDialog;
+    /// <summary>
+    /// CChangeJobComponent::OnMessage (cinematiccomponent.cpp:984-1002): the confirm box's first button sends Job mode 2 with the talk
+    /// npc (UITalkManager::GetNpcId through WriteNpcId: the npc's field object id, which the listener has), then SendNpcTalkMode0 and
+    /// the job change dialog's close.
+    /// </summary>
+    public event Action SendJobChange;
+    /// <summary>CUIService::CloseDialog(0x4e7c) of CChangeJobComponent (its dtor :960-964, vfunc_2 :968-970, OnMessage :998).</summary>
+    public event Action CloseJobChangeDialog;
+    /// <summary>UIJobChangeDialog::IsHardJob (uijobchangedialog.cpp:333) of the open job change dialog (FindJobChangeDialog,
+    /// cinematiccomponent.cpp:946); false without the dialog (nResult 0, :974).</summary>
+    public Func<bool> JobChangeHard = () => false;
+    /// <summary>FUN_14151f6e0 (messageboxqueue.cpp:110): no box is shown.</summary>
+    public Func<bool> BoxFree = () => MessageBoxQueue.IsIdle;
+    /// <summary>FUN_14151f200: the shown box closes and the newest queued one shows (a listener's answer).</summary>
+    public Action NextBox = MessageBoxQueue.Next;
+    /// <summary>FUN_14151f460: the queue dropped and every box closed with the result.</summary>
+    public Action<int> ClearBoxes = MessageBoxQueue.Clear;
     /// <summary>FUN_141275260(id, 1, 1): the common string <c>id</c> as a system notice (cinematiccomponent.cpp:1080, :1088).</summary>
     public event Action<int> SystemNotice;
     /// <summary>s_nextKey (cinematiccomponent.cpp:45): SkipTalk, CNext and CDistractor play it.</summary>
@@ -378,7 +395,7 @@ public sealed class TalkCinematicController : UiController
         if (Host.Entity == null) return false;
         shown = content;
         talkComplete = false;
-        component = CreateComponent(ButtonSet);
+        SetComponent(CreateComponent(ButtonSet));
         if (component == null) return false;
         PageStarted?.Invoke();
         var page = Host.Obj();
@@ -396,7 +413,7 @@ public sealed class TalkCinematicController : UiController
         shown = null;
         talkComplete = true;
         loaded = false;
-        component = null;
+        SetComponent(null);
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "gotoAndPlay", (object)"hide");
         else CloseComplete?.Invoke();
     }
@@ -545,12 +562,30 @@ public sealed class TalkCinematicController : UiController
 
     // ---- the cinematic components (cinematiccomponent.cpp) -----------------------------------------------------------
 
+    /// <summary>m_spComponent's assignment: the component it held is released (its dtor runs; only CChangeJob's has a body).</summary>
+    void SetComponent(Component next)
+    {
+        var old = component;
+        component = next;
+        if (old != null && old != next) old.Release();
+    }
+
+    /// <summary>
+    /// GetLowerCutGlobalY @0x141b1d3d0 (uitalkcinematic.cpp:731): -1 without the entity, else the movie's getLowerCutGlobalY.
+    /// UIJobChangeDialog::vfunc_43 places itself above that line.
+    /// </summary>
+    public int GetLowerCutGlobalY()
+    {
+        if (Host?.Entity == null) return -1;
+        return (int)Rt.ToUint32(Host.Invoke("getLowerCutGlobalY"));
+    }
+
     /// <summary>
     /// CreateComponent (:700): 6 CQuestAccept, 7 CQuestComplete, 8 CQuestProgress, 4 CNext, 3 CClose, 9
     /// CSelectableDistractor, 5 CSelectableTalk, 13 CPaneltyResolve (uitalkcinematic.cpp:716), 14 CTakeBoat (:718), 18 CHomeDoctor (:717),
     /// 1 CEmpty (:722), 10 CSelectableBeauty (:714, the distractor list), 17 CRouletteSkip (:721, CClose with its own button),
-    /// 19 CCustomSelectableDistractor (:711) and 15 CSellUGCMap (:719) here. Not ported: 11 CChangeJob and 12 CUgcSign (their dialogs and the
-    /// cube service), 16 CRoulette (the roulette dialog) and 2 CStop; those, like an unknown set, end the talk (SendNpcTalkMode0).
+    /// 19 CCustomSelectableDistractor (:711), 15 CSellUGCMap (:719) and 11 CChangeJob (:713) here. Not ported: 12 CUgcSign (its dialog and
+    /// the cube service), 16 CRoulette (the roulette dialog) and 2 CStop; those, like an unknown set, end the talk (SendNpcTalkMode0).
     /// </summary>
     Component CreateComponent(int set)
     {
@@ -571,6 +606,7 @@ public sealed class TalkCinematicController : UiController
             case 17: return new Component(this, Component.Kind.RouletteSkip);   // :721
             case 19: return new Component(this, Component.Kind.CustomSelectable);   // :711
             case 15: return new Component(this, Component.Kind.SellUgcMap);     // :719
+            case 11: return new Component(this, Component.Kind.ChangeJob);      // :713
         }
         EndTalk();
         return null;
@@ -803,7 +839,7 @@ public sealed class TalkCinematicController : UiController
 
     sealed class Component
     {
-        public enum Kind { Next, Close, SelectableDistractor, SelectableTalk, QuestAccept, QuestComplete, QuestProgress, TakeBoat, ResolvePenalty, HomeDoctor, Empty, RouletteSkip, CustomSelectable, SellUgcMap }
+        public enum Kind { Next, Close, SelectableDistractor, SelectableTalk, QuestAccept, QuestComplete, QuestProgress, TakeBoat, ResolvePenalty, HomeDoctor, Empty, RouletteSkip, CustomSelectable, SellUgcMap, ChangeJob }
         readonly TalkCinematicController owner;
         readonly Kind kind;
         bool started;            // m_nStarted
@@ -859,6 +895,9 @@ public sealed class TalkCinematicController : UiController
                 case Kind.SellUgcMap:           // :1199, 0x66b
                     h.Set(page, "button", owner.Button("s_sell_ugc_map_accept"));
                     break;
+                case Kind.ChangeJob:            // CChangeJobComponent::vfunc_5 @0x141080890 (:1004-1008), 0x668
+                    h.Set(page, "button", owner.Button("s_changejob_accept"));
+                    break;
                 case Kind.QuestAccept:          // :557, 0x5d3
                     h.Set(page, "button", owner.Button("s_quest_talk_accept"));
                     break;
@@ -894,6 +933,7 @@ public sealed class TalkCinematicController : UiController
         public void Message(int msg)
         {
             if (kind == Kind.Empty) return;     // CEmpty::vfunc_2 (:1253): returns 1 for every message, so not even Esc ends the talk
+            if (kind == Kind.ChangeJob) { ChangeJobMessage(msg); return; }     // CChangeJobComponent::vfunc_2 skips the base (:966)
             if (kind == Kind.QuestProgress)
             {
                 // CQuestProgressCinematicComponent::vfunc_2 (:604) skips the base: nothing once started (it never sets the
@@ -989,6 +1029,48 @@ public sealed class TalkCinematicController : UiController
                     owner.RequestNext(0);                   // CNext (:437)
                     break;
             }
+        }
+
+        /// <summary>
+        /// CChangeJobComponent::vfunc_2 @0x141080680 (cinematiccomponent.cpp:966-980), which skips the base: 1 ends the talk and
+        /// closes the job change dialog; a next asks the confirm box (0x75 s_job_difficulty for a hard job, else 0x7cb
+        /// s_cinematic_job_change, yes / no) when no box is shown, on every press. Other messages do nothing.
+        /// </summary>
+        void ChangeJobMessage(int msg)
+        {
+            if (msg == 1)
+            {
+                owner.EndTalk();
+                owner.CloseJobChangeDialog?.Invoke();
+                return;
+            }
+            if (msg != 0x493e2) return;
+            bool hard = owner.JobChangeHard();
+            if (!owner.BoxFree()) return;
+            owner.ShowBox(MessageBoxQueue.CreateWithCallback(MessageBoxData.Common(hard ? 0x75 : 0x7cb), 1, (button, _) =>
+            {
+                // OnMessage @0x141080780 (:984-1002): the box closes first (FUN_14151f200), so the talk's end below finds no box
+                // to clear; a box answered after this component left goes to nobody (the dtor closed it with 1).
+                owner.NextBox();
+                if (released || button != 0) return false;
+                owner.SendJobChange?.Invoke();
+                owner.EndTalk();
+                owner.CloseJobChangeDialog?.Invoke();
+                return false;
+            }));
+        }
+
+        bool released;
+
+        /// <summary>The component's dtor: CChangeJobComponent's (@0x141080610, :960-964) closes every box with 1 (FUN_14151f460)
+        /// and the job change dialog. The other components' dtors only free their members.</summary>
+        public void Release()
+        {
+            if (released) return;
+            released = true;
+            if (kind != Kind.ChangeJob) return;
+            owner.ClearBoxes(1);
+            owner.CloseJobChangeDialog?.Invoke();
         }
 
         /// <summary>vfunc_1: CSelectableDistractor (:722) requests mode 2 with the choice; the others do nothing (:281).</summary>
