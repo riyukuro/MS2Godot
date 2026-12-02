@@ -86,6 +86,7 @@ public sealed class FieldMissions
                     if (!packs.Exists("Xml", entry)) continue;
                     m.Words.AddTable(table, packs.Read("Xml", entry), m.Available, fillOnly: true);
                 }
+        if (words == null) { m.Words.AddGameStringTables(packs, languages); m.Words.ResolveTables(); }
 
         foreach (var lang in languages)
         {
@@ -314,7 +315,8 @@ public sealed partial class ReservedWords
 {
     public const int ItemName = 1, NpcName = 2, MapName = 3, InteractObjectAction = 11, LiftableTargetBox = 12, RegionName = 18, NpcTitle = 19, FieldEnterance = 20,
                      AchieveName = 24, ContinentName = 25, IslandName = 26, NpcNamePlural = 61, ItemNamePlural = 62,
-                     PetCollectGroupName = 65;
+                     PetCollectGroupName = 65, SkillName = 4, JobName = 6, NpcFunctionName = 10, MasteryRecipeName = 0x2f,
+                     MasteryRecipeNamePlural = 0x4e;
 
     public static readonly (int Table, string File)[] Tables =
     {
@@ -324,6 +326,45 @@ public sealed partial class ReservedWords
         (ItemNamePlural, "itemnameplural"), (PetCollectGroupName, "petcollectgroupname"),
         (InteractObjectAction, "stringinteractobjectaction"), (LiftableTargetBox, "stringliftabletargetbox"),
     };
+
+    /// <summary>
+    /// The string tables the words $skill, $job, $npcFunction, $masteryRecipe and $masteryRecipePlural read (string tables 4, 6,
+    /// 10, 0x2f and 0x4e), read through GameStrings.Table since the data may keep a table in several numbered files.
+    /// </summary>
+    public static readonly (int Table, string File)[] GameStringTables =
+    {
+        (SkillName, "skillname"), (JobName, "jobname"), (NpcFunctionName, "npcfunctionname"),
+        (MasteryRecipeName, "stringmasteryreceipename"), (MasteryRecipeNamePlural, "stringmasteryreceipenameplural"),
+    };
+
+    /// <summary>Reads <see cref="GameStringTables"/> into this table (the rows of the preferred language first, as GameStrings.Table gives them).</summary>
+    public void AddGameStringTables(Ms2.Formats.Pack.PackSet packs, string[] languages)
+    {
+        var strings = new Ms2.Formats.World.GameStrings(packs, languages);
+        foreach (var (table, file) in GameStringTables)
+        {
+            var d = tables.TryGetValue(table, out var had) ? had : tables[table] = new Dictionary<long, string>();
+            foreach (var (id, name) in strings.Table(file, "name"))
+                if (!string.IsNullOrEmpty(name)) d.TryAdd((uint)FieldMissions.Long(id), name.Replace("\\n", "\n"));
+        }
+    }
+
+    /// <summary>
+    /// CStringTable::Load (@0x141810f70, stringtable.cpp:640) runs ReplaceObjectWords on every table's rows, so an item or npc
+    /// name that holds a word ("$npcName:40000022$'s Satchel") reads replaced wherever a quest text takes it. The rows with a "$"
+    /// are replaced in place, once, after the tables are read; a row that names itself is read as it stands (the scan would not end).
+    /// </summary>
+    public void ResolveTables()
+    {
+        foreach (var d in tables.Values)
+            foreach (var id in d.Where(kv => kv.Value.Contains('$')).Select(kv => kv.Key).ToList())
+            {
+                string had = d[id];
+                d[id] = "";
+                string now = ReplaceObjectWords(had);
+                d[id] = now.Contains('$') && now == had ? had : now;
+            }
+    }
 
     /// <summary>GetQuestName for the $quest word (Rw_Quest); empty when unset.</summary>
     public Func<int, string> QuestName;
@@ -418,6 +459,13 @@ public sealed partial class ReservedWords
                 "$dungeonTitle" => FieldMissions.Int(arg) == 0 ? "" : Get(FieldEnterance, FieldMissions.Int(arg)),
                 "$quest" => FieldMissions.Int(arg) == 0 ? "" : QuestName?.Invoke(FieldMissions.Int(arg)) ?? "",
                 "$petCollectGroup" => Get(PetCollectGroupName, FieldMissions.Int(arg)),
+                "$skill" => Get(SkillName, FieldMissions.Int(arg)),
+                "$npcTitle" => Get(NpcTitle, FieldMissions.Int(arg)),
+                "$npcFunction" => Get(NpcFunctionName, FieldMissions.Int(arg)),
+                "$job" => Get(JobName, FieldMissions.Int(arg)),
+                "$masteryRecipe" => Get(MasteryRecipeName, FieldMissions.Int(arg)),
+                "$masteryRecipePlural" => Get(MasteryRecipeNamePlural, FieldMissions.Int(arg)),
+                "$pp2" => Ms2.Formats.World.ReservedWords.Pp2(token, arg, whole),
                 "$pp" => Ppr(token, arg, whole),
                 "$maview" => Ms2.Formats.World.ReservedWords.Maview(token, arg, whole),
                 "$externalWeb" => Ms2.Formats.World.ReservedWords.ExternalWeb(token, arg, whole),

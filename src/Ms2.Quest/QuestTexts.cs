@@ -160,6 +160,12 @@ public sealed partial class QuestTable
     public string QuestDesc(int id) => descriptions.TryGetValue((uint)id, out var d) ? Words.ReplaceBoldWords(d.Desc) : "";
 
     /// <summary>
+    /// GetQuestDescFameUI (@0x1416e5500, questuidata.cpp:287): the fame window's description, "" without a row. The text had its
+    /// object words replaced when the table was loaded (FUN_1416e43d0, questuidata.cpp:169).
+    /// </summary>
+    public string QuestDescFameUI(int id) => descriptions.TryGetValue((uint)id, out var d) ? Words.ReplaceObjectWords(d.DescFameUI) : "";
+
+    /// <summary>
     /// GetQuestConditionText / CQuestUIData::GetConditionText: the condition's manual text (object words replaced,
     /// FUN_1416e43d0), else its type's formatter (s_condTexts); the value words replaced, then FUN_1416e6900's count
     /// suffix. Empty without a description row, a condition at the index, or a formatter for its type.
@@ -196,7 +202,7 @@ public sealed partial class QuestTable
         var row = Description(id);
         var d = Quest(id);
         if (row == null || d == null || index >= d.Conditions.Count) return "";
-        return CountSuffix(row, d, index, Words.ReplaceValueWords(row.Summary), state);
+        return CountSuffix(row, d, index, Words.ReplaceValueWords(Words.ReplaceBoldWords(row.Summary)), state);
     }
 
     /// <summary>GetConditionTexts: every condition's text in order.</summary>

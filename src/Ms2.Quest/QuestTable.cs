@@ -282,6 +282,8 @@ public sealed partial class QuestTable
                 t.Words.AddTable(table, packs.Read("Xml", entry), t.Available, fillOnly: true);
             }
 
+        t.Words.AddGameStringTables(packs, languages);
+        t.Words.ResolveTables();
         t.Words.LoadBold(packs, t.Available, FieldMeta.EntryOf(packs) != null ? QuestMapGraph.SharedMeta(packs).ParentFields : null);   // the shared table, not a second read
 
         var common = t.commonStrings = new Dictionary<string, string>();
