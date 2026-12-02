@@ -75,6 +75,17 @@ public sealed class HomeCameraMode
         Coasting = false;
         Blocked = false;
         frameAcc = 0;
+        Retarget(target);
+    }
+
+    /// <summary>
+    /// CHomeCameraMode::vfunc_24 (@0x140b661e0, :374-400) with a target and snap, as CameraMgr::SetTarget(target, 1) runs it on a
+    /// new camera target: the zoom at the farthest distance (m_50 = m_54, m_ac is 0), the angle for it, the look point on the
+    /// target and the eye placed at once (FUN_140b66570). The option's offset, the up axis, the zoom velocity (m_94) and the
+    /// coast (m_78) are kept; the caller's shown camera takes the placed one (m_c0, m_b0 and m_b8 back to 0).
+    /// </summary>
+    public void Retarget(Vector3 target)
+    {
         Distance = Setting.Distance;                                       // :380-382 m_50 = m_54 (m_ac is 0)
         dir.Y = MathF.Cos(AngleAt(Distance));                              // :386-387
         Look = target + new Vector3(0, HeightAt(Distance), 0);

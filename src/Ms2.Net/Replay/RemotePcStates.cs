@@ -272,6 +272,19 @@ public sealed class RemotePcStates
     public int CameraMode { get; private set; }
     /// <summary>PCBase m_f934 (SetTargetYaw).</summary>
     public float TargetYaw { get; set; }
+
+    /// <summary>GameObject::vfunc_21 then PCBase::SetTargetYaw with the same z: the facing and the yaw to turn to at once, as a
+    /// local trigger camera turns its pc target (localtargetcameramode.cpp:267-269, 291-293), here a watched pc.</summary>
+    public void SetRotationAndTargetYaw(float rotZ)
+    {
+        pc.RotationZ = rotZ;
+        TargetYaw = rotZ;
+    }
+
+    /// <summary>PCBase::FUN_1416781a0 (pcbase.cpp:2163) from CameraMgr::SetTarget (camera.cpp:889-897): the viewer's camera
+    /// mode type on the pc it targets (0 when it stops being the target). The next sync record's mode replaces it
+    /// (<see cref="Apply"/>).</summary>
+    public void SetCameraMode(int mode) => CameraMode = mode;
     /// <summary>m_unk_190.m_z (FUN_141671960 / vfunc_95): the move speed the states set (units/s).</summary>
     public float Speed { get; private set; }
     /// <summary>Called with each state entered, before its vfunc_4 (which may enter another in the same frame).</summary>

@@ -231,6 +231,34 @@ public class RemotePcStatesTests {
         Assert.That(dir.X, Is.EqualTo(1f).Within(1e-4)); Assert.That(dir.Y, Is.EqualTo(0f).Within(1e-4));
     }
 
+    [Test] public void ALocalCameraTurnSetsTheFacingAndTheYawToTurnTo() {
+        // vfunc_21 then SetTargetYaw with the same z (localtargetcameramode.cpp:267-269): no turn left to run
+        var b = new Body { RotationZ = 10 };
+        var sm = new RemotePcStates(b);
+        sm.SetRotationAndTargetYaw(250);
+        Assert.That((b.RotationZ, sm.TargetYaw), Is.EqualTo((250f, 250f)));
+        sm.Update(1 / 60f);
+        Assert.That(b.RotationZ, Is.EqualTo(250f));
+    }
+
+    [Test] public void TheCameraTargetsModeReplacesTheSyncedOneUntilTheNextRecord() {
+        // CameraMgr::SetTarget's FUN_1416781a0(2) on a pc whose sender ran camera mode 0xe (camera.cpp:895-897): vfunc_67
+        // leaves the body facing for the record's camera view; the next record's FUN_1416781a0(m_n54) puts 0xe back
+        var b = new Body { RotationZ = 90 };
+        var sm = new RemotePcStates(b);
+        var s = Rec(1, 1, Vector3.Zero, new Vector2(0, 1), 0f, yaw: 90);
+        s.CameraMode = 0xe;
+        sm.Push(s); sm.Update(1 / 60f);
+        Assert.That(sm.MoveDirection().X, Is.EqualTo(1f).Within(1e-4));
+        sm.SetCameraMode(2);
+        Assert.That(sm.CameraMode, Is.EqualTo(2));
+        Assert.That(sm.MoveDirection().X, Is.Not.EqualTo(1f).Within(1e-3));
+        var t = Rec(1, 1, Vector3.Zero, new Vector2(0, 1), 1 / 60f, yaw: 90);
+        t.CameraMode = 0xe;
+        sm.Push(t); sm.Update(1 / 60f);
+        Assert.That(sm.CameraMode, Is.EqualTo(0xe));
+    }
+
     [Test] public void ReplayedJumpLandsByItselfAndPlaysTheLanding() {
         var b = new Body();
         var sm = new RemotePcStates(b);

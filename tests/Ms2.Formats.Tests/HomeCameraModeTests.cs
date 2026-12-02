@@ -210,6 +210,26 @@ public class HomeCameraModeTests
     }
 
     [Test]
+    public void RetargetingPlacesTheEyeAtTheFarthestZoomOnTheNewTargetAndKeepsTheZoomVelocity()
+    {
+        // CHomeCameraMode::vfunc_24 (homecameramode.cpp:374-400), CameraMgr::SetTarget(target, 1): m_50 = m_54 and the eye placed
+        // at once over the new target with the option's offset; m_94 is not touched
+        var m = Make(Iso, UpZ);
+        var v = new View();
+        for (int i = 0; i < 10; i++) m.Update(Player, 1f / 60, 1, v);
+        float velocity = m.Velocity;
+        Assert.That(m.Distance, Is.LessThan(1100f));
+        Assert.That(velocity, Is.Not.EqualTo(0f));
+        var other = Player + new Vector3(500, 0, 200);
+        m.Retarget(other);
+        Assert.That(m.Distance, Is.EqualTo(1100f));
+        Assert.That(m.Look, Is.EqualTo(other + new Vector3(0, 60, 0)));
+        var expect = m.Look + new Vector3(-0.707107f * 1100f, 0.866025f * 1100f, 0.707107f * 1100f);
+        Assert.That(Vector3.Distance(m.PlacedEye, expect), Is.LessThan(0.05f));
+        Assert.That(m.Velocity, Is.EqualTo(velocity));
+    }
+
+    [Test]
     public void ATickAllocatesNothing()
     {
         var m = Make(Iso, UpZ);

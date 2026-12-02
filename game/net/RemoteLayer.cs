@@ -171,6 +171,23 @@ public sealed partial class RemoteLayer : Node3D
     public Vector3? RootPositionOf(int objectId) =>
         users.TryGetValue(objectId, out var r) && r.Root != null && GodotObject.IsInstanceValid(r.Root) && r.Root.IsInsideTree() ? r.Root.GlobalPosition : null;
 
+    /// <summary>vfunc_20().z of a shown player in degrees; null when it is not here.</summary>
+    public float? UserRotZ(int objectId) => users.TryGetValue(objectId, out var r) && r.Pc != null ? r.Pc.RotationZ : null;
+
+    /// <summary>vfunc_21 with SetTargetYaw on a shown player (<see cref="Ms2.Net.Replay.RemotePcStates.SetRotationAndTargetYaw"/>);
+    /// nothing when it is not here.</summary>
+    public void SetUserRotZ(int objectId, float rotZ)
+    {
+        if (users.TryGetValue(objectId, out var r) && r.Pc != null) r.Pc.States.SetRotationAndTargetYaw(rotZ);
+    }
+
+    /// <summary>FUN_1416781a0 on a shown player (<see cref="Ms2.Net.Replay.RemotePcStates.SetCameraMode"/>); nothing when it
+    /// is not here.</summary>
+    public void SetUserCameraMode(int objectId, int mode)
+    {
+        if (users.TryGetValue(objectId, out var r) && r.Pc != null) r.Pc.States.SetCameraMode(mode);
+    }
+
     /// <summary>PCBase::FUN_141674bc0 of another player: its buffs hide it (AdditionalCliList::IsHidden, <see
     /// cref="Ms2.Ui.Skills.AdditionalBuffs.IsHidden"/>); false when it is not here.</summary>
     public bool UserBuffHidden(int objectId) => users.TryGetValue(objectId, out var u) && (u.Buffs?.IsHidden ?? false);
