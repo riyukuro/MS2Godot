@@ -43,6 +43,14 @@ public partial class LiveSession
 
     static long BagSum(LiveSession live) { long n = 0; foreach (var i in live.Items.All) n += i.Amount; return n; }
 
+    /// <summary>The sequence each worn kfm model of the own pc plays (<see cref="EquipApplier.KfmPlaying"/>), one line.</summary>
+    static void LogWornKfms(LiveSession live, string when)
+    {
+        var body = live.OwnPlayer?.Anim?.GetParent();
+        var playing = EquipApplier.KfmPlaying(body).Select(k => $"{k.Player.GetParent()?.Name}={k.Playing}").ToList();
+        GD.Print($"live: combat worn kfms at {when}: {(playing.Count == 0 ? "none" : string.Join(", ", playing))}");
+    }
+
     /// <summary>The action key pressed once through the engine's input (a Space key down, held a few frames so the field's
     /// physics tick reads it, then the key up).</summary>
     static async Task PressActionKey(Func<int, Task> frames)
@@ -5290,6 +5298,7 @@ public partial class LiveSession
                     GD.Print($"live: combat spawn: {(hud.SubmitChatLine("/npc " + mob) ? "sent" : "no chat window")}");
                     await until(() => npcs > added, 60 * 5); await frames(120);
                     Check("the mob is in the field", npcs > added);
+                    LogWornKfms(live, "attack spawned");
                     Shot("attack_spawned.png");
                     int presses = 0, deadBefore = kills;
                     for (; presses < 30 && kills - deadBefore < npcs - added; presses++)
@@ -5297,7 +5306,7 @@ public partial class LiveSession
                         // the mob walks after a hit that does not kill it (level 1): the pc turns to it before every press
                         if (presses > 0 && lastNpc?.Root != null && GodotObject.IsInstanceValid(lastNpc.Root)) { hud.FaceScripted(lastNpc.Position); await frames(10); }
                         bool cast = hud.AttackScripted();
-                        if (presses == 0) { Check("the attack key gave a cast request", cast); await frames(30); Shot("attack_cast.png"); }
+                        if (presses == 0) { Check("the attack key gave a cast request", cast); await frames(30); LogWornKfms(live, "attack cast"); Shot("attack_cast.png"); }
                         await frames(20); if (presses < 3) Shot($"attack_press{presses}.png"); await frames(40);
                         if (presses == 1) Shot("attack_hit.png");
                     }
