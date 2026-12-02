@@ -2725,6 +2725,12 @@ public partial class HudScene : Node, IUiStageHost
         worldMapSide.Party = partyBook;
         worldMapSide.SelfCharacterId = () => Ms2Godot.Net.LiveSession.Instance?.CharacterId ?? 0;
         worldMapSide.CurrentChannel = () => Ms2Godot.Net.LiveSession.Instance?.CurrentChannel ?? 0;
+        // AddQuestIcons: the character's quest records (live, or the shot fixture's) over the quest tables; the level the filters
+        // read. GetLocalPlayer is WireTaxi's HasPlayer: offline there is no player, so no lines.
+        worldMapSide.PlayerLevel = PlayerLevel;
+        var questLog = QuestLogSource();
+        worldMapSide.Quests = questLog == null ? null
+            : new Ms2.Ui.WorldMap.WorldMapQuests { Table = questLog.Table, State = questLog.State, Meta = fieldMeta, Map = worldMapTable };
         // CQuestManager m_group and CountCompletedQuests80, read by UpdateFieldMission at the load
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
         {

@@ -76,6 +76,23 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     /// <summary>m_display.m_18[3] / [4]: the setting block's displayProperQuest / displayProperDungeon.</summary>
     public bool DisplayProperQuest, DisplayProperDungeon;
 
+    /// <summary>The quest lines (AddQuestIcons); null offline, where the character has no quests.</summary>
+    public WorldMapQuests Quests;
+
+    void BindQuestStrings()
+    {
+        Quests.Common = id => Model.Tables.Common(id);       // GetStringCommon of a block id
+    }
+
+    /// <summary>AddQuestIcons (:1301) after ClearAddtionalInfos: the quest mode's lines of every tile.</summary>
+    void AddQuestIcons()
+    {
+        if (Quests == null || !HasPlayer()) return;
+        BindQuestStrings();
+        Quests.DisplayProper = DisplayProperQuest;
+        Quests.BuildTileLines(PlayerLevel);
+    }
+
     public int SelectedWorld => world;
     public int Mode => mode;
     public uint SelectedField => selected;
@@ -259,14 +276,15 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     }
 
     /// <summary>
-    /// OnIconPacket (:884), packet 0x84 mode 0: the icons (LoadIconPacket), the visited fields, then the tiles. The quest,
-    /// npc quest and buddy icons are not ported.
+    /// OnIconPacket (:884), packet 0x84 mode 0: the icons (LoadIconPacket), in quest mode its lines, the visited fields, then
+    /// the tiles. The npc quest and buddy icons are not ported.
     /// </summary>
     public void OnIconPacket()
     {
         if (Host?.Entity == null || IsClosed) return;
         dungeonIcons.Clear();                                   // LoadIconPacket: ClearIconInfos
         partyIcons.Clear();
+        if (mode == 2) AddQuestIcons();
         foreach (uint id in VisitedFields) visited.Add(id);     // FUN_141b58f00
         AddDungeonIcons();
         AddPartyMemberIcons();
@@ -899,7 +917,10 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     }
 
     /// <summary>UpdateAdditionalInfo (:1029): the radio mode's part of a tile (updateAdditional).</summary>
-    void UpdateAdditionalInfo(WorldMapTable.Tile t)
+    void UpdateAdditionalInfo(WorldMapTable.Tile t) => Host.Invoke("updateAdditional", AdditionalObject(t));
+
+    /// <summary>The updateAdditional argument of a tile in the radio mode.</summary>
+    public Dictionary<string, object> AdditionalObject(WorldMapTable.Tile t)
     {
         var o = new Dictionary<string, object> { ["index"] = t.Index, ["fieldSN"] = t.FieldId };
         switch (mode)
@@ -907,13 +928,13 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
             case 3:     // FUN_141b60000: a hunting ground within 3 levels
                 if (Table.FindField(t.FieldId) is { MapType: 4 or 0xb } f && Math.Abs(f.MapLevel - PlayerLevel) <= 3) o["recommendMap"] = 1;
                 break;
-            case 2:     // FUN_141b5fb80: the quest lines (AddQuestIcons is not ported: none)
-                if (world == t.World) { o["quest"] = Array.Empty<object>(); o["questType"] = Array.Empty<object>(); o["questLevel"] = Array.Empty<object>(); }
+            case 2:     // FUN_141b5fb80: the quest lines (no members for a tile without a line, as it has no AddtionalInfo)
+                if (world == t.World && Quests?.TileLines(t.FieldId) is { Count: > 0 } lines) Quests.Members(lines, o);
                 break;
             // 1 (ranking) comes from the server; 4 (fishing, FUN_141b60170) needs the fishing table: not ported
         }
         if (selected == t.FieldId) o["fieldSearchID"] = selected;
-        Host.Invoke("updateAdditional", o);
+        return o;
     }
 
     /// <summary>UpdateAdditionalInfos (:1010): every tile of the world, once the queue is empty.</summary>
@@ -930,7 +951,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         switch (mode)
         {
             case 1: SendRequestWorldmap?.Invoke(1, 0, world); break;
-            case 2: UpdateAdditionalInfos(); break;    // ClearAddtionalInfos + AddQuestIcons (not ported)
+            case 2: AddQuestIcons(); UpdateAdditionalInfos(); break;
             case 0: case 3: case 4: UpdateAdditionalInfos(); break;
         }
     }
@@ -1206,6 +1227,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     {
         dungeonIcons.Clear();       // ClearDungeonInfos
         AddDungeonIcons();
+        AddQuestIcons();
         BuildWorldTiles();
     }
 
