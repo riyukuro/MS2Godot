@@ -71,7 +71,9 @@ public sealed class SandboxQuests : IQuestContext
     public bool? Vip => false;
     public bool? HasEquipment(uint[] items) => false;
     public (bool Known, TermTag Tag) TermTag(string name) => (false, null);
-    public bool? HasStamp(int questId) => null;
+    /// <summary>Offline there is no game event list, so GetStampEvent finds no stamp event and the check is false
+    /// (questmanager_2.cpp:573).</summary>
+    public bool? HasStamp(int questId) => false;
     public int? FieldId => null;
     public int? ParentField(int field) => null;
     public int? DailyCount(int questId) => 0;

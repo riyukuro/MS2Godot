@@ -368,14 +368,14 @@ public class QuestRewardNoticeTests
                 if (got.Count != 0) problems.Add($"{d.Id} (event mission {d.EventMission}): a stamp notice");
             }
         }
-        // the other quest types never show it, even with a stamp row for the id
-        foreach (var d in table.Quests.Where(q => q.Type != 5).Take(2000))
+        // the other quest types never show it, even with a stamp row for the id: every one of them, on one rig
+        var rest = new Rig(table);
+        rest.Book.QuestInfo = id => table.Quest(id) is { } q ? new QuestBook.QuestInfoRow(q.Type, q.Repeat, 0) : null;
+        foreach (var d in table.Quests.Where(q => q.Type != 5))
         {
-            var r = new Rig(table);
-            r.Book.QuestInfo = id => table.Quest(id) is { } q ? new QuestBook.QuestInfoRow(q.Type, q.Repeat, 0) : null;
-            r.Stamps[d.Id] = (true, "x");
-            r.Start(d); r.Log.Clear(); r.Complete(d.Id);
-            if (r.Log.Any(l => l.StartsWith("stamp "))) problems.Add($"{d.Id} (type {d.Type}): a stamp notice");
+            rest.Stamps[d.Id] = (true, "x");
+            rest.Start(d); rest.Log.Clear(); rest.Complete(d.Id);
+            if (rest.Log.Any(l => l.StartsWith("stamp "))) problems.Add($"{d.Id} (type {d.Type}): a stamp notice");
         }
         TestContext.Out.WriteLine($"event missions {events.Count}: stamp kind {stamp} (special {special}), other kinds {other}");
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(20)));

@@ -77,8 +77,7 @@ public partial class HudScene
             ShowStatPointToast = points => EnsureRewardNotify().ShowStatPoint(points),
             StampOf = questId =>
             {
-                // GetStampEvent's attend flag: FUN_140482280(key, false), the event user value list 0
-                if (session.StampEvents.Get(key => session.UserValues.GetBool(0, key, 0, false)) is not { } e) return null;
+                if (session.StampEvent() is not { } e) return null;
                 int flag = Ms2.Ui.StampEvents.GetStampFlag(e, questId);
                 return flag == -1 ? null : (flag != 0, e.Tag);
             },

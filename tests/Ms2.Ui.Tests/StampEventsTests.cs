@@ -53,6 +53,37 @@ public class StampEventsTests
         Assert.That(s.Get(k => k == 10001)?.Id, Is.EqualTo(3), "but the attend key still wins");
     }
 
+    /// <summary>GetStampEvent's last walk is m_b68's CAtlMap order (bins of key % 17 in order, each bin newest first), not key order:
+    /// key 18 (bin 1) comes before key 2 (bin 2); in one bin the later key comes first, a replaced key keeps its place and a key
+    /// added again after its removal goes to the head of its bin.</summary>
+    [Test]
+    public void TheLastWalkGoesInTheAtlMapOrderOfTheKeys()
+    {
+        var s = new StampEvents();
+        s.Apply(M(1, E(1, 2), E(2, 18)));
+        Assert.That(s.Get(_ => true)?.Id, Is.EqualTo(2), "key 18 is in bin 1, before key 2's bin 2");
+        var t = new StampEvents();
+        t.Apply(M(1, E(1, 1), E(2, 35)));
+        Assert.That(t.Get(_ => true)?.Id, Is.EqualTo(2), "1 and 35 share bin 1: the later one is its head");
+        t.Apply(M(1, E(3, 1)));
+        Assert.That(t.Get(_ => true)?.Id, Is.EqualTo(2), "a replaced key keeps its place");
+        Assert.That(t.Get(k => k == 1)?.Id, Is.EqualTo(3), "and holds the new context");
+        t.Apply(Removed(2));
+        t.Apply(M(1, E(4, 35)));
+        Assert.That(t.Get(_ => true)?.Id, Is.EqualTo(4));
+        t.Apply(Removed(3));
+        t.Apply(M(1, E(5, 1)));
+        Assert.That(t.Get(_ => true)?.Id, Is.EqualTo(5), "key 1 added again goes to the head of its bin");
+    }
+
+    /// <summary>StampEventContext::HasStamp (gameeventcontext.cpp:698): any stamp of the quest, whatever its special flag.</summary>
+    [Test]
+    public void HasStampIsAnyStampOfTheQuest()
+    {
+        var e = E(1, 0, (5, false), (6, true));
+        Assert.That((StampEvents.HasStamp(e, 5), StampEvents.HasStamp(e, 6), StampEvents.HasStamp(e, 7)), Is.EqualTo((true, true, false)));
+    }
+
     [Test]
     public void ClearDropsEveryEvent()
     {
