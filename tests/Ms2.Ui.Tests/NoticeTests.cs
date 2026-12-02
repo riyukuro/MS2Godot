@@ -276,13 +276,16 @@ public class NoticeTests
         var bad = new List<string>();
         var labels = new List<string>();
         int sets = 0;
-        // the running data set: the KMS one sends its own ids, the GMS2 one the GMS2 ids
-        foreach (var (label, dir, gms2) in new[] { DataSets.Name == "gms2" ? ("GMS2", DataSets.Dir(), true) : ("KMS", DataSets.Dir(), false) })
+        // the data read: the KMS one sends its own ids, the GMS2 one the GMS2 ids (by the data's region, not the fixture's variable:
+        // a GMS2 run points both variables at GMS2)
+        foreach (var dir in new[] { DataSets.Dir() })
         {
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
             sets++;
-            labels.Add(label);
             using var packs = new PackSet(dir);
+            bool gms2 = !UiDataRows.IsKr(packs);
+            string label = gms2 ? "GMS2" : "KMS";
+            labels.Add(label);
             string lang = packs.Exists("Xml", "string/kr/stringcommon.xml") ? "kr" : "en";
             var c = new NoticeController { Tables = new GameTables(packs, lang) };
             if (gms2) c.ServerStringKey = Ms2.Formats.Text.Gms2CommonStringIds.Key;
