@@ -22,10 +22,10 @@ mkdir -p "$scratch/tmp"
 # counts would differ between machines. 48 MB is the runtime's default cap (GCGen0MaxBudget), the value a large-cache CPU gets.
 export XDG_DATA_HOME=$scratch/xdg TMPDIR=$scratch/tmp DOTNET_ROLL_FORWARD=Major DOTNET_GCgen0size=0x3000000
 # The inputs' fingerprint, written into every session's result: nif.xml, Xml.m2d, and the pack indexes (every .m2h
-# under the data folder, by path and content, in C-locale order). compare exits 2 when it is not the baseline's.
+# under the data folder, by path and content, in C-locale order, following links: a restored Data folder links them). compare exits 2 when it is not the baseline's.
 fp() { sha256sum < "$1" | cut -c1-16; }
 [ -f "$MS2_NIFXML" ] && [ -f "$MS2_DATA/Xml.m2d" ] || { echo "perfgate: no $MS2_NIFXML or $MS2_DATA/Xml.m2d" >&2; exit 2; }
-idx=$(cd "$MS2_DATA" && find . -name '*.m2h' -type f | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s\n' "$f" "$(sha256sum < "$f" | cut -c1-64)"; done | sha256sum | cut -c1-16)
+idx=$(cd "$MS2_DATA" && find -L . -name '*.m2h' -type f | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s\n' "$f" "$(sha256sum < "$f" | cut -c1-64)"; done | sha256sum | cut -c1-16)
 export MS2_PERF_GATE_INPUTS="{\"nif.xml\":\"$(fp "$MS2_NIFXML")\",\"Xml.m2d\":\"$(fp "$MS2_DATA/Xml.m2d")\",\"pack_index\":\"$idx\"}"
 echo "perfgate: inputs $MS2_PERF_GATE_INPUTS"
 # PERFGATE_BASELINE (default the committed baseline; empty: no check, for the runs a new baseline is built from): a run
