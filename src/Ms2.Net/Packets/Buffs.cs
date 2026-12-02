@@ -48,6 +48,18 @@ public sealed record BuffPacket(byte Mode, int OwnerObjectId, int Key, int Caste
         }
     }
 
+    /// <summary>One log line's worth: the mode, the key, the caster and, when the packet carries them, the effect id, level,
+    /// overlap count and enabled flag (state), and the shield (value).</summary>
+    public string Describe()
+    {
+        string mode = Mode switch { Add => "add", Remove => "remove", Modify => "modify", _ => "mode " + Mode };
+        var line = $"{mode} owner {OwnerObjectId} key {Key} caster {CasterObjectId}";
+        if (Mode == Modify) line += $" flags {Flags}";
+        if (State is { } s) line += $" id {s.Id} level {s.Level} stacks {s.OverlapCount} enabled {s.Enabled}";
+        if (Shield is { } v && v != 0) line += $" shield {v}";
+        return FromList ? line + " (list)" : line;
+    }
+
     /// <summary>One FieldAddUser buff as an add.</summary>
     public static BuffPacket FromAdd(Buff b) =>
         new(Add, b.OwnerObjectId, b.BuffObjectId, b.CasterObjectId, 0,

@@ -4587,6 +4587,7 @@ public partial class HudScene : Node, IUiStageHost
             // the list goes with the HUD: its keep effects are removed (ClearAll), the panel is not touched
             if (live.OwnBuffList == buffs) live.OwnBuffList = null;
             buffs.Strip = null;
+            if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"live: own buff list cleared by the HUD teardown, {buffs.Buffs.Count} held");
             buffs.ClearAll();
         };
     }

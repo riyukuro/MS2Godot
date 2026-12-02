@@ -25,4 +25,12 @@ public class BuffPacketTests {
         var b = BuffPacket.FromAdd(new Buff(7, 900, 8, 1000, 61000, 10500111, 1, 3, 1, 55));
         Assert.That(b, Is.EqualTo(new BuffPacket(BuffPacket.Add, 7, 900, 8, 0, new BuffState(1000, 61000, 10500111, 1, 3, 1), 55)));
     }
+
+    // The LiveCheck line of each own Buff packet (LiveSession): mode, key, the effect and its level, so a run's log shows which packet changed the list.
+    [Test] public void DescribeNamesTheModeKeyAndEffect() {
+        Assert.That(new BuffPacket(BuffPacket.Add, 7, 900, 8, 0, new BuffState(1000, 61000, 10200034, 1, 1, 0), null).Describe(),
+            Is.EqualTo("add owner 7 key 900 caster 8 id 10200034 level 1 stacks 1 enabled 0"));
+        Assert.That(new BuffPacket(BuffPacket.Remove, 7, 900, 8, 0, null, null).Describe(), Is.EqualTo("remove owner 7 key 900 caster 8"));
+        Assert.That(new BuffPacket(BuffPacket.Modify, 7, 900, 8, 2, null, 12).Describe(), Is.EqualTo("modify owner 7 key 900 caster 8 flags 2 shield 12"));
+    }
 }

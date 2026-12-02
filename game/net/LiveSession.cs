@@ -2741,6 +2741,7 @@ public partial class LiveSession : Node
                 }
                 if (self)
                 {
+                    if (LiveCheck) GD.Print($"live: own buff list cleared by the own FieldAddUser, {u.Buffs.Count} listed");
                     OwnBuff(null);
                     foreach (var b in u.Buffs) OwnBuff(BuffPacket.FromAdd(b) with { FromList = true });
                 }
@@ -2790,6 +2791,7 @@ public partial class LiveSession : Node
                 var b = BuffPacket.Read(p.Reader());
                 if (b.OwnerObjectId == selfObject)
                 {
+                    if (LiveCheck) GD.Print($"live: own buff {b.Describe()}");
                     LastOwnBuff = b;
                     if (b.Mode == BuffPacket.Remove) remote?.OwnBuffRemoving(b.Key, OwnBuffList?.Find(b.Key));
                     OwnBuff(b);
