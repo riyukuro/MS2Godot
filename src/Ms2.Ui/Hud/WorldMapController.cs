@@ -953,8 +953,11 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
             case 3:     // FUN_141b60000: a hunting ground within 3 levels
                 if (Table.FindField(t.FieldId) is { MapType: 4 or 0xb } f && Math.Abs(f.MapLevel - PlayerLevel) <= 3) o["recommendMap"] = 1;
                 break;
-            case 2:     // FUN_141b5fb80: the quest lines (no members for a tile without a line, as it has no AddtionalInfo)
-                if (world == t.World && Quests?.TileLines(t.FieldId) is { Count: > 0 } lines) Quests.Members(lines, o);
+            case 2:     // FUN_141b5fb80: the quest lines; GetOrAddAddtionalInfo (worldmapmanager.cpp:839) makes an info for every
+                        // tile, so a tile of the world with no line gets empty arrays
+                if (world != t.World) break;
+                if (Quests != null) Quests.Members(Quests.TileLines(t.FieldId), o);
+                else { o["quest"] = Array.Empty<object>(); o["questType"] = Array.Empty<object>(); o["questLevel"] = Array.Empty<object>(); }
                 break;
             // 1 (ranking) comes from the server; 4 (fishing, FUN_141b60170) needs the fishing table: not ported
         }

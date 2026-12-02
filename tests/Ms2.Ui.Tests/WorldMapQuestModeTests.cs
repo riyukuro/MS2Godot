@@ -250,7 +250,7 @@ public class WorldMapQuestModeTests
         r.Reset();
         c.OnCallback("OnRadioBtn", new object[] { 0 });
         c.OnCallback("OnRadioBtn", new object[] { 2 });
-        Assert.That(c.AdditionalObject(tile).ContainsKey("quest"), Is.False, "the quest is gone: no line");
+        Assert.That((object[])c.AdditionalObject(tile)["quest"], Is.Empty, "the quest is gone: no line (the arrays stay, empty)");
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
@@ -273,13 +273,13 @@ public class WorldMapQuestModeTests
         var options = (Epic: false, World: true, Repeat: true);
         var w = r.Quests();
         var (h, c) = Open(r, w, 2, displayOptions: () => options);
-        Assert.That(c.AdditionalObject(tile).ContainsKey("quest"), Is.False, "epic quests off in the quest log: no line");
+        Assert.That((object[])c.AdditionalObject(tile)["quest"], Is.Empty, "epic quests off in the quest log: no line");
         options = (true, true, true);
         c.DisplaySettingsChanged();
         Assert.That(((object[])c.AdditionalObject(tile)["quest"]).Cast<string>(), Does.Contain(r.Table.QuestName(quest.Id)), "turned on again");
         options = (false, true, true);
         c.DisplaySettingsChanged();
-        Assert.That(c.AdditionalObject(tile).ContainsKey("quest"), Is.False, "turned off while open");
+        Assert.That((object[])c.AdditionalObject(tile)["quest"], Is.Empty, "turned off while open");
         Assert.That(h.RT.Errors, Is.Empty);
         r.Reset();
     }
