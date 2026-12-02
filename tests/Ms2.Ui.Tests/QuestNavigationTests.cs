@@ -230,7 +230,7 @@ public class QuestNavigationTests
         var h = Load(c);
         int field = 0;
         c.FieldId = () => field;
-        var table = QuestTable.Load(packs, new[] { "en" }, QuestLiftableTargetTests.Region, _ => true);
+        var table = QuestTable.Load(packs, new[] { "en" }, QuestLiftableTargetTests.Region(packs), _ => true);
         var meta = FieldMeta.Load(packs);
         var map = new QuestNavigationMap(table, meta, QuestMapGraph.From(meta));
         var quests = new SortedSet<int>();

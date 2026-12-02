@@ -131,7 +131,8 @@ public class QuestLiftableTargetTests
         return nav;
     }
 
-    internal static string Region => DataSets.Name == "kms" ? "KR" : "NA";
+    /// <summary>The quest locale of the data read (not the fixture's name: a run may point both sets at one version).</summary>
+    internal static string Region(PackSet packs) => UiDataRows.IsKr(packs) ? "KR" : "NA";
 
     /// <summary>
     /// The whole list: every quest whose trace table names a liftable. In each of the fields it points at, the field's own
@@ -142,7 +143,7 @@ public class QuestLiftableTargetTests
     public void EveryQuestWithALiftableNaviTargetTracesToTheFieldsLift()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var table = QuestTable.Load(packs, new[] { "en" }, Region, _ => true);
+        var table = QuestTable.Load(packs, new[] { "en" }, Region(packs), _ => true);
         var meta = FieldMeta.Load(packs);
         var map = new QuestNavigationMap(table, meta, QuestMapGraph.From(meta));
         var listed = new List<string>();

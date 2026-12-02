@@ -179,7 +179,7 @@ public class OwnCastWorldInputTests
         }
         TestContext.Progress.WriteLine($"{DataSets.Var}: {skills} condition sp skills; wrong {wrong}");
         Assert.That(wrong, Is.EqualTo(0));
-        if (DataSets.Name == "gms2") Assert.That(tables.Skills.Skills.GetSkillLevelData(10300221, 1).Skill.Condition.Sp, Is.EqualTo(20));
+        if (!UiDataRows.IsKr(packs)) Assert.That(tables.Skills.Skills.GetSkillLevelData(10300221, 1).Skill.Condition.Sp, Is.EqualTo(20));
     }
 
     /// <summary>Whole list: an item kind skill without an item uid is refused, any other goes on; with an item that binds on use and

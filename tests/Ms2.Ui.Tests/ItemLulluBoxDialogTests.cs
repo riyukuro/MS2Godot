@@ -288,5 +288,6 @@ public class ItemLulluBoxDialogTests
         if (items == 0) Assert.Ignore("no Lullu box item in this data");
         Assert.That(bad, Is.Empty);
         if (UiDataRows.IsKr(packs)) Assert.That(shown, Is.Zero, "no KMS Lullu item opens the style shop (system shop kind 9)");
+        else Assert.That(shown, Is.EqualTo(1), "the one GMS2 simple box with the button");
     }
 }

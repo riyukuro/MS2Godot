@@ -74,8 +74,8 @@ public class LiftableTargetGuideSweepTests
     [Test, GameData]
     public void EveryItemMoveQuestsTargetIsAMarkedBoxOrGuideOfSomeField()
     {
-        var region = DataSets.Name == "gms2" ? "NA" : "KR";
         using var packs = new PackSet(DataSets.Dir());
+        var region = QuestLiftableTargetTests.Region(packs);
         var flats = new FlatLibrary(packs);
         var ids = new Dictionary<int, (int Boxes, int Guides)>();
         var fieldsOf = new Dictionary<int, SortedSet<string>>();
