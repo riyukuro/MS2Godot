@@ -200,9 +200,13 @@ public sealed class FieldTracker {
             case Ms2.Net.Inbound.SkillUse: Events.Enqueue(new SkillUsedEvent(Time, SkillUse.Read(p.Reader()))); break;
             case Ms2.Net.Inbound.SkillSync: Events.Enqueue(new SkillSyncedEvent(Time, SkillSync.Read(p.Reader()))); break;
             case Ms2.Net.Inbound.SkillCancel: { var c = SkillCancel.Read(p.Reader()); Events.Enqueue(new SkillCancelledEvent(Time, c.ActorId, c.CastUid)); break; }
-            case Ms2.Net.Inbound.RegionSkill:
-                if (RegionSkillMessage.Read(p.Reader()) is RegionSkillMessage.Remove gone) Events.Enqueue(new RegionSkillRemovedEvent(Time, gone.Id));
+            case Ms2.Net.Inbound.RegionSkill: {
+                // only the removal is queued here (the add is the session's): read the mode and the id the way
+                // RegionSkillMessage.Read starts, without building the add's points and record for every region
+                var r = p.Reader();
+                if (r.ReadByte() == 1) Events.Enqueue(new RegionSkillRemovedEvent(Time, r.ReadInt()));
                 break;
+            }
             case Ms2.Net.Inbound.SkillDamage: {
                 var d = SkillDamage.Read(p.Reader(), Profile);
                 // mode 0 (CSceneStateGame::FUN_14171c1d0, scenestategame.cpp:5511) names no hit targets, only the magics'
