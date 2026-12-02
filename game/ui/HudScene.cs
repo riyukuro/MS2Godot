@@ -257,6 +257,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchQuestGuide = null;
         unwatchMinimapPcs?.Invoke();
         unwatchMinimapPcs = null;
+        UnwatchObserving();
         unwatchMinimapNpcs?.Invoke();
         unwatchMinimapNpcs = null;
         if (Ms2Godot.Net.LiveSession.Instance is { } liveChannel) { liveChannel.ChannelsChanged -= ChannelsChanged; liveChannel.GameToGameFailed -= OnGameToGameFailed; if (liveChannel.ChannelNoticeSink == (Action<int, int>)ChannelNotice) liveChannel.ChannelNoticeSink = null; }
@@ -480,6 +481,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchDamageNumbers();
         WatchMinimapPings();
         WatchPvp();
+        WireObserving();                                   // OnRevival's StopObserving runs on every own revival
 
         HudModel();
         AddChild(epGauge = new PlayerEpGauge(assets, hudModel, nameTag, window));   // MyPC::vfunc_88's UIEpProgress, on the HUD's status events

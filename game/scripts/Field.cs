@@ -1375,15 +1375,22 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// CameraMgr::SetTarget (@0x140aeaf40, camera.cpp:882-900) for the follow mode: the target kept, then CTargetCameraMode::vfunc_24
     /// (@0x14183b630, targetcameramode.cpp:363-389). With snap (n != 0) the zoom goes to the farthest distance, the yaw back to the
     /// field's and the eye is placed at once (<see cref="World.ILocalCameraFollow.Retarget"/>); without it nothing more, and the
-    /// next passes ease the eye over to the new target. <paramref name="other"/> null is the own player.
-    /// STILL-OPEN: SetTarget's FUN_1416781a0 on the old and new pc (the mode's flag on the pc) is not ported. The local
-    /// trigger cameras (<see cref="Ms2.Ui.ILocalCameraTarget"/>) still follow and turn the own player.
+    /// next passes ease the eye over to the new target. <paramref name="other"/> null is the own player. The snap is the
+    /// current mode's vfunc_24: only the follow mode's is this one; a trigger camera's (CLocalTargetCameraMode::vfunc_24,
+    /// localtargetcameramode.cpp:333-341) leaves the follow mode as it was.
+    /// SetTarget's FUN_1416781a0 (pcbase.cpp:2163) puts the mode's type on the old pc (0) and the new one (m_unk_c00); it is
+    /// read only for modes 9, 10, 0xe and 0x11 (pcbase.cpp:1312, 1335, 2599, mypc.cpp:2957, cubecraft_1.cpp:853,
+    /// motioncontroller.cpp:137, 192), so the follow mode (2) the spectate runs in changes nothing there.
+    /// STILL-OPEN: the home camera's own vfunc_24 snap (homecameramode.cpp:374) is not run; the local trigger cameras
+    /// follow the camera target (<see cref="Ms2.Ui.ILocalCameraTarget.Position"/>) but read and turn the own player's
+    /// rotation.
     /// </summary>
     public void SetCameraTarget(Func<Vector3?> other, bool snap)
     {
         cameraTargetOther = other;
         cameraTargetNone = false;
-        if (snap) ((World.ILocalCameraFollow)this).Retarget(null);
+        if (snap && !freeCameraOn && !homeCameraOn && (TriggerCamera?.ModeType ?? World.TriggerCamera.Target) == World.TriggerCamera.Target)
+            ((World.ILocalCameraFollow)this).Retarget(null);
     }
 
     /// <summary>The camera's target is not the own player (the spectate's watched pc, or none).</summary>
@@ -1392,8 +1399,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>CameraMgr::SetTarget(0, 0): no target; the follow camera holds where it is and the listener stays.</summary>
     public void ClearCameraTarget() => cameraTargetNone = true;
 
+    /// <summary>The camera's target (<see cref="CameraTarget"/>: the own player, or the watched pc while the party spectate
+    /// runs), as CLocalTargetCameraMode reads it (FUN_140a38d60, localtargetcameramode.cpp:167-199, 415-417).</summary>
     System.Numerics.Vector3? Ms2.Ui.ILocalCameraTarget.Position =>
-        player != null && player.IsInsideTree() ? ToMs2(player.GlobalPosition) : null;
+        CameraTarget is { } t ? ToMs2(t) : null;
     bool Ms2.Ui.ILocalCameraTarget.IsPc => true;
     /// <summary>The player's rotation (vfunc_20): its z the facing in 0 .. 360.</summary>
     System.Numerics.Vector3 Ms2.Ui.ILocalCameraTarget.Rotation

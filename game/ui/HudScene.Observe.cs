@@ -26,6 +26,10 @@ public partial class HudScene
     Ms2Godot.Net.LiveSession observeLive;
     Action unwatchObserveLive;
 
+    /// <summary>The stops that come from the session: another pc's ~PC and the own revival. Wired with the HUD, not at the
+    /// first spectate: OnRevival runs StopObserving on every own revival (scenestategame.cpp:7402), spectating or not, so
+    /// the camera snaps back (SetTarget(this, 1)) and the damage effect reads the HP again after each one. Re-run at a
+    /// spectate start for a session made after the HUD; one handler each whatever the count.</summary>
     void WireObserving()
     {
         if (Ms2Godot.Net.LiveSession.Instance is { } live && live != observeLive)
@@ -33,7 +37,7 @@ public partial class HudScene
             unwatchObserveLive?.Invoke();
             observeLive = live;
             Action<string> destroyed = name => { if (player != null) observing.PcDestroyed(name); };   // ~PC: GetLocalPlayer
-            Action revived = () => { if (player != null) observing.Stop(); };
+            Action revived = () => { if (player != null) { observing.Party = partyBook; observing.Stop(); } };
             live.FieldPcDestroyed += destroyed;
             live.OwnRevivalStopsObserving += revived;
             unwatchObserveLive = () => { live.FieldPcDestroyed -= destroyed; live.OwnRevivalStopsObserving -= revived; };
@@ -44,6 +48,14 @@ public partial class HudScene
         observing.SetCameraTarget ??= SetObserveCameraTarget;
         observing.ClearCameraTarget ??= () => field?.ClearCameraTarget();
         observing.DamageEffectShown ??= ObserveDamageEffect;
+    }
+
+    /// <summary>The HUD leaves: off the session's events.</summary>
+    void UnwatchObserving()
+    {
+        unwatchObserveLive?.Invoke();
+        unwatchObserveLive = null;
+        observeLive = null;
     }
 
     /// <summary>CameraMgr::SetTarget for the spectate: the watched pc's place, or the own player (null).</summary>

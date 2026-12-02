@@ -138,6 +138,15 @@ public sealed partial class RemoteLayer : Node3D
     public event Action<int> PcLeft;
     /// <summary>A pc's ~PC ran (a replaced or leaving pc), with its name (vfunc_77): the observe dialog's check (pc.cpp:769-776).</summary>
     public event Action<string> PcDestroyed;
+
+    /// <summary>The field is emptied (WorldService's unload, worldservice_1.cpp:10071-10072: the pc map's RemoveAll while the
+    /// local player is still set; SetMyPC(0) runs only after, :10107): each pc still shown runs its ~PC, so a watched one
+    /// stops the spectate (pc.cpp:769-776).</summary>
+    void PcsDestroyedWithField()
+    {
+        if (PcDestroyed == null) return;
+        foreach (var r in users.Values) PcDestroyed(r.Name ?? "");
+    }
     /// <summary>The pcs spawned now, for a minimap built after them.</summary>
     public IEnumerable<ShownPc> ShownPcs => users.Values.Select(Shown);
     ShownPc Shown(Remote r) => r.Shown ??= new ShownPc(r.ObjectId, r.CharacterId, r.Name ?? "", r.Motto ?? "", r.Picture ?? "",
