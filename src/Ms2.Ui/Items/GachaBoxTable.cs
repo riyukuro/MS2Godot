@@ -18,10 +18,12 @@ public sealed class GachaBoxTable
 
     public GachaBoxTable(PackSet packs) { this.packs = packs; }
 
-    SortedDictionary<int, Box> Boxes()
+    SortedDictionary<int, Box> Boxes() => boxes ??= LoadBoxes();
+
+    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
+    SortedDictionary<int, Box> LoadBoxes()
     {
-        if (boxes != null) return boxes;
-        boxes = new();
+        var boxes = new SortedDictionary<int, Box>();
         if (packs == null || !packs.Exists("Xml", "table/gacha_info.xml")) return boxes;
         var root = GameStrings.Parse(packs.Read("Xml", "table/gacha_info.xml")).Root;
         foreach (var e in FeatureElements.Collect(packs, root, "randomBox", "randomBoxID"))

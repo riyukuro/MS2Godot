@@ -34,10 +34,12 @@ public sealed class ItemBreakIngredientTable
     /// </summary>
     public IReadOnlyList<(int ItemId, int Count)> Ingredients(int itemId, int grade, int sockets) => BreakItem(itemId);
 
-    Dictionary<int, IReadOnlyList<(int, int)>> Items()
+    Dictionary<int, IReadOnlyList<(int, int)>> Items() => items ??= LoadItems();
+
+    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
+    Dictionary<int, IReadOnlyList<(int, int)>> LoadItems()
     {
-        if (items != null) return items;
-        items = new();
+        var items = new Dictionary<int, IReadOnlyList<(int, int)>>();
         string path = packs == null ? null : TablePath.Resolve(packs, "itembreakingredient.xml");   // GetXmlPath("Table", ...)
         XDocument doc = path == null ? null : GameStrings.Parse(packs.Read("Xml", path));
         if (doc?.Root is not { Name.LocalName: "ms2" } root) return items;

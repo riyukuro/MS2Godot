@@ -394,12 +394,14 @@ public sealed class MasteryRecipeTable
 
     void Load()
     {
-        if (recipes != null) return;
-        recipes = new();
-        byIngredient = new();
-        mastery = new SortedDictionary<int, GradeRow>[12];
+        // the tables are built whole, then published with the guard last: a thread that sees recipes set (this read) sees the
+        // other three filled (GameTables.Shared)
+        if (Volatile.Read(ref this.recipes) != null) return;
+        var recipes = new Dictionary<int, Recipe>();
+        var byIngredient = new Dictionary<int, List<(int RecipeId, int Count)>>();
+        var mastery = new SortedDictionary<int, GradeRow>[12];
         for (int i = 0; i < 12; i++) mastery[i] = new();
-        differentials = new();
+        var differentials = new Dictionary<int, (uint Factor, string Icon)>();
         var d = doc ?? Read("masteryreceipe.xml");
         foreach (var e in d?.Root?.Elements("receipe") ?? Enumerable.Empty<XElement>())
         {
@@ -413,14 +415,18 @@ public sealed class MasteryRecipeTable
             }
         }
         var m = doc != null ? masteryDoc : Read("mastery.xml");
-        if (!LoadMastery(m))
+        if (!LoadMastery(m, mastery))
             for (int i = 0; i < 12; i++) mastery[i].Clear();        // a failed Load: STILL-OPEN what the client keeps
         var f = doc != null ? differentialDoc : Read("masterydifferentialfactor.xml");
         foreach (var e in f?.Root?.Elements("v") ?? Enumerable.Empty<XElement>())
             differentials[ItemData.Atoi((string)e.Attribute("differential") ?? "0")] = (UInt(e, "factor"), (string)e.Attribute("icon") ?? "");
+        this.byIngredient = byIngredient;
+        this.mastery = mastery;
+        this.differentials = differentials;
+        Volatile.Write(ref this.recipes, recipes);
     }
 
-    bool LoadMastery(XDocument m)
+    bool LoadMastery(XDocument m, SortedDictionary<int, GradeRow>[] mastery)
     {
         foreach (var t in m?.Root?.Elements("mastery") ?? Enumerable.Empty<XElement>())
         {

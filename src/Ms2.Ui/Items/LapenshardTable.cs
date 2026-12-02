@@ -93,13 +93,15 @@ public sealed class LapenshardTable
 
     void Load()
     {
-        if (masks == null)
+        // the tables are built whole, then published with the guard last: a thread that sees masks set (this read) sees the
+        // other four filled (GameTables.Shared)
+        if (Volatile.Read(ref this.masks) == null)
         {
-            masks = new();
-            groups = new();
-            rows = new();
-            firstItems = new();
-            levels = new();
+            var masks = new Dictionary<int, uint>();
+            var groups = new Dictionary<int, int>();
+            var rows = new Dictionary<int, Row>();
+            var firstItems = new Dictionary<int, int>();
+            var levels = new Dictionary<int, Dictionary<int, int>>();
             foreach (var p in packs != null && TablePath.Resolve(packs, "itemlapenshardupgrade.xml") is { } lp ? new[] { lp } : Array.Empty<string>())   // GetXmlPath("Table", ...)
             {
                 var root = GameStrings.Parse(packs.Read("Xml", p)).Root;
@@ -132,6 +134,11 @@ public sealed class LapenshardTable
                 }
                 break;
             }
+            this.groups = groups;
+            this.rows = rows;
+            this.firstItems = firstItems;
+            this.levels = levels;
+            Volatile.Write(ref this.masks, masks);
         }
     }
 }

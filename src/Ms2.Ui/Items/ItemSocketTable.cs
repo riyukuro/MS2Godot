@@ -21,10 +21,12 @@ public sealed class ItemSocketTable
 
     public ItemSocketTable(PackSet packs) { this.packs = packs; }
 
-    Dictionary<int, List<Row>> Rows()
+    Dictionary<int, List<Row>> Rows() => rows ??= LoadRows();
+
+    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
+    Dictionary<int, List<Row>> LoadRows()
     {
-        if (rows != null) return rows;
-        rows = new();
+        var rows = new Dictionary<int, List<Row>>();
         if (packs == null || !packs.Exists("Xml", "table/itemsocket.xml")) return rows;
         foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/itemsocket.xml")).Root.Elements("itemSocket"))
         {

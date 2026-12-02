@@ -80,10 +80,13 @@ public sealed class CoupleEmotionTable
 
     void Load()
     {
-        if (rows != null) return;
-        rows = new();
-        if (packs == null || TablePath.Resolve(packs, "coupleemotion.xml") is not { } path) return;
-        rows = Parse(GameStrings.Parse(packs.Read("Xml", path)).Root, out invalid);
+        // built whole, then published with the guard last: a thread that sees rows set (this read) sees its count (GameTables.Shared)
+        if (Volatile.Read(ref rows) != null) return;
+        int bad = 0;
+        var built = packs != null && TablePath.Resolve(packs, "coupleemotion.xml") is { } path
+            ? Parse(GameStrings.Parse(packs.Read("Xml", path)).Root, out bad) : new Dictionary<uint, Data>();
+        invalid = bad;
+        Volatile.Write(ref rows, built);
     }
 
     /// <summary>Load's body over the document root (no &lt;ms2&gt;: no rows).</summary>

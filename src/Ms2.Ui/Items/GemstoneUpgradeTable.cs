@@ -33,10 +33,12 @@ public sealed class GemstoneUpgradeTable
     /// <summary>FUN_140627020 (itemsocketsystemutil.cpp:223): no next tier, or the next tier has no row.</summary>
     public bool IsLastTier(Row row) => row.NextItemId == 0 || Find(row.NextItemId) == null;
 
-    Dictionary<int, Row> Rows()
+    Dictionary<int, Row> Rows() => rows ??= LoadRows();
+
+    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
+    Dictionary<int, Row> LoadRows()
     {
-        if (rows != null) return rows;
-        rows = new();
+        var rows = new Dictionary<int, Row>();
         XDocument doc = null;
         if (packs != null && TablePath.Resolve(packs, "itemgemstoneupgrade.xml") is { } gp) doc = GameStrings.Parse(packs.Read("Xml", gp));   // GetXmlPath("Table", ...)
         if (doc?.Root == null) return rows;

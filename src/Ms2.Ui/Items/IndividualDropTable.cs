@@ -36,10 +36,12 @@ public sealed class IndividualDropTable
 
     public IndividualDropTable(PackSet packs) { this.packs = packs; }
 
-    Dictionary<int, List<Group>> Boxes()
+    Dictionary<int, List<Group>> Boxes() => boxes ??= LoadBoxes();
+
+    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
+    Dictionary<int, List<Group>> LoadBoxes()
     {
-        if (boxes != null) return boxes;
-        boxes = new();
+        var boxes = new Dictionary<int, List<Group>>();
         if (packs == null) return boxes;
         if (!packs.Exists("Xml", "table/individualitemdrop_final.xml")) return Gms2Boxes(boxes);
         foreach (var b in GameStrings.Parse(packs.Read("Xml", "table/individualitemdrop_final.xml")).Root.Elements("dropBox"))

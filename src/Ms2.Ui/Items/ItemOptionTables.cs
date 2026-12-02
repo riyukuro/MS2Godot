@@ -176,10 +176,12 @@ public sealed class ItemOptionTables
     /// option's &lt;v&gt; children pass the same filter; a v without a name, or whose name is neither a stat nor a special
     /// ability, is dropped.
     /// </summary>
-    Dictionary<int, Random> Randoms()
+    Dictionary<int, Random> Randoms() => randoms ??= LoadRandoms();
+
+    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
+    Dictionary<int, Random> LoadRandoms()
     {
-        if (randoms != null) return randoms;
-        randoms = new();
+        var randoms = new Dictionary<int, Random>();
         var root = Root("table/itemoptionrandom.xml");
         if (root == null) return Gms2Randoms(randoms);
         foreach (var e in root.Elements("option"))
@@ -281,10 +283,12 @@ public sealed class ItemOptionTables
 
     /// <summary>LoadItemOptionVariation (itemoptiondata_3.cpp:942): every &lt;option&gt; of Table/itemOptionVariation.xml by
     /// "id" (std::map insert keeps the first), no feature filter.</summary>
-    Dictionary<int, Variation> Variations()
+    Dictionary<int, Variation> Variations() => variations ??= LoadVariations();
+
+    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
+    Dictionary<int, Variation> LoadVariations()
     {
-        if (variations != null) return variations;
-        variations = new();
+        var variations = new Dictionary<int, Variation>();
         var root = Root("table/itemoptionvariation.xml");
         if (root == null) return variations;
         foreach (var e in root.Elements("option"))
@@ -459,10 +463,12 @@ public sealed class ItemOptionTables
 
     /// <summary>CItemEnchantLimitTable::Load (itemenchantlimittable.cpp:150): the &lt;limit&gt; elements of
     /// Table/enchantLimitTable.xml picked per "slot" (FUN_14028faa0), by slot.</summary>
-    Dictionary<int, EnchantLimit> Limits()
+    Dictionary<int, EnchantLimit> Limits() => limits ??= LoadLimits();
+
+    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
+    Dictionary<int, EnchantLimit> LoadLimits()
     {
-        if (limits != null) return limits;
-        limits = new();
+        var limits = new Dictionary<int, EnchantLimit>();
         var root = Root("table/enchantlimittable.xml");
         if (root == null) return limits;
         foreach (var e in FeatureElements.Collect(packs, root, "limit", "slot"))
@@ -554,10 +560,12 @@ public sealed class ItemOptionTables
         return singleGrades.TryGetValue(code, out int grade) && grade > 0 ? grade : 0;
     }
 
-    Dictionary<int, List<Constant>> Constants()
+    Dictionary<int, List<Constant>> Constants() => constants ??= LoadConstants();
+
+    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
+    Dictionary<int, List<Constant>> LoadConstants()
     {
-        if (constants != null) return constants;
-        constants = new();
+        var constants = new Dictionary<int, List<Constant>>();
         var root = Root("table/itemoptionconstant.xml");
         if (root == null)
         {

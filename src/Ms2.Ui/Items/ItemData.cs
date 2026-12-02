@@ -748,7 +748,8 @@ public sealed class ItemDataTable
 
     readonly PackSet packs;
     bool hasItemdata;
-    readonly Dictionary<int, Dictionary<int, ItemData>> files = new();
+    // read by every thread that holds the tables (GameTables.Shared): a file read twice at once keeps the first copy
+    readonly System.Collections.Concurrent.ConcurrentDictionary<int, Dictionary<int, ItemData>> files = new();
 
     public static readonly ItemDataTable Empty = new(null);
 
@@ -764,7 +765,7 @@ public sealed class ItemDataTable
             rows = new();
             string entry = $"itemdata/{file:000}.xml";                 // LoadItemDataFile: "{0:03d}.xml"
             bool present = packs.Exists("Xml", entry);
-            hasItemdata |= present;
+            if (present) hasItemdata = true;                            // only ever set: a thread's miss never clears another's find
             if (present)
                 using (var r = Ms2.Formats.Text.XmlRows.Open(packs.Read("Xml", entry)))
                 {
@@ -784,7 +785,7 @@ public sealed class ItemDataTable
                         }
                     }
                 }
-            files[file] = rows;
+            rows = files.GetOrAdd(file, rows);
         }
         if (rows.TryGetValue(id, out var d)) return d;
         // a KMS miss: itemdata/ exists, so no per-item entries. The file's own presence was asked when it was read above and
@@ -811,8 +812,7 @@ public sealed class ItemDataTable
         d?.FillBoxType();
         // the GMS2 files have no rank: the one grade of the item's constant option code (ItemOptionTables.SingleGrade)
         if (d != null && d.Rank == 0 && Gms2RankOf != null) d.Rank = Gms2RankOf(d.ConstantId);
-        perItemRows[id] = d;
-        return d;
+        return perItemRows.GetOrAdd(id, d);
     }
 
     /// <summary><see cref="PerItemFiles.Index(IEnumerable{string})"/>: id -> entry for every item/.../&lt;id&gt;.xml, empty when the
@@ -825,7 +825,7 @@ public sealed class ItemDataTable
     /// <see cref="ItemOptionTables.SingleGrade"/>); null leaves the rank 0.</summary>
     public Func<int, int> Gms2RankOf;
     Dictionary<int, string> perItemIndex;
-    readonly Dictionary<int, ItemData> perItemRows = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<int, ItemData> perItemRows = new();
     bool? globalTransferType;
 
     Dictionary<int, uint> textColors;
@@ -838,13 +838,15 @@ public sealed class ItemDataTable
     {
         if (textColors == null)
         {
-            textColors = new();
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<int, uint>();
             if (packs != null && packs.Exists("Xml", "table/itemdata.xml"))
                 foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/itemdata.xml")).Root.Elements("Text"))
                 {
                     int.TryParse((string)e.Attribute("id"), out int id);
-                    textColors[id] = Rgb((string)e.Attribute("color") ?? "");
+                    built[id] = Rgb((string)e.Attribute("color") ?? "");
                 }
+            textColors = built;
         }
         return textColors.TryGetValue(grade, out var c) ? c : 0xffffff;
     }
@@ -897,11 +899,13 @@ public sealed class ItemDataTable
     {
         if (tagItemIds == null)
         {
-            tagItemIds = new();
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<int, int>();
             if (packs != null && packs.Exists("Xml", "table/itemdata.xml"))
                 foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/itemdata.xml")).Root.Elements("tag"))
                     if (ItemTags.ByName((string)e.Attribute("name") ?? "") is var t and not 0)
-                        tagItemIds[t] = ItemData.Atoi((string)e.Attribute("itemID") ?? "0");
+                        built[t] = ItemData.Atoi((string)e.Attribute("itemID") ?? "0");
+            tagItemIds = built;
         }
         return tagItemIds.TryGetValue(tag, out int id) ? id : 0;
     }

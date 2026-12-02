@@ -17,10 +17,12 @@ public sealed class PetDataTable
 
     public PetDataTable(PackSet packs) { this.packs = packs; }
 
-    Dictionary<uint, int> Types()
+    Dictionary<uint, int> Types() => types ??= LoadTypes();
+
+    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
+    Dictionary<uint, int> LoadTypes()
     {
-        if (types != null) return types;
-        types = new();
+        var types = new Dictionary<uint, int>();
         if (packs == null || !packs.Exists("Xml", "table/petproperty.xml")) return types;
         var root = GameStrings.Parse(packs.Read("Xml", "table/petproperty.xml")).Root;
         if (root?.Name.LocalName != "ms2") return types;

@@ -39,7 +39,9 @@ public sealed class GameTables
     // same ones; nothing changes a GameTables after it is built, so the windows' models share one per pack set and language
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, System.Collections.Concurrent.ConcurrentDictionary<string, GameTables>> shared = new();
 
-    /// <summary>The tables of <paramref name="packs"/> in <paramref name="language"/>, built on the first call (main thread).</summary>
+    /// <summary>The tables of <paramref name="packs"/> in <paramref name="language"/>, made on the first call. The tables are
+    /// read on first use, also off the main thread (the field's prefetch, the setup screen); each is built whole and then
+    /// published, so threads that read one for the first time at once each get every row.</summary>
     public static GameTables Shared(PackSet packs, string language) =>
         shared.GetOrCreateValue(packs).GetOrAdd(language, l => new GameTables(packs, l));
 
@@ -485,15 +487,17 @@ public sealed class GameTables
     {
         if (petEvolution == null)
         {
-            petEvolution = new();
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<int, uint[]>();
             if (TableXml("petevolution.xml")?.Root is { Name.LocalName: "ms2" } root)
                 foreach (var e in root.Elements("petEvolution"))
                 {
                     if (!FeatureElements.IsAvailable(packs, e)) continue;
                     int level = (ushort)Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("requireItemLevel") ?? "");
                     uint G(string a) => (uint)Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute(a) ?? "");
-                    petEvolution[level] = new[] { 0u, G("Grade1"), G("Grade2"), G("Grade3"), G("Grade4"), 0u };
+                    built[level] = new[] { 0u, G("Grade1"), G("Grade2"), G("Grade3"), G("Grade4"), 0u };
                 }
+            petEvolution = built;
         }
         return petEvolution.TryGetValue((ushort)itemLevel, out var g) && (uint)grade < g.Length ? g[grade] : 0;
     }
@@ -809,23 +813,26 @@ public sealed class GameTables
         SortedDictionary<ushort, Dictionary<string, string>> byLevel = null;
         if (additionalCache?.Valid == true)
         {
-            // the cache: the first language whose file has the id, decoded once
-            levelDescs ??= new Dictionary<uint, SortedDictionary<ushort, Dictionary<string, string>>>();
-            if (!levelDescs.TryGetValue(id, out byLevel))
+            // the cache: the first language whose file has the id, decoded once; two threads that decode it at once keep the
+            // first copy (GameTables.Shared)
+            var descs = LazyInitializer.EnsureInitialized(ref levelDescs, () => new());
+            if (!descs.TryGetValue(id, out byLevel))
             {
                 foreach (var lang in langs)
                     if ((byLevel = additionalCache.ReadDesc(lang.ToLowerInvariant(), id)) != null) break;
-                levelDescs[id] = byLevel;
+                byLevel = descs.GetOrAdd(id, byLevel);
             }
         }
         else
         {
             if (levelDescs == null)
             {
-                levelDescs = new Dictionary<uint, SortedDictionary<ushort, Dictionary<string, string>>>();
+                // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+                var built = new System.Collections.Concurrent.ConcurrentDictionary<uint, SortedDictionary<ushort, Dictionary<string, string>>>();
                 foreach (var lang in langs)
                     if (LevelDescFile(packs, lang) is { } file)
-                        foreach (var (k, v) in file) levelDescs.TryAdd(k, v);
+                        foreach (var (k, v) in file) built.TryAdd(k, v);
+                levelDescs = built;
             }
             levelDescs.TryGetValue(id, out byLevel);
         }
@@ -854,7 +861,7 @@ public sealed class GameTables
     }
     /// <summary>ParseSkillDesc (stringtable.cpp:1289): "name" (read first by FUN_141815650) and its tags.</summary>
     static readonly string[] SkillDescTags = { "name", "uiDescription", "mainDescription", "functionDescription", "tooltipDescription", "guideDescription" };
-    Dictionary<uint, SortedDictionary<ushort, Dictionary<string, string>>> levelDescs;
+    System.Collections.Concurrent.ConcurrentDictionary<uint, SortedDictionary<ushort, Dictionary<string, string>>> levelDescs;
 
     /// <summary>CStringTable::FUN_141811980(4, id): the skill's name (string table 4 "skillName"); "" when unknown.</summary>
     public string SkillName(uint id) => Lazy(ref skillNames, "skillname", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
@@ -871,7 +878,8 @@ public sealed class GameTables
     {
         if (dynamicActions == null)
         {
-            dynamicActions = new Dictionary<uint, string[]>();
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<uint, string[]>();
             foreach (var lang in strings?.Languages ?? Array.Empty<string>())
             {
                 string entry = $"string/{lang}/kordynamicaction.xml";
@@ -881,13 +889,14 @@ public sealed class GameTables
                 foreach (var e in FeatureElements.Collect(packs, root, "key", "skillID"))
                 {
                     uint id = unchecked((uint)ReservedWords.Atoi((string)e.Attribute("skillID") ?? ""));
-                    if (dynamicActions.ContainsKey(id)) continue;      // Find: the first row with the id
+                    if (built.ContainsKey(id)) continue;      // Find: the first row with the id
                     string[] parts = ((string)e.Attribute("reserved") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries);
                     for (int i = 0; i < parts.Length; i++) parts[i] = "/" + parts[i];
-                    dynamicActions[id] = parts;
+                    built[id] = parts;
                 }
                 break;
             }
+            dynamicActions = built;
         }
         return dynamicActions.TryGetValue(skillId, out var r) ? r : null;
     }
@@ -940,7 +949,8 @@ public sealed class GameTables
     {
         if (gms2SkillDescs == null)
         {
-            gms2SkillDescs = new Dictionary<uint, SortedDictionary<ushort, string>>();
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<uint, SortedDictionary<ushort, string>>();
             var langs = strings?.Languages ?? Array.Empty<string>();
             if (packs != null && !langs.Any(l => packs.Exists("Xml", $"string/{l}/stringskilldescription.xml")))
                 foreach (var lang in langs)
@@ -959,8 +969,9 @@ public sealed class GameTables
                         if (!file.TryGetValue(key, out var levels)) file[key] = levels = new SortedDictionary<ushort, string>();
                         levels[lv] = text.Replace("\\n", "\n");
                     }
-                    foreach (var (k, v) in file) gms2SkillDescs.TryAdd(k, v);    // the first language that has the skill
+                    foreach (var (k, v) in file) built.TryAdd(k, v);    // the first language that has the skill
                 }
+            gms2SkillDescs = built;
         }
         if (!gms2SkillDescs.TryGetValue(id, out var byLevel)) return null;
         if (byLevel.TryGetValue(level, out var exact)) return exact;
@@ -986,7 +997,8 @@ public sealed class GameTables
     {
         if (itemDescs == null)
         {
-            itemDescs = new Dictionary<int, Dictionary<string, string>>();
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<int, Dictionary<string, string>>();
             foreach (var lang in strings?.Languages ?? Array.Empty<string>())
             {
                 string entry = $"string/{lang}/koritemdescription.xml";
@@ -1000,8 +1012,9 @@ public sealed class GameTables
                         if ((string)e.Attribute(t) is { Length: > 0 } v) desc[t] = v.Replace("\\n", "\n");
                     file[ReservedWords.Atoi((string)e.Attribute("id") ?? "")] = desc;
                 }
-                foreach (var (k, v) in file) itemDescs.TryAdd(k, v);
+                foreach (var (k, v) in file) built.TryAdd(k, v);
             }
+            itemDescs = built;
         }
         if (!itemDescs.TryGetValue(id, out var d) || !d.TryGetValue(tag, out var text)) return "";
         if (text.Contains('$'))
@@ -1166,7 +1179,8 @@ public sealed class GameTables
     {
         if (remakeScrolls == null)
         {
-            remakeScrolls = new();
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<int, Ms2.Ui.Items.ItemRemakeScrollData>();
             if (TableXml("itemremakescroll.xml")?.Root is { Name.LocalName: "ms2" } root)
                 foreach (var e in root.Elements("remakeScroll"))
                 {
@@ -1176,10 +1190,11 @@ public sealed class GameTables
                     static uint[] List(string s) => (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
                         .Select(t => (uint)Ms2.Ui.Items.ItemData.Atoi(t)).ToArray();
                     int Num(string name) => Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute(name) ?? "");
-                    remakeScrolls[key] = new Ms2.Ui.Items.ItemRemakeScrollData((ushort)Num("minLv"), (ushort)Num("maxLv"),
+                    built[key] = new Ms2.Ui.Items.ItemRemakeScrollData((ushort)Num("minLv"), (ushort)Num("maxLv"),
                         List((string)e.Attribute("rank")), List((string)e.Attribute("slot")), Num("onlyPet"),
                         List((string)e.Attribute("item")), Num("representOpValue"), Num("addOpKind"), Num("addOpValue"));
                 }
+            remakeScrolls = built;
         }
         return remakeScrolls.TryGetValue(id, out var r) ? r : null;
     }
@@ -1191,7 +1206,8 @@ public sealed class GameTables
     {
         if (maidInfos == null)
         {
-            maidInfos = new();
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<int, (int SalaryType, int Salary)>();
             var salaries = new Dictionary<int, (int, int)>();
             if (TableXml("maidsalary.xml")?.Root is { Name.LocalName: "ms2" } sr)
                 foreach (var e in sr.Elements("key"))
@@ -1201,8 +1217,9 @@ public sealed class GameTables
                 foreach (var e in root.Elements("Property"))
                 {
                     int id = Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("MaidID") ?? "");
-                    maidInfos[id] = salaries.GetValueOrDefault(id);
+                    built[id] = salaries.GetValueOrDefault(id);
                 }
+            maidInfos = built;
         }
         return maidInfos.TryGetValue(maidId, out var r) ? r : null;
     }
@@ -1215,15 +1232,17 @@ public sealed class GameTables
     {
         if (maidSpecialties == null)
         {
-            maidSpecialties = new();
+            // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
+            var built = new Dictionary<int, string>();
             foreach (var lang in strings?.Languages ?? Array.Empty<string>())
             {
                 string entry = $"string/{lang}/maidpropertystring.xml";
                 if (packs == null || !packs.Exists("Xml", entry)) continue;
                 if (Xml(entry)?.Root is not { Name.LocalName: "ms2" } root) continue;
                 foreach (var e in root.Elements("Desc"))
-                    maidSpecialties.TryAdd(Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("MaidID") ?? ""), (string)e.Attribute("Specialty") ?? "");
+                    built.TryAdd(Ms2.Ui.Items.ItemData.Atoi((string)e.Attribute("MaidID") ?? ""), (string)e.Attribute("Specialty") ?? "");
             }
+            maidSpecialties = built;
         }
         return maidSpecialties.TryGetValue(maidId, out var s) ? s : null;
     }
