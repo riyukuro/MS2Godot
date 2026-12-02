@@ -1449,6 +1449,26 @@ public partial class Player : CharacterBody3D
         if (restart) Anim.Seek(0, true);
         if (restart || name != CurrentAnim) FaceKeysRestart();
         CurrentAnim = name;
+        FollowEquipment(name, speed);
+    }
+
+    /// <summary>The skill motion's weaponSequenceName while the own cast's sequence starts (PC::FUN_141658d20, pc.cpp:1779-1797:
+    /// read in the skill state, whose body sequence is the motion's), "" otherwise.</summary>
+    string followWeaponSequence = "";
+    Func<string, bool> bodyHas;
+
+    /// <summary>
+    /// CAnimationManager::PlayAnimation's tail (animationmanager.cpp:283-288): after the body's sequence, PC::vfunc_136 hands
+    /// the asked name (the kf's own sequence name without the weapon prefix) to the worn kfm models
+    /// (<see cref="Net.EquipApplier.FollowKfms"/>).
+    /// </summary>
+    void FollowEquipment(string key, float speed)
+    {
+        if (Anim == null || Anims == null) return;
+        string played = Anims.Kf.TryGetValue(key, out var kf) && !string.IsNullOrEmpty(kf.Name) ? kf.Name : key;
+        bodyHas ??= n => Anims.Sequence(n, false) != null;
+        string prefix = WeaponPrefix;
+        Net.EquipApplier.FollowKfms(Anim.GetParent(), followWeaponSequence, prefix, Ms2.Ui.SequenceResolve.Request(played, prefix, bodyHas), speed);
     }
 
     /// <summary>The end of a BLEND: the held destination starts from its first frame at its rate.</summary>

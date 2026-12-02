@@ -511,7 +511,7 @@ public sealed partial class RemotePc : IRemotePc
     public void PlaySkill(string name, float speed, int skillId, bool chargingSkill, System.Numerics.Vector3 pos, float rotZ,
         int holdId = 0, string holdNode = "", int motion = 0, int motionCount = 1, int loopCount = 0,
         IReadOnlyList<string> attackPoints = null, CastMove move = default, IReadOnlyDictionary<string, string> tagEffects = null,
-        bool notKeepEffect = false, Ms2.Net.Replay.SkillTagEffects.MotionEffects effects = default)
+        bool notKeepEffect = false, Ms2.Net.Replay.SkillTagEffects.MotionEffects effects = default, string weaponSequence = "")
     {
         States.Cast(skillId, chargingSkill, pos, rotZ, holdId, holdNode, motion, motionCount, speed, loopCount, attackPoints, move,
             tagEffects, notKeepEffect, effects);
@@ -520,6 +520,7 @@ public sealed partial class RemotePc : IRemotePc
         if (again) Anim.Seek(0, true);           // the same sequence again (a forced re-entry): Play alone would go on
         Anim.SpeedScale = 1f;
         currentAct = -1; currentName = name; castSpeed = speed;
+        FollowEquipment(name, speed, weaponSequence);
         lastPos = FromStart;                     // an activated sequence throws its keys from 0 (m_bNeedFirstTextKey)
                                                  // STILL-OPEN: not checked against NiControllerSequence
     }
@@ -558,7 +559,23 @@ public sealed partial class RemotePc : IRemotePc
         Anim.Play(name, Blend(name));
         Anim.SpeedScale = rate;
         currentAct = action; currentName = name; lastPos = -1;
+        FollowEquipment(name, rate, "");
         return true;
+    }
+
+    Func<string, bool> bodyHas;
+
+    /// <summary>
+    /// CAnimationManager::PlayAnimation's tail (animationmanager.cpp:283-288): after the body's sequence, PC::vfunc_136 hands
+    /// the asked name (the kf's own sequence name without the weapon prefix) and <paramref name="weaponSequence"/> (the skill
+    /// motion's weaponSequenceName in the skill state, PC::FUN_141658d20) to the worn kfm models (<see cref="EquipApplier.FollowKfms"/>).
+    /// </summary>
+    void FollowEquipment(string key, float speed, string weaponSequence)
+    {
+        if (Anims == null || Mount != null) return;      // a mount body wears no equipment
+        string played = Anims.Kf.TryGetValue(key, out var kf) && !string.IsNullOrEmpty(kf.Name) ? kf.Name : key;
+        bodyHas ??= n => Anims.Sequence(n, false) != null;
+        EquipApplier.FollowKfms(Anim.GetParent(), weaponSequence, WeaponPrefix, Ms2.Ui.SequenceResolve.Request(played, WeaponPrefix, bodyHas), speed);
     }
 
     /// <summary>
@@ -581,6 +598,7 @@ public sealed partial class RemotePc : IRemotePc
         Anim.Play(key, Blend(key));
         Anim.SpeedScale = rate;
         currentAct = -1; currentName = key; lastPos = -1;
+        FollowEquipment(key, rate, "");
         return true;
     }
 

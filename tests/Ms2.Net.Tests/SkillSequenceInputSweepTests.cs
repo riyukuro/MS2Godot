@@ -60,7 +60,8 @@ public class SkillSequenceInputSweepTests
     [Test] [GameData("gms2")] public void Gms2WeaponSequenceNames() => WeaponSequences("MS2_GMS2_DATA");
 
     /// <summary>
-    /// A motion's weaponSequenceName (SkillMotionData, skillleveldata.cpp:1179), which the port reads nowhere: while the PC's
+    /// A motion's weaponSequenceName (SkillMotionData, skillleveldata.cpp:1179; the cast passes it to the item kfms'
+    /// EquipApplier.FollowKfms): while the PC's
     /// skill state runs that motion, PC::FUN_141658d20 (pc.cpp:1779-1797) gives it to PC::vfunc_136 -> CEquipment::
     /// FUN_1411e8b60 (equipment.cpp:1831-1844), which plays it on each worn item's kfm through CKfmModel::
     /// PlayAnimationWithFallback (kfmmodel.cpp:853-880): the name itself, else vfunc_60's prefix (the weapon action's

@@ -76,6 +76,9 @@ public sealed class SkillLevelData
 public sealed class SkillMotionData
 {
     public string SequenceName = "";
+    /// <summary>"weaponSequenceName" (:1178, m_strWeaponSequenceName; "" without it): the first sequence the worn kfm models
+    /// try while the PC is in the skill state playing this motion (PC::FUN_141658d20, pc.cpp:1779-1797).</summary>
+    public string WeaponSequenceName = "";
     public float SequenceSpeed = 1f;
     /// <summary>"movetype" (:1190), an enum read as a number (XmlValue).</summary>
     public int MoveType;
@@ -775,7 +778,8 @@ public sealed class SkillData
                 foreach (var a in l.Elements("actionAdditional")) lv.Additional.Add((Xml.UInt(a, "additionalID"), (ushort)Xml.Int(a, "level")));
             foreach (var m in l.Elements("motion"))
             {
-                var md = new SkillMotionData { SequenceName = (string)m.Attribute("sequenceName") ?? "", MoveType = Xml.Int(m, "movetype"), LoopCount = Xml.Int(m, "loopCount"), MoveDistance = Xml.Float(m, "movedistance"), KeyMove = Xml.Float(m, "keyMove"), SelfInputCombo = (string)m.Attribute("selfInputCombo") ?? "" };
+                var md = new SkillMotionData { SequenceName = (string)m.Attribute("sequenceName") ?? "", MoveType = Xml.Int(m, "movetype"), LoopCount = Xml.Int(m, "loopCount"), MoveDistance = Xml.Float(m, "movedistance"), KeyMove = Xml.Float(m, "keyMove"), SelfInputCombo = (string)m.Attribute("selfInputCombo") ?? "",
+                    WeaponSequenceName = (string)m.Attribute("weaponSequenceName") ?? "" };
                 if (m.Attribute("sequenceSpeed") != null) md.SequenceSpeed = Xml.Float(m, "sequenceSpeed");
                 foreach (var a in m.Elements("attack")) md.Attacks.Add(SkillAttackData.Load(a, gms2Row));
                 lv.Motions.Add(md);

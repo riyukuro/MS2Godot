@@ -54,7 +54,10 @@ public partial class Player : ISkillMotionOwner
     /// </summary>
     /// <param name="skill">The record's skill row (CSkillRecord m_spSkill), whose stateAttr super armor the state holds
     /// (<see cref="CastSuperArmor"/>); null for none.</param>
-    public bool PlaySkillSequence(string sequenceName, float speed, CastMove move, float rotZ, Ms2.Ui.Skills.SkillData skill = null)
+    /// <param name="weaponSequence">The motion's weaponSequenceName (SkillMotion.WeaponSequenceName), the first name the worn kfm
+    /// models try (<see cref="FollowEquipment"/>).</param>
+    public bool PlaySkillSequence(string sequenceName, float speed, CastMove move, float rotZ, Ms2.Ui.Skills.SkillData skill = null,
+        string weaponSequence = "")
     {
         var key = Mount != null ? Mount.SequenceKey(sequenceName, false) : Anims?.Sequence(sequenceName, false);
         if (key == null || CastAnim == null) return false;
@@ -67,7 +70,12 @@ public partial class Player : ISkillMotionOwner
         // vfunc_5 (stateladder.cpp:206-216, statemanager.cpp:1266-1275, state.cpp:1059-1064) and the body falls under the skill
         else if (InClimbState) Enter(MoveState.Idle);
         if (Mount != null) Mount.PlayCast(key, speed);
-        else PlaySequence(key, speed, true);
+        else
+        {
+            followWeaponSequence = weaponSequence ?? "";
+            PlaySequence(key, speed, true);
+            followWeaponSequence = "";
+        }
         skillSequence = key;
         castSkill = skill;
         skillSpeed = speed;

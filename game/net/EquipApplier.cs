@@ -967,6 +967,103 @@ public sealed class EquipApplier
         return made;
     }
 
+    /// <summary>The kfm models worn on a body, by the body's Model node (the parent of its skeleton and AnimationPlayer).</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node, List<KfmFollow>> kfmFollows = new();
+
+    /// <summary>
+    /// The body under <paramref name="bodyModel"/> played <paramref name="name"/> (the asked, unprefixed name) at
+    /// <paramref name="speed"/>: CAnimationManager::PlayAnimation then calls PC::vfunc_136(vfunc_60(), kName, fScale)
+    /// (animationmanager.cpp:283-288, pc.cpp:2561), which hands it to every item shown in every equipment slot
+    /// (CEquipment::FUN_1411e8b60, equipment.cpp:1831-1844; an item not shown is not attached here) and every kfm model of
+    /// the item (CEquipItem::PlayAnimation, equipitem.cpp:561-570): each plays <see cref="Ms2.Ui.SequenceResolve.Follow"/>
+    /// of its own sequences. <paramref name="weaponSequence"/> is PC::FUN_141658d20 (the skill motion's weaponSequenceName in
+    /// the skill state, else ""); <paramref name="prefix"/> is PC::vfunc_60.
+    /// </summary>
+    public static void FollowKfms(Node bodyModel, string weaponSequence, string prefix, string name, float speed)
+    {
+        if (bodyModel == null || !kfmFollows.TryGetValue(bodyModel, out var list)) return;
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            if (!GodotObject.IsInstanceValid(list[i].Player)) { list.RemoveAt(i); continue; }
+            list[i].Follow(weaponSequence, prefix, name, speed);
+        }
+    }
+
+    /// <summary>The sequence a kfm model worn on <paramref name="bodyModel"/> plays, per model; for checks.</summary>
+    public static IEnumerable<(AnimationPlayer Player, string Playing)> KfmPlaying(Node bodyModel)
+    {
+        if (bodyModel == null || !kfmFollows.TryGetValue(bodyModel, out var list)) yield break;
+        foreach (var f in list)
+            if (GodotObject.IsInstanceValid(f.Player)) yield return (f.Player, f.Playing);
+    }
+
+    /// <summary>
+    /// A worn kfm model (CKfmModel) and its sequences by the name its actor manager gives them: NiSequenceData::GetName of
+    /// each sequence it loaded (AnimationService::CacheSequenceNames, AnimationService.cpp:1785-1820). A kfm row with a
+    /// name loads the kf's sequence of that name, a row without one the kf's first (NiActorManager::AddSequence,
+    /// NiActorManager.cpp:290-322; NiKFMTool::Sequence's m_iAnimIndex is 0, NiKFMTool.inl:54), so that row takes the kf's
+    /// own name. The names are made on the first body sequence after the model loads; each clip on its first play, with
+    /// its kf's cycle.
+    /// </summary>
+    sealed class KfmFollow
+    {
+        public readonly AnimationPlayer Player;
+        public string Playing;
+        public int PlayingId = -1;
+        readonly KfmFile kfm;
+        readonly ModelData md;
+        readonly Func<KfmFile.Sequence, KfAnimation> load;
+        readonly string what;
+        readonly Func<string, bool> has;
+        Dictionary<string, (KfmFile.Sequence Seq, KfAnimation Kf)> names;
+
+        public KfmFollow(AnimationPlayer player, KfmFile kfm, ModelData md, Func<KfmFile.Sequence, KfAnimation> load, string what)
+        {
+            Player = player; this.kfm = kfm; this.md = md; this.load = load; this.what = what;
+            has = n => names.ContainsKey(n);
+        }
+
+        public void Follow(string weaponSequence, string prefix, string name, float speed)
+        {
+            names ??= Names();
+            string seq = Ms2.Ui.SequenceResolve.Follow(weaponSequence, prefix, name, has);
+            // the same target again is not restarted (CEquipItem::PlayAnimation passes bForce false)
+            if (seq == null || seq == Playing) return;
+            var (s, kf) = names[seq];
+            var lib = Player.GetAnimationLibrary("");
+            if (!lib.HasAnimation(seq))
+            {
+                try { kf ??= load(s); }
+                catch (Exception ex) { GD.PushWarning($"{what} {seq}: {ex.Message}"); kf = null; }
+                // a named row loads the kf's sequence of that name (NiActorManager.cpp:290-322): a kf without it adds none
+                if (kf == null || kf.Name != seq) { names.Remove(seq); return; }
+                var anim = ModelBuilder.BuildAnimation(kf, md);
+                anim.LoopMode = kf.Cycle == 0 ? Animation.LoopModeEnum.Linear : kf.Cycle == 1 ? Animation.LoopModeEnum.Pingpong : Animation.LoopModeEnum.None;
+                lib.AddAnimation(seq, anim);
+                names[seq] = (s, null);
+            }
+            // the kfm's transition from the sequence it plays (NiKFMTool::GetTransition); STILL-OPEN: a BLEND is crossfaded
+            // here, not held on the destination's first frame as the body's PlaySequence does
+            float blend = PlayingId < 0 ? 0 : kfm.GetTransition(PlayingId, s.Id)?.Duration ?? 0;
+            Player.Play(seq, blend, speed);
+            Playing = seq; PlayingId = s.Id;
+        }
+
+        Dictionary<string, (KfmFile.Sequence, KfAnimation)> Names()
+        {
+            var d = new Dictionary<string, (KfmFile.Sequence, KfAnimation)>(StringComparer.Ordinal);
+            foreach (var s in kfm.Sequences)
+            {
+                if (!string.IsNullOrEmpty(s.Name)) { d.TryAdd(s.Name, (s, null)); continue; }
+                KfAnimation kf = null;
+                try { kf = load(s); }
+                catch (Exception ex) { GD.PushWarning($"{what} kf {s.KfPath}: {ex.Message}"); }
+                if (!string.IsNullOrEmpty(kf?.Name)) d.TryAdd(kf.Name, (s, kf));
+            }
+            return d;
+        }
+    }
+
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node3D, WeaponRig> rigs = new();
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Skeleton3D, Dictionary<EquipSlot, Skeleton3D>> kfmWeapons = new();
 
@@ -1179,7 +1276,9 @@ public sealed class EquipApplier
     /// target node and keep their local transform (CKfmModel::vfunc_12, kfmmodel.cpp:518-544), turned and moved by the
     /// asset's dummy as a nif asset's are; the model's skinned meshes follow its own bones, so a cape skinned to MT_R and
     /// MT_L under MT_Point01 hangs from the spine;</item>
-    /// <item>once loaded the model plays its Idle_A sequence (CKfmModel::vfunc_6, kfmmodel.cpp:403-408), looping;</item>
+    /// <item>once loaded the model plays its Idle_A sequence (CKfmModel::vfunc_6, kfmmodel.cpp:403-408), looping, and then
+    /// follows each sequence its wearer's body plays (<see cref="FollowKfms"/>): a cannon's Cannon_Attack_01_A, a weapon's
+    /// Attack_Idle_A in battle stance, a rod's Fishing_ sequences;</item>
     /// <item>a pony part's self nodes take the hair data of its pony index instead (CKfmModel::FUN_141440bc0,
     /// kfmmodel.cpp:943): translation m_aPt1[i], rotation Euler XYZ degrees m_aPt2[i], uniform scale m_fScale[0]
     /// (CHairExtraData, read in the packet order of vfunc_6 @0x14059af30: per index a length, Pt1, Pt2); without hair
@@ -1187,7 +1286,7 @@ public sealed class EquipApplier
     /// (CHairExtraData::vfunc_4 @0x14059aaa0; the client picks one custom at random, the hair items hold one) and the
     /// length from the slot's &lt;scale&gt; (the client picks at random between min and max; min here).</item>
     /// </list>
-    /// Not done: PhysX swing (the NiPhysX joints in the nif), Attack_Idle_A in battle stance (vfunc_32).
+    /// Not done: PhysX swing (the NiPhysX joints in the nif).
     /// STILL-OPEN: FUN_1411e99a0, the inner allow check the replace path calls, is not recovered; the gate itself is the asset's replace attribute
     /// (CKfmModel::vfunc_13), which is what is read here.
     /// </summary>
@@ -1303,22 +1402,31 @@ public sealed class EquipApplier
         // STILL-OPEN: the clip is built with no accum-root filter, so an Idle_A that keys a self bone would override the self
         // bone pose placed above; the cap census does not test this (its one self-bone kfm cap, 11300709, wears its model by
         // itemPreset, not capAttach).
-        if (kfmSeqs.ByName("Idle_A") is { } idle)
+        string kfDir = kfmEntry[..(kfmEntry.LastIndexOf('/') + 1)];
+        KfAnimation LoadKf(KfmFile.Sequence s)
         {
-            string kfEntry = kfmEntry[..(kfmEntry.LastIndexOf('/') + 1)] + System.IO.Path.GetFileName(idle.KfPath.Replace('\\', '/')).ToLowerInvariant();
-            if (packs.Exists(ItemArchive, kfEntry))
-            {
-                try
-                {
-                    var anim = ModelBuilder.BuildAnimation(KfAnimation.Load(Ms2.Formats.Nif.NifFile.Load(mb.Spec, packs.Read(ItemArchive, kfEntry))), md);
-                    anim.LoopMode = Animation.LoopModeEnum.Linear;
-                    var player = root.GetNode<AnimationPlayer>("Model/AnimationPlayer");
-                    player.GetAnimationLibrary("").AddAnimation("Idle_A", anim);
-                    player.Play("Idle_A");
-                }
-                catch (Exception ex) { GD.PushWarning($"item {item.Id} Idle_A: {ex.Message}"); }
-            }
+            string kfEntry = kfDir + System.IO.Path.GetFileName(s.KfPath.Replace('\\', '/')).ToLowerInvariant();
+            return packs.Exists(ItemArchive, kfEntry) ? KfAnimation.Load(Ms2.Formats.Nif.NifFile.Load(mb.Spec, packs.Read(ItemArchive, kfEntry))) : null;
         }
+        var player = root.GetNode<AnimationPlayer>("Model/AnimationPlayer");
+        var follow = new KfmFollow(player, kfmSeqs, md, LoadKf, $"item {item.Id}");
+        if (kfmSeqs.ByName(Ms2.Ui.SequenceResolve.IdleSequence) is { } idle)
+        {
+            try
+            {
+                if (LoadKf(idle) is { } kf)
+                {
+                    var anim = ModelBuilder.BuildAnimation(kf, md);
+                    anim.LoopMode = Animation.LoopModeEnum.Linear;
+                    player.GetAnimationLibrary("").AddAnimation(Ms2.Ui.SequenceResolve.IdleSequence, anim);
+                    player.Play(Ms2.Ui.SequenceResolve.IdleSequence);
+                    follow.Playing = Ms2.Ui.SequenceResolve.IdleSequence; follow.PlayingId = idle.Id;
+                }
+            }
+            catch (Exception ex) { GD.PushWarning($"item {item.Id} Idle_A: {ex.Message}"); }
+        }
+        // the model then follows the wearer's body sequences (CEquipment::FUN_1411e8b60, equipment.cpp:1831-1844)
+        kfmFollows.GetOrCreateValue(skel.GetParent()).Add(follow);
         var made = root.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>().ToList();
         foreach (var mi in made) mi.SetMeta("mesh", mi.Name.ToString());
         // ModelBuilder.Build marks each mesh node with its ModelMesh's index (names repeat, and Godot rewrites some)
