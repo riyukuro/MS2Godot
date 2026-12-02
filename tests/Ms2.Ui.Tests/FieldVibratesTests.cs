@@ -176,4 +176,192 @@ public class FieldVibratesTests
             Is.EqualTo(("ab", 9001L, 10200001, (short)3, (byte)2, (byte)1, 4)));
         Assert.That((r.ReadFloat(), r.ReadFloat(), r.ReadFloat(), r.Available), Is.EqualTo((1f, 2f, 3f, 0)));
     }
+
+    /// <summary>A field log that also keeps the debris bodies the breaks make and answers their pose.</summary>
+    sealed class Flights
+    {
+        public readonly Log Log = new();
+        public readonly List<FieldVibrates.Debris> Made = new();
+        public readonly List<string> Released = new();
+        public FieldVibrates.DebrisPose? Pose;
+        public float? Gravity = FieldVibrates.DefaultSceneGravity;
+        public int Moves;
+        public FieldVibrates Field(params FieldEntity[] e)
+        {
+            var v = Log.Field(e);
+            v.DebrisMade = (x, d) => { Made.Add(d); return true; };
+            v.DebrisRead = x => Pose;
+            v.DebrisReleased = x => Released.Add(x.Name);
+            v.SceneGravity = () => Gravity;
+            v.Moved = x => Moves++;
+            return v;
+        }
+    }
+
+    static Vibrate CastAt(string name, int serial, short x, short y, short z) =>
+        new(0, name, 1, 70000065, 1, 0, 0, new Vector3S(x, y, z), serial, "", "", 0);
+
+    /// <summary>MakePhysxActor's launch: (side * sin r + back * cos r) * length / (2 sqrt(0.2 / -g)), in units.</summary>
+    static Vector3 Launch(Vector3 from, Vector3 rest, float r, float length, float gravity)
+    {
+        var d = Vector3.Normalize(rest - from);
+        var side = Vector3.Normalize(Vector3.Cross(d, Vector3.UnitZ));
+        var back = -Vector3.Normalize(Vector3.Cross(side, Vector3.UnitZ));
+        float t = MathF.Sqrt(0.2f / (-gravity / 100f));
+        var v = (side * MathF.Sin(r) + back * MathF.Cos(r)) * (length / (2 * t)) * 100f;
+        return v with { Z = 0 };
+    }
+
+    [Test]
+    public void ABreakFliesTheObjectAwayFromTheHit()
+    {
+        var f = new Flights();
+        var v = f.Field(Entity("door", ("Rotation", "0, 0, 90")));
+        Assert.That(v.Apply(CastAt("door", 1000, 30, 0, 0), 99, 1000), Is.EqualTo(FieldVibrates.Outcome.Broke));
+        Assert.That(f.Made, Has.Count.EqualTo(1));
+        var d = f.Made[0];
+        float r = 0.5f * 1.5707964f * 0.7f;
+        var want = Launch(new Vector3(30, 0, 0), new Vector3(0, -100, 0), r, 1.5f, -4000f);
+        Assert.That(Vector3.Distance(d.Velocity, want), Is.LessThan(0.01f), $"{d.Velocity} vs {want}");
+        Assert.That(d.Velocity.Length(), Is.EqualTo(1.5f / (2 * MathF.Sqrt(0.2f / 40f)) * 100f).Within(0.01f), "1.5 m over twice the fall time");
+        Assert.That(Vector3.Dot(d.Velocity, new Vector3(-30, -100, 0)), Is.GreaterThan(0f), "away from the hit");
+        Assert.That(d.HalfExtents, Is.EqualTo(new Vector3(74.5f, 74.5f, 74.5f)), "(ShapeDimensions - 1) / 2");
+        Assert.That(d.Centre, Is.EqualTo(new Vector3(0, -100, 79.5f)), "raised by the half height and 5 cm");
+        Assert.That(d.TurnZ, Is.EqualTo(MathF.PI / 2).Within(1e-5f), "the rest Rotation's z");
+        Assert.That(d.Gravity, Is.EqualTo(-4000f));
+        Assert.That(f.Log.Lines, Is.EqualTo(new[] { "collide door False", "effect door ''" }));
+    }
+
+    [Test]
+    public void TheAttacksBrokenForceAndTheObjectsScaleSetTheFlightLength()
+    {
+        // brokenForce 3 times brokenForceScale 2, in a scene of -1000 units/s^2
+        var f = new Flights { Gravity = -1000f };
+        var v = f.Field(Entity("door", ("brokenForceScale", "2")), Entity("box", ("brokenForceScale", "0")));
+        v.Apply(CastAt("door", 1000, 0, 0, 0), 99, 1000, 3f);
+        Assert.That(f.Made[0].Velocity.Length(), Is.EqualTo(6f / (2 * MathF.Sqrt(0.2f / 10f)) * 100f).Within(0.01f));
+        // brokenForce 0 takes 1.5; a scale of 0 is not applied
+        v.Apply(CastAt("box", 1000, 0, 0, 0), 99, 1000, 0f);
+        Assert.That(f.Made[1].Velocity.Length(), Is.EqualTo(1.5f / (2 * MathF.Sqrt(0.2f / 10f)) * 100f).Within(0.01f));
+    }
+
+    [Test]
+    public void NoPhysXSceneNoFlightAndTheCollisionStays()
+    {
+        var f = new Flights { Gravity = null };
+        var v = f.Field(Entity("door"));
+        Assert.That(v.Apply(CastAt("door", 1000, 0, 0, 0), 99, 1000), Is.EqualTo(FieldVibrates.Outcome.Broke));
+        Assert.That(f.Made, Is.Empty);
+        Assert.That(f.Log.Lines, Is.EqualTo(new[] { "effect door ''" }), "MakePhysxActor does nothing without a scene");
+    }
+
+    [Test]
+    public void AHitOnTheRestPositionFliesNowhere()
+    {
+        // the direction from the point to the rest position is zero: UnitCross and Unitize give zero, the speed is zero
+        var f = new Flights();
+        var v = f.Field(Entity("door"));
+        v.Apply(CastAt("door", 1000, 0, -100, 0), 99, 1000);
+        Assert.That(f.Made[0].Velocity, Is.EqualTo(Vector3.Zero));
+    }
+
+    [Test]
+    public void TheBodyMovesTheObjectUntilItSleepsAndTheTurnStaysUntilTheReturn()
+    {
+        var f = new Flights();
+        var v = f.Field(Entity("door"));
+        var e = v.Find("door");
+        v.Apply(CastAt("door", 1000, 0, 0, 0), 99, 1000);
+        // the body has rolled a quarter turn about x and moved: the entity's base is half the full height down its up axis
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2);
+        f.Pose = new FieldVibrates.DebrisPose(new Vector3(10, -300, 80), turn, new Vector3(0, -500, 0), Vector3.Zero);
+        v.Update(1100);
+        var up = Vector3.Transform(Vector3.UnitZ, turn);
+        Assert.That(Vector3.Distance(e.Offset, new Vector3(10, -300, 80) - up * 75f - new Vector3(0, -100, 0)), Is.LessThan(1e-3f));
+        Assert.That(e.Turn, Is.EqualTo(turn));
+        Assert.That(f.Moves, Is.EqualTo(1));
+        // still for 0.4 s (under 0.15 m/s and 0.14 rad/s): released, the entity left where it was
+        f.Pose = f.Pose.Value with { Velocity = new Vector3(0, 14, 0), Spin = new Vector3(0, 0, 0.1f) };
+        v.Update(1200);
+        v.Update(1500);
+        Assert.That(f.Released, Is.Empty, "300 ms still");
+        v.Update(1600);
+        Assert.That(f.Released, Is.EqualTo(new[] { "door" }));
+        Assert.That(e.Turn, Is.EqualTo(turn));
+        // the return turns it back to rest and drops it in
+        v.Update(15001);
+        Assert.That(e.Turn, Is.Null);
+        v.Update(15501);
+        Assert.That((e.Offset, e.Turn), Is.EqualTo((Vector3.Zero, (Quaternion?)null)));
+        Assert.That(f.Released, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void TheBodyGoesThreeSecondsAfterTheCast()
+    {
+        var f = new Flights();
+        var v = f.Field(Entity("door"));
+        v.Apply(CastAt("door", 500, 0, 0, 0), 99, 1000);
+        f.Pose = new FieldVibrates.DebrisPose(new Vector3(0, -200, 80), Quaternion.Identity, new Vector3(0, -800, 0), Vector3.Zero);
+        v.Update(4000);
+        Assert.That(f.Released, Is.Empty, "the 3 s run from the ctor's tick, not the serial");
+        v.Update(4001);
+        Assert.That(f.Released, Is.EqualTo(new[] { "door" }));
+    }
+
+    [Test]
+    public void AHideOrAFieldLeaveTakesTheBodyAway()
+    {
+        var f = new Flights();
+        var v = f.Field(Entity("door"), Entity("box"));
+        v.Apply(CastAt("door", 1000, 0, 0, 0), 99, 1000);
+        v.Apply(CastAt("box", 1000, 0, 0, 0), 99, 1000);
+        v.Hide("door", 1100);
+        Assert.That(f.Released, Is.EqualTo(new[] { "door" }), "the replaced vibrator's body goes with it");
+        Assert.That(v.Find("door").Turn, Is.Null);
+        v.Clear();
+        Assert.That(f.Released, Is.EqualTo(new[] { "door", "box" }));
+    }
+}
+
+/// <summary>Every skill attack's brokenForce on the data sets, the flight length a break of it gives.</summary>
+[DataFixture]
+public class FieldVibrateFlightDataTests
+{
+    [Test]
+    [GameData]
+    public void EveryBreakingAttackFliesTheObjectByItsBrokenForce()
+    {
+        using var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
+        var t = GameTables.Shared(packs, "en");
+        int breaking = 0, forced = 0;
+        var forces = new SortedDictionary<float, int>();
+        foreach (var skill in t.Skills.Skills.Values)
+            foreach (var level in skill.Levels)
+                foreach (var motion in level.Motions)
+                    foreach (var a in motion.Attacks)
+                    {
+                        if (a.BrokenOffence <= 0) continue;
+                        breaking++;
+                        if (a.BrokenForce != 0) forced++;
+                        forces[a.BrokenForce] = forces.GetValueOrDefault(a.BrokenForce) + 1;
+                        var made = new List<FieldVibrates.Debris>();
+                        var v = new FieldVibrates { Random01 = () => 0.5f, DebrisMade = (_, d) => { made.Add(d); return true; } };
+                        var door = new FlatModel { Name = "door" };
+                        door.Mixins.Add("MS2Vibrate");
+                        door.Props["Enabled"] = "True";
+                        door.Props["ShapeDimensions"] = "150, 150, 150";
+                        door.Props["brokenTick"] = "4000";
+                        v.AttachField(new[] { new FieldEntity { Raw = new XEntity { Id = "d", ModelName = "door", Name = "d" }, Flat = door } }, 0);
+                        var cast = new Vibrate(0, "d", 1, (int)skill.Id, 1, 0, 0, new Vector3S(0, 100, 0), 1, "", "", 0);
+                        Assert.That(v.Apply(cast, a.BrokenOffence, 0, a.BrokenForce), Is.EqualTo(FieldVibrates.Outcome.Broke), $"skill {skill.Id}");
+                        float length = a.BrokenForce != 0 ? a.BrokenForce : 1.5f;
+                        Assert.That(made[0].Velocity.Length(), Is.EqualTo(length / (2 * MathF.Sqrt(0.2f / 40f)) * 100f).Within(0.05f),
+                            $"skill {skill.Id} brokenForce {a.BrokenForce}");
+                    }
+        TestContext.Out.WriteLine($"{DataSets.Name}: {breaking} breaking attacks, {forced} with a brokenForce; by force: "
+            + string.Join(", ", forces.Select(kv => $"{kv.Key}x{kv.Value}")));
+        Assert.That(breaking, Is.GreaterThan(0));
+        Assert.That(forced, Is.GreaterThan(0), "some attacks set their own flight length");
+    }
 }

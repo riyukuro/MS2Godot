@@ -249,7 +249,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         AddChild(Triggers.Fader);
         Breakables = new World.FieldBreakables(Net.LiveSession.Instance?.Breakables ?? DevBreakables(), fb.BreakableMeshDraws, fb.BreakableFadeDraws, fb.Colliders);
         AddChild(Breakables.Fader);
-        Vibrates = new World.FieldVibrateDraws(Net.LiveSession.Instance?.Vibrates, fb.VibrateMeshDraws, fb.VibrateFadeDraws, fb.VibrateColliders);
+        Vibrates = new World.FieldVibrateDraws(Net.LiveSession.Instance?.Vibrates, fb.VibrateMeshDraws, fb.VibrateFadeDraws, fb.VibrateColliders)
+        {
+            Gravity = map.OfModel("MS2PhysXScene").Any() ? Movement.MoveConfig.FieldGravity(map) : null,   // the debris bodies' scene
+        };
         AddChild(Vibrates.Fader);
         Interacts = new World.FieldInteractDraws(fb.InteractMeshDraws, fb.Colliders, fb.InteractReactableDraws, fb.InteractColliders) { Fade = Fade, OutlineParent = fb.Visuals, Player = () => player, CubeDraws = key => fb.MapCubes.TryGetValue(key, out var c) ? c.Draws : null };
         Interacts.UseProps(contents.Props, fb.DrawnElsewhere, fb.ReactableElsewhere);   // the animated ones, built with the contents
@@ -660,6 +663,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (!(z < 0f)) return true;
         float g = z * 100f;
         if (player != null) player.Gravity = g;
+        if (Vibrates != null) Vibrates.Gravity = g;
         SceneGravitySet?.Invoke(g);
         return true;
     }

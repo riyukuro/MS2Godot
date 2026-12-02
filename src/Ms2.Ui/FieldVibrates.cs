@@ -24,10 +24,13 @@ namespace Ms2.Ui;
 /// <see cref="Faded"/> (WorldService::FadeEntity), <see cref="VisibleSet"/> (IsVisible, 0xa0b6b179), <see cref="Moved"/> (the
 /// Position property, as an offset from the rest position) and <see cref="EffectPlayed"/> (CEffectService::InsertEffect, type 7,
 /// at the entity).</para>
-/// STILL-OPEN: the PhysX debris actor a break makes (MakePhysxActor, entityvibrator.cpp:333: the object flies from the hit
-/// with the attack's brokenForce and the entity's brokenForceScale, then sleeps or is released after 3 s); until it is ported a
-/// broken object stands where it was, without its collision, until its fade. The cube height index cell a break clears and the
-/// return sets (FUN_1410b25a0 / FUN_1410b2510), the GeneratePhysX box the return makes again (FUN_1410c5570), the Transparency
+/// <para>A break flies the object (<see cref="Debris"/>, MakePhysxActor entityvibrator.cpp:332-425): the host makes a box body
+/// (<see cref="DebrisMade"/>), each update reads its pose back (<see cref="DebrisRead"/>) into the entity's Position and
+/// Rotation (<see cref="Entry.Offset"/>, <see cref="Entry.Turn"/>), and the body goes (<see cref="DebrisReleased"/>) when it
+/// sleeps, 3 s after the cast, or with its vibrator.</para>
+/// STILL-OPEN: the debris shape's groupsMask (the counter mod 8 into DAT_1439f7040's eight masks) and the scene's group pair
+/// table that says which groups meet group 10 are not in the decomp: the host's body meets what the player's down ray meets.
+/// The cube height index cell a break clears and the return sets (FUN_1410b25a0 / FUN_1410b2510), the GeneratePhysX box the return makes again (FUN_1410c5570), the Transparency
 /// flag (0x9004569a) a break clears, the motion's material effect (the motion's zone map keyed by materialTag 0x82e054a5), the
 /// model swap of the cast's model name (FUN_1411cddc0 and FUN_141bc9560: NifAsset 0x770e5fc6) and the object weapon's
 /// respawn tick the tag pass checks (FindCubeByEntityRef's minTick).
@@ -53,6 +56,9 @@ public sealed class FieldVibrates
         public int HitSound { get; internal set; }
         /// <summary>The offset of the entity's Position from its rest position (the vibrator's SetPosition).</summary>
         public Vector3 Offset { get; internal set; }
+        /// <summary>The entity's turn while a debris body flies it (the vibrator's SetRotation of the body's pose, FUN_1411cd0c0),
+        /// in the field's frame; null: its rest Rotation.</summary>
+        public Quaternion? Turn { get; internal set; }
 
         Skills.HitBox? box;
 
@@ -62,6 +68,19 @@ public sealed class FieldVibrates
             new((float)Size.X, (float)(Size.Y * 0.5), (float)Size.Z), new(0, (float)(Size.Y * 0.5), 0),
             new((float)Position.X, (float)Position.Y, (float)Position.Z), new((float)Rotation.X, (float)Rotation.Y, (float)Rotation.Z));
     }
+
+    /// <summary>
+    /// The box body MakePhysxActor makes (entityvibrator.cpp:332-425), in the field's units (cm): half extents (ShapeDimensions - 1)
+    /// / 2, its centre the rest position raised by the half height and 5 cm, turned about Z by the rest Rotation's z, with no
+    /// damping, density 1, the scene's <see cref="Gravity"/> (units/s^2) and the launch <see cref="Velocity"/>. Its shapes are in
+    /// group 10. PhysX computes the mass from the shapes because the body's mass is 0 (NxBodyDesc), which replaces the
+    /// massLocalPose the client sets: the centre of mass is the box centre. The material is the scene's default (index 0).
+    /// </summary>
+    public readonly record struct Debris(Vector3 Centre, Vector3 HalfExtents, float TurnZ, Vector3 Velocity, float Gravity);
+
+    /// <summary>A debris body's state as the host's physics has it: its centre, turn, velocity (units/s) and spin (rad/s), in the
+    /// field's frame.</summary>
+    public readonly record struct DebrisPose(Vector3 Centre, Quaternion Turn, Vector3 Velocity, Vector3 Spin);
 
     /// <summary>What a Vibrate, HideVibrate or ShowVibrate did.</summary>
     public enum Outcome { NotFound, NoSkill, StillBroken, Broke, Shook, Visibility, Hidden, Shown, NotRunning, Held }
@@ -89,6 +108,10 @@ public sealed class FieldVibrates
         bool returned, hiddenDone;         // m_80, m_88
         uint dropStart;                    // m_8c
         bool held, showAgain;              // m_a9, m_aa
+        readonly float forceScale;         // m_a4
+        uint made;                         // m_30
+        bool flying;                       // m_68 set
+        uint? slowSince;                   // the tick the body last fell under PhysX's sleep speeds
 
         /// <summary>m_7c (FUN_1411cd550): the object is broken.</summary>
         public bool Broken { get; private set; }
@@ -114,6 +137,7 @@ public sealed class FieldVibrates
             resetTimer = (int)e.Number("resetTimer");
             brokenTick = (int)e.Number("brokenTick");
             transparency = e.Bool("Transparency");
+            forceScale = e.Get("brokenForceScale") != null ? (float)e.Number("brokenForceScale") : 1.0f;   // 0x80448caa, :518
         }
 
         /// <summary>FUN_14028d260: seconds to milliseconds, truncated.</summary>
@@ -124,19 +148,87 @@ public sealed class FieldVibrates
         /// record's m_nTick, the packet's serial). The object breaks when brokenTick is above 0 and the attack's brokenOffence is
         /// above the entity's brokenDefence (0xf5d61d2b); otherwise it shakes from now. A break runs MakePhysxActor: the entity's
         /// collision goes to group 5 (unless DisableCollision). Then the entity's XmlFilePath (0xdd2ac78a) effect plays at it, and
-        /// the cast's model and visibility mode apply (FUN_1411cddc0, :605-630).
+        /// the cast's model and visibility mode apply (FUN_1411cddc0, :605-630). The ctor keeps the record's point (m_70, the
+        /// packet's Position) and the server tick (m_30) for the break.
         /// </summary>
-        internal void Cast(uint serial, int brokenOffence, int mode, uint now)
+        internal void Cast(uint serial, int brokenOffence, float brokenForce, Vector3 hit, int mode, uint now)
         {
             start = serial;
+            made = now;
             int limit = (int)Entry.Entity.Number("brokenDefence");
             if (brokenTick > 0 && brokenOffence > limit) Broken = true;
             else start = now;
-            if (Broken && !disableCollision) owner.CollisionSet?.Invoke(Entry, false);   // MakePhysxActor, :338-342
+            if (Broken) MakeDebris(brokenForce, hit);
             owner.EffectPlayed?.Invoke(Entry, Entry.Entity.Get("XmlFilePath") ?? "");
             Mode = mode;
             if (mode == 1) owner.VisibleSet?.Invoke(Entry, true);
             if (mode == 2) owner.VisibleSet?.Invoke(Entry, false);
+        }
+
+        /// <summary>
+        /// MakePhysxActor (@0x1411cc570, entityvibrator.cpp:332-425). Nothing with a point that is not finite. The entity's
+        /// collision goes to group 5 (unless DisableCollision). The flight's length is brokenForce (1.5 when 0) times the entity's
+        /// brokenForceScale (when above 0); the fall time t = sqrt(0.2 / -g), g the scene's gravity in m/s^2; the speed length /
+        /// (2 t). The direction is flat and away from the hit: with d the unit vector from the point to the rest position,
+        /// side = d.UnitCross(Z) and back = -side.UnitCross(Z), it is (side, back, Z) * MakeZRotation(r) * UNIT_Y = side * sin r +
+        /// back * cos r, r a random 0..0.7 of a right angle (MakeZRotation is Gamebryo's clockwise matrix). The vertical speed is
+        /// 0 (fVz is computed, then zeroed). Nothing more when the velocity is not finite.
+        /// </summary>
+        void MakeDebris(float brokenForce, Vector3 hit)
+        {
+            if (!(float.IsFinite(hit.X) && float.IsFinite(hit.Y) && float.IsFinite(hit.Z))) return;
+            float? scene = owner.SceneGravity == null ? DefaultSceneGravity : owner.SceneGravity();
+            if (scene is not float gravity) return;   // no NxScene, :341
+            if (!disableCollision) owner.CollisionSet?.Invoke(Entry, false);   // :343-347
+            float scale = 1.5f;
+            if (brokenForce != 0.0f) scale = brokenForce;
+            if (0.0f < forceScale) scale *= forceScale;
+            float turn = owner.Random01() * 1.5707964f * 0.7f;
+            float fall = -gravity / 100f;
+            float time = MathF.Sqrt(1.0f * 0.1f * 2.0f / fall);
+            var rest = new Vector3((float)Entry.Position.X, (float)Entry.Position.Y, (float)Entry.Position.Z);
+            var d = AlignedQuad.Unitize(rest - hit, Vector3.Zero);
+            var side = AlignedQuad.UnitCross(d, Vector3.UnitZ);
+            var back = -AlignedQuad.UnitCross(side, Vector3.UnitZ);
+            var v = (side * MathF.Sin(turn) + back * MathF.Cos(turn)) * (1.0f * scale / (time * 2.0f)) * 100f;
+            v.Z = 0;
+            if (!(float.IsFinite(v.X) && float.IsFinite(v.Y))) return;   // :397-403
+            var half = (new Vector3((float)Entry.Size.X, (float)Entry.Size.Y, (float)Entry.Size.Z) - Vector3.One) * 0.5f;
+            var body = new Debris(rest + new Vector3(0, 0, half.Z + 5f), half, (float)Entry.Rotation.Z * 3.1415927f / 180f, v, gravity);
+            flying = owner.DebrisMade?.Invoke(Entry, body) ?? false;
+            slowSince = null;
+        }
+
+        /// <summary>
+        /// The debris step of Update (:239-246): the body goes when it sleeps or 3 s after the cast; otherwise FUN_1411cd0c0
+        /// (:445-470) puts the entity where the body is: its Position the box centre less half the full height along the box's
+        /// up axis, its Rotation the box's turn. Sleep is PhysX 2.8's: a body whose speed stays under 0.15 m/s and spin under
+        /// 0.14 rad/s for 0.4 s (NX_DEFAULT_SLEEP_LIN_VEL, NX_DEFAULT_SLEEP_ANG_VEL, the wake counter of 20 steps of 0.02 s).
+        /// </summary>
+        void StepDebris(uint now)
+        {
+            if (!flying) return;
+            var read = owner.DebrisRead?.Invoke(Entry);
+            if (read is not DebrisPose pose) { ReleaseDebris(); return; }
+            bool slow = pose.Velocity.LengthSquared() < 15f * 15f && pose.Spin.LengthSquared() < 0.14f * 0.14f;
+            if (!slow) slowSince = null;
+            else slowSince ??= now;
+            if (now - slowSince >= 400 || now > made + 3000U)
+            {
+                ReleaseDebris();
+                return;
+            }
+            var up = Vector3.Transform(Vector3.UnitZ, pose.Turn);
+            var rest = new Vector3((float)Entry.Position.X, (float)Entry.Position.Y, (float)Entry.Position.Z);
+            SetPose(pose.Centre - up * ((float)Entry.Size.Z * 0.5f) - rest, pose.Turn);
+        }
+
+        /// <summary>ReleaseActor (@0x1411cd040, :428): the body goes; the entity stays where it was put.</summary>
+        internal void ReleaseDebris()
+        {
+            if (!flying) return;
+            flying = false;
+            owner.DebrisReleased?.Invoke(Entry);
         }
 
         /// <summary>StartFall (@0x1411cdba0, :584): HideVibrate's drop. The collision goes to group 5, the entity fades out in
@@ -160,14 +252,17 @@ public sealed class FieldVibrates
         /// (group 0).</summary>
         internal void RestoreRestPose()
         {
-            SetOffset(Vector3.Zero);
+            SetPose(Vector3.Zero, null);
             if (Broken && !disableCollision) owner.CollisionSet?.Invoke(Entry, true);
         }
 
-        void SetOffset(Vector3 off)
+        void SetOffset(Vector3 off) => SetPose(off, Entry.Turn);
+
+        void SetPose(Vector3 off, Quaternion? turn)
         {
-            if (Entry.Offset == off) return;
+            if (Entry.Offset == off && Entry.Turn == turn) return;
             Entry.Offset = off;
+            Entry.Turn = turn;
             owner.Moved?.Invoke(Entry);
         }
 
@@ -186,6 +281,7 @@ public sealed class FieldVibrates
             if (Broken)
             {
                 if (brokenTick < 3000) brokenTick = 3000;
+                StepDebris(now);
                 if (!hiddenDone)
                 {
                     hiddenDone = now > (uint)(start + brokenTick);
@@ -202,6 +298,7 @@ public sealed class FieldVibrates
                             owner.Faded?.Invoke(Entry, true, 0f);
                             showAgain = false;
                         }
+                        SetPose(Entry.Offset, null);   // SetRotation(m_54), :266
                         dropStart = now;
                     }
                 }
@@ -213,7 +310,7 @@ public sealed class FieldVibrates
                     SetOffset(new Vector3(0, 0, -drop + drop * k));
                     if (1.0f <= k)
                     {
-                        SetOffset(Vector3.Zero);
+                        SetPose(Vector3.Zero, null);
                         if (!disableCollision) owner.CollisionSet?.Invoke(Entry, true);
                         return false;
                     }
@@ -240,7 +337,7 @@ public sealed class FieldVibrates
                 SetOffset(dir * off);
                 return true;
             }
-            SetOffset(Vector3.Zero);
+            SetPose(Vector3.Zero, null);
             return false;
         }
     }
@@ -256,6 +353,18 @@ public sealed class FieldVibrates
     public Action<Entry, bool> VisibleSet;
     public Action<Entry> Moved;
     public Action<Entry, string> EffectPlayed;
+    /// <summary>A break's debris body (<see cref="Debris"/>); false: the host made none (the client without a PhysX scene).</summary>
+    public Func<Entry, Debris, bool> DebrisMade;
+    /// <summary>The entry's debris body as it is now; null: it has none.</summary>
+    public Func<Entry, DebrisPose?> DebrisRead;
+    /// <summary>The entry's debris body goes (ReleaseActor).</summary>
+    public Action<Entry> DebrisReleased;
+    /// <summary>The field's PhysX scene gravity (units/s^2, WorldService::SetGravity); a null result: the field has no PhysX
+    /// scene, and a break neither flies nor changes the collision (MakePhysxActor :341). Unset: <see cref="DefaultSceneGravity"/>.</summary>
+    public Func<float?> SceneGravity;
+
+    /// <summary>The scene gravity with no field property of kind 1 (the movement's scene gravity: -40 m/s^2 in units).</summary>
+    public const float DefaultSceneGravity = -4000f;
 
     /// <summary>FUN_140768090: a random float in [0, 1). Tests set it.</summary>
     public Func<float> Random01 = () => Random.Shared.NextSingle();
@@ -313,7 +422,7 @@ public sealed class FieldVibrates
         Holding = false;
         foreach (var h in held)
         {
-            if (h.Packet != null) Apply(h.Packet, h.Offence, now);
+            if (h.Packet != null) Apply(h.Packet, h.Offence, now, h.Force);
             else if (h.Hide) Hide(h.Name, now);
             else Show(h.Name);
         }
@@ -321,7 +430,7 @@ public sealed class FieldVibrates
         return byName.Count;
     }
 
-    readonly List<(Vibrate Packet, int? Offence, string Name, bool Hide)> held = new();
+    readonly List<(Vibrate Packet, int? Offence, float Force, string Name, bool Hide)> held = new();
 
     /// <summary>Whether packets wait for <see cref="AttachField"/>: from a field enter until its entities are attached.</summary>
     public bool Holding { get; private set; }
@@ -332,6 +441,7 @@ public sealed class FieldVibrates
     public void Clear()
     {
         byName.Clear();
+        foreach (var v in running.Values) v.ReleaseDebris();   // ~CEntityVibrator, :223
         running.Clear();
         sortedDirty = true;
         held.Clear();
@@ -343,12 +453,13 @@ public sealed class FieldVibrates
     /// level (CSkillRecord::Init, which fails without them: <paramref name="brokenOffence"/> is null then, and nothing
     /// happens), its attack the packet's motion and attack index (GetBrokenOffence, skillrecord.cpp:382); then
     /// WorldService::FUN_141bc9020 (worldservice_1.cpp:5048): the named object, unless its vibrator is broken, is put back at
-    /// rest and gets a new vibrator. Mode 2: FUN_141bc9560 (:5100), the object's IsVisible set by the flag (1 show, 2 hide).
+    /// rest and gets a new vibrator (the old one's debris body goes with it, ~CEntityVibrator :223). The record's
+    /// <paramref name="brokenForce"/> (GetBrokenForce) and point (the packet's Position) start a break's flight. Mode 2: FUN_141bc9560 (:5100), the object's IsVisible set by the flag (1 show, 2 hide).
     /// </summary>
-    public Outcome Apply(Vibrate v, int? brokenOffence, uint now)
+    public Outcome Apply(Vibrate v, int? brokenOffence, uint now, float brokenForce = 0)
     {
         if (v == null) return Outcome.NotFound;
-        if (Holding) { held.Add((v, brokenOffence, null, false)); return Outcome.Held; }
+        if (Holding) { held.Add((v, brokenOffence, brokenForce, null, false)); return Outcome.Held; }
         if (v.Mode is 0 or 1)
         {
             if (brokenOffence is not int offence) return Outcome.NoSkill;
@@ -358,9 +469,10 @@ public sealed class FieldVibrates
             {
                 if (cur.Broken) return Outcome.StillBroken;
                 cur.RestoreRestPose();
+                cur.ReleaseDebris();
             }
             var vib = new Vibrator(this, entry, now);
-            vib.Cast(unchecked((uint)v.Serial), offence, v.Flag, now);
+            vib.Cast(unchecked((uint)v.Serial), offence, brokenForce, new Vector3(v.Position.X, v.Position.Y, v.Position.Z), v.Flag, now);
             running[entry] = vib;
             return vib.Broken ? Outcome.Broke : Outcome.Shook;
         }
@@ -379,10 +491,10 @@ public sealed class FieldVibrates
     /// new one (FUN_1411cd570 alone) and its StartFall.</summary>
     public Outcome Hide(string name, uint now)
     {
-        if (Holding) { held.Add((null, null, name, true)); return Outcome.Held; }
+        if (Holding) { held.Add((null, null, 0, name, true)); return Outcome.Held; }
         var entry = Find(name);
         if (entry == null) return Outcome.NotFound;
-        if (running.TryGetValue(entry, out var cur)) cur.RestoreRestPose();
+        if (running.TryGetValue(entry, out var cur)) { cur.RestoreRestPose(); cur.ReleaseDebris(); }
         var vib = new Vibrator(this, entry, now);
         vib.StartFall();
         running[entry] = vib;
@@ -392,7 +504,7 @@ public sealed class FieldVibrates
     /// <summary>OnShowVibrate (@0x14172a850) -> FUN_141bc9480 (worldservice_1.cpp:5083): the running vibrator's hold ends.</summary>
     public Outcome Show(string name)
     {
-        if (Holding) { held.Add((null, null, name, false)); return Outcome.Held; }
+        if (Holding) { held.Add((null, null, 0, name, false)); return Outcome.Held; }
         var entry = Find(name);
         if (entry == null) return Outcome.NotFound;
         if (!running.TryGetValue(entry, out var cur)) return Outcome.NotRunning;
@@ -406,7 +518,7 @@ public sealed class FieldVibrates
     {
         if (running.Count == 0) return;
         foreach (var (e, v) in running)
-            if (!v.Update(now)) done.Add(e);
+            if (!v.Update(now)) { v.ReleaseDebris(); done.Add(e); }
         foreach (var e in done) running.Remove(e);
         done.Clear();
     }

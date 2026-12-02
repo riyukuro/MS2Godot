@@ -1174,16 +1174,17 @@ public partial class LiveSession : Node
 
     /// <summary>
     /// OnVibrate's cast record (CSkillRecord::Init, then GetBrokenOffence, skillrecord.cpp:382): the skill's level row, else
-    /// null (Init fails and OnVibrate does nothing); the motion's attack's brokenOffence, 0 when the level has no such attack.
+    /// null (Init fails and OnVibrate does nothing); the motion's attack's brokenOffence and brokenForce (GetBrokenForce,
+    /// skillrecord.cpp:391), 0 when the level has no such attack.
     /// </summary>
-    int? VibrateOffence(Ms2.Net.Packets.Vibrate v)
+    (int? Offence, float Force) VibrateAttack(Ms2.Net.Packets.Vibrate v)
     {
-        if (v.Mode is not (0 or 1)) return 0;
+        if (v.Mode is not (0 or 1)) return (0, 0);
         var level = SkillRows?.Invoke((uint)v.SkillId)?.GetLevelData(v.Level);
-        if (level == null) return null;
-        if (v.Motion >= level.Motions.Count) return 0;
+        if (level == null) return (null, 0);
+        if (v.Motion >= level.Motions.Count) return (0, 0);
         var attacks = level.Motions[v.Motion].Attacks;
-        return v.AttackPoint < attacks.Count ? attacks[v.AttackPoint].BrokenOffence : 0;
+        return v.AttackPoint < attacks.Count ? (attacks[v.AttackPoint].BrokenOffence, attacks[v.AttackPoint].BrokenForce) : (0, 0);
     }
     /// <summary>CBuddyManager: the friends, requests and blocks from the Buddy packets (0x61, CSceneStateGame::OnBuddy); live
     /// only. Its sends (Buddy 0x30) go out while the game connection is up.</summary>
@@ -3609,7 +3610,8 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.Vibrate))
             {
                 var v = Ms2.Net.Packets.Vibrate.Read(p.Reader(), game.Profile);   // OnVibrate (scenestategame.cpp:5981)
-                var outcome = Vibrates.Apply(v, VibrateOffence(v), (uint)ServerTick);
+                var (offence, force) = VibrateAttack(v);
+                var outcome = Vibrates.Apply(v, offence, (uint)ServerTick, force);
                 if (LogPackets) GD.Print($"live: Vibrate mode {v.Mode} '{v.Entity}' skill {v.SkillId}/{v.Level}: {outcome}");
             }
             else if (game.Is(p, Inbound.HideVibrate))

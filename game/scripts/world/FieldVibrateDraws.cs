@@ -17,7 +17,6 @@ namespace Ms2Godot.World;
 /// <item>Moved: the entity's Position set to the rest position plus the vibrator's offset: each shown instance moved by it.</item>
 /// <item>EffectPlayed: CEffectService::InsertEffect of the entity's XmlFilePath at the entity, object kind 7 (background,
 /// entityvibrator.cpp:190); an empty name plays nothing.</item>
-/// </list>
 /// Nothing runs per frame: the session's vibrators call in from the world tick, and the fader runs only while a fade does.
 /// The collider body stays at the rest position, as the client's does: the vibrator sets only the entity's Position while it
 /// shakes or drops, and MS2PropService::OnPropertyUpdate (ms2propservice.cpp:163-245) moves a prop's static actors only for
@@ -26,8 +25,16 @@ namespace Ms2Godot.World;
 /// No fade starts away from rest in the ported paths: a HideVibrate puts the running vibrator back at rest before StartFall
 /// (FUN_141bc92e0, worldservice_1.cpp:5067), a broken object does not shake, and the return's fade-in is at once, before its
 /// drop; so a fade copy stands at the rest position.
-/// STILL-OPEN: with the debris actor (FieldVibrates' STILL-OPEN) the entity fades out where the flight left it, and an object
-/// whose collision group stays (m_a8) has its actors moved by the flight's Rotation updates.
+/// <item>DebrisMade, DebrisRead, DebrisReleased: a break's flying box (MakePhysxActor, entityvibrator.cpp:332-425), a rigid
+/// body in the field's physics space, and its pose read back; the entity's turn is applied to its instances about its rest
+/// position. The body's material is the scene default (PhysX material 0: no friction, no restitution) against the map shapes'
+/// material 1 (friction 0.3, restitution 0.5; every map nif's NiPhysXShapeDesc uses it), which PhysX averages to friction 0.15
+/// and restitution 0.25; Godot takes the lower friction and the sum of the bounces, and the field's bodies have friction 1 and
+/// bounce 0, so the body carries 0.15 and 0.25. It meets what the player's down ray meets and not the player's moves (group
+/// 10, MoveConfig.PcGroups); its gravity is the scene's.</item>
+/// </list>
+/// STILL-OPEN: the entity fades out where the flight left it, and an object whose collision group stays (m_a8) has its actors
+/// moved by the flight's Rotation updates (MS2PropService::OnPropertyUpdate); its collider stays at rest here.
 /// </summary>
 public sealed class FieldVibrateDraws
 {
@@ -35,6 +42,14 @@ public sealed class FieldVibrateDraws
     readonly Dictionary<FieldEntity, FieldBuilder.TriggerCollider> colliders;
     readonly FieldVibrates model;
     IRegionSkillEffects effects;
+    readonly Dictionary<FieldVibrates.Entry, (Rid Body, Rid Shape)> debris = new();
+
+    /// <summary>The field's scene gravity (units/s^2, Field's SetGravity), which the debris bodies fall by; null: the field has
+    /// no PhysX scene (no MS2PhysXScene entity).</summary>
+    public float? Gravity = FieldVibrates.DefaultSceneGravity;
+
+    /// <summary>The collision layer of a debris body: shape group 10 (entityvibrator.cpp:418).</summary>
+    public const uint DebrisLayer = 1u << 10;
 
     /// <summary>The node that runs the fades, in the tree with the field.</summary>
     public readonly TriggerFade Fader = new() { Name = "VibrateFade" };
@@ -62,7 +77,14 @@ public sealed class FieldVibrateDraws
         model.VisibleSet = OnVisible;
         model.Moved = OnMoved;
         model.EffectPlayed = OnEffect;
+        model.DebrisMade = OnDebrisMade;
+        model.DebrisRead = OnDebrisRead;
+        model.DebrisReleased = OnDebrisReleased;
+        model.SceneGravity = () => Gravity;
     }
+
+    /// <summary>The debris bodies flying now.</summary>
+    public int Flying => debris.Count;
 
     /// <summary>The effects go through the field's effect service (as the trigger objects' do).</summary>
     public void Bind(IRegionSkillEffects service) => effects = service;
@@ -70,8 +92,11 @@ public sealed class FieldVibrateDraws
     /// <summary>The field leaves: the session's vibrators stop calling in.</summary>
     public void Detach()
     {
+        foreach (var (b, shape) in debris.Values) Free(b, shape);
+        debris.Clear();
         if (model == null || model.Moved != OnMoved) return;
         model.CollisionSet = null; model.Faded = null; model.VisibleSet = null; model.Moved = null; model.EffectPlayed = null;
+        model.DebrisMade = null; model.DebrisRead = null; model.DebrisReleased = null; model.SceneGravity = null;
     }
 
     /// <summary>Whether the entity is drawn (null: no drawn instances).</summary>
@@ -103,7 +128,82 @@ public sealed class FieldVibrateDraws
         if (!targets.TryGetValue(entry.Entity, out var t) || !t.Target.Shown) return;
         var o = entry.Offset;
         var off = new Vector3(o.X, o.Z, -o.Y);
-        foreach (var (mm, i, xf) in t.Target.All) mm.SetInstanceTransform(i, new Transform3D(xf.Basis, xf.Origin + off));
+        if (entry.Turn is not System.Numerics.Quaternion q)
+        {
+            foreach (var (mm, i, xf) in t.Target.All) mm.SetInstanceTransform(i, new Transform3D(xf.Basis, xf.Origin + off));
+            return;
+        }
+        var turn = Turn(entry.Entity, q);
+        var pivot = FieldBuilder.ToGodotPoint(entry.Entity.Position);
+        foreach (var (mm, i, xf) in t.Target.All)
+            mm.SetInstanceTransform(i, new Transform3D(turn * xf.Basis, turn * (xf.Origin - pivot) + pivot + off));
+    }
+
+    /// <summary>The rotation, in Godot's frame, that takes the entity from its rest Rotation (R = Rx * Ry * Rz) to the turn
+    /// <paramref name="q"/> (field frame).</summary>
+    public static Basis Turn(FieldEntity e, System.Numerics.Quaternion q)
+    {
+        var r = e.Transform.R;
+        var rest = new Basis(new Vector3((float)r[0], (float)r[3], (float)r[6]), new Vector3((float)r[1], (float)r[4], (float)r[7]),
+                             new Vector3((float)r[2], (float)r[5], (float)r[8]));
+        var now = new Basis(new Quaternion(q.X, q.Y, q.Z, q.W).Normalized());
+        return FromField * (now * rest.Inverse()) * FromField.Inverse();
+    }
+
+    /// <summary>The field frame (x, y, z up) to Godot's (x, z, -y).</summary>
+    static readonly Basis FromField = new(new Vector3(1, 0, 0), new Vector3(0, 0, -1), new Vector3(0, 1, 0));
+
+    bool OnDebrisMade(FieldVibrates.Entry entry, FieldVibrates.Debris d)
+    {
+        if (!Fader.IsInsideTree()) return false;
+        var space = Fader.GetViewport().FindWorld3D().Space;
+        if (debris.Remove(entry, out var old)) Free(old.Body, old.Shape);
+        var shape = PhysicsServer3D.BoxShapeCreate();
+        PhysicsServer3D.ShapeSetData(shape, new Vector3(d.HalfExtents.X, d.HalfExtents.Z, d.HalfExtents.Y));
+        var body = PhysicsServer3D.BodyCreate();
+        PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Rigid);
+        PhysicsServer3D.BodyAddShape(body, shape);
+        PhysicsServer3D.BodySetCollisionLayer(body, DebrisLayer);
+        PhysicsServer3D.BodySetCollisionMask(body, Movement.MoveConfig.DownRayGroups);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.Friction, 0.15f);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.Bounce, 0.25f);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.LinearDampMode, (int)PhysicsServer3D.BodyDampMode.Replace);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.AngularDampMode, (int)PhysicsServer3D.BodyDampMode.Replace);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.LinearDamp, 0f);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.AngularDamp, 0f);
+        float spaceGravity = (float)PhysicsServer3D.AreaGetParam(space, PhysicsServer3D.AreaParameter.Gravity);
+        if (spaceGravity > 0) PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.GravityScale, -d.Gravity / spaceGravity);
+        var c = d.Centre;
+        PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.Transform,
+            new Transform3D(new Basis(Vector3.Up, d.TurnZ), new Vector3(c.X, c.Z, -c.Y)));
+        PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.LinearVelocity, new Vector3(d.Velocity.X, d.Velocity.Z, -d.Velocity.Y));
+        PhysicsServer3D.BodySetSpace(body, space);
+        debris[entry] = (body, shape);
+        return true;
+    }
+
+    FieldVibrates.DebrisPose? OnDebrisRead(FieldVibrates.Entry entry)
+    {
+        if (!debris.TryGetValue(entry, out var b)) return null;
+        var xf = PhysicsServer3D.BodyGetState(b.Body, PhysicsServer3D.BodyState.Transform).AsTransform3D();
+        var v = PhysicsServer3D.BodyGetState(b.Body, PhysicsServer3D.BodyState.LinearVelocity).AsVector3();
+        var w = PhysicsServer3D.BodyGetState(b.Body, PhysicsServer3D.BodyState.AngularVelocity).AsVector3();
+        var q = xf.Basis.GetRotationQuaternion();
+        return new FieldVibrates.DebrisPose(Field(xf.Origin), new System.Numerics.Quaternion(q.X, -q.Z, q.Y, q.W), Field(v), Field(w));
+    }
+
+    /// <summary>A Godot vector in the field's frame: (x, -z, y).</summary>
+    static System.Numerics.Vector3 Field(Vector3 g) => new(g.X, -g.Z, g.Y);
+
+    void OnDebrisReleased(FieldVibrates.Entry entry)
+    {
+        if (debris.Remove(entry, out var b)) Free(b.Body, b.Shape);
+    }
+
+    static void Free(Rid body, Rid shape)
+    {
+        PhysicsServer3D.FreeRid(body);
+        PhysicsServer3D.FreeRid(shape);
     }
 
     void OnEffect(FieldVibrates.Entry entry, string path)

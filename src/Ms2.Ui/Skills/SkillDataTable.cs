@@ -302,6 +302,9 @@ public sealed class SkillAttackData
     /// <summary>"brokenOffence" (m_nBrokenOffence, +0x40, skillattackdata.cpp:584): non-zero lets the attack's tag area hit
     /// tombs (WorldService::FUN_141bc3470).</summary>
     public int BrokenOffence;
+    /// <summary>"brokenForce" (m_fBrokenForce, +0x44, skillattackdata.cpp:585, a float): the distance a vibrate object the attack
+    /// breaks flies (CEntityVibrator::MakePhysxActor through CSkillRecord::GetBrokenForce, skillrecord.cpp:391); 0 takes 1.5.</summary>
+    public float BrokenForce;
     /// <summary>"magicPathID" (m_nMagicId): the magicPath.xml type its magics take (CMagicModel::Init, magicdata.cpp:2614).</summary>
     public uint MagicPathId;
     /// <summary>"pointGroupID" (:576, +0x28): the record's target group; a target already in it is not hit again
@@ -329,7 +332,7 @@ public sealed class SkillAttackData
 
     internal static SkillAttackData Load(XElement e, bool gms2Row = false)
     {
-        var a = new SkillAttackData { Gms2Row = gms2Row, Point = (string)e.Attribute("point") ?? "", TargetCount = Xml.Int(e, "targetCount"), AttackMethodType = Xml.Int(e, "attackMethodType"), BrokenOffence = Xml.Int(e, "brokenOffence"), MagicPathId = Xml.UInt(e, "magicPathID"), PointGroupId = Xml.UInt(e, "pointGroupID"), CubeMagicPathId = Xml.Int(e, "cubeMagicPathID") };
+        var a = new SkillAttackData { Gms2Row = gms2Row, Point = (string)e.Attribute("point") ?? "", TargetCount = Xml.Int(e, "targetCount"), AttackMethodType = Xml.Int(e, "attackMethodType"), BrokenOffence = Xml.Int(e, "brokenOffence"), BrokenForce = Xml.Float(e, "brokenForce"), MagicPathId = Xml.UInt(e, "magicPathID"), PointGroupId = Xml.UInt(e, "pointGroupID"), CubeMagicPathId = Xml.Int(e, "cubeMagicPathID") };
         if (e.Attribute("direction") != null) a.Direction = Xml.Int(e, "direction");
         if (e.Element("damage") is { } damage) { a.StateHitIgnore = Xml.Int(damage, "stateHitIgnore"); a.EffectHit = (string)damage.Attribute("effectHit") ?? ""; a.AttackMaterial = Xml.Int(damage, "attackMaterial"); }
         a.Range.LoadElement(e);
