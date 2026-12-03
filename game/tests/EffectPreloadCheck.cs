@@ -19,10 +19,12 @@ namespace Ms2Godot.Tests;
 /// tables), so the first play neither parses nor builds: the model cache gains no entry and no mesh is built;</item>
 /// <item>the preload holds the scenes in the field's lease once each, at the caster's class;</item>
 /// <item>the effects it made wait in it, hidden, until a frame has drawn a camera with them (the renderer compiles their
-/// shaders and pipelines then), and are freed after that.</item>
+/// shaders and pipelines then), and are freed after that; effects made after a camera frame (another npc's, while the
+/// older ones are freed) are freed in their turn too.</item>
 /// </list>
 /// MS2_FXPRELOAD_SKILL (default 300001) and MS2_FXPRELOAD_NPC (comma list, default 23000101,24000405: a boss and a field
-/// mob) name what is preloaded. Needs MS2_DATA and
+/// mob) name what is preloaded; MS2_FXPRELOAD_LATE (comma list, default 24000409,21420102) the npcs added after the camera
+/// frame (the first whose effects are not made yet). Needs MS2_DATA and
 /// MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1.
 /// </summary>
 public partial class EffectPreloadCheck : Node
@@ -32,7 +34,7 @@ public partial class EffectPreloadCheck : Node
     dynamic pre;
     NifCache.Lease lease;
     Node3D parent;
-    int frame, warming;
+    int frame, warming, lateMade = -1;
     long drawn0;
 
     public override void _Ready()
@@ -46,7 +48,8 @@ public partial class EffectPreloadCheck : Node
     }
 
     /// <summary>The made effects wait in the preload, hidden, until a frame has drawn a camera with them: three frames
-    /// without a camera keep them all, two with one free them all.</summary>
+    /// without a camera keep them all, then another npc's effects are made beside them after a camera frame, and the
+    /// frames after free them all.</summary>
     public override void _Process(double delta)
     {
         if (pre == null) return;
@@ -58,11 +61,28 @@ public partial class EffectPreloadCheck : Node
             AddChild(cam);
             drawn0 = Engine.GetFramesDrawn();
         }
-        if (frame == 7)
+        if (frame == 5)
+        {
+            // made while the older ones are freed: the same sweep frees some and keeps others
+            int built = pre.Built;
+            foreach (int npc in (System.Environment.GetEnvironmentVariable("MS2_FXPRELOAD_LATE") ?? "24000409,21420102")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse))
+            {
+                pre.AddNpc(npc);
+                while (pre.Step()) { }
+                if (pre.Built > built) break;
+            }
+            lateMade = pre.Built - built;
+        }
+        if (frame == 9)
         {
             // a headless run draws no frame (Engine.GetFramesDrawn stays), so nothing is freed there either
             if (Engine.GetFramesDrawn() == drawn0) GD.Print("effect preload: no frame drawn (headless), the free after a camera frame is not checked");
-            else if (pre.Warming != 0) fails.Add($"{pre.Warming} of {warming} made effects still held after frames with a camera");
+            else
+            {
+                if (lateMade <= 0) fails.Add("the npcs added after the camera frame made no effect");
+                if (pre.Warming != 0) fails.Add($"{pre.Warming} of {warming + lateMade} made effects still held after frames with a camera");
+            }
             Finish();
         }
     }

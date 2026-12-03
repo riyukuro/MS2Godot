@@ -184,9 +184,12 @@ public sealed partial class EffectPreload : Node
         if (GetViewport()?.GetCamera3D() == null) { cameraSince = -1; return; }
         if (cameraSince < 0) cameraSince = now;
         int keep = 0;
-        foreach (var w in warming)
+        for (int i = 0; i < warming.Count; i++)   // by index: the compaction writes into the list it walks
+        {
+            var w = warming[i];
             if (Math.Max(w.Frame, cameraSince) < now) w.Fx.Free();
             else warming[keep++] = w;
+        }
         warming.RemoveRange(keep, warming.Count - keep);
         if (warming.Count > 0) return;
         cameraSince = -1;
