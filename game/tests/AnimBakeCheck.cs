@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// <see cref="Settings.BakedNpcAnimation"/>).
 /// <list type="bullet">
 /// <item>The bake against the mixer: for each heavy boss model the data has, its bake is written to the cache's form and read
-/// back (the same bytes again), and every bone of every clip, at each of the bake's rows and halfway between them, is
+/// back (the same bytes again, the same texels, the body under a third of the texels' bytes), and every bone of every clip, at each of the bake's rows and halfway between them, is
 /// where Skeleton3D.GetBoneGlobalPose puts it under the AnimationPlayer playing that clip built at the row rate.</item>
 /// <item>The wiring: two npcs of one model in view, the first on the skeleton route, the second added with the setting on;
 /// a third baked one out of view. The second's player holds clips with no bone track, its meshes draw the baked form at
@@ -115,6 +115,11 @@ public partial class AnimBakeCheck : Node3D
         var b = AnimBake.Deserialize(md, body);
         if (b == null) { fails.Add($"npc {npcId}: the cache's body does not read back"); return; }
         if (!b.Serialize().AsSpan().SequenceEqual(body)) fails.Add($"npc {npcId}: the body read back writes other bytes");
+        if (!b.Texels.AsSpan().SequenceEqual(baked.Texels)) fails.Add($"npc {npcId}: the texels read back are not the baked ones");
+        // the cache holds the bones' tracks, not the texture: a share of the texels' bytes
+        long raw = baked.Texels.LongLength * 2;
+        if (body.Length * 3L > raw) fails.Add($"npc {npcId}: the cache's body is {body.Length} bytes, over a third of the texels' {raw}");
+        GD.Print($"anim bake check: npc {npcId}: cache body {body.Length / 1024} KB, texels {raw / 1024} KB");
         // the reference: each clip built by the skeleton route's builder at the rate of its rows in the bake
         var lib = new AnimationLibrary();
         foreach (var (seq, kf, loop) in clips)

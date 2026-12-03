@@ -168,6 +168,11 @@ public partial class SetupScreen : Control
         // through EngineCalls
         _ = UiCode.RootPath;
         _ = Precompiled.AssemblyDirs();
+        // the npc animation bake's threads: one per core but one, as many as the free memory holds (a bake holds its
+        // model's clips while it runs), read here with the nif spec (engine calls)
+        bool bakeNpcs = Settings.BakedNpcAnimation && packs != null;
+        var spec = bakeNpcs ? ModelBuilder.SharedSpec(nif) : null;
+        int bakeThreads = BakeThreads(OS.GetMemoryInfo());
         uiBuild = System.Threading.Tasks.Task.Run(() =>
         {
             void progress(string phase, double f) { uiPhase = phase; uiFrac = f; }
@@ -200,6 +205,17 @@ public partial class SetupScreen : Control
                     else if (Ui.PerfLog.On) EngineCalls.Print($"table cache: all current, checked in {sw.Elapsed.TotalMilliseconds:F0} ms");
                 }
                 catch (System.Exception e) { EngineCalls.Warn("table cache build failed: " + e.GetBaseException().Message); }
+            // the npc models' baked animation (Settings.BakedNpcAnimation), once per install: else each model's first
+            // spawn bakes it while the field plays
+            if (bakeNpcs)
+                try
+                {
+                    var rep = NpcBakes.BuildAll(packs, spec, bakeThreads, f => progress("Baking the npc animations", f));
+                    if (rep.Baked > 0 || rep.Failed > 0)
+                        EngineCalls.Print($"npc bakes built: {rep.Baked} models ({rep.Refused} refused, {rep.Failed} failed, {rep.Current} current), {rep.Bytes / 1048576.0:F0} MB in {rep.Seconds:F1} s on {rep.Threads} threads");
+                    else if (Ui.PerfLog.On) EngineCalls.Print($"npc bakes: all {rep.Current} current, checked in {rep.Seconds * 1000:F0} ms");
+                }
+                catch (System.Exception e) { EngineCalls.Warn("npc bake build failed: " + e.GetBaseException().Message); }
             // the start field's navmesh, once per install (NavConfig.Version): else the first session builds it while it plays
             if (packs != null)
                 try
@@ -217,6 +233,16 @@ public partial class SetupScreen : Control
             finally { Ms2.Formats.Cache.CacheStore.CheckBodies = false; }
         });
         SetProcess(true);
+    }
+
+    /// <summary>The setup bake's worker threads: every core but one, at most one per 768 MB of the free memory
+    /// (<paramref name="mem"/>: OS.GetMemoryInfo; a bake holds its model's clips and frames while it runs, the whole data
+    /// on 31 threads peaked at 3.6 GB, so the share is wide), at least one.</summary>
+    internal static int BakeThreads(Godot.Collections.Dictionary mem)
+    {
+        long free = mem.TryGetValue("available", out var v) ? v.AsInt64() : -1;
+        int cores = System.Math.Max(1, System.Environment.ProcessorCount - 1);
+        return free <= 0 ? System.Math.Min(cores, 4) : (int)System.Math.Clamp(free / (768L << 20), 1, cores);
     }
 
     public override void _Process(double delta)

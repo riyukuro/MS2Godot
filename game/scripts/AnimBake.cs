@@ -56,7 +56,7 @@ public sealed class AnimBake
     const int MaxRate = 4;
 
     /// <summary>The bake's form: a change in what <see cref="Serialize"/> writes or in the sampling starts new cache files.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
     public readonly ModelData Data;
     public readonly Dictionary<int, Clip> Clips = new();
     public readonly List<(int Bone, Transform3D Bind)> Entries = new();
@@ -87,7 +87,7 @@ public sealed class AnimBake
     public float[] FillScale;
     /// <summary>The (clip, bone, part) a clip leaves to the reset pose while another clip of the model keys it.</summary>
     public int Untracked;
-    public double SampleMs, EncodeMs, BoundsMs, MeshMs;
+    public double SampleMs, PackMs, EncodeMs, BoundsMs, MeshMs;
     public long TextureBytes => (long)TexWidth * TexHeight * 8;
     /// <summary>Per palette entry: the box of its vertices (bind space), and whether any vertex is on it.</summary>
     public Vector3[] EntryMin, EntryMax;
@@ -95,10 +95,19 @@ public sealed class AnimBake
     /// <summary>Keep the values before the texture's quantization (<see cref="EntryAt"/>, for the checks).</summary>
     public static bool KeepPoses;
 
-    // per row per entry: rotation xyzw, translation xyz, scale (the skinning transform), before the texture's quantization
-    float[] poses;
+    // per row per entry: rotation xyzw, translation xyz, scale (the skinning transform) as the cache reads it back, before
+    // the texture's quantization; srcPoses: as sampled (KeepPoses only)
+    float[] poses, srcPoses;
+    // per row per bone: the bone's transform in its parent as sampled (rotation xyzw, translation xyz, scale)
+    float[] locals;
+    // the cache's frames (BoneTrackCodec's body)
+    byte[] track;
+    // each entry's bind as a rotation, a uniform scale and a translation
+    Quaternion[] bindQ; float[] bindS; Vector3[] bindT;
     // the texture's values (RGBA16, TexWidth x TexHeight): the CPU reads of the bones
     ushort[] texels;
+    /// <summary>The texture's texels (the checks compare a read bake with a computed one).</summary>
+    internal ushort[] Texels => texels;
     Transform3D[] inverseBind;
     readonly Dictionary<Material, ShaderMaterial> bakedCopies = new();
 
@@ -138,9 +147,14 @@ public sealed class AnimBake
         var b = new AnimBake(md);
         var sw = Stopwatch.StartNew();
         b.Palette();
-        if (b.Refused == null) { b.BoneEntries(); b.EntryBoxes(); b.Sample(clips, idleSeq); }
+        // a model whose rest or keys hold a value that is not a number (Basis.Scale throws on one) stays on the skeleton
+        try { if (b.Refused == null) { b.BoneEntries(); b.EntryBoxes(); b.Sample(clips, idleSeq); } }
+        catch (ArithmeticException e) { b.Refused = "a value that is not a number: " + e.Message; }
         b.SampleMs = sw.Elapsed.TotalMilliseconds;
         if (b.Refused != null) return b;
+        sw.Restart();
+        b.Pack(clips);
+        b.PackMs = sw.Elapsed.TotalMilliseconds;
         sw.Restart();
         b.Encode();
         b.EncodeMs = sw.Elapsed.TotalMilliseconds;
@@ -149,6 +163,7 @@ public sealed class AnimBake
         b.ComputeBounds();
         b.BoundsMs = sw.Elapsed.TotalMilliseconds;
         if (!KeepPoses) b.poses = null;
+        b.locals = null;
         b.InverseBinds();
         return b;
     }
@@ -271,17 +286,8 @@ public sealed class AnimBake
                 if (t.Rotation != null && !filled[bone * 3 + 1]) { filled[bone * 3 + 1] = true; fillRot[bone] = t.Rotation[0]; }
                 if (t.Scale != null && !filled[bone * 3 + 2]) { filled[bone * 3 + 2] = true; fillScale[bone] = t.Scale[0].X; }
             }
-        // each entry's bind as a rotation, a uniform scale and a translation
-        var bq = new Quaternion[ne]; var bs = new float[ne]; var bt = new Vector3[ne];
-        for (int e = 0; e < ne; e++)
-        {
-            var bind = Entries[e].Bind;
-            float err = Similarity(bind, out bq[e], out bs[e]);
-            if (err < 0) { Refused = $"entry {e} (bone {Data.Bones[Entries[e].Bone].Name}): bind not finite or zero"; return; }
-            MaxError = Math.Max(MaxError, err);
-            bt[e] = bind.Origin;
-        }
-        if (MaxError > MaxSimilarityError) { Refused = $"bind not a rotation and uniform scale (error {MaxError:G3})"; return; }
+        if (!BindForms()) return;
+        var bq = bindQ; var bs = bindS; var bt = bindT;
         var keyedAny = new bool[nb * 3];
         var keyedBy = new List<bool[]>();
         Vector3 lo = default, hi = default;
@@ -341,6 +347,120 @@ public sealed class AnimBake
         foreach (var keyed in keyedBy)
             for (int k = 0; k < keyed.Length; k++)
                 if (!keyed[k] && keyedAny[k]) Untracked++;
+    }
+
+    /// <summary>Each entry's bind as a rotation, a uniform scale and a translation; false (refused) when one is not.</summary>
+    bool BindForms()
+    {
+        int ne = Entries.Count;
+        var bq = bindQ = new Quaternion[ne]; var bs = bindS = new float[ne]; var bt = bindT = new Vector3[ne];
+        for (int e = 0; e < ne; e++)
+        {
+            var bind = Entries[e].Bind;
+            float err = Similarity(bind, out bq[e], out bs[e]);
+            if (err < 0) { Refused = $"entry {e} (bone {Data.Bones[Entries[e].Bone].Name}): bind not finite or zero"; return false; }
+            MaxError = Math.Max(MaxError, err);
+            bt[e] = bind.Origin;
+        }
+        if (MaxError > MaxSimilarityError) { Refused = $"bind not a rotation and uniform scale (error {MaxError:G3})"; return false; }
+        return true;
+    }
+
+    /// <summary>One clip's bones in their parents at <paramref name="nfr"/> frames (8 floats per bone per frame): the values
+    /// <see cref="SampleClip"/> composes.</summary>
+    float[] SampleLocals(KfAnimation kf, int nfr)
+    {
+        int nb = Data.Bones.Count;
+        var bad = new bool[nfr];
+        var tracks = new ModelBuilder.ChannelKeys[nb];
+        foreach (var (node, ch) in kf.Channels)
+        {
+            int bone = Data.BoneIndex(node);
+            if (bone < 0) continue;
+            tracks[bone] = ModelBuilder.SampleChannel(kf, Data, ch, bone, nfr, bad);
+        }
+        var l = new float[(long)nfr * nb * 8];
+        for (int f = 0; f < nfr; f++)
+            for (int b = 0; b < nb; b++)
+            {
+                var t = tracks[b];
+                PutPose(l, ((long)f * nb + b) * 8, (t.Rotation?[f] ?? FillRot[b]).Normalized(), t.Position?[f] ?? FillPos[b], t.Scale?[f].X ?? FillScale[b]);
+            }
+        return l;
+    }
+
+    /// <summary>Every entry's skinning transform per row from the bones' skeleton-space ones (as <see cref="SampleClip"/>).</summary>
+    float[] EntryPoses(float[] g)
+    {
+        int nb = Data.Bones.Count, ne = Entries.Count;
+        var pz = new float[(long)Rows * ne * 8];
+        for (int row = 0; row < Rows; row++)
+            for (int e = 0; e < ne; e++)
+            {
+                int bone = Entries[e].Bone;
+                long i = ((long)row * nb + bone) * 8;
+                var gq = new Quaternion(g[i], g[i + 1], g[i + 2], g[i + 3]);
+                var gt = new Vector3(g[i + 4], g[i + 5], g[i + 6]);
+                float gs = g[i + 7];
+                PutPose(pz, ((long)row * ne + e) * 8, (gq * bindQ[e]).Normalized(), gt + gq * (bindT[e] * gs), gs * bindS[e]);
+            }
+        return pz;
+    }
+
+    (int Row, int Frames)[] ClipRows() => Clips.Values.OrderBy(c => c.Row).Select(c => (c.Row, c.Frames)).ToArray();
+
+    int[] Parents()
+    {
+        var p = new int[Data.Bones.Count];
+        for (int b = 0; b < p.Length; b++) p[b] = Data.Bones[b].Parent;
+        return p;
+    }
+
+    /// <summary>The cache's frames (<see cref="BoneTrackCodec"/>): each bone's grid from the farthest vertex it moves; the
+    /// bake's poses then become the ones the cache reads back, so a bake made here and one read from the cache are the same.</summary>
+    void Pack(IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips)
+    {
+        int nb = Data.Bones.Count, ne = Entries.Count;
+        locals = new float[(long)Rows * nb * 8];
+        var seen = new HashSet<int>();
+        foreach (var (seq, kf, _) in clips)
+            if (seen.Add(seq) && Clips.TryGetValue(seq, out var c) && c.Row >= 0)
+            {
+                var l = SampleLocals(kf, c.Frames);
+                Array.Copy(l, 0, locals, (long)c.Row * nb * 8, l.Length);
+            }
+        var parent = Parents();
+        var order = ParentFirst(Data);
+        var truth = BoneTrackCodec.Globals(parent, order, locals);
+        // per bone: the farthest a vertex on it gets from its joint (open loop: on it or below it, with the chain's length)
+        var reach = new float[nb]; var pscale = new float[nb]; var chain = new int[nb];
+        var depth = new int[nb];
+        foreach (int b in order) depth[b] = parent[b] >= 0 ? depth[parent[b]] + 1 : 1;
+        for (int b = 0; b < nb; b++) chain[b] = BoneTrackCodec.ClosedLoop ? 1 : depth[b];
+        var corner = new Vector3[8];
+        for (int row = 0; row < Rows; row++)
+        {
+            long at = (long)row * nb * 8;
+            for (int b = 0; b < nb; b++) pscale[b] = Math.Max(pscale[b], parent[b] >= 0 ? Math.Abs(truth[at + parent[b] * 8 + 7]) : 1f);
+            for (int e = 0; e < PaletteCount; e++)
+            {
+                if (!EntryUsed[e]) continue;
+                var x = PoseOf(poses, ((long)row * ne + e) * 8);
+                for (int k = 0; k < 8; k++)
+                    corner[k] = x * new Vector3((k & 1) != 0 ? EntryMax[e].X : EntryMin[e].X, (k & 2) != 0 ? EntryMax[e].Y : EntryMin[e].Y, (k & 4) != 0 ? EntryMax[e].Z : EntryMin[e].Z);
+                for (int a = Entries[e].Bone; a >= 0; a = BoneTrackCodec.ClosedLoop ? -1 : parent[a])
+                {
+                    var joint = new Vector3(truth[at + a * 8 + 4], truth[at + a * 8 + 5], truth[at + a * 8 + 6]);
+                    for (int k = 0; k < 8; k++) reach[a] = Math.Max(reach[a], (corner[k] - joint).Length());
+                    if (!BoneTrackCodec.ClosedLoop) chain[a] = Math.Max(chain[a], depth[Entries[e].Bone]);
+                }
+            }
+        }
+        var steps = BoneTrackCodec.Steps(reach, pscale, chain);
+        var read = new float[locals.Length];
+        track = BoneTrackCodec.Encode(parent, order, locals, truth, ClipRows(), steps, read);
+        if (KeepPoses) srcPoses = poses;
+        poses = EntryPoses(read);
     }
 
     /// <summary>One clip at <paramref name="nfr"/> frames: every entry's skinning transform per frame (8 floats each); null
@@ -725,30 +845,33 @@ public sealed class AnimBake
     }
 
     /// <summary>Entry <paramref name="entry"/>'s skinning transform at a row before quantization (<see cref="KeepPoses"/>).</summary>
-    public Transform3D EntryAt(int row, int entry) => PoseOf(poses, ((long)row * Entries.Count + entry) * 8);
+    public Transform3D EntryAt(int row, int entry) => PoseOf(srcPoses ?? poses, ((long)row * Entries.Count + entry) * 8);
+
+    /// <summary>Entry <paramref name="entry"/>'s skinning transform at a row as the cache reads it back, before the texture's
+    /// quantization (<see cref="KeepPoses"/>).</summary>
+    public Transform3D EntryRead(int row, int entry) => PoseOf(poses, ((long)row * Entries.Count + entry) * 8);
 
     /// <summary>Drops the pre-quantization table (kept for the checks only).</summary>
-    public void DropPoses() { poses = null; }
+    public void DropPoses() { poses = srcPoses = null; }
 
     // ---- the cache's body ------------------------------------------------------------------------------------------
 
-    /// <summary>The bake's values as a deflated body (what <see cref="Deserialize"/> reads back; no texture or mesh).</summary>
+    /// <summary>The bake's values as the cache's body (what <see cref="Deserialize"/> reads back; no texture or mesh): the
+    /// palette and the clips as they are, the frames as <see cref="BoneTrackCodec"/>'s body.</summary>
     public byte[] Serialize()
     {
         var ms = new System.IO.MemoryStream();
-        using (var z = new System.IO.Compression.ZLibStream(ms, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
-        using (var w = new System.IO.BinaryWriter(z))
+        using (var w = new System.IO.BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true))
         {
             w.Write(Version);
             w.Write(Refused ?? "");
             if (Refused == null)
             {
                 w.Write(Data.Bones.Count); w.Write(Data.Meshes.Count);
-                w.Write(Rows); w.Write(Width); w.Write(TexWidth); w.Write(TexHeight); w.Write(PaletteCount);
-                foreach (var v in new[] { Lo, Span }) { w.Write(v.X); w.Write(v.Y); w.Write(v.Z); w.Write(v.W); }
+                w.Write(PaletteCount);
                 foreach (var v in new[] { Bounds.Position, Bounds.Size }) { w.Write(v.X); w.Write(v.Y); w.Write(v.Z); }
                 w.Write(Clips.Count);
-                foreach (var c in Clips.Values) { w.Write(c.SeqId); w.Write(c.Row); w.Write(c.Frames); w.Write(c.Loop); w.Write(c.Duration); }
+                foreach (var c in Clips.Values.OrderBy(c => c.Row)) { w.Write(c.SeqId); w.Write(c.Row); w.Write(c.Frames); w.Write(c.Loop); w.Write(c.Duration); }
                 w.Write(Entries.Count);
                 foreach (var (bone, bind) in Entries)
                 {
@@ -762,10 +885,8 @@ public sealed class AnimBake
                     w.Write(map?.Length ?? -1);
                     if (map != null) foreach (int e in map) w.Write(e);
                 }
-                w.Write(texels.Length);
-                var bytes = new byte[texels.Length * 2];
-                Buffer.BlockCopy(texels, 0, bytes, 0, bytes.Length);
-                w.Write(bytes);
+                w.Write(track.Length);
+                w.Write(track);
             }
         }
         return ms.ToArray();
@@ -777,23 +898,22 @@ public sealed class AnimBake
     {
         try
         {
-            using var z = new System.IO.Compression.ZLibStream(new System.IO.MemoryStream(body), System.IO.Compression.CompressionMode.Decompress);
-            using var r = new System.IO.BinaryReader(z);
+            using var r = new System.IO.BinaryReader(new System.IO.MemoryStream(body));
             if (r.ReadInt32() != Version) return null;
             var b = new AnimBake(md);
             string refused = r.ReadString();
             if (refused.Length > 0) { b.Refused = refused; return b; }
             if (r.ReadInt32() != md.Bones.Count || r.ReadInt32() != md.Meshes.Count) return null;
-            b.Rows = r.ReadInt32(); b.Width = r.ReadInt32(); b.TexWidth = r.ReadInt32(); b.TexHeight = r.ReadInt32(); b.PaletteCount = r.ReadInt32();
-            Vector4 V4() => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            b.PaletteCount = r.ReadInt32();
             Vector3 V3() => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-            b.Lo = V4(); b.Span = V4();
             b.Bounds = new Aabb(V3(), V3());
             int nc = r.ReadInt32();
             for (int k = 0; k < nc; k++)
             {
                 var c = new Clip { SeqId = r.ReadInt32(), Row = r.ReadInt32(), Frames = r.ReadInt32(), Loop = r.ReadInt32(), Duration = r.ReadSingle() };
+                if (c.Row != b.Rows || c.Frames < 1) return null;
                 b.Clips[c.SeqId] = c;
+                b.Rows += c.Frames;
             }
             int ne = r.ReadInt32();
             for (int k = 0; k < ne; k++)
@@ -813,11 +933,17 @@ public sealed class AnimBake
                 for (int j = 0; j < n; j++) map[j] = r.ReadInt32();
             }
             int nt = r.ReadInt32();
-            if (nt != (long)b.TexWidth * b.TexHeight * 4) return null;
-            var bytes = r.ReadBytes(nt * 2);
-            if (bytes.Length != nt * 2) return null;
-            b.texels = new ushort[nt];
-            Buffer.BlockCopy(bytes, 0, b.texels, 0, bytes.Length);
+            var track = r.ReadBytes(nt);
+            if (track.Length != nt || r.BaseStream.Position != body.Length) return null;
+            b.Width = ne * 2;
+            if (!b.BindForms()) return null;
+            var g = BoneTrackCodec.Decode(track, b.Parents(), ParentFirst(md), b.Rows, b.ClipRows());
+            if (g == null) return null;
+            b.track = track;
+            b.poses = b.EntryPoses(g);
+            b.Encode();
+            if (b.Refused != null) return null;
+            if (!KeepPoses) b.poses = null;
             b.InverseBinds();
             return b;
         }

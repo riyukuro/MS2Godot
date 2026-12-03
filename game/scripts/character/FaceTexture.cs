@@ -82,8 +82,32 @@ public sealed class FaceTexture : IFaceTexture
 
     public bool Has(string name) => Find(name) != null;
 
+    string shownName, shownBase, shownCtrl;    // the last Show's frame (Restore)
+
+    /// <summary>
+    /// Before the body's materials are replaced (a body moved to the baked route, AnimBake.Apply): the layer comes off (the
+    /// mesh's material before it is put back, for the replacement to take) and is forgotten, with the mesh found.
+    /// <see cref="Restore"/> puts the frame shown on again on the new materials.
+    /// </summary>
+    public void Release()
+    {
+        bool was = shown;
+        Stop();
+        shown = was;
+        layer = null; layerOn = null; before = null; target = null; targetName = null;
+    }
+
+    /// <summary>After <see cref="Release"/>: the frame shown then, shown again (a layer copied from the mesh's new material).</summary>
+    public void Restore()
+    {
+        if (!shown || shownName == null) return;
+        shown = false;
+        Show(shownName, shownBase, shownCtrl);
+    }
+
     public bool Show(string name, string baseEntry, string controlEntry)
     {
+        shownName = name; shownBase = baseEntry; shownCtrl = controlEntry;
         var mi = Find(name);
         if (mi == null) return false;
         if (mi == layerOn) FollowInstanceForm();

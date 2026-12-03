@@ -1,0 +1,275 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Godot;
+using Ms2.Formats.Model;
+using Ms2.Formats.Nif;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Net.Replay;
+using Ms2Godot.Net;
+using Ms2Godot.World;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/anim_bake_setup.tscn) of where the npc bakes come from (<see cref="NpcBakes"/>), on a cache
+/// folder of its own that starts empty.
+/// <list type="bullet">
+/// <item>A model with no cache file: an npc of it added with the setting on is built on the skeleton route and its spawn
+/// does not wait for the bake (made on a worker thread, once). When the bake is there the npc moves to the baked route, not
+/// before its player has been quiet for the skeleton route's cross-fade: a one-shot played as the bake lands moves over
+/// mid-clip, and from the frame it moves its bones are an npc's of the same model left on the skeleton route (outside the
+/// cross-fades): no jump. Its clips then move no bone.</item>
+/// <item>The setup bake: it bakes the models with no current file and leaves the one made at first use; a second pass finds
+/// every file current and bakes nothing.</item>
+/// <item>A model's first use reads its file on a worker thread: the first call returns nothing, a later one the bake, read
+/// from the cache and not baked again.</item>
+/// </list>
+/// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class NpcBakeSetupCheck : Node3D
+{
+    const string NpcArchive = "Resource/Model/Npc";
+    // Black Bean, Blue Rook, Celine, Stumpy, Kandura, Balrog
+    static readonly int[] Bench = { 23000101, 23000400, 21420102, 24000409, 23000082, 23090005 };
+    const float PoseShare = 0.01f, PoseRot = 15f;
+    const int Old = 1, Late = 2;
+
+    readonly List<string> fails = new();
+    string dir;
+    PackSet packs;
+    ModelBuilder mb;
+    NpcTable table;
+    NpcLayer npcs;
+    NpcBakes bakes;
+    string kfm, attack;
+    readonly List<string> benchKfms = new();
+    int phase, frame, compared, over, bakedBefore, swappedBefore;
+    float playAt = -1, swapAt = -1, changedAt;
+    string lastOld, lastLate;
+    double worstPos, worstRot;
+    float posePos;
+
+    public override void _Ready()
+    {
+        try
+        {
+            dir = Path.Combine(OS.GetUserDataDir(), "checks", $"npc-bake-{System.Environment.ProcessId}");
+            Directory.CreateDirectory(dir);
+            NpcBakes.StoreDir = dir;
+            NpcBakes.Blocking = false;
+            Settings.BakedNpcAnimation = false;
+            packs = PackSet.Shared(Settings.DataDir);
+            mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+            table = new NpcTable(packs);
+            Start();
+        }
+        catch (Exception e) { fails.Add(e.ToString()); npcs = null; }
+        if (npcs == null) Finish();
+    }
+
+    void Start()
+    {
+        var kfms = new Dictionary<string, string>();
+        foreach (var e in packs.List(NpcArchive))
+            if (e.EndsWith(".kfm", StringComparison.OrdinalIgnoreCase)) kfms[Path.GetFileNameWithoutExtension(e).ToLowerInvariant()] = e;
+        foreach (int id in Bench)
+            if (table.Find(id)?.Kfm is { } k && kfms.TryGetValue(k.ToLowerInvariant(), out var entry) && !benchKfms.Contains(entry)) benchKfms.Add(entry);
+        if (benchKfms.Count < 2) { fails.Add($"{benchKfms.Count} bench models in this data, 2 needed"); return; }
+
+        var cam = new Camera3D { Fov = 60, Far = 20000, Position = new Vector3(0, 1500, 0), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0) };
+        AddChild(cam);
+        cam.MakeCurrent();
+        var gate = new OffscreenAnimation();
+        AddChild(gate);
+        var layer = new NpcLayer(packs, mb, table, this) { GateOf = () => gate };
+        bakedBefore = NpcBakes.Baked;
+        swappedBefore = NpcLayer.SwappedBodies;
+        int bodiesBefore = NpcLayer.BakedBodies;
+        foreach (int id in Bench)
+        {
+            if (table.Find(id) == null) continue;
+            Settings.BakedNpcAnimation = false;
+            layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = Old, NpcId = id }));
+            string found = null;
+            layer.SequenceId(Old, n => { if (found == null && n.StartsWith("Attack_", StringComparison.OrdinalIgnoreCase)) found = n; return found != null; });
+            if (found == null || layer.SequenceId(Old, "Idle_A") < 0 || Skeleton(layer, Old) == null) { layer.Remove(Old, false); continue; }
+            Settings.BakedNpcAnimation = true;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = Late, NpcId = id }));
+            double spawnMs = sw.Elapsed.TotalMilliseconds;
+            attack = found;
+            kfm = layer.ModelOf(Old)?.Kfm is { } name && kfms.TryGetValue(name.ToLowerInvariant(), out var ke) ? ke : null;
+            GD.Print($"npc bake setup check: npc {id} ({kfm}), one-shot {attack}, the second npc built in {spawnMs:F1} ms");
+            break;
+        }
+        Settings.BakedNpcAnimation = false;
+        if (attack == null) { fails.Add("no bench model with an idle and an attack"); return; }
+        if (kfm == null) { fails.Add("the model's kfm entry is not found"); return; }
+        if (NpcLayer.BakedBodies != bodiesBefore) fails.Add("an npc took the baked route before its model's bake was made");
+        if (BakedPlayer.Of(Skeleton(layer, Late)) != null) fails.Add("the npc added with no bake is baked at once");
+        GetNode<Node3D>($"Npc{Late}").Position = new Vector3(300, 0, 0);
+        bakes = NpcBakes.Of(packs, mb);
+        npcs = layer;
+        AddChild(new Step { Run = Session, ProcessPriority = -1 });
+        AddChild(new Step { Run = Check, ProcessPriority = int.MaxValue });
+    }
+
+    /// <summary>The session's part of each frame, before the players.</summary>
+    void Session(double delta)
+    {
+        if (npcs == null) return;
+        if (phase == 0 && bakes.Done(kfm))
+        {
+            // the bake has landed (the layer takes it this frame): a one-shot on both now, so the move waits for its fade
+            string a = npcs.PlaySequence(Old, attack), b = npcs.PlaySequence(Late, attack);
+            if (a == null || a != b) fails.Add($"the one-shot {attack} did not play ({a}, {b})");
+            playAt = npcs.Now;
+            phase = 1;
+        }
+        npcs.Process((float)delta);
+    }
+
+    void Check(double delta)
+    {
+        if (npcs == null) return;
+        frame++;
+        float t = npcs.Now;
+        if (frame > 40000 || t > 60f) { fails.Add($"timed out in phase {phase}"); Finish(); return; }
+        var bp = BakedPlayer.Of(Skeleton(npcs, Late));
+        if (bp != null && swapAt < 0)
+        {
+            swapAt = t;
+            if (playAt < 0) fails.Add("the npc moved to the baked route before the bake was done");
+            else if (swapAt < playAt + 0.15f - 1e-4f) fails.Add($"the npc moved to the baked route {swapAt - playAt:0.000} s after a play, inside the cross-fade");
+            Body();
+            GD.Print($"npc bake setup check: moved {swapAt - playAt:0.000} s after the play, at {Player(npcs, Old).CurrentAnimation} {Player(npcs, Old).CurrentAnimationPosition:0.000} s");
+            if (Player(npcs, Old).CurrentAnimation != $"s{npcs.SequenceId(Old, attack)}") fails.Add("the one-shot was over before the move: the check does not see a move mid-clip");
+        }
+        if (bp != null) Same(bp);
+        if (phase == 1 && swapAt >= 0 && t >= swapAt + 1.5f)
+        {
+            if (NpcBakes.Baked - bakedBefore != 1) fails.Add($"{NpcBakes.Baked - bakedBefore} models baked at first use, 1 should");
+            if (NpcLayer.SwappedBodies - swappedBefore != 1) fails.Add($"{NpcLayer.SwappedBodies - swappedBefore} bodies moved, 1 should");
+            GD.Print($"npc bake setup check: {compared} frames compared from the move, {over} over {posePos:G3} / {PoseRot} deg, worst {worstPos:G3} / {worstRot:G3} deg");
+            if (compared < 30) fails.Add($"only {compared} frames compared");
+            Setup();
+            Read();
+            Finish();
+        }
+        else if (phase == 1 && playAt >= 0 && swapAt < 0 && t > playAt + 5f) { fails.Add("the npc did not move to the baked route"); Finish(); }
+    }
+
+    /// <summary>The moved body's clips move no bone.</summary>
+    void Body()
+    {
+        var bp = BakedPlayer.Of(Skeleton(npcs, Late));
+        var ext = bp.Bake.Bounds.Size;
+        posePos = PoseShare * Math.Max(ext.X, Math.Max(ext.Y, ext.Z));
+        var p = Player(npcs, Late);
+        foreach (var name in p.GetAnimationList())
+        {
+            var a = p.GetAnimation(name);
+            for (int k = 0; k < a.GetTrackCount(); k++)
+                if (a.TrackGetType(k) is Godot.Animation.TrackType.Position3D or Godot.Animation.TrackType.Rotation3D or Godot.Animation.TrackType.Scale3D)
+                { fails.Add($"the moved body's clip {name} moves bone track {a.TrackGetPath(k)}"); break; }
+        }
+    }
+
+    /// <summary>The moved npc's bones (the bake at the clock) against the skeleton-route npc's, outside the cross-fades.</summary>
+    void Same(BakedPlayer bp)
+    {
+        var p = Player(npcs, Old);
+        string curOld = p.CurrentAnimation, curLate = bp.Current == null ? null : $"s{bp.Current.SeqId}";
+        if (curOld != lastOld || curLate != lastLate) { changedAt = npcs.Now; lastOld = curOld; lastLate = curLate; }
+        // the move itself is no change: the first frame on the bake is compared
+        if (curOld != curLate || (npcs.Now < changedAt + 0.15f && npcs.Now != swapAt) || bp.Fading(AnimClock.Now)) return;
+        var sk = Skeleton(npcs, Old);
+        double wp = 0, wr = 0;
+        string at = null;
+        for (int b = 0; b < sk.GetBoneCount(); b++)
+        {
+            var g = sk.GetBoneGlobalPose(b);
+            var x = bp.BoneGlobal(b, AnimClock.Now);
+            double dp = (g.Origin - x.Origin).Length(), dr = RotDeg(g.Basis, x.Basis);
+            if (dp > wp) { wp = dp; at = sk.GetBoneName(b); }
+            wr = Math.Max(wr, dr);
+        }
+        compared++;
+        worstPos = Math.Max(worstPos, wp);
+        worstRot = Math.Max(worstRot, wr);
+        if (wp > posePos || wr > PoseRot)
+        {
+            over++;
+            fails.Add($"{(npcs.Now == swapAt ? "the move's frame" : "after the move")}, {curOld} at {p.CurrentAnimationPosition:0.000} s: bone {at} is {wp:G3} / {wr:G3} deg from the skeleton route's");
+        }
+    }
+
+    static double RotDeg(Basis a, Basis b)
+    {
+        if (a.Scale.X < 1e-5f || b.Scale.X < 1e-5f) return 0;
+        double dot = Math.Min(1, Math.Abs(a.GetRotationQuaternion().Dot(b.GetRotationQuaternion())));
+        return Mathf.RadToDeg(2 * Math.Acos(dot));
+    }
+
+    /// <summary>The setup bake over the bench models: the one made at first use is current, the rest are baked; a second
+    /// pass bakes nothing.</summary>
+    void Setup()
+    {
+        var only = new HashSet<string>(benchKfms, StringComparer.OrdinalIgnoreCase);
+        var first = NpcBakes.BuildAll(packs, mb.Spec, 4, null, only.Contains);
+        var second = NpcBakes.BuildAll(packs, mb.Spec, 4, null, only.Contains);
+        GD.Print($"npc bake setup check: setup bake {first}, then {second}");
+        int n = benchKfms.Count;
+        if (first.Current != 1 || first.Baked != n - 1 || first.Failed != 0) fails.Add($"the setup bake found {first.Current} current and baked {first.Baked} ({first.Failed} failed); 1 current and {n - 1} baked should");
+        if (second.Current != n || second.Baked != 0) fails.Add($"a second setup bake found {second.Current} current and baked {second.Baked}; {n} current and none baked should");
+        if (first.Bytes <= 0) fails.Add("the setup bake wrote nothing");
+    }
+
+    /// <summary>A model's first use reads its file on a worker thread; the bake comes from the cache, not baked again.</summary>
+    void Read()
+    {
+        string entry = benchKfms.First(e => !string.Equals(e, kfm, StringComparison.OrdinalIgnoreCase));
+        string folder = entry[..entry.LastIndexOf('/')];
+        var k = KfmFile.Load(packs.Read(NpcArchive, entry));
+        var md = mb.LoadModel(NpcArchive, $"{folder}/{k.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant()}");
+        var fresh = NpcBakes.Fresh(packs, mb);
+        int fromCache = NpcBakes.FromCache, baked = NpcBakes.Baked;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var first = fresh.Get(entry, md, k, folder);
+        double firstMs = sw.Elapsed.TotalMilliseconds;
+        if (first != null) fails.Add("the first use of a cached model waited for its read");
+        var until = DateTime.UtcNow.AddSeconds(20);
+        while (!fresh.Done(entry) && DateTime.UtcNow < until) System.Threading.Thread.Sleep(5);
+        var b = fresh.Get(entry, md, k, folder);
+        GD.Print($"npc bake setup check: first use of {entry}: {firstMs:F1} ms on this thread, read in {sw.Elapsed.TotalMilliseconds:F0} ms");
+        if (b == null) fails.Add($"{entry}: no bake after its read");
+        if (NpcBakes.FromCache - fromCache != 1) fails.Add($"{NpcBakes.FromCache - fromCache} bakes read from the cache, 1 should");
+        if (NpcBakes.Baked != baked) fails.Add("a model with a current file was baked again");
+    }
+
+    static AnimationPlayer Player(NpcLayer layer, int id) =>
+        layer.RootOf(id)?.FindChildren("*", nameof(AnimationPlayer), true, false).OfType<AnimationPlayer>().FirstOrDefault();
+
+    static Skeleton3D Skeleton(NpcLayer layer, int id) =>
+        layer.RootOf(id)?.FindChildren("*", nameof(Skeleton3D), true, false).OfType<Skeleton3D>().FirstOrDefault();
+
+    void Finish()
+    {
+        npcs = null;
+        NpcBakes.StoreDir = null;
+        try { if (dir != null && Directory.Exists(dir)) Directory.Delete(dir, true); }
+        catch (IOException e) { GD.Print("npc bake setup check: the check's cache folder stays: " + e.Message); }
+        GD.Print($"npc bake setup check: {(fails.Count == 0 ? "OK" : "FAIL\n  " + string.Join("\n  ", fails.Take(40)))}");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    sealed partial class Step : Node
+    {
+        public Action<double> Run;
+        public override void _Process(double delta) => Run?.Invoke(delta);
+    }
+}
