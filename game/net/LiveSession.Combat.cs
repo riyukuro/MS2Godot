@@ -202,6 +202,7 @@ public partial class LiveSession
         foreach (var step in steps.Split(','))
         {
             GD.Print($"live: combat step {step}");
+            StallRecorder.Step = step;     // labels the stall recorder's rows (StallRecorder.cs), when it runs
             if (await live.PartyWatchStep(step, hud, frames, until, shots, ++partySteps)) continue;     // party up and watch another player (LiveSession.PartyWatch.cs)
             if (await live.CommunityStep(step, hud, frames, until, Shot, Check)) continue;     // the friend and community steps (LiveSession.CommunityRuns.cs)
             if (await live.PvpStep(step, hud, frames, until, Shot, Check)) continue;     // the field PvP steps (LiveSession.PvpRuns.cs)
