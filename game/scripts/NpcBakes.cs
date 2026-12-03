@@ -23,7 +23,9 @@ public sealed class NpcBakes
     const string Archive = "Resource/Model/Npc";
 
     readonly PackSet packs;
-    readonly ModelBuilder mb;
+    readonly Ms2.Formats.Nif.NifSpec spec;
+    /// <summary>The builder the ready bakes' materials come from (the field's); another one drops them (<see cref="Drop"/>).</summary>
+    ModelBuilder owner;
     readonly CacheStore store;
     readonly string config, build;
     readonly Dictionary<string, Task<AnimBake>> work = new(StringComparer.OrdinalIgnoreCase);
@@ -64,7 +66,7 @@ public sealed class NpcBakes
     NpcBakes(PackSet packs, ModelBuilder mb)
     {
         this.packs = packs;
-        this.mb = mb;
+        spec = mb.Spec;
         (store, config, build) = Where(packs);
     }
 
@@ -166,11 +168,13 @@ public sealed class NpcBakes
     /// <summary>
     /// The model's bake when it is ready (its texture and meshes made, on this the main thread); null while it is being
     /// read or baked (the first call starts it, on a worker thread) and when it was refused (<see cref="Settled"/> then).
-    /// <paramref name="folder"/>: the kfm's folder in the Npc archive (its kf entries).
+    /// <paramref name="folder"/>: the kfm's folder in the Npc archive (its kf entries); <paramref name="mb"/>: the field's
+    /// builder, whose materials the bake's meshes take (a new field's builder drops the last field's bakes first).
     /// </summary>
-    public AnimBake Get(string kfmEntry, ModelData md, KfmFile kfm, string folder)
+    public AnimBake Get(string kfmEntry, ModelData md, KfmFile kfm, string folder, ModelBuilder mb)
     {
-        if (string.IsNullOrEmpty(kfmEntry) || md == null || kfm == null) return null;
+        if (string.IsNullOrEmpty(kfmEntry) || md == null || kfm == null || mb == null) return null;
+        if (owner != mb) { Drop(owner); owner = mb; }
         if (ready.TryGetValue(kfmEntry, out var done)) return done;
         if (!work.TryGetValue(kfmEntry, out var t))
         {
@@ -206,6 +210,26 @@ public sealed class NpcBakes
     }
 
     ulong finishedAt = ulong.MaxValue;
+
+    /// <summary>
+    /// Lets go of the bakes made with <paramref name="mb"/> (the field's builder, its field left): their texture, meshes and
+    /// materials (a body still drawn keeps what it uses) and their pose data, so a session holds one field's bakes, as the
+    /// skeleton route holds one field's models. The next field reads its models from the cache again. A read or bake still
+    /// running is kept (it is not finished with any builder yet).
+    /// </summary>
+    public void Drop(ModelBuilder mb)
+    {
+        if (mb == null || owner != mb) return;
+        owner = null;
+        foreach (var b in ready.Values) b?.Release();
+        ready.Clear();
+        foreach (var k in work.Where(w => w.Value.IsCompleted).Select(w => w.Key).ToList())
+        {
+            if (work[k].IsCompletedSuccessfully) work[k].Result?.Release();
+            work.Remove(k);
+        }
+        finishedAt = ulong.MaxValue;
+    }
 
     /// <summary>The main thread time a frame gives a bake's texture and meshes (<see cref="AnimBake.FinishStep"/>).</summary>
     const double FinishBudgetMs = 1.0;
@@ -251,7 +275,7 @@ public sealed class NpcBakes
         if (Cached(kfmEntry, md) is { } c) return c;
         string piece = Piece(kfmEntry), key = CacheStore.Key(piece, config ?? "", build);
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var b = AnimBake.Compute(md, Clips(packs, mb.Spec, seqs, folder), idle);
+        var b = AnimBake.Compute(md, Clips(packs, spec, seqs, folder), idle);
         lock (sets) BakeMs += sw.Elapsed.TotalMilliseconds;
         System.Threading.Interlocked.Increment(ref Baked);
         EngineCalls.Print($"npc bake: {kfmEntry}: no current cache file, baked at first use in {sw.Elapsed.TotalMilliseconds:F0} ms");

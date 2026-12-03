@@ -239,7 +239,7 @@ public partial class NpcBakeSetupCheck : Node3D
         var fresh = NpcBakes.Fresh(packs, mb);
         int fromCache = NpcBakes.FromCache, baked = NpcBakes.Baked;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var first = fresh.Get(entry, md, k, folder);
+        var first = fresh.Get(entry, md, k, folder, mb);
         double firstMs = sw.Elapsed.TotalMilliseconds;
         if (first != null) fails.Add("the first use of a cached model waited for its read");
         var until = DateTime.UtcNow.AddSeconds(20);
@@ -247,12 +247,24 @@ public partial class NpcBakeSetupCheck : Node3D
         // the game settles a read bake over the next frames (one model a frame, about 1 ms each); this check is
         // within one frame, so it settles the read bake at once
         NpcBakes.Blocking = true;
-        var b = fresh.Get(entry, md, k, folder);
+        var b = fresh.Get(entry, md, k, folder, mb);
         NpcBakes.Blocking = false;
         GD.Print($"npc bake setup check: first use of {entry}: {firstMs:F1} ms on this thread, read in {sw.Elapsed.TotalMilliseconds:F0} ms");
         if (b == null) fails.Add($"{entry}: no bake after its read");
         if (NpcBakes.FromCache - fromCache != 1) fails.Add($"{NpcBakes.FromCache - fromCache} bakes read from the cache, 1 should");
         if (NpcBakes.Baked != baked) fails.Add("a model with a current file was baked again");
+        // the next field (its own builder) gets bakes of its own: the last field's are let go, not kept for the session
+        // with the last field's builder
+        if (b == null) return;
+        var next = new ModelBuilder(mb.Spec, packs) { TextureArchives = mb.TextureArchives };
+        NpcBakes.Blocking = true;
+        var b2 = fresh.Get(entry, md, k, folder, next);
+        NpcBakes.Blocking = false;
+        if (b2 == null || ReferenceEquals(b2, b)) fails.Add("the next field's builder got the last field's bake");
+        if (b.Texture != null || b.Meshes != null) fails.Add("the last field's bake kept its texture and meshes");
+        if (b2 != null && b2.Texture == null) fails.Add("the next field's bake has no texture");
+        fresh.Drop(next);
+        if (fresh.Settled(entry) || (b2 != null && b2.Texture != null)) fails.Add("a left field's bakes were kept");
     }
 
     static AnimationPlayer Player(NpcLayer layer, int id) =>

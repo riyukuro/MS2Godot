@@ -725,6 +725,24 @@ public sealed class AnimBake
         return new Transform3D(new Basis(q).Scaled(new Vector3(s, s, s)), new Vector3(a[at + 4], a[at + 5], a[at + 6]));
     }
 
+    /// <summary>Drops this bake's references to its texture, meshes and baked materials (a node still using them keeps
+    /// them); the pose data stays for the bodies still posed from it. A finish after it starts again.</summary>
+    public void Release()
+    {
+        foreach (var c in bakedCopies.Values) c.Dispose();
+        bakedCopies.Clear();
+        if (Meshes != null) foreach (var m in Meshes) m?.Dispose();
+        Meshes = null;
+        Texture?.Dispose();
+        Texture = null;
+        image?.Dispose();
+        image = null;
+        if (meshArrays != null) foreach (var a in meshArrays) a?.Dispose();
+        meshArrays = null;
+        meshAt = 0;
+        finished = false;
+    }
+
     /// <summary>Mesh <paramref name="i"/> of the bake (none when the bake does not cover it). False when it refuses the bake.</summary>
     bool BuildMesh(ModelBuilder mb, int i)
     {

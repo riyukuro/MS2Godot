@@ -503,7 +503,7 @@ public sealed class NpcLayer
         // (<see cref="MoveToBake"/> moves it over once the bake is there)
         if (Settings.BakedNpcAnimation && i.Skel != null)
         {
-            if (Bakes().Get(model.KfmEntry, model.Data, model.Kfm, model.Folder) is { } bake)
+            if (Bakes().Get(model.KfmEntry, model.Data, model.Kfm, model.Folder, mb) is { } bake)
             {
                 i.Baked = bake.Apply(i.Visual);
                 i.Baked.Bind(i.Skel);
@@ -842,6 +842,9 @@ public sealed class NpcLayer
     NpcBakes bakes;
     NpcBakes Bakes() => bakes ??= NpcBakes.Of(packs, mb);
 
+    /// <summary>The field is left: its npc bakes' textures and meshes go (<see cref="NpcBakes.Drop"/>).</summary>
+    public void DropBakes() => bakes?.Drop(mb);
+
     /// <summary>Bodies put on the baked route (for logs and checks).</summary>
     public static int BakedBodies;
 
@@ -946,7 +949,7 @@ public sealed class NpcLayer
             if (i.Root == null || !GodotObject.IsInstanceValid(i.Root) || p == null || !GodotObject.IsInstanceValid(p) || i.Baked != null || i.Skel == null)
             { pendingBake.RemoveAt(k); continue; }
             var model = i.Model;
-            var bake = Bakes().Get(model.KfmEntry, model.Data, model.Kfm, model.Folder);
+            var bake = Bakes().Get(model.KfmEntry, model.Data, model.Kfm, model.Folder, mb);
             if (bake == null)
             {
                 if (Bakes().Settled(model.KfmEntry)) pendingBake.RemoveAt(k);
