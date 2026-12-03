@@ -18,9 +18,9 @@
       "limit": 81
     },
     "field.install.gc2": {
-      "min": 10,
-      "max": 12,
-      "limit": 16
+      "min": 7,
+      "max": 8,
+      "limit": 11
     },
     "field.install.jit_all_methods": {
       "median": 10439,
@@ -48,9 +48,9 @@
       "limit": 5202
     },
     "field.install.objects": {
-      "min": 27133,
-      "max": 27133,
-      "limit": 27947
+      "min": 14152,
+      "max": 14152,
+      "limit": 14577
     },
     "field.install.total_bytes": {
       "min": 2412169120,
@@ -98,9 +98,9 @@
       "limit": 5202
     },
     "field.session.objects": {
-      "min": 27133,
-      "max": 27133,
-      "limit": 27947
+      "min": 14152,
+      "max": 14152,
+      "limit": 14577
     },
     "field.session.total_bytes": {
       "min": 2410991368,
@@ -108,9 +108,9 @@
       "limit": 2463018605
     },
     "idle.install.finalized_godot_per_frame": {
-      "min": 1,
-      "max": 1,
-      "limit": 2
+      "min": 0.7,
+      "max": 0.7,
+      "limit": 1
     },
     "idle.install.finalized_other_per_frame": {
       "min": 0,
@@ -168,9 +168,9 @@
       "worst": 1.191
     },
     "idle.install.main_bytes_per_frame": {
-      "min": 23680.9,
-      "max": 26600.1,
-      "limit": 37712
+      "min": 19706.1,
+      "max": 19710.3,
+      "limit": 27907
     },
     "idle.install.nodes": {
       "min": 0,
@@ -188,14 +188,14 @@
       "worst": 26931.8
     },
     "idle.install.wrappers_per_frame": {
-      "min": 0.92,
-      "max": 0.92,
-      "limit": 2
+      "min": 0.71,
+      "max": 0.71,
+      "limit": 1
     },
     "idle.session.finalized_godot_per_frame": {
-      "min": 1,
-      "max": 1,
-      "limit": 2
+      "min": 0.7,
+      "max": 0.7,
+      "limit": 1
     },
     "idle.session.finalized_other_per_frame": {
       "min": 0,
@@ -253,9 +253,9 @@
       "worst": 1.76
     },
     "idle.session.main_bytes_per_frame": {
-      "min": 23686.7,
-      "max": 29521.6,
-      "limit": 43549
+      "min": 19706.1,
+      "max": 19714.5,
+      "limit": 27915
     },
     "idle.session.nodes": {
       "min": 0,
@@ -273,9 +273,9 @@
       "worst": 29521.6
     },
     "idle.session.wrappers_per_frame": {
-      "min": 0.92,
-      "max": 0.92,
-      "limit": 2
+      "min": 0.71,
+      "max": 0.71,
+      "limit": 1
     },
     "idle_3_open.install.finalized_godot_per_frame": {
       "min": 1.86,
@@ -338,9 +338,9 @@
       "worst": 0
     },
     "idle_3_open.install.main_bytes_per_frame": {
-      "min": 31887.8,
-      "max": 39308.8,
-      "limit": 54922
+      "min": 23396.3,
+      "max": 23415.2,
+      "limit": 31627
     },
     "idle_3_open.install.nodes": {
       "min": -16,
@@ -358,9 +358,9 @@
       "worst": 39308.8
     },
     "idle_3_open.install.wrappers_per_frame": {
-      "min": 1.99,
-      "max": 1.99,
-      "limit": 3
+      "min": 1.79,
+      "max": 1.79,
+      "limit": 2
     },
     "idle_3_open.session.finalized_godot_per_frame": {
       "min": 1.86,
@@ -443,14 +443,14 @@
       "worst": 40987.2
     },
     "idle_3_open.session.wrappers_per_frame": {
-      "min": 1.99,
-      "max": 1.99,
-      "limit": 3
+      "min": 1.79,
+      "max": 1.79,
+      "limit": 2
     },
     "idle_live.install.finalized_godot_per_frame": {
-      "min": 0.93,
-      "max": 0.93,
-      "limit": 2
+      "min": 0.69,
+      "max": 0.69,
+      "limit": 1
     },
     "idle_live.install.finalized_other_per_frame": {
       "min": 0.03,
@@ -533,9 +533,9 @@
       "limit": 2
     },
     "idle_live.session.finalized_godot_per_frame": {
-      "min": 0.93,
-      "max": 0.93,
-      "limit": 2
+      "min": 0.69,
+      "max": 0.69,
+      "limit": 1
     },
     "idle_live.session.finalized_other_per_frame": {
       "min": 0.03,
@@ -734,8 +734,8 @@
     },
     "move.session.gc0": {
       "min": 0,
-      "max": 1,
-      "limit": 4
+      "max": 0,
+      "limit": 2
     },
     "move.session.gc1": {
       "min": 0,
@@ -873,9 +873,9 @@
       "worst": 143
     },
     "open.inventory.repeat.jit_methods": {
-      "min": 4,
-      "max": 6,
-      "limit": 16
+      "min": 0,
+      "max": 2,
+      "limit": 12
     },
     "open.inventory.repeat.jit_ms": {
       "median": 0.436,
@@ -924,13 +924,13 @@
     },
     "open.inventory.session.gc0": {
       "min": 0,
-      "max": 1,
-      "limit": 4
+      "max": 0,
+      "limit": 2
     },
     "open.inventory.session.gc1": {
       "min": 0,
-      "max": 1,
-      "limit": 4
+      "max": 0,
+      "limit": 2
     },
     "open.inventory.session.gc2": {
       "min": 0,
@@ -1073,9 +1073,9 @@
       "worst": 185
     },
     "open.myinfo.repeat.jit_methods": {
-      "min": 4,
-      "max": 7,
-      "limit": 18
+      "min": 0,
+      "max": 1,
+      "limit": 10
     },
     "open.myinfo.repeat.jit_ms": {
       "median": 0.444,
@@ -1124,13 +1124,13 @@
     },
     "open.myinfo.session.gc0": {
       "min": 0,
-      "max": 2,
-      "limit": 6
+      "max": 0,
+      "limit": 2
     },
     "open.myinfo.session.gc1": {
       "min": 0,
-      "max": 2,
-      "limit": 6
+      "max": 0,
+      "limit": 2
     },
     "open.myinfo.session.gc2": {
       "min": 0,
@@ -1273,9 +1273,9 @@
       "worst": 33
     },
     "open.options.repeat.jit_methods": {
-      "min": 4,
-      "max": 4,
-      "limit": 12
+      "min": 0,
+      "max": 0,
+      "limit": 8
     },
     "open.options.repeat.jit_ms": {
       "median": 0.434,
@@ -1408,9 +1408,9 @@
       "worst": 36
     },
     "open.quest.install.jit_methods": {
-      "min": 35,
-      "max": 36,
-      "limit": 45
+      "min": 17,
+      "max": 17,
+      "limit": 25
     },
     "open.quest.install.jit_ms": {
       "median": 4.023,
@@ -1543,9 +1543,9 @@
       "worst": 37
     },
     "open.quest.session.jit_methods": {
-      "min": 35,
-      "max": 36,
-      "limit": 45
+      "min": 17,
+      "max": 18,
+      "limit": 27
     },
     "open.quest.session.jit_ms": {
       "median": 4.224,
@@ -1608,9 +1608,9 @@
       "worst": 113
     },
     "open.shop.install.jit_methods": {
-      "min": 113,
-      "max": 113,
-      "limit": 121
+      "min": 80,
+      "max": 80,
+      "limit": 88
     },
     "open.shop.install.jit_ms": {
       "median": 13.208,
@@ -1673,9 +1673,9 @@
       "worst": 131
     },
     "open.shop.repeat.jit_methods": {
-      "min": 4,
-      "max": 7,
-      "limit": 18
+      "min": 0,
+      "max": 0,
+      "limit": 8
     },
     "open.shop.repeat.jit_ms": {
       "median": 0.531,
@@ -1724,13 +1724,13 @@
     },
     "open.shop.session.gc0": {
       "min": 0,
-      "max": 1,
-      "limit": 4
+      "max": 0,
+      "limit": 2
     },
     "open.shop.session.gc1": {
       "min": 0,
-      "max": 1,
-      "limit": 4
+      "max": 0,
+      "limit": 2
     },
     "open.shop.session.gc2": {
       "min": 0,
@@ -1743,9 +1743,9 @@
       "worst": 246
     },
     "open.shop.session.jit_methods": {
-      "min": 113,
-      "max": 113,
-      "limit": 121
+      "min": 80,
+      "max": 80,
+      "limit": 88
     },
     "open.shop.session.jit_ms": {
       "median": 15.279,
@@ -1823,9 +1823,9 @@
       "limit": 107
     },
     "open.skill.install.main_bytes": {
-      "min": 57970832,
-      "max": 58123344,
-      "limit": 59438323
+      "min": 41205024,
+      "max": 41235952,
+      "limit": 42091600
     },
     "open.skill.install.ms": {
       "median": 192.156,
@@ -1873,9 +1873,9 @@
       "worst": 122
     },
     "open.skill.repeat.jit_methods": {
-      "min": 4,
-      "max": 5,
-      "limit": 14
+      "min": 0,
+      "max": 0,
+      "limit": 8
     },
     "open.skill.repeat.jit_ms": {
       "median": 0.358,
@@ -1924,13 +1924,13 @@
     },
     "open.skill.session.gc0": {
       "min": 0,
-      "max": 1,
-      "limit": 4
+      "max": 0,
+      "limit": 2
     },
     "open.skill.session.gc1": {
       "min": 0,
-      "max": 1,
-      "limit": 4
+      "max": 0,
+      "limit": 2
     },
     "open.skill.session.gc2": {
       "min": 0,
@@ -1958,9 +1958,9 @@
       "limit": 107
     },
     "open.skill.session.main_bytes": {
-      "min": 57948072,
-      "max": 58124192,
-      "limit": 59462796
+      "min": 41205736,
+      "max": 41426552,
+      "limit": 42475900
     },
     "open.skill.session.ms": {
       "median": 208.678,
@@ -2023,9 +2023,9 @@
       "limit": 500
     },
     "open.worldmap.install.main_bytes": {
-      "min": 76523960,
-      "max": 76688752,
-      "limit": 78387320
+      "min": 58332424,
+      "max": 58365000,
+      "limit": 59564876
     },
     "open.worldmap.install.ms": {
       "median": 414.99,
@@ -2054,13 +2054,13 @@
     },
     "open.worldmap.repeat.gc0": {
       "min": 0,
-      "max": 1,
-      "limit": 4
+      "max": 0,
+      "limit": 2
     },
     "open.worldmap.repeat.gc1": {
       "min": 0,
-      "max": 1,
-      "limit": 4
+      "max": 0,
+      "limit": 2
     },
     "open.worldmap.repeat.gc2": {
       "min": 0,
@@ -2113,9 +2113,9 @@
       "worst": 22459640
     },
     "open.worldmap.repeat.wrappers_kept": {
-      "min": 1943,
-      "max": 1949,
-      "limit": 2053
+      "min": 1496,
+      "max": 1496,
+      "limit": 1571
     },
     "open.worldmap.repeat1.kept_objects": {
       "min": -4,
@@ -2123,14 +2123,14 @@
       "limit": 60
     },
     "open.worldmap.session.gc0": {
-      "min": 1,
-      "max": 2,
-      "limit": 5
+      "min": 0,
+      "max": 0,
+      "limit": 2
     },
     "open.worldmap.session.gc1": {
-      "min": 1,
-      "max": 2,
-      "limit": 5
+      "min": 0,
+      "max": 0,
+      "limit": 2
     },
     "open.worldmap.session.gc2": {
       "min": 0,
@@ -2158,9 +2158,9 @@
       "limit": 500
     },
     "open.worldmap.session.main_bytes": {
-      "min": 76525696,
-      "max": 76683400,
-      "limit": 78374772
+      "min": 58328024,
+      "max": 58365216,
+      "limit": 59569713
     },
     "open.worldmap.session.ms": {
       "median": 419.256,
