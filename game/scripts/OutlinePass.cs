@@ -33,6 +33,7 @@ public partial class OutlinePass : SubViewport
         vp.cam = new Camera3D { CullMask = Bit, Current = true, Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black, AmbientLightSource = Godot.Environment.AmbientSource.Disabled } };
         vp.cam.AddToGroup(GammaGuard.Exempt);   // the mask keeps its own values (0 or 1 per channel), read by Ms2Bloom
         vp.AddChild(vp.cam);
+        vp.target = vp.GetTexture().GetRid();
         parent.AddChild(vp);
         vp.SetProcess(false);
         return vp;
@@ -62,6 +63,10 @@ public partial class OutlinePass : SubViewport
         if (!active) Size = Idle;   // after Ms2Bloom stops reading it (Active is false first)
     }
 
+    /// <summary>The viewport texture's id, taken on the main thread at <see cref="Attach"/>: it stays the same for the viewport's
+    /// life (resizes keep it), and Viewport.GetTexture may not be called on the render thread (a separate render thread).</summary>
+    Rid target;
+
     /// <summary>The target as a rendering device texture (render thread).</summary>
-    public Rid Texture() => RenderingServer.TextureGetRdTexture(GetTexture().GetRid());
+    public Rid Texture() => RenderingServer.TextureGetRdTexture(target);
 }

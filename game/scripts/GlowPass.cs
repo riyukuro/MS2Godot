@@ -27,6 +27,7 @@ public partial class GlowPass : SubViewport
         vp.cam = new Camera3D { CullMask = Bit, Current = true, Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black, AmbientLightSource = Godot.Environment.AmbientSource.Disabled } };
         vp.cam.AddToGroup(GammaGuard.Exempt);   // the glow target keeps its own values (field_glow), read by Ms2Bloom's bright pass
         vp.AddChild(vp.cam);
+        vp.target = vp.GetTexture().GetRid();
         parent.AddChild(vp);
         return vp;
     }
@@ -51,6 +52,10 @@ public partial class GlowPass : SubViewport
         SetProcess(active);
     }
 
+    /// <summary>The viewport texture's id, taken on the main thread at <see cref="Attach"/>: it stays the same for the viewport's
+    /// life (resizes keep it), and Viewport.GetTexture may not be called on the render thread (a separate render thread).</summary>
+    Rid target;
+
     /// <summary>The target as a rendering device texture (render thread).</summary>
-    public Rid Texture() => RenderingServer.TextureGetRdTexture(GetTexture().GetRid());
+    public Rid Texture() => RenderingServer.TextureGetRdTexture(target);
 }
