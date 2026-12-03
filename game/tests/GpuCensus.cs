@@ -1,0 +1,311 @@
+// The GPU/CPU census (tools/perfgate/census.sh): one case per run on the offline field (the hud's --field argument), no
+// server. MS2_CENSUS=<case> turns it on: the setup screen goes on to the hud, not the game flow (SetupScreen.Continue), and
+// HudScene._EnterTree calls Init; nothing happens without it. The case comes from:
+//   MS2_CENSUS_NPCS=id:count,...  npcs in a grid in front of the PC (away from the camera), cycling their Attack/Skill sequences
+//   MS2_CENSUS_WALK=1             the PC walks a fixed square
+//   MS2_CENSUS_FX=n               n skill effects near the PC on a loop
+//   MS2_CENSUS_POS=x,y,z          the PC's place (field coordinates)
+//   MS2_CENSUS_STEP / _NEAR       the npc grid's spacing and distance
+//   MS2_CENSUS_WARM / _FRAMES     frames before measuring (900) and measured frames (1200)
+//   MS2_CENSUS_SHOT=file.png      a screenshot at the end
+// Prints "census <case> w<k> ..." per 120 frames, then "census-summary <case> key value ..." (frame, render, the process span
+// and on Linux the main thread's user/kernel split from /proc/thread-self), "census-device" and "census-vis", then quits.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Ms2.Formats.Model;
+using Ms2.Formats.Nif;
+using Ms2.Net.Packets;
+using Ms2.Net.Replay;
+using Ms2Godot.Net;
+
+namespace Ms2Godot.Tests;
+
+public sealed partial class GpuCensus : Node
+{
+    static string Env(string k, string d = "") => System.Environment.GetEnvironmentVariable(k) is { Length: > 0 } v ? v : d;
+    static int EnvI(string k, int d) => int.TryParse(Env(k), out var v) ? v : d;
+
+    /// <summary>MS2_CENSUS is set: the setup screen goes on to the offline field, not the game flow.</summary>
+    public static bool Active => Env("MS2_CENSUS").Length > 0;
+
+    /// <summary>With MS2_CENSUS set: adds the census to the field once it is built.</summary>
+    public static void Init()
+    {
+        if (!Active || hooked) return;
+        hooked = true;
+        Field.Built += (f, b) => { if (f.GetNodeOrNull<GpuCensus>(nameof(GpuCensus)) == null) f.AddChild(new GpuCensus { Name = nameof(GpuCensus), field = f }); };
+    }
+    static bool hooked;
+
+    Field field;
+    Player player;
+    NpcLayer npcs;
+    RenderProbe probe;
+    readonly List<int> ids = new();
+    readonly Dictionary<int, int[]> skillSeqs = new();
+    readonly Dictionary<int, (Vector3S pos, short rot)> placed = new();
+    EffectInstance[] pending; int npending;
+    int frame, warm, frames, walkFrame;
+    const int SpawnAt = 120, Win = 120;
+    bool walk;
+    double ms, maxMs, procMs, physMs, spanMs, pspanMs; int pticks;
+    /// <summary>Runs first in the process and physics orders; the census runs last, so last minus first is the node process span.</summary>
+    sealed partial class Stamp : Node
+    {
+        public long T, PT;
+        public override void _Ready() { ProcessPriority = int.MinValue; ProcessPhysicsPriority = int.MinValue; }
+        public override void _Process(double d) => T = System.Diagnostics.Stopwatch.GetTimestamp();
+        public override void _PhysicsProcess(double d) => PT = System.Diagnostics.Stopwatch.GetTimestamp();
+    }
+    Stamp stamp;
+    long wall, start;
+    readonly List<double[]> rows = new();
+    string name;
+    const double Hold = 1.5;
+    double clock, sampleUs; int sampled;
+    ThreadTimes t0;
+
+    public override void _Ready()
+    {
+        name = Env("MS2_CENSUS");
+        walk = Env("MS2_CENSUS_WALK") == "1";
+        warm = EnvI("MS2_CENSUS_WARM", 900);
+        frames = EnvI("MS2_CENSUS_FRAMES", 1200);
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        Engine.MaxFps = 0;
+        ProcessPriority = int.MaxValue; ProcessPhysicsPriority = int.MaxValue;
+        stamp = new Stamp(); field.CallDeferred(Node.MethodName.AddChild, stamp);
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (probe == null || stamp.PT == 0) return;
+        pspanMs += System.Diagnostics.Stopwatch.GetElapsedTime(stamp.PT).TotalMilliseconds; pticks++;
+    }
+
+    static IEnumerable<T> Under<T>(Node n) where T : Node
+    {
+        if (n is T t) yield return t;
+        for (int i = 0; i < n.GetChildCount(); i++) foreach (var c in Under<T>(n.GetChild(i))) yield return c;
+    }
+
+    void Spawn()
+    {
+        player = Under<Player>(field).FirstOrDefault();
+        if (Env("MS2_CENSUS_POS").Split(',') is { Length: 3 } gp && player != null)
+            player.GlobalPosition = new Vector3(float.Parse(gp[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(gp[2], System.Globalization.CultureInfo.InvariantCulture),
+                                                -float.Parse(gp[1], System.Globalization.CultureInfo.InvariantCulture));
+        var packs = field.Packs;
+        var spec = ModelBuilder.SharedSpec(Settings.NifXml);
+        var builder = new ModelBuilder(spec, packs);
+        Vector3 at = player?.GlobalPosition ?? Vector3.Zero;
+        var cam = GetViewport().GetCamera3D();
+        Vector3 fwd = cam == null ? new Vector3(0, 0, -1) : -cam.GlobalBasis.Z; fwd.Y = 0; fwd = fwd.LengthSquared() < 1 ? new Vector3(0, 0, -1) : fwd.Normalized();
+        Vector3 right = fwd.Cross(Vector3.Up).Normalized();
+        float yawDeg = Mathf.RadToDeg(Mathf.Atan2(-fwd.X, -fwd.Z));
+        if (player != null) { player.ScriptDriven = true; player.Input2 = Vector2.Zero; }
+        var spawn = Env("MS2_CENSUS_NPCS");
+        float step = EnvI("MS2_CENSUS_STEP", 220), near = EnvI("MS2_CENSUS_NEAR", 300);
+        if (spawn.Length > 0)
+        {
+            npcs = new NpcLayer(packs, builder, World.FieldContents.Npcs(packs), field);
+            var list = new List<int>();
+            foreach (var part in spawn.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var kv = part.Split(':');
+                int c = kv.Length > 1 ? int.Parse(kv[1]) : 1;
+                for (int i = 0; i < c; i++) list.Add(int.Parse(kv[0]));
+            }
+            int cols = (int)Math.Ceiling(Math.Sqrt(list.Count));
+            for (int k = 0; k < list.Count; k++)
+            {
+                int oid = 1000 + k;
+                var g = at + right * ((k % cols - (cols - 1) * 0.5f) * step) + fwd * (near + k / cols * step);
+                npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = oid, NpcId = list[k] }));
+                var pos = new Vector3S((short)g.X, (short)(-g.Z), (short)at.Y); short rot = (short)(yawDeg + 180);
+                placed[oid] = (pos, rot);
+                npcs.Move(new NpcMovedEvent(0, new NpcSync { ObjectId = oid, Flags = 1, Position = pos, RotationZ = rot, Sequence = -1, AnimSpeed = 1 }));
+                ids.Add(oid);
+                var names = new List<string>();
+                npcs.SequenceId(oid, q => { names.Add(q); return false; });
+                var sk = names.Where(q => q.StartsWith("Attack", StringComparison.OrdinalIgnoreCase) || q.StartsWith("Skill", StringComparison.OrdinalIgnoreCase))
+                    .Select(q => npcs.SequenceId(oid, q)).Where(x => x >= 0).Distinct().ToArray();
+                if (sk.Length == 0) sk = names.Where(q => q.StartsWith("Idle", StringComparison.OrdinalIgnoreCase)).Select(q => npcs.SequenceId(oid, q)).Take(1).ToArray();
+                skillSeqs[oid] = sk;
+            }
+            GD.Print($"census {name}: npcs {list.Count} ({spawn}) at pc {at} fwd {fwd}");
+        }
+        int nfx = EnvI("MS2_CENSUS_FX", 0);
+        if (nfx > 0)
+        {
+            const string Archive = "Resource/Model/Effect";
+            var fxb = new ModelBuilder(spec, packs) { TextureArchives = new[] { ModelBuilder.TextureArchive, Archive } };
+            var nifs = Env("MS2_CENSUS_FX_NIFS", "ch/skill/berserker/eff_berserker_bloodslash_cast_01.nif,ch/skill/ranger/eff_ranger_eaglestrike_cast_01_a.nif").Split(',');
+            pending = new EffectInstance[nfx];
+            Action<EffectInstance> release = f => pending[npending++] = f;
+            for (int k = 0; k < nfx; k++)
+            {
+                var sc = EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, nifs[k % nifs.Length])));
+                var f = new EffectInstance(sc, fxb, (float)sc.Duration, k + 1) { Position = at + fwd * (150 + k % 3 * 120) + right * ((k % 4 - 1.5f) * 150), Delay = k * 0.1f, Release = release };
+                f.FileSpace = Transform3D.Identity;
+                field.AddChild(f);
+            }
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        double span = stamp.T == 0 ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(stamp.T).TotalMilliseconds;
+        frame++;
+        if (frame == SpawnAt) Spawn();
+        if (frame < SpawnAt) return;
+        float dt = (float)delta;
+        clock += dt;
+        npcs?.Process(dt);
+        for (int i = 0; i < npending; i++) pending[i].Restart(0);
+        npending = 0;
+        if (npcs != null)
+            foreach (var oid in ids)
+            {
+                var sk = skillSeqs[oid];
+                if (sk.Length == 0) continue;
+                int idx = (int)((clock + oid * 0.37) / Hold);
+                int prev = (int)((clock - dt + oid * 0.37) / Hold);
+                if (idx == prev && frame != SpawnAt) continue;
+                var (pos, rot) = placed[oid];
+                npcs.Move(new NpcMovedEvent(0, new NpcSync { ObjectId = oid, Position = pos, RotationZ = rot, Sequence = (short)sk[idx % sk.Length], AnimSpeed = 1 }));
+            }
+        if (walk && player != null)
+        {
+            int f = walkFrame++;
+            player.Input2 = (f / 60 % 4) switch { 0 => new Vector2(0, 1), 1 => new Vector2(1, 0), 2 => new Vector2(0, -1), _ => new Vector2(-1, 0) };
+        }
+        int n = frame - SpawnAt - warm;
+        if (n == 0)
+        {
+            probe = new RenderProbe(GetViewport(), true);
+            wall = start = System.Diagnostics.Stopwatch.GetTimestamp();
+            t0 = ThreadTimes.Read();
+        }
+        if (n <= 0) return;
+        long ts = System.Diagnostics.Stopwatch.GetTimestamp(); probe.Sample(); sampleUs += System.Diagnostics.Stopwatch.GetElapsedTime(ts).TotalMicroseconds; sampled++;
+        spanMs += span; ms += delta * 1000; maxMs = Math.Max(maxMs, delta * 1000);
+        procMs += Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000; physMs += Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000;
+        if (n % Win != 0) return;
+        rows.Add(new[] { ms / Win, maxMs, probe.GpuAvg, probe.GpuMax, probe.CpuAvg, probe.DrawsAvg, probe.DrawsMax, probe.PrimsAvg, probe.PrimsMax, probe.ObjsMax, RenderProbe.VideoMem / 1048576.0, procMs / Win, physMs / Win, probe.ObjsAvg, spanMs / Win, pspanMs / Win });
+        double wallMs = System.Diagnostics.Stopwatch.GetElapsedTime(wall).TotalMilliseconds / Win; wall = System.Diagnostics.Stopwatch.GetTimestamp();
+        GD.Print($"census {name} w{n / Win} wall ms {wallMs:F2} frame ms {ms / Win:F2} max {maxMs:F1} process ms {procMs / Win:F2} physics ms {physMs / Win:F2} (per-second max) span ms {spanMs / Win:F2} physics span ms {pspanMs / Win:F2} ticks {pticks} | {probe.Line()}");
+        ms = 0; maxMs = 0; procMs = 0; physMs = 0; spanMs = 0; pspanMs = 0; pticks = 0;
+        if (n < frames) return;
+        var t1 = ThreadTimes.Read();
+        double wallS = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalSeconds;
+        var skip = rows.Skip(1).ToList();   // the first window still holds the probe's first frames
+        string Avg(int i, string f = "F2") => skip.Average(r => r[i]).ToString(f, System.Globalization.CultureInfo.InvariantCulture);
+        string Max(int i, string f = "F2") => skip.Max(r => r[i]).ToString(f, System.Globalization.CultureInfo.InvariantCulture);
+        string PerFrame(double v) => (v / n).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+        string sched = t0 == null || t1 == null ? "main_oncpu - main_runq_wait - main_user - main_kernel - all_user - all_kernel - main_vcsw -"
+            : $"main_oncpu {PerFrame(t1.OnCpuMs - t0.OnCpuMs)} main_runq_wait {PerFrame(t1.WaitMs - t0.WaitMs)} main_user {PerFrame(t1.UserMs - t0.UserMs)} main_kernel {PerFrame(t1.KernelMs - t0.KernelMs)} " +
+              $"all_user {PerFrame(t1.AllUserMs - t0.AllUserMs)} all_kernel {PerFrame(t1.AllKernelMs - t0.AllKernelMs)} main_vcsw {PerFrame(t1.Vcsw - t0.Vcsw)}";
+        GD.Print($"census-summary {name} frames {n} wall_s {wallS:F1} fps {(n / wallS):F1} frame_ms {Avg(0)} frame_max {Max(1, "F1")} gpu_avg {Avg(2)} gpu_worst_window {Max(2)} gpu_max {Max(3)} rcpu {Avg(4)} " +
+                 $"proc_span {Avg(14)} phys_span_per_frame {Avg(15)} process_maxps {Avg(11)} physics_maxps {Avg(12)} {sched} " +
+                 $"drawn {Avg(13, "F0")} draws {Avg(5, "F0")} draws_max {Max(6, "F0")} prims {Avg(7, "F0")} prims_max {Max(8, "F0")} drawn_max {Max(9, "F0")} vmem {Max(10, "F1")} sample_us {sampleUs / Math.Max(1, sampled):F1}");
+        var size = DisplayServer.WindowGetSize();
+        GD.Print($"census-device {name} display {DisplayServer.GetName()} window {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");
+        VisCensus();
+        if (Env("MS2_CENSUS_SHOT").Length > 0) GetViewport().GetTexture().GetImage().SavePng(Env("MS2_CENSUS_SHOT"));
+        GetTree().Quit();
+    }
+
+    /// <summary>The main thread's and the whole process's CPU time (Linux /proc; null elsewhere). On-CPU and run-queue wait
+    /// are the scheduler's ns counters; user and kernel are clock ticks (USER_HZ 100), so 10 ms steps.</summary>
+    sealed class ThreadTimes
+    {
+        public double OnCpuMs, WaitMs, UserMs, KernelMs, AllUserMs, AllKernelMs, Vcsw;
+
+        static string[] StatFields(string file)
+        {
+            var s = System.IO.File.ReadAllText(file);
+            return s[(s.LastIndexOf(')') + 2)..].Split(' ');   // after "pid (comm) ": field 3 (state) is index 0
+        }
+
+        public static ThreadTimes Read()
+        {
+            try
+            {
+                if (!System.IO.File.Exists("/proc/thread-self/schedstat")) return null;
+                var ss = System.IO.File.ReadAllText("/proc/thread-self/schedstat").Split(' ');
+                var st = StatFields("/proc/thread-self/stat");
+                var all = StatFields("/proc/self/stat");
+                double vcsw = 0;
+                foreach (var line in System.IO.File.ReadLines("/proc/thread-self/status"))
+                    if (line.StartsWith("voluntary_ctxt_switches:", StringComparison.Ordinal)) vcsw = double.Parse(line[24..].Trim());
+                // stat fields 14/15 (utime/stime) are indexes 11/12 here
+                return new ThreadTimes
+                {
+                    OnCpuMs = long.Parse(ss[0]) / 1e6, WaitMs = long.Parse(ss[1]) / 1e6,
+                    UserMs = long.Parse(st[11]) * 10.0, KernelMs = long.Parse(st[12]) * 10.0,
+                    AllUserMs = long.Parse(all[11]) * 10.0, AllKernelMs = long.Parse(all[12]) * 10.0, Vcsw = vcsw,
+                };
+            }
+            catch (Exception e) when (e is System.IO.IOException or FormatException or IndexOutOfRangeException or UnauthorizedAccessException)
+            {
+                GD.PushWarning("census: no thread times: " + e.Message);
+                return null;
+            }
+        }
+    }
+
+    /// <summary>Visible geometry instances in the camera frustum by distance, and how many of them have their center, top and
+    /// side ray-blocked by field collision from the camera (an occlusion estimate: collision is not the drawn mesh).</summary>
+    void VisCensus()
+    {
+        var cam = GetViewport().GetCamera3D(); if (cam == null) return;
+        var planes = cam.GetFrustum();
+        var space = cam.GetWorld3D().DirectSpaceState;
+        var exclude = new Godot.Collections.Array<Rid>(); if (player != null) exclude.Add(player.GetRid());
+        float[] edges = { 1500, 3000, 6000, 12000, float.MaxValue };
+        var n = new int[5]; var surf = new int[5]; var hidden = new int[5]; var hiddenSurf = new int[5];
+        int total = 0, multiInst = 0, shadowOnly = 0, mmIn = 0, inF = 0;
+        Vector3 eye = cam.GlobalPosition;
+        foreach (var gi in Under<GeometryInstance3D>(GetTree().Root))
+        {
+            if (!gi.IsVisibleInTree()) continue;
+            total++;
+            if (gi.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly) { shadowOnly++; continue; }
+            var box = gi.GlobalTransform * gi.GetAabb();
+            if (!InFrustum(planes, box)) continue;
+            inF++;
+            int sc = gi is MeshInstance3D mi && mi.Mesh != null ? mi.Mesh.GetSurfaceCount() : 1;
+            if (gi is MultiMeshInstance3D mm && mm.Multimesh != null) { mmIn++; multiInst += mm.Multimesh.VisibleInstanceCount < 0 ? mm.Multimesh.InstanceCount : mm.Multimesh.VisibleInstanceCount; }
+            var c = box.GetCenter();
+            float d = eye.DistanceTo(c);
+            int b = 0; while (d >= edges[b]) b++;
+            n[b]++; surf[b] += sc;
+            bool Blocked(Vector3 to)
+            {
+                var q = PhysicsRayQueryParameters3D.Create(eye, to); q.Exclude = exclude;
+                var hit = space.IntersectRay(q);
+                // hidden only when the first hit is outside the instance's own (grown) box: its own collision does not hide it
+                return hit.Count > 0 && !box.Grow(30).HasPoint((Vector3)hit["position"]) && eye.DistanceTo((Vector3)hit["position"]) < eye.DistanceTo(to);
+            }
+            var e = box.Size * 0.5f;
+            if (Blocked(c) && Blocked(c + new Vector3(0, e.Y, 0)) && Blocked(c + cam.GlobalBasis.X * Math.Max(e.X, e.Z))) { hidden[b]++; hiddenSurf[b] += sc; }
+        }
+        string[] lab = { "<1500u", "1500-3000u", "3000-6000u", "6000-12000u", ">12000u" };
+        GD.Print($"census-vis {name} geometry visible {total} shadow-only {shadowOnly} in-frustum {inF} (multimesh {mmIn}, {multiInst} instances) in-frustum by camera distance (instances/surfaces, ray-hidden instances/surfaces): " +
+                 string.Join(", ", Enumerable.Range(0, 5).Select(i => $"{lab[i]} {n[i]}/{surf[i]} hidden {hidden[i]}/{hiddenSurf[i]}")));
+    }
+
+    static bool InFrustum(Godot.Collections.Array<Plane> planes, Aabb b)
+    {
+        var c = b.GetCenter(); var e = b.Size * 0.5f;
+        foreach (var p in planes)
+        {
+            float r = Math.Abs(p.Normal.X) * e.X + Math.Abs(p.Normal.Y) * e.Y + Math.Abs(p.Normal.Z) * e.Z;
+            if (p.DistanceTo(c) > r) return false;
+        }
+        return true;
+    }
+}

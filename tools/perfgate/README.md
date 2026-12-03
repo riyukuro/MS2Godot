@@ -138,3 +138,41 @@ dotnet run --project tools/PerfGate -- baseline tools/perfgate/baseline.json R1/
 ```
 
 Use `--full` runs, or mix them with plain runs: either way every metric gets values from both cases.
+
+## Census on a desktop (`census.sh`)
+
+The gate measures on an `Xvnc` display, where copying each frame into the X server is most of the main thread's time. `tools/perfgate/census.sh` measures the same frame on a real display with a real present. It is not part of the gate. Run it by hand on a desktop, with nothing else running:
+
+```sh
+tools/perfgate/census.sh                 # make a release export in build/census/export, then run all six cases
+tools/perfgate/census.sh -e EXPORT_DIR   # use an export of this commit or later
+tools/perfgate/census.sh boss3 slime5    # only these cases
+```
+
+**It opens a 1280x720 game window on the desktop for about 7 to 8 minutes** (one run per case, about 70 s each). Keep the window visible. Other work on the GPU or CPU shows up in the numbers. It needs no server, network or database. Each case starts the export with `MS2_CENSUS=<case>`. The setup screen then goes to the offline field (`--field`) instead of the launcher, and `game/tests/GpuCensus.cs` spawns the case's NPCs, waits 900 frames, measures 1200 and quits. Sound is off and vsync is off. The game options come from a file the script writes. The player's own options are not touched.
+
+- Export: `GODOT` names the editor (default `godot-mono`). If Godot's export templates are not installed, `GODOT_TEMPLATE=<template_release binary>` sets it as the Linux preset's custom template for the export, then puts the preset back.
+- Data: `MS2_DATA` / `MS2_NIFXML`, else `game/local.cfg`, else the game's `settings.cfg` (`[paths]`).
+- Display: the session's own. `CENSUS_DISPLAY_DRIVER=x11` or `wayland` picks Godot's display driver.
+
+Cases:
+
+| Case | Field | What |
+|---|---|---|
+| `tria_walk` | Tria | the player walks a fixed square |
+| `tria_spot` | Tria | standing at a busy spot |
+| `mobs42` | `02000290_bf` | 42 monsters in front of the player cycling their attacks, 4 skill effects on a loop |
+| `boss3` | `02200001_dg` | three bosses (Black Bean, Blue Rook, Celine) cycling their attacks |
+| `slime5` | `02000290_bf` | five slimes |
+| `bf_empty` | `02000290_bf` | the field alone |
+
+It writes `OUT_DIR/census.md` (default `build/census/<UTC time>/`), plus each case's log and a screenshot. The table has one row per case, as ms per frame:
+
+- `frame`: the whole frame.
+- `gpu`: the GPU's time on the frame (avg / worst 2 s window / worst frame).
+- `render cpu`: the render thread's culling and submission.
+- `span`: every node's process step (animation, scripts, UI).
+- `main on-cpu`: the main thread's time on a core (`/proc/thread-self/schedstat`).
+- `main user / kernel`, `all threads user / kernel`: the split from `/proc` (10 ms ticks, so short cases round). Kernel time is mostly the driver's present.
+
+When `frame` is well above both `gpu` and `main on-cpu`, the main thread is waiting: on the present, or on the GPU.

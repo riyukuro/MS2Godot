@@ -252,5 +252,7 @@ public partial class SetupScreen : Control
         return sb.ToString();
     }
 
-    void Continue() => GetTree().ChangeSceneToFile("res://flow/flow.tscn");
+    /// <summary>To the game flow (the launcher); a census run (tools/perfgate/census.sh) goes to the offline field instead,
+    /// with no login and no connection.</summary>
+    void Continue() => GetTree().ChangeSceneToFile(Tests.GpuCensus.Active ? "res://ui/hud.tscn" : "res://flow/flow.tscn");
 }
