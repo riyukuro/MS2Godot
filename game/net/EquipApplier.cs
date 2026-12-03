@@ -814,7 +814,7 @@ public sealed class EquipApplier
     static void SetColors(MeshInstance3D n, bool skin, Rgba? c0, Rgba? c1, Rgba? c2)
     {
         if (n.GetActiveMaterial(0) is not ShaderMaterial sm || sm.GetShaderParameter(ShaderParam.Skin).AsBool() != skin) return;
-        var copy = (ShaderMaterial)sm.Duplicate();
+        var copy = MaterialCopy.Of(sm);
         if (c0 is { } a) copy.SetShaderParameter(ShaderParam.Color0, V(a));
         if (c1 is { } b) copy.SetShaderParameter(ShaderParam.Color1, V(b));
         if (c2 is { } c) copy.SetShaderParameter(ShaderParam.Color2, V(c));

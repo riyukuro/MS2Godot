@@ -790,7 +790,7 @@ public sealed class AnimBake
         if (ModelBuilder.IsBakedForm(sm.Shader)) return sm;
         var form = ModelBuilder.BakedForm(sm.Shader);
         if (form == null) return null;
-        c = (ShaderMaterial)sm.Duplicate();
+        c = MaterialCopy.Of(sm);
         c.Shader = form;
         ModelBuilder.InstanceMaterialMade(form, true);
         c.SetShaderParameter(BakeTex, Texture);

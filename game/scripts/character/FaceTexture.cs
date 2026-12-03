@@ -118,7 +118,7 @@ public sealed class FaceTexture : IFaceTexture
             if (mi.GetActiveMaterial(0) is not ShaderMaterial sm || !ModelBuilder.IsCharacterShader(sm.Shader)) return false;
             Stop();
             before = cur;
-            layer = (ShaderMaterial)sm.Duplicate();
+            layer = MaterialCopy.Of(sm);
             hasCtrl = sm.GetShaderParameter(ShaderParam.HasCtrl).AsBool();
             layerOn = mi;
         }

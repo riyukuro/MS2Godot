@@ -94,7 +94,7 @@ public static class NodeFade
         }
         if (mi.HasMeta(Swap) && !mi.HasMeta(Override) && mi.Mesh?.SurfaceGetMaterial(0) is ShaderMaterial own)
         {
-            var copy = (ShaderMaterial)own.Duplicate();
+            var copy = MaterialCopy.Of(own);
             copy.Shader = mi.GetMeta(Meta).As<Shader>();
             ModelBuilder.InstanceMaterialMade(copy.Shader, true);
             mi.MaterialOverride = copy;

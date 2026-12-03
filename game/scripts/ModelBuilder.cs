@@ -871,7 +871,7 @@ public sealed class ModelBuilder
     /// </summary>
     public static ShaderMaterial FadeMaterial(ShaderMaterial colour, ModelMesh m)
     {
-        var fade = (ShaderMaterial)colour.Duplicate();
+        var fade = MaterialCopy.Of(colour);
         var (add, cull) = FadeForm(m);
         fade.Shader = FieldVariant(add ? "#define BLEND\n#define ADD\n#define FADE\n" : "#define BLEND\n#define FADE\n", cull);
         fade.SetShaderParameter(ShaderParam.AlphaTest, m.AlphaTests);
@@ -896,7 +896,7 @@ public sealed class ModelBuilder
     /// </summary>
     public static ShaderMaterial FadeShell(ShaderMaterial fade, ModelMesh m)
     {
-        var shell = (ShaderMaterial)fade.Duplicate();
+        var shell = MaterialCopy.Of(fade);
         shell.Shader = FieldVariant("#define BLEND\n#define FADE\n#define SHELL\n", CullDefine(m));
         shell.NextPass = fade;
         return shell;
@@ -931,7 +931,7 @@ public sealed class ModelBuilder
     public static ShaderMaterial ShellMaterial(ArrayMesh mesh)
     {
         if (mesh.GetSurfaceCount() == 0 || mesh.SurfaceGetMaterial(0) is not ShaderMaterial colour) return null;
-        var shell = (ShaderMaterial)colour.Duplicate();
+        var shell = MaterialCopy.Of(colour);
         // the depth pass culls as its colour pass does
         shell.Shader = FieldVariant("#define BLEND\n#define SHELL\n", colour.Shader != null && fieldCull.TryGetValue(colour.Shader, out var cull) ? cull : null);
         return shell;
@@ -1142,7 +1142,7 @@ public sealed class ModelBuilder
     {
         var form = m == null ? null : InstanceForm(m.Shader);
         if (form == m?.Shader) return null;
-        var c = (ShaderMaterial)m.Duplicate();
+        var c = MaterialCopy.Of(m);
         c.Shader = form;
         InstanceMaterialMade(form, true);
         return c;
@@ -1245,7 +1245,7 @@ public sealed class ModelBuilder
         {
             if (!casterMaterials.TryGetValue(mesh, out var caster))
             {
-                caster = (ShaderMaterial)sm.Duplicate();
+                caster = MaterialCopy.Of(sm);
                 caster.Shader = CharacterShaderOf(CullMode(m), "");
                 // the shadow write tests the base map's alpha only (NiDirectionalShadowWriteMaterial.cpp:192-229, with ALPHATEST
                 // and BASEMAPCOUNT 1, :109-110, :437-438): no material alpha, alpha controller or vertex alpha in its opacity

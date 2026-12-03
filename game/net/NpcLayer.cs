@@ -1523,7 +1523,7 @@ public sealed class NpcLayer
 
         static ShaderMaterial OwnCopy(ShaderMaterial m)
         {
-            var c = (ShaderMaterial)m.Duplicate();
+            var c = MaterialCopy.Of(m);
             if (m.NextPass is ShaderMaterial next) c.NextPass = OwnCopy(next);
             return c;
         }

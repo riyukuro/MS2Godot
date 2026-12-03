@@ -771,7 +771,7 @@ void fragment() {
         if (gm == null)
         {
             gm = new ShaderMaterial { Shader = MaskShader(m, mirrored, ms.MorphTargets), RenderPriority = ms.Mat.RenderPriority };
-            foreach (var name in MaskUniforms(gm.Shader))
+            foreach (var name in MaterialCopy.UniformNames(gm.Shader))
             {
                 var v = ms.Mat.GetShaderParameter(name);
                 if (v.VariantType != Variant.Type.Nil) gm.SetShaderParameter(name, v);
@@ -782,21 +782,6 @@ void fragment() {
         if (ms.Node.Skin != null) { twin.Skin = ms.Node.Skin; twin.Skeleton = "../.."; }   // drawn on the same bones (FollowBones)
         ms.Node.AddChild(twin);
         return gm;
-    }
-
-    static readonly Dictionary<Shader, StringName[]> maskUniforms = new();
-
-    // a mask shader's uniform names, read once per shader (GetShaderUniformList builds a new array of dictionaries per call)
-    static StringName[] MaskUniforms(Shader sh)
-    {
-        if (!maskUniforms.TryGetValue(sh, out var names))
-        {
-            var list = sh.GetShaderUniformList();
-            names = new StringName[list.Count];
-            for (int i = 0; i < names.Length; i++) names[i] = list[i].AsGodotDictionary()["name"].AsStringName();
-            maskUniforms[sh] = names;
-        }
-        return names;
     }
 
     static readonly string[] MorphTerms = { "morph_w.x * CUSTOM0.xyz", "morph_w.y * CUSTOM1.xyz", "morph_w.z * CUSTOM2.xyz", "morph_w.w * CUSTOM3.xyz" };

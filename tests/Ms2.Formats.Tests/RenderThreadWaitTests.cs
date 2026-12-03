@@ -10,7 +10,8 @@ namespace Ms2.Formats.Tests;
 /// A read like that per frame, or per item of an open or an effect's first play, holds the main thread. Every such read
 /// outside the check scenes (game/tests/) is a viewport picture (a screenshot or a capture: once, the picture is the point)
 /// or is in the reviewed table below with why it is rare. MultiMesh instance rows are read only through InstanceRows, which
-/// keeps them as written.
+/// keeps them as written. A ShaderMaterial is copied through MaterialCopy, never Duplicate: Duplicate reads the shader's
+/// uniform list and every uniform's default from the server (one wait each, 16 per character material).
 /// Not seen by the pattern (the names are shared with calls that make no server read, so a text match cannot tell them
 /// apart): MultiMesh.GetAabb / MultiMeshInstance3D.GetAabb (multimesh_get_aabb, a wait: AlphaSort reads it once per entry,
 /// FieldBuilder once per draw at the build), the MultiMesh.Buffer getter (multimesh_get_buffer; the game only sets it) and
@@ -34,11 +35,15 @@ public class RenderThreadWaitTests
         new("scripts/world/FieldProps.cs", "src.SurfaceGetArrays(0)", "the field build, once per prop mesh"),
         new("ui/native/NativeArt.cs", "img = tex.GetImage()", "once per atlas, kept in atlasImages"),
         new("ui/HudScene.Ride.cs", "rideeAvatar?.Image?.GetImage()", "the ridee avatar check (RideeAvatarScripted), a test step"),
+        new("scripts/MaterialCopy.cs", "shader.GetShaderUniformList()", "once per shader, kept in uniforms"),
+        new("devtools/DevEndpoint.Material.cs", "shader.GetShaderUniformList()", "a dev endpoint request (material dump), not per frame"),
+        new("devtools/DevEndpoint.Material.cs", "RenderingServer.ShaderGetParameterDefault(", "a dev endpoint request (material dump), not per frame"),
     };
 
     static readonly Regex Wait = new(
         @"\.GetInstance(Transform|Color|CustomData)\(|\.GetImage\(\)|TextureGetRdTexture\(|\.SurfaceGetArrays\(|\.GetFaces\(\)|" +
-        @"RenderingServer\.(Texture2DGet|Texture2DLayerGet|Texture3DGet|MultimeshGet\w+|MultimeshInstanceGet\w+|MeshGetSurface\w*|MeshSurfaceGetMaterial)\(");
+        @"RenderingServer\.(Texture2DGet|Texture2DLayerGet|Texture3DGet|MultimeshGet\w+|MultimeshInstanceGet\w+|MeshGetSurface\w*|MeshSurfaceGetMaterial)\(|" +
+        @"\(ShaderMaterial\)[\w.?]+\.Duplicate\(|\.GetShaderUniformList\(|\.GetShaderParameterList\(|ShaderGetParameterDefault\(");
 
     /// <summary>A viewport's picture: Viewport.GetTexture().GetImage() (a ViewportTexture: the frame that was drawn).</summary>
     static readonly Regex Picture = new(@"GetTexture\(\)\??\.GetImage\(\)");

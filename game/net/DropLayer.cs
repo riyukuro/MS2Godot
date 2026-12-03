@@ -288,7 +288,7 @@ public sealed partial class DropLayer : Node3D
 
     static ShaderMaterial WithBaseMap(ShaderMaterial own, Texture2D tex)
     {
-        var copy = (ShaderMaterial)own.Duplicate();
+        var copy = MaterialCopy.Of(own);
         copy.SetShaderParameter(ShaderParam.HasTex, true);
         copy.SetShaderParameter(ShaderParam.BaseTex, tex);
         return copy;
