@@ -55,7 +55,16 @@ public sealed class AnimBake
     /// <summary>The most frames a clip gets: this many times the mixer's (30 a second).</summary>
     const int MaxRate = 4;
 
-    /// <summary>The bake's form: a change in what <see cref="Serialize"/> writes or in the sampling starts new cache files.</summary>
+    /// <summary>
+    /// The bake's form: a change in what <see cref="Serialize"/> writes or in the sampling starts new cache files. The npc
+    /// bake cache (<see cref="NpcBakes"/>) is keyed by this and the Npc archive's stamps only, not by the game build: a game
+    /// update does not rebake the 2200+ models (about 160 s), so a change to the bake's output MUST bump this. The code the
+    /// output comes from is the text between the "bake-form: begin/end" marks in this file, BoneTrackCodec.cs and the
+    /// Formats model readers it samples (tests/Ms2.Formats.Tests/NpcBakeFormTests.cs lists them and holds their hash): that
+    /// test fails on an edit there until the Version is bumped (the output changed) or the new hash is recorded (it did not).
+    /// The sampling helpers in ModelBuilder (SetRests, SkinBindBone, JointMap, BindOf, FrameCount, SampleChannel, MeshArrays)
+    /// are not hashed: a change to what they return bumps this too.
+    /// </summary>
     public const int Version = 2;
     public readonly ModelData Data;
     public readonly Dictionary<int, Clip> Clips = new();
@@ -113,6 +122,7 @@ public sealed class AnimBake
 
     AnimBake(ModelData md) { Data = md; }
 
+    // bake-form: begin
     /// <summary>The loop mode NpcLayer gives a sequence: Idle/Walk/Run (and an Idle not a Bore) loop, a talk or stun phase
     /// sequence runs by its kf's cycle type, the rest play once and hold.</summary>
     public static int LoopOf(string name, int kfCycle)
@@ -167,6 +177,7 @@ public sealed class AnimBake
         return b;
     }
 
+    // bake-form: end
     /// <summary>The texture's image and the baked meshes' arrays, with no engine call on the scene or the renderer (a worker
     /// thread runs it after <see cref="Compute"/> or <see cref="Deserialize"/>), so <see cref="Finish"/> only hands them to the
     /// renderer.</summary>
@@ -297,6 +308,7 @@ public sealed class AnimBake
         if (Entries.Count == 0) Refused = "no skinned or bone-hung mesh";
     }
 
+    // bake-form: begin
     /// <summary>The skeleton's reset pose of each bone (<see cref="ModelBuilder.SetRests"/> then ResetBonePoses).</summary>
     static void ResetPose(ModelData md, Vector3[] pos, Quaternion[] rot, float[] scale)
     {
@@ -729,6 +741,7 @@ public sealed class AnimBake
         return new Transform3D(new Basis(q).Scaled(new Vector3(s, s, s)), new Vector3(a[at + 4], a[at + 5], a[at + 6]));
     }
 
+    // bake-form: end
     /// <summary>Drops this bake's references to its texture, meshes and baked materials (a node still using them keeps
     /// them); the pose data stays for the bodies still posed from it. A finish after it starts again.</summary>
     public void Release()
@@ -942,6 +955,7 @@ public sealed class AnimBake
     /// <summary>Drops the pre-quantization table (kept for the checks only).</summary>
     public void DropPoses() { poses = srcPoses = null; }
 
+    // bake-form: begin
     // ---- the cache's body ------------------------------------------------------------------------------------------
 
     /// <summary>The bake's values as the cache's body (what <see cref="Deserialize"/> reads back; no texture or mesh): the
@@ -1040,6 +1054,7 @@ public sealed class AnimBake
             return null;
         }
     }
+    // bake-form: end
 }
 
 /// <summary>The clock the baked route plays on: ms2_anim_clock, set once per frame, wrapped at <see cref="Wrap"/> seconds.</summary>

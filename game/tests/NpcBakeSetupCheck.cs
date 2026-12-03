@@ -30,6 +30,9 @@ namespace Ms2Godot.Tests;
 /// <item>The stamp: a pass after a whole one opens no bake file (a file removed then is not seen, nor baked); a model whose
 /// file is missing or torn at its use is baked again and drops the stamp, so the next pass checks every file and stamps
 /// again; the setup's full check (CacheStore.CheckBodies) does not take the stamp.</item>
+/// <item>The key has no build in it (<see cref="NpcBakes.BuildPart"/>: no assembly's module version id, which changed with
+/// every game build and rebaked every model after each update): a file of another form or data (its config part) is not
+/// current and is baked again, and a file of the former key shape (a module version id as the build) is replaced.</item>
 /// </list>
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
 /// </summary>
@@ -162,6 +165,7 @@ public partial class NpcBakeSetupCheck : Node3D
             Setup();
             Read();
             Stamp();
+            Keys();
             Finish();
         }
         else if (phase == 1 && playAt >= 0 && swapAt < 0 && t > playAt + 5f) { fails.Add("the npc did not move to the baked route"); Finish(); }
@@ -316,6 +320,51 @@ public partial class NpcBakeSetupCheck : Node3D
         if (last.Stamped || last.Current != n || !File.Exists(stamp)) fails.Add($"stamp: the pass after a missing file did not check and stamp again ({last})");
         var after = NpcBakes.BuildAll(packs, mb.Spec, 4, null, only.Contains);
         if (!after.Stamped || after.Current != n) fails.Add($"stamp: the pass after a whole one is not stamped ({after})");
+    }
+
+    /// <summary>The files' keys name no assembly build, and a file whose key is another form or data (config) or build is
+    /// replaced by the setup bake, the stale one removed.</summary>
+    void Keys()
+    {
+        var only = new HashSet<string>(benchKfms, StringComparer.OrdinalIgnoreCase);
+        int n = benchKfms.Count;
+        string mvid = typeof(AnimBake).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
+        string fmvid = typeof(Ms2.Formats.Cache.CacheStore).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
+        var files = Directory.GetFiles(dir, "animbake-*.bin");
+        if (files.Length != n) { fails.Add($"keys: {files.Length} bake files, {n} should"); return; }
+        foreach (var f in files)
+        {
+            string key = Ms2.Formats.Cache.CacheFile.KeyOf(f) ?? "";
+            if (key.Contains(mvid) || key.Contains(fmvid) || key.Split('|') is not { Length: >= 3 } p || p[1] != NpcBakes.BuildPart)
+                fails.Add($"keys: {Path.GetFileName(f)}'s key holds a build: {key[..Math.Min(80, key.Length)]}");
+        }
+        // other data (the archive's stamps), another bake form, and the former shape (the assemblies' ids as the build): each
+        // file is not current by its header, so the full check bakes it again and leaves one file of the piece
+        string[] stale = { "data", "form", "former" };
+        for (int i = 0; i < stale.Length; i++)
+        {
+            var f = files[i % files.Length];
+            string key = Ms2.Formats.Cache.CacheFile.KeyOf(f), piece = key.Split('|')[0];
+            var parts = key.Split('|', 3);
+            string other = stale[i] switch
+            {
+                "data" => $"{parts[0]}|{parts[1]}|0123456789abcdef,{parts[2]}",
+                "form" => $"{parts[0]}|{parts[1]}|{parts[2].Replace($"bake{AnimBake.Version},", $"bake{AnimBake.Version + 1},")}",
+                _ => $"{parts[0]}|{mvid},{fmvid}|{parts[2]}",
+            };
+            // the stale key's file where the current one is (the name is the current key's hash; the header holds the other key)
+            Ms2.Formats.Cache.CacheFile.Write(f, other, new byte[] { 1, 2, 3, 4 });
+            var stamp = Path.Combine(dir, NpcBakes.StampFile);
+            File.Delete(stamp);
+            Ms2.Formats.Cache.CacheStore.CheckBodies = true;
+            NpcBakes.Report r;
+            try { r = NpcBakes.BuildAll(packs, mb.Spec, 4, null, only.Contains); }
+            finally { Ms2.Formats.Cache.CacheStore.CheckBodies = false; }
+            if (r.Baked != 1 || r.Current != n - 1 || Ms2.Formats.Cache.CacheFile.KeyOf(f) != key)
+                fails.Add($"keys: a {stale[i]}-stale file was not replaced by one bake ({r}, key {Ms2.Formats.Cache.CacheFile.KeyOf(f) == key})");
+            if (Directory.GetFiles(dir, "animbake-*.bin").Length != n) fails.Add($"keys: {Directory.GetFiles(dir, "animbake-*.bin").Length} bake files after a {stale[i]}-stale one, {n} should");
+        }
+        GD.Print($"npc bake setup check: keys: no build in {n} files, data, form and former-shape stale files rebaked");
     }
 
     static string PieceName(string kfmEntry) => "animbake-" + kfmEntry.Replace('\\', '/').Replace('/', '_').ToLowerInvariant() + "-";

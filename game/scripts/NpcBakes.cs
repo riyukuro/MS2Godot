@@ -13,7 +13,7 @@ namespace Ms2Godot;
 /// <summary>
 /// The npc models' baked clips (<see cref="AnimBake"/>, <see cref="Settings.BakedNpcAnimation"/>), one bake per model kfm,
 /// kept in the per-install cache beside the UI code and the atlases (<see cref="CacheStore"/>, keyed by the Npc archive's
-/// stamps, the bake's form and the build). The setup step bakes every model (<see cref="BuildAll"/>); a model's first use
+/// stamps and the bake's form (<see cref="AnimBake.Version"/>), not by the game build: see <see cref="BuildPart"/>). The setup step bakes every model (<see cref="BuildAll"/>); a model's first use
 /// reads its bake from there on a worker thread, and its npcs take the skeleton route until the bake is there (<see cref="Get"/>
 /// null meanwhile; the layer moves them over then). A model with no current file (a cache removed or damaged after the setup)
 /// is baked on a worker thread from its first use, one at a time.
@@ -74,7 +74,7 @@ public sealed class NpcBakes
     /// the folder cannot be read).</summary>
     static (CacheStore Store, string Config, string Build) Where(PackSet packs)
     {
-        string build = CacheStore.Build(typeof(AnimBake).Assembly);
+        string build = BuildPart;
         try
         {
             var pack = Path.Combine(packs.DataDir, "Resource", "Model", "Npc.m2d");
@@ -88,6 +88,16 @@ public sealed class NpcBakes
             return (null, "", build);
         }
     }
+
+    /// <summary>
+    /// The build part of the bakes' keys and stamp: none. It was the module version ids of the game and Formats assemblies
+    /// (<see cref="CacheStore.Build"/>), which change with every commit (the git sha is in the game assembly) and every edit
+    /// to either library, so every game update rebaked all 2287 models (153-166 s on 31 threads, restore data). The bake's
+    /// inputs are the data (the Npc archive's stamps, in the config) and its form (<see cref="AnimBake.Version"/>, the
+    /// tolerances and the track codec's limits, in the config): a code change that alters the output bumps the Version, and
+    /// NpcBakeFormTests fails on an edit to the bake's code until it does (or records that it did not change the output).
+    /// </summary>
+    internal const string BuildPart = "form";
 
     static string Piece(string kfmEntry) => "animbake-" + kfmEntry.Replace('\\', '/').Replace('/', '_').ToLowerInvariant();
 
