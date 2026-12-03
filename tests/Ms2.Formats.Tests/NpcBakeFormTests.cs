@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -33,6 +32,7 @@ public class NpcBakeFormTests
         "src/Ms2.Formats/Nif/NifExpr.cs",
         "src/Ms2.Formats/Nif/NifSpec.cs",
     };
+    const string Tag = "bake-form";
     const string AnimBakeFile = "game/scripts/AnimBake.cs";
     const string ModelBuilderFile = "game/scripts/ModelBuilder.cs";
 
@@ -51,18 +51,18 @@ public class NpcBakeFormTests
     [Test]
     public void BakeRegionsAreMarkedInPairs()
     {
-        var text = Read(AnimBakeFile);
-        Assert.That(Regex.Matches(text, @"^\s*// bake-form: begin\s*$", RegexOptions.Multiline).Count, Is.GreaterThanOrEqualTo(1));
-        Assert.That(Regions(text).Count, Is.EqualTo(Regex.Matches(text, @"^\s*// bake-form: begin\s*$", RegexOptions.Multiline).Count),
+        var text = FormGuard.Read(AnimBakeFile);
+        Assert.That(FormGuard.Begins(text, Tag), Is.GreaterThanOrEqualTo(1));
+        Assert.That(FormGuard.Regions(text, Tag).Count, Is.EqualTo(FormGuard.Begins(text, Tag)),
             "every 'bake-form: begin' needs its 'bake-form: end'");
-        var all = string.Concat(Regions(text));
+        var all = string.Concat(FormGuard.Regions(text, Tag));
         Assert.That(all, Does.Contain("public static AnimBake Compute(").And.Contain("public byte[] Serialize()").And.Contain("public static AnimBake Deserialize("),
             "the marked regions hold the compute and the cache's body code");
         // every AnimBake method Compute runs and the constants its sampling reads
         foreach (var name in new[] { "void Palette()", "void BoneEntries()", "void InverseBinds()", "void Sample(", "void Pack(", "void Encode()",
                      "void EntryBoxes()", "void ComputeBounds()", "const int MaxRate", "const float MaxSimilarityError", "const int MaxWidth" })
             Assert.That(all, Does.Contain(name), $"AnimBake's {name} is outside the bake-form marks");
-        var mb = string.Concat(Regions(Read(ModelBuilderFile)));
+        var mb = string.Concat(FormGuard.Regions(FormGuard.Read(ModelBuilderFile), Tag));
         foreach (var name in new[] { "public static Transform3D ToGodot(Xform x)", "static Quaternion ToGodot(Quat q)", "public static int SkinBindCount(",
                      "public static int SkinBindBone(", "public static SkinJointMap JointMap(", "public static Transform3D BindOf(",
                      "public static int FrameCount(", "public static ChannelKeys SampleChannel(" })
@@ -74,7 +74,7 @@ public class NpcBakeFormTests
     [Test]
     public void NpcBakeKeyHasNoAssemblyIds()
     {
-        var text = Read("game/scripts/NpcBakes.cs");
+        var text = FormGuard.Read("game/scripts/NpcBakes.cs");
         var code = Regex.Replace(Regex.Replace(text, @"///.*", ""), @"//.*", "");
         Assert.That(code, Does.Not.Contain("CacheStore.Build("), "NpcBakes keys on module version ids again");
         Assert.That(code, Does.Not.Contain("ModuleVersionId").And.Not.Contain("GetName().Version").And.Not.Contain("GetLastWriteTime(typeof"));
@@ -86,38 +86,13 @@ public class NpcBakeFormTests
     {
         var sb = new StringBuilder();
         sb.Append("animbake\n");
-        foreach (var r in Regions(Read(AnimBakeFile))) sb.Append(r).Append("\n--\n");
+        foreach (var r in FormGuard.Regions(FormGuard.Read(AnimBakeFile), Tag)) sb.Append(r).Append("\n--\n");
         sb.Append("modelbuilder\n");
-        foreach (var r in Regions(Read(ModelBuilderFile))) sb.Append(r).Append("\n--\n");
-        foreach (var f in Whole) sb.Append(f).Append('\n').Append(Read(f)).Append("\n--\n");
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())))[..16].ToLowerInvariant();
-        var m = Regex.Match(Read(AnimBakeFile), @"public const int Version = (\d+);");
+        foreach (var r in FormGuard.Regions(FormGuard.Read(ModelBuilderFile), Tag)) sb.Append(r).Append("\n--\n");
+        foreach (var f in Whole) sb.Append(f).Append('\n').Append(FormGuard.Read(f)).Append("\n--\n");
+        var hash = FormGuard.Hash(sb.ToString());
+        var m = Regex.Match(FormGuard.Read(AnimBakeFile), @"public const int Version = (\d+);");
         Assert.That(m.Success, "AnimBake.Version not found");
         return (hash, int.Parse(m.Groups[1].Value));
-    }
-
-    /// <summary>The text of each "bake-form: begin" .. "bake-form: end" region (line ends as \n, trailing spaces kept).</summary>
-    static List<string> Regions(string text)
-    {
-        var all = new List<string>();
-        StringBuilder cur = null;
-        foreach (var line in text.Split('\n'))
-        {
-            var t = line.Trim();
-            if (t == "// bake-form: begin") { Assert.That(cur, Is.Null, "nested bake-form: begin"); cur = new StringBuilder(); }
-            else if (t == "// bake-form: end") { Assert.That(cur, Is.Not.Null, "bake-form: end with no begin"); all.Add(cur.ToString()); cur = null; }
-            else cur?.Append(line.TrimEnd('\r')).Append('\n');
-        }
-        Assert.That(cur, Is.Null, "bake-form: begin with no end");
-        return all;
-    }
-
-    static string Read(string rel)
-    {
-        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
-            if (Directory.Exists(Path.Combine(d.FullName, "src", "Ms2.Formats")) && File.Exists(Path.Combine(d.FullName, "game", "project.godot")))
-                return File.ReadAllText(Path.Combine(d.FullName, rel)).Replace("\r\n", "\n");
-        Assert.Ignore("source tree not found");
-        return null!;
     }
 }

@@ -8,12 +8,23 @@ namespace Ms2.Formats.Cache;
 /// </summary>
 public static class ImageCache
 {
+    // atlas-form: begin
+    /// <summary>
+    /// The form of the atlas cache files: what a file's body holds for an archive DDS file. The files are keyed by their data
+    /// (the hashes of Gfx.m2d and Gfx.m2h) and by this number, not by the game build, so a change to the code that decides the
+    /// body's bytes (this region, <see cref="ImageBlob"/>, the pixel conversion in DdsPixels, CacheFile's layout) MUST bump it:
+    /// every player's atlases are then built again once at setup (about 10 to 15 s). AtlasFormTests hashes that code and fails
+    /// until the Version is bumped or the new hash is recorded (an edit that leaves the bytes as they were).
+    /// </summary>
+    public const int Version = 1;
+
     /// <summary>The body of an archive DDS file: its pixels, or the file itself when the pixel code does not take it.</summary>
     public static byte[] Encode(byte[] dds, System.Buffers.ArrayPool<byte> pool = null)
     {
         var rgba = DdsPixels.ToRgba(dds, out int w, out int h);
         return rgba != null ? ImageBlob.Write(ImageBlob.Kind.Rgba, w, h, rgba, pool) : ImageBlob.Write(ImageBlob.Kind.File, 0, 0, dds, pool);
     }
+    // atlas-form: end
 
     /// <summary>
     /// The decoded body of the piece's file of <paramref name="key"/>, or null: no file, or one that does not read (a

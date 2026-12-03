@@ -12,7 +12,7 @@ namespace Ms2Godot;
 /// <summary>
 /// The UI's DDS atlases (Resource/Gfx.m2d), kept per install next to the layouts (user://uigen/KEY/): one file per atlas,
 /// its pixels as R, G, B, A bytes in one LZ4 block (<see cref="ImageBlob"/>), keyed by the hashes of Gfx.m2d and Gfx.m2h
-/// and the build of the pixel code. The setup step writes every atlas's file; a session reads an atlas's file instead of
+/// and the atlas format (<see cref="ImageCache.Version"/>), not by the game build (see <see cref="BuildPart"/>). The setup step writes every atlas's file; a session reads an atlas's file instead of
 /// the archive entry (decrypt, inflate and the pixel conversion), once per pack set. A missing, stale or damaged file
 /// reads the archive as before and is not written here (a damaged one is removed, so the next setup step rebuilds it);
 /// whatever goes wrong with a file (a read error, a reader's fault) reads the archive: the cache is never why an atlas fails.
@@ -29,7 +29,20 @@ public static class AtlasCache
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Set> sets = new();
 
-    static string Build => CacheStore.Build(typeof(ImageBlob).Assembly);
+    /// <summary>
+    /// The build part of every atlas key: a constant. The key used to hold the module version id of Ms2.Formats, which changes
+    /// with every build of that library, so each game update that touched it decoded all 863 atlases again at every player's
+    /// setup (9.8 s on the restore data, 15.2 s on GMS2). What decides whether a file is current is now its data (the hashes of
+    /// Gfx.m2d and Gfx.m2h, in the config) and its form (<see cref="ImageCache.Version"/>, in the config): a code change that
+    /// alters what a file holds bumps the Version, and AtlasFormTests fails until it does (or the new hash is recorded).
+    /// </summary>
+    internal const string BuildPart = "form";
+
+    /// <summary>The config part of an atlas key: the hashes of the archive and its index, and the atlas format.</summary>
+    internal static string ConfigOf(string gfxHash, string indexHash) => gfxHash + "," + indexHash + ",atlas" + ImageCache.Version;
+
+    /// <summary>The key of an atlas file (the piece of <paramref name="entry"/>, <see cref="BuildPart"/>, <paramref name="config"/>).</summary>
+    internal static string KeyOf(string entry, string config) => CacheStore.Key(Piece(entry), config, BuildPart);
 
     // the archive's file names are found without case (PackSet.FindByFileName): one file per name
     static string Piece(string file) => "atlas-" + System.IO.Path.GetFileName(file).ToLowerInvariant();
@@ -44,7 +57,7 @@ public static class AtlasCache
             try
             {
                 var gfx = System.IO.Path.Combine(packs.DataDir, "Resource", "Gfx.m2d");
-                s.Config = UiCode.Stamps.Hash(gfx) + "," + UiCode.Stamps.Hash(System.IO.Path.ChangeExtension(gfx, ".m2h"));
+                s.Config = ConfigOf(UiCode.Stamps.Hash(gfx), UiCode.Stamps.Hash(System.IO.Path.ChangeExtension(gfx, ".m2h")));
                 s.Store = new CacheStore(System.IO.Path.GetDirectoryName(UiCode.DllPath(packs.DataDir)));
             }
             catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
@@ -70,7 +83,7 @@ public static class AtlasCache
         if (s.Store == null || mode == "off") return DdsLoader.Load(packs.Read("Resource/Gfx", entry));
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var piece = Piece(entry);
-        var key = CacheStore.Key(piece, s.Config, Build);
+        var key = KeyOf(entry, s.Config);
         (ImageBlob.Kind kind, int w, int h, byte[] bytes)? cached = null;
         string diff;
         if (mode != "check")
@@ -127,11 +140,16 @@ public static class AtlasCache
     {
         var s = Of(packs);
         if (s.Store == null || CacheStore.Mode == "off") return 0;
-        s.Store.RemoveLeftovers();
-        var build = Build;
+        return BuildAll(packs, s.Store, s.Config, progress);
+    }
+
+    /// <summary><see cref="BuildAll(PackSet, Action{double})"/> on a given store and config (the setup check's own folder).</summary>
+    internal static int BuildAll(PackSet packs, CacheStore store, string config, Action<double> progress)
+    {
+        store.RemoveLeftovers();
         var names = packs.List("Resource/Gfx").Where(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
             .Select(n => packs.FindByFileName("Resource/Gfx", n)).Where(n => n != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var r = ImageCache.BuildAll(s.Store, names, Piece, n => CacheStore.Key(Piece(n), s.Config, build), n => packs.Read("Resource/Gfx", n), progress,
+        var r = ImageCache.BuildAll(store, names, Piece, n => KeyOf(n, config), n => packs.Read("Resource/Gfx", n), progress,
             (n, e) => GD.PushWarning($"atlas cache: {n}: not built ({e.GetType().Name}: {e.Message}); read from the archive"));
         if (PerfLog.On || r.Done + r.Failed > 0)
             GD.Print($"atlas cache: {r.Current} of {r.Listed} files current ({(CacheStore.CheckBodies ? "bodies" : "headers")} checked in {r.CheckMs:F0} ms)"
