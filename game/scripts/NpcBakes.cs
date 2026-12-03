@@ -98,8 +98,10 @@ public sealed class NpcBakes
         if (!t.IsCompleted && Blocking) t.Wait();
         if (!t.IsCompleted) return null;
         var b = t.Result;
-        if (b != null && b.Refused == null && !b.Finish(mb)) b = null;
+        string why = b == null ? "failed" : b.Refused;
+        if (b != null && b.Refused == null && !b.Finish(mb)) { b = null; why = "no texture or mesh"; }
         if (b != null && b.Refused != null) b = null;
+        GD.Print($"npc bake: {kfmEntry}: {(b != null ? $"baked route, {b.TexWidth}x{b.TexHeight}" : "skeleton route, " + why)}");
         return ready[kfmEntry] = b;
     }
 
