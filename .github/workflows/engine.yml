@@ -1,0 +1,204 @@
+# Builds the patched Godot 4.7.2 mono engine (engine/build.sh, docs/render-thread.md): the .NET editor and the release
+# export template for Linux x86_64 and Windows x86_64, one archive per platform (workflow artifacts, kept 14 days).
+# Runs by hand (Actions > Engine > Run workflow) and on pushes to main that change engine/. Pushing a tag
+# engine-4.7.2-msN, or running it by hand with a release tag, also publishes the archives and their SHA-256 sums as a
+# GitHub Release under that tag.
+name: Engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Also publish a GitHub Release under this new tag (engine-4.7.2-msN); empty = artifacts only"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "engine/**"
+    tags:
+      - "engine-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  WORK: ${{ github.workspace }}/_engine
+  SCONS_CACHE_DIR: ${{ github.workspace }}/_scons_cache
+  SCONS_CACHE_LIMIT: "4"
+  TEMPLATES: template_release
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: Build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libx11-dev libxcursor-dev libxinerama-dev \
+            libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev \
+            libwayland-dev
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: SCons
+        run: python -m pip install scons==4.11.1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore scons cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.SCONS_CACHE_DIR }}
+          key: engine-linuxbsd-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+          restore-keys: |
+            engine-linuxbsd-${{ hashFiles('engine/patches/**') }}-
+            engine-linuxbsd-
+      - name: Editor
+        run: PLATFORM=linuxbsd engine/build.sh "$WORK" editor
+      - name: C# glue and assemblies
+        run: PLATFORM=linuxbsd engine/build.sh "$WORK" glue
+      - name: Release export template
+        run: PLATFORM=linuxbsd engine/build.sh "$WORK" templates
+      - name: Save scons cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.SCONS_CACHE_DIR }}
+          key: engine-linuxbsd-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+      - name: Upload C# glue (for the Windows job)
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-glue
+          path: |
+            ${{ env.WORK }}/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/
+            ${{ env.WORK }}/godot/modules/mono/glue/GodotSharp/GodotSharpEditor/Generated/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Package
+        # A tar keeps the executable bits (artifacts do not); debug symbols and build-only libraries are left out.
+        run: |
+          mkdir -p dist
+          tar -C "$WORK/godot/bin" --exclude=./build_deps --exclude='*.debugsymbols' \
+            -cJf dist/godot-4.7.2-ms2-linux-x86_64.tar.xz .
+          tar -tJf dist/godot-4.7.2-ms2-linux-x86_64.tar.xz
+      - name: Upload engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-4.7.2-ms2-linux-x86_64
+          path: dist/godot-4.7.2-ms2-linux-x86_64.tar.xz
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  windows:
+    # Cross-built on Linux with MinGW-w64, as the official Windows builds are; the C# glue comes from the Linux editor.
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: Build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential mingw-w64 mingw-w64-tools
+          sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
+          sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: SCons
+        run: python -m pip install scons==4.11.1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Download C# glue
+        uses: actions/download-artifact@v4
+        with:
+          name: engine-glue
+          path: ${{ runner.temp }}/glue
+      - name: Restore scons cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.SCONS_CACHE_DIR }}
+          key: engine-windows-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+          restore-keys: |
+            engine-windows-${{ hashFiles('engine/patches/**') }}-
+            engine-windows-
+      - name: Editor
+        run: PLATFORM=windows engine/build.sh "$WORK" editor
+      - name: C# assemblies
+        run: PLATFORM=windows GLUE_DIR="$RUNNER_TEMP/glue" engine/build.sh "$WORK" glue
+      - name: Release export template
+        run: PLATFORM=windows engine/build.sh "$WORK" templates
+      - name: Save scons cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.SCONS_CACHE_DIR }}
+          key: engine-windows-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+      - name: Package
+        run: |
+          mkdir -p dist
+          out="$PWD/dist/godot-4.7.2-ms2-windows-x86_64.zip"
+          cd "$WORK/godot/bin"
+          zip -r -9 "$out" . -x 'build_deps/*' -x '*.debugsymbols'
+          unzip -l "$out"
+      - name: Upload engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-4.7.2-ms2-windows-x86_64
+          path: dist/godot-4.7.2-ms2-windows-x86_64.zip
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  release:
+    # Publishes the two archives and SHA256SUMS.txt as a GitHub Release: on a pushed engine-* tag, or by hand from main
+    # with a release tag (the tag is then made on the commit that was built).
+    needs: [linux, windows]
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/engine-')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: godot-4.7.2-ms2-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum godot-4.7.2-ms2-linux-x86_64.tar.xz godot-4.7.2-ms2-windows-x86_64.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Publish
+        run: |
+          [[ "$TAG" =~ ^engine-4\.7\.2-ms[0-9]+$ ]] || { echo "release tag must look like engine-4.7.2-ms1: $TAG" >&2; exit 1; }
+          cat > notes.md <<EOF
+          Godot 4.7.2-stable (mono) with the patches in [engine/patches](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/engine/patches),
+          built by engine/build.sh from commit $GITHUB_SHA. It runs the game with the separate render thread;
+          see [docs/render-thread.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/render-thread.md).
+
+          Each archive holds the .NET editor (with its GodotSharp folder) and the release export template.
+          Check the downloads against SHA256SUMS.txt.
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Godot 4.7.2 engine for MS2Godot ($TAG)" --notes-file notes.md \
+            dist/godot-4.7.2-ms2-linux-x86_64.tar.xz dist/godot-4.7.2-ms2-windows-x86_64.zip dist/SHA256SUMS.txt
