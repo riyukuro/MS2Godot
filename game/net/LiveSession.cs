@@ -1885,7 +1885,11 @@ public partial class LiveSession : Node
         string dir = Settings.DataDir;
         if (questKinds == null || questKindsDir != dir) {
             questKindsDir = dir;
-            questKinds = new Ms2.Quest.QuestKinds.Background(() => Ms2.Quest.QuestKinds.Load(Ms2.Formats.Pack.PackSet.Shared(dir)),
+            // the session's pack set is taken here: PackSet.Shared on the pool thread could replace a newer data folder's set
+            Ms2.Formats.Pack.PackSet packs = null;
+            Exception missing = null;
+            try { packs = Ms2.Formats.Pack.PackSet.Shared(dir); } catch (Exception e) { missing = e; }
+            questKinds = new Ms2.Quest.QuestKinds.Background(() => packs != null ? Ms2.Quest.QuestKinds.Load(packs) : throw missing,
                 e => GD.Print($"live: quest table unavailable ({e.Message})"));
         }
         var kinds = questKinds;
