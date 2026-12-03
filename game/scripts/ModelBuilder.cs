@@ -740,11 +740,12 @@ public sealed class ModelBuilder
 
     /// <summary>
     /// The material a shadow-only copy of a field mesh draws with (FieldBuilder's shadow caster cells): the mesh's own field
-    /// material, parameters and all, in the CASTER form of its shader, which declares no instance uniform. The drawn form's
-    /// ms2_light_off and ms2_receive only change the lit colour, which the shadow pass does not write, so the shadow is the
-    /// same; without them the copy holds no block of Godot's instance uniform buffer (one per instance whose materials
-    /// declare any, 4096 in all). One per drawn material, shared by all its cells. Null when the mesh's material is not a
-    /// field form with no next pass.
+    /// material, parameters and all, in the CASTER form of its shader, which declares no instance uniform. That form has
+    /// ms2_light_off and ms2_receive as constants at their defaults, and the shadow cells never set either (MaskLights and
+    /// ReceiveParam set the drawn cells only), so the shadow is the same (ms2_receive also scales the glass alpha); without
+    /// them the copy holds no block of Godot's instance uniform buffer (one per instance whose materials declare any,
+    /// InstanceUniformCensus.BufferBlocks in all). One per drawn material, shared by all its cells. Null when the mesh's
+    /// material is not a field form with no next pass.
     /// </summary>
     public static ShaderMaterial FieldCaster(Mesh mesh)
     {
@@ -1034,8 +1035,8 @@ public sealed class ModelBuilder
     /// <summary>
     /// The INSTANCE_PARAMS form of a character or glow shader form (the same form otherwise), or <paramref name="s"/> itself
     /// when it is that form already or not one of those shaders. Godot gives every instance whose materials declare an
-    /// instance uniform one block of 16 vec4s of the global shader-parameter buffer (buffer_size 65536: about 4096 blocks)
-    /// whether a value is set or not, and past the end prints "Too many instances using shader instance variables" and
+    /// instance uniform one block of 16 vec4s of the global shader-parameter buffer (InstanceUniformCensus.BufferBlocks in
+    /// all) whether a value is set or not, and past the end prints "Too many instances using shader instance variables" and
     /// applies none of the instance's values. Most meshes never set one, so their shaders' default form declares none and
     /// reads the defaults as constants; this form is for the meshes that do: a mesh a kf sequence's alpha can drive
     /// (HasAlphaController) and its glow twin from the build, a fading mesh through NodeFade's override, a chaos light

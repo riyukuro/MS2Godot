@@ -168,8 +168,8 @@ varying vec2 env_uv;
 // The field lights that do not reach this copy, one bit per light in FieldLights order (FieldLightSet.Unlit: the client's
 // per-receiver relight, range and MaxPointLights / MaxSpotLights); 0, the default, takes every light.
 // The CASTER form (ModelBuilder.FieldCaster: the field's shadow-only cells) declares no instance uniform: Godot gives every
-// instance whose materials declare one a block of the instance uniform buffer (4096 blocks in all), and a shadow-only draw
-// uses neither value.
+// instance whose materials declare one a block of the instance uniform buffer (buffer_size / 16 blocks in all), and the
+// shadow cells never set either, so the constants are the values they drew with.
 #ifdef CASTER
 const float ms2_light_off = 0.0;
 #else

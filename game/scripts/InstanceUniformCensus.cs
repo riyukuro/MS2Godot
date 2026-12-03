@@ -6,12 +6,18 @@ namespace Ms2Godot;
 
 /// <summary>Diagnostic, off unless MS2_IUCENSUS is set: how many geometry instances hold a block of Godot's global
 /// shader-parameter buffer. Godot gives every instance whose materials declare an <c>instance uniform</c> one block of 16 vec4s
-/// (MAX_INSTANCE_UNIFORM_INDICES) of <c>rendering/limits/global_shader_variables/buffer_size</c> (65536 vec4s by default, about
-/// 4096 instances; project.godot sets 262144, 16384); past that it prints "Too many instances using shader instance variables"
+/// (MAX_INSTANCE_UNIFORM_INDICES) of <c>rendering/limits/global_shader_variables/buffer_size</c> (65536 vec4s by default, 4096
+/// instances; project.godot sets 262144, 16384); past that it prints "Too many instances using shader instance variables"
 /// and the instance's values are not applied. Hidden instances hold theirs too, and an instance keeps its block from its first
 /// sync with such a material until it is freed: hiding it, an override that declares none, a null mesh or a null base give
 /// nothing back (measured on Godot 4.7.2: 3000 such instances, then any of those on all of them, then 3000 more: 1905 "Too many"
-/// errors each; freeing them: none).
+/// errors each; freeing them: none). The engine's reason (servers/rendering/instance_uniforms.cpp, 4.7.2): a material change
+/// (materials_start) only marks the instance's parameters invalid and keeps them, and materials_finish frees the block only
+/// when the instance has no parameter at all, so the block goes back only at instance_free. SetInstanceShaderParameter of a
+/// name no material declares adds a parameter too, so it also takes a block, which this census does not see (it counts the
+/// declared parameter lists): set one only after the material that declares it (NodeFade.Apply, UseInstanceParams first).
+/// BufferBlocks is the project setting; the compatibility renderer keeps the buffer in a uniform block capped by the
+/// driver's GL_MAX_UNIFORM_BLOCK_SIZE (64 KB on most, 256 blocks), whatever the setting.
 /// The census asks the server for each instance's parameter list (what the
 /// allocation is decided on) and prints the count by shader (by its parameter names) and by creator (the nearest C# node above
 /// it and the node name with digits folded), at frame 300 and every 1200 frames after.</summary>

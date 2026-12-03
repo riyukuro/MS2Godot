@@ -1245,7 +1245,8 @@ public sealed class FieldBuilder
     void AddShadowCells(Node parent, string name, Mesh mesh, List<FieldEntity> ents, Transform3D local)
     {
         // the drawn material in its form with no instance uniform (ModelBuilder.FieldCaster): a cell holds no block of the
-        // 4096-block instance uniform buffer, which the cells of a large field (82000000: about 2800) alone would pass
+        // instance uniform buffer (InstanceUniformCensus.BufferBlocks), of which the cells of a large field (82000000: about
+        // 2800) took two thirds at the default size
         var caster = ModelBuilder.FieldCaster(mesh);
         foreach (var cell in ents.GroupBy(CellKey))
         {

@@ -35,8 +35,13 @@ namespace Ms2Godot.Tests;
 /// the buffer. Fields: MS2_IUBUDGET_FIELDS (comma separated field ids or xblocks) or 82000000, Tria, Kerning City, the two fields
 /// with the most npc points (02000378_bf, 02020061_bf), Black Bean's field (02000551_bf) and Blue Rook's dungeon (02200001_dg).
 /// An entry "npcs:&lt;npc id&gt;x&lt;count&gt;" is a built case: no field, that many of the npc (the check fails on
-/// 23000101x1600: 8 blocks each, 78% of 16384). A field the data set lacks is printed and skipped. Needs MS2_DATA and MS2_NIFXML
-/// (or local.cfg). Quits with 0 when every field is within the share, else 1.
+/// 23000101x1600: 8 blocks each, 78% of 16384). A field the data set lacks is printed and skipped (a run that measures no
+/// field fails). Not counted, so the rest of the buffer is theirs: the players (a pc holds none until it is faded once, by an
+/// invincibility blink or an alpha buff through NodeFade, and then its body, equips and face hold about 21 blocks until it
+/// leaves: Tria's capacity of 200 is about 4200, 100 players on 82000000 about 2100, which with its 6835 at shadow level 4 is
+/// 55% of 16384), their pets and mounts, the skill and hit effects of a fight, and the UI's 3D views (a portrait copy of a
+/// pc, about 21 more). Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when every field is within the share,
+/// else 1.
 /// </summary>
 public partial class InstanceBudgetCheck : Node3D
 {
@@ -50,7 +55,7 @@ public partial class InstanceBudgetCheck : Node3D
     RegionSpawnTable regions;
     List<string> fields;
     double share = 0.75;
-    int index, wait, nextObject = 1;
+    int index, wait, nextObject = 1, measured;
     // the field in the tree, waiting a frame for its instances' materials
     Node3D world, npcParent;
     FieldContents contents;
@@ -219,6 +224,7 @@ public partial class InstanceBudgetCheck : Node3D
         var shaders = string.Join(", ", fieldTally.ByShader.OrderByDescending(x => x.Value).Take(6).Select(x => $"{x.Key} {x.Value}"));
         GD.Print($"instance budget {name}: {total} blocks of {InstanceUniformCensus.BufferBlocks} ({100.0 * total / InstanceUniformCensus.BufferBlocks:0.#}%): "
             + $"world, props and actors {fieldTally.Blocks} ({shaders}); {npcs} spawn point npcs {npcBlocks}; {mobs} region mobs {mobBlocks}; {blocksOf.Count} npc models counted");
+        measured++;
         if (total > limit) fails.Add($"{name}: {total} blocks, over {share:0.##} of {InstanceUniformCensus.BufferBlocks} ({limit})");
     }
 
@@ -237,7 +243,8 @@ public partial class InstanceBudgetCheck : Node3D
     void Finish()
     {
         SetProcess(false);
-        GD.Print($"instance budget: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
+        if (measured == 0) fails.Add("no field measured: none of them is in this data set");
+        GD.Print($"instance budget: {measured} of {fields.Count} measured, {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 }
