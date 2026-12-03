@@ -1028,7 +1028,7 @@ public sealed class FieldBuilder
                     mi++;
                     continue;
                 }
-                // an opaque mesh: per-cell draws (AddDrawCells); from here on, a blended one
+                // an opaque mesh: its copies in compact groups, one MultiMesh each (AddDrawCells); from here on, a blended one
                 if (!mesh.AlphaBlendOn)
                 {
                     AddDrawCells(visuals, ents, mesh, local, frozen ? freezeAt : -1f, noRecv, lightOff, $"{ents[0].ModelName}{mi++}");
@@ -1060,8 +1060,8 @@ public sealed class FieldBuilder
                 }
                 // the sun's shadow: a MultiMesh is culled as a whole, and its box spans the field, so as one caster every copy is drawn
                 // again in every shadow cascade. The shadow casters are per-cell twins (tight boxes, culled per cascade); an opaque
-                // mesh's visible copies are per-cell too (AddDrawCells, above), a blended mesh's stay one MultiMesh for its alpha
-                // sort key. A blended mesh gets none: its BLEND/ADD (depth_draw_never) or SHELL material
+                // mesh's visible copies are split in compact groups (AddDrawCells, above), a blended mesh's stay one MultiMesh for
+                // its alpha sort key. A blended mesh gets none: its BLEND/ADD (depth_draw_never) or SHELL material
                 // is transparent, and Godot leaves transparent materials out of the shadow pass (observed: Henesys, Ellinia and Tria
                 // stills are pixel-identical with and without its casters). The glow twin casts none.
                 // STILL-OPEN: the client's shadow culling keeps a blended mesh whose own material alpha is 1
@@ -1168,7 +1168,7 @@ public sealed class FieldBuilder
     }
 
     /// <summary>Edge of a cell of the shadow casters (<see cref="AddShadowCells"/>), game units.</summary>
-    public const float ShadowCell = 3000f;
+    const float ShadowCell = 3000f;
     public int ShadowCasters;
     /// <summary>The opaque static meshes' drawn groups (<see cref="AddDrawCells"/>).</summary>
     public int DrawCells;

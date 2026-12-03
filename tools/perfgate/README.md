@@ -76,22 +76,22 @@ Each window records:
 - `gpu_avg_ms`, `gpu_max_ms`: the GPU time of the viewport's frame. They are recorded only.
 - `render_cpu_avg_ms`, `render_cpu_max_ms`: the render thread's CPU time for culling and draw submission. They are recorded only.
 
-The baseline's 10 runs (one gpu session each, on an RTX 3060 shared with other jobs) gave the same count rows in every run: every draw call, primitive, object drawn and memory row is exact. The times move a lot. The GPU's own work is about 3.3 ms a frame when the GPU is free, and other jobs on the GPU add the rest.
+The baseline's 10 runs (one gpu session each, on an RTX 3060 shared with other jobs) gave the same count rows in every run: every draw call, primitive, object drawn and memory row is exact. The times move a lot. The GPU's own work is about 2.5 ms a frame when the GPU is free, and other jobs on the GPU add the rest. The rows below are from the 10 runs made after the opaque field meshes were split in compact groups (one MultiMesh per mesh before: 805 draw calls and 1,442,178 primitives in `idle`, 3.3-5.5 ms GPU); those runs shared the GPU with more jobs, so their worst times are higher. The times are recorded only.
 
 | Window | Draw calls | Primitives | Objects drawn | Video / texture / buffer MB | GPU ms avg (worst frame) | Render CPU ms avg |
 |---|---|---|---|---|---|---|
-| `idle` | 805 | 1,442,178 | 2,420 | 319.3 / 196.1 / 52.8 | 3.3-5.5 (6.8-13.0) | 1.6-2.0 |
-| `idle_3_open` | 1,423 | 1,456,553 | 4,930 | 419.7 / 287.3 / 58.6 | 3.4-5.5 (7.3-11.6) | 2.5-2.9 |
-| `idle_live` | 883 | 1,443,226 | 3,029 | 409.7 / 279.7 / 56.2 | 3.3-4.9 (6.8-8.8) | 1.6-1.9 |
-| `move` | 919 | 1,489,860 | 3,042 | 409.9 / 279.9 / 56.2 | 3.3-5.0 (6.6-9.0) | 1.7-1.9 |
-| `remotes` | 1,413 | 1,613,440 | 3,796 | 416.3 / 280.7 / 61.7 | 3.9-11.7 (7.3-19.2) | 2.4-2.9 |
-| `open.inventory` | 1,046 | 1,444,500 | 3,275 | 321.5 / 198.2 / 52.8 | 3.1-8.2 (5.1-14.7) | 1.9-3.1 |
-| `open.myinfo` | 972 | 1,451,749 | 3,335 | 343.9 / 211.5 / 58.5 | 2.7-5.2 (3.0-8.3) | 1.8-2.9 |
-| `open.skill` | 1,005 | 1,444,018 | 3,054 | 352.2 / 222.1 / 56.2 | 2.7-5.4 (3.0-8.9) | 1.8-2.5 |
-| `open.quest` | 882 | 1,443,683 | 2,906 | 359.6 / 229.5 / 56.2 | 3.1-6.0 (6.1-11.2) | 1.8-2.1 |
-| `open.worldmap` | 1,504 | 1,456,761 | 7,845 | 397.6 / 267.4 / 56.4 | 3.2-5.9 (5.9-10.5) | 2.5-3.0 |
-| `open.shop` | 1,006 | 1,445,847 | 3,880 | 409.6 / 279.5 / 56.2 | 3.4-6.6 (6.9-9.3) | 1.9-3.0 |
-| `open.options` | 979 | 1,445,578 | 2,928 | 409.8 / 279.7 / 56.3 | 3.4-6.3 (6.8-10.2) | 1.7-3.7 |
+| `idle` | 828 | 1,111,870 | 2,443 | 318.9 / 195.7 / 52.8 | 2.7-12.2 (7.2-22.8) | 1.6-2.7 |
+| `idle_3_open` | 1,446 | 1,126,245 | 4,953 | 419.3 / 286.9 / 58.6 | 3.1-14.0 (8.0-43.9) | 2.1-7.2 |
+| `idle_live` | 906 | 1,112,918 | 3,052 | 409.3 / 279.3 / 56.2 | 2.6-11.6 (6.7-42.0) | 1.3-4.3 |
+| `move` | 941 | 1,152,732 | 3,064 | 409.5 / 279.5 / 56.2 | 2.8-11.9 (7.5-26.0) | 1.3-2.7 |
+| `remotes` | 1,434 | 1,269,120 | 3,817 | 415.9 / 280.3 / 61.7 | 2.8-13.3 (6.2-26.8) | 2.1-3.4 |
+| `open.inventory` | 1,069 | 1,114,192 | 3,298 | 321.1 / 197.8 / 52.8 | 2.4-16.8 (2.6-22.0) | 1.8-4.0 |
+| `open.myinfo` | 995 | 1,121,441 | 3,358 | 343.5 / 211.0 / 58.5 | 2.4-15.3 (2.6-23.1) | 1.5-2.7 |
+| `open.skill` | 1,028 | 1,113,710 | 3,077 | 351.8 / 221.7 / 56.2 | 2.4-10.8 (2.5-20.5) | 1.9-2.8 |
+| `open.quest` | 905 | 1,113,375 | 2,929 | 359.2 / 229.1 / 56.2 | 2.4-11.8 (2.6-20.9) | 1.6-2.3 |
+| `open.worldmap` | 1,527 | 1,126,453 | 7,868 | 397.2 / 267.0 / 56.4 | 2.5-14.3 (2.7-25.7) | 2.6-4.3 |
+| `open.shop` | 1,029 | 1,115,539 | 3,903 | 409.2 / 279.1 / 56.2 | 2.4-12.7 (2.9-22.5) | 1.2-2.9 |
+| `open.options` | 1,002 | 1,115,270 | 2,951 | 409.4 / 279.3 / 56.3 | 3.2-12.2 (5.0-19.7) | 1.6-4.3 |
 
 The gpu rows were added to the baseline from their own 10 runs (`PerfGate baseline-add tools/perfgate/baseline.json gpu. RUN...`). That command makes only the rows that start with the prefix, and keeps every other row and its limit as it is. The runs' inputs must be the baseline's. It records the prefix and the run count under `added`, and the runs' device as `gpu_device`.
 
