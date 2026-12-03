@@ -6,10 +6,49 @@ public sealed class ModelBone
 {
     public string Name;
     public string FileName;               // the node's name in the file (Name is made unique per model, see NifFile.NodeName)
+    /// <summary>
+    /// The name this bone has on a Godot skeleton and in an animation track path: <see cref="Name"/> when the engine takes it,
+    /// else a form it takes (see <see cref="SkeletonNames.Assign"/>). A node's name in the file is any string, or none
+    /// (NiObjectNET name; GetObjectByName only compares names, NiNode.cpp:732-750), so a model has nodes called ""
+    /// or "EYA:0"; Skeleton3D.AddBone refuses an empty name and one with ':' or '/', and the bones after it shift down by one.
+    /// Every lookup by the file's name (a KF channel, a controller target, <see cref="ModelData.BoneIndex"/>) keeps using
+    /// <see cref="Name"/>.
+    /// </summary>
+    public string SkeletonName { get => skeletonName ?? Name; set => skeletonName = value; }
+    string skeletonName;
     public int Parent = -1;               // index into Bones, -1 = child of the scene root
     public Xform Rest;                    // local rest transform (= skin bind pose on shipped humanoids)
     public Xform World;                   // rest transform relative to the scene root
     public int Block = -1;                // the node's block in the file
+}
+
+/// <summary>The skeleton names of a model's bones (<see cref="ModelBone.SkeletonName"/>).</summary>
+public static class SkeletonNames
+{
+    /// <summary>Whether Skeleton3D.AddBone takes <paramref name="name"/>: not empty, no ':' or '/'.</summary>
+    public static bool Accepted(string name) => !string.IsNullOrEmpty(name) && name.AsSpan().IndexOfAny(':', '/') < 0;
+
+    /// <summary>The skeleton name a node of the file named <paramref name="name"/> has when the skeleton refuses the name (':' and '/'
+    /// become '_'); a name the skeleton takes, and an empty one (it names no node a lookup can ask for), stay as they are.</summary>
+    public static string Safe(string name) => Accepted(name) || string.IsNullOrEmpty(name) ? name : name.Replace(':', '_').Replace('/', '_');
+
+    /// <summary>
+    /// Gives every bone whose <see cref="ModelBone.Name"/> the skeleton refuses another name, bone order kept: ':' and '/' become
+    /// '_', an empty name becomes "blk" + the node's block, and a name another bone already has gets "#" + the block
+    /// (the form <see cref="Nif.NifFile.NodeName"/> uses for repeated names). A name the skeleton takes is left as it is.
+    /// </summary>
+    public static void Assign(List<ModelBone> bones)
+    {
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var b in bones) if (Accepted(b.Name)) used.Add(b.Name);
+        foreach (var b in bones)
+        {
+            if (Accepted(b.Name)) continue;
+            string n = string.IsNullOrEmpty(b.Name) ? "blk" + b.Block : Safe(b.Name);
+            while (!used.Add(n)) n += "#" + b.Block;
+            b.SkeletonName = n;
+        }
+    }
 }
 
 /// <summary>Which faces a mesh's draw culls (<see cref="ModelMesh.Cull"/>).</summary>
@@ -1371,6 +1410,7 @@ public sealed class ModelData
             }
         }
         Add(root, -1, Xform.Identity);
+        SkeletonNames.Assign(md.Bones);
 
         var masters = keepMasterParticles || onlyBlock >= 0 ? new HashSet<int>() : MasterParticleBlocks(nif);
         for (int i = onlyBlock >= 0 ? onlyBlock : 0; i < (onlyBlock >= 0 ? Math.Min(onlyBlock + 1, B.Count) : B.Count); i++)
