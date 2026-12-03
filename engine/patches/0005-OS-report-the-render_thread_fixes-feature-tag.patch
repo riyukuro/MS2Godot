@@ -1,29 +1,30 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
 Date: Thu, 3 Dec 2026 09:11:59 -0600
-Subject: [PATCH 4/4] OS: report the render_thread_fixes feature tag
+Subject: [PATCH 5/5] OS: report the render_thread_fixes feature tag
 
 Lets a project select the separate render thread model only on a build that
-carries the text server, shutdown and material list fixes before it, through
-the project setting override
+carries the text server, shutdown, material list and C# handle release fixes
+before it, through the project setting override
 rendering/driver/threads/thread_model.render_thread_fixes.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- core/os/os.cpp | 7 +++++++
- 1 file changed, 7 insertions(+)
+ core/os/os.cpp | 8 ++++++++
+ 1 file changed, 8 insertions(+)
 
 diff --git a/core/os/os.cpp b/core/os/os.cpp
-index ffc0dff..f13a735 100644
+index ffc0dff..bcce8e2 100644
 --- a/core/os/os.cpp
 +++ b/core/os/os.cpp
-@@ -478,6 +478,13 @@ bool OS::has_feature(const String &p_feature) {
+@@ -478,6 +478,14 @@ bool OS::has_feature(const String &p_feature) {
  		return _writing_movie;
  	}
  
 +	// Marker of the MS2Godot engine patches (glyph atlas upload copy, render device owner at quit, material update
-+	// list unlink under its mutex): a project can pick the separate render thread only on a build that has them,
-+	// through "rendering/driver/threads/thread_model.render_thread_fixes".
++	// list unlink under its mutex, C# handle release before the reference drop on dispose): a project can pick the
++	// separate render thread only on a build that has them, through
++	// "rendering/driver/threads/thread_model.render_thread_fixes".
 +	if (p_feature == "render_thread_fixes") {
 +		return true;
 +	}

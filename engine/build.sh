@@ -44,16 +44,18 @@ cd "$src"
 base=$(git rev-parse "$tag^{commit}")
 [ "$base" = "$tag_commit" ] || { echo "build.sh: $tag is $base, expected $tag_commit" >&2; exit 1; }
 
-# Apply the patches once, as commits on a local branch (the version hash then names the patched tree).
-if ! git rev-parse -q --verify refs/heads/ms2-patches > /dev/null; then
-    git checkout -q -b ms2-patches "$tag_commit"
+# Apply the patches as commits on a local branch (the version hash then names the patched tree). The branch is made
+# again from the tag whenever its changes differ from engine/patches, so an edited patch never builds a stale tree.
+patch_ids() { git patch-id --stable | cut -d' ' -f1; }
+want=$(cat "$here"/patches/*.patch | patch_ids)
+have() { git log --reverse -p --format='commit %H' "$tag_commit"..ms2-patches | patch_ids; }
+if ! git rev-parse -q --verify refs/heads/ms2-patches > /dev/null || [ "$(have)" != "$want" ]; then
+    git checkout -q -B ms2-patches "$tag_commit"
     git -c user.name=build -c user.email=build@localhost -c commit.gpgsign=false am -q --committer-date-is-author-date \
         "$here"/patches/*.patch
 fi
 [ "$(git rev-parse --abbrev-ref HEAD)" = ms2-patches ] || git checkout -q ms2-patches
-want=$(ls "$here"/patches/*.patch | wc -l)
-have=$(git rev-list --count "$tag_commit"..ms2-patches)
-[ "$have" = "$want" ] || { echo "build.sh: ms2-patches has $have commits, engine/patches has $want" >&2; exit 1; }
+[ "$(have)" = "$want" ] || { echo "build.sh: ms2-patches does not match engine/patches" >&2; exit 1; }
 
 # Prebuilt libraries as in the official builds, into bin/build_deps (LOCALAPPDATA unset: the scripts then use bin/):
 # AccessKit (screen reader support) for both; ANGLE, the Direct3D 12 SDK and Mesa NIR, and WinRT headers for Windows.
