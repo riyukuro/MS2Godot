@@ -18,7 +18,7 @@ namespace Ms2Godot.Tests;
 /// - without the prep (the shape before it) a first spawn reads its model and decodes its textures on the main thread;
 /// - a listed row spawned before its turn takes its prep (waits for its worker) and decodes nothing on the main thread,
 ///   and its clips are made under the loading screen (its attack in play makes none);
-/// - under the loading screen the listed rows are built, a covered frame's steps within the budget plus one body;
+/// - under the loading screen the listed rows are built, a covered frame's steps within the budget plus one step;
 /// - after that a spawn of each reads no model and decodes nothing, and has the body a spawn without the prep has (its
 ///   meshes and bones);
 /// - out of the loading screen no body is built ahead (the workers still run), and a field left drops the rest.
@@ -96,8 +96,8 @@ public partial class NpcModelPrepCheck : Node3D
         double ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         if (phase == 0)
         {
-            // under the loading screen: the frame's steps stay within the budget, one body over it at most
-            if (NpcLayer.PrepBuilt - built0 > 1 && ms > 10.0 + NpcLayer.PrepMaxStepMs)
+            // under the loading screen: the frame's steps stay within the budget, one step (a body or a clip) over it at most
+            if (NpcLayer.PrepBuilt - built0 > 1 && ms > 10.0 + System.Math.Max(NpcLayer.PrepMaxStepMs, NpcLayer.PrepClipMaxMs))
                 fails.Add($"a covered frame built {NpcLayer.PrepBuilt - built0} bodies in {ms:0.0} ms");
             if (layer.ModelsQueued > 0 || layer.ClipsQueued > 0) return;
             GD.Print($"npc model prep: {NpcLayer.PrepBuilt} bodies built and {NpcLayer.PrepClipsMade} clips made under the loading screen in {NpcLayer.PrepMs:0.0} ms (longest body {NpcLayer.PrepMaxStepMs:0.0} ms, clip {NpcLayer.PrepClipMaxMs:0.0} ms) over {frames} frames; workers read {NpcLayer.PrepReadOff} models with {NpcLayer.PrepClipsRead} clips and decoded {NpcLayer.PrepDecodedOff} textures; managed heap {System.GC.GetTotalMemory(false) / 1048576.0:0} MB");

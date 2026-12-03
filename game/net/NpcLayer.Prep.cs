@@ -279,6 +279,7 @@ public sealed partial class NpcLayer
         }
         if (!NpcBakes.Covered()) return;            // in play no body is built ahead: a spawn builds its own
         long t0 = Stopwatch.GetTimestamp();
+        int built = 0;
         while (prepQueue.Count > 0)
         {
             var p = prepQueue.Peek();
@@ -288,12 +289,14 @@ public sealed partial class NpcLayer
             prepQueue.Dequeue();
             long s0 = Stopwatch.GetTimestamp();
             TakePrep(p, true);
+            built++;
             double ms = Stopwatch.GetElapsedTime(s0).TotalMilliseconds;
             PrepMs += ms;
             PrepMaxStepMs = Math.Max(PrepMaxStepMs, ms);
         }
-        // then the built models' clips, one at least a frame
-        bool one = true;
+        // then the built models' clips in the rest of the budget, one at least in a frame that built no body: a frame
+        // goes over the budget by one step at most
+        bool one = built == 0;
         while (clipWarm.Count > 0 && (one || Stopwatch.GetElapsedTime(t0).TotalMilliseconds < PrepCoveredMs))
         {
             one = false;

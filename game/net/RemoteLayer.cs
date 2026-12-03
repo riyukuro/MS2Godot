@@ -575,7 +575,9 @@ public sealed partial class RemoteLayer : Node3D
         combat = new CombatLayer(packs, mb, EffectTable.For(packs), this) { Lease = field.ModelLease };
         npcs.Combat = combat;
         npcs.Preload = field.EffectPreloader;
-        npcs.PrepareModels(field.EffectPreloader?.Npcs);   // the models of the npcs the field can spawn, built under the loading screen
+        // the models of the npcs the field can spawn, built under the loading screen (it comes up before the field is built);
+        // a layer made in play preps none: its spawns build their own, as after the loading screen
+        if (NpcBakes.Covered()) npcs.PrepareModels(field.EffectPreloader?.Npcs);
         field.AddChild(tags = new LiveNameTags(packs)
         {
             InParty = id => LiveSession.Instance?.Party is { } p && p.PartyId != 0 && p.Find(id) != null,
