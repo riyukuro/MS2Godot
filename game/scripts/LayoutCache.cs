@@ -14,7 +14,7 @@ namespace Ms2Godot;
 /// <summary>
 /// The movies' layouts (<see cref="LayoutJson.Build"/>), kept per install in the folder of the client's Gfx.m2d
 /// (user://uigen/KEY/, next to the UI code built from the same archive): one file per movie in <see cref="LayoutCodec"/>'s
-/// form, keyed by the hashes of Gfx.m2d and Gfx.m2h and the build of the layout code. A session reads a movie's file
+/// form, keyed by the hashes of Gfx.m2d and Gfx.m2h and the layout format version (<see cref="LayoutCodec.Version"/>). A session reads a movie's file
 /// once, its symbols decoded as they are first asked for; a movie used as a library reads the same file without its
 /// imports. A missing, stale or damaged file builds the layout from the movie as before, and writes the file.
 /// MS2_UICACHE=off builds every layout as without the cache; =check builds it too and logs the first difference.
@@ -31,7 +31,11 @@ public static class LayoutCache
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, Set> sets = new();
 
-    static string Build => CacheStore.Build(typeof(LayoutJson).Assembly);
+    /// <summary>The build part of a layout file's key: the layout format version, not a module version id. A game update that
+    /// leaves the layouts as they were (any change to another library, to the game's own code) builds none of them again at
+    /// setup (27 to 47 s of every player's first launch after each such update, Debug build); one that changes them bumps
+    /// <see cref="LayoutCodec.Version"/>, and LayoutFormTests holds that.</summary>
+    internal static string Build => "form" + LayoutCodec.Version;
 
     // the name as asked, case kept: a movie asked as an import's name and as its archive entry's ("CommonResource",
     // "commonResource") builds a layout of each name (its "movie" is the name), and each keeps its own file

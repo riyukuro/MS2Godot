@@ -139,7 +139,13 @@ public static class PackIndex
 
     static string Piece(string archive) => "index-" + archive.Replace('\\', '/').Replace('/', '_').ToLowerInvariant();
 
-    static string Build => CacheStore.Build(typeof(PackIndex).Assembly, typeof(M2dReader).Assembly);
+    /// <summary>What the index files hold: bump when an edit to this file changes an index's bytes (PackIndexFormTests hashes the
+    /// file and fails until it is bumped or the new hash recorded). The build part of the key is this and the archive reader
+    /// package's build, not Ms2.Formats' own: a game update that leaves this file as it was reads every index as before.</summary>
+    internal const int FormVersion = 1;
+
+    internal static string Build =>
+        "form" + FormVersion + "," + typeof(M2dReader).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
 
     // The body: the entry count, then per entry the header fields and the name, stored as the length of the prefix it
     // shares with the previous name plus the rest (UTF-8): names are listed folder by folder, so most of each is shared.

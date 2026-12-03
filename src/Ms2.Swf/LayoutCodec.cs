@@ -141,6 +141,14 @@ public static class LayoutCodec
 {
     const uint Magic = 0x314C534D;   // "MSL1"
 
+    /// <summary>
+    /// What the layout files hold, as the install's layout cache keys it (game/scripts/LayoutCache.cs: the movies' hashes plus
+    /// this number, not the build of a library). Bump it when an edit to this library (the movie reader, the layout builder, the
+    /// ABC translator, this codec) changes any layout's bytes: every install then builds its layouts again once. The guard in
+    /// Ms2.Formats.Tests (TableFormTests) hashes the library's source and fails until this is bumped or the new hash recorded.
+    /// </summary>
+    public const int Version = 1;
+
     enum Tag : byte { Null, Object, Array, Int32, Int64, Double, Single, True, False, String, UInt32, Symbols, Skippable }
 
     // ---- write ----

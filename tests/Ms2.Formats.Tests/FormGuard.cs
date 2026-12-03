@@ -47,4 +47,26 @@ static class FormGuard
         Assert.Ignore("source tree not found");
         return null!;
     }
+
+    /// <summary>Every .cs file under the folder <paramref name="rel"/> (no bin/obj), in name order, each as "name\ntext\n--\n".</summary>
+    public static string ReadFolder(string rel)
+    {
+        var root = Path.Combine(FindRoot(), rel);
+        var sb = new StringBuilder();
+        foreach (var f in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
+                     .Select(f => Path.GetRelativePath(FindRoot(), f).Replace('\\', '/'))
+                     .Where(f => !f.Contains("/bin/") && !f.Contains("/obj/"))
+                     .OrderBy(f => f, StringComparer.Ordinal))
+            sb.Append(f).Append('\n').Append(Read(f)).Append("\n--\n");
+        return sb.ToString();
+    }
+
+    static string FindRoot()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "src", "Ms2.Formats")) && File.Exists(Path.Combine(d.FullName, "game", "project.godot")))
+                return d.FullName;
+        Assert.Ignore("source tree not found");
+        return null!;
+    }
 }
