@@ -25,8 +25,11 @@ namespace Ms2Godot.Net;
 /// through a few milliseconds per frame (<see cref="CoveredBudgetMs"/> while the loading screen is still up,
 /// <see cref="FrameBudgetMs"/> after). One step is one effect file: its nif parts' scenes
 /// are read and parsed into the process's model cache (<see cref="CombatLayer.SharedScene"/>, held by the field's lease at
-/// the caster's class) and an effect is made from each new scene once, off the tree, and freed: that builds the meshes
-/// (kept per scene), the shader variants and the textures, which every later play takes from those caches.
+/// the caster's class) and an effect is made from each new scene once: that builds the meshes (kept per scene), the
+/// materials and the textures, which every later play takes from those caches. The effect stays in the tree, hidden and
+/// not processed, until a frame has drawn the field's camera with it (<see cref="Sweep"/>): the renderer compiles a mesh's
+/// shader and pipelines when its instance is first drawn with a camera, hidden or not, so that compile happens behind the
+/// loading screen and not in the frame the effect first plays.
 /// </summary>
 public sealed partial class EffectPreload : Node
 {
@@ -44,6 +47,12 @@ public sealed partial class EffectPreload : Node
     readonly Dictionary<string, EffectScene> held = new();
     /// <summary>The scenes an effect was made from once in this process (their meshes are built and kept per scene).</summary>
     static readonly ConditionalWeakTable<EffectScene, object> built = new();
+    /// <summary>The effects made by the steps, kept in the tree (hidden, not processed) until a frame has drawn the field's
+    /// camera with them, with the frame count they were added at.</summary>
+    readonly List<(EffectInstance Fx, long Frame)> warming = new();
+    /// <summary>The frame count from which the viewport has had a current camera while effects wait (-1 while it has none,
+    /// or none wait: a frame without a camera draws no 3D and compiles nothing).</summary>
+    long cameraSince = -1;
 
     /// <summary>The time a frame after the load gives the list, and while the loading screen still covers the field (the
     /// own PC's skill book comes with its FieldAddUser, after the build and before the loading screen closes).</summary>
@@ -152,8 +161,10 @@ public sealed partial class EffectPreload : Node
                 }
                 if (sc == null || built.TryGetValue(sc, out _)) continue;
                 built.Add(sc, null);
-                var inst = new EffectInstance(sc, mb, 1f, 0, part.UseLighting, true, part.Duration <= 0);
-                inst.Free();
+                var inst = new EffectInstance(sc, mb, 1f, 0, part.UseLighting, true, part.Duration <= 0)
+                    { Visible = false, ProcessMode = ProcessModeEnum.Disabled };
+                AddChild(inst);
+                warming.Add((inst, Engine.GetFramesDrawn()));
                 Built++;
             }
         }
@@ -163,8 +174,28 @@ public sealed partial class EffectPreload : Node
         return true;
     }
 
+    /// <summary>Effects still waiting for their frame (<see cref="warming"/>).</summary>
+    public int Warming => warming.Count;
+
+    /// <summary>Frees the effects a frame has drawn the viewport's camera with since they were made.</summary>
+    void Sweep()
+    {
+        long now = Engine.GetFramesDrawn();
+        if (GetViewport()?.GetCamera3D() == null) { cameraSince = -1; return; }
+        if (cameraSince < 0) cameraSince = now;
+        int keep = 0;
+        foreach (var w in warming)
+            if (Math.Max(w.Frame, cameraSince) < now) w.Fx.Free();
+            else warming[keep++] = w;
+        warming.RemoveRange(keep, warming.Count - keep);
+        if (warming.Count > 0) return;
+        cameraSince = -1;
+        GD.Print($"MS2Godot effect preload: made effects drawn with the camera and freed (frame {now})");
+    }
+
     public override void _Process(double delta)
     {
+        if (warming.Count > 0) Sweep();
         if (queue.Count == 0) return;
         long t0 = Stopwatch.GetTimestamp();
         double budget = World.FieldContents.CoverUp ? CoveredBudgetMs : FrameBudgetMs;

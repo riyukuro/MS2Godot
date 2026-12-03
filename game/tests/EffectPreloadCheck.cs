@@ -17,7 +17,9 @@ namespace Ms2Godot.Tests;
 /// their row's skills) and works the list through one effect file per step;</item>
 /// <item>after it every nif part's scene is in the model cache and every drawn mesh of it is built (EffectInstance's mesh
 /// tables), so the first play neither parses nor builds: the model cache gains no entry and no mesh is built;</item>
-/// <item>the preload holds the scenes in the field's lease once each, at the caster's class.</item>
+/// <item>the preload holds the scenes in the field's lease once each, at the caster's class;</item>
+/// <item>the effects it made wait in it, hidden, until a frame has drawn a camera with them (the renderer compiles their
+/// shaders and pipelines then), and are freed after that.</item>
 /// </list>
 /// MS2_FXPRELOAD_SKILL (default 300001) and MS2_FXPRELOAD_NPC (comma list, default 23000101,24000405: a boss and a field
 /// mob) name what is preloaded. Needs MS2_DATA and
@@ -25,13 +27,57 @@ namespace Ms2Godot.Tests;
 /// </summary>
 public partial class EffectPreloadCheck : Node
 {
+    readonly List<string> fails = new();
+    bool sweeps;
+    dynamic pre;
+    NifCache.Lease lease;
+    Node3D parent;
+    int frame, warming;
+    long drawn0;
+
     public override void _Ready()
     {
-        var fails = new List<string>();
-        bool sweeps = NifCache.TimerSweeps;
+        sweeps = NifCache.TimerSweeps;
         NifCache.TimerSweeps = false;
         try { Run(fails); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (pre == null || fails.Count > 0) Finish();
+        else { AddChild(pre); warming = pre.Warming; }
+    }
+
+    /// <summary>The made effects wait in the preload, hidden, until a frame has drawn a camera with them: three frames
+    /// without a camera keep them all, two with one free them all.</summary>
+    public override void _Process(double delta)
+    {
+        if (pre == null) return;
+        frame++;
+        if (frame == 4)
+        {
+            if (pre.Warming != warming) fails.Add($"{warming - pre.Warming} made effects freed before a frame drew a camera");
+            var cam = new Camera3D { Current = true };
+            AddChild(cam);
+            drawn0 = Engine.GetFramesDrawn();
+        }
+        if (frame == 7)
+        {
+            // a headless run draws no frame (Engine.GetFramesDrawn stays), so nothing is freed there either
+            if (Engine.GetFramesDrawn() == drawn0) GD.Print("effect preload: no frame drawn (headless), the free after a camera frame is not checked");
+            else if (pre.Warming != 0) fails.Add($"{pre.Warming} of {warming} made effects still held after frames with a camera");
+            Finish();
+        }
+    }
+
+    void Finish()
+    {
+        try
+        {
+            if (pre != null) pre.Free();
+            lease?.Dispose();
+            parent?.QueueFree();
+            NifCache.Clear();
+        }
+        catch (Exception e) { fails.Add(e.ToString()); }
+        pre = null;
         NifCache.TimerSweeps = sweeps;
         GD.Print($"effect preload: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
@@ -81,9 +127,9 @@ public partial class EffectPreloadCheck : Node
         Check(own.Count > 0, $"npcs {string.Join(",", npcs)} name no spawn, keep, regen, damage or dead effect");
         Check(theirs.Count > own.Count, $"npcs {string.Join(",", npcs)} name no skill effect file");
 
-        var lease = new NifCache.Lease();
+        lease = new NifCache.Lease();
         var mb = new ModelBuilder(spec, packs);
-        dynamic pre = Activator.CreateInstance(PreloadType, packs, mb, lease);
+        pre = Activator.CreateInstance(PreloadType, packs, mb, lease);
         pre.AddSkill(skill, 1, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         foreach (int npc in npcs) pre.AddNpc(npc);
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -110,7 +156,7 @@ public partial class EffectPreloadCheck : Node
         Check(heldN == scenes, $"the lease holds {heldN} entries for {scenes} scenes");
 
         // the first play through the field's effect layer: no parse, no mesh build
-        var parent = new Node3D();
+        parent = new Node3D();
         AddChild(parent);
         var combat = new CombatLayer(packs, mb, table, parent) { Lease = lease };
         var before = NifCache.Count.Models;
@@ -122,9 +168,8 @@ public partial class EffectPreloadCheck : Node
         Check(NifCache.Count.Models == before, $"the first play parsed {NifCache.Count.Models - before} scenes the preload did not");
         Check(BuiltCount() == built0, $"the first play built {BuiltCount() - built0} meshes the preload did not");
         GD.Print($"effect preload: skill {skill} + npcs {string.Join(",", npcs)} ({own.Count} own effects): {steps} effect files, {scenes} scenes, {meshes} meshes in {ms:0.0} ms; first play {play:0.0} ms");
-        lease.Dispose();
-        parent.QueueFree();
-        NifCache.Clear();
+        int made = pre.Built, waiting = pre.Warming;
+        Check(made > 0 && waiting == made, $"{waiting} made effects wait for a frame, {made} made");
     }
 
     /// <summary>The drawn meshes built so far in the mesh tables (both kinds).</summary>

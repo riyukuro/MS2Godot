@@ -42,6 +42,7 @@ public partial class EffectFirstLoadCheck : Node3D
     readonly Stopwatch sw = new();
     int frame, gap, slot = -1, round;
     long pipes0; int tex0;
+    double settleWorst, settleSum;
     Rid vp;
 
     static readonly RenderingServer.RenderingInfo[] PipeKinds = {
@@ -55,6 +56,9 @@ public partial class EffectFirstLoadCheck : Node3D
         foreach (var k in PipeKinds) n += (long)RenderingServer.GetRenderingInfo(k);
         return n;
     }
+
+    /// <summary>The pipeline compilations so far by source (canvas, mesh, surface, draw, specialization).</summary>
+    static string PipeSplit() => string.Join("/", PipeKinds.Select(k => RenderingServer.GetRenderingInfo(k)));
 
     public override void _Ready()
     {
@@ -94,7 +98,7 @@ public partial class EffectFirstLoadCheck : Node3D
             foreach (var it in items) pre.AddFile(it.Xml, Ms2.Audio.SoundMusicEffectState.CasterNpc);
             while (pre.Step()) { }
             GD.Print($"fx first load preload: {pre.Files} effect files, {pre.Scenes} scenes, {pre.Built} built, {pre.Ms:0.0} ms, longest step {pre.MaxStepMs:0.0} ms");
-            pre.Free();
+            AddChild(pre);   // its effects draw once in the settle frames (the field load's frames behind the loading screen)
         }
         recs = new Rec[rounds, items.Count];
         var cam = new Camera3D { Far = 100000, Fov = 50 };
@@ -110,7 +114,13 @@ public partial class EffectFirstLoadCheck : Node3D
         double ms = sw.Elapsed.TotalMilliseconds;
         sw.Restart();
         frame++;
-        if (frame < 30) return;                       // the window and the first frames settle
+        if (frame < 30)                               // the window and the first frames settle (and draw the preload's effects)
+        {
+            if (frame > 1) settleWorst = Math.Max(settleWorst, ms);
+            settleSum += ms;
+            if (frame == 29) GD.Print($"fx first load settle: 29 frames {settleSum:0.0} ms, worst {settleWorst:0.00} ms, pipelines {Pipes()} ({PipeSplit()})");
+            return;
+        }
         if (slot >= 0)
         {
             var r = recs[round, slot];
@@ -170,6 +180,6 @@ public partial class EffectFirstLoadCheck : Node3D
             var r = recs[rd, i];
             GD.Print($"fx first load item: {name} {items[i].Skill} {items[i].Xml} play {r.PlayMs:0.00} worst {r.WorstMs:0.00} pipes {r.Pipes} tex {r.Tex}");
         }
-        GD.Print($"fx first load total: {name} {items.Count} effects, play {tPlay:0.00} ms, worst frame {tWorst:0.00} ms, pipelines {tPipes}, textures {tTex}");
+        GD.Print($"fx first load total: {name} {items.Count} effects, play {tPlay:0.00} ms, worst frame {tWorst:0.00} ms, pipelines {tPipes}, textures {tTex}; pipelines so far {PipeSplit()}");
     }
 }
