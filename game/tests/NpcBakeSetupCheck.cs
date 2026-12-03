@@ -27,6 +27,9 @@ namespace Ms2Godot.Tests;
 /// every file current and bakes nothing.</item>
 /// <item>A model's first use reads its file on a worker thread: the first call returns nothing, a later one the bake, read
 /// from the cache and not baked again.</item>
+/// <item>The stamp: a pass after a whole one opens no bake file (a file removed then is not seen, nor baked); a model whose
+/// file is missing or torn at its use is baked again and drops the stamp, so the next pass checks every file and stamps
+/// again; the setup's full check (CacheStore.CheckBodies) does not take the stamp.</item>
 /// </list>
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
 /// </summary>
@@ -158,6 +161,7 @@ public partial class NpcBakeSetupCheck : Node3D
             if (compared < 30) fails.Add($"only {compared} frames compared");
             Setup();
             Read();
+            Stamp();
             Finish();
         }
         else if (phase == 1 && playAt >= 0 && swapAt < 0 && t > playAt + 5f) { fails.Add("the npc did not move to the baked route"); Finish(); }
@@ -265,6 +269,82 @@ public partial class NpcBakeSetupCheck : Node3D
         if (b2 != null && b2.Texture == null) fails.Add("the next field's bake has no texture");
         fresh.Drop(next);
         if (fresh.Settled(entry) || (b2 != null && b2.Texture != null)) fails.Add("a left field's bakes were kept");
+    }
+
+    /// <summary>The setup bake's stamp (<see cref="NpcBakes.StampFile"/>) after <see cref="Setup"/>'s whole pass.</summary>
+    void Stamp()
+    {
+        var only = new HashSet<string>(benchKfms, StringComparer.OrdinalIgnoreCase);
+        string stamp = Path.Combine(dir, NpcBakes.StampFile);
+        if (!File.Exists(stamp)) { fails.Add("stamp: a whole setup pass wrote no stamp"); return; }
+        string[] Files() => Directory.GetFiles(dir, "animbake-*.bin");
+        int n = benchKfms.Count;
+        // a pass after a whole one opens no bake file: one removed now is not seen (the old pass baked it again)
+        var all = Files();
+        if (all.Length != n) { fails.Add($"stamp: {all.Length} bake files, {n} should"); return; }
+        string other = benchKfms.Last(e => !string.Equals(e, kfm, StringComparison.OrdinalIgnoreCase));
+        string gone = all.First(f => f.Contains(PieceName(other), StringComparison.Ordinal));
+        File.Delete(gone);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var stamped = NpcBakes.BuildAll(packs, mb.Spec, 4, null, only.Contains);
+        double stampedMs = sw.Elapsed.TotalMilliseconds;
+        GD.Print($"npc bake setup check: stamped pass {stamped} in {stampedMs:F2} ms");
+        // the stamp holds the count of the models the whole pass found current, which the log line reports
+        if (stamped.Current != n) fails.Add($"stamp: the stamped pass reports {stamped.Current} current models; the whole pass found {n}");
+        if (!stamped.Stamped || stamped.Baked != 0 || File.Exists(gone))
+            fails.Add($"stamp: the pass after a whole one checked the files (stamped {stamped.Stamped}, baked {stamped.Baked}, the removed file {(File.Exists(gone) ? "baked again" : "not seen")})");
+        // the setup's full check reads every body: no stamp, and the removed file is baked again
+        Ms2.Formats.Cache.CacheStore.CheckBodies = true;
+        NpcBakes.Report full;
+        try { full = NpcBakes.BuildAll(packs, mb.Spec, 4, null, only.Contains); }
+        finally { Ms2.Formats.Cache.CacheStore.CheckBodies = false; }
+        if (full.Stamped || full.Baked != 1 || full.Current != n - 1 || !File.Exists(gone))
+            fails.Add($"stamp: the full check took the stamp or did not bake the removed file again ({full})");
+        // a torn file at a model's use: baked again, and the stamp is dropped
+        string entry = benchKfms.First(e => !string.Equals(e, kfm, StringComparison.OrdinalIgnoreCase));
+        Tear(entry);
+        Use(entry, "torn");
+        if (File.Exists(stamp)) fails.Add("stamp: a torn file at a model's use kept the stamp");
+        var again = NpcBakes.BuildAll(packs, mb.Spec, 4, null, only.Contains);
+        if (again.Stamped || again.Current != n || again.Baked != 0 || !File.Exists(stamp))
+            fails.Add($"stamp: the pass after a torn file did not check every file and stamp again ({again})");
+        // a missing file at a model's use: the same
+        File.Delete(Files().First(f => f.Contains(PieceName(entry), StringComparison.Ordinal)));
+        Use(entry, "missing");
+        if (File.Exists(stamp)) fails.Add("stamp: a missing file at a model's use kept the stamp");
+        var last = NpcBakes.BuildAll(packs, mb.Spec, 4, null, only.Contains);
+        if (last.Stamped || last.Current != n || !File.Exists(stamp)) fails.Add($"stamp: the pass after a missing file did not check and stamp again ({last})");
+        var after = NpcBakes.BuildAll(packs, mb.Spec, 4, null, only.Contains);
+        if (!after.Stamped || after.Current != n) fails.Add($"stamp: the pass after a whole one is not stamped ({after})");
+    }
+
+    static string PieceName(string kfmEntry) => "animbake-" + kfmEntry.Replace('\\', '/').Replace('/', '_').ToLowerInvariant() + "-";
+
+    /// <summary>Flips a byte of the model's bake body: its header still reads current, its checksum does not.</summary>
+    void Tear(string kfmEntry)
+    {
+        var f = Directory.GetFiles(dir, "animbake-*.bin").First(p => p.Contains(PieceName(kfmEntry), StringComparison.Ordinal));
+        using var fs = new FileStream(f, FileMode.Open, System.IO.FileAccess.ReadWrite);
+        fs.Position = fs.Length - 1;
+        int b = fs.ReadByte();
+        fs.Position = fs.Length - 1;
+        fs.WriteByte((byte)(b ^ 0x5a));
+    }
+
+    /// <summary>The model's use on a set of its own: its bake comes back (baked again, as its file is not whole).</summary>
+    void Use(string entry, string what)
+    {
+        string folder = entry[..entry.LastIndexOf('/')];
+        var k = KfmFile.Load(packs.Read(NpcArchive, entry));
+        var md = mb.LoadModel(NpcArchive, $"{folder}/{k.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant()}");
+        var fresh = NpcBakes.Fresh(packs, mb);
+        int baked = NpcBakes.Baked;
+        NpcBakes.Blocking = true;
+        var b = fresh.Get(entry, md, k, folder, mb);
+        NpcBakes.Blocking = false;
+        if (b == null) fails.Add($"stamp: no bake for {entry} after its {what} file");
+        if (NpcBakes.Baked - baked != 1) fails.Add($"stamp: {entry} with a {what} file was baked {NpcBakes.Baked - baked} times, once should");
+        fresh.Drop(mb);
     }
 
     static AnimationPlayer Player(NpcLayer layer, int id) =>

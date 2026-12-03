@@ -91,8 +91,30 @@ public sealed class NpcBakes
 
     static string Piece(string kfmEntry) => "animbake-" + kfmEntry.Replace('\\', '/').Replace('/', '_').ToLowerInvariant();
 
-    /// <summary>What <see cref="BuildAll"/> did: models baked, current already, refused, failed; the files' size and the time.</summary>
-    public readonly record struct Report(int Baked, int Current, int Refused, int Failed, long Bytes, double Seconds, int Threads);
+    /// <summary>What <see cref="BuildAll"/> did: models baked, current already, refused, failed; the files' size and the time;
+    /// <paramref name="Stamped"/>: the folder's stamp was current, so no bake file was opened.</summary>
+    public readonly record struct Report(int Baked, int Current, int Refused, int Failed, long Bytes, double Seconds, int Threads, bool Stamped = false);
+
+    /// <summary>The bake folder's stamp (a cache file with no body), written by a <see cref="BuildAll"/> that left every model
+    /// with a current file: a later launch whose stamp key matches opens no bake file. The folder is shared with the other
+    /// per-install caches, so the name is the bakes' own.</summary>
+    internal const string StampFile = "npcbakes.stamp";
+
+    /// <summary>The stamp's key: the bakes' build and configuration (the Npc archive's stamps, the bake's form) and the kfm
+    /// entries the pass covered.</summary>
+    static string StampKey(string config, string build, List<string> entries) =>
+        $"npcbakes|{build}|{config}|{entries.Count}|"
+        + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', entries))));
+
+    /// <summary>A bake file was found missing, torn or unreadable: the stamp no longer holds, so the next launch's
+    /// <see cref="BuildAll"/> checks every file again and bakes what is missing behind the setup screen.</summary>
+    static void Unstamp(CacheStore store)
+    {
+        if (store == null || System.Threading.Interlocked.Exchange(ref unstamped, 1) == 1) return;
+        try { File.Delete(Path.Combine(store.Dir, StampFile)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EngineCalls.Warn("npc bake stamp: " + e.Message); }
+    }
+    static int unstamped;
 
     /// <summary>
     /// The setup step's bake: each npc model of the archive whose cache file is not current is baked and written, on
@@ -105,16 +127,28 @@ public sealed class NpcBakes
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var (store, config, build) = Where(packs);
         if (store == null) return default;
+        var entries = new List<string>();
+        foreach (var e in packs.List(Archive))
+            if (e.EndsWith(".kfm", StringComparison.OrdinalIgnoreCase) && only?.Invoke(e) != false) entries.Add(e);
+        // a launch after a whole pass: the stamp's header alone (the setup's full check, CheckBodies, still reads every body)
+        string stamp = Path.Combine(store.Dir, StampFile), stampKey = StampKey(config, build, entries);
+        // its body is the count of models with a current file (a kfm with no model has none), as the pass that wrote it found
+        if (!CacheStore.CheckBodies && CacheFile.Read(stamp, stampKey) is { Length: 4 } held)
+            return new Report(0, BitConverter.ToInt32(held), 0, 0, 0, sw.Elapsed.TotalSeconds, threads, Stamped: true);
         var todo = new List<string>();
         int current = 0;
-        foreach (var e in packs.List(Archive))
+        foreach (var e in entries)
         {
-            if (!e.EndsWith(".kfm", StringComparison.OrdinalIgnoreCase) || only?.Invoke(e) == false) continue;
             if (store.Current(Piece(e), CacheStore.Key(Piece(e), config, build))) current++;
             else todo.Add(e);
         }
         int baked = 0, refused = 0, failed = 0, done = 0;
         long bytes = 0;
+        // the writes remove the pieces' files of other builds (CacheStore.Write): a stamp of another build no longer holds
+        // from here, whether or not this pass ends whole
+        if (todo.Count > 0)
+            try { File.Delete(stamp); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EngineCalls.Warn("npc bake stamp: " + e.Message); }
         // blocking (non-concurrent) GC while the bakes run: with the background GC the heap runs ahead of the collector,
         // and the peak depended on its timing (restore's whole data on 31 threads: 2.9-5.1 GB run to run; batch: 2.0-2.4 GB,
         // 6 threads 1.3 GB, at about 10 s more on 31 threads). Only the setup screen and its check run this.
@@ -151,6 +185,15 @@ public sealed class NpcBakes
             });
         }
         finally { System.Runtime.GCSettings.LatencyMode = gcMode; }
+        // every model has a current file now (a kfm with no model leaves none, the same on every pass): stamped. A failed
+        // model is tried again by the next launch's pass
+        if (failed == 0)
+            try
+            {
+                CacheFile.Write(stamp, stampKey, BitConverter.GetBytes(current + baked));
+                System.Threading.Interlocked.Exchange(ref unstamped, 0);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EngineCalls.Warn("npc bake stamp: " + e.Message); }
         return new Report(baked, current, refused, failed, bytes, sw.Elapsed.TotalSeconds, threads);
     }
 
@@ -270,11 +313,12 @@ public sealed class NpcBakes
     AnimBake Cached(string kfmEntry, ModelData md)
     {
         string piece = Piece(kfmEntry), key = CacheStore.Key(piece, config ?? "", build);
-        if (store == null || !store.Current(piece, key) || store.Read(piece, key) is not { } body) return null;
+        if (store == null) return null;
+        if (!store.Current(piece, key) || store.Read(piece, key) is not { } body) { Unstamp(store); return null; }
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var c = AnimBake.Deserialize(md, body);
         lock (sets) ReadMs += sw.Elapsed.TotalMilliseconds;
-        if (c == null) return null;
+        if (c == null) { Unstamp(store); return null; }
         System.Threading.Interlocked.Increment(ref FromCache);
         if (c.Refused != null) System.Threading.Interlocked.Increment(ref Refused);
         return c;

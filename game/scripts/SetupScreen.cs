@@ -213,7 +213,7 @@ public partial class SetupScreen : Control
                     var rep = NpcBakes.BuildAll(packs, spec, bakeThreads, f => progress("Baking the npc animations", f));
                     if (rep.Baked > 0 || rep.Failed > 0)
                         EngineCalls.Print($"npc bakes built: {rep.Baked} models ({rep.Refused} refused, {rep.Failed} failed, {rep.Current} current), {rep.Bytes / 1048576.0:F0} MB in {rep.Seconds:F1} s on {rep.Threads} threads");
-                    else if (Ui.PerfLog.On) EngineCalls.Print($"npc bakes: all {rep.Current} current, checked in {rep.Seconds * 1000:F0} ms");
+                    else if (Ui.PerfLog.On) EngineCalls.Print($"npc bakes: all {rep.Current} current, checked in {rep.Seconds * 1000:F1} ms{(rep.Stamped ? " (stamp)" : "")}");
                 }
                 catch (System.Exception e) { EngineCalls.Warn("npc bake build failed: " + e.GetBaseException().Message); }
             // the start field's navmesh, once per install (NavConfig.Version): else the first session builds it while it plays
