@@ -1490,40 +1490,42 @@ public sealed class ModelBuilder
     public const string SeqAlphaProperty = "instance_shader_parameters/seq_alpha";
 
     /// <summary>Samples a KF sequence into a looping Godot animation on the model's skeleton bones, and the material
-    /// alpha it drives (<see cref="KfAnimation.MaterialAlpha"/>) as a value track on each mesh of that name.</summary>
-    public static Animation BuildAnimation(KfAnimation kf, ModelData md, double fps = 30.0)
+    /// alpha it drives (<see cref="KfAnimation.MaterialAlpha"/>) as a value track on each mesh of that name.
+    /// <paramref name="bones"/> false: the alpha tracks only, no bone is sampled (a baked body: the bake draws the pose).</summary>
+    public static Animation BuildAnimation(KfAnimation kf, ModelData md, double fps = 30.0, bool bones = true)
     {
         var anim = new Animation { Length = (float)kf.Duration, LoopMode = Animation.LoopModeEnum.Linear };
         int nfr = FrameCount(kf, fps);
         var bad = new bool[nfr];
-        foreach (var (node, ch) in kf.Channels)
-        {
-            int bone = md.BoneIndex(node);
-            if (bone < 0) continue;
-            var path = new NodePath($"{SkeletonName}:{node}");
-            var k = SampleChannel(kf, md, ch, bone, nfr, bad);
-            if (k.Position is { } pv)
+        if (bones)
+            foreach (var (node, ch) in kf.Channels)
             {
-                int keys = Same(pv) ? 1 : nfr;
-                int tr = anim.AddTrack(Animation.TrackType.Position3D);
-                anim.TrackSetPath(tr, path);
-                for (int f = 0; f < keys; f++) anim.PositionTrackInsertKey(tr, kf.Duration * f / (nfr - 1), pv[f]);
+                int bone = md.BoneIndex(node);
+                if (bone < 0) continue;
+                var path = new NodePath($"{SkeletonName}:{node}");
+                var k = SampleChannel(kf, md, ch, bone, nfr, bad);
+                if (k.Position is { } pv)
+                {
+                    int keys = Same(pv) ? 1 : nfr;
+                    int tr = anim.AddTrack(Animation.TrackType.Position3D);
+                    anim.TrackSetPath(tr, path);
+                    for (int f = 0; f < keys; f++) anim.PositionTrackInsertKey(tr, kf.Duration * f / (nfr - 1), pv[f]);
+                }
+                if (k.Rotation is { } rv)
+                {
+                    int keys = Same(rv) ? 1 : nfr;
+                    int tr = anim.AddTrack(Animation.TrackType.Rotation3D);
+                    anim.TrackSetPath(tr, path);
+                    for (int f = 0; f < keys; f++) anim.RotationTrackInsertKey(tr, kf.Duration * f / (nfr - 1), rv[f]);
+                }
+                if (k.Scale is { } sv)
+                {
+                    int keys = Same(sv) ? 1 : nfr;
+                    int tr = anim.AddTrack(Animation.TrackType.Scale3D);
+                    anim.TrackSetPath(tr, path);
+                    for (int f = 0; f < keys; f++) anim.ScaleTrackInsertKey(tr, kf.Duration * f / (nfr - 1), sv[f]);
+                }
             }
-            if (k.Rotation is { } rv)
-            {
-                int keys = Same(rv) ? 1 : nfr;
-                int tr = anim.AddTrack(Animation.TrackType.Rotation3D);
-                anim.TrackSetPath(tr, path);
-                for (int f = 0; f < keys; f++) anim.RotationTrackInsertKey(tr, kf.Duration * f / (nfr - 1), rv[f]);
-            }
-            if (k.Scale is { } sv)
-            {
-                int keys = Same(sv) ? 1 : nfr;
-                int tr = anim.AddTrack(Animation.TrackType.Scale3D);
-                anim.TrackSetPath(tr, path);
-                for (int f = 0; f < keys; f++) anim.ScaleTrackInsertKey(tr, kf.Duration * f / (nfr - 1), sv[f]);
-            }
-        }
         foreach (var (node, alpha) in kf.MaterialAlpha)
             foreach (var m in md.Meshes)
             {

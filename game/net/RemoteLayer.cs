@@ -119,6 +119,8 @@ public sealed partial class RemoteLayer : Node3D
     public int UsersSpawned, NpcsAdded;
     public int UserCount => users.Count;
     public int NpcCount => npcs.Count;
+    /// <summary><see cref="NpcLayer.PendingBakes"/>.</summary>
+    public int NpcPendingBakes => npcs.PendingBakes;
     /// <summary>The field's live npcs for the talk.</summary>
     public IEnumerable<World.FieldNpcs.Placed> TalkNpcs => npcs.Talkable;
     /// <summary><see cref="NpcLayer.Motion"/>.</summary>

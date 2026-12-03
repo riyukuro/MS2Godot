@@ -45,6 +45,11 @@ public partial class FieldContents : Node3D
     /// <summary>The cover of a field move under way, held by the tree root across the scene change (see <see cref="Enter"/>).</summary>
     static (CanvasLayer Overlay, LoadingMovie Loading) carried;
     int settleFrames = -1;
+    long holdStart;       // the settle's wait for the npcs' bakes began (Stopwatch timestamp), 0: none
+    /// <summary>The longest the loading screen waits for the field's npc bakes after the settle frames.</summary>
+    const double BakeHoldMs = 2000;
+    /// <summary>The settle frames end only once no npc body waits for its bake, or after <see cref="BakeHoldMs"/>.</summary>
+    internal static bool SettleHeld(int waitingBodies, double heldMs) => waitingBodies > 0 && heldMs < BakeHoldMs;
     /// <summary>The field build's entity count (the client's GetBlockInfo count / total), shown by the loading screen.</summary>
     public LoadCount Load;
     bool moving;
@@ -661,6 +666,15 @@ public partial class FieldContents : Node3D
         if (settleFrames > 0) WarmInstanceForms("settle");
         if (settleFrames > 0 && --settleFrames == 0)
         {
+            // the npcs the server spawned in the field enter while their model's bake was still being read are on the
+            // skeleton route: the fade waits (at most BakeHoldMs) until they have moved to the bake under the screen, so
+            // their full clips, pose-free copies and moves are not paid on the first frames of play
+            int waiting = offline ? 0 : Ms2Godot.Net.LiveSession.Instance?.NpcPendingBakes ?? 0;
+            if (holdStart == 0 && waiting > 0) holdStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            double held = holdStart == 0 ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(holdStart).TotalMilliseconds;
+            if (SettleHeld(waiting, held)) { settleFrames = 1; return; }
+            if (holdStart != 0) GD.Print($"loading screen held {held:0} ms for the npcs' bakes, {waiting} bodies still waiting");
+            holdStart = 0;
             settleFrames = -1;
             if (shotDir != null) Shot("loading_100.png");
             loading.Stop(true);       // UILoadingProgress::StopProgress: the 500 ms fade

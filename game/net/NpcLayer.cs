@@ -328,10 +328,25 @@ public sealed class NpcLayer
         return companionKeys[x] = map;
     }
 
-    Godot.Animation Anim(Model m, int seqId)
+    /// <summary>The model's clip of <paramref name="seqId"/>, built once from its kf with the sequence's end, keys, loop keys
+    /// and reach; null when the model lacks it. <paramref name="baked"/>: for a body on the baked route, the clip with no bone
+    /// track (<see cref="PoseFree"/>); while the model has no full clip of it, only that one is built and no bone is sampled
+    /// (the bake draws the pose).</summary>
+    Godot.Animation Anim(Model m, int seqId, bool baked = false)
     {
-        if (m.Anims.TryGetValue(seqId, out var a)) return a;
-        a = null;
+        if (m.Anims.TryGetValue(seqId, out var a)) return baked && a != null ? PoseFree(m, seqId, a) : a;
+        if (baked && m.PoseFree.TryGetValue(seqId, out var c)) return c;
+        a = BuildAnim(m, seqId, !baked);
+        if (!baked || a == null) return m.Anims[seqId] = a;
+        return m.PoseFree[seqId] = a;
+    }
+
+    /// <summary>Clips built with their bone tracks (for checks: a baked body builds none).</summary>
+    public static int BoneClipsBuilt;
+
+    Godot.Animation BuildAnim(Model m, int seqId, bool bones)
+    {
+        Godot.Animation a = null;
         var seq = m.Kfm.ById(seqId);
         if (seq != null)
         {
@@ -341,7 +356,8 @@ public sealed class NpcLayer
                 if (packs.Exists(NpcArchive, entry))
                 {
                     var kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, entry)));
-                    a = ModelBuilder.BuildAnimation(kf, m.Data);
+                    a = ModelBuilder.BuildAnimation(kf, m.Data, bones: bones);
+                    if (bones) BoneClipsBuilt++;
                     if (Gate() is { } g) m.Reach[seqId] = g.ReachOf(m.Data, kf);
                     // the kf's keys with the kfm's companion xml's (NiTextKeyExtraData::LoadBinary): its "end" key may be there,
                     // the first one in that order; then in time order once, as the sequence throws them, so a cast walks them
@@ -373,7 +389,7 @@ public sealed class NpcLayer
             }
             catch (Exception ex) { GD.PushWarning($"kf {entry}: {ex.Message}"); }
         }
-        return m.Anims[seqId] = a;
+        return a;
     }
 
     public void Add(Ms2.Net.Replay.NpcAddedEvent e)
@@ -841,6 +857,10 @@ public sealed class NpcLayer
 
     NpcBakes bakes;
     NpcBakes Bakes() => bakes ??= NpcBakes.Of(packs, mb);
+    /// <summary>A bake set of the layer's own (the checks: <see cref="NpcBakes.Fresh"/>).</summary>
+    internal NpcBakes BakeSet { set => bakes = value; }
+    /// <summary>The read or bake of the npc's model has finished (the checks).</summary>
+    internal bool BakeReadDone(int id) => inst.TryGetValue(id, out var i) && i.Model != null && Bakes().Done(i.Model.KfmEntry);
 
     /// <summary>The field is left: its npc bakes' textures and meshes go (<see cref="NpcBakes.Drop"/>).</summary>
     public void DropBakes() => bakes?.Drop(mb);
@@ -925,6 +945,11 @@ public sealed class NpcLayer
     /// <summary>The main thread time a frame gives <see cref="MoveToBake"/>: once it is spent no other body moves (or model
     /// is settled) until the next frame.</summary>
     const double BakeSwapBudgetMs = 2.0;
+    /// <summary>The same while the loading screen still covers the field (no frame of play is drawn).</summary>
+    const double BakeSwapCoveredMs = 10.0;
+
+    /// <summary>Bodies on the skeleton route waiting for their model's bake (the loading screen waits for them to move over).</summary>
+    public int PendingBakes => pendingBake.Count;
 
     /// <summary>Bodies moved to the baked route after their build (their model's bake was read or made meanwhile).</summary>
     public static int SwappedBodies;
@@ -940,10 +965,14 @@ public sealed class NpcLayer
     void MoveToBake()
     {
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        // under the loading screen the field's bodies move over before it fades: a bigger share, and no wait for a quiet
+        // moment (the pose a move may change is not seen)
+        bool covered = NpcBakes.Covered();
+        double budget = covered ? BakeSwapCoveredMs : BakeSwapBudgetMs;
         for (int k = pendingBake.Count - 1; k >= 0; k--)
         {
             // at least one move a frame, then the rest wait for the next frames once this frame has spent its share
-            if (System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds > BakeSwapBudgetMs) break;
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds > budget) break;
             var i = pendingBake[k];
             var p = i.Player;
             if (i.Root == null || !GodotObject.IsInstanceValid(i.Root) || p == null || !GodotObject.IsInstanceValid(p) || i.Baked != null || i.Skel == null)
@@ -956,10 +985,12 @@ public sealed class NpcLayer
                 else PoseFreeAhead(i);
                 continue;
             }
-            if (Now - i.ChangedAt < BakeSwapQuiet || i.Fade != null) { PoseFreeAhead(i); continue; }
+            // under the loading screen a spawn fade is not seen either: it ends here (its last value) rather than hold the move
+            if (covered && i.Fade is { To: >= 1f }) { NodeFade.Set(i.FadeMeshes, 1f); i.Fade = null; }
+            if ((!covered && Now - i.ChangedAt < BakeSwapQuiet) || i.Fade != null) { PoseFreeAhead(i); continue; }
             // this frame's Get may already have spent the share on a bake's texture or meshes (NpcBakes, about 1 ms a
             // frame): the move then waits for the next frame rather than adding its cost to this one
-            if (System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds > BakeSwapBudgetMs) break;
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds > budget) break;
             pendingBake.RemoveAt(k);
             if (gate != null) gate.Settle(p);   // stopped off screen: it pays what it owes first
             i.FaceTex?.Release();
@@ -1047,7 +1078,7 @@ public sealed class NpcLayer
     /// the key's EndOfSequence goes to the running state (CStateManager::OnEndOfSequence, statemanager.cpp:510-514).</summary>
     void Play(Inst i, int seqId, float speed = 1f, bool force = false)
     {
-        var a = Anim(i.Model, seqId);
+        var a = Anim(i.Model, seqId, i.Baked != null);
         if (a == null) { SequencesMissing++; return; }
         string name = $"s{seqId}";
         if (force || i.Playing != name)
@@ -1074,7 +1105,7 @@ public sealed class NpcLayer
             var idle = i.Model.HoldsLast.Contains(seqId) ? null : i.Model.Kfm.ByName("Idle_A");
             if (idle != null && idle.Id != seqId)
             {
-                var ia = Anim(i.Model, idle.Id);
+                var ia = Anim(i.Model, idle.Id, i.Baked != null);
                 if (ia != null)
                 {
                     string iname = $"s{idle.Id}";
@@ -1799,7 +1830,7 @@ public sealed class NpcLayer
         ReleaseTerrainBox(i);                       // CNpc::vfunc_125 (:2126): FUN_141099ab0
         if (i.Model == null) return;
         var seq = row == null ? null : i.Model.Kfm.ByName(row.DeadSequence(show, i.DeadAction));
-        var a = seq == null ? null : Anim(i.Model, seq.Id);
+        var a = seq == null ? null : Anim(i.Model, seq.Id, i.Baked != null);
         if (a == null) { NoDeathSequence++; return; }
         Movement.ActionAnims.SetLoopMode(a, Godot.Animation.LoopModeEnum.None);   // the clip is shared: a same-value write clears every player's caches
         string name = $"s{seq.Id}";
@@ -1947,7 +1978,7 @@ public sealed class NpcLayer
         int id = b.SpawnId;
         i.Spawn.Enter(b.ObjectId, id != 0 ? SpawnAnimation(id) : null, Now * 1000.0);
         // GetAnimationDuration (0x14099eb30): the sequence's length, 0 for one the body lacks
-        i.SequenceLength ??= name => i.Model?.Kfm.ByName(name) is { } seq ? (float)(Anim(i.Model, seq.Id)?.Length ?? 0) : 0f;
+        i.SequenceLength ??= name => i.Model?.Kfm.ByName(name) is { } seq ? (float)(Anim(i.Model, seq.Id, i.Baked != null)?.Length ?? 0) : 0f;
         SpawnHidden(i, true);
         if (LiveSession.LiveCheck) GD.Print($"live: npc {b.ObjectId} spawn state, point {id}, sequence {i.Spawn.Animation ?? "none"}, hidden {i.Spawn.Delay} ms");
     }

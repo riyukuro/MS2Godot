@@ -52,6 +52,8 @@ public partial class AnimBakeCheck : Node3D
     NpcLayer npcs;
     OffscreenAnimation gate;
     string attack, idle;
+    int wired;
+    NpcTable tableKept;
     int phase, frame, compared, over, hungBone = -1, reads;
     float phaseAt, changedAt;
     string lastOld, lastBaked;
@@ -65,9 +67,10 @@ public partial class AnimBakeCheck : Node3D
         {
             packs = PackSet.Shared(Settings.DataDir);
             mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
-            var table = new NpcTable(packs);
+            var table = tableKept = new NpcTable(packs);
             RoundTrips(table);
             Wiring(table);
+            if (attack != null) Fresh(table);
         }
         catch (Exception e) { fails.Add(e.ToString()); npcs = null; }
         if (npcs == null) Finish();
@@ -219,6 +222,7 @@ public partial class AnimBakeCheck : Node3D
             layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = Baked, NpcId = id }));
             layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = Away, NpcId = id }));
             attack = found;
+            wired = id;
             idle = $"s{layer.SequenceId(Old, "Idle_A")}";
             GD.Print($"anim bake check: wiring on npc {id} ({layer.ModelOf(Old)?.Kfm}), one-shot {attack}");
             break;
@@ -235,6 +239,57 @@ public partial class AnimBakeCheck : Node3D
         npcs = layer;
         AddChild(new Step { Run = Session, ProcessPriority = -1 });
         AddChild(new Step { Run = Check, ProcessPriority = int.MaxValue });
+    }
+
+    /// <summary>A baked body of a model no body has played yet (a new layer, its bake there at the spawn): its idle, one-shot and
+    /// death clips are built with no bone track and no bone is sampled for them (NpcLayer.Anim), and each is the clip a
+    /// skeleton body of the model then builds less its bone tracks: the same length, loop mode and other tracks (the death
+    /// sequences are compared when both bodies drew the same dead action).</summary>
+    void Fresh(NpcTable table)
+    {
+        const int B = 11, S = 12;
+        var layer = new NpcLayer(packs, mb, table, this);
+        int id = wired;
+        Settings.BakedNpcAnimation = true;
+        layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = B, NpcId = id }));
+        Settings.BakedNpcAnimation = false;
+        if (BakedPlayer.Of(Skeleton(layer, B)) == null) { fails.Add("fresh: the npc is not baked at its spawn"); return; }
+        int built = NpcLayer.BoneClipsBuilt;
+        if (layer.PlaySequence(B, attack) == null) fails.Add($"fresh: the one-shot {attack} did not play");
+        layer.Die(B, true);
+        if (NpcLayer.BoneClipsBuilt != built) fails.Add($"fresh: the baked body built {NpcLayer.BoneClipsBuilt - built} clips with bone tracks, none should");
+        layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = S, NpcId = id }));
+        layer.PlaySequence(S, attack);
+        layer.Die(S, true);
+        var pb = Player(layer, B);
+        var ps = Player(layer, S);
+        int same = 0;
+        foreach (var name in pb.GetAnimationList())
+        {
+            var a = pb.GetAnimation(name);
+            if (!ps.HasAnimation(name)) continue;   // a death sequence of another random dead action
+            var f = ps.GetAnimation(name);
+            var kept = Enumerable.Range(0, f.GetTrackCount()).Where(t => f.TrackGetType(t) is not (Godot.Animation.TrackType.Position3D
+                or Godot.Animation.TrackType.Rotation3D or Godot.Animation.TrackType.Scale3D)).ToList();
+            string at = $"fresh: clip {name}";
+            if (a == f) { fails.Add($"{at} is the skeleton body's own"); continue; }
+            if (a.Length != f.Length || a.LoopMode != f.LoopMode) fails.Add($"{at}: length {a.Length} loop {a.LoopMode}, full {f.Length} {f.LoopMode}");
+            if (a.GetTrackCount() != kept.Count) { fails.Add($"{at}: {a.GetTrackCount()} tracks, the full clip less its bones {kept.Count}"); continue; }
+            for (int t = 0; t < kept.Count; t++)
+            {
+                int k = kept[t];
+                if (a.TrackGetType(t) != f.TrackGetType(k) || a.TrackGetPath(t) != f.TrackGetPath(k) || a.TrackGetKeyCount(t) != f.TrackGetKeyCount(k))
+                { fails.Add($"{at}: track {t} {a.TrackGetPath(t)}, full {f.TrackGetPath(k)}"); break; }
+                for (int key = 0; key < a.TrackGetKeyCount(t); key++)
+                    if (a.TrackGetKeyTime(t, key) != f.TrackGetKeyTime(k, key) || !a.TrackGetKeyValue(t, key).Equals(f.TrackGetKeyValue(k, key)))
+                    { fails.Add($"{at}: track {a.TrackGetPath(t)} key {key} differs"); break; }
+            }
+            same++;
+        }
+        if (same < 2) fails.Add($"fresh: {same} clips compared, at least the idle and the one-shot should be");
+        GD.Print($"anim bake check: fresh baked body of npc {id}, {same} clips with no bone track, {NpcLayer.BoneClipsBuilt - built} full builds for its skeleton twin");
+        layer.RootOf(B)?.QueueFree();
+        layer.RootOf(S)?.QueueFree();
     }
 
     /// <summary>The baked body: its meshes draw the baked form at the bake's box with the instance's rows set, its player's
@@ -375,9 +430,63 @@ public partial class AnimBakeCheck : Node3D
             case 5 when t >= phaseAt + 1.5f:
                 GD.Print($"anim bake check: {compared} frames compared, {over} over {posePos:G3} / {PoseRot} deg, worst bone {worstPos:G3} / {worstRot:G3} deg ({worstAt}), {BakedPlayer.Poses} skeleton poses");
                 if (compared < 60) fails.Add($"only {compared} frames compared");
-                Finish();
+                if (StartCovered()) phase = 6; else Finish();
+                break;
+            case 6:
+                StepCovered();
                 break;
         }
+    }
+
+    // ---- under the loading screen ------------------------------------------------------------------------------------
+
+    const int CoveredBodies = 3;
+    NpcLayer covered;
+    int coveredFrames, coveredProcessed;
+
+    /// <summary>Npcs spawned under the loading screen while their model's bake is still being read (a new bake set) wait on
+    /// the skeleton route (<see cref="NpcLayer.PendingBakes"/>; the field's settle holds the fade for them,
+    /// FieldContents.SettleHeld). Once the read is done every one of them moves to the bake before the layer's clock reaches
+    /// the quiet time a body in play waits for (its pose is not seen there) and with the covered share of a frame.</summary>
+    bool StartCovered()
+    {
+        if (wired == 0) return false;
+        covered = new NpcLayer(packs, mb, tableKept, this) { BakeSet = NpcBakes.Fresh(packs, mb) };
+        NpcBakes.Blocking = false;
+        NpcBakes.Covered = () => true;
+        Settings.BakedNpcAnimation = true;
+        for (int k = 0; k < CoveredBodies; k++) covered.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 21 + k, NpcId = wired }));
+        Settings.BakedNpcAnimation = false;
+        // the loading screen's settle holds while a body waits, and lets go when none does or after its longest wait
+        if (!World.FieldContents.SettleHeld(covered.PendingBakes, 0) || World.FieldContents.SettleHeld(0, 0)
+            || World.FieldContents.SettleHeld(covered.PendingBakes, 2000))
+            fails.Add("covered: the loading screen's hold for the waiting bodies is not held while they wait, or not let go");
+        if (covered.PendingBakes == CoveredBodies) return true;
+        fails.Add($"covered: {covered.PendingBakes} bodies wait for the bake, {CoveredBodies} should");
+        EndCovered();
+        return false;
+    }
+
+    void StepCovered()
+    {
+        coveredFrames++;
+        if (coveredFrames > 3000) { fails.Add("covered: the bake's read did not finish"); EndCovered(); Finish(); return; }
+        if (coveredProcessed == 0 && !covered.BakeReadDone(21)) return;   // the read on its worker: the layer's clock waits
+        coveredProcessed++;
+        covered.Process(1f / 60f);
+        if (covered.PendingBakes > 0 && covered.Now < 0.15f) return;
+        int moved = CoveredBodies - covered.PendingBakes;
+        GD.Print($"anim bake check: under the loading screen {moved} of {CoveredBodies} waiting bodies moved to the bake in {coveredProcessed} frames ({covered.Now:0.000} s of the layer's clock)");
+        if (covered.PendingBakes > 0) fails.Add($"covered: {covered.PendingBakes} of {CoveredBodies} bodies still on the skeleton route after {covered.Now:0.000} s under the loading screen");
+        EndCovered();
+        Finish();
+    }
+
+    void EndCovered()
+    {
+        NpcBakes.Covered = () => World.FieldContents.CoverUp;
+        for (int k = 0; k < CoveredBodies; k++) covered?.RootOf(21 + k)?.QueueFree();
+        covered = null;
     }
 
     /// <summary>The baked npc's bones (the bake at the clock) against the other's skeleton, in the model's space, outside the

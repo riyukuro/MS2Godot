@@ -206,12 +206,17 @@ public sealed class NpcBakes
         {
             // one model's texture or meshes a frame, about a millisecond's worth: the rest are made on the next frames
             // (their npcs meanwhile stay on the skeleton route)
+            // (under the loading screen, more models a frame: FinishCoveredMs)
             if (!Blocking)
             {
                 ulong frame = Engine.GetProcessFrames();
-                if (finishedAt == frame) return null;
-                finishedAt = frame;
-                if (!b.FinishStep(mb, FinishBudgetMs)) return null;
+                bool covered = Covered();
+                if (finishedAt != frame) { finishedAt = frame; finishSpentMs = 0; }
+                else if (!covered || finishSpentMs >= FinishCoveredMs) return null;
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                bool st = b.FinishStep(mb, covered ? FinishCoveredMs - finishSpentMs : FinishBudgetMs);
+                finishSpentMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                if (!st) return null;
             }
             if (!b.Finish(mb)) { b = null; why = "no texture or mesh"; }
         }
@@ -221,6 +226,7 @@ public sealed class NpcBakes
     }
 
     ulong finishedAt = ulong.MaxValue;
+    double finishSpentMs;
 
     /// <summary>
     /// Lets go of the bakes made with <paramref name="mb"/> (the field's builder, its field left): their texture, meshes and
@@ -244,6 +250,11 @@ public sealed class NpcBakes
 
     /// <summary>The main thread time a frame gives a bake's texture and meshes (<see cref="AnimBake.FinishStep"/>).</summary>
     const double FinishBudgetMs = 1.0;
+    /// <summary>The same while the loading screen still covers the field: the field's bakes are finished there, before it
+    /// fades (FieldContents waits for the bodies that wait for them).</summary>
+    const double FinishCoveredMs = 10.0;
+    /// <summary>The loading screen covers the field (FieldContents.CoverUp; the checks set their own).</summary>
+    internal static Func<bool> Covered = () => World.FieldContents.CoverUp;
 
     /// <summary>The model's bake is known: <see cref="Get"/> returns it from now on (null: refused or failed).</summary>
     public bool Settled(string kfmEntry) => kfmEntry != null && ready.ContainsKey(kfmEntry);
