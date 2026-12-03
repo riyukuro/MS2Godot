@@ -37,6 +37,8 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
     readonly EffectTable table;
     readonly float fadeSeconds;
     readonly Dictionary<string, EffectScene> scenes = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The field's hold on the effect scenes played here (NifCache); null holds nothing.</summary>
+    public NifCache.Lease Lease;
     readonly Dictionary<int, List<Node3D>> kept = new();
     // the sounds of each kept effect: stopped with it (CSoundEventEffect::vfunc_5), left to play on when it is released
     readonly Dictionary<int, List<(int Voice, bool DoNotStop)>> keptSounds = new();
@@ -607,9 +609,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
     {
         string entry = nifPath.Replace('\\', '/').ToLowerInvariant();
         if (scenes.TryGetValue(entry, out var sc)) return sc;
-        sc = null;
-        try { if (packs.Exists(EffectArchive, entry)) sc = EffectScene.Load(NifFile.Load(builder.Spec, packs.Read(EffectArchive, entry))); }
-        catch (Exception ex) { GD.PushWarning($"region skill effect {entry}: {ex.Message}"); }
-        return scenes[entry] = sc;
+        // the process's scene of the file (CombatLayer.SharedScene), held by the field
+        return scenes[entry] = Ms2Godot.Net.CombatLayer.SharedScene(packs, builder, entry, NifCache.CacheClass.DependTime, Lease, "region skill effect");
     }
 }

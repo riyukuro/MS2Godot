@@ -204,6 +204,12 @@ public sealed class EffectTable
     readonly Dictionary<string, List<EffectPart>> cache = new(StringComparer.OrdinalIgnoreCase);
     public EffectTable(PackSet packs) { this.packs = packs; }
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, EffectTable> shared = new();
+
+    /// <summary>The one table of a data set, shared by every field: an effect xml is read and parsed once per process, as
+    /// EffectDataManager::GetEffectData (@0x14119f870, effectservice.cpp:556-577) keeps every effect it loaded in its map.</summary>
+    public static EffectTable For(PackSet packs) => shared.GetValue(packs, p => new EffectTable(p));
+
     /// <summary>The characters CString::TrimRight cuts (isspace in the C locale).</summary>
     static readonly char[] CStringBlanks = { ' ', '\t', '\n', '\v', '\f', '\r' };
 
@@ -215,6 +221,11 @@ public sealed class EffectTable
     public List<EffectPart> Get(string xmlPath)
     {
         if (string.IsNullOrEmpty(xmlPath)) return null;
+        lock (cache) return GetLocked(xmlPath);   // the map's lock (m_lock, :561): a loader thread may read it too
+    }
+
+    List<EffectPart> GetLocked(string xmlPath)
+    {
         if (cache.TryGetValue(xmlPath, out var l)) return l;
         string entry = "effect/" + xmlPath.Replace('\\', '/').ToLowerInvariant().TrimEnd(CStringBlanks);
         List<EffectPart> parts = null;

@@ -99,6 +99,10 @@ public static class NifCache
         return (T)e.Data;
     }
 
+    /// <summary>A use of a model already taken (the client's Load on a cache hit): refreshes its last use and lowers its class
+    /// to the asked one; nothing when it is not kept.</summary>
+    public static void Touch(PackSet packs, string key, CacheClass cls) => Find(models, packs, key, cls);
+
     static Entry Find(Dictionary<(PackSet, string), Entry> d, PackSet packs, string key, CacheClass cls)
     {
         StartTicking();

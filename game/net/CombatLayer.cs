@@ -22,7 +22,14 @@ public sealed class CombatLayer
     // the mesh stand-ins; an onGround one keeps its unsnapped placement (basePlace) and root point (fileAt) for its snap
     readonly List<(Node3D node, float born, float start, float end, List<StandardMaterial3D> mats, bool onGround, Transform3D basePlace, Godot.Vector3 fileAt)> live = new();
     readonly Shader barShader;
+    /// <summary>This layer's scenes by nif entry (null: the file is missing or failed), each taken once from the process's
+    /// <see cref="NifCache"/> and held by <see cref="Lease"/>.</summary>
     readonly Dictionary<string, EffectScene> scenes = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The field's hold on the effect scenes this layer plays (its NifCache lease); null holds nothing, so an unused
+    /// scene goes after its class's lifetime.</summary>
+    public NifCache.Lease Lease;
+    /// <summary>The cache class of the play in progress (<see cref="ClassOf"/>), for the scenes it loads.</summary>
+    NifCache.CacheClass playClass = NifCache.CacheClass.DependTime;
     public bool Particles = true;
     public int SceneEffects, ParticleSystemsRun, SceneFallbacks;
     public readonly HashSet<string> Unsupported = new();
@@ -147,6 +154,7 @@ void fragment() {
     void Play(string xmlPath, Godot.Vector3 at, Basis rotation, int casterKind, Node3D actor)
     {
         if (!ShowEffects || string.IsNullOrEmpty(xmlPath)) return;
+        playClass = ClassOf(casterKind);
         var parts = effects.Get(xmlPath);
         if (parts == null) { EffectsNoXml++; MissingEffects.Add(xmlPath); return; }
         var owner = EffectOwners.Of(casterKind, actor);
@@ -308,18 +316,53 @@ void fragment() {
         lights.Add(new LiveLight { Param = part.Light, Pos = new Ms2.Formats.Model.Vec3(g.X, -g.Z, g.Y), Start = part.StartDelay, End = part.StartDelay + Mathf.Min(dur, 3f) });
     }
 
+    /// <summary>
+    /// The cache class an effect's files load at, by its caster kind (the effect's m_unk_18): the own PC's as MySkill, another
+    /// PC's as OtherSkill, an npc's or boss's as Npc (the classes SkillDataTableCli::PreloadSkill asks for these casters),
+    /// anything else as DependTime.
+    /// </summary>
+    internal static NifCache.CacheClass ClassOf(int casterKind) => casterKind switch
+    {
+        Ms2.Audio.SoundMusicEffectState.CasterMyPc => NifCache.CacheClass.MySkill,
+        Ms2.Audio.SoundMusicEffectState.CasterOtherPc => NifCache.CacheClass.OtherSkill,
+        Ms2.Audio.SoundMusicEffectState.CasterNpc or Ms2.Audio.SoundMusicEffectState.CasterBoss => NifCache.CacheClass.Npc,
+        _ => NifCache.CacheClass.DependTime,
+    };
+
+    /// <summary>The <see cref="NifCache"/> key of an effect nif's parsed scene (its own prefix: a field model of the same
+    /// file is another kind of data under the plain path).</summary>
+    internal static string SceneKey(string entry) => "scene:" + EffectArchive.ToLowerInvariant() + "/" + entry;
+
+    /// <summary>
+    /// An effect nif's parsed scene, shared by every field and every play: the process's model cache keeps it (NifCache, the
+    /// client's CNifLoadingService), so a field change or a second layer neither reads nor parses it again, and the meshes
+    /// built from it (EffectInstance's per-mesh tables) stay built. Each use refreshes its last use and class there, as the
+    /// client's Load does; the layer's lease holds it while the field lives.
+    /// </summary>
     EffectScene Scene(string nifPath)
     {
         string entry = nifPath.Replace('\\', '/').ToLowerInvariant();
-        if (scenes.TryGetValue(entry, out var sc)) return sc;
-        sc = null;
-        if (packs.Exists(EffectArchive, entry))
+        if (scenes.TryGetValue(entry, out var sc))
         {
-            try { sc = EffectScene.Load(NifFile.Load(mb.Spec, packs.Read(EffectArchive, entry))); foreach (var u in sc.Unsupported) Unsupported.Add(u); }
-            catch (Exception ex) { GD.PushWarning($"effect scene {entry}: {ex.Message}"); SceneFallbacks++; }
+            if (sc != null) NifCache.Touch(packs, SceneKey(entry), playClass);
+            return sc;
         }
+        sc = SharedScene(packs, mb, entry, playClass, Lease, "effect scene");
+        if (sc != null) foreach (var u in sc.Unsupported) Unsupported.Add(u);
+        else if (packs.Exists(EffectArchive, entry)) SceneFallbacks++;
         return scenes[entry] = sc;
     }
+
+    /// <summary>The scene of an effect nif entry (lower case, in <see cref="EffectArchive"/>) from the process's model cache,
+    /// read and parsed on a miss and held by <paramref name="lease"/>; null when the file is missing or fails (a warning
+    /// names it with <paramref name="what"/>), which the cache does not keep.</summary>
+    internal static EffectScene SharedScene(PackSet packs, ModelBuilder mb, string entry, NifCache.CacheClass cls, NifCache.Lease lease, string what)
+        => NifCache.Model(packs, SceneKey(entry), cls, lease, () =>
+        {
+            if (!packs.Exists(EffectArchive, entry)) return null;
+            try { return EffectScene.Load(NifFile.Load(mb.Spec, packs.Read(EffectArchive, entry))); }
+            catch (Exception ex) { GD.PushWarning($"{what} {entry}: {ex.Message}"); return null; }
+        });
 
     /// <summary>
     /// Where a type 0 part on <paramref name="actor"/> starts, local to the field node (AttachToOwnerNode, nifeffectparam.cpp:1044):

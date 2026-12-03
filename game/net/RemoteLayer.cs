@@ -569,7 +569,7 @@ public sealed partial class RemoteLayer : Node3D
             GateOf = () => field.GetNodeOrNull<World.FieldContents>(FieldContentsPath)?.Animations,
         };
         npcTable = table;
-        combat = new CombatLayer(packs, mb, new EffectTable(packs), this);
+        combat = new CombatLayer(packs, mb, EffectTable.For(packs), this) { Lease = field.ModelLease };
         npcs.Combat = combat;
         field.AddChild(tags = new LiveNameTags(packs)
         {
@@ -1150,7 +1150,7 @@ public sealed partial class RemoteLayer : Node3D
     void PlayGroundEffects(string action, string ground, Vector3 at, float yaw)
     {
         groundTable ??= new GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch { return null; } });
-        if (groundFx == null) AddChild(groundFx = new World.GroundEffects(packs, builder) { CasterKind = 3 });   // another PC's
+        if (groundFx == null) AddChild(groundFx = new World.GroundEffects(packs, builder) { CasterKind = 3, Lease = combat.Lease });   // another PC's
         groundTable.PickFiles(ground, action, groundRng, groundFiles);   // into a kept list: a step allocates nothing
         foreach (var f in groundFiles)
         {

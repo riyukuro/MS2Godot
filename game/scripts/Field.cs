@@ -272,7 +272,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         AddChild(World.FieldEffects.BuildParticles(builder, fb.ParticleEntities, fb.StaticParticleModels));
         if (World.FieldWeather.Create(packs, builder, fd?.MapEffectId, map.Entities, () => player?.GlobalPosition) is { } weather) AddChild(weather);
         if (taxis.Count > 0) AddChild(World.TaxiStations.Start(packs, builder, taxis, taxiField));
-        var regionSkills = new World.RegionSkills(packs, builder);   // WorldService's region skill objects (OnRegionSkill 0x4C)
+        var regionSkills = new World.RegionSkills(packs, builder) { Lease = models };   // WorldService's region skill objects (OnRegionSkill 0x4C)
         AddChild(regionSkills);
         effectService = regionSkills;   // and the click mark of click to move
         if (mouseMove != null && IsInstanceValid(mouseMove)) mouseMove.Effects = regionSkills;
@@ -401,7 +401,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (player != null && Audio?.Footsteps is { } steps)
         {
             // the ground's effect files of a step or a landing: the sound parts play in FootstepSounds, the nif parts here
-            var ground = new World.GroundEffects(packs, builder);
+            var ground = new World.GroundEffects(packs, builder) { Lease = models };
             AddChild(ground);
             steps.EffectFile = f => ground.Play(f, player.GlobalPosition, player.Visual?.GlobalRotation.Y ?? 0);
             steps.Ground = () => player.GroundMaterial;
@@ -552,6 +552,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     FieldLightSet lightSet;         // this field's lights (FieldLights.Add), dropped when it leaves
     Viewport rasterSource;          // the viewport whose size_changed moves the projection window, while connected
     readonly NifCache.Lease models = new();   // the field's hold on the cached models it built from (NifCache)
+    /// <summary>The field's hold on the cached models it uses (its build's and its effects'), released as it leaves the tree.</summary>
+    internal NifCache.Lease ModelLease => models;
     /// <summary>The world-space faces and grids of this field's mesh shapes, shared by the player's and every remote PC's
     /// controller (NxController.FaceGrids), dropped when the field leaves the tree.</summary>
     public readonly Movement.NxController.FaceGrids FaceGrids = new();

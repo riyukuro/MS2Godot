@@ -20,6 +20,8 @@ public partial class GroundEffects : Node3D
     readonly ModelBuilder builder;
     readonly EffectTable table;
     readonly Dictionary<string, EffectScene> scenes = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The field's hold on the effect scenes played here (NifCache); null holds nothing.</summary>
+    public NifCache.Lease Lease;
     int seed;
     public int Played;
 
@@ -121,10 +123,8 @@ public partial class GroundEffects : Node3D
         string entry = nifPath.Replace('\\', '/').ToLowerInvariant();
         if (!scenes.TryGetValue(entry, out sc))
         {
-            sc = null;
-            try { if (packs.Exists(EffectArchive, entry)) sc = EffectScene.Load(NifFile.Load(builder.Spec, packs.Read(EffectArchive, entry))); }
-            catch (Exception ex) { GD.PushWarning($"ground effect {entry}: {ex.Message}"); }
-            scenes[entry] = sc;
+            // the process's scene of the file (CombatLayer.SharedScene), held by the field
+            scenes[entry] = sc = Ms2Godot.Net.CombatLayer.SharedScene(packs, builder, entry, NifCache.CacheClass.DependTime, Lease, "ground effect");
         }
         return byPath[nifPath] = sc;
     }

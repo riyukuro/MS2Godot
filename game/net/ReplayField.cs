@@ -118,7 +118,7 @@ public partial class ReplayField : Field
         npcTable = Ms2Godot.World.FieldContents.Npcs(packs);   // the string language, as every npc table user asks (NpcTable.For)
         npcs = new NpcLayer(packs, builder, npcTable, this) { SpawnAnimation = new Ms2.Formats.World.FieldSpawnPoints(map.Entities).Find };
         skills = SkillTable.For(packs);
-        combat = new CombatLayer(packs, builder, new EffectTable(packs), this);
+        combat = new CombatLayer(packs, builder, EffectTable.For(packs), this) { Lease = ModelLease };
         if (System.Environment.GetEnvironmentVariable("MS2_NOPARTICLES") != null) combat.Particles = false;
         npcs.Combat = combat;
         AddChild(tags = new LiveNameTags(packs));
