@@ -900,6 +900,13 @@ public class GuideEventTests
             "the last plain element's half width is part of the place");
         Assert.That(p170.Y, Is.EqualTo(ry + my + moved.Y + 23).Within(0.5));
 
+        // the place is asked every frame the arrow is up (PaneArrow.Push): the walk's member reads and the menu table's
+        // lookups take no closure or label each (0.9 GB over a 20 min play went there); what is left is the movie's
+        // own getChildObjectPos call and its answer object
+        long perAsk = Alloc.Least(() => { for (int i = 0; i < 100; i++) c.ArrowPosition(170); }) / 100;
+        TestContext.WriteLine($"bytes per arrow place: {perAsk}");
+        Assert.That(perAsk, Is.LessThan(5000), "bytes per arrow place (7.5-7.7 KB with a closure and label per read)");
+
         // a moved entry whose movie answer is no object fails the whole lookup — no plain-walk fallback
         c.ReleaseArrow(170);
         c.GameMenuChildPos = (element, clip) => element == "inven" ? new GuideMenuMoved(Fail: true, 0, 0, 0) : null;

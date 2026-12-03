@@ -381,10 +381,13 @@ public sealed class UiHost
     public bool Has(object target, string member)
     {
         if (Rt.IsNullish(target)) return false;
-        bool v = false;
-        RT.Guard("has " + member, () => v = RT.HasProperty(target, Name.Public(member)));
+        bool ok = RT.Guard("has", member, (this, target, member),
+            static s => s.Item1.hasResult = s.Item1.RT.HasProperty(s.target, Name.Public(s.member)));
+        bool v = ok && hasResult;
+        hasResult = false;
         return v;
     }
+    bool hasResult;
 
     /// <summary>The declared type of a method parameter of the movie's own object (e.g. "String" or "int"), null when the member is not
     /// a method the movie declares or has no such parameter. The movies of the two data sets declare different contracts for the same
@@ -401,24 +404,31 @@ public sealed class UiHost
     {
         var p = parent ?? Entity;
         if (Rt.IsNullish(p)) return null;
-        object v = null;
-        RT.Guard("child " + name, () => v = RT.GetProperty(p, Name.Public(name)));
+        var v = Read("child", p, name);
         return Rt.IsNullish(v) ? null : v;
     }
 
-    public object Get(object target, string member)
+    public object Get(object target, string member) => Rt.IsNullish(target) ? null : Read("get", target, member);
+
+    // the member reads the HUD and the guide arrows make every frame: the state goes in as an argument and the label is
+    // made only on an error (as Player.Call). A read nested in this one writes readResult first, so it is taken only
+    // after this read itself finished.
+    object Read(string what, object target, string member)
     {
-        if (Rt.IsNullish(target)) return null;
-        object v = null;
-        RT.Guard("get " + member, () => v = RT.GetProperty(target, Name.Public(member)));
+        bool ok = RT.Guard(what, member, (this, target, member),
+            static s => s.Item1.readResult = s.Item1.RT.GetProperty(s.target, Name.Public(s.member)));
+        var v = ok ? readResult : null;
+        readResult = null;
         return v;
     }
+    object readResult;
 
     /// <summary>Value::SetMember.</summary>
     public void Set(object target, string member, object value)
     {
         if (Rt.IsNullish(target)) return;
-        RT.Guard("set " + member, () => RT.SetProperty(target, Name.Public(member), ToAs(value)));
+        RT.Guard("set", member, (this, target, member, value),
+            static s => s.Item1.RT.SetProperty(s.target, Name.Public(s.member), s.Item1.ToAs(s.value)));
     }
 
     /// <summary>ASDisplayObject::vfunc_3 / vfunc_4 (SetDisplayInfo visible).</summary>
