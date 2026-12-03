@@ -31,7 +31,9 @@ public static class MaterialCopy
         if (src.Shader is { } shader)
             foreach (var name in UniformNames(shader))
             {
-                var v = src.GetShaderParameter(name);
+                // the Variant of a texture, transform or array value registers a disposer with GodotSharp's tracker;
+                // SetShaderParameter copies the value, so it is disposed here instead of left to the finalizer
+                using var v = src.GetShaderParameter(name);
                 if (v.VariantType != Variant.Type.Nil) c.SetShaderParameter(name, v);
             }
         return c;
@@ -46,8 +48,12 @@ public static class MaterialCopy
         using var list = shader.GetShaderUniformList();
         var found = new StringName[list.Count];
         for (int i = 0; i < found.Length; i++)
-            using (var d = list[i].AsGodotDictionary())
-                found[i] = d[NameKey].AsStringName();
+        {
+            using var item = list[i];
+            using var d = item.AsGodotDictionary();
+            using var n = d[NameKey];
+            found[i] = n.AsStringName();
+        }
         lock (uniforms) uniforms[shader] = found;
         return found;
     }
