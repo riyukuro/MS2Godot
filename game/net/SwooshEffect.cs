@@ -197,6 +197,7 @@ void fragment() {
         if (t.Sk != null)
         {
             if (!IsInstanceValid(t.Sk)) return false;
+            BakedPlayer.Pose(t.Sk);   // a baked npc's skeleton is posed only when read
             at = t.Sk.GlobalTransform * t.Sk.GetBoneGlobalPose(t.Bone).Origin;
             return true;
         }

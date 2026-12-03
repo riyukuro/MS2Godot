@@ -24,6 +24,9 @@ namespace Ms2Godot.Tests;
 /// <item>A read of a stopped mob's sequence (NpcLayer.CurrentAnimation) pays the time it owes: its pose is its twin's.</item>
 /// <item>When the camera turns to take in all of them, the stopped mob runs again from its twin's pose.</item>
 /// </list>
+/// With baked npc animation on (Settings.BakedNpcAnimation) a body draws its pose from the clock, so its player stops on
+/// its idle in view too, and its skeleton is posed only when read: the poses compared are the bake's at the clock, after both
+/// players paid what they owe.
 /// Steps are timed on NpcLayer's clock, so the check holds at any frame rate. Needs MS2_DATA and MS2_NIFXML (or local.cfg).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -36,6 +39,7 @@ public partial class NpcGateCheck : Node3D
     Camera3D cam;
     string attack, oneShotName;
     int phase, frame, poseFrames, deadClears = -1;
+    bool baked;
     float phaseAt;
 
     public override void _Ready()
@@ -65,7 +69,9 @@ public partial class NpcGateCheck : Node3D
             if (found == null || layer.SequenceId(Twin, n => string.Equals(n, "Idle_A", StringComparison.OrdinalIgnoreCase)) < 0 || Player(layer, Twin) == null || Skeleton(layer, Twin) == null || layer.CurrentAnimation(Twin) == null) continue;
             for (int id = Subject; id <= Spare; id++) layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = id, NpcId = row.Id }));
             attack = found;
-            GD.Print($"npc gate check: npc {row.Id} ({layer.ModelOf(Twin)?.Kfm}), one-shot {attack}");
+            baked = BakedPlayer.Of(Skeleton(layer, Twin)) != null;
+            if (baked != Settings.BakedNpcAnimation) fails.Add($"the setting is {(Settings.BakedNpcAnimation ? "on" : "off")}, the npc is {(baked ? "" : "not ")}baked");
+            GD.Print($"npc gate check: npc {row.Id} ({layer.ModelOf(Twin)?.Kfm}), one-shot {attack}{(baked ? ", baked" : "")}");
             break;
         }
         if (attack == null) { fails.Add("no mob with an idle and an attack"); return; }
@@ -144,7 +150,7 @@ public partial class NpcGateCheck : Node3D
             case 1 when t >= phaseAt + 1.0f:
                 Expect(Subject, true, "out of view on its looping idle");
                 Expect(Spare, true, "a second one out of view on its looping idle");
-                Expect(Twin, false, "in view");
+                Expect(Twin, baked, baked ? "in view, baked (its pose comes from the clock)" : "in view");
                 if (!Player(npcs, Twin).IsPlaying() || Player(npcs, Twin).GetAnimation(Player(npcs, Twin).CurrentAnimation)?.LoopMode != Animation.LoopModeEnum.Linear)
                     fails.Add($"the twin is not on a looping idle ({Player(npcs, Twin).CurrentAnimation})");
                 Expect(DeadOne, false, "dead, out of view");
@@ -169,7 +175,7 @@ public partial class NpcGateCheck : Node3D
                 phase = 7;
                 break;
             case 7:
-                Expect(Subject, false, "in view after the turn");
+                Expect(Subject, baked, "in view after the turn");
                 Same("the mob back in view");
                 GD.Print($"npc gate check: {poseFrames} one-shot frames compared, back in view at {t:0.000} s");
                 Finish();
@@ -207,14 +213,16 @@ public partial class NpcGateCheck : Node3D
     void Same(string what)
     {
         var p = Player(npcs, Subject); var q = Player(npcs, Twin);
+        if (baked) { gate.Settle(p); gate.Settle(q); }   // both may stop in view: each pays what it owes, as a read would
         if (p.CurrentAnimation != q.CurrentAnimation) { fails.Add($"{what}: plays {p.CurrentAnimation}, its twin {q.CurrentAnimation}"); return; }
         double dp = Math.Abs(p.CurrentAnimationPosition - q.CurrentAnimationPosition);
         if (dp > 1e-4) fails.Add($"{what}: play position {p.CurrentAnimationPosition:0.00000}, its twin {q.CurrentAnimationPosition:0.00000}");
         var a = Skeleton(npcs, Subject); var b = Skeleton(npcs, Twin);
+        BakedPlayer ba = baked ? BakedPlayer.Of(a) : null, bb = baked ? BakedPlayer.Of(b) : null;
         float worst = 0;
         for (int i = 0; i < a.GetBoneCount(); i++)
         {
-            var x = a.GetBonePose(i); var y = b.GetBonePose(i);
+            var x = baked ? ba.BoneGlobal(i, AnimClock.Now) : a.GetBonePose(i); var y = baked ? bb.BoneGlobal(i, AnimClock.Now) : b.GetBonePose(i);
             worst = Math.Max(worst, (x.Origin - y.Origin).Length());
             worst = Math.Max(worst, (x.Basis.X - y.Basis.X).Length() + (x.Basis.Y - y.Basis.Y).Length() + (x.Basis.Z - y.Basis.Z).Length());
         }

@@ -49,6 +49,9 @@ uniform float alpha_ref = 0.5;
 // clip above / below / equal to alpha_ref, as field_lit (SCM_DEF_ALPHA_TEST_FUNC, D3D11ShaderConstantMap.cpp:3630-3687)
 uniform vec3 alpha_clip = vec3(0.0, 1.0, 0.0);
 #include "res://shaders/field_uv.gdshaderinc"
+#ifdef BAKED_SKIN
+#include "res://shaders/ms2_bake_skin.gdshaderinc"
+#endif
 #include "res://shaders/field_billboard.gdshaderinc"
 #include "res://shaders/field_morph.gdshaderinc"
 uniform float mat_alpha = 1.0;   // the NiMaterialProperty alpha (1 without a material)
@@ -73,6 +76,11 @@ varying vec3 world_pos;
 varying float valpha;
 
 void vertex() {
+#ifdef BAKED_SKIN
+	vec3 sv = VERTEX, sn = NORMAL, st = TANGENT, sb = BINORMAL;
+	bake_skin(sv, sn, st, sb, BONE_INDICES, BONE_WEIGHTS);
+	VERTEX = sv;
+#endif
 	if (morph_count > 0) {
 		VERTEX = morph_vertex(VERTEX, CUSTOM1.xyz, CUSTOM2.xyz, CUSTOM3.xyz);
 	}

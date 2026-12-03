@@ -62,6 +62,31 @@ public static class Settings
         return cfg.Save(UserConfig);
     }
 
+    /// <summary>
+    /// Npc models draw their clips from a pose texture baked once per install (<see cref="NpcBakes"/>) instead of an
+    /// AnimationPlayer posing a skeleton each frame. Off by default. MS2_ANIM_BAKE (1/0), then [render] baked_npc_animation
+    /// in res://local.cfg, then in user://settings.cfg. Read once; a set (the checks) holds for the bodies built after it.
+    /// </summary>
+    public static bool BakedNpcAnimation
+    {
+        get => bakedNpc ??= Flag("MS2_ANIM_BAKE", "render", "baked_npc_animation");
+        set => bakedNpc = value;
+    }
+    static bool? bakedNpc;
+
+    static bool Flag(string env, string section, string key)
+    {
+        var v = System.Environment.GetEnvironmentVariable(env);
+        if (!string.IsNullOrEmpty(v)) return v == "1" || v.Equals("true", System.StringComparison.OrdinalIgnoreCase);
+        foreach (var path in new[] { "res://local.cfg", UserConfig })
+        {
+            var cfg = new ConfigFile();
+            if (cfg.Load(path) != Error.Ok || !cfg.HasSectionKey(section, key)) continue;
+            return cfg.GetValue(section, key).AsBool();
+        }
+        return false;
+    }
+
     static string Get(string env, string key)
     {
         var v = System.Environment.GetEnvironmentVariable(env);

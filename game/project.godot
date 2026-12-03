@@ -32,6 +32,10 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
 
 [shader_globals]
 
+ms2_anim_clock={
+"type": "float",
+"value": 0.0
+}
 ms2_shimmer={
 "type": "vec4",
 "value": Vector4(1, 600, 450, 0)

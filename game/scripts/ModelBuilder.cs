@@ -1017,6 +1017,27 @@ public sealed class ModelBuilder
         return s;
     }
 
+    /// <summary>The define of the shaders' BAKED_SKIN form (AnimBake): the vertex is posed from a baked pose texture.</summary>
+    internal const string BakedSkinDefine = "#define BAKED_SKIN\n";
+
+    /// <summary>The BAKED_SKIN form of a character or glow shader form (also its INSTANCE_PARAMS form: the clip state is per
+    /// instance); null when <paramref name="s"/> is not one of those shaders.</summary>
+    internal static Shader BakedForm(Shader s)
+    {
+        if (s == null) return null;
+        string Add(string d) => (d.Contains(InstanceParamsDefine, StringComparison.Ordinal) ? d : d + InstanceParamsDefine)
+            + (d.Contains(BakedSkinDefine, StringComparison.Ordinal) ? "" : BakedSkinDefine);
+        if (s == characterShader) return CharacterShaderOf("cull_back", Add(""));
+        if (characterForms.TryGetValue(s, out var f)) { var d = Add(f.Defines); return d == f.Defines ? s : CharacterShaderOf(f.Modes, d); }
+        if (glowDefines.TryGetValue(s, out var g)) { var d = Add(g); return d == g ? s : GlowVariantOf(d); }
+        return null;
+    }
+
+    /// <summary>Whether <paramref name="s"/> is a character or glow shader in its BAKED_SKIN form.</summary>
+    internal static bool IsBakedForm(Shader s) => s != null
+        && (characterForms.TryGetValue(s, out var f) && f.Defines.Contains(BakedSkinDefine, StringComparison.Ordinal)
+            || glowDefines.TryGetValue(s, out var g) && g.Contains(BakedSkinDefine, StringComparison.Ordinal));
+
     /// <summary>Whether <paramref name="s"/> is a character or glow shader in its INSTANCE_PARAMS form.</summary>
     internal static bool HasInstanceParams(Shader s) => s != null
         && (characterForms.TryGetValue(s, out var f) && f.Defines.Contains(InstanceParamsDefine, StringComparison.Ordinal)
@@ -1403,69 +1424,34 @@ public sealed class ModelBuilder
     public static Animation BuildAnimation(KfAnimation kf, ModelData md, double fps = 30.0)
     {
         var anim = new Animation { Length = (float)kf.Duration, LoopMode = Animation.LoopModeEnum.Linear };
-        int nfr = Math.Max(2, (int)Math.Round(kf.Duration * fps) + 1);
+        int nfr = FrameCount(kf, fps);
         var bad = new bool[nfr];
         foreach (var (node, ch) in kf.Channels)
         {
             int bone = md.BoneIndex(node);
             if (bone < 0) continue;
             var path = new NodePath($"{SkeletonName}:{node}");
-            // A frame where the channel's translation, rotation or scale is not finite: some kf keys are NaN (the scale of
-            // npc 02010040's Bottle_Point01 in its talk, of 21803600's Point04 in its idle, the whole of the seesaw's
-            // Apple_Point01). The client's node then has a NaN world transform and what hangs from it, rigid or skinned, has
-            // NaN vertices, drawn as nothing. A NaN pose here would reach the renderer as a NaN skeleton or attachment box and
-            // a NaN transparent sort depth (Godot's "bad comparison function"); the frame instead takes the node's rest
-            // translation and rotation and a zero scale, which draws the same nothing with finite numbers.
-            bool anyBad = false;
-            for (int f = 0; f < nfr; f++)
+            var k = SampleChannel(kf, md, ch, bone, nfr, bad);
+            if (k.Position is { } pv)
             {
-                double t = kf.Duration * f / (nfr - 1);
-                bool ok = ch.S == null || double.IsFinite(ch.S(t));
-                if (ok && ch.T != null) { var v = ch.T(t); ok = double.IsFinite(v.X + v.Y + v.Z); }
-                if (ok && ch.R != null) { var q = ch.R(t); ok = double.IsFinite(q.X + q.Y + q.Z + q.W); }
-                bad[f] = !ok; anyBad |= !ok;
-            }
-            var rest = anyBad ? ToGodot(md.Bones[bone].Rest) : Transform3D.Identity;
-            if (ch.T != null)
-            {
-                var vals = new Vector3[nfr];
-                for (int f = 0; f < nfr; f++)
-                {
-                    var v = ch.T(kf.Duration * f / (nfr - 1));
-                    vals[f] = bad[f] ? rest.Origin : new Vector3((float)v.X, (float)v.Y, (float)v.Z);
-                }
-                int keys = Same(vals) ? 1 : nfr;
+                int keys = Same(pv) ? 1 : nfr;
                 int tr = anim.AddTrack(Animation.TrackType.Position3D);
                 anim.TrackSetPath(tr, path);
-                for (int f = 0; f < keys; f++) anim.PositionTrackInsertKey(tr, kf.Duration * f / (nfr - 1), vals[f]);
+                for (int f = 0; f < keys; f++) anim.PositionTrackInsertKey(tr, kf.Duration * f / (nfr - 1), pv[f]);
             }
-            if (ch.R != null)
+            if (k.Rotation is { } rv)
             {
-                var vals = new Quaternion[nfr];
-                for (int f = 0; f < nfr; f++)
-                {
-                    var q = bad[f] ? rest.Basis.Orthonormalized().GetRotationQuaternion() : ToGodot(ch.R(kf.Duration * f / (nfr - 1)));
-                    if (f > 0 && vals[f - 1].Dot(q) < 0) q = -q;
-                    vals[f] = q;
-                }
-                int keys = Same(vals) ? 1 : nfr;
+                int keys = Same(rv) ? 1 : nfr;
                 int tr = anim.AddTrack(Animation.TrackType.Rotation3D);
                 anim.TrackSetPath(tr, path);
-                for (int f = 0; f < keys; f++) anim.RotationTrackInsertKey(tr, kf.Duration * f / (nfr - 1), vals[f]);
+                for (int f = 0; f < keys; f++) anim.RotationTrackInsertKey(tr, kf.Duration * f / (nfr - 1), rv[f]);
             }
-            if (ch.S != null || anyBad)
+            if (k.Scale is { } sv)
             {
-                float restS = (float)md.Bones[bone].Rest.S;
-                var vals = new Vector3[nfr];
-                for (int f = 0; f < nfr; f++)
-                {
-                    float s = bad[f] ? 0f : ch.S != null ? (float)ch.S(kf.Duration * f / (nfr - 1)) : restS;
-                    vals[f] = new Vector3(s, s, s);
-                }
-                int keys = Same(vals) ? 1 : nfr;
+                int keys = Same(sv) ? 1 : nfr;
                 int tr = anim.AddTrack(Animation.TrackType.Scale3D);
                 anim.TrackSetPath(tr, path);
-                for (int f = 0; f < keys; f++) anim.ScaleTrackInsertKey(tr, kf.Duration * f / (nfr - 1), vals[f]);
+                for (int f = 0; f < keys; f++) anim.ScaleTrackInsertKey(tr, kf.Duration * f / (nfr - 1), sv[f]);
             }
         }
         foreach (var (node, alpha) in kf.MaterialAlpha)
@@ -1494,6 +1480,68 @@ public sealed class ModelBuilder
                 }
             }
         return anim;
+    }
+
+    /// <summary>The frames <see cref="BuildAnimation"/> samples a sequence at: every 1/fps over its duration, both ends included.</summary>
+    public static int FrameCount(KfAnimation kf, double fps = 30.0) => Math.Max(2, (int)Math.Round(kf.Duration * fps) + 1);
+
+    /// <summary>A channel's values at the <see cref="FrameCount"/> frames; null for a part the channel has no track for.</summary>
+    public readonly record struct ChannelKeys(Vector3[] Position, Quaternion[] Rotation, Vector3[] Scale);
+
+    /// <summary>
+    /// One channel's values at each frame, as <see cref="BuildAnimation"/> keys them (AnimBake reads the same).
+    /// A frame where the channel's translation, rotation or scale is not finite: some kf keys are NaN (the scale of
+    /// npc 02010040's Bottle_Point01 in its talk, of 21803600's Point04 in its idle, the whole of the seesaw's
+    /// Apple_Point01). The client's node then has a NaN world transform and what hangs from it, rigid or skinned, has
+    /// NaN vertices, drawn as nothing. A NaN pose here would reach the renderer as a NaN skeleton or attachment box and
+    /// a NaN transparent sort depth (Godot's "bad comparison function"); the frame instead takes the node's rest
+    /// translation and rotation and a zero scale, which draws the same nothing with finite numbers.
+    /// </summary>
+    /// <param name="bad">scratch, <paramref name="nfr"/> long</param>
+    public static ChannelKeys SampleChannel(KfAnimation kf, ModelData md, KfChannel ch, int bone, int nfr, bool[] bad)
+    {
+        bool anyBad = false;
+        for (int f = 0; f < nfr; f++)
+        {
+            double t = kf.Duration * f / (nfr - 1);
+            bool ok = ch.S == null || double.IsFinite(ch.S(t));
+            if (ok && ch.T != null) { var v = ch.T(t); ok = double.IsFinite(v.X + v.Y + v.Z); }
+            if (ok && ch.R != null) { var q = ch.R(t); ok = double.IsFinite(q.X + q.Y + q.Z + q.W); }
+            bad[f] = !ok; anyBad |= !ok;
+        }
+        var rest = anyBad ? ToGodot(md.Bones[bone].Rest) : Transform3D.Identity;
+        Vector3[] pos = null, scale = null;
+        Quaternion[] rot = null;
+        if (ch.T != null)
+        {
+            pos = new Vector3[nfr];
+            for (int f = 0; f < nfr; f++)
+            {
+                var v = ch.T(kf.Duration * f / (nfr - 1));
+                pos[f] = bad[f] ? rest.Origin : new Vector3((float)v.X, (float)v.Y, (float)v.Z);
+            }
+        }
+        if (ch.R != null)
+        {
+            rot = new Quaternion[nfr];
+            for (int f = 0; f < nfr; f++)
+            {
+                var q = bad[f] ? rest.Basis.Orthonormalized().GetRotationQuaternion() : ToGodot(ch.R(kf.Duration * f / (nfr - 1)));
+                if (f > 0 && rot[f - 1].Dot(q) < 0) q = -q;
+                rot[f] = q;
+            }
+        }
+        if (ch.S != null || anyBad)
+        {
+            float restS = (float)md.Bones[bone].Rest.S;
+            scale = new Vector3[nfr];
+            for (int f = 0; f < nfr; f++)
+            {
+                float sc = bad[f] ? 0f : ch.S != null ? (float)ch.S(kf.Duration * f / (nfr - 1)) : restS;
+                scale[f] = new Vector3(sc, sc, sc);
+            }
+        }
+        return new ChannelKeys(pos, rot, scale);
     }
 
     /// <summary>Every frame's sample bit-equal to the first: the track then holds one key, which the mixer samples as that

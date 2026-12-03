@@ -167,9 +167,17 @@ public static class CharacterAlphaSort
             Pose = new Transform3D[skel.GetBoneCount()];
             Read = new int[Pose.Length];
         }
+        BakedPlayer baked;
+        int bakedRead;
         public Transform3D BonePose(int bone)
         {
-            if (Read[bone] != frame) { Pose[bone] = Skel.GetBoneGlobalPose(bone); Read[bone] = frame; PoseReads++; }
+            if (Read[bone] != frame)
+            {
+                // a baked npc's skeleton is not posed each frame: the bone comes from its bake at the clock (the drawn pose)
+                if (bakedRead != frame) { baked = BakedPlayer.Of(Skel); bakedRead = frame; }
+                Pose[bone] = baked != null ? baked.BoneGlobal(bone, AnimClock.Now) : Skel.GetBoneGlobalPose(bone);
+                Read[bone] = frame; PoseReads++;
+            }
             return Pose[bone];
         }
         public Transform3D SkelGlobal()
@@ -288,6 +296,7 @@ public static class CharacterAlphaSort
     public static (Vector3 c, float r) SkinnedBound(Skeleton3D skel, Transform3D toSkel, int[] bones, Vector3[] centres, float[] radii)
     {
         Vector3 c = default; float r = 0;
+        BakedPlayer.Pose(skel);
         for (int i = 0; i < bones.Length; i++)
         {
             var pose = skel.GetBoneGlobalPose(bones[i]);

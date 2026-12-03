@@ -38,6 +38,7 @@ public sealed partial class OffscreenAnimation : Node
         public bool Started;   // a sequence started while stopped: its first frame takes no time (see Played)
         public double Owed;
         public Func<bool> MayStop;   // a live npc's: false keeps it running whether seen or not
+        public bool PoseFree;        // its clips move no bone (a baked body draws its pose from the clock): stops seen or not
     }
 
     readonly List<Entry> entries = new();
@@ -83,11 +84,12 @@ public sealed partial class OffscreenAnimation : Node
 
     /// <summary>Registers a live npc's player, which may hold sequences with signal listeners and text keys: it stops only while
     /// unseen and <paramref name="mayStop"/> says its pose is the only thing its clock drives until the next play, seek or read,
-    /// each of which <see cref="Settle"/>s it first.</summary>
-    public void AddLive(AnimationPlayer player, Node3D space, float reach, Func<bool> mayStop)
+    /// each of which <see cref="Settle"/>s it first. <paramref name="poseFree"/>: its clips move no bone (a baked body,
+    /// <see cref="BakedPlayer"/>), so it stops on screen too whenever <paramref name="mayStop"/> allows.</summary>
+    public void AddLive(AnimationPlayer player, Node3D space, float reach, Func<bool> mayStop, bool poseFree = false)
     {
         if (player == null || space == null || mayStop == null || byPlayer.ContainsKey(player)) return;
-        var e = new Entry { Player = player, Space = space, Parent = player.GetParent(), Reach = reach * 1.1f + Margin, Casts = Casts(space), MayStop = mayStop };
+        var e = new Entry { Player = player, Space = space, Parent = player.GetParent(), Reach = reach * 1.1f + Margin, Casts = Casts(space), MayStop = mayStop, PoseFree = poseFree };
         entries.Add(e);
         byPlayer[player] = e;
         gateOf.AddOrUpdate(player, this);
@@ -181,6 +183,7 @@ public sealed partial class OffscreenAnimation : Node
     public static void SettleSkeleton(Skeleton3D sk)
     {
         if (sk?.GetParent()?.GetNodeOrNull<AnimationPlayer>(PlayerPath) is { } p && gateOf.TryGetValue(p, out var g)) g.Settle(p);
+        BakedPlayer.Pose(sk);   // a baked body's skeleton holds no pose of its own: the bake's at the clock
     }
 
     /// <summary>Before a live npc's player plays or seeks (<see cref="AddLive"/>): pays the time it owes and lets it run again
@@ -250,7 +253,7 @@ public sealed partial class OffscreenAnimation : Node
                 if (e.Started) e.Started = false;   // the frame a started sequence would have spent at its start
                 else e.Owed += delta;
             }
-            bool seen = !haveView || (e.MayStop != null && !e.MayStop()) || Seen(e, shadows, dir);
+            bool seen = (e.MayStop != null && !e.MayStop()) || ((!e.PoseFree || !Enabled) && (!haveView || Seen(e, shadows, dir)));
             if (seen && e.Paused)
             {
                 e.Paused = false;

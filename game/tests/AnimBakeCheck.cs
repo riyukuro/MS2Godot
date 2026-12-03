@@ -1,0 +1,442 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Godot;
+using Ms2.Formats.Model;
+using Ms2.Formats.Nif;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Net.Replay;
+using Ms2Godot.Net;
+using Ms2Godot.World;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/anim_bake.tscn) of the baked npc animation (<see cref="AnimBake"/>, <see cref="BakedPlayer"/>,
+/// <see cref="Settings.BakedNpcAnimation"/>).
+/// <list type="bullet">
+/// <item>The bake against the mixer: for each heavy boss model the data has, its bake is written to the cache's form and read
+/// back (the same bytes again), and every bone of every clip, at each of the bake's rows and halfway between them, is
+/// where Skeleton3D.GetBoneGlobalPose puts it under the AnimationPlayer playing that clip built at the row rate.</item>
+/// <item>The wiring: two npcs of one model in view, the first on the skeleton route, the second added with the setting on;
+/// a third baked one out of view. The second's player holds clips with no bone track, its meshes draw the baked form at
+/// the bake's box, and through the idle, a one-shot and the idle it queues, and death, its bones (the bake at the clock) are
+/// the first's outside the cross-fades. The third stops out of view on its idle. An effect's bone read
+/// (EffectAttach.FrameOf), a sequence read (NpcLayer.CurrentAnimation) and a node hung on a bone follow the bake.</item>
+/// </list>
+/// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class AnimBakeCheck : Node3D
+{
+    const string NpcArchive = "Resource/Model/Npc";
+    // Black Bean, Blue Rook, Celine, Stumpy, Kandura, Balrog
+    static readonly int[] Bench = { 23000101, 23000400, 21420102, 24000409, 23000082, 23090005 };
+    // the bake against the mixer, both at the clip's row rate: at the rows (units, degrees; the texels' 16-bit rounding)
+    // and halfway between them, where the mixer blends each bone's own track and the bake the bone's skeleton-space
+    // transform, the chord against the arc of a fast turn (positions as a share of the model's longest side)
+    const double KeyPos = 0.15, KeyRot = 0.5, MidShare = 0.02, MidRot = 15.0;
+    // the wiring: the second npc's bones against the first's, each frame outside the cross-fades; the first's mixer plays
+    // its clips at 30 frames a second, the bake at its rows (up to 120 on a fast swing): between the 30 a second frames they
+    // part by the same blend difference (a share of the model's longest side)
+    const float PoseShare = 0.01f, PoseRot = 15f;
+    float posePos;
+    const int Old = 1, Baked = 2, Away = 3;
+
+    readonly List<string> fails = new();
+    PackSet packs;
+    ModelBuilder mb;
+    NpcLayer npcs;
+    OffscreenAnimation gate;
+    string attack, idle;
+    int phase, frame, compared, over, hungBone = -1, reads;
+    float phaseAt, changedAt;
+    string lastOld, lastBaked;
+    double worstPos, worstRot;
+    string worstAt;
+    BoneAttachment3D hungOld, hungBaked;
+
+    public override void _Ready()
+    {
+        try
+        {
+            packs = PackSet.Shared(Settings.DataDir);
+            mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+            var table = new NpcTable(packs);
+            RoundTrips(table);
+            Wiring(table);
+        }
+        catch (Exception e) { fails.Add(e.ToString()); npcs = null; }
+        if (npcs == null) Finish();
+    }
+
+    // ---- the bake against the mixer --------------------------------------------------------------------------------
+
+    void RoundTrips(NpcTable table)
+    {
+        var kfms = new Dictionary<string, string>();
+        foreach (var e in packs.List(NpcArchive))
+            if (e.EndsWith(".kfm", StringComparison.OrdinalIgnoreCase)) kfms[Path.GetFileNameWithoutExtension(e).ToLowerInvariant()] = e;
+        int models = 0;
+        foreach (int id in Bench)
+        {
+            var row = table.Find(id);
+            if (row?.Kfm == null || !kfms.TryGetValue(row.Kfm.ToLowerInvariant(), out var entry)) { GD.Print($"anim bake check: npc {id} not in this data, skipped"); continue; }
+            RoundTrip(id, entry);
+            models++;
+        }
+        if (models == 0) fails.Add("none of the bench models is in this data");
+    }
+
+    void RoundTrip(int npcId, string kfmEntry)
+    {
+        string folder = kfmEntry[..kfmEntry.LastIndexOf('/')];
+        var kfm = KfmFile.Load(packs.Read(NpcArchive, kfmEntry));
+        var md = mb.LoadModel(NpcArchive, $"{folder}/{kfm.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant()}");
+        var clips = new List<(int, KfAnimation, int)>();
+        foreach (var seq in kfm.Sequences)
+        {
+            string e = $"{folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
+            if (!packs.Exists(NpcArchive, e)) continue;
+            KfAnimation kf;
+            try { kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, e))); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException or NotSupportedException) { continue; }
+            int loop = AnimBake.LoopOf(seq.Name, kf.Cycle);
+            clips.Add((seq.Id, kf, loop));
+        }
+        int idleSeq = kfm.ByName("Idle_A")?.Id ?? -1;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var baked = AnimBake.Compute(md, clips, idleSeq);
+        double bakeMs = sw.Elapsed.TotalMilliseconds;
+        if (baked.Refused != null) { fails.Add($"npc {npcId}: bake refused ({baked.Refused})"); return; }
+        var body = baked.Serialize();
+        var b = AnimBake.Deserialize(md, body);
+        if (b == null) { fails.Add($"npc {npcId}: the cache's body does not read back"); return; }
+        if (!b.Serialize().AsSpan().SequenceEqual(body)) fails.Add($"npc {npcId}: the body read back writes other bytes");
+        // the reference: each clip built by the skeleton route's builder at the rate of its rows in the bake
+        var lib = new AnimationLibrary();
+        foreach (var (seq, kf, loop) in clips)
+        {
+            if (!b.Clips.TryGetValue(seq, out var c)) continue;
+            var a = ModelBuilder.BuildAnimation(kf, md, c.Duration > 0 ? c.Fps : 30.0);
+            a.LoopMode = loop switch { AnimBake.LoopRepeat => Godot.Animation.LoopModeEnum.Linear, AnimBake.LoopPingPong => Godot.Animation.LoopModeEnum.Pingpong, _ => Godot.Animation.LoopModeEnum.None };
+            lib.AddAnimation($"s{seq}", a);
+        }
+
+        var v = mb.Build(md, "Check");
+        AddChild(v);
+        var skel = v.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}");
+        var p = v.GetNode<AnimationPlayer>("Model/AnimationPlayer");
+        p.RemoveAnimationLibrary("");
+        p.AddAnimationLibrary("", lib);
+        p.CallbackModeProcess = AnimationMixer.AnimationCallbackModeProcess.Manual;
+        int nb = md.Bones.Count;
+        double keyPos = 0, keyRot = 0, midPos = 0, midRot = 0;
+        string keyAt = "", midAt = "";
+        long bones = 0;
+        foreach (var (seq, clip) in b.Clips)
+        {
+            var anim = lib.GetAnimation($"s{seq}");
+            int mf = clip.Frames;
+            for (int f = 0; f < mf; f++)
+                for (int half = 0; half < 2; half++)
+                {
+                    if (half == 1 && f == mf - 1) continue;
+                    // a looping clip's last key is its first again: the mixer wraps a seek to the length to 0
+                    if (half == 0 && f == mf - 1 && clip.Loop == AnimBake.LoopRepeat && f > 0) continue;
+                    double t = clip.Duration * (f + 0.5 * half) / Math.Max(mf - 1, 1);
+                    skel.ResetBonePoses();
+                    p.Stop();
+                    p.Play($"s{seq}");
+                    p.Seek(t, true);
+                    // a part the clip has no track for: the mixer leaves it where an earlier clip put it, the bake gives it
+                    // its fill (the idle's first frame, kept by the bake, not the cache); the mixer is given the fill there
+                    for (int i = 0; i < nb; i++)
+                    {
+                        var path = new NodePath($"{ModelBuilder.SkeletonName}:{md.Bones[i].Name}");
+                        if (anim.FindTrack(path, Godot.Animation.TrackType.Position3D) < 0) skel.SetBonePosePosition(i, baked.FillPos[i]);
+                        if (anim.FindTrack(path, Godot.Animation.TrackType.Rotation3D) < 0) skel.SetBonePoseRotation(i, baked.FillRot[i]);
+                        if (anim.FindTrack(path, Godot.Animation.TrackType.Scale3D) < 0) skel.SetBonePoseScale(i, Vector3.One * baked.FillScale[i]);
+                    }
+                    var (ra, rb, frac) = BakedPlayer.Frames(clip, clip.Loop, t * clip.Fps);
+                    for (int bone = 0; bone < nb; bone++)
+                    {
+                        var g = skel.GetBoneGlobalPose(bone);
+                        var x = b.BoneAt(bone, ra, rb, frac);
+                        double dp = (g.Origin - x.Origin).Length(), dr = RotDeg(g.Basis, x.Basis);
+                        bones++;
+                        if (half == 0) { if (dp > keyPos) { keyPos = dp; keyAt = $"s{seq} f{f} {md.Bones[bone].Name}"; } keyRot = Math.Max(keyRot, dr); }
+                        else { if (dp > midPos) { midPos = dp; midAt = $"s{seq} f{f}.5 {md.Bones[bone].Name}"; } midRot = Math.Max(midRot, dr); }
+                    }
+                }
+        }
+        RemoveChild(v);
+        v.QueueFree();
+        GD.Print($"anim bake check: npc {npcId} {Path.GetFileName(kfmEntry)}: {b.Clips.Count} clips, {nb} bones, {bones} bone frames, bake {bakeMs:F0} ms, body {body.Length} B;" +
+                 $" keys pos {keyPos:G3} rot {keyRot:G3} deg ({keyAt}), between pos {midPos:G3} rot {midRot:G3} deg ({midAt})");
+        if (keyPos > KeyPos || keyRot > KeyRot) fails.Add($"npc {npcId}: at the mixer's frames a bone is {keyPos:G3} / {keyRot:G3} deg from the mixer's ({keyAt})");
+        var ext = b.Bounds.Size;
+        double midTol = MidShare * Math.Max(ext.X, Math.Max(ext.Y, ext.Z));
+        if (midPos > midTol || midRot > MidRot) fails.Add($"npc {npcId}: between the mixer's frames a bone is {midPos:G3} / {midRot:G3} deg from the mixer's ({midAt})");
+    }
+
+    static double RotDeg(Basis a, Basis b)
+    {
+        if (a.Scale.X < 1e-5f || b.Scale.X < 1e-5f) return 0;
+        double dot = Math.Min(1, Math.Abs(a.GetRotationQuaternion().Dot(b.GetRotationQuaternion())));
+        return Mathf.RadToDeg(2 * Math.Acos(dot));
+    }
+
+    // ---- the wiring --------------------------------------------------------------------------------------------------
+
+    void Wiring(NpcTable table)
+    {
+        var cam = new Camera3D { Fov = 60, Far = 20000, Position = new Vector3(0, 1500, 0), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0) };
+        AddChild(cam);
+        cam.MakeCurrent();
+        gate = new OffscreenAnimation();
+        var layer = new NpcLayer(packs, mb, table, this) { GateOf = () => gate };
+        AddChild(gate);
+        NpcBakes.Blocking = true;
+        int before = NpcLayer.BakedBodies;
+        foreach (int id in Bench)
+        {
+            if (table.Find(id) == null) continue;
+            Settings.BakedNpcAnimation = false;
+            layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = Old, NpcId = id }));
+            string found = null;
+            layer.SequenceId(Old, n => { if (found == null && n.StartsWith("Attack_", StringComparison.OrdinalIgnoreCase)) found = n; return found != null; });
+            if (found == null || layer.SequenceId(Old, "Idle_A") < 0 || Skeleton(layer, Old) == null) continue;
+            Settings.BakedNpcAnimation = true;
+            layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = Baked, NpcId = id }));
+            layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = Away, NpcId = id }));
+            attack = found;
+            idle = $"s{layer.SequenceId(Old, "Idle_A")}";
+            GD.Print($"anim bake check: wiring on npc {id} ({layer.ModelOf(Old)?.Kfm}), one-shot {attack}");
+            break;
+        }
+        Settings.BakedNpcAnimation = false;
+        if (attack == null) { fails.Add("no bench model with an idle and an attack"); return; }
+        if (NpcLayer.BakedBodies - before != 2) fails.Add($"{NpcLayer.BakedBodies - before} bodies took the baked route, 2 should");
+        if (BakedPlayer.Of(Skeleton(layer, Old)) != null) fails.Add("the npc added with the setting off is baked");
+        if (BakedPlayer.Of(Skeleton(layer, Baked)) == null) { fails.Add("the npc added with the setting on is not baked"); return; }
+        GetNode<Node3D>($"Npc{Baked}").Position = new Vector3(300, 0, 0);
+        GetNode<Node3D>($"Npc{Away}").Position = new Vector3(6000, 0, 0);
+        Body(layer);
+        npcs = layer;
+        AddChild(new Step { Run = Session, ProcessPriority = -1 });
+        AddChild(new Step { Run = Check, ProcessPriority = int.MaxValue });
+    }
+
+    /// <summary>The baked body: its meshes draw the baked form at the bake's box with the instance's rows set, its player's
+    /// clips move no bone.</summary>
+    void Body(NpcLayer layer)
+    {
+        var root = layer.RootOf(Baked);
+        var bp = BakedPlayer.Of(Skeleton(layer, Baked));
+        var ext = bp.Bake.Bounds.Size;
+        posePos = PoseShare * Math.Max(ext.X, Math.Max(ext.Y, ext.Z));
+        int meshes = 0;
+        foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>())
+        {
+            if (!mi.HasMeta(ModelBuilder.MeshIndexMeta)) continue;
+            meshes++;
+            if (mi.Skin != null || !mi.Skeleton.IsEmpty) fails.Add($"baked mesh {mi.Name} keeps its skin");
+            if (mi.CustomAabb != bp.Bake.Bounds) fails.Add($"baked mesh {mi.Name}: box {mi.CustomAabb}, the bake's {bp.Bake.Bounds}");
+            if (mi.GetInstanceShaderParameter("bake_a").VariantType == Variant.Type.Nil) fails.Add($"baked mesh {mi.Name}: no bake_a");
+            for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+                if ((mi.GetSurfaceOverrideMaterial(s) ?? mi.MaterialOverride ?? mi.Mesh.SurfaceGetMaterial(s)) is ShaderMaterial sm && !ModelBuilder.IsBakedForm(sm.Shader))
+                    fails.Add($"baked mesh {mi.Name} surface {s}: shader not the baked form");
+        }
+        if (meshes == 0) fails.Add("the baked body has no model mesh");
+        var p = Player(layer, Baked);
+        foreach (var name in p.GetAnimationList())
+        {
+            var a = p.GetAnimation(name);
+            for (int t = 0; t < a.GetTrackCount(); t++)
+                if (a.TrackGetType(t) is Godot.Animation.TrackType.Position3D or Godot.Animation.TrackType.Rotation3D or Godot.Animation.TrackType.Scale3D)
+                { fails.Add($"the baked body's clip {name} moves bone track {a.TrackGetPath(t)}"); break; }
+        }
+    }
+
+    static AnimationPlayer Player(NpcLayer layer, int id) =>
+        layer.RootOf(id)?.FindChildren("*", nameof(AnimationPlayer), true, false).OfType<AnimationPlayer>().FirstOrDefault();
+
+    static Skeleton3D Skeleton(NpcLayer layer, int id) =>
+        layer.RootOf(id)?.FindChildren("*", nameof(Skeleton3D), true, false).OfType<Skeleton3D>().FirstOrDefault();
+
+    /// <summary>The session's part of each frame, before the players (packets, then NpcLayer's frame).</summary>
+    void Session(double delta)
+    {
+        if (npcs == null) return;
+        float t = npcs.Now;
+        switch (phase)
+        {
+            case 0 when reads == 2:
+                // a node hung on a moving bone of each
+                var sk = Skeleton(npcs, Old);
+                hungBone = Math.Min(sk.GetBoneCount() - 1, Math.Max(0, sk.FindBone("Bip01 R Hand")));
+                hungOld = new BoneAttachment3D { BoneName = sk.GetBoneName(hungBone) };
+                hungBaked = new BoneAttachment3D { BoneName = sk.GetBoneName(hungBone) };
+                sk.AddChild(hungOld);
+                Skeleton(npcs, Baked).AddChild(hungBaked);
+                phase = 1; phaseAt = t;
+                break;
+            case 2:
+                string a = npcs.PlaySequence(Old, attack), b = npcs.PlaySequence(Baked, attack);
+                if (a == null || a != b) fails.Add($"the one-shot {attack} did not play ({a}, {b})");
+                phase = 3; phaseAt = t;
+                break;
+            case 4:
+                npcs.Die(Old, true);
+                npcs.Die(Baked, true);
+                phase = 5; phaseAt = t;
+                break;
+        }
+        npcs.Process((float)delta);
+    }
+
+    /// <summary>The frame's checks, after the players and the gate.</summary>
+    void Check(double delta)
+    {
+        if (npcs == null) return;
+        frame++;
+        float t = npcs.Now;
+        if (frame > 20000 || t > 30f) { fails.Add($"timed out in phase {phase}"); Finish(); return; }
+        Same();
+        switch (phase)
+        {
+            // nothing hung yet, so nothing poses the baked npc's skeleton each frame: a read does, through the layer, then
+            // through the skeleton alone (a frame apart, the idle moving between)
+            case 0 when reads == 0 && t >= 0.3f:
+                Posed("a read through the layer", () => npcs.CurrentAnimation(Baked));
+                reads = 1;
+                break;
+            case 0 when reads == 1 && t >= 0.8f:
+                Posed("a read of the skeleton", () => OffscreenAnimation.SettleSkeleton(Skeleton(npcs, Baked)));
+                reads = 2;
+                break;
+            case 1 when t >= phaseAt + 1.0f:
+                if (!gate.IsPaused(Player(npcs, Away))) fails.Add("the baked npc out of view runs on its looping idle");
+                if (gate.IsPaused(Player(npcs, Old))) fails.Add("the npc in view on the skeleton route is stopped");
+                Hung("on the idle");
+                phase = 2;
+                break;
+            case 3 when t >= phaseAt + 0.2f && Player(npcs, Old).CurrentAnimation == idle && t >= changedAt + 0.5f:
+                // back on the queued idle: an effect's read and a sequence read follow the bake
+                BoneFrames();
+                string cur = npcs.CurrentAnimation(Baked);
+                if (cur != Player(npcs, Old).CurrentAnimation) fails.Add($"the baked npc's sequence read gives {cur}, the other plays {Player(npcs, Old).CurrentAnimation}");
+                Hung("after the one-shot");
+                phase = 4;
+                break;
+            case 5 when t >= phaseAt + 1.5f:
+                GD.Print($"anim bake check: {compared} frames compared, {over} over {posePos:G3} / {PoseRot} deg, worst bone {worstPos:G3} / {worstRot:G3} deg ({worstAt}), {BakedPlayer.Poses} skeleton poses");
+                if (compared < 60) fails.Add($"only {compared} frames compared");
+                Finish();
+                break;
+        }
+    }
+
+    /// <summary>The baked npc's bones (the bake at the clock) against the other's skeleton, in the model's space, outside the
+    /// cross-fades (the mixer blends local poses, the bake skeleton-space transforms).</summary>
+    void Same()
+    {
+        var p = Player(npcs, Old);
+        var bp = BakedPlayer.Of(Skeleton(npcs, Baked));
+        string curOld = p.CurrentAnimation, curBaked = bp.Current == null ? null : $"s{bp.Current.SeqId}";
+        if (curOld != lastOld || curBaked != lastBaked) { changedAt = npcs.Now; lastOld = curOld; lastBaked = curBaked; }
+        if (curOld != curBaked || npcs.Now < changedAt + 0.15f || bp.Fading(AnimClock.Now)) return;
+        var sk = Skeleton(npcs, Old);
+        double wp = 0, wr = 0;
+        int at = -1;
+        for (int b = 0; b < sk.GetBoneCount(); b++)
+        {
+            var g = sk.GetBoneGlobalPose(b);
+            var x = bp.BoneGlobal(b, AnimClock.Now);
+            double dp = (g.Origin - x.Origin).Length(), dr = RotDeg(g.Basis, x.Basis);
+            if (dp > wp) { wp = dp; at = b; }
+            wr = Math.Max(wr, dr);
+        }
+        compared++;
+        if (wp > worstPos) { worstPos = wp; worstAt = $"{curOld} at {p.CurrentAnimationPosition:0.000} s, {sk.GetBoneName(at)}"; }
+        worstRot = Math.Max(worstRot, wr);
+        if (wp > posePos || wr > PoseRot)
+        {
+            over++;
+            if (over == 1)
+                GD.Print($"anim bake check: first miss {curOld} at {p.CurrentAnimationPosition:0.000} s: baked frames {bp.FramesAt(AnimClock.Now)} at {bp.Current.Fps:F0}/s," +
+                         $" speed {bp.Speed} against {p.SpeedScale}, playing {p.IsPlaying()}, the baked npc's player at {Player(npcs, Baked).CurrentAnimationPosition:0.000} s");
+            fails.Add($"phase {phase}, {curOld} at {p.CurrentAnimationPosition:0.000} s: bone {sk.GetBoneName(at)} is {wp:G3} / {wr:G3} deg from the skeleton route's");
+        }
+    }
+
+    /// <summary>
+    /// The baked npc's skeleton, left unposed since the last read while its idle moved, is off the bake's pose at the clock;
+    /// after <paramref name="read"/> it holds that pose.
+    /// </summary>
+    void Posed(string name, System.Action read)
+    {
+        var sk = Skeleton(npcs, Baked);
+        var bp = BakedPlayer.Of(sk);
+        (double stale, _) = Off(sk, bp);
+        if (stale <= posePos) fails.Add($"before {name} the baked npc's skeleton is only {stale:G3} off the bake's pose: the check cannot tell a read that poses it");
+        read();
+        (double worst, string at) = Off(sk, bp);
+        if (worst > posePos) fails.Add($"after {name} the baked npc's bone {at} is {worst:G3} from the bake's pose (was {stale:G3})");
+        GD.Print($"anim bake check: {name}: skeleton {stale:G3} off before, {worst:G3} after");
+    }
+
+    static (double, string) Off(Skeleton3D sk, BakedPlayer bp)
+    {
+        double worst = 0;
+        string at = null;
+        for (int b = 0; b < sk.GetBoneCount(); b++)
+        {
+            double d = (sk.GetBoneGlobalPose(b).Origin - bp.BoneGlobal(b, AnimClock.Now).Origin).Length();
+            if (d > worst) { worst = d; at = sk.GetBoneName(b); }
+        }
+        return (worst, at);
+    }
+
+    /// <summary>Each bone's frame as an effect reads it (EffectAttach.FrameOf), each in its own root's space.</summary>
+    void BoneFrames()
+    {
+        var a = npcs.RootOf(Baked); var b = npcs.RootOf(Old);
+        var sk = Skeleton(npcs, Old);
+        float worst = 0;
+        string at = null;
+        for (int i = 0; i < sk.GetBoneCount(); i++)
+        {
+            string bone = sk.GetBoneName(i);
+            if (EffectAttach.FrameOf(a, bone) is not { } x || EffectAttach.FrameOf(b, bone) is not { } y) { fails.Add($"no frame for {bone}"); return; }
+            float d = ((a.GlobalTransform.AffineInverse() * x).Origin - (b.GlobalTransform.AffineInverse() * y).Origin).Length();
+            if (d > worst) { worst = d; at = bone; }
+        }
+        if (worst > posePos) fails.Add($"an effect's read of the baked npc: bone {at} is {worst} from the other's at {npcs.Now:0.000} s");
+    }
+
+    /// <summary>The node hung on the baked npc's bone is where the other's is, in its root's space.</summary>
+    void Hung(string when)
+    {
+        var a = npcs.RootOf(Baked); var b = npcs.RootOf(Old);
+        float d = ((a.GlobalTransform.AffineInverse() * hungBaked.GlobalTransform).Origin - (b.GlobalTransform.AffineInverse() * hungOld.GlobalTransform).Origin).Length();
+        if (d > posePos) fails.Add($"{when}: the node hung on {hungBaked.BoneName} is {d} from the other's");
+    }
+
+    void Finish()
+    {
+        NpcBakes.Blocking = System.Environment.GetEnvironmentVariable("MS2_ANIM_BAKE_WAIT") == "1";
+        GD.Print($"anim bake check: {(fails.Count == 0 ? "OK" : "FAIL\n  " + string.Join("\n  ", fails.Take(40)))}");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+        npcs = null;
+    }
+
+    sealed partial class Step : Node
+    {
+        public Action<double> Run;
+        public override void _Process(double delta) => Run?.Invoke(delta);
+    }
+}

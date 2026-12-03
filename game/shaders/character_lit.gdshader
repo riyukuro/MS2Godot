@@ -52,6 +52,9 @@ shader_type spatial;
 #include "res://shaders/ms2_lights.gdshaderinc"
 #include "res://shaders/ms2_fog.gdshaderinc"
 #include "res://shaders/field_billboard.gdshaderinc"
+#ifdef BAKED_SKIN
+#include "res://shaders/ms2_bake_skin.gdshaderinc"
+#endif
 // The render mode below is the opaque one. ModelBuilder.CharacterShader replaces that line with the mesh's own: its blend
 // (ModelMesh.Blend: blend_mix, blend_add, or blend_premul_alpha with ALPHA 0 for ONE / ONE), its z write and z test
 // (NiZBufferProperty, NiDX9RenderState::ApplyZBuffer, NiDX9RenderState.cpp:626-647) and its culling (NiStencilProperty draw
@@ -164,6 +167,12 @@ varying vec3 world_tangent;
 varying vec3 world_binormal;
 
 void vertex() {
+#ifdef BAKED_SKIN
+	// a baked model (AnimBake): the pose comes from its texture, not from a skeleton
+	vec3 sv = VERTEX, sn = NORMAL, st = TANGENT, sb = BINORMAL;
+	bake_skin(sv, sn, st, sb, BONE_INDICES, BONE_WEIGHTS);
+	VERTEX = sv; NORMAL = sn; TANGENT = st; BINORMAL = sb;
+#endif
 	// a mesh under an NiBillboardNode (a drop's icon and orb planes) turns to the camera before it is placed
 	if (bb_mode >= 0) {
 		mat4 f = bb_matrix(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX);

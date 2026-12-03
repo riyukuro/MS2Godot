@@ -22,6 +22,9 @@ public sealed class NpcLayer
         public ModelData Data; public KfmFile Kfm; public string Folder; public NpcRow Row;
         public string KfmEntry;                   // the kfm's pack entry (its companion xml's name, KfCompanionKeys)
         public readonly Dictionary<int, Godot.Animation> Anims = new();
+        /// <summary>The baked route's copies of <see cref="Anims"/> with no bone track (<see cref="Clip"/>): the player stays
+        /// the clock, its alpha and other tracks run, the bake draws the pose.</summary>
+        public readonly Dictionary<int, Godot.Animation> PoseFree = new();
         public readonly Dictionary<int, float> Reach = new();   // the off-screen gate's reach under each sequence (OffscreenAnimation.Reach)
         /// <summary>The meshes the model's bodies draw, built by the first (<see cref="BuildBody"/>).</summary>
         public readonly Dictionary<ModelMesh, Godot.ArrayMesh> Meshes = new();
@@ -152,6 +155,8 @@ public sealed class NpcLayer
         public float PlaySpeed = 1f;
         public Skeleton3D Skel;                   // the body's skeleton, and its child count when built (the gate's MayStop)
         public int SkelChildren;
+        public BakedPlayer Baked;                 // the body on the baked route (Settings.BakedNpcAnimation), null on the skeleton's
+        public long ResyncAt = -1;                // the layer frame its player is read again at (SyncBaked), -1 when none is due
         public Func<bool> MayStop;                // made once per npc: MayStop(this)
         public Node3D EffectUi;                   // PCBase m_spC40: the trigger's effect nif on the Eff_UI node (FUN_141678ad0)
         public TriggerEffectNif EffectUiOf;       // its packet entry (scale, z rotation)
@@ -485,15 +490,24 @@ public sealed class NpcLayer
         // the idle queued after a one-shot (Play) starts at speed 1, not the block's: the client's speed is per sequence, and
         // PlayAnimationById passes m_f938 (pcbase.cpp:1533), 1.0 from the PCBase ctor (:787) and never set for a CNpc
         var player = i.Player;
-        player.AnimationChanged += (_, _) => player.SpeedScale = 1f;
+        player.AnimationChanged += (_, _) => { player.SpeedScale = 1f; SyncBaked(i, 0f); };
         i.Root.AddChild(i.Visual);
         i.ModelNode = i.Visual.GetNodeOrNull<Node3D>(ModelPath);
+        i.Skel = i.Visual.GetNodeOrNull<Skeleton3D>(HoldSkeletonPath);
+        i.Baked = null;
+        // the baked route (Settings.BakedNpcAnimation): once the model's bake is there, the body draws its clips from it and the
+        // player keeps only the clock and the tracks that move no bone; until then (the bake runs on a worker) the skeleton's
+        if (Settings.BakedNpcAnimation && i.Skel != null && Bakes().Get(model.KfmEntry, model.Data, model.Kfm, model.Folder) is { } bake)
+        {
+            i.Baked = bake.Apply(i.Visual);
+            i.Baked.Bind(i.Skel);
+            BakedBodies++;
+        }
         if (Gate() is { } gate && i.ModelNode != null)
         {
-            i.Skel = i.Visual.GetNodeOrNull<Skeleton3D>(HoldSkeletonPath);
             i.SkelChildren = i.Skel?.GetChildCount() ?? 0;
             i.MayStop ??= () => MayStop(i);
-            gate.AddLive(i.Player, i.ModelNode, gate.ReachOf(model.Data, null), i.MayStop);
+            gate.AddLive(i.Player, i.ModelNode, gate.ReachOf(model.Data, null), i.MayStop, poseFree: i.Baked != null);
         }
         // PCBase::vfunc_10 (pcbase.cpp:919) from CNpc::vfunc_10 (unit_14108e1e0_npcactorandvibrate.cpp:526): the face's group is
         // the Npc library's group of the row's emotion id. An npc is no MyPC, so its frames wait for their textures
@@ -615,6 +629,8 @@ public sealed class NpcLayer
 
     /// <summary>The removed npcs whose bodies stay (WorldService m_178), oldest first.</summary>
     readonly List<Inst> leaving = new();
+    readonly List<Inst> resync = new();          // baked bodies whose player is read again (SyncBaked)
+    long frame;                                  // the layer's frames (Process calls)
 
     /// <summary>The removed npcs' fades, and WorldService's timed list (worldservice_1.cpp:9740-9750): the first body past its
     /// stay is freed, one a frame. A body whose fade-out is over draws nothing (every faded mesh at 0) but may wait many frames
@@ -809,6 +825,76 @@ public sealed class NpcLayer
         return gate ??= GateOf();
     }
 
+    NpcBakes bakes;
+    NpcBakes Bakes() => bakes ??= NpcBakes.Of(packs, mb);
+
+    /// <summary>Bodies put on the baked route (for logs and checks).</summary>
+    public static int BakedBodies;
+
+    /// <summary>The clip the npc's player holds for <paramref name="a"/>: <paramref name="a"/> itself on the skeleton route,
+    /// on the baked route its copy with no bone track (the bake draws the pose), its loop mode kept the same.</summary>
+    static Godot.Animation Clip(Inst i, int seqId, Godot.Animation a)
+    {
+        if (i.Baked == null || a == null) return a;
+        if (!i.Model.PoseFree.TryGetValue(seqId, out var c))
+        {
+            c = (Godot.Animation)a.Duplicate();
+            for (int t = c.GetTrackCount() - 1; t >= 0; t--)
+                if (c.TrackGetType(t) is Godot.Animation.TrackType.Position3D or Godot.Animation.TrackType.Rotation3D or Godot.Animation.TrackType.Scale3D)
+                    c.RemoveTrack(t);
+            i.Model.PoseFree[seqId] = c;
+        }
+        Movement.ActionAnims.SetLoopMode(c, a.LoopMode);
+        return c;
+    }
+
+    /// <summary>
+    /// The baked route: the bake's instance state takes the player's (its clip, position, speed, whether it plays), the clip
+    /// it changed from fading out over <paramref name="fade"/> seconds. After each play, seek, speed change, pause and resume
+    /// of the player, and its queued sequence's start. A player does not move at its first process after a play or a queued
+    /// start (which may come in the next frame): the body holds there until its player is read once more two layer frames
+    /// on (<see cref="Resync"/>), one read per change.
+    /// </summary>
+    void SyncBaked(Inst i, float fade)
+    {
+        if (!Mirror(i, fade, AnimClock.Now, hold: true)) return;
+        if (i.ResyncAt < 0) resync.Add(i);
+        i.ResyncAt = frame + 2;
+    }
+
+    /// <summary>At the start of the layer's frame, before the clock's tick: the bodies whose players have run since the change
+    /// <see cref="SyncBaked"/> held them at. The players are under the layer and run after it, so their positions are the
+    /// last frame's, at the clock before this tick.</summary>
+    void Resync()
+    {
+        for (int k = resync.Count - 1; k >= 0; k--)
+        {
+            var i = resync[k];
+            if (i.ResyncAt > frame) continue;
+            i.ResyncAt = -1;
+            resync.RemoveAt(k);
+            if (gate != null && i.Player != null) gate.Settle(i.Player);   // stopped meanwhile: it pays what it owes first
+            Mirror(i, 0f, AnimClock.Now, hold: false);
+        }
+    }
+
+    static bool Mirror(Inst i, float fade, double now, bool hold)
+    {
+        var p = i.Player;
+        if (i.Baked == null || p == null || !GodotObject.IsInstanceValid(p)) return false;
+        string cur = p.AssignedAnimation;
+        if (string.IsNullOrEmpty(cur) || cur[0] != 's' || !int.TryParse(cur.AsSpan(1), out int seq)) return false;
+        var anim = p.GetAnimation(cur);
+        int loop = anim == null ? AnimBake.LoopHold : anim.LoopMode switch
+        {
+            Godot.Animation.LoopModeEnum.Linear => AnimBake.LoopRepeat,
+            Godot.Animation.LoopModeEnum.Pingpong => AnimBake.LoopPingPong,
+            _ => AnimBake.LoopHold,
+        };
+        i.Baked.Mirror(seq, p.CurrentAnimationPosition, (float)p.SpeedScale, p.IsPlaying() && !hold, now, fade, loop);
+        return true;
+    }
+
     /// <summary>The gate's reach for <paramref name="seqId"/> now that the player holds <paramref name="a"/>; a sequence whose
     /// reach was not taken (its clip was built before the gate was there) keeps the player seen everywhere.</summary>
     void Widen(Inst i, int seqId, Godot.Animation a)
@@ -821,6 +907,7 @@ public sealed class NpcLayer
     AnimationPlayer Settle(Inst i)
     {
         if (gate != null && i.Player != null) gate.Settle(i.Player);
+        if (i.Baked != null) BakedPlayer.Pose(i.Skel);   // the bones a read takes: the bake's at the clock
         return i.Player;
     }
 
@@ -866,11 +953,12 @@ public sealed class NpcLayer
                 : Ms2.Net.Replay.SequenceEndClock.None;
         Wake(i);
         var lib = i.Player.GetAnimationLibrary("");
-        if (!lib.HasAnimation(name)) lib.AddAnimation(name, a);
+        if (!lib.HasAnimation(name)) lib.AddAnimation(name, Clip(i, seqId, a));
         bool again = force && i.Player.CurrentAnimation == name;
         i.Player.Play(name, 0.12);
         if (again) i.Player.Seek(0, true);
         i.Player.SpeedScale = speed;
+        SyncBaked(i, 0.12f);
         i.PlayedAt = Now; i.PlaySpeed = speed;
         Widen(i, seqId, a);
         i.Playing = name; i.Sequence = seqId; SequencesPlayed++;
@@ -887,7 +975,7 @@ public sealed class NpcLayer
                 if (ia != null)
                 {
                     string iname = $"s{idle.Id}";
-                    if (!lib.HasAnimation(iname)) lib.AddAnimation(iname, ia);
+                    if (!lib.HasAnimation(iname)) lib.AddAnimation(iname, Clip(i, idle.Id, ia));
                     i.Player.Queue(iname);
                     Widen(i, idle.Id, ia);   // the queued idle plays with no Play call of its own
                 }
@@ -1614,9 +1702,11 @@ public sealed class NpcLayer
         string name = $"s{seq.Id}";
         Wake(i);
         var lib = i.Player.GetAnimationLibrary("");
-        if (!lib.HasAnimation(name)) lib.AddAnimation(name, a);
+        var clip = Clip(i, seq.Id, a);
+        if (!lib.HasAnimation(name)) lib.AddAnimation(name, clip);
         i.Player.Play(name, 0.1);
         i.Player.SpeedScale = 1f;      // StateDeadNPC::vfunc_4 plays it at 1.0 (statedead.cpp:250), whatever the last block's speed
+        SyncBaked(i, 0.1f);
         i.Playing = name; i.Sequence = seq.Id;
         // EndOfSequence of the death sequence, once (m_bFinished); a body without a death sequence never gets there
         var player = i.Player;
@@ -1976,6 +2066,7 @@ public sealed class NpcLayer
         Wake(i);
         if (paused) i.Player.Pause();
         else i.Player.Play();
+        SyncBaked(i, 0f);
     }
 
     /// <summary>
@@ -2171,6 +2262,7 @@ public sealed class NpcLayer
         if (i.Player.CurrentAnimation != i.Playing) i.Player.Play(i.Playing, 0);
         i.Player.Seek(to, true);
         i.Player.SpeedScale = speed;
+        SyncBaked(i, 0f);
         i.PlayedAt = Now; i.PlaySpeed = speed;
         i.PlayEnds = Now + Math.Max(i.Player.CurrentAnimationLength - to, 0) / speed;
         i.SeqEnd = i.Model.Ends.TryGetValue(i.CastSeq, out var end)
@@ -2298,7 +2390,10 @@ public sealed class NpcLayer
 
     public void Process(float dt)
     {
+        frame++;
+        if (resync.Count > 0) Resync();
         Now += dt;
+        AnimClock.Tick(dt);
         long nowMs = NowMs;
         var audio = FieldAudio.Instance;
         Vector3? me = null; bool viewerRead = false;
@@ -2306,6 +2401,12 @@ public sealed class NpcLayer
         foreach (var i in inst.Values)
         {
             if (i.Fade != null) FadeStep(i);
+            if (i.Baked != null)
+            {
+                i.Baked.Update(AnimClock.Now);
+                // something hung on a bone (an effect, a held node) follows the pose: the bake's, each frame while it is there
+                if (i.Skel.GetChildCount() != i.SkelChildren) BakedPlayer.Pose(i.Skel);
+            }
             i.Face?.Tick(nowMs);                              // PCBase::vfunc_53 (pcbase.cpp:3729): the face first (FUN_14166f940)
             // CNpc::vfunc_53 (:2354-2359): a live boss's distance from the camera point (GameObject m_unk_c4,
             // Ms2.Audio.BossBgmTracker.MusicPoint) against its bossSoundDistance / bossSoundEndDistance. The port's camera
