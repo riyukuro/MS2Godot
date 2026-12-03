@@ -296,6 +296,24 @@ public sealed class ModelBuilder
     /// that holds every weight the keys reach.</param>
     public ArrayMesh BuildMesh(ModelMesh m, bool skin = true, bool instanceColor = false, bool uv2 = false, bool vertexColor = false, MorphAnim effectMorph = null)
     {
+        var arrays = MeshArrays(m, out ulong format, skin, instanceColor, uv2, vertexColor, effectMorph);
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
+        mesh.SurfaceSetMaterial(0, BuildMaterial(m, instanceColor));
+        if (instanceColor && m.Billboard >= 0) mesh.CustomAabb = BillboardAabb(m);
+        else if (m.Billboard >= 0 && !m.Skinned && effectMorph == null && !uv2 && !vertexColor) mesh.CustomAabb = BillboardAabb(m);   // a drop's icon and orb planes: turned about their billboard node
+        else if (instanceColor && m.Morph != null) mesh.CustomAabb = MorphAabb(m);
+        else if (effectMorph != null) mesh.CustomAabb = MorphAabb(effectMorph.Base ?? m.Positions, effectMorph);
+        return mesh;
+    }
+
+    /// <summary>The material <see cref="BuildMesh"/> gives a character mesh (main thread: it loads textures).</summary>
+    public Material CharacterMaterial(ModelMesh m) => BuildMaterial(m, false);
+
+    /// <summary><see cref="BuildMesh"/>'s surface arrays and custom formats, with no engine object (a worker thread may make
+    /// them).</summary>
+    public static Godot.Collections.Array MeshArrays(ModelMesh m, out ulong format, bool skin = true, bool instanceColor = false, bool uv2 = false, bool vertexColor = false, MorphAnim effectMorph = null)
+    {
         var positions = effectMorph?.Base ?? m.Positions;
         int nv = positions.Length / 3;
         var arrays = new Godot.Collections.Array();
@@ -350,7 +368,7 @@ public sealed class ModelBuilder
             arrays[(int)Mesh.ArrayType.Bones] = JointMap(m)?.Compact ?? m.Joints;   // the indices of SkinOf's binds
             arrays[(int)Mesh.ArrayType.Weights] = m.Weights;
         }
-        ulong format = 0;
+        format = 0;
         if ((instanceColor || uv2) && m.Uvs1 != null)
         {
             var u2 = new Vector2[nv];
@@ -383,15 +401,7 @@ public sealed class ModelBuilder
         var idx = (int[])m.Indices.Clone();
         for (int i = 0; i + 2 < idx.Length; i += 3) (idx[i + 1], idx[i + 2]) = (idx[i + 2], idx[i + 1]);
         arrays[(int)Mesh.ArrayType.Index] = idx;
-
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
-        mesh.SurfaceSetMaterial(0, BuildMaterial(m, instanceColor));
-        if (instanceColor && m.Billboard >= 0) mesh.CustomAabb = BillboardAabb(m);
-        else if (m.Billboard >= 0 && !m.Skinned && effectMorph == null && !uv2 && !vertexColor) mesh.CustomAabb = BillboardAabb(m);   // a drop's icon and orb planes: turned about their billboard node
-        else if (instanceColor && m.Morph != null) mesh.CustomAabb = MorphAabb(m);
-        else if (effectMorph != null) mesh.CustomAabb = MorphAabb(positions, effectMorph);
-        return mesh;
+        return arrays;
     }
 
     /// <summary>The offset targets an effect mesh's morph can carry: one per custom array (CUSTOM0-3).</summary>
@@ -1111,7 +1121,26 @@ public sealed class ModelBuilder
             made++;
         }
         instancePending.Clear();
+        // the BAKED_SKIN forms of the npc bodies built on the baked route or waiting for their bake (also instance forms)
+        for (int i = 0; i < bakedPending.Count; i++)
+        {
+            if (!instanceMade.Add(bakedPending[i])) continue;
+            instanceWarm.Add(new ShaderMaterial { Shader = bakedPending[i] });
+            made++;
+        }
+        bakedPending.Clear();
         return made;
+    }
+
+    static readonly List<Shader> bakedPending = new();
+
+    /// <summary>Marks the BAKED_SKIN form of <paramref name="form"/> (<see cref="BakedForm"/>: a mesh of a body that takes or
+    /// will take the baked route) to be warmed by the next <see cref="WarmInstanceForms"/>, so the bake's materials
+    /// (<see cref="AnimBake.BakedCopy"/>) do not compile it in the frame the body moves over.</summary>
+    internal static void WantBakedForm(Shader form)
+    {
+        var baked = BakedForm(form);
+        if (baked != null && !instanceMade.Contains(baked) && !bakedPending.Contains(baked)) bakedPending.Add(baked);
     }
 
     /// <summary>The instance forms first given a material at their use rather than by <see cref="WarmInstanceForms"/> or the

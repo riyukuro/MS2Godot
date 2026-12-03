@@ -176,17 +176,32 @@ public sealed class NpcBakes
         {
             var seqs = kfm.Sequences.ToArray();
             int idle = kfm.ByName("Idle_A")?.Id ?? -1;
-            work[kfmEntry] = t = Task.Run(() => Cached(kfmEntry, md) is { } c ? Task.FromResult(c) : Bake(kfmEntry, md, seqs, idle, folder));
+            work[kfmEntry] = t = Task.Run(async () =>
+            {
+                var r = Cached(kfmEntry, md) ?? await Bake(kfmEntry, md, seqs, idle, folder);
+                r?.Prepare();   // the texture's image and the meshes' arrays, here rather than on the main thread
+                return r;
+            });
         }
         if (!t.IsCompleted && Blocking) t.Wait();
         if (!t.IsCompleted) return null;
         var b = t.IsCompletedSuccessfully ? t.Result : null;
         string why = b == null ? "failed" : b.Refused;
-        if (b != null && b.Refused == null && !b.Finish(mb)) { b = null; why = "no texture or mesh"; }
+        if (b != null && b.Refused == null)
+        {
+            // one model's texture and meshes per frame: the rest are settled on the next frames (their npcs meanwhile stay
+            // on the skeleton route)
+            ulong frame = Engine.GetProcessFrames();
+            if (!Blocking && finishedAt == frame) return null;
+            finishedAt = frame;
+            if (!b.Finish(mb)) { b = null; why = "no texture or mesh"; }
+        }
         if (b != null && b.Refused != null) b = null;
         GD.Print($"npc bake: {kfmEntry}: {(b != null ? $"baked route, {b.TexWidth}x{b.TexHeight}" : "skeleton route, " + why)}");
         return ready[kfmEntry] = b;
     }
+
+    ulong finishedAt = ulong.MaxValue;
 
     /// <summary>The model's bake is known: <see cref="Get"/> returns it from now on (null: refused or failed).</summary>
     public bool Settled(string kfmEntry) => kfmEntry != null && ready.ContainsKey(kfmEntry);

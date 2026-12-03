@@ -23,8 +23,8 @@ namespace Ms2Godot;
 /// CPU copy) for the points the game reads (attachments, effect dummies, hit points, the name tag).
 ///
 /// The bake runs in two parts: <see cref="Compute"/> (no engine call: a worker thread, or the cache's body,
-/// <see cref="Serialize"/> / <see cref="Deserialize"/>) and <see cref="Finish"/> (the texture and the meshes, on the main
-/// thread).
+/// <see cref="Serialize"/> / <see cref="Deserialize"/>, then <see cref="Prepare"/>: the texture's image and the meshes'
+/// arrays) and <see cref="Finish"/> (the texture and the meshes handed to the renderer, on the main thread).
 ///
 /// The palette (<see cref="Entries"/>): per skinned mesh one entry per skin bind (<see cref="ModelBuilder.SkinBindBone"/>,
 /// <see cref="ModelBuilder.BindOf"/>), the same bone and bind shared; a rigid mesh hung on a bone has one entry, that bone
@@ -87,7 +87,7 @@ public sealed class AnimBake
     public float[] FillScale;
     /// <summary>The (clip, bone, part) a clip leaves to the reset pose while another clip of the model keys it.</summary>
     public int Untracked;
-    public double SampleMs, PackMs, EncodeMs, BoundsMs, MeshMs;
+    public double SampleMs, PackMs, EncodeMs, BoundsMs, PrepareMs, MeshMs;
     public long TextureBytes => (long)TexWidth * TexHeight * 8;
     /// <summary>Per palette entry: the box of its vertices (bind space), and whether any vertex is on it.</summary>
     public Vector3[] EntryMin, EntryMax;
@@ -130,8 +130,8 @@ public sealed class AnimBake
         return loops ? LoopRepeat : LoopHold;
     }
 
-    /// <summary>Bakes <paramref name="clips"/> on <paramref name="md"/>; the meshes and materials come from
-    /// <paramref name="mb"/>'s <see cref="ModelBuilder.SharedMesh"/>. A refused bake (<see cref="Refused"/>) has no texture.</summary>
+    /// <summary>Bakes <paramref name="clips"/> on <paramref name="md"/>; the meshes' arrays are <see cref="ModelBuilder.MeshArrays"/>'
+    /// and their materials <paramref name="mb"/>'s <see cref="ModelBuilder.CharacterMaterial"/>. A refused bake (<see cref="Refused"/>) has no texture.</summary>
     /// <param name="idleSeq">the clip a mob rests in: a part another clip has no track for takes this clip's first frame</param>
     public static AnimBake Bake(ModelData md, ModelBuilder mb, IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq = -1)
     {
@@ -168,17 +168,57 @@ public sealed class AnimBake
         return b;
     }
 
-    /// <summary>The texture and the baked meshes (main thread). False when refused.</summary>
-    public bool Finish(ModelBuilder mb)
+    /// <summary>The texture's image and the baked meshes' arrays, with no engine call on the scene or the renderer (a worker
+    /// thread runs it after <see cref="Compute"/> or <see cref="Deserialize"/>), so <see cref="Finish"/> only hands them to the
+    /// renderer.</summary>
+    public void Prepare()
     {
-        if (Refused != null) return false;
-        if (Texture != null) return Meshes != null;
+        if (Refused != null || image != null) return;
         var sw = Stopwatch.StartNew();
         var bytes = new byte[texels.Length * 2];
         Buffer.BlockCopy(texels, 0, bytes, 0, bytes.Length);
         if (!BitConverter.IsLittleEndian) for (int k = 0; k < bytes.Length; k += 2) (bytes[k], bytes[k + 1]) = (bytes[k + 1], bytes[k]);
-        Texture = ImageTexture.CreateFromImage(Image.CreateFromData(TexWidth, TexHeight, false, Image.Format.Rgba16, bytes));
+        var arrays = new Godot.Collections.Array[Data.Meshes.Count];
+        for (int i = 0; i < Data.Meshes.Count; i++)
+        {
+            var map = MeshEntries[i];
+            if (map == null) continue;
+            var m = Data.Meshes[i];
+            var a = ModelBuilder.MeshArrays(m, out _);
+            int nv = m.Positions.Length / 3;
+            var bones = new int[nv * 4];
+            var weights = new float[nv * 4];
+            if (m.Skinned)
+            {
+                var compact = ModelBuilder.JointMap(m)?.Compact ?? m.Joints;
+                for (int k = 0; k < bones.Length; k++) { bones[k] = map[compact[k]]; weights[k] = m.Weights[k]; }
+            }
+            else
+                for (int v = 0; v < nv; v++) { bones[v * 4] = map[0]; weights[v * 4] = 1f; }
+            a[(int)Mesh.ArrayType.Bones] = bones;
+            a[(int)Mesh.ArrayType.Weights] = weights;
+            arrays[i] = a;
+        }
+        meshArrays = arrays;
+        image = Image.CreateFromData(TexWidth, TexHeight, false, Image.Format.Rgba16, bytes);
+        PrepareMs = sw.Elapsed.TotalMilliseconds;
+    }
+
+    Image image;
+    Godot.Collections.Array[] meshArrays;
+
+    /// <summary>The texture and the baked meshes (main thread; <see cref="Prepare"/> first when it was not run). False when
+    /// refused.</summary>
+    public bool Finish(ModelBuilder mb)
+    {
+        if (Refused != null) return false;
+        if (Texture != null) return Meshes != null;
+        Prepare();
+        var sw = Stopwatch.StartNew();
+        Texture = ImageTexture.CreateFromImage(image);
+        image = null;
         BuildMeshes(mb);
+        meshArrays = null;
         MeshMs = sw.Elapsed.TotalMilliseconds;
         return Refused == null;
     }
@@ -668,30 +708,12 @@ public sealed class AnimBake
         Meshes = new ArrayMesh[Data.Meshes.Count];
         for (int i = 0; i < Data.Meshes.Count; i++)
         {
-            var map = MeshEntries[i];
-            if (map == null) continue;
+            if (meshArrays[i] == null) continue;
             var m = Data.Meshes[i];
-            var src = mb.SharedMesh(m);
-            var arrays = src.SurfaceGetArrays(0);
-            int nv = m.Positions.Length / 3;
-            var bones = new int[nv * 4];
-            var weights = new float[nv * 4];
-            if (m.Skinned)
-            {
-                var compact = arrays[(int)Mesh.ArrayType.Bones].AsInt32Array();
-                var w = arrays[(int)Mesh.ArrayType.Weights].AsFloat32Array();
-                for (int k = 0; k < bones.Length; k++) { bones[k] = map[compact[k]]; weights[k] = w[k]; }
-            }
-            else
-                for (int v = 0; v < nv; v++) { bones[v * 4] = map[0]; weights[v * 4] = 1f; }
-            arrays[(int)Mesh.ArrayType.Bones] = bones;
-            arrays[(int)Mesh.ArrayType.Weights] = weights;
-            // the custom array formats (bits 13-24) only: the rest of the format follows the arrays
-            ulong format = (ulong)src.SurfaceGetFormat(0) & 0x1FFE000UL;
+            // the custom formats BuildMesh gives a character mesh: none
             var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
-            var mat = src.SurfaceGetMaterial(0);
-            var baked = BakedCopy(mat);
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, meshArrays[i]);
+            var baked = BakedCopy(mb.CharacterMaterial(m));
             if (baked == null) { Refused = $"mesh {m.Name}: no character material"; Meshes = null; return; }
             mesh.SurfaceSetMaterial(0, baked);
             mesh.CustomAabb = Bounds;
@@ -710,6 +732,7 @@ public sealed class AnimBake
         if (form == null) return null;
         c = (ShaderMaterial)sm.Duplicate();
         c.Shader = form;
+        ModelBuilder.InstanceMaterialMade(form, true);
         c.SetShaderParameter(BakeTex, Texture);
         c.SetShaderParameter(BakeLo, Lo);
         c.SetShaderParameter(BakeSpan, Span);
@@ -755,6 +778,23 @@ public sealed class AnimBake
         }
         if (stopPlayer && root.GetNodeOrNull<AnimationPlayer>(PlayerPath) is { } player) player.Active = false;
         return new BakedPlayer(this, rids.ToArray());
+    }
+
+    /// <summary>Marks the BAKED_SKIN forms <see cref="Apply"/> would give <paramref name="root"/>'s meshes (their materials,
+    /// overrides and fade forms) to be warmed with the load (<see cref="ModelBuilder.WantBakedForm"/>).</summary>
+    public static void WantForms(Node3D root)
+    {
+        if (root.GetNodeOrNull<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}") is not { } skel) return;
+        var all = new List<MeshInstance3D>();
+        Collect(skel, all);
+        foreach (var g in all)
+        {
+            if (g.Mesh is { } mesh && mesh.GetSurfaceCount() > 0 && mesh.SurfaceGetMaterial(0) is ShaderMaterial own) ModelBuilder.WantBakedForm(own.Shader);
+            if (g.MaterialOverride is ShaderMaterial o) ModelBuilder.WantBakedForm(o.Shader);
+            for (int s = 0; s < g.GetSurfaceOverrideMaterialCount(); s++)
+                if (g.GetSurfaceOverrideMaterial(s) is ShaderMaterial so) ModelBuilder.WantBakedForm(so.Shader);
+            if (g.HasMeta(NodeFade.Meta)) ModelBuilder.WantBakedForm(g.GetMeta(NodeFade.Meta).As<Shader>());
+        }
     }
 
     /// <summary>Puts a plain node of <paramref name="att"/>'s name, at the skeleton's origin, in its place with its children.</summary>

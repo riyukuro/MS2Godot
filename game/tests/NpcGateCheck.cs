@@ -54,6 +54,9 @@ public partial class NpcGateCheck : Node3D
         var packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var table = new Ms2.Formats.World.NpcTable(packs);
+        // a model without a current cache file bakes before its npc is added, so the npc is on the baked route from its first
+        // frame (in game it starts on its skeleton and moves over when the bake is done; tests/anim_bake_setup.tscn checks that)
+        NpcBakes.Blocking = true;
         cam = new Camera3D { Fov = 60, Far = 20000, Position = new Vector3(0, 1000, 0), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0) };
         AddChild(cam);
         cam.MakeCurrent();
