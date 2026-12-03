@@ -16,7 +16,8 @@ namespace Ms2Godot.Tests;
 /// npcs have their model read and their textures decoded by workers, and their body built under the loading screen, so
 /// that a spawn in play reads no model file and decodes no texture on the main thread.
 /// - without the prep (the shape before it) a first spawn reads its model and decodes its textures on the main thread;
-/// - a listed row spawned before its turn takes its prep (waits for its worker) and decodes nothing on the main thread;
+/// - a listed row spawned before its turn takes its prep (waits for its worker) and decodes nothing on the main thread,
+///   and its clips are made under the loading screen (its attack in play makes none);
 /// - under the loading screen the listed rows are built, a covered frame's steps within the budget plus one body;
 /// - after that a spawn of each reads no model and decodes nothing, and has the body a spawn without the prep has (its
 ///   meshes and bones);
@@ -34,7 +35,7 @@ public partial class NpcModelPrepCheck : Node3D
     NpcTable table;
     NpcLayer plain, layer;
     List<int> ids;
-    int phase, frames, obj, builtAtPlay;
+    int phase, frames, obj, builtAtPlay, takenObj;
     System.Func<bool> covered;
     bool cover = true;
 
@@ -70,6 +71,7 @@ public partial class NpcModelPrepCheck : Node3D
         GD.Print($"npc model prep: npc {ids[1]} spawned before its turn in {ms:0.0} ms (its workers waited for), {reads} model reads and {decodes} texture decodes on the main thread");
         Check(NpcLayer.PrepTakenBySpawn == taken0 + 1, "the spawn before its turn did not take its prep");
         Check(reads == 0 && decodes == 0, $"npc {ids[1]} before its turn: {reads} model reads, {decodes} decodes on the main thread");
+        takenObj = obj;
         AddChild(new Step { Run = Frame });
     }
 
@@ -101,14 +103,19 @@ public partial class NpcModelPrepCheck : Node3D
             GD.Print($"npc model prep: {NpcLayer.PrepBuilt} bodies built and {NpcLayer.PrepClipsMade} clips made under the loading screen in {NpcLayer.PrepMs:0.0} ms (longest body {NpcLayer.PrepMaxStepMs:0.0} ms, clip {NpcLayer.PrepClipMaxMs:0.0} ms) over {frames} frames; workers read {NpcLayer.PrepReadOff} models with {NpcLayer.PrepClipsRead} clips and decoded {NpcLayer.PrepDecodedOff} textures; managed heap {System.GC.GetTotalMemory(false) / 1048576.0:0} MB");
             Check(NpcLayer.PrepBuilt == ids.Count - 2, $"{NpcLayer.PrepBuilt} bodies built under the loading screen, {ids.Count - 2} expected");
             cover = false;
+            // the row a spawn took under the loading screen had its clips made there: its attack in play makes none
+            int made0 = NpcLayer.ClipsMade;
+            string taken = Attack(layer, takenObj);
+            Check(taken == null || NpcLayer.ClipsMade == made0, $"npc {ids[1]} taken by a spawn: {taken} made {NpcLayer.ClipsMade - made0} clips in play");
             foreach (int id in ids.Skip(2))
             {
                 var (sms, reads, decodes, body) = Spawn(layer, id);
                 GD.Print($"npc model prep: npc {id} spawned in play in {sms:0.0} ms, {reads} model reads and {decodes} texture decodes on the main thread");
                 Check(reads == 0 && decodes == 0, $"npc {id} in play: {reads} model and clip reads, {decodes} decodes on the main thread");
-                int at = obj, clips0 = NpcLayer.MainThreadClipReads;
+                int at = obj, clips0 = NpcLayer.MainThreadClipReads, made1 = NpcLayer.ClipsMade;
                 string attack = Attack(layer, at);
                 Check(NpcLayer.MainThreadClipReads == clips0, $"npc {id} in play: {attack} read its clip on the main thread");
+                Check(NpcLayer.ClipsMade == made1, $"npc {id} in play: {attack} made {NpcLayer.ClipsMade - made1} clips");
                 // the same body a spawn without the prep has
                 var (_, _, _, other) = Spawn(plain, id);
                 if (attack != null) plain.PlaySequence(obj, attack);

@@ -191,7 +191,8 @@ public sealed partial class NpcLayer
 
     /// <summary>The row's model from its prep (its workers done first): its load warnings pushed, its decoded pixels staged
     /// for the next build (<see cref="ReleaseStaged"/> lets go of what that build did not take); with
-    /// <paramref name="warm"/> one body built and freed and its bake asked for. Null when the row has no model.</summary>
+    /// <paramref name="warm"/> one body built and freed and its bake asked for; under the loading screen its clips queued for
+    /// the covered frames (<see cref="WarmClip"/>). Null when the row has no model.</summary>
     Model TakePrep(ModelPrep p, bool warm)
     {
         Prepare(p, true);
@@ -218,15 +219,17 @@ public sealed partial class NpcLayer
             PrepDecodedOff += p.Images.Count;
             p.Images = null;
         }
-        if (warm && m != null)
+        if (m == null) return m;
+        bool baked = Settings.BakedNpcAnimation && m.Data.Bones.Count > 0;
+        if (warm)
         {
             mb.Build(m.Data, p.Row.Kfm, m.Meshes).Free();
-            bool baked = Settings.BakedNpcAnimation && m.Data.Bones.Count > 0;
             if (baked) Bakes().Get(m.KfmEntry, m.Data, m.Kfm, m.Folder, mb);
-            if (m.Clips != null) foreach (int seqId in m.Clips.Keys) clipWarm.Enqueue((m, seqId, baked));
             PrepBuilt++;
             ReleaseStaged();
         }
+        // a row a spawn takes under the loading screen has its clips made there too, not at their first play
+        if ((warm || NpcBakes.Covered()) && m.Clips != null) foreach (int seqId in m.Clips.Keys) clipWarm.Enqueue((m, seqId, baked));
         return m;
     }
 

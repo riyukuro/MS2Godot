@@ -351,6 +351,8 @@ public sealed partial class NpcLayer
 
     /// <summary>Clips built with their bone tracks (for checks: a baked body builds none).</summary>
     public static int BoneClipsBuilt;
+    /// <summary>Clips made (for checks: a clip made in a covered frame is not made again at its first play).</summary>
+    public static int ClipsMade;
     /// <summary>Clips whose kf the main thread read (none the model prep read first).</summary>
     public static int MainThreadClipReads;
 
@@ -425,6 +427,7 @@ public sealed partial class NpcLayer
     Godot.Animation MakeClip(Model m, int seqId, ClipData c, bool bones)
     {
         if (c == null) return null;
+        ClipsMade++;
         var a = ModelBuilder.BuildAnimation(c.Kf, m.Data, bones: bones);
         if (bones) BoneClipsBuilt++;
         if (Gate() != null) m.Reach[seqId] = c.Reach;
