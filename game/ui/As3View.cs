@@ -1210,7 +1210,7 @@ public partial class MaskShape : Node2D
     }
 
     /// <summary>The rectangle a polygon outlines when it is one axis-aligned rectangle (a closing point allowed), else null.</summary>
-    static Rect2? AxisRect(Vector2[] poly)
+    internal static Rect2? AxisRect(Vector2[] poly)
     {
         int n = poly.Length;
         if (n == 5 && poly[4] == poly[0]) n = 4;

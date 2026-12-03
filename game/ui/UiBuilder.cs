@@ -189,10 +189,14 @@ public partial class ShapeNode : Node2D
 
     public override void _Draw()
     {
+        // The movies' vector fills are mostly button and slot hit areas (alpha 0 or 1/255), and nearly all are one
+        // axis-aligned rectangle. Godot gives every polygon its own draw call, while rectangles of one texture batch, so such
+        // a fill is drawn as a rectangle: the same pixels, and a quick slot's three hit-area layers are one draw, not three.
         foreach (var (color, pts) in paths)
         {
             var poly = nine == null ? pts : pts.Select(nine.MapPoint).ToArray();
-            if (Geometry2D.TriangulatePolygon(poly).Length > 0) DrawColoredPolygon(poly, color);
+            if (MaskShape.AxisRect(poly) is { } r) DrawRect(r, color);
+            else if (Geometry2D.TriangulatePolygon(poly).Length > 0) DrawColoredPolygon(poly, color);
         }
         if (nine == null || pieces.Count == 0) return;
         var g = nine.Grid;
