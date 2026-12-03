@@ -205,7 +205,7 @@ public partial class FieldContents : Node3D
     /// building it, and its Lazy makes the caller wait for it).</summary>
     public static NpcTable Npcs(PackSet packs) => NpcTable.For(packs, GameOptions.StringLanguage);
     static RegionSpawnTable regionTable;
-    static RegionSpawnTable Regions(PackSet packs) { lock (tableLock) return regionTable ??= new RegionSpawnTable(packs); }
+    internal static RegionSpawnTable Regions(PackSet packs) { lock (tableLock) return regionTable ??= new RegionSpawnTable(packs); }
 
     /// <summary>Parses the npc and region spawn tables on a worker thread while the field builds (pure data, no engine objects).
     /// The language is read here first: the options' first load makes engine calls, which stay on the main thread.</summary>

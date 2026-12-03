@@ -281,7 +281,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Interacts.Bind(regionSkills);  // and the interact objects' state effects
         Liftables.Bind(regionSkills, Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).CommonResource("EFFECT_LIFTABLE_QUEST_EFFECT"));   // the lifts' quest effect
         LiftMarkers = new World.LiftTargetMarkers(Net.LiveSession.Instance?.LiftTargets, regionSkills);   // and the lift target markers
+        // the skill effects of the npcs the field can spawn and of the own PC, built behind the loading screen (EffectPreload)
+        AddChild(EffectPreloader = new Net.EffectPreload(packs, builder, models));
+        EffectPreloader.AddFieldNpcs(map, World.FieldContents.Regions(packs), fd?.Id ?? 0);
+        EffectPreloader.AddBook(Net.LiveSession.Instance?.SkillBook);
+        while (EffectPreloader.Step()) await Budget();
         long tBuild = sw.ElapsedMilliseconds;
+        GD.Print($"MS2Godot effect preload: {EffectPreloader.Files} effect files, {EffectPreloader.Scenes} scenes, {EffectPreloader.Built} built, {EffectPreloader.Ms:0} ms (longest step {EffectPreloader.MaxStepMs:0} ms)");
         await Budget();
         GD.Print($"MS2Godot load count {contents.Load.Count} / {contents.Load.Total} entities placed");
         GD.Print($"MS2Godot field {fieldName}: {map.Entities.Count} entities, {fb.Instances} instances in {fb.MultiMeshes} multimeshes ({fb.OwnShells} own-group shells, {fb.SplitObjects} split blended objects, {fb.FrozenGroups} static meshes held at the add time, grid {fb.InstancingGrid}, {fb.NotReceivingDraws} draws without the sun shadow, {fb.NotReceivingBlended} of them blended), " +
@@ -554,6 +560,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     readonly NifCache.Lease models = new();   // the field's hold on the cached models it built from (NifCache)
     /// <summary>The field's hold on the cached models it uses (its build's and its effects'), released as it leaves the tree.</summary>
     internal NifCache.Lease ModelLease => models;
+    /// <summary>The field's skill effect preload (<see cref="Net.EffectPreload"/>); null before the build reaches it.</summary>
+    internal Net.EffectPreload EffectPreloader { get; private set; }
     /// <summary>The world-space faces and grids of this field's mesh shapes, shared by the player's and every remote PC's
     /// controller (NxController.FaceGrids), dropped when the field leaves the tree.</summary>
     public readonly Movement.NxController.FaceGrids FaceGrids = new();

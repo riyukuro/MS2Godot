@@ -2746,7 +2746,7 @@ public partial class LiveSession : Node
                     OwnBuff(null);
                     foreach (var b in u.Buffs) OwnBuff(BuffPacket.FromAdd(b) with { FromList = true });
                 }
-                if (self && u.Book != null) { SkillBook = u.Book; SkillBookChanged?.Invoke(-1); }
+                if (self && u.Book != null) { SkillBook = u.Book; triggerFieldOf(this)?.EffectPreloader?.AddBook(SkillBook); SkillBookChanged?.Invoke(-1); }
                 if (self) OwnPcCreated?.Invoke();
                 if (self || LiveCheck) GD.Print($"live: FieldAddUser object {u.ObjectId} {(self ? "SELF" : "other")} char {u.User.CharacterId} '{u.User.Name}' pos {u.Position}");
             }
@@ -3398,7 +3398,7 @@ public partial class LiveSession : Node
             {
                 var j = JobPacket.Read(p.Reader(), game.Profile);   // CSceneStateGame::OnJob (scenestategame.cpp:7449); no ExpectEnd: the client ignores trailing bytes
                 bool selfJob = j.ObjectId == selfObject;   // FindPCById: a PC not in the field yet drops the packet, as here
-                if (selfJob && j.Book != null) { SkillBook = j.Book; SkillBookChanged?.Invoke(j.Mode); }
+                if (selfJob && j.Book != null) { SkillBook = j.Book; triggerFieldOf(this)?.EffectPreloader?.AddBook(SkillBook); SkillBookChanged?.Invoke(j.Mode); }
                 if (selfJob && j.Mode == 2) MarkQuestAvailableDirty();   // NotifyChangeMyJob (scenestategame.cpp:7486): CQuestManager FUN_1416ca760
                 if (selfJob && j.Mode is 0 or 2 or 7) guide?.OnJobChanged(Me.User?.Job ?? 0);   // NotifyStatusChanged(4) with the sub job (scenestategame.cpp:7463/7485/7506)
                 if (selfJob && j.Mode == 3) ShowJobError(j.Error, j.ErrorValue);

@@ -19,6 +19,8 @@ namespace Ms2Godot.Tests;
 /// model cache gained; one "fx first load:" line per skill and round, a "fx first load total:" line per round, then quits 0.
 /// With MS2_FXLOAD_FIELDCHANGE=1 a third round comes first after the first: a field change (the old field's lease released,
 /// a new field node, effect layer and model builder), so it measures what a field change pays again.
+/// With MS2_FXLOAD_PRELOAD=1 the field load's effect preload (Net.EffectPreload) works the same files through before the
+/// first round and prints its time ("fx first load preload:"), so the first round measures a preloaded first play.
 /// </summary>
 public partial class EffectFirstLoadCheck : Node3D
 {
@@ -33,6 +35,7 @@ public partial class EffectFirstLoadCheck : Node3D
     CombatLayer combat;
     PackSet packs;
     NifCache.Lease lease;
+    ModelBuilder builder;
     Node3D field;
     int rounds = 2;
     static readonly string[] RoundNames = { "first", "repeat" }, FieldChangeNames = { "first", "fieldchange", "repeat" };
@@ -84,6 +87,15 @@ public partial class EffectFirstLoadCheck : Node3D
             }
             if (seen.Count == 0) GD.Print($"fx first load: skill {id} level {level} names no effect file");
         }
+        if (System.Environment.GetEnvironmentVariable("MS2_FXLOAD_PRELOAD") == "1")
+        {
+            // the field load's preload (Net.EffectPreload) over the same files before the first round
+            var pre = new Net.EffectPreload(packs, builder, lease);
+            foreach (var it in items) pre.AddFile(it.Xml, Ms2.Audio.SoundMusicEffectState.CasterNpc);
+            while (pre.Step()) { }
+            GD.Print($"fx first load preload: {pre.Files} effect files, {pre.Scenes} scenes, {pre.Built} built, {pre.Ms:0.0} ms, longest step {pre.MaxStepMs:0.0} ms");
+            pre.Free();
+        }
         recs = new Rec[rounds, items.Count];
         var cam = new Camera3D { Far = 100000, Fov = 50 };
         AddChild(cam);
@@ -130,7 +142,7 @@ public partial class EffectFirstLoadCheck : Node3D
         lease?.Dispose();
         field?.QueueFree();
         lease = new NifCache.Lease();
-        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         AddChild(field = new Node3D());
         var table = typeof(EffectTable).GetMethod("For")?.Invoke(null, new object[] { packs }) as EffectTable ?? new EffectTable(packs);
         combat = new CombatLayer(packs, builder, table, field);

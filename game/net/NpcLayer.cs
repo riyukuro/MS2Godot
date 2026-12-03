@@ -202,6 +202,8 @@ public sealed class NpcLayer
     /// <summary>OnFieldAddNpc's CQuestNavigator::NotifyAddNpc (the npc made) and OnFieldRemoveNpc's NotifyRemoveNpc (its
     /// object id, before the npc is freed).</summary>
     public Action<World.FieldNpcs.Placed> Added;
+    /// <summary>The field's skill effect preload, which takes each added npc's skills (<see cref="EffectPreload.AddNpc"/>).</summary>
+    public EffectPreload Preload;
     public Action<int> Removed;
 
     /// <summary>The npcs of the field as the talk finds them, dead or not.</summary>
@@ -452,6 +454,7 @@ public sealed class NpcLayer
         if (row.IsBoss) { i.BossRow = row; FieldAudio.Instance?.BossAdded((ulong)n.ObjectId); }   // CNpc::vfunc_10 (:534): AddCombatBgmTracker
         ActorAdded?.Invoke(n.ObjectId);            // WorldService::OnActorAdded: the field's effect nif of this id (m_848)
         Spawned++;
+        Preload?.AddNpc(n.NpcId);                 // an npc the field's list did not name: its skill effects build a few ms per frame
         Added?.Invoke(i.Talk);
         TrackForTargetBar(n.ObjectId, i, row);
         // CNpc::vfunc_10 at OnObjectCreated, after the packet's vfunc_125(0): a hidden (dead) npc gets neither row effect

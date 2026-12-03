@@ -571,6 +571,7 @@ public sealed partial class RemoteLayer : Node3D
         npcTable = table;
         combat = new CombatLayer(packs, mb, EffectTable.For(packs), this) { Lease = field.ModelLease };
         npcs.Combat = combat;
+        npcs.Preload = field.EffectPreloader;
         field.AddChild(tags = new LiveNameTags(packs)
         {
             InParty = id => LiveSession.Instance?.Party is { } p && p.PartyId != 0 && p.Find(id) != null,
