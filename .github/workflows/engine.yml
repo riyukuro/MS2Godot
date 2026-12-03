@@ -41,14 +41,17 @@ jobs:
       - name: Free disk space
         run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
       - name: Swap
-        # the editor's LTO link needs about 16 GB, as much as the runner has
+        # the editor's LTO link needs about 16 GB, as much as the runner has; the swap file goes on the runner's
+        # scratch disk (/mnt) when there is one, so the build keeps the free space on /
         run: |
-          sudo fallocate -l 16G /swapfile-build
-          sudo chmod 600 /swapfile-build
-          sudo mkswap /swapfile-build
-          sudo swapon /swapfile-build
+          swap=/swapfile-build
+          [ -d /mnt ] && swap=/mnt/swapfile-build
+          sudo fallocate -l 16G "$swap"
+          sudo chmod 600 "$swap"
+          sudo mkswap "$swap"
+          sudo swapon "$swap"
           free -g
-          df -h /
+          df -h / "$(dirname "$swap")"
       - name: Build tools
         run: |
           sudo apt-get update
@@ -118,14 +121,17 @@ jobs:
       - name: Free disk space
         run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
       - name: Swap
-        # the editor's LTO link needs about 16 GB, as much as the runner has
+        # the editor's LTO link needs about 16 GB, as much as the runner has; the swap file goes on the runner's
+        # scratch disk (/mnt) when there is one, so the build keeps the free space on /
         run: |
-          sudo fallocate -l 16G /swapfile-build
-          sudo chmod 600 /swapfile-build
-          sudo mkswap /swapfile-build
-          sudo swapon /swapfile-build
+          swap=/swapfile-build
+          [ -d /mnt ] && swap=/mnt/swapfile-build
+          sudo fallocate -l 16G "$swap"
+          sudo chmod 600 "$swap"
+          sudo mkswap "$swap"
+          sudo swapon "$swap"
           free -g
-          df -h /
+          df -h / "$(dirname "$swap")"
       - name: Build tools
         run: |
           sudo apt-get update
