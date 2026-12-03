@@ -67,19 +67,21 @@ public sealed class NpcBakes
     {
         this.packs = packs;
         spec = mb.Spec;
-        (store, config, build) = Where(packs);
+        (store, config, build) = Where(packs, spec);
     }
 
     /// <summary>The cache of <paramref name="packs"/>' bakes and the configuration and build parts of their keys (no store when
     /// the folder cannot be read).</summary>
-    static (CacheStore Store, string Config, string Build) Where(PackSet packs)
+    static (CacheStore Store, string Config, string Build) Where(PackSet packs, Ms2.Formats.Nif.NifSpec spec)
     {
         string build = BuildPart;
         try
         {
             var pack = Path.Combine(packs.DataDir, "Resource", "Model", "Npc.m2d");
             string config = UiCode.Stamps.Hash(pack) + "," + UiCode.Stamps.Hash(Path.ChangeExtension(pack, ".m2h"))
-                            + $",bake{AnimBake.Version},tol{AnimBake.MidTolerance},track{BoneTrackCodec.Budget}/{BoneTrackCodec.AngleCap}";
+                            + $",bake{AnimBake.Version},tol{AnimBake.MidTolerance},track{BoneTrackCodec.Budget}/{BoneTrackCodec.AngleCap}"
+                            // the nif.xml the readers follow (another file can read the same bytes as other values)
+                            + ",nif" + (spec?.Source is { } nif ? UiCode.Stamps.Hash(nif) : "");
             return (new CacheStore(StoreDir ?? Path.GetDirectoryName(UiCode.DllPath(packs.DataDir))), config, build);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -93,7 +95,7 @@ public sealed class NpcBakes
     /// The build part of the bakes' keys and stamp: none. It was the module version ids of the game and Formats assemblies
     /// (<see cref="CacheStore.Build"/>), which change with every commit (the git sha is in the game assembly) and every edit
     /// to either library, so every game update rebaked all 2287 models (153-166 s on 31 threads, restore data). The bake's
-    /// inputs are the data (the Npc archive's stamps, in the config) and its form (<see cref="AnimBake.Version"/>, the
+    /// inputs are the data (the Npc archive's stamps and the nif.xml's, in the config) and its form (<see cref="AnimBake.Version"/>, the
     /// tolerances and the track codec's limits, in the config): a code change that alters the output bumps the Version, and
     /// NpcBakeFormTests fails on an edit to the bake's code until it does (or records that it did not change the output).
     /// </summary>
@@ -135,7 +137,7 @@ public sealed class NpcBakes
     public static Report BuildAll(PackSet packs, Ms2.Formats.Nif.NifSpec spec, int threads, Action<double> progress, Func<string, bool> only = null)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var (store, config, build) = Where(packs);
+        var (store, config, build) = Where(packs, spec);
         if (store == null) return default;
         var entries = new List<string>();
         foreach (var e in packs.List(Archive))

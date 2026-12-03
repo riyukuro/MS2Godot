@@ -37,6 +37,7 @@ public sealed class ModelBuilder
     /// </summary>
     public static NifSpec SharedSpec(string path) => specs.TryGetValue(path, out var s) ? s : specs[path] = new NifSpec(path);
 
+    // bake-form: begin
     public static Transform3D ToGodot(Xform x)
     {
         var r = x.R;
@@ -48,6 +49,7 @@ public sealed class ModelBuilder
     }
 
     static Quaternion ToGodot(Quat q) => new Quaternion((float)q.X, (float)q.Y, (float)q.Z, (float)q.W).Normalized();
+    // bake-form: end
 
     public ModelData LoadModel(string entry) => LoadModel(ModelArchive, entry);
 
@@ -215,6 +217,7 @@ public sealed class ModelBuilder
         return skin;
     }
 
+    // bake-form: begin
     /// <summary>The number of binds <see cref="SkinOf"/> gives a skinned mesh: its weighted bones, or every bone without a joint map.</summary>
     public static int SkinBindCount(ModelData md, ModelMesh m) => JointMap(m)?.Used.Length ?? md.Bones.Count;
 
@@ -228,6 +231,7 @@ public sealed class ModelBuilder
     public static Transform3D BindOf(ModelData md, ModelMesh m, int i) =>
         m.SkinBinds != null && m.SkinBinds.TryGetValue(i, out var bind) ? ToGodot(bind)
             : md.Bones[i].World.S == 0 ? Transform3D.Identity : ToGodot(md.Bones[i].World).AffineInverse();
+    // bake-form: end
 
     /// <summary>Root (Y-up) -> Model (file Z-up, scene root transform) -> Skeleton + meshes; AnimationPlayer under Model.</summary>
     public Node3D Build(ModelData md, string name)
@@ -1580,6 +1584,7 @@ public sealed class ModelBuilder
         return anim;
     }
 
+    // bake-form: begin
     /// <summary>The frames <see cref="BuildAnimation"/> samples a sequence at: every 1/fps over its duration, both ends included.</summary>
     public static int FrameCount(KfAnimation kf, double fps = 30.0) => Math.Max(2, (int)Math.Round(kf.Duration * fps) + 1);
 
@@ -1641,6 +1646,7 @@ public sealed class ModelBuilder
         }
         return new ChannelKeys(pos, rot, scale);
     }
+    // bake-form: end
 
     /// <summary>Every frame's sample bit-equal to the first: the track then holds one key, which the mixer samples as that
     /// value at every time, so the pose is the same and the per-frame key search over a whole clip of copies is gone.</summary>

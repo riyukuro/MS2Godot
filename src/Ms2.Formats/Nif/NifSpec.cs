@@ -30,6 +30,8 @@ public sealed class NifSpec
     public uint Version { get; }
     public uint UserVersion { get; }
     public uint BsVersion { get; }
+    /// <summary>The nif.xml this spec was read from (a cache of parsed output keys on its contents).</summary>
+    public string Source { get; }
 
     readonly List<(string token, string str)> tokens = new();
     readonly Dictionary<string, string> storage = new();
@@ -43,6 +45,7 @@ public sealed class NifSpec
     public NifSpec(string path, uint version = V30_2_0_3, uint userVersion = 0, uint bsVersion = 0)
     {
         Version = version; UserVersion = userVersion; BsVersion = bsVersion;
+        Source = path;
         var root = XDocument.Load(path).Root!;
         foreach (var tok in root.Elements("token"))
             foreach (var e in tok.Elements())

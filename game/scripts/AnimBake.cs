@@ -43,6 +43,7 @@ public sealed class AnimBake
         public float Fps => Duration > 0 ? (Frames - 1) / Duration : 0f;
     }
 
+    // bake-form: begin
     public const int LoopRepeat = 0, LoopHold = 1, LoopPingPong = 2;
     /// <summary>Rows per block of texture columns: a texture is at most this tall, longer bakes go on in the next columns.</summary>
     public const int BlockRows = 16384;
@@ -54,16 +55,18 @@ public sealed class AnimBake
     public static float MidTolerance = 0.005f;
     /// <summary>The most frames a clip gets: this many times the mixer's (30 a second).</summary>
     const int MaxRate = 4;
+    // bake-form: end
 
     /// <summary>
     /// The bake's form: a change in what <see cref="Serialize"/> writes or in the sampling starts new cache files. The npc
     /// bake cache (<see cref="NpcBakes"/>) is keyed by this and the Npc archive's stamps only, not by the game build: a game
     /// update does not rebake the 2200+ models (about 160 s), so a change to the bake's output MUST bump this. The code the
-    /// output comes from is the text between the "bake-form: begin/end" marks in this file, BoneTrackCodec.cs and the
-    /// Formats model readers it samples (tests/Ms2.Formats.Tests/NpcBakeFormTests.cs lists them and holds their hash): that
-    /// test fails on an edit there until the Version is bumped (the output changed) or the new hash is recorded (it did not).
-    /// The sampling helpers in ModelBuilder (SetRests, SkinBindBone, JointMap, BindOf, FrameCount, SampleChannel, MeshArrays)
-    /// are not hashed: a change to what they return bumps this too.
+    /// output comes from is the text between the "bake-form: begin/end" marks in this file and in ModelBuilder.cs (the
+    /// sampling helpers: ToGodot, SkinBindCount/SkinBindBone, JointMap, BindOf, FrameCount, SampleChannel), BoneTrackCodec.cs
+    /// and the Formats nif, kfm and model readers it loads with (tests/Ms2.Formats.Tests/NpcBakeFormTests.cs lists them and
+    /// holds their hash): that test fails on an edit there until the Version is bumped (the output changed) or the new hash
+    /// is recorded (it did not). Code it calls outside those marks (a new helper) goes inside them. The nif.xml the readers
+    /// follow is in the key itself (<see cref="NpcBakes"/>).
     /// </summary>
     public const int Version = 2;
     public readonly ModelData Data;
@@ -255,6 +258,7 @@ public sealed class AnimBake
     bool finished;
     int meshAt;
 
+    // bake-form: begin
     /// <summary>An entry (identity bind) for each bone no mesh is bound to, after the palette.</summary>
     void BoneEntries()
     {
@@ -308,7 +312,6 @@ public sealed class AnimBake
         if (Entries.Count == 0) Refused = "no skinned or bone-hung mesh";
     }
 
-    // bake-form: begin
     /// <summary>The skeleton's reset pose of each bone (<see cref="ModelBuilder.SetRests"/> then ResetBonePoses).</summary>
     static void ResetPose(ModelData md, Vector3[] pos, Quaternion[] rot, float[] scale)
     {

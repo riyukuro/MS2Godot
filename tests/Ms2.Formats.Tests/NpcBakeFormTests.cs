@@ -15,20 +15,26 @@ public class NpcBakeFormTests
 {
     /// <summary>The AnimBake.Version the recorded hash was taken at, and the hash of <see cref="BakeCode"/>.</summary>
     const int RecordedVersion = 2;
-    const string RecordedHash = "7e2cb64392ccf313";
+    const string RecordedHash = "41d2d3bac365d972";
 
-    /// <summary>The files the bake's output comes from (under the repository root): AnimBake's marked regions, whole files for
-    /// the rest. The ModelBuilder helpers the bake samples with are not here (the file changes for other reasons): a change to
-    /// what they return bumps the Version by hand (AnimBake.Version's doc).</summary>
+    /// <summary>The files the bake's output comes from (under the repository root): the marked regions of AnimBake and of
+    /// ModelBuilder (its sampling helpers; the rest of that file changes for other reasons), whole files for the rest: the
+    /// track codec, the model and animation readers, and the nif and kfm readers they load through.</summary>
     static readonly string[] Whole =
     {
         "game/scripts/BoneTrackCodec.cs",
         "src/Ms2.Formats/Model/KfAnimation.cs",
+        "src/Ms2.Formats/Model/KfmFile.cs",
         "src/Ms2.Formats/Model/SkinJointMap.cs",
         "src/Ms2.Formats/Model/MathD.cs",
         "src/Ms2.Formats/Model/NifModel.cs",
+        "src/Ms2.Formats/Nif/NifFile.cs",
+        "src/Ms2.Formats/Nif/NifReader.cs",
+        "src/Ms2.Formats/Nif/NifExpr.cs",
+        "src/Ms2.Formats/Nif/NifSpec.cs",
     };
     const string AnimBakeFile = "game/scripts/AnimBake.cs";
+    const string ModelBuilderFile = "game/scripts/ModelBuilder.cs";
 
     [Test]
     public void BakeCodeIsHashedAtItsVersion()
@@ -52,6 +58,15 @@ public class NpcBakeFormTests
         var all = string.Concat(Regions(text));
         Assert.That(all, Does.Contain("public static AnimBake Compute(").And.Contain("public byte[] Serialize()").And.Contain("public static AnimBake Deserialize("),
             "the marked regions hold the compute and the cache's body code");
+        // every AnimBake method Compute runs and the constants its sampling reads
+        foreach (var name in new[] { "void Palette()", "void BoneEntries()", "void InverseBinds()", "void Sample(", "void Pack(", "void Encode()",
+                     "void EntryBoxes()", "void ComputeBounds()", "const int MaxRate", "const float MaxSimilarityError", "const int MaxWidth" })
+            Assert.That(all, Does.Contain(name), $"AnimBake's {name} is outside the bake-form marks");
+        var mb = string.Concat(Regions(Read(ModelBuilderFile)));
+        foreach (var name in new[] { "public static Transform3D ToGodot(Xform x)", "static Quaternion ToGodot(Quat q)", "public static int SkinBindCount(",
+                     "public static int SkinBindBone(", "public static SkinJointMap JointMap(", "public static Transform3D BindOf(",
+                     "public static int FrameCount(", "public static ChannelKeys SampleChannel(" })
+            Assert.That(mb, Does.Contain(name), $"ModelBuilder's {name} is outside the bake-form marks");
     }
 
     /// <summary>The cache's key has no assembly ids in it (the shape that rebaked everything on every game update): the build
@@ -72,6 +87,8 @@ public class NpcBakeFormTests
         var sb = new StringBuilder();
         sb.Append("animbake\n");
         foreach (var r in Regions(Read(AnimBakeFile))) sb.Append(r).Append("\n--\n");
+        sb.Append("modelbuilder\n");
+        foreach (var r in Regions(Read(ModelBuilderFile))) sb.Append(r).Append("\n--\n");
         foreach (var f in Whole) sb.Append(f).Append('\n').Append(Read(f)).Append("\n--\n");
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())))[..16].ToLowerInvariant();
         var m = Regex.Match(Read(AnimBakeFile), @"public const int Version = (\d+);");
