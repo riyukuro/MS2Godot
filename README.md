@@ -85,6 +85,9 @@ godot-mono --path .
 `godot-mono` is the name of the Godot .NET binary on some distributions; use whatever your install calls it, or open
 `game/project.godot` in the editor and press Play.
 
+The game runs with Godot's default render thread model. `--render-thread separate` is not supported yet (two engine
+bugs in Godot 4.7.2); see [docs/render-thread.md](docs/render-thread.md).
+
 On the first run the game shows a setup screen. Choose the client's `Data` folder, then give it `nif.xml` (download it,
 or choose a local file). Paths are kept in `user://settings.cfg`. More on this, on the window and on the options file:
 [Settings and options](https://github.com/riyukuro/MS2Godot/wiki/Settings-and-Options).
