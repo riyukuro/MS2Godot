@@ -11,7 +11,7 @@
 set -u
 godot=$1 repro=$2 mode=$3 runs=$4 out=$5 disp=${6:-${DISPLAY:-}}
 here=$(cd "$(dirname "$0")" && pwd)
-case $repro in txtrace) secs=120 ;; quit) secs=60 ;; matstress) secs=180 ;; handles) secs=120 ;; *) echo "unknown repro $repro" >&2; exit 2 ;; esac
+case $repro in txtrace) secs=120 ;; quit) secs=60 ;; matstress) secs=180 ;; handles) secs=300 ;; *) echo "unknown repro $repro" >&2; exit 2 ;; esac
 mkdir -p "$out"; out=$(cd "$out" && pwd)
 tot_bad=0 tot_glyph=0 tot_fin=0 tot_list=0 tot_hang=0
 for i in $(seq 1 "$runs"); do
@@ -23,6 +23,7 @@ for i in $(seq 1 "$runs"); do
     else
         cp "$here/$repro/project.godot" "$here/$repro/main.tscn" "$here/$repro/main.gd" "$p/proj/"
     fi
+    : > "$p/out.txt" # the flood check below reads its size before the backgrounded redirect may have made it
     timeout -s KILL "$secs" env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE=x11 DISPLAY="$disp" \
         "$godot" --display-driver x11 --audio-driver Dummy --resolution 1280x720 --render-thread "$mode" \
         --log-file "$p/godot.log" --path "$p/proj" > "$p/out.txt" 2>&1 &

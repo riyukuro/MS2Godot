@@ -12,7 +12,7 @@ using Godot;
 // any read came back wrong.
 public partial class Main : Node
 {
-    const int Textures = 4, NodesPerFrame = 300, Frames = 600;
+    const int Textures = 4, NodesPerFrame = 300, Frames = 1800;
     const double BurstMs = 8;
     readonly List<ImageTexture> textures = new();
     readonly Random rng = new(1);
