@@ -1,0 +1,142 @@
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using Godot;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Net.Replay;
+using Ms2Godot.Net;
+using Ms2Godot.World;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/npc_model_prep.tscn) of the npc layer's model prep (NpcLayer.PrepareModels): a field's
+/// npcs have their model read and their textures decoded by workers, and their body built under the loading screen, so
+/// that a spawn in play reads no model file and decodes no texture on the main thread.
+/// - without the prep (the shape before it) a first spawn reads its model and decodes its textures on the main thread;
+/// - a listed row spawned before its turn takes its prep (waits for its worker) and decodes nothing on the main thread;
+/// - under the loading screen the listed rows are built, a covered frame's steps within the budget plus one body;
+/// - after that a spawn of each reads no model and decodes nothing, and has the body a spawn without the prep has (its
+///   meshes and bones);
+/// - out of the loading screen no body is built ahead (the workers still run), and a field left drops the rest.
+/// MS2_MODELPREP_NPC (comma list, default 23000101,23000400,24000409,21420102: the two heavy bosses, a field mob and the
+/// many-mesh boss) names the rows; the first is the row without the prep, the second the row spawned before its turn, the
+/// rest the prepped ones; rows the data lacks are skipped. Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class NpcModelPrepCheck : Node3D
+{
+    readonly List<string> fails = new();
+    void Check(bool ok, string what) { if (!ok) fails.Add(what); }
+
+    PackSet packs;
+    NpcTable table;
+    NpcLayer plain, layer;
+    List<int> ids;
+    int phase, frames, obj, builtAtPlay;
+    System.Func<bool> covered;
+    bool cover = true;
+
+    public override void _Ready()
+    {
+        covered = NpcBakes.Covered;
+        NpcBakes.Covered = () => cover;
+        Settings.BakedNpcAnimation = false;
+        packs = PackSet.Shared(Settings.DataDir);
+        table = new NpcTable(packs);
+        ids = (System.Environment.GetEnvironmentVariable("MS2_MODELPREP_NPC") ?? "21420102,24000409,23000101,23000400")
+            .Split(',', System.StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)
+            .Where(id => table.Find(id) is { } r && !string.IsNullOrEmpty(r.Kfm)).ToList();
+        if (ids.Count < 3) { fails.Add($"{ids.Count} of the rows in this data, 3 needed"); Finish(); return; }
+        var gate = new OffscreenAnimation();
+        AddChild(gate);
+        plain = new NpcLayer(packs, new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs), table, this) { GateOf = () => gate };
+        layer = new NpcLayer(packs, new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs), table, this) { GateOf = () => gate };
+
+        // without the prep: the spawn reads its model and decodes its textures on the main thread
+        var (ms, reads, decodes, _) = Spawn(plain, ids[0]);
+        GD.Print($"npc model prep: without the prep npc {ids[0]} spawned in {ms:0.0} ms, {reads} model reads and {decodes} texture decodes on the main thread");
+        Check(reads == 1 && decodes > 0, $"npc {ids[0]} without the prep: {reads} model reads, {decodes} decodes (1 and some expected)");
+
+        layer.PrepareModels(ids.Skip(1));
+        Check(layer.ModelsQueued == ids.Count - 1, $"{layer.ModelsQueued} models queued of {ids.Count - 1}");
+        // a listed row spawned before its turn takes its prep
+        int taken0 = NpcLayer.PrepTakenBySpawn;
+        (ms, reads, decodes, _) = Spawn(layer, ids[1]);
+        GD.Print($"npc model prep: npc {ids[1]} spawned before its turn in {ms:0.0} ms (its workers waited for), {reads} model reads and {decodes} texture decodes on the main thread");
+        Check(NpcLayer.PrepTakenBySpawn == taken0 + 1, "the spawn before its turn did not take its prep");
+        Check(reads == 0 && decodes == 0, $"npc {ids[1]} before its turn: {reads} model reads, {decodes} decodes on the main thread");
+        AddChild(new Step { Run = Frame });
+    }
+
+    (double Ms, int Reads, int Decodes, Node3D Body) Spawn(NpcLayer l, int id)
+    {
+        int reads0 = NpcLayer.MainThreadModelReads, decodes0 = NpcLayer.SpawnDecodes;
+        long t0 = Stopwatch.GetTimestamp();
+        l.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = ++obj, NpcId = id }));
+        double ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        var body = l.ModelOf(obj) is { Placeholder: false, Body: { } b } ? b : null;
+        Check(body != null, $"npc {id}: the spawn has no body of the row's model");
+        return (ms, NpcLayer.MainThreadModelReads - reads0, NpcLayer.SpawnDecodes - decodes0, body);
+    }
+
+    void Frame(double dt)
+    {
+        frames++;
+        if (frames > 5000) { fails.Add($"timed out in phase {phase}"); Finish(); return; }
+        long t0 = Stopwatch.GetTimestamp();
+        int built0 = NpcLayer.PrepBuilt;
+        layer.Process((float)dt);
+        double ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        if (phase == 0)
+        {
+            // under the loading screen: the frame's steps stay within the budget, one body over it at most
+            if (NpcLayer.PrepBuilt - built0 > 1 && ms > 10.0 + NpcLayer.PrepMaxStepMs)
+                fails.Add($"a covered frame built {NpcLayer.PrepBuilt - built0} bodies in {ms:0.0} ms");
+            if (layer.ModelsQueued > 0) return;
+            GD.Print($"npc model prep: {NpcLayer.PrepBuilt} bodies built under the loading screen in {NpcLayer.PrepMs:0.0} ms (longest step {NpcLayer.PrepMaxStepMs:0.0} ms) over {frames} frames; workers read {NpcLayer.PrepReadOff} models and decoded {NpcLayer.PrepDecodedOff} textures");
+            Check(NpcLayer.PrepBuilt == ids.Count - 2, $"{NpcLayer.PrepBuilt} bodies built under the loading screen, {ids.Count - 2} expected");
+            cover = false;
+            foreach (int id in ids.Skip(2))
+            {
+                var (sms, reads, decodes, body) = Spawn(layer, id);
+                GD.Print($"npc model prep: npc {id} spawned in play in {sms:0.0} ms, {reads} model reads and {decodes} texture decodes on the main thread");
+                Check(reads == 0 && decodes == 0, $"npc {id} in play: {reads} model reads, {decodes} decodes on the main thread");
+                // the same body a spawn without the prep has
+                var (_, _, _, other) = Spawn(plain, id);
+                if (body != null && other != null)
+                {
+                    Check(Count<MeshInstance3D>(body) == Count<MeshInstance3D>(other), $"npc {id}: {Count<MeshInstance3D>(body)} meshes, {Count<MeshInstance3D>(other)} without the prep");
+                    Check(Bones(body) == Bones(other), $"npc {id}: {Bones(body)} bones, {Bones(other)} without the prep");
+                }
+            }
+            // out of the loading screen: no body built ahead
+            layer.PrepareModels(new[] { ids[0] });
+            builtAtPlay = NpcLayer.PrepBuilt;
+            phase = 1; frames = 0;
+            return;
+        }
+        if (frames < 30) return;
+        Check(NpcLayer.PrepBuilt == builtAtPlay && layer.ModelsQueued == 1, $"out of the loading screen {NpcLayer.PrepBuilt - builtAtPlay} bodies built ahead, {layer.ModelsQueued} queued");
+        layer.DropModelPrep();
+        Check(layer.ModelsQueued == 0, "the field left keeps its queue");
+        Finish();
+    }
+
+    static int Count<T>(Node n) => (n is T ? 1 : 0) + n.GetChildren().Sum(c => Count<T>(c));
+    static int Bones(Node3D body) => body.FindChild(ModelBuilder.SkeletonName, true, false) is Skeleton3D s ? s.GetBoneCount() : -1;
+
+    void Finish()
+    {
+        NpcBakes.Covered = covered ?? NpcBakes.Covered;
+        GD.Print($"npc model prep: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    sealed partial class Step : Node
+    {
+        public System.Action<double> Run;
+        public override void _Process(double delta) => Run?.Invoke(delta);
+    }
+}

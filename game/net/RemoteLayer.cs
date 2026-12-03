@@ -121,6 +121,7 @@ public sealed partial class RemoteLayer : Node3D
     public int NpcCount => npcs.Count;
     /// <summary><see cref="NpcLayer.PendingBakes"/>.</summary>
     public int NpcPendingBakes => npcs.PendingBakes;
+    public int NpcModelsQueued => npcs.ModelsQueued;
     /// <summary>The field's live npcs for the talk.</summary>
     public IEnumerable<World.FieldNpcs.Placed> TalkNpcs => npcs.Talkable;
     /// <summary><see cref="NpcLayer.Motion"/>.</summary>
@@ -574,6 +575,7 @@ public sealed partial class RemoteLayer : Node3D
         combat = new CombatLayer(packs, mb, EffectTable.For(packs), this) { Lease = field.ModelLease };
         npcs.Combat = combat;
         npcs.Preload = field.EffectPreloader;
+        npcs.PrepareModels(field.EffectPreloader?.Npcs);   // the models of the npcs the field can spawn, built under the loading screen
         field.AddChild(tags = new LiveNameTags(packs)
         {
             InParty = id => LiveSession.Instance?.Party is { } p && p.PartyId != 0 && p.Find(id) != null,

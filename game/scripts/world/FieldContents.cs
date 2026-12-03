@@ -679,15 +679,18 @@ public partial class FieldContents : Node3D
         //   route: they move to the bake under the screen, so their full clips, pose-free copies and moves are not paid on
         //   the first frames of play;
         // - the effects of what entered with the field (the own PC's skill book, the server's npcs) have files queued in the
-        //   effect preload, which works its held budget per frame meanwhile
+        //   effect preload, which works its held budget per frame meanwhile;
+        // - the models of the npcs the field can spawn are in the npc layer's prep (NpcLayer.ModelsQueued): their bodies are
+        //   built under the screen, so a spawn in play builds no model's meshes, materials or textures
         bool held = false;
-        int bodies = 0, files = 0;
+        int bodies = 0, files = 0, models = 0;
         if (settleFrames == 1)
         {
             bodies = offline ? 0 : Ms2Godot.Net.LiveSession.Instance?.NpcPendingBakes ?? 0;
             files = Net.EffectPreload.Queued;
-            if (settleHeldSince == 0 && bodies + files > 0) settleHeldSince = System.Diagnostics.Stopwatch.GetTimestamp();
-            held = SettleHeld(bodies + files, settleHeldSince == 0 ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(settleHeldSince).TotalMilliseconds);
+            models = offline ? 0 : Ms2Godot.Net.LiveSession.Instance?.NpcModelsQueued ?? 0;
+            if (settleHeldSince == 0 && bodies + files + models > 0) settleHeldSince = System.Diagnostics.Stopwatch.GetTimestamp();
+            held = SettleHeld(bodies + files + models, settleHeldSince == 0 ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(settleHeldSince).TotalMilliseconds);
         }
         SettleHeldForPreload = held && files > 0;
         if (held) return;
@@ -695,7 +698,7 @@ public partial class FieldContents : Node3D
         {
             settleFrames = -1;
             if (settleHeldSince != 0)
-                GD.Print($"loading screen held {System.Diagnostics.Stopwatch.GetElapsedTime(settleHeldSince).TotalMilliseconds:0} ms for the npcs' bakes and the effect preload: {bodies} bodies still waiting, {files} effect files left");
+                GD.Print($"loading screen held {System.Diagnostics.Stopwatch.GetElapsedTime(settleHeldSince).TotalMilliseconds:0} ms for the npcs' bakes, models and the effect preload: {bodies} bodies still waiting, {models} npc models, {files} effect files left");
             settleHeldSince = 0;
             if (shotDir != null) Shot("loading_100.png");
             loading.Stop(true);       // UILoadingProgress::StopProgress: the 500 ms fade

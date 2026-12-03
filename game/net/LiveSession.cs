@@ -207,6 +207,8 @@ public partial class LiveSession : Node
     public int PetOwnerOf(int id) => remote?.Tracker.PetOwnerOf(id) ?? 0;
     /// <summary>The field's npcs whose body waits for its model's bake (<see cref="NpcLayer.PendingBakes"/>).</summary>
     public int NpcPendingBakes => remote?.NpcPendingBakes ?? 0;
+    /// <summary>The field's npc models not built yet (<see cref="NpcLayer.ModelsQueued"/>).</summary>
+    public int NpcModelsQueued => remote?.NpcModelsQueued ?? 0;
 
     bool ObjectInField(int id) => remote?.Tracker.HasObject(id) ?? (id == selfObject);
     /// <summary>DAT_143ab2884: the dungeon room id of the last field entry (FUN_140930ba0 of RequestFieldEnter's fifth int).</summary>

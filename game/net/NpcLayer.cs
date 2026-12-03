@@ -13,7 +13,7 @@ namespace Ms2Godot.Net;
 /// say which sequence id plays. Idle, walk and run style sequences loop, a talk sequence runs by its kf's cycle type; the others play once
 /// and fall back to idle.
 /// </summary>
-public sealed class NpcLayer
+public sealed partial class NpcLayer
 {
     public const string NpcArchive = "Resource/Model/Npc";
 
@@ -281,6 +281,9 @@ public sealed class NpcLayer
     {
         if (row == null) return null;
         if (models.TryGetValue(row.Id, out var m)) return m;
+        // a field row spawned before its prep's turn: the prep's model and pixels (the spawn's build takes them)
+        if (prepByRow.TryGetValue(row.Id, out var p)) { PrepTakenBySpawn++; return TakePrep(p, false); }
+        MainThreadModelReads++;
         return models[row.Id] = LoadModel(row, row.Kfm);
     }
 
@@ -292,6 +295,7 @@ public sealed class NpcLayer
         if (string.Equals(kfm, row.Kfm, StringComparison.OrdinalIgnoreCase)) return ModelFor(row);
         var key = (row.Id, kfm.ToLowerInvariant());
         if (changedModels.TryGetValue(key, out var m)) return m;
+        MainThreadModelReads++;
         return changedModels[key] = LoadModel(row, kfm);
     }
 
@@ -412,7 +416,10 @@ public sealed class NpcLayer
         i.Level = n.Level == 0 ? row.Level : (ushort)n.Level;
         if (model != null)
         {
+            int decodes0 = mb.Decodes;
             BuildBody(i, model, row);
+            SpawnDecodes += mb.Decodes - decodes0;
+            ReleaseStaged();                       // a prep's pixels the build did not take
             FieldShadows.Character(root, i.Visual, FieldShadows.NpcKind(row), row.ShadowScale, 1f);
             var idle = model.Kfm.ByName("Idle_A");
             if (idle != null) Play(i, idle.Id);
@@ -593,6 +600,7 @@ public sealed class NpcLayer
         i.AnchorBones = null; i.BoostMaterials = null;
         i.Sequence = -1; i.Playing = "";
         BuildBody(i, model, row);
+        ReleaseStaged();
         i.Visual.Rotation = turn;
         i.VisualBase = i.Visual.Position;
         if (shadow) FieldShadows.ModelCasters(i.Visual, FieldShadows.NpcKind(row));
@@ -2537,6 +2545,7 @@ public sealed class NpcLayer
     public void Process(float dt)
     {
         frame++;
+        PrepFrame();
         if (resync.Count > 0) Resync();
         if (pendingBake.Count > 0) MoveToBake();
         Now += dt;

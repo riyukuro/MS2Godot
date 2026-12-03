@@ -64,6 +64,14 @@ public class PoolThreadEngineCallTests
             "and loads the Image under EngineCalls.Gate while the quit has not closed it (its warning goes through EngineCalls); a " +
             "preload that left the tree has the worker dispose its images under the same gate; the textures are made on the main " +
             "thread (ModelBuilder.Dds)"),
+        new("net/NpcLayer.Prep.cs", "Task.Run(() => ReadModel(p))", null,
+            "a field npc's model ahead of its prep step or spawn: KfmFile, NifFile and ModelData from PackSet reads (Ms2.Formats, " +
+            "no engine; the load warnings are pushed by the main thread when it takes the model) and ModelBuilder.FindQuiet (PackSet " +
+            "lookups, no warning); the layer's kfm index is only read after its constructor"),
+        new("net/NpcLayer.Prep.cs", "Task.Run(() => DecodeTextures(p))", null,
+            "a field npc model's texture pixels ahead of its prep step or spawn: ModelBuilder.DecodeOffThread reads the entry, then " +
+            "builds and loads the Image under EngineCalls.Gate while the quit has not closed it; a layer whose field left has the " +
+            "worker dispose its images under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
         new("scripts/StallRecorder.cs", "new Thread(sampler.Run)", null,
             "the stall recorder's sampler (off unless MS2_STALL is set): reads /proc and writes its TSV, no engine call; the recorder stops and joins it when it leaves the tree"),
         new("tests/OptionsThreadsCheck.cs", "new Thread(() =>", null,

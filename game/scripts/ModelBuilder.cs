@@ -1542,6 +1542,12 @@ public sealed class ModelBuilder
         staged.Clear();
     }
 
+    /// <summary>Lets go of the staged pixels of <paramref name="keys"/> no load took (the others stay for their own owner).</summary>
+    internal void DropStaged(IEnumerable<string> keys)
+    {
+        foreach (var k in keys) if (staged.Remove(k, out var img)) img.Dispose();
+    }
+
     /// <summary>The archive entry of a NIF's texture name, for a worker: <see cref="Texture"/>'s lookup without its warning
     /// (the main thread's load of the name warns); PackSet's lookups take its lock.</summary>
     internal (string Archive, string Entry) FindQuiet(string fileName) => Find(fileName, false);

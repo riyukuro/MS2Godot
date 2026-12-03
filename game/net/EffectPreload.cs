@@ -46,6 +46,8 @@ public sealed partial class EffectPreload : Node
     readonly HashSet<string> listed = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<(int, int)> listedSkills = new();
     readonly HashSet<int> listedNpcs = new();
+    /// <summary>The npcs the field can spawn that the list named (its spawn points' and region spawns' npcs).</summary>
+    public IEnumerable<int> Npcs => listedNpcs;
     /// <summary>The scene entries this preload's lease holds (the lease adds a hold on every call).</summary>
     readonly Dictionary<string, EffectScene> held = new();
     /// <summary>The scenes an effect was made from once in this process (their meshes are built and kept per scene).</summary>
