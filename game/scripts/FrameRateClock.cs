@@ -16,7 +16,12 @@ public partial class FrameRateClock : Node
         ProcessMode = ProcessModeEnum.Always;
         ProcessPriority = int.MinValue;
         if (StallRecorder.Enabled) AddChild(new StallRecorder());     // diagnostic, off unless MS2_STALL is set
+        GcRecorder.Start();                                             // diagnostic, off unless MS2_GCLOG is set
     }
 
-    public override void _Process(double delta) => FrameRateMeter.Process.Tick(Time.GetTicksUsec() / 1_000_000.0);
+    public override void _Process(double delta)
+    {
+        FrameRateMeter.Process.Tick(Time.GetTicksUsec() / 1_000_000.0);
+        GcRecorder.Tick();
+    }
 }
