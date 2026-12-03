@@ -125,7 +125,7 @@ public sealed class NpcBakes
                     var md = ModelData.Load(NifFile.Load(spec, packs.Read(Archive, nif)));
                     var b = AnimBake.Compute(md, Clips(packs, spec, kfm.Sequences, folder), kfm.ByName("Idle_A")?.Id ?? -1);
                     var body = b.Serialize();
-                    store.Write(Piece(e), CacheStore.Key(Piece(e), config, build), body);
+                    store.Write(Piece(e), CacheStore.Key(Piece(e), config, build), body, onlyConfig: true);
                     System.Threading.Interlocked.Increment(ref baked);
                     if (b.Refused != null) System.Threading.Interlocked.Increment(ref refused);
                     System.Threading.Interlocked.Add(ref bytes, body.Length);
@@ -260,7 +260,7 @@ public sealed class NpcBakes
         {
             var bytes = b.Serialize();
             System.Threading.Interlocked.Add(ref CacheBytes, bytes.Length);
-            try { store.Write(piece, key, bytes); }
+            try { store.Write(piece, key, bytes, onlyConfig: true); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EngineCalls.Warn($"npc bake cache {piece}: {e.Message}"); }
         }
         return b;
