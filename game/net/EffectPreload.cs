@@ -15,8 +15,9 @@ namespace Ms2Godot.Net;
 /// effect's parse and build in its own frame. The list is the skill effect files SkillDataTableCli::PreloadSkill walks
 /// (<see cref="SkillFiles"/>), for:
 /// <list type="bullet">
-/// <item>the npcs the field can spawn: its npc spawn points (all of them, the ones a trigger spawns later too) and the npcs
-/// its region spawn rows can pick (<see cref="AddFieldNpcs"/>);</item>
+/// <item>the npcs the field can spawn, with their own spawn, keep, regen, damage and dead effects: its npc spawn points
+/// (all of them, the ones a trigger spawns later too) and the npcs its region spawn rows can pick
+/// (<see cref="AddFieldNpcs"/>);</item>
 /// <item>the own PC's skill book (<see cref="AddBook"/>);</item>
 /// <item>an npc that arrives without having been listed (<see cref="AddNpc"/>).</item>
 /// </list>
@@ -93,12 +94,18 @@ public sealed partial class EffectPreload : Node
         if (!string.IsNullOrEmpty(xml) && listed.Add(xml)) queue.Enqueue((xml, casterKind));
     }
 
-    /// <summary>An npc's skills (the row's &lt;skill ids&gt;, at level 1: the cast packet names the level) as a boss's or
-    /// an npc's effects.</summary>
+    /// <summary>An npc's own effects as NpcLayer plays them (its keep and create effects at the spawn, its regen effect, the
+    /// damage effect of a hit and the dead effect), then its skills (the row's &lt;skill ids&gt;, at level 1: the cast packet
+    /// names the level), as a boss's or an npc's effects.</summary>
     public void AddNpc(int npcId)
     {
         if (!listedNpcs.Add(npcId) || npcTable.Find(npcId) is not { } row) return;
         int kind = row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc;
+        AddFile(row.KeepEffect, kind);
+        AddFile(row.CreateEffect, kind);
+        AddFile(row.RegenEffect, Ms2.Audio.SoundMusicEffectState.CasterSystem);
+        AddFile(row.DamageEffect, kind);
+        AddFile(row.DeadEffect, kind);
         foreach (int s in row.SkillIds) AddSkill(s, 1, kind);
     }
 

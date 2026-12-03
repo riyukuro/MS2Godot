@@ -13,13 +13,14 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless check (res://tests/effect_preload.tscn) that a field's skill effects are built before their first play:
 /// <list type="bullet">
-/// <item>the preload (Net.EffectPreload) takes a skill and an npc (its row's skills) and works the list through one effect
-/// file per step;</item>
+/// <item>the preload (Net.EffectPreload) takes a skill and npcs (their own spawn, keep, regen, damage and dead effects and
+/// their row's skills) and works the list through one effect file per step;</item>
 /// <item>after it every nif part's scene is in the model cache and every drawn mesh of it is built (EffectInstance's mesh
 /// tables), so the first play neither parses nor builds: the model cache gains no entry and no mesh is built;</item>
 /// <item>the preload holds the scenes in the field's lease once each, at the caster's class.</item>
 /// </list>
-/// MS2_FXPRELOAD_SKILL (default 300001) and MS2_FXPRELOAD_NPC (default 23000101) name what is preloaded. Needs MS2_DATA and
+/// MS2_FXPRELOAD_SKILL (default 300001) and MS2_FXPRELOAD_NPC (comma list, default 23000101,24000405: a boss and a field
+/// mob) name what is preloaded. Needs MS2_DATA and
 /// MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1.
 /// </summary>
 public partial class EffectPreloadCheck : Node
@@ -55,23 +56,36 @@ public partial class EffectPreloadCheck : Node
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
         NifCache.Clear();
         int skill = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_FXPRELOAD_SKILL"), out var s) ? s : 300001;
-        int npc = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_FXPRELOAD_NPC"), out var n) ? n : 23000101;
+        var npcs = (System.Environment.GetEnvironmentVariable("MS2_FXPRELOAD_NPC") ?? "23000101,24000405")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToList();
         if (PreloadType == null) { fails.Add("no effect preload"); return; }
 
         // the files: the skill's (as the own PC's) and the npc's skills' (as an npc's)
         var skills = SkillTable.For(packs);
         var table = EffectTable.For(packs);
-        var row = World.FieldContents.Npcs(packs).Find(npc);
+        var npcTable = World.FieldContents.Npcs(packs);
         var mine = EffectPreloadFiles(skills, skill).ToList();
-        var theirs = (row?.SkillIds ?? Array.Empty<int>()).SelectMany(id => EffectPreloadFiles(skills, id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var own = new List<string>();
+        var theirs = new List<string>();
+        foreach (int npc in npcs)
+        {
+            var row = npcTable.Find(npc);
+            Check(row != null, $"npc {npc} not in the npc table");
+            if (row == null) continue;
+            own.AddRange(new[] { row.KeepEffect, row.CreateEffect, row.RegenEffect, row.DamageEffect, row.DeadEffect }.Where(x => !string.IsNullOrEmpty(x)));
+            theirs.AddRange(row.SkillIds.SelectMany(id => EffectPreloadFiles(skills, id)));
+        }
+        own = own.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        theirs = own.Concat(theirs).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         Check(mine.Count > 0, $"skill {skill} names no effect file");
-        Check(theirs.Count > 0, $"npc {npc} names no skill effect file");
+        Check(own.Count > 0, $"npcs {string.Join(",", npcs)} name no spawn, keep, regen, damage or dead effect");
+        Check(theirs.Count > own.Count, $"npcs {string.Join(",", npcs)} name no skill effect file");
 
         var lease = new NifCache.Lease();
         var mb = new ModelBuilder(spec, packs);
         dynamic pre = Activator.CreateInstance(PreloadType, packs, mb, lease);
         pre.AddSkill(skill, 1, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
-        pre.AddNpc(npc);
+        foreach (int npc in npcs) pre.AddNpc(npc);
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         int steps = 0;
         while (pre.Step()) steps++;
@@ -107,7 +121,7 @@ public partial class EffectPreloadCheck : Node
         double play = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         Check(NifCache.Count.Models == before, $"the first play parsed {NifCache.Count.Models - before} scenes the preload did not");
         Check(BuiltCount() == built0, $"the first play built {BuiltCount() - built0} meshes the preload did not");
-        GD.Print($"effect preload: skill {skill} + npc {npc}: {steps} effect files, {scenes} scenes, {meshes} meshes in {ms:0.0} ms; first play {play:0.0} ms");
+        GD.Print($"effect preload: skill {skill} + npcs {string.Join(",", npcs)} ({own.Count} own effects): {steps} effect files, {scenes} scenes, {meshes} meshes in {ms:0.0} ms; first play {play:0.0} ms");
         lease.Dispose();
         parent.QueueFree();
         NifCache.Clear();
