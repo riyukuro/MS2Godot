@@ -222,6 +222,7 @@ public static class EffectAttach
         if (sk.GetNodeOrNull(nodeName) is BoneAttachment3D a) return a;
         a = new BoneAttachment3D { Name = nodeName, BoneName = boneName };
         sk.AddChild(a);
+        World.OffscreenAnimation.SettleSkeleton(sk);   // a baked body's skeleton holds no pose of its own until it is read
         a.GlobalTransform = sk.GlobalTransform * sk.GetBoneGlobalPose(bone);   // the skeleton's next update sets the same
         return a;
     }

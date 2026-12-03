@@ -25,7 +25,8 @@ namespace Ms2Godot.Tests;
 /// a third baked one out of view. The second's player holds clips with no bone track, its meshes draw the baked form at
 /// the bake's box, and through the idle, a one-shot and the idle it queues, and death, its bones (the bake at the clock) are
 /// the first's outside the cross-fades. The third stops out of view on its idle. An effect's bone read
-/// (EffectAttach.FrameOf), a sequence read (NpcLayer.CurrentAnimation) and a node hung on a bone follow the bake.</item>
+/// (EffectAttach.FrameOf), a sequence read (NpcLayer.CurrentAnimation) and a node hung on a bone follow the bake. A
+/// model-built effect hung on a body's bone keeps its own meshes when the body moves to the bake.</item>
 /// </list>
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
 /// </summary>
@@ -230,6 +231,7 @@ public partial class AnimBakeCheck : Node3D
         GetNode<Node3D>($"Npc{Baked}").Position = new Vector3(300, 0, 0);
         GetNode<Node3D>($"Npc{Away}").Position = new Vector3(6000, 0, 0);
         Body(layer);
+        HungModel(BakedPlayer.Of(Skeleton(layer, Baked)).Bake);
         npcs = layer;
         AddChild(new Step { Run = Session, ProcessPriority = -1 });
         AddChild(new Step { Run = Check, ProcessPriority = int.MaxValue });
@@ -266,6 +268,31 @@ public partial class AnimBakeCheck : Node3D
         }
     }
 
+    /// <summary>A body that moves to the bake after its build (NpcLayer.MoveToBake) may hold a model-built effect on a bone
+    /// (CombatLayer's mesh effect, built by ModelBuilder with its own skeleton and mesh indices): the move takes the body's
+    /// own meshes and leaves the effect's as they were. The effect here is the same model, so its indices name the bake's
+    /// meshes.</summary>
+    void HungModel(AnimBake bake)
+    {
+        var body = mb.Build(bake.Data, "MoveBody");
+        AddChild(body);
+        var sk = body.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}");
+        var hang = new BoneAttachment3D { Name = "fx_hang", BoneName = sk.GetBoneName(0) };
+        sk.AddChild(hang);
+        var fx = mb.Build(bake.Data, "Effect");
+        hang.AddChild(fx);
+        var fxMeshes = fx.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
+            .Where(mi => mi.HasMeta(ModelBuilder.MeshIndexMeta)).Select(mi => (mi, mi.Mesh, mi.Skin)).ToList();
+        var own = body.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
+            .Where(mi => mi.HasMeta(ModelBuilder.MeshIndexMeta) && !fx.IsAncestorOf(mi)).Select(mi => (mi, mi.Mesh)).ToList();
+        bake.Apply(body);
+        if (fxMeshes.Count == 0) fails.Add("the hung model has no mesh: the check cannot tell");
+        foreach (var (mi, mesh, skin) in fxMeshes)
+            if (mi.Mesh != mesh || mi.Skin != skin) { fails.Add($"the move to the bake took the hung effect's mesh {mi.Name}"); break; }
+        if (!own.Any(o => o.mi.Mesh != o.Mesh)) fails.Add("the move to the bake took none of the body's own meshes");
+        body.QueueFree();
+    }
+
     static AnimationPlayer Player(NpcLayer layer, int id) =>
         layer.RootOf(id)?.FindChildren("*", nameof(AnimationPlayer), true, false).OfType<AnimationPlayer>().FirstOrDefault();
 
@@ -279,7 +306,7 @@ public partial class AnimBakeCheck : Node3D
         float t = npcs.Now;
         switch (phase)
         {
-            case 0 when reads == 2:
+            case 0 when reads == 3:
                 // a node hung on a moving bone of each
                 var sk = Skeleton(npcs, Old);
                 hungBone = Math.Min(sk.GetBoneCount() - 1, Math.Max(0, sk.FindBone("Bip01 R Hand")));
@@ -322,6 +349,14 @@ public partial class AnimBakeCheck : Node3D
             case 0 when reads == 1 && t >= 0.8f:
                 Posed("a read of the skeleton", () => OffscreenAnimation.SettleSkeleton(Skeleton(npcs, Baked)));
                 reads = 2;
+                break;
+            case 0 when reads == 2 && t >= 1.3f:
+                // a bone's shared attachment made for an effect (EffectAttach.BoneNode, here through a sound's parent node)
+                // is placed at the pose drawn now, not at the skeleton's last read
+                var bsk = Skeleton(npcs, Baked);
+                string bone = bsk.GetBoneName(Math.Min(bsk.GetBoneCount() - 1, Math.Max(0, bsk.FindBone("Bip01 L Hand"))));
+                Posed("a bone's attachment made", () => EffectAttach.SoundParent(npcs.RootOf(Baked), bone));
+                reads = 3;
                 break;
             case 1 when t >= phaseAt + 1.0f:
                 if (!gate.IsPaused(Player(npcs, Away))) fails.Add("the baked npc out of view runs on its looping idle");

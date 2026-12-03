@@ -781,7 +781,7 @@ public sealed class AnimBake
         var rids = new List<Rid>();
         foreach (var g in all)
         {
-            if (g.Mesh == null || !index.TryGetValue(g.Mesh, out int i) || Meshes[i] == null) continue;
+            if (g.Mesh == null || !index.TryGetValue(g.Mesh, out int i) || (uint)i >= (uint)Meshes.Length || Meshes[i] == null) continue;
             g.Mesh = Meshes[i];
             g.Skin = null;
             g.Skeleton = NoSkeleton;
@@ -832,11 +832,15 @@ public sealed class AnimBake
         att.Free();
     }
 
+    /// <summary>The model's own meshes under its skeleton. A node with a skeleton of its own hung there (a model-built effect
+    /// on a bone or a dummy, there when a body moves to the bake after its build) is not the model's: its meshes carry their
+    /// own model's mesh indices and stay as they are.</summary>
     static void Collect(Node n, List<MeshInstance3D> to)
     {
         for (int i = 0; i < n.GetChildCount(); i++)
         {
             var c = n.GetChild(i);
+            if (c is Skeleton3D) continue;
             if (c is MeshInstance3D mi) to.Add(mi);
             Collect(c, to);
         }
@@ -1138,6 +1142,7 @@ public sealed class BakedPlayer
 
     void Push()
     {
+        posedAt = double.NaN;
         var a = new Vector4(cur.Row * 4 + curLoop, cur.Frames, (float)phaseA, (float)RateOf(cur));
         var b = prev == null ? new Vector4(0, 1, 0, 0) : new Vector4(prev.Row * 4 + prevLoop, prev.Frames, (float)phaseB, (float)RateOf(prev));
         var t = new Vector4(Wrapped(t0A), Wrapped(t0B), Wrapped(fadeStart), prev == null ? 0f : (float)fadeLen);
@@ -1233,7 +1238,8 @@ public sealed class BakedPlayer
     public void Bind(Skeleton3D sk) => posed.AddOrUpdate(sk, this);
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Skeleton3D, BakedPlayer> posed = new();
-    ulong posedFrame = ulong.MaxValue;
+    // the clock the skeleton was last posed at; NaN after a change of the clip state (Push)
+    double posedAt = double.NaN;
     /// <summary>The skeleton poses made (for the checks).</summary>
     public static long Poses;
 
@@ -1241,17 +1247,18 @@ public sealed class BakedPlayer
     public static BakedPlayer Of(Skeleton3D sk) => sk != null && posed.TryGetValue(sk, out var p) ? p : null;
 
     /// <summary>
-    /// Poses <paramref name="sk"/>'s bones from the bake at the clock when it is the skeleton of a baked instance (no more
-    /// than once a frame): what reads a bone (an attachment, an effect dummy, a hit point) gets the pose the mesh is drawn at.
+    /// Poses <paramref name="sk"/>'s bones from the bake at the clock when it is the skeleton of a baked instance (once per
+    /// clock value and clip state, so a read before the frame's tick and one after it both get the pose drawn then): what
+    /// reads a bone (an attachment, an effect dummy, a hit point) gets the pose the mesh is drawn at.
     /// False when the skeleton is not baked.
     /// </summary>
     public static bool Pose(Skeleton3D sk)
     {
         if (sk == null || !posed.TryGetValue(sk, out var p)) return false;
-        ulong frame = Engine.GetProcessFrames();
-        if (p.posedFrame == frame || p.cur == null) return true;
-        p.posedFrame = frame;
-        p.PoseAll(sk, AnimClock.Now);
+        double now = AnimClock.Now;
+        if (p.posedAt == now || p.cur == null) return true;
+        p.posedAt = now;
+        p.PoseAll(sk, now);
         return true;
     }
 
