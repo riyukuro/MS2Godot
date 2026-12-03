@@ -1,0 +1,85 @@
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>
+/// The rendering server reads in game/ that wait on the render thread. A value-returning server call (a MultiMesh row, a
+/// texture's pixels, a mesh's arrays) made on the main thread with a separate render thread (rendering/driver/threads/
+/// thread_model) waits until the render thread has drawn the frame before; a readback of a texture waits for the GPU too.
+/// A read like that per frame, or per item of an open or an effect's first play, holds the main thread. Every such read
+/// outside the check scenes (game/tests/) is a viewport picture (a screenshot or a capture: once, the picture is the point)
+/// or is in the reviewed table below with why it is rare. MultiMesh instance rows are read only through InstanceRows, which
+/// keeps them as written.
+/// </summary>
+public class RenderThreadWaitTests
+{
+    /// <summary>A reviewed read: the file under game/, a text its line holds, and why it does not run per frame.</summary>
+    sealed record Site(string File, string Key, string Why);
+
+    static readonly Site[] Reviewed =
+    {
+        new("scripts/InstanceRows.cs", "mm.GetInstanceTransform(index)", "once per row nothing wrote through InstanceRows, then kept"),
+        new("scripts/InstanceRows.cs", "mm.GetInstanceColor(index)", "once per row nothing wrote through InstanceRows, then kept"),
+        new("scripts/GlowPass.cs", "TextureGetRdTexture(target)",
+            "called from Ms2Bloom's render callback, on the render thread itself; the viewport texture's RID is kept at Attach " +
+            "(Viewport.GetTexture is a node call and fails off the main thread)"),
+        new("scripts/OutlinePass.cs", "TextureGetRdTexture(target)",
+            "called from Ms2Bloom's render callback, on the render thread itself; the RID is kept at Attach as GlowPass's"),
+        new("scripts/world/FieldFade.cs", "faces[mesh] = f = mesh.GetFaces()", "once per mesh, kept in faces"),
+        new("scripts/world/FieldProps.cs", "src.SurfaceGetArrays(0)", "the field build, once per prop mesh"),
+        new("ui/native/NativeArt.cs", "img = tex.GetImage()", "once per atlas, kept in atlasImages"),
+        new("ui/HudScene.Ride.cs", "rideeAvatar?.Image?.GetImage()", "the ridee avatar check (RideeAvatarScripted), a test step"),
+    };
+
+    static readonly Regex Wait = new(
+        @"\.GetInstance(Transform|Color|CustomData)\(|\.GetImage\(\)|TextureGetRdTexture\(|\.SurfaceGetArrays\(|\.GetFaces\(\)|" +
+        @"RenderingServer\.(Texture2DGet|Texture2DLayerGet|Texture3DGet|MultimeshGet\w+|MultimeshInstanceGet\w+|MeshGetSurface\w*|MeshSurfaceGetMaterial)\(");
+
+    /// <summary>A viewport's picture: Viewport.GetTexture().GetImage() (a ViewportTexture: the frame that was drawn).</summary>
+    static readonly Regex Picture = new(@"GetTexture\(\)\??\.GetImage\(\)");
+
+    [Test]
+    public void EveryRenderThreadWaitIsAPictureOrReviewed()
+    {
+        var game = GameDir();
+        var problems = new List<string>();
+        var used = new HashSet<Site>();
+        int found = 0;
+        foreach (var path in Directory.EnumerateFiles(game, "*.cs", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(game, path).Replace(Path.DirectorySeparatorChar, '/');
+            if (rel.StartsWith(".godot/", StringComparison.Ordinal) || rel.Contains("/obj/") || rel.StartsWith("tests/", StringComparison.Ordinal)) continue;
+            var lines = File.ReadAllLines(path);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i];
+                var code = line.TrimStart();
+                if (code.StartsWith("//", StringComparison.Ordinal) || code.StartsWith("///", StringComparison.Ordinal)) continue;
+                foreach (Match m in Wait.Matches(line))
+                {
+                    found++;
+                    if (m.Value == ".GetImage()" && Picture.IsMatch(line)) continue;
+                    var sites = Reviewed.Where(s => s.File == rel && line.Contains(s.Key, StringComparison.Ordinal)).ToList();
+                    if (sites.Count == 1) { used.Add(sites[0]); continue; }
+                    problems.Add($"game/{rel}:{i + 1}: {m.Value.TrimStart('.')} waits on the render thread: " +
+                                 (sites.Count == 0 ? "not a viewport picture and not in the reviewed table" : "matches several table rows"));
+                }
+            }
+        }
+        foreach (var s in Reviewed.Where(s => !used.Contains(s)))
+            problems.Add($"game/{s.File}: the table row \"{s.Key}\" matches no read (removed or changed: update the table)");
+
+        Assert.That(found, Is.GreaterThan(0), "no reads found: the scan is broken");
+        Assert.That(problems, Is.Empty, string.Join("\n", problems));
+    }
+
+    static string GameDir()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "src", "Ms2.Formats")) && File.Exists(Path.Combine(d.FullName, "game", "project.godot")))
+                return Path.Combine(d.FullName, "game");
+        Assert.Ignore("source tree not found");
+        return null!;
+    }
+}
