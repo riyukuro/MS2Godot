@@ -131,7 +131,9 @@ public sealed partial class EffectPreload : Node
 
     /// <summary>An npc's own effects as NpcLayer plays them (its keep and create effects at the spawn, its regen effect, the
     /// damage effect of a hit and the dead effect), then its skills at the row's levels (the &lt;skill ids&gt; and
-    /// &lt;skill levels&gt; pairs PreloadNpcData @0x1410917a0 hands to PreloadSkill), as a boss's or an npc's effects.</summary>
+    /// &lt;skill levels&gt; pairs PreloadNpcData @0x1410917a0 hands to PreloadSkill), then the effects of the additional
+    /// effects it has from its spawn (&lt;additionalEffect&gt;, npcdata.cpp:1571-1577: the server applies them as the npc
+    /// spawns and the npc's buff list plays their start and keep effects in that frame), as a boss's or an npc's effects.</summary>
     public void AddNpc(int npcId)
     {
         if (!listedNpcs.Add(npcId) || npcTable.Find(npcId) is not { } row) return;
@@ -142,6 +144,30 @@ public sealed partial class EffectPreload : Node
         AddFile(row.DamageEffect, kind);
         AddFile(row.DeadEffect, kind);
         for (int i = 0; i < row.SkillIds.Length; i++) AddSkill(row.SkillIds[i], row.SkillLevel(i), kind);
+        for (int i = 0; i < row.BuffIds.Length; i++) AddBuff(row.BuffIds[i], row.BuffLevel(i), kind);
+    }
+
+    Ms2.Ui.Skills.AdditionalTable buffs;
+
+    /// <summary>The effect files an additional effect's level plays (its start, keep, stop and invoke effects and its
+    /// overlap keep rows), each once.</summary>
+    public static IEnumerable<string> BuffFiles(Ms2.Ui.Skills.AdditionalLevelData lv)
+    {
+        if (lv == null) yield break;
+        foreach (var f in new[] { lv.StartEffect, lv.KeepEffect, lv.StopEffect, lv.InvokeEffect })
+            if (!string.IsNullOrEmpty(f)) yield return f;
+        if (lv.OverlapKeep is { } o)
+            foreach (var rows in new[] { o.Start, o.Keep, o.End })
+                if (rows != null)
+                    foreach (var (_, f) in rows)
+                        if (!string.IsNullOrEmpty(f)) yield return f;
+    }
+
+    public void AddBuff(int id, int level, int casterKind)
+    {
+        if (id <= 0) return;
+        buffs ??= Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional;
+        foreach (var f in BuffFiles(buffs.GetLevel((uint)id, (ushort)Math.Max(1, level)))) AddFile(f, casterKind);
     }
 
     /// <summary>The npcs a field can spawn: every npc spawn point's npc list (a trigger spawns some of them later), and the

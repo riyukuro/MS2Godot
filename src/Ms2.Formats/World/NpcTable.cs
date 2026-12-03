@@ -33,6 +33,12 @@ public sealed class NpcRow
     /// <summary>The level of the npc's i-th skill: its &lt;skill levels&gt; entry, 1 past the list's end
     /// (Unk_NpcSkill::GetSkill @0x1406c8f20, npcdata.cpp:286-293).</summary>
     public int SkillLevel(int i) => i < SkillLevels.Length ? SkillLevels[i] : 1;
+    /// <summary>&lt;additionalEffect codes levels&gt; (CNpcData::LoadXml, npcdata.cpp:1571-1577, m_effect.m_aCodes and m_aLevels):
+    /// the additional effects the npc has from its spawn, and their levels by index (read through <see cref="BuffLevel"/>);
+    /// empty without it.</summary>
+    public int[] BuffIds = Array.Empty<int>(), BuffLevels = Array.Empty<int>();
+    /// <summary>The level of the npc's i-th spawn effect: its &lt;additionalEffect levels&gt; entry, 1 past the list's end.</summary>
+    public int BuffLevel(int i) => i < BuffLevels.Length && BuffLevels[i] > 0 ? BuffLevels[i] : 1;
     public string[] MoveActions = Array.Empty<string>();
     public int Gender;
     public float CapsuleHeight = 150f;
@@ -381,6 +387,8 @@ public sealed class NpcTable
             Kfm = (string)model?.Attribute("kfm"),
             SkillIds = SkillIdList((string)env.Element("skill")?.Attribute("ids")),
             SkillLevels = SkillIdList((string)env.Element("skill")?.Attribute("levels")),
+            BuffIds = SkillIdList((string)env.Element("additionalEffect")?.Attribute("codes")),
+            BuffLevels = SkillIdList((string)env.Element("additionalEffect")?.Attribute("levels")),
             Scale = Flt(model, "scale", 1f),
             // CNpcData::LoadXml reads these four off <model> (npcdata.cpp:1524-1527, 0 when absent). GMS2's npc files keep them in
             // <shadow scale> and <speed rotation walk run> (no GMS2 file has them on <model>, no KMS row has those children; over the

@@ -13,8 +13,8 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless check (res://tests/effect_preload.tscn) that a field's skill effects are built before their first play:
 /// <list type="bullet">
-/// <item>the preload (Net.EffectPreload) takes a skill and npcs (their own spawn, keep, regen, damage and dead effects and
-/// their row's skills) and works the list through one effect file per step;</item>
+/// <item>the preload (Net.EffectPreload) takes a skill and npcs (their own spawn, keep, regen, damage and dead effects,
+/// their row's skills, and the effects of the additional effects they have from their spawn) and works the list through one effect file per step;</item>
 /// <item>after it every nif part's scene is in the model cache and every drawn mesh of it is built (EffectInstance's mesh
 /// tables), so the first play neither parses nor builds: the model cache gains no entry and no mesh is built;</item>
 /// <item>the preload holds the scenes in the field's lease once each, at the caster's class;</item>
@@ -22,8 +22,8 @@ namespace Ms2Godot.Tests;
 /// shaders and pipelines then), and are freed after that; effects made after a camera frame (another npc's, while the
 /// older ones are freed) are freed in their turn too.</item>
 /// </list>
-/// MS2_FXPRELOAD_SKILL (default 300001) and MS2_FXPRELOAD_NPC (comma list, default 23000101,24000405: a boss and a field
-/// mob) name what is preloaded; MS2_FXPRELOAD_LATE (comma list, default 24000409,21420102) the npcs added after the camera
+/// MS2_FXPRELOAD_SKILL (default 300001) and MS2_FXPRELOAD_NPC (comma list, default 23000101,24000405,21001036: a boss, a field
+/// mob and a boss with spawn additional effects) name what is preloaded; MS2_FXPRELOAD_LATE (comma list, default 24000409,21420102) the npcs added after the camera
 /// frame (the first whose effects are not made yet). Needs MS2_DATA and
 /// MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1.
 /// </summary>
@@ -123,7 +123,7 @@ public partial class EffectPreloadCheck : Node
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
         NifCache.Clear();
         int skill = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_FXPRELOAD_SKILL"), out var s) ? s : 300001;
-        var npcs = (System.Environment.GetEnvironmentVariable("MS2_FXPRELOAD_NPC") ?? "23000101,24000405")
+        var npcs = (System.Environment.GetEnvironmentVariable("MS2_FXPRELOAD_NPC") ?? "23000101,24000405,21001036")
             .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToList();
         if (PreloadType == null) { fails.Add("no effect preload"); return; }
 
@@ -134,6 +134,8 @@ public partial class EffectPreloadCheck : Node
         var mine = EffectPreloadFiles(skills, skill, 1).ToList();
         var own = new List<string>();
         var theirs = new List<string>();
+        var spawnBuffs = new List<string>();
+        var buffs = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional;
         foreach (int npc in npcs)
         {
             var row = npcTable.Find(npc);
@@ -141,9 +143,18 @@ public partial class EffectPreloadCheck : Node
             if (row == null) continue;
             own.AddRange(new[] { row.KeepEffect, row.CreateEffect, row.RegenEffect, row.DamageEffect, row.DeadEffect }.Where(x => !string.IsNullOrEmpty(x)));
             theirs.AddRange(row.SkillIds.SelectMany((id, i) => EffectPreloadFiles(skills, id, Math.Max(1, row.SkillLevel(i)))));
+            // the additional effects it has from its spawn: their start, keep, stop and invoke effects and overlap keep rows
+            for (int i = 0; i < row.BuffIds.Length; i++)
+                if (buffs.GetLevel((uint)row.BuffIds[i], (ushort)Math.Max(1, row.BuffLevel(i))) is { } lv)
+                    spawnBuffs.AddRange(new[] { lv.StartEffect, lv.KeepEffect, lv.StopEffect, lv.InvokeEffect }
+                        .Concat(lv.OverlapKeep is { } o ? new[] { o.Start, o.Keep, o.End }.Where(r => r != null).SelectMany(r => r.Select(e => e.Effect)) : Enumerable.Empty<string>())
+                        .Where(x => !string.IsNullOrEmpty(x)));
         }
         own = own.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        theirs = own.Concat(theirs).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        spawnBuffs = spawnBuffs.Distinct(StringComparer.OrdinalIgnoreCase).Except(own.Concat(theirs), StringComparer.OrdinalIgnoreCase).ToList();
+        theirs = own.Concat(theirs).Concat(spawnBuffs).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        GD.Print($"effect preload: npcs {string.Join(",", npcs)} have {spawnBuffs.Count} effect files of spawn additional effects alone");
+        Check(spawnBuffs.Count > 0, $"npcs {string.Join(",", npcs)} have no effect file of a spawn additional effect (<additionalEffect>) the rest lacks");
         Check(mine.Count > 0, $"skill {skill} names no effect file");
         Check(own.Count > 0, $"npcs {string.Join(",", npcs)} name no spawn, keep, regen, damage or dead effect");
         Check(theirs.Count > own.Count, $"npcs {string.Join(",", npcs)} name no skill effect file");
