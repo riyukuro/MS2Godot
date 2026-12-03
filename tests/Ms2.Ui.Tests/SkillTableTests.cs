@@ -160,6 +160,77 @@ public class SkillTableTests
         Assert.That((string)b[2]["text"], Is.EqualTo("Arrow Stream [Level 3+]"));
     }
 
+    /// <summary>The KMS description rows carry {n} fields the client fills from the level's stringParam. A row of the restore data
+    /// whose English text lost them (the pack's per-level English text copied instead) showed one level's numbers at every level.
+    /// Raging Slash: 62, 65, 68, 71, 74, 77 ... percent from level 1 on.</summary>
+    [Test]
+    [GameData("kms")]
+    public void TheSkillDescriptionFillsTheNumbersOfTheLevel()
+    {
+        var t = Tables();
+        foreach (var (level, percent) in new[] { (1, 62), (2, 65), (4, 71), (6, 77), (12, 95) })
+        {
+            var text = SkillTooltip.Description(t, 10200001, level);
+            Assert.That(text, Does.Contain(percent + "%"), $"level {level}");
+            Assert.That(text, Does.Not.Contain("{"), $"level {level}");
+        }
+    }
+
+    /// <summary>Every description row of a skill whose first two levels give different stringParam values has a {n} field to take them.</summary>
+    [Test]
+    [GameData("kms")]
+    public void EveryDescriptionWithLevelNumbersHasItsFields()
+    {
+        var t = Tables();
+        var packs = new PackSet(DataSets.Dir());
+        var rows = GameStrings.Parse(packs.Read("Xml", "string/kr/stringskilldescription.xml")).Root.Descendants("key");
+        var bad = new List<string>(); int checkedRows = 0;
+        foreach (var row in rows)
+        {
+            if (!uint.TryParse((string)row.Attribute("id"), out var id)) continue;
+            if (string.IsNullOrEmpty((string)row.Attribute("name"))) continue;
+            var l1 = t.Skills.Skills.GetSkillLevelData(id, 1)?.StringParam;
+            var l2 = t.Skills.Skills.GetSkillLevelData(id, 2)?.StringParam;
+            if (string.IsNullOrEmpty(l1) || string.IsNullOrEmpty(l2) || l1 == l2) continue;
+            checkedRows++;
+            if (!System.Text.RegularExpressions.Regex.IsMatch((string)row.Attribute("name") ?? "", @"\{\d+\}")) bad.Add(id.ToString());
+        }
+        TestContext.WriteLine($"rows with level numbers: {checkedRows}, without fields: {bad.Count}");
+        Assert.That(checkedRows, Is.GreaterThan(300));
+        Assert.That(bad, Is.Empty, "skill ids whose description has no {n} field: " + string.Join(", ", bad.Take(40)));
+    }
+
+    /// <summary>The same for an additional effect's tooltip text (stringAdditionalDescription.xml): a row whose level has a stringParam
+    /// has {n} fields to take it, and the text filled for the level shows no field left over.</summary>
+    /// <summary>The KMS rows that spell their numbers out in the text although the level has a stringParam.</summary>
+    static readonly HashSet<uint> HardCodedNumbers = new() { 10600212, 10800261 };
+
+    [Test]
+    [GameData("kms")]
+    public void EveryAdditionalDescriptionWithLevelNumbersHasItsFields()
+    {
+        var t = Tables();
+        var packs = new PackSet(DataSets.Dir());
+        var rows = GameStrings.Parse(packs.Read("Xml", "string/kr/stringadditionaldescription.xml")).Root.Descendants("key");
+        var field = new System.Text.RegularExpressions.Regex(@"\{\d+\}");
+        var bad = new List<string>(); var left = new List<string>(); int checkedRows = 0;
+        foreach (var row in rows)
+        {
+            if (!uint.TryParse((string)row.Attribute("id"), out var id) || !ushort.TryParse((string)row.Attribute("level"), out var level)) continue;
+            var cur = t.Additional.GetLevel(id, level)?.StringParam;
+            if (string.IsNullOrEmpty(cur)) continue;
+            if (string.IsNullOrEmpty((string)row.Attribute("tooltipDescription"))) continue;
+            checkedRows++;
+            if (HardCodedNumbers.Contains(id)) continue;
+            if (!field.IsMatch((string)row.Attribute("tooltipDescription") ?? "")) bad.Add(id + "/" + level);
+            if (field.IsMatch(t.AdditionalDescription(id, level, "tooltipDescription"))) left.Add(id + "/" + level);
+        }
+        TestContext.WriteLine($"additional rows with level numbers: {checkedRows}, without fields: {bad.Count}, fields left after filling: {left.Count}");
+        Assert.That(checkedRows, Is.GreaterThan(500));
+        Assert.That(bad, Is.Empty, "additional id/level rows whose tooltip has no {n} field: " + string.Join(", ", bad.Take(40)));
+        Assert.That(left, Is.Empty, "additional id/level rows with a field left after filling: " + string.Join(", ", left.Take(40)));
+    }
+
     [Test]
     public void LevelSkillPointsFollowTheLimits()
     {
