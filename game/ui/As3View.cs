@@ -71,7 +71,7 @@ public partial class As3View : Node2D
         // the holder's transform, visibility and colour and the content's material as last set (the node defaults at first):
         // a property is set again only when it changes
         public Transform2D Xf = Transform2D.Identity;
-        public bool Visible = true;
+        public Ms2.Ui.HolderShow Show = Ms2.Ui.HolderShow.New(true);   // shown only when visible and something under it draws
         public Color Modulate = Colors.White;
         public Material ContentMaterial;
     }
@@ -325,7 +325,8 @@ public partial class As3View : Node2D
     {
         if (o.Tag is not Entry e || !entries.Contains(e)) return;
         bool visible = Drawn(o) && !set.Contains(o) && !e.ClipMask;
-        if (visible != e.Visible) { Checked(true, "mask visible", e); e.Holder.Visible = e.Visible = visible; }
+        e.Show.Visible = visible;
+        if (e.Show.Update()) { Checked(true, "mask visible", e); e.Holder.Visible = e.Show.Shown; }
     }
 
     /// <summary>
@@ -366,9 +367,10 @@ public partial class As3View : Node2D
     /// <paramref name="content"/>); the children a timeline mask clips go under the mask's node, in display order. A child
     /// with no mark below it keeps its nodes; <paramref name="deep"/> walks every child (an ancestor's context changed).
     /// </summary>
-    void SyncChildren(AsContainer c, Node2D into, Node2D content, NineCtx nine, Material blend, bool deep)
+    bool SyncChildren(AsContainer c, Node2D into, Node2D content, NineCtx nine, Material blend, bool deep)
     {
         var wanted = applied.Rent();
+        bool draws = content != null;
         if (content != null) wanted.Add(content);
         MaskShape clip = null; List<Node> clipped = null; int clipEnd = 0;
         List<(MaskShape Mask, List<Node> Kids)> clips = null;
@@ -388,6 +390,7 @@ public partial class As3View : Node2D
                 wanted.Add(e.Mask);
                 clip = e.Mask; clipEnd = (int)k.ClipDepth;
                 (clips ??= RentClips()).Add((clip, clipped = applied.Rent()));
+                draws = true;   // the mask node holds the depths it clips
                 continue;
             }
             Node2D top = e.Holder;
@@ -407,6 +410,7 @@ public partial class As3View : Node2D
             }
             if (clip != null) clipped.Add(top);
             else wanted.Add(top);
+            draws |= e.Show.Draws;
         }
         if (clips != null)
         {
@@ -415,6 +419,7 @@ public partial class As3View : Node2D
         }
         Apply(into, wanted);
         applied.Return(wanted);
+        return draws;
     }
 
     readonly Stack<List<(MaskShape Mask, List<Node> Kids)>> clipPool = new();
@@ -483,14 +488,15 @@ public partial class As3View : Node2D
             if (fresh)
             {
                 Checked(true, "unsynced object", o);
-                e = new Entry { Obj = o, Holder = new Node2D { Name = HolderName(string.IsNullOrEmpty(o.InstanceName) ? o.Class?.LocalName ?? "obj" : o.InstanceName), Visible = false }, Visible = false };
+                e = new Entry { Obj = o, Holder = new Node2D { Name = HolderName(string.IsNullOrEmpty(o.InstanceName) ? o.Class?.LocalName ?? "obj" : o.InstanceName), Visible = false }, Show = Ms2.Ui.HolderShow.New(false) };
                 o.Tag = e; entries.Add(e); byNode[e.Holder] = e;
             }
             else e = (Entry)o.Tag;
             e.Deferred = true;
             e.Seen = gen;
             e.ClipMask = false;
-            if (e.Visible) { Checked(true, "visible", e); e.Holder.Visible = e.Visible = false; }
+            e.Show.Visible = false;
+            if (e.Show.Update()) { Checked(true, "visible", e); e.Holder.Visible = false; }
             if (o.MaskObject != null) scriptMasked.Add(e);
             else scriptMasked.Remove(e);
             if (checking) SeenBelow(e);
@@ -531,7 +537,7 @@ public partial class As3View : Node2D
             // a timeline mask's own node is not drawn (SyncChildren clips the following depths to it)
             e.ClipMask = clipMask;
             bool visible = Drawn(o) && !masks.Contains(o) && !clipMask;
-            if (visible != e.Visible) { Checked(true, "visible", e); e.Holder.Visible = e.Visible = visible; }
+            e.Show.Visible = visible;
             // DragManager's drag canvas is CommonDepth's layer under the mouse cursor (DragManager.init: DEPTH_LAYER_MOUSECURSOR
             // - 1) on the one stage every dialog shares: the dragged sprite is drawn over the other movies too, not only its own
             int z = o == Player.DrawnOnTop ? (int)RenderingServer.CanvasItemZMax - 1 : 0;
@@ -551,17 +557,20 @@ public partial class As3View : Node2D
         }
         switch (o)
         {
-            case AsContainer c: SyncChildren(c, e.Holder, e.Content, childNine, blend, kidsDeep); break;
+            case AsContainer c: e.Show.Draws = SyncChildren(c, e.Holder, e.Content, childNine, blend, kidsDeep); break;
             case AsSimpleButton b:
             {
                 var wanted = new List<Node>();
-                if (e.Content != null) wanted.Add(e.Content);
+                bool draws = e.Content != null;
+                if (draws) wanted.Add(e.Content);
                 foreach (var s in b.Drawn)
                 {
                     var se = kidsDeep || s.ChangedBelow || s.Tag is not Entry ? SyncObject(s, childNine, blend, false, kidsDeep) : (Entry)s.Tag;
                     if (se.Holder.GetParent() != e.Holder) Checked(true, "button state", e);
                     Reparent(se.Holder, e.Holder, wanted);
+                    draws |= se.Show.Draws;
                 }
+                e.Show.Draws = draws;
                 for (int i = e.Holder.GetChildCount() - 1; i >= 0; i--)
                 {
                     var n = e.Holder.GetChild(i);
@@ -569,7 +578,11 @@ public partial class As3View : Node2D
                 }
                 break;
             }
+            default: e.Show.Draws = e.Content != null; break;
         }
+        // the holder's children were all given above (a holder gains children only in its own object's sync), so whether
+        // anything under it draws is known here: a holder that draws nothing is hidden and the canvas skips it
+        if (e.Show.Update()) { Checked(true, "visible", e); e.Holder.Visible = e.Show.Shown; }
         return e;
     }
 
@@ -785,6 +798,20 @@ public partial class As3View : Node2D
         return false;
     }
 
+    static ulong mouseFrame = ulong.MaxValue;
+    static Viewport mouseViewport;
+    static Vector2 mousePosition;
+
+    /// <summary>The viewport's mouse position, asked once a process frame for all the views: the root viewport's
+    /// GetMousePosition asks the display server for the pointer and the window's place (two round trips on X11), which
+    /// every view's 50 ms sample made again in the same frame.</summary>
+    static Vector2 MousePosition(Viewport vp)
+    {
+        ulong frame = Engine.GetProcessFrames();
+        if (frame != mouseFrame || vp != mouseViewport) { mousePosition = vp.GetMousePosition(); mouseFrame = frame; mouseViewport = vp; }
+        return mousePosition;
+    }
+
     void SampleMouseOver()
     {
         ulong now = Time.GetTicksMsec();
@@ -792,7 +819,7 @@ public partial class As3View : Node2D
         lastMouseTest = now;
         // a view leaving the tree (a scene change) has no viewport: no sample
         if (!IsInsideTree() || GetViewport() is not { } vp) { MouseOverUi = false; hitMarks = -1; return; }
-        var p = StagePoint(vp.GetMousePosition());
+        var p = StagePoint(MousePosition(vp));
         if (!IsVisibleInTree()) { MouseOverUi = false; hitMarks = -1; }
         else
         {

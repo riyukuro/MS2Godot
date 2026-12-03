@@ -45,6 +45,28 @@ public class WiringGuardTests
     }
 
     [Test]
+    public void As3ViewHidesAHolderThatDrawsNothing()
+    {
+        var s = Source("game/ui/As3View.cs");
+        Assert.That(s, Does.Contain("case AsContainer c: e.Show.Draws = SyncChildren("), "a container draws when a child it was given draws");
+        Assert.That(s, Does.Contain("draws |= se.Show.Draws;"), "a button draws when a state draws");
+        Assert.That(s, Does.Contain("default: e.Show.Draws = e.Content != null; break;"), "any other object draws its own content");
+        Assert.That(s, Does.Match(@"default: e\.Show\.Draws = e\.Content != null; break; \} //[^;]*if \(e\.Show\.Update\(\)\) \{ Checked\(true, ""visible"", e\); e\.Holder\.Visible = e\.Show\.Shown; \}"),
+            "the holder's visibility is set after its children are given");
+        Assert.That(s, Does.Contain("draws |= e.Show.Draws;"), "SyncChildren adds up its children");
+        Assert.That(s, Does.Not.Contain("e.Holder.Visible = e.Visible"), "no holder visibility from the object alone");
+    }
+
+    [Test]
+    public void As3ViewAsksTheMousePositionOnceAFrame()
+    {
+        var s = Source("game/ui/As3View.cs");
+        Assert.That(s, Does.Contain("if (frame != mouseFrame || vp != mouseViewport) { mousePosition = vp.GetMousePosition();"),
+            "the position is asked again only in a new process frame or for another viewport");
+        Assert.That(s, Does.Contain("StagePoint(MousePosition(vp))"), "the hover sample reads the frame's position");
+    }
+
+    [Test]
     public void As3ViewHolderNameTableStopsGrowingAtItsCap()
     {
         var s = Source("game/ui/As3View.cs");
