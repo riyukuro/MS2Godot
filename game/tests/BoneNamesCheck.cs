@@ -35,6 +35,24 @@ public partial class BoneNamesCheck : Node3D
         int loaded = 0;
         try
         {
+            // a refused file name whose '_' form is another bone's file name ("EYA:0" beside "EYA_0"; no shipped model has one, the
+            // skeleton gives the second "#" + its block): a lookup by each file name finds its own bone, by a name no node has none
+            {
+                var md = new ModelData { RootLocal = Xform.Identity };
+                string[] names = { "Bip01", "EYA:0", "EYA_0", "", "a/b" };
+                for (int i = 0; i < names.Length; i++)
+                    md.Bones.Add(new ModelBone { Name = names[i], FileName = names[i], Block = 10 + i, Parent = i == 0 ? -1 : 0, Rest = Xform.Identity, World = Xform.Identity });
+                SkeletonNames.Assign(md.Bones);
+                var sk = new Skeleton3D();
+                ModelBuilder.AddBones(sk, md);
+                Check(sk.GetBoneCount() == names.Length, $"synthetic: {sk.GetBoneCount()} bones built of {names.Length}");
+                for (int i = 0; i < names.Length; i++)
+                    if (names[i].Length > 0) Check(ModelBuilder.FindBone(sk, names[i]) == i, $"synthetic: FindBone('{names[i]}') is {ModelBuilder.FindBone(sk, names[i])}, not bone {i}");
+                Check(ModelBuilder.FindBone(sk, "") < 0, "synthetic: FindBone('') finds a bone");
+                Check(ModelBuilder.FindBone(sk, "EYA:1") < 0, "synthetic: FindBone('EYA:1') finds a bone though no node has that name");
+                GD.Print($"bone names: synthetic collision: {string.Join(", ", Enumerable.Range(0, sk.GetBoneCount()).Select(i => sk.GetBoneName(i)))}");
+                sk.Free();
+            }
             foreach (var (archive, entry) in Models)
             {
                 if (!packs.Exists(archive, entry)) { GD.Print($"bone names: {entry} not in this data, skipped"); continue; }

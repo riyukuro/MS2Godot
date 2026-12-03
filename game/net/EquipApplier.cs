@@ -762,10 +762,10 @@ public sealed class EquipApplier
                 if (!part.AttachToNode || !part.ApplyNodeTransform) { IdleEffectsOpen++; continue; }
                 Node3D parent;
                 string name = part.ParentNode ?? "";
-                int bone = skel.FindBone(name);
+                int bone = ModelBuilder.FindBone(skel, name);
                 if (bone >= 0)
                 {
-                    var att = new BoneAttachment3D { Name = $"itemfx_{item.Id}_attach", BoneName = name };
+                    var att = new BoneAttachment3D { Name = $"itemfx_{item.Id}_attach", BoneName = skel.GetBoneName(bone) };
                     skel.AddChild(att);
                     parent = att;
                 }
@@ -919,7 +919,7 @@ public sealed class EquipApplier
                 for (int k = 0; k < binds; k++)
                 {
                     int i = ModelBuilder.SkinBindBone(md, m, k);
-                    int bi = skel.FindBone(md.Bones[i].FileName ?? md.Bones[i].Name);
+                    int bi = ModelBuilder.FindBone(skel, md.Bones[i].FileName ?? md.Bones[i].Name);
                     skin.AddBind(bi >= 0 ? bi : 0, ModelBuilder.BindOf(md, m, i));
                 }
                 skel.AddChild(mi);
@@ -933,9 +933,12 @@ public sealed class EquipApplier
                 var targetLocal = Transform3D.Identity;     // the target node relative to its bone
                 var root = SelfRootOf(md, m, selfName);
                 Transform3D? rel = root is { } sr ? sr.Local * sr.Rel : null;
-                if (skel.FindBone(bone) < 0 && replace && rel != null)
+                int targetBone = ModelBuilder.FindBone(skel, bone);
+                if (targetBone >= 0)
+                    bone = skel.GetBoneName(targetBone);
+                else if (replace && rel != null)
                     bone = "Bip01 Head";
-                else if (skel.FindBone(bone) < 0)
+                else
                 {
                     var bodyMesh = body.Meshes.FirstOrDefault(x => x.FileName == target && x.ParentBone >= 0);
                     bone = bodyMesh != null ? body.Bones[bodyMesh.ParentBone].SkeletonName : "Bip01 Head";
@@ -960,7 +963,7 @@ public sealed class EquipApplier
                     ? (parentWorld * ModelBuilder.ToGodot(m.Local)).AffineInverse() * ModelBuilder.ToGodot(md.Bones[pointBone].World) : null;
                 weaponHooks?.Add(new WeaponHook(att, mi, bone, targetLocal, baseLocal, point));
             }
-            ModelBuilder.Attached(mi, m, skel, b => skel.FindBone(md.Bones[b].FileName ?? md.Bones[b].Name), mb);
+            ModelBuilder.Attached(mi, m, skel, b => ModelBuilder.FindBone(skel, md.Bones[b].FileName ?? md.Bones[b].Name), mb);
             made.Add(mi);
             part.Picks.Add((mi, m));
         }
@@ -1146,7 +1149,9 @@ public sealed class EquipApplier
             : effectiveSlot == EquipSlot.LH ? "Weapon_Hand_L_Point" : "Weapon_Hand_R_Point";
         string heldBone = heldTarget;
         var heldTargetLocal = Transform3D.Identity;
-        if (skel.FindBone(heldBone) < 0)
+        if (ModelBuilder.FindBone(skel, heldBone) is int heldIndex and >= 0)
+            heldBone = skel.GetBoneName(heldIndex);
+        else
         {
             var bodyMesh = body.Meshes.FirstOrDefault(x => x.FileName == heldTarget && x.ParentBone >= 0);
             heldBone = bodyMesh != null ? body.Bones[bodyMesh.ParentBone].SkeletonName : "Bip01 Head";
@@ -1329,7 +1334,9 @@ public sealed class EquipApplier
         string target = (string)asset.Attribute("targetnode") ?? "Bip01 Head";
         string bone = target;
         var targetLocal = Transform3D.Identity;     // the target node relative to its bone
-        if (skel.FindBone(bone) < 0)   // a replace asset hangs on Bip01 Head only when its target is not a bone of the body (as before)
+        if (ModelBuilder.FindBone(skel, bone) is int targetBone and >= 0)
+            bone = skel.GetBoneName(targetBone);
+        else   // a replace asset hangs on Bip01 Head only when its target is not a bone of the body (as before)
         {
             // a replace asset hangs on Bip01 Head with its self node's local moved by kXf, the body mesh's local
             // (ModelData.FindBodyAttach: CKfmModel::vfunc_13 @0x14143e900, kfmmodel.cpp:548-585); for the female

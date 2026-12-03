@@ -28,8 +28,9 @@ public static class SkeletonNames
     /// <summary>Whether Skeleton3D.AddBone takes <paramref name="name"/>: not empty, no ':' or '/'.</summary>
     public static bool Accepted(string name) => !string.IsNullOrEmpty(name) && name.AsSpan().IndexOfAny(':', '/') < 0;
 
-    /// <summary>The skeleton name a node of the file named <paramref name="name"/> has when the skeleton refuses the name (':' and '/'
-    /// become '_'); a name the skeleton takes, and an empty one (it names no node a lookup can ask for), stay as they are.</summary>
+    /// <summary>The skeleton name <see cref="Assign"/> starts from for a file name the skeleton refuses (':' and '/' become '_'; it
+    /// adds "#" + the block when another bone already has that name, so a lookup by the file's name never goes through this);
+    /// a name the skeleton takes, and an empty one, stay as they are.</summary>
     public static string Safe(string name) => Accepted(name) || string.IsNullOrEmpty(name) ? name : name.Replace(':', '_').Replace('/', '_');
 
     /// <summary>
@@ -443,13 +444,14 @@ public sealed class ModelData
     /// equipmodel.cpp:993). A replace asset always hangs on Bip01 Head (CKfmModel::vfunc_13 @0x14143e900, kfmmodel.cpp:548-585)
     /// with SetLocalTransform(kXf * local); a non-replace asset hangs on that mesh's own bone (vfunc_12 @0x14143e670,
     /// kfmmodel.cpp:518-544). Without such a mesh: Bip01 Head, no offset (Local null). The mesh is found by the exact name only;
-    /// the client's "<part><suffix>" suffix loop (FUN_141202280) is not ported (STILL-OPEN).
+    /// the client's "<part><suffix>" suffix loop (FUN_141202280) is not ported (STILL-OPEN). Bone is the bone's name on the
+    /// body's skeleton (<see cref="ModelBone.SkeletonName"/>), what a bone attachment takes.
     /// </summary>
     public (string Bone, Xform? Local) FindBodyAttach(string target, bool replace)
     {
         var m = Meshes.FirstOrDefault(x => x.FileName == target && x.ParentBone >= 0);
         if (m == null) return ("Bip01 Head", null);
-        return (replace ? "Bip01 Head" : Bones[m.ParentBone].Name, m.Local);
+        return (replace ? "Bip01 Head" : Bones[m.ParentBone].SkeletonName, m.Local);
     }
 
     public int BoneIndex(string name) => Bones.FindIndex(b => b.Name == name);

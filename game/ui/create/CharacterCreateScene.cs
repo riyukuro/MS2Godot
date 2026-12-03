@@ -564,7 +564,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
         // Eff_Body: the body's own node when it has one, else its row's parent bone (Bip01 Spine1; the row's offset is 0)
         var sk = model.GetNodeOrNull<Skeleton3D>(ModelBuilder.SkeletonName);
         int bone = sk?.FindBone("Eff_Body") ?? -1;
-        if (bone < 0 && sk != null && rows?.FirstOrDefault(r => r.Name == "Eff_Body") is { } row) bone = sk.FindBone(row.ParentNode);
+        if (bone < 0 && sk != null && rows?.FirstOrDefault(r => r.Name == "Eff_Body") is { } row) bone = ModelBuilder.FindBone(sk, row.ParentNode); // perf-ok: once per profile shot
         if (top == null || bone < 0) { GD.Print($"profile shot: no {(top == null ? "Eff_UI" : "Eff_Body")} point"); return null; }
         var body = (sk.GlobalTransform * sk.GetBoneGlobalPose(bone)).Origin;
 

@@ -124,7 +124,7 @@ public sealed class Mount
         m.Visual.Scale = Vector3.One * d.Scale;
         m.Anim = m.Visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
         m.Skeleton = m.Visual.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}");
-        m.SeatBone = string.IsNullOrEmpty(d.RideBone) ? -1 : m.Skeleton.FindBone(d.RideBone);
+        m.SeatBone = string.IsNullOrEmpty(d.RideBone) ? -1 : ModelBuilder.FindBone(m.Skeleton, d.RideBone);
         m.model = m.Visual.GetNodeOrNull<Node3D>("Model");
         m.SeatDummy = m.SeatBone < 0 && !string.IsNullOrEmpty(d.RideBone) && EffectDummyTable.Find(d.EffectDummies, d.RideBone) != null;
 
@@ -320,7 +320,7 @@ public sealed class Mount
     /// <summary>A dummy's parent that is a node of the model: the bone's world transform in the client's axes.</summary>
     Xform? BoneClientWorld(string name)
     {
-        int b = Skeleton.FindBone(name);
+        int b = ModelBuilder.FindBone(Skeleton, name);
         return b < 0 ? null : World.DummyAnchor.ClientWorld(Skeleton.GlobalTransform * Skeleton.GetBoneGlobalPose(b));
     }
 
@@ -369,7 +369,7 @@ public sealed class Mount
     public int Bone(string name)
     {
         if (string.IsNullOrEmpty(name)) return -1;
-        if (!bones.TryGetValue(name, out int b)) bones[name] = b = Skeleton.FindBone(name);
+        if (!bones.TryGetValue(name, out int b)) bones[name] = b = ModelBuilder.FindBone(Skeleton, name);
         return b;
     }
 }

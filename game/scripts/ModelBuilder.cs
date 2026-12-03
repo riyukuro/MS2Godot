@@ -15,14 +15,36 @@ public sealed class ModelBuilder
     public const string TextureArchive = "Resource/Model/Textures";
     public const string SkeletonName = "Skeleton";
 
-    /// <summary>The index of the bone a node of the file named <paramref name="name"/> has on <paramref name="sk"/>, -1 for none: a
-    /// name Skeleton3D.AddBone refuses (an effect anchor "EYA:0") is looked up under the name the skeleton took
-    /// (<see cref="SkeletonNames.Safe"/>). Every lookup that takes a node name from the game's data goes through here.</summary>
+    /// <summary>The meta <see cref="AddBones"/> puts on a skeleton with a renamed bone: the file's name -> the bone's index, for
+    /// each bone whose name Skeleton3D.AddBone refused (<see cref="ModelBone.SkeletonName"/>).</summary>
+    public static readonly StringName FileNamesMeta = "bone_file_names";
+
+    /// <summary>Adds <paramref name="md"/>'s bones to <paramref name="sk"/> in the model's order, each under its skeleton name, so
+    /// bone i is model bone i; a bone whose file name the skeleton refused is kept in <see cref="FileNamesMeta"/> for
+    /// <see cref="FindBone"/>.</summary>
+    public static void AddBones(Skeleton3D sk, ModelData md)
+    {
+        Godot.Collections.Dictionary renamed = null;
+        for (int i = 0; i < md.Bones.Count; i++)
+        {
+            var b = md.Bones[i];
+            sk.AddBone(b.SkeletonName);
+            if (!SkeletonNames.Accepted(b.Name) && !string.IsNullOrEmpty(b.Name)) (renamed ??= new())[b.Name] = i;
+        }
+        if (renamed != null) sk.SetMeta(FileNamesMeta, renamed);
+    }
+
+    /// <summary>The index of the bone a node of the file named <paramref name="name"/> has on <paramref name="sk"/>, -1 for none, as
+    /// the client's GetObjectByName compares the file's names (NiNode.cpp:732-750): a name Skeleton3D.AddBone refuses (an effect
+    /// anchor "EYA:0") is looked up in the skeleton's <see cref="FileNamesMeta"/>, not by its skeleton name, which another
+    /// bone's file name can also be. Every lookup that takes a node name from the game's data goes through here.</summary>
     public static int FindBone(Skeleton3D sk, string name)
     {
-        int b = sk.FindBone(name);
-        return b >= 0 || SkeletonNames.Accepted(name) || string.IsNullOrEmpty(name) ? b : sk.FindBone(SkeletonNames.Safe(name));
+        if (SkeletonNames.Accepted(name)) return sk.FindBone(name);
+        if (string.IsNullOrEmpty(name) || !sk.HasMeta(FileNamesMeta)) return -1;
+        return sk.GetMeta(FileNamesMeta).AsGodotDictionary().TryGetValue(name, out var b) ? b.AsInt32() : -1;
     }
+
     /// <summary>The meta <see cref="Build"/> puts on each mesh node: the index of its ModelMesh in ModelData.Meshes (a node's
     /// name is not unique and Godot rewrites some characters in it).</summary>
     public static readonly StringName MeshIndexMeta = "mesh_index";
@@ -251,7 +273,7 @@ public sealed class ModelBuilder
 
         var skel = new Skeleton3D { Name = SkeletonName };
         model.AddChild(skel);
-        foreach (var b in md.Bones) skel.AddBone(b.SkeletonName);
+        AddBones(skel, md);
         SetRests(skel, md);
 
         for (int mesh = 0; mesh < md.Meshes.Count; mesh++)

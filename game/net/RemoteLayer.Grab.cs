@@ -36,7 +36,7 @@ public sealed partial class RemoteLayer
         if (string.IsNullOrEmpty(node) || !GrabNodeNames.Contains(node)) return t;
         if (GrabSkeleton(visual) is not { } sk) return t;
         var key = (sk.GetInstanceId(), node);
-        if (!holdBones.TryGetValue(key, out int bone)) holdBones[key] = bone = sk.FindBone(node);
+        if (!holdBones.TryGetValue(key, out int bone)) holdBones[key] = bone = ModelBuilder.FindBone(sk, node);
         if (bone < 0) return t;
         World.OffscreenAnimation.SettleSkeleton(sk);
         SetNode(ref t, sk.GlobalTransform * sk.GetBoneGlobalPose(bone), null);

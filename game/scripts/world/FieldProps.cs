@@ -150,7 +150,7 @@ public sealed class FieldProps
         root.AddChild(model);
         var skel = new Skeleton3D { Name = ModelBuilder.SkeletonName };
         model.AddChild(skel);
-        foreach (var b in md.Bones) skel.AddBone(b.SkeletonName);
+        ModelBuilder.AddBones(skel, md);
         ModelBuilder.SetRests(skel, md);
         var meshPaths = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int mi = 0; mi < md.Meshes.Count; mi++)
