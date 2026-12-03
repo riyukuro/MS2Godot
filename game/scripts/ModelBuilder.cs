@@ -1346,24 +1346,41 @@ public sealed class ModelBuilder
         string key = string.Join("|", frames);
         keep?.Use("flip:" + key);
         if (flipArrays.TryGetValue(key, out var arr)) return arr;
-        var images = new Godot.Collections.Array<Image>();
-        foreach (var f in frames)
+        // the decoded frames are let go once the array is made (CreateFromImages copies their pixels to the texture), not left
+        // to the finalizer: a 32-frame water flipbook is 32 full frames of pixels
+        var list = new List<Image>(frames.Length);
+        arr = null;
+        try
         {
-            var img = FrameImage(f);
-            if (img == null || (images.Count > 0 && (img.GetSize() != images[0].GetSize() || img.GetFormat() != images[0].GetFormat()
-                                                    || img.HasMipmaps() != images[0].HasMipmaps())))
+            bool whole = true;
+            foreach (var f in frames)
             {
-                images.Clear();
-                break;
+                var img = FrameImage(f);
+                if (img == null) { whole = false; break; }
+                list.Add(img);
+                if (img.GetSize() != list[0].GetSize() || img.GetFormat() != list[0].GetFormat() || img.HasMipmaps() != list[0].HasMipmaps())
+                {
+                    whole = false;
+                    break;
+                }
             }
-            images.Add(img);
+            if (whole && list.Count > 0)
+            {
+                // the untyped array is the disposable one (Array<T> wraps it); each Variant let go once added
+                using var raw = new Godot.Collections.Array();
+                foreach (var img in list)
+                {
+                    using var v = Variant.From(img);
+                    raw.Add(v);
+                }
+                arr = new Texture2DArray();
+                if (arr.CreateFromImages(new Godot.Collections.Array<Image>(raw)) != Error.Ok) arr = null;
+            }
         }
-        if (images.Count > 0)
+        finally
         {
-            arr = new Texture2DArray();
-            if (arr.CreateFromImages(images) != Error.Ok) arr = null;
+            foreach (var img in list) img.Dispose();
         }
-        else arr = null;
         flipArrays[key] = arr;
         return arr;
     }
@@ -1427,7 +1444,8 @@ public sealed class ModelBuilder
     Texture2D Dds(string archive, string entry) =>
         NifCache.Texture(packs, (archive + "/" + entry).ToLowerInvariant(), NifCache.CacheClass.DependTime, () =>
         {
-            var img = Decode(archive, entry);
+            // the decoded pixels let go once the texture has them (the texture keeps no reference to its image)
+            using var img = Decode(archive, entry);
             return img == null ? null : ImageTexture.CreateFromImage(img);
         });
 

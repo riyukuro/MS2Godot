@@ -11,6 +11,10 @@ namespace Ms2.Formats.Tests;
 /// outside the check scenes (game/tests/) is a viewport picture (a screenshot or a capture: once, the picture is the point)
 /// or is in the reviewed table below with why it is rare. MultiMesh instance rows are read only through InstanceRows, which
 /// keeps them as written.
+/// Not seen by the pattern (the names are shared with calls that make no server read, so a text match cannot tell them
+/// apart): MultiMesh.GetAabb / MultiMeshInstance3D.GetAabb (multimesh_get_aabb, a wait: AlphaSort reads it once per entry,
+/// FieldBuilder once per draw at the build), the MultiMesh.Buffer getter (multimesh_get_buffer; the game only sets it) and
+/// Viewport/RenderingServer.GetRenderingInfo. A new per-frame use of one of those needs the same review by hand.
 /// </summary>
 public class RenderThreadWaitTests
 {

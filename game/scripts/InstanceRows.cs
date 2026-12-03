@@ -11,6 +11,9 @@ namespace Ms2Godot;
 /// cost a wait on the render thread. Every write to a field draw goes through <see cref="SetTransform"/> /
 /// <see cref="SetColor"/>, so the reads are local. A row nothing wrote here is read from the server once and kept.
 /// One-instance copies (the fade shells, a trigger's fade copy) are never read back and write the MultiMesh directly.
+/// Memory: 66 B per instance (a Transform3D, a Color, two flags) plus about 180 B per MultiMesh; measured on the restore
+/// data, about 2.0 MB for 02000001_tw_tria (28,926 instances in 1,304 MultiMeshes), 0.85 MB for 02000161_bf and 0.7 MB for
+/// 02000110_bf. A field's draws are built once with their final count and never resized, so no kept row goes stale.
 /// </summary>
 public static class InstanceRows
 {

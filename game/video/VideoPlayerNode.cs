@@ -27,7 +27,6 @@ public partial class VideoPlayerNode : Node2D
     static Shader shader;
 
     VideoPlayback playback;
-    Image yImg, cbImg, crImg;
     ImageTexture yTex, cbTex, crTex;
     ShaderMaterial material;
     double clock;
@@ -224,9 +223,9 @@ public partial class VideoPlayerNode : Node2D
 
     void Upload(YuvFrame f)
     {
-        Plane(ref yImg, ref yTex, f.Y, f.LumaStride, f.LumaHeight);
-        Plane(ref cbImg, ref cbTex, f.Cb, f.ChromaStride, f.ChromaHeight);
-        Plane(ref crImg, ref crTex, f.Cr, f.ChromaStride, f.ChromaHeight);
+        Plane(ref yTex, f.Y, f.LumaStride, f.LumaHeight);
+        Plane(ref cbTex, f.Cb, f.ChromaStride, f.ChromaHeight);
+        Plane(ref crTex, f.Cr, f.ChromaStride, f.ChromaHeight);
         if (material == null)
         {
             shader ??= GD.Load<Shader>("res://shaders/yuv_video.gdshader");
@@ -240,15 +239,13 @@ public partial class VideoPlayerNode : Node2D
     }
 
     /// <summary>A new Image each frame: with a separate render thread the texture's create and update keep a reference to the
-    /// image and read it later, so a reused image (SetData) could be rewritten before the read. The previous wrapper is let go
-    /// (the queued update holds its own reference).</summary>
-    static void Plane(ref Image img, ref ImageTexture tex, byte[] data, int w, int h)
+    /// image and read it later, so a reused image (SetData) could be rewritten before the read. The wrapper is let go at once
+    /// (the queued update holds its own reference; the texture keeps none), so no plane's pixels stay in memory between frames.</summary>
+    static void Plane(ref ImageTexture tex, byte[] data, int w, int h)
     {
-        var next = Image.CreateFromData(w, h, false, Image.Format.L8, data);
-        if (img == null || tex == null || img.GetWidth() != w || img.GetHeight() != h) tex = ImageTexture.CreateFromImage(next);
+        using var next = Image.CreateFromData(w, h, false, Image.Format.L8, data);
+        if (tex == null || tex.GetWidth() != w || tex.GetHeight() != h) tex = ImageTexture.CreateFromImage(next);
         else tex.Update(next);
-        img?.Dispose();
-        img = next;
     }
 
     public override void _Draw()
