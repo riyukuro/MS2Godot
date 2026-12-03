@@ -94,7 +94,7 @@ public sealed partial class TwoSidedSpace : Node3D
     /// <summary>Frees a run-time body (<see cref="AddBody"/>).</summary>
     public void RemoveBody(Rid b)
     {
-        if (live.Remove(b)) PhysicsServer3D.FreeRid(b);
+        if (live.Remove(b)) PhysicsBodies.Free(b);
     }
 
     public override void _Notification(int what)
@@ -136,14 +136,14 @@ public sealed partial class TwoSidedSpace : Node3D
     {
         var world = GetWorld3D();
         if (world != null && world.HasMeta(Meta) && world.GetMeta(Meta).AsGodotObject() == this) world.RemoveMeta(Meta);
-        foreach (var body in bodies.Values) PhysicsServer3D.FreeRid(body);
+        foreach (var body in bodies.Values) PhysicsBodies.Free(body);
         bodies.Clear();
         for (int i = 0; i < owns.Count; i++)
         {
-            if (owns[i].body.IsValid) PhysicsServer3D.FreeRid(owns[i].body);
+            PhysicsBodies.Free(owns[i].body);
             owns[i] = (default, owns[i].layer);
         }
-        foreach (var b in live) PhysicsServer3D.FreeRid(b);
+        foreach (var b in live) PhysicsBodies.Free(b);
         live.Clear();
         PhysicsServer3D.FreeRid(space);
         space = default;

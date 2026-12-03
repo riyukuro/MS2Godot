@@ -19,7 +19,9 @@ namespace Ms2Godot.Tests;
 ///   occlusion) and pick (groups 0x201 down at a slant, as the click move); each hit's position, normal, entity group, shape tag
 ///   (ColliderTags) and body layer go into a hash, so two builds that answer alike print the same hash, with the cost per ray;
 /// - after the field is freed: no field body left (FieldBodies.Live 0, every body RID freed with it), and the first field,
-///   built and freed twice, leaves the same ObjectCount both times (and the same static memory, headless).
+///   built and freed twice, leaves the same ObjectCount both times (and the same static memory, headless);
+/// - leaving the tree and the free together take at most MS2_COLLIDER_FREE_CAP_MS (default 40): the field's physics bodies are
+///   freed then, and a body's shapes freed from the first one cost O(n squared) (PhysicsBodies.Free).
 /// Fields: MS2_COLLIDER_FIELDS (comma separated xblocks or field ids) or Tria, Kerning City and the Temple of Immortals dungeon
 /// room; the first is built twice. MS2_COLLIDER_DUMP: a directory for the per-ray answers. Needs MS2_DATA and MS2_NIFXML (or
 /// local.cfg). Quits with 0 when every check holds, else 1.
@@ -45,6 +47,9 @@ public partial class FieldCollidersCheck : Node3D
     double firstObjects = -1;
     ulong firstMemory;
     int nodeCap = 16;
+    // the field's removal from the tree and its free, together (MS2_COLLIDER_FREE_CAP_MS): its physics bodies go with them
+    double freeCapMs = 40;
+    int groundShapes;
 
     public override void _Ready()
     {
@@ -58,6 +63,7 @@ public partial class FieldCollidersCheck : Node3D
         fields.Insert(1, fields[0]);
         dump = System.Environment.GetEnvironmentVariable("MS2_COLLIDER_DUMP");
         if (int.TryParse(System.Environment.GetEnvironmentVariable("MS2_COLLIDER_NODE_CAP"), out int cap)) nodeCap = cap;
+        if (double.TryParse(System.Environment.GetEnvironmentVariable("MS2_COLLIDER_FREE_CAP_MS"), System.Globalization.CultureInfo.InvariantCulture, out double freeCap)) freeCapMs = freeCap;
         var engine = Engine.GetSingleton("PhysicsServer3D")?.GetClass();
         GD.Print($"field colliders: physics engine setting '{ProjectSettings.GetSetting("physics/3d/physics_engine")}', server {engine}");
     }
@@ -101,6 +107,7 @@ public partial class FieldCollidersCheck : Node3D
         double buildMs = sw.Elapsed.TotalMilliseconds;
         long buildBytes = GC.GetAllocatedBytesForCurrentThread() - bytes0;
         world = fb.World;
+        groundShapes = fb.NpcGround?.Count ?? 0;
         sw.Restart();
         AddChild(world);
         double enterMs = sw.Elapsed.TotalMilliseconds;
@@ -194,9 +201,16 @@ public partial class FieldCollidersCheck : Node3D
 
     void Unload(string name)
     {
+        var sw = Stopwatch.StartNew();
         RemoveChild(world);
+        double exitMs = sw.Elapsed.TotalMilliseconds;
         world.Free();
+        double freeMs = sw.Elapsed.TotalMilliseconds - exitMs;
         world = null;
+        // the field leaves the tree as HudScene.SwapField takes it out: its ground and overlap spaces free their bodies then
+        // (PhysicsBodies.Free), its FieldBodies with the free
+        GD.Print($"field colliders {name}: leave tree {exitMs:F1} ms, free {freeMs:F1} ms, npc ground shapes {groundShapes}");
+        if (exitMs + freeMs > freeCapMs) fails.Add($"{name}: leaving the tree and the free took {exitMs + freeMs:F1} ms, cap {freeCapMs} ms");
         ColliderGroups.Clear();
         Settle();
         double objects = Performance.GetMonitor(Performance.Monitor.ObjectCount);

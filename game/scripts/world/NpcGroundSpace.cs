@@ -71,7 +71,7 @@ public sealed partial class NpcGroundSpace : Node3D
     /// <summary>Frees a run-time body (<see cref="AddBody"/>).</summary>
     public void RemoveBody(Rid b)
     {
-        if (live.Remove(b)) PhysicsServer3D.FreeRid(b);
+        if (live.Remove(b)) PhysicsBodies.Free(b);
     }
 
     public override void _Notification(int what)
@@ -98,8 +98,8 @@ public sealed partial class NpcGroundSpace : Node3D
     {
         var world = GetWorld3D();
         if (world != null && world.HasMeta(Meta) && world.GetMeta(Meta).AsGodotObject() == this) world.RemoveMeta(Meta);
-        PhysicsServer3D.FreeRid(body);
-        foreach (var b in live) PhysicsServer3D.FreeRid(b);
+        PhysicsBodies.Free(body);
+        foreach (var b in live) PhysicsBodies.Free(b);
         live.Clear();
         PhysicsServer3D.FreeRid(space);
         body = space = default;

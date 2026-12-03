@@ -79,7 +79,7 @@ public sealed partial class FieldBody : GodotObject
     internal void Release()
     {
         if (!Rid.IsValid) return;
-        PhysicsServer3D.FreeRid(Rid);
+        PhysicsBodies.Free(Rid);
         Rid = default;
         FieldBodies.Live--;
     }
