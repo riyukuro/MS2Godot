@@ -63,18 +63,19 @@ public static class Settings
     }
 
     /// <summary>
-    /// Npc models draw their clips from a pose texture baked once per install (<see cref="NpcBakes"/>) instead of an
-    /// AnimationPlayer posing a skeleton each frame. Off by default. MS2_ANIM_BAKE (1/0), then [render] baked_npc_animation
-    /// in res://local.cfg, then in user://settings.cfg. Read once; a set (the checks) holds for the bodies built after it.
+    /// Npc models draw their clips from a pose texture baked once per install (<see cref="NpcBakes"/>, the setup step) instead
+    /// of an AnimationPlayer posing a skeleton each frame; a model the bake refuses (a billboard part) stays on the skeleton.
+    /// On by default; MS2_ANIM_BAKE=0, or [render] baked_npc_animation=false in res://local.cfg or user://settings.cfg, turns
+    /// it off (the env first, then those files). Read once; a set (the checks) holds for the bodies built after it.
     /// </summary>
     public static bool BakedNpcAnimation
     {
-        get => bakedNpc ??= Flag("MS2_ANIM_BAKE", "render", "baked_npc_animation");
+        get => bakedNpc ??= Flag("MS2_ANIM_BAKE", "render", "baked_npc_animation", true);
         set => bakedNpc = value;
     }
     static bool? bakedNpc;
 
-    static bool Flag(string env, string section, string key)
+    static bool Flag(string env, string section, string key, bool otherwise)
     {
         var v = System.Environment.GetEnvironmentVariable(env);
         if (!string.IsNullOrEmpty(v)) return v == "1" || v.Equals("true", System.StringComparison.OrdinalIgnoreCase);
@@ -84,7 +85,7 @@ public static class Settings
             if (cfg.Load(path) != Error.Ok || !cfg.HasSectionKey(section, key)) continue;
             return cfg.GetValue(section, key).AsBool();
         }
-        return false;
+        return otherwise;
     }
 
     static string Get(string env, string key)
