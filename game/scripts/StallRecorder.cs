@@ -119,8 +119,12 @@ public sealed partial class StallRecorder : Node
     {
         RenderingServer.FramePreDraw -= OnPreDraw;
         RenderingServer.FramePostDraw -= OnPostDraw;
+        // the open step and minute: their rows are otherwise written only when the next one starts, so the last step had none
+        if (stepCounts.Frames > 0) Enqueue(new Row { Kind = "step", Step = countedStep, StartNs = Ns(stepCounts.Start), EndNs = Ns(frameStart), Counts = stepCounts });
+        if (minute.Frames > 0) Enqueue(new Row { Kind = "minute", StartNs = Ns(minute.Start), EndNs = Ns(frameStart), Step = Step, Counts = minute });
         sampler?.Stop();
-        samplerThread?.Join(500);
+        // the sampler writes what is queued and closes the file; the main thread's /proc handles go once it no longer reads them
+        if (samplerThread == null || samplerThread.Join(500)) mainStats?.Dispose();
     }
 
     void OnPhysicsFirst() { long now = Stopwatch.GetTimestamp(); if (physSteps++ == 0) physStart = now; physStepStart = now; phase = (int)Phase.Physics; }
@@ -255,6 +259,17 @@ public sealed partial class StallRecorder : Node
 
         public void Run()
         {
+            try { Loop(); }
+            catch (Exception) { }     // a diagnostic must not end the game: an exception left on this thread would end the process
+            finally
+            {
+                try { int n = rec.Take(rows); for (int i = 0; i < n; i++) Write(rows[i]); } catch (Exception) { }     // the rows queued at exit
+                try { w.Dispose(); } catch (Exception) { }
+            }
+        }
+
+        void Loop()
+        {
             double arm = rec.thresholdMs / 2;
             int lastSeen = -1;
             while (!stop)
@@ -278,8 +293,6 @@ public sealed partial class StallRecorder : Node
                 }
                 if (n > 0) w.Flush();
             }
-            w.Flush();
-            w.Dispose();
         }
 
         void Reset()
@@ -369,7 +382,7 @@ public sealed partial class StallRecorder : Node
     }
 
     /// <summary>A thread's /proc files, read with pread into one buffer (no allocation for the numbers).</summary>
-    internal sealed class ThreadStats
+    internal sealed class ThreadStats : IDisposable
     {
         readonly SafeFileHandle schedstat, stat;
         readonly string wchanPath, syscallPath;
@@ -382,6 +395,8 @@ public sealed partial class StallRecorder : Node
             stat = File.OpenHandle(dir + "/stat");
             wchanPath = dir + "/wchan"; syscallPath = dir + "/syscall";
         }
+
+        public void Dispose() { schedstat.Dispose(); stat.Dispose(); }
 
         /// <summary>The calling thread's files (/proc/thread-self names the caller only, so resolve it to the task path), or null off Linux.</summary>
         public static ThreadStats ForCurrentThread()

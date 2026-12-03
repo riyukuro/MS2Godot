@@ -14,7 +14,8 @@ namespace Ms2Godot.Tests;
 /// - a 150 ms sleep in _Process: a stall row of the step "sleep", its time in the proc phase, the main thread blocked (not on a
 ///   CPU), and the sampler's syscall column naming the wait (.NET's Thread.Sleep waits on a futex);
 /// - a 150 ms busy loop: the step "spin", its time on a CPU;
-/// - no loading screen up (covered 0), and one step count row each, counting the stall over 100 ms.
+/// - no loading screen up (covered 0), and one step count row each, counting the stall over 100 ms;
+/// - a step row for the step still open when the recorder leaves the tree ("after").
 /// Needs a display (a headless run draws no frames, so FramePostDraw never comes). MS2_STALL_CHECK_OUT: the TSV path (default
 /// user://stall-check.tsv). Linux only. Quits with 0 when every check holds, else 1.
 /// </summary>
@@ -105,5 +106,7 @@ public partial class StallRecorderCheck : Node
             if (count == null) fails.Add($"no step row for {name}");
             else if (!(D(count, over100) >= 1)) fails.Add($"{name}: step row counts {count[over100]} frames over 100 ms");
         }
+        // the step still open when the recorder left the tree: written at its exit
+        if (!rows.Any(r => r[kind] == "step" && r[step] == "after")) fails.Add("no step row for the last step (after)");
     }
 }
