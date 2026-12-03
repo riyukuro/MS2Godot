@@ -355,14 +355,20 @@ void fragment() {
 
     /// <summary>The scene of an effect nif entry (lower case, in <see cref="EffectArchive"/>) from the process's model cache,
     /// read and parsed on a miss and held by <paramref name="lease"/>; null when the file is missing or fails (a warning
-    /// names it with <paramref name="what"/>), which the cache does not keep.</summary>
-    internal static EffectScene SharedScene(PackSet packs, ModelBuilder mb, string entry, NifCache.CacheClass cls, NifCache.Lease lease, string what)
-        => NifCache.Model(packs, SceneKey(entry), cls, lease, () =>
-        {
-            if (!packs.Exists(EffectArchive, entry)) return null;
-            try { return EffectScene.Load(NifFile.Load(mb.Spec, packs.Read(EffectArchive, entry))); }
-            catch (Exception ex) { GD.PushWarning($"{what} {entry}: {ex.Message}"); return null; }
-        });
+    /// names it with <paramref name="what"/>), which the cache does not keep. <paramref name="parsed"/> stands in for the
+    /// read and parse on a miss: a scene a worker parsed (<see cref="ParseScene"/>, EffectPreload).</summary>
+    internal static EffectScene SharedScene(PackSet packs, ModelBuilder mb, string entry, NifCache.CacheClass cls, NifCache.Lease lease, string what,
+        Func<EffectScene> parsed = null)
+        => NifCache.Model(packs, SceneKey(entry), cls, lease, parsed ?? (() => ParseScene(packs, mb.Spec, entry, what)));
+
+    /// <summary>An effect nif entry's scene read and parsed (no engine object: a worker may call it), null when the file is
+    /// missing or fails (a warning names it with <paramref name="what"/>).</summary>
+    internal static EffectScene ParseScene(PackSet packs, NifSpec spec, string entry, string what)
+    {
+        if (!packs.Exists(EffectArchive, entry)) return null;
+        try { return EffectScene.Load(NifFile.Load(spec, packs.Read(EffectArchive, entry))); }
+        catch (Exception ex) { EngineCalls.Warn($"{what} {entry}: {ex.Message}"); return null; }
+    }
 
     /// <summary>
     /// Where a type 0 part on <paramref name="actor"/> starts, local to the field node (AttachToOwnerNode, nifeffectparam.cpp:1044):

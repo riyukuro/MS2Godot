@@ -158,10 +158,30 @@ public partial class EffectPreloadCheck : Node
         // the queued count the field's loading screen waits on (FieldContents' settle): every listed file until its step
         Check(QueuedAll() == files, $"{QueuedAll()} files counted queued for {files} listed");
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        int steps = 0;
-        while (pre.Step()) steps++;
+        // a step makes at most one effect, after workers read and parsed its file's new scenes and decoded their textures:
+        // the steps neither parse a scene nor decode a texture themselves (the model and texture caches were cleared above)
+        int steps = 0, most = 0;
+        double longest = 0;
+        var slow = new List<string>();
+        for (;;)
+        {
+            int made0 = pre.Built;
+            var s0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (!pre.Step()) break;
+            double sm = System.Diagnostics.Stopwatch.GetElapsedTime(s0).TotalMilliseconds;
+            longest = Math.Max(longest, sm);
+            if (sm > 16) slow.Add($"{steps}:{sm:0}");
+            steps++;
+            most = Math.Max(most, pre.Built - made0);
+        }
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        Check(steps == files, $"{steps} steps for {files} effect files");
+        GD.Print($"effect preload: steps over 16 ms (step:ms): {string.Join(' ', slow)}");
+        Check(most <= 1, $"a step made {most} effects (one a step)");
+        GD.Print($"effect preload: {files} files in {steps} steps, {pre.Built} effects made, {ms:0} ms (longest step {longest:0} ms); " +
+                 $"workers parsed {pre.ParsedOff} scenes and decoded {pre.DecodedOff} textures, the steps {pre.ParsedInStep} and {pre.DecodedInStep}");
+        Check(pre.Files == files && steps >= files, $"{pre.Files} files worked through in {steps} steps for {files} effect files");
+        Check(pre.ParsedOff > 0 && pre.DecodedOff > 0, $"workers parsed {pre.ParsedOff} scenes and decoded {pre.DecodedOff} textures");
+        Check(pre.ParsedInStep == 0 && pre.DecodedInStep == 0, $"the steps parsed {pre.ParsedInStep} scenes and decoded {pre.DecodedInStep} textures themselves");
         Check(QueuedAll() == 0, $"{QueuedAll()} files counted queued after the list was worked through");
 
         // only a preload in the tree counts its files: one given files out of the tree counts none (no count is left

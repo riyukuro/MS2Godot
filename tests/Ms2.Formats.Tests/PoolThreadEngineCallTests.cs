@@ -54,6 +54,16 @@ public class PoolThreadEngineCallTests
         new("scripts/NpcBakes.cs", "tcs.SetResult(BakeNow(kfmEntry, md, seqs, idle, folder))", null,
             "an npc model baked at its first use, one at a time: kf reads (PackSet, KfAnimation), AnimBake.Compute and Serialize " +
             "(structs and arrays, no engine objects) and the cache write (CacheStore); the lines go through EngineCalls"),
+        new("net/EffectPreload.cs", "Task.Run(() => f.Parts = table.Get(f.Xml))", null,
+            "an effect file's parts ahead of its preload steps: EffectTable.Get (Ms2.Formats under its own lock, no engine)"),
+        new("net/EffectPreload.cs", "Task.Run(() => ParseScenes(f))", null,
+            "an effect file's new scenes ahead of its preload steps: CombatLayer.ParseScene (PackSet, NifFile, EffectScene: no " +
+            "engine; its warning goes through EngineCalls) and ModelBuilder.FindQuiet (PackSet lookups, no warning)"),
+        new("net/EffectPreload.cs", "Task.Run(() => DecodeTextures(f))", null,
+            "an effect file's texture pixels ahead of its preload steps: ModelBuilder.DecodeOffThread reads the entry, then builds " +
+            "and loads the Image under EngineCalls.Gate while the quit has not closed it (its warning goes through EngineCalls); a " +
+            "preload that left the tree has the worker dispose its images under the same gate; the textures are made on the main " +
+            "thread (ModelBuilder.Dds)"),
         new("scripts/StallRecorder.cs", "new Thread(sampler.Run)", null,
             "the stall recorder's sampler (off unless MS2_STALL is set): reads /proc and writes its TSV, no engine call; the recorder stops and joins it when it leaves the tree"),
         new("tests/OptionsThreadsCheck.cs", "new Thread(() =>", null,

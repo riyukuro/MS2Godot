@@ -99,6 +99,10 @@ public static class NifCache
         return (T)e.Data;
     }
 
+    /// <summary>Whether a model or a texture is kept, without a use (its last use and class stay).</summary>
+    public static bool HasModel(PackSet packs, string key) => models.ContainsKey((packs, key));
+    public static bool HasTexture(PackSet packs, string key) => textures.ContainsKey((packs, key));
+
     /// <summary>A use of a model already taken (the client's Load on a cache hit): refreshes its last use and lowers its class
     /// to the asked one; nothing when it is not kept.</summary>
     public static void Touch(PackSet packs, string key, CacheClass cls) => Find(models, packs, key, cls);

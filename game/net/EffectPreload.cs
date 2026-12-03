@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
@@ -23,10 +24,12 @@ namespace Ms2Godot.Net;
 /// </list>
 /// The field's load works the list through behind the loading screen (<see cref="Step"/>); what comes later is worked
 /// through a few milliseconds per frame (<see cref="CoveredBudgetMs"/> while the loading screen is still up and not fading,
-/// <see cref="FrameBudgetMs"/> after). One step is one effect file: its nif parts' scenes
-/// are read and parsed into the process's model cache (<see cref="CombatLayer.SharedScene"/>, held by the field's lease at
-/// the caster's class) and an effect is made from each new scene once: that builds the meshes (kept per scene), the
-/// materials and the textures, which every later play takes from those caches. The effect stays in the tree, hidden and
+/// <see cref="FrameBudgetMs"/> after). Before a file's steps, workers do the part of its work that makes no engine object
+/// for the files at the head of the list (<see cref="FilePrep"/>): its parts' list, its nif parts' scenes read and parsed,
+/// and the texture pixels of the new scenes decoded. A step then puts a file's scenes into the process's model cache
+/// (<see cref="CombatLayer.SharedScene"/>, held by the field's lease at the caster's class) and makes one effect from a new
+/// scene: that builds the meshes (kept per scene), the materials and the textures (from the decoded pixels), which every
+/// later play takes from those caches. A file of several new scenes takes a step for each. The effect stays in the tree, hidden and
 /// not processed, until a frame has drawn the field's camera with it (<see cref="Sweep"/>): the renderer compiles a mesh's
 /// shader and pipelines when its instance is first drawn with a camera, hidden or not, so that compile happens behind the
 /// loading screen and not in the frame the effect first plays.
@@ -39,7 +42,7 @@ public sealed partial class EffectPreload : Node
     readonly NifCache.Lease lease;
     readonly SkillTable skills;
     readonly NpcTable npcTable;
-    readonly Queue<(string Xml, int Kind)> queue = new();
+    readonly Queue<FilePrep> queue = new();
     readonly HashSet<string> listed = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<(int, int)> listedSkills = new();
     readonly HashSet<int> listedNpcs = new();
@@ -63,6 +66,9 @@ public sealed partial class EffectPreload : Node
     /// <summary>Effect files worked through, scenes parsed or taken from the cache, effects made from a new scene, and the
     /// time those steps took (and the longest one).</summary>
     public int Files, Scenes, Built;
+    /// <summary>The scenes a worker parsed and the textures it decoded for the steps, and the scenes and textures a step
+    /// still read and decoded itself in its frame (a worker's prep that failed, or a texture the cache dropped since).</summary>
+    public int ParsedOff, DecodedOff, ParsedInStep, DecodedInStep;
     public double Ms, MaxStepMs;
     public int Pending => queue.Count;
     /// <summary>The files and time the frames after the field's load worked through (<see cref="_Process"/>): while the
@@ -118,7 +124,7 @@ public sealed partial class EffectPreload : Node
 
     public void AddFile(string xml, int casterKind)
     {
-        if (!string.IsNullOrEmpty(xml) && listed.Add(xml)) queue.Enqueue((xml, casterKind));
+        if (!string.IsNullOrEmpty(xml) && listed.Add(xml)) queue.Enqueue(new FilePrep(xml, casterKind));
     }
 
     /// <summary>An npc's own effects as NpcLayer plays them (its keep and create effects at the spawn, its regen effect, the
@@ -158,33 +164,221 @@ public sealed partial class EffectPreload : Node
             if (s.Level > 0) AddSkill(s.SkillId, s.Level, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
     }
 
-    /// <summary>Works through one effect file; false when the list is empty.</summary>
-    public bool Step()
+    /// <summary>
+    /// A listed effect file and the work workers do for it before its steps, none of which makes an engine object but the
+    /// decoded pixels (under <see cref="EngineCalls.Gate"/>): its parts' list (EffectTable takes its lock), then the scenes
+    /// of its nif parts that neither this preload nor the model cache holds, read and parsed with their texture names looked
+    /// up, then the pixels of those textures the texture cache lacks, decoded. Each stage starts from the main thread, which
+    /// reads the caches (they are the main thread's) between them.
+    /// </summary>
+    sealed class FilePrep
+    {
+        public readonly string Xml;
+        public readonly int Kind;
+        public FilePrep(string xml, int kind) { Xml = xml; Kind = kind; }
+        /// <summary>0 nothing started, 1 the parts' list, 2 the scenes, 3 the pixels; the stage's work runs in Work.</summary>
+        public int Stage;
+        public Task Work;
+        public List<EffectPart> Parts;
+        public List<string> Entries;
+        public Dictionary<string, EffectScene> Parsed;
+        public List<(string Key, string Archive, string Entry)> Textures, ToDecode;
+        public List<(string Key, Image Img)> Images;
+        /// <summary>The next part a step looks at, and whether the pixels went to the builder (<see cref="ModelBuilder.Stage"/>).</summary>
+        public int Part;
+        public bool Staged;
+    }
+
+    /// <summary>How many files at the head of the list have their prep running ahead of their steps.</summary>
+    const int PrepAhead = 6;
+    /// <summary>The field left: a worker lets its decoded pixels go (read under <see cref="EngineCalls.Gate"/>).</summary>
+    volatile bool dropped;
+
+    /// <summary>Starts or moves on the prep of a file: false while a stage runs (<paramref name="wait"/> waits for it).</summary>
+    bool Prepare(FilePrep f, bool wait)
+    {
+        for (;;)
+        {
+            if (f.Work != null)
+            {
+                if (!f.Work.IsCompleted)
+                {
+                    if (!wait) return false;
+                    try { f.Work.Wait(); } catch (AggregateException) { }
+                }
+                if (f.Work.IsFaulted)
+                {
+                    // the steps do what the prep left undone themselves
+                    GD.PushWarning($"effect preload {f.Xml}: {f.Work.Exception?.InnerException?.Message}");
+                    f.Stage = 3;
+                }
+                f.Work = null;
+            }
+            switch (f.Stage)
+            {
+                case 0:
+                    f.Stage = 1;
+                    f.Work = Task.Run(() => f.Parts = table.Get(f.Xml));
+                    break;
+                case 1:
+                    f.Stage = 2;
+                    if (f.Parts == null) continue;
+                    var entries = new List<string>();
+                    foreach (var part in f.Parts)
+                        if (NifEntry(part) is { } entry && !held.ContainsKey(entry) && !entries.Contains(entry)
+                            && !NifCache.HasModel(packs, CombatLayer.SceneKey(entry)))
+                            entries.Add(entry);
+                    if (entries.Count == 0) continue;
+                    f.Entries = entries;
+                    f.Work = Task.Run(() => ParseScenes(f));
+                    break;
+                case 2:
+                    f.Stage = 3;
+                    if (f.Textures == null) continue;
+                    var decode = new List<(string, string, string)>();
+                    foreach (var t in f.Textures)
+                        if (!NifCache.HasTexture(packs, t.Key)) decode.Add(t);
+                    if (decode.Count == 0) continue;
+                    f.ToDecode = decode;
+                    f.Work = Task.Run(() => DecodeTextures(f));
+                    break;
+                default:
+                    return true;
+            }
+        }
+    }
+
+    /// <summary>The lower-case entry of a part's nif (null for another kind of part).</summary>
+    static string NifEntry(EffectPart part) =>
+        part.Type != "nif" || string.IsNullOrEmpty(part.FilePath) || !part.FilePath.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)
+            ? null : part.FilePath.Replace('\\', '/').ToLowerInvariant();
+
+    /// <summary>The worker's scenes: read and parsed, and their texture names looked up (no engine call).</summary>
+    void ParseScenes(FilePrep f)
+    {
+        var parsed = new Dictionary<string, EffectScene>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in f.Entries)
+        {
+            var sc = parsed[entry] = CombatLayer.ParseScene(packs, mb.Spec, entry, "effect scene");
+            if (sc != null) TextureNames(sc, names);
+        }
+        var textures = new List<(string, string, string)>();
+        var keys = new HashSet<string>();
+        foreach (var n in names)
+            if (mb.FindQuiet(n) is { Entry: not null } at && keys.Add(ModelBuilder.TextureKey(at.Archive, at.Entry)))
+                textures.Add((ModelBuilder.TextureKey(at.Archive, at.Entry), at.Archive, at.Entry));
+        f.Parsed = parsed;
+        f.Textures = textures;
+    }
+
+    /// <summary>Every texture file a scene's effect can load (EffectInstance's texture loads: the meshes' and the systems'
+    /// maps, the lent maps, the flipbooks' frames and the systems' textures); a name it does not load costs only a decode.</summary>
+    static void TextureNames(EffectScene sc, HashSet<string> names)
+    {
+        void Mesh(EffectMesh em)
+        {
+            if (em?.Mesh == null) return;
+            foreach (var t in em.Mesh.Textures.Values) if (!string.IsNullOrEmpty(t)) names.Add(t);
+            if (em.Lent != null) foreach (var t in em.Lent.Values) if (!string.IsNullOrEmpty(t)) names.Add(t);
+            foreach (var fl in em.Flips)
+                if (fl.Sources != null) foreach (var t in fl.Sources) if (!string.IsNullOrEmpty(t)) names.Add(t);
+        }
+        foreach (var em in sc.Meshes) Mesh(em);
+        foreach (var d in sc.Systems)
+        {
+            if (!string.IsNullOrEmpty(d.Texture)) names.Add(d.Texture);
+            Mesh(d.Material);
+            if (d.Material?.Mesh != null)
+                foreach (var m in d.Material.Mesh.Maps.Values) if (!string.IsNullOrEmpty(m.File)) names.Add(m.File);
+        }
+    }
+
+    /// <summary>The worker's pixels (<see cref="ModelBuilder.DecodeOffThread"/>), let go when the field left meanwhile.</summary>
+    void DecodeTextures(FilePrep f)
+    {
+        var images = new List<(string, Image)>();
+        foreach (var (key, archive, entry) in f.ToDecode)
+        {
+            if (dropped) break;
+            if (mb.DecodeOffThread(archive, entry) is { } img) images.Add((key, img));
+        }
+        lock (EngineCalls.Gate)
+        {
+            if (dropped || EngineCalls.Closed)
+            {
+                if (!EngineCalls.Closed) foreach (var (_, img) in images) img.Dispose();
+                return;
+            }
+            f.Images = images;
+        }
+    }
+
+    static void DropImages(FilePrep f)
+    {
+        if (f.Images == null) return;
+        foreach (var (_, img) in f.Images) img.Dispose();
+        f.Images = null;
+    }
+
+    /// <summary>Works through the list's head: puts its file's scenes into the cache and makes one effect from a new scene,
+    /// waiting for the file's prep first; false when the list is empty.</summary>
+    public bool Step() => Step(true);
+
+    /// <summary><see cref="Step()"/>; without <paramref name="wait"/> also false while the head's prep still runs.</summary>
+    bool Step(bool wait)
     {
         if (queue.Count == 0) return false;
-        long t0 = Stopwatch.GetTimestamp();
-        var (xml, kind) = queue.Dequeue();
-        Files++;
-        if (table.Get(xml) is { } parts)
+        int ahead = 0;
+        foreach (var q in queue)
         {
-            var cls = CombatLayer.ClassOf(kind);
-            foreach (var part in parts)
+            if (++ahead > PrepAhead) break;
+            Prepare(q, false);
+        }
+        var f = queue.Peek();
+        if (!Prepare(f, wait)) return false;
+        long t0 = Stopwatch.GetTimestamp();
+        if (!f.Staged)
+        {
+            f.Staged = true;
+            if (f.Images != null) { foreach (var (key, img) in f.Images) mb.Stage(key, img); f.Images = null; DecodedOff += f.ToDecode.Count; }
+            if (f.Parsed != null) ParsedOff += f.Parsed.Count;
+        }
+        var parts = f.Parts ?? table.Get(f.Xml);   // a prep that failed read no list
+        var cls = CombatLayer.ClassOf(f.Kind);
+        int decodes0 = mb.Decodes;
+        while (parts != null && f.Part < parts.Count)
+        {
+            var part = parts[f.Part++];
+            if (NifEntry(part) is not { } entry) continue;
+            if (!held.TryGetValue(entry, out var sc))
             {
-                if (part.Type != "nif" || string.IsNullOrEmpty(part.FilePath) || !part.FilePath.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)) continue;
-                string entry = part.FilePath.Replace('\\', '/').ToLowerInvariant();
-                if (!held.TryGetValue(entry, out var sc))
+                if (f.Parsed != null && f.Parsed.TryGetValue(entry, out var parsed))
+                    sc = CombatLayer.SharedScene(packs, mb, entry, cls, lease, "effect scene", () => parsed);
+                else
                 {
-                    sc = held[entry] = CombatLayer.SharedScene(packs, mb, entry, cls, lease, "effect scene");
-                    if (sc != null) Scenes++;
+                    bool cached = NifCache.HasModel(packs, CombatLayer.SceneKey(entry));
+                    sc = CombatLayer.SharedScene(packs, mb, entry, cls, lease, "effect scene");
+                    if (!cached && sc != null) ParsedInStep++;
                 }
-                if (sc == null || built.TryGetValue(sc, out _)) continue;
-                built.Add(sc, null);
-                var inst = new EffectInstance(sc, mb, 1f, 0, part.UseLighting, true, part.Duration <= 0)
-                    { Visible = false, ProcessMode = ProcessModeEnum.Disabled };
-                AddChild(inst);
-                warming.Add((inst, Engine.GetFramesDrawn()));
-                Built++;
+                held[entry] = sc;
+                if (sc != null) Scenes++;
             }
+            if (sc == null || built.TryGetValue(sc, out _)) continue;
+            built.Add(sc, null);
+            var inst = new EffectInstance(sc, mb, 1f, 0, part.UseLighting, true, part.Duration <= 0)
+                { Visible = false, ProcessMode = ProcessModeEnum.Disabled };
+            AddChild(inst);
+            warming.Add((inst, Engine.GetFramesDrawn()));
+            Built++;
+            break;                                     // one effect a step: the next part takes the next step
+        }
+        DecodedInStep += mb.Decodes - decodes0;
+        if (parts == null || f.Part >= parts.Count)
+        {
+            queue.Dequeue();
+            Files++;
+            mb.DropStaged();                           // the file's pixels no load took (the cache had their textures)
         }
         double ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         Ms += ms;
@@ -226,16 +420,32 @@ public sealed partial class EffectPreload : Node
         while (Stopwatch.GetElapsedTime(t0).TotalMilliseconds < budget)
         {
             long s0 = Stopwatch.GetTimestamp();
-            if (!Step()) break;
+            int files0 = Files;
+            if (!Step(false)) break;       // the list is empty, or its head's prep still runs: the next frame goes on
             double ms = Stopwatch.GetElapsedTime(s0).TotalMilliseconds;
-            LateFiles++;
+            LateFiles += Files - files0;
             if (covered) LateCoveredMs += ms;
             else { LatePlayMs += ms; LatePlayMaxStepMs = Math.Max(LatePlayMaxStepMs, ms); }
         }
         if (queue.Count == 0)
-            GD.Print($"MS2Godot effect preload after the load: {LateFiles} effect files, {Built} built in all, {LateCoveredMs:0} ms covered, {LatePlayMs:0} ms in frames of play (longest step {LatePlayMaxStepMs:0} ms)");
+            GD.Print($"MS2Godot effect preload after the load: {LateFiles} effect files, {Built} built in all, {LateCoveredMs:0} ms covered, {LatePlayMs:0} ms in frames of play (longest step {LatePlayMaxStepMs:0} ms); workers parsed {ParsedOff} scenes and decoded {DecodedOff} textures, the steps {ParsedInStep} and {DecodedInStep}");
     }
 
-    public override void _EnterTree() => inTree.Add(this);
-    public override void _ExitTree() => inTree.Remove(this);
+    public override void _EnterTree()
+    {
+        inTree.Add(this);
+        dropped = false;
+    }
+
+    public override void _ExitTree()
+    {
+        inTree.Remove(this);
+        // the decoded pixels no step took: a worker still decoding sees the drop under the gate and lets its own go
+        lock (EngineCalls.Gate)
+        {
+            dropped = true;
+            foreach (var f in queue) DropImages(f);
+        }
+        mb.DropStaged();
+    }
 }

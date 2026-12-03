@@ -1467,11 +1467,15 @@ public sealed class ModelBuilder
     Image FrameImage(string fileName)
     {
         var (archive, entry) = Find(fileName);
-        return entry == null ? null : Decode(archive, entry);
+        if (entry == null) return null;
+        // pixels a worker decoded for the frame (Stage) go to the array as they are
+        if (staged.Remove(TextureKey(archive, entry), out var img)) return img;
+        Decodes++;
+        return Decode(archive, entry);
     }
 
     /// <summary>The archive entry of a NIF's texture name (a warning when no archive has it).</summary>
-    (string Archive, string Entry) Find(string fileName)
+    (string Archive, string Entry) Find(string fileName, bool warn = true)
     {
         string entry = null, archive = null;
         foreach (var a in TextureArchives)
@@ -1486,7 +1490,7 @@ public sealed class ModelBuilder
             foreach (var a in TextureArchives)
                 if ((entry = packs.FindByFileName(a, dds)) != null) { archive = a; break; }
         }
-        if (entry == null) GD.PushWarning($"texture {fileName} not found in {string.Join(", ", TextureArchives)}");
+        if (entry == null && warn) GD.PushWarning($"texture {fileName} not found in {string.Join(", ", TextureArchives)}");
         return (archive, entry);
     }
 
@@ -1502,23 +1506,64 @@ public sealed class ModelBuilder
     /// <summary>The entry decoded by its content: a .dds, or a PNG (the restore data's Effect archive keeps 7 .png textures,
     /// fxt_fire_4x2_blue.png among them, with no .dds of the same name; observed in the data, the engine's texture reader is
     /// not in the decomp).</summary>
-    Texture2D Dds(string archive, string entry) =>
-        NifCache.Texture(packs, (archive + "/" + entry).ToLowerInvariant(), NifCache.CacheClass.DependTime, () =>
+    Texture2D Dds(string archive, string entry)
+    {
+        string key = TextureKey(archive, entry);
+        return NifCache.Texture(packs, key, NifCache.CacheClass.DependTime, () =>
         {
-            // the decoded pixels let go once the texture has them (the texture keeps no reference to its image)
-            using var img = Decode(archive, entry);
-            return img == null ? null : ImageTexture.CreateFromImage(img);
+            // the decoded pixels let go once the texture has them (the texture keeps no reference to its image); pixels a
+            // worker decoded for it (Stage) are taken in place of a read and decode here
+            if (!staged.Remove(key, out var img)) { img = Decode(archive, entry); Decodes++; }
+            using (img) return img == null ? null : ImageTexture.CreateFromImage(img);
         });
+    }
 
-    Image Decode(string archive, string entry)
+    /// <summary>The <see cref="NifCache"/> key of a texture entry.</summary>
+    internal static string TextureKey(string archive, string entry) => (archive + "/" + entry).ToLowerInvariant();
+
+    /// <summary>The texture files this builder read and decoded on the main thread (a texture or flipbook frame with no staged pixels).</summary>
+    internal int Decodes;
+
+    /// <summary>Texture pixels a worker decoded (<see cref="DecodeOffThread"/>) by their <see cref="TextureKey"/>, waiting for
+    /// the main thread's first <see cref="Texture"/> of them: that makes only the texture from them.</summary>
+    readonly Dictionary<string, Image> staged = new();
+
+    /// <summary>Hands pixels a worker decoded to the next load of their texture (main thread).</summary>
+    internal void Stage(string key, Image img)
+    {
+        if (staged.Remove(key, out var old)) old.Dispose();
+        staged[key] = img;
+    }
+
+    /// <summary>Lets go of the staged pixels no load took (their texture was in the cache already).</summary>
+    internal void DropStaged()
+    {
+        foreach (var img in staged.Values) img.Dispose();
+        staged.Clear();
+    }
+
+    /// <summary>The archive entry of a NIF's texture name, for a worker: <see cref="Texture"/>'s lookup without its warning
+    /// (the main thread's load of the name warns); PackSet's lookups take its lock.</summary>
+    internal (string Archive, string Entry) FindQuiet(string fileName) => Find(fileName, false);
+
+    /// <summary>A texture entry's pixels decoded on a worker, as <see cref="Dds"/> decodes them: the read off the gate, the
+    /// Image built under <see cref="EngineCalls.Gate"/> while the quit has not closed it (null then, or when it fails).</summary>
+    internal Image DecodeOffThread(string archive, string entry)
+    {
+        var bytes = packs.Read(archive, entry);
+        lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Decode(bytes, entry);
+    }
+
+    Image Decode(string archive, string entry) => Decode(packs.Read(archive, entry), entry);
+
+    static Image Decode(byte[] bytes, string entry)
     {
         var img = new Image();
-        var bytes = packs.Read(archive, entry);
         // a header Godot's reader refuses yet the client's takes (an unflagged linear size: textures/effect/none002.dds)
         // goes over with that field cleared
         var err = IsPng(bytes) ? img.LoadPngFromBuffer(bytes) : img.LoadDdsFromBuffer(Ms2.Formats.Pixels.DdsPixels.ForGodotReader(bytes));
         if (err == Error.Ok) return img;
-        GD.PushWarning($"texture {entry}: {err}");
+        EngineCalls.Warn($"texture {entry}: {err}");
         img.Dispose();
         return null;
     }
