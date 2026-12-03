@@ -1167,28 +1167,33 @@ public sealed class FieldBuilder
         building = null;
     }
 
-    /// <summary>Edge of a cell of the shadow casters (<see cref="AddShadowCells"/>) and of the opaque static meshes' drawn
-    /// MultiMeshes (<see cref="AddDrawCells"/>), game units. Measured for the drawn cells: 3000 sends Tria's main pass 234k
-    /// primitives (one MultiMesh per mesh: 1.03M) at 1131 MultiMeshes; 1500 sends 146k at 1873 and builds the field slower.</summary>
+    /// <summary>Edge of a cell of the shadow casters (<see cref="AddShadowCells"/>), game units.</summary>
     public const float ShadowCell = 3000f;
     public int ShadowCasters;
-    /// <summary>The opaque static meshes' drawn cells (<see cref="AddDrawCells"/>).</summary>
+    /// <summary>The opaque static meshes' drawn groups (<see cref="AddDrawCells"/>).</summary>
     public int DrawCells;
+    /// <summary>Triangles (mesh triangles times copies) from which <see cref="AddDrawCells"/> splits an opaque mesh's copies in
+    /// two. Measured main pass at the census cameras (one MultiMesh per mesh: Tria 1.03M primitives, Kerning 629k, Black Bean
+    /// 275k): 12000 sends 679k, 207k and 200k for 62, 50 and 17 more MultiMeshes; one MultiMesh per 3000-unit cell sends 234k,
+    /// 52k and 179k but adds 850 nodes to Tria's load, 8000 adds 126 there for 577k, 32000 adds 14 for 988k.</summary>
+    public const long DrawSplit = 12000;
 
-    /// <summary>The colour draws of one opaque mesh of a group: one MultiMesh per cell of the field. A MultiMesh is culled as a
-    /// whole by its box, so one that spans the field sends every copy through the vertex stage whatever the camera sees; a cell's
-    /// box is culled on its own. Opaque only: a blended mesh keeps one draw for its alpha sort key. The copies keep their
-    /// transform, colour, fade, trigger and shadow casters (<see cref="AddShadowCells"/>, over every copy of the mesh, as
-    /// before); a fade or trigger reaches a copy through its own cell's MultiMesh and index.</summary>
+    /// <summary>The colour draws of one opaque mesh of a group: its copies split in compact groups (<see cref="KdSplit"/>), one
+    /// MultiMesh each. A MultiMesh is culled as a whole by its box, so one that spans the field sends every copy through the
+    /// vertex stage whatever the camera sees; a group's box is culled on its own. A mesh whose copies hold fewer than
+    /// <see cref="DrawSplit"/> triangles stays one MultiMesh. Opaque only: a blended mesh keeps one draw for its alpha sort key.
+    /// The copies keep their transform, colour, fade, trigger and shadow casters (<see cref="AddShadowCells"/>, over every copy
+    /// of the mesh, as before); a fade or trigger reaches a copy through its own group's MultiMesh and index.</summary>
     void AddDrawCells(Node3D parent, List<FieldEntity> ents, ModelMesh mesh, Transform3D local, float freezeAt, bool noRecv, uint lightOff, string name)
     {
         var built = builder.BuildMesh(mesh, skin: false, instanceColor: true);
         if (freezeAt >= 0f) { ModelBuilder.Freeze(built, freezeAt); FrozenGroups++; }
         var glow = builder.GlowMaterial(mesh, mesh.Uvs1 != null, freezeAt);
         int c = 0;
-        foreach (var cell in ents.GroupBy(CellKey))
+        var groups = new List<List<FieldEntity>>();
+        KdSplit(ents, (mesh.Indices?.Length ?? 0) / 3, groups);
+        foreach (var list in groups)
         {
-            var list = cell.ToList();
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = built, InstanceCount = list.Count };
             for (int i = 0; i < list.Count; i++)
             {
@@ -1209,6 +1214,26 @@ public sealed class FieldBuilder
         }
         Instances += ents.Count;
         if (!mesh.NoShadow && CastsShadows) AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local);
+    }
+
+    /// <summary>Splits copies of a mesh of <paramref name="tris"/> triangles at the median of their widest position extent,
+    /// again in each half, until a group holds one copy or fewer than <see cref="DrawSplit"/> triangles.</summary>
+    static void KdSplit(List<FieldEntity> l, long tris, List<List<FieldEntity>> outp)
+    {
+        if (l.Count < 2 || tris * l.Count < DrawSplit) { outp.Add(l); return; }
+        double x0 = double.MaxValue, y0 = x0, z0 = x0, x1 = double.MinValue, y1 = x1, z1 = x1;
+        foreach (var e in l)
+        {
+            var p = e.Position;
+            x0 = Math.Min(x0, p.X); y0 = Math.Min(y0, p.Y); z0 = Math.Min(z0, p.Z);
+            x1 = Math.Max(x1, p.X); y1 = Math.Max(y1, p.Y); z1 = Math.Max(z1, p.Z);
+        }
+        double dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+        Func<FieldEntity, double> key = dx >= dy && dx >= dz ? e => e.Position.X : dy >= dz ? e => e.Position.Y : e => e.Position.Z;
+        var sorted = l.OrderBy(key).ToList();
+        int h = sorted.Count / 2;
+        KdSplit(sorted.GetRange(0, h), tris, outp);
+        KdSplit(sorted.GetRange(h, sorted.Count - h), tris, outp);
     }
 
     static (int, int, int) CellKey(FieldEntity e) =>

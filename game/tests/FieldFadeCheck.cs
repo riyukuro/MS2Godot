@@ -270,10 +270,10 @@ public partial class FieldFadeCheck : Node
         Drop(b);
     }
 
-    /// <summary>An opaque static mesh is drawn per cell of the field: every fade target's opaque draw points at a MultiMesh
-    /// drawn by an opaque colour node (no alpha sort entry, shimmer or glow layer, shadow twin or material override), and
-    /// the fade targets one MultiMesh draws all stand in one cell (<see cref="FieldBuilder.ShadowCell"/>). The headless
-    /// renderer keeps no instance data, so the cells are read from the targets' positions.</summary>
+    /// <summary>An opaque static mesh's copies are drawn in compact groups: every fade target's opaque draw points at a
+    /// MultiMesh drawn by an opaque colour node (no alpha sort entry, shimmer or glow layer, shadow twin or material override),
+    /// and a MultiMesh that draws more than one fade target holds fewer than <see cref="FieldBuilder.DrawSplit"/> triangles of
+    /// them, with the copies counted from the fade targets.</summary>
     void Cells(Built b, string xblock)
     {
         var sorted = b.Fb.AlphaEntries.Select(x => x.Node).ToHashSet();
@@ -290,9 +290,7 @@ public partial class FieldFadeCheck : Node
             }
         }
         Walk(b.Fb.World);
-        static (int, int, int) Cell(FieldEntity e) => ((int)Math.Floor(e.Position.X / FieldBuilder.ShadowCell),
-            (int)Math.Floor(e.Position.Y / FieldBuilder.ShadowCell), (int)Math.Floor(e.Position.Z / FieldBuilder.ShadowCell));
-        var cells = new Dictionary<MultiMesh, (string Mesh, HashSet<(int, int, int)> Cells)>();
+        var groups = new Dictionary<MultiMesh, (string Mesh, long Tris, int Copies)>();
         int targets = 0;
         foreach (var (e, draws) in b.Fb.FadeDraws)
             foreach (var d in draws)
@@ -300,14 +298,17 @@ public partial class FieldFadeCheck : Node
                 if (d.Mesh.AlphaBlendOn) continue;
                 targets++;
                 if (!opaque.Contains(d.Mm)) { fails.Add($"cells: {xblock}: {e.Name} {d.Mesh.Name}: its fade draw's MultiMesh is not an opaque colour draw"); continue; }
-                if (!cells.TryGetValue(d.Mm, out var at)) cells[d.Mm] = at = (d.Mesh.Name, new HashSet<(int, int, int)>());
-                at.Cells.Add(Cell(e));
+                groups.TryGetValue(d.Mm, out var at);
+                groups[d.Mm] = (d.Mesh.Name, (d.Mesh.Indices?.Length ?? 0) / 3, at.Copies + 1);
             }
-        int wide = 0;
-        foreach (var (mesh, at) in cells.Values)
-            if (at.Count > 1 && wide++ < 5) fails.Add($"cells: {xblock}: {mesh}: one MultiMesh draws fade targets of {at.Count} cells");
-        GD.Print($"field fade check: cells {targets} opaque fade draws in {cells.Count} MultiMeshes ({wide} over more than one cell), {b.Fb.DrawCells} opaque static cells on {xblock}");
-        if (targets == 0 || cells.Values.Count(x => x.Cells.Count == 1) < 2) fails.Add($"cells: {xblock}: too few opaque fade draws to tell");
+        int big = 0;
+        foreach (var (mesh, tris, copies) in groups.Values)
+            if (copies > 1 && tris * copies >= FieldBuilder.DrawSplit && big++ < 5)
+                fails.Add($"cells: {xblock}: {mesh}: one MultiMesh draws {copies} fade targets of {tris} triangles");
+        GD.Print($"field fade check: cells {targets} opaque fade draws in {groups.Count} MultiMeshes ({big} over the split), {b.Fb.DrawCells} opaque static groups on {xblock}");
+        int split = groups.Values.GroupBy(x => x.Mesh).Count(m => m.Count() > 1 && m.Sum(x => x.Tris * x.Copies) >= FieldBuilder.DrawSplit);
+        GD.Print($"field fade check: cells {split} meshes split over more than one MultiMesh");
+        if (targets == 0 || split < 2) fails.Add($"cells: {xblock}: too few split meshes to tell");
     }
 
     void Gate()
