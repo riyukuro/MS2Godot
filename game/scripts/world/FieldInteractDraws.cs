@@ -112,7 +112,7 @@ public sealed class FieldInteractDraws
         {
             if (draws.Count == 0) continue;
             var t = new TriggerFade.Target();
-            foreach (var (mm, i) in draws) t.All.Add((mm, i, mm.GetInstanceTransform(i)));
+            foreach (var (mm, i) in draws) t.All.Add((mm, i, InstanceRows.Transform(mm, i)));
             meshes[e] = (id++, t);
         }
         if (reactableDraws == null) return;
@@ -120,7 +120,7 @@ public sealed class FieldInteractDraws
         {
             if (draws.Count == 0) continue;
             var t = new TriggerFade.Target();
-            foreach (var (mm, i) in draws) t.All.Add((mm, i, mm.GetInstanceTransform(i)));
+            foreach (var (mm, i) in draws) t.All.Add((mm, i, InstanceRows.Transform(mm, i)));
             TriggerFade.Switch(t, false);
             reactables[e] = (id++, t);
         }

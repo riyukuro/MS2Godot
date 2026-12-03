@@ -290,8 +290,8 @@ public sealed partial class FieldCubes : Node
             if (mesh.Shimmer) continue;   // STILL-OPEN: the shimmer pass of a placed cube
             if (!meshes.TryGetValue(mesh, out var built)) meshes[mesh] = built = (fb.BuildFieldMesh(mesh), fb.GlowOf(mesh));
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = built.Mesh, InstanceCount = 1 };
-            mm.SetInstanceTransform(0, local);
-            mm.SetInstanceColor(0, color);
+            InstanceRows.SetTransform(mm, 0, local);
+            InstanceRows.SetColor(mm, 0, color);
             // one copy: its box is the cube's own, so the colour draw casts the sun shadow itself (the static batches use
             // per-cell twins only because a MultiMesh is culled as a whole)
             bool casts = shadows && !mesh.AlphaBlendOn && !mesh.NoShadow;
@@ -396,7 +396,7 @@ public sealed partial class FieldCubes : Node
         bool draw = present && !mapUndrawn.Contains(key) && !mapAway.Contains(key);
         // a folded instance keeps its origin and has a zero basis: drawn as nothing, its index and the batch stay
         if (draw ? folded.Remove(key) : folded.Add(key))
-            foreach (var (mm, at, xf) in c.Draws) mm.SetInstanceTransform(at, draw ? xf : new Transform3D(Zero, xf.Origin));
+            foreach (var (mm, at, xf) in c.Draws) InstanceRows.SetTransform(mm, at, draw ? xf : new Transform3D(Zero, xf.Origin));
         // the cube's collision (the map cube's, or the rebuilt one's) is on with the cube; the server's ground (the npc ground
         // shapes) follows it
         if (on ? shapesOff.Remove(key) : shapesOff.Add(key))

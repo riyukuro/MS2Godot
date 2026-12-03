@@ -79,7 +79,7 @@ public sealed partial class TriggerFade : Node
     {
         foreach (var (mm, i, xf) in t.All)
         {
-            mm.SetInstanceTransform(i, show ? xf : new Transform3D(Zero, xf.Origin));
+            InstanceRows.SetTransform(mm, i, show ? xf : new Transform3D(Zero, xf.Origin));
             var set = hidden.GetOrCreateValue(mm);
             if (show) set.Remove(i); else set.Add(i);
             Switched?.Invoke(mm, i);
@@ -133,7 +133,7 @@ public sealed partial class TriggerFade : Node
             Part copy = null;
             if (run != null) foreach (var p in run.Parts) if (p.Draw.Mm == mm && p.Draw.Index == i) { copy = p; break; }
             if (copy != null) copy.Node.Multimesh.SetInstanceTransform(0, xf);
-            mm.SetInstanceTransform(i, t.Shown && copy == null ? xf : new Transform3D(Zero, xf.Origin));
+            InstanceRows.SetTransform(mm, i, t.Shown && copy == null ? xf : new Transform3D(Zero, xf.Origin));
         }
     }
 
@@ -158,11 +158,11 @@ public sealed partial class TriggerFade : Node
             foreach (var (mm, i, x) in run.Target.All) if (mm == d.Mm && i == d.Index) { xf = x; break; }
             var one = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh, InstanceCount = 1 };
             one.SetInstanceTransform(0, xf);
-            one.SetInstanceColor(0, d.Mm.GetInstanceColor(d.Index));
+            one.SetInstanceColor(0, InstanceRows.Color(d.Mm, d.Index));
             var node = new MultiMeshInstance3D { Name = CopyName, Multimesh = one, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             if (d.NotReceiving) node.SetInstanceShaderParameter(ReceiveParam, 0f);
             d.Parent.AddChild(node, forceReadableName: true);   // the name stays findable beside its siblings
-            d.Mm.SetInstanceTransform(d.Index, new Transform3D(Zero, xf.Origin));
+            InstanceRows.SetTransform(d.Mm, d.Index, new Transform3D(Zero, xf.Origin));
             Switched?.Invoke(d.Mm, d.Index);
             var part = new Part { Draw = d, Node = node, Mat = mat };
             run.Parts.Add(part);

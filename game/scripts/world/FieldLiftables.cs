@@ -44,7 +44,7 @@ public sealed class FieldLiftables
             string name = e.Raw?.Id;
             if (draws.Count == 0 || string.IsNullOrEmpty(name)) continue;
             var t = new TriggerFade.Target();
-            foreach (var (mm, i) in draws) t.All.Add((mm, i, mm.GetInstanceTransform(i)));
+            foreach (var (mm, i) in draws) t.All.Add((mm, i, InstanceRows.Transform(mm, i)));
             if (fadeDraws.TryGetValue(e, out var drawn)) t.Draws.AddRange(drawn);
             targets[name.ToLowerInvariant()] = (id++, t);
         }

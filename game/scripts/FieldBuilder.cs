@@ -978,8 +978,8 @@ public sealed class FieldBuilder
                     for (int i = 0; i < ents.Count; i++)
                     {
                         var xf = ModelBuilder.ToGodot(ents[i].Transform) * local;
-                        sm.SetInstanceTransform(i, xf);
-                        sm.SetInstanceColor(i, InstanceColor(ents[i]));
+                        InstanceRows.SetTransform(sm, i, xf);
+                        InstanceRows.SetColor(sm, i, InstanceColor(ents[i]));
                         AddTriggerDraw(ents[i], sm, i, xf);
                     }
                     visuals.AddChild(new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi++}_shimmer", Multimesh = sm, Layers = Field.ShimmerLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
@@ -1006,8 +1006,8 @@ public sealed class FieldBuilder
                         for (int i = 0; i < obj.Count; i++)
                         {
                             var xf = ModelBuilder.ToGodot(obj[i].Transform) * local;
-                            om.SetInstanceTransform(i, xf);
-                            om.SetInstanceColor(i, InstanceColor(obj[i]));
+                            InstanceRows.SetTransform(om, i, xf);
+                            InstanceRows.SetColor(om, i, InstanceColor(obj[i]));
                             AddFadeDraw(obj[i], om, i, xf, mesh, visuals, noRecv, lightOff);
                         }
                         var on = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi}_o{k}", Multimesh = om, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -1048,8 +1048,8 @@ public sealed class FieldBuilder
                 for (int i = 0; i < ents.Count; i++)
                 {
                     var xf = ModelBuilder.ToGodot(ents[i].Transform) * local;
-                    mm.SetInstanceTransform(i, xf);
-                    mm.SetInstanceColor(i, InstanceColor(ents[i]));
+                    InstanceRows.SetTransform(mm, i, xf);
+                    InstanceRows.SetColor(mm, i, InstanceColor(ents[i]));
                     AddFadeDraw(ents[i], mm, i, xf, mesh, visuals, noRecv, lightOff);
                 }
                 // the sun's shadow: a MultiMesh is culled as a whole, and its box spans the field, so as one caster every copy is drawn
@@ -1180,8 +1180,8 @@ public sealed class FieldBuilder
             for (int i = 0; i < list.Count; i++)
             {
                 var xf = ModelBuilder.ToGodot(list[i].Transform) * local;
-                mm.SetInstanceTransform(i, xf);
-                mm.SetInstanceColor(i, InstanceColor(list[i]));
+                InstanceRows.SetTransform(mm, i, xf);
+                InstanceRows.SetColor(mm, i, InstanceColor(list[i]));
                 AddTriggerDraw(list[i], mm, i, xf);
             }
             parent.AddChild(new MultiMeshInstance3D { Name = name + "_shadow", Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });

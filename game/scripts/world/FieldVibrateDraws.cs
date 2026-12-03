@@ -67,7 +67,7 @@ public sealed class FieldVibrateDraws
         {
             if (draws.Count == 0) continue;
             var t = new TriggerFade.Target();
-            foreach (var (mm, i) in draws) t.All.Add((mm, i, mm.GetInstanceTransform(i)));
+            foreach (var (mm, i) in draws) t.All.Add((mm, i, InstanceRows.Transform(mm, i)));
             if (fadeDraws.TryGetValue(e, out var drawn)) t.Draws.AddRange(drawn);
             targets[e] = (id++, t);
         }
@@ -130,13 +130,13 @@ public sealed class FieldVibrateDraws
         var off = new Vector3(o.X, o.Z, -o.Y);
         if (entry.Turn is not System.Numerics.Quaternion q)
         {
-            foreach (var (mm, i, xf) in t.Target.All) mm.SetInstanceTransform(i, new Transform3D(xf.Basis, xf.Origin + off));
+            foreach (var (mm, i, xf) in t.Target.All) InstanceRows.SetTransform(mm, i, new Transform3D(xf.Basis, xf.Origin + off));
             return;
         }
         var turn = Turn(entry.Entity, q);
         var pivot = FieldBuilder.ToGodotPoint(entry.Entity.Position);
         foreach (var (mm, i, xf) in t.Target.All)
-            mm.SetInstanceTransform(i, new Transform3D(turn * xf.Basis, turn * (xf.Origin - pivot) + pivot + off));
+            InstanceRows.SetTransform(mm, i, new Transform3D(turn * xf.Basis, turn * (xf.Origin - pivot) + pivot + off));
     }
 
     /// <summary>The rotation, in Godot's frame, that takes the entity from its rest Rotation (R = Rx * Ry * Rz) to the turn

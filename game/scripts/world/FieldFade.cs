@@ -162,7 +162,7 @@ public partial class FieldFade : Node
             foreach (var d in list)
             {
                 byDraw[(d.Mm, d.Index)] = t;
-                var b = d.Parent.GlobalTransform * d.Mm.GetInstanceTransform(d.Index) * d.Mm.Mesh.GetAabb();   // the instances are in the field's Z-up frame
+                var b = d.Parent.GlobalTransform * InstanceRows.Transform(d.Mm, d.Index) * d.Mm.Mesh.GetAabb();   // the instances are in the field's Z-up frame
                 box = first ? b : box.Merge(b);
                 first = false;
             }
@@ -319,7 +319,7 @@ public partial class FieldFade : Node
                 warmed.Add((add, cull, Format(d.Mm.Mesh), false));
                 var shell = ModelBuilder.FadeShell(ModelBuilder.FadeMaterial(colour, d.Mesh), d.Mesh);
                 var one = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = d.Mm.Mesh, InstanceCount = 1 };
-                one.SetInstanceTransform(0, d.Mm.GetInstanceTransform(d.Index));
+                one.SetInstanceTransform(0, InstanceRows.Transform(d.Mm, d.Index));
                 d.Parent.AddChild(new MultiMeshInstance3D { Name = "warm_pass", Multimesh = one, MaterialOverride = shell, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false });
                 Warmed++;
             }
@@ -661,7 +661,7 @@ public partial class FieldFade : Node
             else if (TriggerFade.Hidden(d.Mm, d.Index)) continue;
             else
             {
-                xf = d.Mm.GetInstanceTransform(d.Index);
+                xf = InstanceRows.Transform(d.Mm, d.Index);
                 if (xf.Basis.Determinant() == 0) continue;
             }
             if (HitsFaces(d.Mm.Mesh, d.Parent.GlobalTransform * xf, from, dir)) return true;
@@ -814,7 +814,7 @@ public partial class FieldFade : Node
             foreach (var d in t.Draws)
             {
                 // a hidden draw (a state, a trigger, an interact mesh's other model) is not drawn, so not faded
-                if (TriggerFade.Hidden(d.Mm, d.Index) || d.Mm.GetInstanceTransform(d.Index).Basis.Determinant() == 0) continue;
+                if (TriggerFade.Hidden(d.Mm, d.Index) || InstanceRows.Transform(d.Mm, d.Index).Basis.Determinant() == 0) continue;
                 // only a mesh whose active material is an MS2StandardMaterial gets a TransparencyStandardMaterial
                 // (bgtransparencymgr.cpp:517-520); any other (MS2GlassMaterial, no material) keeps its own draw
                 if (!ModelData.IsStandardMaterial(d.Mesh.ActiveMaterial)) continue;
@@ -823,15 +823,15 @@ public partial class FieldFade : Node
                 if (colour.NextPass is ShaderMaterial next && colour.Shader != next.Shader) colour = next;   // a fluid shell's colour pass
                 var mat = ModelBuilder.FadeMaterial(colour, d.Mesh);
                 var shell = ModelBuilder.FadeShell(mat, d.Mesh);
-                var xf = d.Mm.GetInstanceTransform(d.Index);
+                var xf = InstanceRows.Transform(d.Mm, d.Index);
                 var one = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh, InstanceCount = 1 };
                 one.SetInstanceTransform(0, xf);
-                one.SetInstanceColor(0, d.Mm.GetInstanceColor(d.Index));
+                one.SetInstanceColor(0, InstanceRows.Color(d.Mm, d.Index));
                 var node = new MultiMeshInstance3D { Name = "fade", Multimesh = one, MaterialOverride = shell, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                 if (d.NotReceiving) node.SetInstanceShaderParameter(ReceiveParam, 0f);   // the copy's own draw takes no shadow (FieldBuilder)
                 if (d.LightOff != 0) node.SetInstanceShaderParameter(LightOffParam, (float)d.LightOff);   // nor the lights its draw does not take
                 d.Parent.AddChild(node);
-                d.Mm.SetInstanceTransform(d.Index, new Transform3D(new Basis(Vector3.Zero, Vector3.Zero, Vector3.Zero), xf.Origin));
+                InstanceRows.SetTransform(d.Mm, d.Index, new Transform3D(new Basis(Vector3.Zero, Vector3.Zero, Vector3.Zero), xf.Origin));
                 var part = new Part { draw = d, xf = xf, node = node, mat = mat, shell = shell, model = d.Mesh, TestRef = d.Mesh.AlphaThreshold,
                                       centre = (d.Parent.GlobalTransform * xf * mesh.GetAabb()).GetCenter() };
                 part.SetFade(1f);
@@ -894,7 +894,7 @@ public partial class FieldFade : Node
             foreach (var p in fadeIn[t].Parts)
             {
                 // a draw a switch hid meanwhile stays hidden
-                if (p.draw != null && !TriggerFade.Hidden(p.draw.Mm, p.draw.Index)) p.draw.Mm.SetInstanceTransform(p.draw.Index, p.xf);
+                if (p.draw != null && !TriggerFade.Hidden(p.draw.Mm, p.draw.Index)) InstanceRows.SetTransform(p.draw.Mm, p.draw.Index, p.xf);
                 p.Free();
             }
             fadeIn.Remove(t);

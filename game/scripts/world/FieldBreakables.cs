@@ -60,7 +60,7 @@ public sealed class FieldBreakables
         {
             if (draws.Count == 0) continue;
             var t = new TriggerFade.Target();
-            foreach (var (mm, i) in draws) t.All.Add((mm, i, mm.GetInstanceTransform(i)));
+            foreach (var (mm, i) in draws) t.All.Add((mm, i, InstanceRows.Transform(mm, i)));
             if (fadeDraws.TryGetValue(e, out var drawn)) t.Draws.AddRange(drawn);
             targets[e] = (id++, t);
         }

@@ -129,7 +129,7 @@ public sealed class FieldTriggers
             if ((fades || kind == TriggerObjectKind.Cube) && meshDraws.TryGetValue(e, out var draws) && draws.Count > 0)
             {
                 var t = meshes[id] = new TriggerFade.Target();
-                foreach (var (mm, i) in draws) t.All.Add((mm, i, mm.GetInstanceTransform(i)));
+                foreach (var (mm, i) in draws) t.All.Add((mm, i, InstanceRows.Transform(mm, i)));
                 if (fadeDraws != null && fadeDraws.TryGetValue(e, out var drawn)) t.Draws.AddRange(drawn);
             }
             else meshes.Remove(id);
