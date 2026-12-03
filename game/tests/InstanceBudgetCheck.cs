@@ -32,7 +32,8 @@ namespace Ms2Godot.Tests;
 /// band is a trigger's to set and to clear: 82000000's turns it off for its winner camera
 /// (trigger 82000000_survival/01_survival.xml, SightRange enable 0), and then every npc up is shown.
 /// Each npc model is added once, counted and multiplied. The check fails when a field passes MS2_IUBUDGET_SHARE (default 0.75) of
-/// the buffer. Fields: MS2_IUBUDGET_FIELDS (comma separated field ids or xblocks) or 82000000, Tria, Kerning City, the two fields
+/// the buffer, or when a shadow-only draw of the field (the shadow cells, the props' shadow twins: their caster form holds
+/// none) holds a block, which the share alone would not catch at this buffer size (the old cells put 82000000 at 62%). Fields: MS2_IUBUDGET_FIELDS (comma separated field ids or xblocks) or 82000000, Tria, Kerning City, the two fields
 /// with the most npc points (02000378_bf, 02020061_bf), Black Bean's field (02000551_bf) and Blue Rook's dungeon (02200001_dg).
 /// An entry "npcs:&lt;npc id&gt;x&lt;count&gt;" is a built case: no field, that many of the npc (the check fails on
 /// 23000101x1600: 8 blocks each, 78% of 16384). A field the data set lacks is printed and skipped (a run that measures no
@@ -223,8 +224,11 @@ public partial class InstanceBudgetCheck : Node3D
         int limit = (int)(InstanceUniformCensus.BufferBlocks * share);
         var shaders = string.Join(", ", fieldTally.ByShader.OrderByDescending(x => x.Value).Take(6).Select(x => $"{x.Key} {x.Value}"));
         GD.Print($"instance budget {name}: {total} blocks of {InstanceUniformCensus.BufferBlocks} ({100.0 * total / InstanceUniformCensus.BufferBlocks:0.#}%): "
-            + $"world, props and actors {fieldTally.Blocks} ({shaders}); {npcs} spawn point npcs {npcBlocks}; {mobs} region mobs {mobBlocks}; {blocksOf.Count} npc models counted");
+            + $"world, props and actors {fieldTally.Blocks} ({shaders}; shadow-only {fieldTally.ShadowOnly}); {npcs} spawn point npcs {npcBlocks}; {mobs} region mobs {mobBlocks}; {blocksOf.Count} npc models counted");
         measured++;
+        // the field's shadow-only draws (FieldBuilder.AddShadowCells, the props' shadow twins) take the caster form, which holds no
+        // block: one that holds a block is the old shape back, which the share alone would let through at this buffer size
+        if (fieldTally.ShadowOnly > 0) fails.Add($"{name}: {fieldTally.ShadowOnly} shadow-only draws of the field hold a block (the caster form holds none)");
         if (total > limit) fails.Add($"{name}: {total} blocks, over {share:0.##} of {InstanceUniformCensus.BufferBlocks} ({limit})");
     }
 

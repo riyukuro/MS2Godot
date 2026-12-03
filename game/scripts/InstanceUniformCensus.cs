@@ -41,11 +41,11 @@ public sealed partial class InstanceUniformCensus : Node
     /// <summary>The blocks the buffer has room for: buffer_size / 16 (MAX_INSTANCE_UNIFORM_INDICES vec4s per instance).</summary>
     public static int BufferBlocks => (int)ProjectSettings.GetSetting("rendering/limits/global_shader_variables/buffer_size") / 16;
 
-    /// <summary>One census: the geometry instances under a root, the ones holding a block (and of those the hidden ones), by
-    /// shader and part, and by creator.</summary>
+    /// <summary>One census: the geometry instances under a root, the ones holding a block (and of those the hidden ones and the
+    /// shadow-only ones), by shader and part, and by creator.</summary>
     public sealed class Tally
     {
-        public int Geometry, Blocks, Hidden;
+        public int Geometry, Blocks, Hidden, ShadowOnly;
         public readonly Dictionary<string, int> ByShader = new(), BySite = new();
     }
 
@@ -67,6 +67,7 @@ public sealed partial class InstanceUniformCensus : Node
             if (list.Count == 0) continue;
             t.Blocks++;
             if (!g.IsVisibleInTree()) t.Hidden++;
+            if (g.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly) t.ShadowOnly++;
             var names = list.Select(d => d["name"].AsString()).OrderBy(s => s, System.StringComparer.Ordinal).ToArray();   // perf-ok: env-gated diagnostic and scene check, one census per call
             string shader = Shader(names) + " " + Part(g.Name);
             t.ByShader.TryGetValue(shader, out var c); t.ByShader[shader] = c + 1;
