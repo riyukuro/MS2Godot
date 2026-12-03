@@ -1215,6 +1215,9 @@ public partial class MaskShape : Node2D
         int n = poly.Length;
         if (n == 5 && poly[4] == poly[0]) n = 4;
         if (n != 4) return null;
+        // four different points: with a point repeated (an out-and-back spur, (0,0) (10,0) (10,10) (10,0)) every corner and
+        // edge test below passes, yet the outline has no area and the polygon route draws nothing
+        for (int i = 0; i < 3; i++) for (int j = i + 1; j < 4; j++) if (poly[i] == poly[j]) return null;
         float x0 = Math.Min(Math.Min(poly[0].X, poly[1].X), Math.Min(poly[2].X, poly[3].X)), x1 = Math.Max(Math.Max(poly[0].X, poly[1].X), Math.Max(poly[2].X, poly[3].X));
         float y0 = Math.Min(Math.Min(poly[0].Y, poly[1].Y), Math.Min(poly[2].Y, poly[3].Y)), y1 = Math.Max(Math.Max(poly[0].Y, poly[1].Y), Math.Max(poly[2].Y, poly[3].Y));
         for (int i = 0; i < 4; i++)
