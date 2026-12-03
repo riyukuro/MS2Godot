@@ -39,10 +39,15 @@ public class AtlasFormTests
         var (hash, version) = Current();
         Assert.That(version, Is.GreaterThanOrEqualTo(RecordedVersion), "ImageCache.Version went down");
         Assert.That(hash == RecordedHash && version == RecordedVersion, Is.True,
-            $"The atlas files' code or ImageCache.Version changed (Version {version}, hash {hash}; recorded: Version {RecordedVersion}, hash {RecordedHash}). " +
-            "The atlas cache is not keyed by the game build, so a change that alters what an atlas file holds MUST bump ImageCache.Version " +
-            "(every player's atlases are then built again once, about 10 to 15 s). If the edit leaves the bytes as they were (a rename, a comment, " +
-            "a speed-up with the same values), record the new hash here without a bump; if you bumped, record both.");
+            $"The atlas code changed: hash {hash} at ImageCache.Version {version}, recorded hash {RecordedHash} at Version {RecordedVersion} " +
+            $"(hashed: the '{Tag}' region of {ImageCacheFile} and all of {string.Join(", ", Whole)}). The per-install atlas cache is keyed by " +
+            "ImageCache.Version, not by the game build, so pick one:\n" +
+            $"(a) the edit changes what some atlas file holds (a pixel, the body layout, the compression, the file header): bump ImageCache.Version " +
+            $"to {version + (version == RecordedVersion ? 1 : 0)}, then set RecordedVersion = {version + (version == RecordedVersion ? 1 : 0)} and " +
+            $"RecordedHash = \"{hash}\" in tests/Ms2.Formats.Tests/AtlasFormTests.cs (every install decodes its atlases again once at setup, 10 to 15 s);\n" +
+            $"(b) the files stay byte for byte the same (a rename, a comment, a speed-up with the same values): set RecordedHash = \"{hash}\" and " +
+            "leave the version.\n" +
+            "Not sure: open the game's UI with MS2_UICACHE=check on an atlas cache built before the edit; an 'atlas cache: ... DIFF' line means (a).");
     }
 
     [Test]

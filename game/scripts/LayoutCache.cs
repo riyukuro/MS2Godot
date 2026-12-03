@@ -34,7 +34,7 @@ public static class LayoutCache
     /// <summary>The build part of a layout file's key: the layout format version, not a module version id. A game update that
     /// leaves the layouts as they were (any change to another library, to the game's own code) builds none of them again at
     /// setup (27 to 47 s of every player's first launch after each such update, Debug build); one that changes them bumps
-    /// <see cref="LayoutCodec.Version"/>, and LayoutFormTests holds that.</summary>
+    /// <see cref="LayoutCodec.Version"/>, and TableFormTests (Ms2.Formats.Tests) holds that.</summary>
     internal static string Build => "form" + LayoutCodec.Version;
 
     // the name as asked, case kept: a movie asked as an import's name and as its archive entry's ("CommonResource",

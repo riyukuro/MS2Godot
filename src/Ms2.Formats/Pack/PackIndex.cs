@@ -139,7 +139,7 @@ public static class PackIndex
 
     static string Piece(string archive) => "index-" + archive.Replace('\\', '/').Replace('/', '_').ToLowerInvariant();
 
-    /// <summary>What the index files hold: bump when an edit to this file changes an index's bytes (PackIndexFormTests hashes the
+    /// <summary>What the index files hold: bump when an edit to this file changes an index's bytes (TableFormTests hashes the
     /// file and fails until it is bumped or the new hash recorded). The build part of the key is this and the archive reader
     /// package's build, not Ms2.Formats' own: a game update that leaves this file as it was reads every index as before.</summary>
     internal const int FormVersion = 1;

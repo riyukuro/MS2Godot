@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>
-/// What the per-install cache form guards share (NpcBakeFormTests, AtlasFormTests): a cache keyed by its data and a form
+/// What the per-install cache form guards share (NpcBakeFormTests, AtlasFormTests, TableFormTests): a cache keyed by its data and a form
 /// version, not by the game build, is only as honest as the check that the code shaping its files has not changed without
 /// the version. These helpers read the source files, cut the regions a "&lt;tag&gt;: begin" .. "&lt;tag&gt;: end" comment pair
 /// marks, and hash the text.
@@ -48,15 +48,23 @@ static class FormGuard
         return null!;
     }
 
-    /// <summary>Every .cs file under the folder <paramref name="rel"/> (no bin/obj), in name order, each as "name\ntext\n--\n".</summary>
-    public static string ReadFolder(string rel)
+    /// <summary>Every .cs file under the folder <paramref name="rel"/> (no bin/obj) as a path from the repository root, in name order.</summary>
+    public static List<string> Files(string rel)
     {
-        var root = Path.Combine(FindRoot(), rel);
+        var root = FindRoot();
+        return Directory.GetFiles(Path.Combine(root, rel), "*.cs", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
+            .Where(f => !f.Contains("/bin/") && !f.Contains("/obj/"))
+            .OrderBy(f => f, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>Every .cs file under the folder <paramref name="rel"/> (no bin/obj) but those in <paramref name="skip"/> (paths from
+    /// the repository root), in name order, each as "name\ntext\n--\n".</summary>
+    public static string ReadFolder(string rel, IReadOnlyCollection<string> skip = null)
+    {
         var sb = new StringBuilder();
-        foreach (var f in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
-                     .Select(f => Path.GetRelativePath(FindRoot(), f).Replace('\\', '/'))
-                     .Where(f => !f.Contains("/bin/") && !f.Contains("/obj/"))
-                     .OrderBy(f => f, StringComparer.Ordinal))
+        foreach (var f in Files(rel).Where(f => skip == null || !skip.Contains(f)))
             sb.Append(f).Append('\n').Append(Read(f)).Append("\n--\n");
         return sb.ToString();
     }
