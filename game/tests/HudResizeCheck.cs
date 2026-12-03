@@ -50,6 +50,7 @@ public partial class HudResizeDriver : Node
     MovieDialog inventoryMovie;
     Ms2.Ui.Hud.InventoryController inventory;
     int step = -2, wait, failures;
+    Transform3D camAt; int camStill;
     int resizes, resizesBefore, layerResizes, layerResizesBefore, layerMovies; (double X, double Y) invAtResize; Vector2 windowBefore;
     readonly ulong startMs = Time.GetTicksMsec();
 
@@ -72,6 +73,22 @@ public partial class HudResizeDriver : Node
     static (double X, double Y) RootAt(MovieDialog m) =>
         (Ms2.Avm2.Rt.ToNumber(m.Host.Get(m.Host.Entity, "x")), Ms2.Avm2.Rt.ToNumber(m.Host.Get(m.Host.Entity, "y")));
 
+    /// <summary>The world-anchored movies (the EP gauge, uiepprogress) are placed from the camera's projection of the
+    /// player's name tag, and the follow camera eases in after the field loads (its loose, CameraFinalLoose) for a
+    /// different number of frames each run. Their start positions are read once the camera has held still for 20 frames
+    /// (within 0.001 units and 0.001 of its basis), so every step compares them under the same camera.</summary>
+    bool CameraSettled()
+    {
+        var cam = GetViewport().GetCamera3D();
+        if (cam == null) return true;
+        var t = cam.GlobalTransform;
+        if (camStill > 0 && t.Origin.DistanceTo(camAt.Origin) < 1e-3f && (t.Basis.X - camAt.Basis.X).Length() < 1e-3f
+            && (t.Basis.Y - camAt.Basis.Y).Length() < 1e-3f && (t.Basis.Z - camAt.Basis.Z).Length() < 1e-3f)
+            return ++camStill > 20;
+        camAt = t; camStill = 1;
+        return false;
+    }
+
     int TabOf() => inventory?.View?.Tab ?? -1;
 
     public override void _Process(double delta)
@@ -88,7 +105,13 @@ public partial class HudResizeDriver : Node
             return;
         }
         if (hud == null || !IsInstanceValid(hud)) { Fail("the HUD was freed"); Finish(); return; }
+        bool camSettled = CameraSettled();
         if (++wait < 40) return;
+        if (step == -1 && !camSettled)
+        {
+            if (wait < 900) return;
+            Fail("the field camera did not settle in 900 frames");
+        }
         wait = 0;
         if (step == -1)
         {
