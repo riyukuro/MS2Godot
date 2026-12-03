@@ -79,7 +79,9 @@ public static class UiCode
         // its precompiled image when the setup step made it (Precompiled.Compile): the same assembly, without the JIT
         var image = Precompiled.ImageOf(dll);
         int n = GeneratedCode.LoadAssembly(image ?? dll);
-        GD.Print($"UI code: {n} blocks from {image ?? dll}; libraries: {Precompiled.Describe(OS.IsStdOutVerbose() || Ms2Godot.Ui.PerfLog.On)}");
+        // render thread: the thread model in use (docs/render-thread.md); on the main thread, safe draws here, separate does not
+        string renderThread = RenderingServer.IsOnRenderThread() ? "safe" : "separate";
+        GD.Print($"UI code: {n} blocks from {image ?? dll}; libraries: {Precompiled.Describe(OS.IsStdOutVerbose() || Ms2Godot.Ui.PerfLog.On)}; render thread: {renderThread}");
         return loaded = true;
     }
 
