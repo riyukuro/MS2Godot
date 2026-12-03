@@ -44,7 +44,7 @@ public partial class EffectPreloadCheck : Node
         try { Run(fails); }
         catch (Exception e) { fails.Add(e.ToString()); }
         if (pre == null || fails.Count > 0) Finish();
-        else { AddChild(pre); warming = pre.Warming; }
+        else warming = pre.Warming;
     }
 
     /// <summary>The made effects wait in the preload, hidden, until a frame has drawn a camera with them: three frames
@@ -151,6 +151,7 @@ public partial class EffectPreloadCheck : Node
         lease = new NifCache.Lease();
         var mb = new ModelBuilder(spec, packs);
         pre = Activator.CreateInstance(PreloadType, packs, mb, lease);
+        AddChild(pre);     // a field's preload is in the tree (Field adds it before its list); Queued counts those
         pre.AddSkill(skill, 1, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         foreach (int npc in npcs) pre.AddNpc(npc);
         int files = mine.Union(theirs, StringComparer.OrdinalIgnoreCase).Count();
@@ -163,15 +164,21 @@ public partial class EffectPreloadCheck : Node
         Check(steps == files, $"{steps} steps for {files} effect files");
         Check(QueuedAll() == 0, $"{QueuedAll()} files counted queued after the list was worked through");
 
-        // a preload that leaves the tree (the field freed) with files still listed no longer counts them
+        // only a preload in the tree counts its files: one given files out of the tree counts none (no count is left
+        // behind if it is freed there), counts them once added, and no longer once it leaves the tree or is freed
         dynamic gone = Activator.CreateInstance(PreloadType, packs, new ModelBuilder(spec, packs), lease);
         foreach (int npc in npcs) gone.AddNpc(npc);
         int left = gone.Pending;
+        Check(left > 0 && QueuedAll() == 0, $"{QueuedAll()} files counted queued for a preload out of the tree with {left} listed");
         AddChild(gone);
-        Check(left > 0 && QueuedAll() == left, $"{QueuedAll()} files counted queued for a second preload's {left}");
+        Check(QueuedAll() == left, $"{QueuedAll()} files counted queued for a second preload's {left}");
+        RemoveChild(gone);
+        Check(QueuedAll() == 0, $"{QueuedAll()} files still counted queued after the preload holding them left the tree");
+        AddChild(gone);
+        Check(QueuedAll() == left, $"{QueuedAll()} files counted queued after the preload came back to the tree with {left} listed");
         RemoveChild(gone);
         gone.Free();
-        Check(QueuedAll() == 0, $"{QueuedAll()} files still counted queued after the preload holding them left the tree");
+        Check(QueuedAll() == 0, $"{QueuedAll()} files still counted queued after the preload holding them was freed");
 
         // every nif part's scene is in the model cache and its drawn meshes are built
         var nifs = mine.Concat(theirs).SelectMany(x => table.Get(x) ?? new List<EffectPart>())

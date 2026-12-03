@@ -73,7 +73,13 @@ public sealed partial class EffectPreload : Node
     /// (FieldContents' settle, one hold with the npc bakes' wait, at most its SettleHoldMs), so the effects of what arrives
     /// with the field's entry (the own PC's skill book with its FieldAddUser, the server's npcs) are built behind it and
     /// not in the first frames of play.</summary>
-    public static int Queued { get; private set; }
+    public static int Queued
+    {
+        get { int n = 0; for (int i = 0; i < inTree.Count; i++) n += inTree[i].queue.Count; return n; }
+    }
+    /// <summary>The preloads in the tree, whose lists <see cref="Queued"/> counts: read from the lists themselves, so a
+    /// preload freed, or given files while out of the tree, cannot leave a count behind that holds every later settle.</summary>
+    static readonly List<EffectPreload> inTree = new();
 
     public EffectPreload(PackSet packs, ModelBuilder mb, NifCache.Lease lease)
     {
@@ -112,7 +118,7 @@ public sealed partial class EffectPreload : Node
 
     public void AddFile(string xml, int casterKind)
     {
-        if (!string.IsNullOrEmpty(xml) && listed.Add(xml)) { queue.Enqueue((xml, casterKind)); Queued++; }
+        if (!string.IsNullOrEmpty(xml) && listed.Add(xml)) queue.Enqueue((xml, casterKind));
     }
 
     /// <summary>An npc's own effects as NpcLayer plays them (its keep and create effects at the spawn, its regen effect, the
@@ -158,7 +164,6 @@ public sealed partial class EffectPreload : Node
         if (queue.Count == 0) return false;
         long t0 = Stopwatch.GetTimestamp();
         var (xml, kind) = queue.Dequeue();
-        Queued--;
         Files++;
         if (table.Get(xml) is { } parts)
         {
@@ -231,9 +236,6 @@ public sealed partial class EffectPreload : Node
             GD.Print($"MS2Godot effect preload after the load: {LateFiles} effect files, {Built} built in all, {LateCoveredMs:0} ms covered, {LatePlayMs:0} ms in frames of play (longest step {LatePlayMaxStepMs:0} ms)");
     }
 
-    public override void _ExitTree()
-    {
-        Queued -= queue.Count;     // a freed field's list is no longer worked through
-        queue.Clear();
-    }
+    public override void _EnterTree() => inTree.Add(this);
+    public override void _ExitTree() => inTree.Remove(this);
 }
