@@ -211,17 +211,37 @@ public sealed class AnimBake
     /// refused.</summary>
     public bool Finish(ModelBuilder mb)
     {
-        if (Refused != null) return false;
-        if (Texture != null) return Meshes != null;
-        Prepare();
-        var sw = Stopwatch.StartNew();
-        Texture = ImageTexture.CreateFromImage(image);
-        image = null;
-        BuildMeshes(mb);
-        meshArrays = null;
-        MeshMs = sw.Elapsed.TotalMilliseconds;
+        while (!FinishStep(mb, double.PositiveInfinity)) { }
         return Refused == null;
     }
+
+    /// <summary><see cref="Finish"/> a part at a time: the texture, then meshes until <paramref name="budgetMs"/> of main
+    /// thread time is spent (at least one part a call). True once all is made, or refused.</summary>
+    public bool FinishStep(ModelBuilder mb, double budgetMs)
+    {
+        if (Refused != null || finished) return true;
+        long start = Stopwatch.GetTimestamp();
+        if (Texture == null)
+        {
+            Prepare();
+            Texture = ImageTexture.CreateFromImage(image);
+            image = null;
+            Meshes = new ArrayMesh[Data.Meshes.Count];
+        }
+        else if (!BuildMesh(mb, meshAt++)) return true;
+        while (meshAt < Meshes.Length)
+        {
+            if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > budgetMs) { MeshMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds; return false; }
+            if (!BuildMesh(mb, meshAt++)) return true;
+        }
+        meshArrays = null;
+        finished = true;
+        MeshMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        return true;
+    }
+
+    bool finished;
+    int meshAt;
 
     /// <summary>An entry (identity bind) for each bone no mesh is bound to, after the palette.</summary>
     void BoneEntries()
@@ -703,22 +723,20 @@ public sealed class AnimBake
         return new Transform3D(new Basis(q).Scaled(new Vector3(s, s, s)), new Vector3(a[at + 4], a[at + 5], a[at + 6]));
     }
 
-    void BuildMeshes(ModelBuilder mb)
+    /// <summary>Mesh <paramref name="i"/> of the bake (none when the bake does not cover it). False when it refuses the bake.</summary>
+    bool BuildMesh(ModelBuilder mb, int i)
     {
-        Meshes = new ArrayMesh[Data.Meshes.Count];
-        for (int i = 0; i < Data.Meshes.Count; i++)
-        {
-            if (meshArrays[i] == null) continue;
-            var m = Data.Meshes[i];
-            // the custom formats BuildMesh gives a character mesh: none
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, meshArrays[i]);
-            var baked = BakedCopy(mb.CharacterMaterial(m));
-            if (baked == null) { Refused = $"mesh {m.Name}: no character material"; Meshes = null; return; }
-            mesh.SurfaceSetMaterial(0, baked);
-            mesh.CustomAabb = Bounds;
-            Meshes[i] = mesh;
-        }
+        if (i >= Meshes.Length || meshArrays[i] == null) return true;
+        var m = Data.Meshes[i];
+        // the custom formats BuildMesh gives a character mesh: none
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, meshArrays[i]);
+        var baked = BakedCopy(mb.CharacterMaterial(m));
+        if (baked == null) { Refused = $"mesh {m.Name}: no character material"; Meshes = null; meshArrays = null; return false; }
+        mesh.SurfaceSetMaterial(0, baked);
+        mesh.CustomAabb = Bounds;
+        Meshes[i] = mesh;
+        return true;
     }
 
     /// <summary>A copy of <paramref name="m"/> in the BAKED_SKIN form with this bake's texture (one per source material);

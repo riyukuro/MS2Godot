@@ -189,11 +189,15 @@ public sealed class NpcBakes
         string why = b == null ? "failed" : b.Refused;
         if (b != null && b.Refused == null)
         {
-            // one model's texture and meshes per frame: the rest are settled on the next frames (their npcs meanwhile stay
-            // on the skeleton route)
-            ulong frame = Engine.GetProcessFrames();
-            if (!Blocking && finishedAt == frame) return null;
-            finishedAt = frame;
+            // one model's texture or meshes a frame, about a millisecond's worth: the rest are made on the next frames
+            // (their npcs meanwhile stay on the skeleton route)
+            if (!Blocking)
+            {
+                ulong frame = Engine.GetProcessFrames();
+                if (finishedAt == frame) return null;
+                finishedAt = frame;
+                if (!b.FinishStep(mb, FinishBudgetMs)) return null;
+            }
             if (!b.Finish(mb)) { b = null; why = "no texture or mesh"; }
         }
         if (b != null && b.Refused != null) b = null;
@@ -202,6 +206,9 @@ public sealed class NpcBakes
     }
 
     ulong finishedAt = ulong.MaxValue;
+
+    /// <summary>The main thread time a frame gives a bake's texture and meshes (<see cref="AnimBake.FinishStep"/>).</summary>
+    const double FinishBudgetMs = 1.0;
 
     /// <summary>The model's bake is known: <see cref="Get"/> returns it from now on (null: refused or failed).</summary>
     public bool Settled(string kfmEntry) => kfmEntry != null && ready.ContainsKey(kfmEntry);

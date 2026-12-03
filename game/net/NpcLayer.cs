@@ -954,6 +954,9 @@ public sealed class NpcLayer
                 continue;
             }
             if (Now - i.ChangedAt < BakeSwapQuiet || i.Fade != null) { PoseFreeAhead(i); continue; }
+            // this frame's Get may already have spent the share on a bake's texture or meshes (NpcBakes, about 1 ms a
+            // frame): the move then waits for the next frame rather than adding its cost to this one
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds > BakeSwapBudgetMs) break;
             pendingBake.RemoveAt(k);
             if (gate != null) gate.Settle(p);   // stopped off screen: it pays what it owes first
             i.FaceTex?.Release();
