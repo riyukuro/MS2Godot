@@ -1349,7 +1349,7 @@ public sealed class ModelBuilder
         var images = new Godot.Collections.Array<Image>();
         foreach (var f in frames)
         {
-            var img = Texture(f)?.GetImage();
+            var img = FrameImage(f);
             if (img == null || (images.Count > 0 && (img.GetSize() != images[0].GetSize() || img.GetFormat() != images[0].GetFormat()
                                                     || img.HasMipmaps() != images[0].HasMipmaps())))
             {
@@ -1372,7 +1372,29 @@ public sealed class ModelBuilder
     {
         keep?.Use("tex:" + fileName.ToLowerInvariant());
         if (textures.TryGetValue(fileName, out var t)) return t;
-        Texture2D tex = null;
+        var (archive, entry) = Find(fileName);
+        // the process's texture cache (NifCache, the client's CNifLoadingService): a texture a field, an effect or
+        // a character view loaded before is not read and decoded again; class 5 (DependTime) as the field's
+        // palette textures and the item and effect texture loads take it
+        var tex = entry == null ? null : Dds(archive, entry);
+        textures[fileName] = tex;
+        return tex;
+    }
+
+    /// <summary>
+    /// A flipbook frame's pixels, decoded from its archive entry (null when missing or unreadable). Not the frame texture's
+    /// GetImage: that reads the texture back from the GPU through the rendering server, a wait on the render thread (with a
+    /// separate render thread, until it has drawn the frame before) and a readback per frame, on an effect's first play.
+    /// </summary>
+    Image FrameImage(string fileName)
+    {
+        var (archive, entry) = Find(fileName);
+        return entry == null ? null : Decode(archive, entry);
+    }
+
+    /// <summary>The archive entry of a NIF's texture name (a warning when no archive has it).</summary>
+    (string Archive, string Entry) Find(string fileName)
+    {
         string entry = null, archive = null;
         foreach (var a in TextureArchives)
             if ((entry = packs.FindByFileName(a, fileName)) != null) { archive = a; break; }
@@ -1387,13 +1409,7 @@ public sealed class ModelBuilder
                 if ((entry = packs.FindByFileName(a, dds)) != null) { archive = a; break; }
         }
         if (entry == null) GD.PushWarning($"texture {fileName} not found in {string.Join(", ", TextureArchives)}");
-        else
-            // the process's texture cache (NifCache, the client's CNifLoadingService): a texture a field, an effect or
-            // a character view loaded before is not read and decoded again; class 5 (DependTime) as the field's
-            // palette textures and the item and effect texture loads take it
-            tex = Dds(archive, entry);
-        textures[fileName] = tex;
-        return tex;
+        return (archive, entry);
     }
 
     /// <summary>A texture by its entry in an archive, folder and all (an emotion's texture animation names its frames by
@@ -1411,15 +1427,22 @@ public sealed class ModelBuilder
     Texture2D Dds(string archive, string entry) =>
         NifCache.Texture(packs, (archive + "/" + entry).ToLowerInvariant(), NifCache.CacheClass.DependTime, () =>
         {
-            var img = new Image();
-            var bytes = packs.Read(archive, entry);
-            // a header Godot's reader refuses yet the client's takes (an unflagged linear size: textures/effect/none002.dds)
-            // goes over with that field cleared
-            var err = IsPng(bytes) ? img.LoadPngFromBuffer(bytes) : img.LoadDdsFromBuffer(Ms2.Formats.Pixels.DdsPixels.ForGodotReader(bytes));
-            if (err == Error.Ok) return ImageTexture.CreateFromImage(img);
-            GD.PushWarning($"texture {entry}: {err}");
-            return null;
+            var img = Decode(archive, entry);
+            return img == null ? null : ImageTexture.CreateFromImage(img);
         });
+
+    Image Decode(string archive, string entry)
+    {
+        var img = new Image();
+        var bytes = packs.Read(archive, entry);
+        // a header Godot's reader refuses yet the client's takes (an unflagged linear size: textures/effect/none002.dds)
+        // goes over with that field cleared
+        var err = IsPng(bytes) ? img.LoadPngFromBuffer(bytes) : img.LoadDdsFromBuffer(Ms2.Formats.Pixels.DdsPixels.ForGodotReader(bytes));
+        if (err == Error.Ok) return img;
+        GD.PushWarning($"texture {entry}: {err}");
+        img.Dispose();
+        return null;
+    }
 
     /// <summary>The PNG signature (89 50 4E 47 0D 0A 1A 0A) at the start of <paramref name="b"/>.</summary>
     static bool IsPng(byte[] b) =>
