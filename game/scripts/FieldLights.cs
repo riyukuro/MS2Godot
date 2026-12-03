@@ -144,8 +144,10 @@ public static class FieldLights
         }
         else
         {
-            image.SetData(MaxLights, Rows, false, Image.Format.Rgbaf, bytes);
-            texture.Update(image);
+            // a new Image each time: with a separate render thread the update keeps a reference to it and reads it later, so
+            // rewriting the one image (SetData) could swap its data under that read; 2.3 KB, only when a light changes
+            using var next = Image.CreateFromData(MaxLights, Rows, false, Image.Format.Rgbaf, bytes);
+            texture.Update(next);
         }
         RenderingServer.GlobalShaderParameterSet("ms2_light_count", (float)count);
     }

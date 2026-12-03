@@ -239,16 +239,16 @@ public partial class VideoPlayerNode : Node2D
         QueueRedraw();
     }
 
+    /// <summary>A new Image each frame: with a separate render thread the texture's create and update keep a reference to the
+    /// image and read it later, so a reused image (SetData) could be rewritten before the read. The previous wrapper is let go
+    /// (the queued update holds its own reference).</summary>
     static void Plane(ref Image img, ref ImageTexture tex, byte[] data, int w, int h)
     {
-        if (img == null || img.GetWidth() != w || img.GetHeight() != h)
-        {
-            img = Image.CreateFromData(w, h, false, Image.Format.L8, data);
-            tex = ImageTexture.CreateFromImage(img);
-            return;
-        }
-        img.SetData(w, h, false, Image.Format.L8, data);
-        tex.Update(img);
+        var next = Image.CreateFromData(w, h, false, Image.Format.L8, data);
+        if (img == null || tex == null || img.GetWidth() != w || img.GetHeight() != h) tex = ImageTexture.CreateFromImage(next);
+        else tex.Update(next);
+        img?.Dispose();
+        img = next;
     }
 
     public override void _Draw()
