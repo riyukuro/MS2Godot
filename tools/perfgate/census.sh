@@ -63,9 +63,13 @@ s = s.replace("[preset.0.options]\n", f'[preset.0.options]\n\ncustom_template/de
 open(p, "w").write(s)
 PY
   fi
+  # the export writes a .uid file beside every script that has none (about 600): it takes back out the ones it added
+  newuids() { git -C "$root" ls-files --others --exclude-standard -- 'game/*.uid' | sort; }
+  newuids > "$exp/uids.before"
   echo "census: exporting the release build to $exp (a few minutes)"
   (cd "$root/game" && "$godot" --headless --path . --log-file "$exp/export.log" --export-release Linux "$exp/MS2Godot.x86_64" > "$exp/export.out" 2>&1)
   rc=$?
+  newuids | comm -13 "$exp/uids.before" - | (cd "$root" && xargs -r -d '\n' rm -f --)
   if [ -n "${GODOT_TEMPLATE:-}" ]; then cp "$exp/export_presets.cfg.saved" "$preset"; trap - EXIT; fi
   [ $rc = 0 ] && [ -x "$exp/MS2Godot.x86_64" ] || { echo "census: export failed (rc $rc, $exp/export.out; no export templates? set GODOT_TEMPLATE)" >&2; exit 2; }
 fi
