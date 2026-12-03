@@ -120,6 +120,28 @@ public class KeptBoundsTests
         }
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    /// <summary>
+    /// A button's state object stays the button's (its changes reach the button) while it is still one of the states:
+    /// one object given as both the up and the hit state keeps the hit state's bounds current after the up state is
+    /// given another object.
+    /// </summary>
+    [Test]
+    public void AStateKeptInAnotherSlotStaysTheButtons()
+    {
+        var (rt, p) = Empty();
+        var button = (AsSimpleButton)rt.GetClass("flash.display.SimpleButton").Construct();
+        var both = Sprite(rt);
+        both.graphics.beginFill(0xff); both.graphics.drawRect(0, 0, 10, 10);
+        button.upState = both; button.hitTestState = both;
+        p.Stage.addChild(button);
+        button.upState = Sprite(rt);
+        Assert.That(p.Stage.MemoBounds(), Is.EqualTo(Fresh(p.Stage)), "before");
+        both.x = 500;
+        Assert.That(p.Stage.MemoBounds(), Is.EqualTo(Fresh(p.Stage)), "the hit state moved");
+        Assert.That(p.HitTestShapes(505, 5), Is.True, "the point over the moved hit state");
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }
 
 static class KeptBoundsTestsExt

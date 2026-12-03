@@ -742,20 +742,22 @@ public class AsSimpleButton : AsInteractiveObject
     [As] public bool enabled { get; set; } = true;
     [As] public bool useHandCursor { get; set; } = true;
     [As] public bool trackAsMenu { get; set; }
-    // the states are drawn under the button without being its children: their marks go up to it (MarkOwner)
+    // the states are drawn under the button without being its children: their marks go up to it (MarkOwner); an object
+    // given to several states stays the button's until it is none of them
     AsDisplayObject up, over, down, hit;
-    AsDisplayObject SetState(AsDisplayObject old, AsDisplayObject value)
+    void SetState(ref AsDisplayObject slot, AsDisplayObject value)
     {
-        if (old == value) return old;
-        if (old != null && old.MarkOwner == this) old.MarkOwner = null;
+        var old = slot;
+        if (old == value) return;
+        slot = value;
+        if (old != null && old.MarkOwner == this && old != up && old != over && old != down && old != hit) old.MarkOwner = null;
         if (value != null) { value.MarkOwner = this; value.MarkChanged(true); }
         MarkChanged();
-        return value;
     }
-    [As] public AsDisplayObject upState { get => up; set => up = SetState(up, value); }
-    [As] public AsDisplayObject overState { get => over; set => over = SetState(over, value); }
-    [As] public AsDisplayObject downState { get => down; set => down = SetState(down, value); }
-    [As] public AsDisplayObject hitTestState { get => hit; set => hit = SetState(hit, value); }
+    [As] public AsDisplayObject upState { get => up; set => SetState(ref up, value); }
+    [As] public AsDisplayObject overState { get => over; set => SetState(ref over, value); }
+    [As] public AsDisplayObject downState { get => down; set => SetState(ref down, value); }
+    [As] public AsDisplayObject hitTestState { get => hit; set => SetState(ref hit, value); }
     [As] public AsObject soundTransform { get; set; }
     string state = "up";
     public string State { get => state; set { if (state != value) { state = value; MarkChanged(); } } }
