@@ -183,7 +183,9 @@ public sealed class NpcBakes
             work[kfmEntry] = t = Task.Run(async () =>
             {
                 var r = Cached(kfmEntry, md) ?? await Bake(kfmEntry, md, seqs, idle, folder);
-                r?.Prepare();   // the texture's image and the meshes' arrays, here rather than on the main thread
+                // the texture's image and the meshes' arrays (engine objects), here rather than on the main thread, while the
+                // engine is up: a read finishing after the quit leaves them to Finish
+                lock (EngineCalls.Gate) if (!EngineCalls.Closed) r?.Prepare();
                 return r;
             });
         }

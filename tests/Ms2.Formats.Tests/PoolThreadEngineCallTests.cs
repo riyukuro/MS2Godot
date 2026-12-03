@@ -44,10 +44,16 @@ public class PoolThreadEngineCallTests
             "a failed login send: the warning goes through EngineCalls"),
         new("net/LiveSession.cs", "ContinueWith(_ => active.Dispose()", null,
             "closes the socket (Ms2.Net, no engine)"),
-        new("scripts/NpcBakes.cs", "tcs.SetResult(Load(kfmEntry, md, seqs, idle, folder))", null,
-            "an npc model's animation bake: kf reads (PackSet, NifFile, KfAnimation), AnimBake.Compute and Serialize (structs and " +
-            "arrays, no engine objects) and the cache write (CacheStore); the texture and meshes are made on the main thread " +
-            "(AnimBake.Finish) and the warnings go through EngineCalls"),
+        new("scripts/NpcBakes.cs", "Parallel.ForEach(todo,", null,
+            "the setup's npc animation bakes: kf and nif reads (PackSet, KfmFile, NifFile, ModelData), AnimBake.Compute and " +
+            "Serialize (structs and arrays, no engine objects) and the cache write (CacheStore); the failures are counted"),
+        new("scripts/NpcBakes.cs", "Cached(kfmEntry, md) ?? await Bake(", "EngineCalls.Gate",
+            "an npc model's bake at its first use: the cache read (CacheStore, AnimBake.Deserialize: no engine) or the bake " +
+            "below; AnimBake.Prepare builds the texture's Image and the meshes' arrays, under EngineCalls.Gate while the quit has " +
+            "not closed it; the texture and meshes are made on the main thread (AnimBake.Finish)"),
+        new("scripts/NpcBakes.cs", "tcs.SetResult(BakeNow(kfmEntry, md, seqs, idle, folder))", null,
+            "an npc model baked at its first use, one at a time: kf reads (PackSet, KfAnimation), AnimBake.Compute and Serialize " +
+            "(structs and arrays, no engine objects) and the cache write (CacheStore); the lines go through EngineCalls"),
         new("tests/OptionsThreadsCheck.cs", "new Thread(() =>", null,
             "the options-threads check scene: reads the options from 8 threads on purpose and joins them before it quits"),
     };

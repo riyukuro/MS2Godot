@@ -18,6 +18,13 @@ public static class EngineCalls
     static volatile bool closed;
     static readonly ConcurrentQueue<(bool Warning, string Text)> pending = new();
 
+    /// <summary>Held by a worker for an engine call it makes itself (an engine object built off the main thread) and by the
+    /// quit while it closes; a worker checks <see cref="Closed"/> under it, so no such call runs into the engine's teardown.</summary>
+    public static readonly object Gate = new();
+
+    /// <summary>The quit has closed the engine calls (read under <see cref="Gate"/>).</summary>
+    public static bool Closed => closed;
+
     /// <summary>Whether the caller is the engine's main thread (the one that opened the queue).</summary>
     public static bool OnMainThread => System.Environment.CurrentManagedThreadId == mainThread;
 
@@ -53,7 +60,10 @@ public static class EngineCalls
     /// <summary>The quit: the queued lines are written, later ones go to standard error.</summary>
     internal static void Close()
     {
-        Drain();
-        closed = true;
+        lock (Gate)
+        {
+            Drain();
+            closed = true;
+        }
     }
 }
