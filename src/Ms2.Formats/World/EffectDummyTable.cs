@@ -112,8 +112,14 @@ public sealed class EffectDummyTable
         pc = pcRows ?? new();
     }
 
-    /// <summary>Reads both tables from the Xml pack; a table that is missing gives no rows.</summary>
-    public static EffectDummyTable Load(PackSet packs)
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, EffectDummyTable> loaded = new();
+
+    /// <summary>Both tables of the Xml pack (a table that is missing gives no rows), read once per pack set: the client
+    /// loads them once at start, and the callers ask per spawn and per frame (the name tags, the chat balloons). The rows
+    /// are shared and read-only.</summary>
+    public static EffectDummyTable Load(PackSet packs) => loaded.GetValue(packs, Read);
+
+    static EffectDummyTable Read(PackSet packs)
     {
         XElement Root(string entry) =>
             packs.Exists("Xml", entry) ? PackXml.Parse(packs.Read("Xml", entry)).Root : null;

@@ -239,4 +239,20 @@ public class EffectDummyTests
         foreach (int g in new[] { 0, 1 })
             Assert.That(EffectDummyTable.Find(t.Pc(g), "Eff_UI"), Is.Not.Null, $"gender {g}");
     }
+
+    /// <summary>The tables are read once per pack set: the name tags and the chat balloons ask for them every frame, and
+    /// each ask parsed both XML files again (0.6 GB over a 20 min play). Another pack set reads its own.</summary>
+    [Test]
+    [GameData]
+    public void TablesAreReadOncePerPackSet()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var t = EffectDummyTable.Load(packs);
+        Assert.That(EffectDummyTable.Load(packs), Is.SameAs(t));
+        using var other = new PackSet(DataSets.Dir());
+        Assert.That(EffectDummyTable.Load(other), Is.Not.SameAs(t));
+        Assert.That(EffectDummyTable.Load(other).Pc(1).Count, Is.EqualTo(t.Pc(1).Count));
+        long bytes = Alloc.Least(() => { for (int i = 0; i < 100; i++) EffectDummyTable.Load(packs).Pc(1); });
+        Assert.That(bytes, Is.Zero, "100 asks of the loaded tables");
+    }
 }
