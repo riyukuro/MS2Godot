@@ -1244,6 +1244,9 @@ public sealed class FieldBuilder
     /// Only the copies whose FieldEntity.CastsShadow holds are passed (IsCastingShadow: grass, flowers, fences, water).</summary>
     void AddShadowCells(Node parent, string name, Mesh mesh, List<FieldEntity> ents, Transform3D local)
     {
+        // the drawn material in its form with no instance uniform (ModelBuilder.FieldCaster): a cell holds no block of the
+        // 4096-block instance uniform buffer, which the cells of a large field (82000000: about 2800) alone would pass
+        var caster = ModelBuilder.FieldCaster(mesh);
         foreach (var cell in ents.GroupBy(CellKey))
         {
             var list = cell.ToList();
@@ -1255,7 +1258,7 @@ public sealed class FieldBuilder
                 InstanceRows.SetColor(mm, i, InstanceColor(list[i]));
                 AddTriggerDraw(list[i], mm, i, xf);
             }
-            parent.AddChild(new MultiMeshInstance3D { Name = name + "_shadow", Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
+            parent.AddChild(new MultiMeshInstance3D { Name = name + "_shadow", Multimesh = mm, MaterialOverride = caster, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
             ShadowCasters++;
         }
     }

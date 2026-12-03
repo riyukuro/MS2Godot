@@ -167,12 +167,23 @@ varying vec2 env_uv;
 // (a fluid mesh draws SHELL with a BLEND colour pass as next_pass), so ms2_light_off is index 0 in all of them.
 // The field lights that do not reach this copy, one bit per light in FieldLights order (FieldLightSet.Unlit: the client's
 // per-receiver relight, range and MaxPointLights / MaxSpotLights); 0, the default, takes every light.
+// The CASTER form (ModelBuilder.FieldCaster: the field's shadow-only cells) declares no instance uniform: Godot gives every
+// instance whose materials declare one a block of the instance uniform buffer (4096 blocks in all), and a shadow-only draw
+// uses neither value.
+#ifdef CASTER
+const float ms2_light_off = 0.0;
+#else
 instance uniform float ms2_light_off = 0.0;
+#endif
 #ifdef LIT
 varying vec3 sun_share;  // the sun's part of the output colour (gamma), which the shadow scales in light()
 // 0 for copies the client takes out of the shadow's receiver list (ShadowReceivers: IsReceivingShadow off, or a
 // UseShellRender instancing batch below shadow level 4): the sun's share is then not scaled by the shadow
+#ifdef CASTER
+const float ms2_receive = 1.0;
+#else
 instance uniform float ms2_receive = 1.0;
+#endif
 // the per-vertex form: the lit colour and the same in the sun's full shadow, from the vertex shader
 varying vec3 vert_lit;
 varying vec3 vert_lit0;

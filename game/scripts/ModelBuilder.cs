@@ -731,7 +731,32 @@ public sealed class ModelBuilder
         var defines = forms + (cull != null ? $"#define {cull}\n" : "");
         fieldShaders[key] = sh = new Shader { Code = defines.Length == 0 ? fieldCode : fieldCode.Insert(nl, defines) };
         fieldCull[sh] = cull;
+        fieldForms[sh] = forms;
         return sh;
+    }
+
+    static readonly Dictionary<Shader, string> fieldForms = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Material, ShaderMaterial> fieldCasters = new();
+
+    /// <summary>
+    /// The material a shadow-only copy of a field mesh draws with (FieldBuilder's shadow caster cells): the mesh's own field
+    /// material, parameters and all, in the CASTER form of its shader, which declares no instance uniform. The drawn form's
+    /// ms2_light_off and ms2_receive only change the lit colour, which the shadow pass does not write, so the shadow is the
+    /// same; without them the copy holds no block of Godot's instance uniform buffer (one per instance whose materials
+    /// declare any, 4096 in all). One per drawn material, shared by all its cells. Null when the mesh's material is not a
+    /// field form with no next pass.
+    /// </summary>
+    public static ShaderMaterial FieldCaster(Mesh mesh)
+    {
+        if (mesh.GetSurfaceCount() != 1 || mesh.SurfaceGetMaterial(0) is not ShaderMaterial sm || sm.NextPass != null
+            || sm.Shader == null || !fieldForms.TryGetValue(sm.Shader, out var forms)) return null;
+        if (!fieldCasters.TryGetValue(sm, out var caster))
+        {
+            caster = (ShaderMaterial)sm.Duplicate();
+            caster.Shader = FieldVariant(forms + "#define CASTER\n", fieldCull[sm.Shader]);
+            fieldCasters.Add(sm, caster);
+        }
+        return caster;
     }
 
     /// <summary>The cull define for a mesh's NiStencilProperty draw mode (ModelMesh.DrawMode), as NiDX9RenderState maps it
