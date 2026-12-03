@@ -1246,7 +1246,7 @@ public sealed class FieldBuilder
     {
         // the drawn material in its form with no instance uniform (ModelBuilder.FieldCaster): a cell holds no block of the
         // instance uniform buffer (InstanceUniformCensus.BufferBlocks), of which the cells of a large field (82000000: about
-        // 2800) took two thirds at the default size
+        // 2700) took two thirds at the default size
         var caster = ModelBuilder.FieldCaster(mesh);
         foreach (var cell in ents.GroupBy(CellKey))
         {

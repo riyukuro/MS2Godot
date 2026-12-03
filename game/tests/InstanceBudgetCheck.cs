@@ -38,8 +38,8 @@ namespace Ms2Godot.Tests;
 /// 23000101x1600: 8 blocks each, 78% of 16384). A field the data set lacks is printed and skipped (a run that measures no
 /// field fails). Not counted, so the rest of the buffer is theirs: the players (a pc holds none until it is faded once, by an
 /// invincibility blink or an alpha buff through NodeFade, and then its body, equips and face hold about 21 blocks until it
-/// leaves: Tria's capacity of 200 is about 4200, 100 players on 82000000 about 2100, which with its 6835 at shadow level 4 is
-/// 55% of 16384), their pets and mounts, the skill and hit effects of a fight, and the UI's 3D views (a portrait copy of a
+/// leaves: Tria's capacity of 200 is about 4200, 100 players on 82000000 about 2100, which with its 7379 at shadow level 4 is
+/// 58% of 16384), their pets and mounts, the skill and hit effects of a fight, and the UI's 3D views (a portrait copy of a
 /// pc, about 21 more). Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when every field is within the share,
 /// else 1.
 /// </summary>
