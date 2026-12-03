@@ -221,6 +221,7 @@ public partial class LiveSession
                 GD.Print($"live: combat {step}: {(hud.SubmitChatLine("/warp " + step[5..]) ? "sent" : "no chat window")}");
                 await until(() => entered > 0, 60 * 90); await frames(240);
                 live.FieldEntered -= Entered;
+                if (flow.GetTree().CurrentScene is Ui.HudScene next) hud = next;      // a warp that changes the game server builds a new hud
                 Check($"the field entry after the warp (map {live.CurrentEntry?.MapId})", entered > 0);
                 continue;
             }
