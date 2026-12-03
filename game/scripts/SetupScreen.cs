@@ -236,8 +236,9 @@ public partial class SetupScreen : Control
     }
 
     /// <summary>The setup bake's worker threads: every core but one, at most one per 768 MB of the free memory
-    /// (<paramref name="mem"/>: OS.GetMemoryInfo; a bake holds its model's clips and frames while it runs, the whole data
-    /// on 31 threads peaked at 3.6 GB, so the share is wide), at least one.</summary>
+    /// (<paramref name="mem"/>: OS.GetMemoryInfo; a bake holds its model's clips and frames while it runs, the biggest
+    /// bosses ~260 MB, the mean ~23 MB; the whole data peaked at 1.3 GB on 6 threads and 2.0-2.4 GB on 31, so the share
+    /// is wide), at least one.</summary>
     internal static int BakeThreads(Godot.Collections.Dictionary mem)
     {
         long free = mem.TryGetValue("available", out var v) ? v.AsInt64() : -1;

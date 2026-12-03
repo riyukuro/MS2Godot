@@ -115,33 +115,42 @@ public sealed class NpcBakes
         }
         int baked = 0, refused = 0, failed = 0, done = 0;
         long bytes = 0;
-        System.Threading.Tasks.Parallel.ForEach(todo, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) }, e =>
+        // blocking (non-concurrent) GC while the bakes run: with the background GC the heap runs ahead of the collector,
+        // and the peak depended on its timing (restore's whole data on 31 threads: 2.9-5.1 GB run to run; batch: 2.0-2.4 GB,
+        // 6 threads 1.3 GB, at about 10 s more on 31 threads). Only the setup screen and its check run this.
+        var gcMode = System.Runtime.GCSettings.LatencyMode;
+        System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.Batch;
+        try
         {
-            try
+            System.Threading.Tasks.Parallel.ForEach(todo, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) }, e =>
             {
-                var kfm = KfmFile.Load(packs.Read(Archive, e));
-                string folder = e[..e.LastIndexOf('/')];
-                string nif = $"{folder}/{kfm.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant()}";
-                if (packs.Exists(Archive, nif))
+                try
                 {
-                    var md = ModelData.Load(NifFile.Load(spec, packs.Read(Archive, nif)));
-                    var b = AnimBake.Compute(md, Clips(packs, spec, kfm.Sequences, folder), kfm.ByName("Idle_A")?.Id ?? -1);
-                    var body = b.Serialize();
-                    store.Write(Piece(e), CacheStore.Key(Piece(e), config, build), body, onlyConfig: true);
-                    System.Threading.Interlocked.Increment(ref baked);
-                    if (b.Refused != null) System.Threading.Interlocked.Increment(ref refused);
-                    System.Threading.Interlocked.Add(ref bytes, body.Length);
+                    var kfm = KfmFile.Load(packs.Read(Archive, e));
+                    string folder = e[..e.LastIndexOf('/')];
+                    string nif = $"{folder}/{kfm.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant()}";
+                    if (packs.Exists(Archive, nif))
+                    {
+                        var md = ModelData.Load(NifFile.Load(spec, packs.Read(Archive, nif)));
+                        var b = AnimBake.Compute(md, Clips(packs, spec, kfm.Sequences, folder), kfm.ByName("Idle_A")?.Id ?? -1);
+                        var body = b.Serialize();
+                        store.Write(Piece(e), CacheStore.Key(Piece(e), config, build), body, onlyConfig: true);
+                        System.Threading.Interlocked.Increment(ref baked);
+                        if (b.Refused != null) System.Threading.Interlocked.Increment(ref refused);
+                        System.Threading.Interlocked.Add(ref bytes, body.Length);
+                    }
                 }
-            }
-            catch (Exception x)
-            {
-                // a model that does not load (its npcs have no body on either route) or a bake that fails: logged, the setup
-                // goes on (a model with no file is baked at its first use, which fails the same way and keeps the skeleton)
-                System.Threading.Interlocked.Increment(ref failed);
-                EngineCalls.Warn($"npc bake {e}: {x.Message}");
-            }
-            progress?.Invoke((double)System.Threading.Interlocked.Increment(ref done) / todo.Count);
-        });
+                catch (Exception x)
+                {
+                    // a model that does not load (its npcs have no body on either route) or a bake that fails: logged, the setup
+                    // goes on (a model with no file is baked at its first use, which fails the same way and keeps the skeleton)
+                    System.Threading.Interlocked.Increment(ref failed);
+                    EngineCalls.Warn($"npc bake {e}: {x.Message}");
+                }
+                progress?.Invoke((double)System.Threading.Interlocked.Increment(ref done) / todo.Count);
+            });
+        }
+        finally { System.Runtime.GCSettings.LatencyMode = gcMode; }
         return new Report(baked, current, refused, failed, bytes, sw.Elapsed.TotalSeconds, threads);
     }
 

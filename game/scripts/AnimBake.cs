@@ -163,7 +163,6 @@ public sealed class AnimBake
         b.ComputeBounds();
         b.BoundsMs = sw.Elapsed.TotalMilliseconds;
         if (!KeepPoses) b.poses = null;
-        b.locals = null;
         b.InverseBinds();
         return b;
     }
@@ -519,9 +518,14 @@ public sealed class AnimBake
             }
         }
         var steps = BoneTrackCodec.Steps(reach, pscale, chain);
+        // the sampled poses go before the encode and the bones' local values right after it, so a model's bake does not hold
+        // them beside the read-back and its entry poses (the setup bakes several models side by side; the biggest bosses'
+        // peak drops by 20-90 MB of ~200-260 MB, the files are the same)
+        if (KeepPoses) srcPoses = poses;
+        poses = null;
         var read = new float[locals.Length];
         track = BoneTrackCodec.Encode(parent, order, locals, truth, ClipRows(), steps, read);
-        if (KeepPoses) srcPoses = poses;
+        locals = null;
         poses = EntryPoses(read);
     }
 
