@@ -104,8 +104,8 @@ public sealed partial class EffectPreload : Node
     }
 
     /// <summary>An npc's own effects as NpcLayer plays them (its keep and create effects at the spawn, its regen effect, the
-    /// damage effect of a hit and the dead effect), then its skills (the row's &lt;skill ids&gt;, at level 1: the cast packet
-    /// names the level), as a boss's or an npc's effects.</summary>
+    /// damage effect of a hit and the dead effect), then its skills at the row's levels (the &lt;skill ids&gt; and
+    /// &lt;skill levels&gt; pairs PreloadNpcData @0x1410917a0 hands to PreloadSkill), as a boss's or an npc's effects.</summary>
     public void AddNpc(int npcId)
     {
         if (!listedNpcs.Add(npcId) || npcTable.Find(npcId) is not { } row) return;
@@ -115,7 +115,7 @@ public sealed partial class EffectPreload : Node
         AddFile(row.RegenEffect, Ms2.Audio.SoundMusicEffectState.CasterSystem);
         AddFile(row.DamageEffect, kind);
         AddFile(row.DeadEffect, kind);
-        foreach (int s in row.SkillIds) AddSkill(s, 1, kind);
+        for (int i = 0; i < row.SkillIds.Length; i++) AddSkill(row.SkillIds[i], row.SkillLevel(i), kind);
     }
 
     /// <summary>The npcs a field can spawn: every npc spawn point's npc list (a trigger spawns some of them later), and the

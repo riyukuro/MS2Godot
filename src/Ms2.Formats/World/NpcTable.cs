@@ -27,6 +27,12 @@ public sealed class NpcRow
     /// <summary>&lt;skill ids&gt; (CNpcData::LoadXml, npcdata.cpp:1564-1569, m_skill.m_aIds): the skills the npc casts; empty
     /// without it.</summary>
     public int[] SkillIds = Array.Empty<int>();
+    /// <summary>&lt;skill levels&gt; (m_skill.m_aLevels, npcdata.cpp:1568): the level of each of <see cref="SkillIds"/> by
+    /// index; read through <see cref="SkillLevel"/>.</summary>
+    public int[] SkillLevels = Array.Empty<int>();
+    /// <summary>The level of the npc's i-th skill: its &lt;skill levels&gt; entry, 1 past the list's end
+    /// (Unk_NpcSkill::GetSkill @0x1406c8f20, npcdata.cpp:286-293).</summary>
+    public int SkillLevel(int i) => i < SkillLevels.Length ? SkillLevels[i] : 1;
     public string[] MoveActions = Array.Empty<string>();
     public int Gender;
     public float CapsuleHeight = 150f;
@@ -374,6 +380,7 @@ public sealed class NpcTable
             BossSoundDistance = Flt(env, "bossSoundDistance", 2000f), BossSoundEndDistance = Flt(env, "bossSoundEndDistance", 3000f),
             Kfm = (string)model?.Attribute("kfm"),
             SkillIds = SkillIdList((string)env.Element("skill")?.Attribute("ids")),
+            SkillLevels = SkillIdList((string)env.Element("skill")?.Attribute("levels")),
             Scale = Flt(model, "scale", 1f),
             // CNpcData::LoadXml reads these four off <model> (npcdata.cpp:1524-1527, 0 when absent). GMS2's npc files keep them in
             // <shadow scale> and <speed rotation walk run> (no GMS2 file has them on <model>, no KMS row has those children; over the

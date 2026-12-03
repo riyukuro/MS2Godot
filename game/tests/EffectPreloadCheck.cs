@@ -130,7 +130,7 @@ public partial class EffectPreloadCheck : Node
         var skills = SkillTable.For(packs);
         var table = EffectTable.For(packs);
         var npcTable = World.FieldContents.Npcs(packs);
-        var mine = EffectPreloadFiles(skills, skill).ToList();
+        var mine = EffectPreloadFiles(skills, skill, 1).ToList();
         var own = new List<string>();
         var theirs = new List<string>();
         foreach (int npc in npcs)
@@ -139,7 +139,7 @@ public partial class EffectPreloadCheck : Node
             Check(row != null, $"npc {npc} not in the npc table");
             if (row == null) continue;
             own.AddRange(new[] { row.KeepEffect, row.CreateEffect, row.RegenEffect, row.DamageEffect, row.DeadEffect }.Where(x => !string.IsNullOrEmpty(x)));
-            theirs.AddRange(row.SkillIds.SelectMany(id => EffectPreloadFiles(skills, id)));
+            theirs.AddRange(row.SkillIds.SelectMany((id, i) => EffectPreloadFiles(skills, id, Math.Max(1, row.SkillLevel(i)))));
         }
         own = own.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         theirs = own.Concat(theirs).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -201,12 +201,12 @@ public partial class EffectPreloadCheck : Node
         return c;
     }
 
-    static IEnumerable<string> EffectPreloadFiles(SkillTable skills, int id)
+    static IEnumerable<string> EffectPreloadFiles(SkillTable skills, int id, int level)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0, n = skills.MotionCount(id, 1); i < n; i++)
+        for (int i = 0, n = skills.MotionCount(id, level); i < n; i++)
         {
-            var mo = skills.Motion(id, 1, i);
+            var mo = skills.Motion(id, level, i);
             if (mo == null) continue;
             var files = new List<string> { mo.MotionEffect, mo.SplashInvokeEffect, mo.LoopEffect, mo.EndEffect, mo.SplashEndEffect,
                 mo.SplashDurationCastEffect, mo.LoopKeepEffect, mo.LoopEndEffect };
