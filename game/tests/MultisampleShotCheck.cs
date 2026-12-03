@@ -9,30 +9,35 @@ namespace Ms2Godot.Tests;
 /// frame with multisampling on is the frame without it, but for the edges. The client draws the same frame at each
 /// antialiasing value (the device's multisample type only, ms2renderservice.cpp:601-603). It opens field.tscn, waits for
 /// the load, then shoots the root viewport with multisampling off, 2x, 4x and off again (the last one shows the scene held
-/// still), and with each one measures the viewport's GPU and CPU render time over <see cref="Timed"/> frames, vsync off.
+/// still), and with each one measures the viewport's GPU and CPU render time over <see cref="Timed"/> frames, vsync off,
+/// then the frame's mean colour over <see cref="Shots"/> frames, <see cref="ShotGap"/> apart (the field's own animation
+/// moves one frame's mean by up to 2 of 255; the average holds within 1).
 /// Then it walks the player back and forth (<see cref="Leg"/> frames each way) with multisampling off, 2x and 4x and
 /// measures the same times and the frame time over <see cref="Timed"/> frames of the walk.
 /// Args after `--`: the field's own (--field XBLOCK --no-npcs) and --dir SHOTDIR for msaa_off.png, msaa_2x.png,
-/// msaa_4x.png and msaa_off_again.png. Quits with 0 when each frame's mean colour is within <see cref="MaxMeanDiff"/> of
-/// the first one's, else 1; 2 when the field does not load in time.
+/// msaa_4x.png and msaa_off_again.png (each step's last shot). Quits with 0 when each step's mean colour is within
+/// <see cref="MaxMeanDiff"/> of the first one's, else 1; 2 when the field does not load in time.
 /// </summary>
 public partial class MultisampleShotCheck : Node
 {
-    const int LoadFrames = 60 * 300, Settle = 30, Timed = 300, Leg = 75;
-    /// <summary>Per channel, of 255. Multisampling only blends edge pixels: the mean moves well under 1.</summary>
+    const int LoadFrames = 60 * 300, Settle = 30, Timed = 300, Leg = 75, Shots = 20, ShotGap = 15;
+    /// <summary>Per channel, of 255, between two steps' averaged means. Multisampling only blends edge pixels: the mean moves
+    /// well under 1. Over 3 runs on each of two data sets the averaged steps differed by at most 0.93 (off against off again;
+    /// 2x and 4x 0.33), while one frame's mean is up to 2.0 off the average (a single shot per step once failed the limit at 2.31). A
+    /// multisampled frame that skips the bloom and gamma passes reads about 50 off.</summary>
     const double MaxMeanDiff = 2.0;
     static readonly (Viewport.Msaa msaa, string name)[] Steps =
     {
         (Viewport.Msaa.Disabled, "off"), (Viewport.Msaa.Msaa2X, "2x"), (Viewport.Msaa.Msaa4X, "4x"), (Viewport.Msaa.Disabled, "off_again"),
     };
     static readonly (Viewport.Msaa msaa, string name)[] Walks = { (Viewport.Msaa.Disabled, "off"), (Viewport.Msaa.Msaa2X, "2x"), (Viewport.Msaa.Msaa4X, "4x") };
-    int frames, loadedAt = -1, step, wait, timed, walk = -1;
+    int frames, loadedAt = -1, step, wait, timed, shots, walk = -1;
     double gpu, cpu, frameMs, walked;
     Vector3 lastPos;
     Player player;
     string dir = "";
     readonly List<string> fails = new();
-    double[] first;
+    double[] first, sum = new double[3];
 
     public override void _Ready()
     {
@@ -96,12 +101,19 @@ public partial class MultisampleShotCheck : Node
             return;
         }
         var (msaa, name) = Steps[step];
-        using var image = root.GetTexture().GetImage();
-        image.SavePng(System.IO.Path.Combine(dir, $"msaa_{name}.png"));
-        var mean = Mean(image);
+        using (var image = root.GetTexture().GetImage())
+        {
+            var m = Mean(image);
+            for (int c = 0; c < 3; c++) sum[c] += m[c];
+            if (++shots < Shots) { wait = ShotGap; return; }
+            image.SavePng(System.IO.Path.Combine(dir, $"msaa_{name}.png"));
+        }
+        var mean = new[] { sum[0] / Shots, sum[1] / Shots, sum[2] / Shots };
+        sum = new double[3];
+        shots = 0;
         first ??= mean;
         double diff = Math.Max(Math.Abs(mean[0] - first[0]), Math.Max(Math.Abs(mean[1] - first[1]), Math.Abs(mean[2] - first[2])));
-        GD.Print($"multisample shot {name} ({msaa}): mean {mean[0]:F2} {mean[1]:F2} {mean[2]:F2}, off by {diff:F2}; " +
+        GD.Print($"multisample shot {name} ({msaa}): mean {mean[0]:F2} {mean[1]:F2} {mean[2]:F2} over {Shots} frames, off by {diff:F2}; " +
                  $"render gpu {gpu / Timed:F3} ms, cpu {cpu / Timed:F3} ms over {Timed} frames");
         if (diff > MaxMeanDiff) fails.Add($"{name}: mean colour off by {diff:F2} of 255");
         if (++step == Steps.Length)
