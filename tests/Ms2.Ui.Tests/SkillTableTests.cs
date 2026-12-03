@@ -29,6 +29,15 @@ public class SkillTableTests
     static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
     static readonly PerDataSet<PackSet> packsBySet = new();
 
+    /// <summary><see cref="Tables"/> for the tests that read the KR description tables (string/kr/*): they skip on data
+    /// without them (the GMS2 data, also when it runs as the "kms" set).</summary>
+    static GameTables KrTables()
+    {
+        var t = Tables();
+        Assume.That(UiDataRows.IsKr(packs), "needs the KMS data: string/kr description tables");
+        return t;
+    }
+
     static bool gms2 { get => gms2BySet.Value; set => gms2BySet.Value = value; }
     static readonly PerDataSet<bool> gms2BySet = new();
 
@@ -171,7 +180,7 @@ public class SkillTableTests
     [GameData("kms")]
     public void TheSkillDescriptionFillsTheNumbersOfTheLevel()
     {
-        var t = Tables();
+        var t = KrTables();
         foreach (var (level, percent) in new[] { (1, 62), (2, 65), (4, 71), (6, 77), (12, 95) })
         {
             var text = SkillTooltip.Description(t, 10200001, level);
@@ -186,7 +195,7 @@ public class SkillTableTests
     [GameData("kms")]
     public void EveryDescriptionWithLevelNumbersHasItsFields()
     {
-        var t = Tables();
+        var t = KrTables();
         var rows = GameStrings.Parse(packs.Read("Xml", "string/kr/stringskilldescription.xml")).Root.Descendants("key");
         var field = new System.Text.RegularExpressions.Regex(@"\{\d+\}");
         var bad = new List<string>(); var left = new List<string>(); int checkedRows = 0;
@@ -217,7 +226,7 @@ public class SkillTableTests
     [GameData("kms")]
     public void EveryAdditionalDescriptionWithLevelNumbersHasItsFields()
     {
-        var t = Tables();
+        var t = KrTables();
         var rows = GameStrings.Parse(packs.Read("Xml", "string/kr/stringadditionaldescription.xml")).Root.Descendants("key");
         var field = new System.Text.RegularExpressions.Regex(@"\{\d+\}");
         var bad = new List<string>(); var left = new List<string>(); int checkedRows = 0;
