@@ -41,6 +41,9 @@ public sealed partial class NpcLayer
         public readonly Dictionary<int, (float Start, float End)> LoopKeys = new();
         /// <summary>The kfm's Damg_C sequence id (the hit state's get-up), -1 for none, -2 until looked up.</summary>
         public int GetUpId = -2;
+        /// <summary>The clips a worker read for the model (<see cref="ClipData"/>, null for a sequence whose kf is not in the
+        /// pack), each taken by its first use; null when it has none left.</summary>
+        public Dictionary<int, ClipData> Clips;   // the clips the model prep's workers read (null for a kf it lacks)
     }
 
     /// <summary>The model's get-up sequence (Damg_C) id, -1 when the kfm has none; looked up once per model.</summary>
@@ -348,52 +351,88 @@ public sealed partial class NpcLayer
 
     /// <summary>Clips built with their bone tracks (for checks: a baked body builds none).</summary>
     public static int BoneClipsBuilt;
+    /// <summary>Clips whose kf the main thread read (none the model prep read first).</summary>
+    public static int MainThreadClipReads;
+
+    /// <summary>A sequence's clip as read from its kf, without an engine object (a worker may read it,
+    /// <see cref="ReadClip"/>): the kf, the off-screen reach under it, its end and text keys (the kfm's companion xml's
+    /// joined), its loop keys and loop mode, and whether it holds its last frame.</summary>
+    sealed class ClipData
+    {
+        public KfAnimation Kf;
+        public float Reach;
+        public (double EndKey, double Duration, bool Loops) Ends;
+        public List<(double time, string text)> Keys;
+        public (float Start, float End) LoopKeys;
+        public Godot.Animation.LoopModeEnum Loop;
+        public bool HoldsLast;
+    }
 
     Godot.Animation BuildAnim(Model m, int seqId, bool bones)
     {
-        Godot.Animation a = null;
+        ClipData c;
+        // a prepped model's clips were read by a worker (NpcLayer.Prep); the first use takes its clip
+        if (m.Clips != null && m.Clips.TryGetValue(seqId, out c)) return MakeClip(m, seqId, c, bones);
         var seq = m.Kfm.ById(seqId);
-        if (seq != null)
+        if (seq == null) return null;
+        MainThreadClipReads++;
+        try { c = ReadClip(packs, mb.Spec, m.Folder, m.Data, seq, CompanionKeys(m)); }
+        catch (Exception ex) { GD.PushWarning($"kf {ClipEntry(m.Folder, seq)}: {ex.Message}"); return null; }
+        return MakeClip(m, seqId, c, bones);
+    }
+
+    static string ClipEntry(string folder, KfmFile.Sequence seq) => $"{folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
+
+    /// <summary>The sequence's clip data from its kf (null when the kf is not in the pack); no engine call, so a worker may
+    /// read it. Throws what the kf's load throws.</summary>
+    static ClipData ReadClip(PackSet packs, NifSpec spec, string folder, ModelData md, KfmFile.Sequence seq,
+        Dictionary<string, List<(double time, string text)>> companion)
+    {
+        string entry = ClipEntry(folder, seq);
+        if (!packs.Exists(NpcArchive, entry)) return null;
+        var kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(NpcArchive, entry)));
+        var c = new ClipData { Kf = kf, Reach = World.OffscreenAnimation.Reach(md, kf) };
+        // the kf's keys with the kfm's companion xml's (NiTextKeyExtraData::LoadBinary): its "end" key may be there,
+        // the first one in that order; then in time order once, as the sequence throws them, so a cast walks them
+        // without sorting
+        var keys = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, companion);
+        c.Ends = (Ms2.Net.Replay.SequenceEndClock.EndKey(keys), kf.Duration, kf.Cycle == 0);
+        c.Keys = Ms2.Net.Replay.CastAttackKeys.SortByTime(keys);
+        // StateSkill's loop keys, from the same joined keys: most looping npc cast motions keep theirs in the companion xml
+        c.LoopKeys = (Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopStartKey),
+            Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopEndKey));
+        string n = seq.Name;
+        bool loops = n.StartsWith("Idle", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Walk", StringComparison.OrdinalIgnoreCase)
+                  || n.StartsWith("Run", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) == false && n.Contains("Idle", StringComparison.OrdinalIgnoreCase);
+        c.Loop = loops ? Godot.Animation.LoopModeEnum.Linear : Godot.Animation.LoopModeEnum.None;
+        // a talk sequence runs by the kf's own cycle type for the whole talk and does not fall back to idle
+        // so does a StateStun phase sequence (PCBase::PlayAnimation, statestun.cpp:105-110, 154-155, 184-185)
+        if (Ms2.Net.Replay.NpcTalkFacing.IsTalkSequence(n) || Ms2.Net.Replay.StunState.IsSetSequence(n))
         {
-            string entry = $"{m.Folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
-            try
+            var run = Ms2.Net.Replay.NpcTalkFacing.TalkRun(kf.Cycle);
+            c.Loop = run switch
             {
-                if (packs.Exists(NpcArchive, entry))
-                {
-                    var kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, entry)));
-                    a = ModelBuilder.BuildAnimation(kf, m.Data, bones: bones);
-                    if (bones) BoneClipsBuilt++;
-                    if (Gate() is { } g) m.Reach[seqId] = g.ReachOf(m.Data, kf);
-                    // the kf's keys with the kfm's companion xml's (NiTextKeyExtraData::LoadBinary): its "end" key may be there,
-                    // the first one in that order; then in time order once, as the sequence throws them, so a cast walks them
-                    // without sorting
-                    var keys = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, CompanionKeys(m));
-                    m.Ends[seqId] = (Ms2.Net.Replay.SequenceEndClock.EndKey(keys), kf.Duration, kf.Cycle == 0);
-                    m.Keys[seqId] = Ms2.Net.Replay.CastAttackKeys.SortByTime(keys);
-                    // StateSkill's loop keys, from the same joined keys: most looping npc cast motions keep theirs in the companion xml
-                    m.LoopKeys[seqId] = (Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopStartKey),
-                        Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopEndKey));
-                    string n = seq.Name;
-                    bool loops = n.StartsWith("Idle", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Walk", StringComparison.OrdinalIgnoreCase)
-                              || n.StartsWith("Run", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) == false && n.Contains("Idle", StringComparison.OrdinalIgnoreCase);
-                    a.LoopMode = loops ? Godot.Animation.LoopModeEnum.Linear : Godot.Animation.LoopModeEnum.None;
-                    // a talk sequence runs by the kf's own cycle type for the whole talk and does not fall back to idle
-                    // so does a StateStun phase sequence (PCBase::PlayAnimation, statestun.cpp:105-110, 154-155, 184-185)
-                    if (Ms2.Net.Replay.NpcTalkFacing.IsTalkSequence(n) || Ms2.Net.Replay.StunState.IsSetSequence(n))
-                    {
-                        var run = Ms2.Net.Replay.NpcTalkFacing.TalkRun(kf.Cycle);
-                        a.LoopMode = run switch
-                        {
-                            Ms2.Net.Replay.NpcTalkFacing.Run.Loop => Godot.Animation.LoopModeEnum.Linear,
-                            Ms2.Net.Replay.NpcTalkFacing.Run.BackAndForth => Godot.Animation.LoopModeEnum.Pingpong,
-                            _ => Godot.Animation.LoopModeEnum.None,
-                        };
-                        if (run == Ms2.Net.Replay.NpcTalkFacing.Run.HoldLast) m.HoldsLast.Add(seqId);
-                    }
-                }
-            }
-            catch (Exception ex) { GD.PushWarning($"kf {entry}: {ex.Message}"); }
+                Ms2.Net.Replay.NpcTalkFacing.Run.Loop => Godot.Animation.LoopModeEnum.Linear,
+                Ms2.Net.Replay.NpcTalkFacing.Run.BackAndForth => Godot.Animation.LoopModeEnum.Pingpong,
+                _ => Godot.Animation.LoopModeEnum.None,
+            };
+            c.HoldsLast = run == Ms2.Net.Replay.NpcTalkFacing.Run.HoldLast;
         }
+        return c;
+    }
+
+    /// <summary>The clip of <paramref name="c"/> (null for none), its keys, ends and reach kept on the model.</summary>
+    Godot.Animation MakeClip(Model m, int seqId, ClipData c, bool bones)
+    {
+        if (c == null) return null;
+        var a = ModelBuilder.BuildAnimation(c.Kf, m.Data, bones: bones);
+        if (bones) BoneClipsBuilt++;
+        if (Gate() != null) m.Reach[seqId] = c.Reach;
+        m.Ends[seqId] = c.Ends;
+        m.Keys[seqId] = c.Keys;
+        m.LoopKeys[seqId] = c.LoopKeys;
+        a.LoopMode = c.Loop;
+        if (c.HoldsLast) m.HoldsLast.Add(seqId);
         return a;
     }
 

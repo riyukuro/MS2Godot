@@ -31,6 +31,12 @@ public sealed partial class NpcLayer
         public ModelData Data;
         public List<(string Key, string Archive, string Entry)> Textures, ToDecode;
         public List<(string Key, Image Img)> Images;
+        /// <summary>The kfm's companion xml keys (<see cref="CompanionKeys"/>) and its sequences' clips (<see cref="ReadClip"/>),
+        /// with the warnings their reads gave.</summary>
+        public string CompanionEntry;
+        public Dictionary<string, List<(double time, string text)>> Companion;
+        public Dictionary<int, ClipData> Clips;
+        public List<string> ClipWarnings;
         /// <summary>The row has its model (a step or a spawn took the prep).</summary>
         public bool Taken;
     }
@@ -52,13 +58,17 @@ public sealed partial class NpcLayer
     /// <summary>Rows whose model a worker read, textures a worker decoded, bodies built under the loading screen, and
     /// rows a spawn took before their step (for logs and checks).</summary>
     public static int PrepReadOff, PrepDecodedOff, PrepBuilt, PrepTakenBySpawn;
+    /// <summary>Clips workers read for the prepped models, and those made under the loading screen.</summary>
+    public static int PrepClipsRead, PrepClipsMade;
     /// <summary>The prep's main thread time under the loading screen and its longest step.</summary>
-    public static double PrepMs, PrepMaxStepMs;
+    public static double PrepMs, PrepMaxStepMs, PrepClipMaxMs;
     /// <summary>Npc models read on the main thread (no prep had the row), and the textures a spawn decoded on the main thread.</summary>
     public static int MainThreadModelReads, SpawnDecodes;
 
     /// <summary>The field's rows whose model is not built yet (the loading screen waits for them).</summary>
     public int ModelsQueued => prepLeft;
+    /// <summary>The built models' clips not made yet (a play makes one from its worker read).</summary>
+    public int ClipsQueued => clipWarm.Count;
 
     /// <summary>Lists the rows of <paramref name="npcIds"/> for the prep (a row with its model already, or listed, once).</summary>
     public void PrepareModels(IEnumerable<int> npcIds)
@@ -140,6 +150,21 @@ public sealed partial class NpcLayer
                     textures.Add((ModelBuilder.TextureKey(at.Archive, at.Entry), at.Archive, at.Entry));
             p.KfmEntry = kfmEntry; p.Folder = folder; p.Kfm = kfm; p.NifEntry = nif; p.Textures = textures;
             p.Data = md;
+            // the clips: the companion xml once, then each sequence's kf (as BuildAnim reads them)
+            var warnings = new List<string>();
+            string x = p.CompanionEntry = KfCompanionKeys.XmlEntry(kfmEntry);
+            try { if (packs.Exists(NpcArchive, x)) p.Companion = KfCompanionKeys.Parse(Ms2.Formats.Text.PackXml.Parse(packs.Read(NpcArchive, x))); }
+            catch (Exception ex) { warnings.Add($"npc keys {x}: {ex.Message}"); }
+            var clips = new Dictionary<int, ClipData>();
+            foreach (var seq in kfm.Sequences)
+            {
+                if (prepDropped) break;
+                if (clips.ContainsKey(seq.Id)) continue;
+                try { clips[seq.Id] = ReadClip(packs, mb.Spec, folder, md, seq, p.Companion); }
+                catch (Exception ex) { clips[seq.Id] = null; warnings.Add($"kf {ClipEntry(folder, seq)}: {ex.Message}"); }
+            }
+            p.Clips = clips;
+            p.ClipWarnings = warnings;
         }
         catch (Exception ex) { p.Error = ex.Message; }
     }
@@ -179,8 +204,11 @@ public sealed partial class NpcLayer
         else if (p.Data != null)
         {
             foreach (var w in p.Data.Warnings) GD.PushWarning($"model {NpcArchive}/{p.NifEntry}: {w}");
-            m = new Model { Data = p.Data, Kfm = p.Kfm, Folder = p.Folder, Row = p.Row, KfmEntry = p.KfmEntry };
+            m = new Model { Data = p.Data, Kfm = p.Kfm, Folder = p.Folder, Row = p.Row, KfmEntry = p.KfmEntry, Clips = p.Clips };
             PrepReadOff++;
+            if (p.ClipWarnings != null) foreach (var w in p.ClipWarnings) GD.PushWarning(w);
+            if (p.CompanionEntry != null) companionKeys.TryAdd(p.CompanionEntry, p.Companion);
+            PrepClipsRead += p.Clips?.Count ?? 0;
         }
         if (m == null) MissingModels.Add(p.Row.Kfm ?? "?");
         models[p.Row.Id] = m;
@@ -193,11 +221,28 @@ public sealed partial class NpcLayer
         if (warm && m != null)
         {
             mb.Build(m.Data, p.Row.Kfm, m.Meshes).Free();
-            if (Settings.BakedNpcAnimation && m.Data.Bones.Count > 0) Bakes().Get(m.KfmEntry, m.Data, m.Kfm, m.Folder, mb);
+            bool baked = Settings.BakedNpcAnimation && m.Data.Bones.Count > 0;
+            if (baked) Bakes().Get(m.KfmEntry, m.Data, m.Kfm, m.Folder, mb);
+            if (m.Clips != null) foreach (int seqId in m.Clips.Keys) clipWarm.Enqueue((m, seqId, baked));
             PrepBuilt++;
             ReleaseStaged();
         }
         return m;
+    }
+
+    /// <summary>The built models' clips the covered frames make next (<see cref="WarmClip"/>).</summary>
+    readonly Queue<(Model M, int SeqId, bool Baked)> clipWarm = new();
+
+    /// <summary>Under the loading screen: a clip a worker read is made, as <see cref="Anim"/> makes it for the route the
+    /// model's bodies take (on the baked route with no bone track), so the sequence's first play in the field makes none.
+    /// The read stays on the model for the other route's clip (a body that is not baked yet).</summary>
+    void WarmClip(Model m, int seqId, bool baked)
+    {
+        if ((baked ? m.PoseFree : m.Anims).ContainsKey(seqId) || m.Clips == null || !m.Clips.TryGetValue(seqId, out var c)) return;
+        var a = MakeClip(m, seqId, c, !baked);
+        if (!baked || a == null) m.Anims[seqId] = a;
+        else m.PoseFree[seqId] = a;
+        PrepClipsMade++;
     }
 
     static void DropImages(ModelPrep p)
@@ -221,7 +266,7 @@ public sealed partial class NpcLayer
     {
         ReleaseStaged();
         while (prepQueue.Count > 0 && prepQueue.Peek().Taken) prepQueue.Dequeue();
-        if (prepQueue.Count == 0) return;
+        if (prepQueue.Count == 0 && clipWarm.Count == 0) return;
         int ahead = 0;
         foreach (var q in prepQueue)
         {
@@ -244,8 +289,20 @@ public sealed partial class NpcLayer
             PrepMs += ms;
             PrepMaxStepMs = Math.Max(PrepMaxStepMs, ms);
         }
-        if (prepLeft == 0)
-            GD.Print($"MS2Godot npc model prep: workers read {PrepReadOff} models and decoded {PrepDecodedOff} textures; {PrepBuilt} bodies built under the loading screen in {PrepMs:0} ms (longest step {PrepMaxStepMs:0} ms), {PrepTakenBySpawn} rows taken by a spawn first");
+        // then the built models' clips, one at least a frame
+        bool one = true;
+        while (clipWarm.Count > 0 && (one || Stopwatch.GetElapsedTime(t0).TotalMilliseconds < PrepCoveredMs))
+        {
+            one = false;
+            long s0 = Stopwatch.GetTimestamp();
+            var (m, seqId, baked) = clipWarm.Dequeue();
+            WarmClip(m, seqId, baked);
+            double ms = Stopwatch.GetElapsedTime(s0).TotalMilliseconds;
+            PrepMs += ms;
+            PrepClipMaxMs = Math.Max(PrepClipMaxMs, ms);
+        }
+        if (prepLeft == 0 && clipWarm.Count == 0)
+            GD.Print($"MS2Godot npc model prep: workers read {PrepReadOff} models with {PrepClipsRead} clips and decoded {PrepDecodedOff} textures; {PrepBuilt} bodies built and {PrepClipsMade} clips made under the loading screen in {PrepMs:0} ms (longest body {PrepMaxStepMs:0} ms, clip {PrepClipMaxMs:0.0} ms), {PrepTakenBySpawn} rows taken by a spawn first");
     }
 
     /// <summary>The field left: the workers' pixels are let go, and those of the preps not taken.</summary>
@@ -255,6 +312,7 @@ public sealed partial class NpcLayer
         foreach (var p in prepQueue) DropImages(p);
         prepQueue.Clear();
         prepByRow.Clear();
+        clipWarm.Clear();
         prepLeft = 0;
         ReleaseStaged();
     }

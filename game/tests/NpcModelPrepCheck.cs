@@ -57,7 +57,10 @@ public partial class NpcModelPrepCheck : Node3D
         // without the prep: the spawn reads its model and decodes its textures on the main thread
         var (ms, reads, decodes, _) = Spawn(plain, ids[0]);
         GD.Print($"npc model prep: without the prep npc {ids[0]} spawned in {ms:0.0} ms, {reads} model reads and {decodes} texture decodes on the main thread");
-        Check(reads == 1 && decodes > 0, $"npc {ids[0]} without the prep: {reads} model reads, {decodes} decodes (1 and some expected)");
+        Check(reads >= 2 && decodes > 0, $"npc {ids[0]} without the prep: {reads} model and clip reads, {decodes} decodes (the model, its idle clip and some decodes expected)");
+        int clips0 = NpcLayer.MainThreadClipReads;
+        string attack = Attack(plain, obj);
+        Check(attack == null || NpcLayer.MainThreadClipReads > clips0, $"npc {ids[0]} without the prep: {attack} played with no clip read");
 
         layer.PrepareModels(ids.Skip(1));
         Check(layer.ModelsQueued == ids.Count - 1, $"{layer.ModelsQueued} models queued of {ids.Count - 1}");
@@ -72,13 +75,13 @@ public partial class NpcModelPrepCheck : Node3D
 
     (double Ms, int Reads, int Decodes, Node3D Body) Spawn(NpcLayer l, int id)
     {
-        int reads0 = NpcLayer.MainThreadModelReads, decodes0 = NpcLayer.SpawnDecodes;
+        int reads0 = NpcLayer.MainThreadModelReads + NpcLayer.MainThreadClipReads, decodes0 = NpcLayer.SpawnDecodes;
         long t0 = Stopwatch.GetTimestamp();
         l.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = ++obj, NpcId = id }));
         double ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         var body = l.ModelOf(obj) is { Placeholder: false, Body: { } b } ? b : null;
         Check(body != null, $"npc {id}: the spawn has no body of the row's model");
-        return (ms, NpcLayer.MainThreadModelReads - reads0, NpcLayer.SpawnDecodes - decodes0, body);
+        return (ms, NpcLayer.MainThreadModelReads + NpcLayer.MainThreadClipReads - reads0, NpcLayer.SpawnDecodes - decodes0, body);
     }
 
     void Frame(double dt)
@@ -94,21 +97,30 @@ public partial class NpcModelPrepCheck : Node3D
             // under the loading screen: the frame's steps stay within the budget, one body over it at most
             if (NpcLayer.PrepBuilt - built0 > 1 && ms > 10.0 + NpcLayer.PrepMaxStepMs)
                 fails.Add($"a covered frame built {NpcLayer.PrepBuilt - built0} bodies in {ms:0.0} ms");
-            if (layer.ModelsQueued > 0) return;
-            GD.Print($"npc model prep: {NpcLayer.PrepBuilt} bodies built under the loading screen in {NpcLayer.PrepMs:0.0} ms (longest step {NpcLayer.PrepMaxStepMs:0.0} ms) over {frames} frames; workers read {NpcLayer.PrepReadOff} models and decoded {NpcLayer.PrepDecodedOff} textures");
+            if (layer.ModelsQueued > 0 || layer.ClipsQueued > 0) return;
+            GD.Print($"npc model prep: {NpcLayer.PrepBuilt} bodies built and {NpcLayer.PrepClipsMade} clips made under the loading screen in {NpcLayer.PrepMs:0.0} ms (longest body {NpcLayer.PrepMaxStepMs:0.0} ms, clip {NpcLayer.PrepClipMaxMs:0.0} ms) over {frames} frames; workers read {NpcLayer.PrepReadOff} models with {NpcLayer.PrepClipsRead} clips and decoded {NpcLayer.PrepDecodedOff} textures; managed heap {System.GC.GetTotalMemory(false) / 1048576.0:0} MB");
             Check(NpcLayer.PrepBuilt == ids.Count - 2, $"{NpcLayer.PrepBuilt} bodies built under the loading screen, {ids.Count - 2} expected");
             cover = false;
             foreach (int id in ids.Skip(2))
             {
                 var (sms, reads, decodes, body) = Spawn(layer, id);
                 GD.Print($"npc model prep: npc {id} spawned in play in {sms:0.0} ms, {reads} model reads and {decodes} texture decodes on the main thread");
-                Check(reads == 0 && decodes == 0, $"npc {id} in play: {reads} model reads, {decodes} decodes on the main thread");
+                Check(reads == 0 && decodes == 0, $"npc {id} in play: {reads} model and clip reads, {decodes} decodes on the main thread");
+                int at = obj, clips0 = NpcLayer.MainThreadClipReads;
+                string attack = Attack(layer, at);
+                Check(NpcLayer.MainThreadClipReads == clips0, $"npc {id} in play: {attack} read its clip on the main thread");
                 // the same body a spawn without the prep has
                 var (_, _, _, other) = Spawn(plain, id);
+                if (attack != null) plain.PlaySequence(obj, attack);
                 if (body != null && other != null)
                 {
                     Check(Count<MeshInstance3D>(body) == Count<MeshInstance3D>(other), $"npc {id}: {Count<MeshInstance3D>(body)} meshes, {Count<MeshInstance3D>(other)} without the prep");
                     Check(Bones(body) == Bones(other), $"npc {id}: {Bones(body)} bones, {Bones(other)} without the prep");
+                    // the same clips: the idle and the attack played, with their length and loop mode
+                    foreach (var name in new[] { "Idle_A", attack })
+                        if (name != null && Clip(layer, at, name) is var (len, loop) && Clip(plain, obj, name) is var (len2, loop2)
+                            && (System.Math.Abs(len - len2) > 1e-4f || loop != loop2))
+                            fails.Add($"npc {id} {name}: {len:0.000} s {loop}, {len2:0.000} s {loop2} without the prep");
                 }
             }
             // out of the loading screen: no body built ahead
@@ -122,6 +134,30 @@ public partial class NpcModelPrepCheck : Node3D
         layer.DropModelPrep();
         Check(layer.ModelsQueued == 0, "the field left keeps its queue");
         Finish();
+    }
+
+    /// <summary>Plays the first Attack_ sequence of the npc (null when it has none).</summary>
+    static string Attack(NpcLayer l, int at)
+    {
+        string found = null;
+        l.SequenceId(at, n => { if (found == null && n.StartsWith("Attack_", System.StringComparison.OrdinalIgnoreCase)) found = n; return found != null; });
+        if (found != null) l.PlaySequence(at, found);
+        return found;
+    }
+
+    /// <summary>The length and loop mode of the npc's clip of a sequence, as its player holds it.</summary>
+    static (float, Animation.LoopModeEnum) Clip(NpcLayer l, int at, string name)
+    {
+        int seq = l.SequenceId(at, name);
+        var player = l.RootOf(at) is { } root ? Player(root) : null;
+        return player != null && player.HasAnimation($"s{seq}") && player.GetAnimation($"s{seq}") is { } a ? ((float)a.Length, a.LoopMode) : (-1f, Animation.LoopModeEnum.None);
+    }
+
+    static AnimationPlayer Player(Node n)
+    {
+        if (n is AnimationPlayer p) return p;
+        foreach (var c in n.GetChildren()) if (Player(c) is { } q) return q;
+        return null;
     }
 
     static int Count<T>(Node n) => (n is T ? 1 : 0) + n.GetChildren().Sum(c => Count<T>(c));
