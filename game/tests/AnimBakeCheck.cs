@@ -33,8 +33,8 @@ namespace Ms2Godot.Tests;
 public partial class AnimBakeCheck : Node3D
 {
     const string NpcArchive = "Resource/Model/Npc";
-    // Black Bean, Blue Rook, Celine, Stumpy, Kandura, Balrog
-    static readonly int[] Bench = { 23000101, 23000400, 21420102, 24000409, 23000082, 23090005 };
+    // Black Bean, Blue Rook, Celine, Stumpy, Kandura, Balrog, the Black Bean parade car (an eye node named with a colon)
+    static readonly int[] Bench = { 23000101, 23000400, 21420102, 24000409, 23000082, 23090005, 23000097 };
     // the bake against the mixer, both at the clip's row rate: at the rows (units, degrees; the texels' 16-bit rounding)
     // and halfway between them, where the mixer blends each bone's own track and the bake the bone's skeleton-space
     // transform, the chord against the arc of a fast turn (positions as a share of the model's longest side)
@@ -164,7 +164,7 @@ public partial class AnimBakeCheck : Node3D
                     // its fill (the idle's first frame, kept by the bake, not the cache); the mixer is given the fill there
                     for (int i = 0; i < nb; i++)
                     {
-                        var path = new NodePath($"{ModelBuilder.SkeletonName}:{md.Bones[i].Name}");
+                        var path = new NodePath($"{ModelBuilder.SkeletonName}:{md.Bones[i].SkeletonName}");
                         if (anim.FindTrack(path, Godot.Animation.TrackType.Position3D) < 0) skel.SetBonePosePosition(i, baked.FillPos[i]);
                         if (anim.FindTrack(path, Godot.Animation.TrackType.Rotation3D) < 0) skel.SetBonePoseRotation(i, baked.FillRot[i]);
                         if (anim.FindTrack(path, Godot.Animation.TrackType.Scale3D) < 0) skel.SetBonePoseScale(i, Vector3.One * baked.FillScale[i]);

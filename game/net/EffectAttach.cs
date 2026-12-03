@@ -138,7 +138,7 @@ public static class EffectAttach
     /// or a node the model has none of. The one lookup the nif parts and the sound parts share.</summary>
     static void Named(Skeleton3D sk, Node3D model, string name, out int bone, out Dummies rows, out EffectDummy dummy)
     {
-        bone = sk != null && name.Length > 0 ? sk.FindBone(name) : -1;
+        bone = sk != null && name.Length > 0 ? ModelBuilder.FindBone(sk, name) : -1;
         rows = bone < 0 && model != null && name.Length > 0 ? DummiesOf(model) : null;
         dummy = rows != null ? EffectDummyTable.Find(rows.Rows, name) : null;
     }
@@ -175,10 +175,10 @@ public static class EffectAttach
         if (model == null) return null;
         if (string.IsNullOrEmpty(name)) return model.GlobalTransform;
         World.OffscreenAnimation.SettleSkeleton(sk);   // an unseen stopped model: the pose it would show now
-        if (sk.FindBone(name) is int b and >= 0) return BoneWorld(sk, b);
+        if (ModelBuilder.FindBone(sk, name) is int b and >= 0) return BoneWorld(sk, b);
         if (DummiesOf(model) is { } rows && EffectDummyTable.Find(rows.Rows, name) != null
             && DummyWorld.Find(rows.Rows, name, ToClient(model.GlobalTransform), rows.RootName,
-                   n => sk.FindBone(n) is int nb and >= 0 ? ToClient(BoneWorld(sk, nb)) : null) is { } w)
+                   n => ModelBuilder.FindBone(sk, n) is int nb and >= 0 ? ToClient(BoneWorld(sk, nb)) : null) is { } w)
             return Ui.EffectNif.ZUp * ModelBuilder.ToGodot(w);
         return model.GlobalTransform;
     }
@@ -239,7 +239,7 @@ public static class EffectAttach
         if (sk.GetNodeOrNull(nodeName) is EffectDummyNode3D made) return made;
         Node3D parent = d.ParentNode == rows.RootName ? model
             : EffectDummyTable.Find(rows.Rows, d.ParentNode) is { } up ? DummyNode(sk, model, rows, up, depth + 1)
-            : sk.FindBone(d.ParentNode) is int b and >= 0 ? BoneNode(sk, b) : null;
+            : ModelBuilder.FindBone(sk, d.ParentNode) is int b and >= 0 ? BoneNode(sk, b) : null;
         if (parent == null) return null;
         var local = ModelBuilder.ToGodot(new Xform(new Vec3(d.Translate.X, d.Translate.Y, d.Translate.Z),
             DummyWorld.EulerXyz(d.Rotation.X, d.Rotation.Y, d.Rotation.Z), d.Scale));
@@ -268,7 +268,7 @@ public static class EffectAttach
         {
             var c = n.GetChild(i);
             if (c is Ui.SeparateNode3D or EffectInstance or EffectDummyNode3D) continue;
-            if (c is Skeleton3D isk && isk != body && isk.FindBone(name) is int b and >= 0) { found = isk; return b; }
+            if (c is Skeleton3D isk && isk != body && ModelBuilder.FindBone(isk, name) is int b and >= 0) { found = isk; return b; }
             if (ItemBone(c, body, name, out found) is int fb and >= 0) return fb;
         }
         return -1;

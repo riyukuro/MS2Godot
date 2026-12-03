@@ -178,8 +178,8 @@ void fragment() {
     {
         if (n is Skeleton3D sk)
         {
-            if (t1.Sk == null && !string.IsNullOrEmpty(name1) && sk.FindBone(name1) is int a and >= 0) { t1.Sk = sk; t1.Bone = a; }
-            if (t2.Sk == null && !string.IsNullOrEmpty(name2) && sk.FindBone(name2) is int b and >= 0) { t2.Sk = sk; t2.Bone = b; }
+            if (t1.Sk == null && !string.IsNullOrEmpty(name1) && ModelBuilder.FindBone(sk, name1) is int a and >= 0) { t1.Sk = sk; t1.Bone = a; }
+            if (t2.Sk == null && !string.IsNullOrEmpty(name2) && ModelBuilder.FindBone(sk, name2) is int b and >= 0) { t2.Sk = sk; t2.Bone = b; }
         }
         else if (n is EffectInstance e)
         {

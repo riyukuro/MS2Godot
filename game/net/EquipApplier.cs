@@ -938,7 +938,7 @@ public sealed class EquipApplier
                 else if (skel.FindBone(bone) < 0)
                 {
                     var bodyMesh = body.Meshes.FirstOrDefault(x => x.FileName == target && x.ParentBone >= 0);
-                    bone = bodyMesh != null ? body.Bones[bodyMesh.ParentBone].Name : "Bip01 Head";
+                    bone = bodyMesh != null ? body.Bones[bodyMesh.ParentBone].SkeletonName : "Bip01 Head";
                     if (bodyMesh != null) targetLocal = ModelBuilder.ToGodot(bodyMesh.Local);
                 }
                 var att = new BoneAttachment3D { Name = mi.Name + "_attach", BoneName = bone };
@@ -1149,7 +1149,7 @@ public sealed class EquipApplier
         if (skel.FindBone(heldBone) < 0)
         {
             var bodyMesh = body.Meshes.FirstOrDefault(x => x.FileName == heldTarget && x.ParentBone >= 0);
-            heldBone = bodyMesh != null ? body.Bones[bodyMesh.ParentBone].Name : "Bip01 Head";
+            heldBone = bodyMesh != null ? body.Bones[bodyMesh.ParentBone].SkeletonName : "Bip01 Head";
             if (bodyMesh != null) heldTargetLocal = ModelBuilder.ToGodot(bodyMesh.Local);
         }
         var heldDummy = DummyOf(asset, gender, heldTarget);

@@ -150,7 +150,7 @@ public sealed class FieldProps
         root.AddChild(model);
         var skel = new Skeleton3D { Name = ModelBuilder.SkeletonName };
         model.AddChild(skel);
-        foreach (var b in md.Bones) skel.AddBone(b.Name);
+        foreach (var b in md.Bones) skel.AddBone(b.SkeletonName);
         ModelBuilder.SetRests(skel, md);
         var meshPaths = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int mi = 0; mi < md.Meshes.Count; mi++)
@@ -171,7 +171,7 @@ public sealed class FieldProps
             }
             else if (m.ParentBone >= 0)
             {
-                var att = new BoneAttachment3D { Name = $"a{mi}", BoneName = md.Bones[m.ParentBone].Name };
+                var att = new BoneAttachment3D { Name = $"a{mi}", BoneName = md.Bones[m.ParentBone].SkeletonName };
                 skel.AddChild(att);
                 inst.Transform = ModelBuilder.ToGodot(m.Local);
                 att.AddChild(inst);

@@ -1284,7 +1284,7 @@ public sealed class NpcLayer
         if (i.AnchorBones == null)
         {
             i.AnchorBones = new int[rows.Length];
-            for (int k = 0; k < rows.Length; k++) i.AnchorBones[k] = sk.FindBone(rows[k].TargetNode);
+            for (int k = 0; k < rows.Length; k++) i.AnchorBones[k] = ModelBuilder.FindBone(sk, rows[k].TargetNode);
         }
         var skWorld = sk.GlobalTransform;
         for (int k = 0; k < rows.Length; k++)

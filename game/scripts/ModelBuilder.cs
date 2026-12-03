@@ -14,6 +14,15 @@ public sealed class ModelBuilder
     public const string ModelArchive = "Resource/Model/Character";
     public const string TextureArchive = "Resource/Model/Textures";
     public const string SkeletonName = "Skeleton";
+
+    /// <summary>The index of the bone a node of the file named <paramref name="name"/> has on <paramref name="sk"/>, -1 for none: a
+    /// name Skeleton3D.AddBone refuses (an effect anchor "EYA:0") is looked up under the name the skeleton took
+    /// (<see cref="SkeletonNames.Safe"/>). Every lookup that takes a node name from the game's data goes through here.</summary>
+    public static int FindBone(Skeleton3D sk, string name)
+    {
+        int b = sk.FindBone(name);
+        return b >= 0 || SkeletonNames.Accepted(name) || string.IsNullOrEmpty(name) ? b : sk.FindBone(SkeletonNames.Safe(name));
+    }
     /// <summary>The meta <see cref="Build"/> puts on each mesh node: the index of its ModelMesh in ModelData.Meshes (a node's
     /// name is not unique and Godot rewrites some characters in it).</summary>
     public static readonly StringName MeshIndexMeta = "mesh_index";
@@ -242,7 +251,7 @@ public sealed class ModelBuilder
 
         var skel = new Skeleton3D { Name = SkeletonName };
         model.AddChild(skel);
-        foreach (var b in md.Bones) skel.AddBone(b.Name);
+        foreach (var b in md.Bones) skel.AddBone(b.SkeletonName);
         SetRests(skel, md);
 
         for (int mesh = 0; mesh < md.Meshes.Count; mesh++)
@@ -261,7 +270,7 @@ public sealed class ModelBuilder
             }
             else if (m.ParentBone >= 0)
             {
-                var att = new BoneAttachment3D { Name = mi.Name + "_attach", BoneName = md.Bones[m.ParentBone].Name };
+                var att = new BoneAttachment3D { Name = mi.Name + "_attach", BoneName = md.Bones[m.ParentBone].SkeletonName };
                 skel.AddChild(att);
                 mi.Transform = ToGodot(m.Local);
                 att.AddChild(mi);
@@ -1532,7 +1541,7 @@ public sealed class ModelBuilder
             {
                 int bone = md.BoneIndex(node);
                 if (bone < 0) continue;
-                var path = new NodePath($"{SkeletonName}:{node}");
+                var path = new NodePath($"{SkeletonName}:{md.Bones[bone].SkeletonName}");
                 var k = SampleChannel(kf, md, ch, bone, nfr, bad);
                 if (k.Position is { } pv)
                 {
