@@ -225,6 +225,8 @@ public sealed class AnimBake
         {
             Prepare();
             Texture = ImageTexture.CreateFromImage(image);
+            // the texture holds its own copy: the image's (the texture's size) is freed now, not when the collector gets to it
+            image.Dispose();
             image = null;
             Meshes = new ArrayMesh[Data.Meshes.Count];
         }
@@ -731,6 +733,8 @@ public sealed class AnimBake
         // the custom formats BuildMesh gives a character mesh: none
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, meshArrays[i]);
+        meshArrays[i].Dispose();   // the mesh holds its own copy of the arrays
+        meshArrays[i] = null;
         var baked = BakedCopy(mb.CharacterMaterial(m));
         if (baked == null) { Refused = $"mesh {m.Name}: no character material"; Meshes = null; meshArrays = null; return false; }
         mesh.SurfaceSetMaterial(0, baked);
