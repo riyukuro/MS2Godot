@@ -1541,8 +1541,9 @@ namespace Ms2.Avm2.Flash
         /// </summary>
         public bool HitTestShapes(double x, double y)
         {
-            using var memo = BoundsMemo.Scope.Open();
-            if (!Stage.GetBounds(null).Contains(x, y)) return false;
+            // the stage's GetBounds(null), from its kept bounds
+            var sb = Stage.MemoBounds();
+            if (sb.IsEmpty || !Stage.ToGlobalMatrix().Apply(sb).Contains(x, y)) return false;
             return PointTest(Stage, x, y, true, true);
         }
 

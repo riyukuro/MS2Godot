@@ -83,6 +83,7 @@ public class AsDisplayObject : AsEventDispatcher
         if (Class?.Runtime is { } rt) rt.DisplayMarks++;
         marks |= deep ? Marks.Own | Marks.Subtree | Marks.Deep : Marks.Own | Marks.Subtree;
         for (var p = Parent ?? MarkOwner; p != null && (p.marks & Marks.Subtree) == 0; p = p.Parent ?? p.MarkOwner) p.marks |= Marks.Subtree;
+        BoundsChanged();
     }
 
     /// <summary>Counts the marks made on any display object (a renderer with nothing new since its last pass reads it unchanged).</summary>
@@ -233,20 +234,39 @@ public class AsDisplayObject : AsEventDispatcher
         return r;
     }
 
-    int boundsMemoAt;
+    bool boundsKept;
+    long boundsSizes;
     RectD boundsMemo;
 
     /// <summary>
-    /// <see cref="LocalBounds"/>, kept per object while a <see cref="BoundsMemo"/> scope is open (a hit test, which changes
-    /// nothing in the display list), so that a container's bounds, which hold all of its descendants', are each made once
-    /// per test instead of once for every ancestor the test passes through. Outside a scope it is LocalBounds itself.
+    /// <see cref="LocalBounds"/>, kept per object until one of its inputs changes, so that a container's bounds, which hold
+    /// all of its descendants', are made again only along the path of a change. Every input of LocalBounds clears it:
+    /// a mark (<see cref="MarkChanged"/>: the matrix, symbol, child list, a button state, a text box, a bitmap's data) and a
+    /// graphics path (<see cref="BoundsChanged"/>); a bitmap data's size, which has no owner to clear, moves
+    /// <see cref="BoundsMemo.Sizes"/>, which ends every kept answer. A kept container answer holds kept answers of all its
+    /// children (they are made with it), so the clearing walk up stops at the first ancestor with none kept.
     /// </summary>
     internal RectD MemoBounds()
     {
-        int at = BoundsMemo.Epoch;
-        if (at == 0) return LocalBounds();
-        if (boundsMemoAt != at) { boundsMemo = LocalBounds(); boundsMemoAt = at; }
+        if (BoundsMemo.Off) return LocalBounds();
+        long sizes = BoundsMemo.Sizes;
+        if (!boundsKept || boundsSizes != sizes)
+        {
+            boundsMemo = LocalBounds(); boundsSizes = sizes; boundsKept = true;
+            BoundsMemo.Made++;
+        }
         return boundsMemo;
+    }
+
+    /// <summary>Ends the kept bounds of this object and of every ancestor holding them (the parent, or the button whose
+    /// state this is, and both when a state object also has a parent).</summary>
+    internal void BoundsChanged()
+    {
+        for (var o = this; o != null && o.boundsKept; o = o.Parent ?? o.MarkOwner)
+        {
+            o.boundsKept = false;
+            if (o.Parent != null) o.MarkOwner?.BoundsChanged();
+        }
     }
 
     public Mat ToGlobalMatrix()
@@ -742,7 +762,7 @@ public class AsSimpleButton : AsInteractiveObject
     protected override bool DefaultTabEnabled => true;
     AsDisplayObject Current => State == "down" ? downState ?? upState : State == "over" ? overState ?? upState : upState;
     public IEnumerable<AsDisplayObject> Drawn => Current == null ? Array.Empty<AsDisplayObject>() : new[] { Current };
-    public override RectD LocalBounds() { var c = hitTestState ?? upState; return c == null ? RectD.None : c.Matrix.Apply(c.LocalBounds()); }
+    public override RectD LocalBounds() { var c = hitTestState ?? upState; return c == null ? RectD.None : c.Matrix.Apply(c.MemoBounds()); }
     public override bool HitsContent(double gx, double gy)
     {
         var (lx, ly) = GlobalToLocal(gx, gy);
@@ -781,7 +801,7 @@ public class AsGraphics : AsObject
     public RectD Bounds = RectD.None;
     uint fill; double fillAlpha; bool filling;
     public static AsGraphics For(Runtime rt, AsDisplayObject owner) { var g = (AsGraphics)rt.GetClass("flash.display.Graphics").Construct(); g.Owner = owner; return g; }
-    void Grow(double x, double y, double w, double h) => Bounds = Bounds.Union(new RectD(x, y, w, h));
+    void Grow(double x, double y, double w, double h) { Bounds = Bounds.Union(new RectD(x, y, w, h)); Owner?.BoundsChanged(); }
     void Drawn(string op, double[] v) { Ops.Add((op, v, fill, filling ? fillAlpha : 0)); Grow(v[0], v[1], v[2], v[3]); Owner?.MarkChanged(); }
     [As] public void clear() { Ops.Clear(); Bounds = RectD.None; filling = false; Owner?.MarkChanged(); }
     [As] public void beginFill(uint color, double alpha = 1) { fill = color; fillAlpha = alpha; filling = true; }
@@ -810,7 +830,7 @@ public class AsBitmapData : AsObject
     [As] public int width { get => w; set { if (w != value) { w = value; Sized(); } } }
     [As] public int height { get => h; set { if (h != value) { h = value; Sized(); } } }
     int w, h;
-    void Sized() { if (Class?.Runtime is { } rt) rt.HitMarks++; }
+    void Sized() { if (Class?.Runtime is { } rt) rt.HitMarks++; BoundsMemo.Sizes++; }
     [As] public bool transparent { get; set; } = true;
     public string Source;    // image entry when known
     /// <summary>An image resource of a movie placed on a timeline (see Player.Instantiate): its scope and character id.</summary>
@@ -948,30 +968,16 @@ public class AsJointStyle : AsObject { [As] public const string BEVEL = "bevel",
 [AsClass("flash.display.InterpolationMethod")]
 public class AsInterpolationMethod : AsObject { [As] public const string LINEAR_RGB = "linearRGB", RGB = "rgb"; }
 
-/// <summary>
-/// The scope of a <see cref="AsDisplayObject.MemoBounds"/> memo: each scope has its own epoch, so bounds kept in an earlier
-/// scope are never reused. Scopes are per thread and do not nest (an inner scope keeps the outer one's epoch).
-/// </summary>
+/// <summary>Shared state of the kept bounds (<see cref="AsDisplayObject.MemoBounds"/>).</summary>
 internal static class BoundsMemo
 {
-    [ThreadStatic] internal static int Epoch;
-    [ThreadStatic] static int last;
-    /// <summary>Tests only: no memo, for the reference answers (per thread, so a test that sets it does not affect fixtures running beside it).</summary>
+    /// <summary>Counts the bitmap data size changes: a kept answer made at another count is made again (a bitmap data
+    /// does not know the bitmaps that show it). Process-wide, so a change on one thread only ends answers early elsewhere.</summary>
+    internal static long Sizes;
+    /// <summary>Tests only: the answers made for keeping, on this thread.</summary>
+    [ThreadStatic] internal static long Made;
+    /// <summary>Tests only: no kept answers, for the reference answers (per thread, so a test that sets it does not affect fixtures running beside it).</summary>
     [ThreadStatic] internal static bool Off;
-
-    internal readonly struct Scope : IDisposable
-    {
-        readonly bool opened;
-        Scope(bool o) => opened = o;
-        public static Scope Open()
-        {
-            if (Off || Epoch != 0) return default;
-            if (++last == 0) last = 1;
-            Epoch = last;
-            return new Scope(true);
-        }
-        public void Dispose() { if (opened) Epoch = 0; }
-    }
 }
 
 /// <summary>

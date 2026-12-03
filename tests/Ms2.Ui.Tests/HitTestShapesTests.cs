@@ -72,6 +72,47 @@ public class HitTestShapesTests
         Assert.That(hits, Is.GreaterThan(0));
     }
 
+    /// <summary>
+    /// The kept bounds (AsDisplayObject.MemoBounds) last until an input changes. While every movie plays (frames, frame
+    /// scripts, timers) with point tests between the frames, the kept answer of every object must equal the answer made
+    /// with nothing kept, after every frame.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void EveryMovieKeepsTheBoundsItWouldMakeWhilePlaying()
+    {
+        Packs();
+        int movies = 0, failed = 0; long objects = 0;
+        var stack = new Stack<AsDisplayObject>();
+        foreach (var key in packs.List("Resource/Gfx").Where(n => n.EndsWith(".gfx", StringComparison.OrdinalIgnoreCase))
+                     .Select(n => Path.GetFileNameWithoutExtension(n)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var p = Open(key);
+            if (p == null) { failed++; continue; }
+            for (int frame = 0; frame < 12; frame++)
+            {
+                for (int i = 0; i < 8; i++) p.HitTestShapes(80 + i * 150, 40 + i * 85);
+                p.Tick();
+                stack.Push(p.Stage);
+                while (stack.Count > 0)
+                {
+                    var o = stack.Pop();
+                    var kept = o.MemoBounds();
+                    BoundsMemo.Off = true;
+                    RectD fresh;
+                    try { fresh = o.LocalBounds(); } finally { BoundsMemo.Off = false; }
+                    if (!kept.Equals(fresh)) Assert.Fail($"{key} frame {frame}: {o.DefaultString()} {o.InstanceName} kept {kept} vs {fresh}");
+                    objects++;
+                    if (o is AsContainer c) foreach (var ch in c.Children) stack.Push(ch);
+                    if (o is AsSimpleButton b) foreach (var st in new[] { b.upState, b.overState, b.downState, b.hitTestState }) if (st != null && st.Parent == null) stack.Push(st);
+                }
+            }
+            movies++;
+        }
+        TestContext.WriteLine($"movies {movies} (not started {failed}), objects checked {objects}");
+        Assert.That(movies, Is.GreaterThan(100));
+    }
+
     [Test, Explicit("timing")]
     [GameData]
     public void Bench()
