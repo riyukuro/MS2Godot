@@ -22,7 +22,7 @@ namespace Ms2Godot.Net;
 /// <item>an npc that arrives without having been listed (<see cref="AddNpc"/>).</item>
 /// </list>
 /// The field's load works the list through behind the loading screen (<see cref="Step"/>); what comes later is worked
-/// through a few milliseconds per frame (<see cref="CoveredBudgetMs"/> while the loading screen is still up,
+/// through a few milliseconds per frame (<see cref="CoveredBudgetMs"/> while the loading screen is still up and not fading,
 /// <see cref="FrameBudgetMs"/> after). One step is one effect file: its nif parts' scenes
 /// are read and parsed into the process's model cache (<see cref="CombatLayer.SharedScene"/>, held by the field's lease at
 /// the caster's class) and an effect is made from each new scene once: that builds the meshes (kept per scene), the
@@ -214,7 +214,9 @@ public sealed partial class EffectPreload : Node
         if (warming.Count > 0) Sweep();
         if (queue.Count == 0) return;
         long t0 = Stopwatch.GetTimestamp();
-        bool covered = World.FieldContents.CoverUp;
+        // the loading screen's fade-out shows the field: its frames get the in-play budget and count as play
+        // (FieldContents.CoverOpaque, as the npc bakes' covered share)
+        bool covered = World.FieldContents.CoverOpaque;
         double budget = World.FieldContents.SettleHeldForPreload ? HeldBudgetMs : covered ? CoveredBudgetMs : FrameBudgetMs;
         while (Stopwatch.GetElapsedTime(t0).TotalMilliseconds < budget)
         {
