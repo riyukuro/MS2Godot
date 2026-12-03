@@ -47,6 +47,14 @@ public class InstanceUniformTests
             ("ms2_light_off", "0.0", "FieldBuilder / FieldProps / FieldFade: the lights a copy does not take"),
             ("ms2_receive", "1.0", "FieldBuilder / FieldProps / FieldFade / TriggerFade: a copy out of the shadow's receivers"),
         },
+        ["ms2_bake_skin.gdshaderinc"] = new[]
+        {
+            // included only under #ifdef BAKED_SKIN (character_lit, field_glow), a form that is also an INSTANCE_PARAMS form:
+            // only a baked npc mesh takes them
+            ("bake_a", "vec4(0.0, 1.0, 0.0, 0.0)", "AnimBake.BakedPlayer: the playing clip"),
+            ("bake_b", "vec4(0.0, 1.0, 0.0, 0.0)", "AnimBake.BakedPlayer: the clip it fades from"),
+            ("bake_t", "vec4(0.0, 0.0, 0.0, 0.0)", "AnimBake.BakedPlayer: the clips' start times and the fade"),
+        },
     };
 
     /// <summary>The shaders whose instance uniforms are declared only in the INSTANCE_PARAMS form.</summary>
