@@ -1876,14 +1876,20 @@ public partial class LiveSession : Node
     static ItemKinds kinds;
     static ItemKinds Kinds() => kinds ??= new ItemKinds(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir));
 
-    /// <summary>The quest table columns for QuestBook (questType, repeatable, groupID), read once from the quest XML; no lookup when the data is missing.</summary>
+    static Ms2.Quest.QuestKinds.Background questKinds;
+    static string questKindsDir;
+
+    /// <summary>The quest table columns for QuestBook (questType, repeatable, groupID), read once per data folder from the quest
+    /// XML on a pool thread, started here (entering the game server, behind the loading screen); no lookup when the data is missing.</summary>
     static Func<int, QuestBook.QuestInfoRow?> QuestTable() {
-        System.Collections.Generic.Dictionary<int, (int Type, int Repeatable, int GroupId)> rows = null;
-        return id => {
-            try { rows ??= Ms2.Quest.QuestKinds.Load(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir)); }
-            catch (Exception e) { GD.Print($"live: quest table unavailable ({e.Message})"); rows = new(); }
-            return rows.TryGetValue(id, out var r) ? new QuestBook.QuestInfoRow(r.Type, r.Repeatable, r.GroupId) : null;
-        };
+        string dir = Settings.DataDir;
+        if (questKinds == null || questKindsDir != dir) {
+            questKindsDir = dir;
+            questKinds = new Ms2.Quest.QuestKinds.Background(() => Ms2.Quest.QuestKinds.Load(Ms2.Formats.Pack.PackSet.Shared(dir)),
+                e => GD.Print($"live: quest table unavailable ({e.Message})"));
+        }
+        var kinds = questKinds;
+        return id => kinds.Get(id) is { } r ? new QuestBook.QuestInfoRow(r.Type, r.Repeatable, r.GroupId) : null;
     }
 
     /// <summary>

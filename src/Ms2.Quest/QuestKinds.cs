@@ -29,4 +29,31 @@ public static class QuestKinds
         }
         return rows;
     }
+
+    /// <summary>
+    /// <see cref="Load"/> started on a pool thread, for a lookup on the game's main thread. The read parses every quest file
+    /// (about 80 ms); done lazily on the first lookup it was a long frame of play (the first quest a level-up started). Started
+    /// when the game server is entered, it is done behind the loading screen; a lookup before then waits for the rest of it.
+    /// </summary>
+    public sealed class Background
+    {
+        readonly Task<Dictionary<int, (int Type, int Repeatable, int GroupId)>> rows;
+
+        /// <param name="load">the read (<see cref="Load"/> of the game's packs); <paramref name="failed"/> gets its exception,
+        /// and the lookup then finds no quest.</param>
+        public Background(Func<Dictionary<int, (int Type, int Repeatable, int GroupId)>> load, Action<Exception> failed)
+        {
+            rows = Task.Run(() =>
+            {
+                try { return load(); }
+                catch (Exception e) { failed?.Invoke(e); return new Dictionary<int, (int, int, int)>(); }
+            });
+        }
+
+        /// <summary>The read has ended (a lookup will not wait).</summary>
+        public bool Done => rows.IsCompleted;
+
+        public (int Type, int Repeatable, int GroupId)? Get(int questId) =>
+            rows.GetAwaiter().GetResult().TryGetValue(questId, out var r) ? r : null;
+    }
 }
