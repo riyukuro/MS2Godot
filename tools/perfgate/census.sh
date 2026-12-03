@@ -26,7 +26,7 @@ set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 exp= out=
 while getopts "e:o:" o; do
-  case $o in e) exp=$OPTARG ;; o) out=$OPTARG ;; *) sed -n 12,17p "$0" >&2; exit 2 ;; esac
+  case $o in e) exp=$OPTARG ;; o) out=$OPTARG ;; *) sed -n 12,21p "$0" >&2; exit 2 ;; esac
 done
 shift $((OPTIND - 1))
 cases=${*:-tria_walk tria_spot mobs42 boss3 slime5 bf_empty}
@@ -84,7 +84,10 @@ cat > "$opts" <<'XML'
 XML
 
 driver=(); [ -n "${CENSUS_DISPLAY_DRIVER:-}" ] && driver=(--display-driver "$CENSUS_DISPLAY_DRIVER")
-t0=$SECONDS
+# Ctrl-C stops the census: the game runs in the terminal's foreground (timeout --foreground) so it gets the interrupt too,
+# and the script stops after it instead of starting the next case
+trap 'echo "census: interrupted" >&2; exit 130' INT
+t0=$SECONDS failed=0
 for c in $cases; do
   field= npcs= walk= fx= pos= step=220 near=300
   case $c in
@@ -97,15 +100,16 @@ for c in $cases; do
     slime5)     field=02000290_bf npcs=24000405:5 step=520 near=500 ;;
     bf_empty)   field=02000290_bf ;;
     dg_empty)   field=02200001_dg ;;
-    *) echo "census: unknown case $c" >&2; continue ;;
+    *) echo "census: unknown case $c" >&2; failed=$((failed + 1)); continue ;;
   esac
   L=$out/$c
   MS2_CENSUS=$c MS2_CENSUS_NPCS=$npcs MS2_CENSUS_WALK=$walk MS2_CENSUS_FX=$fx MS2_CENSUS_POS=$pos MS2_CENSUS_STEP=$step \
     MS2_CENSUS_NEAR=$near MS2_CENSUS_SHOT=$L.png \
-    timeout 600 "$exe" --log-file "$L.log" "${driver[@]}" --rendering-driver vulkan --audio-driver Dummy \
+    timeout --foreground 600 "$exe" --log-file "$L.log" "${driver[@]}" --rendering-driver vulkan --audio-driver Dummy \
       --resolution 1280x720 --disable-vsync -- --field $field --options-file "$opts" > "$L.out" 2>&1
   rc=$?
-  grep -q "^census-summary $c " "$L.log" 2>/dev/null && echo "census: $c done ($((SECONDS - t0)) s)" || echo "census: $c FAILED rc $rc ($L.log)"
+  if grep -q "^census-summary $c " "$L.log" 2>/dev/null; then echo "census: $c done ($((SECONDS - t0)) s)"
+  else echo "census: $c FAILED rc $rc ($L.log)"; failed=$((failed + 1)); fi
 done
 
 # the table: one row per case from its census-summary line
@@ -134,3 +138,4 @@ done
 } > "$out/census.md"
 echo "census: $out/census.md ($((SECONDS - t0)) s)"
 cat "$out/census.md"
+[ $failed = 0 ] || { echo "census: $failed case(s) failed" >&2; exit 1; }

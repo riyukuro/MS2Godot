@@ -6,12 +6,12 @@ namespace Ms2Godot;
 /// <summary>Diagnostic, off unless MS2_FRAMEPROBE is set: managed bytes allocated on the main thread per frame, the Godot object
 /// count, the frame time (mean and the window's longest frame) and the physics step time (Performance TimePhysicsProcess), printed every 120 frames after a warm-up. It runs first in the frame, so the difference between two
 /// calls is everything the frame did (all _Process and _PhysicsProcess calls, signals, input). Each window also prints the
-/// root viewport's render rows (RenderProbe: GPU and render CPU ms, draw calls, primitives, objects drawn, video memory) and
-/// the first window the device line; MS2_FRAMEPROBE_GPU=0 keeps the render time measuring off (counts only), to compare its cost.</summary>
+/// root viewport's render rows (RenderProbe: GPU and render CPU ms, draw calls, primitives, objects drawn, video memory) and,
+/// before the first window, the device line; MS2_FRAMEPROBE_GPU=0 keeps the render time measuring off (counts only), to compare its cost.</summary>
 public sealed partial class FrameProbe : Node
 {
     public static bool Enabled => System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE") != null;
-    const int Warm = 300, Window = 120;
+    const int Warm = 300, Window = 120, RenderLead = 10;
     long last, total, max; int frames, gc0; double ms, maxMs, physMs, probeMs; long objs;
 
     RenderProbe render;
@@ -22,13 +22,19 @@ public sealed partial class FrameProbe : Node
     public override void _Process(double delta)
     {
         long now = GC.GetAllocatedBytesForCurrentThread();
-        if (++frames <= Warm) { last = now; gc0 = GC.CollectionCount(0); return; }
-        if (render == null)
+        if (++frames <= Warm)
         {
-            render = new RenderProbe(GetViewport(), System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE_GPU") != "0");
-            GD.Print("frameprobe device " + RenderProbe.Device());
+            // the render probe starts inside the warm-up: its allocations stay out of the first window, and the measured
+            // times (0 until the renderer has timed a frame, then 2 frames late) are real by the window's first frame
+            if (frames == Warm - RenderLead)
+            {
+                render = new RenderProbe(GetViewport(), System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE_GPU") != "0");
+                GD.Print("frameprobe device " + RenderProbe.Device());
+            }
+            last = GC.GetAllocatedBytesForCurrentThread(); gc0 = GC.CollectionCount(0);
+            return;
         }
-        else render.Sample();
+        render.Sample();
         long d = now - last; last = now;
         total += d; if (d > max) max = d; ms += delta * 1000; maxMs = Math.Max(maxMs, delta * 1000 - probeMs); probeMs = 0; physMs += Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000;
         int n = frames - Warm;

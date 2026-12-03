@@ -216,6 +216,15 @@ static string GpuDevice(List<JsonObject> runFiles)
     };
 }
 
+// A gpu device line (RenderProbe.Device: "ADAPTER (VENDOR, TYPE) DRIVER APIVERSION METHOD") without its API version.
+static string DeviceSansApiVersion(string device)
+{
+    int i = device?.LastIndexOf(") ", StringComparison.Ordinal) ?? -1;
+    if (i < 0) return device;
+    var tail = device[(i + 2)..].Split(' ');
+    return tail.Length == 3 ? $"{device[..(i + 2)]}{tail[0]} {tail[2]}" : device;
+}
+
 static Dictionary<string, double[]> Metrics(JsonObject run) =>
     (run["metrics"] as JsonObject ?? throw new GateError("a run file has no metrics"))
     .ToDictionary(kv => kv.Key, kv => kv.Value.AsArray().Select(x => x.GetValue<double>()).ToArray());
@@ -329,13 +338,16 @@ static int Compare(JsonObject baseline, JsonObject runFile)
     var run = Metrics(runFile);
     if (baseline["metrics"] is not JsonObject bm0) throw new GateError("the baseline has no metrics");
     // a run without the windowed gpu session (run.sh with PERFGATE_GPU=0): its gpu.* rows are noted, not failed
-    // and one on another device than the baseline's (another GPU or driver draws and allocates differently)
+    // and one on another device than the baseline's (another GPU or driver draws and allocates differently); a new version
+    // of the same driver (its Vulkan API version, which moves with every driver update) is still checked, with a note
     bool runGpu = runFile["gpu_sessions"] is JsonValue gs && gs.GetValue<int>() > 0;
     string bDev = (string)baseline["gpu_device"], rDev = (string)runFile["gpu_device"];
     string gpuWhy = !runGpu ? "the run has no gpu session (run.sh PERFGATE_GPU=0)"
-        : bDev != null && rDev != bDev ? $"the run's gpu device ({rDev}) is not the baseline's ({bDev})" : null;
+        : bDev != null && DeviceSansApiVersion(rDev) != DeviceSansApiVersion(bDev) ? $"the run's gpu device ({rDev}) is not the baseline's ({bDev})" : null;
     int fails = 0, checkedN = 0, gpuSkipped = 0;
     var notes = new List<string>();
+    if (runGpu && gpuWhy == null && bDev != null && rDev != bDev)
+        notes.Add($"note: the run's gpu device ({rDev}) is the baseline's on another driver API version ({bDev}); gpu.* rows checked");
     var times = new List<string>();
     foreach (var (name, b) in bm0)
     {

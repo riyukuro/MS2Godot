@@ -70,7 +70,9 @@ if [ "${PERFGATE_GPU-1}" != 0 ]; then
   xp=
   for d in $(seq 600 640); do
     [ -e /tmp/.X11-unix/X$d ] || [ -e /tmp/.X$d-lock ] && continue
-    Xvnc :$d -geometry 1280x720 -depth 24 -SecurityTypes None -localhost > "$scratch/xvnc.log" 2>&1 & xp=$!
+    # no VNC TCP port (it would take viewers without a password): only a socket in the scratch folder, owner-only, named
+    # relative to it (a socket path is capped at 107 bytes)
+    (cd "$scratch" && exec Xvnc :$d -geometry 1280x720 -depth 24 -SecurityTypes None -rfbport -1 -rfbunixpath vnc.sock) > "$scratch/xvnc.log" 2>&1 & xp=$!
     for _ in $(seq 50); do [ -e /tmp/.X11-unix/X$d ] && break; kill -0 $xp 2> /dev/null || break; sleep 0.1; done
     [ -e /tmp/.X11-unix/X$d ] && kill -0 $xp 2> /dev/null && break
     kill $xp 2> /dev/null; wait $xp 2> /dev/null; xp=

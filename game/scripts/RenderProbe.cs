@@ -3,11 +3,12 @@ using Godot;
 
 namespace Ms2Godot;
 
-/// <summary>Diagnostic render counters of one viewport over a window of frames: GPU and CPU render time (the viewport's
-/// measured render time, which the renderer only takes while measuring is on), draw calls, primitives and objects drawn
-/// (the frame's RenderingInfo), and the video, texture and buffer memory at the window's end. Call Sample once per frame
-/// and Line at the window's end (it resets). Off-screen or headless (the dummy renderer) every value reads 0. Used by
-/// FrameProbe and the perf gate; nothing in the game creates one.</summary>
+/// <summary>Diagnostic render counters over a window of frames: GPU and CPU render time of one viewport (its measured render
+/// time, ms, which the renderer only takes while measuring is on, and reads 0 for the first frames after that), draw calls,
+/// primitives and objects drawn (the frame's RenderingInfo, which counts every viewport drawn that frame, sub-viewports
+/// included), and the video, texture and buffer memory at the window's end. Call Sample once per frame and Line at the
+/// window's end (it resets). Headless (the dummy renderer) every value reads 0. Used by FrameProbe and the perf gate;
+/// nothing in the game creates one.</summary>
 public sealed class RenderProbe
 {
     readonly Rid vp;

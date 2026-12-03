@@ -62,7 +62,7 @@ The field load keeps its all-thread bytes and collections checked. They are the 
 
 ## The gpu session (`gpu.*`)
 
-After the headless sessions, `run.sh` runs one more session, `gpu`, in a 1280x720 window on an X display of its own: `Xvnc` on the first free display from `:600` to `:640`, never the desktop's. It renders with Vulkan (Forward+) at `--fixed-fps 60` with vsync off. So each frame's GPU work is measured, not the display's rate, and it follows the headless sessions' frame schedule. The session's result must name the GPU (`device`, for example `NVIDIA GeForce RTX 3060 (NVIDIA, DiscreteGpu) vulkan 1.4.357 forward_plus`) and load the same precompiled libraries, or `run.sh` exits 2. `PERFGATE_GPU=0` skips the session. `compare` then notes the `gpu.*` rows and does not check them. It does the same for a run whose device is not the baseline's (`gpu_device`): another GPU or driver draws and allocates differently.
+After the headless sessions, `run.sh` runs one more session, `gpu`, in a 1280x720 window on an X display of its own: `Xvnc` on the first free display from `:600` to `:640`, never the desktop's, with no VNC network port (only an owner-only socket in the scratch folder). It renders with Vulkan (Forward+) at `--fixed-fps 60` with vsync off. So each frame's GPU work is measured, not the display's rate, and it follows the headless sessions' frame schedule. The session's result must name the GPU (`device`, for example `NVIDIA GeForce RTX 3060 (NVIDIA, DiscreteGpu) vulkan 1.4.357 forward_plus`) and load the same precompiled libraries, or `run.sh` exits 2. `PERFGATE_GPU=0` skips the session. `compare` then notes the `gpu.*` rows and does not check them. It does the same for a run whose device is not the baseline's (`gpu_device`): another GPU or driver draws and allocates differently. A run that differs from it only in the API version (`1.4.357` above, which moves with every driver update) is still checked, with a note, so a driver update does not turn the rows off.
 
 Only the session's render rows are kept. Its CPU-side counts are not, because a windowed session's differ from the headless ones the other rows hold. The rows come from `game/scripts/RenderProbe.cs`, the same probe `MS2_FRAMEPROBE=1` prints in a normal run:
 
@@ -166,7 +166,7 @@ Cases:
 | `slime5` | `02000290_bf` | five slimes |
 | `bf_empty` | `02000290_bf` | the field alone |
 
-It writes `OUT_DIR/census.md` (default `build/census/<UTC time>/`), plus each case's log and a screenshot. The table has one row per case, as ms per frame:
+It writes `OUT_DIR/census.md` (default `build/census/<UTC time>/`), plus each case's log and a screenshot. It exits 1 when a case fails (no summary line in its log; the table leaves it out) and 2 when it cannot start. Ctrl-C stops the running case and the rest. The table has one row per case, as ms per frame:
 
 - `frame`: the whole frame.
 - `gpu`: the GPU's time on the frame (avg / worst 2 s window / worst frame).
