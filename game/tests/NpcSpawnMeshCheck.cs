@@ -64,6 +64,7 @@ public partial class NpcSpawnMeshCheck : Node3D
             var other = new List<ShaderMaterial>();
             NpcLayer.GatherBoostMaterials(bodies[1], other);
             int shared = other.Count(m => boosted.Contains(m) || m.GetShaderParameter(ShaderParam.ColorBoost).AsSingle() == 3f);
+            Check(boosted.Count > 0 && other.Count > 0, $"npc {id}: the boost gathers {boosted.Count} and {other.Count} materials (none to compare)");
             Check(shared == 0, $"npc {id}: a boost on one body changed {shared} of {other.Count} materials of another");
             var again1 = new List<ShaderMaterial>();
             NpcLayer.GatherBoostMaterials(bodies[0], again1);
