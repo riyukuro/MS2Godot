@@ -453,6 +453,7 @@ public partial class AnimBakeCheck : Node3D
         if (wired == 0) return false;
         covered = new NpcLayer(packs, mb, tableKept, this) { BakeSet = NpcBakes.Fresh(packs, mb) };
         NpcBakes.Blocking = false;
+        coverWas = NpcBakes.Covered;
         NpcBakes.Covered = () => true;
         Settings.BakedNpcAnimation = true;
         for (int k = 0; k < CoveredBodies; k++) covered.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 21 + k, NpcId = wired }));
@@ -482,9 +483,12 @@ public partial class AnimBakeCheck : Node3D
         Finish();
     }
 
+    System.Func<bool> coverWas;
+
     void EndCovered()
     {
-        NpcBakes.Covered = () => World.FieldContents.CoverUp;
+        if (coverWas != null) NpcBakes.Covered = coverWas;
+        coverWas = null;
         for (int k = 0; k < CoveredBodies; k++) covered?.RootOf(21 + k)?.QueueFree();
         covered = null;
     }

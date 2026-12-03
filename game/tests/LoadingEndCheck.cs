@@ -148,8 +148,20 @@ public partial class LoadingEndDriver : Node
         GD.Print($"loading end: the loading screen was checked on {coveredFrames} frames of the load, its size on {sizeChecks}");
         foreach (var l in log) GD.Print("loading end: " + l);
         if (Flow.Current != GameFlow.State.Game) { Done("the game state was never reached"); return; }
-        // StopProgress after the field's settle frames, then the movie's 500 ms fade answers OnFadeInComplete
-        await Until(() => CoversUp().Count == 0, 600);
+        // StopProgress after the field's settle frames, then the movie's 500 ms fade answers OnFadeInComplete. The field is
+        // seen through the fade: the npc bakes' covered budgets (NpcBakes.Covered) must not run on those frames
+        int fadeFrames = 0, coveredFade = 0;
+        for (int f = 0; f < 600 && CoversUp().Count > 0; f++)
+        {
+            if (World.FieldContents.CoverUp && GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents settled && settled.SettleDone)
+            {
+                fadeFrames++;
+                if (NpcBakes.Covered()) coveredFade++;
+            }
+            await Frames(1);
+        }
+        GD.Print($"loading end: {fadeFrames} frames of the loading screen's fade-out, {coveredFade} of them counted as covered");
+        if (coveredFade > 0) Fail($"the npc bakes ran their covered budgets on {coveredFade} of the {fadeFrames} frames the loading screen faded out over the seen field");
         await Frames(10);
         Shot("03_game.png");
         if (mode == "resize")

@@ -50,6 +50,8 @@ public partial class FieldContents : Node3D
     const double BakeHoldMs = 2000;
     /// <summary>The settle frames end only once no npc body waits for its bake, or after <see cref="BakeHoldMs"/>.</summary>
     internal static bool SettleHeld(int waitingBodies, double heldMs) => waitingBodies > 0 && heldMs < BakeHoldMs;
+    /// <summary>The field's settle is over and its loading screen was told to stop (or none was shown).</summary>
+    internal bool SettleDone => settleFrames < 0;
     /// <summary>The field build's entity count (the client's GetBlockInfo count / total), shown by the loading screen.</summary>
     public LoadCount Load;
     bool moving;
@@ -272,6 +274,8 @@ public partial class FieldContents : Node3D
     static LoadingMovie shownCover;
     /// <summary>True while a field's loading screen covers the screen (GameFlow hands its first-entry picture over to it).</summary>
     public static bool CoverUp => shownCover != null && GodotObject.IsInstanceValid(shownCover) && shownCover.Active && shownCover.IsVisibleInTree();
+    /// <summary>The loading screen is up and not yet stopped: the field under it is not seen (its fade-out shows the field).</summary>
+    public static bool CoverOpaque => CoverUp && !shownCover.Stopping;
     /// <summary>The loading screen up is a server move's (showMove: GameToLogin, GameToGame, the login entry).</summary>
     public static bool CoverShowsMove => CoverUp && shownCover.ShowsMove;
 

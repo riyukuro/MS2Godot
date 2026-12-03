@@ -33,11 +33,14 @@ public partial class LoadingMovie : Node2D
         AddChild(Dialog);
         foreach (var n in Dialog.GetChildren())
             if (n is As3View v) v.ImageLookup = Lookup;
-        Controller.FadeInComplete += () => Active = false;
+        Controller.FadeInComplete += () => { Active = false; Stopping = false; };
     }
 
     /// <summary>Between StartProgress and the movie's OnFadeInComplete.</summary>
     public bool Active { get; private set; }
+
+    /// <summary>Between StopProgress and OnFadeInComplete: the screen is fading out and the field under it is seen.</summary>
+    public bool Stopping { get; private set; }
 
     /// <summary>The last start's showMove: the screen is a server move's (Travel.ProgressMap).</summary>
     public bool ShowsMove { get; private set; }
@@ -50,6 +53,7 @@ public partial class LoadingMovie : Node2D
     {
         ScreenShot = picture == null ? screenShot : null;
         Active = true;
+        Stopping = false;
         ShowsMove = showMove;
         Controller.StartProgress(new LoadingProgressController.StartInfo
         {
@@ -67,7 +71,9 @@ public partial class LoadingMovie : Node2D
     /// answers OnFadeInComplete.</summary>
     public void Stop(bool fade)
     {
-        if (Active) Controller.StopProgress(fade ? 1 : 0);
+        if (!Active) return;
+        Stopping = true;
+        Controller.StopProgress(fade ? 1 : 0);
     }
 
     /// <summary>

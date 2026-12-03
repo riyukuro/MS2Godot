@@ -253,8 +253,9 @@ public sealed class NpcBakes
     /// <summary>The same while the loading screen still covers the field: the field's bakes are finished there, before it
     /// fades (FieldContents waits for the bodies that wait for them).</summary>
     const double FinishCoveredMs = 10.0;
-    /// <summary>The loading screen covers the field (FieldContents.CoverUp; the checks set their own).</summary>
-    internal static Func<bool> Covered = () => World.FieldContents.CoverUp;
+    /// <summary>The loading screen covers the field and is not fading out (FieldContents.CoverOpaque: during the fade the
+    /// field is seen, so the frames get the in-play budgets); the checks set their own.</summary>
+    internal static Func<bool> Covered = () => World.FieldContents.CoverOpaque;
 
     /// <summary>The model's bake is known: <see cref="Get"/> returns it from now on (null: refused or failed).</summary>
     public bool Settled(string kfmEntry) => kfmEntry != null && ready.ContainsKey(kfmEntry);
