@@ -45,13 +45,18 @@ public partial class FieldContents : Node3D
     /// <summary>The cover of a field move under way, held by the tree root across the scene change (see <see cref="Enter"/>).</summary>
     static (CanvasLayer Overlay, LoadingMovie Loading) carried;
     int settleFrames = -1;
-    long holdStart;       // the settle's wait for the npcs' bakes began (Stopwatch timestamp), 0: none
-    /// <summary>The longest the loading screen waits for the field's npc bakes after the settle frames.</summary>
-    const double BakeHoldMs = 2000;
-    /// <summary>The settle frames end only once no npc body waits for its bake, or after <see cref="BakeHoldMs"/>.</summary>
-    internal static bool SettleHeld(int waitingBodies, double heldMs) => waitingBodies > 0 && heldMs < BakeHoldMs;
+    /// <summary>The time the settle's last frame was first held (<see cref="SettleHeld"/>), 0 while not held.</summary>
+    long settleHeldSince;
+    /// <summary>The longest the loading screen waits after the settle frames, for the npc bakes and the effect preload
+    /// together: one hold, one cap.</summary>
+    const double SettleHoldMs = 2000;
+    /// <summary>The settle frames end only once nothing they wait for is left (npc bodies waiting for their bake, effect
+    /// files queued in the preload), or after <see cref="SettleHoldMs"/>.</summary>
+    internal static bool SettleHeld(int waiting, double heldMs) => waiting > 0 && heldMs < SettleHoldMs;
     /// <summary>The field's settle is over and its loading screen was told to stop (or none was shown).</summary>
     internal bool SettleDone => settleFrames < 0;
+    /// <summary>True while a field's loading screen waits with effect files queued (<see cref="Net.EffectPreload.HeldBudgetMs"/>).</summary>
+    public static bool SettleHeldForPreload { get; private set; }
     /// <summary>The field build's entity count (the client's GetBlockInfo count / total), shown by the loading screen.</summary>
     public LoadCount Load;
     bool moving;
@@ -390,6 +395,7 @@ public partial class FieldContents : Node3D
     public override void _ExitTree()
     {
         if (Current == this) Current = null;
+        SettleHeldForPreload = false;
         if (loading != null && GodotObject.IsInstanceValid(loading)) loading.Controller.FadeInComplete -= OnLoadingClosed;
     }
 
@@ -668,18 +674,29 @@ public partial class FieldContents : Node3D
         // what was built after the load's last frame (the settle frames: the server's spawns of the field enter) is warmed
         // behind the loading screen too
         if (settleFrames > 0) WarmInstanceForms("settle");
+        // the last settle frame waits, one hold of at most SettleHoldMs for both, while
+        // - npcs the server spawned in the field enter while their model's bake was still being read are on the skeleton
+        //   route: they move to the bake under the screen, so their full clips, pose-free copies and moves are not paid on
+        //   the first frames of play;
+        // - the effects of what entered with the field (the own PC's skill book, the server's npcs) have files queued in the
+        //   effect preload, which works its held budget per frame meanwhile
+        bool held = false;
+        int bodies = 0, files = 0;
+        if (settleFrames == 1)
+        {
+            bodies = offline ? 0 : Ms2Godot.Net.LiveSession.Instance?.NpcPendingBakes ?? 0;
+            files = Net.EffectPreload.Queued;
+            if (settleHeldSince == 0 && bodies + files > 0) settleHeldSince = System.Diagnostics.Stopwatch.GetTimestamp();
+            held = SettleHeld(bodies + files, settleHeldSince == 0 ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(settleHeldSince).TotalMilliseconds);
+        }
+        SettleHeldForPreload = held && files > 0;
+        if (held) return;
         if (settleFrames > 0 && --settleFrames == 0)
         {
-            // the npcs the server spawned in the field enter while their model's bake was still being read are on the
-            // skeleton route: the fade waits (at most BakeHoldMs) until they have moved to the bake under the screen, so
-            // their full clips, pose-free copies and moves are not paid on the first frames of play
-            int waiting = offline ? 0 : Ms2Godot.Net.LiveSession.Instance?.NpcPendingBakes ?? 0;
-            if (holdStart == 0 && waiting > 0) holdStart = System.Diagnostics.Stopwatch.GetTimestamp();
-            double held = holdStart == 0 ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(holdStart).TotalMilliseconds;
-            if (SettleHeld(waiting, held)) { settleFrames = 1; return; }
-            if (holdStart != 0) GD.Print($"loading screen held {held:0} ms for the npcs' bakes, {waiting} bodies still waiting");
-            holdStart = 0;
             settleFrames = -1;
+            if (settleHeldSince != 0)
+                GD.Print($"loading screen held {System.Diagnostics.Stopwatch.GetElapsedTime(settleHeldSince).TotalMilliseconds:0} ms for the npcs' bakes and the effect preload: {bodies} bodies still waiting, {files} effect files left");
+            settleHeldSince = 0;
             if (shotDir != null) Shot("loading_100.png");
             loading.Stop(true);       // UILoadingProgress::StopProgress: the 500 ms fade
         }

@@ -57,11 +57,23 @@ public sealed partial class EffectPreload : Node
     /// <summary>The time a frame after the load gives the list, and while the loading screen still covers the field (the
     /// own PC's skill book comes with its FieldAddUser, after the build and before the loading screen closes).</summary>
     public double FrameBudgetMs = 3, CoveredBudgetMs = 10;
+    /// <summary>The time a frame gives the list while the loading screen waits for it to empty (FieldContents'
+    /// settle, <see cref="Queued"/>): the screen shows the full bar then, and that wait is the time these steps take.</summary>
+    public const double HeldBudgetMs = 50;
     /// <summary>Effect files worked through, scenes parsed or taken from the cache, effects made from a new scene, and the
     /// time those steps took (and the longest one).</summary>
     public int Files, Scenes, Built;
     public double Ms, MaxStepMs;
     public int Pending => queue.Count;
+    /// <summary>The files and time the frames after the field's load worked through (<see cref="_Process"/>): while the
+    /// loading screen covered the field, and in frames of play, with the longest step of play.</summary>
+    public int LateFiles;
+    public double LateCoveredMs, LatePlayMs, LatePlayMaxStepMs;
+    /// <summary>The files queued in every preload in the tree: the field's loading screen stays up while some are
+    /// (FieldContents' settle, one hold with the npc bakes' wait, at most its SettleHoldMs), so the effects of what arrives
+    /// with the field's entry (the own PC's skill book with its FieldAddUser, the server's npcs) are built behind it and
+    /// not in the first frames of play.</summary>
+    public static int Queued { get; private set; }
 
     public EffectPreload(PackSet packs, ModelBuilder mb, NifCache.Lease lease)
     {
@@ -100,7 +112,7 @@ public sealed partial class EffectPreload : Node
 
     public void AddFile(string xml, int casterKind)
     {
-        if (!string.IsNullOrEmpty(xml) && listed.Add(xml)) queue.Enqueue((xml, casterKind));
+        if (!string.IsNullOrEmpty(xml) && listed.Add(xml)) { queue.Enqueue((xml, casterKind)); Queued++; }
     }
 
     /// <summary>An npc's own effects as NpcLayer plays them (its keep and create effects at the spawn, its regen effect, the
@@ -146,6 +158,7 @@ public sealed partial class EffectPreload : Node
         if (queue.Count == 0) return false;
         long t0 = Stopwatch.GetTimestamp();
         var (xml, kind) = queue.Dequeue();
+        Queued--;
         Files++;
         if (table.Get(xml) is { } parts)
         {
@@ -201,7 +214,24 @@ public sealed partial class EffectPreload : Node
         if (warming.Count > 0) Sweep();
         if (queue.Count == 0) return;
         long t0 = Stopwatch.GetTimestamp();
-        double budget = World.FieldContents.CoverUp ? CoveredBudgetMs : FrameBudgetMs;
-        while (Stopwatch.GetElapsedTime(t0).TotalMilliseconds < budget && Step()) { }
+        bool covered = World.FieldContents.CoverUp;
+        double budget = World.FieldContents.SettleHeldForPreload ? HeldBudgetMs : covered ? CoveredBudgetMs : FrameBudgetMs;
+        while (Stopwatch.GetElapsedTime(t0).TotalMilliseconds < budget)
+        {
+            long s0 = Stopwatch.GetTimestamp();
+            if (!Step()) break;
+            double ms = Stopwatch.GetElapsedTime(s0).TotalMilliseconds;
+            LateFiles++;
+            if (covered) LateCoveredMs += ms;
+            else { LatePlayMs += ms; LatePlayMaxStepMs = Math.Max(LatePlayMaxStepMs, ms); }
+        }
+        if (queue.Count == 0)
+            GD.Print($"MS2Godot effect preload after the load: {LateFiles} effect files, {Built} built in all, {LateCoveredMs:0} ms covered, {LatePlayMs:0} ms in frames of play (longest step {LatePlayMaxStepMs:0} ms)");
+    }
+
+    public override void _ExitTree()
+    {
+        Queued -= queue.Count;     // a freed field's list is no longer worked through
+        queue.Clear();
     }
 }

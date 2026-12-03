@@ -104,6 +104,7 @@ public partial class EffectPreloadCheck : Node
     }
 
     static readonly Type PreloadType = typeof(CombatLayer).Assembly.GetType("Ms2Godot.Net.EffectPreload");
+    static int QueuedAll() => (int)PreloadType.GetProperty("Queued", BindingFlags.Public | BindingFlags.Static).GetValue(null);
     static readonly FieldInfo Meshes = typeof(EffectInstance).GetField("builtMeshes", BindingFlags.NonPublic | BindingFlags.Static);
     static readonly FieldInfo SkinMeshes = typeof(EffectInstance).GetField("builtSkinMeshes", BindingFlags.NonPublic | BindingFlags.Static);
     static readonly FieldInfo Held = typeof(NifCache.Lease).GetField("held", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -152,11 +153,25 @@ public partial class EffectPreloadCheck : Node
         pre = Activator.CreateInstance(PreloadType, packs, mb, lease);
         pre.AddSkill(skill, 1, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         foreach (int npc in npcs) pre.AddNpc(npc);
+        int files = mine.Union(theirs, StringComparer.OrdinalIgnoreCase).Count();
+        // the queued count the field's loading screen waits on (FieldContents' settle): every listed file until its step
+        Check(QueuedAll() == files, $"{QueuedAll()} files counted queued for {files} listed");
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         int steps = 0;
         while (pre.Step()) steps++;
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        Check(steps == mine.Union(theirs, StringComparer.OrdinalIgnoreCase).Count(), $"{steps} steps for {mine.Union(theirs, StringComparer.OrdinalIgnoreCase).Count()} effect files");
+        Check(steps == files, $"{steps} steps for {files} effect files");
+        Check(QueuedAll() == 0, $"{QueuedAll()} files counted queued after the list was worked through");
+
+        // a preload that leaves the tree (the field freed) with files still listed no longer counts them
+        dynamic gone = Activator.CreateInstance(PreloadType, packs, new ModelBuilder(spec, packs), lease);
+        foreach (int npc in npcs) gone.AddNpc(npc);
+        int left = gone.Pending;
+        AddChild(gone);
+        Check(left > 0 && QueuedAll() == left, $"{QueuedAll()} files counted queued for a second preload's {left}");
+        RemoveChild(gone);
+        gone.Free();
+        Check(QueuedAll() == 0, $"{QueuedAll()} files still counted queued after the preload holding them left the tree");
 
         // every nif part's scene is in the model cache and its drawn meshes are built
         var nifs = mine.Concat(theirs).SelectMany(x => table.Get(x) ?? new List<EffectPart>())
