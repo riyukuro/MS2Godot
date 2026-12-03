@@ -27,7 +27,7 @@ public partial class GroundEffects : Node3D
 
     public GroundEffects(PackSet packs, ModelBuilder builder)
     {
-        this.packs = packs; this.builder = builder; table = new EffectTable(packs);
+        this.packs = packs; this.builder = builder; table = EffectTable.For(packs);
         Name = "GroundEffects";
     }
 

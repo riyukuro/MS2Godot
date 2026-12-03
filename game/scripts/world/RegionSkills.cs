@@ -65,7 +65,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
     public RegionSkills(PackSet packs, ModelBuilder builder)
     {
         this.packs = packs; this.builder = builder;
-        table = new EffectTable(packs);
+        table = EffectTable.For(packs);
         fadeSeconds = RegionSkillObjects.FadeOutDuration(packs);
         Name = "RegionSkills";
     }

@@ -14,7 +14,8 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/effect_cache.tscn) that a skill's effect files are read and parsed once per process, not once
 /// per field:
 /// <list type="bullet">
-/// <item>the effect xml table is one per data set (EffectTable.For);</item>
+/// <item>the effect xml table is one per data set (EffectTable.For), the ground effects', region skills' and taxi
+/// stations' too;</item>
 /// <item>after a field change (the first field's lease released, a new effect layer with its own model builder) the new
 /// layer plays the same effects from the scenes the first one parsed (the old per-layer parse fails here);</item>
 /// <item>repeated plays hold each scene once in the field's lease;</item>
@@ -90,6 +91,20 @@ public partial class EffectCacheCheck : Node
         if (nifs.Count == 0) { fails.Add($"skill {skill}: no effect nif to play"); return; }
 
         Check(TableFor != null && ReferenceEquals(Table(packs), Table(packs)), "the effect xml table is not one per data set");
+        // the field's other effect players (ground effects, region skills, taxi stations) read the same table
+        var mb0 = new ModelBuilder(spec, packs);
+        var players = new object[]
+        {
+            new Ms2Godot.World.GroundEffects(packs, mb0), new Ms2Godot.World.RegionSkills(packs, mb0),
+            Activator.CreateInstance(typeof(Ms2Godot.World.TaxiStations), BindingFlags.NonPublic | BindingFlags.Instance, null,
+                new object[] { packs, mb0, new List<FieldEntity>(), 0, (Func<bool>)(() => false) }, null),
+        };
+        foreach (var p in players)
+        {
+            var t = p.GetType().GetField("table", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(p);
+            Check(ReferenceEquals(t, Table(packs)), $"{p.GetType().Name} reads its own effect xml table, not the data set's");
+            ((Node)p).Free();
+        }
         Check(LeaseOf != null, "an effect layer takes no field lease");
         Check(KeyOf != null, "no cache key for effect scenes");
 

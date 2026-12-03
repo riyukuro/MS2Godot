@@ -63,7 +63,7 @@ public partial class TaxiStations : Node3D
     TaxiStations(PackSet packs, ModelBuilder builder, List<FieldEntity> stations, int fieldId, Func<bool> open)
     {
         this.packs = packs; this.builder = builder; this.stations = stations; this.fieldId = fieldId; this.open = open;
-        table = new EffectTable(packs);
+        table = EffectTable.For(packs);
         Name = "TaxiStations";
     }
 
