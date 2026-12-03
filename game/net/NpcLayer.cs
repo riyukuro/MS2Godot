@@ -23,6 +23,8 @@ public sealed class NpcLayer
         public string KfmEntry;                   // the kfm's pack entry (its companion xml's name, KfCompanionKeys)
         public readonly Dictionary<int, Godot.Animation> Anims = new();
         public readonly Dictionary<int, float> Reach = new();   // the off-screen gate's reach under each sequence (OffscreenAnimation.Reach)
+        /// <summary>The meshes the model's bodies draw, built by the first (<see cref="BuildBody"/>).</summary>
+        public readonly Dictionary<ModelMesh, Godot.ArrayMesh> Meshes = new();
         /// <summary>The sequence ids that hold their last frame when over rather than going on to Idle_A (a clamped talk
         /// sequence, NpcTalkFacing.TalkRun).</summary>
         public readonly HashSet<int> HoldsLast = new();
@@ -476,7 +478,7 @@ public sealed class NpcLayer
     /// <summary>The npc's body of a model under its root: the row's dummies and scale, its animation player.</summary>
     void BuildBody(Inst i, Model model, NpcRow row)
     {
-        i.Visual = mb.Build(model.Data, i.Kfm);
+        i.Visual = mb.Build(model.Data, i.Kfm, model.Meshes);
         EffectAttach.SetDummies(i.Visual, row.EffectDummies);
         i.Visual.Scale = Godot.Vector3.One * (i.ScaleAc * i.BuffRatio);   // a body made anew (a model swap) keeps the buff scale it had
         i.Player = i.Visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
@@ -1264,7 +1266,9 @@ public sealed class NpcLayer
 
     /// <summary>
     /// SetColorScale (util.cpp:717): the scale goes to the "ColorBoost" float of every render object under the actor, the
-    /// character shader's color_boost here, in place of the nif's own value. The shadow-only twins draw no colour.
+    /// character shader's color_boost here, in place of the nif's own value. The shadow-only twins draw no colour. A surface
+    /// drawn with its mesh's own material takes a copy of it (and of its passes) as its surface override first: the mesh and
+    /// its materials are shared by every body of the model (<see cref="ModelBuilder.Build(ModelData, string, Dictionary{ModelMesh, ArrayMesh})"/>).
     /// </summary>
     internal static void GatherBoostMaterials(Node n, List<ShaderMaterial> into)
     {
@@ -1273,7 +1277,12 @@ public sealed class NpcLayer
             if (g.MaterialOverride is ShaderMaterial o) AddPasses(o, into);
             else if (g is MeshInstance3D mi && mi.Mesh != null)
                 for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
-                    if ((mi.GetSurfaceOverrideMaterial(s) ?? mi.Mesh.SurfaceGetMaterial(s)) is ShaderMaterial sm) AddPasses(sm, into);
+                {
+                    var sm = mi.GetSurfaceOverrideMaterial(s) as ShaderMaterial;
+                    if (sm == null && mi.Mesh.SurfaceGetMaterial(s) is ShaderMaterial shared && HasCharacterPass(shared))
+                        mi.SetSurfaceOverrideMaterial(s, sm = OwnCopy(shared));
+                    if (sm != null) AddPasses(sm, into);
+                }
         }
         for (int c = 0; c < n.GetChildCount(); c++) GatherBoostMaterials(n.GetChild(c), into);
 
@@ -1281,6 +1290,20 @@ public sealed class NpcLayer
         {
             for (var p = m; p != null; p = p.NextPass as ShaderMaterial)
                 if (ModelBuilder.IsCharacterShader(p.Shader) && !into.Contains(p)) into.Add(p);
+        }
+
+        static bool HasCharacterPass(ShaderMaterial m)
+        {
+            for (var p = m; p != null; p = p.NextPass as ShaderMaterial)
+                if (ModelBuilder.IsCharacterShader(p.Shader)) return true;
+            return false;
+        }
+
+        static ShaderMaterial OwnCopy(ShaderMaterial m)
+        {
+            var c = (ShaderMaterial)m.Duplicate();
+            if (m.NextPass is ShaderMaterial next) c.NextPass = OwnCopy(next);
+            return c;
         }
     }
 

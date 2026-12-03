@@ -74,8 +74,34 @@ public sealed class ModelBuilder
         keep == null ? BuildAnimation(LoadKf(entry), md)
                      : keep.Get(keep.Animations, (entry, md), () => BuildAnimation(LoadKf(entry), md));
 
-    /// <summary>The mesh of a model mesh (<see cref="BuildMesh"/> with its defaults); a kept builder hands out the one it built before.</summary>
+    /// <summary>
+    /// <see cref="Build"/> with the meshes of <paramref name="meshes"/>: a model mesh built before takes the mesh it built
+    /// then, a new one is built and added. The caller keeps the table with its parsed model (NpcLayer's model per row), so a
+    /// repeat body of the model builds no mesh. Its skeleton, skin, twins and node state are its own. A mesh's own materials
+    /// are then shared by every body of the model: a body that changes a material value takes its own copy first (a surface
+    /// override: NpcLayer.GatherBoostMaterials, EquipApplier's dyes, NodeFade) or sets an instance value.
+    /// </summary>
+    public Node3D Build(ModelData md, string name, Dictionary<ModelMesh, ArrayMesh> meshes)
+    {
+        var was = buildMeshes;
+        buildMeshes = meshes;
+        try { return Build(md, name); }
+        finally { buildMeshes = was; }
+    }
+
+    /// <summary>The mesh table of the <see cref="Build"/> running (null: none).</summary>
+    Dictionary<ModelMesh, ArrayMesh> buildMeshes;
+
+    /// <summary>The mesh of a model mesh (<see cref="BuildMesh"/> with its defaults); a kept builder, or the mesh table of the
+    /// build running, hands out the one it built before.</summary>
     public ArrayMesh SharedMesh(ModelMesh m)
+    {
+        if (buildMeshes == null) return KeptMesh(m);
+        if (!buildMeshes.TryGetValue(m, out var own)) buildMeshes[m] = own = KeptMesh(m);
+        return own;
+    }
+
+    ArrayMesh KeptMesh(ModelMesh m)
     {
         if (keep == null) return BuildMesh(m);
         keep.Used.Add(m);
