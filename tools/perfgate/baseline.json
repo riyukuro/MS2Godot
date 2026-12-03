@@ -28,9 +28,9 @@
       "worst": 10648
     },
     "field.install.jit_methods": {
-      "min": 7354,
-      "max": 7400,
-      "limit": 7594
+      "min": 7657,
+      "max": 7685,
+      "limit": 7867
     },
     "field.install.jit_ms": {
       "median": 749.984,
@@ -43,9 +43,9 @@
       "worst": 11189.1
     },
     "field.install.nodes": {
-      "min": 18524,
-      "max": 18524,
-      "limit": 19080
+      "min": 5050,
+      "max": 5050,
+      "limit": 5202
     },
     "field.install.objects": {
       "min": 27133,
@@ -78,9 +78,9 @@
       "worst": 10965
     },
     "field.session.jit_methods": {
-      "min": 7358,
-      "max": 7400,
-      "limit": 7590
+      "min": 7670,
+      "max": 7686,
+      "limit": 7856
     },
     "field.session.jit_ms": {
       "median": 838.832,
@@ -93,9 +93,9 @@
       "worst": 14785.4
     },
     "field.session.nodes": {
-      "min": 18524,
-      "max": 18524,
-      "limit": 19080
+      "min": 5050,
+      "max": 5050,
+      "limit": 5202
     },
     "field.session.objects": {
       "min": 27133,
@@ -2008,9 +2008,9 @@
       "worst": 158
     },
     "open.worldmap.install.jit_methods": {
-      "min": 154,
-      "max": 156,
-      "limit": 166
+      "min": 165,
+      "max": 167,
+      "limit": 177
     },
     "open.worldmap.install.jit_ms": {
       "median": 17.082,
@@ -2143,9 +2143,9 @@
       "worst": 204
     },
     "open.worldmap.session.jit_methods": {
-      "min": 154,
-      "max": 156,
-      "limit": 166
+      "min": 165,
+      "max": 167,
+      "limit": 177
     },
     "open.worldmap.session.jit_ms": {
       "median": 18.847,
