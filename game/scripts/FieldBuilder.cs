@@ -1028,6 +1028,12 @@ public sealed class FieldBuilder
                     mi++;
                     continue;
                 }
+                // an opaque mesh: per-cell draws (AddDrawCells); from here on, a blended one
+                if (!mesh.AlphaBlendOn)
+                {
+                    AddDrawCells(visuals, ents, mesh, local, frozen ? freezeAt : -1f, noRecv, lightOff, $"{ents[0].ModelName}{mi++}");
+                    continue;
+                }
                 var mm = new MultiMesh
                 {
                     TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -1036,8 +1042,8 @@ public sealed class FieldBuilder
                     InstanceCount = ents.Count,
                 };
                 if (frozen) { ModelBuilder.Freeze(mm.Mesh, freezeAt); FrozenGroups++; }
-                if (shell == Shell.Shared && mesh.AlphaBlendOn) ModelBuilder.MakeFluidShell((ArrayMesh)mm.Mesh);
-                if (shell == Shell.Own && mesh.AlphaBlendOn && ModelBuilder.ShellMaterial((ArrayMesh)mm.Mesh) is { } depthOnly)
+                if (shell == Shell.Shared) ModelBuilder.MakeFluidShell((ArrayMesh)mm.Mesh);
+                if (shell == Shell.Own && ModelBuilder.ShellMaterial((ArrayMesh)mm.Mesh) is { } depthOnly)
                 {
                     var sn = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi}_shell", Multimesh = mm, MaterialOverride = depthOnly, SortingOffset = -OwnShellSortOffset, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                     visuals.AddChild(sn);
@@ -1053,24 +1059,24 @@ public sealed class FieldBuilder
                     AddFadeDraw(ents[i], mm, i, xf, mesh, visuals, noRecv, lightOff);
                 }
                 // the sun's shadow: a MultiMesh is culled as a whole, and its box spans the field, so as one caster every copy is drawn
-                // again in every shadow cascade. The shadow casters are per-cell twins (tight boxes, culled per cascade); the visible
-                // instances stay one MultiMesh per mesh. A blended mesh gets none: its BLEND/ADD (depth_draw_never) or SHELL material
+                // again in every shadow cascade. The shadow casters are per-cell twins (tight boxes, culled per cascade); an opaque
+                // mesh's visible copies are per-cell too (AddDrawCells, above), a blended mesh's stay one MultiMesh for its alpha
+                // sort key. A blended mesh gets none: its BLEND/ADD (depth_draw_never) or SHELL material
                 // is transparent, and Godot leaves transparent materials out of the shadow pass (observed: Henesys, Ellinia and Tria
                 // stills are pixel-identical with and without its casters). The glow twin casts none.
                 // STILL-OPEN: the client's shadow culling keeps a blended mesh whose own material alpha is 1
                 // (ShadowCullingProcess::Process, unit_141753550.cpp:114-115, as ModelBuilder.ShadowCullingKeeps); 1471 of the
                 // 3846 blended map meshes in the restore data are such, and here they cast nothing.
                 var node = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi++}", Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-                if (noRecv) { node.SetInstanceShaderParameter(ReceiveParam, 0f); NotReceivingDraws++; if (mesh.AlphaBlendOn) NotReceivingBlended++; }
+                if (noRecv) { node.SetInstanceShaderParameter(ReceiveParam, 0f); NotReceivingDraws++; NotReceivingBlended++; }
                 MaskLights(node, lightOff);
                 visuals.AddChild(node);
-                if (!mesh.AlphaBlendOn && !mesh.NoShadow && CastsShadows) AddShadowCells(visuals, ents[0].ModelName, mm.Mesh, ents.Where(e => e.CastsShadow).ToList(), local);
-                if (mesh.AlphaBlendOn) SortBlended(node, mesh, shell, ents, local);
+                SortBlended(node, mesh, shell, ents, local);
                 if (builder.GlowMaterial(mesh, mesh.Uvs1 != null, frozen ? freezeAt : -1f) is { } gm)
                 {
                     var gn = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi}_glow", Multimesh = mm, Layers = GlowPass.Bit, MaterialOverride = gm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                     visuals.AddChild(gn);
-                    if (mesh.AlphaBlendOn) SortBlended(gn, mesh, shell, ents, local);
+                    SortBlended(gn, mesh, shell, ents, local);
                 }
                 MultiMeshes++;
                 Instances += ents.Count;
@@ -1161,9 +1167,49 @@ public sealed class FieldBuilder
         building = null;
     }
 
-    /// <summary>Edge of a shadow caster cell, game units.</summary>
-    const float ShadowCell = 3000f;
+    /// <summary>Edge of a cell of the shadow casters (<see cref="AddShadowCells"/>) and of the opaque static meshes' drawn
+    /// MultiMeshes (<see cref="AddDrawCells"/>), game units. Measured for the drawn cells: 3000 sends Tria's main pass 234k
+    /// primitives (one MultiMesh per mesh: 1.03M) at 1131 MultiMeshes; 1500 sends 146k at 1873 and builds the field slower.</summary>
+    public const float ShadowCell = 3000f;
     public int ShadowCasters;
+    /// <summary>The opaque static meshes' drawn cells (<see cref="AddDrawCells"/>).</summary>
+    public int DrawCells;
+
+    /// <summary>The colour draws of one opaque mesh of a group: one MultiMesh per cell of the field. A MultiMesh is culled as a
+    /// whole by its box, so one that spans the field sends every copy through the vertex stage whatever the camera sees; a cell's
+    /// box is culled on its own. Opaque only: a blended mesh keeps one draw for its alpha sort key. The copies keep their
+    /// transform, colour, fade, trigger and shadow casters (<see cref="AddShadowCells"/>, over every copy of the mesh, as
+    /// before); a fade or trigger reaches a copy through its own cell's MultiMesh and index.</summary>
+    void AddDrawCells(Node3D parent, List<FieldEntity> ents, ModelMesh mesh, Transform3D local, float freezeAt, bool noRecv, uint lightOff, string name)
+    {
+        var built = builder.BuildMesh(mesh, skin: false, instanceColor: true);
+        if (freezeAt >= 0f) { ModelBuilder.Freeze(built, freezeAt); FrozenGroups++; }
+        var glow = builder.GlowMaterial(mesh, mesh.Uvs1 != null, freezeAt);
+        int c = 0;
+        foreach (var cell in ents.GroupBy(CellKey))
+        {
+            var list = cell.ToList();
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = built, InstanceCount = list.Count };
+            for (int i = 0; i < list.Count; i++)
+            {
+                var xf = ModelBuilder.ToGodot(list[i].Transform) * local;
+                InstanceRows.SetTransform(mm, i, xf);
+                InstanceRows.SetColor(mm, i, InstanceColor(list[i]));
+                AddFadeDraw(list[i], mm, i, xf, mesh, parent, noRecv, lightOff);
+            }
+            var node = new MultiMeshInstance3D { Name = $"{name}_c{c}", Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            if (noRecv) { node.SetInstanceShaderParameter(ReceiveParam, 0f); NotReceivingDraws++; }
+            MaskLights(node, lightOff);
+            parent.AddChild(node);
+            if (glow != null)
+                parent.AddChild(new MultiMeshInstance3D { Name = $"{name}_c{c}_glow", Multimesh = mm, Layers = GlowPass.Bit, MaterialOverride = glow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            MultiMeshes++;
+            DrawCells++;
+            c++;
+        }
+        Instances += ents.Count;
+        if (!mesh.NoShadow && CastsShadows) AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local);
+    }
 
     static (int, int, int) CellKey(FieldEntity e) =>
         ((int)Math.Floor(e.Position.X / ShadowCell), (int)Math.Floor(e.Position.Y / ShadowCell), (int)Math.Floor(e.Position.Z / ShadowCell));

@@ -266,7 +266,48 @@ public partial class FieldFadeCheck : Node
         else fails.Add("late: no fade target left that is not held");
         GD.Print($"field fade check: settle {n} fade targets on 02000110_bf");
         if (n == 0) fails.Add("settle: no fade target with a standard material on 02000110_bf");
+        Cells(b, "02000110_bf");
         Drop(b);
+    }
+
+    /// <summary>An opaque static mesh is drawn per cell of the field: every fade target's opaque draw points at a MultiMesh
+    /// drawn by an opaque colour node (no alpha sort entry, shimmer or glow layer, shadow twin or material override), and
+    /// the fade targets one MultiMesh draws all stand in one cell (<see cref="FieldBuilder.ShadowCell"/>). The headless
+    /// renderer keeps no instance data, so the cells are read from the targets' positions.</summary>
+    void Cells(Built b, string xblock)
+    {
+        var sorted = b.Fb.AlphaEntries.Select(x => x.Node).ToHashSet();
+        var opaque = new HashSet<MultiMesh>();
+        void Walk(Node n)
+        {
+            for (int i = 0; i < n.GetChildCount(); i++)
+            {
+                var c = n.GetChild(i);
+                if (c is MultiMeshInstance3D mmi && mmi.Multimesh is { } mm && mmi.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off
+                    && mmi.MaterialOverride == null && (mmi.Layers & (Field.ShimmerLayer | GlowPass.Bit)) == 0 && !sorted.Contains(mmi))
+                    opaque.Add(mm);
+                Walk(c);
+            }
+        }
+        Walk(b.Fb.World);
+        static (int, int, int) Cell(FieldEntity e) => ((int)Math.Floor(e.Position.X / FieldBuilder.ShadowCell),
+            (int)Math.Floor(e.Position.Y / FieldBuilder.ShadowCell), (int)Math.Floor(e.Position.Z / FieldBuilder.ShadowCell));
+        var cells = new Dictionary<MultiMesh, (string Mesh, HashSet<(int, int, int)> Cells)>();
+        int targets = 0;
+        foreach (var (e, draws) in b.Fb.FadeDraws)
+            foreach (var d in draws)
+            {
+                if (d.Mesh.AlphaBlendOn) continue;
+                targets++;
+                if (!opaque.Contains(d.Mm)) { fails.Add($"cells: {xblock}: {e.Name} {d.Mesh.Name}: its fade draw's MultiMesh is not an opaque colour draw"); continue; }
+                if (!cells.TryGetValue(d.Mm, out var at)) cells[d.Mm] = at = (d.Mesh.Name, new HashSet<(int, int, int)>());
+                at.Cells.Add(Cell(e));
+            }
+        int wide = 0;
+        foreach (var (mesh, at) in cells.Values)
+            if (at.Count > 1 && wide++ < 5) fails.Add($"cells: {xblock}: {mesh}: one MultiMesh draws fade targets of {at.Count} cells");
+        GD.Print($"field fade check: cells {targets} opaque fade draws in {cells.Count} MultiMeshes ({wide} over more than one cell), {b.Fb.DrawCells} opaque static cells on {xblock}");
+        if (targets == 0 || cells.Values.Count(x => x.Cells.Count == 1) < 2) fails.Add($"cells: {xblock}: too few opaque fade draws to tell");
     }
 
     void Gate()
