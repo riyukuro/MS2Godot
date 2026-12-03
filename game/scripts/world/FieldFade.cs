@@ -61,7 +61,7 @@ public partial class FieldFade : Node
     const double TestPeriodMs = 300, FadeMs = 300;
     /// <summary>GameTimeClock's m_maxDelta: the game clock moves at most 0.25 s per update (GameTimeClock.cpp:34, 108).</summary>
     const double MaxStepMs = 250;
-    const float RayLow = 20f, RayHigh = 100f;
+    internal const float RayLow = 20f, RayHigh = 100f;
     static readonly StringName ReceiveParam = "ms2_receive";
     static readonly StringName LightOffParam = "ms2_light_off";
 

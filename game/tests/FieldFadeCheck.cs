@@ -141,7 +141,7 @@ public partial class FieldFadeCheck : Node
         Vector3 sum = Vector3.Zero; int n = 0;
         foreach (var d in b.Fb.FadeDraws[e])
         {
-            var xf = d.Mm.GetInstanceTransform(d.Index);
+            var xf = InstanceRows.Transform(d.Mm, d.Index);
             if (TriggerFade.Hidden(d.Mm, d.Index) || xf.Basis.Determinant() == 0 || !ModelData.IsStandardMaterial(d.Mesh.ActiveMaterial)) continue;
             sum += (d.Parent.GlobalTransform * xf * d.Mm.Mesh.GetAabb()).GetCenter(); n++;
         }
@@ -163,16 +163,6 @@ public partial class FieldFadeCheck : Node
                     return new List<FieldEntity> { cands[i].E, cands[j].E };
         }
         return null;
-    }
-
-    /// <summary>Whether a MultiMesh gives back the instance transform set on it (not under --headless, whose renderer keeps
-    /// no instance data).</summary>
-    static bool ReadsBack()
-    {
-        using var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = 1 };
-        var xf = new Transform3D(Basis.Identity, new Vector3(1, 2, 3));
-        mm.SetInstanceTransform(0, xf);
-        return mm.GetInstanceTransform(0).IsEqualApprox(xf);
     }
 
     void Look(Vector3 from, Vector3 dir) => cam.LookAtFromPosition(from, from + dir, Math.Abs(dir.Normalized().Y) > 0.99f ? Vector3.Forward : Vector3.Up);
@@ -200,12 +190,10 @@ public partial class FieldFadeCheck : Node
         // two held at once (the second's Apply sends the first back in): each in its own priorities, the deeper along the
         // view first (AlphaShellComposite::Update's key, CompareAlpha's largest first)
         // each pair is two targets whose draw centres are apart: two at one centre give no camera direction (a NaN camera)
-        // and no order to check. Under --headless the renderer keeps no MultiMesh instance data, so every instanced draw
-        // reads back an identity transform, and all copies of one model (the 02000110 fence parts) share one centre,
-        // the model's own box centre; the pairs then come from different models.
+        // and no order to check. The draws' transforms are the rows kept as written (InstanceRows), the ones the fade reads,
+        // so they are the placed ones under --headless too (whose renderer keeps no MultiMesh instance data).
         var cands = b.Fb.FadeDraws.Keys.Where(e => !b.Fade.Holds(e)).Select(e => (E: e, C: DrawCentre(b, e)))
             .Where(x => x.C != null).Select(x => (x.E, C: x.C.Value)).ToList();
-        if (!ReadsBack()) GD.Print("field fade check: instance transforms do not read back here (headless): the order pairs are told apart by their models' box centres");
         var two = Apart(cands, null);
         var depth = Apart(cands, two);
         var four = two != null && depth != null ? new List<FieldEntity> { two[0], two[1], depth[0], depth[1] } : null;
@@ -289,14 +277,14 @@ public partial class FieldFadeCheck : Node
         {
             var others = draws.Where(d => !ModelData.IsStandardMaterial(d.Mesh.ActiveMaterial)).ToList();
             if (others.Count == 0) continue;
-            var before = others.Select(d => d.Mm.GetInstanceTransform(d.Index)).ToList();
+            var before = others.Select(d => InstanceRows.Transform(d.Mm, d.Index)).ToList();
             b.Fade.FadeOutNow(e);
             glass += others.Count;
             var fading = b.Fade.Fading(e);
             for (int i = 0; i < others.Count; i++)
             {
                 if (fading.Contains(others[i])) { fails.Add($"gate: {e.Name} {others[i].Mesh.ActiveMaterial ?? "(no material)"} mesh was faded"); continue; }
-                if (others[i].Mm.GetInstanceTransform(others[i].Index) != before[i]) { fails.Add($"gate: {e.Name} {others[i].Mesh.ActiveMaterial} mesh's own draw was hidden"); continue; }
+                if (InstanceRows.Transform(others[i].Mm, others[i].Index) != before[i]) { fails.Add($"gate: {e.Name} {others[i].Mesh.ActiveMaterial} mesh's own draw was hidden"); continue; }
                 kept++;
             }
             if (fading.Count != draws.Count - others.Count) fails.Add($"gate: {e.Name} fades {fading.Count} of its {draws.Count - others.Count} standard meshes");
@@ -360,26 +348,37 @@ public partial class FieldFadeCheck : Node
     /// nothing (vfunc_1 returns at flags 0, :380); on again, the test fades as before.</summary>
     void UserFlags(Built b)
     {
-        var all = b.Fb.FadeDraws.Keys.Select(e => b.Fade.TargetBound(e)).Where(x => x is { Radius: >= 0 }).Select(x => x.Value.Centre).ToList();
-        var e0 = b.Fb.FadeDraws.FirstOrDefault(kv => kv.Value.Any(d => ModelData.IsStandardMaterial(d.Mesh.ActiveMaterial))).Key;
-        if (all.Count == 0 || e0 == null) { fails.Add("user flags: no fade target on 02000110_bf"); return; }
+        var std = b.Fb.FadeDraws.Where(kv => kv.Value.Any(d => ModelData.IsStandardMaterial(d.Mesh.ActiveMaterial))).Select(kv => kv.Key).ToList();
+        var e0 = std.FirstOrDefault();
+        if (e0 == null) { fails.Add("user flags: no fade target on 02000110_bf"); return; }
         b.Fade.FadeOutNow(e0);
         int before = b.Fade.Faded;
         b.Fade.SetUserFlags(0);
         if (before == 0 || b.Fade.Faded != 0 || b.Fade.Flags != 0) fails.Add($"user flags: off left {b.Fade.Faded} of {before} fading out (flags {b.Fade.Flags})");
         b.Fade.StepFrame(Past);
         b.Fade.StepFrame(Past);
-        // the camera high over the field's middle, the feet below it: the test finds targets between them
-        var mid = all.Aggregate(Vector3.Zero, (s, c) => s + c) / all.Count;
-        feet = mid;
-        cam.LookAtFromPosition(mid + new Vector3(0, 900, 900), mid, Vector3.Up);
-        b.Fade.TestNow();
-        int off = b.Fade.Faded;
-        b.Fade.SetUserFlags(1);
-        b.Fade.TestNow();
-        int on = b.Fade.Faded;
-        GD.Print($"field fade check: user flags: off {off} fading, on {on} fading");
-        if (off != 0 || on == 0) fails.Add($"user flags: the test faded {off} with the flags off and {on} with them on");
+        // the low ray (feet + RayLow up, towards the eye) through a target's draw centre, the camera beyond it looking at
+        // that centre: the test finds the target between them. A box centre can be hollow (an arch), so the first few
+        // targets are tried until one is hit with the flags on; with them off, none may be.
+        var up = new Vector3(0, 1, 1).Normalized();
+        int off = 0, on = 0, tried = 0;
+        foreach (var e in std)
+        {
+            if (DrawCentre(b, e) is not { } c || b.Fade.TargetBound(e) is not { Radius: >= 0 } bound) continue;
+            if (++tried > 20) break;
+            var low = c - up * (bound.Radius + 50);
+            feet = low - Vector3.Up * FieldFade.RayLow;
+            cam.LookAtFromPosition(c + up * (bound.Radius + 900), c, Vector3.Up);
+            b.Fade.SetUserFlags(0);
+            b.Fade.TestNow();
+            off += b.Fade.Faded;
+            b.Fade.SetUserFlags(1);
+            b.Fade.TestNow();
+            on = b.Fade.Faded;
+            if (on > 0) break;
+        }
+        GD.Print($"field fade check: user flags: off {off} fading, on {on} fading ({tried} targets aimed at)");
+        if (off != 0 || on == 0) fails.Add($"user flags: the test faded {off} with the flags off and {on} with them on ({tried} targets aimed at)");
         feet = null;
         b.Fade.SetUserFlags(0);   // all back in and over, so the settle cases start from nothing held
         b.Fade.StepFrame(Past);
