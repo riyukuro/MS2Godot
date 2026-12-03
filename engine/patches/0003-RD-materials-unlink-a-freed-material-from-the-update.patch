@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 09:11:59 -0600
+Subject: [PATCH 3/4] RD materials: unlink a freed material from the update
+ list under its mutex
+
+material_free() destroyed the Material while its update_element could still
+be in material_update_list; ~SelfList() then unlinked it without
+material_update_list_mutex. material_create_from_shader() runs
+material_set_shader() -> _material_queue_update() on the calling thread when
+resources can be created async (RD), so with the separate render thread the
+main thread adds to the list while the render thread frees materials. The
+list can end up with a stale link, and _update_queued_materials() then loops
+forever on the remove/add errors while the main thread waits in sync().
+
+Remove the element under the mutex before freeing, as proposed in
+godotengine/godot issue 125309.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../rendering/renderer_rd/storage_rd/material_storage.cpp  | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
+index d4906c9..636320d 100644
+--- a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
+@@ -2475,6 +2475,13 @@ void MaterialStorage::material_free(RID p_rid) {
+ 	material_set_shader(p_rid, RID()); //clean up shader
+ 	material->dependency.deleted_notify(p_rid);
+ 
++	{
++		// Other threads add to material_update_list under this mutex (material_create_from_shader runs on the
++		// caller's thread); unlink here under it too, not in ~SelfList() without it.
++		MutexLock lock(material_update_list_mutex);
++		material->update_element.remove_from_list();
++	}
++
+ 	material_owner.free(p_rid);
+ }
+ 

@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Artarex <22620496+Akrelion45@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 09:11:59 -0600
+Subject: [PATCH 2/4] Fix RenderingDevice thread ownership during shutdown
+
+The separate render worker takes ownership of the main RenderingDevice,
+but shutdown only resets the rendering server's thread ID. Device
+destruction then calls finalize() from the main thread and fails the
+device's thread guard.
+
+Return the main device to the calling thread after the worker has stopped.
+Keep the null check for backends without a RenderingDevice.
+
+Upstream: godotengine/godot pull request 123391 (open, unmerged), commit
+b3574a906dd59b04070d04b400ddc0efbed4c439, taken unchanged onto 4.7.2-stable.
+---
+ servers/rendering/rendering_server_default.cpp | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/servers/rendering/rendering_server_default.cpp b/servers/rendering/rendering_server_default.cpp
+index 49b80b1..c95f876 100644
+--- a/servers/rendering/rendering_server_default.cpp
++++ b/servers/rendering/rendering_server_default.cpp
+@@ -300,6 +300,13 @@ void RenderingServerDefault::finish() {
+ 	} else {
+ 		_finish();
+ 	}
++#ifdef RD_ENABLED
++	// The display server destroys the main device after the render worker
++	// has stopped. Return ownership to the calling (main) thread first.
++	if (RenderingDevice *rd = RenderingDevice::get_singleton()) {
++		rd->make_current();
++	}
++#endif
+ }
+ 
+ /* STATUS INFORMATION */
