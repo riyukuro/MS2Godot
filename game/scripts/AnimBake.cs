@@ -599,6 +599,7 @@ public sealed class AnimBake
     }
 
     static readonly StringName BakeTex = "bake_tex", BakeLo = "bake_lo", BakeSpan = "bake_span", BakeWidth = "bake_width", BakeBlockRows = "bake_block_rows";
+    static readonly NodePath NoSkeleton = new(""), PlayerPath = "Model/AnimationPlayer";
 
     /// <summary>
     /// Puts a visual <see cref="ModelBuilder.Build"/> made of this model on the baked route: each mesh this bake covers and its
@@ -622,7 +623,7 @@ public sealed class AnimBake
             if (g.Mesh == null || !index.TryGetValue(g.Mesh, out int i) || Meshes[i] == null) continue;
             g.Mesh = Meshes[i];
             g.Skin = null;
-            g.Skeleton = new NodePath("");
+            g.Skeleton = NoSkeleton;
             if (g.MaterialOverride != null) g.MaterialOverride = BakedCopy(g.MaterialOverride) ?? g.MaterialOverride;
             for (int s = 0; s < g.GetSurfaceOverrideMaterialCount(); s++)
                 if (g.GetSurfaceOverrideMaterial(s) is { } o) g.SetSurfaceOverrideMaterial(s, BakedCopy(o) ?? o);
@@ -632,7 +633,7 @@ public sealed class AnimBake
             g.CustomAabb = Bounds;
             rids.Add(g.GetInstance());
         }
-        if (stopPlayer && root.GetNodeOrNull<AnimationPlayer>("Model/AnimationPlayer") is { } player) player.Active = false;
+        if (stopPlayer && root.GetNodeOrNull<AnimationPlayer>(PlayerPath) is { } player) player.Active = false;
         return new BakedPlayer(this, rids.ToArray());
     }
 

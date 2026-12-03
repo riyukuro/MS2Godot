@@ -91,7 +91,7 @@ public sealed class NpcBakes
             chain = chain.ContinueWith(_ =>
             {
                 try { tcs.SetResult(Load(kfmEntry, md, seqs, idle, folder)); }
-                catch (Exception e) { GD.PushWarning($"npc bake {kfmEntry}: {e.Message}"); tcs.SetResult(null); }
+                catch (Exception e) { EngineCalls.Warn($"npc bake {kfmEntry}: {e.Message}"); tcs.SetResult(null); }
             }, TaskScheduler.Default);
             work[kfmEntry] = t = tcs.Task;
         }
@@ -150,7 +150,7 @@ public sealed class NpcBakes
             var bytes = b.Serialize();
             System.Threading.Interlocked.Add(ref CacheBytes, bytes.Length);
             try { store.Write(piece, key, bytes); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PushWarning($"npc bake cache {piece}: {e.Message}"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EngineCalls.Warn($"npc bake cache {piece}: {e.Message}"); }
         }
         return b;
     }

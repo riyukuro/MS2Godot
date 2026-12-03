@@ -44,6 +44,10 @@ public class PoolThreadEngineCallTests
             "a failed login send: the warning goes through EngineCalls"),
         new("net/LiveSession.cs", "ContinueWith(_ => active.Dispose()", null,
             "closes the socket (Ms2.Net, no engine)"),
+        new("scripts/NpcBakes.cs", "tcs.SetResult(Load(kfmEntry, md, seqs, idle, folder))", null,
+            "an npc model's animation bake: kf reads (PackSet, NifFile, KfAnimation), AnimBake.Compute and Serialize (structs and " +
+            "arrays, no engine objects) and the cache write (CacheStore); the texture and meshes are made on the main thread " +
+            "(AnimBake.Finish) and the warnings go through EngineCalls"),
         new("tests/OptionsThreadsCheck.cs", "new Thread(() =>", null,
             "the options-threads check scene: reads the options from 8 threads on purpose and joins them before it quits"),
     };
