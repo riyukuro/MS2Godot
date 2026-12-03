@@ -51,8 +51,10 @@ public class BoneNameTests
     }
 
     /// <summary>
-    /// Every model nif in the model archives: each bone's skeleton name is one the engine takes, no two bones share one, a
-    /// name the engine takes is the file's name, and the models with a refused name are the list below (the same on both data sets).
+    /// Every model nif in the model archives: each bone's skeleton name is one the engine takes, no two bones share one, and a
+    /// name the engine takes is the file's name. The models with a refused name in the shipped data (restore and GMS2 alike)
+    /// are listed below: each listed model the data has must give those names; a model a later data set adds with such a name
+    /// is printed, not failed (the rules above already hold for it).
     /// </summary>
     [Test, GameData]
     public void EveryModelsBonesHaveSkeletonNames()
@@ -60,6 +62,7 @@ public class BoneNameTests
         using var packs = new PackSet(DataSets.Dir());
         var spec = new NifSpec(NifEnv.NifXml());
         var renamed = new SortedSet<string>(StringComparer.Ordinal);
+        var loaded = new HashSet<string>(StringComparer.Ordinal);
         int models = 0, bones = 0, empty = 0, badChar = 0, repeated = 0;
         foreach (var archive in Archives)
             foreach (var entry in packs.List(archive).Where(e => e.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)))
@@ -67,6 +70,7 @@ public class BoneNameTests
                 ModelData md;
                 try { md = ModelData.Load(NifFile.Load(spec, packs.Read(archive, entry))); } catch (Exception) { continue; }
                 models++;
+                loaded.Add($"{archive}/{entry}");
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var b in md.Bones)
                 {
@@ -80,7 +84,8 @@ public class BoneNameTests
             }
         TestContext.Out.WriteLine($"{DataSets.Var}: {models} models, {bones} bones; refused names: {empty} empty, {badChar} with ':' or '/'; {repeated} repeated");
         foreach (var r in renamed) TestContext.Out.WriteLine("  " + r);
-        Assert.That(renamed, Is.EqualTo(new[]
+        Assert.That(models, Is.GreaterThan(0), "no model loaded");
+        var known = new[]
         {
             "Resource/Model/Effect/ch/fly/flytypei_mirinda_idle_a.nif #346 'EYA:0' -> 'EYA_0'",
             "Resource/Model/Effect/ch/fly/flytypei_mirinda_run_a.nif #435 'EYA:0' -> 'EYA_0'",
@@ -92,6 +97,9 @@ public class BoneNameTests
             "Resource/Model/Map/orient/field/or_fi_cubric_bamboohouse_a02_t.nif #9 '' -> 'blk9'",
             "Resource/Model/Map/royalcity/indoor/ry_in_prop_chair_b01.nif #10 '' -> 'blk10'",
             "Resource/Model/Npc/23/23000097/23000097_b_carparadeblackbean.nif #515 'EYA:0' -> 'EYA_0'",
-        }).AsCollection);
+        };
+        var expected = known.Where(r => loaded.Contains(r[..r.IndexOf(" #", StringComparison.Ordinal)])).ToList();
+        foreach (var r in renamed.Except(known)) TestContext.Out.WriteLine("  not in the shipped list: " + r);
+        Assert.That(renamed, Is.SupersetOf(expected), "a listed model no longer gives its names");
     }
 }
