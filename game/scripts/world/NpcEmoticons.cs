@@ -226,7 +226,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         speakers = new ChatSpeakerBalloon(balloons)
         {
             Distance = constants.Float("ChatBalloonDistance", 2000),
-            LocalPlayer = () => { SyncPcs(); return pcs.Values.FirstOrDefault(p => p.Balloon.IsMyPc)?.Balloon; },
+            LocalPlayer = () => { SyncPcs(); return MyPc()?.Balloon; },
             FindPc = name => pcs.Values.FirstOrDefault(p => p.Name == name)?.Balloon,
             Talking = () => talk?.TalkingNpc != null,
             Status = () => GameOptions.Current.StatusOption,
@@ -383,22 +383,36 @@ public sealed partial class NpcEmoticons : CanvasLayer
     /// a new one gets its balloon actor, a gone one's balloon is released (PCBase::vfunc_16), and each picture path is
     /// asked again (FUN_141028be0(id, picture, 1), as the balloon's open does).
     /// </summary>
+    readonly Dictionary<int, (long Char, string Name, string Picture, Node3D Root, Func<Vector3> Anchor, bool Me,
+        IReadOnlyList<Ms2.Net.Packets.EquipItem> Gems, long PremiumTime, byte PcBangGrade, short WeddingState)> syncNow = new();
+    readonly List<int> syncGone = new();
+    Func<Vector3> selfAnchor;      // the own PC's Eff_UI place, made once per player node and gender
+    Player selfAnchorOf;
+    int selfAnchorGender;
+
     void SyncPcs()
     {
         if (!live || balloons == null || Ms2Godot.Net.LiveSession.Instance is not { } s) return;
-        var now = new Dictionary<int, (long Char, string Name, string Picture, Node3D Root, Func<Vector3> Anchor, bool Me,
-            IReadOnlyList<Ms2.Net.Packets.EquipItem> Gems, long PremiumTime, byte PcBangGrade, short WeddingState)>();
+        var now = syncNow;      // asked every frame (the balloons' tick, the local player lookup): one map, cleared
+        now.Clear();
         if (s.SelfObjectId >= 0 && s.Me.User is { } me && Viewer is Player p && IsInstanceValid(p))
         {
-            var dummies = EffectDummyTable.Load(assets.Packs).Pc(p.Gender);
-            now[s.SelfObjectId] = (me.CharacterId, me.Name ?? "", me.Picture ?? "", p,
-                () => DummyAnchor.Point(dummies, "Eff_UI", p.Visual?.GetNodeOrNull<Node3D>(ModelPath), p.RootName) ?? p.GlobalPosition, true, s.Me.Gems,
+            if (selfAnchorOf != p || selfAnchorGender != p.Gender)
+            {
+                var dummies = EffectDummyTable.Load(assets.Packs).Pc(p.Gender);
+                selfAnchor = () => DummyAnchor.Point(dummies, "Eff_UI", p.Visual?.GetNodeOrNull<Node3D>(ModelPath), p.RootName) ?? p.GlobalPosition;
+                selfAnchorOf = p; selfAnchorGender = p.Gender;
+            }
+            now[s.SelfObjectId] = (me.CharacterId, me.Name ?? "", me.Picture ?? "", p, selfAnchor, true, s.Me.Gems,
                 s.Me.PremiumTime, me.PcBangGrade, s.Me.WeddingState);
         }
         foreach (var r in s.FieldPcs)
             if (IsInstanceValid(r.Root)) now[r.ObjectId] = (r.CharacterId, r.Name, r.Picture, r.Root, r.Anchor, false, r.Gems,
                 r.PremiumTime, r.PcBangGrade, r.WeddingState);
-        foreach (var gone in pcs.Keys.Where(k => !now.ContainsKey(k)).ToList())
+        var goneIds = syncGone;
+        goneIds.Clear();
+        foreach (var k in pcs.Keys) if (!now.ContainsKey(k)) goneIds.Add(k);
+        foreach (var gone in goneIds)
         {
             // FieldRemoveUser: MyPC's PC::FUN_141663500 with the leaving object, then the PC's destructor (its couple
             // system's SetEffectMode(1)); the kept badge effects go with the PC's model
