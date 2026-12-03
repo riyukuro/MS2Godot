@@ -788,7 +788,7 @@ public sealed class ModelBuilder
             || sm.Shader == null || !fieldForms.TryGetValue(sm.Shader, out var forms)) return null;
         if (!fieldCasters.TryGetValue(sm, out var caster))
         {
-            caster = (ShaderMaterial)sm.Duplicate();
+            caster = MaterialCopy.Of(sm);
             caster.Shader = FieldVariant(forms + "#define CASTER\n", fieldCull[sm.Shader]);
             fieldCasters.Add(sm, caster);
         }
