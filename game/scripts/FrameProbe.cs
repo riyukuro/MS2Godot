@@ -5,13 +5,16 @@ namespace Ms2Godot;
 
 /// <summary>Diagnostic, off unless MS2_FRAMEPROBE is set: managed bytes allocated on the main thread per frame, the Godot object
 /// count, the frame time (mean and the window's longest frame) and the physics step time (Performance TimePhysicsProcess), printed every 120 frames after a warm-up. It runs first in the frame, so the difference between two
-/// calls is everything the frame did (all _Process and _PhysicsProcess calls, signals, input).</summary>
+/// calls is everything the frame did (all _Process and _PhysicsProcess calls, signals, input). Each window also prints the
+/// root viewport's render rows (RenderProbe: GPU and render CPU ms, draw calls, primitives, objects drawn, video memory) and
+/// the first window the device line; MS2_FRAMEPROBE_GPU=0 keeps the render time measuring off (counts only), to compare its cost.</summary>
 public sealed partial class FrameProbe : Node
 {
     public static bool Enabled => System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE") != null;
     const int Warm = 300, Window = 120;
     long last, total, max; int frames, gc0; double ms, maxMs, physMs, probeMs; long objs;
 
+    RenderProbe render;
     static readonly AllocSampler Sampler = System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE") == "sites" ? new AllocSampler() : null;
 
     public FrameProbe() { ProcessPriority = int.MinValue; ProcessMode = ProcessModeEnum.Always; }
@@ -20,6 +23,12 @@ public sealed partial class FrameProbe : Node
     {
         long now = GC.GetAllocatedBytesForCurrentThread();
         if (++frames <= Warm) { last = now; gc0 = GC.CollectionCount(0); return; }
+        if (render == null)
+        {
+            render = new RenderProbe(GetViewport(), System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE_GPU") != "0");
+            GD.Print("frameprobe device " + RenderProbe.Device());
+        }
+        else render.Sample();
         long d = now - last; last = now;
         total += d; if (d > max) max = d; ms += delta * 1000; maxMs = Math.Max(maxMs, delta * 1000 - probeMs); probeMs = 0; physMs += Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000;
         int n = frames - Warm;
@@ -27,6 +36,7 @@ public sealed partial class FrameProbe : Node
         objs = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);
         long printed = System.Diagnostics.Stopwatch.GetTimestamp();
         GD.Print($"frameprobe frames {n} bytes/frame avg {total / Window} max {max} objects {objs} frame ms {ms / Window:F2} max ms {maxMs:F1} physics ms {physMs / Window:F3} gen0 {GC.CollectionCount(0) - gc0}");
+        GD.Print("frameprobe render " + render.Line());
         Census("window " + n);
         Sampler?.Print();
         total = 0; max = 0; ms = 0; maxMs = 0; physMs = 0; gc0 = GC.CollectionCount(0);

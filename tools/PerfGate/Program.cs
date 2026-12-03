@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 // PerfGate: the perf regression gate's summary, baseline and compare (tools/perfgate/run.sh makes the session files).
 //   PerfGate summarize OUT.json SESSION.json...   one run's metrics: every value per metric, over the sessions
 //   PerfGate baseline OUT.json RUN.json...        a baseline with limits from one or more summarized runs
+//   PerfGate baseline-add BASELINE.json PREFIX RUN...   the baseline's rows whose names start with PREFIX made anew
+//                                                 from these runs (the rest kept as they are), e.g. new rows' limits
 //   PerfGate compare BASELINE.json RUN.json       exit 1 when any count is past its limit (or missing), else 0
 //   PerfGate images DIR                           the game build's libraries in DIR whose r2r/ image is of the same
 //                                                 build (MVID): prints their count, exit 2 when any has none or another's
@@ -12,7 +14,7 @@ using System.Text.Json.Nodes;
 // A metric whose name ends in "ms" is a time: recorded and printed (median and worst against the baseline's), never a
 // failure, as machine load moves it several times over (IsTime lists the other recorded-only metrics). Every other
 // metric is a count (bytes, objects, nodes, collections, main-thread JIT-compiled methods): its worst value is held
-// to a limit.
+// to a limit. The "gpu" session (run.sh's windowed one) adds only its render rows, gpu.<window>.* (see GpuRows).
 var opt = new JsonSerializerOptions { WriteIndented = true };
 if (args.Length < 3 && !(args.Length == 2 && args[0] == "images")) return Usage();
 try
@@ -21,6 +23,7 @@ try
     {
         case "summarize": Write(args[1], Summarize(args.Skip(2).Select(Load).ToList())); return 0;
         case "baseline": Write(args[1], Baseline(args.Skip(2).Select(Load).ToList())); return 0;
+        case "baseline-add" when args.Length >= 4: Write(args[1], BaselineAdd(Load(args[1]), args[2], args.Skip(3).Select(Load).ToList())); return 0;
         case "compare": return Compare(Load(args[1]), Load(args[2]));
         case "images": Console.WriteLine(Images(args[1])); return 0;
         default: return Usage();
@@ -36,7 +39,7 @@ catch (Exception e) when (e is IOException or UnauthorizedAccessException or Jso
 
 static int Usage()
 {
-    Console.Error.WriteLine("PerfGate summarize OUT SESSION... | baseline OUT RUN... | compare BASELINE RUN | images DIR");
+    Console.Error.WriteLine("PerfGate summarize OUT SESSION... | baseline OUT RUN... | baseline-add BASELINE PREFIX RUN... | compare BASELINE RUN | images DIR");
     return 2;
 }
 
@@ -116,11 +119,19 @@ static JsonObject Summarize(List<JsonObject> sessions)
         foreach (var (k, v) in o)
             if (v is JsonValue jv && jv.TryGetValue<double>(out _) && !skip.Contains(k)) Add(prefix + "." + k, v);
     }
-    int n = 0;
+    int n = 0, gpuN = 0;
+    string device = null;
     foreach (var s in sessions)
     {
         n++;
         string c = (string)s["case"];
+        if (c == "gpu")
+        {
+            gpuN++;
+            device = (string)s["device"] ?? throw new GateError("the gpu session has no device");
+            GpuRows(s, Add);
+            continue;
+        }
         AddAll("field." + c, s["field"].AsObject());
         // remotes_spawn: the other players' spawn (HudScene.PerfGateRemotes.cs), counts as the field load's; absent from
         // sessions recorded before it, as the remotes window is
@@ -171,7 +182,38 @@ static JsonObject Summarize(List<JsonObject> sessions)
     }
     var metrics = new JsonObject();
     foreach (var (k, l) in m) metrics[k] = new JsonArray(l.Select(x => (JsonNode)x).ToArray());
-    return new JsonObject { ["sessions"] = n, ["inputs"] = inputs, ["metrics"] = metrics };
+    var res = new JsonObject { ["sessions"] = n, ["gpu_sessions"] = gpuN, ["inputs"] = inputs };
+    if (device != null) res["gpu_device"] = device;
+    res["metrics"] = metrics;
+    return res;
+}
+
+// The gpu session's render rows (HudScene.PerfGate.cs GateGpu): per window gpu.<idle|idle_3_open|idle_live|move|remotes>.*
+// and per dialog's first open gpu.open.<dialog>.*. Its CPU-side numbers are not taken: a windowed session's differ from
+// the headless ones the other rows hold (the renderer's own objects, the window's frames).
+static void GpuRows(JsonObject s, Action<string, JsonNode> add)
+{
+    void Rows(string prefix, JsonObject g)
+    {
+        foreach (var (k, v) in g)
+            if (k != "frames" && v is JsonValue jv && jv.TryGetValue<double>(out _)) add(prefix + "." + k, v);
+    }
+    foreach (var w in new[] { "idle", "idle_3_open", "idle_live", "move", "remotes" })
+        if (s[w]?["gpu"] is JsonObject g) Rows("gpu." + w, g);
+    foreach (var e in s["opens"].AsArray())
+        if ((string)e["kind"] == "first" && e["gpu"] is JsonObject g) Rows($"gpu.open.{(string)e["dialog"]}", g);
+}
+
+// The runs' gpu device (their gpu sessions'), null when none has one; runs on two devices make no baseline.
+static string GpuDevice(List<JsonObject> runFiles)
+{
+    var devices = runFiles.Select(r => (string)r["gpu_device"]).Where(d => d != null).Distinct().ToList();
+    return devices.Count switch
+    {
+        0 => null,
+        1 => devices[0],
+        _ => throw new GateError($"the runs are on {devices.Count} gpu devices: {string.Join(", ", devices)}"),
+    };
 }
 
 static Dictionary<string, double[]> Metrics(JsonObject run) =>
@@ -196,6 +238,10 @@ static (double Rel, double Abs) CountTolerance(string name) =>
     // the other players' spawn: the wrappers it left registered, a one-shot count as its objects are (15,799 in every run)
     : name.EndsWith(".objects") || name.EndsWith(".nodes") || name.EndsWith(".wrappers") ? (0.03, 16)
     : name.EndsWith("jit_methods") ? (0.02, 8)
+    // the gpu session's render counts (gpu.*): a frame's draw calls, primitives and objects drawn, the video memory
+    : name.EndsWith(".draw_calls") || name.EndsWith(".objects_drawn") ? (0.01, 8)   // exact in the 10 baseline runs
+    : name.EndsWith(".primitives") ? (0.01, 4096)
+    : name.EndsWith("_mem_mb") ? (0.02, 4)
     : (0, 2);   // collections
 
 static JsonObject Baseline(List<JsonObject> runFiles)
@@ -232,13 +278,47 @@ static JsonObject Baseline(List<JsonObject> runFiles)
             outM[name] = new JsonObject { ["min"] = lo, ["max"] = hi, ["limit"] = Math.Ceiling(hi + slack) };
         }
     }
-    return new JsonObject
+    var o = new JsonObject
     {
         ["note"] = "tools/perfgate: limits from PerfGate baseline over the runs below; change only with a Perf-baseline: trailer",
         ["runs"] = runs.Count,
         ["inputs"] = inputs,
-        ["metrics"] = outM,
     };
+    if (GpuDevice(runFiles) is string device) o["gpu_device"] = device;
+    o["metrics"] = outM;
+    return o;
+}
+
+// The baseline's PREFIX rows from these runs (their own inputs must be the baseline's); every other row stays as it is,
+// so new rows get limits without moving the old ones. "added" records the prefix and its run count.
+static JsonObject BaselineAdd(JsonObject baseline, string prefix, List<JsonObject> runFiles)
+{
+    var made = Baseline(runFiles);
+    if (made["inputs"].ToJsonString() != (baseline["inputs"] as JsonObject)?.ToJsonString())
+        throw new GateError($"inputs differ between the baseline ({baseline["inputs"]?.ToJsonString()}) and the runs ({made["inputs"].ToJsonString()})");
+    var bm = baseline["metrics"] as JsonObject ?? throw new GateError("the baseline has no metrics");
+    var rows = made["metrics"].AsObject().Where(kv => kv.Key.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+    if (rows.Count == 0) throw new GateError($"no run metric starts with {prefix}");
+    foreach (var k in bm.Select(kv => kv.Key).Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList()) bm.Remove(k);
+    var sorted = new SortedDictionary<string, JsonNode>(StringComparer.Ordinal);
+    foreach (var (k, v) in bm) sorted[k] = v?.DeepClone();
+    foreach (var (k, v) in rows) sorted[k] = v.DeepClone();
+    var outM = new JsonObject();
+    foreach (var (k, v) in sorted) outM[k] = v;
+    var added = baseline["added"] as JsonObject ?? new JsonObject();
+    added[prefix] = runFiles.Count;
+    var o = new JsonObject();
+    foreach (var (k, v) in baseline) if (k != "metrics" && k != "added") o[k] = v?.DeepClone();
+    o["added"] = added.DeepClone();
+    // gpu rows made anew are the runs' device's
+    if (prefix.StartsWith("gpu.", StringComparison.Ordinal))
+    {
+        o.Remove("gpu_device");
+        if ((string)made["gpu_device"] is string d) o["gpu_device"] = d;
+    }
+    o["metrics"] = outM;
+    Console.WriteLine($"perfgate: {rows.Count} {prefix}* rows from {runFiles.Count} runs");
+    return o;
 }
 
 static int Compare(JsonObject baseline, JsonObject runFile)
@@ -248,7 +328,13 @@ static int Compare(JsonObject baseline, JsonObject runFile)
     if (bi != ri) throw new GateError($"inputs differ, rebuild the baseline (baseline {bi}, run {ri}; see tools/perfgate/README.md)");
     var run = Metrics(runFile);
     if (baseline["metrics"] is not JsonObject bm0) throw new GateError("the baseline has no metrics");
-    int fails = 0, checkedN = 0;
+    // a run without the windowed gpu session (run.sh with PERFGATE_GPU=0): its gpu.* rows are noted, not failed
+    // and one on another device than the baseline's (another GPU or driver draws and allocates differently)
+    bool runGpu = runFile["gpu_sessions"] is JsonValue gs && gs.GetValue<int>() > 0;
+    string bDev = (string)baseline["gpu_device"], rDev = (string)runFile["gpu_device"];
+    string gpuWhy = !runGpu ? "the run has no gpu session (run.sh PERFGATE_GPU=0)"
+        : bDev != null && rDev != bDev ? $"the run's gpu device ({rDev}) is not the baseline's ({bDev})" : null;
+    int fails = 0, checkedN = 0, gpuSkipped = 0;
     var notes = new List<string>();
     var times = new List<string>();
     foreach (var (name, b) in bm0)
@@ -256,6 +342,7 @@ static int Compare(JsonObject baseline, JsonObject runFile)
         bool time = IsTime(name);
         if (b is not JsonObject || b[time ? "median" : "limit"] is not JsonValue)
             throw new GateError($"baseline entry {name} has no {(time ? "median" : "limit")}");
+        if (gpuWhy != null && name.StartsWith("gpu.", StringComparison.Ordinal)) { gpuSkipped++; continue; }
         if (!run.TryGetValue(name, out var v) || v.Length == 0)
         {
             if (time) notes.Add($"note {name}: missing from the run");
@@ -278,6 +365,7 @@ static int Compare(JsonObject baseline, JsonObject runFile)
     }
     foreach (var name in run.Keys.Where(k => !bm0.ContainsKey(k)).OrderBy(x => x, StringComparer.Ordinal))
         notes.Add($"note {name}: not in the baseline");
+    if (gpuSkipped > 0) notes.Add($"note: {gpuWhy}, {gpuSkipped} gpu.* rows not checked");
     foreach (var n in notes) Console.WriteLine(n);
     if (Environment.GetEnvironmentVariable("PERFGATE_TIMES") == "1") foreach (var t in times) Console.WriteLine(t);
     else Console.WriteLine($"perfgate: {times.Count} metrics recorded only, not checked (times and the rest IsTime lists; PERFGATE_TIMES=1 prints them)");

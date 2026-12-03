@@ -1,6 +1,6 @@
 # Perf regression gate
 
-One command measures the game's CPU-side cost, headless. A second compares the result with the stored baseline and exits 1 on a regression.
+One command measures the game's CPU-side cost, headless, and its render counts in a window (the gpu session). A second compares the result with the stored baseline and exits 1 on a regression.
 
 ```sh
 export MS2_DATA="<the KMS2_DEV client>/Data" MS2_NIFXML="$PWD/external/nifxml/nif.xml"
@@ -11,7 +11,7 @@ dotnet run --project tools/PerfGate -- compare tools/perfgate/baseline.json SCRA
 
 The inputs are the merge gate's, the same as every suite's: `MS2_DATA` is the KMS2_DEV client's `Data` folder (not a restored one, not the raw KR Live client), and `MS2_NIFXML` is the `external/nifxml` submodule's `nif.xml`. Other inputs give other counts: a restored Data folder and another nif.xml moved 13 metrics, for example worldmap's kept objects from 1,978 to 966. So each session records the inputs' fingerprint, and so does the baseline. The fingerprint covers the `nif.xml` and `Xml.m2d` hashes, plus one hash over the pack indexes (every `.m2h` under `Data`, by path and content, in C-locale order; links are followed, so a restored Data folder of links has one too). `run.sh` checks it against the baseline's before it builds anything and exits 2 within a second when they differ ("inputs differ, rebuild the baseline"); `compare` checks it again and exits 2 the same way. `PERFGATE_BASELINE` names the baseline `run.sh` checks against (default `tools/perfgate/baseline.json`); the runs a new baseline is built from set it empty, which skips the check.
 
-`SCRATCH` must be empty or must not exist. The run's temporary files go there too (`SCRATCH/tmp`, as `TMPDIR`). Run the gate in a heavy slot: it builds the game, then runs Godot three times (four with `--full`). It only records times (`PERFGATE_TIMES=1` lists them against the baseline).
+`SCRATCH` must be empty or must not exist. The run's temporary files go there too (`SCRATCH/tmp`, as `TMPDIR`). Run the gate in a heavy slot: it builds the game, then runs Godot four times (five with `--full`): setup, the headless sessions, and the gpu session on its own X display (`PERFGATE_GPU=0` skips that one). It only records times (`PERFGATE_TIMES=1` lists them against the baseline).
 
 Exit codes, for `run.sh` and every `PerfGate` command:
 
@@ -60,6 +60,41 @@ It records the following without checking them (`PERFGATE_TIMES=1` prints them a
 
 The field load keeps its all-thread bytes and collections checked. They are the only counts it has, and their spread is in the baseline.
 
+## The gpu session (`gpu.*`)
+
+After the headless sessions, `run.sh` runs one more session, `gpu`, in a 1280x720 window on an X display of its own: `Xvnc` on the first free display from `:600` to `:640`, never the desktop's. It renders with Vulkan (Forward+) at `--fixed-fps 60` with vsync off. So each frame's GPU work is measured, not the display's rate, and it follows the headless sessions' frame schedule. The session's result must name the GPU (`device`, for example `NVIDIA GeForce RTX 3060 (NVIDIA, DiscreteGpu) vulkan 1.4.357 forward_plus`) and load the same precompiled libraries, or `run.sh` exits 2. `PERFGATE_GPU=0` skips the session. `compare` then notes the `gpu.*` rows and does not check them. It does the same for a run whose device is not the baseline's (`gpu_device`): another GPU or driver draws and allocates differently.
+
+Only the session's render rows are kept. Its CPU-side counts are not, because a windowed session's differ from the headless ones the other rows hold. The rows come from `game/scripts/RenderProbe.cs`, the same probe `MS2_FRAMEPROBE=1` prints in a normal run:
+
+- `gpu.<idle|idle_3_open|idle_live|move|remotes>.*`: the window's 300 frames.
+- `gpu.open.<dialog>.*`: frames 10 to 49 of each dialog's first open (the open itself, and the measured time's 2-frame lag, are past by frame 10).
+
+Each window records:
+
+- `draw_calls`, `primitives`, `objects_drawn`: per frame, the window's worst. They are checked.
+- `video_mem_mb`, `texture_mem_mb`, `buffer_mem_mb`: at the window's end. They are checked.
+- `gpu_avg_ms`, `gpu_max_ms`: the GPU time of the viewport's frame. They are recorded only.
+- `render_cpu_avg_ms`, `render_cpu_max_ms`: the render thread's CPU time for culling and draw submission. They are recorded only.
+
+The baseline's 10 runs (one gpu session each, on an RTX 3060 shared with other jobs) gave the same count rows in every run: every draw call, primitive, object drawn and memory row is exact. The times move a lot. The GPU's own work is about 3.3 ms a frame when the GPU is free, and other jobs on the GPU add the rest.
+
+| Window | Draw calls | Primitives | Objects drawn | Video / texture / buffer MB | GPU ms avg (worst frame) | Render CPU ms avg |
+|---|---|---|---|---|---|---|
+| `idle` | 805 | 1,442,178 | 2,420 | 319.3 / 196.1 / 52.8 | 3.3-5.5 (6.8-13.0) | 1.6-2.0 |
+| `idle_3_open` | 1,423 | 1,456,553 | 4,930 | 419.7 / 287.3 / 58.6 | 3.4-5.5 (7.3-11.6) | 2.5-2.9 |
+| `idle_live` | 883 | 1,443,226 | 3,029 | 409.7 / 279.7 / 56.2 | 3.3-4.9 (6.8-8.8) | 1.6-1.9 |
+| `move` | 919 | 1,489,860 | 3,042 | 409.9 / 279.9 / 56.2 | 3.3-5.0 (6.6-9.0) | 1.7-1.9 |
+| `remotes` | 1,413 | 1,613,440 | 3,796 | 416.3 / 280.7 / 61.7 | 3.9-11.7 (7.3-19.2) | 2.4-2.9 |
+| `open.inventory` | 1,046 | 1,444,500 | 3,275 | 321.5 / 198.2 / 52.8 | 3.1-8.2 (5.1-14.7) | 1.9-3.1 |
+| `open.myinfo` | 972 | 1,451,749 | 3,335 | 343.9 / 211.5 / 58.5 | 2.7-5.2 (3.0-8.3) | 1.8-2.9 |
+| `open.skill` | 1,005 | 1,444,018 | 3,054 | 352.2 / 222.1 / 56.2 | 2.7-5.4 (3.0-8.9) | 1.8-2.5 |
+| `open.quest` | 882 | 1,443,683 | 2,906 | 359.6 / 229.5 / 56.2 | 3.1-6.0 (6.1-11.2) | 1.8-2.1 |
+| `open.worldmap` | 1,504 | 1,456,761 | 7,845 | 397.6 / 267.4 / 56.4 | 3.2-5.9 (5.9-10.5) | 2.5-3.0 |
+| `open.shop` | 1,006 | 1,445,847 | 3,880 | 409.6 / 279.5 / 56.2 | 3.4-6.6 (6.9-9.3) | 1.9-3.0 |
+| `open.options` | 979 | 1,445,578 | 2,928 | 409.8 / 279.7 / 56.3 | 3.4-6.3 (6.8-10.2) | 1.7-3.7 |
+
+The gpu rows were added to the baseline from their own 10 runs (`PerfGate baseline-add tools/perfgate/baseline.json gpu. RUN...`). That command makes only the rows that start with the prefix, and keeps every other row and its limit as it is. The runs' inputs must be the baseline's. It records the prefix and the run count under `added`, and the runs' device as `gpu_device`.
+
 ## Limits (`PerfGate baseline`)
 
 The baseline is built from several runs (`PerfGate baseline OUT RUN...`). A count's limit is the baseline max plus the spread the baseline runs showed plus a floor, so no limit is closer to the max than its floor. The floors are:
@@ -76,6 +111,9 @@ The baseline is built from several runs (`PerfGate baseline OUT RUN...`). A coun
 | collections | 2 |
 | wrappers and finalized per frame (300-frame windows) | 5% or 0.1 a frame |
 | wrappers kept after a full collection per window (opens) | 5% or 16 |
+| draw calls, objects drawn (`gpu.*`) | 1% or 8 |
+| primitives (`gpu.*`) | 1% or 4,096 |
+| video, texture and buffer memory (`gpu.*`) | 2% or 4 MB |
 
 The idle windows' wrapper counts have one more rule. In an install session the idle window counts only a fraction of what a later session's does (0.2 to 4.4 wrappers a frame in the 10 baseline runs, all types in the same proportion, so the activity covers part of the window), and `PerfGate baseline` sets an install idle window's wrapper limits from the session case's worst plus the floor, not from the spread of that fraction. A leak of one wrapper a frame is over the limit in either case: the floor is 0.1 a frame, not a frame.
 
@@ -89,7 +127,7 @@ The noise behind the floors comes from the baseline's 10 runs (26 sessions) of t
 
 Leave-one-out over those 10 runs (a baseline from 9, compare the 10th) passes 10 of 10. The tightest is one install session's three-dialog idle window: 167 KB a frame, 5.4 KB (3.2%) under the other nine's limit, two thirds of its 8 KB floor. With the floor inside the spread instead of on top of it, and the idle windows' floor at 2% or 1 KB, it passed 9 of 10. Build a baseline from 10 runs, not fewer.
 
-**Runtime:** about 120 s for `run.sh` and about 170 to 190 s for `--full` (setup about 30 s, then about 45 s per session). That excludes the build and any wait for a heavy slot.
+**Runtime:** about 120 s for `run.sh` and about 170 to 190 s for `--full` (setup about 30 s, then about 45 s per session). The gpu session adds 150 to 200 s: it renders every frame in the window, and on the gate machine copying each frame to the `Xvnc` display is most of a frame's cost. So a plain run took 292 to 355 s in the baseline runs. That excludes the build and any wait for a heavy slot.
 
 ## Changing the baseline
 

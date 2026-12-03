@@ -6,6 +6,10 @@
     "Xml.m2d": "8da7798293104d90",
     "pack_index": "6c33e3e410fd473c"
   },
+  "added": {
+    "gpu.": 10
+  },
+  "gpu_device": "NVIDIA GeForce RTX 3060 (NVIDIA, DiscreteGpu) vulkan 1.4.357 forward_plus",
   "metrics": {
     "field.install.gc0": {
       "min": 37,
@@ -106,6 +110,606 @@
       "min": 2329989336,
       "max": 2332627656,
       "limit": 2381918530
+    },
+    "gpu.idle.buffer_mem_mb": {
+      "min": 52.8,
+      "max": 52.8,
+      "limit": 57
+    },
+    "gpu.idle.draw_calls": {
+      "min": 805,
+      "max": 805,
+      "limit": 814
+    },
+    "gpu.idle.gpu_avg_ms": {
+      "median": 4.376,
+      "median_max": 5.482,
+      "worst": 5.482
+    },
+    "gpu.idle.gpu_max_ms": {
+      "median": 8.363,
+      "median_max": 13,
+      "worst": 13
+    },
+    "gpu.idle.objects_drawn": {
+      "min": 2420,
+      "max": 2420,
+      "limit": 2445
+    },
+    "gpu.idle.primitives": {
+      "min": 1442178,
+      "max": 1442178,
+      "limit": 1456600
+    },
+    "gpu.idle.render_cpu_avg_ms": {
+      "median": 1.666,
+      "median_max": 1.977,
+      "worst": 1.977
+    },
+    "gpu.idle.render_cpu_max_ms": {
+      "median": 2.478,
+      "median_max": 8.041,
+      "worst": 8.041
+    },
+    "gpu.idle.texture_mem_mb": {
+      "min": 196.1,
+      "max": 196.1,
+      "limit": 201
+    },
+    "gpu.idle.video_mem_mb": {
+      "min": 319.3,
+      "max": 319.3,
+      "limit": 326
+    },
+    "gpu.idle_3_open.buffer_mem_mb": {
+      "min": 58.6,
+      "max": 58.6,
+      "limit": 63
+    },
+    "gpu.idle_3_open.draw_calls": {
+      "min": 1423,
+      "max": 1423,
+      "limit": 1438
+    },
+    "gpu.idle_3_open.gpu_avg_ms": {
+      "median": 4.474,
+      "median_max": 5.542,
+      "worst": 5.542
+    },
+    "gpu.idle_3_open.gpu_max_ms": {
+      "median": 8.314,
+      "median_max": 11.642,
+      "worst": 11.642
+    },
+    "gpu.idle_3_open.objects_drawn": {
+      "min": 4930,
+      "max": 4930,
+      "limit": 4980
+    },
+    "gpu.idle_3_open.primitives": {
+      "min": 1456553,
+      "max": 1456553,
+      "limit": 1471119
+    },
+    "gpu.idle_3_open.render_cpu_avg_ms": {
+      "median": 2.632,
+      "median_max": 2.934,
+      "worst": 2.934
+    },
+    "gpu.idle_3_open.render_cpu_max_ms": {
+      "median": 3.502,
+      "median_max": 13.417,
+      "worst": 13.417
+    },
+    "gpu.idle_3_open.texture_mem_mb": {
+      "min": 287.3,
+      "max": 287.3,
+      "limit": 294
+    },
+    "gpu.idle_3_open.video_mem_mb": {
+      "min": 419.7,
+      "max": 419.7,
+      "limit": 429
+    },
+    "gpu.idle_live.buffer_mem_mb": {
+      "min": 56.2,
+      "max": 56.2,
+      "limit": 61
+    },
+    "gpu.idle_live.draw_calls": {
+      "min": 883,
+      "max": 883,
+      "limit": 892
+    },
+    "gpu.idle_live.gpu_avg_ms": {
+      "median": 4.516,
+      "median_max": 4.938,
+      "worst": 4.938
+    },
+    "gpu.idle_live.gpu_max_ms": {
+      "median": 8.475,
+      "median_max": 8.806,
+      "worst": 8.806
+    },
+    "gpu.idle_live.objects_drawn": {
+      "min": 3029,
+      "max": 3029,
+      "limit": 3060
+    },
+    "gpu.idle_live.primitives": {
+      "min": 1443226,
+      "max": 1443226,
+      "limit": 1457659
+    },
+    "gpu.idle_live.render_cpu_avg_ms": {
+      "median": 1.714,
+      "median_max": 1.926,
+      "worst": 1.926
+    },
+    "gpu.idle_live.render_cpu_max_ms": {
+      "median": 2.662,
+      "median_max": 9.252,
+      "worst": 9.252
+    },
+    "gpu.idle_live.texture_mem_mb": {
+      "min": 279.7,
+      "max": 279.7,
+      "limit": 286
+    },
+    "gpu.idle_live.video_mem_mb": {
+      "min": 409.7,
+      "max": 409.7,
+      "limit": 418
+    },
+    "gpu.move.buffer_mem_mb": {
+      "min": 56.2,
+      "max": 56.2,
+      "limit": 61
+    },
+    "gpu.move.draw_calls": {
+      "min": 919,
+      "max": 919,
+      "limit": 929
+    },
+    "gpu.move.gpu_avg_ms": {
+      "median": 4.272,
+      "median_max": 5.029,
+      "worst": 5.029
+    },
+    "gpu.move.gpu_max_ms": {
+      "median": 8.07,
+      "median_max": 9.033,
+      "worst": 9.033
+    },
+    "gpu.move.objects_drawn": {
+      "min": 3042,
+      "max": 3042,
+      "limit": 3073
+    },
+    "gpu.move.primitives": {
+      "min": 1489860,
+      "max": 1489860,
+      "limit": 1504759
+    },
+    "gpu.move.render_cpu_avg_ms": {
+      "median": 1.746,
+      "median_max": 1.946,
+      "worst": 1.946
+    },
+    "gpu.move.render_cpu_max_ms": {
+      "median": 2.568,
+      "median_max": 7.721,
+      "worst": 7.721
+    },
+    "gpu.move.texture_mem_mb": {
+      "min": 279.9,
+      "max": 279.9,
+      "limit": 286
+    },
+    "gpu.move.video_mem_mb": {
+      "min": 409.9,
+      "max": 409.9,
+      "limit": 419
+    },
+    "gpu.open.inventory.buffer_mem_mb": {
+      "min": 52.8,
+      "max": 52.8,
+      "limit": 57
+    },
+    "gpu.open.inventory.draw_calls": {
+      "min": 1046,
+      "max": 1046,
+      "limit": 1057
+    },
+    "gpu.open.inventory.gpu_avg_ms": {
+      "median": 4.263,
+      "median_max": 8.171,
+      "worst": 8.171
+    },
+    "gpu.open.inventory.gpu_max_ms": {
+      "median": 7.697,
+      "median_max": 14.718,
+      "worst": 14.718
+    },
+    "gpu.open.inventory.objects_drawn": {
+      "min": 3275,
+      "max": 3275,
+      "limit": 3308
+    },
+    "gpu.open.inventory.primitives": {
+      "min": 1444500,
+      "max": 1444500,
+      "limit": 1458945
+    },
+    "gpu.open.inventory.render_cpu_avg_ms": {
+      "median": 1.918,
+      "median_max": 3.087,
+      "worst": 3.087
+    },
+    "gpu.open.inventory.render_cpu_max_ms": {
+      "median": 2.496,
+      "median_max": 5.488,
+      "worst": 5.488
+    },
+    "gpu.open.inventory.texture_mem_mb": {
+      "min": 198.2,
+      "max": 198.2,
+      "limit": 203
+    },
+    "gpu.open.inventory.video_mem_mb": {
+      "min": 321.5,
+      "max": 321.5,
+      "limit": 328
+    },
+    "gpu.open.myinfo.buffer_mem_mb": {
+      "min": 58.5,
+      "max": 58.5,
+      "limit": 63
+    },
+    "gpu.open.myinfo.draw_calls": {
+      "min": 972,
+      "max": 972,
+      "limit": 982
+    },
+    "gpu.open.myinfo.gpu_avg_ms": {
+      "median": 4.058,
+      "median_max": 5.249,
+      "worst": 5.249
+    },
+    "gpu.open.myinfo.gpu_max_ms": {
+      "median": 6.566,
+      "median_max": 8.259,
+      "worst": 8.259
+    },
+    "gpu.open.myinfo.objects_drawn": {
+      "min": 3335,
+      "max": 3335,
+      "limit": 3369
+    },
+    "gpu.open.myinfo.primitives": {
+      "min": 1451749,
+      "max": 1451749,
+      "limit": 1466267
+    },
+    "gpu.open.myinfo.render_cpu_avg_ms": {
+      "median": 1.87,
+      "median_max": 2.858,
+      "worst": 2.858
+    },
+    "gpu.open.myinfo.render_cpu_max_ms": {
+      "median": 2.332,
+      "median_max": 5.18,
+      "worst": 5.18
+    },
+    "gpu.open.myinfo.texture_mem_mb": {
+      "min": 211.5,
+      "max": 211.5,
+      "limit": 216
+    },
+    "gpu.open.myinfo.video_mem_mb": {
+      "min": 343.9,
+      "max": 343.9,
+      "limit": 351
+    },
+    "gpu.open.options.buffer_mem_mb": {
+      "min": 56.3,
+      "max": 56.3,
+      "limit": 61
+    },
+    "gpu.open.options.draw_calls": {
+      "min": 979,
+      "max": 979,
+      "limit": 989
+    },
+    "gpu.open.options.gpu_avg_ms": {
+      "median": 4.498,
+      "median_max": 6.314,
+      "worst": 6.314
+    },
+    "gpu.open.options.gpu_max_ms": {
+      "median": 7.284,
+      "median_max": 10.222,
+      "worst": 10.222
+    },
+    "gpu.open.options.objects_drawn": {
+      "min": 2928,
+      "max": 2928,
+      "limit": 2958
+    },
+    "gpu.open.options.primitives": {
+      "min": 1445578,
+      "max": 1445578,
+      "limit": 1460034
+    },
+    "gpu.open.options.render_cpu_avg_ms": {
+      "median": 1.861,
+      "median_max": 3.664,
+      "worst": 3.664
+    },
+    "gpu.open.options.render_cpu_max_ms": {
+      "median": 2.362,
+      "median_max": 11.37,
+      "worst": 11.37
+    },
+    "gpu.open.options.texture_mem_mb": {
+      "min": 279.7,
+      "max": 279.7,
+      "limit": 286
+    },
+    "gpu.open.options.video_mem_mb": {
+      "min": 409.8,
+      "max": 409.8,
+      "limit": 418
+    },
+    "gpu.open.quest.buffer_mem_mb": {
+      "min": 56.2,
+      "max": 56.2,
+      "limit": 61
+    },
+    "gpu.open.quest.draw_calls": {
+      "min": 882,
+      "max": 882,
+      "limit": 891
+    },
+    "gpu.open.quest.gpu_avg_ms": {
+      "median": 4.64,
+      "median_max": 6.017,
+      "worst": 6.017
+    },
+    "gpu.open.quest.gpu_max_ms": {
+      "median": 7.521,
+      "median_max": 11.237,
+      "worst": 11.237
+    },
+    "gpu.open.quest.objects_drawn": {
+      "min": 2906,
+      "max": 2906,
+      "limit": 2936
+    },
+    "gpu.open.quest.primitives": {
+      "min": 1443683,
+      "max": 1443683,
+      "limit": 1458120
+    },
+    "gpu.open.quest.render_cpu_avg_ms": {
+      "median": 1.816,
+      "median_max": 2.079,
+      "worst": 2.079
+    },
+    "gpu.open.quest.render_cpu_max_ms": {
+      "median": 2.204,
+      "median_max": 3.71,
+      "worst": 3.71
+    },
+    "gpu.open.quest.texture_mem_mb": {
+      "min": 229.5,
+      "max": 229.5,
+      "limit": 235
+    },
+    "gpu.open.quest.video_mem_mb": {
+      "min": 359.6,
+      "max": 359.6,
+      "limit": 367
+    },
+    "gpu.open.shop.buffer_mem_mb": {
+      "min": 56.2,
+      "max": 56.2,
+      "limit": 61
+    },
+    "gpu.open.shop.draw_calls": {
+      "min": 1006,
+      "max": 1006,
+      "limit": 1017
+    },
+    "gpu.open.shop.gpu_avg_ms": {
+      "median": 4.334,
+      "median_max": 6.571,
+      "worst": 6.571
+    },
+    "gpu.open.shop.gpu_max_ms": {
+      "median": 7.406,
+      "median_max": 9.322,
+      "worst": 9.322
+    },
+    "gpu.open.shop.objects_drawn": {
+      "min": 3880,
+      "max": 3880,
+      "limit": 3919
+    },
+    "gpu.open.shop.primitives": {
+      "min": 1445847,
+      "max": 1445847,
+      "limit": 1460306
+    },
+    "gpu.open.shop.render_cpu_avg_ms": {
+      "median": 2.068,
+      "median_max": 3.032,
+      "worst": 3.032
+    },
+    "gpu.open.shop.render_cpu_max_ms": {
+      "median": 2.707,
+      "median_max": 6.044,
+      "worst": 6.044
+    },
+    "gpu.open.shop.texture_mem_mb": {
+      "min": 279.5,
+      "max": 279.5,
+      "limit": 286
+    },
+    "gpu.open.shop.video_mem_mb": {
+      "min": 409.6,
+      "max": 409.6,
+      "limit": 418
+    },
+    "gpu.open.skill.buffer_mem_mb": {
+      "min": 56.2,
+      "max": 56.2,
+      "limit": 61
+    },
+    "gpu.open.skill.draw_calls": {
+      "min": 1005,
+      "max": 1005,
+      "limit": 1016
+    },
+    "gpu.open.skill.gpu_avg_ms": {
+      "median": 4.508,
+      "median_max": 5.373,
+      "worst": 5.373
+    },
+    "gpu.open.skill.gpu_max_ms": {
+      "median": 6.835,
+      "median_max": 8.865,
+      "worst": 8.865
+    },
+    "gpu.open.skill.objects_drawn": {
+      "min": 3054,
+      "max": 3054,
+      "limit": 3085
+    },
+    "gpu.open.skill.primitives": {
+      "min": 1444018,
+      "max": 1444018,
+      "limit": 1458459
+    },
+    "gpu.open.skill.render_cpu_avg_ms": {
+      "median": 1.994,
+      "median_max": 2.541,
+      "worst": 2.541
+    },
+    "gpu.open.skill.render_cpu_max_ms": {
+      "median": 2.49,
+      "median_max": 4.697,
+      "worst": 4.697
+    },
+    "gpu.open.skill.texture_mem_mb": {
+      "min": 222.1,
+      "max": 222.1,
+      "limit": 227
+    },
+    "gpu.open.skill.video_mem_mb": {
+      "min": 352.2,
+      "max": 352.2,
+      "limit": 360
+    },
+    "gpu.open.worldmap.buffer_mem_mb": {
+      "min": 56.4,
+      "max": 56.4,
+      "limit": 61
+    },
+    "gpu.open.worldmap.draw_calls": {
+      "min": 1504,
+      "max": 1504,
+      "limit": 1520
+    },
+    "gpu.open.worldmap.gpu_avg_ms": {
+      "median": 4.43,
+      "median_max": 5.917,
+      "worst": 5.917
+    },
+    "gpu.open.worldmap.gpu_max_ms": {
+      "median": 7.102,
+      "median_max": 10.516,
+      "worst": 10.516
+    },
+    "gpu.open.worldmap.objects_drawn": {
+      "min": 7845,
+      "max": 7845,
+      "limit": 7924
+    },
+    "gpu.open.worldmap.primitives": {
+      "min": 1456761,
+      "max": 1456761,
+      "limit": 1471329
+    },
+    "gpu.open.worldmap.render_cpu_avg_ms": {
+      "median": 2.798,
+      "median_max": 2.963,
+      "worst": 2.963
+    },
+    "gpu.open.worldmap.render_cpu_max_ms": {
+      "median": 3.407,
+      "median_max": 6.318,
+      "worst": 6.318
+    },
+    "gpu.open.worldmap.texture_mem_mb": {
+      "min": 267.4,
+      "max": 267.4,
+      "limit": 273
+    },
+    "gpu.open.worldmap.video_mem_mb": {
+      "min": 397.6,
+      "max": 397.6,
+      "limit": 406
+    },
+    "gpu.remotes.buffer_mem_mb": {
+      "min": 61.7,
+      "max": 61.7,
+      "limit": 66
+    },
+    "gpu.remotes.draw_calls": {
+      "min": 1413,
+      "max": 1413,
+      "limit": 1428
+    },
+    "gpu.remotes.gpu_avg_ms": {
+      "median": 4.594,
+      "median_max": 11.735,
+      "worst": 11.735
+    },
+    "gpu.remotes.gpu_max_ms": {
+      "median": 9.38,
+      "median_max": 19.229,
+      "worst": 19.229
+    },
+    "gpu.remotes.objects_drawn": {
+      "min": 3796,
+      "max": 3796,
+      "limit": 3834
+    },
+    "gpu.remotes.primitives": {
+      "min": 1613440,
+      "max": 1613440,
+      "limit": 1629575
+    },
+    "gpu.remotes.render_cpu_avg_ms": {
+      "median": 2.504,
+      "median_max": 2.854,
+      "worst": 2.854
+    },
+    "gpu.remotes.render_cpu_max_ms": {
+      "median": 4.409,
+      "median_max": 9.931,
+      "worst": 9.931
+    },
+    "gpu.remotes.texture_mem_mb": {
+      "min": 280.7,
+      "max": 280.7,
+      "limit": 287
+    },
+    "gpu.remotes.video_mem_mb": {
+      "min": 416.3,
+      "max": 416.3,
+      "limit": 425
     },
     "idle.install.finalized_godot_per_frame": {
       "min": 0.7,

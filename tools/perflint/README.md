@@ -25,7 +25,9 @@ wrapper that `Godot.DisposablesTracker` holds until a GC finalizes it. When its 
 frame (an 8-10 MB spike). Cutting the live wrapper count from 40.2k to 25.0k (shared box shapes, static keys, disposed per-frame
 handles) cut the engine object count from 41.9k to 30.5k. Each implicit `string` -> `StringName`/`NodePath`/`Variant` conversion
 allocates a new wrapper per call. `Array<T>`, `Dictionary<K,V>`, `Rid`, `Callable` and `Signal` are not disposable. The probe is
-`MS2_FRAMEPROBE=1` (bytes per frame, object count, frame time and a wrapper census by type every 120 frames).
+`MS2_FRAMEPROBE=1` (bytes per frame, object count, frame time and a wrapper census by type every 120 frames,
+plus a `frameprobe render` line: GPU and render CPU ms, draw calls, primitives, objects drawn and video memory, and once the
+`frameprobe device` line; `MS2_FRAMEPROBE_GPU=0` keeps the counts and turns the time measuring off).
 
 ## Rules
 Scope: the literal-name and `GetChildren` rules fail only inside per-frame methods; elsewhere they print as `note:` lines and do not

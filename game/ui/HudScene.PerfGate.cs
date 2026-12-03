@@ -16,13 +16,17 @@ namespace Ms2Godot.Ui;
 /// open's bytes, collections, JIT-compiled methods and time from just before its toggle to the end of the <see cref="GateOpenFrames"/>th
 /// frame after it, the engine objects it added, and the objects still there 35 frames after its close.</item>
 /// </list>
-/// MS2_PERF_GATE_CASE names the session ("install": the first after setup; "session": a later one). The file is written
+/// MS2_PERF_GATE_CASE names the session ("install": the first after setup; "session": a later one; "gpu": the windowed
+/// session run.sh runs on its own display). MS2_PERF_GATE_GPU=1 (the gpu session) adds each window's render rows
+/// (<see cref="RenderProbe"/>: GPU and render CPU ms, draw calls, primitives, objects drawn, video memory) as its "gpu"
+/// object, and each dialog's first open's, over its open frames <see cref="GateGpuOpenFrom"/> to 49. The file is written
 /// and the scene quits at the end.
 /// </summary>
 public partial class HudScene
 {
     static readonly string GatePath = System.Environment.GetEnvironmentVariable("MS2_PERF_GATE") is { Length: > 0 } g ? g : null;
     static readonly string[] GateDialogs = { "inventory", "myinfo", "skill", "quest", "worldmap", "shop", "options" };
+    const int GateGpuOpenFrom = 10;   // an open's GPU rows start here: the open's own frames and the measured time's 2-frame lag are past
     const int GateRepeats = 3, GateOpenFrames = 3, GateSettle = 300, GateIdle = 300, GateQuiet = 15, GatePer = 100 + GateRepeats * 100;
 
     /// <summary>
@@ -63,6 +67,7 @@ public partial class HudScene
     string gateIdleName;
     readonly List<double> gateFrameMs = new();
     long gateLastTick;
+    RenderProbe gateRender;
 
     /// <summary>The counters a measured window starts from.</summary>
     readonly record struct GateMark(long Main, long Total, int Gc0, int Gc1, int Gc2, double Objects, double Nodes, long Ticks,
@@ -153,6 +158,7 @@ public partial class HudScene
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         if (gateIdleName != null && gateLastTick != 0) gateFrameMs.Add(GateMark.Ms(gateLastTick, now));
         gateLastTick = now;
+        if (gateIdleName != null) gateRender?.Sample();
         if (gateRemoteChurn) GateRemotesTick();
         if (gateChurn) GateChurn();
         // a guide arrow at the open inventory (its dialog and movie root every frame): idle_3_open has the inventory open
@@ -176,6 +182,12 @@ public partial class HudScene
             };
             // the inputs' fingerprint (run.sh's MS2_PERF_GATE_INPUTS): compare refuses a run whose inputs are not the baseline's
             gateOut["inputs"] = System.Environment.GetEnvironmentVariable("MS2_PERF_GATE_INPUTS") is { Length: > 0 } inputs ? JsonNode.Parse(inputs) : null;
+            if (System.Environment.GetEnvironmentVariable("MS2_PERF_GATE_GPU") == "1")
+            {
+                gateRender = new RenderProbe(GetViewport(), true);
+                gateOut["device"] = RenderProbe.Device();
+                gateOut["window"] = $"{GetViewport().GetVisibleRect().Size.X}x{GetViewport().GetVisibleRect().Size.Y}";
+            }
             // after the field's numbers: they stay the player's. Without it the tracker's growth lands in a window, so the
             // session fails rather than measure that (no result file: run.sh exits 2)
             if (!GatePregrowTrackers()) { GD.PushError("perf gate: the DisposablesTracker pre-grow failed"); GetTree().Quit(2); }
@@ -216,7 +228,13 @@ public partial class HudScene
                 o["kind"] = k == 0 ? "first" : "repeat";
                 gateOpens.Add(o);
             }
-            else if (r == 50) { PerfToggle(d, false); gateCloseTicks = System.Diagnostics.Stopwatch.GetTimestamp(); gateCloseFrames = -1; gateCloseMs = -1; }
+            else if (gateRender != null && k == 0 && r >= GateGpuOpenFrom && r < 50)
+            {
+                if (r == GateGpuOpenFrom) gateRender.Reset();
+                gateRender.Sample();
+                if (r == 49) gateOpens[^1]["gpu"] = GateGpu();
+            }
+            if (r == 50) { PerfToggle(d, false); gateCloseTicks = System.Diagnostics.Stopwatch.GetTimestamp(); gateCloseFrames = -1; gateCloseMs = -1; }
             else if (r > 50 && r < 100 - GateQuiet) { if (gateCloseFrames < 0) GateCloseWatch(r - 50); }
             else if (r == 100 - GateQuiet)
             {
@@ -306,7 +324,21 @@ public partial class HudScene
         gateCensus = GateCensus();   // before the mark: its allocation is not the window's
         gateIdle = GateMark.Now();
         gateFrameMs.Clear();
+        gateRender?.Reset();
     }
+
+    /// <summary>The window's render rows (the gpu session): times (names ending in ms, recorded only) and counts, the
+    /// counts at the window's worst frame and the memory at its end.</summary>
+    JsonObject GateGpu() => new()
+    {
+        ["frames"] = gateRender.Frames,
+        ["gpu_avg_ms"] = Math.Round(gateRender.GpuAvg, 3), ["gpu_max_ms"] = Math.Round(gateRender.GpuMax, 3),
+        ["render_cpu_avg_ms"] = Math.Round(gateRender.CpuAvg, 3), ["render_cpu_max_ms"] = Math.Round(gateRender.CpuMax, 3),
+        ["draw_calls"] = gateRender.DrawsMax, ["primitives"] = gateRender.PrimsMax, ["objects_drawn"] = gateRender.ObjsMax,
+        ["video_mem_mb"] = Math.Round(RenderProbe.VideoMem / 1048576.0, 1),
+        ["texture_mem_mb"] = Math.Round(RenderProbe.TextureMem / 1048576.0, 1),
+        ["buffer_mem_mb"] = Math.Round(RenderProbe.BufferMem / 1048576.0, 1),
+    };
 
     Dictionary<Type, int> gateCensus;
     bool gateChurn, gateMove;
@@ -407,6 +439,7 @@ public partial class HudScene
         gateFrameMs.Sort();
         o["frame_ms_median"] = gateFrameMs.Count == 0 ? 0 : Math.Round(gateFrameMs[gateFrameMs.Count / 2], 3);
         o["frame_ms_worst"] = gateFrameMs.Count == 0 ? 0 : Math.Round(gateFrameMs[^1], 3);
+        if (gateRender != null) o["gpu"] = GateGpu();
         gateOut[gateIdleName] = o;
         gateIdleName = null;
     }

@@ -3,7 +3,10 @@
 #   1. a fresh install: setup.tscn into SCRATCH/xdg (the UI code and caches), stopped once the flow scene starts;
 #   2. sessions of the offline field + HUD (hud.tscn, MS2_PERF_GATE): the first as "install", then one "session"
 #      (--full: two, as the baseline runs use);
-#   3. tools/PerfGate summarize: one JSON (OUT, default SCRATCH/run.json) of them.
+#   3. the gpu session: the same session in a window on its own Xvnc display (Vulkan), for the render rows only
+#      (gpu.*: GPU ms, draw calls, primitives, objects drawn, video memory); PERFGATE_GPU=0 skips it, and compare then
+#      notes the gpu.* rows instead of checking them;
+#   4. tools/PerfGate summarize: one JSON (OUT, default SCRATCH/run.json) of them.
 # Needs MS2_DATA and MS2_NIFXML (the merge gate's: the raw KR Data and the external/nifxml submodule's nif.xml; the
 # baseline holds the fingerprint of the inputs it was made with, see fingerprint below); GODOT (default godot-mono).
 # SCRATCH must not exist or be empty; it is left for the caller, and holds the run's temporary files too.
@@ -61,5 +64,31 @@ for i in $(seq $n); do
   files+=("$scratch/s$i.json")
   echo "perfgate: session $i ($c) done, $((SECONDS - t0)) s"
 done
+if [ "${PERFGATE_GPU-1}" != 0 ]; then
+  # an own X server: the first free display from 600 (Xvnc refuses a taken one, so two gates never share one)
+  command -v Xvnc > /dev/null || { echo "perfgate: no Xvnc for the gpu session (PERFGATE_GPU=0 skips it)" >&2; exit 2; }
+  xp=
+  for d in $(seq 600 640); do
+    [ -e /tmp/.X11-unix/X$d ] || [ -e /tmp/.X$d-lock ] && continue
+    Xvnc :$d -geometry 1280x720 -depth 24 -SecurityTypes None -localhost > "$scratch/xvnc.log" 2>&1 & xp=$!
+    for _ in $(seq 50); do [ -e /tmp/.X11-unix/X$d ] && break; kill -0 $xp 2> /dev/null || break; sleep 0.1; done
+    [ -e /tmp/.X11-unix/X$d ] && kill -0 $xp 2> /dev/null && break
+    kill $xp 2> /dev/null; wait $xp 2> /dev/null; xp=
+  done
+  [ -n "$xp" ] || { echo "perfgate: no free X display for the gpu session ($scratch/xvnc.log)" >&2; exit 2; }
+  trap 'kill $xp 2> /dev/null' EXIT
+  # vsync off: the window's GPU work per frame is what is measured, not the display's rate; --fixed-fps keeps the schedule
+  MS2_PERF_GATE=$scratch/gpu.json MS2_PERF_GATE_CASE=gpu MS2_PERF_GATE_GPU=1 timeout 300 \
+    env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE=x11 DISPLAY=:$d "$godot" --display-driver x11 \
+    --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 --position 0,0 --fixed-fps 60 --disable-vsync \
+    --path . res://ui/hud.tscn > "$scratch/gpu.log" 2>&1
+  kill $xp 2> /dev/null; wait $xp 2> /dev/null; trap - EXIT
+  [ -s "$scratch/gpu.json" ] || { echo "perfgate: the gpu session wrote no result ($scratch/gpu.log)" >&2; exit 2; }
+  got=$(grep -o -m1 'libraries: [0-9]* precompiled' "$scratch/gpu.log" | tr -dc 0-9)
+  [ "$got" = "$libs" ] || { echo "perfgate: the gpu session loaded ${got:-no} libraries precompiled, not $libs ($scratch/gpu.log: libraries:)" >&2; exit 2; }
+  grep -q '"device"' "$scratch/gpu.json" || { echo "perfgate: the gpu session has no device ($scratch/gpu.log)" >&2; exit 2; }
+  files+=("$scratch/gpu.json")
+  echo "perfgate: gpu session done on :$d ($(grep -o -m1 '"device": "[^"]*"' "$scratch/gpu.json")), $((SECONDS - t0)) s"
+fi
 dotnet "$gate" summarize "$out" "${files[@]}" || exit 2
 echo "perfgate: $out, $((SECONDS - t0)) s"
