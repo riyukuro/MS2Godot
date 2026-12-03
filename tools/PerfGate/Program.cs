@@ -193,7 +193,8 @@ static (double Rel, double Abs) CountTolerance(string name) =>
     // a repeat's kept objects (after the first repeat, its own metric): a leak of a few dozen per open fails
     : name.EndsWith(".repeat.kept_objects") ? (0.03, 16)
     : name.EndsWith("kept_objects") ? (0.03, 64)   // first opens and the first repeat: options moves by ~100 between runs
-    : name.EndsWith(".objects") || name.EndsWith(".nodes") ? (0.03, 16)
+    // the other players' spawn: the wrappers it left registered, a one-shot count as its objects are (15,799 in every run)
+    : name.EndsWith(".objects") || name.EndsWith(".nodes") || name.EndsWith(".wrappers") ? (0.03, 16)
     : name.EndsWith("jit_methods") ? (0.02, 8)
     : (0, 2);   // collections
 
