@@ -20,10 +20,14 @@ public class SkillTableTests
     {
         if (tables != null) return tables;
         var d = DataSets.Dir();
-        var packs = new PackSet(d);
-        gms2 = JobTable.IsCodeShape(GameStrings.Parse(packs.Read("Xml", "table/job.xml")).Root);
-        return tables = new GameTables(packs, "en");
+        var p = packs = new PackSet(d);
+        gms2 = JobTable.IsCodeShape(GameStrings.Parse(p.Read("Xml", "table/job.xml")).Root);
+        return tables = new GameTables(p, "en");
     }
+
+    /// <summary>The packs <see cref="Tables"/> reads, for the tests that read a raw table row beside the tables.</summary>
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
 
     static bool gms2 { get => gms2BySet.Value; set => gms2BySet.Value = value; }
     static readonly PerDataSet<bool> gms2BySet = new();
@@ -176,15 +180,16 @@ public class SkillTableTests
         }
     }
 
-    /// <summary>Every description row of a skill whose first two levels give different stringParam values has a {n} field to take them.</summary>
+    /// <summary>Every description row of a skill whose first two levels give different stringParam values has a {n} field to take them,
+    /// and the text filled for those two levels shows no field left over.</summary>
     [Test]
     [GameData("kms")]
     public void EveryDescriptionWithLevelNumbersHasItsFields()
     {
         var t = Tables();
-        var packs = new PackSet(DataSets.Dir());
         var rows = GameStrings.Parse(packs.Read("Xml", "string/kr/stringskilldescription.xml")).Root.Descendants("key");
-        var bad = new List<string>(); int checkedRows = 0;
+        var field = new System.Text.RegularExpressions.Regex(@"\{\d+\}");
+        var bad = new List<string>(); var left = new List<string>(); int checkedRows = 0;
         foreach (var row in rows)
         {
             if (!uint.TryParse((string)row.Attribute("id"), out var id)) continue;
@@ -193,24 +198,26 @@ public class SkillTableTests
             var l2 = t.Skills.Skills.GetSkillLevelData(id, 2)?.StringParam;
             if (string.IsNullOrEmpty(l1) || string.IsNullOrEmpty(l2) || l1 == l2) continue;
             checkedRows++;
-            if (!System.Text.RegularExpressions.Regex.IsMatch((string)row.Attribute("name") ?? "", @"\{\d+\}")) bad.Add(id.ToString());
+            if (!field.IsMatch((string)row.Attribute("name") ?? "")) bad.Add(id.ToString());
+            foreach (var level in new[] { 1, 2 })
+                if (field.IsMatch(SkillTooltip.Description(t, id, level))) left.Add(id + "/" + level);
         }
-        TestContext.WriteLine($"rows with level numbers: {checkedRows}, without fields: {bad.Count}");
+        TestContext.WriteLine($"rows with level numbers: {checkedRows}, without fields: {bad.Count}, fields left after filling: {left.Count}");
         Assert.That(checkedRows, Is.GreaterThan(300));
         Assert.That(bad, Is.Empty, "skill ids whose description has no {n} field: " + string.Join(", ", bad.Take(40)));
+        Assert.That(left, Is.Empty, "skill id/level rows with a field left after filling: " + string.Join(", ", left.Take(40)));
     }
 
-    /// <summary>The same for an additional effect's tooltip text (stringAdditionalDescription.xml): a row whose level has a stringParam
-    /// has {n} fields to take it, and the text filled for the level shows no field left over.</summary>
     /// <summary>The KMS rows that spell their numbers out in the text although the level has a stringParam.</summary>
     static readonly HashSet<uint> HardCodedNumbers = new() { 10600212, 10800261 };
 
+    /// <summary>The same for an additional effect's tooltip text (stringAdditionalDescription.xml): a row whose level has a stringParam
+    /// has {n} fields to take it, and the text filled for the level shows no field left over.</summary>
     [Test]
     [GameData("kms")]
     public void EveryAdditionalDescriptionWithLevelNumbersHasItsFields()
     {
         var t = Tables();
-        var packs = new PackSet(DataSets.Dir());
         var rows = GameStrings.Parse(packs.Read("Xml", "string/kr/stringadditionaldescription.xml")).Root.Descendants("key");
         var field = new System.Text.RegularExpressions.Regex(@"\{\d+\}");
         var bad = new List<string>(); var left = new List<string>(); int checkedRows = 0;
