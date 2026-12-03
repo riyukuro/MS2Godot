@@ -39,7 +39,12 @@ public sealed class GameMenuItem
     public readonly List<GameMenuItem> Children = new();
 
     /// <summary>HasId @0x140cf0b50.</summary>
-    public bool HasId(int id) => Id == id || Children.Any(c => c.HasId(id));
+    public bool HasId(int id)
+    {
+        if (Id == id) return true;
+        foreach (var c in Children) if (c.HasId(id)) return true;   // a loop: the guide arrow asks this every frame
+        return false;
+    }
 }
 
 /// <summary>
@@ -215,17 +220,33 @@ public sealed class GameMenuTable
     /// <summary>FindByName @0x140cf7470: the first definition with the name, in the map's order. Two registered entries
     /// share "maver" (14 Maview, 36 the adventure bar); both toggle dialog 0x4e6a. The map's order is taken as the
     /// registration order here.</summary>
-    public GameMenuDef FindByName(string name) => order.FirstOrDefault(d => d.Name == name);
+    public GameMenuDef FindByName(string name)
+    {
+        foreach (var d in order) if (d.Name == name) return d;
+        return null;
+    }
 
     /// <summary>FindIdByUiId @0x140cf73a0 (same order note as <see cref="FindByName"/>).</summary>
-    public int FindIdByUiId(int uiId) => order.FirstOrDefault(d => d.UiId == uiId)?.Id ?? 0;
+    public int FindIdByUiId(int uiId)
+    {
+        foreach (var d in order) if (d.UiId == uiId) return d.Id;
+        return 0;
+    }
 
     /// <summary>FindTopId @0x140cf72f0: the top item holding the id, 0 for none.</summary>
-    public int FindTopId(int id, int set = SetGame) => sets[set].FirstOrDefault(i => i.HasId(id))?.Id ?? 0;
+    public int FindTopId(int id, int set = SetGame)
+    {
+        foreach (var i in sets[set]) if (i.HasId(id)) return i.Id;
+        return 0;
+    }
 
     /// <summary>IsChild @0x140cf71f0.</summary>
     public bool IsChild(int id, int set = SetGame) => FindTopId(id, set) != id;
 
     /// <summary>FindTopItem @0x140cf77a0.</summary>
-    public GameMenuItem FindTopItem(int id, int set = SetGame) => sets[set].FirstOrDefault(i => i.Id == id);
+    public GameMenuItem FindTopItem(int id, int set = SetGame)
+    {
+        foreach (var i in sets[set]) if (i.Id == id) return i;
+        return null;
+    }
 }
