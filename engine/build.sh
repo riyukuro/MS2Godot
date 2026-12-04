@@ -19,9 +19,9 @@
 #   linuxbsd: godot.linuxbsd.editor.x86_64.mono (+ GodotSharp/ next to it), godot.linuxbsd.template_release.x86_64.mono,
 #             godot.linuxbsd.template_debug.x86_64.mono
 #   windows:  godot.windows.editor.x86_64.mono.exe (+ .console.exe, GodotSharp/), godot.windows.template_*.x86_64.mono.exe
-# Needs: git, python3, scons 4 (pip install scons), a C++ toolchain, the .NET 10 SDK (GodotSharp 4.8 targets net10.0),
-# the X11/Wayland/ALSA/Pulse/udev development headers Godot's Linux build needs; for windows MinGW-w64 (posix threads)
-# with gendef and dlltool.
+# Needs: git, python3 with the zstandard module (pip install zstandard; Python 3.14+ has it built in), scons 4 (pip install scons),
+# a C++ toolchain, the .NET 10 SDK (GodotSharp 4.8 targets net10.0), the X11/Wayland/ALSA/Pulse/udev development
+# headers Godot's Linux build needs; for windows MinGW-w64 (posix threads) with gendef and dlltool.
 # The full LTO link of the editor needs about 16 GB of RAM.
 set -euo pipefail
 
