@@ -423,9 +423,10 @@ public sealed class GameTables
         ? new DungeonMissionTable(null, null)
         : new DungeonMissionTable(packs);
 
-    Dictionary<string, string> dungeonMissionNames;
     /// <summary>The name of a dungeon mission (string table 0x3c, dungeonMissionName.xml, by the mission id), "" when unknown.</summary>
-    public string DungeonMissionName(uint id) => Lazy(ref dungeonMissionNames, "dungeonmissionname", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
+    public string DungeonMissionName(uint id) => StringTableText(DungeonMissionData.NameTable, id);
+    /// <summary>The goal text of a dungeon room (string table 0x45, dungeonGoal.xml, by the room id; UIQuestGuideDialog::FillDungeonMissionEntity @0x141aae150), "" when unknown.</summary>
+    public string DungeonGoal(uint roomId) => StringTableText(0x45, roomId);
 
     /// <summary>DungeonMissionDataTable.GetMission(id) as the room panel's mission label reads it (uidungeonroomdialog.cpp Refresh @0x1412a78a0):
     /// the mission's name (string table 0x3c) and its top score; null for an id the table lacks.</summary>
@@ -1466,6 +1467,7 @@ public sealed class GameTables
             1 => "itemname", 0x2f => "stringmasteryreceipename", 0x30 => "stringmasteryreceipedesc", 0x14 => "stringfieldenterance", 0x18 => "achievename", 0x1d => "stringfishname", 0x1e => "stringfishdesc", 0x1f => "stringfishdetaildesc",
             0xb => "stringinteractobjectaction", 0xe => "actionname", 0xf => "mapnameportaltooltip",
             0x3b => "petname", 0x31 => "stringrideename", 0x33 => "stringugc", 0x48 => "stringcolorpalette", 0x49 => "stringcolorpalettedesc", 0x4a => "achievecategoryname", 0x50 => "specialquesttype",
+            0x3c => "dungeonmissionname", 0x45 => "dungeongoal",
             0x43 => "stringfamelog", 0x36 => "guildhousename", 0x37 => "stringguildhousefacilityname", 0x3f => "guildnpcname", _ => null,
         };
         string attr = "name";

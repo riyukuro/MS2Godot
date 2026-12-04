@@ -146,4 +146,87 @@ public class RoomStageDungeonCliTests
         Assert.That(used, Is.Not.Empty);
         Assert.That(used.Where(id => DungeonMissionCli.Create(missions, id) == null).ToList(), Is.Empty, "missions a room names that the client cannot create");
     }
+
+    // The common strings the row text formats: the client's s_dungeonMission_ingame_misison_normal / success / fail, with markers instead of the languages' markup.
+    static string Common(string key) => key switch
+    {
+        "s_dungeonMission_ingame_misison_normal" => "N[{0}|{1}]",
+        "s_dungeonMission_ingame_misison_success" => "S[{0}|{1}]",
+        "s_dungeonMission_ingame_misison_fail" => "F[{0}|{1}]",
+        _ => "",
+    };
+
+    [Test]
+    public void ARowOfAMissionWithoutStepsShowsOnlyItsName()
+    {
+        // DungeonMissionCli::vfunc_4 (@0x140b1df70): the normal string with the name and an empty count (PlayTime, LimitUserCount)
+        var s = Stage();
+        Init(s, (1, 5), (3, 10));
+        Assert.That(s.FindMission(1).Text("Time", Common), Is.EqualTo("N[Time|]"));
+        Assert.That(s.FindMission(3).Text("Party", Common), Is.EqualTo("N[Party|]"), "also at the max score: no colour");
+    }
+
+    [Test]
+    public void ACountedRowShowsItsStepsAndTurnsSuccessAtTheTotal()
+    {
+        // DungeonMissionEvent::vfunc_4 (@0x140b1e560): (count/total); success once the count reaches the total. Mission 2: applyCount 2.
+        var s = Stage();
+        Init(s, (2, 0));
+        var m = s.FindMission(2);
+        Assert.That(m.Text("Kill", Common), Is.EqualTo("N[Kill|(1/2)]"), "the packet's count is 1");
+        s.OnPacket(R(w => { w.WriteByte(1); w.WriteInt(1); w.WriteInt(2); w.WriteShort(0); w.WriteShort(2); }));
+        Assert.That(m.Text("Kill", Common), Is.EqualTo("S[Kill|(2/2)]"));
+        s.OnPacket(R(w => { w.WriteByte(1); w.WriteInt(1); w.WriteInt(2); w.WriteShort(0); w.WriteShort(5); }));
+        Assert.That(m.Text("Kill", Common), Is.EqualTo("S[Kill|(5/2)]"), "past the total stays a success");
+    }
+
+    [Test]
+    public void APenaltyRowCountsDownAndTurnsFailAtTheTotal()
+    {
+        // the penalty branch: (left/total) with left = total - count, fail once the count reaches the total. Mission 5: applyCount 3, penalty.
+        var s = Stage();
+        Init(s, (5, 0));
+        var m = s.FindMission(5);
+        Assert.That(m.Text("Trap", Common), Is.EqualTo("N[Trap|(2/3)]"), "count 1");
+        s.OnPacket(R(w => { w.WriteByte(1); w.WriteInt(1); w.WriteInt(5); w.WriteShort(0); w.WriteShort(3); }));
+        Assert.That(m.Text("Trap", Common), Is.EqualTo("F[Trap|(0/3)]"));
+        s.OnPacket(R(w => { w.WriteByte(1); w.WriteInt(1); w.WriteInt(5); w.WriteShort(0); w.WriteShort(0); }));
+        Assert.That(m.Text("Trap", Common), Is.EqualTo("N[Trap|(3/3)]"), "nothing lost yet");
+    }
+
+    [Test]
+    [GameData]
+    public void EveryMissionRowOfTheDataSetReadsWithItsNameAndCountText()
+    {
+        // The whole list, with the data set's own strings: every mission a client class exists for gives a row that holds its name and, for an
+        // Event class, the count text of a fresh mission ((0/total), a penalty mission (total/total)); the rows with no name text are counted.
+        var d = DataSets.Dir();
+        using var packs = new Ms2.Formats.Pack.PackSet(d);
+        var tables = new GameTables(packs, "en");
+        var missions = tables.DungeonMissions;
+        int rows = 0, noName = 0, counted = 0, penalty = 0;
+        var wrong = new List<string>();
+        foreach (var data in missions.All)
+        {
+            var m = DungeonMissionCli.Create(missions, data.Id);
+            if (m == null) continue;
+            m.Read(R(w => { w.WriteShort(0); if (m.Body == DungeonMissionCli.BodyKind.PlayTime) { w.WriteLong(0); w.WriteLong(0); } else if (m.Body == DungeonMissionCli.BodyKind.Event) w.WriteShort(0); }));
+            string name = tables.DungeonMissionName(data.Id);
+            string text = m.Text(name, tables.Common);
+            rows++;
+            if (name == "") noName++;
+            if (!text.Contains(name)) wrong.Add($"{data.Id}: name missing in '{text}'");
+            if (m.Body == DungeonMissionCli.BodyKind.Event)
+            {
+                counted++;
+                if (data.IsPenaltyType) penalty++;
+                string want = data.IsPenaltyType ? $"({data.ApplyCount}/{data.ApplyCount})" : $"(0/{data.ApplyCount})";
+                if (!text.Contains(want)) wrong.Add($"{data.Id}: '{want}' missing in '{text}'");
+            }
+            else if (text != Ms2.Quest.ClientFormat.Format(tables.Common("s_dungeonMission_ingame_misison_normal"), name, "")) wrong.Add($"{data.Id}: a count in '{text}'");
+        }
+        TestContext.WriteLine($"{rows} mission rows with a client class, {counted} counted ({penalty} penalty), {noName} without a name text");
+        Assert.That(rows, Is.GreaterThan(0));
+        Assert.That(wrong, Is.Empty);
+    }
 }

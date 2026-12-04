@@ -8,8 +8,8 @@ namespace Ms2.Ui.Hud;
 /// mission has earned so far plus its <see cref="DungeonMissionData"/> row. Create (@0x140b1dd30) looks the row up and builds the class named
 /// "DungeonMission" + type; an unknown id or a type the client has no class for gives null. The body (vfunc_2 @0x140b1df30) is an unsigned
 /// short score; PlayTime (@0x140b1e2e0) adds two u64 times, the 13 Event subclasses (@0x140b1e520) a u16 count, the rest read the score only.
-/// STILL-OPEN: the per-type value attributes of the data row (see <see cref="DungeonMissionTable"/>) are not read, so the text of
-/// DungeonMissionCli::vfunc_4 (@0x140b1df70, @0x140b1e560) is not ported here.
+/// The row text of vfunc_4 (@0x140b1df70, the Event classes' @0x140b1e560) is <see cref="DungeonMissionCli.Text"/>; the per-type value attributes of
+/// the data row (<see cref="DungeonMissionTable"/>) are read by the table and used by no client text (the server applies them).
 /// </summary>
 public sealed class DungeonMissionCli
 {
@@ -58,6 +58,23 @@ public sealed class DungeonMissionCli
             case BodyKind.PlayTime: Time1 = unchecked((ulong)r.ReadLong()); Time2 = unchecked((ulong)r.ReadLong()); break;
             case BodyKind.Event: Count = r.ReadShort(); break;
         }
+    }
+
+    /// <summary>
+    /// vfunc_4 (the base @0x140b1df70, DungeonMissionEvent's @0x140b1e560), the mission's row text of the quest tracker's dungeon section: the common
+    /// string s_dungeonMission_ingame_misison_normal with the name and "". An Event class counts: a penalty mission shows (left/total) with left =
+    /// the applying count less the counted steps, "fail" once the count reaches the total; any other shows (counted/total), "success" once it does;
+    /// each with the name and the count text. <paramref name="name"/> is GetName (string table 0x3c by id), <paramref name="common"/> a common
+    /// string by key.
+    /// </summary>
+    public string Text(string name, Func<string, string> common)
+    {
+        if (Body != BodyKind.Event) return Ms2.Quest.ClientFormat.Format(common("s_dungeonMission_ingame_misison_normal"), name, "");
+        int total = Data.ApplyCount;
+        bool penalty = Data.IsPenaltyType;
+        string count = Ms2.Quest.ClientFormat.Format("({0}/{1})", penalty ? total - Count : Count, total);
+        string kind = Count >= total ? (penalty ? "fail" : "success") : "normal";
+        return Ms2.Quest.ClientFormat.Format(common("s_dungeonMission_ingame_misison_" + kind), name, count);
     }
 
     /// <summary>GetId (@0x140b1e0e0).</summary>
