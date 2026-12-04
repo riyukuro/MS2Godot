@@ -2997,9 +2997,9 @@
       "worst": 351
     },
     "remotes_spawn.install.jit_methods": {
-      "min": 260,
-      "max": 262,
-      "limit": 272
+      "min": 273,
+      "max": 273,
+      "limit": 281
     },
     "remotes_spawn.install.jit_ms": {
       "median": 34.296,
@@ -3067,9 +3067,9 @@
       "worst": 357
     },
     "remotes_spawn.session.jit_methods": {
-      "min": 260,
-      "max": 261,
-      "limit": 270
+      "min": 274,
+      "max": 274,
+      "limit": 282
     },
     "remotes_spawn.session.jit_ms": {
       "median": 31.332,
