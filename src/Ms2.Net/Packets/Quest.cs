@@ -54,7 +54,9 @@ public abstract record QuestMessage {
     /// <summary>Mode 0x1a: i32 group, the exploration round last rewarded (questmanager_2.cpp:1108: m_group, then the world map's
     /// UpdateFieldMission and the round's reward notice).</summary>
     public sealed record ExplorationReward(int Group) : QuestMessage;
-    /// <summary>Modes the quest book does not use (map-only or UI-only: 0x19, 0x1e, 0x22, 0x23, 0x26).</summary>
+    /// <summary>Modes the quest book does not apply: 0x1e, 0x22 and 0x23 are map-only or UI-only. 0x19 (drop the guide 3/4 and expired
+    /// guide 5 type 3 quests, questmanager_2.cpp:1083-1107) and 0x26 (drop every type 10 quest, :1172-1180) do change the client's
+    /// book; they are not applied here yet.</summary>
     public sealed record Other(int Mode) : QuestMessage;
 
     static IReadOnlyList<int> IdList(ByteReader r) { int n = r.ReadInt(); var l = new List<int>(n); for (int i = 0; i < n; i++) l.Add(r.ReadInt()); return l; }
