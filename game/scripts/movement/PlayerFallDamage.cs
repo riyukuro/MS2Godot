@@ -14,7 +14,9 @@ public partial class Player
     /// (state 0x21) hands the change to its ridee (PCBase::vfunc_59, pcbase.cpp:1106-1108), and only the PC registers
     /// 0x1f (pc.cpp:695), so a rider stays as it is. StateFallDamage::vfunc_4 (@0x1417c7c90, statefalldamage.cpp:51-70)
     /// plays FALL_DAMAGE (vfunc_123(0x3f)) once at m_f938, which stays 1 for the own PC.
-    /// STILL-OPEN: the worn equipment's set name in front of the sequence (CEquipment::GetSetName) is not read.
+    /// The set name (CEquipment::GetSetName, :58-67) comes in through <see cref="WeaponPrefix"/> while the weapons are not
+    /// held. STILL-OPEN: with the weapons held the client tries the set name + FALL_DAMAGE first and the animation manager
+    /// puts the weapon prefix on that; here the weapon prefix goes on the bare FALL_DAMAGE.
     /// STILL-OPEN: PC::vfunc_124 (pc.cpp:1199-1203) also refuses a PC with HP 0 and max HP above 0 (except states 0xc, 0x18
     /// and 0x3f); the Player holds no HP, so only DeadFlag is checked here, as EnterHit and Enter check it.
     /// </summary>

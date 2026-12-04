@@ -1919,16 +1919,27 @@ public partial class LiveSession : Node
     }
 
     /// <summary>The own worn items as CEquipment::FUN_1411ec480 reads them: gear and skins on their worn layer (0 or 1), the
-    /// outfit tab on layer 2; expired when the expiry time has passed (CItem::IsExpired, item.cpp:1303).</summary>
-    List<Ms2.Ui.Items.EquipmentSetName.Piece> OwnSetPieces()
+    /// outfit tab on layer 2; expired when the expiry time has passed (CItem::IsExpired, item.cpp:1303). Fills the reused
+    /// <see cref="ownSetPieces"/> (each equip packet runs this, so nothing is allocated per call).</summary>
+    void OwnSetPieces()
     {
-        var list = new List<Ms2.Ui.Items.EquipmentSetName.Piece>();
+        ownSetPieces.Clear();
         long now = ServerTime;
-        void Add(EquipItem e, int layer) => list.Add(new(ItemDataOf(e.Id)?.OriginOrItemId ?? e.Id, e.Uid, layer, e.ExpiryTime > 0 && e.ExpiryTime <= now));
-        foreach (var e in Me.Equips ?? Array.Empty<EquipItem>()) Add(e, WornLayer(e.Id) ?? -1);
-        foreach (var e in Me.Outfit2 ?? Array.Empty<EquipItem>()) Add(e, 2);
-        return list;
+        var equips = Me.Equips;
+        if (equips != null)
+            for (int i = 0; i < equips.Count; i++) AddOwnSetPiece(equips[i], WornLayer(equips[i].Id) ?? -1, now);
+        var outfit = Me.Outfit2;
+        if (outfit != null)
+            for (int i = 0; i < outfit.Count; i++) AddOwnSetPiece(outfit[i], 2, now);
     }
+
+    void AddOwnSetPiece(EquipItem e, int layer, long now) =>
+        ownSetPieces.Add(new(ItemDataOf(e.Id)?.OriginOrItemId ?? e.Id, e.Uid, layer, e.ExpiryTime > 0 && e.ExpiryTime <= now));
+
+    /// <summary>OwnSetItemsChanged's buffers, reused per call: the worn pieces, the uids still worn, the uids taken off.</summary>
+    readonly List<Ms2.Ui.Items.EquipmentSetName.Piece> ownSetPieces = new();
+    readonly HashSet<long> ownSetSeen = new();
+    readonly List<long> ownSetGone = new();
 
     /// <summary>The new MyPC: a new CEquipment (empty set name), then each worn item's model load marks the set
     /// (FUN_1411ea430, equipmodel.cpp:729) and the refresh runs (FUN_1411ee930).</summary>
@@ -1945,19 +1956,22 @@ public partial class LiveSession : Node
     void OwnSetItemsChanged()
     {
         if (SetItemTable() is not { } table) return;
-        var pieces = OwnSetPieces();
-        var seen = new HashSet<long>();
-        foreach (var w in pieces)
+        OwnSetPieces();
+        ownSetSeen.Clear();
+        foreach (var w in ownSetPieces)
         {
-            seen.Add(w.Uid);
-            if (ownSetWorn.TryGetValue(w.Uid, out var was) && was == (w.SetItemId, w.Layer)) continue;
-            if (ownSetWorn.ContainsKey(w.Uid)) ownSetName.ItemChanged(table, was.SetItemId, was.Layer);
+            ownSetSeen.Add(w.Uid);
+            bool had = ownSetWorn.TryGetValue(w.Uid, out var was);
+            if (had && was == (w.SetItemId, w.Layer)) continue;
+            if (had) ownSetName.ItemChanged(table, was.SetItemId, was.Layer);
             ownSetName.ItemChanged(table, w.SetItemId, w.Layer);
             ownSetWorn[w.Uid] = (w.SetItemId, w.Layer);
         }
-        foreach (var (uid, was) in ownSetWorn.ToList())
-            if (!seen.Contains(uid)) { ownSetName.ItemChanged(table, was.SetItemId, was.Layer); ownSetWorn.Remove(uid); }
-        if (ownSetName.RefreshIfDirty(table, pieces) && player != null) player.SetName = ownSetName.Name;
+        ownSetGone.Clear();
+        foreach (var (uid, was) in ownSetWorn)
+            if (!ownSetSeen.Contains(uid)) { ownSetName.ItemChanged(table, was.SetItemId, was.Layer); ownSetGone.Add(uid); }
+        foreach (long uid in ownSetGone) ownSetWorn.Remove(uid);
+        if (ownSetName.RefreshIfDirty(table, ownSetPieces) && player != null) player.SetName = ownSetName.Name;
     }
 
     /// <summary>FUN_14053f870: the item's data; null when unknown or the item data is missing.</summary>
