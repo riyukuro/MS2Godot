@@ -185,15 +185,26 @@ public partial class Player : IHitBody, IPushBody
         {
             var move = EscapeHit.MoveKeyIsDown != 0 ? held : pressed;
             var dir = WorldDir(move);
+            hitMoving = dir != Vector3.Zero;
+            hitJumpPressed = jumpPressed;
             switch (EscapeHit.Escape(lift.Active, lift.Falling, true, dir != Vector3.Zero, InAirFor(0f), jumpPressed))
             {
                 case HitEscape.Walk: Enter(MoveState.Walk); return;
                 case HitEscape.Jump: StartJump(dir, dir != Vector3.Zero, 0); return;   // vfunc_59(6) without data: StateJump sub 0x21
-                case HitEscape.Skill: break;   // FUN_1417b9460: the HUD's own cast asks with m_b38 true then (PollsSequenceSkills)
+                // State::FUN_1417b9460: the cast keys' poll with m_b38 true (HitCastPoll), which the cast request reads
+                case HitEscape.Skill: break;
             }
         }
         if (hitAnim.Length == 0) Enter(MoveState.Idle);
     }
+
+    // the last frame's escape input (the move direction and the jump key), which the cast keys' poll reads
+    bool hitMoving, hitJumpPressed;
+
+    /// <summary>How the hit state polls the cast keys (<see cref="EscapeHitMethods.SkillPoll"/>, statehit.cpp:179-198): none
+    /// while a lift rises, else the skills without a sequence, and the sequence skills too with the skill escape.</summary>
+    public HitSkillPoll HitCastPoll =>
+        EscapeHit.SkillPoll(lift.Active, lift.Falling, CanAct, hitMoving, InAirFor(0f), hitJumpPressed);
 
     /// <summary>StateHit::vfunc_5 (@0x1417caa10, statehit.cpp:135-145): leaving the state ends the lift.</summary>
     void LeaveHit() => EndLift();

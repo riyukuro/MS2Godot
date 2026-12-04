@@ -138,6 +138,22 @@ public class StateHitTests
     }
 
     [Test]
+    public void TheHitStatePollsOnlyTheSkillsWithoutASequenceAndNoneWhileALiftRises()
+    {
+        var none = new EscapeHitMethods();
+        Assert.That(none.SkillPoll(true, false, true, false, false, false), Is.EqualTo(HitSkillPoll.None), "a rising lift");
+        Assert.That(none.SkillPoll(true, true, true, false, false, false), Is.EqualTo(HitSkillPoll.NoSequence), "a falling lift");
+        Assert.That(none.SkillPoll(false, false, false, false, false, false), Is.EqualTo(HitSkillPoll.NoSequence),
+            "State::vfunc_8 runs before the vfunc_63 test");
+        var skill = new EscapeHitMethods { Skill = 1 };
+        Assert.That(skill.SkillPoll(false, false, true, false, false, false), Is.EqualTo(HitSkillPoll.Sequence));
+        Assert.That(skill.SkillPoll(false, false, false, false, false, false), Is.EqualTo(HitSkillPoll.NoSequence), "cannot act");
+        Assert.That(skill.SkillPoll(true, false, true, false, false, false), Is.EqualTo(HitSkillPoll.None));
+        var moveFirst = new EscapeHitMethods { Skill = 1, Move = 1 };
+        Assert.That(moveFirst.SkillPoll(false, false, true, true, false, false), Is.EqualTo(HitSkillPoll.NoSequence), "the walk goes first");
+    }
+
+    [Test]
     public void TheLedgeProbeLooksForGroundAheadAndBeside()
     {
         var b = new PushBody { FieldPosition = new Vector3(100f, 200f, 50f) };
@@ -225,5 +241,39 @@ public class StateHitTests
                 p.Tick(0.01, b);
             }
         }), Is.LessThan(512));
+    }
+}
+
+/// <summary>
+/// The hit state's cast key poll (StateHit::vfunc_8, statehit.cpp:179-198) with the constants of each data set: the four
+/// EscapeHit constants and what they give for every input.
+/// </summary>
+[DataFixture]
+public class StateHitDataTests
+{
+    /// <summary>Every input combination with the data set's constants (table/constants.xml).</summary>
+    [Test]
+    [GameData]
+    public void TheDataSetsConstantsGiveTheSkillPollForEveryInput()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var c = FeatureElements.Constants(packs);
+        var m = EscapeHitMethods.From(c);
+        int[] counts = new int[3];
+        for (int bits = 0; bits < 64; bits++)
+        {
+            bool lift = (bits & 1) != 0, falling = (bits & 2) != 0, act = (bits & 4) != 0, moving = (bits & 8) != 0,
+                air = (bits & 16) != 0, jump = (bits & 32) != 0;
+            var poll = m.SkillPoll(lift, falling, act, moving, air, jump);
+            counts[(int)poll]++;
+            var escape = m.Escape(lift, falling, act, moving, air, jump);
+            if (lift && !falling) Assert.That(poll, Is.EqualTo(HitSkillPoll.None), $"inputs {bits}");
+            else Assert.That(poll, Is.EqualTo(escape == HitEscape.Skill ? HitSkillPoll.Sequence : HitSkillPoll.NoSequence), $"inputs {bits}");
+        }
+        TestContext.WriteLine($"{DataSets.Dir()}: EscapeHitMethodSkill {m.Skill} Jump {m.Jump} Move {m.Move} MoveKeyIsDown {m.MoveKeyIsDown}; " +
+            $"polls none {counts[0]}, without sequence {counts[1]}, with sequence {counts[2]} of 64");
+        // both data sets define all four 0 (and the client's defaults are 0, constantsblocks.cpp:803-806)
+        Assert.That((m.Skill, m.Jump, m.Move, m.MoveKeyIsDown), Is.EqualTo((0, 0, 0, 0)));
+        Assert.That(counts, Is.EqualTo(new[] { 16, 48, 0 }), "no input gives the sequence poll");
     }
 }

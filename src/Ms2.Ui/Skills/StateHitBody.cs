@@ -183,6 +183,19 @@ public enum HitEscape
     Skill,
 }
 
+/// <summary>How StateHit::vfunc_8 polls the cast keys this frame (MyPC::vfunc_104 through State::vfunc_8 or
+/// State::FUN_1417b9460).</summary>
+public enum HitSkillPoll
+{
+    /// <summary>No poll: a lift is rising (statehit.cpp:181-182 returns before State::vfunc_8).</summary>
+    None,
+    /// <summary>State::vfunc_8 only (state.cpp:634-639): vfunc_104(false, false, false), the request's m_b38 is false, so
+    /// CSkillSystem::FUN_141769b70 refuses every skill whose level has a sequence name (skillslot.cpp:3011-3012), silently.</summary>
+    NoSequence,
+    /// <summary>Also State::FUN_1417b9460 (state.cpp:984-991): vfunc_104(true, false, false), the skill escape.</summary>
+    Sequence,
+}
+
 /// <summary>Client::Constants EscapeHitMethodSkill / Jump / Move and EscapeHitMoveKeyIsDown (constantsblocks.cpp:803-806,
 /// all defined 0), read once by StateHit::vfunc_8 (statehit.cpp:184-187).</summary>
 public sealed class EscapeHitMethods
@@ -214,6 +227,19 @@ public sealed class EscapeHitMethods
         if (Jump != 0 && !inAir && jumpPressed) return HitEscape.Jump;
         if (Skill != 0) return HitEscape.Skill;
         return HitEscape.None;
+    }
+
+    /// <summary>
+    /// The cast keys' poll of StateHit::vfunc_8 @0x1417cad10 (statehit.cpp:179-198): nothing while a lift rises; else
+    /// State::vfunc_8 (the poll with m_b38 false) runs before the vfunc_63 test, and the skill escape (<see cref="Escape"/>
+    /// giving <see cref="HitEscape.Skill"/>) adds State::FUN_1417b9460, the poll with m_b38 true. The four constants are 0
+    /// on the data, so the hit state casts only the skills without a sequence.
+    /// </summary>
+    public HitSkillPoll SkillPoll(bool liftActive, bool liftFalling, bool canAct, bool moving, bool inAir, bool jumpPressed)
+    {
+        if (liftActive && !liftFalling) return HitSkillPoll.None;
+        return Escape(liftActive, liftFalling, canAct, moving, inAir, jumpPressed) == HitEscape.Skill
+            ? HitSkillPoll.Sequence : HitSkillPoll.NoSequence;
     }
 }
 
