@@ -4,7 +4,7 @@ namespace Ms2.Net;
 /// The GMS2 opcode numbers (client version 12), keyed by the same Inbound / Outbound members the KMS2 profile uses. Source: the
 /// Maple2 upstream server's SendOp table (server to client, our Inbound) and RecvOp table (client to server, our Outbound),
 /// Maple2.Server.Core/Constants. A member upstream has no row for stays unmapped, so the profile throws KeyNotFoundException for it
-/// exactly as for any unknown op: Inbound.DataPatch, Inbound.UserChatItemLink, Inbound.UserSkinColor, Inbound.AdventurerBar, Inbound.NpcSkillSpread, Inbound.TeamPvp (KMS2 0x9A; upstream has no verified row) and Outbound.PersonalInfoAgreement.
+/// exactly as for any unknown op: Inbound.DataPatch, Inbound.UserChatItemLink, Inbound.UserSkinColor, Inbound.AdventurerBar, Inbound.NpcSkillSpread and Outbound.PersonalInfoAgreement.
 /// </summary>
 static class Gms2Opcodes {
     public static readonly Dictionary<Inbound, ushort> InboundNumbers = new() {
@@ -176,6 +176,7 @@ static class Gms2Opcodes {
         [Inbound.Mail] = 0x55,
         [Inbound.BlackMarket] = 0x9A,
         [Inbound.MesoMarket] = 0x9B,
+        [Inbound.TeamPvp] = 0x9C,          // upstream SendOp TeamPvp, after MesoMarket (KMS2 0x98-0x9A run +2 here)
         [Inbound.Guild] = 0x8C,
         [Inbound.GroupChat] = 0x8D,
         [Inbound.RecallUser] = 0x8E,

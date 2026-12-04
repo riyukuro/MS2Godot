@@ -117,7 +117,7 @@ public class PvpPacketTests {
     [Test]
     public void TeamPvpReadsTheRoundAndTheResult() {
         Assert.That((ushort)Inbound.TeamPvp, Is.EqualTo(0x9A));
-        Assert.That(() => RcLane.Gms2Inbound(Inbound.TeamPvp), Throws.Exception, "GMS2 has no mapped TeamPvp opcode");
+        Assert.That(RcLane.Gms2Inbound(Inbound.TeamPvp), Is.EqualTo(0x9C), "GMS2 TeamPvp follows MesoMarket 0x9B");
         var s = (TeamPvpRound)TeamPvpMessage.Read(R(w => {
             w.WriteByte((byte)'s'); w.WriteInt(2); w.WriteInt(1234); w.WriteInt(0); w.WriteInt(2); w.WriteLong(10); w.WriteLong(11);
             w.WriteLong(500); w.WriteInt(3); w.WriteLong(600); w.WriteInt(4);

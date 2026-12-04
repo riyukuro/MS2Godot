@@ -182,7 +182,7 @@ public enum Inbound : ushort {
     Mail = 0x54,            // RecvOp Mail (commonfiles/opcodes.h): CSceneStateGame::OnMail
     BlackMarket = 0x98,     // RecvOp BlackMarket (commonfiles/opcodes.h): CBlackMarketMan::OnBlackMarket (networkservice.cpp:690)
     MesoMarket = 0x99,      // RecvOp MesoMarket (commonfiles/opcodes.h:161): CMesoMarketMan::OnMesoMarket (networkservice.cpp:691)
-    TeamPvp = 0x9A,         // RecvOp TeamPvp (commonfiles/opcodes.h): the guild battle HUD (UIPvPGuildTeamDialog::vfunc_79, uipvpguildteamdialog.cpp:230); GMS2 unmapped (no verified number)
+    TeamPvp = 0x9A,         // RecvOp TeamPvp (commonfiles/opcodes.h): the guild battle HUD (UIPvPGuildTeamDialog::vfunc_79, uipvpguildteamdialog.cpp:230); GMS2 0x9C
     Guild = 0x8A,           // RecvOp Guild (commonfiles/opcodes.h): CGuildManager::FUN_1413b6370
     GroupChat = 0x8B,       // RecvOp GroupChat (commonfiles/opcodes.h): CGroupChatManager::OnGroupChat (networkservice.cpp:687)
     RecallUser = 0x8C,      // RecvOp RecallUser (commonfiles/opcodes.h:148): CSceneStateGame::OnRecallUser @0x141731c10 (scenestategame.cpp:4733)
