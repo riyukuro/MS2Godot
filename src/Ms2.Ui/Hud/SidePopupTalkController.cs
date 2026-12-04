@@ -23,12 +23,20 @@ public sealed record SidePopupTalkParam(int Kind, string Name, string Icon, int 
 /// for (<see cref="LoadRequested"/>); the load complete adds the waiting ones (<see cref="ShowPopup"/>). A kind 1 popup
 /// hides the minimap (0x4e29) and the quest guide (0x4e43) until the movie's onHideComplete of kind 1.
 /// The world share info's boss notice (<see cref="NotifyBoss"/>) shows the table's boss regen popup, else the system whisper.
-/// STILL-OPEN: the table's quest popups (the quest accept / progress / satisfied / complete listener vfunc_o178_* and the
-/// map entry popups of OnNotifyFadeInComplete) are not ported; onEnterFieldWar (SidePopup send 1) and onEnterWeddingHall
-/// (0x4f96 or the wedding invitation) are logged.
+/// The quest events (UIQuestEventListener slots 1, 2 and 3: <see cref="OnQuestStarted"/>, <see cref="OnQuestRewarded"/>,
+/// <see cref="OnQuestProgress"/>) and the field's fade-in (<see cref="OnFadeInComplete"/>, the table's map entry popup) show the
+/// table's popups too.
+/// STILL-OPEN: onEnterFieldWar (SidePopup send 1) and onEnterWeddingHall (0x4f96 or the wedding invitation) are logged.
 /// </summary>
 public sealed class SidePopupTalkController : UiController
 {
+    /// <summary>The CQuest a quest event carries: its quest type (CQuest::GetQuestType), IsComplete and the progress counts
+    /// (GetProgress(i), 0 past the counts it holds).</summary>
+    public sealed record QuestView(int Type, bool Complete, IReadOnlyList<long> Progress)
+    {
+        public long ProgressAt(int i) => Progress != null && i >= 0 && i < Progress.Count ? Progress[i] : 0;
+    }
+
     public const int UiId = 0x4f57;
 
     public override string Movie => "uisidepopuptalk";
@@ -60,6 +68,8 @@ public sealed class SidePopupTalkController : UiController
     public SidePopupTalkTable Table = SidePopupTalkTable.Empty;
     /// <summary>WorldService::GetFieldId, the table popups' map check.</summary>
     public Func<int> FieldId = () => 0;
+    /// <summary>CQuestManager::vfunc_o10_3: the quest the character has, null when none.</summary>
+    public Func<int, QuestView> Quest = _ => null;
     /// <summary>GetTickCountMs2, in ms.</summary>
     public Func<long> Ticks = () => Environment.TickCount64;
     /// <summary>CStringTable::FUN_141811980(0x44, id): stringSidePopupScript's text.</summary>
@@ -79,6 +89,8 @@ public sealed class SidePopupTalkController : UiController
     /// <summary>The members of the last addPopup, for checks.</summary>
     public IReadOnlyDictionary<string, object> LastPopup { get; private set; }
     public int Pending => pending.Count;
+    /// <summary>m_pending: the popups that wait for the movie.</summary>
+    public IReadOnlyList<SidePopupTalkParam> PendingPopups => pending;
 
     /// <summary>OnLoadComplete (@0x140e872b0): UIHeadUpDisplay's, the voices forgotten, then the waiting popups added.</summary>
     public override void OnLoadComplete()
@@ -131,6 +143,59 @@ public sealed class SidePopupTalkController : UiController
             LastNotify = "system whisper";
             SystemWhisper?.Invoke(npcId, time, type, value);
         }
+    }
+
+    /// <summary>The quest slots UIQuestEventDispatcher::vfunc_1/2/3 (@0x141aa88e0, @0x141aa8a30, @0x141aa8b70) call this
+    /// listener's: the quest types 3, 4, 5, 7 and 10 go to their own slots (8, 9, 10, 11, 12) instead.</summary>
+    static bool TakesQuestSlot(int type) => type is not (3 or 4 or 5 or 7 or 10);
+
+    /// <summary>The table's QuestProgress condition (FUN_140e8dea0 @0x140e8dea0): the quest exists and each of its counts
+    /// equals the arg at the same index.</summary>
+    bool ProgressMatches(uint key, IReadOnlyList<int> args)
+    {
+        if (Quest((int)key) is not { } q) return false;
+        for (int i = 0; i < args.Count; i++)
+            if (q.ProgressAt(i) != args[i]) return false;
+        return true;
+    }
+
+    /// <summary>CQuest::IsComplete of the quest the QuestSatisfied condition names (@0x140e8da80); false when the character
+    /// has none.</summary>
+    bool QuestComplete(uint key) => Quest((int)key) is { Complete: true };
+
+    /// <summary>The kind's popup of the quest, shown when the table has one.</summary>
+    void ShowQuestPopup(int kind, int quest)
+    {
+        if (Table.Find(kind, unchecked((uint)quest), FieldId(), ProgressMatches) is { } row) ShowPopup(row.Param);
+    }
+
+    /// <summary>vfunc_o178_1 (@0x140e87a40), a quest the server started: its QuestAccept popup, then its QuestSatisfied one
+    /// when the quest is complete already.</summary>
+    public void OnQuestStarted(int quest) => OnQuestAcceptedOrProgress(quest, SidePopupTalkTable.QuestAccept);
+
+    /// <summary>vfunc_o178_3 (@0x140e87ba0), a quest's progress: its QuestProgress popup, then its QuestSatisfied one when
+    /// the quest is complete.</summary>
+    public void OnQuestProgress(int quest) => OnQuestAcceptedOrProgress(quest, SidePopupTalkTable.QuestProgress);
+
+    void OnQuestAcceptedOrProgress(int quest, int kind)
+    {
+        if (Quest(quest) is not { } q || !TakesQuestSlot(q.Type)) return;
+        ShowQuestPopup(kind, quest);
+        if (q.Complete) ShowQuestPopup(SidePopupTalkTable.QuestSatisfied, quest);
+    }
+
+    /// <summary>vfunc_o178_2 (@0x140e87d00), a quest rewarded: its QuestComplete popup.</summary>
+    public void OnQuestRewarded(int quest)
+    {
+        if (Quest(quest) is not { } q || !TakesQuestSlot(q.Type)) return;
+        ShowQuestPopup(SidePopupTalkTable.QuestComplete, quest);
+    }
+
+    /// <summary>OnNotifyFadeInComplete (@0x140e87ec0): the field's loading screen is gone; the table's popup of the field
+    /// (FindByMap) is shown.</summary>
+    public void OnFadeInComplete()
+    {
+        if (Table.FindByMap(FieldId(), ProgressMatches, QuestComplete) is { } row) ShowPopup(row.Param);
     }
 
     /// <summary>

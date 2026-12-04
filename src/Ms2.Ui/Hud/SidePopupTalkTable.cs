@@ -82,4 +82,26 @@ public sealed class SidePopupTalkTable
         if (r.Map != 0 && r.Map != fieldId) return null;
         return r;
     }
+
+    /// <summary>
+    /// FindByMap (@0x140e8e7a0): the first row in (kind, key) order that names the map (m_nMapId not 0, equal to
+    /// <paramref name="mapId"/>) and whose vfunc_4 holds. vfunc_4 is 0 for the base class (QuestAccept, QuestComplete and
+    /// BossRegen keep it), the quest being complete for QuestSatisfied (<paramref name="questComplete"/>) and the same
+    /// every-counter-equals-args check as <see cref="Find"/> for QuestProgress (<paramref name="questProgress"/>).
+    /// </summary>
+    public Row FindByMap(int mapId, Func<uint, IReadOnlyList<int>, bool> questProgress, Func<uint, bool> questComplete)
+    {
+        foreach (var r in rows.Values)
+        {
+            if (r.Map == 0 || r.Map != mapId) continue;
+            bool holds = r.Kind switch
+            {
+                QuestSatisfied => questComplete?.Invoke(r.Key) == true,
+                QuestProgress => questProgress?.Invoke(r.Key, r.Args) == true,
+                _ => false,
+            };
+            if (holds) return r;
+        }
+        return null;
+    }
 }

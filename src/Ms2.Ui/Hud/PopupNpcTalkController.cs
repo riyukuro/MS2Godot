@@ -13,8 +13,8 @@ namespace Ms2.Ui.Hud;
 /// quest's progress makes it ready to complete remotely (slot 3, CQuest::FUN_140d738d0).
 /// <see cref="OpeningBanner"/> is UIFameContentsNotify::QueueOpeningBanner (0x4f5a), which the host's
 /// FameContentsNotifyController answers.
-/// STILL-OPEN: CQuestManager::FUN_1416cf870 (questmanager_2.cpp:1472) starts the popup from the quest dialog too; that
-/// caller is not ported.
+/// CQuestManager::FUN_1416cf870 (questmanager_2.cpp:1472), the quest dialog's dispatch, starts it through
+/// <see cref="StartQuestTalk"/> too (QuestGotoRequests.StartPopupQuestTalk).
 /// </summary>
 public sealed class PopupNpcTalkController : UiController
 {

@@ -116,4 +116,154 @@ public class SidePopupTalkTests
         Assert.That(g.Sounds, Is.EqualTo(new[] { "snd" }));
         Assert.That(g.C.GetUserValue("getExpireDuration", new object[] { "1300" }), Is.EqualTo(300));
     }
+
+    // ---- the table's quest popups and the map entry popup (UIQuestEventListener slots 1, 2, 3; OnNotifyFadeInComplete) ----
+
+    static IEnumerable<SidePopupTalkTable.Row> RowsOf(int kind) => tables.SidePopupTalk.Rows.Where(r => r.Kind == kind);
+
+    /// <summary>A quest the character has: type 0 (a quest without a slot of its own), the counts as given.</summary>
+    static SidePopupTalkController.QuestView Quest(bool complete, params long[] progress) => new(0, complete, progress);
+
+    static Rig Events(Func<int, SidePopupTalkController.QuestView> quest, int field)
+    {
+        var g = New();
+        g.C.Table = tables.SidePopupTalk;
+        g.C.Quest = quest;
+        g.C.FieldId = () => field;
+        return g;
+    }
+
+    [Test]
+    [GameData]
+    public void EveryQuestAcceptRowShowsOnTheStartOfItsQuestOnItsMap()
+    {
+        New();
+        var rows = RowsOf(SidePopupTalkTable.QuestAccept).ToList();
+        TestContext.Out.WriteLine($"quest accept rows: {rows.Count}");
+        foreach (var r in rows)
+        {
+            var g = Events(_ => Quest(false), r.Map);
+            g.C.OnQuestStarted((int)r.Key);
+            Assert.That(g.C.PendingPopups, Is.EqualTo(new[] { r.Param }), $"accept {r.Key}");
+            Assert.That(g.C.Pending, Is.EqualTo(1));
+            if (r.Map != 0)
+            {
+                g = Events(_ => Quest(false), r.Map + 1);
+                g.C.OnQuestStarted((int)r.Key);
+                Assert.That(g.C.Pending, Is.Zero, $"accept {r.Key} on another map");
+            }
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void EveryQuestCompleteRowShowsOnTheRewardOfItsQuest()
+    {
+        New();
+        var rows = RowsOf(SidePopupTalkTable.QuestComplete).ToList();
+        TestContext.Out.WriteLine($"quest complete rows: {rows.Count}");
+        foreach (var r in rows)
+        {
+            var g = Events(_ => Quest(false), r.Map);
+            g.C.OnQuestRewarded((int)r.Key);
+            Assert.That(g.C.PendingPopups, Is.EqualTo(new[] { r.Param }), $"complete {r.Key}");
+            g = Events(_ => Quest(false), r.Map);
+            g.C.OnQuestStarted((int)r.Key);
+            g.C.OnQuestProgress((int)r.Key);
+            Assert.That(g.C.PendingPopups, Does.Not.Contain(r.Param), "a start or a progress is not a reward");
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void EveryQuestProgressRowShowsOnlyWhileEveryCountEqualsItsArgs()
+    {
+        New();
+        var rows = RowsOf(SidePopupTalkTable.QuestProgress).ToList();
+        TestContext.Out.WriteLine($"quest progress rows: {rows.Count}");
+        foreach (var r in rows)
+        {
+            var args = r.Args.Select(a => (long)a).ToArray();
+            var g = Events(_ => Quest(false, args), r.Map);
+            g.C.OnQuestProgress((int)r.Key);
+            Assert.That(g.C.PendingPopups, Is.EqualTo(new[] { r.Param }), $"progress {r.Key}");
+            if (args.Length > 0)
+            {
+                var off = (long[])args.Clone();
+                off[^1]++;
+                g = Events(_ => Quest(false, off), r.Map);
+                g.C.OnQuestProgress((int)r.Key);
+                Assert.That(g.C.Pending, Is.Zero, $"progress {r.Key} with a count off");
+            }
+            g = Events(_ => null, r.Map);
+            g.C.OnQuestProgress((int)r.Key);
+            Assert.That(g.C.Pending, Is.Zero, "a quest the character does not have");
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void EverySatisfiedRowShowsAfterTheStartOrProgressOfACompleteQuest()
+    {
+        New();
+        var rows = RowsOf(SidePopupTalkTable.QuestSatisfied).ToList();
+        TestContext.Out.WriteLine($"quest satisfied rows: {rows.Count}");
+        foreach (var r in rows)
+        {
+            foreach (bool progress in new[] { false, true })
+            {
+                var g = Events(_ => Quest(true), r.Map);
+                if (progress) g.C.OnQuestProgress((int)r.Key); else g.C.OnQuestStarted((int)r.Key);
+                Assert.That(g.C.PendingPopups.Last(), Is.EqualTo(r.Param), $"satisfied {r.Key}");
+                g = Events(_ => Quest(false), r.Map);
+                if (progress) g.C.OnQuestProgress((int)r.Key); else g.C.OnQuestStarted((int)r.Key);
+                Assert.That(g.C.PendingPopups, Does.Not.Contain(r.Param), "not complete");
+            }
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void TheQuestTypesWithTheirOwnSlotsShowNoSidePopup()
+    {
+        New();
+        foreach (int type in new[] { 3, 4, 5, 7, 10 })
+        {
+            foreach (var r in tables.SidePopupTalk.Rows.Where(r => r.Kind is >= 1 and <= 4))
+            {
+                var g = Events(_ => new SidePopupTalkController.QuestView(type, true, r.Args.Select(a => (long)a).ToArray()), r.Map);
+                g.C.OnQuestStarted((int)r.Key);
+                g.C.OnQuestProgress((int)r.Key);
+                g.C.OnQuestRewarded((int)r.Key);
+                Assert.That(g.C.Pending, Is.Zero, $"type {type} quest {r.Key}");
+            }
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void TheFieldEntryShowsTheFirstMapRowWhoseConditionHolds()
+    {
+        New();
+        var withMap = tables.SidePopupTalk.Rows.Where(r => r.Map != 0).ToList();
+        TestContext.Out.WriteLine($"rows with a map: {withMap.Count}, of progress/satisfied: {withMap.Count(r => r.Kind is SidePopupTalkTable.QuestProgress or SidePopupTalkTable.QuestSatisfied)}");
+        foreach (int map in withMap.Select(r => r.Map).Distinct())
+        {
+            var rows = withMap.Where(r => r.Map == map).OrderBy(r => r.Kind).ThenBy(r => r.Key).ToList();
+            // every quest complete with its counts at the args: the rows of the two kinds with a vfunc_4 hold, the others never do
+            var g = Events(id => rows.FirstOrDefault(r => r.Key == id) is { } r ? Quest(true, r.Args.Select(a => (long)a).ToArray()) : Quest(true), map);
+            g.C.OnFadeInComplete();
+            var expect = rows.FirstOrDefault(r => r.Kind is SidePopupTalkTable.QuestProgress or SidePopupTalkTable.QuestSatisfied);
+            if (expect == null) Assert.That(g.C.Pending, Is.Zero, $"map {map}: no row has a vfunc_4");
+            else Assert.That(g.C.PendingPopups, Is.EqualTo(new[] { expect.Param }), $"map {map}");
+            // the character has no quest: nothing holds
+            g = Events(_ => null, map);
+            g.C.OnFadeInComplete();
+            Assert.That(g.C.Pending, Is.Zero, $"map {map}: no quests");
+            // on another map the rows of this one stay silent unless that one has rows of its own
+            g = Events(_ => Quest(true), -map);
+            g.C.OnFadeInComplete();
+            Assert.That(g.C.Pending, Is.Zero, $"map {-map}");
+        }
+    }
 }

@@ -14,8 +14,8 @@ namespace Ms2.Ui.Hud;
 /// kept between opens (the check boxes and the bound slot names carry over).
 /// </summary>
 /// <remarks>
-/// STILL-OPEN: the quest updates (UIQuestEventListener vfunc_o178_8) need the quest event dispatcher, which the HUD has
-/// not got yet; <see cref="OnQuestUpdated"/> is there for it.
+/// The quest updates (UIQuestEventListener vfunc_o178_8, which UIQuestEventDispatcher::vfunc_1/2/3 call for a type 3
+/// quest at its start, progress and reward) reach <see cref="OnQuestUpdated"/> from the HUD's quest book watch.
 /// </remarks>
 public sealed class LevelUpGuideController : UiController
 {

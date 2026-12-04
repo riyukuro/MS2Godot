@@ -37,6 +37,7 @@ public partial class HudScene
             Unapplied = name => NotApplied.Print($"side popup: {name} is not applied (the field war and wedding hall sends are not ported)"),
             Table = hudModel.Tables.SidePopupTalk,
             FieldId = () => Net.LiveSession.Instance?.FieldId ?? xblockFieldId,
+            Quest = SidePopupQuest,
             ScriptText = hudModel.Tables.SidePopupScript,
             SystemWhisper = (npc, time, type, value) => systemWhisper.Add(npc, time, type, value),
         };
@@ -53,9 +54,29 @@ public partial class HudScene
             live.NpcNoticeReceived += notice;
             Action<Ms2.Net.Packets.SpecialNpcInfo> share = WorldShareInfo;
             live.WorldShareInfoReceived += share;
-            unwatchSidePopup = () => { live.SidePopupReceived -= on; live.NpcNoticeReceived -= notice; live.WorldShareInfoReceived -= share; };
+            // UIQuestEventListener slots 1, 3 and 2 (UISidePopupTalk's constructor adds it to the dispatcher)
+            Action<int> started = sidePopup.OnQuestStarted, progress = sidePopup.OnQuestProgress, rewarded = sidePopup.OnQuestRewarded;
+            live.Quests.Started += started;
+            live.Quests.ProgressUpdated += progress;
+            live.Quests.Rewarded += rewarded;
+            unwatchSidePopup = () =>
+            {
+                live.SidePopupReceived -= on; live.NpcNoticeReceived -= notice; live.WorldShareInfoReceived -= share;
+                live.Quests.Started -= started; live.Quests.ProgressUpdated -= progress; live.Quests.Rewarded -= rewarded;
+            };
         }
     }
+
+    /// <summary>CQuestManager::vfunc_o10_3 for the side popup: the character's quest with its type, IsComplete and counts.</summary>
+    SidePopupTalkController.QuestView SidePopupQuest(int id)
+    {
+        if (Net.LiveSession.Instance?.Quests.Get(id) is not { } q || SessionQuestTable().Quest(id) is not { } data) return null;
+        return new SidePopupTalkController.QuestView(data.Type, QuestRules.IsComplete(data, q.State, q.Progress), q.Progress);
+    }
+
+    /// <summary>NotifyFadeInComplete: the loading screen is gone, the table's popup of the field shows (OnNotifyFadeInComplete
+    /// @0x140e87ec0).</summary>
+    public void SidePopupOnFadeIn() => sidePopup?.OnFadeInComplete();
 
     /// <summary>
     /// The NpcNotice modes the HUD shows (OnNpcNotice, scenestategame.cpp:9145-9215). Mode 0 (:9148-9155): the text through
