@@ -70,10 +70,12 @@ public partial class LiveSession
     }
 
     /// <summary>PacketHandlerManager::Dispatch(0x100) (@0x140da52f0): the handlers in registration order, each on the packet rewound to
-    /// its body; with no stage and no party window nothing listens.</summary>
-    void OnDungeonMission(Func<ByteReader> body)
+    /// its body; with no stage and no party window nothing listens.
+    /// The packet comes in whole and the body's reader is made here: a lambda over Handle's packet parameter made Handle build
+    /// its closure on entry, for every packet of every opcode (56 B each).</summary>
+    void OnDungeonMission(Ms2.Net.Wire.RawPacket p)
     {
         if (DungeonMissionHandlers.Count == 0) { GD.Print("live: dungeon mission packet without a listener"); return; }
-        DungeonMissionHandlers.Dispatch(body);
+        DungeonMissionHandlers.Dispatch(p.Reader);
     }
 }
