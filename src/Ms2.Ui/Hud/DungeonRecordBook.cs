@@ -146,6 +146,9 @@ public sealed class DungeonRecordBook
 
     // ---- DungeonRecordCli (client/ms2/dungeonrecordcli.cpp) ----
 
+    /// <summary>GetExpire (@0x140b20880, dungeonrecordcli.cpp:130): m_expire, the record's union cooldown (the time <see cref="IsExpired"/> tests).</summary>
+    public static long GetExpire(DungeonRoomRecord r) => r.UnionCooldown;
+
     /// <summary>IsExpired (@0x140b20a60): the server time has reached m_expire.</summary>
     public bool IsExpired(DungeonRoomRecord r) => ServerTime() >= r.UnionCooldown;
 

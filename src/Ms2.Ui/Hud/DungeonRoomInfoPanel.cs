@@ -37,14 +37,20 @@ public sealed class DungeonRoomHooks
     /// <summary>GetDungeonEnterState(roomId) of the local player (the clear state 0..18, 11 and up are limits); GetMemberClearCount of a party member.</summary>
     public Func<uint, int?> ClearState;
     public Func<long, uint, int?> MemberClearState;
-    /// <summary>FUN_140d9f5d0(3) on the player's character (the solo enter of a party-only room): the IgDun bit of the m_titles the
-    /// DebugState message 0xd9 sets (notifydebugstate.cpp:112, :220-240); no server sends that message, so the HUD answers false.
+    /// <summary>FUN_140d9f5d0(3) on the player's character (the solo enter of a party-only room, uidungeonroomdialog.cpp:1165, :1195):
+    /// m_titles[3], the IgDun bit (FUN_140d9f600) of the titles that only OnTitlesPacket decodes (@0x140d9f200, the DebugState message
+    /// 0xd9 registered at notifydebugstate.cpp:112; all three byte-matched). No server sends that message: the server fork has the opcode
+    /// in its send table and no sender, and none of the retail KMS recordings carries it, so the HUD answers false, as the client does
+    /// against a retail server.
     /// FUN_140930b40 (the enter block of the current field: a dungeon field, LiveSession.InDungeonField).</summary>
     public Func<bool?> SoloAllowed;
     public Func<bool> EnterBlocked;
     /// <summary>The achievement of limitAchieveID: CAchieveManager::IsCompleted, and its name (AchieveTexts.Name).</summary>
     public Func<int, bool?> AchieveCompleted;
     public Func<int, string> AchieveName;
+    /// <summary>The trophy texts (CAchieveUIData with GetAchieveData and CAchieveManager::Find) for ShowAchieveTooltip; null offline,
+    /// where no trophy book is read.</summary>
+    public Func<AchieveTexts> Achieves;
     /// <summary>DungeonMissionDataTable.GetMission(id): the mission's name and top score (GameTables.DungeonMissionInfo).</summary>
     public Func<uint, (string Name, int MaxScore)?> Mission;
     /// <summary>CGameRule::FUN_14047b300(roomId, groupType) (RefreshRewardPreview :976): the custom drop boxes of the running dungeon

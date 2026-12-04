@@ -135,11 +135,15 @@ public partial class HudScene
         c.Hooks.ClearState = id => live?.DungeonEnterStateOf((int)id);                                  // CMyCharacter::GetDungeonEnterState
         c.Hooks.Mission = tables.DungeonMissionInfo;                                                     // DungeonMissionDataTable.GetMission
         c.Hooks.MemberClearState = (member, id) => live?.Party.Find(member)?.Counter((int)id);          // CPartyMember::counters.Get
-        if (live != null) c.Hooks.AchieveName = id => AchieveTextsFor(live.Achieves).Name(id);
+        if (live != null)
+        {
+            c.Hooks.AchieveName = id => AchieveTextsFor(live.Achieves).Name(id);
+            c.Hooks.Achieves = () => AchieveTextsFor(live.Achieves);                                     // ShowAchieveTooltip :2293
+        }
         c.Hooks.Language = () => GameOptions.Language;                                                  // GetLanguage
         c.Hooks.AdditionalEffectActive = id => ownBuffs?.Has(id, 0, 0, 1);                              // AdditionalCliList::FUN_140970020(id, 0, 0, 1), :747
         c.Hooks.EnterBlocked = () => live?.InDungeonField == true;                                       // FUN_140930b40
-        // FUN_140d9f5d0(3): the IgDun bit of the DebugState titles (notifydebugstate.cpp:112, :220-240), which no server sends
+        // FUN_140d9f5d0(3): the IgDun bit of the DebugState titles (notifydebugstate.cpp:112, :220-240); no server and no retail recording sends 0xd9
         c.Hooks.SoloAllowed = () => false;
         c.Hooks.OpenAchievement = id =>                                                                  // OnRequireCondition :1452-1455: FUN_1418aa9b0(id)
         {

@@ -331,4 +331,73 @@ public class DungeonRoomDialogTests
         e.C.ShowGroup(0, 0);
         Assert.That(e.C.Rooms.Select(r => r.Id), Is.EqualTo(new[] { group[0].Id }), "the flagged records with a room row (GetSeasonRooms, :2408)");
     }
+    /// <summary>vfunc_49 "m_cooldownIcon" (uidungeonroomdialog.cpp:1962-1970): the text tooltip of s_room_dungeon_cooldown (0x9a4) with
+    /// FormatMonthDayWeekday of the expire time of the record of the room's reward room (GetRewardRoomID); without a record GetRecord
+    /// makes a zeroed one, so the date of time 0 shows.</summary>
+    [Test]
+    [GameData]
+    public void TheCooldownIconTooltipShowsTheExpireDateOfTheRewardRoomsRecord()
+    {
+        var e = Make(c => c.SetGroupType(0));
+        var room = new DungeonRoomData { Id = 21020001, UnionRewardId = 21020002, MaxUserCount = 4 };
+        e.C.SetRoom(room);
+        string Common(string k) => Tables().Common(k) ?? "";
+        Assert.That(Common(DungeonRoomDialogController.CooldownTooltipKey), Is.Not.Empty, "the data has the cooldown string");
+        string Expected(long t) => Ms2.Quest.ClientFormat.Format(Common(DungeonRoomDialogController.CooldownTooltipKey), DungeonRoomErrorNotice.MonthDayWeekday(t, Common));
+
+        var none = e.C.GetTooltip(new object[] { "m_cooldownIcon" });
+        Assert.That(none, Is.Not.Null, "GetRecord makes a record, so the tooltip always answers");
+        Assert.That(none["text"], Is.EqualTo(Expected(0)));
+
+        long expire = 1767225600 + 3 * 86400 + 12 * 3600;      // a weekday that differs from day 0's
+        var own = new DungeonRoomRecord(room.Id, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, -1, 0) { Key = room.Id };
+        var reward = new DungeonRoomRecord(room.UnionRewardId, expire, 0, 0, 0, 0, 0, 0, 0, -1, 0, -1, 0) { Key = room.UnionRewardId };
+        e.C.Records.Apply(new RoomDungeonReply(RoomDungeonKind.Records, 5, new[] { own, reward }, null, 0, 0, 0,
+            Array.Empty<ClosingPhotoEntry>(), 0, 0, Array.Empty<DungeonRankRewardEntry>(), null, 0, 0));
+        var tip = e.C.GetTooltip(new object[] { "m_cooldownIcon" });
+        Assert.That(tip, Is.Not.Null);
+        Assert.That(tip["text"], Is.EqualTo(Expected(expire)), "the reward room's record, not the room's own");
+        if (Common(DungeonRoomDialogController.CooldownTooltipKey).Contains("{0}"))     // the data's string may drop the date
+            Assert.That(tip["text"], Is.Not.EqualTo(Expected(0)));
+        e.C.SetRoom(null);
+        Assert.That(e.C.GetTooltip(new object[] { "m_cooldownIcon" }), Is.Null, "no room: no tooltip");
+    }
+
+    /// <summary>vfunc_49 "m_requireCondition" (:1957-1961): a room with limitAchieveID shows ShowAchieveTooltip (:2293): the achieve
+    /// tooltip of the trophy at its m_nMaxGrade with the comment s_achieve_tooltip_info, nothing without the trophy's data or the local
+    /// player; the VIP text only when the room needs no trophy.</summary>
+    [Test]
+    [GameData]
+    public void TheRequireConditionTooltipIsTheTrophysTooltipAtItsTopGrade()
+    {
+        var e = Make(c => c.SetGroupType(0));
+        const int trophy = 23100001;
+        var texts = new AchieveTexts(new Dictionary<int, AchieveTexts.Desc>(), new Dictionary<ulong, AchieveTexts.SpecialReward>())
+        {
+            Data = id => id == trophy ? new AchieveData(id, 2, 3, 1, new Dictionary<int, int>()) { MaxGrade = 3 } : null,
+            CommonByKey = k => Tables().Common(k) ?? "",
+        };
+        e.C.Hooks.Achieves = () => texts;
+        var room = new DungeonRoomData { Id = 21020001, MaxUserCount = 4, LimitAchieveId = trophy, LimitVip = true };
+        e.C.SetRoom(room);
+        var tip = e.C.GetTooltip(new object[] { "m_requireCondition" });
+        Assert.That(tip, Is.Not.Null);
+        Assert.That(tip["tooltip"], Is.EqualTo("export_common_tooltip_kindsAchieve"), "the achieve tooltip, not the VIP text");
+        Assert.That(tip["grade"], Is.EqualTo(3), "SetAchieveTooltip(id, m_nMaxGrade)");
+        Assert.That(tip["comment"], Is.EqualTo(Tables().Common("s_achieve_tooltip_info") ?? ""));
+
+        room.LimitAchieveId = trophy + 1;
+        Assert.That(e.C.GetTooltip(new object[] { "m_requireCondition" }), Is.Null, "no trophy data: nothing, and no VIP fallback");
+        room.LimitAchieveId = trophy;
+        e.C.LocalPlayer = () => null;
+        Assert.That(e.C.GetTooltip(new object[] { "m_requireCondition" }), Is.Null, "no local player: nothing");
+        e.C.LocalPlayer = () => ((ushort)60, 0u);
+
+        room.LimitAchieveId = 0;
+        var vip = e.C.GetTooltip(new object[] { "m_requireCondition" });
+        Assert.That(vip, Is.Not.Null);
+        Assert.That(vip["text"], Is.EqualTo(Tables().Common("s_vip_tooltip_info") ?? ""));
+        room.LimitVip = false;
+        Assert.That(e.C.GetTooltip(new object[] { "m_requireCondition" }), Is.Null, "neither limit: nothing");
+    }
 }

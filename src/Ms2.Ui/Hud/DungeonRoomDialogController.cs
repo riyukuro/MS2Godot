@@ -12,10 +12,7 @@ namespace Ms2.Ui.Hud;
 /// (m_dungeonList, 21 renderers m_dungeonListItem1..21) shows the rooms of the group, and the room's panel (UIDungeonRoomInfo, on
 /// m_dungeonInfo) shows the selected room. This class is the window itself: the group and room selection, the list texts, the season
 /// summary tooltip and the packet refreshes; the room panel is <see cref="DungeonRoomInfoPanel"/>.
-/// STILL-OPEN: the panel's own list (see its summary; of <see cref="DungeonRoomHooks"/> only SoloAllowed has no source);
-/// RefreshSeasonSummary's season values (every branch of the decompiled function ends with vfunc_4(false), so the summary is hidden; the
-/// real gauge and text are not recovered); the m_cooldownIcon tooltip (vfunc_49 :1962, the record's GetExpire with FormatMonthDayWeekday:
-/// not wired); the achievement tooltip of m_requireCondition (vfunc_49 :1959, ShowAchieveTooltip :2293: not wired).
+/// STILL-OPEN: the panel's own list (see its summary). Hidden as in the client: the season summary (RefreshSeasonSummary, see there).
 /// </summary>
 public sealed class DungeonRoomDialogController : UiController
 {
@@ -318,9 +315,10 @@ public sealed class DungeonRoomDialogController : UiController
     }
 
     /// <summary>
-    /// RefreshSeasonSummary (@0x1412b9370): as decompiled every branch (feature 0x72 off, not a season rank room, and the rest) ends in
-    /// m_seasonSummary->vfunc_4(false), so the summary is hidden. STILL-OPEN: the season values the shown branch would set (the gauge
-    /// m_summaryGauge and the tooltip text m_188).
+    /// RefreshSeasonSummary (@0x1412b9370, uidungeonroomdialog.cpp:2139, a byte-matched function): every branch (feature 0x72 off, not a
+    /// season rank room, and the rest) ends in m_seasonSummary->vfunc_4(false), so the summary is hidden, as in the client. Nothing in the
+    /// client writes the gauge m_summaryGauge (m_220, only bound in OnLoadComplete :1869) or the tooltip text m_188 (FUN_1412b9460, the
+    /// filler vfunc_49 calls before the tooltip, is an empty 6-byte function), so there are no season values to port.
     /// </summary>
     void RefreshSeasonSummary()
     {
@@ -530,11 +528,11 @@ public sealed class DungeonRoomDialogController : UiController
     // ---- tooltips ----
 
     /// <summary>
-    /// vfunc_49 (the tooltips of the movie's names; they need a room): "m_seasonSummary" shows m_188 (text tooltip, align 7); "m_requireCondition"
-    /// shows the VIP text when the room is limited to VIP (s_vip_tooltip_info).
-    /// "m_partyMembers" shows the panel's banner (ASTooltip(1, 2), align 5), the panel's reward, find and sub tab bar texts are answered
-    /// by their names. STILL-OPEN: "m_cooldownIcon" (the record's expire date, FormatMonthDayWeekday) and the achievement tooltip of
-    /// "m_requireCondition" (limitAchieveID != 0, ShowAchieveTooltip).
+    /// vfunc_49 (@0x1412b87c0, uidungeonroomdialog.cpp:1934; the tooltips of the movie's names, they need a room): "m_partyMembers" shows
+    /// the panel's banner (ASTooltip(1, 2), align 5); "m_requireCondition" the achievement tooltip when the room needs one
+    /// (<see cref="ShowAchieveTooltip"/>), else the VIP text when the room is limited to VIP (<see cref="ShowVipTooltip"/>);
+    /// "m_cooldownIcon" the expire date of the record of the room's reward room (<see cref="CooldownTooltip"/>); "m_seasonSummary" m_188
+    /// (text tooltip, align 7). The panel's reward, find and sub tab bar texts are answered by their names.
     /// </summary>
     public override IDictionary<string, object> GetTooltip(object[] args)
     {
@@ -557,12 +555,11 @@ public sealed class DungeonRoomDialogController : UiController
                 return t;
             }
             case "m_requireCondition":
-                if (Room.LimitAchieveId == 0 && Room.LimitVip)
-                {
-                    var t = new AsTooltip();
-                    return t.ApplyTextTooltip(Common("s_vip_tooltip_info")) ? t : null;
-                }
+                if (Room.LimitAchieveId != 0) return ShowAchieveTooltip();
+                if (Room.LimitVip) return ShowVipTooltip();
                 return null;
+            case "m_cooldownIcon":
+                return CooldownTooltip();
         }
         if (Panel?.TooltipText(name) is { } text)
         {
@@ -570,5 +567,42 @@ public sealed class DungeonRoomDialogController : UiController
             return t.ApplyTextTooltip(text) ? t : null;
         }
         return null;
+    }
+    /// <summary>
+    /// The "m_cooldownIcon" branch of vfunc_49 (:1962-1970): ASTooltip(ret, 2) and, with the record of the room's reward room
+    /// (GetMyCharacter()->GetRecord()->GetRecord(GetRewardRoomID()), which makes a zeroed record when the book has none), the text
+    /// tooltip of FormatStringId(0x9a4 = s_room_dungeon_cooldown, FormatMonthDayWeekday(the record's GetExpire)).
+    /// </summary>
+    AsTooltip CooldownTooltip()
+    {
+        var record = Records.GetRecord(Room.RewardRoomId);
+        string text = ClientFormat.Format(Common(CooldownTooltipKey), DungeonRoomErrorNotice.MonthDayWeekday(DungeonRecordBook.GetExpire(record), Common));
+        var t = new AsTooltip();
+        return t.ApplyTextTooltip(text) ? t : null;
+    }
+
+    /// <summary>Common string 0x9a4 (commonstringtable.cpp:4081).</summary>
+    public const string CooldownTooltipKey = "s_room_dungeon_cooldown";
+
+    /// <summary>
+    /// ShowAchieveTooltip (@0x1412ba100, uidungeonroomdialog.cpp:2293): nothing without the local player or the trophy's data
+    /// (GetAchieveData(limitAchieveID)); else ASTooltip::SetAchieveTooltip(id, m_nMaxGrade) (<see cref="AchieveTexts.Tooltip"/>) with
+    /// the comment s_achieve_tooltip_info. Nothing without the trophy texts (<see cref="DungeonRoomHooks.Achieves"/>).
+    /// </summary>
+    AsTooltip ShowAchieveTooltip()
+    {
+        if (LocalPlayer() == null || Hooks.Achieves?.Invoke() is not { } texts) return null;
+        if (texts.Data(Room.LimitAchieveId) is not { } data) return null;
+        if (texts.Tooltip(data.Id, data.MaxGrade) is not { } t) return null;
+        t["comment"] = Common("s_achieve_tooltip_info");
+        return t;
+    }
+
+    /// <summary>ShowVipTooltip (@0x1412ba290, :2312): nothing without the local player; else the text tooltip of s_vip_tooltip_info.</summary>
+    AsTooltip ShowVipTooltip()
+    {
+        if (LocalPlayer() == null) return null;
+        var t = new AsTooltip();
+        return t.ApplyTextTooltip(Common("s_vip_tooltip_info")) ? t : null;
     }
 }
