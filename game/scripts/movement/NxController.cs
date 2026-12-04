@@ -632,25 +632,42 @@ public sealed class NxController
     {
         if (length <= 1e-7f) return null;
         // the start overlap is read once, when an end overlaps a shape that is not a mesh (EndSolid); each shape query
-        // makes an Array and a Dictionary per shape, so a query is not repeated: the shape at hi is kept from its test
+        // makes an Array and a Dictionary per shape, so the steps test the shapes found over the whole move in managed
+        // code (SweptBisect) and the stop takes the engine's query once more, for the shape and face it reports first
         startCount = -1;
         if (!EndSolid(from, from + dir * length, dir, out int w, out var face)) return null;
-        var rid = endRid[w];
-        int shapeIdx = endShape[w];
-        ulong id = endId[w];
         float lo = 0, hi = length;
-        for (int i = 0; i < 16 && hi - lo > 1e-3f; i++)
+        Rid rid;
+        int shapeIdx;
+        ulong id;
+        if (SweptBisect(from, dir, ref lo, ref hi) && (hi == length || EndSolid(from, from + dir * hi, dir, out w, out face)))
         {
-            float mid = (lo + hi) * 0.5f;
-            if (EndSolid(from, from + dir * mid, dir, out w, out var f))
+            rid = endRid[w];
+            shapeIdx = endShape[w];
+            id = endId[w];
+        }
+        else
+        {
+            // a shape the managed steps do not test, or the query disagrees at the stop: a shape query per step
+            lo = 0;
+            hi = length;
+            EndSolid(from, from + dir * length, dir, out w, out face);
+            rid = endRid[w];
+            shapeIdx = endShape[w];
+            id = endId[w];
+            for (int i = 0; i < 16 && hi - lo > 1e-3f; i++)
             {
-                hi = mid;
-                rid = endRid[w];
-                shapeIdx = endShape[w];
-                id = endId[w];
-                face = f;
+                float mid = (lo + hi) * 0.5f;
+                if (EndSolid(from, from + dir * mid, dir, out w, out var f))
+                {
+                    hi = mid;
+                    rid = endRid[w];
+                    shapeIdx = endShape[w];
+                    id = endId[w];
+                    face = f;
+                }
+                else lo = mid;
             }
-            else lo = mid;
         }
         var collider = GodotObject.InstanceFromId(id);
         bool mesh = PhysicsServer3D.ShapeGetType(PhysicsServer3D.BodyGetShape(rid, shapeIdx)) == PhysicsServer3D.ShapeType.ConcavePolygon;
@@ -715,6 +732,158 @@ public sealed class NxController
         return false;
     }
 
+    readonly Rid[] sweptRid = new Rid[OverlapResults];
+    readonly int[] sweptShape = new int[OverlapResults];
+    readonly bool[] sweptMesh = new bool[OverlapResults], sweptTwoSided = new bool[OverlapResults];
+    readonly Transform3D[] sweptBox = new Transform3D[OverlapResults];      // a box's world transform, as the query has it
+    readonly Vector3[] sweptHalf = new Vector3[OverlapResults];
+    readonly BoxShape3D sweptBounds = new();
+
+    /// <summary>
+    /// <see cref="EndInside"/>'s bisection of [<paramref name="lo"/>, <paramref name="hi"/>] with <see cref="EndSolid"/>'s
+    /// test made in managed code: one shape query with a box over the capsule's whole move lists every shape it can
+    /// overlap on the way, and each step tests those as EndSolid does with the same start set: a mesh by
+    /// <see cref="TriangleEntered"/>, a box by the physics engine's own capsule test (<see cref="BoxCapsuleOverlap"/>).
+    /// The caller takes the query again at the stop for the shape it reports first. False, with nothing changed, where a
+    /// listed shape is neither a mesh nor a box, the list is full or the body's shape is not a capsule: the caller bisects
+    /// with the query.
+    /// </summary>
+    bool SweptBisect(Vector3 from, Vector3 dir, ref float lo, ref float hi)
+    {
+        if (shapeNode.Shape is not CapsuleShape3D cap) return false;
+        // the capsule's box (GodotCapsuleShape3D::get_aabb) at both ends of the move, as Overlapping places it
+        var local = new Aabb(new Vector3(-cap.Radius, -cap.Height * 0.5f, -cap.Radius), new Vector3(cap.Radius * 2, cap.Height, cap.Radius * 2));
+        var bounds = (new Transform3D(Basis.Identity, from) * shapeNode.Transform * local)
+            .Merge(new Transform3D(Basis.Identity, from + dir * hi) * shapeNode.Transform * local).Grow(0.01f);
+        sweptBounds.Size = bounds.Size;
+        var q = Query(body.CollisionMask, true);
+        q.Shape = sweptBounds;                                                  // Query() puts the body's shape back
+        q.Transform = new Transform3D(Basis.Identity, bounds.GetCenter());
+        var found = body.GetWorld3D().DirectSpaceState.IntersectShape(q, OverlapResults);   // perf-ok: once per EndInside
+        using var tracked = (Godot.Collections.Array)found;                    // the underlying Array is tracked
+        int n = found.Count;
+        if (n >= OverlapResults) return false;
+        for (int i = 0; i < n; i++)
+        {
+            using var d = found[i];
+            var rid = (Rid)d[PhysicsKeys.Rid];
+            int shapeIdx = (int)d[PhysicsKeys.Shape];
+            var shape = PhysicsServer3D.BodyGetShape(rid, shapeIdx);
+            sweptRid[i] = rid;
+            sweptShape[i] = shapeIdx;
+            sweptMesh[i] = PhysicsServer3D.ShapeGetType(shape) == PhysicsServer3D.ShapeType.ConcavePolygon;
+            if (sweptMesh[i]) sweptTwoSided[i] = TwoSided(shape);
+            else if (!BoxOf(rid, shapeIdx, out sweptBox[i], out sweptHalf[i])) return false;
+        }
+        for (int i = 0; i < 16 && hi - lo > 1e-3f; i++)
+        {
+            float mid = (lo + hi) * 0.5f;
+            if (SweptSolid(from, from + dir * mid, dir, n, cap.Height, cap.Radius)) hi = mid;
+            else lo = mid;
+        }
+        return true;
+    }
+
+    /// <summary><see cref="EndSolid"/>'s answer from <see cref="SweptBisect"/>'s list: the body at <paramref name="at"/> is
+    /// in a listed shape the sweep from <paramref name="from"/> could not pass.</summary>
+    bool SweptSolid(Vector3 from, Vector3 at, Vector3 dir, int n, float height, float radius)
+    {
+        var xf = new Transform3D(Basis.Identity, at) * shapeNode.Transform;    // Overlapping's query transform
+        for (int i = 0; i < n; i++)
+        {
+            if (sweptMesh[i])
+            {
+                if (TriangleEntered(sweptRid[i], sweptShape[i], sweptTwoSided[i], from, at, dir, out _)) return true;
+                continue;
+            }
+            if (!BoxCapsuleOverlap(sweptBox[i], sweptHalf[i], xf, height, radius)) continue;
+            if (startCount < 0) startCount = Overlapping(from, startRid, startShape, null);
+            bool started = false;
+            for (int k = 0; k < startCount && !started; k++) started = startRid[k] == sweptRid[i] && startShape[k] == sweptShape[i];
+            if (!started) return true;
+        }
+        return false;
+    }
+
+    /// <summary>A box shape's world transform and half extents; false for another shape.</summary>
+    static bool BoxOf(Rid rid, int shapeIdx, out Transform3D xf, out Vector3 half)
+    {
+        xf = default;
+        half = default;
+        var shape = PhysicsServer3D.BodyGetShape(rid, shapeIdx);
+        if (PhysicsServer3D.ShapeGetType(shape) != PhysicsServer3D.ShapeType.Box) return false;
+        half = (Vector3)PhysicsServer3D.ShapeGetData(shape);                    // GodotBoxShape3D::get_data: half extents
+        using var state = PhysicsServer3D.BodyGetState(rid, PhysicsServer3D.BodyState.Transform);   // a tracked Variant
+        xf = (Transform3D)state * PhysicsServer3D.BodyGetShapeTransform(rid, shapeIdx);
+        return true;
+    }
+
+    /// <summary>
+    /// The shape query's answer for a capsule against a box: GodotPhysics3D's separating axis test
+    /// (godot_collision_solver_3d_sat.cpp _collision_box_capsule, no margin) with its axes, its float and double steps and
+    /// its order. Its corner axes are taken from the world origin, not from the capsule's axis, so near a box's corner or
+    /// edge it reports an overlap the shapes' distance does not have; an exact distance test differs from the query there.
+    /// </summary>
+    internal static bool BoxCapsuleOverlap(in Transform3D box, Vector3 half, in Transform3D capsule, float height, float radius)
+    {
+        var bb = box.Basis;
+        for (int i = 0; i < 3; i++)
+            if (!SatAxis(bb[i].Normalized(), box, half, capsule, height, radius)) return false;
+        var cyl = capsule.Basis.Y.Normalized();
+        for (int i = 0; i < 3; i++)
+        {
+            var axis = bb[i].Cross(cyl);
+            if (ZeroApprox(axis.LengthSquared())) continue;
+            if (!SatAxis(axis.Normalized(), box, half, capsule, height, radius)) return false;
+        }
+        for (int i = 0; i < 2; i++)
+            for (int j = 0; j < 2; j++)
+                for (int k = 0; k < 2; k++)
+                {
+                    var he = new Vector3(half.X * (i * 2 - 1), half.Y * (j * 2 - 1), half.Z * (k * 2 - 1));
+                    var point = box.Origin;
+                    for (int l = 0; l < 3; l++) point += bb[l] * he[l];
+                    var axis = (point - cyl * cyl.Dot(point)).Normalized();     // Plane(cyl_axis).project(point)
+                    if (!SatAxis(axis, box, half, capsule, height, radius)) return false;
+                }
+        var capsuleAxis = capsule.Basis.Y * (float)(height * 0.5 - radius);
+        for (int i = 0; i < 2; i++)
+        {
+            var sphere = capsule.Origin + (i == 0 ? capsuleAxis : -capsuleAxis);
+            var c = sphere * box;                                               // xform_inv
+            var cpoint = box * new Vector3(c.X < 0 ? -half.X : half.X, c.Y < 0 ? -half.Y : half.Y, c.Z < 0 ? -half.Z : half.Z);
+            var pointAxis = (sphere - cpoint).Normalized();
+            if (!SatAxis(pointAxis, box, half, capsule, height, radius)) return false;
+            for (int j = 0; j < 3; j++)
+                if (!SatAxis(pointAxis.Cross(bb[j]).Cross(bb[j]).Normalized(), box, half, capsule, height, radius)) return false;
+        }
+        return true;
+    }
+
+    static bool ZeroApprox(float v) => Mathf.Abs(v) < (float)0.00001;  // Math::is_zero_approx, CMP_EPSILON
+
+    /// <summary>SeparatorAxisTest::test_axis without margin: false where <paramref name="axis"/> separates the shapes.</summary>
+    static bool SatAxis(Vector3 axis, in Transform3D box, Vector3 half, in Transform3D capsule, float height, float radius)
+    {
+        if (ZeroApprox(axis.X) && ZeroApprox(axis.Y) && ZeroApprox(axis.Z)) axis = new Vector3(0, 1, 0);
+        // GodotBoxShape3D::project_range
+        float length = (axis * box.Basis).Abs().Dot(half);
+        float distance = axis.Dot(box.Origin);
+        float minA = distance - length, maxA = distance + length;
+        // GodotCapsuleShape3D::project_range
+        var n = (axis * capsule.Basis).Normalized();
+        float h = (float)(height * 0.5 - radius);
+        n *= radius;
+        n.Y += n.Y > 0 ? h : -h;
+        float maxB = axis.Dot(capsule * n), minB = axis.Dot(capsule * -n);
+        // the engine's 0.5 is a double
+        minB = (float)(minB - (maxA - minA) * 0.5);
+        maxB = (float)(maxB + (maxA - minA) * 0.5);
+        minB = (float)(minB - (minA + maxA) * 0.5);
+        maxB = (float)(maxB - (minA + maxA) * 0.5);
+        return !(minB > 0 || maxB < 0);
+    }
+
     /// <summary>A triangle of the mesh shape that the body's capsule overlaps at <paramref name="at"/> and not at
     /// <paramref name="from"/>, facing the move (or either side when <paramref name="twoSided"/>); its normal facing the
     /// move.</summary>
@@ -768,11 +937,7 @@ public sealed class NxController
     /// <summary>The face normal of a box shape on the side of <paramref name="p"/>; the reversed move for another shape.</summary>
     static Vector3 BoxNormal(Rid rid, int shapeIdx, Vector3 p, Vector3 dir)
     {
-        var shape = PhysicsServer3D.BodyGetShape(rid, shapeIdx);
-        if (PhysicsServer3D.ShapeGetType(shape) != PhysicsServer3D.ShapeType.Box) return -dir;
-        using var data = PhysicsServer3D.ShapeGetData(shape);
-        var he = (Vector3)data;                                                 // GodotBoxShape3D::get_data: half extents
-        var xf = (Transform3D)PhysicsServer3D.BodyGetState(rid, PhysicsServer3D.BodyState.Transform) * PhysicsServer3D.BodyGetShapeTransform(rid, shapeIdx);
+        if (!BoxOf(rid, shapeIdx, out var xf, out var he)) return -dir;
         var l = xf.AffineInverse() * p;
         int k = 0;
         float best = -1;
@@ -974,7 +1139,8 @@ public sealed class NxController
             var shape = PhysicsServer3D.BodyGetShape(rid, shapeIdx);
             // GodotConcavePolygonShape3D::get_data: { faces, backface_collision }
             var faces = (Vector3[])((Godot.Collections.Dictionary)PhysicsServer3D.ShapeGetData(shape))["faces"];   // perf-ok: once per shape, cached here
-            var xf = ((Transform3D)PhysicsServer3D.BodyGetState(rid, PhysicsServer3D.BodyState.Transform)) * PhysicsServer3D.BodyGetShapeTransform(rid, shapeIdx);
+            using var state = PhysicsServer3D.BodyGetState(rid, PhysicsServer3D.BodyState.Transform);   // a tracked Variant
+            var xf = (Transform3D)state * PhysicsServer3D.BodyGetShapeTransform(rid, shapeIdx);
             var w = new Vector3[faces.Length];
             for (int i = 0; i < faces.Length; i++) w[i] = xf * faces[i];
             g = new FaceGrid(w);
