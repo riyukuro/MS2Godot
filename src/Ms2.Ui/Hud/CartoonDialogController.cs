@@ -107,10 +107,10 @@ public sealed class CartoonDialogController : UiController, ICartoonPages
     void ICartoonPages.SetNext(bool enabled) => SetButton("m_next", enabled);
 
     /// <summary>FUN_1418e0230's button: enabled, alpha 100 on and 30 off (ASDisplayObject::SetAlpha in percent, the AS alpha
-    /// 0 to 1).</summary>
+    /// 0 to 1). Before the movie is loaded there is no button to set (a packet during the load: OnLoadComplete draws).</summary>
     void SetButton(string name, bool enabled)
     {
-        if (Host.Child(name) is not { } b) return;
+        if (Host?.Entity == null || Host.Child(name) is not { } b) return;
         Host.Set(b, "enabled", enabled);
         Host.Set(b, "alpha", enabled ? 1.0 : 0.3);
     }

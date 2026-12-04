@@ -200,6 +200,20 @@ public class CartoonBookTests
         Assert.That((opened, book.Page, v.Left, v.Right), Is.EqualTo((1, 2, 1, 2)));
     }
 
+    /// <summary>A packet while the viewer is still loading: the dialog is open, so the book is taken from page 0 and the
+    /// viewer is not opened again; the redraw finds no movie and draws nothing (OnLoadComplete draws the new book).</summary>
+    [Test]
+    public void APacketWhileTheViewerLoadsTakesTheBookWithoutOpeningAgain()
+    {
+        var t = Table((1, "book", new[] { 1, 2, 3 }), (2, "sketchbook", new[] { 1, 2 }));
+        var book = new CartoonBook(() => t);
+        var loading = new CartoonDialogController(book);
+        int opened = 0;
+        book.OnPacket(1, null, () => opened++);
+        book.OnPacket(2, loading, () => opened++);
+        Assert.That((opened, book.BookId, book.Page), Is.EqualTo((1, 2, 0)));
+    }
+
     /// <summary>The draw with book 0 closes the viewer (vfunc_67) and draws nothing; Reset gives the ctor's layers back.</summary>
     [Test]
     public void BookZeroClosesTheViewerAndTheCloseResetsTheState()

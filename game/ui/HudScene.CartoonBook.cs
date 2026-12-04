@@ -31,9 +31,9 @@ public partial class HudScene
         unwatchCartoonBook = () => live.StoryBookReceived -= onBook;
     }
 
-    /// <summary>OnBookPacket (FUN_1418dfc60): an open viewer redraws from the first page, a closed one opens.</summary>
-    void StoryBookPacket(int bookId) =>
-        CartoonBookState.OnPacket(bookId, CartoonOpen && cartoon.Host?.Entity != null ? cartoon : null, OpenCartoon);
+    /// <summary>OnBookPacket (FUN_1418dfc60): an open viewer redraws from the first page, a closed one opens. A viewer still
+    /// loading is open too: the redraw has no movie to draw on yet and its OnLoadComplete draws the new book.</summary>
+    void StoryBookPacket(int bookId) => CartoonBookState.OnPacket(bookId, CartoonOpen ? cartoon : null, OpenCartoon);
 
     /// <summary>CUIService::OpenDialog(0x4e87): a fresh movie over the kept book.</summary>
     void OpenCartoon()
