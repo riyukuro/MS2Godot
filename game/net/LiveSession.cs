@@ -2468,7 +2468,8 @@ public partial class LiveSession : Node
         // LoadMap tears the old map down (LoadMap -> FUN_141bbc1d0 -> FUN_141bbc580, worldservice_1.cpp:3320, :3353): a trigger
         // that moves the player with the cinematic key group on leaves it there
         Cinematic.FieldUnloaded();
-        taxiCall = null;        // the call's state goes with the old field's own player (0x6a does not run on in the new field)
+        EndTaxiCall();          // the call's state goes with the old field's own player (0x6a does not run on in the new field);
+                                // its vfunc_5 shows the body the 0x67 step hid, as the new field's MyPC is
         // the old field's own player stops sending: SetMyPC(0) until the new field's FieldAddUser
         DropOwnPc();
         moveClock.Restart();

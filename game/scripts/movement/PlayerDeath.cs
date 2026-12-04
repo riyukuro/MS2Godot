@@ -98,6 +98,10 @@ public partial class Player
         if (Visual != null && Visual.Visible != shown) Visual.Visible = shown;
     }
 
+    /// <summary>PC::vfunc_23(!shown) from a state of the own pc (StateTaxiCall's 0x67 hide and its vfunc_5 show,
+    /// statetaxicalldata.cpp:268, @0x1417fd600).</summary>
+    public void ShowBody(bool shown) => SetBodyShown(shown);
+
     /// <summary>PCBase m_unk_c08, the hide reasons (bit 2: a hideRider mount).</summary>
     int hideReasons;
     public bool IsHidden => hideReasons != 0;

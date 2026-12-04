@@ -286,7 +286,10 @@ public class CashCallTests
 
     static TaxiCallState TaxiCall(List<string> log)
     {
-        var t = new TaxiCallState { CancelCasting = () => log.Add("bar off"), EnterIdle = () => log.Add("rest") };
+        var t = new TaxiCallState
+        {
+            CancelCasting = () => log.Add("bar off"), EnterIdle = () => log.Add("rest"), SetShown = shown => log.Add(shown ? "show" : "hide"),
+        };
         t.Begin(true, 5, 3000, true);
         return t;
     }
@@ -296,16 +299,17 @@ public class CashCallTests
     {
         // StateTaxiCall::vfunc_6 (@0x1417fdae0, statetaxicalldata.cpp:320-326), reached through the cash call's path (pc.cpp:952)
         CashCallState cash = null;
+        HomeConvenientState home = null;
         var log = new List<string>();
         TaxiCallState taxi = TaxiCall(log);
-        OwnCallHits.Kept(ref cash, ref taxi);
+        OwnCallHits.Kept(ref cash, ref taxi, ref home);
         Assert.That(taxi, Is.Null, "the call is gone");
-        Assert.That(log, Is.EqualTo(new[] { "bar off", "rest" }));
+        Assert.That(log, Is.EqualTo(new[] { "bar off", "show", "rest" }));
 
         log.Clear();
         taxi = TaxiCall(log);
         while (taxi.Phase != TaxiCallState.Leave) taxi.Tick(0.05);
-        OwnCallHits.Kept(ref cash, ref taxi);
+        OwnCallHits.Kept(ref cash, ref taxi, ref home);
         Assert.That(taxi, Is.Not.Null, "0x69 takes no hit: the request goes out");
         Assert.That(taxi.Finished, Is.False);
     }
@@ -316,19 +320,55 @@ public class CashCallTests
         // vfunc_59(0xd / 1 / 0x2b) runs the left state's vfunc_5 (pc.cpp:943-951): the bar closes, no rest face, no request
         var log = new List<string>();
         CashCallState cash = null;
+        HomeConvenientState home = null;
         var taxi = TaxiCall(log);
-        OwnCallHits.LeaveByHit(ref cash, ref taxi);
+        OwnCallHits.LeaveByHit(ref cash, ref taxi, ref home);
         Assert.That(taxi, Is.Null);
-        Assert.That(log, Is.EqualTo(new[] { "bar off" }));
+        Assert.That(log, Is.EqualTo(new[] { "bar off", "show" }));
 
         var h = new Host();
         h.Bag[80] = "Bank";
         cash = new CashCallState(h);
         cash.Begin(CashCallItems.KindBank, 80, 0, 1000);
         taxi = null;
-        OwnCallHits.LeaveByHit(ref cash, ref taxi);
+        OwnCallHits.LeaveByHit(ref cash, ref taxi, ref home);
         Assert.That(cash, Is.Null);
         Assert.That(h.Log, Does.Contain("notice [a0Bank]"));
+    }
+
+    [Test]
+    public void ATaxiCallThatEndedTakesNoSecondHit()
+    {
+        // vfunc_6 runs on the current state only (pc.cpp:952): once the call is left (vfunc_5) a hit reaches no taxi call, so no second
+        // idle and no second bar stop
+        var log = new List<string>();
+        var taxi = TaxiCall(log);
+        taxi.LeaveState();
+        taxi.Cancel();
+        Assert.That(log.Count(e => e == "rest"), Is.Zero, "no idle from a left call");
+        Assert.That(log.Count(e => e == "bar off"), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void TheTaxiBodyHidesAtTheBoardingStepAndShowsWhenAHitEndsTheCall()
+    {
+        // vfunc_3 0x67 hides the pc (vfunc_23(1), statetaxicalldata.cpp:268); vfunc_6's vfunc_59(1) runs vfunc_5, which shows it
+        // (vfunc_23(0), @0x1417fd600)
+        var log = new List<string>();
+        CashCallState cash = null;
+        HomeConvenientState home = null;
+        var taxi = TaxiCall(log);
+        while (taxi.Phase != TaxiCallState.Ride) taxi.Tick(0.05);
+        Assert.That(log, Is.EqualTo(new[] { "hide" }), "hidden at the end of 0x67, nothing before");
+        OwnCallHits.Kept(ref cash, ref taxi, ref home);
+        Assert.That(taxi, Is.Null);
+        Assert.That(log, Is.EqualTo(new[] { "hide", "bar off", "show", "rest" }));
+
+        log.Clear();
+        taxi = TaxiCall(log);
+        while (taxi.Phase != TaxiCallState.Away) taxi.Tick(0.05);
+        while (!taxi.Finished) taxi.Tick(0.05);
+        Assert.That(log, Is.EqualTo(new[] { "hide", "bar off", "show", "rest" }), "the default case shows the body and goes idle");
     }
 
     [Test]

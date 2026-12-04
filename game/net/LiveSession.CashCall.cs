@@ -190,21 +190,21 @@ public partial class LiveSession
     /// and the taxi call's vfunc_5 run (<see cref="OwnCallHits.LeaveByHit"/>).</summary>
     void LeaveCallsByHit()
     {
-        bool taxi = taxiCall != null, cash = cashCall != null;
-        OwnCallHits.LeaveByHit(ref cashCall, ref taxiCall);
-        if (LiveCheck && (taxi || cash)) GD.Print($"live: call hit: state change left the {(taxi ? "taxi" : "cash")} call, taxi call {(TaxiCalling ? "runs" : "ended")}, cash call {(CashCalling ? "runs" : "ended")}, state {OwnCurStateIdNow}");
+        bool taxi = taxiCall != null, cash = cashCall != null, home = homeCall != null;
+        OwnCallHits.LeaveByHit(ref cashCall, ref taxiCall, ref homeCall);
+        if (LiveCheck && (taxi || cash || home)) GD.Print($"live: call hit: state change left the {(taxi ? "taxi" : cash ? "cash" : "home")} call, taxi call {(TaxiCalling ? "runs" : "ended")}, cash call {(CashCalling ? "runs" : "ended")}, home call {(HomeCalling ? "runs" : "ended")}, state {OwnCurStateIdNow}");
     }
 
     /// <summary>A damage hit that keeps the state runs its vfunc_6 (pc.cpp:952): <see cref="OwnCallHits.Kept"/>.</summary>
     void HitCalls()
     {
-        bool taxi = taxiCall is { Finished: false }, cash = cashCall is { Finished: false };
-        OwnCallHits.Kept(ref cashCall, ref taxiCall);
-        if (LiveCheck && (taxi || cash)) GD.Print($"live: call hit: kept-state damage hit, taxi call {(taxi ? (TaxiCalling ? "runs on" : "ended") : "none")}, cash call {(cash ? (CashCalling ? "runs on" : "ended") : "none")}, state {OwnCurStateIdNow}");
+        bool taxi = taxiCall is { Finished: false }, cash = cashCall is { Finished: false }, home = homeCall is { Finished: false };
+        OwnCallHits.Kept(ref cashCall, ref taxiCall, ref homeCall);
+        if (LiveCheck && (taxi || cash || home)) GD.Print($"live: call hit: kept-state damage hit, taxi call {(taxi ? (TaxiCalling ? "runs on" : "ended") : "none")}, cash call {(cash ? (CashCalling ? "runs on" : "ended") : "none")}, home call {(home ? (HomeCalling ? "runs on" : "ended") : "none")}, state {OwnCurStateIdNow}");
     }
 
     /// <summary>The body's idle takes hits on water while a call runs (<see cref="OwnCallHits.TakesHits"/>).</summary>
-    bool CallRuns() => cashCall is { Finished: false } || taxiCall is { Finished: false };
+    bool CallRuns() => cashCall is { Finished: false } || taxiCall is { Finished: false } || homeCall is { Finished: false };
 
     /// <summary>The own pc goes (a field move): the state goes with it, nothing is sent and no notice shows.</summary>
     void DropCashCall() => cashCall = null;
@@ -267,10 +267,13 @@ public partial class LiveSession
             if (Own) s.player.StopInteractAnim();
         }
 
-        /// <summary>StateIdle::vfunc_4's rest face (stateidle.cpp:190); the body never left its idle move state.</summary>
+        /// <summary>StateIdle::vfunc_4 (stateidle.cpp:167-191): the idle sub state ends a held call loop, then the rest face (:190); the
+        /// body never left its idle move state.</summary>
         public void EnterIdle()
         {
-            if (Own) s.player.RestFace();
+            if (!Own) return;
+            s.player.StopInteractAnim();
+            s.player.RestFace();
         }
 
         public void SetShown(bool shown)

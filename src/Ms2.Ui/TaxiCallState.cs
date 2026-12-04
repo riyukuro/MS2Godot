@@ -15,8 +15,10 @@ namespace Ms2.Ui;
 /// The animation Object_React_B plays at the start, the idle and (m_bSurprise = 0.9 &lt; FUN_140768090(), <see cref="Surprise"/>) the
 /// face suprise_A at the end of 0x65.
 /// The voice PC_Taxi_Call plays after the bar opens.
+/// The owner's body hides at the end of 0x67 (vfunc_23(1), :268) and shows again when the state is left (vfunc_5's vfunc_23(0),
+/// @0x1417fd600, <see cref="SetShown"/>).
 /// STILL-OPEN: the camera / cube
-/// calls (vfunc_23, SendRequestCube) are not ported; the phase times, the effects, the send and the idle return are.
+/// calls (SendRequestCube) are not ported; the phase times, the effects, the send, the body and the idle return are.
 /// </summary>
 public sealed class TaxiCallState
 {
@@ -58,6 +60,9 @@ public sealed class TaxiCallState
     /// whose vfunc_4 ends with the rest face, FUN_14166f8f0(0, 1) (stateidle.cpp:190), which clears the face's effects. Run
     /// after the call's own end (<see cref="LeaveState"/>), as ChangeState runs the old state's vfunc_5 first.</summary>
     public Action EnterIdle;
+    /// <summary>FUN_1417b8370()->vfunc_23(hidden) on the owner pc's body: false at the end of 0x67 (vfunc_3 :268), true when the state is
+    /// left (vfunc_5 @0x1417fd600, which vfunc_6's and the default case's vfunc_59(1) run as well). True: shown.</summary>
+    public Action<bool> SetShown;
     /// <summary>PlaySystemSound(s_strTaxiCall, "") (vfunc_4 :232): the system sound row, local player only, after the bar opens.</summary>
     public Action<string> PlaySound;
     /// <summary>vfunc_4 with its data for the own pc (statetaxicalldata.cpp:179-184): a held item goes with PC::SendRequestCube
@@ -114,14 +119,16 @@ public sealed class TaxiCallState
     /// input in 0x65, a ride, a skill's cast).</summary>
     public void LeaveState()
     {
-        if (!Finished && Local) CancelCasting?.Invoke();   // vfunc_5 @0x1417fd600: the local player's bar closes
+        if (Finished) return;
+        if (Local) CancelCasting?.Invoke();   // vfunc_5 @0x1417fd600: the local player's bar closes
+        SetShown?.Invoke(true);               // and the pc shows, vfunc_23(0)
         Finished = true;
     }
 
     /// <summary>vfunc_6 (@0x1417fdae0, :318-324), the hit reaction hook (pc.cpp:952/1075, "hit while dead" in statedead.h): back to
     /// idle (state 1) unless the phase is 0x69. It is not "leave the state", see <see cref="LeaveState"/>. Its caller is the own
-    /// player's damage hit that keeps the state (<see cref="OwnCallHits.Kept"/>). A left state takes no hit. STILL-OPEN: vfunc_6's
-    /// vfunc_23(0) (show the pc) has no counterpart, the 0x67 to 0x68 step's vfunc_23(1) hide is not ported either.</summary>
+    /// player's damage hit that keeps the state (<see cref="OwnCallHits.Kept"/>). A left state takes no hit. vfunc_6's vfunc_23(0)
+    /// is the shown body of <see cref="LeaveState"/>, which its vfunc_59(1) runs first.</summary>
     public void Cancel()
     {
         if (Finished || Phase == Leave) return;
@@ -164,7 +171,7 @@ public sealed class TaxiCallState
                 if (Surprise) PlayFace?.Invoke(SurpriseFace);
                 break;
             case Arrive: Next(Board, 0.45f); Spawn(ArriveEffect); break;
-            case Board: Next(Ride, 0.45f); break;
+            case Board: Next(Ride, 0.45f); SetShown?.Invoke(false); break;
             case Ride: Next(Leave, 1.0f); Spawn(LeaveEffect); break;
             case Leave:
                 Next(Away, 3.0f);

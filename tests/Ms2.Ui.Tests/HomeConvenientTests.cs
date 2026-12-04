@@ -170,4 +170,34 @@ public class HomeConvenientTests
         Assert.That(h2.Sent, Is.Empty);
         Assert.That(h2.DoctorTalks, Is.Zero);
     }
+
+    /// <summary>The own pc's hit (LiveSession.ReactToHits): a damage hit that keeps the state runs vfunc_6 (@0x140ddd6b0,
+    /// statehomeconvenient.cpp:342), the idle in either phase; a hit that changes the state runs vfunc_5 only (pc.cpp:943-951).</summary>
+    [Test]
+    public void AHitOnTheOwnPcEndsTheHomeCallThroughTheCallPath()
+    {
+        CashCallState cash = null;
+        TaxiCallState taxi = null;
+        foreach (double before in new[] { 0.5, 1.1 })
+        {
+            var h = new Host();
+            var home = new HomeConvenientState(h);
+            home.Begin(3, 1000, "EmergencyHelicopter_A");
+            home.Tick(before);
+            Assert.That(home.Phase, Is.EqualTo(before < 1 ? HomeConvenientState.Cast : HomeConvenientState.Done));
+            int logged = h.Log.Count;
+            OwnCallHits.Kept(ref cash, ref taxi, ref home);
+            Assert.That(home, Is.Null, $"phase after {before} s: the call is gone");
+            Assert.That(h.Log.Skip(logged), Is.EqualTo(new[] { "idle", "cancel" }));
+        }
+
+        var h2 = new Host();
+        var home2 = new HomeConvenientState(h2);
+        home2.Begin(1, 1000, "Object_React_A");
+        OwnCallHits.LeaveByHit(ref cash, ref taxi, ref home2);
+        Assert.That(home2, Is.Null);
+        Assert.That(h2.Log[^1], Is.EqualTo("cancel"));
+        Assert.That(h2.Log, Does.Not.Contain("idle"), "the new state plays its own animation");
+        Assert.That(h2.Sent, Is.Empty);
+    }
 }

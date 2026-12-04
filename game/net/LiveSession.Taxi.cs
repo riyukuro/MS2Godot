@@ -112,7 +112,9 @@ public partial class LiveSession
             },
             PlayIdle = () => { if (TaxiPlayerReady) player.StopInteractAnim(); },
             PlayFace = name => { if (TaxiPlayerReady) player.PlayFace(name, false); },
-            EnterIdle = () => { if (TaxiPlayerReady) player.RestFace(); },
+            // StateIdle::vfunc_4 (stateidle.cpp:167-191): the idle sub state ends the held Object_React_B, then the rest face
+            EnterIdle = () => { if (TaxiPlayerReady) { player.StopInteractAnim(); player.RestFace(); } },
+            SetShown = shown => { if (TaxiPlayerReady) player.ShowBody(shown); },
         };
         taxiStateAtBegin = Me.State;
         taxiCall.Begin(true, field, TaxiCallState.Duration(level, TaxiBestDriverLevel, TaxiCallDurationMs, TaxiBestDriverDurationMs), true);
