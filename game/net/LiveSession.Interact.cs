@@ -1297,8 +1297,9 @@ public partial class LiveSession
             return false;
         }
 
-        // STILL-OPEN: PCBase additional effect active check (FUN_140970020) is not wired to LiveSession buffs yet
-        public bool HasAdditionalEffect(uint effectId, ushort level) => false;
+        /// <summary>AdditionalCliList::FUN_140970020(id, level, 0, 1) on the local player's buff list (interactobject.cpp:586): an
+        /// enabled effect of the id (and level, unless 0).</summary>
+        public bool HasAdditionalEffect(uint effectId, ushort level) => s.OwnBuffList?.Has(effectId, level, 0, 1) ?? false;
         public string AdditionalEffectName(uint effectId, ushort level)
         {
             try { return GameTables.Shared(Packs, GameOptions.StringLanguage).AdditionalDescription(effectId, level, "name") ?? ""; }
