@@ -1454,11 +1454,6 @@ public partial class HudScene : Node, IUiStageHost
         return true;
     }
 
-    /// <summary>
-    /// FUN_141275260 (unit_141274d10_uihelpers.cpp:265): the common string of the id through ShowSystemNotice(text, 1, true)
-    /// (@0x1412751f0), which is UISystemText::ShowMessage(text, 1, 0), the red warning line, and with bLog the same text as
-    /// a chat line of kind 0x14 (FUN_1412751b0); nothing without the system text, nor for an empty string.
-    /// </summary>
     int systemNotices; string lastSystemNotice;
 
     /// <summary>Harness: the system notices shown so far and the last one's text.</summary>
@@ -1478,6 +1473,11 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>Harness: binds a key in the key table (no save, no send).</summary>
     public bool KeyBindScripted(int dik, int type, long code, int slot, int priority) => hudModel?.Keys?.SetBinding(dik, type, code, slot, priority) == true;
 
+    /// <summary>
+    /// FUN_141275260 (unit_141274d10_uihelpers.cpp:265): the common string of the id through ShowSystemNotice(text, 1, true)
+    /// (@0x1412751f0), which is UISystemText::ShowMessage(text, 1, 0), the red warning line, and with bLog the same text as
+    /// a chat line of kind 0x14 (FUN_1412751b0); nothing without the system text, nor for an empty string.
+    /// </summary>
     void SystemNotice(string key)
     {
         string text = hudModel.Tables.Common(key);
