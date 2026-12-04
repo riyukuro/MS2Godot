@@ -192,18 +192,18 @@ public class AsTextField : AsInteractiveObject
 
     /// <summary>The lines and the index in <see cref="Text"/> of each line's first character. Kept for what they were made from
     /// (the text, the width, the font and the wrap): the AS-visible metrics (numLines, maxScrollV, scrollV) ask for
-    /// them again and again, a wheel notch several times. A field with IMG chars is laid out each time (an image's size can
-    /// arrive after the text did). Callers read the list only.</summary>
+    /// them again and again, a wheel notch several times. A field with IMG chars is kept for its images' sizes too (an image's
+    /// size can arrive after the text did, <see cref="ImageSizesVersion"/>). Callers read the list only.</summary>
     List<(string Line, int Start)> Spans()
     {
-        var key = (Text, Box.W, wordWrapFlag, displayAsPassword, FontName, Size, Leading);
-        if (spans != null && key == spansKey && !HasImages) return spans;
+        var key = (Text, Box.W, wordWrapFlag, displayAsPassword, FontName, Size, Leading, ImageSizesVersion());
+        if (spans != null && key == spansKey) return spans;
         spansKey = key;
         return spans = MakeSpans();
     }
 
     List<(string Line, int Start)> spans;
-    (string, double, bool, bool, string, double, double) spansKey;
+    (string, double, bool, bool, string, double, double, int) spansKey;
 
     List<(string Line, int Start)> MakeSpans()
     {
@@ -231,19 +231,20 @@ public class AsTextField : AsInteractiveObject
         int pstart = 0;
         // a paragraph the last text held, at the same width, font, size and leading, breaks into the same lines (DocView::Format
         // keeps the lines of a paragraph that did not change and lays out only the new and the changed ones, sfr_render_03b.cpp:2282):
-        // its lines are kept with their offsets from the paragraph's start. A field with IMG chars is laid out each time (the
-        // width of a char depends on where it is).
+        // its lines are kept with their offsets from the paragraph's start. A paragraph with IMG chars is kept with its images'
+        // sizes and reused only while they are the same (an IMG char's width is its image's).
         var wrapKey = (Box.W, wordWrap, FontName, Size, Leading);
-        bool keep = wordWrap && max > 0 && !HasImages;
+        bool keep = wordWrap && max > 0;
         if (!keep || wrapKey != paragraphKey) { laidParagraphs.Clear(); paragraphKey = wrapKey; }
         laidParagraphsNext.Clear();
         foreach (var p in src.Split('\r'))
         {
             if (!wordWrap || max <= 0) { lines.Add((p, Map(pstart))); pstart += p.Length + 1; continue; }
             int first = lines.Count, origin = Map(pstart);
-            if (keep && p.Length > 0 && (laidParagraphs.TryGetValue(p, out var laid) || laidParagraphsNext.TryGetValue(p, out laid)))
+            if (keep && p.Length > 0 && (laidParagraphs.TryGetValue(p, out var laid) || laidParagraphsNext.TryGetValue(p, out laid))
+                && SameImages(laid.Images, pstart, p.Length, map))
             {
-                foreach (var (line, rel) in laid) lines.Add((line, origin + rel));
+                foreach (var (line, rel) in laid.Lines) lines.Add((line, origin + rel));
                 laidParagraphsNext[p] = laid;
                 pstart += p.Length + 1;
                 continue;
@@ -278,7 +279,7 @@ public class AsTextField : AsInteractiveObject
             {
                 var made = new List<(string Line, int Rel)>(lines.Count - first);
                 for (int i = first; i < lines.Count; i++) made.Add((lines[i].Item1, lines[i].Item2 - origin));
-                laidParagraphsNext[p] = made;
+                laidParagraphsNext[p] = (made, ImagesOf(pstart, p.Length, map));
             }
             pstart += p.Length + 1;
         }
@@ -287,10 +288,65 @@ public class AsTextField : AsInteractiveObject
         return lines;
     }
 
-    /// <summary>The lines of each paragraph of the last text (by its text), with their offsets from the paragraph's start;
-    /// <see cref="paragraphKey"/>: the width, wrap, font, size and leading they were broken at.</summary>
-    Dictionary<string, List<(string Line, int Rel)>> laidParagraphs = new(), laidParagraphsNext = new();
+    /// <summary>The lines of each paragraph of the last text (by its text), with their offsets from the paragraph's start and
+    /// the sizes of its IMG chars in order (null: none); <see cref="paragraphKey"/>: the width, wrap, font, size and leading
+    /// they were broken at.</summary>
+    Dictionary<string, (List<(string Line, int Rel)> Lines, double[] Images)> laidParagraphs = new(), laidParagraphsNext = new();
     (double, bool, string, double, double) paragraphKey;
+
+    /// <summary>The width, height and ascent of each IMG char of the paragraph at <paramref name="start"/> (an index in the
+    /// CR-folded text, <paramref name="map"/> to <see cref="Text"/>), in order; null when it has none.</summary>
+    double[] ImagesOf(int start, int length, List<int> map)
+    {
+        if (!HasImages) return null;
+        int n = 0;
+        for (int i = 0; i < length; i++) if (ImageAt(map == null ? start + i : map[start + i]) != null) n++;
+        if (n == 0) return null;
+        var res = new double[n * 3];
+        n = 0;
+        for (int i = 0; i < length; i++)
+            if (ImageAt(map == null ? start + i : map[start + i]) is { } img) { res[n++] = img.W; res[n++] = img.H; res[n++] = img.Ascent; }
+        return res;
+    }
+
+    /// <summary>Whether the paragraph at <paramref name="start"/> has the IMG chars <paramref name="images"/> (<see cref="ImagesOf"/>)
+    /// at their sizes now.</summary>
+    bool SameImages(double[] images, int start, int length, List<int> map)
+    {
+        if (!HasImages) return images == null;
+        int n = 0;
+        for (int i = 0; i < length; i++)
+            if (ImageAt(map == null ? start + i : map[start + i]) is { } img)
+            {
+                if (images == null || n + 3 > images.Length || images[n] != img.W || images[n + 1] != img.H || images[n + 2] != img.Ascent) return false;
+                n += 3;
+            }
+        return n == (images?.Length ?? 0);
+    }
+
+    /// <summary>A number that changes when the field's IMG chars or any of their sizes change (a new format array, or an
+    /// exported image found after the text was set): the laid lines and their heights are kept for it. 0 with no IMG chars.</summary>
+    int ImageSizesVersion()
+    {
+        if (!HasImages) return 0;
+        var f = Formats;
+        bool changed = !ReferenceEquals(f, sizesFor);
+        int n = 0;
+        foreach (int i in imageIndices)
+        {
+            var (w, h, a) = ImageAt(i) ?? default;
+            if (n + 3 > sizesSeen.Count) { sizesSeen.Add(w); sizesSeen.Add(h); sizesSeen.Add(a); changed = true; }
+            else if (sizesSeen[n] != w || sizesSeen[n + 1] != h || sizesSeen[n + 2] != a) { sizesSeen[n] = w; sizesSeen[n + 1] = h; sizesSeen[n + 2] = a; changed = true; }
+            n += 3;
+        }
+        if (n < sizesSeen.Count) { sizesSeen.RemoveRange(n, sizesSeen.Count - n); changed = true; }
+        sizesFor = f;
+        if (changed) sizesVersion++;
+        return sizesVersion;
+    }
+    HtmlFormat[] sizesFor;
+    readonly List<double> sizesSeen = new();
+    int sizesVersion = 1;
 
     /// <summary>
     /// An IMG char's width, height and ascent in pixels as the client lays it out: TextField::ProcessImageTags
@@ -315,13 +371,17 @@ public class AsTextField : AsInteractiveObject
     // what the chars' formats hold, read once per format array and field size: the scroll and metric getters ask on every call and a chat log's
     // array has a format per char
     HtmlFormat[] flagsFor; double flagsSize; bool flagImages, flagSized;
+    /// <summary>The indices of the IMG chars of <see cref="flagsFor"/>.</summary>
+    readonly List<int> imageIndices = new();
     void FormatFlags()
     {
         var f = Formats;
         if (ReferenceEquals(f, flagsFor) && flagsSize == Size) return;
         flagsFor = f; flagsSize = Size;
-        flagImages = f != null && Array.Exists(f, x => x.Image != null);
         flagSized = f != null && Array.Exists(f, x => x.Size is int z && z != Size);
+        imageIndices.Clear();
+        if (f != null) for (int i = 0; i < f.Length; i++) if (f[i].Image != null) imageIndices.Add(i);
+        flagImages = imageIndices.Count > 0;
     }
 
     /// <summary>A text whose lines are not all the field's line height: IMG chars, or runs in another FONT size (the formatter tracks
@@ -449,7 +509,8 @@ public class AsTextField : AsInteractiveObject
     {
         var sp = Spans();
         var key = (Formats, Size, FontName, Leading);
-        if (imageLines != null && ReferenceEquals(sp, imageLinesSpans) && key == imageLinesKey && !HasImages) return imageLines;
+        // an image's size changing makes new spans (Spans keys on ImageSizesVersion), so the same spans are the same sizes
+        if (imageLines != null && ReferenceEquals(sp, imageLinesSpans) && key == imageLinesKey) return imageLines;
         imageLinesSpans = sp; imageLinesKey = key;
         return imageLines = MakeImageLines();
     }
@@ -1197,11 +1258,16 @@ public class AsTextField : AsInteractiveObject
     {
         count = 0;
         if (!RunHeights) return null;
-        var il = ImageLines();
-        count = il.Count;
-        double lead = Math.Floor(Leading * 20 + 0.5);
-        return i => (il[i].H / 20, Math.Floor(il[i].H + lead + 0.5) / 20);
+        metricsLines = ImageLines();
+        count = metricsLines.Count;
+        metricsLead = Math.Floor(Leading * 20 + 0.5);
+        // one delegate per field over the lines just asked for: the scroll getters ask on every frame a chat log follows its end
+        return metrics ??= LineMetrics;
     }
+    Func<int, (double Height, double Advance)> metrics;
+    List<(double Top, double H)> metricsLines;
+    double metricsLead;
+    (double Height, double Advance) LineMetrics(int i) => (metricsLines[i].H / 20, Math.Floor(metricsLines[i].H + metricsLead + 0.5) / 20);
     [As] public int maxScrollV
     {
         get
