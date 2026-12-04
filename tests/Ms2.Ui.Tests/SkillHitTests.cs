@@ -338,4 +338,3 @@ public class SkillHitTests
             "by their bodies without the parts");
     }
 }
-
