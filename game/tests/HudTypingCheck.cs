@@ -104,7 +104,7 @@ public partial class HudTypingDriver : Node
                 if (GetTree().CurrentScene is not HudScene h || !Field.LoadComplete) return;
                 if (++wait < 30) return;
                 hud = h; wait = 0;
-                hud.GetType().GetMethod("OpenGameDictionary", Private)!.Invoke(hud, null);
+                hud.GetType().GetMethod("OpenGameDictionary", Private)!.Invoke(hud, new object[] { -1, null });   // no tab, no search
                 stage = 1;
                 return;
             case 1:
