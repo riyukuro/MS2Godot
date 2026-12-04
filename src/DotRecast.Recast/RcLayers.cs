@@ -286,7 +286,7 @@ namespace DotRecast.Recast
                 while (stack.Count != 0)
                 {
                     // Pop front
-                    int pop = stack[0]; // TODO : 여기에 stack 처럼 작동하게 했는데, 스택인지는 모르겠음
+                    int pop = stack[0]; // TODO : made to work like a stack here; not sure it is a stack (comment translated from the release)
                     stack.RemoveAt(0);
                     RcLayerRegion reg = regs[pop];
 

@@ -17,6 +17,7 @@ the release's for a set of fields):
 - `RcRegions.ExpandRegions` takes the dirty-entry list from `BuildRegions`, which hands the same one to every call.
 
 Files with a change say so in a comment ("Altered from the release"). The heightfield layers (`RcLayers`) are not
-used by the field navigation and are left as released.
+used by the field navigation and are left as released, except that two source comments in Korean (`RcLayers`, `RcMeshs`)
+are translated to English.
 
 A change that alters the built navmesh must raise `NavConfig.Version`, so the caches already built are built again.
