@@ -161,7 +161,11 @@ public sealed class DungeonRoomInfoPanel
 
         if (helpEvent != null) Host.SetVisible(helpEvent, false);
         foreach (var t in new[] { rewardText1, rewardText2 }) if (t != null) Host.SetTextAutoSizeShrink(t);   // SetChildTextAutoSize(..., 2): shrink, 2 is the movie id
-        if (addExtra != null) Host.Set(addExtra, "valign", "center");                  // ASButton::SetVerticalAlign(2) @0x1422ce1f0
+        if (addExtra != null)
+        {
+            Host.Set(addExtra, "valign", "center");                                    // ASButton::SetVerticalAlign(2) @0x1422ce1f0
+            Host.Invoke(addExtra, "invalidate", "data");                               // vfunc_18 @0x1422c7f40 (asuicomponent.cpp:282)
+        }
         if (requireCondition != null && Host.Child("textField", requireCondition) is { } requireText)
             Host.SetTextVerticalAlign(requireText, 2);                                  // FUN_140d01340(textField, 2, 2)
         if (limitText != null && subPanels[1] != null) limits = new LimitTextGroup(Host, subPanels[1], limitText);

@@ -13,10 +13,9 @@ namespace Ms2.Ui.Hud;
 /// m_dungeonInfo) shows the selected room. This class is the window itself: the group and room selection, the list texts, the season
 /// summary tooltip and the packet refreshes; the room panel is <see cref="DungeonRoomInfoPanel"/>.
 /// STILL-OPEN: the panel's own list (see its summary: the reward preview's event boxes; of <see cref="DungeonRoomHooks"/> only SoloAllowed has no source);
-/// the favourites group 0 (the character record's GetSeasonRooms); RefreshSeasonSummary's season values (every branch of the decompiled
-/// function ends with vfunc_4(false), so the summary is hidden; the real gauge and text are not recovered); the m_cooldownIcon tooltip (the
-/// record manager's expire date); the achievement tooltip of m_requireCondition (ShowAchieveTooltip); FUN_141924630 (the guard before the
-/// 0x1a refreshes, treated as true); the local player's gear score (a hook, no source yet).
+/// RefreshSeasonSummary's season values (every branch of the decompiled function ends with vfunc_4(false), so the summary is hidden; the
+/// real gauge and text are not recovered); the m_cooldownIcon tooltip (vfunc_49 :1962, the record's GetExpire with FormatMonthDayWeekday:
+/// not wired); the achievement tooltip of m_requireCondition (vfunc_49 :1959, ShowAchieveTooltip :2293: not wired).
 /// </summary>
 public sealed class DungeonRoomDialogController : UiController
 {
@@ -175,8 +174,9 @@ public sealed class DungeonRoomDialogController : UiController
     /// panel on m_dungeonInfo (the load ends without it), the combo, list, season summary, 21 items and gauge, the combo's and list's
     /// "listIndexChange" handlers, the items' data handlers, RefreshGroupList, then the group and room: the group of the room or of
     /// groupType, SelectGroup, falling back to group 1, group 2 or a close; Refresh at the end.
-    /// The panel is built before the group is selected, and gets the room set so far. STILL-OPEN: the packet registrations (0x53, the debug-mode and enter-state notifies) are
-    /// made by the owner of the dialog (<see cref="OnPartyApplied"/>, <see cref="Refresh"/>).
+    /// The panel is built before the group is selected, and gets the room set so far. The packet registrations (0x53, 0x1a, the
+    /// enter-state notify) are made by the owner of the dialog, which forwards them while the window is open (<see cref="OnPartyApplied"/>,
+    /// <see cref="OnRoomPacket"/>, <see cref="OnNotifyEnterState"/>); the debug-mode notify has no sender (see DungeonRoomHooks.SoloAllowed).
     /// </summary>
     public override void OnLoadComplete()
     {
@@ -259,7 +259,8 @@ public sealed class DungeonRoomDialogController : UiController
     public void OnNotifyEnterState() => Refresh();
 
     /// <summary>OnRoomPacket (@0x1412b8d60, packet 0x1a): command 6 or 20 refreshes; command 7 with type 5 while no group is shown shows group 0.
-    /// STILL-OPEN: FUN_141924630, the guard of the refresh, is not recovered (treated as true).</summary>
+    /// The refresh's guard FUN_141924630 (uidialog.cpp:437, vfunc_55 == 0: the dialog is not closed) is the HUD's DungeonRoomOpen test,
+    /// which forwards the packet only to the open window.</summary>
     public void OnRoomPacket(int cmd, int type)
     {
         if (cmd is 6 or 20) Refresh();
@@ -267,7 +268,7 @@ public sealed class DungeonRoomDialogController : UiController
     }
 
     /// <summary>OnRoomPacket53 (@0x1412b8e10, :2032): the commands 2, 7, 8, 9 and 30 of the Party packet refresh the search button and the
-    /// searching indicator. STILL-OPEN: FUN_141924630, the guard, is treated as true.</summary>
+    /// searching indicator. The guard FUN_141924630 (the dialog is not closed) is the HUD's DungeonRoomOpen test before the call.</summary>
     public void OnRoomPacket53(int cmd)
     {
         if (cmd is 2 or 7 or 8 or 9 or 30 && Panel != null)
@@ -403,9 +404,9 @@ public sealed class DungeonRoomDialogController : UiController
 
     /// <summary>
     /// ShowGroup (@0x1412ba830): the rooms of the group in m_rooms. Group 1 is the recommended: the party's level picks the match rooms
-    /// (hard, then normal, reversed); a level of 0 stops before the list is touched. Group 0 is the favourites (STILL-OPEN). Any other
-    /// group lists the rooms of its type. The list is reset, sized to the rooms (SetEmptyItemCount) and redrawn, and the room of
-    /// <paramref name="roomId"/> (else the first) selected.
+    /// (hard, then normal, reversed); a level of 0 stops before the list is touched. Group 0 is the favourites, the record book's
+    /// GetSeasonRooms (:2408). Any other group lists the rooms of its type. The list is reset, sized to the rooms (SetEmptyItemCount)
+    /// and redrawn, and the room of <paramref name="roomId"/> (else the first) selected.
     /// </summary>
     public void ShowGroup(int group, uint roomId)
     {
@@ -419,9 +420,13 @@ public sealed class DungeonRoomDialogController : UiController
             rooms.AddRange(Table.GetGroupMatchRooms(DungeonRoomTable.GroupMatchNormal, level, gear));
             rooms.Reverse();
         }
-        else if (group != 0)
+        else if (group == 0)
+        {
+            Records.Rooms ??= Table;
+            rooms.AddRange(Records.GetSeasonRooms());
+        }
+        else
             rooms.AddRange(Table.GetGroupRooms(TypeOfGroup(group)));
-        // STILL-OPEN: group 0 (CMyCharacter's GetSeasonRooms) is empty.
 
         int select = 0;
         if (roomId > 0)

@@ -315,4 +315,20 @@ public class DungeonRoomDialogTests
         e.C.SetRoom(null);
         Assert.That(e.C.GetTooltip(new object[] { "m_seasonSummary" }), Is.Null, "no room: no tooltip");
     }
+
+    [Test]
+    [GameData]
+    public void GroupZeroListsTheSeasonRoomsOfTheRecordBook()
+    {
+        var group = Rooms().GetGroupRooms(TypeWithRooms());
+        var e = Make(c => c.PreloadTables = Tables(), load: false);
+        e.C.ShowGroup(0, 0);
+        Assert.That(e.C.Rooms, Is.Empty, "no records: no favourites");
+        var season = new DungeonRoomRecord(group[0].Id, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, -1, 2) { Key = group[0].Id };
+        var other = new DungeonRoomRecord(uint.MaxValue - 5, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, -1, 2) { Key = uint.MaxValue - 5 };
+        e.C.Records.Apply(new RoomDungeonReply(RoomDungeonKind.Records, 5, new[] { season, other }, null, 0, 0, 0,
+            Array.Empty<ClosingPhotoEntry>(), 0, 0, Array.Empty<DungeonRankRewardEntry>(), null, 0, 0));
+        e.C.ShowGroup(0, 0);
+        Assert.That(e.C.Rooms.Select(r => r.Id), Is.EqualTo(new[] { group[0].Id }), "the flagged records with a room row (GetSeasonRooms, :2408)");
+    }
 }
