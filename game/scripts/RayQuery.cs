@@ -87,3 +87,43 @@ static class ColliderGroups
 
     public static void Clear() => byId.Clear();
 }
+
+/// <summary>
+/// The same cast as <see cref="RayQuery.CastRay"/> (one-sided on mesh triangles, the caller's groups mask, bodies only, one
+/// excluded body) through a RayCast3D node cast on demand: the hit comes back as values, where IntersectRay returns a new
+/// tracked Dictionary per cast. For a caller that casts many rays a frame on the main thread; the node is an internal child
+/// of <c>owner</c>, made at the first cast.
+/// </summary>
+sealed class NodeRay
+{
+    readonly uint groups;
+    RayCast3D ray;
+    Rid excluded;
+
+    public NodeRay(uint groups) => this.groups = groups;
+
+    /// <summary>Whether a ray from <paramref name="from"/> to <paramref name="to"/> hits, and where.</summary>
+    public bool Cast(Node3D owner, Vector3 from, Vector3 to, Rid exclude, out Vector3 at)
+    {
+        if (ray == null || !GodotObject.IsInstanceValid(ray))
+        {
+            // top level: Position is the global origin and the basis stays identity, so the target is to - from
+            ray = new RayCast3D { Enabled = false, TopLevel = true, ExcludeParent = false, HitBackFaces = false, HitFromInside = false,
+                CollideWithAreas = false, CollideWithBodies = true, CollisionMask = groups };
+            owner.AddChild(ray, false, Node.InternalMode.Back);
+            excluded = default;
+        }
+        if (exclude != excluded)
+        {
+            if (excluded.IsValid) ray.RemoveExceptionRid(excluded);
+            if (exclude.IsValid) ray.AddExceptionRid(exclude);
+            excluded = exclude;
+        }
+        ray.Position = from;
+        ray.TargetPosition = to - from;
+        ray.ForceRaycastUpdate();
+        if (!ray.IsColliding()) { at = default; return false; }
+        at = ray.GetCollisionPoint();
+        return true;
+    }
+}
