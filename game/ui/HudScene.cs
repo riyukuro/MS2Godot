@@ -5294,6 +5294,7 @@ public partial class HudScene : Node, IUiStageHost
         TickPerformance();                                                   // CMainSystem::OnTick's rate, UIPerformanceDialog::vfunc_72
         TickDungeonRoom();                                                   // UIDungeonRoomDialog's list
         TickDungeonSearchSetting();                                          // UIDungeonSearchSettingDialog's list
+        TickDungeonSearchSelect();                                           // UIDungeonSearchSelectDialog's list
         TickDungeonReward();                                                 // UIDungeonRewardDialog::vfunc_72
         TickClosingPhoto();                                                  // UIDungeonClosingPhotoDialog::vfunc_72 (runs while closed)
         if (guildWatched) Ms2Godot.Net.LiveSession.Instance?.Guilds.Update();   // CGuildManager::FUN_1413b5e80: the guild day change

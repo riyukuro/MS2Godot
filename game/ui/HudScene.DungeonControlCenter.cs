@@ -11,7 +11,7 @@ namespace Ms2Godot.Ui;
 /// else UIDungeonSearchDialog (0x4f1c). Its find component sends the Party match request and cancel, its tiles open the room window,
 /// its lobby buttons send RoomDungeon, its 0x53 and 0x1a handlers are fed from the party book and the session.
 /// The weekly reward component's detail button toggles the popup UIDungeonPopupRewardDialog (0x4f85).
-/// STILL-OPEN: the search dialog 0x4f1c is not in this HUD (with feature 0xf9 off the entry logs and opens nothing).
+/// With feature 0xf9 off the entry opens UIDungeonSearchDialog (0x4f1c) with its room picker (0x4f22).
 /// </summary>
 public partial class HudScene
 {
@@ -26,10 +26,15 @@ public partial class HudScene
     {
         if (unwatchDungeonControlCenter != null) return;
         var live = Ms2Godot.Net.LiveSession.Instance;
-        Action<PartyMessage> applied = msg => { if (DungeonControlCenterOpen) dungeonControlCenter.OnPartyApplied(msg); };
+        Action<PartyMessage> applied = msg =>
+        {
+            if (DungeonControlCenterOpen) dungeonControlCenter.OnPartyApplied(msg);
+            if (DungeonSearchOpen) dungeonSearch.OnPartyApplied(msg);
+        };
         Action<int, int> roomPacket = (cmd, _) =>
         {
             if (DungeonControlCenterOpen) dungeonControlCenter.OnRewardPacket(cmd);
+            if (DungeonSearchOpen) dungeonSearch.OnRewardPacket(cmd);
             if (DungeonPopupRewardOpen) dungeonPopupReward.OnRewardPacket(cmd);
         };
         var book = partyBook;
@@ -40,6 +45,8 @@ public partial class HudScene
             if (book != null) book.Applied -= applied;
             if (live != null) live.DungeonRoomPacket -= roomPacket;
             if (DungeonControlCenterOpen) dungeonControlCenter.Close();
+            if (DungeonSearchOpen) dungeonSearch.Close();
+            if (DungeonSearchSelectOpen) dungeonSearchSelect.Close();
             if (DungeonPopupRewardOpen) dungeonPopupReward.Close();
         };
     }
@@ -49,7 +56,8 @@ public partial class HudScene
     {
         if (!hudModel.IsFeatureEnabled(DungeonControlCenterController.FinderFeature))
         {
-            GD.Print($"dungeon finder: dialog 0x{DungeonControlCenterController.SearchDialogUiId:x} is not in this HUD");
+            if (DungeonSearchOpen) { dungeonSearch.Close(); return; }
+            OpenDungeonSearch();
             return;
         }
         if (DungeonControlCenterOpen) { dungeonControlCenter.Close(); return; }
@@ -101,6 +109,99 @@ public partial class HudScene
         GD.Print($"dungeon finder: load={m.Loaded}");
         uiRoot.AddChild(m);
     }
+
+    DungeonSearchController dungeonSearch;
+    MovieDialog dungeonSearchMovie;
+    /// <summary>The room sets of the search dialog's pages: the client's dialog object keeps them between opens until the game starts. STILL-OPEN: the NotifyGameStart notify (RefreshPages) is not a hook here; the sets last until this HUD is rebuilt.</summary>
+    readonly DungeonSearchRooms dungeonSearchRooms = new();
+
+    bool DungeonSearchOpen => dungeonSearch != null && !dungeonSearch.IsClosed;
+
+    /// <summary>OpenDialog(0x4f1c): UIDungeonSearchDialog.</summary>
+    void OpenDungeonSearch()
+    {
+        if (GuideRefusesOpen("DungeonSearchDialog")) return;
+        if (dungeonSearchMovie != null)
+        {
+            dungeonSearchMovie.Host.Unload(); dungeonSearchMovie.QueueFree(); dungeonSearchMovie = null;
+        }
+        WatchDungeonControlCenter();
+        menuModel ??= NewModel();
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var c = new DungeonSearchController(partyBook, NewDungeonRewardEnv(), dungeonSearchRooms)
+        {
+            LocalPlayer = () => hudModel.HasLocalPlayer ? ((ushort, uint)?)((ushort)hudModel.Player.Level, (uint)(live?.Me.User?.GearScore ?? 0)) : null,
+            SelfCharacterId = () => live?.CharacterId ?? PartyFixture.SelfCharacterId,
+            ClearState = id => live?.DungeonEnterStateOf((int)id),                              // CMyCharacter::GetDungeonEnterState
+            MemberClearState = (member, id) => live?.Party.Find(member)?.Counter((int)id),      // CPartyMember::counters.Get
+            SessionBlocksDungeon = () => live?.InDungeonField == true,                          // FUN_140930b40
+            TogglePartySearch = TogglePartySearch,
+            OpenSelect = OpenDungeonSearchSelect,
+            OpenRoomGroup = group => OpenDungeonRoom(d => { d.SetGroupType(group); return true; }),
+        };
+        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += () =>
+        {
+            m.Host.Unload();
+            m.QueueFree();
+            if (dungeonSearchMovie == m) dungeonSearchMovie = null;
+        };
+        dungeonSearch = c; dungeonSearchMovie = m;
+        GD.Print($"dungeon search: load={m.Loaded}");
+        uiRoot.AddChild(m);
+    }
+
+    DungeonSearchSelectController dungeonSearchSelect;
+    MovieDialog dungeonSearchSelectMovie;
+
+    bool DungeonSearchSelectOpen => dungeonSearchSelect != null && !dungeonSearchSelect.IsClosed;
+
+    /// <summary>The search dialog's setting button (FUN_140e19380): GetDungeonSearchSelectDialog(0x4f22), InitSelection(page, ids, picked),
+    /// OpenDialog. The OK button gives the picked rooms to the open search dialog (SetPageRooms) and closes the picker.</summary>
+    void OpenDungeonSearchSelect(int page, IReadOnlyCollection<uint> offered, IReadOnlyCollection<uint> picked)
+    {
+        if (GuideRefusesOpen("DungeonSearchSelectDialog")) return;
+        if (DungeonSearchSelectOpen) dungeonSearchSelect.Close();
+        if (dungeonSearchSelectMovie != null) { dungeonSearchSelectMovie.Host.Unload(); dungeonSearchSelectMovie.QueueFree(); dungeonSearchSelectMovie = null; }
+        menuModel ??= NewModel();
+        var c = new DungeonSearchSelectController
+        {
+            RoomTable = () => menuModel.Tables.DungeonRooms,
+            CanEnterRoom = id => DungeonSearchOpen && dungeonSearch.CanEnterDungeonRoom(id),
+            HasLocalPlayer = () => hudModel.HasLocalPlayer,
+            ApplyRooms = (n, ids) => DungeonSearchOpen && dungeonSearch.SetPageRooms(n, ids),
+        };
+        c.InitSelection(page, offered, picked);
+        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += () =>
+        {
+            m.Host.Unload();
+            m.QueueFree();
+            if (dungeonSearchSelectMovie == m) dungeonSearchSelectMovie = null;
+        };
+        dungeonSearchSelect = c; dungeonSearchSelectMovie = m;
+        GD.Print($"dungeon search select: load={m.Loaded}");
+        uiRoot.AddChild(m);
+    }
+
+    /// <summary>UIDungeonSearchSelectDialog's per-frame look at its list.</summary>
+    void TickDungeonSearchSelect()
+    {
+        if (DungeonSearchSelectOpen) dungeonSearchSelect.Tick();
+    }
+
+    /// <summary>Scripted runs: the search dialog toggled (feature 0xf9 off); the state afterwards.</summary>
+    public bool DungeonSearchScripted()
+    {
+        if (!DungeonSearchOpen) OpenDungeonSearch();
+        return DungeonSearchOpen;
+    }
+
+    /// <summary>Scripted runs: the state of the search dialog, for the log.</summary>
+    public string DungeonSearchText() => !DungeonSearchOpen
+        ? "closed"
+        : $"open load={dungeonSearchMovie?.Loaded} custom={dungeonSearchRooms.Custom.Count} random={dungeonSearchRooms.Random.Count} " +
+          $"available={dungeonSearch.GetAvailableRooms().Count}";
 
     /// <summary>Scripted runs: the finder opened (or left open).</summary>
     public bool DungeonControlCenterScripted()
