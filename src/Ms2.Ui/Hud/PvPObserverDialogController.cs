@@ -14,8 +14,8 @@ public readonly record struct ObserverFighter(string Name, int SubJob, string Pr
 /// bars, the match time and the camera buttons. Trigger type 0xf kinds 2 and 5 (CTriggerService::FUN_141862110,
 /// triggerservice.cpp:527-629) set its match (<see cref="SetNormalMatchInfo"/> / <see cref="SetDuelMatchInfo"/>) and open it,
 /// or start its close when either id is 0 (<see cref="StartClosingUI"/>). The ctor (@0x141a911b0) sets SetTweenEnabled(0) and
-/// SetFlag(0, 1), duel off and the center team 0. The controller is kept between opens like the client's dialog object, so the
-/// shown win marks (m_nShownWins) carry over a reopen.
+/// SetFlag(0, 1), duel off and the center team 0. The controller is kept between opens like the client's dialog object; each
+/// open loads a new movie with no win marks, so the shown win marks (m_nShownWins) start from none again at each load.
 /// </summary>
 public sealed class PvPObserverDialogController : UiController
 {
@@ -75,6 +75,7 @@ public sealed class PvPObserverDialogController : UiController
 
     int effect;           // m_1d0
     bool effectPlayed;    // m_1cc
+    int shownMin = -1, shownSec = -1;   // the minutes and seconds setTime was given last on this movie
 
     /// <summary>The texts the last refresh gave the movie, for checks: (setName, setStatus, setJob, setProfile) as left/right.</summary>
     public (string L, string R) ShownNames { get; private set; }
@@ -87,8 +88,14 @@ public sealed class PvPObserverDialogController : UiController
     public string ShownTime { get; private set; } = "";
     public bool EffectRunning => effect != 0;
 
-    /// <summary>vfunc_65 (@0x141a912f0), at the open: the countdown effect may play again.</summary>
-    public override void OnLoadCompleteBeforeBase() => effectPlayed = false;
+    /// <summary>vfunc_65 (@0x141a912f0), at the open: the countdown effect may play again. The new movie shows no win marks and no
+    /// time yet, so the refresh after the load redraws the marks of the kept wins and the next frame sets the time.</summary>
+    public override void OnLoadCompleteBeforeBase()
+    {
+        effectPlayed = false;
+        Left.ShownWins = Right.ShownWins = 0;
+        shownMin = shownSec = -1;
+    }
 
     /// <summary>OnLoadComplete (@0x141a91640): UIDialog's, then the refresh.</summary>
     public override void OnLoadComplete()
@@ -238,8 +245,15 @@ public sealed class PvPObserverDialogController : UiController
             Close();
             return;
         }
-        ShownTime = $"{min:00}{sec:00}";
-        Host.Invoke(Host.Entity, "setTime", ShownTime);
+        if (min != shownMin || sec != shownSec)
+        {
+            // The client sets the same "%02d%02d" text each frame; the movie's text changes only with it, so it is set on a change
+            // (no string and argument array per frame).
+            shownMin = min;
+            shownSec = sec;
+            ShownTime = $"{min:00}{sec:00}";
+            Host.Invoke(Host.Entity, "setTime", ShownTime);
+        }
         if (min == 0 && sec == 0) RemoveEffect();
         else if (!effectPlayed && min == 0 && sec <= 10)
         {

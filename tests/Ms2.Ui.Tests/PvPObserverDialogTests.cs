@@ -44,6 +44,19 @@ public class PvPObserverDialogTests
         public bool HasCenter => H.Has(H.Entity, "setCenterCameraEnable");
     }
 
+    /// <summary>A new movie for the env's controller, as the HUD loads one at each open (the controller is kept).</summary>
+    static Env Reopen(Env e)
+    {
+        var (rt, p) = src.Open(e.C.Movie, r => r.Budget = 20_000_000, e.C.Libraries);
+        p.StageW = 1920; p.StageH = 1080;
+        e.Run = rt;
+        var h = new UiHost(p, e.C, new UiModel(tables)) { ClientStageW = 1920, ClientStageH = 1080 };
+        Assert.That(h.Load(), Is.True, e.C.Movie + " reload: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 3; i++) p.Tick();
+        e.Log.Clear();
+        return e;
+    }
+
     static Env Open()
     {
         if (src == null)
@@ -152,6 +165,43 @@ public class PvPObserverDialogTests
         Assert.That(e.Label("m_winPointL1"), Is.EqualTo("complete"), "same wins: no setWinMark");
         e.C.OnTrigger(Match(TriggerDialogCommand.PvpDuel, A, B, winsA: 2, winsB: 1));
         Assert.That((e.Label("m_winPointL2"), e.Label("m_winPointR1")), Is.EqualTo(("play", "play")));
+        Assert.That(e.Run.Errors, Is.Empty);
+    }
+
+    /// <summary>A reopen loads a new movie with no win marks: the refresh after its load draws the marks of the wins the match
+    /// still has, though they are unchanged since the last movie.</summary>
+    [Test, GameData]
+    public void WinMarksAreDrawnAgainOnAReopenedMovie()
+    {
+        var e = Open();
+        e.C.OnTrigger(Match(TriggerDialogCommand.PvpDuel, A, B, winsA: 1));
+        Assert.That(e.Label("m_winPointL1"), Is.EqualTo("play"));
+        e.C.Close();
+        Reopen(e);
+        Assert.That(e.Label("m_winPointL1"), Is.EqualTo("play"), "the kept win shows on the new movie");
+        Assert.That((e.C.Left.ShownWins, e.C.Right.ShownWins), Is.EqualTo((1, 0)));
+        Assert.That(e.Run.Errors, Is.Empty);
+    }
+
+    /// <summary>vfunc_72 runs each frame: within one second it sets no new time text, and allocates nothing.</summary>
+    [Test, GameData]
+    public void TheCountdownFrameAllocatesNothingWithinASecond()
+    {
+        var e = Open();
+        e.C.Timer.Set(e.Now, 30_000, 1);
+        e.C.OnTrigger(Match(TriggerDialogCommand.PvpObserver, A, B));
+        e.C.Update();
+        Assert.That(e.C.ShownTime, Is.EqualTo("0030"));
+        long least = long.MaxValue;
+        for (int run = 0; run < 5; run++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 50; i++) { e.Now += 1; e.C.Update(); }
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.That(least, Is.EqualTo(0), "bytes allocated by 50 frames in one second");
+        e.Now += 750; e.C.Update();   // one second after the start
+        Assert.That(e.C.ShownTime, Is.EqualTo("0029"));
         Assert.That(e.Run.Errors, Is.Empty);
     }
 

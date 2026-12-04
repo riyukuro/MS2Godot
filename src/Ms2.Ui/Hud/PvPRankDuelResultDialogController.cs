@@ -118,7 +118,7 @@ public sealed class PvPRankDuelResultDialogController : UiController
     string RatingText(PvpDuelSide s)
     {
         if (s.Seconds > 0) return ClientFormat.Format(Tables?.Common(GainTextId) ?? "", s.Minutes, s.Seconds);
-        string text = s.Minutes.ToString();
+        string text = s.Minutes.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (s.Seconds < 0) text += ClientFormat.Format(Tables?.Common(LossTextId) ?? "", s.Seconds);
         return text;
     }
