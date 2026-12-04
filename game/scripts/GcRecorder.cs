@@ -21,7 +21,9 @@ namespace Ms2Godot;
 ///   handles (every Godot wrapper holds one), finalization survivors, compacted or swept;</item>
 /// <item>what was allocated since the previous collection, from the runtime's allocation ticks (one per ~100 KB allocated, with
 ///   the type of the object that crossed the mark): the share on the main thread, the large object heap's share, and the top
-///   types by sampled bytes.</item>
+///   types by sampled bytes;</item>
+/// <item>the objects the finalizer thread ran since the previous collection, counted and named by type (each one outlived a
+///   collection to get there). They come one event each, thousands a second, so they are counted, not written.</item>
 /// </list>
 /// Each row carries the CLOCK_MONOTONIC ns of the pause (StallRecorder's rows use the same clock) and the live harness's step
 /// label (<see cref="StallRecorder.Step"/>), so a long frame and the collection inside it can be matched. The events come on the
@@ -54,7 +56,7 @@ public sealed class GcRecorder : EventListener
     }
 
     const EventKeywords GcKeyword = (EventKeywords)0x1;
-    const int GcStart = 1, GcEnd = 2, RestartEEEnd = 3, HeapStats = 4, SuspendEEBegin = 9, AllocTick = 10, SuspendEEEnd = 8;
+    const int GcStart = 1, GcEnd = 2, RestartEEEnd = 3, HeapStats = 4, SuspendEEBegin = 9, AllocTick = 10, SuspendEEEnd = 8, FinalizeObject = 29;
     const int TopTypes = 6;
 
     readonly object gate = new();
@@ -71,6 +73,12 @@ public sealed class GcRecorder : EventListener
     // allocation ticks since the previous collection
     readonly Dictionary<string, long> typeBytes = new();
     long tickBytes, tickMain, tickLarge, tickPinned;
+    // objects finalized since the previous collection, by method table; names found once per type at the row
+    readonly Dictionary<long, long> finalized = new();
+    readonly Dictionary<long, string> typeNames = new();
+    long finalizedCount;
+    // one row's text: numbers are formatted into it, not boxed into a Join
+    readonly char[] num = new char[32];
 
     sealed class Gc
     {
@@ -96,7 +104,7 @@ public sealed class GcRecorder : EventListener
         writer.WriteLine(string.Join('\t', "kind", "mono_ns", "index", "gen", "type", "reason", "pause_ms", "suspend_ms", "pauses", "step", "covered",
             "gen0_before_kb", "gen0_after_kb", "gen1_before_kb", "gen1_after_kb", "gen2_before_kb", "gen2_after_kb", "loh_before_kb", "loh_after_kb", "poh_after_kb",
             "promoted_kb", "pinned", "handles", "fin_promoted", "compacted", "frag_after_kb", "committed_kb",
-            "alloc_kb", "alloc_main_kb", "alloc_loh_kb", "top_types"));
+            "alloc_kb", "alloc_main_kb", "alloc_loh_kb", "top_types", "finalized", "top_finalized"));
         monoAtStart = MonoNs(); utcAtStart = DateTime.UtcNow;
         mainTid = (ulong)System.Environment.ProcessId;
         if (runtime != null) EnableEvents(runtime, EventLevel.Verbose, GcKeyword);
@@ -118,7 +126,7 @@ public sealed class GcRecorder : EventListener
 
     static long Num(EventWrittenEventArgs e, string name) => Get(e, name) switch
     {
-        null => 0, uint u => u, int i => i, ulong ul => (long)ul, long l => l, ushort us => us, byte b => b, var o => Convert.ToInt64(o, CultureInfo.InvariantCulture),
+        null => 0, uint u => u, int i => i, ulong ul => (long)ul, long l => l, ushort us => us, byte b => b, nint p => p, nuint up => (long)up, var o => Convert.ToInt64(o, CultureInfo.InvariantCulture),
     };
 
     protected override void OnEventWritten(EventWrittenEventArgs e)
@@ -135,9 +143,20 @@ public sealed class GcRecorder : EventListener
     {
         // the raw pause and collection events too: the dispatch can bring two threads' events out of time order (a background
         // collection's thread and the thread that triggered it), so an offline reader re-sorts them by time
+        if (e.EventId == FinalizeObject)
+        {
+            long mt = Num(e, "TypeID");
+            finalized[mt] = finalized.GetValueOrDefault(mt) + 1;
+            finalizedCount++;
+            return;
+        }
         if (e.EventId is GcStart or GcEnd or RestartEEEnd or SuspendEEBegin or SuspendEEEnd)
-            writer.WriteLine(string.Join('\t', "ev", ToMono(e.TimeStamp), e.EventId, Num(e, "Count"), Num(e, "Depth"), Num(e, "Type"), Num(e, "Reason"), e.OSThreadId,
-                StallRecorder.Step, Covered ? 1 : 0));
+        {
+            writer.Write("ev");
+            Col(ToMono(e.TimeStamp)); Col(e.EventId); Col(Num(e, "Count")); Col(Num(e, "Depth")); Col(Num(e, "Type")); Col(Num(e, "Reason")); Col(e.OSThreadId);
+            writer.Write('\t'); writer.Write(StallRecorder.Step); Col(Covered ? 1 : 0);
+            writer.WriteLine();
+        }
         else if (e.EventId is not (AllocTick or HeapStats or 23))
             writer.WriteLine(string.Join('\t', "ph", ToMono(e.TimeStamp), e.EventId, e.EventName, e.OSThreadId, Num(e, "Type"), Num(e, "Bytes")));
         switch (e.EventId)
@@ -230,8 +249,27 @@ public sealed class GcRecorder : EventListener
             Num(stats, "PinnedObjectCount"), Num(stats, "GCHandleCount"), Num(stats, "FinalizationPromotedCount"),
             have ? (info.Compacted ? 1 : 0).ToString(CultureInfo.InvariantCulture) : "-", have ? (frag / 1024).ToString(CultureInfo.InvariantCulture) : "-",
             have ? (info.TotalCommittedBytes / 1024).ToString(CultureInfo.InvariantCulture) : "-",
-            tickBytes / 1024, tickMain / 1024, tickLarge / 1024, string.Join(';', top)));
+            tickBytes / 1024, tickMain / 1024, tickLarge / 1024, string.Join(';', top),
+            finalizedCount, string.Join(';', finalized.OrderByDescending(kv => kv.Value).Take(TopTypes).Select(kv => $"{TypeName(kv.Key)}={kv.Value}"))));
         typeBytes.Clear(); tickBytes = tickMain = tickLarge = tickPinned = 0;
+        finalized.Clear(); finalizedCount = 0;
+    }
+
+    void Col(long v)
+    {
+        writer.Write('\t');
+        v.TryFormat(num, out int n, default, CultureInfo.InvariantCulture);
+        writer.Write(num, 0, n);
+    }
+
+    /// <summary>A finalized object's type from its method table (the type is loaded while one of its objects lives).</summary>
+    string TypeName(long mt)
+    {
+        if (typeNames.TryGetValue(mt, out var name)) return name;
+        try { name = Type.GetTypeFromHandle(RuntimeTypeHandle.FromIntPtr((nint)mt))?.ToString() ?? "?"; }
+        catch (Exception) { name = "0x" + mt.ToString("x", CultureInfo.InvariantCulture); }
+        typeNames[mt] = name;
+        return name;
     }
 
     static string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
