@@ -7,7 +7,7 @@ using Ms2.Formats.Pack;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Headless check (res://tests/char_alpha_sort.tscn) of <see cref="CharacterAlphaSort.Update"/>: two worn player looks share a
+/// Check (res://tests/char_alpha_sort.tscn, headless or on a display) of <see cref="CharacterAlphaSort.Update"/>: two worn player looks share a
 /// view, play idle_a, and the camera moves on some frames and holds on others.
 /// <list type="bullet">
 /// <item>after every update, each registered mesh's SortingOffset is exactly the offset its inputs give read anew
@@ -107,12 +107,18 @@ public partial class CharacterAlphaSortCheck : Node3D
         if (held != 0) fails.Add($"{held} offsets written over 5 frames with nothing moving");
     }
 
-    /// <summary>Runs <paramref name="count"/> frames, each followed by one <see cref="CharacterAlphaSort.Update"/>: a headless
-    /// run draws nothing, so FramePreDraw (the game's caller) never fires and the check calls it in its place.</summary>
+    /// <summary>A run on a display draws every frame, so FramePreDraw (the game's caller) runs the update; a headless run draws
+    /// nothing and the check calls it in its place.</summary>
+    static readonly bool Drawn = DisplayServer.GetName() != "headless";
+
+    /// <summary>Runs <paramref name="count"/> frames, each with exactly one <see cref="CharacterAlphaSort.Update"/>: on a display
+    /// the frame's own (FramePreDraw), waited for by the draw's end (FramePostDraw); headless, one call after the frame's
+    /// process. Calling it on a display as well made two updates a frame, and every read counted twice.</summary>
     async System.Threading.Tasks.Task Frames(int count)
     {
         for (int i = 0; i < count; i++)
         {
+            if (Drawn) { await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); continue; }
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             CharacterAlphaSort.Update();
         }
