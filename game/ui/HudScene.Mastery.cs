@@ -91,6 +91,7 @@ public partial class HudScene
             {
                 case MasteryMessage.ExpChanged e:
                 {
+                    if (e.Type == 1) hudModel.Player.FishingMastery = (uint)e.Exp;   // PC::GetMastery(1), the fishing mastery
                     var u = MasteryEvents.OnExpChanged(e.Type, up);
                     if (u.Dialog) mastery.OnMasteryChanged(e.Type, u.Tabs);        // FUN_140eb4c10(nType, bGradeUp)
                     if (u.GameMenu) gameMenu?.UpdateNotifyCount(0x4f1e);           // FUN_141938190 on a grade up

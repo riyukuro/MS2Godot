@@ -1470,8 +1470,9 @@ public partial class HudScene : Node, IUiStageHost
             if (fd != null) model.Field.MapId = fd.Id;
         }
         catch (Exception e) { GD.PushWarning("minimap field data: " + e.Message); }
-        // PC::GetMastery(1): the user block's mastery list, index 1 = fishing
-        if (data.Player.Mastery is { Length: > 1 } mastery) model.Player.FishingMastery = (uint)mastery[1];
+        // PC::GetMastery(1): the own user block's mastery list, index 1 = fishing (live: the session's, which OnMastery keeps
+        // current; offline the fixture's). The player is the HUD's, so the fishing book and the world map read the same value.
+        if ((Ms2Godot.Net.LiveSession.Instance?.Me.User ?? data.Player).Mastery is { Length: > 1 } mastery) model.Player.FishingMastery = (uint)mastery[1];
         model.Field.Channel = LiveChannel() is int and > 0 and var chNow ? chNow : (int)data.Player.Channel;
         var chRows = LiveChannels();
         var chList = new int[chRows.Length];
