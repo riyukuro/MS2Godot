@@ -219,7 +219,7 @@ public partial class As3View : Node2D
         void Visit(AsDisplayObject o, bool clipMask)
         {
             if (o != shownLater && Defers(o, clipMask)) return;
-            if (o is AsShape { GraphicsOrNull: { Ops.Count: > 0 } }) { }   // drawn from its graphics
+            if (o is AsShape { GraphicsOrNull.HasDrawing: true }) { }   // drawn from its graphics
             else if (o is AsShape or AsMorphShape)
             {
                 if (o.Scope != null && o.Symbol?["bitmaps"] is JsonArray fills)
@@ -738,7 +738,8 @@ public partial class As3View : Node2D
             if (e.Content != null) e.Holder.AddChild(e.Content);
             e.ContentMaterial = e.Content?.Material;
         }
-        if (e.Content is GraphicsNode or FieldNode) e.Content.QueueRedraw();
+        if (e.Content is GraphicsNode gn) gn.RedrawIfChanged();
+        else if (e.Content is FieldNode) e.Content.QueueRedraw();
         // a field made in this pass builds once its holder is in the tree (FieldText's TreeEntered), so the check skips it
         if (e.Content is FieldText ft) { bool pending = !ft.Built; Checked(ft.Sync() && !pending, "text", e); }
     }
@@ -752,7 +753,7 @@ public partial class As3View : Node2D
         sn = null;
         switch (o)
         {
-            case AsShape sh when sh.GraphicsOrNull is { Ops.Count: > 0 } g: return g;
+            case AsShape sh when sh.GraphicsOrNull is { HasDrawing: true } g: return g;
             case AsShape or AsMorphShape when o.Symbol != null && o.Scope != null:
                 if (nine == null) { e.ShapeNine = null; return o.Symbol; }
                 // the kept context is the one in the key: the same values give the same key without making either again
@@ -764,7 +765,7 @@ public partial class As3View : Node2D
             case AsStaticText when (o.Symbol?["text"]) != null && o.Scope != null: return o.Symbol;
             case AsBitmap bm when bm.bitmapData?.Source is string url: return (url, bm.bitmapData.width, bm.bitmapData.height);
             case AsBitmap ib when ib.bitmapData?.ImageScope is { } isc: return (isc, ib.bitmapData.ImageId);
-            case AsSprite sp when sp.GraphicsOrNull is { Ops.Count: > 0 } g2: return g2;
+            case AsSprite sp when sp.GraphicsOrNull is { HasDrawing: true } g2: return g2;
             default: return null;
         }
     }
@@ -777,7 +778,7 @@ public partial class As3View : Node2D
     {
         switch (o)
         {
-            case AsShape sh when sh.GraphicsOrNull is { Ops.Count: > 0 } g: return new GraphicsNode(g);
+            case AsShape sh when sh.GraphicsOrNull is { HasDrawing: true } g: return new GraphicsNode(g);
             case AsShape or AsMorphShape when o.Symbol != null && o.Scope != null: return new ShapeNode(Scope(o.Scope), o.Symbol, sn);
             case AsTextField tf when (tf.Symbol?["text"] is JsonObject) && o.Scope != null: return new FieldText(tf, Scope(o.Scope));
             case AsTextField tf: return new FieldNode(tf, assets);
@@ -788,7 +789,7 @@ public partial class As3View : Node2D
                 // an image resource placed on a timeline (Player.Instantiate): its atlas region at its own size
                 return Scope(isc).Bitmap(ib.bitmapData.ImageId) is { } r
                     ? new Sprite2D { Texture = r.Tex, Centered = false, RegionEnabled = true, RegionRect = r.Region } : null;
-            case AsSprite sp when sp.GraphicsOrNull is { Ops.Count: > 0 } g2: return new GraphicsNode(g2);
+            case AsSprite sp when sp.GraphicsOrNull is { HasDrawing: true } g2: return new GraphicsNode(g2);
             default: return null;
         }
     }
@@ -1314,7 +1315,7 @@ public partial class MaskShape : Node2D
 
     /// <summary>
     /// The fill polygons of a mask object and its visible descendants, mapped by <paramref name="toSpace"/> (from the mask's
-    /// parent space). Shapes give the layout's fill paths, Graphics their filled rectangles and ellipses; a shape whose
+    /// parent space). Shapes give the layout's fill paths, Graphics the triangles of their visible fills; a shape whose
     /// fills are only bitmaps (the layout keeps no outline for those) and a text field give their bounds.
     /// </summary>
     public static List<Vector2[]> Polygons(AsDisplayObject mask, Mat toSpace)
@@ -1352,64 +1353,100 @@ public partial class MaskShape : Node2D
             if (!b.IsEmpty) list.Add(Box(b));
         }
         var g = o switch { AsSprite sp => sp.GraphicsOrNull, AsShape sh => sh.GraphicsOrNull, _ => null };
-        if (g != null)
-            foreach (var (op, v, _, alpha) in g.Ops)
+        if (g is { HasDrawing: true })
+        {
+            // the drawing's filled triangles; a fill of two triangles on one axis-aligned box stays a box (a clip rect)
+            var mesh = g.Drawing.Mesh();
+            var q = mesh.Points;
+            foreach (var part in mesh.Parts)
             {
-                if (alpha <= 0) continue;
-                if (op == "rect") { list.Add(Box(new RectD(v[0], v[1], v[2], v[3]))); continue; }
-                var pts = Arr(spare, 24);
-                for (int i = 0; i < pts.Length; i++)
+                if (part.Stroke || (part.Argb >> 24) == 0) continue;
+                if (part.Count == 6 && MeshBox(q, part.First) is { } r) { list.Add(Box(r)); continue; }
+                for (int t = part.First; t + 2 < part.First + part.Count; t += 3)
                 {
-                    double t = i * Math.PI * 2 / pts.Length;
-                    pts[i] = P(v[0] + v[2] / 2 * (1 + Math.Cos(t)), v[1] + v[3] / 2 * (1 + Math.Sin(t)));
+                    var tri = Arr(spare, 3);
+                    for (int i = 0; i < 3; i++) tri[i] = P(q[2 * (t + i)], q[2 * (t + i) + 1]);
+                    list.Add(tri);
                 }
-                list.Add(pts);
             }
+        }
         if (o is AsContainer c)
             foreach (var k in c.Children) Collect(k, m, list, false, spare);
     }
+
+    // six points (two triangles) that are the corners of one axis-aligned box with a size
+    static RectD? MeshBox(float[] q, int first)
+    {
+        float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+        for (int i = first; i < first + 6; i++)
+        {
+            x0 = Math.Min(x0, q[2 * i]); x1 = Math.Max(x1, q[2 * i]);
+            y0 = Math.Min(y0, q[2 * i + 1]); y1 = Math.Max(y1, q[2 * i + 1]);
+        }
+        if (!(x1 > x0 && y1 > y0)) return null;
+        for (int i = first; i < first + 6; i++)
+            if (q[2 * i] != x0 && q[2 * i] != x1 || q[2 * i + 1] != y0 && q[2 * i + 1] != y1) return null;
+        return new RectD(x0, y0, (double)x1 - x0, (double)y1 - y0);
+    }
 }
 
-/// <summary>Rectangles and ellipses drawn by ActionScript through flash.display.Graphics.</summary>
+/// <summary>
+/// A drawing made by ActionScript through flash.display.Graphics: its mesh (<see cref="Ms2.Avm2.Flash.Drawing.Mesh"/>),
+/// fills as triangle arrays and strokes as polylines, in the client's layer order. The arrays are made when the drawing
+/// changes and kept, so a static drawing is tessellated and copied once.
+/// <para>STILL-OPEN: stroke caps and joins are Godot's (butt ends, no miter); strokes do not take part in a mask.</para>
+/// </summary>
 public partial class GraphicsNode : Node2D
 {
     readonly AsGraphics g;
     public GraphicsNode(AsGraphics g) { this.g = g; }
     /// <summary>MS2_PERF_SYNCCHECK: what the last draw drew (the sync check scene compares a view's history with a fresh build).</summary>
     public string DrawnKey { get; private set; }
-    static readonly System.Text.StringBuilder keySb = new();
-    static string Key(List<(string Op, double[] V, uint Color, double Alpha)> ops)
+    int drawn = -1;
+    DrawingMesh built;
+    Vector2[][] partPoints = Array.Empty<Vector2[]>();
+    Color[][] partColors = Array.Empty<Color[]>();
+    static readonly int[] noIndices = Array.Empty<int>();
+
+    /// <summary>Queues a draw when the drawing changed since the last one.</summary>
+    public void RedrawIfChanged() { if (g.Drawing.Version != drawn) QueueRedraw(); }
+
+    void Build(DrawingMesh mesh)
     {
-        keySb.Clear();
-        for (int i = 0; i < ops.Count; i++)
+        built = mesh;
+        var parts = mesh.Parts;
+        partPoints = new Vector2[parts.Length][];
+        partColors = new Color[parts.Length][];
+        for (int p = 0; p < parts.Length; p++)
         {
-            var (op, v, color, alpha) = ops[i];
-            if (i > 0) keySb.Append(';');
-            keySb.Append(op).Append(' ');
-            for (int j = 0; j < v.Length; j++) { if (j > 0) keySb.Append(','); keySb.Append(v[j]); }
-            keySb.Append(' ').Append(color.ToString("x")).Append(' ').Append(alpha);
+            var part = parts[p];
+            var pts = new Vector2[part.Count];
+            for (int i = 0; i < pts.Length; i++) pts[i] = new Vector2(mesh.Points[2 * (part.First + i)], mesh.Points[2 * (part.First + i) + 1]);
+            partPoints[p] = pts;
+            uint c = part.Argb;
+            var col = new Color(((c >> 16) & 255) / 255f, ((c >> 8) & 255) / 255f, (c & 255) / 255f, (c >> 24) / 255f);
+            if (part.Stroke) partColors[p] = new[] { col };
+            else { var cs = new Color[pts.Length]; Array.Fill(cs, col); partColors[p] = cs; }
         }
-        return keySb.ToString();
     }
+
     public override void _Draw()
     {
-        if (As3View.SyncCheck) DrawnKey = Key(g.Ops);
-        foreach (var (op, v, color, alpha) in g.Ops)
+        var mesh = g.Drawing.Mesh();
+        drawn = g.Drawing.Version;
+        if (!ReferenceEquals(mesh, built)) Build(mesh);
+        if (As3View.SyncCheck) DrawnKey = g.Drawing.Describe();
+        var parts = mesh.Parts;
+        for (int p = 0; p < parts.Length; p++)
         {
-            if (alpha <= 0) continue;
-            var c = new Color(((color >> 16) & 255) / 255f, ((color >> 8) & 255) / 255f, (color & 255) / 255f, (float)alpha);
-            var r = new Rect2((float)v[0], (float)v[1], (float)v[2], (float)v[3]);
-            if (op == "rect") DrawRect(r, c);
-            else
+            var part = parts[p];
+            if ((part.Argb >> 24) == 0) continue;
+            if (part.Stroke)
             {
-                var pts = new Vector2[24];
-                for (int i = 0; i < pts.Length; i++)
-                {
-                    float a = i * Mathf.Tau / pts.Length;
-                    pts[i] = r.GetCenter() + new Vector2(Mathf.Cos(a) * r.Size.X / 2, Mathf.Sin(a) * r.Size.Y / 2);
-                }
-                DrawColoredPolygon(pts, c);
+                // under a pixel the client draws a hairline
+                if (partPoints[p].Length >= 2) DrawPolyline(partPoints[p], partColors[p][0], part.Width < 1 ? -1 : part.Width);
             }
+            else RenderingServer.CanvasItemAddTriangleArray(GetCanvasItem(), noIndices, partPoints[p], partColors[p]);
         }
     }
 }

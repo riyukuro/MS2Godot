@@ -1324,8 +1324,8 @@ namespace Ms2.Avm2.Flash
         /// <summary>
         /// Whether the point is on the object's own content. A shape from the movie data hits on its fills, not its bounds
         /// (GetTopMostMouseEntityDef, sfr_gfx_06.cpp:599, and ShapeObject 0x14251cac0 test the shape): an isometric hit area's
-        /// corners are not part of it. A script drawing keeps its bounds (only its rectangles and ellipses are recorded, not
-        /// the fills it draws with lines), and so does a shape with no solid or bitmap fill outline (its gradient fills are
+        /// corners are not part of it. A script drawing on such a shape hits on its filled paths (ShapeObject::PointTestLocal
+        /// tests the drawing first); a shape with no solid or bitmap fill outline keeps its bounds (its gradient fills are
         /// not exported as outlines); text, bitmaps and buttons keep their own tests.
         /// </summary>
         static bool ContentHit(AsDisplayObject o, double x, double y)
@@ -1335,7 +1335,7 @@ namespace Ms2.Avm2.Flash
             {
                 var (lx, ly) = o.GlobalToLocal(x, y);
                 if (ShapeDefHit(sym, lx, ly, true)) return true;
-                return o is AsShape { GraphicsOrNull: { } g } && !g.Bounds.IsEmpty && g.Bounds.Contains(lx, ly);
+                return o is AsShape { GraphicsOrNull: { } g } && g.Drawing.PointTest(lx, ly, true);
             }
             return o.HitsContent(x, y);
         }
@@ -1620,7 +1620,7 @@ namespace Ms2.Avm2.Flash
         /// shape from the movie data goes through GetTopMostMouseEntityDef and continues.</summary>
         static TopMostResult ShapeTopMost(AsShape sh, double gx, double gy, TopMostDescr d)
         {
-            if (sh.GraphicsOrNull is { Ops.Count: > 0 } g)
+            if (sh.GraphicsOrNull is { } g)
             {
                 if (LocalAndCheckBounds(sh, gx, gy, out var lx, out var ly) && DrawingHit(g, lx, ly, true))
                 {
@@ -1716,22 +1716,9 @@ namespace Ms2.Avm2.Flash
             }
         }
 
-        /// <summary>The script drawing (Graphics): its rectangles and ellipses, or only its bounds when not testing shapes.</summary>
-        static bool DrawingHit(AsGraphics g, double x, double y, bool shapes)
-        {
-            if (!g.Bounds.Contains(x, y)) return false;
-            if (!shapes) return true;
-            foreach (var (op, v, _, _) in g.Ops)
-            {
-                if (op == "rect" && x >= v[0] && x < v[0] + v[2] && y >= v[1] && y < v[1] + v[3]) return true;
-                if (op == "ellipse" && v[2] > 0 && v[3] > 0)
-                {
-                    double dx = (x - (v[0] + v[2] / 2)) / (v[2] / 2), dy = (y - (v[1] + v[3] / 2)) / (v[3] / 2);
-                    if (dx * dx + dy * dy <= 1) return true;
-                }
-            }
-            return false;
-        }
+        /// <summary>The script drawing (Graphics): DrawingContext::DefPointTestLocal (@0x1425ff270), the filled paths
+        /// even-odd when testing shapes, else the bounds.</summary>
+        static bool DrawingHit(AsGraphics g, double x, double y, bool shapes) => g.Drawing.PointTest(x, y, shapes);
 
         /// <summary>
         /// A shape definition's fills, as Render::HitTestFill (@0x1425fd750, sfr_gfx_06e.cpp:49-122) tests them: the

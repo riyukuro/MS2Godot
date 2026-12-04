@@ -970,35 +970,162 @@ public class AsStage : AsContainer
     [As] public bool isFocusInaccessible() => false;
 }
 
+/// <summary>
+/// flash.display.Graphics: the client's natives (sfr_as3_07.cpp:986-2160) over a <see cref="Flash.Drawing"/>, the
+/// DrawingContext port. Coordinates go to the drawing in twips with the client's float conversions.
+/// <para>STILL-OPEN: gradient and bitmap fills draw a flat placeholder (see <see cref="Flash.Drawing"/>);
+/// lineGradientStyle is ignored; drawPath, drawTriangles and drawGraphicsData have no client native and draw nothing;
+/// drawRoundRectComplex is not exposed.</para>
+/// </summary>
 [AsClass("flash.display.Graphics")]
 public class AsGraphics : AsObject
 {
     public AsDisplayObject Owner;
-    /// <summary>Drawing commands kept for the renderer: ("rect", x, y, w, h, colour, alpha) and similar.</summary>
-    public readonly List<(string Op, double[] V, uint Color, double Alpha)> Ops = new();
-    public RectD Bounds = RectD.None;
-    uint fill; double fillAlpha; bool filling;
+    /// <summary>The recorded paths; bounds, hit test and mesh read it.</summary>
+    public readonly Drawing Drawing = new();
+    /// <summary>The drawing's bounds in pixels (ComputeBound), none when nothing filled or stroked was drawn.</summary>
+    public RectD Bounds => Drawing.Bounds;
+    /// <summary>Anything recorded since the last clear.</summary>
+    public bool HasDrawing => Drawing.HasPaths;
     public static AsGraphics For(Runtime rt, AsDisplayObject owner) { var g = (AsGraphics)rt.GetClass("flash.display.Graphics").Construct(); g.Owner = owner; return g; }
-    void Grow(double x, double y, double w, double h) { Bounds = Bounds.Union(new RectD(x, y, w, h)); Owner?.BoundsChanged(); }
-    void Drawn(string op, double[] v) { Ops.Add((op, v, fill, filling ? fillAlpha : 0)); Grow(v[0], v[1], v[2], v[3]); Owner?.MarkChanged(); }
-    [As] public void clear() { Ops.Clear(); Bounds = RectD.None; filling = false; Owner?.MarkChanged(); }
-    [As] public void beginFill(uint color, double alpha = 1) { fill = color; fillAlpha = alpha; filling = true; }
-    [As] public void beginGradientFill(params object[] a) { fill = 0x808080; fillAlpha = 1; filling = true; }
-    [As] public void beginBitmapFill(params object[] a) { fill = 0xffffff; fillAlpha = 1; filling = true; }
-    [As] public void endFill() => filling = false;
-    [As] public void lineStyle(params object[] a) { }
+
+    // UInt32(double) as MSVC x64 converts it (cvttsd2si to 64 bits, low half): NaN and out of range give 0
+    static uint U32(double d) => d is >= -9.2233720368547758E18 and < 9.2233720368547758E18 ? (uint)(long)d : 0;
+    const float TanPi8 = 0.41421356f, SinPi4 = 0.70710677f;
+    void Changed() => Owner?.MarkChanged();
+
+    /// <summary>@0x1424489d0</summary>
+    [As] public void clear() { Drawing.Clear(); Changed(); }
+    /// <summary>@0x142448400</summary>
+    [As] public void beginFill(uint color, double alpha = 1)
+    {
+        Drawing.AcquirePath(true);
+        Drawing.BeginSolidFill((U32(alpha * 255.0) << 24) | color);
+        Changed();
+    }
+    /// <summary>@0x142448460: a new complex fill and BeginFill, without ending the open path first (STILL-OPEN: drawn flat).</summary>
+    [As] public void beginGradientFill(params object[] a) { Drawing.BeginComplexFill(Drawing.GradientColor); Changed(); }
+    /// <summary>@0x1424482e0: nothing without a bitmap (STILL-OPEN: drawn flat).</summary>
+    [As] public void beginBitmapFill(params object[] a)
+    {
+        if (a.Length == 0 || a[0] is not AsBitmapData) return;
+        Drawing.AcquirePath(true);
+        Drawing.BeginComplexFill(Drawing.BitmapColor);
+        Changed();
+    }
+    /// <summary>@0x14244b9f0</summary>
+    [As] public void endFill() { Drawing.AcquirePath(true); Drawing.EndFill(); Changed(); }
+    /// <summary>@0x14244f9e0: a zero alpha ends the line; a width of 0 or less is a hairline.</summary>
+    [As] public void lineStyle(params object[] a)
+    {
+        if (a.Length == 0) return;
+        float thickness = (float)Rt.ToNumber(a[0]);
+        uint rgb = a.Length > 1 ? Rt.ToUint32(a[1]) : 0;
+        float alpha = a.Length > 2 ? (float)Rt.ToNumber(a[2]) : 1.0f;
+        bool hinting = a.Length > 3 && Rt.ToBoolean(a[3]);
+        uint scaling = 0, caps = 0, joints = 0;
+        if (a.Length > 4)
+            scaling = Rt.ToString(a[4]) switch { "vertical" => 4u, "horizontal" => 2u, "none" => 6u, _ => 0u };
+        if (a.Length > 5)
+            caps = Rt.ToString(a[5]) switch { "none" => 0x140u, "square" => 0x280u, _ => 0u };
+        if (a.Length > 6)
+            joints = Rt.ToString(a[6]) switch { "miter" => 0x20u, "bevel" => 0x10u, _ => 0u };
+        float miter = a.Length > 7 ? (float)Rt.ToNumber(a[7]) : 3.0f;
+        Drawing.ChangeLineStyle(thickness * 20.0f, (U32(alpha * 255.0f) << 24) | (rgb & 0xFFFFFF), hinting, scaling, caps, joints, miter);
+        Changed();
+    }
     [As] public void lineGradientStyle(params object[] a) { }
-    [As] public void moveTo(double x, double y) => Grow(x, y, 0, 0);
-    [As] public void lineTo(double x, double y) => Grow(x, y, 0, 0);
-    [As] public void curveTo(double cx, double cy, double x, double y) => Grow(x, y, 0, 0);
-    [As] public void drawRect(double x, double y, double w, double h) => Drawn("rect", new[] { x, y, w, h });
-    [As] public void drawRoundRect(double x, double y, double w, double h, double ew, double eh = double.NaN) => Drawn("rect", new[] { x, y, w, h });
-    [As] public void drawCircle(double x, double y, double r) => Drawn("ellipse", new[] { x - r, y - r, 2 * r, 2 * r });
-    [As] public void drawEllipse(double x, double y, double w, double h) => Drawn("ellipse", new[] { x, y, w, h });
+    /// <summary>@0x1424508c0</summary>
+    [As] public void moveTo(double x, double y) { Drawing.AcquirePath(false); Drawing.MoveTo((float)(x * 20.0), (float)(y * 20.0)); Changed(); }
+    /// <summary>@0x14244fdd0</summary>
+    [As] public void lineTo(double x, double y) { Drawing.LineTo((float)(x * 20.0), (float)(y * 20.0)); Changed(); }
+    /// <summary>@0x142449b70</summary>
+    [As] public void curveTo(double cx, double cy, double x, double y)
+    {
+        Drawing.CurveTo((float)cx * 20.0f, (float)cy * 20.0f, (float)x * 20.0f, (float)y * 20.0f);
+        Changed();
+    }
+
+    /// <summary>@0x14244a900: four lines around the rectangle, from and back to its corner.</summary>
+    [As] public void drawRect(double x, double y, double w, double h)
+    {
+        if (double.IsNaN(w)) throw InvalidArgument("width");
+        if (double.IsNaN(h)) throw InvalidArgument("height");
+        float x1 = (float)(x * 20.0), x2 = (float)((x + w) * 20.0), y1 = (float)(y * 20.0), y2 = (float)((y + h) * 20.0);
+        Drawing.MoveTo(x1, y1);
+        Drawing.LineTo(x2, y1);
+        Drawing.LineTo(x2, y2);
+        Drawing.LineTo(x1, y2);
+        Drawing.LineTo(x1, y1);
+        Changed();
+    }
+
+    /// <summary>@0x14244aae0: elliptic corners with radii clamped to half the size; the path is not closed by the
+    /// native (a fill closes it).</summary>
+    [As] public void drawRoundRect(double x, double y, double w, double h, double ew, double eh = double.NaN)
+    {
+        if (double.IsNaN(w)) throw InvalidArgument("width");
+        if (double.IsNaN(h)) throw InvalidArgument("height");
+        if (double.IsNaN(ew)) throw InvalidArgument("ellipseWidth");
+        if (double.IsNaN(eh)) eh = ew;
+        var d = Drawing;
+        float fx = (float)x, fy = (float)y;
+        float fx1 = fx + (float)w, fy1 = fy + (float)h;
+        float hw = (float)w * 0.5f, hh = (float)h * 0.5f;
+        float rx = MathF.Min((float)ew * 0.5f, hw), ry = MathF.Min((float)eh * 0.5f, hh);
+        float cx = fx1 - rx, cy = fy1 - ry;
+        d.MoveTo(fx1 * 20f, (fy1 - ry) * 20f);
+        d.CurveTo((cx + rx) * 20f, (TanPi8 * ry + cy) * 20f, (SinPi4 * rx + cx) * 20f, (SinPi4 * ry + cy) * 20f);
+        d.CurveTo((TanPi8 * rx + cx) * 20f, (cy + ry) * 20f, cx * 20f, (cy + ry) * 20f);
+        d.LineTo((fx + rx) * 20f, fy1 * 20f);
+        cx = fx + rx;
+        d.CurveTo((-TanPi8 * rx + cx) * 20f, (cy + ry) * 20f, (-SinPi4 * rx + cx) * 20f, (SinPi4 * ry + cy) * 20f);
+        d.CurveTo((cx - rx) * 20f, (TanPi8 * ry + cy) * 20f, (cx - rx) * 20f, cy * 20f);
+        d.LineTo(fx * 20f, (fy + ry) * 20f);
+        cy = fy + ry;
+        d.CurveTo((cx - rx) * 20f, (-TanPi8 * ry + cy) * 20f, (-SinPi4 * rx + cx) * 20f, (-SinPi4 * ry + cy) * 20f);
+        d.CurveTo((-TanPi8 * rx + cx) * 20f, (cy - ry) * 20f, cx * 20f, (cy - ry) * 20f);
+        d.LineTo((fx1 - rx) * 20f, fy * 20f);
+        cx = fx1 - rx;
+        d.CurveTo((TanPi8 * rx + cx) * 20f, (cy - ry) * 20f, (SinPi4 * rx + cx) * 20f, (-SinPi4 * ry + cy) * 20f);
+        d.CurveTo((cx + rx) * 20f, (-TanPi8 * ry + cy) * 20f, (cx + rx) * 20f, cy * 20f);
+        Changed();
+    }
+
+    /// <summary>@0x14244a2e0</summary>
+    [As] public void drawCircle(double x, double y, double r) { Ellipse((float)x, (float)y, (float)r, (float)r); Changed(); }
+
+    /// <summary>@0x14244a5c0: the ellipse in the box, centre and radii in float.</summary>
+    [As] public void drawEllipse(double x, double y, double w, double h)
+    {
+        float rx = (float)w * 0.5f, ry = (float)h * 0.5f;
+        Ellipse((float)x + rx, (float)y + ry, rx, ry);
+        Changed();
+    }
+
+    // GraphicsDrawEllipse (sfr_as3_07.cpp:1983): eight quadratic curves with control points on the 45 degree tangents
+    void Ellipse(float cx, float cy, float rx, float ry)
+    {
+        var d = Drawing;
+        d.MoveTo((cx + rx) * 20f, cy * 20f);
+        d.CurveTo((cx + rx) * 20f, (cy + TanPi8 * ry) * 20f, (cx + SinPi4 * rx) * 20f, (cy + SinPi4 * ry) * 20f);
+        d.CurveTo((cx + TanPi8 * rx) * 20f, (cy + ry) * 20f, cx * 20f, (cy + ry) * 20f);
+        d.CurveTo((cx - TanPi8 * rx) * 20f, (cy + ry) * 20f, (cx - SinPi4 * rx) * 20f, (cy + SinPi4 * ry) * 20f);
+        d.CurveTo((cx - rx) * 20f, (cy + TanPi8 * ry) * 20f, (cx - rx) * 20f, cy * 20f);
+        d.CurveTo((cx - rx) * 20f, (cy - TanPi8 * ry) * 20f, (cx - SinPi4 * rx) * 20f, (cy - SinPi4 * ry) * 20f);
+        d.CurveTo((cx - TanPi8 * rx) * 20f, (cy - ry) * 20f, cx * 20f, (cy - ry) * 20f);
+        d.CurveTo((cx + TanPi8 * rx) * 20f, (cy - ry) * 20f, (cx + SinPi4 * rx) * 20f, (cy - SinPi4 * ry) * 20f);
+        d.CurveTo((cx + rx) * 20f, (cy - TanPi8 * ry) * 20f, (cx + rx) * 20f, cy * 20f);
+    }
+
+    // VM::eInvalidArgumentError
+    AsThrow InvalidArgument(string name) => Class.Runtime.MakeError("ArgumentError", $"Error #1508: The value specified for argument {name} is invalid.", 1508);
+
     [As] public void drawPath(params object[] a) { }
     [As] public void drawTriangles(params object[] a) { }
     [As] public void drawGraphicsData(params object[] a) { }
-    [As] public void copyFrom(AsGraphics g) { Ops.Clear(); Ops.AddRange(g.Ops); Bounds = g.Bounds; Owner?.MarkChanged(); }
+    /// <summary>No client native: the other drawing is copied.</summary>
+    [As] public void copyFrom(AsGraphics g) { Drawing.CopyFrom(g.Drawing); Changed(); }
 }
 
 [AsClass("flash.display.BitmapData")]

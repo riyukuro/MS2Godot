@@ -67,7 +67,8 @@ public class KeptBoundsTests
         p.HitTestShapes(10, 10);
         long made = BoundsMemo.Made;
         leaves[3].x = 5;
-        Assert.That(p.HitTestShapes(185, 10), Is.True);
+        // inside the moved leaf, off its edge: the shape test does not count a point on a vertical edge (CrossProduct > 0)
+        Assert.That(p.HitTestShapes(190, 10), Is.True);
         // the leaf, its inner and outer sprites and the stage; the other nine branches are kept
         TestContext.WriteLine($"bounds made after one leaf moved: {BoundsMemo.Made - made}");
         Assert.That(BoundsMemo.Made - made, Is.EqualTo(4));
@@ -94,16 +95,16 @@ public class KeptBoundsTests
         {
             ("matrix", () => leaves[0].x = 300),
             ("scale", () => leaves[5].scaleX = 3),
-            ("drawn rect", () => leaves[1].graphics.drawRect(-50, -50, 10, 10)),
-            ("path only", () => { leaves[4].graphics.moveTo(0, 0); leaves[4].graphics.lineTo(-90, 500); }),
+            ("drawn rect", () => { leaves[1].graphics.beginFill(0); leaves[1].graphics.drawRect(-50, -50, 10, 10); }),
+            ("path only", () => { leaves[4].graphics.lineStyle(Rt.Box(2)); leaves[4].graphics.moveTo(0, 0); leaves[4].graphics.lineTo(-90, 500); }),
             ("graphics clear", () => leaves[4].graphics.clear()),
-            ("child added", () => leaves[6].addChild(Sprite(rt)).Let(s => ((AsSprite)s).graphics.drawRect(0, 0, 400, 1))),
+            ("child added", () => leaves[6].addChild(Sprite(rt)).Let(s => ((AsSprite)s).graphics.Let(g => { g.beginFill(0); g.drawRect(0, 0, 400, 1); }))),
             ("child removed", () => leaves[6].removeChildAt(0)),
             ("shared bitmap data size", () => shared.width = 900),
             ("bitmap data replaced", () => bmp.bitmapData = (AsBitmapData)rt.GetClass("flash.display.BitmapData").Construct(Rt.Box(5), Rt.Box(700))),
             ("button state child", () => upLeaf.x = -200),
             ("button hit state", () => button.hitTestState = leaves[9]),
-            ("hit state that has a parent drawn", () => leaves[9].graphics.drawRect(0, 0, 1000, 1000)),
+            ("hit state that has a parent drawn", () => { leaves[9].graphics.beginFill(0); leaves[9].graphics.drawRect(0, 0, 1000, 1000); }),
             ("text width", () => text.width = 640),
             ("text height", () => text.height = 333),
             ("stage child removed", () => p.Stage.removeChildAt(0)),

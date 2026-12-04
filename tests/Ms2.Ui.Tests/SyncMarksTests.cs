@@ -46,8 +46,7 @@ public class SyncMarksTests
         var gr = (o as AsSprite)?.GraphicsOrNull ?? (o as AsShape)?.GraphicsOrNull;
         if (gr != null)
         {
-            b.Append($" gfx {gr.Ops.Count} {gr.Bounds}");
-            foreach (var (op, v, col, a) in gr.Ops) b.Append($" {op} {string.Join(",", v)} {col} {a}");
+            b.Append($" gfx {gr.Bounds} {gr.Drawing.Describe()}");
         }
         if (o is AsBitmap bm) b.Append($" bmp {Id(bm.bitmapData)} {bm.bitmapData?.Source} {bm.bitmapData?.width} {bm.bitmapData?.height}");
         if (o is AsSimpleButton btn) { b.Append($" state {btn.State}"); foreach (var x in btn.Drawn) b.Append(' ').Append(Id(x)); }
