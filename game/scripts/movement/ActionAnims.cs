@@ -261,15 +261,39 @@ public sealed class ActionAnims
     /// the body has no sequence of the id.</summary>
     public string SequenceName(int id) => kfm?.ById(id)?.Name;
 
+    /// <summary>
+    /// The body's key of the sequence CAnimationManager::PlayAnimation (animationmanager.cpp:248-265) plays for
+    /// <paramref name="seq"/> with the weapon prefix <paramref name="prefix"/>: <see cref="Ms2.Ui.SequenceResolve.Resolve"/>'s
+    /// prefix + name when the body has it, else the name; null when the body lacks the name. Remembered per (prefix, name):
+    /// a repeat play allocates nothing and does not look a missing kf up again.
+    /// </summary>
+    public string Played(string seq, string prefix)
+    {
+        if (string.IsNullOrEmpty(seq)) return null;
+        prefix ??= "";
+        if (played.TryGetValue((prefix, seq), out var key)) return key;
+        hasSequence ??= s => Sequence(s, false) != null;
+        string name = Ms2.Ui.SequenceResolve.Resolve(seq, prefix, hasSequence);
+        key = name != null ? Sequence(name, false) : null;
+        played[(prefix, seq)] = key;
+        return key;
+    }
+
+    readonly Dictionary<(string Prefix, string Name), string> played = new();
+    /// <summary>Keys whose kf the body's pack lacks: a repeat <see cref="Sequence"/> of one does not read the pack and throw again.</summary>
+    readonly HashSet<string> noKf = new(StringComparer.Ordinal);
+    Func<string, bool> hasSequence;
+
     /// <summary>A sequence by its name (the body's &lt;name&gt;.kf), loaded on first use; null when the body has none.</summary>
     public string Sequence(string seq, bool loop)
     {
         if (string.IsNullOrEmpty(seq) || lib == null) return null;
         string key = seq.ToLowerInvariant();
         if (lib.HasAnimation(key)) return key;
+        if (noKf.Contains(key)) return null;
         KfAnimation kf;
         try { kf = builder.LoadKf(BodySequences.Entry(bodyDir, key)); }
-        catch (Exception) { return null; }
+        catch (Exception) { noKf.Add(key); return null; }
         AppendXmlKeys(key, kf);
         var anim = ModelBuilder.BuildAnimation(kf, md);
         anim.LoopMode = loop ? Animation.LoopModeEnum.Linear : Animation.LoopModeEnum.None;

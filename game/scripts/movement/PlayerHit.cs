@@ -114,7 +114,7 @@ public partial class Player : IHitBody, IPushBody
             EndLift();
             if (lift.Start(hit.Data.Duration, hit.Data.UpDistance, hit.OwnerZ)) jumping = false;
         }
-        hasSequence ??= s => Anims?.Sequence(s, false) != null;
+        hasSequence ??= s => Anims?.Played(s, "") != null;
         // vfunc_123(0x35), HIT: the action's names are drawn at random (Damg_A or Damg_B)
         hitDraw ??= () => hitRand.Next(0x8000);
         string seq = hit.PickSequence(Anims?.RandomName(Act.Hit, WeaponPrefix, hitDraw), hasSequence);
@@ -129,8 +129,7 @@ public partial class Player : IHitBody, IPushBody
     /// </summary>
     void PlayHitSequence(string seq, bool restart, float speed)
     {
-        string played = Ms2.Ui.SequenceResolve.Resolve(seq, WeaponPrefix, hasSequence.Invoke);
-        string key = played != null ? Anims?.Sequence(played, false) : null;
+        string key = Anims?.Played(seq, WeaponPrefix);
         hitAnim = key ?? "";
         hitPlaying = key != null ? seq : "";
         hitSeqEnded = false;
@@ -175,7 +174,7 @@ public partial class Player : IHitBody, IPushBody
         if (step == HitStep.Down && hitPlaying != StateHitTimeline.DownSequence)
         {
             // PlayAnimation("Damg_C", 1, false): the speed is 1, not the data's; a body without it stays in the state
-            if (hasSequence(StateHitTimeline.DownSequence)) PlayHitSequence(StateHitTimeline.DownSequence, false, 1f);
+            if (Anims?.Played(StateHitTimeline.DownSequence, WeaponPrefix) != null) PlayHitSequence(StateHitTimeline.DownSequence, false, 1f);
         }
         // vfunc_8 (statehit.cpp:188): no escape while vfunc_63 is 0, the PC holding state flags (m_unk_158)
         if (CanAct)

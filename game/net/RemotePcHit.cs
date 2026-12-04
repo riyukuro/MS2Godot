@@ -134,7 +134,7 @@ public sealed partial class RemotePc : IHitBody, IPushBody
             EndLift();
             if (lift.Start(hit.Data.Duration, hit.Data.UpDistance, hit.OwnerZ)) jumping = false;
         }
-        hasSequence ??= s => Anims?.Sequence(s, false) != null;
+        hasSequence ??= s => Anims?.Played(s, "") != null;
         hitDraw ??= () => hitRand.Next(0x8000);
         PlayHitSequence(hit.PickSequence(HitActionKey(), hasSequence), true, hit.Speed);
     }
@@ -150,8 +150,7 @@ public sealed partial class RemotePc : IHitBody, IPushBody
     /// bare names.</summary>
     void PlayHitSequence(string seq, bool restart, float speed)
     {
-        string played = Ms2.Ui.SequenceResolve.Resolve(seq, Mount == null ? WeaponPrefix : "", hasSequence.Invoke);
-        string key = played != null ? Anims?.Sequence(played, false) : null;
+        string key = Anims?.Played(seq, Mount == null ? WeaponPrefix : "");
         hitAnim = key ?? "";
         hitPlaying = key != null ? seq : "";
         hitSeqEnded = false;
@@ -179,7 +178,8 @@ public sealed partial class RemotePc : IHitBody, IPushBody
         }
         var step = hit.Update(gameTime);
         if (step == HitStep.Idle) { States.ChangeState(RemotePcStates.StateIdle); return; }
-        if (step == HitStep.Down && hitPlaying != StateHitTimeline.DownSequence && hasSequence(StateHitTimeline.DownSequence))
+        if (step == HitStep.Down && hitPlaying != StateHitTimeline.DownSequence
+            && Anims?.Played(StateHitTimeline.DownSequence, Mount == null ? WeaponPrefix : "") != null)
             PlayHitSequence(StateHitTimeline.DownSequence, false, 1f);
     }
 
