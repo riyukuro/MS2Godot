@@ -18,7 +18,7 @@ namespace Ms2Godot.Tests;
 /// (CSkillRecord::GetSuperArmor, skillrecord.cpp:410-415) and the buffs', and FUN_140970c10's hold (:622-660).
 /// - The own player: a pushing record (OnSkillDamage mode 1 through LiveSession) on a cast of a superArmor 3 skill neither
 ///   pushes it nor puts it in StateHit; a superArmorBreak record does; a cast of a skill with no armor is pushed, and so is
-///   the player once the armored cast's sequence is over.
+///   the player once the armored cast's sequence is over; a cast started in StateHit leaves that state.
 /// - Other players (PC::vfunc_33 runs for every PC with its own state): a mode 1 pushing record pushes a plain one into
 ///   StateHit, and one casting a skill of no armor; it does not push one with a superArmor 3 buff, one casting a superArmor 3
 ///   skill, nor one in its invincible time (m_n1058); one with a push resistance of level 2 (special ability 0x27) is pushed
@@ -304,6 +304,15 @@ public partial class SuperArmorCheck : Node3D
         pc.CancelSkillSequence();
         Check(pc.CastSuperArmor(false) == 0, "the cast's armor stayed after its sequence");
         Check(HitOwn(push).Pushed, "the player was not pushed after the armored cast ended");
+        // a cast started in StateHit leaves it (vfunc_59(0x10) runs StateHit::vfunc_5, statehit.cpp:135-145)
+        typeof(LiveSession).GetMethod("ReactToHits", Private).Invoke(session, new object[] { Record(push, Self) });
+        bool wasHit = pc.State == Player.MoveState.Hit;
+        bool castInHit = Cast(plain);
+        Check(wasHit && castInHit && pc.State != Player.MoveState.Hit && pc.ClientStateId == Ms2.Ui.Skills.HitReaction.StateSkill,
+            $"a cast in StateHit: hit {wasHit}, cast {castInHit}, move state {pc.State}, state {pc.ClientStateId:x}");
+        pc.Push.Reset();
+        pc.CancelSkillSequence();
+        pc.ReactIdle();
         GD.Print($"super armor: own cast of {armored.Id} holds the push, {plain.Id} is pushed, the break pushes {broken.Pushed}");
     }
 }

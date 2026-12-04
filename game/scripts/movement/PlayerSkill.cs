@@ -84,6 +84,9 @@ public partial class Player : ISkillMotionOwner
         // row and name tag offsets) and the body falls under the skill, as a sequence cast in its first 100 ms or low over
         // the ground passes FUN_141769b70
         else if (State == MoveState.Glide) Enter(MoveState.Idle);
+        // a sequence started in StateHit (the server's own cast, a bag item's skill) leaves it: vfunc_59(0x10) runs
+        // StateHit::vfunc_5 (statehit.cpp:135-145), which ends the lift, and the hit's frame no longer runs under the cast
+        else if (State == MoveState.Hit) Enter(MoveState.Idle);
         if (Mount != null) Mount.PlayCast(key, speed);
         else
         {
