@@ -33,6 +33,15 @@ public partial class SetupScreen : Control
 
     public override void _Ready()
     {
+        // Check scenes on an exported build: a release template takes no scene path on the command line (production
+        // builds compile path overrides out), so MS2_CHECK_SCENE=res://tests/<scene>.tscn opens that check scene in
+        // place of this screen. Unset (every player run) it is one environment read at start.
+        string check = System.Environment.GetEnvironmentVariable("MS2_CHECK_SCENE");
+        if (!string.IsNullOrEmpty(check) && check.StartsWith("res://tests/", System.StringComparison.Ordinal))
+        {
+            GetTree().ChangeSceneToFile(check);
+            return;
+        }
         if (Settings.Ready) { CallDeferred(nameof(PrepareUiCode), false); return; }
         dataDir = Settings.DataDir;
         nifPath = Settings.NifXml;
