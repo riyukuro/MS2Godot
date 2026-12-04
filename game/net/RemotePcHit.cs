@@ -123,7 +123,8 @@ public sealed partial class RemotePc : IHitBody, IPushBody
     /// jump), then the sequence: Jump_FlyDamg_A with the lift, else the body's hit action, replaced by the data's animation
     /// when the body has it; it plays at the data's speed from its start. The body's hit action is vfunc_123(0x35), the
     /// action table's HIT (Damg_A or Damg_B, drawn at random).
-    /// STILL-OPEN: the 70% timer (statehit.cpp:104) is not run.
+    /// The 70% timer (statehit.cpp:108) is not run: its one reader, vfunc_36 (:205-211), has no caller in the client
+    /// (Player.EnterHit), and another player's StateHit reads no input.
     /// </summary>
     void OnHitEntered()
     {

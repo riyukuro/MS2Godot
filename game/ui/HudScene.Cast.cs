@@ -101,6 +101,8 @@ public partial class HudScene
     {
         r = null;
         if (hudModel?.Keys is not { } keys || CubeModeHoldsPick()) return 0;
+        // StateHit::vfunc_8 returns before State::vfunc_8 while the lift rises (statehit.cpp:180-181): no vfunc_104 at all
+        if (GetTree().GetFirstNodeInGroup(Player.Group) is Player { PollsSkills: false }) return 0;
         var slots = hudModel.ServerKeys;
         castKeyWorld = QuickSlotWorld();
         castSlotItemUid ??= i => playerInfo?.SlotItemUid(i) ?? 0;

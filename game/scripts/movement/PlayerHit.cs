@@ -97,7 +97,11 @@ public partial class Player : IHitBody, IPushBody
     /// the body has it; it plays at the data's speed from its start. The vfunc_59 leaves StateSkill (State::vfunc_5), so
     /// the own cast's sequence ends.
     /// The body's hit action is vfunc_123(0x35), the action table's HIT (Damg_A or Damg_B, drawn at random), with the weapon prefix.
-    /// STILL-OPEN: the 70% timer (statehit.cpp:104, read by vfunc_36) is not run, as vfunc_36's callers are not ported.
+    /// The 70% timer (m_timer, statehit.cpp:108) is not run: only vfunc_36 (@0x1417cb120, :205-211) reads it, and nothing
+    /// calls that slot on a StateHit (slot 36 of its vtable @0x142f6eb98 is past the 36 State slots; the one call of slot 36
+    /// on a state the getters give is StateWalk's, CStateManager::Update, statemanager.cpp:223-262). What the hit lets the
+    /// own PC do is vfunc_8's (<see cref="HitUpdate"/>, <see cref="PollsSkills"/>, <see cref="PollsSequenceSkills"/>), the
+    /// same from its start to its end.
     /// </summary>
     /// <param name="force">vfunc_59's bForce: vfunc_33 passes the data's duration above 0.</param>
     public void EnterHit(StateHitData data, bool force)
@@ -185,7 +189,7 @@ public partial class Player : IHitBody, IPushBody
             {
                 case HitEscape.Walk: Enter(MoveState.Walk); return;
                 case HitEscape.Jump: StartJump(dir, dir != Vector3.Zero, 0); return;   // vfunc_59(6) without data: StateJump sub 0x21
-                case HitEscape.Skill: break;   // STILL-OPEN: State::FUN_1417b9460 (the next queued skill) is not ported
+                case HitEscape.Skill: break;   // FUN_1417b9460: the HUD's own cast asks with m_b38 true then (PollsSequenceSkills)
             }
         }
         if (hitAnim.Length == 0) Enter(MoveState.Idle);

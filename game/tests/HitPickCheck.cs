@@ -29,6 +29,11 @@ namespace Ms2Godot.Tests;
 ///   vfunc_3 (@0x1417ca8a0, :116-130) at the end time plays Damg_C with down (its end then goes on to StateIdle), else
 ///   StateIdle.
 /// - a dead PC takes no hit (PC::vfunc_124, pc.cpp:1199).
+/// - what the own PC may do in a hit (StateHit::vfunc_8 @0x1417cad10, statehit.cpp:177-198) at 50% and 80% of it, around
+///   the 70% timer (:108) that nothing reads: with the data's EscapeHit constants (all 0) a held move and a jump press keep
+///   the state and the sequence skills are refused (m_b38 false), a skill without one is asked; with each constant set the
+///   move goes to StateWalk, the jump to StateJump, the skill asks with m_b38 true, alike at both; a rising lift asks no
+///   skill at all (:180-181).
 /// Prints the count of each kind. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class HitPickCheck : Node3D
@@ -69,6 +74,8 @@ public partial class HitPickCheck : Node3D
         public Action<bool> Dead;
         public Action Idle;
         public Action<string> Prefix;
+        /// <summary>The own Player, null for another player.</summary>
+        public Player Pc;
         public string Expected(string name, string prefix)
         {
             var anims = Anims;
@@ -167,7 +174,7 @@ public partial class HitPickCheck : Node3D
         pc.GlobalPosition = new Vector3(x, 5, 0);
         return new Subject
         {
-            Who = $"own {dir}", Anims = anims, Anim = anim,
+            Who = $"own {dir}", Anims = anims, Anim = anim, Pc = pc,
             Enter = (d, f) => pc.EnterHit(d, f),
             InHit = () => pc.State == Player.MoveState.Hit,
             Seq = () => pc.HitAnim,
@@ -204,6 +211,7 @@ public partial class HitPickCheck : Node3D
                 }
                 s.Prefix("");
                 Dead(s);
+                if (s.Pc != null) Escapes(s);
             }
         }
         catch (Exception e) { fails.Add($"{e.GetType().Name}: {e.Message}"); }
@@ -322,6 +330,87 @@ public partial class HitPickCheck : Node3D
         if (!replayed || !s.InHit() || s.Seq() != fly)
             fails.Add($"{s.Who} '{prefix}' fly end: replayed {replayed}, in hit {s.InHit()}, plays '{s.Seq()}' ({len:0.00} s clip)");
         s.Idle();
+    }
+
+    /// <summary>The own PC's input at <paramref name="at"/> of a hit with no duration (it ends with its sequence): a held move
+    /// and a jump press each a frame, and the casts the HUD's keys would ask. Returns the state each input left it in.</summary>
+    (bool hit, Player.MoveState afterMove, Player.MoveState afterJump, bool skills, bool sequenceSkills) At(Subject s, float at)
+    {
+        var pc = s.Pc;
+        s.Idle();
+        s.Draw(() => 0);
+        s.Enter(new StateHitData { SpeedRate = 1f }, true);
+        var clip = s.Seq().Length > 0 ? s.Anim.GetAnimation(s.Seq()) : null;
+        if (clip == null) return (false, pc.State, pc.State, false, false);
+        float len = (float)clip.Length;
+        Run(s, len, () => s.Anim.CurrentAnimationPosition >= at * len);
+        bool inHit = s.InHit();
+        bool skills = pc.PollsSkills, seq = pc.PollsSequenceSkills;
+        pc.Input2 = new Vector2(0, 1);
+        s.Tick(Dt);
+        var afterMove = pc.State;
+        pc.Input2 = Vector2.Zero;
+        if (afterMove == Player.MoveState.Hit)
+        {
+            pc.JumpHeld = true;
+            s.Tick(Dt);
+            pc.JumpHeld = false;
+        }
+        var afterJump = pc.State;
+        s.Idle();
+        return (inHit, afterMove, afterJump, skills, seq);
+    }
+
+    void Escapes(Subject s)
+    {
+        var saved = Player.EscapeHit;
+        var data = EscapeHitMethods.From(Ms2.Ui.FeatureElements.Constants(packs));
+        try
+        {
+            if (data.Skill != 0 || data.Jump != 0 || data.Move != 0)
+                fails.Add($"{s.Who}: the data's EscapeHit constants are not all 0 (skill {data.Skill}, jump {data.Jump}, move {data.Move})");
+            foreach (float at in new[] { 0.5f, 0.8f })
+            {
+                Player.EscapeHit = data;
+                var r = At(s, at);
+                Count("escape: the data's constants");
+                if (!r.hit || r.afterMove != Player.MoveState.Hit || r.afterJump != Player.MoveState.Hit || !r.skills || r.sequenceSkills)
+                    fails.Add($"{s.Who} at {at:P0}, the data's constants: in hit {r.hit}, move -> {r.afterMove}, jump -> {r.afterJump}, "
+                              + $"asks skills {r.skills}, sequence skills {r.sequenceSkills}; wants the hit kept, skills without a sequence only");
+                Player.EscapeHit = new EscapeHitMethods { Move = 1 };
+                r = At(s, at);
+                Count("escape: move");
+                if (r.afterMove != Player.MoveState.Walk) fails.Add($"{s.Who} at {at:P0}, EscapeHitMethodMove 1: move -> {r.afterMove}, not Walk");
+                Player.EscapeHit = new EscapeHitMethods { Jump = 1 };
+                r = At(s, at);
+                Count("escape: jump");
+                if (r.afterMove != Player.MoveState.Hit || r.afterJump != Player.MoveState.Jump)
+                    fails.Add($"{s.Who} at {at:P0}, EscapeHitMethodJump 1: move -> {r.afterMove}, jump -> {r.afterJump}, not Hit then Jump");
+                Player.EscapeHit = new EscapeHitMethods { Skill = 1 };
+                r = At(s, at);
+                Count("escape: skill");
+                if (!r.skills || !r.sequenceSkills || r.afterMove != Player.MoveState.Hit)
+                    fails.Add($"{s.Who} at {at:P0}, EscapeHitMethodSkill 1: asks skills {r.skills}, sequence skills {r.sequenceSkills}, move -> {r.afterMove}");
+            }
+            // a rising lift: StateHit::vfunc_8 returns before State::vfunc_8, so no skill is asked; once it falls, the poll is back
+            Player.EscapeHit = new EscapeHitMethods { Skill = 1, Move = 1 };
+            s.Idle();
+            s.Enter(new StateHitData { SpeedRate = 1f, Duration = 1f, UpDistance = 100f }, true);
+            s.Tick(Dt);
+            bool risingSkills = s.Pc.PollsSkills, risingSeq = s.Pc.PollsSequenceSkills;
+            s.Pc.Input2 = new Vector2(0, 1);
+            s.Tick(Dt);
+            s.Pc.Input2 = Vector2.Zero;
+            var risingMove = s.Pc.State;
+            Count("escape: rising lift");
+            if (risingSkills || risingMove != Player.MoveState.Hit)
+                fails.Add($"{s.Who} rising lift: asks skills {risingSkills} (sequence {risingSeq}), move -> {risingMove}; wants none and the hit kept");
+            Run(s, 1.5f, () => s.Pc.PollsSkills || !s.InHit());
+            Count("escape: falling lift");
+            if (!s.Pc.PollsSkills) fails.Add($"{s.Who} lift: the skills are not asked again after it rises (in hit {s.InHit()})");
+            s.Idle();
+        }
+        finally { Player.EscapeHit = saved; }
     }
 
     void Dead(Subject s)

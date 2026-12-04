@@ -30,8 +30,18 @@ public partial class Player : ISkillMotionOwner
     /// MyPC::vfunc_104(false, ...): the request's m_b38 is false, and CSkillSystem::FUN_141769b70 (skillslot.cpp:3011-3012) refuses
     /// every skill whose level has a sequence name with reason 1, silently; the pc stays on the ladder, the rope or the wall. The walking,
     /// standing, jumping and swimming states also call State::FUN_1417b9460 (state.cpp:984-991), which asks with m_b38 true.
+    /// StateHit::vfunc_8 (statehit.cpp:178-198) calls State::vfunc_8 (m_b38 false) each frame, and FUN_1417b9460 only with
+    /// EscapeHitMethodSkill set and vfunc_63 not 0 (<see cref="EscapeHit"/>; the data sets all hold 0), so a hit refuses the
+    /// sequence skills from its start to its end: its 70% timer (statehit.cpp:108) has no reader (<see cref="EnterHit"/>).
     /// </summary>
-    public bool PollsSequenceSkills => !InClimbState;
+    public bool PollsSequenceSkills => !InClimbState && (!InHitState || (EscapeHit.Skill != 0 && CanAct));
+
+    /// <summary>Whether the move state asks for a cast at all (State::vfunc_8): StateHit::vfunc_8 returns before it while the
+    /// hit's lift rises (statehit.cpp:180-181).</summary>
+    public bool PollsSkills => !(InHitState && lift.Active && !lift.Falling);
+
+    /// <summary>StateHit (0xd) without the own cast's sequence over it (<see cref="ClientStateId"/>).</summary>
+    bool InHitState => skillSequence == null && State == MoveState.Hit;
 
     /// <summary>The ladder, rope or climb wall state (ids 8, 9, 0x1d).</summary>
     public bool InClimbState => State is MoveState.Ladder or MoveState.Rope or MoveState.Climb;
