@@ -87,6 +87,11 @@ public sealed class FieldTracker {
     readonly Dictionary<int, int> petOwners = new();
     /// <summary>The npc table's view of an npc id (boss layout, property tag). Without it every npc reads as a plain one.</summary>
     public Func<int, NpcLayout> NpcLayoutOf { get; set; } = _ => default;
+
+    List<NpcSync> spareBlocks;
+    Func<int, bool> isBossObject;
+    /// <summary>Whether the npc of the object id is a boss (its sync block holds the owner actor); call under the gate.</summary>
+    bool IsBossObject(int id) => npcs.TryGetValue(id, out var st) && NpcLayoutOf(st.NpcId).IsBoss;
     public IReadOnlyList<NpcState> NpcSnapshot() { lock (gate) return npcs.Values.Select(n => new NpcState { ObjectId = n.ObjectId, NpcId = n.NpcId, Moves = n.Moves, Position = n.Position, YawDegrees = n.YawDegrees }).ToList(); }
     readonly Dictionary<int, Actor> actors = new();
     public ConcurrentQueue<ReplayEvent> Events { get; } = new();
@@ -183,9 +188,12 @@ public sealed class FieldTracker {
                 break;
             }
             case Ms2.Net.Inbound.NpcControl: {
-                NpcControl c;
-                lock (gate) c = NpcControl.Read(p.Reader(), id => npcs.TryGetValue(id, out var st) && NpcLayoutOf(st.NpcId).IsBoss);
-                foreach (var b in c.Blocks) {
+                // the blocks go in a list kept for the next packet (taken, so a second caller makes its own) and the boss lookup is one
+                // delegate per tracker: the packet comes several times a second per field
+                var blocks = Interlocked.Exchange(ref spareBlocks, null) ?? new List<NpcSync>();
+                blocks.Clear();
+                lock (gate) NpcControl.ReadBlocks(p.Reader(), isBossObject ??= IsBossObject, blocks);
+                foreach (var b in blocks) {
                     lock (gate) {
                         if (!npcs.TryGetValue(b.ObjectId, out var st)) continue;
                         st.Position = b.Position.ToVector3(); st.YawDegrees = b.RotationZ; st.Moves++;
@@ -195,6 +203,8 @@ public sealed class FieldTracker {
                     }
                     Events.Enqueue(new NpcMovedEvent(Time, b));
                 }
+                blocks.Clear();
+                spareBlocks = blocks;
                 break;
             }
             case Ms2.Net.Inbound.SkillUse: Events.Enqueue(new SkillUsedEvent(Time, SkillUse.Read(p.Reader()))); break;

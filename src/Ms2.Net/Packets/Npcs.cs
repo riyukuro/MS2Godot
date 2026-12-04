@@ -157,15 +157,19 @@ public sealed class NpcSync {
     /// another state or a tail shorter than the client reads.</summary>
     public Replay.NpcHitData? HitData => State == 0xd ? Replay.NpcHitData.Read(Tail) : null;
 
-    public static NpcSync Read(ByteReader r, Func<int, NpcLayout> layoutOf) {
+    /// <summary>The block that ends at <paramref name="end"/> (a position in <paramref name="r"/>), read in place: its tail is what is left up
+    /// to the end. <paramref name="isBossObject"/> answers by object id whether the owner actor is in the block.</summary>
+    public static NpcSync Read(ByteReader r, int end, Func<int, bool> isBossObject) {
         var s = new NpcSync { ObjectId = r.ReadInt(), Flags = r.ReadByte(), Position = r.ReadVec3S(), RotationZ = r.ReadShort() / 10f, Velocity = r.ReadVec3S(), AnimSpeed = r.ReadShort() / 100f };
-        if (layoutOf(s.ObjectId).IsBoss) s.OwnerActor = r.ReadInt();
+        if (isBossObject(s.ObjectId)) s.OwnerActor = r.ReadInt();
         s.State = r.ReadByte(); s.Sequence = r.ReadShort(); s.Serial = r.ReadUShort();
         if (s.Sequence is -2 or -3) {
             if (r.ReadByte() != 0) { s.JumpAbsolute = true; s.JumpFrom = r.ReadVec3(); s.JumpTo = r.ReadVec3(); s.JumpWidth = r.ReadFloat(); s.JumpScale = r.ReadFloat(); }
             else s.JumpTo = r.ReadVec3();
         }
-        s.Tail = r.ReadBytes(r.Available);
+        int tail = end - r.Position;
+        if (tail < 0) throw new System.IO.InvalidDataException($"npc {s.ObjectId}'s sync block read {-tail} bytes past its end");
+        s.Tail = tail > 0 ? r.ReadBytes(tail) : Array.Empty<byte>();
         return s;
     }
 }
@@ -178,14 +182,21 @@ public sealed class NpcControl {
     public List<NpcSync> Blocks = new();
     public static NpcControl Read(ByteReader r, Func<int, bool> isBossObject) {
         var c = new NpcControl();
+        ReadBlocks(r, isBossObject, c.Blocks);
+        return c;
+    }
+
+    /// <summary>The blocks added to <paramref name="blocks"/>, each read in place in <paramref name="r"/> (no copy of the block, no
+    /// reader for it): a field's npcs move in one of these several times a second.</summary>
+    public static void ReadBlocks(ByteReader r, Func<int, bool> isBossObject, List<NpcSync> blocks) {
         int n = (ushort) r.ReadShort();
+        blocks.EnsureCapacity(blocks.Count + n);
         for (int i = 0; i < n; i++) {
             int size = (ushort) r.ReadShort();
-            var block = new ByteReader(r.ReadBytes(size));
-            c.Blocks.Add(NpcSync.Read(block, id => new NpcLayout(isBossObject(id), false)));
+            if (size > r.Available) throw new System.IO.InvalidDataException($"NpcControl block of {size} bytes with {r.Available} left");
+            blocks.Add(NpcSync.Read(r, r.Position + size, isBossObject));
         }
         r.ExpectEnd("NpcControl");
-        return c;
     }
 }
 
