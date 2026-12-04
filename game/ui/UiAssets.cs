@@ -285,25 +285,26 @@ public sealed class UiAssets
         return tex;
     }
 
+    /// <summary>The locale folder of the data (g_strLocaleDir, <see cref="TablePath.Region"/>): "kr" or "na".</summary>
+    string ImageRegion => imageRegion ??= TablePath.Region(e => Packs.Exists("Xml", e));
+    string imageRegion;
+
     /// <summary>
     /// The same read as <see cref="ImageFile"/> (a DDS or PNG of Resource/Image, null when absent) without the session
     /// cache: for a caller that keeps its own small cache and draws nothing for a missing image (the debug item browser
     /// loads an icon when its cell becomes visible; many items have no icon in the data). A missing image is quiet, as
     /// <see cref="ImageFile"/>'s cache/branch is; a read error warns like it does there.
     /// </summary>
-    /// <summary>The locale folder of the data (g_strLocaleDir, <see cref="TablePath.Region"/>): "kr" or "na".</summary>
-    string ImageRegion => imageRegion ??= TablePath.Region(e => Packs.Exists("Xml", e));
-    string imageRegion;
-
     public Texture2D ImageFileUncached(string entry)
     {
         if (string.IsNullOrEmpty(entry)) return null;
         Texture2D tex = null;
         try
         {
-            // CPackFile::Read: the data's locale folder first (the GMS2 story book pages are only in "<book>/na/")
-            var name = TablePath.ResolveEntry(e => Packs.Exists("Resource/Image", e), entry, ImageRegion)
-                ?? Packs.FindByFileName("Resource/Image", System.IO.Path.GetFileName(entry));
+            // CPackFile::Read: the NA mode folder ("<dir>/na/en/"), then the data's locale folder (the GMS2 story book pages
+            // are only in "<book>/na/"), then the plain entry; then the same file name elsewhere, story book pages excepted
+            var name = TablePath.ImageEntry(e => Packs.Exists("Resource/Image", e), e => Packs.FindByFileName("Resource/Image", e),
+                entry, ImageRegion, Language);
             if (name != null)
             {
                 var bytes = Packs.Read("Resource/Image", name);

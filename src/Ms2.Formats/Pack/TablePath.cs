@@ -46,13 +46,36 @@ public static class TablePath
         return entry[..(slash + 1)] + region + "/" + entry[(slash + 1)..];
     }
 
-    /// <summary>CPackFile::Read (@0x1406b0e20, ms2filestring.cpp:350) of a file that is not a string file: the locale entry
-    /// (<see cref="LocaleEntry"/>) when the archive holds it, else the entry as given; null when it holds neither.</summary>
-    public static string ResolveEntry(Func<string, bool> exists, string entry, string region)
+    /// <summary>CPackFile::Read (@0x1406b0e20, ms2filestring.cpp:350) of a file that is not a string file: in the NA locale
+    /// mode (g_nLocaleMode 2, which FUN_1406509e0 localepath.cpp:601 sets with the "na/" folder) first the mode entry, the
+    /// locale folder and the string folder <paramref name="language"/> in front of the file name
+    /// ("etc/statpoint.png" -> "etc/na/en/statpoint.png"); then the locale entry (<see cref="LocaleEntry"/>), then the entry
+    /// as given; null when the archive holds none of them.</summary>
+    public static string ResolveEntry(Func<string, bool> exists, string entry, string region, string language = null)
     {
         if (string.IsNullOrEmpty(entry)) return null;
+        if (region == "na" && !string.IsNullOrEmpty(language))
+        {
+            string mode = LocaleEntry(entry, region + "/" + language.ToLowerInvariant());
+            if (exists(mode)) return mode;
+        }
         string local = LocaleEntry(entry, region);
         if (exists(local)) return local;
         return exists(entry) ? entry : null;
+    }
+
+    /// <summary>
+    /// A Resource/Image read of the port (UiAssets.ImageFileUncached): <see cref="ResolveEntry"/>, else the first entry of the
+    /// archive with the same file name (<paramref name="byFileName"/> of the entry, the port's rescue for a path the data
+    /// keeps in another folder). Story book pages get no rescue: CPackFile::Read finds nothing for a page the data lacks and
+    /// the viewer shows no image, while their numbered names ("01.png") are in many folders, so a match by name would be
+    /// another picture.
+    /// </summary>
+    public static string ImageEntry(Func<string, bool> exists, Func<string, string> byFileName, string entry, string region, string language)
+    {
+        if (string.IsNullOrEmpty(entry)) return null;
+        var name = ResolveEntry(exists, entry, region, language);
+        if (name != null || entry.Replace('\\', '/').StartsWith("storybook/", StringComparison.OrdinalIgnoreCase)) return name;
+        return byFileName(entry);
     }
 }
