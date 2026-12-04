@@ -312,6 +312,11 @@ public sealed class AdditionalBuffList
     public IBuffStrip Strip;
     /// <summary>The effect service the effects play through; null = none are played.</summary>
     public IBuffMotionEffects Effects;
+
+    /// <summary>The own PC's list only: the removes the list takes before the field queue reaches them. A remove's stop
+    /// effects wait for its queued event (<see cref="QueuedBuffRemovals.HoldStop"/>), as the client runs OnBuff in packet order
+    /// after the damage records read ahead of it. Null = the stop effects play at once.</summary>
+    public QueuedBuffRemovals QueuedRemovals;
     /// <summary>m_pOwner->vfunc_84(): the owner's buff balloon, null for none (no balloon movie, or a PC not yet added).</summary>
     public Func<IBuffBalloon> Balloon;
     /// <summary>Unk_AcFindUI(20029): the target bar, null when none is loaded.</summary>
@@ -992,6 +997,7 @@ public sealed class AdditionalBuffList
     /// <summary>OnBuff's three modes for the local player.</summary>
     public void Apply(BuffPacket p)
     {
+        QueuedRemovals?.Flush(p.Key);   // an earlier remove of the key ran before this packet in the client
         switch (p.Mode)
         {
             case BuffPacket.Add: Add(p); break;
@@ -1028,7 +1034,7 @@ public sealed class AdditionalBuffList
     public void Remove(int key, int casterId)
     {
         if (!map.TryGetValue(key, out var b)) return;
-        StopEffects(b, casterId);
+        if (QueuedRemovals?.HoldStop(key, () => StopEffects(b, casterId)) != true) StopEffects(b, casterId);
         map.Remove(key);
         Bump();
         RemoveBuffUI(b);
@@ -1203,9 +1209,9 @@ public sealed class AdditionalBuffList
 
     /// <summary>
     /// <see cref="PlayInvokeEffectsByEvent(int)"/> as a queued record sees the list, in packet order: the entries a remove read
-    /// after the record already took from it (<paramref name="removed"/>, the own PC's) play too, after the list's.
-    /// STILL-OPEN: the client plays such an entry's invoke effect before the remove's stop effect; here the remove ran first, so
-    /// the stop effect is already played.
+    /// after the record already took from it (<paramref name="removed"/>, the own PC's) play too, after the list's. Such a
+    /// remove's stop effect waits for the remove's queued event (<see cref="QueuedRemovals"/>), so the invoke effect plays
+    /// first, as in the client's packet order.
     /// </summary>
     public void PlayInvokeEffectsByEvent(int invokeEvent, QueuedBuffRemovals removed)
     {
@@ -1452,16 +1458,43 @@ public sealed class AdditionalBuffList
 public sealed class QueuedBuffRemovals
 {
     readonly Dictionary<int, AdditionalBuff> leaving = new();
+    readonly Dictionary<int, int> inFlight = new();
+    readonly Dictionary<int, Action> stops = new();
 
     /// <summary>A remove of <paramref name="key"/> taken by the list, with the entry it held then (null for none).</summary>
     public void Removed(int key, AdditionalBuff entry)
     {
         if (entry != null) leaving[key] = entry;
         else leaving.Remove(key);
+        inFlight[key] = inFlight.GetValueOrDefault(key) + 1;
     }
 
-    /// <summary>The remove of <paramref name="key"/> reached in the queue: the records after it see the list alone.</summary>
-    public void Drained(int key) => leaving.Remove(key);
+    /// <summary>The remove of <paramref name="key"/> reached in the queue: the records after it see the list alone. The last
+    /// remove of the key in flight plays its held stop effects (Remove @0x14096f500's StopEffects, in the client's order).</summary>
+    public void Drained(int key)
+    {
+        leaving.Remove(key);
+        int n = inFlight.GetValueOrDefault(key) - 1;
+        if (n > 0) { inFlight[key] = n; return; }
+        inFlight.Remove(key);
+        Flush(key);
+    }
+
+    /// <summary>The list's remove of <paramref name="key"/> keeps its stop effects until the remove drains; false when no
+    /// remove of the key is in flight (it drained already, or the packet was not counted), so they play at once.</summary>
+    public bool HoldStop(int key, Action stop)
+    {
+        if (inFlight.GetValueOrDefault(key) == 0) return false;
+        Flush(key);
+        stops[key] = stop;
+        return true;
+    }
+
+    /// <summary>Plays the held stop effects of <paramref name="key"/> now: a later packet of the key comes after them.</summary>
+    public void Flush(int key)
+    {
+        if (stops.Remove(key, out var stop)) stop();
+    }
 
     /// <summary>The entry of <paramref name="key"/> a queued record sees: the list's, else the one a later remove took.</summary>
     public AdditionalBuff Find(AdditionalBuffList list, int key) => list?.Find(key) ?? leaving.GetValueOrDefault(key);
@@ -1470,5 +1503,6 @@ public sealed class QueuedBuffRemovals
     public Dictionary<int, AdditionalBuff>.ValueCollection Held => leaving.Values;
 
     public int Count => leaving.Count;
-    public void Clear() => leaving.Clear();
+    /// <summary>The field is left: the entries and the held stop effects are dropped with the field's effects.</summary>
+    public void Clear() { leaving.Clear(); inFlight.Clear(); stops.Clear(); }
 }

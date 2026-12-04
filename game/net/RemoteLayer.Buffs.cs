@@ -36,6 +36,9 @@ public partial class RemoteLayer
     /// <summary>OnBuff mode 1 for the own PC, before its list takes it: the entry it held stays found by the queued records.</summary>
     internal void OwnBuffRemoving(int key, AdditionalBuff held) => ownRemovals.Removed(key, held);
 
+    /// <summary>The own list's removes in flight, whose stop effects wait for their queued event.</summary>
+    internal QueuedBuffRemovals OwnRemovals => ownRemovals;
+
     /// <summary>The own PC's entry of a key as a queued record sees it, in packet order.</summary>
     AdditionalBuff OwnEntry(int key) => ownRemovals.Find(LiveSession.Instance?.OwnBuffList, key);
 

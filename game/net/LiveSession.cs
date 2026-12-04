@@ -2838,6 +2838,7 @@ public partial class LiveSession : Node
                     if (LiveCheck) GD.Print($"live: own buff {b.Describe()}");
                     LastOwnBuff = b;
                     if (b.Mode == BuffPacket.Remove) remote?.OwnBuffRemoving(b.Key, OwnBuffList?.Find(b.Key));
+                    if (OwnBuffList != null) OwnBuffList.QueuedRemovals = remote?.OwnRemovals;   // the field's queue, null without one
                     OwnBuff(b);
                 }
             }
