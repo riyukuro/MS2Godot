@@ -8,6 +8,10 @@
 //   MS2_CENSUS_STEP / _NEAR       the npc grid's spacing and distance
 //   MS2_CENSUS_WARM / _FRAMES     frames before measuring (900) and measured frames (1200)
 //   MS2_CENSUS_SHOT=file.png      a screenshot at the end
+//   MS2_CENSUS_HITS=n             n hits a frame by the PC on the npcs in turn, through the hud's damage text
+//   MS2_CENSUS_HIT_GRADE=g        their grade (default 1, critical; 0 normal)
+//                                 (DamageText.OnNpc, as a skill damage record shows them); the summary adds the hits' own
+//                                 time and managed bytes per hit over the measured frames
 // Prints "census <case> w<k> ..." per 120 frames, then "census-summary <case> key value ..." (frame, render, the process span
 // and on Linux the main thread's user/kernel split from /proc/thread-self), "census-device" and "census-vis", then quits.
 using System;
@@ -66,6 +70,9 @@ public sealed partial class GpuCensus : Node
     const double Hold = 1.5;
     double clock, sampleUs; int sampled;
     ThreadTimes t0;
+    Ms2Godot.Ui.DamageText damage;
+    int hits, hitNext, hitGrade;
+    long hitTicks, hitBytes, hitCount;
 
     public override void _Ready()
     {
@@ -73,6 +80,8 @@ public sealed partial class GpuCensus : Node
         walk = Env("MS2_CENSUS_WALK") == "1";
         warm = EnvI("MS2_CENSUS_WARM", 900);
         frames = EnvI("MS2_CENSUS_FRAMES", 1200);
+        hits = EnvI("MS2_CENSUS_HITS", 0);
+        hitGrade = EnvI("MS2_CENSUS_HIT_GRADE", 1);
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = 0;
         ProcessPriority = int.MaxValue; ProcessPhysicsPriority = int.MaxValue;
@@ -137,6 +146,8 @@ public sealed partial class GpuCensus : Node
             }
             GD.Print($"census {name}: npcs {list.Count} ({spawn}) at pc {at} fwd {fwd}");
         }
+        if (hits > 0 && npcs != null) damage = Under<Ms2Godot.Ui.DamageText>(GetTree().Root).FirstOrDefault();
+        if (hits > 0) GD.Print($"census {name}: {hits} critical hits a frame on {(damage == null ? "no damage text" : ids.Count + " npcs")}");
         int nfx = EnvI("MS2_CENSUS_FX", 0);
         if (nfx > 0)
         {
@@ -177,6 +188,22 @@ public sealed partial class GpuCensus : Node
                 var (pos, rot) = placed[oid];
                 npcs.Move(new NpcMovedEvent(0, new NpcSync { ObjectId = oid, Position = pos, RotationZ = rot, Sequence = (short)sk[idx % sk.Length], AnimSpeed = 1 }));
             }
+        if (damage != null && ids.Count > 0)
+        {
+            bool measured = frame - SpawnAt - warm > 0;
+            long b0 = GC.GetAllocatedBytesForCurrentThread(), t = System.Diagnostics.Stopwatch.GetTimestamp();
+            for (int h = 0; h < hits; h++)
+            {
+                int k = hitNext++;
+                damage.OnNpc(npcs.Placed(ids[k % ids.Count]), 10000 + k * 7919 % 990000, hitGrade);
+            }
+            if (measured)
+            {
+                hitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t;
+                hitBytes += GC.GetAllocatedBytesForCurrentThread() - b0;
+                hitCount += hits;
+            }
+        }
         if (walk && player != null)
         {
             int f = walkFrame++;
@@ -210,7 +237,8 @@ public sealed partial class GpuCensus : Node
               $"all_user {PerFrame(t1.AllUserMs - t0.AllUserMs)} all_kernel {PerFrame(t1.AllKernelMs - t0.AllKernelMs)} main_vcsw {PerFrame(t1.Vcsw - t0.Vcsw)}";
         GD.Print($"census-summary {name} frames {n} wall_s {wallS:F1} fps {(n / wallS):F1} frame_ms {Avg(0)} frame_max {Max(1, "F1")} gpu_avg {Avg(2)} gpu_worst_window {Max(2)} gpu_max {Max(3)} rcpu {Avg(4)} " +
                  $"proc_span {Avg(14)} phys_span_per_frame {Avg(15)} process_maxps {Avg(11)} physics_maxps {Avg(12)} {sched} " +
-                 $"drawn {Avg(13, "F0")} draws {Avg(5, "F0")} draws_max {Max(6, "F0")} prims {Avg(7, "F0")} prims_max {Max(8, "F0")} drawn_max {Max(9, "F0")} vmem {Max(10, "F1")} sample_us {sampleUs / Math.Max(1, sampled):F1}");
+                 $"drawn {Avg(13, "F0")} draws {Avg(5, "F0")} draws_max {Max(6, "F0")} prims {Avg(7, "F0")} prims_max {Max(8, "F0")} drawn_max {Max(9, "F0")} vmem {Max(10, "F1")} sample_us {sampleUs / Math.Max(1, sampled):F1}" +
+                 (hits > 0 ? $" hits {hitCount} hit_us {hitTicks * 1e6 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, hitCount):F2} hit_bytes {(double)hitBytes / Math.Max(1, hitCount):F1} damage_numbers {damage?.Count ?? -1}" : ""));
         var size = DisplayServer.WindowGetSize();
         GD.Print($"census-device {name} display {DisplayServer.GetName()} window {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");
         VisCensus();

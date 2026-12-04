@@ -7,7 +7,8 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Headless check (res://tests/damage_pool.tscn): the damage text's pools leave nothing behind when the HUD goes. The
-/// pooled nodes are outside the tree, so the tree's free does not reach them. It counts the engine's objects, makes a
+/// pooled nodes are outside the tree, so the tree's free does not reach them, but for the released clips kept hidden on
+/// the stage, which go with it. It counts the engine's objects, makes a
 /// DamageText (its load fills the pools with one clip of each common look), warms it twice more, frees it with its
 /// parent as hud.tscn's change of scene does, and counts again after a full GC. Fails when the pools were empty after
 /// the warm-up or when the objects did not go back to the first count. Quits with 0 when all hold, else 1.

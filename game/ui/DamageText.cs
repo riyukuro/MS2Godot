@@ -186,6 +186,10 @@ public sealed partial class DamageText : CanvasLayer
     readonly Dictionary<string, Stack<AniSet>> aniPool = new();
     readonly Stack<Num> numPool = new();
     readonly Stack<Clip> clipPool = new();
+    // released clips still on the stage, hidden, with their ani in the wrapper, by ani class and container: a node entering
+    // the tree costs Godot's enter-tree notifications (each a managed call on a C# node), so a reused clip skips the wrapper's
+    // and the ani's and only its number enters
+    readonly Dictionary<(string Cls, int Container), Stack<Clip>> keptClips = new();
     readonly Stack<Entry> entryPool = new();
 
     // GFxMovieDamage's gem fonts (m_90): the font movies by id text
@@ -243,12 +247,13 @@ public sealed partial class DamageText : CanvasLayer
         Release(clip);
     }
 
-    /// <summary>The nodes the pools hold, for the checks: they are outside the tree.</summary>
+    /// <summary>The nodes the pools hold, for the checks: outside the tree, but for the kept clips (hidden in their containers).</summary>
     public int PooledNodes
     {
         get
         {
             int n = numPool.Count + clipPool.Count;
+            foreach (var st in keptClips.Values) n += st.Count;
             foreach (var mp in nodePool.Values) foreach (var st in mp.Nodes.Values) n += st.Count;
             foreach (var st in aniPool.Values) n += st.Count;
             return n;
@@ -260,9 +265,11 @@ public sealed partial class DamageText : CanvasLayer
         if (what == NotificationPredelete) FreePools();
     }
 
-    /// <summary>The HUD goes: the pooled nodes are outside the tree, so the tree's free does not reach them.</summary>
+    /// <summary>The HUD goes: the pooled nodes are outside the tree, so the tree's free does not reach them. The kept clips are
+    /// in it and go with it.</summary>
     void FreePools()
     {
+        keptClips.Clear();
         foreach (var mp in nodePool.Values) mp.Free();
         nodePool.Clear();
         foreach (var st in aniPool.Values) while (st.TryPop(out var set)) set.Ani.Free();
@@ -287,6 +294,7 @@ public sealed partial class DamageText : CanvasLayer
         epoch++;
         foreach (var mp in nodePool.Values) mp.Free();
         foreach (var st in aniPool.Values) while (st.TryPop(out var set)) set.Ani.Free();
+        foreach (var st in keptClips.Values) while (st.TryPop(out var c)) Discard(c);
         for (int i = 0; i < clips.Count; i++) if (!clips[i].Gone) Rebuild(clips[i]);
     }
 
@@ -622,13 +630,20 @@ public sealed partial class DamageText : CanvasLayer
     Clip Build(DamageLook look, ReadOnlySpan<char> value, bool isNumber, string grade, string iconPath, float scale, float alpha)
     {
         if (look.Glyphs == null) return null;
-        var clip = clipPool.TryPop(out var pooled) ? pooled : new Clip();
+        Clip clip;
+        if (keptClips.TryGetValue((look.Ani.Class, look.Container), out var kept) && kept.TryPop(out clip))
+            containers[look.Container].MoveChild(clip.Wrap, -1);    // drawn over the older numbers, as a new one added last
+        else
+        {
+            clip = clipPool.TryPop(out var pooled) ? pooled : new Clip();
+            clip.Container = -1;
+        }
         clip.Look = look; clip.IsNumber = isNumber; clip.GradeName = grade; clip.IconPath = iconPath; clip.Scale = scale; clip.Alpha = alpha;
         if (clip.Value.Length < value.Length) clip.Value = new char[value.Length];
         value.CopyTo(clip.Value);
         clip.ValueLen = value.Length;
-        clip.Gone = false; clip.Frame = 0; clip.Age = 0; clip.Container = -1;
-        if (!Assemble(clip)) { clipPool.Push(clip); return null; }
+        clip.Gone = false; clip.Frame = 0; clip.Age = 0;
+        if (!Assemble(clip)) { Discard(clip); return null; }
         clips.Add(clip);
         return clip;
     }
@@ -646,7 +661,7 @@ public sealed partial class DamageText : CanvasLayer
         if (look.Font != null && !fontMovies.TryGetValue(look.Font, out glyphs)) return false;
         var number = Number(look, glyphs, value, isNumber, grade, iconPath, out float h);     // the DamageMovie, made before the ani
         if (number == null) return false;
-        var set = TakeAni(look.Ani.Class);
+        var set = clip.Set ?? TakeAni(look.Ani.Class);    // a kept clip has its ani
         if (set == null) { FreeNum(number, epoch); return false; }
         clip.Epoch = epoch;
         clip.Set = set; clip.Ani = set.Ani; clip.Remove = look.Ani.Remove;
@@ -709,7 +724,7 @@ public sealed partial class DamageText : CanvasLayer
         a.Scale = new Vector2(scale, scale);
         a.Modulate = alpha >= 0 ? new Color(1, 1, 1, alpha) : Colors.White;
         var wrap = clip.Wrap;
-        wrap.AddChild(a);
+        if (a.GetParent() != wrap) wrap.AddChild(a);
         if (clip.Container < 0)          // a rebuilt clip keeps its place and its shown state
         {
             wrap.Visible = false;        // hidden until its first placement
@@ -787,27 +802,47 @@ public sealed partial class DamageText : CanvasLayer
 
     /// <summary>
     /// The clip's nodes back to their pools (or freed when built at an old scale): its numbers, critical texts and extra
-    /// effect out of their slots, the ani out of its wrapper and the wrapper out of its container. Run once a killed clip
-    /// leaves the clip list, so a clip is never released twice.
+    /// effect out of their slots. A clip on the stage with an ani at the current scale is kept there, hidden, with the ani in
+    /// its wrapper, for the next number of that ani in that container (<see cref="keptClips"/>); any other has the ani taken
+    /// out of its wrapper and the wrapper out of its container. Run once a killed clip leaves the clip list, so a clip is
+    /// never released twice.
     /// </summary>
     void Release(Clip c)
+    {
+        bool keep = c.Container >= 0 && c.Set != null && c.Set.Epoch == epoch;
+        Strip(c, keep);
+        c.Wrap.Visible = false;
+        c.Gen++;
+        if (keep)
+        {
+            var key = (c.Set.Class, c.Container);
+            if (!keptClips.TryGetValue(key, out var st)) keptClips[key] = st = new Stack<Clip>();
+            st.Push(c);
+            return;
+        }
+        if (c.Container >= 0) { containers[c.Container].RemoveChild(c.Wrap); c.Container = -1; }
+        clipPool.Push(c);
+    }
+
+    /// <summary>A clip that holds no number back to the plain pool: its nodes to their pools and the wrapper off the stage.</summary>
+    void Discard(Clip c)
     {
         Strip(c);
         if (c.Container >= 0) { containers[c.Container].RemoveChild(c.Wrap); c.Container = -1; }
         c.Wrap.Visible = false;
-        c.Gen++;
         clipPool.Push(c);
     }
 
-    /// <summary>The clip's nodes out of it (Release's first part): back to their pools, or freed when built at an old scale.</summary>
-    void Strip(Clip c)
+    /// <summary>The clip's nodes out of it (Release's first part): back to their pools, or freed when built at an old scale.
+    /// With <paramref name="keepAni"/> the ani stays in the wrapper and the clip keeps it.</summary>
+    void Strip(Clip c, bool keepAni = false)
     {
         for (int i = 0; i < c.Parts.Count; i++) Give(c.Parts[i], c.Epoch);
         c.Parts.Clear();
         if (c.Number != null) { FreeNum(c.Number, c.Epoch); c.Number = null; }
         if (c.Copy != null) { FreeNum(c.Copy, c.Epoch); c.Copy = null; }
         c.Loop1 = c.Loop2 = c.Loop3 = null;
-        if (c.Set != null)
+        if (c.Set != null && !keepAni)
         {
             var set = c.Set;
             if (set.Ani.GetParent() == c.Wrap) c.Wrap.RemoveChild(set.Ani);
