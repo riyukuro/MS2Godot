@@ -96,12 +96,16 @@ public sealed class PvpRankDuel
 {
     public int State { get; private set; }
     public int League { get; private set; }
-    /// <summary>The rating GetGradeOfRating takes (m_value20).</summary>
-    public int Rating { get; private set; }
-    public int BestRating { get; private set; }
+    /// <summary>The rating GetGradeOfRating takes (m_value20); 1000 until Pvp 0x16 (Reset @0x140dbf090, pvprankduelcomponent.cpp:426).</summary>
+    public int Rating { get; private set; } = 1000;
+    /// <summary>The season best rating (m_value24, UIRankPvPDialog::UpdateOwnRecord's m_seasonBestRating); 1000 until Pvp 0x16 (Reset).</summary>
+    public int BestRating { get; private set; } = 1000;
+    /// <summary>The reward gauge value (m_value28), shown against CurrentRating as "{0} / {1}" (UpdateOwnRecord).</summary>
     public int Gauge { get; private set; }
-    public int Total1 { get; private set; }
-    public int Total2 { get; private set; }
+    /// <summary>The season wins (m_total2c), summed over the history rows.</summary>
+    public int Wins { get; private set; }
+    /// <summary>The season losses (m_total30), summed over the history rows.</summary>
+    public int Losses { get; private set; }
 
     readonly Dictionary<int, PvpDuelRecord> records = new();
     public IReadOnlyDictionary<int, PvpDuelRecord> Records => records;
@@ -116,12 +120,12 @@ public sealed class PvpRankDuel
             case PvpRankDuelOwnRecord o: League = o.League; Rating = o.Rating; BestRating = o.BestRating; Gauge = o.Gauge; break;
             case PvpRankDuelRecords r:
                 records.Clear();
-                Total1 = 0; Total2 = 0;
+                Wins = 0; Losses = 0;
                 foreach (var row in r.Rows)
                 {
                     records[row.Key] = row;
-                    Total1 += row.Value1;
-                    Total2 += row.Value2;
+                    Wins += row.Wins;
+                    Losses += row.Losses;
                 }
                 break;
         }

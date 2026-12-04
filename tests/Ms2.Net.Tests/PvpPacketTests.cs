@@ -113,6 +113,17 @@ public class PvpPacketTests {
         Assert.That(() => PvpMessage.Read(R(w => { w.WriteByte(0x71); w.WriteUnicodeString("A"); w.WriteByte(1); w.WriteByte(0); })), Throws.Exception);
     }
 
+    /// <summary>A body one field short fails like the client's read past the end (CIOBuffer::Decode4/Decode8 throw): mode 4 without
+    /// the name (guildmanager.cpp:1221), 9 without its i32 (scenestategame.cpp:5030), 0x16 with three of its four i32
+    /// (pvprankduelcomponent.cpp OnMessage 0x16), 0x6c with one score (pvpteammembertables.cpp:104). Uses only the old reader's types.</summary>
+    [Test]
+    public void ANewModeOneFieldShortIsRefused() {
+        Assert.That(() => PvpMessage.Read(R(w => { w.WriteByte(4); w.WriteLong(99); })), Throws.Exception);
+        Assert.That(() => PvpMessage.Read(R(w => { w.WriteByte(9); })), Throws.Exception);
+        Assert.That(() => PvpMessage.Read(R(w => { w.WriteByte(0x16); w.WriteInt(1); w.WriteInt(1500); w.WriteInt(1600); })), Throws.Exception);
+        Assert.That(() => PvpMessage.Read(R(w => { w.WriteByte(0x6c); w.WriteInt(1); })), Throws.Exception);
+    }
+
     /// <summary>UIPvPGuildTeamDialog::vfunc_79 (uipvpguildteamdialog.cpp:230-300): RecvOp 0x9A.</summary>
     [Test]
     public void TeamPvpReadsTheRoundAndTheResult() {

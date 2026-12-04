@@ -15,7 +15,7 @@ public abstract record PvpMessage(byte Mode) {
     /// unit_141017950_pvprankinglist.cpp:143-201), the field ranking: 0x67 i64 character id, i32 score, kill, death, n1c;
     /// 0x68 i32 rank; 0x69 i32 string id, unicode name; 0x6a i64 character id, i32 damage (read as unsigned).</item>
     /// <item>4 (CGuildManager::SetTargetGuildAndNotify, guildmanager.cpp:1221): i64 guild id, unicode guild name. The client reads
-    /// the packet through Unk_GuildTarget vfunc_4 (the id) and vfunc_8 (the name); that order is inferred, not read from a body.</item>
+    /// the packet through Unk_GuildTarget's CInputStream base: vfunc_4 is ReadInt64 and vfunc_8 ReadUnicodeString (commonfiles/stream.h).</item>
     /// <item>9: i32 arg (CPVPManager::SetPvPState(1, arg), the arena registration). 10: no body (SetPvPState(0, 0)). 11: i32 arg
     /// (SetPvPState(2, arg), the match is ready). 12: the game rule's wait times (CGameRule::ReadValues, gamerule.cpp:880): u8 count,
     /// then count x (i32 key, i32 value). 0x11: i32 result (0 = the "in the arena field" box).</item>
@@ -152,12 +152,12 @@ public sealed record PvpRankDuelResult(long WinnerId, PvpDuelSide Left, PvpDuelS
 /// <summary>Pvp 0x13: true removes the local player's state flag 1, false moves the player to the lobby point and adds it.</summary>
 public sealed record PvpRankDuelRelease(bool Release) : PvpMessage(0x13);
 
-/// <summary>Pvp 0x16: the own rank duel record: league, rating (GetGradeOfRating's input) and two more values (the best rating and
-/// the gauge value by the recon; unverified).</summary>
+/// <summary>Pvp 0x16: the own rank duel record: league, rating (GetGradeOfRating's input), the season best rating and the reward
+/// gauge value (UIRankPvPDialog::UpdateOwnRecord, uirankpvpdialog.cpp:315: m_value24 and m_value28).</summary>
 public sealed record PvpRankDuelOwnRecord(int League, int Rating, int BestRating, int Gauge) : PvpMessage(0x16);
 
-/// <summary>A rank duel statistic row (RankDuelStatisticalData: key and two counters).</summary>
-public readonly record struct PvpDuelRecord(int Key, int Value1, int Value2);
+/// <summary>A rank duel statistic row (RankDuelStatisticalData: the job group key, its wins and its losses; UpdateHistoryRows).</summary>
+public readonly record struct PvpDuelRecord(int Key, int Wins, int Losses);
 
 /// <summary>Pvp 0x17: the rank duel history; the component sums both counters over the rows.</summary>
 public sealed record PvpRankDuelRecords(PvpDuelRecord[] Rows) : PvpMessage(0x17);

@@ -67,6 +67,14 @@ public class PvpManagerTests
     }
 
     [Test]
+    public void TheRankDuelRatingsStartAt1000()
+    {
+        // CPvpRankDuelComponent's constructor runs Reset (@0x140dbf090): both ratings 1000 before any Pvp 0x16
+        var d = New().RankDuel;
+        Assert.That((d.State, d.League, d.Rating, d.BestRating, d.Gauge, d.Wins, d.Losses), Is.EqualTo((0, 0, 1000, 1000, 0, 0, 0)));
+    }
+
+    [Test]
     public void TheRankDuelFollowsItsModes()
     {
         var d = New().RankDuel;
@@ -80,7 +88,7 @@ public class PvpManagerTests
         d.Apply(new PvpRankDuelUnregistered());
         Assert.That(d.State, Is.EqualTo(0));
         d.Apply(new PvpRankDuelRecords([new PvpDuelRecord(1, 2, 3), new PvpDuelRecord(4, 5, 6), new PvpDuelRecord(1, 10, 20)]));
-        Assert.That((d.Records.Count, d.Records[1], d.Total1, d.Total2), Is.EqualTo((2, new PvpDuelRecord(1, 10, 20), 17, 29)));
+        Assert.That((d.Records.Count, d.Records[1], d.Wins, d.Losses), Is.EqualTo((2, new PvpDuelRecord(1, 10, 20), 17, 29)));
     }
 
     const string ArenaXml = "<ms2><individualArena arenaType='0' arenaName='s_empty_string_IndividualArena' arenaDetail='s_empty_string_IndividualArena'/>"

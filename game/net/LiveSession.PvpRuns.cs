@@ -219,9 +219,11 @@ public partial class LiveSession
             int state = PvpManager.State, sel = PvpManager.Selection, rule = PvpManager.WaitTimes.Count;
             int rating = PvpManager.RankDuel.Rating;
             TeamPvpMessage team = null;
-            TeamPvpReceived += t => team = t;
+            void OnTeam(TeamPvpMessage t) => team = t;
+            TeamPvpReceived += OnTeam;
             bool sent = HandleLocal(new Ms2.Net.Wire.RawPacket(op, b.ToArray()));
             await frames(10);
+            TeamPvpReceived -= OnTeam;      // one handler per step, not one more for every later TeamPvp packet
             var labels = PvpManager.Labels(_ => true).Select(kv => $"{kv.Key}=0x{kv.Value.StringId:x}/{kv.Value.Minutes}").ToArray();
             GD.Print($"live: pvp {step}: handled {sent}, arena state {state} -> {PvpManager.State}, selection {sel} -> {PvpManager.Selection}, " +
                 $"wait rows {rule} -> {PvpManager.WaitTimes.Count} [{string.Join(' ', labels)}], rank duel rating {rating} -> {PvpManager.RankDuel.Rating}, team pvp {team?.GetType().Name ?? "none"}");
