@@ -71,7 +71,8 @@ sealed class WorldMapQuestRig : IQuestContext, IQuestState
     public long? GuildMemberTime { get; set; }
     public bool? AchievementDone(uint id) => null;
     public bool? AchievementGradeCleared(uint id, int grade) => null;
-    public int? FameGrade(int alliance) => null;
+    public Func<int, int?> FameGradeOf = _ => null;
+    public int? FameGrade(int alliance) => FameGradeOf(alliance);
     public int? MasteryGrade(int type) => null;
     public int? DungeonRecord(uint dungeon) => null;
     public int? DungeonEnterState(uint dungeon) => null;
@@ -83,6 +84,7 @@ sealed class WorldMapQuestRig : IQuestContext, IQuestState
     public bool? HasStamp(int questId) => null;
     public int? FieldId { get; set; }
     public int? ParentField(int field) => Meta.ParentFields.TryGetValue(field, out int p) ? p : null;
-    public int? DailyCount(int questId) => 0;
-    public int? WeeklyCount(int questId) => 0;
+    public Func<int, int?> DailyCountOf = _ => 0, WeeklyCountOf = _ => 0;
+    public int? DailyCount(int questId) => DailyCountOf(questId);
+    public int? WeeklyCount(int questId) => WeeklyCountOf(questId);
 }

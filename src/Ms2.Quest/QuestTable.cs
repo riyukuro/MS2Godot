@@ -146,15 +146,16 @@ public sealed class QuestData
     /// <summary>HasProperty (questdata.cpp).</summary>
     public bool HasProperty(int bit) => (Properties & (1 << bit)) != 0;
 
-    /// <summary>property bit 0 "special" (ParseProperty, questdata.cpp:2801): no client code tests it (HasProperty, :1575, is called with
-    /// bits 1 and 3 only); kept as the data holds it.</summary>
+    /// <summary>property bit 0 "special" (ParseProperty, questdata.cpp:2801): the alliance quest dialog's row shows the grade
+    /// "Special" for it instead of the rank (UIAllianceQuestDialog, FUN_140bf7630).</summary>
     public bool Special => HasProperty(0);
     /// <summary>property bit 1 "hidebeginablelist": the quest dialog's list of quests that can be begun skips it (uiquestdialog.cpp:1675, :1701).</summary>
     public bool HideBeginableList => HasProperty(1);
-    /// <summary>property bit 2 "availablecompletionticket": no client code tests it (see <see cref="Special"/>); kept as the data holds it.</summary>
+    /// <summary>property bit 2 "availablecompletionticket": an active alliance quest can be completed with fame completion tickets
+    /// (UIAllianceQuestDialog::CanUseCompletionTicket, with feature 0xef).</summary>
     public bool AvailableCompletionTicket => HasProperty(2);
     /// <summary>property bit 3 "HideWorldMap": the world map's npc quest lines skip the quest, both its start and its complete rows
-    /// (uiworldmapdialog.cpp:1210, :1232). The npc quest icons of the world map are not ported, so nothing tests it here yet.</summary>
+    /// (uiworldmapdialog.cpp:1210, :1232; WorldMapQuests).</summary>
     public bool HideWorldMap => HasProperty(3);
 }
 
@@ -224,6 +225,7 @@ public sealed partial class QuestTable
     readonly Dictionary<int, List<uint>> groupQuests = new();           // m_390: group id -> its quests in id order
     readonly List<uint> autoStartQuests = new();                        // m_128: the auto start quests that are not field missions
     readonly List<uint> postboxQuests = new();                          // m_360: the usePostbox quests, quest id order
+    readonly Dictionary<int, List<uint>> allianceQuests = new();        // m_318: the alliance (type 9) quests by alliance, quest id order
     readonly List<uint> remoteAcceptQuests = new();                     // m_1d8: the remoteAccept useRemote="cinematic" quests, quest id order
     readonly Dictionary<uint, List<uint>> fieldMissionQuests = new();   // m_1f8: a field mission's first field -> its quests
     // m_148[2]: an item id -> the quests (id order; a code naming it twice adds it twice) with a condition of type 3 (kind 0) or 0xad (kind 1) naming it
@@ -722,12 +724,18 @@ public sealed partial class QuestTable
         autoStartQuests.Clear();
         fieldMissionQuests.Clear();
         postboxQuests.Clear();
+        allianceQuests.Clear();
         remoteAcceptQuests.Clear();
         foreach (var (id, d) in quests)
         {
             if (d.UsePostbox) postboxQuests.Add(id);
             if (d.RemoteAccept == 1) remoteAcceptQuests.Add(id);         // :2470-2471 m_1d8, every quest of m_320.m_0 == 1
             if (d.Type != 4 && d.AutoStart && !d.Locking) autoStartQuests.Add(id);
+            if (d.Type == 9)                                              // :2418-2419 m_318 by m_4c
+            {
+                if (!allianceQuests.TryGetValue(d.Alliance, out var a)) allianceQuests[d.Alliance] = a = new List<uint>();
+                a.Add(id);
+            }
             if (d.Type == 4 && d.Fields.Length > 0)
             {
                 if (!fieldMissionQuests.TryGetValue(d.Fields[0], out var f)) fieldMissionQuests[d.Fields[0]] = f = new List<uint>();
@@ -784,6 +792,11 @@ public sealed partial class QuestTable
             chapterQuests[chain] = ordered;
         }
     }
+
+    /// <summary>QuestDataTable::GetQuestIdsByAlliance (@0x14074d2b0, questdata.cpp:1983): m_318, the alliance's type 9 quests in
+    /// quest id order (BuildIndexes adds them in its m_quests walk); empty for an alliance without any.</summary>
+    public IReadOnlyList<uint> QuestIdsByAlliance(int alliance) =>
+        allianceQuests.TryGetValue(alliance, out var l) ? l : Array.Empty<uint>();
 
     /// <summary>QuestDataTable::FUN_14074e0d0 (questdata.cpp @0x14074e0d0): m_360, the postbox quests in quest id order.</summary>
     public IReadOnlyList<uint> PostboxQuestIds => postboxQuests;

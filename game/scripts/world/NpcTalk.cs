@@ -877,7 +877,7 @@ public sealed partial class NpcTalk : Node
         return null;
     }
 
-    /// <summary>The talk uis OpenTalkUi has a port for: the shop, the bank / storage store and the birthday card.</summary>
+    /// <summary>The talk uis OpenTalkUi has a port for: the shop, the bank / storage store, the birthday card and the alliance quest dialog.</summary>
     static bool IsPortedTalkUi(int talkUi) => Ms2.Ui.Hud.NpcTalkUi.IsPorted(talkUi);
 
     /// <summary>Set when the window hid for a talk ui (HideForTalkUi): the Teardown that follows keeps the talk's npc.</summary>

@@ -301,6 +301,16 @@ public sealed class QuestRewards
         return (int)v;
     }
 
+    /// <summary>
+    /// The Lua calcFameCompletionTicketCount(alliance, rank) (CLua::CalcFameCompletionTicketCount, luautil.cpp:1437): the fame
+    /// completion tickets an alliance quest of the rank costs, 90 / 60 / 50 / 20 / 10 for S to D and 0 for none; the alliance is
+    /// not used.
+    /// </summary>
+    public static int LuaFameCompletionTicketCount(int alliance, int rank) => rank switch
+    {
+        0 => 90, 1 => 60, 2 => 50, 3 => 20, 4 => 10, _ => 0,
+    };
+
     // ---- the readers ------------------------------------------------------------------------------------------------
 
     /// <summary>The reader's context (Unk_QuestRewardCalc): the player's level and the guild's npc level (0 without a guild).</summary>

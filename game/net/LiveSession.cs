@@ -1399,6 +1399,8 @@ public partial class LiveSession : Node
     public event Action<string, string> TalkDialogOpen;
     /// <summary>The object id of the npc the open talk is with (0 when none): the enchant dialog's step reports carry it.</summary>
     public int TalkNpcId;
+    /// <summary>GetTalkNpc's data row: the npc table row of <see cref="TalkNpcId"/>, null when no talk is open.</summary>
+    public Ms2.Formats.World.NpcRow TalkNpcRow => TalkNpcId != 0 ? remote?.NpcRowOf(TalkNpcId) : null;
     public void RaiseTalkDialogOpen(string dialog, string argument) => TalkDialogOpen?.Invoke(dialog, argument);
     /// <summary>The party window's and the popup menu's sends (Party 0x2C, RoomDungeon, DungeonReward, Club).</summary>
     public void SendParty(Ms2.Net.Wire.IOutPacket packet) => Send(packet);

@@ -72,6 +72,8 @@ public sealed class NpcScriptTable
         public string Kind;          // select, script, job, monologue
         public int Id;
         public bool RandomPick;
+        /// <summary>m_tag, the "tag" attribute every kind reads (talkscript.cpp:662-746); FindNpcTalkByTag (@0x140856980) looks it up.</summary>
+        public string Tag = "";
         /// <summary>m_questId of a quest script (LoadQuestTalks, talkscript.cpp:660), 0 for npc scripts.</summary>
         public int QuestId;
         /// <summary>
@@ -114,6 +116,8 @@ public sealed class NpcScriptTable
         public List<Script> Scripts = new();
         public Script Select => Scripts.FirstOrDefault(s => s.Kind == "select");
         public Script ById(int id) => Scripts.FirstOrDefault(s => s.Kind == "script" && s.Id == id);
+        /// <summary>FindNpcTalkByTag (@0x140856980, talkscript.cpp:372): the first of the npc's talks with the tag.</summary>
+        public Script ByTag(string tag) => Scripts.FirstOrDefault(s => s.Kind != "monologue" && s.Tag == tag);
     }
 
     readonly Dictionary<int, Npc> npcs = new();
@@ -186,7 +190,7 @@ public sealed class NpcScriptTable
         {
             bool mono = s.Name.LocalName == "monologue";
             if (mono ? available != null && !available(s) : s.Name.LocalName is "select" or "script" or "job" && !kept.Contains(s)) continue;
-            var sc = new Script { Kind = s.Name.LocalName, Id = Int(s, "id"), RandomPick = Int(s, "randomPick") != 0 };
+            var sc = new Script { Kind = s.Name.LocalName, Id = Int(s, "id"), RandomPick = Int(s, "randomPick") != 0, Tag = (string)s.Attribute("tag") ?? "" };
             if (s.Name.LocalName == "script") sc.GotoConditionTalkIds = Ints(s, "gotoConditionTalkID");
             if (mono)
             {

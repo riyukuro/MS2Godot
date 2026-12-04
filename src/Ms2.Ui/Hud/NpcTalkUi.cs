@@ -28,12 +28,12 @@ public static class NpcTalkUi
     };
 
     /// <summary>
-    /// The talk uis our client has a port for (the shop, the bank / storage store, the birthday card). A talk with no script
-    /// opens these (FUN_141b1ff80 :1456-1477, ShowCurrentPage :1636-1663); for the others (0x4e4a, 0x4e97, 0x4f50) the talk
-    /// still ends where the client would open the ui.
+    /// The talk uis our client has a port for (the shop, the bank / storage store, the birthday card, the alliance quest
+    /// dialog). A talk with no script opens these (FUN_141b1ff80 :1456-1477, ShowCurrentPage :1636-1663); for the others
+    /// (0x4e4a, 0x4e97) the talk still ends where the client would open the ui.
     /// </summary>
     public static bool IsPorted(int uiId) =>
-        uiId is Shop.ShopController.UiId or StoreDialogController.UiId or BirthdayCardDialogController.UiId;
+        uiId is Shop.ShopController.UiId or StoreDialogController.UiId or BirthdayCardDialogController.UiId or AllianceQuestDialogController.UiId;
 
     /// <summary>
     /// CNpc::OpenTalkUi's bank branch (@0x141094200, unit_14108e1e0_npcactorandvibrate.cpp:1350-1366): a bank that is not

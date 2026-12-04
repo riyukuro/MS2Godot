@@ -73,6 +73,12 @@ public sealed class FameTexts
     /// the common string s_fame_grade_{grade}.</summary>
     public string GradeName(int alliance, int point) => Common("s_fame_grade_" + Table.GetGradeByPoint(alliance, point));
 
+    /// <summary>FUN_140931250 (@0x140931250): the player's grade in the alliance, GetGradeByPoint of its points.</summary>
+    public int Grade(int alliance) => Table.GetGradeByPoint(alliance, Book.GetFamePoints(alliance));
+
+    /// <summary>FUN_140762f50 (@0x140762f50): the common string s_fame_grade_{grade}.</summary>
+    public string GradeNameOf(int grade) => Common("s_fame_grade_" + grade);
+
     /// <summary>The player's grade name for the alliance (FUN_140762ee0 of GetFamePoints).</summary>
     public string GradeName(int alliance) => GradeName(alliance, Book.GetFamePoints(alliance));
 

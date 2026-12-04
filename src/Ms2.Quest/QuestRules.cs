@@ -390,7 +390,7 @@ public sealed class QuestRules
     /// CQuestManagerCommon::FUN_140747000: the group pick seed of a quest's group kind (character: the high half of the
     /// character id; global and account: 0). Null when the character id is needed and unknown.
     /// </summary>
-    int? Seed(QuestData data) => table.GroupPickKind(data.Require.GroupId) switch
+    public int? Seed(QuestData data) => table.GroupPickKind(data.Require.GroupId) switch
     {
         1 => ctx.CharacterId != 0 ? (int)((ulong)ctx.CharacterId >> 32) : null,
         _ => 0,

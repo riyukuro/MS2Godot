@@ -5,8 +5,8 @@ namespace Ms2.Ui;
 /// <summary>
 /// CFameTable (famegradedata.cpp): fameDef.xml (the alliances' officer npc kinds and symbols, which the overhead emoticon
 /// reads, GetNpcMovieName, uiemoticon.cpp:125-126, and the seasons), fame.xml (the grades) and fameLog.xml (the log
-/// ids), which the fame point board and the fame contents notice read. fameLimit.xml and famePickMethod.xml are not read
-/// here.
+/// ids), which the fame point board and the fame contents notice read, and fameLimit.xml (the other alliances' grades an
+/// alliance's quests wait for, the alliance quest dialog's limit text). famePickMethod.xml is not read here.
 /// </summary>
 public sealed class FameTable
 {
@@ -17,8 +17,8 @@ public sealed class FameTable
     readonly SortedDictionary<int, Def> defs = new();
     readonly HashSet<int> officerNpcs = new();     // m_setOfficerNpc
 
-    /// <summary>CFameSeasonDef (@0x140359460): m_nSeason, m_nRequireQuest, m_nRequireLv.</summary>
-    public sealed record SeasonDef(int Season, int RequireQuest, int RequireLv);
+    /// <summary>CFameSeasonDef (@0x140359460): m_nSeason, m_nRequireQuest, m_nRequireLv, m_strLimitNpcScriptTag.</summary>
+    public sealed record SeasonDef(int Season, int RequireQuest, int RequireLv, string LimitNpcScriptTag = "");
 
     /// <summary>CFameGradeData (@0x140358970): m_nAlliance, m_nGrade, m_nRequirePoint.</summary>
     public sealed record Grade(int Alliance, int Number, int RequirePoint);
@@ -30,6 +30,9 @@ public sealed class FameTable
     readonly SortedDictionary<int, Grade>[] grades = new SortedDictionary<int, Grade>[10];   // m_aGrades: CRBMap grade -> data
     readonly List<int> allianceIds = new();                               // m_aAllianceId
     readonly Dictionary<long, Log> logs = new();                          // m_mapLog
+    // m_mapLimit: CFameLimitData by alliance; its m_mapGrade (CAtlMap, 17 bins) holds alliance ids 1-9 by value, so its walk
+    // is in id order
+    readonly Dictionary<int, SortedDictionary<int, int>> limits = new();
 
     public static readonly FameTable Empty = new(null, _ => true);
 
@@ -37,8 +40,27 @@ public sealed class FameTable
     /// CFameTable::Load (@0x140359840): LoadFame (fame.xml), LoadFameLog (fameLog.xml), then LoadFameDef (fameDef.xml), each
     /// element tested by IsElementAvailable (<paramref name="available"/>).
     /// </summary>
-    public FameTable(XDocument def, XDocument fame, XDocument log, Func<XElement, bool> available) : this(def, available)
+    public FameTable(XDocument def, XDocument fame, XDocument log, Func<XElement, bool> available) : this(def, fame, log, null, available) { }
+
+    /// <summary>The same with fameLimit.xml (LoadFameLimit @0x140359e60, the first of CFameTable::Load's files).</summary>
+    public FameTable(XDocument def, XDocument fame, XDocument log, XDocument limit, Func<XElement, bool> available) : this(def, available)
     {
+        // LoadFameLimit (@0x140359e60): each available <condition> that reads (CFameLimitData::Read @0x140358c10: an alliance,
+        // requireAlliance and requireGrade lists of one length, at least one known alliance) by its alliance (SetAt)
+        if (limit?.Root is { Name.LocalName: "ms2" } mr)
+            foreach (var e in mr.Elements("condition"))
+            {
+                if (!available(e)) continue;
+                int alliance = Alliance((string)e.Attribute("alliance"));
+                if (alliance == 0) continue;
+                var names = Tokens((string)e.Attribute("requireAlliance"));
+                var levels = Tokens((string)e.Attribute("requireGrade"));
+                if (names.Length != levels.Length) continue;
+                var map = new SortedDictionary<int, int>();
+                for (int i = 0; i < names.Length; i++)
+                    if (Alliance(names[i]) is var other and not 0) map[other] = Items.ItemData.Atoi(levels[i]);
+                if (map.Count != 0) limits[alliance] = map;
+            }
         // LoadFame (@0x1403598c0): each available <fame> that reads (alliance 1-9) goes into its alliance's grade map by
         // grade (SetAt: a later one replaces it); the alliance joins m_aAllianceId on its first row, in file order
         if (fame?.Root is { Name.LocalName: "ms2" } fr)
@@ -63,6 +85,9 @@ public sealed class FameTable
             }
     }
 
+    /// <summary>XmlTokenList: the comma separated parts, the empty ones dropped.</summary>
+    static string[] Tokens(string v) => (v ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+
     static int Int(XElement e, string name) => e.Attribute(name) is { } a ? Items.ItemData.Atoi((string)a) : 0;
 
     /// <summary>
@@ -78,7 +103,8 @@ public sealed class FameTable
             if (!available(season)) continue;
             // CFameSeasonDef::Read (@0x140359460) always succeeds; its "name" is the season of the defs
             int seasonId = Season((string)season.Attribute("name"));
-            seasons[seasonId] = new SeasonDef(seasonId, Int(season, "requireQuest"), Int(season, "requireLv"));
+            seasons[seasonId] = new SeasonDef(seasonId, Int(season, "requireQuest"), Int(season, "requireLv"),
+                (string)season.Attribute("limitNpcScriptTag") ?? "");
             foreach (var fame in season.Elements("fame"))
             {
                 var def = Read(fame, seasonId);
@@ -138,6 +164,20 @@ public sealed class FameTable
             if (d.OfficerNpcKind == kind) return d.Symbol;
         return "";
     }
+
+    /// <summary>
+    /// CFameTable::GetAllianceByNpc (@0x14035b3c0) on the npc's kind (CNpcData::GetKind): the alliance of the first def in
+    /// m_mapDef whose officer npc kind it is, else 0 (none).
+    /// </summary>
+    public int GetAllianceByNpcKind(int kind)
+    {
+        foreach (var d in defs.Values)
+            if (d.OfficerNpcKind == kind) return d.Alliance;
+        return 0;
+    }
+
+    /// <summary>CFameTable::GetLimit (@0x14035af00): the alliance's fameLimit grades (other alliance -> grade, in id order), else null.</summary>
+    public IReadOnlyDictionary<int, int> GetLimit(int alliance) => limits.GetValueOrDefault(alliance);
 
     /// <summary>CFameTable::GetAllianceIds (@0x14035aff0): the alliances of fame.xml in the order of their first row.</summary>
     public IReadOnlyList<int> AllianceIds => allianceIds;

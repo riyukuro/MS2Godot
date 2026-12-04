@@ -252,6 +252,42 @@ public sealed record QuestWeddingRewardRequest(int QuestId) : IOutPacket {
     public void Write(ByteWriter w) { w.WriteByte(0x27); w.WriteInt(QuestId); }
 }
 
+/// <summary>Outbound 0x22 mode 8 (UIAllianceQuestDialog::vfunc_28 "onAccept" @0x140bf6520, unit_140bf60f0_uialliancequestdialog.cpp:296-308):
+/// u8 8, i32 quest, i16 (2 for a complete quest, 0 for one the character can start). The alliance officer talks on with the quest's
+/// accept or complete script.</summary>
+public sealed record NpcTalkAllianceQuestRequest(int QuestId, short Kind) : IOutPacket {
+    public Outbound Op => Outbound.NpcTalk;
+    public void Write(ByteWriter w) { w.WriteByte(8); w.WriteInt(QuestId); w.WriteShort(Kind); }
+}
+
+/// <summary>Outbound 0x22 mode 9 (UIAllianceQuestDialog::vfunc_28 "onTalk", unit_140bf60f0_uialliancequestdialog.cpp:329-331): u8 9.
+/// The alliance officer's plain talk.</summary>
+public sealed record NpcTalkAllianceRequest : IOutPacket {
+    public Outbound Op => Outbound.NpcTalk;
+    public void Write(ByteWriter w) => w.WriteByte(9);
+}
+
+/// <summary>Outbound 0x29 mode 0x21 (UIAllianceQuestDialog::SendQuestMode33 @0x140bf9110, unit_140bf60f0_uialliancequestdialog.cpp:710-713):
+/// u8 0x21, i32 quest. Completes an active alliance quest with fame completion tickets.</summary>
+public sealed record QuestAllianceTicketRequest(int QuestId) : IOutPacket {
+    public Outbound Op => Outbound.Quest;
+    public void Write(ByteWriter w) { w.WriteByte(0x21); w.WriteInt(QuestId); }
+}
+
+/// <summary>Outbound 0x29 mode 0x22 (UIAllianceQuestDialog::SendQuestMode34 @0x140bf9010, :685-687): u8 0x22. Accepts every alliance
+/// quest of the talk officer the character can start.</summary>
+public sealed record QuestAllianceAcceptAllRequest : IOutPacket {
+    public Outbound Op => Outbound.Quest;
+    public void Write(ByteWriter w) => w.WriteByte(0x22);
+}
+
+/// <summary>Outbound 0x29 mode 0x23 (UIAllianceQuestDialog::SendQuestMode35 @0x140bf9090, :697-699): u8 0x23. Completes every complete
+/// alliance quest of the talk officer.</summary>
+public sealed record QuestAllianceCompleteAllRequest : IOutPacket {
+    public Outbound Op => Outbound.Quest;
+    public void Write(ByteWriter w) => w.WriteByte(0x23);
+}
+
 /// <summary>Outbound 0x29 mode 0x10 (UILearningQuestDialog vfunc_28 "onOk" @0x140ea12a0, uilearningquestdialog.cpp:179-181):
 /// u8 0x10, i32 learning id (m_18c, the shown row of Table/learningQuest.xml). Starts the learning quest.</summary>
 public sealed record QuestLearningRequest(int LearningId) : IOutPacket {

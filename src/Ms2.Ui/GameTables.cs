@@ -309,8 +309,9 @@ public sealed class GameTables
         // CFishingTable::LoadSpots (fishsimultedata.cpp:331) and CMasteryTable::LoadMastery (masterytable.cpp:173)
         XDocument Xml(string path) => packs.Exists("Xml", path) ? GameStrings.Parse(packs.Read("Xml", path)) : null;
         r.Fishing = new FishingSpots(Xml("table/fishingspot.xml"), Xml("table/mastery.xml"), e => FeatureElements.IsAvailable(packs, e));
-        // CFameTable::Load (famegradedata.cpp): GetXmlPath("Table", "fame.xml"), "fameLog.xml" and "fameDef.xml"
-        r.Fame = new FameTable(Xml("table/famedef.xml"), Xml("table/fame.xml"), Xml("table/famelog.xml"), e => FeatureElements.IsAvailable(packs, e));
+        // CFameTable::Load (famegradedata.cpp): GetXmlPath("Table", "fameLimit.xml"), "fame.xml", "fameLog.xml" and "fameDef.xml"
+        r.Fame = new FameTable(Xml("table/famedef.xml"), Xml("table/fame.xml"), Xml("table/famelog.xml"), Xml("table/famelimit.xml"),
+            e => FeatureElements.IsAvailable(packs, e));
         // MentoringDataTable::Load (mentoringdatatable.cpp:55): GetXmlPath("Table", "MentoringConfig.xml"), <ms2>, <MentoringConfig>
         r.Mentoring = MentoringConfig.Read(Xml("table/mentoringconfig.xml"));
         // CGuildXmlData::LoadGuildProperty (@0x1404d5a50, guilddef_2.cpp:489): Table/GuildProperty.xml, <ms2>, the
