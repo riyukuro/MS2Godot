@@ -35,7 +35,10 @@ public sealed class FieldNavigation
     /// and NavConfig.Version (the builder's own rules). Cancelling drops the build at its next step; a build already in
     /// Recast runs to its end and is still cached. With <paramref name="inputs"/> (as <see cref="Prepare"/>'s) a field
     /// recorded for the same inputs loads the file it names without the geometry (the key is computed from it: some
-    /// 120 MB of allocations for the start field, on every load), and a load that computed the key records it.
+    /// 120 MB of allocations for the start field, on every load), and a load that computed the key records it. A build
+    /// that fails (Recast refuses some fields' geometry, such as more than 62 layers in a cell) is recorded too: a later load
+    /// with the same inputs fails at once instead of building again (up to tens of seconds of CPU and some 500 MB of
+    /// allocations on each visit, all thrown away).
     /// </summary>
     public static FieldNavigation Load(PackSet packs, AssetIndex assets, NifSpec spec, FlatLibrary flats, string xblock, string cacheDir,
         CancellationToken cancel = default, string inputs = null)
@@ -43,6 +46,7 @@ public sealed class FieldNavigation
         if (inputs != null && Recorded(xblock, cacheDir, inputs) is { } name)
         {
             if (name.Length == 0) return null;                                       // recorded without navigation geometry
+            if (name == Failed) throw new InvalidOperationException($"{xblock}: the navmesh build failed for these inputs (recorded; not built again)");
             if (Cached(xblock, Path.Combine(cacheDir, name)) is { } known) return known;
         }
         var (geometry, path) = Locate(packs, assets, spec, flats, xblock, cacheDir);
@@ -50,7 +54,12 @@ public sealed class FieldNavigation
         if (geometry != null)
         {
             cancel.ThrowIfCancellationRequested();
-            nav = Cached(xblock, path) ?? Build(xblock, geometry, path, cancel);
+            try { nav = Cached(xblock, path) ?? Build(xblock, geometry, path, cancel); }
+            catch (Exception e) when (inputs != null && e is not OperationCanceledException and not OutOfMemoryException)
+            {
+                Write(xblock, cacheDir, inputs, Failed);
+                throw;
+            }
         }
         if (inputs != null) Record(xblock, cacheDir, inputs, geometry, path);
         return nav;
@@ -86,12 +95,20 @@ public sealed class FieldNavigation
     static void Record(string xblock, string cacheDir, string inputs, NavGeometry geometry, string path)
     {
         if (geometry != null && !File.Exists(path)) return;
+        Write(xblock, cacheDir, inputs, geometry == null ? "" : Path.GetFileName(path));
+    }
+
+    // the record's name for a field whose build failed with these inputs (no file name: a navmesh file name ends in .navmesh)
+    const string Failed = "!";
+
+    static void Write(string xblock, string cacheDir, string inputs, string name)
+    {
         try
         {
             Directory.CreateDirectory(cacheDir);
             var rec = RecordPath(xblock, cacheDir);
             var tmp = $"{rec}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllText(tmp, $"{RecordKey(inputs)}\t{(geometry == null ? "" : Path.GetFileName(path))}\n");
+            File.WriteAllText(tmp, $"{RecordKey(inputs)}\t{name}\n");
             File.Move(tmp, rec, true);
         }
         catch (IOException) { } catch (UnauthorizedAccessException) { }   // not recorded: the next load checks again
@@ -104,8 +121,8 @@ public sealed class FieldNavigation
     /// </summary>
     public static bool Current(string xblock, string cacheDir, string inputs) => Recorded(xblock, cacheDir, inputs) != null;
 
-    // the file name recorded for inputs ("" for a field without navigation geometry), or null: nothing recorded, other
-    // inputs or versions, or the file it named is gone
+    // the file name recorded for inputs ("" for a field without navigation geometry, Failed for a build that failed), or
+    // null: nothing recorded, other inputs or versions, or the file it named is gone
     static string Recorded(string xblock, string cacheDir, string inputs)
     {
         try
@@ -116,7 +133,7 @@ public sealed class FieldNavigation
             int tab = line.IndexOf('\t');
             if (tab < 0 || line[..tab] != RecordKey(inputs)) return null;
             var name = line[(tab + 1)..];
-            return name.Length == 0 || (Path.GetFileName(name) == name && File.Exists(Path.Combine(cacheDir, name))) ? name : null;
+            return name.Length == 0 || name == Failed || (Path.GetFileName(name) == name && File.Exists(Path.Combine(cacheDir, name))) ? name : null;
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
