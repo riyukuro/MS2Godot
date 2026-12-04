@@ -6,8 +6,8 @@ namespace Ms2.Ui.Skills;
 /// <summary>
 /// The field PvP ranking (the client's CPVPManager part Unk_PvpTimer, unit_141017950_pvprankinglist.cpp): one row per
 /// character, kept in rank order, from Pvp 0x67 (score row) and 0x6a (damage); Pvp 'f' (CPVPManager::Clear,
-/// pvpmanager.cpp) empties it. The ranking and result dialogs (UIPvPRankingDialog 0x4e9a, UIPvPResultDialog 0x4e9b) that
-/// read it are not ported.
+/// pvpmanager.cpp) empties it. The ranking and result dialogs (PvPRankingDialogController 0x4e9a, PvPResultDialogController
+/// 0x4e9b) read it.
 /// </summary>
 public sealed class PvpRankingList
 {
@@ -23,6 +23,11 @@ public sealed class PvpRankingList
         public uint N1c { get; internal set; }
         public ulong Damage { get; internal set; }
         public bool Online { get; internal set; }
+
+        /// <summary>HasRank (@0x141343860, uipvprankingdialog.cpp:50): the signed 64-bit field at +0x20 above 0. That field is
+        /// the damage (Unk_PvpTimerItem +0x20), so a row "has a rank" once its damage is above 0 (the decomp view calls the
+        /// field m_nRank).</summary>
+        public bool HasRank => (long)Damage > 0;
     }
 
     /// <summary>The name of a row whose character has no PC in the field (unit_141017950_pvprankinglist.cpp:272).</summary>

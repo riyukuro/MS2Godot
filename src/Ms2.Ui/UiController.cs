@@ -53,6 +53,9 @@ public abstract class UiController
         return (float)stageW >= x && (float)stageH >= y && x >= 0f && y >= 0f;
     }
 
+    /// <summary>m_78: the dialog was placed from its settings file (LoadTransform), for a subclass's own vfunc_43.</summary>
+    protected bool PlacedFromFile => placedFromFile;
+
     /// <summary>m_60 = 1 (UISwfEntity): the next layout re-aligns the dialog (<see cref="KeepsPlace"/> false) until
     /// <see cref="LayoutAndClear"/> clears it.</summary>
     protected void MarkRealign() => realign = true;
