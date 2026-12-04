@@ -8,7 +8,9 @@ namespace Ms2Godot.Ui;
 /// uitimerdialog.cpp, type 1) and the gauge (UITimerGaugeDialog, 0x4f61, uitimergaugedialog.cpp, type 2, with its lap icons):
 /// the RoomTimer packet drives it, the game scene's open list shows an active timer again (CUIService, uiservice.cpp:746),
 /// and a field move resets it with the field timer (WorldService::FUN_141bbc1d0, worldservice_1.cpp:3373-3376).
-/// STILL-OPEN: the timer dialog's low-time effect (timeLimit) is logged as in the trigger timer dialog.
+/// The low-time effect (the common resource's timeLimit, UI/Eff_TimeLimit.xml, one soundEvent part) is the client's
+/// CEffectService::FUN_1411a49c0 with no owner and the system's kind 0 (UITimerDialog::vfunc_72 @0x141b26780): kept as a
+/// field effect with no actor (<see cref="Net.LiveSession.SpawnKeptEffectAt"/>) and stopped by StopEffect (FUN_1411a6060).
 /// </summary>
 public partial class HudScene
 {
@@ -27,7 +29,8 @@ public partial class HudScene
             {
                 ServerTick = () => Net.LiveSession.Instance?.ServerTick ?? 0,
                 NowMs = () => (uint)Time.GetTicksMsec(),
-                PlayEffect = name => { NotApplied.Print($"timer: effect {name} is not played (no screen effect path)"); return 0; },
+                PlayEffect = name => Net.LiveSession.Instance?.SpawnKeptEffectAt(name, System.Numerics.Vector3.Zero) ?? 0,
+                StopEffectOf = id => Net.LiveSession.Instance?.StopKeptEffect(id),
                 OpenRequested = OpenTimerDialog,
             };
             timerDialog.Unloaded += TimerDialogUnloaded;

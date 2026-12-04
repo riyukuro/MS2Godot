@@ -7,8 +7,9 @@ namespace Ms2Godot.Ui;
 /// The trigger timer dialog (UITriggerTimerDialog, 0x4e95, uitriggertimerdialog.cpp): Trigger type 0xf kind 1
 /// (CTriggerService::FUN_141862110, triggerservice.cpp:531) opens it with its offset and align when the duration is above
 /// 0 and closes it otherwise; while open, its vfunc_72 runs each frame over the session's field timer.
-/// STILL-OPEN: the low-time effect (the common resource's timeLimit, UI/Eff_TimeLimit.xml) is played by CEffectService
-/// with no owner; that screen effect path is not ported, so it is logged and not shown.
+/// The low-time effect (the common resource's timeLimit, UI/Eff_TimeLimit.xml, one soundEvent part) is played by
+/// CEffectService::FUN_1411a49c0 with no owner and the system's kind 0 (vfunc_72 @0x141b33200): a kept field effect with
+/// no actor (<see cref="Net.LiveSession.SpawnKeptEffectAt"/>), removed by vfunc_67 (FUN_1411a6060).
 /// </summary>
 public partial class HudScene
 {
@@ -37,7 +38,8 @@ public partial class HudScene
                 {
                     Timer = live.FieldTimer,
                     ServerTick = () => Net.LiveSession.Instance?.ServerTick ?? 0,
-                    PlayEffect = name => { NotApplied.Print($"trigger timer: effect {name} is not played (no screen effect path)"); return 0; },
+                    PlayEffect = name => Net.LiveSession.Instance?.SpawnKeptEffectAt(name, System.Numerics.Vector3.Zero) ?? 0,
+                    StopEffect = id => Net.LiveSession.Instance?.StopKeptEffect(id),
                 };
             triggerTimer.Timer = live.FieldTimer;
             if (triggerTimerMovie == null)
