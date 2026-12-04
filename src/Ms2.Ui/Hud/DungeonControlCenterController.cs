@@ -137,37 +137,11 @@ public sealed class DungeonControlCenterController : UiController
 
     // ---- the party and the rules of the lists ----
 
-    /// <summary>The level and gear score the lists are for: in a party the lowest of the online members (GetMinMemberLevel @0x14162c0b0 and
-    /// GetMinMemberGearScore @0x14162c1e0, partymanager.cpp:860-888: each loop takes a member's value while the minimum so far is 0, so a
-    /// member's 0 only stays when no later member has more), else the player's. Null without a local player.</summary>
-    internal (ushort Level, uint GearScore)? ListLevel()
-    {
-        if (LocalPlayer() is not { } me) return null;
-        if (book == null || !book.IsInParty) return me;
-        ushort level = 0;
-        uint gear = 0;
-        foreach (var m in book.Members)
-        {
-            if (m.Offline) continue;
-            ushort l = (ushort)m.User.Level;
-            uint gs = (uint)m.User.GearScore;
-            if (level == 0) level = l;
-            if (level > l) level = l;
-            if (gear == 0) gear = gs;
-            if (gear > gs) gear = gs;
-        }
-        return (level, gear);
-    }
+    /// <summary>The level and gear score the lists are for (<see cref="DungeonPartyRules.ListLevel"/>).</summary>
+    internal (ushort Level, uint GearScore)? ListLevel() => DungeonPartyRules.ListLevel(book, LocalPlayer);
 
-    /// <summary>CPartyManager::CanEnterDungeonRoom (@0x14162ac70, partymanager.cpp:561): alone the player's enter state is under 10; in a party
-    /// every member's is. An unknown state counts as 0.</summary>
-    public bool CanEnterDungeonRoom(uint roomId)
-    {
-        if (book == null || !book.IsInParty) return (ClearState(roomId) ?? 0) < 10;
-        foreach (var m in book.Members)
-            if ((MemberClearState(m.CharacterId, roomId) ?? 0) >= 10) return false;
-        return true;
-    }
+    /// <summary>CPartyManager::CanEnterDungeonRoom (<see cref="DungeonPartyRules.CanEnterDungeonRoom"/>).</summary>
+    public bool CanEnterDungeonRoom(uint roomId) => DungeonPartyRules.CanEnterDungeonRoom(book, roomId, ClearState, MemberClearState);
 
     /// <summary>GetRecommendedRooms (@0x140c0d800): GetRoomsForLevel of the list level, each room whose minimum level the level reaches that
     /// the party can enter, that is not hidden (m_bHidden is the room row's isDisableRandomMatch), and whose group id (representID, when

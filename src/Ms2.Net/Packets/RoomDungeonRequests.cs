@@ -64,15 +64,17 @@ public sealed record PartyDungeonSearchCancelRequest(byte ClubBuffType) : IOutPa
 // The outbound packets of UIDungeonControlCenter (uidungeoncategory.cpp); FUN_140710590 sends each one.
 
 /// <summary>UIDungeonControlCenter::SendPartyMode32 @0x140c0cc30 (uidungeoncategory.cpp:603), the find button's match: Party u8 0x20, u8 1,
-/// the bookmarked room ids as i32 count then u32 each (the set's order), bool false.</summary>
-public sealed record PartyDungeonMatchRequest(IReadOnlyCollection<uint> RoomIds) : IOutPacket {
+/// the bookmarked room ids as i32 count then u32 each (the set's order), bool false. The search dialog's page
+/// (UIDungeonSearchPage::SendPartyMode32 @0x140e196e0, uidungeonsearchdialog.cpp:450) sends the same body with its own room set and
+/// <paramref name="Start"/> true for the find button, false for the no-more-reward box's yes.</summary>
+public sealed record PartyDungeonMatchRequest(IReadOnlyCollection<uint> RoomIds, bool Start = false) : IOutPacket {
     public Outbound Op => Outbound.Party;
     public void Write(ByteWriter w)
     {
         w.WriteByte(0x20); w.WriteByte(1);
         w.WriteInt(RoomIds.Count);
         foreach (uint id in RoomIds) w.WriteInt((int) id);
-        w.WriteBool(false);
+        w.WriteBool(Start);
     }
 }
 
