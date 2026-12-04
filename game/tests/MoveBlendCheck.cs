@@ -108,6 +108,36 @@ public partial class MoveBlendCheck : Node
         ani.QueueFree();
     }
 
+    /// <summary>
+    /// A blended child inside another one draws with its own mode (Godot puts a parent's material first for an item set to
+    /// take it), takes the outer mode again when its own goes back to normal, and a node with a material of its own keeps it
+    /// for itself and what it holds.
+    /// </summary>
+    void CheckNestedAndOwnMaterials()
+    {
+        var outer = new Node2D(); var inner = new Node2D(); var leaf = new Sprite2D();
+        inner.AddChild(leaf); outer.AddChild(inner); AddChild(outer);
+        MovieClipNode.ApplyBlend(outer, 8);
+        Is(Additive(outer) && inner.UseParentMaterial && leaf.UseParentMaterial, "nested: the outer blend does not cover what it holds");
+        MovieClipNode.ApplyBlend(inner, 3);
+        Is(inner.Material is CanvasItemMaterial { BlendMode: CanvasItemMaterial.BlendModeEnum.Mul } && !inner.UseParentMaterial,
+            $"nested: the inner multiply is drawn with the outer material (takes parent's {inner.UseParentMaterial})");
+        MovieClipNode.ApplyBlend(inner, 1);
+        Is(inner.Material == null && inner.UseParentMaterial && leaf.UseParentMaterial, "nested: the inner back to normal does not take the outer blend again");
+        MovieClipNode.ApplyBlend(outer, 1);
+        Is(outer.Material == null, "nested: the outer back to normal keeps a material");
+        outer.QueueFree();
+
+        var own = new CanvasItemMaterial { LightMode = CanvasItemMaterial.LightModeEnum.Unshaded };
+        var holder = new Node2D { Material = own }; var content = new Sprite2D();
+        holder.AddChild(content); AddChild(holder);
+        MovieClipNode.ApplyBlend(holder, 8);
+        Is(holder.Material == own && !content.UseParentMaterial, "own material: replaced, or its content set to take it");
+        MovieClipNode.ApplyBlend(holder, 1);
+        Is(holder.Material == own && !content.UseParentMaterial, "own material: cleared by a normal blend");
+        holder.QueueFree();
+    }
+
     public override void _Ready()
     {
         var args = OS.GetCmdlineUserArgs();
@@ -124,6 +154,7 @@ public partial class MoveBlendCheck : Node
             var movie = new UiMovie(assets, "uidamagetext");
             CheckNpcCritical(movie);
             CheckRecoverCritical(movie);
+            CheckNestedAndOwnMaterials();
             if (shot != null)
             {
                 // a field-like ground under the numbers, so an additive draw shows as brighter

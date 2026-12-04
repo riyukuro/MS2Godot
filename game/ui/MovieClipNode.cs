@@ -221,24 +221,35 @@ public partial class MovieClipNode : Node2D
         _ => null,
     };
 
+    static bool IsBlendMaterial(Material m) => m != null && (m == addMat || m == mulMat || m == subMat);
+
     /// <summary>
     /// A child's blend mode covers what it holds, the content code adds later included (a damage number filled into its
-    /// slot): the node takes the mode's shared material unless it has one of its own, and every item below without its own
-    /// takes its parent's.
+    /// slot): the node takes the mode's shared material unless it has one of its own (then it and what it holds keep theirs),
+    /// and every item below without its own takes its parent's. Godot draws an item that takes its parent's material with
+    /// that one even when it has its own, so a node an outer blended child set to take its parent's stops while it has a
+    /// blend of its own, and takes its parent's again when its mode goes back to normal under a blended parent.
     /// </summary>
-    static void ApplyBlend(Node2D node, int mode)
+    internal static void ApplyBlend(Node2D node, int mode)
     {
         var own = node.Material;
-        if (own == null || own == addMat || own == mulMat || own == subMat) node.Material = BlendMaterial(mode);
+        if (own != null && !IsBlendMaterial(own)) return;
+        var mat = BlendMaterial(mode);
+        if (mat != own)
+        {
+            node.Material = mat;
+            if (mat != null) node.UseParentMaterial = false;
+            else node.UseParentMaterial = node.GetParent() is CanvasItem up && (IsBlendMaterial(up.Material) || up.UseParentMaterial);
+        }
         InheritMaterial(node);
     }
 
     static void InheritMaterial(Node n)
     {
         for (int i = 0, k = n.GetChildCount(); i < k; i++)
-            if (n.GetChild(i) is CanvasItem ci)
+            if (n.GetChild(i) is CanvasItem ci && ci.Material == null)
             {
-                if (ci.Material == null) ci.UseParentMaterial = true;
+                ci.UseParentMaterial = true;
                 InheritMaterial(ci);
             }
     }
