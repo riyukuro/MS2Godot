@@ -73,7 +73,10 @@ public partial class MoveBlendCheck : Node
         long a0 = GC.GetAllocatedBytesForCurrentThread();
         for (int r = 0; r < 2; r++) for (int f = 0; f < ani.FrameCount; f++) ani.GotoFrame(f);
         long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
-        GD.Print($"move blend: npc critical {ani.FrameCount} frames, slot shown on {stepped}, {bytes} B over {2 * ani.FrameCount} steps");
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        for (int r = 0; r < 200; r++) for (int f = 0; f < ani.FrameCount; f++) ani.GotoFrame(f);
+        double us = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds / (200.0 * ani.FrameCount);
+        GD.Print($"move blend: npc critical {ani.FrameCount} frames, slot shown on {stepped}, {bytes} B over {2 * ani.FrameCount} steps, {us:0.00} us/step");
         Is(bytes == 0, $"stepping allocates {bytes} B");
 
         ani.QueueFree();

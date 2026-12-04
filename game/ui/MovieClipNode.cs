@@ -174,7 +174,8 @@ public partial class MovieClipNode : Node2D
         public List<(int Frame, Transform2D? M, Color? C, bool? Visible)> Moves = new();
         public int Blend;                              // the placement's blend mode (0 and 1 normal)
         public List<(int Frame, int Mode)> BlendMoves; // the moves that set a blend mode, in frame order; null without one
-        public int ShownBlend = -1, ShownKids = -1;    // the blend mode last put on the node and its child count then
+        public int ShownBlend = -1;                    // the blend mode last put on the node
+        public bool BlendStale = true;                 // content added under the node since (ChildEnteredTree), it needs the material
     }
 
     public UiMovie Movie;
@@ -287,9 +288,9 @@ public partial class MovieClipNode : Node2D
                         if (mo["blend"] is JsonNode bm) (child.BlendMoves ??= new()).Add(((int)mo["frame"], (int)bm));
                     }
                 if (c["blend"] != null) child.Blend = (int)c["blend"];
-                // content put into a blended child later (a pooled number back in its slot, which keeps the child count)
-                // takes the mode on the next frame
-                if (child.Blend > 1 || child.BlendMoves != null) { var held = child; child.Node.ChildEnteredTree += _ => held.ShownKids = -1; }
+                // content put into a blended child later (a number filled into its slot, a pooled one put back) takes the
+                // mode on the next frame; the hook marks it, so a step reads no engine state
+                if (child.Blend > 1 || child.BlendMoves != null) { var held = child; child.Node.ChildEnteredTree += _ => held.BlendStale = true; }
                 Children.Add(child);
                 int depth = (int)c["depth"];
                 if (group != null && depth > groupEnd) group = null;
@@ -373,8 +374,7 @@ public partial class MovieClipNode : Node2D
                 // it only when the tag has one; a goto merges it from the latest tag, SourceTags::Union)
                 int b = c.Blend;
                 if (c.BlendMoves != null) foreach (var (fr, mode) in c.BlendMoves) { if (fr > f) break; b = mode; }
-                int kids = c.Node.GetChildCount();
-                if (b != c.ShownBlend || kids != c.ShownKids) { ApplyBlend(c.Node, b); c.ShownBlend = b; c.ShownKids = kids; }
+                if (b != c.ShownBlend || c.BlendStale) { ApplyBlend(c.Node, b); c.ShownBlend = b; c.BlendStale = false; }
             }
             if (!vis || c.Hidden) c.Node.Visible = false;
         }
