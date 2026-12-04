@@ -28,13 +28,22 @@ public sealed class RoomTimerManager
     /// <summary>The common strings of Update's notices (BlockFormat 0x99f / 0x9a1 with the seconds, GetStringCommon 0x9a0).</summary>
     public const int AddedNotice = 0x99f, FixedNotice = 0x9a0, RemovedNotice = 0x9a1;
 
-    /// <summary>GetTimer (@0x140b8cd20): type 1 the timer dialog (0x4e3a), 2 the gauge (0x4f61), else none (the client asserts).</summary>
+    /// <summary>GetTimer (@0x140b8cd20): type 1 the timer dialog (0x4e3a), 2 the gauge (0x4f61), else none (the client asserts);
+    /// the host's is <see cref="Windows"/>.</summary>
     public Func<int, IRoomTimerWindow> GetTimer = _ => null;
+
+    /// <summary>GetTimer's switch (@0x140b8cd20, roomtimermanager.cpp:130-136) over the two windows.</summary>
+    public static Func<int, IRoomTimerWindow> Windows(IRoomTimerWindow dialog, IRoomTimerWindow gauge) => t => t switch
+    {
+        RoomTimerMessage.TimerDialog => dialog,
+        RoomTimerMessage.TimerGauge => gauge,
+        _ => null,
+    };
     /// <summary>GetStringCommon of an id.</summary>
     public Func<int, string> Common = _ => "";
     /// <summary>ShowSystemNotice(text, type, 1).</summary>
     public Action<string, int> Notice;
-    /// <summary>A packet whose window is not here (the gauge, STILL-OPEN) or whose type has none.</summary>
+    /// <summary>A packet whose type has no window (the client asserts in GetTimer).</summary>
     public Action<RoomTimerMessage> Unapplied;
 
     int type, start, duration, offset;          // m_type, m_start, m_duration, m_offset (ctor: 0)

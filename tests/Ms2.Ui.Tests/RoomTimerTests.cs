@@ -194,4 +194,164 @@ public class RoomTimerTests
         g.C.CloseNow();
         Assert.That(g.C.IsClosed, Is.True, "closed at once");
     }
+
+    // ---- the gauge (UITimerGaugeDialog 0x4f61, uitimergaugedialog.cpp) ----------------------------------------------------
+
+    sealed class GaugeRig
+    {
+        public TimerGaugeDialogController C;
+        public UiHost H;
+        public Runtime RT;
+        public int Server = 1_000_000;
+        public uint Ms = 50_000;
+        public object Gauge => H.Child("m_gauge");
+        public (int Cur, int Max) Bar => ((int)Rt.ToNumber(H.Get(Gauge, "m_curValue")), (int)Rt.ToNumber(H.Get(Gauge, "m_maxValue")));
+        public void Step(int ms) { Server += ms; Ms += (uint)ms; C.Update(); }
+        public double X(object clip) => Rt.ToNumber(H.Get(clip, "x"));
+        public bool Lit(object clip) => Rt.ToBoolean(H.Get(H.Child("m_activateEffect", clip), "visible"));
+    }
+
+    static GaugeRig LoadGauge(uint start, uint duration, int offset = 0, params (int Id, int Time)[] lapsBeforeLoad)
+    {
+        var d = DataSets.Dir();
+        if (packs == null)
+        {
+            packs = TestData.Packs(d);
+            src = TestData.Movies(packs);
+            tables = new GameTables(packs, "en");
+        }
+        var g = new GaugeRig();
+        g.C = new TimerGaugeDialogController { ServerTick = () => g.Server, NowMs = () => g.Ms };
+        g.C.SetTime(start, duration, offset);
+        foreach (var (id, t) in lapsBeforeLoad) g.C.SetLap(id, t);
+        var (rt, p) = src.Open(g.C.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1920; p.StageH = 1080;
+        g.RT = rt;
+        g.H = new UiHost(p, g.C, new UiModel(tables));
+        Assert.That(g.H.Load(), Is.True, g.C.Movie + " load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 5; i++) p.Tick();
+        Assert.That(g.Gauge, Is.Not.Null, "the movie's m_gauge (OnLoadComplete's SwfLoadError without it)");
+        return g;
+    }
+
+    [Test]
+    public void GetTimerMapsType1ToTheDialogAnd2ToTheGauge()
+    {
+        // GetTimer @0x140b8cd20 (roomtimermanager.cpp:130-136): 1 the timer dialog 0x4e3a, 2 the gauge 0x4f61, else none
+        var dialog = new Window();
+        var gauge = new Window();
+        var get = RoomTimerManager.Windows(dialog, gauge);
+        Assert.That(new[] { get(0), get(1), get(2), get(3) }, Is.EqualTo(new IRoomTimerWindow[] { null, dialog, gauge, null }));
+        var un = new List<RoomTimerMessage>();
+        var m = new RoomTimerManager { GetTimer = get, Unapplied = un.Add };
+        m.Dispatch(Start(2, 100, 900_000));
+        m.Dispatch(new RoomTimerMessage(RoomTimerMessage.Values) { Laps = new[] { (1, 300_000) } });
+        Assert.That(gauge.Calls, Is.EqualTo(new[] { "time 100 900000 0", "open", "lap 1 300000" }));
+        Assert.That((dialog.Calls.Count, un.Count), Is.EqualTo((0, 0)));
+        Assert.That(new TimerGaugeDialogController().TypeName, Is.EqualTo("TimerGaugeDialog"));
+        Assert.That(TimerGaugeDialogController.UiId, Is.EqualTo(20321));
+    }
+
+    [Test]
+    [GameData]
+    public void TheGaugeShowsTheElapsedTimeOverTheDurationEvery500Ms()
+    {
+        // UpdateGauge @0x140edf200 on vfunc_72's m_tick1 (500 ms): the bar's setValue(elapsed, duration)
+        var g = LoadGauge(1_000_000, 900_000);
+        g.Step(0);
+        Assert.That(g.Bar, Is.EqualTo((0, 900_000)));
+        g.Step(400);                                   // within 500 ms: not updated
+        Assert.That(g.Bar, Is.EqualTo((0, 900_000)));
+        g.Step(100);
+        Assert.That(g.Bar, Is.EqualTo((500, 900_000)));
+        g.Step(60_000);
+        Assert.That(g.C.ShownValue, Is.EqualTo(((int Cur, int Max)?)(60_500, 900_000)));
+        Assert.That(g.Bar, Is.EqualTo((60_500, 900_000)));
+        Assert.That(g.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void BeforeTheStartTheGaugeIsEmptyAndTheOffsetAddsItsSeconds()
+    {
+        var early = LoadGauge(1_010_000, 900_000);
+        early.Step(0);
+        Assert.That(early.Bar, Is.EqualTo((0, 900_000)), "now before the start: elapsed 0");
+        var ahead = LoadGauge(1_000_000, 900_000, offset: 5);
+        ahead.Step(0);
+        Assert.That(ahead.Bar, Is.EqualTo((5_000, 900_000)), "FUN_140edeba0: the offset's seconds added to the tick");
+        var behind = LoadGauge(1_000_000, 900_000, offset: -5);
+        behind.Step(0);
+        Assert.That(behind.Bar, Is.EqualTo((0, 900_000)), "a negative offset is not used");
+    }
+
+    [Test]
+    [GameData]
+    public void LapIconsSitAlongTheBarAndLightUpInTheLast30Seconds()
+    {
+        // vfunc_87 @0x140edf060, CreateLapIcons @0x140edf530, SetLapIconPosition @0x140edf480 (678 * time / duration),
+        // UpdateLapEffects @0x140edf2b0 on m_tick2 (1 s): m_activateEffect while the lap is less than 30 s ahead
+        var g = LoadGauge(1_000_000, 900_000, 0, (2, 450_000), (1, 60_000));
+        var laps = g.C.Laps.ToList();
+        Assert.That(laps.Select(l => (l.Id, l.Time)), Is.EqualTo(new[] { (1u, 60_000u), (2u, 450_000u) }), "laps kept before the load, by id");
+        Assert.That(laps.All(l => l.Clip != null), Is.True, "OnLoadComplete makes their icons");
+        object a = laps[0].Clip, b = laps[1].Clip;
+        Assert.That(g.H.Get(a, "parent"), Is.SameAs(g.H.Entity), "added to the dialog");
+        Assert.That((g.X(a), g.X(b)), Is.EqualTo(((double)(uint)(678.0 * 60_000 / 900_000), (double)(uint)(678.0 * 450_000 / 900_000))));
+        Assert.That((g.Lit(a), g.Lit(b)), Is.EqualTo((false, false)), "hidden at creation");
+        g.Step(0);
+        Assert.That(g.Lit(a), Is.False, "60 s ahead");
+        g.Step(30_000);                                // 30 s ahead: not less than 30 s
+        Assert.That(g.Lit(a), Is.False);
+        g.Step(1_000);                                 // 29 s ahead
+        Assert.That((g.Lit(a), g.Lit(b)), Is.EqualTo((true, false)));
+        g.Step(500);                                   // within the second: not checked again
+        g.Step(29_000);                                // 60.5 s elapsed: passed
+        Assert.That(g.Lit(a), Is.False, "a passed lap goes out");
+        g.C.SetLap(2, 90_000);                         // a known lap: moved, no new icon
+        Assert.That(g.C.Laps.Single(l => l.Id == 2).Clip, Is.SameAs(b));
+        Assert.That(g.X(b), Is.EqualTo((double)(uint)(678.0 * 90_000 / 900_000)));
+        g.Step(1_000);
+        Assert.That(g.Lit(b), Is.True, "now 28.5 s ahead");
+        g.C.SetLap(7, 900_000);                        // a new lap after the load: its icon at once, at the bar's end
+        var c = g.C.Laps.Single(l => l.Id == 7).Clip;
+        Assert.That((c != null, g.X(c)), Is.EqualTo((true, 678.0)));
+        Assert.That(g.RT.Errors, Is.Empty);
+        g.C.CloseNow();
+        g.H.Unload();
+        Assert.That(g.C.Laps, Is.Empty, "vfunc_26: the laps cleared with the movie");
+    }
+
+    [Test]
+    [GameData]
+    public void EveryGaugeRoomOpensTheGaugeWithItsDuration()
+    {
+        // the whole list: every dungeon room whose timerType is "gauge" (Parse_14021ab60, type 2), started as the server does
+        // (the room's durationSeconds), opens the gauge through GetTimer and fills the bar against that duration
+        var d = DataSets.Dir();
+        if (packs == null)
+        {
+            packs = TestData.Packs(d);
+            src = TestData.Movies(packs);
+            tables = new GameTables(packs, "en");
+        }
+        var rooms = new Ms2.Formats.World.DungeonRoomTable(packs, FeatureElements.Constants(packs)).RoomList
+            .Where(r => r.TimerType == RoomTimerMessage.TimerGauge).ToList();
+        TestContext.Out.WriteLine($"gauge rooms: {rooms.Count} ({string.Join(", ", rooms.Select(r => $"{r.Id} {r.DurationSeconds}s"))})");
+        if (rooms.Count == 0) Assert.Ignore("no gauge room in this data");
+        foreach (var r in rooms)
+        {
+            Assert.That(r.DurationSeconds, Is.GreaterThan(0), $"room {r.Id}: a gauge without a duration opens nothing");
+            var g = LoadGauge(0, 0);
+            int opened = 0;
+            g.C.OpenRequested = () => opened++;
+            var m = new RoomTimerManager { GetTimer = RoomTimerManager.Windows(null, g.C) };
+            m.Dispatch(Start(RoomTimerMessage.TimerGauge, g.Server, r.DurationSeconds * 1000));
+            Assert.That((opened, m.Timer), Is.EqualTo((1, (IRoomTimerWindow)g.C)), $"room {r.Id}");
+            g.Step(0);
+            g.Step(r.DurationSeconds * 1000);
+            Assert.That(g.Bar, Is.EqualTo((r.DurationSeconds * 1000, r.DurationSeconds * 1000)), $"room {r.Id}: full at the end");
+            Assert.That(g.RT.Errors, Is.Empty, $"room {r.Id}");
+        }
+    }
 }

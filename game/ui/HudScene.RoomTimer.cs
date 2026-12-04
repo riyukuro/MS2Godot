@@ -4,17 +4,19 @@ using Ms2.Ui.Hud;
 namespace Ms2Godot.Ui;
 
 /// <summary>
-/// The room timer (RoomTimerManager, roomtimermanager.cpp) and its timer dialog (UITimerDialog, 0x4e3a, uitimerdialog.cpp):
+/// The room timer (RoomTimerManager, roomtimermanager.cpp) and its windows, the timer dialog (UITimerDialog, 0x4e3a,
+/// uitimerdialog.cpp, type 1) and the gauge (UITimerGaugeDialog, 0x4f61, uitimergaugedialog.cpp, type 2, with its lap icons):
 /// the RoomTimer packet drives it, the game scene's open list shows an active timer again (CUIService, uiservice.cpp:746),
 /// and a field move resets it with the field timer (WorldService::FUN_141bbc1d0, worldservice_1.cpp:3373-3376).
-/// STILL-OPEN: the gauge window (UITimerGaugeDialog 0x4f61, type 2, with its lap icons) is not ported, so its packets are
-/// logged; the low-time effect (timeLimit) is logged as in the trigger timer dialog.
+/// STILL-OPEN: the timer dialog's low-time effect (timeLimit) is logged as in the trigger timer dialog.
 /// </summary>
 public partial class HudScene
 {
     RoomTimerManager roomTimer;            // the client's singleton, kept across relayouts and field moves
     TimerDialogController timerDialog;     // its type 1 window, kept between opens
     MovieDialog timerDialogMovie;
+    TimerGaugeDialogController timerGauge; // its type 2 window, kept between opens
+    MovieDialog timerGaugeMovie;
     Action unwatchRoomTimer;
 
     void RoomTimerPane()
@@ -29,12 +31,19 @@ public partial class HudScene
                 OpenRequested = OpenTimerDialog,
             };
             timerDialog.Unloaded += TimerDialogUnloaded;
+            timerGauge = new TimerGaugeDialogController
+            {
+                ServerTick = () => Net.LiveSession.Instance?.ServerTick ?? 0,
+                NowMs = () => (uint)Time.GetTicksMsec(),
+                OpenRequested = OpenTimerGauge,
+            };
+            timerGauge.Unloaded += TimerGaugeUnloaded;
             roomTimer = new RoomTimerManager
             {
-                GetTimer = t => t == Ms2.Net.Packets.RoomTimerMessage.TimerDialog ? timerDialog : null,
+                GetTimer = RoomTimerManager.Windows(timerDialog, timerGauge),
                 Common = id => hudModel?.Tables.Common(id) ?? "",
                 Notice = (text, type) => ChatLog.ShowSystemNotice?.Invoke(text, type, true),
-                Unapplied = m => NotApplied.Print($"live: RoomTimer command {m.Command} type {m.Type} read, not applied (the timer gauge 0x4f61 is not ported)"),
+                Unapplied = m => NotApplied.Print($"live: RoomTimer command {m.Command} type {m.Type} read, not applied (no window of that type)"),
             };
         }
         unwatchRoomTimer?.Invoke();
@@ -63,10 +72,27 @@ public partial class HudScene
         timerDialogMovie = null;
     }
 
-    /// <summary>UITimerDialog::vfunc_72 while it is open.</summary>
+    /// <summary>FUN_141924680 on 0x4f61: its movie loaded when it is not.</summary>
+    void OpenTimerGauge()
+    {
+        if (timerGaugeMovie != null) return;
+        timerGaugeMovie = new MovieDialog(assets, timerGauge, hudModel, ScreenMode.PixelSize(GetWindow()));
+        GD.Print($"timer gauge: open load={timerGaugeMovie.Loaded}");
+        uiRoot.AddChild(timerGaugeMovie);
+    }
+
+    void TimerGaugeUnloaded()
+    {
+        timerGaugeMovie?.Host.Unload();
+        timerGaugeMovie?.QueueFree();
+        timerGaugeMovie = null;
+    }
+
+    /// <summary>UITimerDialog::vfunc_72 and UITimerGaugeDialog::vfunc_72 while they are open.</summary>
     void RoomTimerTick()
     {
         if (timerDialogMovie != null && timerDialog is { IsClosed: false }) timerDialog.Update();
+        if (timerGaugeMovie != null && timerGauge is { IsClosed: false }) timerGauge.Update();
     }
 
     /// <summary>WorldService::FUN_141bbc1d0's map change: RoomTimerManager::Reset and the field timer (m_800-m_808) cleared.</summary>
