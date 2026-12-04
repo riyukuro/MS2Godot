@@ -631,18 +631,28 @@ public sealed class NxController
     Contact? EndInside(Vector3 from, Vector3 dir, float length)
     {
         if (length <= 1e-7f) return null;
-        startCount = Overlapping(from, startRid, startShape, null);
-        if (!EndSolid(from, from + dir * length, dir, out _, out _)) return null;
+        // the start overlap is read once, when an end overlaps a shape that is not a mesh (EndSolid); each shape query
+        // makes an Array and a Dictionary per shape, so a query is not repeated: the shape at hi is kept from its test
+        startCount = -1;
+        if (!EndSolid(from, from + dir * length, dir, out int w, out var face)) return null;
+        var rid = endRid[w];
+        int shapeIdx = endShape[w];
+        ulong id = endId[w];
         float lo = 0, hi = length;
         for (int i = 0; i < 16 && hi - lo > 1e-3f; i++)
         {
             float mid = (lo + hi) * 0.5f;
-            if (EndSolid(from, from + dir * mid, dir, out _, out _)) hi = mid; else lo = mid;
+            if (EndSolid(from, from + dir * mid, dir, out w, out var f))
+            {
+                hi = mid;
+                rid = endRid[w];
+                shapeIdx = endShape[w];
+                id = endId[w];
+                face = f;
+            }
+            else lo = mid;
         }
-        if (!EndSolid(from, from + dir * hi, dir, out int w, out var face)) return new Contact(lo, -dir, null, false, Vector3.Zero);
-        var rid = endRid[w];
-        int shapeIdx = endShape[w];
-        var collider = GodotObject.InstanceFromId(endId[w]);
+        var collider = GodotObject.InstanceFromId(id);
         bool mesh = PhysicsServer3D.ShapeGetType(PhysicsServer3D.BodyGetShape(rid, shapeIdx)) == PhysicsServer3D.ShapeType.ConcavePolygon;
         var normal = mesh ? face : BoxNormal(rid, shapeIdx, from + dir * hi + shapeNode.Transform.Origin, dir);
         return new Contact(lo, normal, collider, mesh, normal, shapeIdx);
@@ -693,6 +703,7 @@ public sealed class NxController
             var shape = PhysicsServer3D.BodyGetShape(rid, shapeIdx);
             if (PhysicsServer3D.ShapeGetType(shape) != PhysicsServer3D.ShapeType.ConcavePolygon)
             {
+                if (startCount < 0) startCount = Overlapping(from, startRid, startShape, null);
                 bool started = false;
                 for (int k = 0; k < startCount && !started; k++) started = startRid[k] == rid && startShape[k] == shapeIdx;
                 if (started) continue;
@@ -759,7 +770,8 @@ public sealed class NxController
     {
         var shape = PhysicsServer3D.BodyGetShape(rid, shapeIdx);
         if (PhysicsServer3D.ShapeGetType(shape) != PhysicsServer3D.ShapeType.Box) return -dir;
-        var he = (Vector3)PhysicsServer3D.ShapeGetData(shape);                 // GodotBoxShape3D::get_data: half extents
+        using var data = PhysicsServer3D.ShapeGetData(shape);
+        var he = (Vector3)data;                                                 // GodotBoxShape3D::get_data: half extents
         var xf = (Transform3D)PhysicsServer3D.BodyGetState(rid, PhysicsServer3D.BodyState.Transform) * PhysicsServer3D.BodyGetShapeTransform(rid, shapeIdx);
         var l = xf.AffineInverse() * p;
         int k = 0;

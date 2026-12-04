@@ -125,15 +125,23 @@ public sealed class FaceTexture : IFaceTexture
         if (mi.GetSurfaceOverrideMaterial(0) != layer) mi.SetSurfaceOverrideMaterial(0, layer);
         var tex = builder.TextureEntry(EmotionTextureFrame.Archive, baseEntry);
         layer.SetShaderParameter(ShaderParam.HasTex, tex != null);
-        if (tex != null) layer.SetShaderParameter(ShaderParam.BaseTex, tex);
+        if (tex != null) SetTexture(ShaderParam.BaseTex, tex);
         if (hasCtrl)
         {
             var ctrl = controlEntry.Length == 0 ? null : builder.TextureEntry(EmotionTextureFrame.Archive, controlEntry);
             layer.SetShaderParameter(ShaderParam.HasCtrl, ctrl != null);
-            if (ctrl != null) layer.SetShaderParameter(ShaderParam.CtrlTex, ctrl);
+            if (ctrl != null) SetTexture(ShaderParam.CtrlTex, ctrl);
         }
         shown = true;
         return true;
+    }
+
+    /// <summary>A texture parameter of the layer: the Variant made for the call holds a reference to the texture until it
+    /// is disposed (the material keeps its own), so it is disposed here instead of waiting for a GC.</summary>
+    void SetTexture(StringName param, Texture2D tex)
+    {
+        using var v = Variant.From(tex);
+        layer.SetShaderParameter(param, v);
     }
 
     public void Stop()
