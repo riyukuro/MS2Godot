@@ -66,6 +66,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
     sealed class Pc
     {
         public ChatBalloonController.Actor Balloon;
+        /// <summary>The picture key, character and <see cref="ProfileImages.Version"/> the balloon's path was made for.</summary>
+        public string Picture; public long PictureChar; public int PictureVersion = -1;
         public string Name = "";
         public Node3D Root;
         public Func<Vector3> Anchor;
@@ -469,7 +471,13 @@ public sealed partial class NpcEmoticons : CanvasLayer
                 MyPc()?.Couple?.UserAdded(v.Char);
             }
             x.Name = v.Name; x.Root = v.Root; x.Anchor = v.Anchor; x.Couple.Name = v.Name;
-            x.Balloon.ProfileImage = Ms2Godot.Net.ProfileImageService.Images.Path(v.Char, v.Picture, true);
+            // the path again only when the picture or the images changed (each ask splits the key and checks the file)
+            var images = Ms2Godot.Net.ProfileImageService.Images;
+            if (x.Picture != v.Picture || x.PictureChar != v.Char || x.PictureVersion != images.Version)
+            {
+                x.Balloon.ProfileImage = images.Path(v.Char, v.Picture, true);
+                x.Picture = v.Picture; x.PictureChar = v.Char; x.PictureVersion = images.Version;
+            }
         }
     }
 

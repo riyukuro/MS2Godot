@@ -22,10 +22,16 @@ public sealed class ProfileImages
     public const string Folder = "./Custom/Download/Profile";
 
     /// <summary>CommonResource m_strNoProfile (table/commonresource.xml DEFAULT_PROFILE_IMAGE_PATH).</summary>
-    public string NoProfile { get; set; } = "";
+    public string NoProfile { get => noProfile; set { noProfile = value; Version++; } }
+    string noProfile = "";
 
     /// <summary>DAT_143accfc0: the host the downloads come from (Ugc mode 0x11); "" before the login server sent it.</summary>
-    public string Host { get; set; } = "";
+    public string Host { get => host; set { host = value; Version++; } }
+    string host = "";
+
+    /// <summary>Counts every change <see cref="Path"/>'s answer can follow (a download finished, a picture changed, the
+    /// default image or the host set): a caller that asks every frame keeps its answer while this and the key stay.</summary>
+    public int Version { get; private set; }
 
     /// <summary>CSoapClient m_strPath: the base "urq.aspx" is posted to (Ugc mode 0x11 in SOAP mode 2), "" without one.</summary>
     public string UploadBase { get; set; } = "";
@@ -106,12 +112,18 @@ public sealed class ProfileImages
     /// <see cref="Ready"/>. A failed download raises nothing; the key can be asked for again.</summary>
     public void Downloaded(string key, bool ok)
     {
-        if (key == null || !pending.Remove(key, out var ids) || !ok) return;
+        if (key == null || !pending.Remove(key, out var ids)) return;
+        Version++;      // a failed one too: a caller that keeps its answer asks again, and so starts it again
+        if (!ok) return;
         foreach (var id in ids) { Arrived?.Invoke(id, key); Ready?.Invoke(id, key); }
     }
 
     /// <summary>The field's profile picture packet (OnCharacterProfileImage): the windows refresh at once.</summary>
-    public void Changed(long characterId, string key) => Ready?.Invoke(characterId, key);
+    public void Changed(long characterId, string key)
+    {
+        Version++;
+        Ready?.Invoke(characterId, key);
+    }
 
     // ---- upload: CSoapClient::UploadUgcFile (@0x141771040) -------------------------------------------------------------
 

@@ -111,4 +111,36 @@ public class ProfileImagesTests
         Assert.That(ProfileImages.ShotRect(640f, 200.7f, 400.2f), Is.EqualTo((570u, 239u, 710u, 380u)));
         Assert.That(ProfileImages.ShotRect(100f, 0f, 100f), Is.EqualTo((65u, 20u, 135u, 90u)));
     }
+
+    /// <summary>
+    /// A caller asking every frame (the chat balloons' PC pictures) keeps its answer while the key and Version stay: Version
+    /// moves with every change the answer can follow, and not on an ask whose answer stays.
+    /// </summary>
+    [Test]
+    public void VersionMovesWhenThePathCanChange()
+    {
+        var files = new List<string>();
+        var im = new ProfileImages { Exists = files.Contains };
+        bool fail = false;
+        im.DownloadRequested += (k, _, _) => { if (fail) im.Downloaded(k, false); };
+        int v = im.Version;
+        im.NoProfile = "./data/resource/image/noprofile.png";
+        Assert.That(im.Version, Is.Not.EqualTo(v), "the default image"); v = im.Version;
+        im.Host = "http://web.example";
+        Assert.That(im.Version, Is.Not.EqualTo(v), "the host"); v = im.Version;
+        Assert.That(im.Path(12345, Key, true), Is.EqualTo(im.NoProfile));
+        Assert.That(im.Path(12345, Key, true), Is.EqualTo(im.NoProfile));
+        Assert.That(im.Version, Is.EqualTo(v), "asked again while the download runs");
+        files.Add("profilesavatar_12345_abc.png");
+        im.Downloaded(Key, true);
+        Assert.That(im.Version, Is.Not.EqualTo(v), "the download finished"); v = im.Version;
+        Assert.That(im.Path(12345, Key, true), Is.EqualTo("./Custom/Download/Profile/profilesavatar_12345_abc.png"));
+        Assert.That(im.Version, Is.EqualTo(v), "a file that is there");
+        im.Changed(12345, Key);
+        Assert.That(im.Version, Is.Not.EqualTo(v), "the field's picture packet"); v = im.Version;
+        // a download that fails at once moves it inside the ask, so the copy the asker takes after the ask stays
+        fail = true;
+        Assert.That(im.Path(7, "data/profiles/avatar/7/x.png", true), Is.EqualTo(im.NoProfile));
+        Assert.That(im.Version, Is.Not.EqualTo(v), "a failed download (asked again on the next change)");
+    }
 }
