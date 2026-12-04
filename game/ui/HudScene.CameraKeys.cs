@@ -19,6 +19,9 @@ public partial class HudScene
         f.HoldZoom(CompactActionDown(CameraZoomInput.ZoomInAction), CompactActionDown(CameraZoomInput.ZoomOutAction));
     }
 
+    /// <summary>Whether a key the key table binds to the action is held, for the live run's scripted key press (the same read as any own key).</summary>
+    public bool ActionHeld(long action) => CompactActionDown(action);
+
     /// <summary>The physical key the key table binds to the zoom in (or out) action, for the live run's scripted key press; null when none is bound.</summary>
     public Key? ZoomKey(bool zoomIn)
     {

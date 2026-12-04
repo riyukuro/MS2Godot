@@ -8,6 +8,7 @@ namespace Ms2Godot.Net;
 /// The live run's home camera steps (MS2_LIVE_COMBAT_STEP): homecam:&lt;shot name&gt; prints the camera mode the field runs, the one the
 /// player's fall return reports and the shown camera's pose, then shoots; freecam:on and freecam:off are the home menu's free camera
 /// option (the camera mode and the help dialog); camkeys:&lt;key&gt;:&lt;frames&gt; holds W, A, S or D for that many frames; zoomkeys:&lt;in|out&gt;:&lt;frames&gt; holds the key bound to the zoom action;
+/// keyaction:&lt;Godot key&gt;:&lt;action&gt; presses that physical key and reports whether the key table's action reads as held;
 /// textfocus:&lt;on|off&gt; presses Enter for the chat input and prints the text field focus;
 /// homeopt:&lt;mode&gt;:&lt;index&gt; sends RequestCube 0x33 (backdrop), 0x34 (light) or 0x36 (camera) with that row index, as the home
 /// inside option dialog does, and waits for the answer.
@@ -68,6 +69,22 @@ public partial class LiveSession
             Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
             await frames(60);
             GD.Print($"live: combat {step}: key {key}; before {before}; after {Pose()}");
+            return true;
+        }
+        if (step.StartsWith("keyaction:"))
+        {
+            // keyaction:<Godot key>:<action>: press the physical key, read the action's held state, let go
+            var parts = step[10..].Split(':');
+            var key = Enum.Parse<Key>(parts[0]);
+            long action = long.Parse(parts[1]);
+            bool idle = hud.ActionHeld(action);
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+            await frames(5);
+            bool held = hud.ActionHeld(action);
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+            await frames(5);
+            GD.Print($"live: combat {step}: action {action} held before the press {idle}, while {key} is down {held}, after {hud.ActionHeld(action)}");
+            check($"{step}: pressing {key} holds action {action}", !idle && held);
             return true;
         }
         if (step.StartsWith("textfocus:"))
