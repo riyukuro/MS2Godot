@@ -41,6 +41,31 @@ public sealed class SetNameWatch
     /// <summary>A worn item: origin-or-item id, uid, layer (0 or 1 gear and skins, 2 outfit; -1 not shown) and whether it has expired.</summary>
     public void Add(int setItemId, long uid, int layer, bool expired) => pieces.Add(new(setItemId, uid, layer, expired));
 
+    /// <summary>A fill from a PC's worn-item lists as CEquipment::FUN_1411ec480 reads them (the own player's and every other
+    /// player's): gear and skins on their worn layer (<paramref name="wornLayer"/>, -1 when unknown), the outfit tab on layer 2;
+    /// the set id is the item's origin-or-item id (<paramref name="setItemIdOf"/>); expired when the expiry time has passed
+    /// (CItem::IsExpired, item.cpp:1303). Indexed loops over the lists, so a fill allocates nothing.</summary>
+    public void Fill(IReadOnlyList<Ms2.Net.Packets.EquipItem> equips, IReadOnlyList<Ms2.Net.Packets.EquipItem> outfit,
+        Func<int, int?> wornLayer, Func<int, int> setItemIdOf, long now)
+    {
+        Begin();
+        if (equips != null)
+            for (int i = 0; i < equips.Count; i++)
+            {
+                var e = equips[i];
+                Add(setItemIdOf(e.Id), e.Uid, wornLayer(e.Id) ?? -1, Expired(e, now));
+            }
+        if (outfit != null)
+            for (int i = 0; i < outfit.Count; i++)
+            {
+                var e = outfit[i];
+                Add(setItemIdOf(e.Id), e.Uid, 2, Expired(e, now));
+            }
+    }
+
+    /// <summary>CItem::IsExpired (item.cpp:1303): an expiry time is set and has passed.</summary>
+    public static bool Expired(Ms2.Net.Packets.EquipItem e, long now) => e.ExpiryTime > 0 && e.ExpiryTime <= now;
+
     /// <summary>Compares the filled items with the last commit, marks the set for each that came, went or expired, and runs the
     /// refresh when marked. Returns whether the refresh ran (the name may have changed).</summary>
     public bool Commit(SetItemTable table)

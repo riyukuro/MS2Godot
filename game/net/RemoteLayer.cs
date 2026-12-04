@@ -1029,27 +1029,16 @@ public sealed partial class RemoteLayer : Node3D
         r.Pc.SetWeaponPrefix(r.Weapons?.PrefixOr(setName) ?? setName, setName);
     }
 
-    /// <summary>The worn items as CEquipment::FUN_1411ec480 reads them (the own player's, LiveSession.FillOwnSetName): gear
-    /// and skins on their worn layer, the outfit tab on layer 2; expired when the expiry time has passed (CItem::IsExpired,
-    /// item.cpp:1303). Then the watch marks what came, went or expired and refreshes. Returns whether the name changed.</summary>
+    /// <summary>The worn items as CEquipment::FUN_1411ec480 reads them (SetNameWatch.Fill, shared with the own player's), then
+    /// the watch marks what came, went or expired and refreshes. Returns whether the name changed.</summary>
     bool UpdateSetName(Remote r)
     {
         if (LiveSession.SetItemTable() is not { } table) return false;
         var watch = r.SetNames;
-        watch.Begin();
-        long now = ServerNow();
-        var equips = r.Equips;
-        if (equips != null)
-            for (int i = 0; i < equips.Count; i++) AddSetPiece(watch, equips[i], LiveSession.WornLayer(equips[i].Id) ?? -1, now);
-        var outfit = r.Outfit2;
-        if (outfit != null)
-            for (int i = 0; i < outfit.Count; i++) AddSetPiece(watch, outfit[i], 2, now);
+        watch.Fill(r.Equips, r.Outfit2, LiveSession.WornLayer, LiveSession.SetItemIdOf, ServerNow());
         string was = watch.Name;
         return watch.Commit(table) && watch.Name != was;
     }
-
-    static void AddSetPiece(Ms2.Ui.Items.SetNameWatch watch, Ms2.Net.Packets.EquipItem e, int layer, long now) =>
-        watch.Add(LiveSession.ItemDataOf(e.Id)?.OriginOrItemId ?? e.Id, e.Uid, layer, e.ExpiryTime > 0 && e.ExpiryTime <= now);
 
     /// <summary>CEquipment::FUN_1411ebde0's 500 ms check (equipment.cpp:2081-2093) for every other player: a worn item that
     /// expired marks its set and the refresh drops it. No allocation while nothing changes.</summary>

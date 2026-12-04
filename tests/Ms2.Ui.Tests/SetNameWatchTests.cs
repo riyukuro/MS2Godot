@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Ms2.Net.Packets;
 using Ms2.Ui.Items;
 using NUnit.Framework;
 
@@ -96,6 +97,63 @@ public class SetNameWatchTests
         // the set expires on the tick: the plain sequence again
         Fill(theirs, true, (10, 1), (11, 2));
         Assert.That(SequenceResolve.Resolve("idle_a", SequenceResolve.PcPrefix(false, true, "W_", theirs.Name), has), Is.EqualTo("idle_a"));
+    }
+
+    // Another player's worn items as the packets give them (FieldAddUser, ItemPutOn): RemoteLayer.UpdateSetName fills the watch
+    // from these lists through SetNameWatch.Fill, the same fill as the own player's. Item 110 is a remade item of origin 10.
+    static EquipItem Worn(int id, long uid, long expiry = 0) => new() { Id = id, Uid = uid, ExpiryTime = expiry };
+    static int? GearLayer(int id) => id == 99 ? null : 1;
+    static int OriginOf(int id) => id == 110 ? 10 : id;
+
+    [Test]
+    public void AnotherPlayersListsNameTheSetByOriginIdAndOutfitLayer()
+    {
+        var gear = new List<EquipItem> { Worn(110, 1), Worn(11, 2) };
+        var none = new List<EquipItem>();
+        var w = new SetNameWatch();
+        w.Fill(gear, none, GearLayer, OriginOf, now: 5);
+        Assert.That(w.Commit(Sets), Is.True);
+        Assert.That(w.Name, Is.EqualTo("A_"), "the remade piece counts under its origin id");
+        // the same two pieces on the outfit tab (layer 2) make the set too
+        var outfit = new SetNameWatch();
+        outfit.Fill(none, new List<EquipItem> { Worn(20, 3), Worn(21, 4) }, GearLayer, OriginOf, now: 5);
+        outfit.Commit(Sets);
+        Assert.That(outfit.Name, Is.EqualTo("B_"));
+        // an item without data has no worn layer: not shown, so it does not count
+        var unknown = new SetNameWatch();
+        unknown.Fill(new List<EquipItem> { Worn(10, 5), Worn(99, 6) }, none, id => id == 10 ? 1 : null, OriginOf, now: 5);
+        unknown.Commit(Sets);
+        Assert.That(unknown.Name, Is.Empty);
+    }
+
+    [Test]
+    public void AnotherPlayersPieceExpiresOnTheTickAtItsExpiryTime()
+    {
+        // CItem::IsExpired: m_80 > 0 && m_80 <= server time; the 500 ms tick refills with the server time and drops the piece
+        var gear = new List<EquipItem> { Worn(10, 1), Worn(11, 2, expiry: 1000) };
+        var w = new SetNameWatch();
+        w.Fill(gear, null, GearLayer, OriginOf, now: 999);
+        w.Commit(Sets);
+        Assert.That(w.Name, Is.EqualTo("A_"), "one second before the expiry time");
+        w.Fill(gear, null, GearLayer, OriginOf, now: 1000);
+        Assert.That(w.Commit(Sets), Is.True, "the expired piece marks the set");
+        Assert.That(w.Name, Is.Empty, "at the expiry time the piece has expired");
+        Assert.That(SetNameWatch.Expired(Worn(10, 1, expiry: 0), long.MaxValue), Is.False, "no expiry time never expires");
+    }
+
+    [Test]
+    public void AnUnchangedRemoteFillAllocatesNothing()
+    {
+        // every other player's watch refills on each 500 ms tick: with nothing changed that costs no allocation
+        var gear = new List<EquipItem> { Worn(110, 1), Worn(11, 2) };
+        var outfit = new List<EquipItem> { Worn(20, 3) };
+        Func<int, int?> layer = GearLayer; Func<int, int> origin = OriginOf;
+        var w = new SetNameWatch();
+        for (int i = 0; i < 50; i++) { w.Fill(gear, outfit, layer, origin, 5); w.Commit(Sets); }
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++) { w.Fill(gear, outfit, layer, origin, 5); w.Commit(Sets); }
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(bytes, Is.LessThanOrEqualTo(0), $"{bytes} bytes over 1000 ticks");
     }
 
     [Test]

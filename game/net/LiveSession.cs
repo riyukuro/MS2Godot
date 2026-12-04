@@ -1916,23 +1916,12 @@ public partial class LiveSession : Node
         catch (Exception e) { GD.Print($"live: set item data unavailable ({e.Message})"); return null; }
     }
 
-    /// <summary>The own worn items as CEquipment::FUN_1411ec480 reads them: gear and skins on their worn layer (0 or 1), the
-    /// outfit tab on layer 2; expired when the expiry time has passed (CItem::IsExpired, item.cpp:1303). Fills the reused
-    /// <see cref="ownSetName"/> (each equip packet and tick runs this, so nothing is allocated per call).</summary>
-    void FillOwnSetName()
-    {
-        ownSetName.Begin();
-        long now = ServerTime;
-        var equips = Me.Equips;
-        if (equips != null)
-            for (int i = 0; i < equips.Count; i++) AddOwnSetPiece(equips[i], WornLayer(equips[i].Id) ?? -1, now);
-        var outfit = Me.Outfit2;
-        if (outfit != null)
-            for (int i = 0; i < outfit.Count; i++) AddOwnSetPiece(outfit[i], 2, now);
-    }
+    /// <summary>The own worn items into the reused <see cref="ownSetName"/> (SetNameWatch.Fill; each equip packet and tick runs
+    /// this, so nothing is allocated per call).</summary>
+    void FillOwnSetName() => ownSetName.Fill(Me.Equips, Me.Outfit2, WornLayer, SetItemIdOf, ServerTime);
 
-    void AddOwnSetPiece(EquipItem e, int layer, long now) =>
-        ownSetName.Add(ItemDataOf(e.Id)?.OriginOrItemId ?? e.Id, e.Uid, layer, e.ExpiryTime > 0 && e.ExpiryTime <= now);
+    /// <summary>The id a worn item counts under in the set rows: its origin id, else its own (ItemData.OriginOrItemId).</summary>
+    internal static int SetItemIdOf(int itemId) => ItemDataOf(itemId)?.OriginOrItemId ?? itemId;
 
     /// <summary>The new MyPC: a new CEquipment (empty set name), then each worn item's model load marks the set
     /// (FUN_1411ea430, equipmodel.cpp:729) and the refresh runs (FUN_1411ee930).</summary>
@@ -1956,6 +1945,7 @@ public partial class LiveSession : Node
     float ownSetNameClock;
     void OwnSetNameTick(float dt)
     {
+        if (player == null || !IsInstanceValid(player)) return;   // the tick is the own PC's CEquipment's: only in the field
         ownSetNameClock += dt;
         if (ownSetNameClock < 0.5f) return;
         ownSetNameClock = 0;
